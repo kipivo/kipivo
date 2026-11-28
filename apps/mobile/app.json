@@ -1,0 +1,14 @@
+{
+  "expo": {
+    "name": "Kipivo",
+    "slug": "kipivo",
+    "scheme": "kipivo-mobile",
+    "version": "1.0.0",
+    "orientation": "portrait",
+    "userInterfaceStyle": "automatic",
+    "platforms": ["ios", "android"],
+    "ios": { "bundleIdentifier": "com.kipivo.mobile" },
+    "android": { "package": "com.kipivo.mobile" },
+    "plugins": ["expo-router", "expo-secure-store", "expo-notifications", "expo-localization"]
+  }
+}

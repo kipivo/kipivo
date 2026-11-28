@@ -3,6 +3,7 @@ import {
   capabilities,
   errorCode,
   maxArtifactBytes,
+  type PushPlatform,
   runStatus,
 } from "@kipivo/protocol";
 import { sql } from "drizzle-orm";
@@ -174,5 +175,22 @@ export const artifacts = pgTable(
       "artifact_max_bytes",
       sql`octet_length(${table.content}) <= ${sql.raw(String(maxArtifactBytes))}`,
     ),
+  ],
+);
+
+export const pushTokens = pgTable(
+  "push_tokens",
+  {
+    id: id(),
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    platform: text("platform").$type<PushPlatform>().notNull(),
+    token: text("token").notNull().unique(),
+    createdAt: time("created_at").notNull().defaultNow(),
+  },
+  (table) => [
+    index("push_tokens_user_idx").on(table.userId),
+    check("push_tokens_platform", sql`${table.platform} in ('ios', 'android')`),
   ],
 );

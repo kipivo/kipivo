@@ -9,6 +9,7 @@ import type { ServerWebSocket } from "bun";
 import type { Db } from "./db";
 import { runners, runs } from "./db/schema";
 import { closeRunner, expireLostRuns, nextCommands } from "./dispatch";
+import type { NotifyRun } from "./push";
 import type { Realtime } from "./realtime";
 import { lockRunner, recordRunnerMessage, tokenActive } from "./runner-messages";
 
@@ -43,6 +44,7 @@ export class RunnerGateway {
   constructor(
     private readonly db: Db,
     private readonly realtime: Realtime,
+    private readonly notify: NotifyRun,
     private readonly options: {
       lostGraceMs: number;
       sweepMs: number;
@@ -189,7 +191,7 @@ export class RunnerGateway {
     }
     if ((await this.realtime.redis.get(onlineKey(data.runnerId))) !== data.id)
       return socket.close(1008, "connection expired");
-    const recorded = await recordRunnerMessage(this.db, this.realtime, data, message);
+    const recorded = await recordRunnerMessage(this.db, this.realtime, data, message, this.notify);
     if (!recorded.active) return socket.close(1008, "runner is revoked");
     if (recorded.reply) send(socket, recorded.reply);
     if (recorded.changed && message.type !== "artifact") void this.wake();
@@ -239,7 +241,11 @@ export class RunnerGateway {
       if (id && (await this.realtime.redis.get(onlineKey(runnerId))) !== id)
         await this.disconnected({ runnerId, id });
     }
-    const changes = await expireLostRuns(this.db, new Date(Date.now() - this.options.lostGraceMs));
+    const changes = await expireLostRuns(
+      this.db,
+      new Date(Date.now() - this.options.lostGraceMs),
+      this.notify,
+    );
     await Promise.all(
       changes.map(({ workspaceId, runId }) => this.realtime.changed(workspaceId, runId)),
     );

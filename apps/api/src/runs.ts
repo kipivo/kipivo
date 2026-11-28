@@ -4,6 +4,7 @@ import { and, eq } from "drizzle-orm";
 import { ownedRun, ownedTask } from "./access";
 import type { Db, Tx } from "./db";
 import { artifacts, runs } from "./db/schema";
+import type { NotifyRun, PushRun } from "./push";
 
 type Run = typeof runs.$inferSelect;
 type Patch = Partial<
@@ -28,6 +29,7 @@ export async function transitionRun(
   from: RunStatus,
   to: RunStatus,
   patch: Patch = {},
+  notify?: NotifyRun,
 ) {
   if (!canTransition(from, to)) throw new Error(`Illegal run transition ${from} -> ${to}`);
   const [updated] = await tx
@@ -39,7 +41,22 @@ export async function transitionRun(
     })
     .where(and(eq(runs.id, runId), eq(runs.status, from)))
     .returning();
+  if (updated && (to === "awaiting_review" || to === "failed")) {
+    notify?.({ id: updated.id, taskId: updated.taskId, status: to });
+  }
   return updated;
+}
+
+/** Forward successful transitions only after the enclosing transaction commits. */
+export async function runTransaction<T>(
+  db: Db,
+  notify: NotifyRun,
+  execute: (tx: Tx, collect: NotifyRun) => Promise<T>,
+) {
+  const pending: PushRun[] = [];
+  const result = await db.transaction((tx) => execute(tx, (run) => pending.push(run)));
+  for (const run of pending) notify(run);
+  return result;
 }
 
 function conflict(

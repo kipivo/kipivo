@@ -1,0 +1,23 @@
+# Kipivo Mobile
+
+Expo SDK 58 使用 Expo Router、React Native 和 iOS SwiftUI 控件。账户通过系统浏览器登录 GitHub，由 Better Auth 的 Expo 插件通过 `kipivo-mobile://sign-in` 回传会话，再存入 SecureStore。移动端通过 `@kipivo/client` 发送带签名的 Bearer 凭证，使用 `expo/fetch` 读取 SSE 流，在回到前台时刷新活跃查询。
+
+## 开发构建
+
+从仓库根目录运行 `bun install`。在 `apps/mobile` 配置 `EXPO_PUBLIC_API_URL`，值是手机能访问的 API HTTPS origin。GitHub OAuth 应用的回调地址为 `${BETTER_AUTH_URL}/api/auth/callback/github`。启动 API 前运行 `bun run db:migrate`。
+
+1. 在 `apps/mobile` 运行 `npx eas-cli init`，把应用关联到团队的 Expo 项目。
+2. 在 Expo 项目里为 iOS 配置 APNs 推送凭证，为 Android 配置 FCM v1 凭证。在 EAS development 环境配置 `EXPO_PUBLIC_API_URL`，并将 Android 项目的 `google-services.json` 上传为 `GOOGLE_SERVICES_JSON` 文件变量。Expo 配置会读取该变量作为 `googleServicesFile`。
+3. 在 `apps/mobile` 运行 `npx eas-cli build --profile development --platform ios` 或 `npx eas-cli build --profile development --platform android`，将开发构建安装到真机。
+4. 运行 `bun --filter @kipivo/mobile dev`，在真机打开开发服务器。
+
+如果 Expo 项目启用了推送访问令牌校验，在 API 部署环境设置 `EXPO_ACCESS_TOKEN`。
+
+## 真机验收
+
+1. 在移动端登录 GitHub，确认项目和已绑定的在线 runner 可见。点击「启用运行通知」，同意系统通知权限。
+2. 选一个项目，派发会产生文件变更的任务。把应用切到后台。收到待审阅通知后点按，确认应用打开刚才的 Run。完全退出应用后再触发一次，验证冷启动路径。
+3. 检查 Run 摘要、自动检查结果和文件 Diff。批准后确认最终状态为已合并。用截断 Diff 再验证一次，确认批准前出现二次确认。
+4. 再派发一次并带反馈打回，确认应用打开子 Run。触发一个失败 Run，验证失败通知也打开正确的详情页。
+
+本地自动验收使用 `bun --filter @kipivo/mobile typecheck`、在 `apps/mobile` 中运行 `npx expo-doctor`，以及根目录的 `bun run check`。

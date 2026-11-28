@@ -3,7 +3,8 @@ import { and, asc, eq, exists, inArray, notInArray, isNull, lt, lte, sql } from 
 import type { Db, Tx } from "./db";
 import { bindings, projects, runners, runs, tasks } from "./db/schema";
 import { lockRunner, tokenActive } from "./runner-messages";
-import { transitionRun } from "./runs";
+import type { NotifyRun } from "./push";
+import { runTransaction, transitionRun } from "./runs";
 
 const lostStates = ["running", "cancelling", "merging"] as const;
 const occupied = ["dispatching", "running"] as const;
@@ -33,8 +34,8 @@ export async function closeRunner(tx: Tx, runner: typeof runners.$inferSelect, n
   return ids;
 }
 
-export function expireLostRuns(db: Db, cutoff: Date) {
-  return db.transaction(async (tx) => {
+export function expireLostRuns(db: Db, cutoff: Date, notify: NotifyRun) {
+  return runTransaction(db, notify, async (tx, collect) => {
     const lost = await tx
       .select()
       .from(runners)
@@ -67,9 +68,16 @@ export function expireLostRuns(db: Db, cutoff: Date) {
               ? "cancelled"
               : "awaiting_review";
         if (
-          await transitionRun(tx, run.id, run.status, to, {
-            errorCode: to === "cancelled" ? null : "runner_lost",
-          })
+          await transitionRun(
+            tx,
+            run.id,
+            run.status,
+            to,
+            {
+              errorCode: to === "cancelled" ? null : "runner_lost",
+            },
+            collect,
+          )
         ) {
           changed.push({ runId: run.id, workspaceId: runner.workspaceId });
         }

@@ -15,8 +15,8 @@
     "@tanstack/react-start": "catalog:",
     "@tauri-apps/api": "2.13.0",
     "@tauri-apps/plugin-http": "2.9.0",
-    "react": "19.3.1",
-    "react-dom": "19.3.1",
+    "react": "catalog:",
+    "react-dom": "catalog:",
     "zod": "catalog:"
   },
   "devDependencies": {

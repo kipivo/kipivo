@@ -1,0 +1,115 @@
+import { useCreateRun, useCreateTask, useRunners } from "@kipivo/client/react";
+import { actionErrorMessage } from "@kipivo/i18n";
+import { id, label, prompt } from "@kipivo/protocol";
+import { useLingui } from "@lingui/react";
+import { useQuery } from "@tanstack/react-query";
+import { useLocalSearchParams, useRouter } from "expo-router";
+import { useState } from "react";
+import { useSession } from "../session";
+import { Action, Body, Field, LoadError, Pending, Screen, Section, useCopy } from "../ui";
+
+export default function Dispatch() {
+  const params = useLocalSearchParams();
+  const projectId = id.safeParse(params.projectId);
+  const taskId = id.safeParse(params.taskId);
+  const valid = projectId.success && (params.taskId === undefined || taskId.success);
+  return (
+    <Screen>
+      {valid ? <Form projectId={projectId.data} taskId={taskId.data} /> : <LoadError />}
+    </Screen>
+  );
+}
+
+function Form({ projectId, taskId }: { projectId: string; taskId?: string }) {
+  const { client, workspaceId } = useSession();
+  const { i18n } = useLingui();
+  const t = useCopy();
+  const router = useRouter();
+  const runners = useRunners(client, workspaceId);
+  const bindings = useQuery(client.queries.bindings(workspaceId, projectId));
+  const createTask = useCreateTask(client, workspaceId);
+  const createRun = useCreateRun(client, workspaceId);
+  const [createdTaskId, setCreatedTaskId] = useState(taskId);
+  const [title, setTitle] = useState("");
+  const [instructions, setInstructions] = useState("");
+  const [selection, setSelection] = useState<string>();
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string>();
+  const boundIds = new Set(bindings.data?.map((binding) => binding.runnerId));
+  const executors = new Set(
+    (runners.data ?? [])
+      .filter((runner) => runner.online && boundIds.has(runner.id))
+      .flatMap((runner) => runner.capabilities?.executors ?? []),
+  );
+  const executor =
+    selection && executors.has(selection) ? selection : executors.values().next().value;
+  const fieldsValid =
+    !!createdTaskId || (label.safeParse(title).success && prompt.safeParse(instructions).success);
+  const canDispatch = fieldsValid && !!executor;
+  async function submit() {
+    if (!executor || !canDispatch || busy) return;
+    setBusy(true);
+    setError(undefined);
+    try {
+      const nextTaskId =
+        createdTaskId ??
+        (await createTask.mutateAsync({ projectId, title, prompt: instructions })).id;
+      setCreatedTaskId(nextTaskId);
+      const run = await createRun.mutateAsync({ taskId: nextTaskId, executor });
+      router.replace({ pathname: "/runs/[runId]", params: { runId: run.id, taskId: nextTaskId } });
+    } catch (failure) {
+      setError(actionErrorMessage(i18n, failure));
+    } finally {
+      setBusy(false);
+    }
+  }
+  if (runners.isPending || bindings.isPending) return <Pending />;
+  if (runners.isError || bindings.isError)
+    return (
+      <LoadError
+        retry={() => {
+          void runners.refetch();
+          void bindings.refetch();
+        }}
+      />
+    );
+  return (
+    <>
+      {!taskId && (
+        <Section>
+          <Field
+            label={t("mobile.title")}
+            value={title}
+            onChangeText={setTitle}
+            editable={!busy && !createdTaskId}
+          />
+          <Field
+            label={t("command.prompt")}
+            value={instructions}
+            onChangeText={setInstructions}
+            editable={!busy && !createdTaskId}
+            multiline
+          />
+        </Section>
+      )}
+      <Section title={t("command.executor")}>
+        {!executors.size && <Body tone="muted">{t("command.noExecutors")}</Body>}
+        {[...executors.keys()].map((name) => (
+          <Action
+            key={name}
+            label={name}
+            kind={executor === name ? "primary" : "secondary"}
+            disabled={busy}
+            onPress={() => setSelection(name)}
+          />
+        ))}
+      </Section>
+      {error && <Body tone="danger">{error}</Body>}
+      <Action
+        label={t(busy ? "command.dispatching" : taskId ? "mobile.startRun" : "command.dispatch")}
+        disabled={!canDispatch || busy}
+        onPress={() => void submit()}
+      />
+    </>
+  );
+}

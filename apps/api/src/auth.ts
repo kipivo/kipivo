@@ -1,6 +1,7 @@
+import { expo } from "@better-auth/expo";
 import { betterAuth } from "better-auth";
 import { drizzleAdapter } from "better-auth/adapters/drizzle";
-import { APIError, createAuthEndpoint } from "better-auth/api";
+import { APIError, createAuthEndpoint, createAuthMiddleware } from "better-auth/api";
 import { setSessionCookie } from "better-auth/cookies";
 import { bearer } from "better-auth/plugins/bearer";
 import {
@@ -18,6 +19,7 @@ import { registerRunner } from "./runner-tokens";
 
 export const authPath = "/api/auth";
 export const deviceClientId = "kipivo-cli";
+const mobileOrigin = "kipivo-mobile://";
 const grantType = "urn:ietf:params:oauth:grant-type:device_code";
 
 export interface AuthOptions {
@@ -128,11 +130,31 @@ export function createAuth(db: Db, options: AuthOptions) {
         },
       },
     },
+    trustedOrigins: [mobileOrigin],
     plugins: [
+      expo(),
       bearer(),
       device,
       {
         id: "kipivo",
+        hooks: {
+          before: [
+            {
+              matcher: (context) =>
+                context.path === "/sign-in/social" &&
+                context.headers?.get("expo-origin") === mobileOrigin,
+              handler: createAuthMiddleware(async (ctx) => {
+                if (
+                  ctx.body?.callbackURL !== `${mobileOrigin}sign-in` ||
+                  ctx.body.newUserCallbackURL ||
+                  ctx.body.errorCallbackURL
+                ) {
+                  throw new APIError("FORBIDDEN", { message: "Invalid native callback URL" });
+                }
+              }),
+            },
+          ],
+        },
         endpoints: {
           deviceRunnerToken,
           devLogin: devLoginEndpoint,

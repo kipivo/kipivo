@@ -68,6 +68,7 @@ export async function harness(
     dispatchTimeoutMs?: number;
     devLogin?: boolean;
     github?: AuthOptions["github"];
+    push?: Parameters<typeof createControlPlane>[0]["push"];
   } = {},
 ) {
   const source = process.env.TEST_DATABASE_URL ?? localDatabaseUrl;
@@ -92,6 +93,7 @@ export async function harness(
       db,
       redisUrl: process.env.TEST_REDIS_URL ?? defaultRedisUrl,
       sweepMs: 40,
+      push: options.push,
       lostGraceMs: options.lostGraceMs,
       dispatchTimeoutMs: options.dispatchTimeoutMs,
       auth: {

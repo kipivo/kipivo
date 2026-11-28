@@ -1,0 +1,3 @@
+[install]
+# Expo autolinking needs one physical copy of each native module.
+linker = "hoisted"

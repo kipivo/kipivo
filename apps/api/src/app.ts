@@ -5,6 +5,7 @@ import { authPath, createAuth, type AuthOptions } from "./auth";
 import type { Db } from "./db";
 import { mountDesktopAuth } from "./desktop-auth";
 import { mountDevicePage } from "./device-page";
+import { createRunPush } from "./push";
 import { Realtime } from "./realtime";
 import { authenticateUser, createRpcHandler } from "./rpc";
 import { RunnerGateway } from "./runner-gateway";
@@ -15,6 +16,7 @@ export interface ServerOptions {
   db: Db;
   redisUrl: string;
   auth: AuthOptions;
+  push?: Parameters<typeof createRunPush>[1];
   hostname?: string;
   port?: number;
   lostGraceMs?: number;
@@ -27,7 +29,7 @@ export async function createControlPlane(options: ServerOptions) {
   const realtime = new Realtime(options.redisUrl);
   await realtime.start();
   const auth = createAuth(db, options.auth);
-  const gateway = new RunnerGateway(db, realtime, {
+  const gateway = new RunnerGateway(db, realtime, createRunPush(db, options.push), {
     lostGraceMs: options.lostGraceMs ?? 600_000,
     sweepMs: options.sweepMs ?? 1_000,
     dispatchTimeoutMs: options.dispatchTimeoutMs ?? 15_000,

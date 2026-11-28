@@ -18,3 +18,7 @@
 - 设备登录通过 `POST /api/auth/device/code` 提交 `client_id: "kipivo-cli"` 和 `runner_name`。浏览器打开返回的 `verification_uri`，登录后输入终端显示的 `user_code` 并确认。客户端按响应的 `interval` 轮询 `POST /api/auth/device/runner-token`，发送同一个 `client_id`、`device_code` 和 `grant_type: "urn:ietf:params:oauth:grant-type:device_code"`。成功响应包含 `runner_id` 和一次性签发的 `runner_token`。
 
 `bun run check` 或 `bun --filter @kipivo/api test` 会创建并清理独立的临时测试数据库。使用其他测试服务时，可设置 `TEST_DATABASE_URL` 和 `TEST_REDIS_URL`。测试 PostgreSQL 凭证需要建库权限。
+
+## 移动端推送
+
+完成迁移后，移动端可通过带用户会话的 oRPC `pushTokens.register` 和 `pushTokens.unregister` 维护设备。Run 提交到 `awaiting_review` 或 `failed` 状态后，API 向工作区所有者的 Expo 设备发出包含 `task_id` 和 `run_id` 的通知。发送错误记录在 `expo_push_failed` 日志中。需要校验访问令牌的 Expo 项目应在 API 环境设置 `EXPO_ACCESS_TOKEN`。

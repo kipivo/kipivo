@@ -1,0 +1,68 @@
+import type { KipivoRpc } from "@kipivo/client";
+import { expoPushToken, runPushChannel, runPushData } from "@kipivo/protocol";
+import Constants from "expo-constants";
+import * as Device from "expo-device";
+import * as Notifications from "expo-notifications";
+import * as SecureStore from "expo-secure-store";
+import { useEffect } from "react";
+import { Platform } from "react-native";
+
+const tokenKey = "kipivo.push.token";
+
+Notifications.setNotificationHandler({
+  handleNotification: async () => ({
+    shouldShowBanner: true,
+    shouldShowList: true,
+    shouldPlaySound: true,
+    shouldSetBadge: false,
+  }),
+});
+
+export async function enablePush(rpc: KipivoRpc) {
+  const projectId = Constants.easConfig?.projectId ?? Constants.expoConfig?.extra?.eas?.projectId;
+  const platform = Platform.OS;
+  if (
+    !Device.isDevice ||
+    typeof projectId !== "string" ||
+    (platform !== "ios" && platform !== "android")
+  )
+    return "unavailable";
+  if (platform === "android") {
+    await Notifications.setNotificationChannelAsync(runPushChannel, {
+      name: "Kipivo",
+      importance: Notifications.AndroidImportance.HIGH,
+    });
+  }
+  const existing = await Notifications.getPermissionsAsync();
+  const permissions = existing.granted ? existing : await Notifications.requestPermissionsAsync();
+  if (!permissions.granted) return "denied";
+  const token = expoPushToken.parse(
+    (await Notifications.getExpoPushTokenAsync({ projectId })).data,
+  );
+  const previous = await SecureStore.getItemAsync(tokenKey);
+  if (previous && previous !== token) await rpc.pushTokens.unregister({ token: previous });
+  await SecureStore.setItemAsync(tokenKey, token);
+  await rpc.pushTokens.register({ token, platform });
+  return "enabled";
+}
+
+export async function unregisterPush(rpc: KipivoRpc) {
+  const token = await SecureStore.getItemAsync(tokenKey);
+  if (token) await rpc.pushTokens.unregister({ token });
+  await SecureStore.deleteItemAsync(tokenKey);
+}
+
+export function usePushNavigation(openRun: (data: { task_id: string; run_id: string }) => void) {
+  useEffect(() => {
+    const open = (response: Notifications.NotificationResponse) => {
+      if (response.actionIdentifier !== Notifications.DEFAULT_ACTION_IDENTIFIER) return;
+      const result = runPushData.safeParse(response.notification.request.content.data);
+      Notifications.clearLastNotificationResponse();
+      if (result.success) openRun(result.data);
+    };
+    const subscription = Notifications.addNotificationResponseReceivedListener(open);
+    const last = Notifications.getLastNotificationResponse();
+    if (last) open(last);
+    return () => subscription.remove();
+  }, [openRun]);
+}

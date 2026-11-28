@@ -25,6 +25,7 @@ import {
   workspaces,
 } from "./db/schema";
 import { findOrCreateProjectByRepo } from "./projects";
+import { registerPushToken, unregisterPushToken } from "./push";
 import type { Realtime } from "./realtime";
 import { runnerIsOnline, type RunnerGateway } from "./runner-gateway";
 import { authenticateRunner, registerRunner } from "./runner-tokens";
@@ -230,6 +231,16 @@ export function createRpcHandler(db: Db, auth: Auth, realtime: Realtime, gateway
           .from(artifacts)
           .where(eq(artifacts.runId, input.runId))
           .orderBy(asc(artifacts.kind));
+      }),
+    },
+    pushTokens: {
+      register: protectedApi.pushTokens.register.handler(async ({ context, input }) => {
+        await registerPushToken(db, context.userId, input);
+        return {};
+      }),
+      unregister: protectedApi.pushTokens.unregister.handler(async ({ context, input }) => {
+        await unregisterPushToken(db, context.userId, input.token);
+        return {};
       }),
     },
     listEvents: protectedApi.listEvents.handler(async ({ context, input }) => {

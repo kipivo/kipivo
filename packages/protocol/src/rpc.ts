@@ -1,5 +1,6 @@
 import { oc } from "@orpc/contract";
 import { z } from "zod";
+import { expoPushToken, pushPlatform } from "./push";
 import {
   artifactKind,
   capabilities,
@@ -119,6 +120,10 @@ export const contract = {
     reject: rpc.input(runId.extend({ feedback: prompt })).output(run),
     retry: rpc.input(runId).output(run),
     listArtifacts: rpc.input(runId).output(z.array(artifact)),
+  },
+  pushTokens: {
+    register: rpc.input(z.object({ platform: pushPlatform, token: expoPushToken })).output(empty),
+    unregister: rpc.input(z.object({ token: expoPushToken })).output(empty),
   },
   listEvents: rpc.input(runId.extend({ afterSeq: eventCursor })).output(z.array(runEvent)),
 };

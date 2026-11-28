@@ -4,7 +4,8 @@ import { assignedRun } from "./access";
 import type { Db, Tx } from "./db";
 import { artifacts, events, runners, runnerTokens, runs } from "./db/schema";
 import type { Realtime } from "./realtime";
-import { transitionRun } from "./runs";
+import type { NotifyRun } from "./push";
+import { runTransaction, transitionRun } from "./runs";
 
 type RunMessage = Exclude<RunnerMessage, { type: "hello" | "ping" | "pong" }>;
 type Run = typeof runs.$inferSelect;
@@ -58,7 +59,12 @@ export function truncateArtifact(content: string) {
   return { content: utf8.subarray(0, end).toString("utf8"), truncated: true };
 }
 
-async function applyRunMessage(tx: Tx, run: Run, message: Exclude<RunMessage, { type: "events" }>) {
+async function applyRunMessage(
+  tx: Tx,
+  run: Run,
+  message: Exclude<RunMessage, { type: "events" }>,
+  collect: NotifyRun,
+) {
   switch (message.type) {
     case "run.accepted":
       return (
@@ -87,10 +93,17 @@ async function applyRunMessage(tx: Tx, run: Run, message: Exclude<RunMessage, { 
       if (run.status !== "running") return false;
       const patch = { headSha: message.head_sha, summary: message.summary };
       if (message.outcome === "error")
-        return !!(await transitionRun(tx, run.id, "running", "failed", {
-          ...patch,
-          errorCode: message.error_code,
-        }));
+        return !!(await transitionRun(
+          tx,
+          run.id,
+          "running",
+          "failed",
+          {
+            ...patch,
+            errorCode: message.error_code,
+          },
+          collect,
+        ));
       const stored = await tx
         .select({ kind: artifacts.kind })
         .from(artifacts)
@@ -100,7 +113,7 @@ async function applyRunMessage(tx: Tx, run: Run, message: Exclude<RunMessage, { 
         !stored.some(({ kind }) => kind === "checks")
       )
         return false;
-      return !!(await transitionRun(tx, run.id, "running", "awaiting_review", patch));
+      return !!(await transitionRun(tx, run.id, "running", "awaiting_review", patch, collect));
     }
     case "run.cancelled":
       return (
@@ -115,9 +128,16 @@ async function applyRunMessage(tx: Tx, run: Run, message: Exclude<RunMessage, { 
     case "merge.conflict":
       return (
         run.status === "merging" &&
-        !!(await transitionRun(tx, run.id, "merging", "awaiting_review", {
-          errorCode: message.error_code,
-        }))
+        !!(await transitionRun(
+          tx,
+          run.id,
+          "merging",
+          "awaiting_review",
+          {
+            errorCode: message.error_code,
+          },
+          collect,
+        ))
       );
   }
 }
@@ -127,8 +147,9 @@ export async function recordRunnerMessage(
   realtime: Realtime,
   connection: { runnerId: string; id: string },
   message: RunMessage,
+  notify: NotifyRun,
 ) {
-  const result = await db.transaction(async (tx) => {
+  const result = await runTransaction(db, notify, async (tx, collect) => {
     const runner = await lockRunner(tx, connection.runnerId);
     if (runner?.connectionId !== connection.id || !(await tokenActive(tx, connection.runnerId)))
       return { active: false } as const;
@@ -139,7 +160,7 @@ export async function recordRunnerMessage(
       const reply: ServerMessage = { type: "ack", run_id: row.run.id, seq: persisted.seq };
       return { active: true, reply, inserted: persisted.inserted } as const;
     }
-    const changed = await applyRunMessage(tx, row.run, message);
+    const changed = await applyRunMessage(tx, row.run, message, collect);
     return { active: true, changed, workspaceId: row.project.workspaceId } as const;
   });
   if (result.changed) {

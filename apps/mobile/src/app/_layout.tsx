@@ -1,0 +1,89 @@
+import { createI18n } from "@kipivo/i18n";
+import { I18nProvider } from "@lingui/react";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { getLocales } from "expo-localization";
+import { Stack } from "expo-router";
+import { useState } from "react";
+import { SafeAreaProvider } from "react-native-safe-area-context";
+import { apiUrl, authClient } from "../auth";
+import { Session } from "../session";
+import { useTheme } from "../theme";
+import { Action, Body, Pending, Screen, useCopy } from "../ui";
+
+export default function Layout() {
+  const [i18n] = useState(() => createI18n(getLocales()[0]?.languageCode === "zh" ? "zh" : "en"));
+  return (
+    <SafeAreaProvider>
+      <I18nProvider i18n={i18n}>{apiUrl ? <AuthLayout /> : <Configuration />}</I18nProvider>
+    </SafeAreaProvider>
+  );
+}
+
+function Configuration() {
+  const t = useCopy();
+  return (
+    <Screen>
+      <Body tone="danger">{t("mobile.configError")}</Body>
+    </Screen>
+  );
+}
+
+function AuthLayout() {
+  const session = authClient.useSession();
+  const t = useCopy();
+  if (session.isPending)
+    return (
+      <Screen>
+        <Pending />
+      </Screen>
+    );
+  if (session.error)
+    return (
+      <Screen>
+        <Body tone="danger">{t("mobile.loginError")}</Body>
+        <Action label={t("mobile.retry")} onPress={() => void session.refetch()} />
+      </Screen>
+    );
+  const userId = session.data?.user.id;
+  return userId ? <SignedIn key={userId} /> : <Routes signedIn={false} />;
+}
+
+function SignedIn() {
+  const [cache] = useState(() => new QueryClient({ defaultOptions: { queries: { retry: 1 } } }));
+  return (
+    <QueryClientProvider client={cache}>
+      <Session>
+        <Routes signedIn />
+      </Session>
+    </QueryClientProvider>
+  );
+}
+
+function Routes({ signedIn }: { signedIn: boolean }) {
+  const t = useCopy();
+  const theme = useTheme();
+  return (
+    <Stack
+      screenOptions={{
+        contentStyle: { backgroundColor: theme.canvas },
+        headerStyle: { backgroundColor: theme.panel },
+        headerTintColor: theme.accent,
+        headerBackButtonDisplayMode: "minimal",
+      }}
+    >
+      <Stack.Protected guard={signedIn}>
+        <Stack.Screen name="index" options={{ title: "Kipivo" }} />
+        <Stack.Screen name="projects/[projectId]" options={{ title: t("mobile.tasks") }} />
+        <Stack.Screen name="tasks/[taskId]" options={{ title: t("mobile.runs") }} />
+        <Stack.Screen name="runs/[runId]" options={{ title: t("mobile.run") }} />
+        <Stack.Screen
+          name="dispatch"
+          options={{ title: t("mobile.dispatch"), presentation: "modal" }}
+        />
+      </Stack.Protected>
+      <Stack.Protected guard={!signedIn}>
+        <Stack.Screen name="sign-in" options={{ title: "Kipivo" }} />
+      </Stack.Protected>
+    </Stack>
+  );
+}

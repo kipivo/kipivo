@@ -37,6 +37,7 @@ const server = await createControlPlane({
   port,
   hostname,
   lostGraceMs,
+  push: { accessToken: process.env.EXPO_ACCESS_TOKEN },
   auth: {
     baseUrl,
     secret,

@@ -1,4 +1,4 @@
-import tailwind from "@tailwindcss/vite";
+import tailwind from "@tailwindcss/postcss";
 import { defineConfig } from "vite";
 
-export default defineConfig({ plugins: [tailwind()] });
+export default defineConfig({ css: { postcss: { plugins: [tailwind()] } } });

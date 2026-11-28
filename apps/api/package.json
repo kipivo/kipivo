@@ -11,6 +11,7 @@
     "db:migrate": "bun src/db/migrate.ts"
   },
   "dependencies": {
+    "@better-auth/expo": "catalog:",
     "@kipivo/protocol": "workspace:*",
     "@orpc/server": "catalog:",
     "better-auth": "catalog:",

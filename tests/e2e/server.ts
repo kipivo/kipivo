@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { mkdir, writeFile } from "node:fs/promises";
-import { resolve, join } from "node:path";
+import { createRequire } from "node:module";
+import { dirname, resolve, join } from "node:path";
 import { SQL } from "bun";
 import { createControlPlane } from "../../apps/api/src/app";
 import { connectDb, localDatabaseUrl } from "../../apps/api/src/db";
@@ -125,8 +126,11 @@ try {
     assert.ok(Date.now() < deadline && daemon.exitCode === null, "Runner did not come online");
     await Bun.sleep(100);
   }
-  web = Bun.spawn([process.execPath, "node_modules/vite/bin/vite.js", "--port", "4173"], {
-    cwd: join(root, "apps/web"),
+  const webDir = join(root, "apps/web");
+  const requireFromWeb = createRequire(join(webDir, "package.json"));
+  const vite = join(dirname(requireFromWeb.resolve("vite/package.json")), "bin/vite.js");
+  web = Bun.spawn([process.execPath, vite, "--port", "4173"], {
+    cwd: webDir,
     env: { ...process.env, KIPIVO_WEB_API_TARGET: app.url.origin, VITE_KIPIVO_DEV_LOGIN: "1" },
     stdio: ["ignore", "inherit", "inherit"],
   });

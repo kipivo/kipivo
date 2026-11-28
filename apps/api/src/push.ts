@@ -1,0 +1,111 @@
+import { runPushChannel, type RpcInput } from "@kipivo/protocol";
+import { and, eq } from "drizzle-orm";
+import { z } from "zod";
+import type { Db } from "./db";
+import { projects, pushTokens, tasks, workspaces } from "./db/schema";
+
+const endpoint = "https://exp.host/--/api/v2/push/send";
+const tickets = z.object({
+  data: z.array(
+    z.discriminatedUnion("status", [
+      z.object({ status: z.literal("ok") }),
+      z.object({ status: z.literal("error"), details: z.object({ error: z.string() }).optional() }),
+    ]),
+  ),
+});
+
+export type PushRun = { id: string; taskId: string; status: "awaiting_review" | "failed" };
+export type NotifyRun = (run: PushRun) => void;
+
+export async function registerPushToken(
+  db: Db,
+  userId: string,
+  { token, platform }: RpcInput["pushTokens"]["register"],
+) {
+  await db.insert(pushTokens).values({ userId, token, platform }).onConflictDoUpdate({
+    target: pushTokens.token,
+    set: { userId, platform },
+  });
+}
+
+export async function unregisterPushToken(db: Db, userId: string, token: string) {
+  await db
+    .delete(pushTokens)
+    .where(and(eq(pushTokens.userId, userId), eq(pushTokens.token, token)));
+}
+
+interface PushOptions {
+  fetch?: (url: string, init: RequestInit) => Promise<Response>;
+  accessToken?: string;
+  warn?: (fields: { event: string; runId: string; code: string | number }) => void;
+}
+
+export function createRunPush(db: Db, options: PushOptions = {}) {
+  const send = options.fetch ?? fetch;
+  const warn = options.warn ?? ((fields) => console.warn(fields));
+  return async (run: PushRun) => {
+    const failure = (code: string | number) =>
+      warn({ event: "expo_push_failed", runId: run.id, code });
+    try {
+      const devices = await db
+        .select({ id: pushTokens.id, userId: pushTokens.userId, token: pushTokens.token })
+        .from(tasks)
+        .innerJoin(projects, eq(tasks.projectId, projects.id))
+        .innerJoin(workspaces, eq(projects.workspaceId, workspaces.id))
+        .innerJoin(pushTokens, eq(workspaces.ownerId, pushTokens.userId))
+        .where(eq(tasks.id, run.taskId));
+      for (let start = 0; start < devices.length; start += 100) {
+        const batch = devices.slice(start, start + 100);
+        try {
+          const response = await send(endpoint, {
+            method: "POST",
+            headers: {
+              "Content-Type": "application/json",
+              Accept: "application/json",
+              ...(options.accessToken ? { Authorization: `Bearer ${options.accessToken}` } : {}),
+            },
+            signal: AbortSignal.timeout(5_000),
+            body: JSON.stringify(
+              batch.map(({ token }) => ({
+                to: token,
+                title: "Kipivo",
+                body:
+                  run.status === "awaiting_review" ? "A run is ready for review." : "A run failed.",
+                sound: "default",
+                channelId: runPushChannel,
+                data: { task_id: run.taskId, run_id: run.id },
+              })),
+            ),
+          });
+          if (!response.ok) {
+            failure(response.status);
+            continue;
+          }
+          const result = tickets.safeParse(await response.json());
+          if (!result.success || result.data.data.length !== batch.length) {
+            failure("invalid_tickets");
+            continue;
+          }
+          for (const [index, ticket] of result.data.data.entries()) {
+            if (ticket.status === "ok") continue;
+            const device = batch[index]!;
+            if (ticket.details?.error === "DeviceNotRegistered") {
+              await db
+                .delete(pushTokens)
+                .where(and(eq(pushTokens.id, device.id), eq(pushTokens.userId, device.userId)));
+            }
+            failure(
+              ticket.details?.error === "DeviceNotRegistered"
+                ? "device_not_registered"
+                : "ticket_error",
+            );
+          }
+        } catch {
+          failure("delivery_error");
+        }
+      }
+    } catch {
+      failure("device_lookup_error");
+    }
+  };
+}
