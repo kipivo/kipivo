@@ -1,5 +1,7 @@
 # M3：前端共享 SDK、i18n、UI（含 Tokens）、工作台区块与 `apps/ladle`
 
+> 此处保留 M3 当时的交付记录。独立组件实验室已移除，当前应用结构见 [ARCHITECTURE.md](../ARCHITECTURE.md)。
+
 > 前置条件：M2 已完成且 `bun run check` 全绿。上游权威规范：[PLAN.md](../PLAN.md)、[AGENTS.md](../AGENTS.md)、[ARCHITECTURE.md](../ARCHITECTURE.md)。
 > **范围红线**：严守 5 个共享包边界（`protocol`、`client`、`i18n`、`ui`、`blocks`），不新增第 6 个包；`packages/client` 零 Node/Bun/DOM 依赖；`packages/ui` 与 `packages/blocks` 零 `if (isDesktop)` 硬编码；本阶段不做 `apps/web`、`apps/desktop`、`apps/mobile`。
 

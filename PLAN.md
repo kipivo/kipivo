@@ -29,17 +29,16 @@
 
 ## 1. 技术栈与架构定稿
 
-| 层级                            | 选型                                                                                | 关键约束                                                                                                                                                                                                                                                     |
-| :------------------------------ | :---------------------------------------------------------------------------------- | :----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **根目录工具链**                | `Bun` + `Turbo` + `Oxlint` + `Oxfmt` + `Lefthook`                                   | `turbo.json` 仅管 `dev / build / typecheck / test`；根脚本 `bun run check` 串联 TS 与 Rust 全部检查，M0 起进 CI；**不自研** `kpdev` 和 CI Planner；全部锁定稳定版依赖                                                                                        |
-| **控制面 (`apps/api`)**         | `Bun` + `Hono` + `oRPC` + `Drizzle ORM` + `Better Auth` + `PostgreSQL 17` + `Redis` | 仅暴露 `/rpc` + 无内容实时失效 SSE + Runner WS 反连入口；**不做** REST/OpenAPI 双写、RBAC、Admin 后台、Setup 向导、独立邮件队列；DB/Auth/Redis 代码留在 `apps/api/src/`，不拆微包；主键 UUIDv7 在应用层生成                                                  |
-| **本机引擎 (`crates/`)**        | `Rust`（`crates/runner` + `crates/cli`）                                            | 编译为单一静态二进制 `kipivo`（CLI + 常驻守护进程 `kipivod`）；**无 `napi-rs` `.node` 胶水**；根 `Cargo.toml` **显式排除** `apps/desktop/src-tauri`；业务代码优先 `String`/`Arc`/`.clone()`，避免复杂生命周期；模型 / Agent 厂商名只出现在 executor 适配器内 |
-| **共享前端包 (`packages/`)**    | 固定 **5 个包**：`protocol`、`client`、`i18n`、`ui`、`blocks`                       | 严格单向依赖，JIT 源码直引；`tokens` 直接内聚在 `packages/ui`（Tailwind v4 `@theme`）；`protocol` 与 `client` 严禁依赖 Node/Bun/DOM 专属 API（`client` 只依赖宿主注入的 `fetch`）；`blocks` 通过 `HostProvider` 注入平台能力，零 `if (isDesktop)` 硬编码     |
-| **Web (`apps/web`)**            | React + Vite + TanStack Router                                                      | 承载官网/云端登录/浏览器工作台，组装 `packages/blocks`                                                                                                                                                                                                       |
-| **Desktop (`apps/desktop`)**    | `Tauri 2` 薄壳 + 纯 Vite SPA                                                        | 仅管窗口/Overlay Titlebar/托盘/快捷键/Deep Link 登录/探测复用或托管拉起本机 `kipivod`，组装同一套 `packages/blocks`，**不维护独立业务 SQLite**                                                                                                               |
-| **Mobile (`apps/mobile`)**      | `Expo` (Expo Router) + 渐进 `@expo/ui`                                              | 复用 `protocol / client / i18n`，**不依赖 `packages/ui`**（走原生系统语义色 + 极简本地品牌/状态色表）；iOS 优先渐进使用 `@expo/ui`（带稳定 RN fallback）；聚焦“派任务、收通知、看摘要/Diff、一键审批”                                                        |
-| **单 UI 实验室 (`apps/ladle`)** | `Ladle`                                                                             | 独立消费 `packages/ui` 与 `packages/blocks`，绝不污染 `apps/web` 的生产 CSS 与依赖                                                                                                                                                                           |
-| **测试策略**                    | `cargo test` + `bun test` + 跨语言 JSON Fixture + 极简 `tests/e2e` (Playwright)     | 3~5 条 Web 黄金主链路 E2E，使用 **Dev Login + 真实 `kipivod` + `MockExecutor`**（不另写 TS 假 runner，保证覆盖 Rust↔TS 协议）；M4 起默认 CI 跑，不阻塞本地日常开发；0→1 阶段不做桌面/移动端自动化 E2E                                                        |
+| 层级                         | 选型                                                                                | 关键约束                                                                                                                                                                                                                                                     |
+| :--------------------------- | :---------------------------------------------------------------------------------- | :----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **根目录工具链**             | `Bun` + `Turbo` + `Oxlint` + `Oxfmt` + `Lefthook`                                   | `turbo.json` 仅管 `dev / build / typecheck / test`；根脚本 `bun run check` 串联 TS 与 Rust 全部检查，M0 起进 CI；**不自研** `kpdev` 和 CI Planner；全部锁定稳定版依赖                                                                                        |
+| **控制面 (`apps/api`)**      | `Bun` + `Hono` + `oRPC` + `Drizzle ORM` + `Better Auth` + `PostgreSQL 17` + `Redis` | 仅暴露 `/rpc` + 无内容实时失效 SSE + Runner WS 反连入口；**不做** REST/OpenAPI 双写、RBAC、Admin 后台、Setup 向导、独立邮件队列；DB/Auth/Redis 代码留在 `apps/api/src/`，不拆微包；主键 UUIDv7 在应用层生成                                                  |
+| **本机引擎 (`crates/`)**     | `Rust`（`crates/runner` + `crates/cli`）                                            | 编译为单一静态二进制 `kipivo`（CLI + 常驻守护进程 `kipivod`）；**无 `napi-rs` `.node` 胶水**；根 `Cargo.toml` **显式排除** `apps/desktop/src-tauri`；业务代码优先 `String`/`Arc`/`.clone()`，避免复杂生命周期；模型 / Agent 厂商名只出现在 executor 适配器内 |
+| **共享前端包 (`packages/`)** | 固定 **5 个包**：`protocol`、`client`、`i18n`、`ui`、`blocks`                       | 严格单向依赖，JIT 源码直引；`tokens` 直接内聚在 `packages/ui`（Tailwind v4 `@theme`）；`protocol` 与 `client` 严禁依赖 Node/Bun/DOM 专属 API（`client` 只依赖宿主注入的 `fetch`）；`blocks` 通过 `HostProvider` 注入平台能力，零 `if (isDesktop)` 硬编码     |
+| **Web (`apps/web`)**         | React + Vite + TanStack Router                                                      | 承载官网/云端登录/浏览器工作台，组装 `packages/blocks`                                                                                                                                                                                                       |
+| **Desktop (`apps/desktop`)** | `Tauri 2` 薄壳 + 纯 Vite SPA                                                        | 仅管窗口/Overlay Titlebar/托盘/快捷键/Deep Link 登录/探测复用或托管拉起本机 `kipivod`，组装同一套 `packages/blocks`，**不维护独立业务 SQLite**                                                                                                               |
+| **Mobile (`apps/mobile`)**   | `Expo` (Expo Router) + 渐进 `@expo/ui`                                              | 复用 `protocol / client / i18n`，**不依赖 `packages/ui`**（走原生系统语义色 + 极简本地品牌/状态色表）；iOS 优先渐进使用 `@expo/ui`（带稳定 RN fallback）；聚焦“派任务、收通知、看摘要/Diff、一键审批”                                                        |
+| **测试策略**                 | `cargo test` + `bun test` + 跨语言 JSON Fixture + 极简 `tests/e2e` (Playwright)     | 3~5 条 Web 黄金主链路 E2E，使用 **Dev Login + 真实 `kipivod` + `MockExecutor`**（不另写 TS 假 runner，保证覆盖 Rust↔TS 协议）；M4 起默认 CI 跑，不阻塞本地日常开发；0→1 阶段不做桌面/移动端自动化 E2E                                                        |
 
 ---
 
@@ -78,8 +77,7 @@ kipivo/
 │   ├── api/                       # 控制面：Hono + oRPC + Drizzle + Better Auth + Postgres + Redis
 │   ├── web/                       # Web 宿主
 │   ├── desktop/                   # Tauri 2 薄壳（独立 Cargo.toml）+ 纯 SPA
-│   ├── mobile/                    # Expo + 渐进 @expo/ui + 极简本地 theme.ts
-│   └── ladle/                     # 独立 Ladle 组件调试台
+│   └── mobile/                    # Expo + 渐进 @expo/ui + 极简本地 theme.ts
 └── tests/
     └── e2e/                       # 极简 Playwright 黄金主链路（Dev Login + 真实 kipivod + MockExecutor）
 ```
@@ -229,7 +227,7 @@ kipivo/
 - [M0：仓库基座、工具链、CI 与规范文档](plans/m0-foundation.md)
 - [M1：共享契约与 `apps/api` 控制面核心](plans/m1-api-protocol.md)
 - [M2：Rust 本机引擎 `kipivod` 与 CLI](plans/m2-rust-runner.md)
-- [M3：前端共享 SDK、i18n、UI、工作台区块与 `apps/ladle`](plans/m3-frontend-shared.md)
+- [M3：前端共享 SDK、i18n、UI、工作台区块](plans/m3-frontend-shared.md)
 - [M4：`apps/web`、黄金 E2E 与 `apps/desktop`](plans/m4-web-desktop-e2e.md)
 - [M5：`apps/mobile`（Expo）与推送](plans/m5-mobile-push.md)
 
@@ -281,9 +279,9 @@ kipivo/
   - `scripts/smoke-runner.ts`：固化无 UI 端到端冒烟脚本（临时仓库 → `kipivo link` → 创建任务 → `MockExecutor` 执行 → 上报 Diff 与检查结果 → 打回并填写反馈 → 子 run 执行 → 批准 → 验证改动已 squash 合入 `default_branch`），接入 CI
 - **验收标准**：`cargo test --workspace`（含跨语言 JSON fixture 测试与临时 git 仓库集成测试）、`cargo clippy --workspace -- -D warnings` 全部通过；`bun run scripts/smoke-runner.ts` 一次跑通。
 
-### M3：前端共享 SDK、i18n、UI（含 Tokens）、工作台区块与 `apps/ladle`
+### M3：前端共享 SDK、i18n、UI（含 Tokens）与工作台区块
 
-- **目标**：构建前端数据层、多语言体系、原子组件库、核心 Proof-of-Work 业务区块与隔离调试台。
+- **目标**：构建前端数据层、多语言体系、原子组件库、核心 Proof-of-Work 业务区块。
 - **交付物**：
   - `packages/client`：oRPC Client（注入 `fetch` 与鉴权方式）、基于注入 `fetch` 的 SSE 失效监听器（含断线重连、窗口回前台自动刷新）、TanStack Query Hooks（含 `events` 游标增量追加）
   - `packages/i18n`：Lingui 配置、英文/中文目录骨架、后端错误码到多语言文案的统一映射
@@ -292,8 +290,7 @@ kipivo/
     - `CommandBar`：快速派活
     - `AgentTimeline`：结构化步骤时间线
     - `DiffReviewPane`：代码 Diff + 自动检查徽章 + 批准 / 带反馈打回；Diff 被截断时显示提示并要求二次确认；展示合并失败原因（冲突、工作区不干净、不在默认分支）
-  - `apps/ladle`：独立 Ladle 配置与核心区块 Stories，数据取自 `packages/protocol` 的 fixtures
-- **验收标准**：`apps/ladle` 启动并可预览所有核心区块状态（含运行中、待审核、Diff 截断、合并失败，以及中英切换与明暗主题）；`turbo run typecheck build` 通过且 `packages/ui`、`packages/blocks` 零平台硬编码。
+- **验收标准**：`turbo run typecheck build` 通过且 `packages/ui`、`packages/blocks` 零平台硬编码。原组件实验室及其验收项保留在 M3 分步计划中作为历史记录。
 
 ### M4：`apps/web`、黄金 E2E 与 `apps/desktop`（Tauri 2 薄壳）
 

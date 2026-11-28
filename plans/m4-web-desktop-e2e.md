@@ -15,7 +15,7 @@
 - 极简落地/登录页（GitHub OAuth；非生产环境提供 Dev Login 入口）。
 - 浏览器 `HostProvider` 实现（注入浏览器 `fetch`、Cookie 鉴权、窗口 `visibilitychange` 回前台刷新回调）。
 - 完整工作台路由：项目/任务列表、任务详情页（组装 `CommandBar`、`AgentTimeline`、`DiffReviewPane`）、Runner 管理页（展示 Redis 在线状态、最后在线时间、已绑定项目列表、`runner_token` 一键吊销）。
-- 确保 `apps/web` 构建产物零 `apps/ladle` / Story CSS 污染。
+- 确保 `apps/web` 构建产物零 Story CSS 污染。
 
 ### 2.2 `tests/e2e`（Playwright 黄金主链路）
 
