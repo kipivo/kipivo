@@ -461,8 +461,16 @@ function Task() {
               showLatest={() => setSelection(undefined)}
             />
           ) : (
-            <Notice>This task has no runs yet. Dispatch it from the project to start work.</Notice>
+            <Notice>This task has no runs yet.</Notice>
           )}
+          <details className="max-w-xl rounded-panel border border-line bg-panel">
+            <summary className="cursor-pointer rounded-panel px-4 py-3 text-sm font-semibold">
+              Dispatch another task
+            </summary>
+            <div className="px-3 pb-3">
+              <Dispatch key={taskId} workspaceId={workspaceId} only={projectId} />
+            </div>
+          </details>
         </>
       ) : (
         <Notice>Task not found in this project.</Notice>
