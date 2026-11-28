@@ -1,0 +1,151 @@
+import { maxArtifactBytes, type RunnerMessage, type ServerMessage } from "@kipivo/protocol";
+import { and, eq, isNull, sql } from "drizzle-orm";
+import { assignedRun } from "./access";
+import type { Db, Tx } from "./db";
+import { artifacts, events, runners, runnerTokens, runs } from "./db/schema";
+import type { Realtime } from "./realtime";
+import { transitionRun } from "./runs";
+
+type RunMessage = Exclude<RunnerMessage, { type: "hello" | "ping" | "pong" }>;
+type Run = typeof runs.$inferSelect;
+
+export async function lockRunner(tx: Tx, runnerId: string) {
+  const [runner] = await tx.select().from(runners).where(eq(runners.id, runnerId)).for("update");
+  return runner;
+}
+
+export async function tokenActive(tx: Tx, runnerId: string) {
+  const [token] = await tx
+    .select({ id: runnerTokens.id })
+    .from(runnerTokens)
+    .where(and(eq(runnerTokens.runnerId, runnerId), isNull(runnerTokens.revokedAt)));
+  return !!token;
+}
+
+async function persistEvents(
+  tx: Tx,
+  run: Run,
+  batch: Extract<RunMessage, { type: "events" }>["events"],
+) {
+  const inserted = await tx
+    .insert(events)
+    .values(
+      batch.map((event) => ({
+        ...event,
+        runId: run.id,
+        // Let PostgreSQL parse the JSON text once instead of asking Bun SQL to encode it as a JSON string.
+        payload: sql`${JSON.stringify(event.payload)}::text::jsonb`,
+      })),
+    )
+    .onConflictDoNothing({ target: [events.runId, events.seq] })
+    .returning({ seq: events.seq });
+  // The first gap ends the ack range, even when later events have already arrived.
+  const [cursor] = await tx.execute<{ seq: number }>(sql`
+    select coalesce(min(expected) filter (where seq <> expected), max(seq) + 1::bigint, ${run.ackedSeq}::bigint + 1)::bigint - 1 as seq
+    from (select seq, ${run.ackedSeq}::bigint + row_number() over (order by seq) as expected
+          from ${events} where ${events.runId} = ${run.id} and seq > ${run.ackedSeq}) ordered
+  `);
+  const seq = Number(cursor?.seq ?? run.ackedSeq);
+  if (seq !== run.ackedSeq) await tx.update(runs).set({ ackedSeq: seq }).where(eq(runs.id, run.id));
+  return { seq, inserted: inserted.length > 0 };
+}
+
+export function truncateArtifact(content: string) {
+  const utf8 = Buffer.from(content);
+  if (utf8.length <= maxArtifactBytes) return { content, truncated: false };
+  let end = maxArtifactBytes;
+  while ((utf8[end]! & 0xc0) === 0x80) end--;
+  return { content: utf8.subarray(0, end).toString("utf8"), truncated: true };
+}
+
+async function applyRunMessage(tx: Tx, run: Run, message: Exclude<RunMessage, { type: "events" }>) {
+  switch (message.type) {
+    case "run.accepted":
+      return (
+        run.status === "dispatching" &&
+        !!(await transitionRun(tx, run.id, "dispatching", "running", {
+          branch: message.branch,
+          baseSha: message.base_sha,
+          startedAt: new Date(),
+          dispatchDeadline: null,
+        }))
+      );
+    case "artifact": {
+      if (run.status !== "running") return false;
+      const limited = truncateArtifact(message.content);
+      const fields = {
+        content: limited.content,
+        truncated: message.truncated || limited.truncated,
+      };
+      await tx
+        .insert(artifacts)
+        .values({ runId: run.id, kind: message.kind, ...fields })
+        .onConflictDoUpdate({ target: [artifacts.runId, artifacts.kind], set: fields });
+      return true;
+    }
+    case "run.finished": {
+      if (run.status !== "running") return false;
+      const patch = { headSha: message.head_sha, summary: message.summary };
+      if (message.outcome === "error")
+        return !!(await transitionRun(tx, run.id, "running", "failed", {
+          ...patch,
+          errorCode: message.error_code,
+        }));
+      const stored = await tx
+        .select({ kind: artifacts.kind })
+        .from(artifacts)
+        .where(eq(artifacts.runId, run.id));
+      if (
+        !stored.some(({ kind }) => kind === "diff") ||
+        !stored.some(({ kind }) => kind === "checks")
+      )
+        return false;
+      return !!(await transitionRun(tx, run.id, "running", "awaiting_review", patch));
+    }
+    case "run.cancelled":
+      return (
+        run.status === "cancelling" &&
+        !!(await transitionRun(tx, run.id, "cancelling", "cancelled"))
+      );
+    case "merge.succeeded":
+      return (
+        run.status === "merging" &&
+        !!(await transitionRun(tx, run.id, "merging", "merged", { mergedSha: message.merged_sha }))
+      );
+    case "merge.conflict":
+      return (
+        run.status === "merging" &&
+        !!(await transitionRun(tx, run.id, "merging", "awaiting_review", {
+          errorCode: message.error_code,
+        }))
+      );
+  }
+}
+
+export async function recordRunnerMessage(
+  db: Db,
+  realtime: Realtime,
+  connection: { runnerId: string; id: string },
+  message: RunMessage,
+) {
+  const result = await db.transaction(async (tx) => {
+    const runner = await lockRunner(tx, connection.runnerId);
+    if (runner?.connectionId !== connection.id || !(await tokenActive(tx, connection.runnerId)))
+      return { active: false } as const;
+    const row = await assignedRun(tx, runner.id, message.run_id);
+    if (!row) return { active: true } as const;
+    if (message.type === "events") {
+      const persisted = await persistEvents(tx, row.run, message.events);
+      const reply: ServerMessage = { type: "ack", run_id: row.run.id, seq: persisted.seq };
+      return { active: true, reply, inserted: persisted.inserted } as const;
+    }
+    const changed = await applyRunMessage(tx, row.run, message);
+    return { active: true, changed, workspaceId: row.project.workspaceId } as const;
+  });
+  if (result.changed) {
+    if (message.type === "artifact") realtime.event(message.run_id);
+    else await realtime.changed(result.workspaceId, message.run_id);
+  }
+  if (result.inserted) realtime.event(message.run_id);
+  return result;
+}

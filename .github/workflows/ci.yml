@@ -12,7 +12,27 @@ jobs:
   check:
     runs-on: ubuntu-latest
     timeout-minutes: 15
-    # M1 在此启用 services，启动 PostgreSQL 17 与 Redis 7 供 API 测试使用。
+    services:
+      postgres:
+        image: postgres:17-alpine
+        env:
+          POSTGRES_USER: kipivo
+          POSTGRES_PASSWORD: kipivo
+          POSTGRES_DB: kipivo
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U kipivo -d kipivo"
+          --health-interval 5s
+          --health-timeout 3s
+          --health-retries 10
+      redis:
+        image: redis:7-alpine
+        ports: ["6379:6379"]
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 5s
+          --health-timeout 3s
+          --health-retries 10
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -33,4 +53,5 @@ jobs:
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
 
       - run: bun install --frozen-lockfile
+      - run: bun run db:migrate
       - run: bun run check

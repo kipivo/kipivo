@@ -1,0 +1,202 @@
+{
+  "hello": {
+    "direction": "runner",
+    "message": {
+      "type": "hello",
+      "protocol_version": 1,
+      "runner_version": "0.1.0",
+      "capabilities": {
+        "executors": ["mock"],
+        "max_concurrency": 1
+      },
+      "active_runs": [
+        {
+          "run_id": "018f47ca-d1b0-7ec0-81a2-111111111111",
+          "last_acked_seq": 1
+        }
+      ]
+    }
+  },
+  "welcome": {
+    "direction": "server",
+    "message": {
+      "type": "welcome",
+      "ok": true,
+      "protocol_version": 1,
+      "resume": [
+        {
+          "run_id": "018f47ca-d1b0-7ec0-81a2-111111111111",
+          "last_acked_seq": 1
+        }
+      ],
+      "cleanup_run_ids": ["018f47ca-d1b0-7ec0-81a2-333333333333"]
+    }
+  },
+  "incompatible": {
+    "direction": "server",
+    "message": {
+      "type": "welcome",
+      "ok": false,
+      "protocol_version": 1,
+      "error_code": "protocol_incompatible"
+    }
+  },
+  "start": {
+    "direction": "server",
+    "message": {
+      "type": "run.start",
+      "run_id": "018f47ca-d1b0-7ec0-81a2-111111111111",
+      "project_id": "018f47ca-d1b0-7ec0-81a2-222222222222",
+      "prompt": "Update the example",
+      "feedback": "Include a test",
+      "executor": "mock",
+      "model": "example",
+      "base_ref": "main",
+      "parent_head_sha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+    }
+  },
+  "cancel": {
+    "direction": "server",
+    "message": {
+      "type": "run.cancel",
+      "run_id": "018f47ca-d1b0-7ec0-81a2-111111111111"
+    }
+  },
+  "merge": {
+    "direction": "server",
+    "message": {
+      "type": "run.merge",
+      "run_id": "018f47ca-d1b0-7ec0-81a2-111111111111",
+      "head_sha": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+    }
+  },
+  "accepted": {
+    "direction": "runner",
+    "message": {
+      "type": "run.accepted",
+      "run_id": "018f47ca-d1b0-7ec0-81a2-111111111111",
+      "branch": "kipivo/example",
+      "base_sha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+    }
+  },
+  "events": {
+    "direction": "runner",
+    "message": {
+      "type": "events",
+      "run_id": "018f47ca-d1b0-7ec0-81a2-111111111111",
+      "events": [
+        {
+          "seq": 1,
+          "kind": "output",
+          "payload": {
+            "text": "working"
+          }
+        },
+        {
+          "seq": 2,
+          "kind": "step",
+          "payload": {
+            "name": "check",
+            "done": true
+          }
+        }
+      ]
+    }
+  },
+  "ack": {
+    "direction": "server",
+    "message": {
+      "type": "ack",
+      "run_id": "018f47ca-d1b0-7ec0-81a2-111111111111",
+      "seq": 2
+    }
+  },
+  "diff": {
+    "direction": "runner",
+    "message": {
+      "type": "artifact",
+      "run_id": "018f47ca-d1b0-7ec0-81a2-111111111111",
+      "kind": "diff",
+      "content": "diff --git a/demo b/demo\n",
+      "truncated": false
+    }
+  },
+  "checks": {
+    "direction": "runner",
+    "message": {
+      "type": "artifact",
+      "run_id": "018f47ca-d1b0-7ec0-81a2-111111111111",
+      "kind": "checks",
+      "content": "[{\"name\":\"test\",\"ok\":true}]",
+      "truncated": false
+    }
+  },
+  "finished": {
+    "direction": "runner",
+    "message": {
+      "type": "run.finished",
+      "run_id": "018f47ca-d1b0-7ec0-81a2-111111111111",
+      "outcome": "ok",
+      "head_sha": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+      "summary": "Updated the example"
+    }
+  },
+  "failed": {
+    "direction": "runner",
+    "message": {
+      "type": "run.finished",
+      "run_id": "018f47ca-d1b0-7ec0-81a2-111111111111",
+      "outcome": "error",
+      "head_sha": null,
+      "summary": "Executor failed",
+      "error_code": "executor_failed"
+    }
+  },
+  "cancelled": {
+    "direction": "runner",
+    "message": {
+      "type": "run.cancelled",
+      "run_id": "018f47ca-d1b0-7ec0-81a2-111111111111"
+    }
+  },
+  "merged": {
+    "direction": "runner",
+    "message": {
+      "type": "merge.succeeded",
+      "run_id": "018f47ca-d1b0-7ec0-81a2-111111111111",
+      "merged_sha": "cccccccccccccccccccccccccccccccccccccccc"
+    }
+  },
+  "conflict": {
+    "direction": "runner",
+    "message": {
+      "type": "merge.conflict",
+      "run_id": "018f47ca-d1b0-7ec0-81a2-111111111111",
+      "error_code": "checkout_dirty"
+    }
+  },
+  "runner_ping": {
+    "direction": "runner",
+    "message": {
+      "type": "ping"
+    }
+  },
+  "runner_pong": {
+    "direction": "runner",
+    "message": {
+      "type": "pong"
+    }
+  },
+  "server_ping": {
+    "direction": "server",
+    "message": {
+      "type": "ping"
+    }
+  },
+  "server_pong": {
+    "direction": "server",
+    "message": {
+      "type": "pong"
+    }
+  }
+}
