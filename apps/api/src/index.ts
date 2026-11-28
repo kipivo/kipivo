@@ -1,0 +1,60 @@
+import { createControlPlane } from "./app";
+import { connectDb, localDatabaseUrl } from "./db";
+import { defaultRedisUrl } from "./realtime";
+
+const production = process.env.NODE_ENV === "production";
+function setting(name: string, localValue: string) {
+  const value = process.env[name] || (!production && localValue);
+  if (!value) throw new Error(`${name} is required in production`);
+  return value;
+}
+function positiveInt(name: string, fallback: number) {
+  const value = Number(process.env[name] ?? fallback);
+  if (!Number.isSafeInteger(value) || value < 1)
+    throw new Error(`${name} must be a positive integer`);
+  return value;
+}
+const port = positiveInt("PORT", 3000);
+const hostname = process.env.HOST ?? "127.0.0.1";
+const baseUrl = setting("BETTER_AUTH_URL", `http://${hostname}:${port}`);
+const secret = setting("BETTER_AUTH_SECRET", "kipivo-local-development-secret-only");
+if (production && (new URL(baseUrl).protocol !== "https:" || secret.length < 32)) {
+  throw new Error(
+    "Production requires an HTTPS BETTER_AUTH_URL and a BETTER_AUTH_SECRET of at least 32 characters",
+  );
+}
+const githubId = process.env.GITHUB_CLIENT_ID;
+const githubSecret = process.env.GITHUB_CLIENT_SECRET;
+if (!!githubId !== !!githubSecret)
+  throw new Error("Set both GITHUB_CLIENT_ID and GITHUB_CLIENT_SECRET");
+const databaseUrl = setting("DATABASE_URL", localDatabaseUrl);
+const redisUrl = setting("REDIS_URL", defaultRedisUrl);
+const lostGraceMs = positiveInt("RUNNER_LOST_GRACE_MS", 600_000);
+const { db, close } = connectDb(databaseUrl);
+const server = await createControlPlane({
+  db,
+  redisUrl,
+  port,
+  hostname,
+  lostGraceMs,
+  auth: {
+    baseUrl,
+    secret,
+    github:
+      githubId && githubSecret ? { clientId: githubId, clientSecret: githubSecret } : undefined,
+    devLogin: process.env.KIPIVO_DEV_LOGIN === "1",
+  },
+});
+console.info(`Kipivo API listening on ${server.url}`);
+let pendingShutdown: Promise<void> | undefined;
+const shutdown = () => {
+  pendingShutdown ??= server
+    .close()
+    .finally(close)
+    .catch((error) => {
+      console.error("Shutdown failed", error);
+      process.exitCode = 1;
+    });
+};
+process.once("SIGINT", shutdown);
+process.once("SIGTERM", shutdown);
