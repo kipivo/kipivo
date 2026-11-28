@@ -4,25 +4,31 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
-    "build": "vite build",
+    "build": "vite build && bun finalize-build.ts",
     "typecheck": "tsc --noEmit",
     "tauri": "tauri"
   },
   "dependencies": {
+    "@kipivo/blocks": "workspace:*",
     "@kipivo/ui": "workspace:*",
-    "@kipivo/web": "workspace:*",
+    "@tanstack/react-router": "catalog:",
+    "@tanstack/react-start": "catalog:",
     "@tauri-apps/api": "2.13.0",
     "@tauri-apps/plugin-http": "2.9.0",
     "react": "19.3.1",
-    "react-dom": "19.3.1"
+    "react-dom": "19.3.1",
+    "zod": "catalog:"
   },
   "devDependencies": {
     "@tailwindcss/vite": "4.3.5",
     "@tauri-apps/cli": "2.12.6",
+    "@types/bun": "catalog:",
     "@types/react": "19.3.3",
     "@types/react-dom": "^19.2.0",
+    "@vitejs/plugin-react": "catalog:",
+    "parse5": "8.0.1",
     "tailwindcss": "4.3.5",
     "typescript": "catalog:",
-    "vite": "6.4.6"
+    "vite": "catalog:"
   }
 }

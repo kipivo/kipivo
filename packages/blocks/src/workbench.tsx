@@ -1,13 +1,3 @@
-import {
-  AgentTimeline,
-  CommandBar,
-  DiffReviewPane,
-  HostProvider,
-  useHost,
-  type DispatchInput,
-  type DispatchProject,
-  type HostCapabilities,
-} from "@kipivo/blocks";
 import type { ClientOptions } from "@kipivo/client";
 import { keys, useKipivoClient, useRealtime, type KipivoClient } from "@kipivo/client/react";
 import { createI18n } from "@kipivo/i18n";
@@ -22,16 +12,13 @@ import {
   useQuery,
   useQueryClient,
 } from "@tanstack/react-query";
-import {
-  createRootRouteWithContext,
-  createRoute,
-  createRouter,
-  Link,
-  Outlet,
-  RouterProvider,
-} from "@tanstack/react-router";
-import { useState, type ReactNode } from "react";
-import { Notice } from "./landing";
+import { createContext, useContext, useState, type ComponentType, type ReactNode } from "react";
+import { AgentTimeline } from "./agent-timeline";
+import { CommandBar, type DispatchInput, type DispatchProject } from "./command-bar";
+import { DiffReviewPane } from "./diff-review-pane";
+import { HostProvider, useHost, type HostCapabilities } from "./host";
+import { Notice } from "./notice";
+import { workbenchPaths } from "./workbench-paths";
 
 type Project = RpcOutput["projects"]["list"][number];
 type Runner = RpcOutput["runners"]["list"][number];
@@ -41,56 +28,32 @@ export interface WorkbenchHost {
   onForeground: (refresh: () => void) => () => void;
 }
 
-const rootRoute = createRootRouteWithContext<{
-  client: KipivoClient;
-  onForeground: WorkbenchHost["onForeground"];
-}>()({
-  component: Shell,
-  notFoundComponent: () => <Notice>Page not found.</Notice>,
-});
-const indexRoute = createRoute({
-  getParentRoute: () => rootRoute,
-  path: "/",
-  component: WorkspaceIndex,
-});
-const workspaceRoute = createRoute({
-  getParentRoute: () => rootRoute,
-  path: "workspaces/$workspaceId",
-  component: Workspace,
-});
-const projectsRoute = createRoute({
-  getParentRoute: () => workspaceRoute,
-  path: "/",
-  component: Projects,
-});
-const projectRoute = createRoute({
-  getParentRoute: () => workspaceRoute,
-  path: "projects/$projectId",
-  component: Tasks,
-});
-const taskRoute = createRoute({
-  getParentRoute: () => workspaceRoute,
-  path: "projects/$projectId/tasks/$taskId",
-  component: Task,
-});
-const runnersRoute = createRoute({
-  getParentRoute: () => workspaceRoute,
-  path: "runners",
-  component: Runners,
-});
-const routeTree = rootRoute.addChildren([
-  indexRoute,
-  workspaceRoute.addChildren([projectsRoute, projectRoute, taskRoute, runnersRoute]),
-]);
-const makeRouter = (client: KipivoClient, onForeground: WorkbenchHost["onForeground"]) =>
-  createRouter({ routeTree, context: { client, onForeground } });
-declare module "@tanstack/react-router" {
-  interface Register {
-    router: ReturnType<typeof makeRouter>;
-  }
+export interface WorkbenchNavigation {
+  Link: ComponentType<{ href: string; exact?: boolean; className?: string; children: ReactNode }>;
+  navigate: (href: string, options?: { replace?: boolean }) => Promise<void>;
 }
 
-export function Workbench({ host }: { host: WorkbenchHost }) {
+const WorkbenchContext = createContext<{
+  client: KipivoClient;
+  onForeground: WorkbenchHost["onForeground"];
+  navigation: WorkbenchNavigation;
+} | null>(null);
+
+function useWorkbench() {
+  const context = useContext(WorkbenchContext);
+  if (!context) throw new Error("Missing WorkbenchProvider");
+  return context;
+}
+
+export function WorkbenchProvider({
+  host,
+  navigation,
+  children,
+}: {
+  host: WorkbenchHost;
+  navigation: WorkbenchNavigation;
+  children: ReactNode;
+}) {
   const [queryClient] = useState(
     () =>
       new QueryClient({
@@ -103,7 +66,9 @@ export function Workbench({ host }: { host: WorkbenchHost }) {
       <I18nProvider i18n={i18n}>
         <HostProvider capabilities={host.capabilities}>
           <TooltipProvider>
-            <WorkbenchRouter host={host} />
+            <WorkbenchClientProvider host={host} navigation={navigation}>
+              {children}
+            </WorkbenchClientProvider>
           </TooltipProvider>
         </HostProvider>
       </I18nProvider>
@@ -111,10 +76,21 @@ export function Workbench({ host }: { host: WorkbenchHost }) {
   );
 }
 
-function WorkbenchRouter({ host }: { host: WorkbenchHost }) {
+function WorkbenchClientProvider({
+  host,
+  navigation,
+  children,
+}: {
+  host: WorkbenchHost;
+  navigation: WorkbenchNavigation;
+  children: ReactNode;
+}) {
   const client = useKipivoClient(host.client);
-  const [router] = useState(() => makeRouter(client, host.onForeground));
-  return <RouterProvider router={router} />;
+  return (
+    <WorkbenchContext.Provider value={{ client, onForeground: host.onForeground, navigation }}>
+      {children}
+    </WorkbenchContext.Provider>
+  );
 }
 
 const row =
@@ -122,53 +98,45 @@ const row =
 const nav =
   "rounded-control px-3 py-2 text-sm font-medium text-muted hover:text-ink aria-[current=page]:bg-accent-soft aria-[current=page]:text-accent";
 
-function Shell() {
+export function WorkbenchHeader() {
+  const {
+    navigation: { Link },
+  } = useWorkbench();
   const { signOut } = useHost();
   const [action, setAction] = useState<"idle" | "pending" | "error">("idle");
   return (
-    <>
-      <a
-        href="#main"
-        className="sr-only focus:not-sr-only focus:absolute focus:z-10 focus:bg-panel focus:p-3"
-      >
-        Skip to content
-      </a>
-      <header className="border-b border-line bg-panel">
-        <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-3 px-4 py-3 sm:px-8">
-          <Link to="/" className="font-mono text-lg font-semibold tracking-tight text-ink">
-            Kipivo
-          </Link>
-          <div className="flex items-center gap-3">
-            {action === "error" && (
-              <span role="alert" className="text-sm text-danger">
-                Sign-out failed.
-              </span>
-            )}
-            {signOut && (
-              <Button
-                size="sm"
-                variant="ghost"
-                disabled={action === "pending"}
-                onClick={() => {
-                  setAction("pending");
-                  void Promise.resolve()
-                    .then(signOut)
-                    .then(
-                      () => setAction("idle"),
-                      () => setAction("error"),
-                    );
-                }}
-              >
-                Sign out
-              </Button>
-            )}
-          </div>
+    <header className="border-b border-line bg-panel">
+      <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-3 px-4 py-3 sm:px-8">
+        <Link href="/" className="font-mono text-lg font-semibold tracking-tight text-ink">
+          Kipivo
+        </Link>
+        <div className="flex items-center gap-3">
+          {action === "error" && (
+            <span role="alert" className="text-sm text-danger">
+              Sign-out failed.
+            </span>
+          )}
+          {signOut && (
+            <Button
+              size="sm"
+              variant="ghost"
+              disabled={action === "pending"}
+              onClick={() => {
+                setAction("pending");
+                void Promise.resolve()
+                  .then(signOut)
+                  .then(
+                    () => setAction("idle"),
+                    () => setAction("error"),
+                  );
+              }}
+            >
+              Sign out
+            </Button>
+          )}
         </div>
-      </header>
-      <main id="main" tabIndex={-1} className="mx-auto max-w-7xl px-4 py-6 sm:px-8 sm:py-8">
-        <Outlet />
-      </main>
-    </>
+      </div>
+    </header>
   );
 }
 
@@ -176,8 +144,11 @@ function Title({ children }: { children: ReactNode }) {
   return <h1 className="text-3xl font-semibold tracking-tight">{children}</h1>;
 }
 
-function WorkspaceIndex() {
-  const { client } = rootRoute.useRouteContext();
+export function WorkspaceIndex() {
+  const {
+    client,
+    navigation: { Link },
+  } = useWorkbench();
   const workspaces = useQuery(client.queries.workspaces());
   return (
     <section className="grid gap-5">
@@ -190,11 +161,7 @@ function WorkspaceIndex() {
         <ul className="grid max-w-2xl gap-2">
           {workspaces.data.map((workspace) => (
             <li key={workspace.id}>
-              <Link
-                className={row}
-                to="/workspaces/$workspaceId"
-                params={{ workspaceId: workspace.id }}
-              >
+              <Link className={row} href={workbenchPaths.workspace(workspace.id)}>
                 {workspace.name}
               </Link>
             </li>
@@ -207,40 +174,36 @@ function WorkspaceIndex() {
   );
 }
 
-function Workspace() {
-  const { client, onForeground } = rootRoute.useRouteContext();
-  const params = workspaceRoute.useParams();
-  useRealtime(client, { workspaceId: params.workspaceId, onForeground });
+export function Workspace({ workspaceId, children }: { workspaceId: string; children: ReactNode }) {
+  const {
+    client,
+    onForeground,
+    navigation: { Link },
+  } = useWorkbench();
+  useRealtime(client, { workspaceId, onForeground });
   return (
     <>
       <nav aria-label="Workspace" className="mb-6 flex flex-wrap gap-1 border-b border-line pb-3">
-        <Link
-          to="/workspaces/$workspaceId"
-          params={params}
-          className={nav}
-          activeOptions={{ exact: true }}
-        >
+        <Link href={workbenchPaths.workspace(workspaceId)} className={nav} exact>
           Projects
         </Link>
-        <Link to="/workspaces/$workspaceId/runners" params={params} className={nav}>
+        <Link href={workbenchPaths.runners(workspaceId)} className={nav}>
           Runners
         </Link>
       </nav>
-      <Outlet />
+      {children}
     </>
   );
 }
 
 function useInventory(workspaceId: string) {
-  const { client } = rootRoute.useRouteContext();
+  const { client } = useWorkbench();
   const projects = useQuery(client.queries.projects(workspaceId));
   const runners = useQuery(client.queries.runners(workspaceId));
   const bindings = useQueries({
-    queries: (projects.data ?? []).map((project) => ({
-      queryKey: [...keys.projects(workspaceId), project.id, "bindings"],
-      queryFn: ({ signal }: { signal: AbortSignal }) =>
-        client.rpc.binding.list({ projectId: project.id }, { signal }),
-    })),
+    queries: (projects.data ?? []).map((project) =>
+      client.queries.bindings(workspaceId, project.id),
+    ),
   });
   return {
     projects: projects.data ?? [],
@@ -257,9 +220,11 @@ function useInventory(workspaceId: string) {
 }
 
 function Dispatch({ workspaceId, only }: { workspaceId: string; only?: string }) {
-  const { client } = rootRoute.useRouteContext();
+  const { client } = useWorkbench();
   const inventory = useInventory(workspaceId);
-  const navigate = workspaceRoute.useNavigate();
+  const {
+    navigation: { navigate },
+  } = useWorkbench();
   const cache = useQueryClient();
   const projects: DispatchProject[] = inventory.projects
     .filter((project) => !only || only === project.id)
@@ -297,10 +262,7 @@ function Dispatch({ workspaceId, only }: { workspaceId: string; only?: string })
     await client.rpc.runs.create({ taskId, executor, model });
     setDraft(undefined);
     void cache.invalidateQueries({ queryKey: keys.runs(workspaceId, taskId) });
-    await navigate({
-      to: "/workspaces/$workspaceId/projects/$projectId/tasks/$taskId",
-      params: { workspaceId, projectId, taskId },
-    });
+    await navigate(workbenchPaths.task(workspaceId, projectId, taskId));
   }
   if (inventory.error)
     return <Notice retry={inventory.refresh}>Could not load dispatch options.</Notice>;
@@ -308,9 +270,8 @@ function Dispatch({ workspaceId, only }: { workspaceId: string; only?: string })
   return <CommandBar projects={projects} onDispatch={dispatch} />;
 }
 
-function Projects() {
-  const { workspaceId } = projectsRoute.useParams();
-  const { client } = rootRoute.useRouteContext();
+export function Projects({ workspaceId }: { workspaceId: string }) {
+  const { client } = useWorkbench();
   const projects = useQuery(client.queries.projects(workspaceId));
   return (
     <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,25rem)]">
@@ -340,12 +301,11 @@ function Projects() {
 }
 
 function ProjectLink({ project, workspaceId }: { project: Project; workspaceId: string }) {
+  const {
+    navigation: { Link },
+  } = useWorkbench();
   return (
-    <Link
-      to="/workspaces/$workspaceId/projects/$projectId"
-      params={{ workspaceId, projectId: project.id }}
-      className={row}
-    >
+    <Link href={workbenchPaths.project(workspaceId, project.id)} className={row}>
       <span className="font-semibold">{project.name}</span>
       <span className="mt-1 block font-mono text-xs break-all text-muted">
         {project.defaultBranch}
@@ -354,10 +314,11 @@ function ProjectLink({ project, workspaceId }: { project: Project; workspaceId: 
   );
 }
 
-function Tasks() {
-  const params = projectRoute.useParams();
-  const { workspaceId, projectId } = params;
-  const { client } = rootRoute.useRouteContext();
+export function Tasks({ workspaceId, projectId }: { workspaceId: string; projectId: string }) {
+  const {
+    client,
+    navigation: { Link },
+  } = useWorkbench();
   const project = useQuery({
     ...client.queries.projects(workspaceId),
     select: (data) => data.find((item) => item.id === projectId) ?? null,
@@ -377,11 +338,7 @@ function Tasks() {
           <ul className="grid gap-2">
             {tasks.data.map((task) => (
               <li key={task.id}>
-                <Link
-                  to="/workspaces/$workspaceId/projects/$projectId/tasks/$taskId"
-                  params={{ ...params, taskId: task.id }}
-                  className={row}
-                >
+                <Link href={workbenchPaths.task(workspaceId, projectId, task.id)} className={row}>
                   {task.title}
                 </Link>
               </li>
@@ -396,9 +353,21 @@ function Tasks() {
   );
 }
 
-function Task() {
-  const { workspaceId, projectId, taskId } = taskRoute.useParams();
-  const { client } = rootRoute.useRouteContext();
+export function Task({
+  workspaceId,
+  projectId,
+  taskId,
+  runId: selection,
+}: {
+  workspaceId: string;
+  projectId: string;
+  taskId: string;
+  runId?: string;
+}) {
+  const {
+    client,
+    navigation: { Link, navigate },
+  } = useWorkbench();
   const task = useQuery({
     ...client.queries.tasks(workspaceId, projectId),
     select: (data) => data.find((item) => item.id === taskId) ?? null,
@@ -407,14 +376,13 @@ function Task() {
     ...client.queries.runs(workspaceId, taskId),
     enabled: Boolean(task.data),
   });
-  const [selection, setSelection] = useState<string>();
   const history = [...(runs.data ?? [])].reverse();
-  const runId = history.find((run) => run.id === selection)?.id ?? history.at(-1)?.id;
+  const taskPath = workbenchPaths.task(workspaceId, projectId, taskId);
+  const runId = selection ? history.find((run) => run.id === selection)?.id : history.at(-1)?.id;
   return (
     <section className="grid gap-5">
       <Link
-        to="/workspaces/$workspaceId/projects/$projectId"
-        params={{ workspaceId, projectId }}
+        href={workbenchPaths.project(workspaceId, projectId)}
         className="w-fit text-sm text-accent underline"
       >
         Back to tasks
@@ -438,7 +406,12 @@ function Task() {
                 id="run-history"
                 value={selection ?? ""}
                 className="rounded-control border border-line bg-panel px-2 py-1"
-                onChange={(event) => setSelection(event.target.value || undefined)}
+                onChange={(event) => {
+                  const id = event.target.value;
+                  void navigate(
+                    id ? workbenchPaths.run(workspaceId, projectId, taskId, id) : taskPath,
+                  );
+                }}
               >
                 <option value="">Latest run</option>
                 {history.map((run, index) => (
@@ -458,10 +431,14 @@ function Task() {
               key={runId}
               workspaceId={workspaceId}
               runId={runId}
-              showLatest={() => setSelection(undefined)}
+              showLatest={() => {
+                if (selection) void navigate(taskPath, { replace: true });
+              }}
             />
           ) : (
-            <Notice>This task has no runs yet.</Notice>
+            <Notice>
+              {selection ? "Run not found in this task." : "This task has no runs yet."}
+            </Notice>
           )}
           <details className="max-w-xl rounded-panel border border-line bg-panel">
             <summary className="cursor-pointer rounded-panel px-4 py-3 text-sm font-semibold">
@@ -488,7 +465,7 @@ function RunDetail({
   runId: string;
   showLatest: () => void;
 }) {
-  const { client, onForeground } = rootRoute.useRouteContext();
+  const { client, onForeground } = useWorkbench();
   const cache = useQueryClient();
   const run = useQuery(client.queries.run(workspaceId, runId));
   const events = useQuery(client.queries.events(workspaceId, runId));
@@ -531,9 +508,11 @@ function RunDetail({
   );
 }
 
-function Runners() {
-  const { workspaceId } = runnersRoute.useParams();
-  const { client } = rootRoute.useRouteContext();
+export function Runners({ workspaceId }: { workspaceId: string }) {
+  const {
+    client,
+    navigation: { Link },
+  } = useWorkbench();
   const inventory = useInventory(workspaceId);
   const revoke = useMutation({
     mutationFn: (runnerId: string) => client.rpc.runners.revoke({ runnerId }),
@@ -571,8 +550,7 @@ function Runners() {
                     .map((project) => (
                       <li key={project.id}>
                         <Link
-                          to="/workspaces/$workspaceId/projects/$projectId"
-                          params={{ workspaceId, projectId: project.id }}
+                          href={workbenchPaths.project(workspaceId, project.id)}
                           className="text-accent underline"
                         >
                           {project.name}

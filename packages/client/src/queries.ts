@@ -14,6 +14,8 @@ export const keys = {
   workspace,
   runners: (ws: string) => [...workspace(ws), "runners"] as const,
   projects: (ws: string) => [...workspace(ws), "projects"] as const,
+  bindings: (ws: string, projectId: string) =>
+    [...workspace(ws), "projects", projectId, "bindings"] as const,
   tasks: (ws: string, projectId: string) => [...workspace(ws), "tasks", projectId] as const,
   runs: (ws: string, taskId: string) => [...workspace(ws), "runs", taskId] as const,
   run,
@@ -38,6 +40,11 @@ export function queries(rpc: KipivoRpc, queryClient: QueryClient) {
       queryOptions({
         queryKey: keys.projects(workspaceId),
         queryFn: ({ signal }) => rpc.projects.list({ workspaceId }, { signal }),
+      }),
+    bindings: (workspaceId: string, projectId: string) =>
+      queryOptions({
+        queryKey: keys.bindings(workspaceId, projectId),
+        queryFn: ({ signal }) => rpc.binding.list({ projectId }, { signal }),
       }),
     tasks: (workspaceId: string, projectId: string) =>
       queryOptions({

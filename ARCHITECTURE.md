@@ -29,6 +29,7 @@ flowchart TD
 - `protocol` 是 TS 契约的唯一来源，包含 oRPC contract、Zod schema、错误码、状态转移表和 Runner WS fixtures。`client` 提供平台无关的 SDK、SSE 失效监听和 TanStack Query hooks。两者都禁止使用 Node、Bun 或 DOM 专属 API，共享包按源码直接引入。
 - `i18n` 管理三端文案和协议错误码映射。`ui` 管理纯 Web 原子组件与 Tailwind v4 `@theme` tokens。`blocks` 组合工作台业务区块，通过 `HostProvider` 获得平台能力。Mobile 使用原生 UI，复用 `protocol`、`client` 和 `i18n`。
 - Web 承载官网、浏览器登录及工作台。Desktop 是 Tauri 2 薄壳，复用工作台，负责系统集成和守护进程生命周期。Ladle 独立预览组件及业务区块。Mobile 聚焦派任务、通知、查看结果和审批。
+- Web 和 Desktop 分别维护 TanStack Start 文件路由。`src/routes/(auth)/route.tsx` 定义登录布局，`src/routes/(workbench)/route.tsx` 管理工作台布局与会话。两端沿用相同的工作台 URL 和 UUIDv7 参数校验。`blocks` 提供工作台视图、`WorkbenchHost` 和导航接口，两端注入会话、平台能力与路由适配器。业务数据通过 `client` 访问 API。Web 由 Start 渲染文档并处理浏览器登录和 Desktop PKCE 授权页。Desktop 使用 SPA Mode，将预渲染的 `dist/client/index.html` 与同源静态资源打包进 Tauri，原生调用在客户端 hydration 后启动。
 - `apps/api` 是 Bun 控制面，在应用内管理 Auth、DB 和 Redis。PostgreSQL 持久化业务状态，Redis 负责在线 TTL 与实时失效信号。所有用户查询和变更均校验 workspace 归属。
 - `crates/cli` 和 `crates/runner` 构建为单一 `kipivo` 二进制，常驻模式为 `kipivod`。Runner 管理 WS、worktree、executor、检查、Diff 和本地事件 spool。Desktop 的 `src-tauri` 独立于根 Cargo workspace。
 

@@ -12,6 +12,10 @@ VITE_KIPIVO_DEV_LOGIN=1 bun --filter @kipivo/web dev
 
 Open `http://127.0.0.1:5173`. Vite proxies the API, CLI device flow, and runner WebSocket to port `3000`. Set `KIPIVO_WEB_API_TARGET` to override that private target. Set `GITHUB_CLIENT_ID` and `GITHUB_CLIENT_SECRET` on the API to use GitHub with callback `/api/auth/callback/github` on the public origin.
 
-For deployment, run `bun --filter @kipivo/web build` and serve `dist` with an `index.html` fallback. On that same public origin, proxy `/api/*`, `/device`, `/rpc/*`, `/sse`, and `/ws/runner` to the API. Preserve the browser `Origin`, keep SSE unbuffered, and enable WebSocket upgrades on `/ws/runner`. Set `BETTER_AUTH_URL` to the public HTTPS origin.
+## Routes and deployment
+
+TanStack Start builds routes from `src/routes/`. `src/routes/(auth)/route.tsx` defines the sign-in layout, and `src/routes/(workbench)/route.tsx` defines the workspace layout and its session gate. The group names do not appear in URLs. The Vite plugin updates the checked-in `src/routeTree.gen.ts` on dev and build. `/` opens the workspace picker after sign-in. The workspace routes cover projects, tasks, run history, and runners. `/sign-in` handles browser sign-in. `/desktop-sign-in` validates the Desktop PKCE search parameters and posts the authorization form to the API.
+
+Run `bun --filter @kipivo/web build` to build the client assets in `dist/client` and the Start request handler in `dist/server/server.js`. Serve the client assets on the public origin and send page requests to the server entry's default `fetch` handler through your runtime adapter. On that same origin, proxy `/api/*`, `/device`, `/rpc/*`, `/sse`, and `/ws/runner` to the API. Preserve the browser `Origin`, keep SSE unbuffered, and enable WebSocket upgrades on `/ws/runner`. Set `BETTER_AUTH_URL` to the public HTTPS origin.
 
 With PostgreSQL and Redis running, install Chromium with `bun x playwright install chromium` and run `bun run test:e2e`. The fixture creates its own database and temporary Git repository and uses port `4173`.
