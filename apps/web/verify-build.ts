@@ -1,0 +1,12 @@
+export {};
+
+const css = [...new Bun.Glob("assets/*.css").scanSync("dist")];
+if (!css.length) throw new Error("Missing workbench CSS");
+for (const asset of css) {
+  const content = await Bun.file(`dist/${asset}`).text();
+  if (
+    /ladle|storybook|container(?:-name)?:\s*workbench\b|@container\s+workbench\b/i.test(content)
+  ) {
+    throw new Error(`Story CSS leaked into ${asset}`);
+  }
+}

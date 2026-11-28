@@ -13,6 +13,7 @@ import { z } from "zod";
 import { personalWorkspace } from "./access";
 import type { Db } from "./db";
 import * as schema from "./db/auth-schema";
+import { desktopExchange } from "./desktop-auth";
 import { registerRunner } from "./runner-tokens";
 
 export const authPath = "/api/auth";
@@ -130,7 +131,14 @@ export function createAuth(db: Db, options: AuthOptions) {
     plugins: [
       bearer(),
       device,
-      { id: "kipivo", endpoints: { deviceRunnerToken, devLogin: devLoginEndpoint } },
+      {
+        id: "kipivo",
+        endpoints: {
+          deviceRunnerToken,
+          devLogin: devLoginEndpoint,
+          desktopExchange: desktopExchange(db),
+        },
+      },
     ],
   });
 }

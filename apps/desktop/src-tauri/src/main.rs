@@ -1,0 +1,131 @@
+mod auth;
+mod daemon;
+mod keychain;
+
+use std::time::Duration;
+use tauri::{
+    AppHandle, Manager, WindowEvent,
+    image::Image,
+    menu::{Menu, MenuItem},
+    tray::TrayIconBuilder,
+};
+use tauri_plugin_deep_link::DeepLinkExt;
+use tauri_plugin_global_shortcut::{GlobalShortcutExt, ShortcutState};
+
+fn show(app: &AppHandle) {
+    if let Some(window) = app.get_webview_window("main") {
+        let _ = window.show();
+        let _ = window.unminimize();
+        let _ = window.set_focus();
+    }
+}
+
+fn accept_links(app: &AppHandle, urls: Vec<url::Url>) {
+    for url in urls {
+        let app = app.clone();
+        tauri::async_runtime::spawn(async move { auth::complete_sign_in(&app, url).await });
+    }
+}
+
+fn main() -> anyhow::Result<()> {
+    if std::env::args().nth(1).as_deref() == Some("--kipivo-daemon") {
+        return daemon::run();
+    }
+
+    let auth = auth::DesktopAuth::new()?;
+    tauri::Builder::default()
+        .plugin(tauri_plugin_single_instance::init(|app, _, _| show(app)))
+        .plugin(tauri_plugin_deep_link::init())
+        .plugin(tauri_plugin_http::init())
+        .plugin(
+            tauri_plugin_global_shortcut::Builder::new()
+                .with_handler(|app, _, event| {
+                    if event.state() == ShortcutState::Pressed {
+                        show(app);
+                    }
+                })
+                .build(),
+        )
+        .manage(auth)
+        .manage(daemon::Provision::default())
+        .invoke_handler(tauri::generate_handler![
+            auth::desktop_session,
+            auth::start_sign_in,
+            auth::desktop_sign_out,
+            daemon::ensure_runner
+        ])
+        .setup(|app| {
+            #[cfg(target_os = "linux")]
+            app.deep_link().register_all()?;
+            let origin = app
+                .state::<auth::DesktopAuth>()
+                .origin
+                .origin()
+                .ascii_serialization();
+            app.add_capability(
+                tauri::ipc::CapabilityBuilder::new("control-plane-http")
+                    .window("main")
+                    .permission_scoped(
+                        "http:default",
+                        vec![
+                            serde_json::json!({"url": format!("{origin}/rpc/**")}),
+                            serde_json::json!({"url": format!("{origin}/sse")}),
+                        ],
+                        Vec::new(),
+                    ),
+            )?;
+            let handle = app.handle().clone();
+            app.deep_link()
+                .on_open_url(move |event| accept_links(&handle, event.urls()));
+            if let Some(urls) = app.deep_link().get_current()? {
+                accept_links(app.handle(), urls);
+            }
+            if let Err(error) = app.global_shortcut().register("CommandOrControl+Shift+K") {
+                eprintln!("Could not register the Kipivo shortcut: {error}");
+            }
+            let status = MenuItem::with_id(app, "status", "Runner: stopped", false, None::<&str>)?;
+            let open = MenuItem::with_id(app, "open", "Open Kipivo", true, None::<&str>)?;
+            let quit = MenuItem::with_id(app, "quit", "Quit Kipivo", true, None::<&str>)?;
+            let menu = Menu::with_items(app, &[&status, &open, &quit])?;
+            TrayIconBuilder::new()
+                .icon(Image::from_bytes(include_bytes!("../icons/icon.png"))?)
+                .icon_as_template(true)
+                .tooltip("Kipivo")
+                .menu(&menu)
+                .on_menu_event(|app, event| match event.id().as_ref() {
+                    "open" => show(app),
+                    "quit" => app.exit(0),
+                    _ => {}
+                })
+                .build(app)?;
+            std::thread::spawn(move || {
+                let home = kipivo_runner::Home::discover();
+                let mut previous = "";
+                loop {
+                    let label = match home
+                        .as_ref()
+                        .ok()
+                        .and_then(|home| home.daemon_running().ok())
+                    {
+                        Some(true) => "Runner: running",
+                        Some(false) => "Runner: stopped",
+                        None => "Runner: unavailable",
+                    };
+                    if label != previous {
+                        let _ = status.set_text(label);
+                        previous = label;
+                    }
+                    std::thread::sleep(Duration::from_secs(2));
+                }
+            });
+            Ok(())
+        })
+        .on_window_event(|window, event| {
+            if let WindowEvent::CloseRequested { api, .. } = event {
+                api.prevent_close();
+                let _ = window.hide();
+            }
+        })
+        .run(tauri::generate_context!())?;
+    Ok(())
+}
