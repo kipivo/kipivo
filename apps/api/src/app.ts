@@ -1,0 +1,95 @@
+import { ORPCError } from "@orpc/server";
+import { Hono } from "hono";
+import { authPath, createAuth, type AuthOptions } from "./auth";
+import type { Db } from "./db";
+import { mountDevicePage } from "./device-page";
+import { Realtime } from "./realtime";
+import { authenticateUser, createRpcHandler } from "./rpc";
+import { RunnerGateway } from "./runner-gateway";
+import { authenticateRunner } from "./runner-tokens";
+import { authorizedTopics, sseStream } from "./sse";
+
+export interface ServerOptions {
+  db: Db;
+  redisUrl: string;
+  auth: AuthOptions;
+  hostname?: string;
+  port?: number;
+  lostGraceMs?: number;
+  sweepMs?: number;
+  dispatchTimeoutMs?: number;
+}
+
+export async function createControlPlane(options: ServerOptions) {
+  const { db } = options;
+  const realtime = new Realtime(options.redisUrl);
+  await realtime.start();
+  const auth = createAuth(db, options.auth);
+  const gateway = new RunnerGateway(db, realtime, {
+    lostGraceMs: options.lostGraceMs ?? 600_000,
+    sweepMs: options.sweepMs ?? 1_000,
+    dispatchTimeoutMs: options.dispatchTimeoutMs ?? 15_000,
+  });
+  const app = new Hono();
+  const rpc = createRpcHandler(db, auth, realtime, gateway);
+  const origin = new URL(options.auth.baseUrl).origin;
+  app.onError((error, c) => {
+    if (error instanceof ORPCError)
+      return c.json({ error: error.code }, error.status as 400 | 401 | 403 | 404);
+    console.error("API request failed", error);
+    return c.json({ error: "INTERNAL_SERVER_ERROR" }, 500);
+  });
+  // The device code is claimed inside the CSRF-checked browser form submission.
+  app.get(`${authPath}/device`, (c) => c.notFound());
+  app.on(["GET", "POST"], `${authPath}/*`, (c) => auth.handler(c.req.raw));
+  mountDevicePage(app, auth, options.auth);
+  app.all("/rpc/*", async (c) => {
+    const requestOrigin = c.req.header("origin");
+    if (requestOrigin && requestOrigin !== origin) throw new ORPCError("FORBIDDEN");
+    const result = await rpc.handle(c.req.raw, {
+      prefix: "/rpc",
+      context: { headers: c.req.raw.headers },
+    });
+    if (!result.matched) return c.notFound();
+    const headers = new Headers(result.response.headers);
+    headers.set("Cache-Control", "no-store");
+    return new Response(result.response.body, { status: result.response.status, headers });
+  });
+  app.get("/sse", async (c) => {
+    const userId = await authenticateUser(auth, c.req.raw.headers);
+    const topics = await authorizedTopics(db, userId, new URL(c.req.url));
+    return sseStream(realtime, topics, c.req.raw.signal);
+  });
+
+  const server = Bun.serve({
+    hostname: options.hostname ?? "127.0.0.1",
+    port: options.port ?? 0,
+    maxRequestBodySize: 1024 * 1024,
+    websocket: gateway.websocket,
+    async fetch(request, server) {
+      const path = new URL(request.url).pathname;
+      if (path === "/ws/runner") {
+        try {
+          const runner = await authenticateRunner(db, request.headers);
+          if (server.upgrade(request, { data: gateway.data(runner.id) })) return;
+          return new Response("WebSocket upgrade required", { status: 426 });
+        } catch (error) {
+          if (error instanceof ORPCError) return new Response("Unauthorized", { status: 401 });
+          console.error("Runner authentication failed", error);
+          return new Response("Internal server error", { status: 500 });
+        }
+      }
+      if (path === "/sse") server.timeout(request, 0);
+      return app.fetch(request);
+    },
+  });
+
+  return {
+    url: server.url,
+    async close() {
+      await gateway.stop();
+      await server.stop(true);
+      realtime.close();
+    },
+  };
+}

@@ -1,0 +1,121 @@
+import { z } from "zod";
+import {
+  artifactKind,
+  capabilities,
+  eventCursor,
+  executionError,
+  executorName,
+  id,
+  label,
+  mergeError,
+  modelName,
+  prompt,
+  runEvent,
+  sha,
+} from "./run";
+
+export const runnerProtocolVersion = 1;
+const progress = z.strictObject({ run_id: id, last_acked_seq: eventCursor });
+const hello = z.strictObject({
+  type: z.literal("hello"),
+  protocol_version: z.number().int().positive(),
+  runner_version: label,
+  capabilities,
+  active_runs: z.array(progress).max(256),
+});
+const welcome = z.strictObject({
+  type: z.literal("welcome"),
+  ok: z.literal(true),
+  protocol_version: z.literal(runnerProtocolVersion),
+  resume: z.array(progress),
+  cleanup_run_ids: z.array(id),
+});
+const incompatible = z.strictObject({
+  type: z.literal("welcome"),
+  ok: z.literal(false),
+  protocol_version: z.literal(runnerProtocolVersion),
+  error_code: z.literal("protocol_incompatible"),
+});
+export const runStart = z.strictObject({
+  type: z.literal("run.start"),
+  run_id: id,
+  project_id: id,
+  prompt,
+  feedback: prompt.optional(),
+  executor: executorName,
+  model: modelName.optional(),
+  base_ref: label,
+  parent_head_sha: sha.optional(),
+});
+const cancel = z.strictObject({ type: z.literal("run.cancel"), run_id: id });
+const merge = z.strictObject({ type: z.literal("run.merge"), run_id: id, head_sha: sha });
+const accepted = z.strictObject({
+  type: z.literal("run.accepted"),
+  run_id: id,
+  branch: label,
+  base_sha: sha,
+});
+const events = z.strictObject({
+  type: z.literal("events"),
+  run_id: id,
+  events: z.array(runEvent).min(1).max(20),
+});
+const ack = z.strictObject({ type: z.literal("ack"), run_id: id, seq: eventCursor });
+const artifact = z.strictObject({
+  type: z.literal("artifact"),
+  run_id: id,
+  kind: artifactKind,
+  content: z.string(),
+  truncated: z.boolean(),
+});
+const finished = z.discriminatedUnion("outcome", [
+  z.strictObject({
+    type: z.literal("run.finished"),
+    run_id: id,
+    outcome: z.literal("ok"),
+    head_sha: sha,
+    summary: z.string().max(32_000),
+  }),
+  z.strictObject({
+    type: z.literal("run.finished"),
+    run_id: id,
+    outcome: z.literal("error"),
+    head_sha: sha.nullable(),
+    summary: z.string().max(32_000),
+    error_code: executionError,
+  }),
+]);
+const cancelled = z.strictObject({ type: z.literal("run.cancelled"), run_id: id });
+const merged = z.strictObject({ type: z.literal("merge.succeeded"), run_id: id, merged_sha: sha });
+const conflicted = z.strictObject({
+  type: z.literal("merge.conflict"),
+  run_id: id,
+  error_code: mergeError,
+});
+const ping = z.strictObject({ type: z.literal("ping") });
+const pong = z.strictObject({ type: z.literal("pong") });
+
+export const runnerMessage = z.union([
+  hello,
+  accepted,
+  events,
+  artifact,
+  finished,
+  cancelled,
+  merged,
+  conflicted,
+  ping,
+  pong,
+]);
+export const serverMessage = z.union([
+  welcome,
+  incompatible,
+  runStart,
+  cancel,
+  merge,
+  ack,
+  ping,
+  pong,
+]);
+export type RunnerMessage = z.infer<typeof runnerMessage>;
+export type ServerMessage = z.infer<typeof serverMessage>;

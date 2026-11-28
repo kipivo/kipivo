@@ -11,7 +11,16 @@
       "turbo": "2.11.13",
       "oxlint": "1.95.0",
       "oxfmt": "0.80.0",
-      "lefthook": "2.2.4"
+      "lefthook": "2.2.4",
+      "zod": "4.6.7",
+      "@orpc/contract": "1.16.7",
+      "@orpc/server": "1.16.7",
+      "@orpc/client": "1.16.7",
+      "better-auth": "1.7.28",
+      "drizzle-orm": "0.45.4",
+      "drizzle-kit": "0.31.11",
+      "hono": "4.13.23",
+      "@types/bun": "1.4.5"
     }
   },
   "scripts": {
@@ -22,7 +31,8 @@
     "format:check": "oxfmt --check",
     "typecheck": "turbo run typecheck",
     "test": "turbo run test",
-    "check": "bun run format:check && bun run lint && bun run typecheck && bun run test && cargo fmt --all -- --check && cargo clippy --workspace --all-targets -- -D warnings && cargo test --workspace"
+    "check": "bun run format:check && bun run lint && bun run typecheck && bun run test && cargo fmt --all -- --check && cargo clippy --workspace --all-targets -- -D warnings && cargo test --workspace",
+    "db:migrate": "bun --filter @kipivo/api db:migrate"
   },
   "devDependencies": {
     "lefthook": "catalog:",

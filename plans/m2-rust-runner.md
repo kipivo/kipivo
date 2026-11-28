@@ -18,7 +18,7 @@
 - **单实例锁与本机配置**：
   - `~/.kipivo/daemon.lock` 保证单机单实例。
   - `~/.kipivo/credentials`（权限 `0600`）保存 `runner_token` 与 API 地址。
-  - `~/.kipivo/config.toml` 保存 `project_id -> local_path` 本地映射。
+  - `~/.kipivo/config.toml` 按 `project_id` 保存 `local_path`、`repo_url` 和 `default_branch`。
   - 执行前校验 `local_path` 存在且 git remote 与 `projects.repo_url` 一致，否则拒绝执行并上报 `failed(binding_invalid)`。
 - **Git Worktree 与合并引擎**：
   - Worktree 统一建在 `~/.kipivo/worktrees/<project_id>/<run_id>`，绝不放进用户仓库目录。
@@ -38,13 +38,14 @@
   - 自动重连（指数退避）与 `ping / pong` 心跳。
   - 首包发 `hello`（含 `capabilities` 与 `active_runs[{run_id, last_acked_seq}]`），处理 `welcome` 续传与终态清理。
   - 事件先追加写入本地 spool `~/.kipivo/runs/<run_id>/events.jsonl`，每 100ms 或 20 条批量发送 `events`，收到 `ack(seq)` 后清理已确认记录；重连后从 `last_acked_seq + 1` 重放。
+  - 发送 `run.finished{ok}` 前，上报 `diff` 和 `checks` 两种 artifact。零改动时上报 `content: ""` 的 `diff`，没有 `.kipivo.toml` 或没有配置检查时上报 `content: "[]"` 的 `checks`。API 在两种 artifact 都入库后才接受成功完成消息。
   - 对同一 `run_id` 的 `run.start` / `run.cancel` / `run.merge` 指令保持幂等。
 
 ### 2.2 `crates/cli`
 
 - 单二进制名 `kipivo`：
   - `kipivo login`：执行 Device Flow，引导浏览器确认后注册 runner 并写入 `~/.kipivo/credentials`（0600）。
-  - `kipivo link`：在本地 git 仓库目录执行，读取 git remote，调用 `binding.link` 匹配或创建 project，并把 `project_id -> local_path` 写入本机配置。
+  - `kipivo link`：在本地 git 仓库目录执行，读取 Git remote 和默认分支，用 runner token 调用 `binding.link({ repoUrl, defaultBranch, localPath })` 匹配或创建项目，再用返回的 `project.id`、`project.repoUrl` 和 `project.defaultBranch` 更新本机配置。
   - `kipivo daemon`：前台/常驻运行 `kipivod`（支持 `--executor mock` 或环境变量开关以便测试）。
   - `kipivo status`：查看登录态、daemon 运行状态与已绑定项目列表。
 

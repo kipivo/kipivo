@@ -253,7 +253,7 @@ kipivo/
   - `apps/api`：
     - Hono 入口；Drizzle 认证层 + 8 张业务表 Schema 与迁移（应用层 UUIDv7）
     - Better Auth：GitHub OAuth + 仅非生产环境 Dev Login + **Device Flow** + `runner_tokens` 鉴权
-    - 核心 oRPC Procedures：workspace / runner（`register` / `revoke`）/ project / binding（用户只读；`binding.link` 仅接受 runner token）/ task / run（`create` / `cancel` / `approve(head_sha, confirmTruncated?)` / `reject(feedback)` / `retry`）/ `listEvents(afterSeq)`
+    - 核心 oRPC Procedures：workspace / runner（`register` / `revoke`）/ project / binding（用户只读；`binding.link` 仅接受 runner token）/ task / run（`create` / `cancel` / `approve(headSha, confirmTruncated?)` / `reject(feedback)` / `retry`）/ `listEvents(afterSeq)`
     - `transitionRun()` 统一状态转移
     - Redis Pub/Sub + 节流 SSE 无内容失效流（topic 鉴权）
     - `/ws/runner` 反连网关：`hello` / `welcome`、DB 状态驱动的派发与意图补发、幂等事件入库 + `ack`、2MB Artifact 截断、失联宽限期判定、Redis 在线 TTL

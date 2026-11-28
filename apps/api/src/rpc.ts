@@ -1,0 +1,258 @@
+import { contract, type runEvent } from "@kipivo/protocol";
+import { implement, ORPCError } from "@orpc/server";
+import { RPCHandler } from "@orpc/server/fetch";
+import { and, asc, desc, eq, gt, isNull, lte, sql } from "drizzle-orm";
+import type { z } from "zod";
+import {
+  ownedProject,
+  ownedRun,
+  ownedRunner,
+  ownedTask,
+  ownedWorkspace,
+  personalWorkspace,
+} from "./access";
+import type { Auth } from "./auth";
+import type { Db } from "./db";
+import {
+  artifacts,
+  bindings,
+  events,
+  projects,
+  runners,
+  runnerTokens,
+  runs,
+  tasks,
+  workspaces,
+} from "./db/schema";
+import { findOrCreateProjectByRepo } from "./projects";
+import type { Realtime } from "./realtime";
+import { runnerIsOnline, type RunnerGateway } from "./runner-gateway";
+import { authenticateRunner, registerRunner } from "./runner-tokens";
+import { actOnRun, createRun, runDto } from "./runs";
+
+export async function authenticateUser(auth: Auth, headers: Headers) {
+  const session = await auth.api.getSession({ headers });
+  if (!session) throw new ORPCError("UNAUTHORIZED");
+  return session.user.id;
+}
+
+export function createRpcHandler(db: Db, auth: Auth, realtime: Realtime, gateway: RunnerGateway) {
+  const impl = implement(contract).$context<{ headers: Headers }>();
+  const protectedApi = impl.use(async ({ context, next }) => {
+    const userId = await authenticateUser(auth, context.headers);
+    return next({ context: { userId } });
+  });
+  const change = async (workspaceId: string, runId?: string) => {
+    await realtime.changed(workspaceId, runId);
+    void gateway.wake();
+  };
+  async function runAction(userId: string, runId: string, action: Parameters<typeof actOnRun>[3]) {
+    const result = await actOnRun(db, userId, runId, action);
+    if (result.parent) await realtime.changed(result.workspaceId, result.parent.id);
+    await change(result.workspaceId, result.run.id);
+    return runDto(result.run);
+  }
+  const router = impl.router({
+    workspaces: {
+      list: protectedApi.workspaces.list.handler(async ({ context }) => {
+        await personalWorkspace(db, context.userId);
+        return db.select().from(workspaces).where(eq(workspaces.ownerId, context.userId));
+      }),
+    },
+    projects: {
+      list: protectedApi.projects.list.handler(async ({ context, input }) => {
+        await ownedWorkspace(db, context.userId, input.workspaceId);
+        return db
+          .select()
+          .from(projects)
+          .where(eq(projects.workspaceId, input.workspaceId))
+          .orderBy(asc(projects.name), asc(projects.id));
+      }),
+      create: protectedApi.projects.create.handler(async ({ context, input }) => {
+        await ownedWorkspace(db, context.userId, input.workspaceId);
+        const [project] = await db.insert(projects).values(input).returning();
+        if (!project) throw new Error("Project creation did not return a row");
+        await change(input.workspaceId);
+        return project;
+      }),
+    },
+    runners: {
+      list: protectedApi.runners.list.handler(async ({ context, input }) => {
+        await ownedWorkspace(db, context.userId, input.workspaceId);
+        const rows = await db
+          .select({ runner: runners, tokenPrefix: runnerTokens.tokenPrefix })
+          .from(runners)
+          .leftJoin(
+            runnerTokens,
+            and(eq(runnerTokens.runnerId, runners.id), isNull(runnerTokens.revokedAt)),
+          )
+          .where(eq(runners.workspaceId, input.workspaceId))
+          .orderBy(asc(runners.name), asc(runners.id));
+        return Promise.all(
+          rows.map(async ({ runner, tokenPrefix }) => ({
+            ...runner,
+            tokenPrefix,
+            online: await runnerIsOnline(realtime, runner.id),
+            lastSeenAt: runner.lastSeenAt?.toISOString() ?? null,
+          })),
+        );
+      }),
+      register: protectedApi.runners.register.handler(async ({ context, input }) => {
+        await ownedWorkspace(db, context.userId, input.workspaceId);
+        const registration = await db.transaction((tx) =>
+          registerRunner(tx, input.workspaceId, input.name),
+        );
+        await change(input.workspaceId);
+        return registration;
+      }),
+      revoke: protectedApi.runners.revoke.handler(async ({ context, input }) => {
+        const runner = await db.transaction(async (tx) => {
+          const runner = await ownedRunner(tx, context.userId, input.runnerId);
+          await tx
+            .select({ id: runners.id })
+            .from(runners)
+            .where(eq(runners.id, runner.id))
+            .for("update");
+          await tx
+            .update(runnerTokens)
+            .set({ revokedAt: new Date() })
+            .where(and(eq(runnerTokens.runnerId, runner.id), isNull(runnerTokens.revokedAt)));
+          return runner;
+        });
+        gateway.revoke(runner.id);
+        await change(runner.workspaceId);
+        return {};
+      }),
+    },
+    binding: {
+      list: protectedApi.binding.list.handler(async ({ context, input }) => {
+        await ownedProject(db, context.userId, input.projectId);
+        return db
+          .select()
+          .from(bindings)
+          .where(eq(bindings.projectId, input.projectId))
+          .orderBy(asc(bindings.runnerId));
+      }),
+      link: impl.binding.link.handler(async ({ context, input }) => {
+        const runner = await authenticateRunner(db, context.headers);
+        const binding = await db.transaction(async (tx) => {
+          await tx
+            .select({ id: runners.id })
+            .from(runners)
+            .where(eq(runners.id, runner.id))
+            .for("update");
+          const [token] = await tx
+            .select({ id: runnerTokens.id })
+            .from(runnerTokens)
+            .where(and(eq(runnerTokens.runnerId, runner.id), isNull(runnerTokens.revokedAt)));
+          if (!token) throw new ORPCError("UNAUTHORIZED");
+          const project =
+            "projectId" in input
+              ? (
+                  await tx
+                    .select()
+                    .from(projects)
+                    .where(
+                      and(
+                        eq(projects.id, input.projectId),
+                        eq(projects.workspaceId, runner.workspaceId),
+                      ),
+                    )
+                )[0]
+              : await findOrCreateProjectByRepo(tx, runner.workspaceId, input);
+          if (!project) throw new ORPCError("NOT_FOUND");
+          const [binding] = await tx
+            .insert(bindings)
+            .values({ runnerId: runner.id, projectId: project.id, localPath: input.localPath })
+            .onConflictDoUpdate({
+              target: [bindings.runnerId, bindings.projectId],
+              set: { localPath: input.localPath },
+            })
+            .returning();
+          if (!binding) throw new Error("Binding mutation did not return a row");
+          return { ...binding, project };
+        });
+        await change(runner.workspaceId);
+        return binding;
+      }),
+    },
+    tasks: {
+      list: protectedApi.tasks.list.handler(async ({ context, input }) => {
+        await ownedProject(db, context.userId, input.projectId);
+        return db
+          .select()
+          .from(tasks)
+          .where(eq(tasks.projectId, input.projectId))
+          .orderBy(asc(tasks.id));
+      }),
+      create: protectedApi.tasks.create.handler(async ({ context, input }) => {
+        const project = await ownedProject(db, context.userId, input.projectId);
+        const [task] = await db.insert(tasks).values(input).returning();
+        if (!task) throw new Error("Task creation did not return a row");
+        await change(project.workspaceId);
+        return task;
+      }),
+    },
+    runs: {
+      list: protectedApi.runs.list.handler(async ({ context, input }) => {
+        await ownedTask(db, context.userId, input.taskId);
+        const rows = await db
+          .select()
+          .from(runs)
+          .where(eq(runs.taskId, input.taskId))
+          .orderBy(desc(runs.createdAt), desc(runs.id));
+        return rows.map(runDto);
+      }),
+      get: protectedApi.runs.get.handler(async ({ context, input }) =>
+        runDto((await ownedRun(db, context.userId, input.runId)).run),
+      ),
+      create: protectedApi.runs.create.handler(async ({ context, input }) => {
+        const { run, workspaceId } = await createRun(db, context.userId, input);
+        await change(workspaceId, run.id);
+        return runDto(run);
+      }),
+      cancel: protectedApi.runs.cancel.handler(({ context, input }) =>
+        runAction(context.userId, input.runId, { type: "cancel" }),
+      ),
+      approve: protectedApi.runs.approve.handler(({ context, input }) =>
+        runAction(context.userId, input.runId, { type: "approve", ...input }),
+      ),
+      reject: protectedApi.runs.reject.handler(({ context, input }) =>
+        runAction(context.userId, input.runId, { type: "reject", feedback: input.feedback }),
+      ),
+      retry: protectedApi.runs.retry.handler(({ context, input }) =>
+        runAction(context.userId, input.runId, { type: "retry" }),
+      ),
+      listArtifacts: protectedApi.runs.listArtifacts.handler(async ({ context, input }) => {
+        await ownedRun(db, context.userId, input.runId);
+        return db
+          .select()
+          .from(artifacts)
+          .where(eq(artifacts.runId, input.runId))
+          .orderBy(asc(artifacts.kind));
+      }),
+    },
+    listEvents: protectedApi.listEvents.handler(async ({ context, input }) => {
+      const { run } = await ownedRun(db, context.userId, input.runId);
+      return db
+        .select({
+          seq: events.seq,
+          kind: events.kind,
+          payload: sql<string>`${events.payload}::text`.mapWith(
+            (text: string): z.infer<typeof runEvent>["payload"] => JSON.parse(text),
+          ),
+        })
+        .from(events)
+        .where(
+          and(
+            eq(events.runId, input.runId),
+            gt(events.seq, input.afterSeq),
+            lte(events.seq, run.ackedSeq),
+          ),
+        )
+        .orderBy(asc(events.seq))
+        .limit(500);
+    }),
+  });
+  return new RPCHandler(router);
+}
