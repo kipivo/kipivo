@@ -1,0 +1,269 @@
+use anyhow::{Context, Result, ensure};
+use base64::{Engine, engine::general_purpose::URL_SAFE_NO_PAD};
+use serde::{Deserialize, Serialize};
+use sha2::{Digest, Sha256};
+use std::{
+    sync::Mutex,
+    time::{Duration, Instant},
+};
+use tauri::{AppHandle, Emitter, Manager, State};
+use url::Url;
+
+use crate::keychain;
+
+pub struct DesktopAuth {
+    pub origin: Url,
+    pub http: reqwest::Client,
+    pending: Mutex<Option<Pending>>,
+    session_change: tokio::sync::Mutex<()>,
+}
+
+struct Pending {
+    verifier: String,
+    state: String,
+    started: Instant,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Session {
+    api_url: String,
+    token: Option<String>,
+}
+
+#[derive(Deserialize)]
+struct Exchange {
+    session_token: String,
+}
+
+fn nonce() -> Result<String> {
+    let mut bytes = [0_u8; 32];
+    getrandom::fill(&mut bytes)
+        .map_err(|_| anyhow::anyhow!("Could not generate a sign-in challenge"))?;
+    Ok(URL_SAFE_NO_PAD.encode(bytes))
+}
+
+impl DesktopAuth {
+    pub fn new() -> Result<Self> {
+        let origin = kipivo_runner::api_url(
+            option_env!("KIPIVO_DESKTOP_API_URL").unwrap_or("http://127.0.0.1:5173"),
+        )?;
+        Ok(Self {
+            origin,
+            http: reqwest::Client::builder()
+                .timeout(Duration::from_secs(10))
+                .redirect(reqwest::redirect::Policy::none())
+                .build()?,
+            pending: Mutex::default(),
+            session_change: tokio::sync::Mutex::default(),
+        })
+    }
+
+    pub fn token(&self) -> Result<Option<String>> {
+        keychain::read(self.origin.as_str()).context("Could not read the system keychain")
+    }
+
+    async fn load_session(&self) -> Result<Session> {
+        let _guard = self.session_change.lock().await;
+        let mut token = self.token()?;
+        if let Some(saved) = &token {
+            let response = self
+                .http
+                .get(self.origin.join("/api/auth/get-session")?)
+                .bearer_auth(saved)
+                .send()
+                .await
+                .context("Could not reach the control plane")?;
+            let expired = response.status() == reqwest::StatusCode::UNAUTHORIZED
+                || response
+                    .error_for_status()?
+                    .json::<Option<serde_json::Value>>()
+                    .await?
+                    .is_none();
+            if expired {
+                keychain::clear(self.origin.as_str())
+                    .context("Could not clear the system keychain")?;
+                token = None;
+            }
+        }
+        Ok(Session {
+            api_url: self.origin.origin().ascii_serialization(),
+            token,
+        })
+    }
+
+    fn begin(&self) -> Result<()> {
+        let verifier = nonce()?;
+        let state = nonce()?;
+        let challenge = URL_SAFE_NO_PAD.encode(Sha256::digest(verifier.as_bytes()));
+        let mut url = self.origin.join("/desktop-sign-in")?;
+        url.query_pairs_mut()
+            .append_pair("code_challenge", &challenge)
+            .append_pair("state", &state);
+        let mut pending = self
+            .pending
+            .lock()
+            .map_err(|_| anyhow::anyhow!("Sign-in is unavailable"))?;
+        *pending = Some(Pending {
+            verifier,
+            state,
+            started: Instant::now(),
+        });
+        if open::that_detached(url.as_str()).is_err() {
+            *pending = None;
+            anyhow::bail!("Could not open the system browser");
+        }
+        Ok(())
+    }
+
+    async fn exchange(&self, url: Url) -> Result<bool> {
+        let Some((code, state)) = callback_params(&url) else {
+            return Ok(false);
+        };
+        let _guard = self.session_change.lock().await;
+        let verifier = {
+            let mut pending = self
+                .pending
+                .lock()
+                .map_err(|_| anyhow::anyhow!("Sign-in is unavailable"))?;
+            let Some(request) = pending.as_ref() else {
+                return Ok(false);
+            };
+            if request.state != state {
+                return Ok(false);
+            }
+            let request = pending.take().context("No matching sign-in request")?;
+            ensure!(
+                request.started.elapsed() < Duration::from_secs(600),
+                "Sign-in expired. Start again in Kipivo Desktop"
+            );
+            request.verifier
+        };
+        let response = self
+            .http
+            .post(self.origin.join("/api/desktop/exchange")?)
+            .json(&serde_json::json!({ "code": code, "code_verifier": verifier }))
+            .send()
+            .await
+            .context("Could not reach the control plane")?;
+        ensure!(
+            response.status().is_success(),
+            "Sign-in code expired or was already used"
+        );
+        let token = response.json::<Exchange>().await?.session_token;
+        keychain::write(self.origin.as_str(), &token)
+            .context("Could not save the session to the system keychain")?;
+        Ok(true)
+    }
+
+    async fn sign_out(&self) -> Result<()> {
+        let _guard = self.session_change.lock().await;
+        if let Some(token) = self.token()? {
+            let response = self
+                .http
+                .post(self.origin.join("/api/auth/sign-out")?)
+                .bearer_auth(token)
+                .json(&serde_json::json!({}))
+                .send()
+                .await
+                .context("Could not reach the control plane")?;
+            ensure!(
+                response.status().is_success()
+                    || response.status() == reqwest::StatusCode::UNAUTHORIZED,
+                "Could not sign out"
+            );
+        }
+        keychain::clear(self.origin.as_str()).context("Could not clear the system keychain")?;
+        *self
+            .pending
+            .lock()
+            .map_err(|_| anyhow::anyhow!("Sign-in is unavailable"))? = None;
+        Ok(())
+    }
+}
+
+fn callback_params(url: &Url) -> Option<(String, String)> {
+    if url.scheme() != "kipivo"
+        || url.host_str() != Some("auth")
+        || url.path() != "/callback"
+        || !url.username().is_empty()
+        || url.password().is_some()
+        || url.port().is_some()
+        || url.fragment().is_some()
+    {
+        return None;
+    }
+    let mut code = None;
+    let mut state = None;
+    for (key, value) in url.query_pairs() {
+        let target = match key.as_ref() {
+            "code" => &mut code,
+            "state" => &mut state,
+            _ => return None,
+        };
+        if target.is_some()
+            || value.len() != 43
+            || !value
+                .bytes()
+                .all(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b'_' | b'-'))
+        {
+            return None;
+        }
+        *target = Some(value.into_owned());
+    }
+    Some((code?, state?))
+}
+
+#[tauri::command]
+pub async fn desktop_session(auth: State<'_, DesktopAuth>) -> Result<Session, String> {
+    auth.load_session().await.map_err(|error| error.to_string())
+}
+
+#[tauri::command]
+pub fn start_sign_in(auth: State<'_, DesktopAuth>) -> Result<(), String> {
+    auth.begin().map_err(|error| error.to_string())
+}
+
+#[tauri::command]
+pub async fn desktop_sign_out(auth: State<'_, DesktopAuth>) -> Result<(), String> {
+    auth.sign_out().await.map_err(|error| error.to_string())
+}
+
+pub async fn complete_sign_in(app: &AppHandle, url: Url) {
+    let auth = app.state::<DesktopAuth>();
+    match auth.exchange(url).await {
+        Ok(false) => {}
+        Ok(true) => {
+            crate::show(app);
+            let _ = app.emit("desktop-session-changed", ());
+        }
+        Err(error) => {
+            crate::show(app);
+            let _ = app.emit("desktop-sign-in-error", error.to_string());
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn callback_accepts_only_a_valid_kipivo_auth_url() {
+        let code = "A".repeat(43);
+        let state = "_".repeat(43);
+        let query = format!("code={code}&state={state}");
+        let url = Url::parse(&format!("kipivo://auth/callback?{query}")).unwrap();
+        assert_eq!(callback_params(&url), Some((code.clone(), state.clone())));
+        for url in [
+            format!("https://auth/callback?{query}"),
+            format!("kipivo://auth.other/callback?{query}"),
+            format!("kipivo://user@auth/callback?{query}"),
+            format!("kipivo://auth/callback?{query}&state={state}"),
+            format!("kipivo://auth/callback?{query}#invalid"),
+            format!("kipivo://auth/callback?code={code}&state=short"),
+        ] {
+            assert_eq!(callback_params(&Url::parse(&url).unwrap()), None);
+        }
+    }
+}

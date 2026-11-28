@@ -71,6 +71,19 @@ impl Home {
         )
     }
 
+    /// Install desktop enrollment without replacing credentials written by another process.
+    pub fn save_credentials_if_absent(&self, credentials: &Credentials) -> Result<bool> {
+        api_url(&credentials.api_url)?;
+        let mut file = tempfile::NamedTempFile::new_in(&self.0)?;
+        serde_json::to_writer(&mut file, credentials)?;
+        file.as_file().sync_all()?;
+        match file.persist_noclobber(self.0.join("credentials")) {
+            Ok(_) => Ok(true),
+            Err(error) if error.error.kind() == io::ErrorKind::AlreadyExists => Ok(false),
+            Err(error) => Err(error.error.into()),
+        }
+    }
+
     pub fn bindings(&self) -> Result<BTreeMap<String, Binding>> {
         match fs::read_to_string(self.0.join("config.toml")) {
             Ok(text) => Ok(toml::from_str::<Config>(&text)?.projects),

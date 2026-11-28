@@ -1,0 +1,6 @@
+@import "../../web/src/app.css";
+@source ".";
+
+.desktop-titlebar {
+  padding-inline: 5rem 1rem;
+}
