@@ -9,6 +9,7 @@
 ## 2. 交付清单
 
 ### 2.1 根目录 JS/TS 工具链与配置
+
 - `package.json`
   - 使用 Bun workspaces（`workspaces.packages = ["packages/*", "apps/*"]`）与 `workspaces.catalog` 锁定稳定版工具依赖（`typescript`、`turbo`、`oxlint`、`oxfmt`、`lefthook` 等）。
   - 设置 `private: true` 与 `packageManager`（与当前环境 `bun --version` 一致）。
@@ -36,6 +37,7 @@
   - 覆盖 Bun/Node（`node_modules/`、`.turbo/`、`dist/`）、Rust（`target/`）、环境变量（`.env`、`.env.local`）、系统文件（`.DS_Store`）、测试产物（`playwright-report/`、`test-results/`）。
 
 ### 2.2 Rust Workspace 骨架
+
 - 根目录 `Cargo.toml`
   - `[workspace]`：`resolver = "2"`，`members = ["crates/runner", "crates/cli"]`，**显式配置** `exclude = ["apps/desktop/src-tauri"]`。
   - 配置 `[workspace.package]` 与统一 `[workspace.lints]`。
@@ -45,6 +47,7 @@
   - `Cargo.toml`（包名 `kipivo-cli`，二进制名 `kipivo`，path 依赖 `kipivo-runner`）+ `src/main.rs`：最小可运行入口（打印版本/占位信息），无 clippy warning。
 
 ### 2.3 本地基础设施与 CI
+
 - `docker-compose.yml`
   - `postgres`：`postgres:17-alpine`，端口 `5432`，默认开发凭证 `kipivo/kipivo`，库名 `kipivo`，带 `pg_isready` healthcheck 与命名 volume。
   - `redis`：`redis:7-alpine`，端口 `6379`，带 `redis-cli ping` healthcheck。
@@ -55,6 +58,7 @@
   - 注释中预留 PostgreSQL 17 / Redis 7 service 配置位置（供 M1 启用）。
 
 ### 2.4 工程规范与架构文档
+
 - `AGENTS.md`（简洁、硬约束、可直接执行）：
   1. **包数量红线**：`packages/` 固定 5 个包（`protocol`、`client`、`i18n`、`ui`、`blocks`），严禁新增微包；`apps/api` 内聚 DB/Auth/Redis，不拆包；根 `Cargo.toml` 排除 `apps/desktop/src-tauri`。
   2. **平台隔离红线**：`packages/protocol` 与 `packages/client` 严禁依赖 Node/Bun/DOM 专属 API（`client` 只依赖宿主注入的 `fetch`，禁用 `EventSource`）；`packages/ui` 纯 Web（内聚 Tailwind v4 `@theme` tokens），`apps/mobile` 禁止依赖 `packages/ui`；`packages/blocks` 通过 `HostProvider` 注入平台能力，零 `if (isDesktop)` 硬编码。

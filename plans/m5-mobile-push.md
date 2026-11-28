@@ -10,12 +10,14 @@
 ## 2. 交付清单
 
 ### 2.1 `apps/api` 增量（推送）
+
 - 新增第 9 张业务表 `push_tokens`（`id`, `user_id`, `platform`, `token`, `created_at`，应用层 UUIDv7）及 Drizzle 迁移。
 - 新增 oRPC procedure：注册 / 注销当前用户的 `push_token`（幂等 upsert）。
 - 在 `transitionRun()` 进入 `awaiting_review` 或 `failed` 时，直接调用 Expo Push API 向对应用户已注册设备发送通知（携带 `task_id` / `run_id` 深链信息）；调用失败仅记录结构化日志，不阻塞状态转移、不引入任务队列。
 - 补充单测覆盖 `push_tokens` 注册与推送触发（mock HTTP）。
 
 ### 2.2 `apps/mobile`
+
 - 锁定稳定 Expo SDK 版本，配置 Metro 正确解析 Monorepo JIT 源码包（`packages/protocol`、`packages/client`、`packages/i18n`）。
 - 路由与鉴权：
   - Expo Router。

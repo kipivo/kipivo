@@ -6,40 +6,40 @@
 
 ## 0. 本版相对上一稿的修正
 
-| # | 修正 | 位置 |
-| :-- | :-- | :-- |
-| 1 | `runs` 补 `base_sha / head_sha / error_code / parent_run_id / feedback`；批准绑定 `head_sha`；打回 = 带反馈生成子 run | §3.1、§3.2 |
-| 2 | 状态机改为完整转移表；新增 `cancelling`；合并冲突退回 `awaiting_review`；删除 `run.discard`（终态自动清理 worktree）；`desired_action` 由中间态 `cancelling` / `merging` 表达，不再单独存列 | §3.2 |
-| 3 | 新增本机安全边界：`run.start` 不带命令 / 环境变量 / 路径；检查命令来自仓库内 `.kipivo.toml`（从 `base_sha` 读取）；`local_path` 只能由 runner 写入并校验 | §3.4 |
-| 4 | `client` 实时传输只依赖注入的 `fetch`（fetch 流解析 SSE），不用 `EventSource`，三端同一条路径 | §1、§3.3 |
-| 5 | Runner 协议补 `hello / welcome / ack`、本地 spool 续传；派发与意图补发都由 DB 状态驱动 | §3.3 |
-| 6 | Device Flow 挪到 M1（M2 的 `kipivo login` 依赖它）；M4 只补 Desktop deep link 登录 | §4 |
-| 7 | Diff 被截断时批准需显式确认 | §3.2、M3 |
-| 8 | 合并只做 `squash` 一种，写清目标与前置条件 | §3.4 |
-| 9 | 写清 Desktop 登录协议；Mobile 用 `@better-auth/expo`；不做 PAT；认证表数量不作为红线 | §3.1、§3.3 |
-| 10 | 保留 PostgreSQL 17，UUIDv7 在应用层生成（`Bun.randomUUIDv7()`，Better Auth 同步配置） | §1、§3.1 |
-| 11 | M0 定义 `bun run check` 并建 CI | M0 |
-| 12 | E2E 挪到 M4；Mock Runner = 真实 `kipivod` + `MockExecutor` | §1、M4 |
-| 13 | M5 补推送：`push_tokens` 表 + Expo Push | M5 |
-| 14 | 新增 `runners.register`，Desktop 借此给托管的 `kipivod` 签发凭证 | M1、M4 |
-| 15 | 在线状态以 Redis TTL 为准，`last_seen_at` 只在连接 / 断开时写 | §3.3 |
-| 16 | Lefthook 加 `cargo fmt --check`；厂商名只出现在 executor 适配器；CLI 新增 `kipivo link` | M0、M2 |
+| #   | 修正                                                                                                                                                                                        | 位置       |
+| :-- | :------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | :--------- |
+| 1   | `runs` 补 `base_sha / head_sha / error_code / parent_run_id / feedback`；批准绑定 `head_sha`；打回 = 带反馈生成子 run                                                                       | §3.1、§3.2 |
+| 2   | 状态机改为完整转移表；新增 `cancelling`；合并冲突退回 `awaiting_review`；删除 `run.discard`（终态自动清理 worktree）；`desired_action` 由中间态 `cancelling` / `merging` 表达，不再单独存列 | §3.2       |
+| 3   | 新增本机安全边界：`run.start` 不带命令 / 环境变量 / 路径；检查命令来自仓库内 `.kipivo.toml`（从 `base_sha` 读取）；`local_path` 只能由 runner 写入并校验                                    | §3.4       |
+| 4   | `client` 实时传输只依赖注入的 `fetch`（fetch 流解析 SSE），不用 `EventSource`，三端同一条路径                                                                                               | §1、§3.3   |
+| 5   | Runner 协议补 `hello / welcome / ack`、本地 spool 续传；派发与意图补发都由 DB 状态驱动                                                                                                      | §3.3       |
+| 6   | Device Flow 挪到 M1（M2 的 `kipivo login` 依赖它）；M4 只补 Desktop deep link 登录                                                                                                          | §4         |
+| 7   | Diff 被截断时批准需显式确认                                                                                                                                                                 | §3.2、M3   |
+| 8   | 合并只做 `squash` 一种，写清目标与前置条件                                                                                                                                                  | §3.4       |
+| 9   | 写清 Desktop 登录协议；Mobile 用 `@better-auth/expo`；不做 PAT；认证表数量不作为红线                                                                                                        | §3.1、§3.3 |
+| 10  | 保留 PostgreSQL 17，UUIDv7 在应用层生成（`Bun.randomUUIDv7()`，Better Auth 同步配置）                                                                                                       | §1、§3.1   |
+| 11  | M0 定义 `bun run check` 并建 CI                                                                                                                                                             | M0         |
+| 12  | E2E 挪到 M4；Mock Runner = 真实 `kipivod` + `MockExecutor`                                                                                                                                  | §1、M4     |
+| 13  | M5 补推送：`push_tokens` 表 + Expo Push                                                                                                                                                     | M5         |
+| 14  | 新增 `runners.register`，Desktop 借此给托管的 `kipivod` 签发凭证                                                                                                                            | M1、M4     |
+| 15  | 在线状态以 Redis TTL 为准，`last_seen_at` 只在连接 / 断开时写                                                                                                                               | §3.3       |
+| 16  | Lefthook 加 `cargo fmt --check`；厂商名只出现在 executor 适配器；CLI 新增 `kipivo link`                                                                                                     | M0、M2     |
 
 ---
 
 ## 1. 技术栈与架构定稿
 
-| 层级 | 选型 | 关键约束 |
-| :--- | :--- | :--- |
-| **根目录工具链** | `Bun` + `Turbo` + `Oxlint` + `Oxfmt` + `Lefthook` | `turbo.json` 仅管 `dev / build / typecheck / test`；根脚本 `bun run check` 串联 TS 与 Rust 全部检查，M0 起进 CI；**不自研** `kpdev` 和 CI Planner；全部锁定稳定版依赖 |
-| **控制面 (`apps/api`)** | `Bun` + `Hono` + `oRPC` + `Drizzle ORM` + `Better Auth` + `PostgreSQL 17` + `Redis` | 仅暴露 `/rpc` + 无内容实时失效 SSE + Runner WS 反连入口；**不做** REST/OpenAPI 双写、RBAC、Admin 后台、Setup 向导、独立邮件队列；DB/Auth/Redis 代码留在 `apps/api/src/`，不拆微包；主键 UUIDv7 在应用层生成 |
-| **本机引擎 (`crates/`)** | `Rust`（`crates/runner` + `crates/cli`） | 编译为单一静态二进制 `kipivo`（CLI + 常驻守护进程 `kipivod`）；**无 `napi-rs` `.node` 胶水**；根 `Cargo.toml` **显式排除** `apps/desktop/src-tauri`；业务代码优先 `String`/`Arc`/`.clone()`，避免复杂生命周期；模型 / Agent 厂商名只出现在 executor 适配器内 |
-| **共享前端包 (`packages/`)** | 固定 **5 个包**：`protocol`、`client`、`i18n`、`ui`、`blocks` | 严格单向依赖，JIT 源码直引；`tokens` 直接内聚在 `packages/ui`（Tailwind v4 `@theme`）；`protocol` 与 `client` 严禁依赖 Node/Bun/DOM 专属 API（`client` 只依赖宿主注入的 `fetch`）；`blocks` 通过 `HostProvider` 注入平台能力，零 `if (isDesktop)` 硬编码 |
-| **Web (`apps/web`)** | React + Vite + TanStack Router | 承载官网/云端登录/浏览器工作台，组装 `packages/blocks` |
-| **Desktop (`apps/desktop`)** | `Tauri 2` 薄壳 + 纯 Vite SPA | 仅管窗口/Overlay Titlebar/托盘/快捷键/Deep Link 登录/探测复用或托管拉起本机 `kipivod`，组装同一套 `packages/blocks`，**不维护独立业务 SQLite** |
-| **Mobile (`apps/mobile`)** | `Expo` (Expo Router) + 渐进 `@expo/ui` | 复用 `protocol / client / i18n`，**不依赖 `packages/ui`**（走原生系统语义色 + 极简本地品牌/状态色表）；iOS 优先渐进使用 `@expo/ui`（带稳定 RN fallback）；聚焦“派任务、收通知、看摘要/Diff、一键审批” |
-| **单 UI 实验室 (`apps/ladle`)** | `Ladle` | 独立消费 `packages/ui` 与 `packages/blocks`，绝不污染 `apps/web` 的生产 CSS 与依赖 |
-| **测试策略** | `cargo test` + `bun test` + 跨语言 JSON Fixture + 极简 `tests/e2e` (Playwright) | 3~5 条 Web 黄金主链路 E2E，使用 **Dev Login + 真实 `kipivod` + `MockExecutor`**（不另写 TS 假 runner，保证覆盖 Rust↔TS 协议）；M4 起默认 CI 跑，不阻塞本地日常开发；0→1 阶段不做桌面/移动端自动化 E2E |
+| 层级                            | 选型                                                                                | 关键约束                                                                                                                                                                                                                                                     |
+| :------------------------------ | :---------------------------------------------------------------------------------- | :----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **根目录工具链**                | `Bun` + `Turbo` + `Oxlint` + `Oxfmt` + `Lefthook`                                   | `turbo.json` 仅管 `dev / build / typecheck / test`；根脚本 `bun run check` 串联 TS 与 Rust 全部检查，M0 起进 CI；**不自研** `kpdev` 和 CI Planner；全部锁定稳定版依赖                                                                                        |
+| **控制面 (`apps/api`)**         | `Bun` + `Hono` + `oRPC` + `Drizzle ORM` + `Better Auth` + `PostgreSQL 17` + `Redis` | 仅暴露 `/rpc` + 无内容实时失效 SSE + Runner WS 反连入口；**不做** REST/OpenAPI 双写、RBAC、Admin 后台、Setup 向导、独立邮件队列；DB/Auth/Redis 代码留在 `apps/api/src/`，不拆微包；主键 UUIDv7 在应用层生成                                                  |
+| **本机引擎 (`crates/`)**        | `Rust`（`crates/runner` + `crates/cli`）                                            | 编译为单一静态二进制 `kipivo`（CLI + 常驻守护进程 `kipivod`）；**无 `napi-rs` `.node` 胶水**；根 `Cargo.toml` **显式排除** `apps/desktop/src-tauri`；业务代码优先 `String`/`Arc`/`.clone()`，避免复杂生命周期；模型 / Agent 厂商名只出现在 executor 适配器内 |
+| **共享前端包 (`packages/`)**    | 固定 **5 个包**：`protocol`、`client`、`i18n`、`ui`、`blocks`                       | 严格单向依赖，JIT 源码直引；`tokens` 直接内聚在 `packages/ui`（Tailwind v4 `@theme`）；`protocol` 与 `client` 严禁依赖 Node/Bun/DOM 专属 API（`client` 只依赖宿主注入的 `fetch`）；`blocks` 通过 `HostProvider` 注入平台能力，零 `if (isDesktop)` 硬编码     |
+| **Web (`apps/web`)**            | React + Vite + TanStack Router                                                      | 承载官网/云端登录/浏览器工作台，组装 `packages/blocks`                                                                                                                                                                                                       |
+| **Desktop (`apps/desktop`)**    | `Tauri 2` 薄壳 + 纯 Vite SPA                                                        | 仅管窗口/Overlay Titlebar/托盘/快捷键/Deep Link 登录/探测复用或托管拉起本机 `kipivod`，组装同一套 `packages/blocks`，**不维护独立业务 SQLite**                                                                                                               |
+| **Mobile (`apps/mobile`)**      | `Expo` (Expo Router) + 渐进 `@expo/ui`                                              | 复用 `protocol / client / i18n`，**不依赖 `packages/ui`**（走原生系统语义色 + 极简本地品牌/状态色表）；iOS 优先渐进使用 `@expo/ui`（带稳定 RN fallback）；聚焦“派任务、收通知、看摘要/Diff、一键审批”                                                        |
+| **单 UI 实验室 (`apps/ladle`)** | `Ladle`                                                                             | 独立消费 `packages/ui` 与 `packages/blocks`，绝不污染 `apps/web` 的生产 CSS 与依赖                                                                                                                                                                           |
+| **测试策略**                    | `cargo test` + `bun test` + 跨语言 JSON Fixture + 极简 `tests/e2e` (Playwright)     | 3~5 条 Web 黄金主链路 E2E，使用 **Dev Login + 真实 `kipivod` + `MockExecutor`**（不另写 TS 假 runner，保证覆盖 Rust↔TS 协议）；M4 起默认 CI 跑，不阻塞本地日常开发；0→1 阶段不做桌面/移动端自动化 E2E                                                        |
 
 ---
 
@@ -122,20 +122,20 @@ kipivo/
 
 状态：`queued | dispatching | running | cancelling | awaiting_review | merging | merged | rejected | failed | cancelled`。
 
-| from | to | 触发 |
-| :-- | :-- | :-- |
-| `queued` | `dispatching` | 服务端向能服务该项目的在线 runner 发出 `run.start` |
-| `dispatching` | `queued` | runner 未在限定时间内 `run.accepted`，或已断线 |
-| `dispatching` | `running` | runner 回 `run.accepted` |
-| `running` | `awaiting_review` | runner 回 `run.finished{ok}`，且 Diff 与检查结果已入库 |
-| `running` | `failed` | `run.finished{error}`、超时、runner 失联超过宽限期（`error_code`：`executor_failed` / `timeout` / `runner_lost` / `binding_invalid`） |
-| `queued` | `cancelled` | 用户取消（无需 runner 参与） |
-| `dispatching` / `running` | `cancelling` | 用户取消 |
-| `cancelling` | `cancelled` | runner 回 `run.cancelled`，或 runner 失联超过宽限期 |
-| `awaiting_review` | `merging` | 用户批准，且提交的 `head_sha` 与库中一致；Diff 被截断时还须带 `confirmTruncated: true` |
-| `merging` | `merged` | runner 回 `merge.succeeded` |
-| `merging` | `awaiting_review` | runner 回 `merge.conflict` 或前置条件不满足（`error_code`：`merge_conflict` / `checkout_dirty` / `not_on_default_branch`），或 runner 失联超过宽限期（`runner_lost`）；可处理后重试 |
-| `awaiting_review` | `rejected` | 用户打回并填写反馈；**同一事务内**创建 `parent_run_id = 本 run`、`feedback = 反馈` 的新 `queued` run，从父 `head_sha` 继续 |
+| from                      | to                | 触发                                                                                                                                                                                |
+| :------------------------ | :---------------- | :---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `queued`                  | `dispatching`     | 服务端向能服务该项目的在线 runner 发出 `run.start`                                                                                                                                  |
+| `dispatching`             | `queued`          | runner 未在限定时间内 `run.accepted`，或已断线                                                                                                                                      |
+| `dispatching`             | `running`         | runner 回 `run.accepted`                                                                                                                                                            |
+| `running`                 | `awaiting_review` | runner 回 `run.finished{ok}`，且 Diff 与检查结果已入库                                                                                                                              |
+| `running`                 | `failed`          | `run.finished{error}`、超时、runner 失联超过宽限期（`error_code`：`executor_failed` / `timeout` / `runner_lost` / `binding_invalid`）                                               |
+| `queued`                  | `cancelled`       | 用户取消（无需 runner 参与）                                                                                                                                                        |
+| `dispatching` / `running` | `cancelling`      | 用户取消                                                                                                                                                                            |
+| `cancelling`              | `cancelled`       | runner 回 `run.cancelled`，或 runner 失联超过宽限期                                                                                                                                 |
+| `awaiting_review`         | `merging`         | 用户批准，且提交的 `head_sha` 与库中一致；Diff 被截断时还须带 `confirmTruncated: true`                                                                                              |
+| `merging`                 | `merged`          | runner 回 `merge.succeeded`                                                                                                                                                         |
+| `merging`                 | `awaiting_review` | runner 回 `merge.conflict` 或前置条件不满足（`error_code`：`merge_conflict` / `checkout_dirty` / `not_on_default_branch`），或 runner 失联超过宽限期（`runner_lost`）；可处理后重试 |
+| `awaiting_review`         | `rejected`        | 用户打回并填写反馈；**同一事务内**创建 `parent_run_id = 本 run`、`feedback = 反馈` 的新 `queued` run，从父 `head_sha` 继续                                                          |
 
 规则：
 
@@ -168,21 +168,21 @@ kipivo/
 
 本机 `kipivod` 携带 `runner_token` 主动发起 WS 长连接至 `/ws/runner`，第一条消息必须是 `hello`。
 
-| 方向 | 消息 | 要点 |
-| :-- | :-- | :-- |
-| R→S | `hello` | `protocol_version: 1`, `runner_version`, `capabilities{executors[], max_concurrency}`, `active_runs[{run_id, last_acked_seq}]`（能服务哪些项目以 `runner_project_bindings` 为准） |
-| S→R | `welcome` | 接受或拒绝（版本不兼容 → `protocol_incompatible`）；告知每个 active run 从哪个 seq 续传；列出本机哪些 run 已到终态、可清理 worktree |
-| S→R | `run.start` | `run_id, project_id, prompt, feedback?, executor, model?, base_ref, parent_head_sha?`（见 §3.4 约束） |
-| S→R | `run.cancel` | `run_id` |
-| S→R | `run.merge` | `run_id, head_sha` |
-| R→S | `run.accepted` | `run_id, branch, base_sha` |
-| R→S | `events` | `run_id, events[{seq, kind, payload}]`，每 100ms 或 20 条一批 |
-| S→R | `ack` | `run_id, seq`（已连续持久化的最大 seq） |
-| R→S | `artifact` | `run_id, kind, content, truncated` |
-| R→S | `run.finished` | `run_id, outcome(ok / error), head_sha, summary, error_code?` |
-| R→S | `run.cancelled` | `run_id` |
-| R→S | `merge.succeeded` / `merge.conflict` | `run_id, merged_sha` / `error_code` |
-| 双向 | `ping / pong` | 心跳；服务端刷新 Redis `runner:online:<id>` TTL |
+| 方向 | 消息                                 | 要点                                                                                                                                                                              |
+| :--- | :----------------------------------- | :-------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| R→S  | `hello`                              | `protocol_version: 1`, `runner_version`, `capabilities{executors[], max_concurrency}`, `active_runs[{run_id, last_acked_seq}]`（能服务哪些项目以 `runner_project_bindings` 为准） |
+| S→R  | `welcome`                            | 接受或拒绝（版本不兼容 → `protocol_incompatible`）；告知每个 active run 从哪个 seq 续传；列出本机哪些 run 已到终态、可清理 worktree                                               |
+| S→R  | `run.start`                          | `run_id, project_id, prompt, feedback?, executor, model?, base_ref, parent_head_sha?`（见 §3.4 约束）                                                                             |
+| S→R  | `run.cancel`                         | `run_id`                                                                                                                                                                          |
+| S→R  | `run.merge`                          | `run_id, head_sha`                                                                                                                                                                |
+| R→S  | `run.accepted`                       | `run_id, branch, base_sha`                                                                                                                                                        |
+| R→S  | `events`                             | `run_id, events[{seq, kind, payload}]`，每 100ms 或 20 条一批                                                                                                                     |
+| S→R  | `ack`                                | `run_id, seq`（已连续持久化的最大 seq）                                                                                                                                           |
+| R→S  | `artifact`                           | `run_id, kind, content, truncated`                                                                                                                                                |
+| R→S  | `run.finished`                       | `run_id, outcome(ok / error), head_sha, summary, error_code?`                                                                                                                     |
+| R→S  | `run.cancelled`                      | `run_id`                                                                                                                                                                          |
+| R→S  | `merge.succeeded` / `merge.conflict` | `run_id, merged_sha` / `error_code`                                                                                                                                               |
+| 双向 | `ping / pong`                        | 心跳；服务端刷新 Redis `runner:online:<id>` TTL                                                                                                                                   |
 
 可靠性规则：
 

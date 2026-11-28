@@ -10,6 +10,7 @@
 ## 2. 交付清单
 
 ### 2.1 `crates/runner`
+
 - **编码风格**：遵循 `AGENTS.md`，业务代码优先 `String` / `Arc` / `.clone()`，避免过度复杂生命周期。
 - **跨语言契约类型与测试**：
   - 定义与 `packages/protocol` 严格对齐的 WS 消息 Rust 类型（`protocol_version: 1`）。
@@ -40,6 +41,7 @@
   - 对同一 `run_id` 的 `run.start` / `run.cancel` / `run.merge` 指令保持幂等。
 
 ### 2.2 `crates/cli`
+
 - 单二进制名 `kipivo`：
   - `kipivo login`：执行 Device Flow，引导浏览器确认后注册 runner 并写入 `~/.kipivo/credentials`（0600）。
   - `kipivo link`：在本地 git 仓库目录执行，读取 git remote，调用 `binding.link` 匹配或创建 project，并把 `project_id -> local_path` 写入本机配置。
@@ -47,6 +49,7 @@
   - `kipivo status`：查看登录态、daemon 运行状态与已绑定项目列表。
 
 ### 2.3 端到端冒烟脚本与 CI
+
 - `scripts/smoke-runner.ts`：
   - 启动临时目录初始化 git 仓库（含 `.kipivo.toml`），通过 Dev Login 获取会话并签发 runner token。
   - 启动真实 `kipivo daemon`（`MockExecutor`），执行 `kipivo link`。

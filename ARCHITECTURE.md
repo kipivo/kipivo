@@ -1,0 +1,125 @@
+# Kipivo 架构
+
+Kipivo 将任务派给 runner 执行，把执行事件、检查结果和 Diff 交给用户审核。控制面持久化任务、执行进度和审批意图，runner 负责在绑定的仓库中执行、检查和合并，客户端使用同一套协议读取结果。
+
+## Monorepo 依赖与职责
+
+箭头表示源码依赖方向，同层应用互不依赖。
+
+```mermaid
+flowchart TD
+  shells["apps/web · apps/desktop"] --> blocks["packages/blocks"]
+  ladle["apps/ladle"] --> blocks
+  blocks --> ui["packages/ui"]
+  blocks --> i18n["packages/i18n"]
+  blocks --> client["packages/client"]
+  blocks --> protocol["packages/protocol"]
+  ladle --> ui
+  ladle --> i18n
+  ladle --> protocol
+  mobile["apps/mobile"] --> client
+  mobile --> i18n
+  mobile --> protocol
+  client --> protocol
+  i18n --> protocol
+  api["apps/api"] --> protocol
+  cli["crates/cli"] --> runner["crates/runner"]
+```
+
+- `protocol` 是 TS 契约的唯一来源，包含 oRPC contract、Zod schema、错误码、状态转移表和 Runner WS fixtures。`client` 提供平台无关的 SDK、SSE 失效监听和 TanStack Query hooks。两者都禁止使用 Node、Bun 或 DOM 专属 API，共享包按源码直接引入。
+- `i18n` 管理三端文案和协议错误码映射。`ui` 管理纯 Web 原子组件与 Tailwind v4 `@theme` tokens。`blocks` 组合工作台业务区块，通过 `HostProvider` 获得平台能力。Mobile 使用原生 UI，复用 `protocol`、`client` 和 `i18n`。
+- Web 承载官网、浏览器登录及工作台。Desktop 是 Tauri 2 薄壳，复用工作台，负责系统集成和守护进程生命周期。Ladle 独立预览组件及业务区块。Mobile 聚焦派任务、通知、查看结果和审批。
+- `apps/api` 是 Bun 控制面，在应用内管理 Auth、DB 和 Redis。PostgreSQL 持久化业务状态，Redis 负责在线 TTL 与实时失效信号。所有用户查询和变更均校验 workspace 归属。
+- `crates/cli` 和 `crates/runner` 构建为单一 `kipivo` 二进制，常驻模式为 `kipivod`。Runner 管理 WS、worktree、executor、检查、Diff 和本地事件 spool。Desktop 的 `src-tauri` 独立于根 Cargo workspace。
+
+## 数据模型
+
+UUID 主键由应用以 `Bun.randomUUIDv7()` 生成，Better Auth 采用同一策略。
+
+| 表                        | 职责与关键约束                                                                                                                                                                                         |
+| ------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `workspaces`              | 业务数据的归属边界。用户首次登录创建个人空间。                                                                                                                                                         |
+| `runners`                 | 执行节点，包含 workspace、`kind`（`local` / `sandbox`）、可用 executor、并发上限和 `last_seen_at`。                                                                                                    |
+| `projects`                | Workspace 下的仓库信息，包含 `repo_url` 和 `default_branch`。                                                                                                                                          |
+| `runner_project_bindings` | 唯一键 `(runner_id, project_id)` 决定节点能为哪些项目执行。仅 runner 可用 `runner_token` 通过 `binding.link` 写入，用户侧只读。库里的 `local_path` 仅用于展示。                                        |
+| `tasks`                   | 项目下的任务标题、prompt 和 `open` / `closed` 状态，进度由最新 run 派生。                                                                                                                              |
+| `runs`                    | 一次执行，记录 task、runner、executor、模型、分支、`base_sha`、`head_sha`、状态、摘要、错误码及时间戳。打回链通过 `parent_run_id` 与 `feedback` 记录。`model` 是由 executor 适配器解释的不透明字符串。 |
+| `events`                  | 不可变追加事件流，`(run_id, seq)` 为联合主键，重传通过 `ON CONFLICT DO NOTHING` 幂等入库。                                                                                                             |
+| `artifacts`               | Diff Patch、检查结果和预览元数据。单条文本上限 2 MB，超限截断并标记 `truncated: true`。                                                                                                                |
+
+Better Auth 管理用户、会话、OAuth 绑定与短期校验数据，包括 Device Flow 插件所需数据。`runner_tokens` 存 `runner_id`、`token_hash`、`token_prefix` 与 `revoked_at`。签发时仅展示一次明文，用户可从 Web 吊销凭证。移动端通知通过 `push_tokens` 记录用户、平台及推送 token。
+
+## `runs` 状态机
+
+| 从                | 到                | 触发与条件                                                                                                                                                                      |
+| ----------------- | ----------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `queued`          | `dispatching`     | 服务端向可执行该项目的在线 runner 派发 `run.start`。                                                                                                                            |
+| `dispatching`     | `queued`          | runner 未及时回复 `run.accepted`，或已断线。                                                                                                                                    |
+| `dispatching`     | `running`         | runner 回复 `run.accepted`。                                                                                                                                                    |
+| `running`         | `awaiting_review` | runner 回复 `run.finished{ok}`，且 Diff 和检查结果已持久化。                                                                                                                    |
+| `running`         | `failed`          | runner 回复 `run.finished{error}`、执行超时或失联超过宽限期。错误码为 `executor_failed`、`timeout`、`runner_lost` 或 `binding_invalid`。                                        |
+| `queued`          | `cancelled`       | 用户取消，服务端直接更新。                                                                                                                                                      |
+| `dispatching`     | `cancelling`      | 用户取消。                                                                                                                                                                      |
+| `running`         | `cancelling`      | 用户取消。                                                                                                                                                                      |
+| `cancelling`      | `cancelled`       | runner 回复 `run.cancelled`，或失联超过宽限期。                                                                                                                                 |
+| `awaiting_review` | `merging`         | 用户批准，提交的 `head_sha` 与库中一致。Diff 截断时同时要求 `confirmTruncated: true`。                                                                                          |
+| `merging`         | `merged`          | runner 回复 `merge.succeeded`。                                                                                                                                                 |
+| `merging`         | `awaiting_review` | 合并冲突、主 checkout 不干净、未处于默认分支或 runner 失联超过宽限期。分别记录 `merge_conflict`、`checkout_dirty`、`not_on_default_branch` 或 `runner_lost`，处理后可重新批准。 |
+| `awaiting_review` | `rejected`        | 用户填写反馈并打回。同一事务中创建 `parent_run_id` 指向当前 run、携带 `feedback` 的新 `queued` run，从父 `head_sha` 继续。                                                      |
+
+`protocol` 定义全部合法转移，UI 据此决定可用操作。`apps/api` 中唯一的 `transitionRun()` 以 `WHERE status = :from` 条件更新处理并发。`cancelling` 和 `merging` 持久化用户意图，runner 在线时立即下发，重连后补发。`failed` 和 `cancelled` 可在同一 task 下新建 run 重试。进入 `merged`、`rejected`、`failed` 或 `cancelled` 后，runner 清理 worktree 并保留分支。
+
+## 通信链路
+
+### 客户端与控制面的业务读写
+
+业务读写统一经 oRPC `/rpc`。事件通过 `listEvents({ runId, afterSeq })` 按游标增量读取。
+
+- Web 使用 GitHub OAuth 和 Cookie session。Dev Login 仅限于非生产环境。
+- Desktop 生成 `code_verifier`、`code_challenge` 和 `state`，使用系统浏览器登录。API 签发绑定 challenge 的一次性 code（有效期 ≤60 秒），通过 `kipivo://auth/callback?code=…&state=…` 返回。Desktop 校验 `state` 后，用 code 与 verifier 换取 bearer session，并存入系统钥匙串。
+- Mobile 通过 `@better-auth/expo` 完成浏览器登录与 deep link 回跳，凭证存入 `expo-secure-store`。
+- CLI 使用 `kipivo login` 发起 Device Flow。用户在浏览器确认后，API 注册 runner 并签发 `runner_token`，供守护进程及 `kipivo link` 使用。Desktop 也可通过 `runners.register` 给自己托管的守护进程签发凭证。
+
+### 控制面向客户端发送实时失效信号
+
+控制面在数据库事务提交后通过 Redis Pub/Sub 广播 `workspace:<id>` 或 `run:<id>` 的无内容失效信号。高频 run 信号合并到 250 ms 窗口，终态变更立即发出。SSE 和 `/rpc` 共用 Cookie 或 bearer 鉴权，服务端逐个校验 topic 权限。
+
+`client` 使用宿主注入的 `fetch` 读取 SSE 流。收到 run 信号后按游标追加事件，其余信号使对应查询失效。重连或回到前台时刷新活跃查询。
+
+### Runner 主动反连控制面
+
+`kipivod` 携带 `runner_token` 连接 `/ws/runner`。首包必须是 `hello`，服务端用 `welcome` 完成协议校验与续传协商。
+
+| 方向         | 消息                                 | 核心字段和行为                                                                                                                   |
+| ------------ | ------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------- |
+| Runner → API | `hello`                              | `protocol_version: 1`、`runner_version`、`capabilities{executors[], max_concurrency}`、`active_runs[{run_id, last_acked_seq}]`。 |
+| API → Runner | `welcome`                            | 返回协议校验结果（不兼容时为 `protocol_incompatible`）、每个 active run 的续传位置及可清理 worktree 的终态 run 列表。            |
+| API → Runner | `run.start`                          | `run_id`、`project_id`、`prompt`、`feedback?`、`executor`、`model?`、`base_ref`、`parent_head_sha?`。                            |
+| API → Runner | `run.cancel`                         | `run_id`。                                                                                                                       |
+| API → Runner | `run.merge`                          | `run_id`、审核通过的 `head_sha`。                                                                                                |
+| Runner → API | `run.accepted`                       | `run_id`、`branch`、`base_sha`。                                                                                                 |
+| Runner → API | `events`                             | `run_id`、`events[{seq, kind, payload}]`，每 100 ms 或 20 条发一批。                                                             |
+| API → Runner | `ack`                                | `run_id`、已连续持久化的最大 `seq`。                                                                                             |
+| Runner → API | `artifact`                           | `run_id`、`kind`、`content`、`truncated`。                                                                                       |
+| Runner → API | `run.finished`                       | `run_id`、`outcome`（`ok` / `error`）、`head_sha`、`summary`、`error_code?`。                                                    |
+| Runner → API | `run.cancelled`                      | `run_id`。                                                                                                                       |
+| Runner → API | `merge.succeeded` / `merge.conflict` | 分别为 `run_id`、`merged_sha` 和 `run_id`、`error_code`。                                                                        |
+| 双向         | `ping` / `pong`                      | 心跳刷新 Redis `runner:online:<id>` TTL，`last_seen_at` 仅在连接或断开时写库。                                                   |
+
+- 以数据库驱动派发及补发。runner 上线、创建 run、打回或终态释放槽位时，根据项目绑定和 `dispatching + running < max_concurrency` 约束派发 `queued` 或重发 `dispatching`，并补发 `cancelling` / `merging` 指令。Runner 对同一 `run_id` 的指令幂等处理。
+- 事件先追加到 `~/.kipivo/runs/<run_id>/events.jsonl`，再发送。Runner 收到连续持久化的 `ack` 后清理对应记录，重连时从协商的确认序号之后重放。服务端按联合主键去重。
+- 断线立即把 `dispatching` 退回 `queued`。定时扫描处理超过 `RUNNER_LOST_GRACE_MS`（默认 10 分钟）的失联 run，按状态机规则让 `running`、`cancelling`、`merging` 分别进入 `failed(runner_lost)`、`cancelled`、`awaiting_review(runner_lost)`。
+- 通过 `~/.kipivo/daemon.lock` 保证本机单实例。CLI 与 Desktop 共用权限为 `0600` 的 `~/.kipivo/credentials`，Desktop 优先探测和复用已有守护进程。
+- 每种消息均在 `packages/protocol/fixtures/ws-messages.json` 中提供样例。修改协议时同步更新 fixtures，并通过 Bun 上的 Zod 校验与 Cargo 上的 serde 双向测试。
+
+## 本机安全边界与合并
+
+- `run.start` 只允许协议表所列字段，禁止传入命令、环境变量或路径。服务端下发的消息禁止新增可执行字段。
+- `local_path` 只从 runner 本机配置解析。执行前确认目录存在，且 Git remote 与 `projects.repo_url` 一致。校验失败返回 `binding_invalid`。
+- 每个 run 在 `~/.kipivo/worktrees/<project_id>/<run_id>` 执行。检查命令来自仓库在 `base_sha` 上的 `.kipivo.toml`。为 run 和单项检查设置超时，超时终止整个进程组，输出按上限截断。Executor 环境变量走白名单，严禁传入 `runner_token`。
+- 仅支持 squash 合并。Diff Artifact 对所有 run（包括打回后生成的子 run）使用 `git merge-base default_branch head_sha` 作为基准。收到 `run.merge` 后，runner 先确认 run 分支头与审核的 `head_sha` 一致。
+- 合并目标是 `local_path` 的主 checkout 上的 `default_branch`。要求 checkout 干净且当前位于该分支，否则返回 `checkout_dirty` 或 `not_on_default_branch` 并保持原状。采用 `git merge --squash` 后提交，提交信息取 task 标题和 run 摘要。冲突时中止并恢复原状，返回 `merge_conflict`。
+
+## 从本机 runner 到云端 sandbox
+
+`runners.kind` 区分 `local` 与 `sandbox`。控制面按项目绑定、在线状态和能力派发，run 状态、用户审批、事件续传和 Artifact 契约保持一致。云端节点复用 runner 协议，在隔离的 sandbox 内准备并校验仓库 checkout，再执行同一套检查和审核合并约束。仓库路径、凭证和执行环境由节点所在的宿主管理。
