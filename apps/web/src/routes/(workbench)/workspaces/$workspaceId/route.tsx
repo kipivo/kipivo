@@ -1,4 +1,6 @@
-import { Workspace, workbenchParams, Notice, workbenchSearch } from "@kipivo/blocks";
+import { Workspace } from "@kipivo/blocks";
+import { workbenchParams, workbenchSearch } from "@kipivo/blocks/workbench-paths";
+import { Notice } from "@kipivo/ui";
 import { createFileRoute, Outlet, notFound } from "@tanstack/react-router";
 
 export const Route = createFileRoute("/(workbench)/workspaces/$workspaceId")({

@@ -50,3 +50,36 @@ fn rejects_invalid_server_message_values() {
         );
     }
 }
+
+#[test]
+fn cleanup_opt_in_is_optional_for_legacy_hello() {
+    let fixtures: Value = serde_json::from_str(FIXTURES).unwrap();
+    let mut hello = fixtures["hello"]["message"].clone();
+    assert_eq!(hello["capabilities"]["cleanup_push"], true);
+    hello["capabilities"]
+        .as_object_mut()
+        .unwrap()
+        .remove("cleanup_push");
+    let message: RunnerMessage = serde_json::from_value(hello.clone()).unwrap();
+    assert_eq!(serde_json::to_value(message).unwrap(), hello);
+    for invalid in [Value::Bool(false), Value::Null] {
+        hello["capabilities"]["cleanup_push"] = invalid;
+        assert!(serde_json::from_value::<RunnerMessage>(hello.clone()).is_err());
+    }
+}
+
+#[test]
+fn cleanup_is_a_strict_uuid_only_command() {
+    let fixtures: Value = serde_json::from_str(FIXTURES).unwrap();
+    let cleanup = fixtures["cleanup"]["message"].clone();
+    assert!(matches!(
+        serde_json::from_value::<ServerMessage>(cleanup.clone()).unwrap(),
+        ServerMessage::Cleanup { .. }
+    ));
+    let mut extra = cleanup.clone();
+    extra["path"] = serde_json::json!("/tmp");
+    assert!(serde_json::from_value::<ServerMessage>(extra).is_err());
+    let mut invalid = cleanup;
+    invalid["run_id"] = serde_json::json!("../outside");
+    assert!(serde_json::from_value::<ServerMessage>(invalid).is_err());
+}

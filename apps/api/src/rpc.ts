@@ -1,4 +1,4 @@
-import { contract, type runEvent } from "@kipivo/protocol";
+import { contract, isTerminal, type runEvent } from "@kipivo/protocol";
 import { implement, ORPCError } from "@orpc/server";
 import { RPCHandler } from "@orpc/server/fetch";
 import { and, asc, desc, eq, gt, isNull, lte, sql } from "drizzle-orm";
@@ -27,7 +27,7 @@ import {
 import { findOrCreateProjectByRepo } from "./projects";
 import { registerPushToken, unregisterPushToken } from "./push";
 import type { Realtime } from "./realtime";
-import { runnerIsOnline, type RunnerGateway } from "./runner-gateway";
+import type { RunnerGateway } from "./runner-gateway";
 import { authenticateRunner, registerRunner } from "./runner-tokens";
 import { actOnRun, createRun, runDto } from "./runs";
 
@@ -43,15 +43,16 @@ export function createRpcHandler(db: Db, auth: Auth, realtime: Realtime, gateway
     const userId = await authenticateUser(auth, context.headers);
     return next({ context: { userId } });
   });
-  const change = async (workspaceId: string, runId?: string) => {
-    await realtime.changed(workspaceId, runId);
-    void gateway.wake();
-  };
   async function runAction(userId: string, runId: string, action: Parameters<typeof actOnRun>[3]) {
-    const result = await actOnRun(db, userId, runId, action);
-    if (result.parent) await realtime.changed(result.workspaceId, result.parent.id);
-    await change(result.workspaceId, result.run.id);
-    return runDto(result.run);
+    const { workspaceId, projectId, run, parent } = await actOnRun(db, userId, runId, action);
+    if (parent) await realtime.changed(workspaceId, parent.id);
+    await realtime.changed(workspaceId, run.id);
+    const actedOn = parent ?? run;
+    if (actedOn.runnerId && isTerminal(actedOn.status))
+      await gateway.cleanup(actedOn.runnerId, actedOn.id);
+    if (run.status === "queued") await gateway.wakeProject(projectId, run.executor);
+    else if (run.runnerId) await gateway.wake(run.runnerId);
+    return runDto(run);
   }
   const router = impl.router({
     workspaces: {
@@ -73,7 +74,7 @@ export function createRpcHandler(db: Db, auth: Auth, realtime: Realtime, gateway
         await ownedWorkspace(db, context.userId, input.workspaceId);
         const [project] = await db.insert(projects).values(input).returning();
         if (!project) throw new Error("Project creation did not return a row");
-        await change(input.workspaceId);
+        await realtime.changed(input.workspaceId);
         return project;
       }),
     },
@@ -93,7 +94,7 @@ export function createRpcHandler(db: Db, auth: Auth, realtime: Realtime, gateway
           rows.map(async ({ runner, tokenPrefix }) => ({
             ...runner,
             tokenPrefix,
-            online: await runnerIsOnline(realtime, runner.id),
+            online: await gateway.isOnline(runner.id),
             lastSeenAt: runner.lastSeenAt?.toISOString() ?? null,
           })),
         );
@@ -103,7 +104,7 @@ export function createRpcHandler(db: Db, auth: Auth, realtime: Realtime, gateway
         const registration = await db.transaction((tx) =>
           registerRunner(tx, input.workspaceId, input.name),
         );
-        await change(input.workspaceId);
+        await realtime.changed(input.workspaceId);
         return registration;
       }),
       revoke: protectedApi.runners.revoke.handler(async ({ context, input }) => {
@@ -120,8 +121,8 @@ export function createRpcHandler(db: Db, auth: Auth, realtime: Realtime, gateway
             .where(and(eq(runnerTokens.runnerId, runner.id), isNull(runnerTokens.revokedAt)));
           return runner;
         });
-        gateway.revoke(runner.id);
-        await change(runner.workspaceId);
+        await gateway.revoke(runner.id);
+        await realtime.changed(runner.workspaceId);
         return {};
       }),
     },
@@ -173,7 +174,8 @@ export function createRpcHandler(db: Db, auth: Auth, realtime: Realtime, gateway
           if (!binding) throw new Error("Binding mutation did not return a row");
           return { ...binding, project };
         });
-        await change(runner.workspaceId);
+        await realtime.changed(runner.workspaceId);
+        await gateway.wake(runner.id);
         return binding;
       }),
     },
@@ -190,7 +192,7 @@ export function createRpcHandler(db: Db, auth: Auth, realtime: Realtime, gateway
         const project = await ownedProject(db, context.userId, input.projectId);
         const [task] = await db.insert(tasks).values(input).returning();
         if (!task) throw new Error("Task creation did not return a row");
-        await change(project.workspaceId);
+        await realtime.changed(project.workspaceId);
         return task;
       }),
     },
@@ -208,8 +210,9 @@ export function createRpcHandler(db: Db, auth: Auth, realtime: Realtime, gateway
         runDto((await ownedRun(db, context.userId, input.runId)).run),
       ),
       create: protectedApi.runs.create.handler(async ({ context, input }) => {
-        const { run, workspaceId } = await createRun(db, context.userId, input);
-        await change(workspaceId, run.id);
+        const { run, workspaceId, projectId } = await createRun(db, context.userId, input);
+        await realtime.changed(workspaceId, run.id);
+        await gateway.wakeProject(projectId, run.executor);
         return runDto(run);
       }),
       cancel: protectedApi.runs.cancel.handler(({ context, input }) =>

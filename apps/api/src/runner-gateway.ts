@@ -4,23 +4,16 @@ import {
   runnerProtocolVersion,
   type ServerMessage,
 } from "@kipivo/protocol";
-import { and, eq, inArray, isNotNull, sql } from "drizzle-orm";
+import { and, eq, inArray, sql } from "drizzle-orm";
 import type { ServerWebSocket } from "bun";
-import type { Db } from "./db";
+import type { Db, Tx } from "./db";
 import { runners, runs } from "./db/schema";
-import { closeRunner, expireLostRuns, nextCommands } from "./dispatch";
+import { commandStillPending, eligibleRunners, nextCommands } from "./dispatch";
 import type { NotifyRun } from "./push";
-import type { Realtime } from "./realtime";
+import type { Realtime, RunnerSignal } from "./realtime";
+import type { RunnerLeases } from "./runner-leases";
+import { closeRunner, maintainRunners } from "./runner-maintenance";
 import { lockRunner, recordRunnerMessage, tokenActive } from "./runner-messages";
-
-const onlineKey = (runnerId: string) => `runner:online:${runnerId}`;
-const leaseMs = 45_000;
-const compareLease = `if redis.call('GET', KEYS[1]) ~= ARGV[1] then return 0 end
-if ARGV[2] == '0' then return redis.call('DEL', KEYS[1]) end
-return redis.call('PEXPIRE', KEYS[1], ARGV[2])`;
-export async function runnerIsOnline(realtime: Realtime, runnerId: string) {
-  return (await realtime.redis.get(onlineKey(runnerId))) !== null;
-}
 
 interface Connection {
   id: string;
@@ -29,7 +22,9 @@ interface Connection {
   helloTimer?: ReturnType<typeof setTimeout>;
   ready: boolean;
   closed: boolean;
-  sent: Map<string, { command: string; at: number }>;
+  cleanupPush: boolean;
+  wakePending: boolean;
+  sent: Map<string, string>;
 }
 type Socket = ServerWebSocket<Connection>;
 const send = (socket: Socket, message: ServerMessage) => socket.sendText(JSON.stringify(message));
@@ -37,13 +32,15 @@ const send = (socket: Socket, message: ServerMessage) => socket.sendText(JSON.st
 export class RunnerGateway {
   private readonly sockets = new Map<string, Socket>();
   private readonly timer: ReturnType<typeof setInterval>;
-  private processing?: Promise<void>;
-  private dirty = false;
+  private maintenance?: Promise<void>;
+  private readonly offSignal: () => void;
+  private readonly offRecovery: () => void;
   private stopped = false;
 
   constructor(
     private readonly db: Db,
     private readonly realtime: Realtime,
+    private readonly leases: RunnerLeases,
     private readonly notify: NotifyRun,
     private readonly options: {
       lostGraceMs: number;
@@ -51,8 +48,17 @@ export class RunnerGateway {
       dispatchTimeoutMs: number;
     },
   ) {
+    this.offSignal = realtime.onRunnerSignal((signal) => this.receiveSignal(signal));
+    this.offRecovery = realtime.onSubscriptionRecovery(() => {
+      // Reconnect restores persisted intents and welcome cleanup after a Pub/Sub gap.
+      for (const socket of this.sockets.values()) socket.close(1012, "runner signal bus restored");
+    });
     this.timer = setInterval(() => {
-      void this.wake();
+      this.maintenance ??= this.maintain()
+        .catch((error) => console.error("Runner maintenance failed", error))
+        .finally(() => {
+          this.maintenance = undefined;
+        });
     }, options.sweepMs);
   }
 
@@ -63,23 +69,26 @@ export class RunnerGateway {
       queue: Promise.resolve(),
       ready: false,
       closed: false,
+      wakePending: false,
+      cleanupPush: false,
       sent: new Map(),
     };
   }
 
-  private async changeLease(
-    connection: Pick<Connection, "runnerId" | "id">,
-    milliseconds: number,
-  ): Promise<boolean> {
-    return (
-      (await this.realtime.redis.send("EVAL", [
-        compareLease,
-        "1",
-        onlineKey(connection.runnerId),
-        connection.id,
-        String(milliseconds),
-      ])) === 1
-    );
+  async isOnline(runnerId: string) {
+    return (await this.leases.owner(runnerId)) !== null;
+  }
+
+  private enqueue(socket: Socket, execute: () => Promise<void>) {
+    const data = socket.data;
+    data.queue = data.queue
+      .then(async () => {
+        if (!data.closed) await execute();
+      })
+      .catch((error) => {
+        console.error("Runner socket work failed", error);
+        socket.close(1011, "runner operation failed");
+      });
   }
 
   readonly websocket = {
@@ -89,13 +98,9 @@ export class RunnerGateway {
       socket.data.helloTimer = setTimeout(() => socket.close(1008, "hello required"), 5_000);
     },
     message: (socket: Socket, raw: string | Buffer) => {
-      const data = socket.data;
-      data.queue = data.queue
-        .then(() => this.receive(socket, raw))
-        .catch((error) => {
-          console.error("Runner message failed", error);
-          socket.close(1011, "message could not be processed");
-        });
+      this.enqueue(socket, async () => {
+        await this.receive(socket, raw);
+      });
     },
     close: (socket: Socket) => {
       const data = socket.data;
@@ -145,12 +150,7 @@ export class RunnerGateway {
                 .from(runs)
                 .where(and(eq(runs.runnerId, runner.id), inArray(runs.id, reported)))
             : [];
-        await this.realtime.redis.send("SET", [
-          onlineKey(runner.id),
-          data.id,
-          "PX",
-          String(leaseMs),
-        ]);
+        await this.leases.change("connect", runner.id, data.id);
         await tx
           .update(runners)
           .set({
@@ -164,6 +164,7 @@ export class RunnerGateway {
       });
       if (!connected) return socket.close(1008, "runner is revoked");
       data.ready = true;
+      data.cleanupPush = message.capabilities.cleanup_push === true;
       if (data.closed) return;
       const previous = this.sockets.get(data.runnerId);
       this.sockets.set(data.runnerId, socket);
@@ -180,116 +181,196 @@ export class RunnerGateway {
           .map((run) => run.id),
       });
       await this.realtime.changed(connected.workspaceId);
-      void this.wake();
+      this.receiveSignal({ type: "wake", runnerId: data.runnerId });
       return;
     }
     if (message.type === "hello") return socket.close(1008, "duplicate hello");
     if (message.type === "ping" || message.type === "pong") {
-      if (!(await this.changeLease(data, leaseMs))) return socket.close(1008, "connection expired");
+      if ((await this.leases.change("heartbeat", data.runnerId, data.id)) !== 1)
+        return socket.close(1008, "connection expired");
       if (message.type === "ping") send(socket, { type: "pong" });
       return;
     }
-    if ((await this.realtime.redis.get(onlineKey(data.runnerId))) !== data.id)
+    if ((await this.leases.owner(data.runnerId)) !== data.id)
       return socket.close(1008, "connection expired");
     const recorded = await recordRunnerMessage(this.db, this.realtime, data, message, this.notify);
     if (!recorded.active) return socket.close(1008, "runner is revoked");
     if (recorded.reply) send(socket, recorded.reply);
-    if (recorded.changed && message.type !== "artifact") void this.wake();
+    if (recorded.terminal) await this.sendCleanup(socket, message.run_id);
+    if (recorded.changed && message.type !== "artifact") {
+      data.sent.delete(message.run_id);
+      if (message.type !== "run.accepted")
+        this.receiveSignal({ type: "wake", runnerId: data.runnerId });
+    }
   }
 
   private async disconnected(connection: Pick<Connection, "runnerId" | "id">) {
     const result = await this.db.transaction(async (tx) => {
       const runner = await lockRunner(tx, connection.runnerId);
       if (!runner || runner.connectionId !== connection.id) return;
-      await this.changeLease(connection, 0);
-      return { workspaceId: runner.workspaceId, runs: await closeRunner(tx, runner, new Date()) };
+      await this.leases.change("disconnect", connection.runnerId, connection.id);
+      const requeued = await closeRunner(tx, runner, new Date());
+      return { workspaceId: runner.workspaceId, requeued };
     });
     if (result) {
       await this.realtime.changed(result.workspaceId);
-      await Promise.all(result.runs.map((id) => this.realtime.changed(result.workspaceId, id)));
-      void this.wake();
+      await this.wakeRequeued(result.requeued);
     }
   }
 
   revoke(runnerId: string) {
-    this.sockets.get(runnerId)?.close(1008, "runner is revoked");
+    return this.realtime.signalRunner({ type: "revoke", runnerId });
   }
 
-  wake() {
-    if (this.stopped) return;
-    this.dirty = true;
-    if (this.processing) return this.processing;
-    this.processing = (async () => {
-      while (this.dirty && !this.stopped) {
-        this.dirty = false;
-        await this.sweep();
-      }
-    })()
-      .catch((error) => console.error("Runner sweep failed", error))
-      .finally(() => {
-        this.processing = undefined;
-      });
-    return this.processing;
+  cleanup(runnerId: string, runId: string) {
+    return this.realtime.signalRunner({ type: "cleanup", runnerId, runId });
   }
 
-  private async sweep() {
-    const online = await this.db
-      .select({ runnerId: runners.id, id: runners.connectionId })
-      .from(runners)
-      .where(isNotNull(runners.connectionId));
-    for (const { runnerId, id } of online) {
-      if (id && (await this.realtime.redis.get(onlineKey(runnerId))) !== id)
-        await this.disconnected({ runnerId, id });
-    }
-    const changes = await expireLostRuns(
-      this.db,
-      new Date(Date.now() - this.options.lostGraceMs),
-      this.notify,
+  wake(runnerId: string) {
+    return this.realtime.signalRunner({ type: "wake", runnerId });
+  }
+
+  async wakeProject(projectId: string, executor: string) {
+    const eligible = await eligibleRunners(this.db, projectId, executor);
+    await Promise.all(eligible.map(({ id }) => this.wake(id)));
+  }
+
+  private async wakeRequeued(requeued: Awaited<ReturnType<typeof closeRunner>>) {
+    const targets = new Map(requeued.map((run) => [`${run.projectId}:${run.executor}`, run]));
+    await Promise.all(
+      requeued.map(({ workspaceId, runId }) => this.realtime.changed(workspaceId, runId)),
     );
     await Promise.all(
-      changes.map(({ workspaceId, runId }) => this.realtime.changed(workspaceId, runId)),
+      [...targets.values()].map(({ projectId, executor }) => this.wakeProject(projectId, executor)),
     );
-    for (const [runnerId, socket] of this.sockets) {
-      if (socket.data.closed) continue;
-      const now = new Date();
-      const next = await nextCommands(
+  }
+
+  private receiveSignal(signal: RunnerSignal) {
+    if (this.stopped) return;
+    const socket = this.sockets.get(signal.runnerId);
+    if (!socket) return;
+    if (signal.type === "revoke") {
+      socket.close(1008, "runner is revoked");
+    } else if (signal.type === "cleanup") {
+      this.enqueue(socket, () => this.sendCleanup(socket, signal.runId));
+    } else if (!socket.data.wakePending) {
+      socket.data.wakePending = true;
+      this.enqueue(socket, async () => {
+        socket.data.wakePending = false;
+        await this.dispatch(socket);
+      });
+    }
+  }
+
+  private async withOwner(socket: Socket, deliver: (tx: Tx) => void | Promise<void>) {
+    const { runnerId, id } = socket.data;
+    const delivered = await this.db.transaction(async (tx) => {
+      const runner = await lockRunner(tx, runnerId);
+      if (
+        runner?.connectionId !== id ||
+        !(await tokenActive(tx, runnerId)) ||
+        (await this.leases.owner(runnerId)) !== id ||
+        socket.data.closed
+      )
+        return false;
+      await deliver(tx);
+      return true;
+    });
+    if (!delivered && !socket.data.closed) socket.close(1008, "no active runner connection");
+  }
+
+  private async sendCleanup(socket: Socket, runId: string) {
+    if (!socket.data.cleanupPush) return;
+    await this.withOwner(socket, () => {
+      if (send(socket, { type: "run.cleanup", run_id: runId }) === 0)
+        socket.close(1011, "cleanup delivery failed");
+    });
+  }
+
+  private async dispatch(socket: Socket) {
+    const { runnerId, id, sent } = socket.data;
+    if ((await this.leases.owner(runnerId)) !== id) {
+      socket.close(1008, "connection expired");
+      return;
+    }
+    const next = await nextCommands(
+      this.db,
+      runnerId,
+      id,
+      new Date(),
+      this.options.dispatchTimeoutMs,
+    );
+    if (!next) {
+      socket.close(1008, "no active runner connection");
+      return;
+    }
+    const commandIds = new Set(next.commands.map((message) => message.run_id));
+    for (const runId of sent.keys()) if (!commandIds.has(runId)) sent.delete(runId);
+    const pending = next.commands.flatMap((message) => {
+      const command = JSON.stringify(message);
+      return !next.changed.has(message.run_id) && sent.get(message.run_id) === command
+        ? []
+        : [{ message, command }];
+    });
+    if (pending.length) {
+      await this.withOwner(socket, async (tx) => {
+        const ids = pending.map(({ message }) => message.run_id);
+        const current = await tx
+          .select({
+            id: runs.id,
+            status: runs.status,
+            headSha: runs.headSha,
+            deadline: runs.dispatchDeadline,
+          })
+          .from(runs)
+          .where(and(eq(runs.runnerId, runnerId), inArray(runs.id, ids)))
+          .orderBy(runs.id)
+          .for("update");
+        const byId = new Map(current.map((run) => [run.id, run]));
+        for (const { message, command } of pending) {
+          if (!commandStillPending(message, byId.get(message.run_id))) continue;
+          if (socket.sendText(command) === 0) {
+            socket.close(1011, "command delivery failed");
+            return;
+          }
+          sent.set(message.run_id, command);
+        }
+      });
+    }
+    await Promise.all(
+      [...next.changed].map((runId) => this.realtime.changed(next.workspaceId, runId)),
+    );
+  }
+
+  private async maintain() {
+    const start = Date.now();
+    const owner = Bun.randomUUIDv7();
+    if (!(await this.leases.takeMaintenance(owner, this.options.sweepMs))) return;
+    try {
+      const result = await maintainRunners(
         this.db,
-        runnerId,
-        socket.data.id,
-        now,
-        this.options.dispatchTimeoutMs,
+        this.leases,
+        this.options.lostGraceMs,
+        this.notify,
       );
-      if (!next) {
-        socket.close(1008, "no active runner connection");
-        continue;
-      }
-      if ((await this.realtime.redis.get(onlineKey(runnerId))) !== socket.data.id) {
-        socket.close(1008, "connection expired");
-        continue;
-      }
-      const commandIds = new Set(next.commands.map((message) => message.run_id));
-      for (const id of socket.data.sent.keys())
-        if (!commandIds.has(id)) socket.data.sent.delete(id);
-      for (const message of next.commands) {
-        const command = JSON.stringify(message);
-        const last = socket.data.sent.get(message.run_id);
-        if (
-          !next.changed.has(message.run_id) &&
-          last?.command === command &&
-          now.getTime() - last.at < 5_000
-        )
-          continue;
-        if (socket.sendText(command) !== 0)
-          socket.data.sent.set(message.run_id, { command, at: now.getTime() });
-      }
-      await Promise.all([...next.changed].map((id) => this.realtime.changed(next.workspaceId, id)));
+      if (!result) return;
+      const { disconnected, requeued, lost } = result;
+      await Promise.all([
+        ...[...new Set(disconnected)].map((workspaceId) => this.realtime.changed(workspaceId)),
+        ...lost.map(({ workspaceId, runId }) => this.realtime.changed(workspaceId, runId)),
+        this.wakeRequeued(requeued),
+      ]);
+    } finally {
+      await this.leases.finishMaintenance(owner, this.options.sweepMs - (Date.now() - start));
     }
   }
 
   async stop() {
     this.stopped = true;
     clearInterval(this.timer);
-    await this.processing;
+    this.offSignal();
+    this.offRecovery();
+    await this.maintenance;
     const sockets = [...this.sockets.values()];
     for (const socket of sockets) {
       socket.close(1001, "server closing");

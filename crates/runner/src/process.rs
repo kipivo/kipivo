@@ -4,7 +4,7 @@ use std::path::Path;
 use std::process::{ExitStatus, Stdio};
 use std::time::Duration;
 use tokio::io::{AsyncRead, AsyncReadExt, AsyncWriteExt};
-use tokio::process::Command;
+use tokio::process::{Child, ChildStdin, ChildStdout, Command};
 use tokio_util::sync::CancellationToken;
 
 #[derive(Debug)]
@@ -42,6 +42,47 @@ pub(crate) fn command(program: &str, path: &Path) -> Command {
     command
 }
 
+fn spawn(command: &mut Command) -> Result<(Group, Child)> {
+    let child = command
+        .process_group(0)
+        .kill_on_drop(true)
+        .spawn()
+        .context("could not spawn process")?;
+    let pid = child.id().context("a spawned child has no PID")?;
+    let group = Group(Pid::from_raw(pid as i32).context("invalid child PID")?);
+    Ok((group, child))
+}
+
+pub(crate) async fn run_stdio<T>(
+    mut command: Command,
+    timeout: Duration,
+    cancel: &CancellationToken,
+    exchange: impl AsyncFnOnce(ChildStdin, ChildStdout) -> Result<T>,
+) -> Result<T, ProcessError> {
+    if cancel.is_cancelled() {
+        return Err(ProcessError::Cancelled);
+    }
+    // ACP stderr is diagnostic only. Discard it instead of retaining or forwarding secrets.
+    command
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::null());
+    let (group, mut child) = spawn(&mut command).map_err(ProcessError::Io)?;
+    let input = child.stdin.take().expect("piped stdin");
+    let output = child.stdout.take().expect("piped stdout");
+    let result = tokio::select! {
+        biased;
+        _ = cancel.cancelled() => Err(ProcessError::Cancelled),
+        result = tokio::time::timeout(timeout, exchange(input, output)) => match result {
+            Ok(result) => result.map_err(ProcessError::Io),
+            Err(_) => Err(ProcessError::Timeout),
+        },
+    };
+    drop(group);
+    let _ = child.wait().await;
+    result
+}
+
 pub(crate) async fn run(
     mut command: Command,
     input: Option<String>,
@@ -52,23 +93,15 @@ pub(crate) async fn run(
     if cancel.is_cancelled() {
         return Err(ProcessError::Cancelled);
     }
-    let mut child = command
-        .process_group(0)
-        .kill_on_drop(true)
+    command
         .stdin(if input.is_some() {
             Stdio::piped()
         } else {
             Stdio::null()
         })
         .stdout(Stdio::piped())
-        .stderr(Stdio::piped())
-        .spawn()
-        .context("could not spawn process")
-        .map_err(ProcessError::Io)?;
-    let group = Group(
-        Pid::from_raw(child.id().expect("a spawned child has a PID") as i32)
-            .expect("a child PID is positive"),
-    );
+        .stderr(Stdio::piped());
+    let (group, mut child) = spawn(&mut command).map_err(ProcessError::Io)?;
     let (stdin, stdout, stderr) = (
         child.stdin.take(),
         child.stdout.take().unwrap(),
@@ -171,6 +204,40 @@ mod tests {
         assert!(matches!(result, Err(ProcessError::Timeout)));
         assert!(dir.path().join("started").is_file());
         tokio::time::sleep(Duration::from_millis(700)).await;
+        assert!(!dir.path().join("escaped").exists());
+        Ok(())
+    }
+
+    #[tokio::test]
+    async fn cancelling_stdio_kills_background_processes() -> Result<()> {
+        let dir = tempfile::tempdir()?;
+        let mut shell = command("/bin/sh", dir.path());
+        shell.args([
+            "-c",
+            "read request; (sleep 1; touch escaped) & printf '%s\\n' \"$request\"; wait",
+        ]);
+        let cancel = CancellationToken::new();
+        let triggered = cancel.clone();
+        let result = run_stdio(
+            shell,
+            Duration::from_secs(2),
+            &cancel,
+            async |mut stdin, stdout| {
+                use tokio::io::{AsyncBufReadExt, BufReader};
+                stdin.write_all(b"test request\n").await?;
+                let mut response = String::new();
+                BufReader::new(stdout).read_line(&mut response).await?;
+                anyhow::ensure!(
+                    response == "test request\n",
+                    "fixture did not echo its input"
+                );
+                triggered.cancel();
+                std::future::pending::<Result<()>>().await
+            },
+        )
+        .await;
+        assert!(matches!(result, Err(ProcessError::Cancelled)));
+        tokio::time::sleep(Duration::from_millis(1100)).await;
         assert!(!dir.path().join("escaped").exists());
         Ok(())
     }

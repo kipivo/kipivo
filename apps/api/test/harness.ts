@@ -65,6 +65,7 @@ export async function waitFor<T>(
 export async function harness(
   options: {
     lostGraceMs?: number;
+    sweepMs?: number;
     dispatchTimeoutMs?: number;
     devLogin?: boolean;
     github?: AuthOptions["github"];
@@ -78,6 +79,23 @@ export async function harness(
   const url = new URL(source);
   url.pathname = `/${name}`;
   const { db, close } = connectDb(url.href);
+  const redisUrl = process.env.TEST_REDIS_URL ?? defaultRedisUrl;
+  const start = (sweepMs = options.sweepMs ?? 40) =>
+    createControlPlane({
+      db,
+      redisUrl,
+      sweepMs,
+      push: options.push,
+      lostGraceMs: options.lostGraceMs,
+      dispatchTimeoutMs: options.dispatchTimeoutMs,
+      auth: {
+        baseUrl: testOrigin,
+        secret: testSecret,
+        devLogin: options.devLogin ?? true,
+        github: options.github,
+      },
+    });
+  const peers: Awaited<ReturnType<typeof createControlPlane>>[] = [];
   let server: Awaited<ReturnType<typeof createControlPlane>>;
   const cleanup = async () => {
     await close();
@@ -89,20 +107,7 @@ export async function harness(
   };
   try {
     await migrateDb(db);
-    server = await createControlPlane({
-      db,
-      redisUrl: process.env.TEST_REDIS_URL ?? defaultRedisUrl,
-      sweepMs: 40,
-      push: options.push,
-      lostGraceMs: options.lostGraceMs,
-      dispatchTimeoutMs: options.dispatchTimeoutMs,
-      auth: {
-        baseUrl: testOrigin,
-        secret: testSecret,
-        devLogin: options.devLogin ?? true,
-        github: options.github,
-      },
-    });
+    server = await start();
   } catch (error) {
     await cleanup();
     throw error;
@@ -110,9 +115,16 @@ export async function harness(
   return {
     ...server,
     db,
+    databaseName: name,
+    redisUrl,
+    async startPeer(sweepMs?: number) {
+      const peer = await start(sweepMs);
+      peers.push(peer);
+      return peer;
+    },
     async close() {
       try {
-        await server.close();
+        await Promise.all([server, ...peers].map((instance) => instance.close()));
       } finally {
         await cleanup();
       }
@@ -219,9 +231,23 @@ export class FixtureRunner {
     return result as Extract<ServerMessage, { type: T }>;
   }
 
-  async hello(activeRuns: { run_id: string; last_acked_seq: number }[] = []) {
+  async next() {
+    return waitFor(
+      () => {
+        if (this.parseError) throw this.parseError;
+        return this.inbox.shift();
+      },
+      (message) => !!message,
+      "next runner message",
+    );
+  }
+
+  async hello(
+    activeRuns: { run_id: string; last_acked_seq: number }[] = [],
+    capabilities?: Extract<RunnerMessage, { type: "hello" }>["capabilities"],
+  ) {
     await this.ready;
-    this.send("hello", { active_runs: activeRuns });
+    this.send("hello", { active_runs: activeRuns, ...(capabilities && { capabilities }) });
     const welcome = await this.take("welcome");
     expect(welcome.ok).toBe(true);
     if (!welcome.ok) throw new Error("Protocol version rejected");

@@ -1,18 +1,13 @@
-import { actionErrorMessage, errorMessage, type MessageKey } from "@kipivo/i18n";
+import { actionErrorMessage, errorMessage, runTimelineCopy } from "@kipivo/i18n";
 import { canTransition, type RpcInput, type RpcOutput } from "@kipivo/protocol";
-import { Badge, Button } from "@kipivo/ui";
-import { useEffect, useState } from "react";
+import { Button } from "@kipivo/ui";
+import { useEffect, useMemo, useState } from "react";
 import { Panel, RunBadge, useAction, useMessages } from "./shared";
+import { TimelineEvent } from "./timeline-event";
 
 type Run = RpcOutput["runs"]["get"];
 type RunEvent = RpcOutput["listEvents"][number];
-const eventLabels: Partial<Record<string, MessageKey>> = {
-  "executor.started": "event.executor.started",
-  "executor.completed": "event.executor.completed",
-  "check.started": "event.check.started",
-  "check.completed": "event.check.completed",
-};
-
+const noEvents: readonly RunEvent[] = [];
 function Elapsed({ start, end }: { start: string; end: string | null }) {
   const { t } = useMessages();
   const [now, setNow] = useState(Date.now);
@@ -38,48 +33,6 @@ function Elapsed({ start, end }: { start: string; end: string | null }) {
   );
 }
 
-function TimelineEvent({ event }: { event: RunEvent }) {
-  const { t } = useMessages();
-  const { payload } = event;
-  const fields = payload && typeof payload === "object" && !Array.isArray(payload) ? payload : null;
-  const check = event.kind.startsWith("check.");
-  const executor = event.kind.startsWith("executor.");
-  const label = Object.hasOwn(eventLabels, event.kind) ? eventLabels[event.kind] : undefined;
-  const detail = check
-    ? fields?.name
-    : executor
-      ? (fields?.executor ?? fields?.summary)
-      : typeof payload === "string"
-        ? payload
-        : undefined;
-  const state = check ? fields?.status : undefined;
-  return (
-    <li className="relative min-w-0 border-l border-line py-2 pl-5 first:pt-0 last:pb-0">
-      <span
-        aria-hidden="true"
-        className="absolute top-3.5 -left-[5px] size-2.5 rounded-full border-2 border-panel bg-primary first:top-1"
-      />
-      <div className="flex min-w-0 flex-wrap items-baseline gap-x-2 gap-y-1">
-        <span className="font-mono text-xs text-muted-foreground">#{event.seq}</span>
-        <span className="text-sm font-medium wrap-anywhere">{label ? t(label) : event.kind}</span>
-        {state === "passed" || state === "failed" || state === "timeout" ? (
-          <Badge tone={state === "passed" ? "positive" : "danger"}>{t(`check.${state}`)}</Badge>
-        ) : null}
-      </div>
-      {typeof detail === "string" && (
-        <p className="mt-1 text-sm wrap-anywhere whitespace-pre-wrap text-muted-foreground">
-          {detail}
-        </p>
-      )}
-      {!label && detail === undefined && payload !== null && (
-        <pre className="mt-1 font-mono text-xs wrap-anywhere whitespace-pre-wrap text-muted-foreground">
-          {JSON.stringify(payload)}
-        </pre>
-      )}
-    </li>
-  );
-}
-
 export interface AgentTimelineProps {
   run?: Run | null;
   events?: readonly RunEvent[];
@@ -91,9 +44,10 @@ export function AgentTimeline(props: AgentTimelineProps) {
   return <Timeline key={props.run?.id} {...props} />;
 }
 
-function Timeline({ run, events = [], onCancel, onRetry }: AgentTimelineProps) {
+function Timeline({ run, events = noEvents, onCancel, onRetry }: AgentTimelineProps) {
   const { t, i18n } = useMessages();
   const action = useAction();
+  const entries = useMemo(() => runTimelineCopy(events), [events]);
   if (!run)
     return (
       <Panel title={t("timeline.title")}>
@@ -129,9 +83,9 @@ function Timeline({ run, events = [], onCancel, onRetry }: AgentTimelineProps) {
             {errorMessage(i18n, run.errorCode)}
           </p>
         )}
-        {events.length ? (
+        {entries.length ? (
           <ol role="list" className="ml-1">
-            {events.map((event) => (
+            {entries.map((event) => (
               <TimelineEvent key={event.seq} event={event} />
             ))}
           </ol>

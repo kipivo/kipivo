@@ -1,6 +1,7 @@
-use super::{AgentExecutor, Task};
+use super::{AgentExecutor, Execution, Task, text};
 use crate::process::{self, ProcessError};
-use std::{future::Future, pin::Pin, time::Duration};
+use crate::spool::Events;
+use std::time::Duration;
 use tokio_util::sync::CancellationToken;
 
 const PROGRAM: &str = "codex";
@@ -32,11 +33,7 @@ impl AgentExecutor for CodexExecutor {
         PROGRAM
     }
 
-    fn run(
-        &self,
-        task: Task,
-        cancel: CancellationToken,
-    ) -> Pin<Box<dyn Future<Output = Result<String, ProcessError>> + Send>> {
+    fn run(&self, mut task: Task, events: Events, cancel: CancellationToken) -> Execution {
         Box::pin(async move {
             let mut command = process::command(PROGRAM, &task.cwd);
             command.args([
@@ -49,14 +46,10 @@ impl AgentExecutor for CodexExecutor {
                 "--ephemeral",
                 "--json",
             ]);
-            if let Some(model) = task.model {
+            if let Some(model) = &task.model {
                 command.arg(format!("--model={model}"));
             }
-            let mut prompt = task.prompt;
-            if let Some(feedback) = task.feedback {
-                prompt.push_str("\n\nReview feedback:\n");
-                prompt.push_str(&feedback);
-            }
+            let prompt = task.take_prompt();
             command.arg("-");
             let output = process::run(
                 command,
@@ -76,6 +69,9 @@ impl AgentExecutor for CodexExecutor {
                 })
                 .filter_map(|event| event["item"]["text"].as_str().map(str::to_owned))
                 .next_back();
+            if let Some(summary) = &summary {
+                text(&events, false, summary).map_err(ProcessError::Io)?;
+            }
             Ok(summary.unwrap_or_else(|| "Agent completed".into()))
         })
     }

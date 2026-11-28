@@ -55,11 +55,49 @@ export const sha = z.string().regex(/^(?:[a-f0-9]{40}|[a-f0-9]{64})$/);
 export const maxArtifactBytes = 2 * 1024 * 1024;
 export const artifactKind = z.enum(["diff", "checks", "preview"]);
 export const eventCursor = z.number().int().min(0).max(2_147_483_647);
-export const runEvent = z.strictObject({
-  seq: eventCursor.min(1),
-  kind: z.string().min(1).max(80),
-  payload: z.json(),
+const eventSeq = eventCursor.min(1);
+const eventText = z
+  .string()
+  .max(32_000)
+  .refine((text) => !text.includes("\0"));
+const agentText = z.strictObject({ text: eventText });
+const toolCall = z.strictObject({
+  toolCallId: eventText,
+  title: eventText.optional(),
+  status: eventText.optional(),
+  detail: eventText.optional(),
 });
+const fileChange = z.strictObject({ path: eventText, operation: eventText.optional() });
+
+function streamEvent<const Kind extends string, Payload extends z.ZodType>(
+  kind: Kind,
+  payload: Payload,
+) {
+  return z.strictObject({ seq: eventSeq, kind: z.literal(kind), payload });
+}
+
+export const streamRunEvent = z.discriminatedUnion("kind", [
+  streamEvent("agent.message", agentText),
+  streamEvent("agent.thought", agentText),
+  streamEvent("tool.started", toolCall),
+  streamEvent("tool.completed", toolCall),
+  streamEvent("file.changed", fileChange),
+]);
+export type StreamRunEvent = z.infer<typeof streamRunEvent>;
+
+const streamKinds = new Set<string>(streamRunEvent.options.map(({ shape }) => shape.kind.value));
+export const runEvent = z.union([
+  streamRunEvent,
+  z.strictObject({
+    seq: eventSeq,
+    kind: z
+      .string()
+      .min(1)
+      .max(80)
+      .refine((kind) => !streamKinds.has(kind)),
+    payload: z.json(),
+  }),
+]);
 export const executorName = z.string().trim().min(1).max(80);
 export const modelName = z.string().trim().min(1).max(200);
 export const label = z.string().trim().min(1).max(200);
@@ -67,4 +105,5 @@ export const prompt = z.string().trim().min(1).max(32_000);
 export const capabilities = z.strictObject({
   executors: z.array(executorName).max(64),
   max_concurrency: z.number().int().min(1).max(64),
+  cleanup_push: z.literal(true).optional(),
 });

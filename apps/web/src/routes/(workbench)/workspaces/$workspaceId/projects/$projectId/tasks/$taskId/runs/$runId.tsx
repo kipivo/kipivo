@@ -1,4 +1,6 @@
-import { Task, workbenchParams, Notice } from "@kipivo/blocks";
+import { Task } from "@kipivo/blocks";
+import { workbenchParams } from "@kipivo/blocks/workbench-paths";
+import { Notice } from "@kipivo/ui";
 import { createFileRoute, notFound } from "@tanstack/react-router";
 
 export const Route = createFileRoute(

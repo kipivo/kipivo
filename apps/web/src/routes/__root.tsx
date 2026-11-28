@@ -1,4 +1,4 @@
-import { Notice } from "@kipivo/blocks";
+import { Notice } from "@kipivo/ui";
 import { createRootRoute, HeadContent, Outlet, Scripts } from "@tanstack/react-router";
 import type { ReactNode } from "react";
 import { BrowserSessionProvider } from "../auth";

@@ -1,30 +1,15 @@
+import { parseUnifiedDiff } from "@kipivo/protocol";
 import { useMemo, useState } from "react";
 import { ScrollView, Text, View } from "react-native";
 import { useTheme } from "./theme";
 import { Action, Body, Row, Section, useCopy } from "./ui";
 
 const pageSize = 80;
-const fileHeader = /(?:^|\n)(?=diff --git )/;
-
-function splitFiles(diff: string) {
-  return diff
-    .split(fileHeader)
-    .filter((chunk) => chunk.trim())
-    .map((chunk) => {
-      const lines = chunk.split("\n");
-      const header =
-        lines.find((line) => line.startsWith("+++ ") && line !== "+++ /dev/null") ??
-        lines.find((line) => line.startsWith("--- "));
-      const name = header?.slice(4).replace(/^[ab]\//, "") ?? lines[0]?.replace(/^diff --git /, "");
-      const hunks = lines.filter((line) => line.startsWith("@@")).length;
-      return { name, lines, hunks };
-    });
-}
 
 export function Diff({ content }: { content: string }) {
   const t = useCopy();
   const theme = useTheme();
-  const files = useMemo(() => splitFiles(content), [content]);
+  const files = useMemo(() => parseUnifiedDiff(content), [content]);
   const [selected, setSelected] = useState<number>();
   const [page, setPage] = useState(0);
   const file = selected === undefined ? undefined : files[selected];
@@ -34,8 +19,9 @@ export function Diff({ content }: { content: string }) {
       {files.map((entry, index) => (
         <Row
           key={index}
-          title={entry.name || t("review.diff")}
-          detail={`${entry.hunks} ${t("mobile.hunks")}`}
+          title={entry.newPath ?? entry.oldPath ?? t("review.diff")}
+          detail={`+${entry.additions} / −${entry.deletions} · ${entry.hunks.length} ${t("mobile.hunks")}`}
+          expanded={selected === index}
           onPress={() => {
             setSelected(selected === index ? undefined : index);
             setPage(0);
@@ -51,20 +37,21 @@ export function Diff({ content }: { content: string }) {
           >
             <View style={{ padding: 10 }}>
               {file.lines.slice(page * pageSize, (page + 1) * pageSize).map((line, index) => {
-                const color = line.startsWith("@@")
-                  ? theme.accent
-                  : line.startsWith("+") && !line.startsWith("+++")
-                    ? theme.positive
-                    : line.startsWith("-") && !line.startsWith("---")
-                      ? theme.danger
-                      : theme.ink;
+                const color =
+                  line.kind === "hunk"
+                    ? theme.accent
+                    : line.kind === "addition"
+                      ? theme.positive
+                      : line.kind === "deletion"
+                        ? theme.danger
+                        : theme.ink;
                 return (
                   <Text
                     key={index}
                     selectable
                     style={{ color, fontFamily: theme.mono, fontSize: 12, lineHeight: 19 }}
                   >
-                    {line || " "}
+                    {line.text || " "}
                   </Text>
                 );
               })}

@@ -1,3 +1,4 @@
+import { sql } from "drizzle-orm";
 import { ORPCError } from "@orpc/server";
 import { Hono } from "hono";
 import { cors } from "hono/cors";
@@ -9,6 +10,7 @@ import { createRunPush } from "./push";
 import { Realtime } from "./realtime";
 import { authenticateUser, createRpcHandler } from "./rpc";
 import { RunnerGateway } from "./runner-gateway";
+import { RunnerLeases } from "./runner-leases";
 import { authenticateRunner } from "./runner-tokens";
 import { authorizedTopics, sseStream } from "./sse";
 
@@ -26,14 +28,27 @@ export interface ServerOptions {
 
 export async function createControlPlane(options: ServerOptions) {
   const { db } = options;
+  const [database] = await db.execute<{ name: string }>(sql`select current_database() as name`);
+  if (!database) throw new Error("Could not identify the control plane database");
   const realtime = new Realtime(options.redisUrl);
-  await realtime.start();
+  try {
+    await realtime.start();
+  } catch (error) {
+    realtime.close();
+    throw error;
+  }
   const auth = createAuth(db, options.auth);
-  const gateway = new RunnerGateway(db, realtime, createRunPush(db, options.push), {
-    lostGraceMs: options.lostGraceMs ?? 600_000,
-    sweepMs: options.sweepMs ?? 1_000,
-    dispatchTimeoutMs: options.dispatchTimeoutMs ?? 15_000,
-  });
+  const gateway = new RunnerGateway(
+    db,
+    realtime,
+    new RunnerLeases(realtime.redis, database.name),
+    createRunPush(db, options.push),
+    {
+      lostGraceMs: options.lostGraceMs ?? 600_000,
+      sweepMs: options.sweepMs ?? 20_000,
+      dispatchTimeoutMs: options.dispatchTimeoutMs ?? 15_000,
+    },
+  );
   const app = new Hono();
   const rpc = createRpcHandler(db, auth, realtime, gateway);
   const origin = new URL(options.auth.baseUrl).origin;

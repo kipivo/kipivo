@@ -4,11 +4,30 @@ use std::collections::VecDeque;
 use std::fs::{self, OpenOptions};
 use std::io::{self, Write};
 use std::path::PathBuf;
+use std::sync::{Arc, Mutex};
+use tokio::sync::Notify;
 
 use crate::state::atomic_write;
 use crate::wire::Event;
 
 pub(crate) const BATCH_SIZE: usize = 20;
+
+#[derive(Clone)]
+pub(crate) struct Events {
+    pub(crate) spool: Arc<Mutex<Spool>>,
+    pub(crate) ready: Arc<Notify>,
+}
+
+impl Events {
+    pub(crate) fn emit(&self, kind: &str, payload: Value) -> Result<()> {
+        self.spool
+            .lock()
+            .expect("event spool lock")
+            .emit(kind, payload)?;
+        self.ready.notify_one();
+        Ok(())
+    }
+}
 
 pub(crate) struct Spool {
     path: PathBuf,

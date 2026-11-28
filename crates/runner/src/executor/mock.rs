@@ -1,6 +1,5 @@
-use super::{AgentExecutor, Task};
-use crate::process::ProcessError;
-use std::{future::Future, pin::Pin};
+use super::{AgentExecutor, Execution, Task, file, text, tool};
+use crate::{process::ProcessError, spool::Events};
 use tokio_util::sync::CancellationToken;
 
 pub(super) struct MockExecutor;
@@ -10,19 +9,51 @@ impl AgentExecutor for MockExecutor {
         "mock"
     }
 
-    fn run(
-        &self,
-        task: Task,
-        _cancel: CancellationToken,
-    ) -> Pin<Box<dyn Future<Output = Result<String, ProcessError>> + Send>> {
+    fn run(&self, task: Task, events: Events, cancel: CancellationToken) -> Execution {
         Box::pin(async move {
-            // Atomic replacement avoids following a symlink at the fixed mock output path.
-            let (file, text, summary) = match task.feedback {
+            let (path, body, summary) = match task.feedback {
                 Some(feedback) => ("kipivo-feedback.txt", feedback, "Applied review feedback"),
                 None => ("kipivo-result.txt", task.prompt, "Applied task prompt"),
             };
-            crate::state::atomic_write(&task.cwd.join(file), format!("{text}\n").as_bytes())
+            text(
+                &events,
+                false,
+                "I’ll record the requested change in the worktree.",
+            )
+            .map_err(ProcessError::Io)?;
+            tool(
+                &events,
+                false,
+                "mock-write",
+                Some("Write result"),
+                Some("in_progress"),
+                None,
+            )
+            .map_err(ProcessError::Io)?;
+            tokio::task::yield_now().await;
+            if cancel.is_cancelled() {
+                return Err(ProcessError::Cancelled);
+            }
+            // Atomic replacement avoids following a symlink at the fixed mock output path.
+            let target = task.cwd.join(path);
+            let operation = if target.exists() {
+                "modified"
+            } else {
+                "created"
+            };
+            crate::state::atomic_write(&target, format!("{body}\n").as_bytes())
                 .map_err(ProcessError::Io)?;
+            tool(
+                &events,
+                true,
+                "mock-write",
+                Some("Write result"),
+                Some("completed"),
+                None,
+            )
+            .map_err(ProcessError::Io)?;
+            file(&events, path, Some(operation)).map_err(ProcessError::Io)?;
+            text(&events, false, summary).map_err(ProcessError::Io)?;
             Ok(summary.into())
         })
     }

@@ -19,9 +19,11 @@ export interface DispatchInput {
 export function CommandBar({
   projects,
   onDispatch,
+  embedded,
 }: {
   projects: readonly DispatchProject[];
   onDispatch: (input: DispatchInput) => void | Promise<void>;
+  embedded?: boolean;
 }) {
   const { t, i18n } = useMessages();
   const id = useId();
@@ -60,81 +62,83 @@ export function CommandBar({
       setPrompt("");
   }
 
-  return (
-    <Panel title={t("command.title")}>
-      <form onSubmit={(event) => void dispatch(event)} className="grid gap-4 p-4 sm:p-5">
-        <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,10rem),1fr))] gap-3">
-          <Select
-            id={`${id}-project`}
-            label={t("command.project")}
-            items={projects.map((item) => ({ value: item.id, label: item.name }))}
-            value={project?.id ?? null}
-            placeholder={t("command.selectProject")}
-            disabled={action.pending || !projects.length}
-            onValueChange={(value) => {
-              setProjectId(value);
-              setExecutor(null);
-              setModel(null);
-            }}
-          />
-          <Select
-            id={`${id}-executor`}
-            label={t("command.executor")}
-            items={executors.map((item) => ({ value: item.name, label: item.name }))}
-            value={selected?.name ?? null}
-            placeholder={t("command.selectExecutor")}
-            disabled={action.pending || !executors.length}
-            onValueChange={(value) => {
-              setExecutor(value);
-              setModel(null);
-            }}
-          />
-          <Select
-            id={`${id}-model`}
-            label={t("command.model")}
-            items={[
-              { value: "", label: t("command.defaultModel") },
-              ...models.map((name) => ({ value: name, label: name })),
-            ]}
-            value={currentModel ?? ""}
-            disabled={action.pending || !models.length}
-            onValueChange={setModel}
-          />
-        </div>
-        <div className="grid gap-1.5">
-          <label htmlFor={`${id}-prompt`} className="text-xs font-semibold text-muted-foreground">
-            {t("command.prompt")}
-          </label>
-          <Textarea
-            id={`${id}-prompt`}
-            value={prompt}
-            onChange={(event) => setPrompt(event.target.value)}
-            placeholder={t("command.placeholder")}
-            maxLength={32_000}
-            required
-            disabled={action.pending}
-          />
-        </div>
-        {!projects.length && (
-          <p className="text-sm text-muted-foreground">{t("command.noProjects")}</p>
-        )}
-        {project && !executors.length && (
-          <p className="text-sm text-muted-foreground">{t("command.noExecutors")}</p>
-        )}
-        {action.error !== null && (
-          <p role="alert" className="text-sm text-danger">
-            {actionErrorMessage(i18n, action.error)}
-          </p>
-        )}
-        <Button
-          type="submit"
-          variant="primary"
-          className="justify-self-end"
-          disabled={action.pending || !project || !selected || !parsedPrompt.success}
-        >
-          {t(action.pending ? "command.dispatching" : "command.dispatch")}
-        </Button>
-      </form>
-    </Panel>
+  const form = (
+    <form
+      onSubmit={(event) => void dispatch(event)}
+      className={embedded ? "grid gap-4" : "grid gap-4 p-4 sm:p-5"}
+    >
+      <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,10rem),1fr))] gap-3">
+        <Select
+          id={`${id}-project`}
+          label={t("command.project")}
+          items={projects.map((item) => ({ value: item.id, label: item.name }))}
+          value={project?.id ?? null}
+          placeholder={t("command.selectProject")}
+          disabled={action.pending || !projects.length}
+          onValueChange={(value) => {
+            setProjectId(value);
+            setExecutor(null);
+            setModel(null);
+          }}
+        />
+        <Select
+          id={`${id}-executor`}
+          label={t("command.executor")}
+          items={executors.map((item) => ({ value: item.name, label: item.name }))}
+          value={selected?.name ?? null}
+          placeholder={t("command.selectExecutor")}
+          disabled={action.pending || !executors.length}
+          onValueChange={(value) => {
+            setExecutor(value);
+            setModel(null);
+          }}
+        />
+        <Select
+          id={`${id}-model`}
+          label={t("command.model")}
+          items={[
+            { value: "", label: t("command.defaultModel") },
+            ...models.map((name) => ({ value: name, label: name })),
+          ]}
+          value={currentModel ?? ""}
+          disabled={action.pending || !models.length}
+          onValueChange={setModel}
+        />
+      </div>
+      <div className="grid gap-1.5">
+        <label htmlFor={`${id}-prompt`} className="text-xs font-semibold text-muted-foreground">
+          {t("command.prompt")}
+        </label>
+        <Textarea
+          id={`${id}-prompt`}
+          value={prompt}
+          onChange={(event) => setPrompt(event.target.value)}
+          placeholder={t("command.placeholder")}
+          maxLength={32_000}
+          required
+          disabled={action.pending}
+        />
+      </div>
+      {!projects.length && (
+        <p className="text-sm text-muted-foreground">{t("command.noProjects")}</p>
+      )}
+      {project && !executors.length && (
+        <p className="text-sm text-muted-foreground">{t("command.noExecutors")}</p>
+      )}
+      {action.error !== null && (
+        <p role="alert" className="text-sm text-danger">
+          {actionErrorMessage(i18n, action.error)}
+        </p>
+      )}
+      <Button
+        type="submit"
+        variant="primary"
+        className="justify-self-end"
+        disabled={action.pending || !project || !selected || !parsedPrompt.success}
+      >
+        {t(action.pending ? "command.dispatching" : "command.dispatch")}
+      </Button>
+    </form>
   );
+  return embedded ? form : <Panel title={t("command.title")}>{form}</Panel>;
 }

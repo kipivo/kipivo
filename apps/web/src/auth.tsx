@@ -1,5 +1,5 @@
-import { Notice, type WorkbenchHost } from "@kipivo/blocks";
-import { Button } from "@kipivo/ui";
+import type { WorkbenchHost } from "@kipivo/blocks";
+import { Button, Notice } from "@kipivo/ui";
 import { createContext, useContext, useEffect, useState, type ReactNode } from "react";
 import { Landing } from "./landing";
 

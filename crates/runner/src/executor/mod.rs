@@ -1,12 +1,13 @@
+mod acp;
 mod codex;
 mod mock;
 
-use std::future::Future;
-use std::path::PathBuf;
-use std::pin::Pin;
+use std::{future::Future, path::PathBuf, pin::Pin, sync::Arc};
+
+use serde_json::{Value, json};
 use tokio_util::sync::CancellationToken;
 
-use crate::process::ProcessError;
+use crate::{process::ProcessError, spool::Events};
 
 pub(crate) struct Task {
     pub(crate) cwd: PathBuf,
@@ -15,31 +16,123 @@ pub(crate) struct Task {
     pub(crate) model: Option<String>,
 }
 
+impl Task {
+    fn take_prompt(&mut self) -> String {
+        let mut prompt = std::mem::take(&mut self.prompt);
+        if let Some(feedback) = self.feedback.take() {
+            prompt.push_str("\n\nReview feedback:\n");
+            prompt.push_str(&feedback);
+        }
+        prompt
+    }
+}
+
+type Execution = Pin<Box<dyn Future<Output = Result<String, ProcessError>> + Send>>;
+
 pub(crate) trait AgentExecutor: Send + Sync {
     fn name(&self) -> &'static str;
-    fn run(
-        &self,
-        task: Task,
-        cancel: CancellationToken,
-    ) -> Pin<Box<dyn Future<Output = Result<String, ProcessError>> + Send>>;
+    fn run(&self, task: Task, events: Events, cancel: CancellationToken) -> Execution;
 }
 
 pub(crate) async fn available(
     selection: Option<String>,
-) -> anyhow::Result<Vec<std::sync::Arc<dyn AgentExecutor>>> {
-    let mut executors: Vec<std::sync::Arc<dyn AgentExecutor>> = Vec::new();
+) -> anyhow::Result<Vec<Arc<dyn AgentExecutor>>> {
+    let selected = |name: &str| selection.as_deref().is_none_or(|value| value == name);
+    let mut executors: Vec<Arc<dyn AgentExecutor>> = Vec::new();
     if selection.as_deref() == Some(mock::MockExecutor.name()) {
-        executors.push(std::sync::Arc::new(mock::MockExecutor));
-    } else if let Some(executor) = codex::detect().await
-        && selection
-            .as_deref()
-            .is_none_or(|name| name == executor.name())
-    {
-        executors.push(std::sync::Arc::new(executor));
+        executors.push(Arc::new(mock::MockExecutor));
+    } else {
+        for adapter in acp::INSTALLED_ADAPTERS {
+            if selected(adapter.name()) && adapter.detect().await {
+                executors.push(Arc::new(*adapter));
+            }
+        }
+        if selected(codex::CodexExecutor.name())
+            && !executors
+                .iter()
+                .any(|executor| executor.name() == codex::CodexExecutor.name())
+            && let Some(executor) = codex::detect().await
+        {
+            executors.push(Arc::new(executor));
+        }
     }
     anyhow::ensure!(
         selection.is_none() || !executors.is_empty(),
         "requested executor is unavailable"
     );
     Ok(executors)
+}
+
+// Budget JSON-escaped UTF-8 bytes so control characters cannot expand a payload past 32 KB.
+fn field(value: &str, budget: usize) -> String {
+    let mut remaining = budget;
+    let mut bounded = String::new();
+    for ch in value.chars().filter(|ch| *ch != '\0') {
+        let bytes = match ch {
+            '"' | '\\' | '\n' | '\r' | '\t' | '\u{0008}' | '\u{000c}' => 2,
+            '\u{0001}'..='\u{001f}' => 6,
+            _ => ch.len_utf8(),
+        };
+        if bytes > remaining {
+            break;
+        }
+        remaining -= bytes;
+        bounded.push(ch);
+    }
+    bounded
+}
+
+fn text(events: &Events, thought: bool, text: &str) -> anyhow::Result<()> {
+    let text = field(text, 31_900);
+    if text.is_empty() {
+        return Ok(());
+    }
+    let kind = if thought {
+        "agent.thought"
+    } else {
+        "agent.message"
+    };
+    events.emit(kind, json!({"text": text}))
+}
+
+fn tool(
+    events: &Events,
+    finished: bool,
+    id: &str,
+    title: Option<&str>,
+    status: Option<&str>,
+    detail: Option<&str>,
+) -> anyhow::Result<()> {
+    let id = field(id, 512);
+    if id.is_empty() {
+        return Ok(());
+    }
+    let mut payload = serde_json::Map::from_iter([("toolCallId".into(), Value::String(id))]);
+    for (key, value, maximum) in [
+        ("title", title, 2048),
+        ("status", status, 128),
+        ("detail", detail, 29_000),
+    ] {
+        if let Some(value) = value {
+            payload.insert(key.into(), Value::String(field(value, maximum)));
+        }
+    }
+    let kind = if finished {
+        "tool.completed"
+    } else {
+        "tool.started"
+    };
+    events.emit(kind, Value::Object(payload))
+}
+
+fn file(events: &Events, path: &str, operation: Option<&str>) -> anyhow::Result<()> {
+    let path = field(path, 4096);
+    if path.is_empty() {
+        return Ok(());
+    }
+    let mut payload = json!({"path": path});
+    if let Some(operation) = operation {
+        payload["operation"] = Value::String(field(operation, 128));
+    }
+    events.emit("file.changed", payload)
 }

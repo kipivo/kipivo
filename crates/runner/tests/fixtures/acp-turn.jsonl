@@ -1,0 +1,15 @@
+{"jsonrpc":"2.0","id":0,"result":{"protocolVersion":1,"agentCapabilities":{"loadSession":false},"authMethods":[]}}
+{"jsonrpc":"2.0","id":1,"result":{"sessionId":"recorded-session","configOptions":[{"id":"model","category":"model","type":"select","currentValue":"default","options":[{"value":"recorded-model","name":"Recorded model"}]}]}}
+{"jsonrpc":"2.0","id":2,"result":{"configOptions":[{"id":"model","category":"model","type":"select","currentValue":"recorded-model"}]}}
+{"jsonrpc":"2.0","method":"session/update","params":{"sessionId":"unrelated","update":{"sessionUpdate":"agent_message_chunk","content":{"type":"text","text":"Ignore this other session"}}}}
+{"jsonrpc":"2.0","method":"session/update","params":{"sessionId":"recorded-session","update":{"sessionUpdate":"agent_thought_chunk","content":{"type":"text","text":"Inspect the requested file."}}}}
+{"jsonrpc":"2.0","method":"session/update","params":{"sessionId":"recorded-session","update":{"sessionUpdate":"tool_call","toolCallId":"call-1","title":"Update README","kind":"edit","status":"pending","locations":[{"path":"/recorded/worktree/README.md"}]}}}
+{"jsonrpc":"2.0","method":"session/update","params":{"sessionId":"recorded-session","update":{"sessionUpdate":"tool_call_update","toolCallId":"call-1","status":"in_progress","content":[{"type":"diff","path":"/recorded/worktree/README.md","oldText":"Old","newText":"New"},{"type":"diff","path":"/recorded/worktree/added.txt","newText":"Added"},{"type":"diff","path":"/recorded/worktree/../outside","oldText":"Do not show"}]}}}
+{"jsonrpc":"2.0","method":"session/update","params":{"sessionId":"recorded-session","update":{"sessionUpdate":"tool_call_update","toolCallId":"call-1","status":"completed","content":[{"type":"content","content":{"type":"text","text":"Wrote changes."}}]}}}
+{"jsonrpc":"2.0","method":"session/update","params":{"sessionId":"recorded-session","update":{"sessionUpdate":"tool_call_update","toolCallId":"call-1","status":"completed"}}}
+{"jsonrpc":"2.0","method":"session/update","params":{"sessionId":"recorded-session","update":{"sessionUpdate":"tool_call","toolCallId":"call-2","title":"Read existing file","kind":"read","status":"completed","locations":[{"path":"/recorded/worktree/read.txt"}]}}}
+{"jsonrpc":"2.0","method":"session/update","params":{"sessionId":"recorded-session","update":{"sessionUpdate":"agent_message_chunk","content":{"type":"text","text":"Updat\u0000ed "}}}}
+{"jsonrpc":"2.0","method":"session/update","params":{"sessionId":"recorded-session","update":{"sessionUpdate":"agent_message_chunk","content":{"type":"text","text":"README."}}}}
+{"jsonrpc":"2.0","method":"session/request_permission","id":"permission-1","params":{"sessionId":"recorded-session","toolCall":{"toolCallId":"call-permission"},"options":[{"optionId":"allow","name":"Allow","kind":"allow_once"}]}}
+{"jsonrpc":"2.0","method":"fs/write_text_file","id":"unsupported-1","params":{"sessionId":"recorded-session","path":"/recorded/worktree/untouched","content":"Do not write"}}
+{"jsonrpc":"2.0","id":3,"result":{"stopReason":"end_turn"}}

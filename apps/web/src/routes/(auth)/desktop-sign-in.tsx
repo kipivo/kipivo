@@ -1,5 +1,4 @@
-import { Notice } from "@kipivo/blocks";
-import { Button } from "@kipivo/ui";
+import { Button, Notice } from "@kipivo/ui";
 import { createFileRoute } from "@tanstack/react-router";
 import { z } from "zod";
 import { BrowserSignIn, useBrowserSession } from "../../auth";

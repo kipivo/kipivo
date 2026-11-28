@@ -1,10 +1,10 @@
 import tailwind from "@tailwindcss/vite";
 import { tanstackStart } from "@tanstack/react-start/plugin/vite";
 import react from "@vitejs/plugin-react";
-import { defineConfig } from "vite";
+import { defineConfig, type Plugin } from "vite";
 
 export default defineConfig({
-  plugins: [tailwind(), tanstackStart(), react()],
+  plugins: [tailwind(), tanstackStart(), react(), verifyPublicBundle()],
   server: {
     host: "127.0.0.1",
     port: 5173,
@@ -20,3 +20,45 @@ export default defineConfig({
     ),
   },
 });
+
+const publicModule =
+  /\/src\/(?:landing\.tsx|routes\/(?:__root\.tsx|\(auth\)\/[^?]+|\(workbench\)\/(?:index|route)\.tsx|\((?:marketing|docs)\)\/[^?]+))(?:\?|$)/;
+const workbenchModule = /\/packages\/(?:client|blocks)\/src\//;
+const routeSchemas = /\/packages\/blocks\/src\/workbench-paths\.ts$/;
+
+function verifyPublicBundle(): Plugin {
+  return {
+    name: "kipivo-verify-public-bundle",
+    apply: "build",
+    generateBundle(_, bundle) {
+      if (this.environment.name !== "client") return;
+      const shells = Object.values(bundle).filter(
+        (chunk) =>
+          chunk.type === "chunk" &&
+          (chunk.isEntry || chunk.moduleIds.some((id) => publicModule.test(id))),
+      );
+      if (!shells.some((chunk) => chunk.type === "chunk" && chunk.isEntry)) {
+        this.error("Missing public client entry chunk");
+      }
+      const pending = shells.map(({ fileName }) => fileName);
+      const checked = new Set<string>();
+      while (pending.length) {
+        const file = pending.pop()!;
+        if (checked.has(file)) continue;
+        checked.add(file);
+        const chunk = bundle[file];
+        if (chunk?.type !== "chunk") continue;
+        for (const id of chunk.moduleIds) {
+          if (
+            workbenchModule.test(id) &&
+            !routeSchemas.test(id) &&
+            chunk.modules[id]?.renderedLength !== 0
+          ) {
+            this.error(`Public bundle ${file} includes ${id}`);
+          }
+        }
+        pending.push(...chunk.imports);
+      }
+    },
+  };
+}

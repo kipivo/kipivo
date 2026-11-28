@@ -1,4 +1,5 @@
 export { Button } from "./components/button";
+export { Notice } from "./components/notice";
 export { Input } from "./components/input";
 export { Textarea } from "./components/textarea";
 export { Badge } from "./components/badge";
@@ -10,3 +11,5 @@ export { Tabs } from "./components/tabs";
 export { Separator } from "./components/separator";
 export * from "./components/popover";
 export * from "./components/dropdown-menu";
+export { Command, type CommandGroup, type CommandItem } from "./components/command";
+export { ToastProvider, useToast } from "./components/toast";

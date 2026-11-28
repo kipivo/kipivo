@@ -1,5 +1,6 @@
 import { expect, test } from "bun:test";
 import fixtures from "../fixtures/ws-messages.json";
+import { runEvent, streamRunEvent } from "./run";
 import { runnerMessage, runStart, serverMessage } from "./ws";
 
 for (const [name, { direction, message }] of Object.entries(fixtures)) {
@@ -19,4 +20,41 @@ test("run.start accepts only the declared fields", () => {
       false,
     );
   }
+});
+
+test("an older hello can omit cleanup push capability", () => {
+  const { cleanup_push, ...capabilities } = fixtures.hello.message.capabilities;
+  expect(cleanup_push).toBe(true);
+  const legacy = { ...fixtures.hello.message, capabilities };
+  expect(runnerMessage.parse(legacy)).toEqual(legacy);
+  expect(
+    runnerMessage.safeParse({ ...legacy, capabilities: { ...capabilities, cleanup_push: false } })
+      .success,
+  ).toBe(false);
+});
+
+test("run.cleanup accepts only the run ID", () => {
+  expect(serverMessage.safeParse({ ...fixtures.cleanup.message, path: "/tmp" }).success).toBe(
+    false,
+  );
+  expect(serverMessage.safeParse({ ...fixtures.cleanup.message, run_id: "../tmp" }).success).toBe(
+    false,
+  );
+});
+
+test("known stream events reject malformed payloads without falling back to legacy events", () => {
+  for (const event of fixtures.streamingEvents.message.events) {
+    expect(streamRunEvent.parse(event)).toEqual(event);
+    expect(runEvent.safeParse({ ...event, payload: {} }).success).toBe(false);
+    expect(
+      runEvent.safeParse({ ...event, payload: { ...event.payload, command: "not allowed" } })
+        .success,
+    ).toBe(false);
+  }
+  const [message] = fixtures.streamingEvents.message.events;
+  expect(runEvent.safeParse({ ...message, payload: { text: "a".repeat(32_001) } }).success).toBe(
+    false,
+  );
+  expect(runEvent.safeParse({ ...message, payload: { text: "a\0b" } }).success).toBe(false);
+  expect(runEvent.parse({ seq: 1, kind: "output", payload: null }).payload).toBeNull();
 });

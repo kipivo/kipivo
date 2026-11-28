@@ -102,11 +102,13 @@ export function Row({
   title,
   detail,
   onPress,
+  expanded,
   badge,
 }: {
   title: string;
   detail?: string;
   onPress?: () => void;
+  expanded?: boolean;
   badge?: ReactNode;
 }) {
   const theme = useTheme();
@@ -123,6 +125,7 @@ export function Row({
   return onPress ? (
     <Pressable
       accessibilityRole="button"
+      accessibilityState={expanded === undefined ? undefined : { expanded }}
       onPress={onPress}
       style={({ pressed }) => [...style, { opacity: pressed ? 0.65 : 1 }]}
     >

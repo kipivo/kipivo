@@ -1,90 +1,42 @@
 import { type ServerMessage } from "@kipivo/protocol";
-import { and, asc, eq, exists, inArray, notInArray, isNull, lt, lte, sql } from "drizzle-orm";
-import type { Db, Tx } from "./db";
+import { and, asc, eq, inArray, isNotNull, sql } from "drizzle-orm";
+import type { Db } from "./db";
 import { bindings, projects, runners, runs, tasks } from "./db/schema";
 import { lockRunner, tokenActive } from "./runner-messages";
-import type { NotifyRun } from "./push";
-import { runTransaction, transitionRun } from "./runs";
+import { transitionRun } from "./runs";
 
-const lostStates = ["running", "cancelling", "merging"] as const;
+type RunnerCommand = Extract<ServerMessage, { type: "run.start" | "run.cancel" | "run.merge" }>;
+
+type DispatchState = {
+  status: typeof runs.$inferSelect.status;
+  headSha: string | null;
+  deadline: Date | null;
+};
+
+export function commandStillPending(command: RunnerCommand, run?: DispatchState) {
+  if (!run) return false;
+  if (command.type === "run.start")
+    return run.status === "dispatching" && !!run.deadline && run.deadline.getTime() > Date.now();
+  if (command.type === "run.cancel") return run.status === "cancelling";
+  return run.status === "merging" && run.headSha === command.head_sha;
+}
+
 const occupied = ["dispatching", "running"] as const;
 const occupancy = (runnerId: string) =>
   and(eq(runs.runnerId, runnerId), inArray(runs.status, occupied));
 
-export async function closeRunner(tx: Tx, runner: typeof runners.$inferSelect, now: Date) {
-  await tx
-    .update(runners)
-    .set({ connectionId: null, disconnectedAt: now, lastSeenAt: now })
-    .where(eq(runners.id, runner.id));
-  const dropped = await tx
-    .select({ id: runs.id })
-    .from(runs)
-    .where(and(eq(runs.runnerId, runner.id), eq(runs.status, "dispatching")))
-    .for("update");
-  const ids: string[] = [];
-  for (const { id } of dropped) {
-    if (
-      await transitionRun(tx, id, "dispatching", "queued", {
-        runnerId: null,
-        dispatchDeadline: null,
-      })
-    )
-      ids.push(id);
-  }
-  return ids;
-}
-
-export function expireLostRuns(db: Db, cutoff: Date, notify: NotifyRun) {
-  return runTransaction(db, notify, async (tx, collect) => {
-    const lost = await tx
-      .select()
-      .from(runners)
-      .where(
-        and(
-          isNull(runners.connectionId),
-          lte(runners.disconnectedAt, cutoff),
-          exists(
-            tx
-              .select({ id: runs.id })
-              .from(runs)
-              .where(and(eq(runs.runnerId, runners.id), inArray(runs.status, lostStates))),
-          ),
-        ),
-      )
-      .orderBy(asc(runners.id))
-      .for("update", { skipLocked: true });
-    const changed: { runId: string; workspaceId: string }[] = [];
-    for (const runner of lost) {
-      const activeRuns = await tx
-        .select()
-        .from(runs)
-        .where(and(eq(runs.runnerId, runner.id), inArray(runs.status, lostStates)))
-        .for("update");
-      for (const run of activeRuns) {
-        const to =
-          run.status === "running"
-            ? "failed"
-            : run.status === "cancelling"
-              ? "cancelled"
-              : "awaiting_review";
-        if (
-          await transitionRun(
-            tx,
-            run.id,
-            run.status,
-            to,
-            {
-              errorCode: to === "cancelled" ? null : "runner_lost",
-            },
-            collect,
-          )
-        ) {
-          changed.push({ runId: run.id, workspaceId: runner.workspaceId });
-        }
-      }
-    }
-    return changed;
-  });
+export function eligibleRunners(db: Db, projectId: string, executor: string) {
+  return db
+    .select({ id: runners.id })
+    .from(bindings)
+    .innerJoin(runners, eq(runners.id, bindings.runnerId))
+    .where(
+      and(
+        eq(bindings.projectId, projectId),
+        isNotNull(runners.connectionId),
+        sql`${runners.capabilities}->'executors' ? ${executor}`,
+      ),
+    );
 }
 
 export async function nextCommands(
@@ -103,28 +55,7 @@ export async function nextCommands(
     )
       return;
     const changed = new Set<string>();
-    const commands: Extract<ServerMessage, { run_id: string }>[] = [];
-
-    const deadlines = await tx
-      .select({ id: runs.id })
-      .from(runs)
-      .where(
-        and(
-          eq(runs.runnerId, runner.id),
-          eq(runs.status, "dispatching"),
-          lt(runs.dispatchDeadline, now),
-        ),
-      )
-      .for("update");
-    for (const { id } of deadlines) {
-      if (
-        await transitionRun(tx, id, "dispatching", "queued", {
-          runnerId: null,
-          dispatchDeadline: null,
-        })
-      )
-        changed.add(id);
-    }
+    const commands: RunnerCommand[] = [];
 
     const pending = await tx
       .select({
@@ -181,7 +112,6 @@ export async function nextCommands(
             eq(runs.status, "queued"),
             eq(projects.workspaceId, runner.workspaceId),
             inArray(runs.executor, runner.capabilities.executors),
-            changed.size ? notInArray(runs.id, [...changed]) : undefined,
           ),
         )
         .orderBy(asc(runs.createdAt), asc(runs.id))

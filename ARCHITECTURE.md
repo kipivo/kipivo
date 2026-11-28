@@ -32,6 +32,8 @@ flowchart TD
   1. **纯平台无关层**（`protocol`、`client`、`i18n` 等）：零 Node/Bun/DOM 依赖，三端与 API 通用；
   2. **Web 专属渲染层**（`ui`、`blocks` 及后续领域渲染包）：仅给 Web/Desktop 消费，`apps/mobile` 严禁依赖，并在 `.oxlintrc.json` 强制校验。
 
+Web 的公开文档壳与登录页使用 `ui` 展示组件。根路径先解析浏览器会话，已登录时才动态加载工作台实现，避免访客下载工作台交互代码和 RPC 客户端。
+
 ## 数据模型
 
 UUID 主键由应用以 `Bun.randomUUIDv7()` 生成，Better Auth 采用同一策略。
@@ -90,25 +92,27 @@ Better Auth 管理用户、会话、OAuth 绑定与短期校验数据，包括 D
 
 `kipivod` 携带 `runner_token` 连接 `/ws/runner`。首包必须是 `hello`，服务端用 `welcome` 完成协议校验与续传协商。
 
-| 方向         | 消息                                 | 核心字段和行为                                                                                                                   |
-| ------------ | ------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------- |
-| Runner → API | `hello`                              | `protocol_version: 1`、`runner_version`、`capabilities{executors[], max_concurrency}`、`active_runs[{run_id, last_acked_seq}]`。 |
-| API → Runner | `welcome`                            | 返回协议校验结果（不兼容时为 `protocol_incompatible`）、每个 active run 的续传位置及可清理 worktree 的终态 run 列表。            |
-| API → Runner | `run.start`                          | `run_id`、`project_id`、`prompt`、`feedback?`、`executor`、`model?`、`base_ref`、`parent_head_sha?`。                            |
-| API → Runner | `run.cancel`                         | `run_id`。                                                                                                                       |
-| API → Runner | `run.merge`                          | `run_id`、审核通过的 `head_sha`。                                                                                                |
-| Runner → API | `run.accepted`                       | `run_id`、`branch`、`base_sha`。                                                                                                 |
-| Runner → API | `events`                             | `run_id`、`events[{seq, kind, payload}]`，每 100 ms 或 20 条发一批。                                                             |
-| API → Runner | `ack`                                | `run_id`、已连续持久化的最大 `seq`。                                                                                             |
-| Runner → API | `artifact`                           | `run_id`、`kind`、`content`、`truncated`。                                                                                       |
-| Runner → API | `run.finished`                       | `run_id`、`outcome`（`ok` / `error`）、`head_sha`、`summary`、`error_code?`。                                                    |
-| Runner → API | `run.cancelled`                      | `run_id`。                                                                                                                       |
-| Runner → API | `merge.succeeded` / `merge.conflict` | 分别为 `run_id`、`merged_sha` 和 `run_id`、`error_code`。                                                                        |
-| 双向         | `ping` / `pong`                      | 心跳刷新 Redis `runner:online:<id>` TTL，`last_seen_at` 仅在连接或断开时写库。                                                   |
+| 方向         | 消息                                 | 核心字段和行为                                                                                                                                  |
+| ------------ | ------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------- |
+| Runner → API | `hello`                              | `protocol_version: 1`、`runner_version`、`capabilities{executors[], max_concurrency, cleanup_push?}`、`active_runs[{run_id, last_acked_seq}]`。 |
+| API → Runner | `welcome`                            | 返回协议校验结果（不兼容时为 `protocol_incompatible`）、每个 active run 的续传位置及可清理 worktree 的终态 run 列表。                           |
+| API → Runner | `run.start`                          | `run_id`、`project_id`、`prompt`、`feedback?`、`executor`、`model?`、`base_ref`、`parent_head_sha?`。                                           |
+| API → Runner | `run.cancel`                         | `run_id`。                                                                                                                                      |
+| API → Runner | `run.merge`                          | `run_id`、审核通过的 `head_sha`。                                                                                                               |
+| API → Runner | `run.cleanup`                        | `run_id`。在终态清理对应 worktree 与本机事件记录。                                                                                              |
+| Runner → API | `run.accepted`                       | `run_id`、`branch`、`base_sha`。                                                                                                                |
+| Runner → API | `events`                             | `run_id`、`events[{seq, kind, payload}]`，每 100 ms 或 20 条发一批。                                                                            |
+| API → Runner | `ack`                                | `run_id`、已连续持久化的最大 `seq`。                                                                                                            |
+| Runner → API | `artifact`                           | `run_id`、`kind`、`content`、`truncated`。                                                                                                      |
+| Runner → API | `run.finished`                       | `run_id`、`outcome`（`ok` / `error`）、`head_sha`、`summary`、`error_code?`。                                                                   |
+| Runner → API | `run.cancelled`                      | `run_id`。                                                                                                                                      |
+| Runner → API | `merge.succeeded` / `merge.conflict` | 分别为 `run_id`、`merged_sha` 和 `run_id`、`error_code`。                                                                                       |
+| 双向         | `ping` / `pong`                      | 心跳刷新 Redis `runner:online:<id>` TTL，`last_seen_at` 仅在连接或断开时写库。                                                                  |
 
-- 以数据库驱动派发及补发。runner 上线、创建 run、打回或终态释放槽位时，根据项目绑定和 `dispatching + running < max_concurrency` 约束派发 `queued` 或重发 `dispatching`，并补发 `cancelling` / `merging` 指令。Runner 对同一 `run_id` 的指令幂等处理。
-- 事件先追加到 `~/.kipivo/runs/<run_id>/events.jsonl`，再发送。Runner 收到连续持久化的 `ack` 后清理对应记录，重连时从协商的确认序号之后重放。服务端按联合主键去重。
-- 断线立即把 `dispatching` 退回 `queued`。定时扫描处理超过 `RUNNER_LOST_GRACE_MS`（默认 10 分钟）的失联 run，按状态机规则让 `running`、`cancelling`、`merging` 分别进入 `failed(runner_lost)`、`cancelled`、`awaiting_review(runner_lost)`。
+- 以数据库驱动派发及补发。runner 上线、创建 run、打回、取消、批准及执行槽位状态变化时，定向唤醒相关 runner。根据项目绑定和 `dispatching + running < max_concurrency` 约束派发 `queued` 或重发 `dispatching`，并补发 `cancelling` / `merging` 指令。Runner 对同一 `run_id` 的指令幂等处理。
+- 事件先追加到 `~/.kipivo/runs/<run_id>/events.jsonl`，再发送。Runner 收到连续持久化的 `ack` 后清理对应记录，重连时从协商的确认序号之后重放。服务端按联合主键去重。新事件 `agent.message`、`agent.thought`、`tool.started`、`tool.completed`、`file.changed` 使用 `protocol` 中各自的负载契约，已有事件仍可重放。
+- 终态清理推送给自报 `cleanup_push: true` 的在线 runner，`welcome.cleanup_run_ids` 覆盖离线和旧版 runner。先部署支持该能力的控制面，再升级 runner，使旧 runner 保持兼容。
+- 断线立即把 `dispatching` 退回 `queued`。持有 Redis 分布式锁的控制面实例低频处理派发超时与超过 `RUNNER_LOST_GRACE_MS`（默认 10 分钟）的失联 run，按状态机规则让 `running`、`cancelling`、`merging` 分别进入 `failed(runner_lost)`、`cancelled`、`awaiting_review(runner_lost)`。
 - 通过 `~/.kipivo/daemon.lock` 保证本机单实例。CLI 与 Desktop 共用权限为 `0600` 的 `~/.kipivo/credentials`，Desktop 优先探测和复用已有守护进程。
 - 每种消息均在 `packages/protocol/fixtures/ws-messages.json` 中提供样例。修改协议时同步更新 fixtures，并通过 Bun 上的 Zod 校验与 Cargo 上的 serde 双向测试。
 

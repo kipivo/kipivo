@@ -30,6 +30,15 @@ async function awaitReview(page: Page) {
 
 test("dev login shows an online runner and its bound project", async ({ page }) => {
   await login(page);
+  const commands = page.getByRole("button", { name: "Commands" });
+  await commands.focus();
+  await page.keyboard.press("Control+k");
+  const palette = page.getByRole("dialog", { name: "Commands" });
+  await expect(palette.getByRole("combobox")).toBeFocused();
+  await expect(palette.getByRole("option", { name: "golden-repo" })).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(palette).toBeHidden();
+  await expect(commands).toBeFocused();
   await page.getByRole("link", { name: "Runners" }).click();
   const runner = page
     .getByRole("listitem")
@@ -61,6 +70,9 @@ test("dispatch streams timeline events before reaching review", async ({ page })
     );
     await dispatch(page, "Write a result from the live timeline test");
     expect((await stream).ok()).toBe(true);
+    await expect(page.getByText("Agent message", { exact: true }).first()).toBeVisible();
+    await expect(page.getByText("Tool started", { exact: true })).toBeVisible();
+    await expect(page.getByText("File changed", { exact: true })).toBeVisible();
     await expect(page.getByText("Check started", { exact: false })).toBeVisible();
     await expect(page.getByRole("status").getByText("Running", { exact: true })).toBeVisible();
     await expect(page.getByText("Check completed", { exact: false })).toHaveCount(0);
@@ -83,6 +95,10 @@ test("reviews a diff, sends feedback, and squash merges the second run", async (
   await awaitReview(page);
   await expect(page.getByRole("heading", { name: "Unified diff" })).toBeVisible();
   await expect(page.getByText("kipivo-result.txt", { exact: false }).first()).toBeVisible();
+  const changedFiles = page.getByRole("navigation", { name: "Changed files" });
+  const resultFile = changedFiles.getByRole("button", { name: /kipivo-result.txt/ });
+  await expect(resultFile).toHaveAttribute("aria-current", "true");
+  await expect(resultFile).toContainText("+1");
   await expect(page.getByRole("heading", { name: "Automated checks" })).toBeVisible();
   await expect(page.getByText("Passed", { exact: true })).toBeVisible();
   const sendBack = page.getByRole("button", { name: "Send back" });

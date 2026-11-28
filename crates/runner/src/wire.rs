@@ -18,6 +18,12 @@ pub struct Progress {
 pub struct Capabilities {
     pub executors: Vec<String>,
     pub max_concurrency: u32,
+    #[serde(
+        default,
+        deserialize_with = "optional_enabled",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub cleanup_push: Option<bool>,
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
@@ -146,6 +152,11 @@ pub enum ServerMessage {
         #[serde(deserialize_with = "id")]
         run_id: String,
     },
+    #[serde(rename = "run.cleanup")]
+    Cleanup {
+        #[serde(deserialize_with = "id")]
+        run_id: String,
+    },
     #[serde(rename = "run.merge")]
     Merge {
         #[serde(deserialize_with = "id")]
@@ -269,8 +280,14 @@ fn literal_bool<'de, D: serde::Deserializer<'de>, const EXPECTED: bool>(
     if value == EXPECTED {
         Ok(value)
     } else {
-        Err(serde::de::Error::custom("invalid welcome status"))
+        Err(serde::de::Error::custom("unexpected boolean value"))
     }
+}
+
+fn optional_enabled<'de, D: serde::Deserializer<'de>>(
+    deserializer: D,
+) -> Result<Option<bool>, D::Error> {
+    literal_bool::<D, true>(deserializer).map(Some)
 }
 
 fn sha<'de, D: serde::Deserializer<'de>>(deserializer: D) -> Result<String, D::Error> {

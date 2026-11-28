@@ -49,6 +49,7 @@ export const runStart = z.strictObject({
 });
 const cancel = z.strictObject({ type: z.literal("run.cancel"), run_id: id });
 const merge = z.strictObject({ type: z.literal("run.merge"), run_id: id, head_sha: sha });
+const cleanup = z.strictObject({ type: z.literal("run.cleanup"), run_id: id });
 const accepted = z.strictObject({
   type: z.literal("run.accepted"),
   run_id: id,
@@ -113,6 +114,7 @@ export const serverMessage = z.union([
   runStart,
   cancel,
   merge,
+  cleanup,
   ack,
   ping,
   pong,

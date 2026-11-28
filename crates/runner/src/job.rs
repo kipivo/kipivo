@@ -1,28 +1,18 @@
 use anyhow::{Context, Result};
 use serde::{Deserialize, Serialize};
 use serde_json::json;
-use std::{
-    collections::BTreeMap,
-    sync::{Arc, Mutex},
-    time::Duration,
-};
+use std::{collections::BTreeMap, sync::Arc, time::Duration};
 use tokio_util::sync::CancellationToken;
 
 use crate::executor::{AgentExecutor, Task};
 use crate::git::Checkout;
 use crate::process::{self, ProcessError};
-use crate::spool::Spool;
+use crate::spool::Events;
 use crate::wire::{ArtifactKind, ExecutionError, Finished, MAX_ARTIFACT_BYTES, RunnerMessage};
 
 pub(crate) const RUN_TIMEOUT: Duration = Duration::from_secs(30 * 60);
 const CHECK_TIMEOUT: Duration = Duration::from_secs(120);
 const CHECK_OUTPUT: usize = 4 * 1024;
-
-#[derive(Clone)]
-pub(crate) struct Events {
-    pub(crate) spool: Arc<Mutex<Spool>>,
-    pub(crate) ready: Arc<tokio::sync::Notify>,
-}
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub(crate) enum Outcome {
@@ -141,12 +131,15 @@ impl Job {
         self.checkout
             .add(&self.base_sha, self.parent.as_deref())
             .await?;
-        emit(
-            &self.events,
+        self.events.emit(
             "executor.started",
             json!({"executor": self.executor.name()}),
         )?;
-        let summary = match self.executor.run(self.task, cancel.clone()).await {
+        let summary = match self
+            .executor
+            .run(self.task, self.events.clone(), cancel.clone())
+            .await
+        {
             Ok(summary) => bounded(summary, 16 * 1024).0,
             Err(ProcessError::Timeout) => {
                 return Ok(Outcome::failed(
@@ -157,15 +150,12 @@ impl Job {
             Err(ProcessError::Cancelled) => return Ok(Outcome::Cancelled),
             Err(ProcessError::Io(error)) => return Err(error),
         };
-        emit(
-            &self.events,
-            "executor.completed",
-            json!({"summary": summary}),
-        )?;
+        self.events
+            .emit("executor.completed", json!({"summary": summary}))?;
         let head = self.checkout.snapshot(&summary).await?;
         let mut results = Vec::new();
         for (name, script) in checks.checks {
-            emit(&self.events, "check.started", json!({"name": name}))?;
+            self.events.emit("check.started", json!({"name": name}))?;
             let mut command = process::command("/bin/sh", &self.checkout.worktree);
             command.args(["-c", &script]);
             let result = match process::run(command, None, CHECK_OUTPUT, CHECK_TIMEOUT, &cancel)
@@ -182,8 +172,7 @@ impl Job {
                     json!({"name": name, "status": "failed", "message": error.to_string()})
                 }
             };
-            emit(
-                &self.events,
+            self.events.emit(
                 "check.completed",
                 json!({"name": name, "status": result["status"]}),
             )?;
@@ -206,17 +195,8 @@ impl Job {
     }
 }
 
-fn emit(events: &Events, kind: &str, payload: serde_json::Value) -> Result<()> {
-    events
-        .spool
-        .lock()
-        .expect("event spool lock")
-        .emit(kind, payload)?;
-    events.ready.notify_one();
-    Ok(())
-}
-
 fn bounded(mut value: String, maximum: usize) -> (String, bool) {
+    value.retain(|character| character != '\0');
     let truncated = value.len() > maximum;
     value.truncate(value.floor_char_boundary(maximum));
     (value, truncated)

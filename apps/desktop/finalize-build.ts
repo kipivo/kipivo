@@ -1,5 +1,6 @@
 import { join } from "node:path";
 import { parse, type DefaultTreeAdapterTypes } from "parse5";
+import { verifyClientCss } from "../../scripts/verify-client-css";
 import config from "./src-tauri/tauri.conf.json";
 
 type Element = DefaultTreeAdapterTypes.Element;
@@ -11,6 +12,7 @@ function* elements(node: DefaultTreeAdapterTypes.Node): Generator<Element> {
 }
 
 const dist = join(import.meta.dir, "src-tauri", config.build.frontendDist);
+await verifyClientCss(dist);
 const index = join(dist, "index.html");
 let html = await Bun.file(index).text();
 const patches: { start: number; end: number; replacement: string }[] = [];

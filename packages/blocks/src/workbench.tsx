@@ -2,7 +2,7 @@ import type { ClientOptions } from "@kipivo/client";
 import { keys, useKipivoClient, useRealtime, type KipivoClient } from "@kipivo/client/react";
 import { createI18n } from "@kipivo/i18n";
 import type { RpcOutput } from "@kipivo/protocol";
-import { Button, TooltipProvider } from "@kipivo/ui";
+import { Button, ToastProvider, TooltipProvider } from "@kipivo/ui";
 import { I18nProvider } from "@lingui/react";
 import {
   QueryClient,
@@ -18,7 +18,9 @@ import { CommandBar, type DispatchInput, type DispatchProject } from "./command-
 import { DiffReviewPane } from "./diff-review-pane";
 import { HostProvider, useHost, type HostCapabilities } from "./host";
 import { Notice } from "./notice";
+import { useMessages } from "./shared";
 import { workbenchPaths } from "./workbench-paths";
+import { WorkspaceCommand } from "./workspace-command";
 
 type Project = RpcOutput["projects"]["list"][number];
 type Runner = RpcOutput["runners"]["list"][number];
@@ -86,9 +88,12 @@ function WorkbenchClientProvider({
   children: ReactNode;
 }) {
   const client = useKipivoClient(host.client);
+  const { t } = useMessages();
   return (
     <WorkbenchContext.Provider value={{ client, onForeground: host.onForeground, navigation }}>
-      {children}
+      <ToastProvider label={t("toast.label")} closeLabel={t("toast.close")}>
+        {children}
+      </ToastProvider>
     </WorkbenchContext.Provider>
   );
 }
@@ -178,7 +183,7 @@ export function Workspace({ workspaceId, children }: { workspaceId: string; chil
   const {
     client,
     onForeground,
-    navigation: { Link },
+    navigation: { Link, navigate },
   } = useWorkbench();
   useRealtime(client, { workspaceId, onForeground });
   return (
@@ -190,6 +195,15 @@ export function Workspace({ workspaceId, children }: { workspaceId: string; chil
         <Link href={workbenchPaths.runners(workspaceId)} className={nav}>
           Runners
         </Link>
+        <WorkspaceCommand
+          key={workspaceId}
+          client={client}
+          workspaceId={workspaceId}
+          navigate={navigate}
+          dispatch={(onDispatched) => (
+            <Dispatch workspaceId={workspaceId} onDispatched={onDispatched} />
+          )}
+        />
       </nav>
       {children}
     </>
@@ -219,7 +233,15 @@ function useInventory(workspaceId: string) {
   };
 }
 
-function Dispatch({ workspaceId, only }: { workspaceId: string; only?: string }) {
+function Dispatch({
+  workspaceId,
+  only,
+  onDispatched,
+}: {
+  workspaceId: string;
+  only?: string;
+  onDispatched?: () => void;
+}) {
   const { client } = useWorkbench();
   const inventory = useInventory(workspaceId);
   const {
@@ -263,11 +285,12 @@ function Dispatch({ workspaceId, only }: { workspaceId: string; only?: string })
     setDraft(undefined);
     void cache.invalidateQueries({ queryKey: keys.runs(workspaceId, taskId) });
     await navigate(workbenchPaths.task(workspaceId, projectId, taskId));
+    onDispatched?.();
   }
   if (inventory.error)
     return <Notice retry={inventory.refresh}>Could not load dispatch options.</Notice>;
   if (inventory.pending) return <Notice>Loading dispatch options…</Notice>;
-  return <CommandBar projects={projects} onDispatch={dispatch} />;
+  return <CommandBar projects={projects} onDispatch={dispatch} embedded={!!onDispatched} />;
 }
 
 export function Projects({ workspaceId }: { workspaceId: string }) {

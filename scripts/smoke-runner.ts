@@ -3,7 +3,7 @@ import { existsSync, mkdtempSync, mkdirSync, readFileSync, rmSync, statSync } fr
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { SQL } from "bun";
-import { contract } from "../packages/protocol/src";
+import { contract, streamRunEvent } from "../packages/protocol/src";
 import { createControlPlane } from "../apps/api/src/app";
 import { connectDb, localDatabaseUrl } from "../apps/api/src/db";
 import { migrateDb } from "../apps/api/src/db/migrate";
@@ -37,8 +37,13 @@ function command(...args: string[]) {
   return result.stdout.toString().trim();
 }
 
-async function until<T>(get: () => Promise<T>, ready: (value: T) => boolean, label: string) {
-  const deadline = Date.now() + 20_000;
+async function until<T>(
+  get: () => Promise<T>,
+  ready: (value: T) => boolean,
+  label: string,
+  timeoutMs = 20_000,
+) {
+  const deadline = Date.now() + timeoutMs;
   let last: T;
   do {
     last = await get();
@@ -215,6 +220,7 @@ try {
   )({ projectId, title: "Review smoke", prompt });
   const read = (runId: string) => rpc("runs.get", contract.runs.get)({ runId });
   const worktree = (runId: string) => join(kipivoHome, "worktrees", projectId, runId);
+  const localRun = (runId: string) => join(kipivoHome, "runs", runId);
   async function review(runId: string) {
     const run = await until(
       () => read(runId),
@@ -225,14 +231,23 @@ try {
     const artifacts = await rpc("runs.listArtifacts", contract.runs.listArtifacts)({ runId });
     const events = await rpc("listEvents", contract.listEvents)({ runId, afterSeq: 0 });
     assert.deepEqual(
-      events.map(({ seq, kind }) => [seq, kind]),
-      [
-        [1, "executor.started"],
-        [2, "executor.completed"],
-        [3, "check.started"],
-        [4, "check.completed"],
-      ],
+      events.map(({ seq }) => seq),
+      events.map((_, index) => index + 1),
     );
+    const executorCompleted = events.findIndex(({ kind }) => kind === "executor.completed");
+    assert.ok(executorCompleted > 1);
+    assert.equal(events[0]?.kind, "executor.started");
+    assert.deepEqual(
+      events.slice(executorCompleted + 1).map(({ kind }) => kind),
+      ["check.started", "check.completed"],
+    );
+    const steps = events.slice(1, executorCompleted).map((event) => streamRunEvent.parse(event));
+    assert.ok(steps.some(({ kind }) => kind === "agent.message"));
+    const toolStart = steps.find((step) => step.kind === "tool.started");
+    const toolEnd = steps.find((step) => step.kind === "tool.completed");
+    assert.ok(toolStart && toolEnd && toolStart.seq < toolEnd.seq);
+    assert.equal(toolStart.payload.toolCallId, toolEnd.payload.toolCallId);
+    assert.ok(steps.some(({ kind }) => kind === "file.changed"));
     const checks = artifacts.find(({ kind }) => kind === "checks");
     const diff = artifacts.find(({ kind }) => kind === "diff");
     assert.ok(checks && diff && !checks.truncated && !diff.truncated);
@@ -255,6 +270,12 @@ try {
   assert.ok(existsSync(worktree(first.id)));
   const child = await rpc("runs.reject", contract.runs.reject)({ runId: first.id, feedback });
   assert.equal(child.parentRunId, first.id);
+  await until(
+    async () => existsSync(worktree(first.id)) || existsSync(localRun(first.id)),
+    (present) => !present,
+    "online cleanup of the rejected worktree and event spool",
+    5_000,
+  );
   const second = await review(child.id);
   assert.ok(second.diff.includes(`+${feedback}`), second.diff);
   assert.ok(second.run.headSha);
@@ -281,7 +302,8 @@ try {
   assert.equal(readFileSync(join(repo, "kipivo-result.txt"), "utf8"), `${prompt}\n`);
   assert.equal(readFileSync(join(repo, "kipivo-feedback.txt"), "utf8"), `${feedback}\n`);
   await until(
-    async () => [first.id, child.id].filter((id) => existsSync(worktree(id))),
+    async () =>
+      [first.id, child.id].filter((id) => existsSync(worktree(id)) || existsSync(localRun(id))),
     (ids) => !ids.length,
     "worktree cleanup",
   );

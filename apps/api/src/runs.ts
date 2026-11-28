@@ -88,8 +88,8 @@ export function createRun(
   input: { taskId: string; executor: string; model?: string },
 ) {
   return db.transaction(async (tx) => {
-    const { workspaceId } = await ownedTask(tx, userId, input.taskId);
-    return { run: await insertRun(tx, input), workspaceId };
+    const { task, workspaceId } = await ownedTask(tx, userId, input.taskId);
+    return { run: await insertRun(tx, input), workspaceId, projectId: task.projectId };
   });
 }
 
@@ -103,7 +103,7 @@ export function actOnRun(db: Db, userId: string, runId: string, action: RunActio
   return db.transaction(async (tx) => {
     const {
       run,
-      project: { workspaceId },
+      project: { id: projectId, workspaceId },
     } = await ownedRun(tx, userId, runId, true);
     const base = { taskId: run.taskId, executor: run.executor, model: run.model };
     if (action.type === "retry") {
@@ -111,6 +111,7 @@ export function actOnRun(db: Db, userId: string, runId: string, action: RunActio
       return {
         run: await insertRun(tx, { ...base, parentRunId: run.parentRunId, feedback: run.feedback }),
         workspaceId,
+        projectId,
       };
     }
     const to =
@@ -138,9 +139,9 @@ export function actOnRun(db: Db, userId: string, runId: string, action: RunActio
     if (!updated) conflict("invalid_run_transition");
     if (action.type === "reject") {
       const next = await insertRun(tx, { ...base, parentRunId: run.id, feedback: action.feedback });
-      return { run: next, workspaceId, parent: updated };
+      return { run: next, workspaceId, projectId, parent: updated };
     }
-    return { run: updated, workspaceId };
+    return { run: updated, workspaceId, projectId };
   });
 }
 

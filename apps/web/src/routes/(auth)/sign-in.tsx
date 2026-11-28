@@ -1,9 +1,9 @@
-import { workbenchSearch } from "@kipivo/blocks";
 import { createFileRoute, Navigate } from "@tanstack/react-router";
+import { z } from "zod";
 import { BrowserSignIn, useBrowserSession } from "../../auth";
 
 export const Route = createFileRoute("/(auth)/sign-in")({
-  validateSearch: workbenchSearch,
+  validateSearch: z.object({}),
   component: SignIn,
 });
 

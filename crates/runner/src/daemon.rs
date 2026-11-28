@@ -27,8 +27,8 @@ use tokio_util::sync::CancellationToken;
 
 use crate::executor::{self, AgentExecutor, Task};
 use crate::git::{Checkout, run_branch};
-use crate::job::{Events, Job, Outcome};
-use crate::spool::{BATCH_SIZE, Spool};
+use crate::job::{Job, Outcome};
+use crate::spool::{BATCH_SIZE, Events, Spool};
 use crate::state::{Home, api_url, atomic_write};
 use crate::wire::{
     Capabilities, ExecutionError, MergeError, PROTOCOL_VERSION, Progress, RunnerMessage,
@@ -37,7 +37,6 @@ use crate::wire::{
 
 const IO_TIMEOUT: Duration = Duration::from_secs(10);
 const HEARTBEAT: Duration = Duration::from_secs(15);
-const CLEANUP_INTERVAL: Duration = Duration::from_secs(8);
 const MAX_PROGRESS: usize = 256;
 type Socket = WebSocketStream<MaybeTlsStream<TcpStream>>;
 
@@ -242,6 +241,7 @@ impl Daemon {
                     .map(|executor| executor.name().into())
                     .collect(),
                 max_concurrency: 1,
+                cleanup_push: Some(true),
             },
             active_runs: self.progress(),
         };
@@ -281,7 +281,6 @@ impl Daemon {
         let mut heartbeats = tokio::time::interval_at(Instant::now() + HEARTBEAT, HEARTBEAT);
         heartbeats.set_missed_tick_behavior(MissedTickBehavior::Skip);
         let mut last_pong = Instant::now();
-        let mut last_cleanup = Instant::now();
         loop {
             tokio::select! {
                 _ = stop.cancelled() => return Ok(()),
@@ -297,12 +296,6 @@ impl Daemon {
                         if let Some(delivery) = deliveries.get_mut(&id) { delivery.send_outcome = true; }
                     }
                     self.flush(socket, &mut deliveries).await?;
-                    // M1 sends rejected/terminal cleanup IDs only in welcome. Refresh while idle.
-                    if last_cleanup.elapsed() >= CLEANUP_INTERVAL && !self.runs.is_empty()
-                        && self.runs.values().all(|run| run.worker.is_none()) {
-                        return Ok(());
-                    }
-                    if self.runs.is_empty() { last_cleanup = Instant::now(); }
                 }
                 _ = heartbeats.tick() => {
                     ensure!(last_pong.elapsed() < HEARTBEAT * 2, "heartbeat timed out");
@@ -372,6 +365,10 @@ impl Daemon {
             {
                 let message = self.merge(&run_id, &head_sha).await?;
                 send(socket, message).await?;
+            }
+            ServerMessage::Cleanup { run_id } => {
+                self.confirm_terminal(&run_id).await?;
+                deliveries.remove(&run_id);
             }
             ServerMessage::Ack { run_id, seq } => {
                 if let Some(run) = self.runs.get(&run_id) {
@@ -753,3 +750,7 @@ async fn send(socket: &mut Socket, message: RunnerMessage) -> Result<()> {
     tokio::time::timeout(IO_TIMEOUT, socket.send(Message::Text(text.into()))).await??;
     Ok(())
 }
+
+#[cfg(test)]
+#[path = "daemon_tests.rs"]
+mod tests;

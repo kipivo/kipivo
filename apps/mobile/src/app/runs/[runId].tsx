@@ -1,9 +1,14 @@
 import { useApproveRun, useArtifacts, useEvents, useRejectRun, useRun } from "@kipivo/client/react";
-import { actionErrorMessage, errorMessage } from "@kipivo/i18n";
+import {
+  actionErrorMessage,
+  errorMessage,
+  runTimelineCopy,
+  type RunTimelineEntry,
+} from "@kipivo/i18n";
 import { id, parseChecks, prompt, type RpcOutput } from "@kipivo/protocol";
 import { useLingui } from "@lingui/react";
 import { useLocalSearchParams, useRouter } from "expo-router";
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { Alert, View } from "react-native";
 import { Diff } from "../../diff";
 import { NativeApprove } from "../../native-approve";
@@ -50,6 +55,7 @@ function RunContent({ run }: { run: RpcOutput["runs"]["get"] }) {
   const { client, workspaceId } = useSession();
   const artifacts = useArtifacts(client, workspaceId, run.id);
   const events = useEvents(client, workspaceId, run.id);
+  const entries = useMemo(() => runTimelineCopy(events.data ?? []), [events.data]);
   const t = useCopy();
   const { i18n } = useLingui();
   const diff = artifacts.data?.find(({ kind }) => kind === "diff");
@@ -70,12 +76,8 @@ function RunContent({ run }: { run: RpcOutput["runs"]["get"] }) {
           <Pending />
         ) : events.isError ? (
           <LoadError retry={events.refetch} />
-        ) : events.data.length ? (
-          events.data
-            .slice(-30)
-            .map((entry) => (
-              <Row key={entry.seq} title={entry.kind} detail={eventDetail(entry.payload)} />
-            ))
+        ) : entries.length ? (
+          entries.slice(-30).map((entry) => <TimelineRow key={entry.seq} event={entry} />)
         ) : (
           <Body tone="muted">{t("timeline.waiting")}</Body>
         )}
@@ -102,13 +104,31 @@ function RunContent({ run }: { run: RpcOutput["runs"]["get"] }) {
   );
 }
 
-function eventDetail(payload: RpcOutput["listEvents"][number]["payload"]) {
-  if (typeof payload === "string") return payload.slice(0, 480);
-  if (!payload || typeof payload !== "object" || Array.isArray(payload)) return undefined;
-  for (const field of ["title", "message", "summary", "text", "command", "output"]) {
-    const value = payload[field];
-    if (typeof value === "string" && value.trim()) return value.slice(0, 480);
-  }
+function TimelineRow({ event }: { event: RunTimelineEntry }) {
+  const t = useCopy();
+  const [expanded, setExpanded] = useState(false);
+  const { label, detail, output, status, check } = event;
+  const text = [detail, output].filter(Boolean).join("\n");
+  const long = text.length > 420 || text.split("\n", 7).length > 6;
+  return (
+    <Row
+      title={label ? t(label) : event.kind}
+      detail={
+        long && !expanded
+          ? `${Array.from(text.split("\n", 3).join("\n")).slice(0, 180).join("").trimEnd()}…`
+          : text
+      }
+      expanded={long ? expanded : undefined}
+      onPress={long ? () => setExpanded(!expanded) : undefined}
+      badge={
+        check ? (
+          <Badge label={t(`check.${check}`)} tone={check === "passed" ? "positive" : "danger"} />
+        ) : (
+          status && <Badge label={status} />
+        )
+      }
+    />
+  );
 }
 
 function Checks({ content }: { content?: string }) {

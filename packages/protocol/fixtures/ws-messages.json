@@ -7,7 +7,8 @@
       "runner_version": "0.1.0",
       "capabilities": {
         "executors": ["mock"],
-        "max_concurrency": 1
+        "max_concurrency": 1,
+        "cleanup_push": true
       },
       "active_runs": [
         {
@@ -70,6 +71,13 @@
       "head_sha": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
     }
   },
+  "cleanup": {
+    "direction": "server",
+    "message": {
+      "type": "run.cleanup",
+      "run_id": "018f47ca-d1b0-7ec0-81a2-111111111111"
+    }
+  },
   "accepted": {
     "direction": "runner",
     "message": {
@@ -99,6 +107,40 @@
             "name": "check",
             "done": true
           }
+        }
+      ]
+    }
+  },
+  "streamingEvents": {
+    "direction": "runner",
+    "message": {
+      "type": "events",
+      "run_id": "018f47ca-d1b0-7ec0-81a2-111111111111",
+      "events": [
+        {
+          "seq": 1,
+          "kind": "agent.message",
+          "payload": { "text": "I’ll update the example and add a test." }
+        },
+        {
+          "seq": 2,
+          "kind": "agent.thought",
+          "payload": { "text": "Check the existing fixture first." }
+        },
+        {
+          "seq": 3,
+          "kind": "tool.started",
+          "payload": { "toolCallId": "edit-1", "title": "Update the example", "status": "pending" }
+        },
+        {
+          "seq": 4,
+          "kind": "file.changed",
+          "payload": { "path": "examples/demo.ts", "operation": "modified" }
+        },
+        {
+          "seq": 5,
+          "kind": "tool.completed",
+          "payload": { "toolCallId": "edit-1", "status": "completed", "detail": "One file updated" }
         }
       ]
     }

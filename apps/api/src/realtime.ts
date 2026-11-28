@@ -2,26 +2,89 @@ import { RedisClient } from "bun";
 
 export const defaultRedisUrl = "redis://127.0.0.1:6379";
 const busChannel = "kipivo:invalidate";
+const runnerChannel = "kipivo:runner:signal";
+export type RunnerSignal =
+  | { type: "wake" | "revoke"; runnerId: string }
+  | { type: "cleanup"; runnerId: string; runId: string };
 export type Topic = `workspace:${string}` | `run:${string}`;
 export const workspaceTopic = (id: string): Topic => `workspace:${id}`;
 export const runTopic = (id: string): Topic => `run:${id}`;
 
 export class Realtime {
   readonly redis: RedisClient;
-  private readonly subscriber: RedisClient;
+  private subscriber?: RedisClient;
+  private retry?: ReturnType<typeof setTimeout>;
+  private closed = false;
   private readonly listeners = new Map<Topic, Set<(topic: Topic) => void>>();
   private readonly timers = new Map<Topic, ReturnType<typeof setTimeout>>();
 
-  constructor(url: string) {
+  private readonly runnerListeners = new Set<(signal: RunnerSignal) => void>();
+  private readonly recoveryListeners = new Set<() => void>();
+
+  constructor(private readonly url: string) {
     this.redis = new RedisClient(url);
-    this.subscriber = new RedisClient(url);
   }
 
   async start() {
-    await this.subscriber.subscribe(busChannel, (message) => {
-      const listeners = this.listeners.get(message as Topic);
-      if (listeners) for (const listener of listeners) listener(message as Topic);
-    });
+    const subscriber = new RedisClient(this.url, { autoReconnect: false });
+    this.subscriber = subscriber;
+    try {
+      await subscriber.subscribe([busChannel, runnerChannel], (message, channel) => {
+        if (channel === busChannel) {
+          const listeners = this.listeners.get(message as Topic);
+          if (listeners) for (const listener of listeners) listener(message as Topic);
+          return;
+        }
+        const [type, runnerId, runId] = message.split(" ");
+        if (!runnerId) return;
+        const signal: RunnerSignal | undefined =
+          type === "wake" || type === "revoke"
+            ? { type, runnerId }
+            : type === "cleanup" && runId
+              ? { type, runnerId, runId }
+              : undefined;
+        if (signal) for (const listener of this.runnerListeners) listener(signal);
+      });
+      subscriber.onclose = () => this.reconnect();
+    } catch (error) {
+      subscriber.close();
+      throw error;
+    }
+  }
+
+  private reconnect() {
+    if (this.closed || this.retry) return;
+    // Bun reconnects the transport but does not restore its Redis subscriptions.
+    this.retry = setTimeout(() => {
+      this.retry = undefined;
+      void this.start()
+        .then(() => {
+          for (const listener of this.recoveryListeners) listener();
+        })
+        .catch(() => this.reconnect());
+    }, 1_000);
+  }
+
+  onSubscriptionRecovery(listener: () => void) {
+    this.recoveryListeners.add(listener);
+    return () => this.recoveryListeners.delete(listener);
+  }
+
+  onRunnerSignal(listener: (signal: RunnerSignal) => void) {
+    this.runnerListeners.add(listener);
+    return () => this.runnerListeners.delete(listener);
+  }
+
+  async signalRunner(signal: RunnerSignal) {
+    const { type, runnerId } = signal;
+    try {
+      await this.redis.publish(
+        runnerChannel,
+        type === "cleanup" ? `${type} ${runnerId} ${signal.runId}` : `${type} ${runnerId}`,
+      );
+    } catch (error) {
+      console.error("Redis runner signal failed", error);
+    }
   }
 
   subscribe(topics: readonly Topic[], listener: (topic: Topic) => void) {
@@ -72,10 +135,14 @@ export class Realtime {
   }
 
   close() {
+    this.closed = true;
+    clearTimeout(this.retry);
     for (const timer of this.timers.values()) clearTimeout(timer);
     this.timers.clear();
     this.listeners.clear();
-    this.subscriber.close();
+    this.runnerListeners.clear();
+    this.recoveryListeners.clear();
+    this.subscriber?.close();
     this.redis.close();
   }
 }

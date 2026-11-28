@@ -4,6 +4,7 @@
   "type": "module",
   "exports": {
     ".": "./src/index.ts",
+    "./workbench-paths": "./src/workbench-paths.ts",
     "./workbench.css": "./src/workbench.css"
   },
   "scripts": {

@@ -1,67 +1,15 @@
 import { actionErrorMessage, errorMessage } from "@kipivo/i18n";
 import { canTransition, mergeError, prompt, type RpcInput, type RpcOutput } from "@kipivo/protocol";
-import { Badge, Button, Dialog, ScrollArea, Textarea } from "@kipivo/ui";
-import { useId, useMemo, useRef, useState } from "react";
+import { Badge, Button, Dialog, Textarea, useToast } from "@kipivo/ui";
+import { useEffect, useId, useRef, useState } from "react";
 import { useHost } from "./host";
-import { diffLineStyle, parseChecks } from "./review-artifacts";
+import { parseChecks } from "./review-artifacts";
 import { Panel, RunBadge, useAction, useMessages } from "./shared";
+import { UnifiedDiff } from "./unified-diff";
 
 type Run = RpcOutput["runs"]["get"];
 type Artifact = RpcOutput["runs"]["listArtifacts"][number];
 const emptyArtifacts: readonly Artifact[] = [];
-
-function UnifiedDiff({ content }: { content: string }) {
-  const { t } = useMessages();
-  const lines = useMemo(() => content.replace(/\n$/, "").split("\n"), [content]);
-  const [page, setPage] = useState(0);
-  if (content === "")
-    return <p className="p-4 text-sm text-muted-foreground">{t("review.noChanges")}</p>;
-  const pageSize = 500;
-  const maxPage = Math.ceil(lines.length / pageSize) - 1;
-  const current = Math.min(page, maxPage);
-  const offset = current * pageSize;
-  const visible = lines.slice(offset, offset + pageSize);
-  return (
-    <>
-      <ScrollArea label={t("review.diff")} className="max-h-[28rem]">
-        <pre className="w-max min-w-full py-2 font-mono text-xs leading-6">
-          <code>
-            {visible.map((line, index) => (
-              <span key={offset + index} className={`flex min-w-full ${diffLineStyle(line)}`}>
-                <span
-                  aria-hidden="true"
-                  className="w-12 shrink-0 px-2 text-right text-muted-foreground select-none"
-                >
-                  {offset + index + 1}
-                </span>
-                <span className="pr-4 whitespace-pre">
-                  {line}
-                  {"\n"}
-                </span>
-              </span>
-            ))}
-          </code>
-        </pre>
-      </ScrollArea>
-      {maxPage > 0 && (
-        <nav
-          aria-label={t("review.diff")}
-          className="flex flex-wrap items-center justify-end gap-2 border-t border-line p-2"
-        >
-          <span role="status" className="font-mono text-xs text-muted-foreground">
-            {offset + 1}–{offset + visible.length} / {lines.length}
-          </span>
-          <Button size="sm" disabled={current === 0} onClick={() => setPage(current - 1)}>
-            {t("review.previousLines")}
-          </Button>
-          <Button size="sm" disabled={current >= maxPage} onClick={() => setPage(current + 1)}>
-            {t("review.nextLines")}
-          </Button>
-        </nav>
-      )}
-    </>
-  );
-}
 
 function Checks({ artifact }: { artifact?: Artifact }) {
   const { t } = useMessages();
@@ -109,6 +57,7 @@ export function DiffReviewPane(props: DiffReviewPaneProps) {
 function ReviewPane({ run, artifacts = emptyArtifacts, onApprove, onReject }: DiffReviewPaneProps) {
   const { t, i18n } = useMessages();
   const host = useHost();
+  const toast = useToast();
   const action = useAction();
   const feedbackId = useId();
   const approveButton = useRef<HTMLButtonElement>(null);
@@ -116,10 +65,18 @@ function ReviewPane({ run, artifacts = emptyArtifacts, onApprove, onReject }: Di
   const [confirmation, setConfirmation] = useState<{ content: string } | null>(null);
   const [rejecting, setRejecting] = useState(false);
   const [feedback, setFeedback] = useState("");
-  const [copied, setCopied] = useState(false);
   const diff = artifacts.find((item) => item.kind === "diff");
   const checks = artifacts.find((item) => item.kind === "checks");
-  const mergeFailed = !!run && mergeError.safeParse(run.errorCode).success;
+  const mergeFailure = mergeError.safeParse(run?.errorCode);
+  const mergeFailed = mergeFailure.success;
+  const mergeMessage = mergeFailure.success ? errorMessage(i18n, mergeFailure.data) : undefined;
+  const mergeTitle = t("review.mergeFailed");
+  const runId = run?.id;
+  useEffect(() => {
+    if (runId && mergeMessage) {
+      toast({ id: `merge-${runId}`, kind: "error", title: mergeTitle, description: mergeMessage });
+    }
+  }, [runId, mergeMessage, mergeTitle, toast]);
   const headSha = run?.headSha;
   const canApprove =
     !!run && canTransition(run.status, "merging") && !!headSha && !!diff && !!onApprove;
@@ -136,9 +93,23 @@ function ReviewPane({ run, artifacts = emptyArtifacts, onApprove, onReject }: Di
     }
     if (confirmed && !confirmOpen) return;
     setConfirmation(null);
-    await action.perform(() =>
-      onApprove({ runId: run.id, headSha, ...(confirmed ? { confirmTruncated: true } : {}) }),
-    );
+    await action.perform(async () => {
+      try {
+        await onApprove({
+          runId: run.id,
+          headSha,
+          ...(confirmed ? { confirmTruncated: true } : {}),
+        });
+        toast({ title: t("review.approved") });
+      } catch (error) {
+        toast({
+          kind: "error",
+          title: t("review.approveFailed"),
+          description: actionErrorMessage(i18n, error),
+        });
+        throw error;
+      }
+    });
   }
 
   return (
@@ -157,27 +128,26 @@ function ReviewPane({ run, artifacts = emptyArtifacts, onApprove, onReject }: Di
                 disabled={action.pending}
                 onClick={() =>
                   void action.perform(async () => {
-                    await host.copyText?.(headSha);
-                    setCopied(true);
+                    try {
+                      await host.copyText?.(headSha);
+                      toast({ title: t("review.copied") });
+                    } catch {
+                      toast({ kind: "error", title: t("review.copyFailed") });
+                    }
                   })
                 }
               >
                 {t("review.copy")}
               </Button>
             )}
-            {copied && (
-              <span role="status" className="text-xs text-positive">
-                {t("review.copied")}
-              </span>
-            )}
           </div>
         )}
-        {mergeFailed && run.errorCode && (
+        {mergeMessage && (
           <p
             role="status"
             className="rounded-control border border-danger/25 bg-danger-soft p-3 text-sm text-danger"
           >
-            {errorMessage(i18n, run.errorCode)}
+            {mergeMessage}
           </p>
         )}
         {diff?.truncated && (
@@ -259,7 +229,19 @@ function ReviewPane({ run, artifacts = emptyArtifacts, onApprove, onReject }: Di
             event.preventDefault();
             if (!canReject || !parsedFeedback.success) return;
             void action
-              .perform(() => onReject({ runId: run.id, feedback: parsedFeedback.data }))
+              .perform(async () => {
+                try {
+                  await onReject({ runId: run.id, feedback: parsedFeedback.data });
+                  toast({ title: t("review.rejected") });
+                } catch (error) {
+                  toast({
+                    kind: "error",
+                    title: t("review.rejectFailed"),
+                    description: actionErrorMessage(i18n, error),
+                  });
+                  throw error;
+                }
+              })
               .then((ok) => {
                 if (ok) {
                   setRejecting(false);

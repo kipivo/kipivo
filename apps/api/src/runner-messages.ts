@@ -161,7 +161,12 @@ export async function recordRunnerMessage(
       return { active: true, reply, inserted: persisted.inserted } as const;
     }
     const changed = await applyRunMessage(tx, row.run, message, collect);
-    return { active: true, changed, workspaceId: row.project.workspaceId } as const;
+    const terminal =
+      changed &&
+      ((message.type === "run.finished" && message.outcome === "error") ||
+        message.type === "run.cancelled" ||
+        message.type === "merge.succeeded");
+    return { active: true, changed, terminal, workspaceId: row.project.workspaceId } as const;
   });
   if (result.changed) {
     if (message.type === "artifact") realtime.event(message.run_id);
