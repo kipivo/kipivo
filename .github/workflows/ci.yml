@@ -55,3 +55,4 @@ jobs:
       - run: bun install --frozen-lockfile
       - run: bun run db:migrate
       - run: bun run check
+      - run: bun run scripts/smoke-runner.ts
