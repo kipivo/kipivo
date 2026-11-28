@@ -1,0 +1,125 @@
+{
+  "workspace": {
+    "id": "019c746f-ada8-7000-8000-000000000001",
+    "name": "Kipivo"
+  },
+  "projects": [
+    {
+      "id": "019c746f-ada8-7000-8000-000000000002",
+      "workspaceId": "019c746f-ada8-7000-8000-000000000001",
+      "name": "Release tooling",
+      "repoUrl": "https://example.com/kipivo/release-tools.git",
+      "defaultBranch": "main"
+    }
+  ],
+  "task": {
+    "id": "019c746f-ada8-7000-8000-000000000003",
+    "projectId": "019c746f-ada8-7000-8000-000000000002",
+    "title": "Document the release check",
+    "prompt": "Document the dry-run release check in the maintainer guide.",
+    "status": "open"
+  },
+  "runner": {
+    "id": "019c746f-ada8-7000-8000-000000000004",
+    "workspaceId": "019c746f-ada8-7000-8000-000000000001",
+    "name": "Local runner",
+    "kind": "local",
+    "capabilities": {
+      "executors": ["local"],
+      "max_concurrency": 2
+    },
+    "lastSeenAt": "2026-11-27T09:11:00Z",
+    "online": true,
+    "tokenPrefix": null
+  },
+  "review": {
+    "id": "019c746f-ada8-7000-8000-000000000005",
+    "taskId": "019c746f-ada8-7000-8000-000000000003",
+    "parentRunId": null,
+    "runnerId": "019c746f-ada8-7000-8000-000000000004",
+    "executor": "local",
+    "model": null,
+    "branch": "kipivo/019c746f-ada8-7000-8000-000000000005",
+    "baseSha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "headSha": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+    "mergedSha": null,
+    "status": "awaiting_review",
+    "feedback": null,
+    "summary": "Updated the release checklist and documented the dry-run workflow.",
+    "errorCode": null,
+    "createdAt": "2026-11-27T09:10:00Z",
+    "startedAt": "2026-11-27T09:10:08Z",
+    "finishedAt": "2026-11-27T09:11:12Z"
+  },
+  "events": [
+    {
+      "seq": 1,
+      "kind": "executor.started",
+      "payload": {
+        "executor": "local"
+      }
+    },
+    {
+      "seq": 2,
+      "kind": "executor.completed",
+      "payload": {
+        "summary": "Updated the release checklist and documented the dry-run workflow."
+      }
+    },
+    {
+      "seq": 3,
+      "kind": "check.started",
+      "payload": {
+        "name": "docs"
+      }
+    },
+    {
+      "seq": 4,
+      "kind": "check.completed",
+      "payload": {
+        "name": "docs",
+        "status": "passed"
+      }
+    },
+    {
+      "seq": 5,
+      "kind": "check.started",
+      "payload": {
+        "name": "format"
+      }
+    },
+    {
+      "seq": 6,
+      "kind": "check.completed",
+      "payload": {
+        "name": "format",
+        "status": "passed"
+      }
+    }
+  ],
+  "artifacts": [
+    {
+      "kind": "diff",
+      "content": "diff --git a/docs/release.md b/docs/release.md\nindex 8cda921..3dbb49c 100644\n--- a/docs/release.md\n+++ b/docs/release.md\n@@ -8,5 +8,8 @@ Release checklist\n Confirm that the release branch is up to date.\n \n-- Run the release script.\n+- Run the release script with `--dry-run`.\n+- Review the manifest and verify the target channel.\n+- Publish only after the dry run succeeds.\n \n Record the release tag in the changelog.\n",
+      "truncated": false
+    },
+    {
+      "kind": "checks",
+      "content": "[{\"name\":\"docs\",\"status\":\"passed\",\"exitCode\":0,\"stdout\":\"OK\\n\",\"stderr\":\"\",\"truncated\":false},{\"name\":\"format\",\"status\":\"passed\",\"exitCode\":0,\"stdout\":\"OK\\n\",\"stderr\":\"\",\"truncated\":false}]",
+      "truncated": false
+    }
+  ],
+  "emptyArtifacts": [
+    {
+      "kind": "diff",
+      "content": "",
+      "truncated": false
+    },
+    {
+      "kind": "checks",
+      "content": "[]",
+      "truncated": false
+    }
+  ],
+  "secondRunId": "019c746f-ada8-7000-8000-000000000006"
+}

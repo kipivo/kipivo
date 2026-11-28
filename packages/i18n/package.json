@@ -1,0 +1,19 @@
+{
+  "name": "@kipivo/i18n",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "test": "bun test"
+  },
+  "dependencies": {
+    "@kipivo/protocol": "workspace:*",
+    "@lingui/core": "6.12.0"
+  },
+  "devDependencies": {
+    "typescript": "catalog:"
+  }
+}

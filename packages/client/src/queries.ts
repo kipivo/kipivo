@@ -1,0 +1,176 @@
+import type { RpcOutput } from "@kipivo/protocol";
+import { queryOptions, type QueryClient, type QueryKey } from "@tanstack/react-query";
+import type { ClientOptions, KipivoRpc } from "./transport";
+import { createTransport } from "./transport";
+import { subscribeToInvalidations, type Topic } from "./sse";
+
+const root = ["kipivo"] as const;
+const workspace = (workspaceId: string) => [...root, "workspace", workspaceId] as const;
+const run = (workspaceId: string, runId: string) =>
+  [...workspace(workspaceId), "run", runId] as const;
+export const keys = {
+  root,
+  workspaces: [...root, "workspaces"] as const,
+  workspace,
+  runners: (ws: string) => [...workspace(ws), "runners"] as const,
+  projects: (ws: string) => [...workspace(ws), "projects"] as const,
+  tasks: (ws: string, projectId: string) => [...workspace(ws), "tasks", projectId] as const,
+  runs: (ws: string, taskId: string) => [...workspace(ws), "runs", taskId] as const,
+  run,
+  detail: (ws: string, runId: string) => [...run(ws, runId), "detail"] as const,
+  artifacts: (ws: string, runId: string) => [...run(ws, runId), "artifacts"] as const,
+  events: (ws: string, runId: string) => [...run(ws, runId), "events"] as const,
+};
+
+export function queries(rpc: KipivoRpc, queryClient: QueryClient) {
+  return {
+    workspaces: () =>
+      queryOptions({
+        queryKey: keys.workspaces,
+        queryFn: ({ signal }) => rpc.workspaces.list({}, { signal }),
+      }),
+    runners: (workspaceId: string) =>
+      queryOptions({
+        queryKey: keys.runners(workspaceId),
+        queryFn: ({ signal }) => rpc.runners.list({ workspaceId }, { signal }),
+      }),
+    projects: (workspaceId: string) =>
+      queryOptions({
+        queryKey: keys.projects(workspaceId),
+        queryFn: ({ signal }) => rpc.projects.list({ workspaceId }, { signal }),
+      }),
+    tasks: (workspaceId: string, projectId: string) =>
+      queryOptions({
+        queryKey: keys.tasks(workspaceId, projectId),
+        queryFn: ({ signal }) => rpc.tasks.list({ projectId }, { signal }),
+      }),
+    runs: (workspaceId: string, taskId: string) =>
+      queryOptions({
+        queryKey: keys.runs(workspaceId, taskId),
+        queryFn: ({ signal }) => rpc.runs.list({ taskId }, { signal }),
+      }),
+    run: (workspaceId: string, runId: string) =>
+      queryOptions({
+        queryKey: keys.detail(workspaceId, runId),
+        queryFn: ({ signal }) => rpc.runs.get({ runId }, { signal }),
+      }),
+    artifacts: (workspaceId: string, runId: string) =>
+      queryOptions({
+        queryKey: keys.artifacts(workspaceId, runId),
+        queryFn: ({ signal }) => rpc.runs.listArtifacts({ runId }, { signal }),
+      }),
+    events: (workspaceId: string, runId: string) => {
+      const queryKey = keys.events(workspaceId, runId);
+      return queryOptions({
+        queryKey,
+        queryFn: ({ signal }) =>
+          listRunEvents(rpc, runId, queryClient.getQueryData(queryKey), signal),
+      });
+    },
+  };
+}
+
+async function listRunEvents(
+  rpc: KipivoRpc,
+  runId: string,
+  cached: RpcOutput["listEvents"] = [],
+  signal: AbortSignal,
+) {
+  let afterSeq = cached.at(-1)?.seq ?? 0;
+  const events = [...cached];
+  // The server bounds pages at 500 and only exposes acknowledged, consecutive events.
+  while (true) {
+    const page = await rpc.listEvents({ runId, afterSeq }, { signal });
+    for (const event of page) {
+      if (event.seq <= afterSeq) continue;
+      events.push(event);
+      afterSeq = event.seq;
+    }
+    if (page.length < 500) return events;
+  }
+}
+
+export interface RealtimeOptions {
+  workspaceId: string;
+  runIds?: readonly string[];
+  /** Registers an activation callback and returns its unsubscribe function. */
+  onForeground?: (refresh: () => void) => () => void;
+  onError?: (error: unknown) => void;
+}
+
+export function createKipivoClient(options: ClientOptions, queryClient: QueryClient) {
+  const transport = createTransport(options);
+  const { rpc, openStream } = transport;
+
+  function connect({ workspaceId, runIds = [], onForeground, onError }: RealtimeOptions) {
+    const controller = new AbortController();
+    const scope = workspace(workspaceId);
+    let refreshAll = false;
+    let workspaceDirty = false;
+    const dirtyRuns = new Set<string>();
+    let draining = false;
+
+    async function invalidate(queryKey: QueryKey, workspaceListsOnly = false) {
+      const filters = {
+        queryKey,
+        predicate: workspaceListsOnly
+          ? (query: { queryKey: QueryKey }) => query.queryKey[3] !== "run"
+          : undefined,
+      };
+      // An already-running fetch may have read its snapshot before this signal arrived.
+      const alreadyFetching = queryClient.isFetching(filters) > 0;
+      await queryClient.invalidateQueries(filters, { cancelRefetch: false });
+      if (alreadyFetching && !controller.signal.aborted) {
+        await queryClient.invalidateQueries(filters, { cancelRefetch: false });
+      }
+    }
+
+    async function drain() {
+      if (draining) return;
+      draining = true;
+      try {
+        while (!controller.signal.aborted && (refreshAll || workspaceDirty || dirtyRuns.size)) {
+          const all = refreshAll;
+          const lists = workspaceDirty;
+          const affectedRuns = [...dirtyRuns];
+          refreshAll = workspaceDirty = false;
+          dirtyRuns.clear();
+          if (all) {
+            await Promise.all([invalidate(scope), invalidate(keys.workspaces)]);
+          } else {
+            await Promise.all([
+              ...(lists ? [invalidate(scope, true), invalidate(keys.workspaces)] : []),
+              ...affectedRuns.map((id) => invalidate(run(workspaceId, id))),
+            ]);
+          }
+        }
+      } finally {
+        draining = false;
+      }
+    }
+    const requestDrain = () => void drain().catch(onError ?? (() => {}));
+    const refresh = () => {
+      refreshAll = true;
+      requestDrain();
+    };
+    const unsubscribe = onForeground?.(refresh);
+    const topics: Topic[] = [`workspace:${workspaceId}`, ...runIds.map((id): Topic => `run:${id}`)];
+    void subscribeToInvalidations(openStream, {
+      topics,
+      signal: controller.signal,
+      onConnect: refresh,
+      onError,
+      onInvalidate(topic) {
+        if (topic.startsWith("workspace:")) workspaceDirty = true;
+        else dirtyRuns.add(topic.slice("run:".length));
+        requestDrain();
+      },
+    }).catch(onError ?? (() => {}));
+    return () => {
+      controller.abort();
+      unsubscribe?.();
+    };
+  }
+
+  return { rpc, queries: queries(rpc, queryClient), connect };
+}

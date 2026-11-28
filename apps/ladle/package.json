@@ -1,0 +1,27 @@
+{
+  "name": "@kipivo/ladle",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "dev": "ladle serve",
+    "build": "ladle build --outDir dist"
+  },
+  "dependencies": {
+    "@kipivo/blocks": "workspace:*",
+    "@kipivo/i18n": "workspace:*",
+    "@kipivo/protocol": "workspace:*",
+    "@kipivo/ui": "workspace:*"
+  },
+  "devDependencies": {
+    "@ladle/react": "5.1.1",
+    "@lingui/react": "6.12.0",
+    "@tailwindcss/vite": "4.3.5",
+    "@types/react": "19.3.3",
+    "react": "19.3.1",
+    "react-dom": "19.3.1",
+    "tailwindcss": "4.3.5",
+    "typescript": "catalog:",
+    "vite": "6.4.6"
+  }
+}
