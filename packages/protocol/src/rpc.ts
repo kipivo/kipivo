@@ -122,3 +122,6 @@ export const contract = {
   },
   listEvents: rpc.input(runId.extend({ afterSeq: eventCursor })).output(z.array(runEvent)),
 };
+
+export type RpcInput = import("@orpc/contract").InferContractRouterInputs<typeof contract>;
+export type RpcOutput = import("@orpc/contract").InferContractRouterOutputs<typeof contract>;
