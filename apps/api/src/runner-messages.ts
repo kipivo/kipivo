@@ -1,6 +1,8 @@
 import { maxArtifactBytes, type RunnerMessage, type ServerMessage } from "@kipivo/protocol";
 import { and, eq, isNull, sql } from "drizzle-orm";
 import { assignedRun } from "./access";
+import { openMergeApproval, recordApprovalRequest } from "./bot-approvals";
+import { addBotMessage } from "./bots";
 import type { Db, Tx } from "./db";
 import { artifacts, events, runners, runnerTokens, runs } from "./db/schema";
 import type { Realtime } from "./realtime";
@@ -8,6 +10,7 @@ import type { NotifyRun } from "./push";
 import { runTransaction, transitionRun } from "./runs";
 
 type RunMessage = Exclude<RunnerMessage, { type: "hello" | "ping" | "pong" }>;
+type StateMessage = Exclude<RunMessage, { type: "events" | "run.approval_request" }>;
 type Run = typeof runs.$inferSelect;
 
 export async function lockRunner(tx: Tx, runnerId: string) {
@@ -59,12 +62,7 @@ export function truncateArtifact(content: string) {
   return { content: utf8.subarray(0, end).toString("utf8"), truncated: true };
 }
 
-async function applyRunMessage(
-  tx: Tx,
-  run: Run,
-  message: Exclude<RunMessage, { type: "events" }>,
-  collect: NotifyRun,
-) {
+async function applyRunMessage(tx: Tx, run: Run, message: StateMessage, collect: NotifyRun) {
   switch (message.type) {
     case "run.accepted":
       return (
@@ -91,7 +89,7 @@ async function applyRunMessage(
     }
     case "run.finished": {
       if (run.status !== "running") return false;
-      const patch = { headSha: message.head_sha, summary: message.summary };
+      const patch = { headSha: message.head_sha, summary: message.summary.replaceAll("\0", "") };
       if (message.outcome === "error")
         return !!(await transitionRun(
           tx,
@@ -145,7 +143,7 @@ async function applyRunMessage(
 export async function recordRunnerMessage(
   db: Db,
   realtime: Realtime,
-  connection: { runnerId: string; id: string },
+  connection: { runnerId: string; id: string; approvalRequests: boolean },
   message: RunMessage,
   notify: NotifyRun,
 ) {
@@ -154,6 +152,33 @@ export async function recordRunnerMessage(
     if (runner?.connectionId !== connection.id || !(await tokenActive(tx, connection.runnerId)))
       return { active: false } as const;
     const row = await assignedRun(tx, runner.id, message.run_id);
+    if (message.type === "run.approval_request") {
+      const reply = (decision: "approve" | "reject"): ServerMessage => ({
+        type: "run.approval_decision",
+        run_id: message.run_id,
+        request_id: message.request_id,
+        decision,
+      });
+      if (!connection.approvalRequests || !row?.run.botId || row.run.status !== "running") {
+        return { active: true, reply: reply("reject") } as const;
+      }
+      const { decision, changed, created } = await recordApprovalRequest(
+        tx,
+        {
+          run: row.run,
+          projectId: row.project.id,
+          workspaceId: row.project.workspaceId,
+        },
+        message,
+      );
+      return {
+        active: true,
+        reply: decision ? reply(decision) : undefined,
+        changed: !!changed,
+        workspaceId: row.project.workspaceId,
+        approval: created,
+      } as const;
+    }
     if (!row) return { active: true } as const;
     if (message.type === "events") {
       const persisted = await persistEvents(tx, row.run, message.events);
@@ -161,12 +186,42 @@ export async function recordRunnerMessage(
       return { active: true, reply, inserted: persisted.inserted } as const;
     }
     const changed = await applyRunMessage(tx, row.run, message, collect);
-    const terminal =
+    const workspaceId = row.project.workspaceId;
+    const projectId = row.project.id;
+    let terminal =
       changed &&
       ((message.type === "run.finished" && message.outcome === "error") ||
         message.type === "run.cancelled" ||
         message.type === "merge.succeeded");
-    return { active: true, changed, terminal, workspaceId: row.project.workspaceId } as const;
+    let approval: Awaited<ReturnType<typeof openMergeApproval>>;
+    if (changed && row.run.botId) {
+      if (message.type === "run.finished") {
+        const content = message.summary.replaceAll("\0", "").trim();
+        if (content)
+          await addBotMessage(tx, {
+            botId: row.run.botId,
+            runId: row.run.id,
+            projectId,
+            role: "assistant",
+            kind: "text",
+            content,
+          });
+      }
+      if (
+        (message.type === "run.finished" && message.outcome === "ok") ||
+        message.type === "merge.conflict"
+      ) {
+        const [updated] = await tx.select().from(runs).where(eq(runs.id, row.run.id));
+        if (updated)
+          approval = await openMergeApproval(
+            tx,
+            { run: updated, projectId, workspaceId },
+            message.type === "merge.conflict",
+          );
+        terminal = approval?.status === "rejected";
+      }
+    }
+    return { active: true, changed, terminal, workspaceId, approval } as const;
   });
   if (result.changed) {
     if (message.type === "artifact") realtime.event(message.run_id);

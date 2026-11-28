@@ -1,0 +1,255 @@
+import { keys } from "@kipivo/client/react";
+import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { Stack, useRouter } from "expo-router";
+import { useEffect, useRef, useState, type ComponentRef } from "react";
+import { FlatList, KeyboardAvoidingView, Platform, StyleSheet, View } from "react-native";
+import { SafeAreaView } from "react-native-safe-area-context";
+import { useSession } from "../session";
+import { useTheme } from "../theme";
+import { Action, Body, LoadError, Pending, Screen, useCopy } from "../ui";
+import { BotApprovalCard } from "./approval-card";
+import { BotComposer, OutboxRow, type OutboxMessage } from "./composer";
+import { cacheSentMessage, conversationOptions, newestMessages, type BotMessage } from "./messages";
+import { BotRunCard } from "./run-card";
+
+type ConversationRow =
+  | { kind: "focused"; approvalId: string }
+  | { kind: "message"; message: BotMessage }
+  | { kind: "outbox"; message: OutboxMessage };
+
+export function BotConversation({ botId, approvalId }: { botId: string; approvalId?: string }) {
+  const { client, workspaceId } = useSession();
+  const bot = useQuery(client.queries.bot(workspaceId, botId));
+  if (bot.isPending)
+    return (
+      <Screen>
+        <Pending />
+      </Screen>
+    );
+  if (!bot.data)
+    return (
+      <Screen>
+        <LoadError retry={bot.refetch} />
+      </Screen>
+    );
+  if (bot.data.workspaceId !== workspaceId)
+    return (
+      <Screen>
+        <LoadError />
+      </Screen>
+    );
+
+  return (
+    <>
+      <Stack.Screen options={{ title: bot.data.name }} />
+      <Conversation
+        botId={botId}
+        botName={bot.data.name}
+        canDispatch={!!bot.data.defaultProjectId}
+        approvalId={approvalId}
+      />
+    </>
+  );
+}
+
+function Conversation({
+  botId,
+  botName,
+  canDispatch,
+  approvalId,
+}: {
+  botId: string;
+  botName: string;
+  canDispatch: boolean;
+  approvalId?: string;
+}) {
+  const { client, workspaceId } = useSession();
+  const t = useCopy();
+  const theme = useTheme();
+  const router = useRouter();
+  const cache = useQueryClient();
+  const options = conversationOptions(client, workspaceId, botId);
+  const history = useInfiniteQuery(options);
+  const [outbox, setOutbox] = useState<OutboxMessage[]>([]);
+  const sequence = useRef(0);
+  const list = useRef<FlatList<ConversationRow>>(null);
+  const viewport = useRef<ComponentRef<typeof View>>(null);
+  const [keyboardOffset, setKeyboardOffset] = useState(0);
+  const send = useMutation({
+    scope: { id: `bot-message:${botId}` },
+    mutationFn: ({ content, dispatch }: OutboxMessage) =>
+      client.rpc.messages.send({ botId, content, dispatch }),
+    onSuccess: ({ message }, entry) => {
+      cache.setQueryData(options.queryKey, (current) => cacheSentMessage(current, message));
+      dismiss(entry.id);
+      void cache.invalidateQueries({ queryKey: keys.workspace(workspaceId) });
+    },
+    onError: (cause, entry) => {
+      setOutbox((queue) =>
+        queue.map((row) => (row.id === entry.id ? { ...row, error: { cause } } : row)),
+      );
+    },
+  });
+  useEffect(() => {
+    if (approvalId) list.current?.scrollToOffset({ offset: 0, animated: false });
+  }, [approvalId]);
+
+  function dismiss(id: number) {
+    setOutbox((queue) => queue.filter((entry) => entry.id !== id));
+  }
+
+  function queueMessage(content: string, dispatch: boolean) {
+    const entry = { id: ++sequence.current, content, dispatch };
+    setOutbox((queue) => [entry, ...queue]);
+    list.current?.scrollToOffset({ offset: 0, animated: false });
+    send.mutate(entry);
+  }
+
+  function retryMessage(entry: OutboxMessage) {
+    setOutbox((queue) =>
+      queue.map((row) => (row.id === entry.id ? { ...row, error: undefined } : row)),
+    );
+    send.mutate(entry);
+  }
+
+  const rows: ConversationRow[] = [
+    ...(approvalId ? [{ kind: "focused" as const, approvalId }] : []),
+    ...outbox.map((message) => ({ kind: "outbox" as const, message })),
+    ...newestMessages(history.data?.pages ?? [], approvalId).map((message) => ({
+      kind: "message" as const,
+      message,
+    })),
+  ];
+  return (
+    <View
+      ref={viewport}
+      collapsable={false}
+      style={styles.fill}
+      onLayout={
+        Platform.OS === "ios"
+          ? () => viewport.current?.measureInWindow((_, y) => setKeyboardOffset(y))
+          : undefined
+      }
+    >
+      <KeyboardAvoidingView
+        behavior={Platform.OS === "ios" ? "padding" : undefined}
+        keyboardVerticalOffset={keyboardOffset}
+        style={styles.fill}
+      >
+        <SafeAreaView
+          edges={["bottom", "left", "right"]}
+          style={[styles.fill, { backgroundColor: theme.canvas }]}
+        >
+          <FlatList
+            ref={list}
+            inverted
+            style={styles.fill}
+            contentContainerStyle={styles.history}
+            data={rows}
+            maintainVisibleContentPosition={{ minIndexForVisible: 0 }}
+            keyboardDismissMode="on-drag"
+            keyboardShouldPersistTaps="handled"
+            keyExtractor={(row) =>
+              row.kind === "focused" ? `focus:${row.approvalId}` : `${row.kind}:${row.message.id}`
+            }
+            renderItem={({ item }) => {
+              switch (item.kind) {
+                case "focused":
+                  return (
+                    <View style={styles.group}>
+                      <BotApprovalCard botId={botId} approvalId={item.approvalId} focused />
+                      <Action
+                        kind="secondary"
+                        label={t("mobile.close")}
+                        onPress={() => router.setParams({ approvalId: "" })}
+                      />
+                    </View>
+                  );
+                case "outbox":
+                  return (
+                    <OutboxRow
+                      message={item.message}
+                      retry={() => retryMessage(item.message)}
+                      dismiss={() => dismiss(item.message.id)}
+                    />
+                  );
+                case "message":
+                  return <MessageRow message={item.message} botName={botName} />;
+              }
+            }}
+            ListEmptyComponent={
+              history.isPending ? (
+                <Pending />
+              ) : !history.isError ? (
+                <Body tone="muted">{t("bot.emptyMessages")}</Body>
+              ) : undefined
+            }
+            ListFooterComponent={
+              history.isError && !history.isFetchNextPageError ? (
+                <LoadError retry={history.refetch} />
+              ) : history.hasNextPage ? (
+                <Action
+                  kind="secondary"
+                  label={t(
+                    history.isFetchNextPageError
+                      ? "mobile.retry"
+                      : history.isFetchingNextPage
+                        ? "bot.loadingOlder"
+                        : "bot.loadOlder",
+                  )}
+                  disabled={history.isFetching}
+                  onPress={() => void history.fetchNextPage()}
+                />
+              ) : undefined
+            }
+          />
+          <BotComposer canDispatch={canDispatch} send={queueMessage} />
+        </SafeAreaView>
+      </KeyboardAvoidingView>
+    </View>
+  );
+}
+
+function MessageRow({ message, botName }: { message: BotMessage; botName: string }) {
+  const t = useCopy();
+  const theme = useTheme();
+  if (message.kind === "run_card" && message.runId) {
+    return <BotRunCard runId={message.runId} title={message.content} />;
+  }
+  if (message.kind === "approval_card" && message.approvalId) {
+    return <BotApprovalCard botId={message.botId} approvalId={message.approvalId} />;
+  }
+  const sent = message.role === "user";
+  return (
+    <View
+      style={[
+        styles.message,
+        sent && {
+          alignSelf: "flex-end",
+          backgroundColor: theme.panel,
+          borderColor: theme.line,
+          borderWidth: StyleSheet.hairlineWidth,
+        },
+      ]}
+    >
+      <Body tone="muted">
+        {sent ? t("bot.you") : message.role === "assistant" ? botName : t("bot.system")}
+      </Body>
+      {!!message.content && <Body>{message.content}</Body>}
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  fill: { flex: 1 },
+  history: { gap: 12, padding: 16, width: "100%", maxWidth: 720, alignSelf: "center" },
+  group: { gap: 8 },
+  message: {
+    alignSelf: "flex-start",
+    maxWidth: "92%",
+    borderRadius: 12,
+    gap: 3,
+    paddingHorizontal: 11,
+    paddingVertical: 8,
+  },
+});

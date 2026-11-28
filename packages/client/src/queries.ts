@@ -12,6 +12,15 @@ export const keys = {
   root,
   workspaces: [...root, "workspaces"] as const,
   workspace,
+  bots: (ws: string) => [...workspace(ws), "bots"] as const,
+  bot: (ws: string, botId: string) => [...workspace(ws), "bots", botId] as const,
+  botActivity: (ws: string) => [...workspace(ws), "bot-activity"] as const,
+  botMessages: (ws: string, botId: string, before?: string) =>
+    [...workspace(ws), "bots", botId, "messages", before ?? null] as const,
+  botApprovals: (ws: string, botId: string) =>
+    [...workspace(ws), "bots", botId, "approvals"] as const,
+  approval: (ws: string, approvalId: string) => [...workspace(ws), "approval", approvalId] as const,
+  approvalRules: (ws: string) => [...workspace(ws), "approval-rules"] as const,
   runners: (ws: string) => [...workspace(ws), "runners"] as const,
   projects: (ws: string) => [...workspace(ws), "projects"] as const,
   bindings: (ws: string, projectId: string) =>
@@ -30,6 +39,41 @@ export function queries(rpc: KipivoRpc, queryClient: QueryClient) {
       queryOptions({
         queryKey: keys.workspaces,
         queryFn: ({ signal }) => rpc.workspaces.list({}, { signal }),
+      }),
+    bots: (workspaceId: string) =>
+      queryOptions({
+        queryKey: keys.bots(workspaceId),
+        queryFn: ({ signal }) => rpc.bots.list({ workspaceId }, { signal }),
+      }),
+    bot: (workspaceId: string, botId: string) =>
+      queryOptions({
+        queryKey: keys.bot(workspaceId, botId),
+        queryFn: ({ signal }) => rpc.bots.get({ botId }, { signal }),
+      }),
+    botActivity: (workspaceId: string) =>
+      queryOptions({
+        queryKey: keys.botActivity(workspaceId),
+        queryFn: ({ signal }) => rpc.bots.activity({ workspaceId }, { signal }),
+      }),
+    botMessages: (workspaceId: string, botId: string, before?: string) =>
+      queryOptions({
+        queryKey: keys.botMessages(workspaceId, botId, before),
+        queryFn: ({ signal }) => rpc.messages.list({ botId, before }, { signal }),
+      }),
+    botApprovals: (workspaceId: string, botId: string) =>
+      queryOptions({
+        queryKey: keys.botApprovals(workspaceId, botId),
+        queryFn: ({ signal }) => rpc.approvals.list({ botId }, { signal }),
+      }),
+    approval: (workspaceId: string, approvalId: string) =>
+      queryOptions({
+        queryKey: keys.approval(workspaceId, approvalId),
+        queryFn: ({ signal }) => rpc.approvals.get({ approvalId }, { signal }),
+      }),
+    approvalRules: (workspaceId: string) =>
+      queryOptions({
+        queryKey: keys.approvalRules(workspaceId),
+        queryFn: ({ signal }) => rpc.approvalRules.list({ workspaceId }, { signal }),
       }),
     runners: (workspaceId: string) =>
       queryOptions({

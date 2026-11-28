@@ -9,7 +9,13 @@ impl AgentExecutor for MockExecutor {
         "mock"
     }
 
-    fn run(&self, task: Task, events: Events, cancel: CancellationToken) -> Execution {
+    fn run(
+        &self,
+        task: Task,
+        events: Events,
+        _permissions: super::PermissionPort,
+        cancel: CancellationToken,
+    ) -> Execution {
         Box::pin(async move {
             let (path, body, summary) = match task.feedback {
                 Some(feedback) => ("kipivo-feedback.txt", feedback, "Applied review feedback"),

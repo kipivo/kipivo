@@ -6,7 +6,7 @@ import { authPath, createAuth, type AuthOptions } from "./auth";
 import type { Db } from "./db";
 import { mountDesktopAuth } from "./desktop-auth";
 import { mountDevicePage } from "./device-page";
-import { createRunPush } from "./push";
+import { createApprovalPush, createRunPush } from "./push";
 import { Realtime } from "./realtime";
 import { authenticateUser, createRpcHandler } from "./rpc";
 import { RunnerGateway } from "./runner-gateway";
@@ -43,6 +43,7 @@ export async function createControlPlane(options: ServerOptions) {
     realtime,
     new RunnerLeases(realtime.redis, database.name),
     createRunPush(db, options.push),
+    createApprovalPush(db, options.push),
     {
       lostGraceMs: options.lostGraceMs ?? 600_000,
       sweepMs: options.sweepMs ?? 20_000,
@@ -126,6 +127,7 @@ export async function createControlPlane(options: ServerOptions) {
 
   return {
     url: server.url,
+    botServices: { db, realtime, gateway },
     async close() {
       await gateway.stop();
       await server.stop(true);

@@ -1,0 +1,233 @@
+import { keys } from "@kipivo/client/react";
+import { actionErrorMessage, type MessageKey } from "@kipivo/i18n";
+import { useLingui } from "@lingui/react";
+import { useIsMutating, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useRouter } from "expo-router";
+import { useState } from "react";
+import { StyleSheet, View } from "react-native";
+import { useSession } from "../session";
+import { useTheme } from "../theme";
+import { Action, Badge, Body, Field, LoadError, Pending, useCopy } from "../ui";
+
+import { approvalDecision, type Approval, type ApprovalChoice, type Decision } from "./decision";
+const kindLabels = {
+  merge_diff: "approval.kind.merge_diff",
+  shell_command: "approval.kind.shell_command",
+  external_action: "approval.kind.external_action",
+  human_takeover: "approval.kind.human_takeover",
+} as const satisfies Record<Approval["kind"], MessageKey>;
+const statusTone = {
+  pending: "warning",
+  approved: "positive",
+  rejected: "muted",
+  expired: "muted",
+} as const;
+
+export function BotApprovalCard({
+  botId,
+  approvalId,
+  focused,
+  hideRunLink,
+}: {
+  botId: string;
+  approvalId: string;
+  focused?: boolean;
+  hideRunLink?: boolean;
+}) {
+  const { client, workspaceId } = useSession();
+  const t = useCopy();
+  const approval = useQuery(client.queries.approval(workspaceId, approvalId));
+  if (approval.isPending) return <Pending />;
+  if (!approval.data) {
+    return focused &&
+      approval.error &&
+      "code" in approval.error &&
+      approval.error.code === "NOT_FOUND" ? (
+      <Body tone="muted">{t("approval.unavailable")}</Body>
+    ) : (
+      <LoadError retry={approval.refetch} />
+    );
+  }
+  if (approval.data.botId !== botId || approval.data.workspaceId !== workspaceId) {
+    return <Body tone="muted">{t("approval.unavailable")}</Body>;
+  }
+  return <ApprovalCard approval={approval.data} focused={focused} hideRunLink={hideRunLink} />;
+}
+
+function ApprovalCard({
+  approval,
+  focused,
+  hideRunLink,
+}: {
+  approval: Approval;
+  focused?: boolean;
+  hideRunLink?: boolean;
+}) {
+  const { client, workspaceId } = useSession();
+  const t = useCopy();
+  const { i18n } = useLingui();
+  const theme = useTheme();
+  const router = useRouter();
+  const cache = useQueryClient();
+  const [confirming, setConfirming] = useState<ApprovalChoice>();
+  const [feedback, setFeedback] = useState("");
+  const mutationKey = [...keys.approval(workspaceId, approval.id), "decide"];
+  const busy = useIsMutating({ mutationKey, exact: true }) > 0;
+  const decision = useMutation({
+    mutationKey,
+    mutationFn: (input: Decision) =>
+      client.rpc.approvals.decide({ approvalId: approval.id, ...input }),
+    onSuccess: async (updated) => {
+      const queryKey = keys.approval(workspaceId, updated.id);
+      await cache.cancelQueries({ queryKey });
+      cache.setQueryData(queryKey, updated);
+      setConfirming(undefined);
+      setFeedback("");
+      void cache.invalidateQueries({ queryKey: keys.workspace(workspaceId) });
+    },
+    onError: () => {
+      void cache.invalidateQueries({ queryKey: keys.workspace(workspaceId) });
+    },
+  });
+  const {
+    target,
+    description,
+    headSha,
+    requiresTruncationConfirmation: truncated,
+  } = approval.payload;
+  const { runId } = approval;
+  const merge = approval.kind === "merge_diff";
+  const pending = approval.status === "pending";
+  const canApprove = !merge || !!headSha;
+
+  function startApproval() {
+    if (busy || !pending || !canApprove) return;
+    if (truncated) {
+      setConfirming("approve");
+    } else {
+      const input = approvalDecision(approval, "approve", false);
+      if (input) decision.mutate(input);
+    }
+  }
+
+  function confirm() {
+    if (busy || !confirming) return;
+    const input = approvalDecision(approval, confirming, true, feedback);
+    if (input) decision.mutate(input);
+  }
+
+  return (
+    <View
+      style={[
+        styles.card,
+        { backgroundColor: theme.panel, borderColor: focused ? theme.accent : theme.line },
+      ]}
+    >
+      <View style={styles.metadata}>
+        <Body>{t(kindLabels[approval.kind])}</Body>
+        <Badge label={t(`approval.status.${approval.status}`)} tone={statusTone[approval.status]} />
+      </View>
+      {!!description && <Body>{description}</Body>}
+      <Body tone="muted">
+        {t(`approval.target.${target.kind}`)} · {target.value}
+      </Body>
+      {!!headSha && (
+        <Body tone="muted">
+          {t("review.head")} · {headSha.slice(0, 12)}
+        </Body>
+      )}
+      {pending && approval.expiresAt && (
+        <Body tone="muted">
+          {t("approval.expires")} · {new Date(approval.expiresAt).toLocaleString(i18n.locale)}
+        </Body>
+      )}
+      {runId && !hideRunLink && (
+        <Action
+          kind="secondary"
+          label={t("bot.reviewRun")}
+          onPress={() => router.push({ pathname: "/runs/[runId]", params: { runId, workspaceId } })}
+        />
+      )}
+      {pending && (
+        <View style={[styles.controls, { borderColor: theme.line }]}>
+          {truncated && confirming !== "reject" && <Body>{t("review.truncatedBody")}</Body>}
+          {confirming ? (
+            <>
+              {confirming === "reject" ? (
+                <Field
+                  label={t("approval.feedback")}
+                  maxLength={32_000}
+                  multiline
+                  value={feedback}
+                  onChangeText={setFeedback}
+                />
+              ) : confirming === "allow" ? (
+                <Body>{t("approval.allowHint")}</Body>
+              ) : null}
+              <View style={styles.actions}>
+                <Action
+                  kind="secondary"
+                  label={t("approval.cancel")}
+                  disabled={busy}
+                  onPress={() => {
+                    setConfirming(undefined);
+                    decision.reset();
+                  }}
+                />
+                <Action
+                  label={t(
+                    confirming === "reject"
+                      ? "approval.confirmReject"
+                      : confirming === "allow"
+                        ? "approval.confirmAllow"
+                        : "review.confirm",
+                  )}
+                  disabled={busy}
+                  onPress={confirm}
+                />
+              </View>
+            </>
+          ) : (
+            <View style={styles.actions}>
+              <Action
+                label={t(merge ? "review.approve" : "approval.approve")}
+                disabled={busy || !canApprove}
+                onPress={startApproval}
+              />
+              <Action
+                kind="secondary"
+                label={t(merge ? "review.reject" : "approval.reject")}
+                disabled={busy}
+                onPress={() => setConfirming("reject")}
+              />
+              <Action
+                kind="secondary"
+                label={t("approval.allow")}
+                disabled={busy || !canApprove}
+                onPress={() => setConfirming("allow")}
+              />
+            </View>
+          )}
+        </View>
+      )}
+      {decision.error && pending && (
+        <View accessibilityLiveRegion="polite">
+          <Body tone="danger">{actionErrorMessage(i18n, decision.error)}</Body>
+        </View>
+      )}
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  card: { borderWidth: 1, borderRadius: 12, padding: 12, gap: 8 },
+  metadata: {
+    flexDirection: "row",
+    flexWrap: "wrap",
+    alignItems: "center",
+    justifyContent: "space-between",
+    gap: 8,
+  },
+  controls: { gap: 8, paddingTop: 8, borderTopWidth: StyleSheet.hairlineWidth },
+  actions: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
+});

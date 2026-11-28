@@ -83,3 +83,39 @@ fn cleanup_is_a_strict_uuid_only_command() {
     invalid["run_id"] = serde_json::json!("../outside");
     assert!(serde_json::from_value::<ServerMessage>(invalid).is_err());
 }
+
+#[test]
+fn approval_decision_accepts_only_matching_wire_shape() {
+    let fixtures: Value = serde_json::from_str(FIXTURES).unwrap();
+    let decision = fixtures["approvalDecision"]["message"].clone();
+    assert!(matches!(
+        serde_json::from_value::<ServerMessage>(decision.clone()).unwrap(),
+        ServerMessage::ApprovalDecision { .. }
+    ));
+    for (field, value) in [
+        ("request_id", serde_json::json!("invalid")),
+        ("decision", serde_json::json!("allow_once")),
+        ("command", serde_json::json!("extra payload")),
+        ("path", serde_json::json!("/tmp")),
+    ] {
+        let mut invalid = decision.clone();
+        invalid[field] = value;
+        assert!(
+            serde_json::from_value::<ServerMessage>(invalid).is_err(),
+            "{field}"
+        );
+    }
+}
+
+#[test]
+fn approval_negotiation_is_opt_in_only() {
+    let fixtures: Value = serde_json::from_str(FIXTURES).unwrap();
+    for invalid in [Value::Bool(false), Value::Null] {
+        let mut hello = fixtures["approvalHello"]["message"].clone();
+        let mut welcome = fixtures["approvalWelcome"]["message"].clone();
+        hello["capabilities"]["approval_requests"] = invalid.clone();
+        welcome["approval_requests"] = invalid;
+        assert!(serde_json::from_value::<RunnerMessage>(hello).is_err());
+        assert!(serde_json::from_value::<ServerMessage>(welcome).is_err());
+    }
+}

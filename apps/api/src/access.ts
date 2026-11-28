@@ -13,7 +13,7 @@ export async function personalWorkspace(db: Db | Tx, userId: string) {
   return workspace;
 }
 
-export async function ownedWorkspace(db: Db, userId: string, workspaceId: string) {
+export async function ownedWorkspace(db: Db | Tx, userId: string, workspaceId: string) {
   const [workspace] = await db
     .select()
     .from(workspaces)
@@ -75,4 +75,16 @@ export async function ownedRunner(db: Db | Tx, userId: string, runnerId: string)
     .where(and(eq(runners.id, runnerId), eq(workspaces.ownerId, userId)));
   if (!row) throw new ORPCError("NOT_FOUND");
   return row.runner;
+}
+
+export async function runInWorkspace(
+  tx: Tx,
+  workspaceId: string,
+  runId: string,
+  skipLocked = false,
+) {
+  const [row] = await runQuery(tx)
+    .where(and(eq(runs.id, runId), eq(projects.workspaceId, workspaceId)))
+    .for("update", skipLocked ? { of: runs, skipLocked: true } : { of: runs });
+  return row;
 }

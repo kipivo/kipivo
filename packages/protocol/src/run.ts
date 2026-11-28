@@ -106,4 +106,5 @@ export const capabilities = z.strictObject({
   executors: z.array(executorName).max(64),
   max_concurrency: z.number().int().min(1).max(64),
   cleanup_push: z.literal(true).optional(),
+  approval_requests: z.literal(true).optional(),
 });

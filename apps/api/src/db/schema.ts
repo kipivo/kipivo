@@ -1,4 +1,12 @@
 import {
+  approvalEffect,
+  approvalKind as approvalKindSchema,
+  approvalMode as approvalModeSchema,
+  approvalStatus as approvalStatusSchema,
+  approvalTarget,
+  type approvalPayload,
+  botMessageKind,
+  botMessageRole,
   artifactKind,
   capabilities,
   errorCode,
@@ -19,6 +27,7 @@ import {
   text,
   timestamp,
   uuid,
+  uniqueIndex,
   type AnyPgColumn,
 } from "drizzle-orm/pg-core";
 import type { z } from "zod";
@@ -35,6 +44,16 @@ export const errors = pgEnum("run_error_code", errorCode.enum);
 export const kind = pgEnum("artifact_kind", artifactKind.enum);
 export const runnerKind = pgEnum("runner_kind", ["local", "sandbox"]);
 export const taskStatus = pgEnum("task_status", ["open", "closed"]);
+export const approvalMode = pgEnum("approval_mode", approvalModeSchema.enum);
+export const messageRole = pgEnum("message_role", botMessageRole.enum);
+export const messageKind = pgEnum("message_kind", botMessageKind.enum);
+export const approvalKind = pgEnum("approval_kind", approvalKindSchema.enum);
+export const approvalStatus = pgEnum("approval_status", approvalStatusSchema.enum);
+export const ruleTargetKind = pgEnum("approval_target_kind", approvalTarget.shape.kind.enum);
+export const ruleEffect = pgEnum("approval_rule_effect", approvalEffect.enum);
+export const dispatchSource = pgEnum("bot_dispatch_source", ["user", "external", "routine"]);
+
+type ApprovalPayload = z.infer<typeof approvalPayload>;
 
 export const workspaces = pgTable("workspaces", {
   id: id(),
@@ -112,6 +131,107 @@ export const tasks = pgTable(
   },
   (table) => [index("tasks_project_idx").on(table.projectId)],
 );
+export const bots = pgTable(
+  "bots",
+  {
+    id: id(),
+    workspaceId: uuid("workspace_id")
+      .notNull()
+      .references(() => workspaces.id),
+    name: text("name").notNull(),
+    rolePrompt: text("role_prompt").notNull(),
+    defaultProjectId: uuid("default_project_id").references(() => projects.id),
+    defaultExecutor: text("default_executor").notNull(),
+    defaultModel: text("default_model"),
+    approvalMode: approvalMode("approval_mode").notNull().default("ask"),
+    createdAt: time("created_at").notNull().defaultNow(),
+    deletedAt: time("deleted_at"),
+  },
+  (table) => [
+    index("bots_workspace_active_idx")
+      .on(table.workspaceId, table.name, table.id)
+      .where(sql`${table.deletedAt} is null`),
+    index("bots_default_project_idx").on(table.defaultProjectId),
+  ],
+);
+
+export const messages = pgTable(
+  "messages",
+  {
+    id: id(),
+    botId: uuid("bot_id")
+      .notNull()
+      .references(() => bots.id),
+    role: messageRole("role").notNull(),
+    kind: messageKind("kind").notNull(),
+    content: text("content").notNull(),
+    runId: uuid("run_id").references((): AnyPgColumn => runs.id),
+    projectId: uuid("project_id").references(() => projects.id),
+    approvalId: uuid("approval_id").references(() => approvals.id),
+    createdAt: time("created_at").notNull().defaultNow(),
+  },
+  (table) => [
+    index("messages_bot_idx").on(table.botId, table.id),
+    index("messages_run_idx").on(table.runId),
+    index("messages_project_idx").on(table.projectId),
+    index("messages_approval_idx").on(table.approvalId),
+  ],
+);
+
+export const approvals = pgTable(
+  "approvals",
+  {
+    id: id(),
+    workspaceId: uuid("workspace_id")
+      .notNull()
+      .references(() => workspaces.id),
+    botId: uuid("bot_id")
+      .notNull()
+      .references(() => bots.id),
+    runId: uuid("run_id").references((): AnyPgColumn => runs.id),
+    kind: approvalKind("kind").notNull(),
+    payload: jsonb("payload").$type<ApprovalPayload>().notNull(),
+    status: approvalStatus("status").notNull().default("pending"),
+    requestId: uuid("request_id"),
+    expiresAt: time("expires_at"),
+    decidedBy: uuid("decided_by").references(() => user.id),
+    decidedAt: time("decided_at"),
+  },
+  (table) => [
+    index("approvals_bot_idx").on(table.botId, table.id),
+    index("approvals_run_idx").on(table.runId, table.id),
+    index("approvals_workspace_pending_idx")
+      .on(table.workspaceId, table.id)
+      .where(sql`${table.status} = 'pending'`),
+    index("approvals_expiry_idx")
+      .on(table.expiresAt, table.id)
+      .where(sql`${table.status} = 'pending' and ${table.expiresAt} is not null`),
+    uniqueIndex("approvals_request_idx").on(table.runId, table.requestId),
+  ],
+);
+
+export const approvalRules = pgTable(
+  "approval_rules",
+  {
+    id: id(),
+    workspaceId: uuid("workspace_id")
+      .notNull()
+      .references(() => workspaces.id),
+    targetKind: ruleTargetKind("target_kind").notNull(),
+    targetValue: text("target_value").notNull(),
+    targetKey: text("target_key").notNull(),
+    effect: ruleEffect("effect").notNull(),
+  },
+  (table) => [
+    uniqueIndex("approval_rules_target_idx").on(
+      table.workspaceId,
+      table.targetKind,
+      table.targetKey,
+      table.effect,
+    ),
+  ],
+);
+
 export const runs = pgTable(
   "runs",
   {
@@ -119,6 +239,9 @@ export const runs = pgTable(
     taskId: uuid("task_id")
       .notNull()
       .references(() => tasks.id),
+    botId: uuid("bot_id").references(() => bots.id),
+    messageId: uuid("message_id").references(() => messages.id),
+    dispatchSource: dispatchSource("dispatch_source"),
     parentRunId: uuid("parent_run_id").references((): AnyPgColumn => runs.id),
     runnerId: uuid("runner_id").references(() => runners.id),
     executor: text("executor").notNull(),
@@ -139,6 +262,8 @@ export const runs = pgTable(
   },
   (table) => [
     index("runs_task_idx").on(table.taskId, table.createdAt),
+    index("runs_bot_idx").on(table.botId, table.status),
+    index("runs_message_idx").on(table.messageId),
     index("runs_parent_idx").on(table.parentRunId),
     index("runs_runner_status_idx").on(table.runnerId, table.status),
     index("runs_queue_idx").on(table.status, table.createdAt),

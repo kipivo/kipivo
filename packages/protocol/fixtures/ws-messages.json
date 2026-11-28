@@ -42,6 +42,52 @@
       "error_code": "protocol_incompatible"
     }
   },
+  "approvalHello": {
+    "direction": "runner",
+    "message": {
+      "type": "hello",
+      "protocol_version": 1,
+      "runner_version": "0.1.0",
+      "capabilities": {
+        "executors": ["mock"],
+        "max_concurrency": 1,
+        "cleanup_push": true,
+        "approval_requests": true
+      },
+      "active_runs": []
+    }
+  },
+  "approvalWelcome": {
+    "direction": "server",
+    "message": {
+      "type": "welcome",
+      "ok": true,
+      "protocol_version": 1,
+      "resume": [],
+      "cleanup_run_ids": [],
+      "approval_requests": true
+    }
+  },
+  "approvalRequest": {
+    "direction": "runner",
+    "message": {
+      "type": "run.approval_request",
+      "run_id": "018f47ca-d1b0-7ec0-81a2-111111111111",
+      "request_id": "018f47ca-d1b0-7ec0-81a2-444444444444",
+      "kind": "shell_command",
+      "target": { "kind": "command", "value": "git status" },
+      "description": "Inspect the working tree"
+    }
+  },
+  "approvalDecision": {
+    "direction": "server",
+    "message": {
+      "type": "run.approval_decision",
+      "run_id": "018f47ca-d1b0-7ec0-81a2-111111111111",
+      "request_id": "018f47ca-d1b0-7ec0-81a2-444444444444",
+      "decision": "approve"
+    }
+  },
   "start": {
     "direction": "server",
     "message": {

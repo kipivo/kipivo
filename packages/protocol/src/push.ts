@@ -9,3 +9,9 @@ export const expoPushToken = z
   .regex(/^(?:Expo|Exponent)PushToken\[[\w-]+\]$/);
 export const runPushChannel = "run-updates";
 export const runPushData = z.object({ task_id: id, run_id: id });
+export const approvalPushData = z.strictObject({
+  type: z.literal("approval.requested"),
+  workspaceId: id,
+  botId: id,
+  approvalId: id,
+});

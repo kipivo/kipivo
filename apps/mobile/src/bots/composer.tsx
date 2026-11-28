@@ -1,0 +1,108 @@
+import { actionErrorMessage } from "@kipivo/i18n";
+import { prompt } from "@kipivo/protocol";
+import { useLingui } from "@lingui/react";
+import { useState } from "react";
+import { StyleSheet, TextInput, View } from "react-native";
+import { useTheme } from "../theme";
+import { Action, Body, useCopy } from "../ui";
+
+export type OutboxMessage = {
+  id: number;
+  content: string;
+  dispatch: boolean;
+  error?: { cause: unknown };
+};
+
+export function BotComposer({
+  canDispatch,
+  send,
+}: {
+  canDispatch: boolean;
+  send: (content: string, dispatch: boolean) => void;
+}) {
+  const t = useCopy();
+  const theme = useTheme();
+  const [draft, setDraft] = useState("");
+  const disabled = !draft.trim();
+
+  function submit(dispatch: boolean) {
+    const result = prompt.safeParse(draft);
+    if (!result.success) return;
+    setDraft("");
+    send(result.data, dispatch);
+  }
+
+  return (
+    <View style={[styles.composer, { backgroundColor: theme.panel, borderColor: theme.line }]}>
+      <View style={styles.inner}>
+        <TextInput
+          accessibilityLabel={t("bot.messagePlaceholder")}
+          placeholder={t("bot.messagePlaceholder")}
+          placeholderTextColor={theme.muted}
+          selectionColor={theme.accent}
+          multiline
+          textAlignVertical="top"
+          maxLength={32_000}
+          value={draft}
+          onChangeText={setDraft}
+          style={[styles.input, { color: theme.ink }]}
+        />
+        <View style={styles.actions}>
+          {canDispatch && (
+            <Action
+              label={t("bot.send")}
+              kind="secondary"
+              disabled={disabled}
+              onPress={() => submit(false)}
+            />
+          )}
+          <Action
+            label={t(canDispatch ? "bot.sendAndRun" : "bot.send")}
+            disabled={disabled}
+            onPress={() => submit(canDispatch)}
+          />
+        </View>
+      </View>
+    </View>
+  );
+}
+
+export function OutboxRow({
+  message,
+  retry,
+  dismiss,
+}: {
+  message: OutboxMessage;
+  retry: () => void;
+  dismiss: () => void;
+}) {
+  const t = useCopy();
+  const { i18n } = useLingui();
+  return (
+    <View style={styles.outbox}>
+      <Body>{message.content}</Body>
+      {message.error ? (
+        <>
+          <View accessibilityLiveRegion="polite">
+            <Body tone="danger">{t("bot.sendFailed")}</Body>
+            <Body tone="muted">{actionErrorMessage(i18n, message.error.cause)}</Body>
+          </View>
+          <View style={styles.actions}>
+            <Action kind="secondary" label={t("mobile.dismiss")} onPress={dismiss} />
+            <Action kind="secondary" label={t("mobile.retry")} onPress={retry} />
+          </View>
+        </>
+      ) : (
+        <Body tone="muted">{t("bot.sending")}</Body>
+      )}
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  composer: { borderTopWidth: StyleSheet.hairlineWidth, paddingHorizontal: 16, paddingVertical: 8 },
+  inner: { maxWidth: 720, alignSelf: "center", width: "100%", gap: 6 },
+  input: { minHeight: 48, maxHeight: 136, padding: 8, fontSize: 16 },
+  actions: { flexDirection: "row", flexWrap: "wrap", justifyContent: "flex-end", gap: 8 },
+  outbox: { gap: 5, paddingHorizontal: 4 },
+});

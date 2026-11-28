@@ -1,6 +1,7 @@
-use std::{collections::HashMap, path::Path, time::Duration};
+use std::{collections::HashSet, path::Path, time::Duration};
 
 use anyhow::{Context, Result, bail, ensure};
+use futures_util::{StreamExt, stream::FuturesUnordered};
 use serde_json::{Value, json};
 use tokio::{
     io::{AsyncBufReadExt, AsyncRead, AsyncReadExt, AsyncWrite, AsyncWriteExt, BufReader},
@@ -8,11 +9,17 @@ use tokio::{
 };
 use tokio_util::sync::CancellationToken;
 
-use super::{AgentExecutor, Execution, Task, field, file, text, tool};
-use crate::{job::RUN_TIMEOUT, process, spool::Events};
+use super::{AgentExecutor, Execution, PermissionPort, Task, acp_permission::permission, field};
+use crate::{job::RUN_TIMEOUT, process, spool::Events, wire::ApprovalDecision};
+
+#[path = "acp_progress.rs"]
+mod progress;
+use progress::Progress;
 
 const PROTOCOL_VERSION: u64 = 1;
 const MAX_FRAME: usize = 1024 * 1024;
+const MAX_PENDING_PERMISSIONS: usize = 32;
+const CANCEL_REPLY_GRACE: Duration = Duration::from_millis(100);
 const PROBE_TIMEOUT: Duration = Duration::from_secs(5);
 
 #[derive(Clone, Copy)]
@@ -52,6 +59,7 @@ impl Adapter {
         process::run_stdio(
             self.command(&cwd),
             PROBE_TIMEOUT,
+            Duration::ZERO,
             &CancellationToken::new(),
             async |input, output| Rpc::new(input, output).initialize().await,
         )
@@ -65,12 +73,26 @@ impl AgentExecutor for Adapter {
         self.name
     }
 
-    fn run(&self, task: Task, events: Events, cancel: CancellationToken) -> Execution {
+    fn run(
+        &self,
+        task: Task,
+        events: Events,
+        permissions: PermissionPort,
+        cancel: CancellationToken,
+    ) -> Execution {
         let command = self.command(&task.cwd);
         Box::pin(async move {
-            process::run_stdio(command, RUN_TIMEOUT, &cancel, async |input, output| {
-                Rpc::new(input, output).execute(task, events).await
-            })
+            process::run_stdio(
+                command,
+                RUN_TIMEOUT,
+                CANCEL_REPLY_GRACE,
+                &cancel,
+                async |input, output| {
+                    Rpc::new(input, output)
+                        .execute(task, events, permissions)
+                        .await
+                },
+            )
             .await
         })
     }
@@ -81,6 +103,7 @@ struct Rpc<Input, Output> {
     output: BufReader<Output>,
     next_id: u32,
     session_id: Option<String>,
+    permissions: Option<PermissionPort>,
 }
 
 impl<Input: AsyncWrite + Unpin, Output: AsyncRead + Unpin> Rpc<Input, Output> {
@@ -90,6 +113,7 @@ impl<Input: AsyncWrite + Unpin, Output: AsyncRead + Unpin> Rpc<Input, Output> {
             output: BufReader::new(output),
             next_id: 0,
             session_id: None,
+            permissions: None,
         }
     }
 
@@ -113,23 +137,73 @@ impl<Input: AsyncWrite + Unpin, Output: AsyncRead + Unpin> Rpc<Input, Output> {
         self.send(json!({"jsonrpc":"2.0", "id":id, "method":method, "params":params}))
             .await?;
         let mut frame = Vec::new();
+        let mut pending = FuturesUnordered::new();
+        let mut pending_ids = HashSet::new();
+        let permissions = self
+            .permissions
+            .clone()
+            .filter(|_| method == "session/prompt");
         loop {
-            frame.clear();
-            let read = (&mut self.output)
-                .take(MAX_FRAME as u64 + 1)
-                .read_until(b'\n', &mut frame)
-                .await?;
+            let remaining = MAX_FRAME + 1 - frame.len();
+            let mut bounded = (&mut self.output).take(remaining as u64);
+            let read = tokio::select! {
+                biased;
+                _ = cancelled(permissions.as_ref()) => {
+                    drop(pending);
+                    for id in pending_ids {
+                        self.respond_permission(id, None).await?;
+                    }
+                    bail!("ACP prompt cancelled");
+                }
+                Some((id, option)) = pending.next(), if !pending.is_empty() => {
+                    pending_ids.remove(&id);
+                    let option: Option<String> = option;
+                    let option = option.filter(|_| {
+                        permissions.as_ref().is_some_and(|port| !port.is_cancelled())
+                    });
+                    self.respond_permission(id, option).await?;
+                    continue;
+                }
+                read = bounded.read_until(b'\n', &mut frame) => read?,
+            };
             ensure!(read > 0, "ACP agent closed stdout during {method}");
             ensure!(
-                read <= MAX_FRAME && frame.ends_with(b"\n"),
+                frame.len() <= MAX_FRAME && frame.ends_with(b"\n"),
                 "ACP frame is oversized or unterminated"
             );
             let message: Value =
                 serde_json::from_slice(&frame).context("invalid ACP JSON frame")?;
+            frame.clear();
             ensure!(message["jsonrpc"] == "2.0", "invalid ACP JSON-RPC version");
             if let Some(incoming_method) = message["method"].as_str() {
                 if let Some(incoming_id) = message.get("id") {
-                    self.respond(incoming_method, incoming_id.clone()).await?;
+                    ensure!(valid_rpc_id(incoming_id), "invalid ACP request id");
+                    ensure!(
+                        !pending_ids.contains(incoming_id),
+                        "duplicate pending ACP request id"
+                    );
+                    if incoming_method == "session/request_permission" {
+                        let params = &message["params"];
+                        if let Some(port) = permissions.clone()
+                            && params["sessionId"]
+                                .as_str()
+                                .is_some_and(|id| self.session_id.as_deref() == Some(id))
+                            && pending_ids.len() < MAX_PENDING_PERMISSIONS
+                            && let Some((request, option)) = permission(params)
+                        {
+                            let id = incoming_id.clone();
+                            pending_ids.insert(id.clone());
+                            pending.push(async move {
+                                let allowed =
+                                    port.decide(request).await == ApprovalDecision::Approve;
+                                (id, allowed.then_some(option))
+                            });
+                        } else {
+                            self.respond_permission(incoming_id.clone(), None).await?;
+                        }
+                    } else {
+                        self.send(json!({"jsonrpc":"2.0", "id":incoming_id, "error":{"code":-32601,"message":"Method not found"}})).await?;
+                    }
                 } else if incoming_method == "session/update"
                     && self
                         .session_id
@@ -158,18 +232,13 @@ impl<Input: AsyncWrite + Unpin, Output: AsyncRead + Unpin> Rpc<Input, Output> {
         }
     }
 
-    async fn respond(&mut self, method: &str, id: Value) -> Result<()> {
-        // The Agent owns tools in this worktree. The Runner grants no extra permissions
-        // and advertises no filesystem, terminal, or MCP services on the client side.
-        let response = match method {
-            "session/request_permission" => {
-                json!({"jsonrpc":"2.0", "id":id, "result":{"outcome":{"outcome":"cancelled"}}})
-            }
-            _ => {
-                json!({"jsonrpc":"2.0", "id":id, "error":{"code":-32601,"message":"Method not found"}})
-            }
+    async fn respond_permission(&mut self, id: Value, option_id: Option<String>) -> Result<()> {
+        let outcome = match option_id {
+            Some(option_id) => json!({"outcome":"selected", "optionId":option_id}),
+            None => json!({"outcome":"cancelled"}),
         };
-        self.send(response).await
+        self.send(json!({"jsonrpc":"2.0", "id":id, "result":{"outcome":outcome}}))
+            .await
     }
 
     async fn initialize(&mut self) -> Result<()> {
@@ -191,7 +260,13 @@ impl<Input: AsyncWrite + Unpin, Output: AsyncRead + Unpin> Rpc<Input, Output> {
         Ok(())
     }
 
-    async fn execute(mut self, mut task: Task, events: Events) -> Result<String> {
+    async fn execute(
+        mut self,
+        mut task: Task,
+        events: Events,
+        permissions: PermissionPort,
+    ) -> Result<String> {
+        self.permissions = Some(permissions);
         self.initialize().await?;
         let cwd = task
             .cwd
@@ -238,12 +313,7 @@ impl<Input: AsyncWrite + Unpin, Output: AsyncRead + Unpin> Rpc<Input, Output> {
                 }
             }
         }
-        let mut progress = Progress {
-            root: task.cwd.clone(),
-            events,
-            tools: HashMap::new(),
-            summary: String::new(),
-        };
+        let mut progress = Progress::new(task.cwd.clone(), events);
         let result = self.request("session/prompt", json!({"sessionId":session_id, "prompt":[{"type":"text", "text":task.take_prompt()}]}), Some(&mut progress)).await?;
         let stop = result["stopReason"]
             .as_str()
@@ -261,168 +331,19 @@ impl<Input: AsyncWrite + Unpin, Output: AsyncRead + Unpin> Rpc<Input, Output> {
     }
 }
 
-struct Progress {
-    root: std::path::PathBuf,
-    events: Events,
-    tools: HashMap<String, ToolProgress>,
-    summary: String,
-}
-
-#[derive(Default)]
-struct ToolProgress {
-    kind: Option<String>,
-    title: Option<String>,
-    changes: Vec<(String, &'static str)>,
-    completed: bool,
-}
-
-impl Progress {
-    fn update(&mut self, update: &Value) -> Result<()> {
-        match update["sessionUpdate"].as_str() {
-            Some(kind @ ("agent_message_chunk" | "agent_thought_chunk"))
-                if update["content"]["type"] == "text" =>
-            {
-                if let Some(chunk) = update["content"]["text"].as_str() {
-                    let thought = kind == "agent_thought_chunk";
-                    text(&self.events, thought, chunk)?;
-                    if !thought {
-                        let remaining = 16 * 1024 - self.summary.len();
-                        self.summary.push_str(&field(chunk, remaining));
-                    }
-                }
-            }
-            Some("tool_call" | "tool_call_update") => self.tool_update(update)?,
-            _ => {}
-        }
-        Ok(())
+async fn cancelled(permissions: Option<&PermissionPort>) {
+    match permissions {
+        Some(port) => port.cancelled().await,
+        None => std::future::pending().await,
     }
+}
 
-    fn tool_update(&mut self, update: &Value) -> Result<()> {
-        let Some(id) = update["toolCallId"]
+fn valid_rpc_id(id: &Value) -> bool {
+    id.is_i64()
+        || id.is_u64()
+        || id
             .as_str()
-            .filter(|id| !id.is_empty() && id.len() <= 512)
-        else {
-            return Ok(());
-        };
-        let status = update["status"].as_str();
-        let detail = update["content"].as_array().and_then(|items| {
-            items.iter().find_map(|item| {
-                (item["type"] == "content" && item["content"]["type"] == "text")
-                    .then(|| item["content"]["text"].as_str())
-                    .flatten()
-            })
-        });
-        let is_new = !self.tools.contains_key(id);
-        ensure!(
-            !is_new || self.tools.len() < 4_096,
-            "ACP tool call limit exceeded"
-        );
-        let state = self.tools.entry(id.into()).or_default();
-        if state.completed {
-            return Ok(());
-        }
-        if let Some(kind) = update["kind"].as_str() {
-            state.kind = Some(field(kind, 64));
-        }
-        if let Some(title) = update["title"].as_str() {
-            state.title = Some(field(title, 2048));
-        }
-        let finished = matches!(status, Some("completed" | "failed"));
-        if is_new {
-            tool(
-                &self.events,
-                false,
-                id,
-                state.title.as_deref(),
-                status.filter(|_| !finished),
-                detail.filter(|_| !finished),
-            )?;
-        }
-        let changes = reported_changes(update, &self.root, state.kind.as_deref());
-        for (path, operation) in changes {
-            if let Some(existing) = state
-                .changes
-                .iter_mut()
-                .find(|(existing, _)| *existing == path)
-            {
-                existing.1 = operation;
-            } else if state.changes.len() < 256 {
-                state.changes.push((path, operation));
-            }
-        }
-        if finished {
-            tool(
-                &self.events,
-                true,
-                id,
-                state.title.as_deref(),
-                status,
-                detail,
-            )?;
-            if status == Some("completed") {
-                for (path, operation) in &state.changes {
-                    file(&self.events, path, Some(operation))?;
-                }
-            }
-            *state = ToolProgress {
-                completed: true,
-                ..ToolProgress::default()
-            };
-        }
-        Ok(())
-    }
-}
-
-fn reported_changes(
-    update: &Value,
-    root: &Path,
-    kind: Option<&str>,
-) -> Vec<(String, &'static str)> {
-    fn path_under_root(value: &Value, root: &Path) -> Option<String> {
-        let path = Path::new(value.as_str()?).strip_prefix(root).ok()?;
-        if path.as_os_str().is_empty()
-            || !path
-                .components()
-                .all(|part| matches!(part, std::path::Component::Normal(_)))
-        {
-            return None;
-        }
-        Some(field(path.to_str()?, 4096))
-    }
-    let diffs = update["content"]
-        .as_array()
-        .into_iter()
-        .flatten()
-        .filter_map(|item| {
-            if item["type"] != "diff" {
-                return None;
-            }
-            let operation = match (item["oldText"].is_string(), item["newText"].is_string()) {
-                (true, true) => "modified",
-                (true, false) => "deleted",
-                (false, true) => "created",
-                _ => return None,
-            };
-            Some((path_under_root(&item["path"], root)?, operation))
-        })
-        .take(256)
-        .collect::<Vec<_>>();
-    if !diffs.is_empty() {
-        return diffs;
-    }
-    let operation = match kind {
-        Some("edit") => "modified",
-        Some("delete") => "deleted",
-        Some("move") => "moved",
-        _ => return vec![],
-    };
-    update["locations"]
-        .as_array()
-        .into_iter()
-        .flatten()
-        .filter_map(|item| Some((path_under_root(&item["path"], root)?, operation)))
-        .take(256)
-        .collect()
+            .is_some_and(|id| !id.is_empty() && id.len() <= 512)
 }
 
 #[cfg(test)]

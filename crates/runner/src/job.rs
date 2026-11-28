@@ -4,6 +4,7 @@ use serde_json::json;
 use std::{collections::BTreeMap, sync::Arc, time::Duration};
 use tokio_util::sync::CancellationToken;
 
+use crate::approvals::PermissionPort;
 use crate::executor::{AgentExecutor, Task};
 use crate::git::Checkout;
 use crate::process::{self, ProcessError};
@@ -108,36 +109,36 @@ pub(crate) struct Job {
     pub(crate) task: Task,
     pub(crate) executor: Arc<dyn AgentExecutor>,
     pub(crate) events: Events,
+    pub(crate) permissions: PermissionPort,
 }
 
 impl Job {
     pub(crate) async fn run(self, cancel: CancellationToken) -> Outcome {
-        tokio::select! {
-            biased;
-            _ = cancel.cancelled() => Outcome::Cancelled,
-            result = tokio::time::timeout(RUN_TIMEOUT, self.execute(cancel.clone())) => match result {
-                Ok(Ok(outcome)) => outcome,
-                Ok(Err(error)) => Outcome::failed(ExecutionError::ExecutorFailed, format!("{error:#}")),
-                Err(_) => Outcome::failed(ExecutionError::Timeout, "Run timed out".into()),
-            }
+        match tokio::time::timeout(RUN_TIMEOUT, self.execute(cancel)).await {
+            Ok(Ok(outcome)) => outcome,
+            Ok(Err(error)) => Outcome::failed(ExecutionError::ExecutorFailed, format!("{error:#}")),
+            Err(_) => Outcome::failed(ExecutionError::Timeout, "Run timed out".into()),
         }
     }
 
     async fn execute(self, cancel: CancellationToken) -> Result<Outcome> {
-        // The base is a trusted default-branch commit even when a child starts at the parent's head.
-        let config = self.checkout.checks_config(&self.base_sha).await?;
-        let checks: Checks = toml::from_str(&config).context("invalid .kipivo.toml")?;
-        anyhow::ensure!(checks.checks.len() <= 32, "too many checks (maximum 32)");
-        self.checkout
-            .add(&self.base_sha, self.parent.as_deref())
-            .await?;
+        let checks = tokio::select! {
+            biased;
+            _ = cancel.cancelled() => return Ok(Outcome::Cancelled),
+            checks = self.prepare() => checks?,
+        };
         self.events.emit(
             "executor.started",
             json!({"executor": self.executor.name()}),
         )?;
         let summary = match self
             .executor
-            .run(self.task, self.events.clone(), cancel.clone())
+            .run(
+                self.task,
+                self.events.clone(),
+                self.permissions,
+                cancel.clone(),
+            )
             .await
         {
             Ok(summary) => bounded(summary, 16 * 1024).0,
@@ -150,15 +151,39 @@ impl Job {
             Err(ProcessError::Cancelled) => return Ok(Outcome::Cancelled),
             Err(ProcessError::Io(error)) => return Err(error),
         };
-        self.events
-            .emit("executor.completed", json!({"summary": summary}))?;
-        let head = self.checkout.snapshot(&summary).await?;
+        tokio::select! {
+            biased;
+            _ = cancel.cancelled() => Ok(Outcome::Cancelled),
+            result = Self::finalize(&self.checkout, &self.events, summary, checks, &cancel) => result,
+        }
+    }
+
+    async fn prepare(&self) -> Result<Checks> {
+        // The base is a trusted default-branch commit even when a child starts at the parent's head.
+        let config = self.checkout.checks_config(&self.base_sha).await?;
+        let checks: Checks = toml::from_str(&config).context("invalid .kipivo.toml")?;
+        anyhow::ensure!(checks.checks.len() <= 32, "too many checks (maximum 32)");
+        self.checkout
+            .add(&self.base_sha, self.parent.as_deref())
+            .await?;
+        Ok(checks)
+    }
+
+    async fn finalize(
+        checkout: &Checkout,
+        events: &Events,
+        summary: String,
+        checks: Checks,
+        cancel: &CancellationToken,
+    ) -> Result<Outcome> {
+        events.emit("executor.completed", json!({"summary": summary}))?;
+        let head = checkout.snapshot(&summary).await?;
         let mut results = Vec::new();
         for (name, script) in checks.checks {
-            self.events.emit("check.started", json!({"name": name}))?;
-            let mut command = process::command("/bin/sh", &self.checkout.worktree);
+            events.emit("check.started", json!({"name": name}))?;
+            let mut command = process::command("/bin/sh", &checkout.worktree);
             command.args(["-c", &script]);
-            let result = match process::run(command, None, CHECK_OUTPUT, CHECK_TIMEOUT, &cancel)
+            let result = match process::run(command, None, CHECK_OUTPUT, CHECK_TIMEOUT, cancel)
                 .await
             {
                 Ok(output) => {
@@ -172,13 +197,13 @@ impl Job {
                     json!({"name": name, "status": "failed", "message": error.to_string()})
                 }
             };
-            self.events.emit(
+            events.emit(
                 "check.completed",
                 json!({"name": name, "status": result["status"]}),
             )?;
             results.push(result);
         }
-        let diff = self.checkout.diff(&head).await?;
+        let diff = checkout.diff(&head).await?;
         let (content, truncated) = bounded(diff.stdout, MAX_ARTIFACT_BYTES);
         let checks = serde_json::to_string(&results)?;
         anyhow::ensure!(

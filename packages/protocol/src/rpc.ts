@@ -1,5 +1,15 @@
 import { oc } from "@orpc/contract";
 import { z } from "zod";
+import {
+  approval,
+  approvalEffect,
+  approvalRule,
+  approvalTarget,
+  bot,
+  botActivity,
+  botFields,
+  botMessage,
+} from "./bot";
 import { expoPushToken, pushPlatform } from "./push";
 import {
   artifactKind,
@@ -32,6 +42,8 @@ const workspaceId = z.object({ workspaceId: id });
 const projectId = z.object({ projectId: id });
 const taskId = z.object({ taskId: id });
 const runId = z.object({ runId: id });
+const botId = z.strictObject({ botId: id });
+const approvalId = z.strictObject({ approvalId: id });
 const time = z.iso.datetime();
 const workspace = z.object({ id, name: label });
 const projectFields = z.object({
@@ -70,6 +82,8 @@ const task = taskFields.extend({ id, projectId: id, status: z.enum(["open", "clo
 const run = z.object({
   id,
   taskId: id,
+  botId: id.nullable().optional(),
+  messageId: id.nullable().optional(),
   parentRunId: id.nullable(),
   runnerId: id.nullable(),
   executor: executorName,
@@ -90,6 +104,41 @@ const artifact = z.object({ kind: artifactKind, content: z.string(), truncated: 
 
 export const contract = {
   workspaces: { list: rpc.input(empty).output(z.array(workspace)) },
+  bots: {
+    list: rpc.input(workspaceId).output(z.array(bot)),
+    get: rpc.input(botId).output(bot),
+    create: rpc.input(botFields.extend({ workspaceId: id })).output(bot),
+    update: rpc.input(botFields.partial().extend({ botId: id })).output(bot),
+    delete: rpc.input(botId).output(empty),
+    activity: rpc.input(workspaceId).output(botActivity),
+  },
+  messages: {
+    list: rpc.input(botId.extend({ before: id.optional() })).output(z.array(botMessage)),
+    send: rpc
+      .input(botId.extend({ content: prompt, dispatch: z.boolean().optional() }))
+      .output(z.strictObject({ message: botMessage, runId: id.nullable() })),
+  },
+  approvals: {
+    list: rpc.input(botId).output(z.array(approval)),
+    get: rpc.input(approvalId).output(approval),
+    decide: rpc
+      .input(
+        approvalId.extend({
+          decision: z.enum(["approve", "reject"]),
+          addAllow: z.boolean().optional(),
+          confirmTruncated: z.boolean().optional(),
+          feedback: prompt.optional(),
+        }),
+      )
+      .output(approval),
+  },
+  approvalRules: {
+    list: rpc.input(workspaceId).output(z.array(approvalRule)),
+    upsert: rpc
+      .input(workspaceId.extend({ target: approvalTarget, effect: approvalEffect }))
+      .output(approvalRule),
+    remove: rpc.input(z.strictObject({ ruleId: id })).output(empty),
+  },
   runners: {
     list: rpc.input(workspaceId).output(z.array(runner)),
     register: rpc.input(workspaceId.extend({ name: label })).output(runnerRegistration),

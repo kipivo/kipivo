@@ -1,0 +1,26 @@
+import { keys } from "@kipivo/client/react";
+import { useQuery } from "@tanstack/react-query";
+import { useRouter } from "expo-router";
+import { RunStatus } from "../run-status";
+import { useSession } from "../session";
+import { Row, useCopy } from "../ui";
+
+export function BotRunCard({ runId, title }: { runId: string; title: string }) {
+  const { client, workspaceId } = useSession();
+  const t = useCopy();
+  const router = useRouter();
+  const run = useQuery({
+    // Run status changes also publish a workspace invalidation. The conversation
+    // does not need a separate event stream for every linked run.
+    queryKey: [...keys.workspace(workspaceId), "bot-run-card", runId],
+    queryFn: ({ signal }) => client.rpc.runs.get({ runId }, { signal }),
+  });
+  return (
+    <Row
+      title={title || t("mobile.run")}
+      detail={t("bot.reviewRun")}
+      badge={run.data && <RunStatus status={run.data.status} />}
+      onPress={() => router.push({ pathname: "/runs/[runId]", params: { runId, workspaceId } })}
+    />
+  );
+}

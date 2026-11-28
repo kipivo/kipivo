@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { approvalTarget } from "./bot";
 import {
   artifactKind,
   capabilities,
@@ -29,6 +30,7 @@ const welcome = z.strictObject({
   protocol_version: z.literal(runnerProtocolVersion),
   resume: z.array(progress),
   cleanup_run_ids: z.array(id),
+  approval_requests: z.literal(true).optional(),
 });
 const incompatible = z.strictObject({
   type: z.literal("welcome"),
@@ -50,6 +52,24 @@ export const runStart = z.strictObject({
 const cancel = z.strictObject({ type: z.literal("run.cancel"), run_id: id });
 const merge = z.strictObject({ type: z.literal("run.merge"), run_id: id, head_sha: sha });
 const cleanup = z.strictObject({ type: z.literal("run.cleanup"), run_id: id });
+const approvalRequest = z.strictObject({
+  type: z.literal("run.approval_request"),
+  run_id: id,
+  request_id: id,
+  kind: z.enum(["shell_command", "external_action"]),
+  target: approvalTarget,
+  description: z
+    .string()
+    .max(4_096)
+    .refine((value) => !value.includes("\0"))
+    .optional(),
+});
+const approvalDecision = z.strictObject({
+  type: z.literal("run.approval_decision"),
+  run_id: id,
+  request_id: id,
+  decision: z.enum(["approve", "reject"]),
+});
 const accepted = z.strictObject({
   type: z.literal("run.accepted"),
   run_id: id,
@@ -99,6 +119,7 @@ const pong = z.strictObject({ type: z.literal("pong") });
 export const runnerMessage = z.union([
   hello,
   accepted,
+  approvalRequest,
   events,
   artifact,
   finished,
@@ -115,6 +136,7 @@ export const serverMessage = z.union([
   cancel,
   merge,
   cleanup,
+  approvalDecision,
   ack,
   ping,
   pong,

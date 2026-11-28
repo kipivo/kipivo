@@ -1,6 +1,8 @@
 import { defineConfig, devices } from "@playwright/test";
 import { resolve } from "node:path";
 
+const origin = `http://127.0.0.1:${process.env.KIPIVO_E2E_PORT ?? "4173"}`;
+
 export default defineConfig({
   testDir: ".",
   outputDir: "../../test-results/e2e",
@@ -10,13 +12,13 @@ export default defineConfig({
   forbidOnly: Boolean(process.env.CI),
   use: {
     ...devices["Desktop Chrome"],
-    baseURL: "http://127.0.0.1:4173",
+    baseURL: origin,
     trace: "retain-on-failure",
   },
   webServer: {
     cwd: resolve(import.meta.dirname, "../.."),
     command: "bun tests/e2e/server.ts",
-    url: "http://127.0.0.1:4173",
+    url: origin,
     timeout: 240_000,
     reuseExistingServer: false,
     gracefulShutdown: { signal: "SIGTERM", timeout: 10_000 },

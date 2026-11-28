@@ -1,3 +1,4 @@
+mod approvals;
 mod daemon;
 mod executor;
 mod git;

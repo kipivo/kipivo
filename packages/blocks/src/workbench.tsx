@@ -41,7 +41,7 @@ const WorkbenchContext = createContext<{
   navigation: WorkbenchNavigation;
 } | null>(null);
 
-function useWorkbench() {
+export function useWorkbench() {
   const context = useContext(WorkbenchContext);
   if (!context) throw new Error("Missing WorkbenchProvider");
   return context;
@@ -191,6 +191,12 @@ export function Workspace({ workspaceId, children }: { workspaceId: string; chil
       <nav aria-label="Workspace" className="mb-6 flex flex-wrap gap-1 border-b border-line pb-3">
         <Link href={workbenchPaths.workspace(workspaceId)} className={nav} exact>
           Projects
+        </Link>
+        <Link href={workbenchPaths.bots(workspaceId)} className={nav}>
+          Bots
+        </Link>
+        <Link href={workbenchPaths.activity(workspaceId)} className={nav}>
+          Activity
         </Link>
         <Link href={workbenchPaths.runners(workspaceId)} className={nav}>
           Runners

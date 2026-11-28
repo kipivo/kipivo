@@ -1,4 +1,4 @@
-import { runPushChannel, type RpcInput } from "@kipivo/protocol";
+import { runPushChannel, type approvalPushData, type RpcInput } from "@kipivo/protocol";
 import { and, eq } from "drizzle-orm";
 import { z } from "zod";
 import type { Db } from "./db";
@@ -37,73 +37,118 @@ export async function unregisterPushToken(db: Db, userId: string, token: string)
 interface PushOptions {
   fetch?: (url: string, init: RequestInit) => Promise<Response>;
   accessToken?: string;
-  warn?: (fields: { event: string; runId: string; code: string | number }) => void;
+  warn?: (
+    fields: { event: string; code: string | number } & ({ runId: string } | { approvalId: string }),
+  ) => void;
 }
 
-export function createRunPush(db: Db, options: PushOptions = {}) {
+type Device = Pick<typeof pushTokens.$inferSelect, "id" | "userId" | "token">;
+export type PushApproval = Omit<z.infer<typeof approvalPushData>, "type">;
+export type NotifyApproval = (approval: PushApproval) => void;
+
+function createExpoPush(db: Db, options: PushOptions) {
   const send = options.fetch ?? fetch;
+  return async (
+    devices: Device[],
+    body: string,
+    data: Record<string, string>,
+    failure: (code: string | number) => void,
+  ) => {
+    for (let start = 0; start < devices.length; start += 100) {
+      const batch = devices.slice(start, start + 100);
+      try {
+        const response = await send(endpoint, {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            Accept: "application/json",
+            ...(options.accessToken ? { Authorization: `Bearer ${options.accessToken}` } : {}),
+          },
+          signal: AbortSignal.timeout(5_000),
+          body: JSON.stringify(
+            batch.map(({ token }) => ({
+              to: token,
+              title: "Kipivo",
+              body,
+              sound: "default",
+              channelId: runPushChannel,
+              data,
+            })),
+          ),
+        });
+        if (!response.ok) {
+          failure(response.status);
+          continue;
+        }
+        const result = tickets.safeParse(await response.json());
+        if (!result.success || result.data.data.length !== batch.length) {
+          failure("invalid_tickets");
+          continue;
+        }
+        for (const [index, ticket] of result.data.data.entries()) {
+          if (ticket.status === "ok") continue;
+          const device = batch[index]!;
+          if (ticket.details?.error === "DeviceNotRegistered") {
+            await db
+              .delete(pushTokens)
+              .where(and(eq(pushTokens.id, device.id), eq(pushTokens.userId, device.userId)));
+          }
+          failure(
+            ticket.details?.error === "DeviceNotRegistered"
+              ? "device_not_registered"
+              : "ticket_error",
+          );
+        }
+      } catch {
+        failure("delivery_error");
+      }
+    }
+  };
+}
+
+const deviceFields = { id: pushTokens.id, userId: pushTokens.userId, token: pushTokens.token };
+
+export function createRunPush(db: Db, options: PushOptions = {}) {
+  const push = createExpoPush(db, options);
   const warn = options.warn ?? ((fields) => console.warn(fields));
   return async (run: PushRun) => {
     const failure = (code: string | number) =>
       warn({ event: "expo_push_failed", runId: run.id, code });
     try {
       const devices = await db
-        .select({ id: pushTokens.id, userId: pushTokens.userId, token: pushTokens.token })
+        .select(deviceFields)
         .from(tasks)
         .innerJoin(projects, eq(tasks.projectId, projects.id))
         .innerJoin(workspaces, eq(projects.workspaceId, workspaces.id))
         .innerJoin(pushTokens, eq(workspaces.ownerId, pushTokens.userId))
         .where(eq(tasks.id, run.taskId));
-      for (let start = 0; start < devices.length; start += 100) {
-        const batch = devices.slice(start, start + 100);
-        try {
-          const response = await send(endpoint, {
-            method: "POST",
-            headers: {
-              "Content-Type": "application/json",
-              Accept: "application/json",
-              ...(options.accessToken ? { Authorization: `Bearer ${options.accessToken}` } : {}),
-            },
-            signal: AbortSignal.timeout(5_000),
-            body: JSON.stringify(
-              batch.map(({ token }) => ({
-                to: token,
-                title: "Kipivo",
-                body:
-                  run.status === "awaiting_review" ? "A run is ready for review." : "A run failed.",
-                sound: "default",
-                channelId: runPushChannel,
-                data: { task_id: run.taskId, run_id: run.id },
-              })),
-            ),
-          });
-          if (!response.ok) {
-            failure(response.status);
-            continue;
-          }
-          const result = tickets.safeParse(await response.json());
-          if (!result.success || result.data.data.length !== batch.length) {
-            failure("invalid_tickets");
-            continue;
-          }
-          for (const [index, ticket] of result.data.data.entries()) {
-            if (ticket.status === "ok") continue;
-            const device = batch[index]!;
-            if (ticket.details?.error === "DeviceNotRegistered") {
-              await db
-                .delete(pushTokens)
-                .where(and(eq(pushTokens.id, device.id), eq(pushTokens.userId, device.userId)));
-            }
-            failure(
-              ticket.details?.error === "DeviceNotRegistered"
-                ? "device_not_registered"
-                : "ticket_error",
-            );
-          }
-        } catch {
-          failure("delivery_error");
-        }
-      }
+      const body =
+        run.status === "awaiting_review" ? "A run is ready for review." : "A run failed.";
+      await push(devices, body, { task_id: run.taskId, run_id: run.id }, failure);
+    } catch {
+      failure("device_lookup_error");
+    }
+  };
+}
+
+export function createApprovalPush(db: Db, options: PushOptions = {}) {
+  const push = createExpoPush(db, options);
+  const warn = options.warn ?? ((fields) => console.warn(fields));
+  return async (approval: PushApproval) => {
+    const failure = (code: string | number) =>
+      warn({ event: "expo_approval_push_failed", approvalId: approval.approvalId, code });
+    try {
+      const devices = await db
+        .select(deviceFields)
+        .from(workspaces)
+        .innerJoin(pushTokens, eq(workspaces.ownerId, pushTokens.userId))
+        .where(eq(workspaces.id, approval.workspaceId));
+      await push(
+        devices,
+        "A Bot is waiting for your approval.",
+        { type: "approval.requested", ...approval },
+        failure,
+      );
     } catch {
       failure("device_lookup_error");
     }

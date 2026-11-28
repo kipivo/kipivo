@@ -1,4 +1,5 @@
 import { and, asc, eq, inArray, isNotNull, isNull, lte, sql, type SQL } from "drizzle-orm";
+import { openMergeApproval } from "./bot-approvals";
 import type { Db, Tx } from "./db";
 import { projects, runners, runs, tasks } from "./db/schema";
 import type { NotifyRun } from "./push";
@@ -61,13 +62,18 @@ async function expireLostRuns(tx: Tx, cutoff: Date, notify: NotifyRun) {
     )
     .orderBy(asc(runners.id))
     .for("update", { skipLocked: true });
-  const changed: { runId: string; workspaceId: string }[] = [];
+  const changed: {
+    runId: string;
+    workspaceId: string;
+    approval?: Awaited<ReturnType<typeof openMergeApproval>>;
+  }[] = [];
   for (const runner of lost) {
     const active = await tx
-      .select({ id: runs.id, status: runs.status })
+      .select({ id: runs.id, status: runs.status, projectId: tasks.projectId })
       .from(runs)
+      .innerJoin(tasks, eq(tasks.id, runs.taskId))
       .where(and(eq(runs.runnerId, runner.id), inArray(runs.status, lostStates)))
-      .for("update");
+      .for("update", { of: runs, skipLocked: true });
     for (const run of active) {
       const to =
         run.status === "running"
@@ -75,17 +81,25 @@ async function expireLostRuns(tx: Tx, cutoff: Date, notify: NotifyRun) {
           : run.status === "cancelling"
             ? "cancelled"
             : "awaiting_review";
-      if (
-        await transitionRun(
-          tx,
-          run.id,
-          run.status,
-          to,
-          { errorCode: to === "cancelled" ? null : "runner_lost" },
-          notify,
-        )
-      ) {
-        changed.push({ runId: run.id, workspaceId: runner.workspaceId });
+      const updated = await transitionRun(
+        tx,
+        run.id,
+        run.status,
+        to,
+        { errorCode: to === "cancelled" ? null : "runner_lost" },
+        notify,
+      );
+      if (updated) {
+        const { workspaceId } = runner;
+        const approval =
+          to === "awaiting_review" && updated.botId
+            ? await openMergeApproval(
+                tx,
+                { run: updated, workspaceId, projectId: run.projectId },
+                true,
+              )
+            : undefined;
+        changed.push({ runId: run.id, workspaceId, approval });
       }
     }
   }

@@ -12,6 +12,19 @@ import {
   personalWorkspace,
 } from "./access";
 import type { Auth } from "./auth";
+import { listApprovalRules, removeApprovalRule, upsertApprovalRule } from "./approval-rules";
+import { approvalDto, decideApproval, getApproval, listApprovals } from "./bot-approvals";
+import {
+  botActivity,
+  botDto,
+  createBot,
+  deleteBot,
+  listBots,
+  listMessages,
+  ownedBot,
+  sendBotMessage,
+  updateBot,
+} from "./bots";
 import type { Db } from "./db";
 import {
   artifacts,
@@ -54,7 +67,61 @@ export function createRpcHandler(db: Db, auth: Auth, realtime: Realtime, gateway
     else if (run.runnerId) await gateway.wake(run.runnerId);
     return runDto(run);
   }
+  const botServices = { db, realtime, gateway };
   const router = impl.router({
+    bots: {
+      list: protectedApi.bots.list.handler(({ context, input }) =>
+        listBots(db, context.userId, input.workspaceId),
+      ),
+      get: protectedApi.bots.get.handler(async ({ context, input }) =>
+        botDto(await ownedBot(db, context.userId, input.botId)),
+      ),
+      create: protectedApi.bots.create.handler(({ context, input }) =>
+        createBot(botServices, context.userId, input),
+      ),
+      update: protectedApi.bots.update.handler(({ context, input }) =>
+        updateBot(botServices, context.userId, input),
+      ),
+      delete: protectedApi.bots.delete.handler(async ({ context, input }) => {
+        await deleteBot(botServices, context.userId, input.botId);
+        return {};
+      }),
+      activity: protectedApi.bots.activity.handler(async ({ context, input }) => {
+        const { runs, approvals } = await botActivity(db, context.userId, input.workspaceId);
+        return { runs, approvals: approvals.map(approvalDto) };
+      }),
+    },
+    messages: {
+      list: protectedApi.messages.list.handler(({ context, input }) =>
+        listMessages(db, context.userId, input),
+      ),
+      send: protectedApi.messages.send.handler(({ context, input }) =>
+        sendBotMessage(botServices, context.userId, input),
+      ),
+    },
+    approvals: {
+      list: protectedApi.approvals.list.handler(({ context, input }) =>
+        listApprovals(db, context.userId, input.botId),
+      ),
+      get: protectedApi.approvals.get.handler(({ context, input }) =>
+        getApproval(db, context.userId, input.approvalId),
+      ),
+      decide: protectedApi.approvals.decide.handler(({ context, input }) =>
+        decideApproval(botServices, context.userId, input),
+      ),
+    },
+    approvalRules: {
+      list: protectedApi.approvalRules.list.handler(({ context, input }) =>
+        listApprovalRules(db, context.userId, input.workspaceId),
+      ),
+      upsert: protectedApi.approvalRules.upsert.handler(({ context, input }) =>
+        upsertApprovalRule(botServices, context.userId, input),
+      ),
+      remove: protectedApi.approvalRules.remove.handler(async ({ context, input }) => {
+        await removeApprovalRule(botServices, context.userId, input.ruleId);
+        return {};
+      }),
+    },
     workspaces: {
       list: protectedApi.workspaces.list.handler(async ({ context }) => {
         await personalWorkspace(db, context.userId);

@@ -136,3 +136,123 @@ async fn terminal_cleanup_removes_worktrees_and_idle_socket_stays_open() -> Resu
     assert!(session.await??.runs.is_empty());
     Ok(())
 }
+
+async fn approval_session(
+    mut daemon: Daemon,
+    enabled: bool,
+) -> Result<(WebSocketStream<TcpStream>, JoinHandle<Daemon>)> {
+    let listener = TcpListener::bind("127.0.0.1:0").await?;
+    let endpoint = format!("ws://{}", listener.local_addr()?);
+    let (mut client, mut server) = tokio::try_join!(
+        async {
+            let (socket, _) = tokio_tungstenite::connect_async(endpoint).await?;
+            Ok::<_, anyhow::Error>(socket)
+        },
+        async {
+            let (tcp, _) = listener.accept().await?;
+            Ok::<_, anyhow::Error>(tokio_tungstenite::accept_async(tcp).await?)
+        },
+    )?;
+    let task = tokio::spawn(async move {
+        let _ = daemon.session(&mut client, &CancellationToken::new()).await;
+        daemon
+    });
+    let hello = runner_message(&mut server).await?;
+    assert_eq!(hello["capabilities"]["approval_requests"], true);
+    let mut welcome = json!({"type":"welcome", "ok":true, "protocol_version":1,
+        "resume":[], "cleanup_run_ids":[]});
+    if enabled {
+        welcome["approval_requests"] = json!(true);
+    }
+    server_message(&mut server, welcome).await?;
+    Ok((server, task))
+}
+
+#[tokio::test]
+async fn approval_requests_replay_after_reconnect_and_reject_on_downgrade() -> Result<()> {
+    use crate::{
+        approvals::PermissionRequest,
+        wire::{ApprovalDecision, ApprovalKind, ApprovalTarget, ApprovalTargetKind},
+    };
+
+    let temp = tempfile::tempdir()?;
+    let daemon = Daemon::load(Home::new(temp.path().join("home"))?, vec![])?;
+    let port = daemon
+        .approvals
+        .port(REVIEWED.into(), CancellationToken::new());
+    let other_port = daemon
+        .approvals
+        .port(OFFLINE.into(), CancellationToken::new());
+    let request = || PermissionRequest {
+        kind: ApprovalKind::ShellCommand,
+        target: ApprovalTarget {
+            kind: ApprovalTargetKind::Command,
+            value: "git status".into(),
+        },
+        description: None,
+    };
+
+    let (mut socket, session) = approval_session(daemon, true).await?;
+    server_message(&mut socket, json!({"type":"ping"})).await?;
+    assert_eq!(runner_message(&mut socket).await?, json!({"type":"pong"}));
+    let request_port = port.clone();
+    let first = tokio::spawn(async move { request_port.decide(request()).await });
+    let initial = runner_message(&mut socket).await?;
+    assert_eq!(initial["type"], "run.approval_request");
+    let request_id = initial["request_id"]
+        .as_str()
+        .context("missing request ID")?;
+    assert!(valid_id(request_id));
+    let decision = |run: &str| {
+        json!({"type":"run.approval_decision", "run_id":run,
+        "request_id":request_id, "decision":"approve"})
+    };
+    server_message(&mut socket, decision(OFFLINE)).await?;
+    server_message(&mut socket, json!({"type":"ping"})).await?;
+    assert_eq!(runner_message(&mut socket).await?, json!({"type":"pong"}));
+    let other = tokio::spawn(async move { other_port.decide(request()).await });
+    let other_request = runner_message(&mut socket).await?;
+    assert_eq!(other_request["run_id"], OFFLINE);
+    server_message(
+        &mut socket,
+        json!({"type":"run.approval_decision", "run_id":OFFLINE,
+        "request_id":other_request["request_id"], "decision":"reject"}),
+    )
+    .await?;
+    assert_eq!(
+        tokio::time::timeout(IO_TIMEOUT, other).await??,
+        ApprovalDecision::Reject
+    );
+    assert!(!first.is_finished());
+    socket.close(None).await?;
+    let daemon = session.await?;
+
+    let (mut socket, session) = approval_session(daemon, true).await?;
+    assert_eq!(runner_message(&mut socket).await?, initial);
+    server_message(&mut socket, decision(REVIEWED)).await?;
+    assert_eq!(
+        tokio::time::timeout(IO_TIMEOUT, first).await??,
+        ApprovalDecision::Approve
+    );
+    server_message(&mut socket, decision(REVIEWED)).await?;
+
+    let request_port = port.clone();
+    let second = tokio::spawn(async move { request_port.decide(request()).await });
+    let new_request = runner_message(&mut socket).await?;
+    assert_eq!(new_request["type"], "run.approval_request");
+    assert_ne!(new_request["request_id"], initial["request_id"]);
+    socket.close(None).await?;
+    let daemon = session.await?;
+
+    let (mut socket, session) = approval_session(daemon, false).await?;
+    assert_eq!(
+        tokio::time::timeout(IO_TIMEOUT, second).await??,
+        ApprovalDecision::Reject
+    );
+    assert_eq!(port.decide(request()).await, ApprovalDecision::Reject);
+    server_message(&mut socket, json!({"type":"ping"})).await?;
+    assert_eq!(runner_message(&mut socket).await?, json!({"type":"pong"}));
+    socket.close(None).await?;
+    let _ = session.await?;
+    Ok(())
+}

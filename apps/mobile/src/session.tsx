@@ -5,7 +5,12 @@ import {
   type KipivoClient,
 } from "@kipivo/client/react";
 import { id } from "@kipivo/protocol";
-import { useGlobalSearchParams, useRootNavigationState, useRouter } from "expo-router";
+import {
+  useGlobalSearchParams,
+  useLocalSearchParams,
+  useRootNavigationState,
+  useRouter,
+} from "expo-router";
 import { fetch as expoFetch } from "expo/fetch";
 import { createContext, useCallback, useContext, type ReactNode } from "react";
 import { AppState } from "react-native";
@@ -18,7 +23,22 @@ const options = {
   fetch: expoFetch,
   auth: { kind: "bearer" as const, getToken: getSessionBearer },
 };
-const SessionContext = createContext<{ client: KipivoClient; workspaceId: string } | null>(null);
+type SessionData = {
+  client: KipivoClient;
+  workspaceId: string;
+  workspaces: readonly { id: string }[];
+};
+const SessionContext = createContext<SessionData | null>(null);
+
+function workspaceForRoute(session: SessionData, workspaceParam: unknown) {
+  return session.workspaces.find(({ id }) => id === workspaceParam)?.id ?? session.workspaceId;
+}
+
+function useSessionData() {
+  const session = useContext(SessionContext);
+  if (!session) throw new Error("Missing active workspace");
+  return session;
+}
 
 function onForeground(refresh: () => void) {
   const subscription = AppState.addEventListener("change", (state) => {
@@ -51,7 +71,7 @@ export function Session({ children }: { children: ReactNode }) {
       </Screen>
     );
   return (
-    <SessionContext.Provider value={{ client, workspaceId }}>
+    <SessionContext.Provider value={{ client, workspaceId, workspaces: workspaces.data }}>
       <Realtime />
       {children}
     </SessionContext.Provider>
@@ -59,27 +79,32 @@ export function Session({ children }: { children: ReactNode }) {
 }
 
 function Realtime() {
-  const { client, workspaceId } = useSession();
-  const { runId } = useGlobalSearchParams();
+  const session = useSessionData();
+  const { client, workspaces } = session;
+  const { runId, workspaceId: workspaceParam } = useGlobalSearchParams();
+  const workspaceId = workspaceForRoute(session, workspaceParam);
   const parsed = id.safeParse(runId);
   const router = useRouter();
-  const openRun = useCallback(
-    ({ run_id, task_id }: { run_id: string; task_id: string }) => {
-      router.navigate({ pathname: "/runs/[runId]", params: { runId: run_id, taskId: task_id } });
+  const open = useCallback<Parameters<typeof usePushNavigation>[0]>(
+    (destination) => {
+      if (destination.pathname === "/bots/[botId]") {
+        if (!workspaces.some(({ id }) => id === destination.params.workspaceId)) return;
+      }
+      router.navigate(destination);
     },
-    [router],
+    [router, workspaces],
   );
   useRealtime(client, { workspaceId, runIds: parsed.success ? [parsed.data] : [], onForeground });
-  return useRootNavigationState()?.key ? <PushNavigation openRun={openRun} /> : null;
+  return useRootNavigationState()?.key ? <PushNavigation open={open} /> : null;
 }
 
-function PushNavigation({ openRun }: { openRun: Parameters<typeof usePushNavigation>[0] }) {
-  usePushNavigation(openRun);
+function PushNavigation({ open }: { open: Parameters<typeof usePushNavigation>[0] }) {
+  usePushNavigation(open);
   return null;
 }
 
 export function useSession() {
-  const session = useContext(SessionContext);
-  if (!session) throw new Error("Missing active workspace");
-  return session;
+  const session = useSessionData();
+  const { workspaceId } = useLocalSearchParams();
+  return { client: session.client, workspaceId: workspaceForRoute(session, workspaceId) };
 }

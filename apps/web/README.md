@@ -18,4 +18,4 @@ TanStack Start builds routes from `src/routes/`. `src/routes/(auth)/route.tsx` d
 
 Run `bun --filter @kipivo/web build` to build the client assets in `dist/client` and the Start request handler in `dist/server/server.js`. Serve the client assets on the public origin and send page requests to the server entry's default `fetch` handler through your runtime adapter. On that same origin, proxy `/api/*`, `/device`, `/rpc/*`, `/sse`, and `/ws/runner` to the API. Preserve the browser `Origin`, keep SSE unbuffered, and enable WebSocket upgrades on `/ws/runner`. Set `BETTER_AUTH_URL` to the public HTTPS origin.
 
-With PostgreSQL and Redis running, install Chromium with `bun x playwright install chromium` and run `bun run test:e2e`. The fixture creates its own database and temporary Git repository and uses port `4173`.
+With PostgreSQL and Redis running, install Chromium with `bun x playwright install chromium` and run `bun run test:e2e`. Each run creates its own database and temporary Git repository and selects an available local port.

@@ -16,3 +16,5 @@ export {
   type WorkbenchHost,
   type WorkbenchNavigation,
 } from "./workbench";
+export { Bots } from "./bots";
+export { BotActivity } from "./bot-activity";

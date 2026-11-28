@@ -42,6 +42,21 @@ test("run.cleanup accepts only the run ID", () => {
   );
 });
 
+test("a runner approval decision cannot carry replacement operation data", () => {
+  for (const field of ["target", "command", "env", "path"]) {
+    expect(
+      serverMessage.safeParse({ ...fixtures.approvalDecision.message, [field]: "replace" }).success,
+    ).toBe(false);
+  }
+  expect(
+    serverMessage.safeParse({ ...fixtures.approvalDecision.message, request_id: "malformed" })
+      .success,
+  ).toBe(false);
+  expect(
+    runnerMessage.safeParse({ ...fixtures.approvalRequest.message, kind: "merge_diff" }).success,
+  ).toBe(false);
+});
+
 test("known stream events reject malformed payloads without falling back to legacy events", () => {
   for (const event of fixtures.streamingEvents.message.events) {
     expect(streamRunEvent.parse(event)).toEqual(event);

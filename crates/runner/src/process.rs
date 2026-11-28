@@ -56,6 +56,7 @@ fn spawn(command: &mut Command) -> Result<(Group, Child)> {
 pub(crate) async fn run_stdio<T>(
     mut command: Command,
     timeout: Duration,
+    cancel_reply_grace: Duration,
     cancel: &CancellationToken,
     exchange: impl AsyncFnOnce(ChildStdin, ChildStdout) -> Result<T>,
 ) -> Result<T, ProcessError> {
@@ -70,10 +71,18 @@ pub(crate) async fn run_stdio<T>(
     let (group, mut child) = spawn(&mut command).map_err(ProcessError::Io)?;
     let input = child.stdin.take().expect("piped stdin");
     let output = child.stdout.take().expect("piped stdout");
+    let exchange = exchange(input, output);
+    tokio::pin!(exchange);
     let result = tokio::select! {
         biased;
-        _ = cancel.cancelled() => Err(ProcessError::Cancelled),
-        result = tokio::time::timeout(timeout, exchange(input, output)) => match result {
+        _ = cancel.cancelled() => {
+            // Give an exchange that handles cancellation a bounded window to reply.
+            if !cancel_reply_grace.is_zero() {
+                let _ = tokio::time::timeout(cancel_reply_grace, &mut exchange).await;
+            }
+            Err(ProcessError::Cancelled)
+        }
+        result = tokio::time::timeout(timeout, &mut exchange) => match result {
             Ok(result) => result.map_err(ProcessError::Io),
             Err(_) => Err(ProcessError::Timeout),
         },
@@ -209,7 +218,8 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn cancelling_stdio_kills_background_processes() -> Result<()> {
+    async fn cancelling_stdio_allows_a_bounded_reply_and_kills_background_processes() -> Result<()>
+    {
         let dir = tempfile::tempdir()?;
         let mut shell = command("/bin/sh", dir.path());
         shell.args([
@@ -218,9 +228,11 @@ mod tests {
         ]);
         let cancel = CancellationToken::new();
         let triggered = cancel.clone();
+        let (replied, reply_seen) = tokio::sync::oneshot::channel();
         let result = run_stdio(
             shell,
             Duration::from_secs(2),
+            Duration::from_millis(100),
             &cancel,
             async |mut stdin, stdout| {
                 use tokio::io::{AsyncBufReadExt, BufReader};
@@ -232,11 +244,14 @@ mod tests {
                     "fixture did not echo its input"
                 );
                 triggered.cancel();
+                tokio::task::yield_now().await;
+                let _ = replied.send(());
                 std::future::pending::<Result<()>>().await
             },
         )
         .await;
         assert!(matches!(result, Err(ProcessError::Cancelled)));
+        reply_seen.await?;
         tokio::time::sleep(Duration::from_millis(1100)).await;
         assert!(!dir.path().join("escaped").exists());
         Ok(())

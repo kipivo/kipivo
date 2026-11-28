@@ -14,6 +14,7 @@ export default function Projects() {
   const router = useRouter();
   return (
     <Screen>
+      <Row title={t("bot.title")} onPress={() => router.push("/bots")} />
       <Section title={t("mobile.projects")}>
         {projects.isPending ? (
           <Pending />

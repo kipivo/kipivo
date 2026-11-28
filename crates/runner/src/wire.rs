@@ -24,6 +24,12 @@ pub struct Capabilities {
         skip_serializing_if = "Option::is_none"
     )]
     pub cleanup_push: Option<bool>,
+    #[serde(
+        default,
+        deserialize_with = "optional_enabled",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub approval_requests: Option<bool>,
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
@@ -51,6 +57,12 @@ pub struct WelcomeAccepted {
     pub resume: Vec<Progress>,
     #[serde(deserialize_with = "cleanup_ids")]
     pub cleanup_run_ids: Vec<String>,
+    #[serde(
+        default,
+        deserialize_with = "optional_enabled",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub approval_requests: Option<bool>,
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
@@ -85,6 +97,21 @@ pub enum RunnerMessage {
         branch: String,
         base_sha: String,
     },
+    #[serde(rename = "run.approval_request")]
+    ApprovalRequest {
+        #[serde(deserialize_with = "id")]
+        run_id: String,
+        #[serde(deserialize_with = "id")]
+        request_id: String,
+        kind: ApprovalKind,
+        target: ApprovalTarget,
+        #[serde(
+            default,
+            deserialize_with = "approval_description",
+            skip_serializing_if = "Option::is_none"
+        )]
+        description: Option<String>,
+    },
     #[serde(rename = "events")]
     Events { run_id: String, events: Vec<Event> },
     #[serde(rename = "artifact")]
@@ -116,6 +143,14 @@ pub enum RunnerMessage {
 pub enum ServerMessage {
     #[serde(rename = "welcome")]
     Welcome(Welcome),
+    #[serde(rename = "run.approval_decision")]
+    ApprovalDecision {
+        #[serde(deserialize_with = "id")]
+        run_id: String,
+        #[serde(deserialize_with = "id")]
+        request_id: String,
+        decision: ApprovalDecision,
+    },
     #[serde(rename = "run.start")]
     Start {
         #[serde(deserialize_with = "id")]
@@ -191,6 +226,36 @@ pub enum Finished {
         summary: String,
         error_code: ExecutionError,
     },
+}
+
+#[derive(Clone, Copy, Debug, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ApprovalKind {
+    ShellCommand,
+    ExternalAction,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ApprovalTarget {
+    pub kind: ApprovalTargetKind,
+    #[serde(deserialize_with = "approval_target")]
+    pub value: String,
+}
+
+#[derive(Clone, Copy, Debug, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ApprovalTargetKind {
+    Tool,
+    Command,
+    Domain,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ApprovalDecision {
+    Approve,
+    Reject,
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
@@ -321,4 +386,24 @@ fn optional_text<'de, D: serde::Deserializer<'de>, const MAX: usize>(
     deserializer: D,
 ) -> Result<Option<String>, D::Error> {
     text::<D, MAX>(deserializer).map(Some)
+}
+
+fn approval_target<'de, D: serde::Deserializer<'de>>(deserializer: D) -> Result<String, D::Error> {
+    let value = text::<D, 4096>(deserializer)?;
+    if value.contains('\0') {
+        Err(serde::de::Error::custom("invalid approval target"))
+    } else {
+        Ok(value)
+    }
+}
+
+fn approval_description<'de, D: serde::Deserializer<'de>>(
+    deserializer: D,
+) -> Result<Option<String>, D::Error> {
+    let value = String::deserialize(deserializer)?;
+    if value.encode_utf16().count() <= 4_096 && !value.contains('\0') {
+        Ok(Some(value))
+    } else {
+        Err(serde::de::Error::custom("invalid approval description"))
+    }
 }

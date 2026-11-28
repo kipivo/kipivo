@@ -1,0 +1,154 @@
+import { keys, useRealtime } from "@kipivo/client/react";
+import { Button, Notice } from "@kipivo/ui";
+import type { RunStatus } from "@kipivo/protocol";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useEffect, useId, useRef } from "react";
+import { AgentTimeline } from "./agent-timeline";
+import { ApprovalCard } from "./bot-approval-card";
+import { DiffReviewPane } from "./diff-review-pane";
+import { RunBadge, useMessages } from "./shared";
+import { useWorkbench } from "./workbench";
+
+type RunSummary = { id: string; botId: string; title: string };
+export type RunSelection = RunSummary & { trigger: HTMLButtonElement };
+
+export function RunCard({
+  workspaceId,
+  run,
+  liveStatus,
+  onOpen,
+}: {
+  workspaceId: string;
+  run: RunSummary;
+  liveStatus?: RunStatus;
+  onOpen: (run: RunSelection) => void;
+}) {
+  const { client } = useWorkbench();
+  const { t } = useMessages();
+  const detail = useQuery({ ...client.queries.run(workspaceId, run.id), enabled: !liveStatus });
+  const status = liveStatus ?? detail.data?.status;
+  return (
+    <Button
+      className="flex h-auto min-h-13 w-full flex-wrap justify-between gap-x-3 gap-y-2 px-4 py-3 text-left"
+      aria-haspopup="dialog"
+      onClick={(event) => onOpen({ ...run, trigger: event.currentTarget })}
+    >
+      <span className="min-w-0 grow break-words">
+        <span className="mb-0.5 block text-xs font-medium text-muted-foreground">
+          {t("bot.runDetails")}
+        </span>
+        <span className="block wrap-anywhere">{run.title}</span>
+      </span>
+      {status && <RunBadge status={status} />}
+    </Button>
+  );
+}
+
+export const inspectorLayout =
+  "grid min-w-0 items-stretch gap-3 xl:grid-cols-[minmax(0,1fr)_minmax(28rem,1.05fr)]";
+
+export function RunInspector({
+  workspaceId,
+  selection,
+  onClose,
+}: {
+  workspaceId: string;
+  selection: RunSelection;
+  onClose: () => void;
+}) {
+  const { client, onForeground } = useWorkbench();
+  const cache = useQueryClient();
+  const run = useQuery(client.queries.run(workspaceId, selection.id));
+  const events = useQuery(client.queries.events(workspaceId, selection.id));
+  const artifacts = useQuery(client.queries.artifacts(workspaceId, selection.id));
+  const approvals = useQuery(client.queries.botApprovals(workspaceId, selection.botId));
+  const dialogRef = useRef<HTMLDialogElement>(null);
+  const closeRef = useRef<HTMLButtonElement>(null);
+  const titleId = useId();
+  useRealtime(client, { workspaceId, runIds: [selection.id], onForeground });
+
+  useEffect(() => {
+    const dialog = dialogRef.current;
+    if (!dialog) return;
+    const { trigger } = selection;
+    const wide = window.matchMedia("(min-width: 80rem)");
+    const open = () => {
+      if (dialog.open) dialog.close();
+      if (wide.matches) dialog.show();
+      else dialog.showModal();
+      closeRef.current?.focus({ preventScroll: true });
+    };
+    open();
+    wide.addEventListener("change", open);
+    return () => {
+      wide.removeEventListener("change", open);
+      if (dialog.open) dialog.close();
+      if (trigger.isConnected) trigger.focus({ preventScroll: true });
+    };
+  }, [selection.trigger]);
+
+  function dismiss() {
+    dialogRef.current?.close();
+    onClose();
+  }
+
+  const refresh = () => void cache.invalidateQueries({ queryKey: keys.workspace(workspaceId) });
+  const relatedApprovals = approvals.data?.filter((item) => item.runId === selection.id) ?? [];
+  const pendingApprovals = relatedApprovals.filter((item) => item.status === "pending");
+  const latestApproval = relatedApprovals.at(0);
+  const visibleApprovals = pendingApprovals.length
+    ? pendingApprovals
+    : latestApproval
+      ? [latestApproval]
+      : [];
+  return (
+    <dialog
+      ref={dialogRef}
+      aria-labelledby={titleId}
+      className="fixed inset-y-0 right-0 left-auto z-40 m-0 h-dvh max-h-none w-full max-w-none flex-col overflow-hidden overscroll-contain border-line bg-panel text-ink backdrop:overflow-hidden backdrop:bg-black/45 backdrop:overscroll-contain [&:not([open])]:hidden open:flex sm:w-[min(100%,42rem)] sm:border-l xl:static xl:z-auto xl:h-[min(49rem,calc(100dvh-12rem))] xl:min-h-96 xl:w-full xl:min-w-0 xl:rounded-panel xl:border motion-safe:transition-transform motion-safe:duration-200 motion-safe:starting:translate-x-5"
+      onCancel={(event) => {
+        event.preventDefault();
+        dismiss();
+      }}
+      onKeyDown={(event) => {
+        if (
+          event.key === "Escape" &&
+          !event.defaultPrevented &&
+          !event.currentTarget.matches(":modal")
+        ) {
+          event.preventDefault();
+          dismiss();
+        }
+      }}
+    >
+      <header className="flex shrink-0 items-center justify-between gap-3 border-b border-line px-4 py-3">
+        <h2 id={titleId} className="line-clamp-2 min-w-0 text-base font-semibold wrap-anywhere">
+          {selection.title}
+        </h2>
+        <Button ref={closeRef} size="sm" variant="ghost" onClick={dismiss}>
+          Close run details
+        </Button>
+      </header>
+      <div className="grid min-h-0 flex-1 content-start gap-3 overflow-y-auto overscroll-contain p-3 sm:p-4">
+        {run.isError || events.isError || artifacts.isError ? (
+          <Notice retry={refresh}>Could not load run details.</Notice>
+        ) : (
+          <>
+            {visibleApprovals.map((approval) => (
+              <ApprovalCard key={approval.id} approval={approval} />
+            ))}
+            <AgentTimeline
+              run={run.data}
+              events={events.data}
+              onCancel={async (input) => {
+                await client.rpc.runs.cancel(input);
+                refresh();
+              }}
+            />
+            <DiffReviewPane run={run.data} artifacts={artifacts.data} />
+          </>
+        )}
+      </div>
+    </dialog>
+  );
+}

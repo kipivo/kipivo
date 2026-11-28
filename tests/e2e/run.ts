@@ -3,6 +3,9 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 const fixture = await mkdtemp(join(tmpdir(), "kipivo-e2e-"));
+const probe = Bun.serve({ hostname: "127.0.0.1", port: 0, fetch: () => new Response() });
+const port = String(probe.port);
+await probe.stop(true);
 const child = Bun.spawn(
   [
     "node",
@@ -13,7 +16,7 @@ const child = Bun.spawn(
     ...process.argv.slice(2),
   ],
   {
-    env: { ...process.env, KIPIVO_E2E_DIRECTORY: fixture },
+    env: { ...process.env, KIPIVO_E2E_DIRECTORY: fixture, KIPIVO_E2E_PORT: port },
     stdio: ["inherit", "inherit", "inherit"],
   },
 );

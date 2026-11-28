@@ -5,7 +5,8 @@ const busChannel = "kipivo:invalidate";
 const runnerChannel = "kipivo:runner:signal";
 export type RunnerSignal =
   | { type: "wake" | "revoke"; runnerId: string }
-  | { type: "cleanup"; runnerId: string; runId: string };
+  | { type: "cleanup"; runnerId: string; runId: string }
+  | { type: "approval"; runnerId: string; approvalId: string };
 export type Topic = `workspace:${string}` | `run:${string}`;
 export const workspaceTopic = (id: string): Topic => `workspace:${id}`;
 export const runTopic = (id: string): Topic => `run:${id}`;
@@ -35,14 +36,16 @@ export class Realtime {
           if (listeners) for (const listener of listeners) listener(message as Topic);
           return;
         }
-        const [type, runnerId, runId] = message.split(" ");
+        const [type, runnerId, subjectId] = message.split(" ");
         if (!runnerId) return;
         const signal: RunnerSignal | undefined =
           type === "wake" || type === "revoke"
             ? { type, runnerId }
-            : type === "cleanup" && runId
-              ? { type, runnerId, runId }
-              : undefined;
+            : type === "cleanup" && subjectId
+              ? { type, runnerId, runId: subjectId }
+              : type === "approval" && subjectId
+                ? { type, runnerId, approvalId: subjectId }
+                : undefined;
         if (signal) for (const listener of this.runnerListeners) listener(signal);
       });
       subscriber.onclose = () => this.reconnect();
@@ -77,10 +80,12 @@ export class Realtime {
 
   async signalRunner(signal: RunnerSignal) {
     const { type, runnerId } = signal;
+    const subject =
+      type === "cleanup" ? signal.runId : type === "approval" ? signal.approvalId : null;
     try {
       await this.redis.publish(
         runnerChannel,
-        type === "cleanup" ? `${type} ${runnerId} ${signal.runId}` : `${type} ${runnerId}`,
+        subject ? `${type} ${runnerId} ${subject}` : `${type} ${runnerId}`,
       );
     } catch (error) {
       console.error("Redis runner signal failed", error);

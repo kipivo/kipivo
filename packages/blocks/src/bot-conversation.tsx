@@ -1,0 +1,289 @@
+import { keys } from "@kipivo/client/react";
+import { actionErrorMessage } from "@kipivo/i18n";
+import type { RpcOutput } from "@kipivo/protocol";
+import { Button, Notice, Textarea, useToast } from "@kipivo/ui";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { ApprovalCard } from "./bot-approval-card";
+import { RunCard, RunInspector, inspectorLayout, type RunSelection } from "./bot-run";
+import { useMessages } from "./shared";
+import { useWorkbench } from "./workbench";
+
+type Bot = RpcOutput["bots"]["get"];
+type Message = RpcOutput["messages"]["list"][number];
+
+function mergeMessages(previous: readonly Message[], page: readonly Message[]) {
+  const unique = new Map(previous.map((message) => [message.id, message]));
+  for (const message of page) unique.set(message.id, message);
+  return [...unique.values()].sort(
+    (a, b) => a.createdAt.localeCompare(b.createdAt) || a.id.localeCompare(b.id),
+  );
+}
+
+export function BotConversation({ bot }: { bot: Bot }) {
+  const { client } = useWorkbench();
+  const { i18n, t } = useMessages();
+  const toast = useToast();
+  const cache = useQueryClient();
+  const latestOptions = client.queries.botMessages(bot.workspaceId, bot.id);
+  const latest = useQuery(latestOptions);
+  const approvals = useQuery(client.queries.botApprovals(bot.workspaceId, bot.id));
+  const activity = useQuery(client.queries.botActivity(bot.workspaceId));
+  const [history, setHistory] = useState<Message[]>([]);
+  const [noEarlier, setNoEarlier] = useState(false);
+  const [draft, setDraft] = useState("");
+  const [dispatch, setDispatch] = useState(Boolean(bot.defaultProjectId));
+  const [run, setRun] = useState<RunSelection>();
+  const [atEnd, setAtEnd] = useState(true);
+  const pinned = useRef(true);
+  const scroller = useRef<HTMLDivElement>(null);
+  const earlierHeight = useRef<number>(null);
+  const composerId = useId();
+  const messages = useMemo(() => mergeMessages(history, latest.data ?? []), [history, latest.data]);
+  const first = messages.at(0);
+  const lastId = messages.at(-1)?.id;
+  const approvalsById = new Map(approvals.data?.map((approval) => [approval.id, approval]));
+  const activeRuns = new Map(activity.data?.runs.map((item) => [item.id, item]));
+
+  useEffect(() => {
+    if (latest.data) setHistory((current) => mergeMessages(current, latest.data));
+  }, [latest.data]);
+
+  useLayoutEffect(() => {
+    const area = scroller.current;
+    if (!area) return;
+    if (earlierHeight.current !== null) {
+      area.scrollTop += area.scrollHeight - earlierHeight.current;
+      earlierHeight.current = null;
+    } else if (pinned.current) {
+      area.scrollTop = area.scrollHeight;
+    }
+  }, [first?.id, lastId, run]);
+
+  const older = useMutation({
+    mutationFn: (before: string) =>
+      cache.fetchQuery(client.queries.botMessages(bot.workspaceId, bot.id, before)),
+    onSuccess: (page) => {
+      if (!page.length) {
+        setNoEarlier(true);
+        return;
+      }
+      earlierHeight.current = scroller.current?.scrollHeight ?? null;
+      setHistory((current) => mergeMessages(current, page));
+    },
+  });
+  const send = useMutation({
+    mutationFn: (input: { content: string; dispatch: boolean }) =>
+      client.rpc.messages.send({ botId: bot.id, ...input }),
+    onSuccess: ({ message }, input) => {
+      setDraft((current) => (current.trim() === input.content ? "" : current));
+      pinned.current = true;
+      setAtEnd(true);
+      setHistory((current) => mergeMessages(current, [message]));
+      void cache.invalidateQueries({ queryKey: keys.workspace(bot.workspaceId) });
+    },
+    onError: (error) =>
+      toast({
+        kind: "error",
+        title: t("bot.sendFailed"),
+        description: actionErrorMessage(i18n, error),
+      }),
+  });
+
+  function openRun(id: string, trigger: HTMLButtonElement) {
+    setRun({ id, botId: bot.id, title: activeRuns.get(id)?.title ?? t("bot.runDetails"), trigger });
+  }
+
+  return (
+    <div className={run ? inspectorLayout : "min-w-0"}>
+      <section
+        className="flex h-[min(49rem,calc(100dvh-12rem))] min-h-96 min-w-0 flex-col overflow-hidden rounded-panel border border-line bg-panel"
+        aria-label={`${bot.name} conversation`}
+      >
+        <header className="shrink-0 border-b border-line px-4 py-3 sm:px-5">
+          <h1 className="text-xl font-semibold tracking-tight wrap-anywhere">{bot.name}</h1>
+          <p className="mt-0.5 line-clamp-2 text-sm wrap-anywhere text-muted-foreground">
+            {bot.rolePrompt}
+          </p>
+        </header>
+        <div
+          ref={scroller}
+          className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 py-4 [overflow-anchor:none] sm:px-5"
+          onScroll={(event) => {
+            const element = event.currentTarget;
+            const nearEnd = element.scrollHeight - element.scrollTop - element.clientHeight <= 32;
+            pinned.current = nearEnd;
+            setAtEnd(nearEnd);
+          }}
+        >
+          <div className="mx-auto max-w-2xl">
+            {latest.isError && (
+              <Notice retry={() => void latest.refetch()}>Could not load messages.</Notice>
+            )}
+            {approvals.isError && (
+              <Notice retry={() => void approvals.refetch()}>Could not load approvals.</Notice>
+            )}
+            {latest.isPending && (
+              <p role="status" className="text-sm text-muted-foreground">
+                Loading conversation…
+              </p>
+            )}
+            {latest.isSuccess && !messages.length && (
+              <p className="py-8 text-center text-sm text-muted-foreground">
+                Send a message to start the conversation.
+              </p>
+            )}
+            {first && !noEarlier && (
+              <div className="mb-4 grid justify-items-center gap-2">
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  disabled={older.isPending}
+                  onClick={() => older.mutate(first.id)}
+                >
+                  {older.isPending ? t("bot.loadingOlder") : t("bot.loadOlder")}
+                </Button>
+                {older.isError && (
+                  <p role="alert" className="text-sm text-danger">
+                    Could not load earlier messages.
+                  </p>
+                )}
+              </div>
+            )}
+            <div
+              role="log"
+              aria-label={t("bot.messages")}
+              aria-relevant="additions"
+              aria-live={older.isPending ? "off" : "polite"}
+            >
+              <ol role="list" className="grid gap-4">
+                {messages.map((message) => {
+                  const author =
+                    message.role === "user"
+                      ? t("bot.you")
+                      : message.role === "assistant"
+                        ? bot.name
+                        : t("bot.system");
+                  const approval = message.approvalId
+                    ? approvalsById.get(message.approvalId)
+                    : undefined;
+                  const active = message.runId ? activeRuns.get(message.runId) : undefined;
+                  return (
+                    <li key={message.id} className="grid min-w-0 gap-1.5">
+                      <div
+                        className={`flex min-w-0 flex-wrap items-baseline gap-x-2 text-xs text-muted-foreground ${message.role === "user" ? "justify-end" : ""}`}
+                      >
+                        <span className="font-semibold wrap-anywhere">{author}</span>
+                        <time
+                          dateTime={message.createdAt}
+                          title={new Date(message.createdAt).toLocaleString(
+                            i18n.locale || undefined,
+                          )}
+                          className="tabular-nums"
+                        >
+                          {new Date(message.createdAt).toLocaleTimeString(
+                            i18n.locale || undefined,
+                            { hour: "numeric", minute: "2-digit" },
+                          )}
+                        </time>
+                      </div>
+                      {message.kind === "run_card" && message.runId ? (
+                        <RunCard
+                          workspaceId={bot.workspaceId}
+                          run={{
+                            id: message.runId,
+                            botId: bot.id,
+                            title: active?.title ?? (message.content || t("bot.backgroundRun")),
+                          }}
+                          liveStatus={active?.status}
+                          onOpen={setRun}
+                        />
+                      ) : message.kind === "approval_card" && approval ? (
+                        <ApprovalCard approval={approval} onOpenRun={openRun} />
+                      ) : (
+                        <p
+                          className={`max-w-full rounded-control px-3 py-2 text-sm leading-relaxed wrap-anywhere whitespace-pre-wrap ${message.role === "user" ? "w-fit justify-self-end bg-accent-soft" : "w-fit bg-raised"}`}
+                        >
+                          {message.content ||
+                            (message.kind === "approval_card" ? t("approval.unavailable") : "")}
+                        </p>
+                      )}
+                    </li>
+                  );
+                })}
+              </ol>
+            </div>
+          </div>
+        </div>
+        <form
+          className="relative shrink-0 border-t border-line bg-panel p-3 sm:px-5"
+          onSubmit={(event) => {
+            event.preventDefault();
+            if (draft.trim() && !send.isPending)
+              send.mutate({ content: draft.trim(), dispatch: !!bot.defaultProjectId && dispatch });
+          }}
+        >
+          <div className="mx-auto grid max-w-2xl gap-2">
+            {!atEnd && (
+              <Button
+                variant="secondary"
+                size="sm"
+                className="absolute right-4 bottom-full mb-2"
+                onClick={() => {
+                  pinned.current = true;
+                  setAtEnd(true);
+                  if (scroller.current) scroller.current.scrollTop = scroller.current.scrollHeight;
+                }}
+              >
+                Jump to latest
+              </Button>
+            )}
+            <label htmlFor={composerId} className="sr-only">
+              Message {bot.name}
+            </label>
+            <Textarea
+              id={composerId}
+              className="max-h-36 min-h-16"
+              rows={2}
+              maxLength={32_000}
+              placeholder={`Message ${bot.name}…`}
+              required
+              value={draft}
+              onChange={(event) => setDraft(event.target.value)}
+            />
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              {bot.defaultProjectId && (
+                <label className="inline-flex min-h-8 items-center gap-2 text-sm text-muted-foreground">
+                  <input
+                    type="checkbox"
+                    className="size-4 accent-primary"
+                    checked={dispatch}
+                    onChange={(event) => setDispatch(event.target.checked)}
+                  />
+                  Start a run
+                </label>
+              )}
+              <Button
+                type="submit"
+                size="sm"
+                variant="primary"
+                className="ml-auto"
+                disabled={send.isPending || !draft.trim()}
+              >
+                {send.isPending ? t("bot.sending") : t("bot.send")}
+              </Button>
+            </div>
+          </div>
+        </form>
+      </section>
+      {run && (
+        <RunInspector
+          key={run.id}
+          workspaceId={bot.workspaceId}
+          selection={run}
+          onClose={() => setRun(undefined)}
+        />
+      )}
+    </div>
+  );
+}

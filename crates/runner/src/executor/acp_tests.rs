@@ -1,5 +1,9 @@
 use super::*;
-use crate::spool::Spool;
+use crate::{
+    approvals::Approvals,
+    executor::{file, text, tool},
+    spool::Spool,
+};
 use std::{
     path::PathBuf,
     sync::{Arc, Mutex},
@@ -108,6 +112,10 @@ async fn recorded_turn_spools_and_notifies_before_the_prompt_response() -> Resul
             model: Some("recorded-model".into()),
         },
         events.clone(),
+        Approvals::default().port(
+            "018f47ca-d1b0-7ec0-81a2-111111111111".into(),
+            CancellationToken::new(),
+        ),
     ));
     tokio::time::timeout(Duration::from_secs(2), timeline).await??;
     tokio::time::timeout(Duration::from_secs(2), events.ready.notified()).await?;
@@ -195,4 +203,161 @@ fn bounds_escaped_unicode_and_removes_nul() -> Result<()> {
         }
     }
     Ok(())
+}
+
+impl Transcript {
+    async fn send(&mut self, value: Value) -> Result<()> {
+        self.peer.write_all(value.to_string().as_bytes()).await?;
+        self.peer.write_all(b"\n").await?;
+        Ok(())
+    }
+}
+
+const APPROVAL_RUN: &str = "018f47ca-d1b0-7ec0-81a2-111111111111";
+
+async fn begin_permission_turn(
+    approvals: &Approvals,
+    cancel: &CancellationToken,
+    events: Events,
+) -> Result<(Transcript, tokio::task::JoinHandle<Result<String>>)> {
+    let (client, mock) = duplex(4096);
+    let (reader, writer) = split(client);
+    let task = Task {
+        cwd: PathBuf::from("/recorded/worktree"),
+        prompt: "Test permission".into(),
+        feedback: None,
+        model: None,
+    };
+    let port = approvals.port(APPROVAL_RUN.into(), cancel.clone());
+    let worker = tokio::spawn(Rpc::new(writer, reader).execute(task, events, port));
+    let mut peer = Transcript {
+        peer: BufReader::new(mock),
+        frames: TURN.lines(),
+    };
+    assert_eq!(peer.read().await?["method"], "initialize");
+    peer.replay().await?;
+    assert_eq!(peer.read().await?["method"], "session/new");
+    peer.replay().await?;
+    assert_eq!(peer.read().await?["method"], "session/prompt");
+    Ok((peer, worker))
+}
+
+fn sample_permission(id: &str, kind: &str, raw_input: Value) -> Value {
+    json!({
+        "jsonrpc":"2.0", "id": id, "method":"session/request_permission",
+        "params": {
+            "sessionId":"recorded-session",
+            "toolCall":{"toolCallId":id, "kind": kind, "status":"pending", "title":"Friendly label", "rawInput":raw_input},
+            "options":[
+                {"optionId":"always", "name":"Always", "kind":"allow_always"},
+                {"optionId":"opaque-once-id", "name":"Once", "kind":"allow_once"},
+                {"optionId":"deny", "name":"Reject", "kind":"reject_once"},
+            ],
+        },
+    })
+}
+
+fn approval_events(dir: &Path) -> Result<Events> {
+    Ok(Events {
+        spool: Arc::new(Mutex::new(Spool::open(dir.join("events.jsonl"))?)),
+        ready: Arc::new(Notify::new()),
+    })
+}
+
+fn cancelled_response(id: &str) -> Value {
+    json!({"jsonrpc":"2.0", "id":id, "result":{"outcome":{"outcome":"cancelled"}}})
+}
+
+#[tokio::test]
+async fn approval_wait_does_not_block_progress_or_another_tool_request() -> Result<()> {
+    tokio::time::timeout(Duration::from_secs(3), async {
+        let dir = tempfile::tempdir()?;
+        let approvals = Approvals::default();
+        approvals.set_supported(true);
+        let cancel = CancellationToken::new();
+        let events = approval_events(dir.path())?;
+        let (mut peer, worker) = begin_permission_turn(&approvals, &cancel, events.clone()).await?;
+        peer.send(sample_permission("shell", "execute", json!({"command":"git status --short"}))).await?;
+        approvals.ready.notified().await;
+        let (shell_id, shell) = approvals.unsent(&mut HashSet::new()).pop().context("no shell approval")?;
+        assert_eq!(serde_json::to_value(shell)?["target"], json!({"kind":"command", "value":"git status --short"}));
+        assert!(uuid::Uuid::parse_str(&shell_id)?.get_version_num() == 7);
+
+        peer.send(json!({"jsonrpc":"2.0", "method":"session/update", "params": {
+            "sessionId":"recorded-session", "update":{"sessionUpdate":"agent_message_chunk", "content":{"type":"text", "text":"Still streaming"}}
+        }})).await?;
+        peer.send(sample_permission("network", "fetch", json!({"url":"https://Example.test:8443/service"}))).await?;
+        approvals.ready.notified().await;
+        let (network_id, network) = approvals.unsent(&mut HashSet::from([shell_id.clone()])).pop().context("no network approval")?;
+        assert_eq!(serde_json::to_value(network)?["target"], json!({"kind":"domain", "value":"example.test"}));
+        assert_eq!(events.spool.lock().unwrap().after(0)[0].payload["text"], "Still streaming");
+        assert!(!approvals.decide("wrong-run", &shell_id, ApprovalDecision::Approve));
+        assert!(approvals.decide(APPROVAL_RUN, &network_id, ApprovalDecision::Reject));
+        assert_eq!(peer.read().await?, cancelled_response("network"));
+        assert!(approvals.decide(APPROVAL_RUN, &shell_id, ApprovalDecision::Approve));
+        assert_eq!(peer.read().await?, json!({"jsonrpc":"2.0","id":"shell","result":{"outcome":{"outcome":"selected","optionId":"opaque-once-id"}}}));
+        assert!(!approvals.decide(APPROVAL_RUN, &shell_id, ApprovalDecision::Approve));
+        peer.send(json!({"jsonrpc":"2.0", "id":2, "result":{"stopReason":"end_turn"}})).await?;
+        assert_eq!(worker.await??, "Still streaming");
+        Ok::<_, anyhow::Error>(())
+    }).await?
+}
+
+#[tokio::test]
+async fn unsupported_malformed_and_cancelled_permissions_fail_closed() -> Result<()> {
+    tokio::time::timeout(Duration::from_secs(3), async {
+        let dir = tempfile::tempdir()?;
+        let approvals = Approvals::default();
+        let cancel = CancellationToken::new();
+        let (mut peer, worker) =
+            begin_permission_turn(&approvals, &cancel, approval_events(dir.path())?).await?;
+        let valid = || sample_permission("request", "execute", json!({"command":"git status"}));
+        peer.send(valid()).await?;
+        assert_eq!(peer.read().await?, cancelled_response("request"));
+        approvals.set_supported(true);
+
+        let mut wrong_session = valid();
+        wrong_session["params"]["sessionId"] = json!("unrelated");
+        let mut always_only = valid();
+        always_only["params"]["options"]
+            .as_array_mut()
+            .unwrap()
+            .remove(1);
+        let mut duplicate_option_id = valid();
+        duplicate_option_id["params"]["options"][0]["optionId"] = json!("opaque-once-id");
+        let mut already_completed = valid();
+        already_completed["params"]["toolCall"]["status"] = json!("completed");
+        for invalid in [
+            wrong_session,
+            always_only,
+            duplicate_option_id,
+            already_completed,
+            sample_permission("request", "other", json!({"command":"git status"})),
+            sample_permission("request", "execute", json!({"command":["git", "status"]})),
+            sample_permission("request", "execute", json!({"command":"git\0 status"})),
+            sample_permission(
+                "request",
+                "execute",
+                json!({"command":"git status", "additionalPermissions":{"network":true}}),
+            ),
+            sample_permission("request", "fetch", json!({"url":"file:///tmp"})),
+        ] {
+            peer.send(invalid).await?;
+            assert_eq!(peer.read().await?, cancelled_response("request"));
+            assert!(approvals.unsent(&mut HashSet::new()).is_empty());
+        }
+        peer.send(valid()).await?;
+        approvals.ready.notified().await;
+        let (id, _) = approvals
+            .unsent(&mut HashSet::new())
+            .pop()
+            .context("no outstanding request")?;
+        cancel.cancel();
+        assert!(!approvals.decide(APPROVAL_RUN, &id, ApprovalDecision::Approve));
+        assert_eq!(peer.read().await?, cancelled_response("request"));
+        assert!(worker.await?.unwrap_err().to_string().contains("cancelled"));
+        assert!(approvals.unsent(&mut HashSet::new()).is_empty());
+        Ok::<_, anyhow::Error>(())
+    })
+    .await?
 }

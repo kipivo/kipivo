@@ -7,8 +7,13 @@ const project = (workspaceId: string, projectId: string) =>
 const task = (workspaceId: string, projectId: string, taskId: string) =>
   `${project(workspaceId, projectId)}/tasks/${taskId}`;
 
+const bots = (workspaceId: string) => `${workspace(workspaceId)}/bots`;
+
 export const workbenchPaths = {
   workspace,
+  bots,
+  bot: (workspaceId: string, botId: string) => `${bots(workspaceId)}/${botId}`,
+  activity: (workspaceId: string) => `${workspace(workspaceId)}/activity`,
   project,
   task,
   run: (workspaceId: string, projectId: string, taskId: string, runId: string) =>
@@ -17,6 +22,7 @@ export const workbenchPaths = {
 };
 
 export const workbenchParams = {
+  bot: z.object({ botId: id }),
   workspace: z.object({ workspaceId: id }),
   project: z.object({ projectId: id }),
   task: z.object({ taskId: id }),

@@ -33,7 +33,13 @@ impl AgentExecutor for CodexExecutor {
         PROGRAM
     }
 
-    fn run(&self, mut task: Task, events: Events, cancel: CancellationToken) -> Execution {
+    fn run(
+        &self,
+        mut task: Task,
+        events: Events,
+        _permissions: super::PermissionPort,
+        cancel: CancellationToken,
+    ) -> Execution {
         Box::pin(async move {
             let mut command = process::command(PROGRAM, &task.cwd);
             command.args([

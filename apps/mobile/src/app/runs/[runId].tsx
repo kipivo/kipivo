@@ -7,9 +7,11 @@ import {
 } from "@kipivo/i18n";
 import { id, parseChecks, prompt, type RpcOutput } from "@kipivo/protocol";
 import { useLingui } from "@lingui/react";
+import { useQuery } from "@tanstack/react-query";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { useMemo, useState } from "react";
 import { Alert, View } from "react-native";
+import { BotApprovalCard } from "../../bots/approval-card";
 import { Diff } from "../../diff";
 import { NativeApprove } from "../../native-approve";
 import { RunStatus } from "../../run-status";
@@ -95,9 +97,14 @@ function RunContent({ run }: { run: RpcOutput["runs"]["get"] }) {
               <Diff key={run.headSha ?? run.id} content={diff.content} />
             </>
           )}
-          {run.status === "awaiting_review" && diff && run.headSha && (
-            <Review run={run} headSha={run.headSha} truncated={diff.truncated} />
-          )}
+          {run.status === "awaiting_review" &&
+            diff &&
+            run.headSha &&
+            (run.botId ? (
+              <BotRunReview botId={run.botId} runId={run.id} headSha={run.headSha} />
+            ) : (
+              <Review run={run} headSha={run.headSha} truncated={diff.truncated} />
+            ))}
         </>
       )}
     </>
@@ -174,6 +181,29 @@ function Checks({ content }: { content?: string }) {
       )}
     </Section>
   );
+}
+
+function BotRunReview({
+  botId,
+  runId,
+  headSha,
+}: {
+  botId: string;
+  runId: string;
+  headSha: string;
+}) {
+  const { client, workspaceId } = useSession();
+  const approvals = useQuery(client.queries.botApprovals(workspaceId, botId));
+  if (approvals.isPending) return <Pending />;
+  if (!approvals.data) return <LoadError retry={approvals.refetch} />;
+  const approval = approvals.data.find(
+    (item) =>
+      item.runId === runId &&
+      item.kind === "merge_diff" &&
+      item.status === "pending" &&
+      item.payload.headSha === headSha,
+  );
+  return approval && <BotApprovalCard botId={botId} approvalId={approval.id} hideRunLink />;
 }
 
 function Review({

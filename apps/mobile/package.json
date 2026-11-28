@@ -5,7 +5,8 @@
   "main": "index.ts",
   "scripts": {
     "dev": "expo start --dev-client",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "test": "bun test"
   },
   "dependencies": {
     "@better-auth/expo": "catalog:",

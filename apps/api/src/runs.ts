@@ -1,9 +1,9 @@
 import { canTransition, isTerminal, type ErrorCode, type RunStatus } from "@kipivo/protocol";
 import { ORPCError } from "@orpc/server";
-import { and, eq } from "drizzle-orm";
+import { and, eq, isNotNull } from "drizzle-orm";
 import { ownedRun, ownedTask } from "./access";
 import type { Db, Tx } from "./db";
-import { artifacts, runs } from "./db/schema";
+import { approvals, artifacts, messages, runs } from "./db/schema";
 import type { NotifyRun, PushRun } from "./push";
 
 type Run = typeof runs.$inferSelect;
@@ -41,7 +41,19 @@ export async function transitionRun(
     })
     .where(and(eq(runs.id, runId), eq(runs.status, from)))
     .returning();
-  if (updated && (to === "awaiting_review" || to === "failed")) {
+  if (updated?.botId && from === "running") {
+    await tx
+      .update(approvals)
+      .set({ status: "rejected", decidedAt: new Date() })
+      .where(
+        and(
+          eq(approvals.runId, runId),
+          eq(approvals.status, "pending"),
+          isNotNull(approvals.requestId),
+        ),
+      );
+  }
+  if (updated && (to === "failed" || (to === "awaiting_review" && !updated.botId))) {
     notify?.({ id: updated.id, taskId: updated.taskId, status: to });
   }
   return updated;
@@ -74,7 +86,14 @@ export async function insertRun(
   tx: Tx,
   values: Pick<
     typeof runs.$inferInsert,
-    "taskId" | "executor" | "model" | "parentRunId" | "feedback"
+    | "taskId"
+    | "executor"
+    | "model"
+    | "parentRunId"
+    | "feedback"
+    | "botId"
+    | "messageId"
+    | "dispatchSource"
   >,
 ) {
   const [run] = await tx.insert(runs).values(values).returning();
@@ -89,6 +108,12 @@ export function createRun(
 ) {
   return db.transaction(async (tx) => {
     const { task, workspaceId } = await ownedTask(tx, userId, input.taskId);
+    const [botRun] = await tx
+      .select({ id: runs.id })
+      .from(runs)
+      .where(and(eq(runs.taskId, task.id), isNotNull(runs.botId)))
+      .limit(1);
+    if (botRun) conflict("invalid_run_transition");
     return { run: await insertRun(tx, input), workspaceId, projectId: task.projectId };
   });
 }
@@ -105,14 +130,23 @@ export function actOnRun(db: Db, userId: string, runId: string, action: RunActio
       run,
       project: { id: projectId, workspaceId },
     } = await ownedRun(tx, userId, runId, true);
-    const base = { taskId: run.taskId, executor: run.executor, model: run.model };
+    const base = {
+      taskId: run.taskId,
+      executor: run.executor,
+      model: run.model,
+      botId: run.botId,
+      messageId: run.messageId,
+      dispatchSource: run.dispatchSource,
+    };
     if (action.type === "retry") {
       if (run.status !== "failed" && run.status !== "cancelled") conflict("invalid_run_transition");
-      return {
-        run: await insertRun(tx, { ...base, parentRunId: run.parentRunId, feedback: run.feedback }),
-        workspaceId,
-        projectId,
-      };
+      const next = await insertRun(tx, {
+        ...base,
+        parentRunId: run.parentRunId,
+        feedback: run.feedback,
+      });
+      if (next.botId) await addFollowupCard(tx, next, projectId);
+      return { run: next, workspaceId, projectId };
     }
     const to =
       action.type === "cancel"
@@ -123,15 +157,10 @@ export function actOnRun(db: Db, userId: string, runId: string, action: RunActio
           ? "merging"
           : "rejected";
     if (!canTransition(run.status, to)) conflict("invalid_run_transition");
-    if (action.type === "approve") {
-      if (run.headSha !== action.headSha) conflict("stale_head");
-      const [diff] = await tx
-        .select({ truncated: artifacts.truncated })
-        .from(artifacts)
-        .where(and(eq(artifacts.runId, run.id), eq(artifacts.kind, "diff")));
-      if (diff?.truncated && action.confirmTruncated !== true)
-        conflict("truncated_diff_unconfirmed");
+    if (run.botId && (action.type === "approve" || action.type === "reject")) {
+      conflict("invalid_run_transition");
     }
+    if (action.type === "approve") await validateMerge(tx, run, action);
     const updated = await transitionRun(tx, run.id, run.status, to, {
       errorCode: null,
       dispatchDeadline: null,
@@ -145,8 +174,49 @@ export function actOnRun(db: Db, userId: string, runId: string, action: RunActio
   });
 }
 
+export async function validateMerge(
+  tx: Tx,
+  run: Run,
+  action: { headSha: string; confirmTruncated?: boolean },
+) {
+  if (run.headSha !== action.headSha) conflict("stale_head");
+  const [diff] = await tx
+    .select({ truncated: artifacts.truncated })
+    .from(artifacts)
+    .where(and(eq(artifacts.runId, run.id), eq(artifacts.kind, "diff")));
+  if (diff?.truncated && action.confirmTruncated !== true) conflict("truncated_diff_unconfirmed");
+}
+
+async function addFollowupCard(tx: Tx, run: Run, projectId: string) {
+  if (!run.botId) return;
+  await tx.insert(messages).values({
+    botId: run.botId,
+    runId: run.id,
+    projectId,
+    role: "system",
+    kind: "run_card",
+    content: "Follow-up run",
+  });
+}
+
+export async function retryRejectedBotRun(tx: Tx, run: Run, projectId: string, feedback: string) {
+  const next = await insertRun(tx, {
+    taskId: run.taskId,
+    executor: run.executor,
+    model: run.model,
+    botId: run.botId,
+    messageId: run.messageId,
+    dispatchSource: run.dispatchSource,
+    parentRunId: run.id,
+    feedback,
+  });
+  await addFollowupCard(tx, next, projectId);
+  return next;
+}
+
 export function runDto(run: Run) {
   const {
+    dispatchSource: _dispatchSource,
     ackedSeq: _ackedSeq,
     dispatchDeadline: _dispatchDeadline,
     createdAt,

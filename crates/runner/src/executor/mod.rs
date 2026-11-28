@@ -1,4 +1,5 @@
 mod acp;
+mod acp_permission;
 mod codex;
 mod mock;
 
@@ -7,7 +8,7 @@ use std::{future::Future, path::PathBuf, pin::Pin, sync::Arc};
 use serde_json::{Value, json};
 use tokio_util::sync::CancellationToken;
 
-use crate::{process::ProcessError, spool::Events};
+use crate::{approvals::PermissionPort, process::ProcessError, spool::Events};
 
 pub(crate) struct Task {
     pub(crate) cwd: PathBuf,
@@ -31,7 +32,13 @@ type Execution = Pin<Box<dyn Future<Output = Result<String, ProcessError>> + Sen
 
 pub(crate) trait AgentExecutor: Send + Sync {
     fn name(&self) -> &'static str;
-    fn run(&self, task: Task, events: Events, cancel: CancellationToken) -> Execution;
+    fn run(
+        &self,
+        task: Task,
+        events: Events,
+        permissions: PermissionPort,
+        cancel: CancellationToken,
+    ) -> Execution;
 }
 
 pub(crate) async fn available(

@@ -135,3 +135,57 @@ test("reviews a diff, sends feedback, and squash merges the second run", async (
   await history.selectOption({ label: "Latest run" });
   await expect(page.getByRole("status").getByText("Merged", { exact: true })).toBeVisible();
 });
+
+test("continues the Bot conversation while a background run and an approval are pending", async ({
+  page,
+}, testInfo) => {
+  await rm(gate, { force: true });
+  try {
+    await login(page);
+    await page.getByRole("link", { name: "Bots", exact: true }).click();
+    await page.getByRole("button", { name: "New bot" }).click();
+    const create = page.getByRole("dialog", { name: "New bot" });
+    const name = `Golden review bot ${testInfo.repeatEachIndex + 1}`;
+    await create.getByLabel("Name", { exact: true }).fill(name);
+    await create.getByLabel("Instructions").fill("Prepare small changes and let me review them.");
+    await create.getByLabel("Executor").fill("mock");
+    await create.getByLabel("Default project").selectOption({ label: "golden-repo" });
+    await create.getByRole("button", { name: "Create bot" }).click();
+    await expect(page).toHaveURL(/\/bots\/[\da-f-]{36}$/);
+
+    const prompt = `Write a Bot review result ${testInfo.repeatEachIndex + 1}`;
+    const composer = page.getByRole("textbox", { name: `Message ${name}`, exact: true });
+    const send = page.getByRole("button", { name: "Send", exact: true });
+    const dispatchRun = page.getByRole("checkbox", { name: "Start a run", exact: true });
+    await dispatchRun.check();
+    await composer.fill(prompt);
+    await send.click();
+    const run = page.getByRole("button", { name: /Run details/ }).first();
+    await expect(run.getByText("Running", { exact: true })).toBeVisible();
+
+    await dispatchRun.uncheck();
+    await composer.fill("Keep the conversation going while the check runs.");
+    await send.click();
+    await expect(page.getByText("Keep the conversation going while the check runs.")).toBeVisible();
+    await expect(run.getByText("Running", { exact: true })).toBeVisible();
+    await writeFile(gate, "release");
+
+    const approval = page.getByRole("article", { name: "Merge changes" });
+    await expect(approval.getByText("Pending approval")).toBeVisible();
+    await composer.fill("I can still send a message while the approval is pending.");
+    await send.click();
+    await expect(
+      page.getByText("I can still send a message while the approval is pending."),
+    ).toBeVisible();
+    await approval.getByRole("button", { name: "Approve", exact: true }).click();
+    await expect(approval.getByText("Approved", { exact: true })).toBeVisible();
+    await expect(run.getByText("Merged", { exact: true })).toBeVisible();
+    const result = execFileSync("git", ["show", "main:kipivo-result.txt"], {
+      cwd: join(fixture, "repo"),
+      encoding: "utf8",
+    }).trim();
+    expect(result).toContain(prompt);
+  } finally {
+    await writeFile(gate, "release");
+  }
+});

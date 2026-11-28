@@ -2,7 +2,7 @@ use anyhow::{Context, Result, bail, ensure};
 use futures_util::{SinkExt, StreamExt};
 use serde::{Deserialize, Serialize};
 use std::{
-    collections::{BTreeMap, HashMap},
+    collections::{BTreeMap, HashMap, HashSet},
     fs,
     path::PathBuf,
     sync::{Arc, Mutex},
@@ -25,6 +25,7 @@ use tokio_tungstenite::{
 };
 use tokio_util::sync::CancellationToken;
 
+use crate::approvals::Approvals;
 use crate::executor::{self, AgentExecutor, Task};
 use crate::git::{Checkout, run_branch};
 use crate::job::{Job, Outcome};
@@ -97,6 +98,7 @@ struct Daemon {
     runs: BTreeMap<String, Run>,
     executors: Vec<Arc<dyn AgentExecutor>>,
     next_review: usize,
+    approvals: Approvals,
     ready: Arc<Notify>,
 }
 
@@ -205,6 +207,7 @@ impl Daemon {
             runs,
             executors,
             next_review: 0,
+            approvals: Approvals::default(),
             ready,
         })
     }
@@ -242,6 +245,7 @@ impl Daemon {
                     .collect(),
                 max_concurrency: 1,
                 cleanup_push: Some(true),
+                approval_requests: Some(true),
             },
             active_runs: self.progress(),
         };
@@ -264,6 +268,9 @@ impl Daemon {
             welcome.ok && welcome.protocol_version == PROTOCOL_VERSION,
             "incompatible runner protocol"
         );
+        let approval_enabled = welcome.approval_requests == Some(true);
+        self.approvals.set_supported(approval_enabled);
+        let mut sent_approvals = HashSet::new();
         let mut deliveries = Deliveries::new();
         for id in welcome.cleanup_run_ids {
             if advertised.iter().any(|progress| progress.run_id == id) {
@@ -275,6 +282,11 @@ impl Daemon {
                 self.resume(&mut deliveries, progress)?;
             }
         }
+        // A replay must follow run.accepted on the same connection.
+        self.flush(socket, &mut deliveries).await?;
+        if approval_enabled {
+            self.flush_approvals(socket, &mut sent_approvals).await?;
+        }
         eprintln!("Runner connected");
         let mut tick = tokio::time::interval(Duration::from_millis(100));
         tick.set_missed_tick_behavior(MissedTickBehavior::Skip);
@@ -284,6 +296,9 @@ impl Daemon {
         loop {
             tokio::select! {
                 _ = stop.cancelled() => return Ok(()),
+                _ = self.approvals.ready.notified(), if approval_enabled => {
+                    self.flush_approvals(socket, &mut sent_approvals).await?;
+                }
                 _ = self.ready.notified() => {
                     for (id, delivery) in &mut deliveries {
                         if let Some(run) = self.runs.get(id) {
@@ -304,9 +319,19 @@ impl Daemon {
                 frame = socket.next() => {
                     match frame.context("runner socket closed")?? {
                         Message::Text(text) => {
-                            let message = serde_json::from_str(&text)?;
-                            if let ServerMessage::Pong = message { last_pong = Instant::now(); }
-                            self.receive(socket, &mut deliveries, message).await?;
+                            match serde_json::from_str(&text)? {
+                                ServerMessage::ApprovalDecision { run_id, request_id, decision } => {
+                                    if approval_enabled && sent_approvals.contains(&request_id)
+                                        && self.approvals.decide(&run_id, &request_id, decision)
+                                    {
+                                        sent_approvals.remove(&request_id);
+                                    }
+                                }
+                                message => {
+                                    if let ServerMessage::Pong = message { last_pong = Instant::now(); }
+                                    self.receive(socket, &mut deliveries, message).await?;
+                                }
+                            }
                         }
                         Message::Ping(_) => tokio::time::timeout(IO_TIMEOUT, socket.flush()).await??,
                         Message::Close(_) => bail!("runner socket closed"),
@@ -315,6 +340,14 @@ impl Daemon {
                 }
             }
         }
+    }
+
+    async fn flush_approvals(&self, socket: &mut Socket, sent: &mut HashSet<String>) -> Result<()> {
+        for (id, message) in self.approvals.unsent(sent) {
+            send(socket, message).await?;
+            sent.insert(id);
+        }
+        Ok(())
     }
 
     fn resume(&self, deliveries: &mut Deliveries, progress: Progress) -> Result<()> {
@@ -455,6 +488,7 @@ impl Daemon {
                         feedback,
                         model,
                     };
+                    let cancel = CancellationToken::new();
                     let job = Job {
                         checkout,
                         base_sha,
@@ -462,8 +496,8 @@ impl Daemon {
                         task,
                         executor,
                         events: run.events.clone(),
+                        permissions: self.approvals.port(run_id.clone(), cancel.clone()),
                     };
-                    let cancel = CancellationToken::new();
                     let result = tokio::spawn(job.run(cancel.clone()));
                     run.worker = Some(Worker { cancel, result });
                 } else {

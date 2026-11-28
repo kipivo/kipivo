@@ -4,12 +4,14 @@ import {
   runnerProtocolVersion,
   type ServerMessage,
 } from "@kipivo/protocol";
-import { and, eq, inArray, sql } from "drizzle-orm";
+import { and, eq, inArray, isNotNull, ne, sql } from "drizzle-orm";
 import type { ServerWebSocket } from "bun";
+import { lockApprovalPolicy, matchApprovalRule } from "./approval-rules";
+import { expireDueApprovals, publishApprovalAction } from "./bot-approvals";
 import type { Db, Tx } from "./db";
-import { runners, runs } from "./db/schema";
+import { approvals, runners, runs } from "./db/schema";
 import { commandStillPending, eligibleRunners, nextCommands } from "./dispatch";
-import type { NotifyRun } from "./push";
+import type { NotifyApproval, NotifyRun } from "./push";
 import type { Realtime, RunnerSignal } from "./realtime";
 import type { RunnerLeases } from "./runner-leases";
 import { closeRunner, maintainRunners } from "./runner-maintenance";
@@ -23,6 +25,7 @@ interface Connection {
   ready: boolean;
   closed: boolean;
   cleanupPush: boolean;
+  approvalRequests: boolean;
   wakePending: boolean;
   sent: Map<string, string>;
 }
@@ -42,6 +45,7 @@ export class RunnerGateway {
     private readonly realtime: Realtime,
     private readonly leases: RunnerLeases,
     private readonly notify: NotifyRun,
+    private readonly notifyApproval: NotifyApproval,
     private readonly options: {
       lostGraceMs: number;
       sweepMs: number;
@@ -71,6 +75,7 @@ export class RunnerGateway {
       closed: false,
       wakePending: false,
       cleanupPush: false,
+      approvalRequests: false,
       sent: new Map(),
     };
   }
@@ -165,6 +170,7 @@ export class RunnerGateway {
       if (!connected) return socket.close(1008, "runner is revoked");
       data.ready = true;
       data.cleanupPush = message.capabilities.cleanup_push === true;
+      data.approvalRequests = message.capabilities.approval_requests === true;
       if (data.closed) return;
       const previous = this.sockets.get(data.runnerId);
       this.sockets.set(data.runnerId, socket);
@@ -173,6 +179,7 @@ export class RunnerGateway {
         type: "welcome",
         ok: true,
         protocol_version: runnerProtocolVersion,
+        ...(data.approvalRequests && { approval_requests: true }),
         resume: connected.knownRuns
           .filter((run) => !isTerminal(run.status))
           .map((run) => ({ run_id: run.id, last_acked_seq: run.seq })),
@@ -196,8 +203,16 @@ export class RunnerGateway {
     const recorded = await recordRunnerMessage(this.db, this.realtime, data, message, this.notify);
     if (!recorded.active) return socket.close(1008, "runner is revoked");
     if (recorded.reply) send(socket, recorded.reply);
+    if (recorded.approval?.status === "pending") {
+      const { id: approvalId, botId, workspaceId } = recorded.approval;
+      this.notifyApproval({ approvalId, botId, workspaceId });
+    }
     if (recorded.terminal) await this.sendCleanup(socket, message.run_id);
-    if (recorded.changed && message.type !== "artifact") {
+    if (
+      recorded.changed &&
+      message.type !== "artifact" &&
+      message.type !== "run.approval_request"
+    ) {
       data.sent.delete(message.run_id);
       if (message.type !== "run.accepted")
         this.receiveSignal({ type: "wake", runnerId: data.runnerId });
@@ -224,6 +239,10 @@ export class RunnerGateway {
 
   cleanup(runnerId: string, runId: string) {
     return this.realtime.signalRunner({ type: "cleanup", runnerId, runId });
+  }
+
+  approvalDecision(runnerId: string, approvalId: string) {
+    return this.realtime.signalRunner({ type: "approval", runnerId, approvalId });
   }
 
   wake(runnerId: string) {
@@ -253,6 +272,8 @@ export class RunnerGateway {
       socket.close(1008, "runner is revoked");
     } else if (signal.type === "cleanup") {
       this.enqueue(socket, () => this.sendCleanup(socket, signal.runId));
+    } else if (signal.type === "approval") {
+      this.enqueue(socket, () => this.sendApprovalDecision(socket, signal.approvalId));
     } else if (!socket.data.wakePending) {
       socket.data.wakePending = true;
       this.enqueue(socket, async () => {
@@ -284,6 +305,42 @@ export class RunnerGateway {
     await this.withOwner(socket, () => {
       if (send(socket, { type: "run.cleanup", run_id: runId }) === 0)
         socket.close(1011, "cleanup delivery failed");
+    });
+  }
+
+  private async sendApprovalDecision(socket: Socket, approvalId: string) {
+    if (!socket.data.approvalRequests) return;
+    await this.withOwner(socket, async (tx) => {
+      const [row] = await tx
+        .select({ approval: approvals, runStatus: runs.status })
+        .from(approvals)
+        .innerJoin(runs, eq(runs.id, approvals.runId))
+        .where(
+          and(
+            eq(approvals.id, approvalId),
+            eq(runs.runnerId, socket.data.runnerId),
+            isNotNull(approvals.requestId),
+            ne(approvals.status, "pending"),
+          ),
+        )
+        .for("update", { of: runs });
+      if (!row?.approval.runId || !row.approval.requestId) return;
+      const { approval } = row;
+      await lockApprovalPolicy(tx, approval.workspaceId);
+      const blocked =
+        (await matchApprovalRule(tx, approval.workspaceId, approval.payload.target)) === "block";
+      if (
+        send(socket, {
+          type: "run.approval_decision",
+          run_id: row.approval.runId,
+          request_id: row.approval.requestId,
+          decision:
+            row.runStatus === "running" && approval.status === "approved" && !blocked
+              ? "approve"
+              : "reject",
+        }) === 0
+      )
+        socket.close(1011, "approval decision delivery failed");
     });
   }
 
@@ -355,9 +412,19 @@ export class RunnerGateway {
       );
       if (!result) return;
       const { disconnected, requeued, lost } = result;
+      for (const { approval } of lost) {
+        if (approval?.status === "pending") {
+          const { id: approvalId, botId, workspaceId } = approval;
+          this.notifyApproval({ approvalId, botId, workspaceId });
+        }
+      }
+      const expired = await expireDueApprovals(this.db);
       await Promise.all([
         ...[...new Set(disconnected)].map((workspaceId) => this.realtime.changed(workspaceId)),
         ...lost.map(({ workspaceId, runId }) => this.realtime.changed(workspaceId, runId)),
+        ...expired.map((action) =>
+          publishApprovalAction({ db: this.db, realtime: this.realtime, gateway: this }, action),
+        ),
         this.wakeRequeued(requeued),
       ]);
     } finally {

@@ -1,0 +1,27 @@
+import type { RpcInput, RpcOutput } from "@kipivo/protocol";
+
+export type Approval = RpcOutput["approvals"]["get"];
+export type Decision = Omit<RpcInput["approvals"]["decide"], "approvalId">;
+export type ApprovalChoice = "approve" | "reject" | "allow";
+
+export function approvalDecision(
+  approval: Approval,
+  choice: ApprovalChoice,
+  confirmed: boolean,
+  feedback = "",
+): Decision | undefined {
+  if (approval.status !== "pending") return;
+  if (choice === "reject") {
+    if (!confirmed) return;
+    const note = feedback.trim();
+    return { decision: "reject", ...(note && { feedback: note }) };
+  }
+  if (approval.kind === "merge_diff" && !approval.payload.headSha) return;
+  const truncated = approval.payload.requiresTruncationConfirmation;
+  if (!confirmed && (truncated || choice === "allow")) return;
+  return {
+    decision: "approve",
+    ...(choice === "allow" && { addAllow: true }),
+    ...(truncated && { confirmTruncated: true }),
+  };
+}

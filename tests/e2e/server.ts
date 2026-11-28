@@ -15,7 +15,8 @@ const root = resolve(import.meta.dir, "../..");
 const repo = join(fixture, "repo");
 const home = join(fixture, "kipivo");
 const env = { ...process.env, KIPIVO_HOME: home };
-const webOrigin = "http://127.0.0.1:4173";
+const webPort = process.env.KIPIVO_E2E_PORT ?? "4173";
+const webOrigin = `http://127.0.0.1:${webPort}`;
 const dbUrl = new URL(process.env.TEST_DATABASE_URL ?? localDatabaseUrl);
 const admin = new SQL(dbUrl.href);
 const dbName = `kipivo_e2e_${crypto.randomUUID().replaceAll("-", "")}`;
@@ -129,7 +130,7 @@ try {
   const webDir = join(root, "apps/web");
   const requireFromWeb = createRequire(join(webDir, "package.json"));
   const vite = join(dirname(requireFromWeb.resolve("vite/package.json")), "bin/vite.js");
-  web = Bun.spawn([process.execPath, vite, "--port", "4173"], {
+  web = Bun.spawn([process.execPath, vite, "--port", webPort], {
     cwd: webDir,
     env: { ...process.env, KIPIVO_WEB_API_TARGET: app.url.origin, VITE_KIPIVO_DEV_LOGIN: "1" },
     stdio: ["ignore", "inherit", "inherit"],
