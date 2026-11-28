@@ -315,11 +315,18 @@ kipivo/
 
 ---
 
-## 5. 阶段二演进路线（M6 – M9：向常驻 AI 队友 / Grok Bot 形态演进）
+## 5. 阶段二演进路线（M6 – M14：向常驻 AI 队友 / Grok Bot 形态演进）
 
-在 M0–M5 全栈闭环（含 TanStack Start 路由统一与 shadcn Base Nova 底座）的基础上，保持 **“Bun + Hono 控制面大脑 + Rust 本机之手 + 朴素 TS 状态机”** 架构不变，共享包由“固定 5 个”放宽为“三层依赖准入原则”，分 4 个里程碑演进为跨终端/IM 的常驻 AI 队友与代码控制面：
+在 M0–M5 全栈闭环（含 TanStack Start 路由统一与 shadcn Base Nova 底座）的基础上，保持 **“Bun + Hono 控制面大脑 + Rust 本机之手 + 朴素 TS 状态机”** 架构不变，共享包由“固定 5 个”放宽为“三层依赖准入原则”，分阶段演进为跨终端/IM 的常驻 AI 队友与代码控制面：
 
 - [M6：ACP 多 Agent 协议、流式时间线、Diff 审核升级与控制面清债](plans/m6-acp-streaming-diff.md)
-- [M7：Bot 持续对话、后台 Run 卡片与非阻塞审批策略](plans/m7-bots-approvals.md)
+- [M7：Bot 持续对话、Pi `BotRuntime` 与非阻塞审批策略](plans/m7-bots-approvals.md)
 - [M8：Routines 定时任务、Space 隔离 Memory 与 IM 渠道网关](plans/m8-routines-memory-im.md)
 - [M9：云端持久 Sandbox Computer 与浏览器人工接管](plans/m9-sandbox-computer.md)
+- [M10：`packages/i18n` 迁移至 `@inlang/paraglide-js`](plans/m10-i18n-paraglide.md)
+- [M11：文件附件、大产物对象存储与 Runner 安全拉取](plans/m11-files-storage.md)
+- [M12：MCP、外部连接器与 Skills 生态](plans/m12-mcp-connectors-skills.md)
+- [M13：BYOK 模型密钥管理、设置中心与费用/循环熔断](plans/m13-byok-settings-limits.md)
+- [M14：设计系统 (`DESIGN.md`)、UI 视觉精修与生产分发](plans/m14-design-system-release.md)
+
+**推荐执行顺序**（最省返工）：`M10` → `M6` → `M7` → `M11` → `M8` → `M12` → `M13` → `M9` → `M14`。

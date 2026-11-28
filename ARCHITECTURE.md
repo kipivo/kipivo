@@ -143,5 +143,10 @@ Better Auth 管理用户、会话、OAuth 绑定与短期校验数据，包括 D
 ## 从本机 runner 到常驻 AI 队友与云端 sandbox
 
 - **大脑在 Bun 控制面，本机之手在 Rust runner**：Bot 持续对话、Memory、Routines、非阻塞审批策略、IM 渠道网关和云端编排全部内聚在 `apps/api`（Bun + Hono + 朴素 TS 状态机）；`crates/runner`（Rust）专注本机常驻、Git Worktree 隔离、`.kipivo.toml` 检查、进程组强杀以及通过 **ACP（Agent Client Protocol）** 统一驱动本机订阅 Agent。
-- **从工单向 Bot 持续对话平滑演进**：`bots` 与 `messages` 承载持久队友身份与连续对话，现有 `runs` 保持不变并作为 Bot 派生的后台 Proof-of-Work 执行单元；干活与待审批卡片均不阻塞继续对话。Memory 仅作为上下文注入，绝不赋予权限或绕过审批。
+- **从工单向 Bot 持续对话平滑演进**：`bots` 与 `messages` 承载持久队友身份与连续对话，现有 `runs` 保持不变并作为 Bot 派生的后台 Proof-of-Work 执行单元；干活与待审批卡片均不阻塞继续对话。Bot 支持 `cloud_pi`（云端 Pi + BYOK）与 `runner_executor`（通过 `/ws/runner` 远程调用桌面端在线 `kipivod` 的本机订阅 AI）双模式，Mobile / Web / IM 均可无缝调度桌面端 AI 工作。Memory 仅作为上下文注入，绝不赋予权限或绕过审批。
 - **云端 sandbox**：`runners.kind` 区分 `local` 与 `sandbox`。控制面按项目绑定、在线状态和能力派发，run 状态、用户审批、事件续传和 Artifact 契约保持一致。云端节点复用 runner 协议，在隔离的持久化容器/微虚拟机内准备环境与浏览器（支持人工接管登录/CAPTCHA），再执行同一套检查和审核合并约束。
+
+### Sandbox Computer 与浏览器接管
+
+- 控制面在 `apps/api` 通过 `SandboxProvider` 管理持久 Computer。Docker 开发适配器为每个 Computer 使用独立容器和命名卷，Team Computer 按 Space 共享，Private Computer 绑定到同一 Space 中的单个 Bot。容器由控制面登记专用 Runner 和令牌，Runner 握手的 `kind` 只声明类型，由认证后的数据库记录校验。项目准备走 Provider 的独立接口，Agent 执行仍走原有 `run.start` 协议、仓库校验与审批链路。
+- 浏览器由容器内的受控进程独占。人工端通过控制面鉴权访问画面和输入，Agent 经容器工具观察和操作。浏览器进程串行处理写入与接管租约，租约交还或超时后要求 Agent 重新观测页面。受控工具发现登录、CAPTCHA、Passkey 或支付步骤时向控制面请求 `human_takeover` 帮助，由对话卡片及移动端推送引导工作区所有者接管。
