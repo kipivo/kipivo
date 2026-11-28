@@ -1,9 +1,11 @@
+import { Notice, type WorkbenchHost } from "@kipivo/blocks";
 import { Button } from "@kipivo/ui";
-import { useEffect, useState } from "react";
-import { createRoot } from "react-dom/client";
-import { Landing, Notice } from "./landing";
-import { Workbench, type WorkbenchHost } from "./workbench";
-import "./app.css";
+import { createContext, useContext, useEffect, useState, type ReactNode } from "react";
+import { Landing } from "./landing";
+
+type Session = "loading" | "signed-in" | "signed-out" | "error";
+const SessionContext = createContext<Session>("loading");
+export const useBrowserSession = () => useContext(SessionContext);
 
 async function authRequest(path: string, body?: object) {
   const result = await fetch(`/api/auth/${path}`, {
@@ -18,41 +20,8 @@ async function authRequest(path: string, body?: object) {
   return result.json();
 }
 
-function continueSession() {
-  if (location.pathname === "/sign-in") location.replace("/");
-  else location.reload();
-}
-
-const desktopParams = new URLSearchParams(location.search);
-const desktopSignIn = location.pathname === "/desktop-sign-in";
-const challenge = desktopParams.get("code_challenge") ?? "";
-const state = desktopParams.get("state") ?? "";
-const validDesktopSignIn = [challenge, state].every((value) => /^[A-Za-z0-9_-]{43}$/.test(value));
-
-const host: WorkbenchHost = {
-  client: { baseUrl: location.origin, fetch: window.fetch.bind(window), auth: { kind: "cookie" } },
-  capabilities: {
-    copyText: (text) => navigator.clipboard.writeText(text),
-    signOut: async () => {
-      await authRequest("sign-out", {});
-      location.replace("/");
-    },
-  },
-  onForeground(refresh) {
-    const onChange = () => {
-      if (document.visibilityState === "visible") refresh();
-    };
-    document.addEventListener("visibilitychange", onChange);
-    return () => document.removeEventListener("visibilitychange", onChange);
-  },
-};
-
-function BrowserApp() {
-  const [session, setSession] = useState<"loading" | "signed-in" | "signed-out" | "error">(
-    "loading",
-  );
-  const [action, setAction] = useState<"idle" | "pending" | "error">("idle");
-  const [username, setUsername] = useState("");
+export function BrowserSessionProvider({ children }: { children: ReactNode }) {
+  const [session, setSession] = useState<Session>("loading");
   useEffect(() => {
     let active = true;
     void authRequest("get-session").then(
@@ -67,56 +36,68 @@ function BrowserApp() {
       active = false;
     };
   }, []);
-  if (desktopSignIn && !validDesktopSignIn)
-    return (
-      <Landing>
-        <Notice>Start a new sign-in from the Kipivo desktop app.</Notice>
-      </Landing>
-    );
-  if (desktopSignIn && session === "signed-in")
-    return (
-      <Landing>
-        <h2 className="text-lg font-semibold">Connect Kipivo Desktop</h2>
-        <p className="text-sm text-muted">
-          Continue if you just requested sign-in from Kipivo Desktop.
-        </p>
-        <form method="post" action="/api/desktop/authorize">
-          <input type="hidden" name="code_challenge" value={challenge} />
-          <input type="hidden" name="state" value={state} />
-          <Button type="submit" variant="primary">
-            Open Kipivo Desktop
-          </Button>
-        </form>
-      </Landing>
-    );
-  if (session === "signed-in") return <Workbench host={host} />;
+  return <SessionContext.Provider value={session}>{children}</SessionContext.Provider>;
+}
+
+// This factory is called only after the browser session effect succeeds.
+export function createBrowserHost(): WorkbenchHost {
+  return {
+    client: {
+      baseUrl: window.location.origin,
+      fetch: window.fetch.bind(window),
+      auth: { kind: "cookie" },
+    },
+    capabilities: {
+      copyText: (text) => navigator.clipboard.writeText(text),
+      signOut: async () => {
+        await authRequest("sign-out", {});
+        window.location.replace("/");
+      },
+    },
+    onForeground(refresh) {
+      const onChange = () => {
+        if (document.visibilityState === "visible") refresh();
+      };
+      document.addEventListener("visibilitychange", onChange);
+      return () => document.removeEventListener("visibilitychange", onChange);
+    },
+  };
+}
+
+export function BrowserSignIn() {
+  const session = useBrowserSession();
+  const [action, setAction] = useState<"idle" | "pending" | "error">("idle");
+  const [username, setUsername] = useState("");
 
   async function signIn(development: boolean) {
     setAction("pending");
     try {
       if (development) {
         await authRequest("dev-login", { username });
-        continueSession();
+        window.location.reload();
         return;
       }
       const result = await authRequest("sign-in/social", {
         provider: "github",
-        callbackURL: location.href,
+        callbackURL: window.location.href,
       });
       const destination = new URL(result.url);
       if (destination.origin !== "https://github.com") throw new Error("Invalid OAuth destination");
-      location.assign(destination);
+      window.location.assign(destination);
     } catch {
       setAction("error");
     }
   }
+
   return (
     <Landing>
       <h2 className="text-lg font-semibold">Sign in to your workspace</h2>
       {session === "loading" ? (
         <Notice>Checking session…</Notice>
       ) : session === "error" ? (
-        <Notice retry={() => location.reload()}>The control plane could not be reached.</Notice>
+        <Notice retry={() => window.location.reload()}>
+          The control plane could not be reached.
+        </Notice>
       ) : (
         <>
           <Button
@@ -144,8 +125,7 @@ function BrowserApp() {
                 onChange={(event) => setUsername(event.target.value)}
                 autoComplete="username"
                 required
-                maxLength={32}
-                pattern="[a-z0-9][a-z0-9\x2d]{0,31}"
+                maxLength={40}
               />
               <Button type="submit" disabled={action === "pending"}>
                 Dev Login
@@ -162,5 +142,3 @@ function BrowserApp() {
     </Landing>
   );
 }
-
-createRoot(document.getElementById("root")!).render(<BrowserApp />);

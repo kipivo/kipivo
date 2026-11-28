@@ -6,6 +6,7 @@
     "**/dist/**",
     "**/.turbo/**",
     "**/bun.lock",
-    "**/Cargo.lock"
+    "**/Cargo.lock",
+    "**/routeTree.gen.ts"
   ]
 }

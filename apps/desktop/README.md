@@ -11,6 +11,12 @@ Set the build-time `KIPIVO_DESKTOP_API_URL` to the Web and API public origin whe
 
 After browser sign-in, the app reuses a daemon holding `daemon.lock` or starts the bundled runner. It registers this machine only when local credentials are absent. Use `kipivo link` from a Git checkout to bind it to the runner. Closing the window keeps the app in the tray. `Cmd+Shift+K` on macOS or `Ctrl+Shift+K` on Linux brings the window forward. The local daemon can keep running when the desktop app quits.
 
+## Routes and build output
+
+Desktop uses TanStack Start SPA mode. Its `src/routes/` tree mirrors Web's workspace, project, task, run history, and runner routes. `src/routes/(auth)/route.tsx` defines the sign-in layout, and `src/routes/(workbench)/route.tsx` defines the workspace layout and its session gate. The group names do not appear in URLs. The Vite plugin updates the checked-in `src/routeTree.gen.ts` on dev and build. The native sign-in screen opens Web in the system browser, where Web serves `/desktop-sign-in`.
+
+Tauri bundles `dist/client`, starting at `index.html`. The build extracts Start's inline bootstrap into local assets and verifies the entry point, stylesheet, and preload paths under the existing `script-src 'self'` policy. Native session, HTTP, and runner calls start after client hydration.
+
 For isolated macOS verification, launch a debug bundle with a temporary `KIPIVO_HOME` and the local mock executor. Use the same `KIPIVO_HOME` when linking the test repository.
 
 ```sh
