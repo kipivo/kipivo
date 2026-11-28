@@ -3,17 +3,20 @@
   "private": true,
   "type": "module",
   "exports": {
-    ".": "./src/index.ts"
+    ".": "./src/index.ts",
+    "./workbench.css": "./src/workbench.css"
   },
   "scripts": {
     "typecheck": "tsc --noEmit",
     "test": "bun test"
   },
   "dependencies": {
+    "@kipivo/client": "workspace:*",
     "@kipivo/i18n": "workspace:*",
     "@kipivo/protocol": "workspace:*",
     "@kipivo/ui": "workspace:*",
     "@lingui/react": "6.12.0",
+    "@tanstack/react-query": "catalog:",
     "zod": "catalog:"
   },
   "devDependencies": {

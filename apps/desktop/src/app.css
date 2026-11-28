@@ -1,5 +1,7 @@
-@import "../../web/src/app.css";
+@import "tailwindcss" source(none);
+@import "@kipivo/blocks/workbench.css";
 @source ".";
+@source "../../../packages/blocks/src";
 
 .desktop-titlebar {
   padding-inline: 5rem 1rem;

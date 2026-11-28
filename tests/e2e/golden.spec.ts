@@ -16,6 +16,7 @@ async function login(page: Page) {
 
 async function dispatch(page: Page, prompt: string) {
   await page.getByRole("link", { name: "golden-repo main" }).click();
+  await expect(page.getByRole("heading", { name: "golden-repo", exact: true })).toBeVisible();
   await page.getByLabel("Task prompt").fill(prompt);
   await page.getByRole("button", { name: "Dispatch task" }).click();
   await expect(page.getByRole("heading", { name: prompt })).toBeVisible();
@@ -36,6 +37,18 @@ test("dev login shows an online runner and its bound project", async ({ page }) 
   await expect(runner.getByText("Online", { exact: true })).toBeVisible();
   await expect(runner.locator("time")).toBeVisible();
   await expect(runner.getByRole("link", { name: "golden-repo", exact: true })).toBeVisible();
+
+  await page.goto("/workspaces/not-a-uuid/runners");
+  await expect(page.getByText("Page not found.", { exact: true })).toBeVisible();
+  await expect(page.getByRole("main")).toHaveCount(1);
+  await page.goto("/desktop-sign-in?code_challenge=invalid&state=invalid");
+  await expect(page.getByText("Start a new sign-in from the Kipivo desktop app.")).toBeVisible();
+  const pkceValue = "1".repeat(43);
+  await page.goto(`/desktop-sign-in?code_challenge=${pkceValue}&state=${pkceValue}`);
+  const authorize = page.locator('form[action="/api/desktop/authorize"]');
+  await expect(authorize.getByRole("button", { name: "Open Kipivo Desktop" })).toBeVisible();
+  await expect(authorize.locator('input[name="state"]')).toHaveValue(pkceValue);
+  await expect(page.getByRole("main")).toHaveCount(1);
 });
 
 test("dispatch streams timeline events before reaching review", async ({ page }) => {
@@ -91,4 +104,12 @@ test("reviews a diff, sends feedback, and squash merges the second run", async (
   expect(git("show", "-s", "--format=%P", "main")).toBe(parent);
   expect(git("show", "main:kipivo-result.txt")).toBe(prompt);
   expect(git("show", "main:kipivo-feedback.txt")).toBe(feedback);
+
+  const history = page.getByRole("combobox", { name: "Run history" });
+  await history.selectOption({ label: "Run 1" });
+  await expect(page).toHaveURL(/\/runs\/[\da-f-]{36}$/);
+  await page.reload();
+  await expect(history.locator("option:checked")).toHaveText("Run 1");
+  await history.selectOption({ label: "Latest run" });
+  await expect(page.getByRole("status").getByText("Merged", { exact: true })).toBeVisible();
 });
