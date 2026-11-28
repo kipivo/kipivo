@@ -14,7 +14,8 @@ function UnifiedDiff({ content }: { content: string }) {
   const { t } = useMessages();
   const lines = useMemo(() => content.replace(/\n$/, "").split("\n"), [content]);
   const [page, setPage] = useState(0);
-  if (content === "") return <p className="p-4 text-sm text-muted">{t("review.noChanges")}</p>;
+  if (content === "")
+    return <p className="p-4 text-sm text-muted-foreground">{t("review.noChanges")}</p>;
   const pageSize = 500;
   const maxPage = Math.ceil(lines.length / pageSize) - 1;
   const current = Math.min(page, maxPage);
@@ -29,7 +30,7 @@ function UnifiedDiff({ content }: { content: string }) {
               <span key={offset + index} className={`flex min-w-full ${diffLineStyle(line)}`}>
                 <span
                   aria-hidden="true"
-                  className="w-12 shrink-0 px-2 text-right text-muted select-none"
+                  className="w-12 shrink-0 px-2 text-right text-muted-foreground select-none"
                 >
                   {offset + index + 1}
                 </span>
@@ -47,7 +48,7 @@ function UnifiedDiff({ content }: { content: string }) {
           aria-label={t("review.diff")}
           className="flex flex-wrap items-center justify-end gap-2 border-t border-line p-2"
         >
-          <span role="status" className="font-mono text-xs text-muted">
+          <span role="status" className="font-mono text-xs text-muted-foreground">
             {offset + 1}–{offset + visible.length} / {lines.length}
           </span>
           <Button size="sm" disabled={current === 0} onClick={() => setPage(current - 1)}>
@@ -79,7 +80,7 @@ function Checks({ artifact }: { artifact?: Artifact }) {
           </Badge>
         ))
       ) : (
-        <span className="text-sm text-muted">
+        <span className="text-sm text-muted-foreground">
           {t(
             !artifact
               ? "review.pendingChecks"
@@ -145,7 +146,7 @@ function ReviewPane({ run, artifacts = emptyArtifacts, onApprove, onReject }: Di
       <div className="grid gap-4 p-4 sm:p-5">
         {headSha && (
           <div className="flex min-w-0 flex-wrap items-center gap-2">
-            <span className="text-xs font-semibold text-muted">{t("review.head")}</span>
+            <span className="text-xs font-semibold text-muted-foreground">{t("review.head")}</span>
             <code className="font-mono text-xs wrap-anywhere text-ink" title={headSha}>
               {headSha.slice(0, 12)}
             </code>
@@ -187,13 +188,13 @@ function ReviewPane({ run, artifacts = emptyArtifacts, onApprove, onReject }: Di
         )}
         {diff ? (
           <div className="min-w-0 rounded-control border border-line">
-            <h3 className="border-b border-line bg-raised px-3 py-2 text-xs font-semibold text-muted">
+            <h3 className="border-b border-line bg-raised px-3 py-2 text-xs font-semibold text-muted-foreground">
               {t("review.diff")}
             </h3>
             <UnifiedDiff content={diff.content} />
           </div>
         ) : (
-          <p className="text-sm text-muted">{t("review.empty")}</p>
+          <p className="text-sm text-muted-foreground">{t("review.empty")}</p>
         )}
         {(diff || checks || canReject) && <Checks artifact={checks} />}
         {action.error !== null && !rejecting && (

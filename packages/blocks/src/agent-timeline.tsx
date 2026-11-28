@@ -31,7 +31,7 @@ function Elapsed({ start, end }: { start: string; end: string | null }) {
     <time
       aria-label={`${t("timeline.elapsed")} ${elapsed.join(":")}`}
       dateTime={`PT${seconds}S`}
-      className="font-mono text-xs tabular-nums text-muted"
+      className="font-mono text-xs tabular-nums text-muted-foreground"
     >
       {elapsed.map((part) => String(part).padStart(2, "0")).join(":")}
     </time>
@@ -57,20 +57,22 @@ function TimelineEvent({ event }: { event: RunEvent }) {
     <li className="relative min-w-0 border-l border-line py-2 pl-5 first:pt-0 last:pb-0">
       <span
         aria-hidden="true"
-        className="absolute top-3.5 -left-[5px] size-2.5 rounded-full border-2 border-panel bg-accent first:top-1"
+        className="absolute top-3.5 -left-[5px] size-2.5 rounded-full border-2 border-panel bg-primary first:top-1"
       />
       <div className="flex min-w-0 flex-wrap items-baseline gap-x-2 gap-y-1">
-        <span className="font-mono text-xs text-muted">#{event.seq}</span>
+        <span className="font-mono text-xs text-muted-foreground">#{event.seq}</span>
         <span className="text-sm font-medium wrap-anywhere">{label ? t(label) : event.kind}</span>
         {state === "passed" || state === "failed" || state === "timeout" ? (
           <Badge tone={state === "passed" ? "positive" : "danger"}>{t(`check.${state}`)}</Badge>
         ) : null}
       </div>
       {typeof detail === "string" && (
-        <p className="mt-1 text-sm wrap-anywhere whitespace-pre-wrap text-muted">{detail}</p>
+        <p className="mt-1 text-sm wrap-anywhere whitespace-pre-wrap text-muted-foreground">
+          {detail}
+        </p>
       )}
       {!label && detail === undefined && payload !== null && (
-        <pre className="mt-1 font-mono text-xs wrap-anywhere whitespace-pre-wrap text-muted">
+        <pre className="mt-1 font-mono text-xs wrap-anywhere whitespace-pre-wrap text-muted-foreground">
           {JSON.stringify(payload)}
         </pre>
       )}
@@ -95,7 +97,7 @@ function Timeline({ run, events = [], onCancel, onRetry }: AgentTimelineProps) {
   if (!run)
     return (
       <Panel title={t("timeline.title")}>
-        <p className="p-5 text-sm text-muted">{t("timeline.empty")}</p>
+        <p className="p-5 text-sm text-muted-foreground">{t("timeline.empty")}</p>
       </Panel>
     );
   const canCancel = canTransition(run.status, run.status === "queued" ? "cancelled" : "cancelling");
@@ -115,8 +117,10 @@ function Timeline({ run, events = [], onCancel, onRetry }: AgentTimelineProps) {
     >
       <div className="grid gap-4 p-4 sm:p-5">
         {run.feedback && (
-          <div className="border-l-2 border-accent pl-3">
-            <h3 className="text-xs font-semibold text-muted">{t("timeline.feedback")}</h3>
+          <div className="border-l-2 border-primary pl-3">
+            <h3 className="text-xs font-semibold text-muted-foreground">
+              {t("timeline.feedback")}
+            </h3>
             <p className="mt-1 text-sm wrap-anywhere whitespace-pre-wrap">{run.feedback}</p>
           </div>
         )}
@@ -132,10 +136,12 @@ function Timeline({ run, events = [], onCancel, onRetry }: AgentTimelineProps) {
             ))}
           </ol>
         ) : (
-          <p className="text-sm text-muted">{t("timeline.waiting")}</p>
+          <p className="text-sm text-muted-foreground">{t("timeline.waiting")}</p>
         )}
         {run.summary && !events.some((event) => event.kind === "executor.completed") && (
-          <p className="text-sm wrap-anywhere whitespace-pre-wrap text-muted">{run.summary}</p>
+          <p className="text-sm wrap-anywhere whitespace-pre-wrap text-muted-foreground">
+            {run.summary}
+          </p>
         )}
         {action.error !== null && (
           <p role="alert" className="text-sm text-danger">

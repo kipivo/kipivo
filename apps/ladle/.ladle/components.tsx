@@ -25,7 +25,8 @@ export const Provider = ({ children }: { children: ReactNode }) => {
           >
             <header className="mx-auto mb-5 flex max-w-7xl flex-wrap items-center justify-between gap-3 border-b border-line pb-4">
               <p className="text-lg font-semibold tracking-tight">
-                Kipivo <span className="ml-1 text-sm font-normal text-muted">/ Ladle</span>
+                Kipivo{" "}
+                <span className="ml-1 text-sm font-normal text-muted-foreground">/ Ladle</span>
               </p>
               <div
                 role="group"

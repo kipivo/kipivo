@@ -3,7 +3,10 @@
   "compilerOptions": {
     "types": [],
     "lib": ["ES2022", "DOM", "DOM.Iterable"],
-    "jsx": "react-jsx"
+    "jsx": "react-jsx",
+    "paths": {
+      "@kipivo/ui/*": ["./src/*"]
+    }
   },
   "include": ["src"]
 }

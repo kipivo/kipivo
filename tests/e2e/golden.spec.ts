@@ -85,8 +85,14 @@ test("reviews a diff, sends feedback, and squash merges the second run", async (
   await expect(page.getByText("kipivo-result.txt", { exact: false }).first()).toBeVisible();
   await expect(page.getByRole("heading", { name: "Automated checks" })).toBeVisible();
   await expect(page.getByText("Passed", { exact: true })).toBeVisible();
-  await page.getByRole("button", { name: "Send back" }).click();
+  const sendBack = page.getByRole("button", { name: "Send back" });
+  await sendBack.click();
   const dialog = page.getByRole("dialog");
+  await expect(dialog).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(dialog).toBeHidden();
+  await expect(sendBack).toBeFocused();
+  await sendBack.click();
   await dialog.getByLabel("Feedback for the next run").fill(feedback);
   await dialog.getByRole("button", { name: "Send back" }).click();
   await expect(page.getByRole("combobox", { name: "Run history" }).locator("option")).toHaveText([

@@ -102,7 +102,7 @@ export function CommandBar({
           />
         </div>
         <div className="grid gap-1.5">
-          <label htmlFor={`${id}-prompt`} className="text-xs font-semibold text-muted">
+          <label htmlFor={`${id}-prompt`} className="text-xs font-semibold text-muted-foreground">
             {t("command.prompt")}
           </label>
           <Textarea
@@ -115,9 +115,11 @@ export function CommandBar({
             disabled={action.pending}
           />
         </div>
-        {!projects.length && <p className="text-sm text-muted">{t("command.noProjects")}</p>}
+        {!projects.length && (
+          <p className="text-sm text-muted-foreground">{t("command.noProjects")}</p>
+        )}
         {project && !executors.length && (
-          <p className="text-sm text-muted">{t("command.noExecutors")}</p>
+          <p className="text-sm text-muted-foreground">{t("command.noExecutors")}</p>
         )}
         {action.error !== null && (
           <p role="alert" className="text-sm text-danger">

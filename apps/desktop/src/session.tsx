@@ -149,7 +149,7 @@ export function DesktopTitlebar() {
   return (
     <div
       data-tauri-drag-region
-      className="desktop-titlebar sticky top-0 z-20 flex min-h-9 items-center justify-between gap-2 border-b border-line bg-panel py-1 text-xs text-muted"
+      className="desktop-titlebar sticky top-0 z-20 flex min-h-9 items-center justify-between gap-2 border-b border-line bg-panel py-1 text-xs text-muted-foreground"
     >
       <span className="pointer-events-none font-medium">Kipivo Desktop</span>
       {host && runner && <span role="status">{runner}</span>}
@@ -162,14 +162,14 @@ export function DesktopSignIn() {
   return (
     <div className="mx-auto grid max-w-lg gap-4 px-6 py-16">
       <h1 className="text-3xl font-semibold tracking-tight">Sign in to Kipivo</h1>
-      <p className="text-muted">Use your browser to connect the desktop workspace.</p>
+      <p className="text-muted-foreground">Use your browser to connect the desktop workspace.</p>
       {error && (
         <p role="alert" className="text-danger">
           {error}
         </p>
       )}
       {waiting && (
-        <p role="status" className="text-muted">
+        <p role="status" className="text-muted-foreground">
           Complete sign-in in your browser, then choose “Open Kipivo Desktop”.
         </p>
       )}

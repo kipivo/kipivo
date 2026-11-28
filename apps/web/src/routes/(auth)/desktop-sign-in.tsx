@@ -25,7 +25,7 @@ function DesktopSignIn() {
   return (
     <Landing>
       <h2 className="text-lg font-semibold">Connect Kipivo Desktop</h2>
-      <p className="text-sm text-muted">
+      <p className="text-sm text-muted-foreground">
         Continue if you just requested sign-in from Kipivo Desktop.
       </p>
       <form method="post" action="/api/desktop/authorize">

@@ -94,9 +94,9 @@ function WorkbenchClientProvider({
 }
 
 const row =
-  "block rounded-control border border-line bg-panel px-4 py-3 hover:border-accent focus-visible:outline-2 focus-visible:outline-accent";
+  "block rounded-control border border-line bg-panel px-4 py-3 hover:border-primary focus-visible:outline-2 focus-visible:outline-primary";
 const nav =
-  "rounded-control px-3 py-2 text-sm font-medium text-muted hover:text-ink aria-[current=page]:bg-accent-soft aria-[current=page]:text-accent";
+  "rounded-control px-3 py-2 text-sm font-medium text-muted-foreground hover:text-ink aria-[current=page]:bg-accent-soft aria-[current=page]:text-primary";
 
 export function WorkbenchHeader() {
   const {
@@ -307,7 +307,7 @@ function ProjectLink({ project, workspaceId }: { project: Project; workspaceId: 
   return (
     <Link href={workbenchPaths.project(workspaceId, project.id)} className={row}>
       <span className="font-semibold">{project.name}</span>
-      <span className="mt-1 block font-mono text-xs break-all text-muted">
+      <span className="mt-1 block font-mono text-xs break-all text-muted-foreground">
         {project.defaultBranch}
       </span>
     </Link>
@@ -383,7 +383,7 @@ export function Task({
     <section className="grid gap-5">
       <Link
         href={workbenchPaths.project(workspaceId, projectId)}
-        className="w-fit text-sm text-accent underline"
+        className="w-fit text-sm text-primary underline"
       >
         Back to tasks
       </Link>
@@ -395,7 +395,9 @@ export function Task({
       ) : task.data ? (
         <>
           {task.data.prompt !== task.data.title && (
-            <p className="max-w-prose whitespace-pre-wrap text-muted">{task.data.prompt}</p>
+            <p className="max-w-prose whitespace-pre-wrap text-muted-foreground">
+              {task.data.prompt}
+            </p>
           )}
           {history.length > 1 && (
             <div className="flex flex-wrap items-center gap-2">
@@ -539,7 +541,7 @@ export function Runners({ workspaceId }: { workspaceId: string }) {
               </div>
               <div>
                 <p className="text-sm font-medium">Bound projects</p>
-                <ul className="mt-1 grid gap-1 text-sm text-muted">
+                <ul className="mt-1 grid gap-1 text-sm text-muted-foreground">
                   {inventory.projects
                     .filter((project) =>
                       inventory.bindings.some(
@@ -551,7 +553,7 @@ export function Runners({ workspaceId }: { workspaceId: string }) {
                       <li key={project.id}>
                         <Link
                           href={workbenchPaths.project(workspaceId, project.id)}
-                          className="text-accent underline"
+                          className="text-primary underline"
                         >
                           {project.name}
                         </Link>
@@ -559,7 +561,7 @@ export function Runners({ workspaceId }: { workspaceId: string }) {
                     ))}
                 </ul>
                 {!inventory.bindings.some((binding) => binding.runnerId === runner.id) && (
-                  <p className="mt-1 text-sm text-muted">No project bindings</p>
+                  <p className="mt-1 text-sm text-muted-foreground">No project bindings</p>
                 )}
               </div>
               <div className="flex flex-wrap items-start gap-2">
@@ -617,10 +619,10 @@ export function Runners({ workspaceId }: { workspaceId: string }) {
 function RunnerStatus({ runner }: { runner: Runner }) {
   return (
     <div className="mt-2 flex flex-wrap items-center gap-2 text-sm">
-      <span className={runner.online ? "text-positive" : "text-muted"}>
+      <span className={runner.online ? "text-positive" : "text-muted-foreground"}>
         {runner.online ? "Online" : "Offline"}
       </span>
-      <span className="text-muted">
+      <span className="text-muted-foreground">
         {runner.lastSeenAt ? (
           <>
             Last seen{" "}
