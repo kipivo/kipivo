@@ -30,7 +30,7 @@ use crate::executor::{self, AgentExecutor, Task};
 use crate::git::{Checkout, run_branch};
 use crate::job::{Job, Outcome};
 use crate::spool::{BATCH_SIZE, Events, Spool};
-use crate::state::{Home, api_url, atomic_write};
+use crate::state::{Home, atomic_write, runner_api_url};
 use crate::wire::{
     Capabilities, ExecutionError, MergeError, PROTOCOL_VERSION, Progress, RunnerMessage,
     ServerMessage, Welcome, valid_id, valid_sha,
@@ -103,11 +103,15 @@ struct Daemon {
 }
 
 pub async fn run_daemon(home: Home, executor: Option<String>) -> Result<()> {
+    crate::process::configure_sandbox_worker()?;
     let _lock = home
         .daemon_lock()?
         .context("a Kipivo daemon is already running")?;
     let credentials = home.credentials()?.context("run kipivo login first")?;
-    let mut endpoint = api_url(&credentials.api_url)?.join("/ws/runner")?;
+    let docker_mock = executor.as_deref() == Some("mock")
+        && crate::process::sandbox_worktrees().is_some()
+        && std::env::var("KIPIVO_SANDBOX_ALLOW_HOST_HTTP").as_deref() == Ok("1");
+    let mut endpoint = runner_api_url(&credentials.api_url, docker_mock)?.join("/ws/runner")?;
     let scheme = if endpoint.scheme() == "https" {
         "wss"
     } else {
@@ -237,6 +241,8 @@ impl Daemon {
         let hello = RunnerMessage::Hello {
             protocol_version: PROTOCOL_VERSION,
             runner_version: crate::version().into(),
+            kind: (std::env::var("KIPIVO_RUNNER_KIND").as_deref() == Ok("sandbox"))
+                .then_some(crate::wire::RunnerKind::Sandbox),
             capabilities: Capabilities {
                 executors: self
                     .executors

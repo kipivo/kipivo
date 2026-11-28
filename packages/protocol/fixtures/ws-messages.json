@@ -18,6 +18,22 @@
       ]
     }
   },
+  "sandboxHello": {
+    "direction": "runner",
+    "message": {
+      "type": "hello",
+      "protocol_version": 1,
+      "runner_version": "0.1.0",
+      "kind": "sandbox",
+      "capabilities": {
+        "executors": ["mock"],
+        "max_concurrency": 1,
+        "cleanup_push": true,
+        "approval_requests": true
+      },
+      "active_runs": []
+    }
+  },
   "welcome": {
     "direction": "server",
     "message": {

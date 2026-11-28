@@ -1,5 +1,8 @@
 use super::{AgentExecutor, Execution, Task, file, text, tool};
-use crate::{process::ProcessError, spool::Events};
+use crate::{
+    process::{self, ProcessError},
+    spool::Events,
+};
 use tokio_util::sync::CancellationToken;
 
 pub(super) struct MockExecutor;
@@ -47,8 +50,30 @@ impl AgentExecutor for MockExecutor {
             } else {
                 "created"
             };
-            crate::state::atomic_write(&target, format!("{body}\n").as_bytes())
+            let content = format!("{body}\n");
+            if process::sandbox_worktrees().is_some() {
+                let mut write = process::command("/bin/sh", &task.cwd);
+                write.args([
+                    "-ec",
+                    r#"tmp=$(mktemp .kipivo-mock.XXXXXXXX); trap 'rm -f -- "$tmp"' EXIT; cat > "$tmp"; mv -fT -- "$tmp" "$1""#,
+                    "kipivo-mock",
+                    path,
+                ]);
+                process::complete(
+                    process::run(
+                        write,
+                        Some(content),
+                        1024,
+                        std::time::Duration::from_secs(5),
+                        &cancel,
+                    )
+                    .await,
+                )
                 .map_err(ProcessError::Io)?;
+            } else {
+                crate::state::atomic_write(&target, content.as_bytes())
+                    .map_err(ProcessError::Io)?;
+            }
             tool(
                 &events,
                 true,

@@ -2,12 +2,13 @@ import { useQuery } from "@tanstack/react-query";
 import { Stack, useRouter } from "expo-router";
 import { useSession } from "../../session";
 import { Heading, LoadError, Pending, Row, Screen, Section, useCopy } from "../../ui";
+import { ComputerSettings } from "./computer";
 import { MemorySettings } from "./memory";
 import { RoutineSettings } from "./routines";
 import { SkillSettings } from "./skills";
 import { TelegramSettings } from "./telegram";
 
-const sections = ["routines", "memory", "skills", "telegram"] as const;
+const sections = ["routines", "computer", "memory", "skills", "telegram"] as const;
 type SettingsSection = (typeof sections)[number];
 
 export function isSettingsSection(input: unknown): input is SettingsSection {
@@ -37,6 +38,8 @@ export function BotSettings({ botId, section }: { botId: string; section?: Setti
           {...props}
           canEnable={!!bot.data.defaultProjectId}
         />
+      ) : section === "computer" ? (
+        <ComputerSettings key={`${workspaceId}:${botId}`} {...props} bot={bot.data} />
       ) : section === "memory" ? (
         <MemorySettings key={`${workspaceId}:${botId}`} {...props} />
       ) : section === "skills" ? (

@@ -71,6 +71,8 @@ export async function harness(
     github?: AuthOptions["github"];
     push?: Parameters<typeof createControlPlane>[0]["push"];
     telegram?: Parameters<typeof createControlPlane>[0]["telegram"];
+    sandbox?: Parameters<typeof createControlPlane>[0]["sandbox"];
+    hostname?: string;
   } = {},
 ) {
   const source = process.env.TEST_DATABASE_URL ?? localDatabaseUrl;
@@ -88,6 +90,8 @@ export async function harness(
       sweepMs,
       push: options.push,
       telegram: options.telegram,
+      sandbox: options.sandbox,
+      hostname: options.hostname,
       lostGraceMs: options.lostGraceMs,
       dispatchTimeoutMs: options.dispatchTimeoutMs,
       auth: {

@@ -67,3 +67,11 @@ export const useCancelRun = (client: KipivoClient, ws: string) =>
   useWorkspaceMutation(ws, (input: RpcInput["runs"]["cancel"]) => client.rpc.runs.cancel(input));
 export const useRetryRun = (client: KipivoClient, ws: string) =>
   useWorkspaceMutation(ws, (input: RpcInput["runs"]["retry"]) => client.rpc.runs.retry(input));
+
+export {
+  framePosition,
+  sandboxFrameUri,
+  sandboxKeys,
+  useSandboxRoom,
+  type SandboxFrame,
+} from "./sandbox-room";

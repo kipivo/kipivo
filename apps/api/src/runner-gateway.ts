@@ -51,6 +51,7 @@ export class RunnerGateway {
     private readonly options: {
       notifyRoutineReport?: NotifyRoutineReport;
       flushChannels?: () => void;
+      ensureSandboxRun?: (runId: string) => Promise<unknown>;
       lostGraceMs: number;
       sweepMs: number;
       dispatchTimeoutMs: number;
@@ -161,7 +162,12 @@ export class RunnerGateway {
       clearTimeout(data.helloTimer);
       const connected = await this.db.transaction(async (tx) => {
         const runner = await lockRunner(tx, data.runnerId);
-        if (!runner || !(await tokenActive(tx, runner.id))) return;
+        if (
+          !runner ||
+          runner.kind !== (message.kind ?? "local") ||
+          !(await tokenActive(tx, runner.id))
+        )
+          return;
         const reported = [...new Set(message.active_runs.map(({ run_id }) => run_id))];
         const knownRuns =
           reported.length > 0
@@ -273,18 +279,38 @@ export class RunnerGateway {
     return this.realtime.signalRunner({ type: "wake", runnerId });
   }
 
+  async wakeRun(
+    projectId: string,
+    run: { id: string; executor: string; sandboxComputerId: string | null },
+  ) {
+    if (run.sandboxComputerId) {
+      void this.options.ensureSandboxRun?.(run.id).catch(() => {
+        console.error("Failed to prepare Sandbox Computer", { runId: run.id });
+      });
+      return;
+    }
+    await this.wakeProject(projectId, run.executor);
+  }
+
   async wakeProject(projectId: string, executor: string) {
     const eligible = await eligibleRunners(this.db, projectId, executor);
     await Promise.all(eligible.map(({ id }) => this.wake(id)));
   }
 
   private async wakeRequeued(requeued: Awaited<ReturnType<typeof closeRunner>>) {
-    const targets = new Map(requeued.map((run) => [`${run.projectId}:${run.executor}`, run]));
+    const targets = new Map(
+      requeued.map((run) => [
+        run.sandboxComputerId ? run.runId : `${run.projectId}:${run.executor}`,
+        run,
+      ]),
+    );
     await Promise.all(
       requeued.map(({ workspaceId, runId }) => this.realtime.changed(workspaceId, runId)),
     );
     await Promise.all(
-      [...targets.values()].map(({ projectId, executor }) => this.wakeProject(projectId, executor)),
+      [...targets.values()].map(({ projectId, runId: id, ...run }) =>
+        this.wakeRun(projectId, { id, ...run }),
+      ),
     );
   }
 

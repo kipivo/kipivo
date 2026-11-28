@@ -1,7 +1,8 @@
-use anyhow::{Context, Result};
-use rustix::process::{Pid, Signal, kill_process_group};
-use std::path::Path;
+use anyhow::{Context, Result, ensure};
+use rustix::process::{Pid, Signal, geteuid, kill_process_group};
+use std::path::{Path, PathBuf};
 use std::process::{ExitStatus, Stdio};
+use std::sync::OnceLock;
 use std::time::Duration;
 use tokio::io::{AsyncRead, AsyncReadExt, AsyncWriteExt};
 use tokio::process::{Child, ChildStdin, ChildStdout, Command};
@@ -29,6 +30,47 @@ impl Drop for Group {
     }
 }
 
+struct SandboxWorker {
+    uid: u32,
+    gid: u32,
+    home: PathBuf,
+    worktrees: PathBuf,
+}
+
+static SANDBOX_WORKER: OnceLock<SandboxWorker> = OnceLock::new();
+
+pub(crate) fn configure_sandbox_worker() -> Result<()> {
+    if std::env::var("KIPIVO_RUNNER_KIND").as_deref() != Ok("sandbox") {
+        return Ok(());
+    }
+    let uid = std::env::var("KIPIVO_EXECUTOR_UID")?.parse::<u32>()?;
+    let gid = std::env::var("KIPIVO_EXECUTOR_GID")?.parse::<u32>()?;
+    let home = PathBuf::from(std::env::var("KIPIVO_EXECUTOR_HOME")?);
+    let worktrees = PathBuf::from(std::env::var("KIPIVO_WORKTREES")?);
+    ensure!(
+        geteuid().is_root()
+            && uid != 0
+            && gid != 0
+            && home.is_absolute()
+            && worktrees.starts_with(&home)
+            && worktrees != home,
+        "invalid Sandbox executor identity or paths"
+    );
+    let _ = SANDBOX_WORKER.set(SandboxWorker {
+        uid,
+        gid,
+        home,
+        worktrees,
+    });
+    Ok(())
+}
+
+pub(crate) fn sandbox_worktrees() -> Option<&'static Path> {
+    SANDBOX_WORKER
+        .get()
+        .map(|worker| worker.worktrees.as_path())
+}
+
 pub(crate) fn command(program: &str, path: &Path) -> Command {
     let mut command = Command::new(program);
     command.current_dir(path).env_clear();
@@ -38,6 +80,14 @@ pub(crate) fn command(program: &str, path: &Path) -> Command {
         if let Some(value) = std::env::var_os(key) {
             command.env(key, value);
         }
+    }
+    if let Some(worker) = SANDBOX_WORKER.get() {
+        command
+            .gid(worker.gid)
+            .uid(worker.uid)
+            .env("HOME", &worker.home)
+            .env("USER", "kipivo-executor")
+            .env("LOGNAME", "kipivo-executor");
     }
     command
 }

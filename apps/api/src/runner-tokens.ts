@@ -23,7 +23,7 @@ export async function authenticateRunner(db: Db, headers: Headers) {
   const token = /^Bearer (kr_[\w-]{43})$/i.exec(headers.get("authorization") ?? "")?.[1];
   if (!token) throw new ORPCError("UNAUTHORIZED");
   const [row] = await db
-    .select({ id: runners.id, workspaceId: runners.workspaceId })
+    .select({ id: runners.id, workspaceId: runners.workspaceId, kind: runners.kind })
     .from(runnerTokens)
     .innerJoin(runners, eq(runners.id, runnerTokens.runnerId))
     .where(and(eq(runnerTokens.tokenHash, hash(token)), isNull(runnerTokens.revokedAt)));

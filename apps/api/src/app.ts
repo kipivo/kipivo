@@ -8,13 +8,24 @@ import type { TelegramOptions } from "./channels/telegram";
 import type { Db } from "./db";
 import { mountDesktopAuth } from "./desktop-auth";
 import { mountDevicePage } from "./device-page";
-import { createApprovalPush, createRoutineReportPush, createRunPush } from "./push";
+import {
+  createApprovalPush,
+  createRoutineReportPush,
+  createRunPush,
+  createTakeoverPush,
+} from "./push";
 import { Realtime } from "./realtime";
 import { authenticateUser, createRpcHandler } from "./rpc";
 import { startRoutineScheduler } from "./routine-scheduler";
 import { RunnerGateway } from "./runner-gateway";
 import { RunnerLeases } from "./runner-leases";
 import { authenticateRunner } from "./runner-tokens";
+import {
+  createComputerService,
+  type ComputerService,
+  type ComputerServiceOptions,
+} from "./sandbox/computers";
+import { createTakeoverService } from "./sandbox/takeover";
 import { authorizedTopics, sseStream } from "./sse";
 
 export interface ServerOptions {
@@ -23,6 +34,7 @@ export interface ServerOptions {
   auth: AuthOptions;
   push?: Parameters<typeof createRunPush>[1];
   telegram?: TelegramOptions;
+  sandbox?: Omit<ComputerServiceOptions, "onRunnerReady" | "onError"> & { maintenanceMs?: number };
   routineIntervalMs?: number;
   hostname?: string;
   port?: number;
@@ -47,6 +59,7 @@ export async function createControlPlane(options: ServerOptions) {
   const flushChannels = () => {
     void channels.flush().catch((error) => console.error("Channel delivery failed", error));
   };
+  let computers: ComputerService | undefined;
   const gateway = new RunnerGateway(
     db,
     realtime,
@@ -56,6 +69,7 @@ export async function createControlPlane(options: ServerOptions) {
     {
       notifyRoutineReport,
       flushChannels,
+      ensureSandboxRun: async (runId) => computers?.ensureForRun(runId),
       lostGraceMs: options.lostGraceMs ?? 600_000,
       sweepMs: options.sweepMs ?? 20_000,
       dispatchTimeoutMs: options.dispatchTimeoutMs ?? 15_000,
@@ -64,13 +78,47 @@ export async function createControlPlane(options: ServerOptions) {
   const app = new Hono();
   const botServices = { db, realtime, gateway };
   const channels = createChannelGateway(botServices, options.telegram ?? {});
-  const rpc = createRpcHandler(db, auth, realtime, gateway, channels, notifyRoutineReport);
+  if (options.sandbox) {
+    computers = createComputerService(db, {
+      ...options.sandbox,
+      onRunnerReady: (runnerId) => gateway.wake(runnerId),
+    });
+  }
+  const takeover = createTakeoverService({
+    db,
+    browser: (computerId, operation, tx) => {
+      if (!computers) throw new ORPCError("SERVICE_UNAVAILABLE");
+      return computers.browser(computerId, operation, tx);
+    },
+    changed: (workspaceId, runId) => realtime.changed(workspaceId, runId),
+    notifyTakeover: createTakeoverPush(db, options.push),
+  });
+  const rpc = createRpcHandler(
+    db,
+    auth,
+    realtime,
+    gateway,
+    channels,
+    notifyRoutineReport,
+    computers,
+    takeover,
+  );
   const origin = new URL(options.auth.baseUrl).origin;
   app.onError((error, c) => {
     if (error instanceof ORPCError)
-      return c.json({ error: error.code }, error.status as 400 | 401 | 403 | 404);
+      return c.json(
+        { error: error.code },
+        error.status as 400 | 401 | 403 | 404 | 409 | 410 | 502 | 503,
+      );
     console.error("API request failed", error);
     return c.json({ error: "INTERNAL_SERVER_ERROR" }, 500);
+  });
+  app.post("/internal/sandbox/takeover", async (c) => {
+    if (!computers) return c.notFound();
+    const body = await c.req.json().catch(() => undefined);
+    const result = await takeover.request(c.req.raw.headers, body);
+    c.header("Cache-Control", "no-store");
+    return c.json(result);
   });
   // The device code is claimed inside the CSRF-checked browser form submission.
   app.post("/channels/telegram/webhook", (c) => channels.webhook(c.req.raw));
@@ -145,11 +193,28 @@ export async function createControlPlane(options: ServerOptions) {
     intervalMs: options.routineIntervalMs,
   });
   flushChannels();
+  let computerWork: Promise<void> | undefined;
+  const computerTimer = computers
+    ? setInterval(() => {
+        computerWork ??= (async () => {
+          await computers.ensureQueued();
+          await computers.suspendIdle();
+        })()
+          .catch(() => console.error("Sandbox maintenance failed"))
+          .finally(() => {
+            computerWork = undefined;
+          });
+      }, options.sandbox?.maintenanceMs ?? 30_000)
+    : undefined;
+  computerTimer?.unref();
   return {
     url: server.url,
     botServices,
     channels,
+    computers,
     async close() {
+      if (computerTimer) clearInterval(computerTimer);
+      await computerWork;
       await stopRoutines();
       await gateway.stop();
       await server.stop(true);

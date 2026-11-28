@@ -1,9 +1,18 @@
 import { isTerminal, prompt, runStatus, type RpcInput } from "@kipivo/protocol";
 import { ORPCError } from "@orpc/server";
-import { and, asc, desc, eq, isNull, lt, notInArray } from "drizzle-orm";
+import { and, asc, desc, eq, isNull, lt, notInArray, or } from "drizzle-orm";
 import { ownedWorkspace } from "./access";
 import type { Db, Tx } from "./db";
-import { approvals, bots, messages, projects, runs, tasks, workspaces } from "./db/schema";
+import {
+  approvals,
+  bots,
+  messages,
+  projects,
+  runs,
+  sandboxComputers,
+  tasks,
+  workspaces,
+} from "./db/schema";
 import { promptKnowledge } from "./memory";
 import type { Realtime } from "./realtime";
 import type { RunnerGateway } from "./runner-gateway";
@@ -52,6 +61,28 @@ async function botProject(db: Db | Tx, workspaceId: string, projectId: string) {
   return project;
 }
 
+async function checkBotComputer(
+  db: Db | Tx,
+  workspaceId: string,
+  computerId: string,
+  botId?: string,
+) {
+  const [computer] = await db
+    .select({ id: sandboxComputers.id })
+    .from(sandboxComputers)
+    .where(
+      and(
+        eq(sandboxComputers.id, computerId),
+        eq(sandboxComputers.workspaceId, workspaceId),
+        or(
+          eq(sandboxComputers.scope, "team"),
+          botId ? eq(sandboxComputers.botId, botId) : undefined,
+        ),
+      ),
+    );
+  if (!computer) throw new ORPCError("NOT_FOUND");
+}
+
 function sanitizeBotFields<
   T extends {
     name?: string;
@@ -79,6 +110,8 @@ export async function createBot(
 ) {
   await ownedWorkspace(db, userId, input.workspaceId);
   if (input.defaultProjectId) await botProject(db, input.workspaceId, input.defaultProjectId);
+  if (input.sandboxComputerId)
+    await checkBotComputer(db, input.workspaceId, input.sandboxComputerId);
   const [bot] = await db.insert(bots).values(sanitizeBotFields(input)).returning();
   if (!bot) throw new Error("Bot creation did not return a row");
   await realtime.changed(bot.workspaceId);
@@ -93,6 +126,8 @@ export async function updateBot(
   const bot = await db.transaction(async (tx) => {
     const current = await ownedBot(tx, userId, botId, true);
     if (fields.defaultProjectId) await botProject(tx, current.workspaceId, fields.defaultProjectId);
+    if (fields.sandboxComputerId)
+      await checkBotComputer(tx, current.workspaceId, fields.sandboxComputerId, current.id);
     if (Object.values(fields).every((field) => field === undefined)) return current;
     const [updated] = await tx
       .update(bots)
@@ -231,6 +266,7 @@ export async function dispatchBotMessageInTransaction(tx: Tx, bot: Bot, input: D
     messageId: message.id,
     dispatchSource: input.source,
     routineId: routine?.routineId,
+    sandboxComputerId: bot.sandboxComputerId,
     executor: bot.defaultExecutor,
     model: bot.defaultModel,
   });
@@ -256,7 +292,7 @@ export async function publishBotDispatch(
   { run, projectId }: Awaited<ReturnType<typeof dispatchBotMessageInTransaction>>,
 ) {
   await realtime.changed(workspaceId, run?.id);
-  if (projectId && run) await gateway.wakeProject(projectId, run.executor);
+  if (projectId && run) await gateway.wakeRun(projectId, run);
 }
 
 async function sendMessage(

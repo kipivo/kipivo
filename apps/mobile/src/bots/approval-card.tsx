@@ -3,13 +3,14 @@ import { actionErrorMessage, type MessageKey } from "@kipivo/i18n";
 import { useLingui } from "@lingui/react";
 import { useIsMutating, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useRouter } from "expo-router";
-import { useState } from "react";
+import { lazy, Suspense, useState } from "react";
 import { StyleSheet, View } from "react-native";
 import { useSession } from "../session";
 import { useTheme } from "../theme";
 import { Action, Badge, Body, Field, LoadError, Pending, useCopy } from "../ui";
 
 import { approvalDecision, type Approval, type ApprovalChoice, type Decision } from "./decision";
+const SandboxRoom = lazy(() => import("./sandbox-room"));
 const kindLabels = {
   merge_diff: "approval.kind.merge_diff",
   shell_command: "approval.kind.shell_command",
@@ -71,6 +72,7 @@ function ApprovalCard({
   const cache = useQueryClient();
   const [confirming, setConfirming] = useState<ApprovalChoice>();
   const [feedback, setFeedback] = useState("");
+  const [roomOpen, setRoomOpen] = useState(false);
   const mutationKey = [...keys.approval(workspaceId, approval.id), "decide"];
   const busy = useIsMutating({ mutationKey, exact: true }) > 0;
   const decision = useMutation({
@@ -94,9 +96,12 @@ function ApprovalCard({
     description,
     headSha,
     requiresTruncationConfirmation: truncated,
+    takeoverReason,
+    computerId,
   } = approval.payload;
   const { runId } = approval;
   const merge = approval.kind === "merge_diff";
+  const takeover = approval.kind === "human_takeover";
   const pending = approval.status === "pending";
   const canApprove = !merge || !!headSha;
 
@@ -127,6 +132,7 @@ function ApprovalCard({
         <Body>{t(kindLabels[approval.kind])}</Body>
         <Badge label={t(`approval.status.${approval.status}`)} tone={statusTone[approval.status]} />
       </View>
+      {takeover && takeoverReason && <Body>{t(`computer.reason.${takeoverReason}`)}</Body>}
       {!!description && <Body>{description}</Body>}
       <Body tone="muted">
         {t(`approval.target.${target.kind}`)} · {target.value}
@@ -148,7 +154,15 @@ function ApprovalCard({
           onPress={() => router.push({ pathname: "/runs/[runId]", params: { runId, workspaceId } })}
         />
       )}
-      {pending && (
+      {takeover && !!computerId && pending && (
+        <Action label={t("computer.openRoom")} onPress={() => setRoomOpen(true)} />
+      )}
+      {roomOpen && (
+        <Suspense fallback={<Pending />}>
+          <SandboxRoom approval={approval} onClose={() => setRoomOpen(false)} />
+        </Suspense>
+      )}
+      {pending && !takeover && (
         <View style={[styles.controls, { borderColor: theme.line }]}>
           {truncated && confirming !== "reject" && <Body>{t("review.truncatedBody")}</Body>}
           {confirming ? (

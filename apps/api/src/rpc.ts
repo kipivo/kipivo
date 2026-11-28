@@ -54,6 +54,8 @@ import { createRoutine, listRoutines, removeRoutine, updateRoutine } from "./rou
 import type { RunnerGateway } from "./runner-gateway";
 import { authenticateRunner, registerRunner } from "./runner-tokens";
 import { actOnRun, createRun, runDto } from "./runs";
+import type { ComputerService } from "./sandbox/computers";
+import type { TakeoverService } from "./sandbox/takeover";
 
 export async function authenticateUser(auth: Auth, headers: Headers) {
   const session = await auth.api.getSession({ headers });
@@ -68,6 +70,8 @@ export function createRpcHandler(
   gateway: RunnerGateway,
   channels: ChannelGateway,
   notifyRoutineReport: NotifyRoutineReport,
+  computers: ComputerService | undefined,
+  takeover: TakeoverService,
 ) {
   const impl = implement(contract).$context<{ headers: Headers }>();
   const protectedApi = impl.use(async ({ context, next }) => {
@@ -88,7 +92,9 @@ export function createRpcHandler(
     const actedOn = parent ?? run;
     if (actedOn.runnerId && isTerminal(actedOn.status))
       await gateway.cleanup(actedOn.runnerId, actedOn.id);
-    if (run.status === "queued") await gateway.wakeProject(projectId, run.executor);
+    if (run.status === "queued") await gateway.wakeRun(projectId, run);
+    else if (run.sandboxComputerId && run.status === "merging")
+      await gateway.wakeRun(projectId, run);
     else if (run.runnerId) await gateway.wake(run.runnerId);
     return runDto(run);
   }
@@ -136,6 +142,37 @@ export function createRpcHandler(
       ),
       remove: protectedApi.routines.remove.handler(({ context, input }) =>
         removeRoutine(botServices, context.userId, input),
+      ),
+    },
+    sandbox: {
+      list: protectedApi.sandbox.list.handler(async ({ context, input }) => {
+        if (!computers) {
+          await ownedWorkspace(db, context.userId, input.workspaceId);
+          return [];
+        }
+        return computers.list(context.userId, input);
+      }),
+      configure: protectedApi.sandbox.configure.handler(async ({ context, input }) => {
+        if (!computers) throw new ORPCError("SERVICE_UNAVAILABLE");
+        const result = await computers.configure(context.userId, input);
+        const bot = await ownedBot(db, context.userId, input.botId);
+        await realtime.changed(bot.workspaceId);
+        return result;
+      }),
+      observe: protectedApi.sandbox.observe.handler(({ context, input }) =>
+        takeover.observe(context.userId, input),
+      ),
+      takeover: protectedApi.sandbox.takeover.handler(({ context, input }) =>
+        takeover.takeover(context.userId, input),
+      ),
+      renew: protectedApi.sandbox.renew.handler(({ context, input }) =>
+        takeover.renew(context.userId, input),
+      ),
+      input: protectedApi.sandbox.input.handler(({ context, input }) =>
+        takeover.input(context.userId, input),
+      ),
+      release: protectedApi.sandbox.release.handler(({ context, input }) =>
+        takeover.release(context.userId, input),
       ),
     },
     channels: {
@@ -279,6 +316,7 @@ export function createRpcHandler(
       }),
       link: impl.binding.link.handler(async ({ context, input }) => {
         const runner = await authenticateRunner(db, context.headers);
+        if (runner.kind !== "local") throw new ORPCError("FORBIDDEN");
         const binding = await db.transaction(async (tx) => {
           await tx
             .select({ id: runners.id })

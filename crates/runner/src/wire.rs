@@ -82,12 +82,21 @@ pub enum Incompatibility {
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum RunnerKind {
+    Local,
+    Sandbox,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(tag = "type", deny_unknown_fields)]
 pub enum RunnerMessage {
     #[serde(rename = "hello")]
     Hello {
         protocol_version: u32,
         runner_version: String,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        kind: Option<RunnerKind>,
         capabilities: Capabilities,
         active_runs: Vec<Progress>,
     },

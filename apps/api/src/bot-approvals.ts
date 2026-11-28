@@ -245,6 +245,7 @@ export async function decideApproval(
       .where(eq(approvals.id, found.id))
       .for("update");
     if (!approval) throw new ORPCError("NOT_FOUND");
+    if (approval.kind === "human_takeover") throw new ORPCError("CONFLICT");
     if (approval.status !== "pending") return { approval };
     await lockApprovalPolicy(tx, approval.workspaceId);
     if (approval.expiresAt && approval.expiresAt <= new Date()) {
@@ -305,11 +306,12 @@ export async function publishApprovalAction(
   await realtime.changed(approval.workspaceId, approval.runId ?? undefined);
   if (run?.runnerId) {
     if (approval.requestId) await gateway.approvalDecision(run.runnerId, approval.id);
-    else if (approval.kind === "merge_diff" && approval.status === "approved")
-      await gateway.wake(run.runnerId);
-    else if (approval.kind === "merge_diff") await gateway.cleanup(run.runnerId, run.id);
+    else if (approval.kind === "merge_diff" && approval.status === "approved") {
+      if (projectId && run.sandboxComputerId) await gateway.wakeRun(projectId, run);
+      else await gateway.wake(run.runnerId);
+    } else if (approval.kind === "merge_diff") await gateway.cleanup(run.runnerId, run.id);
   }
-  if (next && projectId) await gateway.wakeProject(projectId, next.executor);
+  if (next && projectId) await gateway.wakeRun(projectId, next);
 }
 
 export async function expireDueApprovals(db: Db) {

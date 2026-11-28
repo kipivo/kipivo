@@ -139,7 +139,11 @@ export function createRunPush(db: Db, options: PushOptions = {}) {
   };
 }
 
-export function createApprovalPush(db: Db, options: PushOptions = {}) {
+function createBotApprovalPush(
+  db: Db,
+  options: PushOptions,
+  body: string | ((locale: Device["locale"]) => string),
+) {
   const push = createExpoPush(db, options);
   const warn = options.warn ?? ((fields) => console.warn(fields));
   return async (approval: PushApproval) => {
@@ -151,16 +155,21 @@ export function createApprovalPush(db: Db, options: PushOptions = {}) {
         .from(workspaces)
         .innerJoin(pushTokens, eq(workspaces.ownerId, pushTokens.userId))
         .where(eq(workspaces.id, approval.workspaceId));
-      await push(
-        devices,
-        (locale) => translate(approvalMessages[locale], "approval.notificationBody"),
-        { type: "approval.requested", ...approval },
-        failure,
-      );
+      await push(devices, body, { type: "approval.requested", ...approval }, failure);
     } catch {
       failure("device_lookup_error");
     }
   };
+}
+
+export function createApprovalPush(db: Db, options: PushOptions = {}) {
+  return createBotApprovalPush(db, options, (locale) =>
+    translate(approvalMessages[locale], "approval.notificationBody"),
+  );
+}
+
+export function createTakeoverPush(db: Db, options: PushOptions = {}) {
+  return createBotApprovalPush(db, options, "A Bot needs you to take over its browser.");
 }
 
 export function createRoutineReportPush(db: Db, options: PushOptions = {}) {

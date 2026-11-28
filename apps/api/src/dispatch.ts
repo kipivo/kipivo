@@ -1,7 +1,7 @@
 import { type ServerMessage } from "@kipivo/protocol";
-import { and, asc, eq, inArray, isNotNull, sql } from "drizzle-orm";
+import { and, asc, eq, inArray, isNotNull, isNull, sql } from "drizzle-orm";
 import type { Db } from "./db";
-import { bindings, projects, runners, runs, tasks } from "./db/schema";
+import { bindings, projects, runners, runs, sandboxComputers, tasks } from "./db/schema";
 import { lockRunner, tokenActive } from "./runner-messages";
 import { transitionRun } from "./runs";
 
@@ -33,6 +33,7 @@ export function eligibleRunners(db: Db, projectId: string, executor: string) {
     .where(
       and(
         eq(bindings.projectId, projectId),
+        eq(runners.kind, "local"),
         isNotNull(runners.connectionId),
         sql`${runners.capabilities}->'executors' ? ${executor}`,
       ),
@@ -112,6 +113,15 @@ export async function nextCommands(
             eq(runs.status, "queued"),
             eq(projects.workspaceId, runner.workspaceId),
             inArray(runs.executor, runner.capabilities.executors),
+            runner.kind === "local"
+              ? isNull(runs.sandboxComputerId)
+              : eq(
+                  runs.sandboxComputerId,
+                  tx
+                    .select({ id: sandboxComputers.id })
+                    .from(sandboxComputers)
+                    .where(eq(sandboxComputers.runnerId, runner.id)),
+                ),
           ),
         )
         .orderBy(asc(runs.createdAt), asc(runs.id))

@@ -3,11 +3,12 @@ import { actionErrorMessage } from "@kipivo/i18n";
 import type { RpcInput, RpcOutput } from "@kipivo/protocol";
 import { Badge, Button, Textarea, useToast } from "@kipivo/ui";
 import { useIsMutating, useMutation, useQueryClient } from "@tanstack/react-query";
-import { useId, useState } from "react";
+import { lazy, Suspense, useId, useRef, useState } from "react";
 import { useMessages } from "./shared";
 import { useWorkbench } from "./workbench";
 
 export type Approval = RpcOutput["approvals"]["get"];
+const SandboxRoom = lazy(() => import("./sandbox-room"));
 type Decision = Omit<RpcInput["approvals"]["decide"], "approvalId">;
 
 const statusTone = {
@@ -72,10 +73,15 @@ export function ApprovalCard({
   });
   const [confirming, setConfirming] = useState<"reject" | "approve" | "allow">();
   const [feedback, setFeedback] = useState("");
+  const [roomOpen, setRoomOpen] = useState(false);
+  const roomTrigger = useRef<HTMLButtonElement>(null);
   const feedbackId = useId();
   const titleId = useId();
   const { description, headSha, target, requiresTruncationConfirmation } = approval.payload;
   const runId = approval.runId;
+  const takeover = approval.kind === "human_takeover";
+  const { takeoverReason, computerId } = approval.payload;
+  const canOpenRoom = takeover && computerId && approval.status === "pending";
 
   function submit(input: Decision) {
     if (cache.isMutating({ mutationKey, exact: true }) || approval.status !== "pending") return;
@@ -93,6 +99,9 @@ export function ApprovalCard({
         </h3>
         <Badge tone={statusTone[approval.status]}>{t(`approval.status.${approval.status}`)}</Badge>
       </div>
+      {takeover && takeoverReason && (
+        <p className="mt-2 text-sm">{t(`computer.reason.${takeoverReason}`)}</p>
+      )}
       {description && (
         <p className="mt-2 text-sm wrap-anywhere whitespace-pre-wrap text-muted-foreground">
           {description}
@@ -128,7 +137,35 @@ export function ApprovalCard({
           </Button>
         </div>
       )}
-      {approval.status === "pending" && (
+      {canOpenRoom && (
+        <div className="mt-3">
+          <Button
+            ref={roomTrigger}
+            size="sm"
+            variant="primary"
+            aria-haspopup="dialog"
+            onClick={() => setRoomOpen(true)}
+          >
+            {t("computer.openRoom")}
+          </Button>
+        </div>
+      )}
+      {roomOpen && (
+        <Suspense
+          fallback={
+            <p role="status" className="mt-2 text-sm">
+              {t("computer.screenLoading")}
+            </p>
+          }
+        >
+          <SandboxRoom
+            approval={approval}
+            trigger={roomTrigger}
+            onClose={() => setRoomOpen(false)}
+          />
+        </Suspense>
+      )}
+      {!takeover && approval.status === "pending" && (
         <div className="mt-3 border-t border-line pt-3">
           {confirming ? (
             <form

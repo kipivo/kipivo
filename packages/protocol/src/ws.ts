@@ -21,6 +21,7 @@ const hello = z.strictObject({
   type: z.literal("hello"),
   protocol_version: z.number().int().positive(),
   runner_version: label,
+  kind: z.enum(["local", "sandbox"]).optional(),
   capabilities,
   active_runs: z.array(progress).max(256),
 });

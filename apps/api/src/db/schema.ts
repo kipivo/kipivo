@@ -35,9 +35,11 @@ import {
 } from "drizzle-orm/pg-core";
 import type { z } from "zod";
 import { user } from "./auth-schema";
+import { sandboxComputers } from "./sandbox-schema";
 
 export * from "./auth-schema";
 export * from "./channel-schema";
+export * from "./sandbox-schema";
 const time = (name: string) => timestamp(name, { withTimezone: true });
 const id = () =>
   uuid("id")
@@ -147,6 +149,9 @@ export const bots = pgTable(
     name: text("name").notNull(),
     rolePrompt: text("role_prompt").notNull(),
     defaultProjectId: uuid("default_project_id").references(() => projects.id),
+    sandboxComputerId: uuid("sandbox_computer_id").references(
+      (): AnyPgColumn => sandboxComputers.id,
+    ),
     defaultExecutor: text("default_executor").notNull(),
     defaultModel: text("default_model"),
     approvalMode: approvalMode("approval_mode").notNull().default("ask"),
@@ -286,6 +291,9 @@ export const approvals = pgTable(
       .on(table.expiresAt, table.id)
       .where(sql`${table.status} = 'pending' and ${table.expiresAt} is not null`),
     uniqueIndex("approvals_request_idx").on(table.runId, table.requestId),
+    uniqueIndex("approvals_active_takeover_idx")
+      .on(table.runId)
+      .where(sql`${table.kind} = 'human_takeover' and ${table.status} = 'pending'`),
   ],
 );
 
@@ -321,6 +329,7 @@ export const runs = pgTable(
     botId: uuid("bot_id").references(() => bots.id),
     messageId: uuid("message_id").references(() => messages.id),
     routineId: uuid("routine_id").references(() => routines.id),
+    sandboxComputerId: uuid("sandbox_computer_id").references(() => sandboxComputers.id),
     dispatchSource: dispatchSource("dispatch_source"),
     parentRunId: uuid("parent_run_id").references((): AnyPgColumn => runs.id),
     runnerId: uuid("runner_id").references(() => runners.id),
@@ -345,6 +354,7 @@ export const runs = pgTable(
     index("runs_bot_idx").on(table.botId, table.status),
     index("runs_message_idx").on(table.messageId),
     index("runs_routine_idx").on(table.routineId),
+    index("runs_sandbox_status_idx").on(table.sandboxComputerId, table.status),
     index("runs_parent_idx").on(table.parentRunId),
     index("runs_runner_status_idx").on(table.runnerId, table.status),
     index("runs_queue_idx").on(table.status, table.createdAt),

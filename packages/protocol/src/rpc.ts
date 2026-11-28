@@ -36,6 +36,15 @@ import {
   sha,
 } from "./run";
 
+import {
+  browserFrame,
+  browserInput,
+  configureSandboxComputer,
+  sandboxComputer,
+  takeoverLease,
+  takeoverLeaseState,
+} from "./sandbox";
+
 const rpc = oc.errors({
   INVALID_RUN_TRANSITION: {
     status: 409,
@@ -164,6 +173,15 @@ export const contract = {
     list: rpc.input(workspaceId).output(z.array(skill)),
     create: rpc.input(skillFields).output(skill),
     remove: rpc.input(z.strictObject({ skillId: id })).output(empty),
+  },
+  sandbox: {
+    list: rpc.input(workspaceId).output(z.array(sandboxComputer)),
+    configure: rpc.input(configureSandboxComputer).output(sandboxComputer.nullable()),
+    observe: rpc.input(z.strictObject({ approvalId: id })).output(browserFrame),
+    takeover: rpc.input(takeoverLease).output(takeoverLeaseState),
+    renew: rpc.input(takeoverLease).output(takeoverLeaseState),
+    input: rpc.input(takeoverLease.extend({ input: browserInput })).output(empty),
+    release: rpc.input(takeoverLease).output(empty),
   },
   channels: {
     list: rpc.input(botId).output(z.array(channelBinding)),

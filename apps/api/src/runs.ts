@@ -7,6 +7,8 @@ import type { Db, Tx } from "./db";
 import { approvals, artifacts, messages, runs } from "./db/schema";
 import type { NotifyRun, PushRun } from "./push";
 import { persistRoutineReport, routineReportNotice } from "./routine-report";
+import { lockComputer } from "./sandbox/computers";
+import { closeRunTakeovers } from "./sandbox/takeover-records";
 
 type Run = typeof runs.$inferSelect;
 type Patch = Partial<
@@ -34,6 +36,15 @@ export async function transitionRun(
   notify?: NotifyRun,
 ) {
   if (!canTransition(from, to)) throw new Error(`Illegal run transition ${from} -> ${to}`);
+  if (to === "merging") {
+    const [target] = await tx
+      .select({ computerId: runs.sandboxComputerId })
+      .from(runs)
+      .where(and(eq(runs.id, runId), eq(runs.status, from)))
+      .for("no key update");
+    if (!target) return;
+    if (target.computerId) await lockComputer(tx, target.computerId);
+  }
   const [updated] = await tx
     .update(runs)
     .set({
@@ -44,6 +55,7 @@ export async function transitionRun(
     .where(and(eq(runs.id, runId), eq(runs.status, from)))
     .returning();
   if (updated?.botId && from === "running") {
+    if (updated.sandboxComputerId) await closeRunTakeovers(tx, runId);
     const rejected = await tx
       .update(approvals)
       .set({ status: "rejected", decidedAt: new Date() })
@@ -105,8 +117,10 @@ export async function insertRun(
     | "messageId"
     | "dispatchSource"
     | "routineId"
+    | "sandboxComputerId"
   >,
 ) {
+  if (values.sandboxComputerId) await lockComputer(tx, values.sandboxComputerId);
   const [run] = await tx.insert(runs).values(values).returning();
   if (!run) throw new Error("Run creation did not return a row");
   return run;
@@ -149,6 +163,7 @@ export function actOnRun(db: Db, userId: string, runId: string, action: RunActio
       messageId: run.messageId,
       dispatchSource: run.dispatchSource,
       routineId: run.routineId,
+      sandboxComputerId: run.sandboxComputerId,
     };
     if (action.type === "retry") {
       if (run.status !== "failed" && run.status !== "cancelled") conflict("invalid_run_transition");

@@ -121,7 +121,7 @@ impl Checkout {
             git(&repo, &["remote", "get-url", "origin"]).await? == binding.repo_url,
             "origin does not match the linked repository"
         );
-        let worktree = home.worktree(project_id, run_id)?;
+        let worktree = home.worktree(project_id, run_id).await?;
         ensure!(
             !worktree.starts_with(&repo) && !repo.starts_with(&worktree),
             "repository and worktree paths overlap"

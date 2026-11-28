@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { takeoverReason } from "./sandbox";
 import { executorName, id, label, modelName, prompt, runStatus, sha } from "./run";
 
 export const approvalMode = z.enum(["ask", "auto", "never"]);
@@ -9,6 +10,7 @@ export const botFields = z.strictObject({
   defaultExecutor: executorName,
   defaultModel: modelName.nullable().optional(),
   approvalMode: approvalMode.optional(),
+  sandboxComputerId: id.nullable().optional(),
 });
 
 export const bot = botFields.extend({
@@ -17,6 +19,7 @@ export const bot = botFields.extend({
   defaultProjectId: id.nullable(),
   defaultModel: modelName.nullable(),
   approvalMode,
+  sandboxComputerId: id.nullable(),
   createdAt: z.iso.datetime(),
 });
 
@@ -56,6 +59,8 @@ export const approvalPayload = z.strictObject({
   headSha: sha.optional(),
   description: z.string().max(32_000).optional(),
   requiresTruncationConfirmation: z.boolean().optional(),
+  takeoverReason: takeoverReason.optional(),
+  computerId: id.optional(),
 });
 export const approval = z.strictObject({
   id,
