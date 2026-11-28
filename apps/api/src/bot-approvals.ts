@@ -10,6 +10,7 @@ import {
 } from "./approval-rules";
 import { addBotMessage, type BotServices } from "./bots";
 import { queueChannelApproval } from "./channels/outbox";
+import { applyApprovedCloudDispatch } from "./cloud-dispatch";
 import type { Db, Tx } from "./db";
 import { approvals, artifacts, bots, runs, workspaces } from "./db/schema";
 import { routineReportNotice, type RoutineReportNotice } from "./routine-report";
@@ -238,7 +239,7 @@ export async function decideApproval(
     // Follow the same order as runner messages and expiry: run, then approval, then policy.
     const row = found.runId ? await runInWorkspace(tx, found.workspaceId, found.runId) : undefined;
     const run = row?.run;
-    const projectId = row?.project.id;
+    let projectId = row?.project.id;
     const [approval] = await tx
       .select()
       .from(approvals)
@@ -284,6 +285,13 @@ export async function decideApproval(
     if (approval.requestId && run?.status !== "running") throw new ORPCError("CONFLICT");
     const updated = await writeDecision(tx, approval, allow ? "approved" : "rejected", userId);
     if (!updated) throw new ORPCError("CONFLICT");
+    if (allow && approval.kind === "external_action" && !approval.requestId) {
+      const dispatched = await applyApprovedCloudDispatch(tx, approval.id, approval.workspaceId);
+      if (dispatched) {
+        next = dispatched.run;
+        projectId = dispatched.projectId;
+      }
+    }
     if (allow && input.addAllow) {
       await putApprovalRule(tx, {
         workspaceId: approval.workspaceId,

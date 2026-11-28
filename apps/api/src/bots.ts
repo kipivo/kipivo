@@ -2,6 +2,7 @@ import { isTerminal, prompt, runStatus, type RpcInput } from "@kipivo/protocol";
 import { ORPCError } from "@orpc/server";
 import { and, asc, desc, eq, isNull, lt, notInArray, or } from "drizzle-orm";
 import { ownedWorkspace } from "./access";
+import { enqueueCloudTurn } from "./cloud-turns";
 import type { Db, Tx } from "./db";
 import {
   approvals,
@@ -9,6 +10,8 @@ import {
   messages,
   projects,
   runs,
+  runners,
+  runnerTokens,
   sandboxComputers,
   tasks,
   workspaces,
@@ -21,7 +24,18 @@ import { insertRun } from "./runs";
 const pageSize = 50;
 const terminalStates = runStatus.options.filter(isTerminal);
 type Bot = typeof bots.$inferSelect;
-export type BotServices = { db: Db; realtime: Realtime; gateway: RunnerGateway };
+type CloudQueue = { wake(): void; steer(turnId: string, botId: string): Promise<void> };
+export type BotServices = {
+  db: Db;
+  realtime: Realtime;
+  gateway: RunnerGateway;
+  cloud?: CloudQueue;
+};
+type BotDispatch = {
+  run: typeof runs.$inferSelect | null;
+  projectId: string | null;
+  cloudTurn?: { id: string; botId: string; steer: boolean };
+};
 
 export function botDto({ deletedAt: _deletedAt, createdAt, ...row }: Bot) {
   return { ...row, createdAt: createdAt.toISOString() };
@@ -83,6 +97,22 @@ async function checkBotComputer(
   if (!computer) throw new ORPCError("NOT_FOUND");
 }
 
+async function checkBotRunner(db: Db | Tx, workspaceId: string, runnerId: string) {
+  const [runner] = await db
+    .select({ id: runners.id })
+    .from(runners)
+    .innerJoin(runnerTokens, eq(runnerTokens.runnerId, runners.id))
+    .where(
+      and(
+        eq(runners.id, runnerId),
+        eq(runners.workspaceId, workspaceId),
+        eq(runners.kind, "local"),
+        isNull(runnerTokens.revokedAt),
+      ),
+    );
+  if (!runner) throw new ORPCError("NOT_FOUND");
+}
+
 function sanitizeBotFields<
   T extends {
     name?: string;
@@ -104,12 +134,14 @@ function sanitizeBotFields<
 }
 
 export async function createBot(
-  { db, realtime }: BotServices,
+  { db, realtime, cloud }: BotServices,
   userId: string,
   input: RpcInput["bots"]["create"],
 ) {
   await ownedWorkspace(db, userId, input.workspaceId);
+  if (input.runtimeMode === "cloud_pi" && !cloud) throw new ORPCError("SERVICE_UNAVAILABLE");
   if (input.defaultProjectId) await botProject(db, input.workspaceId, input.defaultProjectId);
+  if (input.preferredRunnerId) await checkBotRunner(db, input.workspaceId, input.preferredRunnerId);
   if (input.sandboxComputerId)
     await checkBotComputer(db, input.workspaceId, input.sandboxComputerId);
   const [bot] = await db.insert(bots).values(sanitizeBotFields(input)).returning();
@@ -119,13 +151,17 @@ export async function createBot(
 }
 
 export async function updateBot(
-  { db, realtime }: BotServices,
+  { db, realtime, cloud }: BotServices,
   userId: string,
   { botId, ...fields }: RpcInput["bots"]["update"],
 ) {
   const bot = await db.transaction(async (tx) => {
     const current = await ownedBot(tx, userId, botId, true);
+    if (fields.runtimeMode === "cloud_pi" && current.runtimeMode !== "cloud_pi" && !cloud)
+      throw new ORPCError("SERVICE_UNAVAILABLE");
     if (fields.defaultProjectId) await botProject(tx, current.workspaceId, fields.defaultProjectId);
+    if (fields.preferredRunnerId)
+      await checkBotRunner(tx, current.workspaceId, fields.preferredRunnerId);
     if (fields.sandboxComputerId)
       await checkBotComputer(tx, current.workspaceId, fields.sandboxComputerId, current.id);
     if (Object.values(fields).every((field) => field === undefined)) return current;
@@ -232,7 +268,11 @@ type DispatchInput = { content: string } & (
 );
 
 /** The caller must own the transaction and lock the Bot before dispatching. */
-export async function dispatchBotMessageInTransaction(tx: Tx, bot: Bot, input: DispatchInput) {
+export async function dispatchBotMessageInTransaction(
+  tx: Tx,
+  bot: Bot,
+  input: DispatchInput,
+): Promise<BotDispatch & { message: typeof messages.$inferSelect }> {
   const parsed = prompt.safeParse(Buffer.from(input.content.replaceAll("\0", "")).toString());
   if (!parsed.success) throw new ORPCError("BAD_REQUEST");
   const { data: content } = parsed;
@@ -240,20 +280,42 @@ export async function dispatchBotMessageInTransaction(tx: Tx, bot: Bot, input: D
   const alongside = routine?.mode === "alongside";
   const dispatch = input.routineId === undefined ? input.dispatch : true;
   const projectId = dispatch === false ? null : bot.defaultProjectId;
-  if (!projectId && dispatch === true) throw new ORPCError("BAD_REQUEST");
+  if (!projectId && dispatch === true && bot.runtimeMode !== "cloud_pi")
+    throw new ORPCError("BAD_REQUEST");
   if (projectId && routine) await botProject(tx, bot.workspaceId, projectId);
   const title = routine?.title ?? sliceText(content.replace(/\s+/g, " "), 200).trimEnd();
   let message = await addBotMessage(tx, {
     botId: bot.id,
     projectId,
     content: alongside ? title : content,
-    role: input.source === "user" ? "user" : "system",
+    role:
+      input.source === "user" || (input.source === "external" && bot.runtimeMode === "cloud_pi")
+        ? "user"
+        : "system",
     kind: alongside
       ? "run_card"
       : input.source === "routine" && !routine
         ? "routine_report"
         : "text",
   });
+  if (bot.runtimeMode === "cloud_pi") {
+    await enqueueCloudTurn(tx, {
+      id: message.id,
+      botId: bot.id,
+      workspaceId: bot.workspaceId,
+      routineId: routine?.routineId,
+      source: input.source,
+      content,
+      projectId,
+      isolated: alongside,
+    });
+    return {
+      message,
+      run: null,
+      projectId,
+      cloudTurn: { id: message.id, botId: bot.id, steer: input.source === "user" && !projectId },
+    };
+  }
   if (!projectId) return { message, run: null, projectId };
   const [task] = await tx
     .insert(tasks)
@@ -267,6 +329,7 @@ export async function dispatchBotMessageInTransaction(tx: Tx, bot: Bot, input: D
     dispatchSource: input.source,
     routineId: routine?.routineId,
     sandboxComputerId: bot.sandboxComputerId,
+    preferredRunnerId: bot.sandboxComputerId ? null : bot.preferredRunnerId,
     executor: bot.defaultExecutor,
     model: bot.defaultModel,
   });
@@ -287,12 +350,20 @@ export async function lockWorkspaceBot(tx: Tx, workspaceId: string, botId: strin
 }
 
 export async function publishBotDispatch(
-  { realtime, gateway }: Pick<BotServices, "realtime" | "gateway">,
+  { realtime, gateway, cloud }: BotServices,
   workspaceId: string,
-  { run, projectId }: Awaited<ReturnType<typeof dispatchBotMessageInTransaction>>,
+  { run, projectId, cloudTurn }: BotDispatch,
 ) {
   await realtime.changed(workspaceId, run?.id);
   if (projectId && run) await gateway.wakeRun(projectId, run);
+  if (cloudTurn && cloud) {
+    if (cloudTurn.steer) {
+      await cloud
+        .steer(cloudTurn.id, cloudTurn.botId)
+        .catch(() => console.error("Cloud Bot steering failed"));
+    }
+    cloud.wake();
+  }
 }
 
 async function sendMessage(

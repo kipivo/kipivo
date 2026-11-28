@@ -2,7 +2,10 @@ import { sql } from "drizzle-orm";
 import { ORPCError } from "@orpc/server";
 import { Hono } from "hono";
 import { cors } from "hono/cors";
+import type { BotRuntime } from "./agent";
 import { authPath, createAuth, type AuthOptions } from "./auth";
+import type { BotServices } from "./bots";
+import { createCloudTurns } from "./cloud-turns";
 import { createChannelGateway } from "./channels";
 import type { TelegramOptions } from "./channels/telegram";
 import type { Db } from "./db";
@@ -34,6 +37,7 @@ export interface ServerOptions {
   auth: AuthOptions;
   push?: Parameters<typeof createRunPush>[1];
   telegram?: TelegramOptions;
+  botRuntime?: BotRuntime;
   sandbox?: Omit<ComputerServiceOptions, "onRunnerReady" | "onError"> & { maintenanceMs?: number };
   routineIntervalMs?: number;
   hostname?: string;
@@ -56,6 +60,7 @@ export async function createControlPlane(options: ServerOptions) {
   }
   const auth = createAuth(db, options.auth);
   const notifyRoutineReport = createRoutineReportPush(db, options.push);
+  const notifyApproval = createApprovalPush(db, options.push);
   const flushChannels = () => {
     void channels.flush().catch((error) => console.error("Channel delivery failed", error));
   };
@@ -65,7 +70,7 @@ export async function createControlPlane(options: ServerOptions) {
     realtime,
     new RunnerLeases(realtime.redis, database.name),
     createRunPush(db, options.push),
-    createApprovalPush(db, options.push),
+    notifyApproval,
     {
       notifyRoutineReport,
       flushChannels,
@@ -76,7 +81,11 @@ export async function createControlPlane(options: ServerOptions) {
     },
   );
   const app = new Hono();
-  const botServices = { db, realtime, gateway };
+  const botServices: BotServices = { db, realtime, gateway };
+  const cloud =
+    options.botRuntime &&
+    createCloudTurns(botServices, options.botRuntime, notifyApproval, database.name);
+  botServices.cloud = cloud;
   const channels = createChannelGateway(botServices, options.telegram ?? {});
   if (options.sandbox) {
     computers = createComputerService(db, {
@@ -94,10 +103,8 @@ export async function createControlPlane(options: ServerOptions) {
     notifyTakeover: createTakeoverPush(db, options.push),
   });
   const rpc = createRpcHandler(
-    db,
+    botServices,
     auth,
-    realtime,
-    gateway,
     channels,
     notifyRoutineReport,
     computers,
@@ -193,6 +200,7 @@ export async function createControlPlane(options: ServerOptions) {
     intervalMs: options.routineIntervalMs,
   });
   flushChannels();
+  cloud?.wake();
   let computerWork: Promise<void> | undefined;
   const computerTimer = computers
     ? setInterval(() => {
@@ -216,6 +224,7 @@ export async function createControlPlane(options: ServerOptions) {
       if (computerTimer) clearInterval(computerTimer);
       await computerWork;
       await stopRoutines();
+      await cloud?.close();
       await gateway.stop();
       await server.stop(true);
       await channels.flush().catch((error) => console.error("Channel delivery failed", error));

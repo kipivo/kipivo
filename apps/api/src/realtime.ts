@@ -3,6 +3,8 @@ import { RedisClient } from "bun";
 export const defaultRedisUrl = "redis://127.0.0.1:6379";
 const busChannel = "kipivo:invalidate";
 const runnerChannel = "kipivo:runner:signal";
+const cloudChannel = "kipivo:cloud:steer";
+type CloudSteering = { database: string; botId: string; turnId: string };
 export type RunnerSignal =
   | { type: "wake" | "revoke"; runnerId: string }
   | { type: "cleanup"; runnerId: string; runId: string }
@@ -20,6 +22,7 @@ export class Realtime {
   private readonly timers = new Map<Topic, ReturnType<typeof setTimeout>>();
 
   private readonly runnerListeners = new Set<(signal: RunnerSignal) => void>();
+  private readonly cloudListeners = new Set<(signal: CloudSteering) => void>();
   private readonly recoveryListeners = new Set<() => void>();
 
   constructor(private readonly url: string) {
@@ -30,10 +33,16 @@ export class Realtime {
     const subscriber = new RedisClient(this.url, { autoReconnect: false });
     this.subscriber = subscriber;
     try {
-      await subscriber.subscribe([busChannel, runnerChannel], (message, channel) => {
+      await subscriber.subscribe([busChannel, runnerChannel, cloudChannel], (message, channel) => {
         if (channel === busChannel) {
           const listeners = this.listeners.get(message as Topic);
           if (listeners) for (const listener of listeners) listener(message as Topic);
+          return;
+        }
+        if (channel === cloudChannel) {
+          const [database, botId, turnId] = message.split("\n");
+          if (database && botId && turnId)
+            for (const listener of this.cloudListeners) listener({ database, botId, turnId });
           return;
         }
         const [type, runnerId, subjectId] = message.split(" ");
@@ -76,6 +85,15 @@ export class Realtime {
   onRunnerSignal(listener: (signal: RunnerSignal) => void) {
     this.runnerListeners.add(listener);
     return () => this.runnerListeners.delete(listener);
+  }
+
+  onCloudSteering(listener: (signal: CloudSteering) => void) {
+    this.cloudListeners.add(listener);
+    return () => this.cloudListeners.delete(listener);
+  }
+
+  async signalCloudSteering({ database, botId, turnId }: CloudSteering) {
+    await this.redis.publish(cloudChannel, `${database}\n${botId}\n${turnId}`);
   }
 
   async signalRunner(signal: RunnerSignal) {

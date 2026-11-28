@@ -1,5 +1,5 @@
 import { type ServerMessage } from "@kipivo/protocol";
-import { and, asc, eq, inArray, isNotNull, isNull, sql } from "drizzle-orm";
+import { and, asc, eq, inArray, isNotNull, isNull, or, sql } from "drizzle-orm";
 import type { Db } from "./db";
 import { bindings, projects, runners, runs, sandboxComputers, tasks } from "./db/schema";
 import { lockRunner, tokenActive } from "./runner-messages";
@@ -114,7 +114,10 @@ export async function nextCommands(
             eq(projects.workspaceId, runner.workspaceId),
             inArray(runs.executor, runner.capabilities.executors),
             runner.kind === "local"
-              ? isNull(runs.sandboxComputerId)
+              ? and(
+                  isNull(runs.sandboxComputerId),
+                  or(isNull(runs.preferredRunnerId), eq(runs.preferredRunnerId, runner.id)),
+                )
               : eq(
                   runs.sandboxComputerId,
                   tx

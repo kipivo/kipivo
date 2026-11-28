@@ -118,6 +118,7 @@ export async function insertRun(
     | "dispatchSource"
     | "routineId"
     | "sandboxComputerId"
+    | "preferredRunnerId"
   >,
 ) {
   if (values.sandboxComputerId) await lockComputer(tx, values.sandboxComputerId);
@@ -164,6 +165,7 @@ export function actOnRun(db: Db, userId: string, runId: string, action: RunActio
       dispatchSource: run.dispatchSource,
       routineId: run.routineId,
       sandboxComputerId: run.sandboxComputerId,
+      preferredRunnerId: run.preferredRunnerId,
     };
     if (action.type === "retry") {
       if (run.status !== "failed" && run.status !== "cancelled") conflict("invalid_run_transition");
@@ -238,6 +240,8 @@ export async function retryRejectedBotRun(tx: Tx, run: Run, projectId: string, f
     messageId: run.messageId,
     dispatchSource: run.dispatchSource,
     routineId: run.routineId,
+    sandboxComputerId: run.sandboxComputerId,
+    preferredRunnerId: run.preferredRunnerId,
     parentRunId: run.id,
     feedback,
   });

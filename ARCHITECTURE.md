@@ -59,6 +59,11 @@ Better Auth 管理用户、会话、OAuth 绑定与短期校验数据，包括 D
 - 每次批准重新校验归属、当前状态和操作快照。合并沿用审核时的 `head_sha` 和截断确认，Project → Task 的合并入口也遵守 Bot 审批策略。审批推送只携带用于导航的标识符。
 - 协商 `approval_requests` 后，Runner 可为 ACP 的权限请求发出 `run.approval_request`，控制面按 run 与请求标识去重，并通过 `run.approval_decision` 返回单次决定。Runner 将批准绑定到等待中的 ACP 权限请求，使用 `allow_once`。Agent 自身未交给宿主的工具操作依赖该 Agent 的权限设置。部署时先升级控制面。
 
+### Bot 运行时
+
+- `runner_executor` 默认复用本机 Runner。选择首选 Runner 时，Run 记录该 Runner 并等待其上线。选择 Sandbox Computer 时，由 Computer 的专用 Runner 执行。两个入口都保留标准 Run 事件、检查、Diff 和审批。
+- `cloud_pi` 的对话轮次和回复由控制面持久化。轮次按 Bot 串行执行。模型只接收该 Space 的参考上下文，通过受控工具申请后台 Run。工具操作先校验当前审批规则，再在事务中保存结果与幂等记录。前端通过既有 SSE 失效和查询读取流式回复。
+
 ### Routines、Memory 与 IM
 
 - `routines` 用 cron 和 IANA 时区描述触发时间。持有按数据库命名的 Redis 锁的低频调度器推进 `next_run_at`，同时事务化创建消息和 run。`in_chat` 复用对话上下文，`alongside` 独立执行提示词并向原对话和手机报告结果。结束时间按触发点计算。

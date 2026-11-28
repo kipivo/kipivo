@@ -41,6 +41,8 @@ export function BotConversation({ bot }: { bot: Bot }) {
   const scroller = useRef<HTMLDivElement>(null);
   const earlierHeight = useRef<number>(null);
   const composerId = useId();
+  const cloudHintId = `${composerId}-cloud-hint`;
+  const cloud = bot.runtimeMode === "cloud_pi";
   const titleId = useId();
   const settingsId = useId();
   const messages = useMemo(() => mergeMessages(history, latest.data ?? []), [history, latest.data]);
@@ -277,6 +279,7 @@ export function BotConversation({ bot }: { bot: Bot }) {
             </label>
             <Textarea
               id={composerId}
+              aria-describedby={cloud && !bot.defaultProjectId ? cloudHintId : undefined}
               className="max-h-36 min-h-16"
               rows={2}
               maxLength={32_000}
@@ -292,9 +295,10 @@ export function BotConversation({ bot }: { bot: Bot }) {
                     type="checkbox"
                     className="size-4 accent-primary"
                     checked={dispatch}
+                    aria-describedby={cloud ? cloudHintId : undefined}
                     onChange={(event) => setDispatch(event.target.checked)}
                   />
-                  {t("bot.startRun")}
+                  {t(cloud ? "bot.allowCloudRun" : "bot.startRun")}
                 </label>
               )}
               <Button
@@ -307,6 +311,11 @@ export function BotConversation({ bot }: { bot: Bot }) {
                 {send.isPending ? t("bot.sending") : t("bot.send")}
               </Button>
             </div>
+            {cloud && (
+              <p id={cloudHintId} className="text-xs text-muted-foreground">
+                {t(bot.defaultProjectId ? "bot.cloudRunHint" : "bot.cloudNeedsProject")}
+              </p>
+            )}
           </div>
         </form>
       </section>

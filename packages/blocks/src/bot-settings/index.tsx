@@ -2,6 +2,7 @@ import { Button } from "@kipivo/ui";
 import { useId, useState } from "react";
 import { useMessages } from "../shared";
 import { BotComputerSettings } from "./computer";
+import { BotRuntimeSettings } from "./runtime";
 import { BotRoutineSettings } from "./routines";
 import { BotMemorySettings } from "./memory";
 import { WorkspaceSkillSettings } from "./skills";
@@ -10,6 +11,7 @@ import type { Bot } from "./shared";
 
 const sections = [
   ["botSettings.routines", BotRoutineSettings],
+  ["botSettings.runtime", BotRuntimeSettings],
   ["botSettings.computer", BotComputerSettings],
   ["botSettings.memory", BotMemorySettings],
   ["botSettings.skills", WorkspaceSkillSettings],

@@ -7,6 +7,7 @@ import {
   type approvalPayload,
   botMessageKind,
   botMessageRole,
+  botRuntimeMode,
   artifactKind,
   capabilities,
   errorCode,
@@ -35,11 +36,15 @@ import {
 } from "drizzle-orm/pg-core";
 import type { z } from "zod";
 import { user } from "./auth-schema";
+import { dispatchSource } from "./bot-enums";
 import { sandboxComputers } from "./sandbox-schema";
 
 export * from "./auth-schema";
 export * from "./channel-schema";
 export * from "./sandbox-schema";
+export * from "./cloud-schema";
+export { dispatchSource } from "./bot-enums";
+
 const time = (name: string) => timestamp(name, { withTimezone: true });
 const id = () =>
   uuid("id")
@@ -50,6 +55,7 @@ export const errors = pgEnum("run_error_code", errorCode.enum);
 export const kind = pgEnum("artifact_kind", artifactKind.enum);
 export const runnerKind = pgEnum("runner_kind", ["local", "sandbox"]);
 export const taskStatus = pgEnum("task_status", ["open", "closed"]);
+export const runtimeMode = pgEnum("bot_runtime_mode", botRuntimeMode.enum);
 export const approvalMode = pgEnum("approval_mode", approvalModeSchema.enum);
 export const messageRole = pgEnum("message_role", botMessageRole.enum);
 export const messageKind = pgEnum("message_kind", botMessageKind.enum);
@@ -57,7 +63,7 @@ export const approvalKind = pgEnum("approval_kind", approvalKindSchema.enum);
 export const approvalStatus = pgEnum("approval_status", approvalStatusSchema.enum);
 export const ruleTargetKind = pgEnum("approval_target_kind", approvalTarget.shape.kind.enum);
 export const ruleEffect = pgEnum("approval_rule_effect", approvalEffect.enum);
-export const dispatchSource = pgEnum("bot_dispatch_source", ["user", "external", "routine"]);
+
 export const routineMode = pgEnum("routine_mode", routineModeSchema.enum);
 export const memoryScope = pgEnum("memory_scope", memoryScopeSchema.enum);
 
@@ -154,6 +160,8 @@ export const bots = pgTable(
     ),
     defaultExecutor: text("default_executor").notNull(),
     defaultModel: text("default_model"),
+    runtimeMode: runtimeMode("runtime_mode").notNull().default("runner_executor"),
+    preferredRunnerId: uuid("preferred_runner_id").references(() => runners.id),
     approvalMode: approvalMode("approval_mode").notNull().default("ask"),
     createdAt: time("created_at").notNull().defaultNow(),
     deletedAt: time("deleted_at"),
@@ -334,6 +342,7 @@ export const runs = pgTable(
     parentRunId: uuid("parent_run_id").references((): AnyPgColumn => runs.id),
     runnerId: uuid("runner_id").references(() => runners.id),
     executor: text("executor").notNull(),
+    preferredRunnerId: uuid("preferred_runner_id").references(() => runners.id),
     model: text("model"),
     branch: text("branch"),
     baseSha: text("base_sha"),

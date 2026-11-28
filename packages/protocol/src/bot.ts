@@ -2,6 +2,7 @@ import { z } from "zod";
 import { takeoverReason } from "./sandbox";
 import { executorName, id, label, modelName, prompt, runStatus, sha } from "./run";
 
+export const botRuntimeMode = z.enum(["runner_executor", "cloud_pi"]);
 export const approvalMode = z.enum(["ask", "auto", "never"]);
 export const botFields = z.strictObject({
   name: label,
@@ -11,6 +12,8 @@ export const botFields = z.strictObject({
   defaultModel: modelName.nullable().optional(),
   approvalMode: approvalMode.optional(),
   sandboxComputerId: id.nullable().optional(),
+  runtimeMode: botRuntimeMode.optional(),
+  preferredRunnerId: id.nullable().optional(),
 });
 
 export const bot = botFields.extend({
@@ -20,6 +23,8 @@ export const bot = botFields.extend({
   defaultModel: modelName.nullable(),
   approvalMode,
   sandboxComputerId: id.nullable(),
+  runtimeMode: botRuntimeMode,
+  preferredRunnerId: id.nullable(),
   createdAt: z.iso.datetime(),
 });
 

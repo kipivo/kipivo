@@ -16,16 +16,19 @@ export type OutboxMessage = {
 export function BotComposer({
   botName,
   canDispatch,
+  cloud,
   send,
 }: {
   botName: string;
   canDispatch: boolean;
+  cloud: boolean;
   send: (content: string, dispatch: boolean) => void;
 }) {
   const t = useCopy();
   const theme = useTheme();
   const [draft, setDraft] = useState("");
   const disabled = !draft.trim();
+  const dispatchLabel = cloud ? "bot.sendAndAllowCloudRun" : "bot.sendAndRun";
 
   function submit(dispatch: boolean) {
     const result = prompt.safeParse(draft);
@@ -59,11 +62,14 @@ export function BotComposer({
             />
           )}
           <Action
-            label={t(canDispatch ? "bot.sendAndRun" : "bot.send")}
+            label={t(canDispatch ? dispatchLabel : "bot.send")}
             disabled={disabled}
             onPress={() => submit(canDispatch)}
           />
         </View>
+        {cloud && (
+          <Body tone="muted">{t(canDispatch ? "bot.cloudRunHint" : "bot.cloudNeedsProject")}</Body>
+        )}
       </View>
     </View>
   );

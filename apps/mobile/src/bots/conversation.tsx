@@ -61,6 +61,7 @@ export function BotConversation({ botId, approvalId }: { botId: string; approval
         botId={botId}
         botName={bot.data.name}
         canDispatch={!!bot.data.defaultProjectId}
+        cloud={bot.data.runtimeMode === "cloud_pi"}
         approvalId={approvalId}
       />
     </>
@@ -71,11 +72,13 @@ function Conversation({
   botId,
   botName,
   canDispatch,
+  cloud,
   approvalId,
 }: {
   botId: string;
   botName: string;
   canDispatch: boolean;
+  cloud: boolean;
   approvalId?: string;
 }) {
   const { client, workspaceId } = useSession();
@@ -218,7 +221,12 @@ function Conversation({
               ) : undefined
             }
           />
-          <BotComposer botName={botName} canDispatch={canDispatch} send={queueMessage} />
+          <BotComposer
+            botName={botName}
+            canDispatch={canDispatch}
+            cloud={cloud}
+            send={queueMessage}
+          />
         </SafeAreaView>
       </KeyboardAvoidingView>
     </View>

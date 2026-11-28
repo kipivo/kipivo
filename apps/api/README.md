@@ -19,6 +19,12 @@
 
 `bun run check` 或 `bun --filter @kipivo/api test` 会创建并清理独立的临时测试数据库。使用其他测试服务时，可设置 `TEST_DATABASE_URL` 和 `TEST_REDIS_URL`。测试 PostgreSQL 凭证需要建库权限。
 
+## Bot 运行时
+
+Bot 默认通过本机 Runner 执行。可以在 Bot 设置指定首选 Runner。该 Runner 离线时，派给它的 Run 会等待重连。
+
+同时设置 `KIPIVO_BOT_API_KEY` 与 `KIPIVO_BOT_MODEL` 即可启用云端对话。`KIPIVO_BOT_BASE_URL` 可指定兼容端点，默认使用 `https://api.openai.com/v1`。云端模型由控制面部署统一配置，工作区可按 Bot 选择运行时。云端 Bot 可读取授权的记忆、Skill 和自身 Run 的文本产物。派生后台 Run 时，控制面执行 Space 的审批规则。
+
 ## 移动端推送
 
 完成迁移后，移动端可通过带用户会话的 oRPC `pushTokens.register` 和 `pushTokens.unregister` 维护设备。Run 提交到 `awaiting_review` 或 `failed` 状态后，API 向工作区所有者的 Expo 设备发出包含 `task_id` 和 `run_id` 的通知。发送错误记录在 `expo_push_failed` 日志中。需要校验访问令牌的 Expo 项目应在 API 环境设置 `EXPO_ACCESS_TOKEN`。

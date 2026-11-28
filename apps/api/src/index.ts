@@ -1,3 +1,4 @@
+import { createDefaultBotRuntime } from "./agent";
 import { createControlPlane } from "./app";
 import { connectDb, localDatabaseUrl } from "./db";
 import { defaultRedisUrl } from "./realtime";
@@ -47,6 +48,7 @@ const server = await createControlPlane({
   port,
   hostname,
   lostGraceMs,
+  botRuntime: createDefaultBotRuntime(),
   push: { accessToken: process.env.EXPO_ACCESS_TOKEN },
   telegram: { telegramBotToken, telegramWebhookSecret },
   sandbox: sandboxImage

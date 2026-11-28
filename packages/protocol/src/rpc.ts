@@ -124,6 +124,7 @@ const artifact = z.object({ kind: artifactKind, content: z.string(), truncated: 
 export const contract = {
   workspaces: { list: rpc.input(empty).output(z.array(workspace)) },
   bots: {
+    runtimeOptions: rpc.input(workspaceId).output(z.strictObject({ cloudEnabled: z.boolean() })),
     list: rpc.input(workspaceId).output(z.array(bot)),
     get: rpc.input(botId).output(bot),
     create: rpc.input(botFields.extend({ workspaceId: id })).output(bot),

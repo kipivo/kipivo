@@ -281,7 +281,12 @@ export class RunnerGateway {
 
   async wakeRun(
     projectId: string,
-    run: { id: string; executor: string; sandboxComputerId: string | null },
+    run: {
+      id: string;
+      executor: string;
+      sandboxComputerId: string | null;
+      preferredRunnerId: string | null;
+    },
   ) {
     if (run.sandboxComputerId) {
       void this.options.ensureSandboxRun?.(run.id).catch(() => {
@@ -289,7 +294,8 @@ export class RunnerGateway {
       });
       return;
     }
-    await this.wakeProject(projectId, run.executor);
+    if (run.preferredRunnerId) await this.wake(run.preferredRunnerId);
+    else await this.wakeProject(projectId, run.executor);
   }
 
   async wakeProject(projectId: string, executor: string) {
@@ -300,7 +306,9 @@ export class RunnerGateway {
   private async wakeRequeued(requeued: Awaited<ReturnType<typeof closeRunner>>) {
     const targets = new Map(
       requeued.map((run) => [
-        run.sandboxComputerId ? run.runId : `${run.projectId}:${run.executor}`,
+        run.sandboxComputerId || run.preferredRunnerId
+          ? run.runId
+          : `${run.projectId}:${run.executor}`,
         run,
       ]),
     );

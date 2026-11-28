@@ -25,6 +25,7 @@ async function requeueDispatches(tx: Tx, filter: SQL, skipLocked: boolean) {
       projectId: projects.id,
       executor: runs.executor,
       sandboxComputerId: runs.sandboxComputerId,
+      preferredRunnerId: runs.preferredRunnerId,
     })
     .from(runs)
     .innerJoin(tasks, eq(tasks.id, runs.taskId))

@@ -44,7 +44,11 @@ async function processRoutine(tx: Tx, routine: Routine, now: Date) {
   const enabled = nextRunAt !== null;
   await tx
     .update(routines)
-    .set({ enabled, nextRunAt, ...(dispatch?.run ? { lastRunAt: now } : {}) })
+    .set({
+      enabled,
+      nextRunAt,
+      ...(dispatch?.run || dispatch?.cloudTurn ? { lastRunAt: now } : {}),
+    })
     .where(eq(routines.id, id));
   if (bot && endsAt && !enabled) {
     await addBotMessage(tx, {

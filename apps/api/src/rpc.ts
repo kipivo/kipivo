@@ -24,9 +24,9 @@ import {
   ownedBot,
   sendBotMessage,
   updateBot,
+  type BotServices,
 } from "./bots";
 import type { ChannelGateway } from "./channels";
-import type { Db } from "./db";
 import {
   artifacts,
   bindings,
@@ -48,10 +48,8 @@ import {
 } from "./memory";
 import { findOrCreateProjectByRepo } from "./projects";
 import { registerPushToken, unregisterPushToken } from "./push";
-import type { Realtime } from "./realtime";
 import type { NotifyRoutineReport } from "./routine-report";
 import { createRoutine, listRoutines, removeRoutine, updateRoutine } from "./routines";
-import type { RunnerGateway } from "./runner-gateway";
 import { authenticateRunner, registerRunner } from "./runner-tokens";
 import { actOnRun, createRun, runDto } from "./runs";
 import type { ComputerService } from "./sandbox/computers";
@@ -64,15 +62,14 @@ export async function authenticateUser(auth: Auth, headers: Headers) {
 }
 
 export function createRpcHandler(
-  db: Db,
+  botServices: BotServices,
   auth: Auth,
-  realtime: Realtime,
-  gateway: RunnerGateway,
   channels: ChannelGateway,
   notifyRoutineReport: NotifyRoutineReport,
   computers: ComputerService | undefined,
   takeover: TakeoverService,
 ) {
+  const { db, realtime, gateway, cloud } = botServices;
   const impl = implement(contract).$context<{ headers: Headers }>();
   const protectedApi = impl.use(async ({ context, next }) => {
     const userId = await authenticateUser(auth, context.headers);
@@ -98,9 +95,12 @@ export function createRpcHandler(
     else if (run.runnerId) await gateway.wake(run.runnerId);
     return runDto(run);
   }
-  const botServices = { db, realtime, gateway };
   const router = impl.router({
     bots: {
+      runtimeOptions: protectedApi.bots.runtimeOptions.handler(async ({ context, input }) => {
+        await ownedWorkspace(db, context.userId, input.workspaceId);
+        return { cloudEnabled: !!cloud };
+      }),
       list: protectedApi.bots.list.handler(({ context, input }) =>
         listBots(db, context.userId, input.workspaceId),
       ),

@@ -43,6 +43,13 @@
       "when": 1795885117512,
       "tag": "0005_m9_sandbox_computers",
       "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1795885684726,
+      "tag": "0006_m7_bot_runtime",
+      "breakpoints": true
     }
   ]
 }

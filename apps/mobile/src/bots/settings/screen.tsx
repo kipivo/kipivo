@@ -4,11 +4,12 @@ import { useSession } from "../../session";
 import { Heading, LoadError, Pending, Row, Screen, Section, useCopy } from "../../ui";
 import { ComputerSettings } from "./computer";
 import { MemorySettings } from "./memory";
+import { RuntimeSettings } from "./runtime";
 import { RoutineSettings } from "./routines";
 import { SkillSettings } from "./skills";
 import { TelegramSettings } from "./telegram";
 
-const sections = ["routines", "computer", "memory", "skills", "telegram"] as const;
+const sections = ["runtime", "routines", "computer", "memory", "skills", "telegram"] as const;
 type SettingsSection = (typeof sections)[number];
 
 export function isSettingsSection(input: unknown): input is SettingsSection {
@@ -32,6 +33,8 @@ export function BotSettings({ botId, section }: { botId: string; section?: Setti
         <LoadError retry={bot.refetch} />
       ) : bot.data.workspaceId !== workspaceId ? (
         <LoadError />
+      ) : section === "runtime" ? (
+        <RuntimeSettings key={`${workspaceId}:${botId}`} {...props} bot={bot.data} />
       ) : section === "routines" ? (
         <RoutineSettings
           key={`${workspaceId}:${botId}`}
