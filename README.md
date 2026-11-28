@@ -21,3 +21,14 @@ PostgreSQL 17 和 Redis 7 只监听本机。PostgreSQL 的开发用户名、密�
 - [工程约束](AGENTS.md)
 - [架构](ARCHITECTURE.md)
 - [执行计划](PLAN.md)
+
+## 组件实验室
+
+```sh
+bun --filter @kipivo/ladle dev
+bun --filter @kipivo/ladle build
+```
+
+Ladle 默认监听 `http://localhost:61000`，使用仓库中的协议 fixtures。通过 Workbench 故事切换运行与审核状态，用实验室顶部切换中英语言，用 Ladle 工具栏切换主题。
+
+共享 SDK 的接入方式见 [Client SDK](packages/client/README.md)。

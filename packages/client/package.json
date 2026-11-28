@@ -1,0 +1,28 @@
+{
+  "name": "@kipivo/client",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts",
+    "./react": "./src/react.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "test": "bun test"
+  },
+  "dependencies": {
+    "@kipivo/protocol": "workspace:*",
+    "@orpc/client": "catalog:",
+    "@orpc/contract": "catalog:"
+  },
+  "devDependencies": {
+    "@tanstack/react-query": "5.108.4",
+    "@types/react": "19.3.3",
+    "react": "19.3.1",
+    "typescript": "catalog:"
+  },
+  "peerDependencies": {
+    "@tanstack/react-query": "^5.108.4",
+    "react": ">=18"
+  }
+}

@@ -1,4 +1,60 @@
 {
   "$schema": "./node_modules/oxlint/configuration_schema.json",
-  "ignorePatterns": ["target/", "node_modules/", "dist/", ".turbo/", "bun.lock", "Cargo.lock"]
+  "ignorePatterns": ["target/", "node_modules/", "dist/", ".turbo/", "bun.lock", "Cargo.lock"],
+  "overrides": [
+    {
+      "files": [
+        "packages/client/src/**/*.{ts,tsx,js,jsx}",
+        "packages/protocol/src/**/*.{ts,tsx,js,jsx}"
+      ],
+      "excludeFiles": ["**/*.test.*"],
+      "plugins": ["eslint", "import"],
+      "env": {
+        "builtin": true
+      },
+      "globals": {
+        "AbortController": "readonly",
+        "URL": "readonly",
+        "TextDecoder": "readonly",
+        "setTimeout": "readonly",
+        "clearTimeout": "readonly"
+      },
+      "rules": {
+        "no-undef": "error",
+        "import/no-nodejs-modules": "error",
+        "no-restricted-imports": [
+          "error",
+          {
+            "patterns": ["node:*", "bun:*", "bun", "react-dom", "react-dom/*"]
+          }
+        ],
+        "no-restricted-globals": [
+          "error",
+          {
+            "globals": [
+              "fetch",
+              "globalThis",
+              "window",
+              "self",
+              "document",
+              "navigator",
+              "location",
+              "history",
+              "localStorage",
+              "sessionStorage",
+              "EventSource",
+              "Bun",
+              "process",
+              "Buffer",
+              "require",
+              "module",
+              "__dirname",
+              "__filename"
+            ],
+            "checkGlobalObject": true
+          }
+        ]
+      }
+    }
+  ]
 }
