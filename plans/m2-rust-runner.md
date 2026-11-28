@@ -28,7 +28,7 @@
   - 仅实现 `squash` 合并：校验 `head_sha` 一致、主 checkout 工作区干净且处于 `default_branch`（否则报 `checkout_dirty` / `not_on_default_branch`），冲突时中止并恢复原状返回 `merge_conflict`，成功返回 `merge.succeeded{merged_sha}`。
 - **检查执行与安全边界**：
   - 从 `base_sha` 读取仓库根目录 `.kipivo.toml` 的 `[checks]`，绝不从 worktree 工作区读取（防止 executor 篡改检查配置）。
-  - 单个 run 和单个检查均带超时控制（超时杀整个进程组）与输出截断。
+  - 单个 run 和单个检查均带超时控制（超时杀整个进程组）与输出截断。 优先使用提供安全 API 的库管理进程组，保留 `unsafe_code = "forbid"`。确需直接调用系统接口时，再将 workspace lint 改为 `deny`，仅在最小的适配层允许 `unsafe`，并用 `SAFETY` 注释说明安全条件。
   - 传给 executor 与检查进程的环境变量走白名单，`runner_token` 绝不传入。
 - **`AgentExecutor` 抽象**：
   - 定义 `AgentExecutor` trait（预留未来扩展）。

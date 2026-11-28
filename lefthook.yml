@@ -4,7 +4,7 @@ pre-commit:
       glob: "*.{js,jsx,mjs,cjs,ts,tsx,mts,cts}"
       run: bun run lint -- {staged_files}
     format:
-      glob: "*.{js,jsx,mjs,cjs,ts,tsx,mts,cts,json,jsonc}"
+      glob: "*.{js,jsx,mjs,cjs,ts,tsx,mts,cts,json,jsonc,md,mdx}"
       run: bun run format:check -- {staged_files}
     rustfmt:
       glob: "*.rs"
