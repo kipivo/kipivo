@@ -9,12 +9,15 @@ Kipivo 将任务派给本机 runner，由控制面汇集执行事件、检查结
 ```sh
 bun install --frozen-lockfile
 bun run lefthook install
+docker compose up -d --wait
+bun run db:migrate
 bun run check
-cargo run -p kipivo-cli
+KIPIVO_DEV_LOGIN=1 bun run dev
 ```
 
-需要本地 PostgreSQL 17 和 Redis 7 时，运行 `docker compose up -d --wait`。两个服务只监听本机，PostgreSQL 的开发用户名、密码和数据库名均为 `kipivo`。运行 `docker compose down` 停止服务，数据库数据留在命名卷中。
+PostgreSQL 17 和 Redis 7 只监听本机。PostgreSQL 的开发用户名、密码和数据库名均为 `kipivo`。`bun run check` 使用这两个服务运行控制面集成测试。运行 `docker compose down` 停止服务，数据库数据留在命名卷中。
 
+- [API 本地配置和接口](apps/api/README.md)
 - [工程约束](AGENTS.md)
 - [架构](ARCHITECTURE.md)
 - [执行计划](PLAN.md)

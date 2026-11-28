@@ -1,0 +1,24 @@
+{
+  "extends": ["//"],
+  "tasks": {
+    "dev": {
+      "passThroughEnv": [
+        "BETTER_AUTH_SECRET",
+        "BETTER_AUTH_URL",
+        "DATABASE_URL",
+        "GITHUB_CLIENT_ID",
+        "GITHUB_CLIENT_SECRET",
+        "HOST",
+        "KIPIVO_DEV_LOGIN",
+        "NODE_ENV",
+        "PORT",
+        "REDIS_URL",
+        "RUNNER_LOST_GRACE_MS"
+      ]
+    },
+    "test": {
+      "cache": false,
+      "passThroughEnv": ["TEST_DATABASE_URL", "TEST_REDIS_URL"]
+    }
+  }
+}
