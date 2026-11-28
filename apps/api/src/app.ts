@@ -3,12 +3,15 @@ import { ORPCError } from "@orpc/server";
 import { Hono } from "hono";
 import { cors } from "hono/cors";
 import { authPath, createAuth, type AuthOptions } from "./auth";
+import { createChannelGateway } from "./channels";
+import type { TelegramOptions } from "./channels/telegram";
 import type { Db } from "./db";
 import { mountDesktopAuth } from "./desktop-auth";
 import { mountDevicePage } from "./device-page";
-import { createApprovalPush, createRunPush } from "./push";
+import { createApprovalPush, createRoutineReportPush, createRunPush } from "./push";
 import { Realtime } from "./realtime";
 import { authenticateUser, createRpcHandler } from "./rpc";
+import { startRoutineScheduler } from "./routine-scheduler";
 import { RunnerGateway } from "./runner-gateway";
 import { RunnerLeases } from "./runner-leases";
 import { authenticateRunner } from "./runner-tokens";
@@ -19,6 +22,8 @@ export interface ServerOptions {
   redisUrl: string;
   auth: AuthOptions;
   push?: Parameters<typeof createRunPush>[1];
+  telegram?: TelegramOptions;
+  routineIntervalMs?: number;
   hostname?: string;
   port?: number;
   lostGraceMs?: number;
@@ -38,6 +43,10 @@ export async function createControlPlane(options: ServerOptions) {
     throw error;
   }
   const auth = createAuth(db, options.auth);
+  const notifyRoutineReport = createRoutineReportPush(db, options.push);
+  const flushChannels = () => {
+    void channels.flush().catch((error) => console.error("Channel delivery failed", error));
+  };
   const gateway = new RunnerGateway(
     db,
     realtime,
@@ -45,13 +54,17 @@ export async function createControlPlane(options: ServerOptions) {
     createRunPush(db, options.push),
     createApprovalPush(db, options.push),
     {
+      notifyRoutineReport,
+      flushChannels,
       lostGraceMs: options.lostGraceMs ?? 600_000,
       sweepMs: options.sweepMs ?? 20_000,
       dispatchTimeoutMs: options.dispatchTimeoutMs ?? 15_000,
     },
   );
   const app = new Hono();
-  const rpc = createRpcHandler(db, auth, realtime, gateway);
+  const botServices = { db, realtime, gateway };
+  const channels = createChannelGateway(botServices, options.telegram ?? {});
+  const rpc = createRpcHandler(db, auth, realtime, gateway, channels, notifyRoutineReport);
   const origin = new URL(options.auth.baseUrl).origin;
   app.onError((error, c) => {
     if (error instanceof ORPCError)
@@ -60,6 +73,7 @@ export async function createControlPlane(options: ServerOptions) {
     return c.json({ error: "INTERNAL_SERVER_ERROR" }, 500);
   });
   // The device code is claimed inside the CSRF-checked browser form submission.
+  app.post("/channels/telegram/webhook", (c) => channels.webhook(c.req.raw));
   app.get(`${authPath}/device`, (c) => c.notFound());
   app.on(["GET", "POST"], `${authPath}/*`, (c) => auth.handler(c.req.raw));
   mountDevicePage(app, auth, options.auth);
@@ -125,12 +139,21 @@ export async function createControlPlane(options: ServerOptions) {
     },
   });
 
+  const stopRoutines = startRoutineScheduler(botServices, {
+    redis: realtime.redis,
+    database: database.name,
+    intervalMs: options.routineIntervalMs,
+  });
+  flushChannels();
   return {
     url: server.url,
-    botServices: { db, realtime, gateway },
+    botServices,
+    channels,
     async close() {
+      await stopRoutines();
       await gateway.stop();
       await server.stop(true);
+      await channels.flush().catch((error) => console.error("Channel delivery failed", error));
       realtime.close();
     },
   };

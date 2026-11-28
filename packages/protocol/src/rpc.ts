@@ -10,6 +10,16 @@ import {
   botFields,
   botMessage,
 } from "./bot";
+import {
+  channelBinding,
+  channelLink,
+  memory,
+  memoryFields,
+  routine,
+  routineFields,
+  skill,
+  skillFields,
+} from "./bot-settings";
 import { expoPushToken, pushPlatform } from "./push";
 import {
   artifactKind,
@@ -138,6 +148,27 @@ export const contract = {
       .input(workspaceId.extend({ target: approvalTarget, effect: approvalEffect }))
       .output(approvalRule),
     remove: rpc.input(z.strictObject({ ruleId: id })).output(empty),
+  },
+  routines: {
+    list: rpc.input(botId).output(z.array(routine)),
+    create: rpc.input(routineFields.extend({ botId: id })).output(routine),
+    update: rpc.input(routineFields.partial().extend({ routineId: id })).output(routine),
+    remove: rpc.input(z.strictObject({ routineId: id })).output(empty),
+  },
+  memories: {
+    list: rpc.input(workspaceId.extend({ botId: id.optional() })).output(z.array(memory)),
+    create: rpc.input(memoryFields).output(memory),
+    remove: rpc.input(z.strictObject({ memoryId: id })).output(empty),
+  },
+  skills: {
+    list: rpc.input(workspaceId).output(z.array(skill)),
+    create: rpc.input(skillFields).output(skill),
+    remove: rpc.input(z.strictObject({ skillId: id })).output(empty),
+  },
+  channels: {
+    list: rpc.input(botId).output(z.array(channelBinding)),
+    bind: rpc.input(botId).output(channelLink),
+    unbind: rpc.input(z.strictObject({ bindingId: id })).output(empty),
   },
   runners: {
     list: rpc.input(workspaceId).output(z.array(runner)),

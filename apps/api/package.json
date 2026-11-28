@@ -15,6 +15,7 @@
     "@kipivo/protocol": "workspace:*",
     "@orpc/server": "catalog:",
     "better-auth": "catalog:",
+    "cron-parser": "5.4.0",
     "drizzle-orm": "catalog:",
     "hono": "catalog:",
     "zod": "catalog:"

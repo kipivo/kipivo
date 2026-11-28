@@ -32,3 +32,19 @@ describe("Expo notification destinations", () => {
     expect(pushDestination({ ...approval, workspaceId: undefined })).toBeUndefined();
   });
 });
+
+test("opens the Bot conversation from a routine report notification", () => {
+  const report = {
+    ...approval,
+    type: "routine_report",
+    routineId: approval.approvalId,
+    runId,
+    messageId: taskId,
+  };
+  delete report.approvalId;
+  expect(pushDestination(report)).toEqual({
+    pathname: "/bots/[botId]",
+    params: { workspaceId: approval.workspaceId, botId: approval.botId },
+  });
+  expect(pushDestination({ ...report, messageId: "invalid" })).toBeUndefined();
+});

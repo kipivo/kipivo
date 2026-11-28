@@ -75,6 +75,14 @@ function Routes({ signedIn }: { signedIn: boolean }) {
         <Stack.Screen name="index" options={{ title: "Kipivo" }} />
         <Stack.Screen name="bots/index" options={{ title: t("bot.title") }} />
         <Stack.Screen name="bots/[botId]" options={{ title: t("bot.title") }} />
+        <Stack.Screen
+          name="bots/[botId]/settings/index"
+          options={{ title: t("botSettings.title") }}
+        />
+        <Stack.Screen
+          name="bots/[botId]/settings/[section]"
+          options={{ title: t("botSettings.title") }}
+        />
         <Stack.Screen name="projects/[projectId]" options={{ title: t("mobile.tasks") }} />
         <Stack.Screen name="tasks/[taskId]" options={{ title: t("mobile.runs") }} />
         <Stack.Screen name="runs/[runId]" options={{ title: t("mobile.run") }} />

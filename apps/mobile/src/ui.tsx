@@ -19,14 +19,24 @@ export function useCopy() {
   return (key: MessageKey) => translate(i18n, key);
 }
 
-export function Screen({ children }: { children: ReactNode }) {
+export function Screen({
+  children,
+  adjustForKeyboard,
+}: {
+  children: ReactNode;
+  adjustForKeyboard?: boolean;
+}) {
   const theme = useTheme();
   return (
     <SafeAreaView
       edges={["bottom", "left", "right"]}
       style={{ flex: 1, backgroundColor: theme.canvas }}
     >
-      <ScrollView contentContainerStyle={styles.screen} keyboardShouldPersistTaps="handled">
+      <ScrollView
+        contentContainerStyle={styles.screen}
+        keyboardShouldPersistTaps="handled"
+        automaticallyAdjustKeyboardInsets={adjustForKeyboard}
+      >
         {children}
       </ScrollView>
     </SafeAreaView>
@@ -103,12 +113,16 @@ export function Row({
   detail,
   onPress,
   expanded,
+  selected,
+  disabled,
   badge,
 }: {
   title: string;
   detail?: string;
   onPress?: () => void;
   expanded?: boolean;
+  selected?: boolean;
+  disabled?: boolean;
   badge?: ReactNode;
 }) {
   const theme = useTheme();
@@ -124,8 +138,9 @@ export function Row({
   const style = [styles.row, { backgroundColor: theme.panel, borderColor: theme.line }];
   return onPress ? (
     <Pressable
-      accessibilityRole="button"
-      accessibilityState={expanded === undefined ? undefined : { expanded }}
+      accessibilityRole={selected === undefined ? "button" : "radio"}
+      accessibilityState={{ expanded, checked: selected, disabled }}
+      disabled={disabled}
       onPress={onPress}
       style={({ pressed }) => [...style, { opacity: pressed ? 0.65 : 1 }]}
     >

@@ -22,3 +22,9 @@
 ## 移动端推送
 
 完成迁移后，移动端可通过带用户会话的 oRPC `pushTokens.register` 和 `pushTokens.unregister` 维护设备。Run 提交到 `awaiting_review` 或 `failed` 状态后，API 向工作区所有者的 Expo 设备发出包含 `task_id` 和 `run_id` 的通知。发送错误记录在 `expo_push_failed` 日志中。需要校验访问令牌的 Expo 项目应在 API 环境设置 `EXPO_ACCESS_TOKEN`。
+
+## Telegram
+
+部署 API 后设置 `TELEGRAM_BOT_TOKEN` 和 `TELEGRAM_WEBHOOK_SECRET`。通过 Telegram Bot API 的 `setWebhook` 将 `url` 指向公开的 `https://<api-host>/channels/telegram/webhook`，`secret_token` 使用相同的 webhook 密钥，`allowed_updates` 包含 `message` 与 `callback_query`。
+
+在 Kipivo 的 Bot 设置中生成一次性绑定码，再用自己的 Telegram 帐号向目标私聊或群聊发送 `/kipivo_link <code>`。群聊内只有完成绑定的帐号能给 Kipivo Bot 派活和审批。群聊成员可以看到该频道的 Bot 回复与审批卡片。Diff 截断时，请在 Kipivo 中查看并确认后再批准合并。

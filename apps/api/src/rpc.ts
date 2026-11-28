@@ -25,6 +25,7 @@ import {
   sendBotMessage,
   updateBot,
 } from "./bots";
+import type { ChannelGateway } from "./channels";
 import type { Db } from "./db";
 import {
   artifacts,
@@ -37,9 +38,19 @@ import {
   tasks,
   workspaces,
 } from "./db/schema";
+import {
+  createMemory,
+  createSkill,
+  listMemories,
+  listSkills,
+  removeMemory,
+  removeSkill,
+} from "./memory";
 import { findOrCreateProjectByRepo } from "./projects";
 import { registerPushToken, unregisterPushToken } from "./push";
 import type { Realtime } from "./realtime";
+import type { NotifyRoutineReport } from "./routine-report";
+import { createRoutine, listRoutines, removeRoutine, updateRoutine } from "./routines";
 import type { RunnerGateway } from "./runner-gateway";
 import { authenticateRunner, registerRunner } from "./runner-tokens";
 import { actOnRun, createRun, runDto } from "./runs";
@@ -50,14 +61,28 @@ export async function authenticateUser(auth: Auth, headers: Headers) {
   return session.user.id;
 }
 
-export function createRpcHandler(db: Db, auth: Auth, realtime: Realtime, gateway: RunnerGateway) {
+export function createRpcHandler(
+  db: Db,
+  auth: Auth,
+  realtime: Realtime,
+  gateway: RunnerGateway,
+  channels: ChannelGateway,
+  notifyRoutineReport: NotifyRoutineReport,
+) {
   const impl = implement(contract).$context<{ headers: Headers }>();
   const protectedApi = impl.use(async ({ context, next }) => {
     const userId = await authenticateUser(auth, context.headers);
     return next({ context: { userId } });
   });
   async function runAction(userId: string, runId: string, action: Parameters<typeof actOnRun>[3]) {
-    const { workspaceId, projectId, run, parent } = await actOnRun(db, userId, runId, action);
+    const { workspaceId, projectId, run, parent, routineReport } = await actOnRun(
+      db,
+      userId,
+      runId,
+      action,
+    );
+    if (routineReport) notifyRoutineReport(routineReport);
+    gateway.flushChannels();
     if (parent) await realtime.changed(workspaceId, parent.id);
     await realtime.changed(workspaceId, run.id);
     const actedOn = parent ?? run;
@@ -98,6 +123,56 @@ export function createRpcHandler(db: Db, auth: Auth, realtime: Realtime, gateway
       send: protectedApi.messages.send.handler(({ context, input }) =>
         sendBotMessage(botServices, context.userId, input),
       ),
+    },
+    routines: {
+      list: protectedApi.routines.list.handler(({ context, input }) =>
+        listRoutines(db, context.userId, input),
+      ),
+      create: protectedApi.routines.create.handler(({ context, input }) =>
+        createRoutine(botServices, context.userId, input),
+      ),
+      update: protectedApi.routines.update.handler(({ context, input }) =>
+        updateRoutine(botServices, context.userId, input),
+      ),
+      remove: protectedApi.routines.remove.handler(({ context, input }) =>
+        removeRoutine(botServices, context.userId, input),
+      ),
+    },
+    channels: {
+      list: protectedApi.channels.list.handler(({ context, input }) =>
+        channels.list(context.userId, input),
+      ),
+      bind: protectedApi.channels.bind.handler(({ context, input }) =>
+        channels.bind(context.userId, input),
+      ),
+      unbind: protectedApi.channels.unbind.handler(async ({ context, input }) => {
+        await channels.unbind(context.userId, input);
+        return {};
+      }),
+    },
+    memories: {
+      list: protectedApi.memories.list.handler(({ context, input }) =>
+        listMemories(db, context.userId, input),
+      ),
+      create: protectedApi.memories.create.handler(({ context, input }) =>
+        createMemory(botServices, context.userId, input),
+      ),
+      remove: protectedApi.memories.remove.handler(async ({ context, input }) => {
+        await removeMemory(botServices, context.userId, input.memoryId);
+        return {};
+      }),
+    },
+    skills: {
+      list: protectedApi.skills.list.handler(({ context, input }) =>
+        listSkills(db, context.userId, input.workspaceId),
+      ),
+      create: protectedApi.skills.create.handler(({ context, input }) =>
+        createSkill(botServices, context.userId, input),
+      ),
+      remove: protectedApi.skills.remove.handler(async ({ context, input }) => {
+        await removeSkill(botServices, context.userId, input.skillId);
+        return {};
+      }),
     },
     approvals: {
       list: protectedApi.approvals.list.handler(({ context, input }) =>

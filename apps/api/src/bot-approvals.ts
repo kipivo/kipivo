@@ -9,8 +9,10 @@ import {
   putApprovalRule,
 } from "./approval-rules";
 import { addBotMessage, type BotServices } from "./bots";
+import { queueChannelApproval } from "./channels/outbox";
 import type { Db, Tx } from "./db";
 import { approvals, artifacts, bots, runs, workspaces } from "./db/schema";
+import { routineReportNotice, type RoutineReportNotice } from "./routine-report";
 import { retryRejectedBotRun, transitionRun, validateMerge } from "./runs";
 
 const unattendedTtlMs = 30 * 60_000;
@@ -78,6 +80,7 @@ async function createApproval(
     kind: "approval_card",
     content: "",
   });
+  if (pending) await queueChannelApproval(tx, approval);
   return approval;
 }
 
@@ -130,7 +133,7 @@ export async function recordApprovalRequest(
     }
     if (previous.status === "pending" && previous.expiresAt && previous.expiresAt <= new Date()) {
       const expired = await expireApproval(tx, previous, context.run, context.projectId);
-      return { decision: "reject", changed: expired } as const;
+      return { decision: "reject", changed: expired?.approval } as const;
     }
     if (previous.status === "pending") return {};
     await lockApprovalPolicy(tx, context.workspaceId);
@@ -178,7 +181,13 @@ export async function listApprovals(db: Db, userId: string, botId: string) {
   return rows.map(approvalDto);
 }
 
-type Action = { approval: Approval; run?: Run; next?: Run; projectId?: string };
+type Action = {
+  approval: Approval;
+  run?: Run;
+  next?: Run;
+  projectId?: string;
+  routineReport?: RoutineReportNotice;
+};
 
 async function writeDecision(
   tx: Tx,
@@ -191,15 +200,17 @@ async function writeDecision(
     .set({ status, decidedBy: userId ?? null, decidedAt: new Date() })
     .where(and(eq(approvals.id, approval.id), eq(approvals.status, "pending")))
     .returning();
+  if (updated) await queueChannelApproval(tx, updated);
   return updated;
 }
 
 async function expireApproval(tx: Tx, approval: Approval, run?: Run, projectId?: string) {
   const expired = await writeDecision(tx, approval, "expired");
   if (!expired) return;
-  if (approval.kind === "merge_diff" && run?.status === "awaiting_review") {
-    await transitionRun(tx, run.id, "awaiting_review", "rejected");
-  }
+  const rejected =
+    approval.kind === "merge_diff" && run?.status === "awaiting_review"
+      ? await transitionRun(tx, run.id, "awaiting_review", "rejected")
+      : undefined;
   await addBotMessage(tx, {
     botId: approval.botId,
     runId: approval.runId,
@@ -209,15 +220,20 @@ async function expireApproval(tx: Tx, approval: Approval, run?: Run, projectId?:
     kind: "text",
     content: "Approval expired.",
   });
-  return expired;
+  const routineReport = rejected
+    ? await routineReportNotice(tx, rejected, approval.workspaceId)
+    : undefined;
+  return { approval: expired, routineReport };
 }
 
 export async function decideApproval(
   services: BotServices,
   userId: string,
   input: RpcInput["approvals"]["decide"],
+  options?: { beforeDecision?: (tx: Tx) => Promise<void> },
 ) {
   const action = await services.db.transaction(async (tx): Promise<Action> => {
+    await options?.beforeDecision?.(tx);
     const found = await ownedApproval(tx, userId, input.approvalId);
     // Follow the same order as runner messages and expiry: run, then approval, then policy.
     const row = found.runId ? await runInWorkspace(tx, found.workspaceId, found.runId) : undefined;
@@ -232,12 +248,15 @@ export async function decideApproval(
     if (approval.status !== "pending") return { approval };
     await lockApprovalPolicy(tx, approval.workspaceId);
     if (approval.expiresAt && approval.expiresAt <= new Date()) {
-      return { approval: (await expireApproval(tx, approval, run, projectId))!, run, projectId };
+      const expired = await expireApproval(tx, approval, run, projectId);
+      if (!expired) throw new ORPCError("CONFLICT");
+      return { ...expired, run, projectId };
     }
     const allow =
       input.decision === "approve" &&
       (await matchApprovalRule(tx, approval.workspaceId, approval.payload.target)) !== "block";
     let next: Run | undefined;
+    let routineReport: RoutineReportNotice | undefined;
     if (approval.kind === "merge_diff") {
       if (!run || !projectId || run.status !== "awaiting_review" || !approval.payload.headSha)
         throw new ORPCError("CONFLICT");
@@ -246,10 +265,18 @@ export async function decideApproval(
           headSha: approval.payload.headSha,
           confirmTruncated: input.confirmTruncated,
         });
-      await transitionRun(tx, run.id, "awaiting_review", allow ? "merging" : "rejected", {
-        errorCode: null,
-        dispatchDeadline: null,
-      });
+      const reviewed = await transitionRun(
+        tx,
+        run.id,
+        "awaiting_review",
+        allow ? "merging" : "rejected",
+        {
+          errorCode: null,
+          dispatchDeadline: null,
+        },
+      );
+      if (reviewed?.status === "rejected")
+        routineReport = await routineReportNotice(tx, reviewed, approval.workspaceId);
       if (input.decision === "reject" && input.feedback)
         next = await retryRejectedBotRun(tx, run, projectId, input.feedback);
     }
@@ -263,7 +290,7 @@ export async function decideApproval(
         effect: "allow",
       });
     }
-    return { approval: updated, run, next, projectId };
+    return { approval: updated, run, next, projectId, routineReport };
   });
   await publishApprovalAction(services, action);
   return approvalDto(action.approval);
@@ -271,8 +298,10 @@ export async function decideApproval(
 
 export async function publishApprovalAction(
   { realtime, gateway }: BotServices,
-  { approval, run, next, projectId }: Action,
+  { approval, run, next, projectId, routineReport }: Action,
 ) {
+  gateway.flushChannels?.();
+  if (routineReport) gateway.notifyRoutineReport?.(routineReport);
   await realtime.changed(approval.workspaceId, approval.runId ?? undefined);
   if (run?.runnerId) {
     if (approval.requestId) await gateway.approvalDecision(run.runnerId, approval.id);
@@ -311,7 +340,7 @@ export async function expireDueApprovals(db: Db) {
         .for("update", { skipLocked: true });
       if (!approval) return;
       const expired = await expireApproval(tx, approval, row?.run, row?.project.id);
-      if (expired) return { approval: expired, run: row?.run, projectId: row?.project.id };
+      if (expired) return { ...expired, run: row?.run, projectId: row?.project.id };
     });
     if (action) actions.push(action);
   }

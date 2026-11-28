@@ -4,6 +4,7 @@ import { and, asc, desc, eq, isNull, lt, notInArray } from "drizzle-orm";
 import { ownedWorkspace } from "./access";
 import type { Db, Tx } from "./db";
 import { approvals, bots, messages, projects, runs, tasks, workspaces } from "./db/schema";
+import { promptKnowledge } from "./memory";
 import type { Realtime } from "./realtime";
 import type { RunnerGateway } from "./runner-gateway";
 import { insertRun } from "./runs";
@@ -165,6 +166,11 @@ async function taskPrompt(tx: Tx, bot: Bot, message: typeof messages.$inferSelec
     if (current.length + 2 >= maxUnits) return message.content;
     return `${sliceText(role, maxUnits - current.length - 2).trimEnd()}\n\n${current}`;
   }
+  const knowledge = await promptKnowledge(tx, bot.workspaceId, bot.id);
+  const knowledgeBudget = maxUnits - role.length - current.length - 4;
+  // Add the complete labeled block or omit it when it would crowd out required prompt text.
+  const reference =
+    knowledge.length && knowledge.length <= knowledgeBudget ? `\n\n${knowledge}` : "";
   const prior = await tx
     .select({ role: messages.role, content: messages.content })
     .from(messages)
@@ -173,7 +179,8 @@ async function taskPrompt(tx: Tx, bot: Bot, message: typeof messages.$inferSelec
     .limit(12);
   const historyPrefix = "\n\nEarlier messages:\n";
   const history: string[] = [];
-  let budget = maxUnits - role.length - current.length - historyPrefix.length - 2;
+  let budget =
+    maxUnits - role.length - current.length - reference.length - historyPrefix.length - 2;
   for (const { role, content } of prior) {
     const entry = `${role}: ${content}`;
     if (entry.length + 1 > budget) break;
@@ -181,33 +188,41 @@ async function taskPrompt(tx: Tx, bot: Bot, message: typeof messages.$inferSelec
     budget -= entry.length + 1;
   }
   const context = history.length ? historyPrefix + history.reverse().join("\n") : "";
-  return `${role}${context}\n\n${current}`;
+  return `${role}${reference}${context}\n\n${current}`;
 }
 
-type DispatchInput = {
-  content: string;
-  dispatch?: boolean;
-  source: NonNullable<typeof runs.$inferInsert.dispatchSource>;
-};
+type DispatchInput = { content: string } & (
+  | { source: "user" | "external" | "routine"; dispatch?: boolean; routineId?: never }
+  | { source: "routine"; routineId: string; mode: "in_chat" | "alongside"; title: string }
+);
 
-async function dispatchMessage(tx: Tx, bot: Bot, input: DispatchInput) {
+/** The caller must own the transaction and lock the Bot before dispatching. */
+export async function dispatchBotMessageInTransaction(tx: Tx, bot: Bot, input: DispatchInput) {
   const parsed = prompt.safeParse(Buffer.from(input.content.replaceAll("\0", "")).toString());
   if (!parsed.success) throw new ORPCError("BAD_REQUEST");
-  const content = parsed.data;
-  const projectId = input.dispatch === false ? null : bot.defaultProjectId;
-  if (!projectId && input.dispatch === true) throw new ORPCError("BAD_REQUEST");
-  const message = await addBotMessage(tx, {
+  const { data: content } = parsed;
+  const routine = input.source === "routine" && input.routineId ? input : undefined;
+  const alongside = routine?.mode === "alongside";
+  const dispatch = input.routineId === undefined ? input.dispatch : true;
+  const projectId = dispatch === false ? null : bot.defaultProjectId;
+  if (!projectId && dispatch === true) throw new ORPCError("BAD_REQUEST");
+  if (projectId && routine) await botProject(tx, bot.workspaceId, projectId);
+  const title = routine?.title ?? sliceText(content.replace(/\s+/g, " "), 200).trimEnd();
+  let message = await addBotMessage(tx, {
     botId: bot.id,
     projectId,
-    content,
+    content: alongside ? title : content,
     role: input.source === "user" ? "user" : "system",
-    kind: input.source === "routine" ? "routine_report" : "text",
+    kind: alongside
+      ? "run_card"
+      : input.source === "routine" && !routine
+        ? "routine_report"
+        : "text",
   });
   if (!projectId) return { message, run: null, projectId };
-  const title = sliceText(content.replace(/\s+/g, " "), 200).trimEnd();
   const [task] = await tx
     .insert(tasks)
-    .values({ projectId, title, prompt: await taskPrompt(tx, bot, message) })
+    .values({ projectId, title, prompt: alongside ? content : await taskPrompt(tx, bot, message) })
     .returning();
   if (!task) throw new Error("Bot task creation did not return a row");
   const run = await insertRun(tx, {
@@ -215,25 +230,49 @@ async function dispatchMessage(tx: Tx, bot: Bot, input: DispatchInput) {
     botId: bot.id,
     messageId: message.id,
     dispatchSource: input.source,
+    routineId: routine?.routineId,
     executor: bot.defaultExecutor,
     model: bot.defaultModel,
   });
-  await addRunCard(tx, bot.id, run.id, projectId, title);
+  if (alongside) {
+    await tx.update(messages).set({ runId: run.id }).where(eq(messages.id, message.id));
+    message = { ...message, runId: run.id };
+  } else await addRunCard(tx, bot.id, run.id, projectId, title);
   return { message, run, projectId };
 }
 
+export async function lockWorkspaceBot(tx: Tx, workspaceId: string, botId: string) {
+  const [bot] = await tx
+    .select()
+    .from(bots)
+    .where(and(eq(bots.workspaceId, workspaceId), eq(bots.id, botId), isNull(bots.deletedAt)))
+    .for("no key update");
+  return bot;
+}
+
+export async function publishBotDispatch(
+  { realtime, gateway }: Pick<BotServices, "realtime" | "gateway">,
+  workspaceId: string,
+  { run, projectId }: Awaited<ReturnType<typeof dispatchBotMessageInTransaction>>,
+) {
+  await realtime.changed(workspaceId, run?.id);
+  if (projectId && run) await gateway.wakeProject(projectId, run.executor);
+}
+
 async function sendMessage(
-  { db, realtime, gateway }: BotServices,
+  services: BotServices,
   loadBot: (tx: Tx) => Promise<Bot>,
   input: DispatchInput,
 ) {
-  const { workspaceId, message, run, projectId } = await db.transaction(async (tx) => {
+  const { workspaceId, ...result } = await services.db.transaction(async (tx) => {
     const bot = await loadBot(tx);
-    return { workspaceId: bot.workspaceId, ...(await dispatchMessage(tx, bot, input)) };
+    return {
+      workspaceId: bot.workspaceId,
+      ...(await dispatchBotMessageInTransaction(tx, bot, input)),
+    };
   });
-  await realtime.changed(workspaceId, run?.id);
-  if (projectId && run) await gateway.wakeProject(projectId, run.executor);
-  return { message: messageDto(message), runId: run?.id ?? null };
+  await publishBotDispatch(services, workspaceId, result);
+  return { message: messageDto(result.message), runId: result.run?.id ?? null };
 }
 
 export function sendBotMessage(
@@ -247,30 +286,24 @@ export function sendBotMessage(
   });
 }
 
-/** Internal entry point for authenticated workspace integrations and scheduled routines. */
+/** Internal entry point for authenticated workspace integrations. */
 export function dispatchBotMessage(
   services: BotServices,
-  input: Omit<DispatchInput, "source"> & {
+  input: {
+    content: string;
+    dispatch?: boolean;
     workspaceId: string;
     botId: string;
     source: "external" | "routine";
+    beforeDispatch?: (tx: Tx) => Promise<void>;
   },
 ) {
   return sendMessage(
     services,
     async (tx) => {
-      const [bot] = await tx
-        .select()
-        .from(bots)
-        .where(
-          and(
-            eq(bots.workspaceId, input.workspaceId),
-            eq(bots.id, input.botId),
-            isNull(bots.deletedAt),
-          ),
-        )
-        .for("no key update");
+      const bot = await lockWorkspaceBot(tx, input.workspaceId, input.botId);
       if (!bot) throw new ORPCError("NOT_FOUND");
+      await input.beforeDispatch?.(tx);
       return bot;
     },
     input,

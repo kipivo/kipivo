@@ -3,10 +3,16 @@ import { and, eq, isNull, sql } from "drizzle-orm";
 import { assignedRun } from "./access";
 import { openMergeApproval, recordApprovalRequest } from "./bot-approvals";
 import { addBotMessage } from "./bots";
+import { queueChannelReply } from "./channels/outbox";
 import type { Db, Tx } from "./db";
 import { artifacts, events, runners, runnerTokens, runs } from "./db/schema";
 import type { Realtime } from "./realtime";
 import type { NotifyRun } from "./push";
+import {
+  isAlongsideRoutineRun,
+  routineReportNotice,
+  type NotifyRoutineReport,
+} from "./routine-report";
 import { runTransaction, transitionRun } from "./runs";
 
 type RunMessage = Exclude<RunnerMessage, { type: "hello" | "ping" | "pong" }>;
@@ -146,6 +152,7 @@ export async function recordRunnerMessage(
   connection: { runnerId: string; id: string; approvalRequests: boolean },
   message: RunMessage,
   notify: NotifyRun,
+  notifyRoutineReport?: NotifyRoutineReport,
 ) {
   const result = await runTransaction(db, notify, async (tx, collect) => {
     const runner = await lockRunner(tx, connection.runnerId);
@@ -195,10 +202,10 @@ export async function recordRunnerMessage(
         message.type === "merge.succeeded");
     let approval: Awaited<ReturnType<typeof openMergeApproval>>;
     if (changed && row.run.botId) {
-      if (message.type === "run.finished") {
+      if (message.type === "run.finished" && !(await isAlongsideRoutineRun(tx, row.run))) {
         const content = message.summary.replaceAll("\0", "").trim();
-        if (content)
-          await addBotMessage(tx, {
+        if (content) {
+          const reply = await addBotMessage(tx, {
             botId: row.run.botId,
             runId: row.run.id,
             projectId,
@@ -206,6 +213,8 @@ export async function recordRunnerMessage(
             kind: "text",
             content,
           });
+          await queueChannelReply(tx, { botId: row.run.botId, messageId: reply.id, text: content });
+        }
       }
       if (
         (message.type === "run.finished" && message.outcome === "ok") ||
@@ -221,8 +230,12 @@ export async function recordRunnerMessage(
         terminal = approval?.status === "rejected";
       }
     }
-    return { active: true, changed, terminal, workspaceId, approval } as const;
+    const routineReport = terminal
+      ? await routineReportNotice(tx, row.run, workspaceId)
+      : undefined;
+    return { active: true, changed, terminal, workspaceId, approval, routineReport } as const;
   });
+  if (result.routineReport) notifyRoutineReport?.(result.routineReport);
   if (result.changed) {
     if (message.type === "artifact") realtime.event(message.run_id);
     else await realtime.changed(result.workspaceId, message.run_id);

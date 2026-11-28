@@ -59,6 +59,12 @@ Better Auth 管理用户、会话、OAuth 绑定与短期校验数据，包括 D
 - 每次批准重新校验归属、当前状态和操作快照。合并沿用审核时的 `head_sha` 和截断确认，Project → Task 的合并入口也遵守 Bot 审批策略。审批推送只携带用于导航的标识符。
 - 协商 `approval_requests` 后，Runner 可为 ACP 的权限请求发出 `run.approval_request`，控制面按 run 与请求标识去重，并通过 `run.approval_decision` 返回单次决定。Runner 将批准绑定到等待中的 ACP 权限请求，使用 `allow_once`。Agent 自身未交给宿主的工具操作依赖该 Agent 的权限设置。部署时先升级控制面。
 
+### Routines、Memory 与 IM
+
+- `routines` 用 cron 和 IANA 时区描述触发时间。持有按数据库命名的 Redis 锁的低频调度器推进 `next_run_at`，同时事务化创建消息和 run。`in_chat` 复用对话上下文，`alongside` 独立执行提示词并向原对话和手机报告结果。结束时间按触发点计算。
+- `memories` 以 Space 为归属边界。Bot 的提示词只包含该 Bot 的私有记忆、在该 Space 显式共享的记忆以及该 Space 的 Skill。提示词将这类内容标记为参考，工具与合并审批继续由控制面按归属和规则决定。
+- Telegram 渠道使用临时绑定码，将已登录的 Space 所有者、Bot、Telegram 聊天和发起绑定的 Telegram 账户关联。Webhook 校验 Telegram 共享密钥，批准回调通过同一审批服务校验绑定账户、Bot 归属和审批状态。
+
 ## `runs` 状态机
 
 | 从                | 到                | 触发与条件                                                                                                                                                                      |

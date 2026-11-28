@@ -3,6 +3,7 @@ import { openMergeApproval } from "./bot-approvals";
 import type { Db, Tx } from "./db";
 import { projects, runners, runs, tasks } from "./db/schema";
 import type { NotifyRun } from "./push";
+import { routineReportNotice, type RoutineReportNotice } from "./routine-report";
 import type { RunnerLeases } from "./runner-leases";
 import { runTransaction, transitionRun } from "./runs";
 
@@ -66,6 +67,7 @@ async function expireLostRuns(tx: Tx, cutoff: Date, notify: NotifyRun) {
     runId: string;
     workspaceId: string;
     approval?: Awaited<ReturnType<typeof openMergeApproval>>;
+    routineReport?: RoutineReportNotice;
   }[] = [];
   for (const runner of lost) {
     const active = await tx
@@ -99,7 +101,11 @@ async function expireLostRuns(tx: Tx, cutoff: Date, notify: NotifyRun) {
                 true,
               )
             : undefined;
-        changed.push({ runId: run.id, workspaceId, approval });
+        const routineReport =
+          to !== "awaiting_review" || approval?.status === "rejected"
+            ? await routineReportNotice(tx, updated, workspaceId)
+            : undefined;
+        changed.push({ runId: run.id, workspaceId, approval, routineReport });
       }
     }
   }

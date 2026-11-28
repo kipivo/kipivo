@@ -21,6 +21,10 @@ export const keys = {
     [...workspace(ws), "bots", botId, "approvals"] as const,
   approval: (ws: string, approvalId: string) => [...workspace(ws), "approval", approvalId] as const,
   approvalRules: (ws: string) => [...workspace(ws), "approval-rules"] as const,
+  routines: (ws: string, botId: string) => [...workspace(ws), "bots", botId, "routines"] as const,
+  memories: (ws: string, botId?: string) => [...workspace(ws), "memories", botId ?? null] as const,
+  skills: (ws: string) => [...workspace(ws), "skills"] as const,
+  channels: (ws: string, botId: string) => [...workspace(ws), "bots", botId, "channels"] as const,
   runners: (ws: string) => [...workspace(ws), "runners"] as const,
   projects: (ws: string) => [...workspace(ws), "projects"] as const,
   bindings: (ws: string, projectId: string) =>
@@ -74,6 +78,26 @@ export function queries(rpc: KipivoRpc, queryClient: QueryClient) {
       queryOptions({
         queryKey: keys.approvalRules(workspaceId),
         queryFn: ({ signal }) => rpc.approvalRules.list({ workspaceId }, { signal }),
+      }),
+    routines: (workspaceId: string, botId: string) =>
+      queryOptions({
+        queryKey: keys.routines(workspaceId, botId),
+        queryFn: ({ signal }) => rpc.routines.list({ botId }, { signal }),
+      }),
+    memories: (workspaceId: string, botId?: string) =>
+      queryOptions({
+        queryKey: keys.memories(workspaceId, botId),
+        queryFn: ({ signal }) => rpc.memories.list({ workspaceId, botId }, { signal }),
+      }),
+    skills: (workspaceId: string) =>
+      queryOptions({
+        queryKey: keys.skills(workspaceId),
+        queryFn: ({ signal }) => rpc.skills.list({ workspaceId }, { signal }),
+      }),
+    channels: (workspaceId: string, botId: string) =>
+      queryOptions({
+        queryKey: keys.channels(workspaceId, botId),
+        queryFn: ({ signal }) => rpc.channels.list({ botId }, { signal }),
       }),
     runners: (workspaceId: string) =>
       queryOptions({

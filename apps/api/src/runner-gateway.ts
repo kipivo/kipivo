@@ -13,6 +13,7 @@ import { approvals, runners, runs } from "./db/schema";
 import { commandStillPending, eligibleRunners, nextCommands } from "./dispatch";
 import type { NotifyApproval, NotifyRun } from "./push";
 import type { Realtime, RunnerSignal } from "./realtime";
+import type { NotifyRoutineReport, RoutineReportNotice } from "./routine-report";
 import type { RunnerLeases } from "./runner-leases";
 import { closeRunner, maintainRunners } from "./runner-maintenance";
 import { lockRunner, recordRunnerMessage, tokenActive } from "./runner-messages";
@@ -34,6 +35,7 @@ const send = (socket: Socket, message: ServerMessage) => socket.sendText(JSON.st
 
 export class RunnerGateway {
   private readonly sockets = new Map<string, Socket>();
+  private readonly pendingDisconnects = new Set<Promise<void>>();
   private readonly timer: ReturnType<typeof setInterval>;
   private maintenance?: Promise<void>;
   private readonly offSignal: () => void;
@@ -47,6 +49,8 @@ export class RunnerGateway {
     private readonly notify: NotifyRun,
     private readonly notifyApproval: NotifyApproval,
     private readonly options: {
+      notifyRoutineReport?: NotifyRoutineReport;
+      flushChannels?: () => void;
       lostGraceMs: number;
       sweepMs: number;
       dispatchTimeoutMs: number;
@@ -64,6 +68,14 @@ export class RunnerGateway {
           this.maintenance = undefined;
         });
     }, options.sweepMs);
+  }
+
+  notifyRoutineReport(report: RoutineReportNotice) {
+    this.options.notifyRoutineReport?.(report);
+  }
+
+  flushChannels() {
+    this.options.flushChannels?.();
   }
 
   data(runnerId: string): Connection {
@@ -112,11 +124,14 @@ export class RunnerGateway {
       data.closed = true;
       clearTimeout(data.helloTimer);
       if (this.sockets.get(data.runnerId) === socket) this.sockets.delete(data.runnerId);
-      data.queue = data.queue
-        .then(async () => {
-          if (data.ready) await this.disconnected(data);
-        })
-        .catch((error) => console.error("Runner disconnect failed", error));
+      if (!data.ready || this.stopped) return;
+      const pending = data.queue
+        .then(() => this.disconnected(data))
+        .catch((error) => console.error("Runner disconnect failed", error))
+        .finally(() => {
+          this.pendingDisconnects.delete(pending);
+        });
+      this.pendingDisconnects.add(pending);
     },
   };
 
@@ -200,9 +215,18 @@ export class RunnerGateway {
     }
     if ((await this.leases.owner(data.runnerId)) !== data.id)
       return socket.close(1008, "connection expired");
-    const recorded = await recordRunnerMessage(this.db, this.realtime, data, message, this.notify);
+    const recorded = await recordRunnerMessage(
+      this.db,
+      this.realtime,
+      data,
+      message,
+      this.notify,
+      this.options.notifyRoutineReport,
+    );
     if (!recorded.active) return socket.close(1008, "runner is revoked");
     if (recorded.reply) send(socket, recorded.reply);
+    if (recorded.approval || (recorded.changed && message.type !== "artifact"))
+      this.flushChannels();
     if (recorded.approval?.status === "pending") {
       const { id: approvalId, botId, workspaceId } = recorded.approval;
       this.notifyApproval({ approvalId, botId, workspaceId });
@@ -412,13 +436,15 @@ export class RunnerGateway {
       );
       if (!result) return;
       const { disconnected, requeued, lost } = result;
-      for (const { approval } of lost) {
+      for (const { approval, routineReport } of lost) {
+        if (routineReport) this.notifyRoutineReport(routineReport);
         if (approval?.status === "pending") {
           const { id: approvalId, botId, workspaceId } = approval;
           this.notifyApproval({ approvalId, botId, workspaceId });
         }
       }
       const expired = await expireDueApprovals(this.db);
+      this.flushChannels();
       await Promise.all([
         ...[...new Set(disconnected)].map((workspaceId) => this.realtime.changed(workspaceId)),
         ...lost.map(({ workspaceId, runId }) => this.realtime.changed(workspaceId, runId)),
@@ -444,5 +470,6 @@ export class RunnerGateway {
       await socket.data.queue;
       await this.disconnected(socket.data);
     }
+    await Promise.all(this.pendingDisconnects);
   }
 }

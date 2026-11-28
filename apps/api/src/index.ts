@@ -27,6 +27,10 @@ const githubId = process.env.GITHUB_CLIENT_ID;
 const githubSecret = process.env.GITHUB_CLIENT_SECRET;
 if (!!githubId !== !!githubSecret)
   throw new Error("Set both GITHUB_CLIENT_ID and GITHUB_CLIENT_SECRET");
+const telegramBotToken = process.env.TELEGRAM_BOT_TOKEN;
+const telegramWebhookSecret = process.env.TELEGRAM_WEBHOOK_SECRET;
+if (!!telegramBotToken !== !!telegramWebhookSecret)
+  throw new Error("Set both TELEGRAM_BOT_TOKEN and TELEGRAM_WEBHOOK_SECRET");
 const databaseUrl = setting("DATABASE_URL", localDatabaseUrl);
 const redisUrl = setting("REDIS_URL", defaultRedisUrl);
 const lostGraceMs = positiveInt("RUNNER_LOST_GRACE_MS", 600_000);
@@ -38,6 +42,7 @@ const server = await createControlPlane({
   hostname,
   lostGraceMs,
   push: { accessToken: process.env.EXPO_ACCESS_TOKEN },
+  telegram: { telegramBotToken, telegramWebhookSecret },
   auth: {
     baseUrl,
     secret,

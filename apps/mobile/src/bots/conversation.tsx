@@ -19,6 +19,8 @@ type ConversationRow =
 
 export function BotConversation({ botId, approvalId }: { botId: string; approvalId?: string }) {
   const { client, workspaceId } = useSession();
+  const router = useRouter();
+  const t = useCopy();
   const bot = useQuery(client.queries.bot(workspaceId, botId));
   if (bot.isPending)
     return (
@@ -41,7 +43,20 @@ export function BotConversation({ botId, approvalId }: { botId: string; approval
 
   return (
     <>
-      <Stack.Screen options={{ title: bot.data.name }} />
+      <Stack.Screen
+        options={{
+          title: bot.data.name,
+          headerRight: () => (
+            <Action
+              label={t("botSettings.title")}
+              kind="secondary"
+              onPress={() =>
+                router.push({ pathname: "/bots/[botId]/settings", params: { botId, workspaceId } })
+              }
+            />
+          ),
+        }}
+      />
       <Conversation
         botId={botId}
         botName={bot.data.name}

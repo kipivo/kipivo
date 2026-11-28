@@ -1,7 +1,13 @@
-import { approvalPushData, runPushData } from "@kipivo/protocol";
+import { approvalPushData, routineReportPushData, runPushData } from "@kipivo/protocol";
 
 export function pushDestination(data: unknown) {
   if (data && typeof data === "object" && "type" in data) {
+    if (data.type === "routine_report") {
+      const report = routineReportPushData.safeParse(data);
+      if (!report.success) return;
+      const { workspaceId, botId } = report.data;
+      return { pathname: "/bots/[botId]" as const, params: { workspaceId, botId } };
+    }
     const approval = approvalPushData.safeParse(data);
     if (!approval.success) return;
     const { workspaceId, botId, approvalId } = approval.data;

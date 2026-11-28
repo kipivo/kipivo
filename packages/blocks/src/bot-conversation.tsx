@@ -6,6 +6,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { ApprovalCard } from "./bot-approval-card";
 import { RunCard, RunInspector, inspectorLayout, type RunSelection } from "./bot-run";
+import { BotSettings } from "./bot-settings";
 import { useMessages } from "./shared";
 import { useWorkbench } from "./workbench";
 
@@ -34,11 +35,14 @@ export function BotConversation({ bot }: { bot: Bot }) {
   const [draft, setDraft] = useState("");
   const [dispatch, setDispatch] = useState(Boolean(bot.defaultProjectId));
   const [run, setRun] = useState<RunSelection>();
+  const [settingsOpen, setSettingsOpen] = useState(false);
   const [atEnd, setAtEnd] = useState(true);
   const pinned = useRef(true);
   const scroller = useRef<HTMLDivElement>(null);
   const earlierHeight = useRef<number>(null);
   const composerId = useId();
+  const titleId = useId();
+  const settingsId = useId();
   const messages = useMemo(() => mergeMessages(history, latest.data ?? []), [history, latest.data]);
   const first = messages.at(0);
   const lastId = messages.at(-1)?.id;
@@ -51,14 +55,14 @@ export function BotConversation({ bot }: { bot: Bot }) {
 
   useLayoutEffect(() => {
     const area = scroller.current;
-    if (!area) return;
+    if (!area || settingsOpen) return;
     if (earlierHeight.current !== null) {
       area.scrollTop += area.scrollHeight - earlierHeight.current;
       earlierHeight.current = null;
     } else if (pinned.current) {
       area.scrollTop = area.scrollHeight;
     }
-  }, [first?.id, lastId, run]);
+  }, [first?.id, lastId, run, settingsOpen]);
 
   const older = useMutation({
     mutationFn: (before: string) =>
@@ -95,20 +99,41 @@ export function BotConversation({ bot }: { bot: Bot }) {
   }
 
   return (
-    <div className={run ? inspectorLayout : "min-w-0"}>
+    <div className={run && !settingsOpen ? inspectorLayout : "min-w-0"}>
       <section
         className="flex h-[min(49rem,calc(100dvh-12rem))] min-h-96 min-w-0 flex-col overflow-hidden rounded-panel border border-line bg-panel"
-        aria-label={`${bot.name} conversation`}
+        aria-labelledby={titleId}
       >
-        <header className="shrink-0 border-b border-line px-4 py-3 sm:px-5">
-          <h1 className="text-xl font-semibold tracking-tight wrap-anywhere">{bot.name}</h1>
-          <p className="mt-0.5 line-clamp-2 text-sm wrap-anywhere text-muted-foreground">
-            {bot.rolePrompt}
-          </p>
+        <header className="flex shrink-0 flex-wrap items-start justify-between gap-2 border-b border-line px-4 py-3 sm:px-5">
+          <div className="min-w-0 flex-1 basis-32">
+            <h1 id={titleId} className="text-xl font-semibold tracking-tight wrap-anywhere">
+              {bot.name}
+            </h1>
+            <p className="mt-0.5 line-clamp-2 text-sm wrap-anywhere text-muted-foreground">
+              {bot.rolePrompt}
+            </p>
+          </div>
+          <Button
+            size="sm"
+            variant="ghost"
+            aria-expanded={settingsOpen}
+            aria-controls={settingsId}
+            className="aria-expanded:bg-accent-soft aria-expanded:text-primary"
+            onClick={() => setSettingsOpen((open) => !open)}
+          >
+            {t("botSettings.title")}
+          </Button>
         </header>
+        <div id={settingsId} className={settingsOpen ? "contents" : "hidden"}>
+          {settingsOpen && <BotSettings bot={bot} />}
+        </div>
         <div
           ref={scroller}
-          className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 py-4 [overflow-anchor:none] sm:px-5"
+          className={
+            settingsOpen
+              ? "hidden"
+              : "min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 py-4 [overflow-anchor:none] sm:px-5"
+          }
           onScroll={(event) => {
             const element = event.currentTarget;
             const nearEnd = element.scrollHeight - element.scrollTop - element.clientHeight <= 32;
@@ -216,11 +241,16 @@ export function BotConversation({ bot }: { bot: Bot }) {
           </div>
         </div>
         <form
-          className="relative shrink-0 border-t border-line bg-panel p-3 sm:px-5"
+          className={
+            settingsOpen ? "hidden" : "relative shrink-0 border-t border-line bg-panel p-3 sm:px-5"
+          }
           onSubmit={(event) => {
             event.preventDefault();
             if (draft.trim() && !send.isPending)
-              send.mutate({ content: draft.trim(), dispatch: !!bot.defaultProjectId && dispatch });
+              send.mutate({
+                content: draft.trim(),
+                dispatch: !!bot.defaultProjectId && dispatch,
+              });
           }}
         >
           <div className="mx-auto grid max-w-2xl gap-2">
@@ -276,7 +306,7 @@ export function BotConversation({ bot }: { bot: Bot }) {
           </div>
         </form>
       </section>
-      {run && (
+      {run && !settingsOpen && (
         <RunInspector
           key={run.id}
           workspaceId={bot.workspaceId}

@@ -5,3 +5,4 @@ export * from "./push";
 export * from "./artifacts";
 export * from "./unified-diff";
 export * from "./bot";
+export * from "./bot-settings";

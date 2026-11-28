@@ -15,3 +15,12 @@ export const approvalPushData = z.strictObject({
   botId: id,
   approvalId: id,
 });
+
+export const routineReportPushData = z.strictObject({
+  type: z.literal("routine_report"),
+  workspaceId: id,
+  botId: id,
+  routineId: id,
+  runId: id,
+  messageId: id,
+});

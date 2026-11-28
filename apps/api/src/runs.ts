@@ -2,9 +2,11 @@ import { canTransition, isTerminal, type ErrorCode, type RunStatus } from "@kipi
 import { ORPCError } from "@orpc/server";
 import { and, eq, isNotNull } from "drizzle-orm";
 import { ownedRun, ownedTask } from "./access";
+import { queueChannelApproval } from "./channels/outbox";
 import type { Db, Tx } from "./db";
 import { approvals, artifacts, messages, runs } from "./db/schema";
 import type { NotifyRun, PushRun } from "./push";
+import { persistRoutineReport, routineReportNotice } from "./routine-report";
 
 type Run = typeof runs.$inferSelect;
 type Patch = Partial<
@@ -42,7 +44,7 @@ export async function transitionRun(
     .where(and(eq(runs.id, runId), eq(runs.status, from)))
     .returning();
   if (updated?.botId && from === "running") {
-    await tx
+    const rejected = await tx
       .update(approvals)
       .set({ status: "rejected", decidedAt: new Date() })
       .where(
@@ -51,9 +53,17 @@ export async function transitionRun(
           eq(approvals.status, "pending"),
           isNotNull(approvals.requestId),
         ),
-      );
+      )
+      .returning();
+    for (const approval of rejected) await queueChannelApproval(tx, approval);
   }
-  if (updated && (to === "failed" || (to === "awaiting_review" && !updated.botId))) {
+  const routineReport =
+    updated?.routineId && isTerminal(to) ? await persistRoutineReport(tx, updated) : undefined;
+  if (
+    updated &&
+    !routineReport &&
+    (to === "failed" || (to === "awaiting_review" && !updated.botId))
+  ) {
     notify?.({ id: updated.id, taskId: updated.taskId, status: to });
   }
   return updated;
@@ -94,6 +104,7 @@ export async function insertRun(
     | "botId"
     | "messageId"
     | "dispatchSource"
+    | "routineId"
   >,
 ) {
   const [run] = await tx.insert(runs).values(values).returning();
@@ -137,6 +148,7 @@ export function actOnRun(db: Db, userId: string, runId: string, action: RunActio
       botId: run.botId,
       messageId: run.messageId,
       dispatchSource: run.dispatchSource,
+      routineId: run.routineId,
     };
     if (action.type === "retry") {
       if (run.status !== "failed" && run.status !== "cancelled") conflict("invalid_run_transition");
@@ -170,7 +182,10 @@ export function actOnRun(db: Db, userId: string, runId: string, action: RunActio
       const next = await insertRun(tx, { ...base, parentRunId: run.id, feedback: action.feedback });
       return { run: next, workspaceId, projectId, parent: updated };
     }
-    return { run: updated, workspaceId, projectId };
+    const routineReport = isTerminal(to)
+      ? await routineReportNotice(tx, updated, workspaceId)
+      : undefined;
+    return { run: updated, workspaceId, projectId, routineReport };
   });
 }
 
@@ -207,6 +222,7 @@ export async function retryRejectedBotRun(tx: Tx, run: Run, projectId: string, f
     botId: run.botId,
     messageId: run.messageId,
     dispatchSource: run.dispatchSource,
+    routineId: run.routineId,
     parentRunId: run.id,
     feedback,
   });

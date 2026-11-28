@@ -3,6 +3,7 @@ import { and, eq } from "drizzle-orm";
 import { z } from "zod";
 import type { Db } from "./db";
 import { projects, pushTokens, tasks, workspaces } from "./db/schema";
+import type { RoutineReportNotice } from "./routine-report";
 
 const endpoint = "https://exp.host/--/api/v2/push/send";
 const tickets = z.object({
@@ -147,6 +148,30 @@ export function createApprovalPush(db: Db, options: PushOptions = {}) {
         devices,
         "A Bot is waiting for your approval.",
         { type: "approval.requested", ...approval },
+        failure,
+      );
+    } catch {
+      failure("device_lookup_error");
+    }
+  };
+}
+
+export function createRoutineReportPush(db: Db, options: PushOptions = {}) {
+  const push = createExpoPush(db, options);
+  const warn = options.warn ?? ((fields) => console.warn(fields));
+  return async (report: RoutineReportNotice) => {
+    const failure = (code: string | number) =>
+      warn({ event: "expo_routine_push_failed", runId: report.runId, code });
+    try {
+      const devices = await db
+        .select(deviceFields)
+        .from(workspaces)
+        .innerJoin(pushTokens, eq(workspaces.ownerId, pushTokens.userId))
+        .where(eq(workspaces.id, report.workspaceId));
+      await push(
+        devices,
+        "A Routine has posted a report.",
+        { type: "routine_report", ...report },
         failure,
       );
     } catch {

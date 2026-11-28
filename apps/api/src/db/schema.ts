@@ -11,7 +11,9 @@ import {
   capabilities,
   errorCode,
   maxArtifactBytes,
+  memoryScope as memoryScopeSchema,
   type PushPlatform,
+  routineMode as routineModeSchema,
   runStatus,
 } from "@kipivo/protocol";
 import { sql } from "drizzle-orm";
@@ -34,6 +36,7 @@ import type { z } from "zod";
 import { user } from "./auth-schema";
 
 export * from "./auth-schema";
+export * from "./channel-schema";
 const time = (name: string) => timestamp(name, { withTimezone: true });
 const id = () =>
   uuid("id")
@@ -52,6 +55,8 @@ export const approvalStatus = pgEnum("approval_status", approvalStatusSchema.enu
 export const ruleTargetKind = pgEnum("approval_target_kind", approvalTarget.shape.kind.enum);
 export const ruleEffect = pgEnum("approval_rule_effect", approvalEffect.enum);
 export const dispatchSource = pgEnum("bot_dispatch_source", ["user", "external", "routine"]);
+export const routineMode = pgEnum("routine_mode", routineModeSchema.enum);
+export const memoryScope = pgEnum("memory_scope", memoryScopeSchema.enum);
 
 type ApprovalPayload = z.infer<typeof approvalPayload>;
 
@@ -155,6 +160,41 @@ export const bots = pgTable(
   ],
 );
 
+export const routines = pgTable(
+  "routines",
+  {
+    id: id(),
+    workspaceId: uuid("workspace_id")
+      .notNull()
+      .references(() => workspaces.id),
+    botId: uuid("bot_id")
+      .notNull()
+      .references(() => bots.id),
+    name: text("name").notNull(),
+    cron: text("cron").notNull(),
+    timezone: text("timezone").notNull(),
+    prompt: text("prompt").notNull(),
+    mode: routineMode("mode").notNull(),
+    endsAt: time("ends_at"),
+    enabled: boolean("enabled").notNull().default(true),
+    nextRunAt: time("next_run_at"),
+    lastRunAt: time("last_run_at"),
+    deletedAt: time("deleted_at"),
+  },
+  (table) => [
+    index("routines_workspace_idx").on(table.workspaceId),
+    index("routines_bot_idx").on(table.botId, table.id),
+    index("routines_next_run_idx")
+      .on(table.nextRunAt, table.id)
+      .where(
+        sql`${table.enabled} and ${table.deletedAt} is null and ${table.nextRunAt} is not null`,
+      ),
+    index("routines_ends_idx")
+      .on(table.endsAt, table.id)
+      .where(sql`${table.enabled} and ${table.deletedAt} is null and ${table.nextRunAt} is null`),
+  ],
+);
+
 export const messages = pgTable(
   "messages",
   {
@@ -175,6 +215,44 @@ export const messages = pgTable(
     index("messages_run_idx").on(table.runId),
     index("messages_project_idx").on(table.projectId),
     index("messages_approval_idx").on(table.approvalId),
+  ],
+);
+
+export const memories = pgTable(
+  "memories",
+  {
+    id: id(),
+    workspaceId: uuid("workspace_id")
+      .notNull()
+      .references(() => workspaces.id),
+    botId: uuid("bot_id").references(() => bots.id),
+    scope: memoryScope("scope").notNull(),
+    content: text("content").notNull(),
+    sourceMessageId: uuid("source_message_id").references(() => messages.id),
+    createdAt: time("created_at").notNull().defaultNow(),
+  },
+  (table) => [
+    check("memory_scope_matches_bot", sql`(${table.scope} = 'bot') = (${table.botId} is not null)`),
+    index("memories_workspace_scope_idx").on(table.workspaceId, table.scope, table.botId, table.id),
+    index("memories_bot_idx").on(table.botId),
+    index("memories_source_idx").on(table.sourceMessageId),
+  ],
+);
+
+export const skills = pgTable(
+  "skills",
+  {
+    id: id(),
+    workspaceId: uuid("workspace_id")
+      .notNull()
+      .references(() => workspaces.id),
+    name: text("name").notNull(),
+    instructions: text("instructions").notNull(),
+    createdByBotId: uuid("created_by_bot_id").references(() => bots.id),
+  },
+  (table) => [
+    uniqueIndex("skills_workspace_name_idx").on(table.workspaceId, table.name),
+    index("skills_created_by_bot_idx").on(table.createdByBotId),
   ],
 );
 
@@ -241,6 +319,7 @@ export const runs = pgTable(
       .references(() => tasks.id),
     botId: uuid("bot_id").references(() => bots.id),
     messageId: uuid("message_id").references(() => messages.id),
+    routineId: uuid("routine_id").references(() => routines.id),
     dispatchSource: dispatchSource("dispatch_source"),
     parentRunId: uuid("parent_run_id").references((): AnyPgColumn => runs.id),
     runnerId: uuid("runner_id").references(() => runners.id),
@@ -264,6 +343,7 @@ export const runs = pgTable(
     index("runs_task_idx").on(table.taskId, table.createdAt),
     index("runs_bot_idx").on(table.botId, table.status),
     index("runs_message_idx").on(table.messageId),
+    index("runs_routine_idx").on(table.routineId),
     index("runs_parent_idx").on(table.parentRunId),
     index("runs_runner_status_idx").on(table.runnerId, table.status),
     index("runs_queue_idx").on(table.status, table.createdAt),
