@@ -1,0 +1,15 @@
+@import "tailwindcss" source(none);
+@import "@kipivo/ui/theme.css";
+@source ".";
+@source "../../../packages/ui/src";
+@source "../../../packages/blocks/src";
+
+body {
+  @apply m-0 bg-canvas font-sans text-ink antialiased;
+}
+#root {
+  min-height: 100dvh;
+}
+:focus-visible {
+  outline-offset: 3px;
+}

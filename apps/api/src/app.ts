@@ -1,7 +1,9 @@
 import { ORPCError } from "@orpc/server";
 import { Hono } from "hono";
+import { cors } from "hono/cors";
 import { authPath, createAuth, type AuthOptions } from "./auth";
 import type { Db } from "./db";
+import { mountDesktopAuth } from "./desktop-auth";
 import { mountDevicePage } from "./device-page";
 import { Realtime } from "./realtime";
 import { authenticateUser, createRpcHandler } from "./rpc";
@@ -43,9 +45,30 @@ export async function createControlPlane(options: ServerOptions) {
   app.get(`${authPath}/device`, (c) => c.notFound());
   app.on(["GET", "POST"], `${authPath}/*`, (c) => auth.handler(c.req.raw));
   mountDevicePage(app, auth, options.auth);
+  mountDesktopAuth(app, db, auth, origin);
+  const desktopOrigins = new Set([
+    "tauri://localhost",
+    "http://tauri.localhost",
+    "https://tauri.localhost",
+  ]);
+  if (process.env.NODE_ENV !== "production") desktopOrigins.add("http://127.0.0.1:1420");
+  const desktopCors = cors({
+    origin: (requestOrigin) => (desktopOrigins.has(requestOrigin) ? requestOrigin : undefined),
+    allowMethods: ["GET", "POST", "OPTIONS"],
+    allowHeaders: ["Authorization", "Content-Type"],
+    maxAge: 600,
+  });
+  for (const path of ["/rpc/*", "/sse"]) {
+    app.use(path, async (c, next) => {
+      const requestOrigin = c.req.header("origin");
+      if (!requestOrigin || requestOrigin === origin) return next();
+      if (!desktopOrigins.has(requestOrigin)) throw new ORPCError("FORBIDDEN");
+      if (c.req.method !== "OPTIONS" && (c.req.header("cookie") || !c.req.header("authorization")))
+        throw new ORPCError("UNAUTHORIZED");
+      return desktopCors(c, next);
+    });
+  }
   app.all("/rpc/*", async (c) => {
-    const requestOrigin = c.req.header("origin");
-    if (requestOrigin && requestOrigin !== origin) throw new ORPCError("FORBIDDEN");
     const result = await rpc.handle(c.req.raw, {
       prefix: "/rpc",
       context: { headers: c.req.raw.headers },

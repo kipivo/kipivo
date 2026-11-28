@@ -1,0 +1,114 @@
+import { afterAll, beforeAll, expect, test } from "bun:test";
+import { eq, like } from "drizzle-orm";
+import { verification } from "../src/db/auth-schema";
+import { harness, login, rpc, testOrigin } from "./harness";
+
+let app: Awaited<ReturnType<typeof harness>>;
+beforeAll(async () => {
+  app = await harness();
+});
+afterAll(async () => {
+  await app?.close();
+});
+
+const random = () => Buffer.from(crypto.getRandomValues(new Uint8Array(32))).toString("base64url");
+const desktopOrigin = "tauri://localhost";
+
+async function requestCode(cookie: string, origin = testOrigin) {
+  const verifier = random();
+  const state = random();
+  const challenge = Buffer.from(
+    await crypto.subtle.digest("SHA-256", new TextEncoder().encode(verifier)),
+  ).toString("base64url");
+  const response = await fetch(new URL("/api/desktop/authorize", app.url), {
+    method: "POST",
+    headers: { Cookie: cookie, Origin: origin },
+    body: new URLSearchParams({ code_challenge: challenge, state }),
+    redirect: "manual",
+  });
+  return { response, verifier, state };
+}
+
+function exchange(code: string, verifier: string) {
+  return fetch(new URL("/api/desktop/exchange", app.url), {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ code, code_verifier: verifier }),
+  });
+}
+
+test("desktop code requires browser consent, matches PKCE and can only be claimed once", async () => {
+  const { cookie, workspace } = await login(app.url);
+  expect((await requestCode("not-a-session")).response.status).toBe(401);
+  expect((await requestCode(cookie, "https://invalid.example")).response.status).toBe(403);
+  const { response, verifier, state } = await requestCode(cookie);
+  expect(response.status).toBe(303);
+  expect(response.headers.get("Cache-Control")).toBe("no-store");
+  const destination = new URL(response.headers.get("Location")!);
+  expect(`${destination.protocol}//${destination.host}${destination.pathname}`).toBe(
+    "kipivo://auth/callback",
+  );
+  expect(destination.searchParams.get("state")).toBe(state);
+  const code = destination.searchParams.get("code")!;
+  expect(code).toHaveLength(43);
+  expect((await exchange(code, random())).status).toBe(400);
+  const claims = await Promise.all([exchange(code, verifier), exchange(code, verifier)]);
+  expect(claims.map((claim) => claim.status).sort()).toEqual([200, 400]);
+  const claimed = claims.find((claim) => claim.ok)!;
+  expect(claimed.headers.get("Set-Cookie")).toBeNull();
+  expect(claimed.headers.get("Cache-Control")).toBe("no-store");
+  const { session_token } = await claimed.json();
+  const headers = { Authorization: `Bearer ${session_token}`, Origin: desktopOrigin };
+  expect(await rpc(app.url, headers).workspaces.list({})).toContainEqual(workspace);
+  const stream = await fetch(new URL(`/sse?topic=workspace:${workspace.id}`, app.url), { headers });
+  expect(stream.status).toBe(200);
+  expect(stream.headers.get("Access-Control-Allow-Origin")).toBe(desktopOrigin);
+  await stream.body?.cancel();
+});
+
+test("expired desktop grants and cross-origin cookie authentication are rejected", async () => {
+  const { cookie } = await login(app.url);
+  const { response, verifier } = await requestCode(cookie);
+  const code = new URL(response.headers.get("Location")!).searchParams.get("code")!;
+  const grants = await app.db
+    .select()
+    .from(verification)
+    .where(like(verification.identifier, "kipivo:desktop:%"));
+  expect(grants).toHaveLength(1);
+  expect(grants[0]!.expiresAt.getTime() - grants[0]!.createdAt.getTime()).toBe(60_000);
+  expect(grants[0]!.identifier).not.toContain(code);
+  await app.db
+    .update(verification)
+    .set({ expiresAt: new Date(Date.now() - 1) })
+    .where(eq(verification.id, grants[0]!.id));
+  expect((await exchange(code, verifier)).status).toBe(400);
+
+  const endpoint = new URL("/rpc/workspaces/list", app.url);
+  const preflight = (origin: string) =>
+    fetch(endpoint, {
+      method: "OPTIONS",
+      headers: {
+        Origin: origin,
+        "Access-Control-Request-Method": "POST",
+        "Access-Control-Request-Headers": "authorization, content-type",
+      },
+    });
+  for (const origin of [
+    desktopOrigin,
+    "http://tauri.localhost",
+    "https://tauri.localhost",
+    "http://127.0.0.1:1420",
+  ]) {
+    const response = await preflight(origin);
+    expect(response.status).toBe(204);
+    expect(response.headers.get("Access-Control-Allow-Origin")).toBe(origin);
+    expect(response.headers.get("Access-Control-Allow-Credentials")).toBeNull();
+  }
+  expect((await preflight("https://invalid.example")).status).toBe(403);
+  const cookieOnly = await fetch(endpoint, {
+    method: "POST",
+    headers: { Origin: desktopOrigin, Cookie: cookie, "Content-Type": "application/json" },
+    body: '{"json":{}}',
+  });
+  expect(cookieOnly.status).toBe(401);
+});
