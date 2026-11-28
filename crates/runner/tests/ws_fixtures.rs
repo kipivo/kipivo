@@ -1,136 +1,13 @@
+use kipivo_runner::wire::{RunnerMessage, ServerMessage};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::collections::BTreeMap;
 
-// Test-only wire mirror. M2 will round-trip these same fixtures with the runner's protocol types.
 #[derive(Serialize, Deserialize)]
 #[serde(tag = "direction", content = "message", rename_all = "snake_case")]
 enum Fixture {
     Runner(RunnerMessage),
     Server(ServerMessage),
-}
-
-#[derive(Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
-struct Progress {
-    run_id: String,
-    last_acked_seq: u32,
-}
-
-#[derive(Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
-struct Capabilities {
-    executors: Vec<String>,
-    max_concurrency: u32,
-}
-
-#[derive(Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
-struct Event {
-    seq: u32,
-    kind: String,
-    payload: Value,
-}
-
-#[derive(Serialize, Deserialize)]
-#[serde(untagged)]
-enum Welcome {
-    Accepted(WelcomeAccepted),
-    Incompatible(WelcomeIncompatible),
-}
-
-#[derive(Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
-struct WelcomeAccepted {
-    ok: bool,
-    protocol_version: u32,
-    resume: Vec<Progress>,
-    cleanup_run_ids: Vec<String>,
-}
-
-#[derive(Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
-struct WelcomeIncompatible {
-    ok: bool,
-    protocol_version: u32,
-    error_code: String,
-}
-
-#[derive(Serialize, Deserialize)]
-#[serde(tag = "type", deny_unknown_fields)]
-enum RunnerMessage {
-    #[serde(rename = "hello")]
-    Hello {
-        protocol_version: u32,
-        runner_version: String,
-        capabilities: Capabilities,
-        active_runs: Vec<Progress>,
-    },
-    #[serde(rename = "run.accepted")]
-    Accepted {
-        run_id: String,
-        branch: String,
-        base_sha: String,
-    },
-    #[serde(rename = "events")]
-    Events { run_id: String, events: Vec<Event> },
-    #[serde(rename = "artifact")]
-    Artifact {
-        run_id: String,
-        kind: String,
-        content: String,
-        truncated: bool,
-    },
-    #[serde(rename = "run.finished")]
-    Finished {
-        run_id: String,
-        outcome: String,
-        head_sha: Option<String>,
-        summary: String,
-        #[serde(skip_serializing_if = "Option::is_none")]
-        error_code: Option<String>,
-    },
-    #[serde(rename = "run.cancelled")]
-    Cancelled { run_id: String },
-    #[serde(rename = "merge.succeeded")]
-    Merged { run_id: String, merged_sha: String },
-    #[serde(rename = "merge.conflict")]
-    Conflict { run_id: String, error_code: String },
-    #[serde(rename = "ping")]
-    Ping,
-    #[serde(rename = "pong")]
-    Pong,
-}
-
-#[derive(Serialize, Deserialize)]
-#[serde(tag = "type", deny_unknown_fields)]
-enum ServerMessage {
-    #[serde(rename = "welcome")]
-    Welcome(Welcome),
-    #[serde(rename = "run.start")]
-    Start {
-        run_id: String,
-        project_id: String,
-        prompt: String,
-        #[serde(skip_serializing_if = "Option::is_none")]
-        feedback: Option<String>,
-        executor: String,
-        #[serde(skip_serializing_if = "Option::is_none")]
-        model: Option<String>,
-        base_ref: String,
-        #[serde(skip_serializing_if = "Option::is_none")]
-        parent_head_sha: Option<String>,
-    },
-    #[serde(rename = "run.cancel")]
-    Cancel { run_id: String },
-    #[serde(rename = "run.merge")]
-    Merge { run_id: String, head_sha: String },
-    #[serde(rename = "ack")]
-    Ack { run_id: String, seq: u32 },
-    #[serde(rename = "ping")]
-    Ping,
-    #[serde(rename = "pong")]
-    Pong,
 }
 
 const FIXTURES: &str = include_str!("../../../packages/protocol/fixtures/ws-messages.json");
@@ -149,5 +26,27 @@ fn start_rejects_undeclared_fields() {
         let mut message = fixtures["start"]["message"].clone();
         message[field] = Value::String("not a wire field".into());
         assert!(serde_json::from_value::<ServerMessage>(message).is_err());
+    }
+}
+
+#[test]
+fn rejects_invalid_server_message_values() {
+    let fixtures: Value = serde_json::from_str(FIXTURES).unwrap();
+    for (fixture, field, invalid) in [
+        ("start", "project_id", serde_json::json!("../outside")),
+        ("start", "prompt", serde_json::json!("  ")),
+        ("start", "feedback", Value::Null),
+        ("start", "parent_head_sha", serde_json::json!("--all")),
+        ("merge", "head_sha", serde_json::json!("refs/heads/main")),
+        ("ack", "seq", serde_json::json!(2_147_483_648u32)),
+        ("welcome", "ok", serde_json::json!(false)),
+        ("welcome", "protocol_version", serde_json::json!(2)),
+    ] {
+        let mut message = fixtures[fixture]["message"].clone();
+        message[field] = invalid;
+        assert!(
+            serde_json::from_value::<ServerMessage>(message).is_err(),
+            "{fixture}.{field}"
+        );
     }
 }
