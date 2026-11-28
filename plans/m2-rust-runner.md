@@ -10,6 +10,7 @@
 ## 2. 交付清单
 
 ### 2.1 `crates/runner`
+
 - **编码风格**：遵循 `AGENTS.md`，业务代码优先 `String` / `Arc` / `.clone()`，避免过度复杂生命周期。
 - **跨语言契约类型与测试**：
   - 定义与 `packages/protocol` 严格对齐的 WS 消息 Rust 类型（`protocol_version: 1`）。
@@ -27,7 +28,7 @@
   - 仅实现 `squash` 合并：校验 `head_sha` 一致、主 checkout 工作区干净且处于 `default_branch`（否则报 `checkout_dirty` / `not_on_default_branch`），冲突时中止并恢复原状返回 `merge_conflict`，成功返回 `merge.succeeded{merged_sha}`。
 - **检查执行与安全边界**：
   - 从 `base_sha` 读取仓库根目录 `.kipivo.toml` 的 `[checks]`，绝不从 worktree 工作区读取（防止 executor 篡改检查配置）。
-  - 单个 run 和单个检查均带超时控制（超时杀整个进程组）与输出截断。
+  - 单个 run 和单个检查均带超时控制（超时杀整个进程组）与输出截断。 优先使用提供安全 API 的库管理进程组，保留 `unsafe_code = "forbid"`。确需直接调用系统接口时，再将 workspace lint 改为 `deny`，仅在最小的适配层允许 `unsafe`，并用 `SAFETY` 注释说明安全条件。
   - 传给 executor 与检查进程的环境变量走白名单，`runner_token` 绝不传入。
 - **`AgentExecutor` 抽象**：
   - 定义 `AgentExecutor` trait（预留未来扩展）。
@@ -40,6 +41,7 @@
   - 对同一 `run_id` 的 `run.start` / `run.cancel` / `run.merge` 指令保持幂等。
 
 ### 2.2 `crates/cli`
+
 - 单二进制名 `kipivo`：
   - `kipivo login`：执行 Device Flow，引导浏览器确认后注册 runner 并写入 `~/.kipivo/credentials`（0600）。
   - `kipivo link`：在本地 git 仓库目录执行，读取 git remote，调用 `binding.link` 匹配或创建 project，并把 `project_id -> local_path` 写入本机配置。
@@ -47,6 +49,7 @@
   - `kipivo status`：查看登录态、daemon 运行状态与已绑定项目列表。
 
 ### 2.3 端到端冒烟脚本与 CI
+
 - `scripts/smoke-runner.ts`：
   - 启动临时目录初始化 git 仓库（含 `.kipivo.toml`），通过 Dev Login 获取会话并签发 runner token。
   - 启动真实 `kipivo daemon`（`MockExecutor`），执行 `kipivo link`。

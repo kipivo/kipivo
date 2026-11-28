@@ -10,6 +10,7 @@
 ## 2. 交付清单
 
 ### 2.1 `packages/client`
+
 - 严格平台无关：只依赖宿主注入的 `fetch` 与鉴权配置，**禁止使用 `EventSource`、Node/Bun API 或 `window` / `document` 全局对象**（生命周期钩子如窗口回前台通过可选回调/适配器注入）。
 - oRPC Client 封装（消费 `packages/protocol` 契约，类型全链路推导）。
 - 基于注入 `fetch` 的 SSE 失效流客户端：
@@ -20,16 +21,19 @@
 - 单元测试：覆盖 fetch 流 SSE 解析、断线重连、增量 `afterSeq` 追加逻辑。
 
 ### 2.2 `packages/i18n`
+
 - Lingui 基础配置（默认只写源语言），建立英文（`en`）与中文（`zh`）目录骨架。
 - 统一维护后端错误码（来自 `packages/protocol`）到多语言提示文案的完整映射（确保 `merge_conflict`、`checkout_dirty`、`not_on_default_branch`、`runner_lost` 等均有清晰可读文案）。
 - 导出三端（Web / Desktop / Mobile）均可消费的 i18n helper。
 
 ### 2.3 `packages/ui`（纯 Web）
+
 - Tailwind v4 配置，内聚语义化明暗 Design Tokens（`@theme` CSS 变量，不再单拆 `packages/tokens`）。
 - 基于 Base UI + shadcn 风格实现核心原子组件（Button、Input、Textarea、Badge、Dialog、Tooltip、Tabs、ScrollArea、Select 等），统一 `size` 高度规范。
 - 严格纯 UI 原子层，不含业务状态与平台判断。
 
 ### 2.4 `packages/blocks`
+
 - 定义 `HostProvider` 接口与 React Context（注入平台能力：剪贴板、外链打开、通知、登录/退出触发、本地路径展示动作等），严禁 `if (isDesktop)` 硬编码。
 - 消费 `packages/protocol` 中的 `runs` 状态转移表决定操作按钮的可用状态。
 - 实现 3 个核心 Proof-of-Work 业务区块：
@@ -42,6 +46,7 @@
      - 清晰展示合并失败原因（`merge_conflict`、`checkout_dirty`、`not_on_default_branch`）并允许处理后重试。
 
 ### 2.5 `apps/ladle`
+
 - 独立 Ladle 调试台配置，只依赖 `packages/ui`、`packages/blocks`、`packages/i18n`、`packages/protocol`（Stories 数据取自 `packages/protocol` fixtures）。
 - 覆盖核心区块全部关键状态：运行中、待审核、Diff 截断待二次确认、合并失败（冲突 / 工作区脏 / 非默认分支）、打回后的多轮 run、空态，并支持中英切换与明暗主题切换。
 
