@@ -142,7 +142,7 @@ export function createRpcHandler(
       list: protectedApi.channels.list.handler(({ context, input }) =>
         channels.list(context.userId, input),
       ),
-      bind: protectedApi.channels.bind.handler(({ context, input }) =>
+      createLink: protectedApi.channels.createLink.handler(({ context, input }) =>
         channels.bind(context.userId, input),
       ),
       unbind: protectedApi.channels.unbind.handler(async ({ context, input }) => {

@@ -167,7 +167,7 @@ export const contract = {
   },
   channels: {
     list: rpc.input(botId).output(z.array(channelBinding)),
-    bind: rpc.input(botId).output(channelLink),
+    createLink: rpc.input(botId).output(channelLink),
     unbind: rpc.input(z.strictObject({ bindingId: id })).output(empty),
   },
   runners: {

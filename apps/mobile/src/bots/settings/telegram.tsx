@@ -32,7 +32,10 @@ export function TelegramSettings({ client, workspaceId, botId }: BotSettingsProp
         : false,
   });
   const status = pending ? linkStatus(pending, query.data ?? [], Date.now()) : undefined;
-  const bind = useMutation({ mutationFn: () => client.rpc.channels.bind({ botId }), gcTime: 0 });
+  const bind = useMutation({
+    mutationFn: () => client.rpc.channels.createLink({ botId }),
+    gcTime: 0,
+  });
   const unbind = useSettingsMutation(workspaceId, (bindingId: string) =>
     client.rpc.channels.unbind({ bindingId }),
   );

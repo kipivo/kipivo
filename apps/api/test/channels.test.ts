@@ -19,7 +19,7 @@ import {
   workspaces,
 } from "../src/db/schema";
 import { recordRunnerMessage } from "../src/runner-messages";
-import { harness } from "./harness";
+import { harness, login } from "./harness";
 
 const secret = "fixture-webhook-secret";
 let nextChatId = -1000000000391;
@@ -456,4 +456,46 @@ describe("M8 Telegram channel", () => {
     });
     await gateway.unbind(ownerId, { bindingId: binding.id });
   });
+});
+
+test("creates the Telegram link through the real oRPC proxy and unlinks the resulting chat", async () => {
+  const fixture = telegramFixture();
+  const app = await harness({
+    telegram: {
+      telegramBotToken: "123456:fixture-token",
+      telegramWebhookSecret: secret,
+      fetch: fixture.transport,
+    },
+  });
+  try {
+    const owner = await login(app.url);
+    const bot = await owner.client.bots.create({
+      workspaceId: owner.workspace.id,
+      name: "Linked Bot",
+      rolePrompt: "Handle mock requests.",
+      defaultExecutor: "mock",
+    });
+    const link = await owner.client.channels.createLink({ botId: bot.id });
+    expect(link.code).toMatch(/^[A-Za-z0-9_-]{22}$/);
+    const telegramChat = nextChatId--;
+    const response = await fetch(new URL("/channels/telegram/webhook", app.url), {
+      method: "POST",
+      headers: { "content-type": "application/json", "x-telegram-bot-api-secret-token": secret },
+      body: JSON.stringify({
+        update_id: ++nextUpdate,
+        message: {
+          chat: chat(telegramChat),
+          from: { id: actorId, is_bot: false },
+          text: `/kipivo_link ${link.code}`,
+        },
+      }),
+    });
+    expect(response.status).toBe(200);
+    const bindings = await owner.client.channels.list({ botId: bot.id });
+    expect(bindings).toMatchObject([{ chatId: String(telegramChat), provider: "telegram" }]);
+    await owner.client.channels.unbind({ bindingId: bindings[0]!.id });
+    expect(await owner.client.channels.list({ botId: bot.id })).toEqual([]);
+  } finally {
+    await app.close();
+  }
 });

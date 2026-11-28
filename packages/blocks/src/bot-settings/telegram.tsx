@@ -14,7 +14,7 @@ import {
   type Bot,
 } from "./shared";
 
-type Link = RpcOutput["channels"]["bind"];
+type Link = RpcOutput["channels"]["createLink"];
 
 export function BotTelegramSettings({ bot }: { bot: Bot }) {
   const { client } = useWorkbench();
@@ -56,7 +56,7 @@ export function BotTelegramSettings({ bot }: { bot: Bot }) {
     void action.perform(async () => {
       const latest = await bindings.refetch({ throwOnError: true });
       const knownBindings = new Set(latest.data?.map(({ id }) => id));
-      const link = await client.rpc.channels.bind({ botId: bot.id });
+      const link = await client.rpc.channels.createLink({ botId: bot.id });
       setExpired(false);
       setCopied(false);
       copy.clearError();
