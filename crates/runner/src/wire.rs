@@ -1,0 +1,307 @@
+use serde::{Deserialize, Serialize};
+use serde_json::Value;
+
+pub const PROTOCOL_VERSION: u32 = 1;
+pub const MAX_ARTIFACT_BYTES: usize = 2 * 1024 * 1024;
+
+#[derive(Clone, Debug, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Progress {
+    #[serde(deserialize_with = "id")]
+    pub run_id: String,
+    #[serde(deserialize_with = "cursor")]
+    pub last_acked_seq: u32,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Capabilities {
+    pub executors: Vec<String>,
+    pub max_concurrency: u32,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Event {
+    pub seq: u32,
+    pub kind: String,
+    pub payload: Value,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize)]
+#[serde(untagged)]
+pub enum Welcome {
+    Accepted(WelcomeAccepted),
+    Incompatible(WelcomeIncompatible),
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct WelcomeAccepted {
+    #[serde(deserialize_with = "literal_bool::<_, true>")]
+    pub ok: bool,
+    #[serde(deserialize_with = "version")]
+    pub protocol_version: u32,
+    pub resume: Vec<Progress>,
+    #[serde(deserialize_with = "cleanup_ids")]
+    pub cleanup_run_ids: Vec<String>,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct WelcomeIncompatible {
+    #[serde(deserialize_with = "literal_bool::<_, false>")]
+    pub ok: bool,
+    #[serde(deserialize_with = "version")]
+    pub protocol_version: u32,
+    pub error_code: Incompatibility,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Incompatibility {
+    ProtocolIncompatible,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize)]
+#[serde(tag = "type", deny_unknown_fields)]
+pub enum RunnerMessage {
+    #[serde(rename = "hello")]
+    Hello {
+        protocol_version: u32,
+        runner_version: String,
+        capabilities: Capabilities,
+        active_runs: Vec<Progress>,
+    },
+    #[serde(rename = "run.accepted")]
+    Accepted {
+        run_id: String,
+        branch: String,
+        base_sha: String,
+    },
+    #[serde(rename = "events")]
+    Events { run_id: String, events: Vec<Event> },
+    #[serde(rename = "artifact")]
+    Artifact {
+        run_id: String,
+        kind: ArtifactKind,
+        content: String,
+        truncated: bool,
+    },
+    #[serde(rename = "run.finished")]
+    Finished(Finished),
+    #[serde(rename = "run.cancelled")]
+    Cancelled { run_id: String },
+    #[serde(rename = "merge.succeeded")]
+    Merged { run_id: String, merged_sha: String },
+    #[serde(rename = "merge.conflict")]
+    Conflict {
+        run_id: String,
+        error_code: MergeError,
+    },
+    #[serde(rename = "ping")]
+    Ping,
+    #[serde(rename = "pong")]
+    Pong,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize)]
+#[serde(tag = "type", deny_unknown_fields)]
+pub enum ServerMessage {
+    #[serde(rename = "welcome")]
+    Welcome(Welcome),
+    #[serde(rename = "run.start")]
+    Start {
+        #[serde(deserialize_with = "id")]
+        run_id: String,
+        #[serde(deserialize_with = "id")]
+        project_id: String,
+        #[serde(deserialize_with = "text::<_, 32000>")]
+        prompt: String,
+        #[serde(
+            default,
+            deserialize_with = "optional_text::<_, 32000>",
+            skip_serializing_if = "Option::is_none"
+        )]
+        feedback: Option<String>,
+        #[serde(deserialize_with = "text::<_, 80>")]
+        executor: String,
+        #[serde(
+            default,
+            deserialize_with = "optional_text::<_, 200>",
+            skip_serializing_if = "Option::is_none"
+        )]
+        model: Option<String>,
+        #[serde(deserialize_with = "text::<_, 200>")]
+        base_ref: String,
+        #[serde(
+            default,
+            deserialize_with = "optional_sha",
+            skip_serializing_if = "Option::is_none"
+        )]
+        parent_head_sha: Option<String>,
+    },
+    #[serde(rename = "run.cancel")]
+    Cancel {
+        #[serde(deserialize_with = "id")]
+        run_id: String,
+    },
+    #[serde(rename = "run.merge")]
+    Merge {
+        #[serde(deserialize_with = "id")]
+        run_id: String,
+        #[serde(deserialize_with = "sha")]
+        head_sha: String,
+    },
+    #[serde(rename = "ack")]
+    Ack {
+        #[serde(deserialize_with = "id")]
+        run_id: String,
+        #[serde(deserialize_with = "cursor")]
+        seq: u32,
+    },
+    #[serde(rename = "ping")]
+    Ping,
+    #[serde(rename = "pong")]
+    Pong,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize)]
+#[serde(tag = "outcome", rename_all = "snake_case", deny_unknown_fields)]
+pub enum Finished {
+    Ok {
+        run_id: String,
+        head_sha: String,
+        summary: String,
+    },
+    Error {
+        run_id: String,
+        head_sha: Option<String>,
+        summary: String,
+        error_code: ExecutionError,
+    },
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ArtifactKind {
+    Diff,
+    Checks,
+    Preview,
+}
+
+#[derive(Clone, Copy, Debug, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ExecutionError {
+    ExecutorFailed,
+    Timeout,
+    RunnerLost,
+    BindingInvalid,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum MergeError {
+    MergeConflict,
+    CheckoutDirty,
+    NotOnDefaultBranch,
+}
+
+pub(crate) fn valid_id(id: &str) -> bool {
+    uuid::Uuid::parse_str(id).is_ok_and(|uuid| {
+        uuid.get_version_num() == 7
+            && uuid.get_variant() == uuid::Variant::RFC4122
+            && uuid.hyphenated().to_string().eq_ignore_ascii_case(id)
+    })
+}
+
+pub(crate) fn valid_sha(sha: &str) -> bool {
+    matches!(sha.len(), 40 | 64)
+        && sha
+            .bytes()
+            .all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b))
+}
+
+fn id<'de, D: serde::Deserializer<'de>>(deserializer: D) -> Result<String, D::Error> {
+    let value = String::deserialize(deserializer)?;
+    if valid_id(&value) {
+        Ok(value)
+    } else {
+        Err(serde::de::Error::custom("expected a UUIDv7"))
+    }
+}
+
+fn cleanup_ids<'de, D: serde::Deserializer<'de>>(deserializer: D) -> Result<Vec<String>, D::Error> {
+    let values = Vec::<String>::deserialize(deserializer)?;
+    if values.iter().all(|id| valid_id(id)) {
+        Ok(values)
+    } else {
+        Err(serde::de::Error::custom("expected UUIDv7 values"))
+    }
+}
+
+fn cursor<'de, D: serde::Deserializer<'de>>(deserializer: D) -> Result<u32, D::Error> {
+    let value = u32::deserialize(deserializer)?;
+    if value <= i32::MAX as u32 {
+        Ok(value)
+    } else {
+        Err(serde::de::Error::custom(
+            "event cursor exceeds the supported range",
+        ))
+    }
+}
+
+fn version<'de, D: serde::Deserializer<'de>>(deserializer: D) -> Result<u32, D::Error> {
+    let value = u32::deserialize(deserializer)?;
+    if value == PROTOCOL_VERSION {
+        Ok(value)
+    } else {
+        Err(serde::de::Error::custom(
+            "unsupported runner protocol version",
+        ))
+    }
+}
+
+fn literal_bool<'de, D: serde::Deserializer<'de>, const EXPECTED: bool>(
+    deserializer: D,
+) -> Result<bool, D::Error> {
+    let value = bool::deserialize(deserializer)?;
+    if value == EXPECTED {
+        Ok(value)
+    } else {
+        Err(serde::de::Error::custom("invalid welcome status"))
+    }
+}
+
+fn sha<'de, D: serde::Deserializer<'de>>(deserializer: D) -> Result<String, D::Error> {
+    let value = String::deserialize(deserializer)?;
+    if valid_sha(&value) {
+        Ok(value)
+    } else {
+        Err(serde::de::Error::custom("expected a Git commit SHA"))
+    }
+}
+
+fn optional_sha<'de, D: serde::Deserializer<'de>>(
+    deserializer: D,
+) -> Result<Option<String>, D::Error> {
+    sha(deserializer).map(Some)
+}
+
+fn text<'de, D: serde::Deserializer<'de>, const MAX: usize>(
+    deserializer: D,
+) -> Result<String, D::Error> {
+    let text = String::deserialize(deserializer)?;
+    let text = text.trim();
+    if !text.is_empty() && text.encode_utf16().count() <= MAX {
+        Ok(text.to_owned())
+    } else {
+        Err(serde::de::Error::custom("invalid string length"))
+    }
+}
+
+fn optional_text<'de, D: serde::Deserializer<'de>, const MAX: usize>(
+    deserializer: D,
+) -> Result<Option<String>, D::Error> {
+    text::<D, MAX>(deserializer).map(Some)
+}
