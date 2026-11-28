@@ -50,6 +50,13 @@ kipivo/
 ├── AGENTS.md                      # 工程红线（包数量、Rust/TS 编码约束、跨语言契约、本机安全边界）
 ├── ARCHITECTURE.md                # 架构边界、runs 状态转移表、通信协议与演进说明
 ├── PLAN.md                        # 本文件
+├── plans/                         # M0–M5 分阶段独立执行任务书
+│   ├── m0-foundation.md
+│   ├── m1-api-protocol.md
+│   ├── m2-rust-runner.md
+│   ├── m3-frontend-shared.md
+│   ├── m4-web-desktop-e2e.md
+│   └── m5-mobile-push.md
 ├── Cargo.toml                     # Rust workspace（仅 crates/runner、crates/cli；exclude apps/desktop/src-tauri）
 ├── package.json                   # Bun workspaces + catalog（稳定版）+ check 脚本
 ├── turbo.json                     # dev / build / typecheck / test
@@ -101,7 +108,7 @@ kipivo/
 1. `workspaces`：工作空间（用户首次登录自动创建个人空间）
 2. `runners`：执行节点（`id`, `workspace_id`, `name`, `kind: 'local' | 'sandbox'`, `capabilities`（本机可用 executor 列表、最大并发）, `last_seen_at`）
 3. `projects`：项目（`id`, `workspace_id`, `name`, `repo_url`, `default_branch`）
-4. `runner_project_bindings`：节点与项目本地路径绑定（`(runner_id, project_id)` 唯一键 + `local_path`）。**只能由 runner 写入**（`kipivo link` 用 runner token 调用 `binding.link`），Web 端只读；派发时据此判断哪些 runner 能服务该项目
+4. `runner_project_bindings`：节点与项目本地路径绑定（`(runner_id, project_id)` 唯一键 + `local_path`）。**只能由 runner 写入**（`kipivo link` 用 runner token 调用 `binding.link`），Web 端只读；派发时据此判断哪些 runner 能服务该项目；库中的 `local_path` **仅作 UI 展示**，绝不通过 WS 下发（执行时 runner 只读本机配置）
 5. `tasks`：任务需求（`id`, `project_id`, `title`, `prompt`, `status: open | closed`）；进度从最新 run 派生
 6. `runs`：一次具体执行（`id`, `task_id`, `parent_run_id`, `runner_id`, `executor`, `model`, `branch`, `base_sha`, `head_sha`, `status`, `feedback`, `summary`, `error_code`, `created_at`, `started_at`, `finished_at`）
    - `parent_run_id` + `feedback`：打回后生成的子 run 记录父 run 与审核反馈
@@ -179,9 +186,9 @@ kipivo/
 
 可靠性规则：
 
-1. **派发与意图补发由 DB 状态驱动**：runner 上线、新 run 创建、run 被打回时，服务端下发该 runner 能执行的 `queued` / `dispatching` run，以及处于 `cancelling` / `merging` 的 run 对应指令。消息丢了，下一次触发会重发；runner 端对同一 `run_id` 的指令幂等。
+1. **派发与意图补发由 DB 状态驱动**：runner 上线、新 run 创建、run 被打回、或任意 run 进入终态释放并发槽位时，服务端在满足 `dispatching + running < max_concurrency` 的前提下，下发该 runner 能执行的 `queued` / `dispatching` run，以及处于 `cancelling` / `merging` 的 run 对应指令。消息丢了，下一次触发会重发；runner 端对同一 `run_id` 的指令幂等。
 2. **事件至少投递一次 + 幂等写入**：runner 先把事件写本地 spool（`~/.kipivo/runs/<run_id>/events.jsonl`）再发送，收到 `ack(seq)` 后丢弃已确认部分；重连后从 `last_acked_seq + 1` 重放。
-3. **失联宽限期**：runner 断线后，`dispatching` 立即退回 `queued`；`running` / `cancelling` / `merging` 保持原状态，超过宽限期（如 10 分钟）仍未重连才分别转为 `failed(runner_lost)` / `cancelled` / `awaiting_review(runner_lost)`。
+3. **失联宽限期**：runner 断线后，`dispatching` 立即退回 `queued`；`running` / `cancelling` / `merging` 保持原状态，超过宽限期（通过环境变量 `RUNNER_LOST_GRACE_MS` 配置，默认 10 分钟，便于测试调小）仍未重连才由定时扫描分别转为 `failed(runner_lost)` / `cancelled` / `awaiting_review(runner_lost)`。
 4. **合并锚点**：`run.merge` 携带 `head_sha`，runner 确认分支头一致后才执行。
 5. **在线状态**：以 Redis `runner:online:<id>` TTL 为准；`runners.last_seen_at` 只在连接 / 断开时写入，用于展示“最后在线时间”。
 6. **单实例与凭证共享**：`kipivod` 通过 `~/.kipivo/daemon.lock` 保证单机单实例；CLI 与 Desktop 共用 `~/.kipivo/credentials`（权限 0600）；Desktop 启动时优先探测复用已有守护进程。
@@ -208,6 +215,7 @@ kipivo/
 **合并规则**
 
 - 0→1 只支持一种策略：`squash`（`git merge --squash` 后提交，提交信息取 task 标题与 run 摘要）。
+- Diff 基准：包括打回生成的子 run 在内，上报的 Diff Artifact 始终以 `git merge-base default_branch head_sha` 为基准，保证审核所见与实际 squash 合入的代码 100% 一致。
 - 合并目标：`local_path` 处的主 checkout 的 `default_branch`。
 - 前置条件：主 checkout 工作区干净，且当前就在 `default_branch` 上；不满足则返回 `checkout_dirty` / `not_on_default_branch`，不做任何改动。
 - 产生冲突时中止合并并恢复原状，返回 `merge_conflict`。
@@ -216,7 +224,14 @@ kipivo/
 
 ## 4. 分阶段执行里程碑（M0 – M5）
 
-每个里程碑均作为独立、有清晰边界和验收命令的阶段推进，验收通过后再进入下一阶段。
+每个里程碑均作为独立、有清晰边界和验收命令的阶段推进，验收通过后再进入下一阶段。各阶段详细可执行任务书已拆分至 `plans/`：
+
+- [M0：仓库基座、工具链、CI 与规范文档](plans/m0-foundation.md)
+- [M1：共享契约与 `apps/api` 控制面核心](plans/m1-api-protocol.md)
+- [M2：Rust 本机引擎 `kipivod` 与 CLI](plans/m2-rust-runner.md)
+- [M3：前端共享 SDK、i18n、UI、工作台区块与 `apps/ladle`](plans/m3-frontend-shared.md)
+- [M4：`apps/web`、黄金 E2E 与 `apps/desktop`](plans/m4-web-desktop-e2e.md)
+- [M5：`apps/mobile`（Expo）与推送](plans/m5-mobile-push.md)
 
 ### M0：仓库基座与规范文档
 
