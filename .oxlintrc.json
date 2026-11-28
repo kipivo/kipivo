@@ -33,7 +33,19 @@
         "no-restricted-imports": [
           "error",
           {
-            "patterns": ["node:*", "bun:*", "bun", "react-dom", "react-dom/*"]
+            "patterns": [
+              "node:*",
+              "bun:*",
+              "bun",
+              "react-dom",
+              "react-dom/**",
+              "@kipivo/ui",
+              "@kipivo/ui/**",
+              "@kipivo/blocks",
+              "@kipivo/blocks/**",
+              "@kipivo/i18n",
+              "@kipivo/i18n/**"
+            ]
           }
         ],
         "no-restricted-globals": [
@@ -60,6 +72,88 @@
               "__filename"
             ],
             "checkGlobalObject": true
+          }
+        ]
+      }
+    },
+    {
+      "files": ["packages/ui/src/**/*.{ts,tsx,js,jsx}"],
+      "rules": {
+        "no-restricted-imports": [
+          "error",
+          {
+            "patterns": [
+              {
+                "group": ["@kipivo/**"],
+                "message": "ui 只提供 Web 原子组件，不引用其他 @kipivo 包。"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "files": ["packages/blocks/src/**/*.{ts,tsx,js,jsx}"],
+      "rules": {
+        "no-restricted-imports": [
+          "error",
+          {
+            "patterns": [
+              {
+                "group": [
+                  "@tauri-apps/**",
+                  "expo",
+                  "expo-*",
+                  "expo/**",
+                  "@expo/**",
+                  "react-native",
+                  "react-native-*",
+                  "react-native/**"
+                ],
+                "message": "blocks 通过 HostProvider 获得平台能力，不直接引用 Tauri、Expo 或 React Native。"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "files": ["apps/mobile/**/*.{ts,tsx,js,jsx}"],
+      "rules": {
+        "no-restricted-imports": [
+          "error",
+          {
+            "patterns": [
+              {
+                "group": ["@kipivo/ui", "@kipivo/ui/**", "@kipivo/blocks", "@kipivo/blocks/**"],
+                "message": "Mobile 使用原生 UI，只复用 protocol、client 和 i18n。"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "files": [
+        "apps/web/src/landing.tsx",
+        "apps/web/src/routes/(marketing)/**/*.{ts,tsx}",
+        "apps/web/src/routes/(docs)/**/*.{ts,tsx}"
+      ],
+      "rules": {
+        "no-restricted-imports": [
+          "error",
+          {
+            "patterns": [
+              {
+                "group": [
+                  "@kipivo/blocks",
+                  "@kipivo/blocks/**",
+                  "@kipivo/client",
+                  "@kipivo/client/**"
+                ],
+                "message": "首页和文档页不引用工作台代码，避免访客下载整套工作台。"
+              }
+            ]
           }
         ]
       }

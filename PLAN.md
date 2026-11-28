@@ -312,3 +312,14 @@ kipivo/
   - `apps/mobile`：锁定稳定 Expo SDK + Expo Router + `@better-auth/expo`（凭证存 `expo-secure-store`）+ 极简本地 `theme.ts`（走系统语义色）+ 渐进 `@expo/ui`（带 RN fallback）+ 复用 `protocol / client（注入 expo/fetch）/ i18n`，实现项目 / 任务列表、实时进度、Diff 摘要与一键批准 / 带反馈打回
   - `apps/api` 增量：`push_tokens` 表；run 进入 `awaiting_review` / `failed` 时直接调用 Expo Push 发送，失败只记日志，不引入队列
 - **验收标准**：`apps/mobile` TypeScript 类型检查与 `npx expo-doctor` 通过；真机（dev build）手动验收：收到推送 → 打开 → 批准；全仓库 `bun run check` 全绿。
+
+---
+
+## 5. 阶段二演进路线（M6 – M9：向常驻 AI 队友 / Grok Bot 形态演进）
+
+在 M0–M5 全栈闭环（含 TanStack Start 路由统一与 shadcn Base Nova 底座）的基础上，保持 **“Bun + Hono 控制面大脑 + Rust 本机之手 + 朴素 TS 状态机”** 架构不变，共享包由“固定 5 个”放宽为“三层依赖准入原则”，分 4 个里程碑演进为跨终端/IM 的常驻 AI 队友与代码控制面：
+
+- [M6：ACP 多 Agent 协议、流式时间线、Diff 审核升级与控制面清债](plans/m6-acp-streaming-diff.md)
+- [M7：Bot 持续对话、后台 Run 卡片与非阻塞审批策略](plans/m7-bots-approvals.md)
+- [M8：Routines 定时任务、Space 隔离 Memory 与 IM 渠道网关](plans/m8-routines-memory-im.md)
+- [M9：云端持久 Sandbox Computer 与浏览器人工接管](plans/m9-sandbox-computer.md)

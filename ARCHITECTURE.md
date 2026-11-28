@@ -28,6 +28,9 @@ flowchart TD
 - Web 和 Desktop 分别维护 TanStack Start 文件路由。`src/routes/(auth)/route.tsx` 定义登录布局，`src/routes/(workbench)/route.tsx` 管理工作台布局与会话。两端沿用相同的工作台 URL 和 UUIDv7 参数校验。`blocks` 提供工作台视图、`WorkbenchHost` 和导航接口，两端注入会话、平台能力与路由适配器。业务数据通过 `client` 访问 API。Web 由 Start 渲染文档并处理浏览器登录和 Desktop PKCE 授权页。Desktop 使用 SPA Mode，将预渲染的 `dist/client/index.html` 与同源静态资源打包进 Tauri，原生调用在客户端 hydration 后启动。
 - `apps/api` 是 Bun 控制面，在应用内管理 Auth、DB 和 Redis。PostgreSQL 持久化业务状态，Redis 负责在线 TTL 与实时失效信号。所有用户查询和变更均校验 workspace 归属。
 - `crates/cli` 和 `crates/runner` 构建为单一 `kipivo` 二进制，常驻模式为 `kipivod`。Runner 管理 WS、worktree、executor、检查、Diff 和本地事件 spool。Desktop 的 `src-tauri` 独立于根 Cargo workspace。
+- **共享包三层准入原则**：随着 M6–M9 演进，共享包不锁死为 5 个，新增包须有 ≥2 个真实使用方或明确的依赖/体量隔离需求，并严格落入两层之一（后端能力继续内聚在 `apps/api`）：
+  1. **纯平台无关层**（`protocol`、`client`、`i18n` 等）：零 Node/Bun/DOM 依赖，三端与 API 通用；
+  2. **Web 专属渲染层**（`ui`、`blocks` 及后续领域渲染包）：仅给 Web/Desktop 消费，`apps/mobile` 严禁依赖，并在 `.oxlintrc.json` 强制校验。
 
 ## 数据模型
 
@@ -117,6 +120,8 @@ Better Auth 管理用户、会话、OAuth 绑定与短期校验数据，包括 D
 - 仅支持 squash 合并。Diff Artifact 对所有 run（包括打回后生成的子 run）使用 `git merge-base default_branch head_sha` 作为基准。收到 `run.merge` 后，runner 先确认 run 分支头与审核的 `head_sha` 一致。
 - 合并目标是 `local_path` 的主 checkout 上的 `default_branch`。要求 checkout 干净且当前位于该分支，否则返回 `checkout_dirty` 或 `not_on_default_branch` 并保持原状。采用 `git merge --squash` 后提交，提交信息取 task 标题和 run 摘要。冲突时中止并恢复原状，返回 `merge_conflict`。
 
-## 从本机 runner 到云端 sandbox
+## 从本机 runner 到常驻 AI 队友与云端 sandbox
 
-`runners.kind` 区分 `local` 与 `sandbox`。控制面按项目绑定、在线状态和能力派发，run 状态、用户审批、事件续传和 Artifact 契约保持一致。云端节点复用 runner 协议，在隔离的 sandbox 内准备并校验仓库 checkout，再执行同一套检查和审核合并约束。仓库路径、凭证和执行环境由节点所在的宿主管理。
+- **大脑在 Bun 控制面，本机之手在 Rust runner**：Bot 持续对话、Memory、Routines、非阻塞审批策略、IM 渠道网关和云端编排全部内聚在 `apps/api`（Bun + Hono + 朴素 TS 状态机）；`crates/runner`（Rust）专注本机常驻、Git Worktree 隔离、`.kipivo.toml` 检查、进程组强杀以及通过 **ACP（Agent Client Protocol）** 统一驱动本机订阅 Agent。
+- **从工单向 Bot 持续对话平滑演进**：`bots` 与 `messages` 承载持久队友身份与连续对话，现有 `runs` 保持不变并作为 Bot 派生的后台 Proof-of-Work 执行单元；干活与待审批卡片均不阻塞继续对话。Memory 仅作为上下文注入，绝不赋予权限或绕过审批。
+- **云端 sandbox**：`runners.kind` 区分 `local` 与 `sandbox`。控制面按项目绑定、在线状态和能力派发，run 状态、用户审批、事件续传和 Artifact 契约保持一致。云端节点复用 runner 协议，在隔离的持久化容器/微虚拟机内准备环境与浏览器（支持人工接管登录/CAPTCHA），再执行同一套检查和审核合并约束。

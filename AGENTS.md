@@ -1,8 +1,49 @@
 # Kipivo 工程约束
 
-- `packages/` 固定为 `protocol`、`client`、`i18n`、`ui`、`blocks` 五个包。DB、Auth 和 Redis 内聚在 `apps/api`。根 Cargo workspace 仅包含 runner 和 CLI，显式排除 `apps/desktop/src-tauri`。
-- `protocol` 和 `client` 禁止使用 Node、Bun 或 DOM 专属 API。`client` 只使用宿主注入的 `fetch`，禁止使用 `EventSource`。`ui` 只面向 Web，Tailwind v4 `@theme` tokens 留在包内。`apps/mobile` 禁止依赖 `ui`。`blocks` 通过 `HostProvider` 获得平台能力，禁止硬编码 `if (isDesktop)` 等平台分支。
+## 常用命令
+
+- 首次准备：`bun install --frozen-lockfile`、`docker compose up -d --wait`、`bun run db:migrate`。
+- 本地开发：`KIPIVO_DEV_LOGIN=1 bun run dev`。
+- 质量门禁：`bun run check`，依赖本机 PostgreSQL 和 Redis。
+- 无 UI 冒烟：`bun run scripts/smoke-runner.ts`。Web 黄金链路：`bun run test:e2e`。
+- 修改 Drizzle schema 后用 `bun --filter @kipivo/api db:generate` 生成迁移，不手写迁移快照。
+
+## 任务流程
+
+- 动手前读对应的 `plans/` 文件、[ARCHITECTURE.md](ARCHITECTURE.md) 和本文件。
+- 提交前 `bun run check` 必须全绿。`check` 只能增强，禁止删除、跳过或放宽已有测试和检查。
+- 与 ARCHITECTURE.md 不一致的决定，先改 ARCHITECTURE.md 并写明原因，再改代码。
+- 自动化测试禁止调用真实模型或真实 agent，一律使用 mock 执行器和录制的输出。真实 agent 只用于手动验收。
+
+## 结构与依赖
+
+- 现有共享包为 `protocol`、`client`、`i18n`、`ui`、`blocks`。新增共享包不锁死数量，但必须满足：**至少有两个真实使用方**（或具备明确的依赖/体量隔离需求），并先在 [ARCHITECTURE.md](ARCHITECTURE.md) 写明所属层级与理由。按三层管理边界：
+  - **纯平台无关层**（`protocol`、`client`、`i18n` 及后续纯逻辑/解析包）：零 Node、Bun、DOM 专属 API，三端与 API 通用。
+  - **Web 专属渲染层**（`ui`、`blocks` 及后续重型 Web 渲染包如 `diff`、`chat`、`computer`）：仅面向 Web/Desktop，`apps/mobile` 禁止引用。
+  - **后端内聚层**：DB、Auth、Redis、Bot 编排、Routines、Memory、IM Channels 全部内聚在 `apps/api`，不拆微包。根 Cargo workspace 仅包含 runner 和 CLI，显式排除 `apps/desktop/src-tauri`。
+- 依赖方向以 ARCHITECTURE.md 的依赖图为准，以下规则由 [.oxlintrc.json](.oxlintrc.json) 强制：
+  - `protocol` 和 `client` 禁止使用 Node、Bun 或 DOM 专属 API，也不引用 `ui`、`blocks`、`i18n`。`client` 只使用宿主注入的 `fetch`，禁止使用 `EventSource`。
+  - `ui` 只面向 Web，不引用其他 `@kipivo` 包。Tailwind v4 `@theme` tokens 留在 `ui` 内。
+  - `blocks` 通过 `HostProvider` 获得平台能力，不引用 Tauri、Expo 或 React Native，也不写 `if (isDesktop)` 这类平台分支。
+  - `apps/mobile` 不引用 `ui` 和 `blocks`。
+  - Web 首页和文档页（`landing.tsx`、`(marketing)`、`(docs)` 路由分组）不引用 `blocks` 和 `client`，避免访客下载工作台代码。
+- 路由文件只做参数解析和组件装配，业务逻辑放在 `blocks`。Web 与 Desktop 的 `(workbench)` 路由文件保持一一对应。
+- 单个文件超过约 400 行时，按职责拆分。这条是指导，不进 `check`。
+
+## 代码约束
+
 - Rust 禁用 `napi-rs`。业务代码优先使用 `String`、`Arc` 和 `.clone()`，避免复杂生命周期。模型或 Agent 厂商名只允许出现在 executor 适配器中。
-- 所有 `runs` 状态转移都走 `apps/api` 的 `transitionRun()`，用 `WHERE status = :from` 条件更新。修改任意 Runner WS 消息时同步更新 `packages/protocol/fixtures/ws-messages.json`，并确保 TS（Zod）校验和 Rust（serde）双向测试通过。
-- 按 [PLAN.md §3.4](PLAN.md#34-本机安全边界与合并规则) 执行本机操作。`run.start` 禁止携带命令、环境变量或路径，服务端下发消息禁止新增可执行字段。检查配置必须从 `base_sha` 读取 `.kipivo.toml`。`local_path` 只能由 runner 解析本机配置，并在执行前校验目录和 Git remote。Worktree 放在 `~/.kipivo/worktrees/`。为 run 和检查分别设置超时，超时终止整个进程组，并截断输出。Executor 环境变量遵循白名单，禁止传入 `runner_token`。
-- `bun run check` 是本地和 CI 的质量门禁，只能增强。提交前确保全量检查通过。
+- 所有 `runs` 状态转移都走 `apps/api` 的 `transitionRun()`，用 `WHERE status = :from` 条件更新。
+- 修改任意 Runner WS 消息时，同步更新 `packages/protocol/fixtures/ws-messages.json`，并确保 TS（Zod）校验和 Rust（serde）双向测试通过。
+- 控制面的周期任务不得随连接数线性增长。指令下发按需唤醒；全局维护任务低频运行，同一时间只在一个实例上执行。`runner-gateway.ts` 现有的每秒全量 sweep 是待修复的例外，禁止沿用这种写法。
+
+## 本机安全边界
+
+完整规则见 [ARCHITECTURE.md](ARCHITECTURE.md#本机安全边界与合并)。
+
+- `run.start` 只允许协议表所列字段，禁止携带命令、环境变量或路径。服务端下发的消息禁止新增可执行字段。
+- 检查配置必须从 `base_sha` 读取 `.kipivo.toml`。
+- `local_path` 只能由 runner 解析本机配置，并在执行前校验目录存在、Git remote 与 `projects.repo_url` 一致。
+- Worktree 放在 `~/.kipivo/worktrees/`。
+- 为 run 和单项检查分别设置超时，超时终止整个进程组，并截断输出。
+- Executor 环境变量遵循白名单，禁止传入 `runner_token`。
