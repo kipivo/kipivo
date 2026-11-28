@@ -78,7 +78,7 @@ export function createRun(
 
 type RunAction =
   | { type: "cancel" }
-  | { type: "approve"; head_sha: string; confirmTruncated?: boolean }
+  | { type: "approve"; headSha: string; confirmTruncated?: boolean }
   | { type: "reject"; feedback: string }
   | { type: "retry" };
 
@@ -106,7 +106,7 @@ export function actOnRun(db: Db, userId: string, runId: string, action: RunActio
           : "rejected";
     if (!canTransition(run.status, to)) conflict("invalid_run_transition");
     if (action.type === "approve") {
-      if (run.headSha !== action.head_sha) conflict("stale_head");
+      if (run.headSha !== action.headSha) conflict("stale_head");
       const [diff] = await tx
         .select({ truncated: artifacts.truncated })
         .from(artifacts)

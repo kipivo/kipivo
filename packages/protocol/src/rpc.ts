@@ -40,6 +40,15 @@ const projectFields = z.object({
 });
 const project = projectFields.extend({ id, workspaceId: id });
 const binding = z.object({ runnerId: id, projectId: id, localPath: z.string().min(1).max(4096) });
+const bindingLinkInput = z.union([
+  z.strictObject({ projectId: id, localPath: binding.shape.localPath }),
+  z.strictObject({
+    repoUrl: projectFields.shape.repoUrl,
+    defaultBranch: projectFields.shape.defaultBranch,
+    name: label.optional(),
+    localPath: binding.shape.localPath,
+  }),
+]);
 const runner = z.object({
   id,
   workspaceId: id,
@@ -91,7 +100,7 @@ export const contract = {
   },
   binding: {
     list: rpc.input(projectId).output(z.array(binding)),
-    link: rpc.input(projectId.extend({ localPath: binding.shape.localPath })).output(binding),
+    link: rpc.input(bindingLinkInput).output(binding.extend({ project })),
   },
   tasks: {
     list: rpc.input(projectId).output(z.array(task)),
@@ -105,7 +114,7 @@ export const contract = {
       .output(run),
     cancel: rpc.input(runId).output(run),
     approve: rpc
-      .input(runId.extend({ head_sha: sha, confirmTruncated: z.boolean().optional() }))
+      .input(runId.extend({ headSha: sha, confirmTruncated: z.boolean().optional() }))
       .output(run),
     reject: rpc.input(runId.extend({ feedback: prompt })).output(run),
     retry: rpc.input(runId).output(run),

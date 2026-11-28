@@ -89,6 +89,70 @@ test("blocks cross-workspace RPC and SSE and reserves binding writes for the own
   expect((await fetch(new URL("/ws/runner", app.url))).status).toBe(401);
 });
 
+test("runner tokens link by repository within their workspace and preserve existing project metadata", async () => {
+  const owner = await scenario(app.url);
+  const other = await scenario(app.url);
+  const second = await owner.client.runners.register({
+    workspaceId: owner.workspace.id,
+    name: "second machine",
+  });
+  const secondDevice = rpc(app.url, { authorization: `Bearer ${second.runnerToken}` });
+  const input = { repoUrl: "git@example.org:team/new-repo.git", defaultBranch: "main" };
+  const [firstLink, secondLink] = await Promise.all([
+    owner.device.binding.link({ ...input, localPath: "/local/first" }),
+    secondDevice.binding.link({ ...input, localPath: "/local/second" }),
+  ]);
+  expect(firstLink).toMatchObject({
+    runnerId: owner.registration.runnerId,
+    projectId: firstLink.project.id,
+    localPath: "/local/first",
+    project: { ...input, workspaceId: owner.workspace.id, name: "new-repo" },
+  });
+  expect(secondLink).toEqual({
+    runnerId: second.runnerId,
+    projectId: firstLink.project.id,
+    localPath: "/local/second",
+    project: firstLink.project,
+  });
+  const relink = await owner.device.binding.link({
+    ...input,
+    defaultBranch: "develop",
+    name: "Replacement",
+    localPath: "/local/updated",
+  });
+  expect(relink).toEqual({ ...firstLink, localPath: "/local/updated" });
+  expect(await owner.client.binding.list({ projectId: firstLink.projectId })).toContainEqual({
+    runnerId: owner.registration.runnerId,
+    projectId: firstLink.projectId,
+    localPath: "/local/updated",
+  });
+  const ownerProjects = await owner.client.projects.list({ workspaceId: owner.workspace.id });
+  expect(ownerProjects.filter((project) => project.repoUrl === input.repoUrl)).toEqual([
+    firstLink.project,
+  ]);
+
+  const existing = await owner.device.binding.link({
+    repoUrl: owner.project.repoUrl,
+    defaultBranch: "develop",
+    localPath: "/local/existing",
+  });
+  expect(existing.project).toEqual(owner.project);
+  const separate = await other.device.binding.link({
+    ...input,
+    name: "An independent project",
+    localPath: "/local/other",
+  });
+  expect(separate.projectId).not.toBe(firstLink.projectId);
+  expect(separate.project).toMatchObject({
+    ...input,
+    workspaceId: other.workspace.id,
+    name: "An independent project",
+  });
+  await expect(
+    owner.client.binding.link({ ...input, localPath: "/local/denied" }),
+  ).rejects.toMatchObject({ code: "UNAUTHORIZED" });
+});
+
 test("requires the reviewed SHA and explicit truncation confirmation, and replays an offline merge intent", async () => {
   const s = await scenario(app.url);
   const run = await s.create();
@@ -119,10 +183,10 @@ test("requires the reviewed SHA and explicit truncation confirmation, and replay
     expect(diff?.truncated).toBe(true);
     expect(Buffer.byteLength(diff?.content ?? "")).toBe(maxArtifactBytes - 1);
     await expect(
-      s.client.runs.approve({ runId: run.id, head_sha: oldSha, confirmTruncated: true }),
+      s.client.runs.approve({ runId: run.id, headSha: oldSha, confirmTruncated: true }),
     ).rejects.toMatchObject({ code: "STALE_HEAD", data: { code: "stale_head" } });
     await expect(
-      s.client.runs.approve({ runId: run.id, head_sha: approvedSha }),
+      s.client.runs.approve({ runId: run.id, headSha: approvedSha }),
     ).rejects.toMatchObject({ code: "TRUNCATED_DIFF_UNCONFIRMED" });
     runner.close();
     await s.online(false);
@@ -130,7 +194,7 @@ test("requires the reviewed SHA and explicit truncation confirmation, and replay
       (
         await s.client.runs.approve({
           runId: run.id,
-          head_sha: approvedSha,
+          headSha: approvedSha,
           confirmTruncated: true,
         })
       ).status,
@@ -143,7 +207,7 @@ test("requires the reviewed SHA and explicit truncation confirmation, and replay
     });
     runner.send("conflict", { run_id: run.id });
     expect((await s.waitStatus(run.id, "awaiting_review")).errorCode).toBe("checkout_dirty");
-    await s.client.runs.approve({ runId: run.id, head_sha: approvedSha, confirmTruncated: true });
+    await s.client.runs.approve({ runId: run.id, headSha: approvedSha, confirmTruncated: true });
     await runner.take("run.merge", run.id);
     runner.send("merged", { run_id: run.id });
     expect((await s.waitStatus(run.id, "merged")).mergedSha).toBe(
@@ -293,7 +357,7 @@ test("grace scan fails running, cancels cancelling, and returns merging to revie
     runner.send("finished", { run_id: merging.id });
     await s.waitStatus(merging.id, "awaiting_review");
     await s.client.runs.cancel({ runId: cancelling.id });
-    await s.client.runs.approve({ runId: merging.id, head_sha: approvedSha });
+    await s.client.runs.approve({ runId: merging.id, headSha: approvedSha });
     runner.close();
     expect((await s.waitStatus(running.id, "failed")).errorCode).toBe("runner_lost");
     expect((await s.waitStatus(cancelling.id, "cancelled")).errorCode).toBeNull();
