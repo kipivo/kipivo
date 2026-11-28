@@ -1,14 +1,16 @@
-/// Returns the runner crate's version.
+mod daemon;
+mod executor;
+mod git;
+mod job;
+mod process;
+mod spool;
+mod state;
+pub mod wire;
+
+pub use daemon::run_daemon;
+pub use git::{Repository, inspect_repository};
+pub use state::{Binding, Credentials, Home, api_url};
+
 pub const fn version() -> &'static str {
     env!("CARGO_PKG_VERSION")
-}
-
-#[cfg(test)]
-mod tests {
-    use super::version;
-
-    #[test]
-    fn reports_the_workspace_version() {
-        assert_eq!(version(), env!("CARGO_PKG_VERSION"));
-    }
 }
