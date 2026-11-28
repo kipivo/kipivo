@@ -13,7 +13,7 @@
 
 - 零 Node/Bun/DOM 专属 API 依赖，纯 TS + Zod + oRPC contract。
 - 核心内容：
-  - oRPC 契约与 Zod Schema：workspace、runner（`register` / `revoke`）、project、binding（`binding.link` 仅 runner token）、task、run（`create` / `cancel` / `approve(head_sha, confirmTruncated?)` / `reject(feedback)` / `retry`）、`listEvents(afterSeq)`
+  - oRPC 契约与 Zod Schema：workspace、runner（`register` / `revoke`）、project、binding（`binding.link` 仅 runner token）、task、run（`create` / `cancel` / `approve(headSha, confirmTruncated?)` / `reject(feedback)` / `retry`）、`listEvents(afterSeq)`
   - 错误码枚举（供后端返回、前端 `i18n` 映射；包含 `executor_failed` / `timeout` / `runner_lost` / `binding_invalid` / `merge_conflict` / `checkout_dirty` / `not_on_default_branch` / `protocol_incompatible` 等）
   - 完整 `runs` 状态枚举与合法转移表（`PLAN.md` §3.2），供后端校验与前端按钮可用性判断
   - Runner WS 协议类型（`protocol_version: 1`）：`hello` / `welcome` / `run.start` / `run.cancel` / `run.merge` / `run.accepted` / `events` / `ack` / `artifact` / `run.finished` / `run.cancelled` / `merge.succeeded` / `merge.conflict` / `ping` / `pong`
@@ -37,9 +37,9 @@
 - **核心 oRPC Procedures（`/rpc`）**：
   - 所有查询与变更强制校验 workspace 归属，防止跨空间越权。
   - `runners.register` / `runners.revoke`；在线状态从 Redis `runner:online:<id>` TTL 派生，`last_seen_at` 仅在连接/断开时写 DB。
-  - `binding.link` 仅接受 `runner_token`；用户侧对 `runner_project_bindings` 只读。
+  - `binding.link` 仅接受 `runner_token`，可在 runner 所属 workspace 按 `repoUrl` 匹配或创建项目，也可按 `projectId` 绑定。返回绑定和项目元数据。用户侧对 `runner_project_bindings` 只读。
   - `runs` 操作统一经过唯一的 `transitionRun()` 条件更新函数（`WHERE status = :from`）：
-    - `approve` 校验 `head_sha` 一致；若关联 Diff Artifact `truncated === true` 则必须显式传 `confirmTruncated: true`。
+    - `approve` 校验入参 `headSha` 与已保存的 SHA 一致。若关联 Diff Artifact `truncated === true` 则必须显式传 `confirmTruncated: true`。
     - `reject(feedback)` 在同一事务内将当前 run 置为 `rejected` 并创建 `parent_run_id = 本 run`、`feedback = 反馈` 的新 `queued` run。
   - `listEvents({ runId, afterSeq })` 游标增量查询。
 - **实时失效 SSE**：

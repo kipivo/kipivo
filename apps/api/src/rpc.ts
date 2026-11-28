@@ -24,6 +24,7 @@ import {
   tasks,
   workspaces,
 } from "./db/schema";
+import { findOrCreateProjectByRepo } from "./projects";
 import type { Realtime } from "./realtime";
 import { runnerIsOnline, type RunnerGateway } from "./runner-gateway";
 import { authenticateRunner, registerRunner } from "./runner-tokens";
@@ -145,23 +146,31 @@ export function createRpcHandler(db: Db, auth: Auth, realtime: Realtime, gateway
             .from(runnerTokens)
             .where(and(eq(runnerTokens.runnerId, runner.id), isNull(runnerTokens.revokedAt)));
           if (!token) throw new ORPCError("UNAUTHORIZED");
-          const [project] = await tx
-            .select({ id: projects.id })
-            .from(projects)
-            .where(
-              and(eq(projects.id, input.projectId), eq(projects.workspaceId, runner.workspaceId)),
-            );
+          const project =
+            "projectId" in input
+              ? (
+                  await tx
+                    .select()
+                    .from(projects)
+                    .where(
+                      and(
+                        eq(projects.id, input.projectId),
+                        eq(projects.workspaceId, runner.workspaceId),
+                      ),
+                    )
+                )[0]
+              : await findOrCreateProjectByRepo(tx, runner.workspaceId, input);
           if (!project) throw new ORPCError("NOT_FOUND");
           const [binding] = await tx
             .insert(bindings)
-            .values({ runnerId: runner.id, ...input })
+            .values({ runnerId: runner.id, projectId: project.id, localPath: input.localPath })
             .onConflictDoUpdate({
               target: [bindings.runnerId, bindings.projectId],
               set: { localPath: input.localPath },
             })
             .returning();
           if (!binding) throw new Error("Binding mutation did not return a row");
-          return binding;
+          return { ...binding, project };
         });
         await change(runner.workspaceId);
         return binding;
