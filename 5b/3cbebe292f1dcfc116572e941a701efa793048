@@ -1,0 +1,31 @@
+README.md
+  s_f923fd100f0481::t_98102f2005940d 38
+  s_f923fd100f0481::t_7ba2a74f955dc6 1-26,37
+  s_1335d690ee2e8f::t_288a1fbada2cc5 39-50,52-53
+  s_1335d690ee2e8f::t_63481e0eb9a139 51
+  s_f923fd100f0481::t_9535a5855ba499 27-36
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.6.24",
+  "base_commit_sha": "5b3cbebe292f1dcfc116572e941a701efa793048",
+  "prompts": {},
+  "sessions": {
+    "s_1335d690ee2e8f": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a22121-aa5c-7c72-a56a-6057f178bc36",
+        "model": "gpt-6.2-sol"
+      },
+      "human_author": "heixing <heixing@xiaohongshu.com>"
+    },
+    "s_f923fd100f0481": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a2211b-7569-71d3-a4f5-212dbe208842",
+        "model": "gpt-6.2-sol"
+      },
+      "human_author": "heixing <heixing@xiaohongshu.com>"
+    }
+  }
+}
