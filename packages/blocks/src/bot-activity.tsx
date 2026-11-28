@@ -3,6 +3,7 @@ import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import { ApprovalCard } from "./bot-approval-card";
 import { RunCard, RunInspector, inspectorLayout, type RunSelection } from "./bot-run";
+import { useMessages } from "./shared";
 import { useWorkbench } from "./workbench";
 import { workbenchPaths } from "./workbench-paths";
 
@@ -11,6 +12,7 @@ export function BotActivity({ workspaceId }: { workspaceId: string }) {
     client,
     navigation: { Link },
   } = useWorkbench();
+  const { t } = useMessages();
   const activity = useQuery(client.queries.botActivity(workspaceId));
   const bots = useQuery(client.queries.bots(workspaceId));
   const [selection, setSelection] = useState<RunSelection>();
@@ -20,23 +22,25 @@ export function BotActivity({ workspaceId }: { workspaceId: string }) {
       href={workbenchPaths.bot(workspaceId, botId)}
       className="w-fit text-xs font-medium wrap-anywhere text-primary underline-offset-3 hover:underline focus-visible:outline-2 focus-visible:outline-primary"
     >
-      {names.get(botId) ?? "Open conversation"}
+      {names.get(botId) ?? t("activity.openConversation")}
     </Link>
   );
 
   return (
     <section className="grid gap-4">
-      <h1 className="text-3xl font-semibold tracking-tight">Activity</h1>
+      <h1 className="text-3xl font-semibold tracking-tight">{t("activity.title")}</h1>
       {activity.isPending ? (
-        <Notice>Loading activity…</Notice>
+        <Notice>{t("activity.loading")}</Notice>
       ) : activity.isError ? (
-        <Notice retry={() => void activity.refetch()}>Could not load activity.</Notice>
+        <Notice retry={() => void activity.refetch()} retryLabel={t("common.tryAgain")}>
+          {t("activity.loadFailed")}
+        </Notice>
       ) : (
         <div className={selection ? inspectorLayout : "min-w-0"}>
           <div className="grid min-w-0 content-start gap-5">
             <section aria-labelledby="pending-bot-approvals" className="grid gap-2">
               <h2 id="pending-bot-approvals" className="text-lg font-semibold tracking-tight">
-                Pending approvals
+                {t("activity.pendingApprovals")}
               </h2>
               {activity.data.approvals.length > 0 ? (
                 <ul className="grid gap-3">
@@ -50,7 +54,7 @@ export function BotActivity({ workspaceId }: { workspaceId: string }) {
                           setSelection({
                             id,
                             botId: approval.botId,
-                            title: run?.title ?? "Run details",
+                            title: run?.title ?? t("bot.runDetails"),
                             trigger,
                           });
                         }}
@@ -59,12 +63,12 @@ export function BotActivity({ workspaceId }: { workspaceId: string }) {
                   ))}
                 </ul>
               ) : (
-                <Notice>No requests are waiting for approval.</Notice>
+                <Notice>{t("activity.noApprovals")}</Notice>
               )}
             </section>
             <section aria-labelledby="active-bot-runs" className="grid gap-2">
               <h2 id="active-bot-runs" className="text-lg font-semibold tracking-tight">
-                Active runs
+                {t("activity.activeRuns")}
               </h2>
               {activity.data.runs.length > 0 ? (
                 <ul className="grid gap-3">
@@ -81,7 +85,7 @@ export function BotActivity({ workspaceId }: { workspaceId: string }) {
                   ))}
                 </ul>
               ) : (
-                <Notice>No runs are in progress.</Notice>
+                <Notice>{t("activity.noRuns")}</Notice>
               )}
             </section>
           </div>

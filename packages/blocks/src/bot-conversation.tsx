@@ -143,19 +143,23 @@ export function BotConversation({ bot }: { bot: Bot }) {
         >
           <div className="mx-auto max-w-2xl">
             {latest.isError && (
-              <Notice retry={() => void latest.refetch()}>Could not load messages.</Notice>
+              <Notice retry={() => void latest.refetch()} retryLabel={t("common.tryAgain")}>
+                {t("bot.loadMessagesFailed")}
+              </Notice>
             )}
             {approvals.isError && (
-              <Notice retry={() => void approvals.refetch()}>Could not load approvals.</Notice>
+              <Notice retry={() => void approvals.refetch()} retryLabel={t("common.tryAgain")}>
+                {t("approval.loadFailed")}
+              </Notice>
             )}
             {latest.isPending && (
               <p role="status" className="text-sm text-muted-foreground">
-                Loading conversation…
+                {t("bot.loadingConversation")}
               </p>
             )}
             {latest.isSuccess && !messages.length && (
               <p className="py-8 text-center text-sm text-muted-foreground">
-                Send a message to start the conversation.
+                {t("bot.emptyMessages")}
               </p>
             )}
             {first && !noEarlier && (
@@ -170,7 +174,7 @@ export function BotConversation({ bot }: { bot: Bot }) {
                 </Button>
                 {older.isError && (
                   <p role="alert" className="text-sm text-danger">
-                    Could not load earlier messages.
+                    {t("bot.loadOlderFailed")}
                   </p>
                 )}
               </div>
@@ -265,18 +269,18 @@ export function BotConversation({ bot }: { bot: Bot }) {
                   if (scroller.current) scroller.current.scrollTop = scroller.current.scrollHeight;
                 }}
               >
-                Jump to latest
+                {t("bot.jumpToLatest")}
               </Button>
             )}
             <label htmlFor={composerId} className="sr-only">
-              Message {bot.name}
+              {t("bot.messageTo", { name: bot.name })}
             </label>
             <Textarea
               id={composerId}
               className="max-h-36 min-h-16"
               rows={2}
               maxLength={32_000}
-              placeholder={`Message ${bot.name}…`}
+              placeholder={t("bot.messageToPlaceholder", { name: bot.name })}
               required
               value={draft}
               onChange={(event) => setDraft(event.target.value)}
@@ -290,7 +294,7 @@ export function BotConversation({ bot }: { bot: Bot }) {
                     checked={dispatch}
                     onChange={(event) => setDispatch(event.target.checked)}
                   />
-                  Start a run
+                  {t("bot.startRun")}
                 </label>
               )}
               <Button

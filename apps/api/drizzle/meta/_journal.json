@@ -29,6 +29,13 @@
       "when": 1795883464724,
       "tag": "0003_m8_routines_memory_channels",
       "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1795884587333,
+      "tag": "0004_m7_push_locale",
+      "breakpoints": true
     }
   ]
 }

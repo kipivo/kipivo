@@ -13,6 +13,7 @@ import {
   maxArtifactBytes,
   memoryScope as memoryScopeSchema,
   type PushPlatform,
+  type PushLocale,
   routineMode as routineModeSchema,
   runStatus,
 } from "@kipivo/protocol";
@@ -391,11 +392,13 @@ export const pushTokens = pgTable(
       .notNull()
       .references(() => user.id, { onDelete: "cascade" }),
     platform: text("platform").$type<PushPlatform>().notNull(),
+    locale: text("locale").$type<PushLocale>().notNull().default("en"),
     token: text("token").notNull().unique(),
     createdAt: time("created_at").notNull().defaultNow(),
   },
   (table) => [
     index("push_tokens_user_idx").on(table.userId),
     check("push_tokens_platform", sql`${table.platform} in ('ios', 'android')`),
+    check("push_tokens_locale", sql`${table.locale} in ('en', 'zh')`),
   ],
 );

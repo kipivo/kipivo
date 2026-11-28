@@ -1,3 +1,4 @@
+import { createI18n, translate } from "@kipivo/i18n";
 import { runPushChannel, type approvalPushData, type RpcInput } from "@kipivo/protocol";
 import { and, eq } from "drizzle-orm";
 import { z } from "zod";
@@ -21,11 +22,11 @@ export type NotifyRun = (run: PushRun) => void;
 export async function registerPushToken(
   db: Db,
   userId: string,
-  { token, platform }: RpcInput["pushTokens"]["register"],
+  { token, platform, locale }: RpcInput["pushTokens"]["register"],
 ) {
-  await db.insert(pushTokens).values({ userId, token, platform }).onConflictDoUpdate({
+  await db.insert(pushTokens).values({ userId, token, platform, locale }).onConflictDoUpdate({
     target: pushTokens.token,
-    set: { userId, platform },
+    set: { userId, platform, locale },
   });
 }
 
@@ -43,7 +44,7 @@ interface PushOptions {
   ) => void;
 }
 
-type Device = Pick<typeof pushTokens.$inferSelect, "id" | "userId" | "token">;
+type Device = Pick<typeof pushTokens.$inferSelect, "id" | "userId" | "token" | "locale">;
 export type PushApproval = Omit<z.infer<typeof approvalPushData>, "type">;
 export type NotifyApproval = (approval: PushApproval) => void;
 
@@ -51,7 +52,7 @@ function createExpoPush(db: Db, options: PushOptions) {
   const send = options.fetch ?? fetch;
   return async (
     devices: Device[],
-    body: string,
+    body: string | ((locale: Device["locale"]) => string),
     data: Record<string, string>,
     failure: (code: string | number) => void,
   ) => {
@@ -67,10 +68,10 @@ function createExpoPush(db: Db, options: PushOptions) {
           },
           signal: AbortSignal.timeout(5_000),
           body: JSON.stringify(
-            batch.map(({ token }) => ({
+            batch.map(({ token, locale }) => ({
               to: token,
               title: "Kipivo",
-              body,
+              body: typeof body === "function" ? body(locale) : body,
               sound: "default",
               channelId: runPushChannel,
               data,
@@ -107,7 +108,13 @@ function createExpoPush(db: Db, options: PushOptions) {
   };
 }
 
-const deviceFields = { id: pushTokens.id, userId: pushTokens.userId, token: pushTokens.token };
+const deviceFields = {
+  id: pushTokens.id,
+  userId: pushTokens.userId,
+  token: pushTokens.token,
+  locale: pushTokens.locale,
+};
+const approvalMessages = { en: createI18n("en"), zh: createI18n("zh") };
 
 export function createRunPush(db: Db, options: PushOptions = {}) {
   const push = createExpoPush(db, options);
@@ -146,7 +153,7 @@ export function createApprovalPush(db: Db, options: PushOptions = {}) {
         .where(eq(workspaces.id, approval.workspaceId));
       await push(
         devices,
-        "A Bot is waiting for your approval.",
+        (locale) => translate(approvalMessages[locale], "approval.notificationBody"),
         { type: "approval.requested", ...approval },
         failure,
       );

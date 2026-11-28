@@ -49,7 +49,7 @@ async function provision(url: URL) {
 }
 
 test("negotiated permissions reject unassigned runs, persist pending requests once, and replay scoped decisions", async () => {
-  const pushes: { to: string; data: Record<string, string> }[] = [];
+  const pushes: { to: string; body: string; data: Record<string, string> }[] = [];
   const app = await harness({
     push: {
       fetch: async (_url, options) => {
@@ -66,7 +66,9 @@ test("negotiated permissions reject unassigned runs, persist pending requests on
   const outsider = new FixtureRunner(peer.url, other.headers);
   try {
     const token = "ExpoPushToken[approval-owner]";
-    await s.client.pushTokens.register({ token, platform: "ios" });
+    await s.client.pushTokens.register({ token, platform: "ios", locale: "zh" });
+    const english = "ExpoPushToken[approval-owner-en]";
+    await s.client.pushTokens.register({ token: english, platform: "android" });
     await other.client.pushTokens.register({
       token: "ExpoPushToken[approval-outsider]",
       platform: "ios",
@@ -116,17 +118,24 @@ test("negotiated permissions reject unassigned runs, persist pending requests on
       (items) => items.length > 0,
       "approval push",
     );
-    expect(pushes.map(({ to, data }) => ({ to, data }))).toEqual([
-      {
-        to: token,
-        data: {
-          type: "approval.requested",
-          workspaceId: s.workspace.id,
-          approvalId: pending.id,
-          botId: s.bot.id,
+    expect(pushes.find(({ to }) => to === token)?.body).toBe("有一个 Bot 正在等待你的审批。");
+    expect(pushes.find(({ to }) => to === english)?.body).toBe(
+      "A Bot is waiting for your approval.",
+    );
+    expect(pushes.map(({ to, data }) => ({ to, data }))).toEqual(
+      expect.arrayContaining([
+        {
+          to: token,
+          data: {
+            type: "approval.requested",
+            workspaceId: s.workspace.id,
+            approvalId: pending.id,
+            botId: s.bot.id,
+          },
         },
-      },
-    ]);
+      ]),
+    );
+    expect(pushes).toHaveLength(2);
     expect(await s.list()).toHaveLength(1);
     const client = rpc(peer.url, { cookie: s.cookie });
     await client.approvals.decide({ approvalId: pending.id, decision: "approve" });
@@ -157,7 +166,7 @@ test("negotiated permissions reject unassigned runs, persist pending requests on
     runner.send("approvalRequest", permission);
     expect(await runner.take("run.approval_decision", runId)).toMatchObject({ decision: "reject" });
     expect(await s.list()).toHaveLength(1);
-    expect(pushes).toHaveLength(1);
+    expect(pushes).toHaveLength(2);
   } finally {
     await app.close();
     runner.close();

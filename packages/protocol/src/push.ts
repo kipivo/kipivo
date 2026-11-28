@@ -1,6 +1,8 @@
 import { z } from "zod";
 import { id } from "./run";
 
+export const pushLocale = z.enum(["en", "zh"]);
+export type PushLocale = z.infer<typeof pushLocale>;
 export const pushPlatform = z.enum(["ios", "android"]);
 export type PushPlatform = z.infer<typeof pushPlatform>;
 export const expoPushToken = z

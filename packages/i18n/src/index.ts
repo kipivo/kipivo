@@ -1,5 +1,5 @@
 import { errorCode, type ErrorCode } from "@kipivo/protocol";
-import { setupI18n, type I18n } from "@lingui/core";
+import { setupI18n, type I18n, type MessageDescriptor } from "@lingui/core";
 import { messages as en, type MessageKey } from "./locales/en/messages";
 import { messages as zh } from "./locales/zh/messages";
 
@@ -12,8 +12,13 @@ export function createI18n(locale: Locale = sourceLocale) {
   return setupI18n({ locale, messages: { en, zh: { ...en, ...zh } } });
 }
 
-export function translate(i18n: I18n, key: MessageKey) {
-  return i18n._({ id: key, message: en[key] });
+export function localeForLanguageTag(languageTag?: string): Locale {
+  return languageTag?.toLowerCase().split("-")[0] === "zh" ? "zh" : sourceLocale;
+}
+
+export function translate(i18n: I18n, key: MessageKey, values?: MessageDescriptor["values"]) {
+  const source = en[key];
+  return i18n._({ id: key, message: typeof source === "string" ? source : undefined, values });
 }
 
 export function errorMessage(i18n: I18n, code: ErrorCode) {

@@ -16,7 +16,7 @@ export function CreateBot({ workspaceId }: { workspaceId: string }) {
   const [open, setOpen] = useState(false);
   const trigger = useRef<HTMLButtonElement>(null);
   const formId = useId();
-  const { i18n } = useMessages();
+  const { i18n, t } = useMessages();
   const toast = useToast();
   const cache = useQueryClient();
   const projects = useQuery({ ...client.queries.projects(workspaceId), enabled: open });
@@ -33,7 +33,7 @@ export function CreateBot({ workspaceId }: { workspaceId: string }) {
         bot,
       ]);
       void cache.invalidateQueries({ queryKey: keys.workspace(workspaceId) });
-      toast({ title: "Bot created" });
+      toast({ title: t("bot.created") });
       setOpen(false);
       void navigate(workbenchPaths.bot(workspaceId, bot.id));
     },
@@ -49,10 +49,10 @@ export function CreateBot({ workspaceId }: { workspaceId: string }) {
           setOpen(true);
         }}
       >
-        New bot
+        {t("bot.new")}
       </Button>
       <Dialog
-        title="New bot"
+        title={t("bot.new")}
         open={open}
         onOpenChange={(next) => {
           if (!create.isPending) setOpen(next);
@@ -80,15 +80,15 @@ export function CreateBot({ workspaceId }: { workspaceId: string }) {
           }}
         >
           <label className="grid gap-1 text-sm font-medium">
-            Name
+            {t("bot.name")}
             <Input name="name" maxLength={botFields.shape.name.maxLength ?? undefined} required />
           </label>
           <label className="grid gap-1 text-sm font-medium">
-            Instructions
+            {t("bot.instructions")}
             <Textarea name="rolePrompt" maxLength={32_000} required />
           </label>
           <label className="grid gap-1 text-sm font-medium">
-            Executor
+            {t("command.executor")}
             <Input name="defaultExecutor" list={`${formId}-executors`} maxLength={80} required />
           </label>
           <datalist id={`${formId}-executors`}>
@@ -97,12 +97,12 @@ export function CreateBot({ workspaceId }: { workspaceId: string }) {
             ))}
           </datalist>
           <label className="grid gap-1 text-sm font-medium">
-            Default project
+            {t("bot.defaultProject")}
             <select
               name="project"
               className="min-h-10 rounded-control border border-line bg-panel px-3 text-sm focus-visible:outline-2 focus-visible:outline-primary"
             >
-              <option value="">No default project</option>
+              <option value="">{t("bot.noDefaultProject")}</option>
               {projects.data?.map((project) => (
                 <option key={project.id} value={project.id}>
                   {project.name}
@@ -117,10 +117,10 @@ export function CreateBot({ workspaceId }: { workspaceId: string }) {
           )}
           <div className="flex justify-end gap-2">
             <Button onClick={() => setOpen(false)} disabled={create.isPending}>
-              Cancel
+              {t("approval.cancel")}
             </Button>
             <Button type="submit" variant="primary" disabled={create.isPending}>
-              Create bot
+              {t("bot.create")}
             </Button>
           </div>
         </form>

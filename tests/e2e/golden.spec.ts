@@ -189,3 +189,68 @@ test("continues the Bot conversation while a background run and an approval are 
     await writeFile(gate, "release");
   }
 });
+
+test.describe("Simplified Chinese Bot workbench", () => {
+  test.use({ locale: "zh-CN" });
+
+  test("creates a Bot, shows pending work in Activity, and approves the mock run", async ({
+    page,
+  }) => {
+    await rm(gate, { force: true });
+    try {
+      await login(page);
+      await page.getByRole("link", { name: "机器人", exact: true }).click();
+      await page.getByRole("button", { name: "新建机器人" }).click();
+      const create = page.getByRole("dialog", { name: "新建机器人" });
+      const name = "代码审查助手";
+      await create.getByLabel("名称", { exact: true }).fill(name);
+      await create.getByLabel("指令", { exact: true }).fill("准备一个小改动供我审核。");
+      await create.getByLabel("执行器", { exact: true }).fill("mock");
+      await create
+        .getByRole("combobox", { name: "默认项目", exact: true })
+        .selectOption({ label: "golden-repo" });
+      await create.getByRole("button", { name: "创建机器人", exact: true }).click();
+      await expect(page).toHaveURL(/\/bots\/[\da-f-]{36}$/);
+      await expect(page.getByText("已创建机器人", { exact: true })).toBeVisible();
+
+      const prompt = "写入中文审查结果。";
+      const composer = page.getByRole("textbox", { name: `给 ${name} 发消息`, exact: true });
+      const send = page.getByRole("button", { name: "发送", exact: true });
+      const dispatchRun = page.getByRole("checkbox", { name: "启动后台运行" });
+      await expect(composer).toHaveAttribute("placeholder", `给 ${name} 发消息…`);
+      await dispatchRun.check();
+      await composer.fill(prompt);
+      await send.click();
+      const run = page.getByRole("button", { name: /运行详情/ }).first();
+      await expect(run.getByText("运行中", { exact: true })).toBeVisible();
+
+      await page.getByRole("link", { name: "动态", exact: true }).click();
+      await expect(page.getByRole("heading", { name: "动态", exact: true })).toBeVisible();
+      await expect(page.getByRole("heading", { name: "进行中的运行" })).toBeVisible();
+      await expect(page.getByText("没有待审批的请求。")).toBeVisible();
+      await writeFile(gate, "release");
+
+      const activityApproval = page.getByRole("article", { name: "合并变更" });
+      await expect(activityApproval.getByText("待审批", { exact: true })).toBeVisible();
+      const pending = page.getByRole("region", { name: "待审批" });
+      await pending.getByRole("link", { name, exact: true }).click();
+      const approval = page.getByRole("article", { name: "合并变更" });
+      await expect(approval.getByText("待审批", { exact: true })).toBeVisible();
+      await dispatchRun.uncheck();
+      await composer.fill("等待审批时可以继续发消息。");
+      await send.click();
+      await expect(page.getByText("等待审批时可以继续发消息。", { exact: true })).toBeVisible();
+      await approval.getByRole("button", { name: "批准", exact: true }).click();
+      await expect(approval.getByText("已批准", { exact: true })).toBeVisible();
+      await expect(run.getByText("已合并", { exact: true })).toBeVisible();
+      expect(
+        execFileSync("git", ["show", "main:kipivo-result.txt"], {
+          cwd: join(fixture, "repo"),
+          encoding: "utf8",
+        }),
+      ).toContain(prompt);
+    } finally {
+      await writeFile(gate, "release");
+    }
+  });
+});

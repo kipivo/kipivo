@@ -218,7 +218,7 @@ function Conversation({
               ) : undefined
             }
           />
-          <BotComposer canDispatch={canDispatch} send={queueMessage} />
+          <BotComposer botName={botName} canDispatch={canDispatch} send={queueMessage} />
         </SafeAreaView>
       </KeyboardAvoidingView>
     </View>
@@ -250,7 +250,9 @@ function MessageRow({ message, botName }: { message: BotMessage; botName: string
       <Body tone="muted">
         {sent ? t("bot.you") : message.role === "assistant" ? botName : t("bot.system")}
       </Body>
-      {!!message.content && <Body>{message.content}</Body>}
+      {message.content || message.kind === "approval_card" ? (
+        <Body>{message.content || t("approval.unavailable")}</Body>
+      ) : null}
     </View>
   );
 }

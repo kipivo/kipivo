@@ -6,7 +6,10 @@ import { useRef, useState, type ReactNode } from "react";
 
 export function useMessages() {
   const { i18n } = useLingui();
-  return { i18n, t: (key: MessageKey) => translate(i18n, key) };
+  return {
+    i18n,
+    t: (key: MessageKey, values?: Parameters<typeof translate>[2]) => translate(i18n, key, values),
+  };
 }
 
 export function useAction() {

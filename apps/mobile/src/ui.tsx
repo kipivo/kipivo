@@ -16,7 +16,8 @@ import { useTheme } from "./theme";
 
 export function useCopy() {
   const { i18n } = useLingui();
-  return (key: MessageKey) => translate(i18n, key);
+  return (key: MessageKey, values?: Parameters<typeof translate>[2]) =>
+    translate(i18n, key, values);
 }
 
 export function Screen({

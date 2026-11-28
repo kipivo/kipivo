@@ -20,7 +20,7 @@ import {
   skill,
   skillFields,
 } from "./bot-settings";
-import { expoPushToken, pushPlatform } from "./push";
+import { expoPushToken, pushLocale, pushPlatform } from "./push";
 import {
   artifactKind,
   capabilities,
@@ -202,7 +202,11 @@ export const contract = {
     listArtifacts: rpc.input(runId).output(z.array(artifact)),
   },
   pushTokens: {
-    register: rpc.input(z.object({ platform: pushPlatform, token: expoPushToken })).output(empty),
+    register: rpc
+      .input(
+        z.object({ platform: pushPlatform, token: expoPushToken, locale: pushLocale.optional() }),
+      )
+      .output(empty),
     unregister: rpc.input(z.object({ token: expoPushToken })).output(empty),
   },
   listEvents: rpc.input(runId.extend({ afterSeq: eventCursor })).output(z.array(runEvent)),

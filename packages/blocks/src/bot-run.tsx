@@ -57,6 +57,7 @@ export function RunInspector({
   onClose: () => void;
 }) {
   const { client, onForeground } = useWorkbench();
+  const { t } = useMessages();
   const cache = useQueryClient();
   const run = useQuery(client.queries.run(workspaceId, selection.id));
   const events = useQuery(client.queries.events(workspaceId, selection.id));
@@ -126,12 +127,14 @@ export function RunInspector({
           {selection.title}
         </h2>
         <Button ref={closeRef} size="sm" variant="ghost" onClick={dismiss}>
-          Close run details
+          {t("bot.closeRunDetails")}
         </Button>
       </header>
       <div className="grid min-h-0 flex-1 content-start gap-3 overflow-y-auto overscroll-contain p-3 sm:p-4">
         {run.isError || events.isError || artifacts.isError ? (
-          <Notice retry={refresh}>Could not load run details.</Notice>
+          <Notice retry={refresh} retryLabel={t("common.tryAgain")}>
+            {t("bot.loadRunFailed")}
+          </Notice>
         ) : (
           <>
             {visibleApprovals.map((approval) => (

@@ -2,6 +2,7 @@ import type { KipivoRpc } from "@kipivo/client";
 import { expoPushToken, runPushChannel } from "@kipivo/protocol";
 import Constants from "expo-constants";
 import * as Device from "expo-device";
+import { getLocales } from "expo-localization";
 import * as Notifications from "expo-notifications";
 import * as SecureStore from "expo-secure-store";
 import { useEffect, useRef } from "react";
@@ -43,7 +44,8 @@ export async function enablePush(rpc: KipivoRpc) {
   const previous = await SecureStore.getItemAsync(tokenKey);
   if (previous && previous !== token) await rpc.pushTokens.unregister({ token: previous });
   await SecureStore.setItemAsync(tokenKey, token);
-  await rpc.pushTokens.register({ token, platform });
+  const locale = getLocales()[0]?.languageCode === "zh" ? "zh" : "en";
+  await rpc.pushTokens.register({ token, platform, locale });
   return "enabled";
 }
 

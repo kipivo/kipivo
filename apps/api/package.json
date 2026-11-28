@@ -12,6 +12,7 @@
   },
   "dependencies": {
     "@better-auth/expo": "catalog:",
+    "@kipivo/i18n": "workspace:*",
     "@kipivo/protocol": "workspace:*",
     "@orpc/server": "catalog:",
     "better-auth": "catalog:",

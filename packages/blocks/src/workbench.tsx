@@ -1,6 +1,6 @@
 import type { ClientOptions } from "@kipivo/client";
 import { keys, useKipivoClient, useRealtime, type KipivoClient } from "@kipivo/client/react";
-import { createI18n } from "@kipivo/i18n";
+import { createI18n, localeForLanguageTag } from "@kipivo/i18n";
 import type { RpcOutput } from "@kipivo/protocol";
 import { Button, ToastProvider, TooltipProvider } from "@kipivo/ui";
 import { I18nProvider } from "@lingui/react";
@@ -12,7 +12,14 @@ import {
   useQuery,
   useQueryClient,
 } from "@tanstack/react-query";
-import { createContext, useContext, useState, type ComponentType, type ReactNode } from "react";
+import {
+  createContext,
+  useContext,
+  useEffect,
+  useState,
+  type ComponentType,
+  type ReactNode,
+} from "react";
 import { AgentTimeline } from "./agent-timeline";
 import { CommandBar, type DispatchInput, type DispatchProject } from "./command-bar";
 import { DiffReviewPane } from "./diff-review-pane";
@@ -63,6 +70,11 @@ export function WorkbenchProvider({
       }),
   );
   const [i18n] = useState(() => createI18n());
+  useEffect(() => {
+    // Match server rendering on the first paint, then use the host’s language.
+    const locale = localeForLanguageTag(navigator.language);
+    if (locale !== i18n.locale) i18n.activate(locale);
+  }, [i18n]);
   return (
     <QueryClientProvider client={queryClient}>
       <I18nProvider i18n={i18n}>
@@ -186,6 +198,7 @@ export function Workspace({ workspaceId, children }: { workspaceId: string; chil
     navigation: { Link, navigate },
   } = useWorkbench();
   useRealtime(client, { workspaceId, onForeground });
+  const { t } = useMessages();
   return (
     <>
       <nav aria-label="Workspace" className="mb-6 flex flex-wrap gap-1 border-b border-line pb-3">
@@ -193,10 +206,10 @@ export function Workspace({ workspaceId, children }: { workspaceId: string; chil
           Projects
         </Link>
         <Link href={workbenchPaths.bots(workspaceId)} className={nav}>
-          Bots
+          {t("bot.title")}
         </Link>
         <Link href={workbenchPaths.activity(workspaceId)} className={nav}>
-          Activity
+          {t("activity.title")}
         </Link>
         <Link href={workbenchPaths.runners(workspaceId)} className={nav}>
           Runners

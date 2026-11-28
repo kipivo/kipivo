@@ -14,9 +14,11 @@ export type OutboxMessage = {
 };
 
 export function BotComposer({
+  botName,
   canDispatch,
   send,
 }: {
+  botName: string;
   canDispatch: boolean;
   send: (content: string, dispatch: boolean) => void;
 }) {
@@ -36,8 +38,8 @@ export function BotComposer({
     <View style={[styles.composer, { backgroundColor: theme.panel, borderColor: theme.line }]}>
       <View style={styles.inner}>
         <TextInput
-          accessibilityLabel={t("bot.messagePlaceholder")}
-          placeholder={t("bot.messagePlaceholder")}
+          accessibilityLabel={t("bot.messageTo", { name: botName })}
+          placeholder={t("bot.messageToPlaceholder", { name: botName })}
           placeholderTextColor={theme.muted}
           selectionColor={theme.accent}
           multiline
