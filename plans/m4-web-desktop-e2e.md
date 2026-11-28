@@ -10,6 +10,7 @@
 ## 2. 交付清单
 
 ### 2.1 `apps/web`
+
 - React + Vite + TanStack Router。
 - 极简落地/登录页（GitHub OAuth；非生产环境提供 Dev Login 入口）。
 - 浏览器 `HostProvider` 实现（注入浏览器 `fetch`、Cookie 鉴权、窗口 `visibilitychange` 回前台刷新回调）。
@@ -17,6 +18,7 @@
 - 确保 `apps/web` 构建产物零 `apps/ladle` / Story CSS 污染。
 
 ### 2.2 `tests/e2e`（Playwright 黄金主链路）
+
 - 使用 **Dev Login + 真实 `kipivod` + `MockExecutor`**（不另写 TS 假 runner，确保覆盖真实 Rust↔TS 协议与 Git Worktree 流程）。
 - 实现 3 条高稳定性黄金用例并接入 `.github/workflows/ci.yml`：
   1. 登录 → 进入工作台 → 看到在线 runner 与绑定项目。
@@ -24,12 +26,14 @@
   3. 查看 Diff 与自动检查结果 → 带反馈打回 → 第二轮子 run 完成 → 批准 → `squash` 合并完成并进入 `merged`。
 
 ### 2.3 `apps/api` 增量（Desktop 登录与 CORS）
+
 - 实现 Desktop PKCE Deep Link 登录端点（`PLAN.md` §3.3）：
   - 接收 `code_challenge` + `state`，Web 登录完成后生成绑定 challenge 的一次性 code（≤60s、单次有效，存 `verifications`），跳转 `kipivo://auth/callback?code=…&state=…`。
   - 提供 code + `code_verifier` 换取 bearer session 的接口。
 - CORS 配置放行 Tauri origin（开发与生产 origin）。
 
 ### 2.4 `apps/desktop`（Tauri 2 薄壳）
+
 - 独立 `apps/desktop/src-tauri/Cargo.toml`（被根 `Cargo.toml` 排除，不维护独立业务 SQLite）。
 - 原生壳能力：
   - Overlay Titlebar、系统托盘（显示 `kipivod` 状态）、全局快捷键。

@@ -10,6 +10,7 @@
 ## 2. 交付清单
 
 ### 2.1 `packages/protocol`
+
 - 零 Node/Bun/DOM 专属 API 依赖，纯 TS + Zod + oRPC contract。
 - 核心内容：
   - oRPC 契约与 Zod Schema：workspace、runner（`register` / `revoke`）、project、binding（`binding.link` 仅 runner token）、task、run（`create` / `cancel` / `approve(head_sha, confirmTruncated?)` / `reject(feedback)` / `retry`）、`listEvents(afterSeq)`
@@ -20,6 +21,7 @@
   - 跨语言契约样例：`packages/protocol/fixtures/ws-messages.json`（覆盖全部 WS 消息类型）+ `bun test` Zod 校验单测
 
 ### 2.2 `apps/api`
+
 - DB/Auth/Redis 代码全部内聚在 `apps/api/src/`，不拆微包。
 - **PostgreSQL + Drizzle ORM**：
   - 应用层生成 UUIDv7（`Bun.randomUUIDv7()`），Better Auth ID 生成配置同步使用 UUIDv7。
