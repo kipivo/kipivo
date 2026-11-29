@@ -22,7 +22,9 @@ COPY --from=build /app/packages/i18n/generated /app/packages/i18n/generated
 COPY --from=build /app/apps/api/src /app/apps/api/src
 COPY --from=build /app/apps/api/drizzle /app/apps/api/drizzle
 COPY --from=build /app/apps/api/dist /app/apps/api/dist
-RUN mkdir /data && chown bun:bun /data
-USER bun
+COPY --chmod=755 apps/api/docker-entrypoint.sh /usr/local/bin/kipivo-api-entrypoint
+RUN apk add --no-cache su-exec && mkdir /data \
+  && kipivo-api-entrypoint sh -ec 'test "$(id -u)" -ne 0 && test -w /data'
+ENTRYPOINT ["kipivo-api-entrypoint"]
 EXPOSE 3000
 CMD ["bun", "apps/api/dist/index.js"]
