@@ -333,10 +333,12 @@ kipivo/
 - [M17：GitHub PR 交付、隐藏 Git Ref Checkpoint 回滚与非阻塞 Subagents](plans/m17-pr-checkpoints-subagents.md)
 - [M18：事件驱动 Webhooks 与反向 MCP Server（OAuth 2.1）](plans/m18-webhooks-mcp-server.md)
 - [M19：Mobile 语音派活、独立文件库 (`/files`) 与多 IM 渠道矩阵](plans/m19-voice-files-im-matrix.md)
-- [M20：多人团队 Workspace / RBAC、企业级认证与 Prometheus 指标](plans/m20-team-rbac-enterprise-auth.md)
+- [M20：多人团队 Workspace / RBAC、分级/智能审批、外部密钥与 Prometheus 指标](plans/m20-team-rbac-enterprise-auth.md)
 - [M21：弹性云端 Sandbox、订阅套餐与精细化 Token / 资源计费引擎](plans/m21-cloud-sandbox-billing.md)
 - [M22：内部运维台、账号治理与全维度用量监控大盘](plans/m22-ops-console-usage-monitoring.md)
-- [M23：日常生产力收口（全局搜索、站内通知中心、Bot 模板、原始日志与数据导出）](plans/m23-search-inbox-templates-export.md)
+- [M23：日常生产力收口（全文搜索、通知中心、Routines 进阶、快捷指令、原始日志耗时与备份导出）](plans/m23-search-inbox-templates-export.md)
+- [M24：Proof-of-Work 深化、多 Bot 群聊协作与可分享交付（行级批注、AI 解冲突、视觉预览、Pages 与 Guest Links）](plans/m24-pow-bot-loop.md)
+- [M25：端侧原生亮点、异构多仓调度与外部生态（悬浮派活、Share Sheet、进度通知、Runner 标签、多仓与 Issue 双向同步）](plans/m25-native-ecosystem.md)
 
 **当前优先级**：M0–M14 与统一邮箱密码 / 三端 Web PKCE 登录均已完成并部署至 Railway 生产环境。现已进入 **阶段三（线上实测、真机验收、体验加固与公开 Beta 发布）**，暂停新增大功能，按以下计划推进：
 
