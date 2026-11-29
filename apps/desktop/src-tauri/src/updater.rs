@@ -68,6 +68,17 @@ mod tests {
     use super::release_url;
 
     #[test]
+    fn bundled_updater_config_initializes_without_a_release_key() {
+        let config: serde_json::Value =
+            serde_json::from_str(include_str!("../tauri.conf.json")).unwrap();
+        // Tauri deserializes this block even when no release variables are set.
+        let updater: tauri_plugin_updater::Config =
+            serde_json::from_value(config["plugins"]["updater"].clone()).unwrap();
+        assert!(updater.endpoints.is_empty());
+        assert!(!updater.dangerous_insecure_transport_protocol);
+    }
+
+    #[test]
     fn updater_rejects_http_and_credentials() {
         assert!(release_url("http://localhost/latest.json").is_err());
         assert!(release_url("https://user:secret@updates.example/latest.json").is_err());

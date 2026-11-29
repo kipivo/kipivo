@@ -2384,6 +2384,7 @@ dependencies = [
  "kipivo-runner",
  "open",
  "reqwest 0.13.5",
+ "rustls",
  "security-framework",
  "serde",
  "serde_json",

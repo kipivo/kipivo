@@ -29,7 +29,13 @@ struct Registration {
     runner_token: String,
 }
 
+fn initialize_runner_tls() {
+    // Tauri plugins also enable ring. The Runner uses the same provider as reqwest 0.13.
+    let _ = rustls::crypto::aws_lc_rs::default_provider().install_default();
+}
+
 pub fn run() -> Result<()> {
+    initialize_runner_tls();
     let executor = if cfg!(debug_assertions) {
         std::env::var("KIPIVO_EXECUTOR").ok()
     } else {
@@ -123,4 +129,14 @@ pub async fn ensure_runner(
     ensure_running(&auth)
         .await
         .map_err(|error| error.to_string())
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn hosted_runner_initializes_rustls_with_both_tls_providers_enabled() {
+        super::initialize_runner_tls();
+        // The WebSocket transport asks rustls for the process default through this builder.
+        let _ = rustls::ClientConfig::builder();
+    }
 }

@@ -27,6 +27,9 @@ tokio = { version = "1", features = ["macros", "rt-multi-thread", "sync", "time"
 url = "2"
 tauri-plugin-updater = { version = "2", default-features = false, features = ["rustls-tls", "zip"] }
 
+[target.'cfg(unix)'.dependencies]
+rustls = { version = "0.23", default-features = false, features = ["aws_lc_rs"] }
+
 [target.'cfg(target_os = "macos")'.dependencies]
 security-framework = "3"
 

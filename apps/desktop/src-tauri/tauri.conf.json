@@ -27,5 +27,8 @@
     }
   },
   "bundle": { "active": true, "targets": "all", "icon": ["icons/icon.png"] },
-  "plugins": { "deep-link": { "desktop": { "schemes": ["kipivo"] } } }
+  "plugins": {
+    "deep-link": { "desktop": { "schemes": ["kipivo"] } },
+    "updater": { "pubkey": "" }
+  }
 }
