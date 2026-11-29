@@ -80,3 +80,55 @@ test("security audit records committed login, credentials, Runner and approval c
     await app.close();
   }
 });
+
+test("unhandled requests log their route and safe error summary without request or error secrets", async () => {
+  const logs: LogRecord[] = [];
+  const app = await harness({
+    log: (record) => logs.push(record),
+    storage: {
+      adapter: {
+        async put() {
+          throw new TypeError("https://user:fixture-error-secret@example.test/private");
+        },
+        stream() {
+          throw new Error("Unexpected read");
+        },
+        async delete() {},
+      },
+    },
+  });
+  try {
+    const { cookie, workspace } = await login(app.url);
+    const response = await fetch(
+      new URL(`/api/files/${workspace.id}?secret=fixture-query-secret`, app.url),
+      {
+        method: "POST",
+        headers: { cookie, "Content-Type": "text/plain", "X-Kipivo-Filename": "example.txt" },
+        body: "fixture-body-secret",
+      },
+    );
+    expect(response.status).toBe(500);
+    expect(await response.json()).toEqual({ error: "INTERNAL_SERVER_ERROR" });
+    expect(logs).toContainEqual(
+      expect.objectContaining({
+        event: "request_failed",
+        request_id: response.headers.get("X-Request-Id"),
+        method: "POST",
+        path: "/api/files/:workspaceId",
+        errorName: "TypeError",
+        errorMessage: "An operation received an unexpected value.",
+      }),
+    );
+    const serialized = JSON.stringify(logs);
+    for (const secret of [
+      cookie,
+      "fixture-error-secret",
+      "fixture-query-secret",
+      "fixture-body-secret",
+    ]) {
+      expect(serialized).not.toContain(secret);
+    }
+  } finally {
+    await app.close();
+  }
+});

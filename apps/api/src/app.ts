@@ -7,6 +7,7 @@ import { ORPCError } from "@orpc/server";
 import { Hono } from "hono";
 import { bodyLimit } from "hono/body-limit";
 import { cors } from "hono/cors";
+import { routePath } from "hono/route";
 import type { BotRuntime } from "./agent";
 import { authPath, createAuth, type AuthOptions } from "./auth";
 import type { BotServices } from "./bots";
@@ -24,7 +25,7 @@ import {
   createRunPush,
   createTakeoverPush,
 } from "./push";
-import { log, logScope, observeRequest, type LogSink } from "./observability";
+import { log, logScope, observeRequest, safeError, type LogSink } from "./observability";
 import { Realtime } from "./realtime";
 import { authenticateUser, createRpcHandler } from "./rpc";
 import { startRoutineScheduler } from "./routine-scheduler";
@@ -90,6 +91,7 @@ export async function createControlPlane(options: ServerOptions) {
       ensureSandboxRun: async (runId) => computers?.ensureForRun(runId),
       lostGraceMs: options.lostGraceMs ?? 600_000,
       sweepMs: options.sweepMs ?? 20_000,
+      storage: options.storage?.adapter,
       dispatchTimeoutMs: options.dispatchTimeoutMs ?? 15_000,
     },
   );
@@ -151,7 +153,11 @@ export async function createControlPlane(options: ServerOptions) {
         { error: error.code },
         error.status as 400 | 401 | 403 | 404 | 409 | 410 | 413 | 415 | 502 | 503,
       );
-    log("error", "request_failed");
+    log("error", "request_failed", {
+      method: c.req.method,
+      path: routePath(c, -1),
+      ...safeError(error),
+    });
     return c.json({ error: "INTERNAL_SERVER_ERROR" }, 500);
   });
   const defaultBodyLimit = bodyLimit({ maxSize: 1024 * 1024 });

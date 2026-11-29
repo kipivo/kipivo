@@ -2,7 +2,7 @@ import { expect, test } from "bun:test";
 import { eq } from "drizzle-orm";
 import type { BotRuntime } from "../src/agent";
 import { spendingMeter, toolLoopGuard } from "../src/agent/limits";
-import { providerCredentials, workspaces } from "../src/db/schema";
+import { providerCredentials, usageLedger, workspaces } from "../src/db/schema";
 import { harness, login, waitFor } from "./harness";
 
 const model = {
@@ -95,7 +95,7 @@ test("concurrent reservations share the hard budget and settled costs appear in 
     const results = [a, b];
     expect(results.map((result) => result.status).sort()).toEqual(["fulfilled", "rejected"]);
     for (const result of results) {
-      if (result.status === "fulfilled") await result.value({ input: 30, output: 10 });
+      if (result.status === "fulfilled") await result.value.settle({ input: 30, output: 10 });
       else expect(result.reason).toMatchObject({ code: "spending_limit_reached" });
     }
     expect(await client.settings.usage({ workspaceId: workspace.id })).toMatchObject({
@@ -103,6 +103,52 @@ test("concurrent reservations share the hard budget and settled costs appear in 
       monthCents: 0.2,
       models: [{ model: model.model, inputTokens: 30, outputTokens: 10 }],
     });
+  } finally {
+    await app.close();
+  }
+});
+
+test("failed and orphaned reservations free budget without erasing settled or active usage", async () => {
+  const app = await harness();
+  try {
+    const { client, workspace } = await login(app.url);
+    const [space] = await app.db.select().from(workspaces).where(eq(workspaces.id, workspace.id));
+    const reserve = spendingMeter(app.db, { userId: space!.ownerId, workspaceId: workspace.id });
+    await client.settings.saveAccount({ dailySpendLimitCents: 1, monthlySpendLimitCents: 1 });
+
+    const failed = await reserve(model);
+    await failed.release();
+    await failed.release();
+    await failed.settle({ input: 1, output: 1 });
+    expect(await client.settings.usage({ workspaceId: workspace.id })).toMatchObject({
+      monthCents: 0,
+    });
+
+    const orphan = await reserve(model);
+    const [row] = await app.db.select().from(usageLedger);
+    await expect(reserve(model)).rejects.toMatchObject({ code: "spending_limit_reached" });
+    await app.db
+      .update(usageLedger)
+      .set({ createdAt: new Date(Date.now() - 16 * 60_000) })
+      .where(eq(usageLedger.id, row!.id));
+    await waitFor(
+      () => app.db.select().from(usageLedger),
+      (rows) => !rows.length,
+      "stale reservation cleanup",
+    );
+    await orphan.settle({ input: 1, output: 1 });
+
+    const active = await reserve(model);
+    await Bun.sleep(100);
+    await expect(reserve(model)).rejects.toMatchObject({ code: "spending_limit_reached" });
+    await active.settle({ input: 0, output: 0 });
+    await active.release();
+    await app.db.update(usageLedger).set({ createdAt: new Date(Date.now() - 16 * 60_000) });
+    const [settled] = await app.db.select().from(usageLedger);
+    if (!settled) throw new Error("Expected settled usage");
+    expect(settled).toMatchObject({ estimatedMicrocents: 1_000_000, settledAt: expect.any(Date) });
+    await Bun.sleep(100);
+    expect(await app.db.select().from(usageLedger)).toEqual([settled]);
   } finally {
     await app.close();
   }

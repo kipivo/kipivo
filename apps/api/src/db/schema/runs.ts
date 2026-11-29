@@ -93,11 +93,14 @@ export const artifacts = pgTable(
       .references(() => runs.id),
     kind: artifactType("kind").notNull(),
     content: text("content").notNull(),
-    fileId: uuid("file_id").references((): AnyPgColumn => files.id),
+    fileId: uuid("file_id").references((): AnyPgColumn => files.id, { onDelete: "set null" }),
     truncated: boolean("truncated").notNull().default(false),
   },
   (table) => [
     primaryKey({ columns: [table.runId, table.kind] }),
+    index("artifacts_file_idx")
+      .on(table.fileId)
+      .where(sql`${table.fileId} is not null`),
     check(
       "artifact_max_bytes",
       sql`octet_length(${table.content}) <= ${sql.raw(String(maxArtifactBytes))}`,

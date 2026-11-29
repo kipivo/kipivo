@@ -5,6 +5,7 @@ import type { NotifyApproval, NotifyRun } from "./push";
 import type { Realtime, RunnerSignal } from "./realtime";
 import type { NotifyRoutineReport, RoutineReportNotice } from "./routine-report";
 import { RunnerDelivery } from "./runner-gateway/delivery";
+import type { StorageAdapter } from "./storage/adapter";
 import { maintainGateway } from "./runner-gateway/maintenance";
 import {
   receiveRunnerMessage,
@@ -39,6 +40,7 @@ export class RunnerGateway {
       ensureSandboxRun?: (runId: string) => Promise<unknown>;
       lostGraceMs: number;
       sweepMs: number;
+      storage?: StorageAdapter;
       dispatchTimeoutMs: number;
     },
   ) {
@@ -69,6 +71,7 @@ export class RunnerGateway {
         notify,
         notifyApproval,
         sweepMs: options.sweepMs,
+        storage: options.storage,
         lostGraceMs: options.lostGraceMs,
         wakeRequeued: (runs) => this.wakeRequeued(runs),
       })

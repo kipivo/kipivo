@@ -1,10 +1,14 @@
+import { releaseStaleReservations } from "../agent/limits";
 import { expireDueApprovals, publishApprovalAction } from "../bot-approvals";
 import type { Db } from "../db";
+import { log, safeError } from "../observability";
 import type { NotifyApproval, NotifyRun } from "../push";
 import type { Realtime } from "../realtime";
 import type { RunnerGateway } from "../runner-gateway";
 import type { RunnerLeases } from "../runner-leases";
 import { type closeRunner, maintainRunners } from "../runner-maintenance";
+import type { StorageAdapter } from "../storage/adapter";
+import { purgeExpiredFiles } from "../storage/maintenance";
 
 interface MaintenanceServices {
   db: Db;
@@ -15,6 +19,7 @@ interface MaintenanceServices {
   notifyApproval: NotifyApproval;
   sweepMs: number;
   lostGraceMs: number;
+  storage?: StorageAdapter;
   wakeRequeued: (runs: Awaited<ReturnType<typeof closeRunner>>) => Promise<void>;
 }
 
@@ -27,6 +32,7 @@ export async function maintainGateway({
   notifyApproval,
   sweepMs,
   lostGraceMs,
+  storage,
   wakeRequeued,
 }: MaintenanceServices) {
   const start = Date.now();
@@ -50,6 +56,13 @@ export async function maintainGateway({
       ...lost.map(({ workspaceId, runId }) => realtime.changed(workspaceId, runId)),
       ...expired.map((action) => publishApprovalAction({ db, realtime, gateway }, action)),
       wakeRequeued(requeued),
+      releaseStaleReservations(db).catch((error) =>
+        log("error", "usage_reservation_cleanup_failed", safeError(error)),
+      ),
+      storage &&
+        purgeExpiredFiles(db, storage).catch((error) =>
+          log("error", "file_expiry_cleanup_failed", safeError(error)),
+        ),
     ]);
   } finally {
     await leases.finishMaintenance(owner, sweepMs - (Date.now() - start));

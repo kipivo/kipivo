@@ -120,6 +120,13 @@
       "when": 1795924753815,
       "tag": "0016_magenta_warlock",
       "breakpoints": true
+    },
+    {
+      "idx": 17,
+      "version": "7",
+      "when": 1795929377864,
+      "tag": "0017_quick_marvel_boy",
+      "breakpoints": true
     }
   ]
 }

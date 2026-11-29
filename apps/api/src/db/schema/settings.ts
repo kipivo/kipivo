@@ -82,5 +82,8 @@ export const usageLedger = pgTable(
     ),
     index("usage_ledger_user_recent_idx").on(table.userId, table.createdAt),
     index("usage_ledger_workspace_recent_idx").on(table.workspaceId, table.createdAt),
+    index("usage_ledger_unsettled_idx")
+      .on(table.createdAt, table.id)
+      .where(sql`${table.settledAt} is null`),
   ],
 );

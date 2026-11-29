@@ -38,11 +38,15 @@ export const files = pgTable(
     runId: uuid("run_id").references((): AnyPgColumn => runs.id),
     artifactKind: artifactType("artifact_kind"),
     expiresAt: time("expires_at"),
+    purgeRetryAt: time("purge_retry_at"),
     createdAt: time("created_at").notNull().defaultNow(),
   },
   (table) => [
     check("files_positive_size", sql`${table.sizeBytes} > 0`),
     index("files_workspace_idx").on(table.workspaceId, table.id),
+    index("files_expiry_idx")
+      .on(table.expiresAt, table.id)
+      .where(sql`${table.expiresAt} is not null`),
     unique("files_run_artifact_key").on(table.runId, table.artifactKind),
     check(
       "files_artifact_scope",

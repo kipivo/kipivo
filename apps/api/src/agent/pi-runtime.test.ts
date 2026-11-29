@@ -383,7 +383,7 @@ test("production metering stops a repeated tool loop without executing a third c
         },
         async reserveUsage() {
           reserves++;
-          return async () => undefined;
+          return { async settle() {}, async release() {} };
         },
       }),
     );
@@ -392,4 +392,49 @@ test("production metering stops a repeated tool loop without executing a third c
     expect(reserves).toBe(3);
     expect(requests).toHaveLength(3);
   });
+});
+
+test("releases each failed request before retry and releases an interrupted stream", async () => {
+  await withRuntime(
+    [
+      () => new Response(null, { status: 429 }),
+      () => new Response(null, { status: 500 }),
+      () => stream([frame({ content: "partial" })]),
+      () => new Response(null, { status: 400 }),
+    ],
+    async (runtime, requests) => {
+      const calls: string[] = [];
+      const eventHooks = hooks({
+        async reserveUsage() {
+          calls.push("reserve");
+          return {
+            async settle() {
+              calls.push("settle");
+            },
+            async release() {
+              calls.push("release");
+            },
+          };
+        },
+      });
+      await expect(runtime.start(input, eventHooks).result).rejects.toMatchObject({
+        code: "provider_failed",
+      });
+      expect(calls).toEqual(["reserve", "release", "reserve", "release"]);
+      await expect(runtime.start(input, eventHooks).result).rejects.toMatchObject({
+        code: "provider_failed",
+      });
+      expect(calls).toEqual([
+        "reserve",
+        "release",
+        "reserve",
+        "release",
+        "reserve",
+        "release",
+        "reserve",
+        "release",
+      ]);
+      expect(requests).toHaveLength(4);
+    },
+  );
 });

@@ -25,6 +25,38 @@ export function log(level: "info" | "warn" | "error", event: string, fields: Log
   });
 }
 
+// Exception messages and causes can contain SQL parameters, URLs, or upstream response data.
+const errorSummaries = new Map([
+  ["TypeError", "An operation received an unexpected value."],
+  ["RangeError", "A value was outside the permitted range."],
+  ["SyntaxError", "An operation could not parse its input."],
+  ["PostgresError", "A PostgreSQL operation failed."],
+  ["S3Error", "An object storage operation failed."],
+  ["TimeoutError", "An operation exceeded its deadline."],
+  ["AbortError", "An operation was aborted."],
+  ["DrizzleQueryError", "A database query failed."],
+]);
+const errorCodes = new Map([
+  ["EACCES", "Permission denied."],
+  ["ENOSPC", "Storage is full."],
+  ["ENOENT", "A required file or directory was missing."],
+  ["ECONNREFUSED", "A dependency refused the connection."],
+  ["ECONNRESET", "A dependency reset the connection."],
+  ["ETIMEDOUT", "A dependency timed out."],
+]);
+
+export function safeError(error: unknown): LogRecord {
+  const name = error instanceof Error ? error.name : "Error";
+  const code = error instanceof Error && "code" in error ? error.code : undefined;
+  return {
+    errorName: errorSummaries.has(name) ? name : "Error",
+    errorMessage:
+      (typeof code === "string" ? errorCodes.get(code) : undefined) ??
+      errorSummaries.get(name) ??
+      "An internal operation failed.",
+  };
+}
+
 export function logScope(workspaceId: string, runId?: string) {
   const scope = request.getStore();
   if (scope) {

@@ -1,4 +1,4 @@
-import type { MeteredModel } from "./limits";
+import type { MeteredModel, UsageReservation } from "./limits";
 import type { mcpCall } from "@kipivo/protocol";
 
 export interface BotTurnInput {
@@ -19,9 +19,7 @@ export type BotDispatchResult =
   | { status: "rejected" };
 
 export interface BotTurnHooks {
-  reserveUsage?(
-    model: MeteredModel,
-  ): Promise<(usage: { input: number; output: number }) => Promise<void>>;
+  reserveUsage?(model: MeteredModel): Promise<UsageReservation>;
   mcpCatalog?(serverId: string | undefined, signal: AbortSignal): Promise<unknown>;
   mcpCall?(input: typeof mcpCall._output, signal: AbortSignal): Promise<unknown>;
   onEvent(event: BotRuntimeEvent): void | Promise<void>;

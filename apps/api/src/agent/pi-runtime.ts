@@ -1,5 +1,6 @@
 import { integrationFetch } from "../integrations/network";
-import { toolLoopGuard, type ModelRates } from "./limits";
+import { log } from "../observability";
+import { hasReportedUsage, toolLoopGuard, type ModelRates, type UsageReservation } from "./limits";
 import { Agent, type AgentMessage } from "@earendil-works/pi-agent-core";
 import type { Model, UserMessage } from "@earendil-works/pi-ai";
 import { streamSimple } from "@earendil-works/pi-ai/api/openai-completions";
@@ -162,6 +163,10 @@ function shouldRetry(status: number | undefined): boolean {
   return status === undefined || status < 400 || status === 408 || status === 429 || status >= 500;
 }
 
+function releaseReservation(reservation: UsageReservation) {
+  return reservation.release().catch(() => log("error", "usage_reservation_release_failed"));
+}
+
 function startTurn(
   model: ProviderModel,
   config: ProviderConfiguration,
@@ -214,7 +219,7 @@ function startTurn(
     let status: number | undefined;
     let hadDelta = false;
     pending.clear();
-    let settleUsage: Awaited<ReturnType<NonNullable<BotTurnHooks["reserveUsage"]>>> | undefined;
+    let reservation: UsageReservation | undefined;
     const agent = new Agent({
       initialState: {
         systemPrompt: input.systemPrompt.slice(0, budget.systemPrompt),
@@ -234,7 +239,7 @@ function startTurn(
         }
         if (hooks.reserveUsage) {
           try {
-            settleUsage = await hooks.reserveUsage({
+            reservation = await hooks.reserveUsage({
               provider: model.provider,
               model: model.id,
               maxInput: model.contextWindow,
@@ -312,16 +317,22 @@ function startTurn(
           agent.abort();
         }
       }
-      if (event.type === "message_end" && event.message.role === "assistant" && settleUsage) {
-        const settle = settleUsage;
-        settleUsage = undefined;
-        await settle({
+      if (event.type === "message_end" && event.message.role === "assistant" && reservation) {
+        const current = reservation;
+        reservation = undefined;
+        const usage = {
           input:
             event.message.usage.input +
             event.message.usage.cacheRead +
             event.message.usage.cacheWrite,
           output: event.message.usage.output,
-        });
+        };
+        const { stopReason } = event.message;
+        if ((stopReason === "error" || stopReason === "aborted") && !hasReportedUsage(usage)) {
+          await releaseReservation(current);
+        } else {
+          await current.settle(usage);
+        }
       }
       if (event.type === "turn_end" && event.message.role === "assistant") {
         if (event.message.stopReason === "length") failure ??= "budget_exhausted";
@@ -344,6 +355,7 @@ function startTurn(
       unsubscribe();
       signal.removeEventListener("abort", onAbort);
       activeAgent = undefined;
+      if (reservation) await releaseReservation(reservation);
     }
   }
 

@@ -1,5 +1,5 @@
 import type { BotLimitCode } from "@kipivo/protocol";
-import { and, eq, gte, sql } from "drizzle-orm";
+import { and, asc, eq, gte, inArray, isNull, lt, sql } from "drizzle-orm";
 import type { Db, Tx } from "../db";
 import { usageLedger, user } from "../db/schema";
 import { spendingSettings } from "../settings/account";
@@ -14,6 +14,20 @@ export type MeteredModel = {
   rates?: ModelRates;
 };
 type ModelUsage = { input: number; output: number };
+export type UsageReservation = {
+  settle(usage: ModelUsage): Promise<void>;
+  release(): Promise<void>;
+};
+
+export function hasReportedUsage({ input, output }: ModelUsage) {
+  return (
+    Number.isInteger(input) &&
+    Number.isInteger(output) &&
+    input >= 0 &&
+    output >= 0 &&
+    input + output > 0
+  );
+}
 type Actor = { userId: string; workspaceId: string; botId?: string };
 const microsPerCent = 1_000_000;
 const estimate = (usage: ModelUsage, rates: ModelRates) =>
@@ -88,26 +102,40 @@ export function spendingMeter(db: Db, actor: Actor) {
       if (!row) throw new Error("Could not reserve model usage");
       return row.id;
     });
-    return async (usage: ModelUsage) => {
-      if (
-        !Number.isInteger(usage.input) ||
-        !Number.isInteger(usage.output) ||
-        usage.input < 0 ||
-        usage.output < 0 ||
-        usage.input + usage.output === 0
-      )
-        return;
-      await db
-        .update(usageLedger)
-        .set({
-          inputTokens: usage.input,
-          outputTokens: usage.output,
-          estimatedMicrocents: model.rates ? estimate(usage, model.rates) : 0,
-          settledAt: new Date(),
-        })
-        .where(eq(usageLedger.id, id));
-    };
+    const pending = and(eq(usageLedger.id, id), isNull(usageLedger.settledAt));
+    return {
+      async settle(usage) {
+        // An otherwise successful response may omit usage. Keep the reserved cost in that case.
+        const reported = hasReportedUsage(usage)
+          ? {
+              inputTokens: usage.input,
+              outputTokens: usage.output,
+              estimatedMicrocents: model.rates ? estimate(usage, model.rates) : 0,
+            }
+          : {};
+        await db
+          .update(usageLedger)
+          .set({ ...reported, settledAt: new Date() })
+          .where(pending);
+      },
+      async release() {
+        await db.delete(usageLedger).where(pending);
+      },
+    } satisfies UsageReservation;
   };
+}
+
+export async function releaseStaleReservations(db: Db, now = new Date()) {
+  // The runtime caps an entire turn at two minutes. Allow extra time for completion and retries.
+  const cutoff = new Date(now.getTime() - 15 * 60_000);
+  const stale = and(isNull(usageLedger.settledAt), lt(usageLedger.createdAt, cutoff));
+  const batch = db
+    .select({ id: usageLedger.id })
+    .from(usageLedger)
+    .where(stale)
+    .orderBy(asc(usageLedger.createdAt), asc(usageLedger.id))
+    .limit(100);
+  await db.delete(usageLedger).where(and(stale, inArray(usageLedger.id, batch)));
 }
 
 export async function summarizeUsage(db: Db, userId: string, workspaceId: string) {
