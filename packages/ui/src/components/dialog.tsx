@@ -10,11 +10,13 @@ export function Dialog({
   description,
   children,
   returnFocus,
+  initialFocus,
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   title: string;
   description?: string;
+  initialFocus?: RefObject<HTMLElement | null>;
   returnFocus?: RefObject<HTMLElement | null>;
   children: ReactNode;
 }) {
@@ -24,6 +26,7 @@ export function Dialog({
         <BaseDialog.Backdrop className="fixed inset-0 z-50 bg-black/55" />
         <BaseDialog.Popup
           finalFocus={returnFocus}
+          initialFocus={initialFocus}
           className={cn(
             "fixed top-1/2 left-1/2 z-50 max-h-[85dvh] w-[min(31rem,calc(100%-2rem))] -translate-1/2 overflow-auto rounded-panel border border-line bg-panel p-5 text-ink shadow-xl",
             focus,

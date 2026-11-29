@@ -39,6 +39,7 @@ test("email register creates a personal workspace, and email login and logout ar
     expect(await providers.json()).toEqual({
       github: false,
       emailPassword: true,
+      passwordReset: false,
       allowSignup: true,
       devLogin: true,
     });

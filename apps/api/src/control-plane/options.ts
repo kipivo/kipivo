@@ -1,7 +1,9 @@
+import type { RateLimits } from "./rate-limit";
 import type { BotRuntime } from "../agent";
 import type { AuthOptions } from "../auth/auth";
 import type { TelegramOptions } from "../channels/telegram";
 import type { Db } from "../db";
+import type { IntegrationTransport } from "../integrations/network";
 import type { integrationRegistry } from "../integrations/registry";
 import type { LogSink } from "../observability";
 import type { createRunPush } from "../push";
@@ -18,6 +20,7 @@ export interface ServerOptions {
   telegram?: TelegramOptions;
   botRuntime?: BotRuntime;
   settingsSecret?: string;
+  skillTransport?: IntegrationTransport;
   mcpExecute?: ReturnType<typeof integrationRegistry>["call"];
   sandbox?: Omit<ComputerServiceOptions, "onRunnerReady" | "onError"> & { maintenanceMs?: number };
   routineIntervalMs?: number;
@@ -26,4 +29,6 @@ export interface ServerOptions {
   lostGraceMs?: number;
   sweepMs?: number;
   dispatchTimeoutMs?: number;
+  rateLimits?: RateLimits;
+  trustProxy?: boolean;
 }

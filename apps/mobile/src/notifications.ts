@@ -49,12 +49,14 @@ export async function enablePush(rpc: KipivoRpc) {
   return "enabled";
 }
 
+export const clearLocalPushToken = () => SecureStore.deleteItemAsync(tokenKey);
+
 export async function unregisterPush(rpc: KipivoRpc) {
   const token = await SecureStore.getItemAsync(tokenKey);
   try {
     if (token) await rpc.pushTokens.unregister({ token });
   } finally {
-    await SecureStore.deleteItemAsync(tokenKey);
+    await clearLocalPushToken();
   }
 }
 

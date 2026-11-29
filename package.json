@@ -36,7 +36,9 @@
       "@inlang/paraglide-js": "3.2.2",
       "@inlang/plugin-message-format": "4.6.2",
       "zustand": "5.1.0",
-      "react-test-renderer": "19.3.0"
+      "react-test-renderer": "19.3.0",
+      "react-markdown": "10.1.0",
+      "remark-gfm": "4.0.1"
     }
   },
   "scripts": {

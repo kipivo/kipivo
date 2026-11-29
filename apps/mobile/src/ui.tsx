@@ -23,14 +23,16 @@ export function useCopy() {
 export function Screen({
   children,
   adjustForKeyboard,
+  includeTopInset,
 }: {
   children: ReactNode;
   adjustForKeyboard?: boolean;
+  includeTopInset?: boolean;
 }) {
   const theme = useTheme();
   return (
     <SafeAreaView
-      edges={["bottom", "left", "right"]}
+      edges={includeTopInset ? ["top", "bottom", "left", "right"] : ["bottom", "left", "right"]}
       style={{ flex: 1, backgroundColor: theme.canvas }}
     >
       <ScrollView

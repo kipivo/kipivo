@@ -3,6 +3,7 @@ import { approvalMode, thinkingLevel, type RpcOutput } from "@kipivo/protocol";
 import { Button, Input, Notice } from "@kipivo/ui";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useMessages } from "../shared";
+import { AccountSecurity } from "./account-security";
 import { AppearanceSelect } from "./appearance";
 import { useWorkbench } from "./context";
 import { ModelCredentials } from "./settings-credentials";
@@ -58,6 +59,7 @@ export function AccountSettings({ workspaceId }: { workspaceId: string }) {
           />
         </>
       )}
+      <AccountSecurity />
       <WorkspaceRules workspaceId={workspaceId} />
       {credentials.data && <ModelCredentials credentials={credentials.data} refresh={refresh} />}
       <section className="grid gap-3 rounded-panel border p-4">

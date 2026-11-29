@@ -5,6 +5,7 @@ import { S3Client } from "bun";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { createDefaultBotRuntime } from "./agent";
+import { resendEmail } from "./auth/email";
 import { createControlPlane } from "./app";
 import { connectDb, localDatabaseUrl } from "./db";
 import { defaultRedisUrl } from "./realtime";
@@ -60,6 +61,7 @@ const server = await createControlPlane({
   port,
   hostname,
   lostGraceMs,
+  trustProxy: process.env.KIPIVO_TRUST_PROXY === "1",
   storage: { adapter: storage, limit: storageLimit },
   settingsSecret: process.env.KIPIVO_CREDENTIALS_SECRET || secret,
   botRuntime: createDefaultBotRuntime() ?? {
@@ -82,6 +84,8 @@ const server = await createControlPlane({
     : undefined,
   auth: {
     baseUrl,
+    maxSessions: positiveInt("KIPIVO_MAX_SESSIONS", 10),
+    email: resendEmail(process.env.RESEND_API_KEY, process.env.KIPIVO_EMAIL_FROM),
     secret,
     github:
       githubId && githubSecret ? { clientId: githubId, clientSecret: githubSecret } : undefined,

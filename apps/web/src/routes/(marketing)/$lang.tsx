@@ -1,12 +1,16 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { PublicSite, parsePublicParams, publicHead } from "../../public-site";
+import { loadPublicSettings, publicHead } from "../../public-seo";
+import { PublicSite, parsePublicParams } from "../../public-site";
 
 export const Route = createFileRoute("/(marketing)/$lang")({
   params: { parse: parsePublicParams },
-  head: ({ params }) => publicHead(params.lang, false),
+  loader: () => loadPublicSettings(),
+  head: ({ params, loaderData }) => publicHead(params.lang, "home", loaderData?.origin),
   component: Page,
 });
 
 function Page() {
-  return <PublicSite locale={Route.useParams().lang} />;
+  return (
+    <PublicSite locale={Route.useParams().lang} page="home" origin={Route.useLoaderData().origin} />
+  );
 }

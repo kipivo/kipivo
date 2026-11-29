@@ -23,6 +23,7 @@
     "drizzle-orm": "catalog:",
     "hono": "catalog:",
     "ipaddr.js": "2.3.0",
+    "yaml": "2.9.1",
     "zod": "catalog:"
   },
   "devDependencies": {

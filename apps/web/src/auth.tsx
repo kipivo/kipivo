@@ -49,8 +49,14 @@ function loadBrowserSession() {
     }));
 }
 
-export function BrowserSessionProvider({ children }: { children: ReactNode }) {
-  const [session, setSession] = useState(() => currentSession);
+export function BrowserSessionProvider({
+  children,
+  initialSession,
+}: {
+  children: ReactNode;
+  initialSession?: Session;
+}) {
+  const [session, setSession] = useState(() => initialSession ?? currentSession);
   useEffect(() => {
     let active = true;
     void loadBrowserSession().then((value) => {
@@ -76,6 +82,10 @@ export function createBrowserHost(): WorkbenchHost {
       signOut: async () => {
         await authRequest("sign-out", {});
         window.location.replace("/");
+      },
+      accountDeleted: async () => {
+        await authRequest("sign-out", {}).catch(() => undefined);
+        window.location.replace("/sign-in");
       },
     },
     onForeground(refresh) {

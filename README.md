@@ -2,6 +2,16 @@
 
 Kipivo 将任务派给本机 runner，由控制面汇集执行事件、检查结果和 Diff，供用户审核并决定是否合并。
 
+## 安装 CLI（macOS / Linux）
+
+公开分发仓库发布后，将命令中的 `OWNER/DISTRIBUTION` 替换为该仓库，将 `cli-v0.1.0` 替换为对应的 CLI tag。
+
+```sh
+curl -fsSL https://github.com/OWNER/DISTRIBUTION/releases/download/cli-v0.1.0/install.sh | sh -s -- OWNER/DISTRIBUTION cli-v0.1.0
+```
+
+发布时沿用自托管文档中的 `KIPIVO_RELEASE_REPOSITORY` 和 `KIPIVO_RELEASE_TOKEN`。
+
 ## 本地开发
 
 使用 `package.json` 中锁定的 Bun 版本、`rustup` 和 Docker Compose。Rust 工具链及 `rustfmt`、`clippy` 由 `rust-toolchain.toml` 指定。

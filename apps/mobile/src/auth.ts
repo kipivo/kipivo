@@ -78,6 +78,10 @@ export async function getMobileSession() {
   return session;
 }
 
+export async function clearLocalSession() {
+  if (tokenKey) await SecureStore.deleteItemAsync(tokenKey);
+}
+
 // Clear the device credential even if revocation was unable to reach the control plane.
 export async function signOutSession() {
   let revoked = false;
@@ -94,7 +98,7 @@ export async function signOutSession() {
   } catch {
     // The caller reports incomplete remote cleanup after signing out locally.
   } finally {
-    if (tokenKey) await SecureStore.deleteItemAsync(tokenKey);
+    await clearLocalSession();
   }
   return revoked;
 }

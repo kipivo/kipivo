@@ -176,3 +176,11 @@ Desktop 登录页允许配置自托管控制面 origin。保存后重启应用�
 生产部署由 Caddy 提供同源 HTTPS。Web 使用 Nitro 的 Bun preset 打包 TanStack Start SSR 和静态资源，直接从 `.output` 启动。控制面使用原生 `Bun.serve` 承载 API、SSE 和 Runner WebSocket，并通过独立迁移服务管理数据库。数据库、Redis 和附件目录保留在私有容器网络与持久卷内。公网 `/healthz` 检查控制面的网络依赖，`/readyz` 额外检查当前运行所需的业务表结构。Railway 网关用独立的 `/gateway-healthz` 探活，Web 服务在私网通过自身的 `/healthz` 探活。请求与关键安全操作以 JSON 输出，按请求、工作区和 Run 的 ID 关联。
 
 Desktop 发布工作流将安装包上传到公开分发仓库的草稿 Release。客户端只接受 HTTPS 更新并用编译时公钥验证软件包。Windows 客户端连接远程 Runner，内嵌 Runner 保留 Unix 的文件权限和进程组隔离。三端本机控制面配置和部署步骤见 `infra/selfhost/README.md`。
+
+### 外部 Skill 导入
+
+`skills.import` 先校验工作区归属，再通过 `integrationFetch` 读取单个 HTTPS `SKILL.md`。GitHub 简写使用 `raw.githubusercontent.com` 的 `HEAD` 指向默认分支。网络层校验解析结果和 TLS 主机名、拒绝重定向并在流式下载时限制 64 KiB。只保存名称、可选简介和 Markdown 正文，默认仅在当前工作区可见。导入不会跟随文档链接、下载附属文件或安装脚本与 hooks。Skill 正文沿用工作区参考上下文和既有工具审批策略。
+
+### 公网认证与账号数据
+
+控制面使用 Redis 原子计数限制认证写入、上传与业务写入。实例共用同一数据库的限流桶。默认以直连地址限流，受信反向代理可通过部署配置转交客户端地址。会话与验证码以 PostgreSQL 为准，账号会话超额时保留最近建立的会话。账号删除事务清理其工作区图和认证数据，同时登记待删附件键，提交后断开 Runner 并清理存储。现有低频存储维护重试未完成的对象删除。可选邮件适配器只负责发出 Better Auth 的重置邮件。

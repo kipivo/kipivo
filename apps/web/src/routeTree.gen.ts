@@ -11,12 +11,18 @@
 import { Route as rootRouteImport } from './routes/__root'
 import { Route as authRouteRouteImport } from './routes/(auth)/route'
 import { Route as workbenchRouteRouteImport } from './routes/(workbench)/route'
+import { Route as RobotsDottxtRouteImport } from './routes/robots[.]txt'
+import { Route as SitemapDotxmlRouteImport } from './routes/sitemap[.]xml'
 import { Route as authDesktopSignInRouteImport } from './routes/(auth)/desktop-sign-in'
+import { Route as authForgotPasswordRouteImport } from './routes/(auth)/forgot-password'
 import { Route as authMobileSignInRouteImport } from './routes/(auth)/mobile-sign-in'
+import { Route as authResetPasswordRouteImport } from './routes/(auth)/reset-password'
 import { Route as authSignInRouteImport } from './routes/(auth)/sign-in'
 import { Route as marketingLangRouteImport } from './routes/(marketing)/$lang'
 import { Route as workbenchIndexRouteImport } from './routes/(workbench)/index'
 import { Route as docsLangDocsRouteImport } from './routes/(docs)/$lang_.docs'
+import { Route as docsLangPrivacyRouteImport } from './routes/(docs)/$lang_.privacy'
+import { Route as docsLangTermsRouteImport } from './routes/(docs)/$lang_.terms'
 import { Route as workbenchWorkspacesWorkspaceIdRouteRouteImport } from './routes/(workbench)/workspaces/$workspaceId/route'
 import { Route as workbenchWorkspacesWorkspaceIdIndexRouteImport } from './routes/(workbench)/workspaces/$workspaceId/index'
 import { Route as workbenchWorkspacesWorkspaceIdActivityRouteImport } from './routes/(workbench)/workspaces/$workspaceId/activity'
@@ -39,14 +45,34 @@ const workbenchRouteRoute = workbenchRouteRouteImport.update({
   id: '/(workbench)',
   getParentRoute: () => rootRouteImport,
 } as any)
+const RobotsDottxtRoute = RobotsDottxtRouteImport.update({
+  id: '/robots.txt',
+  path: '/robots.txt',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const SitemapDotxmlRoute = SitemapDotxmlRouteImport.update({
+  id: '/sitemap.xml',
+  path: '/sitemap.xml',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const authDesktopSignInRoute = authDesktopSignInRouteImport.update({
   id: '/desktop-sign-in',
   path: '/desktop-sign-in',
   getParentRoute: () => authRouteRoute,
 } as any)
+const authForgotPasswordRoute = authForgotPasswordRouteImport.update({
+  id: '/forgot-password',
+  path: '/forgot-password',
+  getParentRoute: () => authRouteRoute,
+} as any)
 const authMobileSignInRoute = authMobileSignInRouteImport.update({
   id: '/mobile-sign-in',
   path: '/mobile-sign-in',
+  getParentRoute: () => authRouteRoute,
+} as any)
+const authResetPasswordRoute = authResetPasswordRouteImport.update({
+  id: '/reset-password',
+  path: '/reset-password',
   getParentRoute: () => authRouteRoute,
 } as any)
 const authSignInRoute = authSignInRouteImport.update({
@@ -67,6 +93,16 @@ const workbenchIndexRoute = workbenchIndexRouteImport.update({
 const docsLangDocsRoute = docsLangDocsRouteImport.update({
   id: '/(docs)/$lang_/docs',
   path: '/$lang/docs',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const docsLangPrivacyRoute = docsLangPrivacyRouteImport.update({
+  id: '/(docs)/$lang_/privacy',
+  path: '/$lang/privacy',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const docsLangTermsRoute = docsLangTermsRouteImport.update({
+  id: '/(docs)/$lang_/terms',
+  path: '/$lang/terms',
   getParentRoute: () => rootRouteImport,
 } as any)
 const workbenchWorkspacesWorkspaceIdRouteRoute =
@@ -160,12 +196,18 @@ const workbenchWorkspacesWorkspaceIdProjectsProjectIdTasksTaskIdRunsRunIdRoute =
 
 export interface FileRoutesByFullPath {
   '/': typeof workbenchIndexRoute
+  '/robots.txt': typeof RobotsDottxtRoute
+  '/sitemap.xml': typeof SitemapDotxmlRoute
   '/desktop-sign-in': typeof authDesktopSignInRoute
+  '/forgot-password': typeof authForgotPasswordRoute
   '/mobile-sign-in': typeof authMobileSignInRoute
+  '/reset-password': typeof authResetPasswordRoute
   '/sign-in': typeof authSignInRoute
   '/$lang': typeof marketingLangRoute
   '/workspaces/$workspaceId': typeof workbenchWorkspacesWorkspaceIdRouteRouteWithChildren
   '/$lang/docs': typeof docsLangDocsRoute
+  '/$lang/privacy': typeof docsLangPrivacyRoute
+  '/$lang/terms': typeof docsLangTermsRoute
   '/workspaces/$workspaceId/activity': typeof workbenchWorkspacesWorkspaceIdActivityRoute
   '/workspaces/$workspaceId/integrations': typeof workbenchWorkspacesWorkspaceIdIntegrationsRoute
   '/workspaces/$workspaceId/runners': typeof workbenchWorkspacesWorkspaceIdRunnersRoute
@@ -181,11 +223,17 @@ export interface FileRoutesByFullPath {
 }
 export interface FileRoutesByTo {
   '/': typeof workbenchIndexRoute
+  '/robots.txt': typeof RobotsDottxtRoute
+  '/sitemap.xml': typeof SitemapDotxmlRoute
   '/desktop-sign-in': typeof authDesktopSignInRoute
+  '/forgot-password': typeof authForgotPasswordRoute
   '/mobile-sign-in': typeof authMobileSignInRoute
+  '/reset-password': typeof authResetPasswordRoute
   '/sign-in': typeof authSignInRoute
   '/$lang': typeof marketingLangRoute
   '/$lang/docs': typeof docsLangDocsRoute
+  '/$lang/privacy': typeof docsLangPrivacyRoute
+  '/$lang/terms': typeof docsLangTermsRoute
   '/workspaces/$workspaceId/activity': typeof workbenchWorkspacesWorkspaceIdActivityRoute
   '/workspaces/$workspaceId/integrations': typeof workbenchWorkspacesWorkspaceIdIntegrationsRoute
   '/workspaces/$workspaceId/runners': typeof workbenchWorkspacesWorkspaceIdRunnersRoute
@@ -201,13 +249,19 @@ export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/(auth)': typeof authRouteRouteWithChildren
   '/(workbench)': typeof workbenchRouteRouteWithChildren
+  '/robots.txt': typeof RobotsDottxtRoute
+  '/sitemap.xml': typeof SitemapDotxmlRoute
   '/(auth)/desktop-sign-in': typeof authDesktopSignInRoute
+  '/(auth)/forgot-password': typeof authForgotPasswordRoute
   '/(auth)/mobile-sign-in': typeof authMobileSignInRoute
+  '/(auth)/reset-password': typeof authResetPasswordRoute
   '/(auth)/sign-in': typeof authSignInRoute
   '/(marketing)/$lang': typeof marketingLangRoute
   '/(workbench)/': typeof workbenchIndexRoute
   '/(workbench)/workspaces/$workspaceId': typeof workbenchWorkspacesWorkspaceIdRouteRouteWithChildren
   '/(docs)/$lang_/docs': typeof docsLangDocsRoute
+  '/(docs)/$lang_/privacy': typeof docsLangPrivacyRoute
+  '/(docs)/$lang_/terms': typeof docsLangTermsRoute
   '/(workbench)/workspaces/$workspaceId/activity': typeof workbenchWorkspacesWorkspaceIdActivityRoute
   '/(workbench)/workspaces/$workspaceId/integrations': typeof workbenchWorkspacesWorkspaceIdIntegrationsRoute
   '/(workbench)/workspaces/$workspaceId/runners': typeof workbenchWorkspacesWorkspaceIdRunnersRoute
@@ -225,12 +279,18 @@ export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
   fullPaths:
     | '/'
+    | '/robots.txt'
+    | '/sitemap.xml'
     | '/desktop-sign-in'
+    | '/forgot-password'
     | '/mobile-sign-in'
+    | '/reset-password'
     | '/sign-in'
     | '/$lang'
     | '/workspaces/$workspaceId'
     | '/$lang/docs'
+    | '/$lang/privacy'
+    | '/$lang/terms'
     | '/workspaces/$workspaceId/activity'
     | '/workspaces/$workspaceId/integrations'
     | '/workspaces/$workspaceId/runners'
@@ -246,11 +306,17 @@ export interface FileRouteTypes {
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
+    | '/robots.txt'
+    | '/sitemap.xml'
     | '/desktop-sign-in'
+    | '/forgot-password'
     | '/mobile-sign-in'
+    | '/reset-password'
     | '/sign-in'
     | '/$lang'
     | '/$lang/docs'
+    | '/$lang/privacy'
+    | '/$lang/terms'
     | '/workspaces/$workspaceId/activity'
     | '/workspaces/$workspaceId/integrations'
     | '/workspaces/$workspaceId/runners'
@@ -265,13 +331,19 @@ export interface FileRouteTypes {
     | '__root__'
     | '/(auth)'
     | '/(workbench)'
+    | '/robots.txt'
+    | '/sitemap.xml'
     | '/(auth)/desktop-sign-in'
+    | '/(auth)/forgot-password'
     | '/(auth)/mobile-sign-in'
+    | '/(auth)/reset-password'
     | '/(auth)/sign-in'
     | '/(marketing)/$lang'
     | '/(workbench)/'
     | '/(workbench)/workspaces/$workspaceId'
     | '/(docs)/$lang_/docs'
+    | '/(docs)/$lang_/privacy'
+    | '/(docs)/$lang_/terms'
     | '/(workbench)/workspaces/$workspaceId/activity'
     | '/(workbench)/workspaces/$workspaceId/integrations'
     | '/(workbench)/workspaces/$workspaceId/runners'
@@ -289,8 +361,12 @@ export interface FileRouteTypes {
 export interface RootRouteChildren {
   authRouteRoute: typeof authRouteRouteWithChildren
   workbenchRouteRoute: typeof workbenchRouteRouteWithChildren
+  RobotsDottxtRoute: typeof RobotsDottxtRoute
+  SitemapDotxmlRoute: typeof SitemapDotxmlRoute
   marketingLangRoute: typeof marketingLangRoute
   docsLangDocsRoute: typeof docsLangDocsRoute
+  docsLangPrivacyRoute: typeof docsLangPrivacyRoute
+  docsLangTermsRoute: typeof docsLangTermsRoute
 }
 
 declare module '@tanstack/react-router' {
@@ -309,6 +385,20 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof workbenchRouteRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/robots.txt': {
+      id: '/robots.txt'
+      path: '/robots.txt'
+      fullPath: '/robots.txt'
+      preLoaderRoute: typeof RobotsDottxtRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/sitemap.xml': {
+      id: '/sitemap.xml'
+      path: '/sitemap.xml'
+      fullPath: '/sitemap.xml'
+      preLoaderRoute: typeof SitemapDotxmlRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/(auth)/desktop-sign-in': {
       id: '/(auth)/desktop-sign-in'
       path: '/desktop-sign-in'
@@ -316,11 +406,25 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof authDesktopSignInRouteImport
       parentRoute: typeof authRouteRoute
     }
+    '/(auth)/forgot-password': {
+      id: '/(auth)/forgot-password'
+      path: '/forgot-password'
+      fullPath: '/forgot-password'
+      preLoaderRoute: typeof authForgotPasswordRouteImport
+      parentRoute: typeof authRouteRoute
+    }
     '/(auth)/mobile-sign-in': {
       id: '/(auth)/mobile-sign-in'
       path: '/mobile-sign-in'
       fullPath: '/mobile-sign-in'
       preLoaderRoute: typeof authMobileSignInRouteImport
+      parentRoute: typeof authRouteRoute
+    }
+    '/(auth)/reset-password': {
+      id: '/(auth)/reset-password'
+      path: '/reset-password'
+      fullPath: '/reset-password'
+      preLoaderRoute: typeof authResetPasswordRouteImport
       parentRoute: typeof authRouteRoute
     }
     '/(auth)/sign-in': {
@@ -349,6 +453,20 @@ declare module '@tanstack/react-router' {
       path: '/$lang/docs'
       fullPath: '/$lang/docs'
       preLoaderRoute: typeof docsLangDocsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/(docs)/$lang_/privacy': {
+      id: '/(docs)/$lang_/privacy'
+      path: '/$lang/privacy'
+      fullPath: '/$lang/privacy'
+      preLoaderRoute: typeof docsLangPrivacyRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/(docs)/$lang_/terms': {
+      id: '/(docs)/$lang_/terms'
+      path: '/$lang/terms'
+      fullPath: '/$lang/terms'
+      preLoaderRoute: typeof docsLangTermsRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/(workbench)/workspaces/$workspaceId': {
@@ -447,13 +565,17 @@ declare module '@tanstack/react-router' {
 
 interface authRouteRouteChildren {
   authDesktopSignInRoute: typeof authDesktopSignInRoute
+  authForgotPasswordRoute: typeof authForgotPasswordRoute
   authMobileSignInRoute: typeof authMobileSignInRoute
+  authResetPasswordRoute: typeof authResetPasswordRoute
   authSignInRoute: typeof authSignInRoute
 }
 
 const authRouteRouteChildren: authRouteRouteChildren = {
   authDesktopSignInRoute: authDesktopSignInRoute,
+  authForgotPasswordRoute: authForgotPasswordRoute,
   authMobileSignInRoute: authMobileSignInRoute,
+  authResetPasswordRoute: authResetPasswordRoute,
   authSignInRoute: authSignInRoute,
 }
 
@@ -551,8 +673,12 @@ const workbenchRouteRouteWithChildren = workbenchRouteRoute._addFileChildren(
 const rootRouteChildren: RootRouteChildren = {
   authRouteRoute: authRouteRouteWithChildren,
   workbenchRouteRoute: workbenchRouteRouteWithChildren,
+  RobotsDottxtRoute: RobotsDottxtRoute,
+  SitemapDotxmlRoute: SitemapDotxmlRoute,
   marketingLangRoute: marketingLangRoute,
   docsLangDocsRoute: docsLangDocsRoute,
+  docsLangPrivacyRoute: docsLangPrivacyRoute,
+  docsLangTermsRoute: docsLangTermsRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)

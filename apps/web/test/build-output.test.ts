@@ -7,9 +7,13 @@ const webDirectory = join(import.meta.dir, "..");
 const clientDirectory = join(webDirectory, ".output/public");
 let origin: URL;
 let server: Bun.Subprocess | undefined;
+let api: ReturnType<typeof Bun.serve> | undefined;
+const sessionChecks: Array<string | null> = [];
+const fixtureCookie = "better-auth.session_token=fixture-session";
 
-function request(path: string) {
+function request(path: string, headers?: HeadersInit) {
   return fetch(new URL(path, origin), {
+    headers,
     redirect: "manual",
     signal: AbortSignal.timeout(2000),
   });
@@ -21,9 +25,27 @@ beforeAll(async () => {
   const port = String(listener.port);
   await listener.stop(true);
 
+  api = Bun.serve({
+    hostname: "127.0.0.1",
+    port: 0,
+    fetch(req) {
+      if (new URL(req.url).pathname !== "/api/auth/get-session")
+        return new Response(null, { status: 404 });
+      const cookie = req.headers.get("cookie");
+      sessionChecks.push(cookie);
+      return Response.json(cookie === fixtureCookie ? { user: { id: "fixture-user" } } : null);
+    },
+  });
   server = Bun.spawn([process.execPath, "./.output/server/index.mjs"], {
     cwd: webDirectory,
-    env: { NODE_ENV: "production", HOST: "127.0.0.1", PORT: port },
+    env: {
+      NODE_ENV: "production",
+      HOST: "127.0.0.1",
+      PORT: port,
+      KIPIVO_WEB_API_TARGET: api.url.origin,
+      KIPIVO_PUBLIC_URL: "https://public.example.test",
+      KIPIVO_ANDROID_APK_URL: "https://downloads.example.test/kipivo.apk",
+    },
     stdout: "inherit",
     stderr: "inherit",
   });
@@ -42,6 +64,7 @@ beforeAll(async () => {
 afterAll(async () => {
   server?.kill();
   await server?.exited;
+  await api?.stop(true);
 }, 10_000);
 
 test("Web output contains production CSS", async () => {
@@ -66,15 +89,18 @@ test.each([
 });
 
 const pkce = `?code_challenge=${"A".repeat(43)}&state=${"B".repeat(43)}`;
-test.each(["/sign-in", `/desktop-sign-in${pkce}`, `/mobile-sign-in${pkce}`])(
-  "%s is uncached",
-  async (path) => {
-    const response = await request(path);
-    assert.equal(response.status, 200, `${path} status`);
-    assert.equal(response.headers.get("cache-control"), "no-store", `${path} Cache-Control`);
-    await response.body?.cancel();
-  },
-);
+test.each([
+  "/sign-in",
+  `/desktop-sign-in${pkce}`,
+  `/mobile-sign-in${pkce}`,
+  "/forgot-password",
+  "/reset-password?token=fixture",
+])("%s is uncached", async (path) => {
+  const response = await request(path);
+  assert.equal(response.status, 200, `${path} status`);
+  assert.equal(response.headers.get("cache-control"), "no-store", `${path} Cache-Control`);
+  await response.body?.cancel();
+});
 
 const mediaType = (header: string | null) => header?.split(";", 1)[0]?.trim();
 
@@ -102,4 +128,78 @@ test("missing static assets have a 404 status and are uncached", async () => {
   assert.equal(missing.status, 404, "Missing asset status");
   assert.equal(missing.headers.get("cache-control"), "no-store", "Missing asset Cache-Control");
   await missing.body?.cancel();
+});
+
+test.each([
+  ["/en/privacy", "en", "privacy"],
+  ["/zh/terms", "zh", "terms"],
+  ["/en/docs", "en", "docs"],
+  ["/zh", "zh", ""],
+])("%s has localized, cacheable metadata", async (path, locale, page) => {
+  const response = await request(path);
+  assert.equal(response.status, 200);
+  assert.equal(
+    response.headers.get("cache-control"),
+    "public, max-age=300, stale-while-revalidate=86400",
+  );
+  assert.equal(response.headers.get("vary")?.includes("Cookie"), undefined);
+  const html = await response.text();
+  const suffix = page ? `/${page}` : "";
+  assert.ok(html.includes(`<html lang="${locale}"`));
+  assert.equal(html.includes('href="https://downloads.example.test/kipivo.apk"'), page === "docs");
+  assert.ok(html.includes(`<link rel="canonical" href="https://public.example.test${path}"`));
+  assert.ok(html.includes(`hrefLang="en" href="https://public.example.test/en${suffix}"`));
+  assert.ok(html.includes(`hrefLang="zh" href="https://public.example.test/zh${suffix}"`));
+  assert.ok(html.includes(`hrefLang="x-default" href="https://public.example.test/en${suffix}"`));
+  assert.ok(html.includes('property="og:title"'));
+  assert.ok(html.includes('property="og:description"'));
+  assert.ok(html.includes('property="og:image" content="https://public.example.test/social.png"'));
+});
+
+test("robots and sitemap use the configured origin and include only localized public pages", async () => {
+  const robots = await request("/robots.txt");
+  assert.equal(robots.status, 200);
+  assert.match(robots.headers.get("content-type") ?? "", /^text\/plain/);
+  const instructions = await robots.text();
+  for (const path of [
+    "/workspaces/",
+    "/sign-in",
+    "/desktop-sign-in",
+    "/mobile-sign-in",
+    "/forgot-password",
+    "/reset-password",
+    "/api/",
+  ])
+    assert.ok(instructions.includes(`Disallow: ${path}\n`));
+  assert.ok(instructions.includes("Sitemap: https://public.example.test/sitemap.xml"));
+  const sitemap = await request("/sitemap.xml");
+  assert.equal(sitemap.status, 200);
+  assert.match(sitemap.headers.get("content-type") ?? "", /^application\/xml/);
+  const xml = await sitemap.text();
+  assert.equal(xml.match(/<loc>/g)?.length, 8);
+  for (const lang of ["en", "zh"])
+    for (const page of ["", "/docs", "/privacy", "/terms"])
+      assert.ok(xml.includes(`<loc>https://public.example.test/${lang}${page}</loc>`));
+});
+
+test("workbench preflights only the session cookie and public SSR ignores it", async () => {
+  const headers = { cookie: `${fixtureCookie}; unrelated=cookie; kipivo_locale=en` };
+  const checkedBefore = sessionChecks.length;
+  const workbench = await request("/", headers);
+  assert.equal(workbench.status, 200);
+  assert.equal(workbench.headers.get("cache-control"), "no-store");
+  assert.match(await workbench.text(), /Loading workspace/);
+  assert.deepEqual(sessionChecks.slice(checkedBefore), [fixtureCookie]);
+  const publicPage = await request("/zh/privacy", headers);
+  assert.equal(publicPage.status, 200);
+  await publicPage.body?.cancel();
+  assert.deepEqual(sessionChecks.slice(checkedBefore), [fixtureCookie]);
+});
+
+test("password reset documents with a token suppress referrers", async () => {
+  const response = await request("/reset-password?token=fixture");
+  assert.equal(response.headers.get("referrer-policy"), "no-referrer");
+  const document = await response.text();
+  assert.match(document, /<meta name="referrer" content="no-referrer"/);
+  assert.doesNotMatch(document, /<meta name="referrer" content="same-origin"/);
 });

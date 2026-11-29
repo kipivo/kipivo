@@ -1,3 +1,4 @@
+import { maxSkillInstructions } from "@kipivo/protocol";
 import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import { Action, Body, Field, Heading, Section, useCopy } from "../../ui";
@@ -52,7 +53,7 @@ export function SkillSettings({ client, workspaceId }: BotSettingsProps) {
               editable={!create.isPending}
               label={t("skill.instructions")}
               multiline
-              maxLength={16_000}
+              maxLength={maxSkillInstructions}
               value={draft.instructions}
               onChangeText={(instructions) => setDraft({ ...draft, instructions })}
             />

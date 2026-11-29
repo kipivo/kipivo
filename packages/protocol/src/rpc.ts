@@ -136,7 +136,37 @@ const artifact = z.object({
   fileId: id.nullable().optional(),
 });
 
+const currentPassword = z.string().min(1).max(128);
 export const contract = {
+  account: {
+    security: rpc.input(empty).output(z.object({ hasPassword: z.boolean() })),
+    listSessions: rpc.input(empty).output(
+      z.array(
+        z.object({
+          id,
+          createdAt: time,
+          expiresAt: time,
+          userAgent: z.string().nullable(),
+          ipAddress: z.string().nullable(),
+          current: z.boolean(),
+        }),
+      ),
+    ),
+    revokeSession: rpc.input(z.strictObject({ sessionId: id })).output(empty),
+    revokeOtherSessions: rpc.input(empty).output(empty),
+    changePassword: rpc
+      .input(
+        z.strictObject({
+          currentPassword,
+          newPassword: z.string().min(12).max(128),
+          revokeOtherSessions: z.boolean().optional(),
+        }),
+      )
+      .output(empty),
+    delete: rpc
+      .input(z.strictObject({ confirm: z.literal("DELETE"), password: currentPassword.optional() }))
+      .output(empty),
+  },
   workspaces: { list: rpc.input(empty).output(z.array(workspace)) },
   bots: {
     runtimeOptions: rpc.input(workspaceId).output(z.strictObject({ cloudEnabled: z.boolean() })),
@@ -221,6 +251,24 @@ export const contract = {
   skills: {
     list: rpc.input(workspaceId).output(z.array(skill)),
     create: rpc.input(skillFields).output(skill),
+    import: rpc
+      .errors({
+        SKILL_SOURCE_INVALID: {
+          status: 400,
+          data: z.object({ code: z.literal("skill_source_invalid") }),
+        },
+        SKILL_FETCH_FAILED: {
+          status: 502,
+          data: z.object({ code: z.literal("skill_fetch_failed") }),
+        },
+        SKILL_TOO_LARGE: { status: 413, data: z.object({ code: z.literal("skill_too_large") }) },
+        SKILL_NAME_CONFLICT: {
+          status: 409,
+          data: z.object({ code: z.literal("skill_name_conflict") }),
+        },
+      })
+      .input(z.strictObject({ workspaceId: id, source: z.string().trim().min(1).max(2000) }))
+      .output(skill),
     update: rpc
       .input(skillFields.omit({ workspaceId: true, createdByBotId: true }).extend({ skillId: id }))
       .output(skill),

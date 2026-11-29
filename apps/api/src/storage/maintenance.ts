@@ -1,6 +1,6 @@
-import { and, asc, inArray, isNull, lte, or, sql } from "drizzle-orm";
+import { and, asc, eq, inArray, isNull, lte, or, sql } from "drizzle-orm";
 import type { Db } from "../db";
-import { files } from "../db/schema";
+import { accountFileDeletions, files } from "../db/schema";
 import { log, safeError } from "../observability";
 import type { StorageAdapter } from "./adapter";
 
@@ -45,5 +45,31 @@ export async function purgeExpiredFiles(db: Db, adapter: StorageAdapter, now = n
         .update(files)
         .set({ purgeRetryAt: new Date(now.getTime() + retryDelayMs) })
         .where(inArray(files.id, failed));
+  });
+}
+
+export async function purgeAccountFiles(db: Db, adapter: StorageAdapter, now = new Date()) {
+  await db.transaction(async (tx) => {
+    const batch = await tx
+      .select()
+      .from(accountFileDeletions)
+      .where(lte(accountFileDeletions.retryAt, now))
+      .orderBy(asc(accountFileDeletions.retryAt))
+      .limit(16)
+      .for("update", { skipLocked: true });
+    const results = await Promise.allSettled(
+      batch.map(({ storageKey }) => adapter.delete(storageKey)),
+    );
+    for (const [index, { storageKey }] of batch.entries()) {
+      const key = eq(accountFileDeletions.storageKey, storageKey);
+      if (results[index]?.status === "fulfilled") await tx.delete(accountFileDeletions).where(key);
+      else {
+        log("error", "deleted_account_file_cleanup_failed");
+        await tx
+          .update(accountFileDeletions)
+          .set({ retryAt: new Date(now.getTime() + retryDelayMs) })
+          .where(key);
+      }
+    }
   });
 }

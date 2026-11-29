@@ -134,7 +134,12 @@ try {
   const vite = join(dirname(requireFromWeb.resolve("vite/package.json")), "bin/vite.js");
   web = Bun.spawn([process.execPath, vite, "--port", webPort], {
     cwd: webDir,
-    env: { ...process.env, KIPIVO_WEB_API_TARGET: app.url.origin, VITE_KIPIVO_DEV_LOGIN: "1" },
+    env: {
+      ...process.env,
+      KIPIVO_WEB_API_TARGET: app.url.origin,
+      KIPIVO_PUBLIC_URL: webOrigin,
+      VITE_KIPIVO_DEV_LOGIN: "1",
+    },
     stdio: ["ignore", "inherit", "inherit"],
   });
   await Promise.race([

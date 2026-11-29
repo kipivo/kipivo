@@ -68,6 +68,10 @@ export async function harness(
     sweepMs?: number;
     dispatchTimeoutMs?: number;
     devLogin?: boolean;
+    email?: AuthOptions["email"];
+    maxSessions?: number;
+    rateLimits?: Parameters<typeof createControlPlane>[0]["rateLimits"];
+    skillTransport?: Parameters<typeof createControlPlane>[0]["skillTransport"];
     mcpExecute?: Parameters<typeof createControlPlane>[0]["mcpExecute"];
     botRuntime?: Parameters<typeof createControlPlane>[0]["botRuntime"];
     github?: AuthOptions["github"];
@@ -93,6 +97,7 @@ export async function harness(
       db,
       redisUrl,
       sweepMs,
+      rateLimits: options.rateLimits,
       storage: options.storage,
       settingsSecret: options.settingsSecret,
       log: options.log ?? (() => undefined),
@@ -101,6 +106,7 @@ export async function harness(
       sandbox: options.sandbox,
       botRuntime: options.botRuntime,
       mcpExecute: options.mcpExecute,
+      skillTransport: options.skillTransport,
       hostname: options.hostname,
       lostGraceMs: options.lostGraceMs,
       dispatchTimeoutMs: options.dispatchTimeoutMs,
@@ -109,6 +115,8 @@ export async function harness(
         secret: testSecret,
         devLogin: options.devLogin ?? true,
         github: options.github,
+        email: options.email,
+        maxSessions: options.maxSessions,
       },
     });
   const peers: Awaited<ReturnType<typeof createControlPlane>>[] = [];

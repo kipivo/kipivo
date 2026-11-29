@@ -7,6 +7,7 @@ import {
   pgEnum,
   pgTable,
   text,
+  timestamp,
   unique,
   uuid,
   type AnyPgColumn,
@@ -54,3 +55,9 @@ export const files = pgTable(
     ),
   ],
 );
+
+// Storage keys outlive the transaction that erases account and file metadata.
+export const accountFileDeletions = pgTable("account_file_deletions", {
+  storageKey: text("storage_key").primaryKey(),
+  retryAt: timestamp("retry_at", { withTimezone: true }).defaultNow().notNull(),
+});

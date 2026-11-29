@@ -7,6 +7,10 @@ import { defineConfig, type Plugin } from "vite";
 
 const noStore = { headers: { "cache-control": "no-store" } };
 
+const publicCache = {
+  headers: { "cache-control": "public, max-age=300, stale-while-revalidate=86400" },
+};
+
 export default defineConfig(({ command }) => ({
   plugins: [
     paraglide(),
@@ -28,7 +32,21 @@ export default defineConfig(({ command }) => ({
           "/sign-in": noStore,
           "/desktop-sign-in": noStore,
           "/mobile-sign-in": noStore,
+          "/forgot-password": noStore,
+          "/reset-password": noStore,
+          "/workspaces/**": noStore,
+          "/": noStore,
           "/healthz": noStore,
+          ...Object.fromEntries(
+            ["en", "zh"].flatMap((locale) =>
+              ["", "/docs", "/privacy", "/terms"].map((suffix) => [
+                `/${locale}${suffix}`,
+                publicCache,
+              ]),
+            ),
+          ),
+          "/robots.txt": publicCache,
+          "/sitemap.xml": publicCache,
         },
       }),
     react(),

@@ -1,10 +1,12 @@
 import { audit } from "./observability";
+import { accountRoutes } from "./rpc/account";
 import { settingsRoutes } from "./rpc/settings";
 import type { accountSettings } from "./settings/account";
 import { RPCHandler } from "@orpc/server/fetch";
 import type { Auth } from "./auth/auth";
 import type { BotServices } from "./bots/bots";
 import type { ChannelGateway } from "./channels";
+import type { IntegrationTransport } from "./integrations/network";
 import type { integrationRegistry } from "./integrations/registry";
 import { registerPushToken, unregisterPushToken } from "./push";
 import type { NotifyRoutineReport } from "./routines/routine-report";
@@ -16,7 +18,7 @@ import { sandboxRoutes } from "./rpc/sandbox";
 import type { ComputerService } from "./sandbox/computers";
 import type { TakeoverService } from "./sandbox/takeover";
 
-export { authenticateUser } from "./rpc/implementers";
+export { authenticateSession, authenticateUser } from "./rpc/implementers";
 
 export function createRpcHandler(
   botServices: BotServices,
@@ -27,6 +29,8 @@ export function createRpcHandler(
   takeover: TakeoverService,
   mcp: ReturnType<typeof integrationRegistry>,
   settings: ReturnType<typeof accountSettings>,
+  account: Parameters<typeof accountRoutes>[3],
+  skillTransport?: IntegrationTransport,
 ) {
   const { db } = botServices;
   const implementers = createImplementers(auth);
@@ -35,6 +39,7 @@ export function createRpcHandler(
     protectedApi,
     botServices,
     channels,
+    skillTransport,
   );
   const { listEvents, ...taskRunRoutes } = runRoutes(
     protectedApi,
@@ -42,6 +47,7 @@ export function createRpcHandler(
     notifyRoutineReport,
   );
   const router = impl.router({
+    account: accountRoutes(protectedApi, db, auth, account),
     ...settingsRoutes(protectedApi, db, settings),
     mcp: {
       list: protectedApi.mcp.list.handler(({ context, input }) =>

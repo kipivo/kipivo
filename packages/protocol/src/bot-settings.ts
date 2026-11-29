@@ -45,10 +45,12 @@ export const memory = memoryFields.extend({
   createdAt: time,
 });
 export const skillAvailability = z.enum(["all_workspaces", "selected"]);
+export const maxSkillInstructions = 64 * 1024;
 export const skillFields = z.strictObject({
   workspaceId: id,
   name: cleanText(200),
-  instructions: cleanText(16_000),
+  instructions: cleanText(maxSkillInstructions),
+  description: cleanText(1024).nullable().optional(),
   createdByBotId: id.nullable().optional(),
   availability: skillAvailability.optional(),
   workspaceIds: z.array(id).max(16).optional(),

@@ -1,3 +1,6 @@
+import { FlashList, useRecyclingState, type ListRenderItem } from "@shopify/flash-list";
+import { SafeAreaView } from "react-native-safe-area-context";
+import { useTheme } from "../../theme";
 import { AttachmentList } from "../../attachments";
 import { useApproveRun, useArtifacts, useEvents, useRejectRun, useRun } from "@kipivo/client/react";
 import { runTimelineCopy, type RunTimelineEntry } from "@kipivo/i18n";
@@ -7,7 +10,7 @@ import { useLocale } from "@kipivo/i18n";
 import { useQuery } from "@tanstack/react-query";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { useMemo, useState } from "react";
-import { Alert, View } from "react-native";
+import { Alert, StyleSheet, View } from "react-native";
 import { BotApprovalCard } from "../../bots/approval-card";
 import { Diff } from "../../diff";
 import { NativeApprove } from "../../native-approve";
@@ -18,6 +21,7 @@ import {
   Badge,
   Body,
   Field,
+  Heading,
   LoadError,
   Pending,
   Row,
@@ -30,13 +34,11 @@ export default function Run() {
   const params = useLocalSearchParams();
   const runId = id.safeParse(params.runId);
   const taskId = id.safeParse(params.taskId);
-  return (
+  return runId.success ? (
+    <Details key={runId.data} runId={runId.data} taskId={taskId.data} />
+  ) : (
     <Screen>
-      {runId.success ? (
-        <Details key={runId.data} runId={runId.data} taskId={taskId.data} />
-      ) : (
-        <LoadError />
-      )}
+      <LoadError />
     </Screen>
   );
 }
@@ -44,9 +46,24 @@ export default function Run() {
 function Details({ runId, taskId }: { runId: string; taskId?: string }) {
   const { client, workspaceId } = useSession();
   const query = useRun(client, workspaceId, runId);
-  if (query.isPending) return <Pending />;
-  if (query.isError) return <LoadError retry={query.refetch} />;
-  if (taskId && taskId !== query.data.taskId) return <LoadError />;
+  if (query.isPending)
+    return (
+      <Screen>
+        <Pending />
+      </Screen>
+    );
+  if (query.isError)
+    return (
+      <Screen>
+        <LoadError retry={query.refetch} />
+      </Screen>
+    );
+  if (taskId && taskId !== query.data.taskId)
+    return (
+      <Screen>
+        <LoadError />
+      </Screen>
+    );
   return <RunContent run={query.data} />;
 }
 
@@ -59,62 +76,93 @@ function RunContent({ run }: { run: RpcOutput["runs"]["get"] }) {
   const locale = useLocale();
   const diff = artifacts.data?.find(({ kind }) => kind === "diff");
   const checks = artifacts.data?.find(({ kind }) => kind === "checks");
+  const theme = useTheme();
   return (
-    <>
-      <Section title={t("mobile.summary")}>
-        <AttachmentList ids={run.fileIds} />
-        <Row
-          title={run.executor}
-          detail={run.model ?? undefined}
-          badge={<RunStatus status={run.status} />}
-        />
-        {!!run.summary && <Body>{run.summary}</Body>}
-        {!!run.errorCode && <Body tone="danger">{errorMessage(run.errorCode, locale)}</Body>}
-      </Section>
-      <Section title={t("timeline.title")}>
-        {events.isPending ? (
-          <Pending />
-        ) : events.isError ? (
-          <LoadError retry={events.refetch} />
-        ) : entries.length ? (
-          entries.slice(-30).map((entry) => <TimelineRow key={entry.seq} event={entry} />)
-        ) : (
-          <Body tone="muted">{t("timeline.waiting")}</Body>
-        )}
-      </Section>
-      {artifacts.isPending ? (
-        <Pending />
-      ) : artifacts.isError ? (
-        <LoadError retry={artifacts.refetch} />
-      ) : (
-        <>
-          <Checks content={checks?.content} />
-          <AttachmentList
-            ids={artifacts.data.flatMap((artifact) => (artifact.fileId ? [artifact.fileId] : []))}
-          />
-          {diff && (
-            <>
-              {diff.truncated && <Body>{t("review.truncatedBody")}</Body>}
-              <Diff key={run.headSha ?? run.id} content={diff.content} />
-            </>
-          )}
-          {run.status === "awaiting_review" &&
-            diff &&
-            run.headSha &&
-            (run.botId ? (
-              <BotRunReview botId={run.botId} runId={run.id} headSha={run.headSha} />
+    <SafeAreaView
+      edges={["bottom", "left", "right"]}
+      style={[styles.screen, { backgroundColor: theme.canvas }]}
+    >
+      <FlashList
+        style={styles.list}
+        contentContainerStyle={styles.content}
+        contentInsetAdjustmentBehavior="automatic"
+        automaticallyAdjustKeyboardInsets
+        keyboardShouldPersistTaps="handled"
+        data={entries}
+        keyExtractor={eventKey}
+        renderItem={renderEvent}
+        ItemSeparatorComponent={TimelineGap}
+        ListHeaderComponent={
+          <View style={styles.header}>
+            <Section title={t("mobile.summary")}>
+              <AttachmentList ids={run.fileIds} />
+              <Row
+                title={run.executor}
+                detail={run.model ?? undefined}
+                badge={<RunStatus status={run.status} />}
+              />
+              {!!run.summary && <Body>{run.summary}</Body>}
+              {!!run.errorCode && <Body tone="danger">{errorMessage(run.errorCode, locale)}</Body>}
+            </Section>
+            <Heading>{t("timeline.title")}</Heading>
+          </View>
+        }
+        ListEmptyComponent={
+          events.isPending ? (
+            <Pending />
+          ) : events.isError ? (
+            <LoadError retry={events.refetch} />
+          ) : (
+            <Body tone="muted">{t("timeline.waiting")}</Body>
+          )
+        }
+        ListFooterComponent={
+          <View style={styles.footer}>
+            {events.isError && entries.length > 0 && <LoadError retry={events.refetch} />}
+            {artifacts.isPending ? (
+              <Pending />
+            ) : artifacts.isError ? (
+              <LoadError retry={artifacts.refetch} />
             ) : (
-              <Review run={run} headSha={run.headSha} truncated={diff.truncated} />
-            ))}
-        </>
-      )}
-    </>
+              <>
+                <Checks content={checks?.content} />
+                <AttachmentList
+                  ids={artifacts.data.flatMap((artifact) =>
+                    artifact.fileId ? [artifact.fileId] : [],
+                  )}
+                />
+                {diff && (
+                  <>
+                    {diff.truncated && <Body>{t("review.truncatedBody")}</Body>}
+                    <Diff key={run.headSha ?? run.id} content={diff.content} />
+                  </>
+                )}
+                {run.status === "awaiting_review" &&
+                  diff &&
+                  run.headSha &&
+                  (run.botId ? (
+                    <BotRunReview botId={run.botId} runId={run.id} headSha={run.headSha} />
+                  ) : (
+                    <Review run={run} headSha={run.headSha} truncated={diff.truncated} />
+                  ))}
+              </>
+            )}
+          </View>
+        }
+      />
+    </SafeAreaView>
   );
+}
+
+const eventKey = ({ seq }: RunTimelineEntry) => String(seq);
+const renderEvent: ListRenderItem<RunTimelineEntry> = ({ item }) => <TimelineRow event={item} />;
+function TimelineGap() {
+  return <View style={styles.gap} />;
 }
 
 function TimelineRow({ event }: { event: RunTimelineEntry }) {
   const t = useCopy();
-  const [expanded, setExpanded] = useState(false);
+  const [expanded, setExpanded] = useRecyclingState(false, [event.seq]);
   const { label, detail, output, status, check } = event;
   const text = [detail, output].filter(Boolean).join("\n");
   const long = text.length > 420 || text.split("\n", 7).length > 6;
@@ -291,3 +339,12 @@ function Review({
     </Section>
   );
 }
+
+const styles = StyleSheet.create({
+  screen: { flex: 1 },
+  list: { flex: 1, width: "100%", maxWidth: 720, alignSelf: "center" },
+  content: { padding: 16, paddingBottom: 28 },
+  header: { gap: 22, paddingBottom: 9 },
+  footer: { gap: 22, paddingTop: 22 },
+  gap: { height: 9 },
+});

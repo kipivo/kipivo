@@ -16,6 +16,13 @@ const messages = {
   invalid_run_transition: m.errorInvalidRunTransition,
 } satisfies Record<ErrorCode, typeof m.errorUnknown>;
 
+const skillImportErrors = {
+  skill_source_invalid: m.errorSkillSourceInvalid,
+  skill_fetch_failed: m.errorSkillFetchFailed,
+  skill_too_large: m.errorSkillTooLarge,
+  skill_name_conflict: m.errorSkillNameConflict,
+};
+
 export function errorMessage(code: ErrorCode, locale: Locale = getLocale()) {
   return messages[code]({}, { locale });
 }
@@ -24,7 +31,10 @@ export function actionErrorMessage(error: unknown, locale: Locale = getLocale())
   if (typeof error === "object" && error && "data" in error) {
     const { data } = error;
     if (typeof data === "object" && data && "code" in data) {
-      const result = errorCode.safeParse(data.code);
+      const code = data.code;
+      if (typeof code === "string" && Object.hasOwn(skillImportErrors, code))
+        return skillImportErrors[code as keyof typeof skillImportErrors]({}, { locale });
+      const result = errorCode.safeParse(code);
       if (result.success) return errorMessage(result.data, locale);
     }
   }

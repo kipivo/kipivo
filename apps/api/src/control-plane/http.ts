@@ -11,11 +11,12 @@ import { mountDevicePage } from "../auth/device-page";
 import { dependenciesReady } from "../health";
 import { log, logScope, observeRequest, safeError } from "../observability";
 import type { Realtime } from "../realtime";
-import { authenticateUser } from "../rpc";
+import { authenticateSession, authenticateUser } from "../rpc";
 import type { RunnerGateway } from "../runners/runner-gateway";
 import { authenticateRunner } from "../runners/runner-tokens";
 import { authorizedTopics, sseStream } from "../sse";
 import { mountFiles } from "../storage/routes";
+import { clientAddress, limitedAuthPaths, limitResponse, rpcReads } from "./rate-limit";
 import type { ServerOptions } from "./options";
 import type { ControlPlaneServices } from "./services";
 
@@ -78,7 +79,7 @@ export function mountRoutes(
   origin: string,
 ) {
   const { db } = options;
-  const { auth, channels, computers, rpc, takeover } = services;
+  const { auth, channels, computers, rpc, takeover, limiter } = services;
   const readiness = (checkSchema: boolean) =>
     dependenciesReady(
       async () => {
@@ -86,6 +87,7 @@ export function mountRoutes(
           // Fail readiness while the deployment has not finished applying runtime migrations.
           await db.execute(sql`SELECT failure_code FROM messages LIMIT 0`);
           await db.execute(sql`SELECT id FROM usage_ledger LIMIT 0`);
+          await db.execute(sql`SELECT storage_key FROM account_file_deletions LIMIT 0`);
         } else await db.execute(sql`SELECT 1`);
       },
       async () => {
@@ -109,16 +111,50 @@ export function mountRoutes(
   // The device code is claimed inside the CSRF-checked browser form submission.
   app.post("/channels/telegram/webhook", (c) => channels.webhook(c.req.raw));
   app.get(`${authPath}/device`, (c) => c.notFound());
-  app.on(["GET", "POST"], `${authPath}/*`, (c) => handleAuthRequest(auth, c.req.raw));
+  app.on(["GET", "POST"], `${authPath}/*`, async (c) => {
+    if (
+      c.req.method === "POST" &&
+      limitedAuthPaths.has(c.req.path.slice(authPath.length + 1).replace(/\/+$/, ""))
+    ) {
+      const retry = await limiter.check("auth", c.req.header("x-kipivo-client-ip") ?? "unknown");
+      if (retry) return limitResponse(retry);
+    }
+    return handleAuthRequest(auth, c.req.raw);
+  });
   mountDevicePage(app, auth, options.auth);
   mountNativeAuth(app, db, auth, origin, "desktop");
   mountNativeAuth(app, db, auth, origin, "mobile");
   mountDesktopCors(app, origin);
-  if (options.storage) mountFiles(app, db, auth, options.storage);
+  if (options.storage) {
+    app.use("/api/files/*", async (c, next) => {
+      if (c.req.method !== "POST") return next();
+      const userId = await authenticateUser(auth, c.req.raw.headers);
+      const retry = await limiter.check("files", userId);
+      return retry ? limitResponse(retry) : next();
+    });
+    mountFiles(app, db, auth, options.storage);
+  }
   app.all("/rpc/*", async (c) => {
+    const operation = c.req.path.slice(5).replace(/^\/+|\/+$/g, "");
+    const isWrite = !["GET", "HEAD", "OPTIONS"].includes(c.req.method) && !rpcReads.has(operation);
+    const session =
+      isWrite && operation !== "binding/link"
+        ? await authenticateSession(auth, c.req.raw.headers)
+        : undefined;
+    if (session) {
+      const retry = await limiter.check("rpc", session.user.id);
+      if (retry) return limitResponse(retry);
+      if (operation === "account/changePassword" || operation === "account/delete") {
+        const authRetry = await limiter.check(
+          "auth",
+          c.req.header("x-kipivo-client-ip") ?? "unknown",
+        );
+        if (authRetry) return limitResponse(authRetry);
+      }
+    }
     const result = await rpc.handle(c.req.raw, {
       prefix: "/rpc",
-      context: { headers: c.req.raw.headers },
+      context: { headers: c.req.raw.headers, session },
     });
     if (!result.matched) return c.notFound();
     const headers = new Headers(result.response.headers);
@@ -144,20 +180,43 @@ export function serveHttp(app: Hono, options: ServerOptions, gateway: RunnerGate
     fetch(request, server) {
       return observeRequest(options.log, async () => {
         const path = new URL(request.url).pathname;
-        if (path === "/ws/runner") {
-          try {
-            const runner = await authenticateRunner(db, request.headers);
-            logScope(runner.workspaceId);
-            if (server.upgrade(request, { data: gateway.data(runner.id) })) return;
-            return new Response("WebSocket upgrade required", { status: 426 });
-          } catch (error) {
-            if (error instanceof ORPCError) return new Response("Unauthorized", { status: 401 });
-            log("error", "runner_authentication_failed");
-            return new Response("Internal server error", { status: 500 });
+        const response = await (async () => {
+          if (path === "/ws/runner") {
+            try {
+              const runner = await authenticateRunner(db, request.headers);
+              logScope(runner.workspaceId);
+              if (server.upgrade(request, { data: gateway.data(runner.id) })) return;
+              return new Response("WebSocket upgrade required", { status: 426 });
+            } catch (error) {
+              if (error instanceof ORPCError) return new Response("Unauthorized", { status: 401 });
+              log("error", "runner_authentication_failed");
+              return new Response("Internal server error", { status: 500 });
+            }
           }
-        }
-        if (path === "/sse") server.timeout(request, 0);
-        return app.fetch(request);
+          if (path === "/sse") server.timeout(request, 0);
+          if (path.startsWith(`${authPath}/`) || path.startsWith("/rpc/")) {
+            const headers = new Headers(request.headers);
+            headers.set(
+              "x-kipivo-client-ip",
+              clientAddress(
+                request,
+                server.requestIP(request)?.address,
+                options.trustProxy ?? false,
+              ),
+            );
+            return app.fetch(new Request(request, { headers }));
+          }
+          return app.fetch(request);
+        })();
+        if (!response) return;
+        const headers = new Headers(response.headers);
+        headers.set("X-Content-Type-Options", "nosniff");
+        if (!headers.has("Referrer-Policy")) headers.set("Referrer-Policy", "no-referrer");
+        return new Response(response.body, {
+          status: response.status,
+          statusText: response.statusText,
+          headers,
+        });
       });
     },
   });

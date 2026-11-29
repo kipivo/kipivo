@@ -1,6 +1,7 @@
 import { useProjects, useRunners } from "@kipivo/client/react";
 import { useRouter } from "expo-router";
 import { useState } from "react";
+import { AccountSecurity } from "../account-security";
 import { signOutSession } from "../auth";
 import { useMobileAuth } from "../auth-session";
 import { enablePush, unregisterPush } from "../notifications";
@@ -63,6 +64,7 @@ export default function Projects() {
         )}
       </Section>
       <AccountUsageSettings />
+      <AccountSecurity />
       <Settings />
     </Screen>
   );

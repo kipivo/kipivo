@@ -1,43 +1,97 @@
-import { parseUnifiedDiff, type UnifiedDiffFile, type UnifiedDiffLine } from "@kipivo/protocol";
+import { parseUnifiedDiff, type UnifiedDiffFile } from "@kipivo/protocol";
 import { Button, ScrollArea } from "@kipivo/ui";
-import { useEffect, useMemo, useState } from "react";
-import { DiffFileTree } from "./diff-file-tree";
+import { useEffect, useId, useMemo, useState, useSyncExternalStore } from "react";
+import { CopyTextButton } from "../copy-text-button";
 import { useMessages } from "../shared";
+import { DiffFileTree } from "./diff-file-tree";
+import { SplitLines, UnifiedLines } from "./diff-lines";
 
 const pageSize = 500;
-const rowTone: Record<UnifiedDiffLine["kind"], string> = {
-  meta: "bg-raised text-muted-foreground",
-  hunk: "bg-accent-soft text-accent-foreground",
-  addition: "bg-positive-soft text-ink",
-  deletion: "bg-danger-soft text-ink",
-  context: "text-ink",
-};
-const tokenTone = {
-  comment: "text-muted-foreground",
-  string: "text-positive",
-  number: "text-accent-foreground",
-  keyword: "font-semibold text-accent-foreground",
-};
+const wideScreenQuery = "(min-width: 64rem)";
+const isWideScreen = () => window.matchMedia(wideScreenQuery).matches;
+const serverIsWide = () => false;
+function subscribeToWidth(notify: () => void) {
+  const media = window.matchMedia(wideScreenQuery);
+  media.addEventListener("change", notify);
+  return () => media.removeEventListener("change", notify);
+}
 
 export function UnifiedDiff({ content }: { content: string }) {
   const { t } = useMessages();
   const files = useMemo(() => parseUnifiedDiff(content), [content]);
   const [selected, setSelected] = useState(0);
+  const [preferSplit, setPreferSplit] = useState(false);
+  const [collapsedPaths, setCollapsedPaths] = useState<ReadonlySet<string>>(new Set());
+  const wide = useSyncExternalStore(subscribeToWidth, isWideScreen, serverIsWide);
   const index = files[selected] ? selected : 0;
   const file = files[index];
   if (!file) return <p className="p-4 text-sm text-muted-foreground">{t("review.noChanges")}</p>;
+  const path = file.newPath ?? file.oldPath;
+  const fileKey = path ?? String(index);
+  const expanded = !collapsedPaths.has(fileKey);
   return (
-    <div className="grid min-w-0 divide-y divide-line lg:grid-cols-[minmax(11rem,15rem)_minmax(0,1fr)] lg:divide-x lg:divide-y-0">
-      <DiffFileTree files={files} selected={index} onSelect={setSelected} />
-      <DiffFile key={index} file={file} />
+    <div>
+      {wide && (
+        <div
+          role="group"
+          aria-label={t("review.diffView")}
+          className="flex flex-wrap justify-end gap-2 border-b border-line p-2"
+        >
+          <Button
+            size="sm"
+            variant={preferSplit ? "ghost" : "secondary"}
+            aria-pressed={!preferSplit}
+            onClick={() => setPreferSplit(false)}
+          >
+            {t("review.unified")}
+          </Button>
+          <Button
+            size="sm"
+            variant={preferSplit ? "secondary" : "ghost"}
+            aria-pressed={preferSplit}
+            onClick={() => setPreferSplit(true)}
+          >
+            {t("review.split")}
+          </Button>
+        </div>
+      )}
+      <div className="grid min-w-0 divide-y divide-line lg:grid-cols-[minmax(9rem,20%)_minmax(0,1fr)] lg:divide-x lg:divide-y-0">
+        <DiffFileTree files={files} selected={index} onSelect={setSelected} />
+        <DiffFile
+          key={fileKey}
+          file={file}
+          split={wide && preferSplit}
+          expanded={expanded}
+          onToggle={() =>
+            setCollapsedPaths((previous) => {
+              const next = new Set(previous);
+              if (next.has(fileKey)) next.delete(fileKey);
+              else next.add(fileKey);
+              return next;
+            })
+          }
+        />
+      </div>
     </div>
   );
 }
 
-function DiffFile({ file }: { file: UnifiedDiffFile }) {
+function DiffFile({
+  file,
+  split,
+  expanded,
+  onToggle,
+}: {
+  file: UnifiedDiffFile;
+  split: boolean;
+  expanded: boolean;
+  onToggle: () => void;
+}) {
   const { t } = useMessages();
+  const contentId = useId();
   const [page, setPage] = useState(0);
-  const fileName = file.newPath ?? file.oldPath ?? t("review.diff");
+  const path = file.newPath ?? file.oldPath;
+  const fileName = path ?? t("review.diff");
   const maxPage = Math.max(0, Math.ceil(file.lines.length / pageSize) - 1);
   const current = Math.min(page, maxPage);
   const offset = current * pageSize;
@@ -61,85 +115,58 @@ function DiffFile({ file }: { file: UnifiedDiffFile }) {
   );
   return (
     <section aria-label={fileName} className="min-w-0">
-      <h4
-        className="border-b border-line px-3 py-2 font-mono text-xs font-semibold wrap-anywhere"
-        aria-live="polite"
-      >
-        {file.oldPath && file.newPath && file.oldPath !== file.newPath
-          ? `${file.oldPath} → ${file.newPath}`
-          : fileName}
-      </h4>
-      <ScrollArea key={current} label={t("review.diff")} className="max-h-[28rem]">
-        <pre className="w-max min-w-full py-2 font-mono text-xs leading-6">
-          <code>
-            {visible.map((line, i) => {
-              const source =
-                line.kind === "context" || line.kind === "addition" || line.kind === "deletion";
-              const tokens = source ? highlight?.(line.text.slice(1)) : undefined;
-              return (
-                <span key={offset + i} className={`flex min-w-full ${rowTone[line.kind]}`}>
-                  <span
-                    aria-hidden="true"
-                    className="w-10 shrink-0 px-2 text-right text-muted-foreground select-none"
-                  >
-                    {line.oldLine}
-                  </span>
-                  <span
-                    aria-hidden="true"
-                    className="w-10 shrink-0 border-r border-line px-2 text-right text-muted-foreground select-none"
-                  >
-                    {line.newLine}
-                  </span>
-                  <span className="px-2 whitespace-pre">
-                    {tokens ? (
-                      <>
-                        <span
-                          className={
-                            line.kind === "addition"
-                              ? "font-semibold text-positive"
-                              : line.kind === "deletion"
-                                ? "font-semibold text-danger"
-                                : undefined
-                          }
-                        >
-                          {line.text[0]}
-                        </span>
-                        {tokens.map((token, index) => (
-                          <span
-                            key={index}
-                            className={token.kind ? tokenTone[token.kind] : undefined}
-                          >
-                            {token.text}
-                          </span>
-                        ))}
-                      </>
-                    ) : (
-                      line.text
-                    )}
-                    {"\n"}
-                  </span>
+      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-line px-3 py-2">
+        <h4 className="min-w-0 font-mono text-xs font-semibold wrap-anywhere" aria-live="polite">
+          {file.oldPath && file.newPath && file.oldPath !== file.newPath
+            ? `${file.oldPath} → ${file.newPath}`
+            : fileName}
+        </h4>
+        <div className="flex flex-wrap items-center gap-1">
+          {path && <CopyTextButton text={path} label={t("copy.filePath")} />}
+          <Button
+            size="sm"
+            variant="ghost"
+            aria-controls={contentId}
+            aria-expanded={expanded}
+            onClick={onToggle}
+          >
+            {t(expanded ? "review.collapseFile" : "review.expandFile")}
+          </Button>
+        </div>
+      </div>
+      <div id={contentId} hidden={!expanded}>
+        {expanded && (
+          <>
+            <ScrollArea key={current} label={t("review.diff")} className="max-h-[28rem]">
+              {split ? (
+                <SplitLines lines={visible} highlight={highlight} />
+              ) : (
+                <UnifiedLines lines={visible} highlight={highlight} />
+              )}
+            </ScrollArea>
+            {maxPage > 0 && (
+              <nav
+                aria-label={t("review.diff")}
+                className="flex flex-wrap items-center justify-end gap-2 border-t border-line p-2"
+              >
+                <span role="status" className="font-mono text-xs text-muted-foreground">
+                  {offset + 1}–{offset + visible.length} / {file.lines.length}
                 </span>
-              );
-            })}
-          </code>
-        </pre>
-      </ScrollArea>
-      {maxPage > 0 && (
-        <nav
-          aria-label={t("review.diff")}
-          className="flex flex-wrap items-center justify-end gap-2 border-t border-line p-2"
-        >
-          <span role="status" className="font-mono text-xs text-muted-foreground">
-            {offset + 1}–{offset + visible.length} / {file.lines.length}
-          </span>
-          <Button size="sm" disabled={current === 0} onClick={() => setPage(current - 1)}>
-            {t("review.previousLines")}
-          </Button>
-          <Button size="sm" disabled={current >= maxPage} onClick={() => setPage(current + 1)}>
-            {t("review.nextLines")}
-          </Button>
-        </nav>
-      )}
+                <Button size="sm" disabled={current === 0} onClick={() => setPage(current - 1)}>
+                  {t("review.previousLines")}
+                </Button>
+                <Button
+                  size="sm"
+                  disabled={current >= maxPage}
+                  onClick={() => setPage(current + 1)}
+                >
+                  {t("review.nextLines")}
+                </Button>
+              </nav>
+            )}
+          </>
+        )}
+      </div>
     </section>
   );
 }

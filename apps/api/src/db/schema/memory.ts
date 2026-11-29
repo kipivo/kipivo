@@ -47,6 +47,7 @@ export const skills = pgTable(
       .notNull()
       .references(() => workspaces.id),
     name: text("name").notNull(),
+    description: text("description"),
     availability: skillAvailabilityType("availability").notNull().default("selected"),
     instructions: text("instructions").notNull(),
     createdByBotId: uuid("created_by_bot_id").references(() => bots.id),

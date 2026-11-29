@@ -13,6 +13,8 @@ import {
   updateBot,
   type BotServices,
 } from "../bots/bots";
+import { importSkill } from "../bots/import-skill";
+import type { IntegrationTransport } from "../integrations/network";
 import type { ChannelGateway } from "../channels";
 import {
   createMemory,
@@ -30,6 +32,7 @@ export function botRoutes(
   protectedApi: ProtectedApi,
   botServices: BotServices,
   channels: ChannelGateway,
+  skillTransport?: IntegrationTransport,
 ) {
   const { db, cloud } = botServices;
   return {
@@ -106,6 +109,9 @@ export function botRoutes(
       }),
     },
     skills: {
+      import: protectedApi.skills.import.handler(({ context, input }) =>
+        importSkill(botServices, context.userId, input, skillTransport),
+      ),
       list: protectedApi.skills.list.handler(({ context, input }) =>
         listSkills(db, context.userId, input.workspaceId),
       ),

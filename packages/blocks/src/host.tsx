@@ -6,6 +6,7 @@ export interface HostCapabilities {
   notify?: (message: string) => void | Promise<void>;
   signIn?: () => void | Promise<void>;
   signOut?: () => void | Promise<void>;
+  accountDeleted?: () => void | Promise<void>;
   revealLocalPath?: (path: string) => void | Promise<void>;
 }
 

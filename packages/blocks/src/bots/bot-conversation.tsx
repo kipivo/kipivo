@@ -1,3 +1,4 @@
+import { BotMarkdown } from "./markdown";
 import { AttachmentList, FilePicker, useFileSelection } from "../attachments";
 import { keys } from "@kipivo/client/react";
 import { actionErrorMessage, botLimitMessage } from "@kipivo/i18n/errors";
@@ -258,6 +259,10 @@ export function BotConversation({ bot }: { bot: Bot }) {
                         />
                       ) : message.kind === "approval_card" && approval ? (
                         <ApprovalCard approval={approval} onOpenRun={openRun} />
+                      ) : message.role !== "user" && !message.failureCode && message.content ? (
+                        <div className="w-fit min-w-0 max-w-full rounded-control bg-raised px-3 py-2 text-sm leading-relaxed wrap-anywhere">
+                          <BotMarkdown content={message.content} />
+                        </div>
                       ) : (
                         <p
                           className={`max-w-full rounded-control px-3 py-2 text-sm leading-relaxed wrap-anywhere whitespace-pre-wrap ${message.role === "user" ? "w-fit justify-self-end bg-accent-soft" : "w-fit bg-raised"}`}

@@ -127,6 +127,20 @@
       "when": 1795929377864,
       "tag": "0017_quick_marvel_boy",
       "breakpoints": true
+    },
+    {
+      "idx": 18,
+      "version": "7",
+      "when": 1795948808405,
+      "tag": "0018_steady_paper_doll",
+      "breakpoints": true
+    },
+    {
+      "idx": 19,
+      "version": "7",
+      "when": 1795950065455,
+      "tag": "0019_bitter_supreme_intelligence",
+      "breakpoints": true
     }
   ]
 }

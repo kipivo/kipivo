@@ -29,6 +29,8 @@ Keep the repo root as the build context for `api`, `web`, and `proxy`.
 - `DATABASE_URL=${{Postgres.DATABASE_URL}}`
 - `REDIS_URL=${{Redis.REDIS_URL}}`
 - `BETTER_AUTH_URL=https://<proxy-public-domain>`
+- `KIPIVO_TRUST_PROXY=1` when `api` is private and reachable from the bundled Caddy gateway. The gateway copies Railway's `X-Real-IP` into the internal client-IP header.
+- `KIPIVO_MAX_SESSIONS` defaults to `10`. `RESEND_API_KEY` and `KIPIVO_EMAIL_FROM` together enable password reset emails. Use a verified Resend sender.
 - `BETTER_AUTH_SECRET=<openssl rand -hex 32>`
 - `KIPIVO_CREDENTIALS_SECRET=<different openssl rand -hex 32>` — **back up permanently**; rotating or losing it makes stored BYOK/MCP credentials unreadable
 - `KIPIVO_ALLOW_SIGNUP=1` (default). Set to `0` or `false` to close email sign-up while preserving existing logins.
@@ -38,6 +40,10 @@ Keep the repo root as the build context for `api`, `web`, and `proxy`.
 - Optional: `EXPO_ACCESS_TOKEN`, `KIPIVO_BOT_API_KEY`, `KIPIVO_BOT_BASE_URL`, `KIPIVO_BOT_MODEL`, `KIPIVO_BOT_INPUT_CENTS_PER_MILLION`, `KIPIVO_BOT_OUTPUT_CENTS_PER_MILLION`
 
 ### `web`
+
+- `KIPIVO_PUBLIC_URL=${{api.BETTER_AUTH_URL}}` sets the canonical URLs and sitemap origin.
+- `KIPIVO_WEB_API_TARGET=http://${{api.RAILWAY_PRIVATE_DOMAIN}}:3000` enables SSR session checks through the private network.
+- `KIPIVO_ANDROID_APK_URL` optionally links to a public HTTPS APK download from the quick start guide.
 
 - `NODE_ENV=production`
 - `HOST=::`

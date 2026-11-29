@@ -1,0 +1,29 @@
+import { createFileRoute } from "@tanstack/react-router";
+import { publicOrigin } from "../public-seo";
+
+export const Route = createFileRoute("/robots.txt")({
+  server: {
+    handlers: {
+      GET: () =>
+        new Response(
+          [
+            "User-agent: *",
+            ...[
+              "/workspaces/",
+              "/sign-in",
+              "/desktop-sign-in",
+              "/mobile-sign-in",
+              "/forgot-password",
+              "/reset-password",
+              "/api/",
+              "/rpc/",
+              "/device",
+            ].map((path) => `Disallow: ${path}`),
+            `Sitemap: ${publicOrigin()}/sitemap.xml`,
+            "",
+          ].join("\n"),
+          { headers: { "content-type": "text/plain; charset=utf-8" } },
+        ),
+    },
+  },
+});

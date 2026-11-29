@@ -11,6 +11,7 @@ const providerConfig = z.object({
   github: z.boolean(),
   allowSignup: z.boolean(),
   devLogin: z.boolean(),
+  passwordReset: z.boolean(),
 });
 const inputClass = "h-control-md rounded-control border border-line bg-canvas px-3";
 
@@ -138,6 +139,11 @@ function SignInOptions() {
           {register ? m.publicCreateAccount({}, { locale }) : m.publicEmailSignIn({}, { locale })}
         </Button>
       </form>
+      {!register && providers.passwordReset && (
+        <a href="/forgot-password" className="text-sm underline underline-offset-4">
+          {m.authForgot({}, { locale })}
+        </a>
+      )}
       {error && (
         <p role="alert" className="text-sm text-danger">
           {error({}, { locale })}

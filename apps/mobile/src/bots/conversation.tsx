@@ -1,10 +1,11 @@
+import { FlashList, type FlashListRef, type ListRenderItem } from "@shopify/flash-list";
 import { useLocale } from "@kipivo/i18n";
 import { botLimitMessage } from "@kipivo/i18n/errors";
 import { keys } from "@kipivo/client/react";
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Stack, useRouter } from "expo-router";
-import { useEffect, useRef, useState, type ComponentRef } from "react";
-import { FlatList, KeyboardAvoidingView, Platform, StyleSheet, View } from "react-native";
+import { useCallback, useEffect, useMemo, useRef, useState, type ComponentRef } from "react";
+import { KeyboardAvoidingView, Platform, StyleSheet, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { useSession } from "../session";
 import { useTheme } from "../theme";
@@ -93,7 +94,7 @@ function Conversation({
   const history = useInfiniteQuery(options);
   const [outbox, setOutbox] = useState<OutboxMessage[]>([]);
   const sequence = useRef(0);
-  const list = useRef<FlatList<ConversationRow>>(null);
+  const list = useRef<FlashListRef<ConversationRow>>(null);
   const viewport = useRef<ComponentRef<typeof View>>(null);
   const [keyboardOffset, setKeyboardOffset] = useState(0);
   const send = useMutation({
@@ -112,35 +113,76 @@ function Conversation({
     },
   });
   useEffect(() => {
-    if (approvalId) list.current?.scrollToOffset({ offset: 0, animated: false });
+    if (approvalId) void list.current?.scrollToEnd({ animated: false });
   }, [approvalId]);
 
-  function dismiss(id: number) {
+  const dismiss = useCallback((id: number) => {
     setOutbox((queue) => queue.filter((entry) => entry.id !== id));
-  }
+  }, []);
 
   function queueMessage(content: string, dispatch: boolean, fileIds: string[]) {
     const entry = { id: ++sequence.current, content, dispatch, fileIds };
     setOutbox((queue) => [entry, ...queue]);
-    list.current?.scrollToOffset({ offset: 0, animated: false });
+    void list.current?.scrollToEnd({ animated: false });
     send.mutate(entry);
   }
 
-  function retryMessage(entry: OutboxMessage) {
-    setOutbox((queue) =>
-      queue.map((row) => (row.id === entry.id ? { ...row, error: undefined } : row)),
-    );
-    send.mutate(entry);
-  }
+  const mutate = send.mutate;
+  const retryMessage = useCallback(
+    (entry: OutboxMessage) => {
+      setOutbox((queue) =>
+        queue.map((row) => (row.id === entry.id ? { ...row, error: undefined } : row)),
+      );
+      mutate(entry);
+    },
+    [mutate],
+  );
 
-  const rows: ConversationRow[] = [
-    ...(approvalId ? [{ kind: "focused" as const, approvalId }] : []),
-    ...outbox.map((message) => ({ kind: "outbox" as const, message })),
-    ...newestMessages(history.data?.pages ?? [], approvalId).map((message) => ({
-      kind: "message" as const,
-      message,
-    })),
-  ];
+  const pages = history.data?.pages;
+  const rows = useMemo<ConversationRow[]>(
+    () => [
+      ...newestMessages(pages ?? [], approvalId)
+        .reverse()
+        .map((message) => ({ kind: "message" as const, message })),
+      ...[...outbox].reverse().map((message) => ({ kind: "outbox" as const, message })),
+      ...(approvalId ? [{ kind: "focused" as const, approvalId }] : []),
+    ],
+    [pages, approvalId, outbox],
+  );
+  const closeLabel = t("mobile.close");
+  const renderRow = useCallback<ListRenderItem<ConversationRow>>(
+    ({ item }) => {
+      switch (item.kind) {
+        case "focused":
+          return (
+            <View style={styles.group}>
+              <BotApprovalCard
+                key={item.approvalId}
+                botId={botId}
+                approvalId={item.approvalId}
+                focused
+              />
+              <Action
+                kind="secondary"
+                label={closeLabel}
+                onPress={() => router.setParams({ approvalId: "" })}
+              />
+            </View>
+          );
+        case "outbox":
+          return (
+            <OutboxRow
+              message={item.message}
+              retry={() => retryMessage(item.message)}
+              dismiss={() => dismiss(item.message.id)}
+            />
+          );
+        case "message":
+          return <MessageRow message={item.message} botName={botName} />;
+      }
+    },
+    [botId, botName, closeLabel, dismiss, retryMessage, router],
+  );
   return (
     <View
       ref={viewport}
@@ -161,43 +203,18 @@ function Conversation({
           edges={["bottom", "left", "right"]}
           style={[styles.fill, { backgroundColor: theme.canvas }]}
         >
-          <FlatList
+          <FlashList
             ref={list}
-            inverted
-            style={styles.fill}
+            style={styles.list}
             contentContainerStyle={styles.history}
             data={rows}
-            maintainVisibleContentPosition={{ minIndexForVisible: 0 }}
+            maintainVisibleContentPosition={bottomAnchored}
             keyboardDismissMode="on-drag"
             keyboardShouldPersistTaps="handled"
-            keyExtractor={(row) =>
-              row.kind === "focused" ? `focus:${row.approvalId}` : `${row.kind}:${row.message.id}`
-            }
-            renderItem={({ item }) => {
-              switch (item.kind) {
-                case "focused":
-                  return (
-                    <View style={styles.group}>
-                      <BotApprovalCard botId={botId} approvalId={item.approvalId} focused />
-                      <Action
-                        kind="secondary"
-                        label={t("mobile.close")}
-                        onPress={() => router.setParams({ approvalId: "" })}
-                      />
-                    </View>
-                  );
-                case "outbox":
-                  return (
-                    <OutboxRow
-                      message={item.message}
-                      retry={() => retryMessage(item.message)}
-                      dismiss={() => dismiss(item.message.id)}
-                    />
-                  );
-                case "message":
-                  return <MessageRow message={item.message} botName={botName} />;
-              }
-            }}
+            keyExtractor={conversationRowKey}
+            getItemType={conversationRowType}
+            renderItem={renderRow}
+            ItemSeparatorComponent={ConversationGap}
             ListEmptyComponent={
               history.isPending ? (
                 <Pending />
@@ -205,7 +222,8 @@ function Conversation({
                 <Body tone="muted">{t("bot.emptyMessages")}</Body>
               ) : undefined
             }
-            ListFooterComponent={
+            ListHeaderComponentStyle={olderMessagesSpacing}
+            ListHeaderComponent={
               history.isError && !history.isFetchNextPageError ? (
                 <LoadError retry={history.refetch} />
               ) : history.hasNextPage ? (
@@ -244,7 +262,13 @@ function MessageRow({ message, botName }: { message: BotMessage; botName: string
     return <BotRunCard runId={message.runId} title={message.content} />;
   }
   if (message.kind === "approval_card" && message.approvalId) {
-    return <BotApprovalCard botId={message.botId} approvalId={message.approvalId} />;
+    return (
+      <BotApprovalCard
+        key={message.approvalId}
+        botId={message.botId}
+        approvalId={message.approvalId}
+      />
+    );
   }
   const sent = message.role === "user";
   return (
@@ -274,9 +298,26 @@ function MessageRow({ message, botName }: { message: BotMessage; botName: string
   );
 }
 
+const bottomAnchored = {
+  startRenderingFromBottom: true,
+  autoscrollToBottomThreshold: 0.15,
+  animateAutoScrollToBottom: false,
+};
+const conversationRowKey = (row: ConversationRow) =>
+  row.kind === "focused" ? `focus:${row.approvalId}` : `${row.kind}:${row.message.id}`;
+const conversationRowType = (row: ConversationRow) =>
+  row.kind === "message" ? row.message.kind : row.kind;
+const olderMessagesSpacing = { marginBottom: 12 };
+
+function ConversationGap() {
+  return <View style={styles.gap} />;
+}
+
 const styles = StyleSheet.create({
   fill: { flex: 1 },
-  history: { gap: 12, padding: 16, width: "100%", maxWidth: 720, alignSelf: "center" },
+  list: { flex: 1, width: "100%", maxWidth: 720, alignSelf: "center" },
+  history: { padding: 16 },
+  gap: { height: 12 },
   group: { gap: 8 },
   message: {
     alignSelf: "flex-start",

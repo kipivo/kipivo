@@ -2,10 +2,16 @@ import type { ReactNode } from "react";
 import { BrowserSessionProvider } from "./auth";
 import { WebLanguageFooter } from "./language-footer";
 
-export function AppShell({ children }: { children: ReactNode }) {
+export function AppShell({
+  children,
+  initialSession,
+}: {
+  children: ReactNode;
+  initialSession?: "signed-in" | "signed-out";
+}) {
   return (
     <>
-      <BrowserSessionProvider>{children}</BrowserSessionProvider>
+      <BrowserSessionProvider initialSession={initialSession}>{children}</BrowserSessionProvider>
       <WebLanguageFooter />
     </>
   );

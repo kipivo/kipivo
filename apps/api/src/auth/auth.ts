@@ -1,3 +1,6 @@
+import type { RateLimiter } from "../control-plane/rate-limit";
+import type { EmailAdapter } from "./email";
+import { limitSessions } from "./sessions";
 import { expo } from "@better-auth/expo";
 import { betterAuth } from "better-auth";
 import { drizzleAdapter } from "better-auth/adapters/drizzle";
@@ -28,9 +31,16 @@ export interface AuthOptions {
   secret: string;
   github?: { clientId: string; clientSecret: string };
   devLogin?: boolean;
+  maxSessions?: number;
+  email?: EmailAdapter;
 }
 
-export function createAuth(db: Db, options: AuthOptions) {
+export function createAuth(
+  db: Db,
+  options: AuthOptions,
+  secondaryStorage?: RateLimiter["secondaryStorage"],
+) {
+  const { email } = options;
   const devLogin = process.env.NODE_ENV !== "production" && options.devLogin === true;
   const allowSignup = !["0", "false"].includes(
     process.env.KIPIVO_ALLOW_SIGNUP?.trim().toLowerCase() ?? "",
@@ -42,7 +52,13 @@ export function createAuth(db: Db, options: AuthOptions) {
   );
   const providers = createAuthEndpoint("/providers", { method: "GET" }, async (ctx) => {
     ctx.setHeader("Cache-Control", "no-store");
-    return ctx.json({ github: !!options.github, emailPassword: true, allowSignup, devLogin });
+    return ctx.json({
+      github: !!options.github,
+      emailPassword: true,
+      allowSignup,
+      devLogin,
+      passwordReset: !!email,
+    });
   });
   const requestSchemaFields = { runner_name: label };
   const grant: DeviceAuthorizationGrant = {
@@ -148,16 +164,43 @@ export function createAuth(db: Db, options: AuthOptions) {
     basePath: authPath,
     secret: options.secret,
     database: drizzleAdapter(db, { provider: "pg", schema }),
-    advanced: { database: { generateId: () => Bun.randomUUIDv7() } },
+    advanced: {
+      database: { generateId: () => Bun.randomUUIDv7() },
+      ipAddress: { ipAddressHeaders: ["x-kipivo-client-ip"] },
+    },
+    secondaryStorage,
+    session: { storeSessionInDatabase: true },
+    verification: { storeInDatabase: true },
+    disabledPaths: [
+      // List through account.listSessions, which never returns bearer credentials.
+      "/list-sessions",
+      ...(!email ? ["/request-password-reset", "/reset-password", "/reset-password/:token"] : []),
+    ],
     emailAndPassword: {
       enabled: true,
       minPasswordLength: 12,
       requireEmailVerification: false,
       disableSignUp: !allowSignup,
+      revokeSessionsOnPasswordReset: true,
+      ...(email && {
+        resetPasswordTokenExpiresIn: 30 * 60,
+        sendResetPassword: async ({ user, token }) => {
+          const url = new URL("/reset-password", options.baseUrl);
+          url.searchParams.set("token", token);
+          try {
+            await email.sendPasswordReset({ to: user.email, url: url.href });
+          } catch (error) {
+            log("error", "password_reset_email_failed", safeError(error));
+          }
+        },
+        onPasswordReset: async ({ user }) => {
+          audit("password_reset", { user_id: user.id });
+        },
+      }),
     },
     rateLimit: {
       enabled: process.env.NODE_ENV !== "test",
-      storage: "memory",
+      storage: secondaryStorage ? "secondary-storage" : "memory",
       customRules: {
         "/sign-in/email": { window: 60, max: 10 },
         "/sign-up/email": { window: 60, max: 5 },
@@ -168,6 +211,7 @@ export function createAuth(db: Db, options: AuthOptions) {
       session: {
         create: {
           after: async (session) => {
+            await limitSessions(db, session.userId, options.maxSessions ?? 10);
             audit("login_succeeded", { user_id: session.userId });
           },
         },
@@ -246,6 +290,10 @@ const auditedAuthPaths = new Map([
   [`${authPath}/sign-in/social`, "social_login_start"],
   [`${authPath}/sign-up/email`, "email_signup"],
   [`${authPath}/sign-out`, "logout"],
+  [`${authPath}/change-password`, "password_change"],
+  [`${authPath}/revoke-session`, "auth_session_revoke"],
+  [`${authPath}/revoke-sessions`, "auth_sessions_revoke"],
+  [`${authPath}/revoke-other-sessions`, "auth_other_sessions_revoke"],
 ]);
 
 export async function handleAuthRequest(auth: Auth, request: Request) {

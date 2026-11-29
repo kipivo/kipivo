@@ -1,9 +1,10 @@
-import type { RpcOutput } from "@kipivo/protocol";
+import { maxSkillInstructions, type RpcOutput } from "@kipivo/protocol";
 import { Button, Input, Textarea } from "@kipivo/ui";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useLayoutEffect, useRef, useState, type FormEvent } from "react";
 import { useAction, useMessages } from "../../shared";
 import { useWorkbench } from "../../workbench";
+import { SkillImport } from "./skill-import";
 import {
   RemoveSetting,
   SettingsError,
@@ -110,7 +111,7 @@ export function WorkspaceSkillSettings({ bot }: { bot: Bot }) {
                   name="instructions"
                   required
                   rows={3}
-                  maxLength={16_000}
+                  maxLength={maxSkillInstructions}
                 />
               )}
             </SettingsField>
@@ -161,6 +162,7 @@ export function WorkspaceSkillSettings({ bot }: { bot: Bot }) {
           </fieldset>
         </form>
       )}
+      <SkillImport key={bot.workspaceId} workspaceId={bot.workspaceId} onImported={refresh} />
       <SettingsListStatus
         pending={skills.isPending}
         error={skills.error}
@@ -194,6 +196,9 @@ export function WorkspaceSkillSettings({ bot }: { bot: Bot }) {
                   onRemoved={refresh}
                 />
               </div>
+              {skill.description && (
+                <p className="text-sm wrap-anywhere text-muted-foreground">{skill.description}</p>
+              )}
               <p className="text-sm wrap-anywhere whitespace-pre-wrap text-muted-foreground">
                 {skill.instructions}
               </p>

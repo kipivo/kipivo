@@ -59,7 +59,16 @@ export async function resolveIntegrationHost(
   return addresses[0]!.address;
 }
 
-export function integrationFetch(endpoint: URL, lifetime: AbortSignal, allowLoopback = false) {
+export class IntegrationResponseTooLarge extends IntegrationNetworkError {}
+
+export type IntegrationTransport = { resolve?: Resolver; requestHttps?: typeof httpsRequest };
+
+export function integrationFetch(
+  endpoint: URL,
+  lifetime: AbortSignal,
+  allowLoopback = false,
+  options: IntegrationTransport & { maxResponseBytes?: number } = {},
+) {
   return async (input: string | URL, init?: RequestInit): Promise<Response> => {
     const url = integrationUrl(String(input), allowLoopback);
     if (url.origin !== endpoint.origin) throw new IntegrationNetworkError();
@@ -77,13 +86,14 @@ export function integrationFetch(endpoint: URL, lifetime: AbortSignal, allowLoop
     if (typeof body === "string") headers.set("content-length", String(Buffer.byteLength(body)));
     try {
       signal.throwIfAborted();
-      const address = await resolveIntegrationHost(url.hostname, allowLoopback);
+      const address = await resolveIntegrationHost(url.hostname, allowLoopback, options.resolve);
       signal.throwIfAborted();
       if (url.protocol === "http:" && ipaddr.process(address).range() !== "loopback")
         throw new IntegrationNetworkError();
       // Connect directly to the validated address. Verify TLS against the configured host.
       const hostname = url.hostname.replace(/^\[|\]$/g, "");
-      const request = url.protocol === "https:" ? httpsRequest : httpRequest;
+      const request =
+        url.protocol === "https:" ? (options.requestHttps ?? httpsRequest) : httpRequest;
       return await new Promise<Response>((resolve, reject) => {
         const upstream = request(
           {
@@ -127,7 +137,8 @@ export function integrationFetch(endpoint: URL, lifetime: AbortSignal, allowLoop
               new TransformStream<Uint8Array, Uint8Array>({
                 transform(chunk, controller) {
                   received += chunk.byteLength;
-                  if (received > responseLimit) throw new IntegrationNetworkError();
+                  if (received > (options.maxResponseBytes ?? responseLimit))
+                    throw new IntegrationResponseTooLarge();
                   controller.enqueue(chunk);
                 },
               }),

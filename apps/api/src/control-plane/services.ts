@@ -1,3 +1,4 @@
+import { rateLimiter } from "./rate-limit";
 import { ORPCError } from "@orpc/server";
 import { createAuth } from "../auth/auth";
 import type { BotServices } from "../bots/bots";
@@ -24,7 +25,13 @@ import type { ServerOptions } from "./options";
 
 export function createServices(options: ServerOptions, realtime: Realtime, databaseName: string) {
   const { db } = options;
-  const auth = createAuth(db, options.auth);
+  const limiter = rateLimiter(
+    realtime.redis,
+    databaseName,
+    options.rateLimits ??
+      (process.env.NODE_ENV === "test" ? { auth: 0, files: 0, rpc: 0 } : undefined),
+  );
+  const auth = createAuth(db, options.auth, limiter.secondaryStorage);
   const notifyRoutineReport = createRoutineReportPush(db, options.push);
   const notifyApproval = createApprovalPush(db, options.push);
   const flushChannels = () => {
@@ -96,8 +103,21 @@ export function createServices(options: ServerOptions, realtime: Realtime, datab
     takeover,
     mcp,
     settings,
+    { revoke: (id) => gateway.revoke(id), storage: options.storage?.adapter },
+    options.skillTransport,
   );
-  return { auth, botServices, channels, computers, takeover, rpc, gateway, cloud, flushChannels };
+  return {
+    limiter,
+    auth,
+    botServices,
+    channels,
+    computers,
+    takeover,
+    rpc,
+    gateway,
+    cloud,
+    flushChannels,
+  };
 }
 
 export type ControlPlaneServices = ReturnType<typeof createServices>;

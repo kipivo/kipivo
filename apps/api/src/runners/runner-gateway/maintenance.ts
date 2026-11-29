@@ -8,7 +8,7 @@ import type { RunnerGateway } from "../runner-gateway";
 import type { RunnerLeases } from "../runner-leases";
 import { type closeRunner, maintainRunners } from "../runner-maintenance";
 import type { StorageAdapter } from "../../storage/adapter";
-import { purgeExpiredFiles } from "../../storage/maintenance";
+import { purgeAccountFiles, purgeExpiredFiles } from "../../storage/maintenance";
 
 interface MaintenanceServices {
   db: Db;
@@ -59,6 +59,10 @@ export async function maintainGateway({
       releaseStaleReservations(db).catch((error) =>
         log("error", "usage_reservation_cleanup_failed", safeError(error)),
       ),
+      storage &&
+        purgeAccountFiles(db, storage).catch(() =>
+          log("error", "deleted_account_file_cleanup_failed"),
+        ),
       storage &&
         purgeExpiredFiles(db, storage).catch((error) =>
           log("error", "file_expiry_cleanup_failed", safeError(error)),

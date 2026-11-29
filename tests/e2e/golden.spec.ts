@@ -112,6 +112,27 @@ test("reviews a diff, sends feedback, and squash merges the second run", async (
   const resultFile = changedFiles.getByRole("button", { name: /kipivo-result.txt/ });
   await expect(resultFile).toHaveAttribute("aria-current", "true");
   await expect(resultFile).toContainText("+1");
+  const viewport = page.viewportSize()!;
+  const split = page.getByRole("button", { name: "Split", exact: true });
+  await split.click();
+  await expect(split).toHaveAttribute("aria-pressed", "true");
+  await expect(page.getByRole("columnheader", { name: "Before" })).toBeVisible();
+  const copyPath = page.getByRole("button", { name: "Copy path", exact: true });
+  await page.context().grantPermissions(["clipboard-read", "clipboard-write"]);
+  await copyPath.click();
+  await expect(page.getByRole("status").getByText("Copied", { exact: true })).toBeVisible();
+  expect(await page.evaluate(() => navigator.clipboard.readText())).toBe("kipivo-result.txt");
+  await page.getByRole("button", { name: "Collapse file" }).click();
+  await expect(page.getByRole("columnheader", { name: "Before" })).toBeHidden();
+  const expand = page.getByRole("button", { name: "Expand file" });
+  await expect(expand).toBeFocused();
+  await expand.click();
+  await expect(page.getByRole("columnheader", { name: "Before" })).toBeVisible();
+  await page.setViewportSize({ width: 390, height: viewport.height });
+  await expect(split).toBeHidden();
+  await expect(page.getByRole("columnheader", { name: "Before" })).toBeHidden();
+  await page.setViewportSize(viewport);
+  await expect(split).toHaveAttribute("aria-pressed", "true");
   await expect(page.getByRole("heading", { name: "Automated checks" })).toBeVisible();
   await expect(page.getByText("Passed", { exact: true })).toBeVisible();
   const sendBack = page.getByRole("button", { name: "Send back" });
@@ -342,8 +363,8 @@ test("public language routes render indexable metadata independent of the saved 
   expect(response.status()).toBe(200);
   const source = await response.text();
   expect(source).toContain('<html lang="zh">');
-  expect(source).toContain('rel="canonical" href="/zh/docs"');
-  expect(source).toContain('hrefLang="en" href="/en/docs"');
+  expect(source).toContain(`rel="canonical" href="${new URL("/zh/docs", response.url()).href}"`);
+  expect(source).toContain(`hrefLang="en" href="${new URL("/en/docs", response.url()).href}"`);
   const sessionRequests: string[] = [];
   page.on("request", (request) => {
     if (new URL(request.url()).pathname === "/api/auth/get-session") {
