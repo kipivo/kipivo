@@ -329,6 +329,8 @@ kipivo/
 - [M13：BYOK 模型密钥管理、设置中心与费用/循环熔断](plans/m13-byok-settings-limits.md)
 - [M14：设计系统 (`DESIGN.md`)、UI 视觉精修与生产分发](plans/m14-design-system-release.md)
 
-**当前优先级**：先补齐原生 Mobile 的独立使用路径，覆盖登录、新建 Bot、选择本机 Runner、派发 Run、点击推送查看 Diff 和审批。真机验收优先覆盖前台、后台和冷启动三种通知入口。验收步骤见 [Mobile 开发与验收](apps/mobile/README.md)。
+**当前优先级**：M0–M14 与统一邮箱密码 / 三端 Web PKCE 登录均已完成并部署至 Railway 生产环境。现已进入 **阶段三（线上实测、真机验收、体验加固与公开 Beta 发布）**，暂停新增大功能，按以下计划推进：
 
-后续先按 Mobile 使用路径推进 M10 本地化与 M11 附件体验。新增 IM 适配器和跨端扩展延后。
+- [R1 – R4：线上实测、Mobile 真机验收、压测加固与公开 Beta 发布计划](plans/release-beta.md)
+- 自托管与桌面签名发布参考：[infra/selfhost/README.md](infra/selfhost/README.md)、[infra/railway/README.md](infra/railway/README.md)
+- Mobile 真机开发与验收参考：[apps/mobile/README.md](apps/mobile/README.md)
