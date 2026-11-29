@@ -104,9 +104,19 @@
   --radius: 0.625rem;
 }
 
-:root,
+:root {
+  color-scheme: light dark;
+}
+
 [data-theme="light"] {
   color-scheme: light;
+}
+
+[data-theme="dark"] {
+  color-scheme: dark;
+}
+
+:root {
   --kip-canvas: #edf0f4;
   --kip-panel: #fff;
   --kip-raised: #f5f7fa;
@@ -124,21 +134,42 @@
   --kip-danger-soft: #fce9eb;
 }
 
-[data-theme="dark"] {
-  color-scheme: dark;
-  --kip-canvas: #151b23;
-  --kip-panel: #1b2430;
-  --kip-raised: #222e3b;
-  --kip-ink: #e9eff6;
-  --kip-muted: #b0bed0;
-  --kip-line: #3b4a5c;
-  --kip-accent: #9bc3ff;
-  --kip-on-accent: #112642;
-  --kip-accent-soft: #263c59;
-  --kip-positive: #a0e2c0;
-  --kip-positive-soft: #203e34;
-  --kip-warning: #ffd797;
-  --kip-warning-soft: #493820;
-  --kip-danger: #ffb2b9;
-  --kip-danger-soft: #4d2c35;
+@supports (color: light-dark(white, black)) {
+  :root {
+    --kip-canvas: light-dark(#edf0f4, #151b23);
+    --kip-panel: light-dark(#fff, #1b2430);
+    --kip-raised: light-dark(#f5f7fa, #222e3b);
+    --kip-ink: light-dark(#192432, #e9eff6);
+    --kip-muted: light-dark(#4d5e71, #b0bed0);
+    --kip-line: light-dark(#d4dce5, #3b4a5c);
+    --kip-accent: light-dark(#174e9d, #9bc3ff);
+    --kip-on-accent: light-dark(#fff, #112642);
+    --kip-accent-soft: light-dark(#e6effa, #263c59);
+    --kip-positive: light-dark(#12563c, #a0e2c0);
+    --kip-positive-soft: light-dark(#e4f4eb, #203e34);
+    --kip-warning: light-dark(#794509, #ffd797);
+    --kip-warning-soft: light-dark(#fbefd7, #493820);
+    --kip-danger: light-dark(#982b36, #ffb2b9);
+    --kip-danger-soft: light-dark(#fce9eb, #4d2c35);
+  }
+}
+
+@supports not (color: light-dark(white, black)) {
+  [data-theme="dark"] {
+    --kip-canvas: #151b23;
+    --kip-panel: #1b2430;
+    --kip-raised: #222e3b;
+    --kip-ink: #e9eff6;
+    --kip-muted: #b0bed0;
+    --kip-line: #3b4a5c;
+    --kip-accent: #9bc3ff;
+    --kip-on-accent: #112642;
+    --kip-accent-soft: #263c59;
+    --kip-positive: #a0e2c0;
+    --kip-positive-soft: #203e34;
+    --kip-warning: #ffd797;
+    --kip-warning-soft: #493820;
+    --kip-danger: #ffb2b9;
+    --kip-danger-soft: #4d2c35;
+  }
 }

@@ -3,6 +3,7 @@ import { Button } from "@kipivo/ui";
 import { useMutation } from "@tanstack/react-query";
 import { useState } from "react";
 import { Notice } from "../notice";
+import { useMessages } from "../shared";
 import { workbenchPaths } from "../workbench-paths";
 import { useWorkbench } from "./context";
 import { useInventory } from "./inventory";
@@ -15,6 +16,7 @@ export function Runners({ workspaceId }: { workspaceId: string }) {
     client,
     navigation: { Link },
   } = useWorkbench();
+  const { t } = useMessages();
   const inventory = useInventory(workspaceId);
   const revoke = useMutation({
     mutationFn: (runnerId: string) => client.rpc.runners.revoke({ runnerId }),
@@ -23,7 +25,7 @@ export function Runners({ workspaceId }: { workspaceId: string }) {
   const [confirm, setConfirm] = useState<string>();
   return (
     <section className="grid gap-5">
-      <Title>Runners</Title>
+      <Title>{t("workspace.runners")}</Title>
       {inventory.error ? (
         <Notice retry={inventory.refresh}>Could not load runners or their project bindings.</Notice>
       ) : inventory.pending ? (
@@ -38,6 +40,7 @@ export function Runners({ workspaceId }: { workspaceId: string }) {
               <div>
                 <h2 className="font-semibold">{runner.name}</h2>
                 <RunnerStatus runner={runner} />
+                <RunnerExecutors runner={runner} />
               </div>
               <div>
                 <p className="text-sm font-medium">Bound projects</p>
@@ -133,6 +136,27 @@ function RunnerStatus({ runner }: { runner: Runner }) {
         )}
       </span>
       {!runner.tokenPrefix && <span className="text-danger">Token revoked</span>}
+    </div>
+  );
+}
+
+function RunnerExecutors({ runner }: { runner: Runner }) {
+  const { t } = useMessages();
+  const executors = [...new Set(runner.capabilities?.executors)];
+  return (
+    <div className="mt-3 text-sm">
+      <p className="font-medium">{t("runner.executors")}</p>
+      {executors.length ? (
+        <ul className="mt-1 flex flex-wrap gap-x-3 gap-y-1 text-muted-foreground">
+          {executors.map((executor) => (
+            <li key={executor} className="font-mono wrap-anywhere">
+              {executor}
+            </li>
+          ))}
+        </ul>
+      ) : (
+        <p className="mt-1 text-muted-foreground">{t("runner.noExecutors")}</p>
+      )}
     </div>
   );
 }

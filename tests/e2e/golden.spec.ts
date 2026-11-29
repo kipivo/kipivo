@@ -45,6 +45,8 @@ test("dev login shows an online runner and its bound project", async ({ page }) 
     .filter({ has: page.getByRole("heading", { name: "Golden runner" }) });
   await expect(runner.getByText("Online", { exact: true })).toBeVisible();
   await expect(runner.locator("time")).toBeVisible();
+  await expect(runner.getByText("Executors", { exact: true })).toBeVisible();
+  await expect(runner.getByText("mock", { exact: true })).toBeVisible();
   await expect(runner.getByRole("link", { name: "golden-repo", exact: true })).toBeVisible();
 
   await page.goto("/workspaces/not-a-uuid/runners");
@@ -371,4 +373,28 @@ test("email registration on the Mobile authorization page resumes with consent",
   await page.getByLabel("Password", { exact: true }).fill(password);
   await page.getByRole("button", { name: "Sign in", exact: true }).click();
   await expect(page.getByRole("button", { name: "Approve runner" })).toBeVisible();
+});
+
+test("changes workbench appearance and language without reloading", async ({ page }) => {
+  await page.emulateMedia({ colorScheme: "dark" });
+  await login(page);
+  await page.getByRole("link", { name: "Settings", exact: true }).click();
+  const appearance = page.getByLabel("Appearance", { exact: true });
+  const document = page.locator("html");
+  await expect(appearance).toHaveValue("system");
+  await expect(document).toHaveCSS("color-scheme", "light dark");
+  const timeOrigin = await page.evaluate(() => performance.timeOrigin);
+  await appearance.selectOption("light");
+  await expect(document).toHaveCSS("color-scheme", "light");
+  await appearance.selectOption("dark");
+  await expect(document).toHaveCSS("color-scheme", "dark");
+  await page.getByRole("combobox", { name: "Language", exact: true }).selectOption("zh");
+  await expect(document).toHaveAttribute("lang", "zh");
+  await expect(page.getByRole("link", { name: "运行节点", exact: true })).toBeVisible();
+  expect(await page.evaluate(() => performance.timeOrigin)).toBe(timeOrigin);
+  await page.reload();
+  await expect(page.getByLabel("外观", { exact: true })).toHaveValue("dark");
+  await expect(document).toHaveCSS("color-scheme", "dark");
+  await page.getByLabel("外观", { exact: true }).selectOption("system");
+  await expect(document).toHaveCSS("color-scheme", "light dark");
 });

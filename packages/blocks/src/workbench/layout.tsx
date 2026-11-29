@@ -7,6 +7,7 @@ import { Notice } from "../notice";
 import { useMessages } from "../shared";
 import { workbenchPaths } from "../workbench-paths";
 import { WorkspaceCommand } from "../workspace-command";
+import { useWorkbenchAppearance } from "./appearance";
 import { useWorkbench } from "./context";
 import { Dispatch } from "./dispatch";
 import { row, Title } from "./presentation";
@@ -15,6 +16,7 @@ const nav =
   "rounded-control px-3 py-2 text-sm font-medium text-muted-foreground hover:text-ink aria-[current=page]:bg-accent-soft aria-[current=page]:text-primary";
 
 export function WorkbenchHeader() {
+  useWorkbenchAppearance();
   const {
     navigation: { Link },
   } = useWorkbench();
@@ -98,7 +100,7 @@ export function Workspace({ workspaceId, children }: { workspaceId: string; chil
     <>
       <nav aria-label="Workspace" className="mb-6 flex flex-wrap gap-1 border-b border-line pb-3">
         <Link href={workbenchPaths.workspace(workspaceId)} className={nav} exact>
-          Projects
+          {t("workspace.projects")}
         </Link>
         <Link href={workbenchPaths.bots(workspaceId)} className={nav}>
           {t("bot.title")}
@@ -107,7 +109,7 @@ export function Workspace({ workspaceId, children }: { workspaceId: string; chil
           {t("activity.title")}
         </Link>
         <Link href={workbenchPaths.runners(workspaceId)} className={nav}>
-          Runners
+          {t("workspace.runners")}
         </Link>
         <Link href={workbenchPaths.settings(workspaceId)} className={nav}>
           {t("settings.title")}

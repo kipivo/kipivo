@@ -3,6 +3,14 @@ import type { Locale } from "./runtime";
 
 const copy = {
   "bot.listToggle": m.botListToggle,
+  "appearance.system": m.appearanceSystem,
+  "appearance.light": m.appearanceLight,
+  "appearance.dark": m.appearanceDark,
+  "workspace.projects": m.workspaceProjects,
+  "workspace.runners": m.workspaceRunners,
+  "runner.executors": m.runnerExecutors,
+  "runner.noExecutors": m.runnerNoExecutors,
+  appearance: m.appearance,
   "settings.title": m.settingsTitle,
   "settings.account": m.settingsAccount,
   "settings.workspace": m.settingsWorkspace,

@@ -3,6 +3,7 @@ import { approvalMode, thinkingLevel, type RpcOutput } from "@kipivo/protocol";
 import { Button, Input, Notice } from "@kipivo/ui";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useMessages } from "../shared";
+import { AppearanceSelect } from "./appearance";
 import { useWorkbench } from "./context";
 import { ModelCredentials } from "./settings-credentials";
 import { control, SettingsField } from "./settings-field";
@@ -33,7 +34,10 @@ export function AccountSettings({ workspaceId }: { workspaceId: string }) {
   const format = (cents: number) => currency.format(cents / 100);
   return (
     <section className="mx-auto grid w-full max-w-4xl gap-5">
-      <h1 className="text-2xl font-semibold">{t("settings.title")}</h1>
+      <div className="flex flex-wrap items-end justify-between gap-4">
+        <h1 className="text-2xl font-semibold">{t("settings.title")}</h1>
+        <AppearanceSelect />
+      </div>
       {preferences.isError || credentials.isError ? <Notice>{t("settings.failed")}</Notice> : null}
       {preferences.data && credentials.data && (
         <>
