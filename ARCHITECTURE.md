@@ -101,6 +101,10 @@ Better Auth 管理用户、会话、OAuth 绑定与短期校验数据，包括 D
 - Mobile 通过 `@better-auth/expo` 完成浏览器登录与 deep link 回跳，凭证存入 `expo-secure-store`。
 - CLI 使用 `kipivo login` 发起 Device Flow。用户在浏览器确认后，API 注册 runner 并签发 `runner_token`，供守护进程及 `kipivo link` 使用。Desktop 也可通过 `runners.register` 给自己托管的守护进程签发凭证。
 
+Desktop 登录页允许配置自托管控制面 origin。保存后重启应用以重新加载该 origin 的 HTTP 权限范围，钥匙串及本机 Runner 凭证按 origin 校验。
+
+`GET /healthz` 并发检查 PostgreSQL 和 Redis，最多等待两秒。该端点公开，禁用缓存，仅返回依赖是否就绪。
+
 ### 控制面向客户端发送实时失效信号
 
 控制面在数据库事务提交后通过 Redis Pub/Sub 广播 `workspace:<id>` 或 `run:<id>` 的无内容失效信号。高频 run 信号合并到 250 ms 窗口，终态变更立即发出。SSE 和 `/rpc` 共用 Cookie 或 bearer 鉴权，服务端逐个校验 topic 权限。

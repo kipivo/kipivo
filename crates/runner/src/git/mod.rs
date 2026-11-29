@@ -1,0 +1,249 @@
+mod merge;
+#[cfg(test)]
+mod tests;
+
+use anyhow::{Context, Result, ensure};
+use std::path::{Path, PathBuf};
+use std::time::Duration;
+use tokio_util::sync::CancellationToken;
+
+use crate::process::{self, Output};
+use crate::state::{Binding, Home};
+use crate::wire::{MAX_ARTIFACT_BYTES, valid_sha};
+
+const GIT_TIMEOUT: Duration = Duration::from_secs(20);
+const GIT_OUTPUT_LIMIT: usize = 64 * 1024;
+
+pub struct Repository {
+    pub path: PathBuf,
+    pub repo_url: String,
+    pub default_branch: String,
+}
+
+pub(crate) struct Checkout {
+    pub(crate) repo: PathBuf,
+    pub(crate) worktree: PathBuf,
+    pub(crate) default_ref: String,
+    pub(crate) branch: String,
+}
+
+fn git_command(path: &Path, args: &[&str]) -> tokio::process::Command {
+    let mut command = process::command("git", path);
+    command
+        .args([
+            "-c",
+            "core.hooksPath=/dev/null",
+            "-c",
+            "core.fsmonitor=false",
+            "-c",
+            "commit.gpgSign=false",
+            "-c",
+            "submodule.recurse=false",
+            "-c",
+            "rerere.enabled=false",
+        ])
+        .args(args)
+        .env("GIT_TERMINAL_PROMPT", "0");
+    command
+}
+
+async fn git_output(path: &Path, args: &[&str], limit: usize) -> Result<Output> {
+    process::complete(
+        process::run(
+            git_command(path, args),
+            None,
+            limit,
+            GIT_TIMEOUT,
+            &CancellationToken::new(),
+        )
+        .await,
+    )
+    .with_context(|| format!("git {}", args.first().copied().unwrap_or_default()))
+}
+
+async fn git(path: &Path, args: &[&str]) -> Result<String> {
+    let output = git_output(path, args, GIT_OUTPUT_LIMIT).await?;
+    ensure!(!output.truncated, "Git output exceeded its limit");
+    Ok(output.stdout.trim_end_matches(['\r', '\n']).into())
+}
+
+async fn root(path: &Path) -> Result<PathBuf> {
+    Ok(PathBuf::from(git(path, &["rev-parse", "--show-toplevel"]).await?).canonicalize()?)
+}
+
+pub async fn inspect_repository(path: &Path) -> Result<Repository> {
+    let path = root(path).await?;
+    let repo_url = git(&path, &["remote", "get-url", "origin"]).await?;
+    let default_branch = match git(&path, &["symbolic-ref", "refs/remotes/origin/HEAD"]).await {
+        Ok(reference) => reference
+            .strip_prefix("refs/remotes/origin/")
+            .context("invalid origin/HEAD")?
+            .into(),
+        Err(_) => git(&path, &["symbolic-ref", "--short", "HEAD"]).await?,
+    };
+    branch_head(&path, &format!("refs/heads/{default_branch}")).await?;
+    Ok(Repository {
+        path,
+        repo_url,
+        default_branch,
+    })
+}
+
+pub(crate) fn run_branch(run_id: &str) -> String {
+    format!("kipivo/{run_id}")
+}
+
+async fn branch_head(path: &Path, reference: &str) -> Result<String> {
+    git(path, &["check-ref-format", reference]).await?;
+    commit_sha(path, reference).await
+}
+
+async fn commit_sha(path: &Path, revision: &str) -> Result<String> {
+    let object = format!("{revision}^{{commit}}");
+    let sha = git(
+        path,
+        &["rev-parse", "--verify", "--end-of-options", &object],
+    )
+    .await?;
+    ensure!(valid_sha(&sha), "invalid Git commit SHA");
+    Ok(sha)
+}
+
+impl Checkout {
+    pub(crate) async fn resolve(
+        home: &Home,
+        binding: &Binding,
+        project_id: &str,
+        run_id: &str,
+    ) -> Result<Self> {
+        let repo = binding.local_path.canonicalize()?;
+        ensure!(
+            root(&repo).await? == repo,
+            "binding must point to a repository root"
+        );
+        ensure!(
+            git(&repo, &["remote", "get-url", "origin"]).await? == binding.repo_url,
+            "origin does not match the linked repository"
+        );
+        let worktree = home.worktree(project_id, run_id).await?;
+        ensure!(
+            !worktree.starts_with(&repo) && !repo.starts_with(&worktree),
+            "repository and worktree paths overlap"
+        );
+        let default_ref = format!("refs/heads/{}", binding.default_branch);
+        git(&repo, &["check-ref-format", &default_ref]).await?;
+        Ok(Self {
+            repo,
+            worktree,
+            default_ref,
+            branch: run_branch(run_id),
+        })
+    }
+
+    pub(crate) async fn default_head(&self) -> Result<String> {
+        branch_head(&self.repo, &self.default_ref).await
+    }
+
+    pub(crate) async fn add(&self, base_sha: &str, parent_head: Option<&str>) -> Result<()> {
+        let start = if let Some(parent) = parent_head {
+            ensure!(valid_sha(parent), "invalid parent commit");
+            commit_sha(&self.repo, parent).await?
+        } else {
+            base_sha.into()
+        };
+        ensure!(
+            self.worktree
+                .symlink_metadata()
+                .is_err_and(|e| e.kind() == std::io::ErrorKind::NotFound),
+            "worktree path already exists"
+        );
+        git(
+            &self.repo,
+            &[
+                "worktree",
+                "add",
+                "-b",
+                &self.branch,
+                "--",
+                self.worktree_path()?,
+                &start,
+            ],
+        )
+        .await?;
+        Ok(())
+    }
+
+    fn worktree_path(&self) -> Result<&str> {
+        self.worktree.to_str().context("worktree path is not UTF-8")
+    }
+
+    pub(crate) async fn remove(&self) -> Result<()> {
+        match self.worktree.symlink_metadata() {
+            Ok(metadata) => ensure!(
+                metadata.is_dir() && !metadata.is_symlink(),
+                "invalid worktree directory"
+            ),
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(()),
+            Err(error) => return Err(error.into()),
+        }
+        git(
+            &self.repo,
+            &["worktree", "remove", "--force", "--", self.worktree_path()?],
+        )
+        .await?;
+        Ok(())
+    }
+
+    pub(crate) async fn checks_config(&self, base_sha: &str) -> Result<String> {
+        ensure!(valid_sha(base_sha), "invalid base commit");
+        let entries = git(&self.repo, &["ls-tree", base_sha, "--", ".kipivo.toml"]).await?;
+        if entries.is_empty() {
+            return Ok(String::new());
+        }
+        ensure!(
+            entries.starts_with("100644 blob ") || entries.starts_with("100755 blob "),
+            "check configuration must be a regular file"
+        );
+        git(&self.repo, &["show", &format!("{base_sha}:.kipivo.toml")]).await
+    }
+
+    pub(crate) async fn snapshot(&self, summary: &str) -> Result<String> {
+        let reference = format!("refs/heads/{}", self.branch);
+        ensure!(
+            git(&self.worktree, &["symbolic-ref", "HEAD"]).await? == reference,
+            "executor changed the run branch"
+        );
+        git(&self.worktree, &["add", "-A"]).await?;
+        if !git(
+            &self.worktree,
+            &["status", "--porcelain", "--untracked-files=all"],
+        )
+        .await?
+        .is_empty()
+        {
+            git(&self.worktree, &["commit", "-m", summary]).await?;
+        }
+        branch_head(&self.repo, &reference).await
+    }
+
+    pub(crate) async fn diff(&self, head: &str) -> Result<Output> {
+        ensure!(valid_sha(head), "invalid head commit");
+        let base = git(&self.repo, &["merge-base", &self.default_ref, head]).await?;
+        git_output(
+            &self.repo,
+            &[
+                "diff",
+                "--no-ext-diff",
+                "--no-textconv",
+                "--no-color",
+                "--no-relative",
+                "--binary",
+                &base,
+                head,
+                "--",
+            ],
+            MAX_ARTIFACT_BYTES,
+        )
+        .await
+    }
+}

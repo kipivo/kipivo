@@ -7,7 +7,7 @@ bun --filter @kipivo/desktop tauri build --debug --bundles app
 open apps/desktop/src-tauri/target/debug/bundle/macos/Kipivo.app
 ```
 
-Set the build-time `KIPIVO_DESKTOP_API_URL` to the Web and API public origin when building for another environment. The default is `http://127.0.0.1:5173`. Desktop stores the user session in the system keychain and scopes its native HTTP transport to that origin's RPC and SSE routes.
+Set the build-time `KIPIVO_DESKTOP_API_URL` to the Web and API public origin when building for another environment. The default is `http://127.0.0.1:5173`. On the sign-in screen, open **Self-hosted control plane** to enter a self-hosted origin and select **Save and restart**. Use HTTPS for non-loopback addresses. Desktop stores the user session in the system keychain and scopes its native HTTP transport to the active origin's RPC and SSE routes.
 
 After browser sign-in, the app reuses a daemon holding `daemon.lock` or starts the bundled runner. It registers this machine only when local credentials are absent. Use `kipivo link` from a Git checkout to bind it to the runner. Closing the window keeps the app in the tray. `Cmd+Shift+K` on macOS or `Ctrl+Shift+K` on Linux brings the window forward. The local daemon can keep running when the desktop app quits.
 

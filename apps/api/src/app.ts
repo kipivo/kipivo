@@ -11,6 +11,7 @@ import type { TelegramOptions } from "./channels/telegram";
 import type { Db } from "./db";
 import { mountDesktopAuth } from "./desktop-auth";
 import { mountDevicePage } from "./device-page";
+import { dependenciesReady } from "./health";
 import {
   createApprovalPush,
   createRoutineReportPush,
@@ -119,6 +120,17 @@ export async function createControlPlane(options: ServerOptions) {
       );
     console.error("API request failed", error);
     return c.json({ error: "INTERNAL_SERVER_ERROR" }, 500);
+  });
+  app.get("/healthz", async (c) => {
+    c.header("Cache-Control", "no-store");
+    const ok = await dependenciesReady(
+      () => db.execute(sql`SELECT 1`),
+      async () => {
+        if ((await realtime.redis.send("PING", [])) !== "PONG")
+          throw new Error("Redis ping failed");
+      },
+    );
+    return c.json({ ok }, ok ? 200 : 503);
   });
   app.post("/internal/sandbox/takeover", async (c) => {
     if (!computers) return c.notFound();

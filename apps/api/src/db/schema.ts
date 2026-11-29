@@ -367,6 +367,9 @@ export const runs = pgTable(
     index("runs_parent_idx").on(table.parentRunId),
     index("runs_runner_status_idx").on(table.runnerId, table.status),
     index("runs_queue_idx").on(table.status, table.createdAt),
+    index("runs_preferred_queued_idx")
+      .on(table.preferredRunnerId, table.createdAt)
+      .where(sql`${table.status} = 'queued' and ${table.preferredRunnerId} is not null`),
   ],
 );
 export const events = pgTable(

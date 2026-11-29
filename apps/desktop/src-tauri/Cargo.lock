@@ -2382,6 +2382,7 @@ dependencies = [
  "tauri-plugin-global-shortcut",
  "tauri-plugin-http",
  "tauri-plugin-single-instance",
+ "tempfile",
  "tokio",
  "url",
 ]

@@ -1,0 +1,117 @@
+import { isTerminal, type runEvent } from "@kipivo/protocol";
+import { and, asc, desc, eq, gt, lte, sql } from "drizzle-orm";
+import type { z } from "zod";
+import { ownedProject, ownedRun, ownedTask } from "../access";
+import type { BotServices } from "../bots";
+import { artifacts, events, runs, tasks } from "../db/schema";
+import type { NotifyRoutineReport } from "../routine-report";
+import { actOnRun, createRun, runDto } from "../runs";
+import type { ProtectedApi } from "./implementers";
+
+export function runRoutes(
+  protectedApi: ProtectedApi,
+  { db, realtime, gateway }: BotServices,
+  notifyRoutineReport: NotifyRoutineReport,
+) {
+  async function runAction(userId: string, runId: string, action: Parameters<typeof actOnRun>[3]) {
+    const { workspaceId, projectId, run, parent, routineReport } = await actOnRun(
+      db,
+      userId,
+      runId,
+      action,
+    );
+    if (routineReport) notifyRoutineReport(routineReport);
+    gateway.flushChannels();
+    if (parent) await realtime.changed(workspaceId, parent.id);
+    await realtime.changed(workspaceId, run.id);
+    const actedOn = parent ?? run;
+    if (actedOn.runnerId && isTerminal(actedOn.status))
+      await gateway.cleanup(actedOn.runnerId, actedOn.id);
+    if (run.status === "queued") await gateway.wakeRun(projectId, run);
+    else if (run.sandboxComputerId && run.status === "merging")
+      await gateway.wakeRun(projectId, run);
+    else if (run.runnerId) await gateway.wake(run.runnerId);
+    return runDto(run);
+  }
+
+  return {
+    tasks: {
+      list: protectedApi.tasks.list.handler(async ({ context, input }) => {
+        await ownedProject(db, context.userId, input.projectId);
+        return db
+          .select()
+          .from(tasks)
+          .where(eq(tasks.projectId, input.projectId))
+          .orderBy(asc(tasks.id));
+      }),
+      create: protectedApi.tasks.create.handler(async ({ context, input }) => {
+        const project = await ownedProject(db, context.userId, input.projectId);
+        const [task] = await db.insert(tasks).values(input).returning();
+        if (!task) throw new Error("Task creation did not return a row");
+        await realtime.changed(project.workspaceId);
+        return task;
+      }),
+    },
+    runs: {
+      list: protectedApi.runs.list.handler(async ({ context, input }) => {
+        await ownedTask(db, context.userId, input.taskId);
+        const rows = await db
+          .select()
+          .from(runs)
+          .where(eq(runs.taskId, input.taskId))
+          .orderBy(desc(runs.createdAt), desc(runs.id));
+        return rows.map(runDto);
+      }),
+      get: protectedApi.runs.get.handler(async ({ context, input }) =>
+        runDto((await ownedRun(db, context.userId, input.runId)).run),
+      ),
+      create: protectedApi.runs.create.handler(async ({ context, input }) => {
+        const { run, workspaceId, projectId } = await createRun(db, context.userId, input);
+        await realtime.changed(workspaceId, run.id);
+        await gateway.wakeProject(projectId, run.executor);
+        return runDto(run);
+      }),
+      cancel: protectedApi.runs.cancel.handler(({ context, input }) =>
+        runAction(context.userId, input.runId, { type: "cancel" }),
+      ),
+      approve: protectedApi.runs.approve.handler(({ context, input }) =>
+        runAction(context.userId, input.runId, { type: "approve", ...input }),
+      ),
+      reject: protectedApi.runs.reject.handler(({ context, input }) =>
+        runAction(context.userId, input.runId, { type: "reject", feedback: input.feedback }),
+      ),
+      retry: protectedApi.runs.retry.handler(({ context, input }) =>
+        runAction(context.userId, input.runId, { type: "retry" }),
+      ),
+      listArtifacts: protectedApi.runs.listArtifacts.handler(async ({ context, input }) => {
+        await ownedRun(db, context.userId, input.runId);
+        return db
+          .select()
+          .from(artifacts)
+          .where(eq(artifacts.runId, input.runId))
+          .orderBy(asc(artifacts.kind));
+      }),
+    },
+    listEvents: protectedApi.listEvents.handler(async ({ context, input }) => {
+      const { run } = await ownedRun(db, context.userId, input.runId);
+      return db
+        .select({
+          seq: events.seq,
+          kind: events.kind,
+          payload: sql<string>`${events.payload}::text`.mapWith(
+            (text: string): z.infer<typeof runEvent>["payload"] => JSON.parse(text),
+          ),
+        })
+        .from(events)
+        .where(
+          and(
+            eq(events.runId, input.runId),
+            gt(events.seq, input.afterSeq),
+            lte(events.seq, run.ackedSeq),
+          ),
+        )
+        .orderBy(asc(events.seq))
+        .limit(500);
+    }),
+  };
+}

@@ -5,6 +5,7 @@ import { useRouter } from "expo-router";
 import { useRef, useState } from "react";
 import { useSession } from "../session";
 import { Action, Body, Field, LoadError, Pending, Row, Section, useCopy } from "../ui";
+import { localRunnerChoices, preferredRunnerForDraft } from "./create-runner";
 import { SettingsError } from "./settings/controls";
 
 export function CreateBot({ cancel, done }: { cancel: () => void; done: () => void }) {
@@ -19,13 +20,19 @@ export function CreateBot({ cancel, done }: { cancel: () => void; done: () => vo
   const [executor, setExecutor] = useState<string>();
   const [projectId, setProjectId] = useState<string | null>(null);
   const [projectsOpen, setProjectsOpen] = useState(false);
+  const [runnersOpen, setRunnersOpen] = useState(false);
+  const [runnerSelection, setRunnerSelection] = useState<string | null>();
   const submitting = useRef(false);
   const project = projects.data?.find(({ id }) => id === projectId);
+  const localRunners = localRunnerChoices(runners.data ?? []);
+  const preferredRunnerId = preferredRunnerForDraft(localRunners, runnerSelection);
+  const preferredRunner = localRunners.find(({ id }) => id === preferredRunnerId);
+  const runnerUnavailable = !!preferredRunnerId && !preferredRunner;
   const choices = [
     ...new Set(
-      (runners.data ?? [])
-        .filter(({ kind }) => kind === "local")
-        .flatMap(({ capabilities }) => capabilities?.executors ?? []),
+      (preferredRunner ? [preferredRunner] : localRunners).flatMap(
+        ({ capabilities }) => capabilities?.executors ?? [],
+      ),
     ),
   ].sort();
   const defaultExecutor = executor ?? (choices.length === 1 ? choices[0] : undefined);
@@ -33,6 +40,7 @@ export function CreateBot({ cancel, done }: { cancel: () => void; done: () => vo
     name,
     rolePrompt,
     defaultExecutor,
+    preferredRunnerId,
     defaultProjectId: project?.id ?? null,
   });
   const create = useMutation({
@@ -49,7 +57,8 @@ export function CreateBot({ cancel, done }: { cancel: () => void; done: () => vo
     },
   });
   function submit() {
-    if (submitting.current || !parsed.success || (projectId && !project)) return;
+    if (submitting.current || !parsed.success || (projectId && !project) || runnerUnavailable)
+      return;
     submitting.current = true;
     create.mutate(
       { workspaceId, ...parsed.data },
@@ -59,6 +68,10 @@ export function CreateBot({ cancel, done }: { cancel: () => void; done: () => vo
   function chooseProject(id: string | null) {
     setProjectId(id);
     setProjectsOpen(false);
+  }
+  function chooseRunner(id: string | null) {
+    setRunnerSelection(id);
+    setRunnersOpen(false);
   }
   const pending = create.isPending;
   return (
@@ -113,6 +126,42 @@ export function CreateBot({ cancel, done }: { cancel: () => void; done: () => vo
             )}
           </>
         )}
+        <Row
+          title={t("botRuntime.preferredRunner")}
+          detail={
+            preferredRunner?.name ??
+            t(runnerUnavailable ? "botRuntime.runnerUnavailable" : "botRuntime.automaticRunner")
+          }
+          expanded={runnersOpen}
+          disabled={pending}
+          onPress={() => setRunnersOpen((open) => !open)}
+        />
+        {runnersOpen && (
+          <>
+            <Row
+              title={t("botRuntime.automaticRunner")}
+              selected={!preferredRunnerId}
+              disabled={pending}
+              onPress={() => chooseRunner(null)}
+            />
+            {runners.isPending ? (
+              <Pending />
+            ) : runners.isError ? (
+              <LoadError retry={runners.refetch} />
+            ) : (
+              localRunners.map(({ id, name, online }) => (
+                <Row
+                  key={id}
+                  title={name}
+                  detail={t(online ? "mobile.online" : "mobile.offline")}
+                  selected={preferredRunnerId === id}
+                  disabled={pending}
+                  onPress={() => chooseRunner(id)}
+                />
+              ))
+            )}
+          </>
+        )}
         <Field
           label={t("command.executor")}
           value={defaultExecutor ?? ""}
@@ -139,7 +188,7 @@ export function CreateBot({ cancel, done }: { cancel: () => void; done: () => vo
       <SettingsError error={create.error} />
       <Action
         label={t(pending ? "bot.creating" : "bot.create")}
-        disabled={pending || !parsed.success || !!(projectId && !project)}
+        disabled={pending || !parsed.success || !!(projectId && !project) || runnerUnavailable}
         onPress={submit}
       />
       <Action

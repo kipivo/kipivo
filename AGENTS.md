@@ -35,7 +35,7 @@
 - Rust 禁用 `napi-rs`。业务代码优先使用 `String`、`Arc` 和 `.clone()`，避免复杂生命周期。模型或 Agent 厂商名只允许出现在 executor 适配器中。
 - 所有 `runs` 状态转移都走 `apps/api` 的 `transitionRun()`，用 `WHERE status = :from` 条件更新。
 - 修改任意 Runner WS 消息时，同步更新 `packages/protocol/fixtures/ws-messages.json`，并确保 TS（Zod）校验和 Rust（serde）双向测试通过。
-- 控制面的周期任务不得随连接数线性增长。指令下发按需唤醒；全局维护任务低频运行，同一时间只在一个实例上执行。`runner-gateway.ts` 现有的每秒全量 sweep 是待修复的例外，禁止沿用这种写法。
+- 控制面的周期任务不得随连接数线性增长。指令下发按需唤醒；全局维护任务低频运行，同一时间只在一个实例上执行。
 
 ## 本机安全边界
 

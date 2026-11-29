@@ -1,0 +1,242 @@
+import { prompt, type RpcInput } from "@kipivo/protocol";
+import { ORPCError } from "@orpc/server";
+import { and, desc, eq, lt } from "drizzle-orm";
+import { enqueueCloudTurn } from "../cloud-turns";
+import type { Db, Tx } from "../db";
+import { messages, runs, tasks } from "../db/schema";
+import { promptKnowledge } from "../memory";
+import { insertRun } from "../runs";
+import { botProject, lockWorkspaceBot, ownedBot, type Bot, type BotServices } from "./records";
+
+const pageSize = 50;
+type BotDispatch = {
+  run: typeof runs.$inferSelect | null;
+  projectId: string | null;
+  cloudTurn?: { id: string; botId: string; steer: boolean };
+};
+
+export function messageDto({ createdAt, ...row }: typeof messages.$inferSelect) {
+  return { ...row, createdAt: createdAt.toISOString() };
+}
+
+export async function listMessages(
+  db: Db,
+  userId: string,
+  { botId, before }: RpcInput["messages"]["list"],
+) {
+  await ownedBot(db, userId, botId);
+  const rows = await db
+    .select()
+    .from(messages)
+    .where(and(eq(messages.botId, botId), before ? lt(messages.id, before) : undefined))
+    .orderBy(desc(messages.id))
+    .limit(pageSize);
+  return rows.reverse().map(messageDto);
+}
+
+export async function addBotMessage(tx: Tx, values: typeof messages.$inferInsert) {
+  const [message] = await tx.insert(messages).values(values).returning();
+  if (!message) throw new Error("Bot message creation did not return a row");
+  return message;
+}
+
+export async function addRunCard(
+  tx: Tx,
+  botId: string,
+  runId: string,
+  projectId: string,
+  title: string,
+) {
+  await addBotMessage(tx, {
+    botId,
+    runId,
+    projectId,
+    content: title,
+    kind: "run_card",
+    role: "system",
+  });
+}
+
+function sliceText(text: string, length: number) {
+  const last = text.charCodeAt(length - 1);
+  return text.slice(0, last >= 0xd800 && last <= 0xdbff ? length - 1 : length);
+}
+
+async function taskPrompt(tx: Tx, bot: Bot, message: typeof messages.$inferSelect) {
+  const current = `Current message:\n${message.content}`;
+  const maxUnits = 32_000; // Rust's wire validator also counts UTF-16 code units.
+  const role = `Bot instructions:\n${bot.rolePrompt}`;
+  if (current.length + role.length + 2 >= maxUnits) {
+    if (current.length + 2 >= maxUnits) return message.content;
+    return `${sliceText(role, maxUnits - current.length - 2).trimEnd()}\n\n${current}`;
+  }
+  const knowledge = await promptKnowledge(tx, bot.workspaceId, bot.id);
+  const knowledgeBudget = maxUnits - role.length - current.length - 4;
+  // Add the complete labeled block or omit it when it would crowd out required prompt text.
+  const reference =
+    knowledge.length && knowledge.length <= knowledgeBudget ? `\n\n${knowledge}` : "";
+  const prior = await tx
+    .select({ role: messages.role, content: messages.content })
+    .from(messages)
+    .where(and(eq(messages.botId, bot.id), eq(messages.kind, "text"), lt(messages.id, message.id)))
+    .orderBy(desc(messages.id))
+    .limit(12);
+  const historyPrefix = "\n\nEarlier messages:\n";
+  const history: string[] = [];
+  let budget =
+    maxUnits - role.length - current.length - reference.length - historyPrefix.length - 2;
+  for (const { role, content } of prior) {
+    const entry = `${role}: ${content}`;
+    if (entry.length + 1 > budget) break;
+    history.push(entry);
+    budget -= entry.length + 1;
+  }
+  const context = history.length ? historyPrefix + history.reverse().join("\n") : "";
+  return `${role}${reference}${context}\n\n${current}`;
+}
+
+type DispatchInput = { content: string } & (
+  | { source: "user" | "external" | "routine"; dispatch?: boolean; routineId?: never }
+  | { source: "routine"; routineId: string; mode: "in_chat" | "alongside"; title: string }
+);
+
+/** The caller must own the transaction and lock the Bot before dispatching. */
+export async function dispatchBotMessageInTransaction(
+  tx: Tx,
+  bot: Bot,
+  input: DispatchInput,
+): Promise<BotDispatch & { message: typeof messages.$inferSelect }> {
+  const parsed = prompt.safeParse(Buffer.from(input.content.replaceAll("\0", "")).toString());
+  if (!parsed.success) throw new ORPCError("BAD_REQUEST");
+  const { data: content } = parsed;
+  const routine = input.source === "routine" && input.routineId ? input : undefined;
+  const alongside = routine?.mode === "alongside";
+  const dispatch = input.routineId === undefined ? input.dispatch : true;
+  const projectId = dispatch === false ? null : bot.defaultProjectId;
+  if (!projectId && dispatch === true && bot.runtimeMode !== "cloud_pi")
+    throw new ORPCError("BAD_REQUEST");
+  if (projectId && routine) await botProject(tx, bot.workspaceId, projectId);
+  const title = routine?.title ?? sliceText(content.replace(/\s+/g, " "), 200).trimEnd();
+  let message = await addBotMessage(tx, {
+    botId: bot.id,
+    projectId,
+    content: alongside ? title : content,
+    role:
+      input.source === "user" || (input.source === "external" && bot.runtimeMode === "cloud_pi")
+        ? "user"
+        : "system",
+    kind: alongside
+      ? "run_card"
+      : input.source === "routine" && !routine
+        ? "routine_report"
+        : "text",
+  });
+  if (bot.runtimeMode === "cloud_pi") {
+    await enqueueCloudTurn(tx, {
+      id: message.id,
+      botId: bot.id,
+      workspaceId: bot.workspaceId,
+      routineId: routine?.routineId,
+      source: input.source,
+      content,
+      projectId,
+      isolated: alongside,
+    });
+    return {
+      message,
+      run: null,
+      projectId,
+      cloudTurn: { id: message.id, botId: bot.id, steer: input.source === "user" && !projectId },
+    };
+  }
+  if (!projectId) return { message, run: null, projectId };
+  const [task] = await tx
+    .insert(tasks)
+    .values({ projectId, title, prompt: alongside ? content : await taskPrompt(tx, bot, message) })
+    .returning();
+  if (!task) throw new Error("Bot task creation did not return a row");
+  const run = await insertRun(tx, {
+    taskId: task.id,
+    botId: bot.id,
+    messageId: message.id,
+    dispatchSource: input.source,
+    routineId: routine?.routineId,
+    sandboxComputerId: bot.sandboxComputerId,
+    preferredRunnerId: bot.sandboxComputerId ? null : bot.preferredRunnerId,
+    executor: bot.defaultExecutor,
+    model: bot.defaultModel,
+  });
+  if (alongside) {
+    await tx.update(messages).set({ runId: run.id }).where(eq(messages.id, message.id));
+    message = { ...message, runId: run.id };
+  } else await addRunCard(tx, bot.id, run.id, projectId, title);
+  return { message, run, projectId };
+}
+
+export async function publishBotDispatch(
+  { realtime, gateway, cloud }: BotServices,
+  workspaceId: string,
+  { run, projectId, cloudTurn }: BotDispatch,
+) {
+  await realtime.changed(workspaceId, run?.id);
+  if (projectId && run) await gateway.wakeRun(projectId, run);
+  if (cloudTurn && cloud) {
+    if (cloudTurn.steer) {
+      await cloud
+        .steer(cloudTurn.id, cloudTurn.botId)
+        .catch(() => console.error("Cloud Bot steering failed"));
+    }
+    cloud.wake();
+  }
+}
+
+async function sendMessage(
+  services: BotServices,
+  loadBot: (tx: Tx) => Promise<Bot>,
+  input: DispatchInput,
+) {
+  const { workspaceId, ...result } = await services.db.transaction(async (tx) => {
+    const bot = await loadBot(tx);
+    return {
+      workspaceId: bot.workspaceId,
+      ...(await dispatchBotMessageInTransaction(tx, bot, input)),
+    };
+  });
+  await publishBotDispatch(services, workspaceId, result);
+  return { message: messageDto(result.message), runId: result.run?.id ?? null };
+}
+
+export function sendBotMessage(
+  services: BotServices,
+  userId: string,
+  input: RpcInput["messages"]["send"],
+) {
+  return sendMessage(services, (tx) => ownedBot(tx, userId, input.botId, true), {
+    ...input,
+    source: "user",
+  });
+}
+
+/** Internal entry point for authenticated workspace integrations. */
+export function dispatchBotMessage(
+  services: BotServices,
+  input: {
+    content: string;
+    dispatch?: boolean;
+    workspaceId: string;
+    botId: string;
+    source: "external" | "routine";
+    beforeDispatch?: (tx: Tx) => Promise<void>;
+  },
+) {
+  return sendMessage(
+    services,
+    async (tx) => {
+      const bot = await lockWorkspaceBot(tx, input.workspaceId, input.botId);
+      if (!bot) throw new ORPCError("NOT_FOUND");
+      await input.beforeDispatch?.(tx);
+      return bot;
+    },
+    input,
+  );
+}

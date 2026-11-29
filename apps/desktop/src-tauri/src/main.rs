@@ -32,7 +32,6 @@ fn main() -> anyhow::Result<()> {
         return daemon::run();
     }
 
-    let auth = auth::DesktopAuth::new()?;
     tauri::Builder::default()
         .plugin(tauri_plugin_single_instance::init(|app, _, _| show(app)))
         .plugin(tauri_plugin_deep_link::init())
@@ -46,10 +45,10 @@ fn main() -> anyhow::Result<()> {
                 })
                 .build(),
         )
-        .manage(auth)
         .manage(daemon::Provision::default())
         .invoke_handler(tauri::generate_handler![
             auth::desktop_session,
+            auth::desktop_set_api_url,
             auth::start_sign_in,
             auth::desktop_sign_out,
             daemon::ensure_runner
@@ -57,11 +56,9 @@ fn main() -> anyhow::Result<()> {
         .setup(|app| {
             #[cfg(target_os = "linux")]
             app.deep_link().register_all()?;
-            let origin = app
-                .state::<auth::DesktopAuth>()
-                .origin
-                .origin()
-                .ascii_serialization();
+            let auth = auth::DesktopAuth::new(app.path().app_config_dir()?)?;
+            let origin = auth.origin.origin().ascii_serialization();
+            app.manage(auth);
             app.add_capability(
                 tauri::ipc::CapabilityBuilder::new("control-plane-http")
                     .window("main")
