@@ -1,0 +1,26 @@
+{
+	auto_https off
+	admin off
+}
+
+:{$PORT:8080} {
+	encode zstd gzip
+	header {
+		X-Content-Type-Options nosniff
+		Referrer-Policy same-origin
+		X-Frame-Options DENY
+	}
+	@sse path /sse
+	handle @sse {
+		reverse_proxy {$API_UPSTREAM:api.railway.internal:3000} {
+			flush_interval -1
+		}
+	}
+	@control path /api/* /rpc/* /device /channels/* /ws/runner /healthz /readyz
+	handle @control {
+		reverse_proxy {$API_UPSTREAM:api.railway.internal:3000}
+	}
+	handle {
+		reverse_proxy {$WEB_UPSTREAM:web.railway.internal:3001}
+	}
+}

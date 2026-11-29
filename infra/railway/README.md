@@ -1,0 +1,61 @@
+# Deploy Kipivo on Railway
+
+Railway provides HTTPS at the edge, while Kipivo's Web cookies, oRPC `/rpc`, SSE `/sse`, and Runner WebSocket `/ws/runner` expect a single public origin. Deploy one private `api` service, one private `web` service, and a thin Caddy `proxy` service as the sole public entrypoint.
+
+> Note: Cloud Docker Sandbox Computers (`runners.kind = 'sandbox'`) require Docker and do not run inside Railway. Use Railway for the control plane, Web, Desktop, Mobile, and local `kipivod` Runners.
+
+## 1. Services
+
+Create one Railway project with 5 services:
+
+| Service    | Source / Plugin                              | Public Domain       | Healthcheck | Notes                                                                                        |
+| ---------- | -------------------------------------------- | ------------------- | ----------- | -------------------------------------------------------------------------------------------- |
+| `Postgres` | Railway PostgreSQL 17 plugin                 | No                  | Managed     | Provides `DATABASE_URL`                                                                      |
+| `Redis`    | Railway Redis 7 plugin                       | No                  | Managed     | Provides `REDIS_URL`                                                                         |
+| `api`      | Repo · Dockerfile `apps/api/Dockerfile`      | **No**              | `/readyz`   | Pre-deploy: `bun apps/api/src/db/migrate.ts`; mount a Volume at `/data` (unless using S3/R2) |
+| `web`      | Repo · Dockerfile `apps/web/Dockerfile`      | **No**              | `/healthz`  | Listens on internal port `3001`                                                              |
+| `proxy`    | Repo · Dockerfile `infra/railway/Dockerfile` | **Yes (only here)** | `/readyz`   | Forwards control-plane paths to `api` and pages to `web`                                     |
+
+Keep the repo root as the build context for `api`, `web`, and `proxy`.
+
+## 2. Environment variables
+
+### `api`
+
+- `NODE_ENV=production`
+- `HOST=::` (binds the API to Railway’s IPv6 private network)
+- `PORT=3000`
+- `KIPIVO_STORAGE_DIR=/data`
+- `DATABASE_URL=${{Postgres.DATABASE_URL}}`
+- `REDIS_URL=${{Redis.REDIS_URL}}`
+- `BETTER_AUTH_URL=https://<proxy-public-domain>`
+- `BETTER_AUTH_SECRET=<openssl rand -hex 32>`
+- `KIPIVO_CREDENTIALS_SECRET=<different openssl rand -hex 32>` — **back up permanently**; rotating or losing it makes stored BYOK/MCP credentials unreadable
+- `GITHUB_CLIENT_ID=<GitHub OAuth App client ID>`
+- `GITHUB_CLIENT_SECRET=<GitHub OAuth App client secret>`
+- Optional: `EXPO_ACCESS_TOKEN`, `KIPIVO_BOT_API_KEY`, `KIPIVO_BOT_BASE_URL`, `KIPIVO_BOT_MODEL`, `KIPIVO_BOT_INPUT_CENTS_PER_MILLION`, `KIPIVO_BOT_OUTPUT_CENTS_PER_MILLION`
+
+### `web`
+
+- `NODE_ENV=production`
+- `HOST=::`
+- `PORT=3001`
+
+### `proxy`
+
+- `API_UPSTREAM=api.railway.internal:3000` (match your Railway service name if renamed)
+- `WEB_UPSTREAM=web.railway.internal:3001` (match your Railway service name if renamed)
+- Railway injects `PORT` automatically.
+
+## 3. GitHub OAuth & Verification
+
+1. Create a GitHub OAuth App with:
+   - Homepage URL: `https://<proxy-public-domain>`
+   - Authorization callback URL: `https://<proxy-public-domain>/api/auth/callback/github`
+2. Deploy `Postgres` and `Redis`, then `api`, `web`, and `proxy`.
+3. Verify:
+   - `curl -fsS https://<proxy-public-domain>/healthz`
+   - `curl -fsS https://<proxy-public-domain>/readyz`
+   - Open `https://<proxy-public-domain>` and sign in with GitHub.
+   - Connect a local Runner via `kipivo login --api https://<proxy-public-domain>` (or set the control plane URL in Desktop's signed-out screen).
+   - Set `EXPO_PUBLIC_API_URL=https://<proxy-public-domain>` when building Mobile.
