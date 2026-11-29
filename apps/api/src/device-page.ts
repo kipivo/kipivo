@@ -32,7 +32,8 @@ export function mountDevicePage(app: Hono, auth: Auth, options: AuthOptions) {
   const formDestination = options.github ? "'self' https://github.com" : "'self'";
   app.use("/device", async (c, next) => {
     c.header("Cache-Control", "no-store");
-    c.header("Referrer-Policy", "no-referrer");
+    // Native form POSTs need a same-origin Origin header. Keep referrers off cross-origin requests.
+    c.header("Referrer-Policy", "same-origin");
     c.header(
       "Content-Security-Policy",
       `default-src 'none'; form-action ${formDestination}; base-uri 'none'; frame-ancestors 'none'`,
