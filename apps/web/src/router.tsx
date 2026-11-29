@@ -4,6 +4,7 @@ import {
   Link,
   parseSearchWith,
   stringifySearchWith,
+  useHydrated,
   useNavigate,
 } from "@tanstack/react-router";
 import { useMemo } from "react";
@@ -31,6 +32,8 @@ function WorkbenchLink({
   exact,
   ...props
 }: React.ComponentProps<WorkbenchNavigation["Link"]>) {
+  const hydrated = useHydrated();
+  if (!hydrated) return <a {...props} href={href} />;
   return <Link {...props} to={href} activeOptions={{ exact }} />;
 }
 

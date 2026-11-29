@@ -1,5 +1,6 @@
 import { useRealtime } from "@kipivo/client/react";
 import { workbenchSignOut, workbenchSignOutFailed, workspacesTitle } from "@kipivo/i18n/messages";
+import type { RpcOutput } from "@kipivo/protocol";
 import { Button } from "@kipivo/ui";
 import { useQuery } from "@tanstack/react-query";
 import { useState, type ReactNode } from "react";
@@ -60,13 +61,17 @@ export function WorkbenchHeader() {
   );
 }
 
-export function WorkspaceIndex() {
+export function WorkspaceIndex({
+  initialWorkspaces,
+}: {
+  initialWorkspaces?: RpcOutput["workspaces"]["list"];
+}) {
   const {
     client,
     navigation: { Link },
   } = useWorkbench();
   const { locale } = useMessages();
-  const workspaces = useQuery(client.queries.workspaces());
+  const workspaces = useQuery({ ...client.queries.workspaces(), initialData: initialWorkspaces });
   return (
     <section className="grid gap-5">
       <Title>{workspacesTitle({}, { locale })}</Title>

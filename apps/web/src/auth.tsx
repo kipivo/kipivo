@@ -69,12 +69,12 @@ export function BrowserSessionProvider({
   return <SessionContext.Provider value={session}>{children}</SessionContext.Provider>;
 }
 
-// This factory is called only after the browser session effect succeeds.
-export function createBrowserHost(): WorkbenchHost {
+// Browser capabilities are invoked after hydration. The host can also render on the server.
+export function createBrowserHost(baseUrl: string): WorkbenchHost {
   return {
     client: {
-      baseUrl: window.location.origin,
-      fetch: window.fetch.bind(window),
+      baseUrl,
+      fetch: (input, init) => window.fetch(input, init),
       auth: { kind: "cookie" },
     },
     capabilities: {

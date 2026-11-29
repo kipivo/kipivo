@@ -1,11 +1,12 @@
 import { WorkbenchHeader, WorkbenchProvider } from "@kipivo/blocks";
-import { Outlet } from "@tanstack/react-router";
+import { Outlet, useRouter } from "@tanstack/react-router";
 import { useState } from "react";
 import { createBrowserHost } from "./auth";
 import { useWorkbenchNavigation } from "./router";
 
 export default function SignedInWorkbench() {
-  const [host] = useState(createBrowserHost);
+  const { origin } = useRouter();
+  const [host] = useState(() => createBrowserHost(origin));
   const navigation = useWorkbenchNavigation();
   return (
     <WorkbenchProvider host={host} navigation={navigation}>

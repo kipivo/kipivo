@@ -12,6 +12,7 @@ async function login(page: Page, workspaceHeading = "Workspaces") {
   await page.getByRole("button", { name: "Dev Login" }).click();
   await expect(page.getByRole("heading", { name: workspaceHeading, exact: true })).toBeVisible();
   await page.getByRole("link", { name: "Personal" }).click();
+  await expect(page).toHaveURL(/\/workspaces\/[\da-f-]{36}$/);
 }
 
 async function dispatch(page: Page, prompt: string) {
@@ -27,6 +28,51 @@ async function awaitReview(page: Page) {
     page.getByRole("status").getByText("Awaiting review", { exact: true }),
   ).toBeVisible();
 }
+
+test("signed-in home shows workspaces before JavaScript and remains interactive", async ({
+  baseURL,
+  browser,
+  context,
+  page,
+}) => {
+  const login = await context.request.post("/api/auth/dev-login", {
+    headers: { Origin: baseURL! },
+    data: { username: "golden" },
+  });
+  expect(login.ok()).toBe(true);
+
+  const noScripts = await browser.newContext({
+    baseURL,
+    storageState: await context.storageState(),
+    javaScriptEnabled: false,
+  });
+  try {
+    const initialPage = await noScripts.newPage();
+    await initialPage.goto("/");
+    const workspace = initialPage.getByRole("link", { name: "Personal", exact: true });
+    await expect(workspace).toBeVisible();
+    await expect(initialPage.getByText(/Loading workspaces?/)).toHaveCount(0);
+    await workspace.click();
+    await expect(initialPage).toHaveURL(/\/workspaces\/[\da-f-]{36}$/);
+  } finally {
+    await noScripts.close();
+  }
+
+  const renderErrors: string[] = [];
+  page.on("pageerror", (error) => renderErrors.push(error.message));
+  const browserQuery = page.waitForResponse(
+    (response) => new URL(response.url()).pathname === "/rpc/workspaces/list",
+    { timeout: 10_000 },
+  );
+  await page.goto("/");
+  expect((await browserQuery).ok()).toBe(true);
+  await expect(page.getByRole("link", { name: "Personal", exact: true })).toBeVisible();
+  const signOut = page.waitForResponse((response) => response.url().endsWith("/api/auth/sign-out"));
+  await page.getByRole("button", { name: "Sign out", exact: true }).click();
+  expect((await signOut).ok()).toBe(true);
+  await expect(page.getByRole("button", { name: "Dev Login" })).toBeVisible();
+  expect(renderErrors).toEqual([]);
+});
 
 test("dev login shows an online runner and its bound project", async ({ page }) => {
   await login(page);

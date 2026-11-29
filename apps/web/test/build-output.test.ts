@@ -9,7 +9,14 @@ let origin: URL;
 let server: Bun.Subprocess | undefined;
 let api: ReturnType<typeof Bun.serve> | undefined;
 const sessionChecks: Array<string | null> = [];
+const workspaceChecks: Array<string | null> = [];
 const fixtureCookie = "better-auth.session_token=fixture-session";
+const emptyCookie = "__Secure-better-auth.session_token=fixture-empty";
+const unavailableCookie = "better-auth.session_token=fixture-unavailable";
+const fixtureWorkspace = {
+  id: "01942f01-0000-7000-8000-000000000001",
+  name: "SSR workspace fixture",
+};
 
 function request(path: string, headers?: HeadersInit) {
   return fetch(new URL(path, origin), {
@@ -29,11 +36,22 @@ beforeAll(async () => {
     hostname: "127.0.0.1",
     port: 0,
     fetch(req) {
-      if (new URL(req.url).pathname !== "/api/auth/get-session")
-        return new Response(null, { status: 404 });
+      const path = new URL(req.url).pathname;
       const cookie = req.headers.get("cookie");
-      sessionChecks.push(cookie);
-      return Response.json(cookie === fixtureCookie ? { user: { id: "fixture-user" } } : null);
+      if (path === "/api/auth/get-session") {
+        sessionChecks.push(cookie);
+        const signedIn = [fixtureCookie, emptyCookie, unavailableCookie].some(
+          (item) => item === cookie,
+        );
+        return Response.json(signedIn ? { user: { id: "fixture-user" } } : null);
+      }
+      if (path === "/rpc/workspaces/list") {
+        workspaceChecks.push(cookie);
+        if (cookie === fixtureCookie) return Response.json({ json: [fixtureWorkspace] });
+        if (cookie === emptyCookie) return Response.json({ json: [] });
+        return new Response(null, { status: 503 });
+      }
+      return new Response(null, { status: 404 });
     },
   });
   server = Bun.spawn([process.execPath, "./.output/server/index.mjs"], {
@@ -182,18 +200,48 @@ test("robots and sitemap use the configured origin and include only localized pu
       assert.ok(xml.includes(`<loc>https://public.example.test/${lang}${page}</loc>`));
 });
 
-test("workbench preflights only the session cookie and public SSR ignores it", async () => {
+test("signed-in home renders workspace links directly in the initial private document", async () => {
   const headers = { cookie: `${fixtureCookie}; unrelated=cookie; kipivo_locale=en` };
-  const checkedBefore = sessionChecks.length;
+  const sessionsBefore = sessionChecks.length;
+  const workspacesBefore = workspaceChecks.length;
   const workbench = await request("/", headers);
   assert.equal(workbench.status, 200);
   assert.equal(workbench.headers.get("cache-control"), "no-store");
-  assert.match(await workbench.text(), /Loading workspace/);
-  assert.deepEqual(sessionChecks.slice(checkedBefore), [fixtureCookie]);
-  const publicPage = await request("/zh/privacy", headers);
-  assert.equal(publicPage.status, 200);
-  await publicPage.body?.cancel();
-  assert.deepEqual(sessionChecks.slice(checkedBefore), [fixtureCookie]);
+  const html = await workbench.text();
+  assert.match(
+    html,
+    new RegExp(
+      `<a[^>]+href="/workspaces/${fixtureWorkspace.id}"[^>]*>${fixtureWorkspace.name}</a>`,
+    ),
+  );
+  assert.doesNotMatch(html, /Loading workspaces?|fixture-session|unrelated=cookie/);
+  assert.deepEqual(sessionChecks.slice(sessionsBefore), [fixtureCookie]);
+  assert.deepEqual(workspaceChecks.slice(workspacesBefore), [fixtureCookie]);
+
+  for (const path of ["/", "/zh/privacy"]) {
+    const page = await request(path, path === "/" ? undefined : headers);
+    assert.equal(page.status, 200);
+    assert.doesNotMatch(await page.text(), /SSR workspace fixture|Loading workspaces?/);
+  }
+  assert.deepEqual(sessionChecks.slice(sessionsBefore), [fixtureCookie]);
+  assert.deepEqual(workspaceChecks.slice(workspacesBefore), [fixtureCookie]);
+});
+
+test("signed-in home renders the empty workspace state for a second session", async () => {
+  const response = await request("/", { cookie: emptyCookie });
+  assert.equal(response.status, 200);
+  const html = await response.text();
+  assert.match(html, /No workspaces are available for this account/);
+  assert.doesNotMatch(html, /SSR workspace fixture|Loading workspaces?|fixture-empty/);
+});
+
+test("failed workspace prefetch keeps the workspace list available for browser retry", async () => {
+  const response = await request("/", { cookie: unavailableCookie });
+  assert.equal(response.status, 200);
+  const html = await response.text();
+  assert.match(html, /<h1[^>]*>Workspaces<\/h1>/);
+  assert.match(html, /Loading workspaces…/);
+  assert.doesNotMatch(html, /SSR workspace fixture|fixture-unavailable/);
 });
 
 test("password reset documents with a token suppress referrers", async () => {

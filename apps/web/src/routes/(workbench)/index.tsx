@@ -1,12 +1,14 @@
-import { createFileRoute } from "@tanstack/react-router";
-import { lazy } from "react";
+import { createFileRoute, getRouteApi } from "@tanstack/react-router";
 import { z } from "zod";
+import { WorkspaceIndex } from "../../workbench-components";
 
-const WorkspaceIndex = lazy(async () => ({
-  default: (await import("@kipivo/blocks")).WorkspaceIndex,
-}));
+const workbenchRoute = getRouteApi("/(workbench)");
 
 export const Route = createFileRoute("/(workbench)/")({
   validateSearch: z.object({}),
-  component: WorkspaceIndex,
+  component: Home,
 });
+
+function Home() {
+  return <WorkspaceIndex initialWorkspaces={workbenchRoute.useLoaderData()?.workspaces} />;
+}

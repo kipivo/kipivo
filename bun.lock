@@ -110,6 +110,7 @@
       "name": "@kipivo/web",
       "dependencies": {
         "@kipivo/blocks": "workspace:*",
+        "@kipivo/client": "workspace:*",
         "@kipivo/i18n": "workspace:*",
         "@kipivo/ui": "workspace:*",
         "@tanstack/react-router": "catalog:",

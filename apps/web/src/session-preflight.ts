@@ -1,24 +1,49 @@
+import { createTransport } from "@kipivo/client";
 import { createServerFn } from "@tanstack/react-start";
 import { getRequestHeader, setResponseHeader } from "@tanstack/react-start/server";
+import { z } from "zod";
 
-export const preflightSession = createServerFn({ method: "GET" }).handler(async () => {
-  setResponseHeader("Cache-Control", "no-store");
-  const raw = getRequestHeader("cookie");
-  const cookie = raw
-    ?.split(";")
-    .map((part) => part.trim())
-    .find((part) => /^(?:__Secure-)?better-auth\.session_token=/.test(part));
-  if (!cookie) return "signed-out" as const;
-  const target = process.env.KIPIVO_WEB_API_TARGET ?? "http://127.0.0.1:3000";
-  try {
-    const result = await fetch(new URL("/api/auth/get-session", target), {
-      headers: { cookie },
-      redirect: "manual",
-      signal: AbortSignal.timeout(1500),
-    });
-    if (!result.ok) return;
-    return (await result.json())?.user ? ("signed-in" as const) : ("signed-out" as const);
-  } catch {
-    // A failed preflight falls back to the existing browser session check.
-  }
-});
+export const preflightSession = createServerFn({ method: "GET" })
+  .validator(z.boolean())
+  .handler(async ({ data: isHome }) => {
+    setResponseHeader("Cache-Control", "no-store");
+    const cookie = getRequestHeader("cookie")
+      ?.split(";")
+      .map((part) => part.trim())
+      .find((part) => /^(?:__Secure-)?better-auth\.session_token=/.test(part));
+    if (!cookie) return { session: "signed-out" as const };
+
+    const target = process.env.KIPIVO_WEB_API_TARGET ?? "http://127.0.0.1:3000";
+    const signal = AbortSignal.timeout(1500);
+    try {
+      const result = await fetch(new URL("/api/auth/get-session", target), {
+        headers: { cookie },
+        redirect: "manual",
+        signal,
+      });
+      if (!result.ok) return;
+      if (!(await result.json())?.user) return { session: "signed-out" as const };
+    } catch {
+      // If the API is unavailable, the browser can still check the session.
+      return;
+    }
+
+    const session = "signed-in" as const;
+    if (!isHome) return { session };
+    try {
+      const { rpc } = createTransport({
+        baseUrl: target,
+        auth: { kind: "cookie" },
+        fetch(request, init) {
+          const upstream = new Request(request, { ...init, redirect: "error" });
+          upstream.headers.set("Cookie", cookie);
+          return fetch(upstream);
+        },
+      });
+      const workspaces = await rpc.workspaces.list({}, { signal });
+      return { session, workspaces: workspaces.map(({ id, name }) => ({ id, name })) };
+    } catch {
+      // A signed-in browser can still fetch workspaces via the normal query.
+      return { session };
+    }
+  });
