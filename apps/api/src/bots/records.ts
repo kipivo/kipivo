@@ -1,3 +1,4 @@
+import type { integrationActions } from "../integrations/actions";
 import { isTerminal, runStatus, type RpcInput } from "@kipivo/protocol";
 import { ORPCError } from "@orpc/server";
 import { and, asc, desc, eq, isNull, notInArray, or } from "drizzle-orm";
@@ -25,6 +26,7 @@ export type BotServices = {
   realtime: Realtime;
   gateway: RunnerGateway;
   cloud?: CloudQueue;
+  integrationActions?: ReturnType<typeof integrationActions>;
 };
 export function botDto({ deletedAt: _deletedAt, createdAt, ...row }: Bot) {
   return { ...row, createdAt: createdAt.toISOString() };

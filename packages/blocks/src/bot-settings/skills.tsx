@@ -1,3 +1,4 @@
+import type { RpcOutput } from "@kipivo/protocol";
 import { Button, Input, Textarea } from "@kipivo/ui";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useLayoutEffect, useRef, useState, type FormEvent } from "react";
@@ -9,6 +10,7 @@ import {
   SettingsField,
   SettingsListStatus,
   SettingsSection,
+  selectClass,
   type Bot,
 } from "./shared";
 
@@ -18,7 +20,10 @@ export function WorkspaceSkillSettings({ bot }: { bot: Bot }) {
   const cache = useQueryClient();
   const options = client.queries.skills(bot.workspaceId);
   const skills = useQuery(options);
-  const [editing, setEditing] = useState(false);
+  const available = useQuery(client.queries.workspaces());
+  const [editing, setEditing] = useState<RpcOutput["skills"]["list"][number] | true | false>(false);
+  const target = typeof editing === "object" ? editing : undefined;
+  const [allSpaces, setAllSpaces] = useState(false);
   const addButton = useRef<HTMLButtonElement>(null);
   const firstField = useRef<HTMLInputElement>(null);
   const action = useAction();
@@ -40,11 +45,18 @@ export function WorkspaceSkillSettings({ bot }: { bot: Bot }) {
     event.preventDefault();
     const data = new FormData(event.currentTarget);
     void action.perform(async () => {
-      await client.rpc.skills.create({
-        workspaceId: bot.workspaceId,
+      const fields = {
         name: String(data.get("name")).trim(),
         instructions: String(data.get("instructions")).trim(),
-      });
+        ...(target?.createdByBotId || (available.data?.length ?? 0) < 2
+          ? {}
+          : {
+              availability: allSpaces ? ("all_workspaces" as const) : ("selected" as const),
+              workspaceIds: allSpaces ? [] : data.getAll("workspace").map(String),
+            }),
+      };
+      if (target) await client.rpc.skills.update({ ...fields, skillId: target.id });
+      else await client.rpc.skills.create({ ...fields, workspaceId: bot.workspaceId });
       closeEditor();
       refresh();
     });
@@ -59,9 +71,10 @@ export function WorkspaceSkillSettings({ bot }: { bot: Bot }) {
           ref={addButton}
           size="sm"
           variant="primary"
-          aria-expanded={editing}
+          aria-expanded={!!editing}
           onClick={() => {
             action.clearError();
+            setAllSpaces(false);
             setEditing((open) => !open);
           }}
         >
@@ -71,26 +84,78 @@ export function WorkspaceSkillSettings({ bot }: { bot: Bot }) {
     >
       {editing && (
         <form
-          aria-label={t("skill.add")}
+          key={target?.id ?? "new"}
+          aria-label={t(target ? "skill.edit" : "skill.add")}
           onSubmit={save}
           className="rounded-control border border-line bg-raised/35 p-3.5 sm:p-4"
         >
           <fieldset disabled={action.pending} className="grid min-w-0 gap-4">
             <SettingsField label="skill.name">
               {(props) => (
-                <Input {...props} name="name" ref={firstField} required maxLength={200} />
+                <Input
+                  {...props}
+                  defaultValue={target?.name}
+                  name="name"
+                  ref={firstField}
+                  required
+                  maxLength={200}
+                />
               )}
             </SettingsField>
             <SettingsField label="skill.instructions">
               {(props) => (
-                <Textarea {...props} name="instructions" required rows={3} maxLength={16_000} />
+                <Textarea
+                  {...props}
+                  defaultValue={target?.instructions}
+                  name="instructions"
+                  required
+                  rows={3}
+                  maxLength={16_000}
+                />
               )}
             </SettingsField>
+            {!target?.createdByBotId && (available.data?.length ?? 0) > 1 && (
+              <>
+                <SettingsField label="mcp.availability">
+                  {(props) => (
+                    <select
+                      {...props}
+                      className={selectClass}
+                      value={allSpaces ? "all" : "selected"}
+                      onChange={(event) => setAllSpaces(event.target.value === "all")}
+                    >
+                      <option value="selected">{t("mcp.selectedSpaces")}</option>
+                      <option value="all">{t("mcp.allSpaces")}</option>
+                    </select>
+                  )}
+                </SettingsField>
+                {!allSpaces && (
+                  <fieldset className="grid gap-2">
+                    <legend>{t("mcp.selectedSpaces")}</legend>
+                    {available.data?.map((workspace) => {
+                      const anchor = workspace.id === (target?.workspaceId ?? bot.workspaceId);
+                      return (
+                        <label key={workspace.id} className="flex items-center gap-2">
+                          <input
+                            name="workspace"
+                            type="checkbox"
+                            value={workspace.id}
+                            disabled={anchor}
+                            defaultChecked={anchor || target?.workspaceIds?.includes(workspace.id)}
+                          />
+                          {workspace.name}
+                        </label>
+                      );
+                    })}
+                  </fieldset>
+                )}
+              </>
+            )}
             <SettingsError error={action.error} />
             <div className="flex flex-wrap justify-end gap-2">
               <Button onClick={closeEditor}>{t("botSettings.cancel")}</Button>
               <Button type="submit" variant="primary">
-                {t(action.pending ? "botSettings.saving" : "skill.add")}
+                {t(action.pending ? "botSettings.saving" : target ? "skill.save" : "skill.add")}
               </Button>
             </div>
           </fieldset>
@@ -110,6 +175,17 @@ export function WorkspaceSkillSettings({ bot }: { bot: Bot }) {
             <li key={skill.id} className="grid gap-2 py-3">
               <div className="flex flex-wrap items-start justify-between gap-2">
                 <h3 className="min-w-0 text-sm font-semibold wrap-anywhere">{skill.name}</h3>
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  onClick={() => {
+                    action.clearError();
+                    setAllSpaces(skill.availability === "all_workspaces");
+                    setEditing(skill);
+                  }}
+                >
+                  {t("skill.edit")}
+                </Button>
                 <RemoveSetting
                   label="skill.remove"
                   description="skill.removeHint"

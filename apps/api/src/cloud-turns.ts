@@ -179,6 +179,12 @@ export function createCloudTurns(
           workspaceContext: ({ query }, signal) =>
             readCloudContext(db, claimed, contextual, query, signal),
           dispatchRun: (request) => dispatch(claimed, request),
+          mcpCatalog:
+            services.integrationActions &&
+            ((id, signal) => services.integrationActions!.catalog(claimed, id, signal)),
+          mcpCall:
+            services.integrationActions &&
+            ((call, signal) => services.integrationActions!.request(claimed, call, signal)),
         },
       );
     const fallback = () => {

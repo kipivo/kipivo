@@ -1,6 +1,15 @@
-import { memoryScope as memoryScopeSchema } from "@kipivo/protocol";
+import { memoryScope as memoryScopeSchema, skillAvailability } from "@kipivo/protocol";
 import { sql } from "drizzle-orm";
-import { check, index, pgEnum, pgTable, text, uniqueIndex, uuid } from "drizzle-orm/pg-core";
+import {
+  check,
+  index,
+  pgEnum,
+  pgTable,
+  primaryKey,
+  text,
+  uniqueIndex,
+  uuid,
+} from "drizzle-orm/pg-core";
 import { bots, messages } from "./bots";
 import { id, time } from "./columns";
 import { workspaces } from "./inventory";
@@ -28,6 +37,8 @@ export const memories = pgTable(
   ],
 );
 
+export const skillAvailabilityType = pgEnum("skill_availability", skillAvailability.enum);
+
 export const skills = pgTable(
   "skills",
   {
@@ -36,11 +47,32 @@ export const skills = pgTable(
       .notNull()
       .references(() => workspaces.id),
     name: text("name").notNull(),
+    availability: skillAvailabilityType("availability").notNull().default("selected"),
     instructions: text("instructions").notNull(),
     createdByBotId: uuid("created_by_bot_id").references(() => bots.id),
   },
   (table) => [
     uniqueIndex("skills_workspace_name_idx").on(table.workspaceId, table.name),
     index("skills_created_by_bot_idx").on(table.createdByBotId),
+    check(
+      "bot_skills_workspace_only",
+      sql`${table.createdByBotId} is null or ${table.availability} = 'selected'`,
+    ),
+  ],
+);
+
+export const skillWorkspaces = pgTable(
+  "skill_workspaces",
+  {
+    skillId: uuid("skill_id")
+      .notNull()
+      .references(() => skills.id, { onDelete: "cascade" }),
+    workspaceId: uuid("workspace_id")
+      .notNull()
+      .references(() => workspaces.id, { onDelete: "cascade" }),
+  },
+  (table) => [
+    primaryKey({ columns: [table.skillId, table.workspaceId] }),
+    index("skill_workspaces_workspace_idx").on(table.workspaceId, table.skillId),
   ],
 );

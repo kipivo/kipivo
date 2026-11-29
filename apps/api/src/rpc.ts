@@ -2,6 +2,7 @@ import { RPCHandler } from "@orpc/server/fetch";
 import type { Auth } from "./auth";
 import type { BotServices } from "./bots";
 import type { ChannelGateway } from "./channels";
+import type { integrationRegistry } from "./integrations/registry";
 import { registerPushToken, unregisterPushToken } from "./push";
 import type { NotifyRoutineReport } from "./routine-report";
 import { botRoutes } from "./rpc/bots";
@@ -21,6 +22,7 @@ export function createRpcHandler(
   notifyRoutineReport: NotifyRoutineReport,
   computers: ComputerService | undefined,
   takeover: TakeoverService,
+  mcp: ReturnType<typeof integrationRegistry>,
 ) {
   const { db } = botServices;
   const implementers = createImplementers(auth);
@@ -36,6 +38,29 @@ export function createRpcHandler(
     notifyRoutineReport,
   );
   const router = impl.router({
+    mcp: {
+      list: protectedApi.mcp.list.handler(({ context, input }) =>
+        mcp.list(context.userId, input.workspaceId),
+      ),
+      connect: protectedApi.mcp.connect.handler(({ context, input }) =>
+        mcp.connect(context.userId, input),
+      ),
+      save: protectedApi.mcp.save.handler(({ context, input }) => mcp.save(context.userId, input)),
+      remove: protectedApi.mcp.remove.handler(async ({ context, input }) => {
+        await mcp.remove(context.userId, input.serverId);
+        return {};
+      }),
+      capabilities: protectedApi.mcp.capabilities.handler(({ context, input }) =>
+        mcp.capabilities(context.userId, input.botId),
+      ),
+      setCapability: protectedApi.mcp.setCapability.handler(async ({ context, input }) => {
+        await mcp.setCapability(context.userId, input);
+        return {};
+      }),
+      discover: protectedApi.mcp.discover.handler(({ context, input }) =>
+        mcp.discover(context.userId, input.serverId),
+      ),
+    },
     bots,
     messages,
     routines,

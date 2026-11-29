@@ -10,3 +10,4 @@ export * from "./memory";
 export * from "./push";
 export * from "./runs";
 export * from "./sandbox";
+export * from "./integrations";

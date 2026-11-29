@@ -2,6 +2,32 @@ import * as m from "../generated/messages.js";
 import type { Locale } from "./runtime";
 
 const copy = {
+  "mcp.connectGithub": m.mcpConnectGithub,
+  "mcp.accountLabel": m.mcpAccountLabel,
+  "mcp.githubToken": m.mcpGithubToken,
+
+  "skill.edit": m.skillEdit,
+  "skill.save": m.skillSave,
+  "mcp.botDescription": m.mcpBotDescription,
+  "mcp.title": m.mcpTitle,
+  "mcp.description": m.mcpDescription,
+  "mcp.empty": m.mcpEmpty,
+  "mcp.add": m.mcpAdd,
+  "mcp.edit": m.mcpEdit,
+  "mcp.remove": m.mcpRemove,
+  "mcp.discover": m.mcpDiscover,
+  "mcp.noTools": m.mcpNoTools,
+  "mcp.url": m.mcpUrl,
+  "mcp.name": m.mcpName,
+  "mcp.advanced": m.mcpAdvanced,
+  "mcp.transport": m.mcpTransport,
+  "mcp.credential": m.mcpCredential,
+  "mcp.clearCredential": m.mcpClearCredential,
+  "mcp.availability": m.mcpAvailability,
+  "mcp.allSpaces": m.mcpAllSpaces,
+  "mcp.selectedSpaces": m.mcpSelectedSpaces,
+  "mcp.save": m.mcpSave,
+
   "attachment.choose": m.attachmentChoose,
   "attachment.camera": m.attachmentCamera,
   "attachment.photos": m.attachmentPhotos,

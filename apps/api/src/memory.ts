@@ -1,10 +1,10 @@
 import type { RpcInput } from "@kipivo/protocol";
 import { ORPCError } from "@orpc/server";
-import { and, asc, desc, eq, inArray, or } from "drizzle-orm";
+import { and, asc, desc, eq, inArray, isNull, exists, or } from "drizzle-orm";
 import { ownedWorkspace } from "./access";
 import { ownedBot, type BotServices } from "./bots";
 import type { Db, Tx } from "./db";
-import { bots, memories, messages, skills, workspaces } from "./db/schema";
+import { bots, memories, messages, skills, skillWorkspaces, workspaces } from "./db/schema";
 
 function memoryDto({ createdAt, ...row }: typeof memories.$inferSelect) {
   return { ...row, createdAt: createdAt.toISOString() };
@@ -95,35 +95,163 @@ export async function removeMemory({ db, realtime }: BotServices, userId: string
   await realtime.changed(removed.workspaceId);
 }
 
+// The anchor workspace supplies ownership for both existing and account-wide skills.
+function visibleSkills(db: Db | Tx, userId: string, workspaceId: string) {
+  return and(
+    eq(workspaces.ownerId, userId),
+    or(
+      eq(skills.workspaceId, workspaceId),
+      and(
+        isNull(skills.createdByBotId),
+        or(
+          eq(skills.availability, "all_workspaces"),
+          exists(
+            db
+              .select({ id: skillWorkspaces.skillId })
+              .from(skillWorkspaces)
+              .where(
+                and(
+                  eq(skillWorkspaces.skillId, skills.id),
+                  eq(skillWorkspaces.workspaceId, workspaceId),
+                ),
+              ),
+          ),
+        ),
+      ),
+    ),
+  );
+}
+
 export async function listSkills(db: Db, userId: string, workspaceId: string) {
   await ownedWorkspace(db, userId, workspaceId);
-  return db
-    .select()
+  const rows = await db
+    .select({ skill: skills })
     .from(skills)
-    .where(eq(skills.workspaceId, workspaceId))
+    .innerJoin(workspaces, eq(workspaces.id, skills.workspaceId))
+    .where(visibleSkills(db, userId, workspaceId))
     .orderBy(asc(skills.name));
+  if (!rows.length) return [];
+  const scopes = await db
+    .select()
+    .from(skillWorkspaces)
+    .where(
+      inArray(
+        skillWorkspaces.skillId,
+        rows.map(({ skill }) => skill.id),
+      ),
+    );
+  return rows.map(({ skill }) => ({
+    ...skill,
+    workspaceIds: scopes
+      .filter(({ skillId }) => skillId === skill.id)
+      .map(({ workspaceId }) => workspaceId),
+  }));
+}
+
+async function requireSkillScopes(
+  tx: Tx,
+  userId: string,
+  workspaceId: string,
+  botId: string | null | undefined,
+  availability: "selected" | "all_workspaces",
+  scope: string[],
+) {
+  const extra = [...new Set(scope)].filter((id) => id !== workspaceId);
+  if (scope.length && availability === "all_workspaces") throw new ORPCError("BAD_REQUEST");
+  if (botId && (extra.length || availability === "all_workspaces"))
+    throw new ORPCError("BAD_REQUEST");
+  if (extra.length) {
+    const owned = await tx
+      .select({ id: workspaces.id })
+      .from(workspaces)
+      .where(and(eq(workspaces.ownerId, userId), inArray(workspaces.id, extra)));
+    if (owned.length !== extra.length) throw new ORPCError("NOT_FOUND");
+  }
+  return extra;
 }
 
 export async function createSkill(
   { db, realtime }: BotServices,
   userId: string,
-  input: RpcInput["skills"]["create"],
+  { workspaceIds = [], availability = "selected", ...input }: RpcInput["skills"]["create"],
 ) {
   const { workspaceId, createdByBotId } = input;
   const result = await db.transaction(async (tx) => {
     await ownedWorkspace(tx, userId, workspaceId);
     if (createdByBotId) await requireBotInSpace(tx, userId, workspaceId, createdByBotId);
+    const scope = await requireSkillScopes(
+      tx,
+      userId,
+      workspaceId,
+      createdByBotId,
+      availability,
+      workspaceIds,
+    );
     const [row] = await tx
       .insert(skills)
-      .values(input)
+      .values({ ...input, availability })
       .onConflictDoNothing({
         target: [skills.workspaceId, skills.name],
       })
       .returning();
     if (!row) throw new ORPCError("CONFLICT");
-    return row;
+    if (scope.length)
+      await tx
+        .insert(skillWorkspaces)
+        .values(scope.map((workspaceId) => ({ skillId: row.id, workspaceId })));
+    return { ...row, workspaceIds: scope };
   });
   await realtime.changed(workspaceId);
+  return result;
+}
+
+export async function updateSkill(
+  { db, realtime }: BotServices,
+  userId: string,
+  { skillId, availability, workspaceIds, ...fields }: RpcInput["skills"]["update"],
+) {
+  const result = await db
+    .transaction(async (tx) => {
+      const [existing] = await tx
+        .select({ skill: skills })
+        .from(skills)
+        .innerJoin(workspaces, eq(workspaces.id, skills.workspaceId))
+        .where(and(eq(skills.id, skillId), eq(workspaces.ownerId, userId)))
+        .for("update", { of: skills });
+      if (!existing) throw new ORPCError("NOT_FOUND");
+      const { skill } = existing;
+      const mode = availability ?? skill.availability;
+      const previousScopes = await tx
+        .select({ workspaceId: skillWorkspaces.workspaceId })
+        .from(skillWorkspaces)
+        .where(eq(skillWorkspaces.skillId, skillId));
+      const scopes = await requireSkillScopes(
+        tx,
+        userId,
+        skill.workspaceId,
+        skill.createdByBotId,
+        mode,
+        workspaceIds ??
+          (mode === "selected" ? previousScopes.map(({ workspaceId }) => workspaceId) : []),
+      );
+      const [row] = await tx
+        .update(skills)
+        .set({ ...fields, availability: mode })
+        .where(eq(skills.id, skillId))
+        .returning();
+      if (!row) throw new ORPCError("NOT_FOUND");
+      await tx.delete(skillWorkspaces).where(eq(skillWorkspaces.skillId, skillId));
+      if (scopes.length)
+        await tx
+          .insert(skillWorkspaces)
+          .values(scopes.map((workspaceId) => ({ skillId, workspaceId })));
+      return { ...row, workspaceIds: scopes };
+    })
+    .catch((error) => {
+      if (error?.errno === "23505" || error?.code === "23505") throw new ORPCError("CONFLICT");
+      throw error;
+    });
+  await realtime.changed(result.workspaceId);
   return result;
 }
 
@@ -147,6 +275,11 @@ export async function removeSkill({ db, realtime }: BotServices, userId: string,
 const excerpt = (text: string, limit: number) => Array.from(text).slice(0, limit).join("");
 
 export async function promptKnowledge(tx: Tx, workspaceId: string, botId: string) {
+  const [workspace] = await tx
+    .select({ ownerId: workspaces.ownerId })
+    .from(workspaces)
+    .where(eq(workspaces.id, workspaceId));
+  if (!workspace) return "";
   const [references, workspaceSkills] = await Promise.all([
     tx
       .select({ content: memories.content })
@@ -157,7 +290,8 @@ export async function promptKnowledge(tx: Tx, workspaceId: string, botId: string
     tx
       .select({ name: skills.name, instructions: skills.instructions })
       .from(skills)
-      .where(eq(skills.workspaceId, workspaceId))
+      .innerJoin(workspaces, eq(workspaces.id, skills.workspaceId))
+      .where(visibleSkills(tx, workspace.ownerId, workspaceId))
       .orderBy(desc(skills.id))
       .limit(4),
   ]);

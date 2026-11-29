@@ -141,6 +141,8 @@ function startTurn(
   let activeAgent: Agent | undefined;
   let finished = false;
   let dispatched = false;
+  let externalRequested = false;
+  let catalogCalls = 0;
   let dispatch: BotDispatchResult | undefined;
   let failure: ErrorCode | undefined;
   let requests = 0;
@@ -211,6 +213,13 @@ function startTurn(
         if (toolCall.name === "dispatch_run" && dispatched) {
           return { block: true, reason: "A Run request was already submitted this turn." };
         }
+        if (toolCall.name === "mcp_catalog" && ++catalogCalls > 4)
+          return { block: true, reason: "The MCP discovery limit has been reached." };
+        if (toolCall.name === "mcp_call") {
+          if (externalRequested)
+            return { block: true, reason: "An MCP request was already submitted this turn." };
+          externalRequested = true;
+        }
         if (toolCall.name === "workspace_context" && ++contextCalls > budget.contextCalls) {
           return { block: true, reason: "The context read limit has been reached." };
         }
@@ -279,7 +288,7 @@ function startTurn(
     checkAbort();
     const status = await attempt();
     checkAbort();
-    if (failure === "provider_failed" && !dispatched && shouldRetry(status)) {
+    if (failure === "provider_failed" && !dispatched && !externalRequested && shouldRetry(status)) {
       if (text) await emit({ type: "text_reset" });
       text = "";
       await attempt();

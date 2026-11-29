@@ -68,6 +68,7 @@ export async function harness(
     sweepMs?: number;
     dispatchTimeoutMs?: number;
     devLogin?: boolean;
+    mcpExecute?: Parameters<typeof createControlPlane>[0]["mcpExecute"];
     botRuntime?: Parameters<typeof createControlPlane>[0]["botRuntime"];
     github?: AuthOptions["github"];
     push?: Parameters<typeof createControlPlane>[0]["push"];
@@ -95,6 +96,7 @@ export async function harness(
       telegram: options.telegram,
       sandbox: options.sandbox,
       botRuntime: options.botRuntime,
+      mcpExecute: options.mcpExecute,
       hostname: options.hostname,
       lostGraceMs: options.lostGraceMs,
       dispatchTimeoutMs: options.dispatchTimeoutMs,

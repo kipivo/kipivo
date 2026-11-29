@@ -16,11 +16,13 @@
     "@earendil-works/pi-ai": "1.7.0",
     "@kipivo/i18n": "workspace:*",
     "@kipivo/protocol": "workspace:*",
+    "@modelcontextprotocol/sdk": "1.32.2",
     "@orpc/server": "catalog:",
     "better-auth": "catalog:",
     "cron-parser": "5.4.0",
     "drizzle-orm": "catalog:",
     "hono": "catalog:",
+    "ipaddr.js": "2.3.0",
     "zod": "catalog:"
   },
   "devDependencies": {

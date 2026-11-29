@@ -6,6 +6,7 @@ import { BotRuntimeSettings } from "./runtime";
 import { BotRoutineSettings } from "./routines";
 import { BotMemorySettings } from "./memory";
 import { WorkspaceSkillSettings } from "./skills";
+import { BotIntegrationSettings } from "./integrations";
 import { BotTelegramSettings } from "./telegram";
 import type { Bot } from "./shared";
 
@@ -15,6 +16,7 @@ const sections = [
   ["botSettings.computer", BotComputerSettings],
   ["botSettings.memory", BotMemorySettings],
   ["botSettings.skills", WorkspaceSkillSettings],
+  ["mcp.title", BotIntegrationSettings],
   ["botSettings.telegram", BotTelegramSettings],
 ] as const;
 

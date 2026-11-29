@@ -1,3 +1,5 @@
+import { integrationActions } from "./integrations/actions";
+import { integrationRegistry } from "./integrations/registry";
 import { maxFileBytes } from "@kipivo/protocol";
 import { sql } from "drizzle-orm";
 import { ORPCError } from "@orpc/server";
@@ -43,6 +45,7 @@ export interface ServerOptions {
   push?: Parameters<typeof createRunPush>[1];
   telegram?: TelegramOptions;
   botRuntime?: BotRuntime;
+  mcpExecute?: ReturnType<typeof integrationRegistry>["call"];
   sandbox?: Omit<ComputerServiceOptions, "onRunnerReady" | "onError"> & { maintenanceMs?: number };
   routineIntervalMs?: number;
   hostname?: string;
@@ -86,7 +89,18 @@ export async function createControlPlane(options: ServerOptions) {
     },
   );
   const app = new Hono();
-  const botServices: BotServices = { db, realtime, gateway };
+  const mcp = integrationRegistry(db, options.auth.secret);
+  const botServices: BotServices = {
+    db,
+    realtime,
+    gateway,
+    integrationActions: integrationActions(
+      { db, realtime },
+      mcp,
+      notifyApproval,
+      options.mcpExecute,
+    ),
+  };
   const cloud =
     options.botRuntime &&
     createCloudTurns(botServices, options.botRuntime, notifyApproval, database.name);
@@ -114,6 +128,7 @@ export async function createControlPlane(options: ServerOptions) {
     notifyRoutineReport,
     computers,
     takeover,
+    mcp,
   );
   const origin = new URL(options.auth.baseUrl).origin;
   app.onError((error, c) => {

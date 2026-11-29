@@ -188,6 +188,7 @@ type Action = {
   next?: Run;
   projectId?: string;
   routineReport?: RoutineReportNotice;
+  approvedExternal?: boolean;
 };
 
 async function writeDecision(
@@ -299,9 +300,17 @@ export async function decideApproval(
         effect: "allow",
       });
     }
-    return { approval: updated, run, next, projectId, routineReport };
+    return {
+      approval: updated,
+      run,
+      next,
+      projectId,
+      routineReport,
+      approvedExternal: allow && approval.kind === "external_action" && !approval.requestId,
+    };
   });
   await publishApprovalAction(services, action);
+  if (action.approvedExternal) await services.integrationActions?.approve(action.approval);
   return approvalDto(action.approval);
 }
 

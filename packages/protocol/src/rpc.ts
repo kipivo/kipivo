@@ -1,6 +1,7 @@
 import { oc } from "@orpc/contract";
 import { z } from "zod";
 import { fileIds } from "./files";
+import { connectProvider, mcpServer, mcpTool, saveMcpServer } from "./integrations";
 import {
   approval,
   approvalEffect,
@@ -183,9 +184,21 @@ export const contract = {
     create: rpc.input(memoryFields).output(memory),
     remove: rpc.input(z.strictObject({ memoryId: id })).output(empty),
   },
+  mcp: {
+    list: rpc.input(z.strictObject({ workspaceId: id.optional() })).output(z.array(mcpServer)),
+    save: rpc.input(saveMcpServer).output(mcpServer),
+    connect: rpc.input(connectProvider).output(mcpServer),
+    remove: rpc.input(z.strictObject({ serverId: id })).output(empty),
+    discover: rpc.input(z.strictObject({ serverId: id })).output(z.array(mcpTool)),
+    capabilities: rpc.input(botId).output(z.array(id)),
+    setCapability: rpc.input(botId.extend({ serverId: id, enabled: z.boolean() })).output(empty),
+  },
   skills: {
     list: rpc.input(workspaceId).output(z.array(skill)),
     create: rpc.input(skillFields).output(skill),
+    update: rpc
+      .input(skillFields.omit({ workspaceId: true, createdByBotId: true }).extend({ skillId: id }))
+      .output(skill),
     remove: rpc.input(z.strictObject({ skillId: id })).output(empty),
   },
   sandbox: {

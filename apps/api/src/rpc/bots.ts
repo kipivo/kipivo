@@ -21,6 +21,7 @@ import {
   listSkills,
   removeMemory,
   removeSkill,
+  updateSkill,
 } from "../memory";
 import { createRoutine, listRoutines, removeRoutine, updateRoutine } from "../routines";
 import type { ProtectedApi } from "./implementers";
@@ -110,6 +111,9 @@ export function botRoutes(
       ),
       create: protectedApi.skills.create.handler(({ context, input }) =>
         createSkill(botServices, context.userId, input),
+      ),
+      update: protectedApi.skills.update.handler(({ context, input }) =>
+        updateSkill(botServices, context.userId, input),
       ),
       remove: protectedApi.skills.remove.handler(async ({ context, input }) => {
         await removeSkill(botServices, context.userId, input.skillId);

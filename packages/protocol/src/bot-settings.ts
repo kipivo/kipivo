@@ -44,11 +44,14 @@ export const memory = memoryFields.extend({
   sourceMessageId: id.nullable(),
   createdAt: time,
 });
+export const skillAvailability = z.enum(["all_workspaces", "selected"]);
 export const skillFields = z.strictObject({
   workspaceId: id,
   name: cleanText(200),
   instructions: cleanText(16_000),
   createdByBotId: id.nullable().optional(),
+  availability: skillAvailability.optional(),
+  workspaceIds: z.array(id).max(16).optional(),
 });
 export const skill = skillFields.extend({ id, createdByBotId: id.nullable() });
 

@@ -1,3 +1,5 @@
+import type { mcpCall } from "@kipivo/protocol";
+
 export interface BotTurnInput {
   /** Stable ID of the persisted user message or trigger for this turn. */
   turnId: string;
@@ -16,6 +18,8 @@ export type BotDispatchResult =
   | { status: "rejected" };
 
 export interface BotTurnHooks {
+  mcpCatalog?(serverId: string | undefined, signal: AbortSignal): Promise<unknown>;
+  mcpCall?(input: typeof mcpCall._output, signal: AbortSignal): Promise<unknown>;
   onEvent(event: BotRuntimeEvent): void | Promise<void>;
   /** Read-only. Return a workspace-scoped text excerpt, including authorized attachment excerpts. */
   workspaceContext(input: { query: string }, signal: AbortSignal): Promise<string>;
