@@ -2,13 +2,19 @@
   "expo": {
     "name": "Kipivo",
     "slug": "kipivo",
+    "owner": "kipivo",
     "scheme": "kipivo-mobile",
     "version": "1.0.0",
     "orientation": "portrait",
     "userInterfaceStyle": "automatic",
     "platforms": ["ios", "android"],
-    "ios": { "bundleIdentifier": "com.kipivo.mobile" },
-    "android": { "package": "com.kipivo.mobile" },
+    "ios": {
+      "bundleIdentifier": "com.kipivo.mobile"
+    },
+    "android": {
+      "package": "com.kipivo.mobile",
+      "softwareKeyboardLayoutMode": "resize"
+    },
     "plugins": [
       "expo-router",
       "expo-secure-store",
@@ -22,6 +28,11 @@
           "microphonePermission": false
         }
       ]
-    ]
+    ],
+    "extra": {
+      "eas": {
+        "projectId": "7672b2bf-2b52-4f96-a57e-bf8a77c2e1f7"
+      }
+    }
   }
 }
