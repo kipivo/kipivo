@@ -151,6 +151,7 @@ function RunDetail({
       <DiffReviewPane
         run={run.data}
         artifacts={artifacts.data}
+        files={client.files}
         onApprove={async (input) => {
           await client.rpc.runs.approve(input);
           refresh();

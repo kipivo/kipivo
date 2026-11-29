@@ -1,4 +1,4 @@
-import { chown, mkdir, lstat, readFile, rename, writeFile } from "node:fs/promises";
+import { chmod, chown, mkdir, lstat, readFile, rename, writeFile } from "node:fs/promises";
 import { randomUUID } from "node:crypto";
 import { BrowserError, invalidRequest } from "./browser-wire.mjs";
 
@@ -39,6 +39,27 @@ export async function privateDirectory(path, uid = 0) {
   ) {
     throw new Error("Unexpected sandbox directory ownership or mode");
   }
+}
+
+// Permit only the executor group to traverse the runner home. Individual records and
+// credentials remain owner-only. The runner grants group access solely to attachments.
+export async function runnerDirectory() {
+  await mkdir(runnerHome, { mode: 0o700 }).catch((error) => {
+    if (error.code !== "EEXIST") throw error;
+  });
+  const info = await lstat(runnerHome);
+  if (
+    !info.isDirectory() ||
+    info.uid !== 0 ||
+    !(
+      (info.gid === 0 && (info.mode & 0o777) === 0o700) ||
+      (info.gid === executorUid && [0o700, 0o710].includes(info.mode & 0o777))
+    )
+  ) {
+    throw new Error("Unexpected runner directory ownership or mode");
+  }
+  await chown(runnerHome, 0, executorUid);
+  await chmod(runnerHome, 0o710);
 }
 
 export function registration(value) {

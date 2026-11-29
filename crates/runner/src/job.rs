@@ -1,10 +1,11 @@
 use anyhow::{Context, Result};
 use serde::{Deserialize, Serialize};
 use serde_json::json;
-use std::{collections::BTreeMap, sync::Arc, time::Duration};
+use std::{collections::BTreeMap, path::PathBuf, sync::Arc, time::Duration};
 use tokio_util::sync::CancellationToken;
 
 use crate::approvals::PermissionPort;
+use crate::attachments::{AttachmentClient, MAX_FILE_BYTES};
 use crate::executor::{AgentExecutor, Task};
 use crate::git::Checkout;
 use crate::process::{self, ProcessError};
@@ -22,7 +23,11 @@ pub(crate) enum Outcome {
         summary: String,
         diff: String,
         diff_truncated: bool,
+        #[serde(default)]
+        diff_file_id: Option<String>,
         checks: String,
+        #[serde(default)]
+        preview_file_id: Option<String>,
     },
     Failed {
         code: ExecutionError,
@@ -43,22 +48,38 @@ impl Outcome {
                 summary,
                 diff,
                 diff_truncated,
+                diff_file_id,
                 checks,
+                preview_file_id,
             } => (
-                vec![
-                    RunnerMessage::Artifact {
+                [
+                    Some(RunnerMessage::Artifact {
                         run_id: run.into(),
                         kind: ArtifactKind::Diff,
                         content: diff.clone(),
                         truncated: *diff_truncated,
-                    },
-                    RunnerMessage::Artifact {
+                        file_id: diff_file_id.clone(),
+                    }),
+                    Some(RunnerMessage::Artifact {
                         run_id: run.into(),
                         kind: ArtifactKind::Checks,
                         content: checks.clone(),
                         truncated: false,
-                    },
-                ],
+                        file_id: None,
+                    }),
+                    preview_file_id
+                        .as_ref()
+                        .map(|file_id| RunnerMessage::Artifact {
+                            run_id: run.into(),
+                            kind: ArtifactKind::Preview,
+                            content: String::new(),
+                            truncated: false,
+                            file_id: Some(file_id.clone()),
+                        }),
+                ]
+                .into_iter()
+                .flatten()
+                .collect(),
                 Finished::Ok {
                     run_id: run.into(),
                     head_sha: head.clone(),
@@ -100,6 +121,7 @@ impl Outcome {
 struct Checks {
     #[serde(default)]
     checks: BTreeMap<String, String>,
+    artifact: Option<String>,
 }
 
 pub(crate) struct Job {
@@ -110,6 +132,10 @@ pub(crate) struct Job {
     pub(crate) executor: Arc<dyn AgentExecutor>,
     pub(crate) events: Events,
     pub(crate) permissions: PermissionPort,
+    pub(crate) file_transport: Option<AttachmentClient>,
+    pub(crate) run_id: String,
+    pub(crate) directory: PathBuf,
+    pub(crate) attachment_ids: Vec<String>,
 }
 
 impl Job {
@@ -121,7 +147,18 @@ impl Job {
         }
     }
 
-    async fn execute(self, cancel: CancellationToken) -> Result<Outcome> {
+    async fn execute(mut self, cancel: CancellationToken) -> Result<Outcome> {
+        if !self.attachment_ids.is_empty() {
+            let client = self
+                .file_transport
+                .as_ref()
+                .context("Attachment transport unavailable")?;
+            self.task.attachment_directory = Some(tokio::select! {
+                biased;
+                _ = cancel.cancelled() => return Ok(Outcome::Cancelled),
+                result = client.pull(&self.run_id, &self.directory, &self.attachment_ids) => result?,
+            });
+        }
         let checks = tokio::select! {
             biased;
             _ = cancel.cancelled() => return Ok(Outcome::Cancelled),
@@ -154,7 +191,7 @@ impl Job {
         tokio::select! {
             biased;
             _ = cancel.cancelled() => Ok(Outcome::Cancelled),
-            result = Self::finalize(&self.checkout, &self.events, summary, checks, &cancel) => result,
+            result = Self::finalize(&self.checkout, &self.events, summary, checks, &cancel, self.file_transport.as_ref().map(|client| (client, self.run_id.as_str()))) => result,
         }
     }
 
@@ -175,6 +212,7 @@ impl Job {
         summary: String,
         checks: Checks,
         cancel: &CancellationToken,
+        transport: Option<(&AttachmentClient, &str)>,
     ) -> Result<Outcome> {
         events.emit("executor.completed", json!({"summary": summary}))?;
         let head = checkout.snapshot(&summary).await?;
@@ -203,8 +241,41 @@ impl Job {
             )?;
             results.push(result);
         }
-        let diff = checkout.diff(&head).await?;
-        let (content, truncated) = bounded(diff.stdout, MAX_ARTIFACT_BYTES);
+        let capture = if transport.is_some() {
+            MAX_FILE_BYTES as usize
+        } else {
+            MAX_ARTIFACT_BYTES
+        };
+        let diff = checkout.diff(&head, capture).await?;
+        let truncated = diff.stdout.len() > MAX_ARTIFACT_BYTES;
+        let preview = &diff.stdout[..diff.stdout.len().min(MAX_ARTIFACT_BYTES)];
+        let boundary = match std::str::from_utf8(preview) {
+            Err(error) if error.error_len().is_none() => error.valid_up_to(),
+            _ => preview.len(),
+        };
+        let (content, _) = bounded(
+            String::from_utf8_lossy(&preview[..boundary]).into_owned(),
+            MAX_ARTIFACT_BYTES,
+        );
+        let diff_file_id = match transport {
+            Some((client, run)) if truncated && !diff.truncated => client
+                .upload_artifact(run, "diff", "changes.diff", "text/x-diff", diff.stdout)
+                .await
+                .ok(),
+            _ => None,
+        };
+        let preview_file_id = match (transport, checks.artifact) {
+            (Some((client, run)), Some(path)) => {
+                match publish_preview(checkout, client, run, &head, &path).await {
+                    Ok(id) => id,
+                    Err(_) => {
+                        events.emit("artifact.unavailable", json!({"kind":"preview"}))?;
+                        None
+                    }
+                }
+            }
+            _ => None,
+        };
         let checks = serde_json::to_string(&results)?;
         anyhow::ensure!(
             checks.len() <= MAX_ARTIFACT_BYTES,
@@ -215,9 +286,61 @@ impl Job {
             summary,
             diff: content,
             diff_truncated: diff.truncated || truncated,
+            diff_file_id,
             checks,
+            preview_file_id,
         })
     }
+}
+
+async fn publish_preview(
+    checkout: &Checkout,
+    client: &AttachmentClient,
+    run: &str,
+    head: &str,
+    value: &str,
+) -> Result<Option<String>> {
+    use std::path::{Component, Path};
+    let path = Path::new(value);
+    anyhow::ensure!(
+        !value.is_empty()
+            && !value.contains(['\\', '\0'])
+            && path
+                .components()
+                .all(|part| matches!(part, Component::Normal(_))),
+        "Invalid artifact path"
+    );
+    let name = path
+        .file_name()
+        .and_then(|name| name.to_str())
+        .context("Invalid artifact filename")?;
+    let mime = match path
+        .extension()
+        .and_then(|value| value.to_str())
+        .map(str::to_ascii_lowercase)
+        .as_deref()
+    {
+        Some("png") => "image/png",
+        Some("jpg" | "jpeg") => "image/jpeg",
+        Some("gif") => "image/gif",
+        Some("webp") => "image/webp",
+        Some("pdf") => "application/pdf",
+        Some("json") => "application/json",
+        Some("txt" | "log") => "text/plain",
+        Some("md") => "text/markdown",
+        Some("csv") => "text/csv",
+        _ => anyhow::bail!("Unsupported artifact type"),
+    };
+    let Some(content) = checkout
+        .artifact_blob(head, value, MAX_FILE_BYTES as usize)
+        .await?
+    else {
+        return Ok(None);
+    };
+    client
+        .upload_artifact(run, "preview", name, mime, content)
+        .await
+        .map(Some)
 }
 
 fn bounded(mut value: String, maximum: usize) -> (String, bool) {

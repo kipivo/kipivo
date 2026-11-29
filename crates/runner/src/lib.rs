@@ -1,4 +1,5 @@
 mod approvals;
+mod attachments;
 mod daemon;
 mod executor;
 mod git;

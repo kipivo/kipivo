@@ -5,7 +5,7 @@ import { openMergeApproval, recordApprovalRequest } from "./bot-approvals";
 import { addBotMessage } from "./bots";
 import { queueChannelReply } from "./channels/outbox";
 import type { Db, Tx } from "./db";
-import { artifacts, events, runners, runnerTokens, runs } from "./db/schema";
+import { artifacts, events, files, runners, runnerTokens, runs } from "./db/schema";
 import type { Realtime } from "./realtime";
 import type { NotifyRun } from "./push";
 import {
@@ -82,9 +82,24 @@ async function applyRunMessage(tx: Tx, run: Run, message: StateMessage, collect:
       );
     case "artifact": {
       if (run.status !== "running") return false;
+      if (message.file_id) {
+        const [uploaded] = await tx
+          .select({ id: files.id })
+          .from(files)
+          .where(
+            and(
+              eq(files.id, message.file_id),
+              eq(files.runId, run.id),
+              eq(files.artifactKind, message.kind),
+              eq(files.kind, "artifact_blob"),
+            ),
+          );
+        if (!uploaded) return false;
+      }
       const limited = truncateArtifact(message.content);
       const fields = {
         content: limited.content,
+        fileId: message.file_id ?? null,
         truncated: message.truncated || limited.truncated,
       };
       await tx

@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, expect, test } from "bun:test";
-import { eq, like } from "drizzle-orm";
+import { eq, like, sql } from "drizzle-orm";
 import { verification } from "../src/db/schema/auth";
 import { harness, login, rpc, testOrigin } from "./harness";
 
@@ -79,7 +79,7 @@ test("expired desktop grants and cross-origin cookie authentication are rejected
   expect(grants[0]!.identifier).not.toContain(code);
   await app.db
     .update(verification)
-    .set({ expiresAt: new Date(Date.now() - 1) })
+    .set({ expiresAt: sql`now() - interval '1 second'` })
     .where(eq(verification.id, grants[0]!.id));
   expect((await exchange(code, verifier)).status).toBe(400);
 

@@ -93,6 +93,10 @@ export const messages = pgTable(
     role: messageRole("role").notNull(),
     kind: messageKind("kind").notNull(),
     content: text("content").notNull(),
+    fileIds: uuid("file_ids")
+      .array()
+      .notNull()
+      .default(sql`'{}'::uuid[]`),
     runId: uuid("run_id").references((): AnyPgColumn => runs.id),
     projectId: uuid("project_id").references(() => projects.id),
     approvalId: uuid("approval_id").references(() => approvals.id),

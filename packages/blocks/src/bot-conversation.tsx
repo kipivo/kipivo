@@ -1,3 +1,4 @@
+import { AttachmentList, FilePicker, useFileSelection } from "./attachments";
 import { keys } from "@kipivo/client/react";
 import { actionErrorMessage } from "@kipivo/i18n/errors";
 import type { RpcOutput } from "@kipivo/protocol";
@@ -78,11 +79,13 @@ export function BotConversation({ bot }: { bot: Bot }) {
       setHistory((current) => mergeMessages(current, page));
     },
   });
+  const attachments = useFileSelection({ files: client.files, workspaceId: bot.workspaceId });
   const send = useMutation({
-    mutationFn: (input: { content: string; dispatch: boolean }) =>
+    mutationFn: (input: { content: string; dispatch: boolean; fileIds: string[] }) =>
       client.rpc.messages.send({ botId: bot.id, ...input }),
     onSuccess: ({ message }, input) => {
       setDraft((current) => (current.trim() === input.content ? "" : current));
+      attachments.clear();
       pinned.current = true;
       setAtEnd(true);
       setHistory((current) => mergeMessages(current, [message]));
@@ -237,6 +240,7 @@ export function BotConversation({ bot }: { bot: Bot }) {
                             (message.kind === "approval_card" ? t("approval.unavailable") : "")}
                         </p>
                       )}
+                      <AttachmentList client={client.files} ids={message.fileIds} />
                     </li>
                   );
                 })}
@@ -245,15 +249,17 @@ export function BotConversation({ bot }: { bot: Bot }) {
           </div>
         </div>
         <form
+          {...(!send.isPending ? attachments.events : undefined)}
           className={
             settingsOpen ? "hidden" : "relative shrink-0 border-t border-line bg-panel p-3 sm:px-5"
           }
           onSubmit={(event) => {
             event.preventDefault();
-            if (draft.trim() && !send.isPending)
+            if (draft.trim() && !send.isPending && !attachments.busy)
               send.mutate({
                 content: draft.trim(),
                 dispatch: !!bot.defaultProjectId && dispatch,
+                fileIds: attachments.files.map((file) => file.id),
               });
           }}
         >
@@ -286,6 +292,7 @@ export function BotConversation({ bot }: { bot: Bot }) {
               value={draft}
               onChange={(event) => setDraft(event.target.value)}
             />
+            <FilePicker selection={attachments} disabled={send.isPending} />
             <div className="flex flex-wrap items-center justify-between gap-2">
               {bot.defaultProjectId && (
                 <label className="inline-flex min-h-8 items-center gap-2 text-sm text-muted-foreground">
@@ -304,7 +311,7 @@ export function BotConversation({ bot }: { bot: Bot }) {
                 size="sm"
                 variant="primary"
                 className="ml-auto"
-                disabled={send.isPending || !draft.trim()}
+                disabled={send.isPending || attachments.busy || !draft.trim()}
               >
                 {send.isPending ? t("bot.sending") : t("bot.send")}
               </Button>

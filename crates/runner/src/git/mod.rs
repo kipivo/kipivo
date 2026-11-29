@@ -9,7 +9,7 @@ use tokio_util::sync::CancellationToken;
 
 use crate::process::{self, Output};
 use crate::state::{Binding, Home};
-use crate::wire::{MAX_ARTIFACT_BYTES, valid_sha};
+use crate::wire::valid_sha;
 
 const GIT_TIMEOUT: Duration = Duration::from_secs(20);
 const GIT_OUTPUT_LIMIT: usize = 64 * 1024;
@@ -226,24 +226,67 @@ impl Checkout {
         branch_head(&self.repo, &reference).await
     }
 
-    pub(crate) async fn diff(&self, head: &str) -> Result<Output> {
+    pub(crate) async fn diff(&self, head: &str, limit: usize) -> Result<Output<Vec<u8>>> {
         ensure!(valid_sha(head), "invalid head commit");
         let base = git(&self.repo, &["merge-base", &self.default_ref, head]).await?;
-        git_output(
-            &self.repo,
+        self.git_bytes(
             &[
                 "diff",
                 "--no-ext-diff",
                 "--no-textconv",
-                "--no-color",
-                "--no-relative",
                 "--binary",
                 &base,
                 head,
                 "--",
             ],
-            MAX_ARTIFACT_BYTES,
+            limit,
         )
         .await
+    }
+
+    pub(crate) async fn artifact_blob(
+        &self,
+        head: &str,
+        path: &str,
+        limit: usize,
+    ) -> Result<Option<Vec<u8>>> {
+        ensure!(valid_sha(head), "Invalid artifact commit");
+        let tree = git(
+            &self.worktree,
+            &[
+                "--literal-pathspecs",
+                "ls-tree",
+                "--full-tree",
+                head,
+                "--",
+                path,
+            ],
+        )
+        .await?;
+        let Some((metadata, _)) = tree.split_once('\t') else {
+            return Ok(None);
+        };
+        let Some(hash) = metadata
+            .strip_prefix("100644 blob ")
+            .or_else(|| metadata.strip_prefix("100755 blob "))
+        else {
+            return Ok(None);
+        };
+        ensure!(valid_sha(hash), "Invalid artifact object");
+        let blob = self.git_bytes(&["cat-file", "blob", hash], limit).await?;
+        Ok((!blob.truncated && !blob.stdout.is_empty()).then_some(blob.stdout))
+    }
+
+    async fn git_bytes(&self, args: &[&str], limit: usize) -> Result<Output<Vec<u8>>> {
+        process::complete(
+            process::run_bytes(
+                git_command(&self.worktree, args),
+                None,
+                limit,
+                GIT_TIMEOUT,
+                &CancellationToken::new(),
+            )
+            .await,
+        )
     }
 }

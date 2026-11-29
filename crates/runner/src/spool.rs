@@ -3,6 +3,7 @@ use serde_json::Value;
 use std::collections::VecDeque;
 use std::fs::{self, OpenOptions};
 use std::io::{self, Write};
+use std::os::unix::fs::OpenOptionsExt;
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
 use tokio::sync::Notify;
@@ -87,6 +88,7 @@ impl Spool {
         line.push(b'\n');
         let mut file = OpenOptions::new()
             .create(true)
+            .mode(0o600)
             .append(true)
             .open(&self.path)?;
         file.write_all(&line)?;

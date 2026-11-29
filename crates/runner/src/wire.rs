@@ -30,6 +30,12 @@ pub struct Capabilities {
         skip_serializing_if = "Option::is_none"
     )]
     pub approval_requests: Option<bool>,
+    #[serde(
+        default,
+        deserialize_with = "optional_enabled",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub attachment_pull: Option<bool>,
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
@@ -129,6 +135,12 @@ pub enum RunnerMessage {
         kind: ArtifactKind,
         content: String,
         truncated: bool,
+        #[serde(
+            default,
+            deserialize_with = "optional_uuid_v7",
+            skip_serializing_if = "Option::is_none"
+        )]
+        file_id: Option<String>,
     },
     #[serde(rename = "run.finished")]
     Finished(Finished),
@@ -190,6 +202,12 @@ pub enum ServerMessage {
             skip_serializing_if = "Option::is_none"
         )]
         parent_head_sha: Option<String>,
+        #[serde(
+            default,
+            deserialize_with = "attachment_ids",
+            skip_serializing_if = "Option::is_none"
+        )]
+        attachment_ids: Option<Vec<String>>,
     },
     #[serde(rename = "run.cancel")]
     Cancel {
@@ -316,12 +334,33 @@ fn id<'de, D: serde::Deserializer<'de>>(deserializer: D) -> Result<String, D::Er
     }
 }
 
+fn optional_uuid_v7<'de, D: serde::Deserializer<'de>>(
+    deserializer: D,
+) -> Result<Option<String>, D::Error> {
+    id(deserializer).map(Some)
+}
+
 fn cleanup_ids<'de, D: serde::Deserializer<'de>>(deserializer: D) -> Result<Vec<String>, D::Error> {
     let values = Vec::<String>::deserialize(deserializer)?;
     if values.iter().all(|id| valid_id(id)) {
         Ok(values)
     } else {
         Err(serde::de::Error::custom("expected UUIDv7 values"))
+    }
+}
+
+fn attachment_ids<'de, D: serde::Deserializer<'de>>(
+    deserializer: D,
+) -> Result<Option<Vec<String>>, D::Error> {
+    let values = cleanup_ids(deserializer)?;
+    let unique: std::collections::HashSet<_> =
+        values.iter().map(|id| id.to_ascii_lowercase()).collect();
+    if values.len() <= 16 && unique.len() == values.len() {
+        Ok(Some(values))
+    } else {
+        Err(serde::de::Error::custom(
+            "expected at most 16 distinct attachment IDs",
+        ))
     }
 }
 

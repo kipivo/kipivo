@@ -2,6 +2,14 @@ import * as m from "../generated/messages.js";
 import type { Locale } from "./runtime";
 
 const copy = {
+  "attachment.choose": m.attachmentChoose,
+  "attachment.camera": m.attachmentCamera,
+  "attachment.photos": m.attachmentPhotos,
+  "attachment.uploading": m.attachmentUploading,
+  "attachment.invalid": m.attachmentInvalid,
+  "attachment.cameraPermission": m.attachmentCameraPermission,
+  "attachment.unavailable": m.attachmentUnavailable,
+
   "mobile.projects": m.mobileProjects,
   "mobile.runners": m.mobileRunners,
   "mobile.tasks": m.mobileTasks,

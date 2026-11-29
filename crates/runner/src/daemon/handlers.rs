@@ -1,3 +1,4 @@
+use super::store::private_run_dir;
 use super::{Daemon, Record, Run, Worker};
 use crate::{
     executor::Task,
@@ -20,6 +21,7 @@ impl Daemon {
             model,
             base_ref,
             parent_head_sha,
+            attachment_ids,
         } = message
         else {
             unreachable!()
@@ -34,7 +36,7 @@ impl Daemon {
             .find(|item| item.name() == executor)
             .cloned();
         let directory = self.home.0.join("runs").join(&run_id);
-        fs::create_dir_all(&directory)?;
+        private_run_dir(&directory)?;
         let subject = prompt
             .lines()
             .find(|line| !line.trim().is_empty())
@@ -78,6 +80,7 @@ impl Daemon {
                         prompt,
                         feedback,
                         model,
+                        attachment_directory: None,
                     };
                     let cancel = CancellationToken::new();
                     let job = Job {
@@ -88,6 +91,10 @@ impl Daemon {
                         executor,
                         events: run.events.clone(),
                         permissions: self.approvals.port(run_id.clone(), cancel.clone()),
+                        file_transport: self.attachments.clone(),
+                        run_id: run_id.clone(),
+                        directory: run.directory.clone(),
+                        attachment_ids: attachment_ids.unwrap_or_default(),
                     };
                     let result = tokio::spawn(job.run(cancel.clone()));
                     run.worker = Some(Worker { cancel, result });
@@ -123,7 +130,7 @@ impl Daemon {
             run.save()?;
         } else {
             let directory = self.home.0.join("runs").join(id);
-            fs::create_dir_all(&directory)?;
+            private_run_dir(&directory)?;
             let run = Run::open(
                 directory,
                 Record {

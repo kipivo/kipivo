@@ -74,6 +74,7 @@ impl Daemon {
                 max_concurrency: 1,
                 cleanup_push: Some(true),
                 approval_requests: Some(true),
+                attachment_pull: self.attachments.as_ref().map(|_| true),
             },
             active_runs: self.progress(),
         };

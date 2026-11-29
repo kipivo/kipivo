@@ -12,6 +12,7 @@ import {
   privateWrite,
   readCredentials,
   requireRoot,
+  runnerDirectory,
   runnerHome,
   workerEnv,
 } from "./layout.mjs";
@@ -36,7 +37,7 @@ function start(program, args, env, cwd) {
 
 async function run() {
   requireRoot();
-  await privateDirectory(runnerHome);
+  await runnerDirectory();
   await privateDirectory(executorHome, executorUid);
   await privateDirectory(browserHome, browserUid);
   const worktrees = `${executorHome}/.kipivo/worktrees`;

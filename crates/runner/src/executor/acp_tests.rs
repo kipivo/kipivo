@@ -110,6 +110,7 @@ async fn recorded_turn_spools_and_notifies_before_the_prompt_response() -> Resul
             prompt: "Update docs".into(),
             feedback: Some("Mention tests".into()),
             model: Some("recorded-model".into()),
+            attachment_directory: None,
         },
         events.clone(),
         Approvals::default().port(
@@ -227,6 +228,7 @@ async fn begin_permission_turn(
         prompt: "Test permission".into(),
         feedback: None,
         model: None,
+        attachment_directory: None,
     };
     let port = approvals.port(APPROVAL_RUN.into(), cancel.clone());
     let worker = tokio::spawn(Rpc::new(writer, reader).execute(task, events, port));

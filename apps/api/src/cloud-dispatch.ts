@@ -31,7 +31,14 @@ async function scopedBot(tx: Tx, turn: Turn) {
 
 async function materialize(tx: Tx, turn: Turn, bot: Bot, projectId: string, content: string) {
   const title = content.replace(/\s+/g, " ").slice(0, 180).trimEnd();
-  const [task] = await tx.insert(tasks).values({ projectId, title, prompt: content }).returning();
+  const [message] = await tx
+    .select({ fileIds: messages.fileIds })
+    .from(messages)
+    .where(eq(messages.id, turn.id));
+  const [task] = await tx
+    .insert(tasks)
+    .values({ projectId, title, prompt: content, fileIds: message?.fileIds })
+    .returning();
   if (!task) throw new Error("Could not create the cloud Bot task");
   const run = await insertRun(tx, {
     taskId: task.id,

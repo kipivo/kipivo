@@ -67,6 +67,7 @@ fn main() -> anyhow::Result<()> {
                         vec![
                             serde_json::json!({"url": format!("{origin}/rpc/**")}),
                             serde_json::json!({"url": format!("{origin}/sse")}),
+                            serde_json::json!({"url": format!("{origin}/api/files/**")}),
                         ],
                         Vec::new(),
                     ),

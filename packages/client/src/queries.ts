@@ -247,5 +247,5 @@ export function createKipivoClient(options: ClientOptions, queryClient: QueryCli
     };
   }
 
-  return { rpc, queries: queries(rpc, queryClient), connect };
+  return { rpc, files: transport.files, queries: queries(rpc, queryClient), connect };
 }

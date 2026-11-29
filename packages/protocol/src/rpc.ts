@@ -1,5 +1,6 @@
 import { oc } from "@orpc/contract";
 import { z } from "zod";
+import { fileIds } from "./files";
 import {
   approval,
   approvalEffect,
@@ -96,11 +97,12 @@ const runnerRegistration = z.object({
   runnerToken: z.string(),
   tokenPrefix: z.string(),
 });
-const taskFields = z.object({ title: label, prompt });
+const taskFields = z.object({ title: label, prompt, fileIds: fileIds.optional() });
 const task = taskFields.extend({ id, projectId: id, status: z.enum(["open", "closed"]) });
 const run = z.object({
   id,
   taskId: id,
+  fileIds: fileIds.optional(),
   botId: id.nullable().optional(),
   messageId: id.nullable().optional(),
   parentRunId: id.nullable(),
@@ -119,7 +121,12 @@ const run = z.object({
   startedAt: time.nullable(),
   finishedAt: time.nullable(),
 });
-const artifact = z.object({ kind: artifactKind, content: z.string(), truncated: z.boolean() });
+const artifact = z.object({
+  kind: artifactKind,
+  content: z.string(),
+  truncated: z.boolean(),
+  fileId: id.nullable().optional(),
+});
 
 export const contract = {
   workspaces: { list: rpc.input(empty).output(z.array(workspace)) },
@@ -135,7 +142,13 @@ export const contract = {
   messages: {
     list: rpc.input(botId.extend({ before: id.optional() })).output(z.array(botMessage)),
     send: rpc
-      .input(botId.extend({ content: prompt, dispatch: z.boolean().optional() }))
+      .input(
+        botId.extend({
+          content: prompt,
+          dispatch: z.boolean().optional(),
+          fileIds: fileIds.optional(),
+        }),
+      )
       .output(z.strictObject({ message: botMessage, runId: id.nullable() })),
   },
   approvals: {

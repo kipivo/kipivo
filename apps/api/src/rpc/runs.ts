@@ -6,6 +6,7 @@ import type { BotServices } from "../bots";
 import { artifacts, events, runs, tasks } from "../db/schema";
 import type { NotifyRoutineReport } from "../routine-report";
 import { actOnRun, createRun, runDto } from "../runs";
+import { validateAttachments } from "../storage/attachments";
 import type { ProtectedApi } from "./implementers";
 
 export function runRoutes(
@@ -46,7 +47,11 @@ export function runRoutes(
       }),
       create: protectedApi.tasks.create.handler(async ({ context, input }) => {
         const project = await ownedProject(db, context.userId, input.projectId);
-        const [task] = await db.insert(tasks).values(input).returning();
+        const task = await db.transaction(async (tx) => {
+          await validateAttachments(tx, project.workspaceId, input.fileIds);
+          const [row] = await tx.insert(tasks).values(input).returning();
+          return row;
+        });
         if (!task) throw new Error("Task creation did not return a row");
         await realtime.changed(project.workspaceId);
         return task;
@@ -62,9 +67,10 @@ export function runRoutes(
           .orderBy(desc(runs.createdAt), desc(runs.id));
         return rows.map(runDto);
       }),
-      get: protectedApi.runs.get.handler(async ({ context, input }) =>
-        runDto((await ownedRun(db, context.userId, input.runId)).run),
-      ),
+      get: protectedApi.runs.get.handler(async ({ context, input }) => {
+        const { run, task } = await ownedRun(db, context.userId, input.runId);
+        return { ...runDto(run), fileIds: task.fileIds };
+      }),
       create: protectedApi.runs.create.handler(async ({ context, input }) => {
         const { run, workspaceId, projectId } = await createRun(db, context.userId, input);
         await realtime.changed(workspaceId, run.id);

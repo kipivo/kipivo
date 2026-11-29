@@ -74,6 +74,7 @@ export async function harness(
     telegram?: Parameters<typeof createControlPlane>[0]["telegram"];
     sandbox?: Parameters<typeof createControlPlane>[0]["sandbox"];
     hostname?: string;
+    storage?: Parameters<typeof createControlPlane>[0]["storage"];
   } = {},
 ) {
   const source = process.env.TEST_DATABASE_URL ?? localDatabaseUrl;
@@ -89,6 +90,7 @@ export async function harness(
       db,
       redisUrl,
       sweepMs,
+      storage: options.storage,
       push: options.push,
       telegram: options.telegram,
       sandbox: options.sandbox,

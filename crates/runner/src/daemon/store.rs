@@ -12,7 +12,8 @@ use serde::{Deserialize, Serialize};
 use std::{
     collections::BTreeMap,
     fs,
-    path::PathBuf,
+    os::unix::fs::{DirBuilderExt, PermissionsExt},
+    path::{Path, PathBuf},
     sync::{Arc, Mutex},
 };
 use tokio::sync::Notify;
@@ -25,6 +26,15 @@ pub(super) struct Record {
     pub(super) outcome: Option<Outcome>,
     #[serde(default)]
     pub(super) cleanup: bool,
+}
+
+pub(super) fn private_run_dir(path: &Path) -> Result<()> {
+    fs::DirBuilder::new()
+        .recursive(true)
+        .mode(0o700)
+        .create(path)?;
+    fs::set_permissions(path, fs::Permissions::from_mode(0o700))?;
+    Ok(())
 }
 
 impl Run {
@@ -51,7 +61,7 @@ impl Run {
 impl Daemon {
     pub(super) fn load(home: Home, executors: Vec<Arc<dyn AgentExecutor>>) -> Result<Self> {
         let root = home.0.join("runs");
-        fs::create_dir_all(&root)?;
+        private_run_dir(&root)?;
         let mut runs = BTreeMap::new();
         let ready = Arc::new(Notify::new());
         for entry in fs::read_dir(root)? {
@@ -68,6 +78,7 @@ impl Daemon {
                 continue;
             }
             let path = entry.path();
+            private_run_dir(&path)?;
             let text = match fs::read(path.join("run.json")) {
                 Ok(text) => text,
                 Err(error) if error.kind() == std::io::ErrorKind::NotFound => continue,
@@ -91,6 +102,7 @@ impl Daemon {
             executors,
             next_review: 0,
             approvals: Approvals::default(),
+            attachments: None,
             ready,
         })
     }

@@ -148,7 +148,7 @@ export function RunInspector({
                 refresh();
               }}
             />
-            <DiffReviewPane run={run.data} artifacts={artifacts.data} />
+            <DiffReviewPane run={run.data} artifacts={artifacts.data} files={client.files} />
           </>
         )}
       </div>

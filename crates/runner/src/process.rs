@@ -9,11 +9,12 @@ use tokio::process::{Child, ChildStdin, ChildStdout, Command};
 use tokio_util::sync::CancellationToken;
 
 #[derive(Debug)]
-pub(crate) struct Output {
+pub(crate) struct Output<T = String> {
     pub(crate) status: ExitStatus,
-    pub(crate) stdout: String,
+    pub(crate) stdout: T,
     pub(crate) stderr: String,
     pub(crate) truncated: bool,
+    stdout_truncated: bool,
 }
 
 #[derive(Debug)]
@@ -69,6 +70,10 @@ pub(crate) fn sandbox_worktrees() -> Option<&'static Path> {
     SANDBOX_WORKER
         .get()
         .map(|worker| worker.worktrees.as_path())
+}
+
+pub(crate) fn sandbox_executor_group() -> Option<u32> {
+    SANDBOX_WORKER.get().map(|worker| worker.gid)
 }
 
 pub(crate) fn command(program: &str, path: &Path) -> Command {
@@ -143,12 +148,29 @@ pub(crate) async fn run_stdio<T>(
 }
 
 pub(crate) async fn run(
-    mut command: Command,
+    command: Command,
     input: Option<String>,
     limit: usize,
     timeout: Duration,
     cancel: &CancellationToken,
 ) -> std::result::Result<Output, ProcessError> {
+    let raw = run_bytes(command, input, limit, timeout, cancel).await?;
+    Ok(Output {
+        status: raw.status,
+        stdout: decode_output(raw.stdout, raw.stdout_truncated),
+        stderr: raw.stderr,
+        truncated: raw.truncated,
+        stdout_truncated: raw.stdout_truncated,
+    })
+}
+
+pub(crate) async fn run_bytes(
+    mut command: Command,
+    input: Option<String>,
+    limit: usize,
+    timeout: Duration,
+    cancel: &CancellationToken,
+) -> std::result::Result<Output<Vec<u8>>, ProcessError> {
     if cancel.is_cancelled() {
         return Err(ProcessError::Cancelled);
     }
@@ -187,8 +209,9 @@ pub(crate) async fn run(
         Ok(Output {
             status,
             stdout,
-            stderr,
+            stderr: decode_output(stderr, err_trimmed),
             truncated: out_trimmed || err_trimmed,
+            stdout_truncated: out_trimmed,
         })
     };
     let result = tokio::select! {
@@ -207,7 +230,7 @@ pub(crate) async fn run(
 async fn read_bounded(
     mut reader: impl AsyncRead + Unpin,
     limit: usize,
-) -> std::io::Result<(String, bool)> {
+) -> std::io::Result<(Vec<u8>, bool)> {
     let mut bytes = Vec::new();
     let mut trimmed = false;
     let mut chunk = [0; 8192];
@@ -220,16 +243,22 @@ async fn read_bounded(
         bytes.extend_from_slice(&chunk[..retain]);
         trimmed |= retain < read;
     }
+    Ok((bytes, trimmed))
+}
+
+fn decode_output(mut bytes: Vec<u8>, trimmed: bool) -> String {
     if trimmed
         && let Err(error) = std::str::from_utf8(&bytes)
         && error.error_len().is_none()
     {
         bytes.truncate(error.valid_up_to());
     }
-    Ok((String::from_utf8_lossy(&bytes).into_owned(), trimmed))
+    String::from_utf8_lossy(&bytes).into_owned()
 }
 
-pub(crate) fn complete(result: std::result::Result<Output, ProcessError>) -> Result<Output> {
+pub(crate) fn complete<T>(
+    result: std::result::Result<Output<T>, ProcessError>,
+) -> Result<Output<T>> {
     match result {
         Ok(output) if output.status.success() => Ok(output),
         Ok(output) => anyhow::bail!(

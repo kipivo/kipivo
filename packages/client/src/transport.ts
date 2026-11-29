@@ -1,5 +1,5 @@
-import type { contract } from "@kipivo/protocol";
-import { createORPCClient } from "@orpc/client";
+import { fileMetadata, id, type contract, type FileMetadata } from "@kipivo/protocol";
+import { createORPCClient, ORPCError } from "@orpc/client";
 import { RPCLink } from "@orpc/client/fetch";
 import type { ContractRouterClient } from "@orpc/contract";
 
@@ -28,8 +28,60 @@ export function createTransport({ baseUrl, fetch: hostFetch, auth }: ClientOptio
     }),
   );
 
+  async function requestFile(path: string, init?: RequestInit) {
+    const response = await hostFetch(url(`api/files/${path}`).toString(), {
+      ...init,
+      credentials,
+      headers: { ...(await authHeaders()), ...init?.headers },
+    });
+    if (response.ok) return response;
+    switch (response.status) {
+      case 401:
+        throw new ORPCError("UNAUTHORIZED");
+      case 403:
+        throw new ORPCError("FORBIDDEN");
+      case 404:
+        throw new ORPCError("NOT_FOUND");
+      case 413:
+        throw new ORPCError("PAYLOAD_TOO_LARGE");
+      case 415:
+        throw new ORPCError("UNSUPPORTED_MEDIA_TYPE");
+      default:
+        throw new ORPCError("BAD_REQUEST");
+    }
+  }
+  const files = {
+    async upload(
+      workspaceId: string,
+      filename: string,
+      mimeType: FileMetadata["mimeType"],
+      body: NonNullable<RequestInit["body"]>,
+    ) {
+      const response = await requestFile(id.parse(workspaceId), {
+        method: "POST",
+        body,
+        headers: {
+          "Content-Type": mimeType,
+          "X-Kipivo-Filename": encodeURIComponent(filename),
+        },
+      });
+      return fileMetadata.parse(await response.json());
+    },
+    async metadata(fileId: string, signal?: AbortSignal) {
+      const response = await requestFile(`${id.parse(fileId)}/meta`, { signal });
+      return fileMetadata.parse(await response.json());
+    },
+    download(fileId: string, signal?: AbortSignal) {
+      return requestFile(id.parse(fileId), { signal });
+    },
+    async imageSource(fileId: string) {
+      return { uri: url(`api/files/${id.parse(fileId)}`).toString(), headers: await authHeaders() };
+    },
+  };
+
   return {
     rpc,
+    files,
     async openStream(topics: readonly string[], signal: AbortSignal) {
       const endpoint = url("sse");
       for (const topic of new Set(topics)) endpoint.searchParams.append("topic", topic);

@@ -43,17 +43,27 @@ export function Dispatch({
       };
     });
   // Retain the created task if the run request fails, so submitting again does not duplicate it.
-  const [draft, setDraft] = useState<{ projectId: string; prompt: string; taskId: string }>();
-  async function dispatch({ projectId, executor, model, prompt }: DispatchInput) {
+  const [draft, setDraft] = useState<{
+    projectId: string;
+    prompt: string;
+    attachmentKey: string;
+    taskId: string;
+  }>();
+  async function dispatch({ projectId, executor, model, prompt, fileIds }: DispatchInput) {
+    const attachmentKey = fileIds?.join(",") ?? "";
     let taskId =
-      draft?.projectId === projectId && draft.prompt === prompt ? draft.taskId : undefined;
+      draft?.projectId === projectId &&
+      draft.prompt === prompt &&
+      draft.attachmentKey === attachmentKey
+        ? draft.taskId
+        : undefined;
     if (!taskId) {
       const title = Array.from(prompt.trim().split("\n", 1)[0] ?? "")
         .slice(0, 100)
         .join("");
-      const task = await client.rpc.tasks.create({ projectId, title, prompt });
+      const task = await client.rpc.tasks.create({ projectId, title, prompt, fileIds });
       taskId = task.id;
-      setDraft({ projectId, prompt, taskId });
+      setDraft({ projectId, prompt, attachmentKey, taskId });
       void cache.invalidateQueries({ queryKey: keys.tasks(workspaceId, projectId) });
     }
     await client.rpc.runs.create({ taskId, executor, model });
@@ -65,5 +75,12 @@ export function Dispatch({
   if (inventory.error)
     return <Notice retry={inventory.refresh}>Could not load dispatch options.</Notice>;
   if (inventory.pending) return <Notice>Loading dispatch options…</Notice>;
-  return <CommandBar projects={projects} onDispatch={dispatch} embedded={!!onDispatched} />;
+  return (
+    <CommandBar
+      projects={projects}
+      onDispatch={dispatch}
+      embedded={!!onDispatched}
+      fileTarget={{ files: client.files, workspaceId }}
+    />
+  );
 }

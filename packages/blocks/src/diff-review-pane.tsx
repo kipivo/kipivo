@@ -1,3 +1,5 @@
+import type { KipivoClient } from "@kipivo/client/react";
+import { AttachmentList } from "./attachments";
 import { actionErrorMessage, errorMessage } from "@kipivo/i18n/errors";
 import { canTransition, mergeError, prompt, type RpcInput, type RpcOutput } from "@kipivo/protocol";
 import { Badge, Button, Dialog, Textarea, useToast } from "@kipivo/ui";
@@ -45,6 +47,7 @@ function Checks({ artifact }: { artifact?: Artifact }) {
 export interface DiffReviewPaneProps {
   run?: Run | null;
   artifacts?: readonly Artifact[];
+  files?: KipivoClient["files"];
   onApprove?: (input: RpcInput["runs"]["approve"]) => void | Promise<void>;
   onReject?: (input: RpcInput["runs"]["reject"]) => void | Promise<void>;
 }
@@ -54,7 +57,13 @@ export function DiffReviewPane(props: DiffReviewPaneProps) {
   return <ReviewPane key={run ? `${run.id}:${run.headSha}:${run.status}` : "empty"} {...props} />;
 }
 
-function ReviewPane({ run, artifacts = emptyArtifacts, onApprove, onReject }: DiffReviewPaneProps) {
+function ReviewPane({
+  run,
+  artifacts = emptyArtifacts,
+  files,
+  onApprove,
+  onReject,
+}: DiffReviewPaneProps) {
   const { t, locale } = useMessages();
   const host = useHost();
   const toast = useToast();
@@ -165,6 +174,15 @@ function ReviewPane({ run, artifacts = emptyArtifacts, onApprove, onReject }: Di
           </div>
         ) : (
           <p className="text-sm text-muted-foreground">{t("review.empty")}</p>
+        )}
+        {files && (
+          <AttachmentList
+            client={files}
+            ids={[
+              ...(run?.fileIds ?? []),
+              ...artifacts.flatMap((artifact) => (artifact.fileId ? [artifact.fileId] : [])),
+            ]}
+          />
         )}
         {(diff || checks || canReject) && <Checks artifact={checks} />}
         {action.error !== null && !rejecting && (

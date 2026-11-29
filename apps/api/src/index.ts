@@ -1,8 +1,13 @@
+import { maxFileBytes } from "@kipivo/protocol";
+import { S3Client } from "bun";
+import { homedir } from "node:os";
+import { join } from "node:path";
 import { createDefaultBotRuntime } from "./agent";
 import { createControlPlane } from "./app";
 import { connectDb, localDatabaseUrl } from "./db";
 import { defaultRedisUrl } from "./realtime";
 import { createDockerProvider } from "./sandbox/docker";
+import { localFsStorage, s3Storage } from "./storage/adapter";
 
 const production = process.env.NODE_ENV === "production";
 function setting(name: string, localValue: string) {
@@ -41,6 +46,11 @@ const sandboxExecutor = process.env.SANDBOX_EXECUTOR ?? "acp";
 const sandboxApiUrl = process.env.SANDBOX_CONTROL_PLANE_URL ?? baseUrl;
 if (sandboxImage && sandboxExecutor !== "mock" && sandboxExecutor !== "acp")
   throw new Error("SANDBOX_EXECUTOR must be mock or acp");
+const bucket = process.env.KIPIVO_STORAGE_BUCKET;
+const storage = bucket
+  ? s3Storage(new S3Client({ bucket }))
+  : localFsStorage(process.env.KIPIVO_STORAGE_DIR ?? join(homedir(), ".kipivo", "storage"));
+const storageLimit = Math.min(positiveInt("KIPIVO_FILE_MAX_BYTES", maxFileBytes), maxFileBytes);
 const { db, close } = connectDb(databaseUrl);
 const server = await createControlPlane({
   db,
@@ -48,6 +58,7 @@ const server = await createControlPlane({
   port,
   hostname,
   lostGraceMs,
+  storage: { adapter: storage, limit: storageLimit },
   botRuntime: createDefaultBotRuntime(),
   push: { accessToken: process.env.EXPO_ACCESS_TOKEN },
   telegram: { telegramBotToken, telegramWebhookSecret },

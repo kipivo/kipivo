@@ -80,13 +80,18 @@ async fn terminal_cleanup_removes_worktrees_and_idle_socket_stays_open() -> Resu
                     summary: "done".into(),
                     diff: "".into(),
                     diff_truncated: false,
+                    diff_file_id: None,
                     checks: "[]".into(),
+                    preview_file_id: None,
                 }),
                 cleanup: false,
             },
             daemon.ready.clone(),
         )?;
         run.save()?;
+        let attachments = directory.join("attachments");
+        fs::create_dir_all(&attachments)?;
+        fs::write(attachments.join("fixture.txt"), "attachment")?;
         run.events.emit("agent.message", json!({"text":"done"}))?;
         paths.push((directory, checkout.worktree));
         daemon.runs.insert(id.into(), run);

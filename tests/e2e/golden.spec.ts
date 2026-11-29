@@ -277,3 +277,26 @@ test("localizes the server-rendered landing page and persists a language change 
   await expect(page.getByRole("heading", { name: "从派发任务到审核变更。" })).toBeVisible();
   await expect(page.locator("html")).toHaveAttribute("lang", "zh");
 });
+
+test("dispatches an attached file through the mock runner", async ({ page }) => {
+  await writeFile(gate, "ready");
+  await login(page);
+  await page.getByRole("link", { name: "golden-repo main" }).click();
+  await expect(page.getByRole("heading", { name: "golden-repo", exact: true })).toBeVisible();
+  await page.getByLabel("Task prompt").fill("Review the attached fixture");
+  await page.getByLabel("Attach files").setInputFiles({
+    name: "notes.txt",
+    mimeType: "text/plain",
+    buffer: Buffer.from("attached golden fixture\n"),
+  });
+  await expect(page.getByRole("button", { name: "Remove notes.txt" })).toBeEnabled();
+  const pull = page.waitForResponse((response) =>
+    /\/api\/files\/[^/]+\/meta$/.test(new URL(response.url()).pathname),
+  );
+  await page.getByRole("button", { name: "Dispatch task" }).click();
+  await awaitReview(page);
+  expect((await pull).ok()).toBe(true);
+  const download = page.waitForEvent("download");
+  await page.getByRole("button", { name: "Download notes.txt" }).click();
+  expect((await download).suggestedFilename()).toBe("notes.txt");
+});

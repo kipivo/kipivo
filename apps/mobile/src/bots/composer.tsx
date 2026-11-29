@@ -3,6 +3,7 @@ import { prompt } from "@kipivo/protocol";
 import { useLocale } from "@kipivo/i18n";
 import { useState } from "react";
 import { StyleSheet, TextInput, View } from "react-native";
+import { AttachmentList, AttachmentPicker, useAttachments } from "../attachments";
 import { useTheme } from "../theme";
 import { Action, Body, useCopy } from "../ui";
 
@@ -10,6 +11,7 @@ export type OutboxMessage = {
   id: number;
   content: string;
   dispatch: boolean;
+  fileIds: string[];
   error?: { cause: unknown };
 };
 
@@ -22,19 +24,25 @@ export function BotComposer({
   botName: string;
   canDispatch: boolean;
   cloud: boolean;
-  send: (content: string, dispatch: boolean) => void;
+  send: (content: string, dispatch: boolean, fileIds: string[]) => void;
 }) {
   const t = useCopy();
   const theme = useTheme();
   const [draft, setDraft] = useState("");
-  const disabled = !draft.trim();
+  const attachments = useAttachments();
+  const disabled = !draft.trim() || attachments.busy;
   const dispatchLabel = cloud ? "bot.sendAndAllowCloudRun" : "bot.sendAndRun";
 
   function submit(dispatch: boolean) {
     const result = prompt.safeParse(draft);
-    if (!result.success) return;
+    if (!result.success || disabled) return;
     setDraft("");
-    send(result.data, dispatch);
+    send(
+      result.data,
+      dispatch,
+      attachments.files.map((file) => file.id),
+    );
+    attachments.clear();
   }
 
   return (
@@ -52,6 +60,7 @@ export function BotComposer({
           onChangeText={setDraft}
           style={[styles.input, { color: theme.ink }]}
         />
+        <AttachmentPicker selection={attachments} />
         <View style={styles.actions}>
           {canDispatch && (
             <Action
@@ -89,6 +98,7 @@ export function OutboxRow({
   return (
     <View style={styles.outbox}>
       <Body>{message.content}</Body>
+      <AttachmentList ids={message.fileIds} />
       {message.error ? (
         <>
           <View accessibilityLiveRegion="polite">

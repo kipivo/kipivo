@@ -5,6 +5,7 @@ import { useLocale } from "@kipivo/i18n";
 import { useQuery } from "@tanstack/react-query";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { useState } from "react";
+import { AttachmentPicker, useAttachments } from "../attachments";
 import { useSession } from "../session";
 import { Action, Body, Field, LoadError, Pending, Screen, Section, useCopy } from "../ui";
 
@@ -33,6 +34,7 @@ function Form({ projectId, taskId }: { projectId: string; taskId?: string }) {
   const [title, setTitle] = useState("");
   const [instructions, setInstructions] = useState("");
   const [selection, setSelection] = useState<string>();
+  const attachments = useAttachments();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string>();
   const boundIds = new Set(bindings.data?.map((binding) => binding.runnerId));
@@ -45,7 +47,7 @@ function Form({ projectId, taskId }: { projectId: string; taskId?: string }) {
     selection && executors.has(selection) ? selection : executors.values().next().value;
   const fieldsValid =
     !!createdTaskId || (label.safeParse(title).success && prompt.safeParse(instructions).success);
-  const canDispatch = fieldsValid && !!executor;
+  const canDispatch = fieldsValid && !!executor && !attachments.busy;
   async function submit() {
     if (!executor || !canDispatch || busy) return;
     setBusy(true);
@@ -53,7 +55,14 @@ function Form({ projectId, taskId }: { projectId: string; taskId?: string }) {
     try {
       const nextTaskId =
         createdTaskId ??
-        (await createTask.mutateAsync({ projectId, title, prompt: instructions })).id;
+        (
+          await createTask.mutateAsync({
+            projectId,
+            title,
+            prompt: instructions,
+            fileIds: attachments.files.map((file) => file.id),
+          })
+        ).id;
       setCreatedTaskId(nextTaskId);
       const run = await createRun.mutateAsync({ taskId: nextTaskId, executor });
       router.replace({ pathname: "/runs/[runId]", params: { runId: run.id, taskId: nextTaskId } });
@@ -90,6 +99,7 @@ function Form({ projectId, taskId }: { projectId: string; taskId?: string }) {
             editable={!busy && !createdTaskId}
             multiline
           />
+          <AttachmentPicker selection={attachments} disabled={busy || !!createdTaskId} />
         </Section>
       )}
       <Section title={t("command.executor")}>

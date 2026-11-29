@@ -1,4 +1,4 @@
-import { artifactKind, errorCode, maxArtifactBytes, runStatus } from "@kipivo/protocol";
+import { errorCode, maxArtifactBytes, runStatus } from "@kipivo/protocol";
 import { sql } from "drizzle-orm";
 import {
   boolean,
@@ -15,13 +15,14 @@ import {
 } from "drizzle-orm/pg-core";
 import type { z } from "zod";
 import { bots, messages, routines } from "./bots";
+import { artifactType } from "./artifact-kind";
+import { files } from "./files";
 import { id, time } from "./columns";
 import { runners, tasks } from "./inventory";
 import { sandboxComputers } from "./sandbox";
 
 export const status = pgEnum("run_status", runStatus.enum);
 export const errors = pgEnum("run_error_code", errorCode.enum);
-export const kind = pgEnum("artifact_kind", artifactKind.enum);
 export const dispatchSource = pgEnum("bot_dispatch_source", ["user", "external", "routine"]);
 
 export const runs = pgTable(
@@ -90,8 +91,9 @@ export const artifacts = pgTable(
     runId: uuid("run_id")
       .notNull()
       .references(() => runs.id),
-    kind: kind("kind").notNull(),
+    kind: artifactType("kind").notNull(),
     content: text("content").notNull(),
+    fileId: uuid("file_id").references((): AnyPgColumn => files.id),
     truncated: boolean("truncated").notNull().default(false),
   },
   (table) => [

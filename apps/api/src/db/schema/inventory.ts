@@ -1,3 +1,4 @@
+import { sql } from "drizzle-orm";
 import type { capabilities } from "@kipivo/protocol";
 import { index, jsonb, pgEnum, pgTable, primaryKey, text, uuid } from "drizzle-orm/pg-core";
 import type { z } from "zod";
@@ -79,6 +80,10 @@ export const tasks = pgTable(
       .references(() => projects.id),
     title: text("title").notNull(),
     prompt: text("prompt").notNull(),
+    fileIds: uuid("file_ids")
+      .array()
+      .notNull()
+      .default(sql`'{}'::uuid[]`),
     status: taskStatus("status").notNull().default("open"),
   },
   (table) => [index("tasks_project_idx").on(table.projectId)],

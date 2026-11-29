@@ -5,6 +5,7 @@ import { dirname, resolve, join } from "node:path";
 import { SQL } from "bun";
 import { createControlPlane } from "../../apps/api/src/app";
 import { connectDb, localDatabaseUrl } from "../../apps/api/src/db";
+import { localFsStorage } from "../../apps/api/src/storage/adapter";
 import { migrateDb } from "../../apps/api/src/db/migrate";
 import { defaultRedisUrl } from "../../apps/api/src/realtime";
 import { createTransport } from "../../packages/client/src/transport";
@@ -75,6 +76,7 @@ try {
     db: db.db,
     redisUrl: process.env.TEST_REDIS_URL ?? defaultRedisUrl,
     sweepMs: 50,
+    storage: { adapter: localFsStorage(join(fixture, "files")) },
     auth: { baseUrl: webOrigin, secret: crypto.randomUUID(), devLogin: true },
   });
   const login = await fetch(new URL("/api/auth/dev-login", app.url), {

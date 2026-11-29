@@ -1,3 +1,5 @@
+import type { KipivoClient } from "@kipivo/client/react";
+import { FilePicker, useFileSelection } from "./attachments";
 import { actionErrorMessage } from "@kipivo/i18n/errors";
 import { executorName, modelName, prompt as promptSchema } from "@kipivo/protocol";
 import { Button, Select, Textarea } from "@kipivo/ui";
@@ -14,16 +16,19 @@ export interface DispatchInput {
   executor: string;
   model?: string;
   prompt: string;
+  fileIds?: string[];
 }
 
 export function CommandBar({
   projects,
   onDispatch,
   embedded,
+  fileTarget,
 }: {
   projects: readonly DispatchProject[];
   onDispatch: (input: DispatchInput) => void | Promise<void>;
   embedded?: boolean;
+  fileTarget?: { files: KipivoClient["files"]; workspaceId: string };
 }) {
   const { t, locale } = useMessages();
   const id = useId();
@@ -32,6 +37,7 @@ export function CommandBar({
   const [model, setModel] = useState<string | null>(null);
   const [prompt, setPrompt] = useState("");
   const action = useAction();
+  const attachments = useFileSelection(fileTarget);
   const project =
     projects.find((item) => item.id === projectId) ??
     (projects.length === 1 ? projects[0] : undefined);
@@ -45,7 +51,7 @@ export function CommandBar({
 
   async function dispatch(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (!project || !selected || !parsedPrompt.success) return;
+    if (!project || !selected || !parsedPrompt.success || attachments.busy) return;
     const parsedExecutor = executorName.safeParse(selected.name);
     const parsedModel = currentModel ? modelName.safeParse(currentModel) : undefined;
     if (!parsedExecutor.success || parsedModel?.success === false) return;
@@ -56,14 +62,18 @@ export function CommandBar({
           executor: parsedExecutor.data,
           model: parsedModel?.data,
           prompt: parsedPrompt.data,
+          ...(fileTarget ? { fileIds: attachments.files.map((file) => file.id) } : {}),
         }),
       )
-    )
+    ) {
       setPrompt("");
+      attachments.clear();
+    }
   }
 
   const form = (
     <form
+      {...(!action.pending ? attachments.events : undefined)}
       onSubmit={(event) => void dispatch(event)}
       className={embedded ? "grid gap-4" : "grid gap-4 p-4 sm:p-5"}
     >
@@ -119,6 +129,7 @@ export function CommandBar({
           disabled={action.pending}
         />
       </div>
+      {fileTarget && <FilePicker selection={attachments} disabled={action.pending} />}
       {!projects.length && (
         <p className="text-sm text-muted-foreground">{t("command.noProjects")}</p>
       )}
@@ -134,7 +145,9 @@ export function CommandBar({
         type="submit"
         variant="primary"
         className="justify-self-end"
-        disabled={action.pending || !project || !selected || !parsedPrompt.success}
+        disabled={
+          action.pending || attachments.busy || !project || !selected || !parsedPrompt.success
+        }
       >
         {t(action.pending ? "command.dispatching" : "command.dispatch")}
       </Button>

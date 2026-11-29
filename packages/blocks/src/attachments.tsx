@@ -1,0 +1,230 @@
+import type { KipivoClient } from "@kipivo/client/react";
+import { actionErrorMessage } from "@kipivo/i18n/errors";
+import { attachmentDownload, attachmentFileInfo, attachmentRemove } from "@kipivo/i18n/messages";
+import {
+  attachmentMime,
+  maxAttachmentCount,
+  maxFileBytes,
+  maxRunAttachmentBytes,
+  type FileMetadata,
+} from "@kipivo/protocol";
+import { Button } from "@kipivo/ui";
+import { useQuery } from "@tanstack/react-query";
+import { useEffect, useId, useRef, useState, type ClipboardEvent, type DragEvent } from "react";
+import { useMessages } from "./shared";
+
+type FileClient = KipivoClient["files"];
+
+export function useFileSelection(target?: { files: FileClient; workspaceId: string }) {
+  const { t, locale } = useMessages();
+  const [files, setFiles] = useState<FileMetadata[]>([]);
+  const [error, setError] = useState<string>();
+  const [busy, setBusy] = useState(false);
+  const active = useRef(false);
+
+  async function add(selection: readonly File[]) {
+    if (!target || active.current || !selection.length) return;
+    const candidates = selection.map((file) => ({
+      file,
+      mime: attachmentMime.safeParse(file.type),
+    }));
+    const total =
+      files.reduce((size, file) => size + file.sizeBytes, 0) +
+      selection.reduce((size, file) => size + file.size, 0);
+    if (
+      files.length + selection.length > maxAttachmentCount ||
+      total > maxRunAttachmentBytes ||
+      candidates.some(
+        ({ file, mime }) => !mime.success || file.size < 1 || file.size > maxFileBytes,
+      )
+    ) {
+      setError(t("attachment.invalid"));
+      return;
+    }
+    active.current = true;
+    setBusy(true);
+    setError(undefined);
+    try {
+      for (const { file, mime } of candidates) {
+        if (!mime.success) continue;
+        const uploaded = await target.files.upload(target.workspaceId, file.name, mime.data, file);
+        setFiles((list) => [...list, uploaded]);
+      }
+    } catch (failure) {
+      setError(actionErrorMessage(failure, locale));
+    } finally {
+      active.current = false;
+      setBusy(false);
+    }
+  }
+
+  return {
+    files,
+    busy,
+    error,
+    add,
+    clear: () => setFiles([]),
+    remove: (id: string) => setFiles((list) => list.filter((file) => file.id !== id)),
+    events: target
+      ? {
+          onDragOver(event: DragEvent) {
+            if (event.dataTransfer.types.includes("Files")) event.preventDefault();
+          },
+          onDrop(event: DragEvent) {
+            if (!event.dataTransfer.files.length) return;
+            event.preventDefault();
+            void add(Array.from(event.dataTransfer.files));
+          },
+          onPaste(event: ClipboardEvent) {
+            const images = Array.from(event.clipboardData.files).filter((file) =>
+              file.type.startsWith("image/"),
+            );
+            if (!images.length) return;
+            event.preventDefault();
+            void add(images);
+          },
+        }
+      : undefined,
+  };
+}
+
+export function FilePicker({
+  selection,
+  disabled,
+}: {
+  selection: ReturnType<typeof useFileSelection>;
+  disabled?: boolean;
+}) {
+  const { t, locale } = useMessages();
+  const id = useId();
+  return (
+    <div className="grid gap-2 text-sm">
+      <label htmlFor={id} className="font-medium">
+        {t("attachment.choose")}
+      </label>
+      <input
+        id={id}
+        type="file"
+        accept={attachmentMime.options.join(",")}
+        multiple
+        disabled={disabled || selection.busy}
+        onChange={(event) => {
+          void selection.add(Array.from(event.currentTarget.files ?? []));
+          event.currentTarget.value = "";
+        }}
+      />
+      {selection.busy && <p role="status">{t("attachment.uploading")}</p>}
+      {selection.error && (
+        <p role="alert" className="text-danger">
+          {selection.error}
+        </p>
+      )}
+      {selection.files.length > 0 && (
+        <ul className="flex flex-wrap gap-2">
+          {selection.files.map((file) => (
+            <li key={file.id}>
+              <Button
+                type="button"
+                size="sm"
+                variant="secondary"
+                disabled={disabled || selection.busy}
+                onClick={() => selection.remove(file.id)}
+              >
+                {attachmentRemove({ name: file.filename }, { locale })}
+              </Button>
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
+  );
+}
+
+export function AttachmentList({ client, ids }: { client: FileClient; ids?: readonly string[] }) {
+  if (!ids?.length) return null;
+  return (
+    <ul className="mt-2 grid gap-2">
+      {ids.map((id) => (
+        <Attachment key={id} id={id} client={client} />
+      ))}
+    </ul>
+  );
+}
+
+function Attachment({ client, id }: { client: FileClient; id: string }) {
+  const { t, locale } = useMessages();
+  const meta = useQuery({
+    queryKey: ["file", id],
+    queryFn: ({ signal }) => client.metadata(id, signal),
+  });
+  const [image, setImage] = useState<string>();
+  const [busy, setBusy] = useState(false);
+  const [failed, setFailed] = useState(false);
+  const mime = meta.data?.mimeType;
+  useEffect(() => {
+    if (!mime?.startsWith("image/")) return;
+    const abort = new AbortController();
+    let url: string | undefined;
+    void client
+      .download(id, abort.signal)
+      .then(async (response) => {
+        const blob = await response.blob();
+        if (!abort.signal.aborted && blob.type === mime) {
+          url = URL.createObjectURL(blob);
+          setImage(url);
+        }
+      })
+      .catch(() => {});
+    return () => {
+      abort.abort();
+      if (url) URL.revokeObjectURL(url);
+    };
+  }, [client, id, mime]);
+
+  async function download(file: FileMetadata) {
+    setBusy(true);
+    setFailed(false);
+    try {
+      const response = await client.download(id);
+      const url = URL.createObjectURL(await response.blob());
+      const link = document.createElement("a");
+      link.href = url;
+      link.download = file.filename;
+      link.click();
+      window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+    } catch {
+      setFailed(true);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  if (meta.isError) return <li className="text-danger">{t("attachment.unavailable")}</li>;
+  const file = meta.data;
+  if (!file) return null;
+  return (
+    <li className="grid justify-items-start gap-1 text-sm">
+      {image && <img alt={file.filename} src={image} className="max-h-40 rounded-panel" />}
+      <Button
+        type="button"
+        size="sm"
+        variant="secondary"
+        disabled={busy}
+        onClick={() => void download(file)}
+      >
+        {attachmentDownload({ name: file.filename }, { locale })}
+      </Button>
+      <span className="text-muted-foreground">
+        {attachmentFileInfo(
+          { type: file.mimeType, size: Math.ceil(file.sizeBytes / 1024) },
+          { locale },
+        )}
+      </span>
+      {failed && (
+        <span role="alert" className="text-danger">
+          {t("attachment.unavailable")}
+        </span>
+      )}
+    </li>
+  );
+}

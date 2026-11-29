@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { approvalTarget } from "./bot";
+import { fileIds } from "./files";
 import {
   artifactKind,
   capabilities,
@@ -49,6 +50,7 @@ export const runStart = z.strictObject({
   model: modelName.optional(),
   base_ref: label,
   parent_head_sha: sha.optional(),
+  attachment_ids: fileIds.optional(),
 });
 const cancel = z.strictObject({ type: z.literal("run.cancel"), run_id: id });
 const merge = z.strictObject({ type: z.literal("run.merge"), run_id: id, head_sha: sha });
@@ -89,6 +91,7 @@ const artifact = z.strictObject({
   kind: artifactKind,
   content: z.string(),
   truncated: z.boolean(),
+  file_id: id.optional(),
 });
 const finished = z.discriminatedUnion("outcome", [
   z.strictObject({

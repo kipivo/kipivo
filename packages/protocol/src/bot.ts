@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { fileIds } from "./files";
 import { takeoverReason } from "./sandbox";
 import { executorName, id, label, modelName, prompt, runStatus, sha } from "./run";
 
@@ -39,6 +40,7 @@ export const botMessage = z.strictObject({
   runId: id.nullable(),
   projectId: id.nullable(),
   approvalId: id.nullable(),
+  fileIds: fileIds.optional(),
   createdAt: z.iso.datetime(),
 });
 

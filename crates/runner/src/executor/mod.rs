@@ -15,6 +15,7 @@ pub(crate) struct Task {
     pub(crate) prompt: String,
     pub(crate) feedback: Option<String>,
     pub(crate) model: Option<String>,
+    pub(crate) attachment_directory: Option<PathBuf>,
 }
 
 impl Task {
@@ -23,6 +24,10 @@ impl Task {
         if let Some(feedback) = self.feedback.take() {
             prompt.push_str("\n\nReview feedback:\n");
             prompt.push_str(&feedback);
+        }
+        if let Some(directory) = self.attachment_directory.take() {
+            prompt.push_str("\n\nRead-only user attachments for this task are available at:\n");
+            prompt.push_str(&directory.to_string_lossy());
         }
         prompt
     }

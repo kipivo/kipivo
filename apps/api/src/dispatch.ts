@@ -79,7 +79,11 @@ export async function nextCommands(
       .orderBy(asc(runs.createdAt), asc(runs.id))
       .for("update", { of: runs });
     for (const row of pending) {
-      if (row.run.status === "dispatching") commands.push(startMessage(row));
+      if (
+        row.run.status === "dispatching" &&
+        (!row.task.fileIds.length || runner.capabilities.attachment_pull)
+      )
+        commands.push(startMessage(row));
       if (row.run.status === "cancelling")
         commands.push({ type: "run.cancel", run_id: row.run.id });
       if (row.run.status === "merging" && row.run.headSha)
@@ -113,6 +117,9 @@ export async function nextCommands(
             eq(runs.status, "queued"),
             eq(projects.workspaceId, runner.workspaceId),
             inArray(runs.executor, runner.capabilities.executors),
+            runner.capabilities.attachment_pull
+              ? undefined
+              : sql`cardinality(${tasks.fileIds}) = 0`,
             runner.kind === "local"
               ? and(
                   isNull(runs.sandboxComputerId),
@@ -165,5 +172,6 @@ function startMessage({
     ...(run.feedback ? { feedback: run.feedback } : {}),
     ...(run.model ? { model: run.model } : {}),
     ...(parentHead ? { parent_head_sha: parentHead } : {}),
+    ...(task.fileIds.length ? { attachment_ids: task.fileIds } : {}),
   };
 }

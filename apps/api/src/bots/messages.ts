@@ -6,6 +6,7 @@ import type { Db, Tx } from "../db";
 import { messages, runs, tasks } from "../db/schema";
 import { promptKnowledge } from "../memory";
 import { insertRun } from "../runs";
+import { validateAttachments } from "../storage/attachments";
 import { botProject, lockWorkspaceBot, ownedBot, type Bot, type BotServices } from "./records";
 
 const pageSize = 50;
@@ -95,7 +96,7 @@ async function taskPrompt(tx: Tx, bot: Bot, message: typeof messages.$inferSelec
   return `${role}${reference}${context}\n\n${current}`;
 }
 
-type DispatchInput = { content: string } & (
+type DispatchInput = { content: string; fileIds?: string[] } & (
   | { source: "user" | "external" | "routine"; dispatch?: boolean; routineId?: never }
   | { source: "routine"; routineId: string; mode: "in_chat" | "alongside"; title: string }
 );
@@ -109,6 +110,7 @@ export async function dispatchBotMessageInTransaction(
   const parsed = prompt.safeParse(Buffer.from(input.content.replaceAll("\0", "")).toString());
   if (!parsed.success) throw new ORPCError("BAD_REQUEST");
   const { data: content } = parsed;
+  await validateAttachments(tx, bot.workspaceId, input.fileIds);
   const routine = input.source === "routine" && input.routineId ? input : undefined;
   const alongside = routine?.mode === "alongside";
   const dispatch = input.routineId === undefined ? input.dispatch : true;
@@ -121,6 +123,7 @@ export async function dispatchBotMessageInTransaction(
     botId: bot.id,
     projectId,
     content: alongside ? title : content,
+    fileIds: input.fileIds,
     role:
       input.source === "user" || (input.source === "external" && bot.runtimeMode === "cloud_pi")
         ? "user"
@@ -152,7 +155,12 @@ export async function dispatchBotMessageInTransaction(
   if (!projectId) return { message, run: null, projectId };
   const [task] = await tx
     .insert(tasks)
-    .values({ projectId, title, prompt: alongside ? content : await taskPrompt(tx, bot, message) })
+    .values({
+      projectId,
+      title,
+      prompt: alongside ? content : await taskPrompt(tx, bot, message),
+      fileIds: message.fileIds,
+    })
     .returning();
   if (!task) throw new Error("Bot task creation did not return a row");
   const run = await insertRun(tx, {

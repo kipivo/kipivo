@@ -3,18 +3,17 @@ import { stdin } from "node:process";
 import { readJson, requestLimit } from "./browser-wire.mjs";
 import {
   credentialsFile,
-  privateDirectory,
   privateWrite,
   readCredentials,
   registration,
   requireRoot,
-  runnerHome,
+  runnerDirectory,
 } from "./layout.mjs";
 
 try {
   requireRoot();
   const credentials = registration(await readJson(stdin, requestLimit));
-  await privateDirectory(runnerHome);
+  await runnerDirectory();
   const previous = await readCredentials();
   if (previous && previous.runner_id !== credentials.runner_id) {
     throw new Error("Sandbox runner identity mismatch");

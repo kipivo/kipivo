@@ -8,6 +8,7 @@ import { useSession } from "../session";
 import { useTheme } from "../theme";
 import { Action, Body, LoadError, Pending, Screen, useCopy } from "../ui";
 import { BotApprovalCard } from "./approval-card";
+import { AttachmentList } from "../attachments";
 import { BotComposer, OutboxRow, type OutboxMessage } from "./composer";
 import { cacheSentMessage, conversationOptions, newestMessages, type BotMessage } from "./messages";
 import { BotRunCard } from "./run-card";
@@ -95,8 +96,8 @@ function Conversation({
   const [keyboardOffset, setKeyboardOffset] = useState(0);
   const send = useMutation({
     scope: { id: `bot-message:${botId}` },
-    mutationFn: ({ content, dispatch }: OutboxMessage) =>
-      client.rpc.messages.send({ botId, content, dispatch }),
+    mutationFn: ({ content, dispatch, fileIds }: OutboxMessage) =>
+      client.rpc.messages.send({ botId, content, dispatch, fileIds }),
     onSuccess: ({ message }, entry) => {
       cache.setQueryData(options.queryKey, (current) => cacheSentMessage(current, message));
       dismiss(entry.id);
@@ -116,8 +117,8 @@ function Conversation({
     setOutbox((queue) => queue.filter((entry) => entry.id !== id));
   }
 
-  function queueMessage(content: string, dispatch: boolean) {
-    const entry = { id: ++sequence.current, content, dispatch };
+  function queueMessage(content: string, dispatch: boolean, fileIds: string[]) {
+    const entry = { id: ++sequence.current, content, dispatch, fileIds };
     setOutbox((queue) => [entry, ...queue]);
     list.current?.scrollToOffset({ offset: 0, animated: false });
     send.mutate(entry);
@@ -261,6 +262,7 @@ function MessageRow({ message, botName }: { message: BotMessage; botName: string
       {message.content || message.kind === "approval_card" ? (
         <Body>{message.content || t("approval.unavailable")}</Body>
       ) : null}
+      <AttachmentList ids={message.fileIds} />
     </View>
   );
 }

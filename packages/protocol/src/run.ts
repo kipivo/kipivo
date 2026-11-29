@@ -107,4 +107,5 @@ export const capabilities = z.strictObject({
   max_concurrency: z.number().int().min(1).max(64),
   cleanup_push: z.literal(true).optional(),
   approval_requests: z.literal(true).optional(),
+  attachment_pull: z.literal(true).optional(),
 });

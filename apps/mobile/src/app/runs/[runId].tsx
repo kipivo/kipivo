@@ -1,3 +1,4 @@
+import { AttachmentList } from "../../attachments";
 import { useApproveRun, useArtifacts, useEvents, useRejectRun, useRun } from "@kipivo/client/react";
 import { runTimelineCopy, type RunTimelineEntry } from "@kipivo/i18n";
 import { actionErrorMessage, errorMessage } from "@kipivo/i18n/errors";
@@ -61,6 +62,7 @@ function RunContent({ run }: { run: RpcOutput["runs"]["get"] }) {
   return (
     <>
       <Section title={t("mobile.summary")}>
+        <AttachmentList ids={run.fileIds} />
         <Row
           title={run.executor}
           detail={run.model ?? undefined}
@@ -87,6 +89,9 @@ function RunContent({ run }: { run: RpcOutput["runs"]["get"] }) {
       ) : (
         <>
           <Checks content={checks?.content} />
+          <AttachmentList
+            ids={artifacts.data.flatMap((artifact) => (artifact.fileId ? [artifact.fileId] : []))}
+          />
           {diff && (
             <>
               {diff.truncated && <Body>{t("review.truncatedBody")}</Body>}

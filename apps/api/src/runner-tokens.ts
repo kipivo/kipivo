@@ -19,7 +19,7 @@ export async function registerRunner(tx: Tx, workspaceId: string, name: string) 
   return { runnerId: runner.id, runnerToken, tokenPrefix };
 }
 
-export async function authenticateRunner(db: Db, headers: Headers) {
+export async function authenticateRunner(db: Db | Tx, headers: Headers) {
   const token = /^Bearer (kr_[\w-]{43})$/i.exec(headers.get("authorization") ?? "")?.[1];
   if (!token) throw new ORPCError("UNAUTHORIZED");
   const [row] = await db

@@ -17,6 +17,7 @@ use tokio_util::sync::CancellationToken;
 
 use crate::{
     approvals::Approvals,
+    attachments::AttachmentClient,
     executor::{self, AgentExecutor},
     job::Outcome,
     spool::Events,
@@ -44,6 +45,7 @@ struct Daemon {
     executors: Vec<Arc<dyn AgentExecutor>>,
     next_review: usize,
     approvals: Approvals,
+    attachments: Option<AttachmentClient>,
     ready: Arc<Notify>,
 }
 
@@ -56,7 +58,8 @@ pub async fn run_daemon(home: Home, executor: Option<String>) -> Result<()> {
     let docker_mock = executor.as_deref() == Some("mock")
         && crate::process::sandbox_worktrees().is_some()
         && std::env::var("KIPIVO_SANDBOX_ALLOW_HOST_HTTP").as_deref() == Ok("1");
-    let mut endpoint = runner_api_url(&credentials.api_url, docker_mock)?.join("/ws/runner")?;
+    let origin = runner_api_url(&credentials.api_url, docker_mock)?;
+    let mut endpoint = origin.join("/ws/runner")?;
     let scheme = if endpoint.scheme() == "https" {
         "wss"
     } else {
@@ -79,6 +82,7 @@ pub async fn run_daemon(home: Home, executor: Option<String>) -> Result<()> {
     });
 
     let mut daemon = Daemon::load(home, executor::available(executor).await?)?;
+    daemon.attachments = Some(AttachmentClient::new(origin, authorization.clone())?);
     let mut retry = Duration::from_millis(250);
     while !stop.is_cancelled() {
         daemon.collect().await?;

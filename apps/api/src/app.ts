@@ -1,6 +1,8 @@
+import { maxFileBytes } from "@kipivo/protocol";
 import { sql } from "drizzle-orm";
 import { ORPCError } from "@orpc/server";
 import { Hono } from "hono";
+import { bodyLimit } from "hono/body-limit";
 import { cors } from "hono/cors";
 import type { BotRuntime } from "./agent";
 import { authPath, createAuth, type AuthOptions } from "./auth";
@@ -31,11 +33,13 @@ import {
 } from "./sandbox/computers";
 import { createTakeoverService } from "./sandbox/takeover";
 import { authorizedTopics, sseStream } from "./sse";
+import { mountFiles, type StorageOptions } from "./storage/routes";
 
 export interface ServerOptions {
   db: Db;
   redisUrl: string;
   auth: AuthOptions;
+  storage?: StorageOptions;
   push?: Parameters<typeof createRunPush>[1];
   telegram?: TelegramOptions;
   botRuntime?: BotRuntime;
@@ -116,11 +120,20 @@ export async function createControlPlane(options: ServerOptions) {
     if (error instanceof ORPCError)
       return c.json(
         { error: error.code },
-        error.status as 400 | 401 | 403 | 404 | 409 | 410 | 502 | 503,
+        error.status as 400 | 401 | 403 | 404 | 409 | 410 | 413 | 415 | 502 | 503,
       );
     console.error("API request failed", error);
     return c.json({ error: "INTERNAL_SERVER_ERROR" }, 500);
   });
+  const defaultBodyLimit = bodyLimit({ maxSize: 1024 * 1024 });
+  app.use("*", (c, next) =>
+    options.storage &&
+    c.req.method === "POST" &&
+    (c.req.path.startsWith("/api/files/") ||
+      /^\/api\/runner\/runs\/[^/]+\/artifacts\//.test(c.req.path))
+      ? next()
+      : defaultBodyLimit(c, next),
+  );
   app.get("/healthz", async (c) => {
     c.header("Cache-Control", "no-store");
     const ok = await dependenciesReady(
@@ -154,10 +167,11 @@ export async function createControlPlane(options: ServerOptions) {
   const desktopCors = cors({
     origin: (requestOrigin) => (desktopOrigins.has(requestOrigin) ? requestOrigin : undefined),
     allowMethods: ["GET", "POST", "OPTIONS"],
-    allowHeaders: ["Authorization", "Content-Type"],
+    allowHeaders: ["Authorization", "Content-Type", "X-Kipivo-Filename"],
+    exposeHeaders: ["Content-Disposition", "X-Kipivo-SHA256"],
     maxAge: 600,
   });
-  for (const path of ["/rpc/*", "/sse"]) {
+  for (const path of ["/rpc/*", "/sse", "/api/files/*"]) {
     app.use(path, async (c, next) => {
       const requestOrigin = c.req.header("origin");
       if (!requestOrigin || requestOrigin === origin) return next();
@@ -167,6 +181,7 @@ export async function createControlPlane(options: ServerOptions) {
       return desktopCors(c, next);
     });
   }
+  if (options.storage) mountFiles(app, db, auth, options.storage);
   app.all("/rpc/*", async (c) => {
     const result = await rpc.handle(c.req.raw, {
       prefix: "/rpc",
@@ -186,7 +201,9 @@ export async function createControlPlane(options: ServerOptions) {
   const server = Bun.serve({
     hostname: options.hostname ?? "127.0.0.1",
     port: options.port ?? 0,
-    maxRequestBodySize: 1024 * 1024,
+    maxRequestBodySize: options.storage
+      ? Math.max(1024 * 1024, options.storage.limit ?? maxFileBytes)
+      : 1024 * 1024,
     websocket: gateway.websocket,
     async fetch(request, server) {
       const path = new URL(request.url).pathname;
