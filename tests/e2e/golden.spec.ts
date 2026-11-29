@@ -6,11 +6,11 @@ import { join } from "node:path";
 const fixture = process.env.KIPIVO_E2E_DIRECTORY!;
 const gate = join(fixture, "release-check");
 
-async function login(page: Page) {
+async function login(page: Page, workspaceHeading = "Workspaces") {
   await page.goto("/");
   await page.getByLabel("Development username").fill("golden");
   await page.getByRole("button", { name: "Dev Login" }).click();
-  await expect(page.getByRole("heading", { name: "Workspaces" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: workspaceHeading, exact: true })).toBeVisible();
   await page.getByRole("link", { name: "Personal" }).click();
 }
 
@@ -229,7 +229,7 @@ test.describe("Simplified Chinese Bot workbench", () => {
   }) => {
     await rm(gate, { force: true });
     try {
-      await login(page);
+      await login(page, "工作区");
       await page.getByRole("link", { name: "机器人", exact: true }).click();
       await page.getByRole("button", { name: "新建机器人" }).click();
       const create = page.getByRole("dialog", { name: "新建机器人" });
@@ -404,6 +404,7 @@ test("email registration on the Mobile authorization page resumes with consent",
 test("changes workbench appearance and language without reloading", async ({ page }) => {
   await page.emulateMedia({ colorScheme: "dark" });
   await login(page);
+  await expect(page.getByRole("button", { name: "Sign out", exact: true })).toBeVisible();
   await page.getByRole("link", { name: "Settings", exact: true }).click();
   const appearance = page.getByLabel("Appearance", { exact: true });
   const document = page.locator("html");
@@ -423,4 +424,10 @@ test("changes workbench appearance and language without reloading", async ({ pag
   await expect(document).toHaveCSS("color-scheme", "dark");
   await page.getByLabel("外观", { exact: true }).selectOption("system");
   await expect(document).toHaveCSS("color-scheme", "light dark");
+
+  await page.route("**/api/auth/sign-out", (route) => route.fulfill({ status: 500 }));
+  await page.getByRole("button", { name: "退出登录", exact: true }).click();
+  await expect(page.getByRole("alert").filter({ hasText: "退出登录失败。" })).toBeVisible();
+  await page.getByRole("link", { name: "Kipivo", exact: true }).click();
+  await expect(page.getByRole("heading", { name: "工作区", exact: true })).toBeVisible();
 });

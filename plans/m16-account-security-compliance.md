@@ -32,12 +32,19 @@
   - 在 `apps/api/src/auth/` 定义极薄的 `EmailAdapter` 接口（如默认提供 Resend HTTPS API 适配器，通过环境变量开启；**未配置发信密钥时自动隐藏忘记密码入口，不影响纯个人自托管运行**）；
   - 复用 Better Auth 原生密码重置流，不新建队列或任务表。
 
-### 2.3 中英双语公开合规页（`apps/web` + `packages/i18n`）
+### 2.3 中英双语公开合规页与 Web SSR 完整 SEO（`apps/web` + `packages/i18n`）
 
 - 在 `apps/web/src/routes/(docs)/` 新增：
   - `/$lang/privacy`（Privacy Policy，中英双语）
   - `/$lang/terms`（Terms of Service，中英双语）
-- 沿用公开页布局与 `<html lang>` SEO 规则，在落地页与登录页底部提供链接，确保零 `@kipivo/blocks` / `@kipivo/client` 引用。
+  - 充实 `/$lang/docs` 为「3 分钟快速开始指南」（Web 注册 → Desktop/CLI `login` & `link` → 派第一个任务 → Android APK 安装）。
+- 补齐 SSR SEO 与分享元数据：
+  - 新增 `/robots.txt`（屏蔽 `/workspaces/*`、`/sign-in`、`/desktop-sign-in`、`/mobile-sign-in`、`/api/*`）与 `/sitemap.xml`（列出全部中英公开页）；
+  - 公开页 `<head>` 补齐 `canonical`、`alternate hreflang`（`en` / `zh` / `x-default`）及 `og:title` / `og:description` / `og:image`。
+- Nitro 缓存与首屏体验：
+  - 在 `apps/web/vite.config.ts` 的 Nitro `routeRules` 中，为公开页配置 `Cache-Control: public, max-age=300, stale-while-revalidate=86400`，认证页与工作台保持 `no-store`；
+  - 在 `(workbench)` 路由做轻量 SSR 会话预检（仅基于请求 Cookie，不把控制面业务逻辑搬进 Web），减少已登录用户刷新工作台时的首屏闪烁。
+- 沿用公开页布局，在落地页与登录页底部提供 Privacy / Terms 链接，确保公开页零 `@kipivo/blocks` / `@kipivo/client` 引用。
 
 ## 3. 验收标准
 

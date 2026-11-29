@@ -329,7 +329,13 @@ kipivo/
 - [M13：BYOK 模型密钥管理、设置中心与费用/循环熔断](plans/m13-byok-settings-limits.md)
 - [M14：设计系统 (`DESIGN.md`)、UI 视觉精修与生产分发](plans/m14-design-system-release.md)
 - [M15：体验打磨与高杠杆扩展（Markdown、双栏 Diff、外部 Skill 导入、Mobile 流畅度与 CLI 分发）](plans/m15-polish-extensions.md)
-- [M16：公网防护加固、账号自助管理与公开合规页](plans/m16-account-security-compliance.md)
+- [M16：公网防护加固、账号自助管理、公开合规页与 Web SSR SEO](plans/m16-account-security-compliance.md)
+- [M17：GitHub PR 交付、隐藏 Git Ref Checkpoint 回滚与非阻塞 Subagents](plans/m17-pr-checkpoints-subagents.md)
+- [M18：事件驱动 Webhooks 与反向 MCP Server（OAuth 2.1）](plans/m18-webhooks-mcp-server.md)
+- [M19：Mobile 语音派活、独立文件库 (`/files`) 与多 IM 渠道矩阵](plans/m19-voice-files-im-matrix.md)
+- [M20：多人团队 Workspace / RBAC、企业级认证与 Prometheus 指标](plans/m20-team-rbac-enterprise-auth.md)
+- [M21：弹性云端 Sandbox、订阅套餐与精细化 Token / 资源计费引擎](plans/m21-cloud-sandbox-billing.md)
+- [M22：内部运维台、账号治理与全维度用量监控大盘](plans/m22-ops-console-usage-monitoring.md)
 
 **当前优先级**：M0–M14 与统一邮箱密码 / 三端 Web PKCE 登录均已完成并部署至 Railway 生产环境。现已进入 **阶段三（线上实测、真机验收、体验加固与公开 Beta 发布）**，暂停新增大功能，按以下计划推进：
 
