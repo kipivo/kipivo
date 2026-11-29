@@ -1,3 +1,5 @@
+import { useLocale } from "@kipivo/i18n";
+import { botLimitMessage } from "@kipivo/i18n/errors";
 import { keys } from "@kipivo/client/react";
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Stack, useRouter } from "expo-router";
@@ -236,6 +238,7 @@ function Conversation({
 
 function MessageRow({ message, botName }: { message: BotMessage; botName: string }) {
   const t = useCopy();
+  const locale = useLocale();
   const theme = useTheme();
   if (message.kind === "run_card" && message.runId) {
     return <BotRunCard runId={message.runId} title={message.content} />;
@@ -260,7 +263,11 @@ function MessageRow({ message, botName }: { message: BotMessage; botName: string
         {sent ? t("bot.you") : message.role === "assistant" ? botName : t("bot.system")}
       </Body>
       {message.content || message.kind === "approval_card" ? (
-        <Body>{message.content || t("approval.unavailable")}</Body>
+        <Body>
+          {message.failureCode
+            ? botLimitMessage(message.failureCode, locale)
+            : message.content || t("approval.unavailable")}
+        </Body>
       ) : null}
       <AttachmentList ids={message.fileIds} />
     </View>

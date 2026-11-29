@@ -19,6 +19,7 @@ import { Route as workbenchWorkspacesWorkspaceIdIndexRouteImport } from './route
 import { Route as workbenchWorkspacesWorkspaceIdActivityRouteImport } from './routes/(workbench)/workspaces/$workspaceId/activity'
 import { Route as workbenchWorkspacesWorkspaceIdIntegrationsRouteImport } from './routes/(workbench)/workspaces/$workspaceId/integrations'
 import { Route as workbenchWorkspacesWorkspaceIdRunnersRouteImport } from './routes/(workbench)/workspaces/$workspaceId/runners'
+import { Route as workbenchWorkspacesWorkspaceIdSettingsRouteImport } from './routes/(workbench)/workspaces/$workspaceId/settings'
 import { Route as workbenchWorkspacesWorkspaceIdBotsIndexRouteImport } from './routes/(workbench)/workspaces/$workspaceId/bots/index'
 import { Route as workbenchWorkspacesWorkspaceIdBotsBotIdRouteImport } from './routes/(workbench)/workspaces/$workspaceId/bots/$botId'
 import { Route as workbenchWorkspacesWorkspaceIdProjectsProjectIdRouteRouteImport } from './routes/(workbench)/workspaces/$workspaceId/projects/$projectId/route'
@@ -78,6 +79,12 @@ const workbenchWorkspacesWorkspaceIdRunnersRoute =
   workbenchWorkspacesWorkspaceIdRunnersRouteImport.update({
     id: '/runners',
     path: '/runners',
+    getParentRoute: () => workbenchWorkspacesWorkspaceIdRouteRoute,
+  } as any)
+const workbenchWorkspacesWorkspaceIdSettingsRoute =
+  workbenchWorkspacesWorkspaceIdSettingsRouteImport.update({
+    id: '/settings',
+    path: '/settings',
     getParentRoute: () => workbenchWorkspacesWorkspaceIdRouteRoute,
   } as any)
 const workbenchWorkspacesWorkspaceIdBotsIndexRoute =
@@ -141,6 +148,7 @@ export interface FileRoutesByFullPath {
   '/workspaces/$workspaceId/activity': typeof workbenchWorkspacesWorkspaceIdActivityRoute
   '/workspaces/$workspaceId/integrations': typeof workbenchWorkspacesWorkspaceIdIntegrationsRoute
   '/workspaces/$workspaceId/runners': typeof workbenchWorkspacesWorkspaceIdRunnersRoute
+  '/workspaces/$workspaceId/settings': typeof workbenchWorkspacesWorkspaceIdSettingsRoute
   '/workspaces/$workspaceId/': typeof workbenchWorkspacesWorkspaceIdIndexRoute
   '/workspaces/$workspaceId/projects/$projectId': typeof workbenchWorkspacesWorkspaceIdProjectsProjectIdRouteRouteWithChildren
   '/workspaces/$workspaceId/bots/$botId': typeof workbenchWorkspacesWorkspaceIdBotsBotIdRoute
@@ -157,6 +165,7 @@ export interface FileRoutesByTo {
   '/workspaces/$workspaceId/activity': typeof workbenchWorkspacesWorkspaceIdActivityRoute
   '/workspaces/$workspaceId/integrations': typeof workbenchWorkspacesWorkspaceIdIntegrationsRoute
   '/workspaces/$workspaceId/runners': typeof workbenchWorkspacesWorkspaceIdRunnersRoute
+  '/workspaces/$workspaceId/settings': typeof workbenchWorkspacesWorkspaceIdSettingsRoute
   '/workspaces/$workspaceId': typeof workbenchWorkspacesWorkspaceIdIndexRoute
   '/workspaces/$workspaceId/bots/$botId': typeof workbenchWorkspacesWorkspaceIdBotsBotIdRoute
   '/workspaces/$workspaceId/bots': typeof workbenchWorkspacesWorkspaceIdBotsIndexRoute
@@ -175,6 +184,7 @@ export interface FileRoutesById {
   '/(workbench)/workspaces/$workspaceId/activity': typeof workbenchWorkspacesWorkspaceIdActivityRoute
   '/(workbench)/workspaces/$workspaceId/integrations': typeof workbenchWorkspacesWorkspaceIdIntegrationsRoute
   '/(workbench)/workspaces/$workspaceId/runners': typeof workbenchWorkspacesWorkspaceIdRunnersRoute
+  '/(workbench)/workspaces/$workspaceId/settings': typeof workbenchWorkspacesWorkspaceIdSettingsRoute
   '/(workbench)/workspaces/$workspaceId/': typeof workbenchWorkspacesWorkspaceIdIndexRoute
   '/(workbench)/workspaces/$workspaceId/projects/$projectId': typeof workbenchWorkspacesWorkspaceIdProjectsProjectIdRouteRouteWithChildren
   '/(workbench)/workspaces/$workspaceId/bots/$botId': typeof workbenchWorkspacesWorkspaceIdBotsBotIdRoute
@@ -194,6 +204,7 @@ export interface FileRouteTypes {
     | '/workspaces/$workspaceId/activity'
     | '/workspaces/$workspaceId/integrations'
     | '/workspaces/$workspaceId/runners'
+    | '/workspaces/$workspaceId/settings'
     | '/workspaces/$workspaceId/'
     | '/workspaces/$workspaceId/projects/$projectId'
     | '/workspaces/$workspaceId/bots/$botId'
@@ -210,6 +221,7 @@ export interface FileRouteTypes {
     | '/workspaces/$workspaceId/activity'
     | '/workspaces/$workspaceId/integrations'
     | '/workspaces/$workspaceId/runners'
+    | '/workspaces/$workspaceId/settings'
     | '/workspaces/$workspaceId'
     | '/workspaces/$workspaceId/bots/$botId'
     | '/workspaces/$workspaceId/bots'
@@ -227,6 +239,7 @@ export interface FileRouteTypes {
     | '/(workbench)/workspaces/$workspaceId/activity'
     | '/(workbench)/workspaces/$workspaceId/integrations'
     | '/(workbench)/workspaces/$workspaceId/runners'
+    | '/(workbench)/workspaces/$workspaceId/settings'
     | '/(workbench)/workspaces/$workspaceId/'
     | '/(workbench)/workspaces/$workspaceId/projects/$projectId'
     | '/(workbench)/workspaces/$workspaceId/bots/$botId'
@@ -312,6 +325,13 @@ declare module '@tanstack/react-router' {
       path: '/runners'
       fullPath: '/workspaces/$workspaceId/runners'
       preLoaderRoute: typeof workbenchWorkspacesWorkspaceIdRunnersRouteImport
+      parentRoute: typeof workbenchWorkspacesWorkspaceIdRouteRoute
+    }
+    '/(workbench)/workspaces/$workspaceId/settings': {
+      id: '/(workbench)/workspaces/$workspaceId/settings'
+      path: '/settings'
+      fullPath: '/workspaces/$workspaceId/settings'
+      preLoaderRoute: typeof workbenchWorkspacesWorkspaceIdSettingsRouteImport
       parentRoute: typeof workbenchWorkspacesWorkspaceIdRouteRoute
     }
     '/(workbench)/workspaces/$workspaceId/bots/': {
@@ -420,6 +440,7 @@ interface workbenchWorkspacesWorkspaceIdRouteRouteChildren {
   workbenchWorkspacesWorkspaceIdActivityRoute: typeof workbenchWorkspacesWorkspaceIdActivityRoute
   workbenchWorkspacesWorkspaceIdIntegrationsRoute: typeof workbenchWorkspacesWorkspaceIdIntegrationsRoute
   workbenchWorkspacesWorkspaceIdRunnersRoute: typeof workbenchWorkspacesWorkspaceIdRunnersRoute
+  workbenchWorkspacesWorkspaceIdSettingsRoute: typeof workbenchWorkspacesWorkspaceIdSettingsRoute
   workbenchWorkspacesWorkspaceIdIndexRoute: typeof workbenchWorkspacesWorkspaceIdIndexRoute
   workbenchWorkspacesWorkspaceIdProjectsProjectIdRouteRoute: typeof workbenchWorkspacesWorkspaceIdProjectsProjectIdRouteRouteWithChildren
   workbenchWorkspacesWorkspaceIdBotsBotIdRoute: typeof workbenchWorkspacesWorkspaceIdBotsBotIdRoute
@@ -434,6 +455,8 @@ const workbenchWorkspacesWorkspaceIdRouteRouteChildren: workbenchWorkspacesWorks
       workbenchWorkspacesWorkspaceIdIntegrationsRoute,
     workbenchWorkspacesWorkspaceIdRunnersRoute:
       workbenchWorkspacesWorkspaceIdRunnersRoute,
+    workbenchWorkspacesWorkspaceIdSettingsRoute:
+      workbenchWorkspacesWorkspaceIdSettingsRoute,
     workbenchWorkspacesWorkspaceIdIndexRoute:
       workbenchWorkspacesWorkspaceIdIndexRoute,
     workbenchWorkspacesWorkspaceIdProjectsProjectIdRouteRoute:

@@ -1,3 +1,5 @@
+import { integrationFetch } from "../integrations/network";
+import { toolLoopGuard, type ModelRates } from "./limits";
 import { Agent, type AgentMessage } from "@earendil-works/pi-agent-core";
 import type { Model, UserMessage } from "@earendil-works/pi-ai";
 import { streamSimple } from "@earendil-works/pi-ai/api/openai-completions";
@@ -40,19 +42,45 @@ export function createDefaultBotRuntime(
   if (!apiKey || !modelId)
     throw new Error("Cloud Bot runtime requires a configured key and model.");
 
-  const model: ProviderModel = {
-    id: modelId,
-    name: modelId,
-    api: "openai-completions",
-    provider: endpoint ? "kipivo-model-endpoint" : "openai",
+  const inputRate = Number(env.KIPIVO_BOT_INPUT_CENTS_PER_MILLION);
+  const outputRate = Number(env.KIPIVO_BOT_OUTPUT_CENTS_PER_MILLION);
+  const validRate = (rate: number) => Number.isInteger(rate) && rate >= 0 && rate <= 10_000_000;
+  return providerRuntime({
+    apiKey,
+    model: modelId,
     baseUrl: baseUrl(endpoint),
+    provider: endpoint ? "kipivo-model-endpoint" : "openai",
+    rates:
+      validRate(inputRate) && validRate(outputRate)
+        ? { inputCentsPerMillion: inputRate, outputCentsPerMillion: outputRate }
+        : undefined,
+  });
+}
+
+type ProviderConfiguration = {
+  apiKey: string;
+  model: string;
+  baseUrl?: string;
+  provider: string;
+  rates?: ModelRates;
+  thinking?: "off" | "low" | "medium" | "high" | null;
+  pinned?: boolean;
+};
+
+export function providerRuntime(config: ProviderConfiguration): BotRuntime {
+  const model: ProviderModel = {
+    id: config.model,
+    name: config.model,
+    api: "openai-completions",
+    provider: config.provider,
+    baseUrl: baseUrl(config.baseUrl),
     input: ["text"],
-    reasoning: false,
+    reasoning: !!config.thinking && config.thinking !== "off",
     contextWindow: 64_000,
     maxTokens: 2_048,
     cost: zeroCost,
   };
-  return { start: (input, hooks) => startTurn(model, apiKey, input, hooks) };
+  return { start: (input, hooks) => startTurn(model, config, input, hooks) };
 }
 
 function baseUrl(endpoint?: string): string {
@@ -71,7 +99,11 @@ function baseUrl(endpoint?: string): string {
   return url.href.replace(/\/+$/, "");
 }
 
-function createTransport(model: ProviderModel, apiKey: string): typeof fetch {
+function createTransport(
+  model: ProviderModel,
+  config: ProviderConfiguration,
+  signal: AbortSignal,
+): typeof fetch {
   const endpoint = new URL(`${model.baseUrl}/chat/completions`);
   async function transport(
     request: Parameters<typeof fetch>[0],
@@ -82,8 +114,10 @@ function createTransport(model: ProviderModel, apiKey: string): typeof fetch {
     const headers = new Headers(
       init?.headers ?? (request instanceof Request ? request.headers : {}),
     );
-    headers.set("Authorization", `Bearer ${apiKey}`);
-    const response = await fetch(request, { ...init, headers, redirect: "error" });
+    headers.set("Authorization", `Bearer ${config.apiKey}`);
+    const response = config.pinned
+      ? await integrationFetch(endpoint, signal)(url, { ...init, headers, redirect: "error" })
+      : await fetch(request, { ...init, headers, redirect: "error" });
     if (!response.ok) await response.body?.cancel();
     // The SDK can log error bodies and arbitrary headers when HTTP debug logging is enabled.
     return new Response(response.ok ? response.body : null, {
@@ -130,7 +164,7 @@ function shouldRetry(status: number | undefined): boolean {
 
 function startTurn(
   model: ProviderModel,
-  apiKey: string,
+  config: ProviderConfiguration,
   input: BotTurnInput,
   hooks: BotTurnHooks,
 ): BotTurn {
@@ -149,7 +183,8 @@ function startTurn(
   let contextCalls = 0;
   let steeringLength = 0;
   let text = "";
-  const transport = createTransport(model, apiKey);
+  const transport = createTransport(model, config, signal);
+  const guard = hooks.reserveUsage ? toolLoopGuard() : undefined;
 
   async function dispatchRun(prompt: string): Promise<BotDispatchResult> {
     if (dispatched || signal.aborted || failure || pending.size) return { status: "rejected" };
@@ -179,20 +214,36 @@ function startTurn(
     let status: number | undefined;
     let hadDelta = false;
     pending.clear();
+    let settleUsage: Awaited<ReturnType<NonNullable<BotTurnHooks["reserveUsage"]>>> | undefined;
     const agent = new Agent({
       initialState: {
         systemPrompt: input.systemPrompt.slice(0, budget.systemPrompt),
         messages: initialHistory(input.history, model),
         model,
         tools: makeTools(hooks, signal, dispatchRun),
+        thinkingLevel: config.thinking ?? "off",
       },
       toolExecution: "sequential",
       steeringMode: "all",
       identity: { attribution: null },
-      streamFn(_model, context, options) {
+      async streamFn(_model, context, options) {
         if (requests >= budget.requests) {
           failure = "budget_exhausted";
           throw new BotRuntimeError(failure, dispatch);
+        }
+        if (hooks.reserveUsage) {
+          try {
+            settleUsage = await hooks.reserveUsage({
+              provider: model.provider,
+              model: model.id,
+              maxInput: model.contextWindow,
+              maxOutput: model.maxTokens,
+              rates: config.rates,
+            });
+          } catch (error) {
+            if (error instanceof BotRuntimeError) failure = error.code;
+            throw error;
+          }
         }
         requests++;
         status = undefined;
@@ -210,6 +261,12 @@ function startTurn(
       async beforeToolCall({ toolCall }) {
         if (signal.aborted || failure) return { block: true, reason: "The turn has ended." };
         if (pending.size) return { block: true, reason: "The user sent a new instruction." };
+        const loop = guard?.(toolCall.name, toolCall.arguments);
+        if (loop) {
+          failure = loop;
+          activeAgent?.abort();
+          return { block: true, reason: "The repeated tool call limit has been reached." };
+        }
         if (toolCall.name === "dispatch_run" && dispatched) {
           return { block: true, reason: "A Run request was already submitted this turn." };
         }
@@ -253,6 +310,17 @@ function startTurn(
           failure = "budget_exhausted";
           agent.abort();
         }
+      }
+      if (event.type === "message_end" && event.message.role === "assistant" && settleUsage) {
+        const settle = settleUsage;
+        settleUsage = undefined;
+        await settle({
+          input:
+            event.message.usage.input +
+            event.message.usage.cacheRead +
+            event.message.usage.cacheWrite,
+          output: event.message.usage.output,
+        });
       }
       if (event.type === "turn_end" && event.message.role === "assistant") {
         if (event.message.stopReason === "length") failure ??= "budget_exhausted";

@@ -20,3 +20,5 @@ export { Bots } from "./bots";
 export { BotActivity } from "./bot-activity";
 
 export { Integrations } from "./workbench/integrations";
+
+export { AccountSettings } from "./workbench/settings";

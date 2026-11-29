@@ -3,6 +3,7 @@ import { useRouter } from "expo-router";
 import { useState } from "react";
 import { authClient } from "../auth";
 import { enablePush, unregisterPush } from "../notifications";
+import { AccountUsageSettings } from "../settings-usage";
 import { useSession } from "../session";
 import { Action, Badge, Body, LoadError, Pending, Row, Screen, Section, useCopy } from "../ui";
 
@@ -60,6 +61,7 @@ export default function Projects() {
           ))
         )}
       </Section>
+      <AccountUsageSettings />
       <Settings />
     </Screen>
   );

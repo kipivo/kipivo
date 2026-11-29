@@ -18,6 +18,7 @@ export const workbenchPaths = {
   task,
   run: (workspaceId: string, projectId: string, taskId: string, runId: string) =>
     `${task(workspaceId, projectId, taskId)}/runs/${runId}`,
+  settings: (workspaceId: string) => `${workspace(workspaceId)}/settings`,
   integrations: (workspaceId: string) => `${workspace(workspaceId)}/integrations`,
   runners: (workspaceId: string) => `${workspace(workspaceId)}/runners`,
 };

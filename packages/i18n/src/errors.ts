@@ -1,4 +1,4 @@
-import { errorCode, type ErrorCode } from "@kipivo/protocol";
+import { errorCode, type BotLimitCode, type ErrorCode } from "@kipivo/protocol";
 import * as m from "../generated/messages.js";
 import { getLocale, type Locale } from "./runtime";
 
@@ -29,4 +29,9 @@ export function actionErrorMessage(error: unknown, locale: Locale = getLocale())
     }
   }
   return m.errorUnknown({}, { locale });
+}
+
+export function botLimitMessage(code: BotLimitCode, locale: Locale = getLocale()) {
+  const message = code === "spending_limit_reached" ? m.errorSpendingLimit : m.errorLoopLimit;
+  return message({}, { locale });
 }

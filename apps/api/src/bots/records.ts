@@ -1,3 +1,4 @@
+import { spendingSettings, type accountSettings } from "../settings/account";
 import type { integrationActions } from "../integrations/actions";
 import { isTerminal, runStatus, type RpcInput } from "@kipivo/protocol";
 import { ORPCError } from "@orpc/server";
@@ -26,6 +27,7 @@ export type BotServices = {
   realtime: Realtime;
   gateway: RunnerGateway;
   cloud?: CloudQueue;
+  accountSettings?: ReturnType<typeof accountSettings>;
   integrationActions?: ReturnType<typeof integrationActions>;
 };
 export function botDto({ deletedAt: _deletedAt, createdAt, ...row }: Bot) {
@@ -131,7 +133,16 @@ export async function createBot(
   if (input.preferredRunnerId) await checkBotRunner(db, input.workspaceId, input.preferredRunnerId);
   if (input.sandboxComputerId)
     await checkBotComputer(db, input.workspaceId, input.sandboxComputerId);
-  const [bot] = await db.insert(bots).values(sanitizeBotFields(input)).returning();
+  const defaultMode =
+    input.approvalMode == null
+      ? (await spendingSettings(db, userId, input.workspaceId)).effective.defaultApprovalMode
+      : null;
+  const [bot] = await db
+    .insert(bots)
+    .values(
+      sanitizeBotFields({ ...input, approvalMode: input.approvalMode ?? defaultMode ?? undefined }),
+    )
+    .returning();
   if (!bot) throw new Error("Bot creation did not return a row");
   await realtime.changed(bot.workspaceId);
   return botDto(bot);

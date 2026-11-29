@@ -1,3 +1,5 @@
+import { settingsRoutes } from "./rpc/settings";
+import type { accountSettings } from "./settings/account";
 import { RPCHandler } from "@orpc/server/fetch";
 import type { Auth } from "./auth";
 import type { BotServices } from "./bots";
@@ -23,6 +25,7 @@ export function createRpcHandler(
   computers: ComputerService | undefined,
   takeover: TakeoverService,
   mcp: ReturnType<typeof integrationRegistry>,
+  settings: ReturnType<typeof accountSettings>,
 ) {
   const { db } = botServices;
   const implementers = createImplementers(auth);
@@ -38,6 +41,7 @@ export function createRpcHandler(
     notifyRoutineReport,
   );
   const router = impl.router({
+    ...settingsRoutes(protectedApi, db, settings),
     mcp: {
       list: protectedApi.mcp.list.handler(({ context, input }) =>
         mcp.list(context.userId, input.workspaceId),

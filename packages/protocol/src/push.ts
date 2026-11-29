@@ -18,6 +18,12 @@ export const approvalPushData = z.strictObject({
   approvalId: id,
 });
 
+export const budgetPushData = z.strictObject({
+  type: z.literal("budget_limit"),
+  workspaceId: id,
+  botId: id,
+});
+
 export const routineReportPushData = z.strictObject({
   type: z.literal("routine_report"),
   workspaceId: id,

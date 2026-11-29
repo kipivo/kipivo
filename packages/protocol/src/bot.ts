@@ -31,6 +31,8 @@ export const bot = botFields.extend({
 
 export const botMessageRole = z.enum(["user", "assistant", "system"]);
 export const botMessageKind = z.enum(["text", "run_card", "approval_card", "routine_report"]);
+export const botLimitCode = z.enum(["spending_limit_reached", "loop_limit_reached"]);
+export type BotLimitCode = z.infer<typeof botLimitCode>;
 export const botMessage = z.strictObject({
   id,
   botId: id,
@@ -41,6 +43,7 @@ export const botMessage = z.strictObject({
   projectId: id.nullable(),
   approvalId: id.nullable(),
   fileIds: fileIds.optional(),
+  failureCode: botLimitCode.nullable().optional(),
   createdAt: z.iso.datetime(),
 });
 

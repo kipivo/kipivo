@@ -1,0 +1,193 @@
+import type { RpcInput, RpcOutput } from "@kipivo/protocol";
+import { ORPCError } from "@orpc/server";
+import { and, asc, eq } from "drizzle-orm";
+import { ownedWorkspace } from "../access";
+import type { Db, Tx } from "../db";
+import { providerCredentials, user, userPreferences, workspaceOverrides } from "../db/schema";
+import { credentialsVault } from "../integrations/credentials";
+import { integrationFetch, integrationUrl } from "../integrations/network";
+
+type SettingsOutput = RpcOutput["settings"]["get"];
+type CredentialRow = typeof providerCredentials.$inferSelect;
+const accountDefaults: SettingsOutput["account"] = {
+  credentialId: null,
+  defaultModel: null,
+  defaultThinkingLevel: null,
+  defaultApprovalMode: null,
+  dailySpendLimitCents: null,
+  monthlySpendLimitCents: null,
+};
+const { monthlySpendLimitCents: _unused, ...workspaceDefaults } = accountDefaults;
+const keys = Object.keys(workspaceDefaults) as (keyof typeof workspaceDefaults)[];
+
+function credentialDto(row: CredentialRow) {
+  const { id, provider, label, baseUrl, keyHint, inputCentsPerMillion, outputCentsPerMillion } =
+    row;
+  return { id, provider, label, baseUrl, keyHint, inputCentsPerMillion, outputCentsPerMillion };
+}
+
+export async function spendingSettings(db: Db | Tx, userId: string, workspaceId: string) {
+  const [account] = await db
+    .select()
+    .from(userPreferences)
+    .where(eq(userPreferences.userId, userId));
+  const [workspace] = await db
+    .select()
+    .from(workspaceOverrides)
+    .where(eq(workspaceOverrides.workspaceId, workspaceId));
+  const base = account ?? accountDefaults;
+  const override = workspace ?? workspaceDefaults;
+  const effective = Object.fromEntries(
+    keys.map((key) => [key, override[key] ?? base[key]]),
+  ) as typeof workspaceDefaults;
+  return {
+    account: base,
+    workspace: override,
+    effective: { ...effective, monthlySpendLimitCents: base.monthlySpendLimitCents },
+  };
+}
+
+async function ownedCredential(db: Db | Tx, userId: string, id: string) {
+  const [row] = await db
+    .select()
+    .from(providerCredentials)
+    .where(and(eq(providerCredentials.id, id), eq(providerCredentials.ownerId, userId)));
+  if (!row) throw new ORPCError("NOT_FOUND");
+  return row;
+}
+
+export function accountSettings(db: Db, encryptionSecret: string) {
+  const vault = credentialsVault(encryptionSecret, "model-credentials");
+  const keyContext = (ownerId: string, id: string) => `${ownerId}:${id}`;
+  const decrypt = (row: CredentialRow) =>
+    vault.open(row.encryptedApiKey, keyContext(row.ownerId, row.id));
+  return {
+    async get(userId: string, workspaceId: string) {
+      await ownedWorkspace(db, userId, workspaceId);
+      const result = await spendingSettings(db, userId, workspaceId);
+      return {
+        account: {
+          ...Object.fromEntries(keys.map((key) => [key, result.account[key]])),
+          monthlySpendLimitCents: result.account.monthlySpendLimitCents,
+        } as SettingsOutput["account"],
+        workspace: Object.fromEntries(
+          keys.map((key) => [key, result.workspace[key]]),
+        ) as SettingsOutput["workspace"],
+        effective: result.effective,
+      };
+    },
+    async saveAccount(userId: string, input: RpcInput["settings"]["saveAccount"]) {
+      return db.transaction(async (tx) => {
+        await tx.select({ id: user.id }).from(user).where(eq(user.id, userId)).for("no key update");
+        if (input.credentialId) await ownedCredential(tx, userId, input.credentialId);
+        const [row] = await tx
+          .insert(userPreferences)
+          .values({ userId, ...input })
+          .onConflictDoUpdate({
+            target: userPreferences.userId,
+            set: { ...input, updatedAt: new Date() },
+          })
+          .returning();
+        if (!row) throw new Error("Could not save account preferences");
+        return {
+          ...Object.fromEntries(keys.map((key) => [key, row[key]])),
+          monthlySpendLimitCents: row.monthlySpendLimitCents,
+        } as SettingsOutput["account"];
+      });
+    },
+    async saveWorkspace(
+      userId: string,
+      { workspaceId, ...input }: RpcInput["settings"]["saveWorkspace"],
+    ) {
+      return db.transaction(async (tx) => {
+        await ownedWorkspace(tx, userId, workspaceId);
+        await tx.select({ id: user.id }).from(user).where(eq(user.id, userId)).for("no key update");
+        if (input.credentialId) await ownedCredential(tx, userId, input.credentialId);
+        const [row] = await tx
+          .insert(workspaceOverrides)
+          .values({ workspaceId, ...input })
+          .onConflictDoUpdate({
+            target: workspaceOverrides.workspaceId,
+            set: { ...input, updatedAt: new Date() },
+          })
+          .returning();
+        if (!row) throw new Error("Could not save workspace preferences");
+        return Object.fromEntries(
+          keys.map((key) => [key, row[key]]),
+        ) as SettingsOutput["workspace"];
+      });
+    },
+    async listCredentials(userId: string) {
+      const rows = await db
+        .select()
+        .from(providerCredentials)
+        .where(eq(providerCredentials.ownerId, userId))
+        .orderBy(asc(providerCredentials.label));
+      return rows.map(credentialDto);
+    },
+    async addCredential(
+      ownerId: string,
+      { apiKey, baseUrl, ...fields }: RpcInput["settings"]["addCredential"],
+    ) {
+      let url: string | null = null;
+      try {
+        if (fields.provider === "openai_compatible") {
+          if (!baseUrl) throw new Error();
+          const parsed = integrationUrl(baseUrl);
+          if (parsed.search) throw new Error();
+          url = parsed.href.replace(/\/+$/, "");
+        } else if (baseUrl) throw new Error();
+      } catch {
+        throw new ORPCError("BAD_REQUEST");
+      }
+      const id = Bun.randomUUIDv7();
+      const [row] = await db
+        .insert(providerCredentials)
+        .values({
+          ...fields,
+          ownerId,
+          id,
+          baseUrl: url,
+          keyHint: `••••${apiKey.slice(-4)}`,
+          encryptedApiKey: vault.seal(apiKey, keyContext(ownerId, id)),
+        })
+        .returning();
+      if (!row) throw new Error("Could not save provider credential");
+      return credentialDto(row);
+    },
+    async removeCredential(userId: string, id: string) {
+      const [row] = await db
+        .delete(providerCredentials)
+        .where(and(eq(providerCredentials.id, id), eq(providerCredentials.ownerId, userId)))
+        .returning();
+      if (!row) throw new ORPCError("NOT_FOUND");
+    },
+    async testCredential(userId: string, id: string) {
+      const row = await ownedCredential(db, userId, id);
+      try {
+        const endpoint = new URL(`${row.baseUrl ?? "https://api.openai.com/v1"}/models`);
+        const response = await integrationFetch(endpoint, AbortSignal.timeout(5_000))(endpoint, {
+          headers: { Authorization: `Bearer ${decrypt(row)}` },
+        });
+        await response.body?.cancel();
+        if (!response.ok) throw new Error();
+      } catch {
+        throw new ORPCError("BAD_GATEWAY");
+      }
+    },
+    async runtimeConfig(userId: string, workspaceId: string) {
+      const { effective } = await spendingSettings(db, userId, workspaceId);
+      if (!effective.credentialId || !effective.defaultModel) return;
+      const row = await ownedCredential(db, userId, effective.credentialId);
+      return {
+        apiKey: decrypt(row),
+        model: effective.defaultModel,
+        baseUrl: row.baseUrl ?? undefined,
+        provider: row.provider,
+        inputCentsPerMillion: row.inputCentsPerMillion,
+        outputCentsPerMillion: row.outputCentsPerMillion,
+        thinking: effective.defaultThinkingLevel,
+      };
+    },
+  };
+}

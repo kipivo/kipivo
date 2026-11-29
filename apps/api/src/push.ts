@@ -1,4 +1,4 @@
-import { approvalNotificationBody } from "@kipivo/i18n/messages";
+import { approvalNotificationBody, budgetNotificationBody } from "@kipivo/i18n/messages";
 import { runPushChannel, type approvalPushData, type RpcInput } from "@kipivo/protocol";
 import { and, eq } from "drizzle-orm";
 import { z } from "zod";
@@ -40,7 +40,11 @@ interface PushOptions {
   fetch?: (url: string, init: RequestInit) => Promise<Response>;
   accessToken?: string;
   warn?: (
-    fields: { event: string; code: string | number } & ({ runId: string } | { approvalId: string }),
+    fields: { event: string; code: string | number } & (
+      | { runId: string }
+      | { approvalId: string }
+      | { botId: string }
+    ),
   ) => void;
 }
 
@@ -185,6 +189,30 @@ export function createRoutineReportPush(db: Db, options: PushOptions = {}) {
         devices,
         "A Routine has posted a report.",
         { type: "routine_report", ...report },
+        failure,
+      );
+    } catch {
+      failure("device_lookup_error");
+    }
+  };
+}
+
+export function createBudgetPush(db: Db, options: PushOptions = {}) {
+  const push = createExpoPush(db, options);
+  const warn = options.warn ?? ((fields) => console.warn(fields));
+  return async ({ workspaceId, botId }: { workspaceId: string; botId: string }) => {
+    const failure = (code: string | number) =>
+      warn({ event: "expo_budget_push_failed", botId, code });
+    try {
+      const devices = await db
+        .select(deviceFields)
+        .from(workspaces)
+        .innerJoin(pushTokens, eq(workspaces.ownerId, pushTokens.userId))
+        .where(eq(workspaces.id, workspaceId));
+      await push(
+        devices,
+        (locale) => budgetNotificationBody({}, { locale }),
+        { type: "budget_limit", workspaceId, botId },
         failure,
       );
     } catch {

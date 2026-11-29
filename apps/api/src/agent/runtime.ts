@@ -1,3 +1,4 @@
+import type { MeteredModel } from "./limits";
 import type { mcpCall } from "@kipivo/protocol";
 
 export interface BotTurnInput {
@@ -18,6 +19,9 @@ export type BotDispatchResult =
   | { status: "rejected" };
 
 export interface BotTurnHooks {
+  reserveUsage?(
+    model: MeteredModel,
+  ): Promise<(usage: { input: number; output: number }) => Promise<void>>;
   mcpCatalog?(serverId: string | undefined, signal: AbortSignal): Promise<unknown>;
   mcpCall?(input: typeof mcpCall._output, signal: AbortSignal): Promise<unknown>;
   onEvent(event: BotRuntimeEvent): void | Promise<void>;
@@ -52,6 +56,8 @@ export class BotRuntimeError extends Error {
       | "budget_exhausted"
       | "dispatch_failed"
       | "event_delivery_failed"
+      | "spending_limit_reached"
+      | "loop_limit_reached"
       | "provider_failed"
       | "timed_out",
     readonly dispatch?: BotDispatchResult,

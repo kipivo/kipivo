@@ -1,3 +1,9 @@
+import { botLimitMessage } from "@kipivo/i18n/errors";
+import { botLimitCode, type BotLimitCode } from "@kipivo/protocol";
+import type { createBudgetPush } from "./push";
+import { providerRuntime } from "./agent/pi-runtime";
+import { BotRuntimeError } from "./agent";
+import { spendingMeter } from "./agent/limits";
 import { and, asc, desc, eq, inArray, isNull, lt, lte, ne, notExists, or, sql } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 import type { BotRuntime, BotTurn, BotTurnHooks } from "./agent";
@@ -6,7 +12,7 @@ import { queueChannelReply } from "./channels/outbox";
 import { readCloudContext } from "./cloud-context";
 import { requestCloudDispatch } from "./cloud-dispatch";
 import type { Tx } from "./db";
-import { bots, cloudTurns, messages } from "./db/schema";
+import { bots, cloudTurns, messages, workspaces } from "./db/schema";
 import { promptKnowledge } from "./memory";
 import type { NotifyApproval } from "./push";
 
@@ -29,6 +35,7 @@ export function createCloudTurns(
   runtime: BotRuntime,
   notifyApproval: NotifyApproval,
   database: string,
+  notifyBudget: ReturnType<typeof createBudgetPush>,
 ) {
   const { db, realtime, gateway } = services;
   const stop = new AbortController();
@@ -106,7 +113,12 @@ export function createCloudTurns(
     });
   }
 
-  async function write(turn: Turn, text: string, status?: "complete" | "failed") {
+  async function write(
+    turn: Turn,
+    text: string,
+    status?: "complete" | "failed",
+    failureCode?: BotLimitCode,
+  ) {
     if (!turn.claimId || !turn.replyId) return;
     const updated = await db.transaction(async (tx) => {
       const [row] = await tx
@@ -121,7 +133,10 @@ export function createCloudTurns(
         )
         .for("update");
       if (!row) return false;
-      await tx.update(messages).set({ content: text }).where(eq(messages.id, turn.replyId!));
+      await tx
+        .update(messages)
+        .set({ content: text, failureCode })
+        .where(eq(messages.id, turn.replyId!));
       if (status) {
         await tx.update(cloudTurns).set({ status }).where(eq(cloudTurns.id, turn.id));
         if (turn.source === "external" && text)
@@ -132,6 +147,7 @@ export function createCloudTurns(
     if (!updated) return;
     await realtime.changed(turn.workspaceId);
     if (status && turn.source === "external") gateway.flushChannels();
+    return true;
   }
 
   async function dispatch(turn: Turn, input: Parameters<BotTurnHooks["dispatchRun"]>[0]) {
@@ -154,8 +170,8 @@ export function createCloudTurns(
     const { claimed, bot, history, contextual } = input;
     let draft = "";
     let persistedAt = 0;
-    const start = () =>
-      runtime.start(
+    const start = (activeRuntime: BotRuntime, ownerId?: string) =>
+      activeRuntime.start(
         {
           turnId: claimed.id,
           prompt: clean(claimed.content, 32_000),
@@ -179,6 +195,13 @@ export function createCloudTurns(
           workspaceContext: ({ query }, signal) =>
             readCloudContext(db, claimed, contextual, query, signal),
           dispatchRun: (request) => dispatch(claimed, request),
+          reserveUsage: ownerId
+            ? spendingMeter(db, {
+                userId: ownerId,
+                workspaceId: claimed.workspaceId,
+                botId: claimed.botId,
+              })
+            : undefined,
           mcpCatalog:
             services.integrationActions &&
             ((id, signal) => services.integrationActions!.catalog(claimed, id, signal)),
@@ -187,9 +210,24 @@ export function createCloudTurns(
             ((call, signal) => services.integrationActions!.request(claimed, call, signal)),
         },
       );
-    const fallback = () => {
-      if (!stop.signal.aborted)
-        return write(claimed, draft || "The cloud Bot could not complete this reply.", "failed");
+    const fallback = async (error?: unknown) => {
+      if (!stop.signal.aborted) {
+        const code = botLimitCode.safeParse(error instanceof BotRuntimeError && error.code);
+        const text = code.success
+          ? botLimitMessage(code.data, "en")
+          : draft || "The cloud Bot could not complete this reply.";
+        const written = await write(claimed, text, "failed", code.data);
+        if (written && code.data === "spending_limit_reached") {
+          const { workspaceId, botId } = claimed;
+          const day = new Date().toISOString().slice(0, 10);
+          const key = `kipivo:cloud:budget:${database}:${workspaceId}:${day}`;
+          void realtime.redis
+            .send("SET", [key, "1", "NX", "EX", "86400"])
+            .then((result) => (result === "OK" ? notifyBudget({ workspaceId, botId }) : undefined))
+            .catch(() => console.warn("Budget notification scheduling failed"));
+        }
+        return;
+      }
       return db
         .update(cloudTurns)
         .set({ status: "queued", claimId: null, startedAt: null })
@@ -203,9 +241,19 @@ export function createCloudTurns(
     };
     let turn: BotTurn;
     try {
-      turn = start();
-    } catch {
-      await fallback();
+      const [workspace] = await db
+        .select({ ownerId: workspaces.ownerId })
+        .from(workspaces)
+        .where(eq(workspaces.id, claimed.workspaceId));
+      const ownerId = services.accountSettings ? workspace?.ownerId : undefined;
+      const config =
+        ownerId && (await services.accountSettings?.runtimeConfig(ownerId, claimed.workspaceId));
+      turn = start(
+        config ? providerRuntime({ ...config, pinned: true, rates: config }) : runtime,
+        ownerId,
+      );
+    } catch (error) {
+      await fallback(error);
       return;
     }
     const work = turn.result

@@ -69,9 +69,10 @@ export function integrationFetch(endpoint: URL, lifetime: AbortSignal, allowLoop
     const body = init?.body;
     if (body != null && (typeof body !== "string" || Buffer.byteLength(body) > requestLimit))
       throw new IntegrationNetworkError();
-    const headers = new Headers(init?.headers);
-    for (const header of [...headers.keys()])
-      if (!permittedHeaders.has(header)) headers.delete(header);
+    const headers = new Headers();
+    new Headers(init?.headers).forEach((value, header) => {
+      if (permittedHeaders.has(header)) headers.set(header, value);
+    });
     headers.set("host", url.host);
     if (typeof body === "string") headers.set("content-length", String(Buffer.byteLength(body)));
     try {

@@ -1,9 +1,15 @@
-import { approvalPushData, routineReportPushData, runPushData } from "@kipivo/protocol";
+import {
+  approvalPushData,
+  budgetPushData,
+  routineReportPushData,
+  runPushData,
+} from "@kipivo/protocol";
 
 export function pushDestination(data: unknown) {
   if (data && typeof data === "object" && "type" in data) {
-    if (data.type === "routine_report") {
-      const report = routineReportPushData.safeParse(data);
+    if (data.type === "routine_report" || data.type === "budget_limit") {
+      const schema = data.type === "routine_report" ? routineReportPushData : budgetPushData;
+      const report = schema.safeParse(data);
       if (!report.success) return;
       const { workspaceId, botId } = report.data;
       return { pathname: "/bots/[botId]" as const, params: { workspaceId, botId } };

@@ -1,10 +1,10 @@
 import { expect, test } from "bun:test";
-import { errorCode } from "@kipivo/protocol";
+import { botLimitCode, errorCode } from "@kipivo/protocol";
 import * as m from "../generated/messages.js";
 import en from "../messages/en.json";
 import zh from "../messages/zh.json";
 import { translate } from "./copy";
-import { actionErrorMessage, errorMessage } from "./errors";
+import { actionErrorMessage, botLimitMessage, errorMessage } from "./errors";
 import { localeForLanguageTag } from "./runtime";
 
 test("English and Chinese catalogs compile every key and agree on parameters", () => {
@@ -46,4 +46,11 @@ test("uses the platform language and interpolates the Bot name into compiled cop
   expect(translate("en", "bot.messageToPlaceholder", { name })).toBe(`Message ${name}…`);
   expect(translate("zh", "bot.messageTo", { name })).toBe(`给 ${name} 发消息`);
   expect(translate("zh", "bot.messageToPlaceholder", { name })).toBe(`给 ${name} 发消息…`);
+});
+
+test("Bot spending and loop stops are readable in both languages", () => {
+  for (const code of botLimitCode.options) {
+    expect(botLimitMessage(code, "en")).not.toContain(code);
+    expect(botLimitMessage(code, "zh")).not.toBe(botLimitMessage(code, "en"));
+  }
 });

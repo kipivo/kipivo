@@ -109,6 +109,9 @@ export function Workspace({ workspaceId, children }: { workspaceId: string; chil
         <Link href={workbenchPaths.runners(workspaceId)} className={nav}>
           Runners
         </Link>
+        <Link href={workbenchPaths.settings(workspaceId)} className={nav}>
+          {t("settings.title")}
+        </Link>
         <Link href={workbenchPaths.integrations(workspaceId)} className={nav}>
           {t("mcp.title")}
         </Link>

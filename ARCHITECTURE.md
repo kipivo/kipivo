@@ -165,3 +165,9 @@ Desktop 登录页允许配置自托管控制面 origin。保存后重启应用�
 
 - 控制面在 `apps/api` 通过 `SandboxProvider` 管理持久 Computer。Docker 开发适配器为每个 Computer 使用独立容器和命名卷，Team Computer 按 Space 共享，Private Computer 绑定到同一 Space 中的单个 Bot。容器由控制面登记专用 Runner 和令牌，Runner 握手的 `kind` 只声明类型，由认证后的数据库记录校验。项目准备走 Provider 的独立接口，Agent 执行仍走原有 `run.start` 协议、仓库校验与审批链路。
 - 浏览器由容器内的受控进程独占。人工端通过控制面鉴权访问画面和输入，Agent 经容器工具观察和操作。浏览器进程串行处理写入与接管租约，租约交还或超时后要求 Agent 重新观测页面。受控工具发现登录、CAPTCHA、Passkey 或支付步骤时向控制面请求 `human_takeover` 帮助，由对话卡片及移动端推送引导工作区所有者接管。
+
+### 模型凭证与硬预算
+
+模型凭证由账号拥有，控制面使用 `KIPIVO_CREDENTIALS_SECRET`（部署兼容值为 `BETTER_AUTH_SECRET`）以 AES-256-GCM 加密，按账号与凭证 ID 绑定。自定义模型地址走 MCP 共享的出站网络校验。工作区字段可覆盖账号默认模型、思考深度和审批模式。账号与工作区费用上限同时生效。
+
+每次 Cloud Bot 模型请求前，控制面持有账号事务锁，按模型上下文和输出上限预留估算费用。收到模型用量后，输入（含缓存 token）与输出 token 按配置的每百万 token 美分费率结算，无用量回报时保留预留金额。日和月按 UTC 计算。配置预算时缺少费率会拒绝推理。单轮连续工具调用和相同参数的重复调用各有独立上限，费用与循环熔断在所有审批模式下生效。

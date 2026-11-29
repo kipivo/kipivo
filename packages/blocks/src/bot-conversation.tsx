@@ -1,6 +1,6 @@
 import { AttachmentList, FilePicker, useFileSelection } from "./attachments";
 import { keys } from "@kipivo/client/react";
-import { actionErrorMessage } from "@kipivo/i18n/errors";
+import { actionErrorMessage, botLimitMessage } from "@kipivo/i18n/errors";
 import type { RpcOutput } from "@kipivo/protocol";
 import { Button, Notice, Textarea, useToast } from "@kipivo/ui";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -236,8 +236,10 @@ export function BotConversation({ bot }: { bot: Bot }) {
                         <p
                           className={`max-w-full rounded-control px-3 py-2 text-sm leading-relaxed wrap-anywhere whitespace-pre-wrap ${message.role === "user" ? "w-fit justify-self-end bg-accent-soft" : "w-fit bg-raised"}`}
                         >
-                          {message.content ||
-                            (message.kind === "approval_card" ? t("approval.unavailable") : "")}
+                          {message.failureCode
+                            ? botLimitMessage(message.failureCode, locale)
+                            : message.content ||
+                              (message.kind === "approval_card" ? t("approval.unavailable") : "")}
                         </p>
                       )}
                       <AttachmentList client={client.files} ids={message.fileIds} />

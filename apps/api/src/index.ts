@@ -1,3 +1,4 @@
+import { BotRuntimeError } from "./agent";
 import { maxFileBytes } from "@kipivo/protocol";
 import { S3Client } from "bun";
 import { homedir } from "node:os";
@@ -59,7 +60,12 @@ const server = await createControlPlane({
   hostname,
   lostGraceMs,
   storage: { adapter: storage, limit: storageLimit },
-  botRuntime: createDefaultBotRuntime(),
+  settingsSecret: process.env.KIPIVO_CREDENTIALS_SECRET || secret,
+  botRuntime: createDefaultBotRuntime() ?? {
+    start() {
+      throw new BotRuntimeError("provider_failed");
+    },
+  },
   push: { accessToken: process.env.EXPO_ACCESS_TOKEN },
   telegram: { telegramBotToken, telegramWebhookSecret },
   sandbox: sandboxImage

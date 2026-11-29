@@ -1,5 +1,12 @@
 import { oc } from "@orpc/contract";
 import { z } from "zod";
+import {
+  preferenceFields,
+  providerCredential,
+  saveProviderCredential,
+  usageSummary,
+  workspacePreferenceFields,
+} from "./settings";
 import { fileIds } from "./files";
 import { connectProvider, mcpServer, mcpTool, saveMcpServer } from "./integrations";
 import {
@@ -183,6 +190,24 @@ export const contract = {
     list: rpc.input(workspaceId.extend({ botId: id.optional() })).output(z.array(memory)),
     create: rpc.input(memoryFields).output(memory),
     remove: rpc.input(z.strictObject({ memoryId: id })).output(empty),
+  },
+  settings: {
+    get: rpc.input(workspaceId).output(
+      z.object({
+        account: preferenceFields,
+        workspace: workspacePreferenceFields,
+        effective: preferenceFields,
+      }),
+    ),
+    saveAccount: rpc.input(preferenceFields.partial()).output(preferenceFields),
+    saveWorkspace: rpc
+      .input(workspacePreferenceFields.partial().extend({ workspaceId: id }))
+      .output(workspacePreferenceFields),
+    listCredentials: rpc.input(empty).output(z.array(providerCredential)),
+    addCredential: rpc.input(saveProviderCredential).output(providerCredential),
+    testCredential: rpc.input(z.strictObject({ credentialId: id })).output(empty),
+    removeCredential: rpc.input(z.strictObject({ credentialId: id })).output(empty),
+    usage: rpc.input(workspaceId).output(usageSummary),
   },
   mcp: {
     list: rpc.input(z.strictObject({ workspaceId: id.optional() })).output(z.array(mcpServer)),

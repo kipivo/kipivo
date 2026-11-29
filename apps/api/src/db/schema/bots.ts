@@ -1,5 +1,6 @@
 import {
   approvalMode as approvalModeSchema,
+  botLimitCode,
   botMessageKind,
   botMessageRole,
   botRuntimeMode,
@@ -16,6 +17,7 @@ import { sandboxComputers } from "./sandbox";
 export const runtimeMode = pgEnum("bot_runtime_mode", botRuntimeMode.enum);
 export const approvalMode = pgEnum("approval_mode", approvalModeSchema.enum);
 export const messageRole = pgEnum("message_role", botMessageRole.enum);
+export const messageFailure = pgEnum("bot_message_failure", botLimitCode.enum);
 export const messageKind = pgEnum("message_kind", botMessageKind.enum);
 export const routineMode = pgEnum("routine_mode", routineModeSchema.enum);
 
@@ -93,6 +95,7 @@ export const messages = pgTable(
     role: messageRole("role").notNull(),
     kind: messageKind("kind").notNull(),
     content: text("content").notNull(),
+    failureCode: messageFailure("failure_code"),
     fileIds: uuid("file_ids")
       .array()
       .notNull()

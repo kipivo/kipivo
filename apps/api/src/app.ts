@@ -1,3 +1,4 @@
+import { accountSettings } from "./settings/account";
 import { integrationActions } from "./integrations/actions";
 import { integrationRegistry } from "./integrations/registry";
 import { maxFileBytes } from "@kipivo/protocol";
@@ -18,6 +19,7 @@ import { mountDevicePage } from "./device-page";
 import { dependenciesReady } from "./health";
 import {
   createApprovalPush,
+  createBudgetPush,
   createRoutineReportPush,
   createRunPush,
   createTakeoverPush,
@@ -45,6 +47,7 @@ export interface ServerOptions {
   push?: Parameters<typeof createRunPush>[1];
   telegram?: TelegramOptions;
   botRuntime?: BotRuntime;
+  settingsSecret?: string;
   mcpExecute?: ReturnType<typeof integrationRegistry>["call"];
   sandbox?: Omit<ComputerServiceOptions, "onRunnerReady" | "onError"> & { maintenanceMs?: number };
   routineIntervalMs?: number;
@@ -101,9 +104,17 @@ export async function createControlPlane(options: ServerOptions) {
       options.mcpExecute,
     ),
   };
+  const settings = accountSettings(db, options.settingsSecret ?? options.auth.secret);
+  if (options.settingsSecret) botServices.accountSettings = settings;
   const cloud =
     options.botRuntime &&
-    createCloudTurns(botServices, options.botRuntime, notifyApproval, database.name);
+    createCloudTurns(
+      botServices,
+      options.botRuntime,
+      notifyApproval,
+      database.name,
+      createBudgetPush(db, options.push),
+    );
   botServices.cloud = cloud;
   const channels = createChannelGateway(botServices, options.telegram ?? {});
   if (options.sandbox) {
@@ -129,6 +140,7 @@ export async function createControlPlane(options: ServerOptions) {
     computers,
     takeover,
     mcp,
+    settings,
   );
   const origin = new URL(options.auth.baseUrl).origin;
   app.onError((error, c) => {

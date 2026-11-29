@@ -75,6 +75,7 @@ export async function harness(
     telegram?: Parameters<typeof createControlPlane>[0]["telegram"];
     sandbox?: Parameters<typeof createControlPlane>[0]["sandbox"];
     hostname?: string;
+    settingsSecret?: string;
     storage?: Parameters<typeof createControlPlane>[0]["storage"];
   } = {},
 ) {
@@ -92,6 +93,7 @@ export async function harness(
       redisUrl,
       sweepMs,
       storage: options.storage,
+      settingsSecret: options.settingsSecret,
       push: options.push,
       telegram: options.telegram,
       sandbox: options.sandbox,
