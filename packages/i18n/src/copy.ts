@@ -108,6 +108,7 @@ const copy = {
   "mobile.notifyUnavailable": m.mobileNotifyUnavailable,
   "mobile.notifyError": m.mobileNotifyError,
   "mobile.logoutError": m.mobileLogoutError,
+  "mobile.logoutCleanupError": m.mobileLogoutCleanupError,
   "mobile.settings": m.mobileSettings,
   "mobile.noRunners": m.mobileNoRunners,
   "mobile.title": m.mobileTitle,

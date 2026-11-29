@@ -9,13 +9,13 @@ import { bodyLimit } from "hono/body-limit";
 import { cors } from "hono/cors";
 import { routePath } from "hono/route";
 import type { BotRuntime } from "./agent";
-import { authPath, createAuth, type AuthOptions } from "./auth";
+import { authPath, createAuth, handleAuthRequest, type AuthOptions } from "./auth";
 import type { BotServices } from "./bots";
 import { createCloudTurns } from "./cloud-turns";
 import { createChannelGateway } from "./channels";
 import type { TelegramOptions } from "./channels/telegram";
 import type { Db } from "./db";
-import { mountDesktopAuth } from "./desktop-auth";
+import { mountNativeAuth } from "./desktop-auth";
 import { mountDevicePage } from "./device-page";
 import { dependenciesReady } from "./health";
 import {
@@ -199,9 +199,10 @@ export async function createControlPlane(options: ServerOptions) {
   // The device code is claimed inside the CSRF-checked browser form submission.
   app.post("/channels/telegram/webhook", (c) => channels.webhook(c.req.raw));
   app.get(`${authPath}/device`, (c) => c.notFound());
-  app.on(["GET", "POST"], `${authPath}/*`, (c) => auth.handler(c.req.raw));
+  app.on(["GET", "POST"], `${authPath}/*`, (c) => handleAuthRequest(auth, c.req.raw));
   mountDevicePage(app, auth, options.auth);
-  mountDesktopAuth(app, db, auth, origin);
+  mountNativeAuth(app, db, auth, origin, "desktop");
+  mountNativeAuth(app, db, auth, origin, "mobile");
   const desktopOrigins = new Set([
     "tauri://localhost",
     "http://tauri.localhost",

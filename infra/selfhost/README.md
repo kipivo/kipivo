@@ -2,8 +2,11 @@
 
 1. Point a DNS name at the Docker host and allow inbound TCP ports 80 and 443.
 2. Copy `.env.example` to `.env`. Set `KIPIVO_DOMAIN` to the DNS name. Generate independent secrets with `openssl rand -hex 32` for `POSTGRES_PASSWORD`, `BETTER_AUTH_SECRET` and `KIPIVO_CREDENTIALS_SECRET`. Use hex for the PostgreSQL password so it can be embedded in the connection URL without escaping. Retain the credentials secret across redeployments so existing integration and provider credentials can be decrypted.
-3. Create a GitHub OAuth app for your instance. Set its homepage to `https://<domain>` and its authorization callback to `https://<domain>/api/auth/callback/github`. Put its client ID and secret in `.env`.
-4. From the repository root, run `docker compose -f docker-compose.prod.yml config --quiet` and `docker compose -f docker-compose.prod.yml up -d --build --wait`.
+3. Configure email registration. `KIPIVO_ALLOW_SIGNUP` defaults to `1`. Set it to `0` or `false` to stop email sign-ups and keep existing logins working. `KIPIVO_ALLOWED_EMAILS` optionally restricts registration to a comma-separated, case-insensitive list of addresses. Email sign-up requires a password of at least 12 characters. It does not verify mailbox ownership or require SMTP.
+4. To enable optional GitHub sign-in, create a GitHub OAuth app for your instance. Set its homepage to `https://<domain>` and its authorization callback to `https://<domain>/api/auth/callback/github`. Put its client ID and secret in `.env`.
+5. From the repository root, run `docker compose -f docker-compose.prod.yml config --quiet` and `docker compose -f docker-compose.prod.yml up -d --build --wait`.
+
+Web signs in with a same-origin session cookie. Desktop and Mobile open the same sign-in experience in the system browser at `/desktop-sign-in` and `/mobile-sign-in`. After consent, each app receives a one-time PKCE code and exchanges it for a Bearer session.
 
 Compose runs Drizzle migrations before starting the API. Caddy provisions HTTPS and forwards authentication, RPC, SSE and Runner WebSockets on the same public origin. Open `https://<domain>` in Web or enter it in Desktop's signed-out control plane setting. Set Mobile's `EXPO_PUBLIC_API_URL` to this HTTPS origin when building the app. Install a Runner on a separate trusted machine before dispatching work. The starter stack keeps local file storage and runtime services private behind the proxy.
 

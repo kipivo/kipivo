@@ -12,6 +12,7 @@ import { Route as rootRouteImport } from './routes/__root'
 import { Route as authRouteRouteImport } from './routes/(auth)/route'
 import { Route as workbenchRouteRouteImport } from './routes/(workbench)/route'
 import { Route as authDesktopSignInRouteImport } from './routes/(auth)/desktop-sign-in'
+import { Route as authMobileSignInRouteImport } from './routes/(auth)/mobile-sign-in'
 import { Route as authSignInRouteImport } from './routes/(auth)/sign-in'
 import { Route as marketingLangRouteImport } from './routes/(marketing)/$lang'
 import { Route as workbenchIndexRouteImport } from './routes/(workbench)/index'
@@ -41,6 +42,11 @@ const workbenchRouteRoute = workbenchRouteRouteImport.update({
 const authDesktopSignInRoute = authDesktopSignInRouteImport.update({
   id: '/desktop-sign-in',
   path: '/desktop-sign-in',
+  getParentRoute: () => authRouteRoute,
+} as any)
+const authMobileSignInRoute = authMobileSignInRouteImport.update({
+  id: '/mobile-sign-in',
+  path: '/mobile-sign-in',
   getParentRoute: () => authRouteRoute,
 } as any)
 const authSignInRoute = authSignInRouteImport.update({
@@ -155,6 +161,7 @@ const workbenchWorkspacesWorkspaceIdProjectsProjectIdTasksTaskIdRunsRunIdRoute =
 export interface FileRoutesByFullPath {
   '/': typeof workbenchIndexRoute
   '/desktop-sign-in': typeof authDesktopSignInRoute
+  '/mobile-sign-in': typeof authMobileSignInRoute
   '/sign-in': typeof authSignInRoute
   '/$lang': typeof marketingLangRoute
   '/workspaces/$workspaceId': typeof workbenchWorkspacesWorkspaceIdRouteRouteWithChildren
@@ -175,6 +182,7 @@ export interface FileRoutesByFullPath {
 export interface FileRoutesByTo {
   '/': typeof workbenchIndexRoute
   '/desktop-sign-in': typeof authDesktopSignInRoute
+  '/mobile-sign-in': typeof authMobileSignInRoute
   '/sign-in': typeof authSignInRoute
   '/$lang': typeof marketingLangRoute
   '/$lang/docs': typeof docsLangDocsRoute
@@ -194,6 +202,7 @@ export interface FileRoutesById {
   '/(auth)': typeof authRouteRouteWithChildren
   '/(workbench)': typeof workbenchRouteRouteWithChildren
   '/(auth)/desktop-sign-in': typeof authDesktopSignInRoute
+  '/(auth)/mobile-sign-in': typeof authMobileSignInRoute
   '/(auth)/sign-in': typeof authSignInRoute
   '/(marketing)/$lang': typeof marketingLangRoute
   '/(workbench)/': typeof workbenchIndexRoute
@@ -217,6 +226,7 @@ export interface FileRouteTypes {
   fullPaths:
     | '/'
     | '/desktop-sign-in'
+    | '/mobile-sign-in'
     | '/sign-in'
     | '/$lang'
     | '/workspaces/$workspaceId'
@@ -237,6 +247,7 @@ export interface FileRouteTypes {
   to:
     | '/'
     | '/desktop-sign-in'
+    | '/mobile-sign-in'
     | '/sign-in'
     | '/$lang'
     | '/$lang/docs'
@@ -255,6 +266,7 @@ export interface FileRouteTypes {
     | '/(auth)'
     | '/(workbench)'
     | '/(auth)/desktop-sign-in'
+    | '/(auth)/mobile-sign-in'
     | '/(auth)/sign-in'
     | '/(marketing)/$lang'
     | '/(workbench)/'
@@ -302,6 +314,13 @@ declare module '@tanstack/react-router' {
       path: '/desktop-sign-in'
       fullPath: '/desktop-sign-in'
       preLoaderRoute: typeof authDesktopSignInRouteImport
+      parentRoute: typeof authRouteRoute
+    }
+    '/(auth)/mobile-sign-in': {
+      id: '/(auth)/mobile-sign-in'
+      path: '/mobile-sign-in'
+      fullPath: '/mobile-sign-in'
+      preLoaderRoute: typeof authMobileSignInRouteImport
       parentRoute: typeof authRouteRoute
     }
     '/(auth)/sign-in': {
@@ -428,11 +447,13 @@ declare module '@tanstack/react-router' {
 
 interface authRouteRouteChildren {
   authDesktopSignInRoute: typeof authDesktopSignInRoute
+  authMobileSignInRoute: typeof authMobileSignInRoute
   authSignInRoute: typeof authSignInRoute
 }
 
 const authRouteRouteChildren: authRouteRouteChildren = {
   authDesktopSignInRoute: authDesktopSignInRoute,
+  authMobileSignInRoute: authMobileSignInRoute,
   authSignInRoute: authSignInRoute,
 }
 

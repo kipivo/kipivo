@@ -1,0 +1,50 @@
+import { useLocale } from "@kipivo/i18n";
+import * as m from "@kipivo/i18n/messages";
+import { Button, Notice } from "@kipivo/ui";
+import { z } from "zod";
+import { useBrowserSession } from "./auth";
+import { BrowserSignIn } from "./browser-sign-in";
+import { Landing } from "./landing";
+
+const nonce = z.string().regex(/^[A-Za-z0-9_-]{43}$/);
+export const authorization = z.object({ code_challenge: nonce, state: nonce });
+type NativeClient = "desktop" | "mobile";
+
+export function NativeSignInError({ client }: { client: NativeClient }) {
+  const locale = useLocale();
+  const message = client === "desktop" ? m.publicStartDesktopSignIn : m.publicStartMobileSignIn;
+  return (
+    <Landing locale={locale}>
+      <Notice>{message({}, { locale })}</Notice>
+    </Landing>
+  );
+}
+
+export function NativeSignIn({
+  client,
+  search,
+}: {
+  client: NativeClient;
+  search: z.infer<typeof authorization>;
+}) {
+  const locale = useLocale();
+  const session = useBrowserSession();
+  if (session !== "signed-in") return <BrowserSignIn />;
+  const title = client === "desktop" ? m.publicConnectDesktop : m.publicConnectMobile;
+  const instructions =
+    client === "desktop" ? m.publicDesktopInstructions : m.publicMobileInstructions;
+  const action = client === "desktop" ? m.publicOpenDesktop : m.publicOpenMobile;
+  return (
+    <Landing locale={locale}>
+      <h2 className="text-lg font-semibold">{title({}, { locale })}</h2>
+      <p className="text-sm text-muted-foreground">{instructions({}, { locale })}</p>
+      <form method="post" action={`/api/${client}/authorize`}>
+        <input type="hidden" name="code_challenge" value={search.code_challenge} />
+        <input type="hidden" name="state" value={search.state} />
+        <Button type="submit" variant="primary">
+          {action({}, { locale })}
+        </Button>
+      </form>
+    </Landing>
+  );
+}

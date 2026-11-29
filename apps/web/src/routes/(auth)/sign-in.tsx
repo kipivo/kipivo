@@ -1,12 +1,20 @@
 import { createFileRoute, Navigate } from "@tanstack/react-router";
+import { useEffect } from "react";
 import { z } from "zod";
-import { BrowserSignIn, useBrowserSession } from "../../auth";
+import { useBrowserSession } from "../../auth";
+import { BrowserSignIn } from "../../browser-sign-in";
 
 export const Route = createFileRoute("/(auth)/sign-in")({
-  validateSearch: z.object({}),
+  validateSearch: z.object({ returnTo: z.literal("device").optional().catch(undefined) }),
   component: SignIn,
 });
 
 function SignIn() {
-  return useBrowserSession() === "signed-in" ? <Navigate to="/" replace /> : <BrowserSignIn />;
+  const { returnTo } = Route.useSearch();
+  const signedIn = useBrowserSession() === "signed-in";
+  useEffect(() => {
+    if (signedIn && returnTo === "device") window.location.replace("/device");
+  }, [signedIn, returnTo]);
+  if (!signedIn) return <BrowserSignIn />;
+  return returnTo === "device" ? null : <Navigate to="/" replace />;
 }

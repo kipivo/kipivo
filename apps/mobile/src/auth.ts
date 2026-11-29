@@ -1,8 +1,14 @@
-import { expoClient } from "@better-auth/expo/client";
-import { createAuthClient } from "better-auth/react";
+import {
+  CryptoDigestAlgorithm,
+  CryptoEncoding,
+  digestStringAsync,
+  getRandomBytesAsync,
+} from "expo-crypto";
 import { fetch as expoFetch } from "expo/fetch";
 import * as SecureStore from "expo-secure-store";
-import { Platform } from "react-native";
+import * as WebBrowser from "expo-web-browser";
+import { z } from "zod";
+import { callbackUrl, encodeBase64Url, readCallback } from "./pkce";
 
 function apiOrigin(value: string | undefined) {
   try {
@@ -15,19 +21,80 @@ function apiOrigin(value: string | undefined) {
 }
 
 export const apiUrl = apiOrigin(process.env.EXPO_PUBLIC_API_URL);
-const fallbackUrl = Platform.OS === "android" ? "http://10.0.2.2:3001" : "http://127.0.0.1:3001";
-
-export const authClient = createAuthClient({
-  baseURL: apiUrl ?? fallbackUrl,
-  fetchOptions: { customFetchImpl: expoFetch },
-  plugins: [expoClient({ storage: SecureStore, storagePrefix: "kipivo", disableCache: true })],
+const tokenKey =
+  apiUrl &&
+  `kipivo.session.${apiUrl.replace(/[^A-Za-z0-9.-]/g, (char) => `_${char.charCodeAt(0)}_`)}`;
+const exchangeResult = z.object({
+  session_token: z.string().min(1),
+  token_type: z.literal("Bearer"),
 });
+const sessionResult = z.object({ user: z.object({ id: z.string().min(1) }) }).nullable();
 
-export async function getSessionBearer() {
-  const cookies = await authClient.getCookie();
-  for (const entry of cookies.split(";")) {
-    const match = /^(?:__Secure-)?better-auth\.session_token=(\S+)$/.exec(entry.trim());
-    if (match?.[1]) return match[1];
+export function getSessionBearer() {
+  return tokenKey ? SecureStore.getItemAsync(tokenKey) : Promise.resolve(null);
+}
+
+function authFetch(path: string, init: RequestInit) {
+  if (!apiUrl) throw new Error("Control plane is not configured");
+  return expoFetch(`${apiUrl}${path}`, { ...init, credentials: "omit", redirect: "error" });
+}
+
+export async function signInWithBrowser() {
+  if (!apiUrl || !tokenKey) throw new Error("Control plane is not configured");
+  const verifier = encodeBase64Url(await getRandomBytesAsync(32));
+  const state = encodeBase64Url(await getRandomBytesAsync(32));
+  const digest = await digestStringAsync(CryptoDigestAlgorithm.SHA256, verifier, {
+    encoding: CryptoEncoding.BASE64,
+  });
+  const code_challenge = digest.replaceAll("+", "-").replaceAll("/", "_").replace(/=+$/, "");
+  const search = new URLSearchParams({ code_challenge, state });
+  const result = await WebBrowser.openAuthSessionAsync(
+    `${apiUrl}/mobile-sign-in?${search}`,
+    callbackUrl,
+  );
+  if (result.type !== "success") return false;
+  const code = readCallback(result.url, state);
+  if (!code) throw new Error("Invalid sign-in callback");
+  const response = await authFetch("/api/mobile/exchange", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ code, code_verifier: verifier }),
+  });
+  if (!response.ok) throw new Error("Sign-in exchange failed");
+  const { session_token } = exchangeResult.parse(await response.json());
+  await SecureStore.setItemAsync(tokenKey, session_token);
+  return true;
+}
+
+export async function getMobileSession() {
+  const token = await getSessionBearer();
+  if (!token || !tokenKey) return null;
+  const response = await authFetch("/api/auth/get-session", {
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  if (!response.ok && response.status !== 401) throw new Error("Session check failed");
+  const session = response.ok ? sessionResult.parse(await response.json()) : null;
+  if (!session) await SecureStore.deleteItemAsync(tokenKey);
+  return session;
+}
+
+// Clear the device credential even if revocation was unable to reach the control plane.
+export async function signOutSession() {
+  let revoked = false;
+  try {
+    const token = await getSessionBearer();
+    revoked =
+      !token ||
+      (
+        await authFetch("/api/auth/sign-out", {
+          method: "POST",
+          headers: { Authorization: `Bearer ${token}` },
+        })
+      ).ok;
+  } catch {
+    // The caller reports incomplete remote cleanup after signing out locally.
+  } finally {
+    if (tokenKey) await SecureStore.deleteItemAsync(tokenKey);
   }
-  return null;
+  return revoked;
 }

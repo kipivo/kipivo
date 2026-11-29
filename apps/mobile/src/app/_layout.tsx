@@ -2,10 +2,11 @@ import { LocaleProvider, localeForLanguageTag } from "@kipivo/i18n";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { getLocales } from "expo-localization";
 import { Stack } from "expo-router";
-import { useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { Platform } from "react-native";
 import { SafeAreaProvider } from "react-native-safe-area-context";
-import { apiUrl, authClient } from "../auth";
+import { apiUrl, getMobileSession } from "../auth";
+import { MobileAuthContext } from "../auth-session";
 import { Session } from "../session";
 import { useTheme } from "../theme";
 import { Action, Body, Pending, Screen, useCopy } from "../ui";
@@ -31,23 +32,49 @@ function Configuration() {
 }
 
 function AuthLayout() {
-  const session = authClient.useSession();
+  const [session, setSession] = useState<"loading" | "error" | { userId: string | null }>(
+    "loading",
+  );
+  const [cleanupFailed, setCleanupFailed] = useState(false);
   const t = useCopy();
-  if (session.isPending)
+  const reload = useCallback(async () => {
+    setSession("loading");
+    try {
+      const current = await getMobileSession();
+      setSession({ userId: current?.user.id ?? null });
+    } catch {
+      setSession("error");
+    }
+  }, []);
+  useEffect(() => void reload(), [reload]);
+
+  if (session === "loading")
     return (
       <Screen>
         <Pending />
       </Screen>
     );
-  if (session.error)
+  if (session === "error")
     return (
       <Screen>
         <Body tone="danger">{t("mobile.loginError")}</Body>
-        <Action label={t("mobile.retry")} onPress={() => void session.refetch()} />
+        <Action label={t("mobile.retry")} onPress={() => void reload()} />
       </Screen>
     );
-  const userId = session.data?.user.id;
-  return userId ? <SignedIn key={userId} /> : <Routes signedIn={false} />;
+  return (
+    <MobileAuthContext.Provider
+      value={{
+        reload,
+        cleanupFailed,
+        signedOut(failed) {
+          setCleanupFailed(failed);
+          setSession({ userId: null });
+        },
+      }}
+    >
+      {session.userId ? <SignedIn key={session.userId} /> : <Routes signedIn={false} />}
+    </MobileAuthContext.Provider>
+  );
 }
 
 function SignedIn() {

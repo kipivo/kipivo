@@ -25,7 +25,7 @@ flowchart TD
 - `protocol` 是 TS 契约的唯一来源，包含 oRPC contract、Zod schema、错误码、状态转移表和 Runner WS fixtures。`client` 提供平台无关的 SDK、SSE 失效监听和 TanStack Query hooks。两者都禁止使用 Node、Bun 或 DOM 专属 API，共享包按源码直接引入。
 - `i18n` 管理三端文案和协议错误码映射。`ui` 管理纯 Web 原子组件与 Tailwind v4 `@theme` tokens。`blocks` 组合工作台业务区块，通过 `HostProvider` 获得平台能力。Mobile 使用原生 UI，复用 `protocol`、`client` 和 `i18n`。
 - Web 承载官网、浏览器登录及工作台。Desktop 是 Tauri 2 薄壳，复用工作台，负责系统集成和守护进程生命周期。Mobile 优先覆盖原生使用路径，从新建 Bot、派任务到接收通知、查看结果和审批。组件与业务区块在 Web 工作台中验证，避免维护独立预览应用和第二套 Vite 工具链。
-- Web 和 Desktop 分别维护 TanStack Start 文件路由。`src/routes/(auth)/route.tsx` 定义登录布局，`src/routes/(workbench)/route.tsx` 管理工作台布局与会话。两端沿用相同的工作台 URL 和 UUIDv7 参数校验。`blocks` 提供工作台视图、`WorkbenchHost` 和导航接口，两端注入会话、平台能力与路由适配器。业务数据通过 `client` 访问 API。Web 由 Start 渲染文档并处理浏览器登录和 Desktop PKCE 授权页。Desktop 使用 SPA Mode，将预渲染的 `dist/client/index.html` 与同源静态资源打包进 Tauri，原生调用在客户端 hydration 后启动。
+- Web 和 Desktop 分别维护 TanStack Start 文件路由。`src/routes/(auth)/route.tsx` 定义登录布局，`src/routes/(workbench)/route.tsx` 管理工作台布局与会话。两端沿用相同的工作台 URL 和 UUIDv7 参数校验。`blocks` 提供工作台视图、`WorkbenchHost` 和导航接口，两端注入会话、平台能力与路由适配器。业务数据通过 `client` 访问 API。Web 由 Start 渲染文档并处理浏览器登录与原生客户端的 PKCE 授权页。Desktop 使用 SPA Mode，将预渲染的 `dist/client/index.html` 与同源静态资源打包进 Tauri，原生调用在客户端 hydration 后启动。
 - `apps/api` 是 Bun 控制面，在应用内管理 Auth、DB 和 Redis。PostgreSQL 持久化业务状态，Redis 负责在线 TTL 与实时失效信号。所有用户查询和变更均校验 workspace 归属。
 - `crates/cli` 和 `crates/runner` 构建为单一 `kipivo` 二进制，常驻模式为 `kipivod`。Runner 管理 WS、worktree、executor、检查、Diff 和本地事件 spool。Desktop 的 `src-tauri` 独立于根 Cargo workspace。
 - **共享包三层准入原则**：随着 M6–M9 演进，共享包不锁死为 5 个，新增包须有 ≥2 个真实使用方或明确的依赖/体量隔离需求，并严格落入两层之一（后端能力继续内聚在 `apps/api`）：
@@ -102,9 +102,8 @@ Better Auth 管理用户、会话、OAuth 绑定与短期校验数据，包括 D
 
 业务读写统一经 oRPC `/rpc`。事件通过 `listEvents({ runId, afterSeq })` 按游标增量读取。
 
-- Web 使用 GitHub OAuth 和 Cookie session。Dev Login 仅限于非生产环境。
-- Desktop 生成 `code_verifier`、`code_challenge` 和 `state`，使用系统浏览器登录。API 签发绑定 challenge 的一次性 code（有效期 ≤60 秒），通过 `kipivo://auth/callback?code=…&state=…` 返回。Desktop 校验 `state` 后，用 code 与 verifier 换取 bearer session，并存入系统钥匙串。
-- Mobile 通过 `@better-auth/expo` 完成浏览器登录与 deep link 回跳，凭证存入 `expo-secure-store`。
+- Web 使用 Better Auth 邮箱密码和 Cookie session，配置 GitHub OAuth 后也可用 GitHub 登录。邮箱密码至少 12 个字符。`KIPIVO_ALLOW_SIGNUP=0` 或 `false` 关闭邮箱注册，`KIPIVO_ALLOWED_EMAILS` 可配置不区分大小写的邮箱注册白名单。已有账号可继续登录。Dev Login 仅限于非生产环境。`GET /api/auth/providers` 供登录页读取可用入口。
+- Desktop 和 Mobile 各自生成 `code_verifier`、`code_challenge` 和 `state`，在系统浏览器打开同源的 `/desktop-sign-in` 或 `/mobile-sign-in`。用户登录后确认授权。API 在 Better Auth 现有 `verification` 表存储绑定客户端类型与 challenge 的 code 哈希，有效期 60 秒。回跳地址分别为 `kipivo://auth/callback` 和 `kipivo-mobile://auth/callback`，仅传一次性 `code` 与 `state`。客户端校验 `state` 后将 code 与 verifier 提交到各自的 `/api/desktop/exchange` 或 `/api/mobile/exchange`。API 原子兑换一次性 code，Desktop 将返回的 Bearer session 存入系统钥匙串，Mobile 存入按控制面 origin 隔离的 `expo-secure-store`。
 - CLI 使用 `kipivo login` 发起 Device Flow。用户在浏览器确认后，API 注册 runner 并签发 `runner_token`，供守护进程及 `kipivo link` 使用。Desktop 也可通过 `runners.register` 给自己托管的守护进程签发凭证。
 
 Desktop 登录页允许配置自托管控制面 origin。保存后重启应用以重新加载该 origin 的 HTTP 权限范围，钥匙串及本机 Runner 凭证按 origin 校验。

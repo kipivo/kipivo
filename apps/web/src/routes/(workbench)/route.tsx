@@ -3,7 +3,8 @@ import { publicLoadingWorkspace } from "@kipivo/i18n/messages";
 import { Notice } from "@kipivo/ui";
 import { createFileRoute } from "@tanstack/react-router";
 import { lazy, Suspense } from "react";
-import { BrowserSignIn, useBrowserSession } from "../../auth";
+import { useBrowserSession } from "../../auth";
+import { BrowserSignIn } from "../../browser-sign-in";
 
 const SignedInWorkbench = lazy(() => import("../../signed-in-workbench"));
 

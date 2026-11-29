@@ -31,8 +31,10 @@ Keep the repo root as the build context for `api`, `web`, and `proxy`.
 - `BETTER_AUTH_URL=https://<proxy-public-domain>`
 - `BETTER_AUTH_SECRET=<openssl rand -hex 32>`
 - `KIPIVO_CREDENTIALS_SECRET=<different openssl rand -hex 32>` — **back up permanently**; rotating or losing it makes stored BYOK/MCP credentials unreadable
-- `GITHUB_CLIENT_ID=<GitHub OAuth App client ID>`
-- `GITHUB_CLIENT_SECRET=<GitHub OAuth App client secret>`
+- `KIPIVO_ALLOW_SIGNUP=1` (default). Set to `0` or `false` to close email sign-up while preserving existing logins.
+- `KIPIVO_ALLOWED_EMAILS` (optional) comma-separated list of email addresses allowed to register, case-insensitive.
+- Optional `GITHUB_CLIENT_ID=<GitHub OAuth App client ID>`
+  and `GITHUB_CLIENT_SECRET=<GitHub OAuth App client secret>` enable GitHub login when both are set.
 - Optional: `EXPO_ACCESS_TOKEN`, `KIPIVO_BOT_API_KEY`, `KIPIVO_BOT_BASE_URL`, `KIPIVO_BOT_MODEL`, `KIPIVO_BOT_INPUT_CENTS_PER_MILLION`, `KIPIVO_BOT_OUTPUT_CENTS_PER_MILLION`
 
 ### `web`
@@ -47,15 +49,16 @@ Keep the repo root as the build context for `api`, `web`, and `proxy`.
 - `WEB_UPSTREAM=web.railway.internal:3001` (match your Railway service name if renamed)
 - Railway injects `PORT` automatically.
 
-## 3. GitHub OAuth & Verification
+## 3. Sign-in and verification
 
-1. Create a GitHub OAuth App with:
+1. To enable optional GitHub sign-in, create an OAuth App with:
    - Homepage URL: `https://<proxy-public-domain>`
    - Authorization callback URL: `https://<proxy-public-domain>/api/auth/callback/github`
 2. Deploy `Postgres` and `Redis`, then `api`, `web`, and `proxy`.
 3. Verify:
    - `curl -fsS https://<proxy-public-domain>/healthz`
    - `curl -fsS https://<proxy-public-domain>/readyz`
-   - Open `https://<proxy-public-domain>` and sign in with GitHub.
+   - Open `https://<proxy-public-domain>` and sign in with email and a password of at least 12 characters. Email registration does not verify mailbox ownership or require SMTP. The signup allowlist filters addresses only.
+   - Web uses a same-origin session cookie. Desktop and Mobile open `/desktop-sign-in` and `/mobile-sign-in` in the system browser, request consent, and exchange a one-time PKCE code after the app opens again.
    - Connect a local Runner via `kipivo login --api https://<proxy-public-domain>` (or set the control plane URL in Desktop's signed-out screen).
    - Set `EXPO_PUBLIC_API_URL=https://<proxy-public-domain>` when building Mobile.

@@ -339,3 +339,36 @@ test("public language routes render indexable metadata independent of the saved 
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("Getting started");
   expect((await request.get("/fr/docs")).status()).toBe(404);
 });
+
+test("email registration on the Mobile authorization page resumes with consent", async ({
+  page,
+}) => {
+  await page.goto("/mobile-sign-in?code_challenge=invalid&state=invalid");
+  await expect(page.getByText("Start a new sign-in from the Kipivo mobile app.")).toBeVisible();
+  const challenge = "a".repeat(43);
+  const state = "b".repeat(43);
+  const authorizePath = `/mobile-sign-in?code_challenge=${challenge}&state=${state}`;
+  const email = "mobile-golden@example.test";
+  const password = "fixture-password-for-mobile";
+  await page.goto(authorizePath);
+  await expect(page.getByLabel("Email", { exact: true })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Continue with GitHub" })).toHaveCount(0);
+  await page.getByRole("button", { name: "Create account", exact: true }).click();
+  await expect(page.getByText("Use at least 12 characters.")).toBeVisible();
+  await page.getByLabel("Email", { exact: true }).fill(email);
+  await page.getByLabel("Password", { exact: true }).fill(password);
+  await page.getByRole("button", { name: "Create account", exact: true }).click();
+  await expect(page.getByRole("heading", { name: "Connect Kipivo Mobile" })).toBeVisible();
+  const consent = page.locator('form[action="/api/mobile/authorize"]');
+  await expect(consent.getByRole("button", { name: "Open Kipivo Mobile" })).toBeVisible();
+  await expect(consent.locator('input[name="code_challenge"]')).toHaveValue(challenge);
+  await expect(consent.locator('input[name="state"]')).toHaveValue(state);
+
+  await page.context().clearCookies();
+  await page.goto("/device");
+  await page.getByRole("link", { name: "Sign in to Kipivo" }).click();
+  await page.getByLabel("Email", { exact: true }).fill(email);
+  await page.getByLabel("Password", { exact: true }).fill(password);
+  await page.getByRole("button", { name: "Sign in", exact: true }).click();
+  await expect(page.getByRole("button", { name: "Approve runner" })).toBeVisible();
+});

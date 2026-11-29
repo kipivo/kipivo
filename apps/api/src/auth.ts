@@ -1,7 +1,7 @@
 import { expo } from "@better-auth/expo";
 import { betterAuth } from "better-auth";
 import { drizzleAdapter } from "better-auth/adapters/drizzle";
-import { APIError, createAuthEndpoint, createAuthMiddleware } from "better-auth/api";
+import { APIError, createAuthEndpoint, createAuthMiddleware, isAPIError } from "better-auth/api";
 import { setSessionCookie } from "better-auth/cookies";
 import { bearer } from "better-auth/plugins/bearer";
 import {
@@ -14,8 +14,8 @@ import { z } from "zod";
 import { personalWorkspace } from "./access";
 import type { Db } from "./db";
 import * as schema from "./db/schema/auth";
-import { desktopExchange } from "./desktop-auth";
-import { audit, log } from "./observability";
+import { nativeExchange } from "./desktop-auth";
+import { audit, log, safeError } from "./observability";
 import { registerRunner } from "./runner-tokens";
 
 export const authPath = "/api/auth";
@@ -32,6 +32,18 @@ export interface AuthOptions {
 
 export function createAuth(db: Db, options: AuthOptions) {
   const devLogin = process.env.NODE_ENV !== "production" && options.devLogin === true;
+  const allowSignup = !["0", "false"].includes(
+    process.env.KIPIVO_ALLOW_SIGNUP?.trim().toLowerCase() ?? "",
+  );
+  const allowedEmails = new Set(
+    process.env.KIPIVO_ALLOWED_EMAILS?.split(",")
+      .map((email) => email.trim().toLowerCase())
+      .filter(Boolean),
+  );
+  const providers = createAuthEndpoint("/providers", { method: "GET" }, async (ctx) => {
+    ctx.setHeader("Cache-Control", "no-store");
+    return ctx.json({ github: !!options.github, emailPassword: true, allowSignup, devLogin });
+  });
   const requestSchemaFields = { runner_name: label };
   const grant: DeviceAuthorizationGrant = {
     requestSchemaFields,
@@ -126,11 +138,31 @@ export function createAuth(db: Db, options: AuthOptions) {
       level: "warn",
       log: (level) => log(level === "error" ? "error" : "warn", "auth_internal_event"),
     },
+    onAPIError: {
+      onError(error) {
+        if (!isAPIError(error) || error.statusCode >= 500)
+          log("error", "auth_request_failed", safeError(error));
+      },
+    },
     baseURL: options.baseUrl,
     basePath: authPath,
     secret: options.secret,
     database: drizzleAdapter(db, { provider: "pg", schema }),
     advanced: { database: { generateId: () => Bun.randomUUIDv7() } },
+    emailAndPassword: {
+      enabled: true,
+      minPasswordLength: 12,
+      requireEmailVerification: false,
+      disableSignUp: !allowSignup,
+    },
+    rateLimit: {
+      enabled: process.env.NODE_ENV !== "test",
+      storage: "memory",
+      customRules: {
+        "/sign-in/email": { window: 60, max: 10 },
+        "/sign-up/email": { window: 60, max: 5 },
+      },
+    },
     socialProviders: options.github ? { github: options.github } : {},
     databaseHooks: {
       session: {
@@ -158,6 +190,28 @@ export function createAuth(db: Db, options: AuthOptions) {
         hooks: {
           before: [
             {
+              matcher: (context) => context.path === "/sign-up/email",
+              handler: createAuthMiddleware(async (ctx) => {
+                if (!allowSignup)
+                  throw new APIError("FORBIDDEN", {
+                    code: "SIGNUP_DISABLED",
+                    message: "Email sign-up is disabled",
+                  });
+                if (
+                  allowedEmails.size &&
+                  !allowedEmails.has(
+                    String(ctx.body?.email ?? "")
+                      .trim()
+                      .toLowerCase(),
+                  )
+                )
+                  throw new APIError("FORBIDDEN", {
+                    code: "SIGNUP_EMAIL_NOT_ALLOWED",
+                    message: "This email is not allowed to sign up",
+                  });
+              }),
+            },
+            {
               matcher: (context) =>
                 context.path === "/sign-in/social" &&
                 context.headers?.get("expo-origin") === mobileOrigin,
@@ -176,7 +230,9 @@ export function createAuth(db: Db, options: AuthOptions) {
         endpoints: {
           deviceRunnerToken,
           devLogin: devLoginEndpoint,
-          desktopExchange: desktopExchange(db),
+          providers,
+          desktopExchange: nativeExchange(db, "desktop"),
+          mobileExchange: nativeExchange(db, "mobile"),
         },
       },
     ],
@@ -184,3 +240,18 @@ export function createAuth(db: Db, options: AuthOptions) {
 }
 
 export type Auth = ReturnType<typeof createAuth>;
+
+const auditedAuthPaths = new Map([
+  [`${authPath}/sign-in/email`, "email_login"],
+  [`${authPath}/sign-in/social`, "social_login_start"],
+  [`${authPath}/sign-up/email`, "email_signup"],
+  [`${authPath}/sign-out`, "logout"],
+]);
+
+export async function handleAuthRequest(auth: Auth, request: Request) {
+  const path = new URL(request.url).pathname.replace(/\/+$/, "");
+  const event = request.method === "POST" && auditedAuthPaths.get(path);
+  const response = await auth.handler(request);
+  if (event) audit(event, { status: response.status });
+  return response;
+}

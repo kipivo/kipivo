@@ -1,21 +1,20 @@
 import type { WorkbenchHost } from "@kipivo/blocks";
-import { useLocale } from "@kipivo/i18n";
-import {
-  publicCheckingSession,
-  publicGitHub,
-  publicSignInError,
-  publicUnreachable,
-  publicWorkspace,
-} from "@kipivo/i18n/messages";
-import { Button, Notice } from "@kipivo/ui";
 import { createContext, useContext, useEffect, useState, type ReactNode } from "react";
-import { Landing } from "./landing";
 
 type Session = "loading" | "signed-in" | "signed-out" | "error";
 const SessionContext = createContext<Session>("loading");
 export const useBrowserSession = () => useContext(SessionContext);
 
-async function authRequest(path: string, body?: object) {
+export class AuthRequestError extends Error {
+  constructor(
+    readonly code: string | undefined,
+    readonly status: number,
+  ) {
+    super("Authentication request failed");
+  }
+}
+
+export async function authRequest(path: string, body?: object) {
   const result = await fetch(`/api/auth/${path}`, {
     credentials: "same-origin",
     ...(body && {
@@ -24,7 +23,13 @@ async function authRequest(path: string, body?: object) {
       body: JSON.stringify(body),
     }),
   });
-  if (!result.ok) throw new Error("Authentication request failed");
+  if (!result.ok) {
+    const error = await result.json().catch(() => null);
+    throw new AuthRequestError(
+      typeof error?.code === "string" ? error.code : undefined,
+      result.status,
+    );
+  }
   return result.json();
 }
 
@@ -70,82 +75,4 @@ export function createBrowserHost(): WorkbenchHost {
       return () => document.removeEventListener("visibilitychange", onChange);
     },
   };
-}
-
-export function BrowserSignIn() {
-  const locale = useLocale();
-  const session = useBrowserSession();
-  const [action, setAction] = useState<"idle" | "pending" | "error">("idle");
-  const [username, setUsername] = useState("");
-
-  async function signIn(development: boolean) {
-    setAction("pending");
-    try {
-      if (development) {
-        await authRequest("dev-login", { username });
-        window.location.reload();
-        return;
-      }
-      const result = await authRequest("sign-in/social", {
-        provider: "github",
-        callbackURL: window.location.href,
-      });
-      const destination = new URL(result.url);
-      if (destination.origin !== "https://github.com") throw new Error("Invalid OAuth destination");
-      window.location.assign(destination);
-    } catch {
-      setAction("error");
-    }
-  }
-
-  return (
-    <Landing locale={locale}>
-      <h2 className="text-lg font-semibold">{publicWorkspace({}, { locale })}</h2>
-      {session === "loading" ? (
-        <Notice>{publicCheckingSession({}, { locale })}</Notice>
-      ) : session === "error" ? (
-        <Notice retry={() => window.location.reload()}>{publicUnreachable({}, { locale })}</Notice>
-      ) : (
-        <>
-          <Button
-            variant="primary"
-            disabled={action === "pending"}
-            onClick={() => void signIn(false)}
-          >
-            {publicGitHub({}, { locale })}
-          </Button>
-          {import.meta.env.DEV && import.meta.env.VITE_KIPIVO_DEV_LOGIN === "1" && (
-            <form
-              className="grid gap-2 border-t border-line pt-4"
-              onSubmit={(event) => {
-                event.preventDefault();
-                void signIn(true);
-              }}
-            >
-              <label className="text-sm font-medium" htmlFor="dev-username">
-                Development username
-              </label>
-              <input
-                className="h-control-md rounded-control border border-line px-3"
-                id="dev-username"
-                value={username}
-                onChange={(event) => setUsername(event.target.value)}
-                autoComplete="username"
-                required
-                maxLength={40}
-              />
-              <Button type="submit" disabled={action === "pending"}>
-                Dev Login
-              </Button>
-            </form>
-          )}
-          {action === "error" && (
-            <p role="alert" className="text-sm text-danger">
-              {publicSignInError({}, { locale })}
-            </p>
-          )}
-        </>
-      )}
-    </Landing>
-  );
 }

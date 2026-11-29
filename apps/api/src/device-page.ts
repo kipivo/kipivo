@@ -54,12 +54,15 @@ export function mountDevicePage(app: Hono, auth: Auth, options: AuthOptions) {
     if (!session)
       return c.html(
         page(
-          options.github
-            ? html` <form action="/device" method="post">
-                <input type="hidden" name="csrf" value="${csrf}" />
-                <button type="submit" name="action" value="sign-in">Sign in with GitHub</button>
-              </form>`
-            : html`<p>Sign in to Kipivo in this browser before connecting a runner.</p>`,
+          html`<p><a href="/sign-in?returnTo=device">Sign in to Kipivo</a> to connect a runner.</p>
+            ${
+              options.github
+                ? html`<form action="/device" method="post">
+                    <input type="hidden" name="csrf" value="${csrf}" />
+                    <button type="submit" name="action" value="sign-in">Sign in with GitHub</button>
+                  </form>`
+                : ""
+            }`,
         ),
       );
     return c.html(

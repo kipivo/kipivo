@@ -1,7 +1,8 @@
 import { useProjects, useRunners } from "@kipivo/client/react";
 import { useRouter } from "expo-router";
 import { useState } from "react";
-import { authClient } from "../auth";
+import { signOutSession } from "../auth";
+import { useMobileAuth } from "../auth-session";
 import { enablePush, unregisterPush } from "../notifications";
 import { AccountUsageSettings } from "../settings-usage";
 import { useSession } from "../session";
@@ -70,6 +71,7 @@ export default function Projects() {
 function Settings() {
   const t = useCopy();
   const { client } = useSession();
+  const { signedOut } = useMobileAuth();
   const [result, setResult] = useState<Awaited<ReturnType<typeof enablePush>> | "error">();
   const [busy, setBusy] = useState(false);
   const [signOutError, setSignOutError] = useState(false);
@@ -93,9 +95,13 @@ function Settings() {
     setBusy(true);
     setSignOutError(false);
     try {
-      await unregisterPush(client.rpc);
-      const result = await authClient.signOut();
-      if (result.error) setSignOutError(true);
+      // The push token requires a live session to unregister.
+      const pushRemoved = await unregisterPush(client.rpc).then(
+        () => true,
+        () => false,
+      );
+      const revoked = await signOutSession();
+      signedOut(!pushRemoved || !revoked);
     } catch {
       setSignOutError(true);
     } finally {

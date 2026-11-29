@@ -1,0 +1,226 @@
+import { useLocale } from "@kipivo/i18n";
+import * as m from "@kipivo/i18n/messages";
+import { Button, Notice } from "@kipivo/ui";
+import { useEffect, useState, type FormEvent } from "react";
+import { z } from "zod";
+import { authRequest, AuthRequestError, useBrowserSession } from "./auth";
+import { Landing } from "./landing";
+
+const providerConfig = z.object({
+  emailPassword: z.literal(true),
+  github: z.boolean(),
+  allowSignup: z.boolean(),
+  devLogin: z.boolean(),
+});
+const inputClass = "h-control-md rounded-control border border-line bg-canvas px-3";
+
+export function BrowserSignIn() {
+  const locale = useLocale();
+  const session = useBrowserSession();
+  return (
+    <Landing locale={locale}>
+      <h2 className="text-lg font-semibold">{m.publicWorkspace({}, { locale })}</h2>
+      {session === "loading" ? (
+        <Notice>{m.publicCheckingSession({}, { locale })}</Notice>
+      ) : session === "error" ? (
+        <Notice retry={() => window.location.reload()}>
+          {m.publicUnreachable({}, { locale })}
+        </Notice>
+      ) : (
+        <SignInOptions />
+      )}
+    </Landing>
+  );
+}
+
+function SignInOptions() {
+  const locale = useLocale();
+  const [providers, setProviders] = useState<z.infer<typeof providerConfig> | "error">();
+  const [register, setRegister] = useState(false);
+  const [pending, setPending] = useState(false);
+  const [showPassword, setShowPassword] = useState(false);
+  const [error, setError] = useState<ReturnType<typeof signInError>>();
+  useEffect(() => {
+    let active = true;
+    void authRequest("providers")
+      .then(providerConfig.parse)
+      .then(
+        (config) => {
+          if (active) setProviders(config);
+        },
+        () => {
+          if (active) setProviders("error");
+        },
+      );
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  async function submit(action: () => Promise<void>) {
+    setError(undefined);
+    setPending(true);
+    try {
+      await action();
+    } catch (cause) {
+      setError(() => signInError(cause));
+      setPending(false);
+    }
+  }
+
+  function email(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const form = new FormData(event.currentTarget);
+    const address = String(form.get("email") ?? "").trim();
+    const password = String(form.get("password") ?? "");
+    void submit(async () => {
+      await authRequest(register ? "sign-up/email" : "sign-in/email", {
+        email: address,
+        password,
+        ...(register && { name: address.split("@")[0] }),
+      });
+      window.location.reload();
+    });
+  }
+
+  if (!providers) return <Notice>{m.publicCheckingSession({}, { locale })}</Notice>;
+  if (providers === "error")
+    return (
+      <Notice retry={() => window.location.reload()}>{m.publicUnreachable({}, { locale })}</Notice>
+    );
+
+  return (
+    <>
+      <form className="grid gap-2" method="post" onSubmit={email} aria-busy={pending}>
+        <label className="text-sm font-medium" htmlFor="auth-email">
+          {m.publicEmail({}, { locale })}
+        </label>
+        <input
+          className={inputClass}
+          id="auth-email"
+          name="email"
+          type="email"
+          autoComplete="email"
+          spellCheck={false}
+          required
+        />
+        <div className="flex flex-wrap items-center justify-between gap-x-2">
+          <label className="text-sm font-medium" htmlFor="auth-password">
+            {m.publicPassword({}, { locale })}
+          </label>
+          <button
+            type="button"
+            className="text-sm underline underline-offset-4"
+            aria-controls="auth-password"
+            aria-pressed={showPassword}
+            onClick={() => setShowPassword((value) => !value)}
+          >
+            {m.publicShowPassword({}, { locale })}
+          </button>
+        </div>
+        <input
+          key={register ? "new" : "current"}
+          className={inputClass}
+          id="auth-password"
+          name="password"
+          type={showPassword ? "text" : "password"}
+          autoComplete={register ? "new-password" : "current-password"}
+          minLength={register ? 12 : undefined}
+          aria-describedby={register ? "auth-password-hint" : undefined}
+          required
+        />
+        {register && (
+          <p id="auth-password-hint" className="text-sm text-muted-foreground">
+            {m.publicPasswordLength({}, { locale })}
+          </p>
+        )}
+        <Button type="submit" variant="primary" disabled={pending}>
+          {register ? m.publicCreateAccount({}, { locale }) : m.publicEmailSignIn({}, { locale })}
+        </Button>
+      </form>
+      {error && (
+        <p role="alert" className="text-sm text-danger">
+          {error({}, { locale })}
+        </p>
+      )}
+      {providers.allowSignup && (
+        <Button
+          disabled={pending}
+          onClick={() => {
+            setError(undefined);
+            setShowPassword(false);
+            setRegister(!register);
+          }}
+        >
+          {register
+            ? m.publicUseExistingAccount({}, { locale })
+            : m.publicCreateAccount({}, { locale })}
+        </Button>
+      )}
+      {providers.github && (
+        <Button
+          disabled={pending}
+          onClick={() =>
+            void submit(async () => {
+              const result = await authRequest("sign-in/social", {
+                provider: "github",
+                callbackURL: window.location.href,
+              });
+              const destination = new URL(result.url);
+              if (destination.origin !== "https://github.com")
+                throw new Error("Invalid OAuth destination");
+              window.location.assign(destination);
+            })
+          }
+        >
+          {m.publicGitHub({}, { locale })}
+        </Button>
+      )}
+      {providers.devLogin && (
+        <form
+          className="grid gap-2 border-t border-line pt-4"
+          method="post"
+          onSubmit={(event) => {
+            event.preventDefault();
+            const username = new FormData(event.currentTarget).get("username");
+            void submit(async () => {
+              await authRequest("dev-login", { username });
+              window.location.reload();
+            });
+          }}
+        >
+          <label className="text-sm font-medium" htmlFor="dev-username">
+            Development username
+          </label>
+          <input
+            className={inputClass}
+            id="dev-username"
+            name="username"
+            autoComplete="username"
+            required
+            maxLength={32}
+          />
+          <Button type="submit" disabled={pending}>
+            Dev Login
+          </Button>
+        </form>
+      )}
+    </>
+  );
+}
+
+function signInError(error: unknown) {
+  if (error instanceof AuthRequestError) {
+    if (error.status === 429) return m.publicAuthRateLimited;
+    if (error.code === "PASSWORD_TOO_SHORT") return m.publicPasswordLength;
+    if (error.code === "SIGNUP_DISABLED") return m.publicSignupDisabled;
+    if (error.code === "SIGNUP_EMAIL_NOT_ALLOWED") return m.publicSignupEmailNotAllowed;
+    if (error.code === "INVALID_EMAIL_OR_PASSWORD") return m.publicInvalidCredentials;
+    if (
+      error.code === "USER_ALREADY_EXISTS" ||
+      error.code === "USER_ALREADY_EXISTS_USE_ANOTHER_EMAIL"
+    )
+      return m.publicAccountExists;
+  }
+  return m.publicSignInError;
+}

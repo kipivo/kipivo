@@ -51,8 +51,11 @@ export async function enablePush(rpc: KipivoRpc) {
 
 export async function unregisterPush(rpc: KipivoRpc) {
   const token = await SecureStore.getItemAsync(tokenKey);
-  if (token) await rpc.pushTokens.unregister({ token });
-  await SecureStore.deleteItemAsync(tokenKey);
+  try {
+    if (token) await rpc.pushTokens.unregister({ token });
+  } finally {
+    await SecureStore.deleteItemAsync(tokenKey);
+  }
 }
 
 export function usePushNavigation(open: (destination: PushDestination) => void) {
