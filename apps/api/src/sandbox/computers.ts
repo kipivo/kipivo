@@ -2,7 +2,7 @@ import { log } from "../observability";
 import { ORPCError } from "@orpc/server";
 import { and, asc, eq, inArray, isNull, lte, sql } from "drizzle-orm";
 import { ownedWorkspace } from "../access";
-import { ownedBot } from "../bots";
+import { ownedBot } from "../bots/bots";
 import type { Db, Tx } from "../db";
 import {
   bindings,

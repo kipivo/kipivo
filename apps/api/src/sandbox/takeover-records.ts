@@ -2,7 +2,7 @@ import { takeoverReason } from "@kipivo/protocol";
 import type { z } from "zod";
 import { ORPCError } from "@orpc/server";
 import { and, eq, isNull, or, sql } from "drizzle-orm";
-import { addBotMessage } from "../bots";
+import { addBotMessage } from "../bots/bots";
 import type { Tx } from "../db";
 import {
   approvals,

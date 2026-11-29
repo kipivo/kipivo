@@ -37,9 +37,9 @@
 
 ### 执行清单
 
-1. **构建并安装真机 Dev Build**（按 [apps/mobile/README.md](../apps/mobile/README.md)）
+1. **构建并安装真机 Build（优先保证 Android）**（按 [apps/mobile/README.md](../apps/mobile/README.md)）
    - 在 `apps/mobile` 设置 `EXPO_PUBLIC_API_URL=<public-origin>`。
-   - 执行 `npx eas-cli init`，配置 iOS APNs（Apple Developer）与 Android FCM v1（`google-services.json`），打出 development build 安装到真机。
+   - 执行 `npx eas-cli init`，优先配置 Android Firebase FCM v1（`google-services.json`）并打出 `development` 或独立 `preview` APK 安装到安卓真机；iOS 真机与 APNs 后续跟进。
 2. **真机 6 项必过验收**
    - **统一 Web PKCE 登录与登出**：点击登录跳系统浏览器用邮箱密码登录 → 自动回跳 `kipivo-mobile://auth/callback` 进首页；登出后会话撤销且本地 SecureStore 与推送 token 清理干净。
    - **移动端新建 Bot 与附件派活**：手机新建 Bot（一步选默认项目、执行器与首选本机 Runner），通过相册/拍照/文件选择器上传附件发起任务。

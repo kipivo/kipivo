@@ -1,4 +1,4 @@
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Page, type Request } from "@playwright/test";
 import { execFileSync } from "node:child_process";
 import { rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
@@ -48,6 +48,17 @@ test("dev login shows an online runner and its bound project", async ({ page }) 
   await expect(runner.getByText("Executors", { exact: true })).toBeVisible();
   await expect(runner.getByText("mock", { exact: true })).toBeVisible();
   await expect(runner.getByRole("link", { name: "golden-repo", exact: true })).toBeVisible();
+
+  let sessionRequests = 0;
+  const trackSession = (request: Request) => {
+    if (new URL(request.url()).pathname === "/api/auth/get-session") sessionRequests++;
+  };
+  page.on("request", trackSession);
+  await page.goto("/sign-in");
+  await expect(page).toHaveURL(/\/$/);
+  await expect(page.getByRole("heading", { name: "Workspaces" })).toBeVisible();
+  page.off("request", trackSession);
+  expect(sessionRequests).toBe(1);
 
   await page.goto("/workspaces/not-a-uuid/runners");
   await expect(page.getByText("Page not found.", { exact: true })).toBeVisible();
@@ -333,12 +344,27 @@ test("public language routes render indexable metadata independent of the saved 
   expect(source).toContain('<html lang="zh">');
   expect(source).toContain('rel="canonical" href="/zh/docs"');
   expect(source).toContain('hrefLang="en" href="/en/docs"');
+  const sessionRequests: string[] = [];
+  page.on("request", (request) => {
+    if (new URL(request.url()).pathname === "/api/auth/get-session") {
+      sessionRequests.push(new URL(page.url()).pathname);
+    }
+  });
+  for (const [path, lang] of [
+    ["/en", "en"],
+    ["/zh", "zh"],
+  ]) {
+    await page.goto(path, { waitUntil: "networkidle" });
+    await expect(page.locator("html")).toHaveAttribute("lang", lang);
+  }
   await page.goto("/zh/docs");
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("快速开始");
   await page.screenshot({ path: test.info().outputPath("public-docs-zh.png") });
   await page.getByRole("link", { name: "English" }).click();
   await expect(page).toHaveURL(/\/en\/docs$/);
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("Getting started");
+  await page.waitForLoadState("networkidle");
+  expect(sessionRequests).toEqual([]);
   expect((await request.get("/fr/docs")).status()).toBe(404);
 });
 

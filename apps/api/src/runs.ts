@@ -6,7 +6,7 @@ import { queueChannelApproval } from "./channels/outbox";
 import type { Db, Tx } from "./db";
 import { approvals, artifacts, messages, runs } from "./db/schema";
 import type { NotifyRun, PushRun } from "./push";
-import { persistRoutineReport, routineReportNotice } from "./routine-report";
+import { persistRoutineReport, routineReportNotice } from "./routines/routine-report";
 import { lockComputer } from "./sandbox/computers";
 import { closeRunTakeovers } from "./sandbox/takeover-records";
 

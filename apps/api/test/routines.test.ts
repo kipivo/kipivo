@@ -3,12 +3,12 @@ import { routineReportPushData } from "@kipivo/protocol";
 import { RedisClient } from "bun";
 import { eq, sql } from "drizzle-orm";
 import { messages, routines, runs, tasks } from "../src/db/schema";
-import { nextRoutineOccurrence, planRoutine } from "../src/routine-schedule";
+import { nextRoutineOccurrence, planRoutine } from "../src/routines/routine-schedule";
 import {
   dispatchDueRoutines,
   routineLeaseKey,
   runRoutineSchedulerPass,
-} from "../src/routine-scheduler";
+} from "../src/routines/routine-scheduler";
 import { FixtureRunner, harness, scenario, waitFor } from "./harness";
 
 type Actor = Awaited<ReturnType<typeof scenario>>;

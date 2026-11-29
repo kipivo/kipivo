@@ -33,18 +33,29 @@ export async function authRequest(path: string, body?: object) {
   return result.json();
 }
 
+// Keep the session check scoped to the browser document across auth and workbench navigation.
+let currentSession: Session = "loading";
+let sessionRequest: Promise<Session> | undefined;
+
+function loadBrowserSession() {
+  return (sessionRequest ??= authRequest("get-session")
+    .then<Session, Session>(
+      (result) => (result?.user ? "signed-in" : "signed-out"),
+      () => "error",
+    )
+    .then((session) => {
+      currentSession = session;
+      return session;
+    }));
+}
+
 export function BrowserSessionProvider({ children }: { children: ReactNode }) {
-  const [session, setSession] = useState<Session>("loading");
+  const [session, setSession] = useState(() => currentSession);
   useEffect(() => {
     let active = true;
-    void authRequest("get-session").then(
-      (result) => {
-        if (active) setSession(result?.user ? "signed-in" : "signed-out");
-      },
-      () => {
-        if (active) setSession("error");
-      },
-    );
+    void loadBrowserSession().then((value) => {
+      if (active) setSession(value);
+    });
     return () => {
       active = false;
     };

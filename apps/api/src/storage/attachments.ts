@@ -3,7 +3,7 @@ import { ORPCError } from "@orpc/server";
 import { and, eq, gt, inArray, isNull, or, sql } from "drizzle-orm";
 import type { Db, Tx } from "../db";
 import { files, projects, runnerTokens, runs, tasks } from "../db/schema";
-import { authenticateRunner } from "../runner-tokens";
+import { authenticateRunner } from "../runners/runner-tokens";
 
 const validUntil = () => or(isNull(files.expiresAt), gt(files.expiresAt, new Date()));
 

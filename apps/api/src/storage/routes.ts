@@ -4,7 +4,7 @@ import { file } from "bun";
 import { and, eq, gt, isNull, or } from "drizzle-orm";
 import type { Hono } from "hono";
 import { ownedWorkspace } from "../access";
-import type { Auth } from "../auth";
+import type { Auth } from "../auth/auth";
 import type { Db } from "../db";
 import { files, workspaces } from "../db/schema";
 import { authenticateUser } from "../rpc";

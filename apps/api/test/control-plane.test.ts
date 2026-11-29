@@ -3,7 +3,7 @@ import { canTransition, maxArtifactBytes, runStatus, runEvent } from "@kipivo/pr
 import fixtures from "@kipivo/protocol/fixtures/ws-messages.json";
 import { eq, sql } from "drizzle-orm";
 import { runnerTokens } from "../src/db/schema";
-import { truncateArtifact } from "../src/runner-messages";
+import { truncateArtifact } from "../src/runners/runner-messages";
 import { transitionRun } from "../src/runs";
 import { FixtureRunner, harness, login, post, rpc, scenario, testOrigin } from "./harness";
 

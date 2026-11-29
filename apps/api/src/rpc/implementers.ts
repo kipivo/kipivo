@@ -1,6 +1,6 @@
 import { contract } from "@kipivo/protocol";
 import { implement, ORPCError } from "@orpc/server";
-import type { Auth } from "../auth";
+import type { Auth } from "../auth/auth";
 
 export async function authenticateUser(auth: Auth, headers: Headers) {
   const session = await auth.api.getSession({ headers });

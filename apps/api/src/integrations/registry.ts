@@ -1,8 +1,8 @@
 import type { RpcInput } from "@kipivo/protocol";
 import { ORPCError } from "@orpc/server";
 import { and, eq, exists, or, inArray, asc } from "drizzle-orm";
-import { lockApprovalPolicy } from "../approval-rules";
-import { ownedBot } from "../bots";
+import { lockApprovalPolicy } from "../bots/approval-rules";
+import { ownedBot } from "../bots/bots";
 import { ownedWorkspace } from "../access";
 import type { Db, Tx } from "../db";
 import {

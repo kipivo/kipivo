@@ -7,11 +7,6 @@ export function parsePublicParams({ lang }: { lang: string }) {
   return { lang };
 }
 
-export function publicLocale(pathname: string) {
-  const match = /^\/(en|zh)(?:\/docs)?\/?$/.exec(pathname);
-  return isLocale(match?.[1]) ? match[1] : undefined;
-}
-
 const pathFor = (locale: Locale, docs = false) => `/${locale}${docs ? "/docs" : ""}`;
 export function publicHead(locale: Locale, docs: boolean) {
   const title = docs ? m.publicDocsTitle({}, { locale }) : m.publicHeadline({}, { locale });

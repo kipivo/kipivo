@@ -34,7 +34,7 @@ flowchart TD
 
 `i18n` 使用 Paraglide 从英中 JSON 生成消息函数，Turbo 在三端构建和检查前编译。各宿主通过独立的 `LocaleProvider` 决定语言，消息显式接收 locale。Web 从当前请求的 Cookie 和 `Accept-Language` 初始化，Desktop 由宿主持久化，Mobile 默认跟随系统语言。
 
-Web 的公开文档壳与登录页使用 `ui` 展示组件。根路径先解析浏览器会话，已登录时才动态加载工作台实现，避免访客下载工作台交互代码和 RPC 客户端。
+Web 和 Desktop 通过 `ui` 复用文档壳的跳转链接、未找到提示和语言页脚。Web 的 `(auth)` 与 `(workbench)` 布局挂载浏览器会话和语言偏好控件。`(marketing)` 与 `(docs)` 使用路由参数选择语言，无需加载会话。根路径先解析浏览器会话，已登录时才动态加载工作台实现，避免访客下载工作台交互代码和 RPC 客户端。
 
 ## 数据模型
 
@@ -173,6 +173,6 @@ Desktop 登录页允许配置自托管控制面 origin。保存后重启应用�
 
 ### 自托管与桌面分发
 
-生产部署由 Caddy 提供同源 HTTPS，控制面使用独立迁移服务，数据库、Redis 和附件目录保留在私有容器网络与持久卷内。`/healthz` 检查网络依赖，`/readyz` 额外检查当前运行所需的业务表结构。请求与关键安全操作以 JSON 输出，按请求、工作区和 Run 的 ID 关联。
+生产部署由 Caddy 提供同源 HTTPS。Web 使用 Nitro 的 Bun preset 打包 TanStack Start SSR 和静态资源，直接从 `.output` 启动。控制面使用原生 `Bun.serve` 承载 API、SSE 和 Runner WebSocket，并通过独立迁移服务管理数据库。数据库、Redis 和附件目录保留在私有容器网络与持久卷内。公网 `/healthz` 检查控制面的网络依赖，`/readyz` 额外检查当前运行所需的业务表结构。Railway 网关用独立的 `/gateway-healthz` 探活，Web 服务在私网通过自身的 `/healthz` 探活。请求与关键安全操作以 JSON 输出，按请求、工作区和 Run 的 ID 关联。
 
 Desktop 发布工作流将安装包上传到公开分发仓库的草稿 Release。客户端只接受 HTTPS 更新并用编译时公钥验证软件包。Windows 客户端连接远程 Runner，内嵌 Runner 保留 Unix 的文件权限和进程组隔离。三端本机控制面配置和部署步骤见 `infra/selfhost/README.md`。

@@ -11,7 +11,7 @@ import { ORPCError } from "@orpc/server";
 import { z } from "zod";
 import type { Db } from "../db";
 import type { PushApproval } from "../push";
-import { authenticateRunner } from "../runner-tokens";
+import { authenticateRunner } from "../runners/runner-tokens";
 import { callTakeoverBroker, type TakeoverBrowser } from "./takeover-broker";
 import {
   openRunTakeover,

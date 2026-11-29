@@ -17,7 +17,7 @@ import {
   workspaces,
 } from "../db/schema";
 import type { Realtime } from "../realtime";
-import type { RunnerGateway } from "../runner-gateway";
+import type { RunnerGateway } from "../runners/runner-gateway";
 
 const terminalStates = runStatus.options.filter(isTerminal);
 export type Bot = typeof bots.$inferSelect;

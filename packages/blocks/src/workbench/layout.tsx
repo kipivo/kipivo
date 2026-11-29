@@ -1,4 +1,5 @@
 import { useRealtime } from "@kipivo/client/react";
+import { workbenchSignOut, workbenchSignOutFailed, workspacesTitle } from "@kipivo/i18n/messages";
 import { Button } from "@kipivo/ui";
 import { useQuery } from "@tanstack/react-query";
 import { useState, type ReactNode } from "react";
@@ -21,6 +22,7 @@ export function WorkbenchHeader() {
     navigation: { Link },
   } = useWorkbench();
   const { signOut } = useHost();
+  const { locale } = useMessages();
   const [action, setAction] = useState<"idle" | "pending" | "error">("idle");
   return (
     <header className="border-b border-line bg-panel">
@@ -31,7 +33,7 @@ export function WorkbenchHeader() {
         <div className="flex items-center gap-3">
           {action === "error" && (
             <span role="alert" className="text-sm text-danger">
-              Sign-out failed.
+              {workbenchSignOutFailed({}, { locale })}
             </span>
           )}
           {signOut && (
@@ -49,7 +51,7 @@ export function WorkbenchHeader() {
                   );
               }}
             >
-              Sign out
+              {workbenchSignOut({}, { locale })}
             </Button>
           )}
         </div>
@@ -63,10 +65,11 @@ export function WorkspaceIndex() {
     client,
     navigation: { Link },
   } = useWorkbench();
+  const { locale } = useMessages();
   const workspaces = useQuery(client.queries.workspaces());
   return (
     <section className="grid gap-5">
-      <Title>Workspaces</Title>
+      <Title>{workspacesTitle({}, { locale })}</Title>
       {workspaces.isPending ? (
         <Notice>Loading workspaces…</Notice>
       ) : workspaces.isError ? (

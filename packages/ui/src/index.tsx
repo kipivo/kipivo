@@ -13,3 +13,4 @@ export * from "./components/popover";
 export * from "./components/dropdown-menu";
 export { Command, type CommandGroup, type CommandItem } from "./components/command";
 export { ToastProvider, useToast } from "./components/toast";
+export { LanguageFooter, NotFoundNotice, SkipLink } from "./components/shell";

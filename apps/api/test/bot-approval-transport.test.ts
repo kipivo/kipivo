@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 import { eq } from "drizzle-orm";
-import { dispatchBotMessage } from "../src/bots";
+import { dispatchBotMessage } from "../src/bots/bots";
 import { approvals } from "../src/db/schema";
 import { FixtureRunner, harness, rpc, scenario, waitFor } from "./harness";
 

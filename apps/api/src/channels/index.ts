@@ -1,7 +1,7 @@
 import { ORPCError } from "@orpc/server";
 import { and, eq } from "drizzle-orm";
-import { decideApproval } from "../bot-approvals";
-import { dispatchBotMessage, type BotServices } from "../bots";
+import { decideApproval } from "../bots/bot-approvals";
+import { dispatchBotMessage, type BotServices } from "../bots/bots";
 import type { Db, Tx } from "../db";
 import { approvals } from "../db/schema";
 import {

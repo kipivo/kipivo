@@ -1,11 +1,11 @@
 import { ORPCError } from "@orpc/server";
 import { and, asc, eq, isNull } from "drizzle-orm";
 import { ownedProject, ownedRunner, ownedWorkspace, personalWorkspace } from "../access";
-import type { BotServices } from "../bots";
+import type { BotServices } from "../bots/bots";
 import { bindings, projects, runners, runnerTokens, workspaces } from "../db/schema";
 import { findOrCreateProjectByRepo } from "../projects";
 import { audit } from "../observability";
-import { authenticateRunner, registerRunner } from "../runner-tokens";
+import { authenticateRunner, registerRunner } from "../runners/runner-tokens";
 import type { Implementers } from "./implementers";
 
 export function inventoryRoutes(

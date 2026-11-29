@@ -12,7 +12,7 @@ import { createORPCClient } from "@orpc/client";
 import { RPCLink } from "@orpc/client/fetch";
 import type { ContractRouterClient } from "@orpc/contract";
 import { createControlPlane } from "../src/app";
-import type { AuthOptions } from "../src/auth";
+import type { AuthOptions } from "../src/auth/auth";
 import { connectDb, localDatabaseUrl } from "../src/db";
 import { migrateDb } from "../src/db/migrate";
 import { defaultRedisUrl } from "../src/realtime";

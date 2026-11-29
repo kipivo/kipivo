@@ -1,6 +1,6 @@
 import { ORPCError } from "@orpc/server";
 import { ownedWorkspace } from "../access";
-import { ownedBot, type BotServices } from "../bots";
+import { ownedBot, type BotServices } from "../bots/bots";
 import type { ComputerService } from "../sandbox/computers";
 import type { TakeoverService } from "../sandbox/takeover";
 import type { ProtectedApi } from "./implementers";

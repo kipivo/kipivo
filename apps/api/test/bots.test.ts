@@ -1,7 +1,7 @@
 import { expect, test } from "bun:test";
 import fixtures from "@kipivo/protocol/fixtures/ws-messages.json";
 import { eq } from "drizzle-orm";
-import { dispatchBotMessage } from "../src/bots";
+import { dispatchBotMessage } from "../src/bots/bots";
 import { approvals, tasks } from "../src/db/schema";
 import { FixtureRunner, harness, login, rpc, scenario, waitFor } from "./harness";
 

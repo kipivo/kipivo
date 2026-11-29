@@ -7,7 +7,7 @@ import {
   maintenanceLeaseKey,
   runnerLeaseDeadlinesKey,
   runnerOnlineKey,
-} from "../src/runner-leases";
+} from "../src/runners/runner-leases";
 import { FixtureRunner, harness, rpc, scenario, waitFor } from "./harness";
 
 const legacyCapabilities = { executors: ["mock"], max_concurrency: 1 };

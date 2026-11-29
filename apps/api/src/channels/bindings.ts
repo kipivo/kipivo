@@ -1,7 +1,7 @@
 import { randomBytes } from "node:crypto";
 import { ORPCError } from "@orpc/server";
 import { and, asc, eq, gt, inArray, isNull, lte } from "drizzle-orm";
-import { ownedBot } from "../bots";
+import { ownedBot } from "../bots/bots";
 import type { Db, Tx } from "../db";
 import {
   bots,

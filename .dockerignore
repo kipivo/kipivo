@@ -3,6 +3,7 @@
 **/.turbo
 **/target
 **/dist
+apps/web/.output
 **/.expo
 **/test-results
 **/playwright-report

@@ -1,6 +1,7 @@
 node_modules/
 .turbo/
 dist/
+/apps/web/.output/
 target/
 .env
 .env.local

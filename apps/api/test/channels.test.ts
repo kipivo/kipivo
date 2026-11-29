@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { and, eq } from "drizzle-orm";
-import { decideApproval, expireDueApprovals, openMergeApproval } from "../src/bot-approvals";
+import { decideApproval, expireDueApprovals, openMergeApproval } from "../src/bots/bot-approvals";
 import { createChannelGateway } from "../src/channels";
 import { user } from "../src/db/schema/auth";
 import {
@@ -18,7 +18,7 @@ import {
   tasks,
   workspaces,
 } from "../src/db/schema";
-import { recordRunnerMessage } from "../src/runner-messages";
+import { recordRunnerMessage } from "../src/runners/runner-messages";
 import { harness, login } from "./harness";
 
 const secret = "fixture-webhook-secret";

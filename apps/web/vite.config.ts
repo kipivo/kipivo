@@ -2,11 +2,38 @@ import { paraglide } from "@kipivo/i18n/vite";
 import tailwind from "@tailwindcss/vite";
 import { tanstackStart } from "@tanstack/react-start/plugin/vite";
 import react from "@vitejs/plugin-react";
+import { nitro } from "nitro/vite";
 import { defineConfig, type Plugin } from "vite";
 
+const noStore = { headers: { "cache-control": "no-store" } };
+
 export default defineConfig(({ command }) => ({
-  plugins: [paraglide(), tailwind(), tanstackStart(), react(), verifyPublicBundle()],
-  ...(command === "build" ? { ssr: { noExternal: true as const } } : {}),
+  plugins: [
+    paraglide(),
+    tailwind(),
+    tanstackStart(),
+    // Keep Vite in charge of proxying to the control plane during development.
+    command === "build" &&
+      nitro({
+        preset: "bun",
+        serverEntry: "./src/nitro-server.ts",
+        handlers: [{ route: "/healthz", method: "GET", handler: "./src/health.ts" }],
+        routeRules: {
+          "/assets/**": {
+            headers: {
+              "cache-control": "public, max-age=31536000, immutable",
+              "x-content-type-options": "nosniff",
+            },
+          },
+          "/sign-in": noStore,
+          "/desktop-sign-in": noStore,
+          "/mobile-sign-in": noStore,
+          "/healthz": noStore,
+        },
+      }),
+    react(),
+    verifyPublicBundle(),
+  ],
   server: {
     host: "127.0.0.1",
     port: 5173,

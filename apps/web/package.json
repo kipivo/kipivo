@@ -4,7 +4,9 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
-    "build": "vite build && bun verify-build.ts",
+    "build": "vite build",
+    "test": "bun test",
+    "start": "bun ./.output/server/index.mjs",
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
@@ -23,6 +25,7 @@
     "@types/react": "19.3.3",
     "@types/react-dom": "^19.2.0",
     "@vitejs/plugin-react": "catalog:",
+    "nitro": "3.0.261103-rc",
     "tailwindcss": "4.3.5",
     "typescript": "catalog:",
     "vite": "catalog:"

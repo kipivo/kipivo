@@ -1,0 +1,29 @@
+import type { BotRuntime } from "../agent";
+import type { AuthOptions } from "../auth/auth";
+import type { TelegramOptions } from "../channels/telegram";
+import type { Db } from "../db";
+import type { integrationRegistry } from "../integrations/registry";
+import type { LogSink } from "../observability";
+import type { createRunPush } from "../push";
+import type { ComputerServiceOptions } from "../sandbox/computers";
+import type { StorageOptions } from "../storage/routes";
+
+export interface ServerOptions {
+  log?: LogSink;
+  db: Db;
+  redisUrl: string;
+  auth: AuthOptions;
+  storage?: StorageOptions;
+  push?: Parameters<typeof createRunPush>[1];
+  telegram?: TelegramOptions;
+  botRuntime?: BotRuntime;
+  settingsSecret?: string;
+  mcpExecute?: ReturnType<typeof integrationRegistry>["call"];
+  sandbox?: Omit<ComputerServiceOptions, "onRunnerReady" | "onError"> & { maintenanceMs?: number };
+  routineIntervalMs?: number;
+  hostname?: string;
+  port?: number;
+  lostGraceMs?: number;
+  sweepMs?: number;
+  dispatchTimeoutMs?: number;
+}

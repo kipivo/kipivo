@@ -1,26 +1,42 @@
 {
 	auto_https off
 	admin off
+	persist_config off
 }
 
 :{$PORT:8080} {
 	encode zstd gzip
 	header {
-		X-Content-Type-Options nosniff
+		>X-Content-Type-Options nosniff
 		Referrer-Policy same-origin
 		X-Frame-Options DENY
+	}
+	@https header X-Forwarded-Proto https
+	header @https ?Strict-Transport-Security "max-age=86400"
+	@gatewayHealth path /gateway-healthz
+	handle @gatewayHealth {
+		respond "ok" 200
+	}
+	@internal path /internal /internal/*
+	handle @internal {
+		respond 404
 	}
 	@sse path /sse
 	handle @sse {
 		reverse_proxy {$API_UPSTREAM:api.railway.internal:3000} {
+			header_up X-Forwarded-Proto https
 			flush_interval -1
 		}
 	}
 	@control path /api/* /rpc/* /device /channels/* /ws/runner /healthz /readyz
 	handle @control {
-		reverse_proxy {$API_UPSTREAM:api.railway.internal:3000}
+		reverse_proxy {$API_UPSTREAM:api.railway.internal:3000} {
+			header_up X-Forwarded-Proto https
+		}
 	}
 	handle {
-		reverse_proxy {$WEB_UPSTREAM:web.railway.internal:3001}
+		reverse_proxy {$WEB_UPSTREAM:web.railway.internal:3001} {
+			header_up X-Forwarded-Proto https
+		}
 	}
 }

@@ -8,10 +8,10 @@ import {
 import { Button, Input } from "@kipivo/ui";
 import { useQueryClient } from "@tanstack/react-query";
 import { useEffect, useId, useRef, useState, type RefObject } from "react";
-import { SettingsTime } from "./bot-settings/shared";
+import { SettingsTime } from "./bots/bot-settings/shared";
 import { useMessages } from "./shared";
 import { useWorkbench } from "./workbench";
-import type { Approval } from "./bot-approval-card";
+import type { Approval } from "./bots/bot-approval-card";
 
 const wheelStep = 480;
 const scrolls = [

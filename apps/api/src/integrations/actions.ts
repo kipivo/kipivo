@@ -1,7 +1,7 @@
 import { mcpCall } from "@kipivo/protocol";
 import { and, eq, isNull, sql } from "drizzle-orm";
-import { lockApprovalPolicy, matchApprovalRule } from "../approval-rules";
-import { addBotMessage, type BotServices } from "../bots";
+import { lockApprovalPolicy, matchApprovalRule } from "../bots/approval-rules";
+import { addBotMessage, type BotServices } from "../bots/bots";
 import type { Tx } from "../db";
 import {
   approvals,

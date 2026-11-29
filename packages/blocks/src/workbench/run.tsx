@@ -1,7 +1,7 @@
 import { keys, useRealtime } from "@kipivo/client/react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { AgentTimeline } from "../agent-timeline";
-import { DiffReviewPane } from "../diff-review-pane";
+import { AgentTimeline } from "../timeline/agent-timeline";
+import { DiffReviewPane } from "../review/diff-review-pane";
 import { Notice } from "../notice";
 import { workbenchPaths } from "../workbench-paths";
 import { useWorkbench } from "./context";

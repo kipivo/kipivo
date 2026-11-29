@@ -1,0 +1,177 @@
+import { type ServerMessage } from "@kipivo/protocol";
+import { and, asc, eq, inArray, isNotNull, isNull, or, sql } from "drizzle-orm";
+import type { Db } from "../db";
+import { bindings, projects, runners, runs, sandboxComputers, tasks } from "../db/schema";
+import { lockRunner, tokenActive } from "./runner-messages";
+import { transitionRun } from "../runs";
+
+type RunnerCommand = Extract<ServerMessage, { type: "run.start" | "run.cancel" | "run.merge" }>;
+
+type DispatchState = {
+  status: typeof runs.$inferSelect.status;
+  headSha: string | null;
+  deadline: Date | null;
+};
+
+export function commandStillPending(command: RunnerCommand, run?: DispatchState) {
+  if (!run) return false;
+  if (command.type === "run.start")
+    return run.status === "dispatching" && !!run.deadline && run.deadline.getTime() > Date.now();
+  if (command.type === "run.cancel") return run.status === "cancelling";
+  return run.status === "merging" && run.headSha === command.head_sha;
+}
+
+const occupied = ["dispatching", "running"] as const;
+const occupancy = (runnerId: string) =>
+  and(eq(runs.runnerId, runnerId), inArray(runs.status, occupied));
+
+export function eligibleRunners(db: Db, projectId: string, executor: string) {
+  return db
+    .select({ id: runners.id })
+    .from(bindings)
+    .innerJoin(runners, eq(runners.id, bindings.runnerId))
+    .where(
+      and(
+        eq(bindings.projectId, projectId),
+        eq(runners.kind, "local"),
+        isNotNull(runners.connectionId),
+        sql`${runners.capabilities}->'executors' ? ${executor}`,
+      ),
+    );
+}
+
+export async function nextCommands(
+  db: Db,
+  runnerId: string,
+  connectionId: string,
+  now: Date,
+  dispatchTimeoutMs: number,
+) {
+  return db.transaction(async (tx) => {
+    const runner = await lockRunner(tx, runnerId);
+    if (
+      runner?.connectionId !== connectionId ||
+      !runner.capabilities ||
+      !(await tokenActive(tx, runner.id))
+    )
+      return;
+    const changed = new Set<string>();
+    const commands: RunnerCommand[] = [];
+
+    const pending = await tx
+      .select({
+        run: runs,
+        task: tasks,
+        project: projects,
+        parentHead: sql<string | null>`(
+      select parent.head_sha from runs as parent where parent.id = ${runs.parentRunId}
+    )`,
+      })
+      .from(runs)
+      .innerJoin(tasks, eq(tasks.id, runs.taskId))
+      .innerJoin(projects, eq(projects.id, tasks.projectId))
+      .where(
+        and(
+          eq(runs.runnerId, runner.id),
+          inArray(runs.status, ["dispatching", "cancelling", "merging"]),
+        ),
+      )
+      .orderBy(asc(runs.createdAt), asc(runs.id))
+      .for("update", { of: runs });
+    for (const row of pending) {
+      if (
+        row.run.status === "dispatching" &&
+        (!row.task.fileIds.length || runner.capabilities.attachment_pull)
+      )
+        commands.push(startMessage(row));
+      if (row.run.status === "cancelling")
+        commands.push({ type: "run.cancel", run_id: row.run.id });
+      if (row.run.status === "merging" && row.run.headSha)
+        commands.push({ type: "run.merge", run_id: row.run.id, head_sha: row.run.headSha });
+    }
+
+    const [rowCount] = await tx
+      .select({ count: sql<number>`count(*)::int` })
+      .from(runs)
+      .where(occupancy(runner.id));
+    const free = runner.capabilities.max_concurrency - (rowCount?.count ?? 0);
+    if (free > 0 && runner.capabilities.executors.length > 0) {
+      const queue = await tx
+        .select({
+          run: runs,
+          task: tasks,
+          project: projects,
+          parentHead: sql<string | null>`(
+        select parent.head_sha from runs as parent where parent.id = ${runs.parentRunId}
+      )`,
+        })
+        .from(runs)
+        .innerJoin(tasks, eq(tasks.id, runs.taskId))
+        .innerJoin(projects, eq(projects.id, tasks.projectId))
+        .innerJoin(
+          bindings,
+          and(eq(bindings.projectId, projects.id), eq(bindings.runnerId, runner.id)),
+        )
+        .where(
+          and(
+            eq(runs.status, "queued"),
+            eq(projects.workspaceId, runner.workspaceId),
+            inArray(runs.executor, runner.capabilities.executors),
+            runner.capabilities.attachment_pull
+              ? undefined
+              : sql`cardinality(${tasks.fileIds}) = 0`,
+            runner.kind === "local"
+              ? and(
+                  isNull(runs.sandboxComputerId),
+                  or(isNull(runs.preferredRunnerId), eq(runs.preferredRunnerId, runner.id)),
+                )
+              : eq(
+                  runs.sandboxComputerId,
+                  tx
+                    .select({ id: sandboxComputers.id })
+                    .from(sandboxComputers)
+                    .where(eq(sandboxComputers.runnerId, runner.id)),
+                ),
+          ),
+        )
+        .orderBy(asc(runs.createdAt), asc(runs.id))
+        .limit(free)
+        .for("update", { of: runs, skipLocked: true });
+      for (const row of queue) {
+        const claimed = await transitionRun(tx, row.run.id, "queued", "dispatching", {
+          runnerId: runner.id,
+          dispatchDeadline: new Date(now.getTime() + dispatchTimeoutMs),
+        });
+        if (!claimed) continue;
+        changed.add(claimed.id);
+        commands.push(startMessage(row));
+      }
+    }
+    return { commands, changed, workspaceId: runner.workspaceId };
+  });
+}
+
+function startMessage({
+  run,
+  task,
+  project,
+  parentHead,
+}: {
+  run: typeof runs.$inferSelect;
+  task: typeof tasks.$inferSelect;
+  project: typeof projects.$inferSelect;
+  parentHead: string | null;
+}): Extract<ServerMessage, { type: "run.start" }> {
+  return {
+    type: "run.start",
+    run_id: run.id,
+    project_id: project.id,
+    prompt: task.prompt,
+    executor: run.executor,
+    base_ref: project.defaultBranch,
+    ...(run.feedback ? { feedback: run.feedback } : {}),
+    ...(run.model ? { model: run.model } : {}),
+    ...(parentHead ? { parent_head_sha: parentHead } : {}),
+    ...(task.fileIds.length ? { attachment_ids: task.fileIds } : {}),
+  };
+}

@@ -5,7 +5,7 @@ import { and, eq } from "drizzle-orm";
 import { z } from "zod";
 import type { Db } from "./db";
 import { projects, pushTokens, tasks, workspaces } from "./db/schema";
-import type { RoutineReportNotice } from "./routine-report";
+import type { RoutineReportNotice } from "./routines/routine-report";
 
 const endpoint = "https://exp.host/--/api/v2/push/send";
 const tickets = z.object({

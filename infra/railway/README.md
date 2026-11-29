@@ -8,13 +8,13 @@ Railway provides HTTPS at the edge, while Kipivo's Web cookies, oRPC `/rpc`, SSE
 
 Create one Railway project with 5 services:
 
-| Service    | Source / Plugin                              | Public Domain       | Healthcheck | Notes                                                                                        |
-| ---------- | -------------------------------------------- | ------------------- | ----------- | -------------------------------------------------------------------------------------------- |
-| `Postgres` | Railway PostgreSQL 17 plugin                 | No                  | Managed     | Provides `DATABASE_URL`                                                                      |
-| `Redis`    | Railway Redis 7 plugin                       | No                  | Managed     | Provides `REDIS_URL`                                                                         |
-| `api`      | Repo · Dockerfile `apps/api/Dockerfile`      | **No**              | `/readyz`   | Pre-deploy: `bun apps/api/src/db/migrate.ts`; mount a Volume at `/data` (unless using S3/R2) |
-| `web`      | Repo · Dockerfile `apps/web/Dockerfile`      | **No**              | `/healthz`  | Listens on internal port `3001`                                                              |
-| `proxy`    | Repo · Dockerfile `infra/railway/Dockerfile` | **Yes (only here)** | `/readyz`   | Forwards control-plane paths to `api` and pages to `web`                                     |
+| Service    | Source / Plugin                              | Public Domain       | Healthcheck        | Notes                                                                                        |
+| ---------- | -------------------------------------------- | ------------------- | ------------------ | -------------------------------------------------------------------------------------------- |
+| `Postgres` | Railway PostgreSQL 17 plugin                 | No                  | Managed            | Provides `DATABASE_URL`                                                                      |
+| `Redis`    | Railway Redis 7 plugin                       | No                  | Managed            | Provides `REDIS_URL`                                                                         |
+| `api`      | Repo · Dockerfile `apps/api/Dockerfile`      | **No**              | `/readyz`          | Pre-deploy: `bun apps/api/src/db/migrate.ts`; mount a Volume at `/data` (unless using S3/R2) |
+| `web`      | Repo · Dockerfile `apps/web/Dockerfile`      | **No**              | `/healthz`         | Listens on internal port `3001`                                                              |
+| `proxy`    | Repo · Dockerfile `infra/railway/Dockerfile` | **Yes (only here)** | `/gateway-healthz` | Forwards control-plane paths to `api` and pages to `web`                                     |
 
 Keep the repo root as the build context for `api`, `web`, and `proxy`.
 
@@ -48,6 +48,7 @@ Keep the repo root as the build context for `api`, `web`, and `proxy`.
 - `API_UPSTREAM=api.railway.internal:3000` (match your Railway service name if renamed)
 - `WEB_UPSTREAM=web.railway.internal:3001` (match your Railway service name if renamed)
 - Railway injects `PORT` automatically.
+- Set the `proxy` service's Healthcheck Path to `/gateway-healthz` after the gateway image supports it. Caddy answers this endpoint directly. Public `/healthz` and `/readyz` still check the API.
 
 ## 3. Sign-in and verification
 
@@ -56,6 +57,7 @@ Keep the repo root as the build context for `api`, `web`, and `proxy`.
    - Authorization callback URL: `https://<proxy-public-domain>/api/auth/callback/github`
 2. Deploy `Postgres` and `Redis`, then `api`, `web`, and `proxy`.
 3. Verify:
+   - `curl -fsS https://<proxy-public-domain>/gateway-healthz`
    - `curl -fsS https://<proxy-public-domain>/healthz`
    - `curl -fsS https://<proxy-public-domain>/readyz`
    - Open `https://<proxy-public-domain>` and sign in with email and a password of at least 12 characters. Email registration does not verify mailbox ownership or require SMTP. The signup allowlist filters addresses only.

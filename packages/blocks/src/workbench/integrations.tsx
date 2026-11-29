@@ -8,7 +8,7 @@ import {
   SettingsError,
   SettingsField,
   SettingsListStatus,
-} from "../bot-settings/shared";
+} from "../bots/bot-settings/shared";
 import { useAction, useMessages } from "../shared";
 import { useWorkbench } from "./context";
 import { Title } from "./presentation";

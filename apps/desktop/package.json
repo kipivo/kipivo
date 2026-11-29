@@ -5,6 +5,7 @@
   "scripts": {
     "dev": "vite",
     "build": "vite build && bun finalize-build.ts",
+    "test": "bun test",
     "typecheck": "tsc --noEmit",
     "tauri": "tauri"
   },

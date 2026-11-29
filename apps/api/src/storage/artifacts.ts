@@ -5,7 +5,7 @@ import { file } from "bun";
 import { and, eq, isNull } from "drizzle-orm";
 import type { Db, Tx } from "../db";
 import { files, projects, runnerTokens, runs, tasks, workspaces } from "../db/schema";
-import { authenticateRunner } from "../runner-tokens";
+import { authenticateRunner } from "../runners/runner-tokens";
 import type { StorageAdapter } from "./adapter";
 import { uploadFilename, withUpload } from "./upload";
 

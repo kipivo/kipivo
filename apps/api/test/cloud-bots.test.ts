@@ -1,7 +1,7 @@
 import { expect, test } from "bun:test";
 import { eq } from "drizzle-orm";
 import type { BotRuntime, BotTurnInput } from "../src/agent";
-import { readCloudContext } from "../src/cloud-context";
+import { readCloudContext } from "../src/bots/cloud-context";
 import { artifacts, cloudTurns, runs } from "../src/db/schema";
 import { FixtureRunner, harness, login, rpc, scenario, waitFor } from "./harness";
 

@@ -1,6 +1,6 @@
 import { ownedWorkspace } from "../access";
-import { listApprovalRules, removeApprovalRule, upsertApprovalRule } from "../approval-rules";
-import { approvalDto, decideApproval, getApproval, listApprovals } from "../bot-approvals";
+import { listApprovalRules, removeApprovalRule, upsertApprovalRule } from "../bots/approval-rules";
+import { approvalDto, decideApproval, getApproval, listApprovals } from "../bots/bot-approvals";
 import {
   botActivity,
   botDto,
@@ -12,7 +12,7 @@ import {
   sendBotMessage,
   updateBot,
   type BotServices,
-} from "../bots";
+} from "../bots/bots";
 import type { ChannelGateway } from "../channels";
 import {
   createMemory,
@@ -22,8 +22,8 @@ import {
   removeMemory,
   removeSkill,
   updateSkill,
-} from "../memory";
-import { createRoutine, listRoutines, removeRoutine, updateRoutine } from "../routines";
+} from "../bots/memory";
+import { createRoutine, listRoutines, removeRoutine, updateRoutine } from "../routines/routines";
 import type { ProtectedApi } from "./implementers";
 
 export function botRoutes(
