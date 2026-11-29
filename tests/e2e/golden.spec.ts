@@ -180,6 +180,24 @@ test("continues the Bot conversation while a background run and an approval are 
     await approval.getByRole("button", { name: "Approve", exact: true }).click();
     await expect(approval.getByText("Approved", { exact: true })).toBeVisible();
     await expect(run.getByText("Merged", { exact: true })).toBeVisible();
+    await page.screenshot({ path: testInfo.outputPath("workbench-wide.png") });
+    await page.setViewportSize({ width: 420, height: 900 });
+    const botsToggle = page.getByRole("button", { name: "Bot list" });
+    await expect(botsToggle).toHaveAttribute("aria-expanded", "false");
+    await botsToggle.click();
+    await expect(page.getByRole("navigation", { name: "Bot conversations" })).toBeVisible();
+    await botsToggle.click();
+    await expect(page.getByRole("navigation", { name: "Bot conversations" })).toBeHidden();
+    await page.keyboard.press("Alt+m");
+    await expect(composer).toBeFocused();
+    await run.click();
+    await expect(page.locator("dialog:modal")).toBeVisible();
+    await page.screenshot({
+      path: testInfo.outputPath("workbench-narrow.png"),
+      animations: "disabled",
+    });
+    await page.keyboard.press("Escape");
+    await expect(run).toBeFocused();
     const result = execFileSync("git", ["show", "main:kipivo-result.txt"], {
       cwd: join(fixture, "repo"),
       encoding: "utf8",
@@ -299,4 +317,25 @@ test("dispatches an attached file through the mock runner", async ({ page }) => 
   const download = page.waitForEvent("download");
   await page.getByRole("button", { name: "Download notes.txt" }).click();
   expect((await download).suggestedFilename()).toBe("notes.txt");
+});
+
+test("public language routes render indexable metadata independent of the saved locale", async ({
+  page,
+  request,
+}) => {
+  const response = await request.get("/zh/docs", {
+    headers: { "Accept-Language": "en-US", Cookie: "kipivo_locale=en" },
+  });
+  expect(response.status()).toBe(200);
+  const source = await response.text();
+  expect(source).toContain('<html lang="zh">');
+  expect(source).toContain('rel="canonical" href="/zh/docs"');
+  expect(source).toContain('hrefLang="en" href="/en/docs"');
+  await page.goto("/zh/docs");
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("快速开始");
+  await page.screenshot({ path: test.info().outputPath("public-docs-zh.png") });
+  await page.getByRole("link", { name: "English" }).click();
+  await expect(page).toHaveURL(/\/en\/docs$/);
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Getting started");
+  expect((await request.get("/fr/docs")).status()).toBe(404);
 });

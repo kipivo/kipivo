@@ -368,3 +368,28 @@ describe("cloud Bot runtime", () => {
     ).toThrow("Invalid cloud Bot runtime endpoint.");
   });
 });
+
+test("production metering stops a repeated tool loop without executing a third call", async () => {
+  const repeatedCall = () => tools(toolCall(0, "workspace_context", { query: "same query" }));
+  await withRuntime([repeatedCall, repeatedCall, repeatedCall], async (runtime, requests) => {
+    let reads = 0;
+    let reserves = 0;
+    const turn = runtime.start(
+      input,
+      hooks({
+        async workspaceContext() {
+          reads++;
+          return "fixture";
+        },
+        async reserveUsage() {
+          reserves++;
+          return async () => undefined;
+        },
+      }),
+    );
+    await expect(turn.result).rejects.toMatchObject({ code: "loop_limit_reached" });
+    expect(reads).toBe(2);
+    expect(reserves).toBe(3);
+    expect(requests).toHaveLength(3);
+  });
+});

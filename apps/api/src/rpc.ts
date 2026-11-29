@@ -1,3 +1,4 @@
+import { audit } from "./observability";
 import { settingsRoutes } from "./rpc/settings";
 import type { accountSettings } from "./settings/account";
 import { RPCHandler } from "@orpc/server/fetch";
@@ -46,10 +47,17 @@ export function createRpcHandler(
       list: protectedApi.mcp.list.handler(({ context, input }) =>
         mcp.list(context.userId, input.workspaceId),
       ),
-      connect: protectedApi.mcp.connect.handler(({ context, input }) =>
-        mcp.connect(context.userId, input),
-      ),
-      save: protectedApi.mcp.save.handler(({ context, input }) => mcp.save(context.userId, input)),
+      connect: protectedApi.mcp.connect.handler(async ({ context, input }) => {
+        const server = await mcp.connect(context.userId, input);
+        audit("mcp_credential_changed", { user_id: context.userId, server_id: server.id });
+        return server;
+      }),
+      save: protectedApi.mcp.save.handler(async ({ context, input }) => {
+        const server = await mcp.save(context.userId, input);
+        if (input.headers !== undefined)
+          audit("mcp_credential_changed", { user_id: context.userId, server_id: server.id });
+        return server;
+      }),
       remove: protectedApi.mcp.remove.handler(async ({ context, input }) => {
         await mcp.remove(context.userId, input.serverId);
         return {};

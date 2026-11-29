@@ -2,10 +2,17 @@ import { LocaleProvider, useLocale, useSetLocale, type Locale } from "@kipivo/i1
 import { language, publicNotFound, publicSkip } from "@kipivo/i18n/messages";
 import { isLocale } from "@kipivo/i18n/runtime";
 import { Notice } from "@kipivo/ui";
-import { createRootRoute, HeadContent, Outlet, Scripts } from "@tanstack/react-router";
+import {
+  createRootRoute,
+  HeadContent,
+  Outlet,
+  Scripts,
+  useRouterState,
+} from "@tanstack/react-router";
 import { useEffect, useState, type ReactNode } from "react";
 import { BrowserSessionProvider } from "../auth";
 import { requestLocale, saveLocale } from "../locale";
+import { publicLocale } from "../public-site";
 import appCss from "../app.css?url";
 
 export const Route = createRootRoute({
@@ -43,7 +50,10 @@ function RootDocument({ children }: { children: ReactNode }) {
 }
 
 function LocalizedDocument({ children }: { children: ReactNode }) {
-  const locale = useLocale();
+  const preference = useLocale();
+  const pathname = useRouterState({ select: (state) => state.location.pathname });
+  const inPublicSite = publicLocale(pathname);
+  const locale = inPublicSite ?? preference;
   return (
     <html lang={locale}>
       <head>
@@ -57,7 +67,7 @@ function LocalizedDocument({ children }: { children: ReactNode }) {
           {publicSkip({}, { locale })}
         </a>
         <BrowserSessionProvider>{children}</BrowserSessionProvider>
-        <LanguageSelect locale={locale} />
+        {!inPublicSite && <LanguageSelect locale={locale} />}
         <Scripts />
       </body>
     </html>

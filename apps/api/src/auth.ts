@@ -15,6 +15,7 @@ import { personalWorkspace } from "./access";
 import type { Db } from "./db";
 import * as schema from "./db/schema/auth";
 import { desktopExchange } from "./desktop-auth";
+import { audit, log } from "./observability";
 import { registerRunner } from "./runner-tokens";
 
 export const authPath = "/api/auth";
@@ -81,7 +82,13 @@ export function createAuth(db: Db, options: AuthOptions) {
       });
       const registration = await db.transaction(async (tx) => {
         const workspace = await personalWorkspace(tx, user.id);
-        return registerRunner(tx, workspace.id, redemptionContext);
+        const result = await registerRunner(tx, workspace.id, redemptionContext);
+        return { ...result, workspaceId: workspace.id };
+      });
+      audit("runner_registered", {
+        user_id: user.id,
+        workspace_id: registration.workspaceId,
+        runner_id: registration.runnerId,
       });
       return ctx.json({
         runner_id: registration.runnerId,
@@ -115,6 +122,10 @@ export function createAuth(db: Db, options: AuthOptions) {
     },
   );
   return betterAuth({
+    logger: {
+      level: "warn",
+      log: (level) => log(level === "error" ? "error" : "warn", "auth_internal_event"),
+    },
     baseURL: options.baseUrl,
     basePath: authPath,
     secret: options.secret,
@@ -122,6 +133,13 @@ export function createAuth(db: Db, options: AuthOptions) {
     advanced: { database: { generateId: () => Bun.randomUUIDv7() } },
     socialProviders: options.github ? { github: options.github } : {},
     databaseHooks: {
+      session: {
+        create: {
+          after: async (session) => {
+            audit("login_succeeded", { user_id: session.userId });
+          },
+        },
+      },
       user: {
         create: {
           after: async (user) => {

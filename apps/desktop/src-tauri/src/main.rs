@@ -1,7 +1,13 @@
 mod auth;
+#[cfg(unix)]
+mod daemon;
+#[cfg(windows)]
+#[path = "remote_runner.rs"]
 mod daemon;
 mod keychain;
+mod updater;
 
+#[cfg(unix)]
 use std::time::Duration;
 use tauri::{
     AppHandle, Manager, WindowEvent,
@@ -28,6 +34,7 @@ fn accept_links(app: &AppHandle, urls: Vec<url::Url>) {
 }
 
 fn main() -> anyhow::Result<()> {
+    #[cfg(unix)]
     if std::env::args().nth(1).as_deref() == Some("--kipivo-daemon") {
         return daemon::run();
     }
@@ -36,6 +43,7 @@ fn main() -> anyhow::Result<()> {
         .plugin(tauri_plugin_single_instance::init(|app, _, _| show(app)))
         .plugin(tauri_plugin_deep_link::init())
         .plugin(tauri_plugin_http::init())
+        .plugin(tauri_plugin_updater::Builder::new().build())
         .plugin(
             tauri_plugin_global_shortcut::Builder::new()
                 .with_handler(|app, _, event| {
@@ -51,6 +59,8 @@ fn main() -> anyhow::Result<()> {
             auth::desktop_set_api_url,
             auth::start_sign_in,
             auth::desktop_sign_out,
+            updater::desktop_available_update,
+            updater::desktop_install_update,
             daemon::ensure_runner
         ])
         .setup(|app| {
@@ -81,7 +91,12 @@ fn main() -> anyhow::Result<()> {
             if let Err(error) = app.global_shortcut().register("CommandOrControl+Shift+K") {
                 eprintln!("Could not register the Kipivo shortcut: {error}");
             }
-            let status = MenuItem::with_id(app, "status", "Runner: stopped", false, None::<&str>)?;
+            let initial_status = if cfg!(unix) {
+                "Runner: stopped"
+            } else {
+                "Remote runners"
+            };
+            let status = MenuItem::with_id(app, "status", initial_status, false, None::<&str>)?;
             let open = MenuItem::with_id(app, "open", "Open Kipivo", true, None::<&str>)?;
             let quit = MenuItem::with_id(app, "quit", "Quit Kipivo", true, None::<&str>)?;
             let menu = Menu::with_items(app, &[&status, &open, &quit])?;
@@ -96,6 +111,7 @@ fn main() -> anyhow::Result<()> {
                     _ => {}
                 })
                 .build(app)?;
+            #[cfg(unix)]
             std::thread::spawn(move || {
                 let home = kipivo_runner::Home::discover();
                 let mut previous = "";

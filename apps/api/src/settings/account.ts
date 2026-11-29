@@ -6,6 +6,7 @@ import type { Db, Tx } from "../db";
 import { providerCredentials, user, userPreferences, workspaceOverrides } from "../db/schema";
 import { credentialsVault } from "../integrations/credentials";
 import { integrationFetch, integrationUrl } from "../integrations/network";
+import { audit } from "../observability";
 
 type SettingsOutput = RpcOutput["settings"]["get"];
 type CredentialRow = typeof providerCredentials.$inferSelect;
@@ -153,6 +154,7 @@ export function accountSettings(db: Db, encryptionSecret: string) {
         })
         .returning();
       if (!row) throw new Error("Could not save provider credential");
+      audit("provider_credential_added", { user_id: ownerId, credential_id: id });
       return credentialDto(row);
     },
     async removeCredential(userId: string, id: string) {
@@ -161,6 +163,7 @@ export function accountSettings(db: Db, encryptionSecret: string) {
         .where(and(eq(providerCredentials.id, id), eq(providerCredentials.ownerId, userId)))
         .returning();
       if (!row) throw new ORPCError("NOT_FOUND");
+      audit("provider_credential_removed", { user_id: userId, credential_id: id });
     },
     async testCredential(userId: string, id: string) {
       const row = await ownedCredential(db, userId, id);

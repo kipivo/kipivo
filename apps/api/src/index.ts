@@ -1,3 +1,4 @@
+import { log } from "./observability";
 import { BotRuntimeError } from "./agent";
 import { maxFileBytes } from "@kipivo/protocol";
 import { S3Client } from "bun";
@@ -87,14 +88,14 @@ const server = await createControlPlane({
     devLogin: process.env.KIPIVO_DEV_LOGIN === "1",
   },
 });
-console.info(`Kipivo API listening on ${server.url}`);
+log("info", "api_listening", { port });
 let pendingShutdown: Promise<void> | undefined;
 const shutdown = () => {
   pendingShutdown ??= server
     .close()
     .finally(close)
-    .catch((error) => {
-      console.error("Shutdown failed", error);
+    .catch(() => {
+      log("error", "shutdown_failed");
       process.exitCode = 1;
     });
 };

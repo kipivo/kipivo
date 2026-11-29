@@ -2,6 +2,7 @@ import * as m from "../generated/messages.js";
 import type { Locale } from "./runtime";
 
 const copy = {
+  "bot.listToggle": m.botListToggle,
   "settings.title": m.settingsTitle,
   "settings.account": m.settingsAccount,
   "settings.workspace": m.settingsWorkspace,

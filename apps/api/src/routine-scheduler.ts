@@ -1,3 +1,4 @@
+import { log } from "./observability";
 import type { RedisClient } from "bun";
 import { and, asc, eq, isNull, lte, or, sql } from "drizzle-orm";
 import {
@@ -124,7 +125,7 @@ export function startRoutineScheduler(services: BotServices, options: SchedulerO
   let pending: Promise<unknown> | undefined;
   const tick = () => {
     pending ??= runRoutineSchedulerPass(services, options)
-      .catch((error) => console.error("Routine scheduler failed", error))
+      .catch(() => log("error", "routine_scheduler_failed"))
       .finally(() => {
         pending = undefined;
       });

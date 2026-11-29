@@ -1,0 +1,15 @@
+{$KIPIVO_DOMAIN} {
+	encode zstd gzip
+	header {
+		X-Content-Type-Options nosniff
+		Referrer-Policy same-origin
+		X-Frame-Options DENY
+	}
+	@control path /api/* /rpc/* /sse /device /ws/runner /healthz /readyz
+	handle @control {
+		reverse_proxy api:3000
+	}
+	handle {
+		reverse_proxy web:3001
+	}
+}

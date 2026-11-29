@@ -1,3 +1,4 @@
+import { log } from "./observability";
 import { approvalNotificationBody, budgetNotificationBody } from "@kipivo/i18n/messages";
 import { runPushChannel, type approvalPushData, type RpcInput } from "@kipivo/protocol";
 import { and, eq } from "drizzle-orm";
@@ -121,7 +122,15 @@ const deviceFields = {
 
 export function createRunPush(db: Db, options: PushOptions = {}) {
   const push = createExpoPush(db, options);
-  const warn = options.warn ?? ((fields) => console.warn(fields));
+  const warn =
+    options.warn ??
+    ((fields) =>
+      log("warn", fields.event, {
+        code: fields.code,
+        run_id: "runId" in fields ? fields.runId : null,
+        ...("approvalId" in fields ? { approval_id: fields.approvalId } : {}),
+        ...("botId" in fields ? { bot_id: fields.botId } : {}),
+      }));
   return async (run: PushRun) => {
     const failure = (code: string | number) =>
       warn({ event: "expo_push_failed", runId: run.id, code });
@@ -148,7 +157,15 @@ function createBotApprovalPush(
   body: string | ((locale: Device["locale"]) => string),
 ) {
   const push = createExpoPush(db, options);
-  const warn = options.warn ?? ((fields) => console.warn(fields));
+  const warn =
+    options.warn ??
+    ((fields) =>
+      log("warn", fields.event, {
+        code: fields.code,
+        run_id: "runId" in fields ? fields.runId : null,
+        ...("approvalId" in fields ? { approval_id: fields.approvalId } : {}),
+        ...("botId" in fields ? { bot_id: fields.botId } : {}),
+      }));
   return async (approval: PushApproval) => {
     const failure = (code: string | number) =>
       warn({ event: "expo_approval_push_failed", approvalId: approval.approvalId, code });
@@ -175,7 +192,15 @@ export function createTakeoverPush(db: Db, options: PushOptions = {}) {
 
 export function createRoutineReportPush(db: Db, options: PushOptions = {}) {
   const push = createExpoPush(db, options);
-  const warn = options.warn ?? ((fields) => console.warn(fields));
+  const warn =
+    options.warn ??
+    ((fields) =>
+      log("warn", fields.event, {
+        code: fields.code,
+        run_id: "runId" in fields ? fields.runId : null,
+        ...("approvalId" in fields ? { approval_id: fields.approvalId } : {}),
+        ...("botId" in fields ? { bot_id: fields.botId } : {}),
+      }));
   return async (report: RoutineReportNotice) => {
     const failure = (code: string | number) =>
       warn({ event: "expo_routine_push_failed", runId: report.runId, code });
@@ -199,7 +224,15 @@ export function createRoutineReportPush(db: Db, options: PushOptions = {}) {
 
 export function createBudgetPush(db: Db, options: PushOptions = {}) {
   const push = createExpoPush(db, options);
-  const warn = options.warn ?? ((fields) => console.warn(fields));
+  const warn =
+    options.warn ??
+    ((fields) =>
+      log("warn", fields.event, {
+        code: fields.code,
+        run_id: "runId" in fields ? fields.runId : null,
+        ...("approvalId" in fields ? { approval_id: fields.approvalId } : {}),
+        ...("botId" in fields ? { bot_id: fields.botId } : {}),
+      }));
   return async ({ workspaceId, botId }: { workspaceId: string; botId: string }) => {
     const failure = (code: string | number) =>
       warn({ event: "expo_budget_push_failed", botId, code });

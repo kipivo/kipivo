@@ -1,4 +1,5 @@
 import { expect, spyOn, test } from "bun:test";
+import { sql } from "drizzle-orm";
 import { dependenciesReady } from "../src/health";
 import { harness } from "./harness";
 
@@ -48,4 +49,26 @@ test("health checks start together and return false on a Redis failure or deadli
     ),
   ).toBe(false);
   stalled.resolve();
+});
+
+test("GET /readyz checks that the current API schema is installed", async () => {
+  const app = await harness({ devLogin: false, sweepMs: 60_000 });
+  try {
+    const ready = () => fetch(new URL("/readyz", app.url));
+    expect((await ready()).status).toBe(200);
+    await app.db.execute(sql`alter table messages rename column failure_code to fixture_old_code`);
+    try {
+      const response = await ready();
+      expect(response.status).toBe(503);
+      expect(response.headers.get("Cache-Control")).toBe("no-store");
+      expect(await response.json()).toEqual({ ok: false });
+      expect((await fetch(new URL("/healthz", app.url))).status).toBe(200);
+    } finally {
+      await app.db.execute(
+        sql`alter table messages rename column fixture_old_code to failure_code`,
+      );
+    }
+  } finally {
+    await app.close();
+  }
 });

@@ -52,7 +52,9 @@ impl DesktopAuth {
         let origin_path = config_dir.join("control-plane-url");
         let origin = read_origin(
             &origin_path,
-            option_env!("KIPIVO_DESKTOP_API_URL").unwrap_or("http://127.0.0.1:5173"),
+            option_env!("KIPIVO_DESKTOP_API_URL")
+                .filter(|value| !value.is_empty())
+                .unwrap_or("http://127.0.0.1:5173"),
         )?;
         Ok(Self {
             origin,

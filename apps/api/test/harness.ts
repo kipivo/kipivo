@@ -76,6 +76,7 @@ export async function harness(
     sandbox?: Parameters<typeof createControlPlane>[0]["sandbox"];
     hostname?: string;
     settingsSecret?: string;
+    log?: Parameters<typeof createControlPlane>[0]["log"];
     storage?: Parameters<typeof createControlPlane>[0]["storage"];
   } = {},
 ) {
@@ -94,6 +95,7 @@ export async function harness(
       sweepMs,
       storage: options.storage,
       settingsSecret: options.settingsSecret,
+      log: options.log ?? (() => undefined),
       push: options.push,
       telegram: options.telegram,
       sandbox: options.sandbox,

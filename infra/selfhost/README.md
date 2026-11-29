@@ -1,0 +1,18 @@
+# Self-host Kipivo
+
+1. Point a DNS name at the Docker host and allow inbound TCP ports 80 and 443.
+2. Copy `.env.example` to `.env`. Set `KIPIVO_DOMAIN` to the DNS name. Generate independent secrets with `openssl rand -hex 32` for `POSTGRES_PASSWORD`, `BETTER_AUTH_SECRET` and `KIPIVO_CREDENTIALS_SECRET`. Use hex for the PostgreSQL password so it can be embedded in the connection URL without escaping. Retain the credentials secret across redeployments so existing integration and provider credentials can be decrypted.
+3. Create a GitHub OAuth app for your instance. Set its homepage to `https://<domain>` and its authorization callback to `https://<domain>/api/auth/callback/github`. Put its client ID and secret in `.env`.
+4. From the repository root, run `docker compose -f docker-compose.prod.yml config --quiet` and `docker compose -f docker-compose.prod.yml up -d --build --wait`.
+
+Compose runs Drizzle migrations before starting the API. Caddy provisions HTTPS and forwards authentication, RPC, SSE and Runner WebSockets on the same public origin. Open `https://<domain>` in Web or enter it in Desktop's signed-out control plane setting. Set Mobile's `EXPO_PUBLIC_API_URL` to this HTTPS origin when building the app. Install a Runner on a separate trusted machine before dispatching work. The starter stack keeps local file storage and runtime services private behind the proxy.
+
+The PostgreSQL, Redis, file and TLS volumes survive `docker compose down`. Back up PostgreSQL and file storage together and store `.env` secrets separately. Deploy a new version by backing up and rerunning the same Compose command.
+
+`/healthz` checks PostgreSQL and Redis connectivity and `/readyz` also checks the current API schema. Requests return `X-Request-Id`. Audit records use `category=security_audit` and identify only the actor, workspace, run and resource where applicable. View records with `docker compose -f docker-compose.prod.yml logs api`.
+
+## Signed Desktop releases
+
+Create a separate public GitHub distribution repository for installer and updater artifacts. In the source repository's Actions settings, set `KIPIVO_RELEASE_REPOSITORY` to `owner/repository` and `KIPIVO_UPDATE_PUBKEY` to the public key from `bun run tauri signer generate`. Store its private key and password in `TAURI_SIGNING_PRIVATE_KEY` and `TAURI_SIGNING_PRIVATE_KEY_PASSWORD`. Store a credential scoped to the distribution repo with Contents write access as `KIPIVO_RELEASE_TOKEN`. `KIPIVO_DESKTOP_API_URL` is an optional Actions variable for the initial control plane URL.
+
+Push the matching `desktop-v<version>` tag or run the **Desktop release** workflow manually after bumping the version. The workflow assembles one draft release with macOS app/DMG, Windows NSIS, and Linux DEB/AppImage bundles and a shared signed-package manifest. Review and publish the draft when all platforms have finished. Tauri downloads the manifest and package over HTTPS and verifies the package against the compiled public key before installing. macOS Gatekeeper notarization and Windows Authenticode signing can be set up separately for a public distribution. Windows Desktop controls remote Runners. The embedded local Runner is available on macOS and Linux.

@@ -33,7 +33,7 @@ mod platform {
     }
 }
 
-#[cfg(target_os = "linux")]
+#[cfg(any(target_os = "linux", target_os = "windows"))]
 mod platform {
     use super::*;
     use keyring::{Entry, Error};

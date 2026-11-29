@@ -1,3 +1,4 @@
+import { log } from "../observability";
 import { prompt, type RpcInput } from "@kipivo/protocol";
 import { ORPCError } from "@orpc/server";
 import { and, desc, eq, lt } from "drizzle-orm";
@@ -192,7 +193,7 @@ export async function publishBotDispatch(
     if (cloudTurn.steer) {
       await cloud
         .steer(cloudTurn.id, cloudTurn.botId)
-        .catch(() => console.error("Cloud Bot steering failed"));
+        .catch(() => log("error", "cloud_steer_failed", { workspace_id: workspaceId }));
     }
     cloud.wake();
   }

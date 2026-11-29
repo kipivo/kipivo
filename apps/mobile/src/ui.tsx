@@ -34,6 +34,7 @@ export function Screen({
       style={{ flex: 1, backgroundColor: theme.canvas }}
     >
       <ScrollView
+        contentInsetAdjustmentBehavior="automatic"
         contentContainerStyle={styles.screen}
         keyboardShouldPersistTaps="handled"
         automaticallyAdjustKeyboardInsets={adjustForKeyboard}

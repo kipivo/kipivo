@@ -4,8 +4,9 @@ import { tanstackStart } from "@tanstack/react-start/plugin/vite";
 import react from "@vitejs/plugin-react";
 import { defineConfig, type Plugin } from "vite";
 
-export default defineConfig({
+export default defineConfig(({ command }) => ({
   plugins: [paraglide(), tailwind(), tanstackStart(), react(), verifyPublicBundle()],
+  ...(command === "build" ? { ssr: { noExternal: true as const } } : {}),
   server: {
     host: "127.0.0.1",
     port: 5173,
@@ -20,7 +21,7 @@ export default defineConfig({
       ]),
     ),
   },
-});
+}));
 
 const publicModule =
   /\/src\/(?:landing\.tsx|routes\/(?:__root\.tsx|\(auth\)\/[^?]+|\(workbench\)\/(?:index|route)\.tsx|\((?:marketing|docs)\)\/[^?]+))(?:\?|$)/;

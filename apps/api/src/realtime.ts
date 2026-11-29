@@ -1,3 +1,4 @@
+import { log } from "./observability";
 import { RedisClient } from "bun";
 
 export const defaultRedisUrl = "redis://127.0.0.1:6379";
@@ -105,8 +106,8 @@ export class Realtime {
         runnerChannel,
         subject ? `${type} ${runnerId} ${subject}` : `${type} ${runnerId}`,
       );
-    } catch (error) {
-      console.error("Redis runner signal failed", error);
+    } catch {
+      log("error", "redis_runner_signal_failed");
     }
   }
 
@@ -128,8 +129,8 @@ export class Realtime {
   private async publish(topic: Topic) {
     try {
       await this.redis.publish(busChannel, topic);
-    } catch (error) {
-      console.error("Redis invalidation failed", error);
+    } catch {
+      log("error", "redis_invalidation_failed");
     }
   }
 

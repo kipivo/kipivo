@@ -1,3 +1,4 @@
+import { log } from "../observability";
 import { ORPCError } from "@orpc/server";
 import { and, asc, eq, inArray, isNull, lte, sql } from "drizzle-orm";
 import { ownedWorkspace } from "../access";
@@ -87,7 +88,7 @@ export function createComputerService(db: Db, options: ComputerServiceOptions) {
   if (!Number.isSafeInteger(idleMs) || idleMs < 1) throw new Error("Invalid Computer idle timeout");
   if (options.registrationSecret.length < 32)
     throw new Error("Sandbox registration secret is too short");
-  const report = options.onError ?? ((error) => console.error("Sandbox maintenance failed", error));
+  const report = options.onError ?? (() => log("error", "sandbox_maintenance_failed"));
 
   // A stable, domain-separated credential permits retry after losing the Docker command response
   // without storing plaintext credentials in the database or rekeying a running Runner.

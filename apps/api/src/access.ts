@@ -1,5 +1,6 @@
 import { ORPCError } from "@orpc/server";
 import { and, eq } from "drizzle-orm";
+import { logScope } from "./observability";
 import type { Db, Tx } from "./db";
 import { projects, runners, runs, tasks, workspaces } from "./db/schema";
 
@@ -19,6 +20,7 @@ export async function ownedWorkspace(db: Db | Tx, userId: string, workspaceId: s
     .from(workspaces)
     .where(and(eq(workspaces.id, workspaceId), eq(workspaces.ownerId, userId)));
   if (!workspace) throw new ORPCError("NOT_FOUND");
+  logScope(workspace.id);
   return workspace;
 }
 
@@ -29,6 +31,7 @@ export async function ownedProject(db: Db, userId: string, projectId: string) {
     .innerJoin(workspaces, eq(workspaces.id, projects.workspaceId))
     .where(and(eq(projects.id, projectId), eq(workspaces.ownerId, userId)));
   if (!row) throw new ORPCError("NOT_FOUND");
+  logScope(row.project.workspaceId);
   return row.project;
 }
 
@@ -40,6 +43,7 @@ export async function ownedTask(db: Db | Tx, userId: string, taskId: string) {
     .innerJoin(workspaces, eq(workspaces.id, projects.workspaceId))
     .where(and(eq(tasks.id, taskId), eq(workspaces.ownerId, userId)));
   if (!row) throw new ORPCError("NOT_FOUND");
+  logScope(row.workspaceId);
   return row;
 }
 
@@ -57,6 +61,7 @@ export async function ownedRun(db: Db | Tx, userId: string, runId: string, lock 
     .where(and(eq(runs.id, runId), eq(workspaces.ownerId, userId)));
   const [row] = lock ? await query.for("update", { of: runs }) : await query;
   if (!row) throw new ORPCError("NOT_FOUND");
+  logScope(row.project.workspaceId, row.run.id);
   return row;
 }
 
@@ -74,6 +79,7 @@ export async function ownedRunner(db: Db | Tx, userId: string, runnerId: string)
     .innerJoin(workspaces, eq(workspaces.id, runners.workspaceId))
     .where(and(eq(runners.id, runnerId), eq(workspaces.ownerId, userId)));
   if (!row) throw new ORPCError("NOT_FOUND");
+  logScope(row.runner.workspaceId);
   return row.runner;
 }
 

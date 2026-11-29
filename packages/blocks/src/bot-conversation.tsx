@@ -42,6 +42,7 @@ export function BotConversation({ bot }: { bot: Bot }) {
   const scroller = useRef<HTMLDivElement>(null);
   const earlierHeight = useRef<number>(null);
   const composerId = useId();
+  const composer = useRef<HTMLTextAreaElement>(null);
   const cloudHintId = `${composerId}-cloud-hint`;
   const cloud = bot.runtimeMode === "cloud_pi";
   const titleId = useId();
@@ -51,6 +52,31 @@ export function BotConversation({ bot }: { bot: Bot }) {
   const lastId = messages.at(-1)?.id;
   const approvalsById = new Map(approvals.data?.map((approval) => [approval.id, approval]));
   const activeRuns = new Map(activity.data?.runs.map((item) => [item.id, item]));
+
+  useEffect(() => {
+    function focusComposer(event: KeyboardEvent) {
+      if (
+        event.defaultPrevented ||
+        !event.altKey ||
+        event.ctrlKey ||
+        event.metaKey ||
+        event.shiftKey ||
+        event.code !== "KeyM" ||
+        document.querySelector(":modal")
+      )
+        return;
+      if (
+        event.target instanceof HTMLElement &&
+        event.target.closest("input, textarea, select, [contenteditable]")
+      )
+        return;
+      if (!composer.current) return;
+      event.preventDefault();
+      composer.current.focus();
+    }
+    window.addEventListener("keydown", focusComposer);
+    return () => window.removeEventListener("keydown", focusComposer);
+  }, []);
 
   useEffect(() => {
     if (latest.data) setHistory((current) => mergeMessages(current, latest.data));
@@ -285,6 +311,8 @@ export function BotConversation({ bot }: { bot: Bot }) {
             </label>
             <Textarea
               id={composerId}
+              ref={composer}
+              aria-keyshortcuts="Alt+M"
               aria-describedby={cloud && !bot.defaultProjectId ? cloudHintId : undefined}
               className="max-h-36 min-h-16"
               rows={2}

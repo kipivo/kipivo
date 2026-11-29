@@ -42,8 +42,8 @@ export function createDefaultBotRuntime(
   if (!apiKey || !modelId)
     throw new Error("Cloud Bot runtime requires a configured key and model.");
 
-  const inputRate = Number(env.KIPIVO_BOT_INPUT_CENTS_PER_MILLION);
-  const outputRate = Number(env.KIPIVO_BOT_OUTPUT_CENTS_PER_MILLION);
+  const inputRate = Number(env.KIPIVO_BOT_INPUT_CENTS_PER_MILLION?.trim() || undefined);
+  const outputRate = Number(env.KIPIVO_BOT_OUTPUT_CENTS_PER_MILLION?.trim() || undefined);
   const validRate = (rate: number) => Number.isInteger(rate) && rate >= 0 && rate <= 10_000_000;
   return providerRuntime({
     apiKey,
@@ -227,6 +227,7 @@ function startTurn(
       steeringMode: "all",
       identity: { attribution: null },
       async streamFn(_model, context, options) {
+        if (failure) throw new BotRuntimeError(failure, dispatch);
         if (requests >= budget.requests) {
           failure = "budget_exhausted";
           throw new BotRuntimeError(failure, dispatch);

@@ -3,6 +3,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { getLocales } from "expo-localization";
 import { Stack } from "expo-router";
 import { useState } from "react";
+import { Platform } from "react-native";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 import { apiUrl, authClient } from "../auth";
 import { Session } from "../session";
@@ -74,7 +75,10 @@ function Routes({ signedIn }: { signedIn: boolean }) {
     >
       <Stack.Protected guard={signedIn}>
         <Stack.Screen name="index" options={{ title: "Kipivo" }} />
-        <Stack.Screen name="bots/index" options={{ title: t("bot.title") }} />
+        <Stack.Screen
+          name="bots/index"
+          options={{ title: t("bot.title"), headerLargeTitleEnabled: Platform.OS === "ios" }}
+        />
         <Stack.Screen name="bots/[botId]" options={{ title: t("bot.title") }} />
         <Stack.Screen
           name="bots/[botId]/settings/index"

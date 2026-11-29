@@ -3,9 +3,11 @@ import { actionErrorMessage } from "@kipivo/i18n/errors";
 import { type MessageKey } from "@kipivo/i18n/copy";
 import { useLocale } from "@kipivo/i18n";
 import { useIsMutating, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import * as Haptics from "expo-haptics";
 import { useRouter } from "expo-router";
 import { lazy, Suspense, useState } from "react";
 import { StyleSheet, View } from "react-native";
+import { NativeApprove } from "../native-approve";
 import { useSession } from "../session";
 import { useTheme } from "../theme";
 import { Action, Badge, Body, Field, LoadError, Pending, useCopy } from "../ui";
@@ -84,11 +86,17 @@ function ApprovalCard({
       const queryKey = keys.approval(workspaceId, updated.id);
       await cache.cancelQueries({ queryKey });
       cache.setQueryData(queryKey, updated);
+      void Haptics.notificationAsync(
+        updated.status === "approved"
+          ? Haptics.NotificationFeedbackType.Success
+          : Haptics.NotificationFeedbackType.Warning,
+      ).catch(() => undefined);
       setConfirming(undefined);
       setFeedback("");
       void cache.invalidateQueries({ queryKey: keys.workspace(workspaceId) });
     },
     onError: () => {
+      void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error).catch(() => undefined);
       void cache.invalidateQueries({ queryKey: keys.workspace(workspaceId) });
     },
   });
@@ -204,7 +212,7 @@ function ApprovalCard({
             </>
           ) : (
             <View style={styles.actions}>
-              <Action
+              <NativeApprove
                 label={t(merge ? "review.approve" : "approval.approve")}
                 disabled={busy || !canApprove}
                 onPress={startApproval}

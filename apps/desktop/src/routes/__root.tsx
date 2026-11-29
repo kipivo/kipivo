@@ -10,6 +10,7 @@ import { isLocale } from "@kipivo/i18n/runtime";
 import { Notice } from "@kipivo/blocks";
 import { createRootRoute, HeadContent, Outlet, Scripts } from "@tanstack/react-router";
 import { useEffect, type ReactNode } from "react";
+import { DesktopUpdate } from "../desktop-update";
 import { DesktopSessionProvider, DesktopTitlebar } from "../session";
 import appCss from "../app.css?url";
 
@@ -80,6 +81,7 @@ function LocalizedDocument({ children }: { children: ReactNode }) {
         </a>
         <DesktopSessionProvider>
           <DesktopTitlebar />
+          <DesktopUpdate />
           {children}
           <footer className="mx-auto flex max-w-7xl justify-end px-6 py-3">
             <label className="flex items-center gap-2 text-sm text-muted-foreground">

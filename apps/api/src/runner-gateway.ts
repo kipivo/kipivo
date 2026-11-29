@@ -1,3 +1,4 @@
+import { log } from "./observability";
 import type { Db } from "./db";
 import { eligibleRunners } from "./dispatch";
 import type { NotifyApproval, NotifyRun } from "./push";
@@ -71,7 +72,7 @@ export class RunnerGateway {
         lostGraceMs: options.lostGraceMs,
         wakeRequeued: (runs) => this.wakeRequeued(runs),
       })
-        .catch((error) => console.error("Runner maintenance failed", error))
+        .catch(() => log("error", "runner_maintenance_failed"))
         .finally(() => {
           this.maintenance = undefined;
         });
@@ -110,8 +111,8 @@ export class RunnerGateway {
       .then(async () => {
         if (!data.closed) await execute();
       })
-      .catch((error) => {
-        console.error("Runner socket work failed", error);
+      .catch(() => {
+        log("error", "runner_socket_work_failed");
         socket.close(1011, "runner operation failed");
       });
   }
@@ -135,7 +136,7 @@ export class RunnerGateway {
       if (!data.ready || this.stopped) return;
       const pending = data.queue
         .then(() => this.disconnected(data))
-        .catch((error) => console.error("Runner disconnect failed", error))
+        .catch(() => log("error", "runner_disconnect_failed"))
         .finally(() => {
           this.pendingDisconnects.delete(pending);
         });
@@ -184,7 +185,7 @@ export class RunnerGateway {
   ) {
     if (run.sandboxComputerId) {
       void this.options.ensureSandboxRun?.(run.id).catch(() => {
-        console.error("Failed to prepare Sandbox Computer", { runId: run.id });
+        log("error", "sandbox_prepare_failed", { run_id: run.id });
       });
       return;
     }

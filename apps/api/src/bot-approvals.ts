@@ -13,6 +13,7 @@ import { queueChannelApproval } from "./channels/outbox";
 import { applyApprovedCloudDispatch } from "./cloud-dispatch";
 import type { Db, Tx } from "./db";
 import { approvals, artifacts, bots, runs, workspaces } from "./db/schema";
+import { audit } from "./observability";
 import { routineReportNotice, type RoutineReportNotice } from "./routine-report";
 import { retryRejectedBotRun, transitionRun, validateMerge } from "./runs";
 
@@ -189,6 +190,7 @@ type Action = {
   projectId?: string;
   routineReport?: RoutineReportNotice;
   approvedExternal?: boolean;
+  decisionRecorded?: boolean;
 };
 
 async function writeDecision(
@@ -306,9 +308,17 @@ export async function decideApproval(
       next,
       projectId,
       routineReport,
+      decisionRecorded: true,
       approvedExternal: allow && approval.kind === "external_action" && !approval.requestId,
     };
   });
+  if (action.decisionRecorded)
+    audit(`approval_${action.approval.status}`, {
+      user_id: userId,
+      workspace_id: action.approval.workspaceId,
+      run_id: action.approval.runId,
+      approval_id: action.approval.id,
+    });
   await publishApprovalAction(services, action);
   if (action.approvedExternal) await services.integrationActions?.approve(action.approval);
   return approvalDto(action.approval);

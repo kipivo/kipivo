@@ -20,5 +20,7 @@ PostgreSQL 17 和 Redis 7 只监听本机。PostgreSQL 的开发用户名、密�
 - [API 本地配置和接口](apps/api/README.md)
 - [工程约束](AGENTS.md)
 - [架构](ARCHITECTURE.md)
+- [自托管与签名发布](infra/selfhost/README.md)
+- [设计系统](DESIGN.md)
 - [执行计划](PLAN.md)
 - [Client SDK 接入](packages/client/README.md)

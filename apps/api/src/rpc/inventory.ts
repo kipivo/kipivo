@@ -4,6 +4,7 @@ import { ownedProject, ownedRunner, ownedWorkspace, personalWorkspace } from "..
 import type { BotServices } from "../bots";
 import { bindings, projects, runners, runnerTokens, workspaces } from "../db/schema";
 import { findOrCreateProjectByRepo } from "../projects";
+import { audit } from "../observability";
 import { authenticateRunner, registerRunner } from "../runner-tokens";
 import type { Implementers } from "./implementers";
 
@@ -61,6 +62,11 @@ export function inventoryRoutes(
         const registration = await db.transaction((tx) =>
           registerRunner(tx, input.workspaceId, input.name),
         );
+        audit("runner_registered", {
+          user_id: context.userId,
+          workspace_id: input.workspaceId,
+          runner_id: registration.runnerId,
+        });
         await realtime.changed(input.workspaceId);
         return registration;
       }),
@@ -77,6 +83,11 @@ export function inventoryRoutes(
             .set({ revokedAt: new Date() })
             .where(and(eq(runnerTokens.runnerId, runner.id), isNull(runnerTokens.revokedAt)));
           return runner;
+        });
+        audit("runner_revoked", {
+          user_id: context.userId,
+          workspace_id: runner.workspaceId,
+          runner_id: runner.id,
         });
         await gateway.revoke(runner.id);
         await realtime.changed(runner.workspaceId);

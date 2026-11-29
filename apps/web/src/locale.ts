@@ -7,6 +7,8 @@ const localeCookie = "kipivo_locale";
 
 export const requestLocale = createServerFn().handler(() => {
   // The locale comes from the current request and is serialized in router loader data.
+  const match = /^\/(en|zh)(?:\/docs)?\/?$/.exec(new URL(getRequest().url).pathname);
+  if (isLocale(match?.[1])) return match[1];
   setResponseHeader("Vary", "Cookie, Accept-Language");
   const saved = getCookie(localeCookie);
   return isLocale(saved) ? saved : (extractLocaleFromHeader(getRequest()) ?? baseLocale);

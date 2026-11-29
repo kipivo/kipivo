@@ -1,3 +1,4 @@
+import { log } from "./observability";
 import { botLimitMessage } from "@kipivo/i18n/errors";
 import { botLimitCode, type BotLimitCode } from "@kipivo/protocol";
 import type { createBudgetPush } from "./push";
@@ -224,7 +225,9 @@ export function createCloudTurns(
           void realtime.redis
             .send("SET", [key, "1", "NX", "EX", "86400"])
             .then((result) => (result === "OK" ? notifyBudget({ workspaceId, botId }) : undefined))
-            .catch(() => console.warn("Budget notification scheduling failed"));
+            .catch(() =>
+              log("warn", "budget_notification_schedule_failed", { workspace_id: workspaceId }),
+            );
         }
         return;
       }
@@ -259,7 +262,9 @@ export function createCloudTurns(
     const work = turn.result
       .then(({ text }) => write(claimed, clean(text, maxReply), "complete"))
       .catch(fallback)
-      .catch(() => console.error("Cloud Bot reply persistence failed"))
+      .catch(() =>
+        log("error", "cloud_reply_persist_failed", { workspace_id: claimed.workspaceId }),
+      )
       .then(() => undefined)
       .finally(() => {
         active.delete(claimed.botId);
@@ -317,7 +322,7 @@ export function createCloudTurns(
     if (stop.signal.aborted) return;
     requested = true;
     draining ??= drain()
-      .catch(() => console.error("Cloud Bot queue failed"))
+      .catch(() => log("error", "cloud_queue_failed"))
       .finally(() => {
         draining = undefined;
         if (requested && active.size < maxActive) wake();
@@ -332,7 +337,7 @@ export function createCloudTurns(
       if ((await realtime.redis.send("SET", [key, "1", "NX", "PX", String(waitMs)])) === "OK")
         wake();
     })()
-      .catch(() => console.error("Cloud Bot recovery scheduling failed"))
+      .catch(() => log("error", "cloud_recovery_schedule_failed"))
       .finally(() => {
         recovery = undefined;
       });
@@ -366,9 +371,7 @@ export function createCloudTurns(
 
   const stopSteering = realtime.onCloudSteering((signal) => {
     if (signal.database !== database || !active.has(signal.botId)) return;
-    void steerLocal(signal.turnId, signal.botId).catch(() =>
-      console.error("Cloud Bot steering failed"),
-    );
+    void steerLocal(signal.turnId, signal.botId).catch(() => log("error", "cloud_steer_failed"));
   });
   return {
     wake,

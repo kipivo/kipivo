@@ -16,12 +16,13 @@ use tokio_tungstenite::tungstenite::{
 use tokio_util::sync::CancellationToken;
 
 use crate::{
+    api_url::runner_api_url,
     approvals::Approvals,
     attachments::AttachmentClient,
     executor::{self, AgentExecutor},
     job::Outcome,
     spool::Events,
-    state::{Home, runner_api_url},
+    state::Home,
 };
 use store::Record;
 

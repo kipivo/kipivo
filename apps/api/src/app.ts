@@ -24,6 +24,7 @@ import {
   createRunPush,
   createTakeoverPush,
 } from "./push";
+import { log, logScope, observeRequest, type LogSink } from "./observability";
 import { Realtime } from "./realtime";
 import { authenticateUser, createRpcHandler } from "./rpc";
 import { startRoutineScheduler } from "./routine-scheduler";
@@ -40,6 +41,7 @@ import { authorizedTopics, sseStream } from "./sse";
 import { mountFiles, type StorageOptions } from "./storage/routes";
 
 export interface ServerOptions {
+  log?: LogSink;
   db: Db;
   redisUrl: string;
   auth: AuthOptions;
@@ -73,7 +75,7 @@ export async function createControlPlane(options: ServerOptions) {
   const notifyRoutineReport = createRoutineReportPush(db, options.push);
   const notifyApproval = createApprovalPush(db, options.push);
   const flushChannels = () => {
-    void channels.flush().catch((error) => console.error("Channel delivery failed", error));
+    void channels.flush().catch(() => log("error", "channel_delivery_failed"));
   };
   let computers: ComputerService | undefined;
   const gateway = new RunnerGateway(
@@ -149,7 +151,7 @@ export async function createControlPlane(options: ServerOptions) {
         { error: error.code },
         error.status as 400 | 401 | 403 | 404 | 409 | 410 | 413 | 415 | 502 | 503,
       );
-    console.error("API request failed", error);
+    log("error", "request_failed");
     return c.json({ error: "INTERNAL_SERVER_ERROR" }, 500);
   });
   const defaultBodyLimit = bodyLimit({ maxSize: 1024 * 1024 });
@@ -161,17 +163,26 @@ export async function createControlPlane(options: ServerOptions) {
       ? next()
       : defaultBodyLimit(c, next),
   );
-  app.get("/healthz", async (c) => {
-    c.header("Cache-Control", "no-store");
-    const ok = await dependenciesReady(
-      () => db.execute(sql`SELECT 1`),
+  const readiness = (checkSchema: boolean) =>
+    dependenciesReady(
+      async () => {
+        if (checkSchema) {
+          // Fail readiness while the deployment has not finished applying runtime migrations.
+          await db.execute(sql`SELECT failure_code FROM messages LIMIT 0`);
+          await db.execute(sql`SELECT id FROM usage_ledger LIMIT 0`);
+        } else await db.execute(sql`SELECT 1`);
+      },
       async () => {
         if ((await realtime.redis.send("PING", [])) !== "PONG")
           throw new Error("Redis ping failed");
       },
     );
-    return c.json({ ok }, ok ? 200 : 503);
-  });
+  for (const path of ["/healthz", "/readyz"] as const)
+    app.get(path, async (c) => {
+      c.header("Cache-Control", "no-store");
+      const ok = await readiness(path === "/readyz");
+      return c.json({ ok }, ok ? 200 : 503);
+    });
   app.post("/internal/sandbox/takeover", async (c) => {
     if (!computers) return c.notFound();
     const body = await c.req.json().catch(() => undefined);
@@ -232,21 +243,24 @@ export async function createControlPlane(options: ServerOptions) {
       ? Math.max(1024 * 1024, options.storage.limit ?? maxFileBytes)
       : 1024 * 1024,
     websocket: gateway.websocket,
-    async fetch(request, server) {
-      const path = new URL(request.url).pathname;
-      if (path === "/ws/runner") {
-        try {
-          const runner = await authenticateRunner(db, request.headers);
-          if (server.upgrade(request, { data: gateway.data(runner.id) })) return;
-          return new Response("WebSocket upgrade required", { status: 426 });
-        } catch (error) {
-          if (error instanceof ORPCError) return new Response("Unauthorized", { status: 401 });
-          console.error("Runner authentication failed", error);
-          return new Response("Internal server error", { status: 500 });
+    fetch(request, server) {
+      return observeRequest(options.log, async () => {
+        const path = new URL(request.url).pathname;
+        if (path === "/ws/runner") {
+          try {
+            const runner = await authenticateRunner(db, request.headers);
+            logScope(runner.workspaceId);
+            if (server.upgrade(request, { data: gateway.data(runner.id) })) return;
+            return new Response("WebSocket upgrade required", { status: 426 });
+          } catch (error) {
+            if (error instanceof ORPCError) return new Response("Unauthorized", { status: 401 });
+            log("error", "runner_authentication_failed");
+            return new Response("Internal server error", { status: 500 });
+          }
         }
-      }
-      if (path === "/sse") server.timeout(request, 0);
-      return app.fetch(request);
+        if (path === "/sse") server.timeout(request, 0);
+        return app.fetch(request);
+      });
     },
   });
 
@@ -264,7 +278,7 @@ export async function createControlPlane(options: ServerOptions) {
           await computers.ensureQueued();
           await computers.suspendIdle();
         })()
-          .catch(() => console.error("Sandbox maintenance failed"))
+          .catch(() => log("error", "sandbox_maintenance_failed"))
           .finally(() => {
             computerWork = undefined;
           });
@@ -283,7 +297,7 @@ export async function createControlPlane(options: ServerOptions) {
       await cloud?.close();
       await gateway.stop();
       await server.stop(true);
-      await channels.flush().catch((error) => console.error("Channel delivery failed", error));
+      await channels.flush().catch(() => log("error", "channel_delivery_failed"));
       realtime.close();
     },
   };

@@ -1,5 +1,6 @@
-import { Notice } from "@kipivo/ui";
+import { Button, Notice } from "@kipivo/ui";
 import { useQuery } from "@tanstack/react-query";
+import { useId, useState } from "react";
 import { BotConversation } from "./bot-conversation";
 import { CreateBot } from "./bot-create";
 import { useMessages } from "./shared";
@@ -13,10 +14,27 @@ export function Bots({ workspaceId, botId }: { workspaceId: string; botId?: stri
   } = useWorkbench();
   const { t } = useMessages();
   const bots = useQuery(client.queries.bots(workspaceId));
+  const [expandedBot, setExpandedBot] = useState<string>();
+  const sidebarId = useId();
+  const open = expandedBot === botId;
   return (
-    <div className="grid min-w-0 items-start gap-3 sm:grid-cols-[minmax(10rem,13rem)_minmax(0,1fr)]">
+    <div className="grid min-w-0 items-start gap-3 lg:grid-cols-[minmax(10rem,13rem)_minmax(0,1fr)]">
+      {botId && (
+        <Button
+          variant="secondary"
+          size="sm"
+          type="button"
+          className="justify-self-start lg:hidden"
+          aria-expanded={open}
+          aria-controls={sidebarId}
+          onClick={() => setExpandedBot(open ? undefined : botId)}
+        >
+          {t("bot.listToggle")}
+        </Button>
+      )}
       <aside
-        className="min-w-0 overflow-hidden rounded-panel border border-line bg-panel"
+        id={sidebarId}
+        className={`min-w-0 overflow-hidden rounded-panel border border-line bg-panel ${botId && !open ? "max-lg:hidden" : ""}`}
         aria-label={t("bot.title")}
       >
         <div className="flex items-center justify-between gap-2 border-b border-line px-3 py-3">

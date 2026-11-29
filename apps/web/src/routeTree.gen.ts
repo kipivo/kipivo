@@ -13,7 +13,9 @@ import { Route as authRouteRouteImport } from './routes/(auth)/route'
 import { Route as workbenchRouteRouteImport } from './routes/(workbench)/route'
 import { Route as authDesktopSignInRouteImport } from './routes/(auth)/desktop-sign-in'
 import { Route as authSignInRouteImport } from './routes/(auth)/sign-in'
+import { Route as marketingLangRouteImport } from './routes/(marketing)/$lang'
 import { Route as workbenchIndexRouteImport } from './routes/(workbench)/index'
+import { Route as docsLangDocsRouteImport } from './routes/(docs)/$lang_.docs'
 import { Route as workbenchWorkspacesWorkspaceIdRouteRouteImport } from './routes/(workbench)/workspaces/$workspaceId/route'
 import { Route as workbenchWorkspacesWorkspaceIdIndexRouteImport } from './routes/(workbench)/workspaces/$workspaceId/index'
 import { Route as workbenchWorkspacesWorkspaceIdActivityRouteImport } from './routes/(workbench)/workspaces/$workspaceId/activity'
@@ -46,10 +48,20 @@ const authSignInRoute = authSignInRouteImport.update({
   path: '/sign-in',
   getParentRoute: () => authRouteRoute,
 } as any)
+const marketingLangRoute = marketingLangRouteImport.update({
+  id: '/(marketing)/$lang',
+  path: '/$lang',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const workbenchIndexRoute = workbenchIndexRouteImport.update({
   id: '/',
   path: '/',
   getParentRoute: () => workbenchRouteRoute,
+} as any)
+const docsLangDocsRoute = docsLangDocsRouteImport.update({
+  id: '/(docs)/$lang_/docs',
+  path: '/$lang/docs',
+  getParentRoute: () => rootRouteImport,
 } as any)
 const workbenchWorkspacesWorkspaceIdRouteRoute =
   workbenchWorkspacesWorkspaceIdRouteRouteImport.update({
@@ -144,7 +156,9 @@ export interface FileRoutesByFullPath {
   '/': typeof workbenchIndexRoute
   '/desktop-sign-in': typeof authDesktopSignInRoute
   '/sign-in': typeof authSignInRoute
+  '/$lang': typeof marketingLangRoute
   '/workspaces/$workspaceId': typeof workbenchWorkspacesWorkspaceIdRouteRouteWithChildren
+  '/$lang/docs': typeof docsLangDocsRoute
   '/workspaces/$workspaceId/activity': typeof workbenchWorkspacesWorkspaceIdActivityRoute
   '/workspaces/$workspaceId/integrations': typeof workbenchWorkspacesWorkspaceIdIntegrationsRoute
   '/workspaces/$workspaceId/runners': typeof workbenchWorkspacesWorkspaceIdRunnersRoute
@@ -162,6 +176,8 @@ export interface FileRoutesByTo {
   '/': typeof workbenchIndexRoute
   '/desktop-sign-in': typeof authDesktopSignInRoute
   '/sign-in': typeof authSignInRoute
+  '/$lang': typeof marketingLangRoute
+  '/$lang/docs': typeof docsLangDocsRoute
   '/workspaces/$workspaceId/activity': typeof workbenchWorkspacesWorkspaceIdActivityRoute
   '/workspaces/$workspaceId/integrations': typeof workbenchWorkspacesWorkspaceIdIntegrationsRoute
   '/workspaces/$workspaceId/runners': typeof workbenchWorkspacesWorkspaceIdRunnersRoute
@@ -179,8 +195,10 @@ export interface FileRoutesById {
   '/(workbench)': typeof workbenchRouteRouteWithChildren
   '/(auth)/desktop-sign-in': typeof authDesktopSignInRoute
   '/(auth)/sign-in': typeof authSignInRoute
+  '/(marketing)/$lang': typeof marketingLangRoute
   '/(workbench)/': typeof workbenchIndexRoute
   '/(workbench)/workspaces/$workspaceId': typeof workbenchWorkspacesWorkspaceIdRouteRouteWithChildren
+  '/(docs)/$lang_/docs': typeof docsLangDocsRoute
   '/(workbench)/workspaces/$workspaceId/activity': typeof workbenchWorkspacesWorkspaceIdActivityRoute
   '/(workbench)/workspaces/$workspaceId/integrations': typeof workbenchWorkspacesWorkspaceIdIntegrationsRoute
   '/(workbench)/workspaces/$workspaceId/runners': typeof workbenchWorkspacesWorkspaceIdRunnersRoute
@@ -200,7 +218,9 @@ export interface FileRouteTypes {
     | '/'
     | '/desktop-sign-in'
     | '/sign-in'
+    | '/$lang'
     | '/workspaces/$workspaceId'
+    | '/$lang/docs'
     | '/workspaces/$workspaceId/activity'
     | '/workspaces/$workspaceId/integrations'
     | '/workspaces/$workspaceId/runners'
@@ -218,6 +238,8 @@ export interface FileRouteTypes {
     | '/'
     | '/desktop-sign-in'
     | '/sign-in'
+    | '/$lang'
+    | '/$lang/docs'
     | '/workspaces/$workspaceId/activity'
     | '/workspaces/$workspaceId/integrations'
     | '/workspaces/$workspaceId/runners'
@@ -234,8 +256,10 @@ export interface FileRouteTypes {
     | '/(workbench)'
     | '/(auth)/desktop-sign-in'
     | '/(auth)/sign-in'
+    | '/(marketing)/$lang'
     | '/(workbench)/'
     | '/(workbench)/workspaces/$workspaceId'
+    | '/(docs)/$lang_/docs'
     | '/(workbench)/workspaces/$workspaceId/activity'
     | '/(workbench)/workspaces/$workspaceId/integrations'
     | '/(workbench)/workspaces/$workspaceId/runners'
@@ -253,6 +277,8 @@ export interface FileRouteTypes {
 export interface RootRouteChildren {
   authRouteRoute: typeof authRouteRouteWithChildren
   workbenchRouteRoute: typeof workbenchRouteRouteWithChildren
+  marketingLangRoute: typeof marketingLangRoute
+  docsLangDocsRoute: typeof docsLangDocsRoute
 }
 
 declare module '@tanstack/react-router' {
@@ -285,12 +311,26 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof authSignInRouteImport
       parentRoute: typeof authRouteRoute
     }
+    '/(marketing)/$lang': {
+      id: '/(marketing)/$lang'
+      path: '/$lang'
+      fullPath: '/$lang'
+      preLoaderRoute: typeof marketingLangRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/(workbench)/': {
       id: '/(workbench)/'
       path: '/'
       fullPath: '/'
       preLoaderRoute: typeof workbenchIndexRouteImport
       parentRoute: typeof workbenchRouteRoute
+    }
+    '/(docs)/$lang_/docs': {
+      id: '/(docs)/$lang_/docs'
+      path: '/$lang/docs'
+      fullPath: '/$lang/docs'
+      preLoaderRoute: typeof docsLangDocsRouteImport
+      parentRoute: typeof rootRouteImport
     }
     '/(workbench)/workspaces/$workspaceId': {
       id: '/(workbench)/workspaces/$workspaceId'
@@ -490,6 +530,8 @@ const workbenchRouteRouteWithChildren = workbenchRouteRoute._addFileChildren(
 const rootRouteChildren: RootRouteChildren = {
   authRouteRoute: authRouteRouteWithChildren,
   workbenchRouteRoute: workbenchRouteRouteWithChildren,
+  marketingLangRoute: marketingLangRoute,
+  docsLangDocsRoute: docsLangDocsRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)
