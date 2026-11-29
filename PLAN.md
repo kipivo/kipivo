@@ -330,6 +330,7 @@ kipivo/
 - [M14：设计系统 (`DESIGN.md`)、UI 视觉精修与生产分发](plans/m14-design-system-release.md)
 - [M15：体验打磨与高杠杆扩展（Markdown、双栏 Diff、外部 Skill 导入、Mobile 流畅度与 CLI 分发）](plans/m15-polish-extensions.md)
 - [M16：公网防护加固、账号自助管理、公开合规页与 Web SSR SEO](plans/m16-account-security-compliance.md)
+- [M16B：三端工作台布局与信息架构重构（Web/Desktop 左侧栏 + Mobile 原生 4-Tab、设备切换与分组卡片）](plans/m16b-layout-redesign.md)
 - [M17：GitHub PR 交付、隐藏 Git Ref Checkpoint 回滚与非阻塞 Subagents](plans/m17-pr-checkpoints-subagents.md)
 - [M18：事件驱动 Webhooks 与反向 MCP Server（OAuth 2.1）](plans/m18-webhooks-mcp-server.md)
 - [M19：Mobile 语音派活、独立文件库 (`/files`) 与多 IM 渠道矩阵](plans/m19-voice-files-im-matrix.md)
