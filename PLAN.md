@@ -336,6 +336,7 @@ kipivo/
 - [M20：多人团队 Workspace / RBAC、企业级认证与 Prometheus 指标](plans/m20-team-rbac-enterprise-auth.md)
 - [M21：弹性云端 Sandbox、订阅套餐与精细化 Token / 资源计费引擎](plans/m21-cloud-sandbox-billing.md)
 - [M22：内部运维台、账号治理与全维度用量监控大盘](plans/m22-ops-console-usage-monitoring.md)
+- [M23：日常生产力收口（全局搜索、站内通知中心、Bot 模板、原始日志与数据导出）](plans/m23-search-inbox-templates-export.md)
 
 **当前优先级**：M0–M14 与统一邮箱密码 / 三端 Web PKCE 登录均已完成并部署至 Railway 生产环境。现已进入 **阶段三（线上实测、真机验收、体验加固与公开 Beta 发布）**，暂停新增大功能，按以下计划推进：
 
