@@ -1,14 +1,15 @@
-import { translate, type MessageKey } from "@kipivo/i18n";
+import { translate, type MessageKey } from "@kipivo/i18n/copy";
 import type { RunStatus } from "@kipivo/protocol";
 import { Badge } from "@kipivo/ui";
-import { useLingui } from "@lingui/react";
+import { useLocale } from "@kipivo/i18n";
 import { useRef, useState, type ReactNode } from "react";
 
 export function useMessages() {
-  const { i18n } = useLingui();
+  const locale = useLocale();
   return {
-    i18n,
-    t: (key: MessageKey, values?: Parameters<typeof translate>[2]) => translate(i18n, key, values),
+    locale,
+    t: (key: MessageKey, values?: Parameters<typeof translate>[2]) =>
+      translate(locale, key, values),
   };
 }
 

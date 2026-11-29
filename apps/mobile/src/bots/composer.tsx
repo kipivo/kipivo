@@ -1,6 +1,6 @@
-import { actionErrorMessage } from "@kipivo/i18n";
+import { actionErrorMessage } from "@kipivo/i18n/errors";
 import { prompt } from "@kipivo/protocol";
-import { useLingui } from "@lingui/react";
+import { useLocale } from "@kipivo/i18n";
 import { useState } from "react";
 import { StyleSheet, TextInput, View } from "react-native";
 import { useTheme } from "../theme";
@@ -85,7 +85,7 @@ export function OutboxRow({
   dismiss: () => void;
 }) {
   const t = useCopy();
-  const { i18n } = useLingui();
+  const locale = useLocale();
   return (
     <View style={styles.outbox}>
       <Body>{message.content}</Body>
@@ -93,7 +93,7 @@ export function OutboxRow({
         <>
           <View accessibilityLiveRegion="polite">
             <Body tone="danger">{t("bot.sendFailed")}</Body>
-            <Body tone="muted">{actionErrorMessage(i18n, message.error.cause)}</Body>
+            <Body tone="muted">{actionErrorMessage(message.error.cause, locale)}</Body>
           </View>
           <View style={styles.actions}>
             <Action kind="secondary" label={t("mobile.dismiss")} onPress={dismiss} />

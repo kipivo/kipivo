@@ -2,18 +2,36 @@
   "name": "@kipivo/i18n",
   "private": true,
   "type": "module",
+  "sideEffects": false,
   "exports": {
-    ".": "./src/index.ts"
+    ".": "./src/index.ts",
+    "./messages": "./generated/messages.js",
+    "./runtime": "./src/runtime.ts",
+    "./errors": "./src/errors.ts",
+    "./copy": "./src/copy.ts",
+    "./server": "./src/server.ts",
+    "./vite": "./src/vite.ts"
   },
   "scripts": {
     "typecheck": "tsc --noEmit",
-    "test": "bun test"
+    "test": "bun test",
+    "compile": "paraglide-js compile --project ./project.inlang --outdir ./generated --silent"
   },
   "dependencies": {
     "@kipivo/protocol": "workspace:*",
-    "@lingui/core": "6.12.0"
+    "zustand": "catalog:"
   },
   "devDependencies": {
-    "typescript": "catalog:"
+    "@inlang/paraglide-js": "catalog:",
+    "@inlang/plugin-message-format": "catalog:",
+    "@types/node": "^24.0.0",
+    "@types/react": "19.3.3",
+    "react-dom": "catalog:",
+    "react-test-renderer": "catalog:",
+    "typescript": "catalog:",
+    "vite": "catalog:"
+  },
+  "peerDependencies": {
+    "react": "catalog:"
   }
 }

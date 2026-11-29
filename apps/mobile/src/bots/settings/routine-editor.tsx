@@ -1,4 +1,4 @@
-import type { MessageKey } from "@kipivo/i18n";
+import type { MessageKey } from "@kipivo/i18n/copy";
 import { useState } from "react";
 import { Switch, View } from "react-native";
 import { Action, Body, Field, Section, useCopy } from "../../ui";

@@ -1,4 +1,4 @@
-import { createI18n, translate } from "@kipivo/i18n";
+import { approvalNotificationBody } from "@kipivo/i18n/messages";
 import { runPushChannel, type approvalPushData, type RpcInput } from "@kipivo/protocol";
 import { and, eq } from "drizzle-orm";
 import { z } from "zod";
@@ -114,7 +114,6 @@ const deviceFields = {
   token: pushTokens.token,
   locale: pushTokens.locale,
 };
-const approvalMessages = { en: createI18n("en"), zh: createI18n("zh") };
 
 export function createRunPush(db: Db, options: PushOptions = {}) {
   const push = createExpoPush(db, options);
@@ -163,9 +162,7 @@ function createBotApprovalPush(
 }
 
 export function createApprovalPush(db: Db, options: PushOptions = {}) {
-  return createBotApprovalPush(db, options, (locale) =>
-    translate(approvalMessages[locale], "approval.notificationBody"),
-  );
+  return createBotApprovalPush(db, options, (locale) => approvalNotificationBody({}, { locale }));
 }
 
 export function createTakeoverPush(db: Db, options: PushOptions = {}) {

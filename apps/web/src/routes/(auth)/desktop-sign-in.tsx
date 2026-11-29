@@ -1,3 +1,10 @@
+import { useLocale } from "@kipivo/i18n";
+import {
+  publicConnectDesktop,
+  publicDesktopInstructions,
+  publicOpenDesktop,
+  publicStartDesktopSignIn,
+} from "@kipivo/i18n/messages";
 import { Button, Notice } from "@kipivo/ui";
 import { createFileRoute } from "@tanstack/react-router";
 import { z } from "zod";
@@ -10,28 +17,32 @@ const authorization = z.object({ code_challenge: pkceValue, state: pkceValue });
 export const Route = createFileRoute("/(auth)/desktop-sign-in")({
   validateSearch: authorization,
   component: DesktopSignIn,
-  errorComponent: () => (
-    <Landing>
-      <Notice>Start a new sign-in from the Kipivo desktop app.</Notice>
-    </Landing>
-  ),
+  errorComponent: DesktopSignInError,
 });
 
+function DesktopSignInError() {
+  const locale = useLocale();
+  return (
+    <Landing locale={locale}>
+      <Notice>{publicStartDesktopSignIn({}, { locale })}</Notice>
+    </Landing>
+  );
+}
+
 function DesktopSignIn() {
+  const locale = useLocale();
   const { code_challenge: challenge, state } = Route.useSearch();
   const session = useBrowserSession();
   if (session !== "signed-in") return <BrowserSignIn />;
   return (
-    <Landing>
-      <h2 className="text-lg font-semibold">Connect Kipivo Desktop</h2>
-      <p className="text-sm text-muted-foreground">
-        Continue if you just requested sign-in from Kipivo Desktop.
-      </p>
+    <Landing locale={locale}>
+      <h2 className="text-lg font-semibold">{publicConnectDesktop({}, { locale })}</h2>
+      <p className="text-sm text-muted-foreground">{publicDesktopInstructions({}, { locale })}</p>
       <form method="post" action="/api/desktop/authorize">
         <input type="hidden" name="code_challenge" value={challenge} />
         <input type="hidden" name="state" value={state} />
         <Button type="submit" variant="primary">
-          Open Kipivo Desktop
+          {publicOpenDesktop({}, { locale })}
         </Button>
       </form>
     </Landing>

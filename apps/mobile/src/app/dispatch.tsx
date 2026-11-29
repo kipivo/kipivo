@@ -1,7 +1,7 @@
 import { useCreateRun, useCreateTask, useRunners } from "@kipivo/client/react";
-import { actionErrorMessage } from "@kipivo/i18n";
+import { actionErrorMessage } from "@kipivo/i18n/errors";
 import { id, label, prompt } from "@kipivo/protocol";
-import { useLingui } from "@lingui/react";
+import { useLocale } from "@kipivo/i18n";
 import { useQuery } from "@tanstack/react-query";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { useState } from "react";
@@ -22,7 +22,7 @@ export default function Dispatch() {
 
 function Form({ projectId, taskId }: { projectId: string; taskId?: string }) {
   const { client, workspaceId } = useSession();
-  const { i18n } = useLingui();
+  const locale = useLocale();
   const t = useCopy();
   const router = useRouter();
   const runners = useRunners(client, workspaceId);
@@ -58,7 +58,7 @@ function Form({ projectId, taskId }: { projectId: string; taskId?: string }) {
       const run = await createRun.mutateAsync({ taskId: nextTaskId, executor });
       router.replace({ pathname: "/runs/[runId]", params: { runId: run.id, taskId: nextTaskId } });
     } catch (failure) {
-      setError(actionErrorMessage(i18n, failure));
+      setError(actionErrorMessage(failure, locale));
     } finally {
       setBusy(false);
     }

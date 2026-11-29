@@ -1,5 +1,4 @@
-import { createI18n, localeForLanguageTag } from "@kipivo/i18n";
-import { I18nProvider } from "@lingui/react";
+import { LocaleProvider, localeForLanguageTag } from "@kipivo/i18n";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { getLocales } from "expo-localization";
 import { Stack } from "expo-router";
@@ -11,10 +10,12 @@ import { useTheme } from "../theme";
 import { Action, Body, Pending, Screen, useCopy } from "../ui";
 
 export default function Layout() {
-  const [i18n] = useState(() => createI18n(localeForLanguageTag(getLocales()[0]?.languageTag)));
+  const initialLocale = localeForLanguageTag(getLocales()[0]?.languageTag);
   return (
     <SafeAreaProvider>
-      <I18nProvider i18n={i18n}>{apiUrl ? <AuthLayout /> : <Configuration />}</I18nProvider>
+      <LocaleProvider initialLocale={initialLocale}>
+        {apiUrl ? <AuthLayout /> : <Configuration />}
+      </LocaleProvider>
     </SafeAreaProvider>
   );
 }

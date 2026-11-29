@@ -7,6 +7,7 @@
     ".turbo/",
     "bun.lock",
     "Cargo.lock",
+    "packages/i18n/generated/**",
     "**/routeTree.gen.ts"
   ],
   "overrides": [
@@ -16,6 +17,69 @@
         "packages/protocol/src/**/*.{ts,tsx,js,jsx}"
       ],
       "excludeFiles": ["**/*.test.*"],
+      "plugins": ["eslint", "import"],
+      "env": {
+        "builtin": true
+      },
+      "globals": {
+        "AbortController": "readonly",
+        "URL": "readonly",
+        "TextDecoder": "readonly",
+        "setTimeout": "readonly",
+        "clearTimeout": "readonly"
+      },
+      "rules": {
+        "no-undef": "error",
+        "import/no-nodejs-modules": "error",
+        "no-restricted-imports": [
+          "error",
+          {
+            "patterns": [
+              "node:*",
+              "bun:*",
+              "bun",
+              "react-dom",
+              "react-dom/**",
+              "@kipivo/ui",
+              "@kipivo/ui/**",
+              "@kipivo/blocks",
+              "@kipivo/blocks/**",
+              "@kipivo/i18n",
+              "@kipivo/i18n/**"
+            ]
+          }
+        ],
+        "no-restricted-globals": [
+          "error",
+          {
+            "globals": [
+              "fetch",
+              "globalThis",
+              "window",
+              "self",
+              "document",
+              "navigator",
+              "location",
+              "history",
+              "localStorage",
+              "sessionStorage",
+              "EventSource",
+              "Bun",
+              "process",
+              "Buffer",
+              "require",
+              "module",
+              "__dirname",
+              "__filename"
+            ],
+            "checkGlobalObject": true
+          }
+        ]
+      }
+    },
+    {
+      "files": ["packages/i18n/src/**/*.{ts,tsx,js,jsx}"],
+      "excludeFiles": ["**/*.test.*", "**/vite.ts", "**/server.ts"],
       "plugins": ["eslint", "import"],
       "env": {
         "builtin": true
@@ -127,6 +191,10 @@
               {
                 "group": ["@kipivo/ui", "@kipivo/ui/**", "@kipivo/blocks", "@kipivo/blocks/**"],
                 "message": "Mobile 使用原生 UI，只复用 protocol、client 和 i18n。"
+              },
+              {
+                "group": ["@kipivo/i18n/vite", "@kipivo/i18n/server"],
+                "message": "Mobile 使用预编译的 i18n 文案和平台无关入口。"
               }
             ]
           }

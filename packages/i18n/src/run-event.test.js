@@ -1,5 +1,6 @@
 import { expect, test } from "bun:test";
-import { createI18n, describeRunEvent, runTimelineCopy, translate } from "./index";
+import { translate } from "./copy";
+import { describeRunEvent, runTimelineCopy } from "./index";
 
 const event = (seq, kind, payload) => ({ seq, kind, payload });
 
@@ -18,7 +19,7 @@ test("presents structured tool, file, and legacy check output", () => {
     output: "Output\nDone",
     category: "tool",
   });
-  expect(translate(createI18n("zh"), tool.label)).toBe("工具已完成");
+  expect(translate("zh", tool.label)).toBe("工具已完成");
   expect(
     describeRunEvent(event(2, "file.changed", { path: "docs/a.md", operation: "added" })),
   ).toMatchObject({ detail: "docs/a.md", status: "added", category: "file" });

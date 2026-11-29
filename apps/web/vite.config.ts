@@ -1,10 +1,11 @@
+import { paraglide } from "@kipivo/i18n/vite";
 import tailwind from "@tailwindcss/vite";
 import { tanstackStart } from "@tanstack/react-start/plugin/vite";
 import react from "@vitejs/plugin-react";
 import { defineConfig, type Plugin } from "vite";
 
 export default defineConfig({
-  plugins: [tailwind(), tanstackStart(), react(), verifyPublicBundle()],
+  plugins: [paraglide(), tailwind(), tanstackStart(), react(), verifyPublicBundle()],
   server: {
     host: "127.0.0.1",
     port: 5173,

@@ -1,17 +1,8 @@
 import type { ClientOptions } from "@kipivo/client";
 import { useKipivoClient, type KipivoClient } from "@kipivo/client/react";
-import { createI18n, localeForLanguageTag } from "@kipivo/i18n";
 import { ToastProvider, TooltipProvider } from "@kipivo/ui";
-import { I18nProvider } from "@lingui/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import {
-  createContext,
-  useContext,
-  useEffect,
-  useState,
-  type ComponentType,
-  type ReactNode,
-} from "react";
+import { createContext, useContext, useState, type ComponentType, type ReactNode } from "react";
 import { HostProvider, type HostCapabilities } from "../host";
 import { useMessages } from "../shared";
 
@@ -53,23 +44,15 @@ export function WorkbenchProvider({
         defaultOptions: { queries: { retry: false, refetchOnWindowFocus: false } },
       }),
   );
-  const [i18n] = useState(() => createI18n());
-  useEffect(() => {
-    // Match server rendering on the first paint, then use the host’s language.
-    const locale = localeForLanguageTag(navigator.language);
-    if (locale !== i18n.locale) i18n.activate(locale);
-  }, [i18n]);
   return (
     <QueryClientProvider client={queryClient}>
-      <I18nProvider i18n={i18n}>
-        <HostProvider capabilities={host.capabilities}>
-          <TooltipProvider>
-            <WorkbenchClientProvider host={host} navigation={navigation}>
-              {children}
-            </WorkbenchClientProvider>
-          </TooltipProvider>
-        </HostProvider>
-      </I18nProvider>
+      <HostProvider capabilities={host.capabilities}>
+        <TooltipProvider>
+          <WorkbenchClientProvider host={host} navigation={navigation}>
+            {children}
+          </WorkbenchClientProvider>
+        </TooltipProvider>
+      </HostProvider>
     </QueryClientProvider>
   );
 }

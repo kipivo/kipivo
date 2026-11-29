@@ -16,7 +16,6 @@
     "@kipivo/i18n": "workspace:*",
     "@kipivo/protocol": "workspace:*",
     "@kipivo/ui": "workspace:*",
-    "@lingui/react": "6.12.0",
     "@tanstack/react-query": "catalog:",
     "zod": "catalog:"
   },

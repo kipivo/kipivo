@@ -1,5 +1,5 @@
 import { keys } from "@kipivo/client/react";
-import { actionErrorMessage } from "@kipivo/i18n";
+import { actionErrorMessage } from "@kipivo/i18n/errors";
 import type { RpcOutput } from "@kipivo/protocol";
 import { Button, Notice, Textarea, useToast } from "@kipivo/ui";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -23,7 +23,7 @@ function mergeMessages(previous: readonly Message[], page: readonly Message[]) {
 
 export function BotConversation({ bot }: { bot: Bot }) {
   const { client } = useWorkbench();
-  const { i18n, t } = useMessages();
+  const { locale, t } = useMessages();
   const toast = useToast();
   const cache = useQueryClient();
   const latestOptions = client.queries.botMessages(bot.workspaceId, bot.id);
@@ -92,7 +92,7 @@ export function BotConversation({ bot }: { bot: Bot }) {
       toast({
         kind: "error",
         title: t("bot.sendFailed"),
-        description: actionErrorMessage(i18n, error),
+        description: actionErrorMessage(error, locale),
       }),
   });
 
@@ -207,15 +207,13 @@ export function BotConversation({ bot }: { bot: Bot }) {
                         <span className="font-semibold wrap-anywhere">{author}</span>
                         <time
                           dateTime={message.createdAt}
-                          title={new Date(message.createdAt).toLocaleString(
-                            i18n.locale || undefined,
-                          )}
+                          title={new Date(message.createdAt).toLocaleString(locale || undefined)}
                           className="tabular-nums"
                         >
-                          {new Date(message.createdAt).toLocaleTimeString(
-                            i18n.locale || undefined,
-                            { hour: "numeric", minute: "2-digit" },
-                          )}
+                          {new Date(message.createdAt).toLocaleTimeString(locale || undefined, {
+                            hour: "numeric",
+                            minute: "2-digit",
+                          })}
                         </time>
                       </div>
                       {message.kind === "run_card" && message.runId ? (

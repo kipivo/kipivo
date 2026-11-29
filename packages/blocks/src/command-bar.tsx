@@ -1,4 +1,4 @@
-import { actionErrorMessage } from "@kipivo/i18n";
+import { actionErrorMessage } from "@kipivo/i18n/errors";
 import { executorName, modelName, prompt as promptSchema } from "@kipivo/protocol";
 import { Button, Select, Textarea } from "@kipivo/ui";
 import { useId, useState, type FormEvent } from "react";
@@ -25,7 +25,7 @@ export function CommandBar({
   onDispatch: (input: DispatchInput) => void | Promise<void>;
   embedded?: boolean;
 }) {
-  const { t, i18n } = useMessages();
+  const { t, locale } = useMessages();
   const id = useId();
   const [projectId, setProjectId] = useState<string | null>(null);
   const [executor, setExecutor] = useState<string | null>(null);
@@ -127,7 +127,7 @@ export function CommandBar({
       )}
       {action.error !== null && (
         <p role="alert" className="text-sm text-danger">
-          {actionErrorMessage(i18n, action.error)}
+          {actionErrorMessage(action.error, locale)}
         </p>
       )}
       <Button

@@ -1,5 +1,5 @@
 import { keys } from "@kipivo/client/react";
-import { actionErrorMessage } from "@kipivo/i18n";
+import { actionErrorMessage } from "@kipivo/i18n/errors";
 import { botFields, type RpcInput } from "@kipivo/protocol";
 import { Button, Dialog, Input, Textarea, useToast } from "@kipivo/ui";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -16,7 +16,7 @@ export function CreateBot({ workspaceId }: { workspaceId: string }) {
   const [open, setOpen] = useState(false);
   const trigger = useRef<HTMLButtonElement>(null);
   const formId = useId();
-  const { i18n, t } = useMessages();
+  const { locale, t } = useMessages();
   const toast = useToast();
   const cache = useQueryClient();
   const projects = useQuery({ ...client.queries.projects(workspaceId), enabled: open });
@@ -112,7 +112,7 @@ export function CreateBot({ workspaceId }: { workspaceId: string }) {
           </label>
           {create.error && (
             <p className="text-sm text-danger" role="alert">
-              {actionErrorMessage(i18n, create.error)}
+              {actionErrorMessage(create.error, locale)}
             </p>
           )}
           <div className="flex justify-end gap-2">

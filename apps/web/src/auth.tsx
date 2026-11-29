@@ -1,4 +1,12 @@
 import type { WorkbenchHost } from "@kipivo/blocks";
+import { useLocale } from "@kipivo/i18n";
+import {
+  publicCheckingSession,
+  publicGitHub,
+  publicSignInError,
+  publicUnreachable,
+  publicWorkspace,
+} from "@kipivo/i18n/messages";
 import { Button, Notice } from "@kipivo/ui";
 import { createContext, useContext, useEffect, useState, type ReactNode } from "react";
 import { Landing } from "./landing";
@@ -65,6 +73,7 @@ export function createBrowserHost(): WorkbenchHost {
 }
 
 export function BrowserSignIn() {
+  const locale = useLocale();
   const session = useBrowserSession();
   const [action, setAction] = useState<"idle" | "pending" | "error">("idle");
   const [username, setUsername] = useState("");
@@ -90,14 +99,12 @@ export function BrowserSignIn() {
   }
 
   return (
-    <Landing>
-      <h2 className="text-lg font-semibold">Sign in to your workspace</h2>
+    <Landing locale={locale}>
+      <h2 className="text-lg font-semibold">{publicWorkspace({}, { locale })}</h2>
       {session === "loading" ? (
-        <Notice>Checking session…</Notice>
+        <Notice>{publicCheckingSession({}, { locale })}</Notice>
       ) : session === "error" ? (
-        <Notice retry={() => window.location.reload()}>
-          The control plane could not be reached.
-        </Notice>
+        <Notice retry={() => window.location.reload()}>{publicUnreachable({}, { locale })}</Notice>
       ) : (
         <>
           <Button
@@ -105,7 +112,7 @@ export function BrowserSignIn() {
             disabled={action === "pending"}
             onClick={() => void signIn(false)}
           >
-            Continue with GitHub
+            {publicGitHub({}, { locale })}
           </Button>
           {import.meta.env.DEV && import.meta.env.VITE_KIPIVO_DEV_LOGIN === "1" && (
             <form
@@ -134,7 +141,7 @@ export function BrowserSignIn() {
           )}
           {action === "error" && (
             <p role="alert" className="text-sm text-danger">
-              Sign-in failed. Try again.
+              {publicSignInError({}, { locale })}
             </p>
           )}
         </>

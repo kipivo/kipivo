@@ -1,6 +1,7 @@
 import { keys } from "@kipivo/client/react";
-import { actionErrorMessage, type MessageKey } from "@kipivo/i18n";
-import { useLingui } from "@lingui/react";
+import { actionErrorMessage } from "@kipivo/i18n/errors";
+import { type MessageKey } from "@kipivo/i18n/copy";
+import { useLocale } from "@kipivo/i18n";
 import { useIsMutating, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useRouter } from "expo-router";
 import { lazy, Suspense, useState } from "react";
@@ -66,7 +67,7 @@ function ApprovalCard({
 }) {
   const { client, workspaceId } = useSession();
   const t = useCopy();
-  const { i18n } = useLingui();
+  const locale = useLocale();
   const theme = useTheme();
   const router = useRouter();
   const cache = useQueryClient();
@@ -144,7 +145,7 @@ function ApprovalCard({
       )}
       {pending && approval.expiresAt && (
         <Body tone="muted">
-          {t("approval.expires")} · {new Date(approval.expiresAt).toLocaleString(i18n.locale)}
+          {t("approval.expires")} · {new Date(approval.expiresAt).toLocaleString(locale)}
         </Body>
       )}
       {runId && !hideRunLink && (
@@ -226,7 +227,7 @@ function ApprovalCard({
       )}
       {decision.error && pending && (
         <View accessibilityLiveRegion="polite">
-          <Body tone="danger">{actionErrorMessage(i18n, decision.error)}</Body>
+          <Body tone="danger">{actionErrorMessage(decision.error, locale)}</Body>
         </View>
       )}
     </View>

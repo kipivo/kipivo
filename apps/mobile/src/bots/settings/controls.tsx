@@ -1,6 +1,7 @@
 import { keys, type KipivoClient } from "@kipivo/client/react";
-import { actionErrorMessage, type MessageKey } from "@kipivo/i18n";
-import { useLingui } from "@lingui/react";
+import { actionErrorMessage } from "@kipivo/i18n/errors";
+import { type MessageKey } from "@kipivo/i18n/copy";
+import { useLocale } from "@kipivo/i18n";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import type { ReactNode } from "react";
 import { Alert, StyleSheet, Text, View } from "react-native";
@@ -21,10 +22,10 @@ export function useSettingsMutation<Input, Output>(
 }
 
 export function SettingsError({ error }: { error: unknown }) {
-  const { i18n } = useLingui();
+  const locale = useLocale();
   return error ? (
     <View accessibilityLiveRegion="polite">
-      <Body tone="danger">{actionErrorMessage(i18n, error)}</Body>
+      <Body tone="danger">{actionErrorMessage(error, locale)}</Body>
     </View>
   ) : null;
 }
@@ -124,12 +125,12 @@ export function SettingsDate({
   timeZone?: string;
 }) {
   const t = useCopy();
-  const { i18n } = useLingui();
+  const locale = useLocale();
   return (
     <Body tone="muted">
       {t(label)} ·{" "}
       {new Date(iso).toLocaleString(
-        i18n.locale,
+        locale,
         timeZone ? { timeZone, timeZoneName: "short" } : undefined,
       )}
     </Body>

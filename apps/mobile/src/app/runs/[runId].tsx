@@ -1,12 +1,8 @@
 import { useApproveRun, useArtifacts, useEvents, useRejectRun, useRun } from "@kipivo/client/react";
-import {
-  actionErrorMessage,
-  errorMessage,
-  runTimelineCopy,
-  type RunTimelineEntry,
-} from "@kipivo/i18n";
+import { runTimelineCopy, type RunTimelineEntry } from "@kipivo/i18n";
+import { actionErrorMessage, errorMessage } from "@kipivo/i18n/errors";
 import { id, parseChecks, prompt, type RpcOutput } from "@kipivo/protocol";
-import { useLingui } from "@lingui/react";
+import { useLocale } from "@kipivo/i18n";
 import { useQuery } from "@tanstack/react-query";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { useMemo, useState } from "react";
@@ -59,7 +55,7 @@ function RunContent({ run }: { run: RpcOutput["runs"]["get"] }) {
   const events = useEvents(client, workspaceId, run.id);
   const entries = useMemo(() => runTimelineCopy(events.data ?? []), [events.data]);
   const t = useCopy();
-  const { i18n } = useLingui();
+  const locale = useLocale();
   const diff = artifacts.data?.find(({ kind }) => kind === "diff");
   const checks = artifacts.data?.find(({ kind }) => kind === "checks");
   return (
@@ -71,7 +67,7 @@ function RunContent({ run }: { run: RpcOutput["runs"]["get"] }) {
           badge={<RunStatus status={run.status} />}
         />
         {!!run.summary && <Body>{run.summary}</Body>}
-        {!!run.errorCode && <Body tone="danger">{errorMessage(i18n, run.errorCode)}</Body>}
+        {!!run.errorCode && <Body tone="danger">{errorMessage(run.errorCode, locale)}</Body>}
       </Section>
       <Section title={t("timeline.title")}>
         {events.isPending ? (
@@ -217,7 +213,7 @@ function Review({
 }) {
   const { client, workspaceId } = useSession();
   const t = useCopy();
-  const { i18n } = useLingui();
+  const locale = useLocale();
   const router = useRouter();
   const approve = useApproveRun(client, workspaceId);
   const reject = useRejectRun(client, workspaceId);
@@ -286,7 +282,7 @@ function Review({
           onPress={() => setRevising(true)}
         />
       )}
-      {!!error && <Body tone="danger">{actionErrorMessage(i18n, error)}</Body>}
+      {!!error && <Body tone="danger">{actionErrorMessage(error, locale)}</Body>}
     </Section>
   );
 }

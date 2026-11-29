@@ -9,7 +9,7 @@ Expo SDK 58 使用 Expo Router、React Native 和 iOS SwiftUI 控件。账户通
 1. 在 `apps/mobile` 运行 `npx eas-cli init`，把应用关联到团队的 Expo 项目。
 2. 在 Expo 项目里为 iOS 配置 APNs 推送凭证，为 Android 配置 FCM v1 凭证。在 EAS development 环境配置 `EXPO_PUBLIC_API_URL`，并将 Android 项目的 `google-services.json` 上传为 `GOOGLE_SERVICES_JSON` 文件变量。Expo 配置会读取该变量作为 `googleServicesFile`。
 3. 在 `apps/mobile` 运行 `npx eas-cli build --profile development --platform ios` 或 `npx eas-cli build --profile development --platform android`，将开发构建安装到真机。
-4. 运行 `bun --filter @kipivo/mobile dev`，在真机打开开发服务器。
+4. 运行 `bunx turbo run dev --filter=@kipivo/mobile`，在真机打开开发服务器。
 
 如果 Expo 项目启用了推送访问令牌校验，在 API 部署环境设置 `EXPO_ACCESS_TOKEN`。
 
@@ -21,4 +21,4 @@ Expo SDK 58 使用 Expo Router、React Native 和 iOS SwiftUI 控件。账户通
 4. 检查 Run 摘要、自动检查结果和文件 Diff。批准后确认最终状态为已合并。用截断 Diff 再验证一次，确认批准前出现二次确认。
 5. 再派发一次并带反馈打回，确认应用打开子 Run。触发一个失败 Run，验证失败通知也打开正确的详情页。
 
-本地自动验收使用 `bun --filter @kipivo/mobile typecheck`、在 `apps/mobile` 中运行 `npx expo-doctor`，以及根目录的 `bun run check`。
+本地自动验收使用 `bunx turbo run typecheck --filter=@kipivo/mobile`、在 `apps/mobile` 中运行 `npx expo-doctor`，以及根目录的 `bun run check`。

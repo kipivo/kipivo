@@ -1,4 +1,4 @@
-import { actionErrorMessage, errorMessage } from "@kipivo/i18n";
+import { actionErrorMessage, errorMessage } from "@kipivo/i18n/errors";
 import { canTransition, mergeError, prompt, type RpcInput, type RpcOutput } from "@kipivo/protocol";
 import { Badge, Button, Dialog, Textarea, useToast } from "@kipivo/ui";
 import { useEffect, useId, useRef, useState } from "react";
@@ -55,7 +55,7 @@ export function DiffReviewPane(props: DiffReviewPaneProps) {
 }
 
 function ReviewPane({ run, artifacts = emptyArtifacts, onApprove, onReject }: DiffReviewPaneProps) {
-  const { t, i18n } = useMessages();
+  const { t, locale } = useMessages();
   const host = useHost();
   const toast = useToast();
   const action = useAction();
@@ -69,7 +69,7 @@ function ReviewPane({ run, artifacts = emptyArtifacts, onApprove, onReject }: Di
   const checks = artifacts.find((item) => item.kind === "checks");
   const mergeFailure = mergeError.safeParse(run?.errorCode);
   const mergeFailed = mergeFailure.success;
-  const mergeMessage = mergeFailure.success ? errorMessage(i18n, mergeFailure.data) : undefined;
+  const mergeMessage = mergeFailure.success ? errorMessage(mergeFailure.data, locale) : undefined;
   const mergeTitle = t("review.mergeFailed");
   const runId = run?.id;
   useEffect(() => {
@@ -105,7 +105,7 @@ function ReviewPane({ run, artifacts = emptyArtifacts, onApprove, onReject }: Di
         toast({
           kind: "error",
           title: t("review.approveFailed"),
-          description: actionErrorMessage(i18n, error),
+          description: actionErrorMessage(error, locale),
         });
         throw error;
       }
@@ -169,7 +169,7 @@ function ReviewPane({ run, artifacts = emptyArtifacts, onApprove, onReject }: Di
         {(diff || checks || canReject) && <Checks artifact={checks} />}
         {action.error !== null && !rejecting && (
           <p role="alert" className="text-sm text-danger">
-            {actionErrorMessage(i18n, action.error)}
+            {actionErrorMessage(action.error, locale)}
           </p>
         )}
         {(canApprove || canReject) && (
@@ -237,7 +237,7 @@ function ReviewPane({ run, artifacts = emptyArtifacts, onApprove, onReject }: Di
                   toast({
                     kind: "error",
                     title: t("review.rejectFailed"),
-                    description: actionErrorMessage(i18n, error),
+                    description: actionErrorMessage(error, locale),
                   });
                   throw error;
                 }
@@ -264,7 +264,7 @@ function ReviewPane({ run, artifacts = emptyArtifacts, onApprove, onReject }: Di
           />
           {action.error !== null && (
             <p role="alert" className="text-sm text-danger">
-              {actionErrorMessage(i18n, action.error)}
+              {actionErrorMessage(action.error, locale)}
             </p>
           )}
           <div className="flex flex-wrap justify-end gap-2">

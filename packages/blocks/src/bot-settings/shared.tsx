@@ -1,4 +1,5 @@
-import { actionErrorMessage, type MessageKey } from "@kipivo/i18n";
+import { actionErrorMessage } from "@kipivo/i18n/errors";
+import { type MessageKey } from "@kipivo/i18n/copy";
 import type { RpcOutput } from "@kipivo/protocol";
 import { Button, Dialog } from "@kipivo/ui";
 import { useId, useRef, useState, type ReactNode } from "react";
@@ -66,11 +67,11 @@ export function SettingsField({
 }
 
 export function SettingsError({ error }: { error: unknown }) {
-  const { i18n } = useMessages();
+  const { locale } = useMessages();
   if (error == null) return null;
   return (
     <p role="alert" className="text-sm text-danger">
-      {actionErrorMessage(i18n, error)}
+      {actionErrorMessage(error, locale)}
     </p>
   );
 }
@@ -168,11 +169,11 @@ export function RemoveSetting({
 }
 
 export function SettingsTime({ value, timeZone }: { value: string; timeZone?: string }) {
-  const { i18n } = useMessages();
+  const { locale } = useMessages();
   const date = new Date(value);
   return (
     <time className="tabular-nums" dateTime={value}>
-      {date.toLocaleString(i18n.locale || undefined, {
+      {date.toLocaleString(locale || undefined, {
         dateStyle: "medium",
         timeStyle: "short",
         timeZone,

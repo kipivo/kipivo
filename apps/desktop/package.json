@@ -10,6 +10,7 @@
   },
   "dependencies": {
     "@kipivo/blocks": "workspace:*",
+    "@kipivo/i18n": "workspace:*",
     "@kipivo/ui": "workspace:*",
     "@tanstack/react-router": "catalog:",
     "@tanstack/react-start": "catalog:",

@@ -1,5 +1,5 @@
 import { keys } from "@kipivo/client/react";
-import { actionErrorMessage } from "@kipivo/i18n";
+import { actionErrorMessage } from "@kipivo/i18n/errors";
 import type { RpcInput, RpcOutput } from "@kipivo/protocol";
 import { Badge, Button, Textarea, useToast } from "@kipivo/ui";
 import { useIsMutating, useMutation, useQueryClient } from "@tanstack/react-query";
@@ -26,7 +26,7 @@ export function ApprovalCard({
   onOpenRun?: (runId: string, trigger: HTMLButtonElement) => void;
 }) {
   const { client } = useWorkbench();
-  const { i18n, t } = useMessages();
+  const { locale, t } = useMessages();
   const cache = useQueryClient();
   const toast = useToast();
   const mutationKey = ["approval-decision", approval.id];
@@ -66,7 +66,7 @@ export function ApprovalCard({
       void cache.invalidateQueries({ queryKey: keys.workspace(approval.workspaceId) });
     },
     onError: (error) => {
-      const description = actionErrorMessage(i18n, error);
+      const description = actionErrorMessage(error, locale);
       toast({ kind: "error", title: t("approval.failed"), description });
       void cache.invalidateQueries({ queryKey: keys.workspace(approval.workspaceId) });
     },
@@ -122,7 +122,7 @@ export function ApprovalCard({
         <p className="mt-2 text-xs text-muted-foreground">
           {t("approval.expires")}{" "}
           <time dateTime={approval.expiresAt}>
-            {new Date(approval.expiresAt).toLocaleString(i18n.locale || undefined)}
+            {new Date(approval.expiresAt).toLocaleString(locale || undefined)}
           </time>
         </p>
       )}
@@ -264,7 +264,7 @@ export function ApprovalCard({
           )}
           {decision.error && (
             <p className="mt-2 text-sm text-danger" role="alert">
-              {actionErrorMessage(i18n, decision.error)}
+              {actionErrorMessage(decision.error, locale)}
             </p>
           )}
         </div>

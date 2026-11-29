@@ -1,4 +1,5 @@
-import { actionErrorMessage, errorMessage, runTimelineCopy } from "@kipivo/i18n";
+import { runTimelineCopy } from "@kipivo/i18n";
+import { actionErrorMessage, errorMessage } from "@kipivo/i18n/errors";
 import { canTransition, type RpcInput, type RpcOutput } from "@kipivo/protocol";
 import { Button } from "@kipivo/ui";
 import { useEffect, useMemo, useState } from "react";
@@ -45,7 +46,7 @@ export function AgentTimeline(props: AgentTimelineProps) {
 }
 
 function Timeline({ run, events = noEvents, onCancel, onRetry }: AgentTimelineProps) {
-  const { t, i18n } = useMessages();
+  const { t, locale } = useMessages();
   const action = useAction();
   const entries = useMemo(() => runTimelineCopy(events), [events]);
   if (!run)
@@ -80,7 +81,7 @@ function Timeline({ run, events = noEvents, onCancel, onRetry }: AgentTimelinePr
         )}
         {run.errorCode && (
           <p role="status" className="rounded-control bg-danger-soft p-3 text-sm text-danger">
-            {errorMessage(i18n, run.errorCode)}
+            {errorMessage(run.errorCode, locale)}
           </p>
         )}
         {entries.length ? (
@@ -99,7 +100,7 @@ function Timeline({ run, events = noEvents, onCancel, onRetry }: AgentTimelinePr
         )}
         {action.error !== null && (
           <p role="alert" className="text-sm text-danger">
-            {actionErrorMessage(i18n, action.error)}
+            {actionErrorMessage(action.error, locale)}
           </p>
         )}
         {canCancel && onCancel && (

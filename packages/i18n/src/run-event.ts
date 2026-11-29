@@ -1,5 +1,5 @@
 import { streamRunEvent, type RpcOutput } from "@kipivo/protocol";
-import type { MessageKey } from "./locales/en/messages";
+import type { MessageKey } from "./copy";
 
 export type RunEventCopy = {
   label?: MessageKey;

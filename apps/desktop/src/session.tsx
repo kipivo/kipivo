@@ -1,3 +1,5 @@
+import { useLocale } from "@kipivo/i18n";
+import * as m from "@kipivo/i18n/messages";
 import type { WorkbenchHost } from "@kipivo/blocks";
 import { Button, Input } from "@kipivo/ui";
 import { useNavigate } from "@tanstack/react-router";
@@ -166,12 +168,13 @@ export function DesktopTitlebar() {
 }
 
 export function DesktopSignIn() {
+  const locale = useLocale();
   const { error, waiting, signIn, ready, apiUrl } = useDesktopSession();
   const [saving, setSaving] = useState(false);
   return (
     <div className="mx-auto grid max-w-lg gap-4 px-6 py-16">
-      <h1 className="text-3xl font-semibold tracking-tight">Sign in to Kipivo</h1>
-      <p className="text-muted-foreground">Use your browser to connect the desktop workspace.</p>
+      <h1 className="text-3xl font-semibold tracking-tight">{m.publicSignIn({}, { locale })}</h1>
+      <p className="text-muted-foreground">{m.desktopBrowserHelp({}, { locale })}</p>
       {error && (
         <p role="alert" className="text-danger">
           {error}
@@ -179,7 +182,7 @@ export function DesktopSignIn() {
       )}
       {waiting && (
         <p role="status" className="text-muted-foreground">
-          Complete sign-in in your browser, then choose “Open Kipivo Desktop”.
+          {m.desktopFinishSignIn({}, { locale })}
         </p>
       )}
       <Button
@@ -188,7 +191,7 @@ export function DesktopSignIn() {
         onClick={() => void signIn()}
         disabled={saving || (!ready && !error)}
       >
-        {waiting ? "Open a new sign-in" : "Continue in browser"}
+        {waiting ? m.desktopNewSignIn({}, { locale }) : m.desktopContinue({}, { locale })}
       </Button>
       {apiUrl && (
         <ControlPlaneSettings key={apiUrl} apiUrl={apiUrl} saving={saving} setSaving={setSaving} />
@@ -207,6 +210,7 @@ function ControlPlaneSettings({
   setSaving: (saving: boolean) => void;
 }) {
   const id = useId();
+  const locale = useLocale();
   const [error, setError] = useState<string>();
   async function save(url: string) {
     setSaving(true);
@@ -222,11 +226,11 @@ function ControlPlaneSettings({
   return (
     <details className="border-t border-line pt-4">
       <summary className="w-fit cursor-pointer text-sm font-medium">
-        Self-hosted control plane
+        {m.desktopSelfHosted({}, { locale })}
       </summary>
       <form
         method="post"
-        aria-label="Control plane settings"
+        aria-label={m.desktopControlPlaneSettings({}, { locale })}
         className="mt-3 grid gap-2"
         onSubmit={(event) => {
           event.preventDefault();
@@ -236,7 +240,7 @@ function ControlPlaneSettings({
         }}
       >
         <label htmlFor={id} className="text-sm font-medium">
-          Control plane URL
+          {m.desktopControlPlaneUrl({}, { locale })}
         </label>
         <Input
           id={id}
@@ -252,7 +256,7 @@ function ControlPlaneSettings({
           onChange={() => setError(undefined)}
         />
         <p id={`${id}-hint`} className="text-sm text-muted-foreground">
-          Enter the HTTPS origin for your server. HTTP is accepted on loopback.
+          {m.desktopControlPlaneHint({}, { locale })}
         </p>
         {error && (
           <p id={`${id}-error`} role="alert" className="text-sm text-danger">
@@ -260,7 +264,7 @@ function ControlPlaneSettings({
           </p>
         )}
         <Button type="submit" className="w-fit" disabled={saving}>
-          {saving ? "Restarting…" : "Save and restart"}
+          {saving ? m.desktopRestarting({}, { locale }) : m.desktopSaveRestart({}, { locale })}
         </Button>
       </form>
     </details>

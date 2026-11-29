@@ -1,5 +1,5 @@
-import { translate, type MessageKey } from "@kipivo/i18n";
-import { useLingui } from "@lingui/react";
+import { translate, type MessageKey } from "@kipivo/i18n/copy";
+import { useLocale } from "@kipivo/i18n";
 import type { ReactNode } from "react";
 import {
   ActivityIndicator,
@@ -15,9 +15,9 @@ import { SafeAreaView } from "react-native-safe-area-context";
 import { useTheme } from "./theme";
 
 export function useCopy() {
-  const { i18n } = useLingui();
+  const locale = useLocale();
   return (key: MessageKey, values?: Parameters<typeof translate>[2]) =>
-    translate(i18n, key, values);
+    translate(locale, key, values);
 }
 
 export function Screen({

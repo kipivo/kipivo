@@ -254,3 +254,26 @@ test.describe("Simplified Chinese Bot workbench", () => {
     }
   });
 });
+
+test("localizes the server-rendered landing page and persists a language change without reloading", async ({
+  page,
+  request,
+}) => {
+  const chinese = await request.get("/", { headers: { "Accept-Language": "zh-CN,en;q=0.6" } });
+  expect(await chinese.text()).toContain('<html lang="zh"');
+  expect(await chinese.text()).toContain("从派发任务到审核变更。");
+  const english = await request.get("/", { headers: { "Accept-Language": "en-US,zh;q=0.6" } });
+  expect(await english.text()).toContain('<html lang="en"');
+  expect(await english.text()).toContain("From task to reviewed change.");
+
+  await page.goto("/");
+  await expect(page.getByRole("heading", { name: "From task to reviewed change." })).toBeVisible();
+  const before = await page.evaluate(() => performance.timeOrigin);
+  await page.getByRole("combobox", { name: "Language" }).selectOption("zh");
+  await expect(page.getByRole("heading", { name: "从派发任务到审核变更。" })).toBeVisible();
+  await expect(page.locator("html")).toHaveAttribute("lang", "zh");
+  expect(await page.evaluate(() => performance.timeOrigin)).toBe(before);
+  await page.reload();
+  await expect(page.getByRole("heading", { name: "从派发任务到审核变更。" })).toBeVisible();
+  await expect(page.locator("html")).toHaveAttribute("lang", "zh");
+});

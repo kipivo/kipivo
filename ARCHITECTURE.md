@@ -32,6 +32,8 @@ flowchart TD
   1. **纯平台无关层**（`protocol`、`client`、`i18n` 等）：零 Node/Bun/DOM 依赖，三端与 API 通用；
   2. **Web 专属渲染层**（`ui`、`blocks` 及后续领域渲染包）：仅给 Web/Desktop 消费，`apps/mobile` 严禁依赖，并在 `.oxlintrc.json` 强制校验。
 
+`i18n` 使用 Paraglide 从英中 JSON 生成消息函数，Turbo 在三端构建和检查前编译。各宿主通过独立的 `LocaleProvider` 决定语言，消息显式接收 locale。Web 从当前请求的 Cookie 和 `Accept-Language` 初始化，Desktop 由宿主持久化，Mobile 默认跟随系统语言。
+
 Web 的公开文档壳与登录页使用 `ui` 展示组件。根路径先解析浏览器会话，已登录时才动态加载工作台实现，避免访客下载工作台交互代码和 RPC 客户端。
 
 ## 数据模型
