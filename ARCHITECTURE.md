@@ -24,7 +24,7 @@ flowchart TD
 
 - `protocol` 是 TS 契约的唯一来源，包含 oRPC contract、Zod schema、错误码、状态转移表和 Runner WS fixtures。`client` 提供平台无关的 SDK、SSE 失效监听和 TanStack Query hooks。两者都禁止使用 Node、Bun 或 DOM 专属 API，共享包按源码直接引入。
 - `i18n` 管理三端文案和协议错误码映射。`ui` 管理纯 Web 原子组件与 Tailwind v4 `@theme` tokens。`blocks` 组合工作台业务区块，通过 `HostProvider` 获得平台能力。Mobile 使用原生 UI，复用 `protocol`、`client` 和 `i18n`。
-- Web 承载官网、浏览器登录及工作台。Desktop 是 Tauri 2 薄壳，复用工作台，负责系统集成和守护进程生命周期。Mobile 聚焦派任务、通知、查看结果和审批。组件与业务区块在 Web 工作台中验证，避免维护独立预览应用和第二套 Vite 工具链。
+- Web 承载官网、浏览器登录及工作台。Desktop 是 Tauri 2 薄壳，复用工作台，负责系统集成和守护进程生命周期。Mobile 优先覆盖原生使用路径，从新建 Bot、派任务到接收通知、查看结果和审批。组件与业务区块在 Web 工作台中验证，避免维护独立预览应用和第二套 Vite 工具链。
 - Web 和 Desktop 分别维护 TanStack Start 文件路由。`src/routes/(auth)/route.tsx` 定义登录布局，`src/routes/(workbench)/route.tsx` 管理工作台布局与会话。两端沿用相同的工作台 URL 和 UUIDv7 参数校验。`blocks` 提供工作台视图、`WorkbenchHost` 和导航接口，两端注入会话、平台能力与路由适配器。业务数据通过 `client` 访问 API。Web 由 Start 渲染文档并处理浏览器登录和 Desktop PKCE 授权页。Desktop 使用 SPA Mode，将预渲染的 `dist/client/index.html` 与同源静态资源打包进 Tauri，原生调用在客户端 hydration 后启动。
 - `apps/api` 是 Bun 控制面，在应用内管理 Auth、DB 和 Redis。PostgreSQL 持久化业务状态，Redis 负责在线 TTL 与实时失效信号。所有用户查询和变更均校验 workspace 归属。
 - `crates/cli` 和 `crates/runner` 构建为单一 `kipivo` 二进制，常驻模式为 `kipivod`。Runner 管理 WS、worktree、executor、检查、Diff 和本地事件 spool。Desktop 的 `src-tauri` 独立于根 Cargo workspace。
@@ -68,7 +68,7 @@ Better Auth 管理用户、会话、OAuth 绑定与短期校验数据，包括 D
 
 - `routines` 用 cron 和 IANA 时区描述触发时间。持有按数据库命名的 Redis 锁的低频调度器推进 `next_run_at`，同时事务化创建消息和 run。`in_chat` 复用对话上下文，`alongside` 独立执行提示词并向原对话和手机报告结果。结束时间按触发点计算。
 - `memories` 以 Space 为归属边界。Bot 的提示词只包含该 Bot 的私有记忆、在该 Space 显式共享的记忆以及该 Space 的 Skill。提示词将这类内容标记为参考，工具与合并审批继续由控制面按归属和规则决定。
-- Telegram 渠道使用临时绑定码，将已登录的 Space 所有者、Bot、Telegram 聊天和发起绑定的 Telegram 账户关联。Webhook 校验 Telegram 共享密钥，批准回调通过同一审批服务校验绑定账户、Bot 归属和审批状态。
+- IM 渠道功能扩展延后，交付优先验证 Mobile 的派活、推送与审批流程。现有 Telegram 渠道使用临时绑定码，将已登录的 Space 所有者、Bot、Telegram 聊天和发起绑定的 Telegram 账户关联。Webhook 校验 Telegram 共享密钥，批准回调通过同一审批服务校验绑定账户、Bot 归属和审批状态。
 
 ## `runs` 状态机
 

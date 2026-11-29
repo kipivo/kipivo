@@ -7,6 +7,8 @@
 > - Memory 严格按 `workspace_id`（Space）隔离，**Memory 只是上下文，永远不是权限**；
 > - IM 渠道适配器全部内聚在 `apps/api/src/channels/`，不拆新后端服务。
 
+> **当前范围**：新增 IM 适配器与渠道扩展延后，近期验收优先覆盖原生 Mobile 的对话、派活和推送审批。
+
 ## 1. 目标
 
 赋予 Bot 主动定时干活（Routines）、跨对话持续积累经验（Memory & Skills），以及在用户日常 IM 中直接对话和审批的能力。
@@ -27,7 +29,7 @@
 - 严格访问边界：自动召回仅包含本 Bot 私有记忆与显式共享的同 Workspace 记忆，绝不跨 Workspace；Bot 创建的 Skill 默认仅限当前 Workspace 可见。
 - 在 prompt 组装层显式标注记忆为参考上下文，测试验证记忆内容无法绕过审批模式或 `block` 规则。
 
-### 2.3 IM 渠道网关（`apps/api/src/channels/`）
+### 2.3 IM 渠道网关（`apps/api/src/channels/`，已有实现）
 
 - 定义轻量 `ChannelAdapter` 接口（收消息 webhook/polling、发消息、渲染审批交互按钮、处理按钮回调）。
 - 新增 `channel_bindings` 表将外部群聊/私聊映射到 `workspace_id` + `bot_id`（需用户在 Web 端显式授权绑定）。

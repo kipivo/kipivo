@@ -1,15 +1,27 @@
 import { useQuery } from "@tanstack/react-query";
 import { useRouter } from "expo-router";
+import { useState } from "react";
 import { useSession } from "../session";
-import { Body, LoadError, Pending, Row, Screen, Section, useCopy } from "../ui";
+import { Action, Body, LoadError, Pending, Row, Screen, Section, useCopy } from "../ui";
+import { CreateBot } from "./create";
 
 export function BotsScreen() {
   const { client, workspaceId } = useSession();
   const bots = useQuery(client.queries.bots(workspaceId));
   const router = useRouter();
   const t = useCopy();
+  const [creating, setCreating] = useState(false);
+  if (creating) {
+    const close = () => setCreating(false);
+    return (
+      <Screen adjustForKeyboard>
+        <CreateBot cancel={close} done={close} />
+      </Screen>
+    );
+  }
   return (
     <Screen>
+      <Action label={t("bot.new")} onPress={() => setCreating(true)} />
       <Section>
         {bots.isPending ? (
           <Pending />
@@ -26,7 +38,7 @@ export function BotsScreen() {
             />
           ))
         ) : (
-          <Body tone="muted">{t("bot.empty")}</Body>
+          <Body tone="muted">{t("bot.createHint")}</Body>
         )}
       </Section>
     </Screen>

@@ -35,7 +35,7 @@
   - 左侧 Bot 列表 + Activity 视图切换（显示进行中与待审批项）；
   - 中间连续消息流：内嵌实时 `RunCard`（点击右侧滑出完整 `AgentTimeline` + `DiffReviewPane`）与 `ApprovalCard`（批准 / 拒绝 / 加入 Allow 列表）；
   - 存在未决 `ApprovalCard` 或后台运行中的 `Run` 时，底部输入框始终可用，永不阻塞继续对话。
-- Mobile 同步支持 Bot 列表、选择在线桌面 Runner 及本机可用执行器、对话消息流、点击推送直达审批卡片一键批准/打回。
+- Mobile 同步支持 Bot 列表和新建 Bot、选择在线桌面 Runner 及本机可用执行器、对话消息流、点击推送直达审批卡片一键批准/打回。
 
 ## 3. 验收标准
 
