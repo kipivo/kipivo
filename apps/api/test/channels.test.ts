@@ -2,7 +2,7 @@ import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { and, eq } from "drizzle-orm";
 import { decideApproval, expireDueApprovals, openMergeApproval } from "../src/bot-approvals";
 import { createChannelGateway } from "../src/channels";
-import { user } from "../src/db/auth-schema";
+import { user } from "../src/db/schema/auth";
 import {
   approvals,
   artifacts,

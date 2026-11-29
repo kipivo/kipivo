@@ -13,7 +13,7 @@ import { label } from "@kipivo/protocol";
 import { z } from "zod";
 import { personalWorkspace } from "./access";
 import type { Db } from "./db";
-import * as schema from "./db/auth-schema";
+import * as schema from "./db/schema/auth";
 import { desktopExchange } from "./desktop-auth";
 import { registerRunner } from "./runner-tokens";
 

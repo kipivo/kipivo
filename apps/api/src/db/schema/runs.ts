@@ -1,0 +1,104 @@
+import { artifactKind, errorCode, maxArtifactBytes, runStatus } from "@kipivo/protocol";
+import { sql } from "drizzle-orm";
+import {
+  boolean,
+  check,
+  index,
+  integer,
+  jsonb,
+  pgEnum,
+  pgTable,
+  primaryKey,
+  text,
+  uuid,
+  type AnyPgColumn,
+} from "drizzle-orm/pg-core";
+import type { z } from "zod";
+import { bots, messages, routines } from "./bots";
+import { id, time } from "./columns";
+import { runners, tasks } from "./inventory";
+import { sandboxComputers } from "./sandbox";
+
+export const status = pgEnum("run_status", runStatus.enum);
+export const errors = pgEnum("run_error_code", errorCode.enum);
+export const kind = pgEnum("artifact_kind", artifactKind.enum);
+export const dispatchSource = pgEnum("bot_dispatch_source", ["user", "external", "routine"]);
+
+export const runs = pgTable(
+  "runs",
+  {
+    id: id(),
+    taskId: uuid("task_id")
+      .notNull()
+      .references(() => tasks.id),
+    botId: uuid("bot_id").references(() => bots.id),
+    messageId: uuid("message_id").references(() => messages.id),
+    routineId: uuid("routine_id").references(() => routines.id),
+    sandboxComputerId: uuid("sandbox_computer_id").references(() => sandboxComputers.id),
+    dispatchSource: dispatchSource("dispatch_source"),
+    parentRunId: uuid("parent_run_id").references((): AnyPgColumn => runs.id),
+    runnerId: uuid("runner_id").references(() => runners.id),
+    executor: text("executor").notNull(),
+    preferredRunnerId: uuid("preferred_runner_id").references(() => runners.id),
+    model: text("model"),
+    branch: text("branch"),
+    baseSha: text("base_sha"),
+    headSha: text("head_sha"),
+    mergedSha: text("merged_sha"),
+    status: status("status").notNull().default("queued"),
+    feedback: text("feedback"),
+    summary: text("summary"),
+    errorCode: errors("error_code"),
+    createdAt: time("created_at").notNull().defaultNow(),
+    startedAt: time("started_at"),
+    finishedAt: time("finished_at"),
+    dispatchDeadline: time("dispatch_deadline"),
+    ackedSeq: integer("acked_seq").notNull().default(0),
+  },
+  (table) => [
+    index("runs_task_idx").on(table.taskId, table.createdAt),
+    index("runs_bot_idx").on(table.botId, table.status),
+    index("runs_message_idx").on(table.messageId),
+    index("runs_routine_idx").on(table.routineId),
+    index("runs_sandbox_status_idx").on(table.sandboxComputerId, table.status),
+    index("runs_parent_idx").on(table.parentRunId),
+    index("runs_runner_status_idx").on(table.runnerId, table.status),
+    index("runs_queue_idx").on(table.status, table.createdAt),
+    index("runs_preferred_queued_idx")
+      .on(table.preferredRunnerId, table.createdAt)
+      .where(sql`${table.status} = 'queued' and ${table.preferredRunnerId} is not null`),
+  ],
+);
+export const events = pgTable(
+  "events",
+  {
+    runId: uuid("run_id")
+      .notNull()
+      .references(() => runs.id),
+    seq: integer("seq").notNull(),
+    kind: text("kind").notNull(),
+    payload: jsonb("payload").$type<z.infer<ReturnType<typeof z.json>>>(),
+  },
+  (table) => [
+    primaryKey({ columns: [table.runId, table.seq] }),
+    check("positive_event_seq", sql`${table.seq} > 0`),
+  ],
+);
+export const artifacts = pgTable(
+  "artifacts",
+  {
+    runId: uuid("run_id")
+      .notNull()
+      .references(() => runs.id),
+    kind: kind("kind").notNull(),
+    content: text("content").notNull(),
+    truncated: boolean("truncated").notNull().default(false),
+  },
+  (table) => [
+    primaryKey({ columns: [table.runId, table.kind] }),
+    check(
+      "artifact_max_bytes",
+      sql`octet_length(${table.content}) <= ${sql.raw(String(maxArtifactBytes))}`,
+    ),
+  ],
+);

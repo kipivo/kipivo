@@ -11,7 +11,8 @@ import {
   uuid,
   type AnyPgColumn,
 } from "drizzle-orm/pg-core";
-import { bots, runners, workspaces } from "./schema";
+import { bots } from "./bots";
+import { runners, workspaces } from "./inventory";
 
 export const sandboxScope = pgEnum("sandbox_scope", computerScope.enum);
 export const sandboxState = pgEnum("sandbox_state", computerState.enum);

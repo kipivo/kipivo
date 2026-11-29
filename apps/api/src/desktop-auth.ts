@@ -5,7 +5,7 @@ import type { Hono } from "hono";
 import { z } from "zod";
 import type { Auth } from "./auth";
 import type { Db } from "./db";
-import { verification } from "./db/auth-schema";
+import { verification } from "./db/schema/auth";
 
 const nonce = z.string().regex(/^[A-Za-z0-9_-]{43}$/);
 const verifier = z.string().regex(/^[A-Za-z0-9._~-]{43,128}$/);

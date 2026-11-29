@@ -1,22 +1,11 @@
 import { sql } from "drizzle-orm";
-import {
-  index,
-  pgEnum,
-  pgTable,
-  primaryKey,
-  text,
-  timestamp,
-  uniqueIndex,
-  uuid,
-} from "drizzle-orm/pg-core";
-import { user } from "./auth-schema";
-import { approvals, bots, workspaces } from "./schema";
+import { index, pgEnum, pgTable, primaryKey, text, uniqueIndex, uuid } from "drizzle-orm/pg-core";
+import { approvals } from "./approvals";
+import { user } from "./auth";
+import { bots } from "./bots";
+import { id, time } from "./columns";
+import { workspaces } from "./inventory";
 
-const time = (name: string) => timestamp(name, { withTimezone: true });
-const id = () =>
-  uuid("id")
-    .primaryKey()
-    .$defaultFn(() => Bun.randomUUIDv7());
 export const channelProvider = pgEnum("channel_provider", ["telegram"]);
 
 export const channelBindings = pgTable(

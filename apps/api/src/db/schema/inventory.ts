@@ -1,0 +1,85 @@
+import type { capabilities } from "@kipivo/protocol";
+import { index, jsonb, pgEnum, pgTable, primaryKey, text, uuid } from "drizzle-orm/pg-core";
+import type { z } from "zod";
+import { user } from "./auth";
+import { id, time } from "./columns";
+
+export const runnerKind = pgEnum("runner_kind", ["local", "sandbox"]);
+export const taskStatus = pgEnum("task_status", ["open", "closed"]);
+
+export const workspaces = pgTable("workspaces", {
+  id: id(),
+  ownerId: uuid("owner_id")
+    .notNull()
+    .unique()
+    .references(() => user.id),
+  name: text("name").notNull(),
+});
+export const runners = pgTable(
+  "runners",
+  {
+    id: id(),
+    workspaceId: uuid("workspace_id")
+      .notNull()
+      .references(() => workspaces.id),
+    name: text("name").notNull(),
+    kind: runnerKind("kind").notNull().default("local"),
+    capabilities: jsonb("capabilities").$type<z.infer<typeof capabilities>>(),
+    lastSeenAt: time("last_seen_at"),
+    connectionId: uuid("connection_id"),
+    disconnectedAt: time("disconnected_at"),
+  },
+  (table) => [index("runners_workspace_idx").on(table.workspaceId)],
+);
+export const runnerTokens = pgTable("runner_tokens", {
+  id: id(),
+  runnerId: uuid("runner_id")
+    .notNull()
+    .unique()
+    .references(() => runners.id),
+  tokenHash: text("token_hash").notNull().unique(),
+  tokenPrefix: text("token_prefix").notNull(),
+  revokedAt: time("revoked_at"),
+});
+export const projects = pgTable(
+  "projects",
+  {
+    id: id(),
+    workspaceId: uuid("workspace_id")
+      .notNull()
+      .references(() => workspaces.id),
+    name: text("name").notNull(),
+    repoUrl: text("repo_url").notNull(),
+    defaultBranch: text("default_branch").notNull(),
+  },
+  (table) => [index("projects_workspace_idx").on(table.workspaceId)],
+);
+export const bindings = pgTable(
+  "runner_project_bindings",
+  {
+    runnerId: uuid("runner_id")
+      .notNull()
+      .references(() => runners.id),
+    projectId: uuid("project_id")
+      .notNull()
+      .references(() => projects.id),
+    localPath: text("local_path").notNull(),
+  },
+  (table) => [
+    primaryKey({ columns: [table.runnerId, table.projectId] }),
+    index("bindings_project_idx").on(table.projectId),
+  ],
+);
+export const tasks = pgTable(
+  "tasks",
+  {
+    id: id(),
+    projectId: uuid("project_id")
+      .notNull()
+      .references(() => projects.id),
+    title: text("title").notNull(),
+    prompt: text("prompt").notNull(),
+    status: taskStatus("status").notNull().default("open"),
+  },
+  (table) => [index("tasks_project_idx").on(table.projectId)],
+);

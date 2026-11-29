@@ -10,8 +10,10 @@ import {
   uuid,
   type AnyPgColumn,
 } from "drizzle-orm/pg-core";
-import { dispatchSource } from "./bot-enums";
-import { approvals, bots, messages, projects, routines, runs, workspaces } from "./schema";
+import { approvals } from "./approvals";
+import { bots, messages, routines } from "./bots";
+import { projects, workspaces } from "./inventory";
+import { dispatchSource, runs } from "./runs";
 
 export const cloudTurnStatus = pgEnum("cloud_turn_status", [
   "queued",
