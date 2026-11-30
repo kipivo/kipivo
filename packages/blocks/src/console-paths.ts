@@ -22,6 +22,7 @@ export const consolePaths = {
     `${task(workspaceId, projectId, taskId)}/runs/${runId}`,
   settings: (workspaceId: string) => `${workspace(workspaceId)}/settings`,
   integrations: (workspaceId: string) => `${workspace(workspaceId)}/integrations`,
+  files: (workspaceId: string) => `${workspace(workspaceId)}/files`,
   runners: (workspaceId: string) => `${workspace(workspaceId)}/runners`,
 };
 

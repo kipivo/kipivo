@@ -144,6 +144,7 @@ export function createServices(options: ServerOptions, realtime: Realtime, datab
   );
   return {
     limiter,
+    settings,
     auth,
     botServices,
     channels,

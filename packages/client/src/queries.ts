@@ -10,6 +10,7 @@ const run = (workspaceId: string, runId: string) =>
   [...workspace(workspaceId), "run", runId] as const;
 export const keys = {
   root,
+  fileLibrary: (workspaceId: string) => [...workspace(workspaceId), "files"] as const,
   workspaces: [...root, "workspaces"] as const,
   workspace,
   bots: (ws: string) => [...workspace(ws), "bots"] as const,
@@ -265,5 +266,11 @@ export function createKipivoClient(options: ClientOptions, queryClient: QueryCli
     };
   }
 
-  return { rpc, files: transport.files, queries: queries(rpc, queryClient), connect };
+  return {
+    rpc,
+    files: transport.files,
+    voice: transport.voice,
+    queries: queries(rpc, queryClient),
+    connect,
+  };
 }

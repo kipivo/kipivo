@@ -3,9 +3,7 @@ import type { Db } from "../db";
 import { accountFileDeletions, files } from "../db/schema";
 import { log, safeError } from "../observability";
 import type { StorageAdapter } from "./adapter";
-import { detachExpiredPreviewAssets } from "./visual-preview";
-
-const retryDelayMs = 5 * 60_000;
+import { detachFileReferences, fileDeleteRetryMs } from "./library";
 
 export async function purgeExpiredFiles(db: Db, adapter: StorageAdapter, now = new Date()) {
   await db.transaction(async (tx) => {
@@ -42,19 +40,15 @@ export async function purgeExpiredFiles(db: Db, adapter: StorageAdapter, now = n
     // Both adapters support idempotent deletes, including after a crash before the DB commit.
     if (deleted.length) {
       await tx.delete(files).where(inArray(files.id, deleted));
-      await detachExpiredPreviewAssets(
+      await detachFileReferences(
         tx,
-        outcomes.flatMap((row) =>
-          row.deleted && row.kind === "preview_asset" && row.runId
-            ? [{ id: row.id, runId: row.runId }]
-            : [],
-        ),
+        batch.filter((row) => deleted.includes(row.id)),
       );
     }
     if (failed.length)
       await tx
         .update(files)
-        .set({ purgeRetryAt: new Date(now.getTime() + retryDelayMs) })
+        .set({ purgeRetryAt: new Date(now.getTime() + fileDeleteRetryMs) })
         .where(inArray(files.id, failed));
   });
 }
@@ -78,7 +72,7 @@ export async function purgeAccountFiles(db: Db, adapter: StorageAdapter, now = n
         log("error", "deleted_account_file_cleanup_failed");
         await tx
           .update(accountFileDeletions)
-          .set({ retryAt: new Date(now.getTime() + retryDelayMs) })
+          .set({ retryAt: new Date(now.getTime() + fileDeleteRetryMs) })
           .where(key);
       }
     }

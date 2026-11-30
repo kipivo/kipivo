@@ -16,6 +16,7 @@ import { AccountProfileChoices } from "../account-profile";
 import { RunFlowChoices, useRunFlowPreference } from "../run-flow";
 import { useSession } from "../session";
 import { useTheme } from "../theme";
+import { VoiceDraft } from "../voice-draft";
 import { Action, Body, Field, useCopy } from "../ui";
 
 export type OutboxMessage = {
@@ -54,6 +55,7 @@ export function BotComposer({
   const t = useCopy();
   const { client, workspaceId } = useSession();
   const theme = useTheme();
+  const [voiceBusy, setVoiceBusy] = useState(false);
   const [draft, setDraft] = useState("");
   const [overrideOpen, setOverrideOpen] = useState(false);
   const [profile, setProfile] = useState("");
@@ -82,7 +84,7 @@ export function BotComposer({
   const modes = availableRunFlows(caps, runtime);
   const flow = useRunFlowPreference(modes);
   const attachments = useAttachments();
-  const disabled = !draft.trim() || attachments.busy;
+  const disabled = !draft.trim() || attachments.busy || voiceBusy;
   const dispatchLabel = cloud ? "bot.sendAndAllowCloudRun" : "bot.sendAndRun";
 
   function submit(dispatch: boolean) {
@@ -121,6 +123,14 @@ export function BotComposer({
           value={draft}
           onChangeText={setDraft}
           style={[styles.input, { color: theme.ink }]}
+        />
+        <VoiceDraft
+          onBusy={setVoiceBusy}
+          onText={(text) =>
+            setDraft((current) =>
+              [current.trimEnd(), text].filter(Boolean).join("\n").slice(0, 32_000),
+            )
+          }
         />
         <AttachmentPicker selection={attachments} />
         {canDispatch && (

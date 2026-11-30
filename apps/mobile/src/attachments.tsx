@@ -168,15 +168,17 @@ export function AttachmentList({ ids }: { ids?: readonly string[] }) {
   );
 }
 
-function Attachment({ id }: { id: string }) {
+export function Attachment({ id, entry }: { id: string; entry?: FileMetadata }) {
   const { client, workspaceId } = useSession();
   const t = useCopy();
   const locale = useLocale();
   const metadata = useQuery({
     queryKey: ["file", workspaceId, id],
     queryFn: ({ signal }) => client.files.metadata(id, signal),
+    enabled: !entry,
   });
-  const isImage = !!metadata.data?.mimeType.startsWith("image/");
+  const file = entry ?? metadata.data;
+  const isImage = !!file?.mimeType.startsWith("image/");
   const image = useQuery({
     queryKey: ["file-image", workspaceId, id],
     queryFn: () => client.files.imageSource(id),
@@ -208,7 +210,6 @@ function Attachment({ id }: { id: string }) {
   }
 
   if (metadata.isError) return <Body tone="danger">{t("attachment.unavailable")}</Body>;
-  const file = metadata.data;
   if (!file) return null;
   return (
     <View style={styles.list}>

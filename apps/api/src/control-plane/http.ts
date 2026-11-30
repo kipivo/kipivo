@@ -1,4 +1,5 @@
-import { maxFileBytes } from "@kipivo/protocol";
+import { maxFileBytes, maxVoiceBytes } from "@kipivo/protocol";
+import { mountTranscription } from "../agent/transcription";
 import { ORPCError } from "@orpc/server";
 import { sql } from "drizzle-orm";
 import type { Hono } from "hono";
@@ -39,10 +40,11 @@ export function mountMiddleware(app: Hono, options: ServerOptions) {
   });
   const defaultBodyLimit = bodyLimit({ maxSize: 1024 * 1024 });
   app.use("*", (c, next) =>
-    options.storage &&
     c.req.method === "POST" &&
-    (c.req.path.startsWith("/api/files/") ||
-      /^\/api\/runner\/runs\/[^/]+\/(?:artifacts\/|preview-assets$)/.test(c.req.path))
+    (c.req.path === "/api/transcribe" ||
+      (options.storage &&
+        (c.req.path.startsWith("/api/files/") ||
+          /^\/api\/runner\/runs\/[^/]+\/(?:artifacts\/|preview-assets$)/.test(c.req.path))))
       ? next()
       : defaultBodyLimit(c, next),
   );
@@ -132,6 +134,7 @@ export function mountRoutes(
   mountNativeAuth(app, db, auth, origin, "desktop");
   mountNativeAuth(app, db, auth, origin, "mobile");
   mountDesktopCors(app, origin);
+  mountTranscription(app, db, auth, limiter, services.settings, options.voice);
   mountTerminalHooks(app, db, realtime, createApprovalPush(db, options.push));
   if (options.storage) {
     app.use("/api/files/*", async (c, next) => {
@@ -182,8 +185,8 @@ export function serveHttp(app: Hono, options: ServerOptions, gateway: RunnerGate
     hostname: options.hostname ?? "127.0.0.1",
     port: options.port ?? 0,
     maxRequestBodySize: options.storage
-      ? Math.max(1024 * 1024, options.storage.limit ?? maxFileBytes)
-      : 1024 * 1024,
+      ? Math.max(maxVoiceBytes, options.storage.limit ?? maxFileBytes)
+      : maxVoiceBytes,
     websocket: gateway.websocket,
     fetch(request, server) {
       return observeRequest(options.log, async () => {

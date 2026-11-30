@@ -21,3 +21,5 @@ export { BotActivity } from "./bots/bot-activity";
 export { Integrations } from "./console/integrations";
 
 export { AccountSettings } from "./console/settings";
+
+export { FileLibrary } from "./console/files";

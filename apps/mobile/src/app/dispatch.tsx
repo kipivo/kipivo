@@ -8,6 +8,7 @@ import { useState } from "react";
 import { AttachmentPicker, useAttachments } from "../attachments";
 import { AccountProfileChoices } from "../account-profile";
 import { RunFlowChoices, useRunFlowPreference } from "../run-flow";
+import { VoiceDraft } from "../voice-draft";
 import { useSession } from "../session";
 import {
   Action,
@@ -75,6 +76,7 @@ function Form({ projectId, taskId }: { projectId: string; taskId?: string }) {
   const createRun = useCreateRun(client, workspaceId);
   const [createdTaskId, setCreatedTaskId] = useState(taskId);
   const [title, setTitle] = useState("");
+  const [voiceBusy, setVoiceBusy] = useState(false);
   const [instructions, setInstructions] = useState("");
   const [profile, setProfile] = useState("");
   const [selection, setSelection] = useState<string>();
@@ -93,7 +95,7 @@ function Form({ projectId, taskId }: { projectId: string; taskId?: string }) {
   const flow = useRunFlowPreference(modes);
   const fieldsValid =
     !!createdTaskId || (label.safeParse(title).success && prompt.safeParse(instructions).success);
-  const canDispatch = fieldsValid && !!executor && !attachments.busy;
+  const canDispatch = fieldsValid && !!executor && !attachments.busy && !voiceBusy;
   async function submit() {
     if (!executor || !canDispatch || busy) return;
     setBusy(true);
@@ -149,6 +151,15 @@ function Form({ projectId, taskId }: { projectId: string; taskId?: string }) {
             onChangeText={setInstructions}
             editable={!busy && !createdTaskId}
             multiline
+          />
+          <VoiceDraft
+            onBusy={setVoiceBusy}
+            disabled={busy || !!createdTaskId}
+            onText={(text) =>
+              setInstructions((current) =>
+                [current.trimEnd(), text].filter(Boolean).join("\n").slice(0, 32_000),
+              )
+            }
           />
           <AttachmentPicker selection={attachments} disabled={busy || !!createdTaskId} />
         </Section>

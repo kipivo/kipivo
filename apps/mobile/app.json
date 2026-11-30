@@ -22,6 +22,13 @@
       "./plugins/withApprovalActions.cjs",
       "expo-localization",
       [
+        "expo-audio",
+        {
+          "enableBackgroundRecording": false,
+          "microphonePermission": "Allow Kipivo to record voice drafts. 允许 Kipivo 录制语音草稿。"
+        }
+      ],
+      [
         "expo-image-picker",
         {
           "photosPermission": "Select a photo to attach to a Kipivo conversation or task.",

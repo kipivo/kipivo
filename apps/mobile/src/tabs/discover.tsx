@@ -27,6 +27,11 @@ export function DiscoverScreen() {
           icon="cable"
           onPress={() => router.push("/connectors")}
         />
+        <GroupedRow
+          title={t("files.title")}
+          icon="folder-open"
+          onPress={() => router.push("/files")}
+        />
       </GroupedCard>
       <GroupedCard title={t("mobile.projects")}>
         {projects.isPending ? (

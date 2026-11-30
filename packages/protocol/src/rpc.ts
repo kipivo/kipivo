@@ -9,7 +9,7 @@ import {
 } from "./settings";
 import { webhookDelivery, webhookProvider, webhookSettings, webhookTrigger } from "./webhooks";
 import { quickApprovalAction } from "./terminal";
-import { fileIds } from "./files";
+import { fileIds, fileKind, fileLibraryItem } from "./files";
 import { connectProvider, mcpServer, mcpTool, saveMcpServer } from "./integrations";
 import {
   approval,
@@ -203,6 +203,18 @@ export const contract = {
     delete: rpc
       .input(z.strictObject({ confirm: z.literal("DELETE"), password: currentPassword.optional() }))
       .output(empty),
+  },
+  files: {
+    list: rpc
+      .input(
+        workspaceId.extend({
+          kind: fileKind.optional(),
+          cursor: id.optional(),
+          limit: z.number().int().min(1).max(50).default(20),
+        }),
+      )
+      .output(z.object({ items: z.array(fileLibraryItem), nextCursor: id.nullable() })),
+    delete: rpc.input(workspaceId.extend({ fileId: id })).output(empty),
   },
   workspaces: { list: rpc.input(empty).output(z.array(workspace)) },
   bots: {

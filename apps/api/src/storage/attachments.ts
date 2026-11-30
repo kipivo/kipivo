@@ -19,7 +19,8 @@ export async function validateAttachments(tx: Tx, workspaceId: string, fileIds?:
         inArray(files.id, fileIds),
         validUntil(),
       ),
-    );
+    )
+    .for("key share");
   if (rows.length !== fileIds.length) throw new ORPCError("NOT_FOUND");
   if (rows.reduce((total, row) => total + row.size, 0) > maxRunAttachmentBytes)
     throw new ORPCError("PAYLOAD_TOO_LARGE");

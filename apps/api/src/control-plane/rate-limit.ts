@@ -87,6 +87,7 @@ export const rpcReads = new Set([
   "settings/get",
   "settings/listCredentials",
   "settings/usage",
+  "files/list",
   "webhooks/list",
   "webhooks/deliveries",
   "mcp/list",

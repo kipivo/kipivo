@@ -145,22 +145,34 @@ export function AttachmentList({ client, ids }: { client: FileClient; ids?: read
   return (
     <ul className="mt-2 grid gap-2">
       {ids.map((id) => (
-        <Attachment key={id} id={id} client={client} />
+        <li key={id}>
+          <Attachment id={id} client={client} />
+        </li>
       ))}
     </ul>
   );
 }
 
-function Attachment({ client, id }: { client: FileClient; id: string }) {
+export function Attachment({
+  client,
+  id,
+  metadata,
+}: {
+  client: FileClient;
+  id: string;
+  metadata?: FileMetadata;
+}) {
   const { t, locale } = useMessages();
   const meta = useQuery({
     queryKey: ["file", id],
     queryFn: ({ signal }) => client.metadata(id, signal),
+    enabled: !metadata,
   });
   const [image, setImage] = useState<string>();
   const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState(false);
-  const mime = meta.data?.mimeType;
+  const file = metadata ?? meta.data;
+  const mime = file?.mimeType;
   useEffect(() => {
     if (!mime?.startsWith("image/")) return;
     const abort = new AbortController();
@@ -194,11 +206,10 @@ function Attachment({ client, id }: { client: FileClient; id: string }) {
     }
   }
 
-  if (meta.isError) return <li className="text-danger">{t("attachment.unavailable")}</li>;
-  const file = meta.data;
+  if (meta.isError) return <div className="text-danger">{t("attachment.unavailable")}</div>;
   if (!file) return null;
   return (
-    <li className="grid justify-items-start gap-1 text-sm">
+    <div className="grid justify-items-start gap-1 text-sm">
       {image && <img alt={file.filename} src={image} className="max-h-40 rounded-panel" />}
       <Button
         type="button"
@@ -220,7 +231,7 @@ function Attachment({ client, id }: { client: FileClient; id: string }) {
           {t("attachment.unavailable")}
         </span>
       )}
-    </li>
+    </div>
   );
 }
 

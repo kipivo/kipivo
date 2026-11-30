@@ -87,7 +87,7 @@ type SidebarProps = {
 };
 
 type Destination = {
-  icon: "bots" | "activity" | "projects" | "runners" | "integrations" | "settings";
+  icon: "bots" | "activity" | "projects" | "files" | "runners" | "integrations" | "settings";
   label: string;
   href: string;
   exact?: boolean;
@@ -131,6 +131,7 @@ export function WorkspaceSidebar({
     },
   ];
   const extensions: Destination[] = [
+    { icon: "files", label: t("files.title"), href: consolePaths.files(workspaceId) },
     {
       icon: "runners",
       label: t("workspace.runners"),

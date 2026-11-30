@@ -1,4 +1,12 @@
-import { fileMetadata, id, type contract, type FileMetadata } from "@kipivo/protocol";
+import {
+  fileMetadata,
+  id,
+  transcriptionCapability,
+  transcriptionResult,
+  type voiceMime,
+  type contract,
+  type FileMetadata,
+} from "@kipivo/protocol";
 import { createORPCClient, ORPCError } from "@orpc/client";
 import { RPCLink } from "@orpc/client/fetch";
 import type { ContractRouterClient } from "@orpc/contract";
@@ -28,14 +36,18 @@ export function createTransport({ baseUrl, fetch: hostFetch, auth }: ClientOptio
     }),
   );
 
-  async function requestFile(path: string, init?: RequestInit) {
-    const response = await hostFetch(url(`api/files/${path}`).toString(), {
+  async function requestApi(path: string, init?: RequestInit) {
+    const response = await hostFetch(url(path).toString(), {
       ...init,
       credentials,
       headers: { ...(await authHeaders()), ...init?.headers },
     });
     if (response.ok) return response;
     switch (response.status) {
+      case 502:
+        throw new ORPCError("BAD_GATEWAY");
+      case 503:
+        throw new ORPCError("SERVICE_UNAVAILABLE");
       case 401:
         throw new ORPCError("UNAUTHORIZED");
       case 403:
@@ -57,7 +69,7 @@ export function createTransport({ baseUrl, fetch: hostFetch, auth }: ClientOptio
       mimeType: FileMetadata["mimeType"],
       body: NonNullable<RequestInit["body"]>,
     ) {
-      const response = await requestFile(id.parse(workspaceId), {
+      const response = await requestApi(`api/files/${id.parse(workspaceId)}`, {
         method: "POST",
         body,
         headers: {
@@ -68,19 +80,42 @@ export function createTransport({ baseUrl, fetch: hostFetch, auth }: ClientOptio
       return fileMetadata.parse(await response.json());
     },
     async metadata(fileId: string, signal?: AbortSignal) {
-      const response = await requestFile(`${id.parse(fileId)}/meta`, { signal });
+      const response = await requestApi(`api/files/${id.parse(fileId)}/meta`, { signal });
       return fileMetadata.parse(await response.json());
     },
     download(fileId: string, signal?: AbortSignal) {
-      return requestFile(id.parse(fileId), { signal });
+      return requestApi(`api/files/${id.parse(fileId)}`, { signal });
     },
     async imageSource(fileId: string) {
       return { uri: url(`api/files/${id.parse(fileId)}`).toString(), headers: await authHeaders() };
     },
   };
 
+  const voice = {
+    async available(workspaceId: string, signal?: AbortSignal) {
+      const response = await requestApi(`api/transcribe?workspaceId=${id.parse(workspaceId)}`, {
+        signal,
+      });
+      return transcriptionCapability.parse(await response.json()).transcriptionEnabled;
+    },
+    async transcribe(
+      workspaceId: string,
+      mime: typeof voiceMime._output,
+      audio: NonNullable<RequestInit["body"]>,
+      signal?: AbortSignal,
+    ) {
+      const response = await requestApi(`api/transcribe?workspaceId=${id.parse(workspaceId)}`, {
+        method: "POST",
+        headers: { "Content-Type": mime },
+        body: audio,
+        signal,
+      });
+      return transcriptionResult.parse(await response.json());
+    },
+  };
   return {
     rpc,
+    voice,
     files,
     async openStream(topics: readonly string[], signal: AbortSignal) {
       const endpoint = url("sse");

@@ -1,3 +1,5 @@
+import { ORPCError } from "@orpc/server";
+import { deleteLibraryFile, listLibraryFiles } from "./storage/library";
 import { audit } from "./observability";
 import { accountRoutes } from "./rpc/account";
 import { settingsRoutes } from "./rpc/settings";
@@ -80,6 +82,17 @@ export function createRpcHandler(
       discover: protectedApi.mcp.discover.handler(({ context, input }) =>
         mcp.discover(context.userId, input.serverId),
       ),
+    },
+    files: {
+      list: protectedApi.files.list.handler(({ context, input }) =>
+        listLibraryFiles(db, context.userId, input),
+      ),
+      delete: protectedApi.files.delete.handler(async ({ context, input }) => {
+        if (!account.storage) throw new ORPCError("SERVICE_UNAVAILABLE");
+        await deleteLibraryFile(db, account.storage, context.userId, input);
+        await botServices.realtime.changed(input.workspaceId);
+        return {};
+      }),
     },
     webhooks: {
       list: protectedApi.webhooks.list.handler(({ context, input }) =>

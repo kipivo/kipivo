@@ -618,6 +618,28 @@ const copy = {
   "command.defaultProfile": m.commandDefaultProfile,
   "project.linkFailed": m.projectLinkFailed,
   "project.linkSucceeded": m.projectLinkSucceeded,
+  "files.title": m.fileLibraryTitle,
+  "files.all": m.fileLibraryAll,
+  "files.attachments": m.fileLibraryAttachment,
+  "files.artifacts": m.fileLibraryArtifact,
+  "files.previews": m.fileLibraryPreview,
+  "files.empty": m.fileLibraryEmpty,
+  "files.failed": m.fileLibraryFailed,
+  "files.more": m.fileLibraryMore,
+  "files.digest": m.fileLibraryDigest,
+  "files.delete": m.fileLibraryDelete,
+  "files.deleteConfirm": m.fileLibraryDeleteConfirm,
+  "files.deleteFailed": m.fileLibraryDeleteFailed,
+  "files.cancel": m.fileLibraryCancel,
+  "files.details": m.fileLibraryDetails,
+  "voice.hold": m.voiceHold,
+  "voice.slide": m.voiceSlide,
+  "voice.releaseCancel": m.voiceReleaseCancel,
+  "voice.transcribing": m.voiceTranscribing,
+  "voice.permission": m.voicePermission,
+  "voice.failed": m.voiceFailed,
+  "voice.draft": m.voiceDraft,
+  "voice.stop": m.voiceTapStop,
   "project.scanLocal": m.projectScanLocal,
   "project.scanFailed": m.projectScanFailed,
   "project.scanNoResults": m.projectScanNoResults,
@@ -658,6 +680,8 @@ export function translate(locale: Locale, key: MessageKey, values?: { name: stri
   if (key === "bot.messageTo") return m.botMessageTo({ name: values?.name ?? "" }, { locale });
   if (key === "bot.messageToPlaceholder")
     return m.botMessageToPlaceholder({ name: values?.name ?? "" }, { locale });
+  if (key === "files.deleteConfirm")
+    return m.fileLibraryDeleteConfirm({ name: values?.name ?? "" }, { locale });
   if (key === "settings.referenceRates")
     return m.settingsReferenceRates({ name: values?.name ?? "" }, { locale });
   return copy[key]({}, { locale });

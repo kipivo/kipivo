@@ -128,6 +128,7 @@ function Routes({ signedIn }: { signedIn: boolean }) {
             options={{ title: t("activity.pendingApprovals") }}
           />
           <Stack.Screen name="skills" options={{ title: t("botSettings.skills") }} />
+          <Stack.Screen name="files" options={{ title: t("files.title") }} />
           <Stack.Screen name="connectors" options={{ title: t("mobile.connectors") }} />
           <Stack.Screen name="settings/account" options={{ title: t("mobile.accountSecurity") }} />
           <Stack.Screen name="settings/approvals" options={{ title: t("mobile.permissions") }} />

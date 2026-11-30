@@ -73,6 +73,7 @@ export async function harness(
     rateLimits?: Parameters<typeof createControlPlane>[0]["rateLimits"];
     skillTransport?: Parameters<typeof createControlPlane>[0]["skillTransport"];
     mcpExecute?: Parameters<typeof createControlPlane>[0]["mcpExecute"];
+    voice?: Parameters<typeof createControlPlane>[0]["voice"];
     botRuntime?: Parameters<typeof createControlPlane>[0]["botRuntime"];
     github?: AuthOptions["github"];
     push?: Parameters<typeof createControlPlane>[0]["push"];
@@ -99,6 +100,7 @@ export async function harness(
       sweepMs,
       rateLimits: options.rateLimits,
       storage: options.storage,
+      voice: options.voice,
       settingsSecret: options.settingsSecret,
       log: options.log ?? (() => undefined),
       push: options.push,

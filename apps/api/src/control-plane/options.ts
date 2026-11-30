@@ -1,4 +1,5 @@
 import type { RateLimits } from "./rate-limit";
+import type { VoiceOptions } from "../agent/transcription";
 import type { BotRuntime } from "../agent";
 import type { AuthOptions } from "../auth/auth";
 import type { TelegramOptions } from "../channels/telegram";
@@ -19,6 +20,7 @@ export interface ServerOptions {
   push?: Parameters<typeof createRunPush>[1];
   telegram?: TelegramOptions;
   botRuntime?: BotRuntime;
+  voice?: VoiceOptions;
   settingsSecret?: string;
   skillTransport?: IntegrationTransport;
   mcpExecute?: ReturnType<typeof integrationRegistry>["call"];

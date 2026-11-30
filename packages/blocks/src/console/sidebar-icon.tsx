@@ -2,6 +2,7 @@ const paths = {
   bots: "M12 4v3m-3-3h6M5 7h14v12H5zM2 12h3m14 0h3m-13 0v2m6-2v2",
   activity: "M2 12h4l3-7 5 14 3-7h5",
   projects: "M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v9H3z",
+  files: "M6 3h8l4 4v14H6zm8 0v5h4M9 12h6m-6 4h6",
   runners: "M3 4h18v13H3zM8 21h8m-4-4v4",
   integrations: "M9 3v5m6-5v5M7 8h10v4a5 5 0 0 1-10 0zm5 9v4",
   settings: "M4 7h16M4 17h16M9 4v6m6 4v6",

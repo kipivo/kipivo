@@ -186,6 +186,13 @@ export function accountSettings(db: Db, encryptionSecret: string) {
         throw new ORPCError("BAD_GATEWAY");
       }
     },
+    async transcriptionCredential(userId: string, workspaceId: string) {
+      const { effective } = await spendingSettings(db, userId, workspaceId);
+      if (!effective.credentialId) return;
+      const row = await ownedCredential(db, userId, effective.credentialId);
+      if (row.provider !== "openai" && row.provider !== "openai_compatible") return;
+      return { apiKey: decrypt(row), baseUrl: row.baseUrl ?? undefined };
+    },
     async runtimeConfig(userId: string, workspaceId: string) {
       const { effective } = await spendingSettings(db, userId, workspaceId);
       if (!effective.credentialId || !effective.defaultModel) return;

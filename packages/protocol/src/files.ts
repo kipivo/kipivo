@@ -33,3 +33,24 @@ export const fileMetadata = z.strictObject({
   kind: fileKind,
 });
 export type FileMetadata = z.infer<typeof fileMetadata>;
+
+export const fileLibraryItem = fileMetadata.extend({
+  runId: id.nullable(),
+  createdAt: z.iso.datetime(),
+  expiresAt: z.iso.datetime().nullable(),
+});
+
+export const maxVoiceBytes = 10 * 1024 * 1024;
+export const maxVoiceDurationMs = 120_000;
+export const voiceMime = z.enum([
+  "audio/m4a",
+  "audio/mp4",
+  "audio/webm",
+  "audio/mpeg",
+  "audio/wav",
+]);
+export const transcriptionResult = z.strictObject({
+  text: z.string().max(32_000),
+  durationMs: z.number().int().positive().max(maxVoiceDurationMs).optional(),
+});
+export const transcriptionCapability = z.strictObject({ transcriptionEnabled: z.boolean() });

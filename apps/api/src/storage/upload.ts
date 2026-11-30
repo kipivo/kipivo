@@ -3,6 +3,7 @@ import { ORPCError } from "@orpc/server";
 import { CryptoHasher, file } from "bun";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
+import type { z } from "zod";
 import { join } from "node:path";
 
 export function uploadFilename(encoded: string | undefined) {
@@ -21,20 +22,17 @@ export function uploadFilename(encoded: string | undefined) {
   }
 }
 
-export async function withUpload<T>(
+export async function withUpload<T, Mime extends string = typeof attachmentMime._output>(
   request: Request,
   limit: number,
-  use: (upload: {
-    path: string;
-    sizeBytes: number;
-    sha256: string;
-    mimeType: typeof attachmentMime._output;
-  }) => Promise<T>,
+  use: (upload: { path: string; sizeBytes: number; sha256: string; mimeType: Mime }) => Promise<T>,
+  mimeSchema: z.ZodType<Mime> = attachmentMime as unknown as z.ZodType<Mime>,
+  invalidMime: "UNSUPPORTED_MEDIA_TYPE" | "BAD_REQUEST" = "UNSUPPORTED_MEDIA_TYPE",
 ) {
-  const mime = attachmentMime.safeParse(
+  const mime = mimeSchema.safeParse(
     request.headers.get("content-type")?.split(";")[0]?.trim().toLowerCase(),
   );
-  if (!mime.success) throw new ORPCError("UNSUPPORTED_MEDIA_TYPE");
+  if (!mime.success) throw new ORPCError(invalidMime);
   if (Number(request.headers.get("content-length")) > limit)
     throw new ORPCError("PAYLOAD_TOO_LARGE");
   if (!request.body) throw new ORPCError("BAD_REQUEST");

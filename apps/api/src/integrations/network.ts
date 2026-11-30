@@ -68,7 +68,7 @@ export function integrationFetch(
   endpoint: URL,
   lifetime: AbortSignal,
   allowLoopback = false,
-  options: IntegrationTransport & { maxResponseBytes?: number } = {},
+  options: IntegrationTransport & { maxResponseBytes?: number; maxRequestBytes?: number } = {},
 ) {
   return async (input: string | URL, init?: RequestInit): Promise<Response> => {
     const url = integrationUrl(String(input), allowLoopback);
@@ -77,14 +77,19 @@ export function integrationFetch(
     const method = init?.method ?? "GET";
     if (!["GET", "POST", "DELETE"].includes(method)) throw new IntegrationNetworkError();
     const body = init?.body;
-    if (body != null && (typeof body !== "string" || Buffer.byteLength(body) > requestLimit))
+    const binary = options.maxRequestBytes !== undefined && body instanceof Uint8Array;
+    const bytes = typeof body === "string" ? Buffer.byteLength(body) : binary ? body.byteLength : 0;
+    if (
+      body != null &&
+      ((!binary && typeof body !== "string") || bytes > (options.maxRequestBytes ?? requestLimit))
+    )
       throw new IntegrationNetworkError();
     const headers = new Headers();
     new Headers(init?.headers).forEach((value, header) => {
       if (permittedHeaders.has(header)) headers.set(header, value);
     });
     headers.set("host", url.host);
-    if (typeof body === "string") headers.set("content-length", String(Buffer.byteLength(body)));
+    if (typeof body === "string" || binary) headers.set("content-length", String(bytes));
     try {
       signal.throwIfAborted();
       const address = await resolveIntegrationHost(url.hostname, allowLoopback, options.resolve);
@@ -148,7 +153,7 @@ export function integrationFetch(
           },
         );
         upstream.once("error", () => reject(new IntegrationNetworkError()));
-        upstream.end(typeof body === "string" ? body : undefined);
+        upstream.end(typeof body === "string" || binary ? body : undefined);
       });
     } catch {
       throw new IntegrationNetworkError();

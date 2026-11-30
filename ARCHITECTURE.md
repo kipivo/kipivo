@@ -42,6 +42,8 @@ UUID 主键由应用以 `Bun.randomUUIDv7()` 生成，Better Auth 采用同一�
 
 文件内容由 API 的存储适配器保存。单机可通过 `KIPIVO_STORAGE_DIR` 覆盖默认目录，配置 `KIPIVO_STORAGE_BUCKET` 后使用 Bun S3 客户端及其 `S3_*` 连接配置，可通过 `KIPIVO_FILE_MAX_BYTES` 下调单文件上传上限。元数据和工作区归属持久化在 PostgreSQL。上传需要工作区授权，下载由控制面流式返回。存储键由控制面生成，文件名仅用作显示与下载。Runner 仅能拉取自己当前执行的 Run 所关联的附件，附件存入 Git 仓库外的 Run 目录。自动化检查和产物配置均从 `base_sha` 读取。`.kipivo.toml` 可用 `artifact = "reports/preview.pdf"` 指定一个预览产物，Runner 从本次 Run 的快照提交读取普通 Git 文件。超过内联上限且仍在上传限额内的完整 Diff 同样存入对象存储。大体积原始日志也沿用授权产物上传与下载。每个 Run 可通过 `POST /api/runner/runs/:runId/preview-assets` 上传最多 10 张不超过 5 MiB 的 PNG、JPEG 或 WebP。文件以 `kind: preview_asset`、`run_id` 和空 `artifact_kind` 保存。单条 `visual_preview` JSON 清单持有成对的前后文件 ID，服务端核对每个 ID 归属本次 Run。全局维护周期按过期时间分批回收文件。对象删除成功后才删除元数据，失败的对象稍后重试。Run 产物记录保留，过期文件引用清空。
 
+文件库通过 `files.list` 按 Workspace 和文件类型分页，`files.delete` 在锁定文件行后先删除对象。成功后清理附件引用、Run 产物文件引用和视觉预览清单。存储失败时保留元数据与引用，登记到既有到期回收流程重试。Web 与 Desktop 共用 `/console/workspaces/$workspaceId/files`，Mobile 从 Discover 打开文件库。
+
 MCP 服务器凭证经加密后保存到 API 数据库，并绑定账号和服务器 ID。注册信息可限定在指定工作区可见。控制面仅通过 HTTPS 连接配置的远端地址，禁用重定向，连接前校验 DNS 返回的所有地址并使用其中已校验的 IP 建连，同时以配置的主机名校验 TLS。GitHub 连接复用官方远端 MCP，凭证绑定当前工作区。Bot 启用某个服务器后才能发现和调用它，调用经过现有审批和精确的允许／阻止规则，外部工具输出始终作为不可信数据。Skill 可按账号范围或指定工作区保存，Bot 生成的 Skill 限于原工作区。
 
 | 表                        | 职责与关键约束                                                                                                                                                                                         |
@@ -116,6 +118,8 @@ Better Auth 管理用户、会话、OAuth 绑定与短期校验数据，包括 D
 ### 客户端与控制面的业务读写
 
 业务读写统一经 oRPC `/rpc`。事件通过 `listEvents({ runId, afterSeq })` 按游标增量读取。
+
+语音转写通过 `GET /api/transcribe` 暴露当前会话和 Workspace 的能力，`POST /api/transcribe` 用同一会话鉴权与现有上传限流。临时音频受 10 MiB 上限和 MIME 白名单保护。控制面用 FFmpeg 在无网络协议的本机子进程解码有界 PCM 样本，验证实际音频时长不超过 120 秒，然后通过既有 HTTPS 出站校验发送给配置的 OpenAI-compatible 转写适配器。可使用 `KIPIVO_TRANSCRIPTION_API_KEY`、`KIPIVO_TRANSCRIPTION_URL`、`KIPIVO_TRANSCRIPTION_MODEL` 或有效的 Workspace BYOK 配置。结束即清理临时音频。Mobile 在能力关闭时隐藏录音入口，转写内容先回填草稿，由用户确认派发。
 
 - Web 使用 Better Auth 邮箱密码和 Cookie session，配置 GitHub OAuth 后也可用 GitHub 登录。邮箱密码至少 12 个字符。`KIPIVO_ALLOW_SIGNUP=0` 或 `false` 关闭邮箱注册，`KIPIVO_ALLOWED_EMAILS` 可配置不区分大小写的邮箱注册白名单。已有账号可继续登录。Dev Login 仅限于非生产环境。`GET /api/auth/providers` 供登录页读取可用入口。
 - Desktop 和 Mobile 各自生成 `code_verifier`、`code_challenge` 和 `state`，在系统浏览器打开同源的 `/desktop-sign-in` 或 `/mobile-sign-in`。用户登录后确认授权。API 在 Better Auth 现有 `verification` 表存储绑定客户端类型与 challenge 的 code 哈希，有效期 60 秒。回跳地址分别为 `kipivo://auth/callback` 和 `kipivo-mobile://auth/callback`，仅传一次性 `code` 与 `state`。客户端校验 `state` 后将 code 与 verifier 提交到各自的 `/api/desktop/exchange` 或 `/api/mobile/exchange`。API 原子兑换一次性 code，Desktop 将返回的 Bearer session 存入系统钥匙串，Mobile 存入按控制面 origin 隔离的 `expo-secure-store`。

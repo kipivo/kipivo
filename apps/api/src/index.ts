@@ -69,6 +69,11 @@ const server = await createControlPlane({
       throw new BotRuntimeError("provider_failed");
     },
   },
+  voice: {
+    apiKey: process.env.KIPIVO_TRANSCRIPTION_API_KEY,
+    baseUrl: process.env.KIPIVO_TRANSCRIPTION_URL,
+    model: process.env.KIPIVO_TRANSCRIPTION_MODEL,
+  },
   push: { accessToken: process.env.EXPO_ACCESS_TOKEN },
   telegram: { telegramBotToken, telegramWebhookSecret },
   sandbox: sandboxImage
