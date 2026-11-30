@@ -10,6 +10,7 @@ export interface HostCapabilities {
   signOut?: () => void | Promise<void>;
   accountDeleted?: () => void | Promise<void>;
   revealLocalPath?: (path: string) => void | Promise<void>;
+  bindLocalRepository?: (workspaceId: string, title: string) => Promise<string | null>;
 }
 
 const HostContext = createContext<HostCapabilities>({});

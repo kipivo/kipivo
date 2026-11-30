@@ -14,7 +14,12 @@ import {
   type ReactNode,
 } from "react";
 
-type Session = { apiUrl: string; token: string | null; account?: HostCapabilities["account"] };
+type Session = {
+  apiUrl: string;
+  token: string | null;
+  account?: HostCapabilities["account"];
+  canBindLocalRepository: boolean;
+};
 const titlebarHeight = 36;
 
 const SessionContext = createContext<ReturnType<typeof useSessionState> | null>(null);
@@ -127,6 +132,12 @@ function useSessionState() {
         sidebarTopInset: titlebarHeight,
         account: session.account,
         copyText: (text) => navigator.clipboard.writeText(text),
+        bindLocalRepository: session.canBindLocalRepository
+          ? async (workspaceId, title) => {
+              const { invoke } = await import("@tauri-apps/api/core");
+              return invoke<string | null>("desktop_bind_local_repository", { workspaceId, title });
+            }
+          : undefined,
         signOut: async () => {
           const { invoke } = await import("@tauri-apps/api/core");
           await invoke("desktop_sign_out");

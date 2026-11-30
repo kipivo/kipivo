@@ -1,26 +1,67 @@
-import { mergeStrategy, type RpcOutput } from "@kipivo/protocol";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Button } from "@kipivo/ui";
 import { keys } from "@kipivo/client/react";
+import { useLocale } from "@kipivo/i18n";
 import { actionErrorMessage } from "@kipivo/i18n/errors";
+import * as m from "@kipivo/i18n/messages";
+import { mergeStrategy, type RpcOutput } from "@kipivo/protocol";
+import { Button } from "@kipivo/ui";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
-import { useMessages } from "../shared";
-import { ProjectReviewerSetting } from "./project-reviewer-setting";
+import { useHost } from "../host";
 import { Notice } from "../notice";
 import { consolePaths } from "../console-paths";
+import { useAction, useMessages } from "../shared";
 import { useConsole } from "./context";
 import { Dispatch } from "./dispatch";
 import { row, Title } from "./presentation";
+import { ProjectReviewerSetting } from "./project-reviewer-setting";
 
 type Project = RpcOutput["projects"]["list"][number];
 
 export function Projects({ workspaceId }: { workspaceId: string }) {
   const { client } = useConsole();
+  const { bindLocalRepository } = useHost();
+  const locale = useLocale();
+  const messages = { locale };
+  const cache = useQueryClient();
   const projects = useQuery(client.queries.projects(workspaceId));
+  const action = useAction();
+  const [linked, setLinked] = useState(false);
+
+  function link() {
+    if (!bindLocalRepository) return;
+    void action.perform(async () => {
+      setLinked(false);
+      const projectId = await bindLocalRepository(workspaceId, m.projectLink({}, messages));
+      if (!projectId) return;
+      await Promise.all([
+        cache.invalidateQueries({ queryKey: keys.projects(workspaceId), exact: true }),
+        cache.invalidateQueries({ queryKey: keys.bindings(workspaceId, projectId) }),
+      ]);
+      setLinked(true);
+    });
+  }
+
   return (
     <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,25rem)]">
       <section className="grid gap-4">
-        <Title>Projects</Title>
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <Title>{bindLocalRepository ? m.workspaceProjects({}, messages) : "Projects"}</Title>
+          {bindLocalRepository && (
+            <Button size="sm" disabled={action.pending} onClick={link}>
+              {action.pending ? m.projectLinkPending({}, messages) : m.projectLink({}, messages)}
+            </Button>
+          )}
+        </div>
+        {action.error !== null && (
+          <p role="alert" className="text-sm text-danger">
+            {linkError(action.error)({}, messages)}
+          </p>
+        )}
+        {linked && (
+          <p role="status" className="text-sm text-positive">
+            {m.projectLinkSucceeded({}, messages)}
+          </p>
+        )}
         {projects.isPending ? (
           <Notice>Loading projects…</Notice>
         ) : projects.isError ? (
@@ -35,13 +76,35 @@ export function Projects({ workspaceId }: { workspaceId: string }) {
           </ul>
         ) : (
           <Notice>
-            Connect a runner and link a repository with <code>kipivo link</code> to add a project.
+            {bindLocalRepository ? (
+              m.projectLinkEmpty({}, messages)
+            ) : (
+              <>
+                Connect a runner and link a repository with <code>kipivo link</code> to add a
+                project.
+              </>
+            )}
           </Notice>
         )}
       </section>
       <Dispatch key={workspaceId} workspaceId={workspaceId} />
     </div>
   );
+}
+
+function linkError(error: unknown) {
+  switch (error) {
+    case "invalidRepository":
+      return m.projectLinkInvalidRepository;
+    case "runnerUnavailable":
+      return m.projectLinkRunnerUnavailable;
+    case "workspaceMismatch":
+      return m.projectLinkWorkspaceMismatch;
+    case "signInRequired":
+      return m.projectLinkSignInRequired;
+    default:
+      return m.projectLinkFailed;
+  }
 }
 
 function ProjectLink({ project, workspaceId }: { project: Project; workspaceId: string }) {

@@ -1,5 +1,5 @@
 use anyhow::{Context, Result, bail, ensure};
-use kipivo_runner::{Credentials, Repository, api_url};
+use kipivo_runner::{Credentials, api_url};
 use reqwest::{Client, redirect::Policy};
 use serde::Deserialize;
 use serde_json::json;
@@ -125,46 +125,4 @@ pub(super) async fn login(
             _ => bail!("device redemption failed ({status})"),
         }
     }
-}
-
-#[derive(Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub(super) struct Project {
-    pub(super) id: String,
-    pub(super) repo_url: String,
-    pub(super) default_branch: String,
-}
-
-pub(super) async fn link(credentials: &Credentials, repo: &Repository) -> Result<Project> {
-    #[derive(Deserialize)]
-    struct Linked {
-        project: Project,
-    }
-    #[derive(Deserialize)]
-    struct Envelope {
-        json: Linked,
-    }
-    let local_path = repo
-        .path
-        .to_str()
-        .context("repository path must be UTF-8")?;
-    let endpoint = api_url(&credentials.api_url)?.join("/rpc/binding/link")?;
-    let response = client()?
-        .post(endpoint)
-        .bearer_auth(&credentials.runner_token)
-        .json(&json!({"json": {
-            "repoUrl": repo.repo_url, "defaultBranch": repo.default_branch, "localPath": local_path,
-        }}))
-        .send()
-        .await?;
-    ensure!(
-        response.status().is_success(),
-        "binding.link failed ({})",
-        response.status()
-    );
-    let result: Envelope = response
-        .json()
-        .await
-        .context("invalid binding.link response")?;
-    Ok(result.json.project)
 }

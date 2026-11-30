@@ -498,7 +498,7 @@ fn restore_branch<'de, D: serde::Deserializer<'de>>(deserializer: D) -> Result<S
     }
 }
 
-pub(crate) fn valid_id(id: &str) -> bool {
+pub fn valid_id(id: &str) -> bool {
     uuid::Uuid::parse_str(id).is_ok_and(|uuid| {
         uuid.get_version_num() == 7
             && uuid.get_variant() == uuid::Variant::RFC4122

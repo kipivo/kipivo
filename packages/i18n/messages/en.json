@@ -704,5 +704,14 @@
   "mobileOnboardingDispatchDetail": "Send a task from your phone, attach context, or schedule a recurring check.",
   "mobileOnboardingReview": "Work in isolation on your computer",
   "mobileOnboardingReviewDetail": "Your Runner uses a Git worktree, runs checks, and sends you a diff to review and approve from your phone.",
-  "mobileOnboardingStep": "Step {step} of {total}"
+  "mobileOnboardingStep": "Step {step} of {total}",
+  "projectLink": "Bind local repository",
+  "projectLinkPending": "Binding repository…",
+  "projectLinkSucceeded": "Repository bound.",
+  "projectLinkEmpty": "Choose a local Git repository to add your first project.",
+  "projectLinkInvalidRepository": "Choose the root of a Git repository with an origin remote and a local default branch.",
+  "projectLinkRunnerUnavailable": "This device’s Runner is not registered yet. Check its status and try again.",
+  "projectLinkWorkspaceMismatch": "This device’s Runner is registered to a different workspace or control plane. Check its registration and try again.",
+  "projectLinkSignInRequired": "Sign in to Kipivo and try again.",
+  "projectLinkFailed": "Could not bind the repository. Try again."
 }

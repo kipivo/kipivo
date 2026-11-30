@@ -4,7 +4,7 @@ mod logs;
 
 use anyhow::{Context, Result, ensure};
 use clap::{Parser, Subcommand};
-use kipivo_runner::{Binding, Home};
+use kipivo_runner::Home;
 
 #[derive(Parser)]
 #[command(version, about = "Kipivo local runner")]
@@ -74,20 +74,9 @@ async fn main() -> Result<()> {
         Command::Link => {
             let credentials = home.credentials()?.context("run kipivo login first")?;
             let repo = kipivo_runner::inspect_repository(&std::env::current_dir()?).await?;
-            let project = api::link(&credentials, &repo).await?;
-            ensure!(
-                project.repo_url == repo.repo_url,
-                "API returned a different repository"
-            );
-            home.bind(
-                project.id.clone(),
-                Binding {
-                    local_path: repo.path,
-                    repo_url: project.repo_url,
-                    default_branch: project.default_branch,
-                },
-            )?;
-            println!("Linked project {}", project.id);
+            let project_id =
+                kipivo_runner::link_repository(&home, &credentials, repo, None).await?;
+            println!("Linked project {project_id}");
         }
         Command::Daemon { executor } => kipivo_runner::run_daemon(home, executor).await?,
         Command::Doctor { json } => doctor::run(&home, json).await?,

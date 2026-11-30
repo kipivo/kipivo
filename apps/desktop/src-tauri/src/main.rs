@@ -5,6 +5,8 @@ mod daemon;
 #[path = "remote_runner.rs"]
 mod daemon;
 mod keychain;
+#[cfg(unix)]
+mod repository;
 mod updater;
 
 #[cfg(unix)]
@@ -39,7 +41,13 @@ fn main() -> anyhow::Result<()> {
         return daemon::run();
     }
 
-    tauri::Builder::default()
+    let builder = tauri::Builder::default();
+    #[cfg(unix)]
+    let builder = builder
+        .plugin(tauri_plugin_dialog::init())
+        .manage(repository::LinkDialog::default());
+
+    builder
         .plugin(tauri_plugin_single_instance::init(|app, _, _| show(app)))
         .plugin(tauri_plugin_deep_link::init())
         .plugin(tauri_plugin_http::init())
@@ -61,7 +69,9 @@ fn main() -> anyhow::Result<()> {
             auth::desktop_sign_out,
             updater::desktop_available_update,
             updater::desktop_install_update,
-            daemon::ensure_runner
+            daemon::ensure_runner,
+            #[cfg(unix)]
+            repository::desktop_bind_local_repository
         ])
         .setup(|app| {
             #[cfg(target_os = "linux")]

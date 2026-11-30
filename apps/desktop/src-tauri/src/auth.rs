@@ -34,6 +34,7 @@ pub struct Session {
     api_url: String,
     token: Option<String>,
     account: Option<Account>,
+    can_bind_local_repository: bool,
 }
 
 #[derive(Deserialize, Serialize)]
@@ -120,6 +121,7 @@ impl DesktopAuth {
             api_url: self.origin.origin().ascii_serialization(),
             token,
             account,
+            can_bind_local_repository: cfg!(unix),
         })
     }
 

@@ -4,6 +4,8 @@ mod approvals;
 #[cfg(unix)]
 mod attachments;
 #[cfg(unix)]
+mod binding;
+#[cfg(unix)]
 mod daemon;
 #[cfg(unix)]
 mod executor;
@@ -27,6 +29,8 @@ mod terminal_log;
 pub mod wire;
 
 pub use api_url::api_url;
+#[cfg(unix)]
+pub use binding::link_repository;
 #[cfg(unix)]
 pub use daemon::run_daemon;
 #[cfg(unix)]
