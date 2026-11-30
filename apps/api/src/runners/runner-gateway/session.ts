@@ -43,6 +43,7 @@ export interface SessionServices {
   assessApproval?: AssessApproval;
   reviewRun?: (runId: string) => void;
   flushChannels: () => void;
+  progress: (runId: string) => void;
   sendCleanup: (socket: Socket, runId: string) => Promise<void>;
   receiveSignal: (signal: RunnerSignal) => void;
 }
@@ -61,6 +62,7 @@ export async function receiveRunnerMessage(
     reviewRun,
     assessApproval,
     flushChannels,
+    progress,
     sendCleanup,
     receiveSignal,
   }: SessionServices,
@@ -110,6 +112,7 @@ export async function receiveRunnerMessage(
         .set({
           connectionId: data.id,
           disconnectedAt: null,
+          labels: message.capabilities.labels ?? [],
           capabilities: sql`${JSON.stringify(message.capabilities)}::text::jsonb`,
           lastSeenAt: new Date(),
         })
@@ -170,6 +173,7 @@ export async function receiveRunnerMessage(
   }
   if (recorded.terminal) await sendCleanup(socket, message.run_id);
   if (recorded.changed && message.type !== "artifact" && message.type !== "run.approval_request") {
+    progress(message.run_id);
     data.sent.delete(message.run_id);
     if (message.type !== "run.accepted") receiveSignal({ type: "wake", runnerId: data.runnerId });
   }

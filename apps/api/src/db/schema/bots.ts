@@ -35,6 +35,10 @@ export const bots = pgTable(
     ),
     defaultExecutor: text("default_executor").notNull(),
     defaultModel: text("default_model"),
+    requiredLabels: text("required_labels")
+      .array()
+      .notNull()
+      .default(sql`'{}'::text[]`),
     runtimeMode: runtimeMode("runtime_mode").notNull().default("runner_executor"),
     preferredRunnerId: uuid("preferred_runner_id").references(() => runners.id),
     approvalMode: approvalMode("approval_mode").notNull().default("ask"),

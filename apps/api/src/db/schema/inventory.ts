@@ -90,6 +90,10 @@ export const runners = pgTable(
       onDelete: "set null",
     }),
     kind: runnerKind("kind").notNull().default("local"),
+    labels: text("labels")
+      .array()
+      .notNull()
+      .default(sql`'{}'::text[]`),
     capabilities: jsonb("capabilities").$type<z.infer<typeof capabilities>>(),
     lastSeenAt: time("last_seen_at"),
     connectionId: uuid("connection_id"),
@@ -122,6 +126,10 @@ export const projects = pgTable(
     name: text("name").notNull(),
     repoUrl: text("repo_url").notNull(),
     defaultBranch: text("default_branch").notNull(),
+    requiredLabels: text("required_labels")
+      .array()
+      .notNull()
+      .default(sql`'{}'::text[]`),
     mergeStrategy: projectMergeStrategy("merge_strategy").notNull().default("squash"),
     defaultModel: text("default_model"),
     defaultApprovalMode: approvalMode("default_approval_mode"),
@@ -160,6 +168,10 @@ export const tasks = pgTable(
       .array()
       .notNull()
       .default(sql`'{}'::uuid[]`),
+    requiredLabels: text("required_labels")
+      .array()
+      .notNull()
+      .default(sql`'{}'::text[]`),
     status: taskStatus("status").notNull().default("open"),
   },
   (table) => [

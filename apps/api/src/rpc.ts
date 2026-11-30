@@ -139,6 +139,9 @@ export function createRpcHandler(
       rotate: protectedApi.webhooks.rotate.handler(({ context, input }) =>
         webhooks.rotate(context.userId, input),
       ),
+      configureIssues: protectedApi.webhooks.configureIssues.handler(({ context, input }) =>
+        webhooks.configureIssues(context.userId, input),
+      ),
       deliveries: protectedApi.webhooks.deliveries.handler(({ context, input }) =>
         webhooks.deliveries(context.userId, input),
       ),

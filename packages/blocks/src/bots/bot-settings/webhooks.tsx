@@ -1,5 +1,11 @@
 import * as m from "@kipivo/i18n/messages";
-import { webhookProvider, webhookSettings, type RpcOutput } from "@kipivo/protocol";
+import {
+  issueProvider,
+  issueSettings,
+  webhookProvider,
+  webhookSettings,
+  type RpcOutput,
+} from "@kipivo/protocol";
 import { Button, Input, Textarea } from "@kipivo/ui";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useId, useState, type FormEvent } from "react";
@@ -9,7 +15,13 @@ import { useAction, useMessages } from "../../shared";
 import type { Bot } from "./shared";
 
 type Trigger = RpcOutput["webhooks"]["list"][number];
-const providers = { github: "GitHub", sentry: "Sentry", generic: "" };
+const providers = {
+  github: "GitHub",
+  sentry: "Sentry",
+  generic: "",
+  linear: "Linear",
+  jira: "Jira",
+};
 
 export function BotWebhookSettings({ bot }: { bot: Bot }) {
   const { locale } = useMessages();
@@ -228,6 +240,9 @@ function TriggerDetails({
         <p className="text-xs text-muted-foreground">{m.webhookGenericSigning({}, message)}</p>
       )}
       <WebhookForm key={trigger.id} trigger={trigger} pending={pending} submit={update} />
+      {issueProvider.safeParse(trigger.provider).success && (
+        <IssueSettingsForm trigger={trigger} workspaceId={bot.workspaceId} />
+      )}
       {confirm && (
         <p role="status" className="text-sm">
           {m.webhookRotateConfirm({}, message)}
@@ -260,5 +275,109 @@ function TriggerDetails({
         ))}
       </ul>
     </div>
+  );
+}
+
+function IssueSettingsForm({ trigger, workspaceId }: { trigger: Trigger; workspaceId: string }) {
+  const { client } = useConsole();
+  const { t } = useMessages();
+  const cache = useQueryClient();
+  const workspaces = useQuery(client.queries.workspaces());
+  const action = useAction();
+  if (workspaces.data?.find((item) => item.id === workspaceId)?.role !== "owner") return null;
+  return (
+    <form
+      method="post"
+      className="grid gap-2 border-t border-line pt-3"
+      onSubmit={(event) => {
+        event.preventDefault();
+        const element = event.currentTarget;
+        const data = new FormData(element);
+        const optional = (field: string) => String(data.get(field) ?? "").trim() || undefined;
+        const issues = issueSettings.safeParse({
+          target: data.get("target"),
+          site: optional("site"),
+          label: data.get("label"),
+          transition: optional("transition"),
+          commentEnabled: data.get("commentEnabled") === "on",
+        });
+        void action.perform(async () => {
+          if (!issues.success) throw issues.error;
+          await client.rpc.webhooks.configureIssues({
+            triggerId: trigger.id,
+            issues: issues.data,
+            apiKey: optional("apiKey"),
+          });
+          const secret = element.elements.namedItem("apiKey");
+          if (secret instanceof HTMLInputElement) secret.value = "";
+          await cache.invalidateQueries({ queryKey: ["workspace", workspaceId, "webhooks"] });
+        });
+      }}
+    >
+      <h3 className="font-semibold">{t("issues.title")}</h3>
+      <label className="grid gap-1 text-sm">
+        {t(
+          trigger.provider === "github"
+            ? "issues.repository"
+            : trigger.provider === "linear"
+              ? "issues.team"
+              : "issues.project",
+        )}
+        <Input
+          name="target"
+          defaultValue={trigger.issues?.target}
+          readOnly={!!trigger.issues}
+          required
+        />
+      </label>
+      {trigger.provider === "jira" && (
+        <label className="grid gap-1 text-sm">
+          {t("issues.site")}
+          <Input
+            type="url"
+            name="site"
+            defaultValue={trigger.issues?.site}
+            readOnly={!!trigger.issues}
+            required
+          />
+        </label>
+      )}
+      <label className="grid gap-1 text-sm">
+        {t(trigger.provider === "linear" ? "issues.labelId" : "issues.label")}
+        <Input
+          name="label"
+          defaultValue={trigger.issues?.label ?? (trigger.provider === "linear" ? "" : "kipivo")}
+          required
+        />
+      </label>
+      <label className="grid gap-1 text-sm">
+        {t(trigger.provider === "jira" ? "issues.jiraCredential" : "issues.credential")}
+        <Input type="password" name="apiKey" autoComplete="off" />
+      </label>
+      <label className="flex gap-2 text-sm">
+        <input
+          type="checkbox"
+          name="commentEnabled"
+          defaultChecked={trigger.issues?.commentEnabled ?? false}
+        />
+        {t("issues.comments")}
+      </label>
+      <label className="grid gap-1 text-sm">
+        {t("issues.transition")}
+        <Input
+          name="transition"
+          defaultValue={trigger.issues?.transition}
+          placeholder={trigger.provider === "github" ? "closed" : undefined}
+        />
+      </label>
+      {action.error !== null && (
+        <p role="alert" className="text-sm text-danger">
+          {t("issues.failed")}
+        </p>
+      )}
+      <Button type="submit" size="sm" className="w-fit" disabled={action.pending}>
+        {t("issues.save")}
+      </Button>
+    </form>
   );
 }

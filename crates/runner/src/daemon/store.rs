@@ -104,6 +104,7 @@ impl Daemon {
         }
         Ok(Self {
             home,
+            labels: Vec::new(),
             log,
             runs,
             executors,

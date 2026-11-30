@@ -1,0 +1,1 @@
+ALTER TABLE "push_tokens" ADD COLUMN "run_progress" boolean DEFAULT false NOT NULL;

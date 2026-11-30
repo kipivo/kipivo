@@ -1,7 +1,8 @@
 import { z } from "zod";
+import { issueSettings } from "./issues";
 import { id } from "./run";
 
-export const webhookProvider = z.enum(["github", "sentry", "generic"]);
+export const webhookProvider = z.enum(["github", "sentry", "generic", "linear", "jira"]);
 export const webhookDeliveryStatus = z.enum(["accepted", "ignored", "failed"]);
 const eventName = z.string().regex(/^[A-Za-z0-9_.:-]{1,80}$/);
 export const webhookFilter = z.strictObject({ events: z.array(eventName).max(20) });
@@ -20,6 +21,7 @@ export const webhookTrigger = webhookSettings.extend({
   botId: id,
   provider: webhookProvider,
   secretHint: z.string(),
+  issues: issueSettings.optional(),
   url: z.url(),
 });
 export const webhookDelivery = z.strictObject({

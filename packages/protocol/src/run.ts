@@ -218,8 +218,11 @@ export const executorFeatures = z.strictObject({
   queue: z.literal(true).optional(),
 });
 export const profileLabel = z.string().regex(/^[A-Za-z0-9_.-]{1,80}$/);
+export const runnerLabel = z.string().regex(/^[a-z0-9][a-z0-9_-]{0,47}$/);
+export const runnerLabels = z.array(runnerLabel).max(32);
 export const capabilities = z.strictObject({
   executors: z.array(executorName).max(64),
+  labels: runnerLabels.optional(),
   max_concurrency: z.number().int().min(1).max(64),
   cleanup_push: z.literal(true).optional(),
   approval_requests: z.literal(true).optional(),

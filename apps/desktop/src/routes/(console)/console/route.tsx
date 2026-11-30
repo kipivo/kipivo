@@ -1,5 +1,6 @@
 import { ConsoleLayout, ConsoleProvider, consoleParams } from "@kipivo/blocks";
 import { createFileRoute, Outlet, useParams } from "@tanstack/react-router";
+import { TrayReviews } from "../../../tray-reviews";
 import { useConsoleNavigation } from "../../../router";
 import { DesktopSignIn, useDesktopSession } from "../../../session";
 
@@ -23,6 +24,7 @@ function ConsoleRoute() {
   if (!host) return <SignInShell />;
   return (
     <ConsoleProvider host={host} navigation={navigation}>
+      <TrayReviews />
       <ConsoleLayout workspaceId={workspace.data?.workspaceId}>
         <Outlet />
       </ConsoleLayout>

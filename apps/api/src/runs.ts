@@ -1,3 +1,4 @@
+import { queueIssueWrite } from "./issues/sync";
 import { checkRunEntitlement } from "./billing/entitlements";
 import { canTransition, isTerminal, type ErrorCode, type RunStatus } from "@kipivo/protocol";
 import { ORPCError } from "@orpc/server";
@@ -34,6 +35,7 @@ type Patch = Partial<
     | "startedAt"
     | "finishedAt"
     | "timings"
+    | "issueTransitionRevision"
   >
 >;
 
@@ -66,6 +68,7 @@ export async function transitionRun(
     })
     .where(and(eq(runs.id, runId), eq(runs.status, from)))
     .returning();
+  if (updated) await queueIssueWrite(tx, updated, to);
   if (updated && from === "running") {
     if (updated.sandboxComputerId) await closeRunTakeovers(tx, runId);
     const rejected = await tx

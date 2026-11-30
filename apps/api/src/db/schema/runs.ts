@@ -74,6 +74,7 @@ export const runs = pgTable(
     mergedSha: text("merged_sha"),
     deliveryMode: delivery("delivery_mode").notNull().default("squash"),
     mergeStrategy: projectMergeStrategy("merge_strategy").notNull().default("squash"),
+    issueTransitionRevision: uuid("issue_transition_revision"),
     checkpointSha: text("checkpoint_sha"),
     checkpointRestoreStatus: restoreStatus("checkpoint_restore_status"),
     checkpointRestoreBranch: text("checkpoint_restore_branch"),

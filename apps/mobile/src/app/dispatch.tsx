@@ -5,7 +5,10 @@ import { availableExecutorProfiles, availableRunFlows, id, label, prompt } from 
 import { useLocale } from "@kipivo/i18n";
 import { useQuery } from "@tanstack/react-query";
 import { useLocalSearchParams, useRouter } from "expo-router";
-import { useState } from "react";
+import { useEffect, useState } from "react";
+import { Image } from "react-native";
+import { useConnectionAvailable, useOfflineDraft } from "../offline-store";
+import { readSharedDraft, type SharedDraft } from "../share-draft";
 import { AttachmentPicker, useAttachments } from "../attachments";
 import { AccountProfileChoices } from "../account-profile";
 import { RunFlowChoices, useRunFlowPreference } from "../run-flow";
@@ -27,13 +30,46 @@ import {
 
 export default function Dispatch() {
   const params = useLocalSearchParams();
+  const { workspaceId } = useSession();
+  const t = useCopy();
+  const [shared, setShared] = useState<{ token: string; draft?: SharedDraft }>();
+  const share = typeof params.share === "string" ? params.share : undefined;
+  useEffect(() => {
+    if (!share) return;
+    let active = true;
+    let received: SharedDraft | undefined;
+    void readSharedDraft().then(
+      (draft) => {
+        received = draft;
+        if (active) setShared({ token: share, draft });
+        else if (draft.image?.file.exists) draft.image.file.delete();
+      },
+      () => active && setShared({ token: share }),
+    );
+    return () => {
+      active = false;
+      if (received?.image?.file.exists) received.image.file.delete();
+    };
+  }, [share]);
+  if (share && shared?.token !== share)
+    return (
+      <Screen>
+        <Pending />
+      </Screen>
+    );
   const projectId = id.safeParse(params.projectId);
   const taskId = id.safeParse(params.taskId);
   const valid = projectId.success && (params.taskId === undefined || taskId.success);
   return (
     <Screen adjustForKeyboard>
+      {share && !shared?.draft && <Body tone="danger">{t("offline.shareFailed")}</Body>}
       {valid ? (
-        <Form key={projectId.data} projectId={projectId.data} taskId={taskId.data} />
+        <Form
+          key={`${workspaceId}:${projectId.data}:${params.taskId ?? ""}:${share ?? ""}`}
+          projectId={projectId.data}
+          taskId={taskId.data}
+          shared={shared?.draft}
+        />
       ) : params.projectId === undefined && params.taskId === undefined ? (
         <ChooseProject />
       ) : (
@@ -66,7 +102,15 @@ function ChooseProject() {
   );
 }
 
-function Form({ projectId, taskId }: { projectId: string; taskId?: string }) {
+function Form({
+  projectId,
+  taskId,
+  shared,
+}: {
+  projectId: string;
+  taskId?: string;
+  shared?: SharedDraft;
+}) {
   const { client, workspaceId } = useSession();
   const locale = useLocale();
   const t = useCopy();
@@ -75,10 +119,23 @@ function Form({ projectId, taskId }: { projectId: string; taskId?: string }) {
   const bindings = useQuery(client.queries.bindings(workspaceId, projectId));
   const createTask = useCreateTask(client, workspaceId);
   const createRun = useCreateRun(client, workspaceId);
-  const [createdTaskId, setCreatedTaskId] = useState(taskId);
-  const [title, setTitle] = useState("");
+  const online = useConnectionAvailable();
+  const offline = useOfflineDraft("dispatch:" + projectId + ":" + (taskId ?? "new"));
+  const [image, setImage] = useState(taskId ? undefined : shared?.image);
+  const [createdTaskId, setCreatedTaskId] = useState(taskId ?? offline.draft.taskId);
+  const [title, setTitle] = useState(offline.draft.title);
   const [voiceBusy, setVoiceBusy] = useState(false);
-  const [instructions, setInstructions] = useState("");
+  const [instructions, setInstructions] = useState(() =>
+    [offline.draft.text, shared?.text].filter(Boolean).join("\n").slice(0, 32_000),
+  );
+  function saveTitle(title: string) {
+    setTitle(title);
+    offline.save({ title, text: instructions });
+  }
+  function saveText(text: string) {
+    setInstructions(text);
+    offline.save({ title, text });
+  }
   const [profile, setProfile] = useState("");
   const [selection, setSelection] = useState<string>();
   const attachments = useAttachments();
@@ -96,12 +153,16 @@ function Form({ projectId, taskId }: { projectId: string; taskId?: string }) {
   const flow = useRunFlowPreference(modes);
   const fieldsValid =
     !!createdTaskId || (label.safeParse(title).success && prompt.safeParse(instructions).success);
-  const canDispatch = fieldsValid && !!executor && !attachments.busy && !voiceBusy;
+  const canDispatch = online && fieldsValid && !!executor && !attachments.busy && !voiceBusy;
   async function submit() {
     if (!executor || !canDispatch || busy) return;
     setBusy(true);
     setError(undefined);
     try {
+      const sharedFile =
+        !createdTaskId && image
+          ? await client.files.upload(workspaceId, image.file.name, image.mime, image.file)
+          : undefined;
       const nextTaskId =
         createdTaskId ??
         (
@@ -109,16 +170,22 @@ function Form({ projectId, taskId }: { projectId: string; taskId?: string }) {
             projectId,
             title,
             prompt: instructions,
-            fileIds: attachments.files.map((file) => file.id),
+            fileIds: [
+              ...attachments.files.map((file) => file.id),
+              ...(sharedFile ? [sharedFile.id] : []),
+            ],
           })
         ).id;
       setCreatedTaskId(nextTaskId);
+      const submitted = { title, text: instructions, taskId: nextTaskId };
+      offline.save(submitted);
       const run = await createRun.mutateAsync({
         taskId: nextTaskId,
         executor,
         profile: profiles.includes(profile) ? profile : undefined,
         ...(flow.value !== "run" && { flowMode: flow.value }),
       });
+      offline.clear(submitted);
       router.replace({ pathname: "/runs/[runId]", params: { runId: run.id, taskId: nextTaskId } });
     } catch (failure) {
       setError(actionErrorMessage(failure, locale));
@@ -126,8 +193,8 @@ function Form({ projectId, taskId }: { projectId: string; taskId?: string }) {
       setBusy(false);
     }
   }
-  if (runners.isPending || bindings.isPending) return <Pending />;
-  if (runners.isError || bindings.isError)
+  if (taskId && online && (runners.isPending || bindings.isPending)) return <Pending />;
+  if (taskId && online && (runners.isError || bindings.isError))
     return (
       <LoadError
         retry={() => {
@@ -143,28 +210,64 @@ function Form({ projectId, taskId }: { projectId: string; taskId?: string }) {
           <Field
             label={t("mobile.title")}
             value={title}
-            onChangeText={setTitle}
+            onChangeText={saveTitle}
             editable={!busy && !createdTaskId}
           />
           <Field
             label={t("command.prompt")}
             value={instructions}
-            onChangeText={setInstructions}
+            onChangeText={saveText}
             editable={!busy && !createdTaskId}
             multiline
           />
-          <SnippetChoices value={instructions} choose={setInstructions} />
-          <VoiceDraft
-            onBusy={setVoiceBusy}
-            disabled={busy || !!createdTaskId}
-            onText={(text) =>
-              setInstructions((current) =>
-                [current.trimEnd(), text].filter(Boolean).join("\n").slice(0, 32_000),
-              )
-            }
-          />
-          <AttachmentPicker selection={attachments} disabled={busy || !!createdTaskId} />
+          {online && <SnippetChoices value={instructions} choose={saveText} />}
+          {online && (
+            <VoiceDraft
+              onBusy={setVoiceBusy}
+              disabled={busy || !!createdTaskId}
+              onText={(text) =>
+                saveText([instructions.trimEnd(), text].filter(Boolean).join("\n").slice(0, 32_000))
+              }
+            />
+          )}
+          {image && (
+            <>
+              <Image
+                source={{ uri: image.file.uri }}
+                accessibilityLabel={t("offline.sharedImage")}
+                resizeMode="contain"
+                style={{ height: 100, width: "100%" }}
+              />
+              <Action
+                kind="secondary"
+                label={t("offline.removeImage")}
+                disabled={busy || !!createdTaskId}
+                onPress={() => setImage(undefined)}
+              />
+            </>
+          )}
+          {online && (
+            <AttachmentPicker selection={attachments} disabled={busy || !!createdTaskId} />
+          )}
         </Section>
+      )}
+      {!online && <Body tone="muted">{t("offline.draft")}</Body>}
+      {online && offline.persisted && <Body tone="muted">{t("offline.ready")}</Body>}
+      {offline.failed && <Body tone="danger">{t("offline.saveFailed")}</Body>}
+      {!online && !taskId && (
+        <Action
+          label={t("offline.saveDraft")}
+          disabled={busy || !(title || instructions)}
+          onPress={() => offline.save({ title, text: instructions })}
+        />
+      )}
+      {online && (runners.isError || bindings.isError) && (
+        <LoadError
+          retry={() => {
+            void runners.refetch();
+            void bindings.refetch();
+          }}
+        />
       )}
       <Section title={t("command.executor")}>
         {!executors.size && <Body tone="muted">{t("command.noExecutors")}</Body>}

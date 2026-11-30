@@ -1,0 +1,58 @@
+import { Directory, File, Paths } from "expo-file-system";
+import { id } from "@kipivo/protocol";
+
+const root = () => new Directory(Paths.document, "kipivo-offline");
+const maxEvidence = 2_200_000;
+
+export function scopeFor(accountId: string, workspaceId?: string) {
+  if (!id.safeParse(accountId).success || (workspaceId && !id.safeParse(workspaceId).success))
+    throw new Error("Invalid offline storage scope");
+  return workspaceId
+    ? new Directory(root(), accountId, workspaceId)
+    : new Directory(root(), accountId);
+}
+
+export function read<T>(dir: Directory, name: string): T | undefined {
+  try {
+    const file = new File(dir, name);
+    return file.exists && file.size <= maxEvidence ? (JSON.parse(file.textSync()) as T) : undefined;
+  } catch {
+    return;
+  }
+}
+
+export function write(dir: Directory, name: string, value: unknown) {
+  const encoded = JSON.stringify(value);
+  if (encoded.length > maxEvidence) return false;
+  const temp = new File(dir, name + ".tmp");
+  try {
+    dir.create({ idempotent: true, intermediates: true });
+    temp.writeSync(encoded);
+    temp.moveSync(new File(dir, name), { overwrite: true });
+    return true;
+  } catch {
+    try {
+      if (temp.exists) temp.delete();
+    } catch {
+      /* Best effort cleanup. */
+    }
+    return false;
+  }
+}
+
+export function clearOfflineData() {
+  const dir = root();
+  try {
+    if (dir.exists) dir.delete();
+  } catch {
+    // A cache deletion failure must not prevent clearing the SecureStore credential.
+  }
+}
+
+export function readSessionCache(accountId: string) {
+  return read<unknown>(scopeFor(accountId), "workspaces.json");
+}
+
+export function writeSessionCache(accountId: string, workspaces: unknown) {
+  write(scopeFor(accountId), "workspaces.json", workspaces);
+}

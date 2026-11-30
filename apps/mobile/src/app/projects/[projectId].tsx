@@ -1,4 +1,5 @@
 import { useProjects, useTasks } from "@kipivo/client/react";
+import { useCachedEvidence, useConnectionAvailable } from "../../offline-store";
 import { id } from "@kipivo/protocol";
 import { Stack, useLocalSearchParams, useRouter } from "expo-router";
 import { ProjectReviewerSetting } from "../../project-reviewer-setting";
@@ -17,19 +18,30 @@ function Tasks({ projectId }: { projectId: string }) {
   const tasks = useTasks(client, workspaceId, projectId);
   const t = useCopy();
   const router = useRouter();
-  const project = projects.data?.find((value) => value.id === projectId);
+  const online = useConnectionAvailable();
+  const project = useCachedEvidence(
+    "project",
+    projectId,
+    projects.data?.find((value) => value.id === projectId),
+    !online,
+  );
+  const taskRows = useCachedEvidence("task", projectId, tasks.data, !online);
   return (
     <Section>
       {project && (
         <>
           <Stack.Screen options={{ title: project.name }} />
-          <MergeStrategySetting project={project} />
-          <ProjectReviewerSetting project={project} />
+          {online && (
+            <>
+              <MergeStrategySetting project={project} />
+              <ProjectReviewerSetting project={project} />
+            </>
+          )}
         </>
       )}
-      {tasks.isPending ? (
+      {!taskRows && tasks.isPending && online ? (
         <Pending />
-      ) : tasks.isError ? (
+      ) : !taskRows ? (
         <LoadError retry={tasks.refetch} />
       ) : (
         <>
@@ -37,8 +49,8 @@ function Tasks({ projectId }: { projectId: string }) {
             onPress={() => router.push({ pathname: "/dispatch", params: { projectId } })}
             label={t("mobile.dispatch")}
           />
-          {!tasks.data.length && <Body tone="muted">{t("mobile.emptyTasks")}</Body>}
-          {tasks.data.map((task) => (
+          {!taskRows.length && <Body tone="muted">{t("mobile.emptyTasks")}</Body>}
+          {taskRows.map((task) => (
             <Row
               key={task.id}
               title={task.title}

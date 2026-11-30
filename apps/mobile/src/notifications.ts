@@ -1,3 +1,4 @@
+import { updateRunProgress } from "./run-progress";
 import type { KipivoRpc } from "@kipivo/client";
 import {
   approvalActionCategory,
@@ -25,7 +26,32 @@ if (Platform.OS === "android") {
   TaskManager.defineTask<Notifications.NotificationTaskPayload>(
     actionTask,
     async ({ data, error }) => {
-      if (error || !data || !("actionIdentifier" in data) || !apiUrl) return;
+      if (error || !data || !apiUrl) return;
+      if (!("actionIdentifier" in data)) {
+        try {
+          const payload =
+            typeof data.data?.dataString === "string"
+              ? JSON.parse(data.data.dataString)
+              : data.data;
+          if (payload?.type !== "run_progress") return;
+          const token = await getSessionBearer();
+          if (!token) return;
+          const { rpc } = createTransport({
+            baseUrl: apiUrl,
+            fetch: (input, init) =>
+              expoFetch(input, { ...init, credentials: "omit", redirect: "error" }),
+            auth: { kind: "bearer", getToken: () => token },
+          });
+          await updateRunProgress(
+            rpc,
+            payload,
+            getLocales()[0]?.languageCode === "zh" ? "zh" : "en",
+          );
+        } catch {
+          // Background work is opportunistic. The next Run event can refresh the notification.
+        }
+        return;
+      }
       const { actionIdentifier, notification } = data;
       const decision =
         actionIdentifier === "kipivo-approve"
@@ -112,7 +138,7 @@ export async function enablePush(
   const previous = await SecureStore.getItemAsync(tokenKey);
   if (previous && previous !== token) await rpc.pushTokens.unregister({ token: previous });
   await SecureStore.setItemAsync(tokenKey, token);
-  await rpc.pushTokens.register({ token, platform, locale });
+  await rpc.pushTokens.register({ token, platform, locale, runProgress: platform === "android" });
   return "enabled";
 }
 
@@ -127,7 +153,17 @@ export async function disablePush(rpc: KipivoRpc) {
   await clearLocalPushToken();
 }
 
-export const clearLocalPushToken = () => SecureStore.deleteItemAsync(tokenKey);
+export async function clearLocalPushToken() {
+  await SecureStore.deleteItemAsync(tokenKey);
+  if (Platform.OS === "android") {
+    const delivered = await Notifications.getPresentedNotificationsAsync();
+    await Promise.all(
+      delivered
+        .filter(({ request }) => request.identifier.startsWith("kipivo-progress-"))
+        .map(({ request }) => Notifications.dismissNotificationAsync(request.identifier)),
+    );
+  }
+}
 
 export async function unregisterPush(rpc: KipivoRpc) {
   const token = await SecureStore.getItemAsync(tokenKey);
@@ -138,16 +174,27 @@ export async function unregisterPush(rpc: KipivoRpc) {
   }
 }
 
-export function usePushNavigation(open: (destination: PushDestination) => void) {
+export function usePushNavigation(open: (destination: PushDestination) => void, rpc?: KipivoRpc) {
   const handled = useRef<string | undefined>(undefined);
   useEffect(() => {
     void hasRegisteredPush()
-      .then((enabled) => {
-        if (enabled)
-          return configureApprovalActions(getLocales()[0]?.languageCode === "zh" ? "zh" : "en");
+      .then(async (enabled) => {
+        if (!enabled) return;
+        const locale = getLocales()[0]?.languageCode === "zh" ? "zh" : "en";
+        await configureApprovalActions(locale);
+        if (rpc && Platform.OS === "android") {
+          const token = await SecureStore.getItemAsync(tokenKey);
+          if (token)
+            await rpc.pushTokens.register({
+              token,
+              platform: "android",
+              locale,
+              runProgress: true,
+            });
+        }
       })
       .catch(() => undefined);
-  }, []);
+  }, [rpc]);
   useEffect(() => {
     const onResponse = (response: Notifications.NotificationResponse) => {
       if (response.actionIdentifier !== Notifications.DEFAULT_ACTION_IDENTIFIER) return;

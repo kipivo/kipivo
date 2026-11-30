@@ -3,7 +3,8 @@ import { language, publicSkip } from "@kipivo/i18n/messages";
 import { isLocale } from "@kipivo/i18n/runtime";
 import { LanguageFooter, SkipLink } from "@kipivo/ui";
 import { HeadContent, Scripts } from "@tanstack/react-router";
-import type { ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
+import { DesktopDispatchWindow } from "./quick-dispatch";
 import { DesktopUpdate } from "./desktop-update";
 import { useInitializeLocale } from "./locale";
 import { DesktopSessionProvider, DesktopTitlebar } from "./session";
@@ -17,6 +18,14 @@ export function DesktopDocument({ children }: { children: ReactNode }) {
   const locale = useLocale();
   const setLocale = useSetLocale();
   useInitializeLocale();
+  const [dispatch, setDispatch] = useState(false);
+  useEffect(() => {
+    void import("@tauri-apps/api/webviewWindow")
+      .then(({ getCurrentWebviewWindow }) =>
+        setDispatch(getCurrentWebviewWindow().label === "dispatch"),
+      )
+      .catch(() => undefined);
+  }, []);
   return (
     <html lang={locale}>
       <head>
@@ -25,17 +34,23 @@ export function DesktopDocument({ children }: { children: ReactNode }) {
       <body>
         <SkipLink href="#main" label={publicSkip({}, { locale })} />
         <DesktopSessionProvider>
-          <DesktopTitlebar />
-          <DesktopUpdate />
-          {children}
-          <LanguageFooter
-            label={language({}, { locale })}
-            value={locale}
-            options={options}
-            onChange={(value) => {
-              if (isLocale(value)) setLocale(value);
-            }}
-          />
+          {dispatch ? (
+            <DesktopDispatchWindow />
+          ) : (
+            <>
+              <DesktopTitlebar />
+              <DesktopUpdate />
+              {children}
+              <LanguageFooter
+                label={language({}, { locale })}
+                value={locale}
+                options={options}
+                onChange={(value) => {
+                  if (isLocale(value)) setLocale(value);
+                }}
+              />
+            </>
+          )}
         </DesktopSessionProvider>
         <Scripts />
       </body>

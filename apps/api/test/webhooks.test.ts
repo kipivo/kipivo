@@ -61,7 +61,10 @@ test("webhooks verify the three signature formats, deduplicate, and fence unatte
       };
       return fetch(new URL(new URL(trigger.url).pathname, app.url), {
         method: "POST",
-        headers: { "content-type": "application/json", ...signatures[trigger.provider] },
+        headers: {
+          "content-type": "application/json",
+          ...signatures[trigger.provider as keyof typeof signatures],
+        },
         body: tamper ? raw + " " : raw,
       });
     };

@@ -34,6 +34,9 @@ pub struct Binding {
 
 #[derive(Default, Deserialize, Serialize)]
 struct Config {
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    labels: Vec<String>,
+    #[serde(default)]
     projects: BTreeMap<String, Binding>,
 }
 
@@ -138,23 +141,31 @@ impl Home {
         }
     }
 
-    pub fn bindings(&self) -> Result<BTreeMap<String, Binding>> {
+    fn config(&self) -> Result<Config> {
         match fs::read_to_string(self.0.join("config.toml")) {
-            Ok(text) => Ok(toml::from_str::<Config>(&text)?.projects),
-            Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(BTreeMap::new()),
+            Ok(text) => Ok(toml::from_str(&text)?),
+            Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(Config::default()),
             Err(error) => Err(error.into()),
         }
+    }
+
+    pub fn bindings(&self) -> Result<BTreeMap<String, Binding>> {
+        Ok(self.config()?.projects)
+    }
+
+    pub(crate) fn labels(&self) -> Result<Vec<String>> {
+        Ok(self.config()?.labels)
     }
 
     pub fn bind(&self, project: String, binding: Binding) -> Result<()> {
         ensure!(valid_id(&project), "invalid project ID");
         let lock = self.lock_file("config.lock")?;
         lock.lock()?;
-        let mut projects = self.bindings()?;
-        projects.insert(project, binding);
+        let mut config = self.config()?;
+        config.projects.insert(project, binding);
         atomic_write(
             &self.0.join("config.toml"),
-            toml::to_string(&Config { projects })?.as_bytes(),
+            toml::to_string(&config)?.as_bytes(),
         )
     }
 

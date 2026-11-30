@@ -232,3 +232,23 @@ fn account_profile_capability_and_dispatch_refuse_path_values() {
         assert!(serde_json::from_value::<RunnerMessage>(hello).is_err());
     }
 }
+
+#[test]
+fn runner_labels_are_optional_and_bounded() {
+    let fixtures: Value = serde_json::from_str(FIXTURES).unwrap();
+    let labeled = &fixtures["labeledHello"]["message"];
+    let parsed: RunnerMessage = serde_json::from_value(labeled.clone()).unwrap();
+    assert_eq!(serde_json::to_value(parsed).unwrap(), *labeled);
+    for invalid in [
+        serde_json::json!(null),
+        serde_json::json!(["../gpu"]),
+        serde_json::json!(["GPU"]),
+        serde_json::json!(["_gpu"]),
+        serde_json::json!(["a".repeat(49)]),
+        serde_json::json!(vec!["gpu"; 33]),
+    ] {
+        let mut message = labeled.clone();
+        message["capabilities"]["labels"] = invalid;
+        assert!(serde_json::from_value::<RunnerMessage>(message).is_err());
+    }
+}

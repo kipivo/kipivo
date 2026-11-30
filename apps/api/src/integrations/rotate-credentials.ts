@@ -54,12 +54,18 @@ export async function rotateCredentials(
         id: webhookTriggers.id,
         workspaceId: webhookTriggers.workspaceId,
         encryptedSecret: webhookTriggers.encryptedSecret,
+        issueApiToken: webhookTriggers.issueApiToken,
       })
       .from(webhookTriggers);
     for (const row of triggers)
       await tx
         .update(webhookTriggers)
-        .set({ encryptedSecret: webhook(row.encryptedSecret, row.workspaceId + ":" + row.id) })
+        .set({
+          encryptedSecret: webhook(row.encryptedSecret, row.workspaceId + ":" + row.id),
+          issueApiToken: row.issueApiToken
+            ? webhook(row.issueApiToken, row.workspaceId + ":" + row.id + ":issue")
+            : null,
+        })
         .where(eq(webhookTriggers.id, row.id));
     return { providers: providers.length, mcpServers: servers.length, webhooks: triggers.length };
   });

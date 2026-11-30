@@ -82,6 +82,7 @@ export function ApprovalCard({
   const [confirming, setConfirming] = useState<
     "reject" | "block" | "approve" | "allow" | "keep_branch"
   >();
+  const [issueConfirmed, setIssueConfirmed] = useState(false);
   const [feedback, setFeedback] = useState("");
   const [roomOpen, setRoomOpen] = useState(false);
   const roomTrigger = useRef<HTMLButtonElement>(null);
@@ -239,10 +240,26 @@ export function ApprovalCard({
                           deliveryMode: "keep_branch" as const,
                         }),
                         ...(requiresTruncationConfirmation && { confirmTruncated: true }),
+                        ...(confirming !== "keep_branch" &&
+                          issueConfirmed && { confirmIssueTransition: true }),
                       },
                 );
               }}
             >
+              {approval.payload.issueTransition &&
+                (confirming === "approve" || confirming === "allow") && (
+                  <label className="flex items-start gap-2 text-sm">
+                    <input
+                      type="checkbox"
+                      checked={issueConfirmed}
+                      onChange={(event) => setIssueConfirmed(event.target.checked)}
+                    />
+                    <span>
+                      {t("issues.confirmTransition")}{" "}
+                      <code>{approval.payload.issueTransition.target}</code>
+                    </span>
+                  </label>
+                )}
               {confirming === "reject" || confirming === "block" ? (
                 (merge || approval.payload.acceptsNote) && (
                   <div className="grid gap-1">
@@ -296,8 +313,10 @@ export function ApprovalCard({
                 variant="primary"
                 disabled={busy}
                 onClick={() => {
-                  if (requiresTruncationConfirmation) setConfirming("approve");
-                  else submit({ decision: "approve" });
+                  if (requiresTruncationConfirmation || approval.payload.issueTransition) {
+                    setIssueConfirmed(false);
+                    setConfirming("approve");
+                  } else submit({ decision: "approve" });
                 }}
               >
                 {t("approval.approve")}

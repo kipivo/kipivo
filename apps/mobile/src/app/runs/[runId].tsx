@@ -1,3 +1,4 @@
+import { useCachedEvidence, useConnectionAvailable } from "../../offline-store";
 import { RunInput } from "../../run-input";
 import { BotApprovalCard } from "../../bots/approval-card";
 import { FlashList, useRecyclingState, type ListRenderItem } from "@shopify/flash-list";
@@ -33,7 +34,12 @@ export default function Run() {
   const runId = id.safeParse(params.runId);
   const taskId = id.safeParse(params.taskId);
   return runId.success ? (
-    <Details key={runId.data} runId={runId.data} taskId={taskId.data} />
+    <Details
+      key={runId.data}
+      runId={runId.data}
+      taskId={taskId.data}
+      focusDiff={params.view === "diff"}
+    />
   ) : (
     <Screen>
       <LoadError />
@@ -41,31 +47,41 @@ export default function Run() {
   );
 }
 
-function Details({ runId, taskId }: { runId: string; taskId?: string }) {
+function Details({
+  runId,
+  taskId,
+  focusDiff,
+}: {
+  runId: string;
+  taskId?: string;
+  focusDiff: boolean;
+}) {
   const { client, workspaceId } = useSession();
   const query = useRun(client, workspaceId, runId);
-  if (query.isPending)
+  const online = useConnectionAvailable();
+  const run = useCachedEvidence("run", runId, query.data, !online);
+  if (!run && query.isPending && online)
     return (
       <Screen>
         <Pending />
       </Screen>
     );
-  if (query.isError)
+  if (!run)
     return (
       <Screen>
         <LoadError retry={query.refetch} />
       </Screen>
     );
-  if (taskId && taskId !== query.data.taskId)
+  if (taskId && taskId !== run.taskId)
     return (
       <Screen>
         <LoadError />
       </Screen>
     );
-  return <RunContent run={query.data} />;
+  return <RunContent run={run} focusDiff={focusDiff} />;
 }
 
-function RunContent({ run }: { run: RpcOutput["runs"]["get"] }) {
+function RunContent({ run, focusDiff }: { run: RpcOutput["runs"]["get"]; focusDiff: boolean }) {
   const { client, workspaceId } = useSession();
   const artifacts = useArtifacts(client, workspaceId, run.id);
   const events = useEvents(client, workspaceId, run.id);
@@ -81,7 +97,13 @@ function RunContent({ run }: { run: RpcOutput["runs"]["get"] }) {
   const entries = useMemo(() => runTimelineCopy(events.data ?? []), [events.data]);
   const t = useCopy();
   const locale = useLocale();
-  const diff = artifacts.data?.find(({ kind }) => kind === "diff");
+  const online = useConnectionAvailable();
+  const diff = useCachedEvidence(
+    "diff",
+    run.id,
+    artifacts.data?.find(({ kind }) => kind === "diff"),
+    !online,
+  );
   const checks = artifacts.data?.find(({ kind }) => kind === "checks");
   const preview = artifacts.data?.find(
     ({ kind, truncated }) => kind === "visual_preview" && !truncated,
@@ -101,7 +123,7 @@ function RunContent({ run }: { run: RpcOutput["runs"]["get"] }) {
         contentInsetAdjustmentBehavior="automatic"
         automaticallyAdjustKeyboardInsets
         keyboardShouldPersistTaps="handled"
-        data={entries}
+        data={focusDiff ? [] : entries}
         keyExtractor={eventKey}
         renderItem={renderEvent}
         ItemSeparatorComponent={TimelineGap}
@@ -132,13 +154,14 @@ function RunContent({ run }: { run: RpcOutput["runs"]["get"] }) {
               .map((approval) => (
                 <BotApprovalCard key={approval.id} approvalId={approval.id} hideRunLink />
               ))}
-            {run.status === "running" && <RunInput run={run} />}
+            {!online && <Body tone="muted">{t("offline.cachedEvidence")}</Body>}
+            {online && run.status === "running" && <RunInput run={run} />}
             <RunDelivery run={run} />
-            <Heading>{t("timeline.title")}</Heading>
+            {!focusDiff && <Heading>{t("timeline.title")}</Heading>}
           </View>
         }
         ListEmptyComponent={
-          events.isPending ? (
+          focusDiff ? null : events.isPending ? (
             <Pending />
           ) : events.isError ? (
             <LoadError retry={events.refetch} />
@@ -149,9 +172,9 @@ function RunContent({ run }: { run: RpcOutput["runs"]["get"] }) {
         ListFooterComponent={
           <View style={styles.footer}>
             {events.isError && entries.length > 0 && <LoadError retry={events.refetch} />}
-            {artifacts.isPending ? (
+            {artifacts.isPending && !diff && online ? (
               <Pending />
-            ) : artifacts.isError ? (
+            ) : artifacts.isError && !diff ? (
               <LoadError retry={artifacts.refetch} />
             ) : (
               <>
@@ -159,7 +182,7 @@ function RunContent({ run }: { run: RpcOutput["runs"]["get"] }) {
                 {preview && <NativeVisualPreview content={preview.content} />}
                 <Checks content={checks?.content} />
                 <AttachmentList
-                  ids={artifacts.data.flatMap((artifact) =>
+                  ids={(artifacts.data ?? []).flatMap((artifact) =>
                     artifact.fileId ? [artifact.fileId] : [],
                   )}
                 />

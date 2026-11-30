@@ -55,6 +55,9 @@ enum Command {
     Daemon {
         #[arg(long, env = "KIPIVO_EXECUTOR")]
         executor: Option<String>,
+        /// Override local runner routing labels (repeat to set more than one).
+        #[arg(long = "label")]
+        labels: Vec<String>,
     },
     /// Export a workspace through browser authorization.
     Backup {
@@ -183,7 +186,9 @@ async fn main() -> Result<()> {
                 kipivo_runner::link_repository(&home, &credentials, repo, None).await?;
             println!("Linked project {project_id}");
         }
-        Command::Daemon { executor } => kipivo_runner::run_daemon(home, executor).await?,
+        Command::Daemon { executor, labels } => {
+            kipivo_runner::run_daemon_with_labels(home, executor, labels).await?
+        }
         Command::Backup {
             action:
                 BackupAction::Export {

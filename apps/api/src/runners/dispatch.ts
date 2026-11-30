@@ -5,6 +5,7 @@ import type { Db } from "../db";
 import {
   approvals,
   bindings,
+  bots,
   projects,
   runners,
   runs,
@@ -45,6 +46,18 @@ export function commandStillPending(command: RunnerCommand, run?: DispatchState)
     run.headSha === command.head_sha &&
     run.mergeStrategy === (command.strategy ?? "squash")
   );
+}
+
+function requiredLabelsMatch(labels: string[]) {
+  const available = sql`array[${sql.join(
+    labels.map((label) => sql`${label}`),
+    sql`, `,
+  )}]::text[]`;
+  return sql`(
+    ${projects.requiredLabels} ||
+    ${tasks.requiredLabels} ||
+    coalesce((select ${bots.requiredLabels} from ${bots} where ${bots.id} = ${runs.botId}), '{}'::text[])
+  ) <@ ${available}`;
 }
 
 const occupied = ["dispatching", "running"] as const;
@@ -90,6 +103,7 @@ export async function nextCommands(
         run: runs,
         task: tasks,
         project: projects,
+        labelsMatch: sql<boolean>`${requiredLabelsMatch(runner.labels)}`,
         parentHead: sql<string | null>`(
       select parent.head_sha from runs as parent where parent.id = ${runs.parentRunId}
     )`,
@@ -111,6 +125,7 @@ export async function nextCommands(
     for (const row of pending) {
       if (
         row.run.status === "dispatching" &&
+        row.labelsMatch &&
         (!row.task.fileIds.length || runner.capabilities.attachment_pull) &&
         supportsRunFlow(runner.capabilities, row.run.executor, row.run.flowMode) &&
         (row.run.dispatchSource !== "webhook" ||
@@ -190,6 +205,7 @@ export async function nextCommands(
         .where(
           and(
             eq(runs.status, "queued"),
+            requiredLabelsMatch(runner.labels),
             or(
               isNull(runs.parentMessageId),
               notExists(

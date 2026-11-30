@@ -1,3 +1,4 @@
+import { pendingIssueTransition } from "../issues/sync";
 import { mergePathPolicy, mergeTarget, requireMergeApproval } from "./path-rules";
 import { isDeepStrictEqual } from "node:util";
 import type { RpcInput, RunnerMessage } from "@kipivo/protocol";
@@ -138,6 +139,10 @@ export async function openMergeApproval(tx: Tx, context: ApprovalContext, isRetr
       (mode === "approved" && (!diff || diff.truncated || isRetry || !settings?.supported)))
       ? "pending"
       : mode;
+  const issueTransition =
+    status === "pending" && run.dispatchSource === "webhook"
+      ? await pendingIssueTransition(tx, run.taskId)
+      : undefined;
   const approval = await createApproval(tx, context, {
     kind: "merge_diff",
     status,
@@ -145,6 +150,7 @@ export async function openMergeApproval(tx: Tx, context: ApprovalContext, isRetr
       target: mergeTarget,
       headSha: run.headSha,
       requiresTruncationConfirmation: diff?.truncated ?? false,
+      ...(issueTransition && { issueTransition }),
       ...(path && { minApproverRole: path.role }),
     },
   });
@@ -443,6 +449,15 @@ export async function decideApproval(
       const keepBranch = allow && input.deliveryMode === "keep_branch";
       const mergeStrategy =
         allow && !keepBranch ? await requireMergeStrategy(tx, run, projectId) : undefined;
+      const currentIssue =
+        !options?.shortcut && input.confirmIssueTransition && allow && !keepBranch
+          ? await pendingIssueTransition(tx, run.taskId)
+          : undefined;
+      if (
+        input.confirmIssueTransition &&
+        (!currentIssue || currentIssue.revision !== approval.payload.issueTransition?.revision)
+      )
+        throw new ORPCError("CONFLICT");
       const reviewed = await transitionRun(
         tx,
         run.id,
@@ -453,6 +468,7 @@ export async function decideApproval(
           dispatchDeadline: null,
           ...(keepBranch ? { deliveryMode: "keep_branch" as const } : {}),
           ...(mergeStrategy ? { mergeStrategy } : {}),
+          issueTransitionRevision: currentIssue?.revision ?? null,
         },
       );
       if (reviewed) actedOn = reviewed;
@@ -539,6 +555,7 @@ export async function publishApprovalAction(
   gateway.flushChannels?.();
   if (routineReport) gateway.notifyRoutineReport?.(routineReport);
   await realtime.changed(approval.workspaceId, approval.runId ?? undefined);
+  if (run && approval.kind === "merge_diff") gateway.progress?.(run.id);
   if (run?.runnerId) {
     if (approval.requestId) await gateway.approvalDecision(run.runnerId, approval.id);
     else if (

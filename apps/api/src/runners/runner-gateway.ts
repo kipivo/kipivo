@@ -1,3 +1,5 @@
+import { and, eq, isNotNull } from "drizzle-orm";
+import { bindings, runners, runs, tasks } from "../db/schema";
 import { log } from "../observability";
 import type { AssessApproval } from "../bots/auto-approver";
 import type { Db } from "../db";
@@ -40,6 +42,7 @@ export class RunnerGateway {
       assessApproval?: AssessApproval;
       reviewRun?: (runId: string) => void;
       flushChannels?: () => void;
+      progress?: (runId: string) => void;
       ensureSandboxRun?: (runId: string) => Promise<unknown>;
       lostGraceMs: number;
       sweepMs: number;
@@ -59,6 +62,7 @@ export class RunnerGateway {
       reviewRun: options.reviewRun,
       assessApproval: options.assessApproval,
       flushChannels: () => this.flushChannels(),
+      progress: (runId) => this.progress(runId),
       sendCleanup: (socket, runId) => this.delivery.sendCleanup(socket, runId),
       receiveSignal: (signal) => this.receiveSignal(signal),
     };
@@ -182,6 +186,10 @@ export class RunnerGateway {
     return this.realtime.signalRunner({ type: "wake", runnerId });
   }
 
+  progress(runId: string) {
+    this.options.progress?.(runId);
+  }
+
   async wakeRun(
     projectId: string,
     run: {
@@ -191,6 +199,7 @@ export class RunnerGateway {
       preferredRunnerId: string | null;
     },
   ) {
+    this.progress(run.id);
     if (run.sandboxComputerId) {
       void this.options.ensureSandboxRun?.(run.id).catch(() => {
         log("error", "sandbox_prepare_failed", { run_id: run.id });
@@ -203,6 +212,25 @@ export class RunnerGateway {
 
   async wakeProject(projectId: string, executor: string) {
     const eligible = await eligibleRunners(this.db, projectId, executor);
+    await Promise.all(eligible.map(({ id }) => this.wake(id)));
+  }
+
+  async wakeChangedLabels(target: { projectId: string } | { botId: string }) {
+    const eligible = await this.db
+      .selectDistinct({ id: runners.id })
+      .from(runs)
+      .innerJoin(tasks, eq(tasks.id, runs.taskId))
+      .innerJoin(bindings, eq(bindings.projectId, tasks.projectId))
+      .innerJoin(runners, eq(runners.id, bindings.runnerId))
+      .where(
+        and(
+          eq(runs.status, "queued"),
+          isNotNull(runners.connectionId),
+          "projectId" in target
+            ? eq(tasks.projectId, target.projectId)
+            : eq(runs.botId, target.botId),
+        ),
+      );
     await Promise.all(eligible.map(({ id }) => this.wake(id)));
   }
 

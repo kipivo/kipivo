@@ -1,3 +1,4 @@
+import { parseLabelInput, RunnerLabelsInput } from "../../runner-labels";
 import { keys } from "@kipivo/client/react";
 import type { RpcInput } from "@kipivo/protocol";
 import { Button, useToast } from "@kipivo/ui";
@@ -24,6 +25,10 @@ export function BotRuntimeSettings({ bot }: { bot: Bot }) {
   const toast = useToast();
   const formId = useId();
   const [draft, setDraft] = useState<Draft>({});
+  const [labelText, setLabelText] = useState(bot.requiredLabels?.join(" ") ?? "");
+  const labels = parseLabelInput(labelText);
+  const labelsChanged =
+    labels.success && labels.data.join(" ") !== (bot.requiredLabels ?? []).join(" ");
   const { id: botId, workspaceId } = bot;
   const mode = draft.runtimeMode ?? bot.runtimeMode;
   const local = mode === "runner_executor";
@@ -43,6 +48,7 @@ export function BotRuntimeSettings({ bot }: { bot: Bot }) {
   const executors = [...new Set(advertised)].sort();
   const executorUnavailable = executors.length > 0 && !executors.includes(executor);
   const changed =
+    labelsChanged ||
     mode !== bot.runtimeMode ||
     (local && (runnerId !== bot.preferredRunnerId || executor !== bot.defaultExecutor));
   const needsExecutor =
@@ -59,7 +65,8 @@ export function BotRuntimeSettings({ bot }: { bot: Bot }) {
     },
   });
   const cloudEnabled = runtime.data?.cloudEnabled === true;
-  const canSave = changed && !save.isPending && !needsExecutor && (local || cloudEnabled);
+  const canSave =
+    labels.success && changed && !save.isPending && !needsExecutor && (local || cloudEnabled);
   const cloudHint = cloudEnabled
     ? "botRuntime.cloudHint"
     : runtime.isPending
@@ -73,6 +80,7 @@ export function BotRuntimeSettings({ bot }: { bot: Bot }) {
     save.mutate({
       botId,
       runtimeMode: mode,
+      ...(labelsChanged && { requiredLabels: labels.data }),
       ...(local && runnerId !== bot.preferredRunnerId && { preferredRunnerId: runnerId }),
       ...(local && executor !== bot.defaultExecutor && { defaultExecutor: executor }),
     });
@@ -88,6 +96,7 @@ export function BotRuntimeSettings({ bot }: { bot: Bot }) {
           saveSettings();
         }}
       >
+        <RunnerLabelsInput value={labelText} onChange={setLabelText} disabled={save.isPending} />
         <fieldset className="grid gap-2" disabled={save.isPending}>
           <legend className="sr-only">{t("botSettings.runtime")}</legend>
           {(

@@ -12,11 +12,15 @@ import { useInventory } from "./inventory";
 export function Dispatch({
   workspaceId,
   only,
+  initialPrompt,
   onDispatched,
+  detached = false,
 }: {
   workspaceId: string;
   only?: string;
+  initialPrompt?: string;
   onDispatched?: () => void;
+  detached?: boolean;
 }) {
   const { client } = useConsole();
   const inventory = useInventory(workspaceId);
@@ -33,7 +37,13 @@ export function Dispatch({
           .map((binding) => binding.runnerId),
       );
       const capabilities = inventory.runners
-        .filter((runner) => runner.online && runner.kind === "local" && bound.has(runner.id))
+        .filter(
+          (runner) =>
+            runner.online &&
+            runner.kind === "local" &&
+            bound.has(runner.id) &&
+            (project.requiredLabels ?? []).every((label) => runner.labels?.includes(label)),
+        )
         .map((runner) => runner.capabilities);
       const names = new Set(capabilities.flatMap((caps) => caps?.executors ?? []));
       return {
@@ -51,6 +61,7 @@ export function Dispatch({
     projectId: string;
     prompt: string;
     attachmentKey: string;
+    labelsKey: string;
     taskId: string;
   }>();
   async function dispatch({
@@ -61,11 +72,14 @@ export function Dispatch({
     flowMode,
     prompt,
     fileIds,
+    requiredLabels,
   }: DispatchInput) {
     const attachmentKey = fileIds?.join(",") ?? "";
+    const labelsKey = requiredLabels?.join(",") ?? "";
     let taskId =
       draft?.projectId === projectId &&
       draft.prompt === prompt &&
+      draft.labelsKey === labelsKey &&
       draft.attachmentKey === attachmentKey
         ? draft.taskId
         : undefined;
@@ -73,15 +87,21 @@ export function Dispatch({
       const title = Array.from(prompt.trim().split("\n", 1)[0] ?? "")
         .slice(0, 100)
         .join("");
-      const task = await client.rpc.tasks.create({ projectId, title, prompt, fileIds });
+      const task = await client.rpc.tasks.create({
+        projectId,
+        title,
+        prompt,
+        fileIds,
+        requiredLabels,
+      });
       taskId = task.id;
-      setDraft({ projectId, prompt, attachmentKey, taskId });
+      setDraft({ projectId, prompt, attachmentKey, labelsKey, taskId });
       void cache.invalidateQueries({ queryKey: keys.tasks(workspaceId, projectId) });
     }
     await client.rpc.runs.create({ taskId, executor, model, profile, flowMode });
     setDraft(undefined);
     void cache.invalidateQueries({ queryKey: keys.runs(workspaceId, taskId) });
-    await navigate(consolePaths.task(workspaceId, projectId, taskId));
+    if (!detached) await navigate(consolePaths.task(workspaceId, projectId, taskId));
     onDispatched?.();
   }
   if (inventory.error)
@@ -90,6 +110,7 @@ export function Dispatch({
   return (
     <CommandBar
       projects={projects}
+      initialPrompt={initialPrompt}
       onDispatch={dispatch}
       embedded={!!onDispatched}
       fileTarget={{ files: client.files, workspaceId }}

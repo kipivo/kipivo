@@ -58,6 +58,7 @@ import { expoPushToken, pushLocale, pushPlatform } from "./push";
 import {
   artifactKind,
   capabilities,
+  runnerLabels,
   checkpointRestoreStatus,
   deliveryMode,
   errorCode,
@@ -87,6 +88,9 @@ import {
   takeoverLease,
   takeoverLeaseState,
 } from "./sandbox";
+
+import { issueApiKey, issueSettings } from "./issues";
+import { promptLink } from "./prompt-link";
 
 const rpc = oc.errors({
   INVALID_RUN_TRANSITION: {
@@ -123,6 +127,7 @@ const projectFields = z.object({
   name: label,
   repoUrl: z.string().trim().min(1).max(2_000),
   defaultBranch: label,
+  requiredLabels: runnerLabels.optional(),
 });
 const project = projectFields.extend({
   id,
@@ -148,6 +153,7 @@ const runner = z.object({
   name: label,
   kind: z.enum(["local", "sandbox"]),
   capabilities: capabilities.nullable(),
+  labels: runnerLabels.optional(),
   lastSeenAt: time.nullable(),
   online: z.boolean(),
   tokenPrefix: z.string().nullable(),
@@ -158,7 +164,12 @@ const runnerRegistration = z.object({
   runnerToken: z.string(),
   tokenPrefix: z.string(),
 });
-const taskFields = z.object({ title: label, prompt, fileIds: fileIds.optional() });
+const taskFields = z.object({
+  title: label,
+  prompt,
+  fileIds: fileIds.optional(),
+  requiredLabels: runnerLabels.optional(),
+});
 const task = taskFields.extend({ id, projectId: id, status: z.enum(["open", "closed"]) });
 const run = z.object({
   id,
@@ -401,6 +412,15 @@ export const contract = {
     rotate: rpc
       .input(z.strictObject({ triggerId: id }))
       .output(webhookTrigger.extend({ secret: z.string() })),
+    configureIssues: rpc
+      .input(
+        z.strictObject({
+          triggerId: id,
+          issues: issueSettings,
+          apiKey: issueApiKey.optional(),
+        }),
+      )
+      .output(webhookTrigger),
     deliveries: rpc.input(z.strictObject({ triggerId: id })).output(z.array(webhookDelivery)),
   },
   approvals: {
@@ -417,6 +437,7 @@ export const contract = {
           note: runInputText.optional(),
           answers: approvalAnswers.optional(),
           confirmTruncated: z.boolean().optional(),
+          confirmIssueTransition: z.boolean().optional(),
           deliveryMode: deliveryMode.optional(),
           feedback: prompt.optional(),
           inlineComments: z.array(reviewCommentInput).max(50).optional(),
@@ -546,6 +567,9 @@ export const contract = {
     revoke: rpc.input(z.object({ runnerId: id })).output(empty),
   },
   projects: {
+    resolvePromptLink: rpc
+      .input(promptLink)
+      .output(z.object({ projectId: id, workspaceId: id, text: prompt })),
     listPathRules: rpc.input(projectId).output(z.array(projectPathRule)),
     savePathRule: rpc.input(pathRuleInput).output(projectPathRule),
     removePathRule: rpc.input(projectId.extend({ ruleId: id })).output(empty),
@@ -565,12 +589,14 @@ export const contract = {
         projectId
           .extend({
             mergeStrategy: mergeStrategy.optional(),
+            requiredLabels: runnerLabels.optional(),
             reviewerBotId: id.nullable().optional(),
             defaultModel: modelName.nullable().optional(),
             defaultApprovalMode: approvalMode.nullable().optional(),
           })
           .refine(
             (input) =>
+              input.requiredLabels !== undefined ||
               input.mergeStrategy !== undefined ||
               input.reviewerBotId !== undefined ||
               input.defaultModel !== undefined ||
@@ -588,6 +614,20 @@ export const contract = {
     create: rpc.input(projectId.merge(taskFields)).output(task),
   },
   runs: {
+    pendingReviews: rpc.input(empty).output(
+      z
+        .array(
+          z.object({
+            workspaceId: id,
+            projectId: id,
+            taskId: id,
+            runId: id,
+            title: label,
+            checks: z.enum(["passed", "failed", "unavailable"]),
+          }),
+        )
+        .max(5),
+    ),
     list: rpc.input(taskId).output(z.array(run)),
     get: rpc.input(runId).output(run),
     create: rpc
@@ -636,7 +676,12 @@ export const contract = {
   pushTokens: {
     register: rpc
       .input(
-        z.object({ platform: pushPlatform, token: expoPushToken, locale: pushLocale.optional() }),
+        z.object({
+          platform: pushPlatform,
+          token: expoPushToken,
+          locale: pushLocale.optional(),
+          runProgress: z.boolean().optional(),
+        }),
       )
       .output(empty),
     unregister: rpc.input(z.object({ token: expoPushToken })).output(empty),

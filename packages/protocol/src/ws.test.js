@@ -186,3 +186,22 @@ test("account profile labels are opt-in and cannot represent a local path", () =
     ).toBe(false);
   }
 });
+
+test("Runner labels are bounded optional routing metadata", () => {
+  const hello = fixtures.labeledHello.message;
+  expect(runnerMessage.parse(hello)).toEqual(hello);
+  expect(runnerMessage.parse(fixtures.hello.message).capabilities.labels).toBeUndefined();
+  for (const labels of [
+    null,
+    ["../gpu"],
+    ["GPU"],
+    ["_gpu"],
+    ["a".repeat(49)],
+    Array(33).fill("gpu"),
+  ]) {
+    expect(
+      runnerMessage.safeParse({ ...hello, capabilities: { ...hello.capabilities, labels } })
+        .success,
+    ).toBe(false);
+  }
+});

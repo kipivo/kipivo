@@ -15,6 +15,7 @@ import { Route as authSignInRouteImport } from './routes/(auth)/sign-in'
 import { Route as consoleConsoleRouteRouteImport } from './routes/(console)/console/route'
 import { Route as WorkspacesWorkspaceIdRouteImport } from './routes/workspaces.$workspaceId'
 import { Route as consoleConsoleIndexRouteImport } from './routes/(console)/console/index'
+import { Route as consoleConsoleDispatchRouteImport } from './routes/(console)/console/dispatch'
 import { Route as WorkspacesWorkspaceIdSplatRouteImport } from './routes/workspaces.$workspaceId.$'
 import { Route as consoleConsoleWorkspacesWorkspaceIdRouteRouteImport } from './routes/(console)/console/workspaces/$workspaceId/route'
 import { Route as consoleConsoleWorkspacesWorkspaceIdIndexRouteImport } from './routes/(console)/console/workspaces/$workspaceId/index'
@@ -58,6 +59,11 @@ const WorkspacesWorkspaceIdRoute = WorkspacesWorkspaceIdRouteImport.update({
 const consoleConsoleIndexRoute = consoleConsoleIndexRouteImport.update({
   id: '/',
   path: '/',
+  getParentRoute: () => consoleConsoleRouteRoute,
+} as any)
+const consoleConsoleDispatchRoute = consoleConsoleDispatchRouteImport.update({
+  id: '/dispatch',
+  path: '/dispatch',
   getParentRoute: () => consoleConsoleRouteRoute,
 } as any)
 const WorkspacesWorkspaceIdSplatRoute =
@@ -166,6 +172,7 @@ export interface FileRoutesByFullPath {
   '/console': typeof consoleConsoleRouteRouteWithChildren
   '/sign-in': typeof authSignInRoute
   '/workspaces/$workspaceId': typeof WorkspacesWorkspaceIdRouteWithChildren
+  '/console/dispatch': typeof consoleConsoleDispatchRoute
   '/workspaces/$workspaceId/$': typeof WorkspacesWorkspaceIdSplatRoute
   '/console/': typeof consoleConsoleIndexRoute
   '/console/workspaces/$workspaceId': typeof consoleConsoleWorkspacesWorkspaceIdRouteRouteWithChildren
@@ -187,6 +194,7 @@ export interface FileRoutesByTo {
   '/': typeof IndexRoute
   '/sign-in': typeof authSignInRoute
   '/workspaces/$workspaceId': typeof WorkspacesWorkspaceIdRouteWithChildren
+  '/console/dispatch': typeof consoleConsoleDispatchRoute
   '/workspaces/$workspaceId/$': typeof WorkspacesWorkspaceIdSplatRoute
   '/console': typeof consoleConsoleIndexRoute
   '/console/workspaces/$workspaceId/activity': typeof consoleConsoleWorkspacesWorkspaceIdActivityRoute
@@ -208,6 +216,7 @@ export interface FileRoutesById {
   '/(console)/console': typeof consoleConsoleRouteRouteWithChildren
   '/(auth)/sign-in': typeof authSignInRoute
   '/workspaces/$workspaceId': typeof WorkspacesWorkspaceIdRouteWithChildren
+  '/(console)/console/dispatch': typeof consoleConsoleDispatchRoute
   '/workspaces/$workspaceId/$': typeof WorkspacesWorkspaceIdSplatRoute
   '/(console)/console/': typeof consoleConsoleIndexRoute
   '/(console)/console/workspaces/$workspaceId': typeof consoleConsoleWorkspacesWorkspaceIdRouteRouteWithChildren
@@ -232,6 +241,7 @@ export interface FileRouteTypes {
     | '/console'
     | '/sign-in'
     | '/workspaces/$workspaceId'
+    | '/console/dispatch'
     | '/workspaces/$workspaceId/$'
     | '/console/'
     | '/console/workspaces/$workspaceId'
@@ -253,6 +263,7 @@ export interface FileRouteTypes {
     | '/'
     | '/sign-in'
     | '/workspaces/$workspaceId'
+    | '/console/dispatch'
     | '/workspaces/$workspaceId/$'
     | '/console'
     | '/console/workspaces/$workspaceId/activity'
@@ -273,6 +284,7 @@ export interface FileRouteTypes {
     | '/(console)/console'
     | '/(auth)/sign-in'
     | '/workspaces/$workspaceId'
+    | '/(console)/console/dispatch'
     | '/workspaces/$workspaceId/$'
     | '/(console)/console/'
     | '/(console)/console/workspaces/$workspaceId'
@@ -340,6 +352,13 @@ declare module '@tanstack/react-router' {
       path: '/'
       fullPath: '/console/'
       preLoaderRoute: typeof consoleConsoleIndexRouteImport
+      parentRoute: typeof consoleConsoleRouteRoute
+    }
+    '/(console)/console/dispatch': {
+      id: '/(console)/console/dispatch'
+      path: '/dispatch'
+      fullPath: '/console/dispatch'
+      preLoaderRoute: typeof consoleConsoleDispatchRouteImport
       parentRoute: typeof consoleConsoleRouteRoute
     }
     '/workspaces/$workspaceId/$': {
@@ -538,11 +557,13 @@ const consoleConsoleWorkspacesWorkspaceIdRouteRouteWithChildren =
   )
 
 interface consoleConsoleRouteRouteChildren {
+  consoleConsoleDispatchRoute: typeof consoleConsoleDispatchRoute
   consoleConsoleIndexRoute: typeof consoleConsoleIndexRoute
   consoleConsoleWorkspacesWorkspaceIdRouteRoute: typeof consoleConsoleWorkspacesWorkspaceIdRouteRouteWithChildren
 }
 
 const consoleConsoleRouteRouteChildren: consoleConsoleRouteRouteChildren = {
+  consoleConsoleDispatchRoute: consoleConsoleDispatchRoute,
   consoleConsoleIndexRoute: consoleConsoleIndexRoute,
   consoleConsoleWorkspacesWorkspaceIdRouteRoute:
     consoleConsoleWorkspacesWorkspaceIdRouteRouteWithChildren,

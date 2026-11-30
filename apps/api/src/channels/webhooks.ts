@@ -9,6 +9,7 @@ import { lockWorkspaceBot } from "../bots/records";
 import type { Db, Tx } from "../db";
 import {
   bindings,
+  issueLinks,
   projects,
   runnerTokens,
   runners,
@@ -21,6 +22,8 @@ import { log } from "../observability";
 import { insertRun } from "../runs";
 import { createWebhookMessage, createWebhookRunCard } from "./webhook-message";
 import { verifyWebhook, webhookEvent } from "./webhook-events";
+
+import { trackerEndpoint } from "../issues/events";
 
 type Trigger = typeof webhookTriggers.$inferSelect;
 type WebhooksInput = RpcInput["webhooks"];
@@ -35,6 +38,7 @@ export function createWebhooks(services: BotServices, secret: string, origin: st
     botId: row.botId,
     provider: row.provider,
     secretHint: row.secretHint,
+    issues: row.issues ?? undefined,
     eventFilter: row.eventFilter,
     enabled: row.enabled,
     promptTemplate: row.promptTemplate,
@@ -114,6 +118,56 @@ export function createWebhooks(services: BotServices, secret: string, origin: st
         return { ...fields(row), secret };
       });
     },
+    async configureIssues(
+      userId: string,
+      { triggerId, issues, apiKey }: WebhooksInput["configureIssues"],
+    ) {
+      return db.transaction(async (tx) => {
+        const [trigger] = await tx
+          .select()
+          .from(webhookTriggers)
+          .where(eq(webhookTriggers.id, triggerId))
+          .for("no key update");
+        if (!trigger) throw new ORPCError("NOT_FOUND");
+        await requireWorkspaceAccess(tx, userId, trigger.workspaceId, "owner", true);
+        if (
+          trigger.provider === "generic" ||
+          trigger.provider === "sentry" ||
+          !trackerEndpoint(trigger.provider, issues)
+        )
+          throw new ORPCError("BAD_REQUEST");
+        const bot = await lockWorkspaceBot(tx, trigger.workspaceId, trigger.botId);
+        if (
+          !bot?.defaultProjectId ||
+          bot.sandboxComputerId ||
+          bot.runtimeMode !== "runner_executor"
+        )
+          throw new ORPCError("CONFLICT");
+        if (
+          trigger.issues &&
+          (trigger.issueProjectId !== bot.defaultProjectId ||
+            trigger.issues.target !== issues.target ||
+            trigger.issues.site !== issues.site)
+        )
+          throw new ORPCError("CONFLICT");
+        const issueApiToken = apiKey
+          ? vault.seal(apiKey, scope(trigger) + ":issue")
+          : trigger.issueApiToken;
+        if ((issues.commentEnabled || issues.transition) && !issueApiToken)
+          throw new ORPCError("BAD_REQUEST");
+        const [row] = await tx
+          .update(webhookTriggers)
+          .set({
+            issues,
+            issueApiToken,
+            issueProjectId: bot.defaultProjectId,
+            issueRevision: Bun.randomUUIDv7(),
+          })
+          .where(eq(webhookTriggers.id, triggerId))
+          .returning();
+        return fields(row!);
+      });
+    },
     async deliveries(userId: string, { triggerId }: WebhooksInput["deliveries"]) {
       await owned(db, userId, triggerId);
       return (
@@ -148,7 +202,7 @@ export function createWebhooks(services: BotServices, secret: string, origin: st
           vault.open(trigger.encryptedSecret, scope(trigger)),
         );
         if (!signed) throw new ORPCError("UNAUTHORIZED");
-        const event = webhookEvent(trigger.provider, request.headers, raw);
+        const event = webhookEvent(trigger.provider, request.headers, raw, trigger.issues);
         const selected =
           trigger.enabled &&
           event &&
@@ -170,6 +224,30 @@ export function createWebhooks(services: BotServices, secret: string, origin: st
           bot.sandboxComputerId
         )
           return { status: "failed" as const };
+        if (event.issue) {
+          if (trigger.issueProjectId !== bot.defaultProjectId) return { status: "failed" as const };
+          // Serialize the same Issue even if two signed triggers deliver it concurrently.
+          await tx.execute(sql`select pg_advisory_xact_lock(hashtextextended(
+            ${bot.defaultProjectId + ":" + event.issue.provider + ":" + event.issue.externalId}, 0
+          ))`);
+          const [linked] = await tx
+            .select({ id: issueLinks.id })
+            .from(issueLinks)
+            .where(
+              and(
+                eq(issueLinks.projectId, bot.defaultProjectId),
+                eq(issueLinks.provider, event.issue.provider),
+                eq(issueLinks.externalId, event.issue.externalId),
+              ),
+            );
+          if (linked) {
+            await tx
+              .update(webhookDeliveries)
+              .set({ status: "ignored" })
+              .where(eq(webhookDeliveries.id, delivery.id));
+            return { status: "ignored" as const };
+          }
+        }
         const [eligible] = await tx
           .select({ id: runners.id })
           .from(runners)
@@ -195,6 +273,17 @@ export function createWebhooks(services: BotServices, secret: string, origin: st
           .insert(tasks)
           .values({ projectId: bot.defaultProjectId, title, prompt })
           .returning();
+        if (event.issue)
+          await tx.insert(issueLinks).values({
+            triggerId,
+            workspaceId: bot.workspaceId,
+            projectId: bot.defaultProjectId,
+            taskId: task!.id,
+            provider: event.issue.provider,
+            externalId: event.issue.externalId,
+            externalStatus: event.issue.status,
+            externalUrl: event.url,
+          });
         const run = await insertRun(tx, {
           taskId: task!.id,
           messageId: message.id,

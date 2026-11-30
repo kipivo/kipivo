@@ -32,7 +32,7 @@ pub use api_url::api_url;
 #[cfg(unix)]
 pub use binding::link_repository;
 #[cfg(unix)]
-pub use daemon::run_daemon;
+pub use daemon::{run_daemon, run_daemon_with_labels};
 #[cfg(unix)]
 pub use executor::{ExecutorProbe, probe_executors};
 #[cfg(unix)]

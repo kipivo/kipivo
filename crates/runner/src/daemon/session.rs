@@ -102,6 +102,7 @@ impl Daemon {
                     .map(|executor| executor.name().into())
                     .collect(),
                 max_concurrency: 1,
+                labels: (!self.labels.is_empty()).then(|| self.labels.clone()),
                 cleanup_push: Some(true),
                 approval_requests: Some(true),
                 attachment_pull: self.attachments.as_ref().map(|_| true),

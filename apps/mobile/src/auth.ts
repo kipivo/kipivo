@@ -4,6 +4,8 @@ import {
   digestStringAsync,
   getRandomBytesAsync,
 } from "expo-crypto";
+import { getNetworkStateAsync } from "expo-network";
+import { clearOfflineData } from "./offline-files";
 import { fetch as expoFetch } from "expo/fetch";
 import * as SecureStore from "expo-secure-store";
 import * as WebBrowser from "expo-web-browser";
@@ -24,6 +26,7 @@ export const apiUrl = apiOrigin(process.env.EXPO_PUBLIC_API_URL);
 const tokenKey =
   apiUrl &&
   `kipivo.session.${apiUrl.replace(/[^A-Za-z0-9.-]/g, (char) => `_${char.charCodeAt(0)}_`)}`;
+const accountKey = tokenKey && tokenKey + ".offline-account";
 const exchangeResult = z.object({
   session_token: z.string().min(1),
   token_type: z.literal("Bearer"),
@@ -71,6 +74,8 @@ export async function signInWithBrowser() {
   });
   if (!response.ok) throw new Error("Sign-in exchange failed");
   const { session_token } = exchangeResult.parse(await response.json());
+  if (accountKey) await SecureStore.deleteItemAsync(accountKey);
+  clearOfflineData();
   await SecureStore.setItemAsync(tokenKey, session_token);
   return true;
 }
@@ -78,17 +83,26 @@ export async function signInWithBrowser() {
 export async function getMobileSession() {
   const token = await getSessionBearer();
   if (!token || !tokenKey) return null;
+  const network = await getNetworkStateAsync();
+  if (accountKey && (network.isConnected === false || network.isInternetReachable === false)) {
+    const account = await SecureStore.getItemAsync(accountKey);
+    return account ? sessionResult.parse(JSON.parse(account)) : null;
+  }
   const response = await authFetch("/api/auth/get-session", {
     headers: { Authorization: `Bearer ${token}` },
   });
-  if (!response.ok && response.status !== 401) throw new Error("Session check failed");
+  if (!response.ok && response.status !== 401 && response.status !== 403)
+    throw new Error("Session check failed");
   const session = response.ok ? sessionResult.parse(await response.json()) : null;
-  if (!session) await SecureStore.deleteItemAsync(tokenKey);
+  if (!session) await clearLocalSession();
+  else if (accountKey) await SecureStore.setItemAsync(accountKey, JSON.stringify(session));
   return session;
 }
 
 export async function clearLocalSession() {
   if (tokenKey) await SecureStore.deleteItemAsync(tokenKey);
+  if (accountKey) await SecureStore.deleteItemAsync(accountKey);
+  clearOfflineData();
 }
 
 // Clear the device credential even if revocation was unable to reach the control plane.

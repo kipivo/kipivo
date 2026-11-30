@@ -1,3 +1,4 @@
+import { id, projectSlug } from "@kipivo/protocol";
 import { ORPCError } from "@orpc/server";
 import { and, asc, eq, isNull } from "drizzle-orm";
 import { ownedProject, ownedRunner, requireWorkspaceAccess } from "../access";
@@ -24,6 +25,26 @@ export function inventoryRoutes({ impl, protectedApi }: Implementers, services: 
   return {
     projects: {
       ...pathRuleRoutes(protectedApi, services),
+      resolvePromptLink: protectedApi.projects.resolvePromptLink.handler(
+        async ({ context, input }) => {
+          const projectId = id.safeParse(input.project);
+          if (projectId.success) {
+            const project = await ownedProject(db, context.userId, projectId.data);
+            if (input.workspace && input.workspace !== project.workspaceId)
+              throw new ORPCError("NOT_FOUND");
+            return { projectId: project.id, workspaceId: project.workspaceId, text: input.text };
+          }
+          if (!input.workspace) throw new ORPCError("BAD_REQUEST");
+          await requireWorkspaceAccess(db, context.userId, input.workspace);
+          const candidates = await db
+            .select({ id: projects.id, name: projects.name })
+            .from(projects)
+            .where(eq(projects.workspaceId, input.workspace));
+          const matches = candidates.filter(({ name }) => projectSlug(name) === input.project);
+          if (matches.length !== 1 || !matches[0]) throw new ORPCError("NOT_FOUND");
+          return { projectId: matches[0].id, workspaceId: input.workspace, text: input.text };
+        },
+      ),
       list: protectedApi.projects.list.handler(async ({ context, input }) => {
         await requireWorkspaceAccess(db, context.userId, input.workspaceId);
         return db
@@ -51,6 +72,7 @@ export function inventoryRoutes({ impl, protectedApi }: Implementers, services: 
             .update(projects)
             .set({
               mergeStrategy: input.mergeStrategy,
+              requiredLabels: input.requiredLabels,
               reviewerBotId: input.reviewerBotId,
               defaultModel: input.defaultModel,
               defaultApprovalMode: input.defaultApprovalMode,
@@ -61,6 +83,7 @@ export function inventoryRoutes({ impl, protectedApi }: Implementers, services: 
           return updated;
         });
         await realtime.changed(source.workspaceId);
+        if (input.requiredLabels) await gateway.wakeChangedLabels({ projectId: project.id });
         return project;
       }),
     },

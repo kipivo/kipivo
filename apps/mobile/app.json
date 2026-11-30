@@ -17,6 +17,18 @@
     },
     "plugins": [
       "expo-router",
+      [
+        "expo-sharing",
+        {
+          "android": { "enabled": true, "singleShareMimeTypes": ["text/plain", "image/*"] },
+          "ios": {
+            "enabled": false,
+            "extensionBundleIdentifier": "com.kipivo.mobile.ShareExtension",
+            "appGroupId": "group.com.kipivo.mobile",
+            "activationRule": { "supportsText": true, "supportsImageWithMaxCount": 1 }
+          }
+        }
+      ],
       "expo-secure-store",
       "expo-notifications",
       "./plugins/withApprovalActions.cjs",

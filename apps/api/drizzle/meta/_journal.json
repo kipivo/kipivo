@@ -253,6 +253,20 @@
       "when": 1796043757975,
       "tag": "0035_slo-alert-cooldown",
       "breakpoints": true
+    },
+    {
+      "idx": 36,
+      "version": "7",
+      "when": 1796048404299,
+      "tag": "0036_oval_aaron_stack",
+      "breakpoints": true
+    },
+    {
+      "idx": 37,
+      "version": "7",
+      "when": 1796049042550,
+      "tag": "0037_slippery_ted_forrester",
+      "breakpoints": true
     }
   ]
 }

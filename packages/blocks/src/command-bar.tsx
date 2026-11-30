@@ -1,3 +1,5 @@
+import { RunnerLabelsInput, parseLabelInput } from "./runner-labels";
+import { useHost } from "./host";
 import { SnippetChoices } from "./console/snippets";
 import type { KipivoClient } from "@kipivo/client/react";
 import { FilePicker, useFileSelection } from "./attachments";
@@ -32,6 +34,7 @@ export interface DispatchInput {
   flowMode?: RunFlowMode;
   prompt: string;
   fileIds?: string[];
+  requiredLabels?: string[];
 }
 
 export function CommandBar({
@@ -39,20 +42,26 @@ export function CommandBar({
   onDispatch,
   embedded,
   fileTarget,
+  initialPrompt = "",
 }: {
   projects: readonly DispatchProject[];
   onDispatch: (input: DispatchInput) => void | Promise<void>;
   embedded?: boolean;
+  initialPrompt?: string;
   fileTarget?: { files: KipivoClient["files"]; workspaceId: string };
 }) {
   const { t, locale } = useMessages();
+  const host = useHost();
   const id = useId();
   const [projectId, setProjectId] = useState<string | null>(null);
   const [executor, setExecutor] = useState<string | null>(null);
   const [profile, setProfile] = useState("");
   const [model, setModel] = useState<string | null>(null);
-  const [prompt, setPrompt] = useState("");
+  const [prompt, setPrompt] = useState(initialPrompt);
   const action = useAction();
+  const [copiedLink, setCopiedLink] = useState(false);
+  const [labelText, setLabelText] = useState("");
+  const requiredLabels = parseLabelInput(labelText);
   const attachments = useFileSelection(fileTarget);
   const project =
     projects.find((item) => item.id === projectId) ??
@@ -69,7 +78,14 @@ export function CommandBar({
 
   async function dispatch(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (!project || !selected || !parsedPrompt.success || attachments.busy) return;
+    if (
+      !project ||
+      !selected ||
+      !parsedPrompt.success ||
+      !requiredLabels.success ||
+      attachments.busy
+    )
+      return;
     const parsedExecutor = executorName.safeParse(selected.name);
     const parsedModel = currentModel ? modelName.safeParse(currentModel) : undefined;
     if (!parsedExecutor.success || parsedModel?.success === false) return;
@@ -82,6 +98,7 @@ export function CommandBar({
           profile: selected.profiles?.includes(profile) ? profile : undefined,
           ...(flow.value !== "run" && { flowMode: flow.value }),
           prompt: parsedPrompt.data,
+          ...(requiredLabels.data.length ? { requiredLabels: requiredLabels.data } : {}),
           ...(fileTarget ? { fileIds: attachments.files.map((file) => file.id) } : {}),
         }),
       )
@@ -91,6 +108,12 @@ export function CommandBar({
     }
   }
 
+  const link =
+    project && parsedPrompt.success && host.promptLinkBase
+      ? host.promptLinkBase() +
+        "?" +
+        new URLSearchParams({ project: project.id, text: parsedPrompt.data })
+      : undefined;
   const form = (
     <form
       {...(!action.pending ? attachments.events : undefined)}
@@ -151,15 +174,74 @@ export function CommandBar({
         <Textarea
           id={`${id}-prompt`}
           value={prompt}
-          onChange={(event) => setPrompt(event.target.value)}
+          onChange={(event) => {
+            setPrompt(event.target.value);
+            setCopiedLink(false);
+          }}
           placeholder={t("command.placeholder")}
           maxLength={32_000}
           required
           disabled={action.pending}
         />
       </div>
+      <details className="text-sm">
+        <summary className="cursor-pointer text-muted-foreground">
+          {t("routing.requiredLabels")}
+        </summary>
+        <div className="pt-2">
+          <RunnerLabelsInput value={labelText} onChange={setLabelText} disabled={action.pending} />
+        </div>
+      </details>
       {fileTarget && (
         <SnippetChoices value={prompt} workspaceId={fileTarget.workspaceId} choose={setPrompt} />
+      )}
+      {fileTarget && (host.readDispatchClipboard || host.captureDispatchScreenshot) && (
+        <div className="flex flex-wrap gap-2">
+          {host.readDispatchClipboard && (
+            <Button
+              size="sm"
+              disabled={action.pending}
+              onClick={() =>
+                void action.perform(async () => {
+                  const clip = await host.readDispatchClipboard!();
+                  setPrompt((current) =>
+                    [current, clip].filter(Boolean).join("\n").slice(0, 32_000),
+                  );
+                })
+              }
+            >
+              {t("spotlight.clipboard")}
+            </Button>
+          )}
+          {host.captureDispatchScreenshot && (
+            <Button
+              size="sm"
+              disabled={action.pending || attachments.busy}
+              onClick={() =>
+                void action.perform(async () => {
+                  const image = await host.captureDispatchScreenshot!();
+                  if (image) await attachments.add([image]);
+                })
+              }
+            >
+              {t("spotlight.screenshot")}
+            </Button>
+          )}
+        </div>
+      )}
+      {host.copyText && link && link.length <= 8192 && (
+        <Button
+          size="sm"
+          className="w-fit"
+          onClick={() =>
+            void action.perform(async () => {
+              await host.copyText!(link);
+              setCopiedLink(true);
+            })
+          }
+        >
+          {t(copiedLink ? "promptLink.copied" : "promptLink.copy")}
+        </Button>
       )}
       {fileTarget && <FilePicker selection={attachments} disabled={action.pending} />}
       {!projects.length && (

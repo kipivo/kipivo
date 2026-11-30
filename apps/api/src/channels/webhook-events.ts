@@ -1,7 +1,8 @@
 import { createHash, createHmac, timingSafeEqual } from "node:crypto";
 import { z } from "zod";
+import { issueEvent, issueMarker, type IssueEvent, type IssueSettings } from "../issues/events";
 
-export type WebhookProvider = "github" | "sentry" | "generic";
+export type WebhookProvider = "github" | "sentry" | "generic" | "linear" | "jira";
 const object = z.record(z.string(), z.unknown());
 const deliveryPattern = /^[A-Za-z0-9_.:-]{1,191}$/;
 
@@ -15,20 +16,47 @@ export function verifyWebhook(
     github: "x-hub-signature-256",
     sentry: "sentry-hook-signature",
     generic: "x-kipivo-signature-256",
+    linear: "linear-signature",
+    jira: "x-hub-signature",
   }[provider];
   const supplied = headers.get(signatureName) ?? "";
   const hex =
-    provider === "sentry" ? supplied : supplied.startsWith("sha256=") ? supplied.slice(7) : "";
-  const delivery = headers.get(provider === "github" ? "x-github-delivery" : "x-kipivo-delivery");
+    provider === "sentry" || provider === "linear"
+      ? supplied
+      : supplied.startsWith("sha256=")
+        ? supplied.slice(7)
+        : "";
+  const deliveryHeader = {
+    github: "x-github-delivery",
+    linear: "linear-delivery",
+    jira: "x-atlassian-webhook-identifier",
+    sentry: "x-kipivo-delivery",
+    generic: "x-kipivo-delivery",
+  }[provider];
+  const delivery = headers.get(deliveryHeader);
   const signature = /^[0-9a-fA-F]{64}$/.test(hex) ? Buffer.from(hex, "hex") : Buffer.alloc(32);
   const hmac = createHmac("sha256", secret);
   if (provider === "generic") hmac.update(delivery ?? "").update(".");
   const matches = timingSafeEqual(hmac.update(raw).digest(), signature);
   if (!matches || hex.length !== 64) return;
-  if (provider !== "sentry" && (!delivery || !deliveryPattern.test(delivery))) return;
+  if (
+    (provider === "github" || provider === "generic" || provider === "linear") &&
+    (!delivery || !deliveryPattern.test(delivery))
+  )
+    return;
+  if (provider === "jira" && delivery && !deliveryPattern.test(delivery)) return;
+  if (provider === "linear") {
+    try {
+      const { webhookTimestamp } = JSON.parse(new TextDecoder().decode(raw));
+      if (typeof webhookTimestamp !== "number" || Math.abs(Date.now() - webhookTimestamp) > 60_000)
+        return;
+    } catch {
+      return;
+    }
+  }
   const digest = createHash("sha256").update(raw).digest("hex");
   return {
-    deliveryId: provider === "sentry" ? digest : delivery!,
+    deliveryId: provider === "sentry" ? digest : (delivery ?? digest),
     bodyDigest: provider === "generic" ? null : digest,
   };
 }
@@ -51,7 +79,20 @@ function publicUrl(value: unknown) {
   }
 }
 
-export function webhookEvent(provider: WebhookProvider, headers: Headers, raw: Uint8Array) {
+export interface WebhookEvent {
+  event: string;
+  title: string;
+  url: string;
+  details: string;
+  issue?: IssueEvent;
+}
+
+export function webhookEvent(
+  provider: WebhookProvider,
+  headers: Headers,
+  raw: Uint8Array,
+  issues?: IssueSettings | null,
+): WebhookEvent | undefined {
   let payload: Record<string, unknown>;
   try {
     const decoded = object.safeParse(
@@ -62,7 +103,11 @@ export function webhookEvent(provider: WebhookProvider, headers: Headers, raw: U
   } catch {
     return;
   }
+  if (provider === "linear" || provider === "jira")
+    return issues ? issueEvent(provider, headers, payload, issues) : undefined;
   if (provider === "github") {
+    if (issues && headers.get("x-github-event") === "issues")
+      return issueEvent(provider, headers, payload, issues);
     const event = headers.get("x-github-event");
     const comment = record(payload.comment);
     const issue = record(payload.issue);
@@ -70,6 +115,7 @@ export function webhookEvent(provider: WebhookProvider, headers: Headers, raw: U
     if (
       event !== "issue_comment" ||
       payload.action !== "created" ||
+      message.includes(issueMarker) ||
       !/(^|[^A-Za-z0-9_-])@kipivo(?![A-Za-z0-9_-])/i.test(message)
     )
       return;
@@ -117,5 +163,3 @@ export function webhookEvent(provider: WebhookProvider, headers: Headers, raw: U
     details: excerpt(payload.message ?? payload.details, 8_000),
   };
 }
-
-export type WebhookEvent = NonNullable<ReturnType<typeof webhookEvent>>;

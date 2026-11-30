@@ -1,4 +1,5 @@
 import { useRuns } from "@kipivo/client/react";
+import { useCachedEvidence, useConnectionAvailable } from "../../offline-store";
 import { id } from "@kipivo/protocol";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { RunStatus } from "../../run-status";
@@ -21,8 +22,10 @@ function Runs({ taskId, projectId }: { taskId: string; projectId?: string }) {
   const runs = useRuns(client, workspaceId, taskId);
   const t = useCopy();
   const router = useRouter();
-  if (runs.isPending) return <Pending />;
-  if (runs.isError) return <LoadError retry={runs.refetch} />;
+  const online = useConnectionAvailable();
+  const recorded = useCachedEvidence("task", taskId, runs.data, !online);
+  if (!recorded && runs.isPending && online) return <Pending />;
+  if (!recorded) return <LoadError retry={runs.refetch} />;
   return (
     <Section>
       {projectId && (
@@ -31,8 +34,8 @@ function Runs({ taskId, projectId }: { taskId: string; projectId?: string }) {
           onPress={() => router.push({ pathname: "/dispatch", params: { projectId, taskId } })}
         />
       )}
-      {!runs.data.length && <Body tone="muted">{t("mobile.emptyRuns")}</Body>}
-      {runs.data.map((run) => (
+      {!recorded.length && <Body tone="muted">{t("mobile.emptyRuns")}</Body>}
+      {recorded.map((run) => (
         <Row
           key={run.id}
           title={run.executor}

@@ -162,7 +162,7 @@ export async function createBot(
 }
 
 export async function updateBot(
-  { db, realtime, cloud }: BotServices,
+  { db, realtime, cloud, gateway }: BotServices,
   userId: string,
   { botId, ...fields }: RpcInput["bots"]["update"],
 ) {
@@ -185,6 +185,7 @@ export async function updateBot(
     return updated;
   });
   await realtime.changed(bot.workspaceId);
+  if (fields.requiredLabels) await gateway.wakeChangedLabels({ botId });
   return botDto(bot);
 }
 

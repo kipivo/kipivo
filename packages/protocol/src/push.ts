@@ -9,6 +9,13 @@ export const expoPushToken = z
   .string()
   .max(300)
   .regex(/^(?:Expo|Exponent)PushToken\[[\w-]+\]$/);
+export const runProgressChannel = "run-progress";
+export const runProgressData = z.strictObject({
+  type: z.literal("run_progress"),
+  runId: id,
+  taskId: id,
+  workspaceId: id,
+});
 export const runPushChannel = "run-updates";
 export const runPushData = z.object({ task_id: id, run_id: id });
 export const approvalPushData = z.strictObject({

@@ -44,6 +44,7 @@ struct Run {
 
 struct Daemon {
     home: Home,
+    labels: Vec<String>,
     log: Arc<Logger>,
     runs: BTreeMap<String, Run>,
     executors: Vec<Arc<dyn AgentExecutor>>,
@@ -54,6 +55,23 @@ struct Daemon {
 }
 
 pub async fn run_daemon(home: Home, executor: Option<String>) -> Result<()> {
+    run_daemon_with_labels(home, executor, Vec::new()).await
+}
+
+pub async fn run_daemon_with_labels(
+    home: Home,
+    executor: Option<String>,
+    mut labels: Vec<String>,
+) -> Result<()> {
+    if labels.is_empty() {
+        labels = home.labels()?;
+    }
+    anyhow::ensure!(
+        crate::wire::valid_runner_labels(&labels),
+        "invalid runner labels"
+    );
+    labels.sort_unstable();
+    labels.dedup();
     let _lock = home
         .daemon_lock()
         .map_err(|_| anyhow::anyhow!("Could not open the daemon lock"))?
@@ -127,6 +145,7 @@ pub async fn run_daemon(home: Home, executor: Option<String>) -> Result<()> {
         "Could not load local run state",
         Daemon::load(home, executors, log.clone()),
     )?;
+    daemon.labels = labels;
     daemon.attachments = Some(startup(
         &log,
         "Could not initialize attachment transport",

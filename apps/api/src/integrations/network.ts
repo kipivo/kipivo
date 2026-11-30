@@ -68,14 +68,19 @@ export function integrationFetch(
   endpoint: URL,
   lifetime: AbortSignal,
   allowLoopback = false,
-  options: IntegrationTransport & { maxResponseBytes?: number; maxRequestBytes?: number } = {},
+  options: IntegrationTransport & {
+    maxResponseBytes?: number;
+    maxRequestBytes?: number;
+    methods?: readonly string[];
+  } = {},
 ) {
   return async (input: string | URL, init?: RequestInit): Promise<Response> => {
     const url = integrationUrl(String(input), allowLoopback);
     if (url.origin !== endpoint.origin) throw new IntegrationNetworkError();
     const signal = init?.signal ? AbortSignal.any([init.signal, lifetime]) : lifetime;
     const method = init?.method ?? "GET";
-    if (!["GET", "POST", "DELETE"].includes(method)) throw new IntegrationNetworkError();
+    if (!(options.methods ?? ["GET", "POST", "DELETE"]).includes(method))
+      throw new IntegrationNetworkError();
     const body = init?.body;
     const binary = options.maxRequestBytes !== undefined && body instanceof Uint8Array;
     const bytes = typeof body === "string" ? Buffer.byteLength(body) : binary ? body.byteLength : 0;

@@ -6,6 +6,7 @@ export { Notice } from "./notice";
 export { consoleParams, consoleSearch } from "./console-paths";
 export {
   ConsoleProvider,
+  useConsole,
   ConsoleLayout,
   WorkspaceIndex,
   Projects,
@@ -23,3 +24,5 @@ export { Integrations } from "./console/integrations";
 export { AccountSettings } from "./console/settings";
 
 export { FileLibrary } from "./console/files";
+export { QuickDispatch } from "./console/quick-dispatch";
+export { PromptDispatch } from "./console/prompt-dispatch";

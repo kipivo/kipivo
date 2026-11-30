@@ -77,6 +77,7 @@ export async function harness(
     maxSessions?: number;
     rateLimits?: Parameters<typeof createControlPlane>[0]["rateLimits"];
     skillTransport?: Parameters<typeof createControlPlane>[0]["skillTransport"];
+    issueTransport?: Parameters<typeof createControlPlane>[0]["issueTransport"];
     mcpExecute?: Parameters<typeof createControlPlane>[0]["mcpExecute"];
     voice?: Parameters<typeof createControlPlane>[0]["voice"];
     botRuntime?: Parameters<typeof createControlPlane>[0]["botRuntime"];
@@ -120,6 +121,7 @@ export async function harness(
       botRuntime: options.botRuntime,
       mcpExecute: options.mcpExecute,
       skillTransport: options.skillTransport,
+      issueTransport: options.issueTransport,
       hostname: options.hostname,
       lostGraceMs: options.lostGraceMs,
       dispatchTimeoutMs: options.dispatchTimeoutMs,

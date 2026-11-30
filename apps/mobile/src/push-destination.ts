@@ -35,7 +35,23 @@ export function pushDestination(data: unknown) {
   const run = runPushData.safeParse(data);
   if (run.success) {
     const { task_id: taskId, run_id: runId } = run.data;
-    return { pathname: "/runs/[runId]" as const, params: { taskId, runId } };
+    const workspaceId =
+      data && typeof data === "object" && "workspace_id" in data
+        ? id.safeParse(data.workspace_id).data
+        : undefined;
+    const view =
+      data !== null && typeof data === "object" && "view" in data && data.view === "diff"
+        ? ("diff" as const)
+        : undefined;
+    return {
+      pathname: "/runs/[runId]" as const,
+      params: {
+        taskId,
+        runId,
+        ...(workspaceId && { workspaceId }),
+        ...(view && { view }),
+      },
+    };
   }
 }
 

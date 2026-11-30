@@ -1,3 +1,4 @@
+import { createIssueSync } from "../issues/sync";
 import { createTelemetry } from "../telemetry/transport";
 import { createSandboxMeter } from "../billing/sandbox-meter";
 import { createStripeBilling } from "../billing/stripe";
@@ -20,6 +21,7 @@ import {
   createBudgetPush,
   createRoutineReportPush,
   createRunPush,
+  createRunProgressPush,
   createTakeoverPush,
   createThresholdPush,
 } from "../push";
@@ -78,7 +80,15 @@ export function createServices(options: ServerOptions, realtime: Realtime, datab
   const assessApproval = autoApprover(analyze);
   const notifyRoutineReport = createRoutineReportPush(db, push);
   const notifyApproval = createApprovalPush(db, push);
+  const pushRunProgress = createRunProgressPush(db, push);
+  const issueSync = createIssueSync(
+    db,
+    options.settingsSecret ?? options.auth.secret,
+    options.auth.baseUrl,
+    options.issueTransport,
+  );
   const flushChannels = () => {
+    void issueSync.flush().catch(() => log("error", "issue_delivery_failed"));
     void channels.flush().catch(() => log("error", "channel_delivery_failed"));
   };
   let computers: ComputerService | undefined;
@@ -94,6 +104,7 @@ export function createServices(options: ServerOptions, realtime: Realtime, datab
       reviewRun: (runId) =>
         scheduleAnalysis(() => reviewRun(db, realtime, analyze, runId), "ai_review_failed"),
       flushChannels,
+      progress: (runId) => scheduleAnalysis(() => pushRunProgress(runId), "run_progress_failed"),
       ensureSandboxRun: async (runId) => computers?.ensureForRun(runId),
       lostGraceMs: options.lostGraceMs ?? 600_000,
       sweepMs: options.sweepMs ?? 20_000,
@@ -193,6 +204,7 @@ export function createServices(options: ServerOptions, realtime: Realtime, datab
     botServices,
     channels,
     webhooks,
+    issueSync,
     computers,
     takeover,
     rpc,

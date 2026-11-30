@@ -5,6 +5,7 @@ mod daemon;
 #[path = "remote_runner.rs"]
 mod daemon;
 mod diagnostics;
+mod dispatch;
 mod keychain;
 #[cfg(unix)]
 mod repository;
@@ -21,7 +22,7 @@ use tauri::{
     tray::TrayIconBuilder,
 };
 use tauri_plugin_deep_link::DeepLinkExt;
-use tauri_plugin_global_shortcut::{GlobalShortcutExt, ShortcutState};
+use tauri_plugin_global_shortcut::ShortcutState;
 
 fn show(app: &AppHandle) {
     if let Some(window) = app.get_webview_window("main") {
@@ -33,6 +34,9 @@ fn show(app: &AppHandle) {
 
 fn accept_links(app: &AppHandle, urls: Vec<url::Url>) {
     for url in urls {
+        if dispatch::accept(app, &url) {
+            continue;
+        }
         let app = app.clone();
         tauri::async_runtime::spawn(async move { auth::complete_sign_in(&app, url).await });
     }
@@ -59,7 +63,7 @@ fn main() -> anyhow::Result<()> {
             tauri_plugin_global_shortcut::Builder::new()
                 .with_handler(|app, _, event| {
                     if event.state() == ShortcutState::Pressed {
-                        show(app);
+                        dispatch::show(app);
                     }
                 })
                 .build(),
@@ -72,6 +76,13 @@ fn main() -> anyhow::Result<()> {
             auth::desktop_open_browser_security,
             auth::desktop_open_billing_url,
             diagnostics::desktop_diagnostics,
+            dispatch::desktop_open_dispatch,
+            dispatch::desktop_close_dispatch,
+            dispatch::desktop_take_dispatch_draft,
+            dispatch::desktop_dispatch_shortcut,
+            dispatch::desktop_tray_reviews,
+            #[cfg(target_os = "macos")]
+            dispatch::desktop_capture_screenshot,
             auth::desktop_sign_out,
             updater::desktop_available_update,
             updater::desktop_install_update,
@@ -96,12 +107,13 @@ fn main() -> anyhow::Result<()> {
             app.deep_link().register_all()?;
             let config = app.path().app_config_dir()?;
             let auth = auth::DesktopAuth::new(config.clone())?;
-            app.manage(diagnostics::Diagnostics::install(config));
+            app.manage(diagnostics::Diagnostics::install(config.clone()));
             let origin = auth.origin.origin().ascii_serialization();
             app.manage(auth);
             app.add_capability(
                 tauri::ipc::CapabilityBuilder::new("control-plane-http")
                     .window("main")
+                    .window(dispatch::WINDOW)
                     .permission_scoped(
                         "http:default",
                         vec![
@@ -117,12 +129,6 @@ fn main() -> anyhow::Result<()> {
             let handle = app.handle().clone();
             app.deep_link()
                 .on_open_url(move |event| accept_links(&handle, event.urls()));
-            if let Some(urls) = app.deep_link().get_current()? {
-                accept_links(app.handle(), urls);
-            }
-            if let Err(error) = app.global_shortcut().register("CommandOrControl+Shift+K") {
-                eprintln!("Could not register the Kipivo shortcut: {error}");
-            }
             let initial_status = if cfg!(unix) {
                 "Runner: stopped"
             } else {
@@ -145,6 +151,10 @@ fn main() -> anyhow::Result<()> {
                 menu.insert(&away, 1)?;
                 away
             };
+            dispatch::Dispatch::install(app.handle(), config, menu.clone())?;
+            if let Some(urls) = app.deep_link().get_current()? {
+                accept_links(app.handle(), urls);
+            }
             TrayIconBuilder::new()
                 .icon(Image::from_bytes(include_bytes!("../icons/icon.png"))?)
                 .icon_as_template(true)
@@ -164,6 +174,7 @@ fn main() -> anyhow::Result<()> {
                         });
                     }
                     "quit" => app.exit(0),
+                    id if id.starts_with("review:") => dispatch::open_review(app, id),
                     _ => {}
                 })
                 .build(app)?;

@@ -1,9 +1,9 @@
-import { isTerminal, type runEvent } from "@kipivo/protocol";
-import { and, asc, desc, eq, gt, lte, sql } from "drizzle-orm";
+import { isTerminal, parseChecks, type runEvent } from "@kipivo/protocol";
+import { and, asc, desc, eq, gt, inArray, lte, sql } from "drizzle-orm";
 import type { z } from "zod";
-import { ownedProject, ownedRun, ownedTask } from "../access";
+import { ownedProject, ownedRun, ownedTask, workspaceIdsWithAccess } from "../access";
 import type { BotServices } from "../bots/bots";
-import { artifacts, events, runs, runReviewComments, tasks } from "../db/schema";
+import { artifacts, events, projects, runs, runReviewComments, tasks } from "../db/schema";
 import type { NotifyRoutineReport } from "../routines/routine-report";
 import { actOnRun, createRun, runDto } from "../runs";
 import { requestCheckpointRestore } from "../runners/checkpoint-restores";
@@ -31,6 +31,7 @@ export function runRoutes(
     }
     await realtime.changed(workspaceId, run.id);
     const actedOn = parent ?? run;
+    if (actedOn.status !== "queued") gateway.progress(actedOn.id);
     if (actedOn.runnerId && isTerminal(actedOn.status))
       await gateway.cleanup(actedOn.runnerId, actedOn.id);
     if (run.status === "queued") await gateway.wakeRun(projectId, run);
@@ -63,6 +64,44 @@ export function runRoutes(
       }),
     },
     runs: {
+      pendingReviews: protectedApi.runs.pendingReviews.handler(async ({ context }) => {
+        const rows = await db
+          .select({
+            workspaceId: projects.workspaceId,
+            projectId: projects.id,
+            taskId: tasks.id,
+            runId: runs.id,
+            title: tasks.title,
+            content: artifacts.content,
+            truncated: artifacts.truncated,
+          })
+          .from(runs)
+          .innerJoin(tasks, eq(tasks.id, runs.taskId))
+          .innerJoin(projects, eq(projects.id, tasks.projectId))
+          .leftJoin(artifacts, and(eq(artifacts.runId, runs.id), eq(artifacts.kind, "checks")))
+          .where(
+            and(
+              eq(runs.status, "awaiting_review"),
+              inArray(
+                projects.workspaceId,
+                workspaceIdsWithAccess(db, context.userId, "maintainer"),
+              ),
+            ),
+          )
+          .orderBy(desc(runs.createdAt), desc(runs.id))
+          .limit(5);
+        return rows.map(({ content, truncated, ...row }) => {
+          const checks = content && !truncated ? parseChecks(content) : null;
+          return {
+            ...row,
+            checks: !checks?.length
+              ? "unavailable"
+              : checks.every((check) => check.status === "passed")
+                ? "passed"
+                : "failed",
+          };
+        });
+      }),
       list: protectedApi.runs.list.handler(async ({ context, input }) => {
         await ownedTask(db, context.userId, input.taskId);
         const rows = await db
@@ -79,7 +118,7 @@ export function runRoutes(
       create: protectedApi.runs.create.handler(async ({ context, input }) => {
         const { run, workspaceId, projectId } = await createRun(db, context.userId, input);
         await realtime.changed(workspaceId, run.id);
-        await gateway.wakeProject(projectId, run.executor);
+        await gateway.wakeRun(projectId, run);
         return runDto(run);
       }),
       steer: protectedApi.runs.steer.handler(async ({ context, input }) => {

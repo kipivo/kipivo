@@ -98,8 +98,10 @@ function useSessionState() {
     if (!token) return;
     let active = true;
     setRunner("checking");
-    void import("@tauri-apps/api/core")
-      .then(({ invoke }) => (active ? invoke<string>("ensure_runner") : ""))
+    void Promise.all([import("@tauri-apps/api/core"), import("@tauri-apps/api/webviewWindow")])
+      .then(([{ invoke }, { getCurrentWebviewWindow }]) =>
+        active && getCurrentWebviewWindow().label === "main" ? invoke<string>("ensure_runner") : "",
+      )
       .then(
         (message) => {
           if (active) setRunner(message);
@@ -145,6 +147,7 @@ function useSessionState() {
           const { invoke } = await import("@tauri-apps/api/core");
           await invoke("desktop_open_browser_security", { workspaceId });
         },
+        promptLinkBase: () => "kipivo://prompt",
         copyText: (text) => navigator.clipboard.writeText(text),
         focusTerminal: session.canFocusTerminal
           ? async (approvalId) => {

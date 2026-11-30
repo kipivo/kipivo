@@ -13,6 +13,7 @@ export * from "./sandbox";
 export * from "./integrations";
 export * from "./settings";
 export * from "./webhooks";
+export * from "./issues";
 export * from "./oauth";
 export * from "./productivity";
 export * from "./billing";

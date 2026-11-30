@@ -1,7 +1,18 @@
 import { z } from "zod";
+import { issueProvider } from "./issues";
 import { fileIds } from "./files";
 import { takeoverReason } from "./sandbox";
-import { executorName, id, label, modelName, prompt, runInputText, runStatus, sha } from "./run";
+import {
+  executorName,
+  id,
+  label,
+  modelName,
+  prompt,
+  runnerLabels,
+  runInputText,
+  runStatus,
+  sha,
+} from "./run";
 
 export const botRuntimeMode = z.enum(["runner_executor", "cloud_pi"]);
 export const approvalMode = z.enum(["ask", "auto", "never"]);
@@ -15,6 +26,7 @@ export const botFields = z.strictObject({
   sandboxComputerId: id.nullable().optional(),
   runtimeMode: botRuntimeMode.optional(),
   preferredRunnerId: id.nullable().optional(),
+  requiredLabels: runnerLabels.optional(),
 });
 
 export const bot = botFields.extend({
@@ -147,6 +159,9 @@ export const approvalPayload = z.strictObject({
   target: approvalTarget,
   headSha: sha.optional(),
   description: z.string().max(32_000).optional(),
+  issueTransition: z
+    .object({ provider: issueProvider, target: z.string().max(120), revision: id })
+    .optional(),
   requiresTruncationConfirmation: z.boolean().optional(),
   minApproverRole: z.enum(["maintainer", "owner"]).optional(),
   takeoverReason: takeoverReason.optional(),

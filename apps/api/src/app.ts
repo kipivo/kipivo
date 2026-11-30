@@ -42,6 +42,7 @@ export async function createControlPlane(options: ServerOptions) {
       await gateway.stop();
       await server.stop(true);
       await channels.flush().catch(() => log("error", "channel_delivery_failed"));
+      await services.issueSync.flush().catch(() => log("error", "issue_delivery_failed"));
       realtime.close();
     },
   };

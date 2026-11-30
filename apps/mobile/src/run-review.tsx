@@ -1,3 +1,4 @@
+import { useConnectionAvailable, useOfflineDraft } from "./offline-store";
 import { keys, useApproveRun, useRejectRun } from "@kipivo/client/react";
 import { useLocale } from "@kipivo/i18n";
 import { actionErrorMessage } from "@kipivo/i18n/errors";
@@ -50,6 +51,8 @@ export function BotRunReview({
 }) {
   const { client, workspaceId } = useSession();
   const approvals = useQuery(client.queries.botApprovals(workspaceId, botId));
+  const online = useConnectionAvailable();
+  if (!online) return <OfflineFeedback key={runId} runId={runId} />;
   if (approvals.isPending) return <Pending />;
   if (!approvals.data) return <LoadError retry={approvals.refetch} />;
   const approval = approvals.data.find(
@@ -88,8 +91,10 @@ export function RunReview({
   const router = useRouter();
   const approve = useApproveRun(client, workspaceId);
   const reject = useRejectRun(client, workspaceId);
-  const [revising, setRevising] = useState(false);
-  const [feedback, setFeedback] = useState("");
+  const online = useConnectionAvailable();
+  const draft = useOfflineDraft("feedback:" + run.id);
+  const [revising, setRevising] = useState(draft.persisted || !online);
+  const feedback = draft.draft.text;
   const busy = approve.isPending || reject.isPending;
   const error = approve.error ?? reject.error;
   function confirm(deliveryMode: DeliveryMode) {
@@ -107,6 +112,8 @@ export function RunReview({
     ]);
   }
   function sendBack() {
+    if (!online) return;
+    const submitted = draft.draft;
     reject.mutate(
       {
         runId: run.id,
@@ -114,11 +121,13 @@ export function RunReview({
         inlineComments: comments.map(({ key: _key, ...comment }) => comment),
       },
       {
-        onSuccess: (next) =>
+        onSuccess: (next) => {
+          draft.clear(submitted);
           router.replace({
             pathname: "/runs/[runId]",
             params: { taskId: next.taskId, runId: next.id },
-          }),
+          });
+        },
       },
     );
   }
@@ -129,13 +138,13 @@ export function RunReview({
       </Body>
       <NativeApprove
         label={t("review.approve")}
-        disabled={busy || revising}
+        disabled={busy || revising || !online}
         onPress={() => confirm("squash")}
       />
       <Action
         label={t("review.keepBranch")}
         kind="secondary"
-        disabled={busy || revising}
+        disabled={busy || revising || !online}
         onPress={() => confirm("keep_branch")}
       />
       {revising ? (
@@ -143,15 +152,15 @@ export function RunReview({
           <Field
             label={t("review.feedback")}
             value={feedback}
-            onChangeText={setFeedback}
+            onChangeText={(text) => draft.save({ title: "", text, runId: run.id })}
             multiline
             autoFocus
             editable={!busy}
           />
           <Action
             disabled={busy || (!comments.length && !prompt.safeParse(feedback).success)}
-            label={t("review.reject")}
-            onPress={sendBack}
+            label={t(online ? "review.reject" : "offline.saveDraft")}
+            onPress={online ? sendBack : () => draft.save(draft.draft)}
           />
           <Action
             disabled={busy}
@@ -168,7 +177,32 @@ export function RunReview({
           onPress={() => setRevising(true)}
         />
       )}
+      {!online && <Body tone="muted">{t("offline.draft")}</Body>}
+      {online && draft.persisted && <Body tone="muted">{t("offline.ready")}</Body>}
+      {draft.failed && <Body tone="danger">{t("offline.saveFailed")}</Body>}
       {!!error && <Body tone="danger">{actionErrorMessage(error, locale)}</Body>}
+    </Section>
+  );
+}
+
+function OfflineFeedback({ runId }: { runId: string }) {
+  const t = useCopy();
+  const draft = useOfflineDraft("feedback:" + runId);
+  return (
+    <Section title={t("review.feedback")}>
+      <Body tone="muted">{t("offline.draft")}</Body>
+      <Field
+        label={t("review.feedback")}
+        multiline
+        value={draft.draft.text}
+        onChangeText={(text) => draft.save({ title: "", text, runId })}
+      />
+      <Action
+        label={t("offline.saveDraft")}
+        disabled={!draft.draft.text.trim()}
+        onPress={() => draft.save(draft.draft)}
+      />
+      {draft.failed && <Body tone="danger">{t("offline.saveFailed")}</Body>}
     </Section>
   );
 }

@@ -39,6 +39,11 @@ export function Runners({ workspaceId }: { workspaceId: string }) {
             >
               <div>
                 <h2 className="font-semibold">{runner.name}</h2>
+                {!!runner.labels?.length && (
+                  <p className="text-xs text-muted-foreground">
+                    {t("routing.runnerLabels")}: {[...new Set(runner.labels)].join(", ")}
+                  </p>
+                )}
                 <RunnerStatus runner={runner} />
                 <RunnerExecutors runner={runner} />
               </div>

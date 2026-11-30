@@ -11,13 +11,22 @@ import {
   approvalActionCategory,
   approvalPushChannel,
   runPushChannel,
+  type runProgressData,
   type approvalPushData,
   type RpcInput,
 } from "@kipivo/protocol";
 import { and, eq } from "drizzle-orm";
 import { z } from "zod";
 import type { Db } from "./db";
-import { approvals, notifications, projects, pushTokens, tasks, workspaces } from "./db/schema";
+import {
+  approvals,
+  notifications,
+  projects,
+  pushTokens,
+  runs,
+  tasks,
+  workspaces,
+} from "./db/schema";
 import type { RoutineReportNotice } from "./routines/routine-report";
 
 const endpoint = "https://exp.host/--/api/v2/push/send";
@@ -40,12 +49,16 @@ export type NotifyRun = (run: PushRun) => void;
 export async function registerPushToken(
   db: Db,
   userId: string,
-  { token, platform, locale }: RpcInput["pushTokens"]["register"],
+  { token, platform, locale, runProgress }: RpcInput["pushTokens"]["register"],
 ) {
-  await db.insert(pushTokens).values({ userId, token, platform, locale }).onConflictDoUpdate({
-    target: pushTokens.token,
-    set: { userId, platform, locale },
-  });
+  const progress = platform === "android" && runProgress === true;
+  await db
+    .insert(pushTokens)
+    .values({ userId, token, platform, locale, runProgress: progress })
+    .onConflictDoUpdate({
+      target: pushTokens.token,
+      set: { userId, platform, locale, runProgress: progress },
+    });
 }
 
 export async function unregisterPushToken(db: Db, userId: string, token: string) {
@@ -83,6 +96,7 @@ function createExpoPush(db: Db, options: PushOptions) {
     data: Record<string, string | null>,
     failure: (code: string | number) => void,
     approval?: { actionable: boolean },
+    background = false,
   ) => {
     for (let start = 0; start < devices.length; start += 100) {
       const batch = devices.slice(start, start + 100);
@@ -98,13 +112,16 @@ function createExpoPush(db: Db, options: PushOptions) {
           body: JSON.stringify(
             batch.map(({ token, locale, platform }) => ({
               to: token,
-              title: "Kipivo",
-              body: typeof body === "function" ? body(locale) : body,
-              sound: "default",
-              channelId: approval ? approvalPushChannel : runPushChannel,
-              ...(approval?.actionable && { categoryId: approvalActionCategory }),
-              ...(approval && platform === "android" && { priority: "high" }),
-              ...(approval && platform === "ios" && { interruptionLevel: "time-sensitive" }),
+              ...(!background && {
+                title: "Kipivo",
+                body: typeof body === "function" ? body(locale) : body,
+                sound: "default",
+                channelId: approval ? approvalPushChannel : runPushChannel,
+                ...(approval?.actionable && { categoryId: approvalActionCategory }),
+                ...(approval && platform === "android" && { priority: "high" }),
+                ...(approval && platform === "ios" && { interruptionLevel: "time-sensitive" }),
+              }),
+              ...(background && { priority: "high", _contentAvailable: true, ttl: 120 }),
               data,
             })),
           ),
@@ -157,6 +174,46 @@ async function noticeDelivery(
   return owner?.inserted && (urgent || !isQuiet(await getQuiet(db, owner.userId), options.now?.()));
 }
 const consoleBase = (workspaceId: string) => "/console/workspaces/" + workspaceId;
+
+export function createRunProgressPush(db: Db, options: PushOptions = {}) {
+  const push = createExpoPush(db, options);
+  return async (runId: string) => {
+    const relevant = await db
+      .select({
+        ...deviceFields,
+        taskId: runs.taskId,
+        workspaceId: projects.workspaceId,
+      })
+      .from(runs)
+      .innerJoin(tasks, eq(runs.taskId, tasks.id))
+      .innerJoin(projects, eq(tasks.projectId, projects.id))
+      .innerJoin(workspaces, eq(projects.workspaceId, workspaces.id))
+      .innerJoin(pushTokens, eq(workspaces.ownerId, pushTokens.userId))
+      .where(
+        and(
+          eq(runs.id, runId),
+          eq(pushTokens.platform, "android"),
+          eq(pushTokens.runProgress, true),
+        ),
+      );
+    const first = relevant[0];
+    if (!first) return;
+    const data: z.infer<typeof runProgressData> = {
+      type: "run_progress",
+      runId,
+      taskId: first.taskId,
+      workspaceId: first.workspaceId,
+    };
+    await push(
+      relevant,
+      "",
+      data,
+      (code) => options.warn?.({ event: "expo_progress_failed", runId, code }),
+      undefined,
+      true,
+    );
+  };
+}
 
 export function createRunPush(db: Db, options: PushOptions = {}) {
   const push = createExpoPush(db, options);

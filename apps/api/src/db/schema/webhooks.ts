@@ -1,4 +1,9 @@
-import { webhookDeliveryStatus, webhookProvider, type webhookFilter } from "@kipivo/protocol";
+import {
+  webhookDeliveryStatus,
+  webhookProvider,
+  type webhookFilter,
+  type issueSettings,
+} from "@kipivo/protocol";
 import {
   boolean,
   index,
@@ -12,7 +17,7 @@ import {
 import type { z } from "zod";
 import { bots } from "./bots";
 import { id, time } from "./columns";
-import { workspaces } from "./inventory";
+import { projects, workspaces } from "./inventory";
 import { runs } from "./runs";
 
 export const webhookProviderEnum = pgEnum("webhook_provider", webhookProvider.enum);
@@ -34,6 +39,10 @@ export const webhookTriggers = pgTable(
     provider: webhookProviderEnum("provider").notNull(),
     encryptedSecret: text("encrypted_secret").notNull(),
     secretHint: text("secret_hint").notNull(),
+    issueProjectId: uuid("issue_project_id").references(() => projects.id, { onDelete: "cascade" }),
+    issues: jsonb("issue_settings").$type<z.infer<typeof issueSettings>>(),
+    issueApiToken: text("issue_api_token"),
+    issueRevision: uuid("issue_revision"),
     eventFilter: jsonb("event_filter").notNull().$type<z.infer<typeof webhookFilter>>(),
     promptTemplate: text("prompt_template").notNull(),
     enabled: boolean("enabled").notNull().default(true),

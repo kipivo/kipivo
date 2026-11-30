@@ -18,6 +18,20 @@
       ]
     }
   },
+  "labeledHello": {
+    "direction": "runner",
+    "message": {
+      "type": "hello",
+      "protocol_version": 1,
+      "runner_version": "0.1.0",
+      "capabilities": {
+        "executors": ["mock"],
+        "max_concurrency": 1,
+        "labels": ["macos-ios", "gpu"]
+      },
+      "active_runs": []
+    }
+  },
   "sandboxHello": {
     "direction": "runner",
     "message": {

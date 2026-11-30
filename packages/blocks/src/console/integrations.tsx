@@ -13,6 +13,15 @@ import { useAction, useMessages } from "../shared";
 import { useConsole } from "./context";
 import { Title } from "./presentation";
 
+type Connector = "sentry" | "linear" | "notion" | "github" | "postgres";
+const connectorTemplates = {
+  sentry: { name: "Sentry", endpoint: "https://mcp.sentry.dev/mcp" },
+  linear: { name: "Linear", endpoint: "https://mcp.linear.app/mcp" },
+  notion: { name: "Notion", endpoint: "https://mcp.notion.com/mcp" },
+  github: { name: "GitHub", endpoint: "https://api.githubcopilot.com/mcp/" },
+  postgres: { name: "Postgres", endpoint: "" },
+} satisfies Record<Connector, { name: string; endpoint: string }>;
+
 type Server = RpcOutput["mcp"]["list"][number];
 
 export function Integrations({ workspaceId }: { workspaceId: string }) {
@@ -22,6 +31,9 @@ export function Integrations({ workspaceId }: { workspaceId: string }) {
   const list = useQuery({ queryKey: ["mcp", workspaceId], queryFn: () => client.rpc.mcp.list({}) });
   const workspaces = useQuery(client.queries.workspaces());
   const [editing, setEditing] = useState<Server>();
+  const [template, setTemplate] = useState<Connector>();
+  const [skillSaved, setSkillSaved] = useState(false);
+  const skill = useAction();
   async function refresh() {
     await cache.invalidateQueries({ queryKey: ["mcp"] });
   }
@@ -32,12 +44,61 @@ export function Integrations({ workspaceId }: { workspaceId: string }) {
         <Title>{t("mcp.title")}</Title>
         <p className="mt-1 text-sm text-muted-foreground">{t("mcp.description")}</p>
       </div>
+      <section className="grid gap-3 rounded-panel border border-line p-4">
+        <h2 className="font-semibold">{t("connectors.catalog")}</h2>
+        <div className="flex flex-wrap gap-2">
+          {(Object.keys(connectorTemplates) as Connector[]).map((key) => (
+            <Button
+              key={key}
+              size="sm"
+              aria-pressed={template === key}
+              onClick={() => {
+                setTemplate(key);
+                setEditing(undefined);
+              }}
+            >
+              {key === "postgres" ? t("connectors.readOnlyPostgres") : connectorTemplates[key].name}
+            </Button>
+          ))}
+        </div>
+        {template && (
+          <p className="text-sm text-muted-foreground">
+            {t(template === "postgres" ? "connectors.postgresHint" : "connectors.endpointHint")}
+          </p>
+        )}
+        <div className="grid gap-1">
+          <h3 className="font-medium">{t("connectors.triageSkill")}</h3>
+          <p className="text-sm text-muted-foreground">{t("connectors.triageDescription")}</p>
+          <Button
+            className="w-fit"
+            size="sm"
+            disabled={skill.pending || skillSaved}
+            onClick={() =>
+              void skill.perform(async () => {
+                await client.rpc.skills.create({
+                  workspaceId,
+                  name: t("connectors.triageSkill"),
+                  instructions: t("connectors.triageBody"),
+                });
+                setSkillSaved(true);
+                await cache.invalidateQueries({ queryKey: ["workspace", workspaceId] });
+              })
+            }
+          >
+            {t(skillSaved ? "connectors.skillAdded" : "connectors.addSkill")}
+          </Button>
+          <SettingsError error={skill.error} />
+        </div>
+      </section>
       <ServerForm
-        key={editing?.id ?? "new"}
+        key={editing?.id ?? template ?? "new"}
+        template={template}
+        workspaceId={workspaceId}
         server={editing}
         workspaces={workspaces.data ?? []}
         onSave={async () => {
           setEditing(undefined);
+          setTemplate(undefined);
           await refresh();
         }}
         onCancel={() => setEditing(undefined)}
@@ -54,7 +115,10 @@ export function Integrations({ workspaceId }: { workspaceId: string }) {
             <ServerRow
               key={server.id}
               server={server}
-              edit={() => setEditing(server)}
+              edit={() => {
+                setTemplate(undefined);
+                setEditing(server);
+              }}
               refresh={refresh}
             />
           ))}
@@ -133,11 +197,15 @@ function ServerRow({
 
 function ServerForm({
   server,
+  template,
+  workspaceId,
   workspaces,
   onSave,
   onCancel,
 }: {
   server?: Server;
+  template?: Connector;
+  workspaceId: string;
   workspaces: readonly { id: string; name: string }[];
   onSave: () => Promise<void>;
   onCancel: () => void;
@@ -146,15 +214,20 @@ function ServerForm({
   const { t } = useMessages();
   const title = useId();
   const action = useAction();
-  const [name, setName] = useState(server?.name ?? "");
-  const [endpointUrl, setEndpoint] = useState(server?.endpointUrl ?? "");
+  const preset = template && connectorTemplates[template];
+  const [name, setName] = useState(server?.name ?? (preset ? preset.name : ""));
+  const [endpointUrl, setEndpoint] = useState(
+    server?.endpointUrl ?? (preset ? preset.endpoint : ""),
+  );
   const [transport, setTransport] = useState<Server["transport"]>(
     server?.transport ?? "streamable_http",
   );
   const [availability, setAvailability] = useState<Server["availability"]>(
-    server?.availability ?? "all_workspaces",
+    server?.availability ?? (template ? "selected" : "all_workspaces"),
   );
-  const [scope, setScope] = useState<string[]>(server?.workspaceIds ?? []);
+  const [scope, setScope] = useState<string[]>(
+    server?.workspaceIds ?? (template ? [workspaceId] : []),
+  );
   const [authorization, setAuthorization] = useState("");
   const [clearHeaders, setClearHeaders] = useState(false);
   async function save(event: FormEvent) {

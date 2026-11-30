@@ -11,6 +11,7 @@
 import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
 import { Route as authRouteRouteImport } from './routes/(auth)/route'
+import { Route as DispatchRouteImport } from './routes/dispatch'
 import { Route as OpsRouteRouteImport } from './routes/ops/route'
 import { Route as RobotsDottxtRouteImport } from './routes/robots[.]txt'
 import { Route as SitemapDotxmlRouteImport } from './routes/sitemap[.]xml'
@@ -27,6 +28,7 @@ import { Route as OpsPanelRouteImport } from './routes/ops/$panel'
 import { Route as WorkspacesWorkspaceIdRouteImport } from './routes/workspaces.$workspaceId'
 import { Route as authOauthConsentRouteImport } from './routes/(auth)/oauth/consent'
 import { Route as consoleConsoleIndexRouteImport } from './routes/(console)/console/index'
+import { Route as consoleConsoleDispatchRouteImport } from './routes/(console)/console/dispatch'
 import { Route as docsLangDocsRouteImport } from './routes/(docs)/$lang_.docs'
 import { Route as docsLangPrivacyRouteImport } from './routes/(docs)/$lang_.privacy'
 import { Route as docsLangTermsRouteImport } from './routes/(docs)/$lang_.terms'
@@ -53,6 +55,11 @@ const IndexRoute = IndexRouteImport.update({
 } as any)
 const authRouteRoute = authRouteRouteImport.update({
   id: '/(auth)',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const DispatchRoute = DispatchRouteImport.update({
+  id: '/dispatch',
+  path: '/dispatch',
   getParentRoute: () => rootRouteImport,
 } as any)
 const OpsRouteRoute = OpsRouteRouteImport.update({
@@ -133,6 +140,11 @@ const authOauthConsentRoute = authOauthConsentRouteImport.update({
 const consoleConsoleIndexRoute = consoleConsoleIndexRouteImport.update({
   id: '/',
   path: '/',
+  getParentRoute: () => consoleConsoleRouteRoute,
+} as any)
+const consoleConsoleDispatchRoute = consoleConsoleDispatchRouteImport.update({
+  id: '/dispatch',
+  path: '/dispatch',
   getParentRoute: () => consoleConsoleRouteRoute,
 } as any)
 const docsLangDocsRoute = docsLangDocsRouteImport.update({
@@ -254,6 +266,7 @@ const consoleConsoleWorkspacesWorkspaceIdProjectsProjectIdTasksTaskIdRunsRunIdRo
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
   '/ops': typeof OpsRouteRouteWithChildren
+  '/dispatch': typeof DispatchRoute
   '/robots.txt': typeof RobotsDottxtRoute
   '/sitemap.xml': typeof SitemapDotxmlRoute
   '/console': typeof consoleConsoleRouteRouteWithChildren
@@ -268,6 +281,7 @@ export interface FileRoutesByFullPath {
   '/workspaces/$workspaceId': typeof WorkspacesWorkspaceIdRouteWithChildren
   '/ops/': typeof OpsIndexRoute
   '/oauth/consent': typeof authOauthConsentRoute
+  '/console/dispatch': typeof consoleConsoleDispatchRoute
   '/$lang/docs': typeof docsLangDocsRoute
   '/$lang/privacy': typeof docsLangPrivacyRoute
   '/$lang/terms': typeof docsLangTermsRoute
@@ -290,6 +304,7 @@ export interface FileRoutesByFullPath {
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
+  '/dispatch': typeof DispatchRoute
   '/robots.txt': typeof RobotsDottxtRoute
   '/sitemap.xml': typeof SitemapDotxmlRoute
   '/desktop-sign-in': typeof authDesktopSignInRoute
@@ -303,6 +318,7 @@ export interface FileRoutesByTo {
   '/workspaces/$workspaceId': typeof WorkspacesWorkspaceIdRouteWithChildren
   '/ops': typeof OpsIndexRoute
   '/oauth/consent': typeof authOauthConsentRoute
+  '/console/dispatch': typeof consoleConsoleDispatchRoute
   '/$lang/docs': typeof docsLangDocsRoute
   '/$lang/privacy': typeof docsLangPrivacyRoute
   '/$lang/terms': typeof docsLangTermsRoute
@@ -325,6 +341,7 @@ export interface FileRoutesById {
   '/': typeof IndexRoute
   '/(auth)': typeof authRouteRouteWithChildren
   '/ops': typeof OpsRouteRouteWithChildren
+  '/dispatch': typeof DispatchRoute
   '/robots.txt': typeof RobotsDottxtRoute
   '/sitemap.xml': typeof SitemapDotxmlRoute
   '/(console)/console': typeof consoleConsoleRouteRouteWithChildren
@@ -339,6 +356,7 @@ export interface FileRoutesById {
   '/workspaces/$workspaceId': typeof WorkspacesWorkspaceIdRouteWithChildren
   '/ops/': typeof OpsIndexRoute
   '/(auth)/oauth/consent': typeof authOauthConsentRoute
+  '/(console)/console/dispatch': typeof consoleConsoleDispatchRoute
   '/(docs)/$lang_/docs': typeof docsLangDocsRoute
   '/(docs)/$lang_/privacy': typeof docsLangPrivacyRoute
   '/(docs)/$lang_/terms': typeof docsLangTermsRoute
@@ -364,6 +382,7 @@ export interface FileRouteTypes {
   fullPaths:
     | '/'
     | '/ops'
+    | '/dispatch'
     | '/robots.txt'
     | '/sitemap.xml'
     | '/console'
@@ -378,6 +397,7 @@ export interface FileRouteTypes {
     | '/workspaces/$workspaceId'
     | '/ops/'
     | '/oauth/consent'
+    | '/console/dispatch'
     | '/$lang/docs'
     | '/$lang/privacy'
     | '/$lang/terms'
@@ -400,6 +420,7 @@ export interface FileRouteTypes {
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
+    | '/dispatch'
     | '/robots.txt'
     | '/sitemap.xml'
     | '/desktop-sign-in'
@@ -413,6 +434,7 @@ export interface FileRouteTypes {
     | '/workspaces/$workspaceId'
     | '/ops'
     | '/oauth/consent'
+    | '/console/dispatch'
     | '/$lang/docs'
     | '/$lang/privacy'
     | '/$lang/terms'
@@ -434,6 +456,7 @@ export interface FileRouteTypes {
     | '/'
     | '/(auth)'
     | '/ops'
+    | '/dispatch'
     | '/robots.txt'
     | '/sitemap.xml'
     | '/(console)/console'
@@ -448,6 +471,7 @@ export interface FileRouteTypes {
     | '/workspaces/$workspaceId'
     | '/ops/'
     | '/(auth)/oauth/consent'
+    | '/(console)/console/dispatch'
     | '/(docs)/$lang_/docs'
     | '/(docs)/$lang_/privacy'
     | '/(docs)/$lang_/terms'
@@ -473,6 +497,7 @@ export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
   authRouteRoute: typeof authRouteRouteWithChildren
   OpsRouteRoute: typeof OpsRouteRouteWithChildren
+  DispatchRoute: typeof DispatchRoute
   RobotsDottxtRoute: typeof RobotsDottxtRoute
   SitemapDotxmlRoute: typeof SitemapDotxmlRoute
   consoleConsoleRouteRoute: typeof consoleConsoleRouteRouteWithChildren
@@ -498,6 +523,13 @@ declare module '@tanstack/react-router' {
       path: ''
       fullPath: '/'
       preLoaderRoute: typeof authRouteRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/dispatch': {
+      id: '/dispatch'
+      path: '/dispatch'
+      fullPath: '/dispatch'
+      preLoaderRoute: typeof DispatchRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/ops': {
@@ -610,6 +642,13 @@ declare module '@tanstack/react-router' {
       path: '/'
       fullPath: '/console/'
       preLoaderRoute: typeof consoleConsoleIndexRouteImport
+      parentRoute: typeof consoleConsoleRouteRoute
+    }
+    '/(console)/console/dispatch': {
+      id: '/(console)/console/dispatch'
+      path: '/dispatch'
+      fullPath: '/console/dispatch'
+      preLoaderRoute: typeof consoleConsoleDispatchRouteImport
       parentRoute: typeof consoleConsoleRouteRoute
     }
     '/(docs)/$lang_/docs': {
@@ -853,11 +892,13 @@ const consoleConsoleWorkspacesWorkspaceIdRouteRouteWithChildren =
   )
 
 interface consoleConsoleRouteRouteChildren {
+  consoleConsoleDispatchRoute: typeof consoleConsoleDispatchRoute
   consoleConsoleIndexRoute: typeof consoleConsoleIndexRoute
   consoleConsoleWorkspacesWorkspaceIdRouteRoute: typeof consoleConsoleWorkspacesWorkspaceIdRouteRouteWithChildren
 }
 
 const consoleConsoleRouteRouteChildren: consoleConsoleRouteRouteChildren = {
+  consoleConsoleDispatchRoute: consoleConsoleDispatchRoute,
   consoleConsoleIndexRoute: consoleConsoleIndexRoute,
   consoleConsoleWorkspacesWorkspaceIdRouteRoute:
     consoleConsoleWorkspacesWorkspaceIdRouteRouteWithChildren,
@@ -883,6 +924,7 @@ const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
   authRouteRoute: authRouteRouteWithChildren,
   OpsRouteRoute: OpsRouteRouteWithChildren,
+  DispatchRoute: DispatchRoute,
   RobotsDottxtRoute: RobotsDottxtRoute,
   SitemapDotxmlRoute: SitemapDotxmlRoute,
   consoleConsoleRouteRoute: consoleConsoleRouteRouteWithChildren,

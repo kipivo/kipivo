@@ -8,6 +8,7 @@ import { useRouter } from "expo-router";
 import { lazy, Suspense, useState } from "react";
 import { StyleSheet, View } from "react-native";
 import { NativeAiReview } from "../run-evidence";
+import { useConnectionAvailable, useOfflineDraft } from "../offline-store";
 import { NativeApprove } from "../native-approve";
 import type { ReviewComment } from "../review-comments";
 import { usePreferences } from "../preferences";
@@ -97,8 +98,18 @@ function ApprovalCard({
   const theme = useTheme();
   const router = useRouter();
   const cache = useQueryClient();
-  const [confirming, setConfirming] = useState<ApprovalChoice>();
-  const [feedback, setFeedback] = useState("");
+  const online = useConnectionAvailable();
+  const draft = useOfflineDraft("feedback:" + (approval.runId ?? approval.id));
+  const [confirming, setConfirming] = useState<ApprovalChoice | undefined>(() =>
+    draft.persisted ? "reject" : undefined,
+  );
+  const [temporaryFeedback, setTemporaryFeedback] = useState("");
+  const [issueConfirmed, setIssueConfirmed] = useState(false);
+  const feedback = approval.kind === "merge_diff" ? draft.draft.text : temporaryFeedback;
+  const setFeedback = (text: string) =>
+    approval.kind === "merge_diff"
+      ? draft.save({ title: "", text, runId: approval.runId ?? undefined })
+      : setTemporaryFeedback(text);
   const [roomOpen, setRoomOpen] = useState(false);
   const mutationKey = [...keys.approval(workspaceId, approval.id), "decide"];
   const busy = useIsMutating({ mutationKey, exact: true }) > 0;
@@ -106,7 +117,8 @@ function ApprovalCard({
     mutationKey,
     mutationFn: (input: Decision) =>
       client.rpc.approvals.decide({ approvalId: approval.id, ...input }),
-    onSuccess: async (updated) => {
+    onSuccess: async (updated, input) => {
+      if (input.decision === "reject" && updated.status === "rejected") draft.clear(draft.draft);
       const queryKey = keys.approval(workspaceId, updated.id);
       await cache.cancelQueries({ queryKey });
       cache.setQueryData(queryKey, updated);
@@ -117,7 +129,7 @@ function ApprovalCard({
             : Haptics.NotificationFeedbackType.Warning,
         ).catch(() => undefined);
       setConfirming(undefined);
-      setFeedback("");
+      setTemporaryFeedback("");
       void cache.invalidateQueries({ queryKey: keys.workspace(workspaceId) });
     },
     onError: () => {
@@ -151,8 +163,9 @@ function ApprovalCard({
   const canApprove = !merge || !!headSha;
 
   function startApproval(choice: "approve" | "keep_branch" = "approve") {
-    if (busy || !pending || !canApprove) return;
-    if (truncated) {
+    if (busy || !pending || !canApprove || !online) return;
+    setIssueConfirmed(false);
+    if (truncated || (choice === "approve" && approval.payload.issueTransition)) {
       setConfirming(choice);
     } else {
       const input = approvalDecision(approval, choice, false);
@@ -161,11 +174,14 @@ function ApprovalCard({
   }
 
   function confirm() {
-    if (busy || !confirming) return;
+    if (busy || !confirming || !online) return;
     const input = approvalDecision(approval, confirming, true, feedback);
     if (input)
       decision.mutate({
         ...input,
+        ...(confirming === "approve" &&
+          approval.payload.issueTransition &&
+          issueConfirmed && { confirmIssueTransition: true }),
         ...(merge && input.decision === "reject" && !!inlineComments?.length && { inlineComments }),
       });
   }
@@ -237,6 +253,18 @@ function ApprovalCard({
             />
           ) : confirming ? (
             <>
+              {confirming === "approve" && approval.payload.issueTransition && (
+                <Action
+                  kind={issueConfirmed ? "primary" : "secondary"}
+                  label={
+                    t("issues.confirmTransition") + " · " + approval.payload.issueTransition.target
+                  }
+                  onPress={() => setIssueConfirmed((value) => !value)}
+                />
+              )}
+              {!!draft.persisted && (
+                <Body tone="muted">{t(online ? "offline.ready" : "offline.draft")}</Body>
+              )}
               {confirming === "reject" ? (
                 (merge || approval.payload.acceptsNote) && (
                   <Field

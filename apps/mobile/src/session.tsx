@@ -4,7 +4,7 @@ import {
   useWorkspaces,
   type KipivoClient,
 } from "@kipivo/client/react";
-import { id, type RpcOutput } from "@kipivo/protocol";
+import { id, workspace, type RpcOutput } from "@kipivo/protocol";
 import {
   useGlobalSearchParams,
   useLocalSearchParams,
@@ -12,7 +12,19 @@ import {
   useRouter,
 } from "expo-router";
 import { fetch as expoFetch } from "expo/fetch";
-import { createContext, useCallback, useContext, useState, type ReactNode } from "react";
+import {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useMemo,
+  useState,
+  type ReactNode,
+} from "react";
+import { onlineManager } from "@tanstack/react-query";
+import { z } from "zod";
+import { useNetworkState } from "expo-network";
+import { readSessionCache, writeSessionCache } from "./offline-files";
 import { AppState } from "react-native";
 import { apiUrl, getSessionBearer, type MobileAccount } from "./auth";
 import { usePushNavigation } from "./notifications";
@@ -53,22 +65,34 @@ export function Session({ account, children }: { account: MobileAccount; childre
   const t = useCopy();
   const client = useKipivoClient(options);
   const workspaces = useWorkspaces(client);
+  const network = useNetworkState();
+  const offline = network.isConnected === false || network.isInternetReachable === false;
+  const stored = useMemo(
+    () => z.array(workspace).safeParse(readSessionCache(account.id)).data,
+    [account.id],
+  );
+  const available = workspaces.data ?? (offline || workspaces.isPending ? stored : undefined);
+  useEffect(() => {
+    onlineManager.setOnline(!offline);
+  }, [offline]);
+  useEffect(() => {
+    if (workspaces.data) writeSessionCache(account.id, workspaces.data);
+  }, [account.id, workspaces.data]);
   const [selected, selectWorkspace] = useState<string>();
-  const workspaceId =
-    workspaces.data?.find(({ id }) => id === selected)?.id ?? workspaces.data?.[0]?.id;
-  if (workspaces.isPending)
+  const workspaceId = available?.find(({ id }) => id === selected)?.id ?? available?.[0]?.id;
+  if (!available && workspaces.isPending && !offline)
     return (
       <Screen>
         <Pending />
       </Screen>
     );
-  if (workspaces.isError)
+  if (!available && (workspaces.isError || offline))
     return (
       <Screen>
         <LoadError retry={workspaces.refetch} />
       </Screen>
     );
-  if (!workspaceId)
+  if (!workspaceId || !available)
     return (
       <Screen>
         <Body>{t("mobile.noWorkspace")}</Body>
@@ -76,7 +100,7 @@ export function Session({ account, children }: { account: MobileAccount; childre
     );
   return (
     <SessionContext.Provider
-      value={{ client, account, workspaceId, workspaces: workspaces.data, selectWorkspace }}
+      value={{ client, account, workspaceId, workspaces: available, selectWorkspace }}
     >
       <Realtime />
       {children}
@@ -93,9 +117,12 @@ function Realtime() {
   const router = useRouter();
   const open = useCallback<Parameters<typeof usePushNavigation>[0]>(
     (destination) => {
-      if (destination.pathname === "/bots/[botId]") {
-        if (!workspaces.some(({ id }) => id === destination.params.workspaceId)) return;
-      }
+      if (
+        "workspaceId" in destination.params &&
+        destination.params.workspaceId &&
+        !workspaces.some(({ id }) => id === destination.params.workspaceId)
+      )
+        return;
       router.navigate(destination);
     },
     [router, workspaces],
@@ -105,7 +132,8 @@ function Realtime() {
 }
 
 function PushNavigation({ open }: { open: Parameters<typeof usePushNavigation>[0] }) {
-  usePushNavigation(open);
+  const { client } = useSessionData();
+  usePushNavigation(open, client.rpc);
   return null;
 }
 

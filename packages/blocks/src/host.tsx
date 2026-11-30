@@ -7,6 +7,9 @@ export interface HostCapabilities {
   diagnosticVersion?: () => string | Promise<string>;
   sidebarTopInset?: number;
   account?: { name?: string; email?: string };
+  promptLinkBase?: () => string;
+  readDispatchClipboard?: () => Promise<string>;
+  captureDispatchScreenshot?: () => Promise<File | null>;
   copyText?: (text: string) => void | Promise<void>;
   openExternal?: (url: string) => void | Promise<void>;
   notify?: (message: string) => void | Promise<void>;

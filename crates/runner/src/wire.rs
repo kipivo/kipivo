@@ -29,6 +29,12 @@ pub struct Progress {
 #[serde(deny_unknown_fields)]
 pub struct Capabilities {
     pub executors: Vec<String>,
+    #[serde(
+        default,
+        deserialize_with = "optional_runner_labels",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub labels: Option<Vec<String>>,
     pub max_concurrency: u32,
     #[serde(
         default,
@@ -856,6 +862,29 @@ fn optional_isolated_executors<'de, D: serde::Deserializer<'de>>(
             "invalid isolated executor capability",
         ))
     }
+}
+
+pub(crate) fn valid_runner_labels(labels: &[String]) -> bool {
+    labels.len() <= 32
+        && labels.iter().all(|label| {
+            let alphanumeric = |c: u8| c.is_ascii_lowercase() || c.is_ascii_digit();
+            !label.is_empty()
+                && label.len() <= 48
+                && alphanumeric(label.as_bytes()[0])
+                && label
+                    .bytes()
+                    .all(|c| alphanumeric(c) || c == b'-' || c == b'_')
+        })
+}
+
+fn optional_runner_labels<'de, D: Deserializer<'de>>(
+    d: D,
+) -> Result<Option<Vec<String>>, D::Error> {
+    let labels = Vec::<String>::deserialize(d)?;
+    if !valid_runner_labels(&labels) {
+        return Err(serde::de::Error::custom("invalid runner labels"));
+    }
+    Ok(Some(labels))
 }
 
 fn optional_profiles<'de, D: serde::Deserializer<'de>>(

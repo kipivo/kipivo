@@ -32,6 +32,7 @@ export interface ServerOptions {
   voice?: VoiceOptions;
   settingsSecret?: string;
   skillTransport?: IntegrationTransport;
+  issueTransport?: IntegrationTransport;
   mcpExecute?: ReturnType<typeof integrationRegistry>["call"];
   sandbox?: Omit<ComputerServiceOptions, "onRunnerReady" | "onError" | "meter"> & {
     maintenanceMs?: number;
