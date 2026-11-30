@@ -8,10 +8,15 @@ use std::{
     os::unix::fs::{DirBuilderExt, PermissionsExt, symlink},
     path::{Path, PathBuf},
     process::{Child, Command, Output, Stdio},
-    sync::mpsc,
+    sync::{
+        atomic::{AtomicU64, Ordering},
+        mpsc,
+    },
     thread,
     time::{Duration, Instant, SystemTime, UNIX_EPOCH},
 };
+
+static NEXT_FIXTURE: AtomicU64 = AtomicU64::new(0);
 
 const RUNNER_ID: &str = "018f47ca-d1b0-7ec0-81a2-111111111111";
 const PROJECT: &str = "018f47ca-d1b0-7ec0-81a2-222222222222";
@@ -27,8 +32,9 @@ struct Fixture(PathBuf);
 impl Fixture {
     fn new() -> Result<Self> {
         let nonce = SystemTime::now().duration_since(UNIX_EPOCH)?.as_nanos();
+        let sequence = NEXT_FIXTURE.fetch_add(1, Ordering::Relaxed);
         let directory = std::env::temp_dir().join(format!(
-            "kipivo-diagnostics-test-{}-{nonce}",
+            "kipivo-diagnostics-test-{}-{nonce}-{sequence}",
             std::process::id()
         ));
         fs::DirBuilder::new().mode(0o700).create(&directory)?;
