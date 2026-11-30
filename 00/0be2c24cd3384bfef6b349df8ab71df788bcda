@@ -1,0 +1,273 @@
+apps/mobile/src/bots/composer.tsx
+  s_ea4b29d87c91de::t_3220f56e436fa5 2-6,8,10,14-15,26,33-35,43-45,52,58-59,61-63,65-72,74-77,93,143
+  s_ea4b29d87c91de::t_311b9b8dd35299 7,60,64,73
+crates/runner/src/executor/acp_turn.rs
+  s_ea4b29d87c91de::t_2de03d3786f204 1-213
+apps/api/src/bots/bot-approvals.ts
+  s_ea4b29d87c91de::t_46e7cb7220553b 2,5,46,50,79-88,129,164-171,179,215-231,233-236,241,243-250,252-263,269-275,291,295-301,316-325,342-344,363-365,412-416,418
+  s_ea4b29d87c91de::t_b50cf7b5871ea4 130,264-268
+  s_ea4b29d87c91de::t_47aa7cea3402b0 1,133-143,152-153,173-174,232,237-240,242,251,417
+crates/runner/src/executor/input.rs
+  s_ea4b29d87c91de::t_a248da8ae7b03e 1-21,31-64
+  s_ea4b29d87c91de::t_a33271d80b8a19 22-30
+packages/protocol/src/run.ts
+  s_ea4b29d87c91de::t_6a883c9da0dc89 204-219,229-231,233-240,242-245,248-261
+  s_ea4b29d87c91de::t_957eed35c694be 247
+  s_ea4b29d87c91de::t_3220f56e436fa5 262-264,266-270
+  s_ea4b29d87c91de::t_f4dcb82c47c40a 241,246,265
+crates/runner/src/executor/acp.rs
+  s_ea4b29d87c91de::t_2de03d3786f204 16,28-30,396,447
+  s_ea4b29d87c91de::t_a33271d80b8a19 1-5,18-23,80-85,87-90,94-99,103-105,133-137,141-148,156-159,230,253,273-275,280-282,362,448
+  s_ea4b29d87c91de::t_35c4d5b3c7db1c 367-371
+  s_ea4b29d87c91de::t_a05797693230d0 8,44,53,60,71-79,86,91-93,100-102,131-132,138-140,183-185,196-198,222-223,235-240,244-250,268,271-272,277-279,283-320,322,340-344,358-361,373,375,400,452-464
+  s_ea4b29d87c91de::t_ed4ef1845aaed7 372,374,381,465
+packages/blocks/src/bots/bot-conversation.tsx
+  s_ea4b29d87c91de::t_3220f56e436fa5 6-10,12,18,61-66,68-75,77-80,381
+  s_ea4b29d87c91de::t_3a7f6ec360df9e 11,67,76,429-431
+apps/api/src/runners/dispatch.ts
+  s_ea4b29d87c91de::t_957eed35c694be 1,114-115,207-208,215,270
+  s_ea4b29d87c91de::t_c953a8f51b55c6 209-214
+apps/api/src/bots/messages.ts
+  s_ea4b29d87c91de::t_957eed35c694be 10,109-113,115,140-149,207
+  s_ea4b29d87c91de::t_7ed6bef6269df7 114
+packages/blocks/src/console/run.tsx
+  s_ea4b29d87c91de::t_b50cf7b5871ea4 1-2,134,148-150,152,154-170
+  s_ea4b29d87c91de::t_dc8b3fae6bbcfb 151,153
+tests/e2e/golden.spec.ts
+  s_ea4b29d87c91de::t_ff43b855a3cd49 562-594
+packages/blocks/src/run-flow.tsx
+  s_ea4b29d87c91de::t_3220f56e436fa5 1-23,25-30,32-40,42-52,54
+  s_ea4b29d87c91de::t_3061b6a74bc878 24,31,41,53
+crates/runner/src/daemon/session.rs
+  s_ea4b29d87c91de::t_a248da8ae7b03e 3,91-93,199,201,232-239,294,302
+  s_ea4b29d87c91de::t_a33271d80b8a19 65-72,146-147,221-231,287-293,295-301
+crates/runner/src/wire.rs
+  s_ea4b29d87c91de::t_a248da8ae7b03e 522-525
+  s_ea4b29d87c91de::t_5f05cf8eb84be0 1-5,74,80,86,119-120,189,195,201,207,213-220,295,301-319,362,518-519
+  s_ea4b29d87c91de::t_a33271d80b8a19 6-12,69-73,75-79,81-85,114-118,184-188,190-194,196-200,202-206,208-212,290-294,296-300,357-361
+  s_ea4b29d87c91de::t_fb90acb0e0bcb5 520-521
+apps/mobile/src/bots/conversation.tsx
+  s_ea4b29d87c91de::t_3220f56e436fa5 71-73,87-89,98-100,120-121,266-268
+crates/runner/src/executor/mod.rs
+  s_ea4b29d87c91de::t_c0540946e7eaf4 2
+  s_ea4b29d87c91de::t_a05797693230d0 121
+  s_ea4b29d87c91de::t_a33271d80b8a19 16-21,97-99,118-120
+  s_ea4b29d87c91de::t_a248da8ae7b03e 5,7,74-75
+packages/protocol/src/push.ts
+  s_ea4b29d87c91de::t_46e7cb7220553b 17
+apps/api/src/bots/cloud-subagents.ts
+  s_ea4b29d87c91de::t_46e7cb7220553b 161
+apps/api/src/integrations/actions.ts
+  s_ea4b29d87c91de::t_f3c145f31d11ab 167-168,179,200
+apps/api/src/runners/runner-gateway/session.ts
+  s_ea4b29d87c91de::t_46e7cb7220553b 130
+  s_ea4b29d87c91de::t_ecff16aead1348 26,120
+crates/runner/src/wire/interaction.rs
+  s_ea4b29d87c91de::t_b50cf7b5871ea4 97
+  s_ea4b29d87c91de::t_5f05cf8eb84be0 1-19,25,31,37-41,48-62,68,74-85,91,98-106,112,118-138,144-147,152-155,161-173,182-187,191,200-205,209-218,224-225,229-231,240-246
+  s_ea4b29d87c91de::t_a33271d80b8a19 20-24,26-30,32-36,42-47,63-67,69-73,86-90,92-96,107-111,113-117,139-143,148-151,156-160,174-181,188-190,192-199,206-208,219-223,226-228,232-239
+crates/runner/src/executor/acp_interaction.rs
+  s_ea4b29d87c91de::t_c0540946e7eaf4 5-13,18-24,30-31,36-41,55-76,84-91,94-104,108-113,119-124,134-138,172-185,190-203,210-211,216-224,234-239
+  s_ea4b29d87c91de::t_a33271d80b8a19 1-4,14-17,25-29,32-35,42-54,77-83,92-93,105-107,114-118,125-133,139-171,186-189,204-209,212-215,225-233
+crates/runner/src/git/open_worktree.rs
+  s_ea4b29d87c91de::t_a33271d80b8a19 14-17,21-28,30-37,51-61,70-73,79-85
+  s_ea4b29d87c91de::t_f3c145f31d11ab 1-13,18-20,29,38-50,62-69,74-78,86-89
+packages/blocks/src/bots/bot-approval-card.tsx
+  s_ea4b29d87c91de::t_b50cf7b5871ea4 7,47-51,89,135,191,201-206,223-227
+  s_ea4b29d87c91de::t_d2c4229f9469d1 190,192,220-222,228-232
+packages/blocks/src/bots/bot-run.tsx
+  s_ea4b29d87c91de::t_b50cf7b5871ea4 1,173
+apps/api/src/channels/outbox.ts
+  s_ea4b29d87c91de::t_46e7cb7220553b 52-53
+crates/runner/src/executor/acp_tests.rs
+  s_ea4b29d87c91de::t_a33271d80b8a19 7,237-238
+  s_ea4b29d87c91de::t_a05797693230d0 116-117,304-305,307,309,366
+  s_ea4b29d87c91de::t_35c4d5b3c7db1c 374-497
+apps/mobile/src/tabs/tasks.tsx
+  s_ea4b29d87c91de::t_2e0add94cd53d3 84-87,89,101,162-170
+  s_ea4b29d87c91de::t_6e07d38045a55f 88,171-172
+apps/mobile/src/app/runs/[runId].tsx
+  s_ea4b29d87c91de::t_2e0add94cd53d3 1-2,72,128-129,131,133,135
+  s_ea4b29d87c91de::t_915195776b6448 130,132,134
+apps/api/src/rpc/bots.ts
+  s_ea4b29d87c91de::t_46e7cb7220553b 3-7,9,157-159
+  s_ea4b29d87c91de::t_ea7c3f9f1267d4 8
+apps/api/src/db/schema/approvals.ts
+  s_ea4b29d87c91de::t_957eed35c694be 3,41,50-51
+apps/desktop/src/session.tsx
+  s_ea4b29d87c91de::t_f3c145f31d11ab 136-141
+crates/runner/src/git/mod.rs
+  s_ea4b29d87c91de::t_f3c145f31d11ab 3-4
+apps/mobile/src/app/approvals/[approvalId].tsx
+  s_ea4b29d87c91de::t_2e0add94cd53d3 1-9,11-12,14,16,18,20
+  s_ea4b29d87c91de::t_3238d792b94828 10,13,15,17,19
+apps/desktop/src-tauri/src/main.rs
+  s_ea4b29d87c91de::t_f3c145f31d11ab 74-76
+apps/api/src/db/schema/runs.ts
+  s_ea4b29d87c91de::t_957eed35c694be 7-8,39-40,61,103-118
+  s_ea4b29d87c91de::t_8333cad57fefeb 119
+apps/desktop/src-tauri/src/repository.rs
+  s_ea4b29d87c91de::t_a33271d80b8a19 150-154,158-160,165-166,169-179
+  s_ea4b29d87c91de::t_ff43b855a3cd49 209-215
+  s_ea4b29d87c91de::t_f3c145f31d11ab 139-149,155-157,161-164,167-168,180-203
+  s_ea4b29d87c91de::t_a7856aabb48e61 208
+packages/protocol/src/rpc.ts
+  s_ea4b29d87c91de::t_6a883c9da0dc89 15,52-53,144,220,230,237-238,400-403,406,408-413
+  s_ea4b29d87c91de::t_3220f56e436fa5 136
+  s_ea4b29d87c91de::t_d7658c14c3a783 404-405
+ARCHITECTURE.md
+  s_ea4b29d87c91de::t_ff43b855a3cd49 132
+  s_ea4b29d87c91de::t_4872e1fcec9b06 67-68,129-131,133-150,154,166,188
+  s_ea4b29d87c91de::t_74a0c81567a424 189
+apps/api/src/runners/runner-messages.ts
+  s_ea4b29d87c91de::t_b50cf7b5871ea4 264
+  s_ea4b29d87c91de::t_46e7cb7220553b 13,29-30,32-34,36,222-227,229,234-237,239-253,256,268,275-283,286-288
+  s_ea4b29d87c91de::t_3c40564c786e14 31,35,228,284-285
+packages/blocks/src/command-bar.tsx
+  s_ea4b29d87c91de::t_3220f56e436fa5 4-7,9,12,18-20,22,28,60-61,77,131
+  s_ea4b29d87c91de::t_13d692c5998a46 8,21
+packages/client/src/queries.ts
+  s_ea4b29d87c91de::t_3220f56e436fa5 36,75-78
+  s_ea4b29d87c91de::t_1eef9161eb6734 79
+apps/mobile/src/bots/decision.ts
+  s_ea4b29d87c91de::t_2e0add94cd53d3 17-23,25
+  s_ea4b29d87c91de::t_e241dd6b174d73 24
+packages/protocol/src/bot.ts
+  s_ea4b29d87c91de::t_6a883c9da0dc89 4,75-76,89-105,107-110,113-128,136-140,146,154-155
+  s_ea4b29d87c91de::t_b50cf7b5871ea4 111,141
+  s_ea4b29d87c91de::t_2c217c831850d6 106,112
+apps/mobile/src/push-destination.ts
+  s_ea4b29d87c91de::t_2e0add94cd53d3 20-22
+crates/runner/src/executor/acp_permission.rs
+  s_ea4b29d87c91de::t_c0540946e7eaf4 12,27,36,98,103,113-114,118,129-136,141,149-152,159-161,165-166,170-173,177-178,180-182
+  s_ea4b29d87c91de::t_a248da8ae7b03e 8,33
+  s_ea4b29d87c91de::t_a33271d80b8a19 138-140,144-148,153-158,162-164,167-169,174-176
+  s_ea4b29d87c91de::t_fa2375f1338ab5 137,142-143,179,183
+packages/blocks/src/bots/bot-activity.tsx
+  s_ea4b29d87c91de::t_2e0add94cd53d3 49,52-64
+crates/runner/src/daemon/handlers.rs
+  s_ea4b29d87c91de::t_a33271d80b8a19 47-48,90-93,118-122
+  s_ea4b29d87c91de::t_a248da8ae7b03e 4,30,46,89,100-101
+plans/m17d-interactive-runs-steer-flows.md
+  s_ea4b29d87c91de::t_4872e1fcec9b06 18-23,40,72
+apps/api/src/push.ts
+  s_ea4b29d87c91de::t_f3c145f31d11ab 69
+packages/blocks/src/bots/approval-interaction.tsx
+  s_ea4b29d87c91de::t_b50cf7b5871ea4 1-14,31,33-36,39-42,44,47-53,55,57,60-62,64-65,67-71,73-82,84-109,112,114-115,117-119,121-125,127-142,144-148,150,153,155-156,158,160-170,172,174-192,195,197
+  s_ea4b29d87c91de::t_2628731bfa25f0 15-30,32,37-38,43,45-46,54,56,58-59,63,66,72,83,110-111,113,116,120,126,143,149,151-152,154,157,159,171,173,193-194,196
+packages/blocks/src/console/dispatch.tsx
+  s_ea4b29d87c91de::t_3220f56e436fa5 1,35-38,42-44,54-59,61,78
+  s_ea4b29d87c91de::t_794e45b648b099 60
+apps/mobile/src/app/_layout.tsx
+  s_ea4b29d87c91de::t_ff43b855a3cd49 126-129
+apps/mobile/src/bots/approval-card.tsx
+  s_ea4b29d87c91de::t_2e0add94cd53d3 18,26-27,43,63-66,140,189,219-225,231-232
+  s_ea4b29d87c91de::t_b6fc7641aac923 218,226,229-230,233-237
+apps/mobile/src/app/dispatch.tsx
+  s_ea4b29d87c91de::t_3220f56e436fa5 3,9,83-86,89-90,110-112,114,164
+  s_ea4b29d87c91de::t_b4ccd4c85030bd 113
+crates/runner/src/approvals.rs
+  s_ea4b29d87c91de::t_a33271d80b8a19 9-12,65-70,87-98,151-154,181-187,189-191
+  s_ea4b29d87c91de::t_a248da8ae7b03e 14-21,27,33,42,61-64,99-100,111,120-123,147,155,176-177
+  s_ea4b29d87c91de::t_a05797693230d0 188
+  s_ea4b29d87c91de::t_c0540946e7eaf4 192
+  s_ea4b29d87c91de::t_405602f7a09c04 13
+crates/runner/src/daemon/mod.rs
+  s_ea4b29d87c91de::t_a248da8ae7b03e 35
+crates/runner/src/daemon/tests.rs
+  s_ea4b29d87c91de::t_a05797693230d0 207
+  s_ea4b29d87c91de::t_a33271d80b8a19 267-268
+  s_ea4b29d87c91de::t_217f45a9d10fd4 238,249,264-266
+apps/api/src/runners/run-inputs.ts
+  s_ea4b29d87c91de::t_46e7cb7220553b 60
+  s_ea4b29d87c91de::t_957eed35c694be 1-4,6-7,9-20,22-37,39-41,43,45-56,58-59,61-63,65-74,77-84
+  s_ea4b29d87c91de::t_1be01fecec3b6f 5,8,21,38,42,44,57,64,75-76
+apps/api/src/runs.ts
+  s_ea4b29d87c91de::t_957eed35c694be 5,66,125,149,159
+  s_ea4b29d87c91de::t_c854c23a50d3a3 186,354
+apps/api/src/rpc/runs.ts
+  s_ea4b29d87c91de::t_3220f56e436fa5 77
+  s_ea4b29d87c91de::t_957eed35c694be 10,85-94
+packages/protocol/src/ws.ts
+  s_ea4b29d87c91de::t_6a883c9da0dc89 2-7,9,27-28,49,68,87-108,110,116-134,206,227-228
+  s_ea4b29d87c91de::t_815d20f08fac30 8,109
+packages/blocks/src/console/run-controls.tsx
+  s_ea4b29d87c91de::t_b50cf7b5871ea4 1-11,14-17,20-40,42-48,50-54,56-68,70-77,80-82,85,87-102,104-120,122
+  s_ea4b29d87c91de::t_0d59260905cf4d 12-13,18-19,41,49,55,69,78-79,83-84,86,103,121
+crates/runner/src/lib.rs
+  s_ea4b29d87c91de::t_a33271d80b8a19 39-41
+packages/blocks/src/host.tsx
+  s_ea4b29d87c91de::t_f3c145f31d11ab 13
+apps/mobile/src/run-flow.tsx
+  s_ea4b29d87c91de::t_3220f56e436fa5 1-20,22-32,34-41,43,45-51,53,55
+  s_ea4b29d87c91de::t_76642076110997 21,33,42,44,52,54
+crates/runner/src/executor/mock.rs
+  s_ea4b29d87c91de::t_b50cf7b5871ea4 7,24,35-36,39,41,45-46,80,85,91-100,104-111,117-119,123,153-155,198-212,217-227
+  s_ea4b29d87c91de::t_a33271d80b8a19 1-5,10-13,25-34,47-79,81-84,86-90,101-103,112-116,120-122,213-216
+  s_ea4b29d87c91de::t_35c4d5b3c7db1c 228-312
+apps/mobile/src/run-input.tsx
+  s_ea4b29d87c91de::t_2e0add94cd53d3 1-28,30-38,40-48,50-54,57-62,64-65,67
+  s_ea4b29d87c91de::t_b5bb5a24dda787 29,39,49,55-56,63,66
+crates/runner/src/git/tests.rs
+  s_ea4b29d87c91de::t_35c4d5b3c7db1c 217-250
+  s_ea4b29d87c91de::t_cdb4b836163dcf 213-216,251-253
+apps/mobile/src/bots/approval-interaction.tsx
+  s_ea4b29d87c91de::t_2e0add94cd53d3 1-12,27-29,32-34,37-40,42-44,46-49,51-59,61-65,67-75,77-97,99,101-104,106-108,110-121,123-128,130,132-138,140,142-161,163
+  s_ea4b29d87c91de::t_e7208f6052a597 13-26,30-31,35-36,41,45,50,60,66,76,98,100,105,109,122,129,131,139,141,162
+apps/api/drizzle/0023_clever_starbolt.sql
+  s_ea4b29d87c91de::t_f4f3a137bb1111 1-21
+apps/api/drizzle/0024_huge_nehzno.sql
+  s_ea4b29d87c91de::t_9925e8548cab85 1
+apps/api/drizzle/meta/0023_snapshot.json
+  s_ea4b29d87c91de::t_9fb5b3d5d6ace0 1-5479
+apps/api/drizzle/meta/0024_snapshot.json
+  s_ea4b29d87c91de::t_0c8d1f38df6685 1-5478
+apps/api/drizzle/meta/_journal.json
+  s_ea4b29d87c91de::t_b16022a9655d06 165-178
+apps/api/src/agent/pi-runtime.ts
+  s_ea4b29d87c91de::t_9688c7f7692eb3 6-7,34,73,77,79,110-111,121-127,267,272-273,275-278
+apps/api/src/db/schema/settings.ts
+  s_ea4b29d87c91de::t_315bcdab5d6326 1,10
+apps/api/src/integrations/network.ts
+  s_ea4b29d87c91de::t_5f3fd45f456d37 14
+apps/api/src/runners/runner-gateway/delivery.ts
+  s_ea4b29d87c91de::t_2447dfafe5c036 1-2,4,6,21-24,35,51,69,71-72,78-80,87-124,176
+apps/api/src/settings/account.ts
+  s_ea4b29d87c91de::t_89f5faebe32701 135-137,141,172-179,181
+apps/api/test/interactive-runs.test.ts
+  s_ea4b29d87c91de::t_3f53e914d68fcb 1-181
+crates/runner/src/job/preview/tests.rs
+  s_ea4b29d87c91de::t_ff7d9142287b94 179-180
+packages/blocks/src/console/credential-presets.ts
+  s_ea4b29d87c91de::t_0be92e2ef603b3 1-36
+packages/blocks/src/console/settings-credentials.tsx
+  s_ea4b29d87c91de::t_1ec073f0e523b2 7,21-22,26,29,55,66-71,73-81,86-88,90,92-102,118-129,133-142,146-153
+packages/i18n/messages/en.json
+  s_ea4b29d87c91de::t_78720c8368e27e 719-746
+packages/i18n/messages/zh.json
+  s_ea4b29d87c91de::t_4317d3b381d272 719-746
+packages/i18n/src/copy.ts
+  s_ea4b29d87c91de::t_77da89d3c4f17b 607-633,642-643
+packages/i18n/src/run-event.ts
+  s_ea4b29d87c91de::t_cbb28529f872fe 49-52
+packages/protocol/fixtures/ws-messages.json
+  s_ea4b29d87c91de::t_ce055fdb0df83e 532-710
+packages/protocol/src/settings.ts
+  s_ea4b29d87c91de::t_2b855b7bfbf46d 20,22
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.6.24",
+  "base_commit_sha": "000be2c24cd3384bfef6b349df8ab71df788bcda",
+  "prompts": {},
+  "sessions": {
+    "s_ea4b29d87c91de": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a22a69-d8e6-7601-b341-432cd034287e",
+        "model": "gpt-6.2-sol"
+      },
+      "human_author": "Zack <heyloyep@gmail.com>"
+    }
+  }
+}

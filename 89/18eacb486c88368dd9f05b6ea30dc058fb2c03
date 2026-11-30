@@ -1,0 +1,28 @@
+apps/desktop/src-tauri/src/daemon.rs
+  h_f0766e80fd3864 102,116
+apps/desktop/src/runner-status.ts
+  h_f0766e80fd3864 1-15
+apps/desktop/src/session.tsx
+  h_f0766e80fd3864 16,98,173,175,183-185
+apps/desktop/test/runner-status.test.ts
+  h_f0766e80fd3864 1-13
+apps/web/test/dev-proxy.test.ts
+  h_f0766e80fd3864 1-16
+apps/web/vite.config.ts
+  h_f0766e80fd3864 62
+packages/i18n/messages/en.json
+  h_f0766e80fd3864 624-626
+packages/i18n/messages/zh.json
+  h_f0766e80fd3864 624-626
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.6.24",
+  "base_commit_sha": "8918eacb486c88368dd9f05b6ea30dc058fb2c03",
+  "prompts": {},
+  "humans": {
+    "h_f0766e80fd3864": {
+      "author": "Zack <heyloyep@gmail.com>"
+    }
+  }
+}

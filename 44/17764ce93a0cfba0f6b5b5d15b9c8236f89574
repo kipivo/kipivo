@@ -1,0 +1,48 @@
+ARCHITECTURE.md
+  h_f0766e80fd3864 160
+apps/desktop/README.md
+  h_f0766e80fd3864 12
+apps/desktop/src-tauri/Cargo.lock
+  h_f0766e80fd3864 2395,3704-3729,4747-4764
+apps/desktop/src-tauri/Cargo.toml
+  h_f0766e80fd3864 32
+apps/desktop/src-tauri/src/auth.rs
+  h_f0766e80fd3864 37,124
+apps/desktop/src-tauri/src/main.rs
+  h_f0766e80fd3864 8-9,44-50,72-74
+apps/desktop/src-tauri/src/repository.rs
+  h_f0766e80fd3864 1-165
+apps/desktop/src/session.tsx
+  h_f0766e80fd3864 17-22,135-140
+crates/cli/src/api.rs
+  h_f0766e80fd3864 2
+crates/cli/src/main.rs
+  h_f0766e80fd3864 7,77-79
+crates/runner/Cargo.toml
+  h_f0766e80fd3864 18
+crates/runner/src/binding.rs
+  h_f0766e80fd3864 1-76
+crates/runner/src/lib.rs
+  h_f0766e80fd3864 7-8,33-34
+crates/runner/src/wire.rs
+  h_f0766e80fd3864 501
+packages/blocks/src/console/projects.tsx
+  h_f0766e80fd3864 2,4-7,9,12,16,22-25,27-43,47-64,79-86,95-109
+packages/blocks/src/host.tsx
+  h_f0766e80fd3864 13
+packages/i18n/messages/en.json
+  h_f0766e80fd3864 707-716
+packages/i18n/messages/zh.json
+  h_f0766e80fd3864 707-716
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.6.24",
+  "base_commit_sha": "4417764ce93a0cfba0f6b5b5d15b9c8236f89574",
+  "prompts": {},
+  "humans": {
+    "h_f0766e80fd3864": {
+      "author": "Zack <heyloyep@gmail.com>"
+    }
+  }
+}
