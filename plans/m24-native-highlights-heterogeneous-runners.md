@@ -42,13 +42,11 @@
   - `crates/cli` 支持 `kipivo daemon --label macos-ios --label gpu` 或从本机配置文件读取标签，在 `hello.capabilities.labels` 上报（校验长度与合法字符集，同步更新 `fixtures/ws-messages.json`）；
   - 控制面派发调度器校验在线 Runner 的 `labels` 包含任务/项目/Bot 所需的全部 `required_labels`（`required_labels <@ runner.labels`）才允许领单。
 
-### 2.4 多代码托管平台、Issue 双向同步与精选 Connector 目录（`apps/api` + `packages/blocks`）
+### 2.4 Issue 追踪器双向同步与精选 Connector 目录（`apps/api` + `packages/blocks`）
 
-- **多代码托管平台交付**：
-  - 在 `apps/api/src/integrations/vcs/` 抽象统一 `VcsProvider` 接口，在现有 GitHub PR（M17A）之外扩展 **GitLab MR**、**Bitbucket PR** 与自托管 **Forgejo / Gitea** 适配器（全部走 `integrationFetch` 抗 SSRF）。
 - **Issue 追踪器双向同步（GitHub Issues / Linear / Jira）**：
   - 新增 `issue_links` 表：`id, workspace_id, project_id, provider ('github' | 'linear' | 'jira'), external_id, external_url, task_id, sync_status, updated_at`；
-  - 外部 Issue 打上约定标签（如 `kipivo`）经 M18 Webhook 自动建 Task 派活；Run 进入 `awaiting_review` 自动回评摘要与 PR 链接；合并后按配置更新状态或关单（按自身标记/事件 ID 幂等，严防死循环触发）。
+  - 外部 Issue 打上约定标签（如 `kipivo`）经 M18 Webhook 自动建 Task 派活；Run 进入 `awaiting_review` / `completed` 自动回评摘要与状态链接；合并后按配置更新状态或关单（全部走 `integrationFetch` 抗 SSRF，按自身标记/事件 ID 幂等，严防死循环触发）。
 - **精选 Connector / Skill 一键目录**：
   - 在 Settings / Integrations 内置精选模板目录（Sentry、Linear、Notion、GitHub、只读 Postgres MCP 等），提供表单引导与最小必填字段配置，降低首次接入成本。
 
@@ -62,8 +60,7 @@
 2. `packages/protocol` 与 `crates/runner` 的 `fixtures/ws-messages.json` 双向契约测试覆盖 `capabilities.labels`。
 3. `apps/api` 单测覆盖：
    - Runner 标签匹配调度（缺少必需标签的在线 Runner 不会被派发，空标签要求保持原行为）；
-   - GitLab / Bitbucket / Forgejo `VcsProvider` mock 适配与 SSRF 拦截；
-   - Issue 双向同步（标签建单 → 回评摘要 → 合并关单，对自身回评事件幂等不循环）；
+   - Issue 双向同步（标签建单 → 回评摘要 → 合并关单，SSRF 拦截且对自身回评事件幂等不循环）；
    - Prompt Link 参数校验（非法/跨空间 project 拒绝，绝不自动提交）。
 4. `apps/desktop`：`cargo check --manifest-path apps/desktop/src-tauri/Cargo.toml` 与 `cargo test --manifest-path apps/desktop/src-tauri/Cargo.toml` 通过。
 5. `apps/mobile`：`bun --filter @kipivo/mobile typecheck`、`npx expo-doctor`、离线草稿队列单测与 Android Metro 导出通过。

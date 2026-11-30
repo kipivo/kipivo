@@ -1,7 +1,7 @@
 # M18：事件驱动 Webhooks 与反向 MCP Server（OAuth 2.1）
 
-> **执行顺序**：Wave 3 · 第 1 个（紧接 M17C 之后）。
-> **前置条件**：M17C 已合入 `main` 且 `bun run check` 全绿。动手前先读 [AGENTS.md](../AGENTS.md) 与 [ARCHITECTURE.md](../ARCHITECTURE.md)。
+> **执行顺序**：Wave 3 · 第 1 个（紧接 M17E 之后）。
+> **前置条件**：M17E 已合入 `main` 且 `bun run check` 全绿。动手前先读 [AGENTS.md](../AGENTS.md) 与 [ARCHITECTURE.md](../ARCHITECTURE.md)。
 >
 > **安全红线**：
 >
