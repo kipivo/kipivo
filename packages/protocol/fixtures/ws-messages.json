@@ -529,5 +529,184 @@
       "content": "{\"items\":[{\"label\":\"dashboard.png\",\"beforeFileId\":\"018f47ca-d1b0-7ec0-81a2-111111111111\",\"afterFileId\":\"018f47ca-d1b0-7ec0-81a2-222222222222\"}]}",
       "truncated": false
     }
+  },
+  "interactiveHello": {
+    "direction": "runner",
+    "message": {
+      "type": "hello",
+      "protocol_version": 1,
+      "runner_version": "0.1.0",
+      "capabilities": {
+        "executors": ["mock"],
+        "max_concurrency": 1,
+        "cleanup_push": true,
+        "approval_requests": true,
+        "interactive_prompts": true,
+        "run_steer": true,
+        "executor_features": {
+          "mock": {
+            "flow_modes": ["run", "analyze_then_do", "wait_for_go"],
+            "questions": true,
+            "steer": true,
+            "queue": true
+          }
+        }
+      },
+      "active_runs": [
+        {
+          "run_id": "018f47ca-d1b0-7ec0-81a2-111111111111",
+          "last_acked_seq": 1
+        }
+      ]
+    }
+  },
+  "interactiveWelcome": {
+    "direction": "server",
+    "message": {
+      "type": "welcome",
+      "ok": true,
+      "protocol_version": 1,
+      "resume": [
+        {
+          "run_id": "018f47ca-d1b0-7ec0-81a2-111111111111",
+          "last_acked_seq": 1
+        }
+      ],
+      "cleanup_run_ids": ["018f47ca-d1b0-7ec0-81a2-333333333333"],
+      "approval_requests": true,
+      "interactive_prompts": true
+    }
+  },
+  "startWaitForGo": {
+    "direction": "server",
+    "message": {
+      "type": "run.start",
+      "run_id": "018f47ca-d1b0-7ec0-81a2-111111111111",
+      "project_id": "018f47ca-d1b0-7ec0-81a2-222222222222",
+      "prompt": "Update the example",
+      "feedback": "Include a test",
+      "executor": "mock",
+      "model": "example",
+      "base_ref": "main",
+      "parent_head_sha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "flow_mode": "wait_for_go"
+    }
+  },
+  "permissionPreview": {
+    "direction": "runner",
+    "message": {
+      "type": "run.approval_request",
+      "run_id": "018f47ca-d1b0-7ec0-81a2-111111111111",
+      "request_id": "018f47ca-d1b0-7ec0-81a2-444444444444",
+      "kind": "external_action",
+      "target": {
+        "kind": "tool",
+        "value": "edit"
+      },
+      "description": "Inspect the working tree",
+      "context": {
+        "lastUserPrompt": "Edit title",
+        "agentExcerpt": "I found the label"
+      },
+      "patch_preview": "--- a/README.md\n+++ b/README.md\n@@ -1 +1 @@\n-Old\n+New\n",
+      "patch_truncated": false
+    }
+  },
+  "agentQuestion": {
+    "direction": "runner",
+    "message": {
+      "type": "run.approval_request",
+      "run_id": "018f47ca-d1b0-7ec0-81a2-111111111111",
+      "request_id": "018f47ca-d1b0-7ec0-81a2-444444444444",
+      "kind": "agent_question",
+      "target": {
+        "kind": "tool",
+        "value": "agent.question"
+      },
+      "description": "Inspect the working tree",
+      "questions": [
+        {
+          "id": "scope",
+          "prompt": "Which parts should change?",
+          "options": [
+            {
+              "id": "docs",
+              "label": "Docs",
+              "description": "Update README",
+              "preview": "# Usage"
+            },
+            {
+              "id": "tests",
+              "label": "Tests"
+            }
+          ],
+          "multiSelect": true
+        }
+      ]
+    }
+  },
+  "planReview": {
+    "direction": "runner",
+    "message": {
+      "type": "run.approval_request",
+      "run_id": "018f47ca-d1b0-7ec0-81a2-111111111111",
+      "request_id": "018f47ca-d1b0-7ec0-81a2-444444444444",
+      "kind": "plan_review",
+      "target": {
+        "kind": "tool",
+        "value": "agent.plan"
+      },
+      "description": "Inspect the working tree",
+      "plan_markdown": "## Proposed plan\n- Update the example"
+    }
+  },
+  "rejectWithNote": {
+    "direction": "server",
+    "message": {
+      "type": "run.approval_decision",
+      "run_id": "018f47ca-d1b0-7ec0-81a2-111111111111",
+      "request_id": "018f47ca-d1b0-7ec0-81a2-444444444444",
+      "decision": "reject",
+      "note": "Please change only the test."
+    }
+  },
+  "answerQuestion": {
+    "direction": "server",
+    "message": {
+      "type": "run.approval_decision",
+      "run_id": "018f47ca-d1b0-7ec0-81a2-111111111111",
+      "request_id": "018f47ca-d1b0-7ec0-81a2-444444444444",
+      "decision": "approve",
+      "answers": {
+        "scope": ["docs", "tests"],
+        "title": "Set a new title"
+      }
+    }
+  },
+  "steer": {
+    "direction": "server",
+    "message": {
+      "type": "run.steer",
+      "run_id": "018f47ca-d1b0-7ec0-81a2-111111111111",
+      "steer_id": "018f47ca-d1b0-7ec0-81a2-222222222222",
+      "message": "Apply this to tests too."
+    }
+  },
+  "queue": {
+    "direction": "server",
+    "message": {
+      "type": "run.queue",
+      "run_id": "018f47ca-d1b0-7ec0-81a2-111111111111",
+      "queue_id": "018f47ca-d1b0-7ec0-81a2-222222222222",
+      "message": "Follow up with the docs."
+    }
+  },
+  "runInputReceived": {
+    "direction": "runner",
+    "message": {
+      "type": "run.input_received",
+      "run_id": "018f47ca-d1b0-7ec0-81a2-111111111111",
+      "input_id": "018f47ca-d1b0-7ec0-81a2-222222222222"
+    }
   }
 }

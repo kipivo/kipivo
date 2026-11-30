@@ -46,6 +46,10 @@ export function describeRunEvent(event: RunEvent): RunEventCopy {
     return typeof value === "string" ? value : undefined;
   };
   switch (kind) {
+    case "agent.status":
+      if (text("status") === "waiting_for_usage_reset")
+        return { label: "event.agent.waitingForReset", category: "system" };
+      return { label: "event.agent.status", category: "system" };
     case "check.started":
     case "check.completed": {
       const status = text("status");

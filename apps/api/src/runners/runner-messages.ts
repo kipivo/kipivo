@@ -10,7 +10,7 @@ import { openMergeApproval, recordApprovalRequest } from "../bots/bot-approvals"
 import { addBotMessage } from "../bots/bots";
 import { queueChannelReply } from "../channels/outbox";
 import type { Db, Tx } from "../db";
-import { artifacts, events, files, runners, runnerTokens, runs } from "../db/schema";
+import { artifacts, events, files, runners, runnerTokens, runs, runInputs } from "../db/schema";
 import type { Realtime } from "../realtime";
 import type { NotifyRun } from "../push";
 import {
@@ -26,7 +26,14 @@ import { validVisualPreview } from "../storage/visual-preview";
 type RunMessage = Exclude<RunnerMessage, { type: "hello" | "ping" | "pong" }>;
 type StateMessage = Exclude<
   RunMessage,
-  { type: "events" | "run.approval_request" | "checkpoint.restored" | "checkpoint.failed" }
+  {
+    type:
+      | "events"
+      | "run.approval_request"
+      | "run.input_received"
+      | "checkpoint.restored"
+      | "checkpoint.failed";
+  }
 >;
 type Run = typeof runs.$inferSelect;
 
@@ -212,16 +219,41 @@ export async function recordRunnerMessage(
       return { active: false } as const;
     const row = await assignedRun(tx, runner.id, message.run_id);
     if (message.type === "run.approval_request") {
-      const reply = (decision: "approve" | "reject"): ServerMessage => ({
+      const interactive = runner.capabilities?.interactive_prompts;
+      const reply = (
+        decision: "approve" | "reject",
+        detail?: {
+          note?: string;
+          answers?: Extract<ServerMessage, { type: "run.approval_decision" }>["answers"];
+        },
+      ): ServerMessage => ({
         type: "run.approval_decision",
         run_id: message.run_id,
         request_id: message.request_id,
         decision,
+        ...(interactive && detail?.note ? { note: detail.note } : {}),
+        ...(interactive && decision === "approve" && detail?.answers
+          ? { answers: detail.answers }
+          : {}),
       });
-      if (!connection.approvalRequests || !row?.run.botId || row.run.status !== "running") {
+      if (
+        !connection.approvalRequests ||
+        !row ||
+        row.run.status !== "running" ||
+        (!interactive &&
+          (!row.run.botId ||
+            message.context ||
+            message.patch_preview !== undefined ||
+            message.patch_truncated !== undefined ||
+            message.questions ||
+            message.plan_markdown)) ||
+        (message.kind === "agent_question" &&
+          !runner.capabilities?.executor_features?.[row.run.executor]?.questions) ||
+        (message.kind === "plan_review" && row.run.flowMode !== "wait_for_go")
+      ) {
         return { active: true, reply: reply("reject") } as const;
       }
-      const { decision, changed, created } = await recordApprovalRequest(
+      const { decision, changed, created, note, answers } = await recordApprovalRequest(
         tx,
         {
           run: row.run,
@@ -229,16 +261,31 @@ export async function recordRunnerMessage(
           workspaceId: row.project.workspaceId,
         },
         message,
+        interactive,
       );
       return {
         active: true,
-        reply: decision ? reply(decision) : undefined,
+        reply: decision ? reply(decision, { note, answers }) : undefined,
         changed: !!changed,
         workspaceId: row.project.workspaceId,
         approval: created,
       } as const;
     }
     if (!row) return { active: true } as const;
+    if (message.type === "run.input_received") {
+      if (runner.capabilities?.run_steer)
+        await tx
+          .update(runInputs)
+          .set({ receivedAt: new Date() })
+          .where(
+            and(
+              eq(runInputs.runId, row.run.id),
+              eq(runInputs.id, message.input_id),
+              isNull(runInputs.receivedAt),
+            ),
+          );
+      return { active: true } as const;
+    }
     if (message.type === "events") {
       const persisted = await persistEvents(tx, row.run, message.events);
       const reply: ServerMessage = { type: "ack", run_id: row.run.id, seq: persisted.seq };

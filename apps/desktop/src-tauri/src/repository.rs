@@ -136,9 +136,82 @@ pub async fn desktop_bind_local_repository(
         .map_err(|_| LinkError::Failed)
 }
 
+#[tauri::command]
+pub async fn desktop_open_worktree(
+    window: WebviewWindow,
+    auth: State<'_, DesktopAuth>,
+    project_id: String,
+    run_id: String,
+    branch: Option<String>,
+) -> Result<(), LinkError> {
+    if window.label() != "main" {
+        return Err(LinkError::Failed);
+    }
+    if auth
+        .token()
+        .map_err(|_| LinkError::SignInRequired)?
+        .is_none()
+    {
+        return Err(LinkError::SignInRequired);
+    }
+    let home = Home::discover().map_err(|_| LinkError::RunnerUnavailable)?;
+    let creds = home
+        .credentials()
+        .map_err(|_| LinkError::RunnerUnavailable)?
+        .ok_or(LinkError::RunnerUnavailable)?;
+    if api_url(&creds.api_url).map_err(|_| LinkError::Failed)? != auth.origin {
+        return Err(LinkError::WorkspaceMismatch);
+    }
+    let path = kipivo_runner::local_run_worktree(&home, &project_id, &run_id, branch.as_deref())
+        .await
+        .map_err(|_| LinkError::InvalidRepository)?;
+    let (program, args) = editor(std::env::var("KIPIVO_DESKTOP_EDITOR").ok().as_deref())?;
+    let mut child = std::process::Command::new(program)
+        .args(args)
+        .arg(path)
+        .stdin(std::process::Stdio::null())
+        .stdout(std::process::Stdio::null())
+        .stderr(std::process::Stdio::null())
+        .spawn()
+        .map_err(|_| LinkError::Failed)?;
+    std::thread::spawn(move || {
+        let _ = child.wait();
+    });
+    Ok(())
+}
+
+fn editor(name: Option<&str>) -> Result<(&'static str, &'static [&'static str]), LinkError> {
+    if cfg!(target_os = "macos") {
+        return match name {
+            None | Some("files") => Ok(("/usr/bin/open", &["--"])),
+            Some("cursor") => Ok(("/usr/bin/open", &["-a", "Cursor", "--"])),
+            Some("code") => Ok(("/usr/bin/open", &["-a", "Visual Studio Code", "--"])),
+            Some("zed") => Ok(("/usr/bin/open", &["-a", "Zed", "--"])),
+            Some("terminal") => Ok(("/usr/bin/open", &["-a", "Terminal", "--"])),
+            _ => Err(LinkError::Failed),
+        };
+    }
+    match name {
+        None | Some("files") => Ok(("xdg-open", &[])),
+        Some("cursor") => Ok(("cursor", &["--"])),
+        Some("code") => Ok(("code", &["--"])),
+        Some("zed") => Ok(("zed", &["--"])),
+        Some("terminal") => Ok(("gnome-terminal", &["--working-directory"])),
+        _ => Err(LinkError::Failed),
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn native_worktree_launcher_uses_only_local_editor_choices() {
+        assert!(editor(None).is_ok());
+        assert!(editor(Some("code")).is_ok());
+        assert!(editor(Some("/tmp/foreign-program")).is_err());
+        assert!(editor(Some("terminal --help")).is_err());
+    }
 
     #[test]
     fn binding_requires_the_current_local_runner_in_the_workspaces_list() {

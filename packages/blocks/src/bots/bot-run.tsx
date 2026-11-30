@@ -1,3 +1,4 @@
+import { RunControls } from "../console/run-controls";
 import { keys, useRealtime } from "@kipivo/client/react";
 import { Button, Notice } from "@kipivo/ui";
 import type { RunStatus } from "@kipivo/protocol";
@@ -169,6 +170,7 @@ export function RunInspector({
                 }
               />
             ))}
+            <RunControls workspaceId={workspaceId} run={run.data} />
             <AgentTimeline
               run={run.data}
               events={events.data}

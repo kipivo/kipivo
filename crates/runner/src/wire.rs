@@ -1,3 +1,15 @@
+mod interaction;
+
+use std::collections::BTreeMap;
+
+pub(crate) use interaction::ApprovalReply;
+pub use interaction::{
+    ApprovalAnswer, ApprovalAnswers, ApprovalContext, ApprovalOption, ApprovalQuestion,
+    ExecutorFeatures, RunFlowMode,
+};
+use interaction::{
+    input_text, optional_answers, optional_content, optional_input, optional_questions,
+};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
@@ -54,6 +66,24 @@ pub struct Capabilities {
         skip_serializing_if = "Option::is_none"
     )]
     pub run_evidence: Option<bool>,
+    #[serde(
+        default,
+        deserialize_with = "optional_enabled",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub interactive_prompts: Option<bool>,
+    #[serde(
+        default,
+        deserialize_with = "optional_enabled",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub run_steer: Option<bool>,
+    #[serde(
+        default,
+        deserialize_with = "present",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub executor_features: Option<BTreeMap<String, ExecutorFeatures>>,
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
@@ -81,6 +111,13 @@ pub struct WelcomeAccepted {
     pub resume: Vec<Progress>,
     #[serde(deserialize_with = "cleanup_ids")]
     pub cleanup_run_ids: Vec<String>,
+    #[serde(
+        default,
+        deserialize_with = "optional_enabled",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub interactive_prompts: Option<bool>,
+
     #[serde(
         default,
         deserialize_with = "optional_enabled",
@@ -144,6 +181,43 @@ pub enum RunnerMessage {
             skip_serializing_if = "Option::is_none"
         )]
         description: Option<String>,
+        #[serde(
+            default,
+            deserialize_with = "present",
+            skip_serializing_if = "Option::is_none"
+        )]
+        context: Option<ApprovalContext>,
+        #[serde(
+            default,
+            deserialize_with = "optional_content::<_, 0, 12000>",
+            skip_serializing_if = "Option::is_none"
+        )]
+        patch_preview: Option<String>,
+        #[serde(
+            default,
+            deserialize_with = "present",
+            skip_serializing_if = "Option::is_none"
+        )]
+        patch_truncated: Option<bool>,
+        #[serde(
+            default,
+            deserialize_with = "optional_questions",
+            skip_serializing_if = "Option::is_none"
+        )]
+        questions: Option<Vec<ApprovalQuestion>>,
+        #[serde(
+            default,
+            deserialize_with = "optional_content::<_, 1, 16000>",
+            skip_serializing_if = "Option::is_none"
+        )]
+        plan_markdown: Option<String>,
+    },
+    #[serde(rename = "run.input_received")]
+    InputReceived {
+        #[serde(deserialize_with = "id")]
+        run_id: String,
+        #[serde(deserialize_with = "id")]
+        input_id: String,
     },
     #[serde(rename = "events")]
     Events { run_id: String, events: Vec<Event> },
@@ -213,6 +287,36 @@ pub enum ServerMessage {
         #[serde(deserialize_with = "id")]
         request_id: String,
         decision: ApprovalDecision,
+        #[serde(
+            default,
+            deserialize_with = "optional_input",
+            skip_serializing_if = "Option::is_none"
+        )]
+        note: Option<String>,
+        #[serde(
+            default,
+            deserialize_with = "optional_answers",
+            skip_serializing_if = "Option::is_none"
+        )]
+        answers: Option<ApprovalAnswers>,
+    },
+    #[serde(rename = "run.steer")]
+    Steer {
+        #[serde(deserialize_with = "id")]
+        run_id: String,
+        #[serde(deserialize_with = "id")]
+        steer_id: String,
+        #[serde(deserialize_with = "input_text")]
+        message: String,
+    },
+    #[serde(rename = "run.queue")]
+    Queue {
+        #[serde(deserialize_with = "id")]
+        run_id: String,
+        #[serde(deserialize_with = "id")]
+        queue_id: String,
+        #[serde(deserialize_with = "input_text")]
+        message: String,
     },
     #[serde(rename = "run.start")]
     Start {
@@ -250,6 +354,12 @@ pub enum ServerMessage {
             skip_serializing_if = "Option::is_none"
         )]
         attachment_ids: Option<Vec<String>>,
+        #[serde(
+            default,
+            deserialize_with = "present",
+            skip_serializing_if = "Option::is_none"
+        )]
+        flow_mode: Option<RunFlowMode>,
     },
     #[serde(rename = "run.cancel")]
     Cancel {
@@ -405,6 +515,14 @@ fn timing_name<'de, D: serde::Deserializer<'de>>(deserializer: D) -> Result<Stri
 pub enum ApprovalKind {
     ShellCommand,
     ExternalAction,
+    AgentQuestion,
+    PlanReview,
+}
+
+impl ApprovalKind {
+    pub(crate) fn requires_answer(self) -> bool {
+        matches!(self, Self::AgentQuestion | Self::PlanReview)
+    }
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]

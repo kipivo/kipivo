@@ -1,7 +1,10 @@
 mod acp;
+mod acp_interaction;
 mod acp_permission;
 mod codex;
+mod input;
 mod mock;
+pub(crate) use input::{RunInput, RunInputPort};
 
 use std::{future::Future, path::PathBuf, pin::Pin, sync::Arc};
 
@@ -10,7 +13,12 @@ use serde::Serialize;
 use serde_json::{Value, json};
 use tokio_util::sync::CancellationToken;
 
-use crate::{approvals::PermissionPort, process::ProcessError, spool::Events};
+use crate::{
+    approvals::PermissionPort,
+    process::ProcessError,
+    spool::Events,
+    wire::{ExecutorFeatures, RunFlowMode},
+};
 
 #[derive(Serialize)]
 pub struct ExecutorProbe {
@@ -63,6 +71,8 @@ pub(crate) struct Task {
     pub(crate) feedback: Option<String>,
     pub(crate) model: Option<String>,
     pub(crate) attachment_directory: Option<PathBuf>,
+    pub(crate) flow_mode: RunFlowMode,
+    pub(crate) inputs: tokio::sync::mpsc::UnboundedReceiver<RunInput>,
 }
 
 impl Task {
@@ -84,6 +94,9 @@ pub(crate) type Execution = Pin<Box<dyn Future<Output = Result<String, ProcessEr
 
 pub(crate) trait AgentExecutor: Send + Sync {
     fn name(&self) -> &'static str;
+    fn features(&self) -> ExecutorFeatures {
+        ExecutorFeatures::default()
+    }
     fn run(
         &self,
         task: Task,
@@ -102,8 +115,10 @@ pub(crate) async fn available(
         executors.push(Arc::new(mock::MockExecutor));
     } else {
         for adapter in acp::INSTALLED_ADAPTERS {
-            if selected(adapter.name()) && adapter.detect().await {
-                executors.push(Arc::new(*adapter));
+            if selected(adapter.name())
+                && let Some(adapter) = adapter.detect().await
+            {
+                executors.push(Arc::new(adapter));
             }
         }
         if selected(codex::CodexExecutor.name())

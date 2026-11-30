@@ -46,18 +46,22 @@ export function BotActivity({ workspaceId }: { workspaceId: string }) {
                 <ul className="grid gap-3">
                   {activity.data.approvals.map((approval) => (
                     <li key={approval.id} className="grid min-w-0 gap-1.5">
-                      {botLink(approval.botId)}
+                      {approval.botId && botLink(approval.botId)}
                       <ApprovalCard
                         approval={approval}
-                        onOpenRun={(id, trigger) => {
-                          const run = activity.data.runs.find((item) => item.id === id);
-                          setSelection({
-                            id,
-                            botId: approval.botId,
-                            title: run?.title ?? t("bot.runDetails"),
-                            trigger,
-                          });
-                        }}
+                        onOpenRun={
+                          approval.botId
+                            ? (id, trigger) => {
+                                const run = activity.data.runs.find((item) => item.id === id);
+                                setSelection({
+                                  id,
+                                  botId: approval.botId!,
+                                  title: run?.title ?? t("bot.runDetails"),
+                                  trigger,
+                                });
+                              }
+                            : undefined
+                        }
                       />
                     </li>
                   ))}

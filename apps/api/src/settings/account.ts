@@ -132,12 +132,13 @@ export function accountSettings(db: Db, encryptionSecret: string) {
     ) {
       let url: string | null = null;
       try {
-        if (fields.provider === "openai_compatible") {
-          if (!baseUrl) throw new Error();
+        if (fields.provider === "openai_compatible" && !baseUrl) throw new Error();
+        if (baseUrl) {
+          if (fields.provider === "openai") throw new Error();
           const parsed = integrationUrl(baseUrl);
           if (parsed.search) throw new Error();
           url = parsed.href.replace(/\/+$/, "");
-        } else if (baseUrl) throw new Error();
+        }
       } catch {
         throw new ORPCError("BAD_REQUEST");
       }
@@ -168,9 +169,16 @@ export function accountSettings(db: Db, encryptionSecret: string) {
     async testCredential(userId: string, id: string) {
       const row = await ownedCredential(db, userId, id);
       try {
-        const endpoint = new URL(`${row.baseUrl ?? "https://api.openai.com/v1"}/models`);
+        const anthropic = row.provider === "anthropic";
+        const defaultUrl = anthropic ? "https://api.anthropic.com" : "https://api.openai.com/v1";
+        const endpoint = new URL(`${row.baseUrl ?? defaultUrl}${anthropic ? "/v1" : ""}/models`);
+        const headers = new Headers(
+          anthropic
+            ? { "x-api-key": decrypt(row), "anthropic-version": "2023-06-01" }
+            : { Authorization: `Bearer ${decrypt(row)}` },
+        );
         const response = await integrationFetch(endpoint, AbortSignal.timeout(5_000))(endpoint, {
-          headers: { Authorization: `Bearer ${decrypt(row)}` },
+          headers,
         });
         await response.body?.cancel();
         if (!response.ok) throw new Error();

@@ -49,6 +49,8 @@ async function enqueue(
 }
 
 export function queueChannelApproval(tx: Tx, approval: ChannelApproval) {
+  if (!approval.botId || approval.kind === "agent_question" || approval.kind === "plan_review")
+    return Promise.resolve();
   return enqueue(tx, approval.botId, approvalKey(approval.id, approval.status), "", approval);
 }
 

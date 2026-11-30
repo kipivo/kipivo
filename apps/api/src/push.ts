@@ -66,7 +66,7 @@ function createExpoPush(db: Db, options: PushOptions) {
   return async (
     devices: Device[],
     body: string | ((locale: Device["locale"]) => string),
-    data: Record<string, string>,
+    data: Record<string, string | null>,
     failure: (code: string | number) => void,
   ) => {
     for (let start = 0; start < devices.length; start += 100) {

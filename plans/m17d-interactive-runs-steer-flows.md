@@ -15,6 +15,12 @@
 
 补齐 Kipivo 托管 Run 在「执行过程中」的精细人机交互闭环：支持派活前选择 `Run / Analyze, then do / Wait for Go` 三档流，支持运行中向手机/桌面端推送三类富交互卡片（带 Diff 预览与上下文的权限请求、多选提问、Markdown 方案审批，且拒绝时可附言纠偏），支持运行中实时 `Steer` 插话、`Queue` 排队下一轮与撞额度窗口后自动等待重置续跑，并顺手补齐 Desktop 一键打开本地 Worktree 与 BYOK 常用厂商预设。
 
+### 实施定稿
+
+- 默认 `Run`。按 `hello.capabilities.executor_features` 中具体执行器的 `flow_modes`、`questions`、`steer` 与 `queue` 开放功能。`Wait for Go` 要求执行器能在 Go 前强制只读，通过 Go 后才能切换可写执行，`MockExecutor` 必须覆盖完整流程。未知、旧版或缺少能力的执行器保留其支持的流模式。实时 `Steer` 需要当前轮注入能力，只有顺序输入能力的执行器提供 `Queue`。接收确认通过 `run.input_received` 持久化，重连补发由输入 ID 去重。
+- ACP v1 权限响应使用标准格式。控制面持久化拒绝附言，Runner 在拒绝当前请求后将其作为同一会话下一轮纠偏反馈。问题和方案审批按执行器确认的能力提供。
+- BYOK 预设覆盖 OpenAI、OpenRouter、Anthropic 原生及兼容端点、DeepSeek、以及自托管 OpenAI-compatible／Ollama 网关。界面提示使用 HTTPS 端点和有效凭证。控制面继续拒绝私网和回环地址，本期不增加 Runner 推理代理。
+
 ## 2. 交付清单（施工级明细）
 
 ### 2.1 三类运行中交互卡片与「拒绝附言」（`packages/protocol` + `apps/api` + `crates/runner` + `packages/blocks` + `apps/mobile`）
@@ -31,7 +37,7 @@
     - `answers?: Record<string, string[] | string>`（回复 `agent_question` 的选中项或自定义文本）。
 - **Runner 交互桥接（`crates/runner/src/approvals.rs` + `executor/acp.rs`）**：
   - 针对 ACP 权限、提问与计划确认，提取精简编辑 Diff 预览（如 `apply_patch` / edit 工具）与最近上下文摘要上报；
-  - 将用户回复的 `note` / `answers` 安全传回等待中的 ACP 会话，让 Agent 立即按纠偏意见继续执行。
+  - 将用户回复的 `note` / `answers` 安全传回对应 ACP 会话。对不接受权限附言的原生响应，按定稿在同一会话发起下一轮。
 - **三端交互 UI（`packages/blocks/src/bots/bot-approval-card.tsx` + `apps/mobile/src/bots/approval-card.tsx`）**：
   - **Permission 卡片**：展示项目/设备、触发上下文、编辑 Diff 预览、「允许 / 始终允许 / 拒绝（可展开附言输入框）」；
   - **Question 卡片**：单选/多选选项按钮 + 选项预览块（代码/草图对齐显示）+ 自定义文本补充输入框；
@@ -63,7 +69,7 @@
   - 在 `packages/blocks/src/host.tsx` 的 `HostProvider` 增加可选 `openLocalPath?: (target: { projectId: string; branch?: string; runId?: string }) => Promise<void>`；
   - `apps/desktop/src-tauri` 仅基于本机已绑定配置解析对应目录（**绝不信任前端或服务端传入任意绝对路径**），支持通过本机默认文件管理器或配置的编辑器（Cursor / VS Code / Zed / Terminal）打开对应分支/Worktree；Web 端未注入该能力时自动隐藏按钮。
 - **BYOK 常用模型厂商一键预设（`packages/blocks/src/console/settings-credentials.tsx` + `apps/api/src/settings/`）**：
-  - 在「添加模型凭证」表单提供一键预设（OpenAI、OpenRouter、Anthropic 兼容/原生适配、本地 Ollama），自动填充推荐 `baseUrl` 与默认费率参考，减少手动填写出错。
+  - 在「添加模型凭证」表单提供一键预设，按定稿填充推荐 `baseUrl` 和默认费率参考。
 
 ## 3. 验收标准
 

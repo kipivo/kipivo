@@ -201,6 +201,22 @@ export const executorName = z.string().trim().min(1).max(80);
 export const modelName = z.string().trim().min(1).max(200);
 export const label = z.string().trim().min(1).max(200);
 export const prompt = z.string().trim().min(1).max(32_000);
+export const runFlowMode = z.enum(["run", "analyze_then_do", "wait_for_go"]);
+export type RunFlowMode = z.infer<typeof runFlowMode>;
+export const runInputText = z
+  .string()
+  .trim()
+  .min(1)
+  .max(4_096)
+  .refine((text) => !text.includes("\0"));
+export const runInputKind = z.enum(["steer", "queue"]);
+export type RunInputKind = z.infer<typeof runInputKind>;
+export const executorFeatures = z.strictObject({
+  flow_modes: z.array(runFlowMode).min(1).max(3),
+  questions: z.literal(true).optional(),
+  steer: z.literal(true).optional(),
+  queue: z.literal(true).optional(),
+});
 export const capabilities = z.strictObject({
   executors: z.array(executorName).max(64),
   max_concurrency: z.number().int().min(1).max(64),
@@ -210,4 +226,45 @@ export const capabilities = z.strictObject({
   checkpoints: z.literal(true).optional(),
   merge_strategies: z.literal(true).optional(),
   run_evidence: z.literal(true).optional(),
+  interactive_prompts: z.literal(true).optional(),
+  run_steer: z.literal(true).optional(),
+  executor_features: z.record(executorName, executorFeatures).optional(),
 });
+
+type Capabilities = z.infer<typeof capabilities>;
+
+export function supportsRunFlow(
+  caps: Capabilities | null | undefined,
+  executor: string,
+  mode: RunFlowMode = "run",
+) {
+  return (
+    mode === "run" ||
+    !!(
+      caps?.interactive_prompts &&
+      caps.executors.includes(executor) &&
+      caps.executor_features?.[executor]?.flow_modes?.includes(mode)
+    )
+  );
+}
+
+export function supportsRunInput(
+  caps: Capabilities | null | undefined,
+  executor: string,
+  kind: RunInputKind,
+) {
+  return !!(
+    caps?.run_steer &&
+    caps.executors.includes(executor) &&
+    caps.executor_features?.[executor]?.[kind]
+  );
+}
+
+export function availableRunFlows(
+  capabilities: readonly (Capabilities | null)[],
+  executor: string,
+) {
+  return runFlowMode.options.filter(
+    (mode) => mode === "run" || capabilities.some((caps) => supportsRunFlow(caps, executor, mode)),
+  );
+}

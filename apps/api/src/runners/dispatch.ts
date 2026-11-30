@@ -1,4 +1,4 @@
-import { type ServerMessage } from "@kipivo/protocol";
+import { supportsRunFlow, type ServerMessage } from "@kipivo/protocol";
 import { and, asc, eq, inArray, isNotNull, isNull, notExists, or, sql } from "drizzle-orm";
 import { openMergeApproval } from "../bots/bot-approvals";
 import type { Db } from "../db";
@@ -111,7 +111,8 @@ export async function nextCommands(
     for (const row of pending) {
       if (
         row.run.status === "dispatching" &&
-        (!row.task.fileIds.length || runner.capabilities.attachment_pull)
+        (!row.task.fileIds.length || runner.capabilities.attachment_pull) &&
+        supportsRunFlow(runner.capabilities, row.run.executor, row.run.flowMode)
       )
         commands.push(startMessage(row));
       if (row.run.status === "cancelling")
@@ -203,6 +204,15 @@ export async function nextCommands(
             ),
             eq(projects.workspaceId, runner.workspaceId),
             inArray(runs.executor, runner.capabilities.executors),
+            or(
+              eq(runs.flowMode, "run"),
+              ...(runner.capabilities.interactive_prompts
+                ? Object.entries(runner.capabilities.executor_features ?? {}).map(
+                    ([executor, features]) =>
+                      and(eq(runs.executor, executor), inArray(runs.flowMode, features.flow_modes)),
+                  )
+                : []),
+            ),
             runner.capabilities.attachment_pull
               ? undefined
               : sql`cardinality(${tasks.fileIds}) = 0`,
@@ -257,6 +267,7 @@ function startMessage({
     base_ref: project.defaultBranch,
     ...(run.feedback ? { feedback: run.feedback } : {}),
     ...(run.model ? { model: run.model } : {}),
+    ...(run.flowMode !== "run" ? { flow_mode: run.flowMode } : {}),
     ...(parentHead && !run.conflictResolution ? { parent_head_sha: parentHead } : {}),
     ...(task.fileIds.length ? { attachment_ids: task.fileIds } : {}),
   };

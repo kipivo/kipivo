@@ -68,6 +68,9 @@ export function BotConversation({ botId, approvalId }: { botId: string; approval
         botId={botId}
         botName={bot.data.name}
         canDispatch={!!bot.data.defaultProjectId}
+        projectId={bot.data.defaultProjectId}
+        preferredRunnerId={bot.data.preferredRunnerId}
+        sandbox={!!bot.data.sandboxComputerId}
         defaultExecutor={bot.data.defaultExecutor}
         defaultModel={bot.data.defaultModel}
         cloud={bot.data.runtimeMode === "cloud_pi"}
@@ -81,6 +84,9 @@ function Conversation({
   botId,
   botName,
   canDispatch,
+  projectId,
+  preferredRunnerId,
+  sandbox,
   defaultExecutor,
   defaultModel,
   cloud,
@@ -89,6 +95,9 @@ function Conversation({
   botId: string;
   botName: string;
   canDispatch: boolean;
+  projectId: string | null;
+  preferredRunnerId: string | null;
+  sandbox: boolean;
   defaultExecutor: string;
   defaultModel: string | null;
   cloud: boolean;
@@ -108,8 +117,8 @@ function Conversation({
   const [keyboardOffset, setKeyboardOffset] = useState(0);
   const send = useMutation({
     scope: { id: `bot-message:${botId}` },
-    mutationFn: ({ content, dispatch, fileIds, executor, model }: OutboxMessage) =>
-      client.rpc.messages.send({ botId, content, dispatch, fileIds, executor, model }),
+    mutationFn: ({ content, dispatch, fileIds, executor, model, flowMode }: OutboxMessage) =>
+      client.rpc.messages.send({ botId, content, dispatch, fileIds, executor, model, flowMode }),
     onSuccess: ({ message }, entry) => {
       cache.setQueryData(options.queryKey, (current) => cacheSentMessage(current, message));
       dismiss(entry.id);
@@ -254,6 +263,9 @@ function Conversation({
           <BotComposer
             botName={botName}
             canDispatch={canDispatch}
+            projectId={projectId}
+            preferredRunnerId={preferredRunnerId}
+            sandbox={sandbox}
             defaultExecutor={defaultExecutor}
             defaultModel={defaultModel}
             cloud={cloud}

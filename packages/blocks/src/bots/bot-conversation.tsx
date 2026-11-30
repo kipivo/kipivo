@@ -3,12 +3,19 @@ import { AttachmentList, FilePicker, useFileSelection } from "../attachments";
 import { keys } from "@kipivo/client/react";
 import { describeCheckpointRestore } from "@kipivo/i18n";
 import { actionErrorMessage, botLimitMessage } from "@kipivo/i18n/errors";
-import { executorName, modelName, type RpcInput, type RpcOutput } from "@kipivo/protocol";
+import {
+  availableRunFlows,
+  executorName,
+  modelName,
+  type RpcInput,
+  type RpcOutput,
+} from "@kipivo/protocol";
 import { Button, Notice, Textarea, useToast } from "@kipivo/ui";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { ApprovalCard } from "./bot-approval-card";
 import { RunCard, RunInspector, inspectorLayout, type RunSelection } from "./bot-run";
+import { RunFlowSelect, useRunFlowPreference } from "../run-flow";
 import { TurnRuntimeFields } from "./turn-runtime-fields";
 import { SubagentResult } from "./subagent-result";
 import { BotSettings } from "./bot-settings";
@@ -51,6 +58,26 @@ export function BotConversation({ bot }: { bot: Bot }) {
   const composer = useRef<HTMLTextAreaElement>(null);
   const cloudHintId = `${composerId}-cloud-hint`;
   const cloud = bot.runtimeMode === "cloud_pi";
+  const linked = useQuery({
+    ...client.queries.bindings(bot.workspaceId, bot.defaultProjectId ?? bot.id),
+    enabled: !!bot.defaultProjectId && !cloud,
+  });
+  const runners = useQuery({
+    ...client.queries.runners(bot.workspaceId),
+    enabled: !!bot.defaultProjectId && !cloud,
+  });
+  const bound = new Set(linked.data?.map(({ runnerId }) => runnerId));
+  const capabilities = (runners.data ?? [])
+    .filter(
+      (runner) =>
+        runner.online &&
+        bound.has(runner.id) &&
+        (bot.sandboxComputerId ? runner.kind === "sandbox" : runner.kind === "local") &&
+        (!bot.preferredRunnerId || runner.id === bot.preferredRunnerId),
+    )
+    .map((runner) => runner.capabilities);
+  const modes = availableRunFlows(capabilities, executor.trim() || bot.defaultExecutor);
+  const flow = useRunFlowPreference(modes);
   const titleId = useId();
   const settingsId = useId();
   const messages = useMemo(() => mergeMessages(history, latest.data ?? []), [history, latest.data]);
@@ -351,6 +378,7 @@ export function BotConversation({ bot }: { bot: Bot }) {
                   dispatch && {
                     executor: executorName.safeParse(executor).data,
                     model: modelName.safeParse(model).data,
+                    ...(!cloud && flow.value !== "run" && { flowMode: flow.value }),
                   }),
                 fileIds: attachments.files.map((file) => file.id),
               });
@@ -397,6 +425,9 @@ export function BotConversation({ bot }: { bot: Bot }) {
                 onExecutor={setExecutor}
                 onModel={setModel}
               />
+            )}
+            {bot.defaultProjectId && dispatch && !cloud && (
+              <RunFlowSelect modes={modes} {...flow} disabled={send.isPending} />
             )}
             <div className="flex flex-wrap items-center justify-between gap-2">
               {bot.defaultProjectId && (

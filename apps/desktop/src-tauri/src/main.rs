@@ -71,7 +71,9 @@ fn main() -> anyhow::Result<()> {
             updater::desktop_install_update,
             daemon::ensure_runner,
             #[cfg(unix)]
-            repository::desktop_bind_local_repository
+            repository::desktop_bind_local_repository,
+            #[cfg(unix)]
+            repository::desktop_open_worktree
         ])
         .setup(|app| {
             #[cfg(target_os = "linux")]

@@ -2,6 +2,7 @@ import { canTransition, isTerminal, type ErrorCode, type RunStatus } from "@kipi
 import { ORPCError } from "@orpc/server";
 import { and, desc, eq, inArray, isNotNull, sql } from "drizzle-orm";
 import { ownedRun, ownedTask } from "./access";
+import { requireRunFlow } from "./runners/run-inputs";
 import { recordSubagentResult } from "./bots/subagent-results";
 import { queueChannelApproval } from "./channels/outbox";
 import type { Db, Tx } from "./db";
@@ -62,7 +63,7 @@ export async function transitionRun(
     })
     .where(and(eq(runs.id, runId), eq(runs.status, from)))
     .returning();
-  if (updated?.botId && from === "running") {
+  if (updated && from === "running") {
     if (updated.sandboxComputerId) await closeRunTakeovers(tx, runId);
     const rejected = await tx
       .update(approvals)
@@ -121,6 +122,7 @@ export async function insertRun(
     typeof runs.$inferInsert,
     | "taskId"
     | "executor"
+    | "flowMode"
     | "model"
     | "parentRunId"
     | "feedback"
@@ -144,7 +146,7 @@ export async function insertRun(
 export function createRun(
   db: Db,
   userId: string,
-  input: { taskId: string; executor: string; model?: string },
+  input: { taskId: string; executor: string; model?: string; flowMode?: Run["flowMode"] },
 ) {
   return db.transaction(async (tx) => {
     const { task, workspaceId } = await ownedTask(tx, userId, input.taskId);
@@ -154,6 +156,7 @@ export function createRun(
       .where(and(eq(runs.taskId, task.id), isNotNull(runs.botId)))
       .limit(1);
     if (botRun) conflict("invalid_run_transition");
+    await requireRunFlow(tx, { ...input, projectId: task.projectId });
     return { run: await insertRun(tx, input), workspaceId, projectId: task.projectId };
   });
 }
@@ -180,6 +183,7 @@ export function actOnRun(db: Db, userId: string, runId: string, action: RunActio
     const base = {
       taskId: run.taskId,
       executor: run.executor,
+      flowMode: run.flowMode,
       model: run.model,
       botId: run.botId,
       messageId: run.messageId,
@@ -347,6 +351,7 @@ export async function retryRejectedBotRun(tx: Tx, run: Run, projectId: string, f
   const next = await insertRun(tx, {
     taskId: run.taskId,
     executor: run.executor,
+    flowMode: run.flowMode,
     model: run.model,
     botId: run.botId,
     messageId: run.messageId,

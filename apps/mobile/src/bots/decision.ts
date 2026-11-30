@@ -14,7 +14,15 @@ export function approvalDecision(
   if (choice === "reject") {
     if (!confirmed) return;
     const note = feedback.trim();
-    return { decision: "reject", ...(note && { feedback: note }) };
+    return {
+      decision: "reject",
+      ...(note &&
+        (approval.kind === "merge_diff"
+          ? { feedback: note }
+          : approval.payload.acceptsNote
+            ? { note }
+            : {})),
+    };
   }
   if (approval.kind === "merge_diff" && !approval.payload.headSha) return;
   if (choice === "keep_branch" && approval.kind !== "merge_diff") return;

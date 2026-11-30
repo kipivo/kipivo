@@ -4,6 +4,8 @@ import {
   errorCode,
   maxArtifactBytes,
   runStatus,
+  runFlowMode,
+  runInputKind,
   type runTimings,
 } from "@kipivo/protocol";
 import { sql } from "drizzle-orm";
@@ -34,6 +36,8 @@ export const errors = pgEnum("run_error_code", errorCode.enum);
 export const delivery = pgEnum("run_delivery_mode", deliveryMode.enum);
 export const restoreStatus = pgEnum("checkpoint_restore_status", checkpointRestoreStatus.enum);
 export const reviewSide = pgEnum("run_review_side", ["old", "new"]);
+export const flowMode = pgEnum("run_flow_mode", runFlowMode.enum);
+export const inputKind = pgEnum("run_input_kind", runInputKind.enum);
 export const dispatchSource = pgEnum("bot_dispatch_source", ["user", "external", "routine"]);
 
 export const runs = pgTable(
@@ -54,6 +58,7 @@ export const runs = pgTable(
     parentRunId: uuid("parent_run_id").references((): AnyPgColumn => runs.id),
     runnerId: uuid("runner_id").references(() => runners.id),
     executor: text("executor").notNull(),
+    flowMode: flowMode("flow_mode").notNull().default("run"),
     preferredRunnerId: uuid("preferred_runner_id").references(() => runners.id),
     model: text("model"),
     branch: text("branch"),
@@ -94,6 +99,23 @@ export const runs = pgTable(
       .on(table.preferredRunnerId, table.createdAt)
       .where(sql`${table.status} = 'queued' and ${table.preferredRunnerId} is not null`),
   ],
+);
+export const runInputs = pgTable(
+  "run_inputs",
+  {
+    id: id(),
+    runId: uuid("run_id")
+      .notNull()
+      .references(() => runs.id, { onDelete: "cascade" }),
+    authorUserId: uuid("author_user_id")
+      .notNull()
+      .references(() => user.id),
+    kind: inputKind("kind").notNull(),
+    message: text("message").notNull(),
+    createdAt: time("created_at").notNull().defaultNow(),
+    receivedAt: time("received_at"),
+  },
+  (table) => [index("run_inputs_run_idx").on(table.runId, table.id)],
 );
 export const runReviewComments = pgTable(
   "run_review_comments",

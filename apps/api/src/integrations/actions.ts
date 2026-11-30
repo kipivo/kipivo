@@ -164,6 +164,8 @@ export function integrationActions(
     },
 
     async approve(approval: typeof approvals.$inferSelect) {
+      const botId = approval.botId;
+      if (!botId) return;
       const prepared = await db.transaction(async (tx) => {
         await lockApprovalPolicy(tx, approval.workspaceId);
         const [action] = await tx
@@ -174,7 +176,7 @@ export function integrationActions(
           )
           .for("update");
         if (!action) return;
-        const [entry] = await enabledServers(tx, approval, action.serverId);
+        const [entry] = await enabledServers(tx, { ...approval, botId }, action.serverId);
         const rule = await matchApprovalRule(
           tx,
           approval.workspaceId,
@@ -195,7 +197,7 @@ export function integrationActions(
           : "MCP tool call could not be completed.";
       await db.transaction((tx) =>
         addBotMessage(tx, {
-          botId: approval.botId,
+          botId,
           approvalId: approval.id,
           role: "system",
           kind: "text",

@@ -176,6 +176,8 @@ async fn run_uses_base_config_and_uploads_a_multi_image_manifest() -> Result<()>
         feedback: None,
         model: None,
         attachment_directory: None,
+        flow_mode: Default::default(),
+        inputs: tokio::sync::mpsc::unbounded_channel().1,
     };
     let directory = root.path().join("run");
     fs::create_dir(&directory)?;

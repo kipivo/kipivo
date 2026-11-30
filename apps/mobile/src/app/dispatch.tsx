@@ -1,11 +1,12 @@
 import { useCreateRun, useCreateTask, useProjects, useRunners } from "@kipivo/client/react";
 import { actionErrorMessage } from "@kipivo/i18n/errors";
-import { id, label, prompt } from "@kipivo/protocol";
+import { availableRunFlows, id, label, prompt } from "@kipivo/protocol";
 import { useLocale } from "@kipivo/i18n";
 import { useQuery } from "@tanstack/react-query";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { useState } from "react";
 import { AttachmentPicker, useAttachments } from "../attachments";
+import { RunFlowChoices, useRunFlowPreference } from "../run-flow";
 import { useSession } from "../session";
 import {
   Action,
@@ -79,13 +80,14 @@ function Form({ projectId, taskId }: { projectId: string; taskId?: string }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string>();
   const boundIds = new Set(bindings.data?.map((binding) => binding.runnerId));
-  const executors = new Set(
-    (runners.data ?? [])
-      .filter((runner) => runner.online && boundIds.has(runner.id))
-      .flatMap((runner) => runner.capabilities?.executors ?? []),
-  );
+  const capabilities = (runners.data ?? [])
+    .filter((runner) => runner.online && runner.kind === "local" && boundIds.has(runner.id))
+    .map((runner) => runner.capabilities);
+  const executors = new Set(capabilities.flatMap((caps) => caps?.executors ?? []));
   const executor =
     selection && executors.has(selection) ? selection : executors.values().next().value;
+  const modes = availableRunFlows(capabilities, executor ?? "");
+  const flow = useRunFlowPreference(modes);
   const fieldsValid =
     !!createdTaskId || (label.safeParse(title).success && prompt.safeParse(instructions).success);
   const canDispatch = fieldsValid && !!executor && !attachments.busy;
@@ -105,7 +107,11 @@ function Form({ projectId, taskId }: { projectId: string; taskId?: string }) {
           })
         ).id;
       setCreatedTaskId(nextTaskId);
-      const run = await createRun.mutateAsync({ taskId: nextTaskId, executor });
+      const run = await createRun.mutateAsync({
+        taskId: nextTaskId,
+        executor,
+        ...(flow.value !== "run" && { flowMode: flow.value }),
+      });
       router.replace({ pathname: "/runs/[runId]", params: { runId: run.id, taskId: nextTaskId } });
     } catch (failure) {
       setError(actionErrorMessage(failure, locale));
@@ -155,6 +161,7 @@ function Form({ projectId, taskId }: { projectId: string; taskId?: string }) {
           />
         ))}
       </Section>
+      <RunFlowChoices modes={modes} {...flow} disabled={busy} />
       {error && <Body tone="danger">{error}</Body>}
       <Action
         label={t(busy ? "command.dispatching" : taskId ? "mobile.startRun" : "command.dispatch")}

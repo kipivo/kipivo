@@ -210,3 +210,44 @@ async fn preserves_checkout_on_dirty_wrong_branch_and_conflict() -> Result<()> {
     assert!(fixture.checkout(CHILD).await.is_err());
     Ok(())
 }
+
+#[tokio::test]
+async fn opens_only_bound_run_branches_in_local_worktrees() -> Result<()> {
+    let fixture = Fixture::new().await?;
+    assert!(
+        local_run_worktree(&fixture.home, PROJECT, PARENT, None)
+            .await
+            .is_err()
+    );
+    fixture.home.bind(PROJECT.into(), fixture.binding.clone())?;
+    let checkout = fixture.checkout(PARENT).await?;
+    let base = checkout.default_head().await?;
+    checkout.add(&base, None).await?;
+    for invalid in ["/tmp", "../main", "main", "kipivo/restore/../../outside"] {
+        assert!(
+            local_run_worktree(&fixture.home, PROJECT, PARENT, Some(invalid))
+                .await
+                .is_err()
+        );
+    }
+    assert!(
+        local_run_worktree(&fixture.home, "../other", PARENT, None)
+            .await
+            .is_err()
+    );
+    assert_eq!(
+        local_run_worktree(&fixture.home, PROJECT, PARENT, None).await?,
+        checkout.worktree
+    );
+    checkout.remove().await?;
+    let reopened =
+        local_run_worktree(&fixture.home, PROJECT, PARENT, Some(&checkout.branch)).await?;
+    assert_ne!(reopened, checkout.repo);
+    assert_eq!(commit_sha(&reopened, "HEAD").await?, base);
+    assert_eq!(
+        git(&checkout.repo, &["symbolic-ref", "HEAD"]).await?,
+        "refs/heads/main"
+    );
+    assert_eq!(checkout.default_head().await?, base);
+    Ok(())
+}

@@ -1,5 +1,6 @@
 use super::{Daemon, IO_TIMEOUT, Run};
 use crate::{
+    executor::RunInput,
     git::run_branch,
     logging::Level,
     spool::BATCH_SIZE,
@@ -61,6 +62,14 @@ impl Daemon {
         socket: &mut Socket,
         stop: &CancellationToken,
     ) -> Result<()> {
+        let features: std::collections::BTreeMap<_, _> = self
+            .executors
+            .iter()
+            .map(|executor| (executor.name().into(), executor.features()))
+            .collect();
+        let run_steer = features
+            .values()
+            .any(|feature| feature.steer == Some(true) || feature.queue == Some(true));
         let hello = RunnerMessage::Hello {
             protocol_version: PROTOCOL_VERSION,
             runner_version: crate::version().into(),
@@ -79,6 +88,9 @@ impl Daemon {
                 checkpoints: Some(true),
                 merge_strategies: Some(true),
                 run_evidence: Some(true),
+                interactive_prompts: Some(true),
+                run_steer: run_steer.then_some(true),
+                executor_features: Some(features),
             },
             active_runs: self.progress(),
         };
@@ -131,6 +143,8 @@ impl Daemon {
             None,
         );
         self.approvals.set_supported(approval_enabled);
+        self.approvals
+            .set_interactive(welcome.interactive_prompts == Some(true));
         let mut sent_approvals = HashSet::new();
         let mut deliveries = Deliveries::new();
         for id in welcome.cleanup_run_ids {
@@ -182,9 +196,9 @@ impl Daemon {
                     match frame.context("runner socket closed")?? {
                         Message::Text(text) => {
                             match serde_json::from_str(&text)? {
-                                ServerMessage::ApprovalDecision { run_id, request_id, decision } => {
+                                ServerMessage::ApprovalDecision { run_id, request_id, decision, note, answers } => {
                                     if approval_enabled && sent_approvals.contains(&request_id)
-                                        && self.approvals.decide(&run_id, &request_id, decision)
+                                        && self.approvals.decide(&run_id, &request_id, crate::wire::ApprovalReply { decision, note, answers })
                                     {
                                         sent_approvals.remove(&request_id);
                                     }
@@ -202,6 +216,25 @@ impl Daemon {
                 }
             }
         }
+    }
+
+    async fn accept_input(
+        &mut self,
+        socket: &mut Socket,
+        run_id: String,
+        input_id: String,
+        input: RunInput,
+    ) -> Result<()> {
+        if let Some(worker) = self
+            .runs
+            .get_mut(&run_id)
+            .and_then(|run| run.worker.as_mut())
+            && !worker.cancel.is_cancelled()
+            && worker.inputs.accept(input_id.clone(), input)
+        {
+            send(socket, RunnerMessage::InputReceived { run_id, input_id }).await?;
+        }
+        Ok(())
     }
 
     async fn flush_approvals(&self, socket: &mut Socket, sent: &mut HashSet<String>) -> Result<()> {
@@ -250,6 +283,22 @@ impl Daemon {
                         ..Delivery::default()
                     },
                 );
+            }
+            ServerMessage::Steer {
+                run_id,
+                steer_id,
+                message,
+            } => {
+                self.accept_input(socket, run_id, steer_id, RunInput::Steer(message))
+                    .await?;
+            }
+            ServerMessage::Queue {
+                run_id,
+                queue_id,
+                message,
+            } => {
+                self.accept_input(socket, run_id, queue_id, RunInput::Queue(message))
+                    .await?;
             }
             ServerMessage::Cancel { run_id } if valid_id(&run_id) => {
                 self.cancel(&run_id).await?;

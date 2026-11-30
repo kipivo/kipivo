@@ -17,7 +17,9 @@ export function pushDestination(data: unknown) {
     const approval = approvalPushData.safeParse(data);
     if (!approval.success) return;
     const { workspaceId, botId, approvalId } = approval.data;
-    return { pathname: "/bots/[botId]" as const, params: { workspaceId, botId, approvalId } };
+    return botId
+      ? { pathname: "/bots/[botId]" as const, params: { workspaceId, botId, approvalId } }
+      : { pathname: "/approvals/[approvalId]" as const, params: { workspaceId, approvalId } };
   }
   const run = runPushData.safeParse(data);
   if (run.success) {

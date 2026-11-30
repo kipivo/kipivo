@@ -1,9 +1,18 @@
 import { actionErrorMessage } from "@kipivo/i18n/errors";
-import { executorName, modelName, prompt } from "@kipivo/protocol";
+import {
+  availableRunFlows,
+  executorName,
+  modelName,
+  prompt,
+  type RunFlowMode,
+} from "@kipivo/protocol";
 import { useLocale } from "@kipivo/i18n";
+import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import { StyleSheet, TextInput, View } from "react-native";
 import { AttachmentList, AttachmentPicker, useAttachments } from "../attachments";
+import { RunFlowChoices, useRunFlowPreference } from "../run-flow";
+import { useSession } from "../session";
 import { useTheme } from "../theme";
 import { Action, Body, Field, useCopy } from "../ui";
 
@@ -14,12 +23,16 @@ export type OutboxMessage = {
   fileIds: string[];
   executor?: string;
   model?: string;
+  flowMode?: RunFlowMode;
   error?: { cause: unknown };
 };
 
 export function BotComposer({
   botName,
   canDispatch,
+  projectId,
+  preferredRunnerId,
+  sandbox,
   defaultExecutor,
   defaultModel,
   cloud,
@@ -27,17 +40,41 @@ export function BotComposer({
 }: {
   botName: string;
   canDispatch: boolean;
+  projectId: string | null;
+  preferredRunnerId: string | null;
+  sandbox: boolean;
   defaultExecutor: string;
   defaultModel: string | null;
   cloud: boolean;
   send: (message: Omit<OutboxMessage, "id" | "error">) => void;
 }) {
   const t = useCopy();
+  const { client, workspaceId } = useSession();
   const theme = useTheme();
   const [draft, setDraft] = useState("");
   const [overrideOpen, setOverrideOpen] = useState(false);
   const [executor, setExecutor] = useState("");
   const [model, setModel] = useState("");
+  const bindings = useQuery({
+    ...client.queries.bindings(workspaceId, projectId ?? workspaceId),
+    enabled: !!projectId && !cloud,
+  });
+  const runners = useQuery({
+    ...client.queries.runners(workspaceId),
+    enabled: !!projectId && !cloud,
+  });
+  const bound = new Set(bindings.data?.map(({ runnerId }) => runnerId));
+  const caps = (runners.data ?? [])
+    .filter(
+      (runner) =>
+        runner.online &&
+        bound.has(runner.id) &&
+        runner.kind === (sandbox ? "sandbox" : "local") &&
+        (!preferredRunnerId || runner.id === preferredRunnerId),
+    )
+    .map((runner) => runner.capabilities);
+  const modes = availableRunFlows(caps, executor.trim() || defaultExecutor);
+  const flow = useRunFlowPreference(modes);
   const attachments = useAttachments();
   const disabled = !draft.trim() || attachments.busy;
   const dispatchLabel = cloud ? "bot.sendAndAllowCloudRun" : "bot.sendAndRun";
@@ -53,6 +90,7 @@ export function BotComposer({
       ...(dispatch && {
         executor: executorName.safeParse(executor).data,
         model: modelName.safeParse(model).data,
+        ...(!cloud && flow.value !== "run" && { flowMode: flow.value }),
       }),
     });
     attachments.clear();
@@ -102,6 +140,7 @@ export function BotComposer({
             />
           </>
         )}
+        {canDispatch && !cloud && <RunFlowChoices modes={modes} {...flow} />}
         <View style={styles.actions}>
           {canDispatch && (
             <Action

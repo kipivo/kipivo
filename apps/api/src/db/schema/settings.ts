@@ -1,4 +1,4 @@
-import { approvalMode, thinkingLevel } from "@kipivo/protocol";
+import { approvalMode, credentialProvider, thinkingLevel } from "@kipivo/protocol";
 import { sql } from "drizzle-orm";
 import { bigint, check, index, integer, pgEnum, pgTable, text, uuid } from "drizzle-orm/pg-core";
 import { user } from "./auth";
@@ -7,7 +7,7 @@ import { id, time } from "./columns";
 import { workspaces } from "./inventory";
 import { runs } from "./runs";
 
-export const providerType = pgEnum("provider_credential_kind", ["openai", "openai_compatible"]);
+export const providerType = pgEnum("provider_credential_kind", credentialProvider.enum);
 export const defaultApproval = pgEnum("settings_approval_mode", approvalMode.enum);
 export const defaultThinking = pgEnum("settings_thinking_level", thinkingLevel.enum);
 export const providerCredentials = pgTable(

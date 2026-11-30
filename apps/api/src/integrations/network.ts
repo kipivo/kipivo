@@ -11,6 +11,7 @@ const requestLimit = 128 * 1024;
 const permittedHeaders = new Set([
   "accept",
   "api-key",
+  "anthropic-version",
   "authorization",
   "content-type",
   "last-event-id",

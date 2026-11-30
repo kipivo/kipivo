@@ -7,6 +7,7 @@ import { artifacts, events, runs, runReviewComments, tasks } from "../db/schema"
 import type { NotifyRoutineReport } from "../routines/routine-report";
 import { actOnRun, createRun, runDto } from "../runs";
 import { requestCheckpointRestore } from "../runners/checkpoint-restores";
+import { submitRunInput } from "../runners/run-inputs";
 import { validateAttachments } from "../storage/attachments";
 import type { ProtectedApi } from "./implementers";
 
@@ -73,13 +74,23 @@ export function runRoutes(
       }),
       get: protectedApi.runs.get.handler(async ({ context, input }) => {
         const { run, task } = await ownedRun(db, context.userId, input.runId);
-        return { ...runDto(run), fileIds: task.fileIds };
+        return { ...runDto(run), projectId: task.projectId, fileIds: task.fileIds };
       }),
       create: protectedApi.runs.create.handler(async ({ context, input }) => {
         const { run, workspaceId, projectId } = await createRun(db, context.userId, input);
         await realtime.changed(workspaceId, run.id);
         await gateway.wakeProject(projectId, run.executor);
         return runDto(run);
+      }),
+      steer: protectedApi.runs.steer.handler(async ({ context, input }) => {
+        const { inputId, runnerId } = await submitRunInput(db, context.userId, "steer", input);
+        await gateway.wake(runnerId);
+        return { inputId };
+      }),
+      queueFollowUp: protectedApi.runs.queueFollowUp.handler(async ({ context, input }) => {
+        const { inputId, runnerId } = await submitRunInput(db, context.userId, "queue", input);
+        await gateway.wake(runnerId);
+        return { inputId };
       }),
       cancel: protectedApi.runs.cancel.handler(({ context, input }) =>
         runAction(context.userId, input.runId, { type: "cancel" }),

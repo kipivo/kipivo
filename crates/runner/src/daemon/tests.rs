@@ -204,6 +204,7 @@ async fn approval_requests_replay_after_reconnect_and_reject_on_downgrade() -> R
             value: "git status".into(),
         },
         description: None,
+        details: Default::default(),
     };
 
     let (mut socket, session) = approval_session(daemon, true).await?;
@@ -234,7 +235,7 @@ async fn approval_requests_replay_after_reconnect_and_reject_on_downgrade() -> R
     )
     .await?;
     assert_eq!(
-        tokio::time::timeout(IO_TIMEOUT, other).await??,
+        tokio::time::timeout(IO_TIMEOUT, other).await??.decision,
         ApprovalDecision::Reject
     );
     assert!(!first.is_finished());
@@ -245,7 +246,7 @@ async fn approval_requests_replay_after_reconnect_and_reject_on_downgrade() -> R
     assert_eq!(runner_message(&mut socket).await?, initial);
     server_message(&mut socket, decision(REVIEWED)).await?;
     assert_eq!(
-        tokio::time::timeout(IO_TIMEOUT, first).await??,
+        tokio::time::timeout(IO_TIMEOUT, first).await??.decision,
         ApprovalDecision::Approve
     );
     server_message(&mut socket, decision(REVIEWED)).await?;
@@ -260,10 +261,13 @@ async fn approval_requests_replay_after_reconnect_and_reject_on_downgrade() -> R
 
     let (mut socket, session) = approval_session(daemon, false).await?;
     assert_eq!(
-        tokio::time::timeout(IO_TIMEOUT, second).await??,
+        tokio::time::timeout(IO_TIMEOUT, second).await??.decision,
         ApprovalDecision::Reject
     );
-    assert_eq!(port.decide(request()).await, ApprovalDecision::Reject);
+    assert_eq!(
+        port.decide(request()).await.decision,
+        ApprovalDecision::Reject
+    );
     server_message(&mut socket, json!({"type":"ping"})).await?;
     assert_eq!(runner_message(&mut socket).await?, json!({"type":"pong"}));
     socket.close(None).await?;

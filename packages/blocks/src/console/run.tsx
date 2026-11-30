@@ -1,3 +1,5 @@
+import { ApprovalCard } from "../bots/bot-approval-card";
+import { RunControls } from "./run-controls";
 import { keys, useRealtime } from "@kipivo/client/react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { AgentTimeline } from "../timeline/agent-timeline";
@@ -129,6 +131,7 @@ function RunDetail({
   const cache = useQueryClient();
   const run = useQuery(client.queries.run(workspaceId, runId));
   const events = useQuery(client.queries.events(workspaceId, runId));
+  const approvals = useQuery(client.queries.runApprovals(workspaceId, runId));
   const artifacts = useQuery(client.queries.artifacts(workspaceId, runId));
   const reviewComments = useQuery({
     ...client.queries.reviewComments(workspaceId, runId),
@@ -142,21 +145,29 @@ function RunDetail({
     return <Notice retry={refresh}>Could not load run details.</Notice>;
   return (
     <div className="grid items-start gap-5 lg:grid-cols-[minmax(0,0.9fr)_minmax(0,1.2fr)]">
-      <AgentTimeline
-        run={run.data}
-        events={events.data}
-        rawLog={artifacts.data?.find(({ kind }) => kind === "raw_log")}
-        files={client.files}
-        onCancel={async (input) => {
-          await client.rpc.runs.cancel(input);
-          refresh();
-        }}
-        onRetry={async (input) => {
-          await client.rpc.runs.retry(input);
-          showLatest();
-          refresh();
-        }}
-      />
+      <div className="grid min-w-0 content-start gap-3">
+        {approvals.data
+          ?.filter((approval) => approval.kind !== "merge_diff" && approval.status === "pending")
+          .map((approval) => (
+            <ApprovalCard key={approval.id} approval={approval} />
+          ))}
+        <RunControls workspaceId={workspaceId} run={run.data} />
+        <AgentTimeline
+          run={run.data}
+          events={events.data}
+          rawLog={artifacts.data?.find(({ kind }) => kind === "raw_log")}
+          files={client.files}
+          onCancel={async (input) => {
+            await client.rpc.runs.cancel(input);
+            refresh();
+          }}
+          onRetry={async (input) => {
+            await client.rpc.runs.retry(input);
+            showLatest();
+            refresh();
+          }}
+        />
+      </div>
       <DiffReviewPane
         run={run.data}
         artifacts={artifacts.data}

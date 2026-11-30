@@ -15,6 +15,7 @@ import { useSession } from "../session";
 import { useTheme } from "../theme";
 import { Action, Badge, Body, Field, LoadError, Pending, useCopy } from "../ui";
 
+import { AnswerApproval, ApprovalEvidence } from "./approval-interaction";
 import { approvalDecision, type Approval, type ApprovalChoice, type Decision } from "./decision";
 const SandboxRoom = lazy(() => import("./sandbox-room"));
 const kindLabels = {
@@ -22,6 +23,8 @@ const kindLabels = {
   shell_command: "approval.kind.shell_command",
   external_action: "approval.kind.external_action",
   human_takeover: "approval.kind.human_takeover",
+  agent_question: "approval.kind.agent_question",
+  plan_review: "approval.kind.plan_review",
 } as const satisfies Record<Approval["kind"], MessageKey>;
 const statusTone = {
   pending: "warning",
@@ -37,7 +40,7 @@ export function BotApprovalCard({
   hideRunLink,
   inlineComments,
 }: {
-  botId: string;
+  botId?: string;
   approvalId: string;
   focused?: boolean;
   hideRunLink?: boolean;
@@ -57,7 +60,10 @@ export function BotApprovalCard({
       <LoadError retry={approval.refetch} />
     );
   }
-  if (approval.data.botId !== botId || approval.data.workspaceId !== workspaceId) {
+  if (
+    (botId !== undefined && approval.data.botId !== botId) ||
+    approval.data.workspaceId !== workspaceId
+  ) {
     return <Body tone="muted">{t("approval.unavailable")}</Body>;
   }
   return (
@@ -131,6 +137,7 @@ function ApprovalCard({
   } = approval.payload;
   const { runId } = approval;
   const merge = approval.kind === "merge_diff";
+  const answer = approval.kind === "agent_question" || approval.kind === "plan_review";
   const takeover = approval.kind === "human_takeover";
   const pending = approval.status === "pending";
   const artifacts = useQuery({
@@ -179,6 +186,7 @@ function ApprovalCard({
       <Body tone="muted">
         {t(`approval.target.${target.kind}`)} · {target.value}
       </Body>
+      <ApprovalEvidence approval={approval} />
       {!!headSha && (
         <Body tone="muted">
           {t("review.head")} · {headSha.slice(0, 12)}
@@ -207,16 +215,26 @@ function ApprovalCard({
       {pending && !takeover && (
         <View style={[styles.controls, { borderColor: theme.line }]}>
           {truncated && confirming !== "reject" && <Body>{t("review.truncatedBody")}</Body>}
-          {confirming ? (
+          {answer ? (
+            <AnswerApproval
+              approval={approval}
+              busy={busy}
+              submit={(input) => {
+                if (!busy) decision.mutate(input);
+              }}
+            />
+          ) : confirming ? (
             <>
               {confirming === "reject" ? (
-                <Field
-                  label={t("approval.feedback")}
-                  maxLength={32_000}
-                  multiline
-                  value={feedback}
-                  onChangeText={setFeedback}
-                />
+                (merge || approval.payload.acceptsNote) && (
+                  <Field
+                    label={t(merge ? "approval.feedback" : "approval.note")}
+                    maxLength={merge ? 32_000 : 4096}
+                    multiline
+                    value={feedback}
+                    onChangeText={setFeedback}
+                  />
+                )
               ) : confirming === "allow" ? (
                 <Body>{t("approval.allowHint")}</Body>
               ) : null}

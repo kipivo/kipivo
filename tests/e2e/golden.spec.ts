@@ -559,3 +559,36 @@ test("changes console appearance and language without reloading", async ({ page 
   await page.getByRole("link", { name: "Kipivo", exact: true }).click();
   await expect(page.getByRole("heading", { name: "工作区", exact: true })).toBeVisible();
 });
+
+test("waits for an approved plan before editing and accepts only supported run input", async ({
+  page,
+}) => {
+  await login(page);
+  await page.getByRole("link", { name: "golden-repo main" }).click();
+  await page.getByRole("combobox", { name: "Execution flow" }).click();
+  await page.getByRole("option", { name: "Wait for Go" }).click();
+  await page.getByLabel("Task prompt").fill("Review a plan before recording the result");
+  await page.getByRole("button", { name: "Dispatch task" }).click();
+  const plan = page.getByRole("article", { name: "Plan review" });
+  await expect(plan.getByRole("heading", { name: "Proposed plan" })).toBeVisible();
+  await expect(page.getByText("Write result", { exact: true })).toHaveCount(0);
+  await page
+    .getByRole("textbox", { name: "Message to the running Agent" })
+    .fill("Include the test");
+  await page.getByRole("button", { name: "Steer now" }).click();
+  await expect(page.getByText("Steer message submitted", { exact: true })).toBeVisible();
+  await page
+    .getByRole("textbox", { name: "Message to the running Agent" })
+    .fill("Finish with docs");
+  await page.getByRole("button", { name: "Queue next turn" }).click();
+  await expect(page.getByText("Follow-up queued", { exact: true })).toBeVisible();
+  await plan.getByRole("textbox", { name: "Note (optional)" }).fill("Add the newest requirements");
+  await plan.getByRole("button", { name: "Send back with note" }).click();
+  await expect(plan.getByRole("heading", { name: "Revised plan" })).toBeVisible();
+  await expect(plan.getByText("Add the newest requirements", { exact: true })).toBeVisible();
+  await expect(page.getByText("Write result", { exact: true })).toHaveCount(0);
+  await writeFile(gate, "");
+  await plan.getByRole("button", { name: "Approve and start" }).click();
+  await awaitReview(page);
+  await expect(page.getByRole("button", { name: "Steer now" })).toHaveCount(0);
+});

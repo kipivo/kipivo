@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { fileIds } from "./files";
 import { takeoverReason } from "./sandbox";
-import { executorName, id, label, modelName, prompt, runStatus, sha } from "./run";
+import { executorName, id, label, modelName, prompt, runInputText, runStatus, sha } from "./run";
 
 export const botRuntimeMode = z.enum(["runner_executor", "cloud_pi"]);
 export const approvalMode = z.enum(["ask", "auto", "never"]);
@@ -72,6 +72,8 @@ export const approvalKind = z.enum([
   "shell_command",
   "external_action",
   "human_takeover",
+  "agent_question",
+  "plan_review",
 ]);
 export const approvalStatus = z.enum(["pending", "approved", "rejected", "expired"]);
 export const approvalEffect = z.enum(["allow", "block"]);
@@ -84,6 +86,46 @@ export const approvalTarget = z.strictObject({
     .max(4_096)
     .refine((value) => !value.includes("\0")),
 });
+export const approvalContext = z.strictObject({
+  lastUserPrompt: runInputText.optional(),
+  agentExcerpt: runInputText.optional(),
+});
+const optionId = z.string().regex(/^[A-Za-z0-9_-]{1,80}$/);
+export const approvalQuestions = z
+  .array(
+    z.strictObject({
+      id: optionId,
+      prompt: runInputText,
+      options: z
+        .array(
+          z.strictObject({
+            id: optionId,
+            label,
+            description: runInputText.optional(),
+            preview: runInputText.optional(),
+          }),
+        )
+        .max(16)
+        .refine((items) => new Set(items.map(({ id }) => id)).size === items.length),
+      multiSelect: z.boolean().optional(),
+      allowCustom: z.boolean().optional(),
+    }),
+  )
+  .min(1)
+  .max(8)
+  .refine((items) => new Set(items.map(({ id }) => id)).size === items.length);
+export const approvalAnswers = z
+  .record(optionId, z.union([z.array(optionId).min(1).max(16), runInputText]))
+  .refine((answers) => Object.keys(answers).length > 0 && Object.keys(answers).length <= 8);
+export const approvalPreview = z
+  .string()
+  .max(12_000)
+  .refine((text) => !text.includes("\0"));
+export const approvalPlan = z
+  .string()
+  .min(1)
+  .max(16_000)
+  .refine((text) => !text.includes("\0"));
 export const approvalPayload = z.strictObject({
   target: approvalTarget,
   headSha: sha.optional(),
@@ -91,11 +133,17 @@ export const approvalPayload = z.strictObject({
   requiresTruncationConfirmation: z.boolean().optional(),
   takeoverReason: takeoverReason.optional(),
   computerId: id.optional(),
+  context: approvalContext.optional(),
+  patchPreview: approvalPreview.optional(),
+  patchTruncated: z.boolean().optional(),
+  questions: approvalQuestions.optional(),
+  planMarkdown: approvalPlan.optional(),
+  acceptsNote: z.boolean().optional(),
 });
 export const approval = z.strictObject({
   id,
   workspaceId: id,
-  botId: id,
+  botId: id.nullable(),
   runId: id.nullable(),
   kind: approvalKind,
   payload: approvalPayload,
@@ -103,6 +151,8 @@ export const approval = z.strictObject({
   expiresAt: z.iso.datetime().nullable(),
   decidedBy: id.nullable(),
   decidedAt: z.iso.datetime().nullable(),
+  note: runInputText.nullable().optional(),
+  answers: approvalAnswers.nullable().optional(),
 });
 export const approvalRule = z.strictObject({
   id,

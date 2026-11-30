@@ -133,6 +133,12 @@ function useSessionState() {
         sidebarTopInset: titlebarHeight,
         account: session.account,
         copyText: (text) => navigator.clipboard.writeText(text),
+        openLocalPath: session.canBindLocalRepository
+          ? async ({ projectId, runId, branch }) => {
+              const { invoke } = await import("@tauri-apps/api/core");
+              await invoke("desktop_open_worktree", { projectId, runId, branch });
+            }
+          : undefined,
         bindLocalRepository: session.canBindLocalRepository
           ? async (workspaceId, title) => {
               const { invoke } = await import("@tauri-apps/api/core");

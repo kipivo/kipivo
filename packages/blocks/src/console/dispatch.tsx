@@ -1,3 +1,4 @@
+import { availableRunFlows } from "@kipivo/protocol";
 import { keys } from "@kipivo/client/react";
 import { useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
@@ -31,15 +32,16 @@ export function Dispatch({
           .filter((binding) => binding.projectId === project.id)
           .map((binding) => binding.runnerId),
       );
-      const names = new Set(
-        inventory.runners
-          .filter((runner) => runner.online && bound.has(runner.id))
-          .flatMap((runner) => runner.capabilities?.executors ?? []),
-      );
+      const capabilities = inventory.runners
+        .filter((runner) => runner.online && runner.kind === "local" && bound.has(runner.id))
+        .map((runner) => runner.capabilities);
+      const names = new Set(capabilities.flatMap((caps) => caps?.executors ?? []));
       return {
         id: project.id,
         name: project.name,
-        executors: [...names].sort().map((name) => ({ name })),
+        executors: [...names]
+          .sort()
+          .map((name) => ({ name, flowModes: availableRunFlows(capabilities, name) })),
       };
     });
   // Retain the created task if the run request fails, so submitting again does not duplicate it.
@@ -49,7 +51,14 @@ export function Dispatch({
     attachmentKey: string;
     taskId: string;
   }>();
-  async function dispatch({ projectId, executor, model, prompt, fileIds }: DispatchInput) {
+  async function dispatch({
+    projectId,
+    executor,
+    model,
+    flowMode,
+    prompt,
+    fileIds,
+  }: DispatchInput) {
     const attachmentKey = fileIds?.join(",") ?? "";
     let taskId =
       draft?.projectId === projectId &&
@@ -66,7 +75,7 @@ export function Dispatch({
       setDraft({ projectId, prompt, attachmentKey, taskId });
       void cache.invalidateQueries({ queryKey: keys.tasks(workspaceId, projectId) });
     }
-    await client.rpc.runs.create({ taskId, executor, model });
+    await client.rpc.runs.create({ taskId, executor, model, flowMode });
     setDraft(undefined);
     void cache.invalidateQueries({ queryKey: keys.runs(workspaceId, taskId) });
     await navigate(consolePaths.task(workspaceId, projectId, taskId));

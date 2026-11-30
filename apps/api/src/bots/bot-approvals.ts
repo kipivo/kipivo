@@ -1,7 +1,8 @@
-import type { RpcInput } from "@kipivo/protocol";
+import { isDeepStrictEqual } from "node:util";
+import type { RpcInput, RunnerMessage } from "@kipivo/protocol";
 import { ORPCError } from "@orpc/server";
 import { and, desc, eq, lte, sql } from "drizzle-orm";
-import { runInWorkspace } from "../access";
+import { ownedRun, runInWorkspace } from "../access";
 import {
   lockApprovalPolicy,
   matchApprovalRule,
@@ -42,10 +43,11 @@ async function policy(
   await lockApprovalPolicy(tx, workspaceId);
   const rule = await matchApprovalRule(tx, workspaceId, target);
   if (rule === "block") return "rejected";
+  if (!run.botId) return rule === "allow" ? "approved" : "pending";
   const [bot] = await tx
     .select({ mode: bots.approvalMode })
     .from(bots)
-    .where(and(eq(bots.id, run.botId!), eq(bots.workspaceId, workspaceId)));
+    .where(and(eq(bots.id, run.botId), eq(bots.workspaceId, workspaceId)));
   if (!bot) return "rejected";
   if (rule === "allow" || bot.mode === "never") return "approved";
   // Auto currently has no configured evaluator and follows ask.
@@ -58,7 +60,6 @@ async function createApproval(
   values: Pick<Approval, "kind" | "payload" | "status"> &
     Pick<typeof approvals.$inferInsert, "requestId">,
 ) {
-  if (!run.botId) throw new Error("Approval requires a Bot run");
   const now = new Date();
   const pending = values.status === "pending";
   const [approval] = await tx
@@ -75,15 +76,16 @@ async function createApproval(
     })
     .returning();
   if (!approval) throw new Error("Approval creation did not return a row");
-  await addBotMessage(tx, {
-    botId: run.botId,
-    runId: run.id,
-    projectId,
-    approvalId: approval.id,
-    role: "system",
-    kind: "approval_card",
-    content: "",
-  });
+  if (run.botId)
+    await addBotMessage(tx, {
+      botId: run.botId,
+      runId: run.id,
+      projectId,
+      approvalId: approval.id,
+      role: "system",
+      kind: "approval_card",
+      content: "",
+    });
   if (pending) await queueChannelApproval(tx, approval);
   return approval;
 }
@@ -124,14 +126,21 @@ export async function openMergeApproval(tx: Tx, context: ApprovalContext, isRetr
 export async function recordApprovalRequest(
   tx: Tx,
   context: ApprovalContext,
-  request: {
-    request_id: string;
-    kind: "shell_command" | "external_action";
-    target: Approval["payload"]["target"];
-    description?: string;
-  },
+  request: Extract<RunnerMessage, { type: "run.approval_request" }>,
+  interactive = false,
 ) {
   const target = normalizeTarget(request.target);
+  const payload: Approval["payload"] = {
+    target,
+    ...(request.description !== undefined && { description: request.description }),
+    ...(request.context !== undefined && { context: request.context }),
+    ...(request.patch_preview !== undefined && { patchPreview: request.patch_preview }),
+    ...(request.patch_truncated !== undefined && { patchTruncated: request.patch_truncated }),
+    ...(request.patch_truncated && { requiresTruncationConfirmation: true }),
+    ...(request.questions && { questions: request.questions }),
+    ...(request.plan_markdown && { planMarkdown: request.plan_markdown }),
+    ...(interactive && { acceptsNote: true }),
+  };
   const [previous] = await tx
     .select()
     .from(approvals)
@@ -140,7 +149,8 @@ export async function recordApprovalRequest(
     if (
       previous.kind !== request.kind ||
       previous.payload.target.kind !== target.kind ||
-      previous.payload.target.value !== target.value
+      previous.payload.target.value !== target.value ||
+      (interactive && !isDeepStrictEqual(previous.payload, payload))
     ) {
       return { decision: "reject" } as const;
     }
@@ -151,14 +161,22 @@ export async function recordApprovalRequest(
     if (previous.status === "pending") return {};
     await lockApprovalPolicy(tx, context.workspaceId);
     const blocked = (await matchApprovalRule(tx, context.workspaceId, target)) === "block";
-    return { decision: previous.status === "approved" && !blocked ? "approve" : "reject" } as const;
+    return {
+      decision:
+        previous.status === "approved" && (!blocked || requiresAnswer(previous))
+          ? "approve"
+          : "reject",
+      note: previous.note ?? undefined,
+      answers: previous.answers ?? undefined,
+    } as const;
   }
-  const status = await policy(tx, context, target);
+  const policyStatus = requiresAnswer(request) ? "pending" : await policy(tx, context, target);
+  const status = request.patch_truncated && policyStatus === "approved" ? "pending" : policyStatus;
   const approval = await createApproval(tx, context, {
     requestId: request.request_id,
     kind: request.kind,
     status,
-    payload: { target, description: request.description?.replaceAll("\0", "") },
+    payload,
   });
   const decision: ApprovalDecision | undefined =
     status === "pending" ? undefined : status === "approved" ? "approve" : "reject";
@@ -194,6 +212,67 @@ export async function listApprovals(db: Db, userId: string, botId: string) {
   return rows.map(approvalDto);
 }
 
+export async function listRunApprovals(db: Db, userId: string, runId: string) {
+  await ownedRun(db, userId, runId);
+  const rows = await db
+    .select()
+    .from(approvals)
+    .where(eq(approvals.runId, runId))
+    .orderBy(desc(approvals.id));
+  return rows.map(approvalDto);
+}
+
+export function requiresAnswer({ kind }: Pick<Approval, "kind">) {
+  return kind === "agent_question" || kind === "plan_review";
+}
+
+function validateInteraction(
+  approval: Approval,
+  input: RpcInput["approvals"]["decide"],
+  allow: boolean,
+) {
+  if (input.addAllow && requiresAnswer(approval)) throw new ORPCError("BAD_REQUEST");
+  if (
+    input.note &&
+    (approval.kind === "agent_question" ||
+      (approval.kind !== "plan_review" &&
+        (allow || !approval.requestId || !approval.payload.acceptsNote)))
+  )
+    throw new ORPCError("BAD_REQUEST");
+  if (approval.kind === "plan_review" && !allow && !input.note) throw new ORPCError("BAD_REQUEST");
+  if (
+    allow &&
+    approval.requestId &&
+    approval.payload.requiresTruncationConfirmation &&
+    !input.confirmTruncated
+  )
+    throw new ORPCError("TRUNCATED_DIFF_UNCONFIRMED", {
+      status: 409,
+      data: { code: "truncated_diff_unconfirmed" },
+    });
+  const questions = approval.payload.questions;
+  if (!allow || approval.kind !== "agent_question" || !questions) {
+    if (input.answers) throw new ORPCError("BAD_REQUEST");
+    return;
+  }
+  if (!input.answers || Object.keys(input.answers).length !== questions.length)
+    throw new ORPCError("BAD_REQUEST");
+  for (const question of questions) {
+    const answer = Object.hasOwn(input.answers, question.id)
+      ? input.answers[question.id]
+      : undefined;
+    if (
+      !answer ||
+      (typeof answer === "string" && question.allowCustom === false) ||
+      (Array.isArray(answer) &&
+        (new Set(answer).size !== answer.length ||
+          (!question.multiSelect && answer.length !== 1) ||
+          answer.some((option) => !question.options.some(({ id }) => option === id))))
+    )
+      throw new ORPCError("BAD_REQUEST");
+  }
+}
+
 type Action = {
   approval: Approval;
   run?: Run;
@@ -209,10 +288,17 @@ async function writeDecision(
   approval: Approval,
   status: Approval["status"],
   userId?: string,
+  detail?: Pick<RpcInput["approvals"]["decide"], "note" | "answers">,
 ) {
   const [updated] = await tx
     .update(approvals)
-    .set({ status, decidedBy: userId ?? null, decidedAt: new Date() })
+    .set({
+      status,
+      decidedBy: userId ?? null,
+      decidedAt: new Date(),
+      note: detail?.note ?? null,
+      answers: detail?.answers ? sql`${JSON.stringify(detail.answers)}::text::jsonb` : null,
+    })
     .where(and(eq(approvals.id, approval.id), eq(approvals.status, "pending")))
     .returning();
   if (updated) await queueChannelApproval(tx, updated);
@@ -227,15 +313,16 @@ async function expireApproval(tx: Tx, approval: Approval, run?: Run, projectId?:
     approval.kind === "merge_diff" && run?.status === "awaiting_review"
       ? await transitionRun(tx, run.id, "awaiting_review", "rejected")
       : undefined;
-  await addBotMessage(tx, {
-    botId: approval.botId,
-    runId: approval.runId,
-    projectId,
-    approvalId: approval.id,
-    role: "system",
-    kind: "text",
-    content: "Approval expired.",
-  });
+  if (approval.botId)
+    await addBotMessage(tx, {
+      botId: approval.botId,
+      runId: approval.runId,
+      projectId,
+      approvalId: approval.id,
+      role: "system",
+      kind: "text",
+      content: "Approval expired.",
+    });
   const routineReport = rejected
     ? await routineReportNotice(tx, rejected, approval.workspaceId)
     : undefined;
@@ -252,7 +339,9 @@ export async function decideApproval(
     await options?.beforeDecision?.(tx);
     const found = await ownedApproval(tx, userId, input.approvalId);
     // Follow the same order as runner messages and expiry: run, then approval, then policy.
-    const row = found.runId ? await runInWorkspace(tx, found.workspaceId, found.runId) : undefined;
+    const row = found.runId
+      ? await runInWorkspace(tx, found.workspaceId, found.runId, true)
+      : undefined;
     const run = row?.run;
     let projectId = row?.project.id;
     const [approval] = await tx
@@ -271,7 +360,9 @@ export async function decideApproval(
     }
     let allow =
       input.decision === "approve" &&
-      (await matchApprovalRule(tx, approval.workspaceId, approval.payload.target)) !== "block";
+      (requiresAnswer(approval) ||
+        (await matchApprovalRule(tx, approval.workspaceId, approval.payload.target)) !== "block");
+    validateInteraction(approval, input, allow);
     let actedOn = run;
     let next: Run | undefined;
     let routineReport: RoutineReportNotice | undefined;
@@ -318,7 +409,13 @@ export async function decideApproval(
       allow = subagent.approved;
       if (subagent.approved) next = subagent.run;
     }
-    const updated = await writeDecision(tx, approval, allow ? "approved" : "rejected", userId);
+    const updated = await writeDecision(
+      tx,
+      approval,
+      allow ? "approved" : "rejected",
+      userId,
+      input,
+    );
     if (!updated) throw new ORPCError("CONFLICT");
     if (allow && !subagent && approval.kind === "external_action" && !approval.requestId) {
       const dispatched = await applyApprovedCloudDispatch(tx, approval.id, approval.workspaceId);

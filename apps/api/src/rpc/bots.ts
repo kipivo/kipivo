@@ -1,6 +1,12 @@
 import { ownedWorkspace } from "../access";
 import { listApprovalRules, removeApprovalRule, upsertApprovalRule } from "../bots/approval-rules";
-import { approvalDto, decideApproval, getApproval, listApprovals } from "../bots/bot-approvals";
+import {
+  approvalDto,
+  decideApproval,
+  getApproval,
+  listApprovals,
+  listRunApprovals,
+} from "../bots/bot-approvals";
 import {
   botActivity,
   botDto,
@@ -148,6 +154,9 @@ export function botRoutes(
       }),
     },
     approvals: {
+      listRun: protectedApi.approvals.listRun.handler(({ context, input }) =>
+        listRunApprovals(db, context.userId, input.runId),
+      ),
       list: protectedApi.approvals.list.handler(({ context, input }) =>
         listApprovals(db, context.userId, input.botId),
       ),

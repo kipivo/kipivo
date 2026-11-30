@@ -123,6 +123,10 @@ function Routes({ signedIn }: { signedIn: boolean }) {
           <Stack.Screen name="projects/[projectId]" options={{ title: t("mobile.tasks") }} />
           <Stack.Screen name="tasks/[taskId]" options={{ title: t("mobile.runs") }} />
           <Stack.Screen name="runs/[runId]" options={{ title: t("mobile.run") }} />
+          <Stack.Screen
+            name="approvals/[approvalId]"
+            options={{ title: t("activity.pendingApprovals") }}
+          />
           <Stack.Screen name="skills" options={{ title: t("botSettings.skills") }} />
           <Stack.Screen name="connectors" options={{ title: t("mobile.connectors") }} />
           <Stack.Screen name="settings/account" options={{ title: t("mobile.accountSecurity") }} />

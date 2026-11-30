@@ -33,6 +33,7 @@ export const keys = {
   tasks: (ws: string, projectId: string) => [...workspace(ws), "tasks", projectId] as const,
   runs: (ws: string, taskId: string) => [...workspace(ws), "runs", taskId] as const,
   run,
+  runApprovals: (ws: string, runId: string) => [...run(ws, runId), "approvals"] as const,
   detail: (ws: string, runId: string) => [...run(ws, runId), "detail"] as const,
   reviewComments: (ws: string, runId: string) => [...run(ws, runId), "reviewComments"] as const,
   artifacts: (ws: string, runId: string) => [...run(ws, runId), "artifacts"] as const,
@@ -70,6 +71,11 @@ export function queries(rpc: KipivoRpc, queryClient: QueryClient) {
       queryOptions({
         queryKey: keys.botApprovals(workspaceId, botId),
         queryFn: ({ signal }) => rpc.approvals.list({ botId }, { signal }),
+      }),
+    runApprovals: (workspaceId: string, runId: string) =>
+      queryOptions({
+        queryKey: keys.runApprovals(workspaceId, runId),
+        queryFn: ({ signal }) => rpc.approvals.listRun({ runId }, { signal }),
       }),
     approval: (workspaceId: string, approvalId: string) =>
       queryOptions({

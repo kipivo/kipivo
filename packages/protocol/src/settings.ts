@@ -17,8 +17,9 @@ const providerRates = z.strictObject({
   inputCentsPerMillion: spendingLimit,
   outputCentsPerMillion: spendingLimit,
 });
+export const credentialProvider = z.enum(["openai", "openai_compatible", "anthropic"]);
 const providerFields = providerRates.extend({
-  provider: z.enum(["openai", "openai_compatible"]),
+  provider: credentialProvider,
   label,
   baseUrl: z.url().max(2048).nullable(),
 });

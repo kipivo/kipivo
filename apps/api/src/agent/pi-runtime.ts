@@ -3,7 +3,8 @@ import { log } from "../observability";
 import { hasReportedUsage, toolLoopGuard, type ModelRates, type UsageReservation } from "./limits";
 import { Agent, type AgentMessage } from "@earendil-works/pi-agent-core";
 import type { Model, UserMessage } from "@earendil-works/pi-ai";
-import { streamSimple } from "@earendil-works/pi-ai/api/openai-completions";
+import { streamSimple as streamOpenAi } from "@earendil-works/pi-ai/api/openai-completions";
+import { streamSimple as streamAnthropic } from "@earendil-works/pi-ai/api/anthropic-messages";
 import { makeTools } from "./pi-tools";
 import {
   BotRuntimeError,
@@ -30,7 +31,7 @@ const budget = {
 };
 
 const zeroCost = { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 };
-type ProviderModel = Model<"openai-completions">;
+type ProviderModel = Model<"openai-completions"> | Model<"anthropic-messages">;
 type ErrorCode = BotRuntimeError["code"];
 
 export function createDefaultBotRuntime(
@@ -69,12 +70,13 @@ type ProviderConfiguration = {
 };
 
 export function providerRuntime(config: ProviderConfiguration): BotRuntime {
+  const anthropic = config.provider === "anthropic";
   const model: ProviderModel = {
     id: config.model,
     name: config.model,
-    api: "openai-completions",
+    api: anthropic ? "anthropic-messages" : "openai-completions",
     provider: config.provider,
-    baseUrl: baseUrl(config.baseUrl),
+    baseUrl: baseUrl(config.baseUrl ?? (anthropic ? "https://api.anthropic.com" : undefined)),
     input: ["text"],
     reasoning: !!config.thinking && config.thinking !== "off",
     contextWindow: 64_000,
@@ -105,7 +107,8 @@ function createTransport(
   config: ProviderConfiguration,
   signal: AbortSignal,
 ): typeof fetch {
-  const endpoint = new URL(`${model.baseUrl}/chat/completions`);
+  const anthropic = model.api === "anthropic-messages";
+  const endpoint = new URL(`${model.baseUrl}${anthropic ? "/v1/messages" : "/chat/completions"}`);
   async function transport(
     request: Parameters<typeof fetch>[0],
     init?: Parameters<typeof fetch>[1],
@@ -115,7 +118,13 @@ function createTransport(
     const headers = new Headers(
       init?.headers ?? (request instanceof Request ? request.headers : {}),
     );
-    headers.set("Authorization", `Bearer ${config.apiKey}`);
+    if (anthropic) {
+      headers.delete("authorization");
+      headers.set("x-api-key", config.apiKey);
+      headers.set("anthropic-version", "2023-06-01");
+    } else {
+      headers.set("Authorization", `Bearer ${config.apiKey}`);
+    }
     const response = config.pinned
       ? await integrationFetch(endpoint, signal)(url, { ...init, headers, redirect: "error" })
       : await fetch(request, { ...init, headers, redirect: "error" });
@@ -255,15 +264,18 @@ function startTurn(
         requests++;
         status = undefined;
         hadDelta = false;
-        return streamSimple(model, context, {
+        const streamOptions = {
           ...options,
           apiKey: "kipivo-transport",
           timeoutMs: budget.requestTime,
           maxRetries: 0,
-          cacheRetention: "none",
-          onResponse: (response) => void (status = response.status),
+          cacheRetention: "none" as const,
+          onResponse: (response: { status: number }) => void (status = response.status),
           fetch: transport,
-        });
+        };
+        return model.api === "anthropic-messages"
+          ? streamAnthropic(model, context, streamOptions)
+          : streamOpenAi(model, context, streamOptions);
       },
       async beforeToolCall({ toolCall }) {
         if (signal.aborted || failure) return { block: true, reason: "The turn has ended." };

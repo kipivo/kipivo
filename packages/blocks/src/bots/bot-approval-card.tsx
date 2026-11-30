@@ -4,6 +4,7 @@ import type { RpcInput, RpcOutput } from "@kipivo/protocol";
 import { Badge, Button, Textarea, useToast } from "@kipivo/ui";
 import { useIsMutating, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { lazy, Suspense, useId, useRef, useState } from "react";
+import { AnswerApproval, ApprovalEvidence } from "./approval-interaction";
 import { AiReview } from "../review/ai-review";
 import { useMessages } from "../shared";
 import { useConsole } from "../console";
@@ -43,10 +44,11 @@ export function ApprovalCard({
         client.queries.approval(approval.workspaceId, approval.id).queryKey,
         updated,
       );
-      cache.setQueryData(
-        client.queries.botApprovals(approval.workspaceId, approval.botId).queryKey,
-        (list) => list?.map((item) => (item.id === updated.id ? updated : item)),
-      );
+      if (approval.botId)
+        cache.setQueryData(
+          client.queries.botApprovals(approval.workspaceId, approval.botId).queryKey,
+          (list) => list?.map((item) => (item.id === updated.id ? updated : item)),
+        );
       cache.setQueryData(
         client.queries.botActivity(approval.workspaceId).queryKey,
         (activity) =>
@@ -84,6 +86,7 @@ export function ApprovalCard({
   const runId = approval.runId;
   const takeover = approval.kind === "human_takeover";
   const merge = approval.kind === "merge_diff";
+  const answer = approval.kind === "agent_question" || approval.kind === "plan_review";
   const artifacts = useQuery({
     ...client.queries.artifacts(approval.workspaceId, runId ?? approval.id),
     enabled: merge && approval.status === "pending" && !!runId,
@@ -129,6 +132,7 @@ export function ApprovalCard({
         </span>
         <code className="wrap-anywhere">{target.value}</code>
       </p>
+      <ApprovalEvidence approval={approval} />
       {headSha && (
         <p className="mt-2 text-xs text-muted-foreground">
           {t("review.head")} <code title={headSha}>{headSha.slice(0, 12)}</code>
@@ -183,7 +187,9 @@ export function ApprovalCard({
       )}
       {!takeover && approval.status === "pending" && (
         <div className="mt-3 border-t border-line pt-3">
-          {confirming ? (
+          {answer ? (
+            <AnswerApproval approval={approval} submit={submit} busy={busy} />
+          ) : confirming ? (
             <form
               className="grid gap-3"
               onSubmit={(event) => {
@@ -192,7 +198,12 @@ export function ApprovalCard({
                   confirming === "reject"
                     ? {
                         decision: "reject",
-                        ...(feedback.trim() && { feedback: feedback.trim() }),
+                        ...(feedback.trim() &&
+                          (merge
+                            ? { feedback: feedback.trim() }
+                            : approval.payload.acceptsNote
+                              ? { note: feedback.trim() }
+                              : {})),
                       }
                     : {
                         decision: "approve",
@@ -206,17 +217,19 @@ export function ApprovalCard({
               }}
             >
               {confirming === "reject" ? (
-                <div className="grid gap-1">
-                  <label htmlFor={feedbackId} className="text-sm font-medium">
-                    {t("approval.feedback")}
-                  </label>
-                  <Textarea
-                    id={feedbackId}
-                    maxLength={32_000}
-                    value={feedback}
-                    onChange={(event) => setFeedback(event.target.value)}
-                  />
-                </div>
+                (merge || approval.payload.acceptsNote) && (
+                  <div className="grid gap-1">
+                    <label htmlFor={feedbackId} className="text-sm font-medium">
+                      {t(merge ? "approval.feedback" : "approval.note")}
+                    </label>
+                    <Textarea
+                      id={feedbackId}
+                      maxLength={merge ? 32_000 : 4096}
+                      value={feedback}
+                      onChange={(event) => setFeedback(event.target.value)}
+                    />
+                  </div>
+                )
               ) : (
                 <div className="grid gap-1 text-sm">
                   {confirming === "allow" && <p>{t("approval.allowHint")}</p>}

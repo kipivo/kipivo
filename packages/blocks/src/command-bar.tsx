@@ -1,20 +1,31 @@
 import type { KipivoClient } from "@kipivo/client/react";
 import { FilePicker, useFileSelection } from "./attachments";
 import { actionErrorMessage } from "@kipivo/i18n/errors";
-import { executorName, modelName, prompt as promptSchema } from "@kipivo/protocol";
+import {
+  executorName,
+  modelName,
+  prompt as promptSchema,
+  type RunFlowMode,
+} from "@kipivo/protocol";
 import { Button, Select, Textarea } from "@kipivo/ui";
 import { useId, useState, type FormEvent } from "react";
+import { RunFlowSelect, useRunFlowPreference } from "./run-flow";
 import { Panel, useAction, useMessages } from "./shared";
 
 export interface DispatchProject {
   id: string;
   name: string;
-  executors: readonly { name: string; models?: readonly string[] }[];
+  executors: readonly {
+    name: string;
+    models?: readonly string[];
+    flowModes?: readonly RunFlowMode[];
+  }[];
 }
 export interface DispatchInput {
   projectId: string;
   executor: string;
   model?: string;
+  flowMode?: RunFlowMode;
   prompt: string;
   fileIds?: string[];
 }
@@ -46,6 +57,8 @@ export function CommandBar({
     executors.find((item) => item.name === executor) ??
     (executors.length === 1 ? executors[0] : undefined);
   const models = selected?.models ?? [];
+  const modes = selected?.flowModes ?? ["run"];
+  const flow = useRunFlowPreference(modes);
   const currentModel = model && models.includes(model) ? model : null;
   const parsedPrompt = promptSchema.safeParse(prompt);
 
@@ -61,6 +74,7 @@ export function CommandBar({
           projectId: project.id,
           executor: parsedExecutor.data,
           model: parsedModel?.data,
+          ...(flow.value !== "run" && { flowMode: flow.value }),
           prompt: parsedPrompt.data,
           ...(fileTarget ? { fileIds: attachments.files.map((file) => file.id) } : {}),
         }),
@@ -114,6 +128,7 @@ export function CommandBar({
           disabled={action.pending || !models.length}
           onValueChange={setModel}
         />
+        <RunFlowSelect modes={modes} {...flow} disabled={action.pending} />
       </div>
       <div className="grid gap-1.5">
         <label htmlFor={`${id}-prompt`} className="text-xs font-semibold text-muted-foreground">

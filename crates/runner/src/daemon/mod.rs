@@ -32,6 +32,7 @@ const IO_TIMEOUT: Duration = Duration::from_secs(10);
 struct Worker {
     cancel: CancellationToken,
     result: JoinHandle<Outcome>,
+    inputs: crate::executor::RunInputPort,
 }
 
 struct Run {

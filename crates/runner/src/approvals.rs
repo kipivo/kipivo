@@ -6,18 +6,31 @@ use std::{
 use tokio::sync::{Notify, oneshot};
 use tokio_util::sync::CancellationToken;
 
-use crate::wire::{ApprovalDecision, ApprovalKind, ApprovalTarget, RunnerMessage};
+use crate::wire::{
+    ApprovalContext, ApprovalDecision, ApprovalKind, ApprovalQuestion, ApprovalReply,
+    ApprovalTarget, RunnerMessage,
+};
+
+#[derive(Default)]
+pub(crate) struct ApprovalDetails {
+    pub(crate) context: Option<ApprovalContext>,
+    pub(crate) patch_preview: Option<String>,
+    pub(crate) patch_truncated: Option<bool>,
+    pub(crate) questions: Option<Vec<ApprovalQuestion>>,
+    pub(crate) plan_markdown: Option<String>,
+}
 
 pub(crate) struct PermissionRequest {
     pub(crate) kind: ApprovalKind,
     pub(crate) target: ApprovalTarget,
     pub(crate) description: Option<String>,
+    pub(crate) details: ApprovalDetails,
 }
 
 struct Pending {
     run_id: String,
     request: PermissionRequest,
-    reply: oneshot::Sender<ApprovalDecision>,
+    reply: oneshot::Sender<ApprovalReply>,
     cancel: CancellationToken,
 }
 
@@ -26,6 +39,7 @@ struct PendingRequests {
     // Retain the negotiated capability through a disconnect. Each socket gates sending
     // independently, and a welcome without the capability rejects outstanding requests.
     supported: bool,
+    interactive: bool,
     waiting: BTreeMap<String, Pending>,
 }
 
@@ -41,6 +55,16 @@ impl Approvals {
         pending.supported = supported;
         if !supported {
             pending.waiting.clear();
+        }
+    }
+
+    pub(crate) fn set_interactive(&self, enabled: bool) {
+        let mut pending = self.pending.lock().expect("approval lock");
+        pending.interactive = enabled;
+        if !enabled {
+            pending
+                .waiting
+                .retain(|_, entry| !entry.request.kind.requires_answer());
         }
     }
 
@@ -60,6 +84,20 @@ impl Approvals {
                         kind: entry.request.kind,
                         target: entry.request.target.clone(),
                         description: entry.request.description.clone(),
+                        context: pending
+                            .interactive
+                            .then(|| entry.request.details.context.clone())
+                            .flatten(),
+                        patch_preview: pending
+                            .interactive
+                            .then(|| entry.request.details.patch_preview.clone())
+                            .flatten(),
+                        patch_truncated: pending
+                            .interactive
+                            .then_some(entry.request.details.patch_truncated)
+                            .flatten(),
+                        questions: entry.request.details.questions.clone(),
+                        plan_markdown: entry.request.details.plan_markdown.clone(),
                     },
                 )
             })
@@ -70,7 +108,7 @@ impl Approvals {
         &self,
         run_id: &str,
         request_id: &str,
-        decision: ApprovalDecision,
+        mut decision: ApprovalReply,
     ) -> bool {
         let mut pending = self.pending.lock().expect("approval lock");
         let Some(entry) = pending.waiting.get(request_id) else {
@@ -78,6 +116,10 @@ impl Approvals {
         };
         if entry.run_id != run_id || entry.cancel.is_cancelled() {
             return false;
+        }
+        if !pending.interactive {
+            decision.note = None;
+            decision.answers = None;
         }
         if let Some(entry) = pending.waiting.remove(request_id) {
             let _ = entry.reply.send(decision);
@@ -102,12 +144,15 @@ pub(crate) struct PermissionPort {
 }
 
 impl PermissionPort {
-    pub(crate) async fn decide(&self, request: PermissionRequest) -> ApprovalDecision {
+    pub(crate) async fn decide(&self, request: PermissionRequest) -> ApprovalReply {
         let (reply, response) = oneshot::channel();
         let request_id = {
             let mut pending = self.approvals.pending.lock().expect("approval lock");
-            if !pending.supported || self.cancel.is_cancelled() {
-                return ApprovalDecision::Reject;
+            if !pending.supported
+                || (!pending.interactive && request.kind.requires_answer())
+                || self.cancel.is_cancelled()
+            {
+                return ApprovalDecision::Reject.into();
             }
             let request_id = uuid::Uuid::now_v7().to_string();
             pending.waiting.insert(
@@ -128,9 +173,21 @@ impl PermissionPort {
         self.approvals.ready.notify_one();
         tokio::select! {
             biased;
-            _ = self.cancel.cancelled() => ApprovalDecision::Reject,
-            result = response => result.unwrap_or(ApprovalDecision::Reject),
+            _ = self.cancel.cancelled() => ApprovalDecision::Reject.into(),
+            result = response => result.unwrap_or_else(|_| ApprovalDecision::Reject.into()),
         }
+    }
+
+    pub(crate) fn interactive(&self) -> bool {
+        self.approvals
+            .pending
+            .lock()
+            .expect("approval lock")
+            .interactive
+    }
+
+    pub(crate) fn cancellation(&self) -> &CancellationToken {
+        &self.cancel
     }
 
     pub(crate) async fn cancelled(&self) {

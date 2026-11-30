@@ -7,6 +7,7 @@ import type { Db, Tx } from "../db";
 import { cloudTurns, messages, runs, tasks } from "../db/schema";
 import { promptKnowledge } from "./memory";
 import { insertRun } from "../runs";
+import { requireRunFlow } from "../runners/run-inputs";
 import { validateAttachments } from "../storage/attachments";
 import { botProject, lockWorkspaceBot, ownedBot, type Bot, type BotServices } from "./records";
 
@@ -105,7 +106,13 @@ async function taskPrompt(tx: Tx, bot: Bot, message: typeof messages.$inferSelec
   return `${role}${reference}${context}\n\n${current}`;
 }
 
-type DispatchInput = { content: string; fileIds?: string[]; executor?: string; model?: string } & (
+type DispatchInput = {
+  content: string;
+  fileIds?: string[];
+  executor?: string;
+  model?: string;
+  flowMode?: RpcInput["messages"]["send"]["flowMode"];
+} & (
   | { source: "user" | "external" | "routine"; dispatch?: boolean; routineId?: never }
   | { source: "routine"; routineId: string; mode: "in_chat" | "alongside"; title: string }
 );
@@ -130,6 +137,16 @@ export async function dispatchBotMessageInTransaction(
   const executor = input.executor ?? bot.defaultExecutor;
   const model = input.model ?? bot.defaultModel;
   if (executor.includes("\0") || model?.includes("\0")) throw new ORPCError("BAD_REQUEST");
+  if (input.flowMode && input.flowMode !== "run") {
+    if (!projectId || bot.runtimeMode !== "runner_executor") throw new ORPCError("BAD_REQUEST");
+    await requireRunFlow(tx, {
+      projectId,
+      executor,
+      flowMode: input.flowMode,
+      preferredRunnerId: bot.preferredRunnerId,
+      sandboxComputerId: bot.sandboxComputerId,
+    });
+  }
   const describesRun = !!projectId || (bot.runtimeMode === "cloud_pi" && dispatch !== false);
   const title = routine?.title ?? sliceText(content.replace(/\s+/g, " "), 200).trimEnd();
   let message = await addBotMessage(tx, {
@@ -187,6 +204,7 @@ export async function dispatchBotMessageInTransaction(
     routineId: routine?.routineId,
     sandboxComputerId: bot.sandboxComputerId,
     preferredRunnerId: bot.sandboxComputerId ? null : bot.preferredRunnerId,
+    flowMode: input.flowMode,
     executor,
     model,
   });

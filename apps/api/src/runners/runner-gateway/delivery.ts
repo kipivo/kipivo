@@ -1,7 +1,9 @@
-import { and, eq, inArray, isNotNull, ne } from "drizzle-orm";
+import { supportsRunInput, type ServerMessage } from "@kipivo/protocol";
+import { and, eq, inArray, isNotNull, isNull, ne } from "drizzle-orm";
 import { lockApprovalPolicy, matchApprovalRule } from "../../bots/approval-rules";
+import { requiresAnswer } from "../../bots/bot-approvals";
 import type { Db, Tx } from "../../db";
-import { approvals, runs } from "../../db/schema";
+import { approvals, runners, runs, runInputs } from "../../db/schema";
 import { commandStillPending, nextCommands } from "../dispatch";
 import type { Realtime } from "../../realtime";
 import type { RunnerLeases } from "../runner-leases";
@@ -16,7 +18,10 @@ export class RunnerDelivery {
     private readonly dispatchTimeoutMs: number,
   ) {}
 
-  private async withOwner(socket: Socket, deliver: (tx: Tx) => void | Promise<void>) {
+  private async withOwner(
+    socket: Socket,
+    deliver: (tx: Tx, runner: typeof runners.$inferSelect) => void | Promise<void>,
+  ) {
     const { runnerId, id } = socket.data;
     const delivered = await this.db.transaction(async (tx) => {
       const runner = await lockRunner(tx, runnerId);
@@ -27,7 +32,7 @@ export class RunnerDelivery {
         socket.data.closed
       )
         return false;
-      await deliver(tx);
+      await deliver(tx, runner);
       return true;
     });
     if (!delivered && !socket.data.closed) socket.close(1008, "no active runner connection");
@@ -43,7 +48,7 @@ export class RunnerDelivery {
 
   async sendApprovalDecision(socket: Socket, approvalId: string) {
     if (!socket.data.approvalRequests) return;
-    await this.withOwner(socket, async (tx) => {
+    await this.withOwner(socket, async (tx, runner) => {
       const [row] = await tx
         .select({ approval: approvals, runStatus: runs.status })
         .from(approvals)
@@ -61,19 +66,59 @@ export class RunnerDelivery {
       const { approval } = row;
       await lockApprovalPolicy(tx, approval.workspaceId);
       const blocked =
+        !requiresAnswer(approval) &&
         (await matchApprovalRule(tx, approval.workspaceId, approval.payload.target)) === "block";
+      const allowed = row.runStatus === "running" && approval.status === "approved" && !blocked;
+      const rich = row.runStatus === "running" && runner.capabilities?.interactive_prompts;
       if (
         send(socket, {
           type: "run.approval_decision",
           run_id: row.approval.runId,
           request_id: row.approval.requestId,
-          decision:
-            row.runStatus === "running" && approval.status === "approved" && !blocked
-              ? "approve"
-              : "reject",
+          decision: allowed ? "approve" : "reject",
+          ...(rich && approval.note ? { note: approval.note } : {}),
+          ...(rich && allowed && approval.answers ? { answers: approval.answers } : {}),
         }) === 0
       )
         socket.close(1011, "approval decision delivery failed");
+    });
+  }
+
+  private async dispatchInputs(socket: Socket) {
+    await this.withOwner(socket, async (tx, runner) => {
+      if (!runner.capabilities?.run_steer) return;
+      const pending = await tx
+        .select({
+          id: runInputs.id,
+          runId: runInputs.runId,
+          kind: runInputs.kind,
+          message: runInputs.message,
+          executor: runs.executor,
+        })
+        .from(runInputs)
+        .innerJoin(runs, eq(runs.id, runInputs.runId))
+        .where(
+          and(
+            eq(runs.runnerId, runner.id),
+            eq(runs.status, "running"),
+            isNull(runInputs.receivedAt),
+          ),
+        )
+        .orderBy(runInputs.id)
+        .limit(2048)
+        .for("no key update", { of: runs });
+      for (const input of pending) {
+        if (!supportsRunInput(runner.capabilities, input.executor, input.kind)) continue;
+        const base = { run_id: input.runId, message: input.message };
+        const message: ServerMessage =
+          input.kind === "steer"
+            ? { ...base, type: "run.steer", steer_id: input.id }
+            : { ...base, type: "run.queue", queue_id: input.id };
+        if (!send(socket, message)) {
+          socket.close(1011, "run input delivery failed");
+          return;
+        }
+      }
     });
   }
 
@@ -128,6 +173,7 @@ export class RunnerDelivery {
         }
       });
     }
+    if (socket.data.runInput) await this.dispatchInputs(socket);
     await Promise.all(
       [...next.changed].map((runId) => this.realtime.changed(next.workspaceId, runId)),
     );

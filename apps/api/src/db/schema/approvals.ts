@@ -1,5 +1,6 @@
 import {
   approvalEffect,
+  type approvalAnswers,
   approvalKind as approvalKindSchema,
   approvalStatus as approvalStatusSchema,
   approvalTarget,
@@ -37,9 +38,7 @@ export const approvals = pgTable(
     workspaceId: uuid("workspace_id")
       .notNull()
       .references(() => workspaces.id),
-    botId: uuid("bot_id")
-      .notNull()
-      .references(() => bots.id),
+    botId: uuid("bot_id").references(() => bots.id),
     runId: uuid("run_id").references((): AnyPgColumn => runs.id),
     kind: approvalKind("kind").notNull(),
     payload: jsonb("payload").$type<ApprovalPayload>().notNull(),
@@ -48,6 +47,8 @@ export const approvals = pgTable(
     expiresAt: time("expires_at"),
     decidedBy: uuid("decided_by").references(() => user.id),
     decidedAt: time("decided_at"),
+    note: text("note"),
+    answers: jsonb("answers").$type<z.infer<typeof approvalAnswers>>(),
   },
   (table) => [
     index("approvals_bot_idx").on(table.botId, table.id),

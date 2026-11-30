@@ -81,8 +81,12 @@ export function TasksScreen() {
     })),
   });
   const runnerForRun = new Map(runIds.map((id, index) => [id, runDetails[index]?.data?.runnerId]));
-  const deviceFor = (botId: string, runId?: string | null) =>
-    assignedDevice(runnerById, botById.get(botId), runId ? runnerForRun.get(runId) : undefined);
+  const deviceFor = (botId: string | null, runId?: string | null) =>
+    assignedDevice(
+      runnerById,
+      botId ? botById.get(botId) : undefined,
+      runId ? runnerForRun.get(runId) : undefined,
+    );
   const acquiredApprovals = activity.data?.approvals ?? [];
   const approvalRuns = new Set(
     acquiredApprovals.filter(({ kind }) => kind === "merge_diff").map(({ runId }) => runId),
@@ -94,7 +98,7 @@ export function TasksScreen() {
     approvals.push({
       kind: "approval",
       approval,
-      botName: botById.get(approval.botId)?.name,
+      botName: approval.botId ? botById.get(approval.botId)?.name : undefined,
       title: approval.runId ? runById.get(approval.runId)?.title : undefined,
     });
   }
@@ -155,10 +159,17 @@ export function TasksScreen() {
             icon="rule"
             accessory={<Badge label={t("approval.status.pending")} tone="warning" />}
             onPress={() =>
-              router.push({
-                pathname: "/bots/[botId]",
-                params: { botId: approval.botId, approvalId: approval.id, workspaceId },
-              })
+              router.push(
+                approval.botId
+                  ? {
+                      pathname: "/bots/[botId]",
+                      params: { botId: approval.botId, approvalId: approval.id, workspaceId },
+                    }
+                  : {
+                      pathname: "/approvals/[approvalId]",
+                      params: { approvalId: approval.id, workspaceId },
+                    },
+              )
             }
           />
         </GroupedCard>

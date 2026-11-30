@@ -4,6 +4,7 @@ use crate::{
     executor::{file, text, tool},
     spool::Spool,
 };
+use std::collections::HashSet;
 use std::{
     path::PathBuf,
     sync::{Arc, Mutex},
@@ -112,6 +113,8 @@ async fn recorded_turn_spools_and_notifies_before_the_prompt_response() -> Resul
             feedback: Some("Mention tests".into()),
             model: Some("recorded-model".into()),
             attachment_directory: None,
+            flow_mode: Default::default(),
+            inputs: tokio::sync::mpsc::unbounded_channel().1,
         },
         events.clone(),
         Approvals::default().port(
@@ -231,6 +234,8 @@ async fn begin_permission_turn(
         feedback: None,
         model: None,
         attachment_directory: None,
+        flow_mode: Default::default(),
+        inputs: tokio::sync::mpsc::unbounded_channel().1,
     };
     let port = approvals.port(APPROVAL_RUN.into(), cancel.clone());
     let worker = tokio::spawn(Rpc::new(writer, reader).execute(task, events, port));
@@ -296,12 +301,12 @@ async fn approval_wait_does_not_block_progress_or_another_tool_request() -> Resu
         let (network_id, network) = approvals.unsent(&mut HashSet::from([shell_id.clone()])).pop().context("no network approval")?;
         assert_eq!(serde_json::to_value(network)?["target"], json!({"kind":"domain", "value":"example.test"}));
         assert_eq!(events.spool.lock().unwrap().after(0)[0].payload["text"], "Still streaming");
-        assert!(!approvals.decide("wrong-run", &shell_id, ApprovalDecision::Approve));
-        assert!(approvals.decide(APPROVAL_RUN, &network_id, ApprovalDecision::Reject));
+        assert!(!approvals.decide("wrong-run", &shell_id, ApprovalDecision::Approve.into()));
+        assert!(approvals.decide(APPROVAL_RUN, &network_id, ApprovalDecision::Reject.into()));
         assert_eq!(peer.read().await?, cancelled_response("network"));
-        assert!(approvals.decide(APPROVAL_RUN, &shell_id, ApprovalDecision::Approve));
+        assert!(approvals.decide(APPROVAL_RUN, &shell_id, ApprovalDecision::Approve.into()));
         assert_eq!(peer.read().await?, json!({"jsonrpc":"2.0","id":"shell","result":{"outcome":{"outcome":"selected","optionId":"opaque-once-id"}}}));
-        assert!(!approvals.decide(APPROVAL_RUN, &shell_id, ApprovalDecision::Approve));
+        assert!(!approvals.decide(APPROVAL_RUN, &shell_id, ApprovalDecision::Approve.into()));
         peer.send(json!({"jsonrpc":"2.0", "id":2, "result":{"stopReason":"end_turn"}})).await?;
         assert_eq!(worker.await??, "Still streaming");
         Ok::<_, anyhow::Error>(())
@@ -358,11 +363,135 @@ async fn unsupported_malformed_and_cancelled_permissions_fail_closed() -> Result
             .pop()
             .context("no outstanding request")?;
         cancel.cancel();
-        assert!(!approvals.decide(APPROVAL_RUN, &id, ApprovalDecision::Approve));
+        assert!(!approvals.decide(APPROVAL_RUN, &id, ApprovalDecision::Approve.into()));
         assert_eq!(peer.read().await?, cancelled_response("request"));
         assert!(worker.await?.unwrap_err().to_string().contains("cancelled"));
         assert!(approvals.unsent(&mut HashSet::new()).is_empty());
         Ok::<_, anyhow::Error>(())
     })
     .await?
+}
+
+#[tokio::test]
+async fn denies_permission_with_note_then_sends_note_in_next_turn_of_same_session() -> Result<()> {
+    tokio::time::timeout(Duration::from_secs(3), async {
+        let directory = tempfile::tempdir()?;
+        let approvals = Approvals::default();
+        approvals.set_supported(true);
+        approvals.set_interactive(true);
+        let cancel = CancellationToken::new();
+        let events = approval_events(directory.path())?;
+        let (mut peer, worker) = begin_permission_turn(&approvals, &cancel, events).await?;
+        let patch = "--- a/file.txt\n+++ b/file.txt\n@@ -1 +1 @@\n-old\n+new\n";
+        peer.send(sample_permission("edit", "edit", json!({"patch":patch})))
+            .await?;
+        approvals.ready.notified().await;
+        let (id, request) = approvals
+            .unsent(&mut HashSet::new())
+            .pop()
+            .context("missing approval")?;
+        let request = serde_json::to_value(request)?;
+        assert_eq!(request["patch_preview"], patch);
+        assert_eq!(request["patch_truncated"], false);
+        assert_eq!(request["context"]["lastUserPrompt"], "Test permission");
+        let note = "Only update the example.";
+        assert!(approvals.decide(
+            APPROVAL_RUN,
+            &id,
+            crate::wire::ApprovalReply {
+                decision: ApprovalDecision::Reject,
+                note: Some(note.into()),
+                answers: None,
+            }
+        ));
+        assert_eq!(
+            peer.read().await?,
+            json!({"jsonrpc":"2.0","id":"edit","result":{
+                "outcome":{"outcome":"selected","optionId":"deny"}
+            }})
+        );
+        peer.send(json!({"jsonrpc":"2.0", "id":2, "result":{"stopReason":"end_turn"}}))
+            .await?;
+        let next = peer.read().await?;
+        assert_eq!(next["method"], "session/prompt");
+        assert_eq!(next["params"]["sessionId"], "recorded-session");
+        assert!(
+            next["params"]["prompt"][0]["text"]
+                .as_str()
+                .unwrap()
+                .contains(note)
+        );
+        peer.send(json!({"jsonrpc":"2.0", "id":3, "result":{"stopReason":"end_turn"}}))
+            .await?;
+        worker.await??;
+        Ok::<_, anyhow::Error>(())
+    })
+    .await?
+}
+
+#[tokio::test]
+async fn elicitation_returns_multi_select_values_to_the_waiting_acp_request() -> Result<()> {
+    tokio::time::timeout(Duration::from_secs(3), async {
+        let directory = tempfile::tempdir()?;
+        let approvals = Approvals::default();
+        approvals.set_supported(true);
+        approvals.set_interactive(true);
+        let (mut peer, worker) = begin_permission_turn(&approvals, &CancellationToken::new(), approval_events(directory.path())?).await?;
+        peer.send(json!({"jsonrpc":"2.0","id":"ask","method":"elicitation/create","params":{
+            "sessionId":"recorded-session","mode":"form","message":"Pick scope","requestedSchema":{
+                "type":"object","properties":{"scope":{"type":"array","items":{"type":"string","enum":["docs","tests"]}}}
+            }
+        }})).await?;
+        approvals.ready.notified().await;
+        let (id, request) = approvals.unsent(&mut HashSet::new()).pop().context("no question")?;
+        assert_eq!(serde_json::to_value(request)?["questions"][0]["multiSelect"], true);
+        let answers = serde_json::from_value(json!({"scope":["choice_0","choice_1"]}))?;
+        assert!(approvals.decide(APPROVAL_RUN, &id, crate::wire::ApprovalReply {
+            decision: ApprovalDecision::Approve, note: None, answers: Some(answers),
+        }));
+        assert_eq!(peer.read().await?, json!({"jsonrpc":"2.0","id":"ask","result":{
+            "action":"accept","content":{"scope":["docs","tests"]}
+        }}));
+        peer.send(json!({"jsonrpc":"2.0", "id":2, "result":{"stopReason":"end_turn"}})).await?;
+        worker.await??;
+        Ok::<_, anyhow::Error>(())
+    }).await?
+}
+
+#[tokio::test(start_paused = true)]
+async fn retries_a_structured_usage_limit_once_and_cancels_a_pending_reset() -> Result<()> {
+    for cancel_during_reset in [false, true] {
+        let directory = tempfile::tempdir()?;
+        let events = approval_events(directory.path())?;
+        let cancellation = CancellationToken::new();
+        let approvals = Approvals::default();
+        let (mut peer, worker) =
+            begin_permission_turn(&approvals, &cancellation, events.clone()).await?;
+        let reset_at = (SystemTime::now() + Duration::from_millis(50))
+            .duration_since(std::time::UNIX_EPOCH)?
+            .as_millis();
+        peer.send(
+            json!({"jsonrpc":"2.0","id":2,"error":{"code":-32000,"message":"limit",
+              "data":{"kind":"usage_limit","reset_at":reset_at}
+            }}),
+        )
+        .await?;
+        events.ready.notified().await;
+        let entries = events.spool.lock().unwrap().after(0);
+        assert_eq!(entries[0].kind, "agent.status");
+        assert_eq!(entries[0].payload["status"], "waiting_for_usage_reset");
+        if cancel_during_reset {
+            cancellation.cancel();
+            assert!(worker.await?.unwrap_err().to_string().contains("cancelled"));
+        } else {
+            tokio::time::advance(Duration::from_millis(100)).await;
+            let retry = peer.read().await?;
+            assert_eq!(retry["params"]["sessionId"], "recorded-session");
+            assert_eq!(retry["params"]["prompt"][0]["text"], "Test permission");
+            peer.send(json!({"jsonrpc":"2.0", "id":3, "result":{"stopReason":"end_turn"}}))
+                .await?;
+            worker.await??;
+        }
+    }
+    Ok(())
 }

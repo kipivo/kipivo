@@ -36,7 +36,9 @@ pub use daemon::run_daemon;
 #[cfg(unix)]
 pub use executor::{ExecutorProbe, probe_executors};
 #[cfg(unix)]
-pub use git::{Repository, RepositoryHealth, inspect_binding, inspect_repository};
+pub use git::{
+    Repository, RepositoryHealth, inspect_binding, inspect_repository, local_run_worktree,
+};
 #[cfg(unix)]
 pub use logging::{LOG_GENERATIONS, MAX_LOG_BYTES, Redactor, open_daemon_log};
 #[cfg(unix)]

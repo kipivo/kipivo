@@ -1,5 +1,7 @@
 mod checkpoints;
 mod merge;
+mod open_worktree;
+pub use open_worktree::local_run_worktree;
 #[cfg(test)]
 mod tests;
 

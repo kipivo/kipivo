@@ -12,6 +12,7 @@ import { connectProvider, mcpServer, mcpTool, saveMcpServer } from "./integratio
 import {
   approval,
   approvalEffect,
+  approvalAnswers,
   approvalRule,
   approvalTarget,
   bot,
@@ -48,6 +49,8 @@ import {
   reviewComment,
   reviewCommentInput,
   runEvent,
+  runFlowMode,
+  runInputText,
   runStatus,
   runTimings,
   sha,
@@ -130,6 +133,7 @@ const run = z.object({
   id,
   taskId: id,
   fileIds: fileIds.optional(),
+  projectId: id.optional(),
   botId: id.nullable().optional(),
   messageId: id.nullable().optional(),
   parentRunId: id.nullable(),
@@ -137,6 +141,7 @@ const run = z.object({
   subagentLabel: label.nullable().optional(),
   runnerId: id.nullable(),
   executor: executorName,
+  flowMode: runFlowMode.optional(),
   model: modelName.nullable(),
   branch: z.string().nullable(),
   baseSha: sha.nullable(),
@@ -212,6 +217,7 @@ export const contract = {
         botId.extend({
           content: prompt,
           dispatch: z.boolean().optional(),
+          flowMode: runFlowMode.optional(),
           executor: executorName.optional(),
           model: modelName.optional(),
           fileIds: fileIds.optional(),
@@ -221,12 +227,15 @@ export const contract = {
   },
   approvals: {
     list: rpc.input(botId).output(z.array(approval)),
+    listRun: rpc.input(runId).output(z.array(approval)),
     get: rpc.input(approvalId).output(approval),
     decide: rpc
       .input(
         approvalId.extend({
           decision: z.enum(["approve", "reject"]),
           addAllow: z.boolean().optional(),
+          note: runInputText.optional(),
+          answers: approvalAnswers.optional(),
           confirmTruncated: z.boolean().optional(),
           deliveryMode: deliveryMode.optional(),
           feedback: prompt.optional(),
@@ -388,8 +397,20 @@ export const contract = {
     list: rpc.input(taskId).output(z.array(run)),
     get: rpc.input(runId).output(run),
     create: rpc
-      .input(taskId.extend({ executor: executorName, model: modelName.optional() }))
+      .input(
+        taskId.extend({
+          executor: executorName,
+          model: modelName.optional(),
+          flowMode: runFlowMode.optional(),
+        }),
+      )
       .output(run),
+    steer: rpc
+      .input(runId.extend({ message: runInputText }))
+      .output(z.strictObject({ inputId: id })),
+    queueFollowUp: rpc
+      .input(runId.extend({ message: runInputText }))
+      .output(z.strictObject({ inputId: id })),
     cancel: rpc.input(runId).output(run),
     approve: rpc
       .input(

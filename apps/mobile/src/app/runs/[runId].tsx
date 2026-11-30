@@ -1,3 +1,5 @@
+import { RunInput } from "../../run-input";
+import { BotApprovalCard } from "../../bots/approval-card";
 import { FlashList, useRecyclingState, type ListRenderItem } from "@shopify/flash-list";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { useTheme } from "../../theme";
@@ -67,6 +69,7 @@ function RunContent({ run }: { run: RpcOutput["runs"]["get"] }) {
   const { client, workspaceId } = useSession();
   const artifacts = useArtifacts(client, workspaceId, run.id);
   const events = useEvents(client, workspaceId, run.id);
+  const approvals = useQuery(client.queries.runApprovals(workspaceId, run.id));
   const history = useQuery({
     ...client.queries.reviewComments(workspaceId, run.id),
     enabled: run.status === "rejected",
@@ -122,6 +125,14 @@ function RunContent({ run }: { run: RpcOutput["runs"]["get"] }) {
                 ))}
               {!!run.errorCode && <Body tone="danger">{errorMessage(run.errorCode, locale)}</Body>}
             </Section>
+            {approvals.data
+              ?.filter(
+                (approval) => approval.kind !== "merge_diff" && approval.status === "pending",
+              )
+              .map((approval) => (
+                <BotApprovalCard key={approval.id} approvalId={approval.id} hideRunLink />
+              ))}
+            {run.status === "running" && <RunInput run={run} />}
             <RunDelivery run={run} />
             <Heading>{t("timeline.title")}</Heading>
           </View>

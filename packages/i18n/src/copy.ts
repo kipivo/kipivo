@@ -604,6 +604,33 @@ const copy = {
   "approval.recorded": m.approvalRecorded,
   "approval.rejected": m.approvalRejected,
   "approval.failed": m.approvalFailed,
+  "approval.kind.agent_question": m.approvalKindAgentQuestion,
+  "approval.kind.plan_review": m.approvalKindPlanReview,
+  "approval.lastPrompt": m.approvalLastPrompt,
+  "approval.agentContext": m.approvalAgentContext,
+  "approval.patchPreview": m.approvalPatchPreview,
+  "approval.note": m.approvalNote,
+  "approval.go": m.approvalGo,
+  "approval.revisePlan": m.approvalRevisePlan,
+  "approval.customAnswer": m.approvalCustomAnswer,
+  "approval.sendAnswer": m.approvalSendAnswer,
+  "runFlow.label": m.runFlowLabel,
+  "runFlow.run": m.runFlowRun,
+  "runFlow.analyze_then_do": m.runFlowAnalyzeThenDo,
+  "runFlow.wait_for_go": m.runFlowWaitForGo,
+  "runFlow.input": m.runFlowInput,
+  "runFlow.steer": m.runFlowSteer,
+  "runFlow.queue": m.runFlowQueue,
+  "runFlow.steerSent": m.runFlowSteerSent,
+  "runFlow.queueSent": m.runFlowQueueSent,
+  "runFlow.inputFailed": m.runFlowInputFailed,
+  "runFlow.openWorktree": m.runFlowOpenWorktree,
+  "runFlow.openFailed": m.runFlowOpenFailed,
+  "event.agent.waitingForReset": m.eventAgentWaitingForReset,
+  "event.agent.status": m.eventAgentStatus,
+  "settings.ollamaGateway": m.settingsOllamaGateway,
+  "settings.httpsCredentialHint": m.settingsHttpsCredentialHint,
+  "settings.referenceRates": m.settingsReferenceRates,
 };
 
 export type MessageKey = keyof typeof copy;
@@ -612,5 +639,7 @@ export function translate(locale: Locale, key: MessageKey, values?: { name: stri
   if (key === "bot.messageTo") return m.botMessageTo({ name: values?.name ?? "" }, { locale });
   if (key === "bot.messageToPlaceholder")
     return m.botMessageToPlaceholder({ name: values?.name ?? "" }, { locale });
+  if (key === "settings.referenceRates")
+    return m.settingsReferenceRates({ name: values?.name ?? "" }, { locale });
   return copy[key]({}, { locale });
 }

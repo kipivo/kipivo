@@ -162,6 +162,20 @@
       "when": 1796018903264,
       "tag": "0022_gorgeous_wrecker",
       "breakpoints": true
+    },
+    {
+      "idx": 23,
+      "version": "7",
+      "when": 1796023886171,
+      "tag": "0023_clever_starbolt",
+      "breakpoints": true
+    },
+    {
+      "idx": 24,
+      "version": "7",
+      "when": 1796024727176,
+      "tag": "0024_huge_nehzno",
+      "breakpoints": true
     }
   ]
 }

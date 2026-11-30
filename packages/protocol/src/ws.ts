@@ -1,5 +1,12 @@
 import { z } from "zod";
-import { approvalTarget } from "./bot";
+import {
+  approvalAnswers,
+  approvalContext,
+  approvalPlan,
+  approvalPreview,
+  approvalQuestions,
+  approvalTarget,
+} from "./bot";
 import { fileIds } from "./files";
 import {
   runnerArtifactKind,
@@ -17,6 +24,8 @@ import {
   modelName,
   prompt,
   runEvent,
+  runFlowMode,
+  runInputText,
   sha,
 } from "./run";
 
@@ -37,6 +46,7 @@ const welcome = z.strictObject({
   resume: z.array(progress),
   cleanup_run_ids: z.array(id),
   approval_requests: z.literal(true).optional(),
+  interactive_prompts: z.literal(true).optional(),
 });
 const incompatible = z.strictObject({
   type: z.literal("welcome"),
@@ -55,6 +65,7 @@ export const runStart = z.strictObject({
   base_ref: label,
   parent_head_sha: sha.optional(),
   attachment_ids: fileIds.optional(),
+  flow_mode: runFlowMode.optional(),
 });
 const cancel = z.strictObject({ type: z.literal("run.cancel"), run_id: id });
 const merge = z.strictObject({
@@ -73,23 +84,54 @@ const restoreCheckpoint = z.strictObject({
   target_sha: sha,
 });
 const cleanup = z.strictObject({ type: z.literal("run.cleanup"), run_id: id });
-const approvalRequest = z.strictObject({
-  type: z.literal("run.approval_request"),
-  run_id: id,
-  request_id: id,
-  kind: z.enum(["shell_command", "external_action"]),
-  target: approvalTarget,
-  description: z
-    .string()
-    .max(4_096)
-    .refine((value) => !value.includes("\0"))
-    .optional(),
-});
+const approvalRequest = z
+  .strictObject({
+    type: z.literal("run.approval_request"),
+    run_id: id,
+    request_id: id,
+    kind: z.enum(["shell_command", "external_action", "agent_question", "plan_review"]),
+    target: approvalTarget,
+    description: z
+      .string()
+      .max(4_096)
+      .refine((value) => !value.includes("\0"))
+      .optional(),
+    context: approvalContext.optional(),
+    patch_preview: approvalPreview.optional(),
+    patch_truncated: z.boolean().optional(),
+    questions: approvalQuestions.optional(),
+    plan_markdown: approvalPlan.optional(),
+  })
+  .refine(
+    (request) =>
+      (request.kind === "agent_question") === (request.questions !== undefined) &&
+      (request.kind === "plan_review") === (request.plan_markdown !== undefined) &&
+      (!request.patch_truncated || request.patch_preview !== undefined),
+  );
 const approvalDecision = z.strictObject({
   type: z.literal("run.approval_decision"),
   run_id: id,
   request_id: id,
   decision: z.enum(["approve", "reject"]),
+  note: runInputText.optional(),
+  answers: approvalAnswers.optional(),
+});
+const steer = z.strictObject({
+  type: z.literal("run.steer"),
+  run_id: id,
+  steer_id: id,
+  message: runInputText,
+});
+const queue = z.strictObject({
+  type: z.literal("run.queue"),
+  run_id: id,
+  queue_id: id,
+  message: runInputText,
+});
+const inputReceived = z.strictObject({
+  type: z.literal("run.input_received"),
+  run_id: id,
+  input_id: id,
 });
 const accepted = z.strictObject({
   type: z.literal("run.accepted"),
@@ -161,6 +203,7 @@ export const runnerMessage = z.union([
   hello,
   accepted,
   approvalRequest,
+  inputReceived,
   events,
   artifact,
   finished,
@@ -181,6 +224,8 @@ export const serverMessage = z.union([
   restoreCheckpoint,
   cleanup,
   approvalDecision,
+  steer,
+  queue,
   ack,
   ping,
   pong,

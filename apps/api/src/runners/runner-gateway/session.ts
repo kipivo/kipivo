@@ -23,6 +23,7 @@ export interface Connection {
   closed: boolean;
   cleanupPush: boolean;
   approvalRequests: boolean;
+  runInput?: boolean;
   wakePending: boolean;
   sent: Map<string, string>;
 }
@@ -116,6 +117,7 @@ export async function receiveRunnerMessage(
     data.ready = true;
     data.cleanupPush = message.capabilities.cleanup_push === true;
     data.approvalRequests = message.capabilities.approval_requests === true;
+    data.runInput = message.capabilities.run_steer === true;
     if (data.closed) return;
     const previous = sockets.get(data.runnerId);
     sockets.set(data.runnerId, socket);
@@ -125,6 +127,7 @@ export async function receiveRunnerMessage(
       ok: true,
       protocol_version: runnerProtocolVersion,
       ...(data.approvalRequests && { approval_requests: true }),
+      ...(message.capabilities.interactive_prompts && { interactive_prompts: true }),
       resume: connected.knownRuns
         .filter((run) => !isTerminal(run.status))
         .map((run) => ({ run_id: run.id, last_acked_seq: run.seq })),

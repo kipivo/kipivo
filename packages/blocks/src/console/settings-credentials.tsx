@@ -4,6 +4,7 @@ import { useMutation } from "@tanstack/react-query";
 import { useState } from "react";
 import { useMessages } from "../shared";
 import { useConsole } from "./context";
+import { credentialPresets } from "./credential-presets";
 import { control, SettingsField } from "./settings-field";
 
 type Credential = RpcOutput["settings"]["listCredentials"][number];
@@ -17,14 +18,15 @@ export function ModelCredentials({
 }) {
   const { client } = useConsole();
   const { t } = useMessages();
-  const [compatible, setCompatible] = useState(false);
+  const [selection, setSelection] = useState<keyof typeof credentialPresets>("openai");
+  const preset = credentialPresets[selection];
   const add = useMutation({
     mutationFn: (form: FormData) =>
       client.rpc.settings.addCredential({
-        provider: compatible ? "openai_compatible" : "openai",
+        provider: preset.provider,
         apiKey: String(form.get("key")),
         label: String(form.get("label")),
-        baseUrl: compatible ? String(form.get("url")).trim() : null,
+        baseUrl: String(form.get("url") ?? "").trim() || null,
         inputCentsPerMillion: Number(form.get("input")),
         outputCentsPerMillion: Number(form.get("output")),
       }),
@@ -50,7 +52,7 @@ export function ModelCredentials({
             add.mutate(new FormData(form), {
               onSuccess: () => {
                 form.reset();
-                setCompatible(false);
+                setSelection("openai");
               },
             });
           }}
@@ -61,20 +63,43 @@ export function ModelCredentials({
                 <select
                   className={control}
                   id={id}
-                  value={compatible ? "compatible" : "openai"}
-                  onChange={(event) => setCompatible(event.target.value === "compatible")}
+                  value={selection}
+                  onChange={(event) => {
+                    const next = event.target.value;
+                    if (Object.hasOwn(credentialPresets, next))
+                      setSelection(next as typeof selection);
+                  }}
                 >
-                  <option value="openai">OpenAI</option>
-                  <option value="compatible">{t("settings.compatible")}</option>
+                  {Object.entries(credentialPresets).map(([key, item]) => (
+                    <option key={key} value={key}>
+                      {key === "compatible"
+                        ? t("settings.compatible")
+                        : key === "ollama"
+                          ? t("settings.ollamaGateway")
+                          : item.label}
+                    </option>
+                  ))}
                 </select>
               )}
             </SettingsField>
             <SettingsField label={t("settings.label")}>
-              {(id) => <Input id={id} name="label" required />}
+              {(id) => (
+                <Input key={selection} id={id} name="label" defaultValue={preset.label} required />
+              )}
             </SettingsField>
-            {compatible && (
+            {preset.provider !== "openai" && (
               <SettingsField label={t("settings.baseUrl")}>
-                {(id) => <Input type="url" id={id} name="url" required />}
+                {(id) => (
+                  <Input
+                    key={selection}
+                    type="url"
+                    id={id}
+                    name="url"
+                    defaultValue={preset.url}
+                    placeholder="https://"
+                    required
+                  />
+                )}
               </SettingsField>
             )}
             <SettingsField label={t("settings.apiKey")}>
@@ -90,14 +115,42 @@ export function ModelCredentials({
               )}
             </SettingsField>
             <SettingsField label={t("settings.inputRate")}>
-              {(id) => <Input type="number" min="0" max="10000000" id={id} name="input" required />}
+              {(id) => (
+                <Input
+                  type="number"
+                  min="0"
+                  max="10000000"
+                  id={id}
+                  name="input"
+                  key={selection}
+                  defaultValue={preset.rates?.input}
+                  required
+                />
+              )}
             </SettingsField>
             <SettingsField label={t("settings.outputRate")}>
               {(id) => (
-                <Input type="number" min="0" max="10000000" id={id} name="output" required />
+                <Input
+                  type="number"
+                  min="0"
+                  max="10000000"
+                  id={id}
+                  name="output"
+                  key={selection}
+                  defaultValue={preset.rates?.output}
+                  required
+                />
               )}
             </SettingsField>
           </div>
+          {preset.provider !== "openai" && (
+            <p className="text-sm text-muted-foreground">{t("settings.httpsCredentialHint")}</p>
+          )}
+          {preset.rates && (
+            <p className="text-sm text-muted-foreground">
+              {t("settings.referenceRates", { name: preset.rates.model })}
+            </p>
+          )}
           {add.isError && <Notice>{t("settings.failed")}</Notice>}
           <Button type="submit" className="justify-self-start" disabled={add.isPending}>
             {t("settings.add")}

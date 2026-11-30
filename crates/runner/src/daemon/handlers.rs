@@ -1,7 +1,7 @@
 use super::store::private_run_dir;
 use super::{Daemon, Record, Run, Worker};
 use crate::{
-    executor::Task,
+    executor::{RunInputPort, Task},
     git::Checkout,
     job::{Job, Outcome, duration_ms},
     logging::{Level, Logger},
@@ -27,6 +27,7 @@ impl Daemon {
             base_ref,
             parent_head_sha,
             attachment_ids,
+            flow_mode,
         } = message
         else {
             unreachable!()
@@ -42,6 +43,9 @@ impl Daemon {
             .iter()
             .find(|item| item.name() == executor)
             .cloned();
+        let flow_mode = flow_mode.unwrap_or_default();
+        let executor =
+            executor.filter(|executor| executor.features().flow_modes.contains(&flow_mode));
         let directory = self.home.0.join("runs").join(&run_id);
         private_run_dir(&directory)?;
         let subject = prompt
@@ -82,12 +86,19 @@ impl Daemon {
                 run.record.base_sha = Some(base_sha.clone());
                 if let Some(executor) = executor {
                     run.save()?;
+                    let features = executor.features();
+                    let (input_port, inputs) = RunInputPort::channel(
+                        features.steer == Some(true),
+                        features.queue == Some(true),
+                    );
                     let task = Task {
                         cwd: checkout.worktree.clone(),
                         prompt,
                         feedback,
                         model,
                         attachment_directory: None,
+                        flow_mode,
+                        inputs,
                     };
                     let cancel = CancellationToken::new();
                     let job = Job {
@@ -104,7 +115,11 @@ impl Daemon {
                         attachment_ids: attachment_ids.unwrap_or_default(),
                     };
                     let result = tokio::spawn(job.run(cancel.clone()));
-                    run.worker = Some(Worker { cancel, result });
+                    run.worker = Some(Worker {
+                        cancel,
+                        result,
+                        inputs: input_port,
+                    });
                 } else {
                     run.record.outcome = Some(Outcome::failed(
                         ExecutionError::ExecutorFailed,

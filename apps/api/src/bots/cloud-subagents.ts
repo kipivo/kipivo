@@ -158,6 +158,7 @@ export async function settleSubagentDispatch(
   if (
     approval.kind !== "external_action" ||
     approval.requestId ||
+    !approval.botId ||
     !run?.parentMessageId ||
     run.botId !== approval.botId
   )
