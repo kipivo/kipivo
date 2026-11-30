@@ -53,9 +53,11 @@ impl Adapter {
     }
 
     pub(super) async fn detect(self) -> bool {
-        let Ok(cwd) = std::env::current_dir() else {
-            return false;
-        };
+        self.probe().await.is_some()
+    }
+
+    pub(super) async fn probe(self) -> Option<Value> {
+        let cwd = std::env::current_dir().ok()?;
         process::run_stdio(
             self.command(&cwd),
             PROBE_TIMEOUT,
@@ -64,7 +66,11 @@ impl Adapter {
             async |input, output| Rpc::new(input, output).initialize().await,
         )
         .await
-        .is_ok()
+        .ok()
+    }
+
+    pub(super) fn program(self) -> &'static str {
+        self.program
     }
 }
 
@@ -241,7 +247,7 @@ impl<Input: AsyncWrite + Unpin, Output: AsyncRead + Unpin> Rpc<Input, Output> {
             .await
     }
 
-    async fn initialize(&mut self) -> Result<()> {
+    async fn initialize(&mut self) -> Result<Value> {
         let result = self
             .request(
                 "initialize",
@@ -257,7 +263,7 @@ impl<Input: AsyncWrite + Unpin, Output: AsyncRead + Unpin> Rpc<Input, Output> {
             result["protocolVersion"].as_u64() == Some(PROTOCOL_VERSION),
             "unsupported ACP protocol version"
         );
-        Ok(())
+        Ok(result)
     }
 
     async fn execute(

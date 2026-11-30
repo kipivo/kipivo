@@ -23,6 +23,7 @@ struct DeviceCode {
 #[derive(Deserialize)]
 struct Token {
     runner_token: String,
+    runner_id: Option<String>,
 }
 
 #[derive(Deserialize)]
@@ -37,7 +38,11 @@ fn client() -> Result<Client> {
         .build()?)
 }
 
-pub(super) async fn login(api: &str, name: &str, no_open: bool) -> Result<Credentials> {
+pub(super) async fn login(
+    api: &str,
+    name: &str,
+    no_open: bool,
+) -> Result<(Credentials, Option<String>)> {
     let api = api_url(api)?;
     let client = client()?;
     let name = name.trim();
@@ -99,10 +104,13 @@ pub(super) async fn login(api: &str, name: &str, no_open: bool) -> Result<Creden
                 .await
                 .context("invalid runner registration response")?;
             ensure!(!token.runner_token.is_empty(), "runner token was empty");
-            return Ok(Credentials {
-                api_url: api.to_string(),
-                runner_token: token.runner_token,
-            });
+            return Ok((
+                Credentials {
+                    api_url: api.to_string(),
+                    runner_token: token.runner_token,
+                },
+                token.runner_id,
+            ));
         }
         let status = response.status();
         let error: OAuthError = response

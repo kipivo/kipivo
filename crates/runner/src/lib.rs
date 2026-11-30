@@ -12,6 +12,10 @@ mod git;
 #[cfg(unix)]
 mod job;
 #[cfg(unix)]
+mod logging;
+#[cfg(unix)]
+mod probe;
+#[cfg(unix)]
 mod process;
 #[cfg(unix)]
 mod spool;
@@ -24,7 +28,13 @@ pub use api_url::api_url;
 #[cfg(unix)]
 pub use daemon::run_daemon;
 #[cfg(unix)]
-pub use git::{Repository, inspect_repository};
+pub use executor::{ExecutorProbe, probe_executors};
+#[cfg(unix)]
+pub use git::{Repository, RepositoryHealth, inspect_binding, inspect_repository};
+#[cfg(unix)]
+pub use logging::{LOG_GENERATIONS, MAX_LOG_BYTES, Redactor, open_daemon_log};
+#[cfg(unix)]
+pub use probe::git_version;
 #[cfg(unix)]
 pub use state::{Binding, Credentials, Home};
 

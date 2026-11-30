@@ -4,6 +4,7 @@ use crate::{
     executor::Task,
     git::Checkout,
     job::{Job, Outcome},
+    logging::{Level, Logger},
     wire::{ExecutionError, MergeError, RunnerMessage, ServerMessage, valid_id},
 };
 use anyhow::{Context, Result, ensure};
@@ -30,6 +31,8 @@ impl Daemon {
             valid_id(&run_id) && valid_id(&project_id),
             "invalid run or project ID"
         );
+        self.log
+            .emit(Level::Info, "run", "Run received", Some(&run_id));
         let executor = self
             .executors
             .iter()
@@ -114,12 +117,17 @@ impl Daemon {
         }
         if run.worker.is_none() {
             run.save()?;
+            if let Some(outcome) = &run.record.outcome {
+                log_outcome(&self.log, &run_id, outcome);
+            }
         }
         self.runs.insert(run_id.clone(), run);
         Ok(run_id)
     }
 
     pub(super) async fn cancel(&mut self, id: &str) -> Result<()> {
+        self.log
+            .emit(Level::Info, "run", "Cancellation received", Some(id));
         if let Some(run) = self.runs.get_mut(id) {
             if let Some(worker) = &run.worker {
                 worker.cancel.cancel();
@@ -145,17 +153,24 @@ impl Daemon {
             run.save()?;
             self.runs.insert(id.into(), run);
         }
+        log_outcome(&self.log, id, &Outcome::Cancelled);
         self.clean_worktree(id).await;
         Ok(())
     }
 
     pub(super) async fn merge(&mut self, id: &str, head: &str) -> Result<RunnerMessage> {
-        let conflicted = |error_code| RunnerMessage::Conflict {
-            run_id: id.into(),
-            error_code,
+        let conflicted = |error_code, message| {
+            self.log.emit(Level::Warn, "merge", message, Some(id));
+            RunnerMessage::Conflict {
+                run_id: id.into(),
+                error_code,
+            }
         };
         let Some(run) = self.runs.get(id) else {
-            return Ok(conflicted(MergeError::MergeConflict));
+            return Ok(conflicted(
+                MergeError::MergeConflict,
+                "Merge blocked: run is unknown",
+            ));
         };
         let summary = match &run.record.outcome {
             Some(Outcome::Merged {
@@ -172,18 +187,28 @@ impl Daemon {
                 summary,
                 ..
             }) if approved == head => summary.clone(),
-            _ => return Ok(conflicted(MergeError::MergeConflict)),
+            _ => {
+                return Ok(conflicted(
+                    MergeError::MergeConflict,
+                    "Merge blocked: run is not ready at the approved head",
+                ));
+            }
         };
         let checkout = match self.checkout(id).await {
             Ok(Some(checkout)) => checkout,
-            _ => return Ok(conflicted(MergeError::MergeConflict)),
+            _ => {
+                return Ok(conflicted(
+                    MergeError::MergeConflict,
+                    "Merge blocked: repository binding is invalid",
+                ));
+            }
         };
         let sha = match checkout
             .squash(id, head, &run.record.subject, &summary)
             .await
         {
             Ok(sha) => sha,
-            Err(code) => return Ok(conflicted(code)),
+            Err(failure) => return Ok(conflicted(failure.code, failure.message)),
         };
         let run = self.runs.get_mut(id).expect("known run");
         run.record.outcome = Some(Outcome::Merged {
@@ -192,6 +217,7 @@ impl Daemon {
         });
         run.record.cleanup = true;
         run.save()?;
+        self.log.emit(Level::Info, "merge", "Run merged", Some(id));
         self.clean_worktree(id).await;
         Ok(RunnerMessage::Merged {
             run_id: id.into(),
@@ -226,10 +252,13 @@ impl Daemon {
             Ok::<_, anyhow::Error>(())
         }
         .await;
-        if let Err(error) = result {
-            eprintln!("Worktree cleanup for {id} failed: {error:#}");
+        if result.is_err() {
+            self.log
+                .emit(Level::Warn, "run", "Worktree cleanup failed", Some(id));
             return false;
         }
+        self.log
+            .emit(Level::Info, "run", "Worktree cleanup completed", Some(id));
         true
     }
 
@@ -242,6 +271,8 @@ impl Daemon {
             let run = &self.runs[id];
             fs::remove_dir_all(&run.directory)?;
             self.runs.remove(id);
+            self.log
+                .emit(Level::Info, "run", "Terminal run state removed", Some(id));
         }
         Ok(())
     }
@@ -278,6 +309,7 @@ impl Daemon {
             })
         };
         run.record.cleanup = !matches!(outcome, Outcome::Ready { .. });
+        log_outcome(&self.log, id, &outcome);
         run.record.outcome = Some(outcome);
         run.save()?;
         if run.record.cleanup {
@@ -303,8 +335,32 @@ impl Daemon {
             ));
             run.record.cleanup = true;
             run.save()?;
+            self.log.emit(
+                Level::Warn,
+                "run",
+                "Run interrupted by daemon shutdown",
+                Some(&id),
+            );
             self.clean_worktree(&id).await;
         }
         Ok(())
     }
+}
+
+fn log_outcome(log: &Logger, run_id: &str, outcome: &Outcome) {
+    let (level, message) = match outcome {
+        Outcome::Ready { .. } => (Level::Info, "Run completed and is ready for review"),
+        Outcome::Cancelled => (Level::Info, "Run cancelled"),
+        Outcome::Merged { .. } => (Level::Info, "Run merged"),
+        Outcome::Failed { code, .. } => (
+            Level::Warn,
+            match code {
+                ExecutionError::BindingInvalid => "Run failed: repository binding is invalid",
+                ExecutionError::ExecutorFailed => "Run failed: executor failed or unavailable",
+                ExecutionError::Timeout => "Run failed: execution timed out",
+                ExecutionError::RunnerLost => "Run failed: runner stopped during execution",
+            },
+        ),
+    };
+    log.emit(level, "run", message, Some(run_id));
 }

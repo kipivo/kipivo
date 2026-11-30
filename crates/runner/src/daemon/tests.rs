@@ -62,7 +62,7 @@ async fn terminal_cleanup_removes_worktrees_and_idle_socket_stays_open() -> Resu
     };
     home.bind(PROJECT.into(), binding.clone())?;
     let executors = executor::available(Some("mock".into())).await?;
-    let mut daemon = Daemon::load(home.clone(), executors)?;
+    let mut daemon = Daemon::load(home.clone(), executors, Arc::new(Logger::new(&home)))?;
     let mut paths = Vec::new();
     for id in [REVIEWED, OFFLINE] {
         let checkout = Checkout::resolve(&home, &binding, PROJECT, id).await?;
@@ -187,7 +187,8 @@ async fn approval_requests_replay_after_reconnect_and_reject_on_downgrade() -> R
     };
 
     let temp = tempfile::tempdir()?;
-    let daemon = Daemon::load(Home::new(temp.path().join("home"))?, vec![])?;
+    let home = Home::new(temp.path().join("home"))?;
+    let daemon = Daemon::load(home.clone(), vec![], Arc::new(Logger::new(&home)))?;
     let port = daemon
         .approvals
         .port(REVIEWED.into(), CancellationToken::new());

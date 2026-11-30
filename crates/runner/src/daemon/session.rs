@@ -1,6 +1,7 @@
 use super::{Daemon, IO_TIMEOUT, Run};
 use crate::{
     git::run_branch,
+    logging::Level,
     spool::BATCH_SIZE,
     wire::{
         Capabilities, PROTOCOL_VERSION, Progress, RunnerMessage, ServerMessage, Welcome, valid_id,
@@ -82,22 +83,50 @@ impl Daemon {
             RunnerMessage::Hello { active_runs, .. } => active_runs.clone(),
             _ => unreachable!(),
         };
+        self.log.emit(
+            Level::Info,
+            "protocol",
+            &format!("Sending hello for protocol {PROTOCOL_VERSION}"),
+            None,
+        );
         send(socket, hello).await?;
         let frame = tokio::time::timeout(IO_TIMEOUT, socket.next())
             .await?
             .context("socket closed before welcome")??;
         let Message::Text(text) = frame else {
+            self.log
+                .emit(Level::Warn, "protocol", "Expected a welcome message", None);
             bail!("expected welcome");
         };
         let ServerMessage::Welcome(Welcome::Accepted(welcome)) = serde_json::from_str(&text)?
         else {
+            self.log.emit(
+                Level::Warn,
+                "protocol",
+                "Control plane rejected the hello negotiation",
+                None,
+            );
             bail!("runner protocol was not accepted");
         };
+        if !welcome.ok || welcome.protocol_version != PROTOCOL_VERSION {
+            self.log.emit(
+                Level::Warn,
+                "protocol",
+                "Incompatible runner protocol in welcome",
+                None,
+            );
+        }
         ensure!(
             welcome.ok && welcome.protocol_version == PROTOCOL_VERSION,
             "incompatible runner protocol"
         );
         let approval_enabled = welcome.approval_requests == Some(true);
+        self.log.emit(
+            Level::Info,
+            "protocol",
+            &format!("Welcome accepted for protocol {PROTOCOL_VERSION}"),
+            None,
+        );
         self.approvals.set_supported(approval_enabled);
         let mut sent_approvals = HashSet::new();
         let mut deliveries = Deliveries::new();
@@ -116,7 +145,8 @@ impl Daemon {
         if approval_enabled {
             self.flush_approvals(socket, &mut sent_approvals).await?;
         }
-        eprintln!("Runner connected");
+        self.log
+            .emit(Level::Info, "websocket", "Runner connected", None);
         let mut tick = tokio::time::interval(Duration::from_millis(100));
         tick.set_missed_tick_behavior(MissedTickBehavior::Skip);
         let mut heartbeats = tokio::time::interval_at(Instant::now() + HEARTBEAT, HEARTBEAT);

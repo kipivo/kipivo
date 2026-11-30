@@ -1,4 +1,6 @@
 mod api;
+mod doctor;
+mod logs;
 
 use anyhow::{Context, Result, ensure};
 use clap::{Parser, Subcommand};
@@ -32,6 +34,18 @@ enum Command {
     },
     /// Show local credentials, daemon and repository binding state.
     Status,
+    /// Check the local runner and print a redacted diagnostic report.
+    Doctor {
+        #[arg(long)]
+        json: bool,
+    },
+    /// Show the latest redacted daemon log entries.
+    Logs {
+        #[arg(long, default_value_t = 100)]
+        lines: usize,
+        #[arg(long)]
+        follow: bool,
+    },
 }
 
 #[tokio::main]
@@ -49,8 +63,12 @@ async fn main() -> Result<()> {
                 "stop the running daemon before logging in again"
             );
             let name = name.unwrap_or_else(|| "Local runner".into());
-            let credentials = api::login(&api_url, &name, no_open).await?;
-            home.save_credentials(&credentials)?;
+            let (credentials, runner_id) = api::login(&api_url, &name, no_open).await?;
+            if let Some(runner_id) = runner_id {
+                home.save_registered_credentials(&credentials, &runner_id)?;
+            } else {
+                home.save_credentials(&credentials)?;
+            }
             println!("Runner registered with {}", credentials.api_url);
         }
         Command::Link => {
@@ -72,6 +90,8 @@ async fn main() -> Result<()> {
             println!("Linked project {}", project.id);
         }
         Command::Daemon { executor } => kipivo_runner::run_daemon(home, executor).await?,
+        Command::Doctor { json } => doctor::run(&home, json).await?,
+        Command::Logs { lines, follow } => logs::run(&home, lines, follow).await?,
         Command::Status => {
             match home.credentials()? {
                 Some(credentials) => println!(

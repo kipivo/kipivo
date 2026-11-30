@@ -1,4 +1,5 @@
 use anyhow::{Context, Result, ensure};
+use rustix::fs::OFlags;
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 use std::fs::{self, File, OpenOptions};
@@ -15,6 +16,13 @@ pub struct Home(pub(crate) PathBuf);
 pub struct Credentials {
     pub api_url: String,
     pub runner_token: String,
+}
+
+#[derive(Deserialize)]
+struct StoredCredentials {
+    #[serde(flatten)]
+    credentials: Credentials,
+    runner_id: Option<serde_json::Value>,
 }
 
 #[derive(Clone, Debug, Deserialize, Serialize)]
@@ -47,19 +55,44 @@ impl Home {
     }
 
     pub fn credentials(&self) -> Result<Option<Credentials>> {
-        let file = match File::open(self.0.join("credentials")) {
+        Ok(self
+            .credentials_and_runner()?
+            .map(|(credentials, _)| credentials))
+    }
+
+    pub fn credentials_mode(&self) -> Result<Option<u32>> {
+        match self.0.join("credentials").symlink_metadata() {
+            Ok(meta) if meta.is_file() => Ok(Some(meta.permissions().mode() & 0o7777)),
+            Ok(_) => anyhow::bail!("credentials must be a regular file"),
+            Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(None),
+            Err(error) => Err(error.into()),
+        }
+    }
+
+    pub fn credentials_and_runner(&self) -> Result<Option<(Credentials, Option<String>)>> {
+        let file = match OpenOptions::new()
+            .read(true)
+            .custom_flags((OFlags::NOFOLLOW | OFlags::NONBLOCK).bits() as i32)
+            .open(self.0.join("credentials"))
+        {
             Ok(file) => file,
             Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(None),
             Err(error) => return Err(error.into()),
         };
         let metadata = file.metadata()?;
         ensure!(
-            metadata.is_file() && metadata.permissions().mode() & 0o777 == 0o600,
+            metadata.is_file() && metadata.permissions().mode() & 0o7777 == 0o600,
             "credentials must be a regular file with permissions 0600"
         );
-        serde_json::from_reader(file)
-            .map(Some)
-            .map_err(|_| anyhow::anyhow!("invalid credentials file"))
+        let stored: StoredCredentials = serde_json::from_reader(file)
+            .map_err(|_| anyhow::anyhow!("invalid credentials file"))?;
+        let runner_id = stored
+            .runner_id
+            .as_ref()
+            .and_then(serde_json::Value::as_str)
+            .filter(|id| valid_id(id))
+            .map(str::to_owned);
+        Ok(Some((stored.credentials, runner_id)))
     }
 
     pub fn save_credentials(&self, credentials: &Credentials) -> Result<()> {
@@ -67,6 +100,28 @@ impl Home {
         atomic_write(
             &self.0.join("credentials"),
             &serde_json::to_vec(credentials)?,
+        )
+    }
+
+    pub fn save_registered_credentials(
+        &self,
+        credentials: &Credentials,
+        runner_id: &str,
+    ) -> Result<()> {
+        ensure!(valid_id(runner_id), "invalid runner ID");
+        api_url(&credentials.api_url)?;
+        #[derive(Serialize)]
+        struct Enrollment<'a> {
+            #[serde(flatten)]
+            credentials: &'a Credentials,
+            runner_id: &'a str,
+        }
+        atomic_write(
+            &self.0.join("credentials"),
+            &serde_json::to_vec(&Enrollment {
+                credentials,
+                runner_id,
+            })?,
         )
     }
 
@@ -123,7 +178,22 @@ impl Home {
     }
 
     pub fn daemon_running(&self) -> Result<bool> {
-        Ok(self.daemon_lock()?.is_none())
+        let file = match OpenOptions::new()
+            .read(true)
+            .write(true)
+            .custom_flags((OFlags::NOFOLLOW | OFlags::NONBLOCK).bits() as i32)
+            .open(self.0.join("daemon.lock"))
+        {
+            Ok(file) => file,
+            Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(false),
+            Err(error) => return Err(error.into()),
+        };
+        ensure!(file.metadata()?.is_file(), "invalid daemon lock");
+        match file.try_lock() {
+            Ok(()) => Ok(false),
+            Err(std::fs::TryLockError::WouldBlock) => Ok(true),
+            Err(std::fs::TryLockError::Error(error)) => Err(error.into()),
+        }
     }
 
     pub(crate) async fn worktree(&self, project: &str, run: &str) -> Result<PathBuf> {

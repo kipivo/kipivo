@@ -3,6 +3,7 @@ use crate::{
     approvals::Approvals,
     executor::AgentExecutor,
     job::Outcome,
+    logging::Logger,
     spool::{Events, Spool},
     state::{Home, atomic_write},
     wire::{ExecutionError, valid_id},
@@ -59,7 +60,11 @@ impl Run {
 }
 
 impl Daemon {
-    pub(super) fn load(home: Home, executors: Vec<Arc<dyn AgentExecutor>>) -> Result<Self> {
+    pub(super) fn load(
+        home: Home,
+        executors: Vec<Arc<dyn AgentExecutor>>,
+        log: Arc<Logger>,
+    ) -> Result<Self> {
         let root = home.0.join("runs");
         private_run_dir(&root)?;
         let mut runs = BTreeMap::new();
@@ -98,6 +103,7 @@ impl Daemon {
         }
         Ok(Self {
             home,
+            log,
             runs,
             executors,
             next_review: 0,

@@ -5,10 +5,57 @@ mod mock;
 
 use std::{future::Future, path::PathBuf, pin::Pin, sync::Arc};
 
+use futures_util::future::join_all;
+use serde::Serialize;
 use serde_json::{Value, json};
 use tokio_util::sync::CancellationToken;
 
 use crate::{approvals::PermissionPort, process::ProcessError, spool::Events};
+
+#[derive(Serialize)]
+pub struct ExecutorProbe {
+    pub program: &'static str,
+    pub kind: &'static str,
+    pub available: bool,
+    pub version: Option<String>,
+}
+
+pub async fn probe_executors() -> Vec<ExecutorProbe> {
+    let acp = join_all(
+        acp::INSTALLED_ADAPTERS
+            .iter()
+            .copied()
+            .map(|adapter| async move {
+                let info = adapter.probe().await;
+                ExecutorProbe {
+                    program: adapter.program(),
+                    kind: "ACP",
+                    available: info.is_some(),
+                    version: info
+                        .as_ref()
+                        .and_then(|info| info["agentInfo"]["version"].as_str())
+                        .and_then(crate::probe::version_number),
+                }
+            }),
+    );
+    let cli = async {
+        let available = codex::detect().await.is_some();
+        let version = if available {
+            crate::probe::command_version(codex::PROGRAM, &["--version"]).await
+        } else {
+            None
+        };
+        ExecutorProbe {
+            program: codex::PROGRAM,
+            kind: "CLI",
+            available,
+            version,
+        }
+    };
+    let (mut adapters, cli) = tokio::join!(acp, cli);
+    adapters.push(cli);
+    adapters
+}
 
 pub(crate) struct Task {
     pub(crate) cwd: PathBuf,

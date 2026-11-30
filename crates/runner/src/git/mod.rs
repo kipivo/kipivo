@@ -89,6 +89,33 @@ pub async fn inspect_repository(path: &Path) -> Result<Repository> {
     })
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum RepositoryHealth {
+    Verified,
+    PathUnavailable,
+    InvalidRepository,
+    MissingOrigin,
+    OriginMismatch,
+}
+
+pub async fn inspect_binding(binding: &Binding) -> RepositoryHealth {
+    use RepositoryHealth::*;
+    let Ok(repo) = binding.local_path.canonicalize() else {
+        return PathUnavailable;
+    };
+    if !repo.is_dir() {
+        return PathUnavailable;
+    }
+    if !root(&repo).await.is_ok_and(|root| root == repo) {
+        return InvalidRepository;
+    }
+    match git(&repo, &["remote", "get-url", "origin"]).await {
+        Ok(url) if url == binding.repo_url => Verified,
+        Ok(_) => OriginMismatch,
+        Err(_) => MissingOrigin,
+    }
+}
+
 pub(crate) fn run_branch(run_id: &str) -> String {
     format!("kipivo/{run_id}")
 }

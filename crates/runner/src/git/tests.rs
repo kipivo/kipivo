@@ -73,7 +73,10 @@ async fn child_diff_includes_parent_edits_and_squash_is_idempotent() -> Result<(
     let diff = String::from_utf8(child.diff(&head, 2 * 1024 * 1024).await?.stdout)?;
     assert!(diff.contains("+parent\n") && diff.contains("+feedback\n"));
     assert_eq!(
-        child.squash(CHILD, &base, "Title", "Summary").await,
+        child
+            .squash(CHILD, &base, "Title", "Summary")
+            .await
+            .map_err(|failure| failure.code),
         Err(MergeError::MergeConflict)
     );
     let merged = child
@@ -108,7 +111,12 @@ async fn preserves_checkout_on_dirty_wrong_branch_and_conflict() -> Result<()> {
     checkout.add(&base, None).await?;
     fs::write(checkout.worktree.join("file.txt"), "proposed\n")?;
     let head = checkout.snapshot("proposed").await?;
-    let attempt = || checkout.squash(PARENT, &head, "Title", "Summary");
+    let attempt = || async {
+        checkout
+            .squash(PARENT, &head, "Title", "Summary")
+            .await
+            .map_err(|failure| failure.code)
+    };
     fs::write(checkout.repo.join("untracked.txt"), "user edits\n")?;
     assert_eq!(attempt().await, Err(MergeError::CheckoutDirty));
     assert_eq!(

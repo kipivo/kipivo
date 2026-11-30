@@ -14,6 +14,8 @@ The PostgreSQL, Redis, file and TLS volumes survive `docker compose down`. Back 
 
 `/healthz` checks PostgreSQL and Redis connectivity and `/readyz` also checks the current API schema. Requests return `X-Request-Id`. Audit records use `category=security_audit` and identify only the actor, workspace, run and resource where applicable. View records with `docker compose -f docker-compose.prod.yml logs api`.
 
+On the Runner machine, use `kipivo doctor --json` for a redacted diagnostic report and `kipivo logs --follow` to watch the local daemon log.
+
 ## Signed Desktop releases
 
 Create a separate public GitHub distribution repository for installer and updater artifacts. In the source repository's Actions settings, set `KIPIVO_RELEASE_REPOSITORY` to `owner/repository` and `KIPIVO_UPDATE_PUBKEY` to the public key from `bun run tauri signer generate`. Store its private key and password in `TAURI_SIGNING_PRIVATE_KEY` and `TAURI_SIGNING_PRIVATE_KEY_PASSWORD`. Store a credential scoped to the distribution repo with Contents write access as `KIPIVO_RELEASE_TOKEN`. `KIPIVO_DESKTOP_API_URL` is an optional Actions variable for the initial control plane URL.

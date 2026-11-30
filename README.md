@@ -12,6 +12,8 @@ curl -fsSL https://github.com/OWNER/DISTRIBUTION/releases/download/cli-v0.1.0/in
 
 发布时沿用自托管文档中的 `KIPIVO_RELEASE_REPOSITORY` 和 `KIPIVO_RELEASE_TOKEN`。
 
+遇到 Runner 连接或本机配置问题时，用 `kipivo doctor --json` 生成脱敏诊断，用 `kipivo logs --follow` 查看守护进程日志。日志时间戳为 UTC Unix 毫秒。
+
 ## 本地开发
 
 使用 `package.json` 中锁定的 Bun 版本、`rustup` 和 Docker Compose。Rust 工具链及 `rustfmt`、`clippy` 由 `rust-toolchain.toml` 指定。

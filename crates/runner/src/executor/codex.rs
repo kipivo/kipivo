@@ -4,7 +4,7 @@ use crate::spool::Events;
 use std::time::Duration;
 use tokio_util::sync::CancellationToken;
 
-const PROGRAM: &str = "codex";
+pub(super) const PROGRAM: &str = "codex";
 pub(super) struct CodexExecutor;
 
 pub(super) async fn detect() -> Option<CodexExecutor> {
