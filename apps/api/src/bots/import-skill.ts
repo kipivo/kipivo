@@ -46,7 +46,9 @@ function skillEndpoint(source: string) {
 }
 
 function parseSkill(markdown: string, fallback: string) {
-  if (/[\u0000-\u0008\u000b\u000c\u000e-\u001f]/.test(markdown)) throw invalidSource();
+  for (const character of markdown) {
+    if (character.charCodeAt(0) < 0x20 && !"\t\n\r".includes(character)) throw invalidSource();
+  }
   const lines = markdown.replaceAll("\r\n", "\n").split("\n");
   if (lines[0]?.trimEnd() !== "---") return { name: fallback, instructions: lines.join("\n") };
   const end = lines.findIndex((line, index) => index > 0 && /^(?:---|\.\.\.)\s*$/.test(line));

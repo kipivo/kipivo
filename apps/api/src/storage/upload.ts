@@ -12,7 +12,7 @@ export function uploadFilename(encoded: string | undefined) {
       decodeURIComponent(encoded ?? "")
         .split(/[\\/]/u)
         .at(-1) ?? "";
-    const filename = basename.replace(/[\u0000-\u001f\u007f-\u009f]/gu, "_").trim();
+    const filename = basename.replace(/\p{Cc}/gu, "_").trim();
     if (filename === "." || filename === ".." || filename.length === 0 || filename.length > 180) {
       throw new Error("Invalid file name");
     }
