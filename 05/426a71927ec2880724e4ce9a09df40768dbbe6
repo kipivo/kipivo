@@ -1,0 +1,21 @@
+apps/api/src/bots/import-skill.ts
+  s_de135b6d4aeecd::t_0b227852259f2e 49-51
+apps/api/src/storage/upload.ts
+  s_de135b6d4aeecd::t_3ae30ea23dd36b 15
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.6.24",
+  "base_commit_sha": "05426a71927ec2880724e4ce9a09df40768dbbe6",
+  "prompts": {},
+  "sessions": {
+    "s_de135b6d4aeecd": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a22c55-39a8-7ba3-8dd0-bff0e6bbec41",
+        "model": "gpt-6.2-sol"
+      },
+      "human_author": "Zack <heyloyep@gmail.com>"
+    }
+  }
+}
