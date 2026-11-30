@@ -1,3 +1,4 @@
+import { productivityRoutes } from "./rpc/productivity";
 import { ORPCError } from "@orpc/server";
 import { deleteLibraryFile, listLibraryFiles } from "./storage/library";
 import { audit } from "./observability";
@@ -53,6 +54,7 @@ export function createRpcHandler(
   const router = impl.router({
     account: accountRoutes(protectedApi, db, auth, account),
     ...settingsRoutes(protectedApi, db, settings),
+    ...productivityRoutes(protectedApi, botServices),
     mcp: {
       list: protectedApi.mcp.list.handler(({ context, input }) =>
         mcp.list(context.userId, input.workspaceId),

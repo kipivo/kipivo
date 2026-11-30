@@ -5,16 +5,21 @@ import { useBrowserSession } from "../../auth";
 import { BrowserSignIn } from "../../browser-sign-in";
 
 export const Route = createFileRoute("/(auth)/sign-in")({
-  validateSearch: z.object({ returnTo: z.literal("device").optional().catch(undefined) }),
+  validateSearch: z.object({
+    returnTo: z.literal("device").optional().catch(undefined),
+    backup: z.uuid().optional().catch(undefined),
+  }),
   component: SignIn,
 });
 
 function SignIn() {
-  const { returnTo } = Route.useSearch();
+  const { returnTo, backup } = Route.useSearch();
   const signedIn = useBrowserSession() === "signed-in";
   useEffect(() => {
-    if (signedIn && returnTo === "device") window.location.replace("/device");
-  }, [signedIn, returnTo]);
+    if (!signedIn) return;
+    if (backup) window.location.replace("/api/workspace-exports/" + backup + "/approve");
+    else if (returnTo === "device") window.location.replace("/device");
+  }, [signedIn, returnTo, backup]);
   if (!signedIn) return <BrowserSignIn />;
-  return returnTo === "device" ? null : <Navigate to="/console" replace />;
+  return returnTo === "device" || backup ? null : <Navigate to="/console" replace />;
 }

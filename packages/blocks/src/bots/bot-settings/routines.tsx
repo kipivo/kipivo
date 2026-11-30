@@ -142,6 +142,7 @@ function RoutineEditor({
       mode,
       endsAt,
       enabled: data.has("enabled"),
+      onlyNotifyOnChange: data.has("onlyNotifyOnChange"),
     } as const;
     void action.perform(async () => {
       if (routine) {
@@ -154,6 +155,7 @@ function RoutineEditor({
           mode: mode === routine.mode ? undefined : mode,
           endsAt: endsAt === routine.endsAt ? undefined : endsAt,
           enabled: input.enabled === routine.enabled ? undefined : input.enabled,
+          onlyNotifyOnChange: input.onlyNotifyOnChange,
         });
       } else {
         await client.rpc.routines.create({ botId: bot.id, ...input });
@@ -260,6 +262,14 @@ function RoutineEditor({
             disabled={!bot.defaultProjectId}
           />
           {t("routine.enabled")}
+        </label>
+        <label className="flex items-center gap-2 text-sm">
+          <input
+            type="checkbox"
+            name="onlyNotifyOnChange"
+            defaultChecked={routine?.onlyNotifyOnChange}
+          />
+          {t("routine.onlyNotify")}
         </label>
         <SettingsError error={action.error} />
         <div className="flex flex-wrap justify-end gap-2">

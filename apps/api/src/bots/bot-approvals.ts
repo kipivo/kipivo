@@ -14,7 +14,7 @@ import { queueChannelApproval } from "../channels/outbox";
 import { applyApprovedCloudDispatch } from "./cloud-dispatch";
 import { settleSubagentDispatch } from "./cloud-subagents";
 import type { Db, Tx } from "../db";
-import { approvals, artifacts, bots, runs, workspaces } from "../db/schema";
+import { approvals, artifacts, bots, projects, runs, workspaces } from "../db/schema";
 import { audit } from "../observability";
 import { routineReportNotice, type RoutineReportNotice } from "../routines/routine-report";
 import { projectMergeSettings, requireMergeStrategy, writeRunFeedback } from "../run-review";
@@ -44,20 +44,29 @@ export function approvalDto({
 
 async function policy(
   tx: Tx,
-  { run, workspaceId }: ApprovalContext,
+  { run, workspaceId, projectId }: ApprovalContext,
   target: Approval["payload"]["target"],
 ) {
   await lockApprovalPolicy(tx, workspaceId);
   const rule = await matchApprovalRule(tx, workspaceId, target);
   if (rule === "block") return "rejected";
   if (run.dispatchSource === "webhook") return "pending";
-  if (!run.botId) return rule === "allow" ? "approved" : "pending";
+  const [project] = await tx
+    .select({ mode: projects.defaultApprovalMode })
+    .from(projects)
+    .where(and(eq(projects.id, projectId), eq(projects.workspaceId, workspaceId)));
+  if (!run.botId) {
+    // Standalone merge must still go through its existing explicit review.
+    return rule === "allow" || (target.value !== mergeTarget.value && project?.mode === "never")
+      ? "approved"
+      : "pending";
+  }
   const [bot] = await tx
     .select({ mode: bots.approvalMode })
     .from(bots)
     .where(and(eq(bots.id, run.botId), eq(bots.workspaceId, workspaceId)));
   if (!bot) return "rejected";
-  if (rule === "allow" || bot.mode === "never") return "approved";
+  if (rule === "allow" || (project?.mode ?? bot.mode) === "never") return "approved";
   // Auto currently has no configured evaluator and follows ask.
   return "pending";
 }

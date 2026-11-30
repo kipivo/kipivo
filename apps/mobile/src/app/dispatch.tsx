@@ -1,3 +1,4 @@
+import { SnippetChoices } from "../snippet-choices";
 import { useCreateRun, useCreateTask, useProjects, useRunners } from "@kipivo/client/react";
 import { actionErrorMessage } from "@kipivo/i18n/errors";
 import { availableExecutorProfiles, availableRunFlows, id, label, prompt } from "@kipivo/protocol";
@@ -152,6 +153,7 @@ function Form({ projectId, taskId }: { projectId: string; taskId?: string }) {
             editable={!busy && !createdTaskId}
             multiline
           />
+          <SnippetChoices value={instructions} choose={setInstructions} />
           <VoiceDraft
             onBusy={setVoiceBusy}
             disabled={busy || !!createdTaskId}

@@ -14,9 +14,15 @@ import { readCloudContext } from "./cloud-context";
 import { requestCloudDispatch } from "./cloud-dispatch";
 import { requestSubagent } from "./cloud-subagents";
 import type { Tx } from "../db";
-import { bots, cloudTurns, messages, workspaces } from "../db/schema";
+import { bots, cloudTurns, messages, routines, workspaces } from "../db/schema";
 import { promptKnowledge } from "./memory";
 import type { NotifyApproval } from "../push";
+import {
+  quietRoutineMarker,
+  stripQuietRoutineMarker,
+  type NotifyRoutineReport,
+  type RoutineReportNotice,
+} from "../routines/routine-report";
 
 type Turn = typeof cloudTurns.$inferSelect;
 const guestSystemPrompt =
@@ -40,6 +46,7 @@ export function createCloudTurns(
   notifyApproval: NotifyApproval,
   database: string,
   notifyBudget: ReturnType<typeof createBudgetPush>,
+  notifyRoutine?: NotifyRoutineReport,
 ) {
   const { db, realtime, gateway } = services;
   const stop = new AbortController();
@@ -139,7 +146,7 @@ export function createCloudTurns(
     if (!turn.claimId || !turn.replyId) return;
     const updated = await db.transaction(async (tx) => {
       const [row] = await tx
-        .select({ id: cloudTurns.id })
+        .select({ id: cloudTurns.id, runId: cloudTurns.runId, approvalId: cloudTurns.approvalId })
         .from(cloudTurns)
         .where(
           and(
@@ -149,10 +156,24 @@ export function createCloudTurns(
           ),
         )
         .for("update");
-      if (!row) return false;
+      if (!row) return;
+      const routineId = status && turn.source === "routine" ? turn.routineId : undefined;
+      const [routine] = routineId
+        ? await tx
+            .select({ quiet: routines.onlyNotifyOnChange })
+            .from(routines)
+            .where(eq(routines.id, routineId))
+        : [];
+      const quiet =
+        !!routine?.quiet &&
+        status === "complete" &&
+        !row.runId &&
+        !row.approvalId &&
+        text.startsWith(quietRoutineMarker + "\n");
+      const archived = routineId ? stripQuietRoutineMarker(text) : text;
       await tx
         .update(messages)
-        .set({ content: text, failureCode })
+        .set({ content: archived, failureCode, kind: quiet ? "routine_report" : undefined })
         .where(eq(messages.id, turn.replyId!));
       if (status) {
         await tx.update(cloudTurns).set({ status }).where(eq(cloudTurns.id, turn.id));
@@ -164,11 +185,20 @@ export function createCloudTurns(
             bindingId: turn.channelBindingId ?? undefined,
           });
       }
-      return true;
+      let report: RoutineReportNotice | undefined;
+      if (routineId && routine && !quiet && !row.runId && !row.approvalId)
+        report = {
+          workspaceId: turn.workspaceId,
+          botId: turn.botId,
+          routineId,
+          messageId: turn.replyId!,
+        };
+      return { report };
     });
     if (!updated) return;
     await realtime.changed(turn.workspaceId);
     if (status && turn.source === "external") gateway.flushChannels();
+    if (updated.report) notifyRoutine?.(updated.report);
     return true;
   }
 

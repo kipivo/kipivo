@@ -49,8 +49,8 @@ export function serverVisible(db: Db | Tx, workspaceId: string) {
   );
 }
 
-export function integrationRegistry(db: Db, secret: string) {
-  const vault = credentialsVault(secret, "mcp-credentials");
+export function integrationRegistry(db: Db, secret: string, legacySecret?: string) {
+  const vault = credentialsVault(secret, "mcp-credentials", legacySecret);
   const scope = (row: { ownerId: string; id: string }) => `${row.ownerId}:${row.id}`;
   async function owned(db: Db | Tx, userId: string, id: string) {
     const [row] = await db

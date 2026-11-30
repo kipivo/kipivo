@@ -126,6 +126,8 @@ Better Auth 管理用户、会话、OAuth 绑定与短期校验数据，包括 D
 - Web 使用 Better Auth 邮箱密码和 Cookie session，配置 GitHub OAuth 后也可用 GitHub 登录。邮箱密码至少 12 个字符。`KIPIVO_ALLOW_SIGNUP=0` 或 `false` 关闭邮箱注册，`KIPIVO_ALLOWED_EMAILS` 可配置不区分大小写的邮箱注册白名单。已有账号可继续登录。Dev Login 仅限于非生产环境。`GET /api/auth/providers` 供登录页读取可用入口。
 - Desktop 和 Mobile 各自生成 `code_verifier`、`code_challenge` 和 `state`，在系统浏览器打开同源的 `/desktop-sign-in` 或 `/mobile-sign-in`。用户登录后确认授权。API 在 Better Auth 现有 `verification` 表存储绑定客户端类型与 challenge 的 code 哈希，有效期 60 秒。回跳地址分别为 `kipivo://auth/callback` 和 `kipivo-mobile://auth/callback`，仅传一次性 `code` 与 `state`。客户端校验 `state` 后将 code 与 verifier 提交到各自的 `/api/desktop/exchange` 或 `/api/mobile/exchange`。API 原子兑换一次性 code，Desktop 将返回的 Bearer session 存入系统钥匙串，Mobile 存入按控制面 origin 隔离的 `expo-secure-store`。
 - CLI 使用 `kipivo login` 发起 Device Flow。用户在浏览器确认后，API 注册 runner 并签发 `runner_token`，供守护进程及 `kipivo link` 使用。Desktop 也可通过 `runners.register` 给自己托管的守护进程签发凭证。
+- `GET /api/workspaces/:workspaceId/export` 经用户会话校验 Workspace 所有权。`kipivo backup export` 使用独立的同源浏览器授权，由所有者逐次确认目标 Workspace。短时授权以随机秘密的摘要绑定请求，原子消费一次，作用域仅为当前 Workspace 的流式导出。Runner 凭证继续仅供现有 Runner 端点使用。CLI 在 Unix 上以 `0600` 创建归档文件。
+- Workspace 归档与 Bot 模板按字段白名单构建。系统凭证、加密密文、OAuth token、Runner token、Webhook secret 均排除。归档保留对话 Markdown、Memory、Skills、Bot 配置和提示词的自由文本，并统一清理可识别的 Bearer、API key、token 与 PEM 私钥格式。归档提示用户妥善保管可能曾手动写入自由文本的个人秘密。
 
 Desktop 登录页允许配置自托管控制面 origin。保存后重启应用以重新加载该 origin 的 HTTP 权限范围，钥匙串及本机 Runner 凭证按 origin 校验。
 
@@ -204,6 +206,14 @@ Desktop 登录页允许配置自托管控制面 origin。保存后重启应用�
 ### 模型凭证与硬预算
 
 模型凭证由账号拥有，控制面使用 `KIPIVO_CREDENTIALS_SECRET`（部署兼容值为 `BETTER_AUTH_SECRET`）以 AES-256-GCM 加密，按账号与凭证 ID 绑定。自定义模型地址走 MCP 共享的出站网络校验。工作区字段可覆盖账号默认模型、思考深度和审批模式。账号与工作区费用上限同时生效。
+
+`scripts/rotate-encryption-key.ts` 使用 `OLD_KIPIVO_CREDENTIALS_SECRET` 与 `NEW_KIPIVO_CREDENTIALS_SECRET` 在一个事务中轮换模型、MCP 与 Webhook 密文。MCP 读取兼容曾使用 `BETTER_AUTH_SECRET` 写入的旧密文。轮换前暂停控制面写入，完成后更新控制面主密钥并重启。
+
+### 搜索、收件箱与工作区偏好
+
+- 搜索先校验 Workspace 所有权，再按数据自身的 Workspace 归属过滤。PostgreSQL 使用 `pg_trgm` 与 `simple` tsvector 的 GIN 索引。响应只含有界纯文本片段和控制面生成的站内目标。
+- 通知按用户和 Workspace 保存，唯一事件键防止重复。站内通知落库后通过 Workspace SSE 失效。免打扰按用户选择的 IANA 时区计算，常规推送静默，待审批等紧急通知继续发送。
+- Prompt Snippets 支持个人与工作区作用域。项目可以配置默认模型和审批模式，审批仍执行 Workspace 硬阻止规则。Bot 置顶和稍后处理由所有者管理。日程复用 `mode` 和 `ends_at`，静默模式保留巡检报告，明确无变化才抑制提示。
 
 BYOK 预设覆盖 OpenAI、OpenRouter、Anthropic 原生及兼容端点、DeepSeek 与自托管 OpenAI-compatible／Ollama 网关。自定义端点须提供有效凭证并满足既有 HTTPS、DNS 和公开地址校验。控制面拒绝私网和回环地址，本期不提供 Runner 推理代理。
 

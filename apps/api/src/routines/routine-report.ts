@@ -2,9 +2,42 @@ import type { routineReportPushData } from "@kipivo/protocol";
 import type { z } from "zod";
 import { and, eq, isNull } from "drizzle-orm";
 import type { Tx } from "../db";
-import { bots, messages, projects, routines, runs, tasks } from "../db/schema";
+import { artifacts, bots, messages, projects, routines, runs, tasks } from "../db/schema";
 
 type Run = typeof runs.$inferSelect;
+export const quietRoutineMarker = "[KIPIVO_NO_CHANGE]";
+export function stripQuietRoutineMarker(summary: string) {
+  return summary.startsWith(quietRoutineMarker + "\n")
+    ? summary.slice(quietRoutineMarker.length).trimStart()
+    : summary;
+}
+
+async function isQuietResult(tx: Tx, run: Run) {
+  if (
+    !run.routineId ||
+    run.status !== "completed" ||
+    !run.summary?.startsWith(quietRoutineMarker + "\n")
+  )
+    return false;
+  const [routine] = await tx
+    .select({ enabled: routines.onlyNotifyOnChange })
+    .from(routines)
+    .where(eq(routines.id, run.routineId));
+  if (!routine?.enabled) return false;
+  const evidence = await tx
+    .select({ kind: artifacts.kind, content: artifacts.content, truncated: artifacts.truncated })
+    .from(artifacts)
+    .where(eq(artifacts.runId, run.id));
+  const diff = evidence.find(({ kind }) => kind === "diff");
+  const checks = evidence.find(({ kind }) => kind === "checks");
+  if (!diff || diff.truncated || diff.content.trim() || !checks || checks.truncated) return false;
+  try {
+    const parsed: unknown = JSON.parse(checks.content);
+    return Array.isArray(parsed) && parsed.every((check) => check && check.ok === true);
+  } catch {
+    return false;
+  }
+}
 export type RoutineReportNotice = Omit<z.infer<typeof routineReportPushData>, "type">;
 export type NotifyRoutineReport = (report: RoutineReportNotice) => void;
 
@@ -27,7 +60,9 @@ export async function isAlongsideRoutineRun(tx: Tx, run: Run) {
 }
 
 export async function persistRoutineReport(tx: Tx, run: Run) {
-  if (!(await isAlongsideRoutineRun(tx, run)) || !run.routineId || !run.botId) return;
+  if (!run.routineId || !run.botId) return;
+  const alongside = await isAlongsideRoutineRun(tx, run);
+  if (!alongside && !(await isQuietResult(tx, run))) return;
   const [scope] = await tx
     .select({ workspaceId: routines.workspaceId, projectId: projects.id, name: routines.name })
     .from(routines)
@@ -52,7 +87,7 @@ export async function persistRoutineReport(tx: Tx, run: Run) {
   } as const;
   const status = statuses[run.status as keyof typeof statuses];
   if (!status) return;
-  const summary = run.summary?.trim();
+  const summary = run.summary && stripQuietRoutineMarker(run.summary.trim());
   const header = `Routine “${scope.name}” ${status}.`;
   const [message] = await tx
     .insert(messages)
@@ -76,7 +111,7 @@ export async function persistRoutineReport(tx: Tx, run: Run) {
 }
 
 export async function routineReportNotice(tx: Tx, run: Run, workspaceId: string) {
-  if (!run.routineId || !run.botId) return;
+  if (!run.routineId || !run.botId || (await isQuietResult(tx, run))) return;
   const [message] = await tx
     .select({ id: messages.id })
     .from(messages)

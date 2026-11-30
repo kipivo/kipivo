@@ -1,3 +1,4 @@
+import { SnippetChoices } from "./console/snippets";
 import type { KipivoClient } from "@kipivo/client/react";
 import { FilePicker, useFileSelection } from "./attachments";
 import { actionErrorMessage } from "@kipivo/i18n/errors";
@@ -157,6 +158,9 @@ export function CommandBar({
           disabled={action.pending}
         />
       </div>
+      {fileTarget && (
+        <SnippetChoices value={prompt} workspaceId={fileTarget.workspaceId} choose={setPrompt} />
+      )}
       {fileTarget && <FilePicker selection={attachments} disabled={action.pending} />}
       {!projects.length && (
         <p className="text-sm text-muted-foreground">{t("command.noProjects")}</p>

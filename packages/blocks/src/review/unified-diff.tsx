@@ -21,9 +21,13 @@ type SelectLine = (line: LineSelection, extend: boolean) => void;
 export function UnifiedDiff({
   content,
   onSelectLine,
+  selectedFile,
+  onSelectFile,
 }: {
   content: string;
   onSelectLine?: SelectLine;
+  selectedFile?: number;
+  onSelectFile?: (index: number) => void;
 }) {
   const { t } = useMessages();
   const files = useMemo(() => parseUnifiedDiff(content), [content]);
@@ -31,7 +35,8 @@ export function UnifiedDiff({
   const [preferSplit, setPreferSplit] = useState(false);
   const [collapsedPaths, setCollapsedPaths] = useState<ReadonlySet<string>>(new Set());
   const wide = useSyncExternalStore(subscribeToWidth, isWideScreen, serverIsWide);
-  const index = files[selected] ? selected : 0;
+  const requested = selectedFile ?? selected;
+  const index = files[requested] ? requested : 0;
   const file = files[index];
   if (!file) return <p className="p-4 text-sm text-muted-foreground">{t("review.noChanges")}</p>;
   const path = file.newPath ?? file.oldPath;
@@ -64,7 +69,7 @@ export function UnifiedDiff({
         </div>
       )}
       <div className="grid min-w-0 divide-y divide-line lg:grid-cols-[minmax(9rem,20%)_minmax(0,1fr)] lg:divide-x lg:divide-y-0">
-        <DiffFileTree files={files} selected={index} onSelect={setSelected} />
+        <DiffFileTree files={files} selected={index} onSelect={onSelectFile ?? setSelected} />
         <DiffFile
           key={fileKey}
           file={file}

@@ -1,3 +1,4 @@
+import { SnippetChoices } from "../snippet-choices";
 import { actionErrorMessage } from "@kipivo/i18n/errors";
 import {
   availableExecutorProfiles,
@@ -124,6 +125,7 @@ export function BotComposer({
           onChangeText={setDraft}
           style={[styles.input, { color: theme.ink }]}
         />
+        <SnippetChoices value={draft} choose={setDraft} />
         <VoiceDraft
           onBusy={setVoiceBusy}
           onText={(text) =>

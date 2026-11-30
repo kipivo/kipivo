@@ -14,6 +14,7 @@ import { useConsole } from "./context";
 import { Dispatch } from "./dispatch";
 import { row, Title } from "./presentation";
 import { RepositoryScan } from "./repository-scan";
+import { ProjectDefaults } from "./project-defaults";
 import { ProjectReviewerSetting } from "./project-reviewer-setting";
 
 type Project = RpcOutput["projects"]["list"][number];
@@ -150,6 +151,7 @@ export function Tasks({ workspaceId, projectId }: { workspaceId: string; project
               workspaceId={workspaceId}
               project={project.data}
             />
+            <ProjectDefaults key={project.data.id + ":defaults"} project={project.data} />
           </>
         )}
         <h2 className="text-lg font-semibold">Tasks</h2>

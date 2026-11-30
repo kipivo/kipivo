@@ -115,6 +115,8 @@ export function createTransport({ baseUrl, fetch: hostFetch, auth }: ClientOptio
   };
   return {
     rpc,
+    exportWorkspace: (workspaceId: string, signal?: AbortSignal) =>
+      requestApi(`api/workspaces/${id.parse(workspaceId)}/export`, { signal }),
     voice,
     files,
     async openStream(topics: readonly string[], signal: AbortSignal) {

@@ -1,3 +1,5 @@
+import { getQuiet, isQuiet, saveNotification } from "./productivity/notifications";
+import { translate } from "@kipivo/i18n/copy";
 import { log } from "./observability";
 import {
   approvalNotificationBody,
@@ -53,6 +55,8 @@ export async function unregisterPushToken(db: Db, userId: string, token: string)
 }
 
 interface PushOptions {
+  changed?: (workspaceId: string) => Promise<unknown>;
+  now?: () => Date;
   fetch?: (url: string, init: RequestInit) => Promise<Response>;
   accessToken?: string;
   warn?: (
@@ -143,6 +147,17 @@ const deviceFields = {
   platform: pushTokens.platform,
 };
 
+async function noticeDelivery(
+  db: Db,
+  options: PushOptions,
+  notice: Parameters<typeof saveNotification>[1],
+  urgent = false,
+) {
+  const owner = await saveNotification(db, notice, options.changed);
+  return owner?.inserted && (urgent || !isQuiet(await getQuiet(db, owner.userId), options.now?.()));
+}
+const consoleBase = (workspaceId: string) => "/console/workspaces/" + workspaceId;
+
 export function createRunPush(db: Db, options: PushOptions = {}) {
   const push = createExpoPush(db, options);
   const warn =
@@ -158,6 +173,49 @@ export function createRunPush(db: Db, options: PushOptions = {}) {
     const failure = (code: string | number) =>
       warn({ event: "expo_push_failed", runId: run.id, code });
     try {
+      const [context] = await db
+        .select({ workspaceId: projects.workspaceId, projectId: projects.id })
+        .from(tasks)
+        .innerJoin(projects, eq(tasks.projectId, projects.id))
+        .where(eq(tasks.id, run.taskId));
+      if (!context) return;
+      const kind =
+        run.status === "completed"
+          ? "run_completed"
+          : run.status === "failed"
+            ? "run_failed"
+            : "approval_pending";
+      const title = translate(
+        "en",
+        kind === "run_completed"
+          ? "inbox.runCompleted"
+          : kind === "run_failed"
+            ? "inbox.runFailed"
+            : "inbox.approval",
+      );
+      if (
+        !(await noticeDelivery(
+          db,
+          options,
+          {
+            workspaceId: context.workspaceId,
+            eventKey: "run:" + run.id + ":" + run.status,
+            kind,
+            title,
+            body: "",
+            targetPath:
+              consoleBase(context.workspaceId) +
+              "/projects/" +
+              context.projectId +
+              "/tasks/" +
+              run.taskId +
+              "/runs/" +
+              run.id,
+          },
+          run.status === "awaiting_review",
+        ))
+      )
+        return;
       const devices = await db
         .select(deviceFields)
         .from(tasks)
@@ -197,6 +255,25 @@ function createBotApprovalPush(
     const failure = (code: string | number) =>
       warn({ event: "expo_approval_push_failed", approvalId: approval.approvalId, code });
     try {
+      const title = translate("en", "inbox.approval");
+      if (
+        !(await noticeDelivery(
+          db,
+          options,
+          {
+            workspaceId: approval.workspaceId,
+            eventKey: "approval:" + approval.approvalId,
+            kind: "approval_pending",
+            title,
+            body: "",
+            targetPath:
+              consoleBase(approval.workspaceId) +
+              (approval.botId ? "/bots/" + approval.botId : "/activity"),
+          },
+          true,
+        ))
+      )
+        return;
       const devices = await db
         .select(deviceFields)
         .from(workspaces)
@@ -244,8 +321,24 @@ export function createRoutineReportPush(db: Db, options: PushOptions = {}) {
       }));
   return async (report: RoutineReportNotice) => {
     const failure = (code: string | number) =>
-      warn({ event: "expo_routine_push_failed", runId: report.runId, code });
+      warn({ event: "expo_routine_push_failed", botId: report.botId, code });
     try {
+      if (
+        !(await noticeDelivery(db, options, {
+          workspaceId: report.workspaceId,
+          eventKey: "routine:" + report.messageId,
+          kind: "routine_report",
+          title: translate("en", "inbox.routine"),
+          body: "",
+          targetPath:
+            consoleBase(report.workspaceId) +
+            "/bots/" +
+            report.botId +
+            "#message-" +
+            report.messageId,
+        }))
+      )
+        return;
       const devices = await db
         .select(deviceFields)
         .from(workspaces)
@@ -278,6 +371,18 @@ export function createBudgetPush(db: Db, options: PushOptions = {}) {
     const failure = (code: string | number) =>
       warn({ event: "expo_budget_push_failed", botId, code });
     try {
+      const day = (options.now?.() ?? new Date()).toISOString().slice(0, 10);
+      if (
+        !(await noticeDelivery(db, options, {
+          workspaceId,
+          eventKey: "budget:" + botId + ":" + day,
+          kind: "budget_alert",
+          title: translate("en", "inbox.budget"),
+          body: "",
+          targetPath: consoleBase(workspaceId) + "/bots/" + botId,
+        }))
+      )
+        return;
       const devices = await db
         .select(deviceFields)
         .from(workspaces)

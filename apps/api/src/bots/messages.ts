@@ -1,10 +1,10 @@
 import { log } from "../observability";
 import { prompt, type RpcInput } from "@kipivo/protocol";
 import { ORPCError } from "@orpc/server";
-import { and, desc, eq, inArray, lt } from "drizzle-orm";
+import { and, desc, eq, inArray, lt, lte } from "drizzle-orm";
 import { enqueueCloudTurn } from "./cloud-turns";
 import type { Db, Tx } from "../db";
-import { cloudTurns, messages, runs, tasks } from "../db/schema";
+import { cloudTurns, messages, projects, runs, tasks } from "../db/schema";
 import { promptKnowledge } from "./memory";
 import { insertRun } from "../runs";
 import { requireRunFlow } from "../runners/run-inputs";
@@ -30,14 +30,19 @@ export function messageDto({
 export async function listMessages(
   db: Db,
   userId: string,
-  { botId, before }: RpcInput["messages"]["list"],
+  { botId, before, anchor }: RpcInput["messages"]["list"],
 ) {
   await ownedBot(db, userId, botId);
   const rows = await db
     .select({ message: messages, cloudTurnStatus: cloudTurns.status })
     .from(messages)
     .leftJoin(cloudTurns, eq(cloudTurns.id, messages.id))
-    .where(and(eq(messages.botId, botId), before ? lt(messages.id, before) : undefined))
+    .where(
+      and(
+        eq(messages.botId, botId),
+        before ? lt(messages.id, before) : anchor ? lte(messages.id, anchor) : undefined,
+      ),
+    )
     .orderBy(desc(messages.id))
     .limit(pageSize);
   return rows
@@ -141,7 +146,13 @@ export async function dispatchBotMessageInTransaction(
     throw new ORPCError("BAD_REQUEST");
   if (projectId && routine) await botProject(tx, bot.workspaceId, projectId);
   const executor = input.executor ?? bot.defaultExecutor;
-  const model = input.model ?? bot.defaultModel;
+  const [project] = projectId
+    ? await tx
+        .select({ model: projects.defaultModel })
+        .from(projects)
+        .where(and(eq(projects.id, projectId), eq(projects.workspaceId, bot.workspaceId)))
+    : [];
+  const model = input.model ?? project?.model ?? bot.defaultModel;
   if (executor.includes("\0") || model?.includes("\0")) throw new ORPCError("BAD_REQUEST");
   if (input.profile || (input.flowMode && input.flowMode !== "run")) {
     if (!projectId || bot.runtimeMode !== "runner_executor") throw new ORPCError("BAD_REQUEST");

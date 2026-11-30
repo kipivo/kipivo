@@ -1,3 +1,4 @@
+import { mountWorkspaceExports } from "../productivity/workspace-export";
 import { maxFileBytes, maxVoiceBytes } from "@kipivo/protocol";
 import { mountTranscription } from "../agent/transcription";
 import { ORPCError } from "@orpc/server";
@@ -64,7 +65,7 @@ function mountDesktopCors(app: Hono, origin: string) {
     exposeHeaders: ["Content-Disposition", "X-Kipivo-SHA256"],
     maxAge: 600,
   });
-  for (const path of ["/rpc/*", "/sse", "/api/files/*"]) {
+  for (const path of ["/rpc/*", "/sse", "/api/files/*", "/api/workspaces/*"]) {
     app.use(path, async (c, next) => {
       const requestOrigin = c.req.header("origin");
       if (!requestOrigin || requestOrigin === origin) return next();
@@ -95,6 +96,7 @@ export function mountRoutes(
           await db.execute(sql`SELECT storage_key FROM account_file_deletions LIMIT 0`);
           await db.execute(sql`SELECT id FROM webhook_deliveries LIMIT 0`);
           await db.execute(sql`SELECT id FROM oauth_access_tokens LIMIT 0`);
+          await db.execute(sql`SELECT id FROM notifications LIMIT 0`);
         } else await db.execute(sql`SELECT 1`);
       },
       async () => {
@@ -136,8 +138,17 @@ export function mountRoutes(
   mountNativeAuth(app, db, auth, origin, "desktop");
   mountNativeAuth(app, db, auth, origin, "mobile");
   mountDesktopCors(app, origin);
+  mountWorkspaceExports(app, db, auth, origin, limiter);
   mountTranscription(app, db, auth, limiter, services.settings, options.voice);
-  mountTerminalHooks(app, db, realtime, createApprovalPush(db, options.push));
+  mountTerminalHooks(
+    app,
+    db,
+    realtime,
+    createApprovalPush(db, {
+      ...options.push,
+      changed: (workspaceId) => realtime.changed(workspaceId),
+    }),
+  );
   if (options.storage) {
     app.use("/api/files/*", async (c, next) => {
       if (c.req.method !== "POST") return next();
@@ -206,8 +217,13 @@ export function serveHttp(app: Hono, options: ServerOptions, gateway: RunnerGate
               return new Response("Internal server error", { status: 500 });
             }
           }
-          if (path === "/sse") server.timeout(request, 0);
-          if (path.startsWith(`${authPath}/`) || path.startsWith("/rpc/")) {
+          if (path === "/sse" || path.endsWith("/export") || path.endsWith("/redeem"))
+            server.timeout(request, 0);
+          if (
+            path.startsWith(`${authPath}/`) ||
+            path.startsWith("/rpc/") ||
+            path.startsWith("/api/workspace-exports/")
+          ) {
             const headers = new Headers(request.headers);
             headers.set(
               "x-kipivo-client-ip",

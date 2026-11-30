@@ -3,7 +3,7 @@ import { routineFields, type RpcOutput } from "@kipivo/protocol";
 export type Routine = RpcOutput["routines"]["create"];
 export type RoutineFields = Pick<
   Routine,
-  "name" | "cron" | "timezone" | "prompt" | "mode" | "enabled" | "endsAt"
+  "name" | "cron" | "timezone" | "prompt" | "mode" | "enabled" | "endsAt" | "onlyNotifyOnChange"
 >;
 export type RoutineDraft = Omit<RoutineFields, "endsAt"> & { endsAt: string };
 
@@ -15,6 +15,7 @@ export function makeRoutineDraft(routine: Routine | null, canEnable: boolean): R
     prompt: routine?.prompt ?? "",
     mode: routine?.mode ?? "in_chat",
     enabled: routine?.enabled ?? canEnable,
+    ...(routine?.onlyNotifyOnChange && { onlyNotifyOnChange: true }),
     endsAt: routine?.endsAt?.slice(0, 16).replace("T", " ") ?? "",
   };
 }
@@ -68,6 +69,10 @@ export function changedRoutineFields(
     ...(fields.prompt !== routine.prompt && { prompt: fields.prompt }),
     ...(fields.mode !== routine.mode && { mode: fields.mode }),
     ...(fields.enabled !== routine.enabled && { enabled: fields.enabled }),
+    ...(fields.onlyNotifyOnChange !== undefined &&
+      fields.onlyNotifyOnChange !== routine.onlyNotifyOnChange && {
+        onlyNotifyOnChange: fields.onlyNotifyOnChange,
+      }),
     ...(fields.endsAt !== routine.endsAt && { endsAt: fields.endsAt }),
   };
 }

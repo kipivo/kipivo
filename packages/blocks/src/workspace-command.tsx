@@ -1,3 +1,5 @@
+import { useQuery } from "@tanstack/react-query";
+import { keys } from "@kipivo/client/react";
 import { useProjectReviews, type KipivoClient } from "@kipivo/client/react";
 import { Button, Command, Dialog, useToast, type CommandItem } from "@kipivo/ui";
 import { useEffect, useRef, useState, type ReactNode } from "react";
@@ -111,12 +113,34 @@ function Palette({
 }) {
   const { t } = useMessages();
   const { projects, reviews, pending, error } = useProjectReviews(client, workspaceId);
+  const [input, setInput] = useState("");
+  const [q, setQuery] = useState("");
+  useEffect(() => {
+    const timer = setTimeout(() => setQuery(input.trim().slice(0, 120)), 180);
+    return () => clearTimeout(timer);
+  }, [input]);
+  const results = useQuery({
+    queryKey: [...keys.workspace(workspaceId), "search", q],
+    queryFn: ({ signal }) => client.rpc.search.query({ workspaceId, q }, { signal }),
+    enabled: !!q,
+  });
+  const kindLabel = {
+    message: "search.message",
+    task: "search.task",
+    run: "search.run",
+    memory: "search.memory",
+  } as const;
   const pendingReviews: CommandItem[] = reviews.map(({ run, task, projectName }) => ({
     id: consolePaths.run(workspaceId, task.projectId, task.id, run.id),
     label: task.title,
     detail: projectName,
   }));
-  const status = error ? t("palette.loadFailed") : pending ? t("palette.loading") : undefined;
+  const status =
+    error || results.isError
+      ? t("palette.loadFailed")
+      : pending || (input.trim() && (input.trim().slice(0, 120) !== q || results.isFetching))
+        ? t("palette.loading")
+        : undefined;
   return (
     <Command
       open
@@ -129,7 +153,21 @@ function Palette({
       closeLabel={t("palette.close")}
       status={status}
       returnFocus={returnFocus}
+      onQuery={setInput}
       groups={[
+        {
+          label: t("search.history"),
+          items:
+            input.trim().slice(0, 120) === q && results.data
+              ? results.data.map((hit) => ({
+                  id: hit.kind + ":" + hit.id,
+                  label: hit.title || t(kindLabel[hit.kind]),
+                  detail: hit.excerpt,
+                  detailMatches: hit.matches,
+                  target: hit.targetPath,
+                }))
+              : [],
+        },
         { label: t("palette.actions"), items: [{ id: dispatchId, label: t("palette.dispatch") }] },
         {
           label: t("palette.projects"),
@@ -140,7 +178,7 @@ function Palette({
         },
         { label: t("palette.reviews"), items: pendingReviews },
       ].filter((group) => group.items.length)}
-      onSelect={(item) => onSelect(item.id)}
+      onSelect={(item) => onSelect(item.target ?? item.id)}
     />
   );
 }

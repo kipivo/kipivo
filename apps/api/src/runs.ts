@@ -6,7 +6,7 @@ import { requireRunFlow } from "./runners/run-inputs";
 import { recordSubagentResult } from "./bots/subagent-results";
 import { queueChannelApproval } from "./channels/outbox";
 import type { Db, Tx } from "./db";
-import { approvals, artifacts, messages, runs } from "./db/schema";
+import { approvals, artifacts, messages, projects, runs } from "./db/schema";
 import type { NotifyRun, PushRun } from "./push";
 import { requireMergeStrategy, writeRunFeedback, type InlineComments } from "./run-review";
 import { persistRoutineReport, routineReportNotice } from "./routines/routine-report";
@@ -164,7 +164,15 @@ export function createRun(
       .limit(1);
     if (botRun) conflict("invalid_run_transition");
     await requireRunFlow(tx, { ...input, projectId: task.projectId });
-    return { run: await insertRun(tx, input), workspaceId, projectId: task.projectId };
+    const [project] = await tx
+      .select({ defaultModel: projects.defaultModel })
+      .from(projects)
+      .where(and(eq(projects.id, task.projectId), eq(projects.workspaceId, workspaceId)));
+    const run = await insertRun(tx, {
+      ...input,
+      model: input.model ?? project?.defaultModel ?? undefined,
+    });
+    return { run, workspaceId, projectId: task.projectId };
   });
 }
 

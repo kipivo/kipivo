@@ -27,6 +27,8 @@ export const bot = botFields.extend({
   runtimeMode: botRuntimeMode,
   preferredRunnerId: id.nullable(),
   createdAt: z.iso.datetime(),
+  pinnedAt: z.iso.datetime().nullable().optional(),
+  snoozedUntil: z.iso.datetime().nullable().optional(),
 });
 
 export const botMessageRole = z.enum(["user", "assistant", "system"]);

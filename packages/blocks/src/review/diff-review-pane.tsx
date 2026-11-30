@@ -5,13 +5,14 @@ import {
   canTransition,
   isTerminal,
   mergeError,
+  parseUnifiedDiff,
   prompt,
   type DeliveryMode,
   type RpcInput,
   type RpcOutput,
 } from "@kipivo/protocol";
 import { Badge, Button, Dialog, Textarea, useToast } from "@kipivo/ui";
-import { useEffect, useId, useRef, useState } from "react";
+import { useEffect, useId, useMemo, useRef, useState, type KeyboardEvent } from "react";
 import { useHost } from "../host";
 import { parseChecks } from "./review-artifacts";
 import { Panel, RunBadge, useAction, useMessages } from "../shared";
@@ -109,6 +110,8 @@ function ReviewPane({
   const [selection, setSelection] = useState<CommentSelection>();
   const nextDraftKey = useRef(0);
   const diff = artifacts.find((item) => item.kind === "diff");
+  const fileCount = useMemo(() => (diff ? parseUnifiedDiff(diff.content).length : 0), [diff]);
+  const [selectedFile, setSelectedFile] = useState(0);
   const checks = artifacts.find((item) => item.kind === "checks");
   const preview = artifacts.find((item) => item.kind === "visual_preview" && !item.truncated);
   const preReview = artifacts.find((item) => item.kind === "ai_review" && !item.truncated);
@@ -231,6 +234,49 @@ function ReviewPane({
     </form>
   );
 
+  function shortcut(event: KeyboardEvent<HTMLDivElement>) {
+    if (
+      event.defaultPrevented ||
+      event.altKey ||
+      event.metaKey ||
+      event.ctrlKey ||
+      event.shiftKey ||
+      event.repeat ||
+      event.nativeEvent.isComposing ||
+      action.pending ||
+      confirmation ||
+      rejecting ||
+      selection
+    )
+      return;
+    const target = event.target;
+    if (
+      !(target instanceof HTMLElement) ||
+      target.closest("input, textarea, select, [contenteditable], [role=dialog] [role=dialog]")
+    )
+      return;
+    if ((event.key === "j" || event.key === "k") && fileCount > 1) {
+      event.preventDefault();
+      const direction = event.key === "j" ? 1 : -1;
+      setSelectedFile(
+        (index) => (Math.min(index, fileCount - 1) + direction + fileCount) % fileCount,
+      );
+    } else if (event.key === "c" && canReject) {
+      const line = target.closest<HTMLButtonElement>("[data-review-comment]");
+      const firstLine =
+        event.currentTarget.querySelector<HTMLButtonElement>("[data-review-comment]");
+      if (line || firstLine) event.preventDefault();
+      if (line) line.click();
+      else firstLine?.focus();
+    } else if (event.key === "a" && canApprove) {
+      event.preventDefault();
+      void approve("squash");
+    } else if (event.key === "r" && canReject) {
+      event.preventDefault();
+      rejectButton.current?.click();
+    }
+  }
+
   return (
     <Panel
       title={t("review.title")}
@@ -248,7 +294,13 @@ function ReviewPane({
         )
       }
     >
-      <div className="grid gap-4 p-4 sm:p-5">
+      <div
+        className="grid gap-4 p-4 sm:p-5"
+        tabIndex={0}
+        onKeyDown={shortcut}
+        aria-keyshortcuts="J K C A R"
+        aria-label={t("review.keyboard")}
+      >
         <AiReview content={preReview?.content} />
         {preview && files && <VisualPreview content={preview.content} files={files} />}
         {run?.status === "completed" && <CompletedRun run={run} onFollowUp={onFollowUp} />}
@@ -310,6 +362,8 @@ function ReviewPane({
             </h3>
             <UnifiedDiff
               content={diff.content}
+              selectedFile={selectedFile}
+              onSelectFile={setSelectedFile}
               onSelectLine={
                 canReject && drafts.length < 50
                   ? (line, extend) => setSelection((current) => selectLine(line, extend, current))

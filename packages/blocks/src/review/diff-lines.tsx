@@ -72,6 +72,7 @@ function LineNumber({
     return (
       <button
         type="button"
+        data-review-comment
         className={`${className} cursor-pointer hover:bg-accent-soft focus-visible:outline focus-visible:outline-primary`}
         aria-label={`${t("review.addComment")} · ${t(side === "old" ? "review.old" : "review.new")} ${value}`}
         onClick={(event) => onSelectLine({ side, line: value, filePath: path }, event.shiftKey)}

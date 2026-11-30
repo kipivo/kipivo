@@ -1,3 +1,12 @@
+import {
+  botTemplate,
+  notification,
+  quietHours,
+  searchInput,
+  searchResult,
+  snippet,
+  snippetFields,
+} from "./productivity";
 import { oc } from "@orpc/contract";
 import { z } from "zod";
 import {
@@ -14,6 +23,7 @@ import { connectProvider, mcpServer, mcpTool, saveMcpServer } from "./integratio
 import {
   approval,
   approvalEffect,
+  approvalMode,
   approvalAnswers,
   approvalRule,
   approvalTarget,
@@ -105,6 +115,8 @@ const project = projectFields.extend({
   workspaceId: id,
   mergeStrategy: mergeStrategy.default("squash"),
   reviewerBotId: id.nullable().optional(),
+  defaultModel: modelName.nullable().optional(),
+  defaultApprovalMode: approvalMode.nullable().optional(),
 });
 const binding = z.object({ runnerId: id, projectId: id, localPath: z.string().min(1).max(4096) });
 const bindingLinkInput = z.union([
@@ -217,6 +229,44 @@ export const contract = {
       .output(z.object({ items: z.array(fileLibraryItem), nextCursor: id.nullable() })),
     delete: rpc.input(workspaceId.extend({ fileId: id })).output(empty),
   },
+  search: { query: rpc.input(searchInput).output(z.array(searchResult)) },
+  notifications: {
+    list: rpc
+      .input(
+        workspaceId.extend({
+          before: id.optional(),
+          limit: z.number().int().min(1).max(50).default(20),
+        }),
+      )
+      .output(
+        z.object({
+          items: z.array(notification),
+          unread: z.number().int(),
+          nextCursor: id.nullable(),
+        }),
+      ),
+    markRead: rpc.input(workspaceId.extend({ notificationId: id })).output(empty),
+    markAllRead: rpc.input(workspaceId).output(empty),
+    quietHours: rpc.input(empty).output(quietHours.nullable()),
+    saveQuietHours: rpc
+      .input(z.object({ hours: quietHours.nullable() }))
+      .output(quietHours.nullable()),
+  },
+  snippets: {
+    list: rpc.input(workspaceId).output(z.array(snippet)),
+    create: rpc.input(snippetFields.extend({ workspaceId: id })).output(snippet),
+    update: rpc
+      .input(
+        snippetFields
+          .partial()
+          .extend({ workspaceId: id, snippetId: id })
+          .refine(({ slug, title, template, scope }) =>
+            [slug, title, template, scope].some((field) => field !== undefined),
+          ),
+      )
+      .output(snippet),
+    remove: rpc.input(workspaceId.extend({ snippetId: id })).output(empty),
+  },
   workspaces: { list: rpc.input(empty).output(z.array(workspace)) },
   bots: {
     runtimeOptions: rpc.input(workspaceId).output(z.strictObject({ cloudEnabled: z.boolean() })),
@@ -226,9 +276,18 @@ export const contract = {
     update: rpc.input(botFields.partial().extend({ botId: id })).output(bot),
     delete: rpc.input(botId).output(empty),
     activity: rpc.input(workspaceId).output(botActivity),
+    template: rpc.input(botId).output(botTemplate),
+    importTemplate: rpc.input(workspaceId.extend({ template: botTemplate })).output(bot),
+    organize: rpc
+      .input(
+        botId.extend({ pinned: z.boolean().optional(), snoozedUntil: time.nullable().optional() }),
+      )
+      .output(bot),
   },
   messages: {
-    list: rpc.input(botId.extend({ before: id.optional() })).output(z.array(botMessage)),
+    list: rpc
+      .input(botId.extend({ before: id.optional(), anchor: id.optional() }))
+      .output(z.array(botMessage)),
     stop: rpc.input(botId.extend({ messageId: id })).output(empty),
     send: rpc
       .input(
@@ -403,6 +462,8 @@ export const contract = {
         workspaceId.merge(projectFields).extend({
           mergeStrategy: mergeStrategy.optional(),
           reviewerBotId: id.nullable().optional(),
+          defaultModel: modelName.nullable().optional(),
+          defaultApprovalMode: approvalMode.nullable().optional(),
         }),
       )
       .output(project),
@@ -412,9 +473,15 @@ export const contract = {
           .extend({
             mergeStrategy: mergeStrategy.optional(),
             reviewerBotId: id.nullable().optional(),
+            defaultModel: modelName.nullable().optional(),
+            defaultApprovalMode: approvalMode.nullable().optional(),
           })
           .refine(
-            (input) => input.mergeStrategy !== undefined || input.reviewerBotId !== undefined,
+            (input) =>
+              input.mergeStrategy !== undefined ||
+              input.reviewerBotId !== undefined ||
+              input.defaultModel !== undefined ||
+              input.defaultApprovalMode !== undefined,
           ),
       )
       .output(project),

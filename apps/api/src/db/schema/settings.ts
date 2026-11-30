@@ -46,6 +46,9 @@ export const userPreferences = pgTable("user_preferences", {
     .references(() => user.id, { onDelete: "cascade" }),
   ...preferenceColumns(),
   monthlySpendLimitCents: integer("monthly_spend_limit_cents"),
+  quietHoursStart: text("quiet_hours_start"),
+  quietHoursEnd: text("quiet_hours_end"),
+  quietTimezone: text("quiet_timezone"),
 });
 
 export const workspaceOverrides = pgTable("workspace_overrides", {

@@ -1,0 +1,140 @@
+import { keys } from "@kipivo/client/react";
+import { Button, Dialog } from "@kipivo/ui";
+import { useInfiniteQuery, useMutation, useQueryClient } from "@tanstack/react-query";
+import { useRef, useState } from "react";
+import { useMessages } from "../shared";
+import { useConsole } from "./context";
+import { SidebarIcon } from "./sidebar-icon";
+
+const titles = {
+  approval_pending: "inbox.approval",
+  run_completed: "inbox.runCompleted",
+  run_failed: "inbox.runFailed",
+  routine_report: "inbox.routine",
+  budget_alert: "inbox.budget",
+} as const;
+
+export function Inbox({
+  workspaceId,
+  compact = false,
+}: {
+  workspaceId: string;
+  compact?: boolean;
+}) {
+  const { t, locale } = useMessages();
+  const {
+    client,
+    navigation: { navigate },
+  } = useConsole();
+  const [open, setOpen] = useState(false);
+  const cache = useQueryClient();
+  const trigger = useRef<HTMLButtonElement>(null);
+  const queryKey = [...keys.workspace(workspaceId), "notifications"];
+  const inbox = useInfiniteQuery({
+    queryKey,
+    initialPageParam: undefined as string | undefined,
+    queryFn: ({ signal, pageParam }) =>
+      client.rpc.notifications.list({ workspaceId, before: pageParam }, { signal }),
+    getNextPageParam: ({ nextCursor }) => nextCursor ?? undefined,
+  });
+  const unread = inbox.data?.pages[0]?.unread ?? 0;
+  const all = useMutation({
+    mutationFn: () => client.rpc.notifications.markAllRead({ workspaceId }),
+    onSuccess: () => cache.invalidateQueries({ queryKey }),
+  });
+  const visit = useMutation({
+    mutationFn: async ({ id, targetPath }: { id: string; targetPath: string }) => {
+      await client.rpc.notifications.markRead({ workspaceId, notificationId: id });
+      await navigate(targetPath);
+    },
+    onSuccess: () => {
+      setOpen(false);
+      void cache.invalidateQueries({ queryKey });
+    },
+  });
+  return (
+    <>
+      <Button
+        ref={trigger}
+        variant="ghost"
+        size="sm"
+        className={compact ? "relative w-8 px-0" : "relative justify-start px-2"}
+        aria-label={t("inbox.title")}
+        aria-haspopup="dialog"
+        title={t("inbox.title")}
+        onClick={() => setOpen(true)}
+      >
+        <SidebarIcon name="bell" />
+        {!compact && <span>{t("inbox.title")}</span>}
+        {unread > 0 && (
+          <span
+            className={
+              compact
+                ? "absolute top-1 right-1 size-2 rounded-full bg-danger"
+                : "ml-auto rounded-full bg-danger-soft px-1.5 text-xs text-danger"
+            }
+          >
+            {compact ? <span className="sr-only">{unread}</span> : unread}
+          </span>
+        )}
+      </Button>
+      {open && (
+        <Dialog open={open} onOpenChange={setOpen} returnFocus={trigger} title={t("inbox.title")}>
+          <div className="grid gap-3">
+            <Button
+              size="sm"
+              className="justify-self-end"
+              disabled={!unread || all.isPending}
+              onClick={() => all.mutate()}
+            >
+              {t("inbox.markAll")}
+            </Button>
+            {(inbox.isError || all.isError || visit.isError) && (
+              <p role="alert" className="text-sm text-danger">
+                {t("settings.failed")}
+              </p>
+            )}
+            <ul className="max-h-[55dvh] divide-y divide-line overflow-auto">
+              {inbox.data?.pages
+                .flatMap(({ items }) => items)
+                .map((item) => (
+                  <li key={item.id}>
+                    <button
+                      type="button"
+                      className="grid w-full gap-1 rounded-control p-2 text-left hover:bg-raised focus-visible:outline-2 focus-visible:outline-primary"
+                      disabled={visit.isPending}
+                      onClick={() => visit.mutate(item)}
+                    >
+                      <span
+                        className={item.readAt ? "text-sm" : "text-sm font-semibold text-primary"}
+                      >
+                        {t(titles[item.kind])}
+                      </span>
+                      {item.body && <span className="text-sm">{item.body}</span>}
+                      <time className="text-xs text-muted-foreground" dateTime={item.createdAt}>
+                        {new Date(item.createdAt).toLocaleString(locale)}
+                      </time>
+                    </button>
+                  </li>
+                ))}
+            </ul>
+            {!inbox.data?.pages.some(({ items }) => items.length) && (
+              <p className="text-sm text-muted-foreground">
+                {t(inbox.isPending ? "palette.loading" : "inbox.empty")}
+              </p>
+            )}
+            {inbox.hasNextPage && (
+              <Button
+                size="sm"
+                disabled={inbox.isFetchingNextPage}
+                onClick={() => void inbox.fetchNextPage()}
+              >
+                {t("files.more")}
+              </Button>
+            )}
+          </div>
+        </Dialog>
+      )}
+    </>
+  );
+}

@@ -1,6 +1,6 @@
 import { log } from "../observability";
 import type { RedisClient } from "bun";
-import { and, asc, eq, isNull, lte, or, sql } from "drizzle-orm";
+import { and, asc, eq, inArray, isNull, lte, notExists, or, sql } from "drizzle-orm";
 import {
   addBotMessage,
   dispatchBotMessageInTransaction,
@@ -9,8 +9,10 @@ import {
   type BotServices,
 } from "../bots/bots";
 import type { Tx } from "../db";
-import { routines } from "../db/schema";
+import { cloudTurns, messages, routines, runs } from "../db/schema";
 import { planRoutine } from "./routine-schedule";
+import { translate } from "@kipivo/i18n/copy";
+import { quietRoutineMarker } from "./routine-report";
 import type { Routine } from "./routines";
 
 const defaultIntervalMs = 30_000;
@@ -29,6 +31,62 @@ async function processRoutine(tx: Tx, routine: Routine, now: Date) {
   const bot = await lockWorkspaceBot(tx, workspaceId, botId);
   const due =
     routine.nextRunAt && routine.nextRunAt <= now && (!endsAt || routine.nextRunAt <= endsAt);
+  if (due && bot && routine.mode === "in_chat") {
+    const [activeRuns, activeTurns] = await Promise.all([
+      tx
+        .select({ since: runs.createdAt })
+        .from(runs)
+        .where(
+          and(
+            eq(runs.botId, botId),
+            inArray(runs.status, ["queued", "dispatching", "running", "cancelling", "merging"]),
+            or(
+              isNull(runs.routineId),
+              notExists(
+                tx
+                  .select({ id: messages.id })
+                  .from(messages)
+                  .where(and(eq(messages.id, runs.messageId), eq(messages.kind, "run_card"))),
+              ),
+            ),
+          ),
+        )
+        .orderBy(asc(runs.createdAt))
+        .limit(1),
+      tx
+        .select({ since: messages.createdAt })
+        .from(cloudTurns)
+        .innerJoin(messages, eq(messages.id, cloudTurns.id))
+        .where(
+          and(
+            eq(cloudTurns.botId, botId),
+            eq(cloudTurns.isolated, false),
+            inArray(cloudTurns.status, ["queued", "running"]),
+          ),
+        )
+        .orderBy(asc(messages.createdAt))
+        .limit(1),
+    ]);
+    if (activeRuns.length || activeTurns.length) {
+      const stale =
+        activeRuns.some(({ since }) => since.getTime() <= now.getTime() - 300_000) ||
+        activeTurns.some(({ since }) => since && since.getTime() <= now.getTime() - 300_000);
+      const delayed = new Date(now.getTime() + (stale ? 300_000 : 30_000));
+      const nextRunAt = !endsAt || delayed <= endsAt ? delayed : null;
+      await tx.update(routines).set({ nextRunAt, enabled: !!nextRunAt }).where(eq(routines.id, id));
+      if (stale || !nextRunAt)
+        await addBotMessage(tx, {
+          botId,
+          role: "system",
+          kind: "routine_report",
+          content:
+            routine.name +
+            "\n\n" +
+            translate("en", nextRunAt ? "routine.deferred" : "routine.missedDeadline"),
+        });
+      return { workspaceId, dispatch: undefined };
+    }
+  }
   // One dispatch covers overdue occurrences. The next occurrence starts after this pass,
   // so a recovery after downtime cannot enqueue an unbounded backlog.
   const nextRunAt = bot && due ? planRoutine(routine, now) : null;
@@ -39,7 +97,12 @@ async function processRoutine(tx: Tx, routine: Routine, now: Date) {
           routineId: id,
           mode: routine.mode,
           title: routine.name,
-          content: routine.prompt,
+          content: routine.onlyNotifyOnChange
+            ? Buffer.from(routine.prompt.slice(0, 31_700)).toString() +
+              "\n\nIf the report confirms no meaningful change and no anomaly, put " +
+              quietRoutineMarker +
+              " on its own first line."
+            : routine.prompt,
         })
       : undefined;
   const enabled = nextRunAt !== null;

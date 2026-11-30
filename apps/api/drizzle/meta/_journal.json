@@ -197,6 +197,27 @@
       "when": 1796031825707,
       "tag": "0027_noisy_sebastian_shaw",
       "breakpoints": true
+    },
+    {
+      "idx": 28,
+      "version": "7",
+      "when": 1796032829898,
+      "tag": "0028_enable-pg-trgm",
+      "breakpoints": true
+    },
+    {
+      "idx": 29,
+      "version": "7",
+      "when": 1796032929466,
+      "tag": "0029_wave3-productivity",
+      "breakpoints": true
+    },
+    {
+      "idx": 30,
+      "version": "7",
+      "when": 1796033213383,
+      "tag": "0030_bot-template-references",
+      "breakpoints": true
     }
   ]
 }

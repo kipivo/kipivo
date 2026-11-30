@@ -122,6 +122,11 @@ export function MeScreen() {
 
       <GroupedCard title={t("mobile.preferences")}>
         <GroupedRow
+          title={t("inbox.quiet")}
+          icon="notifications-none"
+          onPress={() => router.push("/settings/quiet-hours")}
+        />
+        <GroupedRow
           title={t("mobile.pushNotifications")}
           icon="notifications-none"
           accessory={

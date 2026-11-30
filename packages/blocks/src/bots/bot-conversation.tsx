@@ -1,3 +1,5 @@
+import { SnippetChoices } from "../console/snippets";
+import { FocusedMemory, focusId } from "../console/search-focus";
 import { BotMarkdown } from "./markdown";
 import { AttachmentList, FilePicker, useFileSelection } from "../attachments";
 import { keys } from "@kipivo/client/react";
@@ -35,13 +37,21 @@ function mergeMessages(previous: readonly Message[], page: readonly Message[]) {
   );
 }
 
-export function BotConversation({ bot }: { bot: Bot }) {
+export function BotConversation({ bot, focus }: { bot: Bot; focus?: string }) {
+  const targetMessage = focusId(focus, "message");
+  const targetMemory = focusId(focus, "memory");
   const { client } = useConsole();
   const { locale, t } = useMessages();
   const toast = useToast();
   const cache = useQueryClient();
   const latestOptions = client.queries.botMessages(bot.workspaceId, bot.id);
   const latest = useQuery(latestOptions);
+  const target = useQuery({
+    queryKey: [...latestOptions.queryKey, "anchor", targetMessage],
+    queryFn: ({ signal }) =>
+      client.rpc.messages.list({ botId: bot.id, anchor: targetMessage }, { signal }),
+    enabled: !!targetMessage,
+  });
   const approvals = useQuery(client.queries.botApprovals(bot.workspaceId, bot.id));
   const activity = useQuery(client.queries.botActivity(bot.workspaceId));
   const [history, setHistory] = useState<Message[]>([]);
@@ -85,7 +95,11 @@ export function BotConversation({ bot }: { bot: Bot }) {
   const flow = useRunFlowPreference(modes);
   const titleId = useId();
   const settingsId = useId();
-  const messages = useMemo(() => mergeMessages(history, latest.data ?? []), [history, latest.data]);
+  const messages = useMemo(
+    () => mergeMessages(mergeMessages(history, target.data ?? []), latest.data ?? []),
+    [history, latest.data, target.data],
+  );
+  const focusedMessages = useRef<string | null>(null);
   const first = messages.at(0);
   const lastId = messages.at(-1)?.id;
   const approvalsById = new Map(approvals.data?.map((approval) => [approval.id, approval]));
@@ -130,6 +144,16 @@ export function BotConversation({ bot }: { bot: Bot }) {
       area.scrollTop = area.scrollHeight;
     }
   }, [first?.id, lastId, run, settingsOpen]);
+  useLayoutEffect(() => {
+    if (!targetMessage || focusedMessages.current === targetMessage) return;
+    const node = document.getElementById("message-" + targetMessage);
+    if (node) {
+      focusedMessages.current = targetMessage;
+      pinned.current = false;
+      node.scrollIntoView({ block: "nearest" });
+      node.focus({ preventScroll: true });
+    }
+  }, [messages, targetMessage]);
 
   const older = useMutation({
     mutationFn: (before: string) =>
@@ -212,6 +236,11 @@ export function BotConversation({ bot }: { bot: Bot }) {
             {t("botSettings.title")}
           </Button>
         </header>
+        {targetMemory && (
+          <div className="max-h-48 overflow-auto p-3">
+            <FocusedMemory workspaceId={bot.workspaceId} botId={bot.id} memoryId={targetMemory} />
+          </div>
+        )}
         <div id={settingsId} className={settingsOpen ? "contents" : "hidden"}>
           {settingsOpen && <BotSettings bot={bot} />}
         </div>
@@ -286,7 +315,12 @@ export function BotConversation({ bot }: { bot: Bot }) {
                     : undefined;
                   const active = message.runId ? activeRuns.get(message.runId) : undefined;
                   return (
-                    <li key={message.id} className="grid min-w-0 gap-1.5">
+                    <li
+                      id={"message-" + message.id}
+                      tabIndex={targetMessage === message.id ? -1 : undefined}
+                      key={message.id}
+                      className="grid min-w-0 gap-1.5"
+                    >
                       <div
                         className={`flex min-w-0 flex-wrap items-baseline gap-x-2 text-xs text-muted-foreground ${message.role === "user" ? "justify-end" : ""}`}
                       >
@@ -433,6 +467,7 @@ export function BotConversation({ bot }: { bot: Bot }) {
               value={draft}
               onChange={(event) => setDraft(event.target.value)}
             />
+            <SnippetChoices value={draft} workspaceId={bot.workspaceId} choose={setDraft} />
             <FilePicker selection={attachments} disabled={send.isPending} />
             {bot.defaultProjectId && dispatch && (
               <TurnRuntimeFields

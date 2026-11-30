@@ -7,6 +7,7 @@ import { consolePaths } from "../console-paths";
 import { saveTheme, useAppearanceTheme } from "./appearance";
 import { useConsole } from "./context";
 import { SidebarIcon } from "./sidebar-icon";
+import { Inbox } from "./inbox";
 
 export function SignOutButton({ compact = false }: { compact?: boolean }) {
   const { signOut } = useHost();
@@ -237,6 +238,7 @@ export function WorkspaceSidebar({
           </p>
         )}
         {command}
+        {!close && <Inbox workspaceId={workspaceId} compact={compact} />}
       </div>
       <div className="mt-4 grid min-h-0 flex-1 auto-rows-max gap-3 overflow-y-auto overscroll-contain">
         <div className="grid gap-0.5">{core.map(link)}</div>

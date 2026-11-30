@@ -2,12 +2,13 @@ import { spendingSettings, type accountSettings } from "../settings/account";
 import type { integrationActions } from "../integrations/actions";
 import { isTerminal, runStatus, type RpcInput } from "@kipivo/protocol";
 import { ORPCError } from "@orpc/server";
-import { and, asc, desc, eq, gt, isNull, notInArray, or } from "drizzle-orm";
+import { and, asc, desc, eq, gt, isNull, notInArray, or, sql } from "drizzle-orm";
 import { ownedWorkspace } from "../access";
 import type { Db, Tx } from "../db";
 import {
   approvals,
   bots,
+  botTemplateSkills,
   projects,
   runs,
   runners,
@@ -35,8 +36,13 @@ export type BotServices = {
   accountSettings?: ReturnType<typeof accountSettings>;
   integrationActions?: ReturnType<typeof integrationActions>;
 };
-export function botDto({ deletedAt: _deletedAt, createdAt, ...row }: Bot) {
-  return { ...row, createdAt: createdAt.toISOString() };
+export function botDto({ deletedAt: _deletedAt, createdAt, pinnedAt, snoozedUntil, ...row }: Bot) {
+  return {
+    ...row,
+    createdAt: createdAt.toISOString(),
+    ...(pinnedAt && { pinnedAt: pinnedAt.toISOString() }),
+    ...(snoozedUntil && { snoozedUntil: snoozedUntil.toISOString() }),
+  };
 }
 
 export async function ownedBot(db: Db | Tx, userId: string, botId: string, lock = false) {
@@ -56,7 +62,7 @@ export async function listBots(db: Db, userId: string, workspaceId: string) {
     .select()
     .from(bots)
     .where(and(eq(bots.workspaceId, workspaceId), isNull(bots.deletedAt)))
-    .orderBy(asc(bots.name), asc(bots.id));
+    .orderBy(sql`${bots.pinnedAt} desc nulls last`, asc(bots.name), asc(bots.id));
   return rows.map(botDto);
 }
 
@@ -131,6 +137,7 @@ export async function createBot(
   { db, realtime, cloud }: BotServices,
   userId: string,
   input: RpcInput["bots"]["create"],
+  templateSkillIds: string[] = [],
 ) {
   await ownedWorkspace(db, userId, input.workspaceId);
   if (input.runtimeMode === "cloud_pi" && !cloud) throw new ORPCError("SERVICE_UNAVAILABLE");
@@ -142,13 +149,23 @@ export async function createBot(
     input.approvalMode == null
       ? (await spendingSettings(db, userId, input.workspaceId)).effective.defaultApprovalMode
       : null;
-  const [bot] = await db
-    .insert(bots)
-    .values(
-      sanitizeBotFields({ ...input, approvalMode: input.approvalMode ?? defaultMode ?? undefined }),
-    )
-    .returning();
-  if (!bot) throw new Error("Bot creation did not return a row");
+  const bot = await db.transaction(async (tx) => {
+    const [created] = await tx
+      .insert(bots)
+      .values(
+        sanitizeBotFields({
+          ...input,
+          approvalMode: input.approvalMode ?? defaultMode ?? undefined,
+        }),
+      )
+      .returning();
+    if (!created) throw new Error("Bot creation did not return a row");
+    if (templateSkillIds.length)
+      await tx
+        .insert(botTemplateSkills)
+        .values(templateSkillIds.map((skillId) => ({ botId: created.id, skillId })));
+    return created;
+  });
   await realtime.changed(bot.workspaceId);
   return botDto(bot);
 }

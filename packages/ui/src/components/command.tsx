@@ -7,6 +7,8 @@ export interface CommandItem {
   id: string;
   label: string;
   detail?: string;
+  detailMatches?: readonly [number, number][];
+  target?: string;
 }
 
 export interface CommandGroup {
@@ -25,6 +27,7 @@ export function Command({
   groups,
   returnFocus,
   onSelect,
+  onQuery,
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
@@ -36,6 +39,7 @@ export function Command({
   groups: readonly CommandGroup[];
   returnFocus: RefObject<HTMLElement | null>;
   onSelect: (item: CommandItem) => void;
+  onQuery?: (query: string) => void;
 }) {
   const input = useRef<HTMLInputElement>(null);
   return (
@@ -63,7 +67,9 @@ export function Command({
               autoHighlight
               items={groups}
               itemToStringLabel={(item) => item.label}
+              onInputValueChange={onQuery}
               filter={(item, query) =>
+                !!item.target ||
                 `${item.label} ${item.detail ?? ""}`
                   .toLocaleLowerCase()
                   .includes(query.trim().toLocaleLowerCase())
@@ -101,7 +107,23 @@ export function Command({
                           >
                             {item.label}
                             {item.detail && (
-                              <span className="text-xs text-muted-foreground">{item.detail}</span>
+                              <span className="text-xs text-muted-foreground">
+                                {item.detailMatches?.length
+                                  ? item.detailMatches.map(([start, end], index) => (
+                                      <span key={start}>
+                                        {item.detail!.slice(
+                                          item.detailMatches![index - 1]?.[1] ?? 0,
+                                          start,
+                                        )}
+                                        <mark className="bg-accent-soft text-ink">
+                                          {item.detail!.slice(start, end)}
+                                        </mark>
+                                        {index === item.detailMatches!.length - 1 &&
+                                          item.detail!.slice(end)}
+                                      </span>
+                                    ))
+                                  : item.detail}
+                              </span>
                             )}
                           </Combobox.Item>
                         )}

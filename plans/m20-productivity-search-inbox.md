@@ -57,7 +57,8 @@
 ### 2.5 一键数据导出、CLI 备份与主密钥轮换（`apps/api` + `crates/cli` + `scripts/` + `packages/blocks`）
 
 - 新增 `workspaces.export`（或鉴权流式下载端点 `GET /api/workspaces/:workspaceId/export`）：流式打包当前 Workspace 的用户可读归档（ZIP/JSON：Bot 配置、对话 Markdown、Memory、Skills、近期用量 CSV，**严格排除所有加密密钥、OAuth token 与 `runner_tokens`**）。
-- `crates/cli` 新增 `kipivo backup export`（调用控制面导出当前工作区脱敏快照到本地文件）；
+- `crates/cli` 新增 `kipivo backup export`。每次由 Workspace 所有者在同源浏览器显式确认，控制面签发短时、绑定目标 Workspace、单次消费的导出授权。现有 `runner_token` 权限保持原样。CLI 在 Unix 以 `0600` 创建归档；
+- Workspace 导出按字段白名单排除所有系统凭证、加密密文、OAuth token、`runner_tokens` 及 Webhook secret。导出保留自由文本正文，并统一脱敏可识别的 Bearer、API key、token 与 PEM 私钥格式。归档清单提示用户妥善保管可能曾手动写入正文的个人秘密；
 - 新增 `scripts/rotate-encryption-key.ts`（读取 `OLD_KIPIVO_CREDENTIALS_SECRET` 与 `NEW_KIPIVO_CREDENTIALS_SECRET`，在事务中重加密 `provider_credentials`、`mcp_servers`、`webhook_triggers` 中的全部密文）并文档化步骤。
 
 ## 3. 验收标准

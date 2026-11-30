@@ -29,6 +29,6 @@ export const routineReportPushData = z.strictObject({
   workspaceId: id,
   botId: id,
   routineId: id,
-  runId: id,
+  runId: id.optional(),
   messageId: id,
 });

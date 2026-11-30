@@ -56,8 +56,9 @@ export function createServices(options: ServerOptions, realtime: Realtime, datab
     analysisAbort.abort();
     await Promise.all(analysisWork);
   }
-  const notifyRoutineReport = createRoutineReportPush(db, options.push);
-  const notifyApproval = createApprovalPush(db, options.push);
+  const push = { ...options.push, changed: (workspaceId: string) => realtime.changed(workspaceId) };
+  const notifyRoutineReport = createRoutineReportPush(db, push);
+  const notifyApproval = createApprovalPush(db, push);
   const flushChannels = () => {
     void channels.flush().catch(() => log("error", "channel_delivery_failed"));
   };
@@ -66,7 +67,7 @@ export function createServices(options: ServerOptions, realtime: Realtime, datab
     db,
     realtime,
     new RunnerLeases(realtime.redis, databaseName),
-    createRunPush(db, options.push),
+    createRunPush(db, push),
     notifyApproval,
     {
       notifyRoutineReport,
@@ -80,7 +81,11 @@ export function createServices(options: ServerOptions, realtime: Realtime, datab
       dispatchTimeoutMs: options.dispatchTimeoutMs ?? 15_000,
     },
   );
-  const mcp = integrationRegistry(db, options.auth.secret);
+  const mcp = integrationRegistry(
+    db,
+    options.settingsSecret ?? options.auth.secret,
+    options.auth.secret,
+  );
   const botServices: BotServices = {
     db,
     realtime,
@@ -105,7 +110,8 @@ export function createServices(options: ServerOptions, realtime: Realtime, datab
       options.botRuntime,
       notifyApproval,
       databaseName,
-      createBudgetPush(db, options.push),
+      createBudgetPush(db, push),
+      notifyRoutineReport,
     );
   botServices.cloud = cloud;
   const channels = createChannelGateway(
@@ -125,7 +131,7 @@ export function createServices(options: ServerOptions, realtime: Realtime, datab
       return computers.browser(computerId, operation, tx);
     },
     changed: (workspaceId, runId) => realtime.changed(workspaceId, runId),
-    notifyTakeover: createTakeoverPush(db, options.push),
+    notifyTakeover: createTakeoverPush(db, push),
   });
   const webhooks = createWebhooks(
     botServices,

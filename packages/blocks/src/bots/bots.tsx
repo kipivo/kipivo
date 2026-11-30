@@ -1,13 +1,22 @@
+import type { RpcInput } from "@kipivo/protocol";
 import { Button, Notice } from "@kipivo/ui";
-import { useQuery } from "@tanstack/react-query";
-import { useId, useState } from "react";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useEffect, useId, useState } from "react";
 import { BotConversation } from "./bot-conversation";
 import { CreateBot } from "./bot-create";
 import { useMessages } from "../shared";
 import { useConsole } from "../console";
 import { consolePaths } from "../console-paths";
 
-export function Bots({ workspaceId, botId }: { workspaceId: string; botId?: string }) {
+export function Bots({
+  workspaceId,
+  botId,
+  focus,
+}: {
+  workspaceId: string;
+  botId?: string;
+  focus?: string;
+}) {
   const {
     client,
     navigation: { Link },
@@ -15,6 +24,70 @@ export function Bots({ workspaceId, botId }: { workspaceId: string; botId?: stri
   const { t } = useMessages();
   const bots = useQuery(client.queries.bots(workspaceId));
   const [expandedBot, setExpandedBot] = useState<string>();
+  const cache = useQueryClient();
+  const organize = useMutation({
+    mutationFn: (input: RpcInput["bots"]["organize"]) => client.rpc.bots.organize(input),
+    onSuccess: (item) => {
+      void cache.invalidateQueries({ queryKey: client.queries.bots(workspaceId).queryKey });
+      void cache.invalidateQueries({ queryKey: client.queries.bot(workspaceId, item.id).queryKey });
+    },
+  });
+  const [now, setNow] = useState(Date.now);
+  useEffect(() => {
+    const timer = setInterval(() => setNow(Date.now()), 30_000);
+    return () => clearInterval(timer);
+  }, []);
+  const visible = (bots.data ?? []).filter(
+    ({ snoozedUntil }) => !snoozedUntil || Date.parse(snoozedUntil) <= now,
+  );
+  const snoozed = (bots.data ?? []).filter(
+    ({ snoozedUntil }) => snoozedUntil && Date.parse(snoozedUntil) > now,
+  );
+  function botLink(bot: NonNullable<typeof bots.data>[number], deferred: boolean) {
+    const pinLabel = t(bot.pinnedAt ? "bot.unpin" : "bot.pin");
+    const snoozeLabel = t(deferred ? "bot.unsnooze" : "bot.snooze");
+    return (
+      <li key={bot.id} className="grid min-w-0 grid-cols-[minmax(0,1fr)_auto] items-center gap-1">
+        <Link
+          exact
+          href={consolePaths.bot(workspaceId, bot.id)}
+          className="block rounded-control px-2.5 py-2 text-sm font-medium wrap-anywhere hover:bg-raised focus-visible:outline-2 focus-visible:outline-primary aria-[current=page]:bg-accent-soft aria-[current=page]:text-primary"
+        >
+          {bot.name}
+        </Link>
+        <span className="flex gap-0.5">
+          <Button
+            size="sm"
+            variant="ghost"
+            className="w-7 px-0"
+            title={pinLabel}
+            aria-label={pinLabel}
+            aria-pressed={!!bot.pinnedAt}
+            disabled={organize.isPending}
+            onClick={() => organize.mutate({ botId: bot.id, pinned: !bot.pinnedAt })}
+          >
+            <span aria-hidden>{bot.pinnedAt ? "★" : "☆"}</span>
+          </Button>
+          <Button
+            size="sm"
+            variant="ghost"
+            className="w-7 px-0"
+            title={snoozeLabel}
+            aria-label={snoozeLabel}
+            disabled={organize.isPending}
+            onClick={() =>
+              organize.mutate({
+                botId: bot.id,
+                snoozedUntil: deferred ? null : new Date(Date.now() + 3_600_000).toISOString(),
+              })
+            }
+          >
+            <span aria-hidden>{deferred ? "↩" : "◷"}</span>
+          </Button>
+        </span>
+      </li>
+    );
+  }
   const sidebarId = useId();
   const open = expandedBot === botId;
   return (
@@ -62,24 +135,36 @@ export function Bots({ workspaceId, botId }: { workspaceId: string; botId?: stri
             aria-label={t("bot.conversations")}
             className="max-h-32 overflow-auto p-2 overscroll-contain sm:max-h-[44rem]"
           >
-            <ul className="flex flex-wrap gap-1 sm:grid">
-              {bots.data.map((bot) => (
-                <li key={bot.id} className="min-w-0">
-                  <Link
-                    exact
-                    href={consolePaths.bot(workspaceId, bot.id)}
-                    className="block rounded-control px-2.5 py-2 text-sm font-medium wrap-anywhere hover:bg-raised focus-visible:outline-2 focus-visible:outline-primary aria-[current=page]:bg-accent-soft aria-[current=page]:text-primary"
-                  >
-                    {bot.name}
-                  </Link>
-                </li>
-              ))}
-            </ul>
+            {organize.isError && (
+              <p role="alert" className="p-2 text-sm text-danger">
+                {t("bot.organizeFailed")}
+              </p>
+            )}
+            <ul className="grid gap-1">{visible.map((item) => botLink(item, false))}</ul>
+            {!!snoozed.length && (
+              <details className="mt-2 border-t border-line pt-2">
+                <summary className="cursor-pointer px-2 text-sm text-muted-foreground">
+                  {t("bot.snoozed")}
+                </summary>
+                <ul className="grid gap-1">{snoozed.map((item) => botLink(item, true))}</ul>
+              </details>
+            )}
+            <Link
+              href={consolePaths.activity(workspaceId)}
+              className="mt-2 block rounded-control px-2.5 py-2 text-sm font-medium text-muted-foreground hover:bg-raised"
+            >
+              {t("activity.title")}
+            </Link>
           </nav>
         )}
       </aside>
       {botId ? (
-        <SelectedBot key={`${workspaceId}:${botId}`} workspaceId={workspaceId} botId={botId} />
+        <SelectedBot
+          key={`${workspaceId}:${botId}`}
+          workspaceId={workspaceId}
+          botId={botId}
+          focus={focus}
+        />
       ) : (
         <section className="grid min-h-56 content-center gap-1 rounded-panel border border-line bg-panel p-5 text-center">
           <h2 className="text-lg font-semibold tracking-tight">{t("bot.conversations")}</h2>
@@ -92,7 +177,15 @@ export function Bots({ workspaceId, botId }: { workspaceId: string; botId?: stri
   );
 }
 
-function SelectedBot({ workspaceId, botId }: { workspaceId: string; botId: string }) {
+function SelectedBot({
+  workspaceId,
+  botId,
+  focus,
+}: {
+  workspaceId: string;
+  botId: string;
+  focus?: string;
+}) {
   const { client } = useConsole();
   const { t } = useMessages();
   const bot = useQuery(client.queries.bot(workspaceId, botId));
@@ -104,5 +197,5 @@ function SelectedBot({ workspaceId, botId }: { workspaceId: string; botId: strin
       </Notice>
     );
   if (bot.data.workspaceId !== workspaceId) return <Notice>{t("bot.outsideWorkspace")}</Notice>;
-  return <BotConversation bot={bot.data} />;
+  return <BotConversation bot={bot.data} focus={focus} />;
 }

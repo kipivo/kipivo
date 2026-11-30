@@ -13,6 +13,7 @@ import { useWorkspaceApprovalActions } from "./approval-actions";
 import { useConsoleAppearance } from "./appearance";
 import { useConsole } from "./context";
 import { Dispatch } from "./dispatch";
+import { Inbox } from "./inbox";
 import { row, Title } from "./presentation";
 import { SignOutButton, WorkspaceSidebar } from "./sidebar";
 import { SidebarIcon } from "./sidebar-icon";
@@ -194,6 +195,7 @@ function WorkspaceShell({ workspaceId, children }: { workspaceId: string; childr
                 <SidebarIcon name="menu" />
               </Button>
               <span className="flex-1 font-mono font-semibold tracking-tight">Kipivo</span>
+              <Inbox workspaceId={workspaceId} compact />
               {command(open, true)}
             </header>
             <dialog

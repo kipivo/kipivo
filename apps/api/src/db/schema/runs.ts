@@ -89,6 +89,11 @@ export const runs = pgTable(
     timings: jsonb("timings").$type<z.infer<typeof runTimings>>(),
   },
   (table) => [
+    index("runs_summary_trgm_idx").using("gin", table.summary.op("gin_trgm_ops")),
+    index("runs_summary_fts_idx").using(
+      "gin",
+      sql`to_tsvector('simple'::regconfig, coalesce(${table.summary}, ''))`,
+    ),
     index("runs_task_idx").on(table.taskId, table.createdAt),
     index("runs_bot_idx").on(table.botId, table.status),
     index("runs_message_idx").on(table.messageId),

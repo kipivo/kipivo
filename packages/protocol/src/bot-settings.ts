@@ -18,6 +18,7 @@ export const routineFields = z.strictObject({
   prompt,
   mode: routineMode,
   endsAt: time.nullable().optional(),
+  onlyNotifyOnChange: z.boolean().optional(),
   enabled: z.boolean().optional(),
 });
 export const routine = routineFields.extend({

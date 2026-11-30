@@ -1,5 +1,4 @@
 import {
-  approvalMode as approvalModeSchema,
   botLimitCode,
   botMessageKind,
   botMessageRole,
@@ -9,13 +8,13 @@ import {
 import { sql } from "drizzle-orm";
 import { boolean, index, pgEnum, pgTable, text, uuid, type AnyPgColumn } from "drizzle-orm/pg-core";
 import { approvals } from "./approvals";
-import { id, time } from "./columns";
+import { approvalMode, id, time } from "./columns";
+export { approvalMode } from "./columns";
 import { projects, runners, workspaces } from "./inventory";
 import { runs } from "./runs";
 import { sandboxComputers } from "./sandbox";
 
 export const runtimeMode = pgEnum("bot_runtime_mode", botRuntimeMode.enum);
-export const approvalMode = pgEnum("approval_mode", approvalModeSchema.enum);
 export const messageRole = pgEnum("message_role", botMessageRole.enum);
 export const messageFailure = pgEnum("bot_message_failure", botLimitCode.enum);
 export const messageKind = pgEnum("message_kind", botMessageKind.enum);
@@ -40,6 +39,8 @@ export const bots = pgTable(
     preferredRunnerId: uuid("preferred_runner_id").references(() => runners.id),
     approvalMode: approvalMode("approval_mode").notNull().default("ask"),
     createdAt: time("created_at").notNull().defaultNow(),
+    pinnedAt: time("pinned_at"),
+    snoozedUntil: time("snoozed_until"),
     deletedAt: time("deleted_at"),
   },
   (table) => [
@@ -66,6 +67,7 @@ export const routines = pgTable(
     prompt: text("prompt").notNull(),
     mode: routineMode("mode").notNull(),
     endsAt: time("ends_at"),
+    onlyNotifyOnChange: boolean("only_notify_on_change").notNull().default(false),
     enabled: boolean("enabled").notNull().default(true),
     nextRunAt: time("next_run_at"),
     lastRunAt: time("last_run_at"),
@@ -108,6 +110,11 @@ export const messages = pgTable(
     createdAt: time("created_at").notNull().defaultNow(),
   },
   (table) => [
+    index("messages_content_trgm_idx").using("gin", table.content.op("gin_trgm_ops")),
+    index("messages_content_fts_idx").using(
+      "gin",
+      sql`to_tsvector('simple'::regconfig, coalesce(${table.content}, ''))`,
+    ),
     index("messages_bot_idx").on(table.botId, table.id),
     index("messages_run_idx").on(table.runId),
     index("messages_project_idx").on(table.projectId),

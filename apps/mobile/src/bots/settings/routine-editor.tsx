@@ -108,6 +108,15 @@ export function RoutineEditor({
         onChangeText={(value) => change("endsAt", value)}
       />
       <Body tone="muted">{t("routine.endsAtHint")}</Body>
+      <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between" }}>
+        <Body>{t("routine.onlyNotify")}</Body>
+        <Switch
+          accessibilityLabel={t("routine.onlyNotify")}
+          value={draft.onlyNotifyOnChange ?? false}
+          disabled={busy}
+          onValueChange={(value) => change("onlyNotifyOnChange", value)}
+        />
+      </View>
       <View
         style={{
           flexDirection: "row",

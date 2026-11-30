@@ -1,3 +1,6 @@
+import { useMutation } from "@tanstack/react-query";
+import { saveDownloadedFile } from "../../attachments";
+import { useConsole } from "../../console";
 import * as m from "@kipivo/i18n/messages";
 import { Button } from "@kipivo/ui";
 import { useId, useState } from "react";
@@ -28,9 +31,32 @@ export function BotSettings({ bot }: { bot: Bot }) {
   const sectionId = useId();
   const [selected, setSelected] = useState(0);
   const [, Section] = sections[selected]!;
+  const { client } = useConsole();
+  const download = useMutation({
+    mutationFn: async () => {
+      const template = await client.rpc.bots.template({ botId: bot.id });
+      saveDownloadedFile(
+        new Blob([JSON.stringify(template, null, 2)], { type: "application/json" }),
+        "kipivo-bot.json",
+      );
+    },
+  });
   return (
     <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 pb-5 sm:px-5">
       <div className="sticky top-0 z-10 flex flex-wrap gap-1 border-b border-line bg-panel py-2">
+        <Button
+          size="sm"
+          className="ml-auto"
+          disabled={download.isPending}
+          onClick={() => download.mutate()}
+        >
+          {t("template.export")}
+        </Button>
+        {download.isError && (
+          <p role="alert" className="text-sm text-danger">
+            {t("settings.failed")}
+          </p>
+        )}
         {sections.map(([title], index) => (
           <Button
             key={title}

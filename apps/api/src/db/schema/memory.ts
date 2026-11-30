@@ -37,6 +37,11 @@ export const memories = pgTable(
     createdAt: time("created_at").notNull().defaultNow(),
   },
   (table) => [
+    index("memories_content_trgm_idx").using("gin", table.content.op("gin_trgm_ops")),
+    index("memories_content_fts_idx").using(
+      "gin",
+      sql`to_tsvector('simple'::regconfig, coalesce(${table.content}, ''))`,
+    ),
     check("memory_scope_matches_bot", sql`(${table.scope} = 'bot') = (${table.botId} is not null)`),
     index("memories_workspace_scope_idx").on(table.workspaceId, table.scope, table.botId, table.id),
     index("memories_bot_idx").on(table.botId),

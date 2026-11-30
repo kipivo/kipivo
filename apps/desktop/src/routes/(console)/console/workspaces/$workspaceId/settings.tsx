@@ -1,5 +1,5 @@
 import { AccountSettings } from "@kipivo/blocks";
-import { createFileRoute } from "@tanstack/react-router";
+import { createFileRoute, useLocation } from "@tanstack/react-router";
 
 export const Route = createFileRoute("/(console)/console/workspaces/$workspaceId/settings")({
   component: Page,
@@ -7,5 +7,6 @@ export const Route = createFileRoute("/(console)/console/workspaces/$workspaceId
 
 function Page() {
   const params = Route.useParams();
-  return <AccountSettings {...params} />;
+  const focus = useLocation({ select: ({ hash }) => hash });
+  return <AccountSettings {...params} focus={focus} />;
 }

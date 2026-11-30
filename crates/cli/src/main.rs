@@ -1,4 +1,5 @@
 mod api;
+mod backup;
 mod doctor;
 mod logs;
 
@@ -55,6 +56,11 @@ enum Command {
         #[arg(long, env = "KIPIVO_EXECUTOR")]
         executor: Option<String>,
     },
+    /// Export a workspace through browser authorization.
+    Backup {
+        #[command(subcommand)]
+        action: BackupAction,
+    },
     /// Show local credentials, daemon and repository binding state.
     Status,
     /// Check the local runner and print a redacted diagnostic report.
@@ -68,6 +74,21 @@ enum Command {
         lines: usize,
         #[arg(long)]
         follow: bool,
+    },
+}
+
+#[derive(Subcommand)]
+enum BackupAction {
+    /// Save a private workspace archive to a new file.
+    Export {
+        #[arg(long, env = "KIPIVO_API_URL", default_value = "http://127.0.0.1:3000")]
+        api_url: String,
+        #[arg(long)]
+        workspace: String,
+        #[arg(long)]
+        output: std::path::PathBuf,
+        #[arg(long)]
+        no_open: bool,
     },
 }
 
@@ -163,6 +184,15 @@ async fn main() -> Result<()> {
             println!("Linked project {project_id}");
         }
         Command::Daemon { executor } => kipivo_runner::run_daemon(home, executor).await?,
+        Command::Backup {
+            action:
+                BackupAction::Export {
+                    api_url,
+                    workspace,
+                    output,
+                    no_open,
+                },
+        } => backup::export(&api_url, &workspace, &output, no_open).await?,
         Command::Doctor { json } => doctor::run(&home, json).await?,
         Command::Logs { lines, follow } => logs::run(&home, lines, follow).await?,
         Command::Status => {

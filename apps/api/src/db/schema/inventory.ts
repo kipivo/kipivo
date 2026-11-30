@@ -13,7 +13,7 @@ import {
 } from "drizzle-orm/pg-core";
 import type { z } from "zod";
 import { user } from "./auth";
-import { id, time } from "./columns";
+import { approvalMode, id, time } from "./columns";
 import { bots } from "./bots";
 
 export const runnerKind = pgEnum("runner_kind", ["local", "sandbox"]);
@@ -66,6 +66,8 @@ export const projects = pgTable(
     repoUrl: text("repo_url").notNull(),
     defaultBranch: text("default_branch").notNull(),
     mergeStrategy: projectMergeStrategy("merge_strategy").notNull().default("squash"),
+    defaultModel: text("default_model"),
+    defaultApprovalMode: approvalMode("default_approval_mode"),
     reviewerBotId: uuid("reviewer_bot_id").references((): AnyPgColumn => bots.id, {
       onDelete: "set null",
     }),
@@ -103,5 +105,17 @@ export const tasks = pgTable(
       .default(sql`'{}'::uuid[]`),
     status: taskStatus("status").notNull().default("open"),
   },
-  (table) => [index("tasks_project_idx").on(table.projectId)],
+  (table) => [
+    index("tasks_title_trgm_idx").using("gin", table.title.op("gin_trgm_ops")),
+    index("tasks_title_fts_idx").using(
+      "gin",
+      sql`to_tsvector('simple'::regconfig, coalesce(${table.title}, ''))`,
+    ),
+    index("tasks_prompt_trgm_idx").using("gin", table.prompt.op("gin_trgm_ops")),
+    index("tasks_prompt_fts_idx").using(
+      "gin",
+      sql`to_tsvector('simple'::regconfig, coalesce(${table.prompt}, ''))`,
+    ),
+    index("tasks_project_idx").on(table.projectId),
+  ],
 );

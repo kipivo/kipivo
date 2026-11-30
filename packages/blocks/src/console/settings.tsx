@@ -1,3 +1,6 @@
+import { saveDownloadedFile } from "../attachments";
+import { FocusedMemory, focusId } from "./search-focus";
+import { SnippetSettings } from "./snippets";
 import { settingsMonth, settingsToday, settingsWorkspaceToday } from "@kipivo/i18n/messages";
 import { approvalMode, thinkingLevel, type RpcOutput } from "@kipivo/protocol";
 import { Button, Input, Notice } from "@kipivo/ui";
@@ -13,9 +16,16 @@ import { WorkspaceRules } from "./settings-rules";
 type Preferences = RpcOutput["settings"]["get"];
 type Credential = RpcOutput["settings"]["listCredentials"][number];
 export const settingsKey = ["settings"] as const;
-export function AccountSettings({ workspaceId }: { workspaceId: string }) {
+export function AccountSettings({ workspaceId, focus }: { workspaceId: string; focus?: string }) {
   const { client } = useConsole();
   const { t, locale } = useMessages();
+  const memoryId = focusId(focus, "memory");
+  const backup = useMutation({
+    mutationFn: async () => {
+      const file = await client.exportWorkspace(workspaceId);
+      saveDownloadedFile(await file.blob(), "kipivo-" + workspaceId + ".json");
+    },
+  });
   const cache = useQueryClient();
   const preferences = useQuery({
     queryKey: [...settingsKey, workspaceId],
@@ -59,7 +69,25 @@ export function AccountSettings({ workspaceId }: { workspaceId: string }) {
           />
         </>
       )}
+      {memoryId && <FocusedMemory workspaceId={workspaceId} memoryId={memoryId} />}
       <AccountSecurity />
+      <section className="grid gap-2 rounded-panel border border-line p-4">
+        <h2 className="font-semibold">{t("backup.title")}</h2>
+        <p className="text-sm text-muted-foreground">{t("backup.disclosure")}</p>
+        <Button
+          className="justify-self-start"
+          disabled={backup.isPending}
+          onClick={() => backup.mutate()}
+        >
+          {t("backup.download")}
+        </Button>
+        {backup.isError && (
+          <p role="alert" className="text-sm text-danger">
+            {t("settings.failed")}
+          </p>
+        )}
+      </section>
+      <SnippetSettings workspaceId={workspaceId} />
       <WorkspaceRules workspaceId={workspaceId} />
       {credentials.data && <ModelCredentials credentials={credentials.data} refresh={refresh} />}
       <section className="grid gap-3 rounded-panel border p-4">

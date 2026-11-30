@@ -348,7 +348,7 @@ export async function recordRunnerMessage(
       }
     }
     const routineReport = terminal
-      ? await routineReportNotice(tx, row.run, workspaceId)
+      ? await routineReportNotice(tx, updated ?? row.run, workspaceId)
       : undefined;
     const shouldReview =
       !!row.project.reviewerBotId &&

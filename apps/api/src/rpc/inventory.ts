@@ -55,7 +55,12 @@ export function inventoryRoutes(
           await validateReviewer(tx, source.workspaceId, input.reviewerBotId);
           const [updated] = await tx
             .update(projects)
-            .set({ mergeStrategy: input.mergeStrategy, reviewerBotId: input.reviewerBotId })
+            .set({
+              mergeStrategy: input.mergeStrategy,
+              reviewerBotId: input.reviewerBotId,
+              defaultModel: input.defaultModel,
+              defaultApprovalMode: input.defaultApprovalMode,
+            })
             .where(and(eq(projects.id, source.id), eq(projects.workspaceId, source.workspaceId)))
             .returning();
           if (!updated) throw new ORPCError("NOT_FOUND");

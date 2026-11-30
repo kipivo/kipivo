@@ -23,10 +23,10 @@ async function scopedBot(tx: Tx, turn: Turn) {
   if (!turn.projectId || bot?.defaultProjectId !== turn.projectId || bot.runtimeMode !== "cloud_pi")
     return;
   const [project] = await tx
-    .select({ id: projects.id })
+    .select({ id: projects.id, mode: projects.defaultApprovalMode })
     .from(projects)
     .where(and(eq(projects.id, bot.defaultProjectId), eq(projects.workspaceId, turn.workspaceId)));
-  if (project) return { bot, projectId: project.id };
+  if (project) return { bot, projectId: project.id, mode: project.mode };
 }
 
 async function materialize(tx: Tx, turn: Turn, bot: Bot, projectId: string, content: string) {
@@ -35,6 +35,10 @@ async function materialize(tx: Tx, turn: Turn, bot: Bot, projectId: string, cont
     .select({ fileIds: messages.fileIds, executor: messages.executor, model: messages.model })
     .from(messages)
     .where(eq(messages.id, turn.id));
+  const [project] = await tx
+    .select({ defaultModel: projects.defaultModel })
+    .from(projects)
+    .where(eq(projects.id, projectId));
   const [task] = await tx
     .insert(tasks)
     .values({ projectId, title, prompt: content, fileIds: message?.fileIds })
@@ -49,7 +53,7 @@ async function materialize(tx: Tx, turn: Turn, bot: Bot, projectId: string, cont
     sandboxComputerId: bot.sandboxComputerId,
     preferredRunnerId: bot.sandboxComputerId ? null : bot.preferredRunnerId,
     executor: message?.executor ?? bot.defaultExecutor,
-    model: message?.executor ? message.model : bot.defaultModel,
+    model: message?.model ?? project?.defaultModel ?? bot.defaultModel,
   });
   if (turn.isolated) {
     await tx.update(messages).set({ runId: run.id }).where(eq(messages.id, turn.id));
@@ -98,8 +102,8 @@ export async function requestCloudDispatch(
   const context = await scopedBot(tx, turn);
   const rule = await matchApprovalRule(tx, workspaceId, cloudDispatchTarget);
   if (!context || rule === "block") return { result: { status: "rejected" } as BotDispatchResult };
-  const { bot, projectId } = context;
-  if (rule === "allow" || bot.approvalMode === "never") {
+  const { bot, projectId, mode } = context;
+  if (rule === "allow" || (mode ?? bot.approvalMode) === "never") {
     const run = await materialize(tx, turn, bot, projectId, parsed.data);
     return { result: { status: "queued", runId: run.id } as BotDispatchResult, run, projectId };
   }
