@@ -1,0 +1,166 @@
+apps/api/src/bots/cloud-turns.ts
+  s_ea4b29d87c91de::t_199de9c8d2a3d9 22-23,83-87,95-99,126-128,159-165,217-221,223-240,242,254,271,320,339-344
+  s_ea4b29d87c91de::t_93ffcb45ae68fe 222,241
+packages/blocks/src/bots/bot-settings/channels.tsx
+  s_ea4b29d87c91de::t_b08204aefdcf66 1-22,24-39,41-51,53-106,108-112,115,117-129,131-133,135-233
+  s_ea4b29d87c91de::t_5a82696930b65d 23,40,52,107,113-114,116,130,134
+apps/api/src/channels/index.ts
+  s_ea4b29d87c91de::t_b2f590d19134b6 2-5,18,24,29-30,32,35-37,41-46,54-55,57,59-82,86-91,93-95,99-102,105-110,112-113,115,118,132,143,160-164,172,178,180,187-188,190-191,198-213,215-244,261,264
+  s_ea4b29d87c91de::t_03f91da0bfc458 146-147
+  s_ea4b29d87c91de::t_96f45ea8e9caba 154,179,189
+  s_ea4b29d87c91de::t_bf006e382d2208 145
+  s_ea4b29d87c91de::t_a1ee1673f5e33a 56,92,214
+apps/api/src/db/schema/channels.ts
+  s_ea4b29d87c91de::t_0580cefce4b69c 2,10,38
+apps/api/src/control-plane/rate-limit.ts
+  s_ea4b29d87c91de::t_0580cefce4b69c 99
+apps/api/src/channels/feishu.ts
+  s_ea4b29d87c91de::t_437e055f18cd9a 170-173
+  s_ea4b29d87c91de::t_7e5a68fdaff635 1-50,52-71,73-88,90,92-126,128-152,154-156,158-169,174-211,213-247,249-258,264-266
+  s_ea4b29d87c91de::t_74527dc2ff67fc 51
+  s_ea4b29d87c91de::t_b69f9ab3f72d3f 72
+  s_ea4b29d87c91de::t_cbd3aab81bc2e2 89
+  s_ea4b29d87c91de::t_3547649be48b57 91
+  s_ea4b29d87c91de::t_11a4f9aacd1550 127
+  s_ea4b29d87c91de::t_31c9fdb251a4d0 153
+  s_ea4b29d87c91de::t_d5c5a9fa3eee0f 157
+  s_ea4b29d87c91de::t_5774714b51f1fb 212
+  s_ea4b29d87c91de::t_0403ff5e9c8fa3 248
+  s_ea4b29d87c91de::t_393cfe099de00c 259-263
+apps/api/src/control-plane/services.ts
+  s_ea4b29d87c91de::t_bf006e382d2208 111-112,114
+  s_ea4b29d87c91de::t_0074842169b7e2 113
+apps/mobile/src/bots/conversation.tsx
+  s_ea4b29d87c91de::t_5d67d3ab1ba285 330-334
+apps/api/src/control-plane/options.ts
+  s_ea4b29d87c91de::t_bf006e382d2208 6,23
+packages/protocol/src/rpc.ts
+  s_ea4b29d87c91de::t_0580cefce4b69c 28,388-391
+plans/m19b-im-channels-matrix.md
+  s_ea4b29d87c91de::t_8694349b08e4d8 11,59
+  s_ea4b29d87c91de::t_eef91ebaf22821 45-46
+apps/api/src/channels/discord.ts
+  s_ea4b29d87c91de::t_03f91da0bfc458 90-92
+  s_ea4b29d87c91de::t_edc86bc3a2c21d 1-23,25-89,93-97,99-112,114-122,124-152,154-170,172-188
+  s_ea4b29d87c91de::t_ca9500cc7339bb 24,98,113,123,153,171
+packages/blocks/src/bots/bot-conversation.tsx
+  s_ea4b29d87c91de::t_5d67d3ab1ba285 338-343,345-348
+  s_ea4b29d87c91de::t_4158f773c01409 344
+packages/blocks/src/bots/bot-settings/index.tsx
+  s_ea4b29d87c91de::t_b08204aefdcf66 12,22
+apps/api/src/channels/outbox.ts
+  s_ea4b29d87c91de::t_0f27caa0c98dea 4-5,20,32,60,62-68,70,100-102,104,107,113-116,118,122,125-126,128,131,138-139,166,217
+  s_ea4b29d87c91de::t_6f82a446ffa439 69,103,117
+apps/api/src/channels/slack.ts
+  s_ea4b29d87c91de::t_03f91da0bfc458 102-103
+  s_ea4b29d87c91de::t_3edc59bc922304 1-25,27-30,34-54,56-78,80-101,104-131,133-145,147-157,160-166,168-169,171-206,208-216,218-221
+  s_ea4b29d87c91de::t_edc86bc3a2c21d 31-33,158-159,170
+  s_ea4b29d87c91de::t_f20c3f4c8332d3 26
+  s_ea4b29d87c91de::t_531697e5ee9e4a 55
+  s_ea4b29d87c91de::t_4ff7ae7f9bbb19 79
+  s_ea4b29d87c91de::t_9007350995e4ec 132
+  s_ea4b29d87c91de::t_a2a32902a961f8 146
+  s_ea4b29d87c91de::t_ed65a852ff8b67 167
+  s_ea4b29d87c91de::t_5f2eb8dfa0f74f 207
+  s_ea4b29d87c91de::t_77433baf1ac88c 217
+packages/i18n/messages/en.json
+  s_ea4b29d87c91de::t_7dbfc30767bec3 484-501
+packages/i18n/src/copy.ts
+  s_ea4b29d87c91de::t_7dbfc30767bec3 509-526
+apps/api/src/control-plane/http.ts
+  s_ea4b29d87c91de::t_bf006e382d2208 120,122
+  s_ea4b29d87c91de::t_c682e4aacaf3d8 121
+apps/api/src/rpc/bots.ts
+  s_ea4b29d87c91de::t_0580cefce4b69c 112-114
+apps/api/src/channels/bindings.ts
+  s_ea4b29d87c91de::t_a7135a413f1331 13-15,19,22,28-30,32,40,42,58,63,65,68-71,73,86,96,104,130
+  s_ea4b29d87c91de::t_2a69b39f8449fd 31,72
+apps/api/test/channel-adapters.test.ts
+  s_ea4b29d87c91de::t_ae96f92846226e 1-67,69-73,75-95,97-104,106-108,111-117,119-131,133-138,140-148,150-168,170-190,192-225,227-241,243-255,257-282,284-296,298-299,301-302,304-305,307-312,314-337,339-347,349-358,366-369,371-378,380-398,400-412,415-428,430,432-438,441-477,479-498,500-509,511-514,516-527,530-535,537-564,567-571,573-579,581-586
+  s_ea4b29d87c91de::t_c04e507801e974 68
+  s_ea4b29d87c91de::t_a4a6fff5c65b0b 74
+  s_ea4b29d87c91de::t_f93aefdd0c163c 96
+  s_ea4b29d87c91de::t_89a3286ae83b39 105
+  s_ea4b29d87c91de::t_0884c2853ef53d 109-110
+  s_ea4b29d87c91de::t_03b6cb1b0103f1 118
+  s_ea4b29d87c91de::t_0744b4c173069b 132
+  s_ea4b29d87c91de::t_c475b350367de4 139
+  s_ea4b29d87c91de::t_becefaccb4f153 149
+  s_ea4b29d87c91de::t_8ad2a5ee5eaa2c 169
+  s_ea4b29d87c91de::t_3ccfd67f53c720 191
+  s_ea4b29d87c91de::t_ee1efd3f4128ab 226
+  s_ea4b29d87c91de::t_30733d0a1e5e10 242
+  s_ea4b29d87c91de::t_274fe8149dcb7e 256
+  s_ea4b29d87c91de::t_0fa4bcd0bd626c 283
+  s_ea4b29d87c91de::t_967b3c90559cda 297
+  s_ea4b29d87c91de::t_2d1bd9893169cd 300
+  s_ea4b29d87c91de::t_0075c08a59e9e8 303
+  s_ea4b29d87c91de::t_149699160c6376 306
+  s_ea4b29d87c91de::t_d01ad932f4433d 313
+  s_ea4b29d87c91de::t_6c878d763be231 338
+  s_ea4b29d87c91de::t_0f5c654dc5a785 348
+  s_ea4b29d87c91de::t_05d682e1ca581a 359-361,363-365
+  s_ea4b29d87c91de::t_a3e02011f1e878 370
+  s_ea4b29d87c91de::t_f91d8f87d08e33 379
+  s_ea4b29d87c91de::t_e02a85fb6a7109 399
+  s_ea4b29d87c91de::t_a0816ea38fcb0a 413-414
+  s_ea4b29d87c91de::t_3f4325de8701fd 429
+  s_ea4b29d87c91de::t_1846378f3ce4a2 431
+  s_ea4b29d87c91de::t_46543ac0021744 439-440
+  s_ea4b29d87c91de::t_d2b02c161f67ae 478
+  s_ea4b29d87c91de::t_e8b048a1f28a87 499
+  s_ea4b29d87c91de::t_f5989c48d558d2 510
+  s_ea4b29d87c91de::t_95729006a0b51b 515
+  s_ea4b29d87c91de::t_f262b78de0d2f1 528-529
+  s_ea4b29d87c91de::t_8c664740b868a5 536
+  s_ea4b29d87c91de::t_e2948997faefde 565-566
+  s_ea4b29d87c91de::t_84f9332ffcaa3f 572
+  s_ea4b29d87c91de::t_3284376d1505bf 580
+apps/api/src/channels/adapter.ts
+  s_ea4b29d87c91de::t_3573ac658e9b9d 13,82-83
+  s_ea4b29d87c91de::t_7750959e418f17 69
+  s_ea4b29d87c91de::t_fa1d3c1d1a50df 1-12,15-40,42-55,57-58,60-63,65,67-68,70-81,84-120
+  s_ea4b29d87c91de::t_03f91da0bfc458 14
+  s_ea4b29d87c91de::t_8cc24834fb1078 41,56,59,64,66
+apps/api/test/harness.ts
+  s_ea4b29d87c91de::t_bf006e382d2208 81,109
+packages/i18n/messages/zh.json
+  s_ea4b29d87c91de::t_7dbfc30767bec3 484-501
+apps/api/src/bots/messages.ts
+  s_ea4b29d87c91de::t_c561cab1126962 117-120,122,184,283
+  s_ea4b29d87c91de::t_6f83767ac55057 121
+apps/api/src/db/schema/cloud.ts
+  s_ea4b29d87c91de::t_0580cefce4b69c 41-42
+packages/protocol/src/bot-settings.ts
+  s_ea4b29d87c91de::t_0580cefce4b69c 74
+ARCHITECTURE.md
+  s_ea4b29d87c91de::t_8694349b08e4d8 85-87
+apps/api/src/channels/telegram.ts
+  s_ea4b29d87c91de::t_bb6ed4f98120fe 2-14,65,123,128-131,135,145,150,152
+apps/api/src/index.ts
+  s_ea4b29d87c91de::t_bf006e382d2208 14-17,82-101
+apps/api/drizzle/0027_noisy_sebastian_shaw.sql
+  s_ea4b29d87c91de::t_a7135a413f1331 1-7
+packages/protocol/src/bot.ts
+  s_ea4b29d87c91de::t_0580cefce4b69c 40
+apps/api/drizzle/meta/0027_snapshot.json
+  s_ea4b29d87c91de::t_f2ad80439aacfd 1-6912
+apps/api/drizzle/meta/_journal.json
+  s_ea4b29d87c91de::t_c32acb6a87881f 193-199
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.6.24",
+  "base_commit_sha": "aaee36de77a1f2355ffb1471be76c592ebf42bab",
+  "prompts": {},
+  "sessions": {
+    "s_ea4b29d87c91de": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a22a69-d8e6-7601-b341-432cd034287e",
+        "model": "gpt-6.2-sol"
+      },
+      "human_author": "Zack <heyloyep@gmail.com>"
+    }
+  }
+}
