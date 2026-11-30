@@ -335,6 +335,17 @@ export function BotConversation({ bot }: { bot: Bot }) {
                         <p className="w-fit max-w-full rounded-control bg-raised px-3 py-2 text-sm wrap-anywhere">
                           {describeCheckpointRestore(message.content, locale)}
                         </p>
+                      ) : message.kind === "external_question" ? (
+                        <div className="w-fit max-w-full rounded-control bg-raised px-3 py-2 text-sm wrap-anywhere">
+                          <p className="font-medium">
+                            {t(
+                              message.role === "assistant"
+                                ? "channels.externalReply"
+                                : "channels.externalQuestion",
+                            )}
+                          </p>
+                          <p className="whitespace-pre-wrap">{message.content}</p>
+                        </div>
                       ) : message.role !== "user" && !message.failureCode && message.content ? (
                         <div className="w-fit min-w-0 max-w-full rounded-control bg-raised px-3 py-2 text-sm leading-relaxed wrap-anywhere">
                           <BotMarkdown content={message.content} />

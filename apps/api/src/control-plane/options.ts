@@ -3,6 +3,7 @@ import type { VoiceOptions } from "../agent/transcription";
 import type { BotRuntime } from "../agent";
 import type { AuthOptions } from "../auth/auth";
 import type { TelegramOptions } from "../channels/telegram";
+import type { ChannelAdapters } from "../channels/adapter";
 import type { Db } from "../db";
 import type { IntegrationTransport } from "../integrations/network";
 import type { integrationRegistry } from "../integrations/registry";
@@ -19,6 +20,7 @@ export interface ServerOptions {
   storage?: StorageOptions;
   push?: Parameters<typeof createRunPush>[1];
   telegram?: TelegramOptions;
+  channelAdapters?: ChannelAdapters;
   botRuntime?: BotRuntime;
   voice?: VoiceOptions;
   settingsSecret?: string;

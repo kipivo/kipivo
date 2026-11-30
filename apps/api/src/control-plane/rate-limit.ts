@@ -96,6 +96,7 @@ export const rpcReads = new Set([
   "sandbox/list",
   "sandbox/observe",
   "channels/list",
+  "channels/providers",
   "runners/list",
   "projects/list",
   "binding/list",

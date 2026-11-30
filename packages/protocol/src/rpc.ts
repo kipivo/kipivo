@@ -25,6 +25,7 @@ import {
 import {
   channelBinding,
   channelLink,
+  channelProvider,
   memory,
   memoryFields,
   memorySuggestion,
@@ -384,7 +385,10 @@ export const contract = {
   },
   channels: {
     list: rpc.input(botId).output(z.array(channelBinding)),
-    createLink: rpc.input(botId).output(channelLink),
+    providers: rpc.input(botId).output(z.array(channelProvider)),
+    createLink: rpc
+      .input(botId.extend({ provider: channelProvider.optional() }))
+      .output(channelLink),
     unbind: rpc.input(z.strictObject({ bindingId: id })).output(empty),
   },
   runners: {

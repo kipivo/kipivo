@@ -190,6 +190,13 @@
       "when": 1796028795667,
       "tag": "0026_rainy_stranger",
       "breakpoints": true
+    },
+    {
+      "idx": 27,
+      "version": "7",
+      "when": 1796031825707,
+      "tag": "0027_noisy_sebastian_shaw",
+      "breakpoints": true
     }
   ]
 }

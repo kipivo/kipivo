@@ -38,6 +38,8 @@ export const cloudTurns = pgTable(
     content: text("content").notNull(),
     projectId: uuid("project_id").references((): AnyPgColumn => projects.id),
     isolated: boolean("isolated").notNull().default(false),
+    channelBindingId: uuid("channel_binding_id"),
+    guestQuestion: boolean("guest_question").notNull().default(false),
     status: cloudTurnStatus("status").notNull().default("queued"),
     startedAt: timestamp("started_at", { withTimezone: true }),
     claimId: uuid("claim_id"),

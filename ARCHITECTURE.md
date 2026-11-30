@@ -82,7 +82,9 @@ Better Auth 管理用户、会话、OAuth 绑定与短期校验数据，包括 D
 - `routines` 用 cron 和 IANA 时区描述触发时间。持有按数据库命名的 Redis 锁的低频调度器推进 `next_run_at`，同时事务化创建消息和 run。`in_chat` 复用对话上下文，`alongside` 独立执行提示词并向原对话和手机报告结果。结束时间按触发点计算。
 - 项目可配置同 Workspace 的 Reviewer Bot。Run 进入人工审核时，可从有界 Diff 和检查结果异步生成 `ai_review`。预审模型无工具，超时或失败不影响人工审批。用户提交打回反馈时，控制面保存待确认的 `memory_suggestions`，由用户编辑后显式接受，才写入该 Workspace 的 Memory 或 Skill。
 - `memories` 以 Space 为归属边界。Bot 的提示词只包含该 Bot 的私有记忆、在该 Space 显式共享的记忆以及该 Space 的 Skill。提示词将这类内容标记为参考，工具与合并审批继续由控制面按归属和规则决定。
-- IM 渠道功能扩展延后，交付优先验证 Mobile 的派活、推送与审批流程。现有 Telegram 渠道使用临时绑定码，将已登录的 Space 所有者、Bot、Telegram 聊天和发起绑定的 Telegram 账户关联。Webhook 校验 Telegram 共享密钥，批准回调通过同一审批服务校验绑定账户、Bot 归属和审批状态。
+- IM 使用 Telegram、Slack、Discord 和飞书适配器注册表，通过 `POST /channels/:provider/webhook` 接收平台请求，保留 Telegram 原地址。适配器按配置启用并验证签名或共享密钥，投递事务用 `(provider, update_id)` 去重。绑定码按平台限定并一次性兑换，绑定当前 Space 所有者、Bot、频道与授权的平台账号。审批校验原卡片、绑定账号、Bot 与审批状态。截断 Diff 必须到 Kipivo 审阅后批准。
+- Telegram 保留只接受绑定账号消息的行为。Slack、Discord 和飞书的绑定账号可以正常提问、派活及审批。群聊外部成员只有显式提问命令或提及 Bot 才进入受控路径。Cloud Bot 使用本次问题和固定问答指令，禁止加载历史、Memory、Skill 和工具。Runner Bot 把带不可信标记的问题转交 Workspace 所有者，只有所有者能另行派活。外部提问的回复与回执按原绑定单独投递。解绑后取消待投递的回复。
+- 混合渠道按平台独立投递。Slack 使用 `SLACK_BOT_TOKEN`、`SLACK_SIGNING_SECRET`、`SLACK_BOT_USER_ID`。Discord 使用 `DISCORD_BOT_TOKEN`、`DISCORD_PUBLIC_KEY`、`DISCORD_APPLICATION_ID`，通过 `/kipivo_link` 和 `/kipivo_ask` Application Commands 交互。飞书使用自建应用的 `FEISHU_APP_ID`、`FEISHU_APP_SECRET`、`FEISHU_ENCRYPT_KEY`、`FEISHU_VERIFICATION_TOKEN`，可用 `FEISHU_BOT_OPEN_ID` 识别显式提及。飞书事件与新版卡片回调按原始字节验签，地址校验仅回显通过 Verification Token 认证的 Challenge。
 
 ## `runs` 状态机
 

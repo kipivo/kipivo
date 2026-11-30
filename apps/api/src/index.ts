@@ -11,6 +11,10 @@ import { connectDb, localDatabaseUrl } from "./db";
 import { defaultRedisUrl } from "./realtime";
 import { createDockerProvider } from "./sandbox/docker";
 import { localFsStorage, s3Storage } from "./storage/adapter";
+import { createTelegramAdapter } from "./channels/telegram";
+import { createSlackAdapter } from "./channels/slack";
+import { createDiscordAdapter } from "./channels/discord";
+import { createFeishuAdapter } from "./channels/feishu";
 
 const production = process.env.NODE_ENV === "production";
 function setting(name: string, localValue: string) {
@@ -75,7 +79,26 @@ const server = await createControlPlane({
     model: process.env.KIPIVO_TRANSCRIPTION_MODEL,
   },
   push: { accessToken: process.env.EXPO_ACCESS_TOKEN },
-  telegram: { telegramBotToken, telegramWebhookSecret },
+  channelAdapters: {
+    telegram: createTelegramAdapter({ telegramBotToken, telegramWebhookSecret }),
+    slack: createSlackAdapter({
+      token: process.env.SLACK_BOT_TOKEN,
+      signingSecret: process.env.SLACK_SIGNING_SECRET,
+      botUserId: process.env.SLACK_BOT_USER_ID,
+    }),
+    discord: createDiscordAdapter({
+      token: process.env.DISCORD_BOT_TOKEN,
+      publicKey: process.env.DISCORD_PUBLIC_KEY,
+      applicationId: process.env.DISCORD_APPLICATION_ID,
+    }),
+    feishu: createFeishuAdapter({
+      appId: process.env.FEISHU_APP_ID,
+      appSecret: process.env.FEISHU_APP_SECRET,
+      encryptKey: process.env.FEISHU_ENCRYPT_KEY,
+      verificationToken: process.env.FEISHU_VERIFICATION_TOKEN,
+      botOpenId: process.env.FEISHU_BOT_OPEN_ID,
+    }),
+  },
   sandbox: sandboxImage
     ? {
         provider: createDockerProvider({

@@ -1,4 +1,5 @@
 import { sql } from "drizzle-orm";
+import { channelProvider as providerSchema } from "@kipivo/protocol";
 import { index, pgEnum, pgTable, primaryKey, text, uniqueIndex, uuid } from "drizzle-orm/pg-core";
 import { approvals } from "./approvals";
 import { user } from "./auth";
@@ -6,7 +7,7 @@ import { bots } from "./bots";
 import { id, time } from "./columns";
 import { workspaces } from "./inventory";
 
-export const channelProvider = pgEnum("channel_provider", ["telegram"]);
+export const channelProvider = pgEnum("channel_provider", providerSchema.enum);
 
 export const channelBindings = pgTable(
   "channel_bindings",
@@ -34,6 +35,7 @@ export const channelLinkChallenges = pgTable(
   "channel_link_challenges",
   {
     codeHash: text("code_hash").primaryKey(),
+    provider: channelProvider("provider").notNull().default("telegram"),
     ownerId: uuid("owner_id")
       .notNull()
       .references(() => user.id, { onDelete: "cascade" }),

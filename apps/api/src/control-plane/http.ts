@@ -117,7 +117,9 @@ export function mountRoutes(
   });
   // The device code is claimed inside the CSRF-checked browser form submission.
   app.post("/webhooks/:triggerId", (c) => webhooks.receive(c.req.raw, c.req.param("triggerId")));
-  app.post("/channels/telegram/webhook", (c) => channels.webhook(c.req.raw));
+  app.post("/channels/:provider/webhook", (c) =>
+    channels.webhook(c.req.raw, c.req.param("provider")),
+  );
   app.get(`${authPath}/device`, (c) => c.notFound());
   app.on(["GET", "POST"], `${authPath}/*`, async (c) => {
     if (

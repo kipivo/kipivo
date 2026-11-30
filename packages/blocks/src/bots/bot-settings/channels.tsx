@@ -16,20 +16,41 @@ import {
 
 type Link = RpcOutput["channels"]["createLink"];
 
-export function BotTelegramSettings({ bot }: { bot: Bot }) {
+const providerNames = {
+  telegram: "channels.telegram",
+  slack: "channels.slack",
+  discord: "channels.discord",
+  feishu: "channels.feishu",
+} as const;
+type Provider = keyof typeof providerNames;
+
+export function BotChannelSettings({ bot }: { bot: Bot }) {
   const { client } = useConsole();
   const { t } = useMessages();
   const cache = useQueryClient();
   const { copyText } = useHost();
   const action = useAction();
   const copy = useAction();
+  const [selected, setSelected] = useState<Provider>();
   const [copied, setCopied] = useState(false);
   const commandHint = useId();
-  const [pending, setPending] = useState<{ link: Link; knownBindings: ReadonlySet<string> }>();
+  const [pending, setPending] = useState<{
+    link: Link;
+    provider: Provider;
+    knownBindings: ReadonlySet<string>;
+  }>();
   const [expired, setExpired] = useState(false);
   const options = client.queries.channels(bot.workspaceId, bot.id);
+  const providers = useQuery({
+    queryKey: [...options.queryKey, "providers"],
+    queryFn: ({ signal }) => client.rpc.channels.providers({ botId: bot.id }, { signal }),
+  });
+  const provider = selected && providers.data?.includes(selected) ? selected : providers.data?.[0];
   const hasNewBinding = (items: RpcOutput["channels"]["list"] | undefined) =>
-    pending && items?.some(({ id }) => !pending.knownBindings.has(id));
+    pending &&
+    items?.some(
+      ({ id, provider }) => provider === pending.provider && !pending.knownBindings.has(id),
+    );
   const bindings = useQuery({
     ...options,
     refetchInterval: ({ state }) =>
@@ -37,7 +58,9 @@ export function BotTelegramSettings({ bot }: { bot: Bot }) {
   });
   const linked = hasNewBinding(bindings.data);
   const active = expired || linked ? undefined : pending;
-  const command = active ? `/kipivo_link ${active.link.code}` : "";
+  const command = active
+    ? "/kipivo_link " + (active.provider === "discord" ? "code:" : "") + active.link.code
+    : "";
 
   useEffect(() => {
     if (!active) return;
@@ -53,26 +76,27 @@ export function BotTelegramSettings({ bot }: { bot: Bot }) {
   }
 
   function startLink() {
+    if (!provider) return;
     void action.perform(async () => {
       const latest = await bindings.refetch({ throwOnError: true });
       const knownBindings = new Set(latest.data?.map(({ id }) => id));
-      const link = await client.rpc.channels.createLink({ botId: bot.id });
+      const link = await client.rpc.channels.createLink({ botId: bot.id, provider });
       setExpired(false);
       setCopied(false);
       copy.clearError();
-      setPending({ link, knownBindings });
+      setPending({ link, knownBindings, provider });
     });
   }
 
   return (
     <SettingsSection
-      title="botSettings.telegram"
-      description="botSettings.telegramHint"
+      title="botSettings.channels"
+      description="botSettings.channelsHint"
       actions={
         <Button
           size="sm"
           variant="primary"
-          disabled={action.pending || bindings.isPending}
+          disabled={!provider || action.pending || bindings.isPending}
           onClick={startLink}
         >
           {t(action.pending ? "telegram.generatingCode" : "telegram.generateCode")}
@@ -80,10 +104,41 @@ export function BotTelegramSettings({ bot }: { bot: Bot }) {
       }
     >
       <SettingsError error={action.error} />
+      {providers.isError && (
+        <SettingsListStatus
+          error={providers.error}
+          pending={false}
+          retry={() => void providers.refetch()}
+        />
+      )}
+      {providers.data?.length === 0 && (
+        <p className="text-sm text-muted-foreground">{t("channels.disabled")}</p>
+      )}
+      {!!providers.data?.length && (
+        <label className="grid max-w-xs gap-1.5 text-sm">
+          {t("channels.provider")}
+          <select
+            className="h-9 rounded-control border border-line bg-raised px-2"
+            value={provider}
+            disabled={action.pending}
+            onChange={(event) => {
+              setSelected(providers.data.find((name) => name === event.target.value));
+              setPending(undefined);
+              setExpired(false);
+            }}
+          >
+            {providers.data.map((name) => (
+              <option key={name} value={name}>
+                {t(providerNames[name])}
+              </option>
+            ))}
+          </select>
+        </label>
+      )}
       {active && (
         <div className="grid min-w-0 gap-3 rounded-control border border-line bg-raised/35 p-3.5 sm:p-4">
           <p id={commandHint} className="text-sm">
-            {t("telegram.linkHint")}
+            {t(active.provider === "telegram" ? "telegram.linkHint" : "channels.linkHint")}
           </p>
           <div className="flex flex-wrap gap-2">
             <Input
@@ -109,7 +164,7 @@ export function BotTelegramSettings({ bot }: { bot: Bot }) {
           </div>
           <SettingsError error={copy.error} />
           <p role="status" className="text-sm text-muted-foreground">
-            {copied ? t("telegram.commandCopied") : t("telegram.waiting")}
+            {copied ? t("telegram.commandCopied") : t("channels.waiting")}
           </p>
           <div className="flex flex-wrap items-center justify-between gap-2">
             <p className="text-sm text-muted-foreground">
@@ -129,7 +184,7 @@ export function BotTelegramSettings({ bot }: { bot: Bot }) {
       )}
       {!active && linked && (
         <p role="status" className="text-sm text-positive">
-          {t("telegram.linked")}
+          {t("channels.linked")}
         </p>
       )}
       {!active && !linked && expired && (
@@ -143,7 +198,7 @@ export function BotTelegramSettings({ bot }: { bot: Bot }) {
         retry={() => void bindings.refetch()}
       />
       {bindings.data?.length === 0 && (
-        <p className="text-sm text-muted-foreground">{t("telegram.empty")}</p>
+        <p className="text-sm text-muted-foreground">{t("channels.empty")}</p>
       )}
       {!!bindings.data?.length && (
         <ul role="list" className="divide-y divide-line border-y border-line">
@@ -151,10 +206,12 @@ export function BotTelegramSettings({ bot }: { bot: Bot }) {
             <li key={binding.id} className="flex flex-wrap items-start justify-between gap-2 py-3">
               <div className="min-w-0 flex-1">
                 <h3 className="text-sm font-semibold wrap-anywhere">
-                  {binding.label || t("telegram.chat")}
+                  {binding.label || t(providerNames[binding.provider])}
                 </h3>
                 <p className="mt-1 text-sm text-muted-foreground">
-                  <span className="tabular-nums">{binding.chatId}</span>
+                  <span className="tabular-nums">
+                    {t(providerNames[binding.provider])} · {binding.chatId}
+                  </span>
                 </p>
               </div>
               <RemoveSetting

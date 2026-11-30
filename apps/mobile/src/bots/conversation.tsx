@@ -327,6 +327,11 @@ function MessageRow({ message, botName }: { message: BotMessage; botName: string
       <Body tone="muted">
         {sent ? t("bot.you") : message.role === "assistant" ? botName : t("bot.system")}
       </Body>
+      {message.kind === "external_question" && (
+        <Body tone="muted">
+          {t(message.role === "assistant" ? "channels.externalReply" : "channels.externalQuestion")}
+        </Body>
+      )}
       {message.content || message.kind === "approval_card" ? (
         <Body>
           {message.failureCode

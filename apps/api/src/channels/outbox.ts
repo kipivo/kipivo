@@ -1,8 +1,8 @@
 import { and, asc, eq, isNull, notInArray, sql } from "drizzle-orm";
 import type { Db, Tx } from "../db";
 import { approvals, bots, channelBindings, channelOutbox } from "../db/schema";
-import { provider } from "./bindings";
-import { TelegramRequestError, type ChannelAdapter } from "./telegram";
+import { channelProvider } from "@kipivo/protocol";
+import { ChannelRequestError, type ChannelAdapter, type ChannelProvider } from "./adapter";
 
 export type ChannelApproval = Pick<
   typeof approvals.$inferSelect,
@@ -17,6 +17,7 @@ async function enqueue(
   eventKey: string,
   text: string,
   approval?: ChannelApproval,
+  bindingId?: string,
 ) {
   const bindings = await tx
     .select({ id: channelBindings.id })
@@ -28,7 +29,7 @@ async function enqueue(
     .where(
       and(
         eq(channelBindings.botId, botId),
-        eq(channelBindings.provider, provider),
+        bindingId ? eq(channelBindings.id, bindingId) : undefined,
         approval ? eq(channelBindings.workspaceId, approval.workspaceId) : undefined,
         isNull(bots.deletedAt),
       ),
@@ -56,9 +57,17 @@ export function queueChannelApproval(tx: Tx, approval: ChannelApproval) {
 
 export async function queueChannelReply(
   tx: Tx,
-  reply: { botId: string; messageId: string; text: string },
+  reply: { botId: string; messageId: string; text: string; bindingId?: string },
 ) {
-  if (reply.text.trim()) await enqueue(tx, reply.botId, `reply:${reply.messageId}`, reply.text);
+  if (reply.text.trim())
+    await enqueue(
+      tx,
+      reply.botId,
+      `reply:${reply.messageId}`,
+      reply.text,
+      undefined,
+      reply.bindingId,
+    );
 }
 
 export function approvalStatusLabel(status: ChannelApproval["status"]) {
@@ -88,34 +97,46 @@ function approvalText(approval: ChannelApproval, pending: boolean) {
   return `${heading}${instruction}\n${target}${payload.description ? `\n${payload.description}` : ""}`;
 }
 
-export async function flushChannelOutbox(db: Db, adapter: ChannelAdapter) {
+export async function flushChannelOutbox(
+  db: Db,
+  provider: ChannelProvider,
+  adapter: ChannelAdapter,
+) {
   const attempted: string[] = [];
   for (let i = 0; i < batchSize; i++) {
-    const id = await flushOne(db, adapter, attempted);
+    const id = await flushOne(db, provider, adapter, attempted);
     if (!id) return;
     attempted.push(id);
   }
 }
 
-async function flushOne(db: Db, adapter: ChannelAdapter, attempted: string[]) {
+async function flushOne(
+  db: Db,
+  provider: ChannelProvider,
+  adapter: ChannelAdapter,
+  attempted: string[],
+) {
   return db.transaction(async (tx) => {
     // Serialize delivery across API instances while allowing each row to commit independently.
     const [lock] = await tx.execute<{ acquired: boolean }>(
-      sql`select pg_try_advisory_xact_lock(719293902, 1) as acquired`,
+      sql`select pg_try_advisory_xact_lock(719293902, ${channelProvider.options.indexOf(provider) + 1}::int) as acquired`,
     );
     if (!lock?.acquired) return;
-    const [candidate] = await tx
-      .select()
+    const [selected] = await tx
+      .select({ row: channelOutbox })
       .from(channelOutbox)
+      .innerJoin(channelBindings, eq(channelBindings.id, channelOutbox.bindingId))
       .where(
         and(
+          eq(channelBindings.provider, provider),
           isNull(channelOutbox.deliveredAt),
           attempted.length ? notInArray(channelOutbox.id, attempted) : undefined,
         ),
       )
       .orderBy(asc(channelOutbox.createdAt), asc(channelOutbox.id))
       .limit(1);
-    if (!candidate) return;
+    if (!selected) return;
+    const candidate = selected.row;
     const [binding] = await tx
       .select({
         chatId: channelBindings.chatId,
@@ -142,7 +163,7 @@ async function flushOne(db: Db, adapter: ChannelAdapter, attempted: string[]) {
         .set({ deliveredAt: new Date(), sentMessageId: sentMessageId ?? null })
         .where(eq(channelOutbox.id, candidate.id));
     } catch (error) {
-      if (!(error instanceof TelegramRequestError) || ![400, 403].includes(error.errorCode))
+      if (!(error instanceof ChannelRequestError) || ![400, 403].includes(error.errorCode))
         return candidate.id;
       // A removed bot or an invalid chat cannot receive this message.
       await tx
@@ -193,7 +214,7 @@ async function deliver(
   try {
     await adapter.edit(binding.chatId, card.messageId, text);
   } catch (error) {
-    if (!(error instanceof TelegramRequestError) || error.errorCode !== 400) throw error;
+    if (!(error instanceof ChannelRequestError) || error.errorCode !== 400) throw error;
     if (!error.unchanged) return adapter.send(binding.chatId, text);
   }
   return card.messageId;

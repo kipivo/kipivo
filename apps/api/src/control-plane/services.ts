@@ -108,7 +108,10 @@ export function createServices(options: ServerOptions, realtime: Realtime, datab
       createBudgetPush(db, options.push),
     );
   botServices.cloud = cloud;
-  const channels = createChannelGateway(botServices, options.telegram ?? {});
+  const channels = createChannelGateway(
+    botServices,
+    options.channelAdapters ?? options.telegram ?? {},
+  );
   if (options.sandbox) {
     computers = createComputerService(db, {
       ...options.sandbox,

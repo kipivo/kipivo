@@ -37,6 +37,7 @@ export const botMessageKind = z.enum([
   "routine_report",
   "checkpoint_restore",
   "subagent_result",
+  "external_question",
 ]);
 export const cloudTurnStatus = z.enum(["queued", "running", "complete", "failed", "cancelled"]);
 export const botLimitCode = z.enum(["spending_limit_reached", "loop_limit_reached"]);

@@ -78,6 +78,7 @@ export async function harness(
     github?: AuthOptions["github"];
     push?: Parameters<typeof createControlPlane>[0]["push"];
     telegram?: Parameters<typeof createControlPlane>[0]["telegram"];
+    channelAdapters?: Parameters<typeof createControlPlane>[0]["channelAdapters"];
     sandbox?: Parameters<typeof createControlPlane>[0]["sandbox"];
     hostname?: string;
     settingsSecret?: string;
@@ -105,6 +106,7 @@ export async function harness(
       log: options.log ?? (() => undefined),
       push: options.push,
       telegram: options.telegram,
+      channelAdapters: options.channelAdapters,
       sandbox: options.sandbox,
       botRuntime: options.botRuntime,
       mcpExecute: options.mcpExecute,

@@ -114,7 +114,12 @@ type DispatchInput = {
   flowMode?: RpcInput["messages"]["send"]["flowMode"];
   profile?: string;
 } & (
-  | { source: "user" | "external" | "routine"; dispatch?: boolean; routineId?: never }
+  | {
+      source: "user" | "external" | "routine";
+      dispatch?: boolean;
+      routineId?: never;
+      channelBindingId?: string;
+    }
   | { source: "routine"; routineId: string; mode: "in_chat" | "alongside"; title: string }
 );
 
@@ -176,6 +181,7 @@ export async function dispatchBotMessageInTransaction(
       routineId: routine?.routineId,
       source: input.source,
       content,
+      channelBindingId: "channelBindingId" in input ? input.channelBindingId : undefined,
       projectId,
       isolated: alongside,
       dispatchAllowed: dispatch !== false,
@@ -274,6 +280,7 @@ export function dispatchBotMessage(
     workspaceId: string;
     botId: string;
     source: "external" | "routine";
+    channelBindingId?: string;
     beforeDispatch?: (tx: Tx) => Promise<void>;
   },
 ) {

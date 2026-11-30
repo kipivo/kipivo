@@ -8,6 +8,7 @@
 > - IM 渠道适配器全部内聚在 `apps/api/src/channels/`，不拆新包；复用统一 `messages`、`approvals` 与 `channel_outbox` 投递机制。
 > - 所有渠道验签必须严格遵循各平台官方签名规范并使用恒定时间比较，验签失败一律返回 `401`。
 > - 群聊/频道中外部成员可向 Bot 提问或发消息，但审批卡片按钮与高危合并操作**仅允许已绑定的授权操作人（Space 所有者 / 后续 M21A 具备审批权限的成员）点击生效**，其他点击一律拒绝并回显无权提示。
+> - 保持 Telegram 原有身份校验。Slack、Discord 和飞书只对群聊中的显式 Bot 提及或提问命令开放外部成员入口。对 `cloud_pi` 只使用本次问题，禁止加载主会话历史、Memory、Skill 或工具，答案只回原频道。对 `runner_executor` 将问题标记为不可信并转交 Workspace 所有者，由所有者手动派活。回执只回原频道。截断 Diff 一律在 Kipivo 完整详情中批准。
 > - 所有新 IM 渠道按环境变量按需启用；未配置对应密钥时自动禁用，零隐式外部依赖。
 
 ## 1. 目标
@@ -41,6 +42,8 @@
   - 校验飞书 Challenge、签名/Verification Token；
   - 处理消息事件绑定与派发，以及交互式卡片按钮审批回调。
 
+平台配置统一把各自的事件、命令和交互回调发送到 `/channels/<provider>/webhook`。Slack 配置 `/kipivo_link`、`/kipivo_ask`、`app_mention` 和 Bot 可见的消息事件。Discord 注册 `/kipivo_link` 的必填字符串选项 `code`，以及 `/kipivo_ask` 的必填字符串选项 `question`。飞书自建应用订阅 `im.message.receive_v1` 和新版 `card.action.trigger`，启用 Encrypt Key 并在频道发送 `/kipivo_link <code>`，外部提问可使用 `/kipivo_ask <问题>`。
+
 ### 2.3 管理界面与多语言（`packages/blocks` + `packages/i18n`）
 
 - Web / Desktop 的 Bot 设置页（渠道配置面板）支持按已启用平台选择并展示 Telegram / Slack / Discord / 飞书绑定码、已绑定频道列表与解绑操作；
@@ -53,4 +56,5 @@
    - Slack（合法签名 / 篡改 / 过期时间戳 `401`）、Discord（Ed25519 合法 / 篡改 `401` + `PING`）、飞书（Challenge / 签名校验 `401`）；
    - 三平台重复 `update_id` 幂等、绑定码兑换、非绑定授权人点击审批按钮被拒、截断 Diff 审批拒绝直接点按并引导回 Kipivo 确认；
    - `channel_outbox` 多平台混合投递互不阻塞。
+   - 外部群成员只有显式提问才触发。验证 Cloud 问答的上下文与工具隔离、回复仅回原频道，以及 Runner 型 Bot 仅转交且不派活。
 2. `bun run check`、`bunx turbo run typecheck build`、`bun run test:e2e` 全绿。

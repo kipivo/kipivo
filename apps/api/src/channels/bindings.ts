@@ -10,21 +10,26 @@ import {
   channelUpdateReceipts,
   workspaces,
 } from "../db/schema";
-import { digest, type ChannelMessage, type ChannelUpdate, type TelegramAddress } from "./telegram";
+import { digest, type ChannelMessage, type ChannelAddress, type ChannelProvider } from "./adapter";
 
-export const provider = "telegram" as const;
+export type ChannelSource = { provider: ChannelProvider };
+
 const challengeLifetimeMs = 5 * 60_000;
 
-export async function claimUpdate(tx: Tx, update: ChannelUpdate) {
+export async function claimUpdate(tx: Tx, update: ChannelSource & { updateId: string }) {
   const [receipt] = await tx
     .insert(channelUpdateReceipts)
-    .values({ provider, updateId: update.updateId })
+    .values({ provider: update.provider, updateId: update.updateId })
     .onConflictDoNothing()
     .returning({ updateId: channelUpdateReceipts.updateId });
   return Boolean(receipt);
 }
 
-export async function channelBinding(db: Db | Tx, address: TelegramAddress, lock = false) {
+export async function channelBinding(
+  db: Db | Tx,
+  address: ChannelSource & { chatId: string; actorId?: ChannelAddress["actorId"] },
+  lock = false,
+) {
   const query = db
     .select({ binding: channelBindings, ownerId: workspaces.ownerId })
     .from(channelBindings)
@@ -32,9 +37,9 @@ export async function channelBinding(db: Db | Tx, address: TelegramAddress, lock
     .innerJoin(bots, and(eq(bots.id, channelBindings.botId), eq(bots.workspaceId, workspaces.id)))
     .where(
       and(
-        eq(channelBindings.provider, provider),
+        eq(channelBindings.provider, address.provider),
         eq(channelBindings.chatId, address.chatId),
-        eq(channelBindings.actorId, address.actorId),
+        address.actorId === undefined ? undefined : eq(channelBindings.actorId, address.actorId),
         isNull(bots.deletedAt),
       ),
     );
@@ -50,22 +55,22 @@ export async function listBindings(db: Db, userId: string, botId: string) {
       workspaceId: channelBindings.workspaceId,
       botId: channelBindings.botId,
       chatId: channelBindings.chatId,
+      provider: channelBindings.provider,
       label: channelBindings.label,
       createdAt: channelBindings.createdAt,
     })
     .from(channelBindings)
-    .where(
-      and(
-        eq(channelBindings.botId, bot.id),
-        eq(channelBindings.workspaceId, bot.workspaceId),
-        eq(channelBindings.provider, provider),
-      ),
-    )
+    .where(and(eq(channelBindings.botId, bot.id), eq(channelBindings.workspaceId, bot.workspaceId)))
     .orderBy(asc(channelBindings.createdAt), asc(channelBindings.id));
-  return rows.map((row) => ({ ...row, provider, createdAt: row.createdAt.toISOString() }));
+  return rows.map((row) => ({ ...row, createdAt: row.createdAt.toISOString() }));
 }
 
-export async function createLinkChallenge(db: Db, ownerId: string, botId: string) {
+export async function createLinkChallenge(
+  db: Db,
+  ownerId: string,
+  botId: string,
+  provider: ChannelProvider,
+) {
   const code = randomBytes(16).toString("base64url");
   const now = new Date();
   const expiresAt = new Date(now.getTime() + challengeLifetimeMs);
@@ -78,6 +83,7 @@ export async function createLinkChallenge(db: Db, ownerId: string, botId: string
       );
     await tx.insert(channelLinkChallenges).values({
       codeHash: digest(code).toString("hex"),
+      provider,
       ownerId,
       botId: bot.id,
       workspaceId: bot.workspaceId,
@@ -87,7 +93,7 @@ export async function createLinkChallenge(db: Db, ownerId: string, botId: string
   return { code, expiresAt: expiresAt.toISOString() };
 }
 
-export async function redeemLink(db: Db, message: ChannelMessage, code: string) {
+export async function redeemLink(db: Db, message: ChannelMessage & ChannelSource, code: string) {
   return db.transaction(async (tx) => {
     if (!(await claimUpdate(tx, message))) return;
     if (!/^[A-Za-z0-9_-]{22}$/.test(code)) return "invalid" as const;
@@ -95,6 +101,7 @@ export async function redeemLink(db: Db, message: ChannelMessage, code: string) 
       .delete(channelLinkChallenges)
       .where(
         and(
+          eq(channelLinkChallenges.provider, message.provider),
           eq(channelLinkChallenges.codeHash, digest(code).toString("hex")),
           gt(channelLinkChallenges.expiresAt, new Date()),
         ),
@@ -120,7 +127,7 @@ export async function redeemLink(db: Db, message: ChannelMessage, code: string) 
       .values({
         workspaceId: challenge.workspaceId,
         botId: challenge.botId,
-        provider,
+        provider: message.provider,
         chatId: message.chatId,
         actorId: message.actorId,
         label: message.label,
@@ -137,7 +144,6 @@ export async function removeBinding(db: Db, userId: string, bindingId: string) {
     .where(
       and(
         eq(channelBindings.id, bindingId),
-        eq(channelBindings.provider, provider),
         inArray(
           channelBindings.workspaceId,
           db.select({ id: workspaces.id }).from(workspaces).where(eq(workspaces.ownerId, userId)),

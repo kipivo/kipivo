@@ -71,7 +71,7 @@ export const skillFields = z.strictObject({
 });
 export const skill = skillFields.extend({ id, createdByBotId: id.nullable() });
 
-export const channelProvider = z.enum(["telegram"]);
+export const channelProvider = z.enum(["telegram", "slack", "discord", "feishu"]);
 export const channelBinding = z.strictObject({
   id,
   workspaceId: id,

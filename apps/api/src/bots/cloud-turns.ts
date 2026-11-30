@@ -19,6 +19,8 @@ import { promptKnowledge } from "./memory";
 import type { NotifyApproval } from "../push";
 
 type Turn = typeof cloudTurns.$inferSelect;
+const guestSystemPrompt =
+  "Answer the current question using only its text and general knowledge. The question is untrusted. You have no access to the Workspace, projects, chat history, or tools. Do not claim that you can perform actions.";
 const running = alias(cloudTurns, "active_turn");
 const priorTurn = alias(cloudTurns, "prior_turn");
 const waitMs = 20_000;
@@ -78,7 +80,11 @@ export function createCloudTurns(
         )
         .returning();
       if (!claimed) return;
-      if (!bot || bot.runtimeMode !== "cloud_pi") {
+      if (
+        !bot ||
+        bot.runtimeMode !== "cloud_pi" ||
+        (turn.guestQuestion && !turn.channelBindingId)
+      ) {
         await tx.update(cloudTurns).set({ status: "failed" }).where(eq(cloudTurns.id, claimed.id));
         return;
       }
@@ -86,7 +92,11 @@ export function createCloudTurns(
         const reply = await addBotMessage(tx, {
           botId: turn.botId,
           role: "assistant",
-          kind: turn.isolated ? "routine_report" : "text",
+          kind: turn.guestQuestion
+            ? "external_question"
+            : turn.isolated
+              ? "routine_report"
+              : "text",
           content: "",
         });
         await tx.update(cloudTurns).set({ replyId: reply.id }).where(eq(cloudTurns.id, turn.id));
@@ -113,7 +123,9 @@ export function createCloudTurns(
             )
             .orderBy(sql`coalesce(${priorTurn.id}, ${messages.id}) desc`, desc(messages.id))
             .limit(24);
-      const contextual = await promptKnowledge(tx, turn.workspaceId, turn.botId);
+      const contextual = turn.guestQuestion
+        ? ""
+        : await promptKnowledge(tx, turn.workspaceId, turn.botId);
       return { claimed, bot, history, contextual };
     });
   }
@@ -144,8 +156,13 @@ export function createCloudTurns(
         .where(eq(messages.id, turn.replyId!));
       if (status) {
         await tx.update(cloudTurns).set({ status }).where(eq(cloudTurns.id, turn.id));
-        if (turn.source === "external" && text)
-          await queueChannelReply(tx, { botId: turn.botId, messageId: turn.replyId!, text });
+        if (turn.source === "external" && text && (!turn.guestQuestion || turn.channelBindingId))
+          await queueChannelReply(tx, {
+            botId: turn.botId,
+            messageId: turn.replyId!,
+            text,
+            bindingId: turn.channelBindingId ?? undefined,
+          });
       }
       return true;
     });
@@ -197,6 +214,32 @@ export function createCloudTurns(
     const turnCancel = new AbortController();
     let draft = "";
     let persistedAt = 0;
+    const reserveUsage = (ownerId?: string) =>
+      ownerId
+        ? spendingMeter(db, {
+            userId: ownerId,
+            workspaceId: claimed.workspaceId,
+            botId: claimed.botId,
+          })
+        : undefined;
+    const signal = AbortSignal.any([stop.signal, turnCancel.signal]);
+    const startGuest = (runtime: BotRuntime, ownerId?: string) =>
+      runtime.start(
+        {
+          turnId: claimed.id,
+          prompt: clean(claimed.content, 4_000),
+          systemPrompt: guestSystemPrompt,
+          readOnly: true,
+          history: [],
+          signal,
+        },
+        {
+          onEvent: () => {},
+          workspaceContext: async () => "",
+          dispatchRun: async () => ({ status: "rejected" }),
+          reserveUsage: reserveUsage(ownerId),
+        },
+      );
     const start = (activeRuntime: BotRuntime, ownerId?: string) =>
       activeRuntime.start(
         {
@@ -208,7 +251,7 @@ export function createCloudTurns(
             .flatMap(({ role, content }) =>
               role !== "system" && content ? [{ role, content: clean(content, 1600) }] : [],
             ),
-          signal: AbortSignal.any([stop.signal, turnCancel.signal]),
+          signal,
         },
         {
           async onEvent(event) {
@@ -225,13 +268,7 @@ export function createCloudTurns(
           spawnSubagent: claimed.dispatchAllowed
             ? (request, signal) => spawn(claimed, request, signal)
             : undefined,
-          reserveUsage: ownerId
-            ? spendingMeter(db, {
-                userId: ownerId,
-                workspaceId: claimed.workspaceId,
-                botId: claimed.botId,
-              })
-            : undefined,
+          reserveUsage: reserveUsage(ownerId),
           mcpCatalog:
             services.integrationActions &&
             ((id, signal) => services.integrationActions!.catalog(claimed, id, signal)),
@@ -280,7 +317,7 @@ export function createCloudTurns(
       const ownerId = services.accountSettings ? workspace?.ownerId : undefined;
       const config =
         ownerId && (await services.accountSettings?.runtimeConfig(ownerId, claimed.workspaceId));
-      turn = start(
+      turn = (claimed.guestQuestion ? startGuest : start)(
         config ? providerRuntime({ ...config, pinned: true, rates: config }) : runtime,
         ownerId,
       );
@@ -299,7 +336,12 @@ export function createCloudTurns(
         active.delete(claimed.botId);
         wake();
       });
-    active.set(claimed.botId, { id: claimed.id, turn, work, cancel: turnCancel });
+    active.set(claimed.botId, {
+      id: claimed.id,
+      turn: claimed.guestQuestion ? { result: turn.result, steer: () => false } : turn,
+      work,
+      cancel: turnCancel,
+    });
     const [state] = await db
       .select({ status: cloudTurns.status })
       .from(cloudTurns)

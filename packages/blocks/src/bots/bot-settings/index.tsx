@@ -9,7 +9,7 @@ import { BotMemorySettings } from "./memory";
 import { WorkspaceSkillSettings } from "./skills";
 import { BotIntegrationSettings } from "./integrations";
 import { BotWebhookSettings } from "./webhooks";
-import { BotTelegramSettings } from "./telegram";
+import { BotChannelSettings } from "./channels";
 import type { Bot } from "./shared";
 
 const sections = [
@@ -19,7 +19,7 @@ const sections = [
   ["botSettings.memory", BotMemorySettings],
   ["botSettings.skills", WorkspaceSkillSettings],
   ["mcp.title", BotIntegrationSettings],
-  ["botSettings.telegram", BotTelegramSettings],
+  ["botSettings.channels", BotChannelSettings],
   ["webhooks", BotWebhookSettings],
 ] as const;
 

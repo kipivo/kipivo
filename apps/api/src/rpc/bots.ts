@@ -109,6 +109,9 @@ export function botRoutes(
       list: protectedApi.channels.list.handler(({ context, input }) =>
         channels.list(context.userId, input),
       ),
+      providers: protectedApi.channels.providers.handler(({ context, input }) =>
+        channels.providers(context.userId, input),
+      ),
       createLink: protectedApi.channels.createLink.handler(({ context, input }) =>
         channels.bind(context.userId, input),
       ),
