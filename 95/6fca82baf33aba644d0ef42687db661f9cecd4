@@ -1,0 +1,27 @@
+tests/e2e/golden.spec.ts
+  s_de135b6d4aeecd::t_c7b0adb5c52134 79-83
+  s_de135b6d4aeecd::t_e45a325088716e 84-114
+apps/web/src/auth.tsx
+  s_de135b6d4aeecd::t_a729df3b466aaa 84
+  s_de135b6d4aeecd::t_f7baaf5a5c5922 85
+  s_de135b6d4aeecd::t_c96edc29ba1716 2-9
+apps/web/src/routes/(console)/console/route.tsx
+  s_de135b6d4aeecd::t_a729df3b466aaa 43
+  s_de135b6d4aeecd::t_f7baaf5a5c5922 5,44
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.6.24",
+  "base_commit_sha": "956fca82baf33aba644d0ef42687db661f9cecd4",
+  "prompts": {},
+  "sessions": {
+    "s_de135b6d4aeecd": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a22c55-39a8-7ba3-8dd0-bff0e6bbec41",
+        "model": "gpt-6.2-sol"
+      },
+      "human_author": "Zack <heyloyep@gmail.com>"
+    }
+  }
+}
