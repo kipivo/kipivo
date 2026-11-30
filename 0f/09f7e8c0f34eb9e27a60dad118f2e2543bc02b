@@ -1,0 +1,67 @@
+crates/runner/src/daemon/session.rs
+  s_ea4b29d87c91de::t_b4a142d639504b 4,86-91,97-98,103-108,111-118,124-129,148-149
+crates/cli/src/doctor.rs
+  s_ea4b29d87c91de::t_b4a142d639504b 1-348
+crates/cli/src/main.rs
+  s_ea4b29d87c91de::t_b4a142d639504b 2-3,37-48,66-71,93-94
+crates/runner/src/daemon/mod.rs
+  s_ea4b29d87c91de::t_b4a142d639504b 24,46,57-58,60-75,79-86,95-99,104-113,119-140,143-163,175,179,184-194,197-203,208-248
+crates/runner/src/executor/codex.rs
+  s_ea4b29d87c91de::t_b4a142d639504b 7
+crates/runner/src/git/merge.rs
+  s_ea4b29d87c91de::t_b4a142d639504b 6-20,28,34-36,48-60,82-86,100-104,157,160
+crates/cli/Cargo.toml
+  s_ea4b29d87c91de::t_b4a142d639504b 18
+crates/runner/src/git/mod.rs
+  s_ea4b29d87c91de::t_b4a142d639504b 92-118
+crates/cli/tests/diagnostics.rs
+  s_ea4b29d87c91de::t_b4a142d639504b 1-400
+crates/runner/Cargo.toml
+  s_ea4b29d87c91de::t_b4a142d639504b 19
+crates/runner/src/git/tests.rs
+  s_ea4b29d87c91de::t_b4a142d639504b 76-79,114-119
+crates/runner/src/logging.rs
+  s_ea4b29d87c91de::t_b4a142d639504b 1-384
+crates/runner/src/state.rs
+  s_ea4b29d87c91de::t_b4a142d639504b 2,21-27,58-77,84,87-95,106-127,181-196
+README.md
+  s_ea4b29d87c91de::t_b4a142d639504b 15-16
+crates/runner/src/lib.rs
+  s_ea4b29d87c91de::t_b4a142d639504b 15-18,31-37
+crates/runner/src/probe.rs
+  s_ea4b29d87c91de::t_b4a142d639504b 1-42
+crates/runner/src/daemon/handlers.rs
+  s_ea4b29d87c91de::t_b4a142d639504b 7,34-35,120-122,129-130,156,162-167,170-173,190-195,199-204,211,220,255-257,260-261,274-275,312,338-343,349-365
+  s_ea4b29d87c91de::t_6d51db124685df 366
+crates/runner/src/executor/mod.rs
+  s_ea4b29d87c91de::t_b4a142d639504b 8-9,15-58
+  s_ea4b29d87c91de::t_149832621a155c 59
+infra/selfhost/README.md
+  s_ea4b29d87c91de::t_b4a142d639504b 17-18
+crates/cli/src/api.rs
+  s_ea4b29d87c91de::t_b4a142d639504b 26,41-45,107-113
+crates/runner/src/executor/acp.rs
+  s_ea4b29d87c91de::t_b4a142d639504b 56-60,69-73,250,266
+crates/cli/src/logs.rs
+  s_ea4b29d87c91de::t_b4a142d639504b 1-197
+crates/runner/src/daemon/store.rs
+  s_ea4b29d87c91de::t_b4a142d639504b 6,63-67,106
+crates/runner/src/daemon/tests.rs
+  s_ea4b29d87c91de::t_b4a142d639504b 65,190-191
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.6.24",
+  "base_commit_sha": "0f09f7e8c0f34eb9e27a60dad118f2e2543bc02b",
+  "prompts": {},
+  "sessions": {
+    "s_ea4b29d87c91de": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a22a69-d8e6-7601-b341-432cd034287e",
+        "model": "gpt-6.2-sol"
+      },
+      "human_author": "heixing <heixing@xiaohongshu.com>"
+    }
+  }
+}
