@@ -1,5 +1,6 @@
 import { Popover as BasePopover } from "@base-ui/react/popover";
 import { cn } from "../lib/utils";
+import { anchoredMotion, overlaySurface } from "./overlay-styles";
 
 export const Popover = BasePopover.Root;
 export const PopoverTrigger = BasePopover.Trigger;
@@ -32,7 +33,9 @@ export function PopoverContent({
           data-slot="popover-content"
           className={(state) =>
             cn(
-              "kip-overlay max-h-(--available-height) w-64 max-w-(--available-width) overflow-auto p-4 text-sm",
+              "max-h-(--available-height) w-64 max-w-(--available-width) overflow-auto p-4 text-sm",
+              overlaySurface,
+              anchoredMotion,
               typeof className === "function" ? className(state) : className,
             )
           }

@@ -1,5 +1,7 @@
 import { Tooltip as BaseTooltip } from "@base-ui/react/tooltip";
 import { useId, useState, type ReactNode } from "react";
+import { cn } from "../lib/utils";
+import { anchoredMotion } from "./overlay-styles";
 
 export function Tooltip({
   trigger,
@@ -18,7 +20,10 @@ export function Tooltip({
           <BaseTooltip.Popup
             id={tooltipId}
             role="tooltip"
-            className="kip-tooltip px-2 py-1 text-xs"
+            className={cn(
+              "rounded-control bg-foreground px-2 py-1 text-xs text-card shadow-[0_4px_12px_-5px_rgb(0_0_0/35%)] [--kip-overlay-scale:1]",
+              anchoredMotion,
+            )}
           >
             {children}
           </BaseTooltip.Popup>

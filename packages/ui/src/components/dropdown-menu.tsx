@@ -1,5 +1,7 @@
 import { Menu } from "@base-ui/react/menu";
 import { cn } from "../lib/utils";
+import { highlightedItem } from "./control-styles";
+import { anchoredMotion, overlaySurface } from "./overlay-styles";
 import { Separator } from "./separator";
 
 export const DropdownMenu = Menu.Root;
@@ -11,8 +13,20 @@ export const DropdownMenuSeparator = Separator;
 type DropdownMenuContentProps = Menu.Popup.Props &
   Pick<Menu.Positioner.Props, "side" | "sideOffset" | "align" | "alignOffset">;
 
-const itemClasses =
-  "kip-menu-item relative flex min-h-control-sm cursor-default items-center gap-2 rounded-control px-2 text-sm outline-none select-none data-disabled:opacity-55";
+const itemClasses = [
+  "kip-menu-item relative flex min-h-control-sm cursor-default items-center gap-2 rounded-control px-2 text-sm outline-none select-none data-disabled:opacity-55",
+  highlightedItem,
+  "motion-safe:group-data-kip-glow/menu:data-highlighted:[--kip-item-bg:transparent]",
+];
+
+const menuHighlight = [
+  "group/menu motion-safe:relative motion-safe:isolate",
+  "motion-safe:data-kip-glow:before:pointer-events-none motion-safe:data-kip-glow:before:absolute",
+  "motion-safe:data-kip-glow:before:inset-x-1 motion-safe:data-kip-glow:before:top-0 motion-safe:data-kip-glow:before:-z-1",
+  "motion-safe:data-kip-glow:before:h-(--kip-menu-glow-height) motion-safe:data-kip-glow:before:rounded-control motion-safe:data-kip-glow:before:bg-accent",
+  "motion-safe:data-kip-glow:before:translate-y-(--kip-menu-glow-y) motion-safe:data-kip-glow:before:transition-transform",
+  "motion-safe:data-kip-glow:before:duration-140 motion-safe:data-kip-glow:before:ease-overlay",
+];
 
 export function DropdownMenuContent({
   side = "bottom",
@@ -37,7 +51,10 @@ export function DropdownMenuContent({
           data-slot="dropdown-menu-content"
           className={(state) =>
             cn(
-              "kip-overlay kip-menu-popup max-h-(--available-height) max-w-(--available-width) min-w-[min(10rem,var(--available-width))] overflow-auto p-1",
+              "kip-menu-popup max-h-(--available-height) max-w-(--available-width) min-w-[min(10rem,var(--available-width))] overflow-auto p-1",
+              overlaySurface,
+              anchoredMotion,
+              menuHighlight,
               typeof className === "function" ? className(state) : className,
             )
           }

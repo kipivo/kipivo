@@ -89,6 +89,15 @@ test("Web output contains production CSS", async () => {
   await verifyClientCss(clientDirectory);
 });
 
+test("the shared UI fixture is excluded from the production build", async () => {
+  const response = await request("/test/fixtures/ui-primitives.html");
+  assert.equal(response.status, 404);
+  for (const file of new Bun.Glob("assets/*.{js,css}").scanSync(clientDirectory)) {
+    const content = await Bun.file(join(clientDirectory, file)).text();
+    assert.ok(!content.includes("Primitives fixture"), `Test fixture shipped in ${file}`);
+  }
+});
+
 test("/healthz is healthy and uncached", async () => {
   const health = await request("/healthz");
   assert.equal(health.status, 200, "/healthz status");

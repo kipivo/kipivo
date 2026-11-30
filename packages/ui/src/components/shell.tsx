@@ -1,11 +1,13 @@
 import { useId } from "react";
+import { cn } from "../lib/utils";
+import { field, focus } from "./control-styles";
 import { Notice } from "./notice";
 
 export function SkipLink({ href, label }: { href: string; label: string }) {
   return (
     <a
       href={href}
-      className="sr-only focus:not-sr-only focus:absolute focus:z-30 focus:bg-panel focus:p-3"
+      className="sr-only focus:not-sr-only focus:absolute focus:z-30 focus:rounded-control focus:border focus:border-border focus:bg-card focus:p-3 focus:text-card-foreground focus:shadow-[0_3px_10px_-4px_rgb(0_0_0/35%)]"
     >
       {label}
     </a>
@@ -40,7 +42,7 @@ export function LanguageFooter({
         {label}
         <select
           id={selectId}
-          className="rounded-control border border-line bg-panel px-2 py-1 text-foreground"
+          className={cn(field, focus, "px-2 py-1")}
           value={value}
           disabled={disabled}
           onChange={(event) => onChange(event.currentTarget.value)}

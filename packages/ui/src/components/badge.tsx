@@ -3,7 +3,10 @@ import type { ComponentProps } from "react";
 import { cn } from "../lib/utils";
 
 const badgeVariants = cva(
-  "kip-badge inline-flex max-w-full items-center gap-1.5 px-2 py-1 text-xs leading-none font-semibold",
+  [
+    "inline-flex max-w-full items-center gap-1.5 rounded-control px-2 py-1 text-xs leading-none font-semibold",
+    "shadow-[inset_0_0_0_1px_color-mix(in_srgb,currentColor_14%,transparent)]",
+  ],
   {
     variants: {
       tone: {

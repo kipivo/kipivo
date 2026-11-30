@@ -1,7 +1,9 @@
 import { Combobox } from "@base-ui/react/combobox";
 import { Dialog } from "@base-ui/react/dialog";
 import { useRef, type RefObject } from "react";
-import { focus } from "./control-styles";
+import { cn } from "../lib/utils";
+import { field, focus, highlightedItem } from "./control-styles";
+import { dialogBackdrop, commandPopupMotion } from "./overlay-styles";
 
 export interface CommandItem {
   id: string;
@@ -45,11 +47,15 @@ export function Command({
   return (
     <Dialog.Root open={open} onOpenChange={onOpenChange}>
       <Dialog.Portal>
-        <Dialog.Backdrop className="fixed inset-0 z-50 bg-black/55" />
+        <Dialog.Backdrop className={dialogBackdrop} />
         <Dialog.Popup
           initialFocus={input}
           finalFocus={returnFocus}
-          className="fixed top-[min(15dvh,6rem)] left-1/2 z-50 grid max-h-[80dvh] w-[min(32rem,calc(100%-2rem))] -translate-x-1/2 grid-rows-[auto_auto_minmax(0,1fr)_auto] overflow-hidden rounded-panel border border-line bg-panel text-ink shadow-xl"
+          className={cn(
+            "fixed top-[min(15dvh,6rem)] left-1/2 z-50 grid max-h-[80dvh] w-[min(32rem,calc(100%-2rem))] -translate-x-1/2 grid-rows-[auto_auto_minmax(0,1fr)_auto] overflow-hidden rounded-panel border border-border bg-card text-card-foreground",
+            "shadow-[inset_0_1px_rgb(255_255_255/15%),0_24px_50px_-16px_rgb(0_0_0/42%),0_5px_14px_-6px_rgb(0_0_0/25%)]",
+            commandPopupMotion,
+          )}
         >
           <header className="flex items-center justify-between gap-2 px-4 pt-3 pb-2">
             <Dialog.Title className="text-sm font-semibold">{title}</Dialog.Title>
@@ -82,7 +88,7 @@ export function Command({
                 ref={input}
                 aria-label={placeholder}
                 placeholder={placeholder}
-                className={`mx-4 mb-3 min-w-0 rounded-control border border-line bg-raised px-3 py-2 text-base placeholder:text-muted-foreground ${focus}`}
+                className={cn(field, focus, "mx-4 mb-3 min-w-0 bg-secondary px-3 py-2 text-base")}
               />
               <div className="min-h-0 overflow-y-auto overscroll-contain border-t border-line p-2">
                 <Combobox.Empty className="px-2 py-3 text-sm text-muted-foreground empty:hidden">
@@ -103,7 +109,10 @@ export function Command({
                           <Combobox.Item
                             key={item.id}
                             value={item}
-                            className="flex min-h-9 cursor-pointer flex-wrap items-baseline gap-x-2 rounded-control px-2 py-1.5 text-sm wrap-anywhere data-highlighted:bg-accent-soft data-highlighted:text-accent-foreground"
+                            className={cn(
+                              "flex min-h-9 cursor-pointer flex-wrap items-baseline gap-x-2 rounded-control px-2 py-1.5 text-sm wrap-anywhere",
+                              highlightedItem,
+                            )}
                           >
                             {item.label}
                             {item.detail && (

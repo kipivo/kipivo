@@ -1,6 +1,7 @@
 import { Select as BaseSelect } from "@base-ui/react/select";
 import { cn } from "../lib/utils";
-import { disabled, field, focus, sizes, type Size } from "./control-styles";
+import { disabled, field, focus, highlightedItem, sizes, type Size } from "./control-styles";
+import { anchoredMotion, overlaySurface } from "./overlay-styles";
 
 export function Select({
   id,
@@ -35,7 +36,7 @@ export function Select({
         <BaseSelect.Trigger
           id={id}
           className={cn(
-            "kip-select-trigger flex w-full min-w-0 items-center justify-between gap-2 text-left text-sm",
+            "group/select flex w-full min-w-0 items-center justify-between gap-2 text-left text-sm",
             sizes[size],
             field,
             focus,
@@ -43,19 +44,31 @@ export function Select({
           )}
         >
           <BaseSelect.Value className="truncate" placeholder={placeholder} />
-          <BaseSelect.Icon className="kip-select-icon text-muted-foreground" aria-hidden="true">
+          <BaseSelect.Icon
+            className="text-muted-foreground group-data-popup-open/select:rotate-180 motion-safe:transition-[rotate] motion-safe:duration-150 motion-safe:ease-out"
+            aria-hidden="true"
+          >
             ⌄
           </BaseSelect.Icon>
         </BaseSelect.Trigger>
         <BaseSelect.Portal>
           <BaseSelect.Positioner sideOffset={5} alignItemWithTrigger={false} className="z-50">
-            <BaseSelect.Popup className="kip-overlay max-h-(--available-height) max-w-(--available-width) min-w-[min(var(--anchor-width),var(--available-width))] overflow-auto p-1 text-sm">
+            <BaseSelect.Popup
+              className={cn(
+                "max-h-(--available-height) max-w-(--available-width) min-w-[min(var(--anchor-width),var(--available-width))] overflow-auto p-1 text-sm",
+                overlaySurface,
+                anchoredMotion,
+              )}
+            >
               <BaseSelect.List>
                 {items.map((item) => (
                   <BaseSelect.Item
                     key={item.value}
                     value={item.value}
-                    className="kip-select-item grid cursor-default grid-cols-[1rem_1fr] items-center gap-1.5 rounded-control px-2 py-1.5"
+                    className={cn(
+                      "grid cursor-default grid-cols-[1rem_1fr] items-center gap-1.5 rounded-control px-2 py-1.5",
+                      highlightedItem,
+                    )}
                   >
                     <BaseSelect.ItemIndicator aria-hidden="true">✓</BaseSelect.ItemIndicator>
                     <BaseSelect.ItemText className="col-start-2 row-start-1 min-w-0 wrap-anywhere">
