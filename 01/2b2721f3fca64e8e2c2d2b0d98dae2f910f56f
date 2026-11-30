@@ -1,0 +1,222 @@
+plans/m23-ops-console-observability.md
+  s_ea4b29d87c91de::t_bd926d3dd61b87 37-39
+packages/client/src/transport.ts
+  s_ea4b29d87c91de::t_16763fa2517f68 4-7,38,124-134
+  s_ea4b29d87c91de::t_0558a6f9728e76 135-141
+packages/blocks/src/console/settings.tsx
+  s_ea4b29d87c91de::t_6630ff1966372a 1,58
+  s_ea4b29d87c91de::t_16763fa2517f68 2
+  s_ea4b29d87c91de::t_228c6262feb520 59-61,87
+packages/blocks/src/console/diagnostics.tsx
+  s_ea4b29d87c91de::t_6630ff1966372a 1,3-64
+  s_ea4b29d87c91de::t_3c1fc8314da89d 2,65-86
+apps/api/src/telemetry/maintenance.ts
+  s_ea4b29d87c91de::t_5f0cc986d770b5 2-15,24-26,28-50,62,68-74
+  s_ea4b29d87c91de::t_63f80f9adeebfd 1,16-23,27,51-61,63-67
+  s_ea4b29d87c91de::t_0032803e926ea0 75-114
+apps/desktop/src-tauri/src/main.rs
+  s_ea4b29d87c91de::t_6630ff1966372a 74,97-99,111-112
+  s_ea4b29d87c91de::t_ab6950df9b77cb 7
+apps/web/src/auth.tsx
+  s_ea4b29d87c91de::t_3e3ff79c7f0f11 103
+apps/api/src/control-plane/http.ts
+  s_ea4b29d87c91de::t_87951c4601fabb 2-4,114-124,144-145,180,248,254-259,269-270,311
+  s_ea4b29d87c91de::t_5f0cc986d770b5 1,20,35-36,41-42,51-54,76,80,103-113,299
+  s_ea4b29d87c91de::t_ea4d1e2c43486e 5,271-298,300-310,312-314,316-329
+apps/api/src/auth/auth.ts
+  s_ea4b29d87c91de::t_bbb9d24d1059f2 1,121,161,225-227,333-334
+packages/blocks/src/console/usage-settings.tsx
+  s_ea4b29d87c91de::t_16763fa2517f68 1-84
+  s_ea4b29d87c91de::t_b854f6ad8b84d3 85-175
+packages/blocks/src/console/context.tsx
+  s_ea4b29d87c91de::t_6630ff1966372a 1,93
+apps/api/src/ops/queries.ts
+  s_ea4b29d87c91de::t_17b2581981e398 1-70,72-81
+  s_ea4b29d87c91de::t_87951c4601fabb 71
+  s_ea4b29d87c91de::t_75905ccc4df4cc 82-169
+apps/web/src/routes/ops/route.tsx
+  s_ea4b29d87c91de::t_8449c975e1605b 1-18
+  s_ea4b29d87c91de::t_3fa1e2eb82e642 19-20
+apps/api/src/agent/pi-runtime.ts
+  s_ea4b29d87c91de::t_402d090b30fadb 353
+apps/api/src/db/schema/index.ts
+  s_ea4b29d87c91de::t_bbb9d24d1059f2 19
+apps/mobile/src/settings-usage.tsx
+  s_ea4b29d87c91de::t_16763fa2517f68 40-47,107-113
+  s_ea4b29d87c91de::t_dfc5e9957901c1 114-127
+apps/api/src/telemetry/transport.ts
+  s_ea4b29d87c91de::t_63f80f9adeebfd 64-66
+  s_ea4b29d87c91de::t_3e3ff79c7f0f11 18-25,37-40,50-53,71-77,85-89,101-137,140-142,150-181
+  s_ea4b29d87c91de::t_5f0cc986d770b5 1-17,26-36,41-49,54-63,67-70,78-84,90-100,138-139,143-149,182-197
+apps/api/src/control-plane/options.ts
+  s_ea4b29d87c91de::t_5f0cc986d770b5 1,20
+  s_ea4b29d87c91de::t_87951c4601fabb 2,21
+apps/api/src/push.ts
+  s_ea4b29d87c91de::t_402d090b30fadb 20,402-418
+  s_ea4b29d87c91de::t_d689c2f6e4402f 419-440
+apps/api/src/ops/actions.ts
+  s_ea4b29d87c91de::t_3e3ff79c7f0f11 24-30
+  s_ea4b29d87c91de::t_17b2581981e398 1-8,10-23,31-34,36-39,41-66,68-95,98-110,113-118,121-132,134-146,148-155
+  s_ea4b29d87c91de::t_a0b5aa756d4544 9,35,40,67,96-97,111-112,119-120,133,147
+packages/client/src/queries.ts
+  s_ea4b29d87c91de::t_16763fa2517f68 274-275
+apps/desktop/src/session.tsx
+  s_ea4b29d87c91de::t_6630ff1966372a 135-136
+  s_ea4b29d87c91de::t_c799a4d055ec99 137
+packages/protocol/src/usage.ts
+  s_ea4b29d87c91de::t_87951c4601fabb 1-21
+  s_ea4b29d87c91de::t_fa73b5d6a01199 22-30
+apps/api/src/control-plane/services.ts
+  s_ea4b29d87c91de::t_5f0cc986d770b5 1,24,38,73,187-188
+apps/api/src/db/schema/inventory.ts
+  s_ea4b29d87c91de::t_bbb9d24d1059f2 89
+  s_ea4b29d87c91de::t_596f6bbd150cb5 90-91,99-102,113
+infra/railway/README.md
+  s_ea4b29d87c91de::t_8cbb957d883d7c 126-133
+apps/web/src/routes/ops/$panel.tsx
+  s_ea4b29d87c91de::t_8449c975e1605b 1-14
+apps/api/src/control-plane/rate-limit.ts
+  s_ea4b29d87c91de::t_87951c4601fabb 78
+apps/api/src/app.ts
+  s_ea4b29d87c91de::t_5f0cc986d770b5 32
+apps/mobile/src/app/_layout.tsx
+  s_ea4b29d87c91de::t_6630ff1966372a 1,87
+tests/e2e/ops.spec.ts
+  s_ea4b29d87c91de::t_8cbb957d883d7c 1-11
+  s_ea4b29d87c91de::t_df4d3c68972542 12-16
+apps/web/vite.config.ts
+  s_ea4b29d87c91de::t_8449c975e1605b 39-40
+  s_ea4b29d87c91de::t_4a0fae30f14e66 24
+packages/protocol/src/rpc.ts
+  s_ea4b29d87c91de::t_87951c4601fabb 1,281
+apps/api/src/ops/routes.ts
+  s_ea4b29d87c91de::t_17b2581981e398 1-58
+  s_ea4b29d87c91de::t_5066dd48ec304c 59-85
+apps/mobile/src/diagnostics.tsx
+  s_ea4b29d87c91de::t_6630ff1966372a 1-49,51-57
+  s_ea4b29d87c91de::t_621b98d15e5cf9 50,58-84
+apps/web/src/ops-dashboard.tsx
+  s_ea4b29d87c91de::t_8449c975e1605b 1-196
+  s_ea4b29d87c91de::t_eaaaa3b9e4c3c4 197-388
+apps/api/test/ops.test.ts
+  s_ea4b29d87c91de::t_63f80f9adeebfd 1,270,277-285
+  s_ea4b29d87c91de::t_35efd2d5660e0e 22-120,122-159,161,216,221,233
+  s_ea4b29d87c91de::t_04112347f8c76c 2-21,121,160,162-215,217-220,222-232,234-269,271-276,286-296
+packages/blocks/src/host.tsx
+  s_ea4b29d87c91de::t_6630ff1966372a 6-7
+apps/web/src/routes/ops/index.tsx
+  s_ea4b29d87c91de::t_8449c975e1605b 1-6
+apps/api/src/rpc.ts
+  s_ea4b29d87c91de::t_87951c4601fabb 1,93-94
+  s_ea4b29d87c91de::t_51677f20cc4b0a 95-103
+apps/api/src/billing/credits.ts
+  s_ea4b29d87c91de::t_17b2581981e398 241-246
+apps/api/src/index.ts
+  s_ea4b29d87c91de::t_87951c4601fabb 129-133
+  s_ea4b29d87c91de::t_5f0cc986d770b5 118-125,127-128
+  s_ea4b29d87c91de::t_bb830204b45a7a 134-147
+apps/api/src/usage/summary.ts
+  s_ea4b29d87c91de::t_3e3ff79c7f0f11 10-17,24,30-35,38-44,46-58,62-76,83-87,99-104,114-118,121-142,145-160
+  s_ea4b29d87c91de::t_87951c4601fabb 1-9,18-23,25-29,36-37,45,59-61,77-82,88-98,105-113,119-120,143-144,161-163
+apps/api/src/ops/freeze.ts
+  s_ea4b29d87c91de::t_bbb9d24d1059f2 1-33
+  s_ea4b29d87c91de::t_02e7e839840758 34-63
+apps/mobile/src/tabs/me.tsx
+  s_ea4b29d87c91de::t_6630ff1966372a 1,127
+  s_ea4b29d87c91de::t_30cbe15a664992 128-130
+apps/api/src/usage/budget.ts
+  s_ea4b29d87c91de::t_402d090b30fadb 1-2,4-52,54-58,60-61,63-64
+  s_ea4b29d87c91de::t_3809844ad6b037 3,53,59,62,65-151
+apps/api/src/agent/limits.ts
+  s_ea4b29d87c91de::t_402d090b30fadb 17,150,153-156
+  s_ea4b29d87c91de::t_de8de67a61a685 157-159,189,201
+apps/api/src/db/schema/auth.ts
+  s_ea4b29d87c91de::t_bbb9d24d1059f2 20
+packages/protocol/src/diagnostics.ts
+  s_ea4b29d87c91de::t_16763fa2517f68 1-20
+  s_ea4b29d87c91de::t_f12d9c6f91345a 21-25
+apps/api/src/billing/pricing.ts
+  s_ea4b29d87c91de::t_402d090b30fadb 6
+ARCHITECTURE.md
+  s_ea4b29d87c91de::t_8449c975e1605b 229
+  s_ea4b29d87c91de::t_bd926d3dd61b87 226-228,230-233
+apps/api/src/db/schema/ops.ts
+  s_ea4b29d87c91de::t_bbb9d24d1059f2 1-32
+  s_ea4b29d87c91de::t_63f80f9adeebfd 33-37
+  s_ea4b29d87c91de::t_5fda98d638f5d9 38-49
+apps/api/src/observability.ts
+  s_ea4b29d87c91de::t_3e3ff79c7f0f11 24-26,100-108,115-117
+  s_ea4b29d87c91de::t_5f0cc986d770b5 1,8-10,17-23,85-91,95,98-99,123
+apps/api/src/rpc/implementers.ts
+  s_ea4b29d87c91de::t_bbb9d24d1059f2 1,7,10
+apps/desktop/src-tauri/src/diagnostics.rs
+  s_ea4b29d87c91de::t_6630ff1966372a 1-61
+  s_ea4b29d87c91de::t_fb4e11cb4027c0 62-68
+apps/web/src/ops-access.ts
+  s_ea4b29d87c91de::t_8449c975e1605b 1-21
+  s_ea4b29d87c91de::t_b69e5d0b0ea8d5 22-29
+packages/protocol/src/index.ts
+  s_ea4b29d87c91de::t_16763fa2517f68 19
+  s_ea4b29d87c91de::t_87951c4601fabb 18
+apps/api/src/control-plane/workers.ts
+  s_ea4b29d87c91de::t_5f0cc986d770b5 1,20
+  s_ea4b29d87c91de::t_678f3a9e7f8914 21-26,50
+apps/api/src/rpc/inventory.ts
+  s_ea4b29d87c91de::t_bbb9d24d1059f2 91
+apps/api/src/control-plane/metrics.ts
+  s_ea4b29d87c91de::t_87951c4601fabb 18,20-27,38-46
+  s_ea4b29d87c91de::t_e9a84580670282 47-63
+apps/api/src/runners/runner-tokens.ts
+  s_ea4b29d87c91de::t_bbb9d24d1059f2 2-3,9-15,18,33-34
+  s_ea4b29d87c91de::t_ab68100ded4754 35-39,42-46
+apps/mobile/src/push-destination.ts
+  s_ea4b29d87c91de::t_402d090b30fadb 1,11-13,20
+  s_ea4b29d87c91de::t_60ddc527db7ccc 14-19
+apps/api/src/auth/frozen.ts
+  s_ea4b29d87c91de::t_bbb9d24d1059f2 1-37
+  s_ea4b29d87c91de::t_39bef3f01c913c 38-44
+.env.example
+  s_ea4b29d87c91de::t_07934b48290762 44-52
+apps/api/drizzle/0034_ops-observability.sql
+  s_ea4b29d87c91de::t_f77b72fe0539ca 1-51
+apps/api/drizzle/0035_slo-alert-cooldown.sql
+  s_ea4b29d87c91de::t_ad092b7dbe7e38 1-4
+apps/api/drizzle/meta/0034_snapshot.json
+  s_ea4b29d87c91de::t_87eee648316e9d 1-9222
+apps/api/drizzle/meta/0035_snapshot.json
+  s_ea4b29d87c91de::t_04b5105085e713 1-9247
+apps/api/drizzle/meta/_journal.json
+  s_ea4b29d87c91de::t_8d0b70650ff54a 242-255
+apps/api/src/mcp-server/routes.ts
+  s_ea4b29d87c91de::t_95eab19d340fc2 1,74
+apps/api/test/harness.ts
+  s_ea4b29d87c91de::t_87f82e95f51edb 74-75,108-109
+apps/web/src/nitro-telemetry.ts
+  s_ea4b29d87c91de::t_b917adb1a876ad 1-40
+apps/web/src/routeTree.gen.ts
+  s_ea4b29d87c91de::t_e63550da0251c9 14,25-26,58-62,113-122,256,267,269,302,304,327,338,340,366,377,379,412,414,436,447,449,475,503-509,580-593,766-779,885
+docker-compose.prod.yml
+  s_ea4b29d87c91de::t_46d78ba2f386ed 6,64-72
+packages/i18n/messages/en.json
+  s_ea4b29d87c91de::t_1115c78b61226e 975-1043
+packages/i18n/messages/zh.json
+  s_ea4b29d87c91de::t_fca35b24d8dfc7 975-1043
+packages/i18n/src/copy.ts
+  s_ea4b29d87c91de::t_b1bbbbb26f549e 5-72
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.6.24",
+  "base_commit_sha": "012b2721f3fca64e8e2c2d2b0d98dae2f910f56f",
+  "prompts": {},
+  "sessions": {
+    "s_ea4b29d87c91de": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a22a69-d8e6-7601-b341-432cd034287e",
+        "model": "gpt-6.2-sol"
+      },
+      "human_author": "Zack <heyloyep@gmail.com>"
+    }
+  }
+}
