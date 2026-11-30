@@ -7,10 +7,13 @@ import { BrowserSignIn } from "./browser-sign-in";
 import { Landing } from "./landing";
 
 const nonce = z.string().regex(/^[A-Za-z0-9_-]{43}$/);
-export const authorization = z.object({ code_challenge: nonce, state: nonce });
+export const authorization = z.object({
+  code_challenge: nonce.optional().catch(undefined),
+  state: nonce.optional().catch(undefined),
+});
 type NativeClient = "desktop" | "mobile";
 
-export function NativeSignInError({ client }: { client: NativeClient }) {
+function NativeSignInError({ client }: { client: NativeClient }) {
   const locale = useLocale();
   const message = client === "desktop" ? m.publicStartDesktopSignIn : m.publicStartMobileSignIn;
   return (
@@ -29,6 +32,7 @@ export function NativeSignIn({
 }) {
   const locale = useLocale();
   const session = useBrowserSession();
+  if (!search.code_challenge || !search.state) return <NativeSignInError client={client} />;
   if (session !== "signed-in") return <BrowserSignIn />;
   const title = client === "desktop" ? m.publicConnectDesktop : m.publicConnectMobile;
   const instructions =

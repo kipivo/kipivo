@@ -30,6 +30,32 @@ async function awaitReview(page: Page) {
   ).toBeVisible();
 }
 
+for (const client of ["desktop", "mobile"]) {
+  test(`${client} sign-in handles missing and invalid PKCE parameters`, async ({ page }) => {
+    const errors: string[] = [];
+    page.on("console", (message) => {
+      if (message.type() === "error") errors.push(message.text());
+    });
+    const nonce = "a".repeat(43);
+    const invalidSearches = [
+      "",
+      `?state=${nonce}`,
+      `?code_challenge=${nonce}`,
+      `?code_challenge=invalid&state=${nonce}`,
+      `?code_challenge=${nonce}&state=invalid`,
+      "?code_challenge=invalid&state=invalid",
+    ];
+    for (const search of invalidSearches) {
+      const response = await page.goto(`/${client}-sign-in${search}`);
+      expect(response?.status()).toBe(200);
+      await expect(
+        page.getByText(`Start a new sign-in from the Kipivo ${client} app.`),
+      ).toBeVisible();
+    }
+    expect(errors).toEqual([]);
+  });
+}
+
 test("signed-in home shows workspaces before JavaScript and remains interactive", async ({
   baseURL,
   browser,
@@ -147,12 +173,12 @@ test("dev login shows an online runner and its bound project", async ({ page }) 
   await page.goto("/workspaces/not-a-uuid/runners");
   await expect(page.getByText("Page not found.", { exact: true })).toBeVisible();
   await expect(page.getByRole("main")).toHaveCount(1);
-  await page.goto("/desktop-sign-in?code_challenge=invalid&state=invalid");
-  await expect(page.getByText("Start a new sign-in from the Kipivo desktop app.")).toBeVisible();
   const pkceValue = "1".repeat(43);
-  await page.goto(`/desktop-sign-in?code_challenge=${pkceValue}&state=${pkceValue}`);
+  const valid = await page.goto(`/desktop-sign-in?code_challenge=${pkceValue}&state=${pkceValue}`);
+  expect(valid?.status()).toBe(200);
   const authorize = page.locator('form[action="/api/desktop/authorize"]');
   await expect(authorize.getByRole("button", { name: "Open Kipivo Desktop" })).toBeVisible();
+  await expect(authorize.locator('input[name="code_challenge"]')).toHaveValue(pkceValue);
   await expect(authorize.locator('input[name="state"]')).toHaveValue(pkceValue);
   await expect(page.getByRole("main")).toHaveCount(1);
 });
@@ -535,14 +561,13 @@ test("public language routes render indexable metadata independent of the saved 
 test("email registration on the Mobile authorization page resumes with consent", async ({
   page,
 }) => {
-  await page.goto("/mobile-sign-in?code_challenge=invalid&state=invalid");
-  await expect(page.getByText("Start a new sign-in from the Kipivo mobile app.")).toBeVisible();
   const challenge = "a".repeat(43);
   const state = "b".repeat(43);
   const authorizePath = `/mobile-sign-in?code_challenge=${challenge}&state=${state}`;
   const email = "mobile-golden@example.test";
   const password = "fixture-password-for-mobile";
-  await page.goto(authorizePath);
+  const valid = await page.goto(authorizePath);
+  expect(valid?.status()).toBe(200);
   await expect(page.getByLabel("Email", { exact: true })).toBeVisible();
   await expect(page.getByRole("button", { name: "Continue with GitHub" })).toHaveCount(0);
   await page.getByRole("button", { name: "Create account", exact: true }).click();
