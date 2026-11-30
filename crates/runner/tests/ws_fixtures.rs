@@ -1,4 +1,4 @@
-use kipivo_runner::wire::{RunnerMessage, ServerMessage};
+use kipivo_runner::wire::{MergeStrategy, RunnerMessage, ServerMessage};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::collections::BTreeMap;
@@ -157,4 +157,39 @@ fn checkpoint_restore_command_is_a_strict_id_and_sha() {
     let mut result = fixtures["checkpointRestored"]["message"].clone();
     result["branch"] = serde_json::json!("main");
     assert!(serde_json::from_value::<RunnerMessage>(result).is_err());
+}
+
+#[test]
+fn merge_strategy_is_optional_and_only_accepts_protocol_values() {
+    let fixtures: Value = serde_json::from_str(FIXTURES).unwrap();
+    let legacy = fixtures["merge"]["message"].clone();
+    let ServerMessage::Merge { strategy, .. } = serde_json::from_value(legacy.clone()).unwrap()
+    else {
+        panic!("expected run.merge");
+    };
+    assert_eq!(strategy, None);
+    assert_eq!(strategy.unwrap_or_default(), MergeStrategy::Squash);
+    for (value, strategy) in [
+        ("squash", MergeStrategy::Squash),
+        ("rebase", MergeStrategy::Rebase),
+        ("merge", MergeStrategy::Merge),
+    ] {
+        let mut message = legacy.clone();
+        message["strategy"] = serde_json::json!(value);
+        assert!(matches!(
+            serde_json::from_value::<ServerMessage>(message).unwrap(),
+            ServerMessage::Merge { strategy: Some(actual), .. } if actual == strategy
+        ));
+    }
+    for invalid in [serde_json::json!("--abort"), Value::Null] {
+        let mut message = legacy.clone();
+        message["strategy"] = invalid;
+        assert!(serde_json::from_value::<ServerMessage>(message).is_err());
+    }
+
+    let mut hello = fixtures["mergeStrategyHello"]["message"].clone();
+    for invalid in [Value::Bool(false), Value::Null] {
+        hello["capabilities"]["merge_strategies"] = invalid;
+        assert!(serde_json::from_value::<RunnerMessage>(hello.clone()).is_err());
+    }
 }

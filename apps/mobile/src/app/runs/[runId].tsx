@@ -2,35 +2,28 @@ import { FlashList, useRecyclingState, type ListRenderItem } from "@shopify/flas
 import { SafeAreaView } from "react-native-safe-area-context";
 import { useTheme } from "../../theme";
 import { AttachmentList } from "../../attachments";
-import { useApproveRun, useArtifacts, useEvents, useRejectRun, useRun } from "@kipivo/client/react";
+import { useArtifacts, useEvents, useRun } from "@kipivo/client/react";
 import { runTimelineCopy, type RunTimelineEntry } from "@kipivo/i18n";
-import { actionErrorMessage, errorMessage } from "@kipivo/i18n/errors";
-import { id, parseChecks, prompt, type DeliveryMode, type RpcOutput } from "@kipivo/protocol";
+import { errorMessage } from "@kipivo/i18n/errors";
+import { id, parseChecks, type RpcOutput } from "@kipivo/protocol";
 import { useLocale } from "@kipivo/i18n";
 import { useQuery } from "@tanstack/react-query";
-import { useLocalSearchParams, useRouter } from "expo-router";
-import { useMemo, useState } from "react";
-import { Alert, StyleSheet, View } from "react-native";
-import { BotApprovalCard } from "../../bots/approval-card";
+import { useLocalSearchParams } from "expo-router";
+import { useMemo, useRef, useState } from "react";
+import { StyleSheet, View } from "react-native";
 import { Diff } from "../../diff";
-import { NativeApprove } from "../../native-approve";
 import { AnswerMarkdown } from "../../answer-markdown";
 import { RunDelivery } from "../../run-delivery";
+import { BotRunReview, RunReview, ResolveConflict } from "../../run-review";
+import {
+  NativeCommentEditor,
+  NativeCommentList,
+  type CommentDraft,
+  type CommentSelection,
+} from "../../review-comments";
 import { RunStatus } from "../../run-status";
 import { useSession } from "../../session";
-import {
-  Action,
-  Badge,
-  Body,
-  Field,
-  Heading,
-  LoadError,
-  Pending,
-  Row,
-  Screen,
-  Section,
-  useCopy,
-} from "../../ui";
+import { Badge, Body, Heading, LoadError, Pending, Row, Screen, Section, useCopy } from "../../ui";
 
 export default function Run() {
   const params = useLocalSearchParams();
@@ -73,6 +66,14 @@ function RunContent({ run }: { run: RpcOutput["runs"]["get"] }) {
   const { client, workspaceId } = useSession();
   const artifacts = useArtifacts(client, workspaceId, run.id);
   const events = useEvents(client, workspaceId, run.id);
+  const history = useQuery({
+    ...client.queries.reviewComments(workspaceId, run.id),
+    enabled: run.status === "rejected",
+  });
+  const [drafts, setDrafts] = useState<CommentDraft[]>([]);
+  const [editing, setEditing] = useState<CommentSelection>();
+  const nextKey = useRef(0);
+  const canReview = run.status === "awaiting_review" && !!run.headSha;
   const entries = useMemo(() => runTimelineCopy(events.data ?? []), [events.data]);
   const t = useCopy();
   const locale = useLocale();
@@ -103,6 +104,7 @@ function RunContent({ run }: { run: RpcOutput["runs"]["get"] }) {
                 detail={run.model ?? undefined}
                 badge={<RunStatus status={run.status} deliveryMode={run.deliveryMode} />}
               />
+              {run.subagentLabel && <Body tone="muted">{run.subagentLabel}</Body>}
               {!!run.summary &&
                 (run.status === "completed" ? (
                   <Section title={t("review.answer")}>
@@ -144,16 +146,90 @@ function RunContent({ run }: { run: RpcOutput["runs"]["get"] }) {
                 {diff && (
                   <>
                     {diff.truncated && <Body>{t("review.truncatedBody")}</Body>}
-                    <Diff key={run.headSha ?? run.id} content={diff.content} />
+                    <Diff
+                      key={run.headSha ?? run.id}
+                      content={diff.content}
+                      onComment={
+                        canReview && drafts.length < 50
+                          ? (file) => {
+                              const side = file.newPath ? "new" : "old";
+                              const line = file.lines.find((item) =>
+                                side === "new"
+                                  ? item.newLine !== undefined
+                                  : item.oldLine !== undefined,
+                              );
+                              const first = (side === "new" ? line?.newLine : line?.oldLine) ?? 1;
+                              setEditing({
+                                oldPath: file.oldPath ?? undefined,
+                                newPath: file.newPath ?? undefined,
+                                comment: {
+                                  filePath: (file.newPath || file.oldPath)!,
+                                  side,
+                                  lineStart: first,
+                                  lineEnd: first,
+                                  body: "",
+                                },
+                              });
+                            }
+                          : undefined
+                      }
+                    />
                   </>
                 )}
-                {run.status === "awaiting_review" &&
+                {canReview && editing && (
+                  <NativeCommentEditor
+                    key={`${editing.key ?? "new"}:${editing.comment.filePath}`}
+                    selection={editing}
+                    onSave={(comment) => {
+                      const key = editing.key ?? ++nextKey.current;
+                      setDrafts((items) =>
+                        editing.key === undefined
+                          ? [...items, { ...comment, key }]
+                          : items.map((item) => (item.key === key ? { ...comment, key } : item)),
+                      );
+                      setEditing(undefined);
+                    }}
+                    onCancel={() => setEditing(undefined)}
+                  />
+                )}
+                {history.isError && <LoadError retry={history.refetch} />}
+                <NativeCommentList
+                  drafts={canReview ? drafts : []}
+                  history={history.data}
+                  onEdit={({ key, ...comment }) =>
+                    setEditing({
+                      key,
+                      comment,
+                      ...(comment.side === "new"
+                        ? { newPath: comment.filePath }
+                        : { oldPath: comment.filePath }),
+                    })
+                  }
+                  onDelete={(key) => {
+                    setDrafts((items) => items.filter((item) => item.key !== key));
+                    if (editing?.key === key) setEditing(undefined);
+                  }}
+                />
+                {canReview && run.errorCode === "merge_conflict" && (
+                  <ResolveConflict runId={run.id} />
+                )}
+                {canReview &&
                   diff &&
                   run.headSha &&
                   (run.botId ? (
-                    <BotRunReview botId={run.botId} runId={run.id} headSha={run.headSha} />
+                    <BotRunReview
+                      botId={run.botId}
+                      runId={run.id}
+                      headSha={run.headSha}
+                      comments={drafts}
+                    />
                   ) : (
-                    <Review run={run} headSha={run.headSha} truncated={diff.truncated} />
+                    <RunReview
+                      run={run}
+                      headSha={run.headSha}
+                      truncated={diff.truncated}
+                      comments={drafts}
+                    />
                   ))}
               </>
             )}
@@ -238,125 +314,6 @@ function Checks({ content }: { content?: string }) {
           )}
         </Body>
       )}
-    </Section>
-  );
-}
-
-function BotRunReview({
-  botId,
-  runId,
-  headSha,
-}: {
-  botId: string;
-  runId: string;
-  headSha: string;
-}) {
-  const { client, workspaceId } = useSession();
-  const approvals = useQuery(client.queries.botApprovals(workspaceId, botId));
-  if (approvals.isPending) return <Pending />;
-  if (!approvals.data) return <LoadError retry={approvals.refetch} />;
-  const approval = approvals.data.find(
-    (item) =>
-      item.runId === runId &&
-      item.kind === "merge_diff" &&
-      item.status === "pending" &&
-      item.payload.headSha === headSha,
-  );
-  return approval && <BotApprovalCard botId={botId} approvalId={approval.id} hideRunLink />;
-}
-
-function Review({
-  run,
-  headSha,
-  truncated,
-}: {
-  run: RpcOutput["runs"]["get"];
-  headSha: string;
-  truncated: boolean;
-}) {
-  const { client, workspaceId } = useSession();
-  const t = useCopy();
-  const locale = useLocale();
-  const router = useRouter();
-  const approve = useApproveRun(client, workspaceId);
-  const reject = useRejectRun(client, workspaceId);
-  const [revising, setRevising] = useState(false);
-  const [feedback, setFeedback] = useState("");
-  const busy = approve.isPending || reject.isPending;
-  const error = approve.error ?? reject.error;
-  function confirm(deliveryMode: DeliveryMode) {
-    const input = { runId: run.id, headSha, deliveryMode };
-    if (!truncated) {
-      approve.mutate(input);
-      return;
-    }
-    Alert.alert(t("review.truncatedTitle"), t("review.truncatedBody"), [
-      { text: t("review.cancel"), style: "cancel" },
-      {
-        text: t(deliveryMode === "keep_branch" ? "review.keepBranch" : "review.confirm"),
-        onPress: () => approve.mutate({ ...input, confirmTruncated: true }),
-      },
-    ]);
-  }
-  function sendBack() {
-    reject.mutate(
-      { runId: run.id, feedback },
-      {
-        onSuccess: (next) =>
-          router.replace({
-            pathname: "/runs/[runId]",
-            params: { taskId: next.taskId, runId: next.id },
-          }),
-      },
-    );
-  }
-  return (
-    <Section title={t("review.title")}>
-      <Body tone="muted">
-        {t("review.head")} · {headSha.slice(0, 12)}
-      </Body>
-      <NativeApprove
-        label={t("review.approve")}
-        disabled={busy || revising}
-        onPress={() => confirm("squash")}
-      />
-      <Action
-        label={t("review.keepBranch")}
-        kind="secondary"
-        disabled={busy || revising}
-        onPress={() => confirm("keep_branch")}
-      />
-      {revising ? (
-        <View style={{ gap: 8 }}>
-          <Field
-            label={t("review.feedback")}
-            value={feedback}
-            onChangeText={setFeedback}
-            multiline
-            autoFocus
-            editable={!busy}
-          />
-          <Action
-            disabled={busy || !prompt.safeParse(feedback).success}
-            label={t("review.reject")}
-            onPress={sendBack}
-          />
-          <Action
-            disabled={busy}
-            label={t("review.cancel")}
-            kind="secondary"
-            onPress={() => setRevising(false)}
-          />
-        </View>
-      ) : (
-        <Action
-          disabled={busy}
-          label={t("review.reject")}
-          kind="secondary"
-          onPress={() => setRevising(true)}
-        />
-      )}
-      {!!error && <Body tone="danger">{actionErrorMessage(error, locale)}</Body>}
     </Section>
   );
 }

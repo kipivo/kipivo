@@ -1,3 +1,4 @@
+import { cloudTurnStatus as cloudTurnStatusSchema } from "@kipivo/protocol";
 import { sql } from "drizzle-orm";
 import {
   boolean,
@@ -15,12 +16,7 @@ import { bots, messages, routines } from "./bots";
 import { projects, workspaces } from "./inventory";
 import { dispatchSource, runs } from "./runs";
 
-export const cloudTurnStatus = pgEnum("cloud_turn_status", [
-  "queued",
-  "running",
-  "complete",
-  "failed",
-]);
+export const cloudTurnStatus = pgEnum("cloud_turn_status", cloudTurnStatusSchema.enum);
 
 export const cloudTurns = pgTable(
   "cloud_turns",
@@ -46,6 +42,7 @@ export const cloudTurns = pgTable(
     startedAt: timestamp("started_at", { withTimezone: true }),
     claimId: uuid("claim_id"),
     dispatchPrompt: text("dispatch_prompt"),
+    dispatchAllowed: boolean("dispatch_allowed").notNull().default(true),
     approvalId: uuid("approval_id")
       .unique()
       .references((): AnyPgColumn => approvals.id),

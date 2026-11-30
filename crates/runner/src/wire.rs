@@ -42,6 +42,12 @@ pub struct Capabilities {
         skip_serializing_if = "Option::is_none"
     )]
     pub checkpoints: Option<bool>,
+    #[serde(
+        default,
+        deserialize_with = "optional_enabled",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub merge_strategies: Option<bool>,
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
@@ -246,6 +252,12 @@ pub enum ServerMessage {
         run_id: String,
         #[serde(deserialize_with = "sha")]
         head_sha: String,
+        #[serde(
+            default,
+            deserialize_with = "optional_merge_strategy",
+            skip_serializing_if = "Option::is_none"
+        )]
+        strategy: Option<MergeStrategy>,
     },
     #[serde(rename = "run.restore_checkpoint")]
     RestoreCheckpoint {
@@ -334,6 +346,21 @@ pub enum ExecutionError {
     Timeout,
     RunnerLost,
     BindingInvalid,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum MergeStrategy {
+    #[default]
+    Squash,
+    Rebase,
+    Merge,
+}
+
+fn optional_merge_strategy<'de, D: serde::Deserializer<'de>>(
+    deserializer: D,
+) -> Result<Option<MergeStrategy>, D::Error> {
+    MergeStrategy::deserialize(deserializer).map(Some)
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]

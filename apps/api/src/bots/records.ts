@@ -21,7 +21,11 @@ import type { RunnerGateway } from "../runners/runner-gateway";
 
 const terminalStates = runStatus.options.filter(isTerminal);
 export type Bot = typeof bots.$inferSelect;
-type CloudQueue = { wake(): void; steer(turnId: string, botId: string): Promise<void> };
+type CloudQueue = {
+  wake(): void;
+  steer(turnId: string, botId: string): Promise<void>;
+  stop(turnId: string, botId: string): Promise<void>;
+};
 export type BotServices = {
   db: Db;
   realtime: Realtime;

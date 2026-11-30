@@ -5,7 +5,7 @@ use crate::{
     git::Checkout,
     job::{Job, Outcome},
     logging::{Level, Logger},
-    wire::{ExecutionError, MergeError, RunnerMessage, ServerMessage, valid_id},
+    wire::{ExecutionError, MergeError, MergeStrategy, RunnerMessage, ServerMessage, valid_id},
 };
 use anyhow::{Context, Result, ensure};
 use std::fs;
@@ -158,7 +158,12 @@ impl Daemon {
         Ok(())
     }
 
-    pub(super) async fn merge(&mut self, id: &str, head: &str) -> Result<RunnerMessage> {
+    pub(super) async fn merge(
+        &mut self,
+        id: &str,
+        head: &str,
+        strategy: MergeStrategy,
+    ) -> Result<RunnerMessage> {
         let conflicted = |error_code, message| {
             self.log.emit(Level::Warn, "merge", message, Some(id));
             RunnerMessage::Conflict {
@@ -176,7 +181,8 @@ impl Daemon {
             Some(Outcome::Merged {
                 head: approved,
                 sha,
-            }) if approved == head => {
+                strategy: applied,
+            }) if approved == head && *applied == strategy => {
                 return Ok(RunnerMessage::Merged {
                     run_id: id.into(),
                     merged_sha: sha.clone(),
@@ -204,7 +210,7 @@ impl Daemon {
             }
         };
         let sha = match checkout
-            .squash(id, head, &run.record.subject, &summary)
+            .merge(id, head, &run.record.subject, &summary, strategy)
             .await
         {
             Ok(sha) => sha,
@@ -214,6 +220,7 @@ impl Daemon {
         run.record.outcome = Some(Outcome::Merged {
             head: head.into(),
             sha: sha.clone(),
+            strategy,
         });
         run.record.cleanup = true;
         run.save()?;

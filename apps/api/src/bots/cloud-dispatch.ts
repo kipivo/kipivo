@@ -11,7 +11,7 @@ import { insertRun } from "../runs";
 
 type Turn = typeof cloudTurns.$inferSelect;
 type Bot = typeof bots.$inferSelect;
-const target = { kind: "tool", value: "bot.run.dispatch" } as const;
+export const cloudDispatchTarget = { kind: "tool", value: "bot.run.dispatch" } as const;
 
 async function scopedBot(tx: Tx, turn: Turn) {
   const [bot] = await tx
@@ -32,7 +32,7 @@ async function scopedBot(tx: Tx, turn: Turn) {
 async function materialize(tx: Tx, turn: Turn, bot: Bot, projectId: string, content: string) {
   const title = content.replace(/\s+/g, " ").slice(0, 180).trimEnd();
   const [message] = await tx
-    .select({ fileIds: messages.fileIds })
+    .select({ fileIds: messages.fileIds, executor: messages.executor, model: messages.model })
     .from(messages)
     .where(eq(messages.id, turn.id));
   const [task] = await tx
@@ -48,8 +48,8 @@ async function materialize(tx: Tx, turn: Turn, bot: Bot, projectId: string, cont
     routineId: turn.routineId,
     sandboxComputerId: bot.sandboxComputerId,
     preferredRunnerId: bot.sandboxComputerId ? null : bot.preferredRunnerId,
-    executor: bot.defaultExecutor,
-    model: bot.defaultModel,
+    executor: message?.executor ?? bot.defaultExecutor,
+    model: message?.executor ? message.model : bot.defaultModel,
   });
   if (turn.isolated) {
     await tx.update(messages).set({ runId: run.id }).where(eq(messages.id, turn.id));
@@ -96,7 +96,7 @@ export async function requestCloudDispatch(
       result: { status: "approval_required", approvalId: turn.approvalId } as BotDispatchResult,
     };
   const context = await scopedBot(tx, turn);
-  const rule = await matchApprovalRule(tx, workspaceId, target);
+  const rule = await matchApprovalRule(tx, workspaceId, cloudDispatchTarget);
   if (!context || rule === "block") return { result: { status: "rejected" } as BotDispatchResult };
   const { bot, projectId } = context;
   if (rule === "allow" || bot.approvalMode === "never") {
@@ -111,7 +111,7 @@ export async function requestCloudDispatch(
       kind: "external_action",
       status: "pending",
       expiresAt: turn.source === "user" ? null : new Date(Date.now() + 30 * 60_000),
-      payload: sql`${JSON.stringify({ target, description: parsed.data })}::text::jsonb`,
+      payload: sql`${JSON.stringify({ target: cloudDispatchTarget, description: parsed.data })}::text::jsonb`,
     })
     .returning();
   if (!approval) throw new Error("Could not create a cloud dispatch approval");

@@ -269,3 +269,52 @@ async fn approval_requests_replay_after_reconnect_and_reject_on_downgrade() -> R
     let _ = session.await?;
     Ok(())
 }
+
+#[tokio::test]
+async fn merge_receipts_replay_with_the_persisted_or_legacy_strategy() -> Result<()> {
+    use crate::wire::{MergeError, MergeStrategy, RunnerMessage};
+
+    let temp = tempfile::tempdir()?;
+    let home = Home::new(temp.path().join("home"))?;
+    let head = "a".repeat(40);
+    let merged = "b".repeat(40);
+    for (id, strategy) in [(REVIEWED, Some("rebase")), (OFFLINE, None)] {
+        let dir = home.0.join("runs").join(id);
+        fs::create_dir_all(&dir)?;
+        let mut outcome = json!({ "head": head, "sha": merged });
+        if let Some(strategy) = strategy {
+            outcome["strategy"] = json!(strategy);
+        }
+        fs::write(
+            dir.join("run.json"),
+            serde_json::to_vec(&json!({
+                "project": null,
+                "base_sha": null,
+                "subject": "Delivery",
+                "outcome": { "Merged": outcome },
+                "cleanup": true
+            }))?,
+        )?;
+    }
+
+    let executors = executor::available(Some("mock".into())).await?;
+    let mut daemon = Daemon::load(home.clone(), executors, Arc::new(Logger::new(&home)))?;
+    for (id, strategy) in [
+        (REVIEWED, MergeStrategy::Rebase),
+        (OFFLINE, MergeStrategy::Squash),
+    ] {
+        let reply = daemon.merge(id, &head, strategy).await?;
+        assert!(matches!(
+            reply,
+            RunnerMessage::Merged { run_id, merged_sha } if run_id == id && merged_sha == merged
+        ));
+        assert!(matches!(
+            daemon.merge(id, &head, MergeStrategy::Merge).await?,
+            RunnerMessage::Conflict {
+                error_code: MergeError::MergeConflict,
+                ..
+            }
+        ));
+    }
+    Ok(())
+}

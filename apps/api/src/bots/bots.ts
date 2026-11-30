@@ -18,4 +18,5 @@ export {
   messageDto,
   publishBotDispatch,
   sendBotMessage,
+  stopBotMessage,
 } from "./messages";

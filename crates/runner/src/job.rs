@@ -10,7 +10,9 @@ use crate::executor::{AgentExecutor, Task};
 use crate::git::Checkout;
 use crate::process::{self, ProcessError};
 use crate::spool::Events;
-use crate::wire::{ArtifactKind, ExecutionError, Finished, MAX_ARTIFACT_BYTES, RunnerMessage};
+use crate::wire::{
+    ArtifactKind, ExecutionError, Finished, MAX_ARTIFACT_BYTES, MergeStrategy, RunnerMessage,
+};
 
 pub(crate) const RUN_TIMEOUT: Duration = Duration::from_secs(30 * 60);
 const CHECK_TIMEOUT: Duration = Duration::from_secs(120);
@@ -39,6 +41,8 @@ pub(crate) enum Outcome {
     Merged {
         head: String,
         sha: String,
+        #[serde(default)]
+        strategy: MergeStrategy,
     },
 }
 

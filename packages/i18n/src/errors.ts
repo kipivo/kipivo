@@ -9,6 +9,7 @@ const messages = {
   binding_invalid: m.errorBindingInvalid,
   checkpoint_invalid: m.errorCheckpointInvalid,
   checkpoint_failed: m.errorCheckpointFailed,
+  merge_strategy_unsupported: m.errorMergeStrategyUnsupported,
   merge_conflict: m.errorMergeConflict,
   checkout_dirty: m.errorCheckoutDirty,
   not_on_default_branch: m.errorNotOnDefaultBranch,

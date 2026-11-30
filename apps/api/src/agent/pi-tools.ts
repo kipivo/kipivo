@@ -1,6 +1,6 @@
 import { id, mcpCall } from "@kipivo/protocol";
 import type { AgentTool, AgentToolResult } from "@earendil-works/pi-agent-core";
-import type { BotDispatchResult, BotTurnHooks } from "./runtime";
+import { subagentInput, type BotDispatchResult, type BotTurnHooks } from "./runtime";
 
 const contextLimit = 4_096;
 const queryLimit = 256;
@@ -34,7 +34,7 @@ export function makeTools(
       name: "workspace_context",
       label: "Read workspace context",
       description:
-        "Read this Bot's workspace reference notes. To read a text attachment from one of this Bot's previous Runs, use a query of the form run:<UUID>:diff or run:<UUID>:checks.",
+        "Read this Bot's workspace reference notes. To read a text attachment from one of this Bot's previous Runs, use a query of the form run:<UUID>:diff or run:<UUID>:checks. Use projects to list projects this workspace can dispatch to.",
       parameters: parameters("query", queryLimit),
       async execute(_id, args) {
         const query = readText(args, "query", queryLimit);
@@ -62,6 +62,34 @@ export function makeTools(
       },
     },
   ];
+  const spawn = hooks.spawnSubagent;
+  if (spawn) {
+    tools.push({
+      name: "spawn_subagent",
+      label: "Start a subagent Run",
+      description:
+        "Start an independent background Run in your workspace, subject to the parent Bot’s approval rules and spending limit. Use the returned runId to refer to the work without waiting for execution.",
+      parameters: {
+        type: "object",
+        properties: {
+          title: { type: "string", minLength: 1, maxLength: 200 },
+          prompt: { type: "string", minLength: 1, maxLength: 32000 },
+          projectId: { type: "string" },
+          executor: { type: "string", minLength: 1, maxLength: 80 },
+          model: { type: "string", minLength: 1, maxLength: 200 },
+          label: { type: "string", minLength: 1, maxLength: 200 },
+        },
+        required: ["title", "prompt"],
+        additionalProperties: false,
+      },
+      replay: "never",
+      async execute(_id, args) {
+        const parsed = subagentInput.safeParse(args);
+        if (signal.aborted || !parsed.success) return textResult("Invalid subagent request.", true);
+        return textResult(JSON.stringify(await spawn(parsed.data, signal)));
+      },
+    });
+  }
   if (hooks.mcpCatalog && hooks.mcpCall) {
     const { mcpCatalog, mcpCall: call } = hooks;
     tools.push(

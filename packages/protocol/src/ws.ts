@@ -11,6 +11,7 @@ import {
   id,
   label,
   mergeError,
+  mergeStrategy,
   modelName,
   prompt,
   runEvent,
@@ -54,7 +55,12 @@ export const runStart = z.strictObject({
   attachment_ids: fileIds.optional(),
 });
 const cancel = z.strictObject({ type: z.literal("run.cancel"), run_id: id });
-const merge = z.strictObject({ type: z.literal("run.merge"), run_id: id, head_sha: sha });
+const merge = z.strictObject({
+  type: z.literal("run.merge"),
+  run_id: id,
+  head_sha: sha,
+  strategy: mergeStrategy.optional(),
+});
 const restoredBranch = z.string().refine((branch) => {
   const match = /^kipivo\/restore\/([0-9a-f-]{36})-[0-9a-f]{12}$/.exec(branch);
   return !!match && id.safeParse(match[1]).success;

@@ -95,6 +95,8 @@ export const messages = pgTable(
     role: messageRole("role").notNull(),
     kind: messageKind("kind").notNull(),
     content: text("content").notNull(),
+    executor: text("executor"),
+    model: text("model"),
     failureCode: messageFailure("failure_code"),
     fileIds: uuid("file_ids")
       .array()

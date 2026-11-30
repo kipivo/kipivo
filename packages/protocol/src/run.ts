@@ -35,6 +35,8 @@ export function isTerminal(status: RunStatus): boolean {
   return runTransitions[status].length === 0;
 }
 
+export const mergeStrategy = z.enum(["squash", "rebase", "merge"]);
+export type MergeStrategy = z.infer<typeof mergeStrategy>;
 export const deliveryMode = z.enum(["squash", "keep_branch"]);
 export type DeliveryMode = z.infer<typeof deliveryMode>;
 export const checkpointRestoreStatus = z.enum(["pending", "restored", "failed"]);
@@ -51,6 +53,7 @@ export const errorCode = z.enum([
   ...executionError.options,
   ...mergeError.options,
   ...checkpointError.options,
+  "merge_strategy_unsupported",
   "protocol_incompatible",
   "stale_head",
   "truncated_diff_unconfirmed",
@@ -59,6 +62,34 @@ export const errorCode = z.enum([
 export type ErrorCode = z.infer<typeof errorCode>;
 
 export const id = z.uuidv7();
+const reviewLine = z.number().int().min(1).max(2_147_483_647);
+const commentFields = z.strictObject({
+  filePath: z
+    .string()
+    .min(1)
+    .max(2_000)
+    .refine((value) => !value.includes("\0")),
+  lineStart: reviewLine,
+  lineEnd: reviewLine,
+  side: z.enum(["old", "new"]),
+  body: z
+    .string()
+    .trim()
+    .min(1)
+    .max(2_000)
+    .refine((value) => !value.includes("\0")),
+});
+const orderedLines = ({ lineStart, lineEnd }: z.infer<typeof commentFields>) =>
+  lineEnd >= lineStart;
+export const reviewCommentInput = commentFields.refine(orderedLines);
+export const reviewComment = commentFields
+  .extend({
+    id,
+    runId: id,
+    authorUserId: id,
+    createdAt: z.iso.datetime(),
+  })
+  .refine(orderedLines);
 export const sha = z.string().regex(/^(?:[a-f0-9]{40}|[a-f0-9]{64})$/);
 export const maxArtifactBytes = 2 * 1024 * 1024;
 export const artifactKind = z.enum(["diff", "checks", "preview"]);
@@ -117,4 +148,5 @@ export const capabilities = z.strictObject({
   approval_requests: z.literal(true).optional(),
   attachment_pull: z.literal(true).optional(),
   checkpoints: z.literal(true).optional(),
+  merge_strategies: z.literal(true).optional(),
 });

@@ -418,5 +418,28 @@
       "run_id": "018f47ca-d1b0-7ec0-81a2-111111111111",
       "error_code": "checkpoint_invalid"
     }
+  },
+  "mergeStrategyHello": {
+    "direction": "runner",
+    "message": {
+      "type": "hello",
+      "protocol_version": 1,
+      "runner_version": "0.1.0",
+      "capabilities": {
+        "executors": ["mock"],
+        "max_concurrency": 1,
+        "merge_strategies": true
+      },
+      "active_runs": []
+    }
+  },
+  "mergeWithStrategy": {
+    "direction": "server",
+    "message": {
+      "type": "run.merge",
+      "run_id": "018f47ca-d1b0-7ec0-81a2-111111111111",
+      "head_sha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "strategy": "rebase"
+    }
   }
 }

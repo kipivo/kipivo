@@ -88,6 +88,24 @@ function Timeline({ run, events = noEvents, onCancel, onRetry }: AgentTimelinePr
       }
     >
       <div className="grid gap-4 p-4 sm:p-5">
+        <dl className="flex flex-wrap gap-x-4 gap-y-1 text-xs text-muted-foreground">
+          {run.subagentLabel && (
+            <div className="flex gap-1" aria-label={t("bot.subagentResult")}>
+              <dt className="sr-only">{t("bot.subagentResult")}</dt>
+              <dd>{run.subagentLabel}</dd>
+            </div>
+          )}
+          <div className="flex gap-1">
+            <dt className="font-semibold">{t("command.executor")}</dt>
+            <dd className="wrap-anywhere">{run.executor}</dd>
+          </div>
+          {run.model && (
+            <div className="flex gap-1">
+              <dt className="font-semibold">{t("command.model")}</dt>
+              <dd className="wrap-anywhere">{run.model}</dd>
+            </div>
+          )}
+        </dl>
         {run.feedback && (
           <div className="border-l-2 border-primary pl-3">
             <h3 className="text-xs font-semibold text-muted-foreground">

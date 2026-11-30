@@ -1,7 +1,16 @@
 import { type ServerMessage } from "@kipivo/protocol";
-import { and, asc, eq, inArray, isNotNull, isNull, or, sql } from "drizzle-orm";
+import { and, asc, eq, inArray, isNotNull, isNull, notExists, or, sql } from "drizzle-orm";
+import { openMergeApproval } from "../bots/bot-approvals";
 import type { Db } from "../db";
-import { bindings, projects, runners, runs, sandboxComputers, tasks } from "../db/schema";
+import {
+  approvals,
+  bindings,
+  projects,
+  runners,
+  runs,
+  sandboxComputers,
+  tasks,
+} from "../db/schema";
 import { lockRunner, tokenActive } from "./runner-messages";
 import { transitionRun } from "../runs";
 
@@ -13,6 +22,7 @@ type RunnerCommand = Extract<
 type DispatchState = {
   status: typeof runs.$inferSelect.status;
   headSha: string | null;
+  mergeStrategy: typeof runs.$inferSelect.mergeStrategy;
   deadline: Date | null;
   checkpointSha?: string | null;
   checkpointRestoreStatus?: typeof runs.$inferSelect.checkpointRestoreStatus;
@@ -30,7 +40,11 @@ export function commandStillPending(command: RunnerCommand, run?: DispatchState)
       !!run.deadline &&
       run.deadline.getTime() > Date.now()
     );
-  return run.status === "merging" && run.headSha === command.head_sha;
+  return (
+    run.status === "merging" &&
+    run.headSha === command.head_sha &&
+    run.mergeStrategy === (command.strategy ?? "squash")
+  );
 }
 
 const occupied = ["dispatching", "running"] as const;
@@ -102,8 +116,34 @@ export async function nextCommands(
         commands.push(startMessage(row));
       if (row.run.status === "cancelling")
         commands.push({ type: "run.cancel", run_id: row.run.id });
-      if (row.run.status === "merging" && row.run.headSha)
-        commands.push({ type: "run.merge", run_id: row.run.id, head_sha: row.run.headSha });
+      if (row.run.status === "merging" && row.run.headSha) {
+        if (runner.capabilities.merge_strategies || row.run.mergeStrategy === "squash") {
+          commands.push({
+            type: "run.merge",
+            run_id: row.run.id,
+            head_sha: row.run.headSha,
+            ...(runner.capabilities.merge_strategies ? { strategy: row.run.mergeStrategy } : {}),
+          });
+        } else {
+          // A Runner can reconnect with different capabilities after approval.
+          const review = await transitionRun(tx, row.run.id, "merging", "awaiting_review", {
+            errorCode: "merge_strategy_unsupported",
+          });
+          if (review) {
+            if (review.botId)
+              await openMergeApproval(
+                tx,
+                {
+                  run: review,
+                  workspaceId: row.project.workspaceId,
+                  projectId: row.project.id,
+                },
+                true,
+              );
+            changed.add(review.id);
+          }
+        }
+      }
       if (
         row.run.checkpointRestoreStatus === "pending" &&
         row.run.checkpointSha &&
@@ -145,6 +185,22 @@ export async function nextCommands(
         .where(
           and(
             eq(runs.status, "queued"),
+            or(
+              isNull(runs.parentMessageId),
+              notExists(
+                tx
+                  .select({ id: approvals.id })
+                  .from(approvals)
+                  .where(
+                    and(
+                      eq(approvals.runId, runs.id),
+                      eq(approvals.kind, "external_action"),
+                      isNull(approvals.requestId),
+                      sql`${approvals.status} <> 'approved'`,
+                    ),
+                  ),
+              ),
+            ),
             eq(projects.workspaceId, runner.workspaceId),
             inArray(runs.executor, runner.capabilities.executors),
             runner.capabilities.attachment_pull
@@ -201,7 +257,7 @@ function startMessage({
     base_ref: project.defaultBranch,
     ...(run.feedback ? { feedback: run.feedback } : {}),
     ...(run.model ? { model: run.model } : {}),
-    ...(parentHead ? { parent_head_sha: parentHead } : {}),
+    ...(parentHead && !run.conflictResolution ? { parent_head_sha: parentHead } : {}),
     ...(task.fileIds.length ? { attachment_ids: task.fileIds } : {}),
   };
 }

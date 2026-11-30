@@ -3,12 +3,14 @@ import { AttachmentList, FilePicker, useFileSelection } from "../attachments";
 import { keys } from "@kipivo/client/react";
 import { describeCheckpointRestore } from "@kipivo/i18n";
 import { actionErrorMessage, botLimitMessage } from "@kipivo/i18n/errors";
-import type { RpcOutput } from "@kipivo/protocol";
+import { executorName, modelName, type RpcInput, type RpcOutput } from "@kipivo/protocol";
 import { Button, Notice, Textarea, useToast } from "@kipivo/ui";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { ApprovalCard } from "./bot-approval-card";
 import { RunCard, RunInspector, inspectorLayout, type RunSelection } from "./bot-run";
+import { TurnRuntimeFields } from "./turn-runtime-fields";
+import { SubagentResult } from "./subagent-result";
 import { BotSettings } from "./bot-settings";
 import { useMessages } from "../shared";
 import { useConsole } from "../console";
@@ -36,6 +38,8 @@ export function BotConversation({ bot }: { bot: Bot }) {
   const [history, setHistory] = useState<Message[]>([]);
   const [noEarlier, setNoEarlier] = useState(false);
   const [draft, setDraft] = useState("");
+  const [executor, setExecutor] = useState("");
+  const [model, setModel] = useState("");
   const [dispatch, setDispatch] = useState(Boolean(bot.defaultProjectId));
   const [run, setRun] = useState<RunSelection>();
   const [settingsOpen, setSettingsOpen] = useState(false);
@@ -109,11 +113,13 @@ export function BotConversation({ bot }: { bot: Bot }) {
   });
   const attachments = useFileSelection({ files: client.files, workspaceId: bot.workspaceId });
   const send = useMutation({
-    mutationFn: (input: { content: string; dispatch: boolean; fileIds: string[] }) =>
+    mutationFn: (input: Omit<RpcInput["messages"]["send"], "botId">) =>
       client.rpc.messages.send({ botId: bot.id, ...input }),
     onSuccess: ({ message }, input) => {
       setDraft((current) => (current.trim() === input.content ? "" : current));
       attachments.clear();
+      setExecutor("");
+      setModel("");
       pinned.current = true;
       setAtEnd(true);
       setHistory((current) => mergeMessages(current, [message]));
@@ -127,8 +133,24 @@ export function BotConversation({ bot }: { bot: Bot }) {
       }),
   });
 
-  function openRun(id: string, trigger: HTMLButtonElement) {
-    setRun({ id, botId: bot.id, title: activeRuns.get(id)?.title ?? t("bot.runDetails"), trigger });
+  const stop = useMutation({
+    mutationFn: (messageId: string) => client.rpc.messages.stop({ botId: bot.id, messageId }),
+    onSuccess: () => void cache.invalidateQueries({ queryKey: keys.workspace(bot.workspaceId) }),
+    onError: (error) =>
+      toast({
+        kind: "error",
+        title: t("bot.stopTurn"),
+        description: actionErrorMessage(error, locale),
+      }),
+  });
+
+  function openRun(id: string, trigger: HTMLButtonElement, title?: string) {
+    setRun({
+      id,
+      botId: bot.id,
+      title: title ?? activeRuns.get(id)?.title ?? t("bot.runDetails"),
+      trigger,
+    });
   }
 
   return (
@@ -247,7 +269,23 @@ export function BotConversation({ bot }: { bot: Bot }) {
                           })}
                         </time>
                       </div>
-                      {message.kind === "run_card" && message.runId ? (
+                      {(message.executor || message.model) && (
+                        <p
+                          className={`text-xs wrap-anywhere text-muted-foreground ${message.role === "user" ? "justify-self-end" : ""}`}
+                        >
+                          {[message.executor, message.model].filter(Boolean).join(" · ")}
+                        </p>
+                      )}
+                      {message.kind === "subagent_result" ? (
+                        <SubagentResult
+                          content={message.content}
+                          openRun={
+                            message.runId
+                              ? (title, trigger) => openRun(message.runId!, trigger, title)
+                              : undefined
+                          }
+                        />
+                      ) : message.kind === "run_card" && message.runId ? (
                         <RunCard
                           workspaceId={bot.workspaceId}
                           run={{
@@ -279,6 +317,18 @@ export function BotConversation({ bot }: { bot: Bot }) {
                         </p>
                       )}
                       <AttachmentList client={client.files} ids={message.fileIds} />
+                      {message.role === "user" &&
+                        (message.cloudTurnStatus === "queued" ||
+                          message.cloudTurnStatus === "running") && (
+                          <Button
+                            size="sm"
+                            className="justify-self-end"
+                            disabled={stop.isPending}
+                            onClick={() => stop.mutate(message.id)}
+                          >
+                            {t("bot.stopTurn")}
+                          </Button>
+                        )}
                     </li>
                   );
                 })}
@@ -297,6 +347,11 @@ export function BotConversation({ bot }: { bot: Bot }) {
               send.mutate({
                 content: draft.trim(),
                 dispatch: !!bot.defaultProjectId && dispatch,
+                ...(bot.defaultProjectId &&
+                  dispatch && {
+                    executor: executorName.safeParse(executor).data,
+                    model: modelName.safeParse(model).data,
+                  }),
                 fileIds: attachments.files.map((file) => file.id),
               });
           }}
@@ -333,6 +388,16 @@ export function BotConversation({ bot }: { bot: Bot }) {
               onChange={(event) => setDraft(event.target.value)}
             />
             <FilePicker selection={attachments} disabled={send.isPending} />
+            {bot.defaultProjectId && dispatch && (
+              <TurnRuntimeFields
+                bot={bot}
+                executor={executor}
+                model={model}
+                disabled={send.isPending}
+                onExecutor={setExecutor}
+                onModel={setModel}
+              />
+            )}
             <div className="flex flex-wrap items-center justify-between gap-2">
               {bot.defaultProjectId && (
                 <label className="inline-flex min-h-8 items-center gap-2 text-sm text-muted-foreground">

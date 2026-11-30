@@ -4,7 +4,15 @@ import { splitDiffLines } from "./split-diff";
 import { useMessages } from "../shared";
 
 type Highlight = ReturnType<typeof createDiffHighlighter>;
-type LinesProps = { lines: readonly UnifiedDiffLine[]; highlight?: Highlight };
+export type LineSelection = { side: "old" | "new"; line: number; filePath: string };
+type SelectLine = (line: LineSelection, extend: boolean) => void;
+type LinesProps = {
+  lines: readonly UnifiedDiffLine[];
+  highlight?: Highlight;
+  oldPath?: string | null;
+  newPath?: string | null;
+  onSelectLine?: SelectLine;
+};
 
 const rowTone: Record<UnifiedDiffLine["kind"], string> = {
   meta: "bg-raised text-muted-foreground",
@@ -46,25 +54,57 @@ function LineSource({ line, highlight }: { line: UnifiedDiffLine; highlight?: Hi
   );
 }
 
-function LineNumber({ value }: { value?: number }) {
+function LineNumber({
+  value,
+  side,
+  path,
+  onSelectLine,
+}: {
+  value?: number;
+  side: "old" | "new";
+  path?: string | null;
+  onSelectLine?: SelectLine;
+}) {
+  const { t } = useMessages();
+  const className =
+    "w-10 shrink-0 border-e border-line px-2 text-right text-muted-foreground select-none";
+  if (value !== undefined && path && onSelectLine) {
+    return (
+      <button
+        type="button"
+        className={`${className} cursor-pointer hover:bg-accent-soft focus-visible:outline focus-visible:outline-primary`}
+        aria-label={`${t("review.addComment")} · ${t(side === "old" ? "review.old" : "review.new")} ${value}`}
+        onClick={(event) => onSelectLine({ side, line: value, filePath: path }, event.shiftKey)}
+      >
+        {value}
+      </button>
+    );
+  }
   return (
-    <span
-      aria-hidden="true"
-      className="w-10 shrink-0 border-e border-line px-2 text-right text-muted-foreground select-none"
-    >
+    <span aria-hidden="true" className={className}>
       {value}
     </span>
   );
 }
 
-export function UnifiedLines({ lines, highlight }: LinesProps) {
+export function UnifiedLines({ lines, highlight, oldPath, newPath, onSelectLine }: LinesProps) {
   return (
     <pre className="w-max min-w-full py-2 font-mono text-xs leading-6">
       <code>
         {lines.map((line, index) => (
           <span key={index} className={`flex min-w-full ${rowTone[line.kind]}`}>
-            <LineNumber value={line.oldLine} />
-            <LineNumber value={line.newLine} />
+            <LineNumber
+              value={line.oldLine}
+              path={oldPath}
+              side="old"
+              onSelectLine={onSelectLine}
+            />
+            <LineNumber
+              value={line.newLine}
+              path={newPath}
+              side="new"
+              onSelectLine={onSelectLine}
+            />
             <span className="px-2 whitespace-pre">
               <LineSource line={line} highlight={highlight} />
               {"\n"}
@@ -76,7 +116,7 @@ export function UnifiedLines({ lines, highlight }: LinesProps) {
   );
 }
 
-export function SplitLines({ lines, highlight }: LinesProps) {
+export function SplitLines({ lines, highlight, oldPath, newPath, onSelectLine }: LinesProps) {
   const { t } = useMessages();
   return (
     <table className="w-full table-fixed border-collapse text-left font-mono text-xs leading-6">
@@ -102,8 +142,19 @@ export function SplitLines({ lines, highlight }: LinesProps) {
               </td>
             ) : (
               <>
-                <SplitCell line={row.before} highlight={highlight} before />
-                <SplitCell line={row.after} highlight={highlight} />
+                <SplitCell
+                  line={row.before}
+                  highlight={highlight}
+                  path={oldPath}
+                  onSelectLine={onSelectLine}
+                  before
+                />
+                <SplitCell
+                  line={row.after}
+                  highlight={highlight}
+                  path={newPath}
+                  onSelectLine={onSelectLine}
+                />
               </>
             )}
           </tr>
@@ -117,10 +168,14 @@ function SplitCell({
   line,
   highlight,
   before,
+  path,
+  onSelectLine,
 }: {
   line?: UnifiedDiffLine;
   highlight?: Highlight;
   before?: boolean;
+  path?: string | null;
+  onSelectLine?: SelectLine;
 }) {
   return (
     <td
@@ -128,7 +183,12 @@ function SplitCell({
     >
       {line && (
         <div className="flex">
-          <LineNumber value={before ? line.oldLine : line.newLine} />
+          <LineNumber
+            value={before ? line.oldLine : line.newLine}
+            path={path}
+            side={before ? "old" : "new"}
+            onSelectLine={onSelectLine}
+          />
           <code className="min-w-0 px-2 wrap-anywhere whitespace-pre-wrap">
             <LineSource line={line} highlight={highlight} />
           </code>

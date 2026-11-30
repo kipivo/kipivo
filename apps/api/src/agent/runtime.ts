@@ -1,5 +1,6 @@
 import type { MeteredModel, UsageReservation } from "./limits";
-import type { mcpCall } from "@kipivo/protocol";
+import { executorName, id, label, modelName, prompt, type mcpCall } from "@kipivo/protocol";
+import { z } from "zod";
 
 export interface BotTurnInput {
   /** Stable ID of the persisted user message or trigger for this turn. */
@@ -18,7 +19,27 @@ export type BotDispatchResult =
   | { status: "approval_required"; approvalId: string }
   | { status: "rejected" };
 
+export const subagentInput = z
+  .strictObject({
+    title: label,
+    prompt,
+    projectId: id.optional(),
+    executor: executorName.optional(),
+    model: modelName.optional(),
+    label: label.optional(),
+  })
+  .refine((input) => !Object.values(input).some((value) => value?.includes("\0")));
+
+export type BotSubagentResult =
+  | { status: "queued"; runId: string }
+  | { status: "approval_required"; runId: string; approvalId: string }
+  | { status: "rejected" };
+
 export interface BotTurnHooks {
+  spawnSubagent?: (
+    input: z.infer<typeof subagentInput>,
+    signal: AbortSignal,
+  ) => Promise<BotSubagentResult>;
   reserveUsage?(model: MeteredModel): Promise<UsageReservation>;
   mcpCatalog?(serverId: string | undefined, signal: AbortSignal): Promise<unknown>;
   mcpCall?(input: typeof mcpCall._output, signal: AbortSignal): Promise<unknown>;

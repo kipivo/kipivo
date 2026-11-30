@@ -77,6 +77,7 @@ impl Daemon {
                 approval_requests: Some(true),
                 attachment_pull: self.attachments.as_ref().map(|_| true),
                 checkpoints: Some(true),
+                merge_strategies: Some(true),
             },
             active_runs: self.progress(),
         };
@@ -253,10 +254,14 @@ impl Daemon {
                 self.cancel(&run_id).await?;
                 deliveries.entry(run_id).or_default().send_outcome = true;
             }
-            ServerMessage::Merge { run_id, head_sha }
-                if valid_id(&run_id) && valid_sha(&head_sha) =>
-            {
-                let message = self.merge(&run_id, &head_sha).await?;
+            ServerMessage::Merge {
+                run_id,
+                head_sha,
+                strategy,
+            } if valid_id(&run_id) && valid_sha(&head_sha) => {
+                let message = self
+                    .merge(&run_id, &head_sha, strategy.unwrap_or_default())
+                    .await?;
                 send(socket, message).await?;
             }
             ServerMessage::RestoreCheckpoint { run_id, target_sha } => {

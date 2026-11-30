@@ -181,6 +181,7 @@ function startTurn(
   let finished = false;
   let dispatched = false;
   let externalRequested = false;
+  let subagentRequested = false;
   let catalogCalls = 0;
   let dispatch: BotDispatchResult | undefined;
   let failure: ErrorCode | undefined;
@@ -276,6 +277,7 @@ function startTurn(
         if (toolCall.name === "dispatch_run" && dispatched) {
           return { block: true, reason: "A Run request was already submitted this turn." };
         }
+        if (toolCall.name === "spawn_subagent") subagentRequested = true;
         if (toolCall.name === "mcp_catalog" && ++catalogCalls > 4)
           return { block: true, reason: "The MCP discovery limit has been reached." };
         if (toolCall.name === "mcp_call") {
@@ -369,7 +371,13 @@ function startTurn(
     checkAbort();
     const status = await attempt();
     checkAbort();
-    if (failure === "provider_failed" && !dispatched && !externalRequested && shouldRetry(status)) {
+    if (
+      failure === "provider_failed" &&
+      !dispatched &&
+      !externalRequested &&
+      !subagentRequested &&
+      shouldRetry(status)
+    ) {
       if (text) await emit({ type: "text_reset" });
       text = "";
       await attempt();

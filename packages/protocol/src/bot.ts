@@ -36,7 +36,9 @@ export const botMessageKind = z.enum([
   "approval_card",
   "routine_report",
   "checkpoint_restore",
+  "subagent_result",
 ]);
+export const cloudTurnStatus = z.enum(["queued", "running", "complete", "failed", "cancelled"]);
 export const botLimitCode = z.enum(["spending_limit_reached", "loop_limit_reached"]);
 export type BotLimitCode = z.infer<typeof botLimitCode>;
 export const botMessage = z.strictObject({
@@ -49,8 +51,20 @@ export const botMessage = z.strictObject({
   projectId: id.nullable(),
   approvalId: id.nullable(),
   fileIds: fileIds.optional(),
+  cloudTurnStatus: cloudTurnStatus.nullable().optional(),
+  executor: executorName.nullable().optional(),
+  model: modelName.nullable().optional(),
   failureCode: botLimitCode.nullable().optional(),
   createdAt: z.iso.datetime(),
+});
+
+export const subagentResult = z.strictObject({
+  label: label.nullable(),
+  title: label,
+  status: runStatus,
+  summary: z.string().max(16_000).nullable(),
+  executor: executorName,
+  model: modelName.nullable(),
 });
 
 export const approvalKind = z.enum([

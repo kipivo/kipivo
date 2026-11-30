@@ -24,13 +24,15 @@ import { bots, messages, routines } from "./bots";
 import { artifactType } from "./artifact-kind";
 import { files } from "./files";
 import { id, time } from "./columns";
-import { runners, tasks } from "./inventory";
+import { projectMergeStrategy, runners, tasks } from "./inventory";
+import { user } from "./auth";
 import { sandboxComputers } from "./sandbox";
 
 export const status = pgEnum("run_status", runStatus.enum);
 export const errors = pgEnum("run_error_code", errorCode.enum);
 export const delivery = pgEnum("run_delivery_mode", deliveryMode.enum);
 export const restoreStatus = pgEnum("checkpoint_restore_status", checkpointRestoreStatus.enum);
+export const reviewSide = pgEnum("run_review_side", ["old", "new"]);
 export const dispatchSource = pgEnum("bot_dispatch_source", ["user", "external", "routine"]);
 
 export const runs = pgTable(
@@ -42,6 +44,9 @@ export const runs = pgTable(
       .references(() => tasks.id),
     botId: uuid("bot_id").references(() => bots.id),
     messageId: uuid("message_id").references(() => messages.id),
+    parentMessageId: uuid("parent_message_id").references(() => messages.id),
+    subagentLabel: text("subagent_label"),
+    conflictResolution: boolean("conflict_resolution").notNull().default(false),
     routineId: uuid("routine_id").references(() => routines.id),
     sandboxComputerId: uuid("sandbox_computer_id").references(() => sandboxComputers.id),
     dispatchSource: dispatchSource("dispatch_source"),
@@ -55,6 +60,7 @@ export const runs = pgTable(
     headSha: text("head_sha"),
     mergedSha: text("merged_sha"),
     deliveryMode: delivery("delivery_mode").notNull().default("squash"),
+    mergeStrategy: projectMergeStrategy("merge_strategy").notNull().default("squash"),
     checkpointSha: text("checkpoint_sha"),
     checkpointRestoreStatus: restoreStatus("checkpoint_restore_status"),
     checkpointRestoreBranch: text("checkpoint_restore_branch"),
@@ -73,6 +79,7 @@ export const runs = pgTable(
     index("runs_task_idx").on(table.taskId, table.createdAt),
     index("runs_bot_idx").on(table.botId, table.status),
     index("runs_message_idx").on(table.messageId),
+    index("runs_parent_message_idx").on(table.parentMessageId),
     index("runs_routine_idx").on(table.routineId),
     index("runs_sandbox_status_idx").on(table.sandboxComputerId, table.status),
     index("runs_parent_idx").on(table.parentRunId),
@@ -86,6 +93,32 @@ export const runs = pgTable(
       .where(sql`${table.status} = 'queued' and ${table.preferredRunnerId} is not null`),
   ],
 );
+export const runReviewComments = pgTable(
+  "run_review_comments",
+  {
+    id: id(),
+    runId: uuid("run_id")
+      .notNull()
+      .references(() => runs.id),
+    authorUserId: uuid("author_user_id")
+      .notNull()
+      .references(() => user.id),
+    filePath: text("file_path").notNull(),
+    lineStart: integer("line_start").notNull(),
+    lineEnd: integer("line_end").notNull(),
+    side: reviewSide("side").notNull(),
+    body: text("body").notNull(),
+    createdAt: time("created_at").notNull().defaultNow(),
+  },
+  (table) => [
+    index("run_review_comments_run_idx").on(table.runId),
+    check(
+      "run_review_comments_line_range",
+      sql`${table.lineStart} > 0 and ${table.lineEnd} >= ${table.lineStart}`,
+    ),
+  ],
+);
+
 export const events = pgTable(
   "events",
   {

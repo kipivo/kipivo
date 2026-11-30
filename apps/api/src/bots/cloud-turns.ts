@@ -12,6 +12,7 @@ import { addBotMessage, lockWorkspaceBot, publishBotDispatch, type BotServices }
 import { queueChannelReply } from "../channels/outbox";
 import { readCloudContext } from "./cloud-context";
 import { requestCloudDispatch } from "./cloud-dispatch";
+import { requestSubagent } from "./cloud-subagents";
 import type { Tx } from "../db";
 import { bots, cloudTurns, messages, workspaces } from "../db/schema";
 import { promptKnowledge } from "./memory";
@@ -40,7 +41,10 @@ export function createCloudTurns(
 ) {
   const { db, realtime, gateway } = services;
   const stop = new AbortController();
-  const active = new Map<string, { turn: BotTurn; work: Promise<void> }>();
+  const active = new Map<
+    string,
+    { id: string; turn: BotTurn; work: Promise<void>; cancel: AbortController }
+  >();
   let draining: Promise<void> | undefined;
   let requested = false;
 
@@ -165,10 +169,32 @@ export function createCloudTurns(
     return result;
   }
 
+  async function spawn(turn: Turn, input: unknown, signal: AbortSignal) {
+    if (signal.aborted) return { status: "rejected" } as const;
+    const { result, run, projectId, approval } = await db.transaction((tx) =>
+      requestSubagent(tx, turn, input),
+    );
+    void (async () => {
+      if (run && projectId)
+        await publishBotDispatch(services, turn.workspaceId, { run, projectId });
+      if (approval) {
+        await realtime.changed(turn.workspaceId);
+        notifyApproval({
+          approvalId: approval.id,
+          workspaceId: turn.workspaceId,
+          botId: turn.botId,
+        });
+        gateway.flushChannels();
+      }
+    })().catch(() => log("error", "subagent_wake_failed", { workspace_id: turn.workspaceId }));
+    return result;
+  }
+
   async function launch(row: Turn, recovery: boolean) {
     const input = await claim(row, recovery);
     if (!input) return;
     const { claimed, bot, history, contextual } = input;
+    const turnCancel = new AbortController();
     let draft = "";
     let persistedAt = 0;
     const start = (activeRuntime: BotRuntime, ownerId?: string) =>
@@ -182,7 +208,7 @@ export function createCloudTurns(
             .flatMap(({ role, content }) =>
               role !== "system" && content ? [{ role, content: clean(content, 1600) }] : [],
             ),
-          signal: stop.signal,
+          signal: AbortSignal.any([stop.signal, turnCancel.signal]),
         },
         {
           async onEvent(event) {
@@ -196,6 +222,9 @@ export function createCloudTurns(
           workspaceContext: ({ query }, signal) =>
             readCloudContext(db, claimed, contextual, query, signal),
           dispatchRun: (request) => dispatch(claimed, request),
+          spawnSubagent: claimed.dispatchAllowed
+            ? (request, signal) => spawn(claimed, request, signal)
+            : undefined,
           reserveUsage: ownerId
             ? spendingMeter(db, {
                 userId: ownerId,
@@ -270,7 +299,12 @@ export function createCloudTurns(
         active.delete(claimed.botId);
         wake();
       });
-    active.set(claimed.botId, { turn, work });
+    active.set(claimed.botId, { id: claimed.id, turn, work, cancel: turnCancel });
+    const [state] = await db
+      .select({ status: cloudTurns.status })
+      .from(cloudTurns)
+      .where(eq(cloudTurns.id, claimed.id));
+    if (state?.status === "cancelled") turnCancel.abort();
   }
 
   async function drain() {
@@ -371,6 +405,12 @@ export function createCloudTurns(
 
   const stopSteering = realtime.onCloudSteering((signal) => {
     if (signal.database !== database || !active.has(signal.botId)) return;
+    if (signal.action === "stop") {
+      const activeTurn = active.get(signal.botId);
+      if (activeTurn?.id === signal.turnId) activeTurn.cancel.abort();
+      wake();
+      return;
+    }
     void steerLocal(signal.turnId, signal.botId).catch(() => log("error", "cloud_steer_failed"));
   });
   return {
@@ -378,6 +418,12 @@ export function createCloudTurns(
     async steer(turnId: string, botId: string) {
       if (active.has(botId)) await steerLocal(turnId, botId);
       else await realtime.signalCloudSteering({ database, turnId, botId });
+    },
+    async stop(turnId: string, botId: string) {
+      const activeTurn = active.get(botId);
+      if (activeTurn?.id === turnId) activeTurn.cancel.abort();
+      else await realtime.signalCloudSteering({ database, turnId, botId, action: "stop" });
+      wake();
     },
     async close() {
       clearInterval(timer);

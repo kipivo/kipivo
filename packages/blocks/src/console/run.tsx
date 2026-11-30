@@ -88,6 +88,7 @@ export function Task({
               key={runId}
               workspaceId={workspaceId}
               runId={runId}
+              showRun={(id) => void navigate(consolePaths.run(workspaceId, projectId, taskId, id))}
               showLatest={() => {
                 if (selection) void navigate(taskPath, { replace: true });
               }}
@@ -117,21 +118,27 @@ function RunDetail({
   workspaceId,
   runId,
   showLatest,
+  showRun,
 }: {
   workspaceId: string;
   runId: string;
   showLatest: () => void;
+  showRun: (runId: string) => void;
 }) {
   const { client, onForeground } = useConsole();
   const cache = useQueryClient();
   const run = useQuery(client.queries.run(workspaceId, runId));
   const events = useQuery(client.queries.events(workspaceId, runId));
   const artifacts = useQuery(client.queries.artifacts(workspaceId, runId));
+  const reviewComments = useQuery({
+    ...client.queries.reviewComments(workspaceId, runId),
+    enabled: run.data?.status === "rejected",
+  });
   useRealtime(client, { workspaceId, runIds: [runId], onForeground });
   const refresh = () => {
     void cache.invalidateQueries({ queryKey: keys.workspace(workspaceId) });
   };
-  if (run.isError || events.isError || artifacts.isError)
+  if (run.isError || events.isError || artifacts.isError || reviewComments.isError)
     return <Notice retry={refresh}>Could not load run details.</Notice>;
   return (
     <div className="grid items-start gap-5 lg:grid-cols-[minmax(0,0.9fr)_minmax(0,1.2fr)]">
@@ -152,6 +159,16 @@ function RunDetail({
         run={run.data}
         artifacts={artifacts.data}
         files={client.files}
+        reviewComments={reviewComments.data}
+        onResolveConflict={async (input) => {
+          const next = await client.rpc.runs.resolveConflict(input);
+          cache.setQueryData(client.queries.runs(workspaceId, next.taskId).queryKey, (items) => [
+            next,
+            ...(items ?? []).filter((item) => item.id !== next.id),
+          ]);
+          refresh();
+          showRun(next.id);
+        }}
         onApprove={async (input) => {
           await client.rpc.runs.approve(input);
           refresh();

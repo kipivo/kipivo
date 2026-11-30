@@ -34,6 +34,7 @@ export const keys = {
   runs: (ws: string, taskId: string) => [...workspace(ws), "runs", taskId] as const,
   run,
   detail: (ws: string, runId: string) => [...run(ws, runId), "detail"] as const,
+  reviewComments: (ws: string, runId: string) => [...run(ws, runId), "reviewComments"] as const,
   artifacts: (ws: string, runId: string) => [...run(ws, runId), "artifacts"] as const,
   events: (ws: string, runId: string) => [...run(ws, runId), "events"] as const,
 };
@@ -134,6 +135,11 @@ export function queries(rpc: KipivoRpc, queryClient: QueryClient) {
       queryOptions({
         queryKey: keys.detail(workspaceId, runId),
         queryFn: ({ signal }) => rpc.runs.get({ runId }, { signal }),
+      }),
+    reviewComments: (workspaceId: string, runId: string) =>
+      queryOptions({
+        queryKey: keys.reviewComments(workspaceId, runId),
+        queryFn: ({ signal }) => rpc.runs.listReviewComments({ runId }, { signal }),
       }),
     artifacts: (workspaceId: string, runId: string) =>
       queryOptions({

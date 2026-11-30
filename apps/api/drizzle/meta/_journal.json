@@ -148,6 +148,13 @@
       "when": 1796017385514,
       "tag": "0020_complete_retro_girl",
       "breakpoints": true
+    },
+    {
+      "idx": 21,
+      "version": "7",
+      "when": 1796017960496,
+      "tag": "0021_zippy_lockjaw",
+      "breakpoints": true
     }
   ]
 }

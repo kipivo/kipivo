@@ -1,6 +1,7 @@
 import { FlashList, type FlashListRef, type ListRenderItem } from "@shopify/flash-list";
 import { describeCheckpointRestore, useLocale } from "@kipivo/i18n";
-import { botLimitMessage } from "@kipivo/i18n/errors";
+import { actionErrorMessage, botLimitMessage } from "@kipivo/i18n/errors";
+import { subagentResult } from "@kipivo/protocol";
 import { keys } from "@kipivo/client/react";
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Stack, useRouter } from "expo-router";
@@ -9,11 +10,13 @@ import { KeyboardAvoidingView, Platform, StyleSheet, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { useSession } from "../session";
 import { useTheme } from "../theme";
-import { Action, Body, LoadError, Pending, Screen, useCopy } from "../ui";
+import { Action, Body, LoadError, Pending, Screen, Section, useCopy } from "../ui";
 import { BotApprovalCard } from "./approval-card";
 import { AttachmentList } from "../attachments";
 import { BotComposer, OutboxRow, type OutboxMessage } from "./composer";
 import { cacheSentMessage, conversationOptions, newestMessages, type BotMessage } from "./messages";
+import { RunStatus } from "../run-status";
+import { AnswerMarkdown } from "../answer-markdown";
 import { BotRunCard } from "./run-card";
 
 type ConversationRow =
@@ -65,6 +68,8 @@ export function BotConversation({ botId, approvalId }: { botId: string; approval
         botId={botId}
         botName={bot.data.name}
         canDispatch={!!bot.data.defaultProjectId}
+        defaultExecutor={bot.data.defaultExecutor}
+        defaultModel={bot.data.defaultModel}
         cloud={bot.data.runtimeMode === "cloud_pi"}
         approvalId={approvalId}
       />
@@ -76,12 +81,16 @@ function Conversation({
   botId,
   botName,
   canDispatch,
+  defaultExecutor,
+  defaultModel,
   cloud,
   approvalId,
 }: {
   botId: string;
   botName: string;
   canDispatch: boolean;
+  defaultExecutor: string;
+  defaultModel: string | null;
   cloud: boolean;
   approvalId?: string;
 }) {
@@ -99,8 +108,8 @@ function Conversation({
   const [keyboardOffset, setKeyboardOffset] = useState(0);
   const send = useMutation({
     scope: { id: `bot-message:${botId}` },
-    mutationFn: ({ content, dispatch, fileIds }: OutboxMessage) =>
-      client.rpc.messages.send({ botId, content, dispatch, fileIds }),
+    mutationFn: ({ content, dispatch, fileIds, executor, model }: OutboxMessage) =>
+      client.rpc.messages.send({ botId, content, dispatch, fileIds, executor, model }),
     onSuccess: ({ message }, entry) => {
       cache.setQueryData(options.queryKey, (current) => cacheSentMessage(current, message));
       dismiss(entry.id);
@@ -120,8 +129,8 @@ function Conversation({
     setOutbox((queue) => queue.filter((entry) => entry.id !== id));
   }, []);
 
-  function queueMessage(content: string, dispatch: boolean, fileIds: string[]) {
-    const entry = { id: ++sequence.current, content, dispatch, fileIds };
+  function queueMessage(message: Omit<OutboxMessage, "id" | "error">) {
+    const entry = { ...message, id: ++sequence.current };
     setOutbox((queue) => [entry, ...queue]);
     void list.current?.scrollToEnd({ animated: false });
     send.mutate(entry);
@@ -245,6 +254,8 @@ function Conversation({
           <BotComposer
             botName={botName}
             canDispatch={canDispatch}
+            defaultExecutor={defaultExecutor}
+            defaultModel={defaultModel}
             cloud={cloud}
             send={queueMessage}
           />
@@ -258,6 +269,7 @@ function MessageRow({ message, botName }: { message: BotMessage; botName: string
   const t = useCopy();
   const locale = useLocale();
   const theme = useTheme();
+  if (message.kind === "subagent_result") return <SubagentResult message={message} />;
   if (message.kind === "run_card" && message.runId) {
     return <BotRunCard runId={message.runId} title={message.content} />;
   }
@@ -295,9 +307,69 @@ function MessageRow({ message, botName }: { message: BotMessage; botName: string
               : message.content || t("approval.unavailable")}
         </Body>
       ) : null}
+      {(message.executor || message.model) && (
+        <Body tone="muted">{[message.executor, message.model].filter(Boolean).join(" · ")}</Body>
+      )}
       <AttachmentList ids={message.fileIds} />
+      {sent && (message.cloudTurnStatus === "queued" || message.cloudTurnStatus === "running") && (
+        <StopTurn message={message} />
+      )}
     </View>
   );
+}
+
+function StopTurn({ message }: { message: BotMessage }) {
+  const { client, workspaceId } = useSession();
+  const t = useCopy();
+  const locale = useLocale();
+  const cache = useQueryClient();
+  const stop = useMutation({
+    mutationFn: () => client.rpc.messages.stop({ botId: message.botId, messageId: message.id }),
+    onSuccess: () => cache.invalidateQueries({ queryKey: keys.workspace(workspaceId) }),
+  });
+  return (
+    <>
+      <Action
+        kind="secondary"
+        label={t("bot.stopTurn")}
+        disabled={stop.isPending}
+        onPress={() => stop.mutate()}
+      />
+      {stop.error && <Body tone="danger">{actionErrorMessage(stop.error, locale)}</Body>}
+    </>
+  );
+}
+
+function SubagentResult({ message }: { message: BotMessage }) {
+  const t = useCopy();
+  const { workspaceId } = useSession();
+  const router = useRouter();
+  const result = readResult(message.content);
+  if (!result) return null;
+  const runId = message.runId;
+  return (
+    <Section title={t("bot.subagentResult")}>
+      <Body>{[result.label, result.title].filter(Boolean).join(" · ")}</Body>
+      <Body tone="muted">{[result.executor, result.model].filter(Boolean).join(" · ")}</Body>
+      <RunStatus status={result.status} />
+      {result.summary && <AnswerMarkdown content={result.summary} />}
+      {runId && (
+        <Action
+          kind="secondary"
+          label={t("bot.runDetails")}
+          onPress={() => router.push({ pathname: "/runs/[runId]", params: { runId, workspaceId } })}
+        />
+      )}
+    </Section>
+  );
+}
+
+function readResult(content: string) {
+  try {
+    return subagentResult.safeParse(JSON.parse(content)).data;
+  } catch {
+    return undefined;
+  }
 }
 
 const bottomAnchored = {

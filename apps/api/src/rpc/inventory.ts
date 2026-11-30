@@ -35,6 +35,17 @@ export function inventoryRoutes(
         await realtime.changed(input.workspaceId);
         return project;
       }),
+      update: protectedApi.projects.update.handler(async ({ context, input }) => {
+        const source = await ownedProject(db, context.userId, input.projectId);
+        const [project] = await db
+          .update(projects)
+          .set({ mergeStrategy: input.mergeStrategy })
+          .where(and(eq(projects.id, source.id), eq(projects.workspaceId, source.workspaceId)))
+          .returning();
+        if (!project) throw new ORPCError("NOT_FOUND");
+        await realtime.changed(source.workspaceId);
+        return project;
+      }),
     },
     runners: {
       list: protectedApi.runners.list.handler(async ({ context, input }) => {

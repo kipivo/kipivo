@@ -1,34 +1,43 @@
 import { actionErrorMessage } from "@kipivo/i18n/errors";
-import { prompt } from "@kipivo/protocol";
+import { executorName, modelName, prompt } from "@kipivo/protocol";
 import { useLocale } from "@kipivo/i18n";
 import { useState } from "react";
 import { StyleSheet, TextInput, View } from "react-native";
 import { AttachmentList, AttachmentPicker, useAttachments } from "../attachments";
 import { useTheme } from "../theme";
-import { Action, Body, useCopy } from "../ui";
+import { Action, Body, Field, useCopy } from "../ui";
 
 export type OutboxMessage = {
   id: number;
   content: string;
   dispatch: boolean;
   fileIds: string[];
+  executor?: string;
+  model?: string;
   error?: { cause: unknown };
 };
 
 export function BotComposer({
   botName,
   canDispatch,
+  defaultExecutor,
+  defaultModel,
   cloud,
   send,
 }: {
   botName: string;
   canDispatch: boolean;
+  defaultExecutor: string;
+  defaultModel: string | null;
   cloud: boolean;
-  send: (content: string, dispatch: boolean, fileIds: string[]) => void;
+  send: (message: Omit<OutboxMessage, "id" | "error">) => void;
 }) {
   const t = useCopy();
   const theme = useTheme();
   const [draft, setDraft] = useState("");
+  const [overrideOpen, setOverrideOpen] = useState(false);
+  const [executor, setExecutor] = useState("");
+  const [model, setModel] = useState("");
   const attachments = useAttachments();
   const disabled = !draft.trim() || attachments.busy;
   const dispatchLabel = cloud ? "bot.sendAndAllowCloudRun" : "bot.sendAndRun";
@@ -37,12 +46,19 @@ export function BotComposer({
     const result = prompt.safeParse(draft);
     if (!result.success || disabled) return;
     setDraft("");
-    send(
-      result.data,
+    send({
+      content: result.data,
       dispatch,
-      attachments.files.map((file) => file.id),
-    );
+      fileIds: attachments.files.map((file) => file.id),
+      ...(dispatch && {
+        executor: executorName.safeParse(executor).data,
+        model: modelName.safeParse(model).data,
+      }),
+    });
     attachments.clear();
+    setOverrideOpen(false);
+    setExecutor("");
+    setModel("");
   }
 
   return (
@@ -61,6 +77,31 @@ export function BotComposer({
           style={[styles.input, { color: theme.ink }]}
         />
         <AttachmentPicker selection={attachments} />
+        {canDispatch && (
+          <Action
+            label={t("bot.turnRuntime")}
+            kind="secondary"
+            onPress={() => setOverrideOpen(!overrideOpen)}
+          />
+        )}
+        {canDispatch && overrideOpen && (
+          <>
+            <Field
+              label={t("command.executor")}
+              placeholder={defaultExecutor}
+              maxLength={80}
+              value={executor}
+              onChangeText={setExecutor}
+            />
+            <Field
+              label={t("command.model")}
+              placeholder={defaultModel ?? t("command.defaultModel")}
+              maxLength={200}
+              value={model}
+              onChangeText={setModel}
+            />
+          </>
+        )}
         <View style={styles.actions}>
           {canDispatch && (
             <Action
@@ -98,6 +139,9 @@ export function OutboxRow({
   return (
     <View style={styles.outbox}>
       <Body>{message.content}</Body>
+      {(message.executor || message.model) && (
+        <Body tone="muted">{[message.executor, message.model].filter(Boolean).join(" · ")}</Body>
+      )}
       <AttachmentList ids={message.fileIds} />
       {message.error ? (
         <>

@@ -21,8 +21,10 @@ const statusTone = {
 export function ApprovalCard({
   approval,
   onOpenRun,
+  hideReject,
 }: {
   approval: Approval;
+  hideReject?: boolean;
   onOpenRun?: (runId: string, trigger: HTMLButtonElement) => void;
 }) {
   const { client } = useConsole();
@@ -257,16 +259,18 @@ export function ApprovalCard({
                   {t("review.keepBranch")}
                 </Button>
               )}
-              <Button
-                size="sm"
-                disabled={busy}
-                onClick={() => {
-                  decision.reset();
-                  setConfirming("reject");
-                }}
-              >
-                {t("approval.reject")}
-              </Button>
+              {!hideReject && (
+                <Button
+                  size="sm"
+                  disabled={busy}
+                  onClick={() => {
+                    decision.reset();
+                    setConfirming("reject");
+                  }}
+                >
+                  {t("approval.reject")}
+                </Button>
+              )}
               <Button
                 size="sm"
                 variant="ghost"

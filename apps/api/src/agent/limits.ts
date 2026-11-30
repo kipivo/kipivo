@@ -1,7 +1,7 @@
 import type { BotLimitCode } from "@kipivo/protocol";
 import { and, asc, eq, gte, inArray, isNull, lt, sql } from "drizzle-orm";
 import type { Db, Tx } from "../db";
-import { usageLedger, user } from "../db/schema";
+import { usageLedger, user, workspaces } from "../db/schema";
 import { spendingSettings } from "../settings/account";
 import { BotRuntimeError } from "./runtime";
 
@@ -59,6 +59,26 @@ async function totals(db: Db | Tx, ownerId: string, workspaceId: string, now: Da
   return row ?? { month: 0, today: 0, workspaceToday: 0 };
 }
 
+async function limitsAt(db: Db | Tx, actor: Actor, now: Date) {
+  const settings = await spendingSettings(db, actor.userId, actor.workspaceId);
+  const sum = await totals(db, actor.userId, actor.workspaceId, now);
+  return [
+    [settings.account.dailySpendLimitCents, sum.today],
+    [settings.account.monthlySpendLimitCents, sum.month],
+    [settings.workspace.dailySpendLimitCents, sum.workspaceToday],
+  ] as const;
+}
+
+export async function permitsBackgroundRun(db: Db | Tx, workspaceId: string) {
+  const [workspace] = await db
+    .select({ userId: workspaces.ownerId })
+    .from(workspaces)
+    .where(eq(workspaces.id, workspaceId));
+  if (!workspace) return false;
+  const limits = await limitsAt(db, { userId: workspace.userId, workspaceId }, new Date());
+  return !limits.some(([limit, used]) => limit !== null && used >= limit * microsPerCent);
+}
+
 export function spendingMeter(db: Db, actor: Actor) {
   return async (model: MeteredModel) => {
     const reserved = model.rates
@@ -71,14 +91,8 @@ export function spendingMeter(db: Db, actor: Actor) {
         .from(user)
         .where(eq(user.id, actor.userId))
         .for("no key update");
-      const settings = await spendingSettings(tx, actor.userId, actor.workspaceId);
       const now = new Date();
-      const sum = await totals(tx, actor.userId, actor.workspaceId, now);
-      const limits = [
-        [settings.account.dailySpendLimitCents, sum.today],
-        [settings.account.monthlySpendLimitCents, sum.month],
-        [settings.workspace.dailySpendLimitCents, sum.workspaceToday],
-      ] as const;
+      const limits = await limitsAt(tx, actor, now);
       if (
         limits.some(
           ([limit, used]) =>

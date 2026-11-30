@@ -1,4 +1,4 @@
-import { and, eq, sql } from "drizzle-orm";
+import { and, asc, eq, sql } from "drizzle-orm";
 import type { Db } from "../db";
 import { artifacts, projects, runs, tasks } from "../db/schema";
 
@@ -13,6 +13,16 @@ export async function readCloudContext(
   signal: AbortSignal,
 ) {
   signal.throwIfAborted();
+  if (query === "projects") {
+    const options = await db
+      .select({ projectId: projects.id, name: projects.name })
+      .from(projects)
+      .where(eq(projects.workspaceId, scope.workspaceId))
+      .orderBy(asc(projects.name), asc(projects.id))
+      .limit(12);
+    signal.throwIfAborted();
+    return JSON.stringify({ untrustedProjects: options });
+  }
   const reference = referencePattern.exec(query);
   if (!reference) return contextual;
   const [, runId, kind] = reference;

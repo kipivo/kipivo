@@ -10,6 +10,7 @@ import {
   listMessages,
   ownedBot,
   sendBotMessage,
+  stopBotMessage,
   updateBot,
   type BotServices,
 } from "../bots/bots";
@@ -69,6 +70,10 @@ export function botRoutes(
       }),
     },
     messages: {
+      stop: protectedApi.messages.stop.handler(async ({ context, input }) => {
+        await stopBotMessage(botServices, context.userId, input);
+        return {};
+      }),
       list: protectedApi.messages.list.handler(({ context, input }) =>
         listMessages(db, context.userId, input),
       ),

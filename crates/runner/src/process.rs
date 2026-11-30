@@ -233,7 +233,7 @@ async fn read_bounded(
 ) -> std::io::Result<(Vec<u8>, bool)> {
     let mut bytes = Vec::new();
     let mut trimmed = false;
-    let mut chunk = [0; 8192];
+    let mut chunk = vec![0; 8192];
     loop {
         let read = reader.read(&mut chunk).await?;
         if read == 0 {

@@ -40,8 +40,11 @@ import {
   executorName,
   id,
   label,
+  mergeStrategy,
   modelName,
   prompt,
+  reviewComment,
+  reviewCommentInput,
   runEvent,
   runStatus,
   sha,
@@ -62,6 +65,10 @@ const rpc = oc.errors({
     data: z.object({ code: z.literal("invalid_run_transition") }),
   },
   STALE_HEAD: { status: 409, data: z.object({ code: z.literal("stale_head") }) },
+  MERGE_STRATEGY_UNSUPPORTED: {
+    status: 409,
+    data: z.object({ code: z.literal("merge_strategy_unsupported") }),
+  },
   CHECKPOINT_INVALID: { status: 409, data: z.object({ code: z.literal("checkpoint_invalid") }) },
   CHECKPOINT_FAILED: { status: 409, data: z.object({ code: z.literal("checkpoint_failed") }) },
   TRUNCATED_DIFF_UNCONFIRMED: {
@@ -83,7 +90,11 @@ const projectFields = z.object({
   repoUrl: z.string().trim().min(1).max(2_000),
   defaultBranch: label,
 });
-const project = projectFields.extend({ id, workspaceId: id });
+const project = projectFields.extend({
+  id,
+  workspaceId: id,
+  mergeStrategy: mergeStrategy.default("squash"),
+});
 const binding = z.object({ runnerId: id, projectId: id, localPath: z.string().min(1).max(4096) });
 const bindingLinkInput = z.union([
   z.strictObject({ projectId: id, localPath: binding.shape.localPath }),
@@ -118,6 +129,8 @@ const run = z.object({
   botId: id.nullable().optional(),
   messageId: id.nullable().optional(),
   parentRunId: id.nullable(),
+  parentMessageId: id.nullable().optional(),
+  subagentLabel: label.nullable().optional(),
   runnerId: id.nullable(),
   executor: executorName,
   model: modelName.nullable(),
@@ -188,11 +201,14 @@ export const contract = {
   },
   messages: {
     list: rpc.input(botId.extend({ before: id.optional() })).output(z.array(botMessage)),
+    stop: rpc.input(botId.extend({ messageId: id })).output(empty),
     send: rpc
       .input(
         botId.extend({
           content: prompt,
           dispatch: z.boolean().optional(),
+          executor: executorName.optional(),
+          model: modelName.optional(),
           fileIds: fileIds.optional(),
         }),
       )
@@ -209,6 +225,7 @@ export const contract = {
           confirmTruncated: z.boolean().optional(),
           deliveryMode: deliveryMode.optional(),
           feedback: prompt.optional(),
+          inlineComments: z.array(reviewCommentInput).max(50).optional(),
         }),
       )
       .output(approval),
@@ -323,7 +340,10 @@ export const contract = {
   },
   projects: {
     list: rpc.input(workspaceId).output(z.array(project)),
-    create: rpc.input(workspaceId.merge(projectFields)).output(project),
+    create: rpc
+      .input(workspaceId.merge(projectFields).extend({ mergeStrategy: mergeStrategy.optional() }))
+      .output(project),
+    update: rpc.input(projectId.extend({ mergeStrategy })).output(project),
   },
   binding: {
     list: rpc.input(projectId).output(z.array(binding)),
@@ -351,7 +371,18 @@ export const contract = {
       .output(run),
     followUp: rpc.input(runId.extend({ feedback: prompt })).output(run),
     restoreCheckpoint: rpc.input(runId).output(run),
-    reject: rpc.input(runId.extend({ feedback: prompt })).output(run),
+    reject: rpc
+      .input(
+        runId
+          .extend({
+            feedback: prompt.optional(),
+            inlineComments: z.array(reviewCommentInput).max(50).optional(),
+          })
+          .refine(({ feedback, inlineComments }) => !!feedback || !!inlineComments?.length),
+      )
+      .output(run),
+    listReviewComments: rpc.input(runId).output(z.array(reviewComment)),
+    resolveConflict: rpc.input(runId).output(run),
     retry: rpc.input(runId).output(run),
     listArtifacts: rpc.input(runId).output(z.array(artifact)),
   },

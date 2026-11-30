@@ -1,11 +1,12 @@
 import { sql } from "drizzle-orm";
-import type { capabilities } from "@kipivo/protocol";
+import { mergeStrategy, type capabilities } from "@kipivo/protocol";
 import { index, jsonb, pgEnum, pgTable, primaryKey, text, uuid } from "drizzle-orm/pg-core";
 import type { z } from "zod";
 import { user } from "./auth";
 import { id, time } from "./columns";
 
 export const runnerKind = pgEnum("runner_kind", ["local", "sandbox"]);
+export const projectMergeStrategy = pgEnum("merge_strategy", mergeStrategy.enum);
 export const taskStatus = pgEnum("task_status", ["open", "closed"]);
 
 export const workspaces = pgTable("workspaces", {
@@ -52,6 +53,7 @@ export const projects = pgTable(
     name: text("name").notNull(),
     repoUrl: text("repo_url").notNull(),
     defaultBranch: text("default_branch").notNull(),
+    mergeStrategy: projectMergeStrategy("merge_strategy").notNull().default("squash"),
   },
   (table) => [index("projects_workspace_idx").on(table.workspaceId)],
 );

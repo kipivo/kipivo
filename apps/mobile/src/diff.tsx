@@ -1,4 +1,4 @@
-import { parseUnifiedDiff } from "@kipivo/protocol";
+import { parseUnifiedDiff, type UnifiedDiffFile } from "@kipivo/protocol";
 import { useMemo, useState } from "react";
 import { ScrollView, Text, View } from "react-native";
 import { useTheme } from "./theme";
@@ -6,7 +6,13 @@ import { Action, Body, Row, Section, useCopy } from "./ui";
 
 const pageSize = 80;
 
-export function Diff({ content }: { content: string }) {
+export function Diff({
+  content,
+  onComment,
+}: {
+  content: string;
+  onComment?: (file: UnifiedDiffFile) => void;
+}) {
   const t = useCopy();
   const theme = useTheme();
   const files = useMemo(() => parseUnifiedDiff(content), [content]);
@@ -51,12 +57,22 @@ export function Diff({ content }: { content: string }) {
                     selectable
                     style={{ color, fontFamily: theme.mono, fontSize: 12, lineHeight: 19 }}
                   >
+                    {onComment && (line.oldLine !== undefined || line.newLine !== undefined)
+                      ? `${String(line.oldLine ?? " ").padStart(4)} ${String(line.newLine ?? " ").padStart(4)}  `
+                      : ""}
                     {line.text || " "}
                   </Text>
                 );
               })}
             </View>
           </ScrollView>
+          {onComment && (file.oldPath || file.newPath) && (
+            <Action
+              kind="secondary"
+              label={t("review.addComment")}
+              onPress={() => onComment(file)}
+            />
+          )}
           {page > 0 && (
             <Action
               kind="secondary"

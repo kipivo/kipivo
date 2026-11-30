@@ -18,7 +18,11 @@ export function BotRunCard({ runId, title }: { runId: string; title: string }) {
   return (
     <Row
       title={title || t("mobile.run")}
-      detail={t("bot.reviewRun")}
+      detail={
+        run.data
+          ? [run.data.subagentLabel, run.data.executor, run.data.model].filter(Boolean).join(" · ")
+          : t("bot.reviewRun")
+      }
       badge={
         run.data && <RunStatus status={run.data.status} deliveryMode={run.data.deliveryMode} />
       }

@@ -1,5 +1,7 @@
+mod merge_strategies;
+
 use super::*;
-use crate::wire::MergeError;
+use crate::wire::{MergeError, MergeStrategy};
 use std::fs;
 
 const PROJECT: &str = "018f47ca-d1b0-7ec0-81a2-222222222222";
@@ -126,13 +128,13 @@ async fn child_diff_includes_parent_edits_and_squash_is_idempotent() -> Result<(
     assert!(diff.contains("+parent\n") && diff.contains("+feedback\n"));
     assert_eq!(
         child
-            .squash(CHILD, &base, "Title", "Summary")
+            .merge(CHILD, &base, "Title", "Summary", MergeStrategy::Squash)
             .await
             .map_err(|failure| failure.code),
         Err(MergeError::MergeConflict)
     );
     let merged = child
-        .squash(CHILD, &head, "Title", "Summary")
+        .merge(CHILD, &head, "Title", "Summary", MergeStrategy::Squash)
         .await
         .unwrap();
     assert_eq!(
@@ -145,7 +147,7 @@ async fn child_diff_includes_parent_edits_and_squash_is_idempotent() -> Result<(
     );
     assert_eq!(
         child
-            .squash(CHILD, &head, "Title", "Summary")
+            .merge(CHILD, &head, "Title", "Summary", MergeStrategy::Squash)
             .await
             .unwrap(),
         merged
@@ -165,7 +167,7 @@ async fn preserves_checkout_on_dirty_wrong_branch_and_conflict() -> Result<()> {
     let head = checkout.snapshot("proposed").await?;
     let attempt = || async {
         checkout
-            .squash(PARENT, &head, "Title", "Summary")
+            .merge(PARENT, &head, "Title", "Summary", MergeStrategy::Squash)
             .await
             .map_err(|failure| failure.code)
     };

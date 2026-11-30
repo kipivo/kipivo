@@ -106,6 +106,7 @@ export class RunnerDelivery {
             id: runs.id,
             status: runs.status,
             headSha: runs.headSha,
+            mergeStrategy: runs.mergeStrategy,
             deadline: runs.dispatchDeadline,
             checkpointSha: runs.checkpointSha,
             checkpointRestoreStatus: runs.checkpointRestoreStatus,

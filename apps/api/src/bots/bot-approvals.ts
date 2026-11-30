@@ -11,10 +11,12 @@ import {
 import { addBotMessage, type BotServices } from "./bots";
 import { queueChannelApproval } from "../channels/outbox";
 import { applyApprovedCloudDispatch } from "./cloud-dispatch";
+import { settleSubagentDispatch } from "./cloud-subagents";
 import type { Db, Tx } from "../db";
 import { approvals, artifacts, bots, runs, workspaces } from "../db/schema";
 import { audit } from "../observability";
 import { routineReportNotice, type RoutineReportNotice } from "../routines/routine-report";
+import { projectMergeSettings, requireMergeStrategy, writeRunFeedback } from "../run-review";
 import { retryRejectedBotRun, transitionRun, validateMerge } from "../runs";
 
 const unattendedTtlMs = 30 * 60_000;
@@ -95,7 +97,13 @@ export async function openMergeApproval(tx: Tx, context: ApprovalContext, isRetr
     .from(artifacts)
     .where(and(eq(artifacts.runId, run.id), eq(artifacts.kind, "diff")));
   const mode = await policy(tx, context, mergeTarget);
-  const status = mode === "approved" && (!diff || diff.truncated || isRetry) ? "pending" : mode;
+  const settings =
+    mode === "approved" ? await projectMergeSettings(tx, run, context.projectId) : undefined;
+  const manual = run.conflictResolution || run.errorCode === "merge_strategy_unsupported";
+  const status =
+    manual || (mode === "approved" && (!diff || diff.truncated || isRetry || !settings?.supported))
+      ? "pending"
+      : mode;
   const approval = await createApproval(tx, context, {
     kind: "merge_diff",
     status,
@@ -105,7 +113,10 @@ export async function openMergeApproval(tx: Tx, context: ApprovalContext, isRetr
       requiresTruncationConfirmation: diff?.truncated ?? false,
     },
   });
-  if (status === "approved") await transitionRun(tx, run.id, "awaiting_review", "merging");
+  if (status === "approved" && settings)
+    await transitionRun(tx, run.id, "awaiting_review", "merging", {
+      mergeStrategy: settings.strategy,
+    });
   if (status === "rejected") await transitionRun(tx, run.id, "awaiting_review", "rejected");
   return approval;
 }
@@ -211,6 +222,7 @@ async function writeDecision(
 async function expireApproval(tx: Tx, approval: Approval, run?: Run, projectId?: string) {
   const expired = await writeDecision(tx, approval, "expired");
   if (!expired) return;
+  await settleSubagentDispatch(tx, approval, run, false);
   const rejected =
     approval.kind === "merge_diff" && run?.status === "awaiting_review"
       ? await transitionRun(tx, run.id, "awaiting_review", "rejected")
@@ -257,7 +269,7 @@ export async function decideApproval(
       if (!expired) throw new ORPCError("CONFLICT");
       return { ...expired, run, projectId };
     }
-    const allow =
+    let allow =
       input.decision === "approve" &&
       (await matchApprovalRule(tx, approval.workspaceId, approval.payload.target)) !== "block";
     let actedOn = run;
@@ -272,6 +284,8 @@ export async function decideApproval(
           confirmTruncated: input.confirmTruncated,
         });
       const keepBranch = allow && input.deliveryMode === "keep_branch";
+      const mergeStrategy =
+        allow && !keepBranch ? await requireMergeStrategy(tx, run, projectId) : undefined;
       const reviewed = await transitionRun(
         tx,
         run.id,
@@ -281,18 +295,32 @@ export async function decideApproval(
           errorCode: null,
           dispatchDeadline: null,
           ...(keepBranch ? { deliveryMode: "keep_branch" as const } : {}),
+          ...(mergeStrategy ? { mergeStrategy } : {}),
         },
       );
       if (reviewed) actedOn = reviewed;
       if (reviewed?.status === "rejected" || reviewed?.status === "completed")
         routineReport = await routineReportNotice(tx, reviewed, approval.workspaceId);
-      if (input.decision === "reject" && input.feedback)
-        next = await retryRejectedBotRun(tx, run, projectId, input.feedback);
+      if (input.decision === "reject" && (input.feedback || input.inlineComments?.length)) {
+        const feedback = await writeRunFeedback(
+          tx,
+          run.id,
+          userId,
+          input.feedback,
+          input.inlineComments,
+        );
+        next = await retryRejectedBotRun(tx, run, projectId, feedback);
+      }
     }
     if (approval.requestId && run?.status !== "running") throw new ORPCError("CONFLICT");
+    const subagent = await settleSubagentDispatch(tx, approval, run, allow);
+    if (subagent) {
+      allow = subagent.approved;
+      if (subagent.approved) next = subagent.run;
+    }
     const updated = await writeDecision(tx, approval, allow ? "approved" : "rejected", userId);
     if (!updated) throw new ORPCError("CONFLICT");
-    if (allow && approval.kind === "external_action" && !approval.requestId) {
+    if (allow && !subagent && approval.kind === "external_action" && !approval.requestId) {
       const dispatched = await applyApprovedCloudDispatch(tx, approval.id, approval.workspaceId);
       if (dispatched) {
         next = dispatched.run;
@@ -313,7 +341,8 @@ export async function decideApproval(
       projectId,
       routineReport,
       decisionRecorded: true,
-      approvedExternal: allow && approval.kind === "external_action" && !approval.requestId,
+      approvedExternal:
+        allow && !subagent && approval.kind === "external_action" && !approval.requestId,
     };
   });
   if (action.decisionRecorded)

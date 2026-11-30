@@ -8,6 +8,7 @@ import { useRouter } from "expo-router";
 import { lazy, Suspense, useState } from "react";
 import { StyleSheet, View } from "react-native";
 import { NativeApprove } from "../native-approve";
+import type { ReviewComment } from "../review-comments";
 import { usePreferences } from "../preferences";
 import { useSession } from "../session";
 import { useTheme } from "../theme";
@@ -33,11 +34,13 @@ export function BotApprovalCard({
   approvalId,
   focused,
   hideRunLink,
+  inlineComments,
 }: {
   botId: string;
   approvalId: string;
   focused?: boolean;
   hideRunLink?: boolean;
+  inlineComments?: ReviewComment[];
 }) {
   const { client, workspaceId } = useSession();
   const t = useCopy();
@@ -56,17 +59,26 @@ export function BotApprovalCard({
   if (approval.data.botId !== botId || approval.data.workspaceId !== workspaceId) {
     return <Body tone="muted">{t("approval.unavailable")}</Body>;
   }
-  return <ApprovalCard approval={approval.data} focused={focused} hideRunLink={hideRunLink} />;
+  return (
+    <ApprovalCard
+      approval={approval.data}
+      focused={focused}
+      hideRunLink={hideRunLink}
+      inlineComments={inlineComments}
+    />
+  );
 }
 
 function ApprovalCard({
   approval,
   focused,
   hideRunLink,
+  inlineComments,
 }: {
   approval: Approval;
   focused?: boolean;
   hideRunLink?: boolean;
+  inlineComments?: ReviewComment[];
 }) {
   const { client, workspaceId } = useSession();
   const t = useCopy();
@@ -135,7 +147,11 @@ function ApprovalCard({
   function confirm() {
     if (busy || !confirming) return;
     const input = approvalDecision(approval, confirming, true, feedback);
-    if (input) decision.mutate(input);
+    if (input)
+      decision.mutate({
+        ...input,
+        ...(merge && input.decision === "reject" && !!inlineComments?.length && { inlineComments }),
+      });
   }
 
   return (

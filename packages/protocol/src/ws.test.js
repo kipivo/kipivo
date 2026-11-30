@@ -97,3 +97,25 @@ test("checkpoint restore accepts only the run ID and validated target SHA", () =
     runnerMessage.safeParse({ ...fixtures.checkpointRestored.message, branch: "main" }).success,
   ).toBe(false);
 });
+
+test("merge strategies are capability-gated and only accept fixed values", () => {
+  for (const strategy of ["squash", "rebase", "merge"]) {
+    const frame = { ...fixtures.mergeWithStrategy.message, strategy };
+    expect(serverMessage.parse(frame)).toEqual(frame);
+  }
+  expect(
+    serverMessage.safeParse({ ...fixtures.mergeWithStrategy.message, strategy: "fast-forward" })
+      .success,
+  ).toBe(false);
+  expect(
+    serverMessage.safeParse({ ...fixtures.mergeWithStrategy.message, command: "forbidden" })
+      .success,
+  ).toBe(false);
+  const hello = fixtures.mergeStrategyHello.message;
+  expect(
+    runnerMessage.safeParse({
+      ...hello,
+      capabilities: { ...hello.capabilities, merge_strategies: false },
+    }).success,
+  ).toBe(false);
+});

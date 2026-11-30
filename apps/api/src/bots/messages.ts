@@ -1,10 +1,10 @@
 import { log } from "../observability";
 import { prompt, type RpcInput } from "@kipivo/protocol";
 import { ORPCError } from "@orpc/server";
-import { and, desc, eq, lt } from "drizzle-orm";
+import { and, desc, eq, inArray, lt } from "drizzle-orm";
 import { enqueueCloudTurn } from "./cloud-turns";
 import type { Db, Tx } from "../db";
-import { messages, runs, tasks } from "../db/schema";
+import { cloudTurns, messages, runs, tasks } from "../db/schema";
 import { promptKnowledge } from "./memory";
 import { insertRun } from "../runs";
 import { validateAttachments } from "../storage/attachments";
@@ -17,7 +17,12 @@ type BotDispatch = {
   cloudTurn?: { id: string; botId: string; steer: boolean };
 };
 
-export function messageDto({ createdAt, ...row }: typeof messages.$inferSelect) {
+export function messageDto({
+  createdAt,
+  ...row
+}: typeof messages.$inferSelect & {
+  cloudTurnStatus?: typeof cloudTurns.$inferSelect.status | null;
+}) {
   return { ...row, createdAt: createdAt.toISOString() };
 }
 
@@ -28,12 +33,15 @@ export async function listMessages(
 ) {
   await ownedBot(db, userId, botId);
   const rows = await db
-    .select()
+    .select({ message: messages, cloudTurnStatus: cloudTurns.status })
     .from(messages)
+    .leftJoin(cloudTurns, eq(cloudTurns.id, messages.id))
     .where(and(eq(messages.botId, botId), before ? lt(messages.id, before) : undefined))
     .orderBy(desc(messages.id))
     .limit(pageSize);
-  return rows.reverse().map(messageDto);
+  return rows
+    .reverse()
+    .map(({ message, cloudTurnStatus }) => messageDto({ ...message, cloudTurnStatus }));
 }
 
 export async function addBotMessage(tx: Tx, values: typeof messages.$inferInsert) {
@@ -97,7 +105,7 @@ async function taskPrompt(tx: Tx, bot: Bot, message: typeof messages.$inferSelec
   return `${role}${reference}${context}\n\n${current}`;
 }
 
-type DispatchInput = { content: string; fileIds?: string[] } & (
+type DispatchInput = { content: string; fileIds?: string[]; executor?: string; model?: string } & (
   | { source: "user" | "external" | "routine"; dispatch?: boolean; routineId?: never }
   | { source: "routine"; routineId: string; mode: "in_chat" | "alongside"; title: string }
 );
@@ -119,12 +127,18 @@ export async function dispatchBotMessageInTransaction(
   if (!projectId && dispatch === true && bot.runtimeMode !== "cloud_pi")
     throw new ORPCError("BAD_REQUEST");
   if (projectId && routine) await botProject(tx, bot.workspaceId, projectId);
+  const executor = input.executor ?? bot.defaultExecutor;
+  const model = input.model ?? bot.defaultModel;
+  if (executor.includes("\0") || model?.includes("\0")) throw new ORPCError("BAD_REQUEST");
+  const describesRun = !!projectId || (bot.runtimeMode === "cloud_pi" && dispatch !== false);
   const title = routine?.title ?? sliceText(content.replace(/\s+/g, " "), 200).trimEnd();
   let message = await addBotMessage(tx, {
     botId: bot.id,
     projectId,
     content: alongside ? title : content,
     fileIds: input.fileIds,
+    executor: describesRun ? executor : null,
+    model: describesRun ? model : null,
     role:
       input.source === "user" || (input.source === "external" && bot.runtimeMode === "cloud_pi")
         ? "user"
@@ -145,6 +159,7 @@ export async function dispatchBotMessageInTransaction(
       content,
       projectId,
       isolated: alongside,
+      dispatchAllowed: dispatch !== false,
     });
     return {
       message,
@@ -172,8 +187,8 @@ export async function dispatchBotMessageInTransaction(
     routineId: routine?.routineId,
     sandboxComputerId: bot.sandboxComputerId,
     preferredRunnerId: bot.sandboxComputerId ? null : bot.preferredRunnerId,
-    executor: bot.defaultExecutor,
-    model: bot.defaultModel,
+    executor,
+    model,
   });
   if (alongside) {
     await tx.update(messages).set({ runId: run.id }).where(eq(messages.id, message.id));
@@ -212,7 +227,10 @@ async function sendMessage(
     };
   });
   await publishBotDispatch(services, workspaceId, result);
-  return { message: messageDto(result.message), runId: result.run?.id ?? null };
+  return {
+    message: messageDto({ ...result.message, cloudTurnStatus: result.cloudTurn ? "queued" : null }),
+    runId: result.run?.id ?? null,
+  };
 }
 
 export function sendBotMessage(
@@ -248,4 +266,27 @@ export function dispatchBotMessage(
     },
     input,
   );
+}
+
+export async function stopBotMessage(
+  { db, cloud, realtime }: BotServices,
+  userId: string,
+  { botId, messageId }: RpcInput["messages"]["stop"],
+) {
+  const bot = await ownedBot(db, userId, botId);
+  const [stopped] = await db
+    .update(cloudTurns)
+    .set({ status: "cancelled" })
+    .where(
+      and(
+        eq(cloudTurns.id, messageId),
+        eq(cloudTurns.botId, bot.id),
+        inArray(cloudTurns.status, ["queued", "running"]),
+      ),
+    )
+    .returning({ id: cloudTurns.id });
+  if (stopped) {
+    await realtime.changed(bot.workspaceId);
+    await cloud?.stop(stopped.id, bot.id);
+  }
 }

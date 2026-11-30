@@ -5,7 +5,7 @@ export const defaultRedisUrl = "redis://127.0.0.1:6379";
 const busChannel = "kipivo:invalidate";
 const runnerChannel = "kipivo:runner:signal";
 const cloudChannel = "kipivo:cloud:steer";
-type CloudSteering = { database: string; botId: string; turnId: string };
+type CloudSteering = { database: string; botId: string; turnId: string; action?: "stop" };
 export type RunnerSignal =
   | { type: "wake" | "revoke"; runnerId: string }
   | { type: "cleanup"; runnerId: string; runId: string }
@@ -41,9 +41,10 @@ export class Realtime {
           return;
         }
         if (channel === cloudChannel) {
-          const [database, botId, turnId] = message.split("\n");
-          if (database && botId && turnId)
-            for (const listener of this.cloudListeners) listener({ database, botId, turnId });
+          const [database, botId, turnId, action] = message.split("\n");
+          if (database && botId && turnId && (action === undefined || action === "stop"))
+            for (const listener of this.cloudListeners)
+              listener({ database, botId, turnId, action });
           return;
         }
         const [type, runnerId, subjectId] = message.split(" ");
@@ -93,8 +94,11 @@ export class Realtime {
     return () => this.cloudListeners.delete(listener);
   }
 
-  async signalCloudSteering({ database, botId, turnId }: CloudSteering) {
-    await this.redis.publish(cloudChannel, `${database}\n${botId}\n${turnId}`);
+  async signalCloudSteering({ database, botId, turnId, action }: CloudSteering) {
+    await this.redis.publish(
+      cloudChannel,
+      [database, botId, turnId, ...(action ? [action] : [])].join("\n"),
+    );
   }
 
   async signalRunner(signal: RunnerSignal) {

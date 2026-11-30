@@ -2,7 +2,7 @@ import { keys, useRealtime } from "@kipivo/client/react";
 import { Button, Notice } from "@kipivo/ui";
 import type { RunStatus } from "@kipivo/protocol";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { useEffect, useId, useRef } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { AgentTimeline } from "../timeline/agent-timeline";
 import { ApprovalCard } from "./bot-approval-card";
 import { DiffReviewPane } from "../review/diff-review-pane";
@@ -25,7 +25,14 @@ export function RunCard({
 }) {
   const { client } = useConsole();
   const { t } = useMessages();
-  const detail = useQuery({ ...client.queries.run(workspaceId, run.id), enabled: !liveStatus });
+  const detail = useQuery(client.queries.run(workspaceId, run.id));
+  const previousLiveStatus = useRef(liveStatus);
+  const { refetch } = detail;
+  useEffect(() => {
+    // Terminal runs disappear from the activity list. Refresh the detail that replaces it.
+    if (previousLiveStatus.current && !liveStatus) void refetch();
+    previousLiveStatus.current = liveStatus;
+  }, [liveStatus, refetch]);
   const status = liveStatus ?? detail.data?.status;
   return (
     <Button
@@ -38,6 +45,13 @@ export function RunCard({
           {t("bot.runDetails")}
         </span>
         <span className="block wrap-anywhere">{run.title}</span>
+        {detail.data && (
+          <span className="block text-xs wrap-anywhere text-muted-foreground">
+            {[detail.data.subagentLabel, detail.data.executor, detail.data.model]
+              .filter(Boolean)
+              .join(" · ")}
+          </span>
+        )}
       </span>
       {status && <RunBadge status={status} />}
     </Button>
@@ -59,14 +73,19 @@ export function RunInspector({
   const { client, onForeground } = useConsole();
   const { t } = useMessages();
   const cache = useQueryClient();
-  const run = useQuery(client.queries.run(workspaceId, selection.id));
-  const events = useQuery(client.queries.events(workspaceId, selection.id));
-  const artifacts = useQuery(client.queries.artifacts(workspaceId, selection.id));
+  const [runId, setRunId] = useState(selection.id);
+  const run = useQuery(client.queries.run(workspaceId, runId));
+  const events = useQuery(client.queries.events(workspaceId, runId));
+  const artifacts = useQuery(client.queries.artifacts(workspaceId, runId));
+  const reviewComments = useQuery({
+    ...client.queries.reviewComments(workspaceId, runId),
+    enabled: run.data?.status === "rejected",
+  });
   const approvals = useQuery(client.queries.botApprovals(workspaceId, selection.botId));
   const dialogRef = useRef<HTMLDialogElement>(null);
   const closeRef = useRef<HTMLButtonElement>(null);
   const titleId = useId();
-  useRealtime(client, { workspaceId, runIds: [selection.id], onForeground });
+  useRealtime(client, { workspaceId, runIds: [runId], onForeground });
 
   useEffect(() => {
     const dialog = dialogRef.current;
@@ -94,8 +113,11 @@ export function RunInspector({
   }
 
   const refresh = () => void cache.invalidateQueries({ queryKey: keys.workspace(workspaceId) });
-  const relatedApprovals = approvals.data?.filter((item) => item.runId === selection.id) ?? [];
+  const relatedApprovals = approvals.data?.filter((item) => item.runId === runId) ?? [];
   const pendingApprovals = relatedApprovals.filter((item) => item.status === "pending");
+  const mergeApproval = pendingApprovals.find(
+    (item) => item.kind === "merge_diff" && item.payload.headSha === run.data?.headSha,
+  );
   const latestApproval = relatedApprovals.at(0);
   const visibleApprovals = pendingApprovals.length
     ? pendingApprovals
@@ -131,14 +153,21 @@ export function RunInspector({
         </Button>
       </header>
       <div className="grid min-h-0 flex-1 content-start gap-3 overflow-y-auto overscroll-contain p-3 sm:p-4">
-        {run.isError || events.isError || artifacts.isError ? (
+        {run.isError || events.isError || artifacts.isError || reviewComments.isError ? (
           <Notice retry={refresh} retryLabel={t("common.tryAgain")}>
             {t("bot.loadRunFailed")}
           </Notice>
         ) : (
           <>
             {visibleApprovals.map((approval) => (
-              <ApprovalCard key={approval.id} approval={approval} />
+              <ApprovalCard
+                key={approval.id}
+                approval={approval}
+                hideReject={
+                  approval.id === mergeApproval?.id &&
+                  !!artifacts.data?.some(({ kind }) => kind === "diff")
+                }
+              />
             ))}
             <AgentTimeline
               run={run.data}
@@ -152,6 +181,26 @@ export function RunInspector({
               run={run.data}
               artifacts={artifacts.data}
               files={client.files}
+              reviewComments={reviewComments.data}
+              onReject={
+                mergeApproval
+                  ? async ({ feedback, inlineComments }) => {
+                      await client.rpc.approvals.decide({
+                        approvalId: mergeApproval.id,
+                        decision: "reject",
+                        feedback,
+                        inlineComments,
+                      });
+                      refresh();
+                      dismiss();
+                    }
+                  : undefined
+              }
+              onResolveConflict={async (input) => {
+                const next = await client.rpc.runs.resolveConflict(input);
+                refresh();
+                setRunId(next.id);
+              }}
               onFollowUp={async (input) => {
                 await client.rpc.runs.followUp(input);
                 refresh();

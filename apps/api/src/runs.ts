@@ -1,11 +1,13 @@
 import { canTransition, isTerminal, type ErrorCode, type RunStatus } from "@kipivo/protocol";
 import { ORPCError } from "@orpc/server";
-import { and, eq, isNotNull } from "drizzle-orm";
+import { and, desc, eq, inArray, isNotNull } from "drizzle-orm";
 import { ownedRun, ownedTask } from "./access";
+import { recordSubagentResult } from "./bots/subagent-results";
 import { queueChannelApproval } from "./channels/outbox";
 import type { Db, Tx } from "./db";
 import { approvals, artifacts, messages, runs } from "./db/schema";
 import type { NotifyRun, PushRun } from "./push";
+import { requireMergeStrategy, writeRunFeedback, type InlineComments } from "./run-review";
 import { persistRoutineReport, routineReportNotice } from "./routines/routine-report";
 import { lockComputer } from "./sandbox/computers";
 import { closeRunTakeovers } from "./sandbox/takeover-records";
@@ -20,6 +22,7 @@ type Patch = Partial<
     | "headSha"
     | "mergedSha"
     | "deliveryMode"
+    | "mergeStrategy"
     | "checkpointSha"
     | "summary"
     | "errorCode"
@@ -71,6 +74,7 @@ export async function transitionRun(
       .returning();
     for (const approval of rejected) await queueChannelApproval(tx, approval);
   }
+  if (updated?.parentMessageId && isTerminal(to)) await recordSubagentResult(tx, updated);
   const routineReport =
     updated?.routineId && isTerminal(to) ? await persistRoutineReport(tx, updated) : undefined;
   if (
@@ -119,6 +123,9 @@ export async function insertRun(
     | "feedback"
     | "botId"
     | "messageId"
+    | "parentMessageId"
+    | "subagentLabel"
+    | "conflictResolution"
     | "dispatchSource"
     | "routineId"
     | "sandboxComputerId"
@@ -157,7 +164,8 @@ type RunAction =
       deliveryMode?: Run["deliveryMode"];
     }
   | { type: "followUp"; feedback: string }
-  | { type: "reject"; feedback: string }
+  | { type: "reject"; feedback?: string; inlineComments?: InlineComments }
+  | { type: "resolveConflict" }
   | { type: "retry" };
 
 export function actOnRun(db: Db, userId: string, runId: string, action: RunAction) {
@@ -172,6 +180,8 @@ export function actOnRun(db: Db, userId: string, runId: string, action: RunActio
       model: run.model,
       botId: run.botId,
       messageId: run.messageId,
+      parentMessageId: run.parentMessageId,
+      subagentLabel: run.subagentLabel,
       dispatchSource: run.dispatchSource,
       routineId: run.routineId,
       sandboxComputerId: run.sandboxComputerId,
@@ -181,6 +191,7 @@ export function actOnRun(db: Db, userId: string, runId: string, action: RunActio
       if (run.status !== "failed" && run.status !== "cancelled") conflict("invalid_run_transition");
       const next = await insertRun(tx, {
         ...base,
+        conflictResolution: run.conflictResolution,
         parentRunId: run.parentRunId,
         feedback: run.feedback,
       });
@@ -194,6 +205,50 @@ export function actOnRun(db: Db, userId: string, runId: string, action: RunActio
         preferredRunnerId: run.sandboxComputerId ? run.preferredRunnerId : run.runnerId,
         parentRunId: run.id,
         feedback: action.feedback,
+      });
+      if (next.botId) await addFollowupCard(tx, next, projectId);
+      return { run: next, workspaceId, projectId };
+    }
+    if (action.type === "resolveConflict") {
+      if (
+        run.status !== "awaiting_review" ||
+        run.errorCode !== "merge_conflict" ||
+        !run.runnerId ||
+        !run.headSha
+      )
+        conflict("invalid_run_transition");
+      const [previous] = await tx
+        .select()
+        .from(runs)
+        .where(
+          and(
+            eq(runs.parentRunId, run.id),
+            eq(runs.conflictResolution, true),
+            inArray(runs.status, [
+              "queued",
+              "dispatching",
+              "running",
+              "awaiting_review",
+              "merging",
+              "merged",
+              "completed",
+            ]),
+          ),
+        )
+        .orderBy(desc(runs.id))
+        .limit(1);
+      if (previous) return { run: previous, workspaceId, projectId };
+      const next = await insertRun(tx, {
+        ...base,
+        preferredRunnerId: run.sandboxComputerId ? run.preferredRunnerId : run.runnerId,
+        dispatchSource: run.botId ? "user" : run.dispatchSource,
+        conflictResolution: true,
+        parentRunId: run.id,
+        feedback: [
+          `Resolve the merge conflict for reviewed Run ${run.id} at commit ${run.headSha}.`,
+          "Start from the latest project default branch, reapply the reviewed changes, and reconcile them with newer changes.",
+          "Leave the resolved changes in this isolated worktree, rerun the configured repository checks, and submit for human review.",
+        ].join("\n"),
       });
       if (next.botId) await addFollowupCard(tx, next, projectId);
       return { run: next, workspaceId, projectId };
@@ -214,14 +269,43 @@ export function actOnRun(db: Db, userId: string, runId: string, action: RunActio
       conflict("invalid_run_transition");
     }
     if (action.type === "approve") await validateMerge(tx, run, action);
+    const mergeStrategy =
+      to === "merging" ? await requireMergeStrategy(tx, run, projectId) : undefined;
     const updated = await transitionRun(tx, run.id, run.status, to, {
       errorCode: null,
       dispatchDeadline: null,
       ...(keepBranch ? { deliveryMode: "keep_branch" as const } : {}),
+      ...(mergeStrategy ? { mergeStrategy } : {}),
     });
     if (!updated) conflict("invalid_run_transition");
+    if (action.type === "cancel" && to === "cancelled" && run.parentMessageId) {
+      const closed = await tx
+        .update(approvals)
+        .set({ status: "rejected", decidedAt: new Date(), decidedBy: userId })
+        .where(
+          and(
+            eq(approvals.runId, run.id),
+            eq(approvals.kind, "external_action"),
+            eq(approvals.status, "pending"),
+          ),
+        )
+        .returning();
+      for (const approval of closed) await queueChannelApproval(tx, approval);
+    }
     if (action.type === "reject") {
-      const next = await insertRun(tx, { ...base, parentRunId: run.id, feedback: action.feedback });
+      const feedback = await writeRunFeedback(
+        tx,
+        run.id,
+        userId,
+        action.feedback,
+        action.inlineComments,
+      );
+      const next = await insertRun(tx, {
+        ...base,
+        preferredRunnerId: run.sandboxComputerId ? run.preferredRunnerId : run.runnerId,
+        parentRunId: run.id,
+        feedback,
+      });
       return { run: next, workspaceId, projectId, parent: updated };
     }
     const routineReport = isTerminal(to)
@@ -263,10 +347,12 @@ export async function retryRejectedBotRun(tx: Tx, run: Run, projectId: string, f
     model: run.model,
     botId: run.botId,
     messageId: run.messageId,
+    parentMessageId: run.parentMessageId,
+    subagentLabel: run.subagentLabel,
     dispatchSource: run.dispatchSource,
     routineId: run.routineId,
     sandboxComputerId: run.sandboxComputerId,
-    preferredRunnerId: run.preferredRunnerId,
+    preferredRunnerId: run.sandboxComputerId ? run.preferredRunnerId : run.runnerId,
     parentRunId: run.id,
     feedback,
   });

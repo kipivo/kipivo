@@ -147,7 +147,9 @@ async function applyRunMessage(
       if (!diff || !stored.some(({ kind }) => kind === "checks")) return false;
       if (message.checkpoint_sha && message.checkpoint_sha !== message.head_sha) return false;
       const status =
-        !diff.truncated && diff.content.trim() === "" ? "completed" : "awaiting_review";
+        !run.conflictResolution && !diff.truncated && diff.content.trim() === ""
+          ? "completed"
+          : "awaiting_review";
       return transitionRun(
         tx,
         run.id,
@@ -243,7 +245,11 @@ export async function recordRunnerMessage(
     let terminal = !!updated && isTerminal(updated.status);
     let approval: Awaited<ReturnType<typeof openMergeApproval>>;
     if (changed && row.run.botId) {
-      if (message.type === "run.finished" && !(await isAlongsideRoutineRun(tx, row.run))) {
+      if (
+        message.type === "run.finished" &&
+        !row.run.parentMessageId &&
+        !(await isAlongsideRoutineRun(tx, row.run))
+      ) {
         const content = message.summary.replaceAll("\0", "").trim();
         if (content) {
           const reply = await addBotMessage(tx, {

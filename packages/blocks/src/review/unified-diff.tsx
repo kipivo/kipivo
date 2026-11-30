@@ -4,7 +4,7 @@ import { useEffect, useId, useMemo, useState, useSyncExternalStore } from "react
 import { CopyTextButton } from "../copy-text-button";
 import { useMessages } from "../shared";
 import { DiffFileTree } from "./diff-file-tree";
-import { SplitLines, UnifiedLines } from "./diff-lines";
+import { SplitLines, UnifiedLines, type LineSelection } from "./diff-lines";
 
 const pageSize = 500;
 const wideScreenQuery = "(min-width: 64rem)";
@@ -16,7 +16,15 @@ function subscribeToWidth(notify: () => void) {
   return () => media.removeEventListener("change", notify);
 }
 
-export function UnifiedDiff({ content }: { content: string }) {
+type SelectLine = (line: LineSelection, extend: boolean) => void;
+
+export function UnifiedDiff({
+  content,
+  onSelectLine,
+}: {
+  content: string;
+  onSelectLine?: SelectLine;
+}) {
   const { t } = useMessages();
   const files = useMemo(() => parseUnifiedDiff(content), [content]);
   const [selected, setSelected] = useState(0);
@@ -62,6 +70,7 @@ export function UnifiedDiff({ content }: { content: string }) {
           file={file}
           split={wide && preferSplit}
           expanded={expanded}
+          onSelectLine={onSelectLine}
           onToggle={() =>
             setCollapsedPaths((previous) => {
               const next = new Set(previous);
@@ -81,11 +90,13 @@ function DiffFile({
   split,
   expanded,
   onToggle,
+  onSelectLine,
 }: {
   file: UnifiedDiffFile;
   split: boolean;
   expanded: boolean;
   onToggle: () => void;
+  onSelectLine?: SelectLine;
 }) {
   const { t } = useMessages();
   const contentId = useId();
@@ -113,6 +124,7 @@ function DiffFile({
     () => highlightModule?.createDiffHighlighter(fileName),
     [highlightModule, fileName],
   );
+  const Lines = split ? SplitLines : UnifiedLines;
   return (
     <section aria-label={fileName} className="min-w-0">
       <div className="flex flex-wrap items-center justify-between gap-2 border-b border-line px-3 py-2">
@@ -138,11 +150,13 @@ function DiffFile({
         {expanded && (
           <>
             <ScrollArea key={current} label={t("review.diff")} className="max-h-[28rem]">
-              {split ? (
-                <SplitLines lines={visible} highlight={highlight} />
-              ) : (
-                <UnifiedLines lines={visible} highlight={highlight} />
-              )}
+              <Lines
+                lines={visible}
+                highlight={highlight}
+                oldPath={file.oldPath}
+                newPath={file.newPath}
+                onSelectLine={onSelectLine}
+              />
             </ScrollArea>
             {maxPage > 0 && (
               <nav
