@@ -41,6 +41,8 @@ Schedule a short maintenance window for the API. Pause the old `api` before runn
 - `KIPIVO_ALLOWED_EMAILS` (optional) comma-separated list of email addresses allowed to register, case-insensitive.
 - Optional `GITHUB_CLIENT_ID=<GitHub OAuth App client ID>`
   and `GITHUB_CLIENT_SECRET=<GitHub OAuth App client secret>` enable GitHub login when both are set.
+- Optional `TURNSTILE_SECRET_KEY` and `VITE_TURNSTILE_SITE_KEY` enable the human verification challenge on email sign-in and registration. The API exposes the public site key to the browser.
+- Optional `KIPIVO_METRICS_TOKEN` enables Bearer-authenticated Prometheus scraping through the private API service. Public Caddy responds with 404 for the metrics path.
 - Optional: `EXPO_ACCESS_TOKEN`, `KIPIVO_BOT_API_KEY`, `KIPIVO_BOT_BASE_URL`, `KIPIVO_BOT_MODEL`, `KIPIVO_BOT_INPUT_CENTS_PER_MILLION`, `KIPIVO_BOT_OUTPUT_CENTS_PER_MILLION`
 
 ### `web`

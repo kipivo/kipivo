@@ -1,6 +1,7 @@
 import { ORPCError } from "@orpc/server";
 import { and, asc, eq, isNull } from "drizzle-orm";
 import { ownedProject, ownedRunner, requireWorkspaceAccess } from "../access";
+import { pathRuleRoutes } from "../bots/path-rules";
 import type { BotServices } from "../bots/bots";
 import type { Tx } from "../db";
 import { bindings, bots, projects, runners, runnerTokens } from "../db/schema";
@@ -18,12 +19,11 @@ async function validateReviewer(tx: Tx, workspaceId: string, botId?: string | nu
   if (!reviewer) throw new ORPCError("NOT_FOUND");
 }
 
-export function inventoryRoutes(
-  { impl, protectedApi }: Implementers,
-  { db, realtime, gateway }: BotServices,
-) {
+export function inventoryRoutes({ impl, protectedApi }: Implementers, services: BotServices) {
+  const { db, realtime, gateway } = services;
   return {
     projects: {
+      ...pathRuleRoutes(protectedApi, services),
       list: protectedApi.projects.list.handler(async ({ context, input }) => {
         await requireWorkspaceAccess(db, context.userId, input.workspaceId);
         return db

@@ -85,7 +85,9 @@ export function mountRoutes(
   origin: string,
 ) {
   const { db } = options;
-  const { auth, channels, computers, rpc, takeover, limiter, webhooks } = services;
+  const { auth, channels, computers, rpc, takeover, limiter, webhooks, metrics, gateway } =
+    services;
+  metrics.mount(app, db, gateway);
   const readiness = (checkSchema: boolean) =>
     dependenciesReady(
       async () => {
@@ -99,6 +101,10 @@ export function mountRoutes(
           await db.execute(sql`SELECT id FROM notifications LIMIT 0`);
           await db.execute(sql`SELECT workspace_id, role FROM workspace_members LIMIT 0`);
           await db.execute(sql`SELECT token_hash FROM workspace_invitations LIMIT 0`);
+          await db.execute(sql`SELECT credential_id FROM passkeys LIMIT 0`);
+          await db.execute(sql`SELECT user_id FROM two_factors LIMIT 0`);
+          await db.execute(sql`SELECT project_id FROM project_path_rules LIMIT 0`);
+          await db.execute(sql`SELECT changed_files FROM runs LIMIT 0`);
         } else await db.execute(sql`SELECT 1`);
       },
       async () => {
@@ -170,7 +176,13 @@ export function mountRoutes(
     if (session) {
       const retry = await limiter.check("rpc", session.user.id);
       if (retry) return limitResponse(retry);
-      if (operation === "account/changePassword" || operation === "account/delete") {
+      if (
+        operation === "account/changePassword" ||
+        operation === "account/delete" ||
+        operation === "account/disableTwoFactor" ||
+        operation === "account/finishPasskeyProof" ||
+        operation === "account/preparePasskeyManagement"
+      ) {
         const authRetry = await limiter.check(
           "auth",
           c.req.header("x-kipivo-client-ip") ?? "unknown",
@@ -190,8 +202,12 @@ export function mountRoutes(
   app.get("/sse", async (c) => {
     const userId = await authenticateUser(auth, c.req.raw.headers);
     const topics = await authorizedTopics(db, userId, new URL(c.req.url));
-    return sseStream(realtime, topics, c.req.raw.signal, (topic) =>
-      authorizeTopic(db, userId, topic),
+    return sseStream(
+      realtime,
+      topics,
+      c.req.raw.signal,
+      (topic) => authorizeTopic(db, userId, topic),
+      metrics.openSse(),
     );
   });
 }

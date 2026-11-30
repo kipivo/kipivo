@@ -11,6 +11,7 @@ import {
 import { sql } from "drizzle-orm";
 import {
   boolean,
+  check,
   index,
   jsonb,
   pgEnum,
@@ -24,7 +25,7 @@ import type { z } from "zod";
 import { user } from "./auth";
 import { bots } from "./bots";
 import { id, time } from "./columns";
-import { runners, workspaces } from "./inventory";
+import { projects, runners, workspaces } from "./inventory";
 import { runs } from "./runs";
 
 export const approvalKind = pgEnum("approval_kind", approvalKindSchema.enum);
@@ -96,5 +97,23 @@ export const approvalRules = pgTable(
       table.targetKey,
       table.effect,
     ),
+  ],
+);
+
+export const projectPathRules = pgTable(
+  "project_path_rules",
+  {
+    id: id(),
+    projectId: uuid("project_id")
+      .notNull()
+      .references(() => projects.id, { onDelete: "cascade" }),
+    globPattern: text("glob_pattern").notNull(),
+    minApproverRole: text("min_approver_role").$type<"maintainer" | "owner">().notNull(),
+    requireManualAsk: boolean("require_manual_ask").notNull().default(true),
+    createdAt: time("created_at").notNull().defaultNow(),
+  },
+  (row) => [
+    uniqueIndex("project_path_rules_project_glob_idx").on(row.projectId, row.globPattern),
+    check("project_path_rules_role_check", sql`${row.minApproverRole} in ('maintainer', 'owner')`),
   ],
 );

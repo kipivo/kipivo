@@ -1,6 +1,6 @@
 import type { RateLimiter } from "../control-plane/rate-limit";
 import type { EmailAdapter } from "./email";
-import { limitSessions } from "./sessions";
+import { limitSessions, revokeOtherSessions } from "./sessions";
 import { expo } from "@better-auth/expo";
 import { betterAuth } from "better-auth";
 import { drizzleAdapter } from "better-auth/adapters/drizzle";
@@ -18,6 +18,9 @@ import { personalWorkspace } from "../access";
 import type { Db } from "../db";
 import * as coreSchema from "../db/schema/auth";
 import * as oauthSchema from "../db/schema/oauth";
+import { factorChallengeStatus, passkeyPlugin, twoFactorPlugin } from "./factors";
+import { guardPasskeyManagement } from "./step-up";
+import { checkTurnstile, type TurnstileOptions } from "./turnstile";
 import { mcpOAuth } from "./mcp-oauth";
 import { nativeExchange } from "./desktop-auth";
 import { audit, log, safeError } from "../observability";
@@ -35,6 +38,7 @@ export interface AuthOptions {
   devLogin?: boolean;
   maxSessions?: number;
   email?: EmailAdapter;
+  turnstile?: TurnstileOptions;
 }
 
 export function createAuth(
@@ -60,6 +64,7 @@ export function createAuth(
       allowSignup,
       devLogin,
       passwordReset: !!email,
+      turnstileSiteKey: options.turnstile?.siteKey,
     });
   });
   const requestSchemaFields = { runner_name: label };
@@ -177,6 +182,9 @@ export function createAuth(
     disabledPaths: [
       // List through account.listSessions, which never returns bearer credentials.
       "/list-sessions",
+      "/two-factor/disable",
+      "/two-factor/get-totp-uri",
+      "/two-factor/generate-backup-codes",
       ...(!email ? ["/request-password-reset", "/reset-password", "/reset-password/:token"] : []),
     ],
     emailAndPassword: {
@@ -231,12 +239,43 @@ export function createAuth(
     plugins: [
       expo(),
       bearer(),
+      passkeyPlugin(options.baseUrl),
+      twoFactorPlugin(),
       device,
       oauth.provider,
       {
         id: "kipivo",
         hooks: {
+          after: [
+            {
+              matcher: ({ path }) => path === "/two-factor/verify-totp",
+              handler: createAuthMiddleware(async (ctx) => {
+                const current = ctx.context.session;
+                const established = ctx.context.newSession;
+                if (
+                  current?.user.id === established?.user.id &&
+                  established?.user.twoFactorEnabled &&
+                  !current?.user.twoFactorEnabled
+                )
+                  await revokeOtherSessions(db, established.user.id, established.session.id);
+              }),
+            },
+          ],
           before: [
+            {
+              matcher: ({ path }) =>
+                path === "/passkey/verify-registration" || path === "/passkey/delete-passkey",
+              handler: guardPasskeyManagement(db),
+            },
+            ...(options.turnstile
+              ? [
+                  {
+                    matcher: ({ path }: { path?: string }) =>
+                      path === "/sign-up/email" || path === "/sign-in/email",
+                    handler: checkTurnstile(options.turnstile, options.baseUrl),
+                  },
+                ]
+              : []),
             {
               matcher: (context) => context.path === "/sign-up/email",
               handler: createAuthMiddleware(async (ctx) => {
@@ -276,6 +315,7 @@ export function createAuth(
           ],
         },
         endpoints: {
+          factorChallengeStatus,
           ...oauth.endpoints,
           deviceRunnerToken,
           devLogin: devLoginEndpoint,

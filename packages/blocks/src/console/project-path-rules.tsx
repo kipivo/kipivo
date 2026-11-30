@@ -1,0 +1,94 @@
+import { keys } from "@kipivo/client/react";
+import { Button, Input, Notice } from "@kipivo/ui";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useMessages } from "../shared";
+import { useConsole } from "./context";
+import { control } from "./settings-field";
+
+export function ProjectPathRules({
+  workspaceId,
+  projectId,
+}: {
+  workspaceId: string;
+  projectId: string;
+}) {
+  const { client } = useConsole();
+  const cache = useQueryClient();
+  const { t } = useMessages();
+  const key = [...keys.workspace(workspaceId), "path-rules", projectId];
+  const workspaces = useQuery(client.queries.workspaces());
+  const canEdit = workspaces.data?.find(({ id }) => id === workspaceId)?.role === "owner";
+  const list = useQuery({
+    queryKey: key,
+    queryFn: ({ signal }) => client.rpc.projects.listPathRules({ projectId }, { signal }),
+  });
+  const save = useMutation({
+    mutationFn: (data: FormData) =>
+      client.rpc.projects.savePathRule({
+        projectId,
+        globPattern: String(data.get("glob") ?? "").trim(),
+        minApproverRole: data.get("role") === "owner" ? "owner" : "maintainer",
+        requireManualAsk: data.has("manual"),
+      }),
+    onSuccess: () => cache.invalidateQueries({ queryKey: key }),
+  });
+  const remove = useMutation({
+    mutationFn: (ruleId: string) => client.rpc.projects.removePathRule({ projectId, ruleId }),
+    onSuccess: () => cache.invalidateQueries({ queryKey: key }),
+  });
+  if (!canEdit && !list.data?.length) return null;
+  const label = (role: "owner" | "maintainer") =>
+    t(role === "owner" ? "team.roleOwner" : "team.roleMaintainer");
+  return (
+    <section className="grid gap-3 rounded-panel border border-line p-4">
+      <h2 className="font-semibold">{t("project.pathRules")}</h2>
+      {list.data?.map((rule) => (
+        <div
+          key={rule.id}
+          className="flex flex-wrap items-center gap-3 border-b border-line pb-2 text-sm"
+        >
+          <code className="wrap-anywhere">{rule.globPattern}</code>
+          <span className="text-muted-foreground">{label(rule.minApproverRole)}</span>
+          {rule.requireManualAsk && (
+            <span className="text-muted-foreground">{t("project.pathManual")}</span>
+          )}
+          {canEdit && (
+            <Button size="sm" disabled={remove.isPending} onClick={() => remove.mutate(rule.id)}>
+              {t("project.pathRemove")}
+            </Button>
+          )}
+        </div>
+      ))}
+      {canEdit && (
+        <form
+          className="grid gap-2"
+          onSubmit={(event) => {
+            event.preventDefault();
+            const form = event.currentTarget;
+            save.mutate(new FormData(form), { onSuccess: () => form.reset() });
+          }}
+        >
+          <label className="grid gap-1 text-sm">
+            {t("project.pathGlob")}
+            <Input name="glob" placeholder="infra/**" required maxLength={200} />
+          </label>
+          <label className="grid gap-1 text-sm">
+            {t("project.pathRole")}
+            <select name="role" className={control} defaultValue="owner">
+              <option value="maintainer">{label("maintainer")}</option>
+              <option value="owner">{label("owner")}</option>
+            </select>
+          </label>
+          <label className="flex gap-2 text-sm">
+            <input type="checkbox" name="manual" defaultChecked />
+            {t("project.pathManual")}
+          </label>
+          <Button type="submit" disabled={save.isPending} className="justify-self-start">
+            {t("project.pathSave")}
+          </Button>
+        </form>
+      )}
+      {(list.isError || save.isError || remove.isError) && <Notice>{t("settings.failed")}</Notice>}
+    </section>
+  );
+}

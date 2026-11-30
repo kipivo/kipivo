@@ -1,3 +1,9 @@
+import {
+  AccountFactors,
+  PasswordFactorFields,
+  readFactor,
+  usePasskeyProof,
+} from "./account-factors";
 import type { RpcInput } from "@kipivo/protocol";
 import { Button, Dialog, Input, Notice } from "@kipivo/ui";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -8,10 +14,11 @@ import { useConsole } from "./context";
 
 const queries = ["account-security"] as const;
 
-export function AccountSecurity() {
+export function AccountSecurity({ workspaceId }: { workspaceId: string }) {
   const { client } = useConsole();
   const { t, locale } = useMessages();
   const host = useHost();
+  const verifyPasskey = usePasskeyProof();
   const cache = useQueryClient();
   const [confirming, setConfirming] = useState(false);
   const cancelButton = useRef<HTMLButtonElement>(null);
@@ -38,7 +45,14 @@ export function AccountSecurity() {
     onSuccess: refresh,
   });
   const remove = useMutation({
-    mutationFn: (password?: string) => client.rpc.account.delete({ confirm: "DELETE", password }),
+    mutationFn: async (input: {
+      password?: string;
+      proof?: RpcInput["account"]["delete"]["proof"];
+      passkey?: boolean;
+    }) => {
+      const proof = input.passkey ? await verifyPasskey("delete") : input.proof;
+      return client.rpc.account.delete({ confirm: "DELETE", password: input.password, proof });
+    },
     onSuccess: () => (host.accountDeleted ?? host.signOut)?.(),
   });
   const date = new Intl.DateTimeFormat(locale, { dateStyle: "medium", timeStyle: "short" });
@@ -60,7 +74,8 @@ export function AccountSecurity() {
     const data = new FormData(event.currentTarget);
     if (data.get("confirm") !== "DELETE") return;
     const password = data.get("password");
-    remove.mutate(typeof password === "string" ? password : undefined);
+    if (account.data?.twoFactorEnabled) remove.mutate({ proof: readFactor(data) });
+    else remove.mutate({ password: typeof password === "string" ? password : undefined });
   }
   return (
     <section className="grid gap-4 rounded-panel border p-4">
@@ -140,6 +155,9 @@ export function AccountSecurity() {
       {(account.isError || sessions.isError || change.isError || revoke.isError) && (
         <Notice>{t("account.failed")}</Notice>
       )}
+      {account.data && (
+        <AccountFactors account={account.data} workspaceId={workspaceId} refresh={refresh} />
+      )}
       <Button
         ref={deleteButton}
         className="justify-self-start text-danger"
@@ -162,7 +180,8 @@ export function AccountSecurity() {
         initialFocus={cancelButton}
       >
         <form method="post" className="grid gap-3" onSubmit={removeAccount}>
-          {account.data?.hasPassword && (
+          {account.data?.twoFactorEnabled && account.data.hasPassword && <PasswordFactorFields />}
+          {!account.data?.twoFactorEnabled && account.data?.hasPassword && (
             <label className="grid gap-1 text-sm">
               {t("account.currentPassword")}
               <Input
@@ -197,9 +216,25 @@ export function AccountSecurity() {
             >
               {t("account.cancel")}
             </Button>
-            <Button type="submit" disabled={remove.isPending} className="text-danger">
-              {t("account.delete")}
-            </Button>
+            {account.data?.twoFactorEnabled &&
+              host.webAuth &&
+              typeof PublicKeyCredential !== "undefined" && (
+                <Button
+                  disabled={remove.isPending}
+                  onClick={(event) => {
+                    const confirm = event.currentTarget.form?.elements.namedItem("confirm");
+                    if (confirm instanceof HTMLInputElement && confirm.reportValidity())
+                      remove.mutate({ passkey: true });
+                  }}
+                >
+                  {t("auth.passkeyVerify")}
+                </Button>
+              )}
+            {(!account.data?.twoFactorEnabled || account.data.hasPassword) && (
+              <Button type="submit" disabled={remove.isPending} className="text-danger">
+                {t("account.delete")}
+              </Button>
+            )}
           </div>
         </form>
       </Dialog>

@@ -9,6 +9,8 @@ export interface HostCapabilities {
   openExternal?: (url: string) => void | Promise<void>;
   notify?: (message: string) => void | Promise<void>;
   signIn?: () => void | Promise<void>;
+  webAuth?: (path: string, body?: object, headers?: Record<string, string>) => Promise<unknown>;
+  openBrowserSecurity?: (workspaceId: string) => Promise<void>;
   signOut?: () => void | Promise<void>;
   accountDeleted?: () => void | Promise<void>;
   revealLocalPath?: (path: string) => void | Promise<void>;

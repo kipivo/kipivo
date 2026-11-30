@@ -104,7 +104,13 @@ async fn child_diff_includes_parent_edits_and_squash_is_idempotent() -> Result<(
     let parent = fixture.checkout(PARENT).await?;
     let base = parent.default_head().await?;
     parent.add(&base, None).await?;
-    assert!(parent.diff(&base, 2 * 1024 * 1024).await?.stdout.is_empty());
+    assert!(
+        parent
+            .diff(&base, &base, 2 * 1024 * 1024)
+            .await?
+            .stdout
+            .is_empty()
+    );
     fs::write(parent.worktree.join("file.txt"), "parent\n")?;
     fs::write(
         parent.worktree.join(".kipivo.toml"),
@@ -124,7 +130,12 @@ async fn child_diff_includes_parent_edits_and_squash_is_idempotent() -> Result<(
     );
     fs::write(child.worktree.join("follow-up.txt"), "feedback\n")?;
     let head = child.snapshot("child edits").await?;
-    let diff = String::from_utf8(child.diff(&head, 2 * 1024 * 1024).await?.stdout)?;
+    let diff = String::from_utf8(
+        child
+            .diff(&child.diff_base(&head).await?, &head, 2 * 1024 * 1024)
+            .await?
+            .stdout,
+    )?;
     assert!(diff.contains("+parent\n") && diff.contains("+feedback\n"));
     assert_eq!(
         child

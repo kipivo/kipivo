@@ -106,6 +106,12 @@ const rpc = oc.errors({
 const empty = z.object({});
 const workspaceId = z.object({ workspaceId: id });
 const projectId = z.object({ projectId: id });
+const pathRuleInput = projectId.extend({
+  globPattern: z.string().trim().min(1).max(200),
+  minApproverRole: z.enum(["maintainer", "owner"]),
+  requireManualAsk: z.boolean(),
+});
+const projectPathRule = pathRuleInput.extend({ id, createdAt: z.iso.datetime() });
 const taskId = z.object({ taskId: id });
 const runId = z.object({ runId: id });
 const botId = z.strictObject({ botId: id });
@@ -193,9 +199,23 @@ const artifact = z.object({
 });
 
 const currentPassword = z.string().min(1).max(128);
+const passkeyProofAction = z.enum(["delete", "disable_2fa", "enroll_passkey", "remove_passkey"]);
+const passkeyToken = z.string().regex(/^[a-z0-9_-]{43}$/i);
+const passwordFactor = z.strictObject({
+  kind: z.enum(["totp", "recovery"]),
+  password: currentPassword,
+  code: z.string().trim().min(6).max(32),
+});
+const passkeyProof = z.union([
+  z.strictObject({ kind: z.literal("passkey"), token: passkeyToken }),
+  passwordFactor,
+]);
+
 export const contract = {
   account: {
-    security: rpc.input(empty).output(z.object({ hasPassword: z.boolean() })),
+    security: rpc
+      .input(empty)
+      .output(z.object({ hasPassword: z.boolean(), twoFactorEnabled: z.boolean().optional() })),
     listSessions: rpc.input(empty).output(
       z.array(
         z.object({
@@ -219,8 +239,41 @@ export const contract = {
         }),
       )
       .output(empty),
+    startPasskeyProof: rpc.input(z.strictObject({ action: passkeyProofAction })).output(
+      z.strictObject({
+        challenge: passkeyToken,
+        rpId: z.string(),
+        timeout: z.number(),
+        userVerification: z.literal("required"),
+        allowCredentials: z.array(z.object({ id: z.string(), type: z.literal("public-key") })),
+      }),
+    ),
+    finishPasskeyProof: rpc
+      .input(
+        z.strictObject({
+          action: passkeyProofAction,
+          challenge: passkeyToken,
+          response: z.object({ id: z.string().max(2048) }).passthrough(),
+        }),
+      )
+      .output(z.strictObject({ token: passkeyToken })),
+    preparePasskeyManagement: rpc
+      .input(
+        z.strictObject({
+          action: z.enum(["enroll_passkey", "remove_passkey"]),
+          proof: passwordFactor.extend({ password: currentPassword.optional() }),
+        }),
+      )
+      .output(z.strictObject({ token: passkeyToken })),
+    disableTwoFactor: rpc.input(z.strictObject({ proof: passkeyProof })).output(empty),
     delete: rpc
-      .input(z.strictObject({ confirm: z.literal("DELETE"), password: currentPassword.optional() }))
+      .input(
+        z.strictObject({
+          confirm: z.literal("DELETE"),
+          password: currentPassword.optional(),
+          proof: passkeyProof.optional(),
+        }),
+      )
       .output(empty),
   },
   files: {
@@ -350,6 +403,7 @@ export const contract = {
         approvalId.extend({
           decision: z.enum(["approve", "reject"]),
           addAllow: z.boolean().optional(),
+          addBlock: z.boolean().optional(),
           note: runInputText.optional(),
           answers: approvalAnswers.optional(),
           confirmTruncated: z.boolean().optional(),
@@ -482,6 +536,9 @@ export const contract = {
     revoke: rpc.input(z.object({ runnerId: id })).output(empty),
   },
   projects: {
+    listPathRules: rpc.input(projectId).output(z.array(projectPathRule)),
+    savePathRule: rpc.input(pathRuleInput).output(projectPathRule),
+    removePathRule: rpc.input(projectId.extend({ ruleId: id })).output(empty),
     list: rpc.input(workspaceId).output(z.array(project)),
     create: rpc
       .input(

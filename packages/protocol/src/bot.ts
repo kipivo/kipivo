@@ -148,6 +148,7 @@ export const approvalPayload = z.strictObject({
   headSha: sha.optional(),
   description: z.string().max(32_000).optional(),
   requiresTruncationConfirmation: z.boolean().optional(),
+  minApproverRole: z.enum(["maintainer", "owner"]).optional(),
   takeoverReason: takeoverReason.optional(),
   computerId: id.optional(),
   context: approvalContext.optional(),

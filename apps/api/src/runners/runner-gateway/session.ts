@@ -6,6 +6,7 @@ import {
 } from "@kipivo/protocol";
 import type { ServerWebSocket } from "bun";
 import { and, eq, inArray, sql } from "drizzle-orm";
+import type { AssessApproval } from "../../bots/auto-approver";
 import type { Db } from "../../db";
 import { runners, runs } from "../../db/schema";
 import type { NotifyApproval, NotifyRun } from "../../push";
@@ -39,6 +40,7 @@ export interface SessionServices {
   notify: NotifyRun;
   notifyApproval: NotifyApproval;
   notifyRoutineReport?: NotifyRoutineReport;
+  assessApproval?: AssessApproval;
   reviewRun?: (runId: string) => void;
   flushChannels: () => void;
   sendCleanup: (socket: Socket, runId: string) => Promise<void>;
@@ -57,6 +59,7 @@ export async function receiveRunnerMessage(
     notifyApproval,
     notifyRoutineReport,
     reviewRun,
+    assessApproval,
     flushChannels,
     sendCleanup,
     receiveSignal,
@@ -156,6 +159,7 @@ export async function receiveRunnerMessage(
     notify,
     notifyRoutineReport,
     reviewRun,
+    assessApproval,
   );
   if (!recorded.active) return socket.close(1008, "runner is revoked");
   if (recorded.reply) send(socket, recorded.reply);

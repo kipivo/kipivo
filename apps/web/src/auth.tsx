@@ -16,12 +16,12 @@ export class AuthRequestError extends Error {
   }
 }
 
-export async function authRequest(path: string, body?: object) {
+export async function authRequest(path: string, body?: object, headers?: Record<string, string>) {
   const result = await fetch(`/api/auth/${path}`, {
     credentials: "same-origin",
     ...(body && {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
+      headers: { "Content-Type": "application/json", ...headers },
       body: JSON.stringify(body),
     }),
   });
@@ -92,6 +92,7 @@ export function createBrowserHost(baseUrl: string): ConsoleHost {
       auth: { kind: "cookie" },
     },
     capabilities: {
+      webAuth: authRequest,
       copyText: (text) => navigator.clipboard.writeText(text),
       signOut: async () => {
         await authRequest("sign-out", {});

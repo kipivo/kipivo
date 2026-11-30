@@ -1,6 +1,7 @@
 import { canTransition, isTerminal, type ErrorCode, type RunStatus } from "@kipivo/protocol";
 import { ORPCError } from "@orpc/server";
 import { and, desc, eq, inArray, isNotNull, sql } from "drizzle-orm";
+import { requireMergeApproval } from "./bots/path-rules";
 import { ownedRun, ownedTask } from "./access";
 import { requireRunFlow } from "./runners/run-inputs";
 import { recordSubagentResult } from "./bots/subagent-results";
@@ -21,6 +22,7 @@ type Patch = Partial<
     | "branch"
     | "baseSha"
     | "headSha"
+    | "changedFiles"
     | "mergedSha"
     | "deliveryMode"
     | "mergeStrategy"
@@ -297,7 +299,10 @@ export function actOnRun(db: Db, userId: string, runId: string, action: RunActio
     if (run.botId && (action.type === "approve" || action.type === "reject")) {
       conflict("invalid_run_transition");
     }
-    if (action.type === "approve") await validateMerge(tx, run, action);
+    if (action.type === "approve") {
+      await requireMergeApproval(tx, { run, projectId, workspaceId }, userId);
+      await validateMerge(tx, run, action);
+    }
     const mergeStrategy =
       to === "merging" ? await requireMergeStrategy(tx, run, projectId) : undefined;
     const updated = await transitionRun(tx, run.id, run.status, to, {
@@ -396,6 +401,7 @@ export function runDto(run: Run) {
     dispatchSource: _dispatchSource,
     ackedSeq: _ackedSeq,
     dispatchDeadline: _dispatchDeadline,
+    changedFiles: _changedFiles,
     createdAt,
     startedAt,
     finishedAt,

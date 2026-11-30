@@ -16,12 +16,15 @@
     "@kipivo/i18n": "workspace:*",
     "@kipivo/protocol": "workspace:*",
     "@kipivo/ui": "workspace:*",
+    "@simplewebauthn/browser": "13.3.0",
     "@tanstack/react-query": "catalog:",
+    "qrcode": "1.5.4",
     "react-markdown": "catalog:",
     "remark-gfm": "catalog:",
     "zod": "catalog:"
   },
   "devDependencies": {
+    "@types/qrcode": "1.5.6",
     "@types/react": "19.3.3",
     "react": "catalog:",
     "react-dom": "catalog:",

@@ -1,3 +1,4 @@
+import type { RpcInput } from "@kipivo/protocol";
 import { ORPCError } from "@orpc/server";
 import { and, eq, or, sql } from "drizzle-orm";
 import type { Db } from "../db";
@@ -6,6 +7,7 @@ import { audit } from "../observability";
 import type { StorageAdapter } from "../storage/adapter";
 import { requireOwnershipTransfer } from "../access";
 import { deleteWorkspaceData, finishWorkspaceDeletion } from "../workspaces/purge";
+import { consumePasskeyProof, verifyPasswordFactor } from "./step-up";
 import type { Auth } from "./auth";
 
 export async function hasPassword(db: Db, userId: string) {
@@ -19,14 +21,17 @@ export async function hasPassword(db: Db, userId: string) {
 export async function deleteAccount(
   db: Db,
   auth: Auth,
-  userId: string,
-  password: string | undefined,
+  actor: { userId: string; sessionId: string; headers: Headers },
+  { password, proof }: RpcInput["account"]["delete"],
   revoke: (id: string) => Promise<unknown>,
   storage?: StorageAdapter,
 ) {
+  const { userId } = actor;
+  const passwordHash =
+    proof && proof.kind !== "passkey" && (await verifyPasswordFactor(db, auth, actor, proof));
   const runnerIds = await db.transaction(async (tx) => {
     const [owner] = await tx
-      .select({ id: schema.user.id })
+      .select({ id: schema.user.id, twoFactorEnabled: schema.user.twoFactorEnabled })
       .from(schema.user)
       .where(eq(schema.user.id, userId))
       .for("update");
@@ -36,7 +41,11 @@ export async function deleteAccount(
       .from(schema.account)
       .where(and(eq(schema.account.userId, userId), eq(schema.account.providerId, "credential")))
       .for("update");
-    if (
+    if (owner.twoFactorEnabled && !proof) throw new ORPCError("FORBIDDEN");
+    if (proof?.kind === "passkey") await consumePasskeyProof(tx, actor, "delete", proof.token);
+    else if (proof) {
+      if (!passwordHash || credential?.password !== passwordHash) throw new ORPCError("FORBIDDEN");
+    } else if (
       credential?.password &&
       (!password ||
         !(await (

@@ -31,6 +31,7 @@ export function sseStream(
   topics: readonly Topic[],
   signal: AbortSignal,
   authorize: (topic: Topic) => Promise<unknown>,
+  onClose?: () => void,
 ) {
   const encoder = new TextEncoder();
   let cleanup = () => {};
@@ -62,6 +63,7 @@ export function sseStream(
       cleanup = () => {
         if (closed) return;
         closed = true;
+        onClose?.();
         unsubscribe();
         clearInterval(timer);
         signal.removeEventListener("abort", close);

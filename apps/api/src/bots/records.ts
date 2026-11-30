@@ -16,7 +16,6 @@ import {
   runnerTokens,
   sandboxComputers,
   tasks,
-  workspaces,
 } from "../db/schema";
 import type { Realtime } from "../realtime";
 import type { RunnerGateway } from "../runners/runner-gateway";

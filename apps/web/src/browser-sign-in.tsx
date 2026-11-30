@@ -4,6 +4,7 @@ import { Button, Notice } from "@kipivo/ui";
 import { useEffect, useState, type FormEvent } from "react";
 import { z } from "zod";
 import { authRequest, AuthRequestError, useBrowserSession } from "./auth";
+import { BrowserFactorChallenge, signInWithPasskey, TurnstileWidget } from "./browser-factors";
 import { Landing } from "./landing";
 
 const providerConfig = z.object({
@@ -12,6 +13,7 @@ const providerConfig = z.object({
   allowSignup: z.boolean(),
   devLogin: z.boolean(),
   passwordReset: z.boolean(),
+  turnstileSiteKey: z.string().optional(),
 });
 const inputClass = "h-control-md rounded-control border border-line bg-canvas px-3";
 
@@ -40,9 +42,17 @@ function SignInOptions() {
   const [register, setRegister] = useState(false);
   const [pending, setPending] = useState(false);
   const [showPassword, setShowPassword] = useState(false);
+  const [challenge, setChallenge] = useState(false);
+  const [captcha, setCaptcha] = useState("");
+  const [captchaAttempt, setCaptchaAttempt] = useState(0);
   const [error, setError] = useState<ReturnType<typeof signInError>>();
   useEffect(() => {
     let active = true;
+    void authRequest("kipivo/factor-challenge")
+      .then(({ pending }) => {
+        if (active && pending) setChallenge(true);
+      })
+      .catch(() => undefined);
     void authRequest("providers")
       .then(providerConfig.parse)
       .then(
@@ -75,15 +85,28 @@ function SignInOptions() {
     const address = String(form.get("email") ?? "").trim();
     const password = String(form.get("password") ?? "");
     void submit(async () => {
-      await authRequest(register ? "sign-up/email" : "sign-in/email", {
-        email: address,
-        password,
-        ...(register && { name: address.split("@")[0] }),
+      const result = await authRequest(
+        register ? "sign-up/email" : "sign-in/email",
+        {
+          email: address,
+          password,
+          ...(register && { name: address.split("@")[0] }),
+        },
+        captcha ? { "x-captcha-response": captcha } : undefined,
+      ).finally(() => {
+        setCaptcha("");
+        setCaptchaAttempt((value) => value + 1);
       });
+      if (result.twoFactorRedirect) {
+        setChallenge(true);
+        setPending(false);
+        return;
+      }
       window.location.reload();
     });
   }
 
+  if (challenge) return <BrowserFactorChallenge />;
   if (!providers) return <Notice>{m.publicCheckingSession({}, { locale })}</Notice>;
   if (providers === "error")
     return (
@@ -135,7 +158,18 @@ function SignInOptions() {
             {m.publicPasswordLength({}, { locale })}
           </p>
         )}
-        <Button type="submit" variant="primary" disabled={pending}>
+        {providers.turnstileSiteKey && (
+          <TurnstileWidget
+            key={captchaAttempt}
+            siteKey={providers.turnstileSiteKey}
+            onToken={setCaptcha}
+          />
+        )}
+        <Button
+          type="submit"
+          variant="primary"
+          disabled={pending || (!!providers.turnstileSiteKey && !captcha)}
+        >
           {register ? m.publicCreateAccount({}, { locale }) : m.publicEmailSignIn({}, { locale })}
         </Button>
       </form>
@@ -161,6 +195,19 @@ function SignInOptions() {
           {register
             ? m.publicUseExistingAccount({}, { locale })
             : m.publicCreateAccount({}, { locale })}
+        </Button>
+      )}
+      {!register && typeof PublicKeyCredential !== "undefined" && (
+        <Button
+          disabled={pending}
+          onClick={() =>
+            void submit(async () => {
+              await signInWithPasskey();
+              window.location.reload();
+            })
+          }
+        >
+          {m.authPasskey({}, { locale })}
         </Button>
       )}
       {providers.github && (
@@ -217,6 +264,7 @@ function SignInOptions() {
 
 function signInError(error: unknown) {
   if (error instanceof AuthRequestError) {
+    if (error.code?.startsWith("CAPTCHA_")) return m.authCaptchaFailed;
     if (error.status === 429) return m.publicAuthRateLimited;
     if (error.code === "PASSWORD_TOO_SHORT") return m.publicPasswordLength;
     if (error.code === "SIGNUP_DISABLED") return m.publicSignupDisabled;

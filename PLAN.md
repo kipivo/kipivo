@@ -30,12 +30,12 @@
 
 ### Wave 4：多人团队、企业安全与商业化运维（按需推进）
 
-| 序号 | 里程碑       | 任务书                                                                                         | 核心交付                                                                                                                      |
-| :--: | :----------- | :--------------------------------------------------------------------------------------------- | :---------------------------------------------------------------------------------------------------------------------------- |
-|  1   | **M21A**     | [plans/m21a-team-workspaces-rbac.md](plans/m21a-team-workspaces-rbac.md)                       | 解除 `workspaces.owner_id` 唯一约束、多 Workspace 创建、多人邀请与 `owner / maintainer / member` RBAC 全站权限收口            |
-|  2   | **M21B** `*` | [plans/m21b-enterprise-auth-smart-approvals.md](plans/m21b-enterprise-auth-smart-approvals.md) | Passkey / 2FA / 可选 Turnstile + 敏感路径分级审批 + `auto` 审核评估器 + 可选 1Password SecretProvider + Prometheus `/metrics` |
-|  3   | **M22**      | [plans/m22-cloud-sandbox-billing.md](plans/m22-cloud-sandbox-billing.md)                       | 弹性云端 Sandbox 适配器 + 订阅套餐配额 + 分项 Token/资源计价与 Stripe 闭环（自托管零依赖旁路）                                |
-|  4   | **M23**      | [plans/m23-ops-console-observability.md](plans/m23-ops-console-observability.md)               | 用户侧全维用量大盘与 80%/100% 预警 + `KIPIVO_OPS_ADMIN_EMAILS` 受控 `/ops` 运维台 + `evlog` / 可选 PostHog / SLO 告警         |
+| 序号 | 里程碑       | 任务书                                                                                         | 核心交付                                                                                                              |
+| :--: | :----------- | :--------------------------------------------------------------------------------------------- | :-------------------------------------------------------------------------------------------------------------------- |
+|  1   | **M21A**     | [plans/m21a-team-workspaces-rbac.md](plans/m21a-team-workspaces-rbac.md)                       | 解除 `workspaces.owner_id` 唯一约束、多 Workspace 创建、多人邀请与 `owner / maintainer / member` RBAC 全站权限收口    |
+|  2   | **M21B** `*` | [plans/m21b-enterprise-auth-smart-approvals.md](plans/m21b-enterprise-auth-smart-approvals.md) | Passkey / 2FA / 可选 Turnstile + 敏感路径分级审批 + `auto` 审核评估器 + Prometheus `/metrics`                         |
+|  3   | **M22**      | [plans/m22-cloud-sandbox-billing.md](plans/m22-cloud-sandbox-billing.md)                       | 弹性云端 Sandbox 适配器 + 订阅套餐配额 + 分项 Token/资源计价与 Stripe 闭环（自托管零依赖旁路）                        |
+|  4   | **M23**      | [plans/m23-ops-console-observability.md](plans/m23-ops-console-observability.md)               | 用户侧全维用量大盘与 80%/100% 预警 + `KIPIVO_OPS_ADMIN_EMAILS` 受控 `/ops` 运维台 + `evlog` / 可选 PostHog / SLO 告警 |
 
 ### Wave 5：端侧原生亮点与外部生态
 

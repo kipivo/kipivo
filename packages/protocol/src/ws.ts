@@ -156,6 +156,35 @@ const artifact = z.strictObject({
   truncated: z.boolean(),
   file_id: id.optional(),
 });
+function pathBytes(path: string) {
+  let bytes = 0;
+  for (const char of path) {
+    const code = char.codePointAt(0)!;
+    if (code >= 0xd800 && code <= 0xdfff) return Infinity;
+    bytes += code < 0x80 ? 1 : code < 0x800 ? 2 : code < 0x10000 ? 3 : 4;
+  }
+  return bytes;
+}
+
+export const changedFilePath = z
+  .string()
+  .min(1)
+  .max(4096)
+  .refine(
+    (path) =>
+      !/^[a-z]:/i.test(path) &&
+      !Array.from(path).some((char) => char === "\\" || char.charCodeAt(0) < 32) &&
+      path.split("/").every((part) => part && part !== "." && part !== ".."),
+  );
+export const changedFilePaths = z
+  .array(changedFilePath)
+  .max(2048)
+  .refine(
+    (paths) =>
+      new Set(paths).size === paths.length &&
+      paths.reduce((size, path) => size + pathBytes(path), 0) <= 262144,
+  );
+
 const finished = z.discriminatedUnion("outcome", [
   z.strictObject({
     type: z.literal("run.finished"),
@@ -163,6 +192,7 @@ const finished = z.discriminatedUnion("outcome", [
     outcome: z.literal("ok"),
     head_sha: sha,
     checkpoint_sha: sha.optional(),
+    changed_files: changedFilePaths.optional(),
     timings: executionTimings.optional(),
     summary: z.string().max(32_000),
   }),

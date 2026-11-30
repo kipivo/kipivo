@@ -17,6 +17,10 @@
 	handle @gatewayHealth {
 		respond "ok" 200
 	}
+	@metrics path /metrics /metrics/*
+	handle @metrics {
+		respond 404
+	}
 	@internal path /internal /internal/*
 	handle @internal {
 		respond 404

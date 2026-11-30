@@ -67,6 +67,9 @@ export const limitedAuthPaths = new Set([
   "change-password",
   "request-password-reset",
   "reset-password",
+  "two-factor/verify-totp",
+  "two-factor/verify-backup-code",
+  "passkey/verify-authentication",
 ]);
 
 // oRPC uses POST for reads too. Keep polling outside the write quota.
@@ -104,6 +107,7 @@ export const rpcReads = new Set([
   "channels/providers",
   "runners/list",
   "projects/list",
+  "projects/listPathRules",
   "binding/list",
   "tasks/list",
   "runs/list",

@@ -6,6 +6,7 @@ import {
 } from "@kipivo/protocol";
 import { and, eq, isNull, sql } from "drizzle-orm";
 import { assignedRun } from "../access";
+import type { AssessApproval } from "../bots/auto-approver";
 import { openMergeApproval, recordApprovalRequest } from "../bots/bot-approvals";
 import { addBotMessage } from "../bots/bots";
 import { queueChannelReply } from "../channels/outbox";
@@ -178,7 +179,11 @@ async function applyRunMessage(
         run.id,
         "running",
         status,
-        { ...patch, checkpointSha: message.checkpoint_sha ?? null },
+        {
+          ...patch,
+          checkpointSha: message.checkpoint_sha ?? null,
+          changedFiles: message.changed_files ?? null,
+        },
         collect,
       );
     }
@@ -212,6 +217,7 @@ export async function recordRunnerMessage(
   notify: NotifyRun,
   notifyRoutineReport?: NotifyRoutineReport,
   reviewRun?: (runId: string) => void,
+  assessApproval?: AssessApproval,
 ) {
   const result = await runTransaction(db, notify, async (tx, collect) => {
     const runner = await lockRunner(tx, connection.runnerId);
@@ -262,6 +268,15 @@ export async function recordRunnerMessage(
         },
         message,
         interactive,
+        assessApproval &&
+          (() =>
+            assessApproval({
+              workspaceId: row.project.workspaceId,
+              botId: row.run.botId ?? undefined,
+              intent: row.task.prompt,
+              target: message.target,
+              description: message.description,
+            })),
       );
       return {
         active: true,
@@ -302,8 +317,8 @@ export async function recordRunnerMessage(
     if (
       message.type === "run.finished" &&
       message.outcome === "ok" &&
-      message.checkpoint_sha &&
-      !runner.capabilities?.checkpoints
+      ((message.checkpoint_sha && !runner.capabilities?.checkpoints) ||
+        (message.changed_files !== undefined && !runner.capabilities?.changed_files))
     )
       return { active: true } as const;
     if (

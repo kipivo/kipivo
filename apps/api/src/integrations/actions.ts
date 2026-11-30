@@ -1,3 +1,5 @@
+import type { AssessApproval } from "../bots/auto-approver";
+import { audit } from "../observability";
 import { mcpCall } from "@kipivo/protocol";
 import { and, eq, isNull, sql } from "drizzle-orm";
 import { lockApprovalPolicy, matchApprovalRule } from "../bots/approval-rules";
@@ -46,6 +48,7 @@ export function integrationActions(
   registry: Registry,
   notifyApproval: NotifyApproval,
   execute = registry.call,
+  assess?: AssessApproval,
 ) {
   async function invoke(server: McpRow, action: Invocation, signal?: AbortSignal) {
     let text: string;
@@ -88,7 +91,7 @@ export function integrationActions(
       }
       const prepared = await db.transaction(async (tx) => {
         const [current] = await tx
-          .select({ id: cloudTurns.id })
+          .select({ id: cloudTurns.id, content: cloudTurns.content, source: cloudTurns.source })
           .from(cloudTurns)
           .where(
             and(
@@ -111,8 +114,26 @@ export function integrationActions(
         const target = toolTarget(server.id, call.tool);
         const rule = await matchApprovalRule(tx, turn.workspaceId, target);
         if (rule === "block") return;
+        const auto =
+          rule !== "allow" &&
+          mode === "auto" &&
+          current.source === "user" &&
+          (await assess?.({
+            workspaceId: turn.workspaceId,
+            botId: turn.botId,
+            intent: current.content,
+            target,
+            description: JSON.stringify(params),
+          }));
+        if (signal.aborted) return;
+        if (auto)
+          audit("approval_auto_allowed", {
+            workspace_id: turn.workspaceId,
+            bot_id: turn.botId,
+            reason: "user_intent_matched",
+          });
         let approval: typeof approvals.$inferSelect | undefined;
-        if (rule !== "allow" && mode !== "never") {
+        if (rule !== "allow" && mode !== "never" && !auto) {
           [approval] = await tx
             .insert(approvals)
             .values({

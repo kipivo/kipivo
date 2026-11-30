@@ -69,6 +69,8 @@ export async function harness(
     dispatchTimeoutMs?: number;
     devLogin?: boolean;
     email?: AuthOptions["email"];
+    turnstile?: AuthOptions["turnstile"];
+    metricsToken?: string;
     maxSessions?: number;
     rateLimits?: Parameters<typeof createControlPlane>[0]["rateLimits"];
     skillTransport?: Parameters<typeof createControlPlane>[0]["skillTransport"];
@@ -98,6 +100,7 @@ export async function harness(
     createControlPlane({
       db,
       redisUrl,
+      metricsToken: options.metricsToken,
       sweepMs,
       rateLimits: options.rateLimits,
       storage: options.storage,
@@ -120,6 +123,7 @@ export async function harness(
         devLogin: options.devLogin ?? true,
         github: options.github,
         email: options.email,
+        turnstile: options.turnstile,
         maxSessions: options.maxSessions,
       },
     });

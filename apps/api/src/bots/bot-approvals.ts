@@ -1,7 +1,8 @@
+import { mergePathPolicy, mergeTarget, requireMergeApproval } from "./path-rules";
 import { isDeepStrictEqual } from "node:util";
 import type { RpcInput, RunnerMessage } from "@kipivo/protocol";
 import { ORPCError } from "@orpc/server";
-import { and, desc, eq, lte, sql } from "drizzle-orm";
+import { and, count, desc, eq, inArray, lte, sql } from "drizzle-orm";
 import { ownedBot, requireWorkspaceAccess, ownedRun, runInWorkspace } from "../access";
 import {
   lockApprovalPolicy,
@@ -21,7 +22,6 @@ import { projectMergeSettings, requireMergeStrategy, writeRunFeedback } from "..
 import { retryRejectedBotRun, transitionRun, validateMerge } from "../runs";
 
 const unattendedTtlMs = 30 * 60_000;
-const mergeTarget = { kind: "tool", value: "git.merge" } as const;
 type Approval = typeof approvals.$inferSelect;
 type Run = typeof runs.$inferSelect;
 type ApprovalContext = { run: Run; projectId: string; workspaceId: string };
@@ -46,6 +46,7 @@ async function policy(
   tx: Tx,
   { run, workspaceId, projectId }: ApprovalContext,
   target: Approval["payload"]["target"],
+  assess?: () => Promise<boolean>,
 ) {
   await lockApprovalPolicy(tx, workspaceId);
   const rule = await matchApprovalRule(tx, workspaceId, target);
@@ -55,19 +56,29 @@ async function policy(
     .select({ mode: projects.defaultApprovalMode })
     .from(projects)
     .where(and(eq(projects.id, projectId), eq(projects.workspaceId, workspaceId)));
-  if (!run.botId) {
-    // Standalone merge must still go through its existing explicit review.
-    return rule === "allow" || (target.value !== mergeTarget.value && project?.mode === "never")
-      ? "approved"
-      : "pending";
+  const [bot] = run.botId
+    ? await tx
+        .select({ mode: bots.approvalMode })
+        .from(bots)
+        .where(and(eq(bots.id, run.botId), eq(bots.workspaceId, workspaceId)))
+    : [];
+  if (run.botId && !bot) return "rejected";
+  const mode = project?.mode ?? bot?.mode ?? "ask";
+  if (rule === "allow" || (mode === "never" && (run.botId || target.value !== mergeTarget.value)))
+    return "approved";
+  if (
+    mode === "auto" &&
+    assess &&
+    (!run.dispatchSource || run.dispatchSource === "user") &&
+    (await assess())
+  ) {
+    audit("approval_auto_allowed", {
+      workspace_id: workspaceId,
+      run_id: run.id,
+      reason: "user_intent_matched",
+    });
+    return "approved";
   }
-  const [bot] = await tx
-    .select({ mode: bots.approvalMode })
-    .from(bots)
-    .where(and(eq(bots.id, run.botId), eq(bots.workspaceId, workspaceId)));
-  if (!bot) return "rejected";
-  if (rule === "allow" || (project?.mode ?? bot.mode) === "never") return "approved";
-  // Auto currently has no configured evaluator and follows ask.
   return "pending";
 }
 
@@ -116,11 +127,15 @@ export async function openMergeApproval(tx: Tx, context: ApprovalContext, isRetr
     .from(artifacts)
     .where(and(eq(artifacts.runId, run.id), eq(artifacts.kind, "diff")));
   const mode = await policy(tx, context, mergeTarget);
+  const path = await mergePathPolicy(tx, context);
   const settings =
     mode === "approved" ? await projectMergeSettings(tx, run, context.projectId) : undefined;
-  const manual = run.conflictResolution || run.errorCode === "merge_strategy_unsupported";
+  const manual =
+    path?.manual || run.conflictResolution || run.errorCode === "merge_strategy_unsupported";
   const status =
-    manual || (mode === "approved" && (!diff || diff.truncated || isRetry || !settings?.supported))
+    mode !== "rejected" &&
+    (manual ||
+      (mode === "approved" && (!diff || diff.truncated || isRetry || !settings?.supported)))
       ? "pending"
       : mode;
   const approval = await createApproval(tx, context, {
@@ -130,6 +145,7 @@ export async function openMergeApproval(tx: Tx, context: ApprovalContext, isRetr
       target: mergeTarget,
       headSha: run.headSha,
       requiresTruncationConfirmation: diff?.truncated ?? false,
+      ...(path && { minApproverRole: path.role }),
     },
   });
   if (status === "approved" && settings)
@@ -145,6 +161,7 @@ export async function recordApprovalRequest(
   context: ApprovalContext,
   request: Extract<RunnerMessage, { type: "run.approval_request" }>,
   interactive = false,
+  assess?: () => Promise<boolean>,
 ) {
   const target = normalizeTarget(request.target);
   const payload: Approval["payload"] = {
@@ -187,7 +204,27 @@ export async function recordApprovalRequest(
       answers: previous.answers ?? undefined,
     } as const;
   }
-  const policyStatus = requiresAnswer(request) ? "pending" : await policy(tx, context, target);
+  let policyStatus: Approval["status"] = "pending";
+  if (!requiresAnswer(request)) {
+    const [activity] = await tx
+      .select({
+        total: count(),
+        repeated:
+          sql<number>`count(*) filter (where ${approvals.payload}->'target'->>'kind' = ${target.kind}
+        and ${approvals.payload}->'target'->>'value' = ${target.value})`.mapWith(Number),
+      })
+      .from(approvals)
+      .where(
+        and(
+          eq(approvals.runId, context.run.id),
+          inArray(approvals.kind, ["shell_command", "external_action"]),
+        ),
+      );
+    policyStatus =
+      activity && (activity.total >= 12 || activity.repeated >= 2)
+        ? "rejected"
+        : await policy(tx, context, target, request.patch_truncated ? undefined : assess);
+  }
   const status = request.patch_truncated && policyStatus === "approved" ? "pending" : policyStatus;
   const approval = await createApproval(tx, context, {
     requestId: request.request_id,
@@ -392,11 +429,17 @@ export async function decideApproval(
     if (approval.kind === "merge_diff") {
       if (!run || !projectId || run.status !== "awaiting_review" || !approval.payload.headSha)
         throw new ORPCError("CONFLICT");
-      if (allow)
+      if (allow) {
+        await requireMergeApproval(
+          tx,
+          { run, projectId, workspaceId: approval.workspaceId },
+          userId,
+        );
         await validateMerge(tx, run, {
           headSha: approval.payload.headSha,
           confirmTruncated: input.confirmTruncated,
         });
+      }
       const keepBranch = allow && input.deliveryMode === "keep_branch";
       const mergeStrategy =
         allow && !keepBranch ? await requireMergeStrategy(tx, run, projectId) : undefined;
@@ -447,6 +490,16 @@ export async function decideApproval(
         next = dispatched.run;
         projectId = dispatched.projectId;
       }
+    }
+    if (input.addBlock) {
+      if (input.decision !== "reject" || requiresAnswer(approval))
+        throw new ORPCError("BAD_REQUEST");
+      await requireWorkspaceAccess(tx, userId, approval.workspaceId, "maintainer", true);
+      await putApprovalRule(tx, {
+        workspaceId: approval.workspaceId,
+        target: updated.payload.target,
+        effect: "block",
+      });
     }
     if (allow && input.addAllow) {
       await putApprovalRule(tx, {

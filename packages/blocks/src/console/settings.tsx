@@ -78,7 +78,7 @@ export function AccountSettings({ workspaceId, focus }: { workspaceId: string; f
       )}
       {memoryId && <FocusedMemory workspaceId={workspaceId} memoryId={memoryId} />}
       <WorkspaceMembers key={workspaceId} workspaceId={workspaceId} />
-      <AccountSecurity />
+      <AccountSecurity workspaceId={workspaceId} />
       {canManage && (
         <section className="grid gap-2 rounded-panel border border-line p-4">
           <h2 className="font-semibold">{t("backup.title")}</h2>

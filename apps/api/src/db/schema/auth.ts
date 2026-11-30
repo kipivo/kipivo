@@ -18,6 +18,7 @@ export const user = pgTable("users", {
   name: text("name").notNull(),
   email: text("email").notNull().unique(),
   emailVerified: boolean("email_verified").notNull(),
+  twoFactorEnabled: boolean("two_factor_enabled").notNull().default(false),
   image: text("image"),
   createdAt: time("created_at").notNull(),
   updatedAt: time("updated_at").notNull(),
@@ -90,4 +91,40 @@ export const deviceCode = pgTable(
     runnerName: text("runner_name").notNull(),
   },
   (table) => [index("device_codes_user_id_idx").on(table.userId)],
+);
+
+export const passkey = pgTable(
+  "passkeys",
+  {
+    id: authId(),
+    name: text("name"),
+    publicKey: text("public_key").notNull(),
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    credentialID: text("credential_id").notNull().unique(),
+    counter: integer("counter").notNull(),
+    deviceType: text("device_type").notNull(),
+    backedUp: boolean("backed_up").notNull(),
+    transports: text("transports"),
+    createdAt: time("created_at"),
+    aaguid: text("aaguid"),
+  },
+  (row) => [index("passkeys_user_idx").on(row.userId)],
+);
+
+export const twoFactor = pgTable(
+  "two_factors",
+  {
+    id: authId(),
+    secret: text("secret").notNull(),
+    backupCodes: text("backup_codes").notNull(),
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    verified: boolean("verified").default(true),
+    failedVerificationCount: integer("failed_verification_count").default(0),
+    lockedUntil: time("locked_until"),
+  },
+  (row) => [index("two_factors_user_idx").on(row.userId)],
 );

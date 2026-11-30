@@ -227,6 +227,7 @@ export const capabilities = z.strictObject({
   checkpoints: z.literal(true).optional(),
   merge_strategies: z.literal(true).optional(),
   run_evidence: z.literal(true).optional(),
+  changed_files: z.literal(true).optional(),
   interactive_prompts: z.literal(true).optional(),
   run_steer: z.literal(true).optional(),
   executor_features: z.record(executorName, executorFeatures).optional(),

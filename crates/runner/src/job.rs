@@ -264,7 +264,8 @@ impl Job {
         } else {
             MAX_ARTIFACT_BYTES
         };
-        let diff = checkout.diff(&head, capture).await?;
+        let base = checkout.diff_base(&head).await?;
+        let diff = checkout.diff(&base, &head, capture).await?;
         let truncated = diff.stdout.len() > MAX_ARTIFACT_BYTES;
         let preview = &diff.stdout[..diff.stdout.len().min(MAX_ARTIFACT_BYTES)];
         let boundary = match std::str::from_utf8(preview) {
@@ -300,6 +301,7 @@ impl Job {
             "checks artifact exceeded its limit"
         );
         checkout.save_checkpoint(run_id, &head).await?;
+        let changed_files = checkout.changed_files(&base, &head).await;
         Ok(Outcome::Ready {
             checkpoint_sha: Some(head.clone()),
             head,
@@ -310,6 +312,7 @@ impl Job {
             checks,
             preview_file_id,
             evidence: RunEvidence {
+                changed_files,
                 timings: ExecutionTimings {
                     checks: (!timings.is_empty()).then_some(timings),
                     ..ExecutionTimings::default()

@@ -10,7 +10,7 @@ pub use interaction::{
 use interaction::{
     input_text, optional_answers, optional_content, optional_input, optional_questions,
 };
-use serde::{Deserialize, Serialize};
+use serde::{Deserialize, Deserializer, Serialize};
 use serde_json::Value;
 
 pub const PROTOCOL_VERSION: u32 = 1;
@@ -66,6 +66,12 @@ pub struct Capabilities {
         skip_serializing_if = "Option::is_none"
     )]
     pub run_evidence: Option<bool>,
+    #[serde(
+        default,
+        deserialize_with = "optional_enabled",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub changed_files: Option<bool>,
     #[serde(
         default,
         deserialize_with = "optional_enabled",
@@ -443,6 +449,12 @@ pub enum Finished {
         checkpoint_sha: Option<String>,
         #[serde(
             default,
+            deserialize_with = "optional_changed_files",
+            skip_serializing_if = "Option::is_none"
+        )]
+        changed_files: Option<Vec<String>>,
+        #[serde(
+            default,
             deserialize_with = "present",
             skip_serializing_if = "Option::is_none"
         )]
@@ -460,6 +472,31 @@ pub enum Finished {
         )]
         timings: Option<ExecutionTimings>,
     },
+}
+
+pub(crate) fn valid_changed_files(paths: &[String]) -> bool {
+    let mut seen = std::collections::HashSet::new();
+    paths.len() <= 2048
+        && paths.iter().map(String::len).sum::<usize>() <= 262_144
+        && paths.iter().all(|path| {
+            !path.is_empty()
+                && path.encode_utf16().count() <= 4096
+                && !matches!(path.as_bytes(), [letter, b':', ..] if letter.is_ascii_alphabetic())
+                && !path.chars().any(|c| (c as u32) < 32 || c == '\\')
+                && path.split('/').all(|part| !matches!(part, "" | "." | ".."))
+                && seen.insert(path)
+        })
+}
+
+fn optional_changed_files<'de, D: Deserializer<'de>>(
+    input: D,
+) -> Result<Option<Vec<String>>, D::Error> {
+    let paths = Vec::<String>::deserialize(input)?;
+    if valid_changed_files(&paths) {
+        Ok(Some(paths))
+    } else {
+        Err(serde::de::Error::custom("invalid changed files"))
+    }
 }
 
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]

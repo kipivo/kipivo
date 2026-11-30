@@ -15,6 +15,7 @@ import { Dispatch } from "./dispatch";
 import { row, Title } from "./presentation";
 import { RepositoryScan } from "./repository-scan";
 import { ProjectDefaults } from "./project-defaults";
+import { ProjectPathRules } from "./project-path-rules";
 import { ProjectReviewerSetting } from "./project-reviewer-setting";
 
 type Project = RpcOutput["projects"]["list"][number];
@@ -152,6 +153,11 @@ export function Tasks({ workspaceId, projectId }: { workspaceId: string; project
               project={project.data}
             />
             <ProjectDefaults key={project.data.id + ":defaults"} project={project.data} />
+            <ProjectPathRules
+              key={projectId + ":path-rules"}
+              projectId={projectId}
+              workspaceId={workspaceId}
+            />
           </>
         )}
         <h2 className="text-lg font-semibold">Tasks</h2>

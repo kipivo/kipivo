@@ -1,7 +1,7 @@
 import { defineConfig, devices } from "@playwright/test";
 import { resolve } from "node:path";
 
-const origin = `http://127.0.0.1:${process.env.KIPIVO_E2E_PORT ?? "4173"}`;
+const origin = `http://localhost:${process.env.KIPIVO_E2E_PORT ?? "4173"}`;
 
 export default defineConfig({
   testDir: ".",

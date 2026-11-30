@@ -1,4 +1,5 @@
 import { log } from "../observability";
+import type { AssessApproval } from "../bots/auto-approver";
 import type { Db } from "../db";
 import { eligibleRunners } from "./dispatch";
 import type { NotifyApproval, NotifyRun } from "../push";
@@ -36,6 +37,7 @@ export class RunnerGateway {
     notifyApproval: NotifyApproval,
     private readonly options: {
       notifyRoutineReport?: NotifyRoutineReport;
+      assessApproval?: AssessApproval;
       reviewRun?: (runId: string) => void;
       flushChannels?: () => void;
       ensureSandboxRun?: (runId: string) => Promise<unknown>;
@@ -55,6 +57,7 @@ export class RunnerGateway {
       notifyApproval,
       notifyRoutineReport: options.notifyRoutineReport,
       reviewRun: options.reviewRun,
+      assessApproval: options.assessApproval,
       flushChannels: () => this.flushChannels(),
       sendCleanup: (socket, runId) => this.delivery.sendCleanup(socket, runId),
       receiveSignal: (signal) => this.receiveSignal(signal),

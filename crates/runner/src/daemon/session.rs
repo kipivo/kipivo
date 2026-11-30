@@ -108,6 +108,7 @@ impl Daemon {
                 checkpoints: Some(true),
                 merge_strategies: Some(true),
                 run_evidence: Some(true),
+                changed_files: Some(true),
                 interactive_prompts: Some(true),
                 run_steer: run_steer.then_some(true),
                 executor_features: Some(features),

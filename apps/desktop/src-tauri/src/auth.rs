@@ -303,6 +303,19 @@ pub async fn start_sign_in(auth: State<'_, DesktopAuth>) -> Result<(), String> {
 }
 
 #[tauri::command]
+pub fn desktop_open_browser_security(
+    auth: State<'_, DesktopAuth>,
+    workspace_id: String,
+) -> Result<(), String> {
+    let workspace = uuid::Uuid::parse_str(&workspace_id).map_err(|_| "Invalid workspace ID")?;
+    let url = auth
+        .origin
+        .join(&format!("/console/workspaces/{workspace}/settings"))
+        .map_err(|error| error.to_string())?;
+    open::that_detached(url.as_str()).map_err(|error| error.to_string())
+}
+
+#[tauri::command]
 pub async fn desktop_set_api_url(
     app: AppHandle,
     auth: State<'_, DesktopAuth>,

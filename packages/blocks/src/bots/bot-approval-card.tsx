@@ -79,7 +79,9 @@ export function ApprovalCard({
       void cache.invalidateQueries({ queryKey: keys.workspace(approval.workspaceId) });
     },
   });
-  const [confirming, setConfirming] = useState<"reject" | "approve" | "allow" | "keep_branch">();
+  const [confirming, setConfirming] = useState<
+    "reject" | "block" | "approve" | "allow" | "keep_branch"
+  >();
   const [feedback, setFeedback] = useState("");
   const [roomOpen, setRoomOpen] = useState(false);
   const roomTrigger = useRef<HTMLButtonElement>(null);
@@ -154,6 +156,9 @@ export function ApprovalCard({
         </div>
       )}
       <ApprovalEvidence approval={approval} />
+      {approval.payload.minApproverRole === "owner" && (
+        <p className="mt-2 text-xs text-warning">{t("approval.ownerRequired")}</p>
+      )}
       {headSha && (
         <p className="mt-2 text-xs text-muted-foreground">
           {t("review.head")} <code title={headSha}>{headSha.slice(0, 12)}</code>
@@ -216,9 +221,10 @@ export function ApprovalCard({
               onSubmit={(event) => {
                 event.preventDefault();
                 submit(
-                  confirming === "reject"
+                  confirming === "reject" || confirming === "block"
                     ? {
                         decision: "reject",
+                        ...(confirming === "block" && { addBlock: true }),
                         ...(feedback.trim() &&
                           (merge
                             ? { feedback: feedback.trim() }
@@ -237,7 +243,7 @@ export function ApprovalCard({
                 );
               }}
             >
-              {confirming === "reject" ? (
+              {confirming === "reject" || confirming === "block" ? (
                 (merge || approval.payload.acceptsNote) && (
                   <div className="grid gap-1">
                     <label htmlFor={feedbackId} className="text-sm font-medium">
@@ -261,13 +267,15 @@ export function ApprovalCard({
               )}
               <div className="flex flex-wrap gap-2">
                 <Button size="sm" type="submit" variant="primary" disabled={busy}>
-                  {confirming === "reject"
-                    ? t("approval.confirmReject")
-                    : confirming === "allow"
-                      ? t("approval.confirmAllow")
-                      : confirming === "keep_branch"
-                        ? t("review.keepBranch")
-                        : t("approval.confirmApprove")}
+                  {confirming === "block"
+                    ? t("approval.rejectAndBlock")
+                    : confirming === "reject"
+                      ? t("approval.confirmReject")
+                      : confirming === "allow"
+                        ? t("approval.confirmAllow")
+                        : confirming === "keep_branch"
+                          ? t("review.keepBranch")
+                          : t("approval.confirmApprove")}
                 </Button>
                 <Button
                   size="sm"
@@ -316,6 +324,19 @@ export function ApprovalCard({
                   }}
                 >
                   {t("approval.reject")}
+                </Button>
+              )}
+              {!hideReject && (
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  disabled={busy}
+                  onClick={() => {
+                    decision.reset();
+                    setConfirming("block");
+                  }}
+                >
+                  {t("approval.rejectAndBlock")}
                 </Button>
               )}
               <Button

@@ -275,22 +275,65 @@ impl Checkout {
         branch_head(&self.repo, &reference).await
     }
 
-    pub(crate) async fn diff(&self, head: &str, limit: usize) -> Result<Output<Vec<u8>>> {
+    pub(crate) async fn diff_base(&self, head: &str) -> Result<String> {
         ensure!(valid_sha(head), "invalid head commit");
-        let base = git(&self.repo, &["merge-base", &self.default_ref, head]).await?;
+        git(&self.repo, &["merge-base", &self.default_ref, head]).await
+    }
+
+    pub(crate) async fn diff(
+        &self,
+        base: &str,
+        head: &str,
+        limit: usize,
+    ) -> Result<Output<Vec<u8>>> {
+        ensure!(valid_sha(base) && valid_sha(head), "invalid diff commit");
         self.git_bytes(
             &[
                 "diff",
                 "--no-ext-diff",
                 "--no-textconv",
                 "--binary",
-                &base,
+                base,
                 head,
                 "--",
             ],
             limit,
         )
         .await
+    }
+
+    pub(crate) async fn changed_files(&self, base: &str, head: &str) -> Option<Vec<String>> {
+        if !valid_sha(base) || !valid_sha(head) {
+            return None;
+        }
+        let output = self
+            .git_bytes(
+                &[
+                    "diff",
+                    "--name-only",
+                    "-z",
+                    "--no-renames",
+                    base,
+                    head,
+                    "--",
+                ],
+                262_144,
+            )
+            .await
+            .ok()?;
+        if output.stdout_truncated {
+            return None;
+        }
+        let text = String::from_utf8(output.stdout).ok()?;
+        let paths = if text.is_empty() {
+            Vec::new()
+        } else {
+            text.strip_suffix('\0')?
+                .split('\0')
+                .map(str::to_owned)
+                .collect()
+        };
+        crate::wire::valid_changed_files(&paths).then_some(paths)
     }
 
     pub(crate) async fn artifact_blob(

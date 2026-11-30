@@ -49,6 +49,8 @@ pub(crate) struct RunEvidence {
     pub(super) timings: ExecutionTimings,
     pub(super) raw: Option<RawLogArtifact>,
     pub(super) visual: Option<String>,
+    #[serde(default)]
+    pub(super) changed_files: Option<Vec<String>>,
 }
 
 impl RunEvidence {
@@ -128,6 +130,7 @@ impl Outcome {
                     run_id: run.into(),
                     head_sha: head.clone(),
                     checkpoint_sha: checkpoint_sha.clone(),
+                    changed_files: evidence.changed_files.clone(),
                     summary: summary.clone(),
                     timings: evidence.timings(),
                 },

@@ -37,6 +37,10 @@ if (production && (new URL(baseUrl).protocol !== "https:" || secret.length < 32)
     "Production requires an HTTPS BETTER_AUTH_URL and a BETTER_AUTH_SECRET of at least 32 characters",
   );
 }
+const turnstileSecret = process.env.TURNSTILE_SECRET_KEY;
+const turnstileSiteKey = process.env.VITE_TURNSTILE_SITE_KEY;
+if (!!turnstileSecret !== !!turnstileSiteKey)
+  throw new Error("Set both TURNSTILE_SECRET_KEY and VITE_TURNSTILE_SITE_KEY");
 const githubId = process.env.GITHUB_CLIENT_ID;
 const githubSecret = process.env.GITHUB_CLIENT_SECRET;
 if (!!githubId !== !!githubSecret)
@@ -65,6 +69,7 @@ const server = await createControlPlane({
   port,
   hostname,
   lostGraceMs,
+  metricsToken: process.env.KIPIVO_METRICS_TOKEN,
   trustProxy: process.env.KIPIVO_TRUST_PROXY === "1",
   storage: { adapter: storage, limit: storageLimit },
   settingsSecret: process.env.KIPIVO_CREDENTIALS_SECRET || secret,
@@ -111,6 +116,10 @@ const server = await createControlPlane({
       }
     : undefined,
   auth: {
+    turnstile:
+      turnstileSecret && turnstileSiteKey
+        ? { secret: turnstileSecret, siteKey: turnstileSiteKey }
+        : undefined,
     baseUrl,
     maxSessions: positiveInt("KIPIVO_MAX_SESSIONS", 10),
     email: resendEmail(process.env.RESEND_API_KEY, process.env.KIPIVO_EMAIL_FROM),

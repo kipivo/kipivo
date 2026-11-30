@@ -14,6 +14,7 @@ import type { StorageOptions } from "../storage/routes";
 
 export interface ServerOptions {
   log?: LogSink;
+  metricsToken?: string;
   db: Db;
   redisUrl: string;
   auth: AuthOptions;

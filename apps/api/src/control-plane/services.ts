@@ -1,3 +1,5 @@
+import { autoApprover } from "../bots/auto-approver";
+import { createMetrics } from "./metrics";
 import { rateLimiter } from "./rate-limit";
 import { ORPCError } from "@orpc/server";
 import { createReadOnlyAnalysis } from "../agent/read-only";
@@ -56,7 +58,17 @@ export function createServices(options: ServerOptions, realtime: Realtime, datab
     analysisAbort.abort();
     await Promise.all(analysisWork);
   }
-  const push = { ...options.push, changed: (workspaceId: string) => realtime.changed(workspaceId) };
+  const metrics = createMetrics(options.metricsToken);
+  const push = {
+    ...options.push,
+    changed: (workspaceId: string) => realtime.changed(workspaceId),
+    warn: (fields: Parameters<NonNullable<NonNullable<ServerOptions["push"]>["warn"]>>[0]) => {
+      metrics.pushFailure();
+      if (options.push?.warn) options.push.warn(fields);
+      else log("warn", fields.event, { code: fields.code });
+    },
+  };
+  const assessApproval = autoApprover(analyze);
   const notifyRoutineReport = createRoutineReportPush(db, push);
   const notifyApproval = createApprovalPush(db, push);
   const flushChannels = () => {
@@ -71,6 +83,7 @@ export function createServices(options: ServerOptions, realtime: Realtime, datab
     notifyApproval,
     {
       notifyRoutineReport,
+      assessApproval,
       reviewRun: (runId) =>
         scheduleAnalysis(() => reviewRun(db, realtime, analyze, runId), "ai_review_failed"),
       flushChannels,
@@ -100,6 +113,7 @@ export function createServices(options: ServerOptions, realtime: Realtime, datab
       mcp,
       notifyApproval,
       options.mcpExecute,
+      assessApproval,
     ),
   };
   if (options.settingsSecret) botServices.accountSettings = settings;
@@ -147,12 +161,17 @@ export function createServices(options: ServerOptions, realtime: Realtime, datab
     takeover,
     mcp,
     settings,
-    { revoke: (id) => gateway.revoke(id), storage: options.storage?.adapter },
+    {
+      revoke: (id) => gateway.revoke(id),
+      storage: options.storage?.adapter,
+      baseUrl: options.auth.baseUrl,
+    },
     options.skillTransport,
     webhooks,
     { baseUrl: options.auth.baseUrl, email: options.auth.email, storage: options.storage?.adapter },
   );
   return {
+    metrics,
     limiter,
     settings,
     auth,

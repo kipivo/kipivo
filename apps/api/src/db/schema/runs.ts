@@ -70,6 +70,7 @@ export const runs = pgTable(
     branch: text("branch"),
     baseSha: text("base_sha"),
     headSha: text("head_sha"),
+    changedFiles: text("changed_files").array(),
     mergedSha: text("merged_sha"),
     deliveryMode: delivery("delivery_mode").notNull().default("squash"),
     mergeStrategy: projectMergeStrategy("merge_strategy").notNull().default("squash"),
