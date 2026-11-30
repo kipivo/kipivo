@@ -1,5 +1,6 @@
 import type { RunTimelineEntry } from "@kipivo/i18n";
 import { Badge } from "@kipivo/ui";
+import { BotMarkdown } from "../bots/markdown";
 import { useMessages } from "../shared";
 
 const marker = {
@@ -11,9 +12,18 @@ const marker = {
   system: "bg-muted-foreground",
 };
 
-export function TimelineEvent({ event }: { event: RunTimelineEntry }) {
+export function TimelineEvent({
+  event,
+  hideOutput,
+  headSha,
+}: {
+  event: RunTimelineEntry;
+  hideOutput?: boolean;
+  headSha?: string | null;
+}) {
   const { t } = useMessages();
   const { label, detail, output, category, status, check } = event;
+  const markdown = event.kind === "agent.message" || event.kind === "executor.completed";
   return (
     <li className="relative min-w-0 border-l border-line py-1.5 pl-4 first:pt-0 last:pb-0">
       <span
@@ -24,6 +34,11 @@ export function TimelineEvent({ event }: { event: RunTimelineEntry }) {
         <div className="flex min-w-0 flex-wrap items-baseline gap-x-2 gap-y-1">
           <span className="font-mono text-xs tabular-nums text-muted-foreground">#{event.seq}</span>
           <span className="text-sm font-medium wrap-anywhere">{label ? t(label) : event.kind}</span>
+          {headSha && (
+            <code title={headSha} className="text-xs text-muted-foreground">
+              {headSha.slice(0, 12)}
+            </code>
+          )}
           {check ? (
             <Badge tone={check === "passed" ? "positive" : "danger"}>{t(`check.${check}`)}</Badge>
           ) : (
@@ -37,9 +52,15 @@ export function TimelineEvent({ event }: { event: RunTimelineEntry }) {
             {detail}
           </p>
         )}
-        {output && (
-          <EventOutput value={output} monospaced={category === "tool" || category === "check"} />
-        )}
+        {output &&
+          !hideOutput &&
+          (markdown ? (
+            <div className="mt-1 text-sm wrap-anywhere">
+              <BotMarkdown content={output} />
+            </div>
+          ) : (
+            <EventOutput value={output} monospaced={category === "tool" || category === "check"} />
+          ))}
       </div>
     </li>
   );

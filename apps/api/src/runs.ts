@@ -19,6 +19,8 @@ type Patch = Partial<
     | "baseSha"
     | "headSha"
     | "mergedSha"
+    | "deliveryMode"
+    | "checkpointSha"
     | "summary"
     | "errorCode"
     | "dispatchDeadline"
@@ -74,7 +76,9 @@ export async function transitionRun(
   if (
     updated &&
     !routineReport &&
-    (to === "failed" || (to === "awaiting_review" && !updated.botId))
+    (to === "failed" ||
+      (to === "completed" && from === "running") ||
+      (to === "awaiting_review" && !updated.botId))
   ) {
     notify?.({ id: updated.id, taskId: updated.taskId, status: to });
   }
@@ -146,7 +150,13 @@ export function createRun(
 
 type RunAction =
   | { type: "cancel" }
-  | { type: "approve"; headSha: string; confirmTruncated?: boolean }
+  | {
+      type: "approve";
+      headSha: string;
+      confirmTruncated?: boolean;
+      deliveryMode?: Run["deliveryMode"];
+    }
+  | { type: "followUp"; feedback: string }
   | { type: "reject"; feedback: string }
   | { type: "retry" };
 
@@ -177,13 +187,27 @@ export function actOnRun(db: Db, userId: string, runId: string, action: RunActio
       if (next.botId) await addFollowupCard(tx, next, projectId);
       return { run: next, workspaceId, projectId };
     }
+    if (action.type === "followUp") {
+      if (run.status !== "completed") conflict("invalid_run_transition");
+      const next = await insertRun(tx, {
+        ...base,
+        preferredRunnerId: run.sandboxComputerId ? run.preferredRunnerId : run.runnerId,
+        parentRunId: run.id,
+        feedback: action.feedback,
+      });
+      if (next.botId) await addFollowupCard(tx, next, projectId);
+      return { run: next, workspaceId, projectId };
+    }
+    const keepBranch = action.type === "approve" && action.deliveryMode === "keep_branch";
     const to =
       action.type === "cancel"
         ? run.status === "queued"
           ? "cancelled"
           : "cancelling"
         : action.type === "approve"
-          ? "merging"
+          ? keepBranch
+            ? "completed"
+            : "merging"
           : "rejected";
     if (!canTransition(run.status, to)) conflict("invalid_run_transition");
     if (run.botId && (action.type === "approve" || action.type === "reject")) {
@@ -193,6 +217,7 @@ export function actOnRun(db: Db, userId: string, runId: string, action: RunActio
     const updated = await transitionRun(tx, run.id, run.status, to, {
       errorCode: null,
       dispatchDeadline: null,
+      ...(keepBranch ? { deliveryMode: "keep_branch" as const } : {}),
     });
     if (!updated) conflict("invalid_run_transition");
     if (action.type === "reject") {

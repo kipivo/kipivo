@@ -260,6 +260,7 @@ export async function decideApproval(
     const allow =
       input.decision === "approve" &&
       (await matchApprovalRule(tx, approval.workspaceId, approval.payload.target)) !== "block";
+    let actedOn = run;
     let next: Run | undefined;
     let routineReport: RoutineReportNotice | undefined;
     if (approval.kind === "merge_diff") {
@@ -270,17 +271,20 @@ export async function decideApproval(
           headSha: approval.payload.headSha,
           confirmTruncated: input.confirmTruncated,
         });
+      const keepBranch = allow && input.deliveryMode === "keep_branch";
       const reviewed = await transitionRun(
         tx,
         run.id,
         "awaiting_review",
-        allow ? "merging" : "rejected",
+        allow ? (keepBranch ? "completed" : "merging") : "rejected",
         {
           errorCode: null,
           dispatchDeadline: null,
+          ...(keepBranch ? { deliveryMode: "keep_branch" as const } : {}),
         },
       );
-      if (reviewed?.status === "rejected")
+      if (reviewed) actedOn = reviewed;
+      if (reviewed?.status === "rejected" || reviewed?.status === "completed")
         routineReport = await routineReportNotice(tx, reviewed, approval.workspaceId);
       if (input.decision === "reject" && input.feedback)
         next = await retryRejectedBotRun(tx, run, projectId, input.feedback);
@@ -304,7 +308,7 @@ export async function decideApproval(
     }
     return {
       approval: updated,
-      run,
+      run: actedOn,
       next,
       projectId,
       routineReport,
@@ -333,7 +337,11 @@ export async function publishApprovalAction(
   await realtime.changed(approval.workspaceId, approval.runId ?? undefined);
   if (run?.runnerId) {
     if (approval.requestId) await gateway.approvalDecision(run.runnerId, approval.id);
-    else if (approval.kind === "merge_diff" && approval.status === "approved") {
+    else if (
+      approval.kind === "merge_diff" &&
+      run.status === "merging" &&
+      approval.status === "approved"
+    ) {
       if (projectId && run.sandboxComputerId) await gateway.wakeRun(projectId, run);
       else await gateway.wake(run.runnerId);
     } else if (approval.kind === "merge_diff") await gateway.cleanup(run.runnerId, run.id);

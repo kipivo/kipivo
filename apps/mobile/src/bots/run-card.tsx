@@ -19,7 +19,9 @@ export function BotRunCard({ runId, title }: { runId: string; title: string }) {
     <Row
       title={title || t("mobile.run")}
       detail={t("bot.reviewRun")}
-      badge={run.data && <RunStatus status={run.data.status} />}
+      badge={
+        run.data && <RunStatus status={run.data.status} deliveryMode={run.data.deliveryMode} />
+      }
       onPress={() => router.push({ pathname: "/runs/[runId]", params: { runId, workspaceId } })}
     />
   );

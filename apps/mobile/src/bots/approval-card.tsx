@@ -122,12 +122,12 @@ function ApprovalCard({
   const pending = approval.status === "pending";
   const canApprove = !merge || !!headSha;
 
-  function startApproval() {
+  function startApproval(choice: "approve" | "keep_branch" = "approve") {
     if (busy || !pending || !canApprove) return;
     if (truncated) {
-      setConfirming("approve");
+      setConfirming(choice);
     } else {
-      const input = approvalDecision(approval, "approve", false);
+      const input = approvalDecision(approval, choice, false);
       if (input) decision.mutate(input);
     }
   }
@@ -211,7 +211,9 @@ function ApprovalCard({
                       ? "approval.confirmReject"
                       : confirming === "allow"
                         ? "approval.confirmAllow"
-                        : "review.confirm",
+                        : confirming === "keep_branch"
+                          ? "review.keepBranch"
+                          : "review.confirm",
                   )}
                   disabled={busy}
                   onPress={confirm}
@@ -223,8 +225,16 @@ function ApprovalCard({
               <NativeApprove
                 label={t(merge ? "review.approve" : "approval.approve")}
                 disabled={busy || !canApprove}
-                onPress={startApproval}
+                onPress={() => startApproval()}
               />
+              {merge && (
+                <Action
+                  kind="secondary"
+                  label={t("review.keepBranch")}
+                  disabled={busy || !canApprove}
+                  onPress={() => startApproval("keep_branch")}
+                />
+              )}
               <Action
                 kind="secondary"
                 label={t(merge ? "review.reject" : "approval.reject")}

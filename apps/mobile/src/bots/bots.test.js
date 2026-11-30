@@ -40,6 +40,19 @@ test("requires explicit confirmation for a truncated merge or allow-list approva
   expect(approvalDecision({ ...truncatedMerge, payload: {} }, "approve", true)).toBeUndefined();
 });
 
+test("keeping a local branch requires the same head and truncated-diff confirmation", () => {
+  expect(approvalDecision(truncatedMerge, "keep_branch", false)).toBeUndefined();
+  expect(approvalDecision(truncatedMerge, "keep_branch", true)).toEqual({
+    decision: "approve",
+    deliveryMode: "keep_branch",
+    confirmTruncated: true,
+  });
+  expect(
+    approvalDecision({ ...truncatedMerge, kind: "shell_command" }, "keep_branch", true),
+  ).toBeUndefined();
+  expect(approvalDecision({ ...truncatedMerge, payload: {} }, "keep_branch", true)).toBeUndefined();
+});
+
 test("rejection carries trimmed feedback without merge or allow confirmation fields", () => {
   expect(approvalDecision(truncatedMerge, "reject", false, " revise ")).toBeUndefined();
   expect(approvalDecision(truncatedMerge, "reject", true, " revise ")).toEqual({

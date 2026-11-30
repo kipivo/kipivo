@@ -1,4 +1,10 @@
-import { errorCode, maxArtifactBytes, runStatus } from "@kipivo/protocol";
+import {
+  checkpointRestoreStatus,
+  deliveryMode,
+  errorCode,
+  maxArtifactBytes,
+  runStatus,
+} from "@kipivo/protocol";
 import { sql } from "drizzle-orm";
 import {
   boolean,
@@ -23,6 +29,8 @@ import { sandboxComputers } from "./sandbox";
 
 export const status = pgEnum("run_status", runStatus.enum);
 export const errors = pgEnum("run_error_code", errorCode.enum);
+export const delivery = pgEnum("run_delivery_mode", deliveryMode.enum);
+export const restoreStatus = pgEnum("checkpoint_restore_status", checkpointRestoreStatus.enum);
 export const dispatchSource = pgEnum("bot_dispatch_source", ["user", "external", "routine"]);
 
 export const runs = pgTable(
@@ -46,6 +54,11 @@ export const runs = pgTable(
     baseSha: text("base_sha"),
     headSha: text("head_sha"),
     mergedSha: text("merged_sha"),
+    deliveryMode: delivery("delivery_mode").notNull().default("squash"),
+    checkpointSha: text("checkpoint_sha"),
+    checkpointRestoreStatus: restoreStatus("checkpoint_restore_status"),
+    checkpointRestoreBranch: text("checkpoint_restore_branch"),
+    checkpointRestoreError: errors("checkpoint_restore_error"),
     status: status("status").notNull().default("queued"),
     feedback: text("feedback"),
     summary: text("summary"),
@@ -64,6 +77,9 @@ export const runs = pgTable(
     index("runs_sandbox_status_idx").on(table.sandboxComputerId, table.status),
     index("runs_parent_idx").on(table.parentRunId),
     index("runs_runner_status_idx").on(table.runnerId, table.status),
+    index("runs_pending_restore_idx")
+      .on(table.runnerId, table.dispatchDeadline)
+      .where(sql`${table.checkpointRestoreStatus} = 'pending'`),
     index("runs_queue_idx").on(table.status, table.createdAt),
     index("runs_preferred_queued_idx")
       .on(table.preferredRunnerId, table.createdAt)

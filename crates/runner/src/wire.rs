@@ -36,6 +36,12 @@ pub struct Capabilities {
         skip_serializing_if = "Option::is_none"
     )]
     pub attachment_pull: Option<bool>,
+    #[serde(
+        default,
+        deserialize_with = "optional_enabled",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub checkpoints: Option<bool>,
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
@@ -153,6 +159,21 @@ pub enum RunnerMessage {
         run_id: String,
         error_code: MergeError,
     },
+    #[serde(rename = "checkpoint.restored")]
+    CheckpointRestored {
+        #[serde(deserialize_with = "id")]
+        run_id: String,
+        #[serde(deserialize_with = "sha")]
+        restored_sha: String,
+        #[serde(deserialize_with = "restore_branch")]
+        branch: String,
+    },
+    #[serde(rename = "checkpoint.failed")]
+    CheckpointFailed {
+        #[serde(deserialize_with = "id")]
+        run_id: String,
+        error_code: CheckpointError,
+    },
     #[serde(rename = "ping")]
     Ping,
     #[serde(rename = "pong")]
@@ -226,6 +247,13 @@ pub enum ServerMessage {
         #[serde(deserialize_with = "sha")]
         head_sha: String,
     },
+    #[serde(rename = "run.restore_checkpoint")]
+    RestoreCheckpoint {
+        #[serde(deserialize_with = "id")]
+        run_id: String,
+        #[serde(deserialize_with = "sha")]
+        target_sha: String,
+    },
     #[serde(rename = "ack")]
     Ack {
         #[serde(deserialize_with = "id")]
@@ -246,6 +274,12 @@ pub enum Finished {
         run_id: String,
         head_sha: String,
         summary: String,
+        #[serde(
+            default,
+            deserialize_with = "optional_sha",
+            skip_serializing_if = "Option::is_none"
+        )]
+        checkpoint_sha: Option<String>,
     },
     Error {
         run_id: String,
@@ -308,6 +342,32 @@ pub enum MergeError {
     MergeConflict,
     CheckoutDirty,
     NotOnDefaultBranch,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum CheckpointError {
+    CheckpointInvalid,
+    CheckpointFailed,
+}
+
+fn restore_branch<'de, D: serde::Deserializer<'de>>(deserializer: D) -> Result<String, D::Error> {
+    let value = String::deserialize(deserializer)?;
+    if value
+        .strip_prefix("kipivo/restore/")
+        .and_then(|part| part.rsplit_once('-'))
+        .is_some_and(|(run, suffix)| {
+            valid_id(run)
+                && suffix.len() == 12
+                && suffix
+                    .bytes()
+                    .all(|byte| matches!(byte, b'0'..=b'9' | b'a'..=b'f'))
+        })
+    {
+        Ok(value)
+    } else {
+        Err(serde::de::Error::custom("invalid checkpoint branch"))
+    }
 }
 
 pub(crate) fn valid_id(id: &str) -> bool {

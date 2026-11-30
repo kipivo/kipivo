@@ -1,17 +1,29 @@
-import type { RunStatus as Status } from "@kipivo/protocol";
+import type { DeliveryMode, RunStatus as Status } from "@kipivo/protocol";
 import { Badge, useCopy } from "./ui";
 
-export function RunStatus({ status }: { status: Status }) {
+export function RunStatus({
+  status,
+  deliveryMode,
+}: {
+  status: Status;
+  deliveryMode?: DeliveryMode;
+}) {
   const t = useCopy();
   const tone =
     status === "failed"
       ? "danger"
-      : status === "merged"
+      : status === "merged" || status === "completed"
         ? "positive"
         : status === "awaiting_review"
           ? "warning"
           : status === "running"
             ? "accent"
             : "muted";
-  return <Badge label={t(`status.${status}`)} tone={tone} />;
+  const label =
+    status === "completed"
+      ? deliveryMode === "keep_branch"
+        ? "review.branchKept"
+        : "review.noChangesCompleted"
+      : (`status.${status}` as const);
+  return <Badge label={t(label)} tone={tone} />;
 }

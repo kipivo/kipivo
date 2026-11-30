@@ -45,6 +45,7 @@ export async function persistRoutineReport(tx: Tx, run: Run) {
   if (!scope) return;
   const statuses = {
     merged: "completed",
+    completed: "completed",
     rejected: "was not approved",
     failed: "failed",
     cancelled: "was cancelled",

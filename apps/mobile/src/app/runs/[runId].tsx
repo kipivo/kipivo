@@ -5,7 +5,7 @@ import { AttachmentList } from "../../attachments";
 import { useApproveRun, useArtifacts, useEvents, useRejectRun, useRun } from "@kipivo/client/react";
 import { runTimelineCopy, type RunTimelineEntry } from "@kipivo/i18n";
 import { actionErrorMessage, errorMessage } from "@kipivo/i18n/errors";
-import { id, parseChecks, prompt, type RpcOutput } from "@kipivo/protocol";
+import { id, parseChecks, prompt, type DeliveryMode, type RpcOutput } from "@kipivo/protocol";
 import { useLocale } from "@kipivo/i18n";
 import { useQuery } from "@tanstack/react-query";
 import { useLocalSearchParams, useRouter } from "expo-router";
@@ -14,6 +14,8 @@ import { Alert, StyleSheet, View } from "react-native";
 import { BotApprovalCard } from "../../bots/approval-card";
 import { Diff } from "../../diff";
 import { NativeApprove } from "../../native-approve";
+import { AnswerMarkdown } from "../../answer-markdown";
+import { RunDelivery } from "../../run-delivery";
 import { RunStatus } from "../../run-status";
 import { useSession } from "../../session";
 import {
@@ -99,11 +101,19 @@ function RunContent({ run }: { run: RpcOutput["runs"]["get"] }) {
               <Row
                 title={run.executor}
                 detail={run.model ?? undefined}
-                badge={<RunStatus status={run.status} />}
+                badge={<RunStatus status={run.status} deliveryMode={run.deliveryMode} />}
               />
-              {!!run.summary && <Body>{run.summary}</Body>}
+              {!!run.summary &&
+                (run.status === "completed" ? (
+                  <Section title={t("review.answer")}>
+                    <AnswerMarkdown content={run.summary} />
+                  </Section>
+                ) : (
+                  <Body>{run.summary}</Body>
+                ))}
               {!!run.errorCode && <Body tone="danger">{errorMessage(run.errorCode, locale)}</Body>}
             </Section>
+            <RunDelivery run={run} />
             <Heading>{t("timeline.title")}</Heading>
           </View>
         }
@@ -274,16 +284,17 @@ function Review({
   const [feedback, setFeedback] = useState("");
   const busy = approve.isPending || reject.isPending;
   const error = approve.error ?? reject.error;
-  function confirm() {
+  function confirm(deliveryMode: DeliveryMode) {
+    const input = { runId: run.id, headSha, deliveryMode };
     if (!truncated) {
-      approve.mutate({ runId: run.id, headSha });
+      approve.mutate(input);
       return;
     }
     Alert.alert(t("review.truncatedTitle"), t("review.truncatedBody"), [
       { text: t("review.cancel"), style: "cancel" },
       {
-        text: t("review.confirm"),
-        onPress: () => approve.mutate({ runId: run.id, headSha, confirmTruncated: true }),
+        text: t(deliveryMode === "keep_branch" ? "review.keepBranch" : "review.confirm"),
+        onPress: () => approve.mutate({ ...input, confirmTruncated: true }),
       },
     ]);
   }
@@ -304,7 +315,17 @@ function Review({
       <Body tone="muted">
         {t("review.head")} · {headSha.slice(0, 12)}
       </Body>
-      <NativeApprove label={t("review.approve")} disabled={busy || revising} onPress={confirm} />
+      <NativeApprove
+        label={t("review.approve")}
+        disabled={busy || revising}
+        onPress={() => confirm("squash")}
+      />
+      <Action
+        label={t("review.keepBranch")}
+        kind="secondary"
+        disabled={busy || revising}
+        onPress={() => confirm("keep_branch")}
+      />
       {revising ? (
         <View style={{ gap: 8 }}>
           <Field

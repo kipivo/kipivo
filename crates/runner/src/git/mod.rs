@@ -1,3 +1,4 @@
+mod checkpoints;
 mod merge;
 #[cfg(test)]
 mod tests;
@@ -10,6 +11,8 @@ use tokio_util::sync::CancellationToken;
 use crate::process::{self, Output};
 use crate::state::{Binding, Home};
 use crate::wire::valid_sha;
+
+pub(crate) use checkpoints::restore_checkpoint;
 
 const GIT_TIMEOUT: Duration = Duration::from_secs(20);
 const GIT_OUTPUT_LIMIT: usize = 64 * 1024;

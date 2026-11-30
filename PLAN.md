@@ -30,11 +30,11 @@
 
 ### Wave 2：核心 Proof-of-Work 审核与协作护城河
 
-| 序号 | 里程碑       | 任务书                                                                           | 核心交付                                                                                                            |
-| :--: | :----------- | :------------------------------------------------------------------------------- | :------------------------------------------------------------------------------------------------------------------ |
-|  1   | **M17A** `*` | [plans/m17a-pr-delivery-checkpoints.md](plans/m17a-pr-delivery-checkpoints.md)   | GitHub PR 交付（`pushing` / `pr_opened` 状态机 + Runner 短期换票 Push）+ 隐藏 Git Ref Checkpoint 回滚               |
-|  2   | **M17B** `*` | [plans/m17b-subagents-review-loop.md](plans/m17b-subagents-review-loop.md)       | 非阻塞多 Subagent（含跨仓并行派生与跨 Agent 单轮覆盖）+ Diff 行级批注打回 + 多合并策略与一键 AI 解冲突              |
-|  3   | **M17C** `*` | [plans/m17c-raw-logs-timings-preview.md](plans/m17c-raw-logs-timings-preview.md) | 原始终端输出直看与分阶段耗时 + `.kipivo.toml` 视觉前后对比 Artifact + 打回沉淀 Memory 建议 + 只读 Reviewer Bot 预审 |
+| 序号 | 里程碑       | 任务书                                                                                 | 核心交付                                                                                                                                    |
+| :--: | :----------- | :------------------------------------------------------------------------------------- | :------------------------------------------------------------------------------------------------------------------------------------------ |
+|  1   | **M17A** `*` | [plans/m17a-checkpoints-branch-delivery.md](plans/m17a-checkpoints-branch-delivery.md) | 无变更 Run 自动进 `completed` 终态 + 审核「保留本地分支 (`keep_branch`)」交付 + 隐藏 Git Ref Checkpoint 隔离分支恢复 + 时间线 Markdown 精修 |
+|  2   | **M17B** `*` | [plans/m17b-subagents-review-loop.md](plans/m17b-subagents-review-loop.md)             | 非阻塞多 Subagent（含跨仓并行派生与跨 Agent 单轮覆盖）+ Diff 行级批注打回 + 多合并策略与一键 AI 解冲突                                      |
+|  3   | **M17C** `*` | [plans/m17c-raw-logs-timings-preview.md](plans/m17c-raw-logs-timings-preview.md)       | 原始终端输出直看与分阶段耗时 + `.kipivo.toml` 视觉前后对比 Artifact + 打回沉淀 Memory 建议 + 只读 Reviewer Bot 预审                         |
 
 ### Wave 3：开放自动化、移动体验与日常生产力
 

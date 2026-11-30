@@ -37,7 +37,7 @@ function Runs({ taskId, projectId }: { taskId: string; projectId?: string }) {
           key={run.id}
           title={run.executor}
           detail={new Date(run.createdAt).toLocaleString()}
-          badge={<RunStatus status={run.status} />}
+          badge={<RunStatus status={run.status} deliveryMode={run.deliveryMode} />}
           onPress={() =>
             router.push({ pathname: "/runs/[runId]", params: { taskId, runId: run.id } })
           }

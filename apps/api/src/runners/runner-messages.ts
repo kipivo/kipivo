@@ -1,4 +1,9 @@
-import { maxArtifactBytes, type RunnerMessage, type ServerMessage } from "@kipivo/protocol";
+import {
+  isTerminal,
+  maxArtifactBytes,
+  type RunnerMessage,
+  type ServerMessage,
+} from "@kipivo/protocol";
 import { and, eq, isNull, sql } from "drizzle-orm";
 import { assignedRun } from "../access";
 import { openMergeApproval, recordApprovalRequest } from "../bots/bot-approvals";
@@ -14,9 +19,13 @@ import {
   type NotifyRoutineReport,
 } from "../routines/routine-report";
 import { runTransaction, transitionRun } from "../runs";
+import { finishCheckpointRestore } from "./checkpoint-restores";
 
 type RunMessage = Exclude<RunnerMessage, { type: "hello" | "ping" | "pong" }>;
-type StateMessage = Exclude<RunMessage, { type: "events" | "run.approval_request" }>;
+type StateMessage = Exclude<
+  RunMessage,
+  { type: "events" | "run.approval_request" | "checkpoint.restored" | "checkpoint.failed" }
+>;
 type Run = typeof runs.$inferSelect;
 
 export async function lockRunner(tx: Tx, runnerId: string) {
@@ -68,18 +77,21 @@ export function truncateArtifact(content: string) {
   return { content: utf8.subarray(0, end).toString("utf8"), truncated: true };
 }
 
-async function applyRunMessage(tx: Tx, run: Run, message: StateMessage, collect: NotifyRun) {
+async function applyRunMessage(
+  tx: Tx,
+  run: Run,
+  message: StateMessage,
+  collect: NotifyRun,
+): Promise<Run | boolean | undefined> {
   switch (message.type) {
     case "run.accepted":
-      return (
-        run.status === "dispatching" &&
-        !!(await transitionRun(tx, run.id, "dispatching", "running", {
-          branch: message.branch,
-          baseSha: message.base_sha,
-          startedAt: new Date(),
-          dispatchDeadline: null,
-        }))
-      );
+      if (run.status !== "dispatching") return false;
+      return transitionRun(tx, run.id, "dispatching", "running", {
+        branch: message.branch,
+        baseSha: message.base_sha,
+        startedAt: new Date(),
+        dispatchDeadline: null,
+      });
     case "artifact": {
       if (run.status !== "running") return false;
       if (message.file_id) {
@@ -112,7 +124,7 @@ async function applyRunMessage(tx: Tx, run: Run, message: StateMessage, collect:
       if (run.status !== "running") return false;
       const patch = { headSha: message.head_sha, summary: message.summary.replaceAll("\0", "") };
       if (message.outcome === "error")
-        return !!(await transitionRun(
+        return transitionRun(
           tx,
           run.id,
           "running",
@@ -122,41 +134,44 @@ async function applyRunMessage(tx: Tx, run: Run, message: StateMessage, collect:
             errorCode: message.error_code,
           },
           collect,
-        ));
+        );
       const stored = await tx
-        .select({ kind: artifacts.kind })
+        .select({
+          kind: artifacts.kind,
+          content: artifacts.content,
+          truncated: artifacts.truncated,
+        })
         .from(artifacts)
         .where(eq(artifacts.runId, run.id));
-      if (
-        !stored.some(({ kind }) => kind === "diff") ||
-        !stored.some(({ kind }) => kind === "checks")
-      )
-        return false;
-      return !!(await transitionRun(tx, run.id, "running", "awaiting_review", patch, collect));
+      const diff = stored.find(({ kind }) => kind === "diff");
+      if (!diff || !stored.some(({ kind }) => kind === "checks")) return false;
+      if (message.checkpoint_sha && message.checkpoint_sha !== message.head_sha) return false;
+      const status =
+        !diff.truncated && diff.content.trim() === "" ? "completed" : "awaiting_review";
+      return transitionRun(
+        tx,
+        run.id,
+        "running",
+        status,
+        { ...patch, checkpointSha: message.checkpoint_sha ?? null },
+        collect,
+      );
     }
     case "run.cancelled":
-      return (
-        run.status === "cancelling" &&
-        !!(await transitionRun(tx, run.id, "cancelling", "cancelled"))
-      );
+      if (run.status !== "cancelling") return false;
+      return transitionRun(tx, run.id, "cancelling", "cancelled");
     case "merge.succeeded":
-      return (
-        run.status === "merging" &&
-        !!(await transitionRun(tx, run.id, "merging", "merged", { mergedSha: message.merged_sha }))
-      );
+      if (run.status !== "merging") return false;
+      return transitionRun(tx, run.id, "merging", "merged", { mergedSha: message.merged_sha });
     case "merge.conflict":
-      return (
-        run.status === "merging" &&
-        !!(await transitionRun(
-          tx,
-          run.id,
-          "merging",
-          "awaiting_review",
-          {
-            errorCode: message.error_code,
-          },
-          collect,
-        ))
+      if (run.status !== "merging") return false;
+      return transitionRun(
+        tx,
+        run.id,
+        "merging",
+        "awaiting_review",
+        { errorCode: message.error_code },
+        collect,
       );
   }
 }
@@ -207,14 +222,25 @@ export async function recordRunnerMessage(
       const reply: ServerMessage = { type: "ack", run_id: row.run.id, seq: persisted.seq };
       return { active: true, reply, inserted: persisted.inserted } as const;
     }
-    const changed = await applyRunMessage(tx, row.run, message, collect);
     const workspaceId = row.project.workspaceId;
     const projectId = row.project.id;
-    let terminal =
-      changed &&
-      ((message.type === "run.finished" && message.outcome === "error") ||
-        message.type === "run.cancelled" ||
-        message.type === "merge.succeeded");
+    if (message.type === "checkpoint.restored" || message.type === "checkpoint.failed") {
+      const changed =
+        !!runner.capabilities?.checkpoints &&
+        (await finishCheckpointRestore(tx, row.run, projectId, message));
+      return { active: true, changed, workspaceId } as const;
+    }
+    if (
+      message.type === "run.finished" &&
+      message.outcome === "ok" &&
+      message.checkpoint_sha &&
+      !runner.capabilities?.checkpoints
+    )
+      return { active: true } as const;
+    const applied = await applyRunMessage(tx, row.run, message, collect);
+    const changed = !!applied;
+    const updated = typeof applied === "object" ? applied : undefined;
+    let terminal = !!updated && isTerminal(updated.status);
     let approval: Awaited<ReturnType<typeof openMergeApproval>>;
     if (changed && row.run.botId) {
       if (message.type === "run.finished" && !(await isAlongsideRoutineRun(tx, row.run))) {
@@ -231,17 +257,12 @@ export async function recordRunnerMessage(
           await queueChannelReply(tx, { botId: row.run.botId, messageId: reply.id, text: content });
         }
       }
-      if (
-        (message.type === "run.finished" && message.outcome === "ok") ||
-        message.type === "merge.conflict"
-      ) {
-        const [updated] = await tx.select().from(runs).where(eq(runs.id, row.run.id));
-        if (updated)
-          approval = await openMergeApproval(
-            tx,
-            { run: updated, projectId, workspaceId },
-            message.type === "merge.conflict",
-          );
+      if (updated?.status === "awaiting_review") {
+        approval = await openMergeApproval(
+          tx,
+          { run: updated, projectId, workspaceId },
+          message.type === "merge.conflict",
+        );
         terminal = approval?.status === "rejected";
       }
     }

@@ -1,5 +1,9 @@
 import { log } from "./observability";
-import { approvalNotificationBody, budgetNotificationBody } from "@kipivo/i18n/messages";
+import {
+  approvalNotificationBody,
+  budgetNotificationBody,
+  runCompletionNotification,
+} from "@kipivo/i18n/messages";
 import { runPushChannel, type approvalPushData, type RpcInput } from "@kipivo/protocol";
 import { and, eq } from "drizzle-orm";
 import { z } from "zod";
@@ -17,7 +21,11 @@ const tickets = z.object({
   ),
 });
 
-export type PushRun = { id: string; taskId: string; status: "awaiting_review" | "failed" };
+export type PushRun = {
+  id: string;
+  taskId: string;
+  status: "awaiting_review" | "failed" | "completed";
+};
 export type NotifyRun = (run: PushRun) => void;
 
 export async function registerPushToken(
@@ -143,7 +151,11 @@ export function createRunPush(db: Db, options: PushOptions = {}) {
         .innerJoin(pushTokens, eq(workspaces.ownerId, pushTokens.userId))
         .where(eq(tasks.id, run.taskId));
       const body =
-        run.status === "awaiting_review" ? "A run is ready for review." : "A run failed.";
+        run.status === "completed"
+          ? (locale: Device["locale"]) => runCompletionNotification({}, { locale })
+          : run.status === "awaiting_review"
+            ? "A run is ready for review."
+            : "A run failed.";
       await push(devices, body, { task_id: run.taskId, run_id: run.id }, failure);
     } catch {
       failure("device_lookup_error");

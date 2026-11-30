@@ -7,6 +7,8 @@ const messages = {
   timeout: m.errorTimeout,
   runner_lost: m.errorRunnerLost,
   binding_invalid: m.errorBindingInvalid,
+  checkpoint_invalid: m.errorCheckpointInvalid,
+  checkpoint_failed: m.errorCheckpointFailed,
   merge_conflict: m.errorMergeConflict,
   checkout_dirty: m.errorCheckoutDirty,
   not_on_default_branch: m.errorNotOnDefaultBranch,

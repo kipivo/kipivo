@@ -30,4 +30,11 @@
 ## RFC-4：跨仓库联合变更（为什么不做 `project_repos` 改表）
 
 - **架构结论**：不建议在单 `Project` / 单 `Run` 下强行引入 `project_repos` 多仓结构，因为这会穿透破坏整个系统最简洁的不变量（`1 Project = 1 Repo`、`1 Run = 1 Worktree + 1 base_sha + 1 head_sha`）。
-- **推荐替代方案**：直接使用 **M17B 的非阻塞 Subagents**，由主 Bot 对话并行向 Workspace 下的多个单仓 Project 派发子 Run，分别走各自的 `.kipivo.toml` 检查、Diff 审核与 PR/合并，并在父对话统一汇总状态。
+- **推荐替代方案**：直接使用 **M17B 的非阻塞 Subagents**，由主 Bot 对话并行向 Workspace 下的多个单仓 Project 派发子 Run，分别走各自的 `.kipivo.toml` 检查、Diff 审核与本地合并/保留分支，并在父对话统一汇总状态。
+
+## RFC-5：远程代码托管 PR / MR 交付（GitHub PR / GitLab MR / Bitbucket / Forgejo）
+
+- **背景**：在默认「合并到本地」与「保留本地分支（`keep_branch`）」之外，面向团队保护分支或云端 Sandbox 容器场景，支持由 Runner 推送分支到远端并自动创建 PR/MR。
+- **暂缓原因与落地前置条件**：
+  - 本机 Worktree 隔离 + 保留本地分支已完全覆盖个人与多数日常开发流，无需提前引入 GitHub App 安装绑定、`pushing` / `pr_opened` 状态机与推送换票复杂度；
+  - 未来如面向团队保护分支或托管云 Sandbox 正式立项，需采用 **GitHub App installation 单仓短期签发**（1 小时、`contents: write` 经 `POST /api/runner/runs/:runId/git-credential` 换取，仅在内存 `GIT_ASKPASS` 使用，绝不通过 WS 下发凭证，绝不向 Runner 暴露长效 MCP Bearer token），并按需扩展 `VcsProvider`（GitLab / Bitbucket / Forgejo）。

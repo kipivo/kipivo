@@ -1,12 +1,21 @@
 import type { KipivoClient } from "@kipivo/client/react";
 import { AttachmentList } from "../attachments";
 import { actionErrorMessage, errorMessage } from "@kipivo/i18n/errors";
-import { canTransition, mergeError, prompt, type RpcInput, type RpcOutput } from "@kipivo/protocol";
+import {
+  canTransition,
+  isTerminal,
+  mergeError,
+  prompt,
+  type DeliveryMode,
+  type RpcInput,
+  type RpcOutput,
+} from "@kipivo/protocol";
 import { Badge, Button, Dialog, Textarea, useToast } from "@kipivo/ui";
 import { useEffect, useId, useRef, useState } from "react";
 import { useHost } from "../host";
 import { parseChecks } from "./review-artifacts";
 import { Panel, RunBadge, useAction, useMessages } from "../shared";
+import { CheckpointRestore, CompletedRun } from "./run-delivery";
 import { UnifiedDiff } from "./unified-diff";
 
 type Run = RpcOutput["runs"]["get"];
@@ -50,6 +59,8 @@ export interface DiffReviewPaneProps {
   files?: KipivoClient["files"];
   onApprove?: (input: RpcInput["runs"]["approve"]) => void | Promise<void>;
   onReject?: (input: RpcInput["runs"]["reject"]) => void | Promise<void>;
+  onFollowUp?: (input: RpcInput["runs"]["followUp"]) => void | Promise<void>;
+  onRestoreCheckpoint?: (input: RpcInput["runs"]["restoreCheckpoint"]) => void | Promise<void>;
 }
 
 export function DiffReviewPane(props: DiffReviewPaneProps) {
@@ -63,6 +74,8 @@ function ReviewPane({
   files,
   onApprove,
   onReject,
+  onFollowUp,
+  onRestoreCheckpoint,
 }: DiffReviewPaneProps) {
   const { t, locale } = useMessages();
   const host = useHost();
@@ -70,8 +83,12 @@ function ReviewPane({
   const action = useAction();
   const feedbackId = useId();
   const approveButton = useRef<HTMLButtonElement>(null);
+  const keepBranchButton = useRef<HTMLButtonElement>(null);
+  const approvalTrigger = useRef<HTMLButtonElement>(null);
   const rejectButton = useRef<HTMLButtonElement>(null);
-  const [confirmation, setConfirmation] = useState<{ content: string } | null>(null);
+  const [confirmation, setConfirmation] = useState<{ content: string; mode: DeliveryMode } | null>(
+    null,
+  );
   const [rejecting, setRejecting] = useState(false);
   const [feedback, setFeedback] = useState("");
   const diff = artifacts.find((item) => item.kind === "diff");
@@ -93,11 +110,13 @@ function ReviewPane({
   const confirmOpen = canApprove && diff.truncated && confirmation?.content === diff.content;
   const parsedFeedback = prompt.safeParse(feedback);
 
-  async function approve(confirmed = false) {
+  async function approve(mode: DeliveryMode, confirmed = false) {
     if (!canApprove || !headSha) return;
     if (diff.truncated && !confirmed) {
+      approvalTrigger.current =
+        mode === "keep_branch" ? keepBranchButton.current : approveButton.current;
       action.clearError();
-      setConfirmation({ content: diff.content });
+      setConfirmation({ content: diff.content, mode });
       return;
     }
     if (confirmed && !confirmOpen) return;
@@ -107,6 +126,7 @@ function ReviewPane({
         await onApprove({
           runId: run.id,
           headSha,
+          deliveryMode: mode,
           ...(confirmed ? { confirmTruncated: true } : {}),
         });
         toast({ title: t("review.approved") });
@@ -122,8 +142,24 @@ function ReviewPane({
   }
 
   return (
-    <Panel title={t("review.title")} aside={run && <RunBadge status={run.status} />}>
+    <Panel
+      title={t("review.title")}
+      aside={
+        run?.status === "completed" ? (
+          <Badge tone="positive">
+            {t(
+              run.deliveryMode === "keep_branch"
+                ? "review.branchKept"
+                : "review.noChangesCompleted",
+            )}
+          </Badge>
+        ) : (
+          run && <RunBadge status={run.status} />
+        )
+      }
+    >
       <div className="grid gap-4 p-4 sm:p-5">
+        {run?.status === "completed" && <CompletedRun run={run} onFollowUp={onFollowUp} />}
         {headSha && (
           <div className="flex min-w-0 flex-wrap items-center gap-2">
             <span className="text-xs font-semibold text-muted-foreground">{t("review.head")}</span>
@@ -185,6 +221,9 @@ function ReviewPane({
           />
         )}
         {(diff || checks || canReject) && <Checks artifact={checks} />}
+        {run && isTerminal(run.status) && onRestoreCheckpoint && (
+          <CheckpointRestore run={run} onRestore={onRestoreCheckpoint} />
+        )}
         {action.error !== null && !rejecting && (
           <p role="alert" className="text-sm text-danger">
             {actionErrorMessage(action.error, locale)}
@@ -205,20 +244,29 @@ function ReviewPane({
               </Button>
             )}
             {canApprove && (
-              <Button
-                ref={approveButton}
-                variant="primary"
-                disabled={action.pending}
-                onClick={() => void approve()}
-              >
-                {t(mergeFailed ? "review.retryMerge" : "review.approve")}
-              </Button>
+              <>
+                <Button
+                  ref={keepBranchButton}
+                  disabled={action.pending}
+                  onClick={() => void approve("keep_branch")}
+                >
+                  {t("review.keepBranch")}
+                </Button>
+                <Button
+                  ref={approveButton}
+                  variant="primary"
+                  disabled={action.pending}
+                  onClick={() => void approve("squash")}
+                >
+                  {t(mergeFailed ? "review.retryMerge" : "review.approve")}
+                </Button>
+              </>
             )}
           </div>
         )}
       </div>
       <Dialog
-        returnFocus={approveButton}
+        returnFocus={approvalTrigger}
         open={confirmOpen}
         title={t("review.truncatedTitle")}
         description={t("review.truncatedBody")}
@@ -228,8 +276,20 @@ function ReviewPane({
       >
         <div className="flex flex-wrap justify-end gap-2">
           <Button onClick={() => setConfirmation(null)}>{t("review.cancel")}</Button>
-          <Button variant="primary" disabled={action.pending} onClick={() => void approve(true)}>
-            {t(mergeFailed ? "review.confirmRetry" : "review.confirm")}
+          <Button
+            variant="primary"
+            disabled={action.pending}
+            onClick={() => {
+              if (confirmation) void approve(confirmation.mode, true);
+            }}
+          >
+            {t(
+              confirmation?.mode === "keep_branch"
+                ? "review.keepBranch"
+                : mergeFailed
+                  ? "review.confirmRetry"
+                  : "review.confirm",
+            )}
           </Button>
         </div>
       </Dialog>

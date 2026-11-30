@@ -20,6 +20,8 @@ const CHECK_OUTPUT: usize = 4 * 1024;
 pub(crate) enum Outcome {
     Ready {
         head: String,
+        #[serde(default)]
+        checkpoint_sha: Option<String>,
         summary: String,
         diff: String,
         diff_truncated: bool,
@@ -45,6 +47,7 @@ impl Outcome {
         let (artifact, finished) = match self {
             Self::Ready {
                 head,
+                checkpoint_sha,
                 summary,
                 diff,
                 diff_truncated,
@@ -83,6 +86,7 @@ impl Outcome {
                 Finished::Ok {
                     run_id: run.into(),
                     head_sha: head.clone(),
+                    checkpoint_sha: checkpoint_sha.clone(),
                     summary: summary.clone(),
                 },
             ),
@@ -191,7 +195,7 @@ impl Job {
         tokio::select! {
             biased;
             _ = cancel.cancelled() => Ok(Outcome::Cancelled),
-            result = Self::finalize(&self.checkout, &self.events, summary, checks, &cancel, self.file_transport.as_ref().map(|client| (client, self.run_id.as_str()))) => result,
+            result = Self::finalize(&self.checkout, &self.events, summary, checks, &cancel, self.file_transport.as_ref(), &self.run_id) => result,
         }
     }
 
@@ -212,7 +216,8 @@ impl Job {
         summary: String,
         checks: Checks,
         cancel: &CancellationToken,
-        transport: Option<(&AttachmentClient, &str)>,
+        transport: Option<&AttachmentClient>,
+        run_id: &str,
     ) -> Result<Outcome> {
         events.emit("executor.completed", json!({"summary": summary}))?;
         let head = checkout.snapshot(&summary).await?;
@@ -258,15 +263,15 @@ impl Job {
             MAX_ARTIFACT_BYTES,
         );
         let diff_file_id = match transport {
-            Some((client, run)) if truncated && !diff.truncated => client
-                .upload_artifact(run, "diff", "changes.diff", "text/x-diff", diff.stdout)
+            Some(client) if truncated && !diff.truncated => client
+                .upload_artifact(run_id, "diff", "changes.diff", "text/x-diff", diff.stdout)
                 .await
                 .ok(),
             _ => None,
         };
         let preview_file_id = match (transport, checks.artifact) {
-            (Some((client, run)), Some(path)) => {
-                match publish_preview(checkout, client, run, &head, &path).await {
+            (Some(client), Some(path)) => {
+                match publish_preview(checkout, client, run_id, &head, &path).await {
                     Ok(id) => id,
                     Err(_) => {
                         events.emit("artifact.unavailable", json!({"kind":"preview"}))?;
@@ -281,7 +286,9 @@ impl Job {
             checks.len() <= MAX_ARTIFACT_BYTES,
             "checks artifact exceeded its limit"
         );
+        checkout.save_checkpoint(run_id, &head).await?;
         Ok(Outcome::Ready {
+            checkpoint_sha: Some(head.clone()),
             head,
             summary,
             diff: content,

@@ -1,5 +1,5 @@
 import { FlashList, type FlashListRef, type ListRenderItem } from "@shopify/flash-list";
-import { useLocale } from "@kipivo/i18n";
+import { describeCheckpointRestore, useLocale } from "@kipivo/i18n";
 import { botLimitMessage } from "@kipivo/i18n/errors";
 import { keys } from "@kipivo/client/react";
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -290,7 +290,9 @@ function MessageRow({ message, botName }: { message: BotMessage; botName: string
         <Body>
           {message.failureCode
             ? botLimitMessage(message.failureCode, locale)
-            : message.content || t("approval.unavailable")}
+            : message.kind === "checkpoint_restore"
+              ? describeCheckpointRestore(message.content, locale)
+              : message.content || t("approval.unavailable")}
         </Body>
       ) : null}
       <AttachmentList ids={message.fileIds} />

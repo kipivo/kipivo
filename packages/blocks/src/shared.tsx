@@ -70,6 +70,7 @@ export function RunBadge({ status }: { status: RunStatus }) {
     awaiting_review: "warning",
     merging: "info",
     merged: "positive",
+    completed: "positive",
     rejected: "neutral",
     failed: "danger",
     cancelled: "neutral",

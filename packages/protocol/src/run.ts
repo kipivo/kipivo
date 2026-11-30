@@ -8,6 +8,7 @@ export const runStatus = z.enum([
   "awaiting_review",
   "merging",
   "merged",
+  "completed",
   "rejected",
   "failed",
   "cancelled",
@@ -17,11 +18,12 @@ export type RunStatus = z.infer<typeof runStatus>;
 export const runTransitions: Readonly<Record<RunStatus, readonly RunStatus[]>> = {
   queued: ["dispatching", "cancelled"],
   dispatching: ["queued", "running", "cancelling"],
-  running: ["awaiting_review", "failed", "cancelling"],
+  running: ["awaiting_review", "completed", "failed", "cancelling"],
   cancelling: ["cancelled"],
-  awaiting_review: ["merging", "rejected"],
+  awaiting_review: ["merging", "completed", "rejected"],
   merging: ["merged", "awaiting_review"],
   merged: [],
+  completed: [],
   rejected: [],
   failed: [],
   cancelled: [],
@@ -33,6 +35,11 @@ export function isTerminal(status: RunStatus): boolean {
   return runTransitions[status].length === 0;
 }
 
+export const deliveryMode = z.enum(["squash", "keep_branch"]);
+export type DeliveryMode = z.infer<typeof deliveryMode>;
+export const checkpointRestoreStatus = z.enum(["pending", "restored", "failed"]);
+export const checkpointError = z.enum(["checkpoint_invalid", "checkpoint_failed"]);
+
 export const executionError = z.enum([
   "executor_failed",
   "timeout",
@@ -43,6 +50,7 @@ export const mergeError = z.enum(["merge_conflict", "checkout_dirty", "not_on_de
 export const errorCode = z.enum([
   ...executionError.options,
   ...mergeError.options,
+  ...checkpointError.options,
   "protocol_incompatible",
   "stale_head",
   "truncated_diff_unconfirmed",
@@ -108,4 +116,5 @@ export const capabilities = z.strictObject({
   cleanup_push: z.literal(true).optional(),
   approval_requests: z.literal(true).optional(),
   attachment_pull: z.literal(true).optional(),
+  checkpoints: z.literal(true).optional(),
 });

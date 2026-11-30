@@ -92,9 +92,11 @@ export class RunnerDelivery {
     for (const runId of sent.keys()) if (!commandIds.has(runId)) sent.delete(runId);
     const pending = next.commands.flatMap((message) => {
       const command = JSON.stringify(message);
-      return !next.changed.has(message.run_id) && sent.get(message.run_id) === command
+      const restoreDeadline = next.restoreDeadlines.get(message.run_id);
+      const key = restoreDeadline ? `${command}:${restoreDeadline}` : command;
+      return !next.changed.has(message.run_id) && sent.get(message.run_id) === key
         ? []
-        : [{ message, command }];
+        : [{ message, command, key, restoreDeadline }];
     });
     if (pending.length) {
       await this.withOwner(socket, async (tx) => {
@@ -105,19 +107,23 @@ export class RunnerDelivery {
             status: runs.status,
             headSha: runs.headSha,
             deadline: runs.dispatchDeadline,
+            checkpointSha: runs.checkpointSha,
+            checkpointRestoreStatus: runs.checkpointRestoreStatus,
           })
           .from(runs)
           .where(and(eq(runs.runnerId, runnerId), inArray(runs.id, ids)))
           .orderBy(runs.id)
           .for("update");
         const byId = new Map(current.map((run) => [run.id, run]));
-        for (const { message, command } of pending) {
-          if (!commandStillPending(message, byId.get(message.run_id))) continue;
+        for (const { message, command, key, restoreDeadline } of pending) {
+          const run = byId.get(message.run_id);
+          if (!commandStillPending(message, run)) continue;
+          if (restoreDeadline && run?.deadline?.getTime() !== restoreDeadline) continue;
           if (socket.sendText(command) === 0) {
             socket.close(1011, "command delivery failed");
             return;
           }
-          sent.set(message.run_id, command);
+          sent.set(message.run_id, key);
         }
       });
     }

@@ -148,7 +148,20 @@ export function RunInspector({
                 refresh();
               }}
             />
-            <DiffReviewPane run={run.data} artifacts={artifacts.data} files={client.files} />
+            <DiffReviewPane
+              run={run.data}
+              artifacts={artifacts.data}
+              files={client.files}
+              onFollowUp={async (input) => {
+                await client.rpc.runs.followUp(input);
+                refresh();
+                dismiss();
+              }}
+              onRestoreCheckpoint={async (input) => {
+                await client.rpc.runs.restoreCheckpoint(input);
+                refresh();
+              }}
+            />
           </>
         )}
       </div>

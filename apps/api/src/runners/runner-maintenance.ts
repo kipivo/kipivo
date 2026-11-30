@@ -153,7 +153,23 @@ export async function maintainRunners(
     }
     requeued.push(...(await requeueDispatches(tx, lte(runs.dispatchDeadline, now), true)));
     const lost = await expireLostRuns(tx, new Date(now.getTime() - lostGraceMs), collect);
-    return { due, disconnected, requeued, lost };
+    const expiredCheckpoints = await tx
+      .select({ runId: runs.id, workspaceId: projects.workspaceId })
+      .from(runs)
+      .innerJoin(tasks, eq(tasks.id, runs.taskId))
+      .innerJoin(projects, eq(projects.id, tasks.projectId))
+      .where(and(eq(runs.checkpointRestoreStatus, "pending"), lte(runs.dispatchDeadline, now)))
+      .for("update", { of: runs, skipLocked: true });
+    for (const { runId } of expiredCheckpoints)
+      await tx
+        .update(runs)
+        .set({
+          checkpointRestoreStatus: "failed",
+          checkpointRestoreError: "checkpoint_failed",
+          dispatchDeadline: null,
+        })
+        .where(and(eq(runs.id, runId), eq(runs.checkpointRestoreStatus, "pending")));
+    return { due, disconnected, requeued, lost, expiredCheckpoints };
   });
   if (result) await Promise.all(result.due.map((id) => leases.reconcile(id)));
   return result;

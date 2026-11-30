@@ -119,3 +119,42 @@ fn approval_negotiation_is_opt_in_only() {
         assert!(serde_json::from_value::<ServerMessage>(welcome).is_err());
     }
 }
+
+#[test]
+fn checkpoint_negotiation_is_opt_in_only() {
+    let fixtures: Value = serde_json::from_str(FIXTURES).unwrap();
+    let mut hello = fixtures["checkpointHello"]["message"].clone();
+    let capabilities = hello["capabilities"].as_object_mut().unwrap();
+    assert_eq!(capabilities.remove("checkpoints"), Some(Value::Bool(true)));
+    let legacy: RunnerMessage = serde_json::from_value(hello.clone()).unwrap();
+    assert_eq!(serde_json::to_value(legacy).unwrap(), hello);
+    for invalid in [Value::Bool(false), Value::Null] {
+        hello["capabilities"]["checkpoints"] = invalid;
+        assert!(serde_json::from_value::<RunnerMessage>(hello.clone()).is_err());
+    }
+}
+
+#[test]
+fn checkpoint_restore_command_is_a_strict_id_and_sha() {
+    let fixtures: Value = serde_json::from_str(FIXTURES).unwrap();
+    let command = fixtures["restoreCheckpoint"]["message"].clone();
+    for field in [
+        "command",
+        "env",
+        "local_path",
+        "path",
+        "credential",
+        "runner_token",
+    ] {
+        let mut invalid = command.clone();
+        invalid[field] = serde_json::json!("not allowed");
+        assert!(serde_json::from_value::<ServerMessage>(invalid).is_err());
+    }
+    let mut invalid = command;
+    invalid["target_sha"] = serde_json::json!("refs/heads/main");
+    assert!(serde_json::from_value::<ServerMessage>(invalid).is_err());
+
+    let mut result = fixtures["checkpointRestored"]["message"].clone();
+    result["branch"] = serde_json::json!("main");
+    assert!(serde_json::from_value::<RunnerMessage>(result).is_err());
+}

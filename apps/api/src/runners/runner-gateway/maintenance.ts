@@ -41,7 +41,7 @@ export async function maintainGateway({
   try {
     const result = await maintainRunners(db, leases, lostGraceMs, notify);
     if (!result) return;
-    const { disconnected, requeued, lost } = result;
+    const { disconnected, requeued, lost, expiredCheckpoints } = result;
     for (const { approval, routineReport } of lost) {
       if (routineReport) gateway.notifyRoutineReport(routineReport);
       if (approval?.status === "pending") {
@@ -54,6 +54,7 @@ export async function maintainGateway({
     await Promise.all([
       ...[...new Set(disconnected)].map((workspaceId) => realtime.changed(workspaceId)),
       ...lost.map(({ workspaceId, runId }) => realtime.changed(workspaceId, runId)),
+      ...expiredCheckpoints.map(({ workspaceId, runId }) => realtime.changed(workspaceId, runId)),
       ...expired.map((action) => publishApprovalAction({ db, realtime, gateway }, action)),
       wakeRequeued(requeued),
       releaseStaleReservations(db).catch((error) =>

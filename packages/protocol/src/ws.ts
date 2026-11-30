@@ -4,6 +4,7 @@ import { fileIds } from "./files";
 import {
   artifactKind,
   capabilities,
+  checkpointError,
   eventCursor,
   executionError,
   executorName,
@@ -54,6 +55,15 @@ export const runStart = z.strictObject({
 });
 const cancel = z.strictObject({ type: z.literal("run.cancel"), run_id: id });
 const merge = z.strictObject({ type: z.literal("run.merge"), run_id: id, head_sha: sha });
+const restoredBranch = z.string().refine((branch) => {
+  const match = /^kipivo\/restore\/([0-9a-f-]{36})-[0-9a-f]{12}$/.exec(branch);
+  return !!match && id.safeParse(match[1]).success;
+});
+const restoreCheckpoint = z.strictObject({
+  type: z.literal("run.restore_checkpoint"),
+  run_id: id,
+  target_sha: sha,
+});
 const cleanup = z.strictObject({ type: z.literal("run.cleanup"), run_id: id });
 const approvalRequest = z.strictObject({
   type: z.literal("run.approval_request"),
@@ -99,6 +109,7 @@ const finished = z.discriminatedUnion("outcome", [
     run_id: id,
     outcome: z.literal("ok"),
     head_sha: sha,
+    checkpoint_sha: sha.optional(),
     summary: z.string().max(32_000),
   }),
   z.strictObject({
@@ -117,6 +128,17 @@ const conflicted = z.strictObject({
   run_id: id,
   error_code: mergeError,
 });
+const checkpointRestored = z.strictObject({
+  type: z.literal("checkpoint.restored"),
+  run_id: id,
+  restored_sha: sha,
+  branch: restoredBranch,
+});
+const checkpointFailed = z.strictObject({
+  type: z.literal("checkpoint.failed"),
+  run_id: id,
+  error_code: checkpointError,
+});
 const ping = z.strictObject({ type: z.literal("ping") });
 const pong = z.strictObject({ type: z.literal("pong") });
 
@@ -130,6 +152,8 @@ export const runnerMessage = z.union([
   cancelled,
   merged,
   conflicted,
+  checkpointRestored,
+  checkpointFailed,
   ping,
   pong,
 ]);
@@ -139,6 +163,7 @@ export const serverMessage = z.union([
   runStart,
   cancel,
   merge,
+  restoreCheckpoint,
   cleanup,
   approvalDecision,
   ack,

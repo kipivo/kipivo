@@ -73,3 +73,27 @@ test("known stream events reject malformed payloads without falling back to lega
   expect(runEvent.safeParse({ ...message, payload: { text: "a\0b" } }).success).toBe(false);
   expect(runEvent.parse({ seq: 1, kind: "output", payload: null }).payload).toBeNull();
 });
+
+test("checkpoint capability is opt-in and absent from legacy hellos", () => {
+  const hello = fixtures.checkpointHello.message;
+  const { checkpoints, ...legacy } = hello.capabilities;
+  expect(checkpoints).toBe(true);
+  expect(runnerMessage.parse({ ...hello, capabilities: legacy }).capabilities).toEqual(legacy);
+  for (const invalid of [false, null])
+    expect(
+      runnerMessage.safeParse({ ...hello, capabilities: { ...legacy, checkpoints: invalid } })
+        .success,
+    ).toBe(false);
+});
+
+test("checkpoint restore accepts only the run ID and validated target SHA", () => {
+  const command = fixtures.restoreCheckpoint.message;
+  for (const field of ["command", "env", "local_path", "path", "credential", "runner_token"])
+    expect(serverMessage.safeParse({ ...command, [field]: "forbidden" }).success).toBe(false);
+  expect(serverMessage.safeParse({ ...command, target_sha: "refs/heads/main" }).success).toBe(
+    false,
+  );
+  expect(
+    runnerMessage.safeParse({ ...fixtures.checkpointRestored.message, branch: "main" }).success,
+  ).toBe(false);
+});

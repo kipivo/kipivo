@@ -77,6 +77,7 @@ async fn terminal_cleanup_removes_worktrees_and_idle_socket_stays_open() -> Resu
                 subject: "Recorded change".into(),
                 outcome: Some(Outcome::Ready {
                     head: base.clone(),
+                    checkpoint_sha: None,
                     summary: "done".into(),
                     diff: "".into(),
                     diff_truncated: false,

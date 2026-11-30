@@ -6,6 +6,7 @@ import type { BotServices } from "../bots/bots";
 import { artifacts, events, runs, tasks } from "../db/schema";
 import type { NotifyRoutineReport } from "../routines/routine-report";
 import { actOnRun, createRun, runDto } from "../runs";
+import { requestCheckpointRestore } from "../runners/checkpoint-restores";
 import { validateAttachments } from "../storage/attachments";
 import type { ProtectedApi } from "./implementers";
 
@@ -83,6 +84,20 @@ export function runRoutes(
       approve: protectedApi.runs.approve.handler(({ context, input }) =>
         runAction(context.userId, input.runId, { type: "approve", ...input }),
       ),
+      followUp: protectedApi.runs.followUp.handler(({ context, input }) =>
+        runAction(context.userId, input.runId, { type: "followUp", feedback: input.feedback }),
+      ),
+      restoreCheckpoint: protectedApi.runs.restoreCheckpoint.handler(async ({ context, input }) => {
+        const { run, workspaceId } = await requestCheckpointRestore(
+          db,
+          context.userId,
+          input.runId,
+        );
+        await realtime.changed(workspaceId, run.id);
+        if (run.runnerId && run.checkpointRestoreStatus === "pending")
+          await gateway.wake(run.runnerId);
+        return runDto(run);
+      }),
       reject: protectedApi.runs.reject.handler(({ context, input }) =>
         runAction(context.userId, input.runId, { type: "reject", feedback: input.feedback }),
       ),

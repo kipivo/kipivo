@@ -33,6 +33,8 @@ import { expoPushToken, pushLocale, pushPlatform } from "./push";
 import {
   artifactKind,
   capabilities,
+  checkpointRestoreStatus,
+  deliveryMode,
   errorCode,
   eventCursor,
   executorName,
@@ -60,6 +62,8 @@ const rpc = oc.errors({
     data: z.object({ code: z.literal("invalid_run_transition") }),
   },
   STALE_HEAD: { status: 409, data: z.object({ code: z.literal("stale_head") }) },
+  CHECKPOINT_INVALID: { status: 409, data: z.object({ code: z.literal("checkpoint_invalid") }) },
+  CHECKPOINT_FAILED: { status: 409, data: z.object({ code: z.literal("checkpoint_failed") }) },
   TRUNCATED_DIFF_UNCONFIRMED: {
     status: 409,
     data: z.object({ code: z.literal("truncated_diff_unconfirmed") }),
@@ -121,6 +125,11 @@ const run = z.object({
   baseSha: sha.nullable(),
   headSha: sha.nullable(),
   mergedSha: sha.nullable(),
+  deliveryMode: deliveryMode.optional(),
+  checkpointSha: sha.nullable().optional(),
+  checkpointRestoreStatus: checkpointRestoreStatus.nullable().optional(),
+  checkpointRestoreBranch: z.string().nullable().optional(),
+  checkpointRestoreError: errorCode.nullable().optional(),
   status: runStatus,
   feedback: z.string().nullable(),
   summary: z.string().nullable(),
@@ -198,6 +207,7 @@ export const contract = {
           decision: z.enum(["approve", "reject"]),
           addAllow: z.boolean().optional(),
           confirmTruncated: z.boolean().optional(),
+          deliveryMode: deliveryMode.optional(),
           feedback: prompt.optional(),
         }),
       )
@@ -331,8 +341,16 @@ export const contract = {
       .output(run),
     cancel: rpc.input(runId).output(run),
     approve: rpc
-      .input(runId.extend({ headSha: sha, confirmTruncated: z.boolean().optional() }))
+      .input(
+        runId.extend({
+          headSha: sha,
+          confirmTruncated: z.boolean().optional(),
+          deliveryMode: deliveryMode.default("squash"),
+        }),
+      )
       .output(run),
+    followUp: rpc.input(runId.extend({ feedback: prompt })).output(run),
+    restoreCheckpoint: rpc.input(runId).output(run),
     reject: rpc.input(runId.extend({ feedback: prompt })).output(run),
     retry: rpc.input(runId).output(run),
     listArtifacts: rpc.input(runId).output(z.array(artifact)),

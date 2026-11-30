@@ -71,7 +71,7 @@ export function ApprovalCard({
       void cache.invalidateQueries({ queryKey: keys.workspace(approval.workspaceId) });
     },
   });
-  const [confirming, setConfirming] = useState<"reject" | "approve" | "allow">();
+  const [confirming, setConfirming] = useState<"reject" | "approve" | "allow" | "keep_branch">();
   const [feedback, setFeedback] = useState("");
   const [roomOpen, setRoomOpen] = useState(false);
   const roomTrigger = useRef<HTMLButtonElement>(null);
@@ -80,6 +80,7 @@ export function ApprovalCard({
   const { description, headSha, target, requiresTruncationConfirmation } = approval.payload;
   const runId = approval.runId;
   const takeover = approval.kind === "human_takeover";
+  const merge = approval.kind === "merge_diff";
   const { takeoverReason, computerId } = approval.payload;
   const canOpenRoom = takeover && computerId && approval.status === "pending";
 
@@ -181,6 +182,9 @@ export function ApprovalCard({
                     : {
                         decision: "approve",
                         ...(confirming === "allow" && { addAllow: true }),
+                        ...(confirming === "keep_branch" && {
+                          deliveryMode: "keep_branch" as const,
+                        }),
                         ...(requiresTruncationConfirmation && { confirmTruncated: true }),
                       },
                 );
@@ -212,7 +216,9 @@ export function ApprovalCard({
                     ? t("approval.confirmReject")
                     : confirming === "allow"
                       ? t("approval.confirmAllow")
-                      : t("approval.confirmApprove")}
+                      : confirming === "keep_branch"
+                        ? t("review.keepBranch")
+                        : t("approval.confirmApprove")}
                 </Button>
                 <Button
                   size="sm"
@@ -239,6 +245,18 @@ export function ApprovalCard({
               >
                 {t("approval.approve")}
               </Button>
+              {merge && headSha && (
+                <Button
+                  size="sm"
+                  disabled={busy}
+                  onClick={() => {
+                    if (requiresTruncationConfirmation) setConfirming("keep_branch");
+                    else submit({ decision: "approve", deliveryMode: "keep_branch" });
+                  }}
+                >
+                  {t("review.keepBranch")}
+                </Button>
+              )}
               <Button
                 size="sm"
                 disabled={busy}

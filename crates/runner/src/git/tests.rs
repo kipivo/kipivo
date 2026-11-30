@@ -45,6 +45,58 @@ impl Fixture {
 }
 
 #[tokio::test]
+async fn checkpoints_restore_in_isolation_without_overwriting_either_checkout() -> Result<()> {
+    let fixture = Fixture::new().await?;
+    fixture.home.bind(PROJECT.into(), fixture.binding.clone())?;
+    let checkout = fixture.checkout(PARENT).await?;
+    let base = checkout.default_head().await?;
+    checkout.add(&base, None).await?;
+    fs::write(checkout.worktree.join("file.txt"), "reviewed\n")?;
+    let head = checkout.snapshot("reviewed").await?;
+    checkout.save_checkpoint(PARENT, &head).await?;
+    checkout.remove().await?;
+    assert!(!checkout.worktree.exists());
+    assert_eq!(
+        commit_sha(&checkout.repo, &format!("refs/kipivo/checkpoints/{PARENT}")).await?,
+        head
+    );
+    assert_eq!(
+        branch_head(&checkout.repo, &format!("refs/heads/{}", checkout.branch)).await?,
+        head
+    );
+    assert_eq!(
+        restore_checkpoint(&fixture.home, PARENT, &base).await,
+        Err(crate::wire::CheckpointError::CheckpointInvalid)
+    );
+    let branch = restore_checkpoint(&fixture.home, PARENT, &head)
+        .await
+        .unwrap();
+    assert_eq!(commit_sha(&checkout.repo, "HEAD").await?, base);
+    assert_eq!(checkout.default_head().await?, base);
+    assert_eq!(
+        git(&checkout.repo, &["symbolic-ref", "HEAD"]).await?,
+        "refs/heads/main"
+    );
+    assert_eq!(
+        fs::read_to_string(checkout.repo.join("file.txt"))?,
+        "original\n"
+    );
+    let restored = checkout
+        .worktree
+        .with_file_name(format!("restore-{PARENT}-{}", &head[..12]));
+    assert_eq!(fs::read_to_string(restored.join("file.txt"))?, "reviewed\n");
+    fs::write(restored.join("scratch.txt"), "keep")?;
+    assert_eq!(
+        restore_checkpoint(&fixture.home, PARENT, &head)
+            .await
+            .unwrap(),
+        branch
+    );
+    assert_eq!(fs::read_to_string(restored.join("scratch.txt"))?, "keep");
+    Ok(())
+}
+
+#[tokio::test]
 async fn child_diff_includes_parent_edits_and_squash_is_idempotent() -> Result<()> {
     let fixture = Fixture::new().await?;
     let parent = fixture.checkout(PARENT).await?;

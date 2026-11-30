@@ -362,5 +362,61 @@
       "truncated": true,
       "file_id": "018f47ca-d1b0-7ec0-81a2-111111111111"
     }
+  },
+  "checkpointHello": {
+    "direction": "runner",
+    "message": {
+      "type": "hello",
+      "protocol_version": 1,
+      "runner_version": "0.1.0",
+      "capabilities": {
+        "executors": ["mock"],
+        "max_concurrency": 1,
+        "cleanup_push": true,
+        "checkpoints": true
+      },
+      "active_runs": [
+        {
+          "run_id": "018f47ca-d1b0-7ec0-81a2-111111111111",
+          "last_acked_seq": 1
+        }
+      ]
+    }
+  },
+  "successfulCheckpoint": {
+    "direction": "runner",
+    "message": {
+      "type": "run.finished",
+      "run_id": "018f47ca-d1b0-7ec0-81a2-111111111111",
+      "outcome": "ok",
+      "head_sha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "checkpoint_sha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "summary": "Ready"
+    }
+  },
+  "restoreCheckpoint": {
+    "direction": "server",
+    "message": {
+      "type": "run.restore_checkpoint",
+      "run_id": "018f47ca-d1b0-7ec0-81a2-111111111111",
+      "target_sha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+    }
+  },
+  "checkpointRestored": {
+    "direction": "runner",
+    "message": {
+      "type": "checkpoint.restored",
+      "run_id": "018f47ca-d1b0-7ec0-81a2-111111111111",
+      "restored_sha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "branch": "kipivo/restore/018f47ca-d1b0-7ec0-81a2-111111111111-aaaaaaaaaaaa"
+    }
+  },
+  "checkpointFailed": {
+    "direction": "runner",
+    "message": {
+      "type": "checkpoint.failed",
+      "run_id": "018f47ca-d1b0-7ec0-81a2-111111111111",
+      "error_code": "checkpoint_invalid"
+    }
   }
 }

@@ -3,12 +3,20 @@ import { actionErrorMessage, errorMessage } from "@kipivo/i18n/errors";
 import { canTransition, type RpcInput, type RpcOutput } from "@kipivo/protocol";
 import { Button } from "@kipivo/ui";
 import { useEffect, useMemo, useState } from "react";
+import { BotMarkdown } from "../bots/markdown";
 import { Panel, RunBadge, useAction, useMessages } from "../shared";
 import { TimelineEvent } from "./timeline-event";
 
 type Run = RpcOutput["runs"]["get"];
 type RunEvent = RpcOutput["listEvents"][number];
 const noEvents: readonly RunEvent[] = [];
+
+function alreadyInAgentMessage(output?: string, agentMessage?: string) {
+  const normalize = (text?: string) => text?.normalize().replace(/\s+/gu, " ").trim() ?? "";
+  const summary = normalize(output);
+  return summary.length > 0 && normalize(agentMessage).includes(summary);
+}
+
 function Elapsed({ start, end }: { start: string; end: string | null }) {
   const { t } = useMessages();
   const [now, setNow] = useState(Date.now);
@@ -48,7 +56,16 @@ export function AgentTimeline(props: AgentTimelineProps) {
 function Timeline({ run, events = noEvents, onCancel, onRetry }: AgentTimelineProps) {
   const { t, locale } = useMessages();
   const action = useAction();
-  const entries = useMemo(() => runTimelineCopy(events), [events]);
+  const { entries, finalAgentMessage, hasCompletion } = useMemo(() => {
+    const entries = runTimelineCopy(events);
+    let finalAgentMessage: string | undefined;
+    let hasCompletion = false;
+    for (const entry of entries) {
+      if (entry.kind === "agent.message") finalAgentMessage = entry.output;
+      if (entry.kind === "executor.completed" && entry.output?.trim()) hasCompletion = true;
+    }
+    return { entries, finalAgentMessage, hasCompletion };
+  }, [events]);
   if (!run)
     return (
       <Panel title={t("timeline.title")}>
@@ -87,17 +104,27 @@ function Timeline({ run, events = noEvents, onCancel, onRetry }: AgentTimelinePr
         {entries.length ? (
           <ol role="list" className="ml-1">
             {entries.map((event) => (
-              <TimelineEvent key={event.seq} event={event} />
+              <TimelineEvent
+                key={event.seq}
+                event={event}
+                hideOutput={
+                  event.kind === "executor.completed" &&
+                  alreadyInAgentMessage(event.output, finalAgentMessage)
+                }
+                headSha={event.kind === "executor.completed" ? run.headSha : undefined}
+              />
             ))}
           </ol>
         ) : (
           <p className="text-sm text-muted-foreground">{t("timeline.waiting")}</p>
         )}
-        {run.summary && !events.some((event) => event.kind === "executor.completed") && (
-          <p className="text-sm wrap-anywhere whitespace-pre-wrap text-muted-foreground">
-            {run.summary}
-          </p>
-        )}
+        {run.summary &&
+          !hasCompletion &&
+          !alreadyInAgentMessage(run.summary, finalAgentMessage) && (
+            <div className="text-sm wrap-anywhere text-muted-foreground">
+              <BotMarkdown content={run.summary} />
+            </div>
+          )}
         {action.error !== null && (
           <p role="alert" className="text-sm text-danger">
             {actionErrorMessage(action.error, locale)}

@@ -161,6 +161,15 @@ function RunDetail({
           showLatest();
           refresh();
         }}
+        onFollowUp={async (input) => {
+          await client.rpc.runs.followUp(input);
+          showLatest();
+          refresh();
+        }}
+        onRestoreCheckpoint={async (input) => {
+          await client.rpc.runs.restoreCheckpoint(input);
+          refresh();
+        }}
       />
     </div>
   );

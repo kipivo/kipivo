@@ -76,6 +76,7 @@ impl Daemon {
                 cleanup_push: Some(true),
                 approval_requests: Some(true),
                 attachment_pull: self.attachments.as_ref().map(|_| true),
+                checkpoints: Some(true),
             },
             active_runs: self.progress(),
         };
@@ -256,6 +257,18 @@ impl Daemon {
                 if valid_id(&run_id) && valid_sha(&head_sha) =>
             {
                 let message = self.merge(&run_id, &head_sha).await?;
+                send(socket, message).await?;
+            }
+            ServerMessage::RestoreCheckpoint { run_id, target_sha } => {
+                let message =
+                    match crate::git::restore_checkpoint(&self.home, &run_id, &target_sha).await {
+                        Ok(branch) => RunnerMessage::CheckpointRestored {
+                            run_id,
+                            restored_sha: target_sha,
+                            branch,
+                        },
+                        Err(error_code) => RunnerMessage::CheckpointFailed { run_id, error_code },
+                    };
                 send(socket, message).await?;
             }
             ServerMessage::Cleanup { run_id } => {

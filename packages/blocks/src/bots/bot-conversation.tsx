@@ -1,6 +1,7 @@
 import { BotMarkdown } from "./markdown";
 import { AttachmentList, FilePicker, useFileSelection } from "../attachments";
 import { keys } from "@kipivo/client/react";
+import { describeCheckpointRestore } from "@kipivo/i18n";
 import { actionErrorMessage, botLimitMessage } from "@kipivo/i18n/errors";
 import type { RpcOutput } from "@kipivo/protocol";
 import { Button, Notice, Textarea, useToast } from "@kipivo/ui";
@@ -259,6 +260,10 @@ export function BotConversation({ bot }: { bot: Bot }) {
                         />
                       ) : message.kind === "approval_card" && approval ? (
                         <ApprovalCard approval={approval} onOpenRun={openRun} />
+                      ) : message.kind === "checkpoint_restore" ? (
+                        <p className="w-fit max-w-full rounded-control bg-raised px-3 py-2 text-sm wrap-anywhere">
+                          {describeCheckpointRestore(message.content, locale)}
+                        </p>
                       ) : message.role !== "user" && !message.failureCode && message.content ? (
                         <div className="w-fit min-w-0 max-w-full rounded-control bg-raised px-3 py-2 text-sm leading-relaxed wrap-anywhere">
                           <BotMarkdown content={message.content} />

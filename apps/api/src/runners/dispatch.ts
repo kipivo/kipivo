@@ -5,12 +5,17 @@ import { bindings, projects, runners, runs, sandboxComputers, tasks } from "../d
 import { lockRunner, tokenActive } from "./runner-messages";
 import { transitionRun } from "../runs";
 
-type RunnerCommand = Extract<ServerMessage, { type: "run.start" | "run.cancel" | "run.merge" }>;
+type RunnerCommand = Extract<
+  ServerMessage,
+  { type: "run.start" | "run.cancel" | "run.merge" | "run.restore_checkpoint" }
+>;
 
 type DispatchState = {
   status: typeof runs.$inferSelect.status;
   headSha: string | null;
   deadline: Date | null;
+  checkpointSha?: string | null;
+  checkpointRestoreStatus?: typeof runs.$inferSelect.checkpointRestoreStatus;
 };
 
 export function commandStillPending(command: RunnerCommand, run?: DispatchState) {
@@ -18,6 +23,13 @@ export function commandStillPending(command: RunnerCommand, run?: DispatchState)
   if (command.type === "run.start")
     return run.status === "dispatching" && !!run.deadline && run.deadline.getTime() > Date.now();
   if (command.type === "run.cancel") return run.status === "cancelling";
+  if (command.type === "run.restore_checkpoint")
+    return (
+      run.checkpointRestoreStatus === "pending" &&
+      run.checkpointSha === command.target_sha &&
+      !!run.deadline &&
+      run.deadline.getTime() > Date.now()
+    );
   return run.status === "merging" && run.headSha === command.head_sha;
 }
 
@@ -57,6 +69,7 @@ export async function nextCommands(
       return;
     const changed = new Set<string>();
     const commands: RunnerCommand[] = [];
+    const restoreDeadlines = new Map<string, number>();
 
     const pending = await tx
       .select({
@@ -73,7 +86,10 @@ export async function nextCommands(
       .where(
         and(
           eq(runs.runnerId, runner.id),
-          inArray(runs.status, ["dispatching", "cancelling", "merging"]),
+          or(
+            inArray(runs.status, ["dispatching", "cancelling", "merging"]),
+            eq(runs.checkpointRestoreStatus, "pending"),
+          ),
         ),
       )
       .orderBy(asc(runs.createdAt), asc(runs.id))
@@ -88,6 +104,20 @@ export async function nextCommands(
         commands.push({ type: "run.cancel", run_id: row.run.id });
       if (row.run.status === "merging" && row.run.headSha)
         commands.push({ type: "run.merge", run_id: row.run.id, head_sha: row.run.headSha });
+      if (
+        row.run.checkpointRestoreStatus === "pending" &&
+        row.run.checkpointSha &&
+        row.run.dispatchDeadline &&
+        row.run.dispatchDeadline > now &&
+        runner.capabilities.checkpoints
+      ) {
+        restoreDeadlines.set(row.run.id, row.run.dispatchDeadline.getTime());
+        commands.push({
+          type: "run.restore_checkpoint",
+          run_id: row.run.id,
+          target_sha: row.run.checkpointSha,
+        });
+      }
     }
 
     const [rowCount] = await tx
@@ -147,7 +177,7 @@ export async function nextCommands(
         commands.push(startMessage(row));
       }
     }
-    return { commands, changed, workspaceId: runner.workspaceId };
+    return { commands, changed, restoreDeadlines, workspaceId: runner.workspaceId };
   });
 }
 
