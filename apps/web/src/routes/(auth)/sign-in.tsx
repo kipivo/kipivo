@@ -16,5 +16,5 @@ function SignIn() {
     if (signedIn && returnTo === "device") window.location.replace("/device");
   }, [signedIn, returnTo]);
   if (!signedIn) return <BrowserSignIn />;
-  return returnTo === "device" ? null : <Navigate to="/" replace />;
+  return returnTo === "device" ? null : <Navigate to="/console" replace />;
 }

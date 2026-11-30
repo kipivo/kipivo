@@ -1,5 +1,5 @@
 import { describe, expect, mock, test } from "bun:test";
-import fixture from "@kipivo/protocol/fixtures/workbench.json";
+import fixture from "@kipivo/protocol/fixtures/console.json";
 import { QueryClient, QueryObserver } from "@tanstack/react-query";
 import { createTransport, readEventStream, subscribeToInvalidations } from "./index";
 import { createKipivoClient, keys } from "./queries";

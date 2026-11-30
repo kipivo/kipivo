@@ -1,4 +1,4 @@
 @import "tailwindcss" source(none);
-@import "@kipivo/blocks/workbench.css";
+@import "@kipivo/blocks/console.css";
 @source ".";
 @source "../../../packages/blocks/src";

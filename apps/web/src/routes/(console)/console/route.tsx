@@ -1,0 +1,68 @@
+import { useLocale } from "@kipivo/i18n";
+import { publicLoadingWorkspace } from "@kipivo/i18n/messages";
+import { Notice } from "@kipivo/ui";
+import { createFileRoute, useLocation } from "@tanstack/react-router";
+import { Suspense, useEffect, useState } from "react";
+import { AppShell } from "../../../app-shell";
+import { useBrowserSession } from "../../../auth";
+import { BrowserSignIn } from "../../../browser-sign-in";
+import { preflightSession } from "../../../session-preflight";
+import {
+  preloadConsole,
+  preloadWorkspaceIndex,
+  SignedInConsole,
+} from "../../../console-components";
+
+export const Route = createFileRoute("/(console)/console")({
+  loader: async ({ location }) => {
+    if (!import.meta.env.SSR) return;
+    const isHome = ["/console", "/console/"].includes(location.pathname);
+    const data = await preflightSession({ data: isHome });
+    if (isHome && data?.session === "signed-in")
+      await Promise.all([preloadConsole(), preloadWorkspaceIndex()]);
+    return data;
+  },
+  component: ConsoleLayout,
+});
+
+function ConsoleLayout() {
+  return (
+    <AppShell initialSession={Route.useLoaderData()?.session}>
+      <ConsoleSessionGate />
+    </AppShell>
+  );
+}
+
+function ConsoleSessionGate() {
+  const locale = useLocale();
+  const session = useBrowserSession();
+  const isHome = useLocation({
+    select: (location) => ["/console", "/console/"].includes(location.pathname),
+  });
+  const [mounted, setMounted] = useState(false);
+  useEffect(() => setMounted(true), []);
+  if (session === "signed-in") {
+    if (!mounted && !isHome)
+      return (
+        <main id="main" tabIndex={-1}>
+          <Notice>{publicLoadingWorkspace({}, { locale })}</Notice>
+        </main>
+      );
+    return (
+      <Suspense
+        fallback={
+          <main id="main" tabIndex={-1}>
+            <Notice>{publicLoadingWorkspace({}, { locale })}</Notice>
+          </main>
+        }
+      >
+        <SignedInConsole />
+      </Suspense>
+    );
+  }
+  return (
+    <main id="main" tabIndex={-1}>
+      <BrowserSignIn />
+    </main>
+  );
+}

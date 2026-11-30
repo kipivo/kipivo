@@ -3,7 +3,7 @@ import { Button, Input, Textarea } from "@kipivo/ui";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useLayoutEffect, useRef, useState, type FormEvent } from "react";
 import { useAction, useMessages } from "../../shared";
-import { useWorkbench } from "../../workbench";
+import { useConsole } from "../../console";
 import { SkillImport } from "./skill-import";
 import {
   RemoveSetting,
@@ -16,7 +16,7 @@ import {
 } from "./shared";
 
 export function WorkspaceSkillSettings({ bot }: { bot: Bot }) {
-  const { client } = useWorkbench();
+  const { client } = useConsole();
   const { t } = useMessages();
   const cache = useQueryClient();
   const options = client.queries.skills(bot.workspaceId);

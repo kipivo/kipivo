@@ -5,7 +5,7 @@ import { Badge, Button, Textarea, useToast } from "@kipivo/ui";
 import { useIsMutating, useMutation, useQueryClient } from "@tanstack/react-query";
 import { lazy, Suspense, useId, useRef, useState } from "react";
 import { useMessages } from "../shared";
-import { useWorkbench } from "../workbench";
+import { useConsole } from "../console";
 
 export type Approval = RpcOutput["approvals"]["get"];
 const SandboxRoom = lazy(() => import("../sandbox-room"));
@@ -25,7 +25,7 @@ export function ApprovalCard({
   approval: Approval;
   onOpenRun?: (runId: string, trigger: HTMLButtonElement) => void;
 }) {
-  const { client } = useWorkbench();
+  const { client } = useConsole();
   const { locale, t } = useMessages();
   const cache = useQueryClient();
   const toast = useToast();

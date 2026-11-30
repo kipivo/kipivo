@@ -1,4 +1,4 @@
-import type { WorkbenchNavigation } from "@kipivo/blocks";
+import type { ConsoleNavigation } from "@kipivo/blocks";
 import { createRouter, Link, useNavigate } from "@tanstack/react-router";
 import { useMemo } from "react";
 import { routeTree } from "./routeTree.gen";
@@ -13,19 +13,15 @@ declare module "@tanstack/react-router" {
   }
 }
 
-function WorkbenchLink({
-  href,
-  exact,
-  ...props
-}: React.ComponentProps<WorkbenchNavigation["Link"]>) {
+function ConsoleLink({ href, exact, ...props }: React.ComponentProps<ConsoleNavigation["Link"]>) {
   return <Link {...props} to={href} activeOptions={{ exact }} />;
 }
 
-export function useWorkbenchNavigation(): WorkbenchNavigation {
+export function useConsoleNavigation(): ConsoleNavigation {
   const navigate = useNavigate();
   return useMemo(
     () => ({
-      Link: WorkbenchLink,
+      Link: ConsoleLink,
       navigate: (href, options) => navigate({ to: href, replace: options?.replace }),
     }),
     [navigate],

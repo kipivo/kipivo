@@ -10,7 +10,7 @@ import { ApprovalCard } from "./bot-approval-card";
 import { RunCard, RunInspector, inspectorLayout, type RunSelection } from "./bot-run";
 import { BotSettings } from "./bot-settings";
 import { useMessages } from "../shared";
-import { useWorkbench } from "../workbench";
+import { useConsole } from "../console";
 
 type Bot = RpcOutput["bots"]["get"];
 type Message = RpcOutput["messages"]["list"][number];
@@ -24,7 +24,7 @@ function mergeMessages(previous: readonly Message[], page: readonly Message[]) {
 }
 
 export function BotConversation({ bot }: { bot: Bot }) {
-  const { client } = useWorkbench();
+  const { client } = useConsole();
   const { locale, t } = useMessages();
   const toast = useToast();
   const cache = useQueryClient();

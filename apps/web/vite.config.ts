@@ -34,6 +34,8 @@ export default defineConfig(({ command }) => ({
           "/mobile-sign-in": noStore,
           "/forgot-password": noStore,
           "/reset-password": noStore,
+          "/console": noStore,
+          "/console/**": noStore,
           "/workspaces/**": noStore,
           "/": noStore,
           "/healthz": noStore,
@@ -69,9 +71,9 @@ export default defineConfig(({ command }) => ({
 }));
 
 const publicModule =
-  /\/src\/(?:landing\.tsx|routes\/(?:__root\.tsx|\(auth\)\/[^?]+|\(workbench\)\/(?:index|route)\.tsx|\((?:marketing|docs)\)\/[^?]+))(?:\?|$)/;
-const workbenchModule = /\/packages\/(?:client|blocks)\/src\//;
-const routeSchemas = /\/packages\/blocks\/src\/workbench-paths\.ts$/;
+  /\/src\/(?:landing\.tsx|routes\/(?:__root\.tsx|index\.tsx|\(auth\)\/[^?]+|\(console\)\/console\/(?:index|route)\.tsx|\((?:marketing|docs)\)\/[^?]+))(?:\?|$)/;
+const consoleModule = /\/packages\/(?:client|blocks)\/src\//;
+const routeSchemas = /\/packages\/blocks\/src\/console-paths\.ts$/;
 
 function verifyPublicBundle(): Plugin {
   return {
@@ -97,7 +99,7 @@ function verifyPublicBundle(): Plugin {
         if (chunk?.type !== "chunk") continue;
         for (const id of chunk.moduleIds) {
           if (
-            workbenchModule.test(id) &&
+            consoleModule.test(id) &&
             !routeSchemas.test(id) &&
             chunk.modules[id]?.renderedLength !== 0
           ) {

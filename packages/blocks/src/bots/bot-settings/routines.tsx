@@ -3,7 +3,7 @@ import { Badge, Button, Input, Textarea } from "@kipivo/ui";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useLayoutEffect, useRef, useState, type FormEvent } from "react";
 import { useAction, useMessages } from "../../shared";
-import { useWorkbench } from "../../workbench";
+import { useConsole } from "../../console";
 import {
   RemoveSetting,
   SettingsError,
@@ -23,7 +23,7 @@ const modeCopy = {
 } as const;
 
 export function BotRoutineSettings({ bot }: { bot: Bot }) {
-  const { client } = useWorkbench();
+  const { client } = useConsole();
   const { t } = useMessages();
   const cache = useQueryClient();
   const options = client.queries.routines(bot.workspaceId, bot.id);
@@ -114,7 +114,7 @@ function RoutineEditor({
   onCancel: () => void;
   onSaved: () => void;
 }) {
-  const { client } = useWorkbench();
+  const { client } = useConsole();
   const { t } = useMessages();
   const action = useAction();
   const nameInput = useRef<HTMLInputElement>(null);
@@ -286,7 +286,7 @@ function RoutineRow({
   onEdit: (trigger: HTMLButtonElement) => void;
   refresh: () => void;
 }) {
-  const { client } = useWorkbench();
+  const { client } = useConsole();
   const { t } = useMessages();
   const toggle = useAction();
   return (

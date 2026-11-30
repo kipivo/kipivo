@@ -4,14 +4,14 @@ import { useId, useState } from "react";
 import { BotConversation } from "./bot-conversation";
 import { CreateBot } from "./bot-create";
 import { useMessages } from "../shared";
-import { useWorkbench } from "../workbench";
-import { workbenchPaths } from "../workbench-paths";
+import { useConsole } from "../console";
+import { consolePaths } from "../console-paths";
 
 export function Bots({ workspaceId, botId }: { workspaceId: string; botId?: string }) {
   const {
     client,
     navigation: { Link },
-  } = useWorkbench();
+  } = useConsole();
   const { t } = useMessages();
   const bots = useQuery(client.queries.bots(workspaceId));
   const [expandedBot, setExpandedBot] = useState<string>();
@@ -65,7 +65,7 @@ export function Bots({ workspaceId, botId }: { workspaceId: string; botId?: stri
                 <li key={bot.id} className="min-w-0">
                   <Link
                     exact
-                    href={workbenchPaths.bot(workspaceId, bot.id)}
+                    href={consolePaths.bot(workspaceId, bot.id)}
                     className="block rounded-control px-2.5 py-2 text-sm font-medium wrap-anywhere hover:bg-raised focus-visible:outline-2 focus-visible:outline-primary aria-[current=page]:bg-accent-soft aria-[current=page]:text-primary"
                   >
                     {bot.name}
@@ -91,7 +91,7 @@ export function Bots({ workspaceId, botId }: { workspaceId: string; botId?: stri
 }
 
 function SelectedBot({ workspaceId, botId }: { workspaceId: string; botId: string }) {
-  const { client } = useWorkbench();
+  const { client } = useConsole();
   const { t } = useMessages();
   const bot = useQuery(client.queries.bot(workspaceId, botId));
   if (bot.isPending) return <Notice>{t("bot.loadingConversation")}</Notice>;

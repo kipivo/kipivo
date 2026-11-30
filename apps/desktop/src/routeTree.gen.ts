@@ -9,30 +9,34 @@
 // Additionally, you should also exclude this file from your linter and/or formatter to prevent it from being checked or modified.
 
 import { Route as rootRouteImport } from './routes/__root'
+import { Route as IndexRouteImport } from './routes/index'
 import { Route as authRouteRouteImport } from './routes/(auth)/route'
-import { Route as workbenchRouteRouteImport } from './routes/(workbench)/route'
 import { Route as authSignInRouteImport } from './routes/(auth)/sign-in'
-import { Route as workbenchIndexRouteImport } from './routes/(workbench)/index'
-import { Route as workbenchWorkspacesWorkspaceIdRouteRouteImport } from './routes/(workbench)/workspaces/$workspaceId/route'
-import { Route as workbenchWorkspacesWorkspaceIdIndexRouteImport } from './routes/(workbench)/workspaces/$workspaceId/index'
-import { Route as workbenchWorkspacesWorkspaceIdActivityRouteImport } from './routes/(workbench)/workspaces/$workspaceId/activity'
-import { Route as workbenchWorkspacesWorkspaceIdIntegrationsRouteImport } from './routes/(workbench)/workspaces/$workspaceId/integrations'
-import { Route as workbenchWorkspacesWorkspaceIdRunnersRouteImport } from './routes/(workbench)/workspaces/$workspaceId/runners'
-import { Route as workbenchWorkspacesWorkspaceIdSettingsRouteImport } from './routes/(workbench)/workspaces/$workspaceId/settings'
-import { Route as workbenchWorkspacesWorkspaceIdBotsIndexRouteImport } from './routes/(workbench)/workspaces/$workspaceId/bots/index'
-import { Route as workbenchWorkspacesWorkspaceIdBotsBotIdRouteImport } from './routes/(workbench)/workspaces/$workspaceId/bots/$botId'
-import { Route as workbenchWorkspacesWorkspaceIdProjectsProjectIdRouteRouteImport } from './routes/(workbench)/workspaces/$workspaceId/projects/$projectId/route'
-import { Route as workbenchWorkspacesWorkspaceIdProjectsProjectIdIndexRouteImport } from './routes/(workbench)/workspaces/$workspaceId/projects/$projectId/index'
-import { Route as workbenchWorkspacesWorkspaceIdProjectsProjectIdTasksTaskIdRouteRouteImport } from './routes/(workbench)/workspaces/$workspaceId/projects/$projectId/tasks/$taskId/route'
-import { Route as workbenchWorkspacesWorkspaceIdProjectsProjectIdTasksTaskIdIndexRouteImport } from './routes/(workbench)/workspaces/$workspaceId/projects/$projectId/tasks/$taskId/index'
-import { Route as workbenchWorkspacesWorkspaceIdProjectsProjectIdTasksTaskIdRunsRunIdRouteImport } from './routes/(workbench)/workspaces/$workspaceId/projects/$projectId/tasks/$taskId/runs/$runId'
+import { Route as consoleConsoleRouteRouteImport } from './routes/(console)/console/route'
+import { Route as WorkspacesWorkspaceIdRouteImport } from './routes/workspaces.$workspaceId'
+import { Route as consoleConsoleIndexRouteImport } from './routes/(console)/console/index'
+import { Route as WorkspacesWorkspaceIdSplatRouteImport } from './routes/workspaces.$workspaceId.$'
+import { Route as consoleConsoleWorkspacesWorkspaceIdRouteRouteImport } from './routes/(console)/console/workspaces/$workspaceId/route'
+import { Route as consoleConsoleWorkspacesWorkspaceIdIndexRouteImport } from './routes/(console)/console/workspaces/$workspaceId/index'
+import { Route as consoleConsoleWorkspacesWorkspaceIdActivityRouteImport } from './routes/(console)/console/workspaces/$workspaceId/activity'
+import { Route as consoleConsoleWorkspacesWorkspaceIdIntegrationsRouteImport } from './routes/(console)/console/workspaces/$workspaceId/integrations'
+import { Route as consoleConsoleWorkspacesWorkspaceIdRunnersRouteImport } from './routes/(console)/console/workspaces/$workspaceId/runners'
+import { Route as consoleConsoleWorkspacesWorkspaceIdSettingsRouteImport } from './routes/(console)/console/workspaces/$workspaceId/settings'
+import { Route as consoleConsoleWorkspacesWorkspaceIdBotsIndexRouteImport } from './routes/(console)/console/workspaces/$workspaceId/bots/index'
+import { Route as consoleConsoleWorkspacesWorkspaceIdBotsBotIdRouteImport } from './routes/(console)/console/workspaces/$workspaceId/bots/$botId'
+import { Route as consoleConsoleWorkspacesWorkspaceIdProjectsProjectIdRouteRouteImport } from './routes/(console)/console/workspaces/$workspaceId/projects/$projectId/route'
+import { Route as consoleConsoleWorkspacesWorkspaceIdProjectsProjectIdIndexRouteImport } from './routes/(console)/console/workspaces/$workspaceId/projects/$projectId/index'
+import { Route as consoleConsoleWorkspacesWorkspaceIdProjectsProjectIdTasksTaskIdRouteRouteImport } from './routes/(console)/console/workspaces/$workspaceId/projects/$projectId/tasks/$taskId/route'
+import { Route as consoleConsoleWorkspacesWorkspaceIdProjectsProjectIdTasksTaskIdIndexRouteImport } from './routes/(console)/console/workspaces/$workspaceId/projects/$projectId/tasks/$taskId/index'
+import { Route as consoleConsoleWorkspacesWorkspaceIdProjectsProjectIdTasksTaskIdRunsRunIdRouteImport } from './routes/(console)/console/workspaces/$workspaceId/projects/$projectId/tasks/$taskId/runs/$runId'
 
-const authRouteRoute = authRouteRouteImport.update({
-  id: '/(auth)',
+const IndexRoute = IndexRouteImport.update({
+  id: '/',
+  path: '/',
   getParentRoute: () => rootRouteImport,
 } as any)
-const workbenchRouteRoute = workbenchRouteRouteImport.update({
-  id: '/(workbench)',
+const authRouteRoute = authRouteRouteImport.update({
+  id: '/(auth)',
   getParentRoute: () => rootRouteImport,
 } as any)
 const authSignInRoute = authSignInRouteImport.update({
@@ -40,223 +44,261 @@ const authSignInRoute = authSignInRouteImport.update({
   path: '/sign-in',
   getParentRoute: () => authRouteRoute,
 } as any)
-const workbenchIndexRoute = workbenchIndexRouteImport.update({
+const consoleConsoleRouteRoute = consoleConsoleRouteRouteImport.update({
+  id: '/(console)/console',
+  path: '/console',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const WorkspacesWorkspaceIdRoute = WorkspacesWorkspaceIdRouteImport.update({
+  id: '/workspaces/$workspaceId',
+  path: '/workspaces/$workspaceId',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const consoleConsoleIndexRoute = consoleConsoleIndexRouteImport.update({
   id: '/',
   path: '/',
-  getParentRoute: () => workbenchRouteRoute,
+  getParentRoute: () => consoleConsoleRouteRoute,
 } as any)
-const workbenchWorkspacesWorkspaceIdRouteRoute =
-  workbenchWorkspacesWorkspaceIdRouteRouteImport.update({
+const WorkspacesWorkspaceIdSplatRoute =
+  WorkspacesWorkspaceIdSplatRouteImport.update({
+    id: '/$',
+    path: '/$',
+    getParentRoute: () => WorkspacesWorkspaceIdRoute,
+  } as any)
+const consoleConsoleWorkspacesWorkspaceIdRouteRoute =
+  consoleConsoleWorkspacesWorkspaceIdRouteRouteImport.update({
     id: '/workspaces/$workspaceId',
     path: '/workspaces/$workspaceId',
-    getParentRoute: () => workbenchRouteRoute,
+    getParentRoute: () => consoleConsoleRouteRoute,
   } as any)
-const workbenchWorkspacesWorkspaceIdIndexRoute =
-  workbenchWorkspacesWorkspaceIdIndexRouteImport.update({
+const consoleConsoleWorkspacesWorkspaceIdIndexRoute =
+  consoleConsoleWorkspacesWorkspaceIdIndexRouteImport.update({
     id: '/',
     path: '/',
-    getParentRoute: () => workbenchWorkspacesWorkspaceIdRouteRoute,
+    getParentRoute: () => consoleConsoleWorkspacesWorkspaceIdRouteRoute,
   } as any)
-const workbenchWorkspacesWorkspaceIdActivityRoute =
-  workbenchWorkspacesWorkspaceIdActivityRouteImport.update({
+const consoleConsoleWorkspacesWorkspaceIdActivityRoute =
+  consoleConsoleWorkspacesWorkspaceIdActivityRouteImport.update({
     id: '/activity',
     path: '/activity',
-    getParentRoute: () => workbenchWorkspacesWorkspaceIdRouteRoute,
+    getParentRoute: () => consoleConsoleWorkspacesWorkspaceIdRouteRoute,
   } as any)
-const workbenchWorkspacesWorkspaceIdIntegrationsRoute =
-  workbenchWorkspacesWorkspaceIdIntegrationsRouteImport.update({
+const consoleConsoleWorkspacesWorkspaceIdIntegrationsRoute =
+  consoleConsoleWorkspacesWorkspaceIdIntegrationsRouteImport.update({
     id: '/integrations',
     path: '/integrations',
-    getParentRoute: () => workbenchWorkspacesWorkspaceIdRouteRoute,
+    getParentRoute: () => consoleConsoleWorkspacesWorkspaceIdRouteRoute,
   } as any)
-const workbenchWorkspacesWorkspaceIdRunnersRoute =
-  workbenchWorkspacesWorkspaceIdRunnersRouteImport.update({
+const consoleConsoleWorkspacesWorkspaceIdRunnersRoute =
+  consoleConsoleWorkspacesWorkspaceIdRunnersRouteImport.update({
     id: '/runners',
     path: '/runners',
-    getParentRoute: () => workbenchWorkspacesWorkspaceIdRouteRoute,
+    getParentRoute: () => consoleConsoleWorkspacesWorkspaceIdRouteRoute,
   } as any)
-const workbenchWorkspacesWorkspaceIdSettingsRoute =
-  workbenchWorkspacesWorkspaceIdSettingsRouteImport.update({
+const consoleConsoleWorkspacesWorkspaceIdSettingsRoute =
+  consoleConsoleWorkspacesWorkspaceIdSettingsRouteImport.update({
     id: '/settings',
     path: '/settings',
-    getParentRoute: () => workbenchWorkspacesWorkspaceIdRouteRoute,
+    getParentRoute: () => consoleConsoleWorkspacesWorkspaceIdRouteRoute,
   } as any)
-const workbenchWorkspacesWorkspaceIdBotsIndexRoute =
-  workbenchWorkspacesWorkspaceIdBotsIndexRouteImport.update({
+const consoleConsoleWorkspacesWorkspaceIdBotsIndexRoute =
+  consoleConsoleWorkspacesWorkspaceIdBotsIndexRouteImport.update({
     id: '/bots/',
     path: '/bots/',
-    getParentRoute: () => workbenchWorkspacesWorkspaceIdRouteRoute,
+    getParentRoute: () => consoleConsoleWorkspacesWorkspaceIdRouteRoute,
   } as any)
-const workbenchWorkspacesWorkspaceIdBotsBotIdRoute =
-  workbenchWorkspacesWorkspaceIdBotsBotIdRouteImport.update({
+const consoleConsoleWorkspacesWorkspaceIdBotsBotIdRoute =
+  consoleConsoleWorkspacesWorkspaceIdBotsBotIdRouteImport.update({
     id: '/bots/$botId',
     path: '/bots/$botId',
-    getParentRoute: () => workbenchWorkspacesWorkspaceIdRouteRoute,
+    getParentRoute: () => consoleConsoleWorkspacesWorkspaceIdRouteRoute,
   } as any)
-const workbenchWorkspacesWorkspaceIdProjectsProjectIdRouteRoute =
-  workbenchWorkspacesWorkspaceIdProjectsProjectIdRouteRouteImport.update({
+const consoleConsoleWorkspacesWorkspaceIdProjectsProjectIdRouteRoute =
+  consoleConsoleWorkspacesWorkspaceIdProjectsProjectIdRouteRouteImport.update({
     id: '/projects/$projectId',
     path: '/projects/$projectId',
-    getParentRoute: () => workbenchWorkspacesWorkspaceIdRouteRoute,
+    getParentRoute: () => consoleConsoleWorkspacesWorkspaceIdRouteRoute,
   } as any)
-const workbenchWorkspacesWorkspaceIdProjectsProjectIdIndexRoute =
-  workbenchWorkspacesWorkspaceIdProjectsProjectIdIndexRouteImport.update({
+const consoleConsoleWorkspacesWorkspaceIdProjectsProjectIdIndexRoute =
+  consoleConsoleWorkspacesWorkspaceIdProjectsProjectIdIndexRouteImport.update({
     id: '/',
     path: '/',
     getParentRoute: () =>
-      workbenchWorkspacesWorkspaceIdProjectsProjectIdRouteRoute,
+      consoleConsoleWorkspacesWorkspaceIdProjectsProjectIdRouteRoute,
   } as any)
-const workbenchWorkspacesWorkspaceIdProjectsProjectIdTasksTaskIdRouteRoute =
-  workbenchWorkspacesWorkspaceIdProjectsProjectIdTasksTaskIdRouteRouteImport.update(
+const consoleConsoleWorkspacesWorkspaceIdProjectsProjectIdTasksTaskIdRouteRoute =
+  consoleConsoleWorkspacesWorkspaceIdProjectsProjectIdTasksTaskIdRouteRouteImport.update(
     {
       id: '/tasks/$taskId',
       path: '/tasks/$taskId',
       getParentRoute: () =>
-        workbenchWorkspacesWorkspaceIdProjectsProjectIdRouteRoute,
+        consoleConsoleWorkspacesWorkspaceIdProjectsProjectIdRouteRoute,
     } as any,
   )
-const workbenchWorkspacesWorkspaceIdProjectsProjectIdTasksTaskIdIndexRoute =
-  workbenchWorkspacesWorkspaceIdProjectsProjectIdTasksTaskIdIndexRouteImport.update(
+const consoleConsoleWorkspacesWorkspaceIdProjectsProjectIdTasksTaskIdIndexRoute =
+  consoleConsoleWorkspacesWorkspaceIdProjectsProjectIdTasksTaskIdIndexRouteImport.update(
     {
       id: '/',
       path: '/',
       getParentRoute: () =>
-        workbenchWorkspacesWorkspaceIdProjectsProjectIdTasksTaskIdRouteRoute,
+        consoleConsoleWorkspacesWorkspaceIdProjectsProjectIdTasksTaskIdRouteRoute,
     } as any,
   )
-const workbenchWorkspacesWorkspaceIdProjectsProjectIdTasksTaskIdRunsRunIdRoute =
-  workbenchWorkspacesWorkspaceIdProjectsProjectIdTasksTaskIdRunsRunIdRouteImport.update(
+const consoleConsoleWorkspacesWorkspaceIdProjectsProjectIdTasksTaskIdRunsRunIdRoute =
+  consoleConsoleWorkspacesWorkspaceIdProjectsProjectIdTasksTaskIdRunsRunIdRouteImport.update(
     {
       id: '/runs/$runId',
       path: '/runs/$runId',
       getParentRoute: () =>
-        workbenchWorkspacesWorkspaceIdProjectsProjectIdTasksTaskIdRouteRoute,
+        consoleConsoleWorkspacesWorkspaceIdProjectsProjectIdTasksTaskIdRouteRoute,
     } as any,
   )
 
 export interface FileRoutesByFullPath {
-  '/': typeof workbenchIndexRoute
+  '/': typeof IndexRoute
+  '/console': typeof consoleConsoleRouteRouteWithChildren
   '/sign-in': typeof authSignInRoute
-  '/workspaces/$workspaceId': typeof workbenchWorkspacesWorkspaceIdRouteRouteWithChildren
-  '/workspaces/$workspaceId/activity': typeof workbenchWorkspacesWorkspaceIdActivityRoute
-  '/workspaces/$workspaceId/integrations': typeof workbenchWorkspacesWorkspaceIdIntegrationsRoute
-  '/workspaces/$workspaceId/runners': typeof workbenchWorkspacesWorkspaceIdRunnersRoute
-  '/workspaces/$workspaceId/settings': typeof workbenchWorkspacesWorkspaceIdSettingsRoute
-  '/workspaces/$workspaceId/': typeof workbenchWorkspacesWorkspaceIdIndexRoute
-  '/workspaces/$workspaceId/projects/$projectId': typeof workbenchWorkspacesWorkspaceIdProjectsProjectIdRouteRouteWithChildren
-  '/workspaces/$workspaceId/bots/$botId': typeof workbenchWorkspacesWorkspaceIdBotsBotIdRoute
-  '/workspaces/$workspaceId/bots/': typeof workbenchWorkspacesWorkspaceIdBotsIndexRoute
-  '/workspaces/$workspaceId/projects/$projectId/': typeof workbenchWorkspacesWorkspaceIdProjectsProjectIdIndexRoute
-  '/workspaces/$workspaceId/projects/$projectId/tasks/$taskId': typeof workbenchWorkspacesWorkspaceIdProjectsProjectIdTasksTaskIdRouteRouteWithChildren
-  '/workspaces/$workspaceId/projects/$projectId/tasks/$taskId/': typeof workbenchWorkspacesWorkspaceIdProjectsProjectIdTasksTaskIdIndexRoute
-  '/workspaces/$workspaceId/projects/$projectId/tasks/$taskId/runs/$runId': typeof workbenchWorkspacesWorkspaceIdProjectsProjectIdTasksTaskIdRunsRunIdRoute
+  '/workspaces/$workspaceId': typeof WorkspacesWorkspaceIdRouteWithChildren
+  '/workspaces/$workspaceId/$': typeof WorkspacesWorkspaceIdSplatRoute
+  '/console/': typeof consoleConsoleIndexRoute
+  '/console/workspaces/$workspaceId': typeof consoleConsoleWorkspacesWorkspaceIdRouteRouteWithChildren
+  '/console/workspaces/$workspaceId/activity': typeof consoleConsoleWorkspacesWorkspaceIdActivityRoute
+  '/console/workspaces/$workspaceId/integrations': typeof consoleConsoleWorkspacesWorkspaceIdIntegrationsRoute
+  '/console/workspaces/$workspaceId/runners': typeof consoleConsoleWorkspacesWorkspaceIdRunnersRoute
+  '/console/workspaces/$workspaceId/settings': typeof consoleConsoleWorkspacesWorkspaceIdSettingsRoute
+  '/console/workspaces/$workspaceId/': typeof consoleConsoleWorkspacesWorkspaceIdIndexRoute
+  '/console/workspaces/$workspaceId/projects/$projectId': typeof consoleConsoleWorkspacesWorkspaceIdProjectsProjectIdRouteRouteWithChildren
+  '/console/workspaces/$workspaceId/bots/$botId': typeof consoleConsoleWorkspacesWorkspaceIdBotsBotIdRoute
+  '/console/workspaces/$workspaceId/bots/': typeof consoleConsoleWorkspacesWorkspaceIdBotsIndexRoute
+  '/console/workspaces/$workspaceId/projects/$projectId/': typeof consoleConsoleWorkspacesWorkspaceIdProjectsProjectIdIndexRoute
+  '/console/workspaces/$workspaceId/projects/$projectId/tasks/$taskId': typeof consoleConsoleWorkspacesWorkspaceIdProjectsProjectIdTasksTaskIdRouteRouteWithChildren
+  '/console/workspaces/$workspaceId/projects/$projectId/tasks/$taskId/': typeof consoleConsoleWorkspacesWorkspaceIdProjectsProjectIdTasksTaskIdIndexRoute
+  '/console/workspaces/$workspaceId/projects/$projectId/tasks/$taskId/runs/$runId': typeof consoleConsoleWorkspacesWorkspaceIdProjectsProjectIdTasksTaskIdRunsRunIdRoute
 }
 export interface FileRoutesByTo {
-  '/': typeof workbenchIndexRoute
+  '/': typeof IndexRoute
   '/sign-in': typeof authSignInRoute
-  '/workspaces/$workspaceId/activity': typeof workbenchWorkspacesWorkspaceIdActivityRoute
-  '/workspaces/$workspaceId/integrations': typeof workbenchWorkspacesWorkspaceIdIntegrationsRoute
-  '/workspaces/$workspaceId/runners': typeof workbenchWorkspacesWorkspaceIdRunnersRoute
-  '/workspaces/$workspaceId/settings': typeof workbenchWorkspacesWorkspaceIdSettingsRoute
-  '/workspaces/$workspaceId': typeof workbenchWorkspacesWorkspaceIdIndexRoute
-  '/workspaces/$workspaceId/bots/$botId': typeof workbenchWorkspacesWorkspaceIdBotsBotIdRoute
-  '/workspaces/$workspaceId/bots': typeof workbenchWorkspacesWorkspaceIdBotsIndexRoute
-  '/workspaces/$workspaceId/projects/$projectId': typeof workbenchWorkspacesWorkspaceIdProjectsProjectIdIndexRoute
-  '/workspaces/$workspaceId/projects/$projectId/tasks/$taskId': typeof workbenchWorkspacesWorkspaceIdProjectsProjectIdTasksTaskIdIndexRoute
-  '/workspaces/$workspaceId/projects/$projectId/tasks/$taskId/runs/$runId': typeof workbenchWorkspacesWorkspaceIdProjectsProjectIdTasksTaskIdRunsRunIdRoute
+  '/workspaces/$workspaceId': typeof WorkspacesWorkspaceIdRouteWithChildren
+  '/workspaces/$workspaceId/$': typeof WorkspacesWorkspaceIdSplatRoute
+  '/console': typeof consoleConsoleIndexRoute
+  '/console/workspaces/$workspaceId/activity': typeof consoleConsoleWorkspacesWorkspaceIdActivityRoute
+  '/console/workspaces/$workspaceId/integrations': typeof consoleConsoleWorkspacesWorkspaceIdIntegrationsRoute
+  '/console/workspaces/$workspaceId/runners': typeof consoleConsoleWorkspacesWorkspaceIdRunnersRoute
+  '/console/workspaces/$workspaceId/settings': typeof consoleConsoleWorkspacesWorkspaceIdSettingsRoute
+  '/console/workspaces/$workspaceId': typeof consoleConsoleWorkspacesWorkspaceIdIndexRoute
+  '/console/workspaces/$workspaceId/bots/$botId': typeof consoleConsoleWorkspacesWorkspaceIdBotsBotIdRoute
+  '/console/workspaces/$workspaceId/bots': typeof consoleConsoleWorkspacesWorkspaceIdBotsIndexRoute
+  '/console/workspaces/$workspaceId/projects/$projectId': typeof consoleConsoleWorkspacesWorkspaceIdProjectsProjectIdIndexRoute
+  '/console/workspaces/$workspaceId/projects/$projectId/tasks/$taskId': typeof consoleConsoleWorkspacesWorkspaceIdProjectsProjectIdTasksTaskIdIndexRoute
+  '/console/workspaces/$workspaceId/projects/$projectId/tasks/$taskId/runs/$runId': typeof consoleConsoleWorkspacesWorkspaceIdProjectsProjectIdTasksTaskIdRunsRunIdRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
+  '/': typeof IndexRoute
   '/(auth)': typeof authRouteRouteWithChildren
-  '/(workbench)': typeof workbenchRouteRouteWithChildren
+  '/(console)/console': typeof consoleConsoleRouteRouteWithChildren
   '/(auth)/sign-in': typeof authSignInRoute
-  '/(workbench)/': typeof workbenchIndexRoute
-  '/(workbench)/workspaces/$workspaceId': typeof workbenchWorkspacesWorkspaceIdRouteRouteWithChildren
-  '/(workbench)/workspaces/$workspaceId/activity': typeof workbenchWorkspacesWorkspaceIdActivityRoute
-  '/(workbench)/workspaces/$workspaceId/integrations': typeof workbenchWorkspacesWorkspaceIdIntegrationsRoute
-  '/(workbench)/workspaces/$workspaceId/runners': typeof workbenchWorkspacesWorkspaceIdRunnersRoute
-  '/(workbench)/workspaces/$workspaceId/settings': typeof workbenchWorkspacesWorkspaceIdSettingsRoute
-  '/(workbench)/workspaces/$workspaceId/': typeof workbenchWorkspacesWorkspaceIdIndexRoute
-  '/(workbench)/workspaces/$workspaceId/projects/$projectId': typeof workbenchWorkspacesWorkspaceIdProjectsProjectIdRouteRouteWithChildren
-  '/(workbench)/workspaces/$workspaceId/bots/$botId': typeof workbenchWorkspacesWorkspaceIdBotsBotIdRoute
-  '/(workbench)/workspaces/$workspaceId/bots/': typeof workbenchWorkspacesWorkspaceIdBotsIndexRoute
-  '/(workbench)/workspaces/$workspaceId/projects/$projectId/': typeof workbenchWorkspacesWorkspaceIdProjectsProjectIdIndexRoute
-  '/(workbench)/workspaces/$workspaceId/projects/$projectId/tasks/$taskId': typeof workbenchWorkspacesWorkspaceIdProjectsProjectIdTasksTaskIdRouteRouteWithChildren
-  '/(workbench)/workspaces/$workspaceId/projects/$projectId/tasks/$taskId/': typeof workbenchWorkspacesWorkspaceIdProjectsProjectIdTasksTaskIdIndexRoute
-  '/(workbench)/workspaces/$workspaceId/projects/$projectId/tasks/$taskId/runs/$runId': typeof workbenchWorkspacesWorkspaceIdProjectsProjectIdTasksTaskIdRunsRunIdRoute
+  '/workspaces/$workspaceId': typeof WorkspacesWorkspaceIdRouteWithChildren
+  '/workspaces/$workspaceId/$': typeof WorkspacesWorkspaceIdSplatRoute
+  '/(console)/console/': typeof consoleConsoleIndexRoute
+  '/(console)/console/workspaces/$workspaceId': typeof consoleConsoleWorkspacesWorkspaceIdRouteRouteWithChildren
+  '/(console)/console/workspaces/$workspaceId/activity': typeof consoleConsoleWorkspacesWorkspaceIdActivityRoute
+  '/(console)/console/workspaces/$workspaceId/integrations': typeof consoleConsoleWorkspacesWorkspaceIdIntegrationsRoute
+  '/(console)/console/workspaces/$workspaceId/runners': typeof consoleConsoleWorkspacesWorkspaceIdRunnersRoute
+  '/(console)/console/workspaces/$workspaceId/settings': typeof consoleConsoleWorkspacesWorkspaceIdSettingsRoute
+  '/(console)/console/workspaces/$workspaceId/': typeof consoleConsoleWorkspacesWorkspaceIdIndexRoute
+  '/(console)/console/workspaces/$workspaceId/projects/$projectId': typeof consoleConsoleWorkspacesWorkspaceIdProjectsProjectIdRouteRouteWithChildren
+  '/(console)/console/workspaces/$workspaceId/bots/$botId': typeof consoleConsoleWorkspacesWorkspaceIdBotsBotIdRoute
+  '/(console)/console/workspaces/$workspaceId/bots/': typeof consoleConsoleWorkspacesWorkspaceIdBotsIndexRoute
+  '/(console)/console/workspaces/$workspaceId/projects/$projectId/': typeof consoleConsoleWorkspacesWorkspaceIdProjectsProjectIdIndexRoute
+  '/(console)/console/workspaces/$workspaceId/projects/$projectId/tasks/$taskId': typeof consoleConsoleWorkspacesWorkspaceIdProjectsProjectIdTasksTaskIdRouteRouteWithChildren
+  '/(console)/console/workspaces/$workspaceId/projects/$projectId/tasks/$taskId/': typeof consoleConsoleWorkspacesWorkspaceIdProjectsProjectIdTasksTaskIdIndexRoute
+  '/(console)/console/workspaces/$workspaceId/projects/$projectId/tasks/$taskId/runs/$runId': typeof consoleConsoleWorkspacesWorkspaceIdProjectsProjectIdTasksTaskIdRunsRunIdRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
   fullPaths:
     | '/'
+    | '/console'
     | '/sign-in'
     | '/workspaces/$workspaceId'
-    | '/workspaces/$workspaceId/activity'
-    | '/workspaces/$workspaceId/integrations'
-    | '/workspaces/$workspaceId/runners'
-    | '/workspaces/$workspaceId/settings'
-    | '/workspaces/$workspaceId/'
-    | '/workspaces/$workspaceId/projects/$projectId'
-    | '/workspaces/$workspaceId/bots/$botId'
-    | '/workspaces/$workspaceId/bots/'
-    | '/workspaces/$workspaceId/projects/$projectId/'
-    | '/workspaces/$workspaceId/projects/$projectId/tasks/$taskId'
-    | '/workspaces/$workspaceId/projects/$projectId/tasks/$taskId/'
-    | '/workspaces/$workspaceId/projects/$projectId/tasks/$taskId/runs/$runId'
+    | '/workspaces/$workspaceId/$'
+    | '/console/'
+    | '/console/workspaces/$workspaceId'
+    | '/console/workspaces/$workspaceId/activity'
+    | '/console/workspaces/$workspaceId/integrations'
+    | '/console/workspaces/$workspaceId/runners'
+    | '/console/workspaces/$workspaceId/settings'
+    | '/console/workspaces/$workspaceId/'
+    | '/console/workspaces/$workspaceId/projects/$projectId'
+    | '/console/workspaces/$workspaceId/bots/$botId'
+    | '/console/workspaces/$workspaceId/bots/'
+    | '/console/workspaces/$workspaceId/projects/$projectId/'
+    | '/console/workspaces/$workspaceId/projects/$projectId/tasks/$taskId'
+    | '/console/workspaces/$workspaceId/projects/$projectId/tasks/$taskId/'
+    | '/console/workspaces/$workspaceId/projects/$projectId/tasks/$taskId/runs/$runId'
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
     | '/sign-in'
-    | '/workspaces/$workspaceId/activity'
-    | '/workspaces/$workspaceId/integrations'
-    | '/workspaces/$workspaceId/runners'
-    | '/workspaces/$workspaceId/settings'
     | '/workspaces/$workspaceId'
-    | '/workspaces/$workspaceId/bots/$botId'
-    | '/workspaces/$workspaceId/bots'
-    | '/workspaces/$workspaceId/projects/$projectId'
-    | '/workspaces/$workspaceId/projects/$projectId/tasks/$taskId'
-    | '/workspaces/$workspaceId/projects/$projectId/tasks/$taskId/runs/$runId'
+    | '/workspaces/$workspaceId/$'
+    | '/console'
+    | '/console/workspaces/$workspaceId/activity'
+    | '/console/workspaces/$workspaceId/integrations'
+    | '/console/workspaces/$workspaceId/runners'
+    | '/console/workspaces/$workspaceId/settings'
+    | '/console/workspaces/$workspaceId'
+    | '/console/workspaces/$workspaceId/bots/$botId'
+    | '/console/workspaces/$workspaceId/bots'
+    | '/console/workspaces/$workspaceId/projects/$projectId'
+    | '/console/workspaces/$workspaceId/projects/$projectId/tasks/$taskId'
+    | '/console/workspaces/$workspaceId/projects/$projectId/tasks/$taskId/runs/$runId'
   id:
     | '__root__'
+    | '/'
     | '/(auth)'
-    | '/(workbench)'
+    | '/(console)/console'
     | '/(auth)/sign-in'
-    | '/(workbench)/'
-    | '/(workbench)/workspaces/$workspaceId'
-    | '/(workbench)/workspaces/$workspaceId/activity'
-    | '/(workbench)/workspaces/$workspaceId/integrations'
-    | '/(workbench)/workspaces/$workspaceId/runners'
-    | '/(workbench)/workspaces/$workspaceId/settings'
-    | '/(workbench)/workspaces/$workspaceId/'
-    | '/(workbench)/workspaces/$workspaceId/projects/$projectId'
-    | '/(workbench)/workspaces/$workspaceId/bots/$botId'
-    | '/(workbench)/workspaces/$workspaceId/bots/'
-    | '/(workbench)/workspaces/$workspaceId/projects/$projectId/'
-    | '/(workbench)/workspaces/$workspaceId/projects/$projectId/tasks/$taskId'
-    | '/(workbench)/workspaces/$workspaceId/projects/$projectId/tasks/$taskId/'
-    | '/(workbench)/workspaces/$workspaceId/projects/$projectId/tasks/$taskId/runs/$runId'
+    | '/workspaces/$workspaceId'
+    | '/workspaces/$workspaceId/$'
+    | '/(console)/console/'
+    | '/(console)/console/workspaces/$workspaceId'
+    | '/(console)/console/workspaces/$workspaceId/activity'
+    | '/(console)/console/workspaces/$workspaceId/integrations'
+    | '/(console)/console/workspaces/$workspaceId/runners'
+    | '/(console)/console/workspaces/$workspaceId/settings'
+    | '/(console)/console/workspaces/$workspaceId/'
+    | '/(console)/console/workspaces/$workspaceId/projects/$projectId'
+    | '/(console)/console/workspaces/$workspaceId/bots/$botId'
+    | '/(console)/console/workspaces/$workspaceId/bots/'
+    | '/(console)/console/workspaces/$workspaceId/projects/$projectId/'
+    | '/(console)/console/workspaces/$workspaceId/projects/$projectId/tasks/$taskId'
+    | '/(console)/console/workspaces/$workspaceId/projects/$projectId/tasks/$taskId/'
+    | '/(console)/console/workspaces/$workspaceId/projects/$projectId/tasks/$taskId/runs/$runId'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
+  IndexRoute: typeof IndexRoute
   authRouteRoute: typeof authRouteRouteWithChildren
-  workbenchRouteRoute: typeof workbenchRouteRouteWithChildren
+  consoleConsoleRouteRoute: typeof consoleConsoleRouteRouteWithChildren
+  WorkspacesWorkspaceIdRoute: typeof WorkspacesWorkspaceIdRouteWithChildren
 }
 
 declare module '@tanstack/react-router' {
   interface FileRoutesByPath {
+    '/': {
+      id: '/'
+      path: '/'
+      fullPath: '/'
+      preLoaderRoute: typeof IndexRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/(auth)': {
       id: '/(auth)'
       path: ''
       fullPath: '/'
       preLoaderRoute: typeof authRouteRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/(workbench)': {
-      id: '/(workbench)'
-      path: ''
-      fullPath: '/'
-      preLoaderRoute: typeof workbenchRouteRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/(auth)/sign-in': {
@@ -266,103 +308,124 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof authSignInRouteImport
       parentRoute: typeof authRouteRoute
     }
-    '/(workbench)/': {
-      id: '/(workbench)/'
-      path: '/'
-      fullPath: '/'
-      preLoaderRoute: typeof workbenchIndexRouteImport
-      parentRoute: typeof workbenchRouteRoute
+    '/(console)/console': {
+      id: '/(console)/console'
+      path: '/console'
+      fullPath: '/console'
+      preLoaderRoute: typeof consoleConsoleRouteRouteImport
+      parentRoute: typeof rootRouteImport
     }
-    '/(workbench)/workspaces/$workspaceId': {
-      id: '/(workbench)/workspaces/$workspaceId'
+    '/workspaces/$workspaceId': {
+      id: '/workspaces/$workspaceId'
       path: '/workspaces/$workspaceId'
       fullPath: '/workspaces/$workspaceId'
-      preLoaderRoute: typeof workbenchWorkspacesWorkspaceIdRouteRouteImport
-      parentRoute: typeof workbenchRouteRoute
+      preLoaderRoute: typeof WorkspacesWorkspaceIdRouteImport
+      parentRoute: typeof rootRouteImport
     }
-    '/(workbench)/workspaces/$workspaceId/': {
-      id: '/(workbench)/workspaces/$workspaceId/'
+    '/(console)/console/': {
+      id: '/(console)/console/'
       path: '/'
-      fullPath: '/workspaces/$workspaceId/'
-      preLoaderRoute: typeof workbenchWorkspacesWorkspaceIdIndexRouteImport
-      parentRoute: typeof workbenchWorkspacesWorkspaceIdRouteRoute
+      fullPath: '/console/'
+      preLoaderRoute: typeof consoleConsoleIndexRouteImport
+      parentRoute: typeof consoleConsoleRouteRoute
     }
-    '/(workbench)/workspaces/$workspaceId/activity': {
-      id: '/(workbench)/workspaces/$workspaceId/activity'
+    '/workspaces/$workspaceId/$': {
+      id: '/workspaces/$workspaceId/$'
+      path: '/$'
+      fullPath: '/workspaces/$workspaceId/$'
+      preLoaderRoute: typeof WorkspacesWorkspaceIdSplatRouteImport
+      parentRoute: typeof WorkspacesWorkspaceIdRoute
+    }
+    '/(console)/console/workspaces/$workspaceId': {
+      id: '/(console)/console/workspaces/$workspaceId'
+      path: '/workspaces/$workspaceId'
+      fullPath: '/console/workspaces/$workspaceId'
+      preLoaderRoute: typeof consoleConsoleWorkspacesWorkspaceIdRouteRouteImport
+      parentRoute: typeof consoleConsoleRouteRoute
+    }
+    '/(console)/console/workspaces/$workspaceId/': {
+      id: '/(console)/console/workspaces/$workspaceId/'
+      path: '/'
+      fullPath: '/console/workspaces/$workspaceId/'
+      preLoaderRoute: typeof consoleConsoleWorkspacesWorkspaceIdIndexRouteImport
+      parentRoute: typeof consoleConsoleWorkspacesWorkspaceIdRouteRoute
+    }
+    '/(console)/console/workspaces/$workspaceId/activity': {
+      id: '/(console)/console/workspaces/$workspaceId/activity'
       path: '/activity'
-      fullPath: '/workspaces/$workspaceId/activity'
-      preLoaderRoute: typeof workbenchWorkspacesWorkspaceIdActivityRouteImport
-      parentRoute: typeof workbenchWorkspacesWorkspaceIdRouteRoute
+      fullPath: '/console/workspaces/$workspaceId/activity'
+      preLoaderRoute: typeof consoleConsoleWorkspacesWorkspaceIdActivityRouteImport
+      parentRoute: typeof consoleConsoleWorkspacesWorkspaceIdRouteRoute
     }
-    '/(workbench)/workspaces/$workspaceId/integrations': {
-      id: '/(workbench)/workspaces/$workspaceId/integrations'
+    '/(console)/console/workspaces/$workspaceId/integrations': {
+      id: '/(console)/console/workspaces/$workspaceId/integrations'
       path: '/integrations'
-      fullPath: '/workspaces/$workspaceId/integrations'
-      preLoaderRoute: typeof workbenchWorkspacesWorkspaceIdIntegrationsRouteImport
-      parentRoute: typeof workbenchWorkspacesWorkspaceIdRouteRoute
+      fullPath: '/console/workspaces/$workspaceId/integrations'
+      preLoaderRoute: typeof consoleConsoleWorkspacesWorkspaceIdIntegrationsRouteImport
+      parentRoute: typeof consoleConsoleWorkspacesWorkspaceIdRouteRoute
     }
-    '/(workbench)/workspaces/$workspaceId/runners': {
-      id: '/(workbench)/workspaces/$workspaceId/runners'
+    '/(console)/console/workspaces/$workspaceId/runners': {
+      id: '/(console)/console/workspaces/$workspaceId/runners'
       path: '/runners'
-      fullPath: '/workspaces/$workspaceId/runners'
-      preLoaderRoute: typeof workbenchWorkspacesWorkspaceIdRunnersRouteImport
-      parentRoute: typeof workbenchWorkspacesWorkspaceIdRouteRoute
+      fullPath: '/console/workspaces/$workspaceId/runners'
+      preLoaderRoute: typeof consoleConsoleWorkspacesWorkspaceIdRunnersRouteImport
+      parentRoute: typeof consoleConsoleWorkspacesWorkspaceIdRouteRoute
     }
-    '/(workbench)/workspaces/$workspaceId/settings': {
-      id: '/(workbench)/workspaces/$workspaceId/settings'
+    '/(console)/console/workspaces/$workspaceId/settings': {
+      id: '/(console)/console/workspaces/$workspaceId/settings'
       path: '/settings'
-      fullPath: '/workspaces/$workspaceId/settings'
-      preLoaderRoute: typeof workbenchWorkspacesWorkspaceIdSettingsRouteImport
-      parentRoute: typeof workbenchWorkspacesWorkspaceIdRouteRoute
+      fullPath: '/console/workspaces/$workspaceId/settings'
+      preLoaderRoute: typeof consoleConsoleWorkspacesWorkspaceIdSettingsRouteImport
+      parentRoute: typeof consoleConsoleWorkspacesWorkspaceIdRouteRoute
     }
-    '/(workbench)/workspaces/$workspaceId/bots/': {
-      id: '/(workbench)/workspaces/$workspaceId/bots/'
+    '/(console)/console/workspaces/$workspaceId/bots/': {
+      id: '/(console)/console/workspaces/$workspaceId/bots/'
       path: '/bots'
-      fullPath: '/workspaces/$workspaceId/bots/'
-      preLoaderRoute: typeof workbenchWorkspacesWorkspaceIdBotsIndexRouteImport
-      parentRoute: typeof workbenchWorkspacesWorkspaceIdRouteRoute
+      fullPath: '/console/workspaces/$workspaceId/bots/'
+      preLoaderRoute: typeof consoleConsoleWorkspacesWorkspaceIdBotsIndexRouteImport
+      parentRoute: typeof consoleConsoleWorkspacesWorkspaceIdRouteRoute
     }
-    '/(workbench)/workspaces/$workspaceId/bots/$botId': {
-      id: '/(workbench)/workspaces/$workspaceId/bots/$botId'
+    '/(console)/console/workspaces/$workspaceId/bots/$botId': {
+      id: '/(console)/console/workspaces/$workspaceId/bots/$botId'
       path: '/bots/$botId'
-      fullPath: '/workspaces/$workspaceId/bots/$botId'
-      preLoaderRoute: typeof workbenchWorkspacesWorkspaceIdBotsBotIdRouteImport
-      parentRoute: typeof workbenchWorkspacesWorkspaceIdRouteRoute
+      fullPath: '/console/workspaces/$workspaceId/bots/$botId'
+      preLoaderRoute: typeof consoleConsoleWorkspacesWorkspaceIdBotsBotIdRouteImport
+      parentRoute: typeof consoleConsoleWorkspacesWorkspaceIdRouteRoute
     }
-    '/(workbench)/workspaces/$workspaceId/projects/$projectId': {
-      id: '/(workbench)/workspaces/$workspaceId/projects/$projectId'
+    '/(console)/console/workspaces/$workspaceId/projects/$projectId': {
+      id: '/(console)/console/workspaces/$workspaceId/projects/$projectId'
       path: '/projects/$projectId'
-      fullPath: '/workspaces/$workspaceId/projects/$projectId'
-      preLoaderRoute: typeof workbenchWorkspacesWorkspaceIdProjectsProjectIdRouteRouteImport
-      parentRoute: typeof workbenchWorkspacesWorkspaceIdRouteRoute
+      fullPath: '/console/workspaces/$workspaceId/projects/$projectId'
+      preLoaderRoute: typeof consoleConsoleWorkspacesWorkspaceIdProjectsProjectIdRouteRouteImport
+      parentRoute: typeof consoleConsoleWorkspacesWorkspaceIdRouteRoute
     }
-    '/(workbench)/workspaces/$workspaceId/projects/$projectId/': {
-      id: '/(workbench)/workspaces/$workspaceId/projects/$projectId/'
+    '/(console)/console/workspaces/$workspaceId/projects/$projectId/': {
+      id: '/(console)/console/workspaces/$workspaceId/projects/$projectId/'
       path: '/'
-      fullPath: '/workspaces/$workspaceId/projects/$projectId/'
-      preLoaderRoute: typeof workbenchWorkspacesWorkspaceIdProjectsProjectIdIndexRouteImport
-      parentRoute: typeof workbenchWorkspacesWorkspaceIdProjectsProjectIdRouteRoute
+      fullPath: '/console/workspaces/$workspaceId/projects/$projectId/'
+      preLoaderRoute: typeof consoleConsoleWorkspacesWorkspaceIdProjectsProjectIdIndexRouteImport
+      parentRoute: typeof consoleConsoleWorkspacesWorkspaceIdProjectsProjectIdRouteRoute
     }
-    '/(workbench)/workspaces/$workspaceId/projects/$projectId/tasks/$taskId': {
-      id: '/(workbench)/workspaces/$workspaceId/projects/$projectId/tasks/$taskId'
+    '/(console)/console/workspaces/$workspaceId/projects/$projectId/tasks/$taskId': {
+      id: '/(console)/console/workspaces/$workspaceId/projects/$projectId/tasks/$taskId'
       path: '/tasks/$taskId'
-      fullPath: '/workspaces/$workspaceId/projects/$projectId/tasks/$taskId'
-      preLoaderRoute: typeof workbenchWorkspacesWorkspaceIdProjectsProjectIdTasksTaskIdRouteRouteImport
-      parentRoute: typeof workbenchWorkspacesWorkspaceIdProjectsProjectIdRouteRoute
+      fullPath: '/console/workspaces/$workspaceId/projects/$projectId/tasks/$taskId'
+      preLoaderRoute: typeof consoleConsoleWorkspacesWorkspaceIdProjectsProjectIdTasksTaskIdRouteRouteImport
+      parentRoute: typeof consoleConsoleWorkspacesWorkspaceIdProjectsProjectIdRouteRoute
     }
-    '/(workbench)/workspaces/$workspaceId/projects/$projectId/tasks/$taskId/': {
-      id: '/(workbench)/workspaces/$workspaceId/projects/$projectId/tasks/$taskId/'
+    '/(console)/console/workspaces/$workspaceId/projects/$projectId/tasks/$taskId/': {
+      id: '/(console)/console/workspaces/$workspaceId/projects/$projectId/tasks/$taskId/'
       path: '/'
-      fullPath: '/workspaces/$workspaceId/projects/$projectId/tasks/$taskId/'
-      preLoaderRoute: typeof workbenchWorkspacesWorkspaceIdProjectsProjectIdTasksTaskIdIndexRouteImport
-      parentRoute: typeof workbenchWorkspacesWorkspaceIdProjectsProjectIdTasksTaskIdRouteRoute
+      fullPath: '/console/workspaces/$workspaceId/projects/$projectId/tasks/$taskId/'
+      preLoaderRoute: typeof consoleConsoleWorkspacesWorkspaceIdProjectsProjectIdTasksTaskIdIndexRouteImport
+      parentRoute: typeof consoleConsoleWorkspacesWorkspaceIdProjectsProjectIdTasksTaskIdRouteRoute
     }
-    '/(workbench)/workspaces/$workspaceId/projects/$projectId/tasks/$taskId/runs/$runId': {
-      id: '/(workbench)/workspaces/$workspaceId/projects/$projectId/tasks/$taskId/runs/$runId'
+    '/(console)/console/workspaces/$workspaceId/projects/$projectId/tasks/$taskId/runs/$runId': {
+      id: '/(console)/console/workspaces/$workspaceId/projects/$projectId/tasks/$taskId/runs/$runId'
       path: '/runs/$runId'
-      fullPath: '/workspaces/$workspaceId/projects/$projectId/tasks/$taskId/runs/$runId'
-      preLoaderRoute: typeof workbenchWorkspacesWorkspaceIdProjectsProjectIdTasksTaskIdRunsRunIdRouteImport
-      parentRoute: typeof workbenchWorkspacesWorkspaceIdProjectsProjectIdTasksTaskIdRouteRoute
+      fullPath: '/console/workspaces/$workspaceId/projects/$projectId/tasks/$taskId/runs/$runId'
+      preLoaderRoute: typeof consoleConsoleWorkspacesWorkspaceIdProjectsProjectIdTasksTaskIdRunsRunIdRouteImport
+      parentRoute: typeof consoleConsoleWorkspacesWorkspaceIdProjectsProjectIdTasksTaskIdRouteRoute
     }
   }
 }
@@ -379,96 +442,110 @@ const authRouteRouteWithChildren = authRouteRoute._addFileChildren(
   authRouteRouteChildren,
 )
 
-interface workbenchWorkspacesWorkspaceIdProjectsProjectIdTasksTaskIdRouteRouteChildren {
-  workbenchWorkspacesWorkspaceIdProjectsProjectIdTasksTaskIdIndexRoute: typeof workbenchWorkspacesWorkspaceIdProjectsProjectIdTasksTaskIdIndexRoute
-  workbenchWorkspacesWorkspaceIdProjectsProjectIdTasksTaskIdRunsRunIdRoute: typeof workbenchWorkspacesWorkspaceIdProjectsProjectIdTasksTaskIdRunsRunIdRoute
+interface consoleConsoleWorkspacesWorkspaceIdProjectsProjectIdTasksTaskIdRouteRouteChildren {
+  consoleConsoleWorkspacesWorkspaceIdProjectsProjectIdTasksTaskIdIndexRoute: typeof consoleConsoleWorkspacesWorkspaceIdProjectsProjectIdTasksTaskIdIndexRoute
+  consoleConsoleWorkspacesWorkspaceIdProjectsProjectIdTasksTaskIdRunsRunIdRoute: typeof consoleConsoleWorkspacesWorkspaceIdProjectsProjectIdTasksTaskIdRunsRunIdRoute
 }
 
-const workbenchWorkspacesWorkspaceIdProjectsProjectIdTasksTaskIdRouteRouteChildren: workbenchWorkspacesWorkspaceIdProjectsProjectIdTasksTaskIdRouteRouteChildren =
+const consoleConsoleWorkspacesWorkspaceIdProjectsProjectIdTasksTaskIdRouteRouteChildren: consoleConsoleWorkspacesWorkspaceIdProjectsProjectIdTasksTaskIdRouteRouteChildren =
   {
-    workbenchWorkspacesWorkspaceIdProjectsProjectIdTasksTaskIdIndexRoute:
-      workbenchWorkspacesWorkspaceIdProjectsProjectIdTasksTaskIdIndexRoute,
-    workbenchWorkspacesWorkspaceIdProjectsProjectIdTasksTaskIdRunsRunIdRoute:
-      workbenchWorkspacesWorkspaceIdProjectsProjectIdTasksTaskIdRunsRunIdRoute,
+    consoleConsoleWorkspacesWorkspaceIdProjectsProjectIdTasksTaskIdIndexRoute:
+      consoleConsoleWorkspacesWorkspaceIdProjectsProjectIdTasksTaskIdIndexRoute,
+    consoleConsoleWorkspacesWorkspaceIdProjectsProjectIdTasksTaskIdRunsRunIdRoute:
+      consoleConsoleWorkspacesWorkspaceIdProjectsProjectIdTasksTaskIdRunsRunIdRoute,
   }
 
-const workbenchWorkspacesWorkspaceIdProjectsProjectIdTasksTaskIdRouteRouteWithChildren =
-  workbenchWorkspacesWorkspaceIdProjectsProjectIdTasksTaskIdRouteRoute._addFileChildren(
-    workbenchWorkspacesWorkspaceIdProjectsProjectIdTasksTaskIdRouteRouteChildren,
+const consoleConsoleWorkspacesWorkspaceIdProjectsProjectIdTasksTaskIdRouteRouteWithChildren =
+  consoleConsoleWorkspacesWorkspaceIdProjectsProjectIdTasksTaskIdRouteRoute._addFileChildren(
+    consoleConsoleWorkspacesWorkspaceIdProjectsProjectIdTasksTaskIdRouteRouteChildren,
   )
 
-interface workbenchWorkspacesWorkspaceIdProjectsProjectIdRouteRouteChildren {
-  workbenchWorkspacesWorkspaceIdProjectsProjectIdIndexRoute: typeof workbenchWorkspacesWorkspaceIdProjectsProjectIdIndexRoute
-  workbenchWorkspacesWorkspaceIdProjectsProjectIdTasksTaskIdRouteRoute: typeof workbenchWorkspacesWorkspaceIdProjectsProjectIdTasksTaskIdRouteRouteWithChildren
+interface consoleConsoleWorkspacesWorkspaceIdProjectsProjectIdRouteRouteChildren {
+  consoleConsoleWorkspacesWorkspaceIdProjectsProjectIdIndexRoute: typeof consoleConsoleWorkspacesWorkspaceIdProjectsProjectIdIndexRoute
+  consoleConsoleWorkspacesWorkspaceIdProjectsProjectIdTasksTaskIdRouteRoute: typeof consoleConsoleWorkspacesWorkspaceIdProjectsProjectIdTasksTaskIdRouteRouteWithChildren
 }
 
-const workbenchWorkspacesWorkspaceIdProjectsProjectIdRouteRouteChildren: workbenchWorkspacesWorkspaceIdProjectsProjectIdRouteRouteChildren =
+const consoleConsoleWorkspacesWorkspaceIdProjectsProjectIdRouteRouteChildren: consoleConsoleWorkspacesWorkspaceIdProjectsProjectIdRouteRouteChildren =
   {
-    workbenchWorkspacesWorkspaceIdProjectsProjectIdIndexRoute:
-      workbenchWorkspacesWorkspaceIdProjectsProjectIdIndexRoute,
-    workbenchWorkspacesWorkspaceIdProjectsProjectIdTasksTaskIdRouteRoute:
-      workbenchWorkspacesWorkspaceIdProjectsProjectIdTasksTaskIdRouteRouteWithChildren,
+    consoleConsoleWorkspacesWorkspaceIdProjectsProjectIdIndexRoute:
+      consoleConsoleWorkspacesWorkspaceIdProjectsProjectIdIndexRoute,
+    consoleConsoleWorkspacesWorkspaceIdProjectsProjectIdTasksTaskIdRouteRoute:
+      consoleConsoleWorkspacesWorkspaceIdProjectsProjectIdTasksTaskIdRouteRouteWithChildren,
   }
 
-const workbenchWorkspacesWorkspaceIdProjectsProjectIdRouteRouteWithChildren =
-  workbenchWorkspacesWorkspaceIdProjectsProjectIdRouteRoute._addFileChildren(
-    workbenchWorkspacesWorkspaceIdProjectsProjectIdRouteRouteChildren,
+const consoleConsoleWorkspacesWorkspaceIdProjectsProjectIdRouteRouteWithChildren =
+  consoleConsoleWorkspacesWorkspaceIdProjectsProjectIdRouteRoute._addFileChildren(
+    consoleConsoleWorkspacesWorkspaceIdProjectsProjectIdRouteRouteChildren,
   )
 
-interface workbenchWorkspacesWorkspaceIdRouteRouteChildren {
-  workbenchWorkspacesWorkspaceIdActivityRoute: typeof workbenchWorkspacesWorkspaceIdActivityRoute
-  workbenchWorkspacesWorkspaceIdIntegrationsRoute: typeof workbenchWorkspacesWorkspaceIdIntegrationsRoute
-  workbenchWorkspacesWorkspaceIdRunnersRoute: typeof workbenchWorkspacesWorkspaceIdRunnersRoute
-  workbenchWorkspacesWorkspaceIdSettingsRoute: typeof workbenchWorkspacesWorkspaceIdSettingsRoute
-  workbenchWorkspacesWorkspaceIdIndexRoute: typeof workbenchWorkspacesWorkspaceIdIndexRoute
-  workbenchWorkspacesWorkspaceIdProjectsProjectIdRouteRoute: typeof workbenchWorkspacesWorkspaceIdProjectsProjectIdRouteRouteWithChildren
-  workbenchWorkspacesWorkspaceIdBotsBotIdRoute: typeof workbenchWorkspacesWorkspaceIdBotsBotIdRoute
-  workbenchWorkspacesWorkspaceIdBotsIndexRoute: typeof workbenchWorkspacesWorkspaceIdBotsIndexRoute
+interface consoleConsoleWorkspacesWorkspaceIdRouteRouteChildren {
+  consoleConsoleWorkspacesWorkspaceIdActivityRoute: typeof consoleConsoleWorkspacesWorkspaceIdActivityRoute
+  consoleConsoleWorkspacesWorkspaceIdIntegrationsRoute: typeof consoleConsoleWorkspacesWorkspaceIdIntegrationsRoute
+  consoleConsoleWorkspacesWorkspaceIdRunnersRoute: typeof consoleConsoleWorkspacesWorkspaceIdRunnersRoute
+  consoleConsoleWorkspacesWorkspaceIdSettingsRoute: typeof consoleConsoleWorkspacesWorkspaceIdSettingsRoute
+  consoleConsoleWorkspacesWorkspaceIdIndexRoute: typeof consoleConsoleWorkspacesWorkspaceIdIndexRoute
+  consoleConsoleWorkspacesWorkspaceIdProjectsProjectIdRouteRoute: typeof consoleConsoleWorkspacesWorkspaceIdProjectsProjectIdRouteRouteWithChildren
+  consoleConsoleWorkspacesWorkspaceIdBotsBotIdRoute: typeof consoleConsoleWorkspacesWorkspaceIdBotsBotIdRoute
+  consoleConsoleWorkspacesWorkspaceIdBotsIndexRoute: typeof consoleConsoleWorkspacesWorkspaceIdBotsIndexRoute
 }
 
-const workbenchWorkspacesWorkspaceIdRouteRouteChildren: workbenchWorkspacesWorkspaceIdRouteRouteChildren =
+const consoleConsoleWorkspacesWorkspaceIdRouteRouteChildren: consoleConsoleWorkspacesWorkspaceIdRouteRouteChildren =
   {
-    workbenchWorkspacesWorkspaceIdActivityRoute:
-      workbenchWorkspacesWorkspaceIdActivityRoute,
-    workbenchWorkspacesWorkspaceIdIntegrationsRoute:
-      workbenchWorkspacesWorkspaceIdIntegrationsRoute,
-    workbenchWorkspacesWorkspaceIdRunnersRoute:
-      workbenchWorkspacesWorkspaceIdRunnersRoute,
-    workbenchWorkspacesWorkspaceIdSettingsRoute:
-      workbenchWorkspacesWorkspaceIdSettingsRoute,
-    workbenchWorkspacesWorkspaceIdIndexRoute:
-      workbenchWorkspacesWorkspaceIdIndexRoute,
-    workbenchWorkspacesWorkspaceIdProjectsProjectIdRouteRoute:
-      workbenchWorkspacesWorkspaceIdProjectsProjectIdRouteRouteWithChildren,
-    workbenchWorkspacesWorkspaceIdBotsBotIdRoute:
-      workbenchWorkspacesWorkspaceIdBotsBotIdRoute,
-    workbenchWorkspacesWorkspaceIdBotsIndexRoute:
-      workbenchWorkspacesWorkspaceIdBotsIndexRoute,
+    consoleConsoleWorkspacesWorkspaceIdActivityRoute:
+      consoleConsoleWorkspacesWorkspaceIdActivityRoute,
+    consoleConsoleWorkspacesWorkspaceIdIntegrationsRoute:
+      consoleConsoleWorkspacesWorkspaceIdIntegrationsRoute,
+    consoleConsoleWorkspacesWorkspaceIdRunnersRoute:
+      consoleConsoleWorkspacesWorkspaceIdRunnersRoute,
+    consoleConsoleWorkspacesWorkspaceIdSettingsRoute:
+      consoleConsoleWorkspacesWorkspaceIdSettingsRoute,
+    consoleConsoleWorkspacesWorkspaceIdIndexRoute:
+      consoleConsoleWorkspacesWorkspaceIdIndexRoute,
+    consoleConsoleWorkspacesWorkspaceIdProjectsProjectIdRouteRoute:
+      consoleConsoleWorkspacesWorkspaceIdProjectsProjectIdRouteRouteWithChildren,
+    consoleConsoleWorkspacesWorkspaceIdBotsBotIdRoute:
+      consoleConsoleWorkspacesWorkspaceIdBotsBotIdRoute,
+    consoleConsoleWorkspacesWorkspaceIdBotsIndexRoute:
+      consoleConsoleWorkspacesWorkspaceIdBotsIndexRoute,
   }
 
-const workbenchWorkspacesWorkspaceIdRouteRouteWithChildren =
-  workbenchWorkspacesWorkspaceIdRouteRoute._addFileChildren(
-    workbenchWorkspacesWorkspaceIdRouteRouteChildren,
+const consoleConsoleWorkspacesWorkspaceIdRouteRouteWithChildren =
+  consoleConsoleWorkspacesWorkspaceIdRouteRoute._addFileChildren(
+    consoleConsoleWorkspacesWorkspaceIdRouteRouteChildren,
   )
 
-interface workbenchRouteRouteChildren {
-  workbenchIndexRoute: typeof workbenchIndexRoute
-  workbenchWorkspacesWorkspaceIdRouteRoute: typeof workbenchWorkspacesWorkspaceIdRouteRouteWithChildren
+interface consoleConsoleRouteRouteChildren {
+  consoleConsoleIndexRoute: typeof consoleConsoleIndexRoute
+  consoleConsoleWorkspacesWorkspaceIdRouteRoute: typeof consoleConsoleWorkspacesWorkspaceIdRouteRouteWithChildren
 }
 
-const workbenchRouteRouteChildren: workbenchRouteRouteChildren = {
-  workbenchIndexRoute: workbenchIndexRoute,
-  workbenchWorkspacesWorkspaceIdRouteRoute:
-    workbenchWorkspacesWorkspaceIdRouteRouteWithChildren,
+const consoleConsoleRouteRouteChildren: consoleConsoleRouteRouteChildren = {
+  consoleConsoleIndexRoute: consoleConsoleIndexRoute,
+  consoleConsoleWorkspacesWorkspaceIdRouteRoute:
+    consoleConsoleWorkspacesWorkspaceIdRouteRouteWithChildren,
 }
 
-const workbenchRouteRouteWithChildren = workbenchRouteRoute._addFileChildren(
-  workbenchRouteRouteChildren,
-)
+const consoleConsoleRouteRouteWithChildren =
+  consoleConsoleRouteRoute._addFileChildren(consoleConsoleRouteRouteChildren)
+
+interface WorkspacesWorkspaceIdRouteChildren {
+  WorkspacesWorkspaceIdSplatRoute: typeof WorkspacesWorkspaceIdSplatRoute
+}
+
+const WorkspacesWorkspaceIdRouteChildren: WorkspacesWorkspaceIdRouteChildren = {
+  WorkspacesWorkspaceIdSplatRoute: WorkspacesWorkspaceIdSplatRoute,
+}
+
+const WorkspacesWorkspaceIdRouteWithChildren =
+  WorkspacesWorkspaceIdRoute._addFileChildren(
+    WorkspacesWorkspaceIdRouteChildren,
+  )
 
 const rootRouteChildren: RootRouteChildren = {
+  IndexRoute: IndexRoute,
   authRouteRoute: authRouteRouteWithChildren,
-  workbenchRouteRoute: workbenchRouteRouteWithChildren,
+  consoleConsoleRouteRoute: consoleConsoleRouteRouteWithChildren,
+  WorkspacesWorkspaceIdRoute: WorkspacesWorkspaceIdRouteWithChildren,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)

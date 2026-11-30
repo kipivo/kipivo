@@ -5,14 +5,14 @@ import { Button, Dialog, Input, Textarea, useToast } from "@kipivo/ui";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useId, useRef, useState } from "react";
 import { useMessages } from "../shared";
-import { useWorkbench } from "../workbench";
-import { workbenchPaths } from "../workbench-paths";
+import { useConsole } from "../console";
+import { consolePaths } from "../console-paths";
 
 export function CreateBot({ workspaceId }: { workspaceId: string }) {
   const {
     client,
     navigation: { navigate },
-  } = useWorkbench();
+  } = useConsole();
   const [open, setOpen] = useState(false);
   const trigger = useRef<HTMLButtonElement>(null);
   const formId = useId();
@@ -35,7 +35,7 @@ export function CreateBot({ workspaceId }: { workspaceId: string }) {
       void cache.invalidateQueries({ queryKey: keys.workspace(workspaceId) });
       toast({ title: t("bot.created") });
       setOpen(false);
-      void navigate(workbenchPaths.bot(workspaceId, bot.id));
+      void navigate(consolePaths.bot(workspaceId, bot.id));
     },
   });
   return (

@@ -1,7 +1,7 @@
 {
   "$schema": "../gen/schemas/desktop-schema.json",
   "identifier": "main-window",
-  "description": "Local workbench events and titlebar dragging",
+  "description": "Local console events and titlebar dragging",
   "windows": ["main"],
   "permissions": [
     "core:event:allow-listen",

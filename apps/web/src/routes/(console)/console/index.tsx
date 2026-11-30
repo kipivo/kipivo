@@ -1,0 +1,14 @@
+import { createFileRoute, getRouteApi } from "@tanstack/react-router";
+import { z } from "zod";
+import { WorkspaceIndex } from "../../../console-components";
+
+const consoleRoute = getRouteApi("/(console)/console");
+
+export const Route = createFileRoute("/(console)/console/")({
+  validateSearch: z.object({}),
+  component: Home,
+});
+
+function Home() {
+  return <WorkspaceIndex initialWorkspaces={consoleRoute.useLoaderData()?.workspaces} />;
+}

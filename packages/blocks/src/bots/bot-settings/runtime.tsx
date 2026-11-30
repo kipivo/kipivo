@@ -4,7 +4,7 @@ import { Button, useToast } from "@kipivo/ui";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useId, useState } from "react";
 import { useMessages } from "../../shared";
-import { useWorkbench } from "../../workbench";
+import { useConsole } from "../../console";
 import {
   SettingsError,
   SettingsField,
@@ -18,7 +18,7 @@ type Update = RpcInput["bots"]["update"];
 type Draft = Pick<Update, "runtimeMode" | "preferredRunnerId" | "defaultExecutor">;
 
 export function BotRuntimeSettings({ bot }: { bot: Bot }) {
-  const { client } = useWorkbench();
+  const { client } = useConsole();
   const { t } = useMessages();
   const cache = useQueryClient();
   const toast = useToast();

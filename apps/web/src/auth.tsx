@@ -1,4 +1,4 @@
-import type { WorkbenchHost } from "@kipivo/blocks";
+import type { ConsoleHost } from "@kipivo/blocks";
 import { createContext, useContext, useEffect, useState, type ReactNode } from "react";
 
 type Session = "loading" | "signed-in" | "signed-out" | "error";
@@ -33,7 +33,7 @@ export async function authRequest(path: string, body?: object) {
   return result.json();
 }
 
-// Keep the session check scoped to the browser document across auth and workbench navigation.
+// Keep the session check scoped to the browser document across auth and console navigation.
 let currentSession: Session = "loading";
 let sessionRequest: Promise<Session> | undefined;
 
@@ -70,7 +70,7 @@ export function BrowserSessionProvider({
 }
 
 // Browser capabilities are invoked after hydration. The host can also render on the server.
-export function createBrowserHost(baseUrl: string): WorkbenchHost {
+export function createBrowserHost(baseUrl: string): ConsoleHost {
   return {
     client: {
       baseUrl,

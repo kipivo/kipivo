@@ -108,6 +108,7 @@ test.each([
 
 const pkce = `?code_challenge=${"A".repeat(43)}&state=${"B".repeat(43)}`;
 test.each([
+  "/console",
   "/sign-in",
   `/desktop-sign-in${pkce}`,
   `/mobile-sign-in${pkce}`,
@@ -180,6 +181,7 @@ test("robots and sitemap use the configured origin and include only localized pu
   assert.match(robots.headers.get("content-type") ?? "", /^text\/plain/);
   const instructions = await robots.text();
   for (const path of [
+    "/console/",
     "/workspaces/",
     "/sign-in",
     "/desktop-sign-in",
@@ -200,18 +202,18 @@ test("robots and sitemap use the configured origin and include only localized pu
       assert.ok(xml.includes(`<loc>https://public.example.test/${lang}${page}</loc>`));
 });
 
-test("signed-in home renders workspace links directly in the initial private document", async () => {
+test("signed-in console renders workspace links directly in the initial private document", async () => {
   const headers = { cookie: `${fixtureCookie}; unrelated=cookie; kipivo_locale=en` };
   const sessionsBefore = sessionChecks.length;
   const workspacesBefore = workspaceChecks.length;
-  const workbench = await request("/", headers);
-  assert.equal(workbench.status, 200);
-  assert.equal(workbench.headers.get("cache-control"), "no-store");
-  const html = await workbench.text();
+  const consolePage = await request("/console", headers);
+  assert.equal(consolePage.status, 200);
+  assert.equal(consolePage.headers.get("cache-control"), "no-store");
+  const html = await consolePage.text();
   assert.match(
     html,
     new RegExp(
-      `<a[^>]+href="/workspaces/${fixtureWorkspace.id}"[^>]*>${fixtureWorkspace.name}</a>`,
+      `<a[^>]+href="/console/workspaces/${fixtureWorkspace.id}"[^>]*>${fixtureWorkspace.name}</a>`,
     ),
   );
   assert.doesNotMatch(html, /Loading workspaces?|fixture-session|unrelated=cookie/);
@@ -227,8 +229,8 @@ test("signed-in home renders workspace links directly in the initial private doc
   assert.deepEqual(workspaceChecks.slice(workspacesBefore), [fixtureCookie]);
 });
 
-test("signed-in home renders the empty workspace state for a second session", async () => {
-  const response = await request("/", { cookie: emptyCookie });
+test("signed-in console renders the empty workspace state for a second session", async () => {
+  const response = await request("/console", { cookie: emptyCookie });
   assert.equal(response.status, 200);
   const html = await response.text();
   assert.match(html, /No workspaces are available for this account/);
@@ -236,7 +238,7 @@ test("signed-in home renders the empty workspace state for a second session", as
 });
 
 test("failed workspace prefetch keeps the workspace list available for browser retry", async () => {
-  const response = await request("/", { cookie: unavailableCookie });
+  const response = await request("/console", { cookie: unavailableCookie });
   assert.equal(response.status, 200);
   const html = await response.text();
   assert.match(html, /<h1[^>]*>Workspaces<\/h1>/);
@@ -250,4 +252,26 @@ test("password reset documents with a token suppress referrers", async () => {
   const document = await response.text();
   assert.match(document, /<meta name="referrer" content="no-referrer"/);
   assert.doesNotMatch(document, /<meta name="referrer" content="same-origin"/);
+});
+
+test("public home redirects signed-in visitors without fetching workspace data", async () => {
+  const before = workspaceChecks.length;
+  const response = await request("/", { cookie: fixtureCookie });
+  assert.equal(response.status, 307);
+  assert.equal(new URL(response.headers.get("location")!, origin).pathname, "/console");
+  assert.equal(response.headers.get("cache-control"), "no-store");
+  assert.equal(workspaceChecks.length, before);
+});
+
+test.each([
+  `/workspaces/${fixtureWorkspace.id}`,
+  `/workspaces/${fixtureWorkspace.id}/projects/preview/runs/123?source=bookmark&filter=open`,
+])("legacy route %s redirects to its canonical console URL", async (path) => {
+  const response = await request(path);
+  assert.equal(response.status, 308);
+  assert.equal(
+    new URL(response.headers.get("location")!, origin).href,
+    new URL(`/console${path}`, origin).href,
+  );
+  assert.equal(response.headers.get("cache-control"), "no-store");
 });

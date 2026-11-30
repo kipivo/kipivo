@@ -1,6 +1,6 @@
 import { useLocale } from "@kipivo/i18n";
 import * as m from "@kipivo/i18n/messages";
-import type { WorkbenchHost } from "@kipivo/blocks";
+import type { ConsoleHost } from "@kipivo/blocks";
 import { Button, Input } from "@kipivo/ui";
 import { useNavigate } from "@tanstack/react-router";
 import type { UnlistenFn } from "@tauri-apps/api/event";
@@ -104,7 +104,7 @@ function useSessionState() {
     };
   }, [token]);
 
-  const host = useMemo<WorkbenchHost | undefined>(() => {
+  const host = useMemo<ConsoleHost | undefined>(() => {
     if (!session?.token) return;
     return {
       client: {
@@ -129,7 +129,7 @@ function useSessionState() {
           await invoke("desktop_sign_out");
           setSession({ ...session, token: null });
           setRunner(undefined);
-          await navigate({ to: "/", replace: true });
+          await navigate({ to: "/console", replace: true });
         },
       },
       onForeground(refresh) {

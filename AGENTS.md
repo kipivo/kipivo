@@ -26,8 +26,8 @@
   - `ui` 只面向 Web，不引用其他 `@kipivo` 包。Tailwind v4 `@theme` tokens 留在 `ui` 内。
   - `blocks` 通过 `HostProvider` 获得平台能力，不引用 Tauri、Expo 或 React Native，也不写 `if (isDesktop)` 这类平台分支。
   - `apps/mobile` 不引用 `ui` 和 `blocks`。
-  - Web 首页和文档页（`landing.tsx`、`(marketing)`、`(docs)` 路由分组）不引用 `blocks` 和 `client`，避免访客下载工作台代码。
-- 路由文件只做参数解析和组件装配，业务逻辑放在 `blocks`。Web 与 Desktop 的 `(workbench)` 路由文件保持一一对应。
+  - Web 公开页（`landing.tsx`、`(marketing)`、`(docs)`、`(auth)` 路由分组）不引用 `blocks` 和 `client`，避免访客下载控制台代码。
+- 路由文件只做参数解析和组件装配，业务逻辑放在 `blocks`。Web 与 Desktop 的 `(console)` 路由文件保持一一对应，入口为 `/console`，工作区页面使用 `/console/workspaces/$workspaceId/...`。历史工作区书签和通知链接由兼容路由重定向。
 - 单个文件超过约 400 行时，按职责拆分。这条是指导，不进 `check`。
 
 ## 代码约束

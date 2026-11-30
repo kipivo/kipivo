@@ -20,7 +20,7 @@ export function BrowserSignIn() {
   const session = useBrowserSession();
   return (
     <Landing locale={locale}>
-      <h2 className="text-lg font-semibold">{m.publicWorkspace({}, { locale })}</h2>
+      <h2 className="text-lg font-semibold">{m.publicConsole({}, { locale })}</h2>
       {session === "loading" ? (
         <Notice>{m.publicCheckingSession({}, { locale })}</Notice>
       ) : session === "error" ? (

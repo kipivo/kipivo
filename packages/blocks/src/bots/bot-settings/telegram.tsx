@@ -4,7 +4,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useId, useState } from "react";
 import { useHost } from "../../host";
 import { useAction, useMessages } from "../../shared";
-import { useWorkbench } from "../../workbench";
+import { useConsole } from "../../console";
 import {
   RemoveSetting,
   SettingsError,
@@ -17,7 +17,7 @@ import {
 type Link = RpcOutput["channels"]["createLink"];
 
 export function BotTelegramSettings({ bot }: { bot: Bot }) {
-  const { client } = useWorkbench();
+  const { client } = useConsole();
   const { t } = useMessages();
   const cache = useQueryClient();
   const { copyText } = useHost();

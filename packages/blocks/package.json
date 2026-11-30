@@ -4,8 +4,8 @@
   "type": "module",
   "exports": {
     ".": "./src/index.ts",
-    "./workbench-paths": "./src/workbench-paths.ts",
-    "./workbench.css": "./src/workbench.css"
+    "./console-paths": "./src/console-paths.ts",
+    "./console.css": "./src/console.css"
   },
   "scripts": {
     "typecheck": "tsc --noEmit",

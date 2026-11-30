@@ -9,6 +9,8 @@ export const Route = createFileRoute("/robots.txt")({
           [
             "User-agent: *",
             ...[
+              "/console",
+              "/console/",
               "/workspaces/",
               "/sign-in",
               "/desktop-sign-in",

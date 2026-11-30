@@ -10,9 +10,10 @@ async function login(page: Page, workspaceHeading = "Workspaces") {
   await page.goto("/");
   await page.getByLabel("Development username").fill("golden");
   await page.getByRole("button", { name: "Dev Login" }).click();
+  await expect(page).toHaveURL(/\/console$/);
   await expect(page.getByRole("heading", { name: workspaceHeading, exact: true })).toBeVisible();
   await page.getByRole("link", { name: "Personal" }).click();
-  await expect(page).toHaveURL(/\/workspaces\/[\da-f-]{36}$/);
+  await expect(page).toHaveURL(/\/console\/workspaces\/[\da-f-]{36}$/);
 }
 
 async function dispatch(page: Page, prompt: string) {
@@ -49,11 +50,12 @@ test("signed-in home shows workspaces before JavaScript and remains interactive"
   try {
     const initialPage = await noScripts.newPage();
     await initialPage.goto("/");
+    await expect(initialPage).toHaveURL(/\/console$/);
     const workspace = initialPage.getByRole("link", { name: "Personal", exact: true });
     await expect(workspace).toBeVisible();
     await expect(initialPage.getByText(/Loading workspaces?/)).toHaveCount(0);
     await workspace.click();
-    await expect(initialPage).toHaveURL(/\/workspaces\/[\da-f-]{36}$/);
+    await expect(initialPage).toHaveURL(/\/console\/workspaces\/[\da-f-]{36}$/);
   } finally {
     await noScripts.close();
   }
@@ -101,7 +103,7 @@ test("dev login shows an online runner and its bound project", async ({ page }) 
   };
   page.on("request", trackSession);
   await page.goto("/sign-in");
-  await expect(page).toHaveURL(/\/$/);
+  await expect(page).toHaveURL(/\/console$/);
   await expect(page.getByRole("heading", { name: "Workspaces" })).toBeVisible();
   page.off("request", trackSession);
   expect(sessionRequests).toBe(1);
@@ -117,6 +119,14 @@ test("dev login shows an online runner and its bound project", async ({ page }) 
   await expect(authorize.getByRole("button", { name: "Open Kipivo Desktop" })).toBeVisible();
   await expect(authorize.locator('input[name="state"]')).toHaveValue(pkceValue);
   await expect(page.getByRole("main")).toHaveCount(1);
+});
+
+test("old workspace bookmarks keep the route, query, and fragment", async ({ page }) => {
+  await login(page);
+  const workspace = new URL(page.url()).pathname;
+  await page.goto(`${workspace.slice("/console".length)}/runners?source=bookmark#device`);
+  await expect(page).toHaveURL(`${workspace}/runners?source=bookmark#device`);
+  await expect(page.getByRole("heading", { name: "Golden runner" })).toBeVisible();
 });
 
 test("dispatch streams timeline events before reaching review", async ({ page }) => {
@@ -260,7 +270,7 @@ test("continues the Bot conversation while a background run and an approval are 
     await approval.getByRole("button", { name: "Approve", exact: true }).click();
     await expect(approval.getByText("Approved", { exact: true })).toBeVisible();
     await expect(run.getByText("Merged", { exact: true })).toBeVisible();
-    await page.screenshot({ path: testInfo.outputPath("workbench-wide.png") });
+    await page.screenshot({ path: testInfo.outputPath("console-wide.png") });
     await page.setViewportSize({ width: 420, height: 900 });
     const botsToggle = page.getByRole("button", { name: "Bot list" });
     await expect(botsToggle).toHaveAttribute("aria-expanded", "false");
@@ -273,7 +283,7 @@ test("continues the Bot conversation while a background run and an approval are 
     await run.click();
     await expect(page.locator("dialog:modal")).toBeVisible();
     await page.screenshot({
-      path: testInfo.outputPath("workbench-narrow.png"),
+      path: testInfo.outputPath("console-narrow.png"),
       animations: "disabled",
     });
     await page.keyboard.press("Escape");
@@ -288,7 +298,7 @@ test("continues the Bot conversation while a background run and an approval are 
   }
 });
 
-test.describe("Simplified Chinese Bot workbench", () => {
+test.describe("Simplified Chinese Bot console", () => {
   test.use({ locale: "zh-CN" });
 
   test("creates a Bot, shows pending work in Activity, and approves the mock run", async ({
@@ -468,7 +478,7 @@ test("email registration on the Mobile authorization page resumes with consent",
   await expect(page.getByRole("button", { name: "Approve runner" })).toBeVisible();
 });
 
-test("changes workbench appearance and language without reloading", async ({ page }) => {
+test("changes console appearance and language without reloading", async ({ page }) => {
   await page.emulateMedia({ colorScheme: "dark" });
   await login(page);
   await expect(page.getByRole("button", { name: "Sign out", exact: true })).toBeVisible();

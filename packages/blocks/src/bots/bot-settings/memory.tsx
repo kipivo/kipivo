@@ -3,7 +3,7 @@ import { Button, Textarea } from "@kipivo/ui";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useId, useLayoutEffect, useRef, useState, type FormEvent } from "react";
 import { useAction, useMessages } from "../../shared";
-import { useWorkbench } from "../../workbench";
+import { useConsole } from "../../console";
 import {
   RemoveSetting,
   SettingsError,
@@ -18,7 +18,7 @@ const scopes = ["bot", "workspace"] as const;
 type Scope = (typeof scopes)[number];
 
 export function BotMemorySettings({ bot }: { bot: Bot }) {
-  const { client } = useWorkbench();
+  const { client } = useConsole();
   const { t } = useMessages();
   const cache = useQueryClient();
   const memory = useQuery(client.queries.memories(bot.workspaceId, bot.id));
@@ -124,7 +124,7 @@ function MemoryEditor({
   onCancel: () => void;
   onSaved: () => void;
 }) {
-  const { client } = useWorkbench();
+  const { client } = useConsole();
   const { t } = useMessages();
   const action = useAction();
   const editor = useRef<HTMLTextAreaElement>(null);

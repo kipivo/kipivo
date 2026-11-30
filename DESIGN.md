@@ -26,7 +26,7 @@ spacing:
 
 ## Overview
 
-Kipivo is a workbench for directing Bots and reviewing the evidence they produce. Put attention on the current conversation, the next decision, and the evidence behind it. Give public pages a clear path to sign in or read the guide.
+Kipivo is a console for directing Bots and reviewing the evidence they produce. Put attention on the current conversation, the next decision, and the evidence behind it. Give public pages a clear path to sign in or read the guide. Web opens the public home at `/` and sends signed-in users to `/console`. Workspace views use `/console/workspaces/$workspaceId/...` on Web and Desktop.
 
 ## Colors
 
@@ -34,11 +34,11 @@ The canvas, panel, and raised tokens define surface depth. Blue identifies actio
 
 ## Typography
 
-Use Geist, Inter, then system sans on Web and Desktop. Use system typography on Mobile. Set the workbench's default text at 14px, supporting labels at 12–13px, panel headings at 16px, and page headings at 24px. Use the mono stack for paths, hashes, logs, and evidence. Size public reading columns to around 70 characters and balance display headings where appropriate.
+Use Geist, Inter, then system sans on Web and Desktop. Use system typography on Mobile. Set the console's default text at 14px, supporting labels at 12–13px, panel headings at 16px, and page headings at 24px. Use the mono stack for paths, hashes, logs, and evidence. Size public reading columns to around 70 characters and balance display headings where appropriate.
 
 ## Layout
 
-Build on a 4px rhythm with 8px between closely related controls, 12–16px inside panels, and 24–32px between sections. The workbench keeps the Bot list, conversation, and evidence alongside each other on wide screens. Below 1280px the Run inspector opens as a modal. Below 1024px the Bot list in a conversation opens on demand. On Mobile, use native stack navigation, keep primary actions reachable, and reserve at least 44 logical pixels for touch targets.
+Build on a 4px rhythm with 8px between closely related controls, 12–16px inside panels, and 24–32px between sections. The console keeps the Bot list, conversation, and evidence alongside each other on wide screens. Below 1280px the Run inspector opens as a modal. Below 1024px the Bot list in a conversation opens on demand. On Mobile, use native stack navigation, keep primary actions reachable, and reserve at least 44 logical pixels for touch targets.
 
 ## Elevation & Depth
 

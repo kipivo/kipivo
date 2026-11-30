@@ -10,7 +10,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { useEffect, useId, useRef, useState, type RefObject } from "react";
 import { SettingsTime } from "./bots/bot-settings/shared";
 import { useMessages } from "./shared";
-import { useWorkbench } from "./workbench";
+import { useConsole } from "./console";
 import type { Approval } from "./bots/bot-approval-card";
 
 const wheelStep = 480;
@@ -31,7 +31,7 @@ export default function SandboxRoom({
   onClose: () => void;
 }) {
   const cache = useQueryClient();
-  const { client } = useWorkbench();
+  const { client } = useConsole();
   const { t } = useMessages();
   const dialog = useRef<HTMLDialogElement>(null);
   const image = useRef<HTMLImageElement>(null);

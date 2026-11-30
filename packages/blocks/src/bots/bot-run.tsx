@@ -7,7 +7,7 @@ import { AgentTimeline } from "../timeline/agent-timeline";
 import { ApprovalCard } from "./bot-approval-card";
 import { DiffReviewPane } from "../review/diff-review-pane";
 import { RunBadge, useMessages } from "../shared";
-import { useWorkbench } from "../workbench";
+import { useConsole } from "../console";
 
 type RunSummary = { id: string; botId: string; title: string };
 export type RunSelection = RunSummary & { trigger: HTMLButtonElement };
@@ -23,7 +23,7 @@ export function RunCard({
   liveStatus?: RunStatus;
   onOpen: (run: RunSelection) => void;
 }) {
-  const { client } = useWorkbench();
+  const { client } = useConsole();
   const { t } = useMessages();
   const detail = useQuery({ ...client.queries.run(workspaceId, run.id), enabled: !liveStatus });
   const status = liveStatus ?? detail.data?.status;
@@ -56,7 +56,7 @@ export function RunInspector({
   selection: RunSelection;
   onClose: () => void;
 }) {
-  const { client, onForeground } = useWorkbench();
+  const { client, onForeground } = useConsole();
   const { t } = useMessages();
   const cache = useQueryClient();
   const run = useQuery(client.queries.run(workspaceId, selection.id));

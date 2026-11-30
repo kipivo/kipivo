@@ -1,10 +1,10 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { useWorkbench } from "../../workbench/context";
+import { useConsole } from "../../console/context";
 import { useAction, useMessages } from "../../shared";
 import { SettingsError, SettingsListStatus, SettingsSection, type Bot } from "./shared";
 
 export function BotIntegrationSettings({ bot }: { bot: Bot }) {
-  const { client } = useWorkbench();
+  const { client } = useConsole();
   const { t } = useMessages();
   const cache = useQueryClient();
   const action = useAction();

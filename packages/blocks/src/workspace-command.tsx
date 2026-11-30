@@ -3,7 +3,7 @@ import { Button, Command, Dialog, useToast, type CommandItem } from "@kipivo/ui"
 import { useQueries, useQuery } from "@tanstack/react-query";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { useMessages } from "./shared";
-import { workbenchPaths } from "./workbench-paths";
+import { consolePaths } from "./console-paths";
 
 const dispatchId = "dispatch";
 
@@ -147,7 +147,7 @@ function Palette({
     const task = taskById.get(run.taskId);
     if (task)
       pendingReviews.push({
-        id: workbenchPaths.run(workspaceId, task.projectId, task.id, run.id),
+        id: consolePaths.run(workspaceId, task.projectId, task.id, run.id),
         label: task.title,
         detail: projectById.get(task.projectId)?.name,
       });
@@ -175,7 +175,7 @@ function Palette({
         {
           label: t("palette.projects"),
           items: (projects.data ?? []).map((project) => ({
-            id: workbenchPaths.project(workspaceId, project.id),
+            id: consolePaths.project(workspaceId, project.id),
             label: project.name,
           })),
         },

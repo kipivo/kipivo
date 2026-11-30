@@ -4,14 +4,14 @@ import { useState } from "react";
 import { ApprovalCard } from "./bot-approval-card";
 import { RunCard, RunInspector, inspectorLayout, type RunSelection } from "./bot-run";
 import { useMessages } from "../shared";
-import { useWorkbench } from "../workbench";
-import { workbenchPaths } from "../workbench-paths";
+import { useConsole } from "../console";
+import { consolePaths } from "../console-paths";
 
 export function BotActivity({ workspaceId }: { workspaceId: string }) {
   const {
     client,
     navigation: { Link },
-  } = useWorkbench();
+  } = useConsole();
   const { t } = useMessages();
   const activity = useQuery(client.queries.botActivity(workspaceId));
   const bots = useQuery(client.queries.bots(workspaceId));
@@ -19,7 +19,7 @@ export function BotActivity({ workspaceId }: { workspaceId: string }) {
   const names = new Map(bots.data?.map((bot) => [bot.id, bot.name]));
   const botLink = (botId: string) => (
     <Link
-      href={workbenchPaths.bot(workspaceId, botId)}
+      href={consolePaths.bot(workspaceId, botId)}
       className="w-fit text-xs font-medium wrap-anywhere text-primary underline-offset-3 hover:underline focus-visible:outline-2 focus-visible:outline-primary"
     >
       {names.get(botId) ?? t("activity.openConversation")}

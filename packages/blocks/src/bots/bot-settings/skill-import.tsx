@@ -1,7 +1,7 @@
 import { Button, Input } from "@kipivo/ui";
 import { useRef, useState, type FormEvent } from "react";
 import { useAction, useMessages } from "../../shared";
-import { useWorkbench } from "../../workbench";
+import { useConsole } from "../../console";
 import { SettingsError, SettingsField } from "./shared";
 
 export function SkillImport({
@@ -11,7 +11,7 @@ export function SkillImport({
   workspaceId: string;
   onImported: () => void;
 }) {
-  const { client } = useWorkbench();
+  const { client } = useConsole();
   const { t } = useMessages();
   const disclosure = useRef<HTMLDetailsElement>(null);
   const summary = useRef<HTMLElement>(null);

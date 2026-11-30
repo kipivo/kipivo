@@ -3,14 +3,14 @@ import { Badge, Button } from "@kipivo/ui";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useId, useState } from "react";
 import { useAction, useMessages } from "../../shared";
-import { useWorkbench } from "../../workbench";
+import { useConsole } from "../../console";
 import { SettingsError, SettingsListStatus, SettingsSection, type Bot } from "./shared";
 
 const scopes = ["local", "team", "private"] as const;
 type Scope = (typeof scopes)[number];
 
 export function BotComputerSettings({ bot }: { bot: Bot }) {
-  const { client } = useWorkbench();
+  const { client } = useConsole();
   const { t } = useMessages();
   const cache = useQueryClient();
   const action = useAction();

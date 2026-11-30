@@ -5,7 +5,7 @@
   "exports": {
     ".": "./src/index.ts",
     "./fixtures/ws-messages.json": "./fixtures/ws-messages.json",
-    "./fixtures/workbench.json": "./fixtures/workbench.json"
+    "./fixtures/console.json": "./fixtures/console.json"
   },
   "scripts": {
     "typecheck": "tsc --noEmit",

@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import fixture from "@kipivo/protocol/fixtures/workbench.json";
+import fixture from "@kipivo/protocol/fixtures/console.json";
 import { diffLineStyle, parseChecks } from "./review-artifacts";
 
 test("decodes actual M2 checks, including [] and error outputs", () => {

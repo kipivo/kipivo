@@ -13,7 +13,7 @@ After browser sign-in, the app reuses a daemon holding `daemon.lock` or starts t
 
 ## Routes and build output
 
-Desktop uses TanStack Start SPA mode. Its `src/routes/` tree mirrors Web's workspace, project, task, run history, and runner routes. `src/routes/(auth)/route.tsx` defines the sign-in layout, and `src/routes/(workbench)/route.tsx` defines the workspace layout and its session gate. The group names do not appear in URLs. The Vite plugin updates the checked-in `src/routeTree.gen.ts` on dev and build. The native sign-in screen opens Web in the system browser, where Web serves `/desktop-sign-in`.
+Desktop uses TanStack Start SPA mode. Its root opens `/console`, and workspace pages live under `/console/workspaces/$workspaceId/...`. Legacy workspace URLs redirect to the same pages. Its `src/routes/` tree mirrors Web's workspace, project, task, run history, and runner routes. `src/routes/(auth)/route.tsx` defines the sign-in layout, and `src/routes/(console)/console/route.tsx` defines the workspace layout and its session gate. The group names do not appear in URLs. The Vite plugin updates the checked-in `src/routeTree.gen.ts` on dev and build. The native sign-in screen opens Web in the system browser, where Web serves `/desktop-sign-in`.
 
 Tauri bundles `dist/client`, starting at `index.html`. The build extracts Start's inline bootstrap into local assets and verifies the entry point, stylesheet, and preload paths under the existing `script-src 'self'` policy. Native session, HTTP, and runner calls start after client hydration.
 
