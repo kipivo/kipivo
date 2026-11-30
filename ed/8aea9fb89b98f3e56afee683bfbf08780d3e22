@@ -1,0 +1,125 @@
+crates/runner/src/daemon/session.rs
+  s_ea4b29d87c91de::t_b4a142d639504b 4,86-91,97-98,103-108,111-118,124-129,148-149
+  s_ea4b29d87c91de::t_c8b10665779e1c 4,86-91,97-98,103-108,111-118,124-125
+  s_ea4b29d87c91de::t_29df826fe80954 126-129,148-149
+crates/cli/src/doctor.rs
+  s_ea4b29d87c91de::t_b4a142d639504b 1-348
+  s_ea4b29d87c91de::t_82638677304db7 28,41-347
+  s_ea4b29d87c91de::t_1c7735194c5788 25-27
+  s_ea4b29d87c91de::t_4c161336a1a683 29-31,38-40
+  s_ea4b29d87c91de::t_a265b272619723 348
+crates/cli/src/main.rs
+  s_ea4b29d87c91de::t_b4a142d639504b 2-3,37-48,66-71,93-94
+  s_ea4b29d87c91de::t_cb54519bcc8ef9 2-3,37-48,93-94
+  s_ea4b29d87c91de::t_0346c646f91d72 66-71
+crates/runner/src/daemon/mod.rs
+  s_ea4b29d87c91de::t_b4a142d639504b 24,46,57-58,60-75,79-86,95-99,104-113,119-140,143-163,175,179,184-194,197-203,208-248
+  s_ea4b29d87c91de::t_d0c4906021c16e 24,46,57-58,60-75,79-86,95-99,104-113,119-140,143-150,157-158
+  s_ea4b29d87c91de::t_3161b7238ce3bf 151-156,159-163,175,179,184-194,197-203,208-248
+crates/runner/src/executor/codex.rs
+  s_ea4b29d87c91de::t_b4a142d639504b 7
+  s_ea4b29d87c91de::t_6fc6aac7d98bd6 7
+crates/runner/src/git/merge.rs
+  s_ea4b29d87c91de::t_b4a142d639504b 6-20,28,34-36,48-60,82-86,100-104,157,160
+  s_ea4b29d87c91de::t_9445bbee422767 6-20,28,34-36,48-60,82-85
+  s_ea4b29d87c91de::t_a1c316a18ef850 86,100-104,157,160
+crates/cli/Cargo.toml
+  s_ea4b29d87c91de::t_b4a142d639504b 18
+  s_ea4b29d87c91de::t_cb54519bcc8ef9 18
+crates/runner/src/git/mod.rs
+  s_ea4b29d87c91de::t_b4a142d639504b 92-118
+  s_ea4b29d87c91de::t_6fc6aac7d98bd6 92-108,110-118
+  s_ea4b29d87c91de::t_06d9449e9ee664 109
+crates/cli/tests/diagnostics.rs
+  s_ea4b29d87c91de::t_b4a142d639504b 1-400
+  s_ea4b29d87c91de::t_00879bf80c98ed 138
+  s_ea4b29d87c91de::t_3a5a8ff917e009 135-137
+  s_ea4b29d87c91de::t_f4752215011835 139-141
+crates/runner/Cargo.toml
+  s_ea4b29d87c91de::t_b4a142d639504b 19
+  s_ea4b29d87c91de::t_0d8ad269f39b58 19
+crates/runner/src/git/tests.rs
+  s_ea4b29d87c91de::t_b4a142d639504b 76-79,114-119
+  s_ea4b29d87c91de::t_9445bbee422767 76
+  s_ea4b29d87c91de::t_38128fb4c8d4ec 77-79,114-119
+crates/runner/src/logging.rs
+  s_ea4b29d87c91de::t_b4a142d639504b 1-384
+  s_ea4b29d87c91de::t_75870057f7f9ad 184
+  s_ea4b29d87c91de::t_d0c4906021c16e 191,208,213,256,260,290
+  s_ea4b29d87c91de::t_855ce909f060c2 1-42,44-46,48-51,53-91,93-98,100-111,116-131,136-173,175-183,185-190,192-203,205-207,209-212,214-255,257-259,261-267,269-280,282-286,288-289,291-293,295-384
+  s_ea4b29d87c91de::t_762be7e1ac3f09 43
+  s_ea4b29d87c91de::t_482896abd0fe8e 47
+  s_ea4b29d87c91de::t_a77a83b34c934a 52
+  s_ea4b29d87c91de::t_3e7b1c60707c7f 92
+  s_ea4b29d87c91de::t_d55b0f931ac088 99
+  s_ea4b29d87c91de::t_46f90be6ceed24 112-115
+  s_ea4b29d87c91de::t_b54ae4daeac35d 132-135
+  s_ea4b29d87c91de::t_3b2e6ceeac280b 174
+  s_ea4b29d87c91de::t_4326bf752c2ddf 204
+  s_ea4b29d87c91de::t_85baca1ceb6adf 268
+  s_ea4b29d87c91de::t_7d776e567ab263 281
+  s_ea4b29d87c91de::t_6582254df0fdbe 287
+  s_ea4b29d87c91de::t_d1a2575993eb99 294
+crates/runner/src/state.rs
+  s_ea4b29d87c91de::t_b4a142d639504b 2,21-27,58-77,84,87-95,106-127,181-196
+  s_ea4b29d87c91de::t_0346c646f91d72 2,21-27,58-77,84,87-95,106-108,110-122,125-127,181-196
+  s_ea4b29d87c91de::t_6fc0aca51f9c6c 109,123-124
+README.md
+  s_ea4b29d87c91de::t_b4a142d639504b 15-16
+  s_ea4b29d87c91de::t_82638677304db7 15-16
+crates/runner/src/lib.rs
+  s_ea4b29d87c91de::t_b4a142d639504b 15-18,31-37
+  s_ea4b29d87c91de::t_6fc6aac7d98bd6 17-18,31,33-34,36-37
+  s_ea4b29d87c91de::t_0d8ad269f39b58 15-16,32,35
+crates/runner/src/probe.rs
+  s_ea4b29d87c91de::t_b4a142d639504b 1-42
+  s_ea4b29d87c91de::t_6cfd45ca106391 1-16,18-42
+  s_ea4b29d87c91de::t_5b1b4116ccb561 17
+crates/runner/src/daemon/handlers.rs
+  s_ea4b29d87c91de::t_b4a142d639504b 7,34-35,120-122,129-130,156,162-167,170-173,190-195,199-204,211,220,255-257,260-261,274-275,312,338-343,349-365
+  s_ea4b29d87c91de::t_6d51db124685df 366
+  s_ea4b29d87c91de::t_c8b10665779e1c 7,34-35,120-122,129-130,156,162-167,170-173,190-195,199
+  s_ea4b29d87c91de::t_1057dae7381fc7 200-204,211,220,255-257,260-261,274-275,312,338-343,349-366
+crates/runner/src/executor/mod.rs
+  s_ea4b29d87c91de::t_b4a142d639504b 8-9,15-58
+  s_ea4b29d87c91de::t_149832621a155c 59
+  s_ea4b29d87c91de::t_6fc6aac7d98bd6 8-9,15-38,40-51,53-58
+  s_ea4b29d87c91de::t_ebd4d4cfec379f 39,52,59
+infra/selfhost/README.md
+  s_ea4b29d87c91de::t_b4a142d639504b 17-18
+  s_ea4b29d87c91de::t_82638677304db7 17-18
+crates/cli/src/api.rs
+  s_ea4b29d87c91de::t_b4a142d639504b 26,41-45,107-113
+  s_ea4b29d87c91de::t_0346c646f91d72 26,41-43,45,107-111,113
+  s_ea4b29d87c91de::t_ba6f8af67fccd2 44,112
+crates/runner/src/executor/acp.rs
+  s_ea4b29d87c91de::t_b4a142d639504b 56-60,69-73,250,266
+  s_ea4b29d87c91de::t_6fc6aac7d98bd6 56-60,69-73,250,266
+crates/cli/src/logs.rs
+  s_ea4b29d87c91de::t_b4a142d639504b 1-197
+  s_ea4b29d87c91de::t_073b7752b5b805 1-159
+  s_ea4b29d87c91de::t_dd6e01ca0d02e5 160-197
+crates/runner/src/daemon/store.rs
+  s_ea4b29d87c91de::t_b4a142d639504b 6,63-67,106
+  s_ea4b29d87c91de::t_d0c4906021c16e 6,63
+  s_ea4b29d87c91de::t_c79bed8285b612 64-67,106
+crates/runner/src/daemon/tests.rs
+  s_ea4b29d87c91de::t_b4a142d639504b 65,190-191
+  s_ea4b29d87c91de::t_786a781d3229eb 65,190-191
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.6.24",
+  "base_commit_sha": "ed8aea9fb89b98f3e56afee683bfbf08780d3e22",
+  "prompts": {},
+  "sessions": {
+    "s_ea4b29d87c91de": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a22a69-d8e6-7601-b341-432cd034287e",
+        "model": "gpt-6.2-sol"
+      },
+      "human_author": "heixing <heixing@xiaohongshu.com>"
+    }
+  }
+}
