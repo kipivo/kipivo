@@ -4,7 +4,6 @@ import {
   Link,
   parseSearchWith,
   stringifySearchWith,
-  useHydrated,
   useNavigate,
 } from "@tanstack/react-router";
 import { useMemo } from "react";
@@ -28,8 +27,6 @@ declare module "@tanstack/react-router" {
 }
 
 function ConsoleLink({ href, exact, ...props }: React.ComponentProps<ConsoleNavigation["Link"]>) {
-  const hydrated = useHydrated();
-  if (!hydrated) return <a {...props} href={href} />;
   return <Link {...props} to={href} activeOptions={{ exact }} />;
 }
 

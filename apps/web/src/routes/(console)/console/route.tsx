@@ -2,7 +2,7 @@ import { useLocale } from "@kipivo/i18n";
 import { publicLoadingWorkspace } from "@kipivo/i18n/messages";
 import { Notice } from "@kipivo/ui";
 import { createFileRoute, useLocation } from "@tanstack/react-router";
-import { Suspense, useEffect, useState } from "react";
+import { startTransition, Suspense, useEffect, useState } from "react";
 import { AppShell } from "../../../app-shell";
 import { useBrowserSession } from "../../../auth";
 import { BrowserSignIn } from "../../../browser-sign-in";
@@ -40,7 +40,8 @@ function ConsoleSessionGate() {
     select: (location) => ["/console", "/console/"].includes(location.pathname),
   });
   const [mounted, setMounted] = useState(false);
-  useEffect(() => setMounted(true), []);
+  // Keep the server-rendered content in place while the lazy console hydrates.
+  useEffect(() => startTransition(() => setMounted(true)), []);
   if (session === "signed-in") {
     if (!mounted && !isHome)
       return (

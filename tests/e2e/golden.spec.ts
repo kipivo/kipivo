@@ -76,6 +76,42 @@ test("signed-in home shows workspaces before JavaScript and remains interactive"
   expect(renderErrors).toEqual([]);
 });
 
+test("opens a workspace when a click spans console hydration", async ({
+  context,
+  baseURL,
+  page,
+}) => {
+  const login = await context.request.post("/api/auth/dev-login", {
+    headers: { Origin: baseURL! },
+    data: { username: "golden" },
+  });
+  expect(login.ok()).toBe(true);
+
+  const scripts = Promise.withResolvers<void>();
+  await page.route("**/*", async (route) => {
+    if (route.request().resourceType() === "script") await scripts.promise;
+    await route.continue();
+  });
+  try {
+    await page.goto("/console", { waitUntil: "commit" });
+    const workspace = page.getByRole("link", { name: "Personal", exact: true });
+    const href = await workspace.getAttribute("href");
+    expect(href).toMatch(/^\/console\/workspaces\/[\da-f-]{36}$/);
+    await workspace.hover();
+    await page.mouse.down();
+
+    const browserQuery = page.waitForResponse(
+      (response) => new URL(response.url()).pathname === "/rpc/workspaces/list",
+    );
+    scripts.resolve();
+    expect((await browserQuery).ok()).toBe(true);
+    await page.mouse.up();
+    await expect(page).toHaveURL(href!);
+  } finally {
+    scripts.resolve();
+  }
+});
+
 test("dev login shows an online runner and its bound project", async ({ page }) => {
   await login(page);
   const commands = page.getByRole("button", { name: "Commands" });

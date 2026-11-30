@@ -1,5 +1,12 @@
 import type { HostCapabilities, ConsoleHost } from "@kipivo/blocks";
-import { createContext, useContext, useEffect, useState, type ReactNode } from "react";
+import {
+  createContext,
+  startTransition,
+  useContext,
+  useEffect,
+  useState,
+  type ReactNode,
+} from "react";
 
 type Session = "loading" | "signed-in" | "signed-out" | "error";
 type SessionState = { status: Session; account?: HostCapabilities["account"] };
@@ -74,7 +81,8 @@ export function BrowserSessionProvider({
   useEffect(() => {
     let active = true;
     void loadBrowserSession().then((value) => {
-      if (active) setSession(value);
+      // Avoid interrupting hydration of the server-rendered console with a session update.
+      if (active) startTransition(() => setSession(value));
     });
     return () => {
       active = false;
