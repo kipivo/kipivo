@@ -1,0 +1,27 @@
+apps/desktop/src-tauri/Cargo.toml
+  s_ea4b29d87c91de::t_ba1a779603879c 32
+crates/cli/src/api.rs
+  s_ea4b29d87c91de::t_2966aeadfce304 2
+crates/cli/src/main.rs
+  s_ea4b29d87c91de::t_fb9dee2008db1d 7,77-79
+crates/runner/src/binding.rs
+  s_ea4b29d87c91de::t_bf71c6bf8f7c18 1-76
+packages/blocks/src/console/projects.tsx
+  s_ea4b29d87c91de::t_9a90bfee5da15d 1-3,5-8,11,20-23,25-41,45-62,77-84,93-107
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.6.24",
+  "base_commit_sha": "e5d6a1b82346db53c001b73a26879f9b6095c5c9",
+  "prompts": {},
+  "sessions": {
+    "s_ea4b29d87c91de": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a22a69-d8e6-7601-b341-432cd034287e",
+        "model": "gpt-6.2-sol"
+      },
+      "human_author": "Zack <heyloyep@gmail.com>"
+    }
+  }
+}
