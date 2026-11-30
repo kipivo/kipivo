@@ -1,0 +1,60 @@
+packages/blocks/src/console/files.tsx
+  s_ea4b29d87c91de::t_672b827dcbf9be 113-114
+packages/i18n/messages/zh.json
+  s_ea4b29d87c91de::t_99e6ee7ef5d9be 752-754
+packages/ui/src/components/select.tsx
+  s_ea4b29d87c91de::t_99e6ee7ef5d9be 4-10,24,45-46,53-61,65-72,74-80,82-87,89-92,97-99,101-116
+  s_ea4b29d87c91de::t_070543a8996a85 81,88,100
+  s_ea4b29d87c91de::t_cb91657cc4e01f 93-96
+tests/e2e/golden.spec.ts
+  s_ea4b29d87c91de::t_7800d0e9ae2bb6 252-259
+  s_ea4b29d87c91de::t_803dc6e23b5e90 245-251,260-273
+packages/ui/src/components/icons.tsx
+  s_ea4b29d87c91de::t_99e6ee7ef5d9be 1-16
+packages/ui/LICENSE.affectui
+  s_ea4b29d87c91de::t_cb91657cc4e01f 1-21
+packages/blocks/src/command-bar.tsx
+  s_ea4b29d87c91de::t_672b827dcbf9be 262-263
+packages/ui/src/components/badge.tsx
+  s_ea4b29d87c91de::t_c1cdbd068dcbd0 35-45
+  s_ea4b29d87c91de::t_672b827dcbf9be 6,24-26,28-34,46-48
+packages/blocks/src/run-flow.tsx
+  s_ea4b29d87c91de::t_99e6ee7ef5d9be 47-51
+packages/i18n/messages/en.json
+  s_ea4b29d87c91de::t_99e6ee7ef5d9be 752-754
+packages/ui/src/components/tool-call-card.tsx
+  s_ea4b29d87c91de::t_cb91657cc4e01f 47-49,64-67
+  s_ea4b29d87c91de::t_c1cdbd068dcbd0 1
+  s_ea4b29d87c91de::t_070543a8996a85 2-46,50-63,68-97
+packages/blocks/src/timeline/agent-timeline.test.js
+  s_ea4b29d87c91de::t_c1cdbd068dcbd0 66-106
+packages/i18n/src/copy.ts
+  s_ea4b29d87c91de::t_99e6ee7ef5d9be 938-940
+packages/blocks/src/timeline/timeline-event.tsx
+  s_ea4b29d87c91de::t_c1cdbd068dcbd0 15-19
+  s_ea4b29d87c91de::t_070543a8996a85 2,20,39-48,50-56,92
+  s_ea4b29d87c91de::t_cb91657cc4e01f 49,57-80,82-90
+packages/ui/src/index.tsx
+  s_ea4b29d87c91de::t_070543a8996a85 7
+packages/blocks/src/shared.tsx
+  s_ea4b29d87c91de::t_672b827dcbf9be 79
+packages/ui/src/components/button.tsx
+  s_ea4b29d87c91de::t_c1cdbd068dcbd0 54-63
+  s_ea4b29d87c91de::t_672b827dcbf9be 10-11,20,22,33,35-45,50-51,53,64-65
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.6.24",
+  "base_commit_sha": "2719bdada628e90e4bf9ef000d262f4c33c549c2",
+  "prompts": {},
+  "sessions": {
+    "s_ea4b29d87c91de": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a22a69-d8e6-7601-b341-432cd034287e",
+        "model": "gpt-6.2-sol"
+      },
+      "human_author": "Zack <heyloyep@gmail.com>"
+    }
+  }
+}
