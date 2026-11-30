@@ -1,0 +1,21 @@
+@layer components {
+  .kip-field {
+    border: 1px solid var(--input);
+    border-radius: var(--radius-control);
+    background-color: var(--card);
+    color: var(--card-foreground);
+    box-shadow: inset 0 1px 2px color-mix(in srgb, var(--foreground) 9%, transparent);
+    transition:
+      border-color 140ms ease,
+      box-shadow 140ms ease;
+  }
+
+  .kip-field:is(:focus-visible, [data-popup-open]) {
+    border-color: var(--ring);
+    box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--ring) 15%, transparent);
+  }
+
+  .kip-field[aria-invalid="true"] {
+    border-color: var(--destructive);
+  }
+}

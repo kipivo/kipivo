@@ -1,6 +1,10 @@
 @import "tw-animate-css";
 @import "./styles/button.css";
 @import "./styles/dialog.css";
+@import "./styles/field.css";
+@import "./styles/badge.css";
+@import "./styles/separator.css";
+@import "./styles/scroll-area.css";
 
 @source "./";
 

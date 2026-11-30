@@ -22,17 +22,11 @@ export function ScrollArea({
       >
         <BaseScrollArea.Content>{children}</BaseScrollArea.Content>
       </BaseScrollArea.Viewport>
-      <BaseScrollArea.Scrollbar
-        orientation="vertical"
-        className="m-1 flex w-1.5 rounded-full bg-line/50"
-      >
-        <BaseScrollArea.Thumb className="w-full rounded-full bg-muted-foreground" />
+      <BaseScrollArea.Scrollbar orientation="vertical" className="kip-scrollbar m-1 flex w-1.5">
+        <BaseScrollArea.Thumb className="kip-scrollbar-thumb w-full" />
       </BaseScrollArea.Scrollbar>
-      <BaseScrollArea.Scrollbar
-        orientation="horizontal"
-        className="m-1 flex h-1.5 rounded-full bg-line/50"
-      >
-        <BaseScrollArea.Thumb className="h-full rounded-full bg-muted-foreground" />
+      <BaseScrollArea.Scrollbar orientation="horizontal" className="kip-scrollbar m-1 flex h-1.5">
+        <BaseScrollArea.Thumb className="kip-scrollbar-thumb h-full" />
       </BaseScrollArea.Scrollbar>
       <BaseScrollArea.Corner />
     </BaseScrollArea.Root>
