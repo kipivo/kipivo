@@ -48,6 +48,12 @@ pub struct Capabilities {
         skip_serializing_if = "Option::is_none"
     )]
     pub merge_strategies: Option<bool>,
+    #[serde(
+        default,
+        deserialize_with = "optional_enabled",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub run_evidence: Option<bool>,
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
@@ -159,7 +165,16 @@ pub enum RunnerMessage {
     #[serde(rename = "run.cancelled")]
     Cancelled { run_id: String },
     #[serde(rename = "merge.succeeded")]
-    Merged { run_id: String, merged_sha: String },
+    Merged {
+        run_id: String,
+        merged_sha: String,
+        #[serde(
+            default,
+            deserialize_with = "present",
+            skip_serializing_if = "Option::is_none"
+        )]
+        timings: Option<MergeTimings>,
+    },
     #[serde(rename = "merge.conflict")]
     Conflict {
         run_id: String,
@@ -292,13 +307,97 @@ pub enum Finished {
             skip_serializing_if = "Option::is_none"
         )]
         checkpoint_sha: Option<String>,
+        #[serde(
+            default,
+            deserialize_with = "present",
+            skip_serializing_if = "Option::is_none"
+        )]
+        timings: Option<ExecutionTimings>,
     },
     Error {
         run_id: String,
         head_sha: Option<String>,
         summary: String,
         error_code: ExecutionError,
+        #[serde(
+            default,
+            deserialize_with = "present",
+            skip_serializing_if = "Option::is_none"
+        )]
+        timings: Option<ExecutionTimings>,
     },
+}
+
+#[derive(Clone, Debug, Default, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ExecutionTimings {
+    #[serde(
+        default,
+        deserialize_with = "optional_duration",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub worktree_ms: Option<u32>,
+    #[serde(
+        default,
+        deserialize_with = "optional_duration",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub executor_ms: Option<u32>,
+    #[serde(
+        default,
+        deserialize_with = "check_timings",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub checks: Option<Vec<CheckTiming>>,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct CheckTiming {
+    #[serde(deserialize_with = "timing_name")]
+    pub name: String,
+    #[serde(deserialize_with = "cursor")]
+    pub duration_ms: u32,
+    pub ok: bool,
+}
+
+#[derive(Clone, Copy, Debug, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct MergeTimings {
+    #[serde(deserialize_with = "cursor")]
+    pub merge_ms: u32,
+}
+
+fn present<'de, D: serde::Deserializer<'de>, T: Deserialize<'de>>(
+    deserializer: D,
+) -> Result<Option<T>, D::Error> {
+    T::deserialize(deserializer).map(Some)
+}
+
+fn optional_duration<'de, D: serde::Deserializer<'de>>(
+    deserializer: D,
+) -> Result<Option<u32>, D::Error> {
+    cursor(deserializer).map(Some)
+}
+
+fn check_timings<'de, D: serde::Deserializer<'de>>(
+    deserializer: D,
+) -> Result<Option<Vec<CheckTiming>>, D::Error> {
+    let checks = Vec::<CheckTiming>::deserialize(deserializer)?;
+    if checks.len() <= 32 {
+        Ok(Some(checks))
+    } else {
+        Err(serde::de::Error::custom("too many check timings"))
+    }
+}
+
+fn timing_name<'de, D: serde::Deserializer<'de>>(deserializer: D) -> Result<String, D::Error> {
+    let name = String::deserialize(deserializer)?;
+    if !name.is_empty() && !name.contains('\0') && name.encode_utf16().count() <= 200 {
+        Ok(name)
+    } else {
+        Err(serde::de::Error::custom("invalid check timing name"))
+    }
 }
 
 #[derive(Clone, Copy, Debug, Serialize, Deserialize)]
@@ -337,6 +436,8 @@ pub enum ArtifactKind {
     Diff,
     Checks,
     Preview,
+    RawLog,
+    VisualPreview,
 }
 
 #[derive(Clone, Copy, Debug, Serialize, Deserialize)]

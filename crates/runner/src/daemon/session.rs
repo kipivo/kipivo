@@ -78,6 +78,7 @@ impl Daemon {
                 attachment_pull: self.attachments.as_ref().map(|_| true),
                 checkpoints: Some(true),
                 merge_strategies: Some(true),
+                run_evidence: Some(true),
             },
             active_runs: self.progress(),
         };

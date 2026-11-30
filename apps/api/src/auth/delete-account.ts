@@ -103,6 +103,17 @@ export async function deleteAccount(
         or(inArray(schema.usageLedger.workspaceId, owned), eq(schema.usageLedger.userId, userId)),
       );
     await tx.delete(schema.cloudTurns).where(inArray(schema.cloudTurns.workspaceId, owned));
+    await tx
+      .delete(schema.memorySuggestions)
+      .where(inArray(schema.memorySuggestions.workspaceId, owned));
+    await tx
+      .delete(schema.runReviewComments)
+      .where(
+        or(
+          inArray(schema.runReviewComments.runId, runs),
+          eq(schema.runReviewComments.authorUserId, userId),
+        ),
+      );
     await tx.delete(schema.events).where(inArray(schema.events.runId, runs));
     await tx.delete(schema.artifacts).where(inArray(schema.artifacts.runId, runs));
     await tx.delete(schema.approvals).where(inArray(schema.approvals.workspaceId, owned));

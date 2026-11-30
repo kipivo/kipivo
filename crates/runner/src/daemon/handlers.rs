@@ -3,12 +3,16 @@ use super::{Daemon, Record, Run, Worker};
 use crate::{
     executor::Task,
     git::Checkout,
-    job::{Job, Outcome},
+    job::{Job, Outcome, duration_ms},
     logging::{Level, Logger},
-    wire::{ExecutionError, MergeError, MergeStrategy, RunnerMessage, ServerMessage, valid_id},
+    wire::{
+        ExecutionError, MergeError, MergeStrategy, MergeTimings, RunnerMessage, ServerMessage,
+        valid_id,
+    },
 };
 use anyhow::{Context, Result, ensure};
 use std::fs;
+use tokio::time::Instant;
 use tokio_util::sync::CancellationToken;
 
 impl Daemon {
@@ -182,10 +186,12 @@ impl Daemon {
                 head: approved,
                 sha,
                 strategy: applied,
+                timings,
             }) if approved == head && *applied == strategy => {
                 return Ok(RunnerMessage::Merged {
                     run_id: id.into(),
                     merged_sha: sha.clone(),
+                    timings: *timings,
                 });
             }
             Some(Outcome::Ready {
@@ -209,6 +215,7 @@ impl Daemon {
                 ));
             }
         };
+        let merge_start = Instant::now();
         let sha = match checkout
             .merge(id, head, &run.record.subject, &summary, strategy)
             .await
@@ -216,11 +223,15 @@ impl Daemon {
             Ok(sha) => sha,
             Err(failure) => return Ok(conflicted(failure.code, failure.message)),
         };
+        let timings = Some(MergeTimings {
+            merge_ms: duration_ms(merge_start),
+        });
         let run = self.runs.get_mut(id).expect("known run");
         run.record.outcome = Some(Outcome::Merged {
             head: head.into(),
             sha: sha.clone(),
             strategy,
+            timings,
         });
         run.record.cleanup = true;
         run.save()?;
@@ -229,6 +240,7 @@ impl Daemon {
         Ok(RunnerMessage::Merged {
             run_id: id.into(),
             merged_sha: sha,
+            timings,
         })
     }
 

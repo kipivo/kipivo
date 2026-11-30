@@ -70,6 +70,21 @@ async fn git(path: &Path, args: &[&str]) -> Result<String> {
     Ok(output.stdout.trim_end_matches(['\r', '\n']).into())
 }
 
+pub(crate) async fn add_detached_worktree(repo: &Path, path: &Path, sha: &str) -> Result<()> {
+    ensure!(valid_sha(sha), "invalid worktree commit");
+    let parent = path.parent().context("missing worktree directory")?;
+    ensure!(parent.canonicalize()? == parent, "worktree parent changed");
+    let path = path.to_str().context("worktree path is not UTF-8")?;
+    git(repo, &["worktree", "add", "--detach", "--", path, sha]).await?;
+    Ok(())
+}
+
+pub(crate) async fn remove_detached_worktree(repo: &Path, path: &Path) -> Result<()> {
+    let path = path.to_str().context("worktree path is not UTF-8")?;
+    git(repo, &["worktree", "remove", "--force", "--", path]).await?;
+    Ok(())
+}
+
 async fn root(path: &Path) -> Result<PathBuf> {
     Ok(PathBuf::from(git(path, &["rev-parse", "--show-toplevel"]).await?).canonicalize()?)
 }

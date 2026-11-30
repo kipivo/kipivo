@@ -226,7 +226,7 @@ function startTurn(
         systemPrompt: input.systemPrompt.slice(0, budget.systemPrompt),
         messages: initialHistory(input.history, model),
         model,
-        tools: makeTools(hooks, signal, dispatchRun),
+        tools: input.readOnly ? [] : makeTools(hooks, signal, dispatchRun),
         thinkingLevel: config.thinking ?? "off",
       },
       toolExecution: "sequential",

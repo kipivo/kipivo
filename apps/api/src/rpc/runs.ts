@@ -12,7 +12,7 @@ import type { ProtectedApi } from "./implementers";
 
 export function runRoutes(
   protectedApi: ProtectedApi,
-  { db, realtime, gateway }: BotServices,
+  { db, realtime, gateway, refineSuggestions }: BotServices,
   notifyRoutineReport: NotifyRoutineReport,
 ) {
   async function runAction(userId: string, runId: string, action: Parameters<typeof actOnRun>[3]) {
@@ -24,7 +24,10 @@ export function runRoutes(
     );
     if (routineReport) notifyRoutineReport(routineReport);
     gateway.flushChannels();
-    if (parent) await realtime.changed(workspaceId, parent.id);
+    if (parent) {
+      if (parent.status === "rejected") refineSuggestions?.(parent.id);
+      await realtime.changed(workspaceId, parent.id);
+    }
     await realtime.changed(workspaceId, run.id);
     const actedOn = parent ?? run;
     if (actedOn.runnerId && isTerminal(actedOn.status))

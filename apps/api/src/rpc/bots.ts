@@ -15,6 +15,7 @@ import {
   type BotServices,
 } from "../bots/bots";
 import { importSkill } from "../bots/import-skill";
+import { listMemorySuggestions, resolveMemorySuggestion } from "../bots/memory-suggestions";
 import type { IntegrationTransport } from "../integrations/network";
 import type { ChannelGateway } from "../channels";
 import {
@@ -111,6 +112,12 @@ export function botRoutes(
       }),
     },
     memories: {
+      listSuggestions: protectedApi.memories.listSuggestions.handler(({ context, input }) =>
+        listMemorySuggestions(db, context.userId, input.workspaceId),
+      ),
+      resolveSuggestion: protectedApi.memories.resolveSuggestion.handler(({ context, input }) =>
+        resolveMemorySuggestion(botServices, context.userId, input),
+      ),
       list: protectedApi.memories.list.handler(({ context, input }) =>
         listMemories(db, context.userId, input),
       ),

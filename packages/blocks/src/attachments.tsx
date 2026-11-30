@@ -186,12 +186,7 @@ function Attachment({ client, id }: { client: FileClient; id: string }) {
     setFailed(false);
     try {
       const response = await client.download(id);
-      const url = URL.createObjectURL(await response.blob());
-      const link = document.createElement("a");
-      link.href = url;
-      link.download = file.filename;
-      link.click();
-      window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+      saveDownloadedFile(await response.blob(), file.filename);
     } catch {
       setFailed(true);
     } finally {
@@ -227,4 +222,13 @@ function Attachment({ client, id }: { client: FileClient; id: string }) {
       )}
     </li>
   );
+}
+
+export function saveDownloadedFile(blob: Blob, filename: string) {
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = filename;
+  link.click();
+  window.setTimeout(() => URL.revokeObjectURL(url), 1000);
 }

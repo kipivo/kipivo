@@ -2,6 +2,7 @@ import { keys } from "@kipivo/client/react";
 import { Button, Textarea } from "@kipivo/ui";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useId, useLayoutEffect, useRef, useState, type FormEvent } from "react";
+import { MemorySuggestions } from "./memory-suggestions";
 import { useAction, useMessages } from "../../shared";
 import { useConsole } from "../../console";
 import {
@@ -61,6 +62,7 @@ export function BotMemorySettings({ bot }: { bot: Bot }) {
           }}
         />
       )}
+      <MemorySuggestions workspaceId={bot.workspaceId} />
       <SettingsListStatus
         pending={memory.isPending}
         error={memory.error}

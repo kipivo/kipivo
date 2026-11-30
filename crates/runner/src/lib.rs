@@ -22,6 +22,8 @@ mod spool;
 #[cfg(unix)]
 mod state;
 #[cfg(unix)]
+mod terminal_log;
+#[cfg(unix)]
 pub mod wire;
 
 pub use api_url::api_url;

@@ -2,11 +2,21 @@ import { ORPCError } from "@orpc/server";
 import { and, asc, eq, isNull } from "drizzle-orm";
 import { ownedProject, ownedRunner, ownedWorkspace, personalWorkspace } from "../access";
 import type { BotServices } from "../bots/bots";
-import { bindings, projects, runners, runnerTokens, workspaces } from "../db/schema";
+import type { Tx } from "../db";
+import { bindings, bots, projects, runners, runnerTokens, workspaces } from "../db/schema";
 import { findOrCreateProjectByRepo } from "../projects";
 import { audit } from "../observability";
 import { authenticateRunner, registerRunner } from "../runners/runner-tokens";
 import type { Implementers } from "./implementers";
+
+async function validateReviewer(tx: Tx, workspaceId: string, botId?: string | null) {
+  if (!botId) return;
+  const [reviewer] = await tx
+    .select({ id: bots.id })
+    .from(bots)
+    .where(and(eq(bots.id, botId), eq(bots.workspaceId, workspaceId), isNull(bots.deletedAt)));
+  if (!reviewer) throw new ORPCError("NOT_FOUND");
+}
 
 export function inventoryRoutes(
   { impl, protectedApi }: Implementers,
@@ -29,20 +39,28 @@ export function inventoryRoutes(
           .orderBy(asc(projects.name), asc(projects.id));
       }),
       create: protectedApi.projects.create.handler(async ({ context, input }) => {
-        await ownedWorkspace(db, context.userId, input.workspaceId);
-        const [project] = await db.insert(projects).values(input).returning();
-        if (!project) throw new Error("Project creation did not return a row");
+        const project = await db.transaction(async (tx) => {
+          await ownedWorkspace(tx, context.userId, input.workspaceId);
+          await validateReviewer(tx, input.workspaceId, input.reviewerBotId);
+          const [created] = await tx.insert(projects).values(input).returning();
+          if (!created) throw new Error("Project creation did not return a row");
+          return created;
+        });
         await realtime.changed(input.workspaceId);
         return project;
       }),
       update: protectedApi.projects.update.handler(async ({ context, input }) => {
         const source = await ownedProject(db, context.userId, input.projectId);
-        const [project] = await db
-          .update(projects)
-          .set({ mergeStrategy: input.mergeStrategy })
-          .where(and(eq(projects.id, source.id), eq(projects.workspaceId, source.workspaceId)))
-          .returning();
-        if (!project) throw new ORPCError("NOT_FOUND");
+        const project = await db.transaction(async (tx) => {
+          await validateReviewer(tx, source.workspaceId, input.reviewerBotId);
+          const [updated] = await tx
+            .update(projects)
+            .set({ mergeStrategy: input.mergeStrategy, reviewerBotId: input.reviewerBotId })
+            .where(and(eq(projects.id, source.id), eq(projects.workspaceId, source.workspaceId)))
+            .returning();
+          if (!updated) throw new ORPCError("NOT_FOUND");
+          return updated;
+        });
         await realtime.changed(source.workspaceId);
         return project;
       }),

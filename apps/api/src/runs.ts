@@ -1,6 +1,6 @@
 import { canTransition, isTerminal, type ErrorCode, type RunStatus } from "@kipivo/protocol";
 import { ORPCError } from "@orpc/server";
-import { and, desc, eq, inArray, isNotNull } from "drizzle-orm";
+import { and, desc, eq, inArray, isNotNull, sql } from "drizzle-orm";
 import { ownedRun, ownedTask } from "./access";
 import { recordSubagentResult } from "./bots/subagent-results";
 import { queueChannelApproval } from "./channels/outbox";
@@ -29,6 +29,7 @@ type Patch = Partial<
     | "dispatchDeadline"
     | "startedAt"
     | "finishedAt"
+    | "timings"
   >
 >;
 
@@ -50,10 +51,12 @@ export async function transitionRun(
     if (!target) return;
     if (target.computerId) await lockComputer(tx, target.computerId);
   }
+  const { timings, ...fields } = patch;
   const [updated] = await tx
     .update(runs)
     .set({
-      ...patch,
+      ...fields,
+      ...(timings && { timings: sql`${JSON.stringify(timings)}::text::jsonb` }),
       status: to,
       ...(isTerminal(to) ? { finishedAt: new Date() } : {}),
     })

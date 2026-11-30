@@ -1,4 +1,4 @@
-import { artifactKind, fileMetadata, id, maxFileBytes } from "@kipivo/protocol";
+import { runnerArtifactKind, fileMetadata, id, maxFileBytes } from "@kipivo/protocol";
 import { ORPCError } from "@orpc/server";
 import { file } from "bun";
 import { and, eq, gt, isNull, or } from "drizzle-orm";
@@ -12,6 +12,8 @@ import type { StorageAdapter } from "./adapter";
 import { uploadArtifact } from "./artifacts";
 import { assignedAttachment } from "./attachments";
 import { uploadFilename, withUpload } from "./upload";
+
+const uploadableArtifact = runnerArtifactKind.exclude(["visual_preview"]);
 
 export type StorageOptions = { adapter: StorageAdapter; limit?: number };
 
@@ -59,7 +61,7 @@ export function mountFiles(
   });
 
   app.post("/api/runner/runs/:runId/artifacts/:kind", async (c) => {
-    const kind = artifactKind.safeParse(c.req.param("kind"));
+    const kind = uploadableArtifact.safeParse(c.req.param("kind"));
     if (!kind.success) throw new ORPCError("NOT_FOUND");
     const metadata = await uploadArtifact(
       db,
@@ -67,6 +69,18 @@ export function mountFiles(
       c.req.raw,
       parseId(c.req.param("runId")),
       kind.data,
+      limit,
+    );
+    c.header("Cache-Control", "private, no-store");
+    return c.json(metadata, 201);
+  });
+  app.post("/api/runner/runs/:runId/preview-assets", async (c) => {
+    const metadata = await uploadArtifact(
+      db,
+      adapter,
+      c.req.raw,
+      parseId(c.req.param("runId")),
+      "preview_asset",
       limit,
     );
     c.header("Cache-Control", "private, no-store");

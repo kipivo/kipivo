@@ -44,6 +44,20 @@ export const memory = memoryFields.extend({
   sourceMessageId: id.nullable(),
   createdAt: time,
 });
+export const suggestionTarget = z.enum(["memory", "skill"]);
+export const suggestionStatus = z.enum(["pending", "accepted", "dismissed"]);
+export const suggestionContent = cleanText(16_000);
+export const memorySuggestion = z.strictObject({
+  id,
+  workspaceId: id,
+  projectId: id.nullable(),
+  botId: id.nullable(),
+  sourceRunId: id,
+  suggestedContent: suggestionContent,
+  targetKind: suggestionTarget,
+  status: suggestionStatus,
+  createdAt: time,
+});
 export const skillAvailability = z.enum(["all_workspaces", "selected"]);
 export const maxSkillInstructions = 64 * 1024;
 export const skillFields = z.strictObject({

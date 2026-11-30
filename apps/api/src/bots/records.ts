@@ -31,6 +31,7 @@ export type BotServices = {
   realtime: Realtime;
   gateway: RunnerGateway;
   cloud?: CloudQueue;
+  refineSuggestions?: (runId: string) => void;
   accountSettings?: ReturnType<typeof accountSettings>;
   integrationActions?: ReturnType<typeof integrationActions>;
 };

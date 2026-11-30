@@ -2,8 +2,9 @@ import { keys } from "@kipivo/client/react";
 import { actionErrorMessage } from "@kipivo/i18n/errors";
 import type { RpcInput, RpcOutput } from "@kipivo/protocol";
 import { Badge, Button, Textarea, useToast } from "@kipivo/ui";
-import { useIsMutating, useMutation, useQueryClient } from "@tanstack/react-query";
+import { useIsMutating, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { lazy, Suspense, useId, useRef, useState } from "react";
+import { AiReview } from "../review/ai-review";
 import { useMessages } from "../shared";
 import { useConsole } from "../console";
 
@@ -83,6 +84,13 @@ export function ApprovalCard({
   const runId = approval.runId;
   const takeover = approval.kind === "human_takeover";
   const merge = approval.kind === "merge_diff";
+  const artifacts = useQuery({
+    ...client.queries.artifacts(approval.workspaceId, runId ?? approval.id),
+    enabled: merge && approval.status === "pending" && !!runId,
+  });
+  const preReview = artifacts.data?.find(
+    ({ kind, truncated }) => kind === "ai_review" && !truncated,
+  );
   const { takeoverReason, computerId } = approval.payload;
   const canOpenRoom = takeover && computerId && approval.status === "pending";
 
@@ -102,6 +110,11 @@ export function ApprovalCard({
         </h3>
         <Badge tone={statusTone[approval.status]}>{t(`approval.status.${approval.status}`)}</Badge>
       </div>
+      {preReview && (
+        <div className="mt-2">
+          <AiReview content={preReview.content} />
+        </div>
+      )}
       {takeover && takeoverReason && (
         <p className="mt-2 text-sm">{t(`computer.reason.${takeoverReason}`)}</p>
       )}

@@ -45,6 +45,7 @@ async fn recorded_turn_spools_and_notifies_before_the_prompt_response() -> Resul
     let events = Events {
         spool: Arc::new(Mutex::new(Spool::open(spool_path.clone())?)),
         ready: Arc::new(Notify::new()),
+        terminal: Default::default(),
     };
     let (client, mock) = duplex(4096);
     let (receiver, sender) = split(client);
@@ -192,6 +193,7 @@ fn bounds_escaped_unicode_and_removes_nul() -> Result<()> {
     let events = Events {
         spool: Arc::new(Mutex::new(Spool::open(dir.path().join("events.jsonl"))?)),
         ready: Arc::new(Notify::new()),
+        terminal: Default::default(),
     };
     let long = "\0🦀\u{0001}\\\"".repeat(40_000);
     text(&events, false, &long)?;
@@ -263,6 +265,7 @@ fn approval_events(dir: &Path) -> Result<Events> {
     Ok(Events {
         spool: Arc::new(Mutex::new(Spool::open(dir.join("events.jsonl"))?)),
         ready: Arc::new(Notify::new()),
+        terminal: Default::default(),
     })
 }
 

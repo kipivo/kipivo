@@ -1,4 +1,9 @@
-import { memoryScope as memoryScopeSchema, skillAvailability } from "@kipivo/protocol";
+import {
+  memoryScope as memoryScopeSchema,
+  skillAvailability,
+  suggestionStatus,
+  suggestionTarget,
+} from "@kipivo/protocol";
 import { sql } from "drizzle-orm";
 import {
   check,
@@ -12,7 +17,9 @@ import {
 } from "drizzle-orm/pg-core";
 import { bots, messages } from "./bots";
 import { id, time } from "./columns";
-import { workspaces } from "./inventory";
+import { projects, workspaces } from "./inventory";
+
+import { runs } from "./runs";
 
 export const memoryScope = pgEnum("memory_scope", memoryScopeSchema.enum);
 
@@ -34,6 +41,31 @@ export const memories = pgTable(
     index("memories_workspace_scope_idx").on(table.workspaceId, table.scope, table.botId, table.id),
     index("memories_bot_idx").on(table.botId),
     index("memories_source_idx").on(table.sourceMessageId),
+  ],
+);
+
+export const suggestionTargetType = pgEnum("memory_suggestion_target", suggestionTarget.enum);
+export const suggestionStatusType = pgEnum("memory_suggestion_status", suggestionStatus.enum);
+export const memorySuggestions = pgTable(
+  "memory_suggestions",
+  {
+    id: id(),
+    workspaceId: uuid("workspace_id")
+      .notNull()
+      .references(() => workspaces.id),
+    projectId: uuid("project_id").references(() => projects.id, { onDelete: "set null" }),
+    botId: uuid("bot_id").references(() => bots.id, { onDelete: "set null" }),
+    sourceRunId: uuid("source_run_id")
+      .notNull()
+      .references(() => runs.id, { onDelete: "cascade" }),
+    suggestedContent: text("suggested_content").notNull(),
+    targetKind: suggestionTargetType("target_kind").notNull(),
+    status: suggestionStatusType("status").notNull().default("pending"),
+    createdAt: time("created_at").notNull().defaultNow(),
+  },
+  (table) => [
+    index("memory_suggestions_pending_idx").on(table.workspaceId, table.status, table.id),
+    index("memory_suggestions_source_idx").on(table.sourceRunId),
   ],
 );
 

@@ -42,6 +42,33 @@ impl AttachmentClient {
         mime: &str,
         content: Vec<u8>,
     ) -> Result<String> {
+        self.upload(run, &format!("artifacts/{kind}"), name, mime, content)
+            .await
+    }
+
+    pub(crate) async fn upload_preview_asset(
+        &self,
+        run: &str,
+        name: &str,
+        mime: &str,
+        content: Vec<u8>,
+    ) -> Result<String> {
+        self.upload(run, "preview-assets", name, mime, content)
+            .await
+    }
+
+    pub(crate) fn bearer_token(&self) -> Option<&str> {
+        self.authorization.to_str().ok()?.strip_prefix("Bearer ")
+    }
+
+    async fn upload(
+        &self,
+        run: &str,
+        endpoint: &str,
+        name: &str,
+        mime: &str,
+        content: Vec<u8>,
+    ) -> Result<String> {
         #[derive(serde::Deserialize)]
         struct Uploaded {
             id: String,
@@ -51,7 +78,7 @@ impl AttachmentClient {
             .http
             .post(
                 self.origin
-                    .join(&format!("/api/runner/runs/{run}/artifacts/{kind}"))?,
+                    .join(&format!("/api/runner/runs/{run}/{endpoint}"))?,
             )
             .header(header::AUTHORIZATION, self.authorization.clone())
             .header(header::CONTENT_TYPE, mime)

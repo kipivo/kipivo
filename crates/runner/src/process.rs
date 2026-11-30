@@ -14,7 +14,7 @@ pub(crate) struct Output<T = String> {
     pub(crate) stdout: T,
     pub(crate) stderr: String,
     pub(crate) truncated: bool,
-    stdout_truncated: bool,
+    pub(crate) stdout_truncated: bool,
 }
 
 #[derive(Debug)]
@@ -280,7 +280,10 @@ mod tests {
     async fn timeout_kills_the_child_and_its_process_group() -> Result<()> {
         let dir = tempfile::tempdir()?;
         let mut shell = command("/bin/sh", dir.path());
-        shell.args(["-c", "(sleep 1; touch escaped) & touch started; wait"]);
+        shell.args([
+            "-c",
+            "(while [ ! -f release ]; do sleep 0.02; done; touch escaped) & touch started; wait",
+        ]);
         let result = run(
             shell,
             None,
@@ -289,6 +292,8 @@ mod tests {
             &CancellationToken::new(),
         )
         .await;
+        // Release the probe only after the timeout result. A surviving descendant can now write.
+        std::fs::write(dir.path().join("release"), "")?;
         assert!(matches!(result, Err(ProcessError::Timeout)));
         assert!(dir.path().join("started").is_file());
         tokio::time::sleep(Duration::from_millis(700)).await;
@@ -303,7 +308,7 @@ mod tests {
         let mut shell = command("/bin/sh", dir.path());
         shell.args([
             "-c",
-            "read request; (sleep 1; touch escaped) & printf '%s\\n' \"$request\"; wait",
+            "read request; (while [ ! -f release ]; do sleep 0.02; done; touch escaped) & printf '%s\\n' \"$request\"; wait",
         ]);
         let cancel = CancellationToken::new();
         let triggered = cancel.clone();
@@ -329,6 +334,7 @@ mod tests {
             },
         )
         .await;
+        std::fs::write(dir.path().join("release"), "")?;
         assert!(matches!(result, Err(ProcessError::Cancelled)));
         reply_seen.await?;
         tokio::time::sleep(Duration::from_millis(1100)).await;

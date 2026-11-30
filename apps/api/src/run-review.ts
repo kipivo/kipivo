@@ -1,6 +1,7 @@
 import { prompt, type RpcInput } from "@kipivo/protocol";
 import { ORPCError } from "@orpc/server";
 import { eq } from "drizzle-orm";
+import { draftMemorySuggestion } from "./bots/memory-suggestions";
 import type { Tx } from "./db";
 import { projects, runners, runReviewComments, type runs } from "./db/schema";
 
@@ -33,6 +34,7 @@ export async function writeRunFeedback(
       message: "Review feedback must contain 1 to 32000 characters",
     });
   if (comments.length) await tx.insert(runReviewComments).values(comments);
+  await draftMemorySuggestion(tx, runId, combined.data);
   return combined.data;
 }
 

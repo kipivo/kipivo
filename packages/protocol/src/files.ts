@@ -20,7 +20,10 @@ export const attachmentMime = z.enum([
   "text/csv",
   "text/x-diff",
 ]);
-export const fileKind = z.enum(["attachment", "artifact_blob"]);
+export const maxPreviewAssetBytes = 5 * 1024 * 1024;
+export const maxPreviewAssets = 10;
+export const previewAssetMime = z.enum(["image/png", "image/jpeg", "image/webp"]);
+export const fileKind = z.enum(["attachment", "artifact_blob", "preview_asset"]);
 export const fileMetadata = z.strictObject({
   id,
   filename: z.string(),

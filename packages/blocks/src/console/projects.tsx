@@ -5,6 +5,7 @@ import { keys } from "@kipivo/client/react";
 import { actionErrorMessage } from "@kipivo/i18n/errors";
 import { useState } from "react";
 import { useMessages } from "../shared";
+import { ProjectReviewerSetting } from "./project-reviewer-setting";
 import { Notice } from "../notice";
 import { consolePaths } from "../console-paths";
 import { useConsole } from "./context";
@@ -73,11 +74,18 @@ export function Tasks({ workspaceId, projectId }: { workspaceId: string; project
       <section className="grid gap-4">
         <Title>{pageTitle}</Title>
         {project.data && (
-          <MergeStrategySetting
-            key={project.data.id}
-            workspaceId={workspaceId}
-            project={project.data}
-          />
+          <>
+            <MergeStrategySetting
+              key={project.data.id}
+              workspaceId={workspaceId}
+              project={project.data}
+            />
+            <ProjectReviewerSetting
+              key={`reviewer-${project.data.id}`}
+              workspaceId={workspaceId}
+              project={project.data}
+            />
+          </>
         )}
         <h2 className="text-lg font-semibold">Tasks</h2>
         {tasks.isPending ? (

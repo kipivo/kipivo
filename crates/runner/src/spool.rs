@@ -8,8 +8,8 @@ use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
 use tokio::sync::Notify;
 
-use crate::state::atomic_write;
 use crate::wire::Event;
+use crate::{state::atomic_write, terminal_log::TerminalLog};
 
 pub(crate) const BATCH_SIZE: usize = 20;
 
@@ -17,6 +17,7 @@ pub(crate) const BATCH_SIZE: usize = 20;
 pub(crate) struct Events {
     pub(crate) spool: Arc<Mutex<Spool>>,
     pub(crate) ready: Arc<Notify>,
+    pub(crate) terminal: TerminalLog,
 }
 
 impl Events {

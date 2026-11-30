@@ -51,7 +51,7 @@ export const files = pgTable(
     unique("files_run_artifact_key").on(table.runId, table.artifactKind),
     check(
       "files_artifact_scope",
-      sql`(${table.kind} = 'artifact_blob' AND ${table.runId} IS NOT NULL AND ${table.artifactKind} IS NOT NULL) OR (${table.kind} = 'attachment' AND ${table.runId} IS NULL AND ${table.artifactKind} IS NULL)`,
+      sql`(${table.kind} = 'artifact_blob' AND ${table.runId} IS NOT NULL AND ${table.artifactKind} IS NOT NULL) OR (${table.kind} = 'attachment' AND ${table.runId} IS NULL AND ${table.artifactKind} IS NULL) OR (${table.kind}::text = 'preview_asset' AND ${table.runId} IS NOT NULL AND ${table.artifactKind} IS NULL)`,
     ),
   ],
 );

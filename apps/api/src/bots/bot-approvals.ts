@@ -352,6 +352,7 @@ export async function decideApproval(
       run_id: action.approval.runId,
       approval_id: action.approval.id,
     });
+  if (action.run?.status === "rejected" && action.next) services.refineSuggestions?.(action.run.id);
   await publishApprovalAction(services, action);
   if (action.approvedExternal) await services.integrationActions?.approve(action.approval);
   return approvalDto(action.approval);

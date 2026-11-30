@@ -39,7 +39,7 @@ export function mountMiddleware(app: Hono, options: ServerOptions) {
     options.storage &&
     c.req.method === "POST" &&
     (c.req.path.startsWith("/api/files/") ||
-      /^\/api\/runner\/runs\/[^/]+\/artifacts\//.test(c.req.path))
+      /^\/api\/runner\/runs\/[^/]+\/(?:artifacts\/|preview-assets$)/.test(c.req.path))
       ? next()
       : defaultBodyLimit(c, next),
   );

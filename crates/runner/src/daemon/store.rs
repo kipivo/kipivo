@@ -44,6 +44,7 @@ impl Run {
             events: Events {
                 spool: Arc::new(Mutex::new(Spool::open(directory.join("events.jsonl"))?)),
                 ready,
+                terminal: Default::default(),
             },
             directory,
             record,

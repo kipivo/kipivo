@@ -60,25 +60,86 @@ impl AgentExecutor for CodexExecutor {
             let output = process::run(
                 command,
                 Some(prompt),
-                128 * 1024,
+                crate::attachments::MAX_FILE_BYTES as usize,
                 crate::job::RUN_TIMEOUT,
                 &cancel,
             )
             .await?;
-            let output = process::complete(Ok(output)).map_err(ProcessError::Io)?;
-            let summary = output
-                .stdout
-                .lines()
-                .filter_map(|line| serde_json::from_str::<serde_json::Value>(line).ok())
-                .filter(|event| {
-                    event["type"] == "item.completed" && event["item"]["type"] == "agent_message"
-                })
-                .filter_map(|event| event["item"]["text"].as_str().map(str::to_owned))
-                .next_back();
+            let summary = parse_output(&output.stdout, &events.terminal);
+            if output.stdout_truncated {
+                events.terminal.mark_truncated();
+            }
+            if !output.status.success() {
+                return Err(ProcessError::Io(anyhow::anyhow!(
+                    "Executor exited with {}",
+                    output.status
+                )));
+            }
             if let Some(summary) = &summary {
                 text(&events, false, summary).map_err(ProcessError::Io)?;
             }
             Ok(summary.unwrap_or_else(|| "Agent completed".into()))
         })
+    }
+}
+
+fn parse_output(stdout: &str, terminal: &crate::terminal_log::TerminalLog) -> Option<String> {
+    let mut summary = None;
+    for line in stdout.lines() {
+        let Ok(frame) = serde_json::from_str::<serde_json::Value>(line) else {
+            continue;
+        };
+        if frame["type"] != "item.completed" {
+            continue;
+        }
+        let item = &frame["item"];
+        match item["type"].as_str() {
+            Some("command_execution") => {
+                if let Some(output) = item["aggregated_output"].as_str() {
+                    terminal.record(output);
+                }
+            }
+            Some("agent_message") => {
+                if let Some(text) = item["text"].as_str() {
+                    summary = Some(text.to_owned());
+                }
+            }
+            _ => {}
+        }
+    }
+    summary
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::terminal_log::TerminalLog;
+
+    #[tokio::test]
+    async fn publishes_only_terminal_output_from_completed_command_items() {
+        let terminal = TerminalLog::default();
+        let summary = parse_output(
+            concat!(
+                r#"{"type":"item.completed","item":{"type":"command_execution","command":"sensitive command","aggregated_output":"output text"}}"#,
+                "\n",
+                r#"{"type":"item.completed","item":{"type":"agent_message","text":"answer"}}"#,
+                "\n",
+                r#"{"type":"item.started","item":{"type":"command_execution","aggregated_output":"not finished"}}"#,
+                "\n",
+                r#"{"type":"error","message":"internal diagnostic"}"#,
+            ),
+            &terminal,
+        );
+        assert_eq!(summary.as_deref(), Some("answer"));
+        let artifact = terminal
+            .finish(
+                "018f47ca-d1b0-7ec0-81a2-111111111111",
+                None,
+                tokio::time::Instant::now(),
+                &CancellationToken::new(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(artifact.content, "output text");
     }
 }

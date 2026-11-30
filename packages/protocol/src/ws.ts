@@ -2,16 +2,18 @@ import { z } from "zod";
 import { approvalTarget } from "./bot";
 import { fileIds } from "./files";
 import {
-  artifactKind,
+  runnerArtifactKind,
   capabilities,
   checkpointError,
   eventCursor,
   executionError,
+  executionTimings,
   executorName,
   id,
   label,
   mergeError,
   mergeStrategy,
+  mergeTimings,
   modelName,
   prompt,
   runEvent,
@@ -104,7 +106,7 @@ const ack = z.strictObject({ type: z.literal("ack"), run_id: id, seq: eventCurso
 const artifact = z.strictObject({
   type: z.literal("artifact"),
   run_id: id,
-  kind: artifactKind,
+  kind: runnerArtifactKind,
   content: z.string(),
   truncated: z.boolean(),
   file_id: id.optional(),
@@ -116,6 +118,7 @@ const finished = z.discriminatedUnion("outcome", [
     outcome: z.literal("ok"),
     head_sha: sha,
     checkpoint_sha: sha.optional(),
+    timings: executionTimings.optional(),
     summary: z.string().max(32_000),
   }),
   z.strictObject({
@@ -125,10 +128,16 @@ const finished = z.discriminatedUnion("outcome", [
     head_sha: sha.nullable(),
     summary: z.string().max(32_000),
     error_code: executionError,
+    timings: executionTimings.optional(),
   }),
 ]);
 const cancelled = z.strictObject({ type: z.literal("run.cancelled"), run_id: id });
-const merged = z.strictObject({ type: z.literal("merge.succeeded"), run_id: id, merged_sha: sha });
+const merged = z.strictObject({
+  type: z.literal("merge.succeeded"),
+  run_id: id,
+  merged_sha: sha,
+  timings: mergeTimings.optional(),
+});
 const conflicted = z.strictObject({
   type: z.literal("merge.conflict"),
   run_id: id,

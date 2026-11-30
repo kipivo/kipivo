@@ -3,6 +3,7 @@ import type { Db } from "../db";
 import { accountFileDeletions, files } from "../db/schema";
 import { log, safeError } from "../observability";
 import type { StorageAdapter } from "./adapter";
+import { detachExpiredPreviewAssets } from "./visual-preview";
 
 const retryDelayMs = 5 * 60_000;
 
@@ -14,7 +15,7 @@ export async function purgeExpiredFiles(db: Db, adapter: StorageAdapter, now = n
     );
     if (!lock?.acquired) return;
     const batch = await tx
-      .select({ id: files.id, key: files.storageKey })
+      .select({ id: files.id, key: files.storageKey, kind: files.kind, runId: files.runId })
       .from(files)
       .where(
         and(
@@ -26,10 +27,10 @@ export async function purgeExpiredFiles(db: Db, adapter: StorageAdapter, now = n
       .limit(16)
       .for("update", { skipLocked: true });
     const outcomes = await Promise.all(
-      batch.map(async ({ id, key }) => {
+      batch.map(async ({ id, key, kind, runId }) => {
         try {
           await adapter.delete(key);
-          return { id, deleted: true };
+          return { id, deleted: true, kind, runId };
         } catch (error) {
           log("error", "expired_file_delete_failed", { file_id: id, ...safeError(error) });
           return { id, deleted: false };
@@ -39,7 +40,17 @@ export async function purgeExpiredFiles(db: Db, adapter: StorageAdapter, now = n
     const deleted = outcomes.filter((row) => row.deleted).map((row) => row.id);
     const failed = outcomes.filter((row) => !row.deleted).map((row) => row.id);
     // Both adapters support idempotent deletes, including after a crash before the DB commit.
-    if (deleted.length) await tx.delete(files).where(inArray(files.id, deleted));
+    if (deleted.length) {
+      await tx.delete(files).where(inArray(files.id, deleted));
+      await detachExpiredPreviewAssets(
+        tx,
+        outcomes.flatMap((row) =>
+          row.deleted && row.kind === "preview_asset" && row.runId
+            ? [{ id: row.id, runId: row.runId }]
+            : [],
+        ),
+      );
+    }
     if (failed.length)
       await tx
         .update(files)

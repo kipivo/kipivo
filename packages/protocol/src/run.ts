@@ -92,7 +92,67 @@ export const reviewComment = commentFields
   .refine(orderedLines);
 export const sha = z.string().regex(/^(?:[a-f0-9]{40}|[a-f0-9]{64})$/);
 export const maxArtifactBytes = 2 * 1024 * 1024;
-export const artifactKind = z.enum(["diff", "checks", "preview"]);
+export const artifactKind = z.enum([
+  "diff",
+  "checks",
+  "preview",
+  "raw_log",
+  "visual_preview",
+  "ai_review",
+]);
+export const runnerArtifactKind = artifactKind.exclude(["ai_review"]);
+const durationMs = z.number().int().min(0).max(2_147_483_647);
+const checkTimings = z
+  .array(
+    z.strictObject({
+      name: z
+        .string()
+        .min(1)
+        .max(200)
+        .refine((name) => !name.includes("\0")),
+      durationMs,
+      ok: z.boolean(),
+    }),
+  )
+  .max(32);
+export const executionTimings = z.strictObject({
+  worktreeMs: durationMs.optional(),
+  executorMs: durationMs.optional(),
+  checks: checkTimings.optional(),
+});
+export const mergeTimings = z.strictObject({ mergeMs: durationMs });
+export const runTimings = executionTimings.extend({
+  queuedMs: durationMs.optional(),
+  mergeMs: durationMs.optional(),
+});
+export type RunTimings = z.infer<typeof runTimings>;
+
+const previewItem = z
+  .strictObject({
+    label: z.string().min(1).max(240),
+    beforeFileId: id.optional(),
+    afterFileId: id.optional(),
+  })
+  .refine((item) => !!item.beforeFileId || !!item.afterFileId);
+export const visualPreviewManifest = z
+  .strictObject({
+    items: z.array(previewItem).max(10),
+  })
+  .refine(({ items }) => {
+    const ids = items.flatMap(({ beforeFileId, afterFileId }) =>
+      [beforeFileId, afterFileId].filter((id) => id !== undefined),
+    );
+    return ids.length <= 10 && new Set(ids.map((id) => id.toLowerCase())).size === ids.length;
+  });
+
+const reviewNotes = z.array(z.string().trim().min(1).max(500)).max(8);
+export const aiReview = z.strictObject({
+  risk: z.enum(["low", "medium", "high"]),
+  summary: z.string().trim().min(1).max(2_000),
+  security: reviewNotes,
+  missingTests: reviewNotes,
+  breakingChanges: reviewNotes,
+});
 export const eventCursor = z.number().int().min(0).max(2_147_483_647);
 const eventSeq = eventCursor.min(1);
 const eventText = z
@@ -149,4 +209,5 @@ export const capabilities = z.strictObject({
   attachment_pull: z.literal(true).optional(),
   checkpoints: z.literal(true).optional(),
   merge_strategies: z.literal(true).optional(),
+  run_evidence: z.literal(true).optional(),
 });

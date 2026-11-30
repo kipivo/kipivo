@@ -84,6 +84,9 @@ impl AgentExecutor for MockExecutor {
             )
             .map_err(ProcessError::Io)?;
             file(&events, path, Some(operation)).map_err(ProcessError::Io)?;
+            events
+                .terminal
+                .record("\u{1b}[32mMock wrote its result.\u{1b}[0m\n");
             text(&events, false, summary).map_err(ProcessError::Io)?;
             Ok(summary.into())
         })

@@ -24,6 +24,8 @@ import {
   type CommentSelection,
   type ReviewCommentRecord,
 } from "./review-comments";
+import { AiReview } from "./ai-review";
+import { VisualPreview } from "./visual-preview";
 import { UnifiedDiff } from "./unified-diff";
 
 type Run = RpcOutput["runs"]["get"];
@@ -108,6 +110,8 @@ function ReviewPane({
   const nextDraftKey = useRef(0);
   const diff = artifacts.find((item) => item.kind === "diff");
   const checks = artifacts.find((item) => item.kind === "checks");
+  const preview = artifacts.find((item) => item.kind === "visual_preview" && !item.truncated);
+  const preReview = artifacts.find((item) => item.kind === "ai_review" && !item.truncated);
   const mergeFailure = mergeError.safeParse(run?.errorCode);
   const mergeFailed = mergeFailure.success;
   const mergeMessage = mergeFailure.success ? errorMessage(mergeFailure.data, locale) : undefined;
@@ -245,6 +249,8 @@ function ReviewPane({
       }
     >
       <div className="grid gap-4 p-4 sm:p-5">
+        <AiReview content={preReview?.content} />
+        {preview && files && <VisualPreview content={preview.content} files={files} />}
         {run?.status === "completed" && <CompletedRun run={run} onFollowUp={onFollowUp} />}
         {headSha && (
           <div className="flex min-w-0 flex-wrap items-center gap-2">
@@ -344,7 +350,9 @@ function ReviewPane({
             client={files}
             ids={[
               ...(run?.fileIds ?? []),
-              ...artifacts.flatMap((artifact) => (artifact.fileId ? [artifact.fileId] : [])),
+              ...artifacts.flatMap((artifact) =>
+                artifact.fileId && artifact.kind !== "raw_log" ? [artifact.fileId] : [],
+              ),
             ]}
           />
         )}

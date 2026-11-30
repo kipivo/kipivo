@@ -38,6 +38,7 @@ export interface SessionServices {
   notify: NotifyRun;
   notifyApproval: NotifyApproval;
   notifyRoutineReport?: NotifyRoutineReport;
+  reviewRun?: (runId: string) => void;
   flushChannels: () => void;
   sendCleanup: (socket: Socket, runId: string) => Promise<void>;
   receiveSignal: (signal: RunnerSignal) => void;
@@ -54,6 +55,7 @@ export async function receiveRunnerMessage(
     notify,
     notifyApproval,
     notifyRoutineReport,
+    reviewRun,
     flushChannels,
     sendCleanup,
     receiveSignal,
@@ -150,6 +152,7 @@ export async function receiveRunnerMessage(
     message,
     notify,
     notifyRoutineReport,
+    reviewRun,
   );
   if (!recorded.active) return socket.close(1008, "runner is revoked");
   if (recorded.reply) send(socket, recorded.reply);

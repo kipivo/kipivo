@@ -2407,6 +2407,7 @@ version = "0.1.0"
 dependencies = [
  "anyhow",
  "futures-util",
+ "glob",
  "percent-encoding",
  "reqwest 0.13.5",
  "rustix",

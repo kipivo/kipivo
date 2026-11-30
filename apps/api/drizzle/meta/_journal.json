@@ -155,6 +155,13 @@
       "when": 1796017960496,
       "tag": "0021_zippy_lockjaw",
       "breakpoints": true
+    },
+    {
+      "idx": 22,
+      "version": "7",
+      "when": 1796018903264,
+      "tag": "0022_gorgeous_wrecker",
+      "breakpoints": true
     }
   ]
 }

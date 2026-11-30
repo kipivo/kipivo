@@ -21,6 +21,8 @@ import {
 import { runTransaction, transitionRun } from "../runs";
 import { finishCheckpointRestore } from "./checkpoint-restores";
 
+import { validVisualPreview } from "../storage/visual-preview";
+
 type RunMessage = Exclude<RunnerMessage, { type: "hello" | "ping" | "pong" }>;
 type StateMessage = Exclude<
   RunMessage,
@@ -84,16 +86,26 @@ async function applyRunMessage(
   collect: NotifyRun,
 ): Promise<Run | boolean | undefined> {
   switch (message.type) {
-    case "run.accepted":
+    case "run.accepted": {
       if (run.status !== "dispatching") return false;
+      const startedAt = new Date();
       return transitionRun(tx, run.id, "dispatching", "running", {
         branch: message.branch,
         baseSha: message.base_sha,
-        startedAt: new Date(),
+        startedAt,
         dispatchDeadline: null,
+        timings: { queuedMs: Math.min(2_147_483_647, Math.max(0, +startedAt - +run.createdAt)) },
       });
+    }
     case "artifact": {
       if (run.status !== "running") return false;
+      if (
+        message.kind === "visual_preview" &&
+        (message.file_id ||
+          message.truncated ||
+          !(await validVisualPreview(tx, run.id, message.content)))
+      )
+        return false;
       if (message.file_id) {
         const [uploaded] = await tx
           .select({ id: files.id })
@@ -122,7 +134,11 @@ async function applyRunMessage(
     }
     case "run.finished": {
       if (run.status !== "running") return false;
-      const patch = { headSha: message.head_sha, summary: message.summary.replaceAll("\0", "") };
+      const patch = {
+        headSha: message.head_sha,
+        summary: message.summary.replaceAll("\0", ""),
+        ...(message.timings && { timings: { ...run.timings, ...message.timings } }),
+      };
       if (message.outcome === "error")
         return transitionRun(
           tx,
@@ -164,7 +180,10 @@ async function applyRunMessage(
       return transitionRun(tx, run.id, "cancelling", "cancelled");
     case "merge.succeeded":
       if (run.status !== "merging") return false;
-      return transitionRun(tx, run.id, "merging", "merged", { mergedSha: message.merged_sha });
+      return transitionRun(tx, run.id, "merging", "merged", {
+        mergedSha: message.merged_sha,
+        ...(message.timings && { timings: { ...run.timings, ...message.timings } }),
+      });
     case "merge.conflict":
       if (run.status !== "merging") return false;
       return transitionRun(
@@ -185,6 +204,7 @@ export async function recordRunnerMessage(
   message: RunMessage,
   notify: NotifyRun,
   notifyRoutineReport?: NotifyRoutineReport,
+  reviewRun?: (runId: string) => void,
 ) {
   const result = await runTransaction(db, notify, async (tx, collect) => {
     const runner = await lockRunner(tx, connection.runnerId);
@@ -239,6 +259,14 @@ export async function recordRunnerMessage(
       !runner.capabilities?.checkpoints
     )
       return { active: true } as const;
+    if (
+      !runner.capabilities?.run_evidence &&
+      ((message.type === "artifact" &&
+        (message.kind === "raw_log" || message.kind === "visual_preview")) ||
+        ((message.type === "run.finished" || message.type === "merge.succeeded") &&
+          message.timings))
+    )
+      return { active: true } as const;
     const applied = await applyRunMessage(tx, row.run, message, collect);
     const changed = !!applied;
     const updated = typeof applied === "object" ? applied : undefined;
@@ -275,9 +303,23 @@ export async function recordRunnerMessage(
     const routineReport = terminal
       ? await routineReportNotice(tx, row.run, workspaceId)
       : undefined;
-    return { active: true, changed, terminal, workspaceId, approval, routineReport } as const;
+    const shouldReview =
+      !!row.project.reviewerBotId &&
+      message.type === "run.finished" &&
+      updated?.status === "awaiting_review" &&
+      (!updated.botId || approval?.status === "pending");
+    return {
+      active: true,
+      changed,
+      terminal,
+      workspaceId,
+      approval,
+      routineReport,
+      shouldReview,
+    } as const;
   });
   if (result.routineReport) notifyRoutineReport?.(result.routineReport);
+  if (result.shouldReview) reviewRun?.(message.run_id);
   if (result.changed) {
     if (message.type === "artifact") realtime.event(message.run_id);
     else await realtime.changed(result.workspaceId, message.run_id);

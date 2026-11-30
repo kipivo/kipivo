@@ -193,3 +193,29 @@ fn merge_strategy_is_optional_and_only_accepts_protocol_values() {
         assert!(serde_json::from_value::<RunnerMessage>(hello.clone()).is_err());
     }
 }
+
+#[test]
+fn run_evidence_accepts_only_declared_timing_fields_and_runner_artifacts() {
+    let fixtures: Value = serde_json::from_str(FIXTURES).unwrap();
+    let success = fixtures["finishedWithTimings"]["message"].clone();
+    for invalid in [
+        serde_json::json!({"worktreeMs": -1}),
+        serde_json::json!({"executorMs": 2_147_483_648u64}),
+        serde_json::json!({"queuedMs": 4}),
+        serde_json::json!({"checks": [{"name": "test", "durationMs": 5, "ok": true, "path": "/tmp"}]}),
+        serde_json::json!({"checks": null}),
+        Value::Null,
+    ] {
+        let mut message = success.clone();
+        message["timings"] = invalid;
+        assert!(serde_json::from_value::<RunnerMessage>(message).is_err());
+    }
+
+    let mut hello = fixtures["evidenceHello"]["message"].clone();
+    hello["capabilities"]["run_evidence"] = Value::Bool(false);
+    assert!(serde_json::from_value::<RunnerMessage>(hello).is_err());
+
+    let mut message = fixtures["visualPreview"]["message"].clone();
+    message["kind"] = serde_json::json!("ai_review");
+    assert!(serde_json::from_value::<RunnerMessage>(message).is_err());
+}

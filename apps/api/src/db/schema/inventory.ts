@@ -1,9 +1,19 @@
 import { sql } from "drizzle-orm";
 import { mergeStrategy, type capabilities } from "@kipivo/protocol";
-import { index, jsonb, pgEnum, pgTable, primaryKey, text, uuid } from "drizzle-orm/pg-core";
+import {
+  index,
+  jsonb,
+  pgEnum,
+  pgTable,
+  primaryKey,
+  text,
+  uuid,
+  type AnyPgColumn,
+} from "drizzle-orm/pg-core";
 import type { z } from "zod";
 import { user } from "./auth";
 import { id, time } from "./columns";
+import { bots } from "./bots";
 
 export const runnerKind = pgEnum("runner_kind", ["local", "sandbox"]);
 export const projectMergeStrategy = pgEnum("merge_strategy", mergeStrategy.enum);
@@ -54,6 +64,9 @@ export const projects = pgTable(
     repoUrl: text("repo_url").notNull(),
     defaultBranch: text("default_branch").notNull(),
     mergeStrategy: projectMergeStrategy("merge_strategy").notNull().default("squash"),
+    reviewerBotId: uuid("reviewer_bot_id").references((): AnyPgColumn => bots.id, {
+      onDelete: "set null",
+    }),
   },
   (table) => [index("projects_workspace_idx").on(table.workspaceId)],
 );

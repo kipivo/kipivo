@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 import fixtures from "../fixtures/ws-messages.json";
-import { runEvent, streamRunEvent } from "./run";
+import { aiReview, runEvent, streamRunEvent, visualPreviewManifest } from "./run";
 import { runnerMessage, runStart, serverMessage } from "./ws";
 
 for (const [name, { direction, message }] of Object.entries(fixtures)) {
@@ -118,4 +118,52 @@ test("merge strategies are capability-gated and only accept fixed values", () =>
       capabilities: { ...hello.capabilities, merge_strategies: false },
     }).success,
   ).toBe(false);
+});
+
+test("Runner timing frames use bounded durations and separate host queue and review data", () => {
+  const finished = fixtures.finishedWithTimings.message;
+  expect(runnerMessage.safeParse({ ...finished, timings: { queuedMs: 500 } }).success).toBe(false);
+  expect(runnerMessage.safeParse({ ...finished, timings: { executorMs: -1 } }).success).toBe(false);
+  expect(
+    runnerMessage.safeParse({ ...finished, timings: { executorMs: 3_000_000_000 } }).success,
+  ).toBe(false);
+  expect(
+    runnerMessage.safeParse({ ...fixtures.rawTerminalLog.message, kind: "ai_review" }).success,
+  ).toBe(false);
+  expect(
+    aiReview.parse({
+      risk: "medium",
+      summary: "Verify input limits.",
+      security: ["Validate data."],
+      missingTests: [],
+      breakingChanges: [],
+    }).risk,
+  ).toBe("medium");
+  const hello = fixtures.evidenceHello.message;
+  expect(
+    runnerMessage.safeParse({
+      ...hello,
+      capabilities: { ...hello.capabilities, run_evidence: false },
+    }).success,
+  ).toBe(false);
+});
+
+test("visual preview manifests bound the total images and disallow empty or duplicate evidence", () => {
+  const manifest = JSON.parse(fixtures.visualPreview.message.content);
+  expect(visualPreviewManifest.parse(manifest)).toEqual(manifest);
+  const [first] = manifest.items;
+  expect(visualPreviewManifest.safeParse({ items: [{ label: "No evidence" }] }).success).toBe(
+    false,
+  );
+  expect(
+    visualPreviewManifest.safeParse({
+      items: [{ ...first, afterFileId: first.beforeFileId.toUpperCase() }],
+    }).success,
+  ).toBe(false);
+  const items = Array.from({ length: 6 }, (_, index) => {
+    const id = (suffix) => `018f47ca-d1b0-7ec0-81a2-1111111111${suffix}`;
+    return { label: `View ${index}`, beforeFileId: id(`1${index}`), afterFileId: id(`2${index}`) };
+  });
+  expect(visualPreviewManifest.safeParse({ items: items.slice(0, 5) }).success).toBe(true);
+  expect(visualPreviewManifest.safeParse({ items }).success).toBe(false);
 });

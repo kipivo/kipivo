@@ -1,6 +1,7 @@
 import { useProjects, useTasks } from "@kipivo/client/react";
 import { id } from "@kipivo/protocol";
 import { Stack, useLocalSearchParams, useRouter } from "expo-router";
+import { ProjectReviewerSetting } from "../../project-reviewer-setting";
 import { MergeStrategySetting } from "../../merge-strategy-setting";
 import { useSession } from "../../session";
 import { Action, Body, LoadError, Pending, Row, Screen, Section, useCopy } from "../../ui";
@@ -23,6 +24,7 @@ function Tasks({ projectId }: { projectId: string }) {
         <>
           <Stack.Screen options={{ title: project.name }} />
           <MergeStrategySetting project={project} />
+          <ProjectReviewerSetting project={project} />
         </>
       )}
       {tasks.isPending ? (

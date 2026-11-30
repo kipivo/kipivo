@@ -4,6 +4,7 @@ import {
   errorCode,
   maxArtifactBytes,
   runStatus,
+  type runTimings,
 } from "@kipivo/protocol";
 import { sql } from "drizzle-orm";
 import {
@@ -74,6 +75,7 @@ export const runs = pgTable(
     finishedAt: time("finished_at"),
     dispatchDeadline: time("dispatch_deadline"),
     ackedSeq: integer("acked_seq").notNull().default(0),
+    timings: jsonb("timings").$type<z.infer<typeof runTimings>>(),
   },
   (table) => [
     index("runs_task_idx").on(table.taskId, table.createdAt),

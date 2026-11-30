@@ -1,8 +1,10 @@
 import { rateLimiter } from "./rate-limit";
 import { ORPCError } from "@orpc/server";
+import { createReadOnlyAnalysis } from "../agent/read-only";
 import { createAuth } from "../auth/auth";
 import type { BotServices } from "../bots/bots";
 import { createCloudTurns } from "../bots/cloud-turns";
+import { refineMemorySuggestions } from "../bots/memory-suggestions";
 import { createChannelGateway } from "../channels";
 import { integrationActions } from "../integrations/actions";
 import { integrationRegistry } from "../integrations/registry";
@@ -16,6 +18,7 @@ import {
 } from "../push";
 import type { Realtime } from "../realtime";
 import { createRpcHandler } from "../rpc";
+import { reviewRun } from "../runners/ai-review";
 import { RunnerGateway } from "../runners/runner-gateway";
 import { RunnerLeases } from "../runners/runner-leases";
 import { createComputerService, type ComputerService } from "../sandbox/computers";
@@ -32,6 +35,26 @@ export function createServices(options: ServerOptions, realtime: Realtime, datab
       (process.env.NODE_ENV === "test" ? { auth: 0, files: 0, rpc: 0 } : undefined),
   );
   const auth = createAuth(db, options.auth, limiter.secondaryStorage);
+  const settings = accountSettings(db, options.settingsSecret ?? options.auth.secret);
+  const analysisAbort = new AbortController();
+  const analyze = createReadOnlyAnalysis(
+    db,
+    analysisAbort.signal,
+    options.botRuntime,
+    options.settingsSecret ? settings : undefined,
+  );
+  const analysisWork = new Set<Promise<void>>();
+  function scheduleAnalysis(work: () => Promise<void>, failureEvent: string) {
+    if (analysisAbort.signal.aborted) return;
+    const pending = work()
+      .catch(() => log("warn", failureEvent))
+      .finally(() => analysisWork.delete(pending));
+    analysisWork.add(pending);
+  }
+  async function closeAnalysis() {
+    analysisAbort.abort();
+    await Promise.all(analysisWork);
+  }
   const notifyRoutineReport = createRoutineReportPush(db, options.push);
   const notifyApproval = createApprovalPush(db, options.push);
   const flushChannels = () => {
@@ -46,6 +69,8 @@ export function createServices(options: ServerOptions, realtime: Realtime, datab
     notifyApproval,
     {
       notifyRoutineReport,
+      reviewRun: (runId) =>
+        scheduleAnalysis(() => reviewRun(db, realtime, analyze, runId), "ai_review_failed"),
       flushChannels,
       ensureSandboxRun: async (runId) => computers?.ensureForRun(runId),
       lostGraceMs: options.lostGraceMs ?? 600_000,
@@ -59,6 +84,11 @@ export function createServices(options: ServerOptions, realtime: Realtime, datab
     db,
     realtime,
     gateway,
+    refineSuggestions: (runId) =>
+      scheduleAnalysis(
+        () => refineMemorySuggestions(db, realtime, analyze, runId),
+        "memory_suggestion_refinement_failed",
+      ),
     integrationActions: integrationActions(
       { db, realtime },
       mcp,
@@ -66,7 +96,6 @@ export function createServices(options: ServerOptions, realtime: Realtime, datab
       options.mcpExecute,
     ),
   };
-  const settings = accountSettings(db, options.settingsSecret ?? options.auth.secret);
   if (options.settingsSecret) botServices.accountSettings = settings;
   const cloud =
     options.botRuntime &&
@@ -116,6 +145,7 @@ export function createServices(options: ServerOptions, realtime: Realtime, datab
     rpc,
     gateway,
     cloud,
+    closeAnalysis,
     flushChannels,
   };
 }

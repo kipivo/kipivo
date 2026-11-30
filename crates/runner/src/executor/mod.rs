@@ -80,7 +80,7 @@ impl Task {
     }
 }
 
-type Execution = Pin<Box<dyn Future<Output = Result<String, ProcessError>> + Send>>;
+pub(crate) type Execution = Pin<Box<dyn Future<Output = Result<String, ProcessError>> + Send>>;
 
 pub(crate) trait AgentExecutor: Send + Sync {
     fn name(&self) -> &'static str;

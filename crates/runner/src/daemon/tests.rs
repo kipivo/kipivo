@@ -84,6 +84,7 @@ async fn terminal_cleanup_removes_worktrees_and_idle_socket_stays_open() -> Resu
                     diff_file_id: None,
                     checks: "[]".into(),
                     preview_file_id: None,
+                    evidence: Default::default(),
                 }),
                 cleanup: false,
             },
@@ -306,7 +307,7 @@ async fn merge_receipts_replay_with_the_persisted_or_legacy_strategy() -> Result
         let reply = daemon.merge(id, &head, strategy).await?;
         assert!(matches!(
             reply,
-            RunnerMessage::Merged { run_id, merged_sha } if run_id == id && merged_sha == merged
+            RunnerMessage::Merged { run_id, merged_sha, .. } if run_id == id && merged_sha == merged
         ));
         assert!(matches!(
             daemon.merge(id, &head, MergeStrategy::Merge).await?,

@@ -10,6 +10,7 @@ export interface BotTurnInput {
   history: readonly { role: "user" | "assistant"; content: string }[];
   prompt: string;
   signal?: AbortSignal;
+  readOnly?: true;
 }
 
 export type BotRuntimeEvent = { type: "text_delta"; delta: string } | { type: "text_reset" };

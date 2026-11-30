@@ -145,6 +145,8 @@ function RunDetail({
       <AgentTimeline
         run={run.data}
         events={events.data}
+        rawLog={artifacts.data?.find(({ kind }) => kind === "raw_log")}
+        files={client.files}
         onCancel={async (input) => {
           await client.rpc.runs.cancel(input);
           refresh();

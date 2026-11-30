@@ -36,6 +36,7 @@ export class RunnerGateway {
     notifyApproval: NotifyApproval,
     private readonly options: {
       notifyRoutineReport?: NotifyRoutineReport;
+      reviewRun?: (runId: string) => void;
       flushChannels?: () => void;
       ensureSandboxRun?: (runId: string) => Promise<unknown>;
       lostGraceMs: number;
@@ -53,6 +54,7 @@ export class RunnerGateway {
       notify,
       notifyApproval,
       notifyRoutineReport: options.notifyRoutineReport,
+      reviewRun: options.reviewRun,
       flushChannels: () => this.flushChannels(),
       sendCleanup: (socket, runId) => this.delivery.sendCleanup(socket, runId),
       receiveSignal: (signal) => this.receiveSignal(signal),

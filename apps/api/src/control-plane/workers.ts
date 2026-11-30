@@ -10,7 +10,7 @@ export function startBackgroundWorkers(
   realtime: Realtime,
   databaseName: string,
 ) {
-  const { botServices, cloud, computers, flushChannels } = services;
+  const { botServices, cloud, closeAnalysis, computers, flushChannels } = services;
   const stopRoutines = startRoutineScheduler(botServices, {
     redis: realtime.redis,
     database: databaseName,
@@ -38,5 +38,6 @@ export function startBackgroundWorkers(
     await computerWork;
     await stopRoutines();
     await cloud?.close();
+    await closeAnalysis();
   };
 }

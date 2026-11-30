@@ -108,6 +108,11 @@ impl Progress {
             }
         }
         if finished {
+            if matches!(state.kind.as_deref(), Some("execute" | "terminal"))
+                && let Some(output) = detail
+            {
+                self.events.terminal.record(output);
+            }
             tool(
                 &self.events,
                 true,

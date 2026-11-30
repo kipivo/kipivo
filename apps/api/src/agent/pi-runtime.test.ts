@@ -169,6 +169,24 @@ describe("cloud Bot runtime", () => {
     );
   });
 
+  test("read-only analysis sends no tools even when the host has tool handlers", async () => {
+    await withRuntime(
+      [() => stream([frame({ content: "Fixture review." })], "stop")],
+      async (runtime, requests) => {
+        const unavailable = async (): Promise<never> => {
+          throw new Error("A read-only analysis tried to execute a tool");
+        };
+        const turn = runtime.start(
+          { ...input, history: [], readOnly: true },
+          hooks({ mcpCatalog: unavailable, mcpCall: unavailable, spawnSubagent: unavailable }),
+        );
+        expect(await turn.result).toEqual({ text: "Fixture review.", dispatch: undefined });
+        expect(requests).toHaveLength(1);
+        expect(requests[0]?.tools ?? []).toEqual([]);
+      },
+    );
+  });
+
   test("retries a truncated stream once and clears the partial answer", async () => {
     await withRuntime(
       [

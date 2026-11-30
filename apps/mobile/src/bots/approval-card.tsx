@@ -7,6 +7,7 @@ import * as Haptics from "expo-haptics";
 import { useRouter } from "expo-router";
 import { lazy, Suspense, useState } from "react";
 import { StyleSheet, View } from "react-native";
+import { NativeAiReview } from "../run-evidence";
 import { NativeApprove } from "../native-approve";
 import type { ReviewComment } from "../review-comments";
 import { usePreferences } from "../preferences";
@@ -132,6 +133,13 @@ function ApprovalCard({
   const merge = approval.kind === "merge_diff";
   const takeover = approval.kind === "human_takeover";
   const pending = approval.status === "pending";
+  const artifacts = useQuery({
+    ...client.queries.artifacts(workspaceId, runId ?? approval.id),
+    enabled: merge && pending && !!runId && !hideRunLink,
+  });
+  const preReview = artifacts.data?.find(
+    ({ kind, truncated }) => kind === "ai_review" && !truncated,
+  );
   const canApprove = !merge || !!headSha;
 
   function startApproval(choice: "approve" | "keep_branch" = "approve") {
@@ -165,6 +173,7 @@ function ApprovalCard({
         <Body>{t(kindLabels[approval.kind])}</Body>
         <Badge label={t(`approval.status.${approval.status}`)} tone={statusTone[approval.status]} />
       </View>
+      {!hideRunLink && <NativeAiReview content={preReview?.content} />}
       {takeover && takeoverReason && <Body>{t(`computer.reason.${takeoverReason}`)}</Body>}
       {!!description && <Body>{description}</Body>}
       <Body tone="muted">

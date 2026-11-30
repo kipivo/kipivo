@@ -1,7 +1,14 @@
+mod outcome;
+mod preview;
+
+pub(crate) use outcome::Outcome;
+use outcome::RunEvidence;
+
 use anyhow::{Context, Result};
-use serde::{Deserialize, Serialize};
+use serde::Deserialize;
 use serde_json::json;
 use std::{collections::BTreeMap, path::PathBuf, sync::Arc, time::Duration};
+use tokio::time::Instant;
 use tokio_util::sync::CancellationToken;
 
 use crate::approvals::PermissionPort;
@@ -10,119 +17,21 @@ use crate::executor::{AgentExecutor, Task};
 use crate::git::Checkout;
 use crate::process::{self, ProcessError};
 use crate::spool::Events;
-use crate::wire::{
-    ArtifactKind, ExecutionError, Finished, MAX_ARTIFACT_BYTES, MergeStrategy, RunnerMessage,
-};
+use crate::wire::{CheckTiming, ExecutionError, ExecutionTimings, MAX_ARTIFACT_BYTES};
 
 pub(crate) const RUN_TIMEOUT: Duration = Duration::from_secs(30 * 60);
 const CHECK_TIMEOUT: Duration = Duration::from_secs(120);
 const CHECK_OUTPUT: usize = 4 * 1024;
 
-#[derive(Clone, Debug, Serialize, Deserialize)]
-pub(crate) enum Outcome {
-    Ready {
-        head: String,
-        #[serde(default)]
-        checkpoint_sha: Option<String>,
-        summary: String,
-        diff: String,
-        diff_truncated: bool,
-        #[serde(default)]
-        diff_file_id: Option<String>,
-        checks: String,
-        #[serde(default)]
-        preview_file_id: Option<String>,
-    },
-    Failed {
-        code: ExecutionError,
-        summary: String,
-    },
-    Cancelled,
-    Merged {
-        head: String,
-        sha: String,
-        #[serde(default)]
-        strategy: MergeStrategy,
-    },
+#[derive(Default)]
+struct Progress {
+    worktree_ms: Option<u32>,
+    executor_ms: Option<u32>,
+    before_worktree: Option<preview::PreviewWorktree>,
 }
 
-impl Outcome {
-    pub(crate) fn messages(&self, run: &str) -> Vec<RunnerMessage> {
-        let (artifact, finished) = match self {
-            Self::Ready {
-                head,
-                checkpoint_sha,
-                summary,
-                diff,
-                diff_truncated,
-                diff_file_id,
-                checks,
-                preview_file_id,
-            } => (
-                [
-                    Some(RunnerMessage::Artifact {
-                        run_id: run.into(),
-                        kind: ArtifactKind::Diff,
-                        content: diff.clone(),
-                        truncated: *diff_truncated,
-                        file_id: diff_file_id.clone(),
-                    }),
-                    Some(RunnerMessage::Artifact {
-                        run_id: run.into(),
-                        kind: ArtifactKind::Checks,
-                        content: checks.clone(),
-                        truncated: false,
-                        file_id: None,
-                    }),
-                    preview_file_id
-                        .as_ref()
-                        .map(|file_id| RunnerMessage::Artifact {
-                            run_id: run.into(),
-                            kind: ArtifactKind::Preview,
-                            content: String::new(),
-                            truncated: false,
-                            file_id: Some(file_id.clone()),
-                        }),
-                ]
-                .into_iter()
-                .flatten()
-                .collect(),
-                Finished::Ok {
-                    run_id: run.into(),
-                    head_sha: head.clone(),
-                    checkpoint_sha: checkpoint_sha.clone(),
-                    summary: summary.clone(),
-                },
-            ),
-            Self::Failed { code, summary } => (
-                Vec::new(),
-                Finished::Error {
-                    run_id: run.into(),
-                    head_sha: None,
-                    summary: summary.clone(),
-                    error_code: *code,
-                },
-            ),
-            Self::Cancelled => return vec![RunnerMessage::Cancelled { run_id: run.into() }],
-            Self::Merged { sha, .. } => {
-                return vec![RunnerMessage::Merged {
-                    run_id: run.into(),
-                    merged_sha: sha.clone(),
-                }];
-            }
-        };
-        artifact
-            .into_iter()
-            .chain([RunnerMessage::Finished(finished)])
-            .collect()
-    }
-
-    pub(crate) fn failed(code: ExecutionError, summary: String) -> Self {
-        Self::Failed {
-            code,
-            summary: bounded(summary, 16 * 1024).0,
-        }
-    }
+pub(crate) fn duration_ms(start: Instant) -> u32 {
+    start.elapsed().as_millis().min(i32::MAX as u128) as u32
 }
 
 #[derive(Deserialize, Default)]
@@ -130,6 +39,7 @@ struct Checks {
     #[serde(default)]
     checks: BTreeMap<String, String>,
     artifact: Option<String>,
+    preview: Option<toml::Value>,
 }
 
 pub(crate) struct Job {
@@ -148,14 +58,42 @@ pub(crate) struct Job {
 
 impl Job {
     pub(crate) async fn run(self, cancel: CancellationToken) -> Outcome {
-        match tokio::time::timeout(RUN_TIMEOUT, self.execute(cancel)).await {
-            Ok(Ok(outcome)) => outcome,
-            Ok(Err(error)) => Outcome::failed(ExecutionError::ExecutorFailed, format!("{error:#}")),
-            Err(_) => Outcome::failed(ExecutionError::Timeout, "Run timed out".into()),
+        let deadline = Instant::now() + RUN_TIMEOUT;
+        let mut progress = Progress::default();
+        let terminal = self.events.terminal.clone();
+        let run_id = self.run_id.clone();
+        let transport = self.file_transport.clone();
+
+        let mut outcome =
+            match tokio::time::timeout_at(deadline, self.execute(&cancel, deadline, &mut progress))
+                .await
+            {
+                Ok(Ok(outcome)) => outcome,
+                Ok(Err(error)) => {
+                    Outcome::failed(ExecutionError::ExecutorFailed, format!("{error:#}"))
+                }
+                Err(_) => Outcome::failed(ExecutionError::Timeout, "Run timed out".into()),
+            };
+        if let Some(worktree) = progress.before_worktree {
+            worktree.cleanup().await;
         }
+        let raw = terminal
+            .finish(&run_id, transport.as_ref(), deadline, &cancel)
+            .await;
+        if let Outcome::Ready { evidence, .. } | Outcome::Failed { evidence, .. } = &mut outcome {
+            evidence.timings.worktree_ms = progress.worktree_ms;
+            evidence.timings.executor_ms = progress.executor_ms;
+            evidence.raw = raw;
+        }
+        outcome
     }
 
-    async fn execute(mut self, cancel: CancellationToken) -> Result<Outcome> {
+    async fn execute(
+        mut self,
+        cancel: &CancellationToken,
+        deadline: Instant,
+        progress: &mut Progress,
+    ) -> Result<Outcome> {
         if !self.attachment_ids.is_empty() {
             let client = self
                 .file_transport
@@ -167,16 +105,21 @@ impl Job {
                 result = client.pull(&self.run_id, &self.directory, &self.attachment_ids) => result?,
             });
         }
-        let checks = tokio::select! {
+        let worktree_start = Instant::now();
+        let prepared = tokio::select! {
             biased;
             _ = cancel.cancelled() => return Ok(Outcome::Cancelled),
-            checks = self.prepare() => checks?,
+            checks = self.prepare() => checks,
         };
+        progress.worktree_ms = Some(duration_ms(worktree_start));
+        let mut checks = prepared?;
+        let preview_config = checks.preview.take();
         self.events.emit(
             "executor.started",
             json!({"executor": self.executor.name()}),
         )?;
-        let summary = match self
+        let executor_start = Instant::now();
+        let executed = self
             .executor
             .run(
                 self.task,
@@ -184,8 +127,9 @@ impl Job {
                 self.permissions,
                 cancel.clone(),
             )
-            .await
-        {
+            .await;
+        progress.executor_ms = Some(duration_ms(executor_start));
+        let summary = match executed {
             Ok(summary) => bounded(summary, 16 * 1024).0,
             Err(ProcessError::Timeout) => {
                 return Ok(Outcome::failed(
@@ -196,17 +140,43 @@ impl Job {
             Err(ProcessError::Cancelled) => return Ok(Outcome::Cancelled),
             Err(ProcessError::Io(error)) => return Err(error),
         };
-        tokio::select! {
+        let mut outcome = tokio::select! {
             biased;
-            _ = cancel.cancelled() => Ok(Outcome::Cancelled),
-            result = Self::finalize(&self.checkout, &self.events, summary, checks, &cancel, self.file_transport.as_ref(), &self.run_id) => result,
+            _ = cancel.cancelled() => return Ok(Outcome::Cancelled),
+            result = Self::finalize(&self.checkout, &self.events, summary, checks, cancel, self.file_transport.as_ref(), &self.run_id) => result?,
+        };
+        if let (Outcome::Ready { evidence, .. }, Some(config), Some(client)) =
+            (&mut outcome, preview_config, self.file_transport.as_ref())
+            && let Ok(config) = config.try_into::<preview::PreviewConfig>()
+        {
+            let worktree = progress
+                .before_worktree
+                .insert(preview::PreviewWorktree::new(
+                    &self.checkout.repo,
+                    &self.checkout.worktree,
+                ));
+            let budget = deadline
+                .saturating_duration_since(Instant::now())
+                .saturating_sub(Duration::from_secs(5))
+                .min(Duration::from_secs(5 * 60));
+            if !budget.is_zero() {
+                evidence.visual = tokio::select! {
+                    biased;
+                    _ = cancel.cancelled() => return Ok(Outcome::Cancelled),
+                    result = tokio::time::timeout(budget, config.capture(
+                        worktree, &self.base_sha, &self.checkout.worktree, client, &self.run_id, cancel,
+                    )) => result.ok().and_then(Result::ok).flatten(),
+                };
+            }
         }
+        Ok(outcome)
     }
 
     async fn prepare(&self) -> Result<Checks> {
         // The base is a trusted default-branch commit even when a child starts at the parent's head.
         let config = self.checkout.checks_config(&self.base_sha).await?;
-        let checks: Checks = toml::from_str(&config).context("invalid .kipivo.toml")?;
+        let checks: Checks =
+            toml::from_str(&config).map_err(|_| anyhow::anyhow!("invalid .kipivo.toml"))?;
         anyhow::ensure!(checks.checks.len() <= 32, "too many checks (maximum 32)");
         self.checkout
             .add(&self.base_sha, self.parent.as_deref())
@@ -226,10 +196,12 @@ impl Job {
         events.emit("executor.completed", json!({"summary": summary}))?;
         let head = checkout.snapshot(&summary).await?;
         let mut results = Vec::new();
+        let mut timings = Vec::new();
         for (name, script) in checks.checks {
             events.emit("check.started", json!({"name": name}))?;
             let mut command = process::command("/bin/sh", &checkout.worktree);
             command.args(["-c", &script]);
+            let started = Instant::now();
             let result = match process::run(command, None, CHECK_OUTPUT, CHECK_TIMEOUT, cancel)
                 .await
             {
@@ -248,6 +220,21 @@ impl Job {
                 "check.completed",
                 json!({"name": name, "status": result["status"]}),
             )?;
+            let timing_name: String = name
+                .chars()
+                .scan(200, |remaining, ch| {
+                    *remaining = usize::checked_sub(*remaining, ch.len_utf16())?;
+                    Some(ch)
+                })
+                .filter(|ch| *ch != '\0')
+                .collect();
+            if !timing_name.is_empty() {
+                timings.push(CheckTiming {
+                    name: timing_name,
+                    duration_ms: duration_ms(started),
+                    ok: result["status"] == "passed",
+                });
+            }
             results.push(result);
         }
         let capture = if transport.is_some() {
@@ -300,6 +287,13 @@ impl Job {
             diff_file_id,
             checks,
             preview_file_id,
+            evidence: RunEvidence {
+                timings: ExecutionTimings {
+                    checks: (!timings.is_empty()).then_some(timings),
+                    ..ExecutionTimings::default()
+                },
+                ..RunEvidence::default()
+            },
         })
     }
 }

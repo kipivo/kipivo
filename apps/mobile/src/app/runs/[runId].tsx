@@ -13,6 +13,7 @@ import { useMemo, useRef, useState } from "react";
 import { StyleSheet, View } from "react-native";
 import { Diff } from "../../diff";
 import { AnswerMarkdown } from "../../answer-markdown";
+import { NativeAiReview, NativeVisualPreview } from "../../run-evidence";
 import { RunDelivery } from "../../run-delivery";
 import { BotRunReview, RunReview, ResolveConflict } from "../../run-review";
 import {
@@ -79,6 +80,12 @@ function RunContent({ run }: { run: RpcOutput["runs"]["get"] }) {
   const locale = useLocale();
   const diff = artifacts.data?.find(({ kind }) => kind === "diff");
   const checks = artifacts.data?.find(({ kind }) => kind === "checks");
+  const preview = artifacts.data?.find(
+    ({ kind, truncated }) => kind === "visual_preview" && !truncated,
+  );
+  const preReview = artifacts.data?.find(
+    ({ kind, truncated }) => kind === "ai_review" && !truncated,
+  );
   const theme = useTheme();
   return (
     <SafeAreaView
@@ -137,6 +144,8 @@ function RunContent({ run }: { run: RpcOutput["runs"]["get"] }) {
               <LoadError retry={artifacts.refetch} />
             ) : (
               <>
+                <NativeAiReview content={preReview?.content} />
+                {preview && <NativeVisualPreview content={preview.content} />}
                 <Checks content={checks?.content} />
                 <AttachmentList
                   ids={artifacts.data.flatMap((artifact) =>

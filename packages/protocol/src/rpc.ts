@@ -24,6 +24,8 @@ import {
   channelLink,
   memory,
   memoryFields,
+  memorySuggestion,
+  suggestionContent,
   routine,
   routineFields,
   skill,
@@ -47,6 +49,7 @@ import {
   reviewCommentInput,
   runEvent,
   runStatus,
+  runTimings,
   sha,
 } from "./run";
 
@@ -94,6 +97,7 @@ const project = projectFields.extend({
   id,
   workspaceId: id,
   mergeStrategy: mergeStrategy.default("squash"),
+  reviewerBotId: id.nullable().optional(),
 });
 const binding = z.object({ runnerId: id, projectId: id, localPath: z.string().min(1).max(4096) });
 const bindingLinkInput = z.union([
@@ -140,6 +144,7 @@ const run = z.object({
   mergedSha: sha.nullable(),
   deliveryMode: deliveryMode.optional(),
   checkpointSha: sha.nullable().optional(),
+  timings: runTimings.nullable().optional(),
   checkpointRestoreStatus: checkpointRestoreStatus.nullable().optional(),
   checkpointRestoreBranch: z.string().nullable().optional(),
   checkpointRestoreError: errorCode.nullable().optional(),
@@ -262,6 +267,16 @@ export const contract = {
     remove: rpc.input(z.strictObject({ routineId: id })).output(empty),
   },
   memories: {
+    listSuggestions: rpc.input(workspaceId).output(z.array(memorySuggestion)),
+    resolveSuggestion: rpc
+      .input(
+        z.strictObject({
+          suggestionId: id,
+          decision: z.enum(["accept", "dismiss"]),
+          editedContent: suggestionContent.optional(),
+        }),
+      )
+      .output(memorySuggestion),
     list: rpc.input(workspaceId.extend({ botId: id.optional() })).output(z.array(memory)),
     create: rpc.input(memoryFields).output(memory),
     remove: rpc.input(z.strictObject({ memoryId: id })).output(empty),
@@ -341,9 +356,25 @@ export const contract = {
   projects: {
     list: rpc.input(workspaceId).output(z.array(project)),
     create: rpc
-      .input(workspaceId.merge(projectFields).extend({ mergeStrategy: mergeStrategy.optional() }))
+      .input(
+        workspaceId.merge(projectFields).extend({
+          mergeStrategy: mergeStrategy.optional(),
+          reviewerBotId: id.nullable().optional(),
+        }),
+      )
       .output(project),
-    update: rpc.input(projectId.extend({ mergeStrategy })).output(project),
+    update: rpc
+      .input(
+        projectId
+          .extend({
+            mergeStrategy: mergeStrategy.optional(),
+            reviewerBotId: id.nullable().optional(),
+          })
+          .refine(
+            (input) => input.mergeStrategy !== undefined || input.reviewerBotId !== undefined,
+          ),
+      )
+      .output(project),
   },
   binding: {
     list: rpc.input(projectId).output(z.array(binding)),
