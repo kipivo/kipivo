@@ -11,6 +11,7 @@
 import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
 import { Route as authRouteRouteImport } from './routes/(auth)/route'
+import { Route as OpsRouteRouteImport } from './routes/ops/route'
 import { Route as RobotsDottxtRouteImport } from './routes/robots[.]txt'
 import { Route as SitemapDotxmlRouteImport } from './routes/sitemap[.]xml'
 import { Route as authDesktopSignInRouteImport } from './routes/(auth)/desktop-sign-in'
@@ -21,6 +22,8 @@ import { Route as authSignInRouteImport } from './routes/(auth)/sign-in'
 import { Route as consoleConsoleRouteRouteImport } from './routes/(console)/console/route'
 import { Route as marketingLangRouteImport } from './routes/(marketing)/$lang'
 import { Route as InvitationsTokenRouteImport } from './routes/invitations.$token'
+import { Route as OpsIndexRouteImport } from './routes/ops/index'
+import { Route as OpsPanelRouteImport } from './routes/ops/$panel'
 import { Route as WorkspacesWorkspaceIdRouteImport } from './routes/workspaces.$workspaceId'
 import { Route as authOauthConsentRouteImport } from './routes/(auth)/oauth/consent'
 import { Route as consoleConsoleIndexRouteImport } from './routes/(console)/console/index'
@@ -50,6 +53,11 @@ const IndexRoute = IndexRouteImport.update({
 } as any)
 const authRouteRoute = authRouteRouteImport.update({
   id: '/(auth)',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const OpsRouteRoute = OpsRouteRouteImport.update({
+  id: '/ops',
+  path: '/ops',
   getParentRoute: () => rootRouteImport,
 } as any)
 const RobotsDottxtRoute = RobotsDottxtRouteImport.update({
@@ -101,6 +109,16 @@ const InvitationsTokenRoute = InvitationsTokenRouteImport.update({
   id: '/invitations/$token',
   path: '/invitations/$token',
   getParentRoute: () => rootRouteImport,
+} as any)
+const OpsIndexRoute = OpsIndexRouteImport.update({
+  id: '/',
+  path: '/',
+  getParentRoute: () => OpsRouteRoute,
+} as any)
+const OpsPanelRoute = OpsPanelRouteImport.update({
+  id: '/$panel',
+  path: '/$panel',
+  getParentRoute: () => OpsRouteRoute,
 } as any)
 const WorkspacesWorkspaceIdRoute = WorkspacesWorkspaceIdRouteImport.update({
   id: '/workspaces/$workspaceId',
@@ -235,6 +253,7 @@ const consoleConsoleWorkspacesWorkspaceIdProjectsProjectIdTasksTaskIdRunsRunIdRo
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
+  '/ops': typeof OpsRouteRouteWithChildren
   '/robots.txt': typeof RobotsDottxtRoute
   '/sitemap.xml': typeof SitemapDotxmlRoute
   '/console': typeof consoleConsoleRouteRouteWithChildren
@@ -245,7 +264,9 @@ export interface FileRoutesByFullPath {
   '/sign-in': typeof authSignInRoute
   '/$lang': typeof marketingLangRoute
   '/invitations/$token': typeof InvitationsTokenRoute
+  '/ops/$panel': typeof OpsPanelRoute
   '/workspaces/$workspaceId': typeof WorkspacesWorkspaceIdRouteWithChildren
+  '/ops/': typeof OpsIndexRoute
   '/oauth/consent': typeof authOauthConsentRoute
   '/$lang/docs': typeof docsLangDocsRoute
   '/$lang/privacy': typeof docsLangPrivacyRoute
@@ -278,7 +299,9 @@ export interface FileRoutesByTo {
   '/sign-in': typeof authSignInRoute
   '/$lang': typeof marketingLangRoute
   '/invitations/$token': typeof InvitationsTokenRoute
+  '/ops/$panel': typeof OpsPanelRoute
   '/workspaces/$workspaceId': typeof WorkspacesWorkspaceIdRouteWithChildren
+  '/ops': typeof OpsIndexRoute
   '/oauth/consent': typeof authOauthConsentRoute
   '/$lang/docs': typeof docsLangDocsRoute
   '/$lang/privacy': typeof docsLangPrivacyRoute
@@ -301,6 +324,7 @@ export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
   '/(auth)': typeof authRouteRouteWithChildren
+  '/ops': typeof OpsRouteRouteWithChildren
   '/robots.txt': typeof RobotsDottxtRoute
   '/sitemap.xml': typeof SitemapDotxmlRoute
   '/(console)/console': typeof consoleConsoleRouteRouteWithChildren
@@ -311,7 +335,9 @@ export interface FileRoutesById {
   '/(auth)/sign-in': typeof authSignInRoute
   '/(marketing)/$lang': typeof marketingLangRoute
   '/invitations/$token': typeof InvitationsTokenRoute
+  '/ops/$panel': typeof OpsPanelRoute
   '/workspaces/$workspaceId': typeof WorkspacesWorkspaceIdRouteWithChildren
+  '/ops/': typeof OpsIndexRoute
   '/(auth)/oauth/consent': typeof authOauthConsentRoute
   '/(docs)/$lang_/docs': typeof docsLangDocsRoute
   '/(docs)/$lang_/privacy': typeof docsLangPrivacyRoute
@@ -337,6 +363,7 @@ export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
   fullPaths:
     | '/'
+    | '/ops'
     | '/robots.txt'
     | '/sitemap.xml'
     | '/console'
@@ -347,7 +374,9 @@ export interface FileRouteTypes {
     | '/sign-in'
     | '/$lang'
     | '/invitations/$token'
+    | '/ops/$panel'
     | '/workspaces/$workspaceId'
+    | '/ops/'
     | '/oauth/consent'
     | '/$lang/docs'
     | '/$lang/privacy'
@@ -380,7 +409,9 @@ export interface FileRouteTypes {
     | '/sign-in'
     | '/$lang'
     | '/invitations/$token'
+    | '/ops/$panel'
     | '/workspaces/$workspaceId'
+    | '/ops'
     | '/oauth/consent'
     | '/$lang/docs'
     | '/$lang/privacy'
@@ -402,6 +433,7 @@ export interface FileRouteTypes {
     | '__root__'
     | '/'
     | '/(auth)'
+    | '/ops'
     | '/robots.txt'
     | '/sitemap.xml'
     | '/(console)/console'
@@ -412,7 +444,9 @@ export interface FileRouteTypes {
     | '/(auth)/sign-in'
     | '/(marketing)/$lang'
     | '/invitations/$token'
+    | '/ops/$panel'
     | '/workspaces/$workspaceId'
+    | '/ops/'
     | '/(auth)/oauth/consent'
     | '/(docs)/$lang_/docs'
     | '/(docs)/$lang_/privacy'
@@ -438,6 +472,7 @@ export interface FileRouteTypes {
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
   authRouteRoute: typeof authRouteRouteWithChildren
+  OpsRouteRoute: typeof OpsRouteRouteWithChildren
   RobotsDottxtRoute: typeof RobotsDottxtRoute
   SitemapDotxmlRoute: typeof SitemapDotxmlRoute
   consoleConsoleRouteRoute: typeof consoleConsoleRouteRouteWithChildren
@@ -463,6 +498,13 @@ declare module '@tanstack/react-router' {
       path: ''
       fullPath: '/'
       preLoaderRoute: typeof authRouteRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/ops': {
+      id: '/ops'
+      path: '/ops'
+      fullPath: '/ops'
+      preLoaderRoute: typeof OpsRouteRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/robots.txt': {
@@ -534,6 +576,20 @@ declare module '@tanstack/react-router' {
       fullPath: '/invitations/$token'
       preLoaderRoute: typeof InvitationsTokenRouteImport
       parentRoute: typeof rootRouteImport
+    }
+    '/ops/': {
+      id: '/ops/'
+      path: '/'
+      fullPath: '/ops/'
+      preLoaderRoute: typeof OpsIndexRouteImport
+      parentRoute: typeof OpsRouteRoute
+    }
+    '/ops/$panel': {
+      id: '/ops/$panel'
+      path: '/$panel'
+      fullPath: '/ops/$panel'
+      preLoaderRoute: typeof OpsPanelRouteImport
+      parentRoute: typeof OpsRouteRoute
     }
     '/workspaces/$workspaceId': {
       id: '/workspaces/$workspaceId'
@@ -707,6 +763,20 @@ const authRouteRouteWithChildren = authRouteRoute._addFileChildren(
   authRouteRouteChildren,
 )
 
+interface OpsRouteRouteChildren {
+  OpsPanelRoute: typeof OpsPanelRoute
+  OpsIndexRoute: typeof OpsIndexRoute
+}
+
+const OpsRouteRouteChildren: OpsRouteRouteChildren = {
+  OpsPanelRoute: OpsPanelRoute,
+  OpsIndexRoute: OpsIndexRoute,
+}
+
+const OpsRouteRouteWithChildren = OpsRouteRoute._addFileChildren(
+  OpsRouteRouteChildren,
+)
+
 interface consoleConsoleWorkspacesWorkspaceIdProjectsProjectIdTasksTaskIdRouteRouteChildren {
   consoleConsoleWorkspacesWorkspaceIdProjectsProjectIdTasksTaskIdIndexRoute: typeof consoleConsoleWorkspacesWorkspaceIdProjectsProjectIdTasksTaskIdIndexRoute
   consoleConsoleWorkspacesWorkspaceIdProjectsProjectIdTasksTaskIdRunsRunIdRoute: typeof consoleConsoleWorkspacesWorkspaceIdProjectsProjectIdTasksTaskIdRunsRunIdRoute
@@ -812,6 +882,7 @@ const WorkspacesWorkspaceIdRouteWithChildren =
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
   authRouteRoute: authRouteRouteWithChildren,
+  OpsRouteRoute: OpsRouteRouteWithChildren,
   RobotsDottxtRoute: RobotsDottxtRoute,
   SitemapDotxmlRoute: SitemapDotxmlRoute,
   consoleConsoleRouteRoute: consoleConsoleRouteRouteWithChildren,

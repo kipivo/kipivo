@@ -1,3 +1,5 @@
+import { DiagnosticsSetting } from "./diagnostics";
+import { UsageSettings } from "./usage-settings";
 import { BillingSettings } from "./billing-settings";
 import { saveDownloadedFile } from "../attachments";
 import { FocusedMemory, focusId } from "./search-focus";
@@ -53,7 +55,10 @@ export function AccountSettings({ workspaceId, focus }: { workspaceId: string; f
     <section className="mx-auto grid w-full max-w-4xl gap-5">
       <div className="flex flex-wrap items-end justify-between gap-4">
         <h1 className="text-2xl font-semibold">{t("settings.title")}</h1>
-        <AppearanceSelect />
+        <div className="flex flex-wrap items-center gap-3">
+          <DiagnosticsSetting />
+          <AppearanceSelect />
+        </div>
       </div>
       {preferences.isError || credentials.isError ? <Notice>{t("settings.failed")}</Notice> : null}
       {preferences.data && credentials.data && (
@@ -79,6 +84,7 @@ export function AccountSettings({ workspaceId, focus }: { workspaceId: string; f
       )}
       {memoryId && <FocusedMemory workspaceId={workspaceId} memoryId={memoryId} />}
       <BillingSettings key={workspaceId} workspaceId={workspaceId} />
+      <UsageSettings workspaceId={workspaceId} />
       <WorkspaceMembers key={workspaceId} workspaceId={workspaceId} />
       <AccountSecurity workspaceId={workspaceId} />
       {canManage && (

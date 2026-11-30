@@ -223,6 +223,14 @@ Desktop 登录页允许配置自托管控制面 origin。保存后重启应用�
 - `billing_plans` 与 `subscriptions` 管理工作区配额及 Stripe 订阅。`credit_buckets` 保存额度来源和可用余额，`credit_reservations` 保留原扣款分配，`credit_ledger` 追加记录余额变更。所有计费写入按工作区事务锁串行化。`model_pricing` 记录生效时间与分项价格，计量明细进入 `usage_ledger`。金额以整数微美分保存。
 - Stripe Webhook 使用 `POST /api/stripe/webhook` 的原始请求体验签，事件 ID 与业务来源双重去重。Checkout 与 Customer Portal 仅允许空间所有者操作，重定向使用控制面配置的 Web Origin。
 
+### 用量与运维
+
+- `usage.summary` 与 `GET /api/workspaces/:workspaceId/usage.csv` 使用现有 Workspace 成员鉴权。成员可查自身用量，所有者和 Maintainer 可查工作区聚合。对账按 UTC 日、周、月汇总。账号、工作区与 Credits 阈值通知通过站内通知唯一键按账期去重，并沿用 Expo Push。
+- Web `/ops` 与控制面运维 API 只授权经验证且邮箱命中 `KIPIVO_OPS_ADMIN_EMAILS` 的正式会话。运维查询使用元数据与聚合字段白名单。全部运维写入在同一事务追加带原因的 `ops_audit_logs` 审计记录。审计拒绝应用侧修改和删除。
+- 新注册的本机 Runner 在 `runners.registered_by_user_id` 记录注册人，账号删除时外键置空。账号冻结事务销毁正式会话，保存短时会话摘要用于拒绝冻结凭证，并标记 Runner Token 已吊销。冻结凭证访问 RPC 或 Runner WebSocket 返回 `403`。提交后通过 Redis 断开受影响的在线 Runner。
+- 冻结时隔离个人空间中的全部 Runner、跨空间由该用户登记的本机 Runner，以及其拥有 `owner` 或 `maintainer` 权限的团队空间内归属未知的旧本机 Runner。仅为 `member` 的团队空间不因此隔离旧设备。团队共享 Sandbox 不受该账号冻结连带销毁。审计记录包含受影响的 `runnerIds`。解冻后重新认证，已吊销的 Runner Token 需由未冻结的 `owner` 或 `maintainer` 重新登记。
+- API 和 Web 的结构化请求日志使用 evlog，日志按固定字段构造。配置 PostHog、OTLP 或 SLO Webhook 后，才向相应服务发送有界脱敏事件。客户端诊断由用户显式打开，走控制面诊断端点，不上传原始错误消息、绝对路径或工作区内容。
+
 ### 模型凭证与硬预算
 
 模型凭证由账号拥有，控制面使用 `KIPIVO_CREDENTIALS_SECRET`（部署兼容值为 `BETTER_AUTH_SECRET`）以 AES-256-GCM 加密，按账号与凭证 ID 绑定。自定义模型地址走 MCP 共享的出站网络校验。工作区字段可覆盖账号默认模型、思考深度和审批模式。账号与工作区费用上限同时生效。

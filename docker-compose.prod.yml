@@ -3,7 +3,7 @@ x-api: &api
   build:
     context: .
     dockerfile: apps/api/Dockerfile
-  environment:
+  environment: &api-environment
     NODE_ENV: production
     DATABASE_URL: postgresql://kipivo:${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD}@postgres:5432/kipivo
     REDIS_URL: redis://redis:6379
@@ -61,6 +61,15 @@ services:
         condition: service_healthy
   api:
     <<: *api
+    environment:
+      <<: *api-environment
+      KIPIVO_OPS_ADMIN_EMAILS: ${KIPIVO_OPS_ADMIN_EMAILS:-}
+      POSTHOG_API_KEY: ${POSTHOG_API_KEY:-}
+      POSTHOG_HOST: ${POSTHOG_HOST:-}
+      OTEL_EXPORTER_OTLP_LOGS_ENDPOINT: ${OTEL_EXPORTER_OTLP_LOGS_ENDPOINT:-}
+      KIPIVO_SLO_WEBHOOK_URL: ${KIPIVO_SLO_WEBHOOK_URL:-}
+      KIPIVO_SLO_WEBHOOK_PROVIDER: ${KIPIVO_SLO_WEBHOOK_PROVIDER:-generic}
+      KIPIVO_SLO_TELEGRAM_CHAT_ID: ${KIPIVO_SLO_TELEGRAM_CHAT_ID:-}
     volumes:
       - files:/data
     depends_on:

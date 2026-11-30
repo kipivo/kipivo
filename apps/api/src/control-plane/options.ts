@@ -1,3 +1,5 @@
+import type { TelemetryOptions } from "../telemetry/transport";
+import type { OpsOptions } from "../ops/routes";
 import type { BillingOptions } from "../billing/stripe";
 import type { RateLimits } from "./rate-limit";
 import type { VoiceOptions } from "../agent/transcription";
@@ -15,6 +17,8 @@ import type { StorageOptions } from "../storage/routes";
 
 export interface ServerOptions {
   log?: LogSink;
+  telemetry?: TelemetryOptions;
+  ops?: OpsOptions;
   billing?: BillingOptions;
   metricsToken?: string;
   db: Db;

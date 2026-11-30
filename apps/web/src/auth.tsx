@@ -100,6 +100,7 @@ export function createBrowserHost(baseUrl: string): ConsoleHost {
       auth: { kind: "cookie" },
     },
     capabilities: {
+      diagnosticVersion: () => import.meta.env.VITE_KIPIVO_VERSION ?? "0.0.0",
       webAuth: authRequest,
       copyText: (text) => navigator.clipboard.writeText(text),
       signOut: async () => {

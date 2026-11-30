@@ -37,6 +37,14 @@ export function AccountUsageSettings({
     queryFn: ({ signal }) => client.rpc.settings.get({ workspaceId }, { signal }),
   });
   const usage = useAccountUsage(showUsage);
+  const figures = (period: "day" | "month") => ({
+    queryKey: ["usage", workspaceId, period],
+    queryFn: ({ signal }: { signal: AbortSignal }) =>
+      client.rpc.usage.summary({ workspaceId, period, dimension: "model" }, { signal }),
+    enabled: showUsage,
+  });
+  const day = useQuery(figures("day")).data;
+  const month = useQuery(figures("month")).data;
   const save = useMutation({
     mutationFn: (defaultApprovalMode: (typeof approvalMode.options)[number]) =>
       client.rpc.settings.saveAccount({ defaultApprovalMode }),
@@ -94,6 +102,27 @@ export function AccountUsageSettings({
               </Body>
             </>
           )}
+        </Section>
+      )}
+      {showUsage && day && month && (
+        <Section title={t("usage.title")}>
+          <Body>
+            {t("usage.day")} {t("usage.tokens")}:{" "}
+            {(day.totals.input + day.totals.output).toLocaleString(locale)}
+          </Body>
+          <Body>
+            {t("usage.month")} {t("usage.tokens")}:{" "}
+            {(month.totals.input + month.totals.output).toLocaleString(locale)}
+          </Body>
+          {month.quota &&
+            (["bots", "runs", "sandbox"] as const).map((key) => {
+              const { used, limit } = month.quota![key];
+              return (
+                <Body key={key}>
+                  {t(`billing.${key}`)} {limit ? Math.round((used / limit) * 100) : 0}%
+                </Body>
+              );
+            })}
         </Section>
       )}
       {showApproval && (

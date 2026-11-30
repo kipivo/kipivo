@@ -1,3 +1,4 @@
+import { createTelemetry } from "../telemetry/transport";
 import { createSandboxMeter } from "../billing/sandbox-meter";
 import { createStripeBilling } from "../billing/stripe";
 import { autoApprover } from "../bots/auto-approver";
@@ -20,6 +21,7 @@ import {
   createRoutineReportPush,
   createRunPush,
   createTakeoverPush,
+  createThresholdPush,
 } from "../push";
 import type { Realtime } from "../realtime";
 import { createRpcHandler } from "../rpc";
@@ -33,6 +35,7 @@ import type { ServerOptions } from "./options";
 
 export function createServices(options: ServerOptions, realtime: Realtime, databaseName: string) {
   const { db } = options;
+  const telemetry = createTelemetry(options.telemetry);
   const billing = options.billing && createStripeBilling(db, options.billing, options.auth.baseUrl);
   const limiter = rateLimiter(
     realtime.redis,
@@ -67,6 +70,7 @@ export function createServices(options: ServerOptions, realtime: Realtime, datab
     changed: (workspaceId: string) => realtime.changed(workspaceId),
     warn: (fields: Parameters<NonNullable<NonNullable<ServerOptions["push"]>["warn"]>>[0]) => {
       metrics.pushFailure();
+      telemetry.pushFailure();
       if (options.push?.warn) options.push.warn(fields);
       else log("warn", fields.event, { code: fields.code });
     },
@@ -180,6 +184,8 @@ export function createServices(options: ServerOptions, realtime: Realtime, datab
   );
   return {
     metrics,
+    telemetry,
+    thresholdPush: createThresholdPush(db, push),
     billing,
     limiter,
     settings,

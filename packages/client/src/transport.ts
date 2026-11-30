@@ -1,6 +1,10 @@
 import {
   fileMetadata,
   id,
+  traceParent,
+  usagePeriod,
+  type DiagnosticEvent,
+  type UsagePeriod,
   transcriptionCapability,
   transcriptionResult,
   type voiceMime,
@@ -31,7 +35,7 @@ export function createTransport({ baseUrl, fetch: hostFetch, auth }: ClientOptio
   const rpc: KipivoRpc = createORPCClient(
     new RPCLink({
       url: url("rpc"),
-      headers: authHeaders,
+      headers: async () => ({ ...(await authHeaders()), traceparent: traceParent() }),
       fetch: (request, init) => hostFetch(request, { ...init, credentials }),
     }),
   );
@@ -117,6 +121,24 @@ export function createTransport({ baseUrl, fetch: hostFetch, auth }: ClientOptio
     rpc,
     exportWorkspace: (workspaceId: string, signal?: AbortSignal) =>
       requestApi(`api/workspaces/${id.parse(workspaceId)}/export`, { signal }),
+    exportUsage: (workspaceId: string, period: UsagePeriod, signal?: AbortSignal) =>
+      requestApi(
+        `api/workspaces/${id.parse(workspaceId)}/usage.csv?period=${usagePeriod.parse(period)}`,
+        { signal },
+      ),
+    diagnostics: {
+      async enabled(signal?: AbortSignal) {
+        const response = await requestApi("api/diagnostics", { signal });
+        return ((await response.json()) as { enabled?: boolean }).enabled === true;
+      },
+      async send(report: DiagnosticEvent) {
+        await requestApi("api/diagnostics", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(report),
+        });
+      },
+    },
     voice,
     files,
     async openStream(topics: readonly string[], signal: AbortSignal) {

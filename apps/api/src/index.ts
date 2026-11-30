@@ -115,7 +115,36 @@ const sandboxProvider =
         image: sandboxImage,
         executor: sandboxExecutor as "mock" | "acp",
       });
+const sloProvider = process.env.KIPIVO_SLO_WEBHOOK_PROVIDER ?? "generic";
+if (
+  sloProvider !== "generic" &&
+  sloProvider !== "slack" &&
+  sloProvider !== "feishu" &&
+  sloProvider !== "telegram"
+)
+  throw new Error("Invalid SLO webhook provider");
 const server = await createControlPlane({
+  telemetry: {
+    posthog:
+      process.env.POSTHOG_API_KEY && process.env.POSTHOG_HOST
+        ? { apiKey: process.env.POSTHOG_API_KEY, host: process.env.POSTHOG_HOST }
+        : undefined,
+    otlp: process.env.OTEL_EXPORTER_OTLP_LOGS_ENDPOINT
+      ? { endpoint: process.env.OTEL_EXPORTER_OTLP_LOGS_ENDPOINT }
+      : undefined,
+    alert: process.env.KIPIVO_SLO_WEBHOOK_URL
+      ? {
+          url: process.env.KIPIVO_SLO_WEBHOOK_URL,
+          provider: sloProvider,
+          chatId: process.env.KIPIVO_SLO_TELEGRAM_CHAT_ID,
+        }
+      : undefined,
+  },
+  ops: {
+    emails: process.env.KIPIVO_OPS_ADMIN_EMAILS?.split(",") ?? [],
+    singleCreditCap: positiveInt("KIPIVO_OPS_CREDITS_SINGLE_CAP", 1_000_000_000),
+    monthlyCreditCap: positiveInt("KIPIVO_OPS_CREDITS_MONTHLY_CAP", 10_000_000_000),
+  },
   billing,
   db,
   redisUrl,

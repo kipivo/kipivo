@@ -15,3 +15,5 @@ export * from "./terminal";
 export * from "./webhooks";
 export * from "./productivity";
 export * from "./workspaces";
+export * from "./usage";
+export * from "./diagnostics";

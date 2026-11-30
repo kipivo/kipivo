@@ -21,6 +21,7 @@ export default defineConfig(({ command }) => ({
       nitro({
         preset: "bun",
         serverEntry: "./src/nitro-server.ts",
+        plugins: ["./src/nitro-telemetry.ts"],
         handlers: [{ route: "/healthz", method: "GET", handler: "./src/health.ts" }],
         routeRules: {
           "/assets/**": {
@@ -35,6 +36,8 @@ export default defineConfig(({ command }) => ({
           "/forgot-password": noStore,
           "/reset-password": noStore,
           "/invitations/**": noStore,
+          "/ops": noStore,
+          "/ops/**": noStore,
           "/console": noStore,
           "/console/**": noStore,
           "/workspaces/**": noStore,

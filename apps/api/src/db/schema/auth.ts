@@ -17,6 +17,7 @@ export const user = pgTable("users", {
   id: authId(),
   name: text("name").notNull(),
   email: text("email").notNull().unique(),
+  frozenAt: time("frozen_at"),
   emailVerified: boolean("email_verified").notNull(),
   twoFactorEnabled: boolean("two_factor_enabled").notNull().default(false),
   image: text("image"),

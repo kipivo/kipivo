@@ -4,6 +4,7 @@ mod daemon;
 #[cfg(windows)]
 #[path = "remote_runner.rs"]
 mod daemon;
+mod diagnostics;
 mod keychain;
 #[cfg(unix)]
 mod repository;
@@ -70,6 +71,7 @@ fn main() -> anyhow::Result<()> {
             auth::start_sign_in,
             auth::desktop_open_browser_security,
             auth::desktop_open_billing_url,
+            diagnostics::desktop_diagnostics,
             auth::desktop_sign_out,
             updater::desktop_available_update,
             updater::desktop_install_update,
@@ -92,7 +94,9 @@ fn main() -> anyhow::Result<()> {
         .setup(|app| {
             #[cfg(target_os = "linux")]
             app.deep_link().register_all()?;
-            let auth = auth::DesktopAuth::new(app.path().app_config_dir()?)?;
+            let config = app.path().app_config_dir()?;
+            let auth = auth::DesktopAuth::new(config.clone())?;
+            app.manage(diagnostics::Diagnostics::install(config));
             let origin = auth.origin.origin().ascii_serialization();
             app.manage(auth);
             app.add_capability(
@@ -104,6 +108,8 @@ fn main() -> anyhow::Result<()> {
                             serde_json::json!({"url": format!("{origin}/rpc/**")}),
                             serde_json::json!({"url": format!("{origin}/sse")}),
                             serde_json::json!({"url": format!("{origin}/api/files/**")}),
+                            serde_json::json!({"url": format!("{origin}/api/workspaces/*/usage.csv")}),
+                            serde_json::json!({"url": format!("{origin}/api/diagnostics")}),
                         ],
                         Vec::new(),
                     ),

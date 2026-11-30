@@ -1,3 +1,4 @@
+import { id } from "@kipivo/protocol";
 import {
   approvalPushData,
   budgetPushData,
@@ -7,6 +8,16 @@ import {
 
 export function pushDestination(data: unknown) {
   if (data && typeof data === "object" && "type" in data) {
+    if (
+      data.type === "usage_budget" &&
+      "workspaceId" in data &&
+      id.safeParse(data.workspaceId).success
+    ) {
+      return {
+        pathname: "/settings/usage" as const,
+        params: { workspaceId: String(data.workspaceId) },
+      };
+    }
     if (data.type === "routine_report" || data.type === "budget_limit") {
       const schema = data.type === "routine_report" ? routineReportPushData : budgetPushData;
       const report = schema.safeParse(data);

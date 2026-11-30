@@ -1,0 +1,388 @@
+import { useLocale } from "@kipivo/i18n";
+import { translate } from "@kipivo/i18n/copy";
+import { Button, Input, Notice } from "@kipivo/ui";
+import { Link } from "@tanstack/react-router";
+import { useEffect, useState, type FormEvent } from "react";
+
+const panels = ["overview", "accounts", "audit"] as const;
+type Panel = (typeof panels)[number];
+type Account = {
+  id: string;
+  email: string;
+  workspaceId: string;
+  online: number;
+  plan: string | null;
+  credits: number;
+  frozenAt: string | null;
+  lastActiveAt: string | null;
+  createdAt: string;
+  failed: number;
+  completed: number;
+};
+type Audit = {
+  id: string;
+  action: string;
+  actorEmail: string;
+  targetKind: string;
+  targetId: string;
+  reason: string;
+  createdAt: string;
+};
+type Overview = {
+  daily?: { input: number; output: number };
+  monthly?: { input: number; output: number };
+  hosted: number;
+  charged: number;
+  online: { local: number; sandbox: number };
+  webhookFailures: number;
+  models: { provider: string; model: string; count: number; failed: number; p95: number }[];
+  rateLimits: { route: string; limited: number }[];
+};
+const actions = [
+  "freeze",
+  "unfreeze",
+  "grant_credits",
+  "debit_credits",
+  "cancel_run",
+  "pause_routine",
+] as const;
+type Action = (typeof actions)[number];
+
+async function ops<T>(path: string, init?: RequestInit): Promise<T> {
+  const response = await fetch("/api/ops/" + path, {
+    credentials: "same-origin",
+    cache: "no-store",
+    ...init,
+  });
+  if (!response.ok) throw new Error("Operations request failed");
+  return response.json() as Promise<T>;
+}
+
+export function OpsDashboard({ panel }: { panel: Panel }) {
+  const locale = useLocale();
+  return (
+    <>
+      <nav aria-label={translate(locale, "ops.title")} className="flex flex-wrap gap-2">
+        {panels.map((key) => (
+          <Link
+            key={key}
+            to="/ops/$panel"
+            params={{ panel: key }}
+            aria-current={panel === key ? "page" : undefined}
+            className={`rounded-control border px-3 py-2 text-sm ${panel === key ? "bg-raised font-medium" : "bg-panel"}`}
+          >
+            {translate(locale, `ops.${key}`)}
+          </Link>
+        ))}
+      </nav>
+      {panel === "overview" && <Platform />}
+      {panel === "accounts" && <Accounts />}
+      {panel === "audit" && <AuditList />}
+    </>
+  );
+}
+
+const panelClass = "grid gap-3 rounded-panel border border-line bg-panel p-4";
+
+function Platform() {
+  const locale = useLocale();
+  const [data, setData] = useState<Overview>();
+  const [failed, setFailed] = useState(false);
+  useEffect(() => {
+    const abort = new AbortController();
+    void ops<Overview>("overview", { signal: abort.signal })
+      .then(setData)
+      .catch(() => {
+        if (!abort.signal.aborted) setFailed(true);
+      });
+    return () => abort.abort();
+  }, []);
+  if (failed) return <Notice>{translate(locale, "settings.failed")}</Notice>;
+  if (!data) return <p role="status">{translate(locale, "ops.loading")}</p>;
+  const utcTokens = (source: Overview["daily"]) => (source?.input ?? 0) + (source?.output ?? 0);
+  const values = {
+    day: utcTokens(data.daily),
+    month: utcTokens(data.monthly),
+    hosted: data.hosted / 100_000_000,
+    charged: data.charged / 100_000_000,
+    local: data.online.local,
+    sandbox: data.online.sandbox,
+    webhooks: data.webhookFailures,
+  };
+  return (
+    <>
+      <dl className="grid gap-3 sm:grid-cols-3">
+        {(Object.keys(values) as (keyof typeof values)[]).map((key) => (
+          <div key={key} className={panelClass}>
+            <dt className="text-sm text-muted-foreground">
+              {translate(locale, `ops.metric.${key}`)}
+            </dt>
+            <dd className="text-xl tabular-nums">{values[key].toLocaleString(locale)}</dd>
+          </div>
+        ))}
+      </dl>
+      <section className={panelClass}>
+        <h2 className="font-semibold">{translate(locale, "ops.models")}</h2>
+        <div className="overflow-x-auto">
+          <table className="w-full text-left text-sm">
+            <thead>
+              <tr>
+                {(["model", "count", "failed", "p95"] as const).map((key) => (
+                  <th key={key}>{translate(locale, `ops.model.${key}`)}</th>
+                ))}
+              </tr>
+            </thead>
+            <tbody>
+              {data.models.map((model) => (
+                <tr key={JSON.stringify([model.provider, model.model])}>
+                  <th scope="row">
+                    {model.provider} / {model.model}
+                  </th>
+                  <td>{model.count}</td>
+                  <td>{((100 * model.failed) / Math.max(1, model.count)).toFixed(1)}%</td>
+                  <td>{model.p95.toFixed(0)} ms</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </section>
+      <section className={panelClass}>
+        <h2 className="font-semibold">{translate(locale, "ops.ratelimits")}</h2>
+        <ul>
+          {data.rateLimits.map(({ route, limited }) => (
+            <li key={route}>
+              {route} · {limited.toLocaleString(locale)}
+            </li>
+          ))}
+        </ul>
+      </section>
+    </>
+  );
+}
+
+function Accounts() {
+  const locale = useLocale();
+  const [data, setData] = useState<Account[]>([]);
+  const [status, setStatus] = useState<"failed" | "saved" | "">("");
+  const [busy, setBusy] = useState(false);
+  const [action, setAction] = useState<Action>("freeze");
+  const [id, setId] = useState("");
+  const [search, setSearch] = useState("");
+  const refresh = (term: string) =>
+    ops<Account[]>("accounts?" + new URLSearchParams({ search: term })).then(setData);
+  async function perform(work: () => Promise<unknown>) {
+    setBusy(true);
+    setStatus("");
+    try {
+      await work();
+    } catch {
+      setStatus("failed");
+    } finally {
+      setBusy(false);
+    }
+  }
+  function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const form = new FormData(event.currentTarget);
+    const microcents = form.has("microcents") ? Number(form.get("microcents")) : undefined;
+    void perform(async () => {
+      await ops("actions", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          action,
+          targetId: id.trim(),
+          reason: form.get("reason"),
+          microcents,
+        }),
+      });
+      if (search) await refresh(search);
+      setStatus("saved");
+    });
+  }
+  return (
+    <>
+      <form
+        className={panelClass}
+        onSubmit={(event) => {
+          event.preventDefault();
+          void perform(() => refresh(search));
+        }}
+      >
+        <label className="grid gap-2">
+          {translate(locale, "ops.lookup")}
+          <Input
+            value={search}
+            onChange={(event) => setSearch(event.target.value)}
+            required
+            maxLength={254}
+          />
+        </label>
+        <Button className="justify-self-start" disabled={busy}>
+          {translate(locale, "ops.search")}
+        </Button>
+      </form>
+      {data.map((row) => (
+        <article key={`${row.id}:${row.workspaceId}`} className={panelClass}>
+          <h2 className="break-all font-medium">
+            {row.email} · {translate(locale, row.frozenAt ? "ops.frozen" : "ops.active")}
+          </h2>
+          <dl className="grid gap-1 text-sm">
+            <div>
+              {translate(locale, "ops.userId")} <code>{row.id}</code>
+            </div>
+            <div>
+              {translate(locale, "ops.workspaceId")} <code>{row.workspaceId}</code>
+            </div>
+            <div>
+              {translate(locale, "ops.created")} {new Date(row.createdAt).toLocaleString(locale)}
+            </div>
+            <div>
+              {translate(locale, "ops.lastActive")}{" "}
+              {row.lastActiveAt ? new Date(row.lastActiveAt).toLocaleString(locale) : "–"}
+            </div>
+            <div>
+              {translate(locale, "ops.plan")} {row.plan ?? "–"} ·{" "}
+              {translate(locale, "billing.runs")} {row.online}
+            </div>
+            <div>
+              {translate(locale, "ops.balance")}{" "}
+              {(row.credits / 100_000_000).toLocaleString(locale)} ·{" "}
+              {translate(locale, "ops.model.failed")}{" "}
+              {((100 * row.failed) / Math.max(1, row.completed)).toFixed(1)}%
+            </div>
+          </dl>
+          <div className="flex gap-2">
+            <Button
+              type="button"
+              variant="secondary"
+              onClick={() => {
+                setId(row.id);
+                setAction(row.frozenAt ? "unfreeze" : "freeze");
+              }}
+            >
+              {translate(locale, row.frozenAt ? "ops.unfreeze" : "ops.freeze")}
+            </Button>
+            <Button
+              type="button"
+              variant="secondary"
+              onClick={() => {
+                setId(row.workspaceId);
+                setAction("grant_credits");
+              }}
+            >
+              {translate(locale, "ops.grant_credits")}
+            </Button>
+          </div>
+        </article>
+      ))}
+      <form className={panelClass} onSubmit={submit}>
+        <label className="grid gap-1">
+          {translate(locale, "ops.action")}
+          <select
+            value={action}
+            onChange={(event) => setAction(event.target.value as Action)}
+            className="rounded-control border border-line bg-panel p-2"
+          >
+            {actions.map((item) => (
+              <option value={item} key={item}>
+                {translate(locale, `ops.${item}`)}
+              </option>
+            ))}
+          </select>
+        </label>
+        <label className="grid gap-1">
+          {translate(locale, "ops.target")}{" "}
+          <Input value={id} onChange={(event) => setId(event.target.value)} required />
+        </label>
+        {(action === "grant_credits" || action === "debit_credits") && (
+          <label className="grid gap-1">
+            {translate(locale, "ops.amount")}{" "}
+            <Input name="microcents" type="number" min={1} step={1} required />
+          </label>
+        )}
+        <label className="grid gap-1">
+          {translate(locale, "ops.reason")}
+          <textarea
+            name="reason"
+            required
+            maxLength={500}
+            className="min-h-20 rounded-control border border-line bg-panel p-2"
+          />
+        </label>
+        <Button className="justify-self-start" disabled={busy}>
+          {translate(locale, "ops.submit")}
+        </Button>
+      </form>
+      {status && (
+        <Notice>{translate(locale, status === "saved" ? "ops.saved" : "settings.failed")}</Notice>
+      )}
+    </>
+  );
+}
+
+function AuditList() {
+  const locale = useLocale();
+  const [entries, setEntries] = useState<Audit[]>([]);
+  const [failed, setFailed] = useState(false);
+  useEffect(() => {
+    const abort = new AbortController();
+    void ops<Audit[]>("audit", { signal: abort.signal })
+      .then(setEntries)
+      .catch(() => {
+        if (!abort.signal.aborted) setFailed(true);
+      });
+    return () => abort.abort();
+  }, []);
+  return (
+    <section className={panelClass}>
+      <form
+        className="flex flex-wrap items-end gap-3"
+        onSubmit={(event) => {
+          event.preventDefault();
+          const query = new URLSearchParams();
+          for (const [key, value] of new FormData(event.currentTarget)) {
+            if (typeof value !== "string" || !value.trim()) continue;
+            query.set(
+              key,
+              key === "from" || key === "to" ? new Date(value).toISOString() : value.trim(),
+            );
+          }
+          setFailed(false);
+          void ops<Audit[]>("audit?" + query)
+            .then(setEntries)
+            .catch(() => setFailed(true));
+        }}
+      >
+        <label className="grid gap-1">
+          {translate(locale, "ops.actor")} <Input name="actor" />
+        </label>
+        <label className="grid gap-1">
+          {translate(locale, "ops.target")} <Input name="target" />
+        </label>
+        <label className="grid gap-1">
+          {translate(locale, "ops.from")} <Input name="from" type="datetime-local" />
+        </label>
+        <label className="grid gap-1">
+          {translate(locale, "ops.to")} <Input name="to" type="datetime-local" />
+        </label>
+        <Button>{translate(locale, "ops.search")}</Button>
+      </form>
+      {failed && <Notice>{translate(locale, "settings.failed")}</Notice>}
+      <ul className="divide-y divide-line">
+        {entries.map((entry) => (
+          <li className="grid gap-1 py-3 text-sm" key={entry.id}>
+            <span>
+              {new Date(entry.createdAt).toLocaleString(locale)} · {entry.actorEmail}
+            </span>
+            <span>
+              {translate(locale, `ops.${entry.action as Action}`)} · <code>{entry.targetId}</code>
+            </span>
+            <span className="whitespace-pre-wrap break-words">{entry.reason}</span>
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
+}

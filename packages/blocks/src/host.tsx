@@ -3,6 +3,8 @@ import { createContext, useContext, type ReactNode } from "react";
 export type LocalRepositoryCandidate = { id: string; label: string; ready: boolean };
 
 export interface HostCapabilities {
+  nativeDiagnostics?: (enabled: boolean) => Promise<{ line: number; column: number } | null>;
+  diagnosticVersion?: () => string | Promise<string>;
   sidebarTopInset?: number;
   account?: { name?: string; email?: string };
   copyText?: (text: string) => void | Promise<void>;

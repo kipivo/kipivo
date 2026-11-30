@@ -34,6 +34,9 @@
 - **Schema（`db:generate`）**：
   - 新增 `ops_audit_logs`：`id, actor_user_id, actor_email, action, target_kind, target_id, reason, metadata (jsonb), created_at`；
   - `user` 表新增 `frozen_at: timestamptz?`（冻结时立即吊销全部会话与在线 Runner 连接，后续 RPC/WS 请求一律返回 `403`）。
+  - `runners.registered_by_user_id` 可空，外键指向 `user.id`，删除账号时置空。新注册的本机 Runner 一律记录注册人。
+  - 冻结时吊销个人空间内全部 Runner、跨空间该账号登记的本机 Runner，以及该账号为 `owner` 或 `maintainer` 的团队空间内归属未知的历史本机 Runner（`kind = 'local'` 且 `registered_by_user_id IS NULL`）。已吊销设备同时断开，受影响的 `runnerIds` 记录在审计元数据。
+  - 账号仅为 `member` 的团队空间不连带隔离历史本机 Runner。团队共享 Sandbox 不因此销毁。解冻后已吊销的 Runner Token 不自动恢复，由未冻结的 `owner` 或 `maintainer` 重新登记。
 - **账号与 Workspace 治理（`/ops/accounts`）**：
   - 按邮箱 / User ID / Workspace ID 检索（仅返回基础元数据：状态、套餐、Credits 余额、在线 Runner 数、近期 Run 失败率、注册与最后活跃时间）；
   - 受控写动作（均必填原因并落 `ops_audit_logs`）：冻结/解冻账号、限额人工发放/扣回 Credits（带单次与月度硬上限保护）、强制终止失控 Run 或暂停高频报错 Routine。

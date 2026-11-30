@@ -86,6 +86,9 @@ export const runners = pgTable(
       .notNull()
       .references(() => workspaces.id),
     name: text("name").notNull(),
+    registeredByUserId: uuid("registered_by_user_id").references(() => user.id, {
+      onDelete: "set null",
+    }),
     kind: runnerKind("kind").notNull().default("local"),
     capabilities: jsonb("capabilities").$type<z.infer<typeof capabilities>>(),
     lastSeenAt: time("last_seen_at"),
@@ -93,7 +96,10 @@ export const runners = pgTable(
     away: boolean("away").notNull().default(false),
     disconnectedAt: time("disconnected_at"),
   },
-  (table) => [index("runners_workspace_idx").on(table.workspaceId)],
+  (table) => [
+    index("runners_workspace_idx").on(table.workspaceId),
+    index("runners_registrant_idx").on(table.registeredByUserId),
+  ],
 );
 export const runnerTokens = pgTable("runner_tokens", {
   id: id(),
@@ -104,6 +110,7 @@ export const runnerTokens = pgTable("runner_tokens", {
   tokenHash: text("token_hash").notNull().unique(),
   tokenPrefix: text("token_prefix").notNull(),
   revokedAt: time("revoked_at"),
+  frozenAt: time("frozen_at"),
 });
 export const projects = pgTable(
   "projects",

@@ -3,6 +3,7 @@ import type { Db, Tx } from "../db";
 import { modelPricing } from "../db/schema";
 
 export type TokenUsage = {
+  failed?: boolean;
   input: number;
   output: number;
   cacheRead?: number;

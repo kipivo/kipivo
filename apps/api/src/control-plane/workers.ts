@@ -1,3 +1,4 @@
+import { startUsageMaintenance } from "../telemetry/maintenance";
 import { log } from "../observability";
 import type { Realtime } from "../realtime";
 import { startRoutineScheduler } from "../routines/routine-scheduler";
@@ -16,6 +17,13 @@ export function startBackgroundWorkers(
     database: databaseName,
     intervalMs: options.routineIntervalMs,
   });
+  const stopUsage = startUsageMaintenance(
+    options.db,
+    realtime,
+    databaseName,
+    services.telemetry,
+    services.thresholdPush,
+  );
   flushChannels();
   cloud?.wake();
   let computerWork: Promise<void> | undefined;
@@ -39,6 +47,7 @@ export function startBackgroundWorkers(
     if (computerTimer) clearInterval(computerTimer);
     await computerWork;
     await stopRoutines();
+    await stopUsage();
     await cloud?.close();
     await closeAnalysis();
   };

@@ -29,7 +29,7 @@ export async function createControlPlane(options: ServerOptions) {
   const origin = new URL(options.auth.baseUrl).origin;
   mountMiddleware(app, options);
   mountRoutes(app, options, services, realtime, origin);
-  const server = serveHttp(app, options, gateway);
+  const server = serveHttp(app, options, gateway, services.telemetry);
   const stopBackgroundWorkers = startBackgroundWorkers(options, services, realtime, database.name);
 
   return {

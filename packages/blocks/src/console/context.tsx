@@ -1,3 +1,4 @@
+import { DiagnosticsController } from "./diagnostics";
 import type { ClientOptions } from "@kipivo/client";
 import { useKipivoClient, type KipivoClient } from "@kipivo/client/react";
 import { ToastProvider, TooltipProvider } from "@kipivo/ui";
@@ -89,6 +90,7 @@ function ConsoleClientProvider({
   return (
     <ConsoleContext.Provider value={{ client, onForeground: host.onForeground, navigation }}>
       <ToastProvider label={t("toast.label")} closeLabel={t("toast.close")}>
+        <DiagnosticsController client={client} />
         {children}
       </ToastProvider>
     </ConsoleContext.Provider>

@@ -1,3 +1,4 @@
+import { usageReport, usageRequest } from "./usage";
 import { billingOverview, billingOffer } from "./billing";
 import {
   invitationToken,
@@ -277,6 +278,7 @@ export const contract = {
       )
       .output(empty),
   },
+  usage: { summary: oc.input(usageRequest).output(usageReport) },
   billing: {
     overview: oc.input(z.strictObject({ workspaceId: id })).output(billingOverview),
     checkout: oc

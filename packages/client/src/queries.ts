@@ -271,6 +271,8 @@ export function createKipivoClient(options: ClientOptions, queryClient: QueryCli
     files: transport.files,
     voice: transport.voice,
     exportWorkspace: transport.exportWorkspace,
+    exportUsage: transport.exportUsage,
+    diagnostics: transport.diagnostics,
     queries: queries(rpc, queryClient),
     connect,
   };

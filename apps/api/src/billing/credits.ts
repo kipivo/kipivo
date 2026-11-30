@@ -238,3 +238,9 @@ export async function refundTopUp(tx: Tx, source: string, currency: string, refu
   });
   return true;
 }
+
+export async function debitCredits(tx: Tx, workspaceId: string, amount: number, now = new Date()) {
+  const id = Bun.randomUUIDv7();
+  await reserveCredits(tx, workspaceId, id, amount, now, now);
+  await finishCredits(tx, workspaceId, id, amount, now);
+}

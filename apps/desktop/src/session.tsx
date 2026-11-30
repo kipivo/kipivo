@@ -132,6 +132,9 @@ function useSessionState() {
         auth: { kind: "bearer", getToken: () => session.token },
       },
       capabilities: {
+        diagnosticVersion: async () => (await import("@tauri-apps/api/app")).getVersion(),
+        nativeDiagnostics: async (enabled) =>
+          (await import("@tauri-apps/api/core")).invoke("desktop_diagnostics", { enabled }),
         sidebarTopInset: titlebarHeight,
         account: session.account,
         openExternal: async (url) => {

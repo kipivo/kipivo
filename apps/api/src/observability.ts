@@ -1,16 +1,29 @@
+import { createLogger, initLogger } from "evlog";
 import { AsyncLocalStorage } from "node:async_hooks";
 
 export type LogRecord = Record<string, string | number | null>;
 export type LogSink = (record: LogRecord) => void;
 type Scope = {
   request_id: string;
+  trace_id: string;
+  route: string;
+  error_code: string | null;
   workspace_id: string | null;
   run_id: string | null;
   sink: LogSink;
 };
 
 const request = new AsyncLocalStorage<Scope>();
-const jsonSink: LogSink = (record) => console.log(JSON.stringify(record));
+initLogger({ pretty: false, redact: true, env: { service: "kipivo-api" } });
+const jsonSink: LogSink = (record) => {
+  const logger = createLogger(record);
+  logger.setLevel(record.level === "error" ? "error" : record.level === "warn" ? "warn" : "info");
+  logger.emit();
+};
+
+export function writeLog(record: LogRecord) {
+  jsonSink(record);
+}
 
 export function log(level: "info" | "warn" | "error", event: string, fields: LogRecord = {}) {
   const scope = request.getStore();
@@ -69,23 +82,45 @@ export function audit(event: string, fields: LogRecord) {
   log("info", event, { ...fields, category: "security_audit" });
 }
 
+export function logRoute(route: string, errorCode?: string) {
+  const scope = request.getStore();
+  if (!scope) return;
+  if (/^\/[\w/*:.-]{1,160}$/.test(route)) scope.route = route;
+  if (errorCode && /^[A-Z_]{1,64}$/.test(errorCode)) scope.error_code = errorCode;
+}
+
 export function observeRequest(
   sink: LogSink | undefined,
   handle: () => Promise<Response | undefined>,
+  traceParent?: string | null,
 ) {
   const requestId = Bun.randomUUIDv7();
-  const scope = { request_id: requestId, workspace_id: null, run_id: null, sink: sink ?? jsonSink };
+  const parsed = /^00-([a-f\d]{32})-[a-f\d]{16}-[a-f\d]{2}$/.exec(traceParent ?? "")?.[1];
+  const trace = parsed && /[^0]/.test(parsed) ? parsed : requestId.replaceAll("-", "");
+  const scope: Scope = {
+    request_id: requestId,
+    trace_id: trace,
+    route: "(unmatched)",
+    error_code: null,
+    workspace_id: null,
+    run_id: null,
+    sink: sink ?? jsonSink,
+  };
   const start = performance.now();
   return request.run(scope, async () => {
     const response = await handle();
     const status = response?.status ?? 101;
     log(status >= 500 ? "error" : "info", "http_request", {
       status,
+      route: scope.route,
+      trace_id: scope.trace_id,
+      error_code: scope.error_code ?? (status >= 400 ? `HTTP_${status}` : null),
       duration_ms: Math.round(performance.now() - start),
     });
     if (!response) return;
     const headers = new Headers(response.headers);
     headers.set("X-Request-Id", requestId);
+    headers.set("X-Trace-Id", trace);
     return new Response(response.body, { status, statusText: response.statusText, headers });
   });
 }

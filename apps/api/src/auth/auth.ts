@@ -1,3 +1,4 @@
+import { bindAuthDatabase, isFrozen } from "./frozen";
 import type { RateLimiter } from "../control-plane/rate-limit";
 import type { EmailAdapter } from "./email";
 import { limitSessions, revokeOtherSessions } from "./sessions";
@@ -117,7 +118,7 @@ export function createAuth(
       });
       const registration = await db.transaction(async (tx) => {
         const workspace = await personalWorkspace(tx, user.id);
-        const result = await registerRunner(tx, workspace.id, redemptionContext);
+        const result = await registerRunner(tx, workspace.id, redemptionContext, user.id);
         return { ...result, workspaceId: workspace.id };
       });
       audit("runner_registered", {
@@ -157,7 +158,7 @@ export function createAuth(
     },
   );
   const oauth = mcpOAuth(db, options.baseUrl);
-  return betterAuth({
+  const auth = betterAuth({
     logger: {
       level: "warn",
       log: (level) => log(level === "error" ? "error" : "warn", "auth_internal_event"),
@@ -221,6 +222,9 @@ export function createAuth(
     databaseHooks: {
       session: {
         create: {
+          before: async (session) => {
+            if (await isFrozen(db, session.userId)) throw new APIError("FORBIDDEN");
+          },
           after: async (session) => {
             await limitSessions(db, session.userId, options.maxSessions ?? 10);
             audit("login_succeeded", { user_id: session.userId });
@@ -326,6 +330,8 @@ export function createAuth(
       },
     ],
   });
+  bindAuthDatabase(auth, db);
+  return auth;
 }
 
 export type Auth = ReturnType<typeof createAuth>;

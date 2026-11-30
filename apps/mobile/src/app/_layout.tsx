@@ -1,3 +1,4 @@
+import { MobileDiagnostics } from "../diagnostics";
 import { LocaleProvider, localeForLanguageTag } from "@kipivo/i18n";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { getLocales } from "expo-localization";
@@ -83,6 +84,7 @@ function SignedIn({ account }: { account: MobileAccount }) {
     <QueryClientProvider client={cache}>
       <Session account={account}>
         <OnboardingProvider>
+          <MobileDiagnostics />
           <Routes signedIn />
         </OnboardingProvider>
       </Session>

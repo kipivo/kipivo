@@ -88,7 +88,7 @@ export function inventoryRoutes({ impl, protectedApi }: Implementers, services: 
       register: protectedApi.runners.register.handler(async ({ context, input }) => {
         const registration = await db.transaction(async (tx) => {
           await requireWorkspaceAccess(tx, context.userId, input.workspaceId, "maintainer", true);
-          return registerRunner(tx, input.workspaceId, input.name);
+          return registerRunner(tx, input.workspaceId, input.name, context.userId);
         });
         audit("runner_registered", {
           user_id: context.userId,

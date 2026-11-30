@@ -1,3 +1,4 @@
+import { isFrozen } from "../auth/frozen";
 import { id } from "@kipivo/protocol";
 import { oauthProviderAuthServerMetadata } from "@better-auth/oauth-provider";
 import { WebStandardStreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/webStandardStreamableHttp.js";
@@ -70,6 +71,7 @@ export function mountMcp(
         "WWW-Authenticate": `${challenge}, error="invalid_token"`,
       });
     try {
+      if (await isFrozen(services.db, identity.userId)) throw new Error("Account is frozen");
       await requireWorkspaceAccess(services.db, identity.userId, identity.workspaceId);
     } catch {
       return c.json({ error: "forbidden" }, 403, noStore);

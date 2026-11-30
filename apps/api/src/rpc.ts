@@ -1,3 +1,4 @@
+import { summarizeWorkspaceUsage } from "./usage/summary";
 import type { StripeBilling } from "./billing/stripe";
 import { productivityRoutes } from "./rpc/productivity";
 import { ORPCError } from "@orpc/server";
@@ -87,6 +88,17 @@ export function createRpcHandler(
       }),
       discover: protectedApi.mcp.discover.handler(({ context, input }) =>
         mcp.discover(context.userId, input.serverId),
+      ),
+    },
+    usage: {
+      summary: protectedApi.usage.summary.handler(({ context, input }) =>
+        summarizeWorkspaceUsage(
+          db,
+          context.userId,
+          input.workspaceId,
+          input.period ?? "month",
+          input.dimension ?? "bot",
+        ),
       ),
     },
     billing: {

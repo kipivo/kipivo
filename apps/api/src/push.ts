@@ -17,7 +17,7 @@ import {
 import { and, eq } from "drizzle-orm";
 import { z } from "zod";
 import type { Db } from "./db";
-import { approvals, projects, pushTokens, tasks, workspaces } from "./db/schema";
+import { approvals, notifications, projects, pushTokens, tasks, workspaces } from "./db/schema";
 import type { RoutineReportNotice } from "./routines/routine-report";
 
 const endpoint = "https://exp.host/--/api/v2/push/send";
@@ -397,5 +397,44 @@ export function createBudgetPush(db: Db, options: PushOptions = {}) {
     } catch {
       failure("device_lookup_error");
     }
+  };
+}
+
+export function createThresholdPush(db: Db, options: PushOptions = {}) {
+  const send = createExpoPush(db, options);
+  return async (notice: {
+    userId: string;
+    workspaceId: string;
+    threshold: 80 | 100;
+    eventKey: string;
+  }) => {
+    const { userId, workspaceId, threshold, eventKey } = notice;
+    const message = threshold === 80 ? "usage.warning" : "usage.limit";
+    const [inserted] = await db
+      .insert(notifications)
+      .values({
+        userId,
+        workspaceId,
+        eventKey,
+        kind: "budget_alert",
+        title: translate("en", message),
+        body: "",
+        targetPath: consoleBase(workspaceId) + "/settings",
+      })
+      .onConflictDoNothing()
+      .returning({ id: notifications.id });
+    if (!inserted) return;
+    await options.changed?.(workspaceId);
+    if (isQuiet(await getQuiet(db, userId), options.now?.())) return;
+    const devices = await db
+      .select(deviceFields)
+      .from(pushTokens)
+      .where(eq(pushTokens.userId, userId));
+    await send(
+      devices,
+      (locale) => translate(locale ?? "en", message),
+      { type: "usage_budget", workspaceId },
+      (code) => options.warn?.({ event: "expo_budget_push_failed", botId: workspaceId, code }),
+    );
   };
 }

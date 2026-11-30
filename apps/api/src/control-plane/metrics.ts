@@ -15,7 +15,16 @@ export function createMetrics(token?: string) {
   let pushFailures = 0;
   const requests = new Map<string, Map<number, RequestStats>>();
   const expected = token ? digest(`Bearer ${token}`) : undefined;
+  const limits = new Map<string, { hour: number; count: number }>();
   return {
+    rateLimitHotspots() {
+      const hour = Math.floor(Date.now() / 3_600_000);
+      return [...limits]
+        .filter(([, value]) => value.hour === hour)
+        .map(([route, value]) => ({ route, limited: value.count }))
+        .sort((a, b) => b.limited - a.limited)
+        .slice(0, 20);
+    },
     pushFailure() {
       if (expected) pushFailures++;
     },
@@ -26,27 +35,32 @@ export function createMetrics(token?: string) {
       };
     },
     mount(app: Hono, db: Db, gateway: RunnerGateway) {
-      if (expected)
-        app.use("*", async (context, next) => {
-          const start = performance.now();
-          await next();
-          // Use registered Hono route templates. Unmatched paths are a single bucket.
-          const path = routePath(context, -1);
-          const route = !path || path === "*" || context.res.status === 404 ? "(unmatched)" : path;
-          const statuses = requests.get(route) ?? new Map<number, RequestStats>();
-          requests.set(route, statuses);
-          const entry = statuses.get(context.res.status) ?? {
-            count: 0,
-            duration: 0,
-            distribution: buckets.map(() => 0),
-          };
-          statuses.set(context.res.status, entry);
-          const elapsed = (performance.now() - start) / 1000;
-          entry.count++;
-          entry.duration += elapsed;
-          for (const [index, limit] of buckets.entries())
-            if (elapsed <= limit) entry.distribution[index]!++;
-        });
+      app.use("*", async (context, next) => {
+        const start = performance.now();
+        await next();
+        // Use registered Hono route templates. Unmatched paths are a single bucket.
+        const path = routePath(context, -1);
+        const route = !path || path === "*" || context.res.status === 404 ? "(unmatched)" : path;
+        if (context.res.status === 429) {
+          const hour = Math.floor(Date.now() / 3_600_000);
+          const prior = limits.get(route);
+          limits.set(route, { hour, count: prior?.hour === hour ? prior.count + 1 : 1 });
+        }
+        if (!expected) return;
+        const statuses = requests.get(route) ?? new Map<number, RequestStats>();
+        requests.set(route, statuses);
+        const entry = statuses.get(context.res.status) ?? {
+          count: 0,
+          duration: 0,
+          distribution: buckets.map(() => 0),
+        };
+        statuses.set(context.res.status, entry);
+        const elapsed = (performance.now() - start) / 1000;
+        entry.count++;
+        entry.duration += elapsed;
+        for (const [index, limit] of buckets.entries())
+          if (elapsed <= limit) entry.distribution[index]!++;
+      });
       app.get("/metrics", async (context) => {
         context.header("Cache-Control", "no-store");
         if (!expected) return context.notFound();

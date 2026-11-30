@@ -1,10 +1,13 @@
+import { assertAccountActive, rejectFrozenCredential } from "../auth/frozen";
 import { contract } from "@kipivo/protocol";
 import { implement, ORPCError } from "@orpc/server";
 import type { Auth } from "../auth/auth";
 
 export async function authenticateSession(auth: Auth, headers: Headers) {
+  await rejectFrozenCredential(auth, headers);
   const session = await auth.api.getSession({ headers });
   if (!session) throw new ORPCError("UNAUTHORIZED");
+  await assertAccountActive(auth, session.user.id);
   return session;
 }
 

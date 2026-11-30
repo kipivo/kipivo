@@ -75,6 +75,7 @@ export const limitedAuthPaths = new Set([
 // oRPC uses POST for reads too. Keep polling outside the write quota.
 export const rpcReads = new Set([
   "billing/overview",
+  "usage/summary",
   "account/security",
   "account/listSessions",
   "workspaces/list",

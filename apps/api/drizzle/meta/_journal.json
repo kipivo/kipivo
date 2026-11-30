@@ -239,6 +239,20 @@
       "when": 1796041160945,
       "tag": "0033_hosted-billing",
       "breakpoints": true
+    },
+    {
+      "idx": 34,
+      "version": "7",
+      "when": 1796043496950,
+      "tag": "0034_ops-observability",
+      "breakpoints": true
+    },
+    {
+      "idx": 35,
+      "version": "7",
+      "when": 1796043757975,
+      "tag": "0035_slo-alert-cooldown",
+      "breakpoints": true
     }
   ]
 }

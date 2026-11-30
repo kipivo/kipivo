@@ -350,7 +350,7 @@ function startTurn(
         if ((stopReason === "error" || stopReason === "aborted") && !hasReportedUsage(usage)) {
           await releaseReservation(current);
         } else {
-          await current.settle(usage);
+          await current.settle(stopReason === "error" ? { ...usage, failed: true } : usage);
         }
       }
       if (event.type === "turn_end" && event.message.role === "assistant") {

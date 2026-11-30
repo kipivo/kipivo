@@ -1,3 +1,4 @@
+import { MobileDiagnosticsSetting } from "../diagnostics";
 import { keys, useRunners } from "@kipivo/client/react";
 import { useLocale } from "@kipivo/i18n";
 import { mobileRuleCount, settingsToday, consoleOnline } from "@kipivo/i18n/messages";
@@ -122,6 +123,10 @@ export function MeScreen() {
               ))}
         </GroupedCard>
       )}
+
+      <GroupedCard>
+        <MobileDiagnosticsSetting />
+      </GroupedCard>
 
       <GroupedCard title={t("mobile.botDevices")}>
         <GroupedRow

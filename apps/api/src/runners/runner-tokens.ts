@@ -1,14 +1,21 @@
 import { ORPCError } from "@orpc/server";
-import { and, eq, isNull } from "drizzle-orm";
+import { eq } from "drizzle-orm";
+import { isFrozen } from "../auth/frozen";
 import type { Db, Tx } from "../db";
 import { runnerTokens, runners } from "../db/schema";
 
 const hash = (token: string) => new Bun.CryptoHasher("sha256").update(token).digest("hex");
 
-export async function registerRunner(tx: Tx, workspaceId: string, name: string) {
+export async function registerRunner(
+  tx: Tx,
+  workspaceId: string,
+  name: string,
+  registeredByUserId: string,
+) {
+  if (await isFrozen(tx, registeredByUserId, true)) throw new ORPCError("FORBIDDEN");
   const [runner] = await tx
     .insert(runners)
-    .values({ workspaceId, name })
+    .values({ workspaceId, name, registeredByUserId })
     .returning({ id: runners.id });
   if (!runner) throw new Error("Runner registration did not return an ID");
   const runnerToken = `kr_${Buffer.from(crypto.getRandomValues(new Uint8Array(32))).toString("base64url")}`;
@@ -23,10 +30,18 @@ export async function authenticateRunner(db: Db | Tx, headers: Headers) {
   const token = /^Bearer (kr_[\w-]{43})$/i.exec(headers.get("authorization") ?? "")?.[1];
   if (!token) throw new ORPCError("UNAUTHORIZED");
   const [row] = await db
-    .select({ id: runners.id, workspaceId: runners.workspaceId, kind: runners.kind })
+    .select({
+      id: runners.id,
+      workspaceId: runners.workspaceId,
+      kind: runners.kind,
+      revokedAt: runnerTokens.revokedAt,
+      frozenAt: runnerTokens.frozenAt,
+    })
     .from(runnerTokens)
     .innerJoin(runners, eq(runners.id, runnerTokens.runnerId))
-    .where(and(eq(runnerTokens.tokenHash, hash(token)), isNull(runnerTokens.revokedAt)));
-  if (!row) throw new ORPCError("UNAUTHORIZED");
-  return row;
+    .where(eq(runnerTokens.tokenHash, hash(token)));
+  if (row?.frozenAt) throw new ORPCError("FORBIDDEN");
+  if (!row || row.revokedAt) throw new ORPCError("UNAUTHORIZED");
+  const { id, workspaceId, kind } = row;
+  return { id, workspaceId, kind };
 }

@@ -14,7 +14,7 @@ import {
 import type { BotLimitCode } from "@kipivo/protocol";
 import { and, asc, eq, gte, isNull, lt, sql } from "drizzle-orm";
 import type { Db, Tx } from "../db";
-import { usageLedger, user, workspaces } from "../db/schema";
+import { modelOperations, usageLedger, user, workspaces } from "../db/schema";
 import { spendingSettings } from "../settings/account";
 import { BotRuntimeError } from "./runtime";
 
@@ -147,9 +147,16 @@ export function spendingMeter(db: Db, actor: Actor, source: "byok" | "hosted" = 
         estimatedMicrocents: reserved,
         createdAt: now,
       });
-      return { id, price, reserved };
+      return { id, price, reserved, startedAt: performance.now() };
     });
     const pending = and(eq(usageLedger.id, reservation.id), isNull(usageLedger.settledAt));
+    const record = (tx: Tx, outcome: "success" | "failed") =>
+      tx.insert(modelOperations).values({
+        provider: model.provider,
+        model: model.model,
+        durationMs: Math.round(performance.now() - reservation.startedAt),
+        outcome,
+      });
     return {
       async settle(usage) {
         const valid = hasReportedUsage(usage);
@@ -179,6 +186,7 @@ export function spendingMeter(db: Db, actor: Actor, source: "byok" | "hosted" = 
             })
             .where(pending)
             .returning({ id: usageLedger.id });
+          if (row) await record(tx, usage.failed ? "failed" : "success");
           if (row && reservation.price)
             await finishCredits(tx, actor.workspaceId, row.id, charge, now);
         });
@@ -190,6 +198,7 @@ export function spendingMeter(db: Db, actor: Actor, source: "byok" | "hosted" = 
             .delete(usageLedger)
             .where(pending)
             .returning({ id: usageLedger.id });
+          if (row) await record(tx, "failed");
           if (row && reservation.price) await finishCredits(tx, actor.workspaceId, row.id, 0);
         });
       },

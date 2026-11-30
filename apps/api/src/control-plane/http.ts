@@ -1,3 +1,8 @@
+import { clientDiagnostic } from "../telemetry/transport";
+import { mountOps } from "../ops/routes";
+import { usageCsv } from "../usage/summary";
+import { usagePeriod, id } from "@kipivo/protocol";
+import { isFrozen, rejectFrozenCredential } from "../auth/frozen";
 import { mountWorkspaceExports } from "../productivity/workspace-export";
 import { maxFileBytes, maxVoiceBytes } from "@kipivo/protocol";
 import { mountTranscription } from "../agent/transcription";
@@ -12,7 +17,7 @@ import { mountNativeAuth } from "../auth/desktop-auth";
 import { mountDevicePage } from "../auth/device-page";
 import { mountMcp } from "../mcp-server/routes";
 import { dependenciesReady } from "../health";
-import { log, logScope, observeRequest, safeError } from "../observability";
+import { log, logScope, logRoute, observeRequest, safeError, writeLog } from "../observability";
 import type { Realtime } from "../realtime";
 import { authenticateSession, authenticateUser } from "../rpc";
 import type { RunnerGateway } from "../runners/runner-gateway";
@@ -27,11 +32,14 @@ import type { ControlPlaneServices } from "./services";
 
 export function mountMiddleware(app: Hono, options: ServerOptions) {
   app.onError((error, c) => {
-    if (error instanceof ORPCError)
+    if (error instanceof ORPCError) {
+      logRoute(routePath(c, -1), error.code);
       return c.json(
         { error: error.code },
         error.status as 400 | 401 | 403 | 404 | 409 | 410 | 413 | 415 | 502 | 503,
       );
+    }
+    logRoute(routePath(c, -1), "INTERNAL_SERVER_ERROR");
     log("error", "request_failed", {
       method: c.req.method,
       path: routePath(c, -1),
@@ -40,6 +48,10 @@ export function mountMiddleware(app: Hono, options: ServerOptions) {
     return c.json({ error: "INTERNAL_SERVER_ERROR" }, 500);
   });
   const defaultBodyLimit = bodyLimit({ maxSize: 1024 * 1024 });
+  app.use("*", async (c, next) => {
+    await next();
+    logRoute(routePath(c, -1));
+  });
   app.use("*", (c, next) =>
     c.req.method === "POST" &&
     (c.req.path === "/api/transcribe" ||
@@ -61,11 +73,11 @@ function mountDesktopCors(app: Hono, origin: string) {
   const desktopCors = cors({
     origin: (requestOrigin) => (desktopOrigins.has(requestOrigin) ? requestOrigin : undefined),
     allowMethods: ["GET", "POST", "OPTIONS"],
-    allowHeaders: ["Authorization", "Content-Type", "X-Kipivo-Filename"],
+    allowHeaders: ["Authorization", "Content-Type", "X-Kipivo-Filename", "traceparent"],
     exposeHeaders: ["Content-Disposition", "X-Kipivo-SHA256"],
     maxAge: 600,
   });
-  for (const path of ["/rpc/*", "/sse", "/api/files/*", "/api/workspaces/*"]) {
+  for (const path of ["/rpc/*", "/sse", "/api/files/*", "/api/workspaces/*", "/api/diagnostics"]) {
     app.use(path, async (c, next) => {
       const requestOrigin = c.req.header("origin");
       if (!requestOrigin || requestOrigin === origin) return next();
@@ -88,6 +100,28 @@ export function mountRoutes(
   const { auth, channels, computers, rpc, takeover, limiter, webhooks, metrics, gateway } =
     services;
   metrics.mount(app, db, gateway);
+  app.get("/api/diagnostics", async (c) => {
+    await authenticateUser(auth, c.req.raw.headers);
+    return c.json({ enabled: services.telemetry.enabled }, 200, { "Cache-Control": "no-store" });
+  });
+  app.post("/api/diagnostics", async (c) => {
+    if (!services.telemetry.enabled) return c.notFound();
+    const userId = await authenticateUser(auth, c.req.raw.headers);
+    const wait = await limiter.check("rpc", userId);
+    if (wait) return limitResponse(wait);
+    const value = clientDiagnostic.safeParse(await c.req.json().catch(() => null));
+    if (!value.success) throw new ORPCError("BAD_REQUEST");
+    await services.telemetry.diagnostic(value.data);
+    return c.body(null, 204);
+  });
+  mountOps(app, db, auth, realtime, gateway, origin, options.ops, metrics.rateLimitHotspots);
+  app.get("/api/workspaces/:workspaceId/usage.csv", async (c) => {
+    const userId = await authenticateUser(auth, c.req.raw.headers);
+    const workspaceId = id.safeParse(c.req.param("workspaceId"));
+    const period = usagePeriod.safeParse(c.req.query("period") ?? "month");
+    if (!workspaceId.success || !period.success) throw new ORPCError("BAD_REQUEST");
+    return usageCsv(db, userId, workspaceId.data, period.data);
+  });
   app.post("/api/stripe/webhook", (c) => services.billing?.receive(c.req.raw) ?? c.notFound());
   const readiness = (checkSchema: boolean) =>
     dependenciesReady(
@@ -107,6 +141,8 @@ export function mountRoutes(
           await db.execute(sql`SELECT project_id FROM project_path_rules LIMIT 0`);
           await db.execute(sql`SELECT changed_files FROM runs LIMIT 0`);
           await db.execute(sql`SELECT enabled FROM billing_configuration LIMIT 0`);
+          await db.execute(sql`SELECT registered_by_user_id FROM runners LIMIT 0`);
+          await db.execute(sql`SELECT id FROM ops_audit_logs LIMIT 0`);
         } else await db.execute(sql`SELECT 1`);
       },
       async () => {
@@ -141,6 +177,7 @@ export function mountRoutes(
       const retry = await limiter.check("auth", c.req.header("x-kipivo-client-ip") ?? "unknown");
       if (retry) return limitResponse(retry);
     }
+    await rejectFrozenCredential(auth, c.req.raw.headers);
     return handleAuthRequest(auth, c.req.raw);
   });
   mountMcp(app, auth, services.botServices, origin, limiter);
@@ -208,13 +245,18 @@ export function mountRoutes(
       realtime,
       topics,
       c.req.raw.signal,
-      (topic) => authorizeTopic(db, userId, topic),
+      async (topic) => !(await isFrozen(db, userId)) && (await authorizeTopic(db, userId, topic)),
       metrics.openSse(),
     );
   });
 }
 
-export function serveHttp(app: Hono, options: ServerOptions, gateway: RunnerGateway) {
+export function serveHttp(
+  app: Hono,
+  options: ServerOptions,
+  gateway: RunnerGateway,
+  telemetry: ControlPlaneServices["telemetry"],
+) {
   const { db } = options;
   return Bun.serve({
     hostname: options.hostname ?? "127.0.0.1",
@@ -224,51 +266,67 @@ export function serveHttp(app: Hono, options: ServerOptions, gateway: RunnerGate
       : maxVoiceBytes,
     websocket: gateway.websocket,
     fetch(request, server) {
-      return observeRequest(options.log, async () => {
-        const path = new URL(request.url).pathname;
-        const response = await (async () => {
-          if (path === "/ws/runner") {
-            try {
-              const runner = await authenticateRunner(db, request.headers);
-              logScope(runner.workspaceId);
-              if (server.upgrade(request, { data: gateway.data(runner.id) })) return;
-              return new Response("WebSocket upgrade required", { status: 426 });
-            } catch (error) {
-              if (error instanceof ORPCError) return new Response("Unauthorized", { status: 401 });
-              log("error", "runner_authentication_failed");
-              return new Response("Internal server error", { status: 500 });
+      return observeRequest(
+        (record) => {
+          (options.log ?? writeLog)(record);
+          telemetry.record(record);
+        },
+        async () => {
+          const path = new URL(request.url).pathname;
+          const response = await (async () => {
+            if (path === "/ws/runner") {
+              logRoute("/ws/runner");
+              try {
+                const runner = await authenticateRunner(db, request.headers);
+                logScope(runner.workspaceId);
+                if (server.upgrade(request, { data: gateway.data(runner.id) })) return;
+                return new Response("WebSocket upgrade required", { status: 426 });
+              } catch (error) {
+                if (error instanceof ORPCError) {
+                  logRoute("/ws/runner", error.code);
+                  return new Response(null, { status: error.status });
+                }
+                log("error", "runner_authentication_failed");
+                return new Response("Internal server error", { status: 500 });
+              }
             }
-          }
-          if (path === "/sse" || path.endsWith("/export") || path.endsWith("/redeem"))
-            server.timeout(request, 0);
-          if (
-            path.startsWith(`${authPath}/`) ||
-            path.startsWith("/rpc/") ||
-            path.startsWith("/api/workspace-exports/")
-          ) {
-            const headers = new Headers(request.headers);
-            headers.set(
-              "x-kipivo-client-ip",
-              clientAddress(
-                request,
-                server.requestIP(request)?.address,
-                options.trustProxy ?? false,
-              ),
-            );
-            return app.fetch(new Request(request, { headers }));
-          }
-          return app.fetch(request);
-        })();
-        if (!response) return;
-        const headers = new Headers(response.headers);
-        headers.set("X-Content-Type-Options", "nosniff");
-        if (!headers.has("Referrer-Policy")) headers.set("Referrer-Policy", "no-referrer");
-        return new Response(response.body, {
-          status: response.status,
-          statusText: response.statusText,
-          headers,
-        });
-      });
+            if (
+              path === "/sse" ||
+              path.endsWith("/export") ||
+              path.endsWith("/usage.csv") ||
+              path.endsWith("/redeem")
+            )
+              server.timeout(request, 0);
+            if (
+              path.startsWith(`${authPath}/`) ||
+              path.startsWith("/rpc/") ||
+              path.startsWith("/api/workspace-exports/")
+            ) {
+              const headers = new Headers(request.headers);
+              headers.set(
+                "x-kipivo-client-ip",
+                clientAddress(
+                  request,
+                  server.requestIP(request)?.address,
+                  options.trustProxy ?? false,
+                ),
+              );
+              return app.fetch(new Request(request, { headers }));
+            }
+            return app.fetch(request);
+          })();
+          if (!response) return;
+          const headers = new Headers(response.headers);
+          headers.set("X-Content-Type-Options", "nosniff");
+          if (!headers.has("Referrer-Policy")) headers.set("Referrer-Policy", "no-referrer");
+          return new Response(response.body, {
+            status: response.status,
+            statusText: response.statusText,
+            headers,
+          });
+        },
+        request.headers.get("traceparent"),
+      );
     },
   });
 }
