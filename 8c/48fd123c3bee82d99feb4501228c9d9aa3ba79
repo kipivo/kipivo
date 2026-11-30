@@ -1,0 +1,29 @@
+plans/m16b-layout-redesign.md
+  s_ea4b29d87c91de::t_038f5b37f21ecf 1,17,27
+plans/m23-ops-console-observability.md
+  s_945930fb8141eb::t_917db92b82aeb6 1,3-6,9,12,16,18,20,22,24-25,27,29-30,34-36,39-42,44,47,49-52,54,63-65
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.6.24",
+  "base_commit_sha": "8c48fd123c3bee82d99feb4501228c9d9aa3ba79",
+  "prompts": {},
+  "sessions": {
+    "s_945930fb8141eb": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a22a5b-d23e-7e23-85b7-e3e2e30ce093",
+        "model": "gpt-6.2-sol"
+      },
+      "human_author": "heixing <heixing@xiaohongshu.com>"
+    },
+    "s_ea4b29d87c91de": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a22a69-d8e6-7601-b341-432cd034287e",
+        "model": "gpt-6.2-sol"
+      },
+      "human_author": "heixing <heixing@xiaohongshu.com>"
+    }
+  }
+}
