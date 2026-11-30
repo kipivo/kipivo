@@ -1,0 +1,23 @@
+PLAN.md
+  s_ea4b29d87c91de::t_cd784691f89b3c 14,17,21,35,43,91-97
+packages/blocks/src/console/settings.tsx
+  s_ea4b29d87c91de::t_cf288ff831462e 86,88
+tests/e2e/workspaces.spec.ts
+  s_ea4b29d87c91de::t_c3eea4fd6e0ce4 9-15,38,53
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.6.24",
+  "base_commit_sha": "4ec68f5f658011f382d5260fd2a568c2a63acb9e",
+  "prompts": {},
+  "sessions": {
+    "s_ea4b29d87c91de": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a22a69-d8e6-7601-b341-432cd034287e",
+        "model": "gpt-6.2-sol"
+      },
+      "human_author": "Zack <heyloyep@gmail.com>"
+    }
+  }
+}
