@@ -1,0 +1,131 @@
+.env.example
+  s_ea4b29d87c91de::t_655ec588850e75 34-43
+ARCHITECTURE.md
+  s_ea4b29d87c91de::t_ff6e6bce08e92e 214-225
+apps/api/drizzle/0033_hosted-billing.sql
+  s_ea4b29d87c91de::t_132d082681cd87 1-133
+apps/api/drizzle/meta/0033_snapshot.json
+  s_ea4b29d87c91de::t_4d3778aee4b76d 1-8947
+apps/api/drizzle/meta/_journal.json
+  s_ea4b29d87c91de::t_c004a8f3af973b 235-241
+apps/api/src/agent/limits.ts
+  s_ea4b29d87c91de::t_e70a1aeda631a5 1-13,15,29,95,97,105-112,118,124-150,152,155-184,187-194,200-201,203-214,219-229
+apps/api/src/agent/pi-runtime.ts
+  s_ea4b29d87c91de::t_082d4209bc5a53 343-347
+apps/api/src/agent/read-only.ts
+  s_ea4b29d87c91de::t_28be1f6436d4d1 44-48
+apps/api/src/app.ts
+  s_ea4b29d87c91de::t_68aeb2216fde72 1,17
+apps/api/src/billing/billing.test.ts
+  s_ea4b29d87c91de::t_8bdf4fcc091766 1-356
+apps/api/src/billing/credits.ts
+  s_ea4b29d87c91de::t_809e3a93b5dd1b 1-240
+apps/api/src/billing/entitlements.ts
+  s_ea4b29d87c91de::t_07a151e8a60ce1 1-146
+apps/api/src/billing/pricing.ts
+  s_ea4b29d87c91de::t_261e2048356966 1-61
+apps/api/src/billing/sandbox-meter.ts
+  s_ea4b29d87c91de::t_45ba7118ffa8ec 1-104
+apps/api/src/billing/storage.ts
+  s_ea4b29d87c91de::t_f676201ef4e985 1-32
+apps/api/src/billing/stripe.ts
+  s_ea4b29d87c91de::t_4c7527344b8a90 1-434
+apps/api/src/bots/cloud-turns.ts
+  s_ea4b29d87c91de::t_4ed7854acf5858 247,249-257,260,274,277,305,357
+apps/api/src/bots/records.ts
+  s_ea4b29d87c91de::t_badc0145de7c48 1,143
+apps/api/src/control-plane/http.ts
+  s_ea4b29d87c91de::t_ab43c031eae18f 91,109
+apps/api/src/control-plane/options.ts
+  s_ea4b29d87c91de::t_4d9f25b236be21 1,18,32-34
+apps/api/src/control-plane/rate-limit.ts
+  s_ea4b29d87c91de::t_f0dfbfe297eda8 77
+apps/api/src/control-plane/services.ts
+  s_ea4b29d87c91de::t_562149a41c52b8 1-2,36,141-144,179,183
+apps/api/src/control-plane/workers.ts
+  s_ea4b29d87c91de::t_37a68c33ce630b 27-28
+apps/api/src/db/schema/billing.ts
+  s_ea4b29d87c91de::t_65910a8113d898 1-157
+apps/api/src/db/schema/index.ts
+  s_ea4b29d87c91de::t_b588fdcf2bd4c6 18
+apps/api/src/db/schema/sandbox.ts
+  s_ea4b29d87c91de::t_4839c3926cfa85 19,59-82
+apps/api/src/db/schema/settings.ts
+  s_ea4b29d87c91de::t_df9f4176a11e89 5,78-83,93-96
+apps/api/src/index.ts
+  s_ea4b29d87c91de::t_51a7f67f9d96d0 1-2,68-117,119,160,162
+apps/api/src/rpc.ts
+  s_ea4b29d87c91de::t_4127c06f06fb76 1,42,92-105
+apps/api/src/runs.ts
+  s_ea4b29d87c91de::t_1a485939fdb00c 1,145
+apps/api/src/sandbox/computers.ts
+  s_ea4b29d87c91de::t_6f45eda374c1b5 1,15,17,35,90-91,204-209,307,322-393,421-422
+apps/api/src/sandbox/docker.ts
+  s_ea4b29d87c91de::t_d3aa83706d06b4 195
+apps/api/src/sandbox/fly-crypto.ts
+  s_ea4b29d87c91de::t_60a9b47486b974 1-62
+apps/api/src/sandbox/fly.test.ts
+  s_ea4b29d87c91de::t_62d2feed3c7a1e 1-164
+apps/api/src/sandbox/fly.ts
+  s_ea4b29d87c91de::t_ea7aed64a130f2 1-284
+apps/api/src/sandbox/provider.ts
+  s_ea4b29d87c91de::t_6e7649dc43b38e 9,26-29
+apps/api/src/storage/artifacts.ts
+  s_ea4b29d87c91de::t_2d66905d58596e 1,65,70-72,74-98,100-112,114-122
+apps/api/src/storage/routes.ts
+  s_ea4b29d87c91de::t_9fb4da22469f07 1,38-39,44-53
+apps/api/src/workspaces/purge.ts
+  s_ea4b29d87c91de::t_d62cffb20bec8d 1,52-67,95-113
+apps/api/test/harness.ts
+  s_ea4b29d87c91de::t_a73e5eec964d59 74,105
+apps/desktop/src-tauri/src/auth.rs
+  s_ea4b29d87c91de::t_24b2b518fc5081 305-321
+apps/desktop/src-tauri/src/main.rs
+  s_ea4b29d87c91de::t_b93eec9ec08f57 72
+apps/desktop/src/session.tsx
+  s_ea4b29d87c91de::t_91c109756a0107 137-140
+infra/railway/README.md
+  s_ea4b29d87c91de::t_137e246b7cd475 5,79-125
+infra/sandbox/Dockerfile
+  s_ea4b29d87c91de::t_fbe8893c0cdbd8 31-33
+infra/sandbox/fly-lease.mjs
+  s_ea4b29d87c91de::t_74013bf724bb55 1-18
+infra/sandbox/fly-rpc.mjs
+  s_ea4b29d87c91de::t_b84c60fbf984ad 1-132
+infra/sandbox/start.mjs
+  s_ea4b29d87c91de::t_a953aa1b35df0f 4,23-25,44-50,69-71,107
+packages/blocks/src/console/billing-settings.tsx
+  s_ea4b29d87c91de::t_1ca3df1e9b9589 1-94
+packages/blocks/src/console/settings.tsx
+  s_ea4b29d87c91de::t_04fc778d2c5aaf 1,81
+packages/i18n/messages/en.json
+  s_ea4b29d87c91de::t_f95793dfaa045a 962-975
+packages/i18n/messages/zh.json
+  s_ea4b29d87c91de::t_04d0b2ea58e515 962-975
+packages/i18n/src/copy.ts
+  s_ea4b29d87c91de::t_07a18e3c9667df 5-14
+packages/protocol/src/billing.ts
+  s_ea4b29d87c91de::t_8453ac6357e916 1-31
+packages/protocol/src/rpc.ts
+  s_ea4b29d87c91de::t_5603433c05bbb4 1,280-286
+packages/protocol/src/sandbox.ts
+  s_ea4b29d87c91de::t_2bc291f7f1d57a 12
+plans/m22-cloud-sandbox-billing.md
+  s_ea4b29d87c91de::t_1765b2d324cc2c 31-32
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.6.24",
+  "base_commit_sha": "33b7970f2e27d11c739ef0efb90a3f06ecd9e5b8",
+  "prompts": {},
+  "sessions": {
+    "s_ea4b29d87c91de": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a22a69-d8e6-7601-b341-432cd034287e",
+        "model": "gpt-6.2-sol"
+      },
+      "human_author": "Zack <heyloyep@gmail.com>"
+    }
+  }
+}
