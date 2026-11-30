@@ -11,14 +11,14 @@
 
 ## 1. 当前状态总览
 
-- **已完成并合入 `main`**：`M0 – M20`（完整 Proof-of-Work 闭环、三端统一登录与 Console 4-Tab 重构、本机 `kipivod` 脱敏滚动日志与 `kipivo doctor`、桌面端原生本地仓库绑定、无变更自动完成 `completed`、保留本地分支 `keep_branch`、隐藏 Checkpoint 隔离恢复、非阻塞 Subagents、Diff 行级批注、三种合并策略与一键解冲突、原始终端日志与分阶段耗时、视觉前后对比、只读 AI 预审、Memory/Skill 建议、三档派活流、运行中三类交互审批与拒绝附言、`Steer`/`Queue`、终端 Agent Hooks `Away` 模式与锁屏快捷审批，以及 Wave 3 的入站签名 Webhooks、OAuth 2.1 反向 MCP Server、Mobile 语音派活、全端文件库 `/files`、多 IM 渠道注册表与隔离问答、全文搜索、通知中心与免打扰、Bot 模板、静默 Routine、`/` 快捷指令、授权工作区导出与主密钥轮换）。
+- **已完成并合入 `main`**：`M0 – M23`（完整 Proof-of-Work 闭环、三端统一登录与 Console 4-Tab 重构、本机 `kipivod` 脱敏滚动日志与 `kipivo doctor`、桌面端原生本地仓库绑定、无变更自动完成 `completed`、保留本地分支 `keep_branch`、隐藏 Checkpoint 隔离恢复、非阻塞 Subagents、Diff 行级批注、三种合并策略与一键解冲突、原始终端日志与分阶段耗时、视觉前后对比、只读 AI 预审、Memory/Skill 建议、三档派活流、运行中三类交互审批与拒绝附言、`Steer`/`Queue`、终端 Agent Hooks `Away` 模式与锁屏快捷审批；Wave 3 的入站签名 Webhooks、OAuth 2.1 反向 MCP Server、Mobile 语音派活、全端文件库 `/files`、多 IM 渠道注册表与隔离问答、全文搜索、通知中心与免打扰、Bot 模板、静默 Routine、`/` 快捷指令、授权工作区导出与主密钥轮换；以及 Wave 4 的多人团队空间与 RBAC、Passkey/2FA 与敏感路径/`auto` 智能审批、Prometheus `/metrics`、弹性云端 Fly Sandbox 与 Stripe/Credits 计费闭环、用户侧全维用量大盘与 80%/100% 预警、受控 `/ops` 内部运维台及 `evlog`/可选 PostHog/SLO 可观测性）。
 - **下一步执行策略**：
   1. 配合 [plans/release-beta.md](plans/release-beta.md)（R1–R4）开展线上/本机全链路实测与公开 Beta 分发；
-  2. 按需顺序推进 **Wave 4 → Wave 5（`M21A – M24`）**（多人团队 RBAC、企业级认证与智能审批、弹性云 Sandbox 与计费、用量大盘与 `/ops` 运维台、端侧原生亮点与 Runner 标签路由）。
+  2. 按需推进 **Wave 5（`M24`）**（Desktop 悬浮快捷派活框与 Prompt Links、Mobile 原生进度通知/Share Sheet/离线草稿、Runner 标签异构调度、Issue 双向同步与精选 Connector 目录）。
 
 ---
 
-## 2. 后续里程碑顺序执行清单（R1–R4 · M21A – M24）
+## 2. 后续里程碑顺序执行清单（R1–R4 · M24）
 
 > 每个任务书执行完毕并确认 `bun run check` 全绿合入 `main` 后，再启动下一个。涉及状态机或 Runner WS 协议变更的里程碑（标有 `*`），必须先同步更新 [ARCHITECTURE.md](ARCHITECTURE.md) 与 `packages/protocol/fixtures/ws-messages.json`。
 
@@ -28,20 +28,11 @@
 | :--: | :-------- | :--------------------------------------------- | :------------------------------------------------------------------ |
 | 闸门 | **R1–R4** | [plans/release-beta.md](plans/release-beta.md) | 线上真机全链路验收、1 周 Dogfooding、压测与安全复核、公开 Beta 分发 |
 
-### Wave 4：多人团队、企业安全与商业化运维（按需推进）
-
-| 序号 | 里程碑       | 任务书                                                                                         | 核心交付                                                                                                              |
-| :--: | :----------- | :--------------------------------------------------------------------------------------------- | :-------------------------------------------------------------------------------------------------------------------- |
-|  1   | **M21A**     | [plans/m21a-team-workspaces-rbac.md](plans/m21a-team-workspaces-rbac.md)                       | 解除 `workspaces.owner_id` 唯一约束、多 Workspace 创建、多人邀请与 `owner / maintainer / member` RBAC 全站权限收口    |
-|  2   | **M21B** `*` | [plans/m21b-enterprise-auth-smart-approvals.md](plans/m21b-enterprise-auth-smart-approvals.md) | Passkey / 2FA / 可选 Turnstile + 敏感路径分级审批 + `auto` 审核评估器 + Prometheus `/metrics`                         |
-|  3   | **M22**      | [plans/m22-cloud-sandbox-billing.md](plans/m22-cloud-sandbox-billing.md)                       | 弹性云端 Sandbox 适配器 + 订阅套餐配额 + 分项 Token/资源计价与 Stripe 闭环（自托管零依赖旁路）                        |
-|  4   | **M23**      | [plans/m23-ops-console-observability.md](plans/m23-ops-console-observability.md)               | 用户侧全维用量大盘与 80%/100% 预警 + `KIPIVO_OPS_ADMIN_EMAILS` 受控 `/ops` 运维台 + `evlog` / 可选 PostHog / SLO 告警 |
-
 ### Wave 5：端侧原生亮点与外部生态
 
 | 序号 | 里程碑      | 任务书                                                                                                       | 核心交付                                                                                                                                  |
 | :--: | :---------- | :----------------------------------------------------------------------------------------------------------- | :---------------------------------------------------------------------------------------------------------------------------------------- |
-|  5   | **M24** `*` | [plans/m24-native-highlights-heterogeneous-runners.md](plans/m24-native-highlights-heterogeneous-runners.md) | Desktop Spotlight 悬浮派活与 Prompt Links + Mobile 进度通知/Share Sheet/离线草稿 + Runner 标签路由 + Issue 双向同步 + 精选 Connector 目录 |
+|  1   | **M24** `*` | [plans/m24-native-highlights-heterogeneous-runners.md](plans/m24-native-highlights-heterogeneous-runners.md) | Desktop Spotlight 悬浮派活与 Prompt Links + Mobile 进度通知/Share Sheet/离线草稿 + Runner 标签路由 + Issue 双向同步 + 精选 Connector 目录 |
 
 ### 远期 RFC / Backlog（非固定排期）
 
@@ -49,7 +40,7 @@
 
 ---
 
-## 3. 已完成历史里程碑档案（M0 – M20）
+## 3. 已完成历史里程碑档案（M0 – M23）
 
 > 以下阶段均已验收合入 `main`，保留原任务书作为实现脉络与历史决策参考。具体当前实现细节请始终以代码与 [ARCHITECTURE.md](ARCHITECTURE.md) 为准。
 
@@ -96,6 +87,13 @@
 - [M19A：Mobile 语音派活与独立文件库 (`/files`)](plans/m19a-voice-files-library.md)
 - [M19B：多 IM 渠道架构重构与 Slack / Discord / 飞书接入](plans/m19b-im-channels-matrix.md)
 - [M20：日常生产力收口（全文搜索、通知中心、Bot 模板、Routines 进阶、快捷指令与备份导出）](plans/m20-productivity-search-inbox.md)
+
+### Wave 4：多人团队、企业安全、商业化计费与运维可观测性（M21A – M23）
+
+- [M21A：多人团队空间与全站 RBAC（`owner / maintainer / member`）](plans/m21a-team-workspaces-rbac.md)
+- [M21B：企业级认证（Passkey / 2FA / Turnstile）、敏感路径与 `auto` 审批及 Prometheus `/metrics`](plans/m21b-enterprise-auth-smart-approvals.md)
+- [M22：弹性云端 Fly Sandbox 适配器与 Stripe / Credits 计费闭环](plans/m22-cloud-sandbox-billing.md)
+- [M23：用户侧全维用量大盘与预警、受控 `/ops` 运维台与 `evlog` / PostHog / SLO 可观测性](plans/m23-ops-console-observability.md)
 
 ---
 

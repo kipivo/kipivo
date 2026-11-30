@@ -83,9 +83,9 @@ export function AccountSettings({ workspaceId, focus }: { workspaceId: string; f
         </>
       )}
       {memoryId && <FocusedMemory workspaceId={workspaceId} memoryId={memoryId} />}
-      <BillingSettings key={workspaceId} workspaceId={workspaceId} />
+      <BillingSettings key={`billing:${workspaceId}`} workspaceId={workspaceId} />
       <UsageSettings workspaceId={workspaceId} />
-      <WorkspaceMembers key={workspaceId} workspaceId={workspaceId} />
+      <WorkspaceMembers key={`members:${workspaceId}`} workspaceId={workspaceId} />
       <AccountSecurity workspaceId={workspaceId} />
       {canManage && (
         <section className="grid gap-2 rounded-panel border border-line p-4">
