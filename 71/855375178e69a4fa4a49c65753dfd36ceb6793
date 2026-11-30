@@ -1,0 +1,14 @@
+crates/cli/tests/diagnostics.rs
+  h_2f444dd408c3f2 11-14,19-20,35,37
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.6.24",
+  "base_commit_sha": "71855375178e69a4fa4a49c65753dfd36ceb6793",
+  "prompts": {},
+  "humans": {
+    "h_2f444dd408c3f2": {
+      "author": "heixing <heixing@xiaohongshu.com>"
+    }
+  }
+}
