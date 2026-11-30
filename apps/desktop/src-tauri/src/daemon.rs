@@ -99,7 +99,7 @@ async fn ensure_running(auth: &DesktopAuth) -> Result<String> {
         "Local runner credentials belong to another control plane"
     );
     if home.daemon_running()? {
-        return Ok("Local runner reused".into());
+        return Ok("reused".into());
     }
     let mut child = Command::new(std::env::current_exe()?)
         .arg("--kipivo-daemon")
@@ -113,7 +113,7 @@ async fn ensure_running(auth: &DesktopAuth) -> Result<String> {
     });
     for _ in 0..40 {
         if home.daemon_running()? {
-            return Ok("Local runner started".into());
+            return Ok("started".into());
         }
         tokio::time::sleep(Duration::from_millis(100)).await;
     }

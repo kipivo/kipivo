@@ -59,7 +59,7 @@ export default defineConfig(({ command }) => ({
     port: 5173,
     strictPort: true,
     proxy: Object.fromEntries(
-      ["/api", "/rpc", "/sse", "/device", "/ws/runner"].map((path) => [
+      ["/api", "/rpc", "/sse", "/device", "/ws/runner", "/healthz", "/readyz"].map((path) => [
         path,
         {
           target: process.env.KIPIVO_WEB_API_TARGET ?? "http://127.0.0.1:3000",

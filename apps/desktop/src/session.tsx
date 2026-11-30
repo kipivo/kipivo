@@ -13,6 +13,7 @@ import {
   useState,
   type ReactNode,
 } from "react";
+import { runnerStatusLabel } from "./runner-status";
 
 type Session = {
   apiUrl: string;
@@ -94,7 +95,7 @@ function useSessionState() {
   useEffect(() => {
     if (!token) return;
     let active = true;
-    setRunner("Checking local runner…");
+    setRunner("checking");
     void import("@tauri-apps/api/core")
       .then(({ invoke }) => (active ? invoke<string>("ensure_runner") : ""))
       .then(
@@ -169,7 +170,9 @@ function useSessionState() {
 }
 
 export function DesktopTitlebar() {
+  const locale = useLocale();
   const { host, runner } = useDesktopSession();
+  const status = runner ? runnerStatusLabel(runner, locale) : undefined;
   return (
     <div
       data-tauri-drag-region
@@ -177,9 +180,9 @@ export function DesktopTitlebar() {
       style={{ height: titlebarHeight }}
     >
       <span className="pointer-events-none shrink-0 font-medium">Kipivo Desktop</span>
-      {host && runner && (
-        <span role="status" className="truncate" title={runner}>
-          {runner}
+      {host && status && (
+        <span role="status" className="truncate" title={status}>
+          {status}
         </span>
       )}
     </div>
