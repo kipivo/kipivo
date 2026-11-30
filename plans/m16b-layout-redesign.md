@@ -1,4 +1,4 @@
-# M16B：三端控制台布局与信息架构重构（Web/Desktop 左侧栏 + Mobile 原生 4-Tab）
+# M16B：三端工作台布局与信息架构重构（Web/Desktop 左侧栏 + Mobile 原生 4-Tab）
 
 > **执行顺序**：Wave 1 · 第 2 个（紧接 M16A 之后）。
 > **前置条件**：M16A 已合入 `main` 且 `bun run check` 全绿。动手前先读 [AGENTS.md](../AGENTS.md)、[ARCHITECTURE.md](../ARCHITECTURE.md) 和 [DESIGN.md](../DESIGN.md)。
@@ -14,7 +14,7 @@
 
 ## 1. 目标
 
-告别原型阶段的「Web 顶部横排 Tab + Mobile 首页单页堆叠」，在进入 Beta 真机实测（`release-beta.md`）与 M17+ 能力建设前，将 **Web / Desktop** 升级为现代左侧栏控制台，并将 **Mobile** 升级为 4-Tab 原生信息架构（任务 / 定时任务 / 发现 / 我的）与 OLED 暗色分组卡片体验。
+告别原型阶段的「Web 顶部横排 Tab + Mobile 首页单页堆叠」，在进入 Beta 真机实测（`release-beta.md`）与 M17+ 能力建设前，将 **Web / Desktop** 升级为现代左侧栏工作台，并将 **Mobile** 升级为 4-Tab 原生信息架构（任务 / 定时任务 / 发现 / 我的）与 OLED 暗色分组卡片体验。
 
 ## 2. 交付清单（施工级明细）
 
@@ -24,7 +24,7 @@
   - `routines.listWorkspace({ workspaceId })` → 返回当前 Workspace 下全部未删除 `routines`（附带 `botName`）及近期 `routine_report` 消息摘要（按时间倒序，最多 50 条），避免 Mobile `(tabs)/routines.tsx` 对每个 Bot 做 N+1 查询。
 - 在 `apps/api/src/rpc/bots.ts` 实现，严格经 `ownedWorkspace` 校验归属；在 `packages/client` 暴露对应 TanStack Query hook（随 `workspace:<id>` SSE 失效）。
 
-### 2.2 Web / Desktop 左侧栏控制台重构（`packages/blocks` + `packages/ui` + `apps/web` + `apps/desktop`）
+### 2.2 Web / Desktop 左侧栏工作台重构（`packages/blocks` + `packages/ui` + `apps/web` + `apps/desktop`）
 
 - **控制台壳层（`packages/blocks/src/console/layout.tsx`）**：
   - 将现有顶部横排导航重构为 **App Shell：左侧固定可折叠 Sidebar（`240px`，桌面宽屏支持折叠为 `56px` 图标模式）+ 主内容区**；`< 1024px` 窄屏自动切换为顶栏汉堡按钮触发的抽屉（Drawer），支持 `Escape` 关闭并归还焦点。

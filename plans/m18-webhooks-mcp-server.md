@@ -1,11 +1,14 @@
 # M18：事件驱动 Webhooks 与反向 MCP Server（OAuth 2.1）
 
-> 前置条件：M17 已合入 `main` 且 `bun run check` 全绿。动手前先读 [AGENTS.md](../AGENTS.md) 与 [ARCHITECTURE.md](../ARCHITECTURE.md)。
+> **执行顺序**：Wave 3 · 第 1 个（紧接 M17C 之后）。
+> **前置条件**：M17C 已合入 `main` 且 `bun run check` 全绿。动手前先读 [AGENTS.md](../AGENTS.md) 与 [ARCHITECTURE.md](../ARCHITECTURE.md)。
+>
 > **安全红线**：
 >
 > - 所有入站 Webhook 必须使用恒定时间比较（`timingSafeEqual`）校验平台签名并校验防重放 delivery ID，验签失败一律返回 `401`。
 > - Webhook 触发的无人值守 Run（`dispatch_source: 'webhook'`）不可读取用户私有设置或越权操作，任何变更/合并/外发动作强制生成非阻塞审批卡片并在 30 分钟无响应后转 `expired`。
 > - 反向 MCP Server 必须通过 OAuth 2.1 显式授权（含 `/oauth/consent` 确认页），严格限制在授权 Workspace 与最小 scope 内，**合并/删除等破坏性操作不可由外部 MCP 直接放行**。
+> - 修改 Drizzle Schema 后统一用 `bun --filter @kipivo/api db:generate` 生成迁移，不手写迁移快照。
 
 ## 1. 目标
 
@@ -13,20 +16,21 @@
 
 ## 2. 交付清单（施工级明细）
 
-### 2.1 入站事件驱动 Webhooks（`packages/protocol` + `apps/api` + `packages/blocks`）
+### 2.1 入站事件驱动 Webhooks（`packages/protocol` + `apps/api` + `packages/blocks` + `infra/`）
 
 - **Schema（`apps/api/src/db/schema/`，`db:generate` 生成迁移）**：
-  - `webhook_triggers`：`id, workspace_id, bot_id, provider ('github' | 'sentry' | 'generic'), encrypted_secret, secret_hint, event_filter (jsonb), prompt_template, enabled, created_at`
-  - `webhook_deliveries`：`id, trigger_id, delivery_id, status ('accepted' | 'ignored' | 'failed'), run_id?, received_at`（`(trigger_id, delivery_id)` 唯一键防重放）。
+  - 扩展 `apps/api/src/db/schema/runs.ts` 的 `bot_dispatch_source` 枚举：由 `['user', 'external', 'routine']` 扩展为 `['user', 'external', 'routine', 'webhook']`；
+  - 新增 `webhook_triggers`：`id, workspace_id, bot_id, provider ('github' | 'sentry' | 'generic'), encrypted_secret, secret_hint, event_filter (jsonb), prompt_template, enabled, created_at`（密钥复用现有 `KIPIVO_CREDENTIALS_SECRET` AES-256-GCM 加密封装）；
+  - 新增 `webhook_deliveries`：`id, trigger_id, delivery_id, status ('accepted' | 'ignored' | 'failed'), run_id?, received_at`（`(trigger_id, delivery_id)` 唯一键防重放）。
 - **入站端点（`apps/api/src/channels/webhooks.ts`）**：
   - `POST /webhooks/:triggerId`（同步在 `infra/railway/Caddyfile` 与 `infra/selfhost/Caddyfile` 将 `/webhooks/*` 加入 `@control` 转发给 `api`）：
     - `github`：校验 `X-Hub-Signature-256`，支持 Issue/PR 评论中 `@kipivo` 提及触发；
     - `sentry`：校验 `Sentry-Hook-Signature`，提取报错堆栈与 issue URL 组装排查 prompt；
     - `generic`：校验 `X-Kipivo-Signature-256`（HMAC-SHA256）+ `X-Kipivo-Delivery`；
-    - 校验通过后按 `prompt_template` 触发后台 Bot/Run（`dispatch_source: 'webhook'`），完成后推审批卡片到对话流与 Mobile Push。
+    - 校验通过后按 `prompt_template` 触发后台 Bot/Run（`dispatch_source: 'webhook'`），无人值守审批沿用现有 30 分钟超时机制；如首选 Runner 当前离线，Run 正常进入 `queued` 等待上线或受排队超时保护。
 - **管理界面**：Web / Desktop 的 Bot 设置页新增 Webhooks 标签（一键复制 URL、轮换签名密钥、查看最近 20 条投递记录）。
 
-### 2.2 反向 MCP Server 与 OAuth 2.1 Provider（`apps/api` + `apps/web`）
+### 2.2 反向 MCP Server 与 OAuth 2.1 Provider（`apps/api` + `apps/web` + `infra/`）
 
 - **Better Auth OAuth 2.1 表与插件（`apps/api/src/db/schema/auth.ts` + `db:generate`）**：
   - 对齐 Better Auth OAuth Provider 所需的 `oauth_applications`、`oauth_access_tokens`、`oauth_consents` 3 张表。
@@ -41,12 +45,12 @@
     1. `list_projects`（需 `read:runs`）
     2. `list_runs`（需 `read:runs`）
     3. `get_run_diff`（需 `read:runs`，返回截断保护后的摘要、检查结果与 Diff）
-    4. `dispatch_task`（需 `write:dispatch`，仅创建 `queued` Run，**不提供 `approve` / `merge` / `delete` 工具**）。
+    4. `dispatch_task`（需 `write:dispatch`，仅创建 `queued` Run，**严禁提供 `approve` / `merge` / `delete` 工具**）。
 
 ## 3. 验收标准
 
 1. `apps/api` 单测覆盖：
    - GitHub / Sentry / Generic 三种签名校验通过与篡改返回 `401`、重复 `delivery_id` 幂等忽略、无人值守 30 分钟审批超时转 `expired`；
    - OAuth 2.1 授权码换 token、`/mcp` 工具调用、缺 scope 返回 `403`、跨 Workspace 越权拦截。
-2. `infra/railway/Caddyfile` 与 `infra/selfhost/Caddyfile` 同步转发 `/webhooks/*`、`/mcp`、`/.well-known/*` 且通过 `caddy validate`。
+2. `infra/railway/Caddyfile` 与 `infra/selfhost/Caddyfile` 同步转发 `/webhooks/*`、`/mcp`、`/.well-known/*` 且通过 `caddy validate`（或配置测试）。
 3. `bun run check`、`bunx turbo run typecheck build`、`bun run test:e2e` 全绿。
