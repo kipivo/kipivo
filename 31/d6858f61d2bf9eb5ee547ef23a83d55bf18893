@@ -1,0 +1,35 @@
+examples/affectui-tailwind/select.css
+  s_ea4b29d87c91de::t_0ae13af0eef6b5 1-219
+examples/affectui-tailwind/select.tsx
+  s_ea4b29d87c91de::t_0ae13af0eef6b5 1-439
+examples/affectui-tailwind/button.tsx
+  s_ea4b29d87c91de::t_0ae13af0eef6b5 1-185
+examples/affectui-tailwind/tool-call-card.tsx
+  s_ea4b29d87c91de::t_0ae13af0eef6b5 1-507
+examples/affectui-tailwind/use-button-ref.ts
+  s_ea4b29d87c91de::t_0ae13af0eef6b5 1-25
+examples/affectui-tailwind/button.css
+  s_ea4b29d87c91de::t_0ae13af0eef6b5 1-224
+examples/affectui-tailwind/styles.css
+  s_ea4b29d87c91de::t_0ae13af0eef6b5 1-729
+examples/affectui-tailwind/badge.tsx
+  s_ea4b29d87c91de::t_0ae13af0eef6b5 1-121
+examples/affectui-tailwind/LICENSE
+  s_ea4b29d87c91de::t_fce1c411894bbb 1-21
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.6.24",
+  "base_commit_sha": "31d6858f61d2bf9eb5ee547ef23a83d55bf18893",
+  "prompts": {},
+  "sessions": {
+    "s_ea4b29d87c91de": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a22a69-d8e6-7601-b341-432cd034287e",
+        "model": "gpt-6.2-sol"
+      },
+      "human_author": "Zack <heyloyep@gmail.com>"
+    }
+  }
+}
