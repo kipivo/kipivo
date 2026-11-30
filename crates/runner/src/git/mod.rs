@@ -1,7 +1,9 @@
 mod checkpoints;
 mod merge;
 mod open_worktree;
+mod scan;
 pub use open_worktree::local_run_worktree;
+pub use scan::{RepositoryCandidate, scan_local_repositories};
 #[cfg(test)]
 mod tests;
 

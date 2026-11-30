@@ -1,5 +1,6 @@
 import { actionErrorMessage } from "@kipivo/i18n/errors";
 import {
+  availableExecutorProfiles,
   availableRunFlows,
   executorName,
   modelName,
@@ -11,6 +12,7 @@ import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import { StyleSheet, TextInput, View } from "react-native";
 import { AttachmentList, AttachmentPicker, useAttachments } from "../attachments";
+import { AccountProfileChoices } from "../account-profile";
 import { RunFlowChoices, useRunFlowPreference } from "../run-flow";
 import { useSession } from "../session";
 import { useTheme } from "../theme";
@@ -23,6 +25,7 @@ export type OutboxMessage = {
   fileIds: string[];
   executor?: string;
   model?: string;
+  profile?: string;
   flowMode?: RunFlowMode;
   error?: { cause: unknown };
 };
@@ -53,6 +56,7 @@ export function BotComposer({
   const theme = useTheme();
   const [draft, setDraft] = useState("");
   const [overrideOpen, setOverrideOpen] = useState(false);
+  const [profile, setProfile] = useState("");
   const [executor, setExecutor] = useState("");
   const [model, setModel] = useState("");
   const bindings = useQuery({
@@ -73,7 +77,9 @@ export function BotComposer({
         (!preferredRunnerId || runner.id === preferredRunnerId),
     )
     .map((runner) => runner.capabilities);
-  const modes = availableRunFlows(caps, executor.trim() || defaultExecutor);
+  const runtime = executor.trim() || defaultExecutor;
+  const profiles = availableExecutorProfiles(caps, runtime);
+  const modes = availableRunFlows(caps, runtime);
   const flow = useRunFlowPreference(modes);
   const attachments = useAttachments();
   const disabled = !draft.trim() || attachments.busy;
@@ -90,12 +96,14 @@ export function BotComposer({
       ...(dispatch && {
         executor: executorName.safeParse(executor).data,
         model: modelName.safeParse(model).data,
+        profile: !cloud && profiles.includes(profile) ? profile : undefined,
         ...(!cloud && flow.value !== "run" && { flowMode: flow.value }),
       }),
     });
     attachments.clear();
     setOverrideOpen(false);
     setExecutor("");
+    setProfile("");
     setModel("");
   }
 
@@ -129,7 +137,10 @@ export function BotComposer({
               placeholder={defaultExecutor}
               maxLength={80}
               value={executor}
-              onChangeText={setExecutor}
+              onChangeText={(value) => {
+                setExecutor(value);
+                setProfile("");
+              }}
             />
             <Field
               label={t("command.model")}
@@ -140,7 +151,12 @@ export function BotComposer({
             />
           </>
         )}
-        {canDispatch && !cloud && <RunFlowChoices modes={modes} {...flow} />}
+        {canDispatch && !cloud && (
+          <>
+            <AccountProfileChoices profiles={profiles} value={profile} onChange={setProfile} />
+            <RunFlowChoices modes={modes} {...flow} />
+          </>
+        )}
         <View style={styles.actions}>
           {canDispatch && (
             <Action

@@ -1,5 +1,7 @@
 import {
   approvalEffect,
+  approvalSource,
+  terminalMeta,
   type approvalAnswers,
   approvalKind as approvalKindSchema,
   approvalStatus as approvalStatusSchema,
@@ -8,6 +10,7 @@ import {
 } from "@kipivo/protocol";
 import { sql } from "drizzle-orm";
 import {
+  boolean,
   index,
   jsonb,
   pgEnum,
@@ -21,10 +24,11 @@ import type { z } from "zod";
 import { user } from "./auth";
 import { bots } from "./bots";
 import { id, time } from "./columns";
-import { workspaces } from "./inventory";
+import { runners, workspaces } from "./inventory";
 import { runs } from "./runs";
 
 export const approvalKind = pgEnum("approval_kind", approvalKindSchema.enum);
+export const approvalSourceType = pgEnum("approval_source", approvalSource.enum);
 export const approvalStatus = pgEnum("approval_status", approvalStatusSchema.enum);
 export const ruleTargetKind = pgEnum("approval_target_kind", approvalTarget.shape.kind.enum);
 export const ruleEffect = pgEnum("approval_rule_effect", approvalEffect.enum);
@@ -44,6 +48,12 @@ export const approvals = pgTable(
     payload: jsonb("payload").$type<ApprovalPayload>().notNull(),
     status: approvalStatus("status").notNull().default("pending"),
     requestId: uuid("request_id"),
+    source: approvalSourceType("source").notNull().default("run"),
+    terminalRunnerId: uuid("terminal_runner_id").references(() => runners.id),
+    terminalMeta: jsonb("terminal_meta").$type<z.infer<typeof terminalMeta>>(),
+    terminalConcurrent: boolean("terminal_concurrent").notNull().default(false),
+    terminalClaimedAt: time("terminal_claimed_at"),
+
     expiresAt: time("expires_at"),
     decidedBy: uuid("decided_by").references(() => user.id),
     decidedAt: time("decided_at"),
@@ -59,6 +69,7 @@ export const approvals = pgTable(
     index("approvals_expiry_idx")
       .on(table.expiresAt, table.id)
       .where(sql`${table.status} = 'pending' and ${table.expiresAt} is not null`),
+    uniqueIndex("approvals_terminal_request_idx").on(table.terminalRunnerId, table.requestId),
     uniqueIndex("approvals_request_idx").on(table.runId, table.requestId),
     uniqueIndex("approvals_active_takeover_idx")
       .on(table.runId)

@@ -9,6 +9,7 @@ import {
 } from "@kipivo/protocol";
 import { Button, Select, Textarea } from "@kipivo/ui";
 import { useId, useState, type FormEvent } from "react";
+import { AccountProfileSelect } from "./account-profile";
 import { RunFlowSelect, useRunFlowPreference } from "./run-flow";
 import { Panel, useAction, useMessages } from "./shared";
 
@@ -18,6 +19,7 @@ export interface DispatchProject {
   executors: readonly {
     name: string;
     models?: readonly string[];
+    profiles?: readonly string[];
     flowModes?: readonly RunFlowMode[];
   }[];
 }
@@ -25,6 +27,7 @@ export interface DispatchInput {
   projectId: string;
   executor: string;
   model?: string;
+  profile?: string;
   flowMode?: RunFlowMode;
   prompt: string;
   fileIds?: string[];
@@ -45,6 +48,7 @@ export function CommandBar({
   const id = useId();
   const [projectId, setProjectId] = useState<string | null>(null);
   const [executor, setExecutor] = useState<string | null>(null);
+  const [profile, setProfile] = useState("");
   const [model, setModel] = useState<string | null>(null);
   const [prompt, setPrompt] = useState("");
   const action = useAction();
@@ -74,6 +78,7 @@ export function CommandBar({
           projectId: project.id,
           executor: parsedExecutor.data,
           model: parsedModel?.data,
+          profile: selected.profiles?.includes(profile) ? profile : undefined,
           ...(flow.value !== "run" && { flowMode: flow.value }),
           prompt: parsedPrompt.data,
           ...(fileTarget ? { fileIds: attachments.files.map((file) => file.id) } : {}),
@@ -103,6 +108,7 @@ export function CommandBar({
             setProjectId(value);
             setExecutor(null);
             setModel(null);
+            setProfile("");
           }}
         />
         <Select
@@ -115,6 +121,7 @@ export function CommandBar({
           onValueChange={(value) => {
             setExecutor(value);
             setModel(null);
+            setProfile("");
           }}
         />
         <Select
@@ -127,6 +134,12 @@ export function CommandBar({
           value={currentModel ?? ""}
           disabled={action.pending || !models.length}
           onValueChange={setModel}
+        />
+        <AccountProfileSelect
+          profiles={selected?.profiles}
+          value={profile}
+          onChange={setProfile}
+          disabled={action.pending}
         />
         <RunFlowSelect modes={modes} {...flow} disabled={action.pending} />
       </div>

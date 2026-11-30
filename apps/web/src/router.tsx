@@ -38,7 +38,10 @@ export function useConsoleNavigation(): ConsoleNavigation {
   return useMemo(
     () => ({
       Link: ConsoleLink,
-      navigate: (href, options) => navigate({ to: href, replace: options?.replace }),
+      navigate: (href, options) => {
+        const [to, hash] = href.split("#", 2);
+        return navigate({ to, hash, replace: options?.replace });
+      },
     }),
     [navigate],
   );

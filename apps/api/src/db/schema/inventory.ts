@@ -1,6 +1,7 @@
 import { sql } from "drizzle-orm";
 import { mergeStrategy, type capabilities } from "@kipivo/protocol";
 import {
+  boolean,
   index,
   jsonb,
   pgEnum,
@@ -39,6 +40,7 @@ export const runners = pgTable(
     capabilities: jsonb("capabilities").$type<z.infer<typeof capabilities>>(),
     lastSeenAt: time("last_seen_at"),
     connectionId: uuid("connection_id"),
+    away: boolean("away").notNull().default(false),
     disconnectedAt: time("disconnected_at"),
   },
   (table) => [index("runners_workspace_idx").on(table.workspaceId)],

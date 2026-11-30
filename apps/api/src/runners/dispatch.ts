@@ -112,7 +112,9 @@ export async function nextCommands(
       if (
         row.run.status === "dispatching" &&
         (!row.task.fileIds.length || runner.capabilities.attachment_pull) &&
-        supportsRunFlow(runner.capabilities, row.run.executor, row.run.flowMode)
+        supportsRunFlow(runner.capabilities, row.run.executor, row.run.flowMode) &&
+        (!row.run.profile ||
+          runner.capabilities.executor_profiles?.[row.run.executor]?.includes(row.run.profile))
       )
         commands.push(startMessage(row));
       if (row.run.status === "cancelling")
@@ -205,6 +207,16 @@ export async function nextCommands(
             eq(projects.workspaceId, runner.workspaceId),
             inArray(runs.executor, runner.capabilities.executors),
             or(
+              isNull(runs.profile),
+              ...Object.entries(runner.capabilities.executor_profiles ?? {}).flatMap(
+                ([executor, labels]) =>
+                  labels.length
+                    ? [and(eq(runs.executor, executor), inArray(runs.profile, labels))]
+                    : [],
+              ),
+            ),
+
+            or(
               eq(runs.flowMode, "run"),
               ...(runner.capabilities.interactive_prompts
                 ? Object.entries(runner.capabilities.executor_features ?? {}).map(
@@ -268,6 +280,7 @@ function startMessage({
     ...(run.feedback ? { feedback: run.feedback } : {}),
     ...(run.model ? { model: run.model } : {}),
     ...(run.flowMode !== "run" ? { flow_mode: run.flowMode } : {}),
+    ...(run.profile ? { profile: run.profile } : {}),
     ...(parentHead && !run.conflictResolution ? { parent_head_sha: parentHead } : {}),
     ...(task.fileIds.length ? { attachment_ids: task.fileIds } : {}),
   };

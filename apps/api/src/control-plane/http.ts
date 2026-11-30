@@ -13,6 +13,8 @@ import { log, logScope, observeRequest, safeError } from "../observability";
 import type { Realtime } from "../realtime";
 import { authenticateSession, authenticateUser } from "../rpc";
 import type { RunnerGateway } from "../runners/runner-gateway";
+import { createApprovalPush } from "../push";
+import { mountTerminalHooks } from "../runners/terminal-hooks";
 import { authenticateRunner } from "../runners/runner-tokens";
 import { authorizedTopics, sseStream } from "../sse";
 import { mountFiles } from "../storage/routes";
@@ -125,6 +127,7 @@ export function mountRoutes(
   mountNativeAuth(app, db, auth, origin, "desktop");
   mountNativeAuth(app, db, auth, origin, "mobile");
   mountDesktopCors(app, origin);
+  mountTerminalHooks(app, db, realtime, createApprovalPush(db, options.push));
   if (options.storage) {
     app.use("/api/files/*", async (c, next) => {
       if (c.req.method !== "POST") return next();

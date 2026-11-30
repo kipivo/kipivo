@@ -2,7 +2,7 @@ import { spendingSettings, type accountSettings } from "../settings/account";
 import type { integrationActions } from "../integrations/actions";
 import { isTerminal, runStatus, type RpcInput } from "@kipivo/protocol";
 import { ORPCError } from "@orpc/server";
-import { and, asc, desc, eq, isNull, notInArray, or } from "drizzle-orm";
+import { and, asc, desc, eq, gt, isNull, notInArray, or } from "drizzle-orm";
 import { ownedWorkspace } from "../access";
 import type { Db, Tx } from "../db";
 import {
@@ -218,7 +218,13 @@ export async function botActivity(db: Db, userId: string, workspaceId: string) {
     db
       .select()
       .from(approvals)
-      .where(and(eq(approvals.workspaceId, workspaceId), eq(approvals.status, "pending")))
+      .where(
+        and(
+          eq(approvals.workspaceId, workspaceId),
+          eq(approvals.status, "pending"),
+          or(eq(approvals.source, "run"), gt(approvals.expiresAt, new Date())),
+        ),
+      )
       .orderBy(desc(approvals.id)),
   ]);
   return { runs: activeRuns, approvals: pending };

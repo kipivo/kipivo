@@ -1,11 +1,12 @@
 import { useCreateRun, useCreateTask, useProjects, useRunners } from "@kipivo/client/react";
 import { actionErrorMessage } from "@kipivo/i18n/errors";
-import { availableRunFlows, id, label, prompt } from "@kipivo/protocol";
+import { availableExecutorProfiles, availableRunFlows, id, label, prompt } from "@kipivo/protocol";
 import { useLocale } from "@kipivo/i18n";
 import { useQuery } from "@tanstack/react-query";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { useState } from "react";
 import { AttachmentPicker, useAttachments } from "../attachments";
+import { AccountProfileChoices } from "../account-profile";
 import { RunFlowChoices, useRunFlowPreference } from "../run-flow";
 import { useSession } from "../session";
 import {
@@ -75,6 +76,7 @@ function Form({ projectId, taskId }: { projectId: string; taskId?: string }) {
   const [createdTaskId, setCreatedTaskId] = useState(taskId);
   const [title, setTitle] = useState("");
   const [instructions, setInstructions] = useState("");
+  const [profile, setProfile] = useState("");
   const [selection, setSelection] = useState<string>();
   const attachments = useAttachments();
   const [busy, setBusy] = useState(false);
@@ -86,6 +88,7 @@ function Form({ projectId, taskId }: { projectId: string; taskId?: string }) {
   const executors = new Set(capabilities.flatMap((caps) => caps?.executors ?? []));
   const executor =
     selection && executors.has(selection) ? selection : executors.values().next().value;
+  const profiles = availableExecutorProfiles(capabilities, executor ?? "");
   const modes = availableRunFlows(capabilities, executor ?? "");
   const flow = useRunFlowPreference(modes);
   const fieldsValid =
@@ -110,6 +113,7 @@ function Form({ projectId, taskId }: { projectId: string; taskId?: string }) {
       const run = await createRun.mutateAsync({
         taskId: nextTaskId,
         executor,
+        profile: profiles.includes(profile) ? profile : undefined,
         ...(flow.value !== "run" && { flowMode: flow.value }),
       });
       router.replace({ pathname: "/runs/[runId]", params: { runId: run.id, taskId: nextTaskId } });
@@ -157,10 +161,19 @@ function Form({ projectId, taskId }: { projectId: string; taskId?: string }) {
             label={name}
             kind={executor === name ? "primary" : "secondary"}
             disabled={busy}
-            onPress={() => setSelection(name)}
+            onPress={() => {
+              setSelection(name);
+              setProfile("");
+            }}
           />
         ))}
       </Section>
+      <AccountProfileChoices
+        profiles={profiles}
+        value={profile}
+        onChange={setProfile}
+        disabled={busy}
+      />
       <RunFlowChoices modes={modes} {...flow} disabled={busy} />
       {error && <Body tone="danger">{error}</Body>}
       <Action

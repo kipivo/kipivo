@@ -112,6 +112,7 @@ type DispatchInput = {
   executor?: string;
   model?: string;
   flowMode?: RpcInput["messages"]["send"]["flowMode"];
+  profile?: string;
 } & (
   | { source: "user" | "external" | "routine"; dispatch?: boolean; routineId?: never }
   | { source: "routine"; routineId: string; mode: "in_chat" | "alongside"; title: string }
@@ -137,12 +138,13 @@ export async function dispatchBotMessageInTransaction(
   const executor = input.executor ?? bot.defaultExecutor;
   const model = input.model ?? bot.defaultModel;
   if (executor.includes("\0") || model?.includes("\0")) throw new ORPCError("BAD_REQUEST");
-  if (input.flowMode && input.flowMode !== "run") {
+  if (input.profile || (input.flowMode && input.flowMode !== "run")) {
     if (!projectId || bot.runtimeMode !== "runner_executor") throw new ORPCError("BAD_REQUEST");
     await requireRunFlow(tx, {
       projectId,
       executor,
       flowMode: input.flowMode,
+      profile: input.profile,
       preferredRunnerId: bot.preferredRunnerId,
       sandboxComputerId: bot.sandboxComputerId,
     });
@@ -205,6 +207,7 @@ export async function dispatchBotMessageInTransaction(
     sandboxComputerId: bot.sandboxComputerId,
     preferredRunnerId: bot.sandboxComputerId ? null : bot.preferredRunnerId,
     flowMode: input.flowMode,
+    profile: input.profile,
     executor,
     model,
   });

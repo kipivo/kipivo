@@ -123,6 +123,7 @@ export async function insertRun(
     | "taskId"
     | "executor"
     | "flowMode"
+    | "profile"
     | "model"
     | "parentRunId"
     | "feedback"
@@ -146,7 +147,13 @@ export async function insertRun(
 export function createRun(
   db: Db,
   userId: string,
-  input: { taskId: string; executor: string; model?: string; flowMode?: Run["flowMode"] },
+  input: {
+    taskId: string;
+    executor: string;
+    model?: string;
+    flowMode?: Run["flowMode"];
+    profile?: string;
+  },
 ) {
   return db.transaction(async (tx) => {
     const { task, workspaceId } = await ownedTask(tx, userId, input.taskId);
@@ -184,6 +191,7 @@ export function actOnRun(db: Db, userId: string, runId: string, action: RunActio
       taskId: run.taskId,
       executor: run.executor,
       flowMode: run.flowMode,
+      profile: run.profile,
       model: run.model,
       botId: run.botId,
       messageId: run.messageId,
@@ -352,6 +360,7 @@ export async function retryRejectedBotRun(tx: Tx, run: Run, projectId: string, f
     taskId: run.taskId,
     executor: run.executor,
     flowMode: run.flowMode,
+    profile: run.profile,
     model: run.model,
     botId: run.botId,
     messageId: run.messageId,

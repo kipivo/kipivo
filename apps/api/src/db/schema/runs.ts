@@ -59,6 +59,7 @@ export const runs = pgTable(
     runnerId: uuid("runner_id").references(() => runners.id),
     executor: text("executor").notNull(),
     flowMode: flowMode("flow_mode").notNull().default("run"),
+    profile: text("executor_profile"),
     preferredRunnerId: uuid("preferred_runner_id").references(() => runners.id),
     model: text("model"),
     branch: text("branch"),

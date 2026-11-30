@@ -117,8 +117,25 @@ function Conversation({
   const [keyboardOffset, setKeyboardOffset] = useState(0);
   const send = useMutation({
     scope: { id: `bot-message:${botId}` },
-    mutationFn: ({ content, dispatch, fileIds, executor, model, flowMode }: OutboxMessage) =>
-      client.rpc.messages.send({ botId, content, dispatch, fileIds, executor, model, flowMode }),
+    mutationFn: ({
+      content,
+      dispatch,
+      fileIds,
+      executor,
+      model,
+      profile,
+      flowMode,
+    }: OutboxMessage) =>
+      client.rpc.messages.send({
+        botId,
+        content,
+        dispatch,
+        fileIds,
+        executor,
+        model,
+        profile,
+        flowMode,
+      }),
     onSuccess: ({ message }, entry) => {
       cache.setQueryData(options.queryKey, (current) => cacheSentMessage(current, message));
       dismiss(entry.id);

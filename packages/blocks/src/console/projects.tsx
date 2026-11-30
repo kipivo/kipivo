@@ -13,6 +13,7 @@ import { useAction, useMessages } from "../shared";
 import { useConsole } from "./context";
 import { Dispatch } from "./dispatch";
 import { row, Title } from "./presentation";
+import { RepositoryScan } from "./repository-scan";
 import { ProjectReviewerSetting } from "./project-reviewer-setting";
 
 type Project = RpcOutput["projects"]["list"][number];
@@ -52,6 +53,7 @@ export function Projects({ workspaceId }: { workspaceId: string }) {
             </Button>
           )}
         </div>
+        <RepositoryScan key={workspaceId} workspaceId={workspaceId} />
         {action.error !== null && (
           <p role="alert" className="text-sm text-danger">
             {linkError(action.error)({}, messages)}

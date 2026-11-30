@@ -75,7 +75,21 @@ export const approvalKind = z.enum([
   "agent_question",
   "plan_review",
 ]);
-export const approvalStatus = z.enum(["pending", "approved", "rejected", "expired"]);
+export const approvalStatus = z.enum([
+  "pending",
+  "approved",
+  "rejected",
+  "expired",
+  "resolved_locally",
+]);
+export const approvalSource = z.enum(["run", "terminal_hook"]);
+export const terminalMeta = z.strictObject({
+  agent: z.enum(["claude", "codex"]),
+  projectId: id.optional(),
+  projectName: label.optional(),
+  terminalApp: z.enum(["ghostty", "iterm", "terminal"]).optional(),
+});
+
 export const approvalEffect = z.enum(["allow", "block"]);
 export const approvalTarget = z.strictObject({
   kind: z.enum(["tool", "command", "domain"]),
@@ -153,6 +167,9 @@ export const approval = z.strictObject({
   decidedAt: z.iso.datetime().nullable(),
   note: runInputText.nullable().optional(),
   answers: approvalAnswers.nullable().optional(),
+  source: approvalSource.optional(),
+  terminalMeta: terminalMeta.nullable().optional(),
+  terminalRunnerId: id.nullable().optional(),
 });
 export const approvalRule = z.strictObject({
   id,

@@ -29,6 +29,10 @@ pub(super) async fn detect() -> Option<CodexExecutor> {
 }
 
 impl AgentExecutor for CodexExecutor {
+    fn profile_agent(&self) -> Option<super::terminal::TerminalAgent> {
+        Some(super::terminal::TerminalAgent::Codex)
+    }
+
     fn name(&self) -> &'static str {
         PROGRAM
     }
@@ -42,6 +46,9 @@ impl AgentExecutor for CodexExecutor {
     ) -> Execution {
         Box::pin(async move {
             let mut command = process::command(PROGRAM, &task.cwd);
+            if let Some(profile) = &task.profile {
+                command.env("CODEX_HOME", profile);
+            }
             command.args([
                 "-c",
                 "approval_policy=\"never\"",

@@ -84,6 +84,12 @@ pub struct Capabilities {
         skip_serializing_if = "Option::is_none"
     )]
     pub executor_features: Option<BTreeMap<String, ExecutorFeatures>>,
+    #[serde(
+        default,
+        deserialize_with = "optional_profiles",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub executor_profiles: Option<BTreeMap<String, Vec<String>>>,
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
@@ -360,6 +366,12 @@ pub enum ServerMessage {
             skip_serializing_if = "Option::is_none"
         )]
         flow_mode: Option<RunFlowMode>,
+        #[serde(
+            default,
+            deserialize_with = "optional_profile",
+            skip_serializing_if = "Option::is_none"
+        )]
+        profile: Option<String>,
     },
     #[serde(rename = "run.cancel")]
     Cancel {
@@ -759,5 +771,41 @@ fn approval_description<'de, D: serde::Deserializer<'de>>(
         Ok(Some(value))
     } else {
         Err(serde::de::Error::custom("invalid approval description"))
+    }
+}
+
+fn valid_profile(value: &str) -> bool {
+    !value.is_empty()
+        && value.len() <= 80
+        && value
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'_' | b'-' | b'.'))
+}
+
+fn optional_profile<'de, D: serde::Deserializer<'de>>(d: D) -> Result<Option<String>, D::Error> {
+    let value = String::deserialize(d)?;
+    if valid_profile(&value) {
+        Ok(Some(value))
+    } else {
+        Err(serde::de::Error::custom("invalid account profile label"))
+    }
+}
+
+fn optional_profiles<'de, D: serde::Deserializer<'de>>(
+    d: D,
+) -> Result<Option<BTreeMap<String, Vec<String>>>, D::Error> {
+    let profiles = BTreeMap::<String, Vec<String>>::deserialize(d)?;
+    if profiles.iter().all(|(name, values)| {
+        name.trim() == name
+            && !name.is_empty()
+            && name.encode_utf16().count() <= 80
+            && values.len() <= 32
+            && values.iter().all(|value| valid_profile(value))
+    }) {
+        Ok(Some(profiles))
+    } else {
+        Err(serde::de::Error::custom(
+            "invalid executor profile capability",
+        ))
     }
 }

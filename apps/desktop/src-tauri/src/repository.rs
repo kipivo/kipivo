@@ -2,6 +2,7 @@ use kipivo_runner::{
     Credentials, Home, api_url, inspect_repository, link_repository, wire::valid_id,
 };
 use serde::{Deserialize, Serialize};
+use std::{collections::HashMap, path::PathBuf};
 use tauri::{State, WebviewWindow};
 use tauri_plugin_dialog::DialogExt;
 use tokio::sync::{Mutex, oneshot};
@@ -12,7 +13,27 @@ use crate::auth::DesktopAuth;
 const TOKEN_PREFIX_LENGTH: usize = 12;
 
 #[derive(Default)]
-pub struct LinkDialog(Mutex<()>);
+pub struct LinkDialog(Mutex<()>, Mutex<Option<Scan>>);
+
+struct Scan {
+    workspace_id: String,
+    candidates: HashMap<String, PathBuf>,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Candidate {
+    id: String,
+    label: String,
+    ready: bool,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct BindingResult {
+    id: String,
+    project_id: Option<String>,
+}
 
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -90,6 +111,18 @@ pub async fn desktop_bind_local_repository(
         return Err(LinkError::InvalidRepository);
     }
 
+    let (home, credentials) = linking_context(&auth, &workspace_id, user_token).await?;
+    link_repository(&home, &credentials, repo, Some(&workspace_id))
+        .await
+        .map(Some)
+        .map_err(|_| LinkError::Failed)
+}
+
+async fn linking_context(
+    auth: &DesktopAuth,
+    workspace_id: &str,
+    user_token: String,
+) -> Result<(Home, Credentials), LinkError> {
     let home = Home::discover().map_err(|_| LinkError::RunnerUnavailable)?;
     let (credentials, runner_id) = home
         .credentials_and_runner()
@@ -130,10 +163,120 @@ pub async fn desktop_bind_local_repository(
     {
         return Err(LinkError::WorkspaceMismatch);
     }
-    link_repository(&home, &credentials, repo, Some(&workspace_id))
+    Ok((home, credentials))
+}
+
+#[tauri::command]
+pub async fn desktop_scan_local_repositories(
+    window: WebviewWindow,
+    auth: State<'_, DesktopAuth>,
+    dialog: State<'_, LinkDialog>,
+    workspace_id: String,
+    title: String,
+) -> Result<Option<Vec<Candidate>>, LinkError> {
+    if window.label() != "main" || !valid_id(&workspace_id) {
+        return Err(LinkError::Failed);
+    }
+    let _dialog = dialog.0.try_lock().map_err(|_| LinkError::Failed)?;
+    let user_token = auth
+        .token()
+        .ok()
+        .flatten()
+        .ok_or(LinkError::SignInRequired)?;
+    linking_context(&auth, &workspace_id, user_token.clone()).await?;
+    let (send, receive) = oneshot::channel();
+    window
+        .dialog()
+        .file()
+        .set_parent(&window)
+        .set_title(title)
+        .pick_folder(move |folder| {
+            let _ = send.send(folder);
+        });
+    let Some(folder) = receive.await.map_err(|_| LinkError::Failed)? else {
+        return Ok(None);
+    };
+    if auth.token().ok().flatten().as_ref() != Some(&user_token) {
+        return Err(LinkError::SignInRequired);
+    }
+    let root = folder
+        .into_path()
+        .map_err(|_| LinkError::InvalidRepository)?;
+    let entries = kipivo_runner::scan_local_repositories(&root)
         .await
-        .map(Some)
-        .map_err(|_| LinkError::Failed)
+        .map_err(|_| LinkError::InvalidRepository)?;
+    let mut candidates = HashMap::new();
+    let rows = entries
+        .into_iter()
+        .map(|entry| {
+            let id = uuid::Uuid::now_v7().to_string();
+            if entry.ready {
+                candidates.insert(id.clone(), entry.path);
+            }
+            Candidate {
+                id,
+                label: entry.label,
+                ready: entry.ready,
+            }
+        })
+        .collect();
+    *dialog.1.lock().await = Some(Scan {
+        workspace_id,
+        candidates,
+    });
+    Ok(Some(rows))
+}
+
+#[tauri::command]
+pub async fn desktop_bind_scanned_repositories(
+    window: WebviewWindow,
+    auth: State<'_, DesktopAuth>,
+    dialog: State<'_, LinkDialog>,
+    workspace_id: String,
+    ids: Vec<String>,
+) -> Result<Vec<BindingResult>, LinkError> {
+    if window.label() != "main"
+        || !valid_id(&workspace_id)
+        || ids.is_empty()
+        || ids.len() > 64
+        || ids.iter().any(|id| !valid_id(id))
+    {
+        return Err(LinkError::Failed);
+    }
+    let _dialog = dialog.0.try_lock().map_err(|_| LinkError::Failed)?;
+    let user_token = auth
+        .token()
+        .ok()
+        .flatten()
+        .ok_or(LinkError::SignInRequired)?;
+    let (home, credentials) = linking_context(&auth, &workspace_id, user_token.clone()).await?;
+    let mut scan = dialog.1.lock().await;
+    let scan = scan
+        .as_mut()
+        .filter(|scan| scan.workspace_id == workspace_id)
+        .ok_or(LinkError::Failed)?;
+    let mut results = Vec::new();
+    for id in ids {
+        let Some(path) = scan.candidates.get(&id) else {
+            continue;
+        };
+        if auth.token().ok().flatten().as_ref() != Some(&user_token) {
+            return Err(LinkError::SignInRequired);
+        }
+        let project_id = match inspect_repository(path).await {
+            Ok(repo) if repo.path == *path => {
+                link_repository(&home, &credentials, repo, Some(&workspace_id))
+                    .await
+                    .ok()
+            }
+            _ => None,
+        };
+        if project_id.is_some() {
+            scan.candidates.remove(&id);
+        }
+        results.push(BindingResult { id, project_id });
+    }
+    Ok(results)
 }
 
 #[tauri::command]

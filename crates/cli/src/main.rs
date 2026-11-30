@@ -15,6 +15,29 @@ struct Cli {
 
 #[derive(Subcommand)]
 enum Command {
+    /// Configure terminal hooks for supported coding tools.
+    Hooks {
+        #[arg(value_parser = ["install", "remove", "status"])]
+        action: String,
+        #[arg(long, default_value = "all", value_parser = ["claude", "codex", "antigravity", "all"])]
+        agent: String,
+        #[arg(long)]
+        dir: Option<std::path::PathBuf>,
+    },
+    /// Enable or disable forwarding of terminal approvals.
+    Away {
+        #[arg(value_parser = ["on", "off", "status"])]
+        action: String,
+    },
+    #[command(hide = true)]
+    HookRelay {
+        #[arg(long)]
+        agent: String,
+        #[arg(long)]
+        host_callback: bool,
+        #[arg(long)]
+        resolved: Option<String>,
+    },
     /// Register this machine using browser approval.
     Login {
         #[arg(long, env = "KIPIVO_API_URL", default_value = "http://127.0.0.1:3000")]
@@ -53,6 +76,67 @@ async fn main() -> Result<()> {
     let cli = Cli::parse();
     let home = Home::discover()?;
     match cli.command {
+        Command::Hooks { action, agent, dir } => {
+            let binary = std::env::current_exe()?;
+            for name in if agent == "all" {
+                vec!["claude", "codex", "antigravity"]
+            } else {
+                vec![agent.as_str()]
+            } {
+                let agent = kipivo_runner::TerminalAgent::parse(name)
+                    .context("unknown terminal adapter")?;
+                if action == "status" {
+                    for line in kipivo_runner::hook_status(&home, agent, dir.as_deref(), &binary)? {
+                        println!("{line}");
+                    }
+                } else {
+                    println!(
+                        "{}",
+                        kipivo_runner::managed_hooks(
+                            &home,
+                            &action,
+                            agent,
+                            dir.as_deref(),
+                            &binary
+                        )?
+                    );
+                }
+            }
+            println!(
+                "Away: {}",
+                if kipivo_runner::away_enabled(&home) {
+                    "on"
+                } else {
+                    "off"
+                }
+            );
+        }
+        Command::Away { action } => {
+            if action != "status" {
+                kipivo_runner::set_away(&home, action == "on").await?;
+            }
+            println!(
+                "Away: {}",
+                if kipivo_runner::away_enabled(&home) {
+                    "on"
+                } else {
+                    "off"
+                }
+            );
+        }
+        Command::HookRelay {
+            agent,
+            host_callback,
+            resolved,
+        } => {
+            if let Some(agent) = kipivo_runner::TerminalAgent::parse(&agent)
+                && let Some(reply) =
+                    kipivo_runner::relay_hook(&home, agent, host_callback, resolved.as_deref())
+                        .await
+            {
+                println!("{}", serde_json::to_string(&reply)?);
+            }
+        }
         Command::Login {
             api_url,
             name,

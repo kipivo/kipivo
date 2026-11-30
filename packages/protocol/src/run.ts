@@ -217,6 +217,7 @@ export const executorFeatures = z.strictObject({
   steer: z.literal(true).optional(),
   queue: z.literal(true).optional(),
 });
+export const profileLabel = z.string().regex(/^[A-Za-z0-9_.-]{1,80}$/);
 export const capabilities = z.strictObject({
   executors: z.array(executorName).max(64),
   max_concurrency: z.number().int().min(1).max(64),
@@ -229,6 +230,7 @@ export const capabilities = z.strictObject({
   interactive_prompts: z.literal(true).optional(),
   run_steer: z.literal(true).optional(),
   executor_features: z.record(executorName, executorFeatures).optional(),
+  executor_profiles: z.record(executorName, z.array(profileLabel).max(32)).optional(),
 });
 
 type Capabilities = z.infer<typeof capabilities>;
@@ -258,6 +260,15 @@ export function supportsRunInput(
     caps.executors.includes(executor) &&
     caps.executor_features?.[executor]?.[kind]
   );
+}
+
+export function availableExecutorProfiles(
+  capabilities: readonly (Capabilities | null | undefined)[],
+  executor: string,
+): string[] {
+  return [
+    ...new Set(capabilities.flatMap((item) => item?.executor_profiles?.[executor] ?? [])),
+  ].sort();
 }
 
 export function availableRunFlows(

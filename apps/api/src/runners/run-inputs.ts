@@ -16,11 +16,12 @@ export async function requireRunFlow(
     projectId: string;
     executor: string;
     flowMode?: RunFlowMode;
+    profile?: string;
     preferredRunnerId?: string | null;
     sandboxComputerId?: string | null;
   },
 ) {
-  if (!input.flowMode || input.flowMode === "run") return;
+  if ((!input.flowMode || input.flowMode === "run") && !input.profile) return;
   const available = await tx
     .select({ caps: runners.capabilities })
     .from(bindings)
@@ -43,7 +44,13 @@ export async function requireRunFlow(
             ),
       ),
     );
-  if (!available.some(({ caps }) => supportsRunFlow(caps, input.executor, input.flowMode)))
+  if (
+    !available.some(
+      ({ caps }) =>
+        supportsRunFlow(caps, input.executor, input.flowMode) &&
+        (!input.profile || caps?.executor_profiles?.[input.executor]?.includes(input.profile)),
+    )
+  )
     throw new ORPCError("CONFLICT", { message: "Unsupported run flow" });
 }
 

@@ -128,6 +128,10 @@ impl AgentExecutor for Adapter {
         self.name
     }
 
+    fn profile_agent(&self) -> Option<super::terminal::TerminalAgent> {
+        (self.name == "codex").then_some(super::terminal::TerminalAgent::Codex)
+    }
+
     fn features(&self) -> ExecutorFeatures {
         let flow_modes = if self.planning {
             vec![
@@ -154,6 +158,9 @@ impl AgentExecutor for Adapter {
         cancel: CancellationToken,
     ) -> Execution {
         let mut command = self.command(&task.cwd);
+        if let Some(profile) = &task.profile {
+            command.env("CODEX_HOME", profile);
+        }
         if self.planning && task.flow_mode != RunFlowMode::Run {
             command.env("INITIAL_AGENT_MODE", "read-only");
         }

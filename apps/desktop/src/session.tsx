@@ -20,6 +20,8 @@ type Session = {
   token: string | null;
   account?: HostCapabilities["account"];
   canBindLocalRepository: boolean;
+  canRelayTerminal: boolean;
+  canFocusTerminal: boolean;
 };
 const titlebarHeight = 36;
 
@@ -133,10 +135,36 @@ function useSessionState() {
         sidebarTopInset: titlebarHeight,
         account: session.account,
         copyText: (text) => navigator.clipboard.writeText(text),
+        focusTerminal: session.canFocusTerminal
+          ? async (approvalId) => {
+              const { invoke } = await import("@tauri-apps/api/core");
+              await invoke("desktop_focus_terminal", { approvalId });
+            }
+          : undefined,
+        terminalApprovalNotification: session.canFocusTerminal
+          ? async (notice) => {
+              const { invoke } = await import("@tauri-apps/api/core");
+              return invoke<"open" | "approve" | undefined>("desktop_notify_terminal_approval", {
+                notice,
+              });
+            }
+          : undefined,
         openLocalPath: session.canBindLocalRepository
           ? async ({ projectId, runId, branch }) => {
               const { invoke } = await import("@tauri-apps/api/core");
               await invoke("desktop_open_worktree", { projectId, runId, branch });
+            }
+          : undefined,
+        scanLocalRepositories: session.canBindLocalRepository
+          ? async (workspaceId, title) => {
+              const { invoke } = await import("@tauri-apps/api/core");
+              return invoke("desktop_scan_local_repositories", { workspaceId, title });
+            }
+          : undefined,
+        bindScannedRepositories: session.canBindLocalRepository
+          ? async (workspaceId, ids) => {
+              const { invoke } = await import("@tauri-apps/api/core");
+              return invoke("desktop_bind_scanned_repositories", { workspaceId, ids });
             }
           : undefined,
         bindLocalRepository: session.canBindLocalRepository
@@ -172,12 +200,22 @@ function useSessionState() {
     }
   }
 
-  return { host, runner, waiting, error, signIn, apiUrl: session?.apiUrl, ready: Boolean(session) };
+  return {
+    host,
+    runner,
+    waiting,
+    error,
+    signIn,
+    apiUrl: session?.apiUrl,
+    ready: Boolean(session),
+    canRelayTerminal: Boolean(token && session?.canRelayTerminal),
+  };
 }
 
 export function DesktopTitlebar() {
   const locale = useLocale();
-  const { host, runner } = useDesktopSession();
+  const { host, runner, canRelayTerminal } = useDesktopSession();
+  const { away, changing, failed, toggle } = useAway(canRelayTerminal, runner);
   const status = runner ? runnerStatusLabel(runner, locale) : undefined;
   return (
     <div
@@ -186,13 +224,77 @@ export function DesktopTitlebar() {
       style={{ height: titlebarHeight }}
     >
       <span className="pointer-events-none shrink-0 font-medium">Kipivo Desktop</span>
-      {host && status && (
-        <span role="status" className="truncate" title={status}>
-          {status}
-        </span>
-      )}
+      <span className="flex min-w-0 items-center gap-2">
+        {host && status && (
+          <span role="status" className="truncate" title={status}>
+            {status}
+          </span>
+        )}
+        {away !== undefined && (
+          <button
+            type="button"
+            className="shrink-0 rounded px-2 py-1 hover:bg-muted focus-visible:outline"
+            aria-pressed={away}
+            disabled={changing}
+            onClick={() => void toggle(!away)}
+          >
+            {away ? m.approvalAwayOn({}, { locale }) : m.approvalAwayOff({}, { locale })}
+          </button>
+        )}
+        {failed && <span role="alert">{m.approvalAwayFailed({}, { locale })}</span>}
+      </span>
     </div>
   );
+}
+
+function useAway(enabled: boolean, runner: string | undefined) {
+  const [away, setAway] = useState<boolean>();
+  const [failed, setFailed] = useState(false);
+  const [changing, setChanging] = useState(false);
+
+  useEffect(() => {
+    if (!enabled) return;
+    let active = true;
+    let unlisten: UnlistenFn | undefined;
+    async function load() {
+      try {
+        const { invoke } = await import("@tauri-apps/api/core");
+        const value = await invoke<boolean>("desktop_away");
+        if (active) setAway(value);
+      } catch {
+        if (active) setAway(undefined);
+      }
+    }
+    void import("@tauri-apps/api/event")
+      .then(({ listen }) => listen("desktop-away-changed", () => void load()))
+      .then((cleanup) => {
+        if (active) unlisten = cleanup;
+        else cleanup();
+      })
+      .catch(() => undefined);
+    window.addEventListener("focus", load);
+    void load();
+    return () => {
+      active = false;
+      window.removeEventListener("focus", load);
+      unlisten?.();
+    };
+  }, [enabled, runner]);
+
+  async function toggle(value: boolean) {
+    setChanging(true);
+    setFailed(false);
+    try {
+      const { invoke } = await import("@tauri-apps/api/core");
+      setAway(await invoke<boolean>("desktop_away", { enabled: value }));
+    } catch {
+      setFailed(true);
+    } finally {
+      setChanging(false);
+    }
+  }
+
+  return { away: enabled ? away : undefined, failed: enabled && failed, changing, toggle };
 }
 
 export function DesktopSignIn() {

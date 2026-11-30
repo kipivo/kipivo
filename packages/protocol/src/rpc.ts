@@ -7,6 +7,7 @@ import {
   usageSummary,
   workspacePreferenceFields,
 } from "./settings";
+import { quickApprovalAction } from "./terminal";
 import { fileIds } from "./files";
 import { connectProvider, mcpServer, mcpTool, saveMcpServer } from "./integrations";
 import {
@@ -46,6 +47,7 @@ import {
   mergeStrategy,
   modelName,
   prompt,
+  profileLabel,
   reviewComment,
   reviewCommentInput,
   runEvent,
@@ -121,6 +123,7 @@ const runner = z.object({
   lastSeenAt: time.nullable(),
   online: z.boolean(),
   tokenPrefix: z.string().nullable(),
+  away: z.boolean().optional(),
 });
 const runnerRegistration = z.object({
   runnerId: id,
@@ -142,6 +145,7 @@ const run = z.object({
   runnerId: id.nullable(),
   executor: executorName,
   flowMode: runFlowMode.optional(),
+  profile: profileLabel.nullable().optional(),
   model: modelName.nullable(),
   branch: z.string().nullable(),
   baseSha: sha.nullable(),
@@ -218,6 +222,7 @@ export const contract = {
           content: prompt,
           dispatch: z.boolean().optional(),
           flowMode: runFlowMode.optional(),
+          profile: profileLabel.optional(),
           executor: executorName.optional(),
           model: modelName.optional(),
           fileIds: fileIds.optional(),
@@ -229,6 +234,7 @@ export const contract = {
     list: rpc.input(botId).output(z.array(approval)),
     listRun: rpc.input(runId).output(z.array(approval)),
     get: rpc.input(approvalId).output(approval),
+    quickDecide: rpc.input(approvalId.extend({ decision: quickApprovalAction })).output(approval),
     decide: rpc
       .input(
         approvalId.extend({
@@ -400,6 +406,7 @@ export const contract = {
       .input(
         taskId.extend({
           executor: executorName,
+          profile: profileLabel.optional(),
           model: modelName.optional(),
           flowMode: runFlowMode.optional(),
         }),

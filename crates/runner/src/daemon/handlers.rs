@@ -28,6 +28,7 @@ impl Daemon {
             parent_head_sha,
             attachment_ids,
             flow_mode,
+            profile,
         } = message
         else {
             unreachable!()
@@ -78,11 +79,21 @@ impl Daemon {
             );
             let checkout = Checkout::resolve(&self.home, &binding, &project_id, &run_id).await?;
             let base = checkout.default_head().await?;
-            Ok::<_, anyhow::Error>((checkout, base))
+            let profile = profile
+                .as_deref()
+                .map(|label| {
+                    let agent = executor
+                        .as_ref()
+                        .and_then(|executor| executor.profile_agent())
+                        .context("selected executor does not support account profiles")?;
+                    crate::executor::terminal::profile_home(&self.home, agent, label)
+                })
+                .transpose()?;
+            Ok::<_, anyhow::Error>((checkout, base, profile))
         }
         .await;
         match prepared {
-            Ok((checkout, base_sha)) => {
+            Ok((checkout, base_sha, profile)) => {
                 run.record.base_sha = Some(base_sha.clone());
                 if let Some(executor) = executor {
                     run.save()?;
@@ -98,6 +109,7 @@ impl Daemon {
                         model,
                         attachment_directory: None,
                         flow_mode,
+                        profile,
                         inputs,
                     };
                     let cancel = CancellationToken::new();

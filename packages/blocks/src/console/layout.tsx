@@ -9,6 +9,7 @@ import { Notice } from "../notice";
 import { useMessages } from "../shared";
 import { consolePaths } from "../console-paths";
 import { WorkspaceCommand } from "../workspace-command";
+import { useWorkspaceApprovalActions } from "./approval-actions";
 import { useConsoleAppearance } from "./appearance";
 import { useConsole } from "./context";
 import { Dispatch } from "./dispatch";
@@ -72,6 +73,7 @@ function WorkspaceShell({ workspaceId, children }: { workspaceId: string; childr
   const activity = useQuery(client.queries.botActivity(workspaceId));
   const runners = useQuery(client.queries.runners(workspaceId));
   useRealtime(client, { workspaceId, onForeground });
+  useWorkspaceApprovalActions(workspaceId, activity.data?.approvals);
   const sidebar = {
     workspaceId,
     workspaces: workspaces.data ?? [],

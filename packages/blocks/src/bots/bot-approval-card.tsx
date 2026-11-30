@@ -6,6 +6,7 @@ import { useIsMutating, useMutation, useQuery, useQueryClient } from "@tanstack/
 import { lazy, Suspense, useId, useRef, useState } from "react";
 import { AnswerApproval, ApprovalEvidence } from "./approval-interaction";
 import { AiReview } from "../review/ai-review";
+import { useHost } from "../host";
 import { useMessages } from "../shared";
 import { useConsole } from "../console";
 
@@ -18,6 +19,7 @@ const statusTone = {
   approved: "positive",
   rejected: "neutral",
   expired: "neutral",
+  resolved_locally: "neutral",
 } as const;
 
 export function ApprovalCard({
@@ -33,6 +35,7 @@ export function ApprovalCard({
   const { locale, t } = useMessages();
   const cache = useQueryClient();
   const toast = useToast();
+  const { focusTerminal } = useHost();
   const mutationKey = ["approval-decision", approval.id];
   const busy = useIsMutating({ mutationKey, exact: true }) > 0;
   const decision = useMutation({
@@ -132,6 +135,24 @@ export function ApprovalCard({
         </span>
         <code className="wrap-anywhere">{target.value}</code>
       </p>
+      {approval.source === "terminal_hook" && (
+        <div className="mt-2 grid gap-2">
+          <TerminalSource approval={approval} />
+          {focusTerminal && approval.terminalMeta?.terminalApp && (
+            <Button
+              className="w-fit"
+              size="sm"
+              onClick={() =>
+                void focusTerminal(approval.id).catch(() =>
+                  toast({ kind: "error", title: t("approval.focusFailed") }),
+                )
+              }
+            >
+              {t("approval.focusTerminal")}
+            </Button>
+          )}
+        </div>
+      )}
       <ApprovalEvidence approval={approval} />
       {headSha && (
         <p className="mt-2 text-xs text-muted-foreground">
@@ -318,5 +339,24 @@ export function ApprovalCard({
         </div>
       )}
     </article>
+  );
+}
+
+function TerminalSource({ approval }: { approval: Approval }) {
+  const { client } = useConsole();
+  const { t } = useMessages();
+  const runners = useQuery(client.queries.runners(approval.workspaceId));
+  const runner = runners.data?.find(({ id }) => id === approval.terminalRunnerId);
+  return (
+    <p className="text-xs text-muted-foreground">
+      {[
+        t("approval.terminalSource"),
+        approval.terminalMeta?.agent,
+        runner?.name,
+        approval.terminalMeta?.projectName,
+      ]
+        .filter(Boolean)
+        .join(" · ")}
+    </p>
   );
 }

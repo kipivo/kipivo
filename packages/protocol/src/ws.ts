@@ -23,6 +23,7 @@ import {
   mergeTimings,
   modelName,
   prompt,
+  profileLabel,
   runEvent,
   runFlowMode,
   runInputText,
@@ -66,6 +67,7 @@ export const runStart = z.strictObject({
   parent_head_sha: sha.optional(),
   attachment_ids: fileIds.optional(),
   flow_mode: runFlowMode.optional(),
+  profile: profileLabel.optional(),
 });
 const cancel = z.strictObject({ type: z.literal("run.cancel"), run_id: id });
 const merge = z.strictObject({

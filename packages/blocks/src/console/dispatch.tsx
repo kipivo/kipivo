@@ -1,4 +1,4 @@
-import { availableRunFlows } from "@kipivo/protocol";
+import { availableExecutorProfiles, availableRunFlows } from "@kipivo/protocol";
 import { keys } from "@kipivo/client/react";
 import { useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
@@ -39,9 +39,11 @@ export function Dispatch({
       return {
         id: project.id,
         name: project.name,
-        executors: [...names]
-          .sort()
-          .map((name) => ({ name, flowModes: availableRunFlows(capabilities, name) })),
+        executors: [...names].sort().map((name) => ({
+          name,
+          flowModes: availableRunFlows(capabilities, name),
+          profiles: availableExecutorProfiles(capabilities, name),
+        })),
       };
     });
   // Retain the created task if the run request fails, so submitting again does not duplicate it.
@@ -55,6 +57,7 @@ export function Dispatch({
     projectId,
     executor,
     model,
+    profile,
     flowMode,
     prompt,
     fileIds,
@@ -75,7 +78,7 @@ export function Dispatch({
       setDraft({ projectId, prompt, attachmentKey, taskId });
       void cache.invalidateQueries({ queryKey: keys.tasks(workspaceId, projectId) });
     }
-    await client.rpc.runs.create({ taskId, executor, model, flowMode });
+    await client.rpc.runs.create({ taskId, executor, model, profile, flowMode });
     setDraft(undefined);
     void cache.invalidateQueries({ queryKey: keys.runs(workspaceId, taskId) });
     await navigate(consolePaths.task(workspaceId, projectId, taskId));

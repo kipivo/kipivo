@@ -69,6 +69,8 @@ export function approvalStatusLabel(status: ChannelApproval["status"]) {
       return "Approval approved.";
     case "rejected":
       return "Approval rejected.";
+    case "resolved_locally":
+      return "Approval resolved in the terminal.";
     case "expired":
       return "Approval expired.";
   }

@@ -70,6 +70,20 @@ impl Daemon {
         let run_steer = features
             .values()
             .any(|feature| feature.steer == Some(true) || feature.queue == Some(true));
+        let discovered = crate::terminal_profiles(&self.home).unwrap_or_default();
+        let executor_profiles: std::collections::BTreeMap<_, _> = self
+            .executors
+            .iter()
+            .filter_map(|executor| {
+                let profiles = discovered.get(executor.profile_agent()?.label())?;
+                (!profiles.is_empty()).then(|| {
+                    (
+                        executor.name().into(),
+                        profiles.iter().take(32).cloned().collect(),
+                    )
+                })
+            })
+            .collect();
         let hello = RunnerMessage::Hello {
             protocol_version: PROTOCOL_VERSION,
             runner_version: crate::version().into(),
@@ -91,6 +105,7 @@ impl Daemon {
                 interactive_prompts: Some(true),
                 run_steer: run_steer.then_some(true),
                 executor_features: Some(features),
+                executor_profiles: (!executor_profiles.is_empty()).then_some(executor_profiles),
             },
             active_runs: self.progress(),
         };

@@ -154,6 +154,9 @@ export function botRoutes(
       }),
     },
     approvals: {
+      quickDecide: protectedApi.approvals.quickDecide.handler(({ context, input }) =>
+        decideApproval(botServices, context.userId, input, { shortcut: true }),
+      ),
       listRun: protectedApi.approvals.listRun.handler(({ context, input }) =>
         listRunApprovals(db, context.userId, input.runId),
       ),

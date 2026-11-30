@@ -71,6 +71,7 @@ pub(crate) struct Task {
     pub(crate) feedback: Option<String>,
     pub(crate) model: Option<String>,
     pub(crate) attachment_directory: Option<PathBuf>,
+    pub(crate) profile: Option<PathBuf>,
     pub(crate) flow_mode: RunFlowMode,
     pub(crate) inputs: tokio::sync::mpsc::UnboundedReceiver<RunInput>,
 }
@@ -94,6 +95,9 @@ pub(crate) type Execution = Pin<Box<dyn Future<Output = Result<String, ProcessEr
 
 pub(crate) trait AgentExecutor: Send + Sync {
     fn name(&self) -> &'static str;
+    fn profile_agent(&self) -> Option<terminal::TerminalAgent> {
+        None
+    }
     fn features(&self) -> ExecutorFeatures {
         ExecutorFeatures::default()
     }
@@ -210,3 +214,5 @@ fn file(events: &Events, path: &str, operation: Option<&str>) -> anyhow::Result<
     }
     events.emit("file.changed", payload)
 }
+
+pub(crate) mod terminal;

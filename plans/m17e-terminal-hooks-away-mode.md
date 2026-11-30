@@ -15,6 +15,18 @@
 
 让开发者无需改变平时在 Ghostty / iTerm2 / VS Code 终端里直接跑 Claude Code / Codex / Antigravity CLI 的习惯：只需开启 **`Away` 离开模式**，本机终端弹出的权限确认、多选提问与方案审批就会实时推送到 Kipivo 桌面端与手机锁屏通知，在外一键答复并无缝回传原终端继续执行。
 
+### 实施定稿
+
+- 按实际宿主能力开放。支持并发回调的宿主保留本地审批入口，本地先决定时以幂等 `resolved_locally` 关闭远端卡片。Codex CLI 等普通同步 Hook 在 Away 开启时仅限时等待远端，关闭或失效待决卡片后再交还原终端。Antigravity CLI 仅支持配置与账号目录探测。
+- Android 用 Expo 后台通知动作处理允许、Go 和拒绝。iOS 原生通知动作要求系统认证，保持 SecureStore 既有锁屏保护和 Expo config plugin 兼容。截断或需选项答案的审批仅打开完整审批。
+- 终端通道用受控 HTTP 端点和短租约，避免依赖长驻 Hook 进程或新增连接轮询。WS 仅传账号 profile 标签，配置目录始终留在本机。
+
+### 并发宿主接入
+
+宿主为每次原生交互生成 UUIDv7，用 `kipivo hook-relay --agent <agent> --host-callback` 并通过 stdin 提交 `interactive: true`、`request_id` 和 `tool_name`。原生提问与方案可提供 `kind: "agent_question"` 和 `questions`，或 `kind: "plan_review"` 和 `plan_markdown`。宿主持有本地审批入口，并等待 `state: "decided"` 的远端决定。原生入口先收到回答时，以相同 UUID 调用 `--host-callback --resolved <request_id>`，忽略后续远端结果，收到 `state: "remote"` 时采用已被领取的远端决定。终端或 SDK 无可信交互标志时沿用原生审批。同步 Hook 配置不使用此回调入口。
+
+账号目录以 `hooks install --agent <agent> --dir <directory>` 显式登记，标签取本机目录名。Runner 下次握手后才向控制面提供该标签。未公开结构化额度信息的适配器省略额度提示。Ghostty 精确聚焦需要支持 TTY 查询的 1.4 或更新版本及 macOS Automation 授权。
+
 ## 2. 交付清单（施工级明细）
 
 ### 2.1 本机 Agent Hooks 管理与 `Away` 模式（`crates/cli` + `crates/runner`）
@@ -34,7 +46,7 @@
 - **Schema 与协议（`approvals.ts` + `ws.ts` + `db:generate`）**：
   - `approvals` 新增可选 `source: enum ('run' | 'terminal_hook')`（默认 `'run'`）、`terminalMeta: jsonb?`（如 `{ agent, projectName, terminalApp?, sessionLabel? }`，不含敏感环境变量或输出）；
   - `approvalStatus` 新增 `'resolved_locally'`（原终端抢先回答时由 Runner 回报消单）；
-  - 新增 WS 消息或 `runner_token` 受控端点承载终端 Hook 请求、决定回传与本地抢答消单（同步更新 `packages/protocol/fixtures/ws-messages.json` 与 TS/Rust 双向测试）。
+  - 新增 WS 消息或 `runner_token` 受控端点承载终端 Hook 请求、决定回传与本地抢答消单（本期选用 HTTP。WS 账号 profile 扩展同步更新 `packages/protocol/fixtures/ws-messages.json` 并通过 TS/Rust 双向测试）。
 - **收件箱视图与快捷键盘流（`packages/blocks/src/console/` + `apps/desktop`）**：
   - Console Activity / 收件箱统一展示「Run 审批」与「终端 Hook 请求」（清晰标注来源 Agent、设备与项目）；
   - Web / Desktop 支持全局快捷审批：`⌘/Ctrl + Enter` 批准收件箱顶部非截断请求、`⌘/Ctrl + 1` 与 `⌘/Ctrl + 2` 在「收件箱 / 任务」间瞬切；
@@ -58,7 +70,7 @@
 ## 3. 验收标准
 
 1. `ARCHITECTURE.md` 已同步更新 `terminal_hook` 审批来源、`resolved_locally` 状态与 Hook 隐私边界（绝不上报输出与密钥）。
-2. `packages/protocol/fixtures/ws-messages.json` 覆盖新增 Hook 交互消息，TS（Zod）+ Rust（serde）双向测试全绿。
+2. 终端 Hook HTTP 走 mock 端到端测试，`packages/protocol/fixtures/ws-messages.json` 覆盖账号 profile 握手与派发，TS（Zod）和 Rust（serde）双向测试全绿。
 3. `crates/cli` 与 `crates/runner` 单测覆盖：
    - `kipivo hooks install / remove / status` 幂等写入与无损还原 JSON/TOML 配置（不破坏用户既有字段）；
    - `Away = off`、控制面不可达、非交互模式（`-p`）三种场景均快速放行回终端；

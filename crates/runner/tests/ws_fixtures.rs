@@ -219,3 +219,16 @@ fn run_evidence_accepts_only_declared_timing_fields_and_runner_artifacts() {
     message["kind"] = serde_json::json!("ai_review");
     assert!(serde_json::from_value::<RunnerMessage>(message).is_err());
 }
+
+#[test]
+fn account_profile_capability_and_dispatch_refuse_path_values() {
+    let fixtures: Value = serde_json::from_str(FIXTURES).unwrap();
+    for invalid in ["/Users/example", "../custom", "account/key", ""] {
+        let mut start = fixtures["profileStart"]["message"].clone();
+        start["profile"] = serde_json::json!(invalid);
+        assert!(serde_json::from_value::<ServerMessage>(start).is_err());
+        let mut hello = fixtures["profileHello"]["message"].clone();
+        hello["capabilities"]["executor_profiles"]["mock"] = serde_json::json!([invalid]);
+        assert!(serde_json::from_value::<RunnerMessage>(hello).is_err());
+    }
+}

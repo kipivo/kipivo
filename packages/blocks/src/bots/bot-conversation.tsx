@@ -4,6 +4,7 @@ import { keys } from "@kipivo/client/react";
 import { describeCheckpointRestore } from "@kipivo/i18n";
 import { actionErrorMessage, botLimitMessage } from "@kipivo/i18n/errors";
 import {
+  availableExecutorProfiles,
   availableRunFlows,
   executorName,
   modelName,
@@ -15,6 +16,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { ApprovalCard } from "./bot-approval-card";
 import { RunCard, RunInspector, inspectorLayout, type RunSelection } from "./bot-run";
+import { AccountProfileSelect } from "../account-profile";
 import { RunFlowSelect, useRunFlowPreference } from "../run-flow";
 import { TurnRuntimeFields } from "./turn-runtime-fields";
 import { SubagentResult } from "./subagent-result";
@@ -45,6 +47,7 @@ export function BotConversation({ bot }: { bot: Bot }) {
   const [history, setHistory] = useState<Message[]>([]);
   const [noEarlier, setNoEarlier] = useState(false);
   const [draft, setDraft] = useState("");
+  const [profile, setProfile] = useState("");
   const [executor, setExecutor] = useState("");
   const [model, setModel] = useState("");
   const [dispatch, setDispatch] = useState(Boolean(bot.defaultProjectId));
@@ -76,7 +79,9 @@ export function BotConversation({ bot }: { bot: Bot }) {
         (!bot.preferredRunnerId || runner.id === bot.preferredRunnerId),
     )
     .map((runner) => runner.capabilities);
-  const modes = availableRunFlows(capabilities, executor.trim() || bot.defaultExecutor);
+  const runtime = executor.trim() || bot.defaultExecutor;
+  const profiles = availableExecutorProfiles(capabilities, runtime);
+  const modes = availableRunFlows(capabilities, runtime);
   const flow = useRunFlowPreference(modes);
   const titleId = useId();
   const settingsId = useId();
@@ -146,6 +151,7 @@ export function BotConversation({ bot }: { bot: Bot }) {
       setDraft((current) => (current.trim() === input.content ? "" : current));
       attachments.clear();
       setExecutor("");
+      setProfile("");
       setModel("");
       pinned.current = true;
       setAtEnd(true);
@@ -378,6 +384,7 @@ export function BotConversation({ bot }: { bot: Bot }) {
                   dispatch && {
                     executor: executorName.safeParse(executor).data,
                     model: modelName.safeParse(model).data,
+                    profile: !cloud && profiles.includes(profile) ? profile : undefined,
                     ...(!cloud && flow.value !== "run" && { flowMode: flow.value }),
                   }),
                 fileIds: attachments.files.map((file) => file.id),
@@ -422,12 +429,23 @@ export function BotConversation({ bot }: { bot: Bot }) {
                 executor={executor}
                 model={model}
                 disabled={send.isPending}
-                onExecutor={setExecutor}
+                onExecutor={(value) => {
+                  setExecutor(value);
+                  setProfile("");
+                }}
                 onModel={setModel}
               />
             )}
             {bot.defaultProjectId && dispatch && !cloud && (
-              <RunFlowSelect modes={modes} {...flow} disabled={send.isPending} />
+              <div className="flex flex-wrap gap-2">
+                <RunFlowSelect modes={modes} {...flow} disabled={send.isPending} />
+                <AccountProfileSelect
+                  profiles={profiles}
+                  value={profile}
+                  onChange={setProfile}
+                  disabled={send.isPending}
+                />
+              </div>
             )}
             <div className="flex flex-wrap items-center justify-between gap-2">
               {bot.defaultProjectId && (

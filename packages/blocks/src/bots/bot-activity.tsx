@@ -45,7 +45,11 @@ export function BotActivity({ workspaceId }: { workspaceId: string }) {
               {activity.data.approvals.length > 0 ? (
                 <ul className="grid gap-3">
                   {activity.data.approvals.map((approval) => (
-                    <li key={approval.id} className="grid min-w-0 gap-1.5">
+                    <li
+                      key={approval.id}
+                      id={`approval-${approval.id}`}
+                      className="grid min-w-0 gap-1.5 scroll-m-4"
+                    >
                       {approval.botId && botLink(approval.botId)}
                       <ApprovalCard
                         approval={approval}

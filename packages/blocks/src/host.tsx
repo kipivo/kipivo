@@ -1,5 +1,7 @@
 import { createContext, useContext, type ReactNode } from "react";
 
+export type LocalRepositoryCandidate = { id: string; label: string; ready: boolean };
+
 export interface HostCapabilities {
   sidebarTopInset?: number;
   account?: { name?: string; email?: string };
@@ -10,7 +12,22 @@ export interface HostCapabilities {
   signOut?: () => void | Promise<void>;
   accountDeleted?: () => void | Promise<void>;
   revealLocalPath?: (path: string) => void | Promise<void>;
+  focusTerminal?: (approvalId: string) => Promise<void>;
+  terminalApprovalNotification?: (notice: {
+    approvalId: string;
+    title: string;
+    body: string;
+    approveLabel?: string;
+  }) => Promise<"open" | "approve" | undefined>;
   openLocalPath?: (target: { projectId: string; runId: string; branch?: string }) => Promise<void>;
+  scanLocalRepositories?: (
+    workspaceId: string,
+    title: string,
+  ) => Promise<LocalRepositoryCandidate[] | null>;
+  bindScannedRepositories?: (
+    workspaceId: string,
+    ids: string[],
+  ) => Promise<{ id: string; projectId: string | null }[]>;
   bindLocalRepository?: (workspaceId: string, title: string) => Promise<string | null>;
 }
 

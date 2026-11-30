@@ -37,7 +37,8 @@ pub use daemon::run_daemon;
 pub use executor::{ExecutorProbe, probe_executors};
 #[cfg(unix)]
 pub use git::{
-    Repository, RepositoryHealth, inspect_binding, inspect_repository, local_run_worktree,
+    Repository, RepositoryCandidate, RepositoryHealth, inspect_binding, inspect_repository,
+    local_run_worktree, scan_local_repositories,
 };
 #[cfg(unix)]
 pub use logging::{LOG_GENERATIONS, MAX_LOG_BYTES, Redactor, open_daemon_log};
@@ -49,3 +50,9 @@ pub use state::{Binding, Credentials, Home};
 pub const fn version() -> &'static str {
     env!("CARGO_PKG_VERSION")
 }
+
+#[cfg(unix)]
+pub use executor::terminal::{
+    TerminalAgent, away_enabled, focus_terminal, hook_status, managed_hooks, relay_hook, set_away,
+    terminal_profiles,
+};

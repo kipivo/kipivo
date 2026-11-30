@@ -102,7 +102,7 @@ fn scrub(input: &str, runner_token: Option<&str>) -> String {
     result
 }
 
-fn looks_sensitive(text: &str, runner_token: Option<&str>) -> bool {
+pub(crate) fn looks_sensitive(text: &str, runner_token: Option<&str>) -> bool {
     let lower = text.to_ascii_lowercase();
     runner_token.is_some_and(|token| !token.is_empty() && text.contains(token))
         || [

@@ -94,7 +94,10 @@ export function TasksScreen() {
   const rows: Row[] = [];
   const approvals: Row[] = [];
   for (const approval of acquiredApprovals) {
-    if (!matchesDevice(filter, deviceFor(approval.botId, approval.runId))) continue;
+    const device = approval.terminalRunnerId
+      ? assignedDevice(runnerById, undefined, approval.terminalRunnerId)
+      : deviceFor(approval.botId, approval.runId);
+    if (!matchesDevice(filter, device)) continue;
     approvals.push({
       kind: "approval",
       approval,

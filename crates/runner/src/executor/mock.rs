@@ -256,6 +256,7 @@ mod tests {
             feedback: None,
             model: None,
             attachment_directory: None,
+            profile: None,
             flow_mode: RunFlowMode::WaitForGo,
             inputs,
         };

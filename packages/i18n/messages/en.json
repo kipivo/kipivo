@@ -743,5 +743,22 @@
   "eventAgentStatus": "Agent status",
   "settingsOllamaGateway": "Ollama HTTPS gateway",
   "settingsHttpsCredentialHint": "Use a public HTTPS endpoint and a valid API credential.",
-  "settingsReferenceRates": "Reference rates for {name}. Adjust them for the model you use."
+  "settingsReferenceRates": "Reference rates for {name}. Adjust them for the model you use.",
+  "approvalStatusResolvedLocally": "Resolved in terminal",
+  "approvalQuickAllow": "Allow / Go",
+  "approvalTerminalSource": "Terminal request",
+  "approvalFocusTerminal": "Focus terminal",
+  "approvalFocusFailed": "Could not focus the local terminal",
+  "approvalAwayOn": "Away · On",
+  "approvalAwayOff": "Away · Off",
+  "approvalAwayFailed": "Could not synchronize Away mode",
+  "approvalNotificationTitle": "Kipivo approval",
+  "approvalNotificationTerminal": "A terminal request needs a decision.",
+  "commandAccountProfile": "Executor account",
+  "commandDefaultProfile": "Default account",
+  "projectScanLocal": "Find local repositories",
+  "projectScanFailed": "Could not scan this folder",
+  "projectScanNoResults": "No Git repositories found within two levels.",
+  "projectScanUnready": "Missing origin or default branch",
+  "projectBindSelected": "Bind selected repositories"
 }

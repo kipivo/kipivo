@@ -743,5 +743,22 @@
   "eventAgentStatus": "Agent 状态",
   "settingsOllamaGateway": "Ollama HTTPS 网关",
   "settingsHttpsCredentialHint": "请使用可公开访问的 HTTPS 端点和有效的 API 凭证。",
-  "settingsReferenceRates": "费率参考模型为 {name}。请按实际使用的模型调整。"
+  "settingsReferenceRates": "费率参考模型为 {name}。请按实际使用的模型调整。",
+  "approvalStatusResolvedLocally": "已在终端处理",
+  "approvalQuickAllow": "允许 / 开始",
+  "approvalTerminalSource": "终端请求",
+  "approvalFocusTerminal": "聚焦终端",
+  "approvalFocusFailed": "无法聚焦本机终端",
+  "approvalAwayOn": "离开模式 · 已开启",
+  "approvalAwayOff": "离开模式 · 已关闭",
+  "approvalAwayFailed": "无法同步离开模式",
+  "approvalNotificationTitle": "Kipivo 审批",
+  "approvalNotificationTerminal": "有一条终端请求等待处理。",
+  "commandAccountProfile": "执行器账号",
+  "commandDefaultProfile": "默认账号",
+  "projectScanLocal": "查找本地仓库",
+  "projectScanFailed": "无法扫描此文件夹",
+  "projectScanNoResults": "两层目录内未找到 Git 仓库。",
+  "projectScanUnready": "缺少 origin 或默认分支",
+  "projectBindSelected": "绑定选中的仓库"
 }

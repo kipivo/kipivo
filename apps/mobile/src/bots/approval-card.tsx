@@ -31,6 +31,7 @@ const statusTone = {
   approved: "positive",
   rejected: "muted",
   expired: "muted",
+  resolved_locally: "muted",
 } as const;
 
 export function BotApprovalCard({
@@ -186,6 +187,17 @@ function ApprovalCard({
       <Body tone="muted">
         {t(`approval.target.${target.kind}`)} · {target.value}
       </Body>
+      {approval.source === "terminal_hook" && (
+        <Body tone="muted">
+          {[
+            t("approval.terminalSource"),
+            approval.terminalMeta?.agent,
+            approval.terminalMeta?.projectName,
+          ]
+            .filter(Boolean)
+            .join(" · ")}
+        </Body>
+      )}
       <ApprovalEvidence approval={approval} />
       {!!headSha && (
         <Body tone="muted">

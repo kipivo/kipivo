@@ -35,6 +35,8 @@ pub struct Session {
     token: Option<String>,
     account: Option<Account>,
     can_bind_local_repository: bool,
+    can_relay_terminal: bool,
+    can_focus_terminal: bool,
 }
 
 #[derive(Deserialize, Serialize)]
@@ -122,6 +124,8 @@ impl DesktopAuth {
             token,
             account,
             can_bind_local_repository: cfg!(unix),
+            can_relay_terminal: cfg!(unix),
+            can_focus_terminal: cfg!(target_os = "macos"),
         })
     }
 

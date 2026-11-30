@@ -167,3 +167,22 @@ test("visual preview manifests bound the total images and disallow empty or dupl
   expect(visualPreviewManifest.safeParse({ items: items.slice(0, 5) }).success).toBe(true);
   expect(visualPreviewManifest.safeParse({ items }).success).toBe(false);
 });
+
+test("account profile labels are opt-in and cannot represent a local path", () => {
+  const hello = fixtures.profileHello.message;
+  expect(runnerMessage.parse(fixtures.hello.message)).toEqual(fixtures.hello.message);
+  for (const profile of ["/Users/example", "../custom", "account/key", "a".repeat(81), null]) {
+    expect(serverMessage.safeParse({ ...fixtures.profileStart.message, profile }).success).toBe(
+      false,
+    );
+    expect(
+      runnerMessage.safeParse({
+        ...hello,
+        capabilities: {
+          ...hello.capabilities,
+          executor_profiles: { mock: [profile] },
+        },
+      }).success,
+    ).toBe(false);
+  }
+});

@@ -27,7 +27,14 @@ type Run = typeof runs.$inferSelect;
 type ApprovalContext = { run: Run; projectId: string; workspaceId: string };
 export type ApprovalDecision = "approve" | "reject";
 
-export function approvalDto({ requestId: _requestId, expiresAt, decidedAt, ...row }: Approval) {
+export function approvalDto({
+  requestId: _requestId,
+  terminalConcurrent: _terminalConcurrent,
+  terminalClaimedAt: _terminalClaimedAt,
+  expiresAt,
+  decidedAt,
+  ...row
+}: Approval) {
   return {
     ...row,
     expiresAt: expiresAt?.toISOString() ?? null,
@@ -239,7 +246,8 @@ function validateInteraction(
         (allow || !approval.requestId || !approval.payload.acceptsNote)))
   )
     throw new ORPCError("BAD_REQUEST");
-  if (approval.kind === "plan_review" && !allow && !input.note) throw new ORPCError("BAD_REQUEST");
+  if (approval.kind === "plan_review" && approval.source === "run" && !allow && !input.note)
+    throw new ORPCError("BAD_REQUEST");
   if (
     allow &&
     approval.requestId &&
@@ -333,7 +341,7 @@ export async function decideApproval(
   services: BotServices,
   userId: string,
   input: RpcInput["approvals"]["decide"],
-  options?: { beforeDecision?: (tx: Tx) => Promise<void> },
+  options?: { beforeDecision?: (tx: Tx) => Promise<void>; shortcut?: boolean },
 ) {
   const action = await services.db.transaction(async (tx): Promise<Action> => {
     await options?.beforeDecision?.(tx);
@@ -351,6 +359,14 @@ export async function decideApproval(
       .for("update");
     if (!approval) throw new ORPCError("NOT_FOUND");
     if (approval.kind === "human_takeover") throw new ORPCError("CONFLICT");
+    if (
+      options?.shortcut &&
+      (approval.payload.requiresTruncationConfirmation ||
+        approval.payload.patchTruncated ||
+        approval.kind === "agent_question")
+    )
+      throw new ORPCError("CONFLICT");
+    if (options?.shortcut && approval.status !== "pending") throw new ORPCError("CONFLICT");
     if (approval.status !== "pending") return { approval };
     await lockApprovalPolicy(tx, approval.workspaceId);
     if (approval.expiresAt && approval.expiresAt <= new Date()) {
@@ -403,7 +419,8 @@ export async function decideApproval(
         next = await retryRejectedBotRun(tx, run, projectId, feedback);
       }
     }
-    if (approval.requestId && run?.status !== "running") throw new ORPCError("CONFLICT");
+    if (approval.source === "run" && approval.requestId && run?.status !== "running")
+      throw new ORPCError("CONFLICT");
     const subagent = await settleSubagentDispatch(tx, approval, run, allow);
     if (subagent) {
       allow = subagent.approved;

@@ -7,6 +7,8 @@ mod daemon;
 mod keychain;
 #[cfg(unix)]
 mod repository;
+#[cfg(unix)]
+mod terminal;
 mod updater;
 
 #[cfg(unix)]
@@ -73,7 +75,17 @@ fn main() -> anyhow::Result<()> {
             #[cfg(unix)]
             repository::desktop_bind_local_repository,
             #[cfg(unix)]
-            repository::desktop_open_worktree
+            repository::desktop_open_worktree,
+            #[cfg(unix)]
+            repository::desktop_scan_local_repositories,
+            #[cfg(unix)]
+            repository::desktop_bind_scanned_repositories,
+            #[cfg(unix)]
+            terminal::desktop_away,
+            #[cfg(unix)]
+            terminal::desktop_focus_terminal,
+            #[cfg(unix)]
+            terminal::desktop_notify_terminal_approval,
         ])
         .setup(|app| {
             #[cfg(target_os = "linux")]
@@ -112,6 +124,19 @@ fn main() -> anyhow::Result<()> {
             let open = MenuItem::with_id(app, "open", "Open Kipivo", true, None::<&str>)?;
             let quit = MenuItem::with_id(app, "quit", "Quit Kipivo", true, None::<&str>)?;
             let menu = Menu::with_items(app, &[&status, &open, &quit])?;
+            #[cfg(unix)]
+            let away = {
+                let away = tauri::menu::CheckMenuItem::with_id(
+                    app,
+                    "away",
+                    "Away",
+                    true,
+                    false,
+                    None::<&str>,
+                )?;
+                menu.insert(&away, 1)?;
+                away
+            };
             TrayIconBuilder::new()
                 .icon(Image::from_bytes(include_bytes!("../icons/icon.png"))?)
                 .icon_as_template(true)
@@ -119,31 +144,50 @@ fn main() -> anyhow::Result<()> {
                 .menu(&menu)
                 .on_menu_event(|app, event| match event.id().as_ref() {
                     "open" => show(app),
+                    #[cfg(unix)]
+                    "away" => {
+                        let app = app.clone();
+                        tauri::async_runtime::spawn(async move {
+                            let auth = app.state::<auth::DesktopAuth>();
+                            let enabled = kipivo_runner::Home::discover()
+                                .is_ok_and(|home| !kipivo_runner::away_enabled(&home));
+                            let _ = terminal::toggle(&auth, Some(enabled)).await;
+                            let _ = tauri::Emitter::emit(&app, "desktop-away-changed", ());
+                        });
+                    }
                     "quit" => app.exit(0),
                     _ => {}
                 })
                 .build(app)?;
             #[cfg(unix)]
-            std::thread::spawn(move || {
-                let home = kipivo_runner::Home::discover();
-                let mut previous = "";
-                loop {
-                    let label = match home
-                        .as_ref()
-                        .ok()
-                        .and_then(|home| home.daemon_running().ok())
-                    {
-                        Some(true) => "Runner: running",
-                        Some(false) => "Runner: stopped",
-                        None => "Runner: unavailable",
-                    };
-                    if label != previous {
-                        let _ = status.set_text(label);
-                        previous = label;
+            {
+                let handle = app.handle().clone();
+                std::thread::spawn(move || {
+                    let home = kipivo_runner::Home::discover();
+                    let mut previous = "";
+                    loop {
+                        let label = match home
+                            .as_ref()
+                            .ok()
+                            .and_then(|home| home.daemon_running().ok())
+                        {
+                            Some(true) => "Runner: running",
+                            Some(false) => "Runner: stopped",
+                            None => "Runner: unavailable",
+                        };
+                        if label != previous {
+                            let _ = status.set_text(label);
+                            previous = label;
+                        }
+                        let enabled = home.as_ref().is_ok_and(kipivo_runner::away_enabled);
+                        if away.is_checked().ok() != Some(enabled) {
+                            let _ = away.set_checked(enabled);
+                            let _ = tauri::Emitter::emit(&handle, "desktop-away-changed", ());
+                        }
+                        std::thread::sleep(Duration::from_secs(2));
                     }
-                    std::thread::sleep(Duration::from_secs(2));
-                }
-            });
+                });
+            }
             Ok(())
         })
         .on_window_event(|window, event| {

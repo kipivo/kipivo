@@ -1,14 +1,21 @@
 import { log } from "./observability";
 import {
   approvalNotificationBody,
+  approvalNotificationTerminal,
   budgetNotificationBody,
   runCompletionNotification,
 } from "@kipivo/i18n/messages";
-import { runPushChannel, type approvalPushData, type RpcInput } from "@kipivo/protocol";
+import {
+  approvalActionCategory,
+  approvalPushChannel,
+  runPushChannel,
+  type approvalPushData,
+  type RpcInput,
+} from "@kipivo/protocol";
 import { and, eq } from "drizzle-orm";
 import { z } from "zod";
 import type { Db } from "./db";
-import { projects, pushTokens, tasks, workspaces } from "./db/schema";
+import { approvals, projects, pushTokens, tasks, workspaces } from "./db/schema";
 import type { RoutineReportNotice } from "./routines/routine-report";
 
 const endpoint = "https://exp.host/--/api/v2/push/send";
@@ -57,7 +64,10 @@ interface PushOptions {
   ) => void;
 }
 
-type Device = Pick<typeof pushTokens.$inferSelect, "id" | "userId" | "token" | "locale">;
+type Device = Pick<
+  typeof pushTokens.$inferSelect,
+  "id" | "userId" | "token" | "locale" | "platform"
+>;
 export type PushApproval = Omit<z.infer<typeof approvalPushData>, "type">;
 export type NotifyApproval = (approval: PushApproval) => void;
 
@@ -68,6 +78,7 @@ function createExpoPush(db: Db, options: PushOptions) {
     body: string | ((locale: Device["locale"]) => string),
     data: Record<string, string | null>,
     failure: (code: string | number) => void,
+    approval?: { actionable: boolean },
   ) => {
     for (let start = 0; start < devices.length; start += 100) {
       const batch = devices.slice(start, start + 100);
@@ -81,12 +92,15 @@ function createExpoPush(db: Db, options: PushOptions) {
           },
           signal: AbortSignal.timeout(5_000),
           body: JSON.stringify(
-            batch.map(({ token, locale }) => ({
+            batch.map(({ token, locale, platform }) => ({
               to: token,
               title: "Kipivo",
               body: typeof body === "function" ? body(locale) : body,
               sound: "default",
-              channelId: runPushChannel,
+              channelId: approval ? approvalPushChannel : runPushChannel,
+              ...(approval?.actionable && { categoryId: approvalActionCategory }),
+              ...(approval && platform === "android" && { priority: "high" }),
+              ...(approval && platform === "ios" && { interruptionLevel: "time-sensitive" }),
               data,
             })),
           ),
@@ -126,6 +140,7 @@ const deviceFields = {
   userId: pushTokens.userId,
   token: pushTokens.token,
   locale: pushTokens.locale,
+  platform: pushTokens.platform,
 };
 
 export function createRunPush(db: Db, options: PushOptions = {}) {
@@ -187,7 +202,21 @@ function createBotApprovalPush(
         .from(workspaces)
         .innerJoin(pushTokens, eq(workspaces.ownerId, pushTokens.userId))
         .where(eq(workspaces.id, approval.workspaceId));
-      await push(devices, body, { type: "approval.requested", ...approval }, failure);
+      const [card] = await db.select().from(approvals).where(eq(approvals.id, approval.approvalId));
+      const actionable =
+        card?.status === "pending" &&
+        card.kind !== "human_takeover" &&
+        card.kind !== "agent_question" &&
+        (card.kind !== "plan_review" || card.source === "terminal_hook") &&
+        !card.payload.requiresTruncationConfirmation &&
+        !card.payload.patchTruncated;
+      const notice =
+        card?.source === "terminal_hook"
+          ? (locale: Device["locale"]) => approvalNotificationTerminal({}, { locale })
+          : body;
+      await push(devices, notice, { type: "approval.requested", ...approval }, failure, {
+        actionable,
+      });
     } catch {
       failure("device_lookup_error");
     }
