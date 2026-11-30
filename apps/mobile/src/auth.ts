@@ -28,7 +28,16 @@ const exchangeResult = z.object({
   session_token: z.string().min(1),
   token_type: z.literal("Bearer"),
 });
-const sessionResult = z.object({ user: z.object({ id: z.string().min(1) }) }).nullable();
+const sessionResult = z
+  .object({
+    user: z.object({
+      id: z.string().min(1),
+      name: z.string().optional(),
+      email: z.string().optional(),
+    }),
+  })
+  .nullable();
+export type MobileAccount = NonNullable<z.infer<typeof sessionResult>>["user"];
 
 export function getSessionBearer() {
   return tokenKey ? SecureStore.getItemAsync(tokenKey) : Promise.resolve(null);

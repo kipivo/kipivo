@@ -1,6 +1,5 @@
-import type { KipivoClient } from "@kipivo/client/react";
+import { useProjectReviews, type KipivoClient } from "@kipivo/client/react";
 import { Button, Command, Dialog, useToast, type CommandItem } from "@kipivo/ui";
-import { useQueries, useQuery } from "@tanstack/react-query";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { useMessages } from "./shared";
 import { consolePaths } from "./console-paths";
@@ -12,16 +11,17 @@ export function WorkspaceCommand({
   workspaceId,
   navigate,
   dispatch,
+  renderTrigger,
 }: {
   client: KipivoClient;
   workspaceId: string;
   navigate: (path: string) => Promise<void>;
   dispatch: (onDispatched: () => void) => ReactNode;
+  renderTrigger: (open: (returnTo: HTMLElement) => void) => ReactNode;
 }) {
   const { t } = useMessages();
   const toast = useToast();
   const [mode, setMode] = useState<"closed" | "search" | "dispatch">("closed");
-  const trigger = useRef<HTMLButtonElement>(null);
   const previousFocus = useRef<HTMLElement | null>(null);
   const close = () => setMode("closed");
 
@@ -38,11 +38,15 @@ export function WorkspaceCommand({
         mode !== "closed"
       )
         return;
-      if (document.querySelector('[role="dialog"][data-open], [role="alertdialog"][data-open]'))
+      if (
+        document.querySelector(
+          'dialog:modal, [role="dialog"][data-open], [role="alertdialog"][data-open]',
+        )
+      )
         return;
       event.preventDefault();
       previousFocus.current =
-        document.activeElement instanceof HTMLElement ? document.activeElement : trigger.current;
+        document.activeElement instanceof HTMLElement ? document.activeElement : null;
       setMode("search");
     }
     document.addEventListener("keydown", shortcut);
@@ -51,25 +55,10 @@ export function WorkspaceCommand({
 
   return (
     <>
-      <Button
-        ref={trigger}
-        size="sm"
-        variant="ghost"
-        className="ml-auto"
-        aria-keyshortcuts="Meta+K Control+K"
-        onClick={() => {
-          previousFocus.current = trigger.current;
-          setMode("search");
-        }}
-      >
-        {t("palette.title")}
-        <kbd
-          aria-hidden="true"
-          className="rounded-control border border-line px-1.5 font-mono text-xs font-normal text-muted-foreground"
-        >
-          ⌘/Ctrl K
-        </kbd>
-      </Button>
+      {renderTrigger((returnTo) => {
+        previousFocus.current = returnTo;
+        setMode("search");
+      })}
       {mode === "search" && (
         <Palette
           client={client}
@@ -121,43 +110,13 @@ function Palette({
   onSelect: (id: string) => void;
 }) {
   const { t } = useMessages();
-  const projects = useQuery(client.queries.projects(workspaceId));
-  const tasks = useQueries({
-    queries: (projects.data ?? []).map((project) => client.queries.tasks(workspaceId, project.id)),
-    combine: (results) => ({
-      data: results.flatMap(({ data }) => data?.filter((task) => task.status === "open") ?? []),
-      pending: results.some((result) => result.isPending),
-      error: results.some((result) => result.isError),
-    }),
-  });
-  const runs = useQueries({
-    queries: tasks.data.map((task) => client.queries.runs(workspaceId, task.id)),
-    combine: (results) => ({
-      data: results.flatMap(
-        ({ data }) => data?.filter((run) => run.status === "awaiting_review") ?? [],
-      ),
-      pending: results.some((result) => result.isPending),
-      error: results.some((result) => result.isError),
-    }),
-  });
-  const projectById = new Map(projects.data?.map((project) => [project.id, project]));
-  const taskById = new Map(tasks.data.map((task) => [task.id, task]));
-  const pendingReviews: CommandItem[] = [];
-  for (const run of [...runs.data].sort((a, b) => b.createdAt.localeCompare(a.createdAt))) {
-    const task = taskById.get(run.taskId);
-    if (task)
-      pendingReviews.push({
-        id: consolePaths.run(workspaceId, task.projectId, task.id, run.id),
-        label: task.title,
-        detail: projectById.get(task.projectId)?.name,
-      });
-  }
-  const status =
-    projects.isError || tasks.error || runs.error
-      ? t("palette.loadFailed")
-      : projects.isPending || tasks.pending || runs.pending
-        ? t("palette.loading")
-        : undefined;
+  const { projects, reviews, pending, error } = useProjectReviews(client, workspaceId);
+  const pendingReviews: CommandItem[] = reviews.map(({ run, task, projectName }) => ({
+    id: consolePaths.run(workspaceId, task.projectId, task.id, run.id),
+    label: task.title,
+    detail: projectName,
+  }));
+  const status = error ? t("palette.loadFailed") : pending ? t("palette.loading") : undefined;
   return (
     <Command
       open
@@ -174,7 +133,7 @@ function Palette({
         { label: t("palette.actions"), items: [{ id: dispatchId, label: t("palette.dispatch") }] },
         {
           label: t("palette.projects"),
-          items: (projects.data ?? []).map((project) => ({
+          items: projects.map((project) => ({
             id: consolePaths.project(workspaceId, project.id),
             label: project.name,
           })),

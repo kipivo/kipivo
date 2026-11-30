@@ -1,9 +1,9 @@
 import { useRealtime } from "@kipivo/client/react";
-import { consoleSignOut, consoleSignOutFailed, workspacesTitle } from "@kipivo/i18n/messages";
+import { workspacesTitle } from "@kipivo/i18n/messages";
 import type { RpcOutput } from "@kipivo/protocol";
 import { Button } from "@kipivo/ui";
 import { useQuery } from "@tanstack/react-query";
-import { useState, type ReactNode } from "react";
+import { useEffect, useId, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { useHost } from "../host";
 import { Notice } from "../notice";
 import { useMessages } from "../shared";
@@ -13,54 +13,230 @@ import { useConsoleAppearance } from "./appearance";
 import { useConsole } from "./context";
 import { Dispatch } from "./dispatch";
 import { row, Title } from "./presentation";
+import { SignOutButton, WorkspaceSidebar } from "./sidebar";
+import { SidebarIcon } from "./sidebar-icon";
 
-const nav =
-  "rounded-control px-3 py-2 text-sm font-medium text-muted-foreground hover:text-ink aria-[current=page]:bg-accent-soft aria-[current=page]:text-primary";
+const content = "mx-auto w-full min-w-0 px-4 py-6 sm:px-6 sm:py-8";
 
-export function ConsoleHeader() {
+export function ConsoleLayout({
+  workspaceId,
+  children,
+}: {
+  workspaceId?: string;
+  children: ReactNode;
+}) {
   useConsoleAppearance();
   const {
     navigation: { Link },
   } = useConsole();
-  const { signOut } = useHost();
-  const { locale } = useMessages();
-  const [action, setAction] = useState<"idle" | "pending" | "error">("idle");
+
+  if (workspaceId) return <WorkspaceShell workspaceId={workspaceId}>{children}</WorkspaceShell>;
   return (
-    <header className="border-b border-line bg-panel">
-      <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-3 px-4 py-3 sm:px-8">
-        <Link
-          href={consolePaths.home}
-          className="font-mono text-lg font-semibold tracking-tight text-ink"
-        >
-          Kipivo
-        </Link>
-        <div className="flex items-center gap-3">
-          {action === "error" && (
-            <span role="alert" className="text-sm text-danger">
-              {consoleSignOutFailed({}, { locale })}
-            </span>
-          )}
-          {signOut && (
-            <Button
-              size="sm"
-              variant="ghost"
-              disabled={action === "pending"}
-              onClick={() => {
-                setAction("pending");
-                void Promise.resolve()
-                  .then(signOut)
-                  .then(
-                    () => setAction("idle"),
-                    () => setAction("error"),
-                  );
+    <>
+      <header className="border-b border-line bg-panel">
+        <div className="mx-auto flex max-w-7xl items-center justify-between gap-3 px-4 py-3 sm:px-8">
+          <Link
+            href={consolePaths.home}
+            className="font-mono text-lg font-semibold tracking-tight text-ink"
+          >
+            Kipivo
+          </Link>
+          <SignOutButton />
+        </div>
+      </header>
+      <main id="main" tabIndex={-1} className={`${content} max-w-7xl`}>
+        {children}
+      </main>
+    </>
+  );
+}
+
+function WorkspaceShell({ workspaceId, children }: { workspaceId: string; children: ReactNode }) {
+  const {
+    client,
+    onForeground,
+    navigation: { navigate },
+  } = useConsole();
+  const { sidebarTopInset = 0 } = useHost();
+  const { t } = useMessages();
+  const [compact, setCompact] = useState(false);
+  const [drawerOpen, setDrawerOpen] = useState(false);
+  const drawer = useRef<HTMLDialogElement>(null);
+  const menu = useRef<HTMLButtonElement>(null);
+  const dismiss = useRef<HTMLButtonElement>(null);
+  const resizeFocus = useRef<HTMLButtonElement>(null);
+  const railId = useId();
+  const drawerId = useId();
+  const drawerTitleId = useId();
+  const workspaces = useQuery(client.queries.workspaces());
+  const activity = useQuery(client.queries.botActivity(workspaceId));
+  const runners = useQuery(client.queries.runners(workspaceId));
+  useRealtime(client, { workspaceId, onForeground });
+  const sidebar = {
+    workspaceId,
+    workspaces: workspaces.data ?? [],
+    pending: activity.data?.approvals.length ?? 0,
+    online: runners.data?.filter(({ online }) => online).length ?? 0,
+  };
+
+  useEffect(() => {
+    const dialog = drawer.current;
+    if (!drawerOpen || !dialog) return;
+    const wide = window.matchMedia("(min-width: 64rem)");
+    if (wide.matches) {
+      setDrawerOpen(false);
+      return;
+    }
+    dialog.showModal();
+    dismiss.current?.focus();
+    const onResize = () => {
+      if (wide.matches) setDrawerOpen(false);
+    };
+    wide.addEventListener("change", onResize);
+    return () => {
+      wide.removeEventListener("change", onResize);
+      if (dialog.open) dialog.close();
+      (wide.matches ? resizeFocus : menu).current?.focus({ preventScroll: true });
+    };
+  }, [drawerOpen]);
+
+  function closeDrawer() {
+    drawer.current?.close();
+    setDrawerOpen(false);
+  }
+
+  const collapseLabel = t(compact ? "console.expandSidebar" : "console.collapseSidebar");
+  const commandLabel = t("palette.title");
+  const menuLabel = t("console.openNavigation");
+  const closeLabel = t("console.closeNavigation");
+  const command = (open: (returnTo: HTMLElement) => void, small: boolean) => (
+    <Button
+      size="sm"
+      variant="ghost"
+      className={small ? "w-8 px-0" : "w-full justify-start gap-2 bg-raised px-2"}
+      aria-label={commandLabel}
+      title={small ? commandLabel : undefined}
+      aria-keyshortcuts="Meta+K Control+K"
+      onClick={(event) => {
+        if (drawer.current?.contains(event.currentTarget) && menu.current) {
+          const trigger = menu.current;
+          closeDrawer();
+          open(trigger);
+        } else open(event.currentTarget);
+      }}
+    >
+      <SidebarIcon name="search" />
+      {!small && (
+        <>
+          <span className="min-w-0 flex-1 truncate text-left">{commandLabel}</span>
+          <kbd aria-hidden className="font-mono text-[10px] font-normal text-muted-foreground">
+            ⌘/Ctrl K
+          </kbd>
+        </>
+      )}
+    </Button>
+  );
+
+  return (
+    <div
+      className="min-w-0 lg:grid lg:grid-cols-[auto_minmax(0,1fr)]"
+      style={{ "--console-top-inset": `${sidebarTopInset}px` } as CSSProperties}
+    >
+      <WorkspaceCommand
+        key={workspaceId}
+        client={client}
+        workspaceId={workspaceId}
+        navigate={navigate}
+        dispatch={(onDispatched) => (
+          <Dispatch workspaceId={workspaceId} onDispatched={onDispatched} />
+        )}
+        renderTrigger={(open) => (
+          <>
+            <aside
+              id={railId}
+              className={`sticky top-(--console-top-inset) hidden h-[calc(100dvh-var(--console-top-inset))] self-start border-r border-line lg:block ${compact ? "w-14" : "w-60"}`}
+            >
+              <WorkspaceSidebar
+                {...sidebar}
+                compact={compact}
+                command={command(open, compact)}
+                control={
+                  <Button
+                    ref={resizeFocus}
+                    size="sm"
+                    variant="ghost"
+                    className="w-8 px-0"
+                    aria-expanded={!compact}
+                    aria-controls={railId}
+                    aria-label={collapseLabel}
+                    title={collapseLabel}
+                    onClick={() => setCompact((value) => !value)}
+                  >
+                    <SidebarIcon name={compact ? "expand" : "collapse"} />
+                  </Button>
+                }
+              />
+            </aside>
+            <header className="sticky top-(--console-top-inset) z-10 flex items-center gap-3 border-b border-line bg-panel px-4 py-2 lg:hidden">
+              <Button
+                ref={menu}
+                size="sm"
+                variant="ghost"
+                className="w-8 px-0"
+                aria-label={menuLabel}
+                aria-haspopup="dialog"
+                aria-expanded={drawerOpen}
+                aria-controls={drawerId}
+                onClick={() => setDrawerOpen(true)}
+              >
+                <SidebarIcon name="menu" />
+              </Button>
+              <span className="flex-1 font-mono font-semibold tracking-tight">Kipivo</span>
+              {command(open, true)}
+            </header>
+            <dialog
+              ref={drawer}
+              id={drawerId}
+              aria-labelledby={drawerTitleId}
+              className="fixed top-(--console-top-inset) right-auto bottom-0 left-0 m-0 h-[calc(100dvh-var(--console-top-inset))] max-h-none w-[min(18rem,calc(100vw-3rem))] max-w-none overflow-hidden border-r border-line bg-panel text-ink backdrop:bg-black/45"
+              onCancel={(event) => {
+                event.preventDefault();
+                closeDrawer();
+              }}
+              onClick={(event) => {
+                if (event.target === event.currentTarget) closeDrawer();
               }}
             >
-              {consoleSignOut({}, { locale })}
-            </Button>
-          )}
-        </div>
-      </div>
-    </header>
+              <h2 id={drawerTitleId} className="sr-only">
+                {t("console.workspace")}
+              </h2>
+              {drawerOpen && (
+                <WorkspaceSidebar
+                  {...sidebar}
+                  command={command(open, false)}
+                  close={closeDrawer}
+                  control={
+                    <Button
+                      ref={dismiss}
+                      size="sm"
+                      variant="ghost"
+                      aria-label={closeLabel}
+                      title={closeLabel}
+                      onClick={closeDrawer}
+                    >
+                      <SidebarIcon name="close" />
+                    </Button>
+                  }
+                />
+              )}
+            </dialog>
+          </>
+        )}
+      />
+      <main id="main" tabIndex={-1} className={`${content} max-w-[100rem]`}>
+        {children}
+      </main>
+    </div>
   );
 }
 
@@ -96,49 +272,5 @@ export function WorkspaceIndex({
         <Notice>No workspaces are available for this account.</Notice>
       )}
     </section>
-  );
-}
-
-export function Workspace({ workspaceId, children }: { workspaceId: string; children: ReactNode }) {
-  const {
-    client,
-    onForeground,
-    navigation: { Link, navigate },
-  } = useConsole();
-  useRealtime(client, { workspaceId, onForeground });
-  const { t } = useMessages();
-  return (
-    <>
-      <nav aria-label="Workspace" className="mb-6 flex flex-wrap gap-1 border-b border-line pb-3">
-        <Link href={consolePaths.workspace(workspaceId)} className={nav} exact>
-          {t("workspace.projects")}
-        </Link>
-        <Link href={consolePaths.bots(workspaceId)} className={nav}>
-          {t("bot.title")}
-        </Link>
-        <Link href={consolePaths.activity(workspaceId)} className={nav}>
-          {t("activity.title")}
-        </Link>
-        <Link href={consolePaths.runners(workspaceId)} className={nav}>
-          {t("workspace.runners")}
-        </Link>
-        <Link href={consolePaths.settings(workspaceId)} className={nav}>
-          {t("settings.title")}
-        </Link>
-        <Link href={consolePaths.integrations(workspaceId)} className={nav}>
-          {t("mcp.title")}
-        </Link>
-        <WorkspaceCommand
-          key={workspaceId}
-          client={client}
-          workspaceId={workspaceId}
-          navigate={navigate}
-          dispatch={(onDispatched) => (
-            <Dispatch workspaceId={workspaceId} onDispatched={onDispatched} />
-          )}
-        />
-      </nav>
-      {children}
-    </>
   );
 }

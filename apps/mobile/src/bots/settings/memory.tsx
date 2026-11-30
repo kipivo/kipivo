@@ -36,15 +36,16 @@ export function MemorySettings(props: BotSettingsProps) {
   );
 }
 
-function MemoryScopePanel({
+export function MemoryScopePanel({
   client,
   workspaceId,
   botId,
   scope,
   lockScope,
-}: BotSettingsProps & {
+}: Omit<BotSettingsProps, "botId"> & {
+  botId?: string;
   scope: MemoryScope;
-  lockScope: (lock: boolean) => void;
+  lockScope?: (lock: boolean) => void;
 }) {
   const t = useCopy();
   const confirmRemove = useConfirmRemove();
@@ -63,7 +64,7 @@ function MemoryScopePanel({
 
   function closeEditor() {
     setDraft(undefined);
-    lockScope(false);
+    lockScope?.(false);
   }
 
   return (
@@ -77,7 +78,7 @@ function MemoryScopePanel({
             onPress={() => {
               create.reset();
               setDraft("");
-              lockScope(true);
+              lockScope?.(true);
             }}
           />
         ) : (

@@ -9,7 +9,7 @@ import {
   routineLeaseKey,
   runRoutineSchedulerPass,
 } from "../src/routines/routine-scheduler";
-import { FixtureRunner, harness, scenario, waitFor } from "./harness";
+import { FixtureRunner, harness, login, rpc, scenario, waitFor } from "./harness";
 
 type Actor = Awaited<ReturnType<typeof scenario>>;
 const before = new Date("2090-01-02T10:00:00.000Z");
@@ -87,6 +87,89 @@ test("Routine CRUD is workspace scoped and preserves historical schedules when r
     expect(await actor.client.routines.list({ botId: bot.id })).toEqual([]);
     const [row] = await app.db.select().from(routines).where(eq(routines.id, created.id));
     expect(row).toMatchObject({ deletedAt: expect.any(Date), enabled: false });
+  } finally {
+    await app.close();
+  }
+});
+
+test("workspace Routine feed isolates owners and aggregates active definitions and recent reports", async () => {
+  const app = await harness();
+  try {
+    const owner = await login(app.url);
+    const other = await login(app.url);
+    const input = { workspaceId: owner.workspace.id };
+    const list = () => owner.client.routines.listWorkspace(input);
+    expect(await list()).toEqual({ routines: [], reports: [] });
+    await expect(other.client.routines.listWorkspace(input)).rejects.toMatchObject({
+      code: "NOT_FOUND",
+    });
+    await expect(rpc(app.url).routines.listWorkspace(input)).rejects.toMatchObject({
+      code: "UNAUTHORIZED",
+    });
+
+    const createBot = (actor: typeof owner, name: string) =>
+      actor.client.bots.create({
+        workspaceId: actor.workspace.id,
+        name,
+        rolePrompt: "Recorded instructions",
+        defaultExecutor: "mock",
+      });
+    const zeta = await createBot(owner, "Zeta");
+    const alpha = await createBot(owner, "Alpha");
+    const archived = await createBot(owner, "Archived");
+    const foreign = await createBot(other, "Foreign");
+    const create = (actor: typeof owner, botId: string) =>
+      actor.client.routines.create({ ...definition, botId, enabled: false });
+    const zetaDefinition = await create(owner, zeta.id);
+    const alphaDefinition = await create(owner, alpha.id);
+    await create(owner, archived.id);
+    await create(other, foreign.id);
+    const removed = await create(owner, alpha.id);
+    await owner.client.routines.remove({ routineId: removed.id });
+    await owner.client.bots.delete({ botId: archived.id });
+
+    await app.db.insert(messages).values([
+      ...Array.from({ length: 52 }, (_, index) => ({
+        botId: index % 2 ? alpha.id : zeta.id,
+        role: "assistant" as const,
+        kind: "routine_report" as const,
+        content: `Report ${index} ${"🧪".repeat(600)}`,
+        createdAt: new Date(before.getTime() + index * 1000),
+      })),
+      ...[foreign.id, archived.id, alpha.id].map((botId, index) => ({
+        botId,
+        role: "assistant" as const,
+        kind: index === 2 ? ("text" as const) : ("routine_report" as const),
+        content: "Excluded",
+        createdAt: after,
+      })),
+    ]);
+    const feed = await list();
+    expect(feed.routines).toEqual([
+      { ...alphaDefinition, botName: "Alpha" },
+      { ...zetaDefinition, botName: "Zeta" },
+    ]);
+    expect(feed.reports).toHaveLength(50);
+    expect(
+      feed.reports.map(({ createdAt, botName, summary }) => [
+        createdAt,
+        botName,
+        summary.split(" ").slice(0, 2).join(" "),
+      ]),
+    ).toEqual(
+      Array.from({ length: 50 }, (_, offset) => {
+        const index = 51 - offset;
+        return [
+          new Date(before.getTime() + index * 1000).toISOString(),
+          index % 2 ? "Alpha" : "Zeta",
+          `Report ${index}`,
+        ];
+      }),
+    );
+    expect(Array.from(feed.reports[0]!.summary)).toHaveLength(500);
+    expect(
+      (await other.client.routines.listWorkspace({ workspaceId: other.workspace.id })).reports,
+    ).toMatchObject([{ botId: foreign.id, botName: "Foreign", summary: "Excluded" }]);
   } finally {
     await app.close();
   }

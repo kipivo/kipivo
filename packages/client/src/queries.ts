@@ -22,6 +22,7 @@ export const keys = {
   approval: (ws: string, approvalId: string) => [...workspace(ws), "approval", approvalId] as const,
   approvalRules: (ws: string) => [...workspace(ws), "approval-rules"] as const,
   routines: (ws: string, botId: string) => [...workspace(ws), "bots", botId, "routines"] as const,
+  workspaceRoutines: (ws: string) => [...workspace(ws), "routines"] as const,
   memories: (ws: string, botId?: string) => [...workspace(ws), "memories", botId ?? null] as const,
   skills: (ws: string) => [...workspace(ws), "skills"] as const,
   channels: (ws: string, botId: string) => [...workspace(ws), "bots", botId, "channels"] as const,
@@ -83,6 +84,11 @@ export function queries(rpc: KipivoRpc, queryClient: QueryClient) {
       queryOptions({
         queryKey: keys.routines(workspaceId, botId),
         queryFn: ({ signal }) => rpc.routines.list({ botId }, { signal }),
+      }),
+    workspaceRoutines: (workspaceId: string) =>
+      queryOptions({
+        queryKey: keys.workspaceRoutines(workspaceId),
+        queryFn: ({ signal }) => rpc.routines.listWorkspace({ workspaceId }, { signal }),
       }),
     memories: (workspaceId: string, botId?: string) =>
       queryOptions({

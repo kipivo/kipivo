@@ -1,6 +1,8 @@
 import { createContext, useContext, type ReactNode } from "react";
 
 export interface HostCapabilities {
+  sidebarTopInset?: number;
+  account?: { name?: string; email?: string };
   copyText?: (text: string) => void | Promise<void>;
   openExternal?: (url: string) => void | Promise<void>;
   notify?: (message: string) => void | Promise<void>;

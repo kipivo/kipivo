@@ -6,9 +6,8 @@ export { Notice } from "./notice";
 export { consoleParams, consoleSearch } from "./console-paths";
 export {
   ConsoleProvider,
-  ConsoleHeader,
+  ConsoleLayout,
   WorkspaceIndex,
-  Workspace,
   Projects,
   Tasks,
   Task,

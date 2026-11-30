@@ -19,7 +19,7 @@ function readTheme() {
   }
 }
 
-function saveTheme(theme: Theme) {
+export function saveTheme(theme: Theme) {
   transientTheme = theme;
   try {
     if (theme === "system") localStorage.removeItem(storageKey);
@@ -43,10 +43,10 @@ function subscribe(listener: () => void) {
 }
 
 const serverTheme = (): Theme => "system";
-const useTheme = () => useSyncExternalStore(subscribe, readTheme, serverTheme);
+export const useAppearanceTheme = () => useSyncExternalStore(subscribe, readTheme, serverTheme);
 
 export function useConsoleAppearance() {
-  const theme = useTheme();
+  const theme = useAppearanceTheme();
   useEffect(() => {
     const root = document.documentElement;
     if (theme !== "system") root.dataset.theme = theme;
@@ -57,7 +57,7 @@ export function useConsoleAppearance() {
 }
 
 export function AppearanceSelect() {
-  const theme = useTheme();
+  const theme = useAppearanceTheme();
   const { t } = useMessages();
   return (
     <div className="w-40 max-w-full">

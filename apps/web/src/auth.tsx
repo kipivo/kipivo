@@ -1,9 +1,11 @@
-import type { ConsoleHost } from "@kipivo/blocks";
+import type { HostCapabilities, ConsoleHost } from "@kipivo/blocks";
 import { createContext, useContext, useEffect, useState, type ReactNode } from "react";
 
 type Session = "loading" | "signed-in" | "signed-out" | "error";
-const SessionContext = createContext<Session>("loading");
-export const useBrowserSession = () => useContext(SessionContext);
+type SessionState = { status: Session; account?: HostCapabilities["account"] };
+const SessionContext = createContext<SessionState>({ status: "loading" });
+export const useBrowserSession = () => useContext(SessionContext).status;
+export const useBrowserAccount = () => useContext(SessionContext).account;
 
 export class AuthRequestError extends Error {
   constructor(
@@ -34,14 +36,24 @@ export async function authRequest(path: string, body?: object) {
 }
 
 // Keep the session check scoped to the browser document across auth and console navigation.
-let currentSession: Session = "loading";
-let sessionRequest: Promise<Session> | undefined;
+let currentSession: SessionState = { status: "loading" };
+let sessionRequest: Promise<SessionState> | undefined;
 
 function loadBrowserSession() {
   return (sessionRequest ??= authRequest("get-session")
-    .then<Session, Session>(
-      (result) => (result?.user ? "signed-in" : "signed-out"),
-      () => "error",
+    .then<SessionState, SessionState>(
+      (result) => {
+        if (!result?.user) return { status: "signed-out" };
+        const { name, email } = result.user;
+        return {
+          status: "signed-in",
+          account: {
+            name: typeof name === "string" ? name : undefined,
+            email: typeof email === "string" ? email : undefined,
+          },
+        };
+      },
+      () => ({ status: "error" }),
     )
     .then((session) => {
       currentSession = session;
@@ -56,7 +68,9 @@ export function BrowserSessionProvider({
   children: ReactNode;
   initialSession?: Session;
 }) {
-  const [session, setSession] = useState(() => initialSession ?? currentSession);
+  const [session, setSession] = useState(() =>
+    initialSession ? { status: initialSession } : currentSession,
+  );
   useEffect(() => {
     let active = true;
     void loadBrowserSession().then((value) => {

@@ -212,6 +212,24 @@ export const contract = {
   },
   routines: {
     list: rpc.input(botId).output(z.array(routine)),
+    listWorkspace: rpc.input(workspaceId).output(
+      z.strictObject({
+        routines: z.array(routine.extend({ botName: label })),
+        reports: z
+          .array(
+            z.strictObject({
+              id,
+              botId: id,
+              botName: label,
+              runId: id.nullable(),
+              runnerId: id.nullable(),
+              summary: z.string().max(1000),
+              createdAt: time,
+            }),
+          )
+          .max(50),
+      }),
+    ),
     create: rpc.input(routineFields.extend({ botId: id })).output(routine),
     update: rpc.input(routineFields.partial().extend({ routineId: id })).output(routine),
     remove: rpc.input(z.strictObject({ routineId: id })).output(empty),

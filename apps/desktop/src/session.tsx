@@ -1,6 +1,6 @@
 import { useLocale } from "@kipivo/i18n";
 import * as m from "@kipivo/i18n/messages";
-import type { ConsoleHost } from "@kipivo/blocks";
+import type { HostCapabilities, ConsoleHost } from "@kipivo/blocks";
 import { Button, Input } from "@kipivo/ui";
 import { useNavigate } from "@tanstack/react-router";
 import type { UnlistenFn } from "@tauri-apps/api/event";
@@ -14,7 +14,8 @@ import {
   type ReactNode,
 } from "react";
 
-type Session = { apiUrl: string; token: string | null };
+type Session = { apiUrl: string; token: string | null; account?: HostCapabilities["account"] };
+const titlebarHeight = 36;
 
 const SessionContext = createContext<ReturnType<typeof useSessionState> | null>(null);
 
@@ -123,6 +124,8 @@ function useSessionState() {
         auth: { kind: "bearer", getToken: () => session.token },
       },
       capabilities: {
+        sidebarTopInset: titlebarHeight,
+        account: session.account,
         copyText: (text) => navigator.clipboard.writeText(text),
         signOut: async () => {
           const { invoke } = await import("@tauri-apps/api/core");
@@ -159,10 +162,15 @@ export function DesktopTitlebar() {
   return (
     <div
       data-tauri-drag-region
-      className="desktop-titlebar sticky top-0 z-20 flex min-h-9 items-center justify-between gap-2 border-b border-line bg-panel py-1 text-xs text-muted-foreground"
+      className="desktop-titlebar sticky top-0 z-20 flex items-center justify-between gap-2 border-b border-line bg-panel py-1 text-xs text-muted-foreground"
+      style={{ height: titlebarHeight }}
     >
-      <span className="pointer-events-none font-medium">Kipivo Desktop</span>
-      {host && runner && <span role="status">{runner}</span>}
+      <span className="pointer-events-none shrink-0 font-medium">Kipivo Desktop</span>
+      {host && runner && (
+        <span role="status" className="truncate" title={runner}>
+          {runner}
+        </span>
+      )}
     </div>
   );
 }

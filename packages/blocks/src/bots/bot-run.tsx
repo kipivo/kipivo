@@ -45,7 +45,7 @@ export function RunCard({
 }
 
 export const inspectorLayout =
-  "grid min-w-0 items-stretch gap-3 xl:grid-cols-[minmax(0,1fr)_minmax(28rem,1.05fr)]";
+  "grid min-w-0 items-stretch gap-3 xl:grid-cols-[minmax(0,1fr)_minmax(23rem,1.05fr)]";
 
 export function RunInspector({
   workspaceId,

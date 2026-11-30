@@ -1,4 +1,4 @@
-import { useCreateRun, useCreateTask, useRunners } from "@kipivo/client/react";
+import { useCreateRun, useCreateTask, useProjects, useRunners } from "@kipivo/client/react";
 import { actionErrorMessage } from "@kipivo/i18n/errors";
 import { id, label, prompt } from "@kipivo/protocol";
 import { useLocale } from "@kipivo/i18n";
@@ -7,7 +7,19 @@ import { useLocalSearchParams, useRouter } from "expo-router";
 import { useState } from "react";
 import { AttachmentPicker, useAttachments } from "../attachments";
 import { useSession } from "../session";
-import { Action, Body, Field, LoadError, Pending, Screen, Section, useCopy } from "../ui";
+import {
+  Action,
+  Body,
+  EmptyState,
+  Field,
+  GroupedCard,
+  GroupedRow,
+  LoadError,
+  Pending,
+  Screen,
+  Section,
+  useCopy,
+} from "../ui";
 
 export default function Dispatch() {
   const params = useLocalSearchParams();
@@ -15,9 +27,38 @@ export default function Dispatch() {
   const taskId = id.safeParse(params.taskId);
   const valid = projectId.success && (params.taskId === undefined || taskId.success);
   return (
-    <Screen>
-      {valid ? <Form projectId={projectId.data} taskId={taskId.data} /> : <LoadError />}
+    <Screen adjustForKeyboard>
+      {valid ? (
+        <Form key={projectId.data} projectId={projectId.data} taskId={taskId.data} />
+      ) : params.projectId === undefined && params.taskId === undefined ? (
+        <ChooseProject />
+      ) : (
+        <LoadError />
+      )}
     </Screen>
+  );
+}
+
+function ChooseProject() {
+  const { client, workspaceId } = useSession();
+  const projects = useProjects(client, workspaceId);
+  const router = useRouter();
+  const t = useCopy();
+  if (projects.isPending) return <Pending />;
+  if (projects.isError) return <LoadError retry={projects.refetch} />;
+  if (!projects.data.length) return <EmptyState title={t("mobile.emptyProjects")} />;
+  return (
+    <GroupedCard title={t("mobile.projects")}>
+      {projects.data.map((project) => (
+        <GroupedRow
+          key={project.id}
+          title={project.name}
+          detail={project.defaultBranch}
+          icon="folder-open"
+          onPress={() => router.setParams({ projectId: project.id })}
+        />
+      ))}
+    </GroupedCard>
   );
 }
 

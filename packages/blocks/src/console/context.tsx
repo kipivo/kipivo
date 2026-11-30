@@ -2,7 +2,14 @@ import type { ClientOptions } from "@kipivo/client";
 import { useKipivoClient, type KipivoClient } from "@kipivo/client/react";
 import { ToastProvider, TooltipProvider } from "@kipivo/ui";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { createContext, useContext, useState, type ComponentType, type ReactNode } from "react";
+import {
+  createContext,
+  useContext,
+  useState,
+  type ComponentType,
+  type MouseEventHandler,
+  type ReactNode,
+} from "react";
 import { HostProvider, type HostCapabilities } from "../host";
 import { useMessages } from "../shared";
 
@@ -13,7 +20,16 @@ export interface ConsoleHost {
 }
 
 export interface ConsoleNavigation {
-  Link: ComponentType<{ href: string; exact?: boolean; className?: string; children: ReactNode }>;
+  Link: ComponentType<{
+    href: string;
+    exact?: boolean;
+    className?: string;
+    children: ReactNode;
+    onClick?: MouseEventHandler<HTMLAnchorElement>;
+    title?: string;
+    "aria-label"?: string;
+    "aria-description"?: string;
+  }>;
   navigate: (href: string, options?: { replace?: boolean }) => Promise<void>;
 }
 
@@ -32,10 +48,12 @@ export function useConsole() {
 export function ConsoleProvider({
   host,
   navigation,
+  account,
   children,
 }: {
   host: ConsoleHost;
   navigation: ConsoleNavigation;
+  account?: HostCapabilities["account"];
   children: ReactNode;
 }) {
   const [queryClient] = useState(
@@ -46,7 +64,7 @@ export function ConsoleProvider({
   );
   return (
     <QueryClientProvider client={queryClient}>
-      <HostProvider capabilities={host.capabilities}>
+      <HostProvider capabilities={account ? { ...host.capabilities, account } : host.capabilities}>
         <TooltipProvider>
           <ConsoleClientProvider host={host} navigation={navigation}>
             {children}

@@ -8,6 +8,7 @@ import { useRouter } from "expo-router";
 import { lazy, Suspense, useState } from "react";
 import { StyleSheet, View } from "react-native";
 import { NativeApprove } from "../native-approve";
+import { usePreferences } from "../preferences";
 import { useSession } from "../session";
 import { useTheme } from "../theme";
 import { Action, Badge, Body, Field, LoadError, Pending, useCopy } from "../ui";
@@ -69,6 +70,9 @@ function ApprovalCard({
 }) {
   const { client, workspaceId } = useSession();
   const t = useCopy();
+  const {
+    preferences: { haptics },
+  } = usePreferences();
   const locale = useLocale();
   const theme = useTheme();
   const router = useRouter();
@@ -86,17 +90,21 @@ function ApprovalCard({
       const queryKey = keys.approval(workspaceId, updated.id);
       await cache.cancelQueries({ queryKey });
       cache.setQueryData(queryKey, updated);
-      void Haptics.notificationAsync(
-        updated.status === "approved"
-          ? Haptics.NotificationFeedbackType.Success
-          : Haptics.NotificationFeedbackType.Warning,
-      ).catch(() => undefined);
+      if (haptics)
+        void Haptics.notificationAsync(
+          updated.status === "approved"
+            ? Haptics.NotificationFeedbackType.Success
+            : Haptics.NotificationFeedbackType.Warning,
+        ).catch(() => undefined);
       setConfirming(undefined);
       setFeedback("");
       void cache.invalidateQueries({ queryKey: keys.workspace(workspaceId) });
     },
     onError: () => {
-      void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error).catch(() => undefined);
+      if (haptics)
+        void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error).catch(
+          () => undefined,
+        );
       void cache.invalidateQueries({ queryKey: keys.workspace(workspaceId) });
     },
   });

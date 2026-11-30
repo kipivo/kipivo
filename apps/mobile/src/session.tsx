@@ -14,7 +14,7 @@ import {
 import { fetch as expoFetch } from "expo/fetch";
 import { createContext, useCallback, useContext, type ReactNode } from "react";
 import { AppState } from "react-native";
-import { apiUrl, getSessionBearer } from "./auth";
+import { apiUrl, getSessionBearer, type MobileAccount } from "./auth";
 import { usePushNavigation } from "./notifications";
 import { Body, LoadError, Pending, Screen, useCopy } from "./ui";
 
@@ -25,6 +25,7 @@ const options = {
 };
 type SessionData = {
   client: KipivoClient;
+  account: MobileAccount;
   workspaceId: string;
   workspaces: readonly { id: string }[];
 };
@@ -47,7 +48,7 @@ function onForeground(refresh: () => void) {
   return () => subscription.remove();
 }
 
-export function Session({ children }: { children: ReactNode }) {
+export function Session({ account, children }: { account: MobileAccount; children: ReactNode }) {
   const t = useCopy();
   const client = useKipivoClient(options);
   const workspaces = useWorkspaces(client);
@@ -71,7 +72,7 @@ export function Session({ children }: { children: ReactNode }) {
       </Screen>
     );
   return (
-    <SessionContext.Provider value={{ client, workspaceId, workspaces: workspaces.data }}>
+    <SessionContext.Provider value={{ client, account, workspaceId, workspaces: workspaces.data }}>
       <Realtime />
       {children}
     </SessionContext.Provider>
@@ -106,5 +107,9 @@ function PushNavigation({ open }: { open: Parameters<typeof usePushNavigation>[0
 export function useSession() {
   const session = useSessionData();
   const { workspaceId } = useLocalSearchParams();
-  return { client: session.client, workspaceId: workspaceForRoute(session, workspaceId) };
+  return {
+    client: session.client,
+    account: session.account,
+    workspaceId: workspaceForRoute(session, workspaceId),
+  };
 }

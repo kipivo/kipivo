@@ -29,6 +29,8 @@ export function useRealtime(client: KipivoClient, options: RealtimeOptions) {
 }
 
 export const useWorkspaces = (client: KipivoClient) => useQuery(client.queries.workspaces());
+export const useWorkspaceRoutines = (client: KipivoClient, workspaceId: string) =>
+  useQuery(client.queries.workspaceRoutines(workspaceId));
 export const useRunners = (client: KipivoClient, workspaceId: string) =>
   useQuery(client.queries.runners(workspaceId));
 export const useProjects = (client: KipivoClient, workspaceId: string) =>
@@ -75,3 +77,5 @@ export {
   useSandboxRoom,
   type SandboxFrame,
 } from "./sandbox-room";
+
+export { useProjectReviews } from "./project-reviews";

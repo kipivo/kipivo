@@ -20,7 +20,10 @@ Notifications.setNotificationHandler({
   }),
 });
 
-export async function enablePush(rpc: KipivoRpc) {
+export async function enablePush(
+  rpc: KipivoRpc,
+  locale = getLocales()[0]?.languageCode === "zh" ? ("zh" as const) : ("en" as const),
+) {
   const projectId = Constants.easConfig?.projectId ?? Constants.expoConfig?.extra?.eas?.projectId;
   const platform = Platform.OS;
   if (
@@ -44,9 +47,19 @@ export async function enablePush(rpc: KipivoRpc) {
   const previous = await SecureStore.getItemAsync(tokenKey);
   if (previous && previous !== token) await rpc.pushTokens.unregister({ token: previous });
   await SecureStore.setItemAsync(tokenKey, token);
-  const locale = getLocales()[0]?.languageCode === "zh" ? "zh" : "en";
   await rpc.pushTokens.register({ token, platform, locale });
   return "enabled";
+}
+
+export async function hasRegisteredPush() {
+  const token = await SecureStore.getItemAsync(tokenKey);
+  return Boolean(token) && (await Notifications.getPermissionsAsync()).granted;
+}
+
+export async function disablePush(rpc: KipivoRpc) {
+  const token = await SecureStore.getItemAsync(tokenKey);
+  if (token) await rpc.pushTokens.unregister({ token });
+  await clearLocalPushToken();
 }
 
 export const clearLocalPushToken = () => SecureStore.deleteItemAsync(tokenKey);

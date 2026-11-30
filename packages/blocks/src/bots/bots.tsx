@@ -18,13 +18,15 @@ export function Bots({ workspaceId, botId }: { workspaceId: string; botId?: stri
   const sidebarId = useId();
   const open = expandedBot === botId;
   return (
-    <div className="grid min-w-0 items-start gap-3 lg:grid-cols-[minmax(10rem,13rem)_minmax(0,1fr)]">
+    <div
+      className={`grid min-w-0 items-start gap-3 ${botId ? "2xl:grid-cols-[minmax(10rem,12rem)_minmax(0,1fr)]" : "lg:grid-cols-[minmax(10rem,13rem)_minmax(0,1fr)]"}`}
+    >
       {botId && (
         <Button
           variant="secondary"
           size="sm"
           type="button"
-          className="justify-self-start lg:hidden"
+          className="justify-self-start 2xl:hidden"
           aria-expanded={open}
           aria-controls={sidebarId}
           onClick={() => setExpandedBot(open ? undefined : botId)}
@@ -34,7 +36,7 @@ export function Bots({ workspaceId, botId }: { workspaceId: string; botId?: stri
       )}
       <aside
         id={sidebarId}
-        className={`min-w-0 overflow-hidden rounded-panel border border-line bg-panel ${botId && !open ? "max-lg:hidden" : ""}`}
+        className={`min-w-0 overflow-hidden rounded-panel border border-line bg-panel ${botId && !open ? "max-2xl:hidden" : ""}`}
         aria-label={t("bot.title")}
       >
         <div className="flex items-center justify-between gap-2 border-b border-line px-3 py-3">

@@ -129,6 +129,57 @@ test("old workspace bookmarks keep the route, query, and fragment", async ({ pag
   await expect(page.getByRole("heading", { name: "Golden runner" })).toBeVisible();
 });
 
+test("workspace navigation collapses, restores focus, and remains usable in the narrow drawer", async ({
+  page,
+}, testInfo) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await login(page);
+  const navigation = page.getByRole("navigation", { name: "Workspace", exact: true });
+  const collapse = navigation.getByRole("button", { name: "Collapse sidebar", exact: true });
+  await expect(collapse).toBeVisible();
+  const rail = page.locator("aside").filter({ has: navigation });
+  await expect(rail).toHaveCSS("width", "240px");
+  await expect(navigation.getByText("Personal", { exact: true })).toBeVisible();
+  await expect(navigation.getByRole("link", { name: "Runners", exact: true })).toHaveAttribute(
+    "aria-description",
+    "Online devices: 1",
+  );
+  await collapse.click();
+  await expect(rail).toHaveCSS("width", "56px");
+  const expand = navigation.getByRole("button", { name: "Expand sidebar", exact: true });
+  await expect(expand).toBeFocused();
+  await expand.press("Enter");
+  await expect(rail).toHaveCSS("width", "240px");
+  await page.screenshot({ path: testInfo.outputPath("workspace-sidebar.png") });
+  const appearance = navigation.getByRole("combobox", { name: "Change appearance", exact: true });
+  await appearance.selectOption("dark");
+  await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
+  await appearance.selectOption("system");
+  await expect(page.locator("html")).not.toHaveAttribute("data-theme");
+
+  await page.setViewportSize({ width: 1023, height: 800 });
+  await expect(navigation).toBeHidden();
+  const menu = page.getByRole("button", { name: "Open navigation", exact: true });
+  await menu.press("Enter");
+  const drawer = page.getByRole("dialog", { name: "Workspace", exact: true });
+  await expect(drawer.getByRole("button", { name: "Close navigation", exact: true })).toBeFocused();
+  await page.screenshot({ path: testInfo.outputPath("workspace-drawer.png") });
+  await page.keyboard.press("Escape");
+  await expect(drawer).toBeHidden();
+  await expect(menu).toBeFocused();
+  await menu.click();
+  await drawer.getByRole("button", { name: "Commands", exact: true }).click();
+  const palette = page.getByRole("dialog", { name: "Commands", exact: true });
+  await expect(palette.getByRole("combobox")).toBeFocused();
+  await page.keyboard.press("Escape");
+  await expect(menu).toBeFocused();
+  await menu.click();
+  await drawer.getByRole("link", { name: "Runners", exact: true }).click();
+  await expect(page).toHaveURL(/\/runners$/);
+  await expect(drawer).toBeHidden();
+  await expect(page.getByRole("main")).toHaveCount(1);
+});
+
 test("dispatch streams timeline events before reaching review", async ({ page }) => {
   await rm(gate, { force: true });
   try {

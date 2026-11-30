@@ -25,7 +25,13 @@ import {
   removeSkill,
   updateSkill,
 } from "../bots/memory";
-import { createRoutine, listRoutines, removeRoutine, updateRoutine } from "../routines/routines";
+import {
+  createRoutine,
+  listRoutines,
+  listWorkspaceRoutines,
+  removeRoutine,
+  updateRoutine,
+} from "../routines/routines";
 import type { ProtectedApi } from "./implementers";
 
 export function botRoutes(
@@ -73,6 +79,9 @@ export function botRoutes(
     routines: {
       list: protectedApi.routines.list.handler(({ context, input }) =>
         listRoutines(db, context.userId, input),
+      ),
+      listWorkspace: protectedApi.routines.listWorkspace.handler(({ context, input }) =>
+        listWorkspaceRoutines(db, context.userId, input),
       ),
       create: protectedApi.routines.create.handler(({ context, input }) =>
         createRoutine(botServices, context.userId, input),

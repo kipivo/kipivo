@@ -10,7 +10,23 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useSession } from "./session";
 import { Action, Body, LoadError, Pending, Section, useCopy } from "./ui";
 
-export function AccountUsageSettings() {
+export function useAccountUsage(enabled = true) {
+  const { client, workspaceId } = useSession();
+  return useQuery({
+    queryKey: ["settings", workspaceId, "usage"],
+    queryFn: ({ signal }) => client.rpc.settings.usage({ workspaceId }, { signal }),
+    staleTime: 30_000,
+    enabled,
+  });
+}
+
+export function AccountUsageSettings({
+  showUsage = true,
+  showApproval = true,
+}: {
+  showUsage?: boolean;
+  showApproval?: boolean;
+}) {
   const { client, workspaceId } = useSession();
   const t = useCopy();
   const locale = useLocale();
@@ -20,11 +36,7 @@ export function AccountUsageSettings() {
     queryKey: preferencesKey,
     queryFn: ({ signal }) => client.rpc.settings.get({ workspaceId }, { signal }),
   });
-  const usage = useQuery({
-    queryKey: [...preferencesKey, "usage"],
-    queryFn: ({ signal }) => client.rpc.settings.usage({ workspaceId }, { signal }),
-    staleTime: 30_000,
-  });
+  const usage = useAccountUsage(showUsage);
   const save = useMutation({
     mutationFn: (defaultApprovalMode: (typeof approvalMode.options)[number]) =>
       client.rpc.settings.saveAccount({ defaultApprovalMode }),
@@ -39,70 +51,74 @@ export function AccountUsageSettings() {
   }
   return (
     <>
-      <Section title={t("settings.usage")}>
-        {usage.isPending ? (
-          <Pending />
-        ) : usage.isError ? (
-          <LoadError retry={usage.refetch} />
-        ) : (
-          <>
-            <Body>
-              {settingsToday(
-                {
-                  amount: amount(
-                    usage.data.todayCents,
-                    preferences.data?.account.dailySpendLimitCents,
-                  ),
-                },
-                { locale },
-              )}
-            </Body>
-            <Body>
-              {settingsMonth(
-                {
-                  amount: amount(
-                    usage.data.monthCents,
-                    preferences.data?.account.monthlySpendLimitCents,
-                  ),
-                },
-                { locale },
-              )}
-            </Body>
-            <Body>
-              {settingsWorkspaceToday(
-                {
-                  amount: amount(
-                    usage.data.workspaceTodayCents,
-                    preferences.data?.workspace.dailySpendLimitCents,
-                  ),
-                },
-                { locale },
-              )}
-            </Body>
-          </>
-        )}
-      </Section>
-      <Section title={t("settings.approval")}>
-        {preferences.isPending ? (
-          <Pending />
-        ) : preferences.isError ? (
-          <LoadError retry={preferences.refetch} />
-        ) : (
-          approvalMode.options.map((mode) => {
-            const selected = (preferences.data.account.defaultApprovalMode ?? "ask") === mode;
-            return (
-              <Action
-                key={mode}
-                label={t(`settings.${mode}`)}
-                kind={selected ? "primary" : "secondary"}
-                disabled={selected || save.isPending}
-                onPress={() => save.mutate(mode)}
-              />
-            );
-          })
-        )}
-        {save.isError && <Body tone="danger">{t("settings.failed")}</Body>}
-      </Section>
+      {showUsage && (
+        <Section title={t("settings.usage")}>
+          {usage.isPending ? (
+            <Pending />
+          ) : usage.isError ? (
+            <LoadError retry={usage.refetch} />
+          ) : (
+            <>
+              <Body>
+                {settingsToday(
+                  {
+                    amount: amount(
+                      usage.data.todayCents,
+                      preferences.data?.account.dailySpendLimitCents,
+                    ),
+                  },
+                  { locale },
+                )}
+              </Body>
+              <Body>
+                {settingsMonth(
+                  {
+                    amount: amount(
+                      usage.data.monthCents,
+                      preferences.data?.account.monthlySpendLimitCents,
+                    ),
+                  },
+                  { locale },
+                )}
+              </Body>
+              <Body>
+                {settingsWorkspaceToday(
+                  {
+                    amount: amount(
+                      usage.data.workspaceTodayCents,
+                      preferences.data?.workspace.dailySpendLimitCents,
+                    ),
+                  },
+                  { locale },
+                )}
+              </Body>
+            </>
+          )}
+        </Section>
+      )}
+      {showApproval && (
+        <Section title={t("settings.approval")}>
+          {preferences.isPending ? (
+            <Pending />
+          ) : preferences.isError ? (
+            <LoadError retry={preferences.refetch} />
+          ) : (
+            approvalMode.options.map((mode) => {
+              const selected = (preferences.data.account.defaultApprovalMode ?? "ask") === mode;
+              return (
+                <Action
+                  key={mode}
+                  label={t(`settings.${mode}`)}
+                  kind={selected ? "primary" : "secondary"}
+                  disabled={selected || save.isPending}
+                  onPress={() => save.mutate(mode)}
+                />
+              );
+            })
+          )}
+          {save.isError && <Body tone="danger">{t("settings.failed")}</Body>}
+        </Section>
+      )}
     </>
   );
 }

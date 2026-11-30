@@ -14,6 +14,9 @@ colors:
   darkInk: "#e9eff6"
   darkMutedInk: "#b0bed0"
   darkAccent: "#9bc3ff"
+  mobileDarkCanvas: "#0D0E10"
+  mobileDarkPanel: "#181A1E"
+  mobileDarkDivider: "#262930"
 rounded:
   control: 6px
   panel: 10px
@@ -30,7 +33,7 @@ Kipivo is a console for directing Bots and reviewing the evidence they produce. 
 
 ## Colors
 
-The canvas, panel, and raised tokens define surface depth. Blue identifies actions and selection. Green means completed or accepted, amber means attention is needed, and red means failure or a destructive action. Pair status color with text. Aim for at least 4.5:1 for text and 3:1 for large text and focus indicators. The paired light and dark palettes live in `packages/ui/src/theme.css`. On iOS prefer the dynamic system background, label, and separator colors. Android uses the paired Kipivo fallback palette.
+The canvas, panel, and raised tokens define surface depth. Blue identifies actions and selection. Green means completed or accepted, amber means attention is needed, and red means failure or a destructive action. Pair status color with text. Aim for at least 4.5:1 for text and 3:1 for large text and focus indicators. Web and Desktop share the palettes in `packages/ui/src/theme.css`. Mobile uses a paper-colored light canvas with white cards. In dark mode, use an OLED-friendly charcoal canvas (`#0D0E10`), inset cards (`#181A1E`), and hairline dividers (`#262930`). Mobile follows system appearance by default and applies a user's light or dark preference to the native controls as well.
 
 ## Typography
 
@@ -38,7 +41,9 @@ Use Geist, Inter, then system sans on Web and Desktop. Use system typography on 
 
 ## Layout
 
-Build on a 4px rhythm with 8px between closely related controls, 12–16px inside panels, and 24–32px between sections. The console keeps the Bot list, conversation, and evidence alongside each other on wide screens. Below 1280px the Run inspector opens as a modal. Below 1024px the Bot list in a conversation opens on demand. On Mobile, use native stack navigation, keep primary actions reachable, and reserve at least 44 logical pixels for touch targets.
+Build on a 4px rhythm with 8px between closely related controls, 12–16px inside panels, and 24–32px between sections. Web and Desktop use a 240px workspace sidebar with a 56px collapsed rail. Below 1024px, open navigation from the top bar and return focus to its trigger when it closes. The workspace sidebar stays beside the primary content and the Run inspector from 1280px. Below that width, the inspector opens as a modal. In a Bot conversation, keep the Bot list on demand below 1536px to preserve space for the conversation and evidence. The desktop host reserves space for the window controls.
+
+Mobile uses four native tabs for Tasks, Routines, Discover, and Me. Tasks and Routines share a device filter in the top bar. Put settings and asset links in inset grouped cards. Push details and secondary settings onto the root stack, with dispatch presented as a modal, so the tab bar stays at the top level. Keep primary actions reachable and reserve at least 44 logical pixels for touch targets.
 
 ## Elevation & Depth
 

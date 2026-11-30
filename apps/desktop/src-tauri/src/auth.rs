@@ -33,6 +33,18 @@ struct Pending {
 pub struct Session {
     api_url: String,
     token: Option<String>,
+    account: Option<Account>,
+}
+
+#[derive(Deserialize, Serialize)]
+struct Account {
+    name: Option<String>,
+    email: Option<String>,
+}
+
+#[derive(Deserialize)]
+struct BrowserSession {
+    user: Option<Account>,
 }
 
 #[derive(Deserialize)]
@@ -79,6 +91,7 @@ impl DesktopAuth {
 
     async fn load_session_unlocked(&self) -> Result<Session> {
         let mut token = self.token()?;
+        let mut account = None;
         if let Some(saved) = &token {
             let response = self
                 .http
@@ -87,13 +100,17 @@ impl DesktopAuth {
                 .send()
                 .await
                 .context("Could not reach the control plane")?;
-            let expired = response.status() == reqwest::StatusCode::UNAUTHORIZED
-                || response
+            let session = if response.status() == reqwest::StatusCode::UNAUTHORIZED {
+                None
+            } else {
+                response
                     .error_for_status()?
-                    .json::<Option<serde_json::Value>>()
+                    .json::<Option<BrowserSession>>()
                     .await?
-                    .is_none();
-            if expired {
+            };
+            if let Some(session) = session {
+                account = session.user;
+            } else {
                 keychain::clear(self.origin.as_str())
                     .context("Could not clear the system keychain")?;
                 token = None;
@@ -102,6 +119,7 @@ impl DesktopAuth {
         Ok(Session {
             api_url: self.origin.origin().ascii_serialization(),
             token,
+            account,
         })
     }
 

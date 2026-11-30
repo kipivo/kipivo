@@ -1,9 +1,10 @@
 import type { RpcInput } from "@kipivo/protocol";
 import { ORPCError } from "@orpc/server";
-import { and, asc, eq, isNull } from "drizzle-orm";
+import { and, asc, desc, eq, isNull, sql } from "drizzle-orm";
+import { ownedWorkspace } from "../access";
 import { ownedBot, type BotServices } from "../bots/bots";
 import type { Db, Tx } from "../db";
-import { bots, routines, workspaces } from "../db/schema";
+import { bots, messages, routines, runs, workspaces } from "../db/schema";
 import { planRoutine } from "./routine-schedule";
 
 export type Routine = typeof routines.$inferSelect;
@@ -52,6 +53,43 @@ export async function listRoutines(db: Db, userId: string, { botId }: RoutineInp
     )
     .orderBy(asc(routines.name), asc(routines.id));
   return rows.map(routineDto);
+}
+
+export async function listWorkspaceRoutines(
+  db: Db,
+  userId: string,
+  { workspaceId }: RoutineInputs["listWorkspace"],
+) {
+  await ownedWorkspace(db, userId, workspaceId);
+  const activeBots = and(eq(bots.workspaceId, workspaceId), isNull(bots.deletedAt));
+  const [definitions, reports] = await Promise.all([
+    db
+      .select({ routine: routines, botName: bots.name })
+      .from(routines)
+      .innerJoin(bots, and(eq(bots.id, routines.botId), eq(bots.workspaceId, routines.workspaceId)))
+      .where(and(activeBots, eq(routines.workspaceId, workspaceId), isNull(routines.deletedAt)))
+      .orderBy(asc(bots.name), asc(bots.id), asc(routines.name), asc(routines.id)),
+    db
+      .select({
+        id: messages.id,
+        botId: bots.id,
+        botName: bots.name,
+        runId: messages.runId,
+        runnerId: runs.runnerId,
+        summary: sql<string>`left(${messages.content}, 500)`,
+        createdAt: messages.createdAt,
+      })
+      .from(messages)
+      .innerJoin(bots, eq(bots.id, messages.botId))
+      .leftJoin(runs, and(eq(runs.id, messages.runId), eq(runs.botId, messages.botId)))
+      .where(and(activeBots, eq(messages.kind, "routine_report")))
+      .orderBy(desc(messages.createdAt), desc(messages.id))
+      .limit(50),
+  ]);
+  return {
+    routines: definitions.map(({ routine, botName }) => ({ ...routineDto(routine), botName })),
+    reports: reports.map((report) => ({ ...report, createdAt: report.createdAt.toISOString() })),
+  };
 }
 
 function validateText(...fields: (string | undefined)[]) {

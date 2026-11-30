@@ -3,7 +3,7 @@ import type { RpcInput, RpcOutput } from "@kipivo/protocol";
 export type MemoryScope = RpcInput["memories"]["create"]["scope"];
 type Memory = RpcOutput["memories"]["create"];
 
-type ScopeContext = { workspaceId: string; botId: string; scope: MemoryScope };
+type ScopeContext = { workspaceId: string; botId?: string; scope: MemoryScope };
 
 export function visibleMemories(rows: Memory[], { workspaceId, botId, scope }: ScopeContext) {
   return rows.filter(
