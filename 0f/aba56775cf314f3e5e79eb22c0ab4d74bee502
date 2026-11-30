@@ -1,0 +1,25 @@
+plans/m17d-interactive-runs-steer-flows.md
+  s_1933ce32b11f88::t_83eeb18edbe240 1-80
+plans/m17e-terminal-hooks-away-mode.md
+  s_1933ce32b11f88::t_062668af03bb95 1-68
+plans/m18-webhooks-mcp-server.md
+  s_1933ce32b11f88::t_0bd67b6eff7e39 3-4
+plans/m24-native-highlights-heterogeneous-runners.md
+  s_1933ce32b11f88::t_e32538078fb617 45,49,63
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.6.24",
+  "base_commit_sha": "0faba56775cf314f3e5e79eb22c0ab4d74bee502",
+  "prompts": {},
+  "sessions": {
+    "s_1933ce32b11f88": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a22b0e-2393-71f1-bf80-4af184beb5bc",
+        "model": "gpt-6.2-sol"
+      },
+      "human_author": "Zack <heyloyep@gmail.com>"
+    }
+  }
+}
