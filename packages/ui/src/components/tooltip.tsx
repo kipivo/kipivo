@@ -18,7 +18,7 @@ export function Tooltip({
           <BaseTooltip.Popup
             id={tooltipId}
             role="tooltip"
-            className="rounded-control bg-ink px-2 py-1 text-xs text-panel"
+            className="kip-tooltip px-2 py-1 text-xs"
           >
             {children}
           </BaseTooltip.Popup>

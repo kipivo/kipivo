@@ -12,7 +12,7 @@ type DropdownMenuContentProps = Menu.Popup.Props &
   Pick<Menu.Positioner.Props, "side" | "sideOffset" | "align" | "alignOffset">;
 
 const itemClasses =
-  "relative flex min-h-control-sm cursor-default items-center gap-2 rounded-control px-2 text-sm outline-none select-none data-disabled:opacity-55 data-highlighted:bg-accent data-highlighted:text-accent-foreground";
+  "kip-menu-item relative flex min-h-control-sm cursor-default items-center gap-2 rounded-control px-2 text-sm outline-none select-none data-disabled:opacity-55";
 
 export function DropdownMenuContent({
   side = "bottom",
@@ -25,6 +25,7 @@ export function DropdownMenuContent({
   return (
     <Menu.Portal>
       <Menu.Positioner
+        ref={trackMenuHighlight}
         className="z-50"
         side={side}
         sideOffset={sideOffset}
@@ -36,7 +37,7 @@ export function DropdownMenuContent({
           data-slot="dropdown-menu-content"
           className={(state) =>
             cn(
-              "max-h-(--available-height) max-w-(--available-width) min-w-[min(10rem,var(--available-width))] overflow-auto rounded-panel border border-border bg-popover p-1 text-popover-foreground shadow-lg",
+              "kip-overlay kip-menu-popup max-h-(--available-height) max-w-(--available-width) min-w-[min(10rem,var(--available-width))] overflow-auto p-1",
               typeof className === "function" ? className(state) : className,
             )
           }
@@ -116,4 +117,49 @@ export function DropdownMenuRadioItem({ className, children, ...props }: Menu.Ra
       {children}
     </Menu.RadioItem>
   );
+}
+
+// Follow Base UI's single highlighted item without taking over pointer or keyboard events.
+function trackMenuHighlight(positioner: HTMLDivElement | null) {
+  const popup = positioner?.querySelector<HTMLElement>(".kip-menu-popup");
+  if (!popup) return;
+  const motion = window.matchMedia("(prefers-reduced-motion: no-preference)");
+  let frame = 0;
+
+  const schedule = () => {
+    cancelAnimationFrame(frame);
+    frame = requestAnimationFrame(() => {
+      const item = popup.querySelector<HTMLElement>(".kip-menu-item[data-highlighted]");
+      if (!item || !motion.matches) {
+        popup.removeAttribute("data-kip-glow");
+        return;
+      }
+      const bounds = popup.getBoundingClientRect();
+      const row = item.getBoundingClientRect();
+      if (!popup.offsetHeight || !bounds.height) return;
+      const scale = bounds.height / popup.offsetHeight;
+      const y = (row.top - bounds.top) / scale + popup.scrollTop - popup.clientTop;
+      popup.style.setProperty("--kip-menu-glow-y", `${y}px`);
+      popup.style.setProperty("--kip-menu-glow-height", `${item.offsetHeight}px`);
+      popup.setAttribute("data-kip-glow", "");
+    });
+  };
+
+  const highlights = new MutationObserver(schedule);
+  highlights.observe(popup, {
+    subtree: true,
+    childList: true,
+    attributeFilter: ["data-highlighted"],
+  });
+  const resize = new ResizeObserver(schedule);
+  resize.observe(popup);
+  motion.addEventListener("change", schedule);
+  schedule();
+  return () => {
+    cancelAnimationFrame(frame);
+    highlights.disconnect();
+    resize.disconnect();
+    motion.removeEventListener("change", schedule);
+    popup.removeAttribute("data-kip-glow");
+  };
 }

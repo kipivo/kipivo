@@ -32,7 +32,7 @@ export function PopoverContent({
           data-slot="popover-content"
           className={(state) =>
             cn(
-              "max-h-(--available-height) w-64 max-w-(--available-width) overflow-auto rounded-panel border border-border bg-popover p-4 text-sm text-popover-foreground shadow-lg",
+              "kip-overlay max-h-(--available-height) w-64 max-w-(--available-width) overflow-auto p-4 text-sm",
               typeof className === "function" ? className(state) : className,
             )
           }

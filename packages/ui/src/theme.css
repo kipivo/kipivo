@@ -5,6 +5,10 @@
 @import "./styles/badge.css";
 @import "./styles/separator.css";
 @import "./styles/scroll-area.css";
+@import "./styles/overlay.css";
+@import "./styles/select.css";
+@import "./styles/dropdown-menu.css";
+@import "./styles/tooltip.css";
 
 @source "./";
 
