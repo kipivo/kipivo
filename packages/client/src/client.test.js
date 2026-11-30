@@ -1,4 +1,4 @@
-import { describe, expect, mock, test } from "bun:test";
+import { describe, expect, jest, mock, test } from "bun:test";
 import fixture from "@kipivo/protocol/fixtures/console.json";
 import { QueryClient, QueryObserver } from "@tanstack/react-query";
 import { createTransport, readEventStream, subscribeToInvalidations } from "./index";
@@ -90,13 +90,15 @@ test("host fetch handles cookie and rotating bearer auth for RPC and SSE", async
 });
 
 test("SSE backs off on failed connections, reconnects after EOF, and cancels an open stream", async () => {
+  const nextTurn = setImmediate;
+  jest.useFakeTimers({ now: 0 });
   const abort = new AbortController();
   const attempts = [];
   const signals = [];
   const errors = [];
   const cancelled = mock(() => {});
   const fetch = mock(async () => {
-    attempts.push(performance.now());
+    attempts.push(jest.now());
     if (attempts.length <= 2) return new Response(null, { status: 503 });
     if (attempts.length === 3) return sse(": heartbeat\n\n");
     return sse(
@@ -122,19 +124,25 @@ test("SSE backs off on failed connections, reconnects after EOF, and cancels an 
     retry: { initialMs: 10, maxMs: 80 },
   });
   try {
-    await until(() => abort.signal.aborted);
-    await subscription;
-    expect(errors).toHaveLength(2);
-    expect(attempts).toHaveLength(4);
-    expect(attempts[1] - attempts[0]).toBeGreaterThanOrEqual(8);
-    expect(attempts[2] - attempts[1]).toBeGreaterThanOrEqual(18);
-    expect(attempts[3] - attempts[2]).toBeGreaterThanOrEqual(38);
-    expect(connections).toBe(2);
-    expect(signals).toEqual([runTopic]);
-    expect(cancelled).toHaveBeenCalledTimes(1);
+    for (const attempt of [1, 2, 3]) {
+      // Let the mocked response settle and the subscription schedule its next retry.
+      await new Promise(nextTurn);
+      expect(fetch).toHaveBeenCalledTimes(attempt);
+      expect(jest.getTimerCount()).toBe(1);
+      jest.advanceTimersToNextTimer();
+    }
+    await new Promise(nextTurn);
+    expect(abort.signal.aborted).toBe(true);
   } finally {
     abort.abort();
+    jest.useRealTimers();
+    await subscription;
   }
+  expect(errors).toHaveLength(2);
+  expect(attempts).toEqual([0, 10, 30, 70]);
+  expect(connections).toBe(2);
+  expect(signals).toEqual([runTopic]);
+  expect(cancelled).toHaveBeenCalledTimes(1);
 });
 
 describe("query integration", () => {
