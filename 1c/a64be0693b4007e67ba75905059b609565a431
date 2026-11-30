@@ -1,0 +1,20 @@
+.impeccable/config.json
+  s_ea4b29d87c91de::t_2509f429118348 1-8,10-15,17-22
+  s_ea4b29d87c91de::t_7d0ffb167949cf 9,16
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.6.24",
+  "base_commit_sha": "1ca64be0693b4007e67ba75905059b609565a431",
+  "prompts": {},
+  "sessions": {
+    "s_ea4b29d87c91de": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a22a69-d8e6-7601-b341-432cd034287e",
+        "model": "gpt-6.2-sol"
+      },
+      "human_author": "Zack <heyloyep@gmail.com>"
+    }
+  }
+}
