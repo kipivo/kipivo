@@ -4,7 +4,7 @@ import {
   useWorkspaces,
   type KipivoClient,
 } from "@kipivo/client/react";
-import { id } from "@kipivo/protocol";
+import { id, type RpcOutput } from "@kipivo/protocol";
 import {
   useGlobalSearchParams,
   useLocalSearchParams,
@@ -12,7 +12,7 @@ import {
   useRouter,
 } from "expo-router";
 import { fetch as expoFetch } from "expo/fetch";
-import { createContext, useCallback, useContext, type ReactNode } from "react";
+import { createContext, useCallback, useContext, useState, type ReactNode } from "react";
 import { AppState } from "react-native";
 import { apiUrl, getSessionBearer, type MobileAccount } from "./auth";
 import { usePushNavigation } from "./notifications";
@@ -27,7 +27,8 @@ type SessionData = {
   client: KipivoClient;
   account: MobileAccount;
   workspaceId: string;
-  workspaces: readonly { id: string }[];
+  workspaces: RpcOutput["workspaces"]["list"];
+  selectWorkspace: (id: string) => void;
 };
 const SessionContext = createContext<SessionData | null>(null);
 
@@ -52,7 +53,9 @@ export function Session({ account, children }: { account: MobileAccount; childre
   const t = useCopy();
   const client = useKipivoClient(options);
   const workspaces = useWorkspaces(client);
-  const workspaceId = workspaces.data?.[0]?.id;
+  const [selected, selectWorkspace] = useState<string>();
+  const workspaceId =
+    workspaces.data?.find(({ id }) => id === selected)?.id ?? workspaces.data?.[0]?.id;
   if (workspaces.isPending)
     return (
       <Screen>
@@ -72,7 +75,9 @@ export function Session({ account, children }: { account: MobileAccount; childre
       </Screen>
     );
   return (
-    <SessionContext.Provider value={{ client, account, workspaceId, workspaces: workspaces.data }}>
+    <SessionContext.Provider
+      value={{ client, account, workspaceId, workspaces: workspaces.data, selectWorkspace }}
+    >
       <Realtime />
       {children}
     </SessionContext.Provider>
@@ -108,8 +113,7 @@ export function useSession() {
   const session = useSessionData();
   const { workspaceId } = useLocalSearchParams();
   return {
-    client: session.client,
-    account: session.account,
+    ...session,
     workspaceId: workspaceForRoute(session, workspaceId),
   };
 }

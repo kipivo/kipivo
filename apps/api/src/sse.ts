@@ -1,6 +1,6 @@
 import { id } from "@kipivo/protocol";
 import { ORPCError } from "@orpc/server";
-import { ownedRun, ownedWorkspace } from "./access";
+import { ownedRun, requireWorkspaceAccess } from "./access";
 import type { Db } from "./db";
 import type { Realtime, Topic } from "./realtime";
 
@@ -12,35 +12,56 @@ export async function authorizedTopics(db: Db, userId: string, url: URL) {
       const [kind, value, ...extra] = topic.split(":");
       if (extra.length || !id.safeParse(value).success || !value)
         throw new ORPCError("BAD_REQUEST");
-      if (kind === "workspace") await ownedWorkspace(db, userId, value);
-      else if (kind === "run") await ownedRun(db, userId, value);
-      else throw new ORPCError("BAD_REQUEST");
-      return `${kind}:${value}`;
+      if (kind !== "workspace" && kind !== "run") throw new ORPCError("BAD_REQUEST");
+      const valid = `${kind}:${value}` as const;
+      await authorizeTopic(db, userId, valid);
+      return valid;
     }),
   );
 }
 
-export function sseStream(realtime: Realtime, topics: readonly Topic[], signal: AbortSignal) {
+export async function authorizeTopic(db: Db, userId: string, topic: Topic) {
+  const [kind, value] = topic.split(":") as ["workspace" | "run", string];
+  if (kind === "workspace") await requireWorkspaceAccess(db, userId, value);
+  else await ownedRun(db, userId, value);
+}
+
+export function sseStream(
+  realtime: Realtime,
+  topics: readonly Topic[],
+  signal: AbortSignal,
+  authorize: (topic: Topic) => Promise<unknown>,
+) {
   const encoder = new TextEncoder();
   let cleanup = () => {};
+  let closed = false;
   const body = new ReadableStream<Uint8Array>({
     start(controller) {
       const close = () => {
+        if (closed) return;
         cleanup();
         controller.close();
       };
       const send = (value: string) => {
+        if (closed) return;
         if ((controller.desiredSize ?? 0) < -32) {
           close();
           return;
         }
         controller.enqueue(encoder.encode(value));
       };
-      const unsubscribe = realtime.subscribe(topics, (topic) =>
-        send(`event: invalidate\ndata: ${topic}\n\n`),
-      );
+      const checking = new Set<Topic>();
+      const unsubscribe = realtime.subscribe(topics, (topic) => {
+        if (checking.has(topic) || closed) return;
+        checking.add(topic);
+        void authorize(topic)
+          .then(() => send(`event: invalidate\ndata: ${topic}\n\n`), close)
+          .finally(() => checking.delete(topic));
+      });
       const timer = setInterval(() => send(": heartbeat\n\n"), 15_000);
       cleanup = () => {
+        if (closed) return;
+        closed = true;
         unsubscribe();
         clearInterval(timer);
         signal.removeEventListener("abort", close);

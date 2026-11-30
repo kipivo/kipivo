@@ -11,6 +11,7 @@ import { AppearanceSelect } from "./appearance";
 import { useConsole } from "./context";
 import { ModelCredentials } from "./settings-credentials";
 import { control, SettingsField } from "./settings-field";
+import { WorkspaceMembers } from "./workspace-members";
 import { WorkspaceRules } from "./settings-rules";
 
 type Preferences = RpcOutput["settings"]["get"];
@@ -19,6 +20,10 @@ export const settingsKey = ["settings"] as const;
 export function AccountSettings({ workspaceId, focus }: { workspaceId: string; focus?: string }) {
   const { client } = useConsole();
   const { t, locale } = useMessages();
+  const workspaces = useQuery(client.queries.workspaces());
+  const scope = workspaces.data?.find(({ id }) => id === workspaceId);
+  const canManage = scope?.role === undefined || scope.role === "owner";
+  const primary = scope?.isPrimaryOwner !== false;
   const memoryId = focusId(focus, "memory");
   const backup = useMutation({
     mutationFn: async () => {
@@ -60,33 +65,38 @@ export function AccountSettings({ workspaceId, focus }: { workspaceId: string; f
             credentials={credentials.data}
             refresh={refresh}
           />
-          <PreferencesForm
-            key={`workspace:${JSON.stringify(preferences.data.workspace)}`}
-            workspaceId={workspaceId}
-            defaults={preferences.data.workspace}
-            credentials={credentials.data}
-            refresh={refresh}
-          />
+          {canManage && (
+            <PreferencesForm
+              key={`workspace:${JSON.stringify(preferences.data.workspace)}`}
+              workspaceId={workspaceId}
+              defaults={preferences.data.workspace}
+              credentials={primary ? credentials.data : []}
+              refresh={refresh}
+            />
+          )}
         </>
       )}
       {memoryId && <FocusedMemory workspaceId={workspaceId} memoryId={memoryId} />}
+      <WorkspaceMembers key={workspaceId} workspaceId={workspaceId} />
       <AccountSecurity />
-      <section className="grid gap-2 rounded-panel border border-line p-4">
-        <h2 className="font-semibold">{t("backup.title")}</h2>
-        <p className="text-sm text-muted-foreground">{t("backup.disclosure")}</p>
-        <Button
-          className="justify-self-start"
-          disabled={backup.isPending}
-          onClick={() => backup.mutate()}
-        >
-          {t("backup.download")}
-        </Button>
-        {backup.isError && (
-          <p role="alert" className="text-sm text-danger">
-            {t("settings.failed")}
-          </p>
-        )}
-      </section>
+      {canManage && (
+        <section className="grid gap-2 rounded-panel border border-line p-4">
+          <h2 className="font-semibold">{t("backup.title")}</h2>
+          <p className="text-sm text-muted-foreground">{t("backup.disclosure")}</p>
+          <Button
+            className="justify-self-start"
+            disabled={backup.isPending}
+            onClick={() => backup.mutate()}
+          >
+            {t("backup.download")}
+          </Button>
+          {backup.isError && (
+            <p role="alert" className="text-sm text-danger">
+              {t("settings.failed")}
+            </p>
+          )}
+        </section>
+      )}
       <SnippetSettings workspaceId={workspaceId} />
       <WorkspaceRules workspaceId={workspaceId} />
       {credentials.data && <ModelCredentials credentials={credentials.data} refresh={refresh} />}

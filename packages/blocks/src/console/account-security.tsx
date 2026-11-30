@@ -178,7 +178,16 @@ export function AccountSecurity() {
             {t("account.deleteConfirm")}
             <Input name="confirm" autoComplete="off" required pattern="DELETE" />
           </label>
-          {remove.isError && <Notice>{t("account.failed")}</Notice>}
+          {remove.isError && (
+            <Notice>
+              {t(
+                (remove.error as { data?: { code?: unknown } }).data?.code ===
+                  "workspace_ownership_transfer_required"
+                  ? "team.transferRequired"
+                  : "account.failed",
+              )}
+            </Notice>
+          )}
           <div className="flex flex-wrap justify-end gap-2">
             <Button
               ref={cancelButton}

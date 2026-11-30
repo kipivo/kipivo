@@ -48,7 +48,9 @@ MCP 服务器凭证经加密后保存到 API 数据库，并绑定账号和服�
 
 | 表                        | 职责与关键约束                                                                                                                                                                                         |
 | ------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `workspaces`              | 业务数据的归属边界。用户首次登录创建个人空间。                                                                                                                                                         |
+| `workspaces`              | 业务数据的归属边界。首次登录幂等创建个人空间，`is_personal = true` 的部分唯一索引约束每个账号最多一个。团队空间无此限制。`owner_id` 记录主所有者和后台运行预算归属。                                   |
+| `workspace_members`       | `(workspace_id, user_id)` 唯一。成员角色为 `owner`、`maintainer` 或 `member`，允许多位所有者。                                                                                                         |
+| `workspace_invitations`   | 按目标邮箱及角色发出七天有效的单次邀请。只保存令牌摘要。                                                                                                                                               |
 | `runners`                 | 执行节点，包含 workspace、`kind`（`local` / `sandbox`）、可用 executor、并发上限和 `last_seen_at`。                                                                                                    |
 | `projects`                | Workspace 下的仓库信息，包含 `repo_url` 和 `default_branch`。                                                                                                                                          |
 | `runner_project_bindings` | 唯一键 `(runner_id, project_id)` 决定节点能为哪些项目执行。仅 runner 可用 `runner_token` 通过 `binding.link` 写入，用户侧只读。库里的 `local_path` 仅用于展示。                                        |
@@ -58,6 +60,8 @@ MCP 服务器凭证经加密后保存到 API 数据库，并绑定账号和服�
 | `artifacts`               | Diff Patch、检查结果、原始终端日志 `raw_log`、视觉预览清单 `visual_preview` 和控制面预审 `ai_review`。单条文本上限 2 MB，超限截断并标记 `truncated: true`。                                            |
 
 Better Auth 管理用户、会话、OAuth 绑定与短期校验数据，包括 Device Flow 插件所需数据。`runner_tokens` 存 `runner_id`、`token_hash`、`token_prefix` 与 `revoked_at`。签发时仅展示一次明文，用户可从 Web 吊销凭证。移动端通知通过 `push_tokens` 记录用户、平台及推送 token。
+
+用户权限统一由 `apps/api/src/access.ts` 基于成员角色校验，覆盖 RPC、SSE、文件和 IM 回调。成员可发起任务并提交反馈，维护者可管理工作空间资产及审批，所有者负责成员和工作空间策略。工作空间至少保留一位所有者。主所有者经 `workspaces.transferOwnership` 显式向另一位现有所有者交接。空间仍有其他成员时，交接先于主所有者退出或注销。交接与成员变更写安全审计，个人 BYOK 和 MCP 凭证继续归原账号，交接会解除团队空间对原主所有者凭证的引用。注销账号会清除个人空间并移除团队附件、Run 输入和行级批注中的账号标识，团队内容继续归该团队。M21A 在维护窗口一次完成旧工作空间和所有者成员回填、索引替换及新版 API 切换。
 
 ### Bot 对话和审批
 

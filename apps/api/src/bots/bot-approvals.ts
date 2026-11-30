@@ -2,7 +2,7 @@ import { isDeepStrictEqual } from "node:util";
 import type { RpcInput, RunnerMessage } from "@kipivo/protocol";
 import { ORPCError } from "@orpc/server";
 import { and, desc, eq, lte, sql } from "drizzle-orm";
-import { ownedRun, runInWorkspace } from "../access";
+import { ownedBot, requireWorkspaceAccess, ownedRun, runInWorkspace } from "../access";
 import {
   lockApprovalPolicy,
   matchApprovalRule,
@@ -14,7 +14,7 @@ import { queueChannelApproval } from "../channels/outbox";
 import { applyApprovedCloudDispatch } from "./cloud-dispatch";
 import { settleSubagentDispatch } from "./cloud-subagents";
 import type { Db, Tx } from "../db";
-import { approvals, artifacts, bots, projects, runs, workspaces } from "../db/schema";
+import { approvals, artifacts, bots, projects, runs } from "../db/schema";
 import { audit } from "../observability";
 import { routineReportNotice, type RoutineReportNotice } from "../routines/routine-report";
 import { projectMergeSettings, requireMergeStrategy, writeRunFeedback } from "../run-review";
@@ -201,13 +201,10 @@ export async function recordApprovalRequest(
 }
 
 async function ownedApproval(db: Db | Tx, userId: string, id: string) {
-  const [approval] = await db
-    .select({ approval: approvals })
-    .from(approvals)
-    .innerJoin(workspaces, eq(workspaces.id, approvals.workspaceId))
-    .where(and(eq(approvals.id, id), eq(workspaces.ownerId, userId)));
+  const [approval] = await db.select().from(approvals).where(eq(approvals.id, id));
   if (!approval) throw new ORPCError("NOT_FOUND");
-  return approval.approval;
+  await requireWorkspaceAccess(db, userId, approval.workspaceId);
+  return approval;
 }
 
 export async function getApproval(db: Db, userId: string, id: string) {
@@ -215,12 +212,7 @@ export async function getApproval(db: Db, userId: string, id: string) {
 }
 
 export async function listApprovals(db: Db, userId: string, botId: string) {
-  const [bot] = await db
-    .select({ id: bots.id })
-    .from(bots)
-    .innerJoin(workspaces, eq(workspaces.id, bots.workspaceId))
-    .where(and(eq(bots.id, botId), eq(workspaces.ownerId, userId)));
-  if (!bot) throw new ORPCError("NOT_FOUND");
+  await ownedBot(db, userId, botId);
   const rows = await db
     .select()
     .from(approvals)
@@ -360,6 +352,11 @@ export async function decideApproval(
     const row = found.runId
       ? await runInWorkspace(tx, found.workspaceId, found.runId, true)
       : undefined;
+    const minimum =
+      !options?.shortcut && found.kind === "merge_diff" && input.decision === "reject"
+        ? "member"
+        : "maintainer";
+    await requireWorkspaceAccess(tx, userId, found.workspaceId, minimum, true);
     const run = row?.run;
     let projectId = row?.project.id;
     const [approval] = await tx

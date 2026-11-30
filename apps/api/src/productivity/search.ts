@@ -1,7 +1,7 @@
 import { sql, type SQL } from "drizzle-orm";
 import type { RpcInput, searchKind } from "@kipivo/protocol";
 import type { z } from "zod";
-import { ownedWorkspace } from "../access";
+import { requireWorkspaceAccess } from "../access";
 import type { Db } from "../db";
 
 type Kind = z.infer<typeof searchKind>;
@@ -48,7 +48,7 @@ function excerpt(body: string, q: string) {
 
 export async function searchWorkspace(db: Db, userId: string, input: RpcInput["search"]["query"]) {
   const { q, kinds, limit = 20, workspaceId } = input;
-  await ownedWorkspace(db, userId, workspaceId);
+  await requireWorkspaceAccess(db, userId, workspaceId);
   const like = "%" + q.replace(/[\\%_]/g, "\\$&") + "%";
   const document = (column: SQL) => sql`to_tsvector('simple'::regconfig, coalesce(${column}, ''))`;
   const tsQuery = sql`plainto_tsquery('simple'::regconfig, ${q})`;

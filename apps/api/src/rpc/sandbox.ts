@@ -1,5 +1,5 @@
 import { ORPCError } from "@orpc/server";
-import { ownedWorkspace } from "../access";
+import { requireWorkspaceAccess } from "../access";
 import { ownedBot, type BotServices } from "../bots/bots";
 import type { ComputerService } from "../sandbox/computers";
 import type { TakeoverService } from "../sandbox/takeover";
@@ -15,7 +15,7 @@ export function sandboxRoutes(
     sandbox: {
       list: protectedApi.sandbox.list.handler(async ({ context, input }) => {
         if (!computers) {
-          await ownedWorkspace(db, context.userId, input.workspaceId);
+          await requireWorkspaceAccess(db, context.userId, input.workspaceId);
           return [];
         }
         return computers.list(context.userId, input);

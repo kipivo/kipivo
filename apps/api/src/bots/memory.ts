@@ -1,7 +1,7 @@
 import type { RpcInput } from "@kipivo/protocol";
 import { ORPCError } from "@orpc/server";
 import { and, asc, desc, eq, inArray, isNull, exists, or } from "drizzle-orm";
-import { ownedWorkspace } from "../access";
+import { requireWorkspaceAccess, workspaceIdsWithAccess } from "../access";
 import { ownedBot, type BotServices } from "./bots";
 import type { Db, Tx } from "../db";
 import { bots, memories, messages, skills, skillWorkspaces, workspaces } from "../db/schema";
@@ -32,7 +32,7 @@ export async function listMemories(
   userId: string,
   { workspaceId, botId }: RpcInput["memories"]["list"],
 ) {
-  await ownedWorkspace(db, userId, workspaceId);
+  await requireWorkspaceAccess(db, userId, workspaceId);
   if (botId) await requireBotInSpace(db, userId, workspaceId, botId);
   const rows = await db
     .select()
@@ -51,7 +51,7 @@ export async function createMemory(
   const botId = input.botId ?? null;
   if ((scope === "bot") !== (botId !== null)) throw new ORPCError("BAD_REQUEST");
   const result = await db.transaction(async (tx) => {
-    await ownedWorkspace(tx, userId, workspaceId);
+    await requireWorkspaceAccess(tx, userId, workspaceId, "maintainer", true);
     if (botId) await requireBotInSpace(tx, userId, workspaceId, botId);
     if (input.sourceMessageId) {
       const [source] = await tx
@@ -84,10 +84,7 @@ export async function removeMemory({ db, realtime }: BotServices, userId: string
     .where(
       and(
         eq(memories.id, id),
-        inArray(
-          memories.workspaceId,
-          db.select({ id: workspaces.id }).from(workspaces).where(eq(workspaces.ownerId, userId)),
-        ),
+        inArray(memories.workspaceId, workspaceIdsWithAccess(db, userId, "maintainer")),
       ),
     )
     .returning({ workspaceId: memories.workspaceId });
@@ -97,25 +94,26 @@ export async function removeMemory({ db, realtime }: BotServices, userId: string
 
 // The anchor workspace supplies ownership for both existing and account-wide skills.
 function visibleSkills(db: Db | Tx, userId: string, workspaceId: string) {
-  return and(
-    eq(workspaces.ownerId, userId),
-    or(
-      eq(skills.workspaceId, workspaceId),
-      and(
-        isNull(skills.createdByBotId),
-        or(
+  return or(
+    eq(skills.workspaceId, workspaceId),
+    and(
+      isNull(skills.createdByBotId),
+      or(
+        and(
+          workspaces.isPersonal,
+          eq(workspaces.ownerId, userId),
           eq(skills.availability, "all_workspaces"),
-          exists(
-            db
-              .select({ id: skillWorkspaces.skillId })
-              .from(skillWorkspaces)
-              .where(
-                and(
-                  eq(skillWorkspaces.skillId, skills.id),
-                  eq(skillWorkspaces.workspaceId, workspaceId),
-                ),
+        ),
+        exists(
+          db
+            .select({ id: skillWorkspaces.skillId })
+            .from(skillWorkspaces)
+            .where(
+              and(
+                eq(skillWorkspaces.skillId, skills.id),
+                eq(skillWorkspaces.workspaceId, workspaceId),
               ),
-          ),
+            ),
         ),
       ),
     ),
@@ -123,21 +121,24 @@ function visibleSkills(db: Db | Tx, userId: string, workspaceId: string) {
 }
 
 export async function listSkills(db: Db, userId: string, workspaceId: string) {
-  await ownedWorkspace(db, userId, workspaceId);
+  const workspace = await requireWorkspaceAccess(db, userId, workspaceId);
   const rows = await db
     .select({ skill: skills })
     .from(skills)
     .innerJoin(workspaces, eq(workspaces.id, skills.workspaceId))
-    .where(visibleSkills(db, userId, workspaceId))
+    .where(visibleSkills(db, workspace.ownerId, workspaceId))
     .orderBy(asc(skills.name));
   if (!rows.length) return [];
   const scopes = await db
     .select()
     .from(skillWorkspaces)
     .where(
-      inArray(
-        skillWorkspaces.skillId,
-        rows.map(({ skill }) => skill.id),
+      and(
+        inArray(skillWorkspaces.workspaceId, workspaceIdsWithAccess(db, userId)),
+        inArray(
+          skillWorkspaces.skillId,
+          rows.map(({ skill }) => skill.id),
+        ),
       ),
     );
   return rows.map(({ skill }) => ({
@@ -160,13 +161,7 @@ async function requireSkillScopes(
   if (scope.length && availability === "all_workspaces") throw new ORPCError("BAD_REQUEST");
   if (botId && (extra.length || availability === "all_workspaces"))
     throw new ORPCError("BAD_REQUEST");
-  if (extra.length) {
-    const owned = await tx
-      .select({ id: workspaces.id })
-      .from(workspaces)
-      .where(and(eq(workspaces.ownerId, userId), inArray(workspaces.id, extra)));
-    if (owned.length !== extra.length) throw new ORPCError("NOT_FOUND");
-  }
+  for (const id of extra.sort()) await requireWorkspaceAccess(tx, userId, id, "maintainer", true);
   return extra;
 }
 
@@ -177,7 +172,9 @@ export async function createSkill(
 ) {
   const { workspaceId, createdByBotId } = input;
   const result = await db.transaction(async (tx) => {
-    await ownedWorkspace(tx, userId, workspaceId);
+    const workspace = await requireWorkspaceAccess(tx, userId, workspaceId, "maintainer", true);
+    if (availability === "all_workspaces" && !workspace.isPersonal)
+      throw new ORPCError("FORBIDDEN");
     if (createdByBotId) await requireBotInSpace(tx, userId, workspaceId, createdByBotId);
     const scope = await requireSkillScopes(
       tx,
@@ -216,11 +213,19 @@ export async function updateSkill(
         .select({ skill: skills })
         .from(skills)
         .innerJoin(workspaces, eq(workspaces.id, skills.workspaceId))
-        .where(and(eq(skills.id, skillId), eq(workspaces.ownerId, userId)))
+        .where(eq(skills.id, skillId))
         .for("update", { of: skills });
       if (!existing) throw new ORPCError("NOT_FOUND");
       const { skill } = existing;
+      const workspace = await requireWorkspaceAccess(
+        tx,
+        userId,
+        skill.workspaceId,
+        "maintainer",
+        true,
+      );
       const mode = availability ?? skill.availability;
+      if (mode === "all_workspaces" && !workspace.isPersonal) throw new ORPCError("FORBIDDEN");
       const previousScopes = await tx
         .select({ workspaceId: skillWorkspaces.workspaceId })
         .from(skillWorkspaces)
@@ -261,10 +266,7 @@ export async function removeSkill({ db, realtime }: BotServices, userId: string,
     .where(
       and(
         eq(skills.id, id),
-        inArray(
-          skills.workspaceId,
-          db.select({ id: workspaces.id }).from(workspaces).where(eq(workspaces.ownerId, userId)),
-        ),
+        inArray(skills.workspaceId, workspaceIdsWithAccess(db, userId, "maintainer")),
       ),
     )
     .returning({ workspaceId: skills.workspaceId });

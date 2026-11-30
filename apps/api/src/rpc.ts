@@ -16,6 +16,7 @@ import { registerPushToken, unregisterPushToken } from "./push";
 import type { NotifyRoutineReport } from "./routines/routine-report";
 import { botRoutes } from "./rpc/bots";
 import { createImplementers } from "./rpc/implementers";
+import { workspaceRoutes } from "./rpc/workspaces";
 import { inventoryRoutes } from "./rpc/inventory";
 import { runRoutes } from "./rpc/runs";
 import { sandboxRoutes } from "./rpc/sandbox";
@@ -36,6 +37,7 @@ export function createRpcHandler(
   account: Parameters<typeof accountRoutes>[3],
   skillTransport: IntegrationTransport | undefined,
   webhooks: ReturnType<typeof createWebhooks>,
+  workspaceOptions: Parameters<typeof workspaceRoutes>[2],
 ) {
   const { db } = botServices;
   const implementers = createImplementers(auth);
@@ -118,6 +120,7 @@ export function createRpcHandler(
     routines,
     ...sandboxRoutes(protectedApi, botServices, computers, takeover),
     ...otherBotRoutes,
+    workspaces: workspaceRoutes(protectedApi, botServices, workspaceOptions),
     ...inventoryRoutes(implementers, botServices),
     ...taskRunRoutes,
     pushTokens: {

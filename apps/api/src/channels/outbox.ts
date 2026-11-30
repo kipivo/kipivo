@@ -1,6 +1,7 @@
 import { and, asc, eq, isNull, notInArray, sql } from "drizzle-orm";
+import { workspaceMembership } from "../access";
 import type { Db, Tx } from "../db";
-import { approvals, bots, channelBindings, channelOutbox } from "../db/schema";
+import { approvals, bots, channelBindings, channelOutbox, workspaceMembers } from "../db/schema";
 import { channelProvider } from "@kipivo/protocol";
 import { ChannelRequestError, type ChannelAdapter, type ChannelProvider } from "./adapter";
 
@@ -23,6 +24,14 @@ async function enqueue(
     .select({ id: channelBindings.id })
     .from(channelBindings)
     .innerJoin(
+      workspaceMembers,
+      workspaceMembership(
+        channelBindings.authorizedUserId,
+        channelBindings.workspaceId,
+        "maintainer",
+      ),
+    )
+    .innerJoin(
       bots,
       and(eq(bots.id, channelBindings.botId), eq(bots.workspaceId, channelBindings.workspaceId)),
     )
@@ -34,7 +43,7 @@ async function enqueue(
         isNull(bots.deletedAt),
       ),
     )
-    .for("key share", { of: channelBindings });
+    .for("share", { of: [channelBindings, workspaceMembers] });
   if (bindings.length === 0) return;
   await tx
     .insert(channelOutbox)
@@ -145,6 +154,14 @@ async function flushOne(
       })
       .from(channelBindings)
       .innerJoin(
+        workspaceMembers,
+        workspaceMembership(
+          channelBindings.authorizedUserId,
+          channelBindings.workspaceId,
+          "maintainer",
+        ),
+      )
+      .innerJoin(
         bots,
         and(eq(bots.id, channelBindings.botId), eq(bots.workspaceId, channelBindings.workspaceId)),
       )
@@ -155,7 +172,7 @@ async function flushOne(
           isNull(bots.deletedAt),
         ),
       )
-      .for("key share", { of: channelBindings });
+      .for("share", { of: [channelBindings, workspaceMembers] });
     try {
       const sentMessageId = binding && (await deliver(tx, adapter, candidate, binding));
       await tx

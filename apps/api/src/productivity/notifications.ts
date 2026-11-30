@@ -1,7 +1,7 @@
 import { quietHours, type RpcInput } from "@kipivo/protocol";
 import { ORPCError } from "@orpc/server";
 import { and, count, desc, eq, isNull, lt, sql } from "drizzle-orm";
-import { ownedWorkspace } from "../access";
+import { requireWorkspaceAccess } from "../access";
 import type { Db } from "../db";
 import { notifications, userPreferences, workspaces } from "../db/schema";
 import type { z } from "zod";
@@ -56,7 +56,7 @@ export async function listNotifications(
   userId: string,
   { workspaceId, before, limit = 20 }: RpcInput["notifications"]["list"],
 ) {
-  await ownedWorkspace(db, userId, workspaceId);
+  await requireWorkspaceAccess(db, userId, workspaceId);
   const where = scoped(userId, workspaceId);
   const [rows, [unread]] = await Promise.all([
     db
@@ -86,7 +86,7 @@ export async function listNotifications(
 }
 
 export async function markNotifications(db: Db, userId: string, workspaceId: string, id?: string) {
-  await ownedWorkspace(db, userId, workspaceId);
+  await requireWorkspaceAccess(db, userId, workspaceId);
   const updated = await db
     .update(notifications)
     .set({ readAt: sql`coalesce(${notifications.readAt}, now())` })

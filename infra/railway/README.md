@@ -18,6 +18,10 @@ Create one Railway project with 5 services:
 
 Keep the repo root as the build context for `api`, `web`, and `proxy`.
 
+### Upgrade from M20 to M21A
+
+Schedule a short maintenance window for the API. Pause the old `api` before running the pre-deploy migration, then resume traffic on the M21A version after `/readyz` succeeds. The migration drops the global `workspaces.owner_id` unique constraint. The old API uses `ON CONFLICT (owner_id)` for first-time sign-ins, workspace listing for existing accounts, and OAuth consent. These requests can fail with PostgreSQL `42P10` if they reach the old API after the migration. Keep the old version out of traffic throughout the cutover.
+
 ## 2. Environment variables
 
 ### `api`

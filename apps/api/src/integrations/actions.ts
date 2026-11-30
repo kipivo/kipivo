@@ -10,7 +10,6 @@ import {
   cloudTurns,
   mcpInvocations,
   mcpServers,
-  workspaces,
 } from "../db/schema";
 import type { NotifyApproval } from "../push";
 import { serverVisible, type integrationRegistry, type McpRow } from "./registry";
@@ -31,12 +30,10 @@ function enabledServers(tx: BotServices["db"] | Tx, turn: WorkspaceBot, serverId
     .from(botCapabilities)
     .innerJoin(bots, eq(bots.id, botCapabilities.botId))
     .innerJoin(mcpServers, eq(mcpServers.id, botCapabilities.serverId))
-    .innerJoin(workspaces, eq(workspaces.ownerId, mcpServers.ownerId))
     .where(
       and(
         eq(botCapabilities.botId, turn.botId),
         eq(bots.workspaceId, turn.workspaceId),
-        eq(workspaces.id, turn.workspaceId),
         isNull(bots.deletedAt),
         serverVisible(tx, turn.workspaceId),
         serverId ? eq(mcpServers.id, serverId) : undefined,

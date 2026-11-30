@@ -218,6 +218,13 @@
       "when": 1796033213383,
       "tag": "0030_bot-template-references",
       "breakpoints": true
+    },
+    {
+      "idx": 31,
+      "version": "7",
+      "when": 1796037164591,
+      "tag": "0031_team-workspaces",
+      "breakpoints": true
     }
   ]
 }

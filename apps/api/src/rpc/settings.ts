@@ -1,4 +1,4 @@
-import { ownedWorkspace } from "../access";
+import { requireWorkspaceAccess } from "../access";
 import { summarizeUsage } from "../agent/limits";
 import type { Db } from "../db";
 import type { accountSettings } from "../settings/account";
@@ -38,7 +38,7 @@ export function settingsRoutes(
         },
       ),
       usage: protectedApi.settings.usage.handler(async ({ context, input }) => {
-        await ownedWorkspace(db, context.userId, input.workspaceId);
+        await requireWorkspaceAccess(db, context.userId, input.workspaceId);
         return summarizeUsage(db, context.userId, input.workspaceId);
       }),
     },

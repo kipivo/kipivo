@@ -1,4 +1,11 @@
 import {
+  invitationToken,
+  invitedWorkspaceRole,
+  workspace,
+  workspaceMember,
+  workspaceRole,
+} from "./workspaces";
+import {
   botTemplate,
   notification,
   quietHours,
@@ -104,7 +111,6 @@ const runId = z.object({ runId: id });
 const botId = z.strictObject({ botId: id });
 const approvalId = z.strictObject({ approvalId: id });
 const time = z.iso.datetime();
-const workspace = z.object({ id, name: label });
 const projectFields = z.object({
   name: label,
   repoUrl: z.string().trim().min(1).max(2_000),
@@ -267,7 +273,27 @@ export const contract = {
       .output(snippet),
     remove: rpc.input(workspaceId.extend({ snippetId: id })).output(empty),
   },
-  workspaces: { list: rpc.input(empty).output(z.array(workspace)) },
+  workspaces: {
+    list: rpc.input(empty).output(z.array(workspace)),
+    create: rpc.input(z.object({ name: label })).output(workspace),
+    delete: rpc.input(workspaceId).output(empty),
+    listMembers: rpc.input(workspaceId).output(z.array(workspaceMember)),
+    inviteMember: rpc
+      .input(
+        workspaceId.extend({
+          email: z.string().trim().toLowerCase().pipe(z.email()),
+          role: invitedWorkspaceRole,
+          sendEmail: z.boolean().optional(),
+        }),
+      )
+      .output(z.object({ url: z.url(), expiresAt: time, emailSent: z.boolean() })),
+    acceptInvitation: rpc.input(z.strictObject({ token: invitationToken })).output(workspace),
+    updateMemberRole: rpc
+      .input(workspaceId.extend({ userId: id, role: workspaceRole }))
+      .output(empty),
+    removeMember: rpc.input(workspaceId.extend({ userId: id })).output(empty),
+    transferOwnership: rpc.input(workspaceId.extend({ toUserId: id })).output(empty),
+  },
   bots: {
     runtimeOptions: rpc.input(workspaceId).output(z.strictObject({ cloudEnabled: z.boolean() })),
     list: rpc.input(workspaceId).output(z.array(bot)),

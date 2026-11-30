@@ -1,7 +1,7 @@
 import type { RpcInput } from "@kipivo/protocol";
 import { ORPCError } from "@orpc/server";
 import { and, desc, eq, gt, isNull, lt, or, sql } from "drizzle-orm";
-import { ownedWorkspace } from "../access";
+import { requireWorkspaceAccess } from "../access";
 import type { Db, Tx } from "../db";
 import { files, messages, tasks } from "../db/schema";
 import { log, safeError } from "../observability";
@@ -36,7 +36,7 @@ export async function listLibraryFiles(
   userId: string,
   { workspaceId, cursor, limit = 20, kind }: RpcInput["files"]["list"],
 ) {
-  await ownedWorkspace(db, userId, workspaceId);
+  await requireWorkspaceAccess(db, userId, workspaceId);
   const data = await db
     .select({
       id: files.id,
@@ -75,7 +75,7 @@ export async function deleteLibraryFile(
   { workspaceId, fileId }: RpcInput["files"]["delete"],
 ) {
   const deleted = await db.transaction(async (tx) => {
-    await ownedWorkspace(tx, userId, workspaceId);
+    await requireWorkspaceAccess(tx, userId, workspaceId, "maintainer", true);
     const [row] = await tx
       .select()
       .from(files)

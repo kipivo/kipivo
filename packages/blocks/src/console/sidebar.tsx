@@ -7,6 +7,7 @@ import { consolePaths } from "../console-paths";
 import { saveTheme, useAppearanceTheme } from "./appearance";
 import { useConsole } from "./context";
 import { SidebarIcon } from "./sidebar-icon";
+import { CreateWorkspace } from "./workspace-create";
 import { Inbox } from "./inbox";
 
 export function SignOutButton({ compact = false }: { compact?: boolean }) {
@@ -237,6 +238,7 @@ export function WorkspaceSidebar({
             {t("palette.navigationFailed")}
           </p>
         )}
+        <CreateWorkspace compact={compact} close={close} />
         {command}
         {!close && <Inbox workspaceId={workspaceId} compact={compact} />}
       </div>

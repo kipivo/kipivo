@@ -4,7 +4,7 @@ import { WebStandardStreamableHTTPServerTransport } from "@modelcontextprotocol/
 import { eq, and } from "drizzle-orm";
 import type { Hono } from "hono";
 import { z } from "zod";
-import { ownedWorkspace } from "../access";
+import { requireWorkspaceAccess } from "../access";
 import { authPath, type Auth } from "../auth/auth";
 import { mcpResource, mcpScopes } from "../auth/mcp-oauth";
 import type { BotServices } from "../bots/bots";
@@ -70,7 +70,7 @@ export function mountMcp(
         "WWW-Authenticate": `${challenge}, error="invalid_token"`,
       });
     try {
-      await ownedWorkspace(services.db, identity.userId, identity.workspaceId);
+      await requireWorkspaceAccess(services.db, identity.userId, identity.workspaceId);
     } catch {
       return c.json({ error: "forbidden" }, 403, noStore);
     }

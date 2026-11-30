@@ -5,7 +5,7 @@
 >
 > **安全与迁移红线**：
 >
-> - 本里程碑涉及关键 Schema 变更：**必须显式移除 `workspaces.owner_id` 现有的 `UNIQUE` 约束**（改以 `is_personal: boolean` + 部分唯一索引 `WHERE is_personal = true` 保证单用户个人空间唯一性），并同步升级 `apps/api/src/access.ts` 的 `personalWorkspace()`，确保平滑迁移零停机、不破坏既有数据。
+> - M21A 在维护窗口一次性完成字段、部分唯一索引、成员及邀请表与回填，显式移除旧 `workspaces.owner_id` 唯一约束，同步升级 `personalWorkspace()` 并启用团队空间创建。迁移前暂停旧 API。旧版首次登录、空间列表和 OAuth 授权都会执行 `ON CONFLICT (owner_id)`，迁移后触发 PostgreSQL `42P10`。
 > - 所有权限校验必须统一收口在 `apps/api/src/access.ts`，绝不依赖前端隐藏按钮代替服务端鉴权。
 > - 禁止移除或降级 Workspace 的最后一个 `owner`；所有成员角色变更与邀请消费写入 `category=security_audit`。
 > - 修改 Drizzle Schema 后统一用 `bun --filter @kipivo/api db:generate` 生成迁移，不手写迁移快照。
@@ -33,6 +33,7 @@
   - **`maintainer`**：管理 Bot / Project / Runner / MCP / Skills / Webhooks + 审批高危工具与代码合并/PR；
   - **`member`**：查看空间资产、与 Bot 对话、派活、查看 Run/Diff/日志、提交行级批注反馈；**不可**吊销 Runner、修改空间级密钥/预算、审批他人合并（除非项目策略允许）或删除空间。
 - 账号删除（`apps/api/src/auth/delete-account.ts`）同步适配：若用户是某多人空间唯一 `owner` 且仍有其他成员，拒绝删号并提示先转让 `owner` 或解散空间。
+- `workspaces.owner_id` 保留为主所有者和后台预算归属账号，RBAC 由 `workspace_members` 决定。多人空间的主所有者在账号删除、降级或退出前须先显式交接给现有另一位 `owner`。个人 BYOK、MCP 凭证留在原账号，由接任者重新配置。账号注销保留其他团队的附件、Run 输入与行级批注，移除其作者标识。
 
 ### 2.3 oRPC 契约与多端 UI（`packages/protocol` + `packages/blocks` + `apps/web` + `apps/desktop` + `apps/mobile`）
 
@@ -43,6 +44,7 @@
   - `workspaces.acceptInvitation({ token })`（校验登录账号邮箱匹配、未过期、未消费，原子写入 `workspace_members`）；
   - `workspaces.updateMemberRole({ workspaceId, userId, role })`；
   - `workspaces.removeMember({ workspaceId, userId })`。
+  - `workspaces.transferOwnership({ workspaceId, toUserId })`（仅当前主所有者可调用，目标必须为另一位现有所有者，记录安全审计）。
 - **前端界面**：
   - Web 新增 `/invitations/$token` 接受邀请页（未登录先跳登录并在登录后自动回跳）；
   - Web / Desktop 左侧 Sidebar 的空间切换器支持切换全部已加入空间与「新建空间」，Settings 页新增「成员与邀请」面板（按当前用户角色展示操作，服务端兜底鉴权）；

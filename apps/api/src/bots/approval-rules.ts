@@ -1,7 +1,7 @@
 import type { RpcInput } from "@kipivo/protocol";
 import { ORPCError } from "@orpc/server";
 import { and, asc, eq } from "drizzle-orm";
-import { ownedWorkspace } from "../access";
+import { requireWorkspaceAccess } from "../access";
 import type { BotServices } from "./bots";
 import type { Db, Tx } from "../db";
 import { approvalRules, workspaces } from "../db/schema";
@@ -82,7 +82,7 @@ export async function putApprovalRule(tx: Tx, input: RuleInput) {
 }
 
 export async function listApprovalRules(db: Db, userId: string, workspaceId: string) {
-  await ownedWorkspace(db, userId, workspaceId);
+  await requireWorkspaceAccess(db, userId, workspaceId);
   const rules = await db
     .select()
     .from(approvalRules)
@@ -101,7 +101,7 @@ export async function upsertApprovalRule(
   input: RuleInput,
 ) {
   const rule = await db.transaction(async (tx) => {
-    await ownedWorkspace(tx, userId, input.workspaceId);
+    await requireWorkspaceAccess(tx, userId, input.workspaceId, "maintainer", true);
     await lockApprovalPolicy(tx, input.workspaceId);
     return putApprovalRule(tx, input);
   });
@@ -118,9 +118,9 @@ export async function removeApprovalRule(
     const [row] = await tx
       .select({ workspaceId: approvalRules.workspaceId })
       .from(approvalRules)
-      .innerJoin(workspaces, eq(workspaces.id, approvalRules.workspaceId))
-      .where(and(eq(approvalRules.id, ruleId), eq(workspaces.ownerId, userId)));
+      .where(eq(approvalRules.id, ruleId));
     if (!row) throw new ORPCError("NOT_FOUND");
+    await requireWorkspaceAccess(tx, userId, row.workspaceId, "maintainer", true);
     await lockApprovalPolicy(tx, row.workspaceId);
     await tx.delete(approvalRules).where(eq(approvalRules.id, ruleId));
     return row.workspaceId;

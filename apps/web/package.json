@@ -13,6 +13,7 @@
     "@kipivo/blocks": "workspace:*",
     "@kipivo/client": "workspace:*",
     "@kipivo/i18n": "workspace:*",
+    "@kipivo/protocol": "workspace:*",
     "@kipivo/ui": "workspace:*",
     "@tanstack/react-router": "catalog:",
     "@tanstack/react-start": "catalog:",

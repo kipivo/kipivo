@@ -2,7 +2,7 @@ import { id, maxVoiceBytes, transcriptionResult, voiceMime } from "@kipivo/proto
 import { ORPCError } from "@orpc/server";
 import type { Hono } from "hono";
 import { z } from "zod";
-import { ownedWorkspace } from "../access";
+import { requireWorkspaceAccess } from "../access";
 import type { Auth } from "../auth/auth";
 import type { RateLimiter } from "../control-plane/rate-limit";
 import { limitResponse } from "../control-plane/rate-limit";
@@ -89,10 +89,10 @@ export function mountTranscription(
         )
       : undefined);
   async function available(userId: string, workspaceId: string) {
-    await ownedWorkspace(db, userId, workspaceId);
+    const workspace = await requireWorkspaceAccess(db, userId, workspaceId);
     if (!decoder) return;
     if (configured) return configured;
-    const byok = await settings.transcriptionCredential(userId, workspaceId);
+    const byok = await settings.transcriptionCredential(workspace.ownerId, workspaceId);
     return byok && openAiTranscription({ ...byok, model: options?.model }, options?.fetch);
   }
   const noStore = { "Cache-Control": "no-store" };

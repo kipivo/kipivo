@@ -118,9 +118,7 @@ export const runInputs = pgTable(
     runId: uuid("run_id")
       .notNull()
       .references(() => runs.id, { onDelete: "cascade" }),
-    authorUserId: uuid("author_user_id")
-      .notNull()
-      .references(() => user.id),
+    authorUserId: uuid("author_user_id").references(() => user.id, { onDelete: "set null" }),
     kind: inputKind("kind").notNull(),
     message: text("message").notNull(),
     createdAt: time("created_at").notNull().defaultNow(),
@@ -135,9 +133,7 @@ export const runReviewComments = pgTable(
     runId: uuid("run_id")
       .notNull()
       .references(() => runs.id),
-    authorUserId: uuid("author_user_id")
-      .notNull()
-      .references(() => user.id),
+    authorUserId: uuid("author_user_id").references(() => user.id, { onDelete: "set null" }),
     filePath: text("file_path").notNull(),
     lineStart: integer("line_start").notNull(),
     lineEnd: integer("line_end").notNull(),

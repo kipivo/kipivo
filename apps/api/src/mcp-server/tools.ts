@@ -2,7 +2,7 @@ import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { and, desc, eq } from "drizzle-orm";
 import { executorName, id, label, prompt } from "@kipivo/protocol";
 import { z } from "zod";
-import { ownedWorkspace } from "../access";
+import { requireWorkspaceAccess } from "../access";
 import type { BotServices } from "../bots/bots";
 import { artifacts, projects, runs, tasks } from "../db/schema";
 import { insertRun } from "../runs";
@@ -31,7 +31,7 @@ export function mcpTools({ db, gateway, realtime }: BotServices, identity: Ident
   const inWorkspace = eq(projects.workspaceId, workspaceId);
   const requireScope = async (scope: "read:runs" | "write:dispatch") => {
     if (!identity.scopes.includes(scope)) throw new Error("Insufficient scope");
-    await ownedWorkspace(db, userId, workspaceId);
+    await requireWorkspaceAccess(db, userId, workspaceId);
   };
 
   server.registerTool(
@@ -137,7 +137,7 @@ export function mcpTools({ db, gateway, realtime }: BotServices, identity: Ident
     async (input) => {
       await requireScope("write:dispatch");
       const result = await db.transaction(async (tx) => {
-        await ownedWorkspace(tx, userId, workspaceId);
+        await requireWorkspaceAccess(tx, userId, workspaceId);
         const [project] = await tx
           .select({ id: projects.id })
           .from(projects)

@@ -3,13 +3,14 @@ import { ORPCError } from "@orpc/server";
 import { and, eq, exists, or, inArray, asc } from "drizzle-orm";
 import { lockApprovalPolicy } from "../bots/approval-rules";
 import { ownedBot } from "../bots/bots";
-import { ownedWorkspace } from "../access";
+import { requireWorkspaceAccess, workspaceIdsWithAccess, workspaceMembership } from "../access";
 import type { Db, Tx } from "../db";
 import {
   botCapabilities,
   connections,
   mcpServers,
   mcpServerWorkspaces,
+  workspaceMembers,
   workspaces,
 } from "../db/schema";
 import { credentialsVault } from "./credentials";
@@ -34,7 +35,15 @@ function serverDto(row: Row, workspaceIds: string[], provider?: "github" | null)
 
 export function serverVisible(db: Db | Tx, workspaceId: string) {
   return or(
-    eq(mcpServers.availability, "all_workspaces"),
+    and(
+      eq(mcpServers.availability, "all_workspaces"),
+      exists(
+        db
+          .select({ id: workspaces.id })
+          .from(workspaces)
+          .where(and(eq(workspaces.id, workspaceId), eq(workspaces.ownerId, mcpServers.ownerId))),
+      ),
+    ),
     exists(
       db
         .select({ id: mcpServerWorkspaces.serverId })
@@ -43,6 +52,17 @@ export function serverVisible(db: Db | Tx, workspaceId: string) {
           and(
             eq(mcpServerWorkspaces.serverId, mcpServers.id),
             eq(mcpServerWorkspaces.workspaceId, workspaceId),
+            exists(
+              db
+                .select({ id: workspaceMembers.userId })
+                .from(workspaceMembers)
+                .where(
+                  and(
+                    workspaceMembership(mcpServers.ownerId, mcpServerWorkspaces.workspaceId),
+                    inArray(workspaceMembers.role, ["owner", "maintainer"]),
+                  ),
+                ),
+            ),
           ),
         ),
     ),
@@ -74,7 +94,7 @@ export function integrationRegistry(db: Db, secret: string, legacySecret?: strin
       { accountLabel, provider, token, workspaceId }: RpcInput["mcp"]["connect"],
     ) {
       return db.transaction(async (tx) => {
-        await ownedWorkspace(tx, userId, workspaceId);
+        await requireWorkspaceAccess(tx, userId, workspaceId, "maintainer", true);
         const id = Bun.randomUUIDv7();
         const [server] = await tx
           .insert(mcpServers)
@@ -117,7 +137,7 @@ export function integrationRegistry(db: Db, secret: string, legacySecret?: strin
       { botId, serverId, enabled }: RpcInput["mcp"]["setCapability"],
     ) {
       await db.transaction(async (tx) => {
-        const bot = await ownedBot(tx, userId, botId);
+        const bot = await ownedBot(tx, userId, botId, true, "maintainer");
         await lockApprovalPolicy(tx, bot.workspaceId);
         if (!enabled) {
           await tx
@@ -165,7 +185,7 @@ export function integrationRegistry(db: Db, secret: string, legacySecret?: strin
       );
     },
     async list(userId: string, workspaceId?: string) {
-      if (workspaceId) await ownedWorkspace(db, userId, workspaceId);
+      if (workspaceId) await requireWorkspaceAccess(db, userId, workspaceId);
       const rows = await db
         .select({ server: mcpServers, provider: connections.provider })
         .from(mcpServers)
@@ -216,7 +236,12 @@ export function integrationRegistry(db: Db, secret: string, legacySecret?: strin
           const matching = await tx
             .select({ id: workspaces.id })
             .from(workspaces)
-            .where(and(eq(workspaces.ownerId, userId), inArray(workspaces.id, workspaceIds)));
+            .where(
+              and(
+                inArray(workspaces.id, workspaceIds),
+                inArray(workspaces.id, workspaceIdsWithAccess(tx, userId, "maintainer")),
+              ),
+            );
           if (matching.length !== workspaceIds.length) throw new ORPCError("NOT_FOUND");
         }
         const serverId = id ?? Bun.randomUUIDv7();

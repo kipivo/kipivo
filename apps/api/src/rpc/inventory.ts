@@ -1,9 +1,9 @@
 import { ORPCError } from "@orpc/server";
 import { and, asc, eq, isNull } from "drizzle-orm";
-import { ownedProject, ownedRunner, ownedWorkspace, personalWorkspace } from "../access";
+import { ownedProject, ownedRunner, requireWorkspaceAccess } from "../access";
 import type { BotServices } from "../bots/bots";
 import type { Tx } from "../db";
-import { bindings, bots, projects, runners, runnerTokens, workspaces } from "../db/schema";
+import { bindings, bots, projects, runners, runnerTokens } from "../db/schema";
 import { findOrCreateProjectByRepo } from "../projects";
 import { audit } from "../observability";
 import { authenticateRunner, registerRunner } from "../runners/runner-tokens";
@@ -23,15 +23,9 @@ export function inventoryRoutes(
   { db, realtime, gateway }: BotServices,
 ) {
   return {
-    workspaces: {
-      list: protectedApi.workspaces.list.handler(async ({ context }) => {
-        await personalWorkspace(db, context.userId);
-        return db.select().from(workspaces).where(eq(workspaces.ownerId, context.userId));
-      }),
-    },
     projects: {
       list: protectedApi.projects.list.handler(async ({ context, input }) => {
-        await ownedWorkspace(db, context.userId, input.workspaceId);
+        await requireWorkspaceAccess(db, context.userId, input.workspaceId);
         return db
           .select()
           .from(projects)
@@ -40,7 +34,7 @@ export function inventoryRoutes(
       }),
       create: protectedApi.projects.create.handler(async ({ context, input }) => {
         const project = await db.transaction(async (tx) => {
-          await ownedWorkspace(tx, context.userId, input.workspaceId);
+          await requireWorkspaceAccess(tx, context.userId, input.workspaceId, "maintainer", true);
           await validateReviewer(tx, input.workspaceId, input.reviewerBotId);
           const [created] = await tx.insert(projects).values(input).returning();
           if (!created) throw new Error("Project creation did not return a row");
@@ -50,7 +44,7 @@ export function inventoryRoutes(
         return project;
       }),
       update: protectedApi.projects.update.handler(async ({ context, input }) => {
-        const source = await ownedProject(db, context.userId, input.projectId);
+        const source = await ownedProject(db, context.userId, input.projectId, "maintainer");
         const project = await db.transaction(async (tx) => {
           await validateReviewer(tx, source.workspaceId, input.reviewerBotId);
           const [updated] = await tx
@@ -72,7 +66,7 @@ export function inventoryRoutes(
     },
     runners: {
       list: protectedApi.runners.list.handler(async ({ context, input }) => {
-        await ownedWorkspace(db, context.userId, input.workspaceId);
+        await requireWorkspaceAccess(db, context.userId, input.workspaceId);
         const rows = await db
           .select({ runner: runners, tokenPrefix: runnerTokens.tokenPrefix })
           .from(runners)
@@ -92,10 +86,10 @@ export function inventoryRoutes(
         );
       }),
       register: protectedApi.runners.register.handler(async ({ context, input }) => {
-        await ownedWorkspace(db, context.userId, input.workspaceId);
-        const registration = await db.transaction((tx) =>
-          registerRunner(tx, input.workspaceId, input.name),
-        );
+        const registration = await db.transaction(async (tx) => {
+          await requireWorkspaceAccess(tx, context.userId, input.workspaceId, "maintainer", true);
+          return registerRunner(tx, input.workspaceId, input.name);
+        });
         audit("runner_registered", {
           user_id: context.userId,
           workspace_id: input.workspaceId,
@@ -106,7 +100,8 @@ export function inventoryRoutes(
       }),
       revoke: protectedApi.runners.revoke.handler(async ({ context, input }) => {
         const runner = await db.transaction(async (tx) => {
-          const runner = await ownedRunner(tx, context.userId, input.runnerId);
+          const runner = await ownedRunner(tx, context.userId, input.runnerId, "maintainer");
+          await requireWorkspaceAccess(tx, context.userId, runner.workspaceId, "maintainer", true);
           await tx
             .select({ id: runners.id })
             .from(runners)

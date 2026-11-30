@@ -34,6 +34,7 @@ export default defineConfig(({ command }) => ({
           "/mobile-sign-in": noStore,
           "/forgot-password": noStore,
           "/reset-password": noStore,
+          "/invitations/**": noStore,
           "/console": noStore,
           "/console/**": noStore,
           "/workspaces/**": noStore,
@@ -82,7 +83,7 @@ export default defineConfig(({ command }) => ({
 }));
 
 const publicModule =
-  /\/src\/(?:landing\.tsx|routes\/(?:__root\.tsx|index\.tsx|\(auth\)\/[^?]+|\(console\)\/console\/(?:index|route)\.tsx|\((?:marketing|docs)\)\/[^?]+))(?:\?|$)/;
+  /\/src\/(?:landing\.tsx|routes\/(?:invitations\.\$token\.tsx|__root\.tsx|index\.tsx|\(auth\)\/[^?]+|\(console\)\/console\/(?:index|route)\.tsx|\((?:marketing|docs)\)\/[^?]+))(?:\?|$)/;
 const consoleModule = /\/packages\/(?:client|blocks)\/src\//;
 const routeSchemas = /\/packages\/blocks\/src\/console-paths\.ts$/;
 

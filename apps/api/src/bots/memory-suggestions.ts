@@ -2,7 +2,7 @@ import { suggestionContent, suggestionTarget, type RpcInput } from "@kipivo/prot
 import { ORPCError } from "@orpc/server";
 import { and, desc, eq } from "drizzle-orm";
 import { z } from "zod";
-import { ownedWorkspace } from "../access";
+import { requireWorkspaceAccess } from "../access";
 import type { ReadOnlyAnalysis } from "../agent/read-only";
 import type { Db, Tx } from "../db";
 import {
@@ -121,7 +121,7 @@ function decodeSuggestions(text: string): unknown {
 }
 
 export async function listMemorySuggestions(db: Db, userId: string, workspaceId: string) {
-  await ownedWorkspace(db, userId, workspaceId);
+  await requireWorkspaceAccess(db, userId, workspaceId);
   const rows = await db
     .select()
     .from(memorySuggestions)
@@ -144,9 +144,10 @@ export async function resolveMemorySuggestion(
       .select({ workspaceId: workspaces.id })
       .from(memorySuggestions)
       .innerJoin(workspaces, eq(workspaces.id, memorySuggestions.workspaceId))
-      .where(and(eq(memorySuggestions.id, input.suggestionId), eq(workspaces.ownerId, userId)))
+      .where(eq(memorySuggestions.id, input.suggestionId))
       .for("no key update", { of: workspaces });
     if (!owner) throw new ORPCError("NOT_FOUND");
+    await requireWorkspaceAccess(tx, userId, owner.workspaceId, "maintainer", true);
     const [suggestion] = await tx
       .select()
       .from(memorySuggestions)

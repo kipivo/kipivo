@@ -20,6 +20,7 @@ import { Route as authResetPasswordRouteImport } from './routes/(auth)/reset-pas
 import { Route as authSignInRouteImport } from './routes/(auth)/sign-in'
 import { Route as consoleConsoleRouteRouteImport } from './routes/(console)/console/route'
 import { Route as marketingLangRouteImport } from './routes/(marketing)/$lang'
+import { Route as InvitationsTokenRouteImport } from './routes/invitations.$token'
 import { Route as WorkspacesWorkspaceIdRouteImport } from './routes/workspaces.$workspaceId'
 import { Route as authOauthConsentRouteImport } from './routes/(auth)/oauth/consent'
 import { Route as consoleConsoleIndexRouteImport } from './routes/(console)/console/index'
@@ -94,6 +95,11 @@ const consoleConsoleRouteRoute = consoleConsoleRouteRouteImport.update({
 const marketingLangRoute = marketingLangRouteImport.update({
   id: '/(marketing)/$lang',
   path: '/$lang',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const InvitationsTokenRoute = InvitationsTokenRouteImport.update({
+  id: '/invitations/$token',
+  path: '/invitations/$token',
   getParentRoute: () => rootRouteImport,
 } as any)
 const WorkspacesWorkspaceIdRoute = WorkspacesWorkspaceIdRouteImport.update({
@@ -238,6 +244,7 @@ export interface FileRoutesByFullPath {
   '/reset-password': typeof authResetPasswordRoute
   '/sign-in': typeof authSignInRoute
   '/$lang': typeof marketingLangRoute
+  '/invitations/$token': typeof InvitationsTokenRoute
   '/workspaces/$workspaceId': typeof WorkspacesWorkspaceIdRouteWithChildren
   '/oauth/consent': typeof authOauthConsentRoute
   '/$lang/docs': typeof docsLangDocsRoute
@@ -270,6 +277,7 @@ export interface FileRoutesByTo {
   '/reset-password': typeof authResetPasswordRoute
   '/sign-in': typeof authSignInRoute
   '/$lang': typeof marketingLangRoute
+  '/invitations/$token': typeof InvitationsTokenRoute
   '/workspaces/$workspaceId': typeof WorkspacesWorkspaceIdRouteWithChildren
   '/oauth/consent': typeof authOauthConsentRoute
   '/$lang/docs': typeof docsLangDocsRoute
@@ -302,6 +310,7 @@ export interface FileRoutesById {
   '/(auth)/reset-password': typeof authResetPasswordRoute
   '/(auth)/sign-in': typeof authSignInRoute
   '/(marketing)/$lang': typeof marketingLangRoute
+  '/invitations/$token': typeof InvitationsTokenRoute
   '/workspaces/$workspaceId': typeof WorkspacesWorkspaceIdRouteWithChildren
   '/(auth)/oauth/consent': typeof authOauthConsentRoute
   '/(docs)/$lang_/docs': typeof docsLangDocsRoute
@@ -337,6 +346,7 @@ export interface FileRouteTypes {
     | '/reset-password'
     | '/sign-in'
     | '/$lang'
+    | '/invitations/$token'
     | '/workspaces/$workspaceId'
     | '/oauth/consent'
     | '/$lang/docs'
@@ -369,6 +379,7 @@ export interface FileRouteTypes {
     | '/reset-password'
     | '/sign-in'
     | '/$lang'
+    | '/invitations/$token'
     | '/workspaces/$workspaceId'
     | '/oauth/consent'
     | '/$lang/docs'
@@ -400,6 +411,7 @@ export interface FileRouteTypes {
     | '/(auth)/reset-password'
     | '/(auth)/sign-in'
     | '/(marketing)/$lang'
+    | '/invitations/$token'
     | '/workspaces/$workspaceId'
     | '/(auth)/oauth/consent'
     | '/(docs)/$lang_/docs'
@@ -430,6 +442,7 @@ export interface RootRouteChildren {
   SitemapDotxmlRoute: typeof SitemapDotxmlRoute
   consoleConsoleRouteRoute: typeof consoleConsoleRouteRouteWithChildren
   marketingLangRoute: typeof marketingLangRoute
+  InvitationsTokenRoute: typeof InvitationsTokenRoute
   WorkspacesWorkspaceIdRoute: typeof WorkspacesWorkspaceIdRouteWithChildren
   docsLangDocsRoute: typeof docsLangDocsRoute
   docsLangPrivacyRoute: typeof docsLangPrivacyRoute
@@ -513,6 +526,13 @@ declare module '@tanstack/react-router' {
       path: '/$lang'
       fullPath: '/$lang'
       preLoaderRoute: typeof marketingLangRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/invitations/$token': {
+      id: '/invitations/$token'
+      path: '/invitations/$token'
+      fullPath: '/invitations/$token'
+      preLoaderRoute: typeof InvitationsTokenRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/workspaces/$workspaceId': {
@@ -796,6 +816,7 @@ const rootRouteChildren: RootRouteChildren = {
   SitemapDotxmlRoute: SitemapDotxmlRoute,
   consoleConsoleRouteRoute: consoleConsoleRouteRouteWithChildren,
   marketingLangRoute: marketingLangRoute,
+  InvitationsTokenRoute: InvitationsTokenRoute,
   WorkspacesWorkspaceIdRoute: WorkspacesWorkspaceIdRouteWithChildren,
   docsLangDocsRoute: docsLangDocsRoute,
   docsLangPrivacyRoute: docsLangPrivacyRoute,

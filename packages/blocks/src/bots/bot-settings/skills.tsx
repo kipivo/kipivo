@@ -25,6 +25,9 @@ export function WorkspaceSkillSettings({ bot }: { bot: Bot }) {
   const [editing, setEditing] = useState<RpcOutput["skills"]["list"][number] | true | false>(false);
   const target = typeof editing === "object" ? editing : undefined;
   const [allSpaces, setAllSpaces] = useState(false);
+  const shareable = available.data?.filter(({ role }) => role !== "member") ?? [];
+  const anchor = available.data?.find(({ id }) => id === (target?.workspaceId ?? bot.workspaceId));
+  const canShareAll = anchor?.isPersonal !== false;
   const addButton = useRef<HTMLButtonElement>(null);
   const firstField = useRef<HTMLInputElement>(null);
   const action = useAction();
@@ -49,7 +52,7 @@ export function WorkspaceSkillSettings({ bot }: { bot: Bot }) {
       const fields = {
         name: String(data.get("name")).trim(),
         instructions: String(data.get("instructions")).trim(),
-        ...(target?.createdByBotId || (available.data?.length ?? 0) < 2
+        ...(target?.createdByBotId || shareable.length < 2
           ? {}
           : {
               availability: allSpaces ? ("all_workspaces" as const) : ("selected" as const),
@@ -115,7 +118,7 @@ export function WorkspaceSkillSettings({ bot }: { bot: Bot }) {
                 />
               )}
             </SettingsField>
-            {!target?.createdByBotId && (available.data?.length ?? 0) > 1 && (
+            {!target?.createdByBotId && shareable.length > 1 && (
               <>
                 <SettingsField label="mcp.availability">
                   {(props) => (
@@ -126,14 +129,14 @@ export function WorkspaceSkillSettings({ bot }: { bot: Bot }) {
                       onChange={(event) => setAllSpaces(event.target.value === "all")}
                     >
                       <option value="selected">{t("mcp.selectedSpaces")}</option>
-                      <option value="all">{t("mcp.allSpaces")}</option>
+                      {canShareAll && <option value="all">{t("mcp.allSpaces")}</option>}
                     </select>
                   )}
                 </SettingsField>
                 {!allSpaces && (
                   <fieldset className="grid gap-2">
                     <legend>{t("mcp.selectedSpaces")}</legend>
-                    {available.data?.map((workspace) => {
+                    {shareable.map((workspace) => {
                       const anchor = workspace.id === (target?.workspaceId ?? bot.workspaceId);
                       return (
                         <label key={workspace.id} className="flex items-center gap-2">

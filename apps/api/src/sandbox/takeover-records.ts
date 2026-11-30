@@ -1,6 +1,7 @@
 import { takeoverReason } from "@kipivo/protocol";
 import type { z } from "zod";
 import { ORPCError } from "@orpc/server";
+import { requireWorkspaceAccess } from "../access";
 import { and, eq, isNull, or, sql } from "drizzle-orm";
 import { addBotMessage } from "../bots/bots";
 import type { Tx } from "../db";
@@ -108,17 +109,11 @@ export async function openRunTakeover(
 
 export async function ownedRunTakeover(tx: Tx, userId: string, approvalId: string) {
   const [entry] = await tx
-    .select({ runId: approvals.runId })
+    .select({ runId: approvals.runId, workspaceId: approvals.workspaceId })
     .from(approvals)
-    .innerJoin(workspaces, eq(workspaces.id, approvals.workspaceId))
-    .where(
-      and(
-        eq(approvals.id, approvalId),
-        eq(approvals.kind, "human_takeover"),
-        eq(workspaces.ownerId, userId),
-      ),
-    );
+    .where(and(eq(approvals.id, approvalId), eq(approvals.kind, "human_takeover")));
   if (!entry) throw new ORPCError("NOT_FOUND");
+  await requireWorkspaceAccess(tx, userId, entry.workspaceId, "maintainer");
   if (!entry.runId) throw new ORPCError("CONFLICT");
 
   // Match the Run transition lock order. The broker call completes before a concurrent
@@ -137,9 +132,12 @@ export async function ownedRunTakeover(tx: Tx, userId: string, approvalId: strin
     .innerJoin(workspaces, eq(workspaces.id, bots.workspaceId))
     .innerJoin(runners, eq(runners.id, runs.runnerId))
     .innerJoin(sandboxComputers, eq(sandboxComputers.id, runs.sandboxComputerId))
-    .where(and(runningComputer(), eq(runs.id, entry.runId), eq(workspaces.ownerId, userId)))
+    .where(
+      and(runningComputer(), eq(runs.id, entry.runId), eq(bots.workspaceId, entry.workspaceId)),
+    )
     .for("no key update", { of: runs });
   if (!run) throw new ORPCError("CONFLICT");
+  await requireWorkspaceAccess(tx, userId, entry.workspaceId, "maintainer", true);
 
   const [approval] = await tx.select().from(approvals).where(eq(approvals.id, approvalId));
   if (

@@ -1,25 +1,25 @@
-import { and, eq, inArray } from "drizzle-orm";
+import { and, eq } from "drizzle-orm";
 import { exportBotTemplate, type RpcInput } from "@kipivo/protocol";
 import { botDto, createBot, ownedBot, type BotServices } from "../bots/records";
 import { listSkills } from "../bots/memory";
-import { botTemplateSkills, bots, skills } from "../db/schema";
+import { botTemplateSkills, bots } from "../db/schema";
 
 export async function templateForBot({ db }: BotServices, userId: string, botId: string) {
   const bot = await ownedBot(db, userId, botId);
-  const associated = db
-    .select({ id: botTemplateSkills.skillId })
-    .from(botTemplateSkills)
-    .where(eq(botTemplateSkills.botId, bot.id));
-  const names = (await listSkills(db, userId, bot.workspaceId))
-    .filter(({ createdByBotId }) => createdByBotId === botId)
+  const [visible, associated] = await Promise.all([
+    listSkills(db, userId, bot.workspaceId),
+    db
+      .select({ id: botTemplateSkills.skillId })
+      .from(botTemplateSkills)
+      .where(eq(botTemplateSkills.botId, bot.id)),
+  ]);
+  const selected = new Set(associated.map(({ id }) => id));
+  const names = visible
+    .filter(({ id, createdByBotId }) => createdByBotId === botId || selected.has(id))
     .map(({ name }) => name);
-  const selected = await db
-    .select({ name: skills.name })
-    .from(skills)
-    .where(inArray(skills.id, associated));
   return exportBotTemplate({
     ...bot,
-    skills: [...new Set([...names, ...selected.map(({ name }) => name)])].slice(0, 64),
+    skills: [...new Set(names)].slice(0, 64),
   });
 }
 
@@ -46,7 +46,7 @@ export async function organizeBot(
   { botId, pinned, snoozedUntil }: RpcInput["bots"]["organize"],
 ) {
   const changed = await db.transaction(async (tx) => {
-    const bot = await ownedBot(tx, userId, botId, true);
+    const bot = await ownedBot(tx, userId, botId, true, "maintainer");
     if (pinned === undefined && snoozedUntil === undefined) return bot;
     const [updated] = await tx
       .update(bots)

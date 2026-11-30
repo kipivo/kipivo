@@ -16,6 +16,7 @@ import {
   runnerTokens,
   runs,
   tasks,
+  workspaceMembers,
   workspaces,
 } from "../src/db/schema";
 import { recordRunnerMessage } from "../src/runners/runner-messages";
@@ -124,6 +125,9 @@ async function setup() {
       .insert(workspaces)
       .values({ ownerId, name: "Fixture Workspace" })
       .returning();
+    await tx
+      .insert(workspaceMembers)
+      .values({ workspaceId: workspace!.id, userId: ownerId, role: "owner" });
     const [project] = await tx
       .insert(projects)
       .values({

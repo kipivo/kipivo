@@ -5,7 +5,7 @@ import { and, eq, gt, inArray, isNull, lt } from "drizzle-orm";
 import type { Hono } from "hono";
 import { html } from "hono/html";
 import { z } from "zod";
-import { ownedWorkspace } from "../access";
+import { requireWorkspaceAccess, workspaceIdsWithAccess } from "../access";
 import type { Auth } from "../auth/auth";
 import { limitResponse, type RateLimiter } from "../control-plane/rate-limit";
 import type { Db } from "../db";
@@ -49,7 +49,12 @@ export function mountWorkspaceExports(
 ) {
   app.get("/api/workspaces/:workspaceId/export", async (c) => {
     const userId = await authenticateUser(auth, c.req.raw.headers);
-    const workspace = await ownedWorkspace(db, userId, validId(c.req.param("workspaceId")));
+    const workspace = await requireWorkspaceAccess(
+      db,
+      userId,
+      validId(c.req.param("workspaceId")),
+      "owner",
+    );
     const retry = await limiter.check("files", userId);
     return retry ? limitResponse(retry) : workspaceArchive(db, workspace, language(c.req.raw));
   });
@@ -116,7 +121,7 @@ export function mountWorkspaceExports(
       .where(
         and(
           eq(workspaceExportGrants.id, requestId),
-          eq(workspaces.ownerId, session.user.id),
+          inArray(workspaces.id, workspaceIdsWithAccess(db, session.user.id, "owner")),
           isNull(workspaceExportGrants.approvedBy),
           gt(workspaceExportGrants.expiresAt, new Date()),
         ),
@@ -157,10 +162,7 @@ export function mountWorkspaceExports(
     const requestId = validId(c.req.param("requestId"));
     const code = codeSchema.safeParse((await c.req.parseBody()).code);
     if (!code.success) throw new ORPCError("BAD_REQUEST");
-    const owned = db
-      .select({ id: workspaces.id })
-      .from(workspaces)
-      .where(eq(workspaces.ownerId, userId));
+    const owned = workspaceIdsWithAccess(db, userId, "owner");
     const [updated] = await db
       .update(workspaceExportGrants)
       .set({ approvedBy: userId })
@@ -191,7 +193,13 @@ export function mountWorkspaceExports(
       const [request] = await tx.select().from(workspaceExportGrants).where(eligible).for("update");
       if (!request) return "missing";
       if (!request.approvedBy) return "pending";
-      const workspace = await ownedWorkspace(tx, request.approvedBy, request.workspaceId);
+      const workspace = await requireWorkspaceAccess(
+        tx,
+        request.approvedBy,
+        request.workspaceId,
+        "owner",
+        true,
+      );
       await tx.delete(workspaceExportGrants).where(eq(workspaceExportGrants.id, requestId));
       return workspace;
     });

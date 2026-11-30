@@ -1,7 +1,8 @@
 import { sql } from "drizzle-orm";
-import { mergeStrategy, type capabilities } from "@kipivo/protocol";
+import { mergeStrategy, workspaceRole, type capabilities } from "@kipivo/protocol";
 import {
   boolean,
+  check,
   index,
   jsonb,
   pgEnum,
@@ -9,6 +10,7 @@ import {
   primaryKey,
   text,
   uuid,
+  uniqueIndex,
   type AnyPgColumn,
 } from "drizzle-orm/pg-core";
 import type { z } from "zod";
@@ -20,14 +22,62 @@ export const runnerKind = pgEnum("runner_kind", ["local", "sandbox"]);
 export const projectMergeStrategy = pgEnum("merge_strategy", mergeStrategy.enum);
 export const taskStatus = pgEnum("task_status", ["open", "closed"]);
 
-export const workspaces = pgTable("workspaces", {
-  id: id(),
-  ownerId: uuid("owner_id")
-    .notNull()
-    .unique()
-    .references(() => user.id),
-  name: text("name").notNull(),
-});
+export const memberRole = pgEnum("workspace_role", workspaceRole.enum);
+export const workspaces = pgTable(
+  "workspaces",
+  {
+    id: id(),
+    ownerId: uuid("owner_id")
+      .notNull()
+      .references(() => user.id),
+    name: text("name").notNull(),
+    isPersonal: boolean("is_personal").notNull().default(false),
+  },
+  (table) => [
+    uniqueIndex("workspaces_personal_owner_idx")
+      .on(table.ownerId)
+      .where(sql`${table.isPersonal} = true`),
+    index("workspaces_primary_owner_idx").on(table.ownerId),
+  ],
+);
+export const workspaceMembers = pgTable(
+  "workspace_members",
+  {
+    workspaceId: uuid("workspace_id")
+      .notNull()
+      .references(() => workspaces.id, { onDelete: "cascade" }),
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    role: memberRole("role").notNull(),
+    joinedAt: time("joined_at").notNull().defaultNow(),
+  },
+  (table) => [
+    primaryKey({ columns: [table.workspaceId, table.userId] }),
+    index("workspace_members_user_idx").on(table.userId),
+  ],
+);
+export const workspaceInvitations = pgTable(
+  "workspace_invitations",
+  {
+    id: id(),
+    workspaceId: uuid("workspace_id")
+      .notNull()
+      .references(() => workspaces.id, { onDelete: "cascade" }),
+    email: text("email").notNull(),
+    role: memberRole("role").$type<"maintainer" | "member">().notNull(),
+    tokenHash: text("token_hash").notNull(),
+    invitedBy: uuid("invited_by").references(() => user.id, { onDelete: "set null" }),
+    expiresAt: time("expires_at").notNull(),
+    acceptedAt: time("accepted_at"),
+    createdAt: time("created_at").notNull().defaultNow(),
+  },
+  (table) => [
+    uniqueIndex("workspace_invitations_token_idx").on(table.tokenHash),
+    index("workspace_invitations_expiry_idx").on(table.expiresAt),
+    check("workspace_invitations_role_check", sql`${table.role} in ('maintainer', 'member')`),
+  ],
+);
 export const runners = pgTable(
   "runners",
   {

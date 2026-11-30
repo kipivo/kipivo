@@ -133,12 +133,18 @@ async function* archive(
       .innerJoin(workspaces, eq(skills.workspaceId, workspaces.id))
       .where(
         and(
-          eq(workspaces.ownerId, workspace.ownerId),
           or(
             eq(skills.workspaceId, workspaceId),
             and(
               isNull(skills.createdByBotId),
-              or(eq(skills.availability, "all_workspaces"), inArray(skills.id, skillSelected)),
+              or(
+                and(
+                  workspaces.isPersonal,
+                  eq(workspaces.ownerId, workspace.ownerId),
+                  eq(skills.availability, "all_workspaces"),
+                ),
+                inArray(skills.id, skillSelected),
+              ),
             ),
           ),
           cursor ? gt(skills.id, cursor) : undefined,

@@ -19,7 +19,7 @@ import type { RunnerGateway } from "../runners/runner-gateway";
 import { createApprovalPush } from "../push";
 import { mountTerminalHooks } from "../runners/terminal-hooks";
 import { authenticateRunner } from "../runners/runner-tokens";
-import { authorizedTopics, sseStream } from "../sse";
+import { authorizedTopics, authorizeTopic, sseStream } from "../sse";
 import { mountFiles } from "../storage/routes";
 import { clientAddress, limitedAuthPaths, limitResponse, rpcReads } from "./rate-limit";
 import type { ServerOptions } from "./options";
@@ -97,6 +97,8 @@ export function mountRoutes(
           await db.execute(sql`SELECT id FROM webhook_deliveries LIMIT 0`);
           await db.execute(sql`SELECT id FROM oauth_access_tokens LIMIT 0`);
           await db.execute(sql`SELECT id FROM notifications LIMIT 0`);
+          await db.execute(sql`SELECT workspace_id, role FROM workspace_members LIMIT 0`);
+          await db.execute(sql`SELECT token_hash FROM workspace_invitations LIMIT 0`);
         } else await db.execute(sql`SELECT 1`);
       },
       async () => {
@@ -188,7 +190,9 @@ export function mountRoutes(
   app.get("/sse", async (c) => {
     const userId = await authenticateUser(auth, c.req.raw.headers);
     const topics = await authorizedTopics(db, userId, new URL(c.req.url));
-    return sseStream(realtime, topics, c.req.raw.signal);
+    return sseStream(realtime, topics, c.req.raw.signal, (topic) =>
+      authorizeTopic(db, userId, topic),
+    );
   });
 }
 

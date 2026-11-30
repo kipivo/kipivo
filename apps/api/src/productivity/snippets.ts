@@ -1,7 +1,7 @@
 import type { RpcInput } from "@kipivo/protocol";
 import { ORPCError } from "@orpc/server";
 import { and, asc, eq, or } from "drizzle-orm";
-import { ownedWorkspace } from "../access";
+import { requireWorkspaceAccess } from "../access";
 import type { Db } from "../db";
 import { promptSnippets } from "../db/schema";
 
@@ -24,7 +24,7 @@ const dto = ({
 });
 
 export async function listSnippets(db: Db, userId: string, workspaceId: string) {
-  await ownedWorkspace(db, userId, workspaceId);
+  await requireWorkspaceAccess(db, userId, workspaceId);
   const rows = await db
     .select()
     .from(promptSnippets)
@@ -40,7 +40,12 @@ export async function listSnippets(db: Db, userId: string, workspaceId: string) 
 }
 
 export async function createSnippet(db: Db, userId: string, input: RpcInput["snippets"]["create"]) {
-  await ownedWorkspace(db, userId, input.workspaceId);
+  await requireWorkspaceAccess(
+    db,
+    userId,
+    input.workspaceId,
+    input.scope === "workspace" ? "maintainer" : "member",
+  );
   const [row] = await db
     .insert(promptSnippets)
     .values({ ...input, userId })
@@ -55,7 +60,12 @@ export async function updateSnippet(
   userId: string,
   { workspaceId, snippetId, ...input }: RpcInput["snippets"]["update"],
 ) {
-  await ownedWorkspace(db, userId, workspaceId);
+  await requireWorkspaceAccess(
+    db,
+    userId,
+    workspaceId,
+    input.scope === "workspace" ? "maintainer" : "member",
+  );
   try {
     const [row] = await db
       .update(promptSnippets)
@@ -88,7 +98,7 @@ export async function removeSnippet(
   workspaceId: string,
   snippetId: string,
 ) {
-  await ownedWorkspace(db, userId, workspaceId);
+  await requireWorkspaceAccess(db, userId, workspaceId);
   const [row] = await db
     .delete(promptSnippets)
     .where(

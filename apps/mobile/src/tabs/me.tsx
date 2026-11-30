@@ -18,7 +18,7 @@ import { Body, GroupedCard, GroupedRow, useCopy } from "../ui";
 import { TabPage } from "./page";
 
 export function MeScreen() {
-  const { client, workspaceId, account } = useSession();
+  const { client, workspaceId, account, workspaces, selectWorkspace } = useSession();
   const { signedOut } = useMobileAuth();
   const { preferences, saveFailed, loaded, update } = usePreferences();
   const replay = useReplayOnboarding();
@@ -29,7 +29,7 @@ export function MeScreen() {
   const usage = useAccountUsage();
   const runners = useRunners(client, workspaceId);
   const rules = useQuery(client.queries.approvalRules(workspaceId));
-  const [expanded, setExpanded] = useState<"theme" | "language">();
+  const [expanded, setExpanded] = useState<"workspace" | "theme" | "language">();
   const [linkFailed, setLinkFailed] = useState(false);
   const cache = useQueryClient();
   const pushKey = [...keys.workspace(workspaceId), "local-push"] as const;
@@ -99,6 +99,29 @@ export function MeScreen() {
           onPress={() => router.push("/settings/usage")}
         />
       </GroupedCard>
+
+      {workspaces.length > 1 && (
+        <GroupedCard title={t("console.workspace")}>
+          <GroupedRow
+            title={workspaces.find(({ id }) => id === workspaceId)?.name ?? t("console.workspace")}
+            icon="workspaces"
+            onPress={() => setExpanded(expanded === "workspace" ? undefined : "workspace")}
+          />
+          {expanded === "workspace" &&
+            workspaces
+              .filter(({ id }) => id !== workspaceId)
+              .map(({ id, name }) => (
+                <GroupedRow
+                  key={id}
+                  title={name}
+                  onPress={() => {
+                    selectWorkspace(id);
+                    setExpanded(undefined);
+                  }}
+                />
+              ))}
+        </GroupedCard>
+      )}
 
       <GroupedCard title={t("mobile.botDevices")}>
         <GroupedRow

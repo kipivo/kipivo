@@ -3,10 +3,10 @@ import { ORPCError } from "@orpc/server";
 import { file } from "bun";
 import { and, eq, gt, isNull, or } from "drizzle-orm";
 import type { Hono } from "hono";
-import { ownedWorkspace } from "../access";
+import { requireWorkspaceAccess, workspaceMembership } from "../access";
 import type { Auth } from "../auth/auth";
 import type { Db } from "../db";
-import { files, workspaces } from "../db/schema";
+import { files, workspaceMembers } from "../db/schema";
 import { authenticateUser } from "../rpc";
 import type { StorageAdapter } from "./adapter";
 import { uploadArtifact } from "./artifacts";
@@ -32,7 +32,7 @@ export function mountFiles(
   app.post("/api/files/:workspaceId", async (c) => {
     const uploaderId = await authenticateUser(auth, c.req.raw.headers);
     const workspaceId = parseId(c.req.param("workspaceId"));
-    await ownedWorkspace(db, uploaderId, workspaceId);
+    await requireWorkspaceAccess(db, uploaderId, workspaceId);
     const filename = uploadFilename(c.req.header("x-kipivo-filename"));
     const metadata = await withUpload(c.req.raw, limit, async ({ path, ...upload }) => {
       const fileId = Bun.randomUUIDv7();
@@ -91,11 +91,10 @@ export function mountFiles(
     const [row] = await db
       .select({ file: files })
       .from(files)
-      .innerJoin(workspaces, eq(files.workspaceId, workspaces.id))
+      .innerJoin(workspaceMembers, workspaceMembership(userId, files.workspaceId))
       .where(
         and(
           eq(files.id, parseId(rawId)),
-          eq(workspaces.ownerId, userId),
           or(isNull(files.expiresAt), gt(files.expiresAt, new Date())),
         ),
       );

@@ -1,7 +1,7 @@
 import { log } from "../observability";
 import { ORPCError } from "@orpc/server";
 import { and, asc, eq, inArray, isNull, lte, sql } from "drizzle-orm";
-import { ownedWorkspace } from "../access";
+import { requireWorkspaceAccess } from "../access";
 import { ownedBot } from "../bots/bots";
 import type { Db, Tx } from "../db";
 import {
@@ -310,7 +310,7 @@ export function createComputerService(db: Db, options: ComputerServiceOptions) {
 
   return {
     async list(userId: string, { workspaceId }: { workspaceId: string }) {
-      await ownedWorkspace(db, userId, workspaceId);
+      await requireWorkspaceAccess(db, userId, workspaceId);
       const rows = await db
         .select()
         .from(sandboxComputers)
@@ -320,7 +320,7 @@ export function createComputerService(db: Db, options: ComputerServiceOptions) {
     },
     async configure(userId: string, { botId, scope }: { botId: string; scope: "local" | Scope }) {
       return db.transaction(async (tx) => {
-        const bot = await ownedBot(tx, userId, botId, true);
+        const bot = await ownedBot(tx, userId, botId, true, "maintainer");
         const computer =
           scope === "local"
             ? null

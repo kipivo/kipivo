@@ -86,7 +86,7 @@ export const reviewComment = commentFields
   .extend({
     id,
     runId: id,
-    authorUserId: id,
+    authorUserId: id.nullable(),
     createdAt: z.iso.datetime(),
   })
   .refine(orderedLines);

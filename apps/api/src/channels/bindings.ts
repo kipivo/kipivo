@@ -1,14 +1,14 @@
 import { randomBytes } from "node:crypto";
 import { ORPCError } from "@orpc/server";
-import { and, asc, eq, gt, inArray, isNull, lte } from "drizzle-orm";
-import { ownedBot } from "../bots/bots";
+import { and, asc, eq, gt, isNull, lte } from "drizzle-orm";
+import { ownedBot, permitsRole, requireWorkspaceAccess, workspaceMembership } from "../access";
 import type { Db, Tx } from "../db";
 import {
   bots,
   channelBindings,
   channelLinkChallenges,
   channelUpdateReceipts,
-  workspaces,
+  workspaceMembers,
 } from "../db/schema";
 import { digest, type ChannelMessage, type ChannelAddress, type ChannelProvider } from "./adapter";
 
@@ -31,10 +31,20 @@ export async function channelBinding(
   lock = false,
 ) {
   const query = db
-    .select({ binding: channelBindings, ownerId: workspaces.ownerId })
+    .select({
+      binding: channelBindings,
+      ownerId: workspaceMembers.userId,
+      role: workspaceMembers.role,
+    })
     .from(channelBindings)
-    .innerJoin(workspaces, eq(workspaces.id, channelBindings.workspaceId))
-    .innerJoin(bots, and(eq(bots.id, channelBindings.botId), eq(bots.workspaceId, workspaces.id)))
+    .innerJoin(
+      workspaceMembers,
+      workspaceMembership(channelBindings.authorizedUserId, channelBindings.workspaceId),
+    )
+    .innerJoin(
+      bots,
+      and(eq(bots.id, channelBindings.botId), eq(bots.workspaceId, channelBindings.workspaceId)),
+    )
     .where(
       and(
         eq(channelBindings.provider, address.provider),
@@ -43,8 +53,10 @@ export async function channelBinding(
         isNull(bots.deletedAt),
       ),
     );
-  const [row] = lock ? await query.for("key share", { of: channelBindings }) : await query;
-  return row;
+  const [row] = lock
+    ? await query.for("share", { of: [channelBindings, workspaceMembers] })
+    : await query;
+  if (row && permitsRole(row.role, "maintainer")) return row;
 }
 
 export async function listBindings(db: Db, userId: string, botId: string) {
@@ -75,7 +87,7 @@ export async function createLinkChallenge(
   const now = new Date();
   const expiresAt = new Date(now.getTime() + challengeLifetimeMs);
   await db.transaction(async (tx) => {
-    const bot = await ownedBot(tx, ownerId, botId);
+    const bot = await ownedBot(tx, ownerId, botId, true, "maintainer");
     await tx
       .delete(channelLinkChallenges)
       .where(
@@ -111,17 +123,27 @@ export async function redeemLink(db: Db, message: ChannelMessage & ChannelSource
     const [bot] = await tx
       .select({ id: bots.id })
       .from(bots)
-      .innerJoin(workspaces, eq(workspaces.id, bots.workspaceId))
       .where(
         and(
           eq(bots.id, challenge.botId),
           eq(bots.workspaceId, challenge.workspaceId),
-          eq(workspaces.ownerId, challenge.ownerId),
           isNull(bots.deletedAt),
         ),
       )
       .for("share", { of: bots });
     if (!bot) return "invalid" as const;
+    try {
+      await requireWorkspaceAccess(
+        tx,
+        challenge.ownerId,
+        challenge.workspaceId,
+        "maintainer",
+        true,
+      );
+    } catch (error) {
+      if (error instanceof ORPCError && error.status < 500) return "invalid" as const;
+      throw error;
+    }
     const [binding] = await tx
       .insert(channelBindings)
       .values({
@@ -130,6 +152,7 @@ export async function redeemLink(db: Db, message: ChannelMessage & ChannelSource
         provider: message.provider,
         chatId: message.chatId,
         actorId: message.actorId,
+        authorizedUserId: challenge.ownerId,
         label: message.label,
       })
       .onConflictDoNothing({ target: [channelBindings.provider, channelBindings.chatId] })
@@ -139,18 +162,14 @@ export async function redeemLink(db: Db, message: ChannelMessage & ChannelSource
 }
 
 export async function removeBinding(db: Db, userId: string, bindingId: string) {
-  const [binding] = await db
-    .delete(channelBindings)
-    .where(
-      and(
-        eq(channelBindings.id, bindingId),
-        inArray(
-          channelBindings.workspaceId,
-          db.select({ id: workspaces.id }).from(workspaces).where(eq(workspaces.ownerId, userId)),
-        ),
-      ),
-    )
-    .returning({ id: channelBindings.id });
-  if (!binding) throw new ORPCError("NOT_FOUND");
-  return {};
+  return db.transaction(async (tx) => {
+    const [row] = await tx
+      .select({ workspaceId: channelBindings.workspaceId })
+      .from(channelBindings)
+      .where(eq(channelBindings.id, bindingId));
+    if (!row) throw new ORPCError("NOT_FOUND");
+    await requireWorkspaceAccess(tx, userId, row.workspaceId, "maintainer", true);
+    await tx.delete(channelBindings).where(eq(channelBindings.id, bindingId));
+    return {};
+  });
 }

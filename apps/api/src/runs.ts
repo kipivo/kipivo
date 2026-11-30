@@ -194,7 +194,13 @@ export function actOnRun(db: Db, userId: string, runId: string, action: RunActio
     const {
       run,
       project: { id: projectId, workspaceId },
-    } = await ownedRun(tx, userId, runId, true);
+    } = await ownedRun(
+      tx,
+      userId,
+      runId,
+      true,
+      action.type === "approve" ? "maintainer" : "member",
+    );
     const base = {
       taskId: run.taskId,
       executor: run.executor,

@@ -24,7 +24,7 @@ export function requestCheckpointRestore(db: Db, userId: string, runId: string) 
       .from(runners)
       .where(eq(runners.id, source.run.runnerId))
       .for("update");
-    const { run, project } = await ownedRun(tx, userId, runId, true);
+    const { run, project } = await ownedRun(tx, userId, runId, true, "maintainer");
     if (run.checkpointRestoreStatus === "pending" || run.checkpointRestoreStatus === "restored")
       return { run, workspaceId: project.workspaceId };
     if (!runner?.capabilities?.checkpoints) checkpointConflict("checkpoint_failed");

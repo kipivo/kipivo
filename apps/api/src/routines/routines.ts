@@ -1,10 +1,10 @@
 import type { RpcInput } from "@kipivo/protocol";
 import { ORPCError } from "@orpc/server";
 import { and, asc, desc, eq, isNull, sql } from "drizzle-orm";
-import { ownedWorkspace } from "../access";
+import { requireWorkspaceAccess } from "../access";
 import { ownedBot, type BotServices } from "../bots/bots";
 import type { Db, Tx } from "../db";
-import { bots, messages, routines, runs, workspaces } from "../db/schema";
+import { bots, messages, routines, runs } from "../db/schema";
 import { planRoutine } from "./routine-schedule";
 
 export type Routine = typeof routines.$inferSelect;
@@ -25,17 +25,10 @@ async function ownedRoutine(tx: Tx, userId: string, routineId: string) {
     .select({ routine: routines })
     .from(routines)
     .innerJoin(bots, and(eq(bots.id, routines.botId), eq(bots.workspaceId, routines.workspaceId)))
-    .innerJoin(workspaces, eq(workspaces.id, routines.workspaceId))
-    .where(
-      and(
-        eq(routines.id, routineId),
-        eq(workspaces.ownerId, userId),
-        isNull(routines.deletedAt),
-        isNull(bots.deletedAt),
-      ),
-    )
+    .where(and(eq(routines.id, routineId), isNull(routines.deletedAt), isNull(bots.deletedAt)))
     .for("no key update", { of: routines });
   if (!row) throw new ORPCError("NOT_FOUND");
+  await requireWorkspaceAccess(tx, userId, row.routine.workspaceId, "maintainer", true);
   return row.routine;
 }
 
@@ -60,7 +53,7 @@ export async function listWorkspaceRoutines(
   userId: string,
   { workspaceId }: RoutineInputs["listWorkspace"],
 ) {
-  await ownedWorkspace(db, userId, workspaceId);
+  await requireWorkspaceAccess(db, userId, workspaceId);
   const activeBots = and(eq(bots.workspaceId, workspaceId), isNull(bots.deletedAt));
   const [definitions, reports] = await Promise.all([
     db
@@ -110,7 +103,7 @@ export async function createRoutine(
 ) {
   validateText(input.name, input.cron, input.timezone, input.prompt);
   const routine = await db.transaction(async (tx) => {
-    const bot = await ownedBot(tx, userId, botId, true);
+    const bot = await ownedBot(tx, userId, botId, true, "maintainer");
     if (enabled && !bot.defaultProjectId) {
       throw new ORPCError("BAD_REQUEST", {
         message: "An enabled Routine requires a default project",
@@ -143,7 +136,7 @@ export async function updateRoutine(
   validateText(input.name, input.cron, input.timezone, input.prompt);
   const routine = await db.transaction(async (tx) => {
     const current = await ownedRoutine(tx, userId, routineId);
-    const bot = await ownedBot(tx, userId, current.botId, true);
+    const bot = await ownedBot(tx, userId, current.botId, true, "maintainer");
     const enabled = enabledInput ?? current.enabled;
     if (enabled && !bot.defaultProjectId) {
       throw new ORPCError("BAD_REQUEST", {

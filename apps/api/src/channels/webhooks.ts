@@ -2,7 +2,7 @@ import { id, type RpcInput } from "@kipivo/protocol";
 import { ORPCError } from "@orpc/server";
 import { randomBytes } from "node:crypto";
 import { and, desc, eq, isNull, sql } from "drizzle-orm";
-import { ownedWorkspace } from "../access";
+import { requireWorkspaceAccess } from "../access";
 import { ownedBot, type BotServices } from "../bots/bots";
 import { publishBotDispatch } from "../bots/messages";
 import { lockWorkspaceBot } from "../bots/records";
@@ -46,7 +46,7 @@ export function createWebhooks(services: BotServices, secret: string, origin: st
       .from(webhookTriggers)
       .where(eq(webhookTriggers.id, triggerId));
     if (!row) throw new ORPCError("NOT_FOUND");
-    await ownedWorkspace(database, userId, row.workspaceId);
+    await requireWorkspaceAccess(database, userId, row.workspaceId, "maintainer");
     return row;
   }
   function seal(key: Pick<Trigger, "id" | "workspaceId">) {
@@ -71,7 +71,7 @@ export function createWebhooks(services: BotServices, secret: string, origin: st
     },
     async create(userId: string, input: WebhooksInput["create"]) {
       return db.transaction(async (tx) => {
-        const bot = await ownedBot(tx, userId, input.botId, true);
+        const bot = await ownedBot(tx, userId, input.botId, true, "maintainer");
         if (bot.runtimeMode !== "runner_executor" || !bot.defaultProjectId)
           throw new ORPCError("CONFLICT");
         const active = await tx

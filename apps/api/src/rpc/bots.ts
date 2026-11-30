@@ -1,5 +1,5 @@
 import { importTemplate, organizeBot, templateForBot } from "../productivity/bot-templates";
-import { ownedWorkspace } from "../access";
+import { requireWorkspaceAccess } from "../access";
 import { listApprovalRules, removeApprovalRule, upsertApprovalRule } from "../bots/approval-rules";
 import {
   approvalDto,
@@ -62,7 +62,7 @@ export function botRoutes(
         organizeBot(botServices, context.userId, input),
       ),
       runtimeOptions: protectedApi.bots.runtimeOptions.handler(async ({ context, input }) => {
-        await ownedWorkspace(db, context.userId, input.workspaceId);
+        await requireWorkspaceAccess(db, context.userId, input.workspaceId);
         return { cloudEnabled: !!cloud };
       }),
       list: protectedApi.bots.list.handler(({ context, input }) =>

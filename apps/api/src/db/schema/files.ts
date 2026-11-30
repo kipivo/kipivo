@@ -27,9 +27,7 @@ export const files = pgTable(
     workspaceId: uuid("workspace_id")
       .notNull()
       .references(() => workspaces.id),
-    uploaderId: uuid("uploader_id")
-      .notNull()
-      .references(() => user.id),
+    uploaderId: uuid("uploader_id").references(() => user.id, { onDelete: "set null" }),
     filename: text("filename").notNull(),
     mimeType: text("mime_type").$type<FileMetadata["mimeType"]>().notNull(),
     sizeBytes: integer("size_bytes").notNull(),

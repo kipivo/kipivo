@@ -22,6 +22,9 @@ export const channelBindings = pgTable(
     provider: channelProvider("provider").notNull(),
     chatId: text("chat_id").notNull(),
     actorId: text("actor_id").notNull(),
+    authorizedUserId: uuid("authorized_user_id").references(() => user.id, {
+      onDelete: "set null",
+    }),
     label: text("label"),
     createdAt: time("created_at").notNull().defaultNow(),
   },

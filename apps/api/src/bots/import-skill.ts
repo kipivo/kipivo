@@ -1,7 +1,7 @@
 import { maxSkillInstructions, skillFields, type RpcInput } from "@kipivo/protocol";
 import { ORPCError } from "@orpc/server";
 import { isMap, parseDocument } from "yaml";
-import { ownedWorkspace } from "../access";
+import { requireWorkspaceAccess } from "../access";
 import {
   integrationFetch,
   integrationUrl,
@@ -71,7 +71,7 @@ export async function importSkill(
   { workspaceId, source }: RpcInput["skills"]["import"],
   transport?: IntegrationTransport,
 ) {
-  await ownedWorkspace(services.db, userId, workspaceId);
+  await requireWorkspaceAccess(services.db, userId, workspaceId, "maintainer");
   const { endpoint, fallback } = skillEndpoint(source);
   let markdown: string;
   try {

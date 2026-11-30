@@ -3,7 +3,8 @@ import type { integrationActions } from "../integrations/actions";
 import { isTerminal, runStatus, type RpcInput } from "@kipivo/protocol";
 import { ORPCError } from "@orpc/server";
 import { and, asc, desc, eq, gt, isNull, notInArray, or, sql } from "drizzle-orm";
-import { ownedWorkspace } from "../access";
+import { ownedBot, requireWorkspaceAccess } from "../access";
+export { ownedBot } from "../access";
 import type { Db, Tx } from "../db";
 import {
   approvals,
@@ -45,19 +46,8 @@ export function botDto({ deletedAt: _deletedAt, createdAt, pinnedAt, snoozedUnti
   };
 }
 
-export async function ownedBot(db: Db | Tx, userId: string, botId: string, lock = false) {
-  const query = db
-    .select({ bot: bots })
-    .from(bots)
-    .innerJoin(workspaces, eq(workspaces.id, bots.workspaceId))
-    .where(and(eq(bots.id, botId), eq(workspaces.ownerId, userId), isNull(bots.deletedAt)));
-  const [row] = lock ? await query.for("no key update", { of: bots }) : await query;
-  if (!row) throw new ORPCError("NOT_FOUND");
-  return row.bot;
-}
-
 export async function listBots(db: Db, userId: string, workspaceId: string) {
-  await ownedWorkspace(db, userId, workspaceId);
+  await requireWorkspaceAccess(db, userId, workspaceId);
   const rows = await db
     .select()
     .from(bots)
@@ -139,7 +129,7 @@ export async function createBot(
   input: RpcInput["bots"]["create"],
   templateSkillIds: string[] = [],
 ) {
-  await ownedWorkspace(db, userId, input.workspaceId);
+  await requireWorkspaceAccess(db, userId, input.workspaceId, "maintainer");
   if (input.runtimeMode === "cloud_pi" && !cloud) throw new ORPCError("SERVICE_UNAVAILABLE");
   if (input.defaultProjectId) await botProject(db, input.workspaceId, input.defaultProjectId);
   if (input.preferredRunnerId) await checkBotRunner(db, input.workspaceId, input.preferredRunnerId);
@@ -176,7 +166,7 @@ export async function updateBot(
   { botId, ...fields }: RpcInput["bots"]["update"],
 ) {
   const bot = await db.transaction(async (tx) => {
-    const current = await ownedBot(tx, userId, botId, true);
+    const current = await ownedBot(tx, userId, botId, true, "maintainer");
     if (fields.runtimeMode === "cloud_pi" && current.runtimeMode !== "cloud_pi" && !cloud)
       throw new ORPCError("SERVICE_UNAVAILABLE");
     if (fields.defaultProjectId) await botProject(tx, current.workspaceId, fields.defaultProjectId);
@@ -199,7 +189,7 @@ export async function updateBot(
 
 export async function deleteBot({ db, realtime }: BotServices, userId: string, botId: string) {
   const workspaceId = await db.transaction(async (tx) => {
-    const bot = await ownedBot(tx, userId, botId, true);
+    const bot = await ownedBot(tx, userId, botId, true, "maintainer");
     await tx.update(bots).set({ deletedAt: new Date() }).where(eq(bots.id, botId));
     return bot.workspaceId;
   });
@@ -216,7 +206,7 @@ export async function lockWorkspaceBot(tx: Tx, workspaceId: string, botId: strin
 }
 
 export async function botActivity(db: Db, userId: string, workspaceId: string) {
-  await ownedWorkspace(db, userId, workspaceId);
+  await requireWorkspaceAccess(db, userId, workspaceId);
   const [activeRuns, pending] = await Promise.all([
     db
       .select({

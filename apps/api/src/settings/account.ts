@@ -1,7 +1,7 @@
 import type { RpcInput, RpcOutput } from "@kipivo/protocol";
 import { ORPCError } from "@orpc/server";
 import { and, asc, eq } from "drizzle-orm";
-import { ownedWorkspace } from "../access";
+import { lockWorkspace, requireWorkspaceAccess } from "../access";
 import type { Db, Tx } from "../db";
 import { providerCredentials, user, userPreferences, workspaceOverrides } from "../db/schema";
 import { credentialsVault } from "../integrations/credentials";
@@ -64,7 +64,7 @@ export function accountSettings(db: Db, encryptionSecret: string) {
     vault.open(row.encryptedApiKey, keyContext(row.ownerId, row.id));
   return {
     async get(userId: string, workspaceId: string) {
-      await ownedWorkspace(db, userId, workspaceId);
+      const workspace = await requireWorkspaceAccess(db, userId, workspaceId);
       const result = await spendingSettings(db, userId, workspaceId);
       return {
         account: {
@@ -72,9 +72,18 @@ export function accountSettings(db: Db, encryptionSecret: string) {
           monthlySpendLimitCents: result.account.monthlySpendLimitCents,
         } as SettingsOutput["account"],
         workspace: Object.fromEntries(
-          keys.map((key) => [key, result.workspace[key]]),
+          keys.map((key) => [
+            key,
+            key === "credentialId" && workspace.ownerId !== userId ? null : result.workspace[key],
+          ]),
         ) as SettingsOutput["workspace"],
-        effective: result.effective,
+        effective: {
+          ...result.effective,
+          credentialId:
+            workspace.ownerId === userId
+              ? result.effective.credentialId
+              : result.account.credentialId,
+        },
       };
     },
     async saveAccount(userId: string, input: RpcInput["settings"]["saveAccount"]) {
@@ -101,9 +110,10 @@ export function accountSettings(db: Db, encryptionSecret: string) {
       { workspaceId, ...input }: RpcInput["settings"]["saveWorkspace"],
     ) {
       return db.transaction(async (tx) => {
-        await ownedWorkspace(tx, userId, workspaceId);
-        await tx.select({ id: user.id }).from(user).where(eq(user.id, userId)).for("no key update");
+        const workspace = await lockWorkspace(tx, userId, workspaceId, "owner");
+        if (input.credentialId && workspace.ownerId !== userId) throw new ORPCError("FORBIDDEN");
         if (input.credentialId) await ownedCredential(tx, userId, input.credentialId);
+        if (workspace.ownerId !== userId) delete input.credentialId;
         const [row] = await tx
           .insert(workspaceOverrides)
           .values({ workspaceId, ...input })
