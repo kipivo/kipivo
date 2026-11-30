@@ -1,0 +1,198 @@
+apps/api/src/bots/bot-approvals.ts
+  s_ea4b29d87c91de::t_b91643827578f2 15,99-106,114,282-284
+  s_ea4b29d87c91de::t_aa75b626219616 18,289
+  s_ea4b29d87c91de::t_1f24f601d7626b 285-288,290-291,296,300
+apps/desktop/src/session.tsx
+  s_ea4b29d87c91de::t_b466a4ca906cfb 130-133
+apps/mobile/src/bots/approval-card.tsx
+  s_ea4b29d87c91de::t_48da4c241a758c 5,82,127,130,134,141
+  s_ea4b29d87c91de::t_55568c93d638b9 142-145,231-237,239,241-248
+crates/runner/src/daemon/session.rs
+  s_ea4b29d87c91de::t_8ea3aa43c07d52 79-80,265-277,281,290
+  s_ea4b29d87c91de::t_7ab6269ff15f31 81
+  s_ea4b29d87c91de::t_2087993a72b821 82,278-280,282-289,291
+apps/api/src/runners/runner-gateway/delivery.ts
+  s_ea4b29d87c91de::t_ec2452077c9015 108-109
+packages/blocks/src/bots/bot-run.tsx
+  s_ea4b29d87c91de::t_6a2d58116dd0c9 151-155
+  s_ea4b29d87c91de::t_da2c3a33029679 156-159
+apps/mobile/src/bots/conversation.tsx
+  s_ea4b29d87c91de::t_48da4c241a758c 2,293-295
+crates/cli/tests/askpass.rs
+  s_ea4b29d87c91de::t_759a02fc105e0a 1-19,22-25
+  s_ea4b29d87c91de::t_8b50edbf1aecf7 20-21
+packages/protocol/src/rpc.ts
+  s_ea4b29d87c91de::t_4025f18c2b49fb 36-37,132-136,356
+  s_ea4b29d87c91de::t_b91643827578f2 65-67,217,351-354
+  s_ea4b29d87c91de::t_e2d2be8f220074 68-70,137-139,355,357,359
+packages/protocol/src/run.ts
+  s_ea4b29d87c91de::t_a93f1c93cf2844 10,12,24,26,28,47-49,51,55-56,122-123
+  s_ea4b29d87c91de::t_aa75b626219616 50
+apps/api/src/rpc/runs.ts
+  s_ea4b29d87c91de::t_99f0629a118d9c 8-9,72-74
+  s_ea4b29d87c91de::t_55583a9c9c34d6 75-79,93-103
+apps/api/src/index.ts
+  s_ea4b29d87c91de::t_aa75b626219616 3,7,41-50
+  s_ea4b29d87c91de::t_e6052185238afd 51-57,84
+crates/runner/src/lib.rs
+  s_ea4b29d87c91de::t_c393b8104f6930 33
+  s_ea4b29d87c91de::t_1294367ec46dc7 34-35
+packages/i18n/src/errors.ts
+  s_ea4b29d87c91de::t_1fc9ad3848d946 11-14
+packages/i18n/messages/zh.json
+  s_ea4b29d87c91de::t_621830aa5f0130 638-651
+  s_ea4b29d87c91de::t_60238d39e02adb 652
+crates/runner/src/git/delivery.rs
+  s_ea4b29d87c91de::t_ae73dc9ddc7955 1-7,12-35,47-66,71-81,90-93,103-104,120-126,130-133,137-141,148-154,158-166,176-179,191-200,205-208,219-222,234-236,251-254,262-264,267,299-301,306-313,325-326
+  s_ea4b29d87c91de::t_4ea14abf9078b6 8-11,39,67-70,82-89,94-102,105-119,127-129,134-136,142-147,155-157,167-175,180-190,201-204,209-218,223-233,237-243,246-250,255-261,265-266,268-291,294-298,302-305,314-324
+  s_ea4b29d87c91de::t_51546491be980c 36-38,40-46,244-245,292-293
+packages/blocks/src/bots/bot-conversation.tsx
+  s_ea4b29d87c91de::t_48da4c241a758c 4,263-266
+apps/api/test/harness.ts
+  s_ea4b29d87c91de::t_d3e31c48f08a74 78,111,161,166
+apps/api/test/control-plane.test.ts
+  s_ea4b29d87c91de::t_aa75b626219616 32,36-37
+packages/i18n/src/checkpoint.ts
+  s_ea4b29d87c91de::t_48da4c241a758c 1-14
+apps/api/src/integrations/network.ts
+  s_ea4b29d87c91de::t_6f47ecf6c5fee8 70,86
+crates/runner/src/attachments.rs
+  s_ea4b29d87c91de::t_8ea3aa43c07d52 1-4,38-60
+  s_ea4b29d87c91de::t_bcc27ff480b26e 61-69
+crates/runner/src/daemon/handlers.rs
+  s_ea4b29d87c91de::t_51546491be980c 16-18,21-22,25-28,30-39
+  s_ea4b29d87c91de::t_8ea3aa43c07d52 8,15,19-20,23-24,29,40-41
+packages/protocol/src/bot.ts
+  s_ea4b29d87c91de::t_b91643827578f2 33-39,78
+packages/i18n/src/copy.ts
+  s_ea4b29d87c91de::t_621830aa5f0130 270-273,275-277
+  s_ea4b29d87c91de::t_98c9dd9e24700e 274
+apps/api/src/runners/runner-maintenance.ts
+  s_ea4b29d87c91de::t_d5406c530ca57a 160-163,172
+  s_ea4b29d87c91de::t_ec2452077c9015 10
+  s_ea4b29d87c91de::t_8b50edbf1aecf7 156-159,164-171
+apps/api/src/runners/runner-gateway.ts
+  s_ea4b29d87c91de::t_07356a30cab56e 3,46,58
+apps/desktop/src-tauri/src/main.rs
+  s_ea4b29d87c91de::t_b466a4ca906cfb 36-47,56
+  s_ea4b29d87c91de::t_c393b8104f6930 49-51,53
+  s_ea4b29d87c91de::t_32dd0443a2043a 48,54-55,84
+crates/cli/src/main.rs
+  s_ea4b29d87c91de::t_c393b8104f6930 53-55
+apps/api/src/db/schema/runs.ts
+  s_ea4b29d87c91de::t_a93f1c93cf2844 1-7,32-33,57
+  s_ea4b29d87c91de::t_05daa0b7e08b66 58-63
+apps/api/src/runners/dispatch.ts
+  s_ea4b29d87c91de::t_d5406c530ca57a 9-12,27-30,86-89,105-120
+  s_ea4b29d87c91de::t_ec2452077c9015 7,18-19,104
+apps/mobile/src/run-status.tsx
+  s_ea4b29d87c91de::t_1fc9ad3848d946 9
+apps/api/src/runners/runner-messages.ts
+  s_ea4b29d87c91de::t_ec2452077c9015 8,18-19,22
+  s_ea4b29d87c91de::t_243a7bfb7474ee 23-33,149-160,196,238-262
+apps/api/src/runners/checkpoint-restores.ts
+  s_ea4b29d87c91de::t_e917d84300d9c8 12,19-22,29-39,45-48,50-54,56,64,67-71,73-79,81-84,86-89,93-97
+  s_ea4b29d87c91de::t_d5406c530ca57a 80,85
+  s_ea4b29d87c91de::t_99f0629a118d9c 1-11,13,18,23-24,55,57-63,65-66,72,90-92,98-102
+  s_ea4b29d87c91de::t_74b2ca03c99db7 14-17,25-28,40-44,49
+crates/runner/src/wire.rs
+  s_ea4b29d87c91de::t_7ab6269ff15f31 39-50,168-197,271-286,307-312,377-394,396-397,405,412,415,417-418
+  s_ea4b29d87c91de::t_7a01df56eb5884 395,398-404,406-411,413-414,416
+crates/runner/src/daemon/tests.rs
+  s_ea4b29d87c91de::t_c393b8104f6930 80
+apps/api/src/runs.ts
+  s_ea4b29d87c91de::t_b91643827578f2 1-7,108-111,116,164,172,201-203,209-213,217,231-233
+  s_ea4b29d87c91de::t_99f0629a118d9c 13-14,29-32,234
+  s_ea4b29d87c91de::t_c76ad2fabe5746 235-239
+packages/blocks/src/console/run.tsx
+  s_ea4b29d87c91de::t_6a2d58116dd0c9 155-158
+packages/blocks/src/review/diff-review-pane.tsx
+  s_ea4b29d87c91de::t_6a2d58116dd0c9 63,77,86-87,97,120,124,134,192,197-202,206,212-213,225,322,331-332,344
+  s_ea4b29d87c91de::t_98c9dd9e24700e 1,5-14,88-91,111-116,187-191,193-196,203-205,207-211,214-224,281-301,318-319,321,327-330,333-343
+  s_ea4b29d87c91de::t_8fa191f580883a 226-228,260,320,345-348
+.env.example
+  s_ea4b29d87c91de::t_aa75b626219616 24-27
+packages/protocol/src/ws.ts
+  s_ea4b29d87c91de::t_a93f1c93cf2844 7,16,59-71,117,136-157
+  s_ea4b29d87c91de::t_8590d516b681db 171-174,184-185
+apps/api/src/runners/pr-delivery.ts
+  s_ea4b29d87c91de::t_ec2452077c9015 1-47
+  s_ea4b29d87c91de::t_006342595c79e5 48-92
+apps/api/src/control-plane/options.ts
+  s_ea4b29d87c91de::t_07356a30cab56e 6,20
+packages/blocks/src/shared.tsx
+  s_ea4b29d87c91de::t_1fc9ad3848d946 72,74
+packages/blocks/src/bots/bot-approval-card.tsx
+  s_ea4b29d87c91de::t_b466a4ca906cfb 74,184,241,243-248
+  s_ea4b29d87c91de::t_0b02e15d6dbecc 249-254
+crates/runner/src/git/tests.rs
+  s_ea4b29d87c91de::t_4ea14abf9078b6 45,47-96,98,116
+  s_ea4b29d87c91de::t_a73d83b55bb9ae 46,97,99-115,117-118
+apps/api/src/runners/runner-gateway/maintenance.ts
+  s_ea4b29d87c91de::t_d5406c530ca57a 44,57
+packages/i18n/src/index.ts
+  s_ea4b29d87c91de::t_48da4c241a758c 5
+apps/api/test/pr-delivery.test.ts
+  s_ea4b29d87c91de::t_cc9c6aa0ee1caa 1-3,5,7-30,36-46,51-58,64-65,67-77,79-82,86,93-95,98,101,103-104,106-108,113,118,124,131-132,134-140,150,152-154,156-157,160-162,168,173-174,180-184
+  s_ea4b29d87c91de::t_74b2ca03c99db7 4,31-35,47-50,59-63,66,78,83-85,87-92,96-97,99-100,102,105,109-112,114-117,119-123,125-130,141-149,151,155,158-159,163-167,169-172,175-179
+  s_ea4b29d87c91de::t_4ea14abf9078b6 6,133
+apps/mobile/src/app/runs/[runId].tsx
+  s_ea4b29d87c91de::t_b466a4ca906cfb 25,28,95-96,99,126,140-141,148,151
+  s_ea4b29d87c91de::t_98c9dd9e24700e 1,6-13,16-23,97-98,127-139,142-147,149-150,152-173,345,347,354-355,376-385
+  s_ea4b29d87c91de::t_02f81d04895b88 386-388
+packages/i18n/messages/en.json
+  s_ea4b29d87c91de::t_621830aa5f0130 638-651
+  s_ea4b29d87c91de::t_03aa0c494e87ad 652
+apps/api/src/runners/git-credentials.ts
+  s_ea4b29d87c91de::t_07356a30cab56e 1-36
+  s_ea4b29d87c91de::t_d4679238751f69 37-41
+crates/runner/src/git/mod.rs
+  s_ea4b29d87c91de::t_c393b8104f6930 1,15-16
+  s_ea4b29d87c91de::t_d00721f4f1712e 17
+apps/api/src/integrations/registry.ts
+  s_ea4b29d87c91de::t_98c9dd9e24700e 72-91
+apps/api/src/integrations/github-delivery.ts
+  s_ea4b29d87c91de::t_07356a30cab56e 3,46,100,106
+  s_ea4b29d87c91de::t_6f47ecf6c5fee8 1-2,4-45,47-99,101-105,107-144
+  s_ea4b29d87c91de::t_2573b5c64e12f6 145-194
+crates/runner/src/job.rs
+  s_ea4b29d87c91de::t_c393b8104f6930 23-24,50,89,198,219-220,266-267,273-274,289,291
+apps/api/src/control-plane/services.ts
+  s_ea4b29d87c91de::t_07356a30cab56e 8,42-43,58,121
+apps/api/src/runners/runner-tokens.ts
+  s_ea4b29d87c91de::t_aa75b626219616 26
+  s_ea4b29d87c91de::t_e86f4c8b3009e5 27-31
+apps/api/src/control-plane/http.ts
+  s_ea4b29d87c91de::t_07356a30cab56e 19,129
+packages/protocol/src/ws.test.js
+  s_ea4b29d87c91de::t_d5406c530ca57a 25-26,36-40
+  s_ea4b29d87c91de::t_8b50edbf1aecf7 27-35
+apps/api/src/runners/runner-gateway/session.ts
+  s_ea4b29d87c91de::t_07356a30cab56e 11,42,59,156
+ARCHITECTURE.md
+  s_ea4b29d87c91de::t_adb08ad639739b 93-95,100,126-149,152,158-161
+apps/api/drizzle/meta/0020_snapshot.json
+  s_ea4b29d87c91de::t_46620d4103618a 1-4957
+apps/api/drizzle/meta/_journal.json
+  s_ea4b29d87c91de::t_7f43c74fab9b98 144-150
+packages/protocol/fixtures/ws-messages.json
+  s_ea4b29d87c91de::t_90dfb0b06280c3 365-447
+plans/m17a-pr-delivery-checkpoints.md
+  s_ea4b29d87c91de::t_52a9d69ff68188 10,45,49-50,52,60,63
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.6.24",
+  "base_commit_sha": "ab78f3b6dfd96c4370216af69ed1c42ed105bc86",
+  "prompts": {},
+  "sessions": {
+    "s_ea4b29d87c91de": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a22a69-d8e6-7601-b341-432cd034287e",
+        "model": "gpt-6.2-sol"
+      },
+      "human_author": "heixing <heixing@xiaohongshu.com>"
+    }
+  }
+}
