@@ -7,6 +7,7 @@ import {
   usageSummary,
   workspacePreferenceFields,
 } from "./settings";
+import { webhookDelivery, webhookProvider, webhookSettings, webhookTrigger } from "./webhooks";
 import { quickApprovalAction } from "./terminal";
 import { fileIds } from "./files";
 import { connectProvider, mcpServer, mcpTool, saveMcpServer } from "./integrations";
@@ -229,6 +230,17 @@ export const contract = {
         }),
       )
       .output(z.strictObject({ message: botMessage, runId: id.nullable() })),
+  },
+  webhooks: {
+    list: rpc.input(botId).output(z.array(webhookTrigger)),
+    create: rpc
+      .input(webhookSettings.extend({ botId: id, provider: webhookProvider }))
+      .output(webhookTrigger.extend({ secret: z.string() })),
+    update: rpc.input(webhookSettings.extend({ triggerId: id })).output(webhookTrigger),
+    rotate: rpc
+      .input(z.strictObject({ triggerId: id }))
+      .output(webhookTrigger.extend({ secret: z.string() })),
+    deliveries: rpc.input(z.strictObject({ triggerId: id })).output(z.array(webhookDelivery)),
   },
   approvals: {
     list: rpc.input(botId).output(z.array(approval)),

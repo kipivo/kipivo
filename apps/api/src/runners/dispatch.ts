@@ -113,6 +113,8 @@ export async function nextCommands(
         row.run.status === "dispatching" &&
         (!row.task.fileIds.length || runner.capabilities.attachment_pull) &&
         supportsRunFlow(runner.capabilities, row.run.executor, row.run.flowMode) &&
+        (row.run.dispatchSource !== "webhook" ||
+          runner.capabilities.webhook_isolation?.includes(row.run.executor)) &&
         (!row.run.profile ||
           runner.capabilities.executor_profiles?.[row.run.executor]?.includes(row.run.profile))
       )
@@ -207,6 +209,12 @@ export async function nextCommands(
             eq(projects.workspaceId, runner.workspaceId),
             inArray(runs.executor, runner.capabilities.executors),
             or(
+              sql`${runs.dispatchSource} is distinct from 'webhook'`,
+              runner.capabilities.webhook_isolation?.length
+                ? inArray(runs.executor, runner.capabilities.webhook_isolation)
+                : undefined,
+            ),
+            or(
               isNull(runs.profile),
               ...Object.entries(runner.capabilities.executor_profiles ?? {}).flatMap(
                 ([executor, labels]) =>
@@ -281,6 +289,7 @@ function startMessage({
     ...(run.model ? { model: run.model } : {}),
     ...(run.flowMode !== "run" ? { flow_mode: run.flowMode } : {}),
     ...(run.profile ? { profile: run.profile } : {}),
+    ...(run.dispatchSource === "webhook" ? { webhook_isolation: true as const } : {}),
     ...(parentHead && !run.conflictResolution ? { parent_head_sha: parentHead } : {}),
     ...(task.fileIds.length ? { attachment_ids: task.fileIds } : {}),
   };

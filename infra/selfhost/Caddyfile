@@ -16,7 +16,7 @@
 			flush_interval -1
 		}
 	}
-	@control path /api/* /rpc/* /device /channels/* /ws/runner /healthz /readyz
+	@control path /api/* /rpc/* /device /channels/* /webhooks/* /mcp /.well-known/* /ws/runner /healthz /readyz
 	handle @control {
 		reverse_proxy api:3000 {
 			header_up X-Kipivo-Proxy-Client-Ip {http.request.remote.host}

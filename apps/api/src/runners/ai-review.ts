@@ -1,5 +1,5 @@
 import { aiReview } from "@kipivo/protocol";
-import { and, eq, inArray, isNull } from "drizzle-orm";
+import { and, eq, inArray, isNull, sql } from "drizzle-orm";
 import type { ReadOnlyAnalysis } from "../agent/read-only";
 import type { Db } from "../db";
 import { artifacts, bots, projects, runs, tasks } from "../db/schema";
@@ -37,7 +37,14 @@ export async function reviewRun(
       bots,
       and(eq(bots.id, projects.reviewerBotId), eq(bots.workspaceId, projects.workspaceId)),
     )
-    .where(and(eq(runs.id, runId), eq(runs.status, "awaiting_review"), isNull(bots.deletedAt)));
+    .where(
+      and(
+        eq(runs.id, runId),
+        eq(runs.status, "awaiting_review"),
+        isNull(bots.deletedAt),
+        sql`${runs.dispatchSource} is distinct from 'webhook'`,
+      ),
+    );
   if (!scope) return;
   const rows = await db
     .select({ kind: artifacts.kind, content: artifacts.content, truncated: artifacts.truncated })

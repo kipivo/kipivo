@@ -8,6 +8,7 @@ import { routePath } from "hono/route";
 import { authPath, handleAuthRequest } from "../auth/auth";
 import { mountNativeAuth } from "../auth/desktop-auth";
 import { mountDevicePage } from "../auth/device-page";
+import { mountMcp } from "../mcp-server/routes";
 import { dependenciesReady } from "../health";
 import { log, logScope, observeRequest, safeError } from "../observability";
 import type { Realtime } from "../realtime";
@@ -81,7 +82,7 @@ export function mountRoutes(
   origin: string,
 ) {
   const { db } = options;
-  const { auth, channels, computers, rpc, takeover, limiter } = services;
+  const { auth, channels, computers, rpc, takeover, limiter, webhooks } = services;
   const readiness = (checkSchema: boolean) =>
     dependenciesReady(
       async () => {
@@ -90,6 +91,8 @@ export function mountRoutes(
           await db.execute(sql`SELECT failure_code FROM messages LIMIT 0`);
           await db.execute(sql`SELECT id FROM usage_ledger LIMIT 0`);
           await db.execute(sql`SELECT storage_key FROM account_file_deletions LIMIT 0`);
+          await db.execute(sql`SELECT id FROM webhook_deliveries LIMIT 0`);
+          await db.execute(sql`SELECT id FROM oauth_access_tokens LIMIT 0`);
         } else await db.execute(sql`SELECT 1`);
       },
       async () => {
@@ -111,6 +114,7 @@ export function mountRoutes(
     return c.json(result);
   });
   // The device code is claimed inside the CSRF-checked browser form submission.
+  app.post("/webhooks/:triggerId", (c) => webhooks.receive(c.req.raw, c.req.param("triggerId")));
   app.post("/channels/telegram/webhook", (c) => channels.webhook(c.req.raw));
   app.get(`${authPath}/device`, (c) => c.notFound());
   app.on(["GET", "POST"], `${authPath}/*`, async (c) => {
@@ -123,6 +127,7 @@ export function mountRoutes(
     }
     return handleAuthRequest(auth, c.req.raw);
   });
+  mountMcp(app, auth, services.botServices, origin, limiter);
   mountDevicePage(app, auth, options.auth);
   mountNativeAuth(app, db, auth, origin, "desktop");
   mountNativeAuth(app, db, auth, origin, "mobile");

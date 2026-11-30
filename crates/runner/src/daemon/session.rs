@@ -84,6 +84,12 @@ impl Daemon {
                 })
             })
             .collect();
+        let isolated: Vec<_> = self
+            .executors
+            .iter()
+            .filter(|executor| executor.isolation_program().is_some())
+            .map(|executor| executor.name().into())
+            .collect();
         let hello = RunnerMessage::Hello {
             protocol_version: PROTOCOL_VERSION,
             runner_version: crate::version().into(),
@@ -106,6 +112,7 @@ impl Daemon {
                 run_steer: run_steer.then_some(true),
                 executor_features: Some(features),
                 executor_profiles: (!executor_profiles.is_empty()).then_some(executor_profiles),
+                webhook_isolation: (!isolated.is_empty()).then_some(isolated),
             },
             active_runs: self.progress(),
         };

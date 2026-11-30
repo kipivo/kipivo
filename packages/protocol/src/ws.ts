@@ -68,6 +68,7 @@ export const runStart = z.strictObject({
   attachment_ids: fileIds.optional(),
   flow_mode: runFlowMode.optional(),
   profile: profileLabel.optional(),
+  webhook_isolation: z.literal(true).optional(),
 });
 const cancel = z.strictObject({ type: z.literal("run.cancel"), run_id: id });
 const merge = z.strictObject({

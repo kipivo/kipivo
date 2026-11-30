@@ -39,6 +39,8 @@ struct Checks {
     #[serde(default)]
     checks: BTreeMap<String, String>,
     artifact: Option<String>,
+    #[serde(skip)]
+    isolation_program: Option<PathBuf>,
     preview: Option<toml::Value>,
 }
 
@@ -113,7 +115,16 @@ impl Job {
         };
         progress.worktree_ms = Some(duration_ms(worktree_start));
         let mut checks = prepared?;
-        let preview_config = checks.preview.take();
+        checks.isolation_program = self.task.isolation_program.clone();
+        if let Some(program) = &checks.isolation_program {
+            crate::executor::codex_isolation::verify(program, &self.checkout.worktree).await?;
+            // Export only the normal checks and Diff for unattended runs.
+            checks.artifact = None;
+        }
+        let preview_config = checks
+            .preview
+            .take()
+            .filter(|_| checks.isolation_program.is_none());
         self.events.emit(
             "executor.started",
             json!({"executor": self.executor.name()}),
@@ -199,8 +210,19 @@ impl Job {
         let mut timings = Vec::new();
         for (name, script) in checks.checks {
             events.emit("check.started", json!({"name": name}))?;
-            let mut command = process::command("/bin/sh", &checkout.worktree);
-            command.args(["-c", &script]);
+            let (command, _sandbox_home) = if let Some(program) = &checks.isolation_program {
+                let (command, home) = crate::executor::codex_isolation::check_command(
+                    program,
+                    &checkout.worktree,
+                    "/bin/sh",
+                    &["-c", &script],
+                )?;
+                (command, Some(home))
+            } else {
+                let mut command = process::command("/bin/sh", &checkout.worktree);
+                command.args(["-c", &script]);
+                (command, None)
+            };
             let started = Instant::now();
             let result = match process::run(command, None, CHECK_OUTPUT, CHECK_TIMEOUT, cancel)
                 .await

@@ -1,11 +1,21 @@
 use super::{AgentExecutor, Execution, Task, text};
 use crate::process::{self, ProcessError};
 use crate::spool::Events;
-use std::time::Duration;
+use std::{path::PathBuf, time::Duration};
 use tokio_util::sync::CancellationToken;
 
 pub(super) const PROGRAM: &str = "codex";
-pub(super) struct CodexExecutor;
+pub(super) struct CodexExecutor {
+    isolated: Option<PathBuf>,
+}
+
+impl CodexExecutor {
+    pub(super) fn isolated(program: PathBuf) -> Self {
+        Self {
+            isolated: Some(program),
+        }
+    }
+}
 
 pub(super) async fn detect() -> Option<CodexExecutor> {
     let cwd = std::env::current_dir().ok()?;
@@ -25,7 +35,7 @@ pub(super) async fn detect() -> Option<CodexExecutor> {
     ["--sandbox", "--ephemeral", "--json", "--ignore-user-config"]
         .iter()
         .all(|option| output.stdout.contains(option))
-        .then_some(CodexExecutor)
+        .then_some(CodexExecutor { isolated: None })
 }
 
 impl AgentExecutor for CodexExecutor {
@@ -34,7 +44,15 @@ impl AgentExecutor for CodexExecutor {
     }
 
     fn name(&self) -> &'static str {
-        PROGRAM
+        if self.isolated.is_some() {
+            super::codex_isolation::EXECUTOR
+        } else {
+            PROGRAM
+        }
+    }
+
+    fn isolation_program(&self) -> Option<PathBuf> {
+        self.isolated.clone()
     }
 
     fn run(
@@ -45,20 +63,35 @@ impl AgentExecutor for CodexExecutor {
         cancel: CancellationToken,
     ) -> Execution {
         Box::pin(async move {
-            let mut command = process::command(PROGRAM, &task.cwd);
+            let mut command = if let Some(program) = &task.isolation_program {
+                super::codex_isolation::sandbox_command(program, &task.cwd)
+                    .map_err(ProcessError::Io)?
+            } else {
+                process::command(PROGRAM, &task.cwd)
+            };
             if let Some(profile) = &task.profile {
                 command.env("CODEX_HOME", profile);
             }
-            command.args([
-                "-c",
-                "approval_policy=\"never\"",
-                "exec",
-                "--sandbox",
-                "workspace-write",
-                "--ignore-user-config",
-                "--ephemeral",
-                "--json",
-            ]);
+            if task.isolation_program.is_some() {
+                super::codex_isolation::configure_agent(&mut command, &task.cwd)
+                    .map_err(ProcessError::Io)?;
+                command.args([
+                    "-c",
+                    "approval_policy=\"never\"",
+                    "exec",
+                    "--ignore-rules",
+                    "--strict-config",
+                ]);
+            } else {
+                command.args([
+                    "-c",
+                    "approval_policy=\"never\"",
+                    "exec",
+                    "--sandbox",
+                    "workspace-write",
+                ]);
+            }
+            command.args(["--ignore-user-config", "--ephemeral", "--json"]);
             if let Some(model) = &task.model {
                 command.arg(format!("--model={model}"));
             }

@@ -12,6 +12,7 @@
   },
   "dependencies": {
     "@better-auth/expo": "catalog:",
+    "@better-auth/oauth-provider": "1.7.28",
     "@earendil-works/pi-agent-core": "1.7.0",
     "@earendil-works/pi-ai": "1.7.0",
     "@kipivo/i18n": "workspace:*",

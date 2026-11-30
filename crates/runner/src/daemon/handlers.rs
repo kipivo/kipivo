@@ -29,6 +29,7 @@ impl Daemon {
             attachment_ids,
             flow_mode,
             profile,
+            webhook_isolation,
         } = message
         else {
             unreachable!()
@@ -45,8 +46,12 @@ impl Daemon {
             .find(|item| item.name() == executor)
             .cloned();
         let flow_mode = flow_mode.unwrap_or_default();
-        let executor =
-            executor.filter(|executor| executor.features().flow_modes.contains(&flow_mode));
+        let required_isolation = webhook_isolation == Some(true);
+        let executor = executor.filter(|executor| {
+            executor.features().flow_modes.contains(&flow_mode)
+                && (!required_isolation || executor.isolation_program().is_some())
+        });
+
         let directory = self.home.0.join("runs").join(&run_id);
         private_run_dir(&directory)?;
         let subject = prompt
@@ -110,6 +115,7 @@ impl Daemon {
                         attachment_directory: None,
                         flow_mode,
                         profile,
+                        isolation_program: executor.isolation_program(),
                         inputs,
                     };
                     let cancel = CancellationToken::new();

@@ -2,6 +2,7 @@ mod acp;
 mod acp_interaction;
 mod acp_permission;
 mod codex;
+pub(crate) mod codex_isolation;
 mod input;
 mod mock;
 pub(crate) use input::{RunInput, RunInputPort};
@@ -73,6 +74,7 @@ pub(crate) struct Task {
     pub(crate) attachment_directory: Option<PathBuf>,
     pub(crate) profile: Option<PathBuf>,
     pub(crate) flow_mode: RunFlowMode,
+    pub(crate) isolation_program: Option<PathBuf>,
     pub(crate) inputs: tokio::sync::mpsc::UnboundedReceiver<RunInput>,
 }
 
@@ -96,6 +98,9 @@ pub(crate) type Execution = Pin<Box<dyn Future<Output = Result<String, ProcessEr
 pub(crate) trait AgentExecutor: Send + Sync {
     fn name(&self) -> &'static str;
     fn profile_agent(&self) -> Option<terminal::TerminalAgent> {
+        None
+    }
+    fn isolation_program(&self) -> Option<PathBuf> {
         None
     }
     fn features(&self) -> ExecutorFeatures {
@@ -125,10 +130,15 @@ pub(crate) async fn available(
                 executors.push(Arc::new(adapter));
             }
         }
-        if selected(codex::CodexExecutor.name())
+        if selected(codex_isolation::EXECUTOR)
+            && let Some(program) = codex_isolation::available().await
+        {
+            executors.push(Arc::new(codex::CodexExecutor::isolated(program)));
+        }
+        if selected(codex::PROGRAM)
             && !executors
                 .iter()
-                .any(|executor| executor.name() == codex::CodexExecutor.name())
+                .any(|executor| executor.name() == codex::PROGRAM)
             && let Some(executor) = codex::detect().await
         {
             executors.push(Arc::new(executor));

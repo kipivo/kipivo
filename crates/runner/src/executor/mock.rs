@@ -257,6 +257,7 @@ mod tests {
             model: None,
             attachment_directory: None,
             profile: None,
+            isolation_program: None,
             flow_mode: RunFlowMode::WaitForGo,
             inputs,
         };

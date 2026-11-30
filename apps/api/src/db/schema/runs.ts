@@ -38,7 +38,12 @@ export const restoreStatus = pgEnum("checkpoint_restore_status", checkpointResto
 export const reviewSide = pgEnum("run_review_side", ["old", "new"]);
 export const flowMode = pgEnum("run_flow_mode", runFlowMode.enum);
 export const inputKind = pgEnum("run_input_kind", runInputKind.enum);
-export const dispatchSource = pgEnum("bot_dispatch_source", ["user", "external", "routine"]);
+export const dispatchSource = pgEnum("bot_dispatch_source", [
+  "user",
+  "external",
+  "routine",
+  "webhook",
+]);
 
 export const runs = pgTable(
   "runs",

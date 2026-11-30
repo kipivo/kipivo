@@ -50,6 +50,7 @@ async function policy(
   await lockApprovalPolicy(tx, workspaceId);
   const rule = await matchApprovalRule(tx, workspaceId, target);
   if (rule === "block") return "rejected";
+  if (run.dispatchSource === "webhook") return "pending";
   if (!run.botId) return rule === "allow" ? "approved" : "pending";
   const [bot] = await tx
     .select({ mode: bots.approvalMode })

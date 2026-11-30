@@ -90,6 +90,12 @@ pub struct Capabilities {
         skip_serializing_if = "Option::is_none"
     )]
     pub executor_profiles: Option<BTreeMap<String, Vec<String>>>,
+    #[serde(
+        default,
+        deserialize_with = "optional_isolated_executors",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub webhook_isolation: Option<Vec<String>>,
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
@@ -372,6 +378,12 @@ pub enum ServerMessage {
             skip_serializing_if = "Option::is_none"
         )]
         profile: Option<String>,
+        #[serde(
+            default,
+            deserialize_with = "optional_enabled",
+            skip_serializing_if = "Option::is_none"
+        )]
+        webhook_isolation: Option<bool>,
     },
     #[serde(rename = "run.cancel")]
     Cancel {
@@ -788,6 +800,24 @@ fn optional_profile<'de, D: serde::Deserializer<'de>>(d: D) -> Result<Option<Str
         Ok(Some(value))
     } else {
         Err(serde::de::Error::custom("invalid account profile label"))
+    }
+}
+
+fn optional_isolated_executors<'de, D: serde::Deserializer<'de>>(
+    d: D,
+) -> Result<Option<Vec<String>>, D::Error> {
+    let values = Vec::<String>::deserialize(d)?;
+    if !values.is_empty()
+        && values.len() <= 64
+        && values.iter().all(|value| {
+            value.trim() == value && !value.is_empty() && value.encode_utf16().count() <= 80
+        })
+    {
+        Ok(Some(values))
+    } else {
+        Err(serde::de::Error::custom(
+            "invalid isolated executor capability",
+        ))
     }
 }
 

@@ -5,6 +5,7 @@ import type { accountSettings } from "./settings/account";
 import { RPCHandler } from "@orpc/server/fetch";
 import type { Auth } from "./auth/auth";
 import type { BotServices } from "./bots/bots";
+import type { createWebhooks } from "./channels/webhooks";
 import type { ChannelGateway } from "./channels";
 import type { IntegrationTransport } from "./integrations/network";
 import type { integrationRegistry } from "./integrations/registry";
@@ -30,7 +31,8 @@ export function createRpcHandler(
   mcp: ReturnType<typeof integrationRegistry>,
   settings: ReturnType<typeof accountSettings>,
   account: Parameters<typeof accountRoutes>[3],
-  skillTransport?: IntegrationTransport,
+  skillTransport: IntegrationTransport | undefined,
+  webhooks: ReturnType<typeof createWebhooks>,
 ) {
   const { db } = botServices;
   const implementers = createImplementers(auth);
@@ -77,6 +79,23 @@ export function createRpcHandler(
       }),
       discover: protectedApi.mcp.discover.handler(({ context, input }) =>
         mcp.discover(context.userId, input.serverId),
+      ),
+    },
+    webhooks: {
+      list: protectedApi.webhooks.list.handler(({ context, input }) =>
+        webhooks.list(context.userId, input),
+      ),
+      create: protectedApi.webhooks.create.handler(({ context, input }) =>
+        webhooks.create(context.userId, input),
+      ),
+      update: protectedApi.webhooks.update.handler(({ context, input }) =>
+        webhooks.update(context.userId, input),
+      ),
+      rotate: protectedApi.webhooks.rotate.handler(({ context, input }) =>
+        webhooks.rotate(context.userId, input),
+      ),
+      deliveries: protectedApi.webhooks.deliveries.handler(({ context, input }) =>
+        webhooks.deliveries(context.userId, input),
       ),
     },
     bots,

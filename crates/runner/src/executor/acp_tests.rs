@@ -114,6 +114,7 @@ async fn recorded_turn_spools_and_notifies_before_the_prompt_response() -> Resul
             model: Some("recorded-model".into()),
             attachment_directory: None,
             profile: None,
+            isolation_program: None,
             flow_mode: Default::default(),
             inputs: tokio::sync::mpsc::unbounded_channel().1,
         },
@@ -236,6 +237,7 @@ async fn begin_permission_turn(
         model: None,
         attachment_directory: None,
         profile: None,
+        isolation_program: None,
         flow_mode: Default::default(),
         inputs: tokio::sync::mpsc::unbounded_channel().1,
     };

@@ -5,6 +5,7 @@ import { createAuth } from "../auth/auth";
 import type { BotServices } from "../bots/bots";
 import { createCloudTurns } from "../bots/cloud-turns";
 import { refineMemorySuggestions } from "../bots/memory-suggestions";
+import { createWebhooks } from "../channels/webhooks";
 import { createChannelGateway } from "../channels";
 import { integrationActions } from "../integrations/actions";
 import { integrationRegistry } from "../integrations/registry";
@@ -123,6 +124,11 @@ export function createServices(options: ServerOptions, realtime: Realtime, datab
     changed: (workspaceId, runId) => realtime.changed(workspaceId, runId),
     notifyTakeover: createTakeoverPush(db, options.push),
   });
+  const webhooks = createWebhooks(
+    botServices,
+    options.settingsSecret ?? options.auth.secret,
+    options.auth.baseUrl,
+  );
   const rpc = createRpcHandler(
     botServices,
     auth,
@@ -134,12 +140,14 @@ export function createServices(options: ServerOptions, realtime: Realtime, datab
     settings,
     { revoke: (id) => gateway.revoke(id), storage: options.storage?.adapter },
     options.skillTransport,
+    webhooks,
   );
   return {
     limiter,
     auth,
     botServices,
     channels,
+    webhooks,
     computers,
     takeover,
     rpc,

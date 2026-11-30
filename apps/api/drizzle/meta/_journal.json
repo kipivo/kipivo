@@ -183,6 +183,13 @@
       "when": 1796026462437,
       "tag": "0025_mature_stardust",
       "breakpoints": true
+    },
+    {
+      "idx": 26,
+      "version": "7",
+      "when": 1796028795667,
+      "tag": "0026_rainy_stranger",
+      "breakpoints": true
     }
   ]
 }

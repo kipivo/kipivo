@@ -21,6 +21,7 @@ import { Route as authSignInRouteImport } from './routes/(auth)/sign-in'
 import { Route as consoleConsoleRouteRouteImport } from './routes/(console)/console/route'
 import { Route as marketingLangRouteImport } from './routes/(marketing)/$lang'
 import { Route as WorkspacesWorkspaceIdRouteImport } from './routes/workspaces.$workspaceId'
+import { Route as authOauthConsentRouteImport } from './routes/(auth)/oauth/consent'
 import { Route as consoleConsoleIndexRouteImport } from './routes/(console)/console/index'
 import { Route as docsLangDocsRouteImport } from './routes/(docs)/$lang_.docs'
 import { Route as docsLangPrivacyRouteImport } from './routes/(docs)/$lang_.privacy'
@@ -98,6 +99,11 @@ const WorkspacesWorkspaceIdRoute = WorkspacesWorkspaceIdRouteImport.update({
   id: '/workspaces/$workspaceId',
   path: '/workspaces/$workspaceId',
   getParentRoute: () => rootRouteImport,
+} as any)
+const authOauthConsentRoute = authOauthConsentRouteImport.update({
+  id: '/oauth/consent',
+  path: '/oauth/consent',
+  getParentRoute: () => authRouteRoute,
 } as any)
 const consoleConsoleIndexRoute = consoleConsoleIndexRouteImport.update({
   id: '/',
@@ -226,6 +232,7 @@ export interface FileRoutesByFullPath {
   '/sign-in': typeof authSignInRoute
   '/$lang': typeof marketingLangRoute
   '/workspaces/$workspaceId': typeof WorkspacesWorkspaceIdRouteWithChildren
+  '/oauth/consent': typeof authOauthConsentRoute
   '/$lang/docs': typeof docsLangDocsRoute
   '/$lang/privacy': typeof docsLangPrivacyRoute
   '/$lang/terms': typeof docsLangTermsRoute
@@ -256,6 +263,7 @@ export interface FileRoutesByTo {
   '/sign-in': typeof authSignInRoute
   '/$lang': typeof marketingLangRoute
   '/workspaces/$workspaceId': typeof WorkspacesWorkspaceIdRouteWithChildren
+  '/oauth/consent': typeof authOauthConsentRoute
   '/$lang/docs': typeof docsLangDocsRoute
   '/$lang/privacy': typeof docsLangPrivacyRoute
   '/$lang/terms': typeof docsLangTermsRoute
@@ -286,6 +294,7 @@ export interface FileRoutesById {
   '/(auth)/sign-in': typeof authSignInRoute
   '/(marketing)/$lang': typeof marketingLangRoute
   '/workspaces/$workspaceId': typeof WorkspacesWorkspaceIdRouteWithChildren
+  '/(auth)/oauth/consent': typeof authOauthConsentRoute
   '/(docs)/$lang_/docs': typeof docsLangDocsRoute
   '/(docs)/$lang_/privacy': typeof docsLangPrivacyRoute
   '/(docs)/$lang_/terms': typeof docsLangTermsRoute
@@ -319,6 +328,7 @@ export interface FileRouteTypes {
     | '/sign-in'
     | '/$lang'
     | '/workspaces/$workspaceId'
+    | '/oauth/consent'
     | '/$lang/docs'
     | '/$lang/privacy'
     | '/$lang/terms'
@@ -349,6 +359,7 @@ export interface FileRouteTypes {
     | '/sign-in'
     | '/$lang'
     | '/workspaces/$workspaceId'
+    | '/oauth/consent'
     | '/$lang/docs'
     | '/$lang/privacy'
     | '/$lang/terms'
@@ -378,6 +389,7 @@ export interface FileRouteTypes {
     | '/(auth)/sign-in'
     | '/(marketing)/$lang'
     | '/workspaces/$workspaceId'
+    | '/(auth)/oauth/consent'
     | '/(docs)/$lang_/docs'
     | '/(docs)/$lang_/privacy'
     | '/(docs)/$lang_/terms'
@@ -496,6 +508,13 @@ declare module '@tanstack/react-router' {
       fullPath: '/workspaces/$workspaceId'
       preLoaderRoute: typeof WorkspacesWorkspaceIdRouteImport
       parentRoute: typeof rootRouteImport
+    }
+    '/(auth)/oauth/consent': {
+      id: '/(auth)/oauth/consent'
+      path: '/oauth/consent'
+      fullPath: '/oauth/consent'
+      preLoaderRoute: typeof authOauthConsentRouteImport
+      parentRoute: typeof authRouteRoute
     }
     '/(console)/console/': {
       id: '/(console)/console/'
@@ -632,6 +651,7 @@ interface authRouteRouteChildren {
   authMobileSignInRoute: typeof authMobileSignInRoute
   authResetPasswordRoute: typeof authResetPasswordRoute
   authSignInRoute: typeof authSignInRoute
+  authOauthConsentRoute: typeof authOauthConsentRoute
 }
 
 const authRouteRouteChildren: authRouteRouteChildren = {
@@ -640,6 +660,7 @@ const authRouteRouteChildren: authRouteRouteChildren = {
   authMobileSignInRoute: authMobileSignInRoute,
   authResetPasswordRoute: authResetPasswordRoute,
   authSignInRoute: authSignInRoute,
+  authOauthConsentRoute: authOauthConsentRoute,
 }
 
 const authRouteRouteWithChildren = authRouteRoute._addFileChildren(

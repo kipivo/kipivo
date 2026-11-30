@@ -177,6 +177,7 @@ async fn run_uses_base_config_and_uploads_a_multi_image_manifest() -> Result<()>
         model: None,
         attachment_directory: None,
         profile: None,
+        isolation_program: None,
         flow_mode: Default::default(),
         inputs: tokio::sync::mpsc::unbounded_channel().1,
     };

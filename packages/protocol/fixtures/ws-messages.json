@@ -745,5 +745,40 @@
       "parent_head_sha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
       "profile": "work"
     }
+  },
+  "webhookHello": {
+    "direction": "runner",
+    "message": {
+      "type": "hello",
+      "protocol_version": 1,
+      "runner_version": "0.1.0",
+      "capabilities": {
+        "executors": ["mock"],
+        "max_concurrency": 1,
+        "cleanup_push": true,
+        "webhook_isolation": ["mock"]
+      },
+      "active_runs": [
+        {
+          "run_id": "018f47ca-d1b0-7ec0-81a2-111111111111",
+          "last_acked_seq": 1
+        }
+      ]
+    }
+  },
+  "webhookStart": {
+    "direction": "server",
+    "message": {
+      "type": "run.start",
+      "run_id": "018f47ca-d1b0-7ec0-81a2-111111111111",
+      "project_id": "018f47ca-d1b0-7ec0-81a2-222222222222",
+      "prompt": "Update the example",
+      "feedback": "Include a test",
+      "executor": "mock",
+      "model": "example",
+      "base_ref": "main",
+      "parent_head_sha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "webhook_isolation": true
+    }
   }
 }

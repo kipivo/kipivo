@@ -1,3 +1,4 @@
+import * as m from "@kipivo/i18n/messages";
 import { Button } from "@kipivo/ui";
 import { useId, useState } from "react";
 import { useMessages } from "../../shared";
@@ -7,6 +8,7 @@ import { BotRoutineSettings } from "./routines";
 import { BotMemorySettings } from "./memory";
 import { WorkspaceSkillSettings } from "./skills";
 import { BotIntegrationSettings } from "./integrations";
+import { BotWebhookSettings } from "./webhooks";
 import { BotTelegramSettings } from "./telegram";
 import type { Bot } from "./shared";
 
@@ -18,10 +20,11 @@ const sections = [
   ["botSettings.skills", WorkspaceSkillSettings],
   ["mcp.title", BotIntegrationSettings],
   ["botSettings.telegram", BotTelegramSettings],
+  ["webhooks", BotWebhookSettings],
 ] as const;
 
 export function BotSettings({ bot }: { bot: Bot }) {
-  const { t } = useMessages();
+  const { t, locale } = useMessages();
   const sectionId = useId();
   const [selected, setSelected] = useState(0);
   const [, Section] = sections[selected]!;
@@ -38,7 +41,7 @@ export function BotSettings({ bot }: { bot: Bot }) {
             className="aria-pressed:bg-accent-soft aria-pressed:text-primary"
             onClick={() => setSelected(index)}
           >
-            {t(title)}
+            {title === "webhooks" ? m.webhookTitle({}, { locale }) : t(title)}
           </Button>
         ))}
       </div>

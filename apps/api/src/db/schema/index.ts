@@ -12,3 +12,5 @@ export * from "./runs";
 export * from "./sandbox";
 export * from "./integrations";
 export * from "./settings";
+export * from "./webhooks";
+export * from "./oauth";

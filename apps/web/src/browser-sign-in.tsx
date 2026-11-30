@@ -15,12 +15,12 @@ const providerConfig = z.object({
 });
 const inputClass = "h-control-md rounded-control border border-line bg-canvas px-3";
 
-export function BrowserSignIn() {
+export function BrowserSignIn({ heading }: { heading?: string } = {}) {
   const locale = useLocale();
   const session = useBrowserSession();
   return (
     <Landing locale={locale}>
-      <h2 className="text-lg font-semibold">{m.publicConsole({}, { locale })}</h2>
+      <h2 className="text-lg font-semibold">{heading ?? m.publicConsole({}, { locale })}</h2>
       {session === "loading" ? (
         <Notice>{m.publicCheckingSession({}, { locale })}</Notice>
       ) : session === "error" ? (

@@ -256,7 +256,7 @@ export function actOnRun(db: Db, userId: string, runId: string, action: RunActio
       const next = await insertRun(tx, {
         ...base,
         preferredRunnerId: run.sandboxComputerId ? run.preferredRunnerId : run.runnerId,
-        dispatchSource: run.botId ? "user" : run.dispatchSource,
+        dispatchSource: run.botId && run.dispatchSource !== "webhook" ? "user" : run.dispatchSource,
         conflictResolution: true,
         parentRunId: run.id,
         feedback: [

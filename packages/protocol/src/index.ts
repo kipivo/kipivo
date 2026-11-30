@@ -11,3 +11,5 @@ export * from "./files";
 export * from "./integrations";
 export * from "./settings";
 export * from "./terminal";
+
+export * from "./webhooks";

@@ -16,7 +16,9 @@ import { label } from "@kipivo/protocol";
 import { z } from "zod";
 import { personalWorkspace } from "../access";
 import type { Db } from "../db";
-import * as schema from "../db/schema/auth";
+import * as coreSchema from "../db/schema/auth";
+import * as oauthSchema from "../db/schema/oauth";
+import { mcpOAuth } from "./mcp-oauth";
 import { nativeExchange } from "./desktop-auth";
 import { audit, log, safeError } from "../observability";
 import { registerRunner } from "../runners/runner-tokens";
@@ -149,6 +151,7 @@ export function createAuth(
       return ctx.json({ userId: user.id });
     },
   );
+  const oauth = mcpOAuth(db, options.baseUrl);
   return betterAuth({
     logger: {
       level: "warn",
@@ -163,7 +166,7 @@ export function createAuth(
     baseURL: options.baseUrl,
     basePath: authPath,
     secret: options.secret,
-    database: drizzleAdapter(db, { provider: "pg", schema }),
+    database: drizzleAdapter(db, { provider: "pg", schema: { ...coreSchema, ...oauthSchema } }),
     advanced: {
       database: { generateId: () => Bun.randomUUIDv7() },
       ipAddress: { ipAddressHeaders: ["x-kipivo-client-ip"] },
@@ -229,6 +232,7 @@ export function createAuth(
       expo(),
       bearer(),
       device,
+      oauth.provider,
       {
         id: "kipivo",
         hooks: {
@@ -272,6 +276,7 @@ export function createAuth(
           ],
         },
         endpoints: {
+          ...oauth.endpoints,
           deviceRunnerToken,
           devLogin: devLoginEndpoint,
           providers,

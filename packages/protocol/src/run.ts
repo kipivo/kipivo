@@ -230,6 +230,7 @@ export const capabilities = z.strictObject({
   interactive_prompts: z.literal(true).optional(),
   run_steer: z.literal(true).optional(),
   executor_features: z.record(executorName, executorFeatures).optional(),
+  webhook_isolation: z.array(executorName).nonempty().max(64).optional(),
   executor_profiles: z.record(executorName, z.array(profileLabel).max(32)).optional(),
 });
 
