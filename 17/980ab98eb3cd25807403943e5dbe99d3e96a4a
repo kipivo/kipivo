@@ -1,0 +1,26 @@
+apps/web/src/routes/(auth)/desktop-sign-in.tsx
+  s_ea4b29d87c91de::t_36960b44bba8de 2
+apps/web/src/native-sign-in.tsx
+  s_ea4b29d87c91de::t_36960b44bba8de 10-13,16,35
+tests/e2e/golden.spec.ts
+  s_ea4b29d87c91de::t_402104acfb9dbe 51-53
+  s_ea4b29d87c91de::t_36960b44bba8de 33-50,54-58,177-178,181,569-570
+apps/web/src/routes/(auth)/mobile-sign-in.tsx
+  s_ea4b29d87c91de::t_36960b44bba8de 2
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.6.24",
+  "base_commit_sha": "17980ab98eb3cd25807403943e5dbe99d3e96a4a",
+  "prompts": {},
+  "sessions": {
+    "s_ea4b29d87c91de": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a22a69-d8e6-7601-b341-432cd034287e",
+        "model": "gpt-6.2-sol"
+      },
+      "human_author": "Zack <heyloyep@gmail.com>"
+    }
+  }
+}
