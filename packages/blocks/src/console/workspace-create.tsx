@@ -31,6 +31,7 @@ export function CreateWorkspace({ compact, close }: { compact: boolean; close?: 
         aria-label={label}
         title={compact ? label : undefined}
         onClick={() => {
+          input.current?.form?.reset();
           create.reset();
           setOpen(true);
         }}
@@ -38,33 +39,31 @@ export function CreateWorkspace({ compact, close }: { compact: boolean; close?: 
         <span aria-hidden>+</span>
         <span className={compact ? "sr-only" : undefined}>{label}</span>
       </Button>
-      {open && (
-        <Dialog
-          open={open}
-          onOpenChange={setOpen}
-          title={label}
-          initialFocus={input}
-          returnFocus={button}
+      <Dialog
+        open={open}
+        onOpenChange={setOpen}
+        title={label}
+        initialFocus={input}
+        returnFocus={button}
+      >
+        <form
+          className="grid gap-3"
+          onSubmit={(event) => {
+            event.preventDefault();
+            const name = input.current?.value.trim();
+            if (name) create.mutate(name);
+          }}
         >
-          <form
-            className="grid gap-3"
-            onSubmit={(event) => {
-              event.preventDefault();
-              const name = input.current?.value.trim();
-              if (name) create.mutate(name);
-            }}
-          >
-            <label className="grid gap-1 text-sm">
-              {t("team.name")}
-              <Input ref={input} name="name" required maxLength={200} />
-            </label>
-            {create.isError && <Notice>{t("team.actionFailed")}</Notice>}
-            <Button variant="primary" type="submit" disabled={create.isPending}>
-              {label}
-            </Button>
-          </form>
-        </Dialog>
-      )}
+          <label className="grid gap-1 text-sm">
+            {t("team.name")}
+            <Input ref={input} name="name" required maxLength={200} />
+          </label>
+          {create.isError && <Notice>{t("team.actionFailed")}</Notice>}
+          <Button variant="primary" type="submit" disabled={create.isPending}>
+            {label}
+          </Button>
+        </form>
+      </Dialog>
     </>
   );
 }

@@ -23,12 +23,12 @@ export function Dialog({
   return (
     <BaseDialog.Root open={open} onOpenChange={onOpenChange}>
       <BaseDialog.Portal>
-        <BaseDialog.Backdrop className="fixed inset-0 z-50 bg-black/55" />
+        <BaseDialog.Backdrop className="kip-dialog-backdrop fixed inset-0 z-50" />
         <BaseDialog.Popup
           finalFocus={returnFocus}
           initialFocus={initialFocus}
           className={cn(
-            "fixed top-1/2 left-1/2 z-50 max-h-[85dvh] w-[min(31rem,calc(100%-2rem))] -translate-1/2 overflow-auto rounded-panel border border-line bg-panel p-5 text-ink shadow-xl",
+            "kip-dialog-popup fixed top-1/2 left-1/2 z-50 max-h-[85dvh] w-[min(31rem,calc(100%-2rem))] -translate-1/2 overflow-auto p-5",
             focus,
           )}
         >

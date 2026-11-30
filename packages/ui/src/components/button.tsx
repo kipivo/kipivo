@@ -6,7 +6,7 @@ import { disabled, focus, sizes } from "./control-styles";
 
 const buttonVariants = cva(
   [
-    "inline-flex shrink-0 items-center justify-center gap-2 rounded-control text-sm font-semibold",
+    "kip-button inline-flex shrink-0 items-center justify-center gap-2 text-sm font-semibold",
     focus,
     disabled,
   ],
@@ -14,9 +14,9 @@ const buttonVariants = cva(
     variants: {
       size: sizes,
       variant: {
-        primary: "bg-primary text-on-accent hover:brightness-90",
-        secondary: "border border-line bg-panel text-ink hover:bg-raised",
-        ghost: "text-ink hover:bg-raised",
+        primary: "kip-button-primary",
+        secondary: "kip-button-secondary",
+        ghost: "kip-button-ghost",
       },
     },
     defaultVariants: { size: "md", variant: "secondary" },

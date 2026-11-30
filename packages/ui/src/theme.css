@@ -1,4 +1,6 @@
 @import "tw-animate-css";
+@import "./styles/button.css";
+@import "./styles/dialog.css";
 
 @source "./";
 

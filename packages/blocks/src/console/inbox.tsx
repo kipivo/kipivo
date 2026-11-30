@@ -78,63 +78,61 @@ export function Inbox({
           </span>
         )}
       </Button>
-      {open && (
-        <Dialog open={open} onOpenChange={setOpen} returnFocus={trigger} title={t("inbox.title")}>
-          <div className="grid gap-3">
+      <Dialog open={open} onOpenChange={setOpen} returnFocus={trigger} title={t("inbox.title")}>
+        <div className="grid gap-3">
+          <Button
+            size="sm"
+            className="justify-self-end"
+            disabled={!unread || all.isPending}
+            onClick={() => all.mutate()}
+          >
+            {t("inbox.markAll")}
+          </Button>
+          {(inbox.isError || all.isError || visit.isError) && (
+            <p role="alert" className="text-sm text-danger">
+              {t("settings.failed")}
+            </p>
+          )}
+          <ul className="max-h-[55dvh] divide-y divide-line overflow-auto">
+            {inbox.data?.pages
+              .flatMap(({ items }) => items)
+              .map((item) => (
+                <li key={item.id}>
+                  <button
+                    type="button"
+                    className="grid w-full gap-1 rounded-control p-2 text-left hover:bg-raised focus-visible:outline-2 focus-visible:outline-primary"
+                    disabled={visit.isPending}
+                    onClick={() => visit.mutate(item)}
+                  >
+                    <span
+                      className={item.readAt ? "text-sm" : "text-sm font-semibold text-primary"}
+                    >
+                      {t(titles[item.kind])}
+                    </span>
+                    {item.body && <span className="text-sm">{item.body}</span>}
+                    <time className="text-xs text-muted-foreground" dateTime={item.createdAt}>
+                      {new Date(item.createdAt).toLocaleString(locale)}
+                    </time>
+                  </button>
+                </li>
+              ))}
+          </ul>
+          {!inbox.data?.pages.some(({ items }) => items.length) && (
+            <p className="text-sm text-muted-foreground">
+              {t(inbox.isPending ? "palette.loading" : "inbox.empty")}
+            </p>
+          )}
+          {inbox.hasNextPage && (
             <Button
               size="sm"
-              className="justify-self-end"
-              disabled={!unread || all.isPending}
-              onClick={() => all.mutate()}
+              disabled={inbox.isFetchingNextPage}
+              onClick={() => void inbox.fetchNextPage()}
             >
-              {t("inbox.markAll")}
+              {t("files.more")}
             </Button>
-            {(inbox.isError || all.isError || visit.isError) && (
-              <p role="alert" className="text-sm text-danger">
-                {t("settings.failed")}
-              </p>
-            )}
-            <ul className="max-h-[55dvh] divide-y divide-line overflow-auto">
-              {inbox.data?.pages
-                .flatMap(({ items }) => items)
-                .map((item) => (
-                  <li key={item.id}>
-                    <button
-                      type="button"
-                      className="grid w-full gap-1 rounded-control p-2 text-left hover:bg-raised focus-visible:outline-2 focus-visible:outline-primary"
-                      disabled={visit.isPending}
-                      onClick={() => visit.mutate(item)}
-                    >
-                      <span
-                        className={item.readAt ? "text-sm" : "text-sm font-semibold text-primary"}
-                      >
-                        {t(titles[item.kind])}
-                      </span>
-                      {item.body && <span className="text-sm">{item.body}</span>}
-                      <time className="text-xs text-muted-foreground" dateTime={item.createdAt}>
-                        {new Date(item.createdAt).toLocaleString(locale)}
-                      </time>
-                    </button>
-                  </li>
-                ))}
-            </ul>
-            {!inbox.data?.pages.some(({ items }) => items.length) && (
-              <p className="text-sm text-muted-foreground">
-                {t(inbox.isPending ? "palette.loading" : "inbox.empty")}
-              </p>
-            )}
-            {inbox.hasNextPage && (
-              <Button
-                size="sm"
-                disabled={inbox.isFetchingNextPage}
-                onClick={() => void inbox.fetchNextPage()}
-              >
-                {t("files.more")}
-              </Button>
-            )}
-          </div>
-        </Dialog>
-      )}
+          )}
+        </div>
+      </Dialog>
     </>
   );
 }
