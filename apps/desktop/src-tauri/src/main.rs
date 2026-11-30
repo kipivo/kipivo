@@ -69,6 +69,7 @@ fn main() -> anyhow::Result<()> {
             auth::desktop_set_api_url,
             auth::start_sign_in,
             auth::desktop_open_browser_security,
+            auth::desktop_open_billing_url,
             auth::desktop_sign_out,
             updater::desktop_available_update,
             updater::desktop_install_update,

@@ -1,3 +1,4 @@
+import { checkRunEntitlement } from "./billing/entitlements";
 import { canTransition, isTerminal, type ErrorCode, type RunStatus } from "@kipivo/protocol";
 import { ORPCError } from "@orpc/server";
 import { and, desc, eq, inArray, isNotNull, sql } from "drizzle-orm";
@@ -141,6 +142,7 @@ export async function insertRun(
   >,
 ) {
   if (values.sandboxComputerId) await lockComputer(tx, values.sandboxComputerId);
+  await checkRunEntitlement(tx, values.taskId);
   const [run] = await tx.insert(runs).values(values).returning();
   if (!run) throw new Error("Run creation did not return a row");
   return run;

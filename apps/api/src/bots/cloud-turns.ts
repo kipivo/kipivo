@@ -244,16 +244,20 @@ export function createCloudTurns(
     const turnCancel = new AbortController();
     let draft = "";
     let persistedAt = 0;
-    const reserveUsage = (ownerId?: string) =>
+    const reserveUsage = (ownerId: string | undefined, byok: boolean) =>
       ownerId
-        ? spendingMeter(db, {
-            userId: ownerId,
-            workspaceId: claimed.workspaceId,
-            botId: claimed.botId,
-          })
+        ? spendingMeter(
+            db,
+            {
+              userId: ownerId,
+              workspaceId: claimed.workspaceId,
+              botId: claimed.botId,
+            },
+            byok ? "byok" : "hosted",
+          )
         : undefined;
     const signal = AbortSignal.any([stop.signal, turnCancel.signal]);
-    const startGuest = (runtime: BotRuntime, ownerId?: string) =>
+    const startGuest = (runtime: BotRuntime, ownerId: string | undefined, byok: boolean) =>
       runtime.start(
         {
           turnId: claimed.id,
@@ -267,10 +271,10 @@ export function createCloudTurns(
           onEvent: () => {},
           workspaceContext: async () => "",
           dispatchRun: async () => ({ status: "rejected" }),
-          reserveUsage: reserveUsage(ownerId),
+          reserveUsage: reserveUsage(ownerId, byok),
         },
       );
-    const start = (activeRuntime: BotRuntime, ownerId?: string) =>
+    const start = (activeRuntime: BotRuntime, ownerId: string | undefined, byok: boolean) =>
       activeRuntime.start(
         {
           turnId: claimed.id,
@@ -298,7 +302,7 @@ export function createCloudTurns(
           spawnSubagent: claimed.dispatchAllowed
             ? (request, signal) => spawn(claimed, request, signal)
             : undefined,
-          reserveUsage: reserveUsage(ownerId),
+          reserveUsage: reserveUsage(ownerId, byok),
           mcpCatalog:
             services.integrationActions &&
             ((id, signal) => services.integrationActions!.catalog(claimed, id, signal)),
@@ -350,6 +354,7 @@ export function createCloudTurns(
       turn = (claimed.guestQuestion ? startGuest : start)(
         config ? providerRuntime({ ...config, pinned: true, rates: config }) : runtime,
         ownerId,
+        !!config,
       );
     } catch (error) {
       await fallback(error);

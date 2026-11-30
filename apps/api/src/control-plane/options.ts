@@ -1,3 +1,4 @@
+import type { BillingOptions } from "../billing/stripe";
 import type { RateLimits } from "./rate-limit";
 import type { VoiceOptions } from "../agent/transcription";
 import type { BotRuntime } from "../agent";
@@ -14,6 +15,7 @@ import type { StorageOptions } from "../storage/routes";
 
 export interface ServerOptions {
   log?: LogSink;
+  billing?: BillingOptions;
   metricsToken?: string;
   db: Db;
   redisUrl: string;
@@ -27,7 +29,9 @@ export interface ServerOptions {
   settingsSecret?: string;
   skillTransport?: IntegrationTransport;
   mcpExecute?: ReturnType<typeof integrationRegistry>["call"];
-  sandbox?: Omit<ComputerServiceOptions, "onRunnerReady" | "onError"> & { maintenanceMs?: number };
+  sandbox?: Omit<ComputerServiceOptions, "onRunnerReady" | "onError" | "meter"> & {
+    maintenanceMs?: number;
+  };
   routineIntervalMs?: number;
   hostname?: string;
   port?: number;

@@ -88,6 +88,7 @@ export function mountRoutes(
   const { auth, channels, computers, rpc, takeover, limiter, webhooks, metrics, gateway } =
     services;
   metrics.mount(app, db, gateway);
+  app.post("/api/stripe/webhook", (c) => services.billing?.receive(c.req.raw) ?? c.notFound());
   const readiness = (checkSchema: boolean) =>
     dependenciesReady(
       async () => {
@@ -105,6 +106,7 @@ export function mountRoutes(
           await db.execute(sql`SELECT user_id FROM two_factors LIMIT 0`);
           await db.execute(sql`SELECT project_id FROM project_path_rules LIMIT 0`);
           await db.execute(sql`SELECT changed_files FROM runs LIMIT 0`);
+          await db.execute(sql`SELECT enabled FROM billing_configuration LIMIT 0`);
         } else await db.execute(sql`SELECT 1`);
       },
       async () => {

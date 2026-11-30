@@ -303,6 +303,23 @@ pub async fn start_sign_in(auth: State<'_, DesktopAuth>) -> Result<(), String> {
 }
 
 #[tauri::command]
+pub fn desktop_open_billing_url(url: String) -> Result<(), String> {
+    let url = url::Url::parse(&url).map_err(|_| "Invalid billing URL")?;
+    if url.scheme() != "https"
+        || !matches!(
+            url.host_str(),
+            Some("checkout.stripe.com" | "billing.stripe.com")
+        )
+        || url.port().is_some()
+        || !url.username().is_empty()
+        || url.password().is_some()
+    {
+        return Err("Invalid billing URL".to_string());
+    }
+    open::that_detached(url.as_str()).map_err(|_| "Could not open billing page".to_string())
+}
+
+#[tauri::command]
 pub fn desktop_open_browser_security(
     auth: State<'_, DesktopAuth>,
     workspace_id: String,

@@ -1,3 +1,4 @@
+import { configureEntitlements } from "./billing/entitlements";
 import { sql } from "drizzle-orm";
 import { Hono } from "hono";
 import { mountMiddleware, mountRoutes, serveHttp } from "./control-plane/http";
@@ -13,6 +14,7 @@ export async function createControlPlane(options: ServerOptions) {
   const { db } = options;
   const [database] = await db.execute<{ name: string }>(sql`select current_database() as name`);
   if (!database) throw new Error("Could not identify the control plane database");
+  await configureEntitlements(db, options.billing?.catalog.plans);
   const realtime = new Realtime(options.redisUrl);
   try {
     await realtime.start();

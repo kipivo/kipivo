@@ -340,6 +340,11 @@ function startTurn(
             event.message.usage.cacheRead +
             event.message.usage.cacheWrite,
           output: event.message.usage.output,
+          ...(event.message.usage.cacheRead && { cacheRead: event.message.usage.cacheRead }),
+          ...(event.message.usage.cacheWrite && { cacheWrite: event.message.usage.cacheWrite }),
+          ...(event.message.usage.reasoning != null && {
+            reasoning: event.message.usage.reasoning,
+          }),
         };
         const { stopReason } = event.message;
         if ((stopReason === "error" || stopReason === "aborted") && !hasReportedUsage(usage)) {

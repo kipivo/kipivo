@@ -9,7 +9,7 @@ export const sandboxComputer = z.strictObject({
   botId: id.nullable(),
   scope: computerScope,
   name: label,
-  provider: z.literal("docker"),
+  provider: z.enum(["docker", "fly"]),
   state: computerState,
   lastActiveAt: z.iso.datetime().nullable(),
 });

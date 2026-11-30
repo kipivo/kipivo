@@ -1,3 +1,4 @@
+import type { StripeBilling } from "./billing/stripe";
 import { productivityRoutes } from "./rpc/productivity";
 import { ORPCError } from "@orpc/server";
 import { deleteLibraryFile, listLibraryFiles } from "./storage/library";
@@ -38,6 +39,7 @@ export function createRpcHandler(
   skillTransport: IntegrationTransport | undefined,
   webhooks: ReturnType<typeof createWebhooks>,
   workspaceOptions: Parameters<typeof workspaceRoutes>[2],
+  billing?: StripeBilling,
 ) {
   const { db } = botServices;
   const implementers = createImplementers(auth);
@@ -86,6 +88,20 @@ export function createRpcHandler(
       discover: protectedApi.mcp.discover.handler(({ context, input }) =>
         mcp.discover(context.userId, input.serverId),
       ),
+    },
+    billing: {
+      overview: protectedApi.billing.overview.handler(
+        ({ context, input }) =>
+          billing?.overview(context.userId, input.workspaceId) ?? { enabled: false as const },
+      ),
+      checkout: protectedApi.billing.checkout.handler(async ({ context, input }) => {
+        if (!billing) throw new ORPCError("NOT_FOUND");
+        return billing.checkout(context.userId, input.workspaceId, input.offer);
+      }),
+      portal: protectedApi.billing.portal.handler(async ({ context, input }) => {
+        if (!billing) throw new ORPCError("NOT_FOUND");
+        return billing.portal(context.userId, input.workspaceId);
+      }),
     },
     files: {
       list: protectedApi.files.list.handler(({ context, input }) =>

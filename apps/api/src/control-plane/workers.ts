@@ -24,6 +24,8 @@ export function startBackgroundWorkers(
         computerWork ??= (async () => {
           await computers.ensureQueued();
           await computers.suspendIdle();
+          await computers.maintainHosted();
+          await computers.removeDeleted();
         })()
           .catch(() => log("error", "sandbox_maintenance_failed"))
           .finally(() => {

@@ -1,3 +1,4 @@
+import { billingOverview, billingOffer } from "./billing";
 import {
   invitationToken,
   invitedWorkspaceRole,
@@ -275,6 +276,13 @@ export const contract = {
         }),
       )
       .output(empty),
+  },
+  billing: {
+    overview: oc.input(z.strictObject({ workspaceId: id })).output(billingOverview),
+    checkout: oc
+      .input(z.strictObject({ workspaceId: id, offer: billingOffer }))
+      .output(z.strictObject({ url: z.url() })),
+    portal: oc.input(z.strictObject({ workspaceId: id })).output(z.strictObject({ url: z.url() })),
   },
   files: {
     list: rpc

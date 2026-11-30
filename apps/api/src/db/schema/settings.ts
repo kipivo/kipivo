@@ -2,6 +2,7 @@ import { approvalMode, credentialProvider, thinkingLevel } from "@kipivo/protoco
 import { sql } from "drizzle-orm";
 import { bigint, check, index, integer, pgEnum, pgTable, text, uuid } from "drizzle-orm/pg-core";
 import { user } from "./auth";
+import { billingSource } from "./billing";
 import { bots } from "./bots";
 import { id, time } from "./columns";
 import { workspaces } from "./inventory";
@@ -74,6 +75,12 @@ export const usageLedger = pgTable(
     model: text("model").notNull(),
     inputTokens: integer("input_tokens").notNull().default(0),
     outputTokens: integer("output_tokens").notNull().default(0),
+    cacheReadTokens: integer("cache_read_tokens").notNull().default(0),
+    cacheWriteTokens: integer("cache_write_tokens").notNull().default(0),
+    reasoningTokens: integer("reasoning_tokens").notNull().default(0),
+    billingSource: billingSource("billing_source").notNull().default("byok"),
+    sandboxSeconds: integer("sandbox_seconds").notNull().default(0),
+    storageBytes: bigint("storage_bytes", { mode: "number" }).notNull().default(0),
     estimatedMicrocents: bigint("estimated_microcents", { mode: "number" }).notNull(),
     settledAt: time("settled_at"),
     createdAt: time("created_at").notNull().defaultNow(),
@@ -82,6 +89,10 @@ export const usageLedger = pgTable(
     check(
       "usage_ledger_nonnegative",
       sql`${table.estimatedMicrocents} >= 0 and ${table.inputTokens} >= 0 and ${table.outputTokens} >= 0`,
+    ),
+    check(
+      "usage_ledger_metered_counters",
+      sql`least(${table.cacheReadTokens}, ${table.cacheWriteTokens}, ${table.reasoningTokens}, ${table.sandboxSeconds}, ${table.storageBytes}) >= 0`,
     ),
     index("usage_ledger_user_recent_idx").on(table.userId, table.createdAt),
     index("usage_ledger_workspace_recent_idx").on(table.workspaceId, table.createdAt),

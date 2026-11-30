@@ -1,6 +1,7 @@
 #!/usr/local/bin/node
 import { spawn } from "node:child_process";
 import { setTimeout } from "node:timers/promises";
+import { currentFlyLease } from "./fly-lease.mjs";
 import {
   browserHome,
   browserUid,
@@ -19,6 +20,9 @@ import {
 
 const shutdown = new AbortController();
 const children = [];
+const metered = process.env.KIPIVO_SANDBOX_METERED === "1";
+const bootDeadline = Date.now() + 60_000;
+let watchdog;
 for (const signal of ["SIGINT", "SIGTERM"]) {
   process.once(signal, () => {
     shutdown.abort();
@@ -37,6 +41,13 @@ function start(program, args, env, cwd) {
 
 async function run() {
   requireRoot();
+  if (metered) {
+    watchdog = setInterval(async () => {
+      if (Date.now() < ((await currentFlyLease()) || bootDeadline)) return;
+      shutdown.abort();
+      process.exit(0);
+    }, 500);
+  }
   await runnerDirectory();
   await privateDirectory(executorHome, executorUid);
   await privateDirectory(browserHome, browserUid);
@@ -55,7 +66,9 @@ async function run() {
       throw new Error("Identity mismatch");
     await privateWrite(credentialsFile, JSON.stringify(provisioned));
   }
-  while (!(await readCredentials())) await setTimeout(100, undefined, { signal: shutdown.signal });
+  while (!(await readCredentials()) || (metered && Date.now() >= (await currentFlyLease()))) {
+    await setTimeout(100, undefined, { signal: shutdown.signal });
+  }
   if (shutdown.signal.aborted) return;
 
   const executor = process.env.KIPIVO_SANDBOX_EXECUTOR ?? "acp";
@@ -91,5 +104,6 @@ try {
     process.exitCode = 1;
   }
 } finally {
+  clearInterval(watchdog);
   for (const child of children) child.kill("SIGTERM");
 }

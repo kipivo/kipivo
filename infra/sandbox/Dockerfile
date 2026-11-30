@@ -28,6 +28,8 @@ RUN ln -s /opt/kipivo-sandbox/start.mjs /usr/local/bin/kipivo-sandbox-start \
     && ln -s /opt/kipivo-sandbox/configure.mjs /usr/local/bin/kipivo-sandbox-configure \
     && ln -s /opt/kipivo-sandbox/prepare.mjs /usr/local/bin/kipivo-sandbox-prepare \
     && ln -s /opt/kipivo-sandbox/agent-cli.mjs /usr/local/bin/kipivo-browser \
-    && ln -s /opt/kipivo-sandbox/admin-cli.mjs /usr/local/bin/kipivo-browser-admin
+    && ln -s /opt/kipivo-sandbox/admin-cli.mjs /usr/local/bin/kipivo-browser-admin \
+    && ln -s /opt/kipivo-sandbox/fly-rpc.mjs /usr/local/bin/kipivo-fly-rpc \
+    && ln -s /opt/kipivo-sandbox/fly-rpc.mjs /usr/local/bin/kipivo-fly-key
 VOLUME ["/var/lib/kipivo"]
 ENTRYPOINT ["/usr/bin/tini", "-s", "--", "/usr/local/bin/kipivo-sandbox-start"]

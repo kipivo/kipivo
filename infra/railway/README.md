@@ -2,7 +2,7 @@
 
 Railway provides HTTPS at the edge, while Kipivo's Web cookies, oRPC `/rpc`, SSE `/sse`, and Runner WebSocket `/ws/runner` expect a single public origin. Deploy one private `api` service, one private `web` service, and a thin Caddy `proxy` service as the sole public entrypoint.
 
-> Note: Cloud Docker Sandbox Computers (`runners.kind = 'sandbox'`) require Docker and do not run inside Railway. Use Railway for the control plane, Web, Desktop, Mobile, and local `kipivod` Runners.
+> Railway can host the control plane for Fly Sandbox Computers. The local Docker Sandbox adapter requires a Docker host.
 
 ## 1. Services
 
@@ -76,3 +76,50 @@ Schedule a short maintenance window for the API. Pause the old `api` before runn
    - Web uses a same-origin session cookie. Desktop and Mobile open `/desktop-sign-in` and `/mobile-sign-in` in the system browser, request consent, and exchange a one-time PKCE code after the app opens again.
    - Connect a local Runner via `kipivo login --api https://<proxy-public-domain>` (or set the control plane URL in Desktop's signed-out screen).
    - Set `EXPO_PUBLIC_API_URL=https://<proxy-public-domain>` when building Mobile.
+
+### Optional hosted billing and Fly Sandbox
+
+Set `KIPIVO_STRIPE_SECRET_KEY`, `KIPIVO_STRIPE_WEBHOOK_SECRET` and `KIPIVO_BILLING_CATALOG` together on the API. Leave all three unset for self-hosted operation without billing enforcement. Every API replica connected to the same database must use the same catalog. Apply the database migration before starting the new API.
+
+Use this shape for the catalog. The numbers are an example for a test catalog. Replace them with the published limits and prices for the deployment.
+
+```json
+{
+  "plans": {
+    "free": {
+      "maxBots": 2,
+      "maxConcurrentRuns": 1,
+      "monthlyMicrocents": 0,
+      "maxFileBytes": 10485760,
+      "sandboxMinutes": 0,
+      "retentionDays": 30
+    },
+    "pro": {
+      "maxBots": 10,
+      "maxConcurrentRuns": 4,
+      "monthlyMicrocents": 1000000000,
+      "maxFileBytes": 10485760,
+      "sandboxMinutes": 300,
+      "retentionDays": 90
+    },
+    "team": {
+      "maxBots": 50,
+      "maxConcurrentRuns": 12,
+      "monthlyMicrocents": 5000000000,
+      "maxFileBytes": 10485760,
+      "sandboxMinutes": 1200,
+      "retentionDays": 365
+    }
+  },
+  "prices": { "pro": "price_replace_pro", "team": "price_replace_team" },
+  "packs": {
+    "small": { "priceId": "price_replace_topup", "amountMinor": 1000, "microcents": 1000000000 }
+  },
+  "graceDays": 7,
+  "sandboxMicrocentsPerSecond": 10000
+}
+```
+
+Use recurring monthly USD Prices for the subscriptions and one-time USD Prices for the packs. Set up the Stripe Customer Portal for plan changes and cancellations. Register `/api/stripe/webhook` on the public HTTPS origin using Stripe API version `2024-10-28.acacia` with `checkout.session.completed`, `checkout.session.async_payment_succeeded`, `invoice.paid`, `charge.refunded`, and `customer.subscription.created/updated/deleted`. Credit amounts and sandbox rates use integer microcents. Load `model_pricing` with effective timestamps and per-million-token prices in cents before enabling hosted model traffic. Add new rows for price changes so in-flight calls keep their reservation price.
+
+For Fly Sandbox, provision a dedicated Fly App on a private network isolated from the control plane, database, Redis and other internal services. Create an app-scoped Machines API token. Build the image from `infra/sandbox/Dockerfile` with the trusted ACP adapter installed, then set `SANDBOX_FLY_APP`, `SANDBOX_FLY_REGION`, `SANDBOX_FLY_IMAGE` (digest-pinned), `SANDBOX_FLY_TOKEN` and optionally `SANDBOX_FLY_VOLUME_GB`. Use an HTTPS `SANDBOX_CONTROL_PLANE_URL` that the guest can reach. Do not configure `SANDBOX_DOCKER_IMAGE` at the same time. The provider creates no public Fly services. Its metered watchdog stops the guest when its paid lease expires. The volume stays attached for subsequent runs unless the workspace is deleted.

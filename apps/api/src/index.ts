@@ -1,3 +1,5 @@
+import { createFlyProvider } from "./sandbox/fly";
+import { billingCatalog } from "./billing/stripe";
 import { log } from "./observability";
 import { BotRuntimeError } from "./agent";
 import { maxFileBytes } from "@kipivo/protocol";
@@ -63,7 +65,58 @@ const storage = bucket
   : localFsStorage(process.env.KIPIVO_STORAGE_DIR ?? join(homedir(), ".kipivo", "storage"));
 const storageLimit = Math.min(positiveInt("KIPIVO_FILE_MAX_BYTES", maxFileBytes), maxFileBytes);
 const { db, close } = connectDb(databaseUrl);
+const stripeApiKey = process.env.KIPIVO_STRIPE_SECRET_KEY;
+const stripeWebhookSecret = process.env.KIPIVO_STRIPE_WEBHOOK_SECRET;
+const stripeCatalog = process.env.KIPIVO_BILLING_CATALOG;
+if (
+  [stripeApiKey, stripeWebhookSecret, stripeCatalog].some(Boolean) &&
+  ![stripeApiKey, stripeWebhookSecret, stripeCatalog].every(Boolean)
+) {
+  throw new Error(
+    "Set KIPIVO_STRIPE_SECRET_KEY, KIPIVO_STRIPE_WEBHOOK_SECRET and KIPIVO_BILLING_CATALOG together",
+  );
+}
+const billing =
+  stripeApiKey && stripeWebhookSecret && stripeCatalog
+    ? {
+        apiKey: stripeApiKey,
+        webhookSecret: stripeWebhookSecret,
+        catalog: billingCatalog.parse(JSON.parse(stripeCatalog)),
+      }
+    : undefined;
+const flyApp = process.env.SANDBOX_FLY_APP;
+const flyRegion = process.env.SANDBOX_FLY_REGION;
+const flyImage = process.env.SANDBOX_FLY_IMAGE;
+const flyToken = process.env.SANDBOX_FLY_TOKEN;
+const flyConfigured = [flyApp, flyRegion, flyImage, flyToken].some(Boolean);
+if (
+  flyConfigured &&
+  (!billing ||
+    sandboxImage ||
+    !flyApp ||
+    !flyRegion ||
+    !flyImage ||
+    !flyToken ||
+    new URL(sandboxApiUrl).protocol !== "https:")
+) {
+  throw new Error("Fly Sandbox requires billing, an HTTPS control plane and complete Fly settings");
+}
+const sandboxProvider =
+  flyApp && flyRegion && flyImage && flyToken
+    ? createFlyProvider({
+        app: flyApp,
+        region: flyRegion,
+        image: flyImage,
+        token: flyToken,
+        volumeSizeGb: positiveInt("SANDBOX_FLY_VOLUME_GB", 10),
+      })
+    : sandboxImage &&
+      createDockerProvider({
+        image: sandboxImage,
+        executor: sandboxExecutor as "mock" | "acp",
+      });
 const server = await createControlPlane({
+  billing,
   db,
   redisUrl,
   port,
@@ -104,12 +157,9 @@ const server = await createControlPlane({
       botOpenId: process.env.FEISHU_BOT_OPEN_ID,
     }),
   },
-  sandbox: sandboxImage
+  sandbox: sandboxProvider
     ? {
-        provider: createDockerProvider({
-          image: sandboxImage,
-          executor: sandboxExecutor as "mock" | "acp",
-        }),
+        provider: sandboxProvider,
         registrationSecret: secret,
         controlPlaneUrl: sandboxApiUrl,
         idleMs: positiveInt("SANDBOX_IDLE_MS", 600_000),

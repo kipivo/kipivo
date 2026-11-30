@@ -1,4 +1,4 @@
-import { eq, inArray, or, sql } from "drizzle-orm";
+import { and, eq, isNull, inArray, or, sql } from "drizzle-orm";
 import type { Db, Tx } from "../db";
 import * as schema from "../db/schema";
 import { log } from "../observability";
@@ -49,6 +49,22 @@ export async function deleteWorkspaceData(tx: Tx, owned: string[], userId?: stri
     .where(attachments)
     .returning({ id: schema.files.id, kind: schema.files.kind, runId: schema.files.runId });
   await detachFileReferences(tx, deletedFiles);
+  if (userId) {
+    // A metered guest can outlive the original owner's membership and account.
+    await tx
+      .update(schema.usageLedger)
+      .set({
+        userId: sql`(select owner_id from workspaces where id = ${schema.usageLedger.workspaceId})`,
+      })
+      .where(
+        and(
+          eq(schema.usageLedger.userId, userId),
+          isNull(schema.usageLedger.settledAt),
+          sql`${schema.usageLedger.sandboxSeconds} > 0`,
+          sql`exists (select 1 from workspaces where id = ${schema.usageLedger.workspaceId} and owner_id <> ${userId})`,
+        ),
+      );
+  }
   await tx
     .delete(schema.usageLedger)
     .where(
@@ -76,6 +92,25 @@ export async function deleteWorkspaceData(tx: Tx, owned: string[], userId?: stri
   await tx.delete(schema.memories).where(inArray(schema.memories.workspaceId, owned));
   await tx.delete(schema.skills).where(inArray(schema.skills.workspaceId, owned));
   await tx.delete(schema.approvalRules).where(inArray(schema.approvalRules.workspaceId, owned));
+  await tx
+    .insert(schema.sandboxRemovals)
+    .select(
+      tx
+        .select({
+          id: schema.sandboxComputers.id,
+          runnerId: schema.sandboxComputers.runnerId,
+          provider: schema.sandboxComputers.provider,
+          retryAt: sql<Date>`now()`.as("retry_at"),
+        })
+        .from(schema.sandboxComputers)
+        .where(
+          and(
+            inArray(schema.sandboxComputers.workspaceId, owned),
+            eq(schema.sandboxComputers.provider, "fly"),
+          ),
+        ),
+    )
+    .onConflictDoNothing();
   await tx
     .delete(schema.sandboxComputers)
     .where(inArray(schema.sandboxComputers.workspaceId, owned));

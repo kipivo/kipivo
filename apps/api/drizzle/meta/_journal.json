@@ -232,6 +232,13 @@
       "when": 1796038390317,
       "tag": "0032_enterprise-security",
       "breakpoints": true
+    },
+    {
+      "idx": 33,
+      "version": "7",
+      "when": 1796041160945,
+      "tag": "0033_hosted-billing",
+      "breakpoints": true
     }
   ]
 }

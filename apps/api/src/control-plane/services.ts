@@ -1,3 +1,5 @@
+import { createSandboxMeter } from "../billing/sandbox-meter";
+import { createStripeBilling } from "../billing/stripe";
 import { autoApprover } from "../bots/auto-approver";
 import { createMetrics } from "./metrics";
 import { rateLimiter } from "./rate-limit";
@@ -31,6 +33,7 @@ import type { ServerOptions } from "./options";
 
 export function createServices(options: ServerOptions, realtime: Realtime, databaseName: string) {
   const { db } = options;
+  const billing = options.billing && createStripeBilling(db, options.billing, options.auth.baseUrl);
   const limiter = rateLimiter(
     realtime.redis,
     databaseName,
@@ -135,6 +138,10 @@ export function createServices(options: ServerOptions, realtime: Realtime, datab
   if (options.sandbox) {
     computers = createComputerService(db, {
       ...options.sandbox,
+      meter:
+        options.sandbox.provider.kind === "fly" && options.billing
+          ? createSandboxMeter(db, options.billing.catalog.sandboxMicrocentsPerSecond)
+          : undefined,
       onRunnerReady: (runnerId) => gateway.wake(runnerId),
     });
   }
@@ -169,9 +176,11 @@ export function createServices(options: ServerOptions, realtime: Realtime, datab
     options.skillTransport,
     webhooks,
     { baseUrl: options.auth.baseUrl, email: options.auth.email, storage: options.storage?.adapter },
+    billing,
   );
   return {
     metrics,
+    billing,
     limiter,
     settings,
     auth,

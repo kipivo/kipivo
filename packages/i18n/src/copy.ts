@@ -2,6 +2,16 @@ import * as m from "../generated/messages.js";
 import type { Locale } from "./runtime";
 
 const copy = {
+  "billing.title": m.billingTitle,
+  "billing.plan.free": m.billingPlanFree,
+  "billing.plan.pro": m.billingPlanPro,
+  "billing.plan.team": m.billingPlanTeam,
+  "billing.bots": m.billingBots,
+  "billing.runs": m.billingRuns,
+  "billing.sandbox": m.billingSandbox,
+  "billing.portal": m.billingPortal,
+  "billing.failed": m.billingFailed,
+  "billing.refundHold": m.billingRefundHold,
   "auth.passkey": m.authPasskey,
   "auth.factorTitle": m.authFactorTitle,
   "auth.factorCode": m.authFactorCode,

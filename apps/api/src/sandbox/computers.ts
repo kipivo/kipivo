@@ -1,3 +1,4 @@
+import { renewBeforeMs, type SandboxMeter } from "../billing/sandbox-meter";
 import { log } from "../observability";
 import { ORPCError } from "@orpc/server";
 import { and, asc, eq, inArray, isNull, lte, sql } from "drizzle-orm";
@@ -11,7 +12,9 @@ import {
   runnerTokens,
   runners,
   runs,
+  sandboxBillingLeases,
   sandboxComputers,
+  sandboxRemovals,
   tasks,
 } from "../db/schema";
 import type { SandboxProvider } from "./provider";
@@ -29,6 +32,7 @@ export interface ComputerServiceOptions {
   controlPlaneUrl: string | (() => string);
   registrationSecret: string;
   idleMs?: number;
+  meter?: SandboxMeter;
   onRunnerReady?: (runnerId: string) => void | Promise<void>;
   onError?: (error: unknown) => void;
 }
@@ -83,7 +87,8 @@ function computerDto({
 }
 
 export function createComputerService(db: Db, options: ComputerServiceOptions) {
-  const { provider } = options;
+  const { provider, meter } = options;
+  if (provider.kind === "fly" && !meter) throw new Error("Fly Sandbox billing is required");
   const idleMs = options.idleMs ?? defaultIdleMs;
   if (!Number.isSafeInteger(idleMs) || idleMs < 1) throw new Error("Invalid Computer idle timeout");
   if (options.registrationSecret.length < 32)
@@ -196,7 +201,12 @@ export function createComputerService(db: Db, options: ComputerServiceOptions) {
           typeof options.controlPlaneUrl === "string"
             ? options.controlPlaneUrl
             : options.controlPlaneUrl();
-        await provider.start(computer, { controlPlaneUrl, runnerToken: runnerToken(computer) });
+        const leaseUntil = await meter?.start(computer);
+        await provider.start(computer, {
+          controlPlaneUrl,
+          runnerToken: runnerToken(computer),
+          leaseUntil,
+        });
       } catch (error) {
         await setState(tx, computerId, "failed", true);
         return { error };
@@ -294,6 +304,7 @@ export function createComputerService(db: Db, options: ComputerServiceOptions) {
               );
               if (work?.active) return false;
               if (!(await provider.suspend(computer))) return false;
+              await meter?.stop(computer);
               await setState(computerTx, id, "suspended");
               return true;
             })
@@ -306,6 +317,78 @@ export function createComputerService(db: Db, options: ComputerServiceOptions) {
         return stopped;
       })) ?? 0
     );
+  }
+
+  async function maintainHosted(now = new Date()) {
+    if (!meter || !provider.renew || !provider.stop) return;
+    const renew = provider.renew;
+    const stop = provider.stop;
+    await maintenance("billing", async (tx) => {
+      const due = await tx
+        .select({ id: sandboxComputers.id })
+        .from(sandboxBillingLeases)
+        .innerJoin(sandboxComputers, eq(sandboxComputers.id, sandboxBillingLeases.computerId))
+        .where(
+          and(
+            eq(sandboxComputers.provider, provider.kind),
+            lte(sandboxBillingLeases.expiresAt, new Date(now.getTime() + renewBeforeMs)),
+          ),
+        )
+        .orderBy(asc(sandboxBillingLeases.expiresAt))
+        .limit(maintenanceBatch);
+
+      for (const { id } of due) {
+        await db
+          .transaction(async (computerTx) => {
+            if (!(await tryLock(computerTx, id))) return;
+            const computer = await getComputer(computerTx, id);
+            if (!computer) return;
+            const [lease] = await computerTx
+              .select()
+              .from(sandboxBillingLeases)
+              .where(eq(sandboxBillingLeases.computerId, id));
+            if (!lease || lease.expiresAt.getTime() > Date.now() + renewBeforeMs) return;
+            if (computer.state === "running" && lease.expiresAt > new Date()) {
+              try {
+                await renew(computer, await meter.start(computer));
+                return;
+              } catch (error) {
+                report(error);
+              }
+            }
+            await stop(computer);
+            await meter.stop(computer);
+            await setState(computerTx, id, "suspended");
+          })
+          .catch(report);
+      }
+    });
+  }
+
+  async function removeDeleted(now = new Date()) {
+    if (!provider.destroy) return;
+    const destroy = provider.destroy;
+    await maintenance("remove", async (tx) => {
+      const due = await tx
+        .select()
+        .from(sandboxRemovals)
+        .where(and(eq(sandboxRemovals.provider, provider.kind), lte(sandboxRemovals.retryAt, now)))
+        .orderBy(asc(sandboxRemovals.retryAt))
+        .limit(maintenanceBatch);
+      for (const machine of due) {
+        if (!(await tryLock(tx, machine.id))) continue;
+        try {
+          await destroy(machine);
+          await tx.delete(sandboxRemovals).where(eq(sandboxRemovals.id, machine.id));
+        } catch (error) {
+          report(error);
+          await tx
+            .update(sandboxRemovals)
+            .set({ retryAt: new Date(Date.now() + 60_000) })
+            .where(eq(sandboxRemovals.id, machine.id));
+        }
+      }
+    });
   }
 
   return {
@@ -335,6 +418,8 @@ export function createComputerService(db: Db, options: ComputerServiceOptions) {
     ensureForRun,
     ensureQueued,
     suspendIdle,
+    maintainHosted,
+    removeDeleted,
     async browser(computerId: string, request: unknown, existingTransaction?: Tx) {
       const send = async (tx: Tx) => {
         await lockComputer(tx, computerId);

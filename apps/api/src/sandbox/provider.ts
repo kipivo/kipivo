@@ -6,6 +6,7 @@ export interface SandboxMachine {
 export interface SandboxRegistration {
   controlPlaneUrl: string;
   runnerToken: string;
+  leaseUntil?: Date;
 }
 
 export interface SandboxProject {
@@ -22,6 +23,10 @@ export interface SandboxProvider<Kind extends string = string> {
   prepare(machine: SandboxMachine, project: SandboxProject): Promise<string>;
   /** Stop compute and retain the durable workspace. Return false if a human lease remains active. */
   suspend(machine: SandboxMachine): Promise<boolean>;
+  /** A hosted guest stops itself if the control plane can no longer renew its paid lease. */
+  renew?(machine: SandboxMachine, leaseUntil: Date): Promise<void>;
+  stop?(machine: SandboxMachine): Promise<void>;
+  destroy?(machine: SandboxMachine): Promise<void>;
   /** Transport for the trusted browser broker. The application validates operations and replies. */
   browser(machine: SandboxMachine, request: unknown): Promise<unknown>;
 }

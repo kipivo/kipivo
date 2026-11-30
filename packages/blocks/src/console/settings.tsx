@@ -1,3 +1,4 @@
+import { BillingSettings } from "./billing-settings";
 import { saveDownloadedFile } from "../attachments";
 import { FocusedMemory, focusId } from "./search-focus";
 import { SnippetSettings } from "./snippets";
@@ -77,6 +78,7 @@ export function AccountSettings({ workspaceId, focus }: { workspaceId: string; f
         </>
       )}
       {memoryId && <FocusedMemory workspaceId={workspaceId} memoryId={memoryId} />}
+      <BillingSettings key={workspaceId} workspaceId={workspaceId} />
       <WorkspaceMembers key={workspaceId} workspaceId={workspaceId} />
       <AccountSecurity workspaceId={workspaceId} />
       {canManage && (

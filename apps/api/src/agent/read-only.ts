@@ -41,7 +41,11 @@ export function createReadOnlyAnalysis(
           onEvent: () => {},
           workspaceContext: async () => "",
           dispatchRun: async () => ({ status: "rejected" }),
-          reserveUsage: spendingMeter(db, { ...workspace, workspaceId, botId }),
+          reserveUsage: spendingMeter(
+            db,
+            { ...workspace, workspaceId, botId },
+            config ? "byok" : "hosted",
+          ),
         },
       );
       const result = await Promise.race([turn.result, aborted.promise]);

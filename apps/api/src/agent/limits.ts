@@ -1,5 +1,18 @@
+import {
+  finishCredits,
+  InsufficientCredits,
+  lockBillingWorkspace,
+  reserveCredits,
+} from "../billing/credits";
+import { billingEnabled } from "../billing/entitlements";
+import {
+  currentModelPrice,
+  maxTokenCharge,
+  tokenCharge,
+  type TokenUsage,
+} from "../billing/pricing";
 import type { BotLimitCode } from "@kipivo/protocol";
-import { and, asc, eq, gte, inArray, isNull, lt, sql } from "drizzle-orm";
+import { and, asc, eq, gte, isNull, lt, sql } from "drizzle-orm";
 import type { Db, Tx } from "../db";
 import { usageLedger, user, workspaces } from "../db/schema";
 import { spendingSettings } from "../settings/account";
@@ -13,7 +26,7 @@ export type MeteredModel = {
   maxOutput: number;
   rates?: ModelRates;
 };
-type ModelUsage = { input: number; output: number };
+type ModelUsage = TokenUsage;
 export type UsageReservation = {
   settle(usage: ModelUsage): Promise<void>;
   release(): Promise<void>;
@@ -79,12 +92,9 @@ export async function permitsBackgroundRun(db: Db | Tx, workspaceId: string) {
   return !limits.some(([limit, used]) => limit !== null && used >= limit * microsPerCent);
 }
 
-export function spendingMeter(db: Db, actor: Actor) {
+export function spendingMeter(db: Db, actor: Actor, source: "byok" | "hosted" = "byok") {
   return async (model: MeteredModel) => {
-    const reserved = model.rates
-      ? estimate({ input: model.maxInput, output: model.maxOutput }, model.rates)
-      : 0;
-    const id = await db.transaction(async (tx) => {
+    const reservation = await db.transaction(async (tx) => {
       // Lock the account so simultaneous Bots and control-plane instances reserve in order.
       await tx
         .select({ id: user.id })
@@ -92,64 +102,131 @@ export function spendingMeter(db: Db, actor: Actor) {
         .where(eq(user.id, actor.userId))
         .for("no key update");
       const now = new Date();
+      const hosted = source === "hosted" && (await billingEnabled(tx));
+      const price = hosted && (await currentModelPrice(tx, model.provider, model.model, now));
+      if (hosted && !price) throw new BotRuntimeError("provider_failed");
+      const reserved = price
+        ? maxTokenCharge(model.maxInput, model.maxOutput, price)
+        : model.rates
+          ? estimate({ input: model.maxInput, output: model.maxOutput }, model.rates)
+          : 0;
       const limits = await limitsAt(tx, actor, now);
       if (
         limits.some(
           ([limit, used]) =>
             limit != null &&
-            (!model.rates ||
+            ((!model.rates && !price) ||
               used >= limit * microsPerCent ||
               used + reserved > limit * microsPerCent),
         )
       )
         throw new BotRuntimeError("spending_limit_reached");
-      const [row] = await tx
-        .insert(usageLedger)
-        .values({
-          ...actor,
-          provider: model.provider,
-          model: model.model,
-          estimatedMicrocents: reserved,
-          createdAt: now,
-        })
-        .returning({ id: usageLedger.id });
-      if (!row) throw new Error("Could not reserve model usage");
-      return row.id;
+      const id = Bun.randomUUIDv7();
+      if (price) {
+        try {
+          await reserveCredits(
+            tx,
+            actor.workspaceId,
+            id,
+            reserved,
+            new Date(now.getTime() + reservationTtlMs),
+            now,
+          );
+        } catch (error) {
+          if (error instanceof InsufficientCredits)
+            throw new BotRuntimeError("spending_limit_reached");
+          throw error;
+        }
+      }
+      await tx.insert(usageLedger).values({
+        ...actor,
+        id,
+        provider: model.provider,
+        model: model.model,
+        billingSource: source,
+        estimatedMicrocents: reserved,
+        createdAt: now,
+      });
+      return { id, price, reserved };
     });
-    const pending = and(eq(usageLedger.id, id), isNull(usageLedger.settledAt));
+    const pending = and(eq(usageLedger.id, reservation.id), isNull(usageLedger.settledAt));
     return {
       async settle(usage) {
-        // An otherwise successful response may omit usage. Keep the reserved cost in that case.
-        const reported = hasReportedUsage(usage)
-          ? {
-              inputTokens: usage.input,
-              outputTokens: usage.output,
-              estimatedMicrocents: model.rates ? estimate(usage, model.rates) : 0,
-            }
-          : {};
-        await db
-          .update(usageLedger)
-          .set({ ...reported, settledAt: new Date() })
-          .where(pending);
+        const valid = hasReportedUsage(usage);
+        const actual = valid
+          ? reservation.price
+            ? tokenCharge(usage, reservation.price)
+            : model.rates
+              ? estimate(usage, model.rates)
+              : 0
+          : reservation.reserved;
+        const charge = reservation.price ? Math.min(actual, reservation.reserved) : actual;
+        const now = new Date();
+        await db.transaction(async (tx) => {
+          if (reservation.price) await lockBillingWorkspace(tx, actor.workspaceId);
+          const [row] = await tx
+            .update(usageLedger)
+            .set({
+              ...(valid && {
+                inputTokens: usage.input,
+                outputTokens: usage.output,
+                cacheReadTokens: usage.cacheRead ?? 0,
+                cacheWriteTokens: usage.cacheWrite ?? 0,
+                reasoningTokens: usage.reasoning ?? 0,
+              }),
+              estimatedMicrocents: actual,
+              settledAt: now,
+            })
+            .where(pending)
+            .returning({ id: usageLedger.id });
+          if (row && reservation.price)
+            await finishCredits(tx, actor.workspaceId, row.id, charge, now);
+        });
       },
       async release() {
-        await db.delete(usageLedger).where(pending);
+        await db.transaction(async (tx) => {
+          if (reservation.price) await lockBillingWorkspace(tx, actor.workspaceId);
+          const [row] = await tx
+            .delete(usageLedger)
+            .where(pending)
+            .returning({ id: usageLedger.id });
+          if (row && reservation.price) await finishCredits(tx, actor.workspaceId, row.id, 0);
+        });
       },
     } satisfies UsageReservation;
   };
 }
 
+const reservationTtlMs = 15 * 60_000;
+
 export async function releaseStaleReservations(db: Db, now = new Date()) {
-  // The runtime caps an entire turn at two minutes. Allow extra time for completion and retries.
-  const cutoff = new Date(now.getTime() - 15 * 60_000);
-  const stale = and(isNull(usageLedger.settledAt), lt(usageLedger.createdAt, cutoff));
-  const batch = db
-    .select({ id: usageLedger.id })
+  const cutoff = new Date(now.getTime() - reservationTtlMs);
+  const stale = and(
+    isNull(usageLedger.settledAt),
+    lt(usageLedger.createdAt, cutoff),
+    eq(usageLedger.sandboxSeconds, 0),
+  );
+  const batch = await db
+    .select({
+      id: usageLedger.id,
+      workspaceId: usageLedger.workspaceId,
+      billingSource: usageLedger.billingSource,
+    })
     .from(usageLedger)
     .where(stale)
     .orderBy(asc(usageLedger.createdAt), asc(usageLedger.id))
     .limit(100);
-  await db.delete(usageLedger).where(and(stale, inArray(usageLedger.id, batch)));
+  for (const usage of batch) {
+    await db.transaction(async (tx) => {
+      if (usage.billingSource === "hosted") await lockBillingWorkspace(tx, usage.workspaceId);
+      const [deleted] = await tx
+        .delete(usageLedger)
+        .where(and(stale, eq(usageLedger.id, usage.id)))
+        .returning();
+      if (deleted && usage.billingSource === "hosted")
+        await finishCredits(tx, usage.workspaceId, usage.id, 0, now);
+    });
+  }
 }
 
 export async function summarizeUsage(db: Db, userId: string, workspaceId: string) {

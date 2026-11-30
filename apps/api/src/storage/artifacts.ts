@@ -1,3 +1,4 @@
+import { recordUpload, uploadEntitlement } from "../billing/storage";
 import {
   maxPreviewAssetBytes,
   maxPreviewAssets,
@@ -61,58 +62,62 @@ export async function uploadArtifact(
   kind: Kind,
   limit: number,
 ) {
-  await artifactScope(db, request.headers, runId, false);
+  const initialScope = await artifactScope(db, request.headers, runId, false);
   const filename = uploadFilename(
     request.headers.get("x-kipivo-filename") ?? (kind === "diff" ? "changes.diff" : kind),
   );
   const preview = kind === "preview_asset";
-  return withUpload(
-    request,
+  const entitlement = await uploadEntitlement(
+    db,
+    initialScope.workspaceId,
     preview ? Math.min(limit, maxPreviewAssetBytes) : limit,
-    async ({ path, ...upload }) => {
-      if (preview) await verifyPreviewImage(path, upload.mimeType);
-      if (kind === "raw_log" && upload.mimeType !== "text/plain")
-        throw new ORPCError("UNSUPPORTED_MEDIA_TYPE");
-      const id = Bun.randomUUIDv7();
-      let stored = false;
-      try {
-        return await db.transaction(async (tx) => {
-          const scope = await artifactScope(tx, request.headers, runId, true);
-          if (preview) {
-            const [used] = await tx
-              .select({ count: count() })
-              .from(files)
-              .where(and(eq(files.runId, runId), eq(files.kind, "preview_asset")));
-            if ((used?.count ?? 0) >= maxPreviewAssets) throw new ORPCError("CONFLICT");
-          } else {
-            const [existing] = await tx
-              .select({ id: files.id, sha256: files.sha256 })
-              .from(files)
-              .where(and(eq(files.runId, runId), eq(files.artifactKind, kind)));
-            if (existing) {
-              if (existing.sha256 !== upload.sha256) throw new ORPCError("CONFLICT");
-              return { id: existing.id };
-            }
-          }
-          stored = true;
-          await adapter.put(id, file(path));
-          await tx.insert(files).values({
-            ...scope,
-            ...upload,
-            id,
-            filename,
-            storageKey: id,
-            runId,
-            artifactKind: preview ? null : kind,
-            kind: preview ? "preview_asset" : "artifact_blob",
-            ...(preview && { expiresAt: new Date(Date.now() + previewRetentionMs) }),
-          });
-          return { id };
-        });
-      } catch (error) {
-        if (stored) await adapter.delete(id).catch(() => {});
-        throw error;
-      }
-    },
+    preview ? new Date(Date.now() + previewRetentionMs) : undefined,
   );
+  return withUpload(request, entitlement.limit, async ({ path, ...upload }) => {
+    if (preview) await verifyPreviewImage(path, upload.mimeType);
+    if (kind === "raw_log" && upload.mimeType !== "text/plain")
+      throw new ORPCError("UNSUPPORTED_MEDIA_TYPE");
+    const id = Bun.randomUUIDv7();
+    let stored = false;
+    try {
+      return await db.transaction(async (tx) => {
+        const scope = await artifactScope(tx, request.headers, runId, true);
+        if (preview) {
+          const [used] = await tx
+            .select({ count: count() })
+            .from(files)
+            .where(and(eq(files.runId, runId), eq(files.kind, "preview_asset")));
+          if ((used?.count ?? 0) >= maxPreviewAssets) throw new ORPCError("CONFLICT");
+        } else {
+          const [existing] = await tx
+            .select({ id: files.id, sha256: files.sha256 })
+            .from(files)
+            .where(and(eq(files.runId, runId), eq(files.artifactKind, kind)));
+          if (existing) {
+            if (existing.sha256 !== upload.sha256) throw new ORPCError("CONFLICT");
+            return { id: existing.id };
+          }
+        }
+        stored = true;
+        await adapter.put(id, file(path));
+        await tx.insert(files).values({
+          ...scope,
+          ...upload,
+          id,
+          filename,
+          storageKey: id,
+          runId,
+          artifactKind: preview ? null : kind,
+          kind: preview ? "preview_asset" : "artifact_blob",
+          expiresAt: entitlement.expiresAt,
+        });
+        if (entitlement.metered)
+          await recordUpload(tx, scope.workspaceId, scope.uploaderId, upload.sizeBytes);
+        return { id };
+      });
+    } catch (error) {
+      if (stored) await adapter.delete(id).catch(() => {});
+      throw error;
+    }
+  });
 }

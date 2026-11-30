@@ -28,6 +28,8 @@
   - `subscriptions`：`id, workspace_id, plan_code, stripe_customer_id, stripe_subscription_id, status ('active' | 'past_due' | 'canceled' | 'trialing'), current_period_end`；
   - `credit_ledger`：不可变追加流水（充值、月度赠送、按量扣减、退款、运维赠送，余额通过事务行锁维护防并发超扣）；
   - `billing_events`：Stripe Webhook 事件幂等去重表（`stripe_event_id` 唯一键）。
+- 月赠绑定对应订阅账期，账期结束即失效。Stripe 续订付款成功后按账期幂等发放新月赠。永久充值余额跨账期保留，套餐降级后仍可使用。
+- 预扣和结算按 FEFO 消耗有效额度。先用当期月赠，再用限时赠送，最后用永久充值余额。限时赠送内部按到期时间排序。失败或结算释放时按原扣款分配退回各额度桶，已过期的额度仍然不可用。Stripe 退款只核减关联充值流水的额度。
 - 在创建 Bot、派发 Run、启动云 Sandbox、上传文件等入口接入统一 `checkEntitlement()` 校验（未开启计费环境变量时 100% 放行）。
 
 ### 2.3 精细化 Token 与多维资源计价引擎（`apps/api/src/agent/` + `apps/api/src/billing/` + `packages/blocks`）

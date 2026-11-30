@@ -192,7 +192,7 @@ export function createDockerProvider(options: DockerProviderOptions): SandboxPro
   };
 }
 
-function allowedGitRemote(remote: string) {
+export function allowedGitRemote(remote: string) {
   if (
     !remote ||
     remote.length > 2000 ||

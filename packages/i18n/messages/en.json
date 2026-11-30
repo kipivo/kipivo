@@ -959,5 +959,18 @@
   "projectPathSave": "Save path rule",
   "projectPathRemove": "Remove path rule",
   "approvalOwnerRequired": "A workspace owner must approve this change.",
-  "approvalRejectAndBlock": "Reject and always block"
+  "approvalRejectAndBlock": "Reject and always block",
+  "billingTitle": "Workspace billing",
+  "billingPlanFree": "Free",
+  "billingPlanPro": "Pro",
+  "billingPlanTeam": "Team",
+  "billingCredits": "Available Credits: {amount}",
+  "billingBots": "Bots",
+  "billingRuns": "Concurrent runs",
+  "billingSandbox": "Sandbox minutes",
+  "billingUsage": "{label}: {used} / {total}",
+  "billingPack": "Buy {amount} in Credits for {cost}",
+  "billingPortal": "Manage billing",
+  "billingFailed": "Could not open Stripe. Try again.",
+  "billingRefundHold": "Refunds for Credits that were already spent reduce the available balance."
 }

@@ -1,3 +1,4 @@
+import { recordUpload, uploadEntitlement } from "../billing/storage";
 import { runnerArtifactKind, fileMetadata, id, maxFileBytes } from "@kipivo/protocol";
 import { ORPCError } from "@orpc/server";
 import { file } from "bun";
@@ -34,12 +35,22 @@ export function mountFiles(
     const workspaceId = parseId(c.req.param("workspaceId"));
     await requireWorkspaceAccess(db, uploaderId, workspaceId);
     const filename = uploadFilename(c.req.header("x-kipivo-filename"));
-    const metadata = await withUpload(c.req.raw, limit, async ({ path, ...upload }) => {
+    const entitlement = await uploadEntitlement(db, workspaceId, limit);
+    const metadata = await withUpload(c.req.raw, entitlement.limit, async ({ path, ...upload }) => {
       const fileId = Bun.randomUUIDv7();
       const row = { id: fileId, ...upload, filename, kind: "attachment" as const };
       try {
         await adapter.put(fileId, file(path));
-        await db.insert(files).values({ ...row, workspaceId, uploaderId, storageKey: fileId });
+        await db.transaction(async (tx) => {
+          await tx.insert(files).values({
+            ...row,
+            workspaceId,
+            uploaderId,
+            storageKey: fileId,
+            expiresAt: entitlement.expiresAt,
+          });
+          if (entitlement.metered) await recordUpload(tx, workspaceId, uploaderId, row.sizeBytes);
+        });
       } catch (error) {
         await adapter.delete(fileId).catch(() => {});
         throw error;

@@ -134,6 +134,10 @@ function useSessionState() {
       capabilities: {
         sidebarTopInset: titlebarHeight,
         account: session.account,
+        openExternal: async (url) => {
+          const { invoke } = await import("@tauri-apps/api/core");
+          await invoke("desktop_open_billing_url", { url });
+        },
         openBrowserSecurity: async (workspaceId) => {
           const { invoke } = await import("@tauri-apps/api/core");
           await invoke("desktop_open_browser_security", { workspaceId });

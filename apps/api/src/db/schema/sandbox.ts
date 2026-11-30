@@ -16,7 +16,7 @@ import { runners, workspaces } from "./inventory";
 
 export const sandboxScope = pgEnum("sandbox_scope", computerScope.enum);
 export const sandboxState = pgEnum("sandbox_state", computerState.enum);
-export const sandboxProvider = pgEnum("sandbox_provider", ["docker"]);
+export const sandboxProvider = pgEnum("sandbox_provider", ["docker", "fly"]);
 
 export const sandboxComputers = pgTable(
   "sandbox_computers",
@@ -55,4 +55,28 @@ export const sandboxComputers = pgTable(
       .on(table.lastActiveAt, table.id)
       .where(sql`${table.state} = 'running'`),
   ],
+);
+
+export const sandboxBillingLeases = pgTable(
+  "sandbox_billing_leases",
+  {
+    computerId: uuid("computer_id")
+      .primaryKey()
+      .references(() => sandboxComputers.id, { onDelete: "cascade" }),
+    reservationId: uuid("reservation_id").notNull(),
+    startsAt: timestamp("starts_at", { withTimezone: true }).notNull(),
+    expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+  },
+  (table) => [index("sandbox_billing_leases_expiry_idx").on(table.expiresAt)],
+);
+
+export const sandboxRemovals = pgTable(
+  "sandbox_removals",
+  {
+    id: uuid("id").primaryKey(),
+    runnerId: uuid("runner_id").notNull(),
+    provider: sandboxProvider("provider").notNull(),
+    retryAt: timestamp("retry_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [index("sandbox_removals_due_idx").on(table.provider, table.retryAt)],
 );

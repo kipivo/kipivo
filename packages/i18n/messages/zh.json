@@ -959,5 +959,18 @@
   "projectPathSave": "保存路径规则",
   "projectPathRemove": "移除路径规则",
   "approvalOwnerRequired": "此变更需要工作区所有者批准。",
-  "approvalRejectAndBlock": "拒绝并始终拦截"
+  "approvalRejectAndBlock": "拒绝并始终拦截",
+  "billingTitle": "工作区计费",
+  "billingPlanFree": "免费版",
+  "billingPlanPro": "专业版",
+  "billingPlanTeam": "团队版",
+  "billingCredits": "可用额度：{amount}",
+  "billingBots": "Bot 数",
+  "billingRuns": "并发运行数",
+  "billingSandbox": "Sandbox 分钟数",
+  "billingUsage": "{label}：{used} / {total}",
+  "billingPack": "支付 {cost} 购买 {amount} 额度",
+  "billingPortal": "管理账单",
+  "billingFailed": "无法打开 Stripe，请重试。",
+  "billingRefundHold": "已使用额度的退款会抵减当前可用余额。"
 }

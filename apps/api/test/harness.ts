@@ -71,6 +71,7 @@ export async function harness(
     email?: AuthOptions["email"];
     turnstile?: AuthOptions["turnstile"];
     metricsToken?: string;
+    billing?: Parameters<typeof createControlPlane>[0]["billing"];
     maxSessions?: number;
     rateLimits?: Parameters<typeof createControlPlane>[0]["rateLimits"];
     skillTransport?: Parameters<typeof createControlPlane>[0]["skillTransport"];
@@ -101,6 +102,7 @@ export async function harness(
       db,
       redisUrl,
       metricsToken: options.metricsToken,
+      billing: options.billing,
       sweepMs,
       rateLimits: options.rateLimits,
       storage: options.storage,

@@ -1,3 +1,4 @@
+import { checkEntitlement } from "../billing/entitlements";
 import { spendingSettings, type accountSettings } from "../settings/account";
 import type { integrationActions } from "../integrations/actions";
 import { isTerminal, runStatus, type RpcInput } from "@kipivo/protocol";
@@ -139,6 +140,7 @@ export async function createBot(
       ? (await spendingSettings(db, userId, input.workspaceId)).effective.defaultApprovalMode
       : null;
   const bot = await db.transaction(async (tx) => {
+    await checkEntitlement(tx, input.workspaceId, "bot");
     const [created] = await tx
       .insert(bots)
       .values(
