@@ -138,7 +138,20 @@ export async function harness(
   const cleanup = async () => {
     await close();
     try {
-      await root.unsafe(`drop database "${name}" with (force)`);
+      for (let attempt = 0; attempt < 10; attempt++) {
+        try {
+          await root.unsafe(
+            attempt < 3
+              ? `drop database if exists "${name}"`
+              : `drop database if exists "${name}" with (force)`,
+          );
+          break;
+        } catch (error) {
+          const errno = (error as { errno?: string } | null)?.errno;
+          if ((errno !== "55006" && errno !== "42501") || attempt === 9) throw error;
+          await Bun.sleep(50 * (attempt + 1));
+        }
+      }
     } finally {
       await root.close();
     }
