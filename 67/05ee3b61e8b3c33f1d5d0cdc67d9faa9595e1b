@@ -1,0 +1,286 @@
+apps/mobile/src/console.test.js
+  s_ea4b29d87c91de::t_a47b2009d29b27 1-61
+  s_ea4b29d87c91de::t_3f62edd9271ee1 1-61
+apps/mobile/src/onboarding.tsx
+  s_ea4b29d87c91de::t_a47b2009d29b27 1-89
+  s_ea4b29d87c91de::t_998519262d6cc7 1-2,4-44,50-58,68-77,87-89
+  s_ea4b29d87c91de::t_3f62edd9271ee1 3,45-49,59-67,78-86
+apps/mobile/src/preferences-model.ts
+  s_ea4b29d87c91de::t_a47b2009d29b27 1-48
+  s_ea4b29d87c91de::t_998519262d6cc7 1-48
+apps/mobile/src/devices.ts
+  s_ea4b29d87c91de::t_a47b2009d29b27 1-31
+  s_ea4b29d87c91de::t_81f57676a00b4d 1-31
+packages/blocks/src/bots/bot-run.tsx
+  s_ea4b29d87c91de::t_a47b2009d29b27 48
+  s_ea4b29d87c91de::t_a12299b823c9bb 48
+packages/blocks/src/bots/bots.tsx
+  s_ea4b29d87c91de::t_a47b2009d29b27 21-23,29,39
+  s_ea4b29d87c91de::t_3f62edd9271ee1 21-23
+  s_ea4b29d87c91de::t_a12299b823c9bb 29,39
+apps/api/src/rpc/bots.ts
+  s_ea4b29d87c91de::t_a47b2009d29b27 28-34,83-84
+  s_ea4b29d87c91de::t_b8844f55bb9001 85
+  s_ea4b29d87c91de::t_eeda282975af17 28-34,83-84
+  s_ea4b29d87c91de::t_73173169e4de50 85
+packages/blocks/src/console/appearance.tsx
+  s_ea4b29d87c91de::t_a47b2009d29b27 22,46,49,60
+  s_ea4b29d87c91de::t_dc04c9e9892221 22,46,49,60
+packages/client/src/react.ts
+  s_ea4b29d87c91de::t_a47b2009d29b27 32-33,80-81
+  s_ea4b29d87c91de::t_eeda282975af17 32-33
+  s_ea4b29d87c91de::t_044a99ca77fdf3 80-81
+apps/desktop/src/routes/(console)/console/workspaces/$workspaceId/route.tsx
+  s_ea4b29d87c91de::t_a47b2009d29b27 1,14
+  s_ea4b29d87c91de::t_3e24f0a2bd82f0 14
+apps/mobile/src/app/settings/memory.tsx
+  s_ea4b29d87c91de::t_a47b2009d29b27 1
+  s_ea4b29d87c91de::t_e24775003689a7 1
+packages/protocol/src/rpc.ts
+  s_ea4b29d87c91de::t_a47b2009d29b27 215-232
+  s_ea4b29d87c91de::t_3f62edd9271ee1 218-230
+  s_ea4b29d87c91de::t_eeda282975af17 215-217,231-232
+apps/mobile/src/app/skills.tsx
+  s_ea4b29d87c91de::t_a47b2009d29b27 1
+  s_ea4b29d87c91de::t_f4e6c1aeac825a 1
+packages/client/src/queries.ts
+  s_ea4b29d87c91de::t_a47b2009d29b27 25,88-91
+  s_ea4b29d87c91de::t_6da5e7972b3353 92
+  s_ea4b29d87c91de::t_eeda282975af17 25,88-91
+  s_ea4b29d87c91de::t_2e561a8ee2407c 92
+apps/mobile/src/app/dispatch.tsx
+  s_ea4b29d87c91de::t_a47b2009d29b27 1,10-22,30-37,42-61
+  s_ea4b29d87c91de::t_1c7fe062498c20 62-64
+  s_ea4b29d87c91de::t_3f62edd9271ee1 10-22,31-37,53-59
+  s_ea4b29d87c91de::t_25245fbd567c0b 1,30,42-52,60-61
+  s_ea4b29d87c91de::t_3ecc874a95b076 62-64
+apps/mobile/src/app/index.tsx
+  s_ea4b29d87c91de::t_a47b2009d29b27 1,3-4
+  s_ea4b29d87c91de::t_afd896339655c3 1,3-4
+apps/mobile/src/tabs/page.tsx
+  s_ea4b29d87c91de::t_a47b2009d29b27 1-71
+  s_ea4b29d87c91de::t_a2849de8c908cc 6,10-12,48
+  s_ea4b29d87c91de::t_3f62edd9271ee1 33-36,44-46,54-62
+  s_ea4b29d87c91de::t_afd896339655c3 1-5,7-9,13-32,37-43,47,49-53,63-65
+  s_ea4b29d87c91de::t_bc856b504f7d78 66-71
+apps/desktop/src/session.tsx
+  s_ea4b29d87c91de::t_a47b2009d29b27 3,17-18,127-128,165-166,168-173
+  s_ea4b29d87c91de::t_467c3be41e1541 17-18,127-128,165-166,168
+  s_ea4b29d87c91de::t_3f62edd9271ee1 169-173
+packages/blocks/src/console.tsx
+  s_ea4b29d87c91de::t_a47b2009d29b27 7
+apps/mobile/src/app/(tabs)/tasks.tsx
+  s_ea4b29d87c91de::t_a47b2009d29b27 1
+  s_ea4b29d87c91de::t_afd896339655c3 1
+apps/mobile/src/bots/approval-card.tsx
+  s_ea4b29d87c91de::t_a47b2009d29b27 11,73-75,93-98,104-107
+  s_ea4b29d87c91de::t_3f62edd9271ee1 73-75,93-98,104-107
+  s_ea4b29d87c91de::t_197efe343ea9cb 11
+packages/client/src/project-reviews.ts
+  s_ea4b29d87c91de::t_a47b2009d29b27 1-30
+  s_ea4b29d87c91de::t_c9e8ab23aa1a3e 1-30
+apps/mobile/src/grouped-ui.tsx
+  s_ea4b29d87c91de::t_a47b2009d29b27 1-148
+  s_ea4b29d87c91de::t_81f57676a00b4d 1-18,22-55,62-73,77-106,118-125,135-139,148
+  s_ea4b29d87c91de::t_3f62edd9271ee1 19-21,56-61,74-76,107-117,126-134,140-147
+apps/web/src/auth.tsx
+  s_ea4b29d87c91de::t_a47b2009d29b27 1,5-8,39-40,44-56,71-73
+  s_ea4b29d87c91de::t_467c3be41e1541 5-8,39-40,44-56,71-73
+apps/mobile/src/app/(tabs)/discover.tsx
+  s_ea4b29d87c91de::t_a47b2009d29b27 1
+  s_ea4b29d87c91de::t_f4e6c1aeac825a 1
+apps/web/src/signed-in-console.tsx
+  s_ea4b29d87c91de::t_a47b2009d29b27 1-3,5,12-13,15-16,18
+apps/api/src/routines/routines.ts
+  s_ea4b29d87c91de::t_a47b2009d29b27 3-4,7,58-92
+  s_ea4b29d87c91de::t_00d25998fc964a 93-94
+  s_ea4b29d87c91de::t_eeda282975af17 3-4,7,58-92
+  s_ea4b29d87c91de::t_b4932f2f68cff0 93-94
+apps/mobile/src/session.tsx
+  s_ea4b29d87c91de::t_a47b2009d29b27 17,28,51,75,110-114
+  s_ea4b29d87c91de::t_25245fbd567c0b 17,28,51,75
+  s_ea4b29d87c91de::t_3f62edd9271ee1 110-114
+apps/mobile/src/settings-usage.tsx
+  s_ea4b29d87c91de::t_a47b2009d29b27 13-29,39,54-121
+  s_ea4b29d87c91de::t_197efe343ea9cb 13-22,39
+  s_ea4b29d87c91de::t_3f62edd9271ee1 23-29,54-121
+apps/web/src/routes/(console)/console/workspaces/$workspaceId/route.tsx
+  s_ea4b29d87c91de::t_a47b2009d29b27 15
+  s_ea4b29d87c91de::t_3e24f0a2bd82f0 15
+apps/mobile/src/tabs/routines.tsx
+  s_ea4b29d87c91de::t_a47b2009d29b27 1-137
+  s_ea4b29d87c91de::t_3f62edd9271ee1 13-21,37-40,53-54,61-102,105-134
+  s_ea4b29d87c91de::t_afd896339655c3 1-12,22-36,41-52,55-60,103-104,135-137
+packages/blocks/src/workspace-command.tsx
+  s_ea4b29d87c91de::t_a47b2009d29b27 1,14,20,41-45,49,58-61,113-119,136
+  s_ea4b29d87c91de::t_3f62edd9271ee1 41-45
+  s_ea4b29d87c91de::t_dc04c9e9892221 14,20,49,58-61
+  s_ea4b29d87c91de::t_5da6a26cc45757 1,113-114,116-119,136
+apps/mobile/package.json
+  s_ea4b29d87c91de::t_a47b2009d29b27 15,28
+apps/mobile/src/notifications.ts
+  s_ea4b29d87c91de::t_a47b2009d29b27 23-26,54-63
+  s_ea4b29d87c91de::t_aa402341af221f 64
+  s_ea4b29d87c91de::t_197efe343ea9cb 23-24,26,54-63
+  s_ea4b29d87c91de::t_3f62edd9271ee1 25
+  s_ea4b29d87c91de::t_ea99a6b127ed03 64
+DESIGN.md
+  s_ea4b29d87c91de::t_a47b2009d29b27 17-19,36,44-46
+  s_ea4b29d87c91de::t_1bb05ebcd68832 17-19,36,44-46
+packages/blocks/src/console/sidebar.tsx
+  s_ea4b29d87c91de::t_065f1636842080 189
+  s_ea4b29d87c91de::t_a47b2009d29b27 1-188,190-270
+  s_ea4b29d87c91de::t_fd373c7ce8b8d2 53-54,60,74
+  s_ea4b29d87c91de::t_a12299b823c9bb 112
+  s_ea4b29d87c91de::t_810307e630d6c0 3-5,7,9-15,17-28,33-39,41-50,52,65,75-108,113,117,119-121,123,125,132-136,138,140,142-143,147-179,184,194-199,201-205,207-211,217-218,231,237-245,254-257,261-270
+  s_ea4b29d87c91de::t_3f62edd9271ee1 29-32,69-71,109-110,114,126-128,130-131,144-145,180,182-183,185-188,190-193,212-216,219-230,232-236,246-253,258-260
+  s_ea4b29d87c91de::t_3e24f0a2bd82f0 2,55-59,61-64,66-68,72-73
+apps/mobile/src/bots/settings/memory.tsx
+  s_ea4b29d87c91de::t_a47b2009d29b27 39,45-46,48,67,81
+  s_ea4b29d87c91de::t_197efe343ea9cb 39,45-46,48,67,81
+apps/mobile/src/tabs/me.tsx
+  s_ea4b29d87c91de::t_a47b2009d29b27 1-273
+  s_ea4b29d87c91de::t_f4e6c1aeac825a 1-2,4-35,41-50,55-59,71-74,78-89,93-94,101-103,121-123,144,210-213,219-222,258-263,271-273
+  s_ea4b29d87c91de::t_3f62edd9271ee1 36-40,51-54,61-70,75-77,90-92,95-100,104-111,113-120,124-143,145-209,214-218,223-257,264-270
+apps/mobile/src/app/connectors.tsx
+  s_ea4b29d87c91de::t_a47b2009d29b27 1
+  s_ea4b29d87c91de::t_f4e6c1aeac825a 1
+apps/mobile/src/app/settings/runners.tsx
+  s_ea4b29d87c91de::t_a47b2009d29b27 1
+  s_ea4b29d87c91de::t_0668c9d1a13eba 1
+apps/mobile/src/auth.ts
+  s_ea4b29d87c91de::t_a47b2009d29b27 31-40
+  s_ea4b29d87c91de::t_3f62edd9271ee1 31-39
+  s_ea4b29d87c91de::t_25245fbd567c0b 40
+apps/mobile/src/app/settings/account.tsx
+  s_ea4b29d87c91de::t_a47b2009d29b27 1
+  s_ea4b29d87c91de::t_f5e498b1cb9c47 1
+apps/mobile/src/app/(tabs)/routines.tsx
+  s_ea4b29d87c91de::t_a47b2009d29b27 1
+  s_ea4b29d87c91de::t_afd896339655c3 1
+apps/desktop/src/routes/(console)/console/route.tsx
+  s_ea4b29d87c91de::t_a47b2009d29b27 1-2,7,19,22,26,28
+apps/mobile/src/bots/settings/skills.tsx
+  s_ea4b29d87c91de::t_a47b2009d29b27 18-21,25,33-35,84-104
+  s_ea4b29d87c91de::t_b417846013dfe8 105
+  s_ea4b29d87c91de::t_197efe343ea9cb 25,33-35,84-104
+  s_ea4b29d87c91de::t_3f62edd9271ee1 18-21
+  s_ea4b29d87c91de::t_4e9fa576b60a2a 105
+packages/blocks/src/console/layout.tsx
+  s_ea4b29d87c91de::t_537f494b3773a0 38-41,201
+  s_ea4b29d87c91de::t_a47b2009d29b27 2,6,16-17,19,21-27,32-37,42-139,141-200,202-207,210-239
+  s_ea4b29d87c91de::t_3f62edd9271ee1 22-27,42-43,47-49,55-58,132-134,150-152,210,212,219-226,236-238
+  s_ea4b29d87c91de::t_a12299b823c9bb 19
+  s_ea4b29d87c91de::t_3e24f0a2bd82f0 2,6,16-17,32-37,44-46,50-54,60-107,109,112-131,135-139,141-142,144-149,153-156,158-179,181-200,202-207,213-218,227-235,239
+apps/api/test/routines.test.ts
+  s_ea4b29d87c91de::t_a47b2009d29b27 12,95-172
+  s_ea4b29d87c91de::t_7e4c961a2c0f20 173-177
+  s_ea4b29d87c91de::t_4987a575d2552b 12,95-102,109-152,160-161,167-169
+  s_ea4b29d87c91de::t_3f62edd9271ee1 103-108,153-159,162-166,170-172
+  s_ea4b29d87c91de::t_1fd48ed3e2f8e9 173-177
+apps/mobile/src/preferences.tsx
+  s_ea4b29d87c91de::t_a47b2009d29b27 1-72
+  s_ea4b29d87c91de::t_3f62edd9271ee1 32-42,65-69
+  s_ea4b29d87c91de::t_998519262d6cc7 1-31,43-64,70-72
+packages/blocks/src/index.ts
+  s_ea4b29d87c91de::t_a47b2009d29b27 9
+apps/mobile/src/ui.tsx
+  s_ea4b29d87c91de::t_a47b2009d29b27 255-256
+  s_ea4b29d87c91de::t_81f57676a00b4d 255-256
+packages/i18n/src/copy.ts
+  s_ea4b29d87c91de::t_a47b2009d29b27 5-54
+  s_ea4b29d87c91de::t_3f62edd9271ee1 17
+  s_ea4b29d87c91de::t_a12299b823c9bb 14-16,18-54
+apps/mobile/src/app/(tabs)/me.tsx
+  s_ea4b29d87c91de::t_a47b2009d29b27 1
+  s_ea4b29d87c91de::t_f4e6c1aeac825a 1
+packages/blocks/src/host.tsx
+  s_ea4b29d87c91de::t_a47b2009d29b27 4-5
+  s_ea4b29d87c91de::t_dc04c9e9892221 4-5
+apps/mobile/src/mobile-settings.tsx
+  s_ea4b29d87c91de::t_a47b2009d29b27 1-202
+  s_ea4b29d87c91de::t_3f62edd9271ee1 1-202
+apps/mobile/src/tabs/discover.tsx
+  s_ea4b29d87c91de::t_a47b2009d29b27 1-57
+  s_ea4b29d87c91de::t_f4e6c1aeac825a 1-14,30-31,54-57
+  s_ea4b29d87c91de::t_3f62edd9271ee1 15-29,32-53
+apps/mobile/src/theme.ts
+  s_ea4b29d87c91de::t_a47b2009d29b27 1-3,6-8,11-22
+  s_ea4b29d87c91de::t_998519262d6cc7 1-3,6-8,11-22
+apps/mobile/src/tabs/tasks.tsx
+  s_ea4b29d87c91de::t_a47b2009d29b27 1-256
+  s_ea4b29d87c91de::t_afd896339655c3 2-11,24-29,35-38,47-58,60-68,76-79,81-86,90-93,100-102,104,113-114,119,123-125,128,136-139,147-156,163-167,169-170,180-184,193-197,215-219,222-223,230,238-246,255-256
+  s_ea4b29d87c91de::t_3f62edd9271ee1 12-22,30-34,39-46,69-75,87-89,94-99,106-112,120-122,126-127,129-135,140-146,157-162,171-179,185-192,198-214,225-229,231-237,247-254
+  s_ea4b29d87c91de::t_a2849de8c908cc 23,220-221
+  s_ea4b29d87c91de::t_cd188e90c4611c 1
+  s_ea4b29d87c91de::t_a138e8fa76eb37 59
+  s_ea4b29d87c91de::t_b553b0c599a446 80
+  s_ea4b29d87c91de::t_d58faa679dc044 103
+  s_ea4b29d87c91de::t_e97ca357dd6f69 105
+  s_ea4b29d87c91de::t_9ac4dc0b536460 115-118
+  s_ea4b29d87c91de::t_522b0f57ab7526 168
+  s_ea4b29d87c91de::t_4799a7f43def91 224
+apps/mobile/src/workspace-assets.tsx
+  s_ea4b29d87c91de::t_a47b2009d29b27 1-82
+  s_ea4b29d87c91de::t_3f62edd9271ee1 34-55,58-78
+  s_ea4b29d87c91de::t_f4e6c1aeac825a 1-33,56-57,79-82
+packages/blocks/src/console/sidebar-icon.tsx
+  s_ea4b29d87c91de::t_a47b2009d29b27 1-33
+  s_ea4b29d87c91de::t_810307e630d6c0 1-33
+tests/e2e/golden.spec.ts
+  s_ea4b29d87c91de::t_a47b2009d29b27 132-182
+  s_ea4b29d87c91de::t_1bb05ebcd68832 135-142,147-153,159-182
+  s_ea4b29d87c91de::t_fd373c7ce8b8d2 154-158
+  s_ea4b29d87c91de::t_3f62edd9271ee1 132-134,143-146
+apps/mobile/src/app/settings/approvals.tsx
+  s_ea4b29d87c91de::t_a47b2009d29b27 1
+  s_ea4b29d87c91de::t_91c48adc0ef578 1
+apps/mobile/src/device-picker.tsx
+  s_ea4b29d87c91de::t_a47b2009d29b27 1-200
+  s_ea4b29d87c91de::t_3f62edd9271ee1 9-19,36-38,49-54,62-65,68-70,73-85,121-126,129-134,139-150,153-162,165-177,184-195
+  s_ea4b29d87c91de::t_81f57676a00b4d 1-8,20-35,39-48,55-61,66-67,71-72,86-120,127-128,135-138,151-152,163-164,178-183,196-200
+packages/i18n/messages/en.json
+  s_ea4b29d87c91de::t_a47b2009d29b27 590-638
+  s_ea4b29d87c91de::t_a12299b823c9bb 590,600-638
+apps/mobile/src/app/_layout.tsx
+  s_ea4b29d87c91de::t_a47b2009d29b27 6,8,10-11,21,37,44,71,75,80,84-87,97-142
+  s_ea4b29d87c91de::t_3f62edd9271ee1 21,37,100-140
+  s_ea4b29d87c91de::t_25245fbd567c0b 6,8,10-11,44,71,75,80,84-87,97-99,141-142
+packages/blocks/src/console/context.tsx
+  s_ea4b29d87c91de::t_a47b2009d29b27 5-12,23-32,51,56,67
+  s_ea4b29d87c91de::t_3f62edd9271ee1 5-12
+  s_ea4b29d87c91de::t_dc04c9e9892221 23-32,51,56,67
+apps/mobile/src/bots/settings/scoped-memory.ts
+  s_ea4b29d87c91de::t_a47b2009d29b27 6
+  s_ea4b29d87c91de::t_197efe343ea9cb 6
+apps/desktop/src-tauri/src/auth.rs
+  s_ea4b29d87c91de::t_a47b2009d29b27 36-47,94,103-106,108,110-113,122
+  s_ea4b29d87c91de::t_467c3be41e1541 36-47,94,103-106,108,110-113,122
+apps/mobile/src/app/(tabs)/_layout.tsx
+  s_ea4b29d87c91de::t_a47b2009d29b27 1-39
+  s_ea4b29d87c91de::t_afd896339655c3 1-39
+packages/i18n/messages/zh.json
+  s_ea4b29d87c91de::t_a47b2009d29b27 590-638
+  s_ea4b29d87c91de::t_a12299b823c9bb 590,600-638
+apps/mobile/src/app/settings/usage.tsx
+  s_ea4b29d87c91de::t_a47b2009d29b27 1
+  s_ea4b29d87c91de::t_5e77cceecf0290 1
+bun.lock
+  s_ea4b29d87c91de::t_a11120918021c2 75,88,642-643
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.6.24",
+  "base_commit_sha": "6705ee3b61e8b3c33f1d5d0cdc67d9faa9595e1b",
+  "prompts": {},
+  "sessions": {
+    "s_ea4b29d87c91de": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a22a69-d8e6-7601-b341-432cd034287e",
+        "model": "gpt-6.2-sol"
+      },
+      "human_author": "heixing <heixing@xiaohongshu.com>"
+    }
+  }
+}
