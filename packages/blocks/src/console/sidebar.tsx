@@ -1,19 +1,21 @@
 import { consoleOnline, consolePending, workspacesTitle } from "@kipivo/i18n/messages";
-import { Select } from "@kipivo/ui";
-import { useState, type MouseEvent, type ReactNode } from "react";
+import type { MouseEvent, ReactNode } from "react";
 import { useMessages } from "../shared";
 import { consolePaths } from "../console-paths";
 import { AccountMenu } from "./account-menu";
 import { useConsole } from "./context";
-import { BrandMark, SidebarIcon } from "./sidebar-icon";
-import { CreateWorkspace } from "./workspace-create";
 import { Inbox } from "./inbox";
+import { BrandMark, SidebarIcon } from "./sidebar-icon";
+import { WorkspaceSwitcher } from "./workspace-switcher";
 
-type SidebarProps = {
+export type SidebarData = {
   workspaceId?: string;
   workspaces: readonly { id: string; name: string }[];
   pending: number;
   online: number;
+};
+
+type SidebarProps = SidebarData & {
   compact?: boolean;
   command?: ReactNode;
   control: ReactNode;
@@ -48,14 +50,9 @@ export function WorkspaceSidebar({
   close,
 }: SidebarProps) {
   const {
-    navigation: { Link, navigate },
+    navigation: { Link },
   } = useConsole();
   const { locale, t } = useMessages();
-  const [switchError, setSwitchError] = useState(false);
-  const currentName =
-    (workspaceId ? workspaces.find(({ id }) => id === workspaceId)?.name : undefined) ??
-    t("console.workspace");
-  const workspaceInitial = Array.from(currentName)[0]?.toUpperCase() ?? "W";
 
   const hub: Destination[] = [
     {
@@ -107,7 +104,6 @@ export function WorkspaceSidebar({
         href: consolePaths.settings(workspaceId),
       }
     : undefined;
-  const showWorkspaceSelect = workspaceId ? workspaces.length > 1 : workspaces.length > 0;
   const onNavigate = (event: MouseEvent<HTMLAnchorElement>) => {
     if (!(event.metaKey || event.ctrlKey || event.shiftKey || event.altKey)) close?.();
   };
@@ -166,56 +162,12 @@ export function WorkspaceSidebar({
           {control}
         </div>
 
-        <div className={compact ? "grid place-items-center gap-1.5" : "flex items-center gap-1.5"}>
-          {showWorkspaceSelect ? (
-            <div className={compact ? "w-9" : "min-w-0 flex-1"}>
-              <Select
-                aria-label={t("console.workspace")}
-                title={currentName}
-                placeholder={t("console.workspace")}
-                size="sm"
-                className={
-                  compact
-                    ? "max-w-9 gap-0 bg-panel px-1.5 shadow-xs"
-                    : "bg-panel font-medium shadow-xs"
-                }
-                value={workspaceId ?? null}
-                items={workspaces.map(({ id, name }) => ({ value: id, label: name }))}
-                onValueChange={(id) => {
-                  setSwitchError(false);
-                  void navigate(consolePaths.workspace(id)).then(
-                    () => close?.(),
-                    () => setSwitchError(true),
-                  );
-                }}
-              />
-            </div>
-          ) : (
-            <div
-              title={currentName}
-              className={`flex h-8 min-w-0 items-center gap-2 rounded-control border border-line bg-panel text-xs font-medium text-ink shadow-xs ${compact ? "w-9 justify-center px-0" : "flex-1 px-2"}`}
-            >
-              <span
-                aria-hidden
-                className="grid size-4.5 shrink-0 place-items-center rounded-[5px] bg-raised text-[10px] font-semibold text-muted-foreground"
-              >
-                {workspaceInitial}
-              </span>
-              {compact ? (
-                <span className="sr-only">{currentName}</span>
-              ) : (
-                <span className="truncate">{currentName}</span>
-              )}
-            </div>
-          )}
-          <CreateWorkspace compact={compact} iconOnly close={close} />
-        </div>
-
-        {switchError && (
-          <p role="alert" className="text-xs text-danger">
-            {t("palette.navigationFailed")}
-          </p>
-        )}
+        <WorkspaceSwitcher
+          workspaceId={workspaceId}
+          workspaces={workspaces}
+          compact={compact}
+          close={close}
+        />
 
         {workspaceId && (
           <div

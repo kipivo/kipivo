@@ -1,0 +1,223 @@
+import { actionErrorMessage } from "@kipivo/i18n/errors";
+import type { RpcInput, RpcOutput } from "@kipivo/protocol";
+import { Button, Textarea } from "@kipivo/ui";
+import { useQuery } from "@tanstack/react-query";
+import { useId, useState } from "react";
+import { useConsole } from "../console";
+import { useMessages } from "../shared";
+import { AnswerApproval } from "./approval-interaction";
+
+type Approval = RpcOutput["approvals"]["get"];
+export type ApprovalDecision = Omit<RpcInput["approvals"]["decide"], "approvalId">;
+type ConfirmKind = "reject" | "block" | "approve" | "allow" | "keep_branch";
+
+export function ApprovalActions({
+  approval,
+  hideReject,
+  busy,
+  error,
+  onResetError,
+  onSubmit,
+}: {
+  approval: Approval;
+  hideReject?: boolean;
+  busy: boolean;
+  error: unknown;
+  onResetError: () => void;
+  onSubmit: (input: ApprovalDecision) => void;
+}) {
+  const { locale, t } = useMessages();
+  const [confirming, setConfirming] = useState<ConfirmKind>();
+  const [issueConfirmed, setIssueConfirmed] = useState(false);
+  const [feedback, setFeedback] = useState("");
+  const feedbackId = useId();
+  const { headSha, requiresTruncationConfirmation } = approval.payload;
+  const merge = approval.kind === "merge_diff";
+  const answer = approval.kind === "agent_question" || approval.kind === "plan_review";
+
+  return (
+    <div className="mt-3 border-t border-line pt-3">
+      {answer ? (
+        <AnswerApproval approval={approval} submit={onSubmit} busy={busy} />
+      ) : confirming ? (
+        <form
+          className="grid gap-3"
+          onSubmit={(event) => {
+            event.preventDefault();
+            onSubmit(
+              confirming === "reject" || confirming === "block"
+                ? {
+                    decision: "reject",
+                    ...(confirming === "block" && { addBlock: true }),
+                    ...(feedback.trim() &&
+                      (merge
+                        ? { feedback: feedback.trim() }
+                        : approval.payload.acceptsNote
+                          ? { note: feedback.trim() }
+                          : {})),
+                  }
+                : {
+                    decision: "approve",
+                    ...(confirming === "allow" && { addAllow: true }),
+                    ...(confirming === "keep_branch" && {
+                      deliveryMode: "keep_branch" as const,
+                    }),
+                    ...(requiresTruncationConfirmation && { confirmTruncated: true }),
+                    ...(confirming !== "keep_branch" &&
+                      issueConfirmed && { confirmIssueTransition: true }),
+                  },
+            );
+          }}
+        >
+          {approval.payload.issueTransition &&
+            (confirming === "approve" || confirming === "allow") && (
+              <label className="flex items-start gap-2 text-sm">
+                <input
+                  type="checkbox"
+                  checked={issueConfirmed}
+                  onChange={(event) => setIssueConfirmed(event.target.checked)}
+                />
+                <span>
+                  {t("issues.confirmTransition")}{" "}
+                  <code>{approval.payload.issueTransition.target}</code>
+                </span>
+              </label>
+            )}
+          {confirming === "reject" || confirming === "block" ? (
+            (merge || approval.payload.acceptsNote) && (
+              <div className="grid gap-1">
+                <label htmlFor={feedbackId} className="text-sm font-medium">
+                  {t(merge ? "approval.feedback" : "approval.note")}
+                </label>
+                <Textarea
+                  id={feedbackId}
+                  maxLength={merge ? 32_000 : 4096}
+                  value={feedback}
+                  onChange={(event) => setFeedback(event.target.value)}
+                />
+              </div>
+            )
+          ) : (
+            <div className="grid gap-1 text-sm">
+              {confirming === "allow" && <p>{t("approval.allowHint")}</p>}
+              {requiresTruncationConfirmation && (
+                <p className="text-warning">{t("review.truncatedBody")}</p>
+              )}
+            </div>
+          )}
+          <div className="flex flex-wrap gap-2">
+            <Button size="sm" type="submit" variant="primary" disabled={busy}>
+              {confirming === "block"
+                ? t("approval.rejectAndBlock")
+                : confirming === "reject"
+                  ? t("approval.confirmReject")
+                  : confirming === "allow"
+                    ? t("approval.confirmAllow")
+                    : confirming === "keep_branch"
+                      ? t("review.keepBranch")
+                      : t("approval.confirmApprove")}
+            </Button>
+            <Button
+              size="sm"
+              disabled={busy}
+              onClick={() => {
+                onResetError();
+                setConfirming(undefined);
+              }}
+            >
+              {t("approval.cancel")}
+            </Button>
+          </div>
+        </form>
+      ) : (
+        <div className="flex flex-wrap gap-2">
+          <Button
+            size="sm"
+            variant="primary"
+            disabled={busy}
+            onClick={() => {
+              if (requiresTruncationConfirmation || approval.payload.issueTransition) {
+                setIssueConfirmed(false);
+                setConfirming("approve");
+              } else onSubmit({ decision: "approve" });
+            }}
+          >
+            {t("approval.approve")}
+          </Button>
+          {merge && headSha && (
+            <Button
+              size="sm"
+              disabled={busy}
+              onClick={() => {
+                if (requiresTruncationConfirmation) setConfirming("keep_branch");
+                else onSubmit({ decision: "approve", deliveryMode: "keep_branch" });
+              }}
+            >
+              {t("review.keepBranch")}
+            </Button>
+          )}
+          {!hideReject && (
+            <Button
+              size="sm"
+              disabled={busy}
+              onClick={() => {
+                onResetError();
+                setConfirming("reject");
+              }}
+            >
+              {t("approval.reject")}
+            </Button>
+          )}
+          {!hideReject && (
+            <Button
+              size="sm"
+              variant="ghost"
+              disabled={busy}
+              onClick={() => {
+                onResetError();
+                setConfirming("block");
+              }}
+            >
+              {t("approval.rejectAndBlock")}
+            </Button>
+          )}
+          <Button
+            size="sm"
+            variant="ghost"
+            disabled={busy}
+            onClick={() => {
+              onResetError();
+              setConfirming("allow");
+            }}
+          >
+            {t("approval.allow")}
+          </Button>
+        </div>
+      )}
+      {error ? (
+        <p className="mt-2 text-sm text-danger" role="alert">
+          {actionErrorMessage(error, locale)}
+        </p>
+      ) : null}
+    </div>
+  );
+}
+
+export function TerminalSource({ approval }: { approval: Approval }) {
+  const { client } = useConsole();
+  const { t } = useMessages();
+  const runners = useQuery(client.queries.runners(approval.workspaceId));
+  const runner = runners.data?.find(({ id }) => id === approval.terminalRunnerId);
+  return (
+    <p className="text-xs text-muted-foreground">
+      {[
+        t("approval.terminalSource"),
+        approval.terminalMeta?.agent,
+        runner?.name,
+        approval.terminalMeta?.projectName,
+      ]
+        .filter(Boolean)
+        .join(" · ")}
+    </p>
+  );
+}

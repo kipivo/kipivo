@@ -1,30 +1,16 @@
-import { SnippetChoices } from "../console/snippets";
-import { FocusedMemory, focusId } from "../console/search-focus";
-import { BotMarkdown } from "./markdown";
-import { AttachmentList, FilePicker, useFileSelection } from "../attachments";
 import { keys } from "@kipivo/client/react";
-import { describeCheckpointRestore } from "@kipivo/i18n";
-import { actionErrorMessage, botLimitMessage } from "@kipivo/i18n/errors";
-import {
-  availableExecutorProfiles,
-  availableRunFlows,
-  executorName,
-  modelName,
-  type RpcInput,
-  type RpcOutput,
-} from "@kipivo/protocol";
-import { Button, Notice, Textarea, useToast } from "@kipivo/ui";
+import { actionErrorMessage } from "@kipivo/i18n/errors";
+import type { RpcOutput } from "@kipivo/protocol";
+import { Button, Notice, useToast } from "@kipivo/ui";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { ApprovalCard } from "./bot-approval-card";
-import { RunCard, RunInspector, inspectorLayout, type RunSelection } from "./bot-run";
-import { AccountProfileSelect } from "../account-profile";
-import { RunFlowSelect, useRunFlowPreference } from "../run-flow";
-import { TurnRuntimeFields } from "./turn-runtime-fields";
-import { SubagentResult } from "./subagent-result";
-import { BotSettings } from "./bot-settings";
-import { useMessages } from "../shared";
 import { useConsole } from "../console";
+import { FocusedMemory, focusId } from "../console/search-focus";
+import { useMessages } from "../shared";
+import { BotComposer } from "./bot-composer";
+import { BotMessageList } from "./bot-message-list";
+import { RunInspector, inspectorLayout, type RunSelection } from "./bot-run";
+import { BotSettings } from "./bot-settings";
 
 type Bot = RpcOutput["bots"]["get"];
 type Message = RpcOutput["messages"]["list"][number];
@@ -56,43 +42,12 @@ export function BotConversation({ bot, focus }: { bot: Bot; focus?: string }) {
   const activity = useQuery(client.queries.botActivity(bot.workspaceId));
   const [history, setHistory] = useState<Message[]>([]);
   const [noEarlier, setNoEarlier] = useState(false);
-  const [draft, setDraft] = useState("");
-  const [profile, setProfile] = useState("");
-  const [executor, setExecutor] = useState("");
-  const [model, setModel] = useState("");
-  const [dispatch, setDispatch] = useState(Boolean(bot.defaultProjectId));
   const [run, setRun] = useState<RunSelection>();
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [atEnd, setAtEnd] = useState(true);
   const pinned = useRef(true);
   const scroller = useRef<HTMLDivElement>(null);
   const earlierHeight = useRef<number>(null);
-  const composerId = useId();
-  const composer = useRef<HTMLTextAreaElement>(null);
-  const cloudHintId = `${composerId}-cloud-hint`;
-  const cloud = bot.runtimeMode === "cloud_pi";
-  const linked = useQuery({
-    ...client.queries.bindings(bot.workspaceId, bot.defaultProjectId ?? bot.id),
-    enabled: !!bot.defaultProjectId && !cloud,
-  });
-  const runners = useQuery({
-    ...client.queries.runners(bot.workspaceId),
-    enabled: !!bot.defaultProjectId && !cloud,
-  });
-  const bound = new Set(linked.data?.map(({ runnerId }) => runnerId));
-  const capabilities = (runners.data ?? [])
-    .filter(
-      (runner) =>
-        runner.online &&
-        bound.has(runner.id) &&
-        (bot.sandboxComputerId ? runner.kind === "sandbox" : runner.kind === "local") &&
-        (!bot.preferredRunnerId || runner.id === bot.preferredRunnerId),
-    )
-    .map((runner) => runner.capabilities);
-  const runtime = executor.trim() || bot.defaultExecutor;
-  const profiles = availableExecutorProfiles(capabilities, runtime);
-  const modes = availableRunFlows(capabilities, runtime);
-  const flow = useRunFlowPreference(modes);
   const titleId = useId();
   const settingsId = useId();
   const messages = useMemo(
@@ -104,31 +59,6 @@ export function BotConversation({ bot, focus }: { bot: Bot; focus?: string }) {
   const lastId = messages.at(-1)?.id;
   const approvalsById = new Map(approvals.data?.map((approval) => [approval.id, approval]));
   const activeRuns = new Map(activity.data?.runs.map((item) => [item.id, item]));
-
-  useEffect(() => {
-    function focusComposer(event: KeyboardEvent) {
-      if (
-        event.defaultPrevented ||
-        !event.altKey ||
-        event.ctrlKey ||
-        event.metaKey ||
-        event.shiftKey ||
-        event.code !== "KeyM" ||
-        document.querySelector(":modal")
-      )
-        return;
-      if (
-        event.target instanceof HTMLElement &&
-        event.target.closest("input, textarea, select, [contenteditable]")
-      )
-        return;
-      if (!composer.current) return;
-      event.preventDefault();
-      composer.current.focus();
-    }
-    window.addEventListener("keydown", focusComposer);
-    return () => window.removeEventListener("keydown", focusComposer);
-  }, []);
 
   useEffect(() => {
     if (latest.data) setHistory((current) => mergeMessages(current, latest.data));
@@ -144,6 +74,7 @@ export function BotConversation({ bot, focus }: { bot: Bot; focus?: string }) {
       area.scrollTop = area.scrollHeight;
     }
   }, [first?.id, lastId, run, settingsOpen]);
+
   useLayoutEffect(() => {
     if (!targetMessage || focusedMessages.current === targetMessage) return;
     const node = document.getElementById("message-" + targetMessage);
@@ -166,28 +97,6 @@ export function BotConversation({ bot, focus }: { bot: Bot; focus?: string }) {
       earlierHeight.current = scroller.current?.scrollHeight ?? null;
       setHistory((current) => mergeMessages(current, page));
     },
-  });
-  const attachments = useFileSelection({ files: client.files, workspaceId: bot.workspaceId });
-  const send = useMutation({
-    mutationFn: (input: Omit<RpcInput["messages"]["send"], "botId">) =>
-      client.rpc.messages.send({ botId: bot.id, ...input }),
-    onSuccess: ({ message }, input) => {
-      setDraft((current) => (current.trim() === input.content ? "" : current));
-      attachments.clear();
-      setExecutor("");
-      setProfile("");
-      setModel("");
-      pinned.current = true;
-      setAtEnd(true);
-      setHistory((current) => mergeMessages(current, [message]));
-      void cache.invalidateQueries({ queryKey: keys.workspace(bot.workspaceId) });
-    },
-    onError: (error) =>
-      toast({
-        kind: "error",
-        title: t("bot.sendFailed"),
-        description: actionErrorMessage(error, locale),
-      }),
   });
 
   const stop = useMutation({
@@ -294,235 +203,35 @@ export function BotConversation({ bot, focus }: { bot: Bot; focus?: string }) {
                 )}
               </div>
             )}
-            <div
-              role="log"
-              aria-label={t("bot.messages")}
-              aria-relevant="additions"
-              aria-live={older.isPending ? "off" : "polite"}
-            >
-              <ol role="list" className="grid gap-5">
-                {messages.map((message) => {
-                  const author =
-                    message.role === "user"
-                      ? t("bot.you")
-                      : message.role === "assistant"
-                        ? bot.name
-                        : t("bot.system");
-                  const approval = message.approvalId
-                    ? approvalsById.get(message.approvalId)
-                    : undefined;
-                  const active = message.runId ? activeRuns.get(message.runId) : undefined;
-                  return (
-                    <li
-                      id={"message-" + message.id}
-                      tabIndex={targetMessage === message.id ? -1 : undefined}
-                      key={message.id}
-                      className="grid min-w-0 gap-1.5"
-                    >
-                      <div
-                        className={`flex min-w-0 flex-wrap items-baseline gap-x-2 text-xs text-muted-foreground ${message.role === "user" ? "justify-end" : ""}`}
-                      >
-                        <span className="font-semibold wrap-anywhere">{author}</span>
-                        <time
-                          dateTime={message.createdAt}
-                          title={new Date(message.createdAt).toLocaleString(locale || undefined)}
-                          className="tabular-nums"
-                        >
-                          {new Date(message.createdAt).toLocaleTimeString(locale || undefined, {
-                            hour: "numeric",
-                            minute: "2-digit",
-                          })}
-                        </time>
-                      </div>
-                      {(message.executor || message.model) && (
-                        <p
-                          className={`text-xs wrap-anywhere text-muted-foreground ${message.role === "user" ? "justify-self-end" : ""}`}
-                        >
-                          {[message.executor, message.model].filter(Boolean).join(" · ")}
-                        </p>
-                      )}
-                      {message.kind === "subagent_result" ? (
-                        <SubagentResult
-                          content={message.content}
-                          openRun={
-                            message.runId
-                              ? (title, trigger) => openRun(message.runId!, trigger, title)
-                              : undefined
-                          }
-                        />
-                      ) : message.kind === "run_card" && message.runId ? (
-                        <RunCard
-                          workspaceId={bot.workspaceId}
-                          run={{
-                            id: message.runId,
-                            botId: bot.id,
-                            title: active?.title ?? (message.content || t("bot.backgroundRun")),
-                          }}
-                          liveStatus={active?.status}
-                          onOpen={setRun}
-                        />
-                      ) : message.kind === "approval_card" && approval ? (
-                        <ApprovalCard approval={approval} onOpenRun={openRun} />
-                      ) : message.kind === "checkpoint_restore" ? (
-                        <p className="w-fit max-w-full rounded-control bg-raised px-3 py-2 text-sm wrap-anywhere">
-                          {describeCheckpointRestore(message.content, locale)}
-                        </p>
-                      ) : message.kind === "external_question" ? (
-                        <div className="w-fit max-w-full rounded-control bg-raised px-3 py-2 text-sm wrap-anywhere">
-                          <p className="font-medium">
-                            {t(
-                              message.role === "assistant"
-                                ? "channels.externalReply"
-                                : "channels.externalQuestion",
-                            )}
-                          </p>
-                          <p className="whitespace-pre-wrap">{message.content}</p>
-                        </div>
-                      ) : message.role !== "user" && !message.failureCode && message.content ? (
-                        <div className="min-w-0 max-w-full text-sm leading-relaxed wrap-anywhere">
-                          <BotMarkdown content={message.content} />
-                        </div>
-                      ) : (
-                        <p
-                          className={`max-w-full rounded-control px-3 py-2 text-sm leading-relaxed wrap-anywhere whitespace-pre-wrap ${message.role === "user" ? "w-fit justify-self-end rounded-2xl bg-accent-soft" : "w-fit px-0"}`}
-                        >
-                          {message.failureCode
-                            ? botLimitMessage(message.failureCode, locale)
-                            : message.content ||
-                              (message.kind === "approval_card" ? t("approval.unavailable") : "")}
-                        </p>
-                      )}
-                      <AttachmentList client={client.files} ids={message.fileIds} />
-                      {message.role === "user" &&
-                        (message.cloudTurnStatus === "queued" ||
-                          message.cloudTurnStatus === "running") && (
-                          <Button
-                            size="sm"
-                            className="justify-self-end"
-                            disabled={stop.isPending}
-                            onClick={() => stop.mutate(message.id)}
-                          >
-                            {t("bot.stopTurn")}
-                          </Button>
-                        )}
-                    </li>
-                  );
-                })}
-              </ol>
-            </div>
+            <BotMessageList
+              bot={bot}
+              messages={messages}
+              approvalsById={approvalsById}
+              activeRuns={activeRuns}
+              targetMessage={targetMessage}
+              loadingOlder={older.isPending}
+              stopping={stop.isPending}
+              onSelectRun={setRun}
+              onOpenRun={openRun}
+              onStopTurn={(messageId) => stop.mutate(messageId)}
+            />
           </div>
         </div>
-        <form
-          {...(!send.isPending ? attachments.events : undefined)}
-          className={
-            settingsOpen
-              ? "hidden"
-              : "relative z-10 mx-3 mb-3 shrink-0 rounded-panel border border-line bg-panel p-3 shadow-float sm:mx-5"
-          }
-          onSubmit={(event) => {
-            event.preventDefault();
-            if (draft.trim() && !send.isPending && !attachments.busy)
-              send.mutate({
-                content: draft.trim(),
-                dispatch: !!bot.defaultProjectId && dispatch,
-                ...(bot.defaultProjectId &&
-                  dispatch && {
-                    executor: executorName.safeParse(executor).data,
-                    model: modelName.safeParse(model).data,
-                    profile: !cloud && profiles.includes(profile) ? profile : undefined,
-                    ...(!cloud && flow.value !== "run" && { flowMode: flow.value }),
-                  }),
-                fileIds: attachments.files.map((file) => file.id),
-              });
+        <BotComposer
+          bot={bot}
+          hidden={settingsOpen}
+          atEnd={atEnd}
+          onJumpToLatest={() => {
+            pinned.current = true;
+            setAtEnd(true);
+            if (scroller.current) scroller.current.scrollTop = scroller.current.scrollHeight;
           }}
-        >
-          <div className="mx-auto grid max-w-2xl gap-2">
-            {!atEnd && (
-              <Button
-                variant="secondary"
-                size="sm"
-                className="absolute right-4 bottom-full mb-2"
-                onClick={() => {
-                  pinned.current = true;
-                  setAtEnd(true);
-                  if (scroller.current) scroller.current.scrollTop = scroller.current.scrollHeight;
-                }}
-              >
-                {t("bot.jumpToLatest")}
-              </Button>
-            )}
-            <label htmlFor={composerId} className="sr-only">
-              {t("bot.messageTo", { name: bot.name })}
-            </label>
-            <Textarea
-              id={composerId}
-              ref={composer}
-              aria-keyshortcuts="Alt+M"
-              aria-describedby={cloud && !bot.defaultProjectId ? cloudHintId : undefined}
-              className="max-h-36 min-h-16 border-transparent bg-raised"
-              rows={2}
-              maxLength={32_000}
-              placeholder={t("bot.messageToPlaceholder", { name: bot.name })}
-              required
-              value={draft}
-              onChange={(event) => setDraft(event.target.value)}
-            />
-            <SnippetChoices value={draft} workspaceId={bot.workspaceId} choose={setDraft} />
-            <FilePicker selection={attachments} disabled={send.isPending} />
-            {bot.defaultProjectId && dispatch && (
-              <TurnRuntimeFields
-                bot={bot}
-                executor={executor}
-                model={model}
-                disabled={send.isPending}
-                onExecutor={(value) => {
-                  setExecutor(value);
-                  setProfile("");
-                }}
-                onModel={setModel}
-              />
-            )}
-            {bot.defaultProjectId && dispatch && !cloud && (
-              <div className="flex flex-wrap gap-2">
-                <RunFlowSelect modes={modes} {...flow} disabled={send.isPending} />
-                <AccountProfileSelect
-                  profiles={profiles}
-                  value={profile}
-                  onChange={setProfile}
-                  disabled={send.isPending}
-                />
-              </div>
-            )}
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              {bot.defaultProjectId && (
-                <label className="inline-flex min-h-8 items-center gap-2 text-sm text-muted-foreground">
-                  <input
-                    type="checkbox"
-                    className="size-4 accent-primary"
-                    checked={dispatch}
-                    aria-describedby={cloud ? cloudHintId : undefined}
-                    onChange={(event) => setDispatch(event.target.checked)}
-                  />
-                  {t(cloud ? "bot.allowCloudRun" : "bot.startRun")}
-                </label>
-              )}
-              <Button
-                type="submit"
-                size="sm"
-                variant="primary"
-                className="ml-auto"
-                disabled={send.isPending || attachments.busy || !draft.trim()}
-              >
-                {send.isPending ? t("bot.sending") : t("bot.send")}
-              </Button>
-            </div>
-            {cloud && (
-              <p id={cloudHintId} className="text-xs text-muted-foreground">
-                {t(bot.defaultProjectId ? "bot.cloudRunHint" : "bot.cloudNeedsProject")}
-              </p>
-            )}
-          </div>
-        </form>
+          onSent={(message) => {
+            pinned.current = true;
+            setAtEnd(true);
+            setHistory((current) => mergeMessages(current, [message]));
+          }}
+        />
       </section>
       {run && !settingsOpen && (
         <RunInspector

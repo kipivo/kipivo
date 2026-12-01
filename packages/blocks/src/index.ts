@@ -5,12 +5,14 @@ export { DiffReviewPane, type DiffReviewPaneProps } from "./review/diff-review-p
 export { Notice } from "./notice";
 export { consoleParams, consoleSearch } from "./console-paths";
 export {
+  AccountMenu,
   ConsoleProvider,
   useConsole,
   ConsoleHubLayout,
   ConsoleLayout,
   WorkspaceIndex,
   WorkspaceShell,
+  WorkspaceSwitcher,
   Projects,
   Tasks,
   Task,
@@ -20,6 +22,7 @@ export {
 } from "./console";
 export { Bots, BotsShell, BotsEmpty, BotConversationView } from "./bots/bots";
 export { useConsolePrefs } from "./store/console-prefs";
+export { useConsoleUi } from "./store/console-ui";
 export { BotActivity } from "./bots/bot-activity";
 
 export { Integrations } from "./console/integrations";

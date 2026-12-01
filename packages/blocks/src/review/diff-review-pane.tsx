@@ -1,5 +1,4 @@
 import type { KipivoClient } from "@kipivo/client/react";
-import { AttachmentList } from "../attachments";
 import { actionErrorMessage, errorMessage } from "@kipivo/i18n/errors";
 import {
   canTransition,
@@ -11,12 +10,19 @@ import {
   type RpcInput,
   type RpcOutput,
 } from "@kipivo/protocol";
-import { Badge, Button, Dialog, Textarea, useToast } from "@kipivo/ui";
-import { useEffect, useId, useMemo, useRef, useState, type KeyboardEvent } from "react";
+import { Badge, Button, Dialog, useToast } from "@kipivo/ui";
+import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
+import { AttachmentList } from "../attachments";
 import { useHost } from "../host";
-import { parseChecks } from "./review-artifacts";
 import { Panel, RunBadge, useAction, useMessages } from "../shared";
-import { CheckpointRestore, CompletedRun } from "./run-delivery";
+import { AiReview } from "./ai-review";
+import {
+  Checks,
+  HeadCommitBar,
+  RejectForm,
+  ReviewActionBar,
+  TruncatedApprovalDialog,
+} from "./review-actions";
 import {
   ReviewCommentEditor,
   ReviewCommentList,
@@ -25,44 +31,13 @@ import {
   type CommentSelection,
   type ReviewCommentRecord,
 } from "./review-comments";
-import { AiReview } from "./ai-review";
-import { VisualPreview } from "./visual-preview";
+import { CheckpointRestore, CompletedRun } from "./run-delivery";
 import { UnifiedDiff } from "./unified-diff";
+import { VisualPreview } from "./visual-preview";
 
 type Run = RpcOutput["runs"]["get"];
 type Artifact = RpcOutput["runs"]["listArtifacts"][number];
 const emptyArtifacts: readonly Artifact[] = [];
-
-function Checks({ artifact }: { artifact?: Artifact }) {
-  const { t } = useMessages();
-  const results = artifact && !artifact.truncated ? parseChecks(artifact.content) : null;
-  return (
-    <div className="flex flex-wrap items-center gap-2">
-      <h3 className="mr-1 text-sm font-semibold">{t("review.checks")}</h3>
-      {results?.length ? (
-        results.map((check, index) => (
-          <Badge
-            key={`${check.name}-${index}`}
-            tone={check.status === "passed" ? "positive" : "danger"}
-            className="leading-normal wrap-anywhere"
-          >
-            {check.name} · {t(`check.${check.status}`)}
-          </Badge>
-        ))
-      ) : (
-        <span className="text-sm text-muted-foreground">
-          {t(
-            !artifact
-              ? "review.pendingChecks"
-              : results
-                ? "review.noChecks"
-                : "review.invalidChecks",
-          )}
-        </span>
-      )}
-    </div>
-  );
-}
 
 export interface DiffReviewPaneProps {
   run?: Run | null;
@@ -96,7 +71,6 @@ function ReviewPane({
   const host = useHost();
   const toast = useToast();
   const action = useAction();
-  const feedbackId = useId();
   const approveButton = useRef<HTMLButtonElement>(null);
   const keepBranchButton = useRef<HTMLButtonElement>(null);
   const approvalTrigger = useRef<HTMLButtonElement>(null);
@@ -120,11 +94,13 @@ function ReviewPane({
   const mergeMessage = mergeFailure.success ? errorMessage(mergeFailure.data, locale) : undefined;
   const mergeTitle = t("review.mergeFailed");
   const runId = run?.id;
+
   useEffect(() => {
     if (runId && mergeMessage) {
       toast({ id: `merge-${runId}`, kind: "error", title: mergeTitle, description: mergeMessage });
     }
   }, [runId, mergeMessage, mergeTitle, toast]);
+
   const headSha = run?.headSha;
   const canApprove =
     !!run && canTransition(run.status, "merging") && !!headSha && !!diff && !!onApprove;
@@ -167,71 +143,49 @@ function ReviewPane({
     });
   }
 
-  const rejectForm = canReject && (
-    <form
-      className="grid gap-3 border-t border-line pt-3"
-      onSubmit={(event) => {
-        event.preventDefault();
-        if (!canSendBack) return;
-        void action
-          .perform(async () => {
-            try {
-              await onReject({
-                runId: run.id,
-                ...(parsedFeedback.success && { feedback: parsedFeedback.data }),
-                inlineComments: drafts.map(({ key: _key, ...comment }) => comment),
-              });
-              toast({ title: t("review.rejected") });
-            } catch (error) {
-              toast({
-                kind: "error",
-                title: t("review.rejectFailed"),
-                description: actionErrorMessage(error, locale),
-              });
-              throw error;
-            }
-          })
-          .then((ok) => {
-            if (ok) {
-              setRejecting(false);
-              setFeedback("");
-              setDrafts([]);
-              setSelection(undefined);
-            }
+  function submitReject() {
+    if (!canSendBack || !run || !onReject) return;
+    void action
+      .perform(async () => {
+        try {
+          await onReject({
+            runId: run.id,
+            ...(parsedFeedback.success && { feedback: parsedFeedback.data }),
+            inlineComments: drafts.map(({ key: _key, ...comment }) => comment),
           });
+          toast({ title: t("review.rejected") });
+        } catch (error) {
+          toast({
+            kind: "error",
+            title: t("review.rejectFailed"),
+            description: actionErrorMessage(error, locale),
+          });
+          throw error;
+        }
+      })
+      .then((ok) => {
+        if (ok) {
+          setRejecting(false);
+          setFeedback("");
+          setDrafts([]);
+          setSelection(undefined);
+        }
+      });
+  }
+
+  const rejectForm = canReject && (
+    <RejectForm
+      feedback={feedback}
+      onFeedbackChange={setFeedback}
+      pending={action.pending}
+      canSendBack={canSendBack}
+      error={action.error}
+      onSubmit={submitReject}
+      onCancel={() => {
+        action.clearError();
+        setRejecting(false);
       }}
-    >
-      <label htmlFor={feedbackId} className="text-sm font-semibold">
-        {t("review.feedback")}
-      </label>
-      <Textarea
-        id={feedbackId}
-        maxLength={32_000}
-        disabled={action.pending}
-        value={feedback}
-        onChange={(event) => setFeedback(event.target.value)}
-        placeholder={t("review.feedbackPlaceholder")}
-      />
-      {action.error !== null && (
-        <p role="alert" className="text-sm text-danger">
-          {actionErrorMessage(action.error, locale)}
-        </p>
-      )}
-      <div className="flex flex-wrap justify-end gap-2">
-        <Button
-          disabled={action.pending}
-          onClick={() => {
-            action.clearError();
-            setRejecting(false);
-          }}
-        >
-          {t("review.cancel")}
-        </Button>
-        <Button variant="primary" type="submit" disabled={action.pending || !canSendBack}>
-          {t("review.reject")}
-        </Button>
-      </div>
-    </form>
+    />
   );
 
   function shortcut(event: KeyboardEvent<HTMLDivElement>) {
@@ -306,31 +260,23 @@ function ReviewPane({
         {preview && files && <VisualPreview content={preview.content} files={files} />}
         {run?.status === "completed" && <CompletedRun run={run} onFollowUp={onFollowUp} />}
         {headSha && (
-          <div className="flex min-w-0 flex-wrap items-center gap-2">
-            <span className="text-xs font-semibold text-muted-foreground">{t("review.head")}</span>
-            <code className="font-mono text-xs wrap-anywhere text-ink" title={headSha}>
-              {headSha.slice(0, 12)}
-            </code>
-            {host.copyText && (
-              <Button
-                variant="ghost"
-                size="sm"
-                disabled={action.pending}
-                onClick={() =>
-                  void action.perform(async () => {
-                    try {
-                      await host.copyText?.(headSha);
-                      toast({ title: t("review.copied") });
-                    } catch {
-                      toast({ kind: "error", title: t("review.copyFailed") });
-                    }
-                  })
-                }
-              >
-                {t("review.copy")}
-              </Button>
-            )}
-          </div>
+          <HeadCommitBar
+            headSha={headSha}
+            pending={action.pending}
+            onCopy={
+              host.copyText
+                ? () =>
+                    void action.perform(async () => {
+                      try {
+                        await host.copyText?.(headSha);
+                        toast({ title: t("review.copied") });
+                      } catch {
+                        toast({ kind: "error", title: t("review.copyFailed") });
+                      }
+                    })
+                : undefined
+            }
+          />
         )}
         {mergeMessage && (
           <p
@@ -421,69 +367,33 @@ function ReviewPane({
         )}
         {run?.botId && rejecting && rejectForm}
         {(!run?.botId || !rejecting) && (canApprove || canReject) && (
-          <div className="sticky bottom-0 z-10 -mx-4 flex flex-wrap justify-end gap-2 border-t border-line bg-panel/95 px-4 py-3 shadow-float backdrop-blur-sm sm:-mx-5 sm:px-5">
-            {canReject && (
-              <Button
-                ref={rejectButton}
-                disabled={action.pending}
-                onClick={() => {
-                  action.clearError();
-                  setRejecting(true);
-                }}
-              >
-                {t("review.reject")}
-              </Button>
-            )}
-            {canApprove && (
-              <>
-                <Button
-                  ref={keepBranchButton}
-                  disabled={action.pending}
-                  onClick={() => void approve("keep_branch")}
-                >
-                  {t("review.keepBranch")}
-                </Button>
-                <Button
-                  ref={approveButton}
-                  variant="primary"
-                  disabled={action.pending}
-                  onClick={() => void approve("squash")}
-                >
-                  {t(mergeFailed ? "review.retryMerge" : "review.approve")}
-                </Button>
-              </>
-            )}
-          </div>
+          <ReviewActionBar
+            canApprove={canApprove}
+            canReject={canReject}
+            pending={action.pending}
+            mergeFailed={mergeFailed}
+            rejectButtonRef={rejectButton}
+            keepBranchButtonRef={keepBranchButton}
+            approveButtonRef={approveButton}
+            onStartReject={() => {
+              action.clearError();
+              setRejecting(true);
+            }}
+            onApprove={(mode) => void approve(mode)}
+          />
         )}
       </div>
-      <Dialog
-        returnFocus={approvalTrigger}
+      <TruncatedApprovalDialog
         open={confirmOpen}
-        title={t("review.truncatedTitle")}
-        description={t("review.truncatedBody")}
-        onOpenChange={(open) => {
-          if (!open) setConfirmation(null);
+        mode={confirmation?.mode}
+        mergeFailed={mergeFailed}
+        pending={action.pending}
+        returnFocus={approvalTrigger}
+        onClose={() => setConfirmation(null)}
+        onConfirm={() => {
+          if (confirmation) void approve(confirmation.mode, true);
         }}
-      >
-        <div className="flex flex-wrap justify-end gap-2">
-          <Button onClick={() => setConfirmation(null)}>{t("review.cancel")}</Button>
-          <Button
-            variant="primary"
-            disabled={action.pending}
-            onClick={() => {
-              if (confirmation) void approve(confirmation.mode, true);
-            }}
-          >
-            {t(
-              confirmation?.mode === "keep_branch"
-                ? "review.keepBranch"
-                : mergeFailed
-                  ? "review.confirmRetry"
-                  : "review.confirm",
-            )}
-          </Button>
-        </div>
-      </Dialog>
+      />
       {!run?.botId && (
         <Dialog
           returnFocus={rejectButton}

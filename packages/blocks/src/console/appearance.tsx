@@ -1,50 +1,23 @@
 import { Select } from "@kipivo/ui";
-import { useEffect, useSyncExternalStore } from "react";
+import { useEffect } from "react";
 import { useMessages } from "../shared";
+import {
+  appearanceThemes,
+  useConsolePrefs,
+  useHydrateConsolePrefs,
+  type AppearanceTheme,
+} from "../store/console-prefs";
 
-const storageKey = "kipivo.appearance";
-const changeEvent = "kipivo:appearance";
-export const appearanceThemes = ["system", "light", "dark"] as const;
-type Theme = (typeof appearanceThemes)[number];
-let transientTheme: Theme = "system";
+export { appearanceThemes };
 
-function themeValue(value: string | null): Theme {
-  return value === "light" || value === "dark" ? value : "system";
+export function saveTheme(theme: AppearanceTheme) {
+  useConsolePrefs.getState().setTheme(theme);
 }
 
-function readTheme() {
-  try {
-    return themeValue(localStorage.getItem(storageKey));
-  } catch {
-    return transientTheme;
-  }
+export function useAppearanceTheme() {
+  useHydrateConsolePrefs();
+  return useConsolePrefs((state) => state.theme);
 }
-
-export function saveTheme(theme: Theme) {
-  transientTheme = theme;
-  try {
-    if (theme === "system") localStorage.removeItem(storageKey);
-    else localStorage.setItem(storageKey, theme);
-  } catch {
-    // The preference still applies until this document is closed.
-  }
-  window.dispatchEvent(new Event(changeEvent));
-}
-
-function subscribe(listener: () => void) {
-  const onStorage = (event: StorageEvent) => {
-    if (event.key === storageKey || event.key === null) listener();
-  };
-  window.addEventListener("storage", onStorage);
-  window.addEventListener(changeEvent, listener);
-  return () => {
-    window.removeEventListener("storage", onStorage);
-    window.removeEventListener(changeEvent, listener);
-  };
-}
-
-const serverTheme = (): Theme => "system";
-export const useAppearanceTheme = () => useSyncExternalStore(subscribe, readTheme, serverTheme);
 
 export function useConsoleAppearance() {
   const theme = useAppearanceTheme();
@@ -59,6 +32,7 @@ export function useConsoleAppearance() {
 
 export function AppearanceSelect() {
   const theme = useAppearanceTheme();
+  const setTheme = useConsolePrefs((state) => state.setTheme);
   const { t } = useMessages();
   return (
     <div className="w-40 max-w-full">
@@ -66,7 +40,7 @@ export function AppearanceSelect() {
         label={t("appearance")}
         value={theme}
         items={appearanceThemes.map((value) => ({ value, label: t(`appearance.${value}`) }))}
-        onValueChange={saveTheme}
+        onValueChange={setTheme}
       />
     </div>
   );

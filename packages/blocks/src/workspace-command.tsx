@@ -2,9 +2,10 @@ import { useQuery } from "@tanstack/react-query";
 import { keys } from "@kipivo/client/react";
 import { useProjectReviews, type KipivoClient } from "@kipivo/client/react";
 import { Button, Command, Dialog, useToast, type CommandItem } from "@kipivo/ui";
-import { useEffect, useRef, useState, type ReactNode, type RefObject } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { useMessages } from "./shared";
 import { consolePaths } from "./console-paths";
+import { useConsoleUi } from "./store/console-ui";
 
 const dispatchId = "dispatch";
 
@@ -13,29 +14,30 @@ export function WorkspaceCommand({
   workspaceId,
   navigate,
   dispatch,
-  openRef,
 }: {
   client: KipivoClient;
   workspaceId: string;
   navigate: (path: string) => Promise<void>;
   dispatch: (onDispatched: () => void) => ReactNode;
-  openRef: RefObject<((returnTo: HTMLElement) => void) | null>;
 }) {
   const { t } = useMessages();
   const toast = useToast();
-  const [mode, setMode] = useState<"closed" | "search" | "dispatch">("closed");
+  const mode = useConsoleUi((state) => state.commandMode);
+  const returnFocusTarget = useConsoleUi((state) => state.commandReturnFocus);
+  const openPalette = useConsoleUi((state) => state.openCommandPalette);
+  const setMode = useConsoleUi((state) => state.setCommandMode);
+  const close = useConsoleUi((state) => state.closeCommandPalette);
   const previousFocus = useRef<HTMLElement | null>(null);
-  const close = () => setMode("closed");
 
   useEffect(() => {
-    openRef.current = (returnTo) => {
-      previousFocus.current = returnTo;
-      setMode("search");
-    };
+    previousFocus.current = returnFocusTarget;
+  }, [returnFocusTarget]);
+
+  useEffect(() => {
     return () => {
-      openRef.current = null;
+      close();
     };
-  }, [openRef]);
+  }, [close]);
 
   useEffect(() => {
     function shortcut(event: KeyboardEvent) {
@@ -57,13 +59,11 @@ export function WorkspaceCommand({
       )
         return;
       event.preventDefault();
-      previousFocus.current =
-        document.activeElement instanceof HTMLElement ? document.activeElement : null;
-      setMode("search");
+      openPalette(document.activeElement instanceof HTMLElement ? document.activeElement : null);
     }
     document.addEventListener("keydown", shortcut);
     return () => document.removeEventListener("keydown", shortcut);
-  }, [mode]);
+  }, [mode, openPalette]);
 
   return (
     <>
