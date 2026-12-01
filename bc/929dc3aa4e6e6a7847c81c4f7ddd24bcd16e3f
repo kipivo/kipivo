@@ -1,0 +1,18 @@
+.github/workflows/android-release.yml
+  h_f0766e80fd3864 1-182
+apps/mobile/app.json
+  h_f0766e80fd3864 7,16
+apps/mobile/package.json
+  h_f0766e80fd3864 3
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.6.24",
+  "base_commit_sha": "bc929dc3aa4e6e6a7847c81c4f7ddd24bcd16e3f",
+  "prompts": {},
+  "humans": {
+    "h_f0766e80fd3864": {
+      "author": "Zack <heyloyep@gmail.com>"
+    }
+  }
+}
