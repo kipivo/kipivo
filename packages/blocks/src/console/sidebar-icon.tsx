@@ -21,15 +21,14 @@ const paths = {
 
 export function BrandMark({ className = "size-5" }: { className?: string }) {
   return (
-    <svg aria-hidden viewBox="0 0 24 24" className={`${className} shrink-0`} fill="none">
-      <rect width="24" height="24" rx="6.5" className="fill-ink" />
-      <path
-        d="M8.25 7v10M8.5 12l5.75-5M11.2 10.6 15.75 17"
-        className="stroke-primary-foreground"
-        strokeWidth="2.1"
-        strokeLinecap="round"
-        strokeLinejoin="round"
-      />
+    <svg aria-hidden viewBox="0 0 512 512" className={`${className} shrink-0`} fill="none">
+      <rect width="512" height="512" rx="124" fill="#111112" />
+      <g stroke="#FF6B4A" strokeWidth="72" strokeLinecap="round" strokeLinejoin="round">
+        <line x1="148" y1="138" x2="148" y2="388" />
+        <line x1="272" y1="156" x2="148" y2="280" />
+        <line x1="187" y1="248" x2="298" y2="388" />
+      </g>
+      <circle cx="368" cy="128" r="40" fill="#FFB02E" />
     </svg>
   );
 }

@@ -5,6 +5,7 @@
     "owner": "kipivo",
     "scheme": "kipivo-mobile",
     "version": "0.0.1-alpha.1",
+    "icon": "./assets/icon.png",
     "orientation": "portrait",
     "userInterfaceStyle": "automatic",
     "platforms": ["ios", "android"],
@@ -13,7 +14,12 @@
     },
     "android": {
       "package": "com.kipivo.mobile",
-      "versionCode": 2,
+      "versionCode": 3,
+      "adaptiveIcon": {
+        "foregroundImage": "./assets/adaptive-icon.png",
+        "monochromeImage": "./assets/monochrome-icon.png",
+        "backgroundColor": "#111112"
+      },
       "softwareKeyboardLayoutMode": "resize"
     },
     "plugins": [

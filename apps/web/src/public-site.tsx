@@ -34,8 +34,12 @@ export function PublicSite({
   return (
     <div className="mx-auto grid min-h-dvh w-full max-w-7xl grid-cols-[minmax(0,1fr)] grid-rows-[auto_1fr_auto] px-4 sm:px-8 lg:px-12">
       <header className="sticky top-0 z-10 flex flex-wrap items-center justify-between gap-x-3 gap-y-2 border-b border-line bg-canvas/90 py-3 backdrop-blur-md">
-        <a href={pathFor(locale)} className="text-lg font-bold tracking-tight">
-          Kipivo
+        <a
+          href={pathFor(locale)}
+          className="inline-flex items-center gap-2 text-lg font-bold tracking-tight"
+        >
+          <img src="/favicon.svg" alt="" aria-hidden className="size-6 shrink-0" />
+          <span>Kipivo</span>
         </a>
         <nav
           className="flex flex-wrap items-center gap-3 text-sm sm:gap-5"
