@@ -17,6 +17,16 @@ Desktop uses TanStack Start SPA mode. Its root opens `/console`, and workspace p
 
 Tauri bundles `dist/client`, starting at `index.html`. The build extracts Start's inline bootstrap into local assets and verifies the entry point, stylesheet, and preload paths under the existing `script-src 'self'` policy. Native session, HTTP, and runner calls start after client hydration.
 
+## Build icons
+
+`bun --filter @kipivo/desktop tauri` and the desktop release workflow automatically select the app icon and tray tooltip by build channel without changing the product name or bundle identifier:
+
+- `dev` / `--debug` builds use `src-tauri/icons/icon-dev.png` (`DEV` badge, tray tooltip `Kipivo (Dev)`).
+- Release builds whose version includes a prerelease suffix (for example `0.0.1-alpha.1` or `0.1.0-beta.1`) use `src-tauri/icons/icon-beta.png` (`BETA` badge, tray tooltip `Kipivo (Beta)`).
+- Stable release builds use `src-tauri/icons/icon.png` (tray tooltip `Kipivo`).
+
+Set `KIPIVO_DESKTOP_ICON_CHANNEL=dev|beta|release` to override automatic icon selection locally.
+
 For isolated macOS verification, launch a debug bundle with a temporary `KIPIVO_HOME` and the local mock executor. Use the same `KIPIVO_HOME` when linking the test repository.
 
 ```sh

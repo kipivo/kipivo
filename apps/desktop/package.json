@@ -7,7 +7,7 @@
     "build": "vite build && bun finalize-build.ts",
     "test": "bun test",
     "typecheck": "tsc --noEmit",
-    "tauri": "tauri"
+    "tauri": "bun tauri-cli.ts"
   },
   "dependencies": {
     "@kipivo/blocks": "workspace:*",

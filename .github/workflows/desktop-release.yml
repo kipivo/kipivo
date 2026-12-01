@@ -101,7 +101,8 @@ jobs:
         run: |
           set -euo pipefail
           test -n "$KIPIVO_UPDATE_PUBKEY"
-          cp src-tauri/icons/icon.png "$RUNNER_TEMP/kipivo-release-icon.png"
+          icon_src=$(bun -e 'import { desktopIconRelativePath, resolveDesktopIconChannel } from "./desktop-icon.ts"; const config = await Bun.file("src-tauri/tauri.conf.json").json(); const channel = resolveDesktopIconChannel({ debug: false, version: config.version, overrideChannel: process.env.KIPIVO_DESKTOP_ICON_CHANNEL }); console.log(`src-tauri/${desktopIconRelativePath(channel)}`);')
+          cp "$icon_src" "$RUNNER_TEMP/kipivo-release-icon.png"
           bun run tauri icon "$RUNNER_TEMP/kipivo-release-icon.png"
           bun -e 'const file = Bun.file("src-tauri/tauri.conf.json"); const config = await file.json(); config.bundle.createUpdaterArtifacts = true; config.bundle.icon = ["icons/icon.png", "icons/icon.icns", "icons/icon.ico"]; config.plugins.updater.pubkey = (process.env.KIPIVO_UPDATE_PUBKEY ?? "").trim(); await Bun.write(file, JSON.stringify(config));'
       - uses: tauri-apps/tauri-action@84b9d35b5fc46c1e45415bdb6144030364f7ebc5 # v0

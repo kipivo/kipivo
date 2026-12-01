@@ -24,6 +24,40 @@ use tauri::{
 use tauri_plugin_deep_link::DeepLinkExt;
 use tauri_plugin_global_shortcut::ShortcutState;
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum DesktopChannel {
+    Dev,
+    Beta,
+    Release,
+}
+
+fn desktop_channel(debug: bool, version: &str, override_channel: Option<&str>) -> DesktopChannel {
+    match override_channel.map(str::trim) {
+        Some(value) if value.eq_ignore_ascii_case("dev") => DesktopChannel::Dev,
+        Some(value) if value.eq_ignore_ascii_case("beta") => DesktopChannel::Beta,
+        Some(value) if value.eq_ignore_ascii_case("release") => DesktopChannel::Release,
+        _ if debug => DesktopChannel::Dev,
+        _ if version.contains('-') => DesktopChannel::Beta,
+        _ => DesktopChannel::Release,
+    }
+}
+
+fn channel_icon_bytes(channel: DesktopChannel) -> &'static [u8] {
+    match channel {
+        DesktopChannel::Dev => include_bytes!("../icons/icon-dev.png"),
+        DesktopChannel::Beta => include_bytes!("../icons/icon-beta.png"),
+        DesktopChannel::Release => include_bytes!("../icons/icon.png"),
+    }
+}
+
+fn channel_tooltip(channel: DesktopChannel) -> &'static str {
+    match channel {
+        DesktopChannel::Dev => "Kipivo (Dev)",
+        DesktopChannel::Beta => "Kipivo (Beta)",
+        DesktopChannel::Release => "Kipivo",
+    }
+}
+
 fn show(app: &AppHandle) {
     if let Some(window) = app.get_webview_window("main") {
         let _ = window.show();
@@ -155,10 +189,20 @@ fn main() -> anyhow::Result<()> {
             if let Some(urls) = app.deep_link().get_current()? {
                 accept_links(app.handle(), urls);
             }
+            let version = app.package_info().version.to_string();
+            let channel = desktop_channel(
+                cfg!(debug_assertions),
+                &version,
+                option_env!("KIPIVO_DESKTOP_ICON_CHANNEL"),
+            );
+            let channel_icon = Image::from_bytes(channel_icon_bytes(channel))?;
+            if let Some(window) = app.get_webview_window("main") {
+                let _ = window.set_icon(channel_icon.clone());
+            }
             TrayIconBuilder::new()
-                .icon(Image::from_bytes(include_bytes!("../icons/icon.png"))?)
+                .icon(channel_icon)
                 .icon_as_template(true)
-                .tooltip("Kipivo")
+                .tooltip(channel_tooltip(channel))
                 .menu(&menu)
                 .on_menu_event(|app, event| match event.id().as_ref() {
                     "open" => show(app),
@@ -217,4 +261,54 @@ fn main() -> anyhow::Result<()> {
         })
         .run(tauri::generate_context!())?;
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn desktop_channel_selects_dev_beta_and_release() {
+        assert_eq!(desktop_channel(true, "0.1.0", None), DesktopChannel::Dev);
+        assert_eq!(
+            desktop_channel(true, "0.0.1-alpha.1", None),
+            DesktopChannel::Dev
+        );
+        assert_eq!(
+            desktop_channel(false, "0.0.1-alpha.1", None),
+            DesktopChannel::Beta
+        );
+        assert_eq!(
+            desktop_channel(false, "0.2.0-rc.1", None),
+            DesktopChannel::Beta
+        );
+        assert_eq!(
+            desktop_channel(false, "0.1.0", None),
+            DesktopChannel::Release
+        );
+        assert_eq!(
+            desktop_channel(false, "0.1.0", Some("beta")),
+            DesktopChannel::Beta
+        );
+        assert_eq!(
+            desktop_channel(true, "0.0.1-alpha.1", Some("release")),
+            DesktopChannel::Release
+        );
+    }
+
+    #[test]
+    fn channel_icons_decode_and_tooltips_match() {
+        assert_eq!(channel_tooltip(DesktopChannel::Dev), "Kipivo (Dev)");
+        assert_eq!(channel_tooltip(DesktopChannel::Beta), "Kipivo (Beta)");
+        assert_eq!(channel_tooltip(DesktopChannel::Release), "Kipivo");
+        for channel in [
+            DesktopChannel::Dev,
+            DesktopChannel::Beta,
+            DesktopChannel::Release,
+        ] {
+            let image = Image::from_bytes(channel_icon_bytes(channel)).unwrap();
+            assert_eq!(image.width(), 1024);
+            assert_eq!(image.height(), 1024);
+        }
+    }
 }
