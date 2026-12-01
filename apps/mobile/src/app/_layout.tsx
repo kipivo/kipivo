@@ -2,7 +2,7 @@ import { MobileDiagnostics } from "../diagnostics";
 import { LocaleProvider, localeForLanguageTag } from "@kipivo/i18n";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { getLocales } from "expo-localization";
-import { Stack } from "expo-router";
+import { Stack, type ErrorBoundaryProps } from "expo-router";
 import { useCallback, useEffect, useState } from "react";
 import { Platform, StatusBar } from "react-native";
 import { SafeAreaProvider } from "react-native-safe-area-context";
@@ -13,6 +13,28 @@ import { PreferencesProvider } from "../preferences";
 import { Session } from "../session";
 import { useTheme } from "../theme";
 import { Action, Body, Pending, Screen, useCopy } from "../ui";
+
+export function ErrorBoundary({ error, retry }: ErrorBoundaryProps) {
+  return (
+    <SafeAreaProvider>
+      <LocaleProvider initialLocale={localeForLanguageTag(getLocales()[0]?.languageTag)}>
+        <PreferencesProvider>
+          <ErrorFallback error={error} retry={retry} />
+        </PreferencesProvider>
+      </LocaleProvider>
+    </SafeAreaProvider>
+  );
+}
+
+function ErrorFallback({ error, retry }: ErrorBoundaryProps) {
+  const t = useCopy();
+  return (
+    <Screen includeTopInset>
+      <Body tone="danger">{error.message || t("mobile.loginError")}</Body>
+      <Action label={t("mobile.retry")} onPress={() => void retry()} />
+    </Screen>
+  );
+}
 
 export default function Layout() {
   const initialLocale = localeForLanguageTag(getLocales()[0]?.languageTag);

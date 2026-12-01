@@ -1,3 +1,4 @@
+import MaterialIcons from "@expo/vector-icons/MaterialIcons";
 import { NativeTabs } from "expo-router/native-tabs";
 import { DeviceFilterProvider } from "../../device-picker";
 import { useTheme } from "../../theme";
@@ -19,19 +20,31 @@ export default function TabsLayout() {
       >
         <NativeTabs.Trigger name="tasks">
           <NativeTabs.Trigger.Label>{t("mobile.tasks")}</NativeTabs.Trigger.Label>
-          <NativeTabs.Trigger.Icon sf="checklist" md="checklist" />
+          <NativeTabs.Trigger.Icon
+            sf="checklist"
+            src={<NativeTabs.Trigger.VectorIcon family={MaterialIcons} name="checklist" />}
+          />
         </NativeTabs.Trigger>
         <NativeTabs.Trigger name="routines">
           <NativeTabs.Trigger.Label>{t("mobile.routines")}</NativeTabs.Trigger.Label>
-          <NativeTabs.Trigger.Icon sf="clock" md="schedule" />
+          <NativeTabs.Trigger.Icon
+            sf="clock"
+            src={<NativeTabs.Trigger.VectorIcon family={MaterialIcons} name="schedule" />}
+          />
         </NativeTabs.Trigger>
         <NativeTabs.Trigger name="discover">
           <NativeTabs.Trigger.Label>{t("mobile.discover")}</NativeTabs.Trigger.Label>
-          <NativeTabs.Trigger.Icon sf="safari" md="explore" />
+          <NativeTabs.Trigger.Icon
+            sf="safari"
+            src={<NativeTabs.Trigger.VectorIcon family={MaterialIcons} name="explore" />}
+          />
         </NativeTabs.Trigger>
         <NativeTabs.Trigger name="me">
           <NativeTabs.Trigger.Label>{t("mobile.me")}</NativeTabs.Trigger.Label>
-          <NativeTabs.Trigger.Icon sf="person.crop.circle" md="account_circle" />
+          <NativeTabs.Trigger.Icon
+            sf="person.crop.circle"
+            src={<NativeTabs.Trigger.VectorIcon family={MaterialIcons} name="account-circle" />}
+          />
         </NativeTabs.Trigger>
       </NativeTabs>
     </DeviceFilterProvider>

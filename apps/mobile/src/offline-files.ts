@@ -1,11 +1,11 @@
 import { Directory, File, Paths } from "expo-file-system";
-import { id } from "@kipivo/protocol";
 
 const root = () => new Directory(Paths.document, "kipivo-offline");
 const maxEvidence = 2_200_000;
+const safeSegment = /^[A-Za-z0-9_-]{1,128}$/;
 
 export function scopeFor(accountId: string, workspaceId?: string) {
-  if (!id.safeParse(accountId).success || (workspaceId && !id.safeParse(workspaceId).success))
+  if (!safeSegment.test(accountId) || (workspaceId && !safeSegment.test(workspaceId)))
     throw new Error("Invalid offline storage scope");
   return workspaceId
     ? new Directory(root(), accountId, workspaceId)
@@ -50,9 +50,17 @@ export function clearOfflineData() {
 }
 
 export function readSessionCache(accountId: string) {
-  return read<unknown>(scopeFor(accountId), "workspaces.json");
+  try {
+    return read<unknown>(scopeFor(accountId), "workspaces.json");
+  } catch {
+    return;
+  }
 }
 
 export function writeSessionCache(accountId: string, workspaces: unknown) {
-  write(scopeFor(accountId), "workspaces.json", workspaces);
+  try {
+    write(scopeFor(accountId), "workspaces.json", workspaces);
+  } catch {
+    // Best-effort offline cache; never crash the active session.
+  }
 }
