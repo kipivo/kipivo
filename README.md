@@ -36,3 +36,7 @@ PostgreSQL 17 和 Redis 7 只监听本机。PostgreSQL 的开发用户名、密�
 - [设计系统](DESIGN.md)
 - [执行计划](PLAN.md)
 - [Client SDK 接入](packages/client/README.md)
+
+## 开源协议
+
+本项目基于 [Apache License 2.0](LICENSE) 开源。
