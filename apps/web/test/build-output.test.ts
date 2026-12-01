@@ -321,3 +321,10 @@ test("production short links keep only the reference and suppress caching and re
   assert.equal(signIn.headers.get("cache-control"), "no-store");
   assert.equal(signIn.headers.get("referrer-policy"), "no-referrer");
 });
+
+test("the unlocalized guide directs visitors to their canonical locale", async () => {
+  const response = await request("/docs", { cookie: "kipivo_locale=zh" });
+  assert.equal(response.status, 307);
+  assert.equal(new URL(response.headers.get("location")!, origin).pathname, "/zh/docs");
+  assert.equal(response.headers.get("cache-control"), "no-store");
+});

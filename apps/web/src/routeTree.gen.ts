@@ -21,6 +21,7 @@ import { Route as authMobileSignInRouteImport } from './routes/(auth)/mobile-sig
 import { Route as authResetPasswordRouteImport } from './routes/(auth)/reset-password'
 import { Route as authSignInRouteImport } from './routes/(auth)/sign-in'
 import { Route as consoleConsoleRouteRouteImport } from './routes/(console)/console/route'
+import { Route as docsDocsRouteImport } from './routes/(docs)/docs'
 import { Route as marketingLangRouteImport } from './routes/(marketing)/$lang'
 import { Route as InvitationsTokenRouteImport } from './routes/invitations.$token'
 import { Route as OpsIndexRouteImport } from './routes/ops/index'
@@ -105,6 +106,11 @@ const authSignInRoute = authSignInRouteImport.update({
 const consoleConsoleRouteRoute = consoleConsoleRouteRouteImport.update({
   id: '/(console)/console',
   path: '/console',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const docsDocsRoute = docsDocsRouteImport.update({
+  id: '/(docs)/docs',
+  path: '/docs',
   getParentRoute: () => rootRouteImport,
 } as any)
 const marketingLangRoute = marketingLangRouteImport.update({
@@ -275,6 +281,7 @@ export interface FileRoutesByFullPath {
   '/mobile-sign-in': typeof authMobileSignInRoute
   '/reset-password': typeof authResetPasswordRoute
   '/sign-in': typeof authSignInRoute
+  '/docs': typeof docsDocsRoute
   '/$lang': typeof marketingLangRoute
   '/invitations/$token': typeof InvitationsTokenRoute
   '/ops/$panel': typeof OpsPanelRoute
@@ -312,6 +319,7 @@ export interface FileRoutesByTo {
   '/mobile-sign-in': typeof authMobileSignInRoute
   '/reset-password': typeof authResetPasswordRoute
   '/sign-in': typeof authSignInRoute
+  '/docs': typeof docsDocsRoute
   '/$lang': typeof marketingLangRoute
   '/invitations/$token': typeof InvitationsTokenRoute
   '/ops/$panel': typeof OpsPanelRoute
@@ -350,6 +358,7 @@ export interface FileRoutesById {
   '/(auth)/mobile-sign-in': typeof authMobileSignInRoute
   '/(auth)/reset-password': typeof authResetPasswordRoute
   '/(auth)/sign-in': typeof authSignInRoute
+  '/(docs)/docs': typeof docsDocsRoute
   '/(marketing)/$lang': typeof marketingLangRoute
   '/invitations/$token': typeof InvitationsTokenRoute
   '/ops/$panel': typeof OpsPanelRoute
@@ -391,6 +400,7 @@ export interface FileRouteTypes {
     | '/mobile-sign-in'
     | '/reset-password'
     | '/sign-in'
+    | '/docs'
     | '/$lang'
     | '/invitations/$token'
     | '/ops/$panel'
@@ -428,6 +438,7 @@ export interface FileRouteTypes {
     | '/mobile-sign-in'
     | '/reset-password'
     | '/sign-in'
+    | '/docs'
     | '/$lang'
     | '/invitations/$token'
     | '/ops/$panel'
@@ -465,6 +476,7 @@ export interface FileRouteTypes {
     | '/(auth)/mobile-sign-in'
     | '/(auth)/reset-password'
     | '/(auth)/sign-in'
+    | '/(docs)/docs'
     | '/(marketing)/$lang'
     | '/invitations/$token'
     | '/ops/$panel'
@@ -501,6 +513,7 @@ export interface RootRouteChildren {
   RobotsDottxtRoute: typeof RobotsDottxtRoute
   SitemapDotxmlRoute: typeof SitemapDotxmlRoute
   consoleConsoleRouteRoute: typeof consoleConsoleRouteRouteWithChildren
+  docsDocsRoute: typeof docsDocsRoute
   marketingLangRoute: typeof marketingLangRoute
   InvitationsTokenRoute: typeof InvitationsTokenRoute
   WorkspacesWorkspaceIdRoute: typeof WorkspacesWorkspaceIdRouteWithChildren
@@ -593,6 +606,13 @@ declare module '@tanstack/react-router' {
       path: '/console'
       fullPath: '/console'
       preLoaderRoute: typeof consoleConsoleRouteRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/(docs)/docs': {
+      id: '/(docs)/docs'
+      path: '/docs'
+      fullPath: '/docs'
+      preLoaderRoute: typeof docsDocsRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/(marketing)/$lang': {
@@ -928,6 +948,7 @@ const rootRouteChildren: RootRouteChildren = {
   RobotsDottxtRoute: RobotsDottxtRoute,
   SitemapDotxmlRoute: SitemapDotxmlRoute,
   consoleConsoleRouteRoute: consoleConsoleRouteRouteWithChildren,
+  docsDocsRoute: docsDocsRoute,
   marketingLangRoute: marketingLangRoute,
   InvitationsTokenRoute: InvitationsTokenRoute,
   WorkspacesWorkspaceIdRoute: WorkspacesWorkspaceIdRouteWithChildren,

@@ -4,7 +4,8 @@ import { pathFor } from "./public-seo";
 
 export function PublicFooter({ locale }: { locale: Locale }) {
   return (
-    <footer className="flex flex-wrap gap-x-5 gap-y-2 border-t border-line py-4 text-sm text-muted-foreground">
+    <footer className="flex flex-wrap gap-x-5 gap-y-2 border-t border-line py-6 text-sm text-muted-foreground">
+      <span className="me-auto font-semibold text-ink">Kipivo</span>
       <a className="underline underline-offset-4" href={pathFor(locale, "privacy")}>
         {m.publicPrivacyTitle({}, { locale })}
       </a>

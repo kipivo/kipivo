@@ -19,10 +19,21 @@ const inputClass = "h-control-md rounded-control border border-line bg-canvas px
 
 export function BrowserSignIn({ heading }: { heading?: string } = {}) {
   const locale = useLocale();
-  const session = useBrowserSession();
   return (
     <Landing locale={locale}>
-      <h2 className="text-lg font-semibold">{heading ?? m.publicConsole({}, { locale })}</h2>
+      <BrowserSignInFields heading={heading} />
+    </Landing>
+  );
+}
+
+export function BrowserSignInFields({ heading }: { heading?: string } = {}) {
+  const locale = useLocale();
+  const session = useBrowserSession();
+  return (
+    <div className="grid gap-4">
+      <h2 className="text-xl font-semibold tracking-tight">
+        {heading ?? m.publicConsole({}, { locale })}
+      </h2>
       {session === "loading" ? (
         <Notice>{m.publicCheckingSession({}, { locale })}</Notice>
       ) : session === "error" ? (
@@ -32,7 +43,7 @@ export function BrowserSignIn({ heading }: { heading?: string } = {}) {
       ) : (
         <SignInOptions />
       )}
-    </Landing>
+    </div>
   );
 }
 
