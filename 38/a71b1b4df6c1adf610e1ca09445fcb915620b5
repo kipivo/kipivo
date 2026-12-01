@@ -1,0 +1,19 @@
+apps/desktop/src-tauri/Cargo.toml
+  s_f90355b222b4e9::t_3532b49de96784 28
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.6.24",
+  "base_commit_sha": "38a71b1b4df6c1adf610e1ca09445fcb915620b5",
+  "prompts": {},
+  "sessions": {
+    "s_f90355b222b4e9": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a23052-8494-79c0-8109-64b5195142bb",
+        "model": "gpt-6.2-sol"
+      },
+      "human_author": "Zack <heyloyep@gmail.com>"
+    }
+  }
+}
