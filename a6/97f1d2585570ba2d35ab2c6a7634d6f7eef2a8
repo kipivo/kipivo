@@ -1,0 +1,29 @@
+PLAN.md
+  s_1a652a08097979::t_7dfab6f73c930f 14,16-17,21,25-31,43,98-101
+plans/m25-release-ui-overhaul.md
+  s_6f61bdabc0b170::t_4f77ebe67b6d40 1-107
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.6.24",
+  "base_commit_sha": "a697f1d2585570ba2d35ab2c6a7634d6f7eef2a8",
+  "prompts": {},
+  "sessions": {
+    "s_1a652a08097979": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a2088d-431b-7193-ace9-663664c60e3e",
+        "model": "gpt-6.2-sol"
+      },
+      "human_author": "Zack <heyloyep@gmail.com>"
+    },
+    "s_6f61bdabc0b170": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a20d69-0015-70c0-9ff9-cdb43df50a5b",
+        "model": "gpt-6.2-astra"
+      },
+      "human_author": "Zack <heyloyep@gmail.com>"
+    }
+  }
+}
