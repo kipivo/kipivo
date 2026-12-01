@@ -16,7 +16,7 @@ export function QuickDispatch({ link, done }: { link?: PromptLink; done: () => v
   const id = useId();
   const list = useQuery(client.queries.workspaces());
   const [selected, setSelected] = useState<string>();
-  const [target, setTarget] = useState("project");
+  const [target, setTarget] = useState<"project" | "bot">("project");
   const workspace = list.data?.find((item) => item.id === selected) ?? list.data?.[0];
   if (link) return <PromptDispatch link={link} done={done} />;
   if (list.isPending) return <Notice>{t("promptLink.loading")}</Notice>;
@@ -28,7 +28,7 @@ export function QuickDispatch({ link, done }: { link?: PromptLink; done: () => v
         label={t("spotlight.workspace")}
         items={list.data!.map(({ id, name }) => ({ value: id, label: name }))}
         value={workspace.id}
-        onValueChange={(value) => setSelected(value ?? undefined)}
+        onValueChange={setSelected}
       />
       <Select
         id={id + "-target"}
@@ -38,7 +38,7 @@ export function QuickDispatch({ link, done }: { link?: PromptLink; done: () => v
           { value: "project", label: t("command.project") },
           { value: "bot", label: t("spotlight.bot") },
         ]}
-        onValueChange={(value) => setTarget(value ?? "project")}
+        onValueChange={setTarget}
       />
       {target === "bot" ? (
         <BotDraft key={workspace.id} workspaceId={workspace.id} done={done} />

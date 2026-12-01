@@ -1,7 +1,7 @@
 import { keys } from "@kipivo/client/react";
 import { actionErrorMessage } from "@kipivo/i18n/errors";
 import type { RpcOutput } from "@kipivo/protocol";
-import { Button } from "@kipivo/ui";
+import { Button, Select } from "@kipivo/ui";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { useMessages } from "../shared";
@@ -39,25 +39,19 @@ export function ProjectReviewerSetting({
         if (changed && !update.isPending) update.mutate();
       }}
     >
-      <label className="grid gap-1 text-sm font-semibold">
-        {t("project.reviewerBot")}
-        <select
-          className="rounded-control border border-line bg-panel p-2 text-ink"
-          value={reviewer}
-          disabled={bots.isPending || bots.isError || update.isPending}
-          onChange={(event) => {
-            setDraft(event.target.value);
-            update.reset();
-          }}
-        >
-          <option value="">{t("project.noReviewer")}</option>
-          {bots.data?.map((bot) => (
-            <option key={bot.id} value={bot.id}>
-              {bot.name}
-            </option>
-          ))}
-        </select>
-      </label>
+      <Select
+        label={t("project.reviewerBot")}
+        value={bots.data?.some((bot) => bot.id === reviewer) ? reviewer : ""}
+        items={[
+          { value: "", label: t("project.noReviewer") },
+          ...(bots.data ?? []).map((bot) => ({ value: bot.id, label: bot.name })),
+        ]}
+        disabled={bots.isPending || bots.isError || update.isPending}
+        onValueChange={(value) => {
+          setDraft(value);
+          update.reset();
+        }}
+      />
       <Button
         size="sm"
         className="justify-self-start"

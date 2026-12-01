@@ -1,18 +1,12 @@
 import { parseLabelInput, RunnerLabelsInput } from "../../runner-labels";
 import { keys } from "@kipivo/client/react";
 import type { RpcInput } from "@kipivo/protocol";
-import { Button, useToast } from "@kipivo/ui";
+import { Button, useToast, Select } from "@kipivo/ui";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useId, useState } from "react";
 import { useMessages } from "../../shared";
 import { useConsole } from "../../console";
-import {
-  SettingsError,
-  SettingsField,
-  SettingsListStatus,
-  SettingsSection,
-  selectClass,
-} from "./shared";
+import { SettingsError, SettingsField, SettingsListStatus, SettingsSection } from "./shared";
 import type { Bot } from "./shared";
 
 type Update = RpcInput["bots"]["update"];
@@ -145,52 +139,41 @@ export function BotRuntimeSettings({ bot }: { bot: Bot }) {
             />
             <SettingsField label="botRuntime.preferredRunner" hint="botRuntime.preferredRunnerHint">
               {(field) => (
-                <select
+                <Select
                   {...field}
                   name="preferredRunnerId"
-                  className={selectClass}
                   value={runnerId ?? ""}
                   disabled={save.isPending || !runnerQuery.data}
-                  onChange={(event) => {
-                    const preferredRunnerId = event.target.value || null;
-                    setDraft((current) => ({ ...current, preferredRunnerId }));
+                  items={[
+                    { value: "", label: t("botRuntime.automaticRunner") },
+                    ...(runnerId && !runner
+                      ? [{ value: runnerId, label: t("botRuntime.runnerUnavailable") }]
+                      : []),
+                    ...runners.map((item) => ({
+                      value: item.id,
+                      label: `${item.name} · ${t(item.online ? "mobile.online" : "mobile.offline")}`,
+                    })),
+                  ]}
+                  onValueChange={(value) => {
+                    setDraft((current) => ({ ...current, preferredRunnerId: value || null }));
                   }}
-                >
-                  <option value="">{t("botRuntime.automaticRunner")}</option>
-                  {runnerId && !runner && (
-                    <option value={runnerId}>{t("botRuntime.runnerUnavailable")}</option>
-                  )}
-                  {runners.map((item) => (
-                    <option key={item.id} value={item.id}>
-                      {item.name} · {t(item.online ? "mobile.online" : "mobile.offline")}
-                    </option>
-                  ))}
-                </select>
+                />
               )}
             </SettingsField>
             {executors.length ? (
               <SettingsField label="command.executor">
                 {(field) => (
-                  <select
+                  <Select
                     {...field}
                     name="defaultExecutor"
-                    className={selectClass}
-                    value={executorUnavailable ? "" : executor}
+                    value={executorUnavailable ? null : executor}
                     disabled={save.isPending}
-                    onChange={(event) => {
-                      const defaultExecutor = event.target.value;
+                    placeholder={t("command.selectExecutor")}
+                    items={executors.map((value) => ({ value, label: value }))}
+                    onValueChange={(defaultExecutor) => {
                       setDraft((current) => ({ ...current, defaultExecutor }));
                     }}
-                  >
-                    {executorUnavailable && (
-                      <option value="" disabled>
-                        {t("command.selectExecutor")}
-                      </option>
-                    )}
-                    {executors.map((item) => (
-                      <option key={item}>{item}</option>
-                    ))}
-                  </select>
+                  />
                 )}
               </SettingsField>
             ) : (

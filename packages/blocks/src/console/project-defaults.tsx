@@ -2,7 +2,7 @@ import { useState } from "react";
 import { parseLabelInput, RunnerLabelsInput } from "../runner-labels";
 import { keys } from "@kipivo/client/react";
 import { approvalMode, type RpcOutput } from "@kipivo/protocol";
-import { Button, Input } from "@kipivo/ui";
+import { Button, Input, Select } from "@kipivo/ui";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useMessages } from "../shared";
 import { useConsole } from "./context";
@@ -42,21 +42,15 @@ export function ProjectDefaults({ project }: { project: Project }) {
         {t("project.defaultModel")}
         <Input name="model" defaultValue={project.defaultModel ?? ""} maxLength={160} />
       </label>
-      <label className="grid gap-1 text-sm">
-        {t("project.defaultApproval")}
-        <select
-          name="approval"
-          defaultValue={project.defaultApprovalMode ?? ""}
-          className="h-10 rounded-control border border-line bg-panel px-2"
-        >
-          <option value="">{t("project.useDefault")}</option>
-          {approvalMode.options.map((mode) => (
-            <option value={mode} key={mode}>
-              {t(modeLabel[mode])}
-            </option>
-          ))}
-        </select>
-      </label>
+      <Select
+        label={t("project.defaultApproval")}
+        name="approval"
+        defaultValue={project.defaultApprovalMode ?? ""}
+        items={[
+          { value: "", label: t("project.useDefault") },
+          ...approvalMode.options.map((value) => ({ value, label: t(modeLabel[value]) })),
+        ]}
+      />
       <RunnerLabelsInput value={labels} onChange={setLabels} disabled={save.isPending} />
       <Button type="submit" disabled={save.isPending || !requiredLabels.success}>
         {t("botSettings.save")}

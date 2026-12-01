@@ -24,6 +24,7 @@
 - 依赖方向以 ARCHITECTURE.md 的依赖图为准，以下规则由 [.oxlintrc.json](.oxlintrc.json) 强制：
   - `protocol` 和 `client` 禁止使用 Node、Bun 或 DOM 专属 API，也不引用 `ui`、`blocks`、`i18n`。`client` 只使用宿主注入的 `fetch`，禁止使用 `EventSource`。
   - `ui` 只面向 Web，不引用其他 `@kipivo` 包。Tailwind v4 `@theme` tokens 留在 `ui` 内。
+  - Web 和 Desktop 优先复用 `@kipivo/ui` 的 shadcn 组件。下拉选择使用 `Select` 或 `DropdownMenu`，禁止使用 HTML `<select>`。
   - `blocks` 通过 `HostProvider` 获得平台能力，不引用 Tauri、Expo 或 React Native，也不写 `if (isDesktop)` 这类平台分支。
   - `apps/mobile` 不引用 `ui` 和 `blocks`。
   - Web 公开页（`landing.tsx`、`(marketing)`、`(docs)`、`(auth)` 路由分组）不引用 `blocks` 和 `client`，避免访客下载控制台代码。

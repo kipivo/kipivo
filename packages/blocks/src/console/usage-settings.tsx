@@ -1,6 +1,6 @@
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { useState } from "react";
-import { Button, Notice } from "@kipivo/ui";
+import { Button, Notice, Select } from "@kipivo/ui";
 import {
   usageDimension,
   usagePeriod,
@@ -51,34 +51,18 @@ export function UsageSettings({ workspaceId }: { workspaceId: string }) {
     <section className="grid gap-4 rounded-panel border border-line p-4">
       <h2 className="font-semibold">{t("usage.title")}</h2>
       <div className="flex flex-wrap items-end gap-3">
-        <label className="grid gap-1 text-sm">
-          {t("usage.period")}
-          <select
-            className="h-9 rounded-control border border-line bg-panel px-2"
-            value={period}
-            onChange={(event) => setPeriod(usagePeriod.parse(event.target.value))}
-          >
-            {usagePeriod.options.map((option) => (
-              <option key={option} value={option}>
-                {t(`usage.${option}`)}
-              </option>
-            ))}
-          </select>
-        </label>
-        <label className="grid gap-1 text-sm">
-          {t("usage.dimension")}
-          <select
-            className="h-9 rounded-control border border-line bg-panel px-2"
-            value={dimension}
-            onChange={(event) => setDimension(usageDimension.parse(event.target.value))}
-          >
-            {usageDimension.options.map((option) => (
-              <option key={option} value={option}>
-                {t(`usage.${option}`)}
-              </option>
-            ))}
-          </select>
-        </label>
+        <Select
+          label={t("usage.period")}
+          value={period}
+          items={usagePeriod.options.map((value) => ({ value, label: t(`usage.${value}`) }))}
+          onValueChange={setPeriod}
+        />
+        <Select
+          label={t("usage.dimension")}
+          value={dimension}
+          items={usageDimension.options.map((value) => ({ value, label: t(`usage.${value}`) }))}
+          onValueChange={setDimension}
+        />
         <Button variant="secondary" disabled={download.isPending} onClick={() => download.mutate()}>
           {t("usage.export")}
         </Button>

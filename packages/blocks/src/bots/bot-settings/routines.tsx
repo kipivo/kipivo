@@ -1,5 +1,5 @@
 import type { RpcOutput } from "@kipivo/protocol";
-import { Badge, Button, Input, Textarea } from "@kipivo/ui";
+import { Badge, Button, Input, Textarea, Select } from "@kipivo/ui";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useLayoutEffect, useRef, useState, type FormEvent } from "react";
 import { useAction, useMessages } from "../../shared";
@@ -11,7 +11,6 @@ import {
   SettingsListStatus,
   SettingsSection,
   SettingsTime,
-  selectClass,
   type Bot,
 } from "./shared";
 
@@ -227,18 +226,16 @@ function RoutineEditor({
         <div className="grid gap-4 @md:grid-cols-2">
           <SettingsField label="routine.mode" hint={`routine.mode.${mode}Hint`}>
             {(props) => (
-              <select
+              <Select
                 {...props}
-                className={selectClass}
                 name="mode"
                 value={mode}
-                onChange={(event) =>
-                  setMode(event.target.value === "in_chat" ? "in_chat" : "alongside")
-                }
-              >
-                <option value="alongside">{t(modeCopy.alongside)}</option>
-                <option value="in_chat">{t(modeCopy.in_chat)}</option>
-              </select>
+                items={[
+                  { value: "alongside", label: t(modeCopy.alongside) },
+                  { value: "in_chat", label: t(modeCopy.in_chat) },
+                ]}
+                onValueChange={setMode}
+              />
             )}
           </SettingsField>
           <SettingsField label="routine.endsAtUtc">

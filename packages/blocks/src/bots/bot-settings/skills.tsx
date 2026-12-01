@@ -1,5 +1,5 @@
 import { maxSkillInstructions, type RpcOutput } from "@kipivo/protocol";
-import { Button, Input, Textarea } from "@kipivo/ui";
+import { Button, Input, Textarea, Select } from "@kipivo/ui";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useLayoutEffect, useRef, useState, type FormEvent } from "react";
 import { useAction, useMessages } from "../../shared";
@@ -11,7 +11,6 @@ import {
   SettingsField,
   SettingsListStatus,
   SettingsSection,
-  selectClass,
   type Bot,
 } from "./shared";
 
@@ -122,15 +121,15 @@ export function WorkspaceSkillSettings({ bot }: { bot: Bot }) {
               <>
                 <SettingsField label="mcp.availability">
                   {(props) => (
-                    <select
+                    <Select
                       {...props}
-                      className={selectClass}
                       value={allSpaces ? "all" : "selected"}
-                      onChange={(event) => setAllSpaces(event.target.value === "all")}
-                    >
-                      <option value="selected">{t("mcp.selectedSpaces")}</option>
-                      {canShareAll && <option value="all">{t("mcp.allSpaces")}</option>}
-                    </select>
+                      items={[
+                        { value: "selected", label: t("mcp.selectedSpaces") },
+                        ...(canShareAll ? [{ value: "all", label: t("mcp.allSpaces") }] : []),
+                      ]}
+                      onValueChange={(value) => setAllSpaces(value === "all")}
+                    />
                   )}
                 </SettingsField>
                 {!allSpaces && (

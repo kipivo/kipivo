@@ -1,7 +1,7 @@
 import { keys } from "@kipivo/client/react";
 import { actionErrorMessage } from "@kipivo/i18n/errors";
 import { botFields, botTemplate, type RpcInput, type RpcOutput } from "@kipivo/protocol";
-import { Button, Dialog, Input, Textarea, useToast } from "@kipivo/ui";
+import { Button, Dialog, Input, Textarea, useToast, Select } from "@kipivo/ui";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useId, useRef, useState } from "react";
 import { useMessages } from "../shared";
@@ -22,7 +22,7 @@ export function CreateBot({ workspaceId }: { workspaceId: string }) {
   const [imported, setImported] = useState<RpcOutput["bots"]["template"]>();
   const [fileError, setFileError] = useState(false);
   const [reading, setReading] = useState(false);
-  const [selected, setSelected] = useState("");
+  const [selected, setSelected] = useState<(typeof templates)[number] | "">("");
   const trigger = useRef<HTMLButtonElement>(null);
   const formId = useId();
   const { locale, t } = useMessages();
@@ -105,29 +105,22 @@ export function CreateBot({ workspaceId }: { workspaceId: string }) {
             });
           }}
         >
-          <label className="grid gap-1 text-sm font-medium">
-            {t("template.title")}
-            <select
-              className="min-h-10 rounded-control border border-line bg-panel px-3 text-sm"
-              value={selected}
-              disabled={reading}
-              onChange={(event) => {
-                const value = templates.find((key) => key === event.target.value);
-                setSelected(value ?? "");
-                setImported(undefined);
-                setFileError(false);
-                setName(value ? t(`template.${value}`) : "");
-                setInstructions(value ? t(`template.${value}Prompt`) : "");
-              }}
-            >
-              <option value="">{t("template.blank")}</option>
-              {templates.map((key) => (
-                <option key={key} value={key}>
-                  {t(`template.${key}`)}
-                </option>
-              ))}
-            </select>
-          </label>
+          <Select
+            label={t("template.title")}
+            value={selected}
+            disabled={reading}
+            items={[
+              { value: "", label: t("template.blank") },
+              ...templates.map((value) => ({ value, label: t(`template.${value}`) })),
+            ]}
+            onValueChange={(value) => {
+              setSelected(value);
+              setImported(undefined);
+              setFileError(false);
+              setName(value ? t(`template.${value}`) : "");
+              setInstructions(value ? t(`template.${value}Prompt`) : "");
+            }}
+          />
           <label className="grid gap-1 text-sm font-medium">
             {t("template.import")}
             <Input
@@ -199,21 +192,19 @@ export function CreateBot({ workspaceId }: { workspaceId: string }) {
               <option key={executor} value={executor} />
             ))}
           </datalist>
-          <label className="grid gap-1 text-sm font-medium">
-            {t("bot.defaultProject")}
-            <select
-              disabled={!!imported}
-              name="project"
-              className="min-h-10 rounded-control border border-line bg-panel px-3 text-sm focus-visible:outline-2 focus-visible:outline-primary"
-            >
-              <option value="">{t("bot.noDefaultProject")}</option>
-              {projects.data?.map((project) => (
-                <option key={project.id} value={project.id}>
-                  {project.name}
-                </option>
-              ))}
-            </select>
-          </label>
+          <Select
+            label={t("bot.defaultProject")}
+            disabled={!!imported}
+            name="project"
+            defaultValue=""
+            items={[
+              { value: "", label: t("bot.noDefaultProject") },
+              ...(projects.data ?? []).map((project) => ({
+                value: project.id,
+                label: project.name,
+              })),
+            ]}
+          />
           {create.error && (
             <p className="text-sm text-danger" role="alert">
               {actionErrorMessage(create.error, locale)}

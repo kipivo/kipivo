@@ -1,8 +1,7 @@
 import { useLocale, useSetLocale } from "@kipivo/i18n";
 import { language } from "@kipivo/i18n/messages";
-import { isLocale } from "@kipivo/i18n/runtime";
 import { approvalMode, thinkingLevel, type RpcOutput } from "@kipivo/protocol";
-import { Button, Card, Input, Notice, Tabs } from "@kipivo/ui";
+import { Button, Card, Input, Notice, Select, Tabs } from "@kipivo/ui";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState, useSyncExternalStore } from "react";
 import { saveDownloadedFile } from "../attachments";
@@ -16,7 +15,7 @@ import { DiagnosticsSetting } from "./diagnostics";
 import { ProjectPathRules } from "./project-path-rules";
 import { FocusedMemory, focusId } from "./search-focus";
 import { ModelCredentials } from "./settings-credentials";
-import { control, SettingsField } from "./settings-field";
+import { SettingsField } from "./settings-field";
 import { WorkspaceRules } from "./settings-rules";
 import { SnippetSettings } from "./snippets";
 import { UsageSettings } from "./usage-settings";
@@ -150,26 +149,15 @@ function SettingsLanguage() {
   const locale = useLocale();
   const setLocale = useSetLocale();
   return (
-    <SettingsField label={language({}, { locale })}>
-      {(id) => (
-        <select
-          id={id}
-          className={control}
-          value={locale}
-          onChange={(event) => {
-            const value = event.currentTarget.value;
-            if (isLocale(value)) setLocale(value);
-          }}
-        >
-          <option value="en" lang="en">
-            English
-          </option>
-          <option value="zh" lang="zh">
-            简体中文
-          </option>
-        </select>
-      )}
-    </SettingsField>
+    <Select
+      label={language({}, { locale })}
+      value={locale}
+      items={[
+        { value: "en", label: "English", lang: "en" },
+        { value: "zh", label: "简体中文", lang: "zh" },
+      ]}
+      onValueChange={setLocale}
+    />
   );
 }
 
@@ -192,22 +180,12 @@ function SettingsProjectRules({ workspaceId }: { workspaceId: string }) {
           {t("connectors.catalog")}
         </Link>
         {project && (
-          <SettingsField label={t("command.project")}>
-            {(id) => (
-              <select
-                id={id}
-                value={project.id}
-                className={control}
-                onChange={(event) => setProjectId(event.currentTarget.value)}
-              >
-                {projects.map(({ id, name }) => (
-                  <option key={id} value={id}>
-                    {name}
-                  </option>
-                ))}
-              </select>
-            )}
-          </SettingsField>
+          <Select
+            label={t("command.project")}
+            value={project.id}
+            items={projects.map(({ id, name }) => ({ value: id, label: name }))}
+            onValueChange={setProjectId}
+          />
         )}
       </Card>
       {project && (
@@ -288,60 +266,39 @@ function PreferencesForm({
     >
       <h2 className="font-semibold">{t(account ? "settings.account" : "settings.workspace")}</h2>
       <div className="grid gap-3 sm:grid-cols-2">
-        <SettingsField label={t("settings.credential")}>
-          {(id) => (
-            <select
-              id={id}
-              name="credential"
-              className={control}
-              defaultValue={defaults.credentialId ?? ""}
-            >
-              <option value="">{t("settings.inherit")}</option>
-              {credentials.map(({ id, label, keyHint }) => (
-                <option key={id} value={id}>
-                  {label} {keyHint}
-                </option>
-              ))}
-            </select>
-          )}
-        </SettingsField>
+        <Select
+          label={t("settings.credential")}
+          name="credential"
+          defaultValue={credentials.find(({ id }) => id === defaults.credentialId)?.id ?? ""}
+          items={[
+            { value: "", label: t("settings.inherit") },
+            ...credentials.map(({ id, label, keyHint }) => ({
+              value: id,
+              label: `${label} ${keyHint}`,
+            })),
+          ]}
+        />
         <SettingsField label={t("settings.model")}>
           {(id) => <Input id={id} name="model" defaultValue={defaults.defaultModel ?? ""} />}
         </SettingsField>
-        <SettingsField label={t("settings.thinking")}>
-          {(id) => (
-            <select
-              id={id}
-              name="thinking"
-              className={control}
-              defaultValue={defaults.defaultThinkingLevel ?? ""}
-            >
-              <option value="">{t("settings.inherit")}</option>
-              {thinkingLevel.options.map((option) => (
-                <option key={option} value={option}>
-                  {t(`settings.${option}`)}
-                </option>
-              ))}
-            </select>
-          )}
-        </SettingsField>
-        <SettingsField label={t("settings.approval")}>
-          {(id) => (
-            <select
-              id={id}
-              name="approval"
-              className={control}
-              defaultValue={defaults.defaultApprovalMode ?? ""}
-            >
-              <option value="">{t("settings.inherit")}</option>
-              {approvalMode.options.map((option) => (
-                <option key={option} value={option}>
-                  {t(`settings.${option}`)}
-                </option>
-              ))}
-            </select>
-          )}
-        </SettingsField>
+        <Select
+          label={t("settings.thinking")}
+          name="thinking"
+          defaultValue={defaults.defaultThinkingLevel ?? ""}
+          items={[
+            { value: "", label: t("settings.inherit") },
+            ...thinkingLevel.options.map((value) => ({ value, label: t(`settings.${value}`) })),
+          ]}
+        />
+        <Select
+          label={t("settings.approval")}
+          name="approval"
+          defaultValue={defaults.defaultApprovalMode ?? ""}
+          items={[
+            { value: "", label: t("settings.inherit") },
+            ...approvalMode.options.map((value) => ({ value, label: t(`settings.${value}`) })),
+          ]}
+        />
         <SettingsField label={t("settings.daily")}>
           {(id) => (
             <Input

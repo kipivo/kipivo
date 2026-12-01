@@ -47,7 +47,7 @@ test("creates a team and accepts its invitation after signing into the matching 
     await invited.getByRole("button", { name: "Accept invitation" }).click();
     await expect(invited).toHaveURL(teamPath);
     const workspaces = invited.getByRole("combobox", { name: "Workspace", exact: true });
-    await expect(workspaces.locator("option:checked")).toHaveText("Design team");
+    await expect(workspaces).toHaveText("Design team");
     await invited.getByRole("link", { name: "Settings", exact: true }).click();
     await invited.getByRole("tab", { name: "Team", exact: true }).click();
     await expect(invited.getByRole("heading", { name: "Members and invitations" })).toBeVisible();

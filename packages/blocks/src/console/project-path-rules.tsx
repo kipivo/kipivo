@@ -1,9 +1,9 @@
 import { keys } from "@kipivo/client/react";
-import { Button, Input, Notice } from "@kipivo/ui";
+import { Button, Input, Notice, Select } from "@kipivo/ui";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useState } from "react";
 import { useMessages } from "../shared";
 import { useConsole } from "./context";
-import { control } from "./settings-field";
 
 export function ProjectPathRules({
   workspaceId,
@@ -15,6 +15,7 @@ export function ProjectPathRules({
   const { client } = useConsole();
   const cache = useQueryClient();
   const { t } = useMessages();
+  const [role, setRole] = useState<"owner" | "maintainer">("owner");
   const key = [...keys.workspace(workspaceId), "path-rules", projectId];
   const workspaces = useQuery(client.queries.workspaces());
   const canEdit = workspaces.data?.find(({ id }) => id === workspaceId)?.role === "owner";
@@ -62,6 +63,7 @@ export function ProjectPathRules({
       {canEdit && (
         <form
           className="grid gap-2"
+          onReset={() => setRole("owner")}
           onSubmit={(event) => {
             event.preventDefault();
             const form = event.currentTarget;
@@ -72,13 +74,16 @@ export function ProjectPathRules({
             {t("project.pathGlob")}
             <Input name="glob" placeholder="infra/**" required maxLength={200} />
           </label>
-          <label className="grid gap-1 text-sm">
-            {t("project.pathRole")}
-            <select name="role" className={control} defaultValue="owner">
-              <option value="maintainer">{label("maintainer")}</option>
-              <option value="owner">{label("owner")}</option>
-            </select>
-          </label>
+          <Select
+            label={t("project.pathRole")}
+            name="role"
+            value={role}
+            items={[
+              { value: "maintainer", label: label("maintainer") },
+              { value: "owner", label: label("owner") },
+            ]}
+            onValueChange={setRole}
+          />
           <label className="flex gap-2 text-sm">
             <input type="checkbox" name="manual" defaultChecked />
             {t("project.pathManual")}

@@ -1,5 +1,5 @@
 import type { RpcOutput } from "@kipivo/protocol";
-import { Button, Input } from "@kipivo/ui";
+import { Button, Input, Select } from "@kipivo/ui";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useId, useState } from "react";
 import { useHost } from "../../host";
@@ -115,25 +115,19 @@ export function BotChannelSettings({ bot }: { bot: Bot }) {
         <p className="text-sm text-muted-foreground">{t("channels.disabled")}</p>
       )}
       {!!providers.data?.length && (
-        <label className="grid max-w-xs gap-1.5 text-sm">
-          {t("channels.provider")}
-          <select
-            className="h-9 rounded-control border border-line bg-raised px-2"
+        <div className="max-w-xs">
+          <Select
+            label={t("channels.provider")}
             value={provider}
             disabled={action.pending}
-            onChange={(event) => {
-              setSelected(providers.data.find((name) => name === event.target.value));
+            items={providers.data.map((value) => ({ value, label: t(providerNames[value]) }))}
+            onValueChange={(value) => {
+              setSelected(value);
               setPending(undefined);
               setExpired(false);
             }}
-          >
-            {providers.data.map((name) => (
-              <option key={name} value={name}>
-                {t(providerNames[name])}
-              </option>
-            ))}
-          </select>
-        </label>
+          />
+        </div>
       )}
       {active && (
         <div className="grid min-w-0 gap-3 rounded-control border border-line bg-raised/35 p-3.5 sm:p-4">

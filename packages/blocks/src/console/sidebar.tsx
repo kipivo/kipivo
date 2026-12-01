@@ -1,10 +1,18 @@
 import { consoleOnline, consolePending } from "@kipivo/i18n/messages";
-import { Button } from "@kipivo/ui";
+import {
+  Button,
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuRadioGroup,
+  DropdownMenuRadioItem,
+  DropdownMenuTrigger,
+  Select,
+} from "@kipivo/ui";
 import { useState, type MouseEvent, type ReactNode } from "react";
 import { useHost } from "../host";
 import { useMessages } from "../shared";
 import { consolePaths } from "../console-paths";
-import { saveTheme, useAppearanceTheme } from "./appearance";
+import { appearanceThemes, saveTheme, useAppearanceTheme } from "./appearance";
 import { useConsole } from "./context";
 import { SidebarIcon } from "./sidebar-icon";
 import { CreateWorkspace } from "./workspace-create";
@@ -52,28 +60,25 @@ function ThemeShortcut({ compact }: { compact: boolean }) {
   const label = t("appearance");
   const action = t("console.changeAppearance");
   return (
-    <div
-      title={compact ? action : undefined}
-      className={`relative inline-flex min-h-8 cursor-pointer items-center rounded-control text-sm font-medium hover:bg-raised focus-within:ring-2 focus-within:ring-primary ${compact ? "w-8 justify-center" : "gap-2 px-2"}`}
-    >
-      <SidebarIcon name="theme" />
-      <span className={compact ? "sr-only" : undefined}>{label}</span>
-      <select
+    <DropdownMenu>
+      <DropdownMenuTrigger
+        render={<Button variant="ghost" size="sm" className={compact ? "w-8 px-0" : ""} />}
         aria-label={action}
-        className="absolute inset-0 size-full cursor-pointer opacity-0"
-        value={theme}
-        onChange={(event) => {
-          const { value } = event.currentTarget;
-          if (value === "system" || value === "dark" || value === "light") saveTheme(value);
-        }}
+        title={compact ? action : undefined}
       >
-        {(["system", "light", "dark"] as const).map((value) => (
-          <option key={value} value={value}>
-            {t(`appearance.${value}`)}
-          </option>
-        ))}
-      </select>
-    </div>
+        <SidebarIcon name="theme" />
+        {!compact && label}
+      </DropdownMenuTrigger>
+      <DropdownMenuContent side="top">
+        <DropdownMenuRadioGroup value={theme} onValueChange={saveTheme}>
+          {appearanceThemes.map((value) => (
+            <DropdownMenuRadioItem key={value} value={value} closeOnClick>
+              {t(`appearance.${value}`)}
+            </DropdownMenuRadioItem>
+          ))}
+        </DropdownMenuRadioGroup>
+      </DropdownMenuContent>
+    </DropdownMenu>
   );
 }
 
@@ -199,25 +204,21 @@ export function WorkspaceSidebar({
           {control}
         </div>
         {workspaces.length > 1 ? (
-          <select
+          <Select
             aria-label={t("console.workspace")}
             title={currentName}
-            className="w-full min-w-0 rounded-control border border-line bg-panel p-1.5 text-sm text-ink"
+            size="sm"
+            className={compact ? "max-w-10 gap-0 px-1" : undefined}
             value={workspaceId}
-            onChange={(event) => {
+            items={workspaces.map(({ id, name }) => ({ value: id, label: name }))}
+            onValueChange={(id) => {
               setSwitchError(false);
-              void navigate(consolePaths.workspace(event.currentTarget.value)).then(
+              void navigate(consolePaths.workspace(id)).then(
                 () => close?.(),
                 () => setSwitchError(true),
               );
             }}
-          >
-            {workspaces.map(({ id, name }) => (
-              <option key={id} value={id}>
-                {name}
-              </option>
-            ))}
-          </select>
+          />
         ) : (
           <div
             title={currentName}

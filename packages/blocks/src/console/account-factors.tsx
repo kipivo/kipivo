@@ -1,5 +1,5 @@
 import type { RpcInput } from "@kipivo/protocol";
-import { Button, Input, Notice } from "@kipivo/ui";
+import { Button, Input, Notice, Select } from "@kipivo/ui";
 import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import { z } from "zod";
@@ -29,17 +29,22 @@ export function PasswordFactorFields({ password = true }: { password?: boolean }
           />
         </label>
       )}
-      <label className="grid gap-1 text-sm">
-        {t("auth.factorVerify")}
-        <select
-          name="factor"
-          className="h-control-md rounded-control border border-line bg-canvas px-3"
-        >
-          <option value="totp">{t("auth.factorCode")}</option>
-          <option value="recovery">{t("auth.factorRecoveryCode")}</option>
-        </select>
-        <Input name="code" autoComplete="one-time-code" maxLength={32} required />
-      </label>
+      <Select
+        label={t("auth.factorVerify")}
+        name="factor"
+        defaultValue="totp"
+        items={[
+          { value: "totp", label: t("auth.factorCode") },
+          { value: "recovery", label: t("auth.factorRecoveryCode") },
+        ]}
+      />
+      <Input
+        aria-label={t("auth.factorVerify")}
+        name="code"
+        autoComplete="one-time-code"
+        maxLength={32}
+        required
+      />
     </>
   );
 }

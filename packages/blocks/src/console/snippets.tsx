@@ -1,7 +1,7 @@
 import { keys } from "@kipivo/client/react";
 import { builtInSnippets } from "@kipivo/i18n/copy";
 import type { RpcInput, RpcOutput } from "@kipivo/protocol";
-import { Button, Input, Textarea } from "@kipivo/ui";
+import { Button, Input, Textarea, Select } from "@kipivo/ui";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { useMessages } from "../shared";
@@ -162,15 +162,15 @@ export function SnippetSettings({ workspaceId }: { workspaceId: string }) {
             {t("snippets.template")}
             <Textarea name="template" maxLength={32_000} defaultValue={edit?.template} required />
           </label>
-          <select
+          <Select
             name="scope"
             aria-label={t("snippets.title")}
             defaultValue={edit?.scope ?? "personal"}
-            className="rounded-control border border-line bg-panel p-2 text-sm"
-          >
-            <option value="personal">{t("snippets.personal")}</option>
-            <option value="workspace">{t("snippets.workspace")}</option>
-          </select>
+            items={[
+              { value: "personal", label: t("snippets.personal") },
+              { value: "workspace", label: t("snippets.workspace") },
+            ]}
+          />
           <div className="flex gap-2">
             <Button type="submit" variant="primary" disabled={save.isPending}>
               {t("botSettings.save")}

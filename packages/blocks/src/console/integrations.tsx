@@ -1,5 +1,5 @@
 import type { RpcOutput } from "@kipivo/protocol";
-import { Button } from "@kipivo/ui";
+import { Button, Select } from "@kipivo/ui";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useId, useState, type FormEvent } from "react";
 import {
@@ -294,17 +294,15 @@ function ServerForm({
         <div className="mt-3 grid gap-3">
           <SettingsField label="mcp.transport">
             {(props) => (
-              <select
+              <Select
                 {...props}
-                className={selectClass}
                 value={transport}
-                onChange={(event) =>
-                  setTransport(event.target.value === "sse" ? "sse" : "streamable_http")
-                }
-              >
-                <option value="streamable_http">Streamable HTTP</option>
-                <option value="sse">SSE</option>
-              </select>
+                items={[
+                  { value: "streamable_http", label: "Streamable HTTP" },
+                  { value: "sse", label: "SSE" },
+                ]}
+                onValueChange={setTransport}
+              />
             )}
           </SettingsField>
           <SettingsField label="mcp.credential">
@@ -333,19 +331,15 @@ function ServerForm({
           {workspaces.length > 1 && (
             <SettingsField label="mcp.availability">
               {(props) => (
-                <select
+                <Select
                   {...props}
-                  className={selectClass}
                   value={availability}
-                  onChange={(event) =>
-                    setAvailability(
-                      event.target.value === "selected" ? "selected" : "all_workspaces",
-                    )
-                  }
-                >
-                  <option value="all_workspaces">{t("mcp.allSpaces")}</option>
-                  <option value="selected">{t("mcp.selectedSpaces")}</option>
-                </select>
+                  items={[
+                    { value: "all_workspaces", label: t("mcp.allSpaces") },
+                    { value: "selected", label: t("mcp.selectedSpaces") },
+                  ]}
+                  onValueChange={setAvailability}
+                />
               )}
             </SettingsField>
           )}

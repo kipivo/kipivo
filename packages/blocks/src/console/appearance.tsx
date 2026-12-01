@@ -1,10 +1,11 @@
+import { Select } from "@kipivo/ui";
 import { useEffect, useSyncExternalStore } from "react";
 import { useMessages } from "../shared";
-import { control, SettingsField } from "./settings-field";
 
 const storageKey = "kipivo.appearance";
 const changeEvent = "kipivo:appearance";
-type Theme = "system" | "light" | "dark";
+export const appearanceThemes = ["system", "light", "dark"] as const;
+type Theme = (typeof appearanceThemes)[number];
 let transientTheme: Theme = "system";
 
 function themeValue(value: string | null): Theme {
@@ -61,20 +62,12 @@ export function AppearanceSelect() {
   const { t } = useMessages();
   return (
     <div className="w-40 max-w-full">
-      <SettingsField label={t("appearance")}>
-        {(id) => (
-          <select
-            id={id}
-            className={control}
-            value={theme}
-            onChange={(event) => saveTheme(themeValue(event.currentTarget.value))}
-          >
-            <option value="system">{t("appearance.system")}</option>
-            <option value="light">{t("appearance.light")}</option>
-            <option value="dark">{t("appearance.dark")}</option>
-          </select>
-        )}
-      </SettingsField>
+      <Select
+        label={t("appearance")}
+        value={theme}
+        items={appearanceThemes.map((value) => ({ value, label: t(`appearance.${value}`) }))}
+        onValueChange={saveTheme}
+      />
     </div>
   );
 }

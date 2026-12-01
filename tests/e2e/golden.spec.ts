@@ -1,10 +1,15 @@
-import { expect, test, type Page, type Request } from "@playwright/test";
+import { expect, test, type Locator, type Page, type Request } from "@playwright/test";
 import { execFileSync } from "node:child_process";
 import { rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 
 const fixture = process.env.KIPIVO_E2E_DIRECTORY!;
 const gate = join(fixture, "release-check");
+
+async function chooseOption(page: Page, select: Locator, name: string) {
+  await select.click();
+  await page.getByRole("option", { name, exact: true }).click();
+}
 
 async function login(page: Page, workspaceHeading = "Workspaces") {
   await page.goto("/");
@@ -213,10 +218,14 @@ test("workspace navigation collapses, restores focus, and remains usable in the 
   await expand.press("Enter");
   await expect(rail).toHaveCSS("width", "240px");
   await page.screenshot({ path: testInfo.outputPath("workspace-sidebar.png") });
-  const appearance = navigation.getByRole("combobox", { name: "Change appearance", exact: true });
-  await appearance.selectOption("dark");
+  const appearance = navigation.getByRole("button", { name: "Change appearance", exact: true });
+  await appearance.click();
+  await page.getByRole("menuitemradio", { name: "Dark", exact: true }).click();
   await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
-  await appearance.selectOption("system");
+  await expect(page.getByRole("menu")).toBeHidden();
+  await expect(appearance).toBeFocused();
+  await appearance.click();
+  await page.getByRole("menuitemradio", { name: "System", exact: true }).click();
   await expect(page.locator("html")).not.toHaveAttribute("data-theme");
 
   await page.setViewportSize({ width: 1023, height: 800 });
@@ -314,11 +323,15 @@ test("reviews a diff, sends feedback, and squash merges the second run", async (
   await sendBack.click();
   await dialog.getByLabel("Feedback for the next run").fill(feedback);
   await dialog.getByRole("button", { name: "Send back" }).click();
-  await expect(page.getByRole("combobox", { name: "Run history" }).locator("option")).toHaveText([
+  const history = page.getByRole("combobox", { name: "Run history" });
+  await history.click();
+  await expect(page.getByRole("listbox").getByRole("option")).toHaveText([
     "Latest run",
     "Run 1",
     "Run 2",
   ]);
+  await page.keyboard.press("Escape");
+  await expect(history).toBeFocused();
   await awaitReview(page);
   await expect(page.getByText("kipivo-feedback.txt", { exact: false }).first()).toBeVisible();
   const git = (...args: string[]) =>
@@ -330,12 +343,11 @@ test("reviews a diff, sends feedback, and squash merges the second run", async (
   expect(git("show", "main:kipivo-result.txt")).toBe(prompt);
   expect(git("show", "main:kipivo-feedback.txt")).toBe(feedback);
 
-  const history = page.getByRole("combobox", { name: "Run history" });
-  await history.selectOption({ label: "Run 1" });
+  await chooseOption(page, history, "Run 1");
   await expect(page).toHaveURL(/\/runs\/[\da-f-]{36}$/);
   await page.reload();
-  await expect(history.locator("option:checked")).toHaveText("Run 1");
-  await history.selectOption({ label: "Latest run" });
+  await expect(history).toHaveText("Run 1");
+  await chooseOption(page, history, "Latest run");
   await expect(page.getByRole("status").getByText("Merged", { exact: true })).toBeVisible();
 });
 
@@ -352,7 +364,11 @@ test("continues the Bot conversation while a background run and an approval are 
     await create.getByLabel("Name", { exact: true }).fill(name);
     await create.getByLabel("Instructions").fill("Prepare small changes and let me review them.");
     await create.getByLabel("Executor").fill("mock");
-    await create.getByLabel("Default project").selectOption({ label: "golden-repo" });
+    await chooseOption(
+      page,
+      create.getByRole("combobox", { name: "Default project" }),
+      "golden-repo",
+    );
     await create.getByRole("button", { name: "Create bot" }).click();
     await expect(page).toHaveURL(/\/bots\/[\da-f-]{36}$/);
 
@@ -427,9 +443,11 @@ test.describe("Simplified Chinese Bot console", () => {
       await create.getByLabel("名称", { exact: true }).fill(name);
       await create.getByLabel("指令", { exact: true }).fill("准备一个小改动供我审核。");
       await create.getByLabel("执行器", { exact: true }).fill("mock");
-      await create
-        .getByRole("combobox", { name: "默认项目", exact: true })
-        .selectOption({ label: "golden-repo" });
+      await chooseOption(
+        page,
+        create.getByRole("combobox", { name: "默认项目", exact: true }),
+        "golden-repo",
+      );
       await create.getByRole("button", { name: "创建机器人", exact: true }).click();
       await expect(page).toHaveURL(/\/bots\/[\da-f-]{36}$/);
       await expect(page.getByText("已创建机器人", { exact: true })).toBeVisible();
@@ -490,7 +508,12 @@ test("localizes the server-rendered landing page and persists a language change 
   await page.goto("/");
   await expect(page.getByRole("heading", { name: "From task to reviewed change." })).toBeVisible();
   const before = await page.evaluate(() => performance.timeOrigin);
-  await page.getByRole("combobox", { name: "Language" }).selectOption("zh");
+  const language = page.getByRole("combobox", { name: "Language", exact: true });
+  await expect(language).toBeEnabled();
+  await language.press("Space");
+  await expect(page.getByRole("option", { name: "English", exact: true })).toBeFocused();
+  await page.keyboard.press("ArrowDown");
+  await page.keyboard.press("Enter");
   await expect(page.getByRole("heading", { name: "从派发任务到审核变更。" })).toBeVisible();
   await expect(page.locator("html")).toHaveAttribute("lang", "zh");
   expect(await page.evaluate(() => performance.timeOrigin)).toBe(before);
@@ -595,23 +618,28 @@ test("changes console appearance and language without reloading", async ({ page 
   await login(page);
   await expect(page.getByRole("button", { name: "Sign out", exact: true })).toBeVisible();
   await page.getByRole("link", { name: "Settings", exact: true }).click();
-  const appearance = page.getByLabel("Appearance", { exact: true });
+  const appearance = page.getByRole("combobox", { name: "Appearance", exact: true });
   const document = page.locator("html");
-  await expect(appearance).toHaveValue("system");
+  await expect(appearance).toHaveText("System");
   await expect(document).toHaveCSS("color-scheme", "light dark");
   const timeOrigin = await page.evaluate(() => performance.timeOrigin);
-  await appearance.selectOption("light");
+  await chooseOption(page, appearance, "Light");
   await expect(document).toHaveCSS("color-scheme", "light");
-  await appearance.selectOption("dark");
+  await chooseOption(page, appearance, "Dark");
   await expect(document).toHaveCSS("color-scheme", "dark");
-  await page.getByRole("combobox", { name: "Language", exact: true }).selectOption("zh");
+  await chooseOption(
+    page,
+    page.getByRole("combobox", { name: "Language", exact: true }),
+    "简体中文",
+  );
   await expect(document).toHaveAttribute("lang", "zh");
   await expect(page.getByRole("link", { name: "运行节点", exact: true })).toBeVisible();
   expect(await page.evaluate(() => performance.timeOrigin)).toBe(timeOrigin);
   await page.reload();
-  await expect(page.getByLabel("外观", { exact: true })).toHaveValue("dark");
+  const localizedAppearance = page.getByRole("combobox", { name: "外观", exact: true });
+  await expect(localizedAppearance).toHaveText("深色");
   await expect(document).toHaveCSS("color-scheme", "dark");
-  await page.getByLabel("外观", { exact: true }).selectOption("system");
+  await chooseOption(page, localizedAppearance, "跟随系统");
   await expect(document).toHaveCSS("color-scheme", "light dark");
 
   await page.route("**/api/auth/sign-out", (route) => route.fulfill({ status: 500 }));

@@ -1,6 +1,6 @@
 import { useLocale } from "@kipivo/i18n";
 import { translate } from "@kipivo/i18n/copy";
-import { Badge, Button, Input, Notice } from "@kipivo/ui";
+import { Badge, Button, Input, Notice, Select } from "@kipivo/ui";
 import { Link } from "@tanstack/react-router";
 import { useEffect, useState, type FormEvent } from "react";
 
@@ -284,20 +284,12 @@ function Accounts() {
         </article>
       ))}
       <form className={panelClass} onSubmit={submit}>
-        <label className="grid gap-1">
-          {translate(locale, "ops.action")}
-          <select
-            value={action}
-            onChange={(event) => setAction(event.target.value as Action)}
-            className="rounded-control border border-line bg-panel p-2"
-          >
-            {actions.map((item) => (
-              <option value={item} key={item}>
-                {translate(locale, `ops.${item}`)}
-              </option>
-            ))}
-          </select>
-        </label>
+        <Select
+          label={translate(locale, "ops.action")}
+          value={action}
+          items={actions.map((value) => ({ value, label: translate(locale, `ops.${value}`) }))}
+          onValueChange={setAction}
+        />
         <label className="grid gap-1">
           {translate(locale, "ops.target")}{" "}
           <Input value={id} onChange={(event) => setId(event.target.value)} required />

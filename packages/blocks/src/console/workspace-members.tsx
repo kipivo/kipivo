@@ -1,13 +1,12 @@
 import { keys } from "@kipivo/client/react";
 import { workspaceRole, type RpcOutput } from "@kipivo/protocol";
-import { Button, Dialog, Input, Notice } from "@kipivo/ui";
+import { Button, Dialog, Input, Notice, Select } from "@kipivo/ui";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { consolePaths } from "../console-paths";
 import { useHost } from "../host";
 import { useMessages } from "../shared";
 import { useConsole } from "./context";
-import { control } from "./settings-field";
 
 type Member = RpcOutput["workspaces"]["listMembers"][number];
 type Action =
@@ -94,22 +93,20 @@ export function WorkspaceMembers({ workspaceId }: { workspaceId: string }) {
               </div>
               <div className="flex flex-wrap items-center gap-2">
                 {isOwner && !primary ? (
-                  <select
-                    className={control}
+                  <Select
+                    size="sm"
+                    className="w-auto"
                     aria-label={`${t("team.role")} — ${member.name}`}
                     value={member.role}
                     disabled={write.isPending}
-                    onChange={(event) => {
-                      const role = workspaceRole.parse(event.target.value);
+                    items={workspaceRole.options.map((value) => ({
+                      value,
+                      label: t(roleLabels[value]),
+                    }))}
+                    onValueChange={(role) => {
                       write.mutate({ type: "role", userId: member.userId, role });
                     }}
-                  >
-                    {workspaceRole.options.map((role) => (
-                      <option key={role} value={role}>
-                        {t(roleLabels[role])}
-                      </option>
-                    ))}
-                  </select>
+                  />
                 ) : (
                   <span className="text-sm text-muted-foreground">
                     {t(primary ? "team.primaryOwner" : roleLabels[member.role])}
@@ -197,13 +194,15 @@ function InvitationForm({ workspaceId }: { workspaceId: string }) {
           {t("team.email")}
           <Input type="email" name="email" required />
         </label>
-        <label className="grid gap-1 text-sm">
-          {t("team.role")}
-          <select className={control} name="role">
-            <option value="member">{t("team.roleMember")}</option>
-            <option value="maintainer">{t("team.roleMaintainer")}</option>
-          </select>
-        </label>
+        <Select
+          label={t("team.role")}
+          name="role"
+          defaultValue="member"
+          items={[
+            { value: "member", label: t("team.roleMember") },
+            { value: "maintainer", label: t("team.roleMaintainer") },
+          ]}
+        />
       </div>
       <label className="flex items-center gap-2 text-sm">
         <input type="checkbox" name="sendEmail" />

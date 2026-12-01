@@ -3,7 +3,7 @@ import { useLocale } from "@kipivo/i18n";
 import { actionErrorMessage } from "@kipivo/i18n/errors";
 import * as m from "@kipivo/i18n/messages";
 import { mergeStrategy, type RpcOutput } from "@kipivo/protocol";
-import { Button } from "@kipivo/ui";
+import { Button, Select } from "@kipivo/ui";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { useHost } from "../host";
@@ -206,27 +206,19 @@ function MergeStrategySetting({ workspaceId, project }: { workspaceId: string; p
         if (strategy !== project.mergeStrategy && !update.isPending) update.mutate();
       }}
     >
-      <label className="grid gap-1 text-sm font-semibold">
-        {t("project.mergeStrategy")}
-        <select
-          className="rounded-control border border-line bg-panel p-2 text-ink"
-          value={strategy}
-          disabled={update.isPending}
-          onChange={(event) => {
-            const value = mergeStrategy.safeParse(event.target.value);
-            if (value.success) {
-              setDraft(value.data);
-              update.reset();
-            }
-          }}
-        >
-          {mergeStrategy.options.map((option) => (
-            <option key={option} value={option}>
-              {t(`project.strategy.${option}`)}
-            </option>
-          ))}
-        </select>
-      </label>
+      <Select
+        label={t("project.mergeStrategy")}
+        value={strategy}
+        disabled={update.isPending}
+        items={mergeStrategy.options.map((value) => ({
+          value,
+          label: t(`project.strategy.${value}`),
+        }))}
+        onValueChange={(value) => {
+          setDraft(value);
+          update.reset();
+        }}
+      />
       <Button
         size="sm"
         className="justify-self-start"

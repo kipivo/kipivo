@@ -6,7 +6,7 @@ import {
   webhookSettings,
   type RpcOutput,
 } from "@kipivo/protocol";
-import { Button, Input, Textarea } from "@kipivo/ui";
+import { Button, Input, Textarea, Select } from "@kipivo/ui";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useId, useState, type FormEvent } from "react";
 import { useConsole } from "../../console";
@@ -130,20 +130,16 @@ function WebhookForm({
       }}
     >
       {!trigger && (
-        <label className="grid gap-1 text-sm">
-          {m.webhookProvider({}, message)}
-          <select
-            name="provider"
-            defaultValue="github"
-            className="min-h-8 rounded-control border border-line bg-panel px-2"
-          >
-            {webhookProvider.options.map((provider) => (
-              <option key={provider} value={provider}>
-                {providers[provider] || m.webhookGeneric({}, message)}
-              </option>
-            ))}
-          </select>
-        </label>
+        <Select
+          label={m.webhookProvider({}, message)}
+          name="provider"
+          size="sm"
+          defaultValue="github"
+          items={webhookProvider.options.map((value) => ({
+            value,
+            label: providers[value] || m.webhookGeneric({}, message),
+          }))}
+        />
       )}
       <label className="grid gap-1 text-sm" htmlFor={id + "-events"}>
         {m.webhookFilter({}, message)}

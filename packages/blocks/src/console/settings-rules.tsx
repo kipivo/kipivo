@@ -1,15 +1,21 @@
 import { keys } from "@kipivo/client/react";
 import { approvalEffect, approvalTarget } from "@kipivo/protocol";
-import { Button, Input, Notice } from "@kipivo/ui";
+import { Button, Input, Notice, Select } from "@kipivo/ui";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useState } from "react";
 import { useMessages } from "../shared";
 import { useConsole } from "./context";
-import { control, SettingsField } from "./settings-field";
+import { SettingsField } from "./settings-field";
+
+const effects = approvalEffect.options;
+const kinds = approvalTarget.shape.kind.options;
 
 export function WorkspaceRules({ workspaceId }: { workspaceId: string }) {
   const { client } = useConsole();
   const { t } = useMessages();
   const cache = useQueryClient();
+  const [effect, setEffect] = useState<(typeof effects)[number]>("allow");
+  const [kind, setKind] = useState<(typeof kinds)[number]>("tool");
   const refresh = () => cache.invalidateQueries({ queryKey: keys.approvalRules(workspaceId) });
   const list = useQuery(client.queries.approvalRules(workspaceId));
   const add = useMutation({
@@ -52,34 +58,30 @@ export function WorkspaceRules({ workspaceId }: { workspaceId: string }) {
       )}
       <form
         className="grid items-end gap-3 md:grid-cols-[auto_auto_1fr_auto]"
+        onReset={() => {
+          setEffect("allow");
+          setKind("tool");
+        }}
         onSubmit={(event) => {
           event.preventDefault();
           const form = event.currentTarget;
           add.mutate(new FormData(form), { onSuccess: () => form.reset() });
         }}
       >
-        <SettingsField label={t("settings.ruleEffect")}>
-          {(id) => (
-            <select id={id} name="effect" className={control}>
-              {approvalEffect.options.map((effect) => (
-                <option key={effect} value={effect}>
-                  {t(`settings.${effect}`)}
-                </option>
-              ))}
-            </select>
-          )}
-        </SettingsField>
-        <SettingsField label={t("settings.ruleKind")}>
-          {(id) => (
-            <select id={id} name="kind" className={control}>
-              {approvalTarget.shape.kind.options.map((kind) => (
-                <option key={kind} value={kind}>
-                  {t(`approval.target.${kind}`)}
-                </option>
-              ))}
-            </select>
-          )}
-        </SettingsField>
+        <Select
+          label={t("settings.ruleEffect")}
+          name="effect"
+          value={effect}
+          items={effects.map((value) => ({ value, label: t(`settings.${value}`) }))}
+          onValueChange={setEffect}
+        />
+        <Select
+          label={t("settings.ruleKind")}
+          name="kind"
+          value={kind}
+          items={kinds.map((value) => ({ value, label: t(`approval.target.${value}`) }))}
+          onValueChange={setKind}
+        />
         <SettingsField label={t("settings.ruleValue")}>
           {(id) => <Input id={id} name="target" required maxLength={4096} />}
         </SettingsField>

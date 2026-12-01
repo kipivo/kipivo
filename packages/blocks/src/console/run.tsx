@@ -2,6 +2,7 @@ import { ApprovalCard } from "../bots/bot-approval-card";
 import { RunControls } from "./run-controls";
 import { keys, useRealtime } from "@kipivo/client/react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { Select } from "@kipivo/ui";
 import { AgentTimeline } from "../timeline/agent-timeline";
 import { DiffReviewPane } from "../review/diff-review-pane";
 import { Notice } from "../notice";
@@ -61,24 +62,21 @@ export function Task({
               <label htmlFor="run-history" className="text-sm font-semibold">
                 Run history
               </label>
-              <select
+              <Select
                 id="run-history"
+                size="sm"
+                className="w-auto"
                 value={selection ?? ""}
-                className="rounded-control border border-line bg-panel px-2 py-1"
-                onChange={(event) => {
-                  const id = event.target.value;
+                items={[
+                  { value: "", label: "Latest run" },
+                  ...history.map((run, index) => ({ value: run.id, label: `Run ${index + 1}` })),
+                ]}
+                onValueChange={(id) => {
                   void navigate(
                     id ? consolePaths.run(workspaceId, projectId, taskId, id) : taskPath,
                   );
                 }}
-              >
-                <option value="">Latest run</option>
-                {history.map((run, index) => (
-                  <option key={run.id} value={run.id}>
-                    Run {index + 1}
-                  </option>
-                ))}
-              </select>
+              />
             </div>
           )}
           {runs.isError ? (

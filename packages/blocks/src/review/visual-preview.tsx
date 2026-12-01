@@ -1,5 +1,6 @@
 import type { KipivoClient } from "@kipivo/client/react";
 import { maxPreviewAssetBytes, previewAssetMime, visualPreviewManifest } from "@kipivo/protocol";
+import { Select } from "@kipivo/ui";
 import { useEffect, useState } from "react";
 import { useMessages } from "../shared";
 
@@ -15,18 +16,16 @@ export function VisualPreview({ content, files }: { content: string; files: File
     <section className="grid min-w-0 gap-3 rounded-control border border-line p-3">
       <h3 className="text-sm font-semibold">{t("review.visualPreview")}</h3>
       {report.items.length > 1 ? (
-        <select
+        <Select
           aria-label={t("review.visualPreview")}
-          className="max-w-full rounded-control border border-line bg-panel p-1 text-sm"
-          value={report.items[index] ? index : 0}
-          onChange={(event) => setIndex(Number(event.target.value))}
-        >
-          {report.items.map((item, position) => (
-            <option key={position} value={position}>
-              {item.label}
-            </option>
-          ))}
-        </select>
+          size="sm"
+          value={String(report.items[index] ? index : 0)}
+          items={report.items.map((item, position) => ({
+            value: String(position),
+            label: item.label,
+          }))}
+          onValueChange={(value) => setIndex(Number(value))}
+        />
       ) : (
         <p className="text-sm wrap-anywhere text-muted-foreground">{selected.label}</p>
       )}

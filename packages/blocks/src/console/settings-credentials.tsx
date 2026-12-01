@@ -1,11 +1,11 @@
 import type { RpcOutput } from "@kipivo/protocol";
-import { Button, Input, Notice } from "@kipivo/ui";
+import { Button, Input, Notice, Select } from "@kipivo/ui";
 import { useMutation } from "@tanstack/react-query";
 import { useState } from "react";
 import { useMessages } from "../shared";
 import { useConsole } from "./context";
 import { credentialPresets } from "./credential-presets";
-import { control, SettingsField } from "./settings-field";
+import { SettingsField } from "./settings-field";
 
 type Credential = RpcOutput["settings"]["listCredentials"][number];
 
@@ -60,26 +60,23 @@ export function ModelCredentials({
           <div className="grid gap-3 sm:grid-cols-2">
             <SettingsField label={t("settings.provider")}>
               {(id) => (
-                <select
-                  className={control}
+                <Select
                   id={id}
                   value={selection}
-                  onChange={(event) => {
-                    const next = event.target.value;
+                  onValueChange={(next) => {
                     if (Object.hasOwn(credentialPresets, next))
                       setSelection(next as typeof selection);
                   }}
-                >
-                  {Object.entries(credentialPresets).map(([key, item]) => (
-                    <option key={key} value={key}>
-                      {key === "compatible"
+                  items={Object.entries(credentialPresets).map(([value, item]) => ({
+                    value,
+                    label:
+                      value === "compatible"
                         ? t("settings.compatible")
-                        : key === "ollama"
+                        : value === "ollama"
                           ? t("settings.ollamaGateway")
-                          : item.label}
-                    </option>
-                  ))}
-                </select>
+                          : item.label,
+                  }))}
+                />
               )}
             </SettingsField>
             <SettingsField label={t("settings.label")}>

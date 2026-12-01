@@ -13,6 +13,23 @@
   "overrides": [
     {
       "files": [
+        "apps/{web,desktop}/src/**/*.{ts,tsx,js,jsx}",
+        "packages/{blocks,ui}/src/**/*.{ts,tsx,js,jsx}"
+      ],
+      "plugins": ["react"],
+      "rules": {
+        "react/forbid-elements": [
+          "error",
+          {
+            "forbid": [
+              { "element": "select", "message": "Use Select or DropdownMenu from @kipivo/ui." }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "files": [
         "packages/client/src/**/*.{ts,tsx,js,jsx}",
         "packages/protocol/src/**/*.{ts,tsx,js,jsx}"
       ],
