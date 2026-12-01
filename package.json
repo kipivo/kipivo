@@ -57,6 +57,7 @@
     "test:e2e": "bun tests/e2e/run.ts"
   },
   "devDependencies": {
+    "@commitlint/lint": "21.3.0",
     "@playwright/test": "1.65.1",
     "lefthook": "catalog:",
     "oxfmt": "catalog:",

@@ -12,6 +12,7 @@
 
 - 动手前读对应的 `plans/` 文件、[ARCHITECTURE.md](ARCHITECTURE.md) 和本文件。
 - 提交前 `bun run check` 必须全绿。`check` 只能增强，禁止删除、跳过或放宽已有测试和检查。
+- 提交信息采用 Conventional Commits，例如 `fix(api): handle expired sessions`，由 Lefthook 的 `commit-msg` 校验。
 - 与 ARCHITECTURE.md 不一致的决定，先改 ARCHITECTURE.md 并写明原因，再改代码。
 - 自动化测试禁止调用真实模型或真实 agent，一律使用 mock 执行器和录制的输出。真实 agent 只用于手动验收。
 

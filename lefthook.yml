@@ -9,3 +9,8 @@ pre-commit:
     rustfmt:
       glob: "*.rs"
       run: cargo fmt --all -- --check
+
+commit-msg:
+  jobs:
+    - script: commitlint.ts
+      runner: bun run

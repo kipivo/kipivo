@@ -20,6 +20,7 @@ KIPIVO_DEV_LOGIN=1 bun run dev
 
 ## Development Rules
 
+- **Commit messages** follow `type(scope): summary`, for example `fix(api): handle expired sessions`. Scope is optional, and `!` marks a breaking change. Allowed types are `build`, `chore`, `ci`, `docs`, `feat`, `fix`, `perf`, `refactor`, `revert`, `style`, and `test`. Lefthook checks the message when you commit and accepts Git's default merge, revert, and autosquash messages. To check a message file directly, run `bun run .lefthook/commit-msg/commitlint.ts <message-file>`.
 - **Package layering**:
   - `packages/protocol`, `packages/client`, and `packages/i18n` must remain platform-agnostic (no Node, Bun, or DOM-only APIs).
   - `packages/ui` targets Web/Desktop only and must not import other `@kipivo/*` packages. Use `@kipivo/ui`'s `<Select>` or `<DropdownMenu>` instead of native HTML `<select>`.
