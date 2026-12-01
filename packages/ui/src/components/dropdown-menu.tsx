@@ -36,7 +36,7 @@ export function DropdownMenuContent({
           data-slot="dropdown-menu-content"
           className={(state) =>
             cn(
-              "max-h-(--available-height) max-w-(--available-width) min-w-[min(10rem,var(--available-width))] overflow-auto rounded-panel border border-border bg-popover p-1 text-popover-foreground shadow-lg",
+              "max-h-(--available-height) max-w-(--available-width) min-w-[min(10rem,var(--available-width))] overflow-auto rounded-panel border border-border bg-popover p-1 text-popover-foreground shadow-float",
               typeof className === "function" ? className(state) : className,
             )
           }

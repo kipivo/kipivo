@@ -49,7 +49,7 @@ export function Select({
         </BaseSelect.Trigger>
         <BaseSelect.Portal>
           <BaseSelect.Positioner sideOffset={5} alignItemWithTrigger={false} className="z-50">
-            <BaseSelect.Popup className="max-h-(--available-height) min-w-(--anchor-width) overflow-auto rounded-control border border-line bg-panel p-1 text-sm text-ink shadow-lg">
+            <BaseSelect.Popup className="max-h-(--available-height) min-w-(--anchor-width) overflow-auto rounded-control border border-line bg-panel p-1 text-sm text-ink shadow-float">
               <BaseSelect.List>
                 {items.map((item) => (
                   <BaseSelect.Item

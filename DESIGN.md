@@ -1,25 +1,25 @@
 ---
 colors:
-  canvas: "#edf0f4"
+  canvas: "#fafafa"
   panel: "#ffffff"
-  raised: "#f5f7fa"
-  ink: "#192432"
-  mutedInk: "#4d5e71"
-  accent: "#174e9d"
+  raised: "#f4f4f5"
+  ink: "#111318"
+  mutedInk: "#5c6470"
+  accent: "#2563eb"
   positive: "#12563c"
   warning: "#794509"
   danger: "#982b36"
-  darkCanvas: "#151b23"
-  darkPanel: "#1b2430"
-  darkInk: "#e9eff6"
-  darkMutedInk: "#b0bed0"
-  darkAccent: "#9bc3ff"
-  mobileDarkCanvas: "#0D0E10"
-  mobileDarkPanel: "#181A1E"
-  mobileDarkDivider: "#262930"
+  darkCanvas: "#0a0b0e"
+  darkPanel: "#121418"
+  darkInk: "#f3f4f6"
+  darkMutedInk: "#9aa3b2"
+  darkAccent: "#93b5ff"
+  mobileDarkCanvas: "#0a0b0e"
+  mobileDarkPanel: "#121418"
+  mobileDarkDivider: "#232730"
 rounded:
-  control: 6px
-  panel: 10px
+  control: 8px
+  panel: 14px
 spacing:
   unit: 4px
   controlSmall: 32px
@@ -33,7 +33,7 @@ Kipivo is a console for directing Bots and reviewing the evidence they produce. 
 
 ## Colors
 
-The canvas, panel, and raised tokens define surface depth. Blue identifies actions and selection. Green means completed or accepted, amber means attention is needed, and red means failure or a destructive action. Pair status color with text. Aim for at least 4.5:1 for text and 3:1 for large text and focus indicators. Web and Desktop share the palettes in `packages/ui/src/theme.css`. Mobile uses a paper-colored light canvas with white cards. In dark mode, use an OLED-friendly charcoal canvas (`#0D0E10`), inset cards (`#181A1E`), and hairline dividers (`#262930`). Mobile follows system appearance by default and applies a user's light or dark preference to the native controls as well.
+The canvas, panel, and raised tokens define surface depth. Primary actions use ink on the light canvas and near-white on the dark canvas. Blue identifies links, focus, and informational states. Green means completed or accepted, amber means attention is needed, and red means failure or a destructive action. Pair status color with text. Aim for at least 4.5:1 for text and 3:1 for large text and focus indicators. Web and Desktop share the palettes in `packages/ui/src/theme.css`. Mobile uses a paper-colored light canvas with white cards. In dark mode, use an OLED-friendly charcoal canvas (`#0a0b0e`), inset cards (`#121418`), and hairline dividers (`#232730`). Mobile follows system appearance by default and applies a user's light or dark preference to the native controls as well.
 
 ## Typography
 
@@ -48,6 +48,8 @@ Mobile uses four native tabs for Tasks, Routines, Discover, and Me. Tasks and Ro
 ## Elevation & Depth
 
 Use one subtle line between adjacent workspace surfaces. Use the modal backdrop only when the inspector occupies the foreground. Keep the transition short, around 160–200ms with ease-out, and respect reduced-motion settings. Return focus to the Run card when dismissing the evidence view with Escape or Close.
+
+Use CSS transitions for public pages and the Base UI Tabs indicator shared by Tabs, Inbox, and Settings. Web Console and Desktop use one lightweight Motion provider with reduced-motion support for interactive cards and Steer. Keep timeline rows, terminal output, and Diff rows static.
 
 ## Components
 

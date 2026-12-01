@@ -90,7 +90,7 @@ export default defineConfig(({ command }) => ({
 }));
 
 const publicModule =
-  /\/src\/(?:landing\.tsx|routes\/(?:invitations\.\$token\.tsx|dispatch\.tsx|__root\.tsx|index\.tsx|\(auth\)\/[^?]+|\(console\)\/console\/(?:index|route)\.tsx|\((?:marketing|docs)\)\/[^?]+))(?:\?|$)/;
+  /\/src\/(?:(?:landing|public-site)\.tsx|routes\/(?:invitations\.\$token\.tsx|dispatch\.tsx|__root\.tsx|index\.tsx|\(auth\)\/[^?]+|\(console\)\/console\/(?:index|route)\.tsx|\((?:marketing|docs)\)\/[^?]+))(?:\?|$)/;
 const consoleModule = /\/packages\/(?:client|blocks)\/src\//;
 const routeSchemas = /\/packages\/blocks\/src\/console-paths\.ts$/;
 
@@ -118,7 +118,8 @@ function verifyPublicBundle(): Plugin {
         if (chunk?.type !== "chunk") continue;
         for (const id of chunk.moduleIds) {
           if (
-            consoleModule.test(id) &&
+            (consoleModule.test(id) ||
+              /\/(?:motion|framer-motion|motion-dom|motion-utils)\//.test(id)) &&
             !routeSchemas.test(id) &&
             chunk.modules[id]?.renderedLength !== 0
           ) {

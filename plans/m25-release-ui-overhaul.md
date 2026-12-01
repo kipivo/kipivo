@@ -22,7 +22,7 @@
 
 - **告别厚重企业灰蓝框感**：以高对比中性画布 + 纯白/深墨抬升卡片 + 极细 hairline 边框 + 克制双层柔和阴影，替代当前 `#edf0f4` 灰蓝底与 `#174e9d` 传统蓝按钮；
 - **突出 AI Agent 工作流核心对象**：让 **Agent Inbox（Needs you / Running / Done）**、**极简底部派活框**、**Steer / Queue 实时干预**、**Subagent 树与耗时瀑布条**、**Proof-of-Work Diff 审核台** 一眼可扫、决策动作直达；
-- **统一克制动效**：CSS + `@base-ui/react` 原生过渡打底，`motion`（`LazyMotion + domAnimation + m`）只精准点亮 `layoutId` 滑块、卡片展开重排、Steer 滑入与官网展示卡片 4 个高光点。
+- **统一克制动效**：Tabs、Inbox 和 Settings 使用 Base UI `Tabs.Indicator` 与 CSS 过渡。公开页只使用 CSS。Console 用轻量 Motion 处理卡片展开、Steer 滑入与状态微反馈。
 
 ---
 
@@ -38,12 +38,12 @@
 - **轻量 `motion` 底座（`package.json` + `packages/ui/src/motion.ts` + `apps/web` + `apps/desktop`）**：
   - 根 `package.json` `catalog` 锁定 `motion`（MIT），仅引入 `packages/ui`（及按需 `packages/blocks`）；
   - 新增 `packages/ui/src/motion.ts`：统一导出 `<MotionRoot>`（内置 `<LazyMotion features={domAnimation} strict>` + `<MotionConfig reducedMotion="user">`）、`m`、统一 `easeOut` / `snappySpring`（`160–200ms`）与安全展开原语；
-  - 在 `apps/web` 与 `apps/desktop` 根壳挂载 `<MotionRoot>`；在 `tests/e2e/playwright.config.mts` 配置 `reducedMotion: "reduce"` 防动画抖动；
-  - 确保 SSR 页面首屏内容使用 `initial={false}`，零水合闪烁。
+  - 仅在 Web `(console)` 路由壳与 Desktop 应用壳挂载 `<MotionRoot>`；在 `tests/e2e/playwright.config.mts` 配置 `reducedMotion: "reduce"` 防动画抖动；
+  - 公开页零 Motion JS，所有场景只使用 `domAnimation`。确保首屏 Motion 内容使用 `initial={false}`，零水合闪烁。
 - **升级 `packages/ui/src/components/*`**：
   - `Button`：新增 `subtle` / `destructive` / `pill` 风格变体，细微 press 反馈与统一焦点环；
   - `Badge`：升级为柔和圆角胶囊，支持可选状态圆点（含 `pulse` 呼吸灯）；
-  - `Tabs`：支持可选 `layoutId` 共享底部/胶囊滑块；
+  - `Tabs`：使用 Base UI `Tabs.Indicator` 实现底部/胶囊滑块；
   - 新增 `Card`、`EmptyState`、`Skeleton` 三个通用展示原语；统一打磨 `Input`、`Textarea`、`Select`、`Dialog`、`Popover`、`DropdownMenu`、`Command` 的圆角、hairline 边框与微阴影。
 
 ### M25B：公开官网 `/`、文档 `/docs` 与登录入口 `/sign-in` 门面重塑（Persuade & Read）
@@ -51,7 +51,7 @@
 - **公开官网（`apps/web/src/public-site.tsx`、`landing.tsx`、`public-footer.tsx`）**：
   - 严格保持零 `packages/blocks` / `packages/client` 导入，不破坏公开页包体隔离；
   - 升级顶部通透吸顶导航（品牌标识、Docs、语言切换、Sign in 胶囊按钮）；
-  - Hero 区：克制大标题 + 一句话核心主张 + 主次 CTA（进入控制台 / 快速开始）+ 高质感**真实语义产品预览卡片**（展示 Agent Inbox 的 `Needs you / Running / Done` 状态流与 Diff Proof-of-Work 审核卡片，纯静态/轻量 `m` 展示，中英文完整覆盖）；
+  - Hero 区：克制大标题 + 一句话核心主张 + 主次 CTA（进入控制台 / 快速开始）+ 高质感**真实语义产品预览卡片**（展示 Agent Inbox 的 `Needs you / Running / Done` 状态流与 Diff Proof-of-Work 审核卡片，仅使用 CSS，中英文完整覆盖）；
   - 核心工作流 3 段式叙事：**随时派活**（Web / Desktop 悬浮框 / Mobile / IM）→ **隔离执行与验证**（本机 Worktree + `.kipivo.toml` 实测）→ **证据驱动审核合并**（双栏 Diff、行级批注、一键合并或保留分支）；
   - 多端获取区（Web / Desktop / CLI 三行命令一键复制 / Android APK 下载链接）与清爽合规页脚。
 - **文档 `/docs` 与登录页 `/sign-in`、`/desktop-sign-in`、`/mobile-sign-in`、`/invitations/$token`**：
@@ -68,7 +68,7 @@
   - 对话流消息去除多余方框边框，区分用户气泡与 Bot 清爽正文区，Run 状态卡片以柔和边框 + 状态胶囊 + 等宽耗时/费用指标呈现；
   - 运行中三类交互审批卡片（Permission Diff / Question / Plan）与 `Steer / Queue` 干预卡片加入清晰琥珀色「Needs you」视觉锚点与流畅步骤滑入反馈。
 - **Agent 核心视图升级（`inbox.tsx`、`subagent-result.tsx`、`run-timings.tsx`、`run-controls.tsx`）**：
-  - **Agent Inbox**：支持 `Needs you / Running / Done` 分组筛选（`layoutId` 滑块）与 `AnimatePresence` 卡片展开，直接展示最近步骤与 Approve / Reject / Open 快捷操作；
+  - **Agent Inbox**：支持 `Needs you / Running / Done` 分组筛选（Base UI `Tabs.Indicator` 滑块）与 `AnimatePresence` 卡片展开，直接展示最近步骤与 Approve / Reject / Open 快捷操作；
   - **Subagent 树与 Trace 耗时瀑布**：用细线连接主 Run 与子 Run、展示各阶段耗时条与等宽指标；高频流式事件列表保持零 JS 动画。
 - **Proof-of-Work Diff 审核台（`diff-review-pane.tsx`、`diff-file-tree.tsx`、`unified-diff.tsx`、`run-delivery.tsx`、`ai-review.tsx`）**：
   - 文件树与代码区建立清晰主次层级，检查通过/失败徽章直观前置；
@@ -77,7 +77,7 @@
 ### M25D：Settings 信息架构分栏重构、`/ops` 对齐与 Mobile 视觉统一
 
 - **Settings 信息架构重构（`packages/blocks/src/console/settings.tsx` 及子面板）**：
-  - 将目前单页垂直堆叠的 10+ 表单卡片拆分为清晰的**分栏设置中心**（桌面左侧子导航 / 窄屏顶部可滚 Tab，带 `layoutId` 指示条）：
+  - 将目前单页垂直堆叠的 10+ 表单卡片拆分为清晰的**分栏设置中心**（桌面左侧子导航 / 窄屏顶部可滚 Tab，带 Base UI `Tabs.Indicator` 指示条）：
     1. **通用（General）**：外观主题、语言、诊断上报开关、账号/工作区默认模型与审批偏好；
     2. **团队（Team）**：成员管理、角色调整、邀请链接、主所有者交接与删除团队空间（个人空间自动隐藏）；
     3. **计费与用量（Billing & Usage）**：合并原有重复的旧版 `settings.usage` 与新版 `UsageSettings`，与套餐/Credits 账单统一呈现；

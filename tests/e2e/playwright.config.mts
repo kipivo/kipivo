@@ -12,6 +12,7 @@ export default defineConfig({
   forbidOnly: Boolean(process.env.CI),
   use: {
     ...devices["Desktop Chrome"],
+    reducedMotion: "reduce",
     baseURL: origin,
     trace: "retain-on-failure",
   },

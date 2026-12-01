@@ -28,7 +28,7 @@ export function Dialog({
           finalFocus={returnFocus}
           initialFocus={initialFocus}
           className={cn(
-            "fixed top-1/2 left-1/2 z-50 max-h-[85dvh] w-[min(31rem,calc(100%-2rem))] -translate-1/2 overflow-auto rounded-panel border border-line bg-panel p-5 text-ink shadow-xl",
+            "fixed top-1/2 left-1/2 z-50 max-h-[85dvh] w-[min(31rem,calc(100%-2rem))] -translate-1/2 overflow-auto rounded-panel border border-line bg-panel p-5 text-ink shadow-float",
             focus,
           )}
         >

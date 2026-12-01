@@ -6,7 +6,7 @@ import { disabled, focus, sizes } from "./control-styles";
 
 const buttonVariants = cva(
   [
-    "inline-flex shrink-0 items-center justify-center gap-2 rounded-control text-sm font-semibold",
+    "inline-flex shrink-0 items-center justify-center gap-2 rounded-control text-sm font-semibold motion-safe:transition-[background-color,box-shadow,scale] motion-safe:duration-150 motion-safe:active:scale-[.98]",
     focus,
     disabled,
   ],
@@ -14,8 +14,11 @@ const buttonVariants = cva(
     variants: {
       size: sizes,
       variant: {
-        primary: "bg-primary text-on-accent hover:brightness-90",
+        primary: "bg-primary text-primary-foreground hover:brightness-90",
         secondary: "border border-line bg-panel text-ink hover:bg-raised",
+        subtle: "bg-raised text-ink hover:bg-accent-soft",
+        destructive: "bg-danger-soft text-danger hover:ring-1 hover:ring-danger/30",
+        pill: "rounded-full bg-primary px-4 text-primary-foreground hover:brightness-90",
         ghost: "text-ink hover:bg-raised",
       },
     },

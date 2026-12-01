@@ -4,6 +4,7 @@
   "type": "module",
   "exports": {
     ".": "./src/index.tsx",
+    "./motion": "./src/motion.ts",
     "./theme.css": "./src/theme.css",
     "./components/*": "./src/components/*.tsx",
     "./lib/*": "./src/lib/*.ts",
@@ -16,6 +17,7 @@
     "@base-ui/react": "1.9.0",
     "class-variance-authority": "catalog:",
     "clsx": "catalog:",
+    "motion": "catalog:",
     "tailwind-merge": "catalog:",
     "tw-animate-css": "catalog:"
   },

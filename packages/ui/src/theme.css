@@ -62,7 +62,7 @@
   --color-raised: var(--kip-raised);
   --color-ink: var(--kip-ink);
   --color-line: var(--kip-line);
-  --color-on-accent: var(--kip-on-accent);
+  --color-info: var(--kip-accent);
   --color-accent-soft: var(--kip-accent-soft);
   --color-positive: var(--kip-positive);
   --color-positive-soft: var(--kip-positive-soft);
@@ -75,8 +75,16 @@
   --spacing-control-sm: 2rem;
   --spacing-control-md: 2.5rem;
   --spacing-control-lg: 3rem;
-  --radius-control: 0.375rem;
-  --radius-panel: 0.625rem;
+  --radius-control: 0.5rem;
+  --radius-panel: 0.875rem;
+  --shadow-card: 0 1px 2px rgb(0 0 0 / 0.06), 0 5px 18px -9px rgb(0 0 0 / 0.17);
+  --shadow-float: 0 3px 9px rgb(0 0 0 / 0.08), 0 20px 60px -20px rgb(0 0 0 / 0.28);
+  --animate-status-pulse: status-pulse 1.8s ease-in-out infinite;
+  @keyframes status-pulse {
+    50% {
+      opacity: 0.48;
+    }
+  }
 }
 
 /* Resolve semantic aliases wherever a Kipivo palette is applied, including nested previews. */
@@ -89,8 +97,8 @@
   --card-foreground: var(--kip-ink);
   --popover: var(--kip-panel);
   --popover-foreground: var(--kip-ink);
-  --primary: var(--kip-accent);
-  --primary-foreground: var(--kip-on-accent);
+  --primary: var(--kip-ink);
+  --primary-foreground: var(--kip-button-text);
   --secondary: var(--kip-raised);
   --secondary-foreground: var(--kip-ink);
   --muted: var(--kip-raised);
@@ -117,15 +125,15 @@
 }
 
 :root {
-  --kip-canvas: #edf0f4;
+  --kip-canvas: #fafafa;
   --kip-panel: #fff;
-  --kip-raised: #f5f7fa;
-  --kip-ink: #192432;
-  --kip-muted: #4d5e71;
-  --kip-line: #d4dce5;
-  --kip-accent: #174e9d;
-  --kip-on-accent: #fff;
-  --kip-accent-soft: #e6effa;
+  --kip-button-text: #fff;
+  --kip-raised: #f4f4f5;
+  --kip-ink: #111318;
+  --kip-muted: #5c6470;
+  --kip-line: #e5e7eb;
+  --kip-accent: #2563eb;
+  --kip-accent-soft: #ebf1ff;
   --kip-positive: #12563c;
   --kip-positive-soft: #e4f4eb;
   --kip-warning: #794509;
@@ -136,15 +144,15 @@
 
 @supports (color: light-dark(white, black)) {
   :root {
-    --kip-canvas: light-dark(#edf0f4, #151b23);
-    --kip-panel: light-dark(#fff, #1b2430);
-    --kip-raised: light-dark(#f5f7fa, #222e3b);
-    --kip-ink: light-dark(#192432, #e9eff6);
-    --kip-muted: light-dark(#4d5e71, #b0bed0);
-    --kip-line: light-dark(#d4dce5, #3b4a5c);
-    --kip-accent: light-dark(#174e9d, #9bc3ff);
-    --kip-on-accent: light-dark(#fff, #112642);
-    --kip-accent-soft: light-dark(#e6effa, #263c59);
+    --kip-canvas: light-dark(#fafafa, #0a0b0e);
+    --kip-panel: light-dark(#fff, #121418);
+    --kip-button-text: light-dark(#fff, #0a0b0e);
+    --kip-raised: light-dark(#f4f4f5, #181b21);
+    --kip-ink: light-dark(#111318, #f3f4f6);
+    --kip-muted: light-dark(#5c6470, #9aa3b2);
+    --kip-line: light-dark(rgb(17 19 24 / 0.09), rgb(255 255 255 / 0.09));
+    --kip-accent: light-dark(#2563eb, #93b5ff);
+    --kip-accent-soft: light-dark(#ebf1ff, #1c2d4a);
     --kip-positive: light-dark(#12563c, #a0e2c0);
     --kip-positive-soft: light-dark(#e4f4eb, #203e34);
     --kip-warning: light-dark(#794509, #ffd797);
@@ -156,15 +164,15 @@
 
 @supports not (color: light-dark(white, black)) {
   [data-theme="dark"] {
-    --kip-canvas: #151b23;
-    --kip-panel: #1b2430;
-    --kip-raised: #222e3b;
-    --kip-ink: #e9eff6;
-    --kip-muted: #b0bed0;
-    --kip-line: #3b4a5c;
-    --kip-accent: #9bc3ff;
-    --kip-on-accent: #112642;
-    --kip-accent-soft: #263c59;
+    --kip-canvas: #0a0b0e;
+    --kip-panel: #121418;
+    --kip-button-text: #0a0b0e;
+    --kip-raised: #181b21;
+    --kip-ink: #f3f4f6;
+    --kip-muted: #9aa3b2;
+    --kip-line: #232730;
+    --kip-accent: #93b5ff;
+    --kip-accent-soft: #1c2d4a;
     --kip-positive: #a0e2c0;
     --kip-positive-soft: #203e34;
     --kip-warning: #ffd797;

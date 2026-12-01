@@ -1,3 +1,4 @@
+import { MotionRoot } from "@kipivo/ui/motion";
 import { LocaleProvider, useLocale } from "@kipivo/i18n";
 import { publicNotFound } from "@kipivo/i18n/messages";
 import { NotFoundNotice } from "@kipivo/ui";
@@ -25,7 +26,9 @@ export const Route = createRootRoute({
 function RootDocument({ children }: { children: ReactNode }) {
   return (
     <LocaleProvider onLocaleChange={saveLocale}>
-      <DesktopDocument>{children}</DesktopDocument>
+      <DesktopDocument>
+        <MotionRoot>{children}</MotionRoot>
+      </DesktopDocument>
     </LocaleProvider>
   );
 }

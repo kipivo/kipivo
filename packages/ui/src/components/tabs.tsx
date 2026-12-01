@@ -1,14 +1,18 @@
 import { Tabs as BaseTabs } from "@base-ui/react/tabs";
-import type { ComponentProps } from "react";
 import { cn } from "../lib/utils";
 import { focus } from "./control-styles";
 
 export const Tabs = {
   Root: BaseTabs.Root,
-  List: ({ className = "", ...props }: ComponentProps<"div"> & { loopFocus?: boolean }) => (
+  List: ({ className = "", ...props }: BaseTabs.List.Props) => (
     <BaseTabs.List
       {...props}
-      className={cn("flex min-w-0 flex-wrap gap-1 border-b border-line", className)}
+      className={(state) =>
+        cn(
+          "relative isolate flex min-w-0 gap-1 border-b border-line data-vertical:flex-col",
+          typeof className === "function" ? className(state) : className,
+        )
+      }
     />
   ),
   Tab: ({ className = "", ...props }: BaseTabs.Tab.Props) => (
@@ -16,8 +20,20 @@ export const Tabs = {
       {...props}
       className={(state) =>
         cn(
-          "h-control-md border-b-2 border-transparent px-3 text-sm font-semibold text-muted-foreground data-active:border-primary data-active:text-primary",
+          "relative h-control-md shrink-0 rounded-control px-3 text-sm font-semibold text-muted-foreground data-active:text-ink",
           focus,
+          typeof className === "function" ? className(state) : className,
+        )
+      }
+    />
+  ),
+  Indicator: ({ className, ...props }: BaseTabs.Indicator.Props) => (
+    <BaseTabs.Indicator
+      {...props}
+      className={(state) =>
+        cn(
+          "pointer-events-none absolute inset-s-0 bottom-0 h-0.5 w-(--active-tab-width) translate-x-(--active-tab-left) rounded-full bg-info motion-safe:transition-[translate,width,height,top] motion-safe:duration-180 motion-safe:ease-out",
+          "data-vertical:inset-s-auto data-vertical:inset-e-0 data-vertical:top-(--active-tab-top) data-vertical:bottom-auto data-vertical:h-(--active-tab-height) data-vertical:w-0.5 data-vertical:translate-x-0",
           typeof className === "function" ? className(state) : className,
         )
       }
