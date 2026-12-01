@@ -20,6 +20,8 @@ concurrency:
 jobs:
   prepare:
     runs-on: ubuntu-latest
+    permissions:
+      contents: write
     outputs:
       tag: ${{ steps.release.outputs.tag }}
       owner: ${{ steps.release.outputs.owner }}
@@ -29,11 +31,11 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - name: Prepare draft distribution release
+      - name: Prepare draft release
         id: release
         env:
-          GH_TOKEN: ${{ secrets.KIPIVO_RELEASE_TOKEN }}
-          RELEASE_REPOSITORY: ${{ vars.KIPIVO_RELEASE_REPOSITORY }}
+          GH_TOKEN: ${{ secrets.KIPIVO_RELEASE_TOKEN || github.token }}
+          RELEASE_REPOSITORY: ${{ vars.KIPIVO_RELEASE_REPOSITORY || github.repository }}
           REQUESTED_VERSION: ${{ inputs.version }}
         run: |
           set -euo pipefail
@@ -43,7 +45,6 @@ jobs:
           else
             test "$REQUESTED_VERSION" = "$version"
           fi
-          test "$RELEASE_REPOSITORY" != "$GITHUB_REPOSITORY"
           test "$(gh repo view "$RELEASE_REPOSITORY" --json visibility --jq .visibility)" = PUBLIC
           tag="desktop-v$version"
           if ! gh release view "$tag" --repo "$RELEASE_REPOSITORY" > /dev/null 2>&1; then
@@ -61,6 +62,8 @@ jobs:
 
   bundle:
     needs: prepare
+    permissions:
+      contents: write
     strategy:
       fail-fast: true
       max-parallel: 1 # Each uploader adds its platform to the same updater manifest.
@@ -103,7 +106,7 @@ jobs:
           bun -e 'const file = Bun.file("src-tauri/tauri.conf.json"); const config = await file.json(); config.bundle.createUpdaterArtifacts = true; config.bundle.icon = ["icons/icon.png", "icons/icon.icns", "icons/icon.ico"]; await Bun.write(file, JSON.stringify(config));'
       - uses: tauri-apps/tauri-action@84b9d35b5fc46c1e45415bdb6144030364f7ebc5 # v0
         env:
-          GITHUB_TOKEN: ${{ secrets.KIPIVO_RELEASE_TOKEN }}
+          GITHUB_TOKEN: ${{ secrets.KIPIVO_RELEASE_TOKEN || github.token }}
           TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
           TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
           KIPIVO_UPDATE_PUBKEY: ${{ vars.KIPIVO_UPDATE_PUBKEY }}

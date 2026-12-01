@@ -63,10 +63,10 @@ bun run check
 
 ### 2. 连接本机 Runner（CLI）
 
-公开分发仓库发布后，将命令中的 `OWNER/DISTRIBUTION` 和 `cli-v0.1.0` 替换为实际发布仓库与版本号：
+直接从 GitHub Releases 安装预编译 CLI（macOS / Linux）：
 
 ```sh
-curl -fsSL https://github.com/OWNER/DISTRIBUTION/releases/download/cli-v0.1.0/install.sh | sh -s -- OWNER/DISTRIBUTION cli-v0.1.0
+curl -fsSL https://github.com/kipivo/kipivo/releases/download/cli-v0.1.0/install.sh | sh -s -- kipivo/kipivo cli-v0.1.0
 ```
 
 完成设备登录、绑定仓库并启动守护进程：

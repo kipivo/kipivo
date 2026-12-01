@@ -63,10 +63,10 @@ bun run check
 
 ### 2. Connect a Local Runner (CLI)
 
-Install the prebuilt CLI from your public distribution repository (replace `OWNER/DISTRIBUTION` and `cli-v0.1.0` with your release tag):
+Install the prebuilt CLI from GitHub Releases (macOS / Linux):
 
 ```sh
-curl -fsSL https://github.com/OWNER/DISTRIBUTION/releases/download/cli-v0.1.0/install.sh | sh -s -- OWNER/DISTRIBUTION cli-v0.1.0
+curl -fsSL https://github.com/kipivo/kipivo/releases/download/cli-v0.1.0/install.sh | sh -s -- kipivo/kipivo cli-v0.1.0
 ```
 
 Then enroll your machine, link a repository, and start the daemon:
