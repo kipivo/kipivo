@@ -1,0 +1,28 @@
+.github/ISSUE_TEMPLATE/bug_report.yml
+  h_f0766e80fd3864 1-50
+.github/ISSUE_TEMPLATE/config.yml
+  h_f0766e80fd3864 1-5
+.github/ISSUE_TEMPLATE/feature_request.yml
+  h_f0766e80fd3864 1-23
+.github/PULL_REQUEST_TEMPLATE.md
+  h_f0766e80fd3864 1-13
+CONTRIBUTING.md
+  h_f0766e80fd3864 1-60
+README.md
+  h_f0766e80fd3864 3,5,7,9-24,27-29,31-38,40,42-46,49-50,58-122,124,126,128
+README.zh-CN.md
+  h_f0766e80fd3864 1-128
+SECURITY.md
+  h_f0766e80fd3864 1-24
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.6.24",
+  "base_commit_sha": "84033e64013c338456848c216d28884f2a223668",
+  "prompts": {},
+  "humans": {
+    "h_f0766e80fd3864": {
+      "author": "Zack <heyloyep@gmail.com>"
+    }
+  }
+}
