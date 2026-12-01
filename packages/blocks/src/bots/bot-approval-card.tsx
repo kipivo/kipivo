@@ -111,7 +111,7 @@ export function ApprovalCard({
   return (
     <article
       aria-labelledby={titleId}
-      className="min-w-0 rounded-panel border border-line bg-panel p-4"
+      className={`min-w-0 rounded-panel border p-4 ${approval.status === "pending" ? "border-warning/25 bg-warning-soft/40" : "border-line bg-panel"}`}
     >
       <div className="flex flex-wrap items-start justify-between gap-2">
         <h3 id={titleId} className="text-sm font-semibold">

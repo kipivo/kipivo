@@ -49,7 +49,7 @@ export function Command({
         <Dialog.Popup
           initialFocus={input}
           finalFocus={returnFocus}
-          className="fixed top-[min(15dvh,6rem)] left-1/2 z-50 grid max-h-[80dvh] w-[min(32rem,calc(100%-2rem))] -translate-x-1/2 grid-rows-[auto_auto_minmax(0,1fr)_auto] overflow-hidden rounded-panel border border-line bg-panel text-ink shadow-float"
+          className="fixed top-[min(15dvh,6rem)] left-1/2 z-50 grid max-h-[80dvh] w-[min(32rem,calc(100%-2rem))] -translate-x-1/2 grid-rows-[auto_auto_minmax(0,1fr)_auto] overflow-hidden rounded-panel border border-line bg-panel text-ink shadow-float backdrop-blur-xl supports-[backdrop-filter]:bg-panel/95"
         >
           <header className="flex items-center justify-between gap-2 px-4 pt-3 pb-2">
             <Dialog.Title className="text-sm font-semibold">{title}</Dialog.Title>

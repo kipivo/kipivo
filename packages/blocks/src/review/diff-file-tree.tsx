@@ -56,9 +56,9 @@ export function DiffFileTree({
   const tree = useMemo(() => buildTree(files, unnamed), [files, unnamed]);
   const selectedPath = files[selected]?.newPath ?? files[selected]?.oldPath ?? unnamed;
   return (
-    <nav aria-label={t("mobile.changedFiles")} className="min-w-0 bg-raised">
+    <nav aria-label={t("mobile.changedFiles")} className="min-w-0 bg-raised/70">
       <details open>
-        <summary className="cursor-pointer px-3 py-2 text-xs font-semibold focus-visible:outline focus-visible:-outline-offset-2 focus-visible:outline-primary">
+        <summary className="cursor-pointer px-3 py-3 text-xs font-semibold focus-visible:outline focus-visible:-outline-offset-2 focus-visible:outline-primary">
           {t("mobile.changedFiles")}{" "}
           <span className="font-mono text-muted-foreground">{files.length}</span>
         </summary>

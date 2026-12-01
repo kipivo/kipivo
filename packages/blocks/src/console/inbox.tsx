@@ -14,6 +14,17 @@ const titles = {
   budget_alert: "inbox.budget",
 } as const;
 
+export function useWorkspaceNotifications(workspaceId: string) {
+  const { client } = useConsole();
+  return useInfiniteQuery({
+    queryKey: [...keys.workspace(workspaceId), "notifications"],
+    initialPageParam: undefined as string | undefined,
+    queryFn: ({ signal, pageParam }) =>
+      client.rpc.notifications.list({ workspaceId, before: pageParam }, { signal }),
+    getNextPageParam: ({ nextCursor }) => nextCursor ?? undefined,
+  });
+}
+
 export function Inbox({
   workspaceId,
   compact = false,
@@ -30,13 +41,7 @@ export function Inbox({
   const cache = useQueryClient();
   const trigger = useRef<HTMLButtonElement>(null);
   const queryKey = [...keys.workspace(workspaceId), "notifications"];
-  const inbox = useInfiniteQuery({
-    queryKey,
-    initialPageParam: undefined as string | undefined,
-    queryFn: ({ signal, pageParam }) =>
-      client.rpc.notifications.list({ workspaceId, before: pageParam }, { signal }),
-    getNextPageParam: ({ nextCursor }) => nextCursor ?? undefined,
-  });
+  const inbox = useWorkspaceNotifications(workspaceId);
   const unread = inbox.data?.pages[0]?.unread ?? 0;
   const all = useMutation({
     mutationFn: () => client.rpc.notifications.markAllRead({ workspaceId }),

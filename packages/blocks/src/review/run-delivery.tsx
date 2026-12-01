@@ -28,7 +28,7 @@ export function CompletedRun({
     branch && /^[a-z0-9][a-z0-9/_.-]*$/i.test(branch) ? `git checkout ${branch}` : null;
 
   return (
-    <div className="grid gap-3">
+    <div className="grid min-w-0 gap-3 rounded-panel border border-line bg-raised/50 p-4">
       {branch && (
         <div className="flex flex-wrap items-center gap-2">
           <code className="font-mono text-sm wrap-anywhere">{branch}</code>

@@ -138,8 +138,37 @@ export function CommandBar({
     <form
       {...(!action.pending ? attachments.events : undefined)}
       onSubmit={(event) => void dispatch(event)}
-      className={embedded ? "grid gap-4" : "grid gap-4 p-4 sm:p-5"}
+      className={
+        embedded
+          ? "grid min-w-0 gap-3"
+          : "grid min-w-0 gap-3 rounded-panel border border-line bg-panel p-4 shadow-card sm:p-5"
+      }
     >
+      <div className="grid gap-1.5">
+        <label htmlFor={`${id}-prompt`} className="text-xs font-semibold text-muted-foreground">
+          {t("command.prompt")}
+        </label>
+        <Textarea
+          id={`${id}-prompt`}
+          value={prompt}
+          onChange={(event) => {
+            setPrompt(event.target.value);
+            setCopiedLink(false);
+            copyAction.clearError();
+          }}
+          placeholder={t("command.placeholder")}
+          className="min-h-28 border-transparent bg-raised leading-relaxed"
+          aria-invalid={promptTooLong || undefined}
+          aria-describedby={promptTooLong ? `${id}-prompt-length` : undefined}
+          required
+          disabled={action.pending}
+        />
+        {promptTooLong && (
+          <p id={`${id}-prompt-length`} className="text-sm text-danger" role="alert">
+            {t("promptLink.tooLong")}
+          </p>
+        )}
+      </div>
       <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,10rem),1fr))] gap-3">
         <Select
           id={`${id}-project`}
@@ -186,30 +215,6 @@ export function CommandBar({
           disabled={action.pending}
         />
         <RunFlowSelect modes={modes} {...flow} disabled={action.pending} />
-      </div>
-      <div className="grid gap-1.5">
-        <label htmlFor={`${id}-prompt`} className="text-xs font-semibold text-muted-foreground">
-          {t("command.prompt")}
-        </label>
-        <Textarea
-          id={`${id}-prompt`}
-          value={prompt}
-          onChange={(event) => {
-            setPrompt(event.target.value);
-            setCopiedLink(false);
-            copyAction.clearError();
-          }}
-          placeholder={t("command.placeholder")}
-          aria-invalid={promptTooLong || undefined}
-          aria-describedby={promptTooLong ? `${id}-prompt-length` : undefined}
-          required
-          disabled={action.pending}
-        />
-        {promptTooLong && (
-          <p id={`${id}-prompt-length`} className="text-sm text-danger" role="alert">
-            {t("promptLink.tooLong")}
-          </p>
-        )}
       </div>
       <details className="text-sm">
         <summary className="cursor-pointer text-muted-foreground">

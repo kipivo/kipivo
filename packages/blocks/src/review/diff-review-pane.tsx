@@ -295,12 +295,13 @@ function ReviewPane({
       }
     >
       <div
-        className="grid gap-4 p-4 sm:p-5"
+        className="grid min-w-0 gap-4 p-4 sm:p-5"
         tabIndex={0}
         onKeyDown={shortcut}
         aria-keyshortcuts="J K C A R"
         aria-label={t("review.keyboard")}
       >
+        {(diff || checks || canReject) && <Checks artifact={checks} />}
         <AiReview content={preReview?.content} />
         {preview && files && <VisualPreview content={preview.content} files={files} />}
         {run?.status === "completed" && <CompletedRun run={run} onFollowUp={onFollowUp} />}
@@ -410,7 +411,6 @@ function ReviewPane({
             ]}
           />
         )}
-        {(diff || checks || canReject) && <Checks artifact={checks} />}
         {run && isTerminal(run.status) && onRestoreCheckpoint && (
           <CheckpointRestore run={run} onRestore={onRestoreCheckpoint} />
         )}
@@ -421,7 +421,7 @@ function ReviewPane({
         )}
         {run?.botId && rejecting && rejectForm}
         {(!run?.botId || !rejecting) && (canApprove || canReject) && (
-          <div className="flex flex-wrap justify-end gap-2 border-t border-line pt-4">
+          <div className="sticky bottom-0 z-10 -mx-4 flex flex-wrap justify-end gap-2 border-t border-line bg-panel/95 px-4 py-3 shadow-float backdrop-blur-sm sm:-mx-5 sm:px-5">
             {canReject && (
               <Button
                 ref={rejectButton}

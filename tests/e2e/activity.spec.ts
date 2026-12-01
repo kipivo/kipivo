@@ -1,0 +1,51 @@
+import { expect, test } from "@playwright/test";
+
+test("Agent Inbox filters personal run results without consuming unread notifications", async ({
+  page,
+  context,
+  baseURL,
+}) => {
+  const login = await context.request.post("/api/auth/dev-login", {
+    headers: { Origin: baseURL! },
+    data: { username: "golden" },
+  });
+  expect(login.ok()).toBe(true);
+  await page.goto("/console");
+  await page.getByRole("link", { name: "Personal" }).click();
+  const targetPath = new URL(page.url()).pathname + "/activity";
+  const mutations: string[] = [];
+  page.on("request", (request) => {
+    const path = new URL(request.url()).pathname;
+    if (path.startsWith("/rpc/notifications/mark")) mutations.push(path);
+  });
+  await page.route("**/rpc/notifications/list", (route) =>
+    route.fulfill({
+      json: {
+        json: {
+          items: ["run_completed", "run_failed", "budget_alert"].map((kind, index) => ({
+            id: `01942f01-0000-7000-8000-00000000000${index}`,
+            kind,
+            title: kind,
+            body: `Fixture ${kind}`,
+            targetPath,
+            readAt: null,
+            createdAt: "2026-01-01T00:00:00.000Z",
+          })),
+          unread: 3,
+          nextCursor: null,
+        },
+      },
+    }),
+  );
+  await page.getByRole("link", { name: "Activity", exact: true }).click();
+  await page.getByRole("tab", { name: "Done", exact: true }).click();
+  const results = page.getByRole("tabpanel");
+  await expect(results.getByText("Fixture run_completed", { exact: true })).toBeVisible();
+  await expect(results.getByText("Fixture run_failed", { exact: true })).toBeVisible();
+  await expect(results.getByText("Fixture budget_alert", { exact: true })).toHaveCount(0);
+  await page.getByRole("tab", { name: "Running", exact: true }).click();
+  await expect(page.getByRole("heading", { name: "Active runs" })).toBeVisible();
+  await page.getByRole("tab", { name: "Needs you", exact: true }).click();
+  await expect(page.getByRole("heading", { name: "Pending approvals" })).toBeVisible();
+  expect(mutations).toEqual([]);
+});

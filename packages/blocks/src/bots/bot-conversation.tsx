@@ -213,7 +213,7 @@ export function BotConversation({ bot, focus }: { bot: Bot; focus?: string }) {
   return (
     <div className={run && !settingsOpen ? inspectorLayout : "min-w-0"}>
       <section
-        className="flex h-[min(49rem,calc(100dvh-12rem))] min-h-96 min-w-0 flex-col overflow-hidden rounded-panel border border-line bg-panel"
+        className="flex h-[min(49rem,calc(100dvh-12rem))] min-h-96 min-w-0 flex-col overflow-hidden rounded-panel border border-line bg-panel shadow-card"
         aria-labelledby={titleId}
       >
         <header className="flex shrink-0 flex-wrap items-start justify-between gap-2 border-b border-line px-4 py-3 sm:px-5">
@@ -221,9 +221,7 @@ export function BotConversation({ bot, focus }: { bot: Bot; focus?: string }) {
             <h1 id={titleId} className="text-xl font-semibold tracking-tight wrap-anywhere">
               {bot.name}
             </h1>
-            <p className="mt-0.5 line-clamp-2 text-sm wrap-anywhere text-muted-foreground">
-              {bot.rolePrompt}
-            </p>
+            <p className="mt-0.5 text-sm wrap-anywhere text-muted-foreground">{bot.rolePrompt}</p>
           </div>
           <Button
             size="sm"
@@ -302,7 +300,7 @@ export function BotConversation({ bot, focus }: { bot: Bot; focus?: string }) {
               aria-relevant="additions"
               aria-live={older.isPending ? "off" : "polite"}
             >
-              <ol role="list" className="grid gap-4">
+              <ol role="list" className="grid gap-5">
                 {messages.map((message) => {
                   const author =
                     message.role === "user"
@@ -381,12 +379,12 @@ export function BotConversation({ bot, focus }: { bot: Bot; focus?: string }) {
                           <p className="whitespace-pre-wrap">{message.content}</p>
                         </div>
                       ) : message.role !== "user" && !message.failureCode && message.content ? (
-                        <div className="w-fit min-w-0 max-w-full rounded-control bg-raised px-3 py-2 text-sm leading-relaxed wrap-anywhere">
+                        <div className="min-w-0 max-w-full text-sm leading-relaxed wrap-anywhere">
                           <BotMarkdown content={message.content} />
                         </div>
                       ) : (
                         <p
-                          className={`max-w-full rounded-control px-3 py-2 text-sm leading-relaxed wrap-anywhere whitespace-pre-wrap ${message.role === "user" ? "w-fit justify-self-end bg-accent-soft" : "w-fit bg-raised"}`}
+                          className={`max-w-full rounded-control px-3 py-2 text-sm leading-relaxed wrap-anywhere whitespace-pre-wrap ${message.role === "user" ? "w-fit justify-self-end rounded-2xl bg-accent-soft" : "w-fit px-0"}`}
                         >
                           {message.failureCode
                             ? botLimitMessage(message.failureCode, locale)
@@ -417,7 +415,9 @@ export function BotConversation({ bot, focus }: { bot: Bot; focus?: string }) {
         <form
           {...(!send.isPending ? attachments.events : undefined)}
           className={
-            settingsOpen ? "hidden" : "relative shrink-0 border-t border-line bg-panel p-3 sm:px-5"
+            settingsOpen
+              ? "hidden"
+              : "relative z-10 mx-3 mb-3 shrink-0 rounded-panel border border-line bg-panel p-3 shadow-float sm:mx-5"
           }
           onSubmit={(event) => {
             event.preventDefault();
@@ -459,7 +459,7 @@ export function BotConversation({ bot, focus }: { bot: Bot; focus?: string }) {
               ref={composer}
               aria-keyshortcuts="Alt+M"
               aria-describedby={cloud && !bot.defaultProjectId ? cloudHintId : undefined}
-              className="max-h-36 min-h-16"
+              className="max-h-36 min-h-16 border-transparent bg-raised"
               rows={2}
               maxLength={32_000}
               placeholder={t("bot.messageToPlaceholder", { name: bot.name })}

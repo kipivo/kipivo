@@ -1,3 +1,4 @@
+import { m, easeOut } from "@kipivo/ui/motion";
 import { supportsRunInput, type RpcOutput } from "@kipivo/protocol";
 import { Button, Textarea, useToast } from "@kipivo/ui";
 import { useQuery } from "@tanstack/react-query";
@@ -53,7 +54,12 @@ function RunInputForm({ workspaceId, run }: { workspaceId: string; run: Run }) {
     }
   }
   return (
-    <div className="grid gap-2 rounded-panel border border-line bg-panel p-3">
+    <m.div
+      initial={false}
+      animate={{ opacity: 1, transform: "translateY(0px)" }}
+      transition={{ duration: 0.16, ease: easeOut }}
+      className="grid min-w-0 gap-2 rounded-panel border border-warning/25 bg-warning-soft/45 p-3 motion-safe:transition-[translate] motion-safe:duration-180 motion-safe:starting:translate-y-1"
+    >
       <label htmlFor={id} className="text-sm font-medium">
         {t("runFlow.input")}
       </label>
@@ -82,7 +88,7 @@ function RunInputForm({ workspaceId, run }: { workspaceId: string; run: Run }) {
           </Button>
         )}
       </div>
-    </div>
+    </m.div>
   );
 }
 

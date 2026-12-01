@@ -1,7 +1,7 @@
 import { domAnimation, LazyMotion, MotionConfig } from "motion/react";
 import { createElement, type ReactNode } from "react";
 
-export { AnimatePresence } from "motion/react";
+export { AnimatePresence, useReducedMotion } from "motion/react";
 export * as m from "motion/react-m";
 
 export const easeOut = [0.16, 1, 0.3, 1] as const;

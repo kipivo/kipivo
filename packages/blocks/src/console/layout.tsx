@@ -142,7 +142,7 @@ function WorkspaceShell({ workspaceId, children }: { workspaceId: string; childr
 
   return (
     <div
-      className="min-w-0 lg:grid lg:grid-cols-[auto_minmax(0,1fr)]"
+      className="min-w-0 bg-canvas lg:grid lg:grid-cols-[auto_minmax(0,1fr)]"
       style={{ "--console-top-inset": `${sidebarTopInset}px` } as CSSProperties}
     >
       <WorkspaceCommand
@@ -180,7 +180,7 @@ function WorkspaceShell({ workspaceId, children }: { workspaceId: string; childr
                 }
               />
             </aside>
-            <header className="sticky top-(--console-top-inset) z-10 flex items-center gap-3 border-b border-line bg-panel px-4 py-2 lg:hidden">
+            <header className="sticky top-(--console-top-inset) z-10 flex items-center gap-3 border-b border-line bg-canvas/90 backdrop-blur-md px-4 py-2 lg:hidden">
               <Button
                 ref={menu}
                 size="sm"

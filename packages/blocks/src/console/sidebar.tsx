@@ -162,14 +162,14 @@ export function WorkspaceSidebar({
         aria-label={label}
         aria-description={description}
         title={compact ? [label, description].filter(Boolean).join(" · ") : undefined}
-        className={`relative flex min-h-9 shrink-0 items-center gap-2.5 rounded-control text-sm font-medium text-muted-foreground hover:bg-raised hover:text-ink aria-[current=page]:bg-accent-soft aria-[current=page]:text-primary ${compact ? "justify-center" : "px-2.5"}`}
+        className={`relative flex min-h-9 shrink-0 items-center gap-2.5 rounded-control text-sm font-medium text-muted-foreground hover:bg-raised hover:text-ink aria-[current=page]:bg-raised aria-[current=page]:font-semibold aria-[current=page]:text-ink ${compact ? "justify-center" : "px-2.5"}`}
       >
         <SidebarIcon name={icon} />
         <span className={compact ? "sr-only" : "min-w-0 flex-1 truncate"}>{label}</span>
         {count !== undefined && (
           <span
             aria-hidden
-            className={`inline-flex items-center gap-1 rounded-full px-1 text-[11px] tabular-nums ${icon === "runners" ? "text-positive" : "bg-accent-soft text-primary"} ${compact ? "absolute top-0 right-0.5 px-0.5 text-[9px]" : ""}`}
+            className={`inline-flex items-center gap-1 rounded-full px-1 text-[11px] tabular-nums ${icon === "runners" ? "text-positive" : "bg-accent-soft text-info"} ${compact ? "absolute top-0 right-0.5 px-0.5 text-[9px]" : ""}`}
           >
             {icon === "runners" && <span className="size-1.5 rounded-full bg-current" />}
             {count}
@@ -182,7 +182,7 @@ export function WorkspaceSidebar({
   return (
     <nav
       aria-label={t("console.workspace")}
-      className={`flex h-full min-h-0 flex-col bg-panel ${compact ? "px-2 py-3" : "px-3 py-4"}`}
+      className={`flex h-full min-h-0 flex-col bg-canvas ${compact ? "px-2 py-3" : "px-3 py-4"}`}
     >
       <div className={compact ? "grid place-items-center gap-2" : "grid gap-3"}>
         <div
@@ -202,7 +202,7 @@ export function WorkspaceSidebar({
           <select
             aria-label={t("console.workspace")}
             title={currentName}
-            className="w-full min-w-0 rounded-control border border-line bg-raised p-1.5 text-sm text-ink"
+            className="w-full min-w-0 rounded-control border border-line bg-panel p-1.5 text-sm text-ink"
             value={workspaceId}
             onChange={(event) => {
               setSwitchError(false);

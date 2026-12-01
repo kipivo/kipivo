@@ -76,8 +76,7 @@ export function RunBadge({ status }: { status: RunStatus }) {
     cancelled: "neutral",
   } as const;
   return (
-    <Badge tone={tone[status]}>
-      <span aria-hidden="true" className="size-1.5 rounded-full bg-current" />
+    <Badge tone={tone[status]} dot pulse={status === "running" || status === "dispatching"}>
       {t(`status.${status}`)}
     </Badge>
   );

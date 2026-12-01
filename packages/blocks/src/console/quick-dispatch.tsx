@@ -63,7 +63,7 @@ function BotDraft({ workspaceId, done }: { workspaceId: string; done: () => void
   const target = bots.find((bot) => bot.id === botId) ?? (bots.length === 1 ? bots[0] : undefined);
   return (
     <form
-      className="grid gap-3"
+      className="grid min-w-0 gap-3"
       {...attachments.events}
       onSubmit={(event) => {
         event.preventDefault();
@@ -93,6 +93,7 @@ function BotDraft({ workspaceId, done }: { workspaceId: string; done: () => void
         <Textarea
           value={text}
           maxLength={32_000}
+          className="min-h-28 bg-raised leading-relaxed"
           rows={4}
           onChange={(event) => setText(event.target.value)}
         />

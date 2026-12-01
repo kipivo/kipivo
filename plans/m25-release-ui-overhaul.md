@@ -68,7 +68,7 @@
   - 对话流消息去除多余方框边框，区分用户气泡与 Bot 清爽正文区，Run 状态卡片以柔和边框 + 状态胶囊 + 等宽耗时/费用指标呈现；
   - 运行中三类交互审批卡片（Permission Diff / Question / Plan）与 `Steer / Queue` 干预卡片加入清晰琥珀色「Needs you」视觉锚点与流畅步骤滑入反馈。
 - **Agent 核心视图升级（`inbox.tsx`、`subagent-result.tsx`、`run-timings.tsx`、`run-controls.tsx`）**：
-  - **Agent Inbox**：支持 `Needs you / Running / Done` 分组筛选（Base UI `Tabs.Indicator` 滑块）与 `AnimatePresence` 卡片展开，直接展示最近步骤与 Approve / Reject / Open 快捷操作；
+  - **Agent Inbox**：支持 `Needs you / Running / Done` 分组筛选（Base UI `Tabs.Indicator` 滑块）与 `AnimatePresence` 卡片展开，直接展示最近步骤与 Approve / Reject / Open 快捷操作； 沿用 `/activity`，前两组读取现有工作区活动，Done 仅列出当前用户在该工作区收到的 `run_completed` / `run_failed` 通知并复用现有通知分页。铃铛未读语义与既有快捷键保持不变。
   - **Subagent 树与 Trace 耗时瀑布**：用细线连接主 Run 与子 Run、展示各阶段耗时条与等宽指标；高频流式事件列表保持零 JS 动画。
 - **Proof-of-Work Diff 审核台（`diff-review-pane.tsx`、`diff-file-tree.tsx`、`unified-diff.tsx`、`run-delivery.tsx`、`ai-review.tsx`）**：
   - 文件树与代码区建立清晰主次层级，检查通过/失败徽章直观前置；
