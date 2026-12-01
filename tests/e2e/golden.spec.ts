@@ -275,6 +275,48 @@ test("dispatch streams timeline events before reaching review", async ({ page })
   }
 });
 
+test("keeps long timeline code inside its panel during merge conflict review", async ({ page }) => {
+  await writeFile(gate, "release");
+  await login(page);
+  const code = JSON.stringify({ name: "fixture", description: "wide code ".repeat(60) }, null, 2);
+  await page.route("**/rpc/listEvents", (route) =>
+    route.fulfill({
+      json: {
+        json: [{ seq: 1, kind: "agent.message", payload: { text: "```json\n" + code + "\n```" } }],
+      },
+    }),
+  );
+  await page.route("**/rpc/runs/get", async (route) => {
+    const response = await route.fetch();
+    const body = await response.json();
+    if (body.json.status === "awaiting_review") body.json.errorCode = "merge_conflict";
+    await route.fulfill({ response, json: body });
+  });
+  await dispatch(page, "Check the merge review layout");
+  const codeViewport = page.getByRole("region", { name: "json", exact: true });
+  const retry = page.getByRole("button", { name: "Retry merge", exact: true });
+  await expect(retry).toBeVisible();
+  for (const width of [1440, 1024, 390]) {
+    await page.setViewportSize({ width, height: 900 });
+    const layout = await codeViewport.evaluate((element) => {
+      element.scrollLeft = element.scrollWidth;
+      return {
+        codeFits:
+          element.getBoundingClientRect().right <=
+          element.closest("section")!.getBoundingClientRect().right,
+        pageFits: document.documentElement.scrollWidth === document.documentElement.clientWidth,
+        codeScrolls: element.scrollLeft > 0,
+      };
+    });
+    expect(layout, `run layout at ${width}px`).toEqual({
+      codeFits: true,
+      pageFits: true,
+      codeScrolls: true,
+    });
+    await retry.click({ trial: true });
+  }
+});
+
 test("reviews a diff, sends feedback, and squash merges the second run", async ({
   page,
 }, testInfo) => {

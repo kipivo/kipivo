@@ -100,7 +100,7 @@ function Timeline({
         </div>
       }
     >
-      <div className="grid gap-4 p-4 sm:p-5">
+      <div className="grid grid-cols-1 gap-4 p-4 sm:p-5">
         <dl className="flex flex-wrap gap-x-4 gap-y-1 text-xs text-muted-foreground">
           {run.subagentLabel && (
             <div className="flex gap-1" aria-label={t("bot.subagentResult")}>
