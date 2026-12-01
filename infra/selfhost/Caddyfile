@@ -1,3 +1,10 @@
+{
+	# Allow percent-encoded Prompt Links to reach Web validation.
+	servers {
+		max_header_size 320KiB
+	}
+}
+
 {$KIPIVO_DOMAIN} {
 	encode zstd gzip
 	header {

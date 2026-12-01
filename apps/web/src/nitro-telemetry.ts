@@ -9,6 +9,7 @@ function routeTemplate(path: string) {
   if (segment === "en" || segment === "zh") return "/:locale/*";
   if (segment === "sign-in" || segment === "desktop-sign-in" || segment === "mobile-sign-in")
     return "/sign-in";
+  if (segment === "dispatch") return "/dispatch";
   if (segment === "healthz") return "/healthz";
   return "(unmatched)";
 }

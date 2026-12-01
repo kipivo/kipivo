@@ -6,7 +6,7 @@
     "dev": "vite",
     "build": "vite build",
     "test": "bun test",
-    "start": "bun ./.output/server/index.mjs",
+    "start": "bun --max-http-header-size=327680 ./.output/server/index.mjs",
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {

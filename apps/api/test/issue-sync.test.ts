@@ -3,9 +3,9 @@ import { createHmac } from "node:crypto";
 import { request as httpRequest, type IncomingMessage, type RequestOptions } from "node:http";
 import type { request as httpsRequest } from "node:https";
 import { and, eq } from "drizzle-orm";
-import { issueLinks, issueOutbox } from "../src/db/schema";
+import { issueLinks, issueOutbox, workspaceMembers } from "../src/db/schema";
 import { writeIssue } from "../src/issues/issue-api";
-import { FixtureRunner, harness, scenario, waitFor } from "./harness";
+import { FixtureRunner, harness, login, scenario, waitFor } from "./harness";
 
 const settings = {
   target: "fixture/repo",
@@ -14,6 +14,62 @@ const settings = {
   transition: "closed",
 };
 const credentials = "fixture-key";
+
+test("only a Workspace owner can re-enable a paused Issue comment trigger", async () => {
+  const app = await harness();
+  try {
+    const [owner, maintainer] = await Promise.all([login(app.url), login(app.url)]);
+    const { id: workspaceId } = await owner.client.workspaces.create({ name: "Issue fixtures" });
+    await app.db.insert(workspaceMembers).values({
+      workspaceId,
+      userId: maintainer.workspace.primaryOwnerId!,
+      role: "maintainer",
+    });
+    const project = await owner.client.projects.create({
+      workspaceId,
+      name: "Issue fixtures",
+      repoUrl: "https://example.test/fixture.git",
+      defaultBranch: "main",
+    });
+    const bot = await owner.client.bots.create({
+      workspaceId,
+      defaultProjectId: project.id,
+      name: "Issue fixtures",
+      defaultExecutor: "mock",
+      rolePrompt: "Inspect fixture events.",
+    });
+    const triggerFields = { eventFilter: { events: [] }, promptTemplate: "Inspect the fixture." };
+    const { id: triggerId } = await owner.client.webhooks.create({
+      botId: bot.id,
+      provider: "github",
+      ...triggerFields,
+      enabled: true,
+    });
+    await owner.client.webhooks.configureIssues({
+      triggerId,
+      issues: settings,
+      apiKey: credentials,
+    });
+    const update = (actor: typeof owner, enabled: boolean) =>
+      actor.client.webhooks.update({ triggerId, ...triggerFields, enabled });
+    expect(await update(maintainer, false)).toMatchObject({ enabled: false });
+    await expect(update(maintainer, true)).rejects.toMatchObject({
+      status: 403,
+      code: "FORBIDDEN",
+    });
+    expect(await owner.client.webhooks.list({ botId: bot.id })).toMatchObject([{ enabled: false }]);
+
+    expect(await update(owner, true)).toMatchObject({ enabled: true });
+    await owner.client.webhooks.configureIssues({
+      triggerId,
+      issues: { ...settings, commentEnabled: false, transition: undefined },
+    });
+    await update(maintainer, false);
+    expect(await update(maintainer, true)).toMatchObject({ enabled: true });
+  } finally {
+    await app.close();
+  }
+});
 
 test("signed Issue labels dispatch once and fixed summaries and approved merge updates use mock HTTP", async () => {
   const calls: { method: string; body?: unknown }[] = [];

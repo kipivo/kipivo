@@ -10,4 +10,5 @@ ENV NODE_ENV=production PORT=3001
 COPY --from=build /app/apps/web/.output ./.output
 USER bun
 EXPOSE 3001
-CMD ["bun", "./.output/server/index.mjs"]
+# Allow percent-encoded Prompt Links to reach application validation.
+CMD ["bun", "--max-http-header-size=327680", "./.output/server/index.mjs"]

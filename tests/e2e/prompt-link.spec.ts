@@ -22,3 +22,27 @@ test("a signed-in Prompt Link preselects a project and waits for manual dispatch
   await expect(page.getByRole("button", { name: "Dispatch task" })).toBeEnabled();
   expect(mutations).toEqual([]);
 });
+
+test("an invalid Prompt Link shows a notice without signing in or dispatching", async ({
+  page,
+}) => {
+  const errors: string[] = [];
+  const rpcCalls: string[] = [];
+  page.on("pageerror", (error) => errors.push(error.message));
+  page.on("console", (message) => {
+    if (message.type() === "error" || message.type() === "warning") errors.push(message.text());
+  });
+  page.on("request", (request) => {
+    const path = new URL(request.url()).pathname;
+    if (path.startsWith("/rpc/")) rpcCalls.push(path);
+  });
+
+  const response = await page.goto("/dispatch?project=missing-workspace-slug&text=fixture");
+  expect(response?.status()).toBe(200);
+  await expect(
+    page.getByText("This dispatch link is invalid or too long. Ask for a new link."),
+  ).toBeVisible();
+  await expect(page.getByRole("button", { name: "Dispatch task" })).toHaveCount(0);
+  expect(errors).toEqual([]);
+  expect(rpcCalls).toEqual([]);
+});

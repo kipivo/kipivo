@@ -2,6 +2,10 @@
 	auto_https off
 	admin off
 	persist_config off
+	# Allow percent-encoded Prompt Links to reach Web validation.
+	servers {
+		max_header_size 320KiB
+	}
 }
 
 :{$PORT:8080} {

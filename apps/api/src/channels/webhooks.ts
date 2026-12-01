@@ -44,11 +44,9 @@ export function createWebhooks(services: BotServices, secret: string, origin: st
     promptTemplate: row.promptTemplate,
     url: new URL(`/webhooks/${row.id}`, origin).href,
   });
-  async function owned(database: Db | Tx, userId: string, triggerId: string) {
-    const [row] = await database
-      .select()
-      .from(webhookTriggers)
-      .where(eq(webhookTriggers.id, triggerId));
+  async function owned(database: Db | Tx, userId: string, triggerId: string, lock = false) {
+    const query = database.select().from(webhookTriggers).where(eq(webhookTriggers.id, triggerId));
+    const [row] = lock ? await query.for("no key update") : await query;
     if (!row) throw new ORPCError("NOT_FOUND");
     await requireWorkspaceAccess(database, userId, row.workspaceId, "maintainer");
     return row;
@@ -95,7 +93,9 @@ export function createWebhooks(services: BotServices, secret: string, origin: st
     },
     async update(userId: string, { triggerId, ...values }: WebhooksInput["update"]) {
       return db.transaction(async (tx) => {
-        const previous = await owned(tx, userId, triggerId);
+        const previous = await owned(tx, userId, triggerId, true);
+        if (values.enabled === true && !previous.enabled && previous.issues?.commentEnabled)
+          await requireWorkspaceAccess(tx, userId, previous.workspaceId, "owner", true);
         const [row] = await tx
           .update(webhookTriggers)
           .set(values)

@@ -54,19 +54,22 @@ beforeAll(async () => {
       return new Response(null, { status: 404 });
     },
   });
-  server = Bun.spawn([process.execPath, "./.output/server/index.mjs"], {
-    cwd: webDirectory,
-    env: {
-      NODE_ENV: "production",
-      HOST: "127.0.0.1",
-      PORT: port,
-      KIPIVO_WEB_API_TARGET: api.url.origin,
-      KIPIVO_PUBLIC_URL: "https://public.example.test",
-      KIPIVO_ANDROID_APK_URL: "https://downloads.example.test/kipivo.apk",
+  server = Bun.spawn(
+    [process.execPath, "--max-http-header-size=327680", "./.output/server/index.mjs"],
+    {
+      cwd: webDirectory,
+      env: {
+        NODE_ENV: "production",
+        HOST: "127.0.0.1",
+        PORT: port,
+        KIPIVO_WEB_API_TARGET: api.url.origin,
+        KIPIVO_PUBLIC_URL: "https://public.example.test",
+        KIPIVO_ANDROID_APK_URL: "https://downloads.example.test/kipivo.apk",
+      },
+      stdout: "inherit",
+      stderr: "inherit",
     },
-    stdout: "inherit",
-    stderr: "inherit",
-  });
+  );
   const deadline = Date.now() + 10_000;
   while (server.exitCode === null && Date.now() < deadline) {
     const response = await request("/healthz").catch(() => undefined);
@@ -274,4 +277,33 @@ test.each([
     new URL(`/console${path}`, origin).href,
   );
   assert.equal(response.headers.get("cache-control"), "no-store");
+});
+
+test.each([
+  ["ASCII", "x".repeat(32_001)],
+  ["percent-encoded Unicode", "测".repeat(32_001)],
+])(
+  "production Prompt Links display an invalid-link notice for oversized %s text",
+  async (_, text) => {
+    const before = sessionChecks.length;
+    const search = new URLSearchParams({ project: fixtureWorkspace.id, text });
+    const page = await request(`/dispatch?${search}`, { cookie: "kipivo_locale=en" });
+    assert.equal(page.status, 200);
+    assert.equal(page.headers.get("cache-control"), "no-store");
+    assert.match(
+      await page.text(),
+      /This dispatch link is invalid or too long\. Ask for a new link\./,
+    );
+    assert.equal(sessionChecks.length, before);
+  },
+);
+
+test("production Prompt Links still redirect valid parameters to draft prefill", async () => {
+  const search = new URLSearchParams({ project: fixtureWorkspace.id, text: "Only a draft" });
+  const page = await request(`/dispatch?${search}`);
+  assert.equal(page.status, 307);
+  const location = new URL(page.headers.get("location")!, origin);
+  assert.equal(location.pathname, "/console/dispatch");
+  assert.equal(location.searchParams.get("project"), fixtureWorkspace.id);
+  assert.equal(location.searchParams.get("text"), "Only a draft");
 });

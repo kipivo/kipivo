@@ -125,9 +125,9 @@ Better Auth 管理用户、会话、OAuth 绑定与短期校验数据，包括 D
 ### Issue 追踪器与 Prompt Links
 
 - GitHub Issues、Linear 和 Jira 的入站事件沿用 M18 的验签、防重放和 Worktree 隔离要求。外部 Issue 与 Task 通过 `issue_links` 按项目、提供方和外部标识关联。回写走 `integrationFetch`，以 Run、状态和关联 Issue 幂等记录，并忽略自身回评事件。
-- 外部回评默认关闭。Workspace `owner` 可按项目显式启用 `awaiting_review` 和 `completed` 回评，作为 M24 固定模板回写授权。模板只含 Run 状态、检查结果摘要、Kipivo 链接与幂等标记。模型自由文本、Diff、私有上下文及凭证不进入模板。
+- 外部回评默认关闭。Workspace `owner` 可按项目显式启用 `awaiting_review` 和 `completed` 回评，作为 M24 固定模板回写授权。维护者可以停用触发器，停用后仅 Workspace `owner` 可重新启用已配置回评的触发器。模板只含 Run 状态、检查结果摘要、Kipivo 链接与幂等标记。模型自由文本、Diff、私有上下文及凭证不进入模板。
 - 按配置改状态或关单是人工合并确认的一部分，仅在 Run 已进入 `merged` 后执行。执行前核对外部状态与关联时保存的状态，检测到人工变更时挂起同步并保留远端状态。
-- Desktop `kipivo://prompt` 和 Web `/dispatch` 生成的链接以项目 UUID 定位。手写 slug 须附 `workspace` UUID，按该空间内的 `projects.name` 派生 slug，仅接受唯一匹配。控制面按当前会话校验空间和项目归属，缺失、歧义或越权时拒绝。Prompt Link 和 Mobile 系统分享仅预填草稿，实际派发必须由用户显式确认。
+- Desktop `kipivo://prompt` 和 Web `/dispatch` 生成的链接以项目 UUID 定位。手写 slug 须附 `workspace` UUID，按该空间内的 `projects.name` 派生 slug，仅接受唯一匹配。控制面按当前会话校验空间和项目归属，缺失、歧义或越权时拒绝。Web `/dispatch` 对可解析但超出应用长度限制的链接直接展示无效提示，并禁用缓存。Bun Web 与 Caddy 的传输上限为 320 KiB，使百分号编码后的链接有足够空间到达应用校验。Prompt Link 和 Mobile 系统分享仅预填草稿，实际派发必须由用户显式确认。
 - `webhooks.configureIssues` 仅接受 Workspace 所有者的会话请求。追踪器凭证沿用 Webhook 密钥加密及轮换，按触发器绑定。 `issue_outbox` 保存已提交 Run 状态的待回写记录，配置版本变化时跳过原记录。远端状态冲突或响应不明确时挂起回写，避免重复或覆盖人工操作。
 - Android 已订阅进度的设备收到只含 Run、Task 和 Workspace 标识的通知信号，经当前会话重新读取 Run 后更新持久通知。Mobile 在账号和 Workspace 范围内缓存最近查看的任务与 Diff，并保留派活和打回草稿。草稿联网后由用户提交，注销清除本机副本。
 

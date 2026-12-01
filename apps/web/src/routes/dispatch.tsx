@@ -1,5 +1,10 @@
+import { useLocale } from "@kipivo/i18n";
+import { promptLinkMalformed } from "@kipivo/i18n/messages";
+import { Notice } from "@kipivo/ui";
 import { promptLink } from "@kipivo/protocol";
 import { createFileRoute, redirect } from "@tanstack/react-router";
+
+import { Landing } from "../landing";
 
 export const Route = createFileRoute("/dispatch")({
   beforeLoad: ({ location }) => {
@@ -9,6 +14,17 @@ export const Route = createFileRoute("/dispatch")({
       params.size === new Set(params.keys()).size
         ? promptLink.safeParse(Object.fromEntries(entries))
         : undefined;
-    throw redirect({ to: "/console/dispatch", search: link?.data ?? {}, replace: true });
+    if (link?.success)
+      throw redirect({ to: "/console/dispatch", search: link.data, replace: true });
   },
+  component: InvalidPromptLink,
 });
+
+function InvalidPromptLink() {
+  const locale = useLocale();
+  return (
+    <Landing locale={locale}>
+      <Notice>{promptLinkMalformed({}, { locale })}</Notice>
+    </Landing>
+  );
+}

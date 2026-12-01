@@ -30,6 +30,7 @@ export default defineConfig(({ command }) => ({
               "x-content-type-options": "nosniff",
             },
           },
+          "/dispatch": noStore,
           "/sign-in": noStore,
           "/desktop-sign-in": noStore,
           "/mobile-sign-in": noStore,
@@ -86,7 +87,7 @@ export default defineConfig(({ command }) => ({
 }));
 
 const publicModule =
-  /\/src\/(?:landing\.tsx|routes\/(?:invitations\.\$token\.tsx|__root\.tsx|index\.tsx|\(auth\)\/[^?]+|\(console\)\/console\/(?:index|route)\.tsx|\((?:marketing|docs)\)\/[^?]+))(?:\?|$)/;
+  /\/src\/(?:landing\.tsx|routes\/(?:invitations\.\$token\.tsx|dispatch\.tsx|__root\.tsx|index\.tsx|\(auth\)\/[^?]+|\(console\)\/console\/(?:index|route)\.tsx|\((?:marketing|docs)\)\/[^?]+))(?:\?|$)/;
 const consoleModule = /\/packages\/(?:client|blocks)\/src\//;
 const routeSchemas = /\/packages\/blocks\/src\/console-paths\.ts$/;
 

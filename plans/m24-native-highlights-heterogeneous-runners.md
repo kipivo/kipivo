@@ -24,7 +24,7 @@
   - 系统托盘菜单直接展示待审批 Run 列表（含检查徽章状态）并支持快速跳转。
 - **Prompt Links**：
   - 系统生成 `kipivo://prompt?project=<project-uuid>&text=<encoded>`（Desktop）与 `https://<host>/dispatch?project=<project-uuid>&text=<encoded>`（Web）。
-  - 手写 slug 链接必须携带 `workspace=<workspace-uuid>`。Slug 从目标空间的 `projects.name` 派生，仅接受唯一匹配。无匹配、歧义和跨空间访问均拒绝。
+  - 手写 slug 链接必须携带 `workspace=<workspace-uuid>`。Slug 从目标空间的 `projects.name` 派生，仅接受唯一匹配。无匹配、歧义和跨空间访问均拒绝。Web 对超出应用长度限制且可解析的链接展示无效提示。
   - 打开后自动定位目标项目并**仅预填**到派活框等待用户手动确认发送（绝不自动提交），方便嵌入团队 Runbook、PR 模板与监控告警。
 
 ### 2.2 Mobile 原生体验增强（Android 优先，iOS 渐进）（`apps/mobile` + `apps/api`）
@@ -48,7 +48,7 @@
 - **Issue 追踪器双向同步（GitHub Issues / Linear / Jira）**：
   - 新增 `issue_links` 表：`id, workspace_id, project_id, provider ('github' | 'linear' | 'jira'), external_id, external_url, task_id, sync_status, updated_at`；
   - 外部 Issue 打上约定标签（如 `kipivo`）经 M18 Webhook 自动建 Task 派活，保留验签、防重放和隔离执行要求。
-  - 仅 Workspace `owner` 可按项目开启回评，默认关闭。Run 进入 `awaiting_review` / `completed` 后使用服务端固定模板，只含 Run 状态、检查结果摘要、Kipivo 链接与幂等标记。禁止模型自由文本、代码 Diff、私有上下文和凭证。
+  - 仅 Workspace `owner` 可按项目开启回评，默认关闭。维护者可停用触发器，只有 Workspace `owner` 能重新启用已配置回评的触发器。Run 进入 `awaiting_review` / `completed` 后使用服务端固定模板，只含 Run 状态、检查结果摘要、Kipivo 链接与幂等标记。禁止模型自由文本、代码 Diff、私有上下文和凭证。
   - 关单或状态流转由用户在人工合并时确认，仅在 Run 进入 `merged` 后执行。检测到远端状态已被人工改变时挂起同步。出站使用 `integrationFetch`，按自身标记、事件 ID 和回写键幂等过滤。
 - **精选 Connector / Skill 一键目录**：
   - 在 Settings / Integrations 内置精选模板目录（Sentry、Linear、Notion、GitHub、只读 Postgres MCP 等），提供表单引导与最小必填字段配置，降低首次接入成本。
