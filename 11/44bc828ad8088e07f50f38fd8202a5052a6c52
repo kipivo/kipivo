@@ -1,0 +1,98 @@
+apps/api/src/rpc/inventory.ts
+  s_78d97aaf69ae82::t_a09df03f60398d 12,24-28,33-35,38
+apps/api/src/telemetry/maintenance.ts
+  s_78d97aaf69ae82::t_a09df03f60398d 5,56
+apps/api/src/integrations/rotate-credentials.ts
+  s_78d97aaf69ae82::t_a09df03f60398d 3-4,24,27,72-77
+apps/api/src/prompt-links.ts
+  s_78d97aaf69ae82::t_a09df03f60398d 1-3,5-13,15-48,50-51,53,55-68
+  s_78d97aaf69ae82::t_103805c135975d 4,14,49,52,54
+apps/api/src/control-plane/services.ts
+  s_78d97aaf69ae82::t_a09df03f60398d 194
+apps/api/src/rpc.ts
+  s_78d97aaf69ae82::t_a09df03f60398d 28-29,45,158
+ARCHITECTURE.md
+  s_78d97aaf69ae82::t_a2955f25759081 131-133
+apps/api/drizzle/0038_remarkable_sharon_ventura.sql
+  s_b6cca6f1a7b4ed::t_bdfcab06d001bd 1-16
+apps/api/drizzle/meta/0038_snapshot.json
+  s_78d97aaf69ae82::t_d3abb52c69df4b 1-9750
+apps/api/drizzle/meta/_journal.json
+  s_78d97aaf69ae82::t_48b0d5d7cfc578 270-276
+apps/api/src/control-plane/http.ts
+  s_78d97aaf69ae82::t_f9c334cc5854a1 146
+apps/api/src/control-plane/rate-limit.ts
+  s_78d97aaf69ae82::t_9958cbca2a202d 113
+apps/api/src/db/schema/index.ts
+  s_78d97aaf69ae82::t_cc660d3e9ff634 21
+apps/api/src/db/schema/prompt-links.ts
+  s_78d97aaf69ae82::t_2162933c96d8fc 1-28
+apps/api/test/prompt-links.test.ts
+  s_78d97aaf69ae82::t_f338121e8d97f7 1-120
+apps/api/test/workspace-export.test.ts
+  s_78d97aaf69ae82::t_8e0f43560ed317 113-123,158-160
+apps/desktop/src/routes/(console)/console/dispatch.tsx
+  s_78d97aaf69ae82::t_c1c29e224feec7 2,6-8
+apps/desktop/src/session.tsx
+  s_78d97aaf69ae82::t_92669fc42345b3 151
+apps/web/src/auth.tsx
+  s_78d97aaf69ae82::t_6e9baa5181b194 106
+apps/web/src/routes/(console)/console/dispatch.tsx
+  s_78d97aaf69ae82::t_50b372af8c7400 2,6-9
+apps/web/src/routes/dispatch.tsx
+  s_78d97aaf69ae82::t_99627b191ffda5 4,15,18,20
+apps/web/test/build-output.test.ts
+  s_78d97aaf69ae82::t_667367ba5b56b2 310-323
+apps/web/vite.config.ts
+  s_78d97aaf69ae82::t_b2d037e73d968b 10-11,35-36
+packages/blocks/src/command-bar.tsx
+  s_78d97aaf69ae82::t_d4ca6c1b4db614 11-12,19,48,55,82,84-85,92,120-136,200,203-204,208-212,259,261,264-265,270,288-293
+packages/blocks/src/console/dispatch.tsx
+  s_78d97aaf69ae82::t_a9f057571a8cf3 115
+packages/blocks/src/console/prompt-dispatch.tsx
+  s_78d97aaf69ae82::t_0ce2d90183587d 2,8,14,21
+packages/blocks/src/host.tsx
+  s_78d97aaf69ae82::t_e497466133834f 11
+packages/blocks/src/prompt-link-url.test.js
+  s_78d97aaf69ae82::t_d0fe9e98408cd6 1-30
+packages/blocks/src/prompt-link-url.ts
+  s_78d97aaf69ae82::t_376fd0fc28a17c 1-24
+packages/i18n/messages/en.json
+  s_78d97aaf69ae82::t_cdc5709528b776 1044-1045
+packages/i18n/messages/zh.json
+  s_78d97aaf69ae82::t_958f8f49465bb3 1044-1045
+packages/i18n/src/copy.ts
+  s_78d97aaf69ae82::t_024601f3a9edf0 376-377
+packages/protocol/src/prompt-link.ts
+  s_78d97aaf69ae82::t_6a38c89bf8fa04 2,18-22,27,31-33,35
+packages/protocol/src/rpc.ts
+  s_78d97aaf69ae82::t_433890e515ccfe 93,570-572,574
+packages/protocol/src/run.ts
+  s_78d97aaf69ae82::t_f78da1bc4ac226 203-204
+tests/e2e/prompt-link.spec.ts
+  s_78d97aaf69ae82::t_002818e7e5a1cc 49-111
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.6.24",
+  "base_commit_sha": "1144bc828ad8088e07f50f38fd8202a5052a6c52",
+  "prompts": {},
+  "sessions": {
+    "s_78d97aaf69ae82": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a22f6b-ecef-7a13-b867-a6e28eee4b05",
+        "model": "gpt-6.2-sol"
+      },
+      "human_author": "Zack <heyloyep@gmail.com>"
+    },
+    "s_b6cca6f1a7b4ed": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a1eda7-e0c5-7900-b6e3-8ccc341cbe07",
+        "model": "gpt-6.2-sol"
+      },
+      "human_author": "Zack <heyloyep@gmail.com>"
+    }
+  }
+}
