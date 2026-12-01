@@ -1,0 +1,47 @@
+packages/blocks/src/console/project-defaults.tsx
+  s_c60808c51f3716::t_2cdfecf91ca5a6 5,40-70
+packages/i18n/messages/en.json
+  s_c60808c51f3716::t_9c2178ca26911c 1131
+  s_c60808c51f3716::t_8a78fbc3264d15 256-257,286-294
+packages/blocks/src/console/dispatch.tsx
+  s_c60808c51f3716::t_2cdfecf91ca5a6 3-4,28,111-116
+packages/blocks/src/console/project-reviewer-setting.tsx
+  s_c60808c51f3716::t_9c2178ca26911c 36
+packages/ui/src/components/button.tsx
+  s_c60808c51f3716::t_8a78fbc3264d15 7
+packages/blocks/src/attachments.tsx
+  s_c60808c51f3716::t_8a78fbc3264d15 12,14-22,100-117,128-129,147,153,157-160
+  s_c60808c51f3716::t_d53bdee3f107ef 152
+tests/e2e/golden.spec.ts
+  s_c60808c51f3716::t_8a78fbc3264d15 530-533,535-538
+packages/blocks/src/console/projects.tsx
+  s_c60808c51f3716::t_9c2178ca26911c 143-145,152-155,203
+  s_c60808c51f3716::t_2cdfecf91ca5a6 6,49,51,70,72-74,84-88,130,138-142,146-151,156-180
+packages/blocks/src/console/project-path-rules.tsx
+  s_c60808c51f3716::t_9c2178ca26911c 44
+  s_c60808c51f3716::t_2cdfecf91ca5a6 65,91
+packages/blocks/src/runner-labels.tsx
+  s_c60808c51f3716::t_2cdfecf91ca5a6 27-30
+packages/blocks/src/command-bar.tsx
+  s_c60808c51f3716::t_2cdfecf91ca5a6 15,20,141,301-310
+packages/i18n/messages/zh.json
+  s_c60808c51f3716::t_8a78fbc3264d15 256-257,286-294,1131
+packages/blocks/src/bots/bot-create.tsx
+  s_c60808c51f3716::t_8a78fbc3264d15 4,10,23-26,46,128-130,143,156-159
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.6.24",
+  "base_commit_sha": "6de1a3a74f7555ba3aec4ebc9c2aafcd2e671150",
+  "prompts": {},
+  "sessions": {
+    "s_c60808c51f3716": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a23095-7419-7631-ac6c-470f62c826e8",
+        "model": "gpt-6.2-sol"
+      },
+      "human_author": "Zack <heyloyep@gmail.com>"
+    }
+  }
+}
