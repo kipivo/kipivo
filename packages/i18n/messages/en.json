@@ -1041,6 +1041,8 @@
   "opsActor": "Operator email",
   "opsFrom": "From",
   "opsTo": "To",
+  "promptLinkTooLong": "Shorten the prompt to 32,000 characters or fewer.",
+  "promptLinkCopyFailed": "Could not copy the prompt link. Try again.",
   "promptLinkMalformed": "This dispatch link is invalid or too long. Ask for a new link.",
   "promptLinkInvalid": "This dispatch link does not identify an accessible project.",
   "promptLinkLoading": "Finding the project…",

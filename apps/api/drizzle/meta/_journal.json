@@ -267,6 +267,13 @@
       "when": 1796049042550,
       "tag": "0037_slippery_ted_forrester",
       "breakpoints": true
+    },
+    {
+      "idx": 38,
+      "version": "7",
+      "when": 1796095896317,
+      "tag": "0038_remarkable_sharon_ventura",
+      "breakpoints": true
     }
   ]
 }

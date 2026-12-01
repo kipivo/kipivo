@@ -128,6 +128,9 @@ Better Auth 管理用户、会话、OAuth 绑定与短期校验数据，包括 D
 - 外部回评默认关闭。Workspace `owner` 可按项目显式启用 `awaiting_review` 和 `completed` 回评，作为 M24 固定模板回写授权。维护者可以停用触发器，停用后仅 Workspace `owner` 可重新启用已配置回评的触发器。模板只含 Run 状态、检查结果摘要、Kipivo 链接与幂等标记。模型自由文本、Diff、私有上下文及凭证不进入模板。
 - 按配置改状态或关单是人工合并确认的一部分，仅在 Run 已进入 `merged` 后执行。执行前核对外部状态与关联时保存的状态，检测到人工变更时挂起同步并保留远端状态。
 - Desktop `kipivo://prompt` 和 Web `/dispatch` 生成的链接以项目 UUID 定位。手写 slug 须附 `workspace` UUID，按该空间内的 `projects.name` 派生 slug，仅接受唯一匹配。控制面按当前会话校验空间和项目归属，缺失、歧义或越权时拒绝。Web `/dispatch` 对可解析但超出应用长度限制的链接直接展示无效提示，并禁用缓存。Bun Web 与 Caddy 的传输上限为 320 KiB，使百分号编码后的链接有足够空间到达应用校验。Prompt Link 和 Mobile 系统分享仅预填草稿，实际派发必须由用户显式确认。
+- Web 和 Desktop 复制 Prompt Link 时，按最终 URL 的 UTF-8 字节数及控制台跳转空间执行 8 KiB 预算，正文仍受 32,000 长度上限约束。超过 URL 预算时，只有用户主动复制才通过写限流的 `projects.createPromptLink` RPC 创建草稿快照，并生成 HTTPS `/dispatch?ref=...`。短链接失败时提示错误。
+- `prompt_links` 仅保存高熵引用的 SHA-256 哈希与 AES-256-GCM 加密正文，并绑定 Workspace、项目和创建人。默认 7 天过期，使用现有凭证密钥轮换和低频维护清理，相关实体删除时级联清理。解析短链接时根据当前会话重新校验项目与 Workspace 成员资格，过期、不存在与越权统一返回不可访问。短链接正文不进入 URL、日志、遥测、运维视图或 Workspace 导出。
+- Web `/dispatch` 和 `/console/dispatch` 禁止缓存并设置 `Referrer-Policy: no-referrer`。未登录时仅保留短链接引用，登录后解析并预填草稿。解析接口禁止缓存。链接打开、解析和预填均不创建 Task 或 Run。
 - `webhooks.configureIssues` 仅接受 Workspace 所有者的会话请求。追踪器凭证沿用 Webhook 密钥加密及轮换，按触发器绑定。 `issue_outbox` 保存已提交 Run 状态的待回写记录，配置版本变化时跳过原记录。远端状态冲突或响应不明确时挂起回写，避免重复或覆盖人工操作。
 - Android 已订阅进度的设备收到只含 Run、Task 和 Workspace 标识的通知信号，经当前会话重新读取 Run 后更新持久通知。Mobile 在账号和 Workspace 范围内缓存最近查看的任务与 Diff，并保留派活和打回草稿。草稿联网后由用户提交，注销清除本机副本。
 

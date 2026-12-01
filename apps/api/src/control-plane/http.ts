@@ -143,6 +143,7 @@ export function mountRoutes(
           await db.execute(sql`SELECT enabled FROM billing_configuration LIMIT 0`);
           await db.execute(sql`SELECT registered_by_user_id FROM runners LIMIT 0`);
           await db.execute(sql`SELECT id FROM ops_audit_logs LIMIT 0`);
+          await db.execute(sql`SELECT ref_hash FROM prompt_links LIMIT 0`);
         } else await db.execute(sql`SELECT 1`);
       },
       async () => {

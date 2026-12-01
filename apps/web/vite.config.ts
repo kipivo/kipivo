@@ -7,6 +7,8 @@ import { defineConfig, type Plugin } from "vite";
 
 const noStore = { headers: { "cache-control": "no-store" } };
 
+const promptLinkPrivacy = { headers: { ...noStore.headers, "referrer-policy": "no-referrer" } };
+
 const publicCache = {
   headers: { "cache-control": "public, max-age=300, stale-while-revalidate=86400" },
 };
@@ -30,7 +32,8 @@ export default defineConfig(({ command }) => ({
               "x-content-type-options": "nosniff",
             },
           },
-          "/dispatch": noStore,
+          "/dispatch": promptLinkPrivacy,
+          "/console/dispatch": promptLinkPrivacy,
           "/sign-in": noStore,
           "/desktop-sign-in": noStore,
           "/mobile-sign-in": noStore,

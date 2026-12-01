@@ -307,3 +307,17 @@ test("production Prompt Links still redirect valid parameters to draft prefill",
   assert.equal(location.searchParams.get("project"), fixtureWorkspace.id);
   assert.equal(location.searchParams.get("text"), "Only a draft");
 });
+
+test("production short links keep only the reference and suppress caching and referrers", async () => {
+  const ref = "f".repeat(43);
+  const publicPage = await request(`/dispatch?ref=${ref}`);
+  assert.equal(publicPage.status, 307);
+  assert.equal(publicPage.headers.get("cache-control"), "no-store");
+  assert.equal(publicPage.headers.get("referrer-policy"), "no-referrer");
+  const location = new URL(publicPage.headers.get("location")!, origin);
+  assert.equal(location.pathname + location.search, `/console/dispatch?ref=${ref}`);
+  const signIn = await request(location.pathname + location.search);
+  assert.equal(signIn.status, 200);
+  assert.equal(signIn.headers.get("cache-control"), "no-store");
+  assert.equal(signIn.headers.get("referrer-policy"), "no-referrer");
+});

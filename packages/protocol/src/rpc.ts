@@ -90,7 +90,7 @@ import {
 } from "./sandbox";
 
 import { issueApiKey, issueSettings } from "./issues";
-import { promptLink } from "./prompt-link";
+import { promptLinkReference, promptLinkTarget, promptLinkText } from "./prompt-link";
 
 const rpc = oc.errors({
   INVALID_RUN_TRANSITION: {
@@ -567,8 +567,11 @@ export const contract = {
     revoke: rpc.input(z.object({ runnerId: id })).output(empty),
   },
   projects: {
+    createPromptLink: rpc
+      .input(z.strictObject({ projectId: id, text: promptLinkText }))
+      .output(promptLinkReference),
     resolvePromptLink: rpc
-      .input(promptLink)
+      .input(promptLinkTarget)
       .output(z.object({ projectId: id, workspaceId: id, text: prompt })),
     listPathRules: rpc.input(projectId).output(z.array(projectPathRule)),
     savePathRule: rpc.input(pathRuleInput).output(projectPathRule),

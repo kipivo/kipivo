@@ -8,6 +8,7 @@ export interface HostCapabilities {
   sidebarTopInset?: number;
   account?: { name?: string; email?: string };
   promptLinkBase?: () => string;
+  shortPromptLinkBase?: () => string;
   readDispatchClipboard?: () => Promise<string>;
   captureDispatchScreenshot?: () => Promise<File | null>;
   copyText?: (text: string) => void | Promise<void>;

@@ -18,3 +18,4 @@ export * from "./oauth";
 export * from "./productivity";
 export * from "./billing";
 export * from "./ops";
+export * from "./prompt-links";

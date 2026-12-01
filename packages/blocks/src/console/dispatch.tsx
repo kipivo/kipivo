@@ -112,6 +112,7 @@ export function Dispatch({
       projects={projects}
       initialPrompt={initialPrompt}
       onDispatch={dispatch}
+      createPromptLink={client.rpc.projects.createPromptLink}
       embedded={!!onDispatched}
       fileTarget={{ files: client.files, workspaceId }}
     />

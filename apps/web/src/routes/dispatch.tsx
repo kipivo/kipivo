@@ -1,7 +1,7 @@
 import { useLocale } from "@kipivo/i18n";
 import { promptLinkMalformed } from "@kipivo/i18n/messages";
 import { Notice } from "@kipivo/ui";
-import { promptLink } from "@kipivo/protocol";
+import { promptLinkTarget } from "@kipivo/protocol";
 import { createFileRoute, redirect } from "@tanstack/react-router";
 
 import { Landing } from "../landing";
@@ -12,11 +12,12 @@ export const Route = createFileRoute("/dispatch")({
     const entries = [...params.entries()];
     const link =
       params.size === new Set(params.keys()).size
-        ? promptLink.safeParse(Object.fromEntries(entries))
+        ? promptLinkTarget.safeParse(Object.fromEntries(entries))
         : undefined;
     if (link?.success)
-      throw redirect({ to: "/console/dispatch", search: link.data, replace: true });
+      throw redirect({ href: "/console/dispatch?" + params.toString(), replace: true });
   },
+  head: () => ({ meta: [{ name: "referrer", content: "no-referrer" }] }),
   component: InvalidPromptLink,
 });
 

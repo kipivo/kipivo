@@ -191,6 +191,7 @@ export function createServices(options: ServerOptions, realtime: Realtime, datab
     options.skillTransport,
     webhooks,
     { baseUrl: options.auth.baseUrl, email: options.auth.email, storage: options.storage?.adapter },
+    options.settingsSecret ?? options.auth.secret,
     billing,
   );
   return {

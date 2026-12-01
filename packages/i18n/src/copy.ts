@@ -373,6 +373,8 @@ const copy = {
   "command.selectProject": m.commandSelectProject,
   "command.selectExecutor": m.commandSelectExecutor,
   "command.noProjects": m.commandNoProjects,
+  "promptLink.tooLong": m.promptLinkTooLong,
+  "promptLink.copyFailed": m.promptLinkCopyFailed,
   "promptLink.invalid": m.promptLinkInvalid,
   "promptLink.loading": m.promptLinkLoading,
   "promptLink.copy": m.promptLinkCopy,

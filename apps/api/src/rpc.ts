@@ -25,6 +25,8 @@ import { sandboxRoutes } from "./rpc/sandbox";
 import type { ComputerService } from "./sandbox/computers";
 import type { TakeoverService } from "./sandbox/takeover";
 
+import { createPromptLinks } from "./prompt-links";
+
 export { authenticateSession, authenticateUser } from "./rpc/implementers";
 
 export function createRpcHandler(
@@ -40,6 +42,7 @@ export function createRpcHandler(
   skillTransport: IntegrationTransport | undefined,
   webhooks: ReturnType<typeof createWebhooks>,
   workspaceOptions: Parameters<typeof workspaceRoutes>[2],
+  credentialsSecret: string,
   billing?: StripeBilling,
 ) {
   const { db } = botServices;
@@ -152,7 +155,7 @@ export function createRpcHandler(
     ...sandboxRoutes(protectedApi, botServices, computers, takeover),
     ...otherBotRoutes,
     workspaces: workspaceRoutes(protectedApi, botServices, workspaceOptions),
-    ...inventoryRoutes(implementers, botServices),
+    ...inventoryRoutes(implementers, botServices, createPromptLinks(db, credentialsSecret)),
     ...taskRunRoutes,
     pushTokens: {
       register: protectedApi.pushTokens.register.handler(async ({ context, input }) => {

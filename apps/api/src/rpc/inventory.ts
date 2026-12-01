@@ -9,6 +9,7 @@ import { bindings, bots, projects, runners, runnerTokens } from "../db/schema";
 import { findOrCreateProjectByRepo } from "../projects";
 import { audit } from "../observability";
 import { authenticateRunner, registerRunner } from "../runners/runner-tokens";
+import type { createPromptLinks } from "../prompt-links";
 import type { Implementers } from "./implementers";
 
 async function validateReviewer(tx: Tx, workspaceId: string, botId?: string | null) {
@@ -20,13 +21,21 @@ async function validateReviewer(tx: Tx, workspaceId: string, botId?: string | nu
   if (!reviewer) throw new ORPCError("NOT_FOUND");
 }
 
-export function inventoryRoutes({ impl, protectedApi }: Implementers, services: BotServices) {
+export function inventoryRoutes(
+  { impl, protectedApi }: Implementers,
+  services: BotServices,
+  promptLinks: ReturnType<typeof createPromptLinks>,
+) {
   const { db, realtime, gateway } = services;
   return {
     projects: {
       ...pathRuleRoutes(protectedApi, services),
+      createPromptLink: protectedApi.projects.createPromptLink.handler(({ context, input }) =>
+        promptLinks.create(context.userId, input),
+      ),
       resolvePromptLink: protectedApi.projects.resolvePromptLink.handler(
         async ({ context, input }) => {
+          if ("ref" in input) return promptLinks.resolve(context.userId, input.ref);
           const projectId = id.safeParse(input.project);
           if (projectId.success) {
             const project = await ownedProject(db, context.userId, projectId.data);

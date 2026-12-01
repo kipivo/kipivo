@@ -1041,6 +1041,8 @@
   "opsActor": "操作人邮箱",
   "opsFrom": "开始时间",
   "opsTo": "结束时间",
+  "promptLinkTooLong": "请将正文缩短到 32,000 个字符以内。",
+  "promptLinkCopyFailed": "无法复制派活链接，请重试。",
   "promptLinkMalformed": "此派活链接无效或过长。请获取新链接。",
   "promptLinkInvalid": "此派活链接没有指向可访问的项目。",
   "promptLinkLoading": "正在查找项目…",

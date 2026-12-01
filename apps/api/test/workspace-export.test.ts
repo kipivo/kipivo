@@ -110,6 +110,17 @@ test("export redacts free text, streams authorized scope, rejects runner credent
       name: "Reference",
       instructions: "Keep the skill. " + registration.runnerToken,
     });
+    const project = await owner.client.projects.create({
+      workspaceId,
+      name: "Prompt fixture",
+      repoUrl: "https://example.test/export-prompt.git",
+      defaultBranch: "main",
+    });
+    const draftText = "Private draft fixture omitted from export";
+    const { ref } = await owner.client.projects.createPromptLink({
+      projectId: project.id,
+      text: draftText,
+    });
     const download = new URL("/api/workspaces/" + workspaceId + "/export", app.url);
     expect(
       (await fetch(download, { headers: { authorization: "Bearer " + registration.runnerToken } }))
@@ -144,6 +155,9 @@ test("export redacts free text, streams authorized scope, rejects runner credent
       "runner_tokens",
       "encryptedHeaders",
       "encryptedSecret",
+      "prompt_links",
+      draftText,
+      ref,
     ])
       expect(raw).not.toContain(secret);
 

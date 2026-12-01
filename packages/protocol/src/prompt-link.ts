@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { id, prompt } from "./run";
+import { id, prompt, promptMaxLength } from "./run";
 
 const slug = z
   .string()
@@ -15,12 +15,21 @@ export function projectSlug(name: string) {
   );
 }
 
+export const promptLinkText = z
+  .string()
+  .max(promptMaxLength)
+  .pipe(prompt.refine((text) => !text.includes("\0")));
+
 export const promptLink = z
   .strictObject({
     project: z.union([id, slug]),
     workspace: id.optional(),
-    text: prompt.refine((text) => !text.includes("\0")),
+    text: promptLinkText,
   })
   .refine(({ project, workspace }) => id.safeParse(project).success || !!workspace);
 
+export const promptLinkReference = z.strictObject({ ref: z.string().regex(/^[A-Za-z0-9_-]{43}$/) });
+export const promptLinkTarget = z.union([promptLinkReference, promptLink]);
+
 export type PromptLink = z.infer<typeof promptLink>;
+export type PromptLinkTarget = z.infer<typeof promptLinkTarget>;

@@ -8,12 +8,15 @@ import {
   executorName,
   modelName,
   prompt as promptSchema,
+  promptLinkText,
+  promptMaxLength,
   type RunFlowMode,
 } from "@kipivo/protocol";
 import { Button, Select, Textarea } from "@kipivo/ui";
 import { useId, useState, type FormEvent } from "react";
 import { AccountProfileSelect } from "./account-profile";
 import { RunFlowSelect, useRunFlowPreference } from "./run-flow";
+import { directPromptLink, shortPromptLink } from "./prompt-link-url";
 import { Panel, useAction, useMessages } from "./shared";
 
 export interface DispatchProject {
@@ -42,12 +45,14 @@ export function CommandBar({
   onDispatch,
   embedded,
   fileTarget,
+  createPromptLink,
   initialPrompt = "",
 }: {
   projects: readonly DispatchProject[];
   onDispatch: (input: DispatchInput) => void | Promise<void>;
   embedded?: boolean;
   initialPrompt?: string;
+  createPromptLink?: KipivoClient["rpc"]["projects"]["createPromptLink"];
   fileTarget?: { files: KipivoClient["files"]; workspaceId: string };
 }) {
   const { t, locale } = useMessages();
@@ -74,13 +79,17 @@ export function CommandBar({
   const modes = selected?.flowModes ?? ["run"];
   const flow = useRunFlowPreference(modes);
   const currentModel = model && models.includes(model) ? model : null;
+  const promptTooLong = prompt.length > promptMaxLength;
   const parsedPrompt = promptSchema.safeParse(prompt);
+  const linkPrompt = promptLinkText.safeParse(prompt);
+  const copyAction = useAction();
 
   async function dispatch(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (
       !project ||
       !selected ||
+      promptTooLong ||
       !parsedPrompt.success ||
       !requiredLabels.success ||
       attachments.busy
@@ -108,12 +117,23 @@ export function CommandBar({
     }
   }
 
-  const link =
-    project && parsedPrompt.success && host.promptLinkBase
-      ? host.promptLinkBase() +
-        "?" +
-        new URLSearchParams({ project: project.id, text: parsedPrompt.data })
-      : undefined;
+  async function copyPromptLink() {
+    if (!project || !linkPrompt.success || !host.promptLinkBase || !host.copyText) return;
+    const base = host.promptLinkBase();
+    if (
+      await copyAction.perform(async () => {
+        let url = directPromptLink(base, { project: project.id, text: linkPrompt.data });
+        if (!url && createPromptLink && host.shortPromptLinkBase) {
+          const { ref } = await createPromptLink({ projectId: project.id, text: linkPrompt.data });
+          url = shortPromptLink(host.shortPromptLinkBase(), ref);
+        }
+        if (!url) throw new Error("Prompt Link unavailable");
+        await host.copyText!(url);
+      })
+    )
+      setCopiedLink(true);
+  }
+
   const form = (
     <form
       {...(!action.pending ? attachments.events : undefined)}
@@ -177,12 +197,19 @@ export function CommandBar({
           onChange={(event) => {
             setPrompt(event.target.value);
             setCopiedLink(false);
+            copyAction.clearError();
           }}
           placeholder={t("command.placeholder")}
-          maxLength={32_000}
+          aria-invalid={promptTooLong || undefined}
+          aria-describedby={promptTooLong ? `${id}-prompt-length` : undefined}
           required
           disabled={action.pending}
         />
+        {promptTooLong && (
+          <p id={`${id}-prompt-length`} className="text-sm text-danger" role="alert">
+            {t("promptLink.tooLong")}
+          </p>
+        )}
       </div>
       <details className="text-sm">
         <summary className="cursor-pointer text-muted-foreground">
@@ -229,20 +256,18 @@ export function CommandBar({
           )}
         </div>
       )}
-      {host.copyText && link && link.length <= 8192 && (
+      {host.copyText && host.promptLinkBase && project && linkPrompt.success && (
         <Button
+          type="button"
           size="sm"
           className="w-fit"
-          onClick={() =>
-            void action.perform(async () => {
-              await host.copyText!(link);
-              setCopiedLink(true);
-            })
-          }
+          disabled={copyAction.pending}
+          onClick={() => void copyPromptLink()}
         >
           {t(copiedLink ? "promptLink.copied" : "promptLink.copy")}
         </Button>
       )}
+      {copyAction.error !== null && <p role="alert">{t("promptLink.copyFailed")}</p>}
       {fileTarget && <FilePicker selection={attachments} disabled={action.pending} />}
       {!projects.length && (
         <p className="text-sm text-muted-foreground">{t("command.noProjects")}</p>
@@ -260,7 +285,12 @@ export function CommandBar({
         variant="primary"
         className="justify-self-end"
         disabled={
-          action.pending || attachments.busy || !project || !selected || !parsedPrompt.success
+          action.pending ||
+          attachments.busy ||
+          !project ||
+          !selected ||
+          promptTooLong ||
+          !parsedPrompt.success
         }
       >
         {t(action.pending ? "command.dispatching" : "command.dispatch")}

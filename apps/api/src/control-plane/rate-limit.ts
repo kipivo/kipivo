@@ -110,6 +110,7 @@ export const rpcReads = new Set([
   "runners/list",
   "projects/list",
   "projects/listPathRules",
+  "projects/resolvePromptLink",
   "binding/list",
   "tasks/list",
   "runs/list",

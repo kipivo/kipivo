@@ -2,6 +2,7 @@ import { desc, gte, lte, sql } from "drizzle-orm";
 import type { Db } from "../db";
 import { frozenSessions, modelOperations } from "../db/schema";
 import { log } from "../observability";
+import { purgeExpiredPromptLinks } from "../prompt-links";
 import type { Realtime } from "../realtime";
 import type { createThresholdPush } from "../push";
 import { checkUsageBudgets } from "../usage/budget";
@@ -52,6 +53,7 @@ export function startUsageMaintenance(
       (await realtime.redis.send("SET", [prefix + ":budget", "1", "NX", "PX", String(minute)])) ===
         "OK"
     ) {
+      await purgeExpiredPromptLinks(db, now).catch(() => log("warn", "prompt_link_cleanup_failed"));
       await checkUsageBudgets(db, notify, now).catch(() => log("warn", "usage_budget_scan_failed"));
       await db
         .delete(frozenSessions)

@@ -1,6 +1,7 @@
 import { eq, isNotNull, sql } from "drizzle-orm";
 import type { Db } from "../db";
-import { mcpServers, providerCredentials, webhookTriggers } from "../db/schema";
+import { mcpServers, promptLinks, providerCredentials, webhookTriggers } from "../db/schema";
+import { promptLinkContext, promptLinkVaultPurpose } from "../prompt-links";
 import { credentialsVault } from "./credentials";
 
 export async function rotateCredentials(
@@ -20,9 +21,10 @@ export async function rotateCredentials(
   const model = rotate("model-credentials");
   const mcp = rotate("mcp-credentials", true);
   const webhook = rotate("webhook-credentials");
+  const draft = rotate(promptLinkVaultPurpose);
   return db.transaction(async (tx) => {
     await tx.execute(
-      sql`lock table provider_credentials, mcp_servers, webhook_triggers in share row exclusive mode`,
+      sql`lock table provider_credentials, mcp_servers, webhook_triggers, prompt_links in share row exclusive mode`,
     );
     const providers = await tx
       .select({
@@ -67,6 +69,12 @@ export async function rotateCredentials(
             : null,
         })
         .where(eq(webhookTriggers.id, row.id));
+    const links = await tx.select().from(promptLinks);
+    for (const link of links)
+      await tx
+        .update(promptLinks)
+        .set({ encryptedText: draft(link.encryptedText, promptLinkContext(link)) })
+        .where(eq(promptLinks.refHash, link.refHash));
     return { providers: providers.length, mcpServers: servers.length, webhooks: triggers.length };
   });
 }

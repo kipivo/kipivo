@@ -148,6 +148,7 @@ function useSessionState() {
           await invoke("desktop_open_browser_security", { workspaceId });
         },
         promptLinkBase: () => "kipivo://prompt",
+        shortPromptLinkBase: () => session.apiUrl,
         copyText: (text) => navigator.clipboard.writeText(text),
         focusTerminal: session.canFocusTerminal
           ? async (approvalId) => {
