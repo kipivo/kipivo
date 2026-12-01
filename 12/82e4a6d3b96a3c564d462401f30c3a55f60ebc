@@ -1,0 +1,30 @@
+DESIGN.md
+  h_f0766e80fd3864 3,5-8,10-19,36
+apps/mobile/src/theme.ts
+  h_f0766e80fd3864 11-22,24-28
+docs/src/app.css
+  h_f0766e80fd3864 10,12-15,17,19-21,23-27,31-38,40-46
+packages/blocks/src/console/account-menu.tsx
+  h_f0766e80fd3864 1-122
+packages/blocks/src/console/sidebar-icon.tsx
+  h_f0766e80fd3864 20
+packages/blocks/src/console/sidebar.tsx
+  h_f0766e80fd3864 2,6,243
+packages/ui/src/theme.css
+  h_f0766e80fd3864 81,130-131,134-139,142-145,150-165,171-186
+tests/e2e/enterprise-security.spec.ts
+  h_f0766e80fd3864 45-46
+tests/e2e/golden.spec.ts
+  h_f0766e80fd3864 104-105,222-223,227-228,672,699-700
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.6.24",
+  "base_commit_sha": "1282e4a6d3b96a3c564d462401f30c3a55f60ebc",
+  "prompts": {},
+  "humans": {
+    "h_f0766e80fd3864": {
+      "author": "Zack <heyloyep@gmail.com>"
+    }
+  }
+}
