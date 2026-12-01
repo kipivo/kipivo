@@ -1,0 +1,20 @@
+Cargo.toml
+  h_f0766e80fd3864 9
+LICENSE
+  h_f0766e80fd3864 1-199
+README.md
+  h_f0766e80fd3864 39-42
+package.json
+  h_f0766e80fd3864 4
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.6.24",
+  "base_commit_sha": "6eecc41eed766aad71e60a4e3b7f58073f0aa8d1",
+  "prompts": {},
+  "humans": {
+    "h_f0766e80fd3864": {
+      "author": "Zack <heyloyep@gmail.com>"
+    }
+  }
+}
