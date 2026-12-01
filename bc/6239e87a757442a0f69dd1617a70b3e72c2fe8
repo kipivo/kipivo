@@ -1,0 +1,28 @@
+apps/mobile/app.json
+  h_f0766e80fd3864 8,17-22
+apps/web/public/favicon.svg
+  h_f0766e80fd3864 1-9
+apps/web/src/public-site.tsx
+  h_f0766e80fd3864 37-42
+apps/web/src/routes/__root.tsx
+  h_f0766e80fd3864 21-25
+docs/public/favicon.svg
+  h_f0766e80fd3864 1-9
+docs/src/lib/layout.shared.tsx
+  h_f0766e80fd3864 5-21,24,28
+docs/src/routes/__root.tsx
+  h_f0766e80fd3864 16-19
+packages/blocks/src/console/sidebar-icon.tsx
+  h_f0766e80fd3864 24-31
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.6.24",
+  "base_commit_sha": "bc6239e87a757442a0f69dd1617a70b3e72c2fe8",
+  "prompts": {},
+  "humans": {
+    "h_f0766e80fd3864": {
+      "author": "Zack <heyloyep@gmail.com>"
+    }
+  }
+}
