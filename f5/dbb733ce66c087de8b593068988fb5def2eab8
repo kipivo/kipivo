@@ -1,0 +1,58 @@
+packages/blocks/src/bots/approval-actions.tsx
+  h_f0766e80fd3864 1-223
+packages/blocks/src/bots/bot-approval-card.tsx
+  h_f0766e80fd3864 3-4,7,9,11-12,43,85,98,208-215
+packages/blocks/src/bots/bot-composer.tsx
+  h_f0766e80fd3864 1-235
+packages/blocks/src/bots/bot-conversation.tsx
+  h_f0766e80fd3864 2-4,8-13,77,206-217,220-227,229-234
+packages/blocks/src/bots/bot-message-list.tsx
+  h_f0766e80fd3864 1-159
+packages/blocks/src/console.tsx
+  h_f0766e80fd3864 1,8-10
+packages/blocks/src/console/appearance.tsx
+  h_f0766e80fd3864 2,4-9,11,13-14,17-19,35,43
+packages/blocks/src/console/diagnostics.tsx
+  h_f0766e80fd3864 3,6,9,11-12,18,26,28-29,34,36,41,51-58,62-72,80-81
+packages/blocks/src/console/github-connector-form.tsx
+  h_f0766e80fd3864 1-87
+packages/blocks/src/console/integrations.tsx
+  h_f0766e80fd3864 2,4-5,8-9,18,22,124,132
+packages/blocks/src/console/layout.tsx
+  h_f0766e80fd3864 5,8,14,16,40,85,103
+packages/blocks/src/console/mcp-server-form.tsx
+  h_f0766e80fd3864 1-210
+packages/blocks/src/console/mobile-nav.tsx
+  h_f0766e80fd3864 1-173
+packages/blocks/src/console/sidebar.tsx
+  h_f0766e80fd3864 2,8-9,11,16-18,53,165-170
+packages/blocks/src/console/workspace-index.tsx
+  h_f0766e80fd3864 1-73
+packages/blocks/src/console/workspace-switcher.tsx
+  h_f0766e80fd3864 1-83
+packages/blocks/src/index.ts
+  h_f0766e80fd3864 8,15,25
+packages/blocks/src/review/diff-review-pane.tsx
+  h_f0766e80fd3864 13-15,18-25,34,36,97,103,146-161,163-186,188,263-279,370-383,386,388-394,396
+packages/blocks/src/review/review-actions.tsx
+  h_f0766e80fd3864 1-216
+packages/blocks/src/run-flow.tsx
+  h_f0766e80fd3864 3,5,8-10
+packages/blocks/src/store/console-prefs.ts
+  h_f0766e80fd3864 1-2,6-10,26-44,47-49,52-54,61-63,66-68,71,73-102,107-129
+packages/blocks/src/store/console-ui.ts
+  h_f0766e80fd3864 1-56
+packages/blocks/src/workspace-command.tsx
+  h_f0766e80fd3864 5,8,25-29,33-36,38,40,62,66
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.6.24",
+  "base_commit_sha": "f5dbb733ce66c087de8b593068988fb5def2eab8",
+  "prompts": {},
+  "humans": {
+    "h_f0766e80fd3864": {
+      "author": "Zack <heyloyep@gmail.com>"
+    }
+  }
+}
