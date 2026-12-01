@@ -8,6 +8,7 @@ use anyhow::{Result, ensure};
 const MAX_DIRECTORIES: usize = 512;
 const MAX_RESULTS: usize = 64;
 
+#[derive(serde::Serialize)]
 pub struct RepositoryCandidate {
     pub path: PathBuf,
     pub label: String,
@@ -15,6 +16,13 @@ pub struct RepositoryCandidate {
 }
 
 pub async fn scan_local_repositories(path: &Path) -> Result<Vec<RepositoryCandidate>> {
+    scan_repositories_to_depth(path, 2).await
+}
+
+pub async fn scan_repositories_to_depth(
+    path: &Path,
+    max_depth: usize,
+) -> Result<Vec<RepositoryCandidate>> {
     let root = path.canonicalize()?;
     ensure!(root.is_dir(), "repository scan root must be a directory");
     let mut directories = vec![(root.clone(), 0)];
@@ -51,7 +59,7 @@ pub async fn scan_local_repositories(path: &Path) -> Result<Vec<RepositoryCandid
             });
             continue;
         }
-        if depth == 2 {
+        if depth >= max_depth {
             continue;
         }
         if let Ok(entries) = fs::read_dir(&directory) {

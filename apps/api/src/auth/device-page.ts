@@ -2,7 +2,7 @@ import type { Hono } from "hono";
 import { getCookie, setCookie } from "hono/cookie";
 import { html } from "hono/html";
 import { z } from "zod";
-import { authPath, type Auth, type AuthOptions } from "./auth";
+import { authPath, deviceClientId, userDeviceClientId, type Auth, type AuthOptions } from "./auth";
 
 const csrfCookie = "kipivo_device_csrf";
 const userCode = z
@@ -16,11 +16,11 @@ function page(content: ReturnType<typeof html>) {
       <head>
         <meta charset="utf-8" />
         <meta name="viewport" content="width=device-width, initial-scale=1" />
-        <title>Connect a runner · Kipivo</title>
+        <title>Authorize Kipivo CLI · Kipivo</title>
       </head>
       <body>
         <main>
-          <h1>Connect a runner</h1>
+          <h1>Authorize Kipivo CLI</h1>
           ${content}
         </main>
       </body>
@@ -55,7 +55,9 @@ export function mountDevicePage(app: Hono, auth: Auth, options: AuthOptions) {
     if (!session)
       return c.html(
         page(
-          html`<p><a href="/sign-in?returnTo=device">Sign in to Kipivo</a> to connect a runner.</p>
+          html`<p>
+              <a href="/sign-in?returnTo=device">Sign in to Kipivo</a> to authorize a device.
+            </p>
             ${
               options.github
                 ? html`<form action="/device" method="post">
@@ -69,7 +71,7 @@ export function mountDevicePage(app: Hono, auth: Auth, options: AuthOptions) {
     return c.html(
       page(
         html` <p>
-            Enter the code shown in your terminal to connect the runner to ${session.user.email}.
+            Enter the code shown in your terminal to authorize a device for ${session.user.email}.
           </p>
           <form action="/device" method="post">
             <input type="hidden" name="csrf" value="${csrf}" />
@@ -84,7 +86,7 @@ export function mountDevicePage(app: Hono, auth: Auth, options: AuthOptions) {
               autocapitalize="characters"
               spellcheck="false"
             />
-            <button type="submit" name="action" value="approve">Approve runner</button>
+            <button type="submit" name="action" value="review">Review request</button>
           </form>`,
       ),
     );
@@ -115,7 +117,10 @@ export function mountDevicePage(app: Hono, auth: Auth, options: AuthOptions) {
       return c.redirect(profile.data.url, 303);
     }
     const code = userCode.safeParse(form.user_code);
-    if (form.action !== "approve" || !code.success)
+    if (
+      !code.success ||
+      !["review", "approve", "approve-runner", "approve-user"].includes(String(form.action))
+    )
       return c.html(
         page(
           html`<p>
@@ -131,7 +136,14 @@ export function mountDevicePage(app: Hono, auth: Auth, options: AuthOptions) {
     const verification = await auth.handler(
       new Request(verifyUrl, { headers: { cookie: headers.get("cookie") ?? "" } }),
     );
-    if (!verification.ok)
+    const grant = z
+      .object({
+        client_id: z.enum([deviceClientId, userDeviceClientId]),
+        status: z.literal("pending"),
+        runner_name: z.string().optional(),
+      })
+      .safeParse(await verification.json().catch(() => null));
+    if (!verification.ok || !grant.success)
       return c.html(
         page(
           html`<p>
@@ -141,6 +153,36 @@ export function mountDevicePage(app: Hono, auth: Auth, options: AuthOptions) {
         ),
         400,
       );
+    const userSession = grant.data.client_id === userDeviceClientId;
+    if (form.action === "review")
+      return c.html(
+        page(
+          html`<p>
+              ${
+                userSession
+                  ? "Authorize a CLI user session with access to your Kipivo workspaces."
+                  : `Register runner ${grant.data.runner_name ?? ""} to execute workspace runs.`
+              }
+            </p>
+            <form action="/device" method="post">
+              <input type="hidden" name="csrf" value="${String(form.csrf)}" />
+              <input type="hidden" name="user_code" value="${code.data}" />
+              <button
+                type="submit"
+                name="action"
+                value="${userSession ? "approve-user" : "approve-runner"}"
+              >
+                ${userSession ? "Authorize CLI session" : "Approve runner"}
+              </button>
+            </form>`,
+        ),
+      );
+    if (
+      userSession
+        ? form.action !== "approve-user"
+        : !["approve", "approve-runner"].includes(String(form.action))
+    )
+      return c.text("The request purpose changed. Review the code again.", 400);
     headers.set("content-type", "application/json");
     headers.delete("content-length");
     const result = await auth.handler(
@@ -151,7 +193,14 @@ export function mountDevicePage(app: Hono, auth: Auth, options: AuthOptions) {
       }),
     );
     return result.ok
-      ? c.html(page(html`<p>Runner approved. Return to your terminal to finish connecting.</p>`))
+      ? c.html(
+          page(
+            html`<p>
+              ${userSession ? "CLI session authorized." : "Runner approved."} Return to your
+              terminal to finish connecting.
+            </p>`,
+          ),
+        )
       : c.html(
           page(
             html`<p>

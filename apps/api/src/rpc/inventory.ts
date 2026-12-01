@@ -1,12 +1,13 @@
 import { id, projectSlug } from "@kipivo/protocol";
 import { ORPCError } from "@orpc/server";
-import { and, asc, eq, isNull } from "drizzle-orm";
+import { and, asc, eq, inArray, isNull, or } from "drizzle-orm";
 import { ownedProject, ownedRunner, requireWorkspaceAccess } from "../access";
 import { pathRuleRoutes } from "../bots/path-rules";
 import type { BotServices } from "../bots/bots";
 import type { Tx } from "../db";
-import { bindings, bots, projects, runners, runnerTokens } from "../db/schema";
+import { bindings, bots, projects, runners, runnerTokens, runs, tasks } from "../db/schema";
 import { findOrCreateProjectByRepo } from "../projects";
+import { lockRunner } from "../runners/runner-messages";
 import { audit } from "../observability";
 import { authenticateRunner, registerRunner } from "../runners/runner-tokens";
 import type { createPromptLinks } from "../prompt-links";
@@ -53,6 +54,9 @@ export function inventoryRoutes(
           if (matches.length !== 1 || !matches[0]) throw new ORPCError("NOT_FOUND");
           return { projectId: matches[0].id, workspaceId: input.workspace, text: input.text };
         },
+      ),
+      get: protectedApi.projects.get.handler(({ context, input }) =>
+        ownedProject(db, context.userId, input.projectId),
       ),
       list: protectedApi.projects.list.handler(async ({ context, input }) => {
         await requireWorkspaceAccess(db, context.userId, input.workspaceId);
@@ -163,6 +167,50 @@ export function inventoryRoutes(
           .from(bindings)
           .where(eq(bindings.projectId, input.projectId))
           .orderBy(asc(bindings.runnerId));
+      }),
+      unlink: impl.binding.unlink.handler(async ({ context, input }) => {
+        const runner = await authenticateRunner(db, context.headers);
+        if (runner.kind !== "local") throw new ORPCError("FORBIDDEN");
+        const removed = await db.transaction(async (tx) => {
+          await lockRunner(tx, runner.id);
+          await authenticateRunner(tx, context.headers);
+          const [active] = await tx
+            .select({ id: runs.id })
+            .from(runs)
+            .innerJoin(tasks, eq(tasks.id, runs.taskId))
+            .where(
+              and(
+                eq(tasks.projectId, input.projectId),
+                eq(runs.runnerId, runner.id),
+                or(
+                  inArray(runs.status, [
+                    "dispatching",
+                    "running",
+                    "cancelling",
+                    "awaiting_review",
+                    "merging",
+                  ]),
+                  eq(runs.checkpointRestoreStatus, "pending"),
+                ),
+              ),
+            )
+            .limit(1);
+          if (active) throw new ORPCError("CONFLICT");
+          const rows = await tx
+            .delete(bindings)
+            .where(and(eq(bindings.runnerId, runner.id), eq(bindings.projectId, input.projectId)))
+            .returning({ projectId: bindings.projectId });
+          return rows.length > 0;
+        });
+        if (removed) {
+          audit("runner_binding_removed", {
+            runner_id: runner.id,
+            workspace_id: runner.workspaceId,
+            project_id: input.projectId,
+          });
+          await realtime.changed(runner.workspaceId);
+        }
+        return {};
       }),
       link: impl.binding.link.handler(async ({ context, input }) => {
         const runner = await authenticateRunner(db, context.headers);

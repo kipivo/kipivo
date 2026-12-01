@@ -29,12 +29,15 @@ async fn stream(home: &Home, lines: usize, follow: bool) -> io::Result<()> {
         )?;
         return Ok(());
     };
-    let redactor = home
+    let mut redactor = home
         .credentials()
         .ok()
         .flatten()
         .map(|credentials| Redactor::new(credentials.runner_token))
         .unwrap_or_default();
+    if let Ok(Some(session)) = home.user_session() {
+        redactor = redactor.with_token(session.access_token);
+    }
     let batch = cursor.read(!follow)?;
     let start = batch.iter().filter(|&&byte| byte == b'\n').count()
         + usize::from(!batch.is_empty() && !batch.ends_with(b"\n"));

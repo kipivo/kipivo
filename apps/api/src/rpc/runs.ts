@@ -1,13 +1,20 @@
+import { ORPCError } from "@orpc/server";
 import { isTerminal, parseChecks, type runEvent } from "@kipivo/protocol";
 import { and, asc, desc, eq, gt, inArray, lte, sql } from "drizzle-orm";
 import type { z } from "zod";
-import { ownedProject, ownedRun, ownedTask, workspaceIdsWithAccess } from "../access";
+import {
+  ownedProject,
+  ownedRun,
+  ownedTask,
+  requireWorkspaceAccess,
+  workspaceIdsWithAccess,
+} from "../access";
 import type { BotServices } from "../bots/bots";
 import { artifacts, events, projects, runs, runReviewComments, tasks } from "../db/schema";
 import type { NotifyRoutineReport } from "../routines/routine-report";
-import { actOnRun, createRun, runDto } from "../runs";
+import { actOnRun, createRun, insertRun, runDto } from "../runs";
 import { requestCheckpointRestore } from "../runners/checkpoint-restores";
-import { submitRunInput } from "../runners/run-inputs";
+import { requireRunFlow, submitRunInput } from "../runners/run-inputs";
 import { validateAttachments } from "../storage/attachments";
 import type { ProtectedApi } from "./implementers";
 
@@ -112,8 +119,53 @@ export function runRoutes(
         return rows.map(runDto);
       }),
       get: protectedApi.runs.get.handler(async ({ context, input }) => {
-        const { run, task } = await ownedRun(db, context.userId, input.runId);
-        return { ...runDto(run), projectId: task.projectId, fileIds: task.fileIds };
+        const { run, task, project } = await ownedRun(db, context.userId, input.runId);
+        return {
+          ...runDto(run),
+          projectId: task.projectId,
+          workspaceId: project.workspaceId,
+          fileIds: task.fileIds,
+        };
+      }),
+      listWorkspace: protectedApi.runs.listWorkspace.handler(async ({ context, input }) => {
+        await requireWorkspaceAccess(db, context.userId, input.workspaceId);
+        const rows = await db
+          .select({ run: runs, projectId: tasks.projectId })
+          .from(runs)
+          .innerJoin(tasks, eq(tasks.id, runs.taskId))
+          .innerJoin(projects, eq(projects.id, tasks.projectId))
+          .where(
+            and(
+              eq(projects.workspaceId, input.workspaceId),
+              input.projectId ? eq(projects.id, input.projectId) : undefined,
+              input.status ? eq(runs.status, input.status) : undefined,
+            ),
+          )
+          .orderBy(desc(runs.createdAt), desc(runs.id))
+          .limit(input.limit);
+        return rows.map(({ run, projectId }) => ({ ...runDto(run), projectId }));
+      }),
+      dispatch: protectedApi.runs.dispatch.handler(async ({ context, input }) => {
+        const { workspaceId, projectId, title, prompt, requiredLabels, ...options } = input;
+        const run = await db.transaction(async (tx) => {
+          const project = await ownedProject(tx, context.userId, projectId);
+          if (project.workspaceId !== workspaceId) throw new ORPCError("NOT_FOUND");
+          await requireWorkspaceAccess(tx, context.userId, workspaceId, "member", true);
+          await requireRunFlow(tx, { projectId, ...options });
+          const [task] = await tx
+            .insert(tasks)
+            .values({ projectId, title, prompt, requiredLabels })
+            .returning({ id: tasks.id });
+          if (!task) throw new Error("Task creation did not return a row");
+          return insertRun(tx, {
+            ...options,
+            taskId: task.id,
+            model: options.model ?? project.defaultModel,
+          });
+        });
+        await realtime.changed(workspaceId, run.id);
+        await gateway.wakeRun(projectId, run);
+        return { ...runDto(run), projectId };
       }),
       create: protectedApi.runs.create.handler(async ({ context, input }) => {
         const { run, workspaceId, projectId } = await createRun(db, context.userId, input);

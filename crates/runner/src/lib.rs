@@ -30,7 +30,9 @@ pub mod wire;
 
 pub use api_url::api_url;
 #[cfg(unix)]
-pub use binding::link_repository;
+pub use binding::{
+    UnlinkFailure, UnlinkReport, UnlinkTarget, link_repository, unlink_repositories,
+};
 #[cfg(unix)]
 pub use daemon::{run_daemon, run_daemon_with_labels};
 #[cfg(unix)]
@@ -38,14 +40,17 @@ pub use executor::{ExecutorProbe, probe_executors};
 #[cfg(unix)]
 pub use git::{
     Repository, RepositoryCandidate, RepositoryHealth, inspect_binding, inspect_repository,
-    local_run_worktree, scan_local_repositories,
+    list_worktrees, local_run_worktree, prune_worktrees, repository_root, scan_local_repositories,
+    scan_repositories_to_depth,
 };
+#[cfg(unix)]
+pub use job::validate_checks;
 #[cfg(unix)]
 pub use logging::{LOG_GENERATIONS, MAX_LOG_BYTES, Redactor, open_daemon_log};
 #[cfg(unix)]
 pub use probe::git_version;
 #[cfg(unix)]
-pub use state::{Binding, Credentials, Home};
+pub use state::{Binding, Credentials, Home, StoppedDaemon, UserSession};
 
 pub const fn version() -> &'static str {
     env!("CARGO_PKG_VERSION")

@@ -29,6 +29,7 @@ import { registerRunner } from "../runners/runner-tokens";
 
 export const authPath = "/api/auth";
 export const deviceClientId = "kipivo-cli";
+export const userDeviceClientId = "kipivo-cli-user";
 const mobileOrigin = "kipivo-mobile://";
 const grantType = "urn:ietf:params:oauth:grant-type:device_code";
 
@@ -68,27 +69,34 @@ export function createAuth(
       turnstileSiteKey: options.turnstile?.siteKey,
     });
   });
-  const requestSchemaFields = { runner_name: label };
-  const grant: DeviceAuthorizationGrant = {
+  const requestSchemaFields = { runner_name: label.optional() };
+  const grant: DeviceAuthorizationGrant<typeof requestSchemaFields> = {
     requestSchemaFields,
     deviceCodeSchemaFields: { runnerName: { type: "string", required: true } },
     authorizeRequest: ({ request }) => {
-      if (request.user_id) throw new APIError("BAD_REQUEST", { error: "invalid_request" });
+      if (request.user_id || request.scope)
+        throw new APIError("BAD_REQUEST", { error: "invalid_request" });
+      if (request.client_id === userDeviceClientId && request.runner_name === undefined)
+        return { clientId: userDeviceClientId, deviceCodeFields: { runnerName: "" } };
+      if (request.client_id !== deviceClientId || !request.runner_name)
+        throw new APIError("BAD_REQUEST", { error: "invalid_request" });
       return {
         clientId: deviceClientId,
-        deviceCodeFields: { runnerName: label.parse(request.runner_name) },
+        deviceCodeFields: { runnerName: request.runner_name },
       };
     },
-    assertSessionRedemption: () => {
-      throw new APIError("BAD_REQUEST", { error: "invalid_grant" });
+    assertSessionRedemption: ({ deviceCode }) => {
+      if (deviceCode.clientId !== userDeviceClientId)
+        throw new APIError("BAD_REQUEST", { error: "invalid_grant" });
     },
-    getVerificationContext: (code) => ({ runner_name: code.runnerName }),
+    getVerificationContext: (code) =>
+      code.clientId === deviceClientId ? { runner_name: code.runnerName } : undefined,
   };
   const device = deviceAuthorization({
     grant,
     expiresIn: "10m",
     verificationUri: "/device",
-    validateClient: (clientId) => clientId === deviceClientId,
+    validateClient: (clientId) => clientId === deviceClientId || clientId === userDeviceClientId,
   });
   const deviceRunnerToken = createAuthEndpoint(
     "/device/runner-token",
@@ -251,6 +259,17 @@ export function createAuth(
         id: "kipivo",
         hooks: {
           after: [
+            {
+              matcher: ({ path }) => path === "/device/token",
+              handler: createAuthMiddleware(async (ctx) => {
+                const established = ctx.context.newSession;
+                if (established)
+                  audit("cli_session_created", {
+                    user_id: established.user.id,
+                    session_id: established.session.id,
+                  });
+              }),
+            },
             {
               matcher: ({ path }) => path === "/two-factor/verify-totp",
               handler: createAuthMiddleware(async (ctx) => {

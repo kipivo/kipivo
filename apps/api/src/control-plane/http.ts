@@ -2,12 +2,12 @@ import { clientDiagnostic } from "../telemetry/transport";
 import { mountOps } from "../ops/routes";
 import { usageCsv } from "../usage/summary";
 import { usagePeriod, id } from "@kipivo/protocol";
-import { isFrozen, rejectFrozenCredential } from "../auth/frozen";
+import { rejectFrozenCredential } from "../auth/frozen";
 import { mountWorkspaceExports } from "../productivity/workspace-export";
 import { maxFileBytes, maxVoiceBytes } from "@kipivo/protocol";
 import { mountTranscription } from "../agent/transcription";
 import { ORPCError } from "@orpc/server";
-import { sql } from "drizzle-orm";
+import { and, eq, isNull, sql } from "drizzle-orm";
 import type { Hono } from "hono";
 import { bodyLimit } from "hono/body-limit";
 import { cors } from "hono/cors";
@@ -15,14 +15,25 @@ import { routePath } from "hono/route";
 import { authPath, handleAuthRequest } from "../auth/auth";
 import { mountNativeAuth } from "../auth/desktop-auth";
 import { mountDevicePage } from "../auth/device-page";
+import { sessionStillActive } from "../auth/sessions";
 import { mountMcp } from "../mcp-server/routes";
 import { dependenciesReady } from "../health";
-import { log, logScope, logRoute, observeRequest, safeError, writeLog } from "../observability";
+import {
+  audit,
+  log,
+  logScope,
+  logRoute,
+  observeRequest,
+  safeError,
+  writeLog,
+} from "../observability";
 import type { Realtime } from "../realtime";
 import { authenticateSession, authenticateUser } from "../rpc";
 import type { RunnerGateway } from "../runners/runner-gateway";
 import { createApprovalPush } from "../push";
 import { mountTerminalHooks } from "../runners/terminal-hooks";
+import { lockRunner } from "../runners/runner-messages";
+import { runnerTokens } from "../db/schema";
 import { authenticateRunner } from "../runners/runner-tokens";
 import { authorizedTopics, authorizeTopic, sseStream } from "../sse";
 import { mountFiles } from "../storage/routes";
@@ -206,11 +217,27 @@ export function mountRoutes(
     });
     mountFiles(app, db, auth, options.storage);
   }
+  app.post("/api/runner/logout", async (c) => {
+    const runner = await authenticateRunner(db, c.req.raw.headers);
+    if (runner.kind !== "local") throw new ORPCError("FORBIDDEN");
+    await db.transaction(async (tx) => {
+      await lockRunner(tx, runner.id);
+      await authenticateRunner(tx, c.req.raw.headers);
+      await tx
+        .update(runnerTokens)
+        .set({ revokedAt: new Date() })
+        .where(and(eq(runnerTokens.runnerId, runner.id), isNull(runnerTokens.revokedAt)));
+    });
+    audit("runner_revoked", { runner_id: runner.id, workspace_id: runner.workspaceId });
+    await gateway.revoke(runner.id);
+    await realtime.changed(runner.workspaceId);
+    return c.body(null, 204, { "Cache-Control": "no-store" });
+  });
   app.all("/rpc/*", async (c) => {
     const operation = c.req.path.slice(5).replace(/^\/+|\/+$/g, "");
     const isWrite = !["GET", "HEAD", "OPTIONS"].includes(c.req.method) && !rpcReads.has(operation);
     const session =
-      isWrite && operation !== "binding/link"
+      isWrite && operation !== "binding/link" && operation !== "binding/unlink"
         ? await authenticateSession(auth, c.req.raw.headers)
         : undefined;
     if (session) {
@@ -240,13 +267,17 @@ export function mountRoutes(
     return new Response(result.response.body, { status: result.response.status, headers });
   });
   app.get("/sse", async (c) => {
-    const userId = await authenticateUser(auth, c.req.raw.headers);
-    const topics = await authorizedTopics(db, userId, new URL(c.req.url));
+    const { user, session } = await authenticateSession(auth, c.req.raw.headers);
+    const topics = await authorizedTopics(db, user.id, new URL(c.req.url));
     return sseStream(
       realtime,
       topics,
       c.req.raw.signal,
-      async (topic) => !(await isFrozen(db, userId)) && (await authorizeTopic(db, userId, topic)),
+      async (topic) => {
+        if (!(await sessionStillActive(db, user.id, session.id)))
+          throw new ORPCError("UNAUTHORIZED");
+        await authorizeTopic(db, user.id, topic);
+      },
       metrics.openSse(),
     );
   });

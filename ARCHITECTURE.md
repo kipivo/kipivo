@@ -56,7 +56,7 @@ MCP 服务器凭证经加密后保存到 API 数据库，并绑定账号和服�
 | `workspace_invitations`   | 按目标邮箱及角色发出七天有效的单次邀请。只保存令牌摘要。                                                                                                                                               |
 | `runners`                 | 执行节点，包含 workspace、`kind`（`local` / `sandbox`）、可用 executor、并发上限和 `last_seen_at`。                                                                                                    |
 | `projects`                | Workspace 下的仓库信息，包含 `repo_url` 和 `default_branch`。                                                                                                                                          |
-| `runner_project_bindings` | 唯一键 `(runner_id, project_id)` 决定节点能为哪些项目执行。仅 runner 可用 `runner_token` 通过 `binding.link` 写入，用户侧只读。库里的 `local_path` 仅用于展示。                                        |
+| `runner_project_bindings` | 唯一键 `(runner_id, project_id)` 决定节点能为哪些项目执行。仅 runner 可用 `runner_token` 通过 `binding.link` 和 `binding.unlink` 管理自己的绑定，用户侧只读。库里的 `local_path` 仅用于展示。          |
 | `tasks`                   | 项目下的任务标题、prompt 和 `open` / `closed` 状态，进度由最新 run 派生。                                                                                                                              |
 | `runs`                    | 一次执行，记录 task、runner、executor、模型、分支、`base_sha`、`head_sha`、状态、摘要、错误码及时间戳。打回链通过 `parent_run_id` 与 `feedback` 记录。`model` 是由 executor 适配器解释的不透明字符串。 |
 | `events`                  | 不可变追加事件流，`(run_id, seq)` 为联合主键，重传通过 `ON CONFLICT DO NOTHING` 幂等入库。                                                                                                             |
@@ -148,6 +148,11 @@ Better Auth 管理用户、会话、OAuth 绑定与短期校验数据，包括 D
 - 已启用 2FA 的账号关闭 2FA 或执行 `account.delete` 时，须验证当前密码和 TOTP 或一次性恢复码，或者完成新的 Passkey UV 验证。Passkey 重验证凭证绑定当前账号、会话与具体操作，短时有效且只可消费一次。恢复码加密存储并一次性消费。
 - Desktop 和 Mobile 各自生成 `code_verifier`、`code_challenge` 和 `state`，在系统浏览器打开同源的 `/desktop-sign-in` 或 `/mobile-sign-in`。用户登录后确认授权。API 在 Better Auth 现有 `verification` 表存储绑定客户端类型与 challenge 的 code 哈希，有效期 60 秒。回跳地址分别为 `kipivo://auth/callback` 和 `kipivo-mobile://auth/callback`，仅传一次性 `code` 与 `state`。客户端校验 `state` 后将 code 与 verifier 提交到各自的 `/api/desktop/exchange` 或 `/api/mobile/exchange`。API 原子兑换一次性 code，Desktop 将返回的 Bearer session 存入系统钥匙串，Mobile 存入按控制面 origin 隔离的 `expo-secure-store`。
 - CLI 使用 `kipivo login` 发起 Device Flow。用户在浏览器确认后，API 注册 runner 并签发 `runner_token`，供守护进程及 `kipivo link` 使用。Desktop 也可通过 `runners.register` 给自己托管的守护进程签发凭证。
+- `kipivo auth login` 使用独立的 Device Flow 客户端。已登录的浏览器确认请求用途后，`/api/auth/device/token` 签发正常的 Better Auth 用户会话。用户凭证只存于权限为 `0600` 的 `user-session.json`，从账号安全会话列表或 `kipivo auth logout` 撤销。Runner 凭证继续使用 `credentials`。两类设备授权码限定各自的兑换端点，两类凭证分别用于用户 RPC/SSE 和 Runner 专有端点。日志与诊断不记录明文凭证，执行器环境白名单排除用户会话凭证。
+- 终端复用 `workspaces`、`tasks`、`runs`、`listEvents`、`approvals`、`bots` 和 `messages` 的用户 RPC。终端沿用工作空间权限、审核 SHA、截断确认和结构化审批规则。运行跟踪通过 SSE 失效通知与 RPC 游标读取事件，连接异常时定期查询。CLI 工作空间选择由参数、环境变量、当前仓库绑定和本地默认设置依序解析。
+- Runner 令牌可通过 `POST /api/runner/logout` 自行吊销。`binding.unlink` 仅删除当前 Runner 的项目绑定，并在有未完成的派发或执行时拒绝删除。CLI 修改时使用本机锁保护凭证、绑定和 worktree，支持明确的离线解绑。Runner 仍从本机绑定解析目录并核对 remote。
+- 本地 CLI 支持目录扫描和预览、自检配置生成与显式本地试跑、shell 补全，以及 launchd 和 systemd 用户服务。Worktree 清理由本机实例锁、持久化 run 状态和 Git worktree 管理保护，保留活跃执行和待审工作树。
+
 - `GET /api/workspaces/:workspaceId/export` 经用户会话校验 Workspace 所有权。`kipivo backup export` 使用独立的同源浏览器授权，由所有者逐次确认目标 Workspace。短时授权以随机秘密的摘要绑定请求，原子消费一次，作用域仅为当前 Workspace 的流式导出。Runner 凭证继续仅供现有 Runner 端点使用。CLI 在 Unix 上以 `0600` 创建归档文件。
 - Workspace 归档与 Bot 模板按字段白名单构建。系统凭证、加密密文、OAuth token、Runner token、Webhook secret 均排除。归档保留对话 Markdown、Memory、Skills、Bot 配置和提示词的自由文本，并统一清理可识别的 Bearer、API key、token 与 PEM 私钥格式。归档提示用户妥善保管可能曾手动写入自由文本的个人秘密。
 
@@ -209,7 +214,7 @@ Desktop 登录页允许配置自托管控制面 origin。保存后重启应用�
 - `local_path` 只从 runner 本机配置解析。执行前确认目录存在，且 Git remote 与 `projects.repo_url` 一致。校验失败返回 `binding_invalid`。
 - Unix Desktop 从「项目」页打开系统目录选择器。原生宿主核对当前账号、工作区与本机 Runner，再与 CLI 共用仓库校验、`binding.link` 和本机配置写入流程。WebView 只发起选择并接收结果，Runner 凭证始终由原生代码读取。
 - Desktop 经 `HostProvider` 注入打开本机 Worktree 的能力。原生端只接收项目、Run 和分支标识，按已绑定的本机配置、验证后的 Git remote 和 Git worktree 清单解析位置。仅打开匹配的目录，使用本机选择的编辑器或默认文件管理器。
-- Hook 配置只调用本机 `kipivo`，凭证由 CLI 自行读取权限为 `0600` 的文件。上报从固定字段构造，禁止转发终端输出、工具结果、环境变量、绝对路径或明文凭证。没有可信交互会话标志时直接旁路。Desktop 聚焦终端仅使用本机登记的应用和 TTY，通过 macOS Automation 选中对应会话。仓库批量绑定仅扫描用户选择目录下两层且复用逐仓库校验。
+- Hook 配置只调用本机 `kipivo`，凭证由 CLI 自行读取权限为 `0600` 的文件。上报从固定字段构造，禁止转发终端输出、工具结果、环境变量、绝对路径或明文凭证。没有可信交互会话标志时直接旁路。Desktop 聚焦终端仅使用本机登记的应用和 TTY，通过 macOS Automation 选中对应会话。仓库批量绑定默认扫描用户选择目录下两层，CLI 可指定深度并复用逐仓库校验。
 - 每个 run 在 `~/.kipivo/worktrees/<project_id>/<run_id>` 执行。检查以及 `[preview]` 的前后命令和图像匹配规则均来自仓库在 `base_sha` 上的 `.kipivo.toml`。前图在基准提交的独立工作树生成，后图在 Run 工作树生成。预览只上传工作树内的普通图像文件，执行及上传均受超时和限额保护。为 run 和单项检查设置超时，超时终止整个进程组，输出按上限截断。Executor 环境变量走白名单，严禁传入 `runner_token`。
 - 项目可选 squash、rebase 或 merge，缺省 squash。非 squash 只派发给支持合并策略的 Runner。Diff Artifact 对所有 run（包括打回后生成的子 run）使用 `git merge-base default_branch head_sha` 作为基准。收到 `run.merge` 后，runner 先确认 run 分支头与审核的 `head_sha` 一致。
 - 合并目标是 `local_path` 的主 checkout 上的 `default_branch`。要求 checkout 干净且当前位于该分支，否则返回 `checkout_dirty` 或 `not_on_default_branch` 并保持原状。squash 将审核快照压为一个提交，merge 保留分支历史，rebase 重放分支提交。Runner 在隔离工作树准备候选提交，再核对审核 SHA 和主 checkout 并快进默认分支。本机 Git 引用记录已准备的候选提交，支持安全重试。冲突时中止并恢复主 checkout 原状，返回 `merge_conflict`。

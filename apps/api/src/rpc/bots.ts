@@ -7,6 +7,7 @@ import {
   getApproval,
   listApprovals,
   listRunApprovals,
+  listWorkspaceApprovals,
 } from "../bots/bot-approvals";
 import {
   botActivity,
@@ -21,6 +22,7 @@ import {
   updateBot,
   type BotServices,
 } from "../bots/bots";
+import { getMessageTurn } from "../bots/messages";
 import { importSkill } from "../bots/import-skill";
 import { listMemorySuggestions, resolveMemorySuggestion } from "../bots/memory-suggestions";
 import type { IntegrationTransport } from "../integrations/network";
@@ -91,6 +93,9 @@ export function botRoutes(
         await stopBotMessage(botServices, context.userId, input);
         return {};
       }),
+      turn: protectedApi.messages.turn.handler(({ context, input }) =>
+        getMessageTurn(db, context.userId, input),
+      ),
       list: protectedApi.messages.list.handler(({ context, input }) =>
         listMessages(db, context.userId, input),
       ),
@@ -169,6 +174,9 @@ export function botRoutes(
     approvals: {
       quickDecide: protectedApi.approvals.quickDecide.handler(({ context, input }) =>
         decideApproval(botServices, context.userId, input, { shortcut: true }),
+      ),
+      listWorkspace: protectedApi.approvals.listWorkspace.handler(({ context, input }) =>
+        listWorkspaceApprovals(db, context.userId, input),
       ),
       listRun: protectedApi.approvals.listRun.handler(({ context, input }) =>
         listRunApprovals(db, context.userId, input.runId),

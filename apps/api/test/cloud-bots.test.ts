@@ -109,6 +109,10 @@ test("cloud replies stream and accept steering without blocking the next convers
     const list = () => s.client.messages.list({ botId: bot.id });
     const sent = await s.client.messages.send({ botId: bot.id, content: "First question" });
     expect(sent.runId).toBeNull();
+    const readTurn = () => s.client.messages.turn({ botId: bot.id, messageId: sent.message.id });
+    await expect(
+      other.client.messages.turn({ botId: bot.id, messageId: sent.message.id }),
+    ).rejects.toMatchObject({ code: "NOT_FOUND" });
     const partial = await waitFor(
       list,
       (messages) => messages.some((m) => m.content === "partial reply"),
@@ -129,6 +133,12 @@ test("cloud replies stream and accept steering without blocking the next convers
       "steering across replicas",
     );
     expect(steered).toEqual(["One correction"]);
+    expect(await readTurn()).toMatchObject({
+      status: "running",
+      reply: { content: "partial reply" },
+      approvalId: null,
+      runId: null,
+    });
     release.resolve();
     await waitFor(
       list,

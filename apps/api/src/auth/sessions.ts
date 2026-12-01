@@ -1,5 +1,5 @@
 import { ORPCError } from "@orpc/server";
-import { and, desc, eq, gt, inArray, ne } from "drizzle-orm";
+import { and, desc, eq, gt, inArray, isNull, ne } from "drizzle-orm";
 import type { Db } from "../db";
 import { session, user } from "../db/schema";
 import { audit } from "../observability";
@@ -46,6 +46,22 @@ export async function listSessions(db: Db, userId: string, current: string) {
     expiresAt: row.expiresAt.toISOString(),
     current: row.id === current,
   }));
+}
+
+export async function sessionStillActive(db: Db, userId: string, sessionId: string) {
+  const [active] = await db
+    .select({ id: session.id })
+    .from(session)
+    .innerJoin(user, eq(session.userId, user.id))
+    .where(
+      and(
+        eq(session.id, sessionId),
+        eq(user.id, userId),
+        isNull(user.frozenAt),
+        gt(session.expiresAt, new Date()),
+      ),
+    );
+  return !!active;
 }
 
 export async function revokeSession(db: Db, userId: string, id: string) {

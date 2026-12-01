@@ -1,13 +1,15 @@
+mod checks;
 mod outcome;
 mod preview;
 
+pub use checks::validate_checks;
+use checks::{Checks, execute_check};
 pub(crate) use outcome::Outcome;
 use outcome::RunEvidence;
 
 use anyhow::{Context, Result};
-use serde::Deserialize;
 use serde_json::json;
-use std::{collections::BTreeMap, path::PathBuf, sync::Arc, time::Duration};
+use std::{path::PathBuf, sync::Arc, time::Duration};
 use tokio::time::Instant;
 use tokio_util::sync::CancellationToken;
 
@@ -15,13 +17,11 @@ use crate::approvals::PermissionPort;
 use crate::attachments::{AttachmentClient, MAX_FILE_BYTES};
 use crate::executor::{AgentExecutor, Task};
 use crate::git::Checkout;
-use crate::process::{self, ProcessError};
+use crate::process::ProcessError;
 use crate::spool::Events;
 use crate::wire::{CheckTiming, ExecutionError, ExecutionTimings, MAX_ARTIFACT_BYTES};
 
 pub(crate) const RUN_TIMEOUT: Duration = Duration::from_secs(30 * 60);
-const CHECK_TIMEOUT: Duration = Duration::from_secs(120);
-const CHECK_OUTPUT: usize = 4 * 1024;
 
 #[derive(Default)]
 struct Progress {
@@ -32,16 +32,6 @@ struct Progress {
 
 pub(crate) fn duration_ms(start: Instant) -> u32 {
     start.elapsed().as_millis().min(i32::MAX as u128) as u32
-}
-
-#[derive(Deserialize, Default)]
-struct Checks {
-    #[serde(default)]
-    checks: BTreeMap<String, String>,
-    artifact: Option<String>,
-    #[serde(skip)]
-    isolation_program: Option<PathBuf>,
-    preview: Option<toml::Value>,
 }
 
 pub(crate) struct Job {
@@ -186,9 +176,7 @@ impl Job {
     async fn prepare(&self) -> Result<Checks> {
         // The base is a trusted default-branch commit even when a child starts at the parent's head.
         let config = self.checkout.checks_config(&self.base_sha).await?;
-        let checks: Checks =
-            toml::from_str(&config).map_err(|_| anyhow::anyhow!("invalid .kipivo.toml"))?;
-        anyhow::ensure!(checks.checks.len() <= 32, "too many checks (maximum 32)");
+        let checks = Checks::parse(&config)?;
         self.checkout
             .add(&self.base_sha, self.parent.as_deref())
             .await?;
@@ -210,33 +198,17 @@ impl Job {
         let mut timings = Vec::new();
         for (name, script) in checks.checks {
             events.emit("check.started", json!({"name": name}))?;
-            let (command, _sandbox_home) = if let Some(program) = &checks.isolation_program {
-                let (command, home) = crate::executor::codex_isolation::check_command(
-                    program,
-                    &checkout.worktree,
-                    "/bin/sh",
-                    &["-c", &script],
-                )?;
-                (command, Some(home))
-            } else {
-                let mut command = process::command("/bin/sh", &checkout.worktree);
-                command.args(["-c", &script]);
-                (command, None)
-            };
             let started = Instant::now();
-            let result = match process::run(command, None, CHECK_OUTPUT, CHECK_TIMEOUT, cancel)
-                .await
-            {
-                Ok(output) => {
-                    let (stdout, stdout_truncated) = bounded(output.stdout, CHECK_OUTPUT);
-                    let (stderr, stderr_truncated) = bounded(output.stderr, CHECK_OUTPUT);
-                    json!({"name": name, "status": if output.status.success() { "passed" } else { "failed" }, "exitCode": output.status.code(), "stdout": stdout, "stderr": stderr, "truncated": output.truncated || stdout_truncated || stderr_truncated})
-                }
-                Err(ProcessError::Timeout) => json!({"name": name, "status": "timeout"}),
-                Err(ProcessError::Cancelled) => return Ok(Outcome::Cancelled),
-                Err(ProcessError::Io(error)) => {
-                    json!({"name": name, "status": "failed", "message": error.to_string()})
-                }
+            let Some(result) = execute_check(
+                &checkout.worktree,
+                &name,
+                &script,
+                checks.isolation_program.as_deref(),
+                cancel,
+            )
+            .await?
+            else {
+                return Ok(Outcome::Cancelled);
             };
             events.emit(
                 "check.completed",

@@ -87,7 +87,24 @@ pub(super) async fn run(home: &Home, json_output: bool) -> Result<()> {
 }
 
 async fn inspect(home: &Home) -> Report {
-    let (credentials, origin, redactor) = credentials(home);
+    let (credentials, mut origin, mut redactor) = credentials(home);
+    let user_session = match home.user_session() {
+        Ok(Some(session)) => {
+            origin = origin.or_else(|| kipivo_runner::api_url(&session.api_url).ok());
+            redactor = redactor.with_token(session.access_token);
+            check(
+                "user_session",
+                Status::Pass,
+                "Private CLI user session stored",
+            )
+        }
+        Ok(None) => check("user_session", Status::Warn, "No CLI user session stored"),
+        Err(_) => check(
+            "user_session",
+            Status::Fail,
+            "CLI user session is invalid or unreadable",
+        ),
+    };
     let daemon = match home.daemon_running() {
         Ok(true) => check("daemon", Status::Pass, "Daemon is running"),
         Ok(false) => check(
@@ -103,7 +120,17 @@ async fn inspect(home: &Home) -> Report {
         repositories(home, &redactor),
         executors(&redactor),
     );
-    let mut checks = vec![git, credentials, daemon, control_plane];
+    let credentials = Check {
+        summary: redactor.text(&credentials.summary).into_owned(),
+        details: credentials.details.map(|mut details| {
+            if let Some(url) = details["api_url"].as_str() {
+                details["api_url"] = json!(redactor.text(url));
+            }
+            details
+        }),
+        ..credentials
+    };
+    let mut checks = vec![git, credentials, user_session, daemon, control_plane];
     checks.extend(repositories);
     checks.extend(executors);
     Report {

@@ -2,8 +2,10 @@ mod checkpoints;
 mod merge;
 mod open_worktree;
 mod scan;
+mod worktrees;
 pub use open_worktree::local_run_worktree;
-pub use scan::{RepositoryCandidate, scan_local_repositories};
+pub use scan::{RepositoryCandidate, scan_local_repositories, scan_repositories_to_depth};
+pub use worktrees::{list_worktrees, prune_worktrees};
 #[cfg(test)]
 mod tests;
 
@@ -19,7 +21,7 @@ use crate::wire::valid_sha;
 pub(crate) use checkpoints::restore_checkpoint;
 
 const GIT_TIMEOUT: Duration = Duration::from_secs(20);
-const GIT_OUTPUT_LIMIT: usize = 64 * 1024;
+pub(crate) const GIT_OUTPUT_LIMIT: usize = 64 * 1024;
 
 pub struct Repository {
     pub path: PathBuf,
@@ -89,12 +91,14 @@ pub(crate) async fn remove_detached_worktree(repo: &Path, path: &Path) -> Result
     Ok(())
 }
 
-async fn root(path: &Path) -> Result<PathBuf> {
+use repository_root as root;
+
+pub async fn repository_root(path: &Path) -> Result<PathBuf> {
     Ok(PathBuf::from(git(path, &["rev-parse", "--show-toplevel"]).await?).canonicalize()?)
 }
 
 pub async fn inspect_repository(path: &Path) -> Result<Repository> {
-    let path = root(path).await?;
+    let path = repository_root(path).await?;
     let repo_url = git(&path, &["remote", "get-url", "origin"]).await?;
     let default_branch = match git(&path, &["symbolic-ref", "refs/remotes/origin/HEAD"]).await {
         Ok(reference) => reference
@@ -128,7 +132,7 @@ pub async fn inspect_binding(binding: &Binding) -> RepositoryHealth {
     if !repo.is_dir() {
         return PathUnavailable;
     }
-    if !root(&repo).await.is_ok_and(|root| root == repo) {
+    if !repository_root(&repo).await.is_ok_and(|root| root == repo) {
         return InvalidRepository;
     }
     match git(&repo, &["remote", "get-url", "origin"]).await {
@@ -167,7 +171,7 @@ impl Checkout {
     ) -> Result<Self> {
         let repo = binding.local_path.canonicalize()?;
         ensure!(
-            root(&repo).await? == repo,
+            repository_root(&repo).await? == repo,
             "binding must point to a repository root"
         );
         ensure!(

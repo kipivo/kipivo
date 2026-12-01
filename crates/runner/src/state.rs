@@ -1,3 +1,6 @@
+mod user_session;
+pub use user_session::UserSession;
+
 use anyhow::{Context, Result, ensure};
 use rustix::fs::OFlags;
 use serde::{Deserialize, Serialize};
@@ -11,6 +14,16 @@ use crate::{api_url, wire::valid_id};
 
 #[derive(Clone)]
 pub struct Home(pub(crate) PathBuf);
+
+/// Holds the daemon lock across an operation that requires the daemon to be stopped.
+pub struct StoppedDaemon(File);
+
+impl Drop for StoppedDaemon {
+    fn drop(&mut self) {
+        // Release the lock immediately even if a concurrent fork still holds the descriptor.
+        let _ = self.0.unlock();
+    }
+}
 
 #[derive(Deserialize, Serialize)]
 pub struct Credentials {
@@ -38,6 +51,8 @@ struct Config {
     labels: Vec<String>,
     #[serde(default)]
     projects: BTreeMap<String, Binding>,
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    project_workspaces: BTreeMap<String, String>,
 }
 
 impl Home {
@@ -57,6 +72,10 @@ impl Home {
         Ok(Self(root.canonicalize()?))
     }
 
+    pub fn path(&self) -> &Path {
+        &self.0
+    }
+
     pub fn credentials(&self) -> Result<Option<Credentials>> {
         Ok(self
             .credentials_and_runner()?
@@ -73,20 +92,9 @@ impl Home {
     }
 
     pub fn credentials_and_runner(&self) -> Result<Option<(Credentials, Option<String>)>> {
-        let file = match OpenOptions::new()
-            .read(true)
-            .custom_flags((OFlags::NOFOLLOW | OFlags::NONBLOCK).bits() as i32)
-            .open(self.0.join("credentials"))
-        {
-            Ok(file) => file,
-            Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(None),
-            Err(error) => return Err(error.into()),
+        let Some(file) = private_file(&self.0.join("credentials"))? else {
+            return Ok(None);
         };
-        let metadata = file.metadata()?;
-        ensure!(
-            metadata.is_file() && metadata.permissions().mode() & 0o7777 == 0o600,
-            "credentials must be a regular file with permissions 0600"
-        );
         let stored: StoredCredentials = serde_json::from_reader(file)
             .map_err(|_| anyhow::anyhow!("invalid credentials file"))?;
         let runner_id = stored
@@ -96,6 +104,16 @@ impl Home {
             .filter(|id| valid_id(id))
             .map(str::to_owned);
         Ok(Some((stored.credentials, runner_id)))
+    }
+
+    pub fn remove_credentials(&self) -> Result<()> {
+        remove_file(&self.0.join("credentials"))
+    }
+
+    pub fn stopped_daemon(&self) -> Result<StoppedDaemon> {
+        self.daemon_lock()?
+            .map(StoppedDaemon)
+            .context("stop the running daemon before continuing")
     }
 
     pub fn save_credentials(&self, credentials: &Credentials) -> Result<()> {
@@ -157,26 +175,41 @@ impl Home {
         Ok(self.config()?.labels)
     }
 
-    pub fn bind(&self, project: String, binding: Binding) -> Result<()> {
-        ensure!(valid_id(&project), "invalid project ID");
-        let lock = self.lock_file("config.lock")?;
-        lock.lock()?;
-        let mut config = self.config()?;
-        config.projects.insert(project, binding);
-        atomic_write(
-            &self.0.join("config.toml"),
-            toml::to_string(&config)?.as_bytes(),
-        )
+    pub fn project_workspace(&self, project: &str) -> Result<Option<String>> {
+        Ok(self.config()?.project_workspaces.remove(project))
     }
 
-    fn lock_file(&self, name: &str) -> Result<File> {
-        Ok(OpenOptions::new()
+    pub fn bind(&self, project: String, binding: Binding) -> Result<()> {
+        self.bindings_edit()?.bind(project, binding, None)
+    }
+
+    pub(crate) fn bindings_edit(&self) -> Result<BindingsEdit> {
+        let lock = self.lock_file("config.lock")?;
+        lock.lock()?;
+        Ok(BindingsEdit {
+            _lock: lock,
+            home: self.clone(),
+            config: self.config()?,
+        })
+    }
+
+    pub(crate) fn lock_file(&self, name: &str) -> Result<File> {
+        let file = OpenOptions::new()
             .read(true)
             .write(true)
             .create(true)
             .truncate(false)
             .mode(0o600)
-            .open(self.0.join(name))?)
+            .custom_flags((OFlags::NOFOLLOW | OFlags::NONBLOCK).bits() as i32)
+            .open(self.0.join(name))?;
+        ensure!(file.metadata()?.is_file(), "invalid Kipivo lock file");
+        Ok(file)
+    }
+
+    pub(crate) fn lock_worktrees(&self) -> Result<File> {
+        let lock = self.lock_file("worktrees.lock")?;
+        lock.lock()?;
+        Ok(lock)
     }
 
     pub(crate) fn daemon_lock(&self) -> Result<Option<File>> {
@@ -234,6 +267,85 @@ impl Home {
             "worktree parent must not contain symlinks"
         );
         Ok(root.join(run))
+    }
+}
+
+pub(crate) struct BindingsEdit {
+    _lock: File,
+    home: Home,
+    config: Config,
+}
+
+impl BindingsEdit {
+    pub(crate) fn projects(&self) -> &BTreeMap<String, Binding> {
+        &self.config.projects
+    }
+
+    pub(crate) fn bind(
+        &mut self,
+        project: String,
+        binding: Binding,
+        workspace: Option<String>,
+    ) -> Result<()> {
+        ensure!(valid_id(&project), "invalid project ID");
+        if let Some(workspace) = workspace {
+            ensure!(valid_id(&workspace), "invalid workspace ID");
+            self.config
+                .project_workspaces
+                .insert(project.clone(), workspace);
+        }
+        self.config.projects.insert(project, binding);
+        self.save()
+    }
+
+    pub(crate) fn unbind(&mut self, project: &str) -> Result<()> {
+        let binding = self.config.projects.remove(project);
+        let workspace = self.config.project_workspaces.remove(project);
+        if let Err(error) = self.save() {
+            if let Some(binding) = binding {
+                self.config.projects.insert(project.into(), binding);
+            }
+            if let Some(workspace) = workspace {
+                self.config
+                    .project_workspaces
+                    .insert(project.into(), workspace);
+            }
+            return Err(error);
+        }
+        Ok(())
+    }
+
+    fn save(&self) -> Result<()> {
+        atomic_write(
+            &self.home.0.join("config.toml"),
+            toml::to_string(&self.config)?.as_bytes(),
+        )
+    }
+}
+
+fn private_file(path: &Path) -> Result<Option<File>> {
+    let file = match OpenOptions::new()
+        .read(true)
+        .custom_flags((OFlags::NOFOLLOW | OFlags::NONBLOCK).bits() as i32)
+        .open(path)
+    {
+        Ok(file) => file,
+        Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(None),
+        Err(error) => return Err(error.into()),
+    };
+    let meta = file.metadata()?;
+    ensure!(
+        meta.is_file() && meta.permissions().mode() & 0o7777 == 0o600,
+        "credentials must be a regular file with permissions 0600"
+    );
+    Ok(Some(file))
+}
+
+fn remove_file(path: &Path) -> Result<()> {
+    match fs::remove_file(path) {
+        Ok(()) => Ok(()),
+        Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(()),
+        Err(error) => Err(error.into()),
     }
 }
 

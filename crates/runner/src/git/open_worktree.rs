@@ -15,6 +15,7 @@ pub async fn local_run_worktree(
         valid_id(project) && valid_id(run),
         "invalid worktree identifier"
     );
+    let _lock = home.lock_worktrees()?;
     let run_branch = run_branch(run);
     let branch = branch.unwrap_or(&run_branch);
     let restore_key = branch.strip_prefix("kipivo/restore/").filter(|key| {

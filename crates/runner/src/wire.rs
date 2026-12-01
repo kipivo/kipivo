@@ -691,7 +691,7 @@ pub fn valid_id(id: &str) -> bool {
     })
 }
 
-pub(crate) fn valid_sha(sha: &str) -> bool {
+pub fn valid_sha(sha: &str) -> bool {
     matches!(sha.len(), 40 | 64)
         && sha
             .bytes()
@@ -864,7 +864,7 @@ fn optional_isolated_executors<'de, D: serde::Deserializer<'de>>(
     }
 }
 
-pub(crate) fn valid_runner_labels(labels: &[String]) -> bool {
+pub fn valid_runner_labels(labels: &[String]) -> bool {
     labels.len() <= 32
         && labels.iter().all(|label| {
             let alphanumeric = |c: u8| c.is_ascii_lowercase() || c.is_ascii_digit();

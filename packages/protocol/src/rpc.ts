@@ -40,6 +40,7 @@ import {
   botActivity,
   botFields,
   botMessage,
+  cloudTurnStatus,
 } from "./bot";
 import {
   channelBinding,
@@ -176,6 +177,7 @@ const run = z.object({
   taskId: id,
   fileIds: fileIds.optional(),
   projectId: id.optional(),
+  workspaceId: id.optional(),
   botId: id.nullable().optional(),
   messageId: id.nullable().optional(),
   parentRunId: id.nullable(),
@@ -385,6 +387,14 @@ export const contract = {
       .output(bot),
   },
   messages: {
+    turn: rpc.input(botId.extend({ messageId: id })).output(
+      z.strictObject({
+        status: cloudTurnStatus,
+        reply: botMessage.nullable(),
+        approvalId: id.nullable(),
+        runId: id.nullable(),
+      }),
+    ),
     list: rpc
       .input(botId.extend({ before: id.optional(), anchor: id.optional() }))
       .output(z.array(botMessage)),
@@ -394,6 +404,8 @@ export const contract = {
         botId.extend({
           content: prompt,
           dispatch: z.boolean().optional(),
+          projectId: id.optional(),
+          requiredLabels: runnerLabels.optional(),
           flowMode: runFlowMode.optional(),
           profile: profileLabel.optional(),
           executor: executorName.optional(),
@@ -425,6 +437,9 @@ export const contract = {
   },
   approvals: {
     list: rpc.input(botId).output(z.array(approval)),
+    listWorkspace: rpc
+      .input(workspaceId.extend({ pending: z.boolean().optional(), before: id.optional() }))
+      .output(z.array(approval)),
     listRun: rpc.input(runId).output(z.array(approval)),
     get: rpc.input(approvalId).output(approval),
     quickDecide: rpc.input(approvalId.extend({ decision: quickApprovalAction })).output(approval),
@@ -576,6 +591,7 @@ export const contract = {
     listPathRules: rpc.input(projectId).output(z.array(projectPathRule)),
     savePathRule: rpc.input(pathRuleInput).output(projectPathRule),
     removePathRule: rpc.input(projectId.extend({ ruleId: id })).output(empty),
+    get: rpc.input(projectId).output(project),
     list: rpc.input(workspaceId).output(z.array(project)),
     create: rpc
       .input(
@@ -611,6 +627,7 @@ export const contract = {
   binding: {
     list: rpc.input(projectId).output(z.array(binding)),
     link: rpc.input(bindingLinkInput).output(binding.extend({ project })),
+    unlink: rpc.input(projectId).output(empty),
   },
   tasks: {
     list: rpc.input(projectId).output(z.array(task)),
@@ -633,6 +650,27 @@ export const contract = {
     ),
     list: rpc.input(taskId).output(z.array(run)),
     get: rpc.input(runId).output(run),
+    listWorkspace: rpc
+      .input(
+        workspaceId.extend({
+          projectId: id.optional(),
+          status: runStatus.optional(),
+          limit: z.number().int().min(1).max(100).default(30),
+        }),
+      )
+      .output(z.array(run)),
+    dispatch: rpc
+      .input(
+        workspaceId
+          .merge(projectId)
+          .merge(taskFields.omit({ fileIds: true }))
+          .extend({
+            executor: executorName,
+            model: modelName.optional(),
+            flowMode: runFlowMode.optional(),
+          }),
+      )
+      .output(run),
     create: rpc
       .input(
         taskId.extend({

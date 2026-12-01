@@ -50,6 +50,26 @@ export async function listMessages(
     .map(({ message, cloudTurnStatus }) => messageDto({ ...message, cloudTurnStatus }));
 }
 
+export async function getMessageTurn(
+  db: Db,
+  userId: string,
+  { botId, messageId }: RpcInput["messages"]["turn"],
+) {
+  await ownedBot(db, userId, botId);
+  const [turn] = await db
+    .select({
+      status: cloudTurns.status,
+      reply: messages,
+      approvalId: cloudTurns.approvalId,
+      runId: cloudTurns.runId,
+    })
+    .from(cloudTurns)
+    .leftJoin(messages, eq(messages.id, cloudTurns.replyId))
+    .where(and(eq(cloudTurns.botId, botId), eq(cloudTurns.id, messageId)));
+  if (!turn) throw new ORPCError("NOT_FOUND");
+  return { ...turn, reply: turn.reply ? messageDto(turn.reply) : null };
+}
+
 export async function addBotMessage(tx: Tx, values: typeof messages.$inferInsert) {
   const [message] = await tx.insert(messages).values(values).returning();
   if (!message) throw new Error("Bot message creation did not return a row");
@@ -118,6 +138,8 @@ type DispatchInput = {
   model?: string;
   flowMode?: RpcInput["messages"]["send"]["flowMode"];
   profile?: string;
+  projectId?: string;
+  requiredLabels?: string[];
 } & (
   | {
       source: "user" | "external" | "routine";
@@ -141,10 +163,13 @@ export async function dispatchBotMessageInTransaction(
   const routine = input.source === "routine" && input.routineId ? input : undefined;
   const alongside = routine?.mode === "alongside";
   const dispatch = input.routineId === undefined ? input.dispatch : true;
-  const projectId = dispatch === false ? null : bot.defaultProjectId;
+  if (input.projectId && dispatch === false) throw new ORPCError("BAD_REQUEST");
+  if (input.requiredLabels?.length && bot.runtimeMode !== "runner_executor")
+    throw new ORPCError("BAD_REQUEST");
+  const projectId = dispatch === false ? null : (input.projectId ?? bot.defaultProjectId);
   if (!projectId && dispatch === true && bot.runtimeMode !== "cloud_pi")
     throw new ORPCError("BAD_REQUEST");
-  if (projectId && routine) await botProject(tx, bot.workspaceId, projectId);
+  if (projectId && (routine || input.projectId)) await botProject(tx, bot.workspaceId, projectId);
   const executor = input.executor ?? bot.defaultExecutor;
   const [project] = projectId
     ? await tx
@@ -212,6 +237,7 @@ export async function dispatchBotMessageInTransaction(
       title,
       prompt: alongside ? content : await taskPrompt(tx, bot, message),
       fileIds: message.fileIds,
+      requiredLabels: input.requiredLabels,
     })
     .returning();
   if (!task) throw new Error("Bot task creation did not return a row");

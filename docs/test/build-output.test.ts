@@ -13,6 +13,7 @@ const slugs = [
   "approvals",
   "integrations",
   "self-hosting",
+  "cli",
   "architecture",
 ];
 

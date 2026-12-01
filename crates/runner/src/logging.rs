@@ -16,18 +16,29 @@ pub const LOG_GENERATIONS: usize = 5;
 const REDACTED: &str = "[redacted]";
 
 #[derive(Default)]
-pub struct Redactor(Option<String>);
+pub struct Redactor(Vec<String>);
 
 impl Redactor {
     pub fn new(runner_token: String) -> Self {
-        Self((!runner_token.is_empty()).then_some(runner_token))
+        Self::default().with_token(runner_token)
+    }
+
+    pub fn with_token(mut self, token: String) -> Self {
+        if !token.is_empty() {
+            self.0.push(token);
+        }
+        self
     }
 
     pub fn text<'a>(&self, text: &'a str) -> Cow<'a, str> {
         let lower = text.to_ascii_lowercase();
-        if self.0.as_ref().is_some_and(|token| text.contains(token))
+        if self.0.iter().any(|token| text.contains(token))
             || [
                 "kip_",
+                "kr_",
+                "access_token",
+                "user-session",
+                "set-auth-token",
                 "authorization",
                 "runner_token",
                 "runner-token",

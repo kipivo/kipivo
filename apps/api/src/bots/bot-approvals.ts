@@ -3,7 +3,7 @@ import { mergePathPolicy, mergeTarget, requireMergeApproval } from "./path-rules
 import { isDeepStrictEqual } from "node:util";
 import type { RpcInput, RunnerMessage } from "@kipivo/protocol";
 import { ORPCError } from "@orpc/server";
-import { and, count, desc, eq, inArray, lte, sql } from "drizzle-orm";
+import { and, count, desc, eq, lt, inArray, lte, sql } from "drizzle-orm";
 import { ownedBot, requireWorkspaceAccess, ownedRun, runInWorkspace } from "../access";
 import {
   lockApprovalPolicy,
@@ -261,6 +261,27 @@ export async function listApprovals(db: Db, userId: string, botId: string) {
     .from(approvals)
     .where(eq(approvals.botId, botId))
     .orderBy(desc(approvals.id));
+  return rows.map(approvalDto);
+}
+
+export async function listWorkspaceApprovals(
+  db: Db,
+  userId: string,
+  { workspaceId, pending, before }: RpcInput["approvals"]["listWorkspace"],
+) {
+  await requireWorkspaceAccess(db, userId, workspaceId);
+  const rows = await db
+    .select()
+    .from(approvals)
+    .where(
+      and(
+        eq(approvals.workspaceId, workspaceId),
+        pending ? eq(approvals.status, "pending") : undefined,
+        before ? lt(approvals.id, before) : undefined,
+      ),
+    )
+    .orderBy(desc(approvals.id))
+    .limit(100);
   return rows.map(approvalDto);
 }
 
