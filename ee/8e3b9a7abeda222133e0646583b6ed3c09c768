@@ -1,0 +1,22 @@
+.github/workflows/cli-release.yml
+  h_f0766e80fd3864 87-88,110,112-113
+.github/workflows/desktop-release.yml
+  h_f0766e80fd3864 23-24,34,37-38,65-66,109
+README.md
+  h_f0766e80fd3864 66,69
+README.zh-CN.md
+  h_f0766e80fd3864 66,69
+infra/selfhost/README.md
+  h_f0766e80fd3864 21
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.6.24",
+  "base_commit_sha": "ee8e3b9a7abeda222133e0646583b6ed3c09c768",
+  "prompts": {},
+  "humans": {
+    "h_f0766e80fd3864": {
+      "author": "Zack <heyloyep@gmail.com>"
+    }
+  }
+}
