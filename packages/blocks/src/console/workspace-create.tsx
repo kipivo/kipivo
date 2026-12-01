@@ -4,8 +4,17 @@ import { useRef, useState } from "react";
 import { consolePaths } from "../console-paths";
 import { useMessages } from "../shared";
 import { useConsole } from "./context";
+import { SidebarIcon } from "./sidebar-icon";
 
-export function CreateWorkspace({ compact, close }: { compact: boolean; close?: () => void }) {
+export function CreateWorkspace({
+  compact,
+  iconOnly = false,
+  close,
+}: {
+  compact: boolean;
+  iconOnly?: boolean;
+  close?: () => void;
+}) {
   const [open, setOpen] = useState(false);
   const input = useRef<HTMLInputElement>(null);
   const button = useRef<HTMLButtonElement>(null);
@@ -22,21 +31,27 @@ export function CreateWorkspace({ compact, close }: { compact: boolean; close?: 
     },
   });
   const label = t("team.create");
+  const iconButton = compact || iconOnly;
   return (
     <>
       <Button
         size="sm"
-        variant="ghost"
+        variant={iconOnly ? "secondary" : "ghost"}
+        className={
+          iconButton
+            ? "size-8 shrink-0 px-0 text-muted-foreground shadow-xs hover:text-ink"
+            : "w-full justify-start gap-2 px-2.5 text-muted-foreground hover:text-ink"
+        }
         ref={button}
         aria-label={label}
-        title={compact ? label : undefined}
+        title={label}
         onClick={() => {
           create.reset();
           setOpen(true);
         }}
       >
-        <span aria-hidden>+</span>
-        <span className={compact ? "sr-only" : undefined}>{label}</span>
+        <SidebarIcon name="plus" />
+        <span className={iconButton ? "sr-only" : undefined}>{label}</span>
       </Button>
       {open && (
         <Dialog

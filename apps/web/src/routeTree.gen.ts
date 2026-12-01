@@ -28,15 +28,17 @@ import { Route as OpsIndexRouteImport } from './routes/ops/index'
 import { Route as OpsPanelRouteImport } from './routes/ops/$panel'
 import { Route as WorkspacesWorkspaceIdRouteImport } from './routes/workspaces.$workspaceId'
 import { Route as authOauthConsentRouteImport } from './routes/(auth)/oauth/consent'
-import { Route as consoleConsoleIndexRouteImport } from './routes/(console)/console/index'
-import { Route as consoleConsoleDispatchRouteImport } from './routes/(console)/console/dispatch'
+import { Route as consoleConsolehubRouteRouteImport } from './routes/(console)/console/(hub)/route'
 import { Route as docsLangDocsRouteImport } from './routes/(docs)/$lang_.docs'
 import { Route as docsLangPrivacyRouteImport } from './routes/(docs)/$lang_.privacy'
 import { Route as docsLangTermsRouteImport } from './routes/(docs)/$lang_.terms'
 import { Route as WorkspacesWorkspaceIdSplatRouteImport } from './routes/workspaces.$workspaceId.$'
+import { Route as consoleConsolehubIndexRouteImport } from './routes/(console)/console/(hub)/index'
+import { Route as consoleConsolehubDispatchRouteImport } from './routes/(console)/console/(hub)/dispatch'
 import { Route as consoleConsoleWorkspacesWorkspaceIdRouteRouteImport } from './routes/(console)/console/workspaces/$workspaceId/route'
 import { Route as consoleConsoleWorkspacesWorkspaceIdIndexRouteImport } from './routes/(console)/console/workspaces/$workspaceId/index'
 import { Route as consoleConsoleWorkspacesWorkspaceIdActivityRouteImport } from './routes/(console)/console/workspaces/$workspaceId/activity'
+import { Route as consoleConsoleWorkspacesWorkspaceIdBotsRouteRouteImport } from './routes/(console)/console/workspaces/$workspaceId/bots/route'
 import { Route as consoleConsoleWorkspacesWorkspaceIdFilesRouteImport } from './routes/(console)/console/workspaces/$workspaceId/files'
 import { Route as consoleConsoleWorkspacesWorkspaceIdIntegrationsRouteImport } from './routes/(console)/console/workspaces/$workspaceId/integrations'
 import { Route as consoleConsoleWorkspacesWorkspaceIdRunnersRouteImport } from './routes/(console)/console/workspaces/$workspaceId/runners'
@@ -143,14 +145,8 @@ const authOauthConsentRoute = authOauthConsentRouteImport.update({
   path: '/oauth/consent',
   getParentRoute: () => authRouteRoute,
 } as any)
-const consoleConsoleIndexRoute = consoleConsoleIndexRouteImport.update({
-  id: '/',
-  path: '/',
-  getParentRoute: () => consoleConsoleRouteRoute,
-} as any)
-const consoleConsoleDispatchRoute = consoleConsoleDispatchRouteImport.update({
-  id: '/dispatch',
-  path: '/dispatch',
+const consoleConsolehubRouteRoute = consoleConsolehubRouteRouteImport.update({
+  id: '/(hub)',
   getParentRoute: () => consoleConsoleRouteRoute,
 } as any)
 const docsLangDocsRoute = docsLangDocsRouteImport.update({
@@ -174,6 +170,17 @@ const WorkspacesWorkspaceIdSplatRoute =
     path: '/$',
     getParentRoute: () => WorkspacesWorkspaceIdRoute,
   } as any)
+const consoleConsolehubIndexRoute = consoleConsolehubIndexRouteImport.update({
+  id: '/',
+  path: '/',
+  getParentRoute: () => consoleConsolehubRouteRoute,
+} as any)
+const consoleConsolehubDispatchRoute =
+  consoleConsolehubDispatchRouteImport.update({
+    id: '/dispatch',
+    path: '/dispatch',
+    getParentRoute: () => consoleConsolehubRouteRoute,
+  } as any)
 const consoleConsoleWorkspacesWorkspaceIdRouteRoute =
   consoleConsoleWorkspacesWorkspaceIdRouteRouteImport.update({
     id: '/workspaces/$workspaceId',
@@ -190,6 +197,12 @@ const consoleConsoleWorkspacesWorkspaceIdActivityRoute =
   consoleConsoleWorkspacesWorkspaceIdActivityRouteImport.update({
     id: '/activity',
     path: '/activity',
+    getParentRoute: () => consoleConsoleWorkspacesWorkspaceIdRouteRoute,
+  } as any)
+const consoleConsoleWorkspacesWorkspaceIdBotsRouteRoute =
+  consoleConsoleWorkspacesWorkspaceIdBotsRouteRouteImport.update({
+    id: '/bots',
+    path: '/bots',
     getParentRoute: () => consoleConsoleWorkspacesWorkspaceIdRouteRoute,
   } as any)
 const consoleConsoleWorkspacesWorkspaceIdFilesRoute =
@@ -218,15 +231,15 @@ const consoleConsoleWorkspacesWorkspaceIdSettingsRoute =
   } as any)
 const consoleConsoleWorkspacesWorkspaceIdBotsIndexRoute =
   consoleConsoleWorkspacesWorkspaceIdBotsIndexRouteImport.update({
-    id: '/bots/',
-    path: '/bots/',
-    getParentRoute: () => consoleConsoleWorkspacesWorkspaceIdRouteRoute,
+    id: '/',
+    path: '/',
+    getParentRoute: () => consoleConsoleWorkspacesWorkspaceIdBotsRouteRoute,
   } as any)
 const consoleConsoleWorkspacesWorkspaceIdBotsBotIdRoute =
   consoleConsoleWorkspacesWorkspaceIdBotsBotIdRouteImport.update({
-    id: '/bots/$botId',
-    path: '/bots/$botId',
-    getParentRoute: () => consoleConsoleWorkspacesWorkspaceIdRouteRoute,
+    id: '/$botId',
+    path: '/$botId',
+    getParentRoute: () => consoleConsoleWorkspacesWorkspaceIdBotsRouteRoute,
   } as any)
 const consoleConsoleWorkspacesWorkspaceIdProjectsProjectIdRouteRoute =
   consoleConsoleWorkspacesWorkspaceIdProjectsProjectIdRouteRouteImport.update({
@@ -275,7 +288,7 @@ export interface FileRoutesByFullPath {
   '/dispatch': typeof DispatchRoute
   '/robots.txt': typeof RobotsDottxtRoute
   '/sitemap.xml': typeof SitemapDotxmlRoute
-  '/console': typeof consoleConsoleRouteRouteWithChildren
+  '/console': typeof consoleConsolehubRouteRouteWithChildren
   '/desktop-sign-in': typeof authDesktopSignInRoute
   '/forgot-password': typeof authForgotPasswordRoute
   '/mobile-sign-in': typeof authMobileSignInRoute
@@ -288,13 +301,14 @@ export interface FileRoutesByFullPath {
   '/workspaces/$workspaceId': typeof WorkspacesWorkspaceIdRouteWithChildren
   '/ops/': typeof OpsIndexRoute
   '/oauth/consent': typeof authOauthConsentRoute
-  '/console/dispatch': typeof consoleConsoleDispatchRoute
   '/$lang/docs': typeof docsLangDocsRoute
   '/$lang/privacy': typeof docsLangPrivacyRoute
   '/$lang/terms': typeof docsLangTermsRoute
   '/workspaces/$workspaceId/$': typeof WorkspacesWorkspaceIdSplatRoute
-  '/console/': typeof consoleConsoleIndexRoute
   '/console/workspaces/$workspaceId': typeof consoleConsoleWorkspacesWorkspaceIdRouteRouteWithChildren
+  '/console/dispatch': typeof consoleConsolehubDispatchRoute
+  '/console/': typeof consoleConsolehubIndexRoute
+  '/console/workspaces/$workspaceId/bots': typeof consoleConsoleWorkspacesWorkspaceIdBotsRouteRouteWithChildren
   '/console/workspaces/$workspaceId/activity': typeof consoleConsoleWorkspacesWorkspaceIdActivityRoute
   '/console/workspaces/$workspaceId/files': typeof consoleConsoleWorkspacesWorkspaceIdFilesRoute
   '/console/workspaces/$workspaceId/integrations': typeof consoleConsoleWorkspacesWorkspaceIdIntegrationsRoute
@@ -314,6 +328,7 @@ export interface FileRoutesByTo {
   '/dispatch': typeof DispatchRoute
   '/robots.txt': typeof RobotsDottxtRoute
   '/sitemap.xml': typeof SitemapDotxmlRoute
+  '/console': typeof consoleConsolehubIndexRoute
   '/desktop-sign-in': typeof authDesktopSignInRoute
   '/forgot-password': typeof authForgotPasswordRoute
   '/mobile-sign-in': typeof authMobileSignInRoute
@@ -326,12 +341,11 @@ export interface FileRoutesByTo {
   '/workspaces/$workspaceId': typeof WorkspacesWorkspaceIdRouteWithChildren
   '/ops': typeof OpsIndexRoute
   '/oauth/consent': typeof authOauthConsentRoute
-  '/console/dispatch': typeof consoleConsoleDispatchRoute
   '/$lang/docs': typeof docsLangDocsRoute
   '/$lang/privacy': typeof docsLangPrivacyRoute
   '/$lang/terms': typeof docsLangTermsRoute
   '/workspaces/$workspaceId/$': typeof WorkspacesWorkspaceIdSplatRoute
-  '/console': typeof consoleConsoleIndexRoute
+  '/console/dispatch': typeof consoleConsolehubDispatchRoute
   '/console/workspaces/$workspaceId/activity': typeof consoleConsoleWorkspacesWorkspaceIdActivityRoute
   '/console/workspaces/$workspaceId/files': typeof consoleConsoleWorkspacesWorkspaceIdFilesRoute
   '/console/workspaces/$workspaceId/integrations': typeof consoleConsoleWorkspacesWorkspaceIdIntegrationsRoute
@@ -364,14 +378,16 @@ export interface FileRoutesById {
   '/ops/$panel': typeof OpsPanelRoute
   '/workspaces/$workspaceId': typeof WorkspacesWorkspaceIdRouteWithChildren
   '/ops/': typeof OpsIndexRoute
+  '/(console)/console/(hub)': typeof consoleConsolehubRouteRouteWithChildren
   '/(auth)/oauth/consent': typeof authOauthConsentRoute
-  '/(console)/console/dispatch': typeof consoleConsoleDispatchRoute
   '/(docs)/$lang_/docs': typeof docsLangDocsRoute
   '/(docs)/$lang_/privacy': typeof docsLangPrivacyRoute
   '/(docs)/$lang_/terms': typeof docsLangTermsRoute
   '/workspaces/$workspaceId/$': typeof WorkspacesWorkspaceIdSplatRoute
-  '/(console)/console/': typeof consoleConsoleIndexRoute
   '/(console)/console/workspaces/$workspaceId': typeof consoleConsoleWorkspacesWorkspaceIdRouteRouteWithChildren
+  '/(console)/console/(hub)/dispatch': typeof consoleConsolehubDispatchRoute
+  '/(console)/console/(hub)/': typeof consoleConsolehubIndexRoute
+  '/(console)/console/workspaces/$workspaceId/bots': typeof consoleConsoleWorkspacesWorkspaceIdBotsRouteRouteWithChildren
   '/(console)/console/workspaces/$workspaceId/activity': typeof consoleConsoleWorkspacesWorkspaceIdActivityRoute
   '/(console)/console/workspaces/$workspaceId/files': typeof consoleConsoleWorkspacesWorkspaceIdFilesRoute
   '/(console)/console/workspaces/$workspaceId/integrations': typeof consoleConsoleWorkspacesWorkspaceIdIntegrationsRoute
@@ -407,13 +423,14 @@ export interface FileRouteTypes {
     | '/workspaces/$workspaceId'
     | '/ops/'
     | '/oauth/consent'
-    | '/console/dispatch'
     | '/$lang/docs'
     | '/$lang/privacy'
     | '/$lang/terms'
     | '/workspaces/$workspaceId/$'
-    | '/console/'
     | '/console/workspaces/$workspaceId'
+    | '/console/dispatch'
+    | '/console/'
+    | '/console/workspaces/$workspaceId/bots'
     | '/console/workspaces/$workspaceId/activity'
     | '/console/workspaces/$workspaceId/files'
     | '/console/workspaces/$workspaceId/integrations'
@@ -433,6 +450,7 @@ export interface FileRouteTypes {
     | '/dispatch'
     | '/robots.txt'
     | '/sitemap.xml'
+    | '/console'
     | '/desktop-sign-in'
     | '/forgot-password'
     | '/mobile-sign-in'
@@ -445,12 +463,11 @@ export interface FileRouteTypes {
     | '/workspaces/$workspaceId'
     | '/ops'
     | '/oauth/consent'
-    | '/console/dispatch'
     | '/$lang/docs'
     | '/$lang/privacy'
     | '/$lang/terms'
     | '/workspaces/$workspaceId/$'
-    | '/console'
+    | '/console/dispatch'
     | '/console/workspaces/$workspaceId/activity'
     | '/console/workspaces/$workspaceId/files'
     | '/console/workspaces/$workspaceId/integrations'
@@ -482,14 +499,16 @@ export interface FileRouteTypes {
     | '/ops/$panel'
     | '/workspaces/$workspaceId'
     | '/ops/'
+    | '/(console)/console/(hub)'
     | '/(auth)/oauth/consent'
-    | '/(console)/console/dispatch'
     | '/(docs)/$lang_/docs'
     | '/(docs)/$lang_/privacy'
     | '/(docs)/$lang_/terms'
     | '/workspaces/$workspaceId/$'
-    | '/(console)/console/'
     | '/(console)/console/workspaces/$workspaceId'
+    | '/(console)/console/(hub)/dispatch'
+    | '/(console)/console/(hub)/'
+    | '/(console)/console/workspaces/$workspaceId/bots'
     | '/(console)/console/workspaces/$workspaceId/activity'
     | '/(console)/console/workspaces/$workspaceId/files'
     | '/(console)/console/workspaces/$workspaceId/integrations'
@@ -657,18 +676,11 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof authOauthConsentRouteImport
       parentRoute: typeof authRouteRoute
     }
-    '/(console)/console/': {
-      id: '/(console)/console/'
-      path: '/'
-      fullPath: '/console/'
-      preLoaderRoute: typeof consoleConsoleIndexRouteImport
-      parentRoute: typeof consoleConsoleRouteRoute
-    }
-    '/(console)/console/dispatch': {
-      id: '/(console)/console/dispatch'
-      path: '/dispatch'
-      fullPath: '/console/dispatch'
-      preLoaderRoute: typeof consoleConsoleDispatchRouteImport
+    '/(console)/console/(hub)': {
+      id: '/(console)/console/(hub)'
+      path: ''
+      fullPath: '/console'
+      preLoaderRoute: typeof consoleConsolehubRouteRouteImport
       parentRoute: typeof consoleConsoleRouteRoute
     }
     '/(docs)/$lang_/docs': {
@@ -699,6 +711,20 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof WorkspacesWorkspaceIdSplatRouteImport
       parentRoute: typeof WorkspacesWorkspaceIdRoute
     }
+    '/(console)/console/(hub)/': {
+      id: '/(console)/console/(hub)/'
+      path: '/'
+      fullPath: '/console/'
+      preLoaderRoute: typeof consoleConsolehubIndexRouteImport
+      parentRoute: typeof consoleConsolehubRouteRoute
+    }
+    '/(console)/console/(hub)/dispatch': {
+      id: '/(console)/console/(hub)/dispatch'
+      path: '/dispatch'
+      fullPath: '/console/dispatch'
+      preLoaderRoute: typeof consoleConsolehubDispatchRouteImport
+      parentRoute: typeof consoleConsolehubRouteRoute
+    }
     '/(console)/console/workspaces/$workspaceId': {
       id: '/(console)/console/workspaces/$workspaceId'
       path: '/workspaces/$workspaceId'
@@ -718,6 +744,13 @@ declare module '@tanstack/react-router' {
       path: '/activity'
       fullPath: '/console/workspaces/$workspaceId/activity'
       preLoaderRoute: typeof consoleConsoleWorkspacesWorkspaceIdActivityRouteImport
+      parentRoute: typeof consoleConsoleWorkspacesWorkspaceIdRouteRoute
+    }
+    '/(console)/console/workspaces/$workspaceId/bots': {
+      id: '/(console)/console/workspaces/$workspaceId/bots'
+      path: '/bots'
+      fullPath: '/console/workspaces/$workspaceId/bots'
+      preLoaderRoute: typeof consoleConsoleWorkspacesWorkspaceIdBotsRouteRouteImport
       parentRoute: typeof consoleConsoleWorkspacesWorkspaceIdRouteRoute
     }
     '/(console)/console/workspaces/$workspaceId/files': {
@@ -750,17 +783,17 @@ declare module '@tanstack/react-router' {
     }
     '/(console)/console/workspaces/$workspaceId/bots/': {
       id: '/(console)/console/workspaces/$workspaceId/bots/'
-      path: '/bots'
+      path: '/'
       fullPath: '/console/workspaces/$workspaceId/bots/'
       preLoaderRoute: typeof consoleConsoleWorkspacesWorkspaceIdBotsIndexRouteImport
-      parentRoute: typeof consoleConsoleWorkspacesWorkspaceIdRouteRoute
+      parentRoute: typeof consoleConsoleWorkspacesWorkspaceIdBotsRouteRoute
     }
     '/(console)/console/workspaces/$workspaceId/bots/$botId': {
       id: '/(console)/console/workspaces/$workspaceId/bots/$botId'
-      path: '/bots/$botId'
+      path: '/$botId'
       fullPath: '/console/workspaces/$workspaceId/bots/$botId'
       preLoaderRoute: typeof consoleConsoleWorkspacesWorkspaceIdBotsBotIdRouteImport
-      parentRoute: typeof consoleConsoleWorkspacesWorkspaceIdRouteRoute
+      parentRoute: typeof consoleConsoleWorkspacesWorkspaceIdBotsRouteRoute
     }
     '/(console)/console/workspaces/$workspaceId/projects/$projectId': {
       id: '/(console)/console/workspaces/$workspaceId/projects/$projectId'
@@ -836,6 +869,40 @@ const OpsRouteRouteWithChildren = OpsRouteRoute._addFileChildren(
   OpsRouteRouteChildren,
 )
 
+interface consoleConsolehubRouteRouteChildren {
+  consoleConsolehubDispatchRoute: typeof consoleConsolehubDispatchRoute
+  consoleConsolehubIndexRoute: typeof consoleConsolehubIndexRoute
+}
+
+const consoleConsolehubRouteRouteChildren: consoleConsolehubRouteRouteChildren =
+  {
+    consoleConsolehubDispatchRoute: consoleConsolehubDispatchRoute,
+    consoleConsolehubIndexRoute: consoleConsolehubIndexRoute,
+  }
+
+const consoleConsolehubRouteRouteWithChildren =
+  consoleConsolehubRouteRoute._addFileChildren(
+    consoleConsolehubRouteRouteChildren,
+  )
+
+interface consoleConsoleWorkspacesWorkspaceIdBotsRouteRouteChildren {
+  consoleConsoleWorkspacesWorkspaceIdBotsBotIdRoute: typeof consoleConsoleWorkspacesWorkspaceIdBotsBotIdRoute
+  consoleConsoleWorkspacesWorkspaceIdBotsIndexRoute: typeof consoleConsoleWorkspacesWorkspaceIdBotsIndexRoute
+}
+
+const consoleConsoleWorkspacesWorkspaceIdBotsRouteRouteChildren: consoleConsoleWorkspacesWorkspaceIdBotsRouteRouteChildren =
+  {
+    consoleConsoleWorkspacesWorkspaceIdBotsBotIdRoute:
+      consoleConsoleWorkspacesWorkspaceIdBotsBotIdRoute,
+    consoleConsoleWorkspacesWorkspaceIdBotsIndexRoute:
+      consoleConsoleWorkspacesWorkspaceIdBotsIndexRoute,
+  }
+
+const consoleConsoleWorkspacesWorkspaceIdBotsRouteRouteWithChildren =
+  consoleConsoleWorkspacesWorkspaceIdBotsRouteRoute._addFileChildren(
+    consoleConsoleWorkspacesWorkspaceIdBotsRouteRouteChildren,
+  )
+
 interface consoleConsoleWorkspacesWorkspaceIdProjectsProjectIdTasksTaskIdRouteRouteChildren {
   consoleConsoleWorkspacesWorkspaceIdProjectsProjectIdTasksTaskIdIndexRoute: typeof consoleConsoleWorkspacesWorkspaceIdProjectsProjectIdTasksTaskIdIndexRoute
   consoleConsoleWorkspacesWorkspaceIdProjectsProjectIdTasksTaskIdRunsRunIdRoute: typeof consoleConsoleWorkspacesWorkspaceIdProjectsProjectIdTasksTaskIdRunsRunIdRoute
@@ -873,6 +940,7 @@ const consoleConsoleWorkspacesWorkspaceIdProjectsProjectIdRouteRouteWithChildren
   )
 
 interface consoleConsoleWorkspacesWorkspaceIdRouteRouteChildren {
+  consoleConsoleWorkspacesWorkspaceIdBotsRouteRoute: typeof consoleConsoleWorkspacesWorkspaceIdBotsRouteRouteWithChildren
   consoleConsoleWorkspacesWorkspaceIdActivityRoute: typeof consoleConsoleWorkspacesWorkspaceIdActivityRoute
   consoleConsoleWorkspacesWorkspaceIdFilesRoute: typeof consoleConsoleWorkspacesWorkspaceIdFilesRoute
   consoleConsoleWorkspacesWorkspaceIdIntegrationsRoute: typeof consoleConsoleWorkspacesWorkspaceIdIntegrationsRoute
@@ -880,12 +948,12 @@ interface consoleConsoleWorkspacesWorkspaceIdRouteRouteChildren {
   consoleConsoleWorkspacesWorkspaceIdSettingsRoute: typeof consoleConsoleWorkspacesWorkspaceIdSettingsRoute
   consoleConsoleWorkspacesWorkspaceIdIndexRoute: typeof consoleConsoleWorkspacesWorkspaceIdIndexRoute
   consoleConsoleWorkspacesWorkspaceIdProjectsProjectIdRouteRoute: typeof consoleConsoleWorkspacesWorkspaceIdProjectsProjectIdRouteRouteWithChildren
-  consoleConsoleWorkspacesWorkspaceIdBotsBotIdRoute: typeof consoleConsoleWorkspacesWorkspaceIdBotsBotIdRoute
-  consoleConsoleWorkspacesWorkspaceIdBotsIndexRoute: typeof consoleConsoleWorkspacesWorkspaceIdBotsIndexRoute
 }
 
 const consoleConsoleWorkspacesWorkspaceIdRouteRouteChildren: consoleConsoleWorkspacesWorkspaceIdRouteRouteChildren =
   {
+    consoleConsoleWorkspacesWorkspaceIdBotsRouteRoute:
+      consoleConsoleWorkspacesWorkspaceIdBotsRouteRouteWithChildren,
     consoleConsoleWorkspacesWorkspaceIdActivityRoute:
       consoleConsoleWorkspacesWorkspaceIdActivityRoute,
     consoleConsoleWorkspacesWorkspaceIdFilesRoute:
@@ -900,10 +968,6 @@ const consoleConsoleWorkspacesWorkspaceIdRouteRouteChildren: consoleConsoleWorks
       consoleConsoleWorkspacesWorkspaceIdIndexRoute,
     consoleConsoleWorkspacesWorkspaceIdProjectsProjectIdRouteRoute:
       consoleConsoleWorkspacesWorkspaceIdProjectsProjectIdRouteRouteWithChildren,
-    consoleConsoleWorkspacesWorkspaceIdBotsBotIdRoute:
-      consoleConsoleWorkspacesWorkspaceIdBotsBotIdRoute,
-    consoleConsoleWorkspacesWorkspaceIdBotsIndexRoute:
-      consoleConsoleWorkspacesWorkspaceIdBotsIndexRoute,
   }
 
 const consoleConsoleWorkspacesWorkspaceIdRouteRouteWithChildren =
@@ -912,14 +976,12 @@ const consoleConsoleWorkspacesWorkspaceIdRouteRouteWithChildren =
   )
 
 interface consoleConsoleRouteRouteChildren {
-  consoleConsoleDispatchRoute: typeof consoleConsoleDispatchRoute
-  consoleConsoleIndexRoute: typeof consoleConsoleIndexRoute
+  consoleConsolehubRouteRoute: typeof consoleConsolehubRouteRouteWithChildren
   consoleConsoleWorkspacesWorkspaceIdRouteRoute: typeof consoleConsoleWorkspacesWorkspaceIdRouteRouteWithChildren
 }
 
 const consoleConsoleRouteRouteChildren: consoleConsoleRouteRouteChildren = {
-  consoleConsoleDispatchRoute: consoleConsoleDispatchRoute,
-  consoleConsoleIndexRoute: consoleConsoleIndexRoute,
+  consoleConsolehubRouteRoute: consoleConsolehubRouteRouteWithChildren,
   consoleConsoleWorkspacesWorkspaceIdRouteRoute:
     consoleConsoleWorkspacesWorkspaceIdRouteRouteWithChildren,
 }

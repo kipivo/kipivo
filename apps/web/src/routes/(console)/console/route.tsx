@@ -9,6 +9,7 @@ import { BrowserSignIn } from "../../../browser-sign-in";
 import { preflightSession } from "../../../session-preflight";
 import {
   preloadConsole,
+  preloadConsoleHubLayout,
   preloadWorkspaceIndex,
   SignedInConsole,
 } from "../../../console-components";
@@ -19,7 +20,7 @@ export const Route = createFileRoute("/(console)/console")({
     const isHome = ["/console", "/console/"].includes(location.pathname);
     const data = await preflightSession({ data: isHome });
     if (isHome && data?.session === "signed-in")
-      await Promise.all([preloadConsole(), preloadWorkspaceIndex()]);
+      await Promise.all([preloadConsole(), preloadConsoleHubLayout(), preloadWorkspaceIndex()]);
     return data;
   },
   component: ConsoleLayout,

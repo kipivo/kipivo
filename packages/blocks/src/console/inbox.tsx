@@ -28,9 +28,11 @@ export function useWorkspaceNotifications(workspaceId: string) {
 export function Inbox({
   workspaceId,
   compact = false,
+  surface = "ghost",
 }: {
   workspaceId: string;
   compact?: boolean;
+  surface?: "ghost" | "panel";
 }) {
   const { t, locale } = useMessages();
   const {
@@ -61,9 +63,13 @@ export function Inbox({
     <>
       <Button
         ref={trigger}
-        variant="ghost"
+        variant={surface === "panel" ? "secondary" : "ghost"}
         size="sm"
-        className={compact ? "relative w-8 px-0" : "relative justify-start px-2"}
+        className={
+          compact
+            ? `relative size-8 shrink-0 px-0 text-muted-foreground hover:text-ink ${surface === "panel" ? "shadow-xs" : ""}`
+            : "relative justify-start px-2 text-muted-foreground hover:text-ink"
+        }
         aria-label={t("inbox.title")}
         aria-haspopup="dialog"
         title={t("inbox.title")}
@@ -75,8 +81,8 @@ export function Inbox({
           <span
             className={
               compact
-                ? "absolute top-1 right-1 size-2 rounded-full bg-danger"
-                : "ml-auto rounded-full bg-danger-soft px-1.5 text-xs text-danger"
+                ? "absolute top-1.5 right-1.5 size-2 rounded-full bg-danger ring-2 ring-panel"
+                : "ml-auto rounded-full bg-danger-soft px-1.5 py-0.5 text-[11px] font-medium tabular-nums text-danger"
             }
           >
             {compact ? <span className="sr-only">{unread}</span> : unread}

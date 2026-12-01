@@ -7,8 +7,10 @@ export { consoleParams, consoleSearch } from "./console-paths";
 export {
   ConsoleProvider,
   useConsole,
+  ConsoleHubLayout,
   ConsoleLayout,
   WorkspaceIndex,
+  WorkspaceShell,
   Projects,
   Tasks,
   Task,
@@ -16,7 +18,8 @@ export {
   type ConsoleHost,
   type ConsoleNavigation,
 } from "./console";
-export { Bots } from "./bots/bots";
+export { Bots, BotsShell, BotsEmpty, BotConversationView } from "./bots/bots";
+export { useConsolePrefs } from "./store/console-prefs";
 export { BotActivity } from "./bots/bot-activity";
 
 export { Integrations } from "./console/integrations";

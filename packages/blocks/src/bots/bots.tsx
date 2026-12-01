@@ -1,21 +1,21 @@
 import type { RpcInput } from "@kipivo/protocol";
 import { Button, Notice } from "@kipivo/ui";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useEffect, useId, useState } from "react";
+import { useEffect, useId, useState, type ReactNode } from "react";
 import { BotConversation } from "./bot-conversation";
 import { CreateBot } from "./bot-create";
 import { useMessages } from "../shared";
 import { useConsole } from "../console";
 import { consolePaths } from "../console-paths";
 
-export function Bots({
+export function BotsShell({
   workspaceId,
   botId,
-  focus,
+  children,
 }: {
   workspaceId: string;
   botId?: string;
-  focus?: string;
+  children: ReactNode;
 }) {
   const {
     client,
@@ -158,26 +158,26 @@ export function Bots({
           </nav>
         )}
       </aside>
-      {botId ? (
-        <SelectedBot
-          key={`${workspaceId}:${botId}`}
-          workspaceId={workspaceId}
-          botId={botId}
-          focus={focus}
-        />
-      ) : (
-        <section className="grid min-h-56 content-center gap-1 rounded-panel border border-line bg-panel p-5 text-center">
-          <h2 className="text-lg font-semibold tracking-tight">{t("bot.conversations")}</h2>
-          <p className="text-sm text-muted-foreground">
-            {bots.data?.length ? t("bot.select") : t("bot.createHint")}
-          </p>
-        </section>
-      )}
+      {children}
     </div>
   );
 }
 
-function SelectedBot({
+export function BotsEmpty({ workspaceId }: { workspaceId: string }) {
+  const { client } = useConsole();
+  const { t } = useMessages();
+  const bots = useQuery(client.queries.bots(workspaceId));
+  return (
+    <section className="grid min-h-56 content-center gap-1 rounded-panel border border-line bg-panel p-5 text-center">
+      <h2 className="text-lg font-semibold tracking-tight">{t("bot.conversations")}</h2>
+      <p className="text-sm text-muted-foreground">
+        {bots.data?.length ? t("bot.select") : t("bot.createHint")}
+      </p>
+    </section>
+  );
+}
+
+export function BotConversationView({
   workspaceId,
   botId,
   focus,
@@ -197,5 +197,25 @@ function SelectedBot({
       </Notice>
     );
   if (bot.data.workspaceId !== workspaceId) return <Notice>{t("bot.outsideWorkspace")}</Notice>;
-  return <BotConversation bot={bot.data} focus={focus} />;
+  return <BotConversation key={`${workspaceId}:${botId}`} bot={bot.data} focus={focus} />;
+}
+
+export function Bots({
+  workspaceId,
+  botId,
+  focus,
+}: {
+  workspaceId: string;
+  botId?: string;
+  focus?: string;
+}) {
+  return (
+    <BotsShell workspaceId={workspaceId} botId={botId}>
+      {botId ? (
+        <BotConversationView workspaceId={workspaceId} botId={botId} focus={focus} />
+      ) : (
+        <BotsEmpty workspaceId={workspaceId} />
+      )}
+    </BotsShell>
+  );
 }

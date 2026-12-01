@@ -1,4 +1,4 @@
-import { Bots } from "@kipivo/blocks";
+import { BotsEmpty } from "@kipivo/blocks";
 import { createFileRoute } from "@tanstack/react-router";
 
 export const Route = createFileRoute("/(console)/console/workspaces/$workspaceId/bots/")({
@@ -6,5 +6,5 @@ export const Route = createFileRoute("/(console)/console/workspaces/$workspaceId
 });
 
 function Page() {
-  return <Bots {...Route.useParams()} />;
+  return <BotsEmpty {...Route.useParams()} />;
 }

@@ -18,8 +18,8 @@ export function DesktopDocument({ children }: { children: ReactNode }) {
   const locale = useLocale();
   const setLocale = useSetLocale();
   useInitializeLocale();
-  const settings = useLocation({
-    select: ({ pathname }) => /^\/console\/workspaces\/[^/]+\/settings\/?$/.test(pathname),
+  const inWorkspace = useLocation({
+    select: ({ pathname }) => /^\/console\/workspaces\/[^/]+/.test(pathname),
   });
   const [dispatch, setDispatch] = useState(false);
   useEffect(() => {
@@ -44,7 +44,7 @@ export function DesktopDocument({ children }: { children: ReactNode }) {
               <DesktopTitlebar />
               <DesktopUpdate />
               {children}
-              {!settings && (
+              {!inWorkspace && (
                 <LanguageFooter
                   label={language({}, { locale })}
                   value={locale}

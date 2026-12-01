@@ -1,5 +1,4 @@
-import { Bots } from "@kipivo/blocks";
-import { consoleParams } from "@kipivo/blocks/console-paths";
+import { BotConversationView, consoleParams } from "@kipivo/blocks";
 import { createFileRoute, notFound, useLocation } from "@tanstack/react-router";
 
 export const Route = createFileRoute("/(console)/console/workspaces/$workspaceId/bots/$botId")({
@@ -15,5 +14,5 @@ export const Route = createFileRoute("/(console)/console/workspaces/$workspaceId
 
 function Page() {
   const focus = useLocation({ select: ({ hash }) => hash });
-  return <Bots {...Route.useParams()} focus={focus} />;
+  return <BotConversationView {...Route.useParams()} focus={focus} />;
 }

@@ -1,5 +1,5 @@
-import { ConsoleLayout, ConsoleProvider, consoleParams } from "@kipivo/blocks";
-import { createFileRoute, Outlet, useParams } from "@tanstack/react-router";
+import { ConsoleProvider } from "@kipivo/blocks";
+import { createFileRoute, Outlet } from "@tanstack/react-router";
 import { TrayReviews } from "../../../tray-reviews";
 import { useConsoleNavigation } from "../../../router";
 import { DesktopSignIn, useDesktopSession } from "../../../session";
@@ -20,14 +20,11 @@ function SignInShell() {
 function ConsoleRoute() {
   const { host } = useDesktopSession();
   const navigation = useConsoleNavigation();
-  const workspace = consoleParams.workspace.safeParse(useParams({ strict: false }));
   if (!host) return <SignInShell />;
   return (
     <ConsoleProvider host={host} navigation={navigation}>
       <TrayReviews />
-      <ConsoleLayout workspaceId={workspace.data?.workspaceId}>
-        <Outlet />
-      </ConsoleLayout>
+      <Outlet />
     </ConsoleProvider>
   );
 }

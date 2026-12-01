@@ -21,7 +21,8 @@
     "qrcode": "1.5.4",
     "react-markdown": "catalog:",
     "remark-gfm": "catalog:",
-    "zod": "catalog:"
+    "zod": "catalog:",
+    "zustand": "catalog:"
   },
   "devDependencies": {
     "@types/qrcode": "1.5.6",

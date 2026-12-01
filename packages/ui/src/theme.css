@@ -58,6 +58,7 @@
   }
 
   --color-canvas: var(--kip-canvas);
+  --color-rail: var(--kip-rail);
   --color-panel: var(--kip-panel);
   --color-raised: var(--kip-raised);
   --color-ink: var(--kip-ink);
@@ -77,7 +78,8 @@
   --spacing-control-lg: 3rem;
   --radius-control: 0.5rem;
   --radius-panel: 0.875rem;
-  --shadow-card: 0 1px 2px rgb(0 0 0 / 0.06), 0 5px 18px -9px rgb(0 0 0 / 0.17);
+  --shadow-xs: 0 1px 2px rgb(17 19 24 / 0.05), 0 0 0 1px rgb(17 19 24 / 0.03);
+  --shadow-card: 0 1px 2px rgb(0 0 0 / 0.05), 0 6px 20px -10px rgb(0 0 0 / 0.14);
   --shadow-float: 0 3px 9px rgb(0 0 0 / 0.08), 0 20px 60px -20px rgb(0 0 0 / 0.28);
   --animate-status-pulse: status-pulse 1.8s ease-in-out infinite;
   @keyframes status-pulse {
@@ -126,6 +128,7 @@
 
 :root {
   --kip-canvas: #fafafa;
+  --kip-rail: #f3f4f6;
   --kip-panel: #fff;
   --kip-button-text: #fff;
   --kip-raised: #f4f4f5;
@@ -145,7 +148,8 @@
 @supports (color: light-dark(white, black)) {
   :root {
     --kip-canvas: light-dark(#fafafa, #0a0b0e);
-    --kip-panel: light-dark(#fff, #121418);
+    --kip-rail: light-dark(#f3f4f6, #08090c);
+    --kip-panel: light-dark(#fff, #111318);
     --kip-button-text: light-dark(#fff, #0a0b0e);
     --kip-raised: light-dark(#f4f4f5, #181b21);
     --kip-ink: light-dark(#111318, #f3f4f6);
@@ -165,7 +169,8 @@
 @supports not (color: light-dark(white, black)) {
   [data-theme="dark"] {
     --kip-canvas: #0a0b0e;
-    --kip-panel: #121418;
+    --kip-rail: #08090c;
+    --kip-panel: #111318;
     --kip-button-text: #0a0b0e;
     --kip-raised: #181b21;
     --kip-ink: #f3f4f6;
@@ -180,4 +185,14 @@
     --kip-danger: #ffb2b9;
     --kip-danger-soft: #4d2c35;
   }
+}
+
+::selection {
+  background: var(--kip-accent-soft);
+  color: var(--kip-ink);
+}
+
+input,
+textarea {
+  caret-color: var(--kip-accent);
 }

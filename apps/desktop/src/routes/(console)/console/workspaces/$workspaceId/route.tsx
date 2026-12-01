@@ -1,4 +1,10 @@
-import { consoleParams, Notice, consoleSearch } from "@kipivo/blocks";
+import {
+  ConsoleHubLayout,
+  WorkspaceShell,
+  consoleParams,
+  Notice,
+  consoleSearch,
+} from "@kipivo/blocks";
 import { createFileRoute, Outlet, notFound } from "@tanstack/react-router";
 
 export const Route = createFileRoute("/(console)/console/workspaces/$workspaceId")({
@@ -10,6 +16,19 @@ export const Route = createFileRoute("/(console)/console/workspaces/$workspaceId
       return parsed.data;
     },
   },
-  notFoundComponent: () => <Notice>Page not found.</Notice>,
-  component: Outlet,
+  notFoundComponent: () => (
+    <ConsoleHubLayout>
+      <Notice>Page not found.</Notice>
+    </ConsoleHubLayout>
+  ),
+  component: WorkspaceRoute,
 });
+
+function WorkspaceRoute() {
+  const { workspaceId } = Route.useParams();
+  return (
+    <WorkspaceShell workspaceId={workspaceId}>
+      <Outlet />
+    </WorkspaceShell>
+  );
+}

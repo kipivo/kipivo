@@ -235,20 +235,31 @@ export function DesktopTitlebar() {
   return (
     <div
       data-tauri-drag-region
-      className="desktop-titlebar sticky top-0 z-20 flex items-center justify-between gap-2 border-b border-line bg-panel py-1 text-xs text-muted-foreground"
+      className="desktop-titlebar sticky top-0 z-20 flex items-center justify-between gap-2 bg-rail py-1 text-xs text-muted-foreground select-none"
       style={{ height: titlebarHeight }}
     >
-      <span className="pointer-events-none shrink-0 font-medium">Kipivo Desktop</span>
+      <span className="pointer-events-none shrink-0 font-medium text-muted-foreground/90">
+        Kipivo Desktop
+      </span>
       <span className="flex min-w-0 items-center gap-2">
         {host && status && (
-          <span role="status" className="truncate" title={status}>
-            {status}
+          <span
+            role="status"
+            className="inline-flex min-w-0 items-center gap-1.5 truncate rounded-full bg-panel/80 px-2 py-0.5 text-[11px] text-muted-foreground ring-1 ring-line"
+            title={status}
+          >
+            <span aria-hidden className="size-1.5 shrink-0 rounded-full bg-positive" />
+            <span className="truncate">{status}</span>
           </span>
         )}
         {away !== undefined && (
           <button
             type="button"
-            className="shrink-0 rounded px-2 py-1 hover:bg-muted focus-visible:outline"
+            className={`shrink-0 rounded-full px-2.5 py-0.5 text-[11px] font-medium transition-colors focus-visible:outline-2 focus-visible:outline-ring ${
+              away
+                ? "bg-warning-soft text-warning"
+                : "bg-panel/80 text-muted-foreground ring-1 ring-line hover:text-ink"
+            }`}
             aria-pressed={away}
             disabled={changing}
             onClick={() => void toggle(!away)}
@@ -256,7 +267,11 @@ export function DesktopTitlebar() {
             {away ? m.approvalAwayOn({}, { locale }) : m.approvalAwayOff({}, { locale })}
           </button>
         )}
-        {failed && <span role="alert">{m.approvalAwayFailed({}, { locale })}</span>}
+        {failed && (
+          <span role="alert" className="text-danger">
+            {m.approvalAwayFailed({}, { locale })}
+          </span>
+        )}
       </span>
     </div>
   );

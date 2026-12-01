@@ -1,10 +1,10 @@
 import { createFileRoute, getRouteApi } from "@tanstack/react-router";
 import { z } from "zod";
-import { WorkspaceIndex } from "../../../console-components";
+import { WorkspaceIndex } from "../../../../console-components";
 
 const consoleRoute = getRouteApi("/(console)/console");
 
-export const Route = createFileRoute("/(console)/console/")({
+export const Route = createFileRoute("/(console)/console/(hub)/")({
   validateSearch: z.object({}),
   component: Home,
 });

@@ -8,6 +8,7 @@ const paths = {
   integrations: "M9 3v5m6-5v5M7 8h10v4a5 5 0 0 1-10 0zm5 9v4",
   settings: "M4 7h16M4 17h16M9 4v6m6 4v6",
   search: "M15 15l5 5m-3-10a7 7 0 1 1-14 0 7 7 0 0 1 14 0z",
+  plus: "M12 5v14M5 12h14",
   collapse: "M3 5h18v14H3zm6 0v14m7-10-3 3 3 3",
   expand: "M3 5h18v14H3zm6 0v14m4-10 3 3-3 3",
   menu: "M4 6h16M4 12h16M4 18h16",
@@ -17,15 +18,30 @@ const paths = {
   account: "M16 8a4 4 0 1 1-8 0 4 4 0 0 1 8 0zm-11 12v-2a7 7 0 0 1 14 0v2",
 } as const;
 
+export function BrandMark({ className = "size-5" }: { className?: string }) {
+  return (
+    <svg aria-hidden viewBox="0 0 24 24" className={`${className} shrink-0`} fill="none">
+      <rect width="24" height="24" rx="6.5" className="fill-ink" />
+      <path
+        d="M8.25 7v10M8.5 12l5.75-5M11.2 10.6 15.75 17"
+        className="stroke-primary-foreground"
+        strokeWidth="2.1"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+    </svg>
+  );
+}
+
 export function SidebarIcon({ name }: { name: keyof typeof paths }) {
   return (
     <svg
       aria-hidden
       viewBox="0 0 24 24"
-      className="size-[18px] shrink-0"
+      className="size-4 shrink-0"
       fill="none"
       stroke="currentColor"
-      strokeWidth={1.65}
+      strokeWidth={1.75}
       strokeLinecap="round"
       strokeLinejoin="round"
     >

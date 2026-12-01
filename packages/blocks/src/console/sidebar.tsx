@@ -14,38 +14,56 @@ import { useMessages } from "../shared";
 import { consolePaths } from "../console-paths";
 import { appearanceThemes, saveTheme, useAppearanceTheme } from "./appearance";
 import { useConsole } from "./context";
-import { SidebarIcon } from "./sidebar-icon";
+import { BrandMark, SidebarIcon } from "./sidebar-icon";
 import { CreateWorkspace } from "./workspace-create";
 import { Inbox } from "./inbox";
 
-export function SignOutButton({ compact = false }: { compact?: boolean }) {
+export function SignOutButton({
+  compact = false,
+  iconOnly = false,
+  onError,
+}: {
+  compact?: boolean;
+  iconOnly?: boolean;
+  onError?: (failed: boolean) => void;
+}) {
   const { signOut } = useHost();
   const { t } = useMessages();
   const [action, setAction] = useState<"idle" | "pending" | "error">("idle");
   if (!signOut) return null;
   const label = t("console.signOut");
+  const iconButton = compact || iconOnly;
   return (
     <>
       <Button
         size="sm"
         variant="ghost"
+        className={
+          iconButton
+            ? "size-8 shrink-0 px-0 text-muted-foreground hover:bg-raised hover:text-ink"
+            : "text-muted-foreground hover:text-ink"
+        }
         disabled={action === "pending"}
         aria-label={label}
-        title={compact ? label : undefined}
+        title={label}
         onClick={() => {
           setAction("pending");
+          onError?.(false);
           void Promise.resolve()
             .then(signOut)
             .then(
               () => setAction("idle"),
-              () => setAction("error"),
+              () => {
+                setAction("error");
+                onError?.(true);
+              },
             );
         }}
       >
         <SidebarIcon name="logout" />
-        <span className={compact ? "sr-only" : undefined}>{label}</span>
+        <span className={iconButton ? "sr-only" : undefined}>{label}</span>
       </Button>
-      {action === "error" && (
+      {!onError && action === "error" && (
         <p role="alert" className="px-1 text-xs wrap-anywhere text-danger">
           {t("console.signOutFailed")}
         </p>
@@ -54,20 +72,31 @@ export function SignOutButton({ compact = false }: { compact?: boolean }) {
   );
 }
 
-function ThemeShortcut({ compact }: { compact: boolean }) {
+function ThemeShortcut({ compact, iconOnly = false }: { compact: boolean; iconOnly?: boolean }) {
   const { t } = useMessages();
   const theme = useAppearanceTheme();
   const label = t("appearance");
   const action = t("console.changeAppearance");
+  const iconButton = compact || iconOnly;
   return (
     <DropdownMenu>
       <DropdownMenuTrigger
-        render={<Button variant="ghost" size="sm" className={compact ? "w-8 px-0" : ""} />}
+        render={
+          <Button
+            variant="ghost"
+            size="sm"
+            className={
+              iconButton
+                ? "size-8 shrink-0 px-0 text-muted-foreground hover:bg-raised hover:text-ink"
+                : "text-muted-foreground hover:text-ink"
+            }
+          />
+        }
         aria-label={action}
-        title={compact ? action : undefined}
+        title={action}
       >
         <SidebarIcon name="theme" />
-        {!compact && label}
+        {!iconButton && label}
       </DropdownMenuTrigger>
       <DropdownMenuContent side="top">
         <DropdownMenuRadioGroup value={theme} onValueChange={saveTheme}>
@@ -118,9 +147,12 @@ export function WorkspaceSidebar({
   } = useConsole();
   const { locale, t } = useMessages();
   const [switchError, setSwitchError] = useState(false);
+  const [signOutError, setSignOutError] = useState(false);
   const currentName =
     workspaces.find(({ id }) => id === workspaceId)?.name ?? t("console.workspace");
   const name = account?.name || account?.email || t("console.account");
+  const workspaceInitial = Array.from(currentName)[0]?.toUpperCase() ?? "W";
+
   const core: Destination[] = [
     { icon: "bots", label: t("bot.title"), href: consolePaths.bots(workspaceId) },
     {
@@ -167,16 +199,22 @@ export function WorkspaceSidebar({
         aria-label={label}
         aria-description={description}
         title={compact ? [label, description].filter(Boolean).join(" · ") : undefined}
-        className={`relative flex min-h-9 shrink-0 items-center gap-2.5 rounded-control text-sm font-medium text-muted-foreground hover:bg-raised hover:text-ink aria-[current=page]:bg-raised aria-[current=page]:font-semibold aria-[current=page]:text-ink ${compact ? "justify-center" : "px-2.5"}`}
+        className={`relative flex h-8.5 shrink-0 items-center gap-2.5 rounded-control text-[13.5px] font-medium text-muted-foreground transition-[background-color,color,box-shadow] duration-150 hover:bg-panel/70 hover:text-ink aria-[current=page]:bg-panel aria-[current=page]:font-semibold aria-[current=page]:text-ink aria-[current=page]:shadow-xs aria-[current=page]:ring-1 aria-[current=page]:ring-line ${compact ? "justify-center px-0" : "px-2.5"}`}
       >
         <SidebarIcon name={icon} />
         <span className={compact ? "sr-only" : "min-w-0 flex-1 truncate"}>{label}</span>
         {count !== undefined && (
           <span
             aria-hidden
-            className={`inline-flex items-center gap-1 rounded-full px-1 text-[11px] tabular-nums ${icon === "runners" ? "text-positive" : "bg-accent-soft text-info"} ${compact ? "absolute top-0 right-0.5 px-0.5 text-[9px]" : ""}`}
+            className={`inline-flex items-center gap-1 rounded-full text-[11px] font-medium tabular-nums ${
+              icon === "runners"
+                ? "text-positive"
+                : "bg-warning-soft px-1.5 py-0.5 leading-none text-warning"
+            } ${compact ? "absolute top-0.5 right-0.5 px-1 text-[9px]" : ""}`}
           >
-            {icon === "runners" && <span className="size-1.5 rounded-full bg-current" />}
+            {icon === "runners" && (
+              <span className="size-1.5 rounded-full bg-current motion-safe:animate-status-pulse" />
+            )}
             {count}
           </span>
         )}
@@ -187,89 +225,124 @@ export function WorkspaceSidebar({
   return (
     <nav
       aria-label={t("console.workspace")}
-      className={`flex h-full min-h-0 flex-col bg-canvas ${compact ? "px-2 py-3" : "px-3 py-4"}`}
+      className={`flex h-full min-h-0 flex-col bg-rail select-none ${compact ? "px-2 py-3" : "px-3 py-3"}`}
     >
-      <div className={compact ? "grid place-items-center gap-2" : "grid gap-3"}>
+      <div className={compact ? "grid place-items-center gap-2" : "grid gap-2.5"}>
         <div
-          className={`flex items-center ${compact ? "flex-col gap-2" : "justify-between gap-2 px-1"}`}
+          className={`flex items-center ${compact ? "flex-col gap-2" : "justify-between gap-2 px-0.5"}`}
         >
           <Link
             href={consolePaths.home}
             aria-label="Kipivo"
             onClick={onNavigate}
-            className="font-mono text-base font-semibold tracking-tight text-ink"
+            className="flex items-center gap-2 rounded-control py-0.5 text-sm font-semibold tracking-tight text-ink hover:opacity-85"
           >
-            {compact ? "K" : "Kipivo"}
+            <BrandMark className="size-5" />
+            {!compact && <span>Kipivo</span>}
           </Link>
           {control}
         </div>
-        {workspaces.length > 1 ? (
-          <Select
-            aria-label={t("console.workspace")}
-            title={currentName}
-            size="sm"
-            className={compact ? "max-w-10 gap-0 px-1" : undefined}
-            value={workspaceId}
-            items={workspaces.map(({ id, name }) => ({ value: id, label: name }))}
-            onValueChange={(id) => {
-              setSwitchError(false);
-              void navigate(consolePaths.workspace(id)).then(
-                () => close?.(),
-                () => setSwitchError(true),
-              );
-            }}
-          />
-        ) : (
-          <div
-            title={currentName}
-            className={`w-full truncate rounded-control bg-raised text-xs font-medium text-muted-foreground ${compact ? "px-1.5 py-2 text-center" : "px-2.5 py-2"}`}
-          >
-            {compact ? (
-              <>
-                <span aria-hidden>{Array.from(currentName)[0]}</span>
+
+        <div className={compact ? "grid place-items-center gap-1.5" : "flex items-center gap-1.5"}>
+          {workspaces.length > 1 ? (
+            <div className={compact ? "w-9" : "min-w-0 flex-1"}>
+              <Select
+                aria-label={t("console.workspace")}
+                title={currentName}
+                size="sm"
+                className={
+                  compact
+                    ? "max-w-9 gap-0 bg-panel px-1.5 shadow-xs"
+                    : "bg-panel font-medium shadow-xs"
+                }
+                value={workspaceId}
+                items={workspaces.map(({ id, name }) => ({ value: id, label: name }))}
+                onValueChange={(id) => {
+                  setSwitchError(false);
+                  void navigate(consolePaths.workspace(id)).then(
+                    () => close?.(),
+                    () => setSwitchError(true),
+                  );
+                }}
+              />
+            </div>
+          ) : (
+            <div
+              title={currentName}
+              className={`flex h-8 min-w-0 items-center gap-2 rounded-control border border-line bg-panel text-xs font-medium text-ink shadow-xs ${compact ? "w-9 justify-center px-0" : "flex-1 px-2"}`}
+            >
+              <span
+                aria-hidden
+                className="grid size-4.5 shrink-0 place-items-center rounded-[5px] bg-raised text-[10px] font-semibold text-muted-foreground"
+              >
+                {workspaceInitial}
+              </span>
+              {compact ? (
                 <span className="sr-only">{currentName}</span>
-              </>
-            ) : (
-              currentName
-            )}
-          </div>
-        )}
+              ) : (
+                <span className="truncate">{currentName}</span>
+              )}
+            </div>
+          )}
+          <CreateWorkspace compact={compact} iconOnly close={close} />
+        </div>
+
         {switchError && (
           <p role="alert" className="text-xs text-danger">
             {t("palette.navigationFailed")}
           </p>
         )}
-        <CreateWorkspace compact={compact} close={close} />
-        {command}
-        {!close && <Inbox workspaceId={workspaceId} compact={compact} />}
+
+        <div className={compact ? "grid place-items-center gap-1.5" : "flex items-center gap-1.5"}>
+          <div className={compact ? undefined : "min-w-0 flex-1"}>{command}</div>
+          {!close && <Inbox workspaceId={workspaceId} compact surface="panel" />}
+        </div>
       </div>
-      <div className="mt-4 grid min-h-0 flex-1 auto-rows-max gap-3 overflow-y-auto overscroll-contain">
+
+      <div className="mt-4 grid min-h-0 flex-1 auto-rows-max gap-3 overflow-y-auto overscroll-contain py-0.5">
         <div className="grid gap-0.5">{core.map(link)}</div>
         <div className="grid gap-0.5 border-t border-line pt-3">{extensions.map(link)}</div>
       </div>
+
       <div className="mt-3 grid shrink-0 gap-2 border-t border-line pt-3">
         {link(settings)}
-        <div
-          title={compact ? name : undefined}
-          className={`flex min-w-0 items-center gap-2 ${compact ? "justify-center" : "px-2"}`}
-        >
-          <span
-            aria-hidden
-            className="grid size-7 shrink-0 place-items-center rounded-control bg-accent-soft text-xs font-semibold text-primary"
-          >
-            {account ? Array.from(name)[0]?.toUpperCase() : <SidebarIcon name="account" />}
-          </span>
-          <div className={compact ? "sr-only" : "min-w-0"}>
-            <p className="truncate text-xs font-semibold text-ink">{name}</p>
-            {account?.email && account.email !== name && (
-              <p className="truncate text-xs text-muted-foreground">{account.email}</p>
-            )}
+        {compact ? (
+          <div className="grid place-items-center gap-1.5 pt-1">
+            <span
+              title={name}
+              aria-hidden
+              className="grid size-7 place-items-center rounded-[7px] bg-ink text-xs font-semibold text-primary-foreground"
+            >
+              {account ? Array.from(name)[0]?.toUpperCase() : <SidebarIcon name="account" />}
+            </span>
+            <ThemeShortcut compact iconOnly />
+            <SignOutButton compact iconOnly onError={setSignOutError} />
           </div>
-        </div>
-        <div className={`flex flex-wrap ${compact ? "justify-center" : "gap-1"}`}>
-          <ThemeShortcut compact={compact} />
-          <SignOutButton compact={compact} />
-        </div>
+        ) : (
+          <div className="flex min-w-0 items-center gap-2 rounded-[10px] border border-line bg-panel px-2 py-1.5 shadow-xs">
+            <span
+              aria-hidden
+              className="grid size-7 shrink-0 place-items-center rounded-[7px] bg-ink text-xs font-semibold text-primary-foreground"
+            >
+              {account ? Array.from(name)[0]?.toUpperCase() : <SidebarIcon name="account" />}
+            </span>
+            <div className="min-w-0 flex-1">
+              <p className="truncate text-xs font-semibold text-ink">{name}</p>
+              {account?.email && account.email !== name && (
+                <p className="truncate text-[11px] text-muted-foreground">{account.email}</p>
+              )}
+            </div>
+            <div className="flex shrink-0 items-center gap-0.5">
+              <ThemeShortcut compact={false} iconOnly />
+              <SignOutButton compact={false} iconOnly onError={setSignOutError} />
+            </div>
+          </div>
+        )}
+        {signOutError && (
+          <p role="alert" className="px-1 text-xs wrap-anywhere text-danger">
+            {t("console.signOutFailed")}
+          </p>
+        )}
       </div>
     </nav>
   );
