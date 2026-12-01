@@ -1,5 +1,5 @@
 import { Select } from "@kipivo/ui";
-import { useEffect } from "react";
+import { useThemePreference } from "@kipivo/ui/hooks/document-theme";
 import { useMessages } from "../shared";
 import {
   appearanceThemes,
@@ -20,14 +20,7 @@ export function useAppearanceTheme() {
 }
 
 export function useConsoleAppearance() {
-  const theme = useAppearanceTheme();
-  useEffect(() => {
-    const root = document.documentElement;
-    if (theme !== "system") root.dataset.theme = theme;
-    return () => {
-      delete root.dataset.theme;
-    };
-  }, [theme]);
+  useThemePreference(useAppearanceTheme());
 }
 
 export function AppearanceSelect() {

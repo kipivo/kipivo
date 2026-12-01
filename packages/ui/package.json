@@ -5,6 +5,7 @@
   "exports": {
     ".": "./src/index.tsx",
     "./motion": "./src/motion.ts",
+    "./icons": "./src/icons.ts",
     "./theme.css": "./src/theme.css",
     "./components/*": "./src/components/*.tsx",
     "./lib/*": "./src/lib/*.ts",
@@ -15,6 +16,8 @@
   },
   "dependencies": {
     "@base-ui/react": "1.9.0",
+    "@hugeicons/core-free-icons": "4.4.0",
+    "@hugeicons/react": "1.1.10",
     "class-variance-authority": "catalog:",
     "clsx": "catalog:",
     "motion": "catalog:",

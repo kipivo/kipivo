@@ -72,12 +72,12 @@ export function ConsoleLayout({
 
   return (
     <div
-      className="min-h-[calc(100dvh-var(--console-top-inset))] min-w-0 bg-rail lg:grid lg:grid-cols-[auto_minmax(0,1fr)]"
+      className="min-h-[calc(100dvh-var(--console-top-inset))] min-w-0 bg-sidebar lg:grid lg:grid-cols-[auto_minmax(0,1fr)]"
       style={{ "--console-top-inset": `${sidebarTopInset}px` } as CSSProperties}
     >
       <aside
         id={railId}
-        className={`sticky top-(--console-top-inset) hidden h-[calc(100dvh-var(--console-top-inset))] self-start bg-rail motion-safe:transition-[width] motion-safe:duration-150 motion-safe:ease-out lg:block ${compact ? "w-14" : "w-60"}`}
+        className={`sticky top-(--console-top-inset) hidden h-[calc(100dvh-var(--console-top-inset))] self-start bg-sidebar motion-safe:transition-[width] motion-safe:duration-150 motion-safe:ease-out lg:block ${compact ? "w-14" : "w-60"}`}
       >
         <WorkspaceSidebar
           {...sidebar}
@@ -88,7 +88,7 @@ export function ConsoleLayout({
               ref={resizeFocus}
               size="sm"
               variant="ghost"
-              className="size-8 shrink-0 px-0 text-muted-foreground hover:bg-panel/70 hover:text-ink"
+              className="size-8 shrink-0 px-0 text-muted-foreground hover:bg-sidebar-accent hover:text-sidebar-accent-foreground"
               aria-expanded={!compact}
               aria-controls={railId}
               aria-label={collapseLabel}
@@ -104,9 +104,9 @@ export function ConsoleLayout({
       <main
         id="main"
         tabIndex={-1}
-        className="min-w-0 bg-panel lg:my-2 lg:mr-2 lg:min-h-[calc(100dvh-var(--console-top-inset)-1rem)] lg:rounded-panel lg:border lg:border-line lg:shadow-card"
+        className="min-w-0 bg-background lg:my-2 lg:mr-2 lg:min-h-[calc(100dvh-var(--console-top-inset)-1rem)] lg:rounded-panel lg:border lg:border-sidebar-border"
       >
-        <div className="mx-auto w-full min-w-0 max-w-[96rem] px-4 py-6 sm:px-7 sm:py-7">
+        <div className="mx-auto w-full min-w-0 max-w-[96rem] px-4 py-6 sm:px-8 sm:py-8">
           {children}
         </div>
       </main>

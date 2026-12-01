@@ -1,11 +1,11 @@
 export { parseChecks } from "@kipivo/protocol";
 
 const tone = {
-  meta: "bg-raised text-muted",
-  hunk: "bg-accent-soft text-accent",
-  addition: "bg-positive-soft text-positive",
-  deletion: "bg-danger-soft text-danger",
-  context: "text-ink",
+  meta: "bg-muted text-muted",
+  hunk: "bg-accent text-accent",
+  addition: "bg-success-soft text-success",
+  deletion: "bg-destructive/10 text-destructive",
+  context: "text-foreground",
 } as const;
 
 /** Classifies unified diff lines without modifying their text. */

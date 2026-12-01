@@ -32,10 +32,10 @@ export function WorkspaceRules({ workspaceId }: { workspaceId: string }) {
     onSuccess: refresh,
   });
   return (
-    <section className="grid gap-3 rounded-panel border p-4">
+    <section className="grid gap-3 rounded-panel border border-border bg-card p-4 sm:p-5">
       <h2 className="font-semibold">{t("settings.rules")}</h2>
       {list.data?.length ? (
-        <ul className="divide-y">
+        <ul className="divide-y divide-border">
           {list.data.map((rule) => (
             <li key={rule.id} className="flex flex-wrap items-center gap-2 py-2 text-sm">
               <span className="min-w-0 grow wrap-anywhere">

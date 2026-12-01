@@ -1,7 +1,7 @@
 @import "@kipivo/ui/theme.css";
 
 body {
-  @apply m-0 bg-canvas font-sans text-ink antialiased;
+  @apply m-0 bg-background font-sans text-foreground antialiased;
   min-height: 100dvh;
 }
 :focus-visible {

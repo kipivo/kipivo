@@ -101,7 +101,7 @@ export function BotRuntimeSettings({ bot }: { bot: Bot }) {
           ).map(([value, label, hint, disabled]) => (
             <label
               key={value}
-              className="flex items-start gap-3 rounded-control border border-line px-3 py-2.5 has-checked:bg-raised/50 has-disabled:opacity-70"
+              className="flex items-start gap-3 rounded-control border border-border px-3 py-2.5 has-checked:bg-muted/50 has-disabled:opacity-70"
             >
               <input
                 type="radio"

@@ -82,7 +82,7 @@ export function BotRoutineSettings({ bot }: { bot: Bot }) {
         <p className="text-sm text-muted-foreground">{t("routine.empty")}</p>
       )}
       {!!routines.data?.length && (
-        <ul role="list" className="divide-y divide-line border-y border-line">
+        <ul role="list" className="divide-y divide-border border-y border-border">
           {routines.data.map((routine) => (
             <RoutineRow
               key={routine.id}
@@ -167,7 +167,7 @@ function RoutineEditor({
     <form
       aria-label={t(routine ? "routine.edit" : "routine.add")}
       onSubmit={save}
-      className="rounded-control border border-line bg-raised/35 p-3.5 sm:p-4"
+      className="rounded-control border border-border bg-muted/35 p-3.5 sm:p-4"
     >
       <fieldset className="grid min-w-0 gap-4" disabled={action.pending}>
         <SettingsField label="routine.name">

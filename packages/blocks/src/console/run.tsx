@@ -1,8 +1,10 @@
+import * as m from "@kipivo/i18n/messages";
 import { ApprovalCard } from "../bots/bot-approval-card";
 import { RunControls } from "./run-controls";
 import { keys, useRealtime } from "@kipivo/client/react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { Select } from "@kipivo/ui";
+import { Breadcrumb, BreadcrumbItem, Select } from "@kipivo/ui";
+import { useMessages } from "../shared";
 import { AgentTimeline } from "../timeline/agent-timeline";
 import { DiffReviewPane } from "../review/diff-review-pane";
 import { Notice } from "../notice";
@@ -26,6 +28,7 @@ export function Task({
     client,
     navigation: { Link, navigate },
   } = useConsole();
+  const { locale } = useMessages();
   const task = useQuery({
     ...client.queries.tasks(workspaceId, projectId),
     select: (data) => data.find((item) => item.id === taskId) ?? null,
@@ -39,17 +42,31 @@ export function Task({
   const runId = selection ? history.find((run) => run.id === selection)?.id : history.at(-1)?.id;
   return (
     <section className="grid gap-5">
-      <Link
-        href={consolePaths.project(workspaceId, projectId)}
-        className="w-fit text-sm text-primary underline"
-      >
-        Back to tasks
-      </Link>
-      <Title>{task.data?.title ?? "Task"}</Title>
+      <header className="grid gap-2 border-b border-border pb-4">
+        <Breadcrumb>
+          <BreadcrumbItem>
+            <Link
+              href={consolePaths.workspace(workspaceId)}
+              className="font-medium text-muted-foreground underline-offset-4 hover:underline"
+            >
+              {m.workspaceProjects({}, { locale })}
+            </Link>
+          </BreadcrumbItem>
+          <BreadcrumbItem>
+            <Link
+              href={consolePaths.project(workspaceId, projectId)}
+              className="font-medium underline-offset-4 hover:underline"
+            >
+              {m.runBackToTasks({}, { locale })}
+            </Link>
+          </BreadcrumbItem>
+        </Breadcrumb>
+        <Title>{task.data?.title ?? m.runTaskTitle({}, { locale })}</Title>
+      </header>
       {task.isError ? (
-        <Notice retry={() => void task.refetch()}>Could not load the task.</Notice>
+        <Notice retry={() => void task.refetch()}>{m.runTaskFailed({}, { locale })}</Notice>
       ) : task.isPending ? (
-        <Notice>Loading task…</Notice>
+        <Notice>{m.runTaskLoading({}, { locale })}</Notice>
       ) : task.data ? (
         <>
           {task.data.prompt !== task.data.title && (
@@ -60,7 +77,7 @@ export function Task({
           {history.length > 1 && (
             <div className="flex flex-wrap items-center gap-2">
               <label htmlFor="run-history" className="text-sm font-semibold">
-                Run history
+                {m.runHistory({}, { locale })}
               </label>
               <Select
                 id="run-history"
@@ -68,8 +85,11 @@ export function Task({
                 className="w-auto"
                 value={selection ?? ""}
                 items={[
-                  { value: "", label: "Latest run" },
-                  ...history.map((run, index) => ({ value: run.id, label: `Run ${index + 1}` })),
+                  { value: "", label: m.runLatest({}, { locale }) },
+                  ...history.map((run, index) => ({
+                    value: run.id,
+                    label: m.runHistoryItem({ number: index + 1 }, { locale }),
+                  })),
                 ]}
                 onValueChange={(id) => {
                   void navigate(
@@ -80,9 +100,9 @@ export function Task({
             </div>
           )}
           {runs.isError ? (
-            <Notice retry={() => void runs.refetch()}>Could not load runs.</Notice>
+            <Notice retry={() => void runs.refetch()}>{m.runHistoryFailed({}, { locale })}</Notice>
           ) : runs.isPending ? (
-            <Notice>Loading runs…</Notice>
+            <Notice>{m.runLoading({}, { locale })}</Notice>
           ) : runId ? (
             <RunDetail
               key={runId}
@@ -94,13 +114,11 @@ export function Task({
               }}
             />
           ) : (
-            <Notice>
-              {selection ? "Run not found in this task." : "This task has no runs yet."}
-            </Notice>
+            <Notice>{(selection ? m.runNotFound : m.runNoneForTask)({}, { locale })}</Notice>
           )}
-          <details className="max-w-xl rounded-panel border border-line bg-panel">
+          <details className="max-w-xl rounded-panel border border-border bg-card">
             <summary className="cursor-pointer rounded-panel px-4 py-3 text-sm font-semibold">
-              Dispatch another task
+              {m.runAnotherTask({}, { locale })}
             </summary>
             <div className="px-3 pb-3">
               <Dispatch key={taskId} workspaceId={workspaceId} only={projectId} />
@@ -108,7 +126,7 @@ export function Task({
           </details>
         </>
       ) : (
-        <Notice>Task not found in this project.</Notice>
+        <Notice>{m.runTaskMissing({}, { locale })}</Notice>
       )}
     </section>
   );
@@ -126,6 +144,7 @@ function RunDetail({
   showRun: (runId: string) => void;
 }) {
   const { client, onForeground } = useConsole();
+  const { locale } = useMessages();
   const cache = useQueryClient();
   const run = useQuery(client.queries.run(workspaceId, runId));
   const events = useQuery(client.queries.events(workspaceId, runId));
@@ -140,7 +159,7 @@ function RunDetail({
     void cache.invalidateQueries({ queryKey: keys.workspace(workspaceId) });
   };
   if (run.isError || events.isError || artifacts.isError || reviewComments.isError)
-    return <Notice retry={refresh}>Could not load run details.</Notice>;
+    return <Notice retry={refresh}>{m.runDetailsFailed({}, { locale })}</Notice>;
   return (
     <div className="grid items-start gap-5 lg:grid-cols-[minmax(0,0.9fr)_minmax(0,1.2fr)]">
       <div className="grid min-w-0 content-start gap-3">

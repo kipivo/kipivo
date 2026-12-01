@@ -25,12 +25,12 @@ export function Integrations({ workspaceId }: { workspaceId: string }) {
   }
 
   return (
-    <section className="grid max-w-3xl gap-5">
+    <section className="grid max-w-5xl gap-6">
       <div>
         <Title>{t("mcp.title")}</Title>
         <p className="mt-1 text-sm text-muted-foreground">{t("mcp.description")}</p>
       </div>
-      <section className="grid gap-3 rounded-panel border border-line p-4">
+      <section className="grid gap-3 rounded-panel border border-border bg-card p-4 sm:p-5">
         <h2 className="font-semibold">{t("connectors.catalog")}</h2>
         <div className="flex flex-wrap gap-2">
           {(Object.keys(connectorTemplates) as Connector[]).map((key) => (
@@ -131,7 +131,7 @@ function ServerRow({
   const [tools, setTools] = useState<RpcOutput["mcp"]["discover"]>();
 
   return (
-    <li className="grid gap-2 rounded-panel border border-line p-4">
+    <li className="grid gap-2 rounded-panel border border-border bg-card p-4 sm:p-5">
       <div>
         <h2 className="font-medium wrap-anywhere">{server.name}</h2>
         <p className="text-sm wrap-anywhere text-muted-foreground">{server.endpointUrl}</p>

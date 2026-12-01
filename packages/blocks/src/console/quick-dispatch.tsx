@@ -22,7 +22,7 @@ export function QuickDispatch({ link, done }: { link?: PromptLink; done: () => v
   if (list.isPending) return <Notice>{t("promptLink.loading")}</Notice>;
   if (!workspace) return <Notice>{t("promptLink.invalid")}</Notice>;
   return (
-    <section className="grid gap-3 p-4">
+    <section className="grid min-w-0 gap-4 bg-background p-4 sm:p-5">
       <Select
         id={id + "-workspace"}
         label={t("spotlight.workspace")}
@@ -93,7 +93,7 @@ function BotDraft({ workspaceId, done }: { workspaceId: string; done: () => void
         <Textarea
           value={text}
           maxLength={32_000}
-          className="min-h-28 bg-raised leading-relaxed"
+          className="min-h-28 bg-muted leading-relaxed"
           rows={4}
           onChange={(event) => setText(event.target.value)}
         />

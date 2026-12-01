@@ -3,7 +3,7 @@ import * as m from "@kipivo/i18n/messages";
 import { Button, Input, Notice } from "@kipivo/ui";
 import { useState, type FormEvent } from "react";
 import { authRequest } from "./auth";
-import { Landing } from "./landing";
+import { AuthHeading, Landing } from "./landing";
 
 export function PasswordReset({ mode, token }: { mode: "request" | "reset"; token?: string }) {
   const locale = useLocale();
@@ -25,7 +25,7 @@ export function PasswordReset({ mode, token }: { mode: "request" | "reset"; toke
   }
   return (
     <Landing locale={locale}>
-      <h2 className="text-lg font-semibold">{copy(request ? m.authForgot : m.authReset)}</h2>
+      <AuthHeading>{copy(request ? m.authForgot : m.authReset)}</AuthHeading>
       {status === "success" ? (
         <p role="status">{copy(request ? m.authResetSent : m.authResetSuccess)}</p>
       ) : !request && !token ? (
@@ -37,7 +37,7 @@ export function PasswordReset({ mode, token }: { mode: "request" | "reset"; toke
           className="grid gap-3"
           aria-busy={status === "pending"}
         >
-          <label className="grid gap-1 text-sm font-medium">
+          <label className="grid gap-1.5 text-sm font-medium">
             {copy(request ? m.publicEmail : m.accountNewPassword)}
             {request ? (
               <Input name="email" type="email" autoComplete="email" required />
@@ -58,11 +58,11 @@ export function PasswordReset({ mode, token }: { mode: "request" | "reset"; toke
         </form>
       )}
       {status === "error" && (
-        <p role="alert" className="text-danger">
+        <p role="alert" className="text-destructive">
           {copy(m.authResetFailed)}
         </p>
       )}
-      <a className="text-sm underline underline-offset-4" href="/sign-in">
+      <a className="w-fit text-sm font-medium underline-offset-4 hover:underline" href="/sign-in">
         {copy(m.publicSignIn)}
       </a>
     </Landing>

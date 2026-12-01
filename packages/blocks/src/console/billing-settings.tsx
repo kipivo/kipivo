@@ -39,12 +39,12 @@ export function BillingSettings({ workspaceId }: { workspaceId: string }) {
     [t("billing.sandbox"), usage.sandboxSeconds / 60, plan.sandboxMinutes],
   ] as const;
   return (
-    <section className="grid gap-3 rounded-panel border border-line p-4">
+    <section className="grid gap-3 rounded-panel border border-border bg-card p-4 sm:p-5">
       <h2 className="font-semibold">{t("billing.title")}</h2>
       <p>{t(`billing.plan.${plan.code}`)}</p>
       <p>{billingCredits({ amount: money(credits.available) }, { locale })}</p>
       {credits.refundDebt > 0 && <Notice>{t("billing.refundHold")}</Notice>}
-      <ul className="grid gap-2 text-sm sm:grid-cols-3">
+      <ul className="grid gap-2 rounded-control bg-muted p-3 text-sm tabular-nums sm:grid-cols-3">
         {counters.map(([label, used, total]) => (
           <li key={label}>
             {billingUsage({ label, used: display(used), total: display(total) }, { locale })}

@@ -20,7 +20,7 @@ export function HeadCommitBar({
   return (
     <div className="flex min-w-0 flex-wrap items-center gap-2">
       <span className="text-xs font-semibold text-muted-foreground">{t("review.head")}</span>
-      <code className="font-mono text-xs wrap-anywhere text-ink" title={headSha}>
+      <code className="font-mono text-xs wrap-anywhere text-foreground" title={headSha}>
         {headSha.slice(0, 12)}
       </code>
       {onCopy && (
@@ -84,7 +84,7 @@ export function RejectForm({
   const feedbackId = useId();
   return (
     <form
-      className="grid gap-3 border-t border-line pt-3"
+      className="grid gap-3 border-t border-border pt-3"
       onSubmit={(event) => {
         event.preventDefault();
         if (!canSendBack) return;
@@ -103,7 +103,7 @@ export function RejectForm({
         placeholder={t("review.feedbackPlaceholder")}
       />
       {error !== null && (
-        <p role="alert" className="text-sm text-danger">
+        <p role="alert" className="text-sm text-destructive">
           {actionErrorMessage(error, locale)}
         </p>
       )}
@@ -142,7 +142,7 @@ export function ReviewActionBar({
 }) {
   const { t } = useMessages();
   return (
-    <div className="sticky bottom-0 z-10 -mx-4 flex flex-wrap justify-end gap-2 border-t border-line bg-panel/95 px-4 py-3 shadow-float backdrop-blur-sm sm:-mx-5 sm:px-5">
+    <div className="sticky bottom-0 z-10 -mx-4 flex flex-wrap justify-end gap-2 border-t border-border bg-card/95 px-4 py-3 shadow-float backdrop-blur-sm sm:-mx-5 sm:px-5">
       {canReject && (
         <Button ref={rejectButtonRef} disabled={pending} onClick={onStartReject}>
           {t("review.reject")}

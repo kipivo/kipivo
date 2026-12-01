@@ -3,7 +3,7 @@ import { actionErrorMessage } from "@kipivo/i18n/errors";
 import type { RpcOutput } from "@kipivo/protocol";
 import { Button, Notice, useToast } from "@kipivo/ui";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useConsole } from "../console";
 import { FocusedMemory, focusId } from "../console/search-focus";
 import { useMessages } from "../shared";
@@ -47,6 +47,8 @@ export function BotConversation({ bot, focus }: { bot: Bot; focus?: string }) {
   const [atEnd, setAtEnd] = useState(true);
   const pinned = useRef(true);
   const scroller = useRef<HTMLDivElement>(null);
+  const followedScrollTop = useRef<number>(null);
+  const threadContent = useRef<HTMLDivElement>(null);
   const earlierHeight = useRef<number>(null);
   const titleId = useId();
   const settingsId = useId();
@@ -64,16 +66,37 @@ export function BotConversation({ bot, focus }: { bot: Bot; focus?: string }) {
     if (latest.data) setHistory((current) => mergeMessages(current, latest.data));
   }, [latest.data]);
 
+  const scrollToLatest = useCallback(() => {
+    const area = scroller.current;
+    if (!area) return;
+    area.scrollTop = area.scrollHeight;
+    followedScrollTop.current = area.scrollTop;
+  }, []);
+
   useLayoutEffect(() => {
     const area = scroller.current;
     if (!area || settingsOpen) return;
     if (earlierHeight.current !== null) {
+      followedScrollTop.current = null;
       area.scrollTop += area.scrollHeight - earlierHeight.current;
       earlierHeight.current = null;
     } else if (pinned.current) {
-      area.scrollTop = area.scrollHeight;
+      scrollToLatest();
     }
-  }, [first?.id, lastId, run, settingsOpen]);
+  }, [first?.id, lastId, run, scrollToLatest, settingsOpen]);
+
+  useEffect(() => {
+    const area = scroller.current;
+    const content = threadContent.current;
+    if (!area || !content || settingsOpen) return;
+
+    const observer = new ResizeObserver(() => {
+      if (pinned.current && earlierHeight.current === null) scrollToLatest();
+    });
+    observer.observe(area);
+    observer.observe(content);
+    return () => observer.disconnect();
+  }, [scrollToLatest, settingsOpen]);
 
   useLayoutEffect(() => {
     if (!targetMessage || focusedMessages.current === targetMessage) return;
@@ -81,6 +104,7 @@ export function BotConversation({ bot, focus }: { bot: Bot; focus?: string }) {
     if (node) {
       focusedMessages.current = targetMessage;
       pinned.current = false;
+      followedScrollTop.current = null;
       node.scrollIntoView({ block: "nearest" });
       node.focus({ preventScroll: true });
     }
@@ -122,10 +146,10 @@ export function BotConversation({ bot, focus }: { bot: Bot; focus?: string }) {
   return (
     <div className={run && !settingsOpen ? inspectorLayout : "min-w-0"}>
       <section
-        className="flex h-[min(49rem,calc(100dvh-12rem))] min-h-96 min-w-0 flex-col overflow-hidden rounded-panel border border-line bg-panel shadow-card"
+        className="flex h-[min(49rem,calc(100dvh-12rem))] min-h-96 min-w-0 flex-col overflow-hidden rounded-panel border border-border bg-card shadow-card"
         aria-labelledby={titleId}
       >
-        <header className="flex shrink-0 flex-wrap items-start justify-between gap-2 border-b border-line px-4 py-3 sm:px-5">
+        <header className="flex shrink-0 flex-wrap items-start justify-between gap-2 border-b border-border px-4 py-3 sm:px-5">
           <div className="min-w-0 flex-1 basis-32">
             <h1 id={titleId} className="text-xl font-semibold tracking-tight wrap-anywhere">
               {bot.name}
@@ -137,7 +161,7 @@ export function BotConversation({ bot, focus }: { bot: Bot; focus?: string }) {
             variant="ghost"
             aria-expanded={settingsOpen}
             aria-controls={settingsId}
-            className="aria-expanded:bg-accent-soft aria-expanded:text-primary"
+            className="aria-expanded:bg-accent aria-expanded:text-primary"
             onClick={() => setSettingsOpen((open) => !open)}
           >
             {t("botSettings.title")}
@@ -160,12 +184,15 @@ export function BotConversation({ bot, focus }: { bot: Bot; focus?: string }) {
           }
           onScroll={(event) => {
             const element = event.currentTarget;
+            // Content can grow before the browser delivers the scroll event from following it.
+            if (element.scrollTop === followedScrollTop.current) return;
+            followedScrollTop.current = null;
             const nearEnd = element.scrollHeight - element.scrollTop - element.clientHeight <= 32;
             pinned.current = nearEnd;
             setAtEnd(nearEnd);
           }}
         >
-          <div className="mx-auto max-w-2xl">
+          <div ref={threadContent} className="mx-auto max-w-2xl">
             {latest.isError && (
               <Notice retry={() => void latest.refetch()} retryLabel={t("common.tryAgain")}>
                 {t("bot.loadMessagesFailed")}
@@ -197,7 +224,7 @@ export function BotConversation({ bot, focus }: { bot: Bot; focus?: string }) {
                   {older.isPending ? t("bot.loadingOlder") : t("bot.loadOlder")}
                 </Button>
                 {older.isError && (
-                  <p role="alert" className="text-sm text-danger">
+                  <p role="alert" className="text-sm text-destructive">
                     {t("bot.loadOlderFailed")}
                   </p>
                 )}
@@ -224,7 +251,7 @@ export function BotConversation({ bot, focus }: { bot: Bot; focus?: string }) {
           onJumpToLatest={() => {
             pinned.current = true;
             setAtEnd(true);
-            if (scroller.current) scroller.current.scrollTop = scroller.current.scrollHeight;
+            scrollToLatest();
           }}
           onSent={(message) => {
             pinned.current = true;

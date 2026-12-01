@@ -118,7 +118,7 @@ export function WorkspaceSidebar({
         aria-label={label}
         aria-description={description}
         title={compact ? [label, description].filter(Boolean).join(" · ") : undefined}
-        className={`relative flex h-8.5 shrink-0 items-center gap-2.5 rounded-control text-[13.5px] font-medium text-muted-foreground transition-[background-color,color,box-shadow] duration-150 hover:bg-panel/70 hover:text-ink aria-[current=page]:bg-panel aria-[current=page]:font-semibold aria-[current=page]:text-ink aria-[current=page]:shadow-xs aria-[current=page]:ring-1 aria-[current=page]:ring-line ${compact ? "justify-center px-0" : "px-2.5"}`}
+        className={`relative flex h-9 shrink-0 items-center gap-2.5 rounded-control text-sm font-medium text-sidebar-foreground transition-colors duration-150 hover:bg-sidebar-accent/80 aria-[current=page]:bg-sidebar-accent aria-[current=page]:font-semibold aria-[current=page]:text-sidebar-primary focus-visible:outline-2 focus-visible:outline-sidebar-ring ${compact ? "justify-center px-0" : "px-2.5"}`}
       >
         <SidebarIcon name={icon} />
         <span className={compact ? "sr-only" : "min-w-0 flex-1 truncate"}>{label}</span>
@@ -127,7 +127,7 @@ export function WorkspaceSidebar({
             aria-hidden
             className={`inline-flex items-center gap-1 rounded-full text-[11px] font-medium tabular-nums ${
               icon === "runners"
-                ? "text-positive"
+                ? "text-success"
                 : "bg-warning-soft px-1.5 py-0.5 leading-none text-warning"
             } ${compact ? "absolute top-0.5 right-0.5 px-1 text-[9px]" : ""}`}
           >
@@ -144,7 +144,7 @@ export function WorkspaceSidebar({
   return (
     <nav
       aria-label={t("console.workspace")}
-      className={`flex h-full min-h-0 flex-col bg-rail select-none ${compact ? "px-2 py-3" : "px-3 py-3"}`}
+      className={`flex h-full min-h-0 flex-col bg-sidebar text-sidebar-foreground select-none ${compact ? "px-2 py-3" : "px-3.5 py-3"}`}
     >
       <div className={compact ? "grid place-items-center gap-2" : "grid gap-2.5"}>
         <div
@@ -154,7 +154,7 @@ export function WorkspaceSidebar({
             href={consolePaths.home}
             aria-label="Kipivo"
             onClick={onNavigate}
-            className="flex items-center gap-2 rounded-control py-0.5 text-sm font-semibold tracking-tight text-ink hover:opacity-85"
+            className="flex items-center gap-2 rounded-control py-0.5 text-sm font-semibold tracking-tight text-sidebar-foreground hover:opacity-85"
           >
             <BrandMark className="size-5" />
             {!compact && <span>Kipivo</span>}
@@ -182,15 +182,17 @@ export function WorkspaceSidebar({
       <div className="mt-4 grid min-h-0 flex-1 auto-rows-max gap-3 overflow-y-auto overscroll-contain py-0.5">
         {workspaceId ? (
           <>
-            <div className="grid gap-0.5">{core.map(link)}</div>
-            <div className="grid gap-0.5 border-t border-line pt-3">{extensions.map(link)}</div>
+            <div className="grid gap-1">{core.map(link)}</div>
+            <div className="grid gap-1 border-t border-sidebar-border pt-3">
+              {extensions.map(link)}
+            </div>
           </>
         ) : (
-          <div className="grid gap-0.5">{hub.map(link)}</div>
+          <div className="grid gap-1">{hub.map(link)}</div>
         )}
       </div>
 
-      <div className="mt-3 grid shrink-0 gap-2 border-t border-line pt-3">
+      <div className="mt-3 grid shrink-0 gap-2 border-t border-sidebar-border pt-3">
         {settings && link(settings)}
         <AccountMenu compact={compact} />
       </div>

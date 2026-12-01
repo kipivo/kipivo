@@ -138,7 +138,7 @@ export function CommandBar({
     <form
       {...(!action.pending ? attachments.events : undefined)}
       onSubmit={(event) => void dispatch(event)}
-      className={embedded ? "grid min-w-0 gap-3" : "grid min-w-0 gap-3 p-4"}
+      className={embedded ? "grid min-w-0 gap-3" : "grid min-w-0 gap-3 p-4 sm:p-5"}
     >
       <div className="grid gap-1.5">
         <label htmlFor={`${id}-prompt`} className="text-xs font-semibold text-muted-foreground">
@@ -153,14 +153,14 @@ export function CommandBar({
             copyAction.clearError();
           }}
           placeholder={t("command.placeholder")}
-          className="min-h-28 border-transparent bg-raised leading-relaxed"
+          className="min-h-28 resize-y bg-card leading-relaxed"
           aria-invalid={promptTooLong || undefined}
           aria-describedby={promptTooLong ? `${id}-prompt-length` : undefined}
           required
           disabled={action.pending}
         />
         {promptTooLong && (
-          <p id={`${id}-prompt-length`} className="text-sm text-danger" role="alert">
+          <p id={`${id}-prompt-length`} className="text-sm text-destructive" role="alert">
             {t("promptLink.tooLong")}
           </p>
         )}
@@ -277,7 +277,7 @@ export function CommandBar({
         <p className="text-sm text-muted-foreground">{t("command.noExecutors")}</p>
       )}
       {action.error !== null && (
-        <p role="alert" className="text-sm text-danger">
+        <p role="alert" className="text-sm text-destructive">
           {actionErrorMessage(action.error, locale)}
         </p>
       )}
@@ -302,7 +302,7 @@ export function CommandBar({
     form
   ) : (
     <Card>
-      <h2 className="border-b border-line p-4 text-base font-semibold tracking-tight">
+      <h2 className="border-b border-border p-4 text-base font-semibold tracking-tight">
         {t("command.title")}
       </h2>
       {form}

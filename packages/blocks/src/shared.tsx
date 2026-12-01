@@ -50,8 +50,8 @@ export function Panel({
   children: ReactNode;
 }) {
   return (
-    <section className="min-w-0 rounded-panel border border-line bg-panel text-ink">
-      <header className="flex min-h-14 flex-wrap items-center justify-between gap-2 border-b border-line px-4 py-3 sm:px-5">
+    <section className="min-w-0 rounded-panel border border-border bg-card text-foreground">
+      <header className="flex min-h-14 flex-wrap items-center justify-between gap-2 border-b border-border px-4 py-3 sm:px-5">
         <h2 className="text-base font-semibold tracking-tight">{title}</h2>
         {aside}
       </header>

@@ -24,13 +24,13 @@ export function ScrollArea({
       </BaseScrollArea.Viewport>
       <BaseScrollArea.Scrollbar
         orientation="vertical"
-        className="m-1 flex w-1.5 rounded-full bg-line/50"
+        className="m-1 flex w-1.5 rounded-full bg-border/50"
       >
         <BaseScrollArea.Thumb className="w-full rounded-full bg-muted-foreground" />
       </BaseScrollArea.Scrollbar>
       <BaseScrollArea.Scrollbar
         orientation="horizontal"
-        className="m-1 flex h-1.5 rounded-full bg-line/50"
+        className="m-1 flex h-1.5 rounded-full bg-border/50"
       >
         <BaseScrollArea.Thumb className="h-full rounded-full bg-muted-foreground" />
       </BaseScrollArea.Scrollbar>

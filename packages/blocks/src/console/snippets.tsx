@@ -37,13 +37,13 @@ export function SnippetChoices({
   return (
     <ul
       aria-label={t("snippets.select")}
-      className="grid max-h-52 gap-1 overflow-auto rounded-control border border-line bg-panel p-1"
+      className="grid max-h-52 gap-1 overflow-auto rounded-control border border-border bg-card p-1"
     >
       {matching.map(({ slug, title, template }) => (
         <li key={slug}>
           <button
             type="button"
-            className="flex w-full flex-wrap gap-2 rounded-control px-2 py-1.5 text-left text-sm hover:bg-raised focus-visible:outline-2 focus-visible:outline-primary"
+            className="flex w-full flex-wrap gap-2 rounded-control px-2 py-1.5 text-left text-sm hover:bg-muted focus-visible:outline-2 focus-visible:outline-primary"
             onClick={() => choose(template)}
           >
             <span className="font-mono text-primary">/{slug}</span>
@@ -85,10 +85,10 @@ export function SnippetSettings({ workspaceId }: { workspaceId: string }) {
     onSuccess: refresh,
   });
   return (
-    <section className="grid gap-3 rounded-panel border border-line p-4">
+    <section className="grid gap-3 rounded-panel border border-border bg-card p-4 sm:p-5">
       <h2 className="font-semibold">{t("snippets.title")}</h2>
       {(save.isError || remove.isError || entries.isError) && (
-        <p role="alert" className="text-sm text-danger">
+        <p role="alert" className="text-sm text-destructive">
           {t("settings.failed")}
         </p>
       )}
@@ -96,7 +96,7 @@ export function SnippetSettings({ workspaceId }: { workspaceId: string }) {
         {entries.data?.map((entry) => (
           <li
             key={entry.id}
-            className="flex flex-wrap items-center gap-2 border-b border-line pb-1 text-sm"
+            className="flex flex-wrap items-center gap-2 border-b border-border pb-1 text-sm"
           >
             <span className="flex-1">
               <code>/{entry.slug}</code> {entry.title}

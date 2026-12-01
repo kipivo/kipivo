@@ -48,7 +48,7 @@ export function UnifiedDiff({
         <div
           role="group"
           aria-label={t("review.diffView")}
-          className="flex flex-wrap justify-end gap-2 border-b border-line bg-panel px-3 py-2"
+          className="flex flex-wrap justify-end gap-2 border-b border-border bg-card px-3 py-2"
         >
           <Button
             size="sm"
@@ -68,7 +68,7 @@ export function UnifiedDiff({
           </Button>
         </div>
       )}
-      <div className="grid min-w-0 divide-y divide-line lg:grid-cols-[minmax(9rem,20%)_minmax(0,1fr)] lg:divide-x lg:divide-y-0">
+      <div className="grid min-w-0 divide-y divide-border lg:grid-cols-[minmax(9rem,20%)_minmax(0,1fr)] lg:divide-x lg:divide-y-0">
         <DiffFileTree files={files} selected={index} onSelect={onSelectFile ?? setSelected} />
         <DiffFile
           key={fileKey}
@@ -132,7 +132,7 @@ function DiffFile({
   const Lines = split ? SplitLines : UnifiedLines;
   return (
     <section aria-label={fileName} className="min-w-0">
-      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-line bg-raised/40 px-3 py-2">
+      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border bg-muted/40 px-3 py-2">
         <h4 className="min-w-0 font-mono text-xs font-semibold wrap-anywhere" aria-live="polite">
           {file.oldPath && file.newPath && file.oldPath !== file.newPath
             ? `${file.oldPath} → ${file.newPath}`
@@ -166,7 +166,7 @@ function DiffFile({
             {maxPage > 0 && (
               <nav
                 aria-label={t("review.diff")}
-                className="flex flex-wrap items-center justify-end gap-2 border-t border-line p-2"
+                className="flex flex-wrap items-center justify-end gap-2 border-t border-border p-2"
               >
                 <span role="status" className="font-mono text-xs text-muted-foreground">
                   {offset + 1}–{offset + visible.length} / {file.lines.length}

@@ -42,7 +42,7 @@ export function BotWebhookSettings({ bot }: { bot: Bot }) {
       <p className="text-sm text-muted-foreground">{m.webhookIntro({}, message)}</p>
       {list.isError && <p role="alert">{m.webhookLoadFailed({}, message)}</p>}
       {action.error !== null && (
-        <p role="alert" className="text-danger">
+        <p role="alert" className="text-destructive">
           {m.webhookActionFailed({}, message)}
         </p>
       )}
@@ -58,7 +58,7 @@ export function BotWebhookSettings({ bot }: { bot: Bot }) {
         }
       />
       {list.data?.map((trigger) => (
-        <article key={trigger.id} className="grid gap-2 rounded-control border border-line p-3">
+        <article key={trigger.id} className="grid gap-2 rounded-control border border-border p-3">
           <button
             type="button"
             className="flex items-center justify-between gap-2 text-left font-medium"
@@ -220,7 +220,7 @@ function TriggerDetails({
         )}
       </div>
       {secret && (
-        <div className="grid gap-2 rounded-control border border-line p-2">
+        <div className="grid gap-2 rounded-control border border-border p-2">
           <p className="text-sm">{m.webhookSignedSecret({}, message)}</p>
           <code className="text-xs wrap-anywhere">{secret}</code>
           {copyText && (
@@ -284,7 +284,7 @@ function IssueSettingsForm({ trigger, workspaceId }: { trigger: Trigger; workspa
   return (
     <form
       method="post"
-      className="grid gap-2 border-t border-line pt-3"
+      className="grid gap-2 border-t border-border pt-3"
       onSubmit={(event) => {
         event.preventDefault();
         const element = event.currentTarget;
@@ -367,7 +367,7 @@ function IssueSettingsForm({ trigger, workspaceId }: { trigger: Trigger; workspa
         />
       </label>
       {action.error !== null && (
-        <p role="alert" className="text-sm text-danger">
+        <p role="alert" className="text-sm text-destructive">
           {t("issues.failed")}
         </p>
       )}

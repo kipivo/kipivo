@@ -41,12 +41,12 @@ export function ProjectPathRules({
   const label = (role: "owner" | "maintainer") =>
     t(role === "owner" ? "team.roleOwner" : "team.roleMaintainer");
   return (
-    <section className="grid gap-3 rounded-panel border border-line bg-panel p-4 shadow-card">
+    <section className="grid gap-3 rounded-panel border border-border bg-card p-4 shadow-card">
       <h2 className="font-semibold">{t("project.pathRules")}</h2>
       {list.data?.map((rule) => (
         <div
           key={rule.id}
-          className="flex flex-wrap items-center gap-3 border-b border-line pb-2 text-sm"
+          className="flex flex-wrap items-center gap-3 border-b border-border pb-2 text-sm"
         >
           <code className="wrap-anywhere">{rule.globPattern}</code>
           <span className="text-muted-foreground">{label(rule.minApproverRole)}</span>

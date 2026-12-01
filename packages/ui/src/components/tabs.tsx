@@ -9,7 +9,7 @@ export const Tabs = {
       {...props}
       className={(state) =>
         cn(
-          "relative isolate flex min-w-0 gap-1 border-b border-line data-vertical:flex-col",
+          "relative isolate flex min-w-0 gap-1 border-b border-border data-vertical:flex-col",
           typeof className === "function" ? className(state) : className,
         )
       }
@@ -20,7 +20,7 @@ export const Tabs = {
       {...props}
       className={(state) =>
         cn(
-          "relative h-control-md shrink-0 rounded-control px-3 text-sm font-semibold text-muted-foreground data-active:text-ink",
+          "relative h-control-md shrink-0 rounded-control px-3 text-sm font-semibold text-muted-foreground data-active:text-foreground",
           focus,
           typeof className === "function" ? className(state) : className,
         )

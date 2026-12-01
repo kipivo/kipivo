@@ -5,7 +5,7 @@ import {
   usePasskeyProof,
 } from "./account-factors";
 import type { RpcInput } from "@kipivo/protocol";
-import { Button, Dialog, Input, Notice } from "@kipivo/ui";
+import { AlertDialog, Button, Input, Notice } from "@kipivo/ui";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useRef, useState, type FormEvent } from "react";
 import { useHost } from "../host";
@@ -78,7 +78,7 @@ export function AccountSecurity({ workspaceId }: { workspaceId: string }) {
     else remove.mutate({ password: typeof password === "string" ? password : undefined });
   }
   return (
-    <section className="grid gap-4 rounded-panel border p-4">
+    <section className="grid gap-4 rounded-panel border border-border bg-card p-4 sm:p-5">
       <h2 className="font-semibold">{t("account.title")}</h2>
       <div className="grid gap-3">
         <h3 className="text-sm font-medium">{t("account.sessions")}</h3>
@@ -86,7 +86,7 @@ export function AccountSecurity({ workspaceId }: { workspaceId: string }) {
           {sessions.data?.map((session) => (
             <li
               key={session.id}
-              className="flex flex-wrap items-center justify-between gap-2 border-b border-line pb-2 text-sm"
+              className="flex flex-wrap items-center justify-between gap-2 border-b border-border pb-2 text-sm"
             >
               <div className="min-w-0 break-all">
                 <p>{session.userAgent || t("account.unknownDevice")}</p>
@@ -160,7 +160,7 @@ export function AccountSecurity({ workspaceId }: { workspaceId: string }) {
       )}
       <Button
         ref={deleteButton}
-        className="justify-self-start text-danger"
+        className="justify-self-start text-destructive"
         disabled={!account.data}
         onClick={() => {
           remove.reset();
@@ -169,7 +169,7 @@ export function AccountSecurity({ workspaceId }: { workspaceId: string }) {
       >
         {t("account.delete")}
       </Button>
-      <Dialog
+      <AlertDialog
         open={confirming}
         onOpenChange={(open) => {
           if (!remove.isPending) setConfirming(open);
@@ -231,13 +231,13 @@ export function AccountSecurity({ workspaceId }: { workspaceId: string }) {
                 </Button>
               )}
             {(!account.data?.twoFactorEnabled || account.data.hasPassword) && (
-              <Button type="submit" disabled={remove.isPending} className="text-danger">
+              <Button type="submit" disabled={remove.isPending} className="text-destructive">
                 {t("account.delete")}
               </Button>
             )}
           </div>
         </form>
-      </Dialog>
+      </AlertDialog>
     </section>
   );
 }

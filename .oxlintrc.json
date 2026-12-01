@@ -246,7 +246,14 @@
           {
             "patterns": [
               {
-                "group": ["@kipivo/ui", "@kipivo/ui/**", "@kipivo/blocks", "@kipivo/blocks/**"],
+                "group": [
+                  "@kipivo/ui",
+                  "@kipivo/ui/**",
+                  "@kipivo/blocks",
+                  "@kipivo/blocks/**",
+                  "motion",
+                  "motion/**"
+                ],
                 "message": "Mobile 使用原生 UI，只复用 protocol、client 和 i18n。"
               },
               {
@@ -262,7 +269,10 @@
     {
       "files": [
         "apps/web/src/landing.tsx",
+        "apps/web/src/public-*.tsx",
+        "apps/web/src/{browser-sign-in,native-sign-in,password-reset}.tsx",
         "apps/web/src/routes/index.tsx",
+        "apps/web/src/routes/invitations.$token.tsx",
         "apps/web/src/routes/(auth)/**/*.{ts,tsx}",
         "apps/web/src/routes/(marketing)/**/*.{ts,tsx}",
         "apps/web/src/routes/(docs)/**/*.{ts,tsx}"

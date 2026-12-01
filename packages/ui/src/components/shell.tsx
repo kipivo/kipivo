@@ -6,7 +6,7 @@ export function SkipLink({ href, label }: { href: string; label: string }) {
   return (
     <a
       href={href}
-      className="sr-only focus:not-sr-only focus:absolute focus:z-30 focus:bg-panel focus:p-3"
+      className="sr-only focus:not-sr-only focus:absolute focus:z-30 focus:bg-card focus:p-3"
     >
       {label}
     </a>

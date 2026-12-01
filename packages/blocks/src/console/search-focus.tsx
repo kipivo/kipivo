@@ -40,7 +40,7 @@ export function FocusedMemory({
       tabIndex={-1}
       id={"memory-" + memoryId}
       aria-label={t("search.memory")}
-      className="rounded-control border border-line bg-raised p-3"
+      className="rounded-control border border-border bg-muted p-3"
     >
       <h2 className="font-semibold">{t("search.memory")}</h2>
       {result ? (

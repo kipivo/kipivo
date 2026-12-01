@@ -48,7 +48,10 @@ export function ReviewCommentEditor({
     if (candidate.success) onSave(candidate.data);
   }
   return (
-    <form className="grid gap-2 rounded-control border border-line bg-raised p-3" onSubmit={submit}>
+    <form
+      className="grid gap-2 rounded-control border border-border bg-muted p-3"
+      onSubmit={submit}
+    >
       <p className="font-mono text-xs wrap-anywhere">
         {selected.filePath} · {t(selected.side === "old" ? "review.old" : "review.new")}
       </p>
@@ -57,7 +60,7 @@ export function ReviewCommentEditor({
           {t("review.lineStart")}
           <input
             type="number"
-            className="min-w-0 rounded-control border border-line px-2 py-1"
+            className="min-w-0 rounded-control border border-border px-2 py-1"
             min={1}
             required
             value={start}
@@ -68,7 +71,7 @@ export function ReviewCommentEditor({
           {t("review.lineEnd")}
           <input
             type="number"
-            className="min-w-0 rounded-control border border-line px-2 py-1"
+            className="min-w-0 rounded-control border border-border px-2 py-1"
             min={start || 1}
             required
             value={end}
@@ -150,7 +153,7 @@ function CommentItem({ comment, children }: { comment: ReviewComment; children?:
   const { t } = useMessages();
   const { filePath, side, lineStart, lineEnd, body } = comment;
   return (
-    <li className="grid gap-1 rounded-control border border-line p-2">
+    <li className="grid gap-1 rounded-control border border-border p-2">
       <p className="font-mono text-xs wrap-anywhere text-muted-foreground">
         {filePath}:{lineStart}
         {lineEnd !== lineStart ? `–${lineEnd}` : ""} ·{" "}

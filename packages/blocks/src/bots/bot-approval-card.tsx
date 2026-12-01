@@ -1,7 +1,9 @@
 import { keys } from "@kipivo/client/react";
 import { actionErrorMessage } from "@kipivo/i18n/errors";
 import type { RpcOutput } from "@kipivo/protocol";
-import { Badge, Button, useToast } from "@kipivo/ui";
+import { Button, useToast } from "@kipivo/ui";
+import { AgentStatus, ApprovalCardSurface } from "@kipivo/ui/components/agent";
+import { AnimatePresence, m, useReducedMotion } from "@kipivo/ui/motion";
 import { useIsMutating, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { lazy, Suspense, useId, useRef, useState } from "react";
 import { useConsole } from "../console";
@@ -14,12 +16,12 @@ import { ApprovalEvidence } from "./approval-interaction";
 export type Approval = RpcOutput["approvals"]["get"];
 const SandboxRoom = lazy(() => import("../sandbox-room"));
 
-const statusTone = {
-  pending: "warning",
-  approved: "positive",
-  rejected: "neutral",
-  expired: "neutral",
-  resolved_locally: "neutral",
+const approvalState = {
+  pending: "waiting",
+  approved: "complete",
+  rejected: "idle",
+  expired: "idle",
+  resolved_locally: "idle",
 } as const;
 
 export function ApprovalCard({
@@ -35,6 +37,7 @@ export function ApprovalCard({
   const { locale, t } = useMessages();
   const cache = useQueryClient();
   const toast = useToast();
+  const reduced = useReducedMotion();
   const { focusTerminal } = useHost();
   const mutationKey = ["approval-decision", approval.id];
   const busy = useIsMutating({ mutationKey, exact: true }) > 0;
@@ -101,16 +104,31 @@ export function ApprovalCard({
   }
 
   return (
-    <article
-      aria-labelledby={titleId}
-      className={`min-w-0 rounded-panel border p-4 ${approval.status === "pending" ? "border-warning/25 bg-warning-soft/40" : "border-line bg-panel"}`}
+    <ApprovalCardSurface
+      labelledBy={titleId}
+      pending={approval.status === "pending"}
+      status={
+        <div className="flex flex-wrap items-center justify-between gap-2 px-4 py-3">
+          <h3 id={titleId} className="text-sm font-semibold">
+            {t(`approval.kind.${approval.kind}`)}
+          </h3>
+          <AnimatePresence initial={false} mode="wait">
+            <m.div
+              key={approval.status}
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+              exit={{ opacity: 0 }}
+              transition={{ duration: reduced ? 0 : 0.12 }}
+            >
+              <AgentStatus
+                state={approvalState[approval.status]}
+                label={t(`approval.status.${approval.status}`)}
+              />
+            </m.div>
+          </AnimatePresence>
+        </div>
+      }
     >
-      <div className="flex flex-wrap items-start justify-between gap-2">
-        <h3 id={titleId} className="text-sm font-semibold">
-          {t(`approval.kind.${approval.kind}`)}
-        </h3>
-        <Badge tone={statusTone[approval.status]}>{t(`approval.status.${approval.status}`)}</Badge>
-      </div>
       {preReview && (
         <div className="mt-2">
           <AiReview content={preReview.content} />
@@ -124,7 +142,7 @@ export function ApprovalCard({
           {description}
         </p>
       )}
-      <p className="mt-2 inline-flex max-w-full flex-wrap items-baseline gap-x-2 rounded-control bg-raised px-2 py-1 text-xs">
+      <p className="mt-2 inline-flex max-w-full flex-wrap items-baseline gap-x-2 rounded-control bg-muted px-2 py-1 text-xs">
         <span className="capitalize text-muted-foreground">
           {t(`approval.target.${target.kind}`)}
         </span>
@@ -214,6 +232,6 @@ export function ApprovalCard({
           onSubmit={submit}
         />
       )}
-    </article>
+    </ApprovalCardSurface>
   );
 }

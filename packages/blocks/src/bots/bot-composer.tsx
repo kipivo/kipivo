@@ -8,7 +8,8 @@ import {
   type RpcInput,
   type RpcOutput,
 } from "@kipivo/protocol";
-import { Button, Textarea, useToast } from "@kipivo/ui";
+import { Button, ButtonGroup, Textarea, useToast } from "@kipivo/ui";
+import { Icon, SentIcon } from "@kipivo/ui/icons";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useId, useRef, useState } from "react";
 import { AccountProfileSelect } from "../account-profile";
@@ -129,7 +130,7 @@ export function BotComposer({
       className={
         hidden
           ? "hidden"
-          : "relative z-10 mx-3 mb-3 shrink-0 rounded-panel border border-line bg-panel p-3 shadow-float sm:mx-5"
+          : "relative z-10 mx-3 mb-3 shrink-0 rounded-panel border border-border bg-card px-3 pt-2 pb-3 focus-within:border-ring/50 sm:mx-5 sm:px-4"
       }
       onSubmit={(event) => {
         event.preventDefault();
@@ -148,7 +149,7 @@ export function BotComposer({
           });
       }}
     >
-      <div className="mx-auto grid max-w-2xl gap-2">
+      <div className="mx-auto grid w-full max-w-3xl gap-2.5">
         {!atEnd && (
           <Button
             variant="secondary"
@@ -167,7 +168,7 @@ export function BotComposer({
           ref={composer}
           aria-keyshortcuts="Alt+M"
           aria-describedby={cloud && !bot.defaultProjectId ? cloudHintId : undefined}
-          className="max-h-36 min-h-16 border-transparent bg-raised"
+          className="max-h-36 min-h-16 resize-none border-transparent bg-card px-1.5 leading-relaxed focus-visible:border-transparent focus-visible:outline-none"
           rows={2}
           maxLength={32_000}
           placeholder={t("bot.messageToPlaceholder", { name: bot.name })}
@@ -190,18 +191,7 @@ export function BotComposer({
             onModel={setModel}
           />
         )}
-        {bot.defaultProjectId && dispatch && !cloud && (
-          <div className="flex flex-wrap gap-2">
-            <RunFlowSelect modes={modes} {...flow} disabled={send.isPending} />
-            <AccountProfileSelect
-              profiles={profiles}
-              value={profile}
-              onChange={setProfile}
-              disabled={send.isPending}
-            />
-          </div>
-        )}
-        <div className="flex flex-wrap items-center justify-between gap-2">
+        <ButtonGroup className="flex w-full flex-wrap items-end gap-x-3 gap-y-2 border-t border-border bg-transparent px-0 pt-2.5 pb-0">
           {bot.defaultProjectId && (
             <label className="inline-flex min-h-8 items-center gap-2 text-sm text-muted-foreground">
               <input
@@ -214,6 +204,17 @@ export function BotComposer({
               {t(cloud ? "bot.allowCloudRun" : "bot.startRun")}
             </label>
           )}
+          {bot.defaultProjectId && dispatch && !cloud && (
+            <>
+              <RunFlowSelect modes={modes} {...flow} disabled={send.isPending} compact />
+              <AccountProfileSelect
+                profiles={profiles}
+                value={profile}
+                onChange={setProfile}
+                disabled={send.isPending}
+              />
+            </>
+          )}
           <Button
             type="submit"
             size="sm"
@@ -222,8 +223,9 @@ export function BotComposer({
             disabled={send.isPending || attachments.busy || !draft.trim()}
           >
             {send.isPending ? t("bot.sending") : t("bot.send")}
+            <Icon icon={SentIcon} size={16} aria-hidden />
           </Button>
-        </div>
+        </ButtonGroup>
         {cloud && (
           <p id={cloudHintId} className="text-xs text-muted-foreground">
             {t(bot.defaultProjectId ? "bot.cloudRunHint" : "bot.cloudNeedsProject")}

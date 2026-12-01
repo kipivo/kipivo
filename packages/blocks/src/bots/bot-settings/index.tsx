@@ -43,7 +43,7 @@ export function BotSettings({ bot }: { bot: Bot }) {
   });
   return (
     <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 pb-5 sm:px-5">
-      <div className="sticky top-0 z-10 flex flex-wrap gap-1 border-b border-line bg-panel py-2">
+      <div className="sticky top-0 z-10 flex flex-wrap gap-1 border-b border-border bg-card py-2">
         <Button
           size="sm"
           className="ml-auto"
@@ -53,7 +53,7 @@ export function BotSettings({ bot }: { bot: Bot }) {
           {t("template.export")}
         </Button>
         {download.isError && (
-          <p role="alert" className="text-sm text-danger">
+          <p role="alert" className="text-sm text-destructive">
             {t("settings.failed")}
           </p>
         )}
@@ -64,7 +64,7 @@ export function BotSettings({ bot }: { bot: Bot }) {
             variant="ghost"
             aria-controls={sectionId}
             aria-pressed={index === selected}
-            className="aria-pressed:bg-accent-soft aria-pressed:text-primary"
+            className="aria-pressed:bg-accent aria-pressed:text-primary"
             onClick={() => setSelected(index)}
           >
             {title === "webhooks" ? m.webhookTitle({}, { locale }) : t(title)}

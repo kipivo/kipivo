@@ -1,6 +1,7 @@
 import * as m from "@kipivo/i18n/messages";
 import type { Locale } from "@kipivo/i18n/runtime";
 import { Button } from "@kipivo/ui";
+import { ClipboardIcon, CommandLineIcon, Icon } from "@kipivo/ui/icons";
 import { useState } from "react";
 
 export function PublicCommands({
@@ -23,14 +24,18 @@ export function PublicCommands({
   }
 
   return (
-    <div className="min-w-0 rounded-panel border border-line bg-panel">
-      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-line px-3 py-2">
-        <span className="font-mono text-xs text-muted-foreground">CLI</span>
-        <Button size="sm" variant="subtle" onClick={() => void copy()}>
+    <div className="min-w-0 overflow-hidden rounded-panel border border-border bg-card text-card-foreground">
+      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border bg-muted px-4 py-2.5">
+        <span className="inline-flex items-center gap-2 text-sm font-semibold">
+          <Icon icon={CommandLineIcon} size={18} aria-hidden />
+          {m.publicTerminalLabel({}, { locale })}
+        </span>
+        <Button size="sm" variant="secondary" onClick={() => void copy()}>
+          <Icon icon={ClipboardIcon} size={16} aria-hidden />
           {m.publicCopyCommands({}, { locale })}
         </Button>
       </div>
-      <pre className="overflow-x-auto px-3 py-3 font-mono text-xs leading-relaxed">
+      <pre className="overflow-x-auto px-4 py-5 font-mono text-xs leading-7 sm:text-sm">
         <code>{commands}</code>
       </pre>
       {status !== "idle" && (

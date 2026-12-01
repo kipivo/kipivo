@@ -37,7 +37,7 @@ export function GitHubForm({
   }
 
   return (
-    <details className="rounded-panel border border-line p-4">
+    <details className="rounded-panel border border-border p-4">
       <summary id={id} className="cursor-pointer font-semibold">
         {t("mcp.connectGithub")}
       </summary>

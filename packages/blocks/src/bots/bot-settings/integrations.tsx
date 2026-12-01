@@ -32,7 +32,7 @@ export function BotIntegrationSettings({ bot }: { bot: Bot }) {
         servers.data?.map((server) => (
           <label
             key={server.id}
-            className="flex items-center gap-3 rounded-control border border-line p-3"
+            className="flex items-center gap-3 rounded-control border border-border p-3"
           >
             <input
               type="checkbox"

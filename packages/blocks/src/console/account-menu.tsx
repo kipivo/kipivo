@@ -1,4 +1,5 @@
 import {
+  Avatar,
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuGroup,
@@ -46,20 +47,19 @@ export function AccountMenu({ compact = false }: { compact?: boolean }) {
         <DropdownMenuTrigger
           aria-label={t("console.account")}
           title={compact ? name : undefined}
-          className={`flex min-w-0 items-center rounded-[10px] border border-line bg-panel text-left shadow-xs transition-[background-color,border-color,box-shadow] duration-150 hover:bg-raised/60 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring ${
+          className={`flex min-w-0 items-center rounded-[10px] border border-border bg-card text-left shadow-xs transition-[background-color,border-color,box-shadow] duration-150 hover:bg-muted/60 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring ${
             compact ? "mx-auto size-9 justify-center p-0" : "w-full gap-2.5 px-2 py-1.5"
           }`}
         >
-          <span
+          <Avatar
             aria-hidden
-            className="grid size-7 shrink-0 place-items-center rounded-[7px] bg-ink text-xs font-semibold text-primary-foreground"
-          >
-            {avatar}
-          </span>
+            className="size-7 rounded-control bg-sidebar-primary text-sidebar-primary-foreground"
+            fallback={avatar}
+          />
           {!compact && (
             <>
               <div className="min-w-0 flex-1">
-                <p className="truncate text-xs font-semibold text-ink">{name}</p>
+                <p className="truncate text-xs font-semibold text-foreground">{name}</p>
                 {email && <p className="truncate text-[11px] text-muted-foreground">{email}</p>}
               </div>
               <span aria-hidden className="shrink-0 text-muted-foreground">
@@ -75,14 +75,13 @@ export function AccountMenu({ compact = false }: { compact?: boolean }) {
           className="w-56"
         >
           <div className="flex items-center gap-2.5 px-2 py-2">
-            <span
+            <Avatar
               aria-hidden
-              className="grid size-8 shrink-0 place-items-center rounded-[8px] bg-ink text-xs font-semibold text-primary-foreground"
-            >
-              {avatar}
-            </span>
+              className="size-8 rounded-control bg-sidebar-primary text-sidebar-primary-foreground"
+              fallback={avatar}
+            />
             <div className="min-w-0 flex-1">
-              <p className="truncate text-sm font-semibold text-ink">{name}</p>
+              <p className="truncate text-sm font-semibold text-foreground">{name}</p>
               {email && <p className="truncate text-xs text-muted-foreground">{email}</p>}
             </div>
           </div>
@@ -102,7 +101,7 @@ export function AccountMenu({ compact = false }: { compact?: boolean }) {
               <DropdownMenuSeparator className="my-1" />
               <DropdownMenuItem
                 disabled={signingOut}
-                className="text-danger data-highlighted:bg-danger-soft data-highlighted:text-danger"
+                className="text-destructive data-highlighted:bg-destructive/10 data-highlighted:text-destructive"
                 onClick={handleSignOut}
               >
                 <SidebarIcon name="logout" />
@@ -113,7 +112,7 @@ export function AccountMenu({ compact = false }: { compact?: boolean }) {
         </DropdownMenuContent>
       </DropdownMenu>
       {signOutError && (
-        <p role="alert" className="px-1 text-xs wrap-anywhere text-danger">
+        <p role="alert" className="px-1 text-xs wrap-anywhere text-destructive">
           {t("console.signOutFailed")}
         </p>
       )}

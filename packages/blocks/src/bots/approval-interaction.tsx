@@ -1,5 +1,6 @@
 import type { RpcInput, RpcOutput } from "@kipivo/protocol";
 import { Button, Textarea } from "@kipivo/ui";
+import { ToolCallCard } from "@kipivo/ui/components/agent";
 import { useQuery } from "@tanstack/react-query";
 import { useId, useState } from "react";
 import { useMessages } from "../shared";
@@ -44,21 +45,20 @@ export function ApprovalEvidence({ approval }: { approval: Approval }) {
         </dl>
       )}
       {patchPreview !== undefined && (
-        <details className="mt-3 rounded-control bg-raised p-2">
-          <summary className="cursor-pointer text-sm font-medium">
-            {t("approval.patchPreview")}
-          </summary>
-          <pre className="mt-2 max-h-80 overflow-auto text-xs">
-            <code>{patchPreview}</code>
-          </pre>
-          {patchTruncated && (
-            <p className="mt-2 text-sm text-warning">{t("review.truncatedBody")}</p>
-          )}
-        </details>
+        <div className="mt-3">
+          <ToolCallCard label={t("approval.patchPreview")}>
+            <pre className="max-h-80 overflow-auto text-xs">
+              <code>{patchPreview}</code>
+            </pre>
+            {patchTruncated && (
+              <p className="mt-2 text-sm text-warning">{t("review.truncatedBody")}</p>
+            )}
+          </ToolCallCard>
+        </div>
       )}
       {planMarkdown && (
         <div className="mt-3">
-          <BotMarkdown content={planMarkdown} />
+          <BotMarkdown content={planMarkdown} plan />
         </div>
       )}
       {approval.note && <p className="mt-2 whitespace-pre-wrap text-sm">{approval.note}</p>}
@@ -126,7 +126,7 @@ export function AnswerApproval({
               return (
                 <label
                   key={option.id}
-                  className="grid grid-cols-[auto_minmax(0,1fr)] items-start gap-2 rounded-control border border-line p-2 text-sm"
+                  className="grid grid-cols-[auto_minmax(0,1fr)] items-start gap-2 rounded-control border border-border p-2 text-sm"
                 >
                   <input
                     type={question.multiSelect ? "checkbox" : "radio"}

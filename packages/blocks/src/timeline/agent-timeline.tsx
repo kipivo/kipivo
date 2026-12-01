@@ -128,7 +128,10 @@ function Timeline({
           </div>
         )}
         {run.errorCode && (
-          <p role="status" className="rounded-control bg-danger-soft p-3 text-sm text-danger">
+          <p
+            role="status"
+            className="rounded-control bg-destructive/10 p-3 text-sm text-destructive"
+          >
             {errorMessage(run.errorCode, locale)}
           </p>
         )}
@@ -184,7 +187,7 @@ function Timeline({
           </>
         )}
         {action.error !== null && (
-          <p role="alert" className="text-sm text-danger">
+          <p role="alert" className="text-sm text-destructive">
             {actionErrorMessage(action.error, locale)}
           </p>
         )}

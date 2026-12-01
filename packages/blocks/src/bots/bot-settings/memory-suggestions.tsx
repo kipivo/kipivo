@@ -18,7 +18,7 @@ export function MemorySuggestions({ workspaceId }: { workspaceId: string }) {
   });
   const pending = query.data?.filter((item) => item.status === "pending");
   return (
-    <section className="grid gap-2 border-t border-line pt-3">
+    <section className="grid gap-2 border-t border-border pt-3">
       <h3 className="text-sm font-semibold">{t("memory.suggestions")}</h3>
       <SettingsListStatus
         pending={query.isPending}
@@ -51,7 +51,7 @@ function SuggestionForm({ suggestion }: { suggestion: Suggestion }) {
   const valid = suggestionContent.safeParse(content);
   return (
     <form
-      className="grid gap-2 rounded-control border border-line bg-raised p-3"
+      className="grid gap-2 rounded-control border border-border bg-muted p-3"
       onSubmit={(event) => {
         event.preventDefault();
         if (!valid.success) return;

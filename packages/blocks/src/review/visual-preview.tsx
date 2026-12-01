@@ -13,7 +13,7 @@ export function VisualPreview({ content, files }: { content: string; files: File
   const selected = report?.items[index] ?? report?.items[0];
   if (!report || !selected) return null;
   return (
-    <section className="grid min-w-0 gap-3 rounded-control border border-line p-3">
+    <section className="grid min-w-0 gap-3 rounded-control border border-border p-3">
       <h3 className="text-sm font-semibold">{t("review.visualPreview")}</h3>
       {report.items.length > 1 ? (
         <Select
@@ -90,7 +90,7 @@ function PreviewImage({
   return (
     <figure className="grid min-w-0 gap-2">
       <figcaption className="text-xs font-semibold text-muted-foreground">{label}</figcaption>
-      <div className="grid min-h-24 place-items-center rounded-control bg-raised p-1">
+      <div className="grid min-h-24 place-items-center rounded-control bg-muted p-1">
         {current?.url ? (
           <img src={current.url} alt={label} className="max-h-80 w-full object-contain" />
         ) : (

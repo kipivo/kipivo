@@ -4,14 +4,28 @@ import { pathFor } from "./public-seo";
 
 export function PublicFooter({ locale }: { locale: Locale }) {
   return (
-    <footer className="flex flex-wrap gap-x-5 gap-y-2 border-t border-line py-6 text-sm text-muted-foreground">
-      <span className="me-auto font-semibold text-ink">Kipivo</span>
-      <a className="underline underline-offset-4" href={pathFor(locale, "privacy")}>
-        {m.publicPrivacyTitle({}, { locale })}
+    <footer className="flex flex-wrap items-center justify-between gap-x-6 gap-y-4 border-t border-border py-7 text-sm sm:py-9">
+      <a
+        href={pathFor(locale)}
+        className="inline-flex items-center gap-2 font-semibold text-foreground"
+      >
+        <img src="/favicon.svg" alt="" className="size-6" />
+        Kipivo
       </a>
-      <a className="underline underline-offset-4" href={pathFor(locale, "terms")}>
-        {m.publicTermsTitle({}, { locale })}
-      </a>
+      <nav aria-label={m.publicNav({}, { locale })} className="flex flex-wrap gap-x-5 gap-y-2">
+        <a
+          className="text-muted-foreground underline-offset-4 hover:underline"
+          href={pathFor(locale, "privacy")}
+        >
+          {m.publicPrivacyTitle({}, { locale })}
+        </a>
+        <a
+          className="text-muted-foreground underline-offset-4 hover:underline"
+          href={pathFor(locale, "terms")}
+        >
+          {m.publicTermsTitle({}, { locale })}
+        </a>
+      </nav>
     </footer>
   );
 }

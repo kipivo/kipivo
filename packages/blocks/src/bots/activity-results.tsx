@@ -23,7 +23,7 @@ export function ActivityResults({ workspaceId }: { workspaceId: string }) {
   return (
     <div className="grid gap-3">
       {rows.length ? (
-        <ul className="divide-y divide-line rounded-panel border border-line bg-panel">
+        <ul className="divide-y divide-border rounded-panel border border-border bg-card">
           {rows.map(({ id, targetPath, body, kind, createdAt }) => (
             <li key={id} className="flex flex-wrap items-start gap-2 px-4 py-3 sm:items-center">
               <Badge tone={kind === "run_failed" ? "danger" : "positive"} dot>

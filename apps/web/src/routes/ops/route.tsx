@@ -12,8 +12,14 @@ function Layout() {
   const locale = useLocale();
   const allowed = Route.useLoaderData();
   return (
-    <main className="mx-auto grid max-w-6xl gap-5 px-4 py-6">
-      <h1 className="text-2xl font-semibold">{translate(locale, "ops.title")}</h1>
+    <main
+      id="main"
+      tabIndex={-1}
+      className="mx-auto grid w-full min-w-0 max-w-7xl gap-5 px-4 py-6 sm:px-8 sm:py-9"
+    >
+      <h1 className="border-b border-border pb-4 text-3xl font-semibold tracking-tight">
+        {translate(locale, "ops.title")}
+      </h1>
       {allowed ? <Outlet /> : <p role="alert">{translate(locale, "ops.denied")}</p>}
     </main>
   );

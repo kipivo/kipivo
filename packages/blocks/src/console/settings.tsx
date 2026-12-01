@@ -1,3 +1,12 @@
+import {
+  BotIcon,
+  CreditCardIcon,
+  Database01Icon,
+  Icon,
+  Settings02Icon,
+  Shield01Icon,
+  UserGroupIcon,
+} from "@kipivo/ui/icons";
 import { useLocale, useSetLocale } from "@kipivo/i18n";
 import { language } from "@kipivo/i18n/messages";
 import { approvalMode, thinkingLevel, type RpcOutput } from "@kipivo/protocol";
@@ -27,6 +36,14 @@ export const settingsKey = ["settings"] as const;
 
 const sections = ["general", "team", "billing", "security", "models", "data"] as const;
 type Section = (typeof sections)[number];
+const sectionIcons = {
+  general: Settings02Icon,
+  team: UserGroupIcon,
+  billing: CreditCardIcon,
+  security: Shield01Icon,
+  models: BotIcon,
+  data: Database01Icon,
+} as const;
 const media = "(min-width: 64rem)";
 const subscribe = (update: () => void) => {
   const query = window.matchMedia(media);
@@ -35,7 +52,7 @@ const subscribe = (update: () => void) => {
 };
 const activeOrientation = () => (window.matchMedia(media).matches ? "vertical" : "horizontal");
 const serverOrientation = () => "horizontal" as const;
-const panel = "min-w-0 space-y-4";
+const panel = "min-w-0 space-y-4 sm:space-y-5";
 
 export function AccountSettings({ workspaceId, focus }: { workspaceId: string; focus?: string }) {
   const { client } = useConsole();
@@ -58,17 +75,19 @@ export function AccountSettings({ workspaceId, focus }: { workspaceId: string; f
   const refresh = () => cache.invalidateQueries({ queryKey: settingsKey });
 
   return (
-    <section className="mx-auto grid w-full min-w-0 max-w-6xl gap-5">
-      <h1 className="text-3xl font-semibold tracking-tight">{t("settings.title")}</h1>
+    <section className="mx-auto grid w-full min-w-0 max-w-7xl gap-6">
+      <h1 className="border-b border-border pb-4 text-3xl font-semibold tracking-tight">
+        {t("settings.title")}
+      </h1>
       <Tabs.Root
         value={isTeam || section !== "team" ? section : "general"}
         onValueChange={setSection}
         orientation={orientation}
-        className="grid min-w-0 items-start gap-4 data-vertical:grid-cols-[12rem_minmax(0,1fr)] data-vertical:gap-6"
+        className="grid min-w-0 items-start gap-4 data-vertical:grid-cols-[13rem_minmax(0,1fr)] data-vertical:gap-7"
       >
         <Tabs.List
           aria-label={t("settings.title")}
-          className="max-w-full overflow-x-auto rounded-panel border border-line bg-panel p-1 no-scrollbar data-vertical:sticky data-vertical:top-4"
+          className="max-w-full overflow-x-auto rounded-panel border border-sidebar-border bg-sidebar p-1.5 no-scrollbar data-vertical:sticky data-vertical:top-4"
         >
           {sections
             .filter((key) => key !== "team" || isTeam)
@@ -76,15 +95,16 @@ export function AccountSettings({ workspaceId, focus }: { workspaceId: string; f
               <Tabs.Tab
                 key={key}
                 value={key}
-                className="text-start data-active:bg-raised data-vertical:w-full"
+                className="gap-2.5 text-start data-active:bg-sidebar-accent data-active:text-sidebar-primary data-vertical:h-auto data-vertical:min-h-10 data-vertical:w-full data-vertical:wrap-anywhere data-vertical:whitespace-normal"
               >
+                <Icon icon={sectionIcons[key]} size={17} aria-hidden className="shrink-0" />
                 {t(`settings.section.${key}`)}
               </Tabs.Tab>
             ))}
           <Tabs.Indicator />
         </Tabs.List>
         <Tabs.Panel value="general" className={panel}>
-          <Card className="grid gap-4 p-4">
+          <Card className="grid gap-4 p-4 shadow-none sm:p-5">
             <h2 className="font-semibold">{t("settings.section.general")}</h2>
             <div className="flex flex-wrap items-end gap-4">
               <AppearanceSelect />
@@ -172,7 +192,7 @@ function SettingsProjectRules({ workspaceId }: { workspaceId: string }) {
   const project = projects.find(({ id }) => id === projectId) ?? projects[0];
   return (
     <>
-      <Card className="grid gap-3 p-4">
+      <Card className="grid gap-3 p-4 shadow-none sm:p-5">
         <Link
           href={consolePaths.integrations(workspaceId)}
           className="w-fit font-semibold text-info underline-offset-4 hover:underline"
@@ -205,7 +225,7 @@ function WorkspaceBackup({ workspaceId, canExport }: { workspaceId: string; canE
     },
   });
   return (
-    <Card className="grid gap-3 p-4">
+    <Card className="grid gap-3 p-4 shadow-none sm:p-5">
       <h2 className="font-semibold">{t("backup.title")}</h2>
       <p className="text-sm text-muted-foreground">{t("backup.disclosure")}</p>
       {canExport ? (
@@ -258,7 +278,7 @@ function PreferencesForm({
   });
   return (
     <form
-      className="grid min-w-0 gap-4 rounded-panel border border-line bg-panel p-4 shadow-card"
+      className="grid min-w-0 gap-4 rounded-panel border border-border bg-card p-4 sm:p-5"
       onSubmit={(event) => {
         event.preventDefault();
         save.mutate(new FormData(event.currentTarget));

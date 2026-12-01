@@ -83,7 +83,7 @@ export function ServerForm({
     <form
       aria-labelledby={title}
       onSubmit={(event) => void save(event)}
-      className="grid gap-3 rounded-panel border border-line p-4"
+      className="grid gap-3 rounded-panel border border-border p-4"
     >
       <h2 id={title} className="font-semibold">
         {t(server ? "mcp.edit" : "mcp.add")}
@@ -113,7 +113,7 @@ export function ServerForm({
           />
         )}
       </SettingsField>
-      <details className="rounded-control border border-line px-3 py-2 text-sm">
+      <details className="rounded-control border border-border px-3 py-2 text-sm">
         <summary className="cursor-pointer font-medium">{t("mcp.advanced")}</summary>
         <div className="mt-3 grid gap-3">
           <SettingsField label="mcp.transport">

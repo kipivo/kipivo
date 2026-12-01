@@ -235,7 +235,7 @@ export function DesktopTitlebar() {
   return (
     <div
       data-tauri-drag-region
-      className="desktop-titlebar sticky top-0 z-20 flex items-center justify-between gap-2 bg-rail py-1 text-xs text-muted-foreground select-none"
+      className="desktop-titlebar sticky top-0 z-20 flex items-center justify-between gap-2 bg-sidebar py-1 text-xs text-muted-foreground select-none"
       style={{ height: titlebarHeight }}
     >
       <span className="pointer-events-none shrink-0 font-medium text-muted-foreground/90">
@@ -245,10 +245,10 @@ export function DesktopTitlebar() {
         {host && status && (
           <span
             role="status"
-            className="inline-flex min-w-0 items-center gap-1.5 truncate rounded-full bg-panel/80 px-2 py-0.5 text-[11px] text-muted-foreground ring-1 ring-line"
+            className="inline-flex min-w-0 items-center gap-1.5 truncate rounded-full bg-card/80 px-2 py-0.5 text-[11px] text-muted-foreground ring-1 ring-border"
             title={status}
           >
-            <span aria-hidden className="size-1.5 shrink-0 rounded-full bg-positive" />
+            <span aria-hidden className="size-1.5 shrink-0 rounded-full bg-success" />
             <span className="truncate">{status}</span>
           </span>
         )}
@@ -258,7 +258,7 @@ export function DesktopTitlebar() {
             className={`shrink-0 rounded-full px-2.5 py-0.5 text-[11px] font-medium transition-colors focus-visible:outline-2 focus-visible:outline-ring ${
               away
                 ? "bg-warning-soft text-warning"
-                : "bg-panel/80 text-muted-foreground ring-1 ring-line hover:text-ink"
+                : "bg-card/80 text-muted-foreground ring-1 ring-border hover:text-foreground"
             }`}
             aria-pressed={away}
             disabled={changing}
@@ -268,7 +268,7 @@ export function DesktopTitlebar() {
           </button>
         )}
         {failed && (
-          <span role="alert" className="text-danger">
+          <span role="alert" className="text-destructive">
             {m.approvalAwayFailed({}, { locale })}
           </span>
         )}
@@ -336,7 +336,7 @@ export function DesktopSignIn() {
       <h1 className="text-3xl font-semibold tracking-tight">{m.publicSignIn({}, { locale })}</h1>
       <p className="text-muted-foreground">{m.desktopBrowserHelp({}, { locale })}</p>
       {error && (
-        <p role="alert" className="text-danger">
+        <p role="alert" className="text-destructive">
           {error}
         </p>
       )}
@@ -384,7 +384,7 @@ function ControlPlaneSettings({
     }
   }
   return (
-    <details className="border-t border-line pt-4">
+    <details className="border-t border-border pt-4">
       <summary className="w-fit cursor-pointer text-sm font-medium">
         {m.desktopSelfHosted({}, { locale })}
       </summary>
@@ -419,7 +419,7 @@ function ControlPlaneSettings({
           {m.desktopControlPlaneHint({}, { locale })}
         </p>
         {error && (
-          <p id={`${id}-error`} role="alert" className="text-sm text-danger">
+          <p id={`${id}-error`} role="alert" className="text-sm text-destructive">
             {error}
           </p>
         )}

@@ -74,7 +74,7 @@ export function BotMemorySettings({ bot }: { bot: Bot }) {
           return (
             <section
               key={scope}
-              className="grid gap-2 border-t border-line pt-3"
+              className="grid gap-2 border-t border-border pt-3"
               aria-labelledby={`${id}-${scope}`}
             >
               <div>
@@ -88,7 +88,7 @@ export function BotMemorySettings({ bot }: { bot: Bot }) {
               {entries.length === 0 ? (
                 <p className="text-sm text-muted-foreground">{t("memory.empty")}</p>
               ) : (
-                <ul role="list" className="divide-y divide-line">
+                <ul role="list" className="divide-y divide-border">
                   {entries.map((entry) => (
                     <li key={entry.id} className="grid min-w-0 gap-1 py-2.5">
                       <p className="text-sm wrap-anywhere whitespace-pre-wrap">{entry.content}</p>
@@ -152,7 +152,7 @@ function MemoryEditor({
     <form
       aria-label={t("memory.add")}
       onSubmit={save}
-      className="rounded-control border border-line bg-raised/35 p-3.5 sm:p-4"
+      className="rounded-control border border-border bg-muted/35 p-3.5 sm:p-4"
     >
       <fieldset disabled={action.pending} className="grid min-w-0 gap-4">
         <SettingsField label="memory.content">

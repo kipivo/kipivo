@@ -1,3 +1,4 @@
+import { Cancel01Icon, Icon } from "@kipivo/ui/icons";
 import type { KipivoClient } from "@kipivo/client/react";
 import { actionErrorMessage } from "@kipivo/i18n/errors";
 import { attachmentDownload, attachmentFileInfo, attachmentRemove } from "@kipivo/i18n/messages";
@@ -137,7 +138,7 @@ export function FilePicker({
       />
       {selection.busy && <p role="status">{t("attachment.uploading")}</p>}
       {selection.error && (
-        <p role="alert" className="text-danger">
+        <p role="alert" className="text-destructive">
           {selection.error}
         </p>
       )}
@@ -155,9 +156,7 @@ export function FilePicker({
                 onClick={() => selection.remove(file.id)}
               >
                 <span className="min-w-0 text-start wrap-anywhere">{file.filename}</span>
-                <svg aria-hidden viewBox="0 0 16 16" className="size-3 shrink-0" fill="none">
-                  <path d="m4 4 8 8m0-8-8 8" stroke="currentColor" strokeLinecap="round" />
-                </svg>
+                <Icon icon={Cancel01Icon} aria-hidden className="size-3 shrink-0" />
               </Button>
             </li>
           ))}
@@ -233,7 +232,7 @@ export function Attachment({
     }
   }
 
-  if (meta.isError) return <div className="text-danger">{t("attachment.unavailable")}</div>;
+  if (meta.isError) return <div className="text-destructive">{t("attachment.unavailable")}</div>;
   if (!file) return null;
   return (
     <div className="grid justify-items-start gap-1 text-sm">
@@ -254,7 +253,7 @@ export function Attachment({
         )}
       </span>
       {failed && (
-        <span role="alert" className="text-danger">
+        <span role="alert" className="text-destructive">
           {t("attachment.unavailable")}
         </span>
       )}

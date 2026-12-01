@@ -67,7 +67,7 @@ export function WorkspaceMembers({ workspaceId }: { workspaceId: string }) {
   if (!isTeam) return null;
   const confirmationTitle = confirm?.type === "delete" ? t("team.delete") : t("team.transfer");
   return (
-    <section className="grid gap-3 rounded-panel border border-line p-4">
+    <section className="grid gap-3 rounded-panel border border-border bg-card p-4 sm:p-5">
       <h2 className="font-semibold">{t("team.members")}</h2>
       {members.isError && (
         <Notice retry={() => void members.refetch()}>{t("team.actionFailed")}</Notice>
@@ -85,7 +85,7 @@ export function WorkspaceMembers({ workspaceId }: { workspaceId: string }) {
           return (
             <li
               key={member.userId}
-              className="flex flex-wrap items-center justify-between gap-2 border-b border-line pb-2"
+              className="flex flex-wrap items-center justify-between gap-2 border-b border-border pb-2"
             >
               <div className="min-w-0 wrap-anywhere text-sm">
                 <p className="font-medium">{member.name}</p>
@@ -181,7 +181,7 @@ function InvitationForm({ workspaceId }: { workspaceId: string }) {
   });
   return (
     <form
-      className="grid gap-2 border-b border-line pb-3"
+      className="grid gap-2 border-b border-border pb-3"
       onSubmit={(event) => {
         event.preventDefault();
         setCopied(false);

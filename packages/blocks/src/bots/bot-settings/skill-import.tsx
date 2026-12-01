@@ -36,14 +36,14 @@ export function SkillImport({
   }
   return (
     <div className="grid gap-2">
-      <details ref={disclosure} className="rounded-control border border-line bg-raised/35">
+      <details ref={disclosure} className="rounded-control border border-border bg-muted/35">
         <summary
           ref={summary}
           className="cursor-pointer rounded-control px-3 py-2 text-sm font-semibold focus-visible:outline focus-visible:outline-primary"
         >
           {t("skill.importTitle")}
         </summary>
-        <form onSubmit={submit} className="border-t border-line p-3">
+        <form onSubmit={submit} className="border-t border-border p-3">
           <fieldset disabled={action.pending} className="grid min-w-0 gap-3">
             <p className="text-sm text-muted-foreground">{t("skill.importHint")}</p>
             <SettingsField label="skill.importSource">
@@ -65,7 +65,7 @@ export function SkillImport({
           </fieldset>
         </form>
       </details>
-      <div role="status" className={imported ? "text-sm text-positive" : "sr-only"}>
+      <div role="status" className={imported ? "text-sm text-success" : "sr-only"}>
         {imported ? t("skill.importSuccess") : ""}
       </div>
     </div>

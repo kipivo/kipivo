@@ -39,8 +39,8 @@ export function CreateWorkspace({
         variant={iconOnly ? "secondary" : "ghost"}
         className={
           iconButton
-            ? "size-8 shrink-0 px-0 text-muted-foreground shadow-xs hover:text-ink"
-            : "w-full justify-start gap-2 px-2.5 text-muted-foreground hover:text-ink"
+            ? "size-8 shrink-0 px-0 text-muted-foreground shadow-xs hover:text-foreground"
+            : "w-full justify-start gap-2 px-2.5 text-muted-foreground hover:text-foreground"
         }
         ref={button}
         aria-label={label}

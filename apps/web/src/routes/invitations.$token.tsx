@@ -12,7 +12,8 @@ import { createFileRoute, Navigate } from "@tanstack/react-router";
 import { useState } from "react";
 import { AppShell } from "../app-shell";
 import { useBrowserSession } from "../auth";
-import { Landing } from "../landing";
+import { AuthHeading, Landing } from "../landing";
+import { acceptWorkspaceInvitation } from "../workspace-invitation";
 
 export const Route = createFileRoute("/invitations/$token")({
   head: () => ({ meta: [{ name: "referrer", content: "no-referrer" }] }),
@@ -43,13 +44,7 @@ function Invitation() {
   async function accept() {
     setStatus("pending");
     try {
-      const { createTransport } = await import("@kipivo/client");
-      const { rpc } = createTransport({
-        baseUrl: window.location.origin,
-        fetch: window.fetch.bind(window),
-        auth: { kind: "cookie" },
-      });
-      const workspace = await rpc.workspaces.acceptInvitation({ token });
+      const workspace = await acceptWorkspaceInvitation({ data: token });
       window.location.replace(`/console/workspaces/${workspace.id}`);
     } catch {
       setStatus("error");
@@ -58,7 +53,7 @@ function Invitation() {
 
   return (
     <Landing locale={locale}>
-      <h2 className="text-lg font-semibold">{title}</h2>
+      <AuthHeading>{title}</AuthHeading>
       {!valid || status === "error" ? (
         <Notice>{teamInvitationFailed({}, { locale })}</Notice>
       ) : session === "error" ? (

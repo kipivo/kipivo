@@ -158,7 +158,7 @@ export function CreateBot({ workspaceId }: { workspaceId: string }) {
             )}
           </div>
           {fileError && (
-            <p role="alert" className="text-sm text-danger">
+            <p role="alert" className="text-sm text-destructive">
               {t("template.invalid")}
             </p>
           )}
@@ -212,7 +212,7 @@ export function CreateBot({ workspaceId }: { workspaceId: string }) {
             ]}
           />
           {create.error && (
-            <p className="text-sm text-danger" role="alert">
+            <p className="text-sm text-destructive" role="alert">
               {actionErrorMessage(create.error, locale)}
             </p>
           )}

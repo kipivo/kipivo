@@ -22,7 +22,7 @@ test("decodes actual M2 checks, including [] and error outputs", () => {
 test("distinguishes diff hunk headers, file headers and added text", () => {
   expect(diffLineStyle("@@ -1,3 +1,4 @@")).toContain("accent");
   expect(diffLineStyle("+++ b/docs/release.md")).toContain("muted");
-  expect(diffLineStyle("+++ This line starts with two plus signs")).toContain("positive");
+  expect(diffLineStyle("+++ This line starts with two plus signs")).toContain("bg-success-soft");
   expect(diffLineStyle("--- /dev/null")).toContain("muted");
-  expect(diffLineStyle("-old text")).toContain("danger");
+  expect(diffLineStyle("-old text")).toContain("bg-destructive/10");
 });

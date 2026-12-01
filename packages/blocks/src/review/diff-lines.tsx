@@ -15,15 +15,15 @@ type LinesProps = {
 };
 
 const rowTone: Record<UnifiedDiffLine["kind"], string> = {
-  meta: "bg-raised text-muted-foreground",
-  hunk: "bg-accent-soft text-accent-foreground",
-  addition: "bg-positive-soft text-ink",
-  deletion: "bg-danger-soft text-ink",
-  context: "text-ink",
+  meta: "bg-muted text-muted-foreground",
+  hunk: "bg-accent text-accent-foreground",
+  addition: "bg-success-soft text-foreground",
+  deletion: "bg-destructive/10 text-foreground",
+  context: "text-foreground",
 };
 const tokenTone = {
   comment: "text-muted-foreground",
-  string: "text-positive",
+  string: "text-success",
   number: "text-accent-foreground",
   keyword: "font-semibold text-accent-foreground",
 };
@@ -37,9 +37,9 @@ function LineSource({ line, highlight }: { line: UnifiedDiffLine; highlight?: Hi
       <span
         className={
           line.kind === "addition"
-            ? "font-semibold text-positive"
+            ? "font-semibold text-success"
             : line.kind === "deletion"
-              ? "font-semibold text-danger"
+              ? "font-semibold text-destructive"
               : undefined
         }
       >
@@ -67,13 +67,13 @@ function LineNumber({
 }) {
   const { t } = useMessages();
   const className =
-    "w-10 shrink-0 border-e border-line px-2 text-right text-muted-foreground select-none";
+    "w-10 shrink-0 border-e border-border px-2 text-right text-muted-foreground select-none";
   if (value !== undefined && path && onSelectLine) {
     return (
       <button
         type="button"
         data-review-comment
-        className={`${className} cursor-pointer hover:bg-accent-soft focus-visible:outline focus-visible:outline-primary`}
+        className={`${className} cursor-pointer hover:bg-accent focus-visible:outline focus-visible:outline-primary`}
         aria-label={`${t("review.addComment")} · ${t(side === "old" ? "review.old" : "review.new")} ${value}`}
         onClick={(event) => onSelectLine({ side, line: value, filePath: path }, event.shiftKey)}
       >
@@ -121,12 +121,12 @@ export function SplitLines({ lines, highlight, oldPath, newPath, onSelectLine }:
   const { t } = useMessages();
   return (
     <table className="w-full table-fixed border-collapse text-left font-mono text-xs leading-6">
-      <thead className="sticky top-0 z-10 bg-panel">
+      <thead className="sticky top-0 z-10 bg-card">
         <tr>
-          <th scope="col" className="border-b border-e border-line px-2">
+          <th scope="col" className="border-b border-e border-border px-2">
             {t("review.old")}
           </th>
-          <th scope="col" className="border-b border-line px-2">
+          <th scope="col" className="border-b border-border px-2">
             {t("review.new")}
           </th>
         </tr>
@@ -180,7 +180,7 @@ function SplitCell({
 }) {
   return (
     <td
-      className={`align-top ${before ? "border-e border-line" : ""} ${line ? rowTone[line.kind] : "bg-raised"}`}
+      className={`align-top ${before ? "border-e border-border" : ""} ${line ? rowTone[line.kind] : "bg-muted"}`}
     >
       {line && (
         <div className="flex">

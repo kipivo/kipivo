@@ -24,7 +24,7 @@ export function DesktopUpdate() {
   }, []);
   if (!version) return null;
   return (
-    <div className="flex flex-wrap items-center justify-center gap-3 border-b border-line bg-accent-soft px-4 py-2 text-sm">
+    <div className="flex flex-wrap items-center justify-center gap-3 border-b border-border bg-accent px-4 py-2 text-sm">
       <p role="status">
         {failed
           ? m.desktopUpdateFailed({}, { locale })

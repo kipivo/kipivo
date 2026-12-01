@@ -51,7 +51,7 @@ export function BotsShell({
         <Link
           exact
           href={consolePaths.bot(workspaceId, bot.id)}
-          className="block rounded-control px-2.5 py-2 text-sm font-medium wrap-anywhere hover:bg-raised focus-visible:outline-2 focus-visible:outline-primary aria-[current=page]:bg-accent-soft aria-[current=page]:text-primary"
+          className="block rounded-control px-2.5 py-2 text-sm font-medium wrap-anywhere hover:bg-muted focus-visible:outline-2 focus-visible:outline-primary aria-[current=page]:bg-accent aria-[current=page]:text-primary"
         >
           {bot.name}
         </Link>
@@ -109,10 +109,10 @@ export function BotsShell({
       )}
       <aside
         id={sidebarId}
-        className={`min-w-0 overflow-hidden rounded-panel border border-line bg-panel ${botId && !open ? "max-2xl:hidden" : ""}`}
+        className={`min-w-0 overflow-hidden rounded-panel border border-border bg-card ${botId && !open ? "max-2xl:hidden" : ""}`}
         aria-label={t("bot.title")}
       >
-        <div className="flex items-center justify-between gap-2 border-b border-line px-3 py-3">
+        <div className="flex items-center justify-between gap-2 border-b border-border px-3 py-3">
           {botId ? (
             <h2 className="font-semibold">{t("bot.title")}</h2>
           ) : (
@@ -136,13 +136,13 @@ export function BotsShell({
             className="max-h-32 overflow-auto p-2 overscroll-contain sm:max-h-[44rem]"
           >
             {organize.isError && (
-              <p role="alert" className="p-2 text-sm text-danger">
+              <p role="alert" className="p-2 text-sm text-destructive">
                 {t("bot.organizeFailed")}
               </p>
             )}
             <ul className="grid gap-1">{visible.map((item) => botLink(item, false))}</ul>
             {!!snoozed.length && (
-              <details className="mt-2 border-t border-line pt-2">
+              <details className="mt-2 border-t border-border pt-2">
                 <summary className="cursor-pointer px-2 text-sm text-muted-foreground">
                   {t("bot.snoozed")}
                 </summary>
@@ -151,7 +151,7 @@ export function BotsShell({
             )}
             <Link
               href={consolePaths.activity(workspaceId)}
-              className="mt-2 block rounded-control px-2.5 py-2 text-sm font-medium text-muted-foreground hover:bg-raised"
+              className="mt-2 block rounded-control px-2.5 py-2 text-sm font-medium text-muted-foreground hover:bg-muted"
             >
               {t("activity.title")}
             </Link>
@@ -168,7 +168,7 @@ export function BotsEmpty({ workspaceId }: { workspaceId: string }) {
   const { t } = useMessages();
   const bots = useQuery(client.queries.bots(workspaceId));
   return (
-    <section className="grid min-h-56 content-center gap-1 rounded-panel border border-line bg-panel p-5 text-center">
+    <section className="grid min-h-56 content-center gap-1 rounded-panel border border-border bg-card p-5 text-center">
       <h2 className="text-lg font-semibold tracking-tight">{t("bot.conversations")}</h2>
       <p className="text-sm text-muted-foreground">
         {bots.data?.length ? t("bot.select") : t("bot.createHint")}

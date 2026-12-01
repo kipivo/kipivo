@@ -7,7 +7,7 @@ const marker = {
   agent: "bg-primary",
   thought: "bg-muted-foreground",
   tool: "bg-primary",
-  file: "bg-positive",
+  file: "bg-success",
   check: "bg-warning",
   system: "bg-muted-foreground",
 };
@@ -25,12 +25,12 @@ export function TimelineEvent({
   const { label, detail, output, category, status, check } = event;
   const markdown = event.kind === "agent.message" || event.kind === "executor.completed";
   return (
-    <li className="relative min-w-0 border-l border-line py-1.5 pl-4 first:pt-0 last:pb-0">
+    <li className="relative min-w-0 border-l border-border py-1.5 pl-4 first:pt-0 last:pb-0">
       <span
         aria-hidden="true"
-        className={`absolute top-5 -left-[5px] size-2.5 rounded-full border-2 border-panel ${marker[category]}`}
+        className={`absolute top-5 -left-[5px] size-2.5 rounded-full border-2 border-card ${marker[category]}`}
       />
-      <div className="min-w-0 rounded-control border border-line bg-raised px-3 py-2">
+      <div className="min-w-0 rounded-control border border-border bg-muted px-3 py-2">
         <div className="flex min-w-0 flex-wrap items-baseline gap-x-2 gap-y-1">
           <span className="font-mono text-xs tabular-nums text-muted-foreground">#{event.seq}</span>
           <span className="text-sm font-medium wrap-anywhere">{label ? t(label) : event.kind}</span>

@@ -1,5 +1,6 @@
 import { subagentResult } from "@kipivo/protocol";
 import { Button } from "@kipivo/ui";
+import { BotIcon, Icon } from "@kipivo/ui/icons";
 import { RunBadge, useMessages } from "../shared";
 import { BotMarkdown } from "./markdown";
 
@@ -14,10 +15,13 @@ export function SubagentResult({
   const result = readResult(content);
   if (!result) return null;
   return (
-    <div className="relative ms-3 border-s border-line ps-4 before:absolute before:start-0 before:top-5 before:w-4 before:border-t before:border-line">
-      <article className="grid min-w-0 gap-2 rounded-panel border border-line bg-panel p-3">
+    <div className="relative ms-3 border-s border-border ps-4 before:absolute before:start-0 before:top-5 before:w-4 before:border-t before:border-border">
+      <article className="grid min-w-0 gap-2 rounded-panel border border-border bg-card p-3">
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <h3 className="text-xs font-semibold text-muted-foreground">{t("bot.subagentResult")}</h3>
+          <h3 className="inline-flex items-center gap-2 text-xs font-semibold text-muted-foreground">
+            <Icon icon={BotIcon} size={16} aria-hidden />
+            {t("bot.subagentResult")}
+          </h3>
           <RunBadge status={result.status} />
         </div>
         <p className="font-semibold wrap-anywhere">

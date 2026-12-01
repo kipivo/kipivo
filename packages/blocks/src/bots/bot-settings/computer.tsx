@@ -62,7 +62,7 @@ export function BotComputerSettings({ bot }: { bot: Bot }) {
             {scopes.map((scope) => (
               <div
                 key={scope}
-                className="grid grid-cols-[1rem_minmax(0,1fr)] items-start gap-3 rounded-control border border-line px-3 py-2.5 has-checked:bg-raised/50"
+                className="grid grid-cols-[1rem_minmax(0,1fr)] items-start gap-3 rounded-control border border-border px-3 py-2.5 has-checked:bg-muted/50"
               >
                 <input
                   type="radio"

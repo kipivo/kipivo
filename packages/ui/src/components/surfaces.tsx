@@ -6,7 +6,7 @@ export function Card({ className, ...props }: ComponentProps<"div">) {
     <div
       {...props}
       className={cn(
-        "min-w-0 rounded-panel border border-line bg-panel text-ink shadow-card",
+        "min-w-0 rounded-panel border border-border bg-card text-foreground shadow-card",
         className,
       )}
     />
@@ -23,8 +23,8 @@ export function EmptyState({
   action?: ReactNode;
 }) {
   return (
-    <div className="grid justify-items-center gap-2 rounded-panel border border-dashed border-line px-5 py-10 text-center">
-      <p className="text-sm font-semibold text-ink">{title}</p>
+    <div className="grid justify-items-center gap-2 rounded-panel border border-dashed border-border px-5 py-10 text-center">
+      <p className="text-sm font-semibold text-foreground">{title}</p>
       {children && <div className="max-w-sm text-sm text-muted-foreground">{children}</div>}
       {action}
     </div>
@@ -36,7 +36,7 @@ export function Skeleton({ className, ...props }: ComponentProps<"div">) {
     <div
       {...props}
       aria-hidden
-      className={cn("rounded-control bg-raised motion-safe:animate-pulse", className)}
+      className={cn("rounded-control bg-muted motion-safe:animate-pulse", className)}
     />
   );
 }

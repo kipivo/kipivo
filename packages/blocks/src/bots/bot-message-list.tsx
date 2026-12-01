@@ -110,11 +110,11 @@ export function BotMessageList({
               ) : message.kind === "approval_card" && approval ? (
                 <ApprovalCard approval={approval} onOpenRun={onOpenRun} />
               ) : message.kind === "checkpoint_restore" ? (
-                <p className="w-fit max-w-full rounded-control bg-raised px-3 py-2 text-sm wrap-anywhere">
+                <p className="w-fit max-w-full rounded-control bg-muted px-3 py-2 text-sm wrap-anywhere">
                   {describeCheckpointRestore(message.content, locale)}
                 </p>
               ) : message.kind === "external_question" ? (
-                <div className="w-fit max-w-full rounded-control bg-raised px-3 py-2 text-sm wrap-anywhere">
+                <div className="w-fit max-w-full rounded-control bg-muted px-3 py-2 text-sm wrap-anywhere">
                   <p className="font-medium">
                     {t(
                       message.role === "assistant"
@@ -130,7 +130,7 @@ export function BotMessageList({
                 </div>
               ) : (
                 <p
-                  className={`max-w-full rounded-control px-3 py-2 text-sm leading-relaxed wrap-anywhere whitespace-pre-wrap ${message.role === "user" ? "w-fit justify-self-end rounded-2xl bg-accent-soft" : "w-fit px-0"}`}
+                  className={`max-w-full rounded-control px-3 py-2 text-sm leading-relaxed wrap-anywhere whitespace-pre-wrap ${message.role === "user" ? "w-fit justify-self-end rounded-2xl bg-accent" : "w-fit px-0"}`}
                 >
                   {message.failureCode
                     ? botLimitMessage(message.failureCode, locale)

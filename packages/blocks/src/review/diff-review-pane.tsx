@@ -281,7 +281,7 @@ function ReviewPane({
         {mergeMessage && (
           <p
             role="status"
-            className="rounded-control border border-danger/25 bg-danger-soft p-3 text-sm text-danger"
+            className="rounded-control border border-destructive/25 bg-destructive/10 p-3 text-sm text-destructive"
           >
             {mergeMessage}
           </p>
@@ -303,8 +303,8 @@ function ReviewPane({
           </div>
         )}
         {diff ? (
-          <div className="min-w-0 rounded-control border border-line">
-            <h3 className="border-b border-line bg-raised px-3 py-2 text-xs font-semibold text-muted-foreground">
+          <div className="min-w-0 rounded-panel border border-border bg-card">
+            <h3 className="rounded-t-panel border-b border-sidebar-border bg-sidebar px-4 py-2.5 text-xs font-semibold text-sidebar-foreground">
               {t("review.diff")}
             </h3>
             <UnifiedDiff
@@ -361,7 +361,7 @@ function ReviewPane({
           <CheckpointRestore run={run} onRestore={onRestoreCheckpoint} />
         )}
         {action.error !== null && !rejecting && (
-          <p role="alert" className="text-sm text-danger">
+          <p role="alert" className="text-sm text-destructive">
             {actionErrorMessage(action.error, locale)}
           </p>
         )}

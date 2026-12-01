@@ -1,22 +1,18 @@
 ---
 colors:
-  canvas: "#faf9f7"
-  panel: "#ffffff"
-  raised: "#f2f0ec"
-  ink: "#141312"
-  mutedInk: "#635f5a"
-  accent: "#c23e1d"
-  positive: "#12563c"
-  warning: "#8a4b08"
-  danger: "#a61b34"
-  darkCanvas: "#0b0b0c"
-  darkPanel: "#131315"
-  darkInk: "#f4f3f1"
-  darkMutedInk: "#9e9a94"
-  darkAccent: "#ff8466"
-  mobileDarkCanvas: "#0b0b0c"
-  mobileDarkPanel: "#131315"
-  mobileDarkDivider: "#262528"
+  background: "#faf9f7"
+  card: "#ffffff"
+  foreground: "#211b18"
+  primary: "#2b211c"
+  accentForeground: "#a52f15"
+  info: "#235d91"
+  success: "#12563c"
+  warning: "#834408"
+  destructive: "#a61b34"
+  darkBackground: "#0e0d0d"
+  darkCard: "#171514"
+  darkForeground: "#f6f0eb"
+  darkAccentForeground: "#ff9b81"
 rounded:
   control: 8px
   panel: 14px
@@ -33,7 +29,20 @@ Kipivo is a console for directing Bots and reviewing the evidence they produce. 
 
 ## Colors
 
-The canvas, panel, and raised tokens define warm neutral surface depth aligned with the charcoal-and-coral brand mark. Primary actions use ink on the light canvas and warm near-white on the dark canvas. Terracotta coral (`#c23e1d` light / `#ff8466` dark) identifies brand accents, links, focus, and informational states. Green means completed or accepted, amber means attention is needed, and cool crimson means failure or a destructive action. Pair status color with text. Aim for at least 4.5:1 for text and 3:1 for large text and focus indicators. Web and Desktop share the palettes in `packages/ui/src/theme.css`. Mobile uses a warm paper light canvas with white cards. In dark mode, use an OLED-friendly obsidian canvas (`#0b0b0c`), inset cards (`#131315`), and hairline dividers (`#262528`). Mobile follows system appearance by default and applies a user's light or dark preference to the native controls as well.
+Kipivo uses warm paper, a quiet sidebar, and charcoal surfaces in dark mode. Terracotta marks links, focus, and selected actions. Use the Tailwind utilities defined in `packages/ui/src/theme.css`. The theme stylesheet is the source of truth for both color schemes.
+
+| Role                                            | Utilities                                                                                                                                                           |
+| ----------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Document and reading text                       | `bg-background`, `text-foreground`                                                                                                                                  |
+| Contained content and overlays                  | `bg-card` with `text-card-foreground`, `bg-popover` with `text-popover-foreground`                                                                                  |
+| Primary, secondary, and selected controls       | `primary`, `secondary`, `accent` and their paired foregrounds                                                                                                       |
+| Quiet surfaces and secondary text               | `bg-muted`, `text-muted-foreground`                                                                                                                                 |
+| Navigation                                      | `sidebar` and its foreground, primary, accent, border, and ring roles                                                                                               |
+| Dividers, form boundaries, and focus indicators | `border-border`, `border-input`, `ring-ring`                                                                                                                        |
+| Run states                                      | `info`, `success`, and `warning` pair with matching soft backgrounds or foregrounds. Errors and destructive actions use `destructive` and `destructive-foreground`. |
+| Chart series                                    | `chart-1` through `chart-5`                                                                                                                                         |
+
+Web and Desktop activate dark styles with `data-theme="dark"`. The document tracks the operating system by default and applies the console preference when set. Mobile uses corresponding native colors and applies the preference to native controls. Pair status colors with text. Keep text contrast at 4.5:1 or higher and large text and focus indicators at 3:1 or higher.
 
 ## Typography
 
@@ -47,13 +56,13 @@ Mobile uses four native tabs for Tasks, Routines, Discover, and Me. Tasks and Ro
 
 ## Elevation & Depth
 
-Use one subtle line between adjacent workspace surfaces. Use the modal backdrop only when the inspector occupies the foreground. Keep the transition short, around 160–200ms with ease-out, and respect reduced-motion settings. Return focus to the Run card when dismissing the evidence view with Escape or Close.
+Use one subtle line between adjacent workspace surfaces. Use a backdrop for modal interactions. Keep the transition short, around 160–200ms with ease-out, and respect reduced-motion settings. Return focus to the Run card when dismissing the evidence view with Escape or Close.
 
-Use CSS transitions for public pages and the Base UI Tabs indicator shared by Tabs, Inbox, and Settings. Web Console and Desktop use one lightweight Motion provider with reduced-motion support for interactive cards and Steer. Keep timeline rows, terminal output, and Diff rows static.
+Use CSS for control states, Base UI popups and the tab indicator. Use the shared `MotionRoot` for individual console card transitions and queue or inbox changes. Streamed timelines, raw terminal output, and diff lines stay static. Honor reduced-motion preferences in CSS and Motion.
 
 ## Components
 
-A conversation uses plain message surfaces with stable Run and approval cards. Show state on the card and place detailed logs, artifacts, and diffs in the inspector. Use Alt+M to focus the message field when a modal is closed. On iOS use the native approval button when Expo UI is available. Android and preview builds use the shared native fallback. Send confirmation haptics only after the control plane returns the decision.
+Use Base UI for interactive primitives and render labels in both supported languages. Let Bot messages use plain reading surfaces and reserve cards for runs, approvals, and other actionable evidence. Keep keyboard dispatch shortcuts, visible form labels, persistent approval results, and native approval feedback in their existing workflows.
 
 ## Do's and Don'ts
 

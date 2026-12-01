@@ -45,7 +45,7 @@ export function Projects({ workspaceId }: { workspaceId: string }) {
   }
 
   return (
-    <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,25rem)]">
+    <div className="grid items-start gap-6 xl:grid-cols-[minmax(0,1fr)_minmax(0,25rem)]">
       <section className="grid min-w-0 gap-4 wrap-anywhere">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <Title>{m.workspaceProjects({}, messages)}</Title>
@@ -57,12 +57,12 @@ export function Projects({ workspaceId }: { workspaceId: string }) {
         </div>
         <RepositoryScan key={workspaceId} workspaceId={workspaceId} />
         {action.error !== null && (
-          <p role="alert" className="text-sm text-danger">
+          <p role="alert" className="text-sm text-destructive">
             {linkError(action.error)({}, messages)}
           </p>
         )}
         {linked && (
-          <p role="status" className="text-sm text-positive">
+          <p role="status" className="text-sm text-success">
             {m.projectLinkSucceeded({}, messages)}
           </p>
         )}
@@ -134,7 +134,7 @@ export function Tasks({ workspaceId, projectId }: { workspaceId: string; project
   });
   const tasks = useQuery(client.queries.tasks(workspaceId, projectId));
   return (
-    <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,25rem)]">
+    <div className="grid items-start gap-6 xl:grid-cols-[minmax(0,1fr)_minmax(0,25rem)]">
       <section className="grid min-w-0 gap-3 wrap-anywhere">
         <Title>{project.data?.name ?? m.commandProject({}, messages)}</Title>
         <Tabs.Root key={projectId} defaultValue="tasks" className="grid min-w-0 gap-3">
@@ -200,7 +200,7 @@ function MergeStrategySetting({ workspaceId, project }: { workspaceId: string; p
   });
   return (
     <form
-      className="grid gap-3 rounded-panel border border-line bg-panel p-4 shadow-card"
+      className="grid gap-3 rounded-panel border border-border bg-card p-4 sm:p-5"
       onSubmit={(event) => {
         event.preventDefault();
         if (strategy !== project.mergeStrategy && !update.isPending) update.mutate();
@@ -228,12 +228,12 @@ function MergeStrategySetting({ workspaceId, project }: { workspaceId: string; p
         {t("project.saveMergeStrategy")}
       </Button>
       {update.error && (
-        <p role="alert" className="text-sm text-danger">
+        <p role="alert" className="text-sm text-destructive">
           {actionErrorMessage(update.error, locale)}
         </p>
       )}
       {update.isSuccess && (
-        <p role="status" className="text-sm text-positive">
+        <p role="status" className="text-sm text-success">
           {t("project.mergeStrategySaved")}
         </p>
       )}

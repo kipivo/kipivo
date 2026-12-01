@@ -8,7 +8,7 @@ import { useAction, useMessages } from "../../shared";
 export type Bot = RpcOutput["bots"]["get"];
 
 export const selectClass =
-  "min-h-10 w-full rounded-control border border-line bg-panel px-3 text-base text-ink focus-visible:outline-2 focus-visible:outline-primary sm:text-sm";
+  "min-h-10 w-full rounded-control border border-border bg-card px-3 text-base text-foreground focus-visible:outline-2 focus-visible:outline-primary sm:text-sm";
 
 export function SettingsSection({
   title,
@@ -70,7 +70,7 @@ export function SettingsError({ error }: { error: unknown }) {
   const { locale } = useMessages();
   if (error == null) return null;
   return (
-    <p role="alert" className="text-sm text-danger">
+    <p role="alert" className="text-sm text-destructive">
       {actionErrorMessage(error, locale)}
     </p>
   );
@@ -126,7 +126,7 @@ export function RemoveSetting({
         ref={trigger}
         size="sm"
         variant="ghost"
-        className="text-danger"
+        className="text-destructive"
         onClick={() => {
           action.clearError();
           setOpen(true);
@@ -150,7 +150,7 @@ export function RemoveSetting({
             {t("botSettings.cancel")}
           </Button>
           <Button
-            className="border-danger text-danger"
+            className="border-destructive text-destructive"
             disabled={action.pending}
             onClick={() =>
               void action.perform(async () => {

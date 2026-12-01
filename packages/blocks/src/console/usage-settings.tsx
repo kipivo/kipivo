@@ -48,7 +48,7 @@ export function UsageSettings({ workspaceId }: { workspaceId: string }) {
   const format = (key: (typeof columns)[number], value: Totals) =>
     key === "microcents" ? currency.format(value[key] / 100_000_000) : number.format(value[key]);
   return (
-    <section className="grid gap-4 rounded-panel border border-line p-4">
+    <section className="grid gap-4 rounded-panel border border-border bg-card p-4 sm:p-5">
       <h2 className="font-semibold">{t("usage.title")}</h2>
       <div className="flex flex-wrap items-end gap-3">
         <Select

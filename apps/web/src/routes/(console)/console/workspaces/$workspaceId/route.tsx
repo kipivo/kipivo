@@ -1,5 +1,5 @@
 import { consoleParams, consoleSearch } from "@kipivo/blocks/console-paths";
-import { Notice } from "@kipivo/ui";
+import { ConsoleNotFound } from "@kipivo/blocks";
 import { createFileRoute, Outlet, notFound } from "@tanstack/react-router";
 
 export const Route = createFileRoute("/(console)/console/workspaces/$workspaceId")({
@@ -11,6 +11,6 @@ export const Route = createFileRoute("/(console)/console/workspaces/$workspaceId
       return parsed.data;
     },
   },
-  notFoundComponent: () => <Notice>Page not found.</Notice>,
+  notFoundComponent: ConsoleNotFound,
   component: Outlet,
 });

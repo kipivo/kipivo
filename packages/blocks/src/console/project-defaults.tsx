@@ -63,7 +63,7 @@ export function ProjectDefaults({ project }: { project: Project }) {
           {t("botSettings.save")}
         </Button>
         {save.isError && (
-          <p role="alert" className="text-sm text-danger">
+          <p role="alert" className="text-sm text-destructive">
             {t("settings.failed")}
           </p>
         )}

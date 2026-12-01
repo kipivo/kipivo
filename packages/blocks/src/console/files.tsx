@@ -1,6 +1,7 @@
 import { keys } from "@kipivo/client/react";
 import type { RpcInput, RpcOutput } from "@kipivo/protocol";
-import { Button, Notice } from "@kipivo/ui";
+import { Badge, Button, ButtonGroup, EmptyState, Notice } from "@kipivo/ui";
+import { File01Icon, Icon } from "@kipivo/ui/icons";
 import { useInfiniteQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { Attachment } from "../attachments";
@@ -31,19 +32,19 @@ export function FileLibrary({ workspaceId }: { workspaceId: string }) {
   return (
     <section className="grid gap-4">
       <h1 className="text-3xl font-semibold tracking-tight">{t("files.title")}</h1>
-      <div className="flex flex-wrap gap-2">
+      <ButtonGroup className="w-fit flex-wrap gap-1.5" aria-label={t("files.title")}>
         {filters.map(([value, label]) => (
           <Button
             key={label}
             size="sm"
             aria-pressed={kind === value}
-            variant={kind === value ? "primary" : "secondary"}
+            variant={kind === value ? "primary" : "ghost"}
             onClick={() => setKind(value)}
           >
             {t(label)}
           </Button>
         ))}
-      </div>
+      </ButtonGroup>
       {query.isPending ? (
         <Notice>{t("activity.loading")}</Notice>
       ) : query.isError ? (
@@ -51,13 +52,13 @@ export function FileLibrary({ workspaceId }: { workspaceId: string }) {
           {t("files.failed")}
         </Notice>
       ) : items.length ? (
-        <ul className="grid gap-3">
+        <ul className="divide-y divide-border overflow-hidden rounded-panel border border-border bg-card">
           {items.map((item) => (
             <LibraryItem key={item.id} workspaceId={workspaceId} file={item} />
           ))}
         </ul>
       ) : (
-        <Notice>{t("files.empty")}</Notice>
+        <EmptyState title={t("files.empty")} />
       )}
       {query.hasNextPage && (
         <Button
@@ -87,20 +88,25 @@ function LibraryItem({ workspaceId, file }: { workspaceId: string; file: Item })
   }
   const label = filters.find(([kind]) => kind === file.kind)?.[1] ?? "files.all";
   return (
-    <li className="grid gap-2 rounded-panel border border-line bg-panel p-3">
-      <div className="flex flex-wrap items-baseline justify-between gap-2">
-        <h2 className="font-semibold wrap-anywhere">{file.filename}</h2>
-        <time className="text-xs text-muted-foreground" dateTime={file.createdAt}>
-          {new Date(file.createdAt).toLocaleString(locale)}
-        </time>
+    <li className="grid gap-3 p-4 sm:p-5">
+      <div className="flex flex-wrap items-center gap-3">
+        <span className="grid size-10 shrink-0 place-items-center rounded-control bg-accent text-accent-foreground">
+          <Icon icon={File01Icon} size={20} aria-hidden />
+        </span>
+        <div className="min-w-0 flex-1">
+          <h2 className="font-semibold wrap-anywhere">{file.filename}</h2>
+          <time className="text-xs text-muted-foreground" dateTime={file.createdAt}>
+            {new Date(file.createdAt).toLocaleString(locale)}
+          </time>
+        </div>
+        <Badge>{t(label)}</Badge>
       </div>
-      <p className="text-xs text-muted-foreground">{t(label)}</p>
       <Attachment client={client.files} id={file.id} metadata={file} />
       <p className="text-xs wrap-anywhere text-muted-foreground">
         {t("files.digest")} <code>{file.sha256}</code>
       </p>
       {action.error !== null && (
-        <p role="alert" className="text-sm text-danger">
+        <p role="alert" className="text-sm text-destructive">
           {t("files.deleteFailed")}
         </p>
       )}
@@ -111,8 +117,7 @@ function LibraryItem({ workspaceId, file }: { workspaceId: string; file: Item })
             <Button
               size="sm"
               disabled={action.pending}
-              variant="secondary"
-              className="text-danger"
+              variant="destructive"
               onClick={() => void remove()}
             >
               {t("files.delete")}

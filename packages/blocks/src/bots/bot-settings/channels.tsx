@@ -130,7 +130,7 @@ export function BotChannelSettings({ bot }: { bot: Bot }) {
         </div>
       )}
       {active && (
-        <div className="grid min-w-0 gap-3 rounded-control border border-line bg-raised/35 p-3.5 sm:p-4">
+        <div className="grid min-w-0 gap-3 rounded-control border border-border bg-muted/35 p-3.5 sm:p-4">
           <p id={commandHint} className="text-sm">
             {t(active.provider === "telegram" ? "telegram.linkHint" : "channels.linkHint")}
           </p>
@@ -177,7 +177,7 @@ export function BotChannelSettings({ bot }: { bot: Bot }) {
         </div>
       )}
       {!active && linked && (
-        <p role="status" className="text-sm text-positive">
+        <p role="status" className="text-sm text-success">
           {t("channels.linked")}
         </p>
       )}
@@ -195,7 +195,7 @@ export function BotChannelSettings({ bot }: { bot: Bot }) {
         <p className="text-sm text-muted-foreground">{t("channels.empty")}</p>
       )}
       {!!bindings.data?.length && (
-        <ul role="list" className="divide-y divide-line border-y border-line">
+        <ul role="list" className="divide-y divide-border border-y border-border">
           {bindings.data.map((binding) => (
             <li key={binding.id} className="flex flex-wrap items-start justify-between gap-2 py-3">
               <div className="min-w-0 flex-1">

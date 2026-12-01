@@ -1,11 +1,14 @@
 import { useLocale } from "@kipivo/i18n";
 import { translate } from "@kipivo/i18n/copy";
-import { Badge, Button, Input, Notice, Select } from "@kipivo/ui";
+import { opsNoModelRequests, opsNoRateLimits } from "@kipivo/i18n/messages";
+import { Badge, Button, Input, Notice, Select, Table, TableCell, TableHead } from "@kipivo/ui";
+import { Icon, Pulse01Icon, TaskDone01Icon, UserGroupIcon } from "@kipivo/ui/icons";
 import { Link } from "@tanstack/react-router";
 import { useEffect, useState, type FormEvent } from "react";
 
 const panels = ["overview", "accounts", "audit"] as const;
 type Panel = (typeof panels)[number];
+const panelIcons = { overview: Pulse01Icon, accounts: UserGroupIcon, audit: TaskDone01Icon };
 type Account = {
   id: string;
   email: string;
@@ -62,15 +65,19 @@ export function OpsDashboard({ panel }: { panel: Panel }) {
   const locale = useLocale();
   return (
     <>
-      <nav aria-label={translate(locale, "ops.title")} className="flex flex-wrap gap-2">
+      <nav
+        aria-label={translate(locale, "ops.title")}
+        className="flex flex-wrap gap-1.5 rounded-panel border border-sidebar-border bg-sidebar p-1.5"
+      >
         {panels.map((key) => (
           <Link
             key={key}
             to="/ops/$panel"
             params={{ panel: key }}
             aria-current={panel === key ? "page" : undefined}
-            className={`rounded-full border border-line px-3 py-2 text-sm focus-visible:outline-2 focus-visible:outline-ring ${panel === key ? "bg-raised font-medium" : "bg-panel"}`}
+            className="inline-flex min-h-9 items-center gap-2 rounded-control px-3 text-sm font-medium text-sidebar-foreground hover:bg-sidebar-accent focus-visible:outline-2 focus-visible:outline-sidebar-ring aria-[current=page]:bg-sidebar-accent aria-[current=page]:text-sidebar-primary"
           >
+            <Icon icon={panelIcons[key]} size={17} aria-hidden />
             {translate(locale, `ops.${key}`)}
           </Link>
         ))}
@@ -82,8 +89,7 @@ export function OpsDashboard({ panel }: { panel: Panel }) {
   );
 }
 
-const panelClass =
-  "grid min-w-0 gap-4 rounded-panel border border-line bg-panel p-4 shadow-card sm:p-5";
+const panelClass = "grid min-w-0 gap-4 rounded-panel border border-border bg-card p-4 sm:p-5";
 
 function Platform() {
   const locale = useLocale();
@@ -112,13 +118,16 @@ function Platform() {
   };
   return (
     <>
-      <dl className="grid gap-3 sm:grid-cols-3">
+      <dl className="grid grid-cols-2 gap-px overflow-hidden rounded-panel border border-border bg-border md:grid-cols-4">
         {(Object.keys(values) as (keyof typeof values)[]).map((key) => (
-          <div key={key} className={panelClass}>
+          <div
+            key={key}
+            className="grid min-w-0 content-start gap-2 bg-card p-3 last:col-span-2 sm:p-4"
+          >
             <dt className="text-sm text-muted-foreground">
               {translate(locale, `ops.metric.${key}`)}
             </dt>
-            <dd className="text-2xl font-semibold tracking-tight tabular-nums">
+            <dd className="text-2xl leading-tight font-semibold wrap-anywhere tracking-tight tabular-nums sm:text-3xl">
               {values[key].toLocaleString(locale)}
             </dd>
           </div>
@@ -126,39 +135,61 @@ function Platform() {
       </dl>
       <section className={panelClass}>
         <h2 className="font-semibold">{translate(locale, "ops.models")}</h2>
-        <div className="overflow-x-auto">
-          <table className="w-full text-left text-sm [&_td]:px-3 [&_td]:py-2 [&_td]:tabular-nums [&_th]:px-3 [&_th]:py-2">
-            <thead className="bg-raised text-xs text-muted-foreground">
+        <div className="min-w-0 overflow-hidden rounded-control border border-border">
+          <Table className="table-fixed">
+            <thead>
               <tr>
                 {(["model", "count", "failed", "p95"] as const).map((key) => (
-                  <th key={key}>{translate(locale, `ops.model.${key}`)}</th>
+                  <TableHead key={key} className="px-2 wrap-anywhere sm:px-4">
+                    {translate(locale, `ops.model.${key}`)}
+                  </TableHead>
                 ))}
               </tr>
             </thead>
-            <tbody className="divide-y divide-line">
+            <tbody>
+              {!data.models.length && (
+                <tr>
+                  <TableCell colSpan={4} className="text-muted-foreground">
+                    {opsNoModelRequests({}, { locale })}
+                  </TableCell>
+                </tr>
+              )}
               {data.models.map((model) => (
                 <tr key={JSON.stringify([model.provider, model.model])}>
-                  <th scope="row">
+                  <th
+                    scope="row"
+                    className="border-b border-border px-2 py-3 text-left font-medium wrap-anywhere sm:px-4"
+                  >
                     {model.provider} / {model.model}
                   </th>
-                  <td>{model.count}</td>
-                  <td>{((100 * model.failed) / Math.max(1, model.count)).toFixed(1)}%</td>
-                  <td>{model.p95.toFixed(0)} ms</td>
+                  <TableCell className="px-2 wrap-anywhere tabular-nums sm:px-4">
+                    {model.count}
+                  </TableCell>
+                  <TableCell className="px-2 wrap-anywhere tabular-nums sm:px-4">
+                    {((100 * model.failed) / Math.max(1, model.count)).toFixed(1)}%
+                  </TableCell>
+                  <TableCell className="px-2 wrap-anywhere tabular-nums sm:px-4">
+                    {model.p95.toFixed(0)} ms
+                  </TableCell>
                 </tr>
               ))}
             </tbody>
-          </table>
+          </Table>
         </div>
       </section>
       <section className={panelClass}>
         <h2 className="font-semibold">{translate(locale, "ops.ratelimits")}</h2>
-        <ul>
+        {!data.rateLimits.length && (
+          <p className="text-sm text-muted-foreground">{opsNoRateLimits({}, { locale })}</p>
+        )}
+        <dl className="divide-y divide-border rounded-control border border-border empty:hidden">
           {data.rateLimits.map(({ route, limited }) => (
-            <li key={route}>
-              {route} · {limited.toLocaleString(locale)}
-            </li>
+            <div key={route} className="flex items-baseline justify-between gap-4 px-3 py-2.5">
+              <dt className="min-w-0 font-mono text-xs wrap-anywhere">{route}</dt>
+              <dd className="font-mono text-sm tabular-nums">{limited.toLocaleString(locale)}</dd>
+            </div>
           ))}
-        </ul>
+        </dl>
       </section>
     </>
   );
@@ -213,7 +244,7 @@ function Accounts() {
           void perform(() => refresh(search));
         }}
       >
-        <label className="grid gap-2">
+        <label className="grid gap-2 text-sm font-medium">
           {translate(locale, "ops.lookup")}
           <Input
             value={search}
@@ -306,7 +337,7 @@ function Accounts() {
             name="reason"
             required
             maxLength={500}
-            className="min-h-20 rounded-control border border-line bg-panel p-2"
+            className="min-h-20 rounded-control border border-border bg-card p-2"
           />
         </label>
         <Button className="justify-self-start" disabled={busy}>
@@ -368,7 +399,7 @@ function AuditList() {
         <Button>{translate(locale, "ops.search")}</Button>
       </form>
       {failed && <Notice>{translate(locale, "settings.failed")}</Notice>}
-      <ul className="divide-y divide-line">
+      <ul className="divide-y divide-border">
         {entries.map((entry) => (
           <li className="grid min-w-0 gap-1 py-3 text-sm wrap-anywhere tabular-nums" key={entry.id}>
             <span>

@@ -158,13 +158,13 @@ function ExpandableApproval({
   const reduceMotion = useReducedMotion();
   const [open, setOpen] = useState(true);
   return (
-    <div className="min-w-0 rounded-panel border border-line bg-panel shadow-card">
+    <div className="min-w-0 rounded-panel border border-border bg-card">
       <button
         type="button"
         aria-expanded={open}
         aria-controls={id}
         onClick={() => setOpen(!open)}
-        className="flex w-full flex-wrap items-center justify-between gap-2 rounded-panel px-4 py-2 text-left text-sm font-semibold focus-visible:outline-2 focus-visible:outline-ring"
+        className="flex w-full flex-wrap items-center justify-between gap-2 rounded-panel px-4 py-3 text-left text-sm font-semibold focus-visible:outline-2 focus-visible:outline-ring"
       >
         {label}
         <Badge tone="warning" dot>
@@ -180,7 +180,7 @@ function ExpandableApproval({
               animate={{ opacity: 1 }}
               exit={{ opacity: 0 }}
               transition={{ duration: reduceMotion ? 0 : 0.16, ease: easeOut }}
-              className="px-2 pb-2"
+              className="border-t border-border px-3 py-3"
             >
               {children}
             </m.div>

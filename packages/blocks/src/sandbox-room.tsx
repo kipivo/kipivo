@@ -120,9 +120,9 @@ export default function SandboxRoom({
         event.preventDefault();
         onClose();
       }}
-      className="fixed inset-0 m-auto max-h-[calc(100dvh-1.5rem)] w-[min(56rem,calc(100%-1.5rem))] max-w-none overflow-auto overscroll-contain rounded-panel border border-line bg-panel text-ink backdrop:overflow-hidden backdrop:bg-black/55 backdrop:overscroll-contain"
+      className="fixed inset-0 m-auto max-h-[calc(100dvh-1.5rem)] w-[min(56rem,calc(100%-1.5rem))] max-w-none overflow-auto overscroll-contain rounded-panel border border-border bg-popover text-popover-foreground backdrop:overflow-hidden backdrop:bg-black/55 backdrop:overscroll-contain"
     >
-      <header className="sticky top-0 z-10 flex flex-wrap items-center justify-between gap-2 border-b border-line bg-panel px-4 py-3 sm:px-5">
+      <header className="sticky top-0 z-10 flex flex-wrap items-center justify-between gap-2 border-b border-border bg-popover px-4 py-3 sm:px-5">
         <h2 id={title} className="text-base font-semibold">
           {t("computer.room")}
         </h2>
@@ -180,11 +180,11 @@ export default function SandboxRoom({
         </div>
         {room.lease && <p className="text-sm text-muted-foreground">{t("computer.leaveHint")}</p>}
         {!!room.error && !room.issue && (
-          <p role="alert" className="text-sm text-danger">
+          <p role="alert" className="text-sm text-destructive">
             {t("computer.inputError")}
           </p>
         )}
-        <div className="grid min-h-36 place-items-center overflow-hidden rounded-control border border-line bg-raised">
+        <div className="grid min-h-36 place-items-center overflow-hidden rounded-panel border border-border bg-muted">
           {frame ? (
             <img
               ref={image}

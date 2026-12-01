@@ -33,7 +33,7 @@ export function ProjectReviewerSetting({
   });
   return (
     <form
-      className="grid gap-3 rounded-panel border border-line bg-panel p-4 shadow-card"
+      className="grid gap-3 rounded-panel border border-border bg-card p-4 shadow-card"
       onSubmit={(event) => {
         event.preventDefault();
         if (changed && !update.isPending) update.mutate();
@@ -61,12 +61,12 @@ export function ProjectReviewerSetting({
         {t("project.saveReviewer")}
       </Button>
       {(bots.error || update.error) && (
-        <p role="alert" className="text-sm text-danger">
+        <p role="alert" className="text-sm text-destructive">
           {actionErrorMessage(update.error ?? bots.error, locale)}
         </p>
       )}
       {update.isSuccess && (
-        <p role="status" className="text-sm text-positive">
+        <p role="status" className="text-sm text-success">
           {t("project.reviewerSaved")}
         </p>
       )}

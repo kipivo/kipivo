@@ -32,10 +32,10 @@ export function DiffStats({ file }: { file: UnifiedDiffFile }) {
   const { t } = useMessages();
   return (
     <span className="flex shrink-0 gap-1.5 font-mono text-xs tabular-nums">
-      <span className="text-positive">
+      <span className="text-success">
         <span className="sr-only">{t("review.additions")} </span>+{file.additions}
       </span>
-      <span className="text-danger">
+      <span className="text-destructive">
         <span className="sr-only">{t("review.deletions")} </span>−{file.deletions}
       </span>
     </span>
@@ -56,7 +56,10 @@ export function DiffFileTree({
   const tree = useMemo(() => buildTree(files, unnamed), [files, unnamed]);
   const selectedPath = files[selected]?.newPath ?? files[selected]?.oldPath ?? unnamed;
   return (
-    <nav aria-label={t("mobile.changedFiles")} className="min-w-0 bg-raised/70">
+    <nav
+      aria-label={t("mobile.changedFiles")}
+      className="min-w-0 bg-sidebar text-sidebar-foreground"
+    >
       <details open>
         <summary className="cursor-pointer px-3 py-3 text-xs font-semibold focus-visible:outline focus-visible:-outline-offset-2 focus-visible:outline-primary">
           {t("mobile.changedFiles")}{" "}
@@ -95,10 +98,10 @@ function FolderEntries({
         return (
           <li key={name}>
             <details open={selectedPath.startsWith(path)}>
-              <summary className="cursor-pointer wrap-anywhere rounded-control px-1.5 py-1.5 font-mono text-xs text-muted-foreground hover:bg-panel focus-visible:outline focus-visible:outline-primary">
+              <summary className="cursor-pointer wrap-anywhere rounded-control px-1.5 py-1.5 font-mono text-xs text-muted-foreground hover:bg-card focus-visible:outline focus-visible:outline-primary">
                 {name}/
               </summary>
-              <div className="ml-2.5 border-l border-line pl-1.5">
+              <div className="ml-2.5 border-l border-border pl-1.5">
                 <FolderEntries
                   folder={child}
                   prefix={path}
@@ -118,7 +121,7 @@ function FolderEntries({
             title={path}
             aria-current={selected === index ? "true" : undefined}
             onClick={() => onSelect(index)}
-            className="flex min-h-8 w-full min-w-0 cursor-pointer items-center justify-between gap-2 rounded-control px-1.5 text-left hover:bg-panel focus-visible:outline focus-visible:outline-primary aria-[current=true]:bg-panel aria-[current=true]:font-semibold"
+            className="flex min-h-8 w-full min-w-0 cursor-pointer items-center justify-between gap-2 rounded-control px-1.5 text-left hover:bg-card focus-visible:outline focus-visible:outline-primary aria-[current=true]:bg-sidebar-accent aria-[current=true]:font-semibold aria-[current=true]:text-sidebar-primary"
           >
             <span className="truncate font-mono text-xs">{name}</span>
             <DiffStats file={file} />

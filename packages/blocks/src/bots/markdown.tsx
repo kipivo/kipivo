@@ -1,4 +1,5 @@
 import { ScrollArea } from "@kipivo/ui";
+import { PlanSteps } from "@kipivo/ui/components/agent";
 import { isValidElement, memo, type ReactNode } from "react";
 import Markdown, { type Components } from "react-markdown";
 import remarkGfm from "remark-gfm";
@@ -22,8 +23,8 @@ function CodeBlock({ children }: { children?: ReactNode }) {
   const language = code?.className?.match(/(?:^|\s)language-([^\s]+)/)?.[1];
   const value = typeof code?.children === "string" ? code.children.replace(/\n$/, "") : "";
   return (
-    <div className="min-w-0 rounded-control border border-line bg-panel">
-      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-line px-2 py-1 text-xs text-muted-foreground">
+    <div className="min-w-0 rounded-control border border-border bg-card">
+      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border px-2 py-1 text-xs text-muted-foreground">
         <span className="font-mono wrap-anywhere">{language ?? t("markdown.code")}</span>
         <CopyTextButton text={value} label={t("copy.code")} />
       </div>
@@ -37,7 +38,7 @@ function CodeBlock({ children }: { children?: ReactNode }) {
 function MarkdownTable({ children }: { children?: ReactNode }) {
   const { t } = useMessages();
   return (
-    <ScrollArea label={t("markdown.table")} className="rounded-control border border-line">
+    <ScrollArea label={t("markdown.table")} className="rounded-control border border-border">
       <table className="w-max min-w-full border-collapse text-left">{children}</table>
     </ScrollArea>
   );
@@ -70,7 +71,7 @@ const components: Components = {
     </ol>
   ),
   blockquote: ({ children }) => (
-    <blockquote className="border-s-2 border-line ps-3 text-muted-foreground">
+    <blockquote className="border-s-2 border-border ps-3 text-muted-foreground">
       {children}
     </blockquote>
   ),
@@ -78,24 +79,39 @@ const components: Components = {
   code: ({ children, className }) => <code className={className}>{children}</code>,
   table: MarkdownTable,
   th: ({ children, style }) => (
-    <th scope="col" style={style} className="border-b border-line bg-panel px-3 py-1 font-semibold">
+    <th
+      scope="col"
+      style={style}
+      className="border-b border-border bg-card px-3 py-1 font-semibold"
+    >
       {children}
     </th>
   ),
   td: ({ children, style }) => (
-    <td style={style} className="border-t border-line px-3 py-1">
+    <td style={style} className="border-t border-border px-3 py-1">
       {children}
     </td>
   ),
 };
 
-export const BotMarkdown = memo(function BotMarkdown({ content }: { content: string }) {
+const planComponents: Components = {
+  ...components,
+  ol: ({ start, children }) => <PlanSteps start={start}>{children}</PlanSteps>,
+};
+
+export const BotMarkdown = memo(function BotMarkdown({
+  content,
+  plan = false,
+}: {
+  content: string;
+  plan?: boolean;
+}) {
   return (
-    <div className="min-w-0 space-y-2 [&_:not(pre)>code]:rounded [&_:not(pre)>code]:bg-panel [&_:not(pre)>code]:px-1 [&_:not(pre)>code]:font-mono">
+    <div className="min-w-0 space-y-2 [&_:not(pre)>code]:rounded [&_:not(pre)>code]:bg-card [&_:not(pre)>code]:px-1 [&_:not(pre)>code]:font-mono">
       <Markdown
         remarkPlugins={[remarkGfm]}
         urlTransform={(url, key) => (key === "href" ? safeHref(url) : undefined)}
-        components={components}
+        components={plan ? planComponents : components}
       >
         {content}
       </Markdown>

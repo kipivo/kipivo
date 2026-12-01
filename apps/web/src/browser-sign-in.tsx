@@ -1,11 +1,11 @@
 import { useLocale } from "@kipivo/i18n";
 import * as m from "@kipivo/i18n/messages";
-import { Button, Notice } from "@kipivo/ui";
+import { Button, Input, Notice } from "@kipivo/ui";
 import { useEffect, useState, type FormEvent } from "react";
 import { z } from "zod";
 import { authRequest, AuthRequestError, useBrowserSession } from "./auth";
 import { BrowserFactorChallenge, signInWithPasskey, TurnstileWidget } from "./browser-factors";
-import { Landing } from "./landing";
+import { AuthHeading, Landing } from "./landing";
 
 const providerConfig = z.object({
   emailPassword: z.literal(true),
@@ -15,7 +15,6 @@ const providerConfig = z.object({
   passwordReset: z.boolean(),
   turnstileSiteKey: z.string().optional(),
 });
-const inputClass = "h-control-md rounded-control border border-line bg-canvas px-3";
 
 export function BrowserSignIn({ heading }: { heading?: string } = {}) {
   const locale = useLocale();
@@ -31,9 +30,7 @@ export function BrowserSignInFields({ heading }: { heading?: string } = {}) {
   const session = useBrowserSession();
   return (
     <div className="grid gap-4">
-      <h2 className="text-xl font-semibold tracking-tight">
-        {heading ?? m.publicConsole({}, { locale })}
-      </h2>
+      <AuthHeading>{heading ?? m.publicConsole({}, { locale })}</AuthHeading>
       {session === "loading" ? (
         <Notice>{m.publicCheckingSession({}, { locale })}</Notice>
       ) : session === "error" ? (
@@ -126,12 +123,11 @@ function SignInOptions() {
 
   return (
     <>
-      <form className="grid gap-2" method="post" onSubmit={email} aria-busy={pending}>
+      <form className="grid gap-2.5" method="post" onSubmit={email} aria-busy={pending}>
         <label className="text-sm font-medium" htmlFor="auth-email">
           {m.publicEmail({}, { locale })}
         </label>
-        <input
-          className={inputClass}
+        <Input
           id="auth-email"
           name="email"
           type="email"
@@ -153,9 +149,8 @@ function SignInOptions() {
             {m.publicShowPassword({}, { locale })}
           </button>
         </div>
-        <input
+        <Input
           key={register ? "new" : "current"}
-          className={inputClass}
           id="auth-password"
           name="password"
           type={showPassword ? "text" : "password"}
@@ -179,6 +174,7 @@ function SignInOptions() {
         <Button
           type="submit"
           variant="primary"
+          className="mt-1.5"
           disabled={pending || (!!providers.turnstileSiteKey && !captcha)}
         >
           {register ? m.publicCreateAccount({}, { locale }) : m.publicEmailSignIn({}, { locale })}
@@ -190,7 +186,7 @@ function SignInOptions() {
         </a>
       )}
       {error && (
-        <p role="alert" className="text-sm text-danger">
+        <p role="alert" className="text-sm text-destructive">
           {error({}, { locale })}
         </p>
       )}
@@ -242,7 +238,7 @@ function SignInOptions() {
       )}
       {providers.devLogin && (
         <form
-          className="grid gap-2 border-t border-line pt-4"
+          className="grid gap-2 border-t border-border pt-4"
           method="post"
           onSubmit={(event) => {
             event.preventDefault();
@@ -254,10 +250,9 @@ function SignInOptions() {
           }}
         >
           <label className="text-sm font-medium" htmlFor="dev-username">
-            Development username
+            {m.publicDevUsername({}, { locale })}
           </label>
-          <input
-            className={inputClass}
+          <Input
             id="dev-username"
             name="username"
             autoComplete="username"
@@ -265,7 +260,7 @@ function SignInOptions() {
             maxLength={32}
           />
           <Button type="submit" disabled={pending}>
-            Dev Login
+            {m.publicDevLogin({}, { locale })}
           </Button>
         </form>
       )}

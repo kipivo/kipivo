@@ -14,7 +14,7 @@ export function AiReview({ content }: { content?: string }) {
   const review = readReview(content);
   if (!review) return null;
   return (
-    <section className="grid gap-2 rounded-panel border border-line bg-panel p-4">
+    <section className="grid gap-2 rounded-panel border border-border bg-card p-4">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <h3 className="text-sm font-semibold">{t("review.aiReview")}</h3>
         <Badge tone={tone[review.risk]}>{t(`settings.${review.risk}`)}</Badge>

@@ -13,8 +13,9 @@ async function chooseOption(page: Page, select: Locator, name: string) {
 
 async function login(page: Page, workspaceHeading = "Workspaces") {
   await page.goto("/");
-  await page.getByLabel("Development username").fill("golden");
-  await page.getByRole("button", { name: "Dev Login" }).click();
+  const zh = workspaceHeading === "工作区";
+  await page.getByLabel(zh ? "开发登录用户名" : "Development username").fill("golden");
+  await page.getByRole("button", { name: zh ? "开发登录" : "Dev Login" }).click();
   await expect(page).toHaveURL(/\/console$/);
   await expect(page.getByRole("heading", { name: workspaceHeading, exact: true })).toBeVisible();
   await page.getByRole("link", { name: "Personal" }).click();
@@ -434,6 +435,9 @@ test("continues the Bot conversation while a background run and an approval are 
 
     const approval = page.getByRole("article", { name: "Merge changes" });
     await expect(approval.getByText("Pending approval")).toBeVisible();
+    await expect(approval.getByRole("button", { name: "Approve", exact: true })).toBeInViewport({
+      ratio: 1,
+    });
     await composer.fill("I can still send a message while the approval is pending.");
     await send.click();
     await expect(
@@ -635,6 +639,7 @@ test("public language routes render indexable metadata independent of the saved 
 });
 
 test("email registration on the Mobile authorization page resumes with consent", async ({
+  baseURL,
   page,
 }) => {
   const challenge = "a".repeat(43);
@@ -663,7 +668,15 @@ test("email registration on the Mobile authorization page resumes with consent",
   await page.getByLabel("Email", { exact: true }).fill(email);
   await page.getByLabel("Password", { exact: true }).fill(password);
   await page.getByRole("button", { name: "Sign in", exact: true }).click();
-  await expect(page.getByRole("button", { name: "Review request" })).toBeVisible();
+  const device = await page.request.post("/api/auth/device/code", {
+    data: { client_id: "kipivo-cli", runner_name: "Mobile authorization fixture" },
+    headers: { Origin: new URL(baseURL!).origin },
+  });
+  expect(device.ok()).toBe(true);
+  const { user_code: userCode } = (await device.json()) as { user_code: string };
+  await page.getByLabel("Code from your terminal").fill(userCode);
+  await page.getByRole("button", { name: "Review request" }).click();
+  await expect(page.getByRole("button", { name: "Approve runner" })).toBeVisible();
 });
 
 test("changes console appearance and language without reloading", async ({ page }) => {

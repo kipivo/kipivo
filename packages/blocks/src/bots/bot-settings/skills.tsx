@@ -90,7 +90,7 @@ export function WorkspaceSkillSettings({ bot }: { bot: Bot }) {
           key={target?.id ?? "new"}
           aria-label={t(target ? "skill.edit" : "skill.add")}
           onSubmit={save}
-          className="rounded-control border border-line bg-raised/35 p-3.5 sm:p-4"
+          className="rounded-control border border-border bg-muted/35 p-3.5 sm:p-4"
         >
           <fieldset disabled={action.pending} className="grid min-w-0 gap-4">
             <SettingsField label="skill.name">
@@ -174,7 +174,7 @@ export function WorkspaceSkillSettings({ bot }: { bot: Bot }) {
         <p className="text-sm text-muted-foreground">{t("skill.empty")}</p>
       )}
       {!!skills.data?.length && (
-        <ul role="list" className="divide-y divide-line border-y border-line">
+        <ul role="list" className="divide-y divide-border border-y border-border">
           {skills.data.map((skill) => (
             <li key={skill.id} className="grid gap-2 py-3">
               <div className="flex flex-wrap items-start justify-between gap-2">

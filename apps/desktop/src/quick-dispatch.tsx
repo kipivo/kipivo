@@ -95,7 +95,7 @@ export function DesktopDispatchWindow() {
     >
       <header
         data-tauri-drag-region
-        className="flex items-center justify-between gap-2 border-b border-line pb-2"
+        className="flex items-center justify-between gap-2 border-b border-border pb-2"
       >
         <h1 className="text-lg font-semibold">{t("command.dispatch")}</h1>
         <div className="flex gap-2">

@@ -60,7 +60,7 @@ export function RepositoryScan({ workspaceId }: { workspaceId: string }) {
   }
 
   return (
-    <div className="grid gap-2 rounded-panel border border-line p-3">
+    <div className="grid gap-2 rounded-panel border border-border p-3">
       <Button size="sm" className="w-fit" onClick={() => void scan()} disabled={pending}>
         {title}
       </Button>

@@ -2,6 +2,7 @@ import { useLocale, useSetLocale } from "@kipivo/i18n";
 import { language, publicSkip } from "@kipivo/i18n/messages";
 import { isLocale } from "@kipivo/i18n/runtime";
 import { LanguageFooter, SkipLink } from "@kipivo/ui";
+import { useSystemTheme } from "@kipivo/ui/hooks/document-theme";
 import { HeadContent, Scripts, useLocation } from "@tanstack/react-router";
 import { useEffect, useState, type ReactNode } from "react";
 import { DesktopDispatchWindow } from "./quick-dispatch";
@@ -35,6 +36,7 @@ function DesktopLanguageControl() {
 }
 
 export function DesktopDocument({ children }: { children: ReactNode }) {
+  useSystemTheme();
   const locale = useLocale();
   useInitializeLocale();
   const [dispatch, setDispatch] = useState(false);

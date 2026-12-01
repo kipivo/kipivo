@@ -3,7 +3,7 @@ import { eq } from "drizzle-orm";
 import { files, messages, tasks } from "@kipivo/db/schema";
 import { purgeExpiredFiles } from "../src/storage/maintenance";
 import type { StorageAdapter } from "../src/storage/adapter";
-import { harness, login, scenario } from "./harness";
+import { harness, login, scenario, waitFor } from "./harness";
 
 test("file library pagination is workspace-scoped and object deletion precedes reference cleanup", async () => {
   let fail = true;
@@ -92,7 +92,16 @@ test("file library pagination is workspace-scoped and object deletion precedes r
       (await app.db.select().from(messages).where(eq(messages.id, sent.message.id)))[0]?.fileIds,
     ).toContain(first);
     fail = false;
-    await purgeExpiredFiles(app.db, storage, new Date(Date.now() + 6 * 60_000));
+    const retryAt = new Date(Date.now() + 6 * 60_000);
+    // A scheduled sweep can hold the advisory lock when the test runs the retry.
+    await waitFor(
+      async () => {
+        await purgeExpiredFiles(app.db, storage, retryAt);
+        return stored.has(first);
+      },
+      (present) => !present,
+      "file purge retry",
+    );
     expect(stored.has(first)).toBe(false);
     expect(await app.db.select().from(files).where(eq(files.id, first))).toEqual([]);
     expect((await app.db.select().from(tasks).where(eq(tasks.id, input.id)))[0]?.fileIds).toEqual([

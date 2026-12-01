@@ -1,4 +1,4 @@
-import { Task, consoleParams, Notice } from "@kipivo/blocks";
+import { Task, consoleParams, ConsoleNotFound } from "@kipivo/blocks";
 import { createFileRoute, notFound } from "@tanstack/react-router";
 
 export const Route = createFileRoute(
@@ -11,7 +11,7 @@ export const Route = createFileRoute(
       return parsed.data;
     },
   },
-  notFoundComponent: () => <Notice>Page not found.</Notice>,
+  notFoundComponent: ConsoleNotFound,
   component: Page,
 });
 

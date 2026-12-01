@@ -16,11 +16,13 @@ export function RunFlowSelect({
   value,
   select,
   disabled,
+  compact = false,
 }: {
   modes: readonly RunFlowMode[];
   value: RunFlowMode;
   select: (mode: RunFlowMode) => void;
   disabled?: boolean;
+  compact?: boolean;
 }) {
   const id = useId();
   const { t } = useMessages();
@@ -28,7 +30,10 @@ export function RunFlowSelect({
   return (
     <Select
       id={id}
-      label={t("runFlow.label")}
+      label={compact ? undefined : t("runFlow.label")}
+      aria-label={compact ? t("runFlow.label") : undefined}
+      size={compact ? "sm" : undefined}
+      className={compact ? "w-auto" : undefined}
       disabled={disabled}
       value={value}
       items={modes.map((mode) => ({ value: mode, label: t(`runFlow.${mode}`) }))}

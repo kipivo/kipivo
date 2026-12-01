@@ -1,4 +1,4 @@
-import { m, easeOut } from "@kipivo/ui/motion";
+import { m, easeOut, useReducedMotion } from "@kipivo/ui/motion";
 import { supportsRunInput, type RpcOutput } from "@kipivo/protocol";
 import { Button, Textarea, useToast } from "@kipivo/ui";
 import { useQuery } from "@tanstack/react-query";
@@ -24,6 +24,7 @@ function RunInputForm({ workspaceId, run }: { workspaceId: string; run: Run }) {
   const { client } = useConsole();
   const { t, locale } = useMessages();
   const toast = useToast();
+  const reduced = useReducedMotion();
   const id = useId();
   const [text, setText] = useState("");
   const [busy, setBusy] = useState(false);
@@ -55,10 +56,10 @@ function RunInputForm({ workspaceId, run }: { workspaceId: string; run: Run }) {
   }
   return (
     <m.div
-      initial={false}
-      animate={{ opacity: 1, transform: "translateY(0px)" }}
+      initial={reduced ? false : { opacity: 0.65, y: 6 }}
+      animate={{ opacity: 1, y: 0 }}
       transition={{ duration: 0.16, ease: easeOut }}
-      className="grid min-w-0 gap-2 rounded-panel border border-warning/25 bg-warning-soft/45 p-3 motion-safe:transition-[translate] motion-safe:duration-180 motion-safe:starting:translate-y-1"
+      className="grid min-w-0 gap-2 rounded-panel border border-info/25 bg-info-soft/45 p-3 sm:p-4"
     >
       <label htmlFor={id} className="text-sm font-medium">
         {t("runFlow.input")}

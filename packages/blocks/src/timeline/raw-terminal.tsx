@@ -16,7 +16,7 @@ type Artifact = RpcOutput["runs"]["listArtifacts"][number];
 type FileClient = KipivoClient["files"];
 
 const colors = [
-  "text-ink",
+  "text-foreground",
   "text-red-700 dark:text-red-300",
   "text-green-700 dark:text-green-300",
   "text-amber-700 dark:text-amber-300",
@@ -31,7 +31,7 @@ const colors = [
   "text-blue-700 dark:text-blue-300",
   "text-purple-700 dark:text-purple-300",
   "text-cyan-700 dark:text-cyan-300",
-  "text-ink",
+  "text-foreground",
 ] as const;
 
 export function TerminalText({
@@ -116,7 +116,7 @@ export function RawTerminal({ artifact, files }: { artifact: Artifact; files?: F
         <p className="text-xs text-muted-foreground">{t("timeline.truncatedLog")}</p>
       )}
       {download.error !== null && (
-        <p role="alert" className="text-sm text-danger">
+        <p role="alert" className="text-sm text-destructive">
           {t("timeline.loadLogFailed")}
         </p>
       )}
@@ -125,7 +125,7 @@ export function RawTerminal({ artifact, files }: { artifact: Artifact; files?: F
           <ScrollArea
             key={current}
             label={t("timeline.rawLog")}
-            className="max-h-[28rem] rounded-control border border-line bg-raised"
+            className="max-h-[28rem] rounded-control border border-border bg-muted"
           >
             <TerminalText spans={visible.spans} search={query} context={context} />
           </ScrollArea>

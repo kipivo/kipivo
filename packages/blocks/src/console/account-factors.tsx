@@ -105,7 +105,7 @@ export function AccountFactors({
   if (!webAuth)
     return (
       openBrowserSecurity && (
-        <div className="grid justify-items-start gap-2 border-t border-line pt-3">
+        <div className="grid justify-items-start gap-2 border-t border-border pt-3">
           <Button disabled={pending} onClick={() => run(() => openBrowserSecurity(workspaceId))}>
             {t("auth.openBrowserSecurity")}
           </Button>
@@ -165,7 +165,7 @@ export function AccountFactors({
     }
   }
   return (
-    <section className="grid gap-3 border-t border-line pt-3">
+    <section className="grid gap-3 border-t border-border pt-3">
       <h3 className="font-medium">{t("auth.twoFactor")}</h3>
       {account.twoFactorEnabled && (
         <p className="text-sm text-muted-foreground">{t("auth.twoFactorEnabled")}</p>
@@ -228,7 +228,7 @@ export function AccountFactors({
               <>
                 <img src={setup.qr} alt={t("auth.scanAuthenticator")} className="size-48" />
                 <p className="text-sm">{t("auth.saveRecoveryCodes")}</p>
-                <pre className="rounded-control bg-raised p-3 font-mono text-sm">
+                <pre className="rounded-control bg-muted p-3 font-mono text-sm">
                   {setup.backupCodes.join("\n")}
                 </pre>
                 <label className="grid gap-1 text-sm">

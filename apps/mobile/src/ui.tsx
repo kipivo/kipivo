@@ -160,7 +160,7 @@ export function Badge({
   tone = "muted",
 }: {
   label: string;
-  tone?: "muted" | "accent" | "positive" | "warning" | "danger";
+  tone?: "muted" | "accent" | "info" | "positive" | "warning" | "danger";
 }) {
   const theme = useTheme();
   return (
@@ -234,7 +234,7 @@ const styles = StyleSheet.create({
     justifyContent: "center",
     alignItems: "center",
     padding: 10,
-    borderRadius: 10,
+    borderRadius: 8,
     borderWidth: StyleSheet.hairlineWidth,
   },
   badge: {

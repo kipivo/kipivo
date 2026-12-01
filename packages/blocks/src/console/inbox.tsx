@@ -67,8 +67,8 @@ export function Inbox({
         size="sm"
         className={
           compact
-            ? `relative size-8 shrink-0 px-0 text-muted-foreground hover:text-ink ${surface === "panel" ? "shadow-xs" : ""}`
-            : "relative justify-start px-2 text-muted-foreground hover:text-ink"
+            ? `relative size-8 shrink-0 px-0 text-muted-foreground hover:text-foreground ${surface === "panel" ? "shadow-xs" : ""}`
+            : "relative justify-start px-2 text-muted-foreground hover:text-foreground"
         }
         aria-label={t("inbox.title")}
         aria-haspopup="dialog"
@@ -81,8 +81,8 @@ export function Inbox({
           <span
             className={
               compact
-                ? "absolute top-1.5 right-1.5 size-2 rounded-full bg-danger ring-2 ring-panel"
-                : "ml-auto rounded-full bg-danger-soft px-1.5 py-0.5 text-[11px] font-medium tabular-nums text-danger"
+                ? "absolute top-1.5 right-1.5 size-2 rounded-full bg-destructive ring-2 ring-card"
+                : "ml-auto rounded-full bg-destructive/10 px-1.5 py-0.5 text-[11px] font-medium tabular-nums text-destructive"
             }
           >
             {compact ? <span className="sr-only">{unread}</span> : unread}
@@ -101,18 +101,18 @@ export function Inbox({
               {t("inbox.markAll")}
             </Button>
             {(inbox.isError || all.isError || visit.isError) && (
-              <p role="alert" className="text-sm text-danger">
+              <p role="alert" className="text-sm text-destructive">
                 {t("settings.failed")}
               </p>
             )}
-            <ul className="max-h-[55dvh] divide-y divide-line overflow-auto">
+            <ul className="max-h-[55dvh] divide-y divide-border overflow-auto overscroll-contain">
               {inbox.data?.pages
                 .flatMap(({ items }) => items)
                 .map((item) => (
                   <li key={item.id}>
                     <button
                       type="button"
-                      className="grid w-full gap-1 rounded-control p-2 text-left hover:bg-raised focus-visible:outline-2 focus-visible:outline-primary"
+                      className="grid w-full gap-1 rounded-control px-3 py-2.5 text-left hover:bg-accent focus-visible:outline-2 focus-visible:outline-ring"
                       disabled={visit.isPending}
                       onClick={() => visit.mutate(item)}
                     >

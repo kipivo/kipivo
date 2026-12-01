@@ -1,4 +1,6 @@
 import { Select as BaseSelect } from "@base-ui/react/select";
+import { ArrowDown01Icon, Tick02Icon } from "@hugeicons/core-free-icons";
+import { HugeiconsIcon } from "@hugeicons/react";
 import { useId } from "react";
 import { cn } from "../lib/utils";
 import { disabled, field, focus, sizes, type Size } from "./control-styles";
@@ -65,9 +67,7 @@ export function Select<Value extends string>({
       >
         <BaseSelect.Value className="truncate" placeholder={placeholder} />
         <BaseSelect.Icon className="shrink-0 text-muted-foreground" aria-hidden="true">
-          <svg viewBox="0 0 16 16" fill="none" className="size-4">
-            <path d="m4 6 4 4 4-4" stroke="currentColor" strokeLinecap="round" />
-          </svg>
+          <HugeiconsIcon icon={ArrowDown01Icon} size={16} />
         </BaseSelect.Icon>
       </BaseSelect.Trigger>
       <BaseSelect.Portal>
@@ -77,24 +77,17 @@ export function Select<Value extends string>({
           collisionPadding={8}
           className="z-50"
         >
-          <BaseSelect.Popup className="max-h-(--available-height) max-w-(--available-width) min-w-[min(var(--anchor-width),var(--available-width))] overflow-auto rounded-control border border-line bg-panel p-1 text-sm text-ink shadow-float">
+          <BaseSelect.Popup className="max-h-(--available-height) max-w-(--available-width) min-w-[min(var(--anchor-width),var(--available-width))] origin-(--transform-origin) overflow-auto rounded-control border border-border bg-popover p-1 text-sm text-popover-foreground shadow-float motion-safe:transition-[opacity,scale] motion-safe:duration-150 data-ending-style:scale-[.98] data-ending-style:opacity-0 data-starting-style:scale-[.98] data-starting-style:opacity-0">
             <BaseSelect.List>
               {items.map((item) => (
                 <BaseSelect.Item
                   key={item.value}
                   value={item.value}
                   lang={item.lang}
-                  className="grid min-h-control-sm cursor-default grid-cols-[1rem_minmax(0,1fr)] items-center gap-1.5 rounded-control px-2 py-1.5 data-highlighted:bg-accent-soft data-highlighted:text-primary"
+                  className="grid min-h-control-sm cursor-default grid-cols-[1rem_minmax(0,1fr)] items-center gap-1.5 rounded-control px-2 py-1.5 data-highlighted:bg-accent data-highlighted:text-accent-foreground"
                 >
                   <BaseSelect.ItemIndicator aria-hidden="true">
-                    <svg viewBox="0 0 16 16" fill="none" className="size-4">
-                      <path
-                        d="m3.5 8 3 3 6-6"
-                        stroke="currentColor"
-                        strokeLinecap="round"
-                        strokeLinejoin="round"
-                      />
-                    </svg>
+                    <HugeiconsIcon icon={Tick02Icon} size={16} />
                   </BaseSelect.ItemIndicator>
                   <BaseSelect.ItemText className="col-start-2 row-start-1 wrap-anywhere">
                     {item.label}

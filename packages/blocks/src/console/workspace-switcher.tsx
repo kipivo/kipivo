@@ -1,4 +1,4 @@
-import { Select } from "@kipivo/ui";
+import { Avatar, Select } from "@kipivo/ui";
 import { useState } from "react";
 import { consolePaths } from "../console-paths";
 import { useMessages } from "../shared";
@@ -39,8 +39,8 @@ export function WorkspaceSwitcher({
               size="sm"
               className={
                 compact
-                  ? "max-w-9 gap-0 bg-panel px-1.5 shadow-xs"
-                  : "bg-panel font-medium shadow-xs"
+                  ? "max-w-9 gap-0 border-sidebar-border bg-sidebar-accent px-1.5"
+                  : "border-sidebar-border bg-card font-semibold"
               }
               value={workspaceId ?? null}
               items={workspaces.map(({ id, name }) => ({ value: id, label: name }))}
@@ -56,14 +56,13 @@ export function WorkspaceSwitcher({
         ) : (
           <div
             title={currentName}
-            className={`flex h-8 min-w-0 items-center gap-2 rounded-control border border-line bg-panel text-xs font-medium text-ink shadow-xs ${compact ? "w-9 justify-center px-0" : "flex-1 px-2"}`}
+            className={`flex h-8 min-w-0 items-center gap-2 rounded-control border border-sidebar-border bg-card text-xs font-semibold text-card-foreground ${compact ? "w-9 justify-center px-0" : "flex-1 px-2"}`}
           >
-            <span
+            <Avatar
               aria-hidden
-              className="grid size-4.5 shrink-0 place-items-center rounded-[5px] bg-raised text-[10px] font-semibold text-muted-foreground"
-            >
-              {workspaceInitial}
-            </span>
+              className="size-5 rounded-sm bg-sidebar-accent text-[10px] text-sidebar-primary"
+              fallback={workspaceInitial}
+            />
             {compact ? (
               <span className="sr-only">{currentName}</span>
             ) : (
@@ -74,7 +73,7 @@ export function WorkspaceSwitcher({
         <CreateWorkspace compact={compact} iconOnly close={close} />
       </div>
       {switchError && (
-        <p role="alert" className="text-xs text-danger">
+        <p role="alert" className="text-xs text-destructive">
           {t("palette.navigationFailed")}
         </p>
       )}

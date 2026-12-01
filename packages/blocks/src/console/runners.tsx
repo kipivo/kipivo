@@ -1,5 +1,6 @@
+import * as m from "@kipivo/i18n/messages";
 import type { RpcOutput } from "@kipivo/protocol";
-import { Button } from "@kipivo/ui";
+import { Badge, Button } from "@kipivo/ui";
 import { useMutation } from "@tanstack/react-query";
 import { useState } from "react";
 import { Notice } from "../notice";
@@ -16,7 +17,7 @@ export function Runners({ workspaceId }: { workspaceId: string }) {
     client,
     navigation: { Link },
   } = useConsole();
-  const { t } = useMessages();
+  const { locale, t } = useMessages();
   const inventory = useInventory(workspaceId);
   const revoke = useMutation({
     mutationFn: (runnerId: string) => client.rpc.runners.revoke({ runnerId }),
@@ -27,15 +28,15 @@ export function Runners({ workspaceId }: { workspaceId: string }) {
     <section className="grid gap-5">
       <Title>{t("workspace.runners")}</Title>
       {inventory.error ? (
-        <Notice retry={inventory.refresh}>Could not load runners or their project bindings.</Notice>
+        <Notice retry={inventory.refresh}>{m.runnerListFailed({}, { locale })}</Notice>
       ) : inventory.pending ? (
-        <Notice>Loading runners…</Notice>
+        <Notice>{m.runnerListLoading({}, { locale })}</Notice>
       ) : inventory.runners.length ? (
-        <ul className="grid gap-3">
+        <ul className="overflow-hidden rounded-panel border border-border">
           {inventory.runners.map((runner) => (
             <li
               key={runner.id}
-              className="grid gap-3 rounded-panel border border-line bg-panel p-4 sm:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto]"
+              className="grid gap-4 border-b border-border bg-card px-4 py-4 last:border-b-0 sm:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto] sm:px-5"
             >
               <div>
                 <h2 className="font-semibold">{runner.name}</h2>
@@ -48,7 +49,7 @@ export function Runners({ workspaceId }: { workspaceId: string }) {
                 <RunnerExecutors runner={runner} />
               </div>
               <div>
-                <p className="text-sm font-medium">Bound projects</p>
+                <p className="text-sm font-medium">{m.runnerBoundProjects({}, { locale })}</p>
                 <ul className="mt-1 grid gap-1 text-sm text-muted-foreground">
                   {inventory.projects
                     .filter((project) =>
@@ -69,7 +70,9 @@ export function Runners({ workspaceId }: { workspaceId: string }) {
                     ))}
                 </ul>
                 {!inventory.bindings.some((binding) => binding.runnerId === runner.id) && (
-                  <p className="mt-1 text-sm text-muted-foreground">No project bindings</p>
+                  <p className="mt-1 text-sm text-muted-foreground">
+                    {m.runnerNoBindings({}, { locale })}
+                  </p>
                 )}
               </div>
               <div className="flex flex-wrap items-start gap-2">
@@ -83,7 +86,7 @@ export function Runners({ workspaceId }: { workspaceId: string }) {
                           revoke.mutate(runner.id, { onSuccess: () => setConfirm(undefined) })
                         }
                       >
-                        Confirm revoke
+                        {m.runnerConfirmRevoke({}, { locale })}
                       </Button>
                       <Button
                         size="sm"
@@ -91,7 +94,7 @@ export function Runners({ workspaceId }: { workspaceId: string }) {
                         disabled={revoke.isPending}
                         onClick={() => setConfirm(undefined)}
                       >
-                        Cancel
+                        {t("review.cancel")}
                       </Button>
                     </>
                   ) : (
@@ -103,12 +106,12 @@ export function Runners({ workspaceId }: { workspaceId: string }) {
                         setConfirm(runner.id);
                       }}
                     >
-                      Revoke token
+                      {m.runnerRevokeToken({}, { locale })}
                     </Button>
                   ))}
                 {revoke.isError && confirm === runner.id && (
-                  <p role="alert" className="text-sm text-danger">
-                    Could not revoke the token.
+                  <p role="alert" className="text-sm text-destructive">
+                    {m.runnerRevokeFailed({}, { locale })}
                   </p>
                 )}
               </div>
@@ -116,31 +119,30 @@ export function Runners({ workspaceId }: { workspaceId: string }) {
           ))}
         </ul>
       ) : (
-        <Notice>
-          No runners registered. Use <code>kipivo login</code> to connect a machine.
-        </Notice>
+        <Notice>{m.runnerNone({}, { locale })}</Notice>
       )}
     </section>
   );
 }
 
 function RunnerStatus({ runner }: { runner: Runner }) {
+  const { locale } = useMessages();
+  const timestamp = runner.lastSeenAt && new Date(runner.lastSeenAt).toLocaleString(locale);
   return (
     <div className="mt-2 flex flex-wrap items-center gap-2 text-sm">
-      <span className={runner.online ? "text-positive" : "text-muted-foreground"}>
-        {runner.online ? "Online" : "Offline"}
-      </span>
-      <span className="text-muted-foreground">
-        {runner.lastSeenAt ? (
-          <>
-            Last seen{" "}
-            <time dateTime={runner.lastSeenAt}>{new Date(runner.lastSeenAt).toLocaleString()}</time>
-          </>
-        ) : (
-          "Never connected"
-        )}
-      </span>
-      {!runner.tokenPrefix && <span className="text-danger">Token revoked</span>}
+      <Badge tone={runner.online ? "positive" : "neutral"} dot>
+        {(runner.online ? m.runnerOnline : m.runnerOffline)({}, { locale })}
+      </Badge>
+      {timestamp && runner.lastSeenAt ? (
+        <time className="text-muted-foreground" dateTime={runner.lastSeenAt}>
+          {m.runnerLastSeen({ time: timestamp }, { locale })}
+        </time>
+      ) : (
+        <span className="text-muted-foreground">{m.runnerNeverConnected({}, { locale })}</span>
+      )}
+      {!runner.tokenPrefix && (
+        <span className="text-destructive">{m.runnerTokenRevoked({}, { locale })}</span>
+      )}
     </div>
   );
 }

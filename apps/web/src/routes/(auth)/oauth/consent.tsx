@@ -6,7 +6,7 @@ import { useEffect, useState } from "react";
 import { z } from "zod";
 import { authRequest, useBrowserSession } from "../../../auth";
 import { BrowserSignIn } from "../../../browser-sign-in";
-import { Landing } from "../../../landing";
+import { AuthHeading, Landing } from "../../../landing";
 
 const consent = z.object({
   clientName: z.string(),
@@ -53,7 +53,7 @@ function ConsentScreen() {
   if (session !== "signed-in") return <BrowserSignIn heading={heading} />;
   return (
     <Landing locale={locale}>
-      <h2 className="text-lg font-semibold">{heading}</h2>
+      <AuthHeading>{heading}</AuthHeading>
       {record === undefined ? (
         <Notice>{m.publicCheckingSession({}, { locale })}</Notice>
       ) : record === false ? (

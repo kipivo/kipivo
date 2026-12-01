@@ -4,7 +4,7 @@ import { Button, Notice } from "@kipivo/ui";
 import { z } from "zod";
 import { useBrowserSession } from "./auth";
 import { BrowserSignIn } from "./browser-sign-in";
-import { Landing } from "./landing";
+import { AuthHeading, Landing } from "./landing";
 
 const nonce = z.string().regex(/^[A-Za-z0-9_-]{43}$/);
 export const authorization = z.object({
@@ -40,12 +40,12 @@ export function NativeSignIn({
   const action = client === "desktop" ? m.publicOpenDesktop : m.publicOpenMobile;
   return (
     <Landing locale={locale}>
-      <h2 className="text-lg font-semibold">{title({}, { locale })}</h2>
+      <AuthHeading>{title({}, { locale })}</AuthHeading>
       <p className="text-sm text-muted-foreground">{instructions({}, { locale })}</p>
       <form method="post" action={`/api/${client}/authorize`}>
         <input type="hidden" name="code_challenge" value={search.code_challenge} />
         <input type="hidden" name="state" value={search.state} />
-        <Button type="submit" variant="primary">
+        <Button className="w-full" type="submit" variant="primary">
           {action({}, { locale })}
         </Button>
       </form>

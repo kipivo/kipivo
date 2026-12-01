@@ -2,10 +2,12 @@ import { useLocale } from "@kipivo/i18n";
 import { publicSkip } from "@kipivo/i18n/messages";
 import { isLocale } from "@kipivo/i18n/runtime";
 import { SkipLink } from "@kipivo/ui";
+import { useSystemTheme } from "@kipivo/ui/hooks/document-theme";
 import { HeadContent, Scripts, useMatches } from "@tanstack/react-router";
 import type { ReactNode } from "react";
 
 export function WebDocument({ children }: { children: ReactNode }) {
+  useSystemTheme();
   const preference = useLocale();
   const publicLanguage = useMatches({
     select: (matches) => {

@@ -33,10 +33,10 @@ export function ModelCredentials({
     onSuccess: refresh,
   });
   return (
-    <section className="grid gap-4 rounded-panel border p-4">
+    <section className="grid gap-4 rounded-panel border border-border bg-card p-4 sm:p-5">
       <h2 className="font-semibold">{t("settings.credentials")}</h2>
       {credentials.length > 0 && (
-        <ul className="divide-y">
+        <ul className="divide-y divide-border">
           {credentials.map((item) => (
             <CredentialRow key={item.id} item={item} refresh={refresh} />
           ))}

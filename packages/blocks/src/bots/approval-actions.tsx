@@ -36,7 +36,7 @@ export function ApprovalActions({
   const answer = approval.kind === "agent_question" || approval.kind === "plan_review";
 
   return (
-    <div className="mt-3 border-t border-line pt-3">
+    <div className="mt-3 border-t border-border pt-3">
       {answer ? (
         <AnswerApproval approval={approval} submit={onSubmit} busy={busy} />
       ) : confirming ? (
@@ -195,7 +195,7 @@ export function ApprovalActions({
         </div>
       )}
       {error ? (
-        <p className="mt-2 text-sm text-danger" role="alert">
+        <p className="mt-2 text-sm text-destructive" role="alert">
           {actionErrorMessage(error, locale)}
         </p>
       ) : null}

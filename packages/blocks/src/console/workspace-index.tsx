@@ -1,5 +1,12 @@
-import { workspacesTitle } from "@kipivo/i18n/messages";
+import {
+  workspaceListEmpty,
+  workspaceListFailed,
+  workspaceListLoading,
+  workspacesTitle,
+} from "@kipivo/i18n/messages";
 import type { RpcOutput } from "@kipivo/protocol";
+import { Avatar } from "@kipivo/ui";
+import { ArrowRight01Icon, Icon } from "@kipivo/ui/icons";
 import { useQuery } from "@tanstack/react-query";
 import { consolePaths } from "../console-paths";
 import { Notice } from "../notice";
@@ -26,47 +33,39 @@ export function WorkspaceIndex({
     <section className="grid gap-5">
       <Title>{workspacesTitle({}, { locale })}</Title>
       {workspaces.isPending ? (
-        <Notice>Loading workspaces…</Notice>
+        <Notice>{workspaceListLoading({}, { locale })}</Notice>
       ) : workspaces.isError ? (
-        <Notice retry={() => void workspaces.refetch()}>Could not load workspaces.</Notice>
+        <Notice retry={() => void workspaces.refetch()}>
+          {workspaceListFailed({}, { locale })}
+        </Notice>
       ) : workspaces.data.length ? (
         <ul className="grid max-w-4xl gap-3 sm:grid-cols-2 lg:grid-cols-3">
           {workspaces.data.map((workspace) => (
             <li
               key={workspace.id}
-              className="group relative flex items-center gap-3.5 rounded-panel border border-line bg-panel px-4 py-3.5 shadow-xs transition-[border-color,box-shadow,background-color] duration-150 focus-within:ring-2 focus-within:ring-ring hover:border-line-strong hover:bg-raised/40 hover:shadow-card"
+              className="group relative flex min-h-20 items-center gap-3.5 rounded-panel border border-border bg-card px-4 py-3.5 transition-colors duration-150 focus-within:ring-2 focus-within:ring-ring hover:border-input hover:bg-muted/40"
             >
-              <span
+              <Avatar
                 aria-hidden
-                className="grid size-9 shrink-0 place-items-center rounded-[10px] border border-line bg-raised text-sm font-semibold text-ink"
-              >
-                {Array.from(workspace.name)[0]?.toUpperCase() ?? "W"}
-              </span>
+                className="size-10 rounded-control text-sm"
+                fallback={Array.from(workspace.name)[0]?.toUpperCase() ?? "W"}
+              />
               <Link
-                className="min-w-0 flex-1 truncate text-sm font-semibold text-ink after:absolute after:inset-0 focus-visible:outline-none"
+                className="min-w-0 flex-1 truncate text-sm font-semibold text-foreground after:absolute after:inset-0 focus-visible:outline-none"
                 href={consolePaths.workspace(workspace.id)}
               >
                 {workspace.name}
               </Link>
-              <svg
+              <Icon
+                icon={ArrowRight01Icon}
                 aria-hidden
-                viewBox="0 0 16 16"
-                fill="none"
-                className="size-4 shrink-0 text-muted-foreground transition-transform duration-150 group-hover:translate-x-0.5 group-hover:text-ink"
-              >
-                <path
-                  d="m6 4 4 4-4 4"
-                  stroke="currentColor"
-                  strokeWidth={1.6}
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                />
-              </svg>
+                className="size-4 shrink-0 text-muted-foreground motion-safe:transition-transform group-hover:translate-x-0.5 group-hover:text-foreground"
+              />
             </li>
           ))}
         </ul>
       ) : (
-        <Notice>No workspaces are available for this account.</Notice>
+        <Notice>{workspaceListEmpty({}, { locale })}</Notice>
       )}
     </section>
   );

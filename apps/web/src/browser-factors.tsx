@@ -46,11 +46,11 @@ export function BrowserFactorChallenge() {
           required
           inputMode={recovery ? "text" : "numeric"}
           autoComplete="one-time-code"
-          className="h-control-md rounded-control border border-line bg-canvas px-3"
+          className="h-control-md rounded-control border border-border bg-background px-3"
         />
       </label>
       {failed && (
-        <p role="alert" className="text-sm text-danger">
+        <p role="alert" className="text-sm text-destructive">
           {m.authFactorInvalid({}, options)}
         </p>
       )}
@@ -138,7 +138,7 @@ export function TurnstileWidget({
     <>
       <div ref={ref} />
       {failed && (
-        <p className="text-sm text-danger" role="alert">
+        <p className="text-sm text-destructive" role="alert">
           {m.authCaptchaFailed({}, { locale })}
         </p>
       )}

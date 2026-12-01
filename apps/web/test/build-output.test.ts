@@ -110,6 +110,63 @@ test.each([
 });
 
 const pkce = `?code_challenge=${"A".repeat(43)}&state=${"B".repeat(43)}`;
+
+test("public documents do not preload the console or the client transport", async () => {
+  const markers = ["Missing ConsoleProvider", "X-Kipivo-Filename"];
+  const assets = await Promise.all(
+    Array.from(new Bun.Glob("assets/*.js").scanSync(clientDirectory), async (path) => ({
+      path: `/${path}`,
+      source: await Bun.file(join(clientDirectory, path)).text(),
+    })),
+  );
+  const sourceByPath = new Map(assets.map(({ path, source }) => [path, source]));
+  for (const marker of markers) {
+    assert.ok(
+      assets.some(({ source }) => source.includes(marker)),
+      `Expected build marker ${marker}`,
+    );
+  }
+
+  const transpiler = new Bun.Transpiler({ loader: "js" });
+  for (const path of [
+    "/",
+    "/en",
+    "/zh/privacy",
+    "/sign-in",
+    `/desktop-sign-in${pkce}`,
+    `/mobile-sign-in${pkce}`,
+    "/forgot-password",
+    "/reset-password?token=fixture",
+    "/oauth/consent",
+    "/invitations/fixture",
+  ]) {
+    const response = await request(path);
+    assert.equal(response.status, 200, path);
+    const html = await response.text();
+    const pending = Array.from(
+      html.matchAll(/(?:href|src)="(\/assets\/[^"]+\.js)"/g),
+      ([, asset]) => asset!,
+    );
+    assert.ok(pending.length, `No client entry assets found for ${path}`);
+    const visited = new Set<string>();
+    while (pending.length) {
+      const asset = pending.pop()!;
+      if (visited.has(asset)) continue;
+      visited.add(asset);
+      const source = sourceByPath.get(asset);
+      assert.ok(source, `Missing client asset ${asset} from ${path}`);
+      for (const marker of markers) {
+        assert.ok(!source.includes(marker), `${path} loads ${marker} in ${asset}`);
+      }
+      for (const imported of transpiler.scanImports(source)) {
+        if (imported.kind !== "import-statement") continue;
+        const importedPath = new URL(imported.path, new URL(asset, origin)).pathname;
+        if (sourceByPath.has(importedPath)) pending.push(importedPath);
+      }
+    }
+  }
+}, 15_000);
+
 test.each([
   "/console",
   "/sign-in",

@@ -37,7 +37,7 @@ export function RunnerLabelsInput({
         onChange={(event) => onChange(event.target.value)}
       />
       {!valid && (
-        <span role="alert" className="text-xs text-danger">
+        <span role="alert" className="text-xs text-destructive">
           {t("routing.invalidLabels")}
         </span>
       )}
