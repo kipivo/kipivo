@@ -1,0 +1,55 @@
+packages/ui/src/components/icons.tsx
+  s_ea4b29d87c91de::t_b7145cffb93ac8 23-27,31-35,39-44,48-52,56-61
+  s_ea4b29d87c91de::t_e2fc124d9a1ba0 1-3,15,19-22,28-30,36-38,45-47,53-55,62
+packages/ui/src/components/scroll-area.tsx
+  s_ea4b29d87c91de::t_0d831f19867321 7-9,25,30,33
+  s_ea4b29d87c91de::t_b7145cffb93ac8 6,29,32
+packages/ui/src/components/tabs.tsx
+  s_ea4b29d87c91de::t_0d831f19867321 11-15,23-25
+packages/ui/src/components/toast.tsx
+  s_ea4b29d87c91de::t_b7145cffb93ac8 57-61
+  s_ea4b29d87c91de::t_0d831f19867321 3,5-6,48-55,70-73,75
+packages/ui/src/components/separator.tsx
+  s_ea4b29d87c91de::t_0d831f19867321 10-11
+packages/ui/src/components/command.tsx
+  s_ea4b29d87c91de::t_0d831f19867321 4-7,51,55-60,68-71,94-99,101-102,122-125,127
+  s_ea4b29d87c91de::t_b7145cffb93ac8 63-65,100
+packages/ui/src/components/input.tsx
+  s_ea4b29d87c91de::t_b7145cffb93ac8 14-21
+packages/ui/src/components/textarea.tsx
+  s_ea4b29d87c91de::t_8ee6b28329723f 3,14,16
+packages/ui/src/components/popover.tsx
+  s_ea4b29d87c91de::t_b7145cffb93ac8 14-17,28-31
+  s_ea4b29d87c91de::t_e2fc124d9a1ba0 3,9-13,18-27,32-36,62-65
+packages/ui/src/components/control-styles.ts
+  s_ea4b29d87c91de::t_8ee6b28329723f 2-6,8-10,12-17
+packages/ui/src/components/overlay-styles.ts
+  s_ea4b29d87c91de::t_8ee6b28329723f 1-20
+  s_ea4b29d87c91de::t_8d8f6b7b194526 21
+packages/ui/src/components/dropdown-menu.tsx
+  s_ea4b29d87c91de::t_e2fc124d9a1ba0 3-4,16-20,44-47,94,102,114,120
+  s_ea4b29d87c91de::t_b7145cffb93ac8 100
+packages/ui/src/components/tooltip.tsx
+  s_ea4b29d87c91de::t_e2fc124d9a1ba0 3-4,23-26
+packages/ui/src/components/select.tsx
+  s_ea4b29d87c91de::t_8ee6b28329723f 4-5,49,70-73,88-89,106
+packages/ui/src/components/dialog.tsx
+  s_ea4b29d87c91de::t_b7145cffb93ac8 39-41
+  s_ea4b29d87c91de::t_8ee6b28329723f 5,27,32-35,43
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.6.24",
+  "base_commit_sha": "cedc4af721d8c0b9fc633da01f10d1046a503152",
+  "prompts": {},
+  "sessions": {
+    "s_ea4b29d87c91de": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a22a69-d8e6-7601-b341-432cd034287e",
+        "model": "gpt-6.2-sol"
+      },
+      "human_author": "Zack <heyloyep@gmail.com>"
+    }
+  }
+}
