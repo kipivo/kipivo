@@ -1,0 +1,59 @@
+DESIGN.md
+  s_78d97aaf69ae82::t_9f3a8a82d3e4a2 3,5-8,12-19,21-22,36,52-53
+apps/desktop/src/routes/__root.tsx
+  s_78d97aaf69ae82::t_94b8a129dc9cf3 1,29-31
+apps/web/src/signed-in-console.tsx
+  s_78d97aaf69ae82::t_23c76804ba8437 1,16-22
+apps/web/vite.config.ts
+  s_78d97aaf69ae82::t_a59f629fa278cb 93,121-122
+package.json
+  s_78d97aaf69ae82::t_7bc972d1e9266d 35
+packages/ui/package.json
+  s_78d97aaf69ae82::t_4ed3a7d835c7cd 7,20
+packages/ui/src/components/badge.tsx
+  s_78d97aaf69ae82::t_79a285e8141640 6,11,24-26,28-46
+packages/ui/src/components/button.tsx
+  s_78d97aaf69ae82::t_0dc97e0e70fc1e 9,17,19-21
+packages/ui/src/components/command.tsx
+  s_78d97aaf69ae82::t_ff103f99ac1bcb 52
+packages/ui/src/components/control-styles.ts
+  s_78d97aaf69ae82::t_a560fff9cb9b1f 8,10
+packages/ui/src/components/dialog.tsx
+  s_78d97aaf69ae82::t_443fdd99bf69e3 31
+packages/ui/src/components/dropdown-menu.tsx
+  s_78d97aaf69ae82::t_3a7ca7fb4212c2 39
+packages/ui/src/components/popover.tsx
+  s_78d97aaf69ae82::t_a6d005371c932c 35
+packages/ui/src/components/select.tsx
+  s_78d97aaf69ae82::t_07005455ee7464 52
+packages/ui/src/components/surfaces.tsx
+  s_78d97aaf69ae82::t_185e0a39546be0 1-42
+packages/ui/src/components/tabs.tsx
+  s_78d97aaf69ae82::t_21c7ad48e9e552 7,10-15,23,30-41
+packages/ui/src/index.tsx
+  s_78d97aaf69ae82::t_5757b98e201bac 17
+packages/ui/src/motion.ts
+  s_78d97aaf69ae82::t_a3b01e15756974 1-16
+packages/ui/src/theme.css
+  s_78d97aaf69ae82::t_0e946db50e3c31 65,78-87,100-101,128,130-136,147-155,167-175
+plans/m25-release-ui-overhaul.md
+  s_78d97aaf69ae82::t_e211066d149565 25,41-42,46,54,71,80
+tests/e2e/playwright.config.mts
+  s_78d97aaf69ae82::t_89f7a24a4b68b4 15
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.6.24",
+  "base_commit_sha": "ae48866cc259c066648c86b6c075df250fa994f2",
+  "prompts": {},
+  "sessions": {
+    "s_78d97aaf69ae82": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a22f6b-ecef-7a13-b867-a6e28eee4b05",
+        "model": "gpt-6.2-sol"
+      },
+      "human_author": "Zack <heyloyep@gmail.com>"
+    }
+  }
+}
