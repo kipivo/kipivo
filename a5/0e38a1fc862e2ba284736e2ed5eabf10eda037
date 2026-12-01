@@ -1,0 +1,104 @@
+packages/blocks/src/bots/bot-create.tsx
+  s_7ced3d7404528c::t_9abd21df45020a 202-205
+  s_7ced3d7404528c::t_6731031dff91a7 4,108-123,195-201,206-207
+  s_7ced3d7404528c::t_e6ef933d964401 25
+packages/blocks/src/console/settings-credentials.tsx
+  s_7ced3d7404528c::t_9abd21df45020a 72-73
+  s_7ced3d7404528c::t_350dc391a8e6cd 2,8,63,66,70-71,75,77-79
+packages/blocks/src/console/account-factors.tsx
+  s_7ced3d7404528c::t_350dc391a8e6cd 2,32-47
+packages/blocks/src/bots/bot-settings/skills.tsx
+  s_7ced3d7404528c::t_6731031dff91a7 2,124,127-132
+tests/e2e/settings.spec.ts
+  s_78d97aaf69ae82::t_3288532be84e73 30-44
+packages/blocks/src/console/workspace-members.tsx
+  s_7ced3d7404528c::t_350dc391a8e6cd 3,96-98,106,109,197-205
+  s_7ced3d7404528c::t_9abd21df45020a 102-105
+packages/ui/src/components/shell.tsx
+  s_7ced3d7404528c::t_740aff1473e728 3,39-40,43-51
+packages/blocks/src/console/quick-dispatch.tsx
+  s_7ced3d7404528c::t_4e6250654b946d 19,31,41
+packages/blocks/src/review/visual-preview.tsx
+  s_7ced3d7404528c::t_190b6dd11072c4 3,19,21-28
+packages/blocks/src/console/settings.tsx
+  s_7ced3d7404528c::t_9abd21df45020a 275-278
+  s_7ced3d7404528c::t_e6ef933d964401 4,18,152-160,183-188,269-274,279-280,284-301
+apps/web/src/ops-dashboard.tsx
+  s_7ced3d7404528c::t_190b6dd11072c4 287-292
+  s_78d97aaf69ae82::t_eb70b812967df7 3
+packages/blocks/src/bots/bot-settings/routines.tsx
+  s_7ced3d7404528c::t_6731031dff91a7 2,229,233-238
+packages/blocks/src/console/integrations.tsx
+  s_7ced3d7404528c::t_350dc391a8e6cd 2,297,300-305,334,337-342
+packages/blocks/src/bots/bot-settings/channels.tsx
+  s_7ced3d7404528c::t_6731031dff91a7 2,118-120,123-125,129-130
+AGENTS.md
+  s_7ced3d7404528c::t_a3d14d479cb922 27
+packages/blocks/src/console/settings-rules.tsx
+  s_7ced3d7404528c::t_02a6e3ca3ed84c 3,5,8-11,61,64,71-84
+  s_7ced3d7404528c::t_4e6250654b946d 17-18,62-63
+ARCHITECTURE.md
+  s_78d97aaf69ae82::t_3288532be84e73 27
+packages/blocks/src/console/usage-settings.tsx
+  s_7ced3d7404528c::t_02a6e3ca3ed84c 3,54-65
+packages/blocks/src/console/project-reviewer-setting.tsx
+  s_7ced3d7404528c::t_02a6e3ca3ed84c 4,42-54
+packages/blocks/src/console/project-defaults.tsx
+  s_7ced3d7404528c::t_02a6e3ca3ed84c 5,45-53
+tests/e2e/workspaces.spec.ts
+  s_7ced3d7404528c::t_4e6250654b946d 50
+packages/blocks/src/bots/bot-settings/runtime.tsx
+  s_7ced3d7404528c::t_6731031dff91a7 4,142,147-158,160,166,169,171-173,176
+  s_7ced3d7404528c::t_9abd21df45020a 9
+packages/ui/src/components/select.tsx
+  s_7ced3d7404528c::t_740aff1473e728 2,6-23,28,30,33,35-110,112,115,117-118
+packages/blocks/src/console/snippets.tsx
+  s_7ced3d7404528c::t_350dc391a8e6cd 4,165,169-173
+.oxlintrc.json
+  s_7ced3d7404528c::t_740aff1473e728 16-23,27-30
+  s_78d97aaf69ae82::t_3288532be84e73 24-26
+  s_78d97aaf69ae82::t_9e0187cd4dd7de 14-15
+packages/blocks/src/console/project-path-rules.tsx
+  s_7ced3d7404528c::t_02a6e3ca3ed84c 2,4,18,66,77-86
+tests/e2e/golden.spec.ts
+  s_7ced3d7404528c::t_4e6250654b946d 1,9-13,221-223,227-228,326-328,333-334,346,349-350,446-450,511,513-516,621,623,626,628,639-640,642
+  s_7ced3d7404528c::t_018a099970567c 512
+  s_7ced3d7404528c::t_9abd21df45020a 367-371,630-634
+  s_7ced3d7404528c::t_b447aaaf5af401 225-226
+packages/blocks/src/console/appearance.tsx
+  s_7ced3d7404528c::t_190b6dd11072c4 1,7-8,65-70
+packages/blocks/src/console/projects.tsx
+  s_7ced3d7404528c::t_9abd21df45020a 213-216
+  s_7ced3d7404528c::t_350dc391a8e6cd 6,209-212,217-221
+packages/blocks/src/bots/bot-settings/webhooks.tsx
+  s_7ced3d7404528c::t_6731031dff91a7 9,133-142
+packages/blocks/src/console/sidebar.tsx
+  s_7ced3d7404528c::t_190b6dd11072c4 2-10,15,63-65,67,69-74,76-81,207,210-211,213-214,216,221
+  s_7ced3d7404528c::t_7130becfbd7832 75
+packages/blocks/src/console/run.tsx
+  s_7ced3d7404528c::t_190b6dd11072c4 5,65,67-68,70-74,79
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.6.24",
+  "base_commit_sha": "a50e38a1fc862e2ba284736e2ed5eabf10eda037",
+  "prompts": {},
+  "sessions": {
+    "s_78d97aaf69ae82": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a22f6b-ecef-7a13-b867-a6e28eee4b05",
+        "model": "gpt-6.2-sol"
+      },
+      "human_author": "Zack <heyloyep@gmail.com>"
+    },
+    "s_7ced3d7404528c": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a22fe6-afae-7963-95c4-28dc20b2bc27",
+        "model": "gpt-6.2-sol"
+      },
+      "human_author": "Zack <heyloyep@gmail.com>"
+    }
+  }
+}
