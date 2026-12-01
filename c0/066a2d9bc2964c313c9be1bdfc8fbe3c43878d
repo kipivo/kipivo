@@ -1,0 +1,25 @@
+.github/workflows/desktop-release.yml
+  s_b6cca6f1a7b4ed::t_20108772261828 104-105
+apps/desktop/README.md
+  s_b6cca6f1a7b4ed::t_99746dfa6f15a5 20-29
+apps/desktop/package.json
+  s_b6cca6f1a7b4ed::t_d463ae8cfe43ca 10
+apps/desktop/src-tauri/src/main.rs
+  s_b6cca6f1a7b4ed::t_3f8fc88c31fd58 27-60,192-201,203,205,265-314
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.6.24",
+  "base_commit_sha": "c0066a2d9bc2964c313c9be1bdfc8fbe3c43878d",
+  "prompts": {},
+  "sessions": {
+    "s_b6cca6f1a7b4ed": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a1eda7-e0c5-7900-b6e3-8ccc341cbe07",
+        "model": "gpt-6.2-sol"
+      },
+      "human_author": "Zack <heyloyep@gmail.com>"
+    }
+  }
+}
