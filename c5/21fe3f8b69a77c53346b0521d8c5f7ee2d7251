@@ -1,0 +1,69 @@
+packages/blocks/src/bots/activity-results.tsx
+  s_78d97aaf69ae82::t_db15dbb28ab9c3 1-60
+packages/blocks/src/bots/bot-activity.tsx
+  s_78d97aaf69ae82::t_6bc460bba4ca8d 1,3-5,20,33-37,47-130,147-192
+packages/blocks/src/bots/bot-approval-card.tsx
+  s_78d97aaf69ae82::t_55f92da176958f 114
+packages/blocks/src/bots/bot-conversation.tsx
+  s_78d97aaf69ae82::t_b5ea171a721c25 216,224,303,382,387,418-420,462
+packages/blocks/src/bots/bot-run.tsx
+  s_78d97aaf69ae82::t_0368531515dc25 40,132,149
+packages/blocks/src/bots/subagent-result.tsx
+  s_78d97aaf69ae82::t_09b31efcbd6034 17-41
+packages/blocks/src/command-bar.tsx
+  s_78d97aaf69ae82::t_2bed7a1021ef60 141-145,147-171
+packages/blocks/src/console/inbox.tsx
+  s_78d97aaf69ae82::t_bd6282b21adc0b 17-27,44
+packages/blocks/src/console/layout.tsx
+  s_78d97aaf69ae82::t_cc5b303fedfec5 145,183
+packages/blocks/src/console/quick-dispatch.tsx
+  s_78d97aaf69ae82::t_3bb2a15b9d3e20 66,96
+packages/blocks/src/console/run-controls.tsx
+  s_78d97aaf69ae82::t_4897ea8a43c67d 1,57-62,91
+packages/blocks/src/console/sidebar.tsx
+  s_78d97aaf69ae82::t_0796a99f365c47 165,172,185,205
+packages/blocks/src/review/ai-review.tsx
+  s_78d97aaf69ae82::t_f5e11a53f08ed9 17,22
+packages/blocks/src/review/diff-file-tree.tsx
+  s_78d97aaf69ae82::t_c8b15f50b8b3f3 59,61
+packages/blocks/src/review/diff-review-pane.tsx
+  s_78d97aaf69ae82::t_dc4571a1ae2b9d 298,304,424
+packages/blocks/src/review/run-delivery.tsx
+  s_78d97aaf69ae82::t_fd5c999676fa65 31
+packages/blocks/src/review/unified-diff.tsx
+  s_78d97aaf69ae82::t_d3cb50c582e228 51,135
+packages/blocks/src/shared.tsx
+  s_78d97aaf69ae82::t_accf1b41c852fc 79
+packages/blocks/src/timeline/run-timings.tsx
+  s_78d97aaf69ae82::t_c1658360f431ea 25-34,45,47-48,51,54-62
+packages/i18n/messages/en.json
+  s_78d97aaf69ae82::t_851e0bd0749329 421-429
+packages/i18n/messages/zh.json
+  s_78d97aaf69ae82::t_14f8c8f53ce002 421-429
+packages/i18n/src/copy.ts
+  s_78d97aaf69ae82::t_5b74a610311db1 617-625
+packages/ui/src/components/command.tsx
+  s_78d97aaf69ae82::t_1e0302171c4d60 52
+packages/ui/src/motion.ts
+  s_78d97aaf69ae82::t_67c190fc27b54f 4
+plans/m25-release-ui-overhaul.md
+  s_78d97aaf69ae82::t_40d53e36e115a6 71
+tests/e2e/activity.spec.ts
+  s_78d97aaf69ae82::t_3a2b60fd5f319e 1-51
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.6.24",
+  "base_commit_sha": "c521fe3f8b69a77c53346b0521d8c5f7ee2d7251",
+  "prompts": {},
+  "sessions": {
+    "s_78d97aaf69ae82": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a22f6b-ecef-7a13-b867-a6e28eee4b05",
+        "model": "gpt-6.2-sol"
+      },
+      "human_author": "Zack <heyloyep@gmail.com>"
+    }
+  }
+}
