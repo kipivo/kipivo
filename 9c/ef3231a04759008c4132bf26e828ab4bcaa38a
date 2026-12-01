@@ -1,0 +1,21 @@
+packages/blocks/src/timeline/agent-timeline.tsx
+  s_c60808c51f3716::t_80b75d24e9ff52 103
+tests/e2e/golden.spec.ts
+  s_c60808c51f3716::t_9ac1b480033f35 278-319
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.6.24",
+  "base_commit_sha": "9cef3231a04759008c4132bf26e828ab4bcaa38a",
+  "prompts": {},
+  "sessions": {
+    "s_c60808c51f3716": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a23095-7419-7631-ac6c-470f62c826e8",
+        "model": "gpt-6.2-sol"
+      },
+      "human_author": "Zack <heyloyep@gmail.com>"
+    }
+  }
+}
