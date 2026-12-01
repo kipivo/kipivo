@@ -11,28 +11,28 @@
 
 ## 1. 当前状态总览
 
-- **已完成并合入 `main`**：`M0 – M23`（完整 Proof-of-Work 闭环、三端统一登录与 Console 4-Tab 重构、本机 `kipivod` 脱敏滚动日志与 `kipivo doctor`、桌面端原生本地仓库绑定、无变更自动完成 `completed`、保留本地分支 `keep_branch`、隐藏 Checkpoint 隔离恢复、非阻塞 Subagents、Diff 行级批注、三种合并策略与一键解冲突、原始终端日志与分阶段耗时、视觉前后对比、只读 AI 预审、Memory/Skill 建议、三档派活流、运行中三类交互审批与拒绝附言、`Steer`/`Queue`、终端 Agent Hooks `Away` 模式与锁屏快捷审批；Wave 3 的入站签名 Webhooks、OAuth 2.1 反向 MCP Server、Mobile 语音派活、全端文件库 `/files`、多 IM 渠道注册表与隔离问答、全文搜索、通知中心与免打扰、Bot 模板、静默 Routine、`/` 快捷指令、授权工作区导出与主密钥轮换；以及 Wave 4 的多人团队空间与 RBAC、Passkey/2FA 与敏感路径/`auto` 智能审批、Prometheus `/metrics`、弹性云端 Fly Sandbox 与 Stripe/Credits 计费闭环、用户侧全维用量大盘与 80%/100% 预警、受控 `/ops` 内部运维台及 `evlog`/可选 PostHog/SLO 可观测性）。
+- **已完成并合入 `main`**：`M0 – M24`（完整 Proof-of-Work 闭环、三端统一登录与 Console 4-Tab 重构、本机 `kipivod` 脱敏滚动日志与 `kipivo doctor`、桌面端原生本地仓库绑定、无变更自动完成 `completed`、保留本地分支 `keep_branch`、隐藏 Checkpoint 隔离恢复、非阻塞 Subagents、Diff 行级批注、三种合并策略与一键解冲突、原始终端日志与分阶段耗时、视觉前后对比、只读 AI 预审、Memory/Skill 建议、三档派活流、运行中三类交互审批与拒绝附言、`Steer`/`Queue`、终端 Agent Hooks `Away` 模式与锁屏快捷审批；Wave 3 的入站签名 Webhooks、OAuth 2.1 反向 MCP Server、Mobile 语音派活、全端文件库 `/files`、多 IM 渠道注册表与隔离问答、全文搜索、通知中心与免打扰、Bot 模板、静默 Routine、`/` 快捷指令、授权工作区导出与主密钥轮换；Wave 4 的多人团队空间与 RBAC、Passkey/2FA 与敏感路径/`auto` 智能审批、Prometheus `/metrics`、弹性云端 Fly Sandbox 与 Stripe/Credits 计费闭环、用户侧全维用量大盘与 80%/100% 预警、受控 `/ops` 内部运维台及 `evlog`/可选 PostHog/SLO 可观测性；以及 Wave 5 的 Desktop 悬浮派活框与托盘待审入口、Prompt Links（含 8 KiB 超限私密短链接）、Mobile 持久进度通知/Share Sheet/离线草稿与 Diff 缓存、Runner 标签异构调度、Issue 双向同步与精选 Connector 目录）。
 - **下一步执行策略**：
-  1. 配合 [plans/release-beta.md](plans/release-beta.md)（R1–R4）开展线上/本机全链路实测与公开 Beta 分发；
-  2. 按需推进 **Wave 5（`M24`）**（Desktop 悬浮快捷派活框与 Prompt Links、Mobile 原生进度通知/Share Sheet/离线草稿、Runner 标签异构调度、Issue 双向同步与精选 Connector 目录）。
+  1. 执行 **Wave 6（`M25`）**：发布级 UI/UX 重塑（纯 Apache-2.0，基于现有 `shadcn + @base-ui/react + Tailwind v4` + 轻量 `motion`，重定 `DESIGN.md` 与四大门面）；
+  2. 完成 [plans/release-beta.md](plans/release-beta.md)（R1–R4）最终真机验收、性能压测与公开 Beta 分发。
 
 ---
 
-## 2. 后续里程碑顺序执行清单（R1–R4 · M24）
+## 2. 后续里程碑顺序执行清单（M25 · R1–R4）
 
 > 每个任务书执行完毕并确认 `bun run check` 全绿合入 `main` 后，再启动下一个。涉及状态机或 Runner WS 协议变更的里程碑（标有 `*`），必须先同步更新 [ARCHITECTURE.md](ARCHITECTURE.md) 与 `packages/protocol/fixtures/ws-messages.json`。
 
-### 当前闸门：真机实测与公开 Beta 发布
+### Wave 6：发布级 UI/UX 重塑（对外发布前置）
+
+| 序号 | 里程碑  | 任务书                                                               | 核心交付                                                                                                                                            |
+| :--: | :------ | :------------------------------------------------------------------- | :-------------------------------------------------------------------------------------------------------------------------------------------------- |
+|  1   | **M25** | [plans/m25-release-ui-overhaul.md](plans/m25-release-ui-overhaul.md) | 升级 `DESIGN.md` 与 `theme.css` Token + 轻量 `motion` 底座 + 官网/登录门面 + Console/Agent 视图与 Diff 审核台 + Settings 分栏重构 + Mobile 视觉对齐 |
+
+### 发布闸门：真机实测与公开 Beta 发布
 
 | 序号 | 阶段      | 任务书                                         | 核心交付                                                            |
 | :--: | :-------- | :--------------------------------------------- | :------------------------------------------------------------------ |
 | 闸门 | **R1–R4** | [plans/release-beta.md](plans/release-beta.md) | 线上真机全链路验收、1 周 Dogfooding、压测与安全复核、公开 Beta 分发 |
-
-### Wave 5：端侧原生亮点与外部生态
-
-| 序号 | 里程碑      | 任务书                                                                                                       | 核心交付                                                                                                                                  |
-| :--: | :---------- | :----------------------------------------------------------------------------------------------------------- | :---------------------------------------------------------------------------------------------------------------------------------------- |
-|  1   | **M24** `*` | [plans/m24-native-highlights-heterogeneous-runners.md](plans/m24-native-highlights-heterogeneous-runners.md) | Desktop Spotlight 悬浮派活与 Prompt Links + Mobile 进度通知/Share Sheet/离线草稿 + Runner 标签路由 + Issue 双向同步 + 精选 Connector 目录 |
 
 ### 远期 RFC / Backlog（非固定排期）
 
@@ -40,7 +40,7 @@
 
 ---
 
-## 3. 已完成历史里程碑档案（M0 – M23）
+## 3. 已完成历史里程碑档案（M0 – M24）
 
 > 以下阶段均已验收合入 `main`，保留原任务书作为实现脉络与历史决策参考。具体当前实现细节请始终以代码与 [ARCHITECTURE.md](ARCHITECTURE.md) 为准。
 
@@ -94,6 +94,10 @@
 - [M21B：企业级认证（Passkey / 2FA / Turnstile）、敏感路径与 `auto` 审批及 Prometheus `/metrics`](plans/m21b-enterprise-auth-smart-approvals.md)
 - [M22：弹性云端 Fly Sandbox 适配器与 Stripe / Credits 计费闭环](plans/m22-cloud-sandbox-billing.md)
 - [M23：用户侧全维用量大盘与预警、受控 `/ops` 运维台与 `evlog` / PostHog / SLO 可观测性](plans/m23-ops-console-observability.md)
+
+### Wave 5：端侧原生亮点、Runner 标签路由与外部生态（M24）
+
+- [M24：Desktop 悬浮派活框与 Prompt Links（含 8 KiB 私密短链接）、Mobile 持久进度/Share Sheet/离线草稿、Runner 标签异构调度与 Issue 双向同步](plans/m24-native-highlights-heterogeneous-runners.md)
 
 ---
 
