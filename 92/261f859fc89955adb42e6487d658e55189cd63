@@ -1,0 +1,50 @@
+apps/web/Dockerfile
+  s_78d97aaf69ae82::t_3334aafb3fa963 13-14
+packages/i18n/messages/zh.json
+  s_78d97aaf69ae82::t_3334aafb3fa963 1044
+plans/m24-native-highlights-heterogeneous-runners.md
+  s_78d97aaf69ae82::t_3334aafb3fa963 27,51
+apps/web/package.json
+  s_78d97aaf69ae82::t_3334aafb3fa963 9
+infra/selfhost/Caddyfile
+  s_78d97aaf69ae82::t_1340b725441e9f 2
+  s_78d97aaf69ae82::t_bf4c474ee374cd 1,3-7
+packages/i18n/messages/en.json
+  s_78d97aaf69ae82::t_3334aafb3fa963 1044
+apps/web/src/nitro-telemetry.ts
+  s_78d97aaf69ae82::t_3334aafb3fa963 12
+infra/railway/Caddyfile
+  s_78d97aaf69ae82::t_1340b725441e9f 5
+  s_78d97aaf69ae82::t_15c21b02ea9af6 6-8
+apps/web/src/routes/dispatch.tsx
+  s_78d97aaf69ae82::t_3334aafb3fa963 1-3,7-8,17-18,20,22-30
+apps/api/src/channels/webhooks.ts
+  s_78d97aaf69ae82::t_3334aafb3fa963 47-49,96-98
+ARCHITECTURE.md
+  s_78d97aaf69ae82::t_1340b725441e9f 130
+  s_78d97aaf69ae82::t_3334aafb3fa963 128
+apps/web/vite.config.ts
+  s_78d97aaf69ae82::t_3334aafb3fa963 33,90
+apps/api/test/issue-sync.test.ts
+  s_78d97aaf69ae82::t_1e06e7689e733e 6,8,18-73
+apps/web/test/build-output.test.ts
+  s_78d97aaf69ae82::t_7a16fe3189a687 57-70,72,281-309
+tests/e2e/prompt-link.spec.ts
+  s_78d97aaf69ae82::t_ac0901250811cd 25-48
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.6.24",
+  "base_commit_sha": "92261f859fc89955adb42e6487d658e55189cd63",
+  "prompts": {},
+  "sessions": {
+    "s_78d97aaf69ae82": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a22f6b-ecef-7a13-b867-a6e28eee4b05",
+        "model": "gpt-6.2-sol"
+      },
+      "human_author": "Zack <heyloyep@gmail.com>"
+    }
+  }
+}
