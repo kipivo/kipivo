@@ -206,12 +206,12 @@ test("AI conflict resolution uses the current default branch and waits for human
   try {
     const s = await scenario(app.url);
     const other = await login(app.url);
-    const runner = new FixtureRunner(app.url, s.headers);
-    await runner.hello();
     const { bot, runId } = await botRun(s, "never");
     await expect(s.client.runs.resolveConflict({ runId })).rejects.toMatchObject({
       code: "INVALID_RUN_TRANSITION",
     });
+    const runner = new FixtureRunner(app.url, s.headers);
+    await runner.hello();
     await finish(runner, runId);
     await runner.take("run.merge", runId);
     runner.send("conflict", { run_id: runId, error_code: "merge_conflict" });

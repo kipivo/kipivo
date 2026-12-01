@@ -1,5 +1,4 @@
 import { expect } from "bun:test";
-import { SQL } from "bun";
 import {
   contract,
   runnerMessage,
@@ -13,9 +12,8 @@ import { RPCLink } from "@orpc/client/fetch";
 import type { ContractRouterClient } from "@orpc/contract";
 import { createControlPlane } from "../src/app";
 import type { AuthOptions } from "../src/auth/auth";
-import { connectDb, localDatabaseUrl } from "../src/db";
-import { migrateDb } from "../src/db/migrate";
 import { defaultRedisUrl } from "../src/realtime";
+import { createTestDatabase } from "./database";
 
 export const testOrigin = "http://localhost:3000";
 const testSecret = "test-api-ZCx01Y1GZVRXKy76-5wPgZmlNJvsjqi6";
@@ -92,13 +90,7 @@ export async function harness(
     storage?: Parameters<typeof createControlPlane>[0]["storage"];
   } = {},
 ) {
-  const source = process.env.TEST_DATABASE_URL ?? localDatabaseUrl;
-  const name = `kipivo_test_${Bun.randomUUIDv7().replaceAll("-", "")}`;
-  const root = new SQL(source);
-  await root.unsafe(`create database "${name}"`);
-  const url = new URL(source);
-  url.pathname = `/${name}`;
-  const { db, close } = connectDb(url.href);
+  const { db, name, drop } = await createTestDatabase();
   const redisUrl = process.env.TEST_REDIS_URL ?? defaultRedisUrl;
   const start = (sweepMs = options.sweepMs ?? 40) =>
     createControlPlane({
@@ -137,32 +129,10 @@ export async function harness(
     });
   const peers: Awaited<ReturnType<typeof createControlPlane>>[] = [];
   let server: Awaited<ReturnType<typeof createControlPlane>>;
-  const cleanup = async () => {
-    await close();
-    try {
-      for (let attempt = 0; attempt < 10; attempt++) {
-        try {
-          await root.unsafe(
-            attempt < 3
-              ? `drop database if exists "${name}"`
-              : `drop database if exists "${name}" with (force)`,
-          );
-          break;
-        } catch (error) {
-          const errno = (error as { errno?: string } | null)?.errno;
-          if ((errno !== "55006" && errno !== "42501") || attempt === 9) throw error;
-          await Bun.sleep(50 * (attempt + 1));
-        }
-      }
-    } finally {
-      await root.close();
-    }
-  };
   try {
-    await migrateDb(db);
     server = await start();
   } catch (error) {
-    await cleanup();
+    await drop();
     throw error;
   }
   return {
@@ -179,7 +149,7 @@ export async function harness(
       try {
         await Promise.all([server, ...peers].map((instance) => instance.close()));
       } finally {
-        await cleanup();
+        await drop();
       }
     },
   };

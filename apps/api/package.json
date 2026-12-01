@@ -6,7 +6,7 @@
     "dev": "bun --watch src/index.ts",
     "build": "bun build src/index.ts --target=bun --packages=external --outdir=dist",
     "typecheck": "tsc --noEmit",
-    "test": "bun test",
+    "test": "bun test --preload ./test/database-hooks.ts",
     "db:generate": "drizzle-kit generate",
     "db:migrate": "bun src/db/migrate.ts"
   },
