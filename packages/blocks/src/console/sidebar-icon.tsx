@@ -17,6 +17,7 @@ const paths = {
   theme: "M12 3a9 9 0 1 0 9 9c-5 2-11-4-9-9z",
   logout: "M10 5H4v14h6m5-11 4 4-4 4m-6-4h10",
   account: "M16 8a4 4 0 1 1-8 0 4 4 0 0 1 8 0zm-11 12v-2a7 7 0 0 1 14 0v2",
+  chevrons: "m8 15 4 4 4-4m-8-6 4-4 4 4",
 } as const;
 
 export function BrandMark({ className = "size-5" }: { className?: string }) {

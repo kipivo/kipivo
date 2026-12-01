@@ -1,22 +1,22 @@
 ---
 colors:
-  canvas: "#fafafa"
+  canvas: "#faf9f7"
   panel: "#ffffff"
-  raised: "#f4f4f5"
-  ink: "#111318"
-  mutedInk: "#5c6470"
-  accent: "#2563eb"
+  raised: "#f2f0ec"
+  ink: "#141312"
+  mutedInk: "#635f5a"
+  accent: "#c23e1d"
   positive: "#12563c"
-  warning: "#794509"
-  danger: "#982b36"
-  darkCanvas: "#0a0b0e"
-  darkPanel: "#121418"
-  darkInk: "#f3f4f6"
-  darkMutedInk: "#9aa3b2"
-  darkAccent: "#93b5ff"
-  mobileDarkCanvas: "#0a0b0e"
-  mobileDarkPanel: "#121418"
-  mobileDarkDivider: "#232730"
+  warning: "#8a4b08"
+  danger: "#a61b34"
+  darkCanvas: "#0b0b0c"
+  darkPanel: "#131315"
+  darkInk: "#f4f3f1"
+  darkMutedInk: "#9e9a94"
+  darkAccent: "#ff8466"
+  mobileDarkCanvas: "#0b0b0c"
+  mobileDarkPanel: "#131315"
+  mobileDarkDivider: "#262528"
 rounded:
   control: 8px
   panel: 14px
@@ -33,7 +33,7 @@ Kipivo is a console for directing Bots and reviewing the evidence they produce. 
 
 ## Colors
 
-The canvas, panel, and raised tokens define surface depth. Primary actions use ink on the light canvas and near-white on the dark canvas. Blue identifies links, focus, and informational states. Green means completed or accepted, amber means attention is needed, and red means failure or a destructive action. Pair status color with text. Aim for at least 4.5:1 for text and 3:1 for large text and focus indicators. Web and Desktop share the palettes in `packages/ui/src/theme.css`. Mobile uses a paper-colored light canvas with white cards. In dark mode, use an OLED-friendly charcoal canvas (`#0a0b0e`), inset cards (`#121418`), and hairline dividers (`#232730`). Mobile follows system appearance by default and applies a user's light or dark preference to the native controls as well.
+The canvas, panel, and raised tokens define warm neutral surface depth aligned with the charcoal-and-coral brand mark. Primary actions use ink on the light canvas and warm near-white on the dark canvas. Terracotta coral (`#c23e1d` light / `#ff8466` dark) identifies brand accents, links, focus, and informational states. Green means completed or accepted, amber means attention is needed, and cool crimson means failure or a destructive action. Pair status color with text. Aim for at least 4.5:1 for text and 3:1 for large text and focus indicators. Web and Desktop share the palettes in `packages/ui/src/theme.css`. Mobile uses a warm paper light canvas with white cards. In dark mode, use an OLED-friendly obsidian canvas (`#0b0b0c`), inset cards (`#131315`), and hairline dividers (`#262528`). Mobile follows system appearance by default and applies a user's light or dark preference to the native controls as well.
 
 ## Typography
 

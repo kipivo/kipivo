@@ -42,7 +42,8 @@ test("registers a UV-protected passkey and signs in with it", async ({
       (await devtools.send("WebAuthn.getCredentials", { authenticatorId })).credentials,
     ).toHaveLength(1);
 
-    await page.getByRole("button", { name: "Sign out", exact: true }).click();
+    await page.getByRole("button", { name: "Account", exact: true }).click();
+    await page.getByRole("menuitem", { name: "Sign out", exact: true }).click();
     await expect(page.getByRole("button", { name: "Sign in with a passkey" })).toBeVisible();
     const options = page.waitForResponse(
       (response) =>

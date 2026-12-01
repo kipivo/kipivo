@@ -1,115 +1,13 @@
 import { consoleOnline, consolePending, workspacesTitle } from "@kipivo/i18n/messages";
-import {
-  Button,
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuRadioGroup,
-  DropdownMenuRadioItem,
-  DropdownMenuTrigger,
-  Select,
-} from "@kipivo/ui";
+import { Select } from "@kipivo/ui";
 import { useState, type MouseEvent, type ReactNode } from "react";
-import { useHost } from "../host";
 import { useMessages } from "../shared";
 import { consolePaths } from "../console-paths";
-import { appearanceThemes, saveTheme, useAppearanceTheme } from "./appearance";
+import { AccountMenu } from "./account-menu";
 import { useConsole } from "./context";
 import { BrandMark, SidebarIcon } from "./sidebar-icon";
 import { CreateWorkspace } from "./workspace-create";
 import { Inbox } from "./inbox";
-
-export function SignOutButton({
-  compact = false,
-  iconOnly = false,
-  onError,
-}: {
-  compact?: boolean;
-  iconOnly?: boolean;
-  onError?: (failed: boolean) => void;
-}) {
-  const { signOut } = useHost();
-  const { t } = useMessages();
-  const [action, setAction] = useState<"idle" | "pending" | "error">("idle");
-  if (!signOut) return null;
-  const label = t("console.signOut");
-  const iconButton = compact || iconOnly;
-  return (
-    <>
-      <Button
-        size="sm"
-        variant="ghost"
-        className={
-          iconButton
-            ? "size-8 shrink-0 px-0 text-muted-foreground hover:bg-raised hover:text-ink"
-            : "text-muted-foreground hover:text-ink"
-        }
-        disabled={action === "pending"}
-        aria-label={label}
-        title={label}
-        onClick={() => {
-          setAction("pending");
-          onError?.(false);
-          void Promise.resolve()
-            .then(signOut)
-            .then(
-              () => setAction("idle"),
-              () => {
-                setAction("error");
-                onError?.(true);
-              },
-            );
-        }}
-      >
-        <SidebarIcon name="logout" />
-        <span className={iconButton ? "sr-only" : undefined}>{label}</span>
-      </Button>
-      {!onError && action === "error" && (
-        <p role="alert" className="px-1 text-xs wrap-anywhere text-danger">
-          {t("console.signOutFailed")}
-        </p>
-      )}
-    </>
-  );
-}
-
-function ThemeShortcut({ compact, iconOnly = false }: { compact: boolean; iconOnly?: boolean }) {
-  const { t } = useMessages();
-  const theme = useAppearanceTheme();
-  const label = t("appearance");
-  const action = t("console.changeAppearance");
-  const iconButton = compact || iconOnly;
-  return (
-    <DropdownMenu>
-      <DropdownMenuTrigger
-        render={
-          <Button
-            variant="ghost"
-            size="sm"
-            className={
-              iconButton
-                ? "size-8 shrink-0 px-0 text-muted-foreground hover:bg-raised hover:text-ink"
-                : "text-muted-foreground hover:text-ink"
-            }
-          />
-        }
-        aria-label={action}
-        title={action}
-      >
-        <SidebarIcon name="theme" />
-        {!iconButton && label}
-      </DropdownMenuTrigger>
-      <DropdownMenuContent side="top">
-        <DropdownMenuRadioGroup value={theme} onValueChange={saveTheme}>
-          {appearanceThemes.map((value) => (
-            <DropdownMenuRadioItem key={value} value={value} closeOnClick>
-              {t(`appearance.${value}`)}
-            </DropdownMenuRadioItem>
-          ))}
-        </DropdownMenuRadioGroup>
-      </DropdownMenuContent>
-    </DropdownMenu>
-  );
-}
 
 type SidebarProps = {
   workspaceId?: string;
@@ -149,17 +47,14 @@ export function WorkspaceSidebar({
   control,
   close,
 }: SidebarProps) {
-  const { account } = useHost();
   const {
     navigation: { Link, navigate },
   } = useConsole();
   const { locale, t } = useMessages();
   const [switchError, setSwitchError] = useState(false);
-  const [signOutError, setSignOutError] = useState(false);
   const currentName =
     (workspaceId ? workspaces.find(({ id }) => id === workspaceId)?.name : undefined) ??
     t("console.workspace");
-  const name = account?.name || account?.email || t("console.account");
   const workspaceInitial = Array.from(currentName)[0]?.toUpperCase() ?? "W";
 
   const hub: Destination[] = [
@@ -345,43 +240,7 @@ export function WorkspaceSidebar({
 
       <div className="mt-3 grid shrink-0 gap-2 border-t border-line pt-3">
         {settings && link(settings)}
-        {compact ? (
-          <div className="grid place-items-center gap-1.5 pt-1">
-            <span
-              title={name}
-              aria-hidden
-              className="grid size-7 place-items-center rounded-[7px] bg-ink text-xs font-semibold text-primary-foreground"
-            >
-              {account ? Array.from(name)[0]?.toUpperCase() : <SidebarIcon name="account" />}
-            </span>
-            <ThemeShortcut compact iconOnly />
-            <SignOutButton compact iconOnly onError={setSignOutError} />
-          </div>
-        ) : (
-          <div className="flex min-w-0 items-center gap-2 rounded-[10px] border border-line bg-panel px-2 py-1.5 shadow-xs">
-            <span
-              aria-hidden
-              className="grid size-7 shrink-0 place-items-center rounded-[7px] bg-ink text-xs font-semibold text-primary-foreground"
-            >
-              {account ? Array.from(name)[0]?.toUpperCase() : <SidebarIcon name="account" />}
-            </span>
-            <div className="min-w-0 flex-1">
-              <p className="truncate text-xs font-semibold text-ink">{name}</p>
-              {account?.email && account.email !== name && (
-                <p className="truncate text-[11px] text-muted-foreground">{account.email}</p>
-              )}
-            </div>
-            <div className="flex shrink-0 items-center gap-0.5">
-              <ThemeShortcut compact={false} iconOnly />
-              <SignOutButton compact={false} iconOnly onError={setSignOutError} />
-            </div>
-          </div>
-        )}
-        {signOutError && (
-          <p role="alert" className="px-1 text-xs wrap-anywhere text-danger">
-            {t("console.signOutFailed")}
-          </p>
-        )}
+        <AccountMenu compact={compact} />
       </div>
     </nav>
   );

@@ -101,7 +101,8 @@ test("signed-in home shows workspaces before JavaScript and remains interactive"
   expect((await browserQuery).ok()).toBe(true);
   await expect(page.getByRole("link", { name: "Personal", exact: true })).toBeVisible();
   const signOut = page.waitForResponse((response) => response.url().endsWith("/api/auth/sign-out"));
-  await page.getByRole("button", { name: "Sign out", exact: true }).click();
+  await page.getByRole("button", { name: "Account", exact: true }).click();
+  await page.getByRole("menuitem", { name: "Sign out", exact: true }).click();
   expect((await signOut).ok()).toBe(true);
   await expect(page.getByRole("button", { name: "Dev Login" })).toBeVisible();
   expect(renderErrors).toEqual([]);
@@ -218,13 +219,13 @@ test("workspace navigation collapses, restores focus, and remains usable in the 
   await expand.press("Enter");
   await expect(rail).toHaveCSS("width", "240px");
   await page.screenshot({ path: testInfo.outputPath("workspace-sidebar.png") });
-  const appearance = navigation.getByRole("button", { name: "Change appearance", exact: true });
-  await appearance.click();
+  const account = navigation.getByRole("button", { name: "Account", exact: true });
+  await account.click();
   await page.getByRole("menuitemradio", { name: "Dark", exact: true }).click();
   await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
   await expect(page.getByRole("menu")).toBeHidden();
-  await expect(appearance).toBeFocused();
-  await appearance.click();
+  await expect(account).toBeFocused();
+  await account.click();
   await page.getByRole("menuitemradio", { name: "System", exact: true }).click();
   await expect(page.locator("html")).not.toHaveAttribute("data-theme");
 
@@ -668,7 +669,7 @@ test("email registration on the Mobile authorization page resumes with consent",
 test("changes console appearance and language without reloading", async ({ page }) => {
   await page.emulateMedia({ colorScheme: "dark" });
   await login(page);
-  await expect(page.getByRole("button", { name: "Sign out", exact: true })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Account", exact: true })).toBeVisible();
   await page.getByRole("link", { name: "Settings", exact: true }).click();
   const appearance = page.getByRole("combobox", { name: "Appearance", exact: true });
   const document = page.locator("html");
@@ -695,7 +696,8 @@ test("changes console appearance and language without reloading", async ({ page 
   await expect(document).toHaveCSS("color-scheme", "light dark");
 
   await page.route("**/api/auth/sign-out", (route) => route.fulfill({ status: 500 }));
-  await page.getByRole("button", { name: "退出登录", exact: true }).click();
+  await page.getByRole("button", { name: "账号", exact: true }).click();
+  await page.getByRole("menuitem", { name: "退出登录", exact: true }).click();
   await expect(page.getByRole("alert").filter({ hasText: "退出登录失败。" })).toBeVisible();
   await page.getByRole("link", { name: "Kipivo", exact: true }).click();
   await expect(page.getByRole("heading", { name: "工作区", exact: true })).toBeVisible();
