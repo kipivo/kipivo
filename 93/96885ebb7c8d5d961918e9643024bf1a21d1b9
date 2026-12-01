@@ -1,0 +1,39 @@
+apps/web/src/browser-sign-in.tsx
+  s_78d97aaf69ae82::t_91eec4b37cdad6 24-36,46
+apps/web/src/landing.tsx
+  s_78d97aaf69ae82::t_54fd41eb25d498 1,7-11,14,18,21
+apps/web/src/public-commands.tsx
+  s_78d97aaf69ae82::t_65b1852e351194 1-46
+apps/web/src/public-footer.tsx
+  s_78d97aaf69ae82::t_6b566eb8003593 7-8
+apps/web/src/public-proof.tsx
+  s_78d97aaf69ae82::t_a0d1db52a4dd28 1-54
+apps/web/src/public-site.tsx
+  s_78d97aaf69ae82::t_af4dc45696670a 3,6-7,21,27,33-35,38-41,57-64,68-72,87-91,95-97,128-208
+apps/web/src/routes/(docs)/docs.tsx
+  s_78d97aaf69ae82::t_0440fe7ab80af7 1-9
+apps/web/src/routes/index.tsx
+  s_78d97aaf69ae82::t_4b1d5e89a727fd 1-3,7,16,23,30-31,34-39
+apps/web/test/build-output.test.ts
+  s_78d97aaf69ae82::t_5db07bb1980d3b 324-330
+packages/i18n/messages/en.json
+  s_78d97aaf69ae82::t_b3bfffd26f84db 25-47
+packages/i18n/messages/zh.json
+  s_78d97aaf69ae82::t_3fbb6effd59a0b 25-47
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.6.24",
+  "base_commit_sha": "9396885ebb7c8d5d961918e9643024bf1a21d1b9",
+  "prompts": {},
+  "sessions": {
+    "s_78d97aaf69ae82": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a22f6b-ecef-7a13-b867-a6e28eee4b05",
+        "model": "gpt-6.2-sol"
+      },
+      "human_author": "Zack <heyloyep@gmail.com>"
+    }
+  }
+}
