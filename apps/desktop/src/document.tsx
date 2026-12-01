@@ -7,20 +7,36 @@ import { useEffect, useState, type ReactNode } from "react";
 import { DesktopDispatchWindow } from "./quick-dispatch";
 import { DesktopUpdate } from "./desktop-update";
 import { useInitializeLocale } from "./locale";
-import { DesktopSessionProvider, DesktopTitlebar } from "./session";
+import { DesktopSessionProvider, DesktopTitlebar, useDesktopSession } from "./session";
 
 const options = [
   { value: "en", label: "English", lang: "en" },
   { value: "zh", label: "简体中文", lang: "zh" },
 ];
 
-export function DesktopDocument({ children }: { children: ReactNode }) {
+function DesktopLanguageControl() {
   const locale = useLocale();
   const setLocale = useSetLocale();
-  useInitializeLocale();
-  const inWorkspace = useLocation({
-    select: ({ pathname }) => /^\/console\/workspaces\/[^/]+/.test(pathname),
+  const { host } = useDesktopSession();
+  const inConsole = useLocation({
+    select: ({ pathname }) => pathname === "/console" || pathname.startsWith("/console/"),
   });
+  if (host && inConsole) return null;
+  return (
+    <LanguageFooter
+      label={language({}, { locale })}
+      value={locale}
+      options={options}
+      onChange={(value) => {
+        if (isLocale(value)) setLocale(value);
+      }}
+    />
+  );
+}
+
+export function DesktopDocument({ children }: { children: ReactNode }) {
+  const locale = useLocale();
+  useInitializeLocale();
   const [dispatch, setDispatch] = useState(false);
   useEffect(() => {
     void import("@tauri-apps/api/webviewWindow")
@@ -44,16 +60,7 @@ export function DesktopDocument({ children }: { children: ReactNode }) {
               <DesktopTitlebar />
               <DesktopUpdate />
               {children}
-              {!inWorkspace && (
-                <LanguageFooter
-                  label={language({}, { locale })}
-                  value={locale}
-                  options={options}
-                  onChange={(value) => {
-                    if (isLocale(value)) setLocale(value);
-                  }}
-                />
-              )}
+              <DesktopLanguageControl />
             </>
           )}
         </DesktopSessionProvider>

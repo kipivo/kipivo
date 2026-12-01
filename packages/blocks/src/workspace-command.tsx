@@ -2,7 +2,7 @@ import { useQuery } from "@tanstack/react-query";
 import { keys } from "@kipivo/client/react";
 import { useProjectReviews, type KipivoClient } from "@kipivo/client/react";
 import { Button, Command, Dialog, useToast, type CommandItem } from "@kipivo/ui";
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode, type RefObject } from "react";
 import { useMessages } from "./shared";
 import { consolePaths } from "./console-paths";
 
@@ -13,19 +13,29 @@ export function WorkspaceCommand({
   workspaceId,
   navigate,
   dispatch,
-  renderTrigger,
+  openRef,
 }: {
   client: KipivoClient;
   workspaceId: string;
   navigate: (path: string) => Promise<void>;
   dispatch: (onDispatched: () => void) => ReactNode;
-  renderTrigger: (open: (returnTo: HTMLElement) => void) => ReactNode;
+  openRef: RefObject<((returnTo: HTMLElement) => void) | null>;
 }) {
   const { t } = useMessages();
   const toast = useToast();
   const [mode, setMode] = useState<"closed" | "search" | "dispatch">("closed");
   const previousFocus = useRef<HTMLElement | null>(null);
   const close = () => setMode("closed");
+
+  useEffect(() => {
+    openRef.current = (returnTo) => {
+      previousFocus.current = returnTo;
+      setMode("search");
+    };
+    return () => {
+      openRef.current = null;
+    };
+  }, [openRef]);
 
   useEffect(() => {
     function shortcut(event: KeyboardEvent) {
@@ -57,10 +67,6 @@ export function WorkspaceCommand({
 
   return (
     <>
-      {renderTrigger((returnTo) => {
-        previousFocus.current = returnTo;
-        setMode("search");
-      })}
       {mode === "search" && (
         <Palette
           client={client}

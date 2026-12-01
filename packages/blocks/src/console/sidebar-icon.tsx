@@ -1,5 +1,6 @@
 const paths = {
   bell: "M18 8a6 6 0 0 0-12 0c0 5-3 6-3 8h18c0-2-3-3-3-8m-8 12a2 2 0 0 0 4 0",
+  workspaces: "M4 4h6v6H4zm10 0h6v6h-6zM4 14h6v6H4zm10 0h6v6h-6z",
   bots: "M12 4v3m-3-3h6M5 7h14v12H5zM2 12h3m14 0h3m-13 0v2m6-2v2",
   activity: "M2 12h4l3-7 5 14 3-7h5",
   projects: "M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v9H3z",

@@ -1,4 +1,4 @@
-import { consoleOnline, consolePending } from "@kipivo/i18n/messages";
+import { consoleOnline, consolePending, workspacesTitle } from "@kipivo/i18n/messages";
 import {
   Button,
   DropdownMenu,
@@ -112,18 +112,26 @@ function ThemeShortcut({ compact, iconOnly = false }: { compact: boolean; iconOn
 }
 
 type SidebarProps = {
-  workspaceId: string;
+  workspaceId?: string;
   workspaces: readonly { id: string; name: string }[];
   pending: number;
   online: number;
   compact?: boolean;
-  command: ReactNode;
+  command?: ReactNode;
   control: ReactNode;
   close?: () => void;
 };
 
 type Destination = {
-  icon: "bots" | "activity" | "projects" | "files" | "runners" | "integrations" | "settings";
+  icon:
+    | "workspaces"
+    | "bots"
+    | "activity"
+    | "projects"
+    | "files"
+    | "runners"
+    | "integrations"
+    | "settings";
   label: string;
   href: string;
   exact?: boolean;
@@ -149,42 +157,62 @@ export function WorkspaceSidebar({
   const [switchError, setSwitchError] = useState(false);
   const [signOutError, setSignOutError] = useState(false);
   const currentName =
-    workspaces.find(({ id }) => id === workspaceId)?.name ?? t("console.workspace");
+    (workspaceId ? workspaces.find(({ id }) => id === workspaceId)?.name : undefined) ??
+    t("console.workspace");
   const name = account?.name || account?.email || t("console.account");
   const workspaceInitial = Array.from(currentName)[0]?.toUpperCase() ?? "W";
 
-  const core: Destination[] = [
-    { icon: "bots", label: t("bot.title"), href: consolePaths.bots(workspaceId) },
+  const hub: Destination[] = [
     {
-      icon: "activity",
-      label: t("activity.title"),
-      href: consolePaths.activity(workspaceId),
-      count: pending || undefined,
-      description: pending ? consolePending({ count: pending }, { locale }) : undefined,
-    },
-    {
-      icon: "projects",
-      label: t("workspace.projects"),
-      href: consolePaths.workspace(workspaceId),
+      icon: "workspaces",
+      label: workspacesTitle({}, { locale }),
+      href: consolePaths.home,
       exact: true,
     },
   ];
-  const extensions: Destination[] = [
-    { icon: "files", label: t("files.title"), href: consolePaths.files(workspaceId) },
-    {
-      icon: "runners",
-      label: t("workspace.runners"),
-      href: consolePaths.runners(workspaceId),
-      count: online || undefined,
-      description: consoleOnline({ count: online }, { locale }),
-    },
-    { icon: "integrations", label: t("mcp.title"), href: consolePaths.integrations(workspaceId) },
-  ];
-  const settings: Destination = {
-    icon: "settings",
-    label: t("settings.title"),
-    href: consolePaths.settings(workspaceId),
-  };
+  const core: Destination[] = workspaceId
+    ? [
+        { icon: "bots", label: t("bot.title"), href: consolePaths.bots(workspaceId) },
+        {
+          icon: "activity",
+          label: t("activity.title"),
+          href: consolePaths.activity(workspaceId),
+          count: pending || undefined,
+          description: pending ? consolePending({ count: pending }, { locale }) : undefined,
+        },
+        {
+          icon: "projects",
+          label: t("workspace.projects"),
+          href: consolePaths.workspace(workspaceId),
+          exact: true,
+        },
+      ]
+    : [];
+  const extensions: Destination[] = workspaceId
+    ? [
+        { icon: "files", label: t("files.title"), href: consolePaths.files(workspaceId) },
+        {
+          icon: "runners",
+          label: t("workspace.runners"),
+          href: consolePaths.runners(workspaceId),
+          count: online || undefined,
+          description: consoleOnline({ count: online }, { locale }),
+        },
+        {
+          icon: "integrations",
+          label: t("mcp.title"),
+          href: consolePaths.integrations(workspaceId),
+        },
+      ]
+    : [];
+  const settings: Destination | undefined = workspaceId
+    ? {
+        icon: "settings",
+        label: t("settings.title"),
+        href: consolePaths.settings(workspaceId),
+      }
+    : undefined;
+  const showWorkspaceSelect = workspaceId ? workspaces.length > 1 : workspaces.length > 0;
   const onNavigate = (event: MouseEvent<HTMLAnchorElement>) => {
     if (!(event.metaKey || event.ctrlKey || event.shiftKey || event.altKey)) close?.();
   };
@@ -244,18 +272,19 @@ export function WorkspaceSidebar({
         </div>
 
         <div className={compact ? "grid place-items-center gap-1.5" : "flex items-center gap-1.5"}>
-          {workspaces.length > 1 ? (
+          {showWorkspaceSelect ? (
             <div className={compact ? "w-9" : "min-w-0 flex-1"}>
               <Select
                 aria-label={t("console.workspace")}
                 title={currentName}
+                placeholder={t("console.workspace")}
                 size="sm"
                 className={
                   compact
                     ? "max-w-9 gap-0 bg-panel px-1.5 shadow-xs"
                     : "bg-panel font-medium shadow-xs"
                 }
-                value={workspaceId}
+                value={workspaceId ?? null}
                 items={workspaces.map(({ id, name }) => ({ value: id, label: name }))}
                 onValueChange={(id) => {
                   setSwitchError(false);
@@ -293,19 +322,29 @@ export function WorkspaceSidebar({
           </p>
         )}
 
-        <div className={compact ? "grid place-items-center gap-1.5" : "flex items-center gap-1.5"}>
-          <div className={compact ? undefined : "min-w-0 flex-1"}>{command}</div>
-          {!close && <Inbox workspaceId={workspaceId} compact surface="panel" />}
-        </div>
+        {workspaceId && (
+          <div
+            className={compact ? "grid place-items-center gap-1.5" : "flex items-center gap-1.5"}
+          >
+            <div className={compact ? undefined : "min-w-0 flex-1"}>{command}</div>
+            {!close && <Inbox workspaceId={workspaceId} compact surface="panel" />}
+          </div>
+        )}
       </div>
 
       <div className="mt-4 grid min-h-0 flex-1 auto-rows-max gap-3 overflow-y-auto overscroll-contain py-0.5">
-        <div className="grid gap-0.5">{core.map(link)}</div>
-        <div className="grid gap-0.5 border-t border-line pt-3">{extensions.map(link)}</div>
+        {workspaceId ? (
+          <>
+            <div className="grid gap-0.5">{core.map(link)}</div>
+            <div className="grid gap-0.5 border-t border-line pt-3">{extensions.map(link)}</div>
+          </>
+        ) : (
+          <div className="grid gap-0.5">{hub.map(link)}</div>
+        )}
       </div>
 
       <div className="mt-3 grid shrink-0 gap-2 border-t border-line pt-3">
-        {link(settings)}
+        {settings && link(settings)}
         {compact ? (
           <div className="grid place-items-center gap-1.5 pt-1">
             <span

@@ -21,9 +21,9 @@ export function AppShell({
 }
 
 function LanguageControl() {
-  const inWorkspace = useLocation({
-    select: ({ pathname }) => /^\/console\/workspaces\/[^/]+/.test(pathname),
+  const inConsole = useLocation({
+    select: ({ pathname }) => pathname === "/console" || pathname.startsWith("/console/"),
   });
   const session = useBrowserSession();
-  return inWorkspace && session === "signed-in" ? null : <WebLanguageFooter />;
+  return inConsole && session === "signed-in" ? null : <WebLanguageFooter />;
 }
