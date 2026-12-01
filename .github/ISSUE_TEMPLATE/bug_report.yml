@@ -1,0 +1,50 @@
+name: Bug Report
+description: Report a bug in Kipivo Web, Desktop, Mobile, API, or Local Runner / CLI
+labels: ["bug"]
+body:
+  - type: dropdown
+    id: component
+    attributes:
+      label: Affected Component
+      options:
+        - Web Console / Public Site
+        - Desktop App (Tauri)
+        - Mobile App (Expo)
+        - Control Plane API
+        - Local Runner / CLI (kipivod / kipivo)
+        - Self-host / Deployment
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Version / Commit
+      placeholder: e.g. v0.1.0 or commit SHA
+    validations:
+      required: true
+  - type: textarea
+    id: repro
+    attributes:
+      label: Steps to Reproduce
+      description: Clear, minimal steps to reproduce the issue.
+      placeholder: |
+        1. ...
+        2. ...
+        3. ...
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: Expected vs Actual Behavior
+      description: What did you expect to happen, and what happened instead?
+    validations:
+      required: true
+  - type: textarea
+    id: diagnostics
+    attributes:
+      label: Logs / Diagnostics (Redacted)
+      description: >
+        For runner issues, attach redacted output from `kipivo doctor --json` or `kipivo logs`.
+        Please remove any personal domains, credentials, or private repository details before posting.
+      render: shell
