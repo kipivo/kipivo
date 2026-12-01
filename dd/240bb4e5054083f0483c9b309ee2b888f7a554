@@ -1,0 +1,14 @@
+.github/workflows/desktop-release.yml
+  h_f0766e80fd3864 106
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.6.24",
+  "base_commit_sha": "dd240bb4e5054083f0483c9b309ee2b888f7a554",
+  "prompts": {},
+  "humans": {
+    "h_f0766e80fd3864": {
+      "author": "Zack <heyloyep@gmail.com>"
+    }
+  }
+}
