@@ -1,0 +1,19 @@
+packages/blocks/src/console/sidebar.tsx
+  s_46e811126c0f63::t_f76670d41d4bce 17,21-29,35,41-45,48,51,56-59,64,66,75,80,84-94,96,99,150,154-155,202,209-213,215-217,228,230,232,238,240-241,245-280,282-289,295-299,301-302,306,309-319,321-345
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.6.24",
+  "base_commit_sha": "185051b48fd4719d174a9274aeb7d6a9a713ccbf",
+  "prompts": {},
+  "sessions": {
+    "s_46e811126c0f63": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a230ee-b28e-7973-b369-a06c0d610a1a",
+        "model": "gpt-6.2-sol"
+      },
+      "human_author": "Zack <heyloyep@gmail.com>"
+    }
+  }
+}
