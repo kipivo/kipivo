@@ -8,6 +8,8 @@
     "bun.lock",
     "Cargo.lock",
     "packages/i18n/generated/**",
+    "docs/.source/**",
+    "docs/.output/**",
     "**/routeTree.gen.ts"
   ],
   "overrides": [
@@ -239,6 +241,35 @@
                   "@kipivo/client/**"
                 ],
                 "message": "公开首页、登录页和文档页不引用控制台代码。"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "files": ["docs/src/**/*.{ts,tsx,js,jsx}"],
+      "rules": {
+        "no-restricted-imports": [
+          "error",
+          {
+            "patterns": [
+              {
+                "group": [
+                  "@kipivo/blocks",
+                  "@kipivo/blocks/**",
+                  "@kipivo/client",
+                  "@kipivo/client/**",
+                  "@kipivo/protocol",
+                  "@kipivo/protocol/**",
+                  "@kipivo/api",
+                  "@kipivo/api/**"
+                ],
+                "message": "独立静态文档站不引用控制台、客户端、协议或后端包。"
+              },
+              {
+                "group": ["lucide-react", "lucide-react/**"],
+                "message": "文档站图标请统一使用 @hugeicons/react 与 @hugeicons/core-free-icons。"
               }
             ]
           }

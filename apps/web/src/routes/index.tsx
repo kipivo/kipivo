@@ -34,6 +34,7 @@ function HomeContent() {
     <PublicSite
       locale={locale}
       origin={settings?.origin}
+      docsOrigin={settings?.docsOrigin}
       androidApkUrl={settings?.androidApkUrl}
       signIn={<BrowserSignInFields />}
     />

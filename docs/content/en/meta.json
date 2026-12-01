@@ -1,0 +1,14 @@
+{
+  "title": "Documentation",
+  "pages": [
+    "index",
+    "quickstart",
+    "---Core Workflows---",
+    "runner",
+    "approvals",
+    "integrations",
+    "---Operations & Reference---",
+    "self-hosting",
+    "architecture"
+  ]
+}

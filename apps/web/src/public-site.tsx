@@ -6,7 +6,7 @@ import { notFound } from "@tanstack/react-router";
 import { PublicCommands } from "./public-commands";
 import { PublicProof } from "./public-proof";
 import { PublicFooter } from "./public-footer";
-import { pathFor, type PublicPage } from "./public-seo";
+import { docsUrlFor, pathFor, type PublicPage } from "./public-seo";
 
 export function parsePublicParams({ lang }: { lang: string }) {
   if (!isLocale(lang)) throw notFound();
@@ -17,18 +17,20 @@ export function PublicSite({
   locale,
   page = "home",
   origin,
+  docsOrigin,
   androidApkUrl,
   signIn,
 }: {
   locale: Locale;
   page?: PublicPage;
   origin?: string;
+  docsOrigin?: string;
   androidApkUrl?: string;
   signIn?: ReactNode;
 }) {
-  const docs = page === "docs";
   const copy = (message: typeof m.publicDocsTitle) => message({}, { locale });
   const other = locale === "en" ? "zh" : "en";
+  const docsHref = docsUrlFor(locale, docsOrigin);
   return (
     <div className="mx-auto grid min-h-dvh w-full max-w-7xl grid-cols-[minmax(0,1fr)] grid-rows-[auto_1fr_auto] px-4 sm:px-8 lg:px-12">
       <header className="sticky top-0 z-10 flex flex-wrap items-center justify-between gap-x-3 gap-y-2 border-b border-line bg-canvas/90 py-3 backdrop-blur-md">
@@ -39,11 +41,7 @@ export function PublicSite({
           className="flex flex-wrap items-center gap-3 text-sm sm:gap-5"
           aria-label={copy(m.publicNav)}
         >
-          <a
-            href={pathFor(locale, "docs")}
-            aria-current={docs ? "page" : undefined}
-            className="underline-offset-4 hover:underline aria-[current=page]:underline"
-          >
+          <a href={docsHref} className="underline-offset-4 hover:underline">
             {copy(m.publicDocsTitle)}
           </a>
           <a
@@ -64,51 +62,7 @@ export function PublicSite({
           )}
         </nav>
       </header>
-      {docs ? (
-        <main
-          id="main"
-          tabIndex={-1}
-          className="mx-auto w-full min-w-0 max-w-[70ch] py-12 sm:py-16"
-        >
-          <h1 className="text-4xl font-semibold tracking-tight">{copy(m.publicDocsTitle)}</h1>
-          <p className="mt-4 leading-relaxed text-muted-foreground">
-            {copy(m.publicDocsDescription)}
-          </p>
-          <ol className="mt-9 grid list-decimal gap-7 ps-6">
-            {(
-              [
-                [m.publicDocsAccount, m.publicDocsAccountDetail],
-                [m.publicDocsCli, m.publicDocsCliDetail],
-                [m.publicDocsStart, m.publicDocsStartDetail],
-                [m.publicDocsReview, m.publicDocsReviewDetail],
-                [m.publicDocsAndroid, m.publicDocsAndroidDetail],
-              ] as const
-            ).map(([heading, detail]) => (
-              <li
-                key={heading.name}
-                id={heading === m.publicDocsAndroid ? "android" : undefined}
-                className="min-w-0 rounded-panel border border-line bg-panel p-4 marker:font-mono marker:text-muted-foreground sm:p-6"
-              >
-                <h2 className="text-lg font-semibold">{copy(heading)}</h2>
-                <p className="mt-1 leading-relaxed text-muted-foreground">{copy(detail)}</p>
-                {heading === m.publicDocsCli && (
-                  <div className="mt-3">
-                    <PublicCommands locale={locale} origin={origin} />
-                  </div>
-                )}
-                {heading === m.publicDocsAndroid && androidApkUrl && (
-                  <a
-                    className="mt-2 inline-block underline underline-offset-4"
-                    href={androidApkUrl}
-                  >
-                    {copy(m.publicDocsAndroidDownload)}
-                  </a>
-                )}
-              </li>
-            ))}
-          </ol>
-        </main>
-      ) : page === "privacy" || page === "terms" ? (
+      {page === "privacy" || page === "terms" ? (
         <main
           id="main"
           tabIndex={-1}
@@ -142,7 +96,7 @@ export function PublicSite({
                   {copy(m.publicEnterConsole)}
                 </a>
                 <a
-                  href={pathFor(locale, "docs")}
+                  href={docsHref}
                   className="rounded-full border border-line bg-panel px-5 py-2.5 text-sm font-semibold hover:bg-raised"
                 >
                   {copy(m.publicDocsTitle)}
@@ -193,7 +147,7 @@ export function PublicSite({
                 </a>
                 <a
                   className="underline underline-offset-4"
-                  href={androidApkUrl ?? pathFor(locale, "docs") + "#android"}
+                  href={androidApkUrl ?? `${docsHref}/quickstart`}
                 >
                   {copy(androidApkUrl ? m.publicDocsAndroidDownload : m.publicDocsAndroid)}
                 </a>

@@ -1,0 +1,42 @@
+---
+title: 系统架构与安全边界
+description: Monorepo 三层依赖边界、Run 状态机与本机安全隔离模型。
+icon: Layers
+---
+
+Kipivo 采用严格分层的 Monorepo 架构，让 Web、Desktop、Mobile、控制面和 Rust Runner 共享同一份协议契约，同时防止平台能力与安全边界越界。
+
+## Monorepo 分层结构
+
+| 层级                   | 包 / 应用                                                     | 工程约束                                                                        |
+| ---------------------- | ------------------------------------------------------------- | ------------------------------------------------------------------------------- |
+| **纯平台无关层**       | `packages/protocol`、`packages/client`、`packages/i18n`       | 零 Node、Bun、DOM 专属 API，三端与控制面通用。                                  |
+| **Web 专属渲染层**     | `packages/ui`、`packages/blocks`                              | 仅面向 Web / Desktop（`@base-ui/react`、Tailwind v4），`apps/mobile` 禁止引用。 |
+| **应用与文档层**       | `apps/api`、`apps/web`、`apps/desktop`、`apps/mobile`、`docs` | `docs` 为独立静态文档站（`docs.kipivo.com`），与控制台及后端包完全解耦。        |
+| **本机 Runner 与 CLI** | `crates/runner`、`crates/cli`                                 | 构建为单一 `kipivo` 二进制（常驻模式 `kipivod`）。                              |
+
+## Run 状态机
+
+`runs` 的所有状态转移均通过 `apps/api` 唯一的 `transitionRun()` 执行，并以 `WHERE status = :from` 条件更新处理并发：
+
+```text
+queued ──▶ dispatching ──▶ running ──▶ awaiting_review ──▶ merging ──▶ merged
+                               │              │
+                               ├──▶ completed ├──▶ completed (keep_branch)
+                               ├──▶ failed    └──▶ rejected (创建子 Run)
+                               └──▶ cancelling ──▶ cancelled
+```
+
+- 仅当 Diff 为空、未截断且非解冲突子 Run 时，才会自动进入 `completed`。
+- 合并失败（`merge_conflict`、`checkout_dirty`、`not_on_default_branch`、`runner_lost`）会安全回退至 `awaiting_review`，处理后可重新批准。
+
+## 本机安全边界
+
+控制面与本机 Runner 之间强制遵循最小权限与纵深防御：
+
+1. **禁止下发可执行字段**：`run.start` 只携带协议白名单字段（`run_id`、`project_id`、`prompt`、`feedback?`、`executor`、`model?`、`base_ref` 等），绝不携带命令、路径或环境变量。
+2. **检查配置可信来源**：`.kipivo.toml` 必须从 `base_sha` 读取，不受 Agent 修改影响。
+3. **本机路径主权**：`local_path` 仅由 Runner 解析本机配置，并在执行前校验目录存在且 Git remote 与 `projects.repo_url` 一致。
+4. **进程组超时与输出截断**：Run 与单项检查分别设超时，超时终止整个进程组并截断超限输出。
+5. **凭证隔离**：Executor 环境变量严格遵循白名单，`runner_token` 禁止传入执行器。
+6. **工作区权限校验**：所有 RPC、SSE 主题、文件下载与 Webhook/IM 回调均按工作区成员角色（`owner`、`maintainer`、`member`）逐次校验。

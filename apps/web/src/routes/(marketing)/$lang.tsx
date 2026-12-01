@@ -10,7 +10,14 @@ export const Route = createFileRoute("/(marketing)/$lang")({
 });
 
 function Page() {
+  const { origin, docsOrigin, androidApkUrl } = Route.useLoaderData();
   return (
-    <PublicSite locale={Route.useParams().lang} page="home" origin={Route.useLoaderData().origin} />
+    <PublicSite
+      locale={Route.useParams().lang}
+      page="home"
+      origin={origin}
+      docsOrigin={docsOrigin}
+      androidApkUrl={androidApkUrl}
+    />
   );
 }

@@ -1,0 +1,47 @@
+@import "tailwindcss";
+@import "@fumadocs/base-ui/css/neutral.css";
+@import "@fumadocs/base-ui/css/preset.css";
+
+@theme {
+  --font-sans: Geist, Inter, system-ui, sans-serif;
+  --font-mono: "IBM Plex Mono", ui-monospace, monospace;
+}
+
+/* Align Fumadocs palette with Kipivo's Airy Precision light & OLED-charcoal dark tokens (DESIGN.md). */
+:root {
+  --color-fd-background: #fafafa;
+  --color-fd-foreground: #111318;
+  --color-fd-muted: #f4f4f5;
+  --color-fd-muted-foreground: #5c6470;
+  --color-fd-popover: #ffffff;
+  --color-fd-popover-foreground: #111318;
+  --color-fd-card: #ffffff;
+  --color-fd-card-foreground: #111318;
+  --color-fd-border: rgb(17 19 24 / 0.09);
+  --color-fd-primary: #2563eb;
+  --color-fd-primary-foreground: #ffffff;
+  --color-fd-secondary: #f4f4f5;
+  --color-fd-secondary-foreground: #111318;
+  --color-fd-accent: #ebf1ff;
+  --color-fd-accent-foreground: #2563eb;
+  --color-fd-ring: #2563eb;
+}
+
+.dark {
+  --color-fd-background: #0a0b0e;
+  --color-fd-foreground: #f3f4f6;
+  --color-fd-muted: #181b21;
+  --color-fd-muted-foreground: #9aa3b2;
+  --color-fd-popover: #121418;
+  --color-fd-popover-foreground: #f3f4f6;
+  --color-fd-card: #121418;
+  --color-fd-card-foreground: #f3f4f6;
+  --color-fd-border: rgb(255 255 255 / 0.09);
+  --color-fd-primary: #93b5ff;
+  --color-fd-primary-foreground: #0a0b0e;
+  --color-fd-secondary: #181b21;
+  --color-fd-secondary-foreground: #f3f4f6;
+  --color-fd-accent: #1c2d4a;
+  --color-fd-accent-foreground: #93b5ff;
+  --color-fd-ring: #93b5ff;
+}

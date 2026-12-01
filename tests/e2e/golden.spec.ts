@@ -549,14 +549,17 @@ test("public language routes render indexable metadata independent of the saved 
   page,
   request,
 }) => {
-  const response = await request.get("/zh/docs", {
+  const response = await request.get("/zh/privacy", {
     headers: { "Accept-Language": "en-US", Cookie: "kipivo_locale=en" },
   });
   expect(response.status()).toBe(200);
   const source = await response.text();
   expect(source).toContain('<html lang="zh">');
-  expect(source).toContain(`rel="canonical" href="${new URL("/zh/docs", response.url()).href}"`);
-  expect(source).toContain(`hrefLang="en" href="${new URL("/en/docs", response.url()).href}"`);
+  expect(source).toContain(`rel="canonical" href="${new URL("/zh/privacy", response.url()).href}"`);
+  expect(source).toContain(`hrefLang="en" href="${new URL("/en/privacy", response.url()).href}"`);
+  const docsRedirect = await request.get("/zh/docs", { maxRedirects: 0 });
+  expect(docsRedirect.status()).toBe(308);
+  expect(docsRedirect.headers().location).toBe("https://docs.kipivo.com/zh");
   const sessionRequests: string[] = [];
   page.on("request", (request) => {
     if (new URL(request.url()).pathname === "/api/auth/get-session") {
@@ -570,12 +573,11 @@ test("public language routes render indexable metadata independent of the saved 
     await page.goto(path, { waitUntil: "networkidle" });
     await expect(page.locator("html")).toHaveAttribute("lang", lang);
   }
-  await page.goto("/zh/docs");
-  await expect(page.getByRole("heading", { level: 1 })).toHaveText("快速开始");
-  await page.screenshot({ path: test.info().outputPath("public-docs-zh.png") });
+  await page.goto("/zh/privacy");
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("隐私政策");
   await page.getByRole("link", { name: "English" }).click();
-  await expect(page).toHaveURL(/\/en\/docs$/);
-  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Getting started");
+  await expect(page).toHaveURL(/\/en\/privacy$/);
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Privacy policy");
   await page.waitForLoadState("networkidle");
   expect(sessionRequests).toEqual([]);
   expect((await request.get("/fr/docs")).status()).toBe(404);

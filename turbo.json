@@ -17,8 +17,14 @@
       "dependsOn": ["^compile", "compile"]
     },
     "compile": {
-      "inputs": ["$TURBO_DEFAULT$", "messages/**", "project.inlang/**"],
-      "outputs": ["generated/**"]
+      "inputs": [
+        "$TURBO_DEFAULT$",
+        "messages/**",
+        "project.inlang/**",
+        "content/**",
+        "source.config.ts"
+      ],
+      "outputs": ["generated/**", ".source/**"]
     }
   }
 }

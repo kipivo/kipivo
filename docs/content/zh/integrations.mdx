@@ -1,0 +1,45 @@
+---
+title: 集成与自动化
+description: IM 渠道、入站签名 Webhooks、OAuth 2.1 MCP Server、Issue 追踪器、Routines 与 Memory。
+icon: Plug
+---
+
+Kipivo 支持多种外部协作与自动化入口，同时在所有通道中强制执行工作区归属与人工合并审批。
+
+## IM 渠道矩阵
+
+所有 IM 平台统一通过 `POST /channels/:provider/webhook` 接入，由适配器校验签名并按 `(provider, update_id)` 去重：
+
+- **Telegram**：严格只接受已绑定平台账号的消息与审批动作。
+- **Slack**：配置 `SLACK_BOT_TOKEN`、`SLACK_SIGNING_SECRET`、`SLACK_BOT_USER_ID`。
+- **Discord**：配置 `DISCORD_BOT_TOKEN`、`DISCORD_PUBLIC_KEY`、`DISCORD_APPLICATION_ID`，通过 `/kipivo_link` 与 `/kipivo_ask` 交互。
+- **飞书**：配置自建应用的 `FEISHU_APP_ID`、`FEISHU_APP_SECRET`、`FEISHU_ENCRYPT_KEY`、`FEISHU_VERIFICATION_TOKEN` 及可选 `FEISHU_BOT_OPEN_ID`。
+
+群聊中未绑定的外部成员显式提及 Bot 时，仅进入受控问答路径，不能访问工作区历史、Memory、Skill 或写工具。
+
+## 入站签名 Webhooks
+
+通过 `POST /webhooks/:triggerId` 从外部事件触发隔离 Run：
+
+- 使用加密存储的触发器密钥进行恒定时间验签，并按 `(trigger_id, delivery_id)` 防重放。
+- Webhook 派发的任务（`dispatch_source: webhook`）排除私有 Memory 与对话历史，仅派发给对该执行器声明了 `webhook_isolation` 能力的隔离节点（禁用工具网络、外部 MCP 与网页搜索）。
+- 合并与敏感外部操作一律要求人工审批。
+
+## 外部 MCP Server（`/mcp`）
+
+Kipivo 通过 Better Auth 提供 OAuth 2.1 Provider（`/.well-known/oauth-authorization-server` 与 `/.well-known/oauth-protected-resource`），走 Authorization Code + S256 PKCE，并在 `/oauth/consent` 由用户显式确认客户端、Workspace 和 scopes。
+
+鉴权通过的短期 Bearer Token（15 分钟有效、哈希存储）可调用以下受控工具：
+
+- `list_projects`
+- `list_runs`
+- `get_run_diff`
+- `dispatch_task`
+
+审批与合并仍保留在 Kipivo 控制台内完成。
+
+## Issue 同步、Routines 与 Memory
+
+- **GitHub Issues、Linear 与 Jira**：入站事件通过 `issue_links` 关联外部 Issue 与 Task；由 Workspace `owner` 显式开启后，可按固定模板回评状态或在人工 `merged` 后改状态/关单，模板绝不泄露 Diff、密钥或自由文本。
+- **Routines**：支持 Cron 与 IANA 时区定时触发，可选 `in_chat`（复用对话上下文）或 `alongside`（独立执行并向原对话与手机汇报结果）。
+- **Memory 与 Skills**：按 Workspace 严格隔离；打回反馈可生成待确认的 `memory_suggestions`，仅在用户编辑并显式接受后才生效。

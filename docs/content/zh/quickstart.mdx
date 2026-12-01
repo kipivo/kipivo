@@ -1,0 +1,72 @@
+---
+title: 快速开始
+description: 连接本机 Runner、给 Bot 分配任务，并在合并前审阅 Diff 与检查证据。
+icon: Rocket
+---
+
+按以下步骤连接你的本机环境，跑通第一次带证据审核的 Run。
+
+## 1. 登录或创建账号
+
+打开你的 Kipivo Web 实例（或启动 Desktop 桌面端），使用邮箱密码登录；如果实例配置了 GitHub OAuth，也可以直接通过 GitHub 登录。
+
+如果你在本地从源码启动开发环境：
+
+```sh
+git clone https://github.com/kipivo/kipivo.git
+cd kipivo
+bun install --frozen-lockfile
+docker compose up -d --wait
+bun run db:migrate
+KIPIVO_DEV_LOGIN=1 bun run dev
+```
+
+## 2. 安装 CLI 并连接本机 Runner
+
+在 macOS 或 Linux 上从 GitHub Releases 安装预编译的 `kipivo` 二进制：
+
+```sh
+curl -fsSL https://github.com/kipivo/kipivo/releases/download/cli-v0.0.1-alpha.1/install.sh | sh -s -- kipivo/kipivo cli-v0.0.1-alpha.1
+```
+
+通过 Device Flow 完成设备登录、绑定本地仓库并启动守护进程：
+
+```sh
+kipivo login --api https://your-kipivo-domain.example
+cd /path/to/your/repo
+kipivo link
+kipivo daemon
+```
+
+<Callout title="桌面端托管守护进程">
+  在 macOS 和 Linux 上，Kipivo Desktop 支持直接注册并托管本机 Runner 守护进程，无需手动维护 `kipivo
+  daemon`。
+</Callout>
+
+## 3. 给 Bot 派发任务
+
+1. 打开 `/console` 并进入你的 Workspace。
+2. 新建一个 **Bot**，关联目标 Project 和在线 Runner。
+3. 选择执行流模式（`Run`、`Analyze` 或 `Wait for Go`）并发送任务描述。
+4. 在对话流或 Activity 视图中实时查看执行步骤、工具审批卡片、原始终端日志与检查进度。
+
+## 4. 审阅证据并交付
+
+当 Run 产生变更并完成后，状态会进入 `awaiting_review`：
+
+- 查看 **Diff**（双栏或单栏）、**检查结果**、**原始日志** 与 **视觉预览**。
+- 选择 **批准并合并**（`squash`、`rebase` 或 `merge`），或选择 **保留分支**（`keep_branch`）直接保留本地分支。
+- 若需修改，可填写反馈并附带 Diff 行区间批注**打回**，系统会从当前 `head_sha` 创建子 Run 继续执行。
+
+## 5. 移动端使用（Android / iOS）
+
+安装 Kipivo Mobile，在系统浏览器中通过 PKCE（`kipivo-mobile://auth/callback`）完成授权后，即可通过推送通知随时查看 Diff、回复 Agent 提问或审批合并。
+
+## 本机诊断
+
+若遇到连接或执行异常，可在 Runner 所在机器运行脱敏诊断与日志追踪：
+
+```sh
+kipivo doctor --json
+kipivo logs --follow
+```

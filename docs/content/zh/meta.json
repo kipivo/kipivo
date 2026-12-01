@@ -1,0 +1,14 @@
+{
+  "title": "文档",
+  "pages": [
+    "index",
+    "quickstart",
+    "---核心工作流---",
+    "runner",
+    "approvals",
+    "integrations",
+    "---运维与参考---",
+    "self-hosting",
+    "architecture"
+  ]
+}

@@ -1,0 +1,72 @@
+---
+title: Quick Start
+description: Connect a local Runner, dispatch a task to a Bot, and review the resulting diff before merging.
+icon: Rocket
+---
+
+Follow these steps to connect a local machine and complete your first reviewed Run.
+
+## 1. Sign In or Create an Account
+
+Open your Kipivo Web instance (or launch the Desktop app) and sign in with email and password—or GitHub OAuth if enabled by the instance.
+
+If you are developing locally from source:
+
+```sh
+git clone https://github.com/kipivo/kipivo.git
+cd kipivo
+bun install --frozen-lockfile
+docker compose up -d --wait
+bun run db:migrate
+KIPIVO_DEV_LOGIN=1 bun run dev
+```
+
+## 2. Install the CLI & Connect a Runner
+
+Install the prebuilt `kipivo` binary on macOS or Linux from GitHub Releases:
+
+```sh
+curl -fsSL https://github.com/kipivo/kipivo/releases/download/cli-v0.0.1-alpha.1/install.sh | sh -s -- kipivo/kipivo cli-v0.0.1-alpha.1
+```
+
+Enroll the machine using Device Flow, link a local repository, and start the daemon:
+
+```sh
+kipivo login --api https://your-kipivo-domain.example
+cd /path/to/your/repo
+kipivo link
+kipivo daemon
+```
+
+<Callout title="Desktop Embedded Daemon">
+  On macOS and Linux, the Kipivo Desktop app can register and manage the local Runner daemon
+  automatically without running `kipivo daemon` manually.
+</Callout>
+
+## 3. Dispatch a Task to a Bot
+
+1. Open `/console` and select your Workspace.
+2. Create a **Bot** linked to your Project and online Runner.
+3. Choose a flow mode (`Run`, `Analyze`, or `Wait for Go`) and send your task prompt.
+4. Watch live events, tool approvals, raw terminal logs, and check progress in the conversation or Activity view.
+
+## 4. Review Evidence & Deliver
+
+When the Run finishes with changes, it moves to `awaiting_review`:
+
+- Inspect the **Diff** (split or unified), **Checks**, **Raw Logs**, and any **Visual Preview** assets.
+- **Approve & Merge** (`squash`, `rebase`, or `merge`) or choose **Keep Branch** (`keep_branch`) to preserve the local branch without merging.
+- **Reject with Feedback** (including optional inline line-range comments on the diff) to spawn a child Run continuing from `head_sha`.
+
+## 5. Mobile Access (Android / iOS)
+
+Install the Kipivo Mobile app, sign in via your browser using PKCE (`kipivo-mobile://auth/callback`), and receive push notifications to inspect diffs, answer agent questions, and approve merges away from your desk.
+
+## Troubleshooting
+
+Run redacted local diagnostics or stream the daemon logs on the Runner machine:
+
+```sh
+kipivo doctor --json
+kipivo logs --follow
+```

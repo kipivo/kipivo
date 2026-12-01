@@ -10,11 +10,13 @@ export const Route = createFileRoute("/(docs)/$lang_/terms")({
 });
 
 function Page() {
+  const { origin, docsOrigin } = Route.useLoaderData();
   return (
     <PublicSite
       locale={Route.useParams().lang}
       page="terms"
-      origin={Route.useLoaderData().origin}
+      origin={origin}
+      docsOrigin={docsOrigin}
     />
   );
 }

@@ -1,0 +1,47 @@
+---
+title: Introduction
+description: Open-source, local-first AI engineering control plane for dispatching coding agents and reviewing evidence from Web, Desktop, or Mobile.
+icon: BookOpen
+---
+
+Kipivo dispatches coding tasks to a trusted **Local Runner (`kipivod`)**—or an optional cloud sandbox—streams execution events, checks, and diffs back to the control plane, and lets you review, steer, or approve merges from **Web, Desktop, or Mobile**.
+
+## How Kipivo Works
+
+```text
+Web / Desktop / Mobile / IM (Telegram · Slack · Discord · Feishu)
+                            │
+                            ▼  oRPC + SSE + Better Auth (Passkey / 2FA)
+        Control Plane (Bun · Hono · PostgreSQL 17 · Redis 7)
+                            │
+              ┌─────────────┴─────────────┐
+              ▼  Authenticated WS         ▼  Optional Hosted Sandbox
+   Local Runner (kipivod, Rust)      Fly / Docker Sandbox
+   • Isolated git worktrees          • Encrypted volumes
+   • .kipivo.toml checks @ base_sha  • Human browser takeover
+   • Zero executable server fields   • Idle suspend & resume
+```
+
+## Key Capabilities
+
+- **Local-First Proof-of-Work**: `kipivod` executes agents inside isolated git worktrees under `~/.kipivo/worktrees/`, runs checks defined in `.kipivo.toml` from `base_sha`, streams raw logs and phase timings, and supports `squash`, `rebase`, `merge`, or `keep_branch` delivery with checkpoints.
+- **Interactive Control**: Dispatch in `Run`, `Analyze`, or `Wait for Go` mode; review split/unified diffs with inline rejection comments; steer or queue follow-ups mid-run; and handle permission diffs, structured questions, and plan reviews in real time.
+- **Multi-Platform Clients**: Use the TanStack Start Web console, the Tauri 2 Desktop app with embedded daemon management and Spotlight quick dispatch, or the Expo Mobile app with voice drafts and push-to-review actions.
+- **Automation & Integrations**: Connect Telegram, Slack, Discord, and Feishu, trigger isolated runs via signed webhooks, expose workspace tools over OAuth 2.1 MCP (`/mcp`), and sync status with GitHub Issues, Linear, and Jira.
+
+## Next Steps
+
+<Cards>
+  <Card title="Quick Start" href="/en/quickstart">
+    Create an account, install the CLI, bind a local repository, and run your first Bot task.
+  </Card>
+  <Card title="Local Runner & .kipivo.toml" href="/en/runner">
+    Configure isolated git worktrees, automated checks, artifacts, and merge strategies.
+  </Card>
+  <Card title="Self-Hosting" href="/en/self-hosting">
+    Deploy Kipivo on your own host with Docker Compose and Caddy, or on Railway.
+  </Card>
+  <Card title="Architecture & Security" href="/en/architecture">
+    Understand the protocol boundaries, run state machine, and local security model.
+  </Card>
+</Cards>

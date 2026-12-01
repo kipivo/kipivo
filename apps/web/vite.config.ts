@@ -49,10 +49,7 @@ export default defineConfig(({ command }) => ({
           "/healthz": noStore,
           ...Object.fromEntries(
             ["en", "zh"].flatMap((locale) =>
-              ["", "/docs", "/privacy", "/terms"].map((suffix) => [
-                `/${locale}${suffix}`,
-                publicCache,
-              ]),
+              ["", "/privacy", "/terms"].map((suffix) => [`/${locale}${suffix}`, publicCache]),
             ),
           ),
           "/robots.txt": publicCache,

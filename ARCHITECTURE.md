@@ -13,6 +13,7 @@ flowchart TD
   blocks --> i18n["packages/i18n"]
   blocks --> client["packages/client"]
   blocks --> protocol["packages/protocol"]
+  docs["docs"]
   mobile["apps/mobile"] --> client
   mobile --> i18n
   mobile --> protocol
@@ -26,7 +27,8 @@ flowchart TD
 - `i18n` 管理三端文案和协议错误码映射。`ui` 管理纯 Web 原子组件与 Tailwind v4 `@theme` tokens。`blocks` 组合控制台业务区块，通过 `HostProvider` 获得平台能力。Mobile 使用原生 UI，复用 `protocol`、`client` 和 `i18n`。
 - Web 和 Desktop 的下拉选择复用 `@kipivo/ui` 的 Base UI Select 或 DropdownMenu。表单通过 Select 的命名输入提交；`.oxlintrc.json` 禁止这两端及其共享 UI 源码使用原生 `<select>`。
 - Web 承载官网、浏览器登录及控制台。Desktop 是 Tauri 2 薄壳，复用控制台，负责系统集成和守护进程生命周期。Mobile 优先覆盖原生使用路径，从新建 Bot、派任务到接收通知、查看结果和审批。组件与业务区块在 Web 控制台中验证，避免维护独立预览应用和第二套 Vite 工具链。
-- Web 和 Desktop 分别维护 TanStack Start 文件路由。`src/routes/(auth)/route.tsx` 定义登录布局，`src/routes/(console)/console/route.tsx` 管理控制台布局与会话。两端使用相同的 `/console` 入口、`/console/workspaces/$workspaceId/...` 路径与 UUIDv7 参数校验。既有工作区书签和通知链接重定向到规范路径，保留查询参数和片段。`blocks` 提供控制台视图、`ConsoleHost` 和导航接口，两端注入会话、平台能力与路由适配器。业务数据通过 `client` 访问 API。Web 由 Start 渲染文档并处理浏览器登录与原生客户端的 PKCE 授权页。Desktop 使用 SPA Mode，将预渲染的 `dist/client/index.html` 与同源静态资源打包进 Tauri，原生调用在客户端 hydration 后启动。
+- `docs` 是位于仓库根目录的独立静态文档站（`https://docs.kipivo.com`），与主站统一使用 TanStack Start + Vite + Tailwind v4 技术栈，并集成 Fumadocs（`fumadocs-core`、`@fumadocs/base-ui`、`fumadocs-mdx`）进行 MDX 渲染、静态预渲染（SSG）与客户端离线全文搜索，提供 `/en/...` 与 `/zh/...` 双语文档。拆分为独立应用的原因：文档随功能演进持续增长且以 MDX 内容为主，独立为静态子域后可零服务端运维部署，不增加自托管与 Railway Web 容器的体积和构建负担，也不触发控制面与 E2E 回归；`docs` 不引用 `blocks`、`client`、`protocol` 或 `apps/api`，并在 `.oxlintrc.json` 强制校验。
+- Web 和 Desktop 分别维护 TanStack Start 文件路由。`src/routes/(auth)/route.tsx` 定义登录布局，`src/routes/(console)/console/route.tsx` 管理控制台布局与会话。两端使用相同的 `/console` 入口、`/console/workspaces/$workspaceId/...` 路径与 UUIDv7 参数校验。既有工作区书签和通知链接重定向到规范路径，保留查询参数和片段。`blocks` 提供控制台视图、`ConsoleHost` 和导航接口，两端注入会话、平台能力与路由适配器。业务数据通过 `client` 访问 API。Web 由 Start 渲染官网与法务页并处理浏览器登录与原生客户端的 PKCE 授权页。Desktop 使用 SPA Mode，将预渲染的 `dist/client/index.html` 与同源静态资源打包进 Tauri，原生调用在客户端 hydration 后启动。
 - `apps/api` 是 Bun 控制面，在应用内管理 Auth、DB 和 Redis。PostgreSQL 持久化业务状态，Redis 负责在线 TTL 与实时失效信号。所有用户查询和变更均校验 workspace 归属。
 - `crates/cli` 和 `crates/runner` 构建为单一 `kipivo` 二进制，常驻模式为 `kipivod`。Runner 管理 WS、worktree、executor、检查、Diff 和本地事件 spool。Desktop 的 `src-tauri` 独立于根 Cargo workspace。
 - **共享包三层准入原则**：随着 M6–M9 演进，共享包不锁死为 5 个，新增包须有 ≥2 个真实使用方或明确的依赖/体量隔离需求，并严格落入两层之一（后端能力继续内聚在 `apps/api`）：
@@ -35,7 +37,7 @@ flowchart TD
 
 `i18n` 使用 Paraglide 从英中 JSON 生成消息函数，Turbo 在三端构建和检查前编译。各宿主通过独立的 `LocaleProvider` 决定语言，消息显式接收 locale。Web 从当前请求的 Cookie 和 `Accept-Language` 初始化，Desktop 由宿主持久化，Mobile 默认跟随系统语言。
 
-Web 和 Desktop 通过 `ui` 复用文档壳的跳转链接、未找到提示和语言页脚。Web 的 `(auth)` 与 `(console)` 布局挂载浏览器会话和语言偏好控件。`(marketing)` 与 `(docs)` 使用路由参数选择语言，无需加载会话。Web 的 `/` 服务公开落地页。已登录用户重定向至 `/console`，由入口在服务端预取工作区列表并动态加载控制台实现。未登录访客可访问落地页、帮助和登录页，无需下载控制台交互代码或 RPC 客户端。Desktop 的 `/` 进入同一个控制台入口。
+Web 和 Desktop 通过 `ui` 复用文档壳的跳转链接、未找到提示和语言页脚。Web 的 `(auth)` 与 `(console)` 布局挂载浏览器会话和语言偏好控件。`(marketing)` 与 `(docs)`（法务页 `/$lang/privacy`、`/$lang/terms`）使用路由参数选择语言，无需加载会话；Web 的 `/docs` 与 `/$lang/docs` 保留兼容跳转，直接重定向到独立文档站（默认 `https://docs.kipivo.com/{locale}`，可通过 `KIPIVO_DOCS_URL` 覆盖）。Web 的 `/` 服务公开落地页。已登录用户重定向至 `/console`，由入口在服务端预取工作区列表并动态加载控制台实现。未登录访客可访问落地页、法务页和登录页，无需下载控制台交互代码或 RPC 客户端。Desktop 的 `/` 进入同一个控制台入口。
 
 ## 数据模型
 

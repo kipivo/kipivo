@@ -1,0 +1,47 @@
+---
+title: 简介
+description: 开源、本地优先（Local-First）的 AI 工程控制面，从 Web、Desktop 或 Mobile 派发编码任务并审阅执行证据。
+icon: BookOpen
+---
+
+Kipivo 将编码任务派发到你信任的**本机 Runner（`kipivod`）**（或可选的云端隔离 Sandbox），由控制面实时汇集执行事件、检查结果与 Diff 证据，让你通过 **Web、Desktop 或 Mobile** 随时审阅、干预并决定是否合并。
+
+## 工作原理
+
+```text
+Web / Desktop / Mobile / IM（Telegram · Slack · Discord · 飞书）
+                            │
+                            ▼  oRPC + SSE + Better Auth（Passkey / 2FA）
+        控制面（Bun · Hono · PostgreSQL 17 · Redis 7）
+                            │
+              ┌─────────────┴─────────────┐
+              ▼  鉴权 WebSocket            ▼  可选托管云端
+   本机 Runner（kipivod, Rust）      Fly / Docker Sandbox
+   • ~/.kipivo/worktrees 隔离执行    • 加密卷与自动休眠恢复
+   • 从 base_sha 读取 .kipivo.toml   • 浏览器人工接管租约
+   • 服务端禁止下发可执行命令字段     • 可选 Credits 计费闭环
+```
+
+## 核心能力
+
+- **本地优先 Proof-of-Work**：Rust 编写的 `kipivod` 在 `~/.kipivo/worktrees/` 隔离 Git Worktree 中运行编码 Agent，严格从 `base_sha` 读取 `.kipivo.toml` 执行检查，回传原始终端日志与分阶段耗时，支持 `squash`、`rebase`、`merge`、`keep_branch` 本地交付与 Checkpoint 恢复。
+- **运行中可控与证据审核**：支持 `Run`、`Analyze`、`Wait for Go` 三种派活模式、双栏/单栏 Diff 与行级批注打回、运行中实时 `Steer` / `Queue` 干预，以及权限差异、结构化提问与方案审阅三类交互审批。
+- **多端原生体验**：包含 TanStack Start Web 控制台、内置守护进程与悬浮快捷派活的 Tauri 2 桌面端，以及支持语音草稿与推送审批的 Expo 移动端。
+- **自动化与开放生态**：内置 Telegram、Slack、Discord、飞书 IM 渠道、入站签名 Webhooks、OAuth 2.1 MCP Server（`/mcp`）以及 GitHub Issues / Linear / Jira 双向同步。
+
+## 下一步
+
+<Cards>
+  <Card title="快速开始" href="/zh/quickstart">
+    登录账号、安装 CLI、绑定本地仓库并完成第一次 Bot 任务审阅。
+  </Card>
+  <Card title="本机 Runner 与 .kipivo.toml" href="/zh/runner">
+    了解隔离 Git Worktree、自动化检查、产物预览与本地合并策略。
+  </Card>
+  <Card title="自托管与部署" href="/zh/self-hosting">
+    使用 Docker Compose + Caddy 单机部署，或部署到 Railway。
+  </Card>
+  <Card title="系统架构与安全边界" href="/zh/architecture">
+    了解 Monorepo 分层、Run 状态机与本机安全边界。
+  </Card>
+</Cards>

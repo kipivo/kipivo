@@ -25,12 +25,12 @@ tauri-plugin-http = { version = "2", default-features = false, features = ["rust
 tauri-plugin-single-instance = { version = "2", features = ["deep-link"] }
 tokio = { version = "1", features = ["macros", "rt-multi-thread", "sync", "time"] }
 url = "2"
+uuid = { version = "1", features = ["v7"] }
 tauri-plugin-updater = { version = "2", default-features = false, features = ["rustls-tls", "zip"] }
 
 [target.'cfg(unix)'.dependencies]
 rustls = { version = "0.23", default-features = false, features = ["aws_lc_rs"] }
 tauri-plugin-dialog = "2"
-uuid = { version = "1", features = ["v7"] }
 
 [target.'cfg(target_os = "macos")'.dependencies]
 mac-notification-sys = "0.6.15"

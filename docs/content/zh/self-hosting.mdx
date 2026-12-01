@@ -1,0 +1,61 @@
+---
+title: 自托管与部署
+description: 使用 Docker Compose + Caddy 单机自托管 Kipivo，或在 Railway 上进行多服务部署。
+icon: Server
+---
+
+Kipivo 内置单机 Docker Compose + Caddy 生产编排，同时支持多服务 Railway 部署。
+
+## Docker Compose + Caddy（单机自托管）
+
+### 1. 准备域名与密钥
+
+将域名解析到目标 Docker 主机，并开放入站 TCP `80` / `443` 端口。复制 `.env.example` 为 `.env`：
+
+```sh
+cp .env.example .env
+```
+
+使用 `openssl rand -hex 32` 生成三个独立的 32 字节十六进制密钥：
+
+- `POSTGRES_PASSWORD`（使用纯十六进制避免连接串转义）
+- `BETTER_AUTH_SECRET`
+- `KIPIVO_CREDENTIALS_SECRET`（升级与重部署时务必保留，确保已加密凭证可解密）
+
+同时将 `KIPIVO_DOMAIN` 设为你的公网域名。
+
+### 2. 配置注册策略与登录方式
+
+- `KIPIVO_ALLOW_SIGNUP`：默认为 `1`，设为 `0` 或 `false` 可关闭新邮箱注册同时保留已有账号登录。
+- `KIPIVO_ALLOWED_EMAILS`：可选的逗号分隔注册邮箱白名单（不区分大小写）。
+- **GitHub OAuth**（可选）：创建回调地址为 `https://<domain>/api/auth/callback/github` 的 OAuth App，填入 `GITHUB_CLIENT_ID` 和 `GITHUB_CLIENT_SECRET`。
+- **邮箱找回密码**（可选）：同时配置 `RESEND_API_KEY` 与已验证发件人 `KIPIVO_EMAIL_FROM`。
+- **文档站地址**（可选）：`KIPIVO_DOCS_URL` 默认为 `https://docs.kipivo.com`，用于 Web `/docs` 跳转。
+
+### 3. 启动生产栈
+
+在仓库根目录执行：
+
+```sh
+docker compose -f docker-compose.prod.yml config --quiet
+docker compose -f docker-compose.prod.yml up -d --build --wait
+```
+
+Compose 会在启动 API 前自动执行 Drizzle 数据库迁移；Caddy 自动签发 HTTPS 证书，并将 `/api/*`、`/rpc/*`、`/sse`、`/ws/runner`、`/webhooks/*`、`/channels/*` 与 `/mcp` 转发至 `api:3000`，其余页面路由转发至 `web:3001`。
+
+## 健康检查与可观测性
+
+- `GET /healthz`：公开依赖探针，并发检查 PostgreSQL 与 Redis（2 秒超时、`no-store`）。
+- `GET /readyz`：额外校验 API 数据库 Schema 就绪状态。
+- `GET /metrics`：聚合 Prometheus 指标，需配置 `KIPIVO_METRICS_TOKEN` 鉴权（公网 Caddy 入口默认返回 `404`）。
+- **安全审计日志**：通过 `docker compose -f docker-compose.prod.yml logs api` 查看 `category=security_audit` 结构化日志。
+
+## 部署本文档站（`docs.kipivo.com`）
+
+`docs` 构建产物为纯静态网站（SSG），零后端依赖：
+
+```sh
+bun --filter @kipivo/docs build
+```
+
+将 `docs/dist/client` 直接托管到 Cloudflare Pages、Vercel、Netlify 或 GitHub Pages，并绑定自定义域名 `docs.kipivo.com` 即可。

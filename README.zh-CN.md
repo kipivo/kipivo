@@ -98,7 +98,8 @@ kipivo logs --follow
 | 路径                | 说明                                                                    |
 | ------------------- | ----------------------------------------------------------------------- |
 | `apps/api`          | 控制面后端（Bun、Hono、oRPC、Drizzle ORM、Better Auth、Postgres/Redis） |
-| `apps/web`          | Web 应用（TanStack Start SSR，公开官网/文档/登录 + `/console`）         |
+| `apps/web`          | Web 应用（TanStack Start SSR，公开官网/法务/登录 + `/console`）         |
+| `docs`              | 独立静态文档站（`docs.kipivo.com`，TanStack Start + Fumadocs SSG）      |
 | `apps/desktop`      | 桌面应用（Tauri 2 + 共享 Web 控制台）                                   |
 | `apps/mobile`       | 移动应用（Expo / React Native）                                         |
 | `crates/runner`     | Rust 本机执行引擎（`kipivod`）、Worktree 隔离、执行器适配与 WS 客户端   |

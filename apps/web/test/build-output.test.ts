@@ -155,7 +155,7 @@ test("missing static assets have a 404 status and are uncached", async () => {
 test.each([
   ["/en/privacy", "en", "privacy"],
   ["/zh/terms", "zh", "terms"],
-  ["/en/docs", "en", "docs"],
+  ["/en", "en", ""],
   ["/zh", "zh", ""],
 ])("%s has localized, cacheable metadata", async (path, locale, page) => {
   const response = await request(path);
@@ -168,7 +168,7 @@ test.each([
   const html = await response.text();
   const suffix = page ? `/${page}` : "";
   assert.ok(html.includes(`<html lang="${locale}"`));
-  assert.equal(html.includes('href="https://downloads.example.test/kipivo.apk"'), page === "docs");
+  assert.equal(html.includes('href="https://downloads.example.test/kipivo.apk"'), page === "");
   assert.ok(html.includes(`<link rel="canonical" href="https://public.example.test${path}"`));
   assert.ok(html.includes(`hrefLang="en" href="https://public.example.test/en${suffix}"`));
   assert.ok(html.includes(`hrefLang="zh" href="https://public.example.test/zh${suffix}"`));
@@ -199,9 +199,9 @@ test("robots and sitemap use the configured origin and include only localized pu
   assert.equal(sitemap.status, 200);
   assert.match(sitemap.headers.get("content-type") ?? "", /^application\/xml/);
   const xml = await sitemap.text();
-  assert.equal(xml.match(/<loc>/g)?.length, 8);
+  assert.equal(xml.match(/<loc>/g)?.length, 6);
   for (const lang of ["en", "zh"])
-    for (const page of ["", "/docs", "/privacy", "/terms"])
+    for (const page of ["", "/privacy", "/terms"])
       assert.ok(xml.includes(`<loc>https://public.example.test/${lang}${page}</loc>`));
 });
 
@@ -322,9 +322,25 @@ test("production short links keep only the reference and suppress caching and re
   assert.equal(signIn.headers.get("referrer-policy"), "no-referrer");
 });
 
-test("the unlocalized guide directs visitors to their canonical locale", async () => {
+test("the unlocalized guide redirects visitors to the standalone docs site in their locale", async () => {
   const response = await request("/docs", { cookie: "kipivo_locale=zh" });
   assert.equal(response.status, 307);
-  assert.equal(new URL(response.headers.get("location")!, origin).pathname, "/zh/docs");
+  assert.equal(response.headers.get("location"), "https://docs.kipivo.com/zh");
   assert.equal(response.headers.get("cache-control"), "no-store");
+});
+
+test.each([
+  ["/en/docs", "https://docs.kipivo.com/en"],
+  ["/zh/docs", "https://docs.kipivo.com/zh"],
+])("localized guide route %s permanently redirects to %s", async (path, target) => {
+  const response = await request(path);
+  assert.equal(response.status, 308);
+  assert.equal(response.headers.get("location"), target);
+  assert.equal(response.headers.get("cache-control"), "no-store");
+});
+
+test("unsupported locale docs route returns 404", async () => {
+  const response = await request("/fr/docs");
+  assert.equal(response.status, 404);
+  await response.body?.cancel();
 });

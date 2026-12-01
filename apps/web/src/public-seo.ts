@@ -2,11 +2,17 @@ import * as m from "@kipivo/i18n/messages";
 import { createServerFn } from "@tanstack/react-start";
 import type { Locale } from "@kipivo/i18n/runtime";
 
-export const publicPages = ["home", "docs", "privacy", "terms"] as const;
+export const publicPages = ["home", "privacy", "terms"] as const;
 export const publicLanguages = ["en", "zh"] as const;
 export type PublicPage = (typeof publicPages)[number];
+export const defaultDocsOrigin = "https://docs.kipivo.com";
+
 export const pathFor = (locale: Locale, page: PublicPage = "home") =>
   `/${locale}${page === "home" ? "" : `/${page}`}`;
+
+export function docsUrlFor(locale: Locale, origin = defaultDocsOrigin) {
+  return `${origin}/${locale}`;
+}
 
 export function publicOrigin() {
   const url = new URL(
@@ -16,21 +22,31 @@ export function publicOrigin() {
     throw new Error("Invalid public Web URL");
   return url.origin;
 }
+
+export function docsOrigin() {
+  const url = new URL(process.env.KIPIVO_DOCS_URL || defaultDocsOrigin);
+  if (!["https:", "http:"].includes(url.protocol) || url.username || url.password)
+    throw new Error("Invalid docs Web URL");
+  return url.origin;
+}
+
+export const loadDocsOrigin = createServerFn().handler(() => docsOrigin());
+
 export const loadPublicSettings = createServerFn().handler(() => {
   const origin = publicOrigin();
+  const docs = docsOrigin();
   const configured = process.env.KIPIVO_ANDROID_APK_URL;
   const url = configured ? URL.parse(configured) : null;
   const androidApkUrl =
     url?.protocol === "https:" && !url.username && !url.password && !url.search && !url.hash
       ? url.href
       : undefined;
-  return { origin, androidApkUrl };
+  return { origin, docsOrigin: docs, androidApkUrl };
 });
 
 export function publicHead(locale: Locale, page: PublicPage, origin?: string) {
   const copy = {
     home: [m.publicHeadline, m.publicDescription],
-    docs: [m.publicDocsTitle, m.publicDocsDescription],
     privacy: [m.publicPrivacyTitle, m.publicPrivacyIntro],
     terms: [m.publicTermsTitle, m.publicTermsIntro],
   } as const;

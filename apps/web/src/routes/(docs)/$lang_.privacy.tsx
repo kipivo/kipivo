@@ -10,11 +10,13 @@ export const Route = createFileRoute("/(docs)/$lang_/privacy")({
 });
 
 function Page() {
+  const { origin, docsOrigin } = Route.useLoaderData();
   return (
     <PublicSite
       locale={Route.useParams().lang}
       page="privacy"
-      origin={Route.useLoaderData().origin}
+      origin={origin}
+      docsOrigin={docsOrigin}
     />
   );
 }

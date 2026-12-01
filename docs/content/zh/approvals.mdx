@@ -1,0 +1,48 @@
+---
+title: Bot、执行流与交互审批
+description: 三档派活模式、运行中 Steer/Queue 干预、分级审批策略、Subagent 与终端 Hooks。
+icon: ShieldCheck
+---
+
+Kipivo 提供细粒度的执行控制能力，让你在编码 Agent 规划、提问、执行外部动作与合并代码的每个关键节点保持掌控。
+
+## 三档执行流模式
+
+依据所选执行器在 `executor_features.flow_modes` 中声明的能力，Run 支持三种模式：
+
+- **`run`**（默认）：直接在隔离 Worktree 中执行任务并回传审核证据。
+- **`analyze_then_do`**：先分析仓库并澄清问题，再进入修改执行。
+- **`wait_for_go`**：在只读规划阶段生成方案并暂停在 `plan_review` 卡片，经人工点击 **Go** 后进入可写执行；若打回则继续停留在规划阶段。
+
+## 运行中干预（Steer & Queue）
+
+在 Run 处于 `running` 状态期间，声明了 `steer` 或 `queue` 能力的执行器支持：
+
+- **Steer（`run.steer`）**：向当前活跃会话发送即时纠偏指令。
+- **Queue（`run.queue`）**：将后续补充指令排入同一会话队列顺序处理。
+
+所有用户输入均由控制面持久化，并在 WebSocket 断线重连后按 `input_id` 幂等补发与去重。
+
+## 审批策略与交互卡片
+
+工作区审批策略按优先级生效：
+
+1. **敏感路径规则（`project_path_rules`）**：按 glob 匹配最低审批角色（`owner` / `maintainer` / `member`），命中强制人工规则时必定人工审批。
+2. **精确目标规则（`approval_rules`）**：硬性 `block` 优先于 `allow`。
+3. **默认策略**：`ask` 生成审批卡片（无人值守默认有效 30 分钟）；`never` 放行其余操作；`auto` 交由无工具、受预算约束的意图评估器判断，不确定或失败时回退至 `ask`。
+
+运行中支持三类结构化审批卡片：
+
+- `shell_command` / `external_action`（附带有界上下文与 Diff 预览）
+- `agent_question`（收集结构化答案回传 Agent）
+- `plan_review`（安全渲染的 Markdown 方案，等待人工 Go）
+
+<Callout title="截断 Diff 必须人工完整审阅">
+  当 Diff 发生截断时，禁止从 IM 卡片或通知快捷按钮盲批，必须在 Kipivo 审阅界面显式确认
+  `confirmTruncated` 后才能批准合并。
+</Callout>
+
+## Subagent 与终端 Hooks
+
+- **Subagents（`spawn_subagent`）**：云端 Bot 可非阻塞派生同工作区的 Runner 子任务，继承父 Bot 的权限、预算上限与审批策略。
+- **终端 Hooks（`Away` 模式）**：本机终端 Agent 的权限请求以 `source: terminal_hook` 参与短租约抢答，若在本地终端先行处理，远端卡片会自动置为 `resolved_locally`。

@@ -1,0 +1,45 @@
+---
+title: Integrations & Automation
+description: IM channels, signed webhooks, OAuth 2.1 MCP server, issue trackers, routines, and memory.
+icon: Plug
+---
+
+Kipivo integrates with team messaging, issue trackers, external MCP clients, and scheduled routines while preserving workspace isolation and human merge approval.
+
+## IM Channels
+
+All channels share a unified webhook adapter registry at `POST /channels/:provider/webhook` with signature verification and `(provider, update_id)` deduplication:
+
+- **Telegram**: Accepts messages and approvals strictly from the bound platform account.
+- **Slack**: Configured with `SLACK_BOT_TOKEN`, `SLACK_SIGNING_SECRET`, and `SLACK_BOT_USER_ID`.
+- **Discord**: Configured with `DISCORD_BOT_TOKEN`, `DISCORD_PUBLIC_KEY`, and `DISCORD_APPLICATION_ID` via `/kipivo_link` and `/kipivo_ask`.
+- **Feishu**: Uses `FEISHU_APP_ID`, `FEISHU_APP_SECRET`, `FEISHU_ENCRYPT_KEY`, `FEISHU_VERIFICATION_TOKEN`, and optional `FEISHU_BOT_OPEN_ID`.
+
+External group members who explicitly mention or invoke a Bot enter a restricted Q&A path without access to workspace memory, skills, or write tools.
+
+## Signed Inbound Webhooks
+
+Trigger isolated Runs from external events via `POST /webhooks/:triggerId`:
+
+- Payloads are verified in constant time against encrypted per-trigger signing secrets and deduplicated by `(trigger_id, delivery_id)`.
+- Webhook-triggered Runs (`dispatch_source: webhook`) exclude private memory and conversation history and are only dispatched to Runners advertising `webhook_isolation` for the chosen executor (network, external MCP, and web search disabled).
+- Merges and sensitive external actions always require manual approval.
+
+## External MCP Server (`/mcp`)
+
+Kipivo exposes a standards-compliant OAuth 2.1 Resource Server (`/.well-known/oauth-authorization-server` and `/.well-known/oauth-protected-resource`) with Authorization Code + S256 PKCE and explicit browser consent at `/oauth/consent`.
+
+Authenticated Bearer tokens (15-minute opaque hashed tokens scoped per workspace) can invoke:
+
+- `list_projects`
+- `list_runs`
+- `get_run_diff`
+- `dispatch_task`
+
+Approvals and merges remain strictly inside the Kipivo console.
+
+## Issue Trackers, Routines & Memory
+
+- **GitHub Issues, Linear & Jira**: Inbound events link external issues to Tasks via `issue_links`. Optional fixed-template status comments and post-merge issue transitions are gated on workspace owner consent and never include raw diffs, secrets, or freeform model output.
+- **Routines**: Cron + IANA timezone schedules execute `in_chat` (reusing Bot context) or `alongside` (isolated prompt reporting back to the conversation and mobile).
+- **Memory & Skills**: Scoped strictly per Workspace. Rejection feedback can generate `memory_suggestions` that only take effect after explicit user review and acceptance.

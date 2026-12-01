@@ -1,0 +1,52 @@
+---
+title: 本机 Runner 与 .kipivo.toml
+description: kipivod 如何管理隔离 Git Worktree、自动化检查、预览产物、Checkpoint 与本机合并。
+icon: Terminal
+---
+
+Rust 编写的本机 Runner（`kipivod`）通过鉴权 WebSocket（`/ws/runner`）主动反连控制面，让源码、凭证与实际执行始终停留在你的可信本机环境中。
+
+## 隔离 Git Worktree
+
+- 每次 Run 都在 `~/.kipivo/worktrees/` 下独立创建新的 Worktree 执行。
+- 执行前，`kipivod` 会校验本机配置的仓库目录存在，且 Git remote 与 `projects.repo_url` 一致。
+- 当 Run 进入终态（`completed`、`merged`、`rejected`、`failed` 或 `cancelled`）后，Runner 会清理 Worktree，同时保留分支与 Checkpoint 引用。
+
+## 配置 `.kipivo.toml`
+
+在仓库根目录放置 `.kipivo.toml`，声明自动化检查命令与可选预览产物。
+
+<Callout type="warn" title="严格从 base_sha 读取">
+  出于安全边界约束，`kipivod` 始终从可信的 `base_sha` 提交读取 `.kipivo.toml`，绝不信任 Agent 在本次
+  Run 中未经审阅修改过的配置文件。
+</Callout>
+
+主要能力包括：
+
+- **分项检查与独立超时**：Run 与单项检查各自独立超时；超时会终止整个进程组并截断超长输出。
+- **预览产物**：可通过 `artifact = "reports/preview.pdf"` 指定一个普通 Git 文件，由 Runner 从快照提交上传供审核。
+- **视觉预览**：单次 Run 最多上传 10 张不超过 5 MiB 的 PNG、JPEG 或 WebP 前后对比图。
+
+## 交付策略与 Checkpoint
+
+审核 `awaiting_review` 状态的 Run 时，可按需选择交付方式：
+
+| 交付模式                      | 行为说明                                                                        |
+| ----------------------------- | ------------------------------------------------------------------------------- |
+| `squash` / `rebase` / `merge` | 在本机 Runner 上按指定策略将已审核的 `head_sha` 合并至默认分支。                |
+| `keep_branch`                 | 在事务内完成审批并将 Run 标记为 `completed`，同时保留本地分支供人工查看或推送。 |
+
+若合并时出现冲突（`merge_conflict`），可直接触发**解冲突子 Run**，从最新默认分支重新执行检查并再次进入人工审核。声明 `checkpoints: true` 的 Runner 还会在完成时记录 `checkpoint_sha`，支持通过 `run.restore_checkpoint` 恢复至历史节点。
+
+## 诊断与备份
+
+```sh
+# 输出脱敏后的本机诊断与能力报告
+kipivo doctor --json
+
+# 实时追踪守护进程日志（时间戳为 UTC Unix 毫秒）
+kipivo logs --follow
+
+# 导出工作区归档（浏览器逐次确认授权，Unix 下以 0600 权限写入）
+kipivo backup export
+```

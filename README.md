@@ -98,7 +98,8 @@ kipivo logs --follow
 | Path                | Description                                                                |
 | ------------------- | -------------------------------------------------------------------------- |
 | `apps/api`          | Control plane (Bun, Hono, oRPC, Drizzle ORM, Better Auth, Postgres, Redis) |
-| `apps/web`          | Web application (TanStack Start SSR, marketing/docs/auth + `/console`)     |
+| `apps/web`          | Web application (TanStack Start SSR, marketing/legal/auth + `/console`)    |
+| `docs`              | Standalone static docs site (`docs.kipivo.com`, TanStack Start + Fumadocs) |
 | `apps/desktop`      | Desktop application (Tauri 2 + shared web console)                         |
 | `apps/mobile`       | Mobile application (Expo / React Native)                                   |
 | `crates/runner`     | Local execution engine (`kipivod`), git worktrees, executors, WS client    |
