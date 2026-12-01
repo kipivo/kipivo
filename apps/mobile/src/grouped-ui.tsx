@@ -103,7 +103,7 @@ export function SegmentedControl({
 export function EmptyState({ title, detail }: { title: string; detail?: string }) {
   const theme = useTheme();
   return (
-    <View style={styles.empty}>
+    <View style={[styles.empty, { backgroundColor: theme.sunken, borderColor: theme.line }]}>
       <Text
         accessibilityRole="header"
         style={[styles.rowTitle, { color: theme.ink, textAlign: "center" }]}
@@ -140,6 +140,8 @@ const styles = StyleSheet.create({
   empty: {
     flex: 1,
     minHeight: 104,
+    borderRadius: 14,
+    borderWidth: StyleSheet.hairlineWidth,
     justifyContent: "center",
     alignItems: "center",
     padding: 22,

@@ -16,7 +16,7 @@ export function RunStatus({
         ? "positive"
         : status === "awaiting_review"
           ? "warning"
-          : status === "running"
+          : status === "running" || status === "dispatching" || status === "merging"
             ? "accent"
             : "muted";
   const label =

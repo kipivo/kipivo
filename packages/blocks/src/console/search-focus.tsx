@@ -6,8 +6,9 @@ import { useMessages } from "../shared";
 import { useConsole } from "../console";
 
 export function focusId(focus: string | undefined, kind: "message" | "memory") {
-  const prefix = kind + "-";
-  return focus?.startsWith(prefix) ? id.safeParse(focus.slice(prefix.length)).data : undefined;
+  if (!focus) return;
+  const prefix = focus.includes(":") ? kind + ":" : kind + "-";
+  if (focus.startsWith(prefix)) return id.safeParse(focus.slice(prefix.length)).data;
 }
 
 export function FocusedMemory({
@@ -28,11 +29,15 @@ export function FocusedMemory({
   });
   const result = query.data?.find(({ id }) => id === memoryId);
   useEffect(() => {
-    if (result) ref.current?.scrollIntoView({ block: "nearest" });
+    if (result && ref.current) {
+      ref.current.focus({ preventScroll: true });
+      ref.current.scrollIntoView({ block: "nearest" });
+    }
   }, [result]);
   return (
     <section
       ref={ref}
+      tabIndex={-1}
       id={"memory-" + memoryId}
       aria-label={t("search.memory")}
       className="rounded-control border border-line bg-raised p-3"

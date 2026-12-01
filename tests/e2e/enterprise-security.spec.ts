@@ -30,6 +30,7 @@ test("registers a UV-protected passkey and signs in with it", async ({
     await page.goto("/console");
     await page.getByRole("link", { name: "Personal", exact: true }).click();
     await page.getByRole("link", { name: "Settings", exact: true }).click();
+    await page.getByRole("tab", { name: "Security", exact: true }).click();
     const register = page.waitForResponse(
       (response) => new URL(response.url()).pathname === "/api/auth/passkey/verify-registration",
       { timeout: 15_000 },

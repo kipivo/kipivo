@@ -1,39 +1,52 @@
-import { DiagnosticsSetting } from "./diagnostics";
-import { UsageSettings } from "./usage-settings";
-import { BillingSettings } from "./billing-settings";
-import { saveDownloadedFile } from "../attachments";
-import { FocusedMemory, focusId } from "./search-focus";
-import { SnippetSettings } from "./snippets";
-import { settingsMonth, settingsToday, settingsWorkspaceToday } from "@kipivo/i18n/messages";
+import { useLocale, useSetLocale } from "@kipivo/i18n";
+import { language } from "@kipivo/i18n/messages";
+import { isLocale } from "@kipivo/i18n/runtime";
 import { approvalMode, thinkingLevel, type RpcOutput } from "@kipivo/protocol";
-import { Button, Input, Notice } from "@kipivo/ui";
+import { Button, Card, Input, Notice, Tabs } from "@kipivo/ui";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useState, useSyncExternalStore } from "react";
+import { saveDownloadedFile } from "../attachments";
+import { consolePaths } from "../console-paths";
 import { useMessages } from "../shared";
 import { AccountSecurity } from "./account-security";
 import { AppearanceSelect } from "./appearance";
+import { BillingSettings } from "./billing-settings";
 import { useConsole } from "./context";
+import { DiagnosticsSetting } from "./diagnostics";
+import { ProjectPathRules } from "./project-path-rules";
+import { FocusedMemory, focusId } from "./search-focus";
 import { ModelCredentials } from "./settings-credentials";
 import { control, SettingsField } from "./settings-field";
-import { WorkspaceMembers } from "./workspace-members";
 import { WorkspaceRules } from "./settings-rules";
+import { SnippetSettings } from "./snippets";
+import { UsageSettings } from "./usage-settings";
+import { WorkspaceMembers } from "./workspace-members";
 
 type Preferences = RpcOutput["settings"]["get"];
 type Credential = RpcOutput["settings"]["listCredentials"][number];
 export const settingsKey = ["settings"] as const;
+
+const sections = ["general", "team", "billing", "security", "models", "data"] as const;
+type Section = (typeof sections)[number];
+const media = "(min-width: 64rem)";
+const subscribe = (update: () => void) => {
+  const query = window.matchMedia(media);
+  query.addEventListener("change", update);
+  return () => query.removeEventListener("change", update);
+};
+const activeOrientation = () => (window.matchMedia(media).matches ? "vertical" : "horizontal");
+const serverOrientation = () => "horizontal" as const;
+const panel = "min-w-0 space-y-4";
+
 export function AccountSettings({ workspaceId, focus }: { workspaceId: string; focus?: string }) {
   const { client } = useConsole();
-  const { t, locale } = useMessages();
-  const workspaces = useQuery(client.queries.workspaces());
-  const scope = workspaces.data?.find(({ id }) => id === workspaceId);
-  const canManage = scope?.role === undefined || scope.role === "owner";
-  const primary = scope?.isPrimaryOwner !== false;
+  const { t } = useMessages();
+  const scope = useQuery(client.queries.workspaces()).data?.find(({ id }) => id === workspaceId);
+  const canManage = scope?.role === "owner";
+  const isTeam = scope?.isPersonal === false;
   const memoryId = focusId(focus, "memory");
-  const backup = useMutation({
-    mutationFn: async () => {
-      const file = await client.exportWorkspace(workspaceId);
-      saveDownloadedFile(await file.blob(), "kipivo-" + workspaceId + ".json");
-    },
-  });
+  const [section, setSection] = useState<Section>(memoryId ? "data" : "general");
+  const orientation = useSyncExternalStore(subscribe, activeOrientation, serverOrientation);
   const cache = useQueryClient();
   const preferences = useQuery({
     queryKey: [...settingsKey, workspaceId],
@@ -43,123 +56,193 @@ export function AccountSettings({ workspaceId, focus }: { workspaceId: string; f
     queryKey: [...settingsKey, "credentials"],
     queryFn: ({ signal }) => client.rpc.settings.listCredentials({}, { signal }),
   });
-  const usage = useQuery({
-    queryKey: [...settingsKey, workspaceId, "usage"],
-    queryFn: ({ signal }) => client.rpc.settings.usage({ workspaceId }, { signal }),
-  });
-  const bots = useQuery(client.queries.bots(workspaceId));
   const refresh = () => cache.invalidateQueries({ queryKey: settingsKey });
-  const currency = new Intl.NumberFormat(locale, { style: "currency", currency: "USD" });
-  const format = (cents: number) => currency.format(cents / 100);
+
   return (
-    <section className="mx-auto grid w-full max-w-4xl gap-5">
-      <div className="flex flex-wrap items-end justify-between gap-4">
-        <h1 className="text-2xl font-semibold">{t("settings.title")}</h1>
-        <div className="flex flex-wrap items-center gap-3">
-          <DiagnosticsSetting />
-          <AppearanceSelect />
-        </div>
-      </div>
-      {preferences.isError || credentials.isError ? <Notice>{t("settings.failed")}</Notice> : null}
-      {preferences.data && credentials.data && (
-        <>
-          <PreferencesForm
-            key={`account:${JSON.stringify(preferences.data.account)}`}
-            account
-            workspaceId={workspaceId}
-            defaults={preferences.data.account}
-            credentials={credentials.data}
-            refresh={refresh}
-          />
-          {canManage && (
-            <PreferencesForm
-              key={`workspace:${JSON.stringify(preferences.data.workspace)}`}
-              workspaceId={workspaceId}
-              defaults={preferences.data.workspace}
-              credentials={primary ? credentials.data : []}
-              refresh={refresh}
-            />
+    <section className="mx-auto grid w-full min-w-0 max-w-6xl gap-5">
+      <h1 className="text-3xl font-semibold tracking-tight">{t("settings.title")}</h1>
+      <Tabs.Root
+        value={isTeam || section !== "team" ? section : "general"}
+        onValueChange={setSection}
+        orientation={orientation}
+        className="grid min-w-0 items-start gap-4 data-vertical:grid-cols-[12rem_minmax(0,1fr)] data-vertical:gap-6"
+      >
+        <Tabs.List
+          aria-label={t("settings.title")}
+          className="max-w-full overflow-x-auto rounded-panel border border-line bg-panel p-1 no-scrollbar data-vertical:sticky data-vertical:top-4"
+        >
+          {sections
+            .filter((key) => key !== "team" || isTeam)
+            .map((key) => (
+              <Tabs.Tab
+                key={key}
+                value={key}
+                className="text-start data-active:bg-raised data-vertical:w-full"
+              >
+                {t(`settings.section.${key}`)}
+              </Tabs.Tab>
+            ))}
+          <Tabs.Indicator />
+        </Tabs.List>
+        <Tabs.Panel value="general" className={panel}>
+          <Card className="grid gap-4 p-4">
+            <h2 className="font-semibold">{t("settings.section.general")}</h2>
+            <div className="flex flex-wrap items-end gap-4">
+              <AppearanceSelect />
+              <SettingsLanguage />
+              <DiagnosticsSetting />
+            </div>
+          </Card>
+          {(preferences.isError || credentials.isError) && <Notice>{t("settings.failed")}</Notice>}
+          {preferences.data && credentials.data && (
+            <>
+              <PreferencesForm
+                key={"account:" + JSON.stringify(preferences.data.account)}
+                account
+                workspaceId={workspaceId}
+                defaults={preferences.data.account}
+                credentials={credentials.data}
+                refresh={refresh}
+              />
+              {canManage && (
+                <PreferencesForm
+                  key={"workspace:" + JSON.stringify(preferences.data.workspace)}
+                  workspaceId={workspaceId}
+                  defaults={preferences.data.workspace}
+                  credentials={scope.isPrimaryOwner ? credentials.data : []}
+                  refresh={refresh}
+                />
+              )}
+            </>
           )}
-        </>
-      )}
-      {memoryId && <FocusedMemory workspaceId={workspaceId} memoryId={memoryId} />}
-      <BillingSettings key={`billing:${workspaceId}`} workspaceId={workspaceId} />
-      <UsageSettings workspaceId={workspaceId} />
-      <WorkspaceMembers key={`members:${workspaceId}`} workspaceId={workspaceId} />
-      <AccountSecurity workspaceId={workspaceId} />
-      {canManage && (
-        <section className="grid gap-2 rounded-panel border border-line p-4">
-          <h2 className="font-semibold">{t("backup.title")}</h2>
-          <p className="text-sm text-muted-foreground">{t("backup.disclosure")}</p>
-          <Button
-            className="justify-self-start"
-            disabled={backup.isPending}
-            onClick={() => backup.mutate()}
-          >
-            {t("backup.download")}
-          </Button>
-          {backup.isError && (
-            <p role="alert" className="text-sm text-danger">
-              {t("settings.failed")}
-            </p>
-          )}
-        </section>
-      )}
-      <SnippetSettings workspaceId={workspaceId} />
-      <WorkspaceRules workspaceId={workspaceId} />
-      {credentials.data && <ModelCredentials credentials={credentials.data} refresh={refresh} />}
-      <section className="grid gap-3 rounded-panel border p-4">
-        <h2 className="font-semibold">{t("settings.usage")}</h2>
-        {usage.isError && <Notice>{t("settings.failed")}</Notice>}
-        {usage.data && (
-          <>
-            <ul className="grid gap-2 text-sm sm:grid-cols-3">
-              <li>{settingsToday({ amount: format(usage.data.todayCents) }, { locale })}</li>
-              <li>{settingsMonth({ amount: format(usage.data.monthCents) }, { locale })}</li>
-              <li>
-                {settingsWorkspaceToday(
-                  { amount: format(usage.data.workspaceTodayCents) },
-                  { locale },
-                )}
-              </li>
-            </ul>
-            {usage.data.models.length ? (
-              <div className="overflow-x-auto">
-                <table className="w-full text-left text-sm">
-                  <thead>
-                    <tr className="border-b">
-                      <th scope="col">Bot</th>
-                      <th scope="col">{t("settings.modelColumn")}</th>
-                      <th scope="col">{t("settings.tokenColumn")}</th>
-                      <th scope="col">{t("settings.costColumn")}</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {usage.data.models.map((item) => (
-                      <tr key={`${item.botId}:${item.model}`} className="border-b last:border-0">
-                        <td className="py-2">
-                          {item.botId
-                            ? (bots.data?.find((bot) => bot.id === item.botId)?.name ?? item.botId)
-                            : t("settings.noBot")}
-                        </td>
-                        <td>{item.model}</td>
-                        <td>
-                          {item.inputTokens.toLocaleString(locale)} /{" "}
-                          {item.outputTokens.toLocaleString(locale)}
-                        </td>
-                        <td>{format(item.estimatedCents)}</td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            ) : (
-              <p className="text-sm text-muted-foreground">{t("settings.noUsage")}</p>
-            )}
-          </>
+        </Tabs.Panel>
+        {isTeam && (
+          <Tabs.Panel value="team" className={panel}>
+            <WorkspaceMembers workspaceId={workspaceId} />
+          </Tabs.Panel>
         )}
-      </section>
+        <Tabs.Panel value="billing" className={panel}>
+          <BillingSettings workspaceId={workspaceId} />
+          <UsageSettings workspaceId={workspaceId} />
+        </Tabs.Panel>
+        <Tabs.Panel value="security" className={panel}>
+          <AccountSecurity workspaceId={workspaceId} />
+        </Tabs.Panel>
+        <Tabs.Panel value="models" className={panel}>
+          {credentials.isError && <Notice>{t("settings.failed")}</Notice>}
+          {credentials.data && (
+            <ModelCredentials credentials={credentials.data} refresh={refresh} />
+          )}
+          <WorkspaceRules workspaceId={workspaceId} />
+          <SettingsProjectRules workspaceId={workspaceId} />
+          <SnippetSettings workspaceId={workspaceId} />
+        </Tabs.Panel>
+        <Tabs.Panel value="data" className={panel}>
+          {memoryId && <FocusedMemory workspaceId={workspaceId} memoryId={memoryId} />}
+          <WorkspaceBackup workspaceId={workspaceId} canExport={canManage} />
+        </Tabs.Panel>
+      </Tabs.Root>
     </section>
+  );
+}
+
+function SettingsLanguage() {
+  const locale = useLocale();
+  const setLocale = useSetLocale();
+  return (
+    <SettingsField label={language({}, { locale })}>
+      {(id) => (
+        <select
+          id={id}
+          className={control}
+          value={locale}
+          onChange={(event) => {
+            const value = event.currentTarget.value;
+            if (isLocale(value)) setLocale(value);
+          }}
+        >
+          <option value="en" lang="en">
+            English
+          </option>
+          <option value="zh" lang="zh">
+            简体中文
+          </option>
+        </select>
+      )}
+    </SettingsField>
+  );
+}
+
+function SettingsProjectRules({ workspaceId }: { workspaceId: string }) {
+  const {
+    client,
+    navigation: { Link },
+  } = useConsole();
+  const { t } = useMessages();
+  const { data: projects = [] } = useQuery(client.queries.projects(workspaceId));
+  const [projectId, setProjectId] = useState<string>();
+  const project = projects.find(({ id }) => id === projectId) ?? projects[0];
+  return (
+    <>
+      <Card className="grid gap-3 p-4">
+        <Link
+          href={consolePaths.integrations(workspaceId)}
+          className="w-fit font-semibold text-info underline-offset-4 hover:underline"
+        >
+          {t("connectors.catalog")}
+        </Link>
+        {project && (
+          <SettingsField label={t("command.project")}>
+            {(id) => (
+              <select
+                id={id}
+                value={project.id}
+                className={control}
+                onChange={(event) => setProjectId(event.currentTarget.value)}
+              >
+                {projects.map(({ id, name }) => (
+                  <option key={id} value={id}>
+                    {name}
+                  </option>
+                ))}
+              </select>
+            )}
+          </SettingsField>
+        )}
+      </Card>
+      {project && (
+        <ProjectPathRules key={project.id} workspaceId={workspaceId} projectId={project.id} />
+      )}
+    </>
+  );
+}
+
+function WorkspaceBackup({ workspaceId, canExport }: { workspaceId: string; canExport: boolean }) {
+  const { client } = useConsole();
+  const { t } = useMessages();
+  const backup = useMutation({
+    mutationFn: async () => {
+      const file = await client.exportWorkspace(workspaceId);
+      saveDownloadedFile(await file.blob(), "kipivo-" + workspaceId + ".json");
+    },
+  });
+  return (
+    <Card className="grid gap-3 p-4">
+      <h2 className="font-semibold">{t("backup.title")}</h2>
+      <p className="text-sm text-muted-foreground">{t("backup.disclosure")}</p>
+      {canExport ? (
+        <Button
+          className="justify-self-start"
+          disabled={backup.isPending}
+          onClick={() => backup.mutate()}
+        >
+          {t("backup.download")}
+        </Button>
+      ) : (
+        <p className="text-sm text-muted-foreground">{t("settings.ownerExport")}</p>
+      )}
+      {backup.isError && <Notice>{t("settings.failed")}</Notice>}
+    </Card>
   );
 }
 
@@ -197,7 +280,7 @@ function PreferencesForm({
   });
   return (
     <form
-      className="grid gap-4 rounded-panel border p-4"
+      className="grid min-w-0 gap-4 rounded-panel border border-line bg-panel p-4 shadow-card"
       onSubmit={(event) => {
         event.preventDefault();
         save.mutate(new FormData(event.currentTarget));

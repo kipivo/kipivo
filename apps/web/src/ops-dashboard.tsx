@@ -1,6 +1,6 @@
 import { useLocale } from "@kipivo/i18n";
 import { translate } from "@kipivo/i18n/copy";
-import { Button, Input, Notice } from "@kipivo/ui";
+import { Badge, Button, Input, Notice } from "@kipivo/ui";
 import { Link } from "@tanstack/react-router";
 import { useEffect, useState, type FormEvent } from "react";
 
@@ -69,7 +69,7 @@ export function OpsDashboard({ panel }: { panel: Panel }) {
             to="/ops/$panel"
             params={{ panel: key }}
             aria-current={panel === key ? "page" : undefined}
-            className={`rounded-control border px-3 py-2 text-sm ${panel === key ? "bg-raised font-medium" : "bg-panel"}`}
+            className={`rounded-full border border-line px-3 py-2 text-sm focus-visible:outline-2 focus-visible:outline-ring ${panel === key ? "bg-raised font-medium" : "bg-panel"}`}
           >
             {translate(locale, `ops.${key}`)}
           </Link>
@@ -82,7 +82,8 @@ export function OpsDashboard({ panel }: { panel: Panel }) {
   );
 }
 
-const panelClass = "grid gap-3 rounded-panel border border-line bg-panel p-4";
+const panelClass =
+  "grid min-w-0 gap-4 rounded-panel border border-line bg-panel p-4 shadow-card sm:p-5";
 
 function Platform() {
   const locale = useLocale();
@@ -117,22 +118,24 @@ function Platform() {
             <dt className="text-sm text-muted-foreground">
               {translate(locale, `ops.metric.${key}`)}
             </dt>
-            <dd className="text-xl tabular-nums">{values[key].toLocaleString(locale)}</dd>
+            <dd className="text-2xl font-semibold tracking-tight tabular-nums">
+              {values[key].toLocaleString(locale)}
+            </dd>
           </div>
         ))}
       </dl>
       <section className={panelClass}>
         <h2 className="font-semibold">{translate(locale, "ops.models")}</h2>
         <div className="overflow-x-auto">
-          <table className="w-full text-left text-sm">
-            <thead>
+          <table className="w-full text-left text-sm [&_td]:px-3 [&_td]:py-2 [&_td]:tabular-nums [&_th]:px-3 [&_th]:py-2">
+            <thead className="bg-raised text-xs text-muted-foreground">
               <tr>
                 {(["model", "count", "failed", "p95"] as const).map((key) => (
                   <th key={key}>{translate(locale, `ops.model.${key}`)}</th>
                 ))}
               </tr>
             </thead>
-            <tbody>
+            <tbody className="divide-y divide-line">
               {data.models.map((model) => (
                 <tr key={JSON.stringify([model.provider, model.model])}>
                   <th scope="row">
@@ -225,10 +228,13 @@ function Accounts() {
       </form>
       {data.map((row) => (
         <article key={`${row.id}:${row.workspaceId}`} className={panelClass}>
-          <h2 className="break-all font-medium">
-            {row.email} · {translate(locale, row.frozenAt ? "ops.frozen" : "ops.active")}
-          </h2>
-          <dl className="grid gap-1 text-sm">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <h2 className="min-w-0 font-semibold wrap-anywhere">{row.email}</h2>
+            <Badge tone={row.frozenAt ? "warning" : "positive"} dot>
+              {translate(locale, row.frozenAt ? "ops.frozen" : "ops.active")}
+            </Badge>
+          </div>
+          <dl className="grid min-w-0 gap-2 text-sm wrap-anywhere tabular-nums">
             <div>
               {translate(locale, "ops.userId")} <code>{row.id}</code>
             </div>
@@ -253,7 +259,7 @@ function Accounts() {
               {((100 * row.failed) / Math.max(1, row.completed)).toFixed(1)}%
             </div>
           </dl>
-          <div className="flex gap-2">
+          <div className="flex flex-wrap gap-2">
             <Button
               type="button"
               variant="secondary"
@@ -372,7 +378,7 @@ function AuditList() {
       {failed && <Notice>{translate(locale, "settings.failed")}</Notice>}
       <ul className="divide-y divide-line">
         {entries.map((entry) => (
-          <li className="grid gap-1 py-3 text-sm" key={entry.id}>
+          <li className="grid min-w-0 gap-1 py-3 text-sm wrap-anywhere tabular-nums" key={entry.id}>
             <span>
               {new Date(entry.createdAt).toLocaleString(locale)} · {entry.actorEmail}
             </span>

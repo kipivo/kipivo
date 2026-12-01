@@ -8,17 +8,25 @@ export function useTheme() {
   const dark = resolveDarkTheme(preferences.theme, system);
   return {
     dark,
-    canvas: dark ? "#0D0E10" : "#F1F3F6",
-    panel: dark ? "#181A1E" : "#FFFFFF",
-    sunken: dark ? "#131518" : "#E8ECF2",
-    ink: dark ? "#EEF1F5" : "#192432",
-    muted: dark ? "#B0BAC8" : "#4D5E71",
-    line: dark ? "#262930" : "#D4DCE5",
-    accent: dark ? "#9BC3FF" : "#174E9D",
-    onAccent: dark ? "#112642" : "#FFFFFF",
+    canvas: dark ? "#0A0B0E" : "#FAFAFA",
+    panel: dark ? "#121418" : "#FFFFFF",
+    sunken: dark ? "#181B21" : "#F4F4F5",
+    ink: dark ? "#F3F4F6" : "#111318",
+    muted: dark ? "#9AA3B2" : "#5C6470",
+    line: dark ? "#232730" : "#E5E7EB",
+    accent: dark ? "#93B5FF" : "#2563EB",
+    primary: dark ? "#F3F4F6" : "#111318",
+    onPrimary: dark ? "#0A0B0E" : "#FFFFFF",
     positive: dark ? "#A0E2C0" : "#12563C",
     warning: dark ? "#FFD797" : "#794509",
     danger: dark ? "#FFB2B9" : "#982B36",
+    badge: {
+      muted: dark ? "#181B21" : "#F4F4F5",
+      accent: dark ? "#1C2D4A" : "#EBF1FF",
+      positive: dark ? "#203E34" : "#E4F4EB",
+      warning: dark ? "#493820" : "#FBEFD7",
+      danger: dark ? "#4D2C35" : "#FCE9EB",
+    },
     mono: Platform.OS === "ios" ? "Menlo" : "monospace",
   };
 }

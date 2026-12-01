@@ -27,6 +27,7 @@ test("creates a team and accepts its invitation after signing into the matching 
   await expect(create).toBeHidden();
   const teamPath = new URL(page.url()).pathname;
   await page.getByRole("link", { name: "Settings", exact: true }).click();
+  await page.getByRole("tab", { name: "Team", exact: true }).click();
   await page.getByLabel("Invitee email").fill("team-invitee@kipivo-dev.invalid");
   await page.getByRole("button", { name: "Create invitation" }).click();
   const link = page.getByRole("textbox", { name: "Workspace invitation" });
@@ -48,6 +49,7 @@ test("creates a team and accepts its invitation after signing into the matching 
     const workspaces = invited.getByRole("combobox", { name: "Workspace", exact: true });
     await expect(workspaces.locator("option:checked")).toHaveText("Design team");
     await invited.getByRole("link", { name: "Settings", exact: true }).click();
+    await invited.getByRole("tab", { name: "Team", exact: true }).click();
     await expect(invited.getByRole("heading", { name: "Members and invitations" })).toBeVisible();
     await expect(invited.getByRole("button", { name: "Create invitation" })).toHaveCount(0);
     expect(duplicateKeyWarnings).toEqual([]);

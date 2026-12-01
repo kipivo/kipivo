@@ -93,15 +93,15 @@ export function Action({ label, onPress, disabled, kind = "primary" }: ActionPro
       style={({ pressed }) => [
         styles.action,
         {
-          backgroundColor: kind === "primary" ? theme.accent : theme.panel,
-          borderColor: kind === "primary" ? theme.accent : theme.line,
+          backgroundColor: kind === "primary" ? theme.primary : theme.panel,
+          borderColor: kind === "primary" ? theme.primary : theme.line,
           opacity: disabled || pressed ? 0.62 : 1,
         },
       ]}
     >
       <Text
         style={{
-          color: kind === "primary" ? theme.onAccent : theme.accent,
+          color: kind === "primary" ? theme.onPrimary : theme.accent,
           fontSize: 16,
           fontWeight: "600",
         }}
@@ -164,7 +164,9 @@ export function Badge({
 }) {
   const theme = useTheme();
   return (
-    <Text style={[styles.badge, { color: theme[tone], borderColor: theme[tone] }]}>{label}</Text>
+    <Text style={[styles.badge, { color: theme[tone], backgroundColor: theme.badge[tone] }]}>
+      {label}
+    </Text>
   );
 }
 
@@ -225,7 +227,7 @@ const styles = StyleSheet.create({
     gap: 8,
     padding: 12,
     borderWidth: StyleSheet.hairlineWidth,
-    borderRadius: 10,
+    borderRadius: 14,
   },
   action: {
     minHeight: 48,
@@ -239,14 +241,13 @@ const styles = StyleSheet.create({
     alignSelf: "center",
     fontSize: 12,
     fontWeight: "600",
-    borderRadius: 7,
-    borderWidth: StyleSheet.hairlineWidth,
-    paddingHorizontal: 7,
+    borderRadius: 999,
+    paddingHorizontal: 9,
     paddingVertical: 4,
   },
   field: {
     borderWidth: StyleSheet.hairlineWidth,
-    borderRadius: 9,
+    borderRadius: 8,
     minHeight: 48,
     padding: 11,
     fontSize: 16,

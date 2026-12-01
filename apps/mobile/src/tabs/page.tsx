@@ -6,7 +6,7 @@ import { useTheme } from "../theme";
 export const tabPadding = {
   paddingBottom: 24,
   paddingHorizontal: 16,
-  paddingTop: 6,
+  paddingTop: 8,
 };
 
 export const tabColumn = {
@@ -59,8 +59,8 @@ export function TabPage({
 const styles = StyleSheet.create({
   header: {
     paddingHorizontal: 16,
-    paddingTop: 10,
-    paddingBottom: 12,
+    paddingTop: 14,
+    paddingBottom: 16,
     gap: 12,
     maxWidth: 720,
     width: "100%",

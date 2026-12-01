@@ -2,7 +2,7 @@ import { useLocale, useSetLocale } from "@kipivo/i18n";
 import { language, publicSkip } from "@kipivo/i18n/messages";
 import { isLocale } from "@kipivo/i18n/runtime";
 import { LanguageFooter, SkipLink } from "@kipivo/ui";
-import { HeadContent, Scripts } from "@tanstack/react-router";
+import { HeadContent, Scripts, useLocation } from "@tanstack/react-router";
 import { useEffect, useState, type ReactNode } from "react";
 import { DesktopDispatchWindow } from "./quick-dispatch";
 import { DesktopUpdate } from "./desktop-update";
@@ -18,6 +18,9 @@ export function DesktopDocument({ children }: { children: ReactNode }) {
   const locale = useLocale();
   const setLocale = useSetLocale();
   useInitializeLocale();
+  const settings = useLocation({
+    select: ({ pathname }) => /^\/console\/workspaces\/[^/]+\/settings\/?$/.test(pathname),
+  });
   const [dispatch, setDispatch] = useState(false);
   useEffect(() => {
     void import("@tauri-apps/api/webviewWindow")
@@ -41,14 +44,16 @@ export function DesktopDocument({ children }: { children: ReactNode }) {
               <DesktopTitlebar />
               <DesktopUpdate />
               {children}
-              <LanguageFooter
-                label={language({}, { locale })}
-                value={locale}
-                options={options}
-                onChange={(value) => {
-                  if (isLocale(value)) setLocale(value);
-                }}
-              />
+              {!settings && (
+                <LanguageFooter
+                  label={language({}, { locale })}
+                  value={locale}
+                  options={options}
+                  onChange={(value) => {
+                    if (isLocale(value)) setLocale(value);
+                  }}
+                />
+              )}
             </>
           )}
         </DesktopSessionProvider>
