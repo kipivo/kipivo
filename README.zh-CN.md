@@ -66,7 +66,7 @@ bun run check
 直接从 GitHub Releases 安装预编译 CLI（macOS / Linux）：
 
 ```sh
-curl -fsSL https://github.com/kipivo/kipivo/releases/download/cli-v0.1.0/install.sh | sh -s -- kipivo/kipivo cli-v0.1.0
+curl -fsSL https://github.com/kipivo/kipivo/releases/download/cli-v0.0.1-alpha.1/install.sh | sh -s -- kipivo/kipivo cli-v0.0.1-alpha.1
 ```
 
 完成设备登录、绑定仓库并启动守护进程：

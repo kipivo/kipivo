@@ -66,7 +66,7 @@ bun run check
 Install the prebuilt CLI from GitHub Releases (macOS / Linux):
 
 ```sh
-curl -fsSL https://github.com/kipivo/kipivo/releases/download/cli-v0.1.0/install.sh | sh -s -- kipivo/kipivo cli-v0.1.0
+curl -fsSL https://github.com/kipivo/kipivo/releases/download/cli-v0.0.1-alpha.1/install.sh | sh -s -- kipivo/kipivo cli-v0.0.1-alpha.1
 ```
 
 Then enroll your machine, link a repository, and start the daemon:
