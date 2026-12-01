@@ -1,0 +1,38 @@
+apps/desktop/src/document.tsx
+  h_f0766e80fd3864 10,17,20-22,24-39,63
+apps/desktop/src/routes/(console)/console/(hub)/route.tsx
+  h_f0766e80fd3864 4
+apps/desktop/src/routes/(console)/console/route.tsx
+  h_f0766e80fd3864 1-2,23,28-30
+apps/desktop/src/routes/(console)/console/workspaces/$workspaceId/route.tsx
+  h_f0766e80fd3864 1,13-14
+apps/web/src/app-shell.tsx
+  h_f0766e80fd3864 24-25,28
+apps/web/src/routes/(console)/console/(hub)/route.tsx
+  h_f0766e80fd3864 4
+apps/web/src/routes/(console)/console/route.tsx
+  h_f0766e80fd3864 22
+apps/web/src/routes/(console)/console/workspaces/$workspaceId/route.tsx
+  h_f0766e80fd3864 14-15
+apps/web/src/signed-in-console.tsx
+  h_f0766e80fd3864 2-3,8-9,15-16,20-22
+packages/blocks/src/console/layout.tsx
+  h_f0766e80fd3864 17-18,22,24,26-27,29-32,35,37,40-41,58-59,67-79,83-84,117-151,158-176,178-225,227,230-233,235,237-238,240,250-264,269-282,306,308-321,324-337
+packages/blocks/src/console/sidebar-icon.tsx
+  h_f0766e80fd3864 3
+packages/blocks/src/console/sidebar.tsx
+  h_f0766e80fd3864 1,115,120,126-134,160-161,165,167-169,173-215,275,280,287,325-332,336-343,347
+packages/blocks/src/workspace-command.tsx
+  h_f0766e80fd3864 5,16,22,30-39
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.6.24",
+  "base_commit_sha": "ce4c04c62afc640431b4e5996b0de75f584cef08",
+  "prompts": {},
+  "humans": {
+    "h_f0766e80fd3864": {
+      "author": "Zack <heyloyep@gmail.com>"
+    }
+  }
+}
