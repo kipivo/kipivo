@@ -4,7 +4,7 @@ import type { ComponentProps } from "react";
 import { cn } from "../lib/utils";
 import { disabled, focus, sizes } from "./control-styles";
 
-const buttonVariants = cva(
+export const buttonVariants = cva(
   [
     "inline-flex shrink-0 items-center justify-center gap-2 rounded-control text-sm font-semibold motion-safe:transition-[background-color,box-shadow,scale] motion-safe:duration-150 motion-safe:active:scale-[.98]",
     focus,

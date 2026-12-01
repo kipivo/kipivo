@@ -527,7 +527,15 @@ test("dispatches an attached file through the mock runner", async ({ page }) => 
   await login(page);
   await page.getByRole("link", { name: "golden-repo main" }).click();
   await expect(page.getByRole("heading", { name: "golden-repo", exact: true })).toBeVisible();
+  const tasksTab = page.getByRole("tab", { name: "Tasks", exact: true });
+  const mergeStrategy = page.getByRole("combobox", { name: "Merge strategy", exact: true });
+  await expect(tasksTab).toHaveAttribute("aria-selected", "true");
+  await expect(mergeStrategy).toBeHidden();
   await page.getByLabel("Task prompt").fill("Review the attached fixture");
+  await page.getByRole("tab", { name: "Project settings", exact: true }).click();
+  await expect(mergeStrategy).toBeVisible();
+  await tasksTab.click();
+  await expect(page.getByLabel("Task prompt")).toHaveValue("Review the attached fixture");
   await page.getByLabel("Attach files").setInputFiles({
     name: "notes.txt",
     mimeType: "text/plain",

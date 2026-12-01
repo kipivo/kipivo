@@ -24,8 +24,10 @@ export function RunnerLabelsInput({
   const { t } = useMessages();
   const valid = parseLabelInput(value).success;
   return (
-    <label className="grid min-w-0 gap-1 text-sm">
-      {t("routing.requiredLabels")}
+    <label className="grid min-w-0 gap-1.5">
+      <span className="text-xs font-semibold text-muted-foreground">
+        {t("routing.requiredLabels")}
+      </span>
       <Input
         value={value}
         placeholder={t("routing.labelsHint")}

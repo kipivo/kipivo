@@ -33,7 +33,7 @@ export function ProjectReviewerSetting({
   });
   return (
     <form
-      className="grid gap-2 rounded-panel border border-line bg-panel p-3"
+      className="grid gap-3 rounded-panel border border-line bg-panel p-4 shadow-card"
       onSubmit={(event) => {
         event.preventDefault();
         if (changed && !update.isPending) update.mutate();

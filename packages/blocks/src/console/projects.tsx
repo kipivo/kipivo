@@ -3,7 +3,7 @@ import { useLocale } from "@kipivo/i18n";
 import { actionErrorMessage } from "@kipivo/i18n/errors";
 import * as m from "@kipivo/i18n/messages";
 import { mergeStrategy, type RpcOutput } from "@kipivo/protocol";
-import { Button, Select } from "@kipivo/ui";
+import { Button, EmptyState, Select, Tabs } from "@kipivo/ui";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { useHost } from "../host";
@@ -46,9 +46,9 @@ export function Projects({ workspaceId }: { workspaceId: string }) {
 
   return (
     <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,25rem)]">
-      <section className="grid gap-4">
+      <section className="grid min-w-0 gap-4 wrap-anywhere">
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <Title>{bindLocalRepository ? m.workspaceProjects({}, messages) : "Projects"}</Title>
+          <Title>{m.workspaceProjects({}, messages)}</Title>
           {bindLocalRepository && (
             <Button size="sm" disabled={action.pending} onClick={link}>
               {action.pending ? m.projectLinkPending({}, messages) : m.projectLink({}, messages)}
@@ -67,9 +67,11 @@ export function Projects({ workspaceId }: { workspaceId: string }) {
           </p>
         )}
         {projects.isPending ? (
-          <Notice>Loading projects…</Notice>
+          <Notice>{m.projectListLoading({}, messages)}</Notice>
         ) : projects.isError ? (
-          <Notice retry={() => void projects.refetch()}>Could not load projects.</Notice>
+          <Notice retry={() => void projects.refetch()} retryLabel={m.commonTryAgain({}, messages)}>
+            {m.projectListFailed({}, messages)}
+          </Notice>
         ) : projects.data.length ? (
           <ul className="grid gap-2">
             {projects.data.map((project) => (
@@ -79,16 +81,11 @@ export function Projects({ workspaceId }: { workspaceId: string }) {
             ))}
           </ul>
         ) : (
-          <Notice>
-            {bindLocalRepository ? (
-              m.projectLinkEmpty({}, messages)
-            ) : (
-              <>
-                Connect a runner and link a repository with <code>kipivo link</code> to add a
-                project.
-              </>
-            )}
-          </Notice>
+          <EmptyState title={m.projectListEmpty({}, messages)}>
+            {bindLocalRepository
+              ? m.projectLinkEmpty({}, messages)
+              : m.projectLinkWithCli({}, messages)}
+          </EmptyState>
         )}
       </section>
       <Dispatch key={workspaceId} workspaceId={workspaceId} />
@@ -130,54 +127,57 @@ export function Tasks({ workspaceId, projectId }: { workspaceId: string; project
     client,
     navigation: { Link },
   } = useConsole();
+  const messages = { locale: useLocale() };
   const project = useQuery({
     ...client.queries.projects(workspaceId),
     select: (data) => data.find((item) => item.id === projectId) ?? null,
   });
   const tasks = useQuery(client.queries.tasks(workspaceId, projectId));
-  const pageTitle = project.data?.name ?? "Project";
   return (
     <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,25rem)]">
-      <section className="grid gap-4">
-        <Title>{pageTitle}</Title>
-        {project.data && (
-          <>
-            <MergeStrategySetting
-              key={project.data.id}
-              workspaceId={workspaceId}
-              project={project.data}
-            />
-            <ProjectReviewerSetting
-              key={`reviewer-${project.data.id}`}
-              workspaceId={workspaceId}
-              project={project.data}
-            />
-            <ProjectDefaults key={project.data.id + ":defaults"} project={project.data} />
-            <ProjectPathRules
-              key={projectId + ":path-rules"}
-              projectId={projectId}
-              workspaceId={workspaceId}
-            />
-          </>
-        )}
-        <h2 className="text-lg font-semibold">Tasks</h2>
-        {tasks.isPending ? (
-          <Notice>Loading tasks…</Notice>
-        ) : tasks.isError ? (
-          <Notice retry={() => void tasks.refetch()}>Could not load tasks.</Notice>
-        ) : tasks.data.length ? (
-          <ul className="grid gap-2">
-            {tasks.data.map((task) => (
-              <li key={task.id}>
-                <Link href={consolePaths.task(workspaceId, projectId, task.id)} className={row}>
-                  {task.title}
-                </Link>
-              </li>
-            ))}
-          </ul>
-        ) : (
-          <Notice>No tasks have been dispatched for this project.</Notice>
-        )}
+      <section className="grid min-w-0 gap-3 wrap-anywhere">
+        <Title>{project.data?.name ?? m.commandProject({}, messages)}</Title>
+        <Tabs.Root key={projectId} defaultValue="tasks" className="grid min-w-0 gap-3">
+          <Tabs.List aria-label={m.commandProject({}, messages)}>
+            <Tabs.Tab value="tasks">{m.projectTasks({}, messages)}</Tabs.Tab>
+            {project.data && (
+              <Tabs.Tab value="settings">{m.projectSettings({}, messages)}</Tabs.Tab>
+            )}
+            <Tabs.Indicator />
+          </Tabs.List>
+          <Tabs.Panel value="tasks">
+            {tasks.isPending ? (
+              <Notice>{m.projectTasksLoading({}, messages)}</Notice>
+            ) : tasks.isError ? (
+              <Notice
+                retry={() => void tasks.refetch()}
+                retryLabel={m.commonTryAgain({}, messages)}
+              >
+                {m.projectTasksFailed({}, messages)}
+              </Notice>
+            ) : tasks.data.length ? (
+              <ul className="grid gap-2">
+                {tasks.data.map((task) => (
+                  <li key={task.id}>
+                    <Link href={consolePaths.task(workspaceId, projectId, task.id)} className={row}>
+                      {task.title}
+                    </Link>
+                  </li>
+                ))}
+              </ul>
+            ) : (
+              <EmptyState title={m.projectTasksEmpty({}, messages)} />
+            )}
+          </Tabs.Panel>
+          {project.data && (
+            <Tabs.Panel value="settings" keepMounted className="space-y-3">
+              <MergeStrategySetting workspaceId={workspaceId} project={project.data} />
+              <ProjectReviewerSetting workspaceId={workspaceId} project={project.data} />
+              <ProjectDefaults project={project.data} />
+              <ProjectPathRules projectId={projectId} workspaceId={workspaceId} />
+            </Tabs.Panel>
+          )}
+        </Tabs.Root>
       </section>
       <Dispatch key={projectId} workspaceId={workspaceId} only={projectId} />
     </div>
@@ -200,7 +200,7 @@ function MergeStrategySetting({ workspaceId, project }: { workspaceId: string; p
   });
   return (
     <form
-      className="grid gap-2 rounded-panel border border-line bg-panel p-3"
+      className="grid gap-3 rounded-panel border border-line bg-panel p-4 shadow-card"
       onSubmit={(event) => {
         event.preventDefault();
         if (strategy !== project.mergeStrategy && !update.isPending) update.mutate();

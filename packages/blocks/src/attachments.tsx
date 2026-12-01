@@ -9,8 +9,17 @@ import {
   type FileMetadata,
 } from "@kipivo/protocol";
 import { Button } from "@kipivo/ui";
+import { buttonVariants } from "@kipivo/ui/components/button";
 import { useQuery } from "@tanstack/react-query";
-import { useEffect, useId, useRef, useState, type ClipboardEvent, type DragEvent } from "react";
+import {
+  useEffect,
+  useId,
+  useRef,
+  useState,
+  type ClipboardEvent,
+  type ComponentProps,
+  type DragEvent,
+} from "react";
 import { useMessages } from "./shared";
 
 type FileClient = KipivoClient["files"];
@@ -88,6 +97,24 @@ export function useFileSelection(target?: { files: FileClient; workspaceId: stri
   };
 }
 
+export function FileInput({
+  label,
+  ...props
+}: Omit<ComponentProps<"input">, "type" | "id" | "className"> & { label: string }) {
+  const id = useId();
+  return (
+    <div>
+      <input {...props} id={id} type="file" className="peer sr-only" />
+      <label
+        htmlFor={id}
+        className={`${buttonVariants({ size: "sm", variant: "secondary" })} cursor-pointer peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-ring peer-disabled:cursor-not-allowed peer-disabled:opacity-50`}
+      >
+        {label}
+      </label>
+    </div>
+  );
+}
+
 export function FilePicker({
   selection,
   disabled,
@@ -96,15 +123,10 @@ export function FilePicker({
   disabled?: boolean;
 }) {
   const { t, locale } = useMessages();
-  const id = useId();
   return (
     <div className="grid gap-2 text-sm">
-      <label htmlFor={id} className="font-medium">
-        {t("attachment.choose")}
-      </label>
-      <input
-        id={id}
-        type="file"
+      <FileInput
+        label={t("attachment.choose")}
         accept={attachmentMime.options.join(",")}
         multiple
         disabled={disabled || selection.busy}
@@ -122,15 +144,20 @@ export function FilePicker({
       {selection.files.length > 0 && (
         <ul className="flex flex-wrap gap-2">
           {selection.files.map((file) => (
-            <li key={file.id}>
+            <li key={file.id} className="min-w-0 max-w-full">
               <Button
                 type="button"
                 size="sm"
                 variant="secondary"
+                className="h-auto! min-h-control-sm max-w-full rounded-full py-1"
+                aria-label={attachmentRemove({ name: file.filename }, { locale })}
                 disabled={disabled || selection.busy}
                 onClick={() => selection.remove(file.id)}
               >
-                {attachmentRemove({ name: file.filename }, { locale })}
+                <span className="min-w-0 text-start wrap-anywhere">{file.filename}</span>
+                <svg aria-hidden viewBox="0 0 16 16" className="size-3 shrink-0" fill="none">
+                  <path d="m4 4 8 8m0-8-8 8" stroke="currentColor" strokeLinecap="round" />
+                </svg>
               </Button>
             </li>
           ))}

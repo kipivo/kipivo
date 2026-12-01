@@ -41,7 +41,7 @@ export function ProjectPathRules({
   const label = (role: "owner" | "maintainer") =>
     t(role === "owner" ? "team.roleOwner" : "team.roleMaintainer");
   return (
-    <section className="grid gap-3 rounded-panel border border-line p-4">
+    <section className="grid gap-3 rounded-panel border border-line bg-panel p-4 shadow-card">
       <h2 className="font-semibold">{t("project.pathRules")}</h2>
       {list.data?.map((rule) => (
         <div
@@ -62,7 +62,7 @@ export function ProjectPathRules({
       ))}
       {canEdit && (
         <form
-          className="grid gap-2"
+          className="grid gap-3"
           onReset={() => setRole("owner")}
           onSubmit={(event) => {
             event.preventDefault();
@@ -88,7 +88,7 @@ export function ProjectPathRules({
             <input type="checkbox" name="manual" defaultChecked />
             {t("project.pathManual")}
           </label>
-          <Button type="submit" disabled={save.isPending} className="justify-self-start">
+          <Button type="submit" size="sm" disabled={save.isPending} className="justify-self-start">
             {t("project.pathSave")}
           </Button>
         </form>

@@ -12,12 +12,12 @@ import {
   promptMaxLength,
   type RunFlowMode,
 } from "@kipivo/protocol";
-import { Button, Select, Textarea } from "@kipivo/ui";
+import { Button, Card, Select, Textarea } from "@kipivo/ui";
 import { useId, useState, type FormEvent } from "react";
 import { AccountProfileSelect } from "./account-profile";
 import { RunFlowSelect, useRunFlowPreference } from "./run-flow";
 import { directPromptLink, shortPromptLink } from "./prompt-link-url";
-import { Panel, useAction, useMessages } from "./shared";
+import { useAction, useMessages } from "./shared";
 
 export interface DispatchProject {
   id: string;
@@ -138,11 +138,7 @@ export function CommandBar({
     <form
       {...(!action.pending ? attachments.events : undefined)}
       onSubmit={(event) => void dispatch(event)}
-      className={
-        embedded
-          ? "grid min-w-0 gap-3"
-          : "grid min-w-0 gap-3 rounded-panel border border-line bg-panel p-4 shadow-card sm:p-5"
-      }
+      className={embedded ? "grid min-w-0 gap-3" : "grid min-w-0 gap-3 p-4"}
     >
       <div className="grid gap-1.5">
         <label htmlFor={`${id}-prompt`} className="text-xs font-semibold text-muted-foreground">
@@ -302,5 +298,14 @@ export function CommandBar({
       </Button>
     </form>
   );
-  return embedded ? form : <Panel title={t("command.title")}>{form}</Panel>;
+  return embedded ? (
+    form
+  ) : (
+    <Card>
+      <h2 className="border-b border-line p-4 text-base font-semibold tracking-tight">
+        {t("command.title")}
+      </h2>
+      {form}
+    </Card>
+  );
 }

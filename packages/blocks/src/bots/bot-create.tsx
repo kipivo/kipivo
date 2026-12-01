@@ -1,12 +1,13 @@
 import { keys } from "@kipivo/client/react";
 import { actionErrorMessage } from "@kipivo/i18n/errors";
 import { botFields, botTemplate, type RpcInput, type RpcOutput } from "@kipivo/protocol";
-import { Button, Dialog, Input, Textarea, useToast, Select } from "@kipivo/ui";
+import { Badge, Button, Dialog, Input, Textarea, useToast, Select } from "@kipivo/ui";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useId, useRef, useState } from "react";
 import { useMessages } from "../shared";
 import { useConsole } from "../console";
 import { consolePaths } from "../console-paths";
+import { FileInput } from "../attachments";
 
 const templates = ["review", "bug", "daily", "ui"] as const;
 
@@ -19,7 +20,10 @@ export function CreateBot({ workspaceId }: { workspaceId: string }) {
   const [name, setName] = useState("");
   const [instructions, setInstructions] = useState("");
   const [executor, setExecutor] = useState("");
-  const [imported, setImported] = useState<RpcOutput["bots"]["template"]>();
+  const [imported, setImported] = useState<{
+    template: RpcOutput["bots"]["template"];
+    filename: string;
+  }>();
   const [fileError, setFileError] = useState(false);
   const [reading, setReading] = useState(false);
   const [selected, setSelected] = useState<(typeof templates)[number] | "">("");
@@ -39,7 +43,7 @@ export function CreateBot({ workspaceId }: { workspaceId: string }) {
         ? client.rpc.bots.importTemplate({
             workspaceId,
             template: {
-              ...imported,
+              ...imported.template,
               name: input.name,
               rolePrompt: input.rolePrompt,
               defaultExecutor: input.defaultExecutor,
@@ -121,10 +125,9 @@ export function CreateBot({ workspaceId }: { workspaceId: string }) {
               setInstructions(value ? t(`template.${value}Prompt`) : "");
             }}
           />
-          <label className="grid gap-1 text-sm font-medium">
-            {t("template.import")}
-            <Input
-              type="file"
+          <div className="flex min-w-0 flex-wrap items-center gap-2">
+            <FileInput
+              label={t("template.import")}
               accept=".json,application/json"
               disabled={reading}
               onChange={(event) => {
@@ -137,7 +140,7 @@ export function CreateBot({ workspaceId }: { workspaceId: string }) {
                   try {
                     if (file.size > 512 * 1024) throw new Error();
                     const template = botTemplate.parse(JSON.parse(await file.text()));
-                    setImported(template);
+                    setImported({ template, filename: file.name });
                     setSelected("");
                     setName(template.name);
                     setInstructions(template.rolePrompt);
@@ -150,7 +153,10 @@ export function CreateBot({ workspaceId }: { workspaceId: string }) {
                 })();
               }}
             />
-          </label>
+            {imported && (
+              <Badge className="min-w-0 leading-normal wrap-anywhere">{imported.filename}</Badge>
+            )}
+          </div>
           {fileError && (
             <p role="alert" className="text-sm text-danger">
               {t("template.invalid")}

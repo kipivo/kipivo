@@ -2,7 +2,7 @@ import { useState } from "react";
 import { parseLabelInput, RunnerLabelsInput } from "../runner-labels";
 import { keys } from "@kipivo/client/react";
 import { approvalMode, type RpcOutput } from "@kipivo/protocol";
-import { Button, Input, Select } from "@kipivo/ui";
+import { Button, Card, Input, Select } from "@kipivo/ui";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useMessages } from "../shared";
 import { useConsole } from "./context";
@@ -26,7 +26,6 @@ export function ProjectDefaults({ project }: { project: Project }) {
   });
   return (
     <form
-      className="mt-3 flex flex-wrap items-end gap-2"
       onSubmit={(event) => {
         event.preventDefault();
         if (!requiredLabels.success) return;
@@ -38,28 +37,37 @@ export function ProjectDefaults({ project }: { project: Project }) {
         });
       }}
     >
-      <label className="grid gap-1 text-sm">
-        {t("project.defaultModel")}
-        <Input name="model" defaultValue={project.defaultModel ?? ""} maxLength={160} />
-      </label>
-      <Select
-        label={t("project.defaultApproval")}
-        name="approval"
-        defaultValue={project.defaultApprovalMode ?? ""}
-        items={[
-          { value: "", label: t("project.useDefault") },
-          ...approvalMode.options.map((value) => ({ value, label: t(modeLabel[value]) })),
-        ]}
-      />
-      <RunnerLabelsInput value={labels} onChange={setLabels} disabled={save.isPending} />
-      <Button type="submit" disabled={save.isPending || !requiredLabels.success}>
-        {t("botSettings.save")}
-      </Button>
-      {save.isError && (
-        <p role="alert" className="basis-full text-sm text-danger">
-          {t("settings.failed")}
-        </p>
-      )}
+      <Card className="grid gap-3 p-4">
+        <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,13rem),1fr))] gap-3">
+          <label className="grid gap-1.5 text-xs font-semibold text-muted-foreground">
+            {t("project.defaultModel")}
+            <Input name="model" defaultValue={project.defaultModel ?? ""} maxLength={160} />
+          </label>
+          <Select
+            label={t("project.defaultApproval")}
+            name="approval"
+            defaultValue={project.defaultApprovalMode ?? ""}
+            items={[
+              { value: "", label: t("project.useDefault") },
+              ...approvalMode.options.map((value) => ({ value, label: t(modeLabel[value]) })),
+            ]}
+          />
+        </div>
+        <RunnerLabelsInput value={labels} onChange={setLabels} disabled={save.isPending} />
+        <Button
+          type="submit"
+          size="sm"
+          className="justify-self-start"
+          disabled={save.isPending || !requiredLabels.success}
+        >
+          {t("botSettings.save")}
+        </Button>
+        {save.isError && (
+          <p role="alert" className="text-sm text-danger">
+            {t("settings.failed")}
+          </p>
+        )}
+      </Card>
     </form>
   );
 }
