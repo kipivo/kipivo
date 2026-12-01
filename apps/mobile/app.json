@@ -4,7 +4,7 @@
     "slug": "kipivo",
     "owner": "kipivo",
     "scheme": "kipivo-mobile",
-    "version": "1.0.0",
+    "version": "0.0.1-alpha.1",
     "orientation": "portrait",
     "userInterfaceStyle": "automatic",
     "platforms": ["ios", "android"],
@@ -13,6 +13,7 @@
     },
     "android": {
       "package": "com.kipivo.mobile",
+      "versionCode": 1,
       "softwareKeyboardLayoutMode": "resize"
     },
     "plugins": [
