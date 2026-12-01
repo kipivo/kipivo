@@ -74,6 +74,7 @@ export interface SubscriptionOptions {
   onInvalidate: (topic: Topic) => void;
   /** Called after the initial connection and each successful reconnect. */
   onConnect?: () => void;
+  onDisconnect?: () => void;
   onError?: (error: unknown) => void;
   signal: AbortSignal;
   retry?: { initialMs: number; maxMs: number };
@@ -94,7 +95,7 @@ function wait(ms: number, signal: AbortSignal) {
 
 export async function subscribeToInvalidations(
   openStream: ReturnType<typeof createTransport>["openStream"],
-  { topics, onInvalidate, onConnect, onError, signal, retry }: SubscriptionOptions,
+  { topics, onInvalidate, onConnect, onDisconnect, onError, signal, retry }: SubscriptionOptions,
 ) {
   const allowed = new Set(topics);
   if (
@@ -113,6 +114,7 @@ export async function subscribeToInvalidations(
   const maxMs = Math.max(initialMs, retry?.maxMs ?? 15_000);
   let delay = initialMs;
   while (!signal.aborted) {
+    let connected = false;
     try {
       const response = await openStream([...allowed], signal);
       const mediaType = response.headers.get("content-type")?.split(";")[0]?.trim().toLowerCase();
@@ -120,7 +122,12 @@ export async function subscribeToInvalidations(
         await response.body?.cancel();
         throw new Error(`SSE connection failed (HTTP ${response.status})`);
       }
-      if (!signal.aborted) onConnect?.();
+      if (signal.aborted) {
+        await response.body.cancel();
+        return;
+      }
+      connected = true;
+      onConnect?.();
       const startedAt = Date.now();
       await readEventStream(
         response.body,
@@ -135,6 +142,8 @@ export async function subscribeToInvalidations(
       if (Date.now() - startedAt >= maxMs) delay = initialMs;
     } catch (error) {
       if (!signal.aborted) onError?.(error);
+    } finally {
+      if (connected && !signal.aborted) onDisconnect?.();
     }
     await wait(delay, signal);
     delay = Math.min(delay * 2, maxMs);

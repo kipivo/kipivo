@@ -6,7 +6,7 @@ import { requireWorkspaceAccess } from "../access";
 import { ownedBot, type BotServices } from "../bots/bots";
 import { publishBotDispatch } from "../bots/messages";
 import { lockWorkspaceBot } from "../bots/records";
-import type { Db, Tx } from "../db";
+import type { Db, Tx } from "@kipivo/db/factory";
 import {
   bindings,
   issueLinks,
@@ -16,7 +16,7 @@ import {
   tasks,
   webhookDeliveries,
   webhookTriggers,
-} from "../db/schema";
+} from "@kipivo/db/schema";
 import { credentialsVault } from "../integrations/credentials";
 import { log } from "../observability";
 import { insertRun } from "../runs";

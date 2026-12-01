@@ -2,6 +2,7 @@ import { createTransport } from "@kipivo/client";
 import { createServerFn } from "@tanstack/react-start";
 import { getRequestHeader, setResponseHeader } from "@tanstack/react-start/server";
 import { z } from "zod";
+import { getServerEnv } from "./env.server";
 
 export const preflightSession = createServerFn({ method: "GET" })
   .validator(z.boolean())
@@ -13,7 +14,7 @@ export const preflightSession = createServerFn({ method: "GET" })
       .find((part) => /^(?:__Secure-)?better-auth\.session_token=/.test(part));
     if (!cookie) return { session: "signed-out" as const };
 
-    const target = process.env.KIPIVO_WEB_API_TARGET ?? "http://127.0.0.1:3000";
+    const target = getServerEnv().KIPIVO_WEB_API_TARGET;
     const signal = AbortSignal.timeout(1500);
     try {
       const result = await fetch(new URL("/api/auth/get-session", target), {

@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 import { eq } from "drizzle-orm";
-import { files, messages, tasks } from "../src/db/schema";
+import { files, messages, tasks } from "@kipivo/db/schema";
 import { purgeExpiredFiles } from "../src/storage/maintenance";
 import type { StorageAdapter } from "../src/storage/adapter";
 import { harness, login, scenario } from "./harness";

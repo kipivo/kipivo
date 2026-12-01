@@ -1,7 +1,7 @@
 import { expect, test } from "bun:test";
 import { eq } from "drizzle-orm";
 import type { RunnerMessage } from "@kipivo/protocol";
-import { runInputs } from "../src/db/schema";
+import { runInputs } from "@kipivo/db/schema";
 import { FixtureRunner, harness, login, scenario, waitFor } from "./harness";
 
 const interactive: Extract<RunnerMessage, { type: "hello" }>["capabilities"] = {

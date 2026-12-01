@@ -1,6 +1,6 @@
 import { releaseStaleReservations } from "../../agent/limits";
 import { expireDueApprovals, publishApprovalAction } from "../../bots/bot-approvals";
-import type { Db } from "../../db";
+import type { Db } from "@kipivo/db/factory";
 import { log, safeError } from "../../observability";
 import type { NotifyApproval, NotifyRun } from "../../push";
 import type { Realtime } from "../../realtime";

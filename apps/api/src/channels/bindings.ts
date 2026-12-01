@@ -2,14 +2,14 @@ import { randomBytes } from "node:crypto";
 import { ORPCError } from "@orpc/server";
 import { and, asc, eq, gt, isNull, lte } from "drizzle-orm";
 import { ownedBot, permitsRole, requireWorkspaceAccess, workspaceMembership } from "../access";
-import type { Db, Tx } from "../db";
+import type { Db, Tx } from "@kipivo/db/factory";
 import {
   bots,
   channelBindings,
   channelLinkChallenges,
   channelUpdateReceipts,
   workspaceMembers,
-} from "../db/schema";
+} from "@kipivo/db/schema";
 import { digest, type ChannelMessage, type ChannelAddress, type ChannelProvider } from "./adapter";
 
 export type ChannelSource = { provider: ChannelProvider };

@@ -7,15 +7,17 @@ import type { BotRuntime } from "../agent";
 import type { AuthOptions } from "../auth/auth";
 import type { TelegramOptions } from "../channels/telegram";
 import type { ChannelAdapters } from "../channels/adapter";
-import type { Db } from "../db";
+import type { Db } from "@kipivo/db/factory";
 import type { IntegrationTransport } from "../integrations/network";
 import type { integrationRegistry } from "../integrations/registry";
 import type { LogSink } from "../observability";
 import type { createRunPush } from "../push";
 import type { ComputerServiceOptions } from "../sandbox/computers";
 import type { StorageOptions } from "../storage/routes";
+import type { ApiRuntimeConfig } from "../env";
 
 export interface ServerOptions {
+  runtime?: ApiRuntimeConfig;
   log?: LogSink;
   telemetry?: TelemetryOptions;
   ops?: OpsOptions;

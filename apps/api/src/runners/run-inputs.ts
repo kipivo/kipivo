@@ -7,8 +7,8 @@ import {
 import { ORPCError } from "@orpc/server";
 import { and, eq, isNotNull, sql } from "drizzle-orm";
 import { ownedRun } from "../access";
-import type { Db, Tx } from "../db";
-import { bindings, runners, runInputs, sandboxComputers } from "../db/schema";
+import type { Db, Tx } from "@kipivo/db/factory";
+import { bindings, runners, runInputs, sandboxComputers } from "@kipivo/db/schema";
 
 export async function requireRunFlow(
   tx: Tx,

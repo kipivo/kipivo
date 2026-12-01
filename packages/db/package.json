@@ -1,0 +1,29 @@
+{
+  "name": "@kipivo/db",
+  "private": true,
+  "type": "module",
+  "exports": {
+    "./factory": "./src/factory.ts",
+    "./env": "./src/env.ts",
+    "./schema": "./src/schema/index.ts",
+    "./schema/auth": "./src/schema/auth.ts",
+    "./schema/oauth": "./src/schema/oauth.ts",
+    "./migrate": "./src/migrate.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "db:generate": "drizzle-kit generate",
+    "db:migrate": "bun src/migrate.ts"
+  },
+  "dependencies": {
+    "@kipivo/env": "workspace:*",
+    "@kipivo/protocol": "workspace:*",
+    "drizzle-orm": "catalog:",
+    "zod": "catalog:"
+  },
+  "devDependencies": {
+    "@types/bun": "catalog:",
+    "drizzle-kit": "catalog:",
+    "typescript": "catalog:"
+  }
+}

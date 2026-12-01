@@ -1,6 +1,6 @@
 import { SQL } from "bun";
-import { connectDb, localDatabaseUrl } from "../src/db";
-import { migrateDb } from "../src/db/migrate";
+import { connectDb, localDatabaseUrl } from "@kipivo/db/factory";
+import { migrateDb } from "@kipivo/db/migrate";
 
 const databaseUrl = () => process.env.TEST_DATABASE_URL ?? localDatabaseUrl;
 

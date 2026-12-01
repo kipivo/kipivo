@@ -1,7 +1,7 @@
 import { ORPCError } from "@orpc/server";
 import { and, desc, eq, gt, inArray, isNull, ne } from "drizzle-orm";
-import type { Db } from "../db";
-import { session, user } from "../db/schema";
+import type { Db } from "@kipivo/db/factory";
+import { session, user } from "@kipivo/db/schema";
 import { audit } from "../observability";
 
 export async function limitSessions(db: Db, userId: string, max: number) {

@@ -1,7 +1,7 @@
 import { expect, test } from "bun:test";
 import { createHash } from "node:crypto";
 import { eq } from "drizzle-orm";
-import { promptLinks, workspaceMembers } from "../src/db/schema";
+import { promptLinks, workspaceMembers } from "@kipivo/db/schema";
 import { rotateCredentials } from "../src/integrations/rotate-credentials";
 import { createPromptLinks, purgeExpiredPromptLinks } from "../src/prompt-links";
 import { harness, login, post, rpc } from "./harness";

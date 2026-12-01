@@ -1,7 +1,7 @@
 import { expect, test } from "bun:test";
 import { eq } from "drizzle-orm";
 import { dispatchBotMessage } from "../src/bots/bots";
-import { approvals } from "../src/db/schema";
+import { approvals } from "@kipivo/db/schema";
 import { FixtureRunner, harness, rpc, scenario, waitFor } from "./harness";
 
 const capabilities = { executors: ["mock"], max_concurrency: 2, approval_requests: true } as const;

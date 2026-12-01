@@ -1,8 +1,8 @@
 import type { routineReportPushData } from "@kipivo/protocol";
 import type { z } from "zod";
 import { and, eq, isNull } from "drizzle-orm";
-import type { Tx } from "../db";
-import { artifacts, bots, messages, projects, routines, runs, tasks } from "../db/schema";
+import type { Tx } from "@kipivo/db/factory";
+import { artifacts, bots, messages, projects, routines, runs, tasks } from "@kipivo/db/schema";
 
 type Run = typeof runs.$inferSelect;
 export const quietRoutineMarker = "[KIPIVO_NO_CHANGE]";

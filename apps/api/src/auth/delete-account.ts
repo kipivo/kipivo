@@ -1,8 +1,8 @@
 import type { RpcInput } from "@kipivo/protocol";
 import { ORPCError } from "@orpc/server";
 import { and, eq, or, sql } from "drizzle-orm";
-import type { Db } from "../db";
-import * as schema from "../db/schema";
+import type { Db } from "@kipivo/db/factory";
+import * as schema from "@kipivo/db/schema";
 import { audit } from "../observability";
 import type { StorageAdapter } from "../storage/adapter";
 import { requireOwnershipTransfer } from "../access";

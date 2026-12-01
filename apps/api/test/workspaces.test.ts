@@ -3,7 +3,7 @@ import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { eq } from "drizzle-orm";
-import { workspaceInvitations } from "../src/db/schema";
+import { workspaceInvitations } from "@kipivo/db/schema";
 import { localFsStorage } from "../src/storage/adapter";
 import { harness, login, testOrigin } from "./harness";
 

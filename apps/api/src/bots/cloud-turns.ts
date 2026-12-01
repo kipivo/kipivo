@@ -13,8 +13,8 @@ import { queueChannelReply } from "../channels/outbox";
 import { readCloudContext } from "./cloud-context";
 import { requestCloudDispatch } from "./cloud-dispatch";
 import { requestSubagent } from "./cloud-subagents";
-import type { Tx } from "../db";
-import { bots, cloudTurns, messages, routines, workspaces } from "../db/schema";
+import type { Tx } from "@kipivo/db/factory";
+import { bots, cloudTurns, messages, routines, workspaces } from "@kipivo/db/schema";
 import { promptKnowledge } from "./memory";
 import type { NotifyApproval } from "../push";
 import {

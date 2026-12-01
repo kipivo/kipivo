@@ -3,8 +3,8 @@ import { ORPCError } from "@orpc/server";
 import { and, asc, desc, eq, inArray, isNull, exists, or } from "drizzle-orm";
 import { requireWorkspaceAccess, workspaceIdsWithAccess } from "../access";
 import { ownedBot, type BotServices } from "./bots";
-import type { Db, Tx } from "../db";
-import { bots, memories, messages, skills, skillWorkspaces, workspaces } from "../db/schema";
+import type { Db, Tx } from "@kipivo/db/factory";
+import { bots, memories, messages, skills, skillWorkspaces, workspaces } from "@kipivo/db/schema";
 
 function memoryDto({ createdAt, ...row }: typeof memories.$inferSelect) {
   return { ...row, createdAt: createdAt.toISOString() };

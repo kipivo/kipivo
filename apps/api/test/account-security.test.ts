@@ -7,7 +7,7 @@ import {
   runnerTokens,
   session,
   user,
-} from "../src/db/schema";
+} from "@kipivo/db/schema";
 import { purgeAccountFiles } from "../src/storage/maintenance";
 import { FixtureRunner, harness, post, rpc, waitFor } from "./harness";
 

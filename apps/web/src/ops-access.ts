@@ -4,6 +4,7 @@ import {
   setResponseHeaders,
   setResponseStatus,
 } from "@tanstack/react-start/server";
+import { getServerEnv } from "./env.server";
 
 export const checkOpsAccess = createServerFn({ method: "GET" }).handler(async () => {
   setResponseHeaders(new Headers({ "Cache-Control": "no-store", "X-Robots-Tag": "noindex" }));
@@ -12,7 +13,7 @@ export const checkOpsAccess = createServerFn({ method: "GET" }).handler(async ()
     .map((value) => value.trim())
     .find((value) => /^(?:__Secure-)?better-auth\.session_token=/.test(value));
   if (cookie) {
-    const target = process.env.KIPIVO_WEB_API_TARGET ?? "http://127.0.0.1:3000";
+    const target = getServerEnv().KIPIVO_WEB_API_TARGET;
     try {
       const result = await fetch(new URL("/api/ops/access", target), {
         headers: { cookie },

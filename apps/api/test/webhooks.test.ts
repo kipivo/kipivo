@@ -2,7 +2,7 @@ import { expect, test } from "bun:test";
 import { createHmac } from "node:crypto";
 import { eq } from "drizzle-orm";
 import { expireDueApprovals } from "../src/bots/bot-approvals";
-import { approvals, runs, webhookTriggers } from "../src/db/schema";
+import { approvals, runs, webhookTriggers } from "@kipivo/db/schema";
 import { FixtureRunner, harness, scenario, waitFor } from "./harness";
 
 const payloads = {

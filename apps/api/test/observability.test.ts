@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { approvals } from "../src/db/schema";
+import { approvals } from "@kipivo/db/schema";
 import type { LogRecord } from "../src/observability";
 import { harness, login } from "./harness";
 

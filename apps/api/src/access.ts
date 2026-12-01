@@ -3,8 +3,16 @@ import { ORPCError } from "@orpc/server";
 import { and, asc, desc, eq, inArray, isNull, sql, type SQLWrapper } from "drizzle-orm";
 import type { z } from "zod";
 import { logScope } from "./observability";
-import type { Db, Tx } from "./db";
-import { bots, projects, runners, runs, tasks, workspaceMembers, workspaces } from "./db/schema";
+import type { Db, Tx } from "@kipivo/db/factory";
+import {
+  bots,
+  projects,
+  runners,
+  runs,
+  tasks,
+  workspaceMembers,
+  workspaces,
+} from "@kipivo/db/schema";
 
 export type WorkspaceRole = z.infer<typeof workspaceRole>;
 const roles: readonly WorkspaceRole[] = ["member", "maintainer", "owner"];

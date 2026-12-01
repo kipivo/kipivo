@@ -1,7 +1,7 @@
 import { expect, test } from "bun:test";
 import { eq } from "drizzle-orm";
 import type { BotRuntime, BotTurnInput } from "../src/agent";
-import { memorySuggestions, runReviewComments } from "../src/db/schema";
+import { memorySuggestions, runReviewComments } from "@kipivo/db/schema";
 import { FixtureRunner, harness, login, scenario, waitFor } from "./harness";
 
 type Actor = Awaited<ReturnType<typeof scenario>>;

@@ -2,7 +2,7 @@ import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { and, eq } from "drizzle-orm";
 import { decideApproval, expireDueApprovals, openMergeApproval } from "../src/bots/bot-approvals";
 import { createChannelGateway } from "../src/channels";
-import { user } from "../src/db/schema/auth";
+import { user } from "@kipivo/db/schema/auth";
 import {
   approvals,
   artifacts,
@@ -18,7 +18,7 @@ import {
   tasks,
   workspaceMembers,
   workspaces,
-} from "../src/db/schema";
+} from "@kipivo/db/schema";
 import { recordRunnerMessage } from "../src/runners/runner-messages";
 import { harness, login } from "./harness";
 

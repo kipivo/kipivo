@@ -1,6 +1,6 @@
 import { and, asc, eq, gt, isNull, lte, or, sql } from "drizzle-orm";
-import type { Db, Tx } from "../db";
-import { creditBuckets, creditLedger, creditReservations, workspaces } from "../db/schema";
+import type { Db, Tx } from "@kipivo/db/factory";
+import { creditBuckets, creditLedger, creditReservations, workspaces } from "@kipivo/db/schema";
 
 const validAt = (now: Date) =>
   and(

@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, expect, test } from "bun:test";
 import { eq, like, sql } from "drizzle-orm";
-import { verification } from "../src/db/schema/auth";
+import { verification } from "@kipivo/db/schema/auth";
 import { harness, login, rpc, testOrigin } from "./harness";
 
 let app: Awaited<ReturnType<typeof harness>>;

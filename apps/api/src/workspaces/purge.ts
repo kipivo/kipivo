@@ -1,6 +1,6 @@
 import { and, eq, isNull, inArray, or, sql } from "drizzle-orm";
-import type { Db, Tx } from "../db";
-import * as schema from "../db/schema";
+import type { Db, Tx } from "@kipivo/db/factory";
+import * as schema from "@kipivo/db/schema";
 import { log } from "../observability";
 import type { StorageAdapter } from "../storage/adapter";
 import { detachFileReferences } from "../storage/library";

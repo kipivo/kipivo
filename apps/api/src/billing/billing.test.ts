@@ -10,7 +10,7 @@ import {
   sandboxComputers,
   usageLedger,
   workspaces,
-} from "../db/schema";
+} from "@kipivo/db/schema";
 import {
   availableCredits,
   finishCredits,

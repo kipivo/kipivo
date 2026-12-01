@@ -663,7 +663,7 @@ test("email registration on the Mobile authorization page resumes with consent",
   await page.getByLabel("Email", { exact: true }).fill(email);
   await page.getByLabel("Password", { exact: true }).fill(password);
   await page.getByRole("button", { name: "Sign in", exact: true }).click();
-  await expect(page.getByRole("button", { name: "Approve runner" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Review request" })).toBeVisible();
 });
 
 test("changes console appearance and language without reloading", async ({ page }) => {

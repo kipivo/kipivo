@@ -1,6 +1,6 @@
 import { and, eq, gt, inArray, isNull } from "drizzle-orm";
-import type { Tx } from "../db";
-import { bots, cloudTurns, messages, projects, runs, tasks } from "../db/schema";
+import type { Tx } from "@kipivo/db/factory";
+import { bots, cloudTurns, messages, projects, runs, tasks } from "@kipivo/db/schema";
 
 export async function currentSubagentTurn(
   tx: Tx,

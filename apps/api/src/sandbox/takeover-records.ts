@@ -4,7 +4,7 @@ import { ORPCError } from "@orpc/server";
 import { requireWorkspaceAccess } from "../access";
 import { and, eq, isNull, or, sql } from "drizzle-orm";
 import { addBotMessage } from "../bots/bots";
-import type { Tx } from "../db";
+import type { Tx } from "@kipivo/db/factory";
 import {
   approvals,
   bots,
@@ -14,7 +14,7 @@ import {
   sandboxComputers,
   tasks,
   workspaces,
-} from "../db/schema";
+} from "@kipivo/db/schema";
 import type { PushApproval } from "../push";
 
 export type TakeoverReason = z.infer<typeof takeoverReason>;

@@ -1,8 +1,8 @@
 import { and, eq, isNotNull } from "drizzle-orm";
-import { bindings, runners, runs, tasks } from "../db/schema";
+import { bindings, runners, runs, tasks } from "@kipivo/db/schema";
 import { log } from "../observability";
 import type { AssessApproval } from "../bots/auto-approver";
-import type { Db } from "../db";
+import type { Db } from "@kipivo/db/factory";
 import { eligibleRunners } from "./dispatch";
 import type { NotifyApproval, NotifyRun } from "../push";
 import type { Realtime, RunnerSignal } from "../realtime";

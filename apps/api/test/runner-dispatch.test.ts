@@ -2,7 +2,7 @@ import { expect, test } from "bun:test";
 import { RedisClient } from "bun";
 import fixtures from "@kipivo/protocol/fixtures/ws-messages.json";
 import { eq } from "drizzle-orm";
-import { runs } from "../src/db/schema";
+import { runs } from "@kipivo/db/schema";
 import {
   maintenanceLeaseKey,
   runnerLeaseDeadlinesKey,

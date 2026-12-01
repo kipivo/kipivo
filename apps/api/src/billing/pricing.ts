@@ -1,6 +1,6 @@
 import { and, desc, eq, lte } from "drizzle-orm";
-import type { Db, Tx } from "../db";
-import { modelPricing } from "../db/schema";
+import type { Db, Tx } from "@kipivo/db/factory";
+import { modelPricing } from "@kipivo/db/schema";
 
 export type TokenUsage = {
   failed?: boolean;

@@ -15,6 +15,8 @@ test("approves a CLI device code through a native browser form", async ({ page, 
 
   await page.goto("/device");
   await page.getByLabel("Code from your terminal").fill(userCode);
+  await page.getByRole("button", { name: "Review request" }).click();
+  await expect(page.getByText("Browser device fixture", { exact: false })).toBeVisible();
   const submitted = page.waitForResponse(
     (response) =>
       new URL(response.url()).pathname === "/device" && response.request().method() === "POST",

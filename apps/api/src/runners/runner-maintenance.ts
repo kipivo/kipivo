@@ -1,7 +1,7 @@
 import { and, asc, eq, inArray, isNotNull, isNull, lte, sql, type SQL } from "drizzle-orm";
 import { openMergeApproval } from "../bots/bot-approvals";
-import type { Db, Tx } from "../db";
-import { projects, runners, runs, tasks } from "../db/schema";
+import type { Db, Tx } from "@kipivo/db/factory";
+import { projects, runners, runs, tasks } from "@kipivo/db/schema";
 import type { NotifyRun } from "../push";
 import { routineReportNotice, type RoutineReportNotice } from "../routines/routine-report";
 import type { RunnerLeases } from "./runner-leases";

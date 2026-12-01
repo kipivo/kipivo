@@ -8,7 +8,7 @@ import {
   providerCredentials,
   webhookTriggers,
   workspaces,
-} from "../src/db/schema";
+} from "@kipivo/db/schema";
 import { harness, login, post, testOrigin } from "./harness";
 
 const fixtureSecret = "old-master-fixture";

@@ -2,7 +2,7 @@ import { expect, test } from "bun:test";
 import { routineReportPushData } from "@kipivo/protocol";
 import { RedisClient } from "bun";
 import { eq, sql } from "drizzle-orm";
-import { messages, routines, runs, tasks } from "../src/db/schema";
+import { messages, routines, runs, tasks } from "@kipivo/db/schema";
 import { nextRoutineOccurrence, planRoutine } from "../src/routines/routine-schedule";
 import {
   dispatchDueRoutines,

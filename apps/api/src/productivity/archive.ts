@@ -1,6 +1,6 @@
 import { and, asc, eq, gt, gte, inArray, isNotNull, isNull, or } from "drizzle-orm";
 import { exportBotTemplate, redactExportText } from "@kipivo/protocol";
-import type { Db } from "../db";
+import type { Db } from "@kipivo/db/factory";
 import {
   bots,
   memories,
@@ -9,7 +9,7 @@ import {
   skillWorkspaces,
   usageLedger,
   workspaces,
-} from "../db/schema";
+} from "@kipivo/db/schema";
 import { backupDisclosure } from "@kipivo/i18n/messages";
 
 const pageSize = 100;

@@ -1,7 +1,7 @@
 import { expect, test } from "bun:test";
 import type { RpcInput } from "@kipivo/protocol";
 import { eq } from "drizzle-orm";
-import { mcpServers } from "../src/db/schema";
+import { mcpServers } from "@kipivo/db/schema";
 import type { BotRuntime } from "../src/agent";
 import { harness, login, waitFor } from "./harness";
 

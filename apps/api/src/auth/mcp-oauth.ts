@@ -8,7 +8,7 @@ import { id } from "@kipivo/protocol";
 import { APIError, createAuthEndpoint, sessionMiddleware } from "better-auth/api";
 import { z } from "zod";
 import { personalWorkspace } from "../access";
-import type { Db } from "../db";
+import type { Db } from "@kipivo/db/factory";
 
 export const mcpScopes = ["read:runs", "write:dispatch"] as const;
 const scopeSchema = z.array(z.enum(mcpScopes)).nonempty().max(2);

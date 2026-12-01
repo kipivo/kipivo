@@ -2,8 +2,8 @@ import { quietHours, type RpcInput } from "@kipivo/protocol";
 import { ORPCError } from "@orpc/server";
 import { and, count, desc, eq, isNull, lt, sql } from "drizzle-orm";
 import { requireWorkspaceAccess } from "../access";
-import type { Db } from "../db";
-import { notifications, userPreferences, workspaces } from "../db/schema";
+import type { Db } from "@kipivo/db/factory";
+import { notifications, userPreferences, workspaces } from "@kipivo/db/schema";
 import type { z } from "zod";
 
 type QuietHours = z.infer<typeof quietHours>;

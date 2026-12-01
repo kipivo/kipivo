@@ -8,8 +8,8 @@ import { z } from "zod";
 import { requireWorkspaceAccess, workspaceIdsWithAccess } from "../access";
 import type { Auth } from "../auth/auth";
 import { limitResponse, type RateLimiter } from "../control-plane/rate-limit";
-import type { Db } from "../db";
-import { workspaceExportGrants, workspaces } from "../db/schema";
+import type { Db } from "@kipivo/db/factory";
+import { workspaceExportGrants, workspaces } from "@kipivo/db/schema";
 import { authenticateUser } from "../rpc/implementers";
 import { workspaceArchive } from "./archive";
 import {

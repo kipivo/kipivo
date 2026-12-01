@@ -1,7 +1,7 @@
 import { supportsRunFlow, type ServerMessage } from "@kipivo/protocol";
 import { and, asc, eq, inArray, isNotNull, isNull, notExists, or, sql } from "drizzle-orm";
 import { openMergeApproval } from "../bots/bot-approvals";
-import type { Db } from "../db";
+import type { Db } from "@kipivo/db/factory";
 import {
   approvals,
   bindings,
@@ -11,7 +11,7 @@ import {
   runs,
   sandboxComputers,
   tasks,
-} from "../db/schema";
+} from "@kipivo/db/schema";
 import { lockRunner, tokenActive } from "./runner-messages";
 import { transitionRun } from "../runs";
 

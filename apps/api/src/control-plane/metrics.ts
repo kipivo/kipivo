@@ -2,8 +2,8 @@ import { createHash, timingSafeEqual } from "node:crypto";
 import { count, eq } from "drizzle-orm";
 import type { Hono } from "hono";
 import { routePath } from "hono/route";
-import type { Db } from "../db";
-import { runners, runs, webhookDeliveries, webhookTriggers } from "../db/schema";
+import type { Db } from "@kipivo/db/factory";
+import { runners, runs, webhookDeliveries, webhookTriggers } from "@kipivo/db/schema";
 import type { RunnerGateway } from "../runners/runner-gateway";
 
 const digest = (value: string) => createHash("sha256").update(value).digest();

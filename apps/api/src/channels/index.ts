@@ -6,8 +6,8 @@ import { translate } from "@kipivo/i18n/copy";
 import { and, eq } from "drizzle-orm";
 import { decideApproval } from "../bots/bot-approvals";
 import { dispatchBotMessage, type BotServices } from "../bots/bots";
-import type { Db, Tx } from "../db";
-import { approvals } from "../db/schema";
+import type { Db, Tx } from "@kipivo/db/factory";
+import { approvals } from "@kipivo/db/schema";
 import {
   channelBinding,
   claimUpdate,

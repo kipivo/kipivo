@@ -1,3 +1,4 @@
+import { readRunEvents } from "./run-events";
 import type { RpcOutput } from "@kipivo/protocol";
 import { queryOptions, type QueryClient, type QueryKey } from "@tanstack/react-query";
 import type { ClientOptions, KipivoRpc } from "./transport";
@@ -157,31 +158,14 @@ export function queries(rpc: KipivoRpc, queryClient: QueryClient) {
       const queryKey = keys.events(workspaceId, runId);
       return queryOptions({
         queryKey,
-        queryFn: ({ signal }) =>
-          listRunEvents(rpc, runId, queryClient.getQueryData(queryKey), signal),
+        queryFn: async ({ signal }) => {
+          const cached = queryClient.getQueryData<RpcOutput["listEvents"]>(queryKey) ?? [];
+          const events = await readRunEvents(rpc, runId, { afterSeq: cached.at(-1)?.seq, signal });
+          return [...cached, ...events];
+        },
       });
     },
   };
-}
-
-async function listRunEvents(
-  rpc: KipivoRpc,
-  runId: string,
-  cached: RpcOutput["listEvents"] = [],
-  signal: AbortSignal,
-) {
-  let afterSeq = cached.at(-1)?.seq ?? 0;
-  const events = [...cached];
-  // The server bounds pages at 500 and only exposes acknowledged, consecutive events.
-  while (true) {
-    const page = await rpc.listEvents({ runId, afterSeq }, { signal });
-    for (const event of page) {
-      if (event.seq <= afterSeq) continue;
-      events.push(event);
-      afterSeq = event.seq;
-    }
-    if (page.length < 500) return events;
-  }
 }
 
 export interface RealtimeOptions {

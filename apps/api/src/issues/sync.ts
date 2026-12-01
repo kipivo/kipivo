@@ -1,7 +1,7 @@
 import { parseChecks, type RunStatus } from "@kipivo/protocol";
 import { and, asc, eq, lt } from "drizzle-orm";
-import type { Db, Tx } from "../db";
-import { artifacts, issueLinks, issueOutbox, runs, webhookTriggers } from "../db/schema";
+import type { Db, Tx } from "@kipivo/db/factory";
+import { artifacts, issueLinks, issueOutbox, runs, webhookTriggers } from "@kipivo/db/schema";
 import { credentialsVault } from "../integrations/credentials";
 import type { IntegrationTransport } from "../integrations/network";
 import { log } from "../observability";

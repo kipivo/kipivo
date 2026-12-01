@@ -1,7 +1,7 @@
 import { ORPCError } from "@orpc/server";
 import { and, count, eq, inArray, isNull, sql } from "drizzle-orm";
 import { z } from "zod";
-import type { Db, Tx } from "../db";
+import type { Db, Tx } from "@kipivo/db/factory";
 import {
   billingConfiguration,
   billingPlans,
@@ -11,7 +11,7 @@ import {
   subscriptions,
   tasks,
   usageLedger,
-} from "../db/schema";
+} from "@kipivo/db/schema";
 import { lockBillingWorkspace } from "./credits";
 
 const natural = z.number().int().min(0).max(2_147_483_647);

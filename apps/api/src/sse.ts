@@ -1,7 +1,7 @@
 import { id } from "@kipivo/protocol";
 import { ORPCError } from "@orpc/server";
 import { ownedRun, requireWorkspaceAccess } from "./access";
-import type { Db } from "./db";
+import type { Db } from "@kipivo/db/factory";
 import type { Realtime, Topic } from "./realtime";
 
 export async function authorizedTopics(db: Db, userId: string, url: URL) {

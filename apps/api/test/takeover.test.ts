@@ -2,7 +2,7 @@ import { expect, test } from "bun:test";
 import { approvalPushData } from "@kipivo/protocol";
 import { eq } from "drizzle-orm";
 import { createControlPlane } from "../src/app";
-import { messages, runners, runs, sandboxComputers } from "../src/db/schema";
+import { messages, runners, runs, sandboxComputers } from "@kipivo/db/schema";
 import { createTakeoverPush } from "../src/push";
 import { closeRunTakeovers, createTakeoverService } from "../src/sandbox/takeover";
 import { harness, post, scenario, testOrigin, waitFor } from "./harness";

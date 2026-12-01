@@ -7,8 +7,8 @@
     "build": "bun build src/index.ts --target=bun --packages=external --outdir=dist",
     "typecheck": "tsc --noEmit",
     "test": "bun test --preload ./test/database-hooks.ts",
-    "db:generate": "drizzle-kit generate",
-    "db:migrate": "bun src/db/migrate.ts"
+    "db:generate": "bun --filter @kipivo/db db:generate",
+    "db:migrate": "bun --filter @kipivo/db db:migrate"
   },
   "dependencies": {
     "@better-auth/expo": "catalog:",
@@ -16,6 +16,8 @@
     "@better-auth/passkey": "1.7.28",
     "@earendil-works/pi-agent-core": "1.7.0",
     "@earendil-works/pi-ai": "1.7.0",
+    "@kipivo/db": "workspace:*",
+    "@kipivo/env": "workspace:*",
     "@kipivo/i18n": "workspace:*",
     "@kipivo/protocol": "workspace:*",
     "@modelcontextprotocol/sdk": "1.32.2",
@@ -34,7 +36,6 @@
     "@orpc/client": "catalog:",
     "@orpc/contract": "catalog:",
     "@types/bun": "catalog:",
-    "drizzle-kit": "catalog:",
     "typescript": "catalog:"
   }
 }

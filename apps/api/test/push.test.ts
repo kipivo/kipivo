@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 import { id } from "@kipivo/protocol";
-import { pushTokens } from "../src/db/schema";
+import { pushTokens } from "@kipivo/db/schema";
 import { runTransaction, transitionRun } from "../src/runs";
 import { FixtureRunner, harness, login, rpc, scenario, waitFor } from "./harness";
 

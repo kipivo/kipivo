@@ -4,7 +4,7 @@ import { and, desc, eq } from "drizzle-orm";
 import { z } from "zod";
 import { requireWorkspaceAccess } from "../access";
 import type { ReadOnlyAnalysis } from "../agent/read-only";
-import type { Db, Tx } from "../db";
+import type { Db, Tx } from "@kipivo/db/factory";
 import {
   memories,
   memorySuggestions,
@@ -13,7 +13,7 @@ import {
   skills,
   tasks,
   workspaces,
-} from "../db/schema";
+} from "@kipivo/db/schema";
 import type { Realtime } from "../realtime";
 import type { BotServices } from "./records";
 

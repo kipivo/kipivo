@@ -1,6 +1,6 @@
 import { eq, isNotNull, sql } from "drizzle-orm";
-import type { Db } from "../db";
-import { mcpServers, promptLinks, providerCredentials, webhookTriggers } from "../db/schema";
+import type { Db } from "@kipivo/db/factory";
+import { mcpServers, promptLinks, providerCredentials, webhookTriggers } from "@kipivo/db/schema";
 import { promptLinkContext, promptLinkVaultPurpose } from "../prompt-links";
 import { credentialsVault } from "./credentials";
 

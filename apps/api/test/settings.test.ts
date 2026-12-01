@@ -2,7 +2,7 @@ import { expect, test } from "bun:test";
 import { eq } from "drizzle-orm";
 import type { BotRuntime } from "../src/agent";
 import { spendingMeter, toolLoopGuard } from "../src/agent/limits";
-import { providerCredentials, usageLedger, workspaces } from "../src/db/schema";
+import { providerCredentials, usageLedger, workspaces } from "@kipivo/db/schema";
 import { harness, login, waitFor } from "./harness";
 
 const model = {

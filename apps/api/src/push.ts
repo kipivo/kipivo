@@ -17,7 +17,7 @@ import {
 } from "@kipivo/protocol";
 import { and, eq } from "drizzle-orm";
 import { z } from "zod";
-import type { Db } from "./db";
+import type { Db } from "@kipivo/db/factory";
 import {
   approvals,
   notifications,
@@ -26,7 +26,7 @@ import {
   runs,
   tasks,
   workspaces,
-} from "./db/schema";
+} from "@kipivo/db/schema";
 import type { RoutineReportNotice } from "./routines/routine-report";
 
 const endpoint = "https://exp.host/--/api/v2/push/send";

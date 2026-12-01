@@ -3,8 +3,8 @@ import { ORPCError } from "@orpc/server";
 import { eq, sql } from "drizzle-orm";
 import { z } from "zod";
 import { requireWorkspaceAccess } from "../access";
-import type { Db, Tx } from "../db";
-import { billingEvents, billingPlans, stripeRefunds, subscriptions } from "../db/schema";
+import type { Db, Tx } from "@kipivo/db/factory";
+import { billingEvents, billingPlans, stripeRefunds, subscriptions } from "@kipivo/db/schema";
 import { availableCredits, grantCredits, lockBillingWorkspace, refundTopUp } from "./credits";
 import { monthStart, planCatalog, quotaUsage, workspacePlan } from "./entitlements";
 

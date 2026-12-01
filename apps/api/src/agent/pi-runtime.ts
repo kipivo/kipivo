@@ -34,9 +34,13 @@ const zeroCost = { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 };
 type ProviderModel = Model<"openai-completions"> | Model<"anthropic-messages">;
 type ErrorCode = BotRuntimeError["code"];
 
-export function createDefaultBotRuntime(
-  env: Readonly<Record<string, string | undefined>> = process.env,
-): BotRuntime | undefined {
+export function createDefaultBotRuntime(env: {
+  KIPIVO_BOT_API_KEY?: string;
+  KIPIVO_BOT_MODEL?: string;
+  KIPIVO_BOT_BASE_URL?: string;
+  KIPIVO_BOT_INPUT_CENTS_PER_MILLION?: string;
+  KIPIVO_BOT_OUTPUT_CENTS_PER_MILLION?: string;
+}): BotRuntime | undefined {
   const apiKey = env.KIPIVO_BOT_API_KEY?.trim();
   const modelId = env.KIPIVO_BOT_MODEL?.trim();
   const endpoint = env.KIPIVO_BOT_BASE_URL?.trim();

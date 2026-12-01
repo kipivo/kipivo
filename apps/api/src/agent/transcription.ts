@@ -6,7 +6,7 @@ import { requireWorkspaceAccess } from "../access";
 import type { Auth } from "../auth/auth";
 import type { RateLimiter } from "../control-plane/rate-limit";
 import { limitResponse } from "../control-plane/rate-limit";
-import type { Db } from "../db";
+import type { Db } from "@kipivo/db/factory";
 import { integrationFetch, integrationUrl } from "../integrations/network";
 import { authenticateUser } from "../rpc";
 import type { accountSettings } from "../settings/account";

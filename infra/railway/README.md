@@ -26,6 +26,8 @@ Schedule a short maintenance window for the API. Pause the old `api` before runn
 
 ### `api`
 
+The API checks its configuration before opening database and Redis connections. The pre-deploy migration reads only `DATABASE_URL` and `NODE_ENV`. Validation errors identify invalid variable names.
+
 - `NODE_ENV=production`
 - `HOST=::` (binds the API to Railway’s IPv6 private network)
 - `PORT=3000`
@@ -46,6 +48,8 @@ Schedule a short maintenance window for the API. Pause the old `api` before runn
 - Optional: `EXPO_ACCESS_TOKEN`, `KIPIVO_BOT_API_KEY`, `KIPIVO_BOT_BASE_URL`, `KIPIVO_BOT_MODEL`, `KIPIVO_BOT_INPUT_CENTS_PER_MILLION`, `KIPIVO_BOT_OUTPUT_CENTS_PER_MILLION`
 
 ### `web`
+
+These values are read at server runtime, so updating the private API target does not require a browser asset rebuild.
 
 - `KIPIVO_PUBLIC_URL=${{api.BETTER_AUTH_URL}}` sets the canonical URLs and sitemap origin.
 - `KIPIVO_WEB_API_TARGET=http://${{api.RAILWAY_PRIVATE_DOMAIN}}:3000` enables SSR session checks through the private network.

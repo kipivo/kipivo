@@ -14,6 +14,38 @@
   ],
   "overrides": [
     {
+      "files": ["apps/{api,web}/src/**/*.{ts,tsx,js,jsx}", "packages/{db,env}/src/**/*.ts"],
+      "excludeFiles": [
+        "**/*.test.*",
+        "**/env.ts",
+        "**/env.server.ts",
+        "packages/db/src/migrate.ts"
+      ],
+      "plugins": ["node", "eslint"],
+      "rules": {
+        "node/no-process-env": "error",
+        "eslint/no-restricted-properties": ["error", { "object": "Bun", "property": "env" }]
+      }
+    },
+    {
+      "files": [
+        "apps/{web,desktop}/**/*.{ts,tsx,js,jsx}",
+        "packages/i18n/src/**/*.{ts,tsx,js,jsx}"
+      ],
+      "rules": {
+        "no-restricted-imports": ["error", { "patterns": ["@kipivo/db", "@kipivo/db/**"] }]
+      }
+    },
+    {
+      "files": ["packages/db/**/*.{ts,js}"],
+      "rules": {
+        "no-restricted-imports": [
+          "error",
+          { "patterns": ["@kipivo/api", "@kipivo/api/**", "**/apps/**"] }
+        ]
+      }
+    },
+    {
       "files": [
         "apps/{web,desktop}/src/**/*.{ts,tsx,js,jsx}",
         "packages/{blocks,ui}/src/**/*.{ts,tsx,js,jsx}"
@@ -59,6 +91,8 @@
               "bun",
               "react-dom",
               "react-dom/**",
+              "@kipivo/db",
+              "@kipivo/db/**",
               "@kipivo/ui",
               "@kipivo/ui/**",
               "@kipivo/blocks",
@@ -122,6 +156,8 @@
               "bun",
               "react-dom",
               "react-dom/**",
+              "@kipivo/db",
+              "@kipivo/db/**",
               "@kipivo/ui",
               "@kipivo/ui/**",
               "@kipivo/blocks",
@@ -185,6 +221,8 @@
               {
                 "group": [
                   "@tauri-apps/**",
+                  "@kipivo/db",
+                  "@kipivo/db/**",
                   "expo",
                   "expo-*",
                   "expo/**",
@@ -214,7 +252,8 @@
               {
                 "group": ["@kipivo/i18n/vite", "@kipivo/i18n/server"],
                 "message": "Mobile 使用预编译的 i18n 文案和平台无关入口。"
-              }
+              },
+              { "group": ["@kipivo/db", "@kipivo/db/**"], "message": "DB 仅供服务端使用。" }
             ]
           }
         ]
@@ -241,7 +280,8 @@
                   "@kipivo/client/**"
                 ],
                 "message": "公开首页、登录页和文档页不引用控制台代码。"
-              }
+              },
+              { "group": ["@kipivo/db", "@kipivo/db/**"], "message": "DB 仅供服务端使用。" }
             ]
           }
         ]
@@ -263,7 +303,9 @@
                   "@kipivo/protocol",
                   "@kipivo/protocol/**",
                   "@kipivo/api",
-                  "@kipivo/api/**"
+                  "@kipivo/api/**",
+                  "@kipivo/db",
+                  "@kipivo/db/**"
                 ],
                 "message": "独立静态文档站不引用控制台、客户端、协议或后端包。"
               },

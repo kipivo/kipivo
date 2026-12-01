@@ -23,7 +23,7 @@ import {
   memories,
   messages,
   runs,
-} from "../src/db/schema";
+} from "@kipivo/db/schema";
 import { harness, login, waitFor } from "./harness";
 
 const signingSecret = "slack-fixture";

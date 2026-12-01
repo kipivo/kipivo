@@ -3,7 +3,7 @@ import { createHmac } from "node:crypto";
 import { eq } from "drizzle-orm";
 import { autoApprover } from "../src/bots/auto-approver";
 import { legacyDiffPaths } from "../src/bots/path-rules";
-import { twoFactor, workspaceMembers } from "../src/db/schema";
+import { twoFactor, workspaceMembers } from "@kipivo/db/schema";
 import { FixtureRunner, harness, login, post, rpc, testOrigin, waitFor } from "./harness";
 
 const email = "security@example.test";

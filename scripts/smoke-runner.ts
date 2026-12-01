@@ -5,8 +5,8 @@ import { join } from "node:path";
 import { SQL } from "bun";
 import { contract, streamRunEvent } from "../packages/protocol/src";
 import { createControlPlane } from "../apps/api/src/app";
-import { connectDb, localDatabaseUrl } from "../apps/api/src/db";
-import { migrateDb } from "../apps/api/src/db/migrate";
+import { connectDb, localDatabaseUrl } from "@kipivo/db/factory";
+import { migrateDb } from "@kipivo/db/migrate";
 import { defaultRedisUrl } from "../apps/api/src/realtime";
 
 type Schema<T> = { parse(input: unknown): T };
@@ -129,57 +129,86 @@ try {
     };
   }
 
-  const device = Bun.spawn(
-    [binary, "login", "--api-url", origin, "--name", "Smoke runner", "--no-open"],
-    {
+  async function authorizeDevice(args: string[], action: "approve-runner" | "approve-user") {
+    const user = action === "approve-user";
+    const device = Bun.spawn([binary, ...args, "--api-url", origin, "--no-open"], {
+      cwd: repo,
+      env,
+      stdout: user ? "inherit" : "pipe",
+      stderr: user ? "pipe" : "inherit",
+    });
+    login = device;
+    const instructionsStream = user ? device.stderr : device.stdout;
+    assert.ok(instructionsStream);
+    const deviceReader = instructionsStream.getReader();
+    let instructions = "";
+    try {
+      await until(
+        async () => {
+          const { value, done } = await Promise.race([
+            deviceReader.read(),
+            Bun.sleep(5_000).then(() => {
+              throw new Error("CLI did not print verification instructions");
+            }),
+          ]);
+          assert.ok(!done, "CLI exited before printing verification instructions");
+          instructions += new TextDecoder().decode(value);
+          return instructions;
+        },
+        (output) => /^Open \S+ and enter code \S+\r?\n/m.test(output),
+        "device code",
+      );
+    } finally {
+      deviceReader.releaseLock();
+    }
+    const [, verificationUrl, userCode] =
+      /^Open (\S+) and enter code (\S+)/m.exec(instructions) ?? [];
+    assert.ok(verificationUrl && userCode, instructions);
+    const page = await fetch(verificationUrl, { headers: { cookie } });
+    assert.ok(page.ok);
+    const csrf = /name="csrf" value="([^"]+)"/.exec(await page.text())?.[1];
+    const formCookie = page.headers.getSetCookie()[0]?.split(";")[0];
+    assert.ok(csrf && formCookie);
+
+    const submit = (action: string) =>
+      fetch(verificationUrl, {
+        method: "POST",
+        headers: { cookie: `${cookie}; ${formCookie}`, origin },
+        body: new URLSearchParams({ csrf, action, user_code: userCode }),
+      });
+    const review = await submit("review");
+    assert.ok(review.ok);
+    assert.ok((await review.text()).includes(`value="${action}"`));
+    const approved = await submit(action);
+    assert.equal(approved.status, 200);
+    await until(
+      async () => device.exitCode,
+      (code) => code !== null,
+      "device login",
+    );
+    assert.equal(device.exitCode, 0);
+  }
+
+  async function cli(...args: string[]) {
+    const child = Bun.spawn([binary, "--json", ...args], {
       cwd: repo,
       env,
       stdout: "pipe",
       stderr: "inherit",
-    },
-  );
-  login = device;
-  const deviceReader = device.stdout.getReader();
-  let instructions = "";
-  try {
-    await until(
-      async () => {
-        const { value, done } = await Promise.race([
-          deviceReader.read(),
-          Bun.sleep(5_000).then(() => {
-            throw new Error("CLI did not print verification instructions");
-          }),
-        ]);
-        assert.ok(!done, "CLI exited before printing verification instructions");
-        instructions += new TextDecoder().decode(value);
-        return instructions;
-      },
-      (output) => output.includes("\n"),
-      "device code",
-    );
-  } finally {
-    deviceReader.releaseLock();
+      signal: AbortSignal.timeout(30_000),
+    });
+    const [output, result] = await Promise.all([new Response(child.stdout).text(), child.exited]);
+    assert.equal(result, 0, `kipivo ${args[0]} failed: ${output}`);
+    return output
+      .trim()
+      .split("\n")
+      .map((line) => JSON.parse(line));
   }
-  const [, verificationUrl, userCode] =
-    /^Open (\S+) and enter code (\S+)/m.exec(instructions) ?? [];
-  assert.ok(verificationUrl && userCode, instructions);
-  const page = await fetch(verificationUrl, { headers: { cookie } });
-  assert.ok(page.ok);
-  const csrf = /name="csrf" value="([^"]+)"/.exec(await page.text())?.[1];
-  const formCookie = page.headers.getSetCookie()[0]?.split(";")[0];
-  assert.ok(csrf && formCookie);
-  const approved = await fetch(verificationUrl, {
-    method: "POST",
-    headers: { cookie: `${cookie}; ${formCookie}`, origin },
-    body: new URLSearchParams({ csrf, action: "approve", user_code: userCode }),
-  });
-  assert.equal(approved.status, 200);
-  await until(
-    async () => device.exitCode,
-    (code) => code !== null,
-    "device login",
-  );
-  assert.equal(device.exitCode, 0);
+
+  await authorizeDevice(["login", "--name", "Smoke runner"], "approve-runner");
+  await authorizeDevice(["auth", "login"], "approve-user");
+  assert.equal(statSync(join(kipivoHome, "user-session.json")).mode & 0o777, 0o600);
+  assert.equal((await cli("auth", "status"))[0]?.authenticated, true);
   assert.equal(statSync(join(kipivoHome, "credentials")).mode & 0o777, 0o600);
 
   const [workspace] = await rpc("workspaces.list", contract.workspaces.list)({});
@@ -214,10 +243,6 @@ try {
   assert.ok(projectId);
   const prompt = "Write the initial result";
   const feedback = "Add a follow-up file";
-  const task = await rpc(
-    "tasks.create",
-    contract.tasks.create,
-  )({ projectId, title: "Review smoke", prompt });
   const read = (runId: string) => rpc("runs.get", contract.runs.get)({ runId });
   const worktree = (runId: string) => join(kipivoHome, "worktrees", projectId, runId);
   const localRun = (runId: string) => join(kipivoHome, "runs", runId);
@@ -262,10 +287,13 @@ try {
     return { run, diff: diff.content };
   }
 
-  const first = await rpc(
-    "runs.create",
-    contract.runs.create,
-  )({ taskId: task.id, executor: "mock" });
+  const watched = await cli("run", prompt, "--project", projectId, "--executor", "mock", "--watch");
+  const lastUpdate = watched.find(
+    (item) => item.type === "run" && item.run.status === "awaiting_review",
+  );
+  assert.ok(lastUpdate?.run.id, "CLI reached human review");
+  assert.ok(watched.some((item) => item.type === "event" && item.event.kind === "check.completed"));
+  const first = await read(lastUpdate.run.id);
   await review(first.id);
   assert.ok(existsSync(worktree(first.id)));
   const child = await rpc("runs.reject", contract.runs.reject)({ runId: first.id, feedback });
@@ -281,10 +309,8 @@ try {
   assert.ok(second.run.headSha);
   await stop(daemon);
   await until(runners, (items) => items.every((runner) => !runner.online), "runner offline");
-  await rpc(
-    "runs.approve",
-    contract.runs.approve,
-  )({ runId: child.id, headSha: second.run.headSha });
+  const [approved] = await cli("runs", "approve", child.id, "--head-sha", second.run.headSha);
+  assert.equal(approved.status, "merging");
   daemon = startDaemon();
   await waitForOnline();
   const merged = await until(
@@ -309,7 +335,7 @@ try {
   );
   assert.equal((await read(first.id)).status, "rejected");
   console.log(
-    "Runner smoke passed (Device Flow, link, events, checks, revision, squash and cleanup)",
+    "Runner and CLI smoke passed (device authorization, dispatch, watch, review, squash and cleanup)",
   );
 } finally {
   try {

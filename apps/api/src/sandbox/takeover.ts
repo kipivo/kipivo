@@ -9,7 +9,7 @@ import {
 } from "@kipivo/protocol";
 import { ORPCError } from "@orpc/server";
 import { z } from "zod";
-import type { Db } from "../db";
+import type { Db } from "@kipivo/db/factory";
 import type { PushApproval } from "../push";
 import { authenticateRunner } from "../runners/runner-tokens";
 import { callTakeoverBroker, type TakeoverBrowser } from "./takeover-broker";

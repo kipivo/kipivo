@@ -53,11 +53,12 @@
     "typecheck": "turbo run typecheck",
     "test": "turbo run test",
     "check": "bun run format:check && bun run lint && bun run typecheck && bun run test && bun test infra/sandbox/browser-control.test.mjs && cargo fmt --all -- --check && cargo clippy --workspace --all-targets -- -D warnings && cargo test --workspace",
-    "db:migrate": "bun --filter @kipivo/api db:migrate",
+    "db:migrate": "bun --filter @kipivo/db db:migrate",
     "test:e2e": "bun tests/e2e/run.ts"
   },
   "devDependencies": {
     "@commitlint/lint": "21.3.0",
+    "@kipivo/db": "workspace:*",
     "@playwright/test": "1.65.1",
     "lefthook": "catalog:",
     "oxfmt": "catalog:",

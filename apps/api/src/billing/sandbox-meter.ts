@@ -1,7 +1,12 @@
 import { ORPCError } from "@orpc/server";
 import { eq } from "drizzle-orm";
-import type { Db, Tx } from "../db";
-import { sandboxBillingLeases, usageLedger, workspaces, type sandboxComputers } from "../db/schema";
+import type { Db, Tx } from "@kipivo/db/factory";
+import {
+  sandboxBillingLeases,
+  usageLedger,
+  workspaces,
+  type sandboxComputers,
+} from "@kipivo/db/schema";
 import {
   finishCredits,
   InsufficientCredits,

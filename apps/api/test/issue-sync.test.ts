@@ -3,7 +3,7 @@ import { createHmac } from "node:crypto";
 import { request as httpRequest, type IncomingMessage, type RequestOptions } from "node:http";
 import type { request as httpsRequest } from "node:https";
 import { and, eq } from "drizzle-orm";
-import { issueLinks, issueOutbox, workspaceMembers } from "../src/db/schema";
+import { issueLinks, issueOutbox, workspaceMembers } from "@kipivo/db/schema";
 import { writeIssue } from "../src/issues/issue-api";
 import { FixtureRunner, harness, login, scenario, waitFor } from "./harness";
 

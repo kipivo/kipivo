@@ -2,7 +2,7 @@ import { afterAll, beforeAll, expect, test } from "bun:test";
 import { canTransition, maxArtifactBytes, runStatus, runEvent } from "@kipivo/protocol";
 import fixtures from "@kipivo/protocol/fixtures/ws-messages.json";
 import { eq, sql } from "drizzle-orm";
-import { runnerTokens } from "../src/db/schema";
+import { runnerTokens } from "@kipivo/db/schema";
 import { truncateArtifact } from "../src/runners/runner-messages";
 import { transitionRun } from "../src/runs";
 import { FixtureRunner, harness, login, post, rpc, scenario, testOrigin } from "./harness";

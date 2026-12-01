@@ -4,7 +4,7 @@ import { executorName, id, label, prompt } from "@kipivo/protocol";
 import { z } from "zod";
 import { requireWorkspaceAccess } from "../access";
 import type { BotServices } from "../bots/bots";
-import { artifacts, projects, runs, tasks } from "../db/schema";
+import { artifacts, projects, runs, tasks } from "@kipivo/db/schema";
 import { insertRun } from "../runs";
 
 export const toolScope = new Map([

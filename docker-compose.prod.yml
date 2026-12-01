@@ -1,11 +1,14 @@
+x-database-environment: &database-environment
+  NODE_ENV: production
+  DATABASE_URL: postgresql://kipivo:${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD}@postgres:5432/kipivo
+
 x-api: &api
   image: kipivo-api:local
   build:
     context: .
     dockerfile: apps/api/Dockerfile
   environment: &api-environment
-    NODE_ENV: production
-    DATABASE_URL: postgresql://kipivo:${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD}@postgres:5432/kipivo
+    <<: *database-environment
     REDIS_URL: redis://redis:6379
     BETTER_AUTH_URL: https://${KIPIVO_DOMAIN:?Set KIPIVO_DOMAIN}
     BETTER_AUTH_SECRET: ${BETTER_AUTH_SECRET:?Set BETTER_AUTH_SECRET}
@@ -55,7 +58,8 @@ services:
     restart: unless-stopped
   migrate:
     <<: *api
-    command: ["bun", "apps/api/src/db/migrate.ts"]
+    environment: *database-environment
+    command: ["bun", "--filter", "@kipivo/db", "db:migrate"]
     depends_on:
       postgres:
         condition: service_healthy

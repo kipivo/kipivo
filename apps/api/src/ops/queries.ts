@@ -1,5 +1,5 @@
 import { and, desc, eq, gte, ilike, lte, or, sql } from "drizzle-orm";
-import type { Db } from "../db";
+import type { Db } from "@kipivo/db/factory";
 import {
   creditReservations,
   modelOperations,
@@ -14,7 +14,7 @@ import {
   webhookDeliveries,
   workspaceMembers,
   workspaces,
-} from "../db/schema";
+} from "@kipivo/db/schema";
 import { availableCredits } from "../billing/credits";
 import { billingEnabled, monthStart, workspacePlan } from "../billing/entitlements";
 import type { RunnerGateway } from "../runners/runner-gateway";

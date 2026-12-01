@@ -1,7 +1,7 @@
 import { ORPCError } from "@orpc/server";
 import { and, eq, inArray, isNull, or } from "drizzle-orm";
 import { sessionDigest } from "../auth/frozen";
-import type { Tx } from "../db";
+import type { Tx } from "@kipivo/db/factory";
 import {
   frozenSessions,
   runnerTokens,
@@ -10,7 +10,7 @@ import {
   user,
   workspaceMembers,
   workspaces,
-} from "../db/schema";
+} from "@kipivo/db/schema";
 
 export async function freezeAccount(tx: Tx, targetId: string, frozen: boolean) {
   const [target] = await tx

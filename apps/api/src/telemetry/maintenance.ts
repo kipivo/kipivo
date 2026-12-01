@@ -1,6 +1,6 @@
 import { desc, gte, lte, sql } from "drizzle-orm";
-import type { Db } from "../db";
-import { frozenSessions, modelOperations } from "../db/schema";
+import type { Db } from "@kipivo/db/factory";
+import { frozenSessions, modelOperations } from "@kipivo/db/schema";
 import { log } from "../observability";
 import { purgeExpiredPromptLinks } from "../prompt-links";
 import type { Realtime } from "../realtime";

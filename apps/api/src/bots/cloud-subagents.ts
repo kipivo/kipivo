@@ -1,8 +1,8 @@
 import { type BotSubagentResult, subagentInput } from "../agent/runtime";
 import { permitsBackgroundRun } from "../agent/limits";
 import { and, eq, isNull, sql } from "drizzle-orm";
-import type { Tx } from "../db";
-import { approvals, cloudTurns, messages, projects, runs, tasks } from "../db/schema";
+import type { Tx } from "@kipivo/db/factory";
+import { approvals, cloudTurns, messages, projects, runs, tasks } from "@kipivo/db/schema";
 import { queueChannelApproval } from "../channels/outbox";
 import { insertRun, transitionRun } from "../runs";
 import { lockApprovalPolicy, matchApprovalRule } from "./approval-rules";

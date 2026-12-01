@@ -6,7 +6,7 @@ import { ORPCError } from "@orpc/server";
 import { and, asc, desc, eq, gt, isNull, notInArray, or, sql } from "drizzle-orm";
 import { ownedBot, requireWorkspaceAccess } from "../access";
 export { ownedBot } from "../access";
-import type { Db, Tx } from "../db";
+import type { Db, Tx } from "@kipivo/db/factory";
 import {
   approvals,
   bots,
@@ -17,7 +17,7 @@ import {
   runnerTokens,
   sandboxComputers,
   tasks,
-} from "../db/schema";
+} from "@kipivo/db/schema";
 import type { Realtime } from "../realtime";
 import type { RunnerGateway } from "../runners/runner-gateway";
 

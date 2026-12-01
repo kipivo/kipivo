@@ -3,8 +3,8 @@ import { ORPCError } from "@orpc/server";
 import { and, eq, inArray, or } from "drizzle-orm";
 import { ownedRun } from "../access";
 import { addBotMessage } from "../bots/bots";
-import type { Db, Tx } from "../db";
-import { runners, runs, tasks } from "../db/schema";
+import type { Db, Tx } from "@kipivo/db/factory";
+import { runners, runs, tasks } from "@kipivo/db/schema";
 
 function checkpointConflict(code: "checkpoint_invalid" | "checkpoint_failed"): never {
   throw new ORPCError(code === "checkpoint_invalid" ? "CHECKPOINT_INVALID" : "CHECKPOINT_FAILED", {

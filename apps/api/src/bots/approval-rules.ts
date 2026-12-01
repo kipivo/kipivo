@@ -3,8 +3,8 @@ import { ORPCError } from "@orpc/server";
 import { and, asc, eq } from "drizzle-orm";
 import { requireWorkspaceAccess } from "../access";
 import type { BotServices } from "./bots";
-import type { Db, Tx } from "../db";
-import { approvalRules, workspaces } from "../db/schema";
+import type { Db, Tx } from "@kipivo/db/factory";
+import { approvalRules, workspaces } from "@kipivo/db/schema";
 
 type RuleInput = RpcInput["approvalRules"]["upsert"];
 export type ApprovalTarget = RuleInput["target"];

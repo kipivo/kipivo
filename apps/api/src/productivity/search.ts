@@ -2,7 +2,7 @@ import { sql, type SQL } from "drizzle-orm";
 import type { RpcInput, searchKind } from "@kipivo/protocol";
 import type { z } from "zod";
 import { requireWorkspaceAccess } from "../access";
-import type { Db } from "../db";
+import type { Db } from "@kipivo/db/factory";
 
 type Kind = z.infer<typeof searchKind>;
 type Hit = {

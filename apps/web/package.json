@@ -12,6 +12,7 @@
   "dependencies": {
     "@kipivo/blocks": "workspace:*",
     "@kipivo/client": "workspace:*",
+    "@kipivo/env": "workspace:*",
     "@kipivo/i18n": "workspace:*",
     "@kipivo/protocol": "workspace:*",
     "@kipivo/ui": "workspace:*",

@@ -5,8 +5,8 @@ import type { BotDispatchResult } from "../agent";
 import { lockApprovalPolicy, matchApprovalRule } from "./approval-rules";
 import { addBotMessage } from "./bots";
 import { queueChannelApproval } from "../channels/outbox";
-import type { Tx } from "../db";
-import { approvals, bots, cloudTurns, messages, projects, tasks } from "../db/schema";
+import type { Tx } from "@kipivo/db/factory";
+import { approvals, bots, cloudTurns, messages, projects, tasks } from "@kipivo/db/schema";
 import { insertRun } from "../runs";
 
 type Turn = typeof cloudTurns.$inferSelect;

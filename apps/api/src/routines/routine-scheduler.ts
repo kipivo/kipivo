@@ -8,8 +8,8 @@ import {
   publishBotDispatch,
   type BotServices,
 } from "../bots/bots";
-import type { Tx } from "../db";
-import { cloudTurns, messages, routines, runs } from "../db/schema";
+import type { Tx } from "@kipivo/db/factory";
+import { cloudTurns, messages, routines, runs } from "@kipivo/db/schema";
 import { planRoutine } from "./routine-schedule";
 import { translate } from "@kipivo/i18n/copy";
 import { quietRoutineMarker } from "./routine-report";

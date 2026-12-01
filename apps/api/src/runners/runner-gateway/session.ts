@@ -7,8 +7,8 @@ import {
 import type { ServerWebSocket } from "bun";
 import { and, eq, inArray, sql } from "drizzle-orm";
 import type { AssessApproval } from "../../bots/auto-approver";
-import type { Db } from "../../db";
-import { runners, runs } from "../../db/schema";
+import type { Db } from "@kipivo/db/factory";
+import { runners, runs } from "@kipivo/db/schema";
 import type { NotifyApproval, NotifyRun } from "../../push";
 import type { Realtime, RunnerSignal } from "../../realtime";
 import type { NotifyRoutineReport } from "../../routines/routine-report";

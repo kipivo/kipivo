@@ -1,8 +1,8 @@
 import { aiReview } from "@kipivo/protocol";
 import { and, eq, inArray, isNull, sql } from "drizzle-orm";
 import type { ReadOnlyAnalysis } from "../agent/read-only";
-import type { Db } from "../db";
-import { artifacts, bots, projects, runs, tasks } from "../db/schema";
+import type { Db } from "@kipivo/db/factory";
+import { artifacts, bots, projects, runs, tasks } from "@kipivo/db/schema";
 import type { Realtime } from "../realtime";
 
 const reviewPrompt = [

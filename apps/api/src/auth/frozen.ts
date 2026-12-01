@@ -1,8 +1,8 @@
 import { getSessionCookie } from "better-auth/cookies";
 import { ORPCError } from "@orpc/server";
 import { and, eq, gt } from "drizzle-orm";
-import type { Db, Tx } from "../db";
-import { frozenSessions, user } from "../db/schema";
+import type { Db, Tx } from "@kipivo/db/factory";
+import { frozenSessions, user } from "@kipivo/db/schema";
 import type { Auth } from "./auth";
 
 const authDatabases = new WeakMap<Auth, Db>();

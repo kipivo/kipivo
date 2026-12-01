@@ -4,7 +4,7 @@ import { ORPCError } from "@orpc/server";
 import { and, asc, eq, inArray, isNull, lte, sql } from "drizzle-orm";
 import { requireWorkspaceAccess } from "../access";
 import { ownedBot } from "../bots/bots";
-import type { Db, Tx } from "../db";
+import type { Db, Tx } from "@kipivo/db/factory";
 import {
   bindings,
   bots,
@@ -16,7 +16,7 @@ import {
   sandboxComputers,
   sandboxRemovals,
   tasks,
-} from "../db/schema";
+} from "@kipivo/db/schema";
 import type { SandboxProvider } from "./provider";
 
 const busyStatuses = ["queued", "dispatching", "running", "cancelling", "merging"] as const;

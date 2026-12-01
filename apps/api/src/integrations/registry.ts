@@ -4,7 +4,7 @@ import { and, eq, exists, or, inArray, asc } from "drizzle-orm";
 import { lockApprovalPolicy } from "../bots/approval-rules";
 import { ownedBot } from "../bots/bots";
 import { requireWorkspaceAccess, workspaceIdsWithAccess, workspaceMembership } from "../access";
-import type { Db, Tx } from "../db";
+import type { Db, Tx } from "@kipivo/db/factory";
 import {
   botCapabilities,
   connections,
@@ -12,7 +12,7 @@ import {
   mcpServerWorkspaces,
   workspaceMembers,
   workspaces,
-} from "../db/schema";
+} from "@kipivo/db/schema";
 import { credentialsVault } from "./credentials";
 import { discoverTools, withMcp } from "./mcp";
 import { integrationUrl } from "./network";

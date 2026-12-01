@@ -16,9 +16,9 @@ import {
 import { label } from "@kipivo/protocol";
 import { z } from "zod";
 import { personalWorkspace } from "../access";
-import type { Db } from "../db";
-import * as coreSchema from "../db/schema/auth";
-import * as oauthSchema from "../db/schema/oauth";
+import type { Db } from "@kipivo/db/factory";
+import * as coreSchema from "@kipivo/db/schema/auth";
+import * as oauthSchema from "@kipivo/db/schema/oauth";
 import { factorChallengeStatus, passkeyPlugin, twoFactorPlugin } from "./factors";
 import { guardPasskeyManagement } from "./step-up";
 import { checkTurnstile, type TurnstileOptions } from "./turnstile";
@@ -26,6 +26,7 @@ import { mcpOAuth } from "./mcp-oauth";
 import { nativeExchange } from "./desktop-auth";
 import { audit, log, safeError } from "../observability";
 import { registerRunner } from "../runners/runner-tokens";
+import type { ApiRuntimeConfig } from "../env";
 
 export const authPath = "/api/auth";
 export const deviceClientId = "kipivo-cli";
@@ -46,18 +47,13 @@ export interface AuthOptions {
 export function createAuth(
   db: Db,
   options: AuthOptions,
+  runtime: ApiRuntimeConfig,
   secondaryStorage?: RateLimiter["secondaryStorage"],
 ) {
   const { email } = options;
-  const devLogin = process.env.NODE_ENV !== "production" && options.devLogin === true;
-  const allowSignup = !["0", "false"].includes(
-    process.env.KIPIVO_ALLOW_SIGNUP?.trim().toLowerCase() ?? "",
-  );
-  const allowedEmails = new Set(
-    process.env.KIPIVO_ALLOWED_EMAILS?.split(",")
-      .map((email) => email.trim().toLowerCase())
-      .filter(Boolean),
-  );
+  const devLogin = !runtime.production && options.devLogin === true;
+  const { allowSignup } = runtime;
+  const allowedEmails = new Set(runtime.allowedEmails);
   const providers = createAuthEndpoint("/providers", { method: "GET" }, async (ctx) => {
     ctx.setHeader("Cache-Control", "no-store");
     return ctx.json({
@@ -219,7 +215,7 @@ export function createAuth(
       }),
     },
     rateLimit: {
-      enabled: process.env.NODE_ENV !== "test",
+      enabled: !runtime.testing,
       storage: secondaryStorage ? "secondary-storage" : "memory",
       customRules: {
         "/sign-in/email": { window: 60, max: 10 },

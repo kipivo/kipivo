@@ -2,8 +2,8 @@ import { prompt, type RpcInput } from "@kipivo/protocol";
 import { ORPCError } from "@orpc/server";
 import { eq } from "drizzle-orm";
 import { draftMemorySuggestion } from "./bots/memory-suggestions";
-import type { Tx } from "./db";
-import { projects, runners, runReviewComments, type runs } from "./db/schema";
+import type { Tx } from "@kipivo/db/factory";
+import { projects, runners, runReviewComments, type runs } from "@kipivo/db/schema";
 
 type Run = typeof runs.$inferSelect;
 export type InlineComments = NonNullable<RpcInput["runs"]["reject"]["inlineComments"]>;

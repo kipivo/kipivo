@@ -4,7 +4,7 @@ import { mcpCall } from "@kipivo/protocol";
 import { and, eq, isNull, sql } from "drizzle-orm";
 import { lockApprovalPolicy, matchApprovalRule } from "../bots/approval-rules";
 import { addBotMessage, type BotServices } from "../bots/bots";
-import type { Tx } from "../db";
+import type { Tx } from "@kipivo/db/factory";
 import {
   approvals,
   botCapabilities,
@@ -12,7 +12,7 @@ import {
   cloudTurns,
   mcpInvocations,
   mcpServers,
-} from "../db/schema";
+} from "@kipivo/db/schema";
 import type { NotifyApproval } from "../push";
 import { serverVisible, type integrationRegistry, type McpRow } from "./registry";
 

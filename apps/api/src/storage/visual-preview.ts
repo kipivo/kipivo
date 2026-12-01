@@ -1,7 +1,7 @@
 import { visualPreviewManifest } from "@kipivo/protocol";
 import { and, eq, gt, inArray } from "drizzle-orm";
-import type { Tx } from "../db";
-import { artifacts, files } from "../db/schema";
+import type { Tx } from "@kipivo/db/factory";
+import { artifacts, files } from "@kipivo/db/schema";
 
 function parseManifest(content: string) {
   try {

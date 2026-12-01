@@ -1,4 +1,4 @@
-import { connectDb } from "../apps/api/src/db";
+import { connectDb } from "@kipivo/db/factory";
 import { rotateCredentials } from "../apps/api/src/integrations/rotate-credentials";
 
 const {

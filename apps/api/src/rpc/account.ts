@@ -8,11 +8,11 @@ import {
   startPasskeyProof,
   verifyPasswordFactor,
 } from "../auth/step-up";
-import { account, session, user, twoFactor } from "../db/schema/auth";
+import { account, session, user, twoFactor } from "@kipivo/db/schema/auth";
 import type { Auth } from "../auth/auth";
 import { deleteAccount, hasPassword } from "../auth/delete-account";
 import { listSessions, revokeOtherSessions, revokeSession } from "../auth/sessions";
-import type { Db } from "../db";
+import type { Db } from "@kipivo/db/factory";
 import { audit } from "../observability";
 import type { StorageAdapter } from "../storage/adapter";
 import type { ProtectedApi } from "./implementers";

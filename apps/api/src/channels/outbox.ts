@@ -1,7 +1,13 @@
 import { and, asc, eq, isNull, notInArray, sql } from "drizzle-orm";
 import { workspaceMembership } from "../access";
-import type { Db, Tx } from "../db";
-import { approvals, bots, channelBindings, channelOutbox, workspaceMembers } from "../db/schema";
+import type { Db, Tx } from "@kipivo/db/factory";
+import {
+  approvals,
+  bots,
+  channelBindings,
+  channelOutbox,
+  workspaceMembers,
+} from "@kipivo/db/schema";
 import { channelProvider } from "@kipivo/protocol";
 import { ChannelRequestError, type ChannelAdapter, type ChannelProvider } from "./adapter";
 

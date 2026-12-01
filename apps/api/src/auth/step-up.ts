@@ -7,8 +7,8 @@ import {
 import { APIError, createAuthMiddleware, getSessionFromCtx, isAPIError } from "better-auth/api";
 import { createHash, randomBytes } from "node:crypto";
 import { and, eq, gt, like, lte } from "drizzle-orm";
-import type { Db, Tx } from "../db";
-import { account, passkey, verification } from "../db/schema";
+import type { Db, Tx } from "@kipivo/db/factory";
+import { account, passkey, verification } from "@kipivo/db/schema";
 import type { Auth } from "./auth";
 
 type Action = RpcInput["account"]["startPasskeyProof"]["action"];

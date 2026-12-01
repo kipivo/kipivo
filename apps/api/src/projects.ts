@@ -1,6 +1,6 @@
 import { and, asc, eq } from "drizzle-orm";
-import type { Tx } from "./db";
-import { projects, workspaces } from "./db/schema";
+import type { Tx } from "@kipivo/db/factory";
+import { projects, workspaces } from "@kipivo/db/schema";
 
 export async function findOrCreateProjectByRepo(
   tx: Tx,

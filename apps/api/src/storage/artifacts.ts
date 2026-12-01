@@ -8,8 +8,8 @@ import {
 import { ORPCError } from "@orpc/server";
 import { file } from "bun";
 import { and, count, eq, isNull } from "drizzle-orm";
-import type { Db, Tx } from "../db";
-import { files, projects, runnerTokens, runs, tasks, workspaces } from "../db/schema";
+import type { Db, Tx } from "@kipivo/db/factory";
+import { files, projects, runnerTokens, runs, tasks, workspaces } from "@kipivo/db/schema";
 import { authenticateRunner } from "../runners/runner-tokens";
 import type { StorageAdapter } from "./adapter";
 import { uploadFilename, withUpload } from "./upload";

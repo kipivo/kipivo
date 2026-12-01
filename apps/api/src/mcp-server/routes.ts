@@ -11,7 +11,7 @@ import { mcpResource, mcpScopes } from "../auth/mcp-oauth";
 import type { BotServices } from "../bots/bots";
 import type { RateLimiter } from "../control-plane/rate-limit";
 import { limitResponse } from "../control-plane/rate-limit";
-import { projects, runs, tasks } from "../db/schema";
+import { projects, runs, tasks } from "@kipivo/db/schema";
 import { mcpTools, toolScope } from "./tools";
 
 const toolCall = z.object({

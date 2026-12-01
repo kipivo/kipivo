@@ -10,8 +10,16 @@ import type { AssessApproval } from "../bots/auto-approver";
 import { openMergeApproval, recordApprovalRequest } from "../bots/bot-approvals";
 import { addBotMessage } from "../bots/bots";
 import { queueChannelReply } from "../channels/outbox";
-import type { Db, Tx } from "../db";
-import { artifacts, events, files, runners, runnerTokens, runs, runInputs } from "../db/schema";
+import type { Db, Tx } from "@kipivo/db/factory";
+import {
+  artifacts,
+  events,
+  files,
+  runners,
+  runnerTokens,
+  runs,
+  runInputs,
+} from "@kipivo/db/schema";
 import type { Realtime } from "../realtime";
 import type { NotifyRun } from "../push";
 import {

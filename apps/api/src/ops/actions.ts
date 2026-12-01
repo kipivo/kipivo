@@ -8,8 +8,8 @@ import {
   InsufficientCredits,
   lockBillingWorkspace,
 } from "../billing/credits";
-import type { Db } from "../db";
-import { opsAuditLogs, projects, routines, runs, tasks, user } from "../db/schema";
+import type { Db } from "@kipivo/db/factory";
+import { opsAuditLogs, projects, routines, runs, tasks, user } from "@kipivo/db/schema";
 import type { Realtime } from "../realtime";
 import { transitionRun } from "../runs";
 import type { RunnerGateway } from "../runners/runner-gateway";

@@ -1,8 +1,8 @@
 import { ORPCError } from "@orpc/server";
 import { eq } from "drizzle-orm";
 import { isFrozen } from "../auth/frozen";
-import type { Db, Tx } from "../db";
-import { runnerTokens, runners } from "../db/schema";
+import type { Db, Tx } from "@kipivo/db/factory";
+import { runnerTokens, runners } from "@kipivo/db/schema";
 
 const hash = (token: string) => new Bun.CryptoHasher("sha256").update(token).digest("hex");
 

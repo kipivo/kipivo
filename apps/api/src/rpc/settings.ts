@@ -1,6 +1,6 @@
 import { requireWorkspaceAccess } from "../access";
 import { summarizeUsage } from "../agent/limits";
-import type { Db } from "../db";
+import type { Db } from "@kipivo/db/factory";
 import type { accountSettings } from "../settings/account";
 import type { createImplementers } from "./implementers";
 

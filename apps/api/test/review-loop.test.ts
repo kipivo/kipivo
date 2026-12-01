@@ -2,7 +2,7 @@ import { expect, test } from "bun:test";
 import { capabilities } from "@kipivo/protocol";
 import fixtures from "@kipivo/protocol/fixtures/ws-messages.json";
 import { eq } from "drizzle-orm";
-import { workspaces } from "../src/db/schema";
+import { workspaces } from "@kipivo/db/schema";
 import { FixtureRunner, harness, login, scenario, waitFor } from "./harness";
 
 type Actor = Awaited<ReturnType<typeof scenario>>;

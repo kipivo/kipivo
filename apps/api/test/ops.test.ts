@@ -14,7 +14,7 @@ import {
   userPreferences,
   workspaceMembers,
   workspaces,
-} from "../src/db/schema";
+} from "@kipivo/db/schema";
 import { createThresholdPush } from "../src/push";
 import { createTelemetry } from "../src/telemetry/transport";
 import { checkUsageBudgets } from "../src/usage/budget";

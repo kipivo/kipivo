@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 import { eq } from "drizzle-orm";
-import { approvals } from "../src/db/schema";
+import { approvals } from "@kipivo/db/schema";
 import { FixtureRunner, harness, post, scenario, waitFor } from "./harness";
 
 const root = "/api/runner/terminal-hooks";

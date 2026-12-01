@@ -1,5 +1,5 @@
 import { and, eq, gte, isNotNull, isNull, or, sql } from "drizzle-orm";
-import type { Db } from "../db";
+import type { Db } from "@kipivo/db/factory";
 import {
   creditBuckets,
   subscriptions,
@@ -8,7 +8,7 @@ import {
   userPreferences,
   workspaceOverrides,
   workspaces,
-} from "../db/schema";
+} from "@kipivo/db/schema";
 import { availableCredits } from "../billing/credits";
 import { billingEnabled, monthStart } from "../billing/entitlements";
 import type { createThresholdPush } from "../push";

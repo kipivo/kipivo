@@ -1,7 +1,7 @@
 import { expect, test } from "bun:test";
 import { and, eq } from "drizzle-orm";
 import { harness, login, scenario } from "../../test/harness";
-import { bindings, bots, runs, sandboxComputers, workspaces } from "../db/schema";
+import { bindings, bots, runs, sandboxComputers, workspaces } from "@kipivo/db/schema";
 import { authenticateRunner } from "../runners/runner-tokens";
 import { transitionRun } from "../runs";
 import { createComputerService, lockComputer } from "./computers";

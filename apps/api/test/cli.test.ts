@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 import { eq } from "drizzle-orm";
-import { deviceCode } from "../src/db/schema";
+import { deviceCode } from "@kipivo/db/schema";
 import type { LogRecord } from "../src/observability";
 import { FixtureRunner, harness, login, post, rpc, scenario, testOrigin } from "./harness";
 

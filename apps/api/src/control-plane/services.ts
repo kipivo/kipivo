@@ -35,17 +35,21 @@ import { createTakeoverService } from "../sandbox/takeover";
 import { accountSettings } from "../settings/account";
 import type { ServerOptions } from "./options";
 
-export function createServices(options: ServerOptions, realtime: Realtime, databaseName: string) {
+export function createServices(
+  options: ServerOptions,
+  realtime: Realtime,
+  databaseName: string,
+  runtime: NonNullable<ServerOptions["runtime"]>,
+) {
   const { db } = options;
   const telemetry = createTelemetry(options.telemetry);
   const billing = options.billing && createStripeBilling(db, options.billing, options.auth.baseUrl);
   const limiter = rateLimiter(
     realtime.redis,
     databaseName,
-    options.rateLimits ??
-      (process.env.NODE_ENV === "test" ? { auth: 0, files: 0, rpc: 0 } : undefined),
+    options.rateLimits ?? (runtime.testing ? { auth: 0, files: 0, rpc: 0 } : undefined),
   );
-  const auth = createAuth(db, options.auth, limiter.secondaryStorage);
+  const auth = createAuth(db, options.auth, runtime, limiter.secondaryStorage);
   const settings = accountSettings(db, options.settingsSecret ?? options.auth.secret);
   const analysisAbort = new AbortController();
   const analyze = createReadOnlyAnalysis(

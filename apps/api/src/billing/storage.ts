@@ -1,5 +1,5 @@
-import type { Db, Tx } from "../db";
-import { usageLedger } from "../db/schema";
+import type { Db, Tx } from "@kipivo/db/factory";
+import { usageLedger } from "@kipivo/db/schema";
 import { checkEntitlement } from "./entitlements";
 
 export async function uploadEntitlement(

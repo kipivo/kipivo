@@ -2,8 +2,8 @@ import { ORPCError } from "@orpc/server";
 import { and, eq, gt, lte } from "drizzle-orm";
 import { createHash, randomBytes } from "node:crypto";
 import { ownedProject, requireWorkspaceAccess, workspaceMembership } from "./access";
-import type { Db } from "./db";
-import { projects, promptLinks, workspaceMembers } from "./db/schema";
+import type { Db } from "@kipivo/db/factory";
+import { projects, promptLinks, workspaceMembers } from "@kipivo/db/schema";
 import { credentialsVault } from "./integrations/credentials";
 
 const retentionMs = 7 * 86_400_000;

@@ -20,6 +20,12 @@ flowchart TD
   client --> protocol
   i18n --> protocol
   api["apps/api"] --> protocol
+  api --> db["packages/db"]
+  tools["服务端脚本与测试"] --> db
+  db --> protocol
+  api --> env["packages/env"]
+  db --> env
+  webServer["Web 服务端与开发代理"] --> env
   cli["crates/cli"] --> runner["crates/runner"]
 ```
 
@@ -29,11 +35,20 @@ flowchart TD
 - Web 承载官网、浏览器登录及控制台。Desktop 是 Tauri 2 薄壳，复用控制台，负责系统集成和守护进程生命周期。Mobile 优先覆盖原生使用路径，从新建 Bot、派任务到接收通知、查看结果和审批。组件与业务区块在 Web 控制台中验证，避免维护独立预览应用和第二套 Vite 工具链。
 - `docs` 是位于仓库根目录的独立静态文档站（`https://docs.kipivo.com`），与主站统一使用 TanStack Start + Vite + Tailwind v4 技术栈，并集成 Fumadocs（`fumadocs-core`、`@fumadocs/base-ui`、`fumadocs-mdx`）进行 MDX 渲染、静态预渲染（SSG）与客户端离线全文搜索，提供 `/en/...` 与 `/zh/...` 双语文档。拆分为独立应用的原因：文档随功能演进持续增长且以 MDX 内容为主，独立为静态子域后可零服务端运维部署，不增加自托管与 Railway Web 容器的体积和构建负担，也不触发控制面与 E2E 回归；`docs` 不引用 `blocks`、`client`、`protocol` 或 `apps/api`，并在 `.oxlintrc.json` 强制校验。
 - Web 和 Desktop 分别维护 TanStack Start 文件路由。`src/routes/(auth)/route.tsx` 定义登录布局，`src/routes/(console)/console/route.tsx` 管理控制台布局与会话。两端使用相同的 `/console` 入口、`/console/workspaces/$workspaceId/...` 路径与 UUIDv7 参数校验。既有工作区书签和通知链接重定向到规范路径，保留查询参数和片段。`blocks` 提供控制台视图、`ConsoleHost` 和导航接口，两端注入会话、平台能力与路由适配器。业务数据通过 `client` 访问 API。Web 由 Start 渲染官网与法务页并处理浏览器登录与原生客户端的 PKCE 授权页。Desktop 使用 SPA Mode，将预渲染的 `dist/client/index.html` 与同源静态资源打包进 Tauri，原生调用在客户端 hydration 后启动。
-- `apps/api` 是 Bun 控制面，在应用内管理 Auth、DB 和 Redis。PostgreSQL 持久化业务状态，Redis 负责在线 TTL 与实时失效信号。所有用户查询和变更均校验 workspace 归属。
+- `apps/api` 是 Bun 控制面，在应用内管理 Auth、RBAC、业务查询、事务编排和 Redis。PostgreSQL 持久化业务状态，Redis 负责在线 TTL 与实时失效信号。所有用户查询和变更均校验 workspace 归属。
 - `crates/cli` 和 `crates/runner` 构建为单一 `kipivo` 二进制，常驻模式为 `kipivod`。Runner 管理 WS、worktree、executor、检查、Diff 和本地事件 spool。Desktop 的 `src-tauri` 独立于根 Cargo workspace。
-- **共享包三层准入原则**：随着 M6–M9 演进，共享包不锁死为 5 个，新增包须有 ≥2 个真实使用方或明确的依赖/体量隔离需求，并严格落入两层之一（后端能力继续内聚在 `apps/api`）：
+- **共享包三层准入原则**：新增包须有 ≥2 个真实使用方或明确的依赖、体量隔离需求，并明确归属以下一层：
   1. **纯平台无关层**（`protocol`、`client`、`i18n` 等）：零 Node/Bun/DOM 依赖，三端与 API 通用；
   2. **Web 专属渲染层**（`ui`、`blocks` 及后续领域渲染包）：仅给 Web/Desktop 消费，`apps/mobile` 严禁依赖，并在 `.oxlintrc.json` 强制校验。
+  3. **服务端基础层**（`db`）：`@kipivo/db` 为控制面、迁移任务和服务端测试工具提供 Bun SQL 连接工厂、Drizzle schema 和迁移历史。应用决定连接生命周期。数据库生成和迁移由 `bun --filter @kipivo/db db:generate` 和 `bun --filter @kipivo/db db:migrate` 执行。
+
+### 环境配置
+
+`@kipivo/env` 是服务端基础层的纯 Zod 解析器，由 DB、API 与 Web 服务端共用。各调用方在自己的 `env.ts` 声明 schema，通过显式输入读取已声明的变量。错误仅包含字段名。API 在初始化依赖前解析配置，将结果传给业务模块。数据库迁移只解析数据库配置。Web 运行时配置经 TanStack Start 的服务端入口读取，浏览器与 Mobile 分别通过显式的 `VITE_*` 和 `EXPO_PUBLIC_*` 字段获取公开配置。测试通过普通对象传入配置。部署变量按自托管与 Railway 文档配置。
+
+### 控制面 HTTP 与客户端
+
+`createHttpApp` 接收已初始化的依赖并装配 Hono 路由。Bun 监听器提供可信代理地址、流式响应超时配置和 Runner WebSocket 升级。oRPC 契约记录调用方身份和限流类别，业务权限继续由 API 校验。Run 服务负责查询、创建与派发，并在提交事务后发出失效通知和唤醒 Runner。TypeScript SDK 在 React Query 之外提供 Run 事件分页和跟踪，通过 SSE 失效通知和 RPC 游标恢复进度。
 
 `i18n` 使用 Paraglide 从英中 JSON 生成消息函数，Turbo 在三端构建和检查前编译。各宿主通过独立的 `LocaleProvider` 决定语言，消息显式接收 locale。Web 从当前请求的 Cookie 和 `Accept-Language` 初始化，Desktop 由宿主持久化，Mobile 默认跟随系统语言。
 

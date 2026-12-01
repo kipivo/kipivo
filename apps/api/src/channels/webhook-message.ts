@@ -1,7 +1,7 @@
 import { addBotMessage } from "../bots/bots";
 import type { Bot } from "../bots/records";
-import type { Tx } from "../db";
-import type { runs, webhookTriggers } from "../db/schema";
+import type { Tx } from "@kipivo/db/factory";
+import type { runs, webhookTriggers } from "@kipivo/db/schema";
 import type { WebhookEvent } from "./webhook-events";
 
 export async function createWebhookMessage(

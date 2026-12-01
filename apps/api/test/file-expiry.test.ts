@@ -4,7 +4,7 @@ import { eq } from "drizzle-orm";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { artifacts, files, workspaces } from "../src/db/schema";
+import { artifacts, files, workspaces } from "@kipivo/db/schema";
 import { localFsStorage } from "../src/storage/adapter";
 import { purgeExpiredFiles } from "../src/storage/maintenance";
 import { harness, scenario, waitFor } from "./harness";

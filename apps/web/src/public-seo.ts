@@ -1,6 +1,7 @@
 import * as m from "@kipivo/i18n/messages";
-import { createServerFn } from "@tanstack/react-start";
+import { createServerFn, createServerOnlyFn } from "@tanstack/react-start";
 import type { Locale } from "@kipivo/i18n/runtime";
+import { getServerEnv } from "./env.server";
 
 export const publicPages = ["home", "privacy", "terms"] as const;
 export const publicLanguages = ["en", "zh"] as const;
@@ -14,28 +15,27 @@ export function docsUrlFor(locale: Locale, origin = defaultDocsOrigin) {
   return `${origin}/${locale}`;
 }
 
-export function publicOrigin() {
-  const url = new URL(
-    process.env.KIPIVO_PUBLIC_URL || process.env.BETTER_AUTH_URL || "https://next.kipivo.com",
-  );
-  if (!["https:", "http:"].includes(url.protocol) || url.username || url.password)
+export const publicOrigin = createServerOnlyFn(() => {
+  const env = getServerEnv();
+  const url = URL.parse(env.KIPIVO_PUBLIC_URL || env.BETTER_AUTH_URL || "https://next.kipivo.com");
+  if (!url || !["https:", "http:"].includes(url.protocol) || url.username || url.password)
     throw new Error("Invalid public Web URL");
   return url.origin;
-}
+});
 
-export function docsOrigin() {
-  const url = new URL(process.env.KIPIVO_DOCS_URL || defaultDocsOrigin);
-  if (!["https:", "http:"].includes(url.protocol) || url.username || url.password)
+const docsOrigin = createServerOnlyFn(() => {
+  const url = URL.parse(getServerEnv().KIPIVO_DOCS_URL || defaultDocsOrigin);
+  if (!url || !["https:", "http:"].includes(url.protocol) || url.username || url.password)
     throw new Error("Invalid docs Web URL");
   return url.origin;
-}
+});
 
 export const loadDocsOrigin = createServerFn().handler(() => docsOrigin());
 
 export const loadPublicSettings = createServerFn().handler(() => {
   const origin = publicOrigin();
   const docs = docsOrigin();
-  const configured = process.env.KIPIVO_ANDROID_APK_URL;
+  const configured = getServerEnv().KIPIVO_ANDROID_APK_URL;
   const url = configured ? URL.parse(configured) : null;
   const androidApkUrl =
     url?.protocol === "https:" && !url.username && !url.password && !url.search && !url.hash

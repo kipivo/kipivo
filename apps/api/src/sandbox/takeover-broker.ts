@@ -1,6 +1,6 @@
 import { ORPCError } from "@orpc/server";
 import { z } from "zod";
-import type { Tx } from "../db";
+import type { Tx } from "@kipivo/db/factory";
 
 type BrowserRequest = {
   approvalId: string;

@@ -1,6 +1,6 @@
 import { eq } from "drizzle-orm";
-import type { Db } from "../db";
-import { workspaces } from "../db/schema";
+import type { Db } from "@kipivo/db/factory";
+import { workspaces } from "@kipivo/db/schema";
 import type { accountSettings } from "../settings/account";
 import { permitsBackgroundRun, spendingMeter } from "./limits";
 import { providerRuntime } from "./pi-runtime";

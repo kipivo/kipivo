@@ -2,7 +2,7 @@ import { and, eq } from "drizzle-orm";
 import { exportBotTemplate, type RpcInput } from "@kipivo/protocol";
 import { botDto, createBot, ownedBot, type BotServices } from "../bots/records";
 import { listSkills } from "../bots/memory";
-import { botTemplateSkills, bots } from "../db/schema";
+import { botTemplateSkills, bots } from "@kipivo/db/schema";
 
 export async function templateForBot({ db }: BotServices, userId: string, botId: string) {
   const bot = await ownedBot(db, userId, botId);

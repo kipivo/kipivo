@@ -8,7 +8,7 @@ import {
   runs,
   tasks,
   workspaces,
-} from "../src/db/schema";
+} from "@kipivo/db/schema";
 import { createRunPush, registerPushToken } from "../src/push";
 import { isQuiet } from "../src/productivity/notifications";
 import { dispatchDueRoutines } from "../src/routines/routine-scheduler";

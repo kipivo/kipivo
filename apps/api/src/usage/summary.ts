@@ -2,8 +2,8 @@ import type { UsageDimension, UsagePeriod } from "@kipivo/protocol";
 import { and, asc, desc, eq, gt, gte, isNotNull, sql, type SQLWrapper } from "drizzle-orm";
 import { requireWorkspaceAccess } from "../access";
 import { billingEnabled, monthStart, quotaUsage, workspacePlan } from "../billing/entitlements";
-import type { Db } from "../db";
-import { bots, usageLedger, user } from "../db/schema";
+import type { Db } from "@kipivo/db/factory";
+import { bots, usageLedger, user } from "@kipivo/db/schema";
 
 const aggregate = (field: SQLWrapper) => sql<number>`coalesce(sum(${field}),0)`.mapWith(Number);
 export const usageTotals = {

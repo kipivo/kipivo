@@ -4,6 +4,7 @@ import { tanstackStart } from "@tanstack/react-start/plugin/vite";
 import react from "@vitejs/plugin-react";
 import { nitro } from "nitro/vite";
 import { defineConfig, type Plugin } from "vite";
+import { readWebApiTarget } from "./src/env";
 
 const noStore = { headers: { "cache-control": "no-store" } };
 
@@ -78,7 +79,7 @@ export default defineConfig(({ command }) => ({
       ].map((path) => [
         path,
         {
-          target: process.env.KIPIVO_WEB_API_TARGET ?? "http://127.0.0.1:3000",
+          target: readWebApiTarget(process.env),
           ws: path === "/ws/runner",
         },
       ]),
@@ -97,6 +98,15 @@ function verifyPublicBundle(): Plugin {
     apply: "build",
     generateBundle(_, bundle) {
       if (this.environment.name !== "client") return;
+      for (const output of Object.values(bundle)) {
+        if (output.type !== "chunk") continue;
+        if (
+          output.moduleIds.some((id) =>
+            /\/packages\/env\/src\/|\/src\/env(?:\.server)?\.ts(?:\?|$)/.test(id),
+          )
+        )
+          this.error("Server environment configuration reached a browser bundle");
+      }
       const shells = Object.values(bundle).filter(
         (chunk) =>
           chunk.type === "chunk" &&

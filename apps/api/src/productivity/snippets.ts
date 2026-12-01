@@ -2,8 +2,8 @@ import type { RpcInput } from "@kipivo/protocol";
 import { ORPCError } from "@orpc/server";
 import { and, asc, eq, or } from "drizzle-orm";
 import { requireWorkspaceAccess } from "../access";
-import type { Db } from "../db";
-import { promptSnippets } from "../db/schema";
+import type { Db } from "@kipivo/db/factory";
+import { promptSnippets } from "@kipivo/db/schema";
 
 const dto = ({
   id,

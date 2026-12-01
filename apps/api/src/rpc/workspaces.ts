@@ -9,7 +9,7 @@ import {
 } from "../access";
 import type { EmailAdapter } from "../auth/email";
 import type { BotServices } from "../bots/bots";
-import type { Tx } from "../db";
+import type { Tx } from "@kipivo/db/factory";
 import {
   botCapabilities,
   bots,
@@ -21,7 +21,7 @@ import {
   workspaceMembers,
   workspaceOverrides,
   workspaces,
-} from "../db/schema";
+} from "@kipivo/db/schema";
 import { audit, log } from "../observability";
 import type { StorageAdapter } from "../storage/adapter";
 import { deleteWorkspaceData, finishWorkspaceDeletion } from "../workspaces/purge";

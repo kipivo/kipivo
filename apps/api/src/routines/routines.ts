@@ -3,8 +3,8 @@ import { ORPCError } from "@orpc/server";
 import { and, asc, desc, eq, isNull, sql } from "drizzle-orm";
 import { requireWorkspaceAccess } from "../access";
 import { ownedBot, type BotServices } from "../bots/bots";
-import type { Db, Tx } from "../db";
-import { bots, messages, routines, runs } from "../db/schema";
+import type { Db, Tx } from "@kipivo/db/factory";
+import { bots, messages, routines, runs } from "@kipivo/db/schema";
 import { planRoutine } from "./routine-schedule";
 
 export type Routine = typeof routines.$inferSelect;

@@ -13,8 +13,8 @@ import {
 } from "../billing/pricing";
 import type { BotLimitCode } from "@kipivo/protocol";
 import { and, asc, eq, gte, isNull, lt, sql } from "drizzle-orm";
-import type { Db, Tx } from "../db";
-import { modelOperations, usageLedger, user, workspaces } from "../db/schema";
+import type { Db, Tx } from "@kipivo/db/factory";
+import { modelOperations, usageLedger, user, workspaces } from "@kipivo/db/schema";
 import { spendingSettings } from "../settings/account";
 import { BotRuntimeError } from "./runtime";
 

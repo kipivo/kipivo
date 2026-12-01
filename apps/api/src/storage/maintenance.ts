@@ -1,6 +1,6 @@
 import { and, asc, eq, inArray, isNull, lte, or, sql } from "drizzle-orm";
-import type { Db } from "../db";
-import { accountFileDeletions, files } from "../db/schema";
+import type { Db } from "@kipivo/db/factory";
+import { accountFileDeletions, files } from "@kipivo/db/schema";
 import { log, safeError } from "../observability";
 import type { StorageAdapter } from "./adapter";
 import { detachFileReferences, fileDeleteRetryMs } from "./library";
