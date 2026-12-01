@@ -1,0 +1,31 @@
+package.json
+  s_a35e16f795fa8d::t_b7620aa8858725 60
+.lefthook/commit-msg/commitlint.ts
+  s_a35e16f795fa8d::t_caa3aa7a75ee1c 1-8,10-35,37-42
+  s_a35e16f795fa8d::t_9769dca154438f 9,36
+lefthook.yml
+  s_a35e16f795fa8d::t_caa3aa7a75ee1c 14-16
+  s_a35e16f795fa8d::t_ebc60f21e8dd8c 12-13
+CONTRIBUTING.md
+  s_a35e16f795fa8d::t_caa3aa7a75ee1c 23
+AGENTS.md
+  s_a35e16f795fa8d::t_ebc60f21e8dd8c 15
+bun.lock
+  s_a35e16f795fa8d::t_2e46333355b0e2 8,546-563,1122-1123,1402-1403,1540-1543,1626-1627
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.6.24",
+  "base_commit_sha": "c8edc0ce4ca0fbc4b34b5e57150c6e4eb6e6b970",
+  "prompts": {},
+  "sessions": {
+    "s_a35e16f795fa8d": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a230b7-6e1a-7d20-a38f-b1ba494f019d",
+        "model": "gpt-6.2-sol"
+      },
+      "human_author": "Zack <heyloyep@gmail.com>"
+    }
+  }
+}
