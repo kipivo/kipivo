@@ -1,0 +1,34 @@
+packages/blocks/src/bots/markdown.tsx
+  h_f0766e80fd3864 42-48,116
+packages/blocks/src/console/run.tsx
+  h_f0766e80fd3864 7-9,34-35,48-49,68-116,141-145,147-153,191-192,204
+packages/blocks/src/review/diff-review-pane.test.tsx
+  h_f0766e80fd3864 54-57,61-62,64
+packages/blocks/src/review/diff-review-pane.tsx
+  h_f0766e80fd3864 252,305,321
+packages/blocks/src/review/review-actions.tsx
+  h_f0766e80fd3864 147
+packages/blocks/src/review/run-delivery.tsx
+  h_f0766e80fd3864 33,35-36,41-46
+packages/blocks/src/timeline/agent-timeline.test.tsx
+  h_f0766e80fd3864 100-125
+packages/blocks/src/timeline/agent-timeline.tsx
+  h_f0766e80fd3864 24,38,76,138,146,149
+packages/blocks/src/timeline/timeline-event.tsx
+  h_f0766e80fd3864 54,61,161-171,180-226
+packages/blocks/src/timeline/timeline-steps.tsx
+  h_f0766e80fd3864 69,75,96,119-123
+packages/ui/src/components/scroll-area.tsx
+  h_f0766e80fd3864 23,30-35
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.6.24",
+  "base_commit_sha": "c33dd316f1f8953d6b6f6c620bb2ad05af92607b",
+  "prompts": {},
+  "humans": {
+    "h_f0766e80fd3864": {
+      "author": "Zack <heyloyep@gmail.com>"
+    }
+  }
+}
