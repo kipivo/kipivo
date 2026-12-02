@@ -10,7 +10,7 @@ import { readWebApiTarget } from "./src/env";
 
 const noStore = { headers: { "cache-control": "no-store" } };
 
-const promptLinkPrivacy = { headers: { ...noStore.headers, "referrer-policy": "no-referrer" } };
+const privateDocument = { headers: { ...noStore.headers, "referrer-policy": "no-referrer" } };
 
 const publicCache = {
   headers: { "cache-control": "public, max-age=300, stale-while-revalidate=86400" },
@@ -52,13 +52,16 @@ export default defineConfig(({ command }) => ({
               "x-content-type-options": "nosniff",
             },
           },
-          "/dispatch": promptLinkPrivacy,
-          "/console/dispatch": promptLinkPrivacy,
-          "/sign-in": noStore,
-          "/desktop-sign-in": noStore,
-          "/mobile-sign-in": noStore,
-          "/forgot-password": noStore,
-          "/reset-password": noStore,
+          "/dispatch": privateDocument,
+          "/console/dispatch": privateDocument,
+          "/sign-in": privateDocument,
+          "/sign-up": privateDocument,
+          "/forgot-password": privateDocument,
+          "/reset-password": privateDocument,
+          "/two-factor": privateDocument,
+          "/desktop-sign-in": privateDocument,
+          "/mobile-sign-in": privateDocument,
+          "/oauth/consent": privateDocument,
           "/invitations/**": noStore,
           "/ops": noStore,
           "/ops/**": noStore,
@@ -107,7 +110,7 @@ export default defineConfig(({ command }) => ({
 }));
 
 const publicModule =
-  /\/src\/(?:layouts\/landing\.tsx|features\/marketing\/public-site\.tsx|routes\/(?:invitations\.\$token\.tsx|dispatch\.tsx|__root\.tsx|index\.tsx|\(auth\)\/[^?]+|\(console\)\/console\/(?:index|route)\.tsx|\((?:marketing|docs)\)\/[^?]+))(?:\?|$)/;
+  /\/src\/(?:layouts\/(?:landing|auth-layout)\.tsx|features\/(?:auth\/[^?]+|marketing\/public-site\.tsx)|routes\/(?:invitations\.\$token\.tsx|dispatch\.tsx|__root\.tsx|index\.tsx|\(auth\)\/[^?]+|\(console\)\/console\/(?:index|route)\.tsx|\((?:marketing|docs)\)\/[^?]+))(?:\?|$)/;
 const consoleModule = /\/packages\/(?:client|blocks)\/src\//;
 const routeSchemas = /\/packages\/blocks\/src\/console-paths\.ts$/;
 

@@ -44,6 +44,8 @@ test("registers a UV-protected passkey and signs in with it", async ({
 
     await page.getByRole("button", { name: "Account", exact: true }).click();
     await page.getByRole("menuitem", { name: "Sign out", exact: true }).click();
+    await page.locator("header").getByRole("link", { name: "Sign in", exact: true }).click();
+    await expect(page).toHaveURL(/\/sign-in$/);
     await expect(page.getByRole("button", { name: "Sign in with a passkey" })).toBeVisible();
     const options = page.waitForResponse(
       (response) =>

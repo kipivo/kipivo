@@ -1,70 +1,121 @@
 import { useLocale } from "@kipivo/i18n";
 import * as m from "@kipivo/i18n/messages";
-import { Button, Input, Notice } from "@kipivo/ui";
-import { useState, type FormEvent } from "react";
+import { Button, Notice } from "@kipivo/ui";
+import { useState, useSyncExternalStore } from "react";
+import { AuthHeading, authLink } from "../../layouts/auth-layout";
 import { authRequest } from "./auth";
-import { AuthHeading, Landing } from "../../layouts/landing";
+import {
+  AuthEmailField,
+  AuthError,
+  AuthUnavailable,
+  NewPasswordFields,
+  useAuthAction,
+} from "./auth-form";
+import { authHref, type AuthContinuation } from "./auth-navigation";
+import { useAuthProviders } from "./auth-providers";
 
-export function PasswordReset({ mode, token }: { mode: "request" | "reset"; token?: string }) {
+const subscribe = () => () => {};
+const clientReady = () => true;
+const serverReady = () => false;
+
+export function ForgotPassword({ search }: { search: AuthContinuation }) {
+  const providers = useAuthProviders();
   const locale = useLocale();
-  const [status, setStatus] = useState<"pending" | "success" | "error">();
-  const request = mode === "request";
-  const copy = (message: typeof m.authForgot) => message({}, { locale });
-  async function submit(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    const form = new FormData(event.currentTarget);
-    setStatus("pending");
-    try {
-      if (request) await authRequest("request-password-reset", { email: form.get("email") });
-      else await authRequest("reset-password", { token, newPassword: form.get("password") });
-      setStatus("success");
-      if (!request) window.history.replaceState(null, "", "/reset-password");
-    } catch {
-      setStatus("error");
-    }
-  }
+  const options = { locale };
+  const [sent, setSent] = useState(false);
+  const { pending, error, submit } = useAuthAction(m.authResetRequestFailed);
   return (
-    <Landing locale={locale}>
-      <AuthHeading>{copy(request ? m.authForgot : m.authReset)}</AuthHeading>
-      {status === "success" ? (
-        <p role="status">{copy(request ? m.authResetSent : m.authResetSuccess)}</p>
-      ) : !request && !token ? (
-        <Notice>{copy(m.authResetFailed)}</Notice>
+    <>
+      <AuthHeading>{m.authReset({}, options)}</AuthHeading>
+      {providers === "error" ? (
+        <AuthUnavailable />
+      ) : !providers ? (
+        <p className="text-sm text-muted-foreground" role="status">
+          {m.publicCheckingSession({}, options)}
+        </p>
+      ) : !providers.passwordReset ? (
+        <Notice>{m.authResetUnavailable({}, options)}</Notice>
+      ) : sent ? (
+        <p role="status" className="text-sm text-success">
+          {m.authResetSent({}, options)}
+        </p>
       ) : (
         <form
           method="post"
-          onSubmit={(event) => void submit(event)}
-          className="grid gap-3"
-          aria-busy={status === "pending"}
+          className="grid gap-3.5"
+          aria-busy={pending}
+          onSubmit={(event) => {
+            event.preventDefault();
+            const email = String(new FormData(event.currentTarget).get("email") ?? "").trim();
+            void submit(async () => {
+              await authRequest("request-password-reset", { email });
+              setSent(true);
+            });
+          }}
         >
-          <label className="grid gap-1.5 text-sm font-medium">
-            {copy(request ? m.publicEmail : m.accountNewPassword)}
-            {request ? (
-              <Input name="email" type="email" autoComplete="email" required />
-            ) : (
-              <Input
-                name="password"
-                type="password"
-                autoComplete="new-password"
-                minLength={12}
-                maxLength={128}
-                required
-              />
-            )}
-          </label>
-          <Button type="submit" variant="primary" disabled={status === "pending"}>
-            {copy(request ? m.authSendReset : m.authReset)}
+          <AuthEmailField />
+          <AuthError error={error} />
+          <Button type="submit" variant="primary" disabled={pending}>
+            {m.authSendReset({}, options)}
           </Button>
         </form>
       )}
-      {status === "error" && (
-        <p role="alert" className="text-destructive">
-          {copy(m.authResetFailed)}
+      <BackToSignIn search={search} />
+    </>
+  );
+}
+
+export function ResetPassword({ token }: { token?: string }) {
+  const locale = useLocale();
+  const options = { locale };
+  const ready = useSyncExternalStore(subscribe, clientReady, serverReady);
+  const [complete, setComplete] = useState(false);
+  const { pending, error, submit } = useAuthAction(m.authResetFailed);
+  return (
+    <>
+      <AuthHeading>{m.authReset({}, options)}</AuthHeading>
+      {complete ? (
+        <p role="status" className="text-sm text-success">
+          {m.authResetSuccess({}, options)}
         </p>
+      ) : !token ? (
+        <Notice>{m.authResetFailed({}, options)}</Notice>
+      ) : (
+        <form
+          method="post"
+          className="grid gap-3.5"
+          aria-busy={pending}
+          onSubmit={(event) => {
+            event.preventDefault();
+            const form = new FormData(event.currentTarget);
+            const newPassword = form.get("password");
+            if (newPassword !== form.get("confirmation")) return;
+            void submit(async () => {
+              await authRequest("reset-password", { token, newPassword });
+              window.history.replaceState(window.history.state, "", "/reset-password");
+              setComplete(true);
+            });
+          }}
+        >
+          <fieldset disabled={pending || !ready} className="grid gap-3.5">
+            <NewPasswordFields label={m.authNewPassword({}, options)} />
+            <AuthError error={error} />
+            <Button type="submit" variant="primary" disabled={pending || !ready}>
+              {m.authReset({}, options)}
+            </Button>
+          </fieldset>
+        </form>
       )}
-      <a className="w-fit text-sm font-medium underline-offset-4 hover:underline" href="/sign-in">
-        {copy(m.publicSignIn)}
-      </a>
-    </Landing>
+      <BackToSignIn />
+    </>
+  );
+}
+
+function BackToSignIn({ search = {} }: { search?: AuthContinuation }) {
+  const locale = useLocale();
+  return (
+    <a href={authHref("/sign-in", search)} className={`w-fit text-sm ${authLink}`}>
+      {m.authBackToSignIn({}, { locale })}
+    </a>
   );
 }

@@ -20,6 +20,8 @@ import { Route as authForgotPasswordRouteImport } from './routes/(auth)/forgot-p
 import { Route as authMobileSignInRouteImport } from './routes/(auth)/mobile-sign-in'
 import { Route as authResetPasswordRouteImport } from './routes/(auth)/reset-password'
 import { Route as authSignInRouteImport } from './routes/(auth)/sign-in'
+import { Route as authSignUpRouteImport } from './routes/(auth)/sign-up'
+import { Route as authTwoFactorRouteImport } from './routes/(auth)/two-factor'
 import { Route as consoleConsoleRouteRouteImport } from './routes/(console)/console/route'
 import { Route as docsDocsRouteImport } from './routes/(docs)/docs'
 import { Route as marketingLangRouteImport } from './routes/(marketing)/$lang'
@@ -103,6 +105,16 @@ const authResetPasswordRoute = authResetPasswordRouteImport.update({
 const authSignInRoute = authSignInRouteImport.update({
   id: '/sign-in',
   path: '/sign-in',
+  getParentRoute: () => authRouteRoute,
+} as any)
+const authSignUpRoute = authSignUpRouteImport.update({
+  id: '/sign-up',
+  path: '/sign-up',
+  getParentRoute: () => authRouteRoute,
+} as any)
+const authTwoFactorRoute = authTwoFactorRouteImport.update({
+  id: '/two-factor',
+  path: '/two-factor',
   getParentRoute: () => authRouteRoute,
 } as any)
 const consoleConsoleRouteRoute = consoleConsoleRouteRouteImport.update({
@@ -294,6 +306,8 @@ export interface FileRoutesByFullPath {
   '/mobile-sign-in': typeof authMobileSignInRoute
   '/reset-password': typeof authResetPasswordRoute
   '/sign-in': typeof authSignInRoute
+  '/sign-up': typeof authSignUpRoute
+  '/two-factor': typeof authTwoFactorRoute
   '/docs': typeof docsDocsRoute
   '/$lang': typeof marketingLangRoute
   '/invitations/$token': typeof InvitationsTokenRoute
@@ -334,6 +348,8 @@ export interface FileRoutesByTo {
   '/mobile-sign-in': typeof authMobileSignInRoute
   '/reset-password': typeof authResetPasswordRoute
   '/sign-in': typeof authSignInRoute
+  '/sign-up': typeof authSignUpRoute
+  '/two-factor': typeof authTwoFactorRoute
   '/docs': typeof docsDocsRoute
   '/$lang': typeof marketingLangRoute
   '/invitations/$token': typeof InvitationsTokenRoute
@@ -372,6 +388,8 @@ export interface FileRoutesById {
   '/(auth)/mobile-sign-in': typeof authMobileSignInRoute
   '/(auth)/reset-password': typeof authResetPasswordRoute
   '/(auth)/sign-in': typeof authSignInRoute
+  '/(auth)/sign-up': typeof authSignUpRoute
+  '/(auth)/two-factor': typeof authTwoFactorRoute
   '/(docs)/docs': typeof docsDocsRoute
   '/(marketing)/$lang': typeof marketingLangRoute
   '/invitations/$token': typeof InvitationsTokenRoute
@@ -416,6 +434,8 @@ export interface FileRouteTypes {
     | '/mobile-sign-in'
     | '/reset-password'
     | '/sign-in'
+    | '/sign-up'
+    | '/two-factor'
     | '/docs'
     | '/$lang'
     | '/invitations/$token'
@@ -456,6 +476,8 @@ export interface FileRouteTypes {
     | '/mobile-sign-in'
     | '/reset-password'
     | '/sign-in'
+    | '/sign-up'
+    | '/two-factor'
     | '/docs'
     | '/$lang'
     | '/invitations/$token'
@@ -493,6 +515,8 @@ export interface FileRouteTypes {
     | '/(auth)/mobile-sign-in'
     | '/(auth)/reset-password'
     | '/(auth)/sign-in'
+    | '/(auth)/sign-up'
+    | '/(auth)/two-factor'
     | '/(docs)/docs'
     | '/(marketing)/$lang'
     | '/invitations/$token'
@@ -618,6 +642,20 @@ declare module '@tanstack/react-router' {
       path: '/sign-in'
       fullPath: '/sign-in'
       preLoaderRoute: typeof authSignInRouteImport
+      parentRoute: typeof authRouteRoute
+    }
+    '/(auth)/sign-up': {
+      id: '/(auth)/sign-up'
+      path: '/sign-up'
+      fullPath: '/sign-up'
+      preLoaderRoute: typeof authSignUpRouteImport
+      parentRoute: typeof authRouteRoute
+    }
+    '/(auth)/two-factor': {
+      id: '/(auth)/two-factor'
+      path: '/two-factor'
+      fullPath: '/two-factor'
+      preLoaderRoute: typeof authTwoFactorRouteImport
       parentRoute: typeof authRouteRoute
     }
     '/(console)/console': {
@@ -839,6 +877,8 @@ interface authRouteRouteChildren {
   authMobileSignInRoute: typeof authMobileSignInRoute
   authResetPasswordRoute: typeof authResetPasswordRoute
   authSignInRoute: typeof authSignInRoute
+  authSignUpRoute: typeof authSignUpRoute
+  authTwoFactorRoute: typeof authTwoFactorRoute
   authOauthConsentRoute: typeof authOauthConsentRoute
 }
 
@@ -848,6 +888,8 @@ const authRouteRouteChildren: authRouteRouteChildren = {
   authMobileSignInRoute: authMobileSignInRoute,
   authResetPasswordRoute: authResetPasswordRoute,
   authSignInRoute: authSignInRoute,
+  authSignUpRoute: authSignUpRoute,
+  authTwoFactorRoute: authTwoFactorRoute,
   authOauthConsentRoute: authOauthConsentRoute,
 }
 

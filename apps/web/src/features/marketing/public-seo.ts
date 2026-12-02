@@ -6,7 +6,7 @@ import { getServerEnv } from "../../env.server";
 export const publicPages = ["home", "privacy", "terms"] as const;
 export const publicLanguages = ["en", "zh"] as const;
 export type PublicPage = (typeof publicPages)[number];
-export const defaultDocsOrigin = "https://docs.kipivo.com";
+const defaultDocsOrigin = "https://docs.kipivo.com";
 
 export const pathFor = (locale: Locale, page: PublicPage = "home") =>
   `/${locale}${page === "home" ? "" : `/${page}`}`;

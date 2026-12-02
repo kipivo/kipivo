@@ -118,6 +118,55 @@ test.each([
 
 const pkce = `?code_challenge=${"A".repeat(43)}&state=${"B".repeat(43)}`;
 
+const authPages = [
+  ["/sign-in", "Sign in to the console"],
+  ["/sign-up", "Create account"],
+  ["/forgot-password", "Reset password"],
+  ["/reset-password?token=fixture", "Reset password"],
+  ["/two-factor", "Verify your sign-in"],
+  [`/desktop-sign-in${pkce}`, "Sign in to the console"],
+  [`/mobile-sign-in${pkce}`, "Sign in to the console"],
+  ["/oauth/consent", "Authorize application"],
+] as const;
+
+test.each(authPages)(
+  "%s renders an uncached auth page with referrer protection",
+  async (path, heading) => {
+    const response = await request(path);
+    assert.equal(response.status, 200, path);
+    assert.equal(response.headers.get("cache-control"), "no-store");
+    assert.equal(response.headers.get("referrer-policy"), "no-referrer");
+    const html = await response.text();
+    assert.match(html, new RegExp(`<h1[^>]*>${heading}`));
+    assert.match(html, /<meta name="referrer" content="no-referrer"/);
+    assert.doesNotMatch(html, /<meta name="referrer" content="same-origin"/);
+  },
+);
+
+test.each(["/auth", "/auth/sign-in", "/auth/sign-up", "/auth/two-factor"])(
+  "%s does not expose a prefixed auth route",
+  async (path) => {
+    const response = await request(path);
+    assert.equal(response.status, 404);
+    await response.body?.cancel();
+  },
+);
+
+test("signed-out home links to dedicated auth pages without an inline sign-in form", async () => {
+  const response = await request("/");
+  assert.equal(response.status, 200);
+  const html = await response.text();
+  assert.match(html, /<header[^>]*>.*href="\/sign-in"[^>]*>Sign in.*<\/header>/s);
+  const closing = html.match(/<section aria-labelledby="closing-cta"[\s\S]*?<\/section>/)?.[0];
+  assert.ok(closing);
+  assert.match(closing, /href="\/sign-in"/);
+  assert.match(closing, /href="\/sign-up"/);
+  assert.doesNotMatch(
+    html,
+    /<form[ >]|name="(?:email|password|username)"|Sign in to the console|Dev Login/,
+  );
+});
+
 test("public documents do not preload the console or the client transport", async () => {
   const markers = ["Missing ConsoleProvider", "X-Kipivo-Filename"];
   const assets = await Promise.all(
@@ -139,12 +188,7 @@ test("public documents do not preload the console or the client transport", asyn
     "/",
     "/en",
     "/zh/privacy",
-    "/sign-in",
-    `/desktop-sign-in${pkce}`,
-    `/mobile-sign-in${pkce}`,
-    "/forgot-password",
-    "/reset-password?token=fixture",
-    "/oauth/consent",
+    ...authPages.map(([path]) => path),
     "/invitations/fixture",
   ]) {
     const response = await request(path);
@@ -251,6 +295,9 @@ test("robots and sitemap use the configured origin and include only localized pu
     "/console/",
     "/workspaces/",
     "/sign-in",
+    "/sign-up",
+    "/two-factor",
+    "/oauth/consent",
     "/desktop-sign-in",
     "/mobile-sign-in",
     "/forgot-password",
@@ -326,8 +373,12 @@ test("public home serves signed-in visitors without redirecting or fetching work
   assert.equal(response.headers.get("cache-control"), "no-store");
   assert.equal(workspaceChecks.length, before);
   const html = await response.text();
-  assert.match(html, /href="\/console"/);
-  assert.match(html, /Signed in and ready to resume/);
+  assert.match(html, /<header[^>]*>.*href="\/console"[^>]*>Open console.*<\/header>/s);
+  const closing = html.match(/<section aria-labelledby="closing-cta"[\s\S]*?<\/section>/)?.[0];
+  assert.ok(closing);
+  assert.match(closing, /Signed in and ready to resume/);
+  assert.match(closing, /href="\/console"[^>]*>Open console/);
+  assert.doesNotMatch(closing, /href="\/sign-(?:up|in)"/);
   assert.doesNotMatch(html, /Sign in to the console/);
 });
 

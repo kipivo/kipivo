@@ -1,6 +1,8 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { PasswordReset } from "../../features/auth/password-reset";
+import { continuation } from "../../features/auth/auth-navigation";
+import { ForgotPassword } from "../../features/auth/password-reset";
 
 export const Route = createFileRoute("/(auth)/forgot-password")({
-  component: () => <PasswordReset mode="request" />,
+  validateSearch: continuation,
+  component: () => <ForgotPassword search={Route.useSearch()} />,
 });

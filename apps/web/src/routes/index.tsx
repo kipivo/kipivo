@@ -2,7 +2,6 @@ import { useLocale } from "@kipivo/i18n";
 import { createFileRoute } from "@tanstack/react-router";
 import { AppShell } from "../layouts/app-shell";
 import { useBrowserSession } from "../features/auth/auth";
-import { BrowserSignInFields } from "../features/auth/browser-sign-in";
 import { loadPublicSettings } from "../features/marketing/public-seo";
 import { PublicSite } from "../features/marketing/public-site";
 import { preflightSession } from "../features/console/session-preflight";
@@ -37,7 +36,6 @@ function HomeContent() {
       origin={settings?.origin}
       docsOrigin={settings?.docsOrigin}
       androidApkUrl={settings?.androidApkUrl}
-      signIn={signedIn ? undefined : <BrowserSignInFields redirectTo="/console" />}
     />
   );
 }

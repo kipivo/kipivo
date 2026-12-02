@@ -1,20 +1,25 @@
-import { useLocale } from "@kipivo/i18n";
-import { PublicFooter } from "../../features/marketing/public-footer";
 import { createFileRoute, Outlet } from "@tanstack/react-router";
+import { authHeaders } from "../../features/auth/auth-navigation";
 import { AppShell } from "../../layouts/app-shell";
+import { AuthLayout } from "../../layouts/auth-layout";
 
-export const Route = createFileRoute("/(auth)")({ component: AuthLayout });
+export const Route = createFileRoute("/(auth)")({
+  headers: () => authHeaders,
+  head: () => ({
+    meta: [
+      { name: "robots", content: "noindex, nofollow" },
+      { name: "referrer", content: "no-referrer" },
+    ],
+  }),
+  component: AuthRouteLayout,
+});
 
-function AuthLayout() {
-  const locale = useLocale();
+function AuthRouteLayout() {
   return (
     <AppShell>
-      <main id="main" tabIndex={-1}>
+      <AuthLayout>
         <Outlet />
-      </main>
-      <div className="mx-auto w-full max-w-6xl px-6 md:px-12">
-        <PublicFooter locale={locale} />
-      </div>
+      </AuthLayout>
     </AppShell>
   );
 }

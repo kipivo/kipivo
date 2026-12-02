@@ -11,7 +11,6 @@ import {
   SmartPhone01Icon,
 } from "@kipivo/ui/icons";
 import { notFound } from "@tanstack/react-router";
-import type { ReactNode } from "react";
 import { PublicCapabilities } from "./public-capabilities";
 import { PublicCommands } from "./public-commands";
 import { PublicFooter } from "./public-footer";
@@ -38,7 +37,6 @@ export function PublicSite({
   origin,
   docsOrigin,
   androidApkUrl,
-  signIn,
 }: {
   locale: Locale;
   page?: PublicPage;
@@ -46,11 +44,11 @@ export function PublicSite({
   origin?: string;
   docsOrigin?: string;
   androidApkUrl?: string;
-  signIn?: ReactNode;
 }) {
   const copy: PublicCopy = (message) => message({}, { locale });
   const other = locale === "en" ? "zh" : "en";
   const docsHref = docsUrlFor(locale, docsOrigin);
+  const webHref = signedIn ? "/console" : "/sign-in";
   return (
     <div className="mx-auto grid min-h-dvh w-full max-w-[90rem] grid-cols-[minmax(0,1fr)] grid-rows-[auto_1fr_auto] px-5 sm:px-10 lg:px-16">
       <header className="sticky top-0 z-20 flex min-h-16 flex-wrap items-center justify-between gap-x-3 gap-y-2 border-b border-border bg-background/95 py-3">
@@ -130,10 +128,10 @@ export function PublicSite({
               </p>
               <div className="flex flex-wrap items-center gap-2.5">
                 <a
-                  href="/console"
+                  href={webHref}
                   className="inline-flex min-h-11 items-center gap-3 rounded-full bg-primary px-5 text-sm font-semibold text-primary-foreground transition-opacity hover:opacity-90"
                 >
-                  {copy(m.publicEnterConsole)}
+                  {copy(signedIn ? m.publicEnterConsole : m.publicEmailSignIn)}
                   <Icon icon={ArrowRight01Icon} size={18} aria-hidden />
                 </a>
                 <a
@@ -184,35 +182,43 @@ export function PublicSite({
             copy={copy}
             locale={locale}
             docsHref={docsHref}
+            webHref={webHref}
             origin={origin}
             androidApkUrl={androidApkUrl}
           />
 
-          {signedIn ? (
-            <section className="my-10 flex flex-wrap items-center justify-between gap-6 rounded-panel border border-border bg-sidebar p-6 text-sidebar-foreground sm:p-8">
-              <div className="grid gap-1.5">
-                <h2 className="text-xl font-semibold tracking-tight sm:text-2xl">
-                  {copy(m.publicSignedInHeading)}
-                </h2>
+          <section
+            aria-labelledby="closing-cta"
+            className="my-10 flex flex-wrap items-center justify-between gap-6 rounded-panel border border-border bg-sidebar p-6 text-sidebar-foreground sm:p-8"
+          >
+            <div className="grid gap-1.5">
+              <h2 id="closing-cta" className="text-xl font-semibold tracking-tight sm:text-2xl">
+                {copy(signedIn ? m.publicSignedInHeading : m.publicGetStarted)}
+              </h2>
+              {signedIn && (
                 <p className="max-w-[56ch] text-sm leading-relaxed text-muted-foreground">
                   {copy(m.publicSignedInBody)}
                 </p>
-              </div>
+              )}
+            </div>
+            <div className="flex flex-wrap gap-2.5">
               <a
-                href="/console"
+                href={webHref}
                 className="inline-flex min-h-11 items-center gap-3 rounded-full bg-primary px-5 text-sm font-semibold text-primary-foreground transition-opacity hover:opacity-90"
               >
-                {copy(m.publicEnterConsole)}
+                {copy(signedIn ? m.publicEnterConsole : m.publicEmailSignIn)}
                 <Icon icon={ArrowRight01Icon} size={18} aria-hidden />
               </a>
-            </section>
-          ) : (
-            signIn && (
-              <section className="mx-auto my-12 max-w-lg rounded-panel border border-border bg-card p-5 shadow-card sm:p-8">
-                {signIn}
-              </section>
-            )
-          )}
+              {!signedIn && (
+                <a
+                  href="/sign-up"
+                  className="inline-flex min-h-11 items-center rounded-full border border-border bg-card px-5 text-sm font-semibold transition-colors hover:bg-muted"
+                >
+                  {copy(m.publicCreateAccount)}
+                </a>
+              )}
+            </div>
+          </section>
         </main>
       )}
       <PublicFooter locale={locale} docsHref={docsHref} />
@@ -224,17 +230,19 @@ function GetKipivo({
   copy,
   locale,
   docsHref,
+  webHref,
   origin,
   androidApkUrl,
 }: {
   copy: PublicCopy;
   locale: Locale;
   docsHref: string;
+  webHref: string;
   origin?: string;
   androidApkUrl?: string;
 }) {
   const targets = [
-    [Globe02Icon, m.publicWebLabel, "/console"],
+    [Globe02Icon, m.publicWebLabel, webHref],
     [LaptopIcon, m.publicDesktopDownload, "https://github.com/kipivo/kipivo/releases"],
     [
       SmartPhone01Icon,

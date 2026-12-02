@@ -3,8 +3,8 @@ import * as m from "@kipivo/i18n/messages";
 import { Button, Notice } from "@kipivo/ui";
 import { z } from "zod";
 import { useBrowserSession } from "./auth";
-import { BrowserSignIn } from "./browser-sign-in";
-import { AuthHeading, Landing } from "../../layouts/landing";
+import { BrowserAuth } from "./browser-auth";
+import { AuthHeading } from "../../layouts/auth-layout";
 
 const nonce = z.string().regex(/^[A-Za-z0-9_-]{43}$/);
 export const authorization = z.object({
@@ -17,9 +17,10 @@ function NativeSignInError({ client }: { client: NativeClient }) {
   const locale = useLocale();
   const message = client === "desktop" ? m.publicStartDesktopSignIn : m.publicStartMobileSignIn;
   return (
-    <Landing locale={locale}>
+    <>
+      <AuthHeading>{m.publicSignIn({}, { locale })}</AuthHeading>
       <Notice>{message({}, { locale })}</Notice>
-    </Landing>
+    </>
   );
 }
 
@@ -33,13 +34,19 @@ export function NativeSignIn({
   const locale = useLocale();
   const session = useBrowserSession();
   if (!search.code_challenge || !search.state) return <NativeSignInError client={client} />;
-  if (session !== "signed-in") return <BrowserSignIn />;
+  if (session !== "signed-in") {
+    const params = new URLSearchParams({
+      code_challenge: search.code_challenge,
+      state: search.state,
+    });
+    return <BrowserAuth search={{ returnTo: `/${client}-sign-in?${params}` }} />;
+  }
   const title = client === "desktop" ? m.publicConnectDesktop : m.publicConnectMobile;
   const instructions =
     client === "desktop" ? m.publicDesktopInstructions : m.publicMobileInstructions;
   const action = client === "desktop" ? m.publicOpenDesktop : m.publicOpenMobile;
   return (
-    <Landing locale={locale}>
+    <>
       <AuthHeading>{title({}, { locale })}</AuthHeading>
       <p className="text-sm text-muted-foreground">{instructions({}, { locale })}</p>
       <form method="post" action={`/api/${client}/authorize`}>
@@ -49,6 +56,6 @@ export function NativeSignIn({
           {action({}, { locale })}
         </Button>
       </form>
-    </Landing>
+    </>
   );
 }

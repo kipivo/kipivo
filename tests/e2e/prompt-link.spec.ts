@@ -3,7 +3,7 @@ import { expect, test } from "@playwright/test";
 test("a signed-in Prompt Link preselects a project and waits for manual dispatch", async ({
   page,
 }) => {
-  await page.goto("/");
+  await page.goto("/sign-in");
   await page.getByLabel("Development username").fill("golden");
   await page.getByRole("button", { name: "Dev Login" }).click();
   await expect(page).toHaveURL(/\/console\/workspaces\/[\da-f-]{36}$/);
@@ -56,7 +56,7 @@ test("a full-size Chinese draft produces a short link and survives login without
     await page.getByLabel("Development username").fill("golden");
     await page.getByRole("button", { name: "Dev Login" }).click();
   };
-  await page.goto("/");
+  await page.goto("/sign-in");
   await signIn();
   await expect(page).toHaveURL(/\/console\/workspaces\/[\da-f-]{36}$/);
   const href = await page.getByRole("link", { name: "golden-repo main" }).getAttribute("href");

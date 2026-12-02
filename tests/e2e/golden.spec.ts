@@ -12,7 +12,7 @@ async function chooseOption(page: Page, select: Locator, name: string) {
 }
 
 async function login(page: Page, projectsHeading = "Projects") {
-  await page.goto("/");
+  await page.goto("/sign-in");
   const zh = projectsHeading === "项目";
   await page.getByLabel(zh ? "开发登录用户名" : "Development username").fill("golden");
   await page.getByRole("button", { name: zh ? "开发登录" : "Dev Login" }).click();
@@ -112,6 +112,10 @@ test("signed-in visitors can browse home while /console redirects to the default
   await page.getByRole("button", { name: "Account", exact: true }).click();
   await page.getByRole("menuitem", { name: "Sign out", exact: true }).click();
   expect((await signOut).ok()).toBe(true);
+  await expect(page).toHaveURL(/\/$/);
+  await expect(page.getByRole("button", { name: "Dev Login" })).toHaveCount(0);
+  await page.locator("header").getByRole("link", { name: "Sign in", exact: true }).click();
+  await expect(page).toHaveURL(/\/sign-in$/);
   await expect(page.getByRole("button", { name: "Dev Login" })).toBeVisible();
   expect(renderErrors).toEqual([]);
 });
@@ -653,11 +657,15 @@ test("email registration on the Mobile authorization page resumes with consent",
   expect(valid?.status()).toBe(200);
   await expect(page.getByLabel("Email", { exact: true })).toBeVisible();
   await expect(page.getByRole("button", { name: "Continue with GitHub" })).toHaveCount(0);
-  await page.getByRole("button", { name: "Create account", exact: true }).click();
+  await page.getByRole("link", { name: "Create account", exact: true }).click();
+  await expect(page).toHaveURL(/\/sign-up\?/);
+  expect(new URL(page.url()).searchParams.get("returnTo")).toBe(authorizePath);
   await expect(page.getByText("Use at least 12 characters.")).toBeVisible();
   await page.getByLabel("Email", { exact: true }).fill(email);
   await page.getByLabel("Password", { exact: true }).fill(password);
+  await page.getByLabel("Confirm password", { exact: true }).fill(password);
   await page.getByRole("button", { name: "Create account", exact: true }).click();
+  await expect(page).toHaveURL(authorizePath);
   await expect(page.getByRole("heading", { name: "Connect Kipivo Mobile" })).toBeVisible();
   const consent = page.locator('form[action="/api/mobile/authorize"]');
   await expect(consent.getByRole("button", { name: "Open Kipivo Mobile" })).toBeVisible();

@@ -1,30 +1,18 @@
-import { invitationToken } from "@kipivo/protocol";
-import { createFileRoute, Navigate } from "@tanstack/react-router";
-import { useEffect } from "react";
-import { z } from "zod";
+import { createFileRoute } from "@tanstack/react-router";
 import { useBrowserSession } from "../../features/auth/auth";
-import { BrowserSignIn } from "../../features/auth/browser-sign-in";
+import { continuation } from "../../features/auth/auth-navigation";
+import { BrowserAuth, SignedInRedirect } from "../../features/auth/browser-auth";
 
 export const Route = createFileRoute("/(auth)/sign-in")({
-  headers: () => ({ "Referrer-Policy": "no-referrer" }),
-  head: () => ({ meta: [{ name: "referrer", content: "no-referrer" }] }),
-  validateSearch: z.object({
-    returnTo: z.literal("device").optional().catch(undefined),
-    invite: invitationToken.optional().catch(undefined),
-    backup: z.uuid().optional().catch(undefined),
-  }),
-  component: SignIn,
+  validateSearch: continuation,
+  component: Page,
 });
 
-function SignIn() {
-  const { returnTo, backup, invite } = Route.useSearch();
-  const signedIn = useBrowserSession() === "signed-in";
-  useEffect(() => {
-    if (!signedIn) return;
-    if (invite) window.location.replace("/invitations/" + invite);
-    else if (backup) window.location.replace("/api/workspace-exports/" + backup + "/approve");
-    else if (returnTo === "device") window.location.replace("/device");
-  }, [signedIn, returnTo, backup, invite]);
-  if (!signedIn) return <BrowserSignIn />;
-  return returnTo === "device" || backup || invite ? null : <Navigate to="/console" replace />;
+function Page() {
+  const search = Route.useSearch();
+  return useBrowserSession() === "signed-in" ? (
+    <SignedInRedirect search={search} />
+  ) : (
+    <BrowserAuth mode="sign-in" search={search} />
+  );
 }
