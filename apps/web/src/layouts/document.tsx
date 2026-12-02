@@ -8,7 +8,7 @@ import type { ReactNode } from "react";
 
 export function WebDocument({ children }: { children: ReactNode }) {
   useSystemTheme();
-  const preference = useLocale();
+  const { locale: preference } = useLocale();
   const publicLanguage = useMatches({
     select: (matches) => {
       if (matches.some((match) => match._notFound)) return undefined;

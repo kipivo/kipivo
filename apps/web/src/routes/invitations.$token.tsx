@@ -34,9 +34,9 @@ function InvitationPage() {
 function Invitation() {
   const { token } = Route.useParams();
   const session = useBrowserSession();
-  const locale = useLocale();
+  const { locale, t } = useLocale();
   const [status, setStatus] = useState<"idle" | "pending" | "error">("idle");
-  const title = teamInvitationTitle({}, { locale });
+  const title = t(teamInvitationTitle);
   const valid = invitationToken.safeParse(token).success;
   if (valid && session === "signed-out")
     return <Navigate to="/sign-in" search={{ invite: token }} replace />;
@@ -55,14 +55,14 @@ function Invitation() {
     <Landing locale={locale}>
       <AuthHeading>{title}</AuthHeading>
       {!valid || status === "error" ? (
-        <Notice>{teamInvitationFailed({}, { locale })}</Notice>
+        <Notice>{t(teamInvitationFailed)}</Notice>
       ) : session === "error" ? (
-        <Notice retry={() => window.location.reload()}>{teamActionFailed({}, { locale })}</Notice>
+        <Notice retry={() => window.location.reload()}>{t(teamActionFailed)}</Notice>
       ) : session === "signed-in" ? (
         <>
-          <p className="text-sm text-muted-foreground">{teamInvitationHint({}, { locale })}</p>
+          <p className="text-sm text-muted-foreground">{t(teamInvitationHint)}</p>
           <Button variant="primary" disabled={status === "pending"} onClick={() => void accept()}>
-            {teamInvitationAccept({}, { locale })}
+            {t(teamInvitationAccept)}
           </Button>
         </>
       ) : null}

@@ -1,7 +1,9 @@
+import { useLocale } from "@kipivo/i18n";
+import * as m from "@kipivo/i18n/messages";
 import { Button, Disclosure } from "@kipivo/ui";
 import { useId, useState, type FormEvent } from "react";
 import { selectClass, SettingsError, SettingsField } from "../bots/bot-settings/shared";
-import { useAction, useMessages } from "../shared";
+import { useAction } from "../shared";
 import { useConsole } from "./context";
 
 export function GitHubForm({
@@ -12,7 +14,7 @@ export function GitHubForm({
   refresh: () => Promise<void>;
 }) {
   const { client } = useConsole();
-  const { t } = useMessages();
+  const { t } = useLocale();
   const action = useAction();
   const id = useId();
   const [accountLabel, setAccountLabel] = useState("");
@@ -41,14 +43,14 @@ export function GitHubForm({
       className="rounded-panel border border-border p-4"
       summaryId={id}
       summaryClassName="font-semibold"
-      summary={t("mcp.connectGithub")}
+      summary={t(m.mcpConnectGithub)}
     >
       <form
         aria-labelledby={id}
         onSubmit={(event) => void connect(event)}
         className="mt-3 grid gap-3"
       >
-        <SettingsField label="mcp.accountLabel">
+        <SettingsField label={t(m.mcpAccountLabel)}>
           {(props) => (
             <input
               {...props}
@@ -60,7 +62,7 @@ export function GitHubForm({
             />
           )}
         </SettingsField>
-        <SettingsField label="mcp.githubToken">
+        <SettingsField label={t(m.mcpGithubToken)}>
           {(props) => (
             <input
               {...props}
@@ -81,7 +83,7 @@ export function GitHubForm({
           className="justify-self-start"
           disabled={action.pending}
         >
-          {t("mcp.connectGithub")}
+          {t(m.mcpConnectGithub)}
         </Button>
       </form>
     </Disclosure>

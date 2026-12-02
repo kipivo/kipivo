@@ -1,3 +1,5 @@
+import { useLocale } from "@kipivo/i18n";
+import * as m from "@kipivo/i18n/messages";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { Modal, Switch, View } from "react-native";
@@ -5,13 +7,13 @@ import { clearLocalSession } from "./auth";
 import { useMobileAuth } from "./auth-session";
 import { clearLocalPushToken } from "./notifications";
 import { useSession } from "./session";
-import { Action, Body, Field, Screen, Section, useCopy } from "./ui";
+import { Action, Body, Field, Screen, Section } from "./ui";
 
 const securityKey = ["account-security"] as const;
 export function AccountSecurity() {
   const { client } = useSession();
   const { signedOut } = useMobileAuth();
-  const t = useCopy();
+  const { t } = useLocale();
   const cache = useQueryClient();
   const [mode, setMode] = useState<"password" | "delete">();
   const [current, setCurrent] = useState("");
@@ -73,14 +75,12 @@ export function AccountSecurity() {
   const deleting = mode === "delete";
   const busy = remove.isPending || change.isPending;
   return (
-    <Section title={t("account.title")}>
-      <Body>{t("account.sessions")}</Body>
+    <Section title={t(m.accountTitle)}>
+      <Body>{t(m.accountSessions)}</Body>
       {sessions.data?.map((session) => (
         <View key={session.id} style={{ gap: 6 }}>
           <Body>
-            {session.current
-              ? t("account.current")
-              : session.userAgent || t("account.unknownDevice")}
+            {session.current ? t(m.accountCurrent) : session.userAgent || t(m.accountUnknownDevice)}
           </Body>
           <Body tone="muted">
             {[new Date(session.createdAt).toLocaleString(), session.ipAddress]
@@ -90,7 +90,7 @@ export function AccountSecurity() {
           {!session.current && (
             <Action
               kind="secondary"
-              label={t("account.revoke")}
+              label={t(m.accountRevoke)}
               disabled={revoke.isPending}
               onPress={() => revoke.mutate(session.id)}
             />
@@ -100,7 +100,7 @@ export function AccountSecurity() {
       {sessions.data?.some((session) => !session.current) && (
         <Action
           kind="secondary"
-          label={t("account.revokeOthers")}
+          label={t(m.accountRevokeOthers)}
           onPress={() => revoke.mutate(undefined)}
           disabled={revoke.isPending}
         />
@@ -108,20 +108,20 @@ export function AccountSecurity() {
       {account.data?.hasPassword && (
         <Action
           kind="secondary"
-          label={t("account.changePassword")}
+          label={t(m.accountChangePassword)}
           onPress={() => open("password")}
         />
       )}
       <Action
         kind="secondary"
-        label={t("account.delete")}
+        label={t(m.accountDelete)}
         disabled={!account.data}
         onPress={() => open("delete")}
       />
       {(account.isError || sessions.isError || revoke.isError) && (
-        <Body tone="danger">{t("account.failed")}</Body>
+        <Body tone="danger">{t(m.accountFailed)}</Body>
       )}
-      {change.isSuccess && <Body>{t("account.updated")}</Body>}
+      {change.isSuccess && <Body>{t(m.accountUpdated)}</Body>}
       <Modal
         visible={!!mode}
         animationType="slide"
@@ -131,11 +131,11 @@ export function AccountSecurity() {
         }}
       >
         <Screen adjustForKeyboard includeTopInset>
-          <Section title={t(deleting ? "account.delete" : "account.changePassword")}>
-            {deleting && <Body tone="danger">{t("account.deleteNotice")}</Body>}
+          <Section title={t(deleting ? m.accountDelete : m.accountChangePassword)}>
+            {deleting && <Body tone="danger">{t(m.accountDeleteNotice)}</Body>}
             {account.data?.hasPassword && (
               <Field
-                label={t("account.currentPassword")}
+                label={t(m.accountCurrentPassword)}
                 secureTextEntry
                 autoComplete="current-password"
                 maxLength={128}
@@ -145,7 +145,7 @@ export function AccountSecurity() {
             )}
             {deleting ? (
               <Field
-                label={t("account.deleteConfirm")}
+                label={t(m.accountDeleteConfirm)}
                 autoCapitalize="characters"
                 autoCorrect={false}
                 autoComplete="off"
@@ -155,7 +155,7 @@ export function AccountSecurity() {
             ) : (
               <>
                 <Field
-                  label={t("account.newPassword")}
+                  label={t(m.accountNewPassword)}
                   secureTextEntry
                   autoComplete="new-password"
                   maxLength={128}
@@ -164,18 +164,18 @@ export function AccountSecurity() {
                 />
                 <View style={{ flexDirection: "row", alignItems: "center", gap: 10 }}>
                   <Switch
-                    accessibilityLabel={t("account.revokeOthers")}
+                    accessibilityLabel={t(m.accountRevokeOthers)}
                     value={revokeOthers}
                     onValueChange={setRevokeOthers}
                   />
-                  <Body>{t("account.revokeOthers")}</Body>
+                  <Body>{t(m.accountRevokeOthers)}</Body>
                 </View>
               </>
             )}
-            {(remove.isError || change.isError) && <Body tone="danger">{t("account.failed")}</Body>}
-            <Action kind="secondary" label={t("account.cancel")} disabled={busy} onPress={close} />
+            {(remove.isError || change.isError) && <Body tone="danger">{t(m.accountFailed)}</Body>}
+            <Action kind="secondary" label={t(m.accountCancel)} disabled={busy} onPress={close} />
             <Action
-              label={t(deleting ? "account.delete" : "account.changePassword")}
+              label={t(deleting ? m.accountDelete : m.accountChangePassword)}
               disabled={
                 busy ||
                 (!!account.data?.hasPassword && !current) ||

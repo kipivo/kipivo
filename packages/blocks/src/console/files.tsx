@@ -1,3 +1,5 @@
+import { useLocale } from "@kipivo/i18n";
+import * as m from "@kipivo/i18n/messages";
 import { keys } from "@kipivo/client/react";
 import type { RpcInput, RpcOutput } from "@kipivo/protocol";
 import { Badge, Button, ButtonGroup, EmptyState, Notice } from "@kipivo/ui";
@@ -5,21 +7,21 @@ import { File01Icon, Icon } from "@kipivo/ui/icons";
 import { useInfiniteQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { Attachment } from "../attachments";
-import { useAction, useMessages } from "../shared";
+import { useAction } from "../shared";
 import { useConsole } from "./context";
 
 type Kind = RpcInput["files"]["list"]["kind"];
 type Item = RpcOutput["files"]["list"]["items"][number];
 const filters = [
-  [undefined, "files.all"],
-  ["attachment", "files.attachments"],
-  ["artifact_blob", "files.artifacts"],
-  ["preview_asset", "files.previews"],
+  [undefined, "all", m.fileLibraryAll],
+  ["attachment", "attachment", m.fileLibraryAttachment],
+  ["artifact_blob", "artifact_blob", m.fileLibraryArtifact],
+  ["preview_asset", "preview_asset", m.fileLibraryPreview],
 ] as const;
 
 export function FileLibrary({ workspaceId }: { workspaceId: string }) {
   const { client } = useConsole();
-  const { t } = useMessages();
+  const { t } = useLocale();
   const [kind, setKind] = useState<Kind>();
   const query = useInfiniteQuery({
     queryKey: [...keys.fileLibrary(workspaceId), kind],
@@ -31,11 +33,11 @@ export function FileLibrary({ workspaceId }: { workspaceId: string }) {
   const items = query.data?.pages.flatMap((page) => page.items) ?? [];
   return (
     <section className="grid gap-4">
-      <h1 className="text-3xl font-semibold tracking-tight">{t("files.title")}</h1>
-      <ButtonGroup className="w-fit flex-wrap gap-1.5" aria-label={t("files.title")}>
-        {filters.map(([value, label]) => (
+      <h1 className="text-3xl font-semibold tracking-tight">{t(m.fileLibraryTitle)}</h1>
+      <ButtonGroup className="w-fit flex-wrap gap-1.5" aria-label={t(m.fileLibraryTitle)}>
+        {filters.map(([value, key, label]) => (
           <Button
-            key={label}
+            key={key}
             size="sm"
             aria-pressed={kind === value}
             variant={kind === value ? "primary" : "ghost"}
@@ -46,10 +48,10 @@ export function FileLibrary({ workspaceId }: { workspaceId: string }) {
         ))}
       </ButtonGroup>
       {query.isPending ? (
-        <Notice>{t("activity.loading")}</Notice>
+        <Notice>{t(m.activityLoading)}</Notice>
       ) : query.isError ? (
-        <Notice retry={() => void query.refetch()} retryLabel={t("common.tryAgain")}>
-          {t("files.failed")}
+        <Notice retry={() => void query.refetch()} retryLabel={t(m.commonTryAgain)}>
+          {t(m.fileLibraryFailed)}
         </Notice>
       ) : items.length ? (
         <ul className="divide-y divide-border overflow-hidden rounded-panel border border-border bg-card">
@@ -58,7 +60,7 @@ export function FileLibrary({ workspaceId }: { workspaceId: string }) {
           ))}
         </ul>
       ) : (
-        <EmptyState title={t("files.empty")} />
+        <EmptyState title={t(m.fileLibraryEmpty)} />
       )}
       {query.hasNextPage && (
         <Button
@@ -67,7 +69,7 @@ export function FileLibrary({ workspaceId }: { workspaceId: string }) {
           disabled={query.isFetchingNextPage}
           onClick={() => void query.fetchNextPage()}
         >
-          {t("files.more")}
+          {t(m.fileLibraryMore)}
         </Button>
       )}
     </section>
@@ -76,7 +78,7 @@ export function FileLibrary({ workspaceId }: { workspaceId: string }) {
 
 function LibraryItem({ workspaceId, file }: { workspaceId: string; file: Item }) {
   const { client } = useConsole();
-  const { t, locale } = useMessages();
+  const { locale, t } = useLocale();
   const cache = useQueryClient();
   const action = useAction();
   const [confirming, setConfirming] = useState(false);
@@ -86,7 +88,7 @@ function LibraryItem({ workspaceId, file }: { workspaceId: string; file: Item })
       await cache.invalidateQueries({ queryKey: keys.workspace(workspaceId) });
     });
   }
-  const label = filters.find(([kind]) => kind === file.kind)?.[1] ?? "files.all";
+  const label = filters.find(([kind]) => kind === file.kind)?.[2] ?? m.fileLibraryAll;
   return (
     <li className="grid gap-3 p-4 sm:p-5">
       <div className="flex flex-wrap items-center gap-3">
@@ -103,16 +105,16 @@ function LibraryItem({ workspaceId, file }: { workspaceId: string; file: Item })
       </div>
       <Attachment client={client.files} id={file.id} metadata={file} />
       <p className="text-xs wrap-anywhere text-muted-foreground">
-        {t("files.digest")} <code>{file.sha256}</code>
+        {t(m.fileLibraryDigest)} <code>{file.sha256}</code>
       </p>
       {action.error !== null && (
         <p role="alert" className="text-sm text-destructive">
-          {t("files.deleteFailed")}
+          {t(m.fileLibraryDeleteFailed)}
         </p>
       )}
       {confirming ? (
         <div className="grid gap-2">
-          <p className="text-sm">{t("files.deleteConfirm", { name: file.filename })}</p>
+          <p className="text-sm">{t(m.fileLibraryDeleteConfirm, { name: file.filename })}</p>
           <div className="flex flex-wrap gap-2">
             <Button
               size="sm"
@@ -120,16 +122,16 @@ function LibraryItem({ workspaceId, file }: { workspaceId: string; file: Item })
               variant="destructive"
               onClick={() => void remove()}
             >
-              {t("files.delete")}
+              {t(m.fileLibraryDelete)}
             </Button>
             <Button size="sm" disabled={action.pending} onClick={() => setConfirming(false)}>
-              {t("files.cancel")}
+              {t(m.fileLibraryCancel)}
             </Button>
           </div>
         </div>
       ) : (
         <Button className="w-fit" size="sm" onClick={() => setConfirming(true)}>
-          {t("files.delete")}
+          {t(m.fileLibraryDelete)}
         </Button>
       )}
     </li>

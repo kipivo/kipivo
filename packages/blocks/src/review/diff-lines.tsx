@@ -1,7 +1,8 @@
+import { useLocale } from "@kipivo/i18n";
+import * as m from "@kipivo/i18n/messages";
 import type { UnifiedDiffLine } from "@kipivo/protocol";
 import type { createDiffHighlighter } from "./diff-highlight";
 import { splitDiffLines } from "./split-diff";
-import { useMessages } from "../shared";
 import type { VirtualRowWindow } from "../virtual-rows";
 
 type Highlight = ReturnType<typeof createDiffHighlighter>;
@@ -66,7 +67,7 @@ function LineNumber({
   path?: string | null;
   onSelectLine?: SelectLine;
 }) {
-  const { t } = useMessages();
+  const { t } = useLocale();
   const className =
     "w-10 shrink-0 border-e border-border px-2 text-right text-muted-foreground select-none";
   if (value !== undefined && path && onSelectLine) {
@@ -75,7 +76,7 @@ function LineNumber({
         type="button"
         data-review-comment
         className={`${className} cursor-pointer hover:bg-accent focus-visible:outline focus-visible:outline-primary`}
-        aria-label={`${t("review.addComment")} · ${t(side === "old" ? "review.old" : "review.new")} ${value}`}
+        aria-label={`${t(m.reviewAddComment)} · ${t(side === "old" ? m.reviewOld : m.reviewNew)} ${value}`}
         onClick={(event) => onSelectLine({ side, line: value, filePath: path }, event.shiftKey)}
       >
         {value}
@@ -156,17 +157,17 @@ export function SplitRows({
   rows: ReturnType<typeof splitDiffLines>;
   window?: VirtualRowWindow;
 }) {
-  const { t } = useMessages();
+  const { t } = useLocale();
   const visible = window ? rows.slice(window.start, window.end) : rows;
   return (
     <table className="w-full table-fixed border-collapse text-left font-mono text-xs leading-6">
       <thead className="sticky top-0 z-10 bg-card">
         <tr>
           <th scope="col" className="border-b border-e border-border px-2">
-            {t("review.old")}
+            {t(m.reviewOld)}
           </th>
           <th scope="col" className="border-b border-border px-2">
-            {t("review.new")}
+            {t(m.reviewNew)}
           </th>
         </tr>
       </thead>

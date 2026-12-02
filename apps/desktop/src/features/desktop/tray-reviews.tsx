@@ -1,12 +1,22 @@
 import { useConsole } from "@kipivo/blocks";
 import { useLocale } from "@kipivo/i18n";
-import { translate } from "@kipivo/i18n/copy";
+import {
+  spotlightChecksFailed,
+  spotlightChecksPassed,
+  spotlightChecksUnavailable,
+} from "@kipivo/i18n/messages";
 import { useQuery } from "@tanstack/react-query";
 import { useEffect } from "react";
 
+const checkLabels = {
+  passed: spotlightChecksPassed,
+  failed: spotlightChecksFailed,
+  unavailable: spotlightChecksUnavailable,
+};
+
 export function TrayReviews() {
   const { client, navigation } = useConsole();
-  const locale = useLocale();
+  const { t } = useLocale();
   const reviews = useQuery({
     queryKey: ["tray-reviews"],
     queryFn: () => client.rpc.runs.pendingReviews({}),
@@ -49,12 +59,12 @@ export function TrayReviews() {
             task_id: row.taskId,
             run_id: row.runId,
             title: row.title,
-            checks: translate(locale, `spotlight.checks.${row.checks}`),
+            checks: t(checkLabels[row.checks]),
           })),
         }),
       )
       .catch(() => undefined);
-  }, [locale, reviews.data]);
+  }, [t, reviews.data]);
   useEffect(
     () => () => {
       void import("@tauri-apps/api/core")

@@ -1,3 +1,4 @@
+import { useLocale } from "@kipivo/i18n";
 import {
   workspaceListEmpty,
   workspaceListFailed,
@@ -11,7 +12,6 @@ import { useQuery } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 import { consolePaths } from "../console-paths";
 import { Notice } from "../notice";
-import { useMessages } from "../shared";
 import { useConsole } from "./context";
 import { Title } from "./presentation";
 
@@ -31,7 +31,7 @@ export function WorkspaceIndex({
     client,
     navigation: { Link, navigate },
   } = useConsole();
-  const { locale } = useMessages();
+  const { t } = useLocale();
   const [failedTarget, setFailedTarget] = useState<string | null>(null);
   const workspaces = useQuery({
     ...client.queries.workspaces(),
@@ -56,13 +56,11 @@ export function WorkspaceIndex({
 
   return (
     <section className="grid gap-5">
-      <Title>{workspacesTitle({}, { locale })}</Title>
+      <Title>{t(workspacesTitle)}</Title>
       {workspaces.isPending || redirecting ? (
-        <Notice>{workspaceListLoading({}, { locale })}</Notice>
+        <Notice>{t(workspaceListLoading)}</Notice>
       ) : workspaces.isError ? (
-        <Notice retry={() => void workspaces.refetch()}>
-          {workspaceListFailed({}, { locale })}
-        </Notice>
+        <Notice retry={() => void workspaces.refetch()}>{t(workspaceListFailed)}</Notice>
       ) : workspaces.data.length ? (
         <ul className="grid max-w-4xl gap-3 sm:grid-cols-2 lg:grid-cols-3">
           {workspaces.data.map((workspace) => (
@@ -90,7 +88,7 @@ export function WorkspaceIndex({
           ))}
         </ul>
       ) : (
-        <Notice>{workspaceListEmpty({}, { locale })}</Notice>
+        <Notice>{t(workspaceListEmpty)}</Notice>
       )}
     </section>
   );

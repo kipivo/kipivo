@@ -9,21 +9,20 @@ import { afterSignIn, authHref, type AuthContinuation } from "./auth-navigation"
 import { hasFactorChallenge, useFactorChallenge } from "./factor-challenge";
 
 export function TwoFactorPage({ search }: { search: AuthContinuation }) {
-  const locale = useLocale();
-  const options = { locale };
+  const { t } = useLocale();
   const challenge = useFactorChallenge();
   const [expired, setExpired] = useState(false);
   const needsSignIn = challenge === false || expired;
   return (
     <>
-      <AuthHeading>{m.authFactorTitle({}, options)}</AuthHeading>
+      <AuthHeading>{t(m.authFactorTitle)}</AuthHeading>
       {needsSignIn ? (
         <>
           <p className="text-sm text-muted-foreground" role="status">
-            {m.authFactorMissing({}, options)}
+            {t(m.authFactorMissing)}
           </p>
           <a href={authHref("/sign-in", search)} className={`w-fit text-sm ${authLink}`}>
-            {m.authBackToSignIn({}, options)}
+            {t(m.authBackToSignIn)}
           </a>
         </>
       ) : challenge === true ? (
@@ -35,7 +34,7 @@ export function TwoFactorPage({ search }: { search: AuthContinuation }) {
         <AuthUnavailable />
       ) : (
         <p className="text-sm text-muted-foreground" role="status">
-          {m.publicCheckingSession({}, options)}
+          {t(m.publicCheckingSession)}
         </p>
       )}
     </>
@@ -43,8 +42,7 @@ export function TwoFactorPage({ search }: { search: AuthContinuation }) {
 }
 
 function TwoFactorForm({ onSuccess, onExpired }: { onSuccess: () => void; onExpired: () => void }) {
-  const locale = useLocale();
-  const options = { locale };
+  const { t } = useLocale();
   const [recovery, setRecovery] = useState(false);
   const { pending, error, submit } = useAuthAction(m.authFactorInvalid);
   return (
@@ -72,7 +70,7 @@ function TwoFactorForm({ onSuccess, onExpired }: { onSuccess: () => void; onExpi
       }}
     >
       <label className="grid gap-1.5 text-sm font-medium">
-        {(recovery ? m.authFactorRecoveryCode : m.authFactorCode)({}, options)}
+        {t(recovery ? m.authFactorRecoveryCode : m.authFactorCode)}
         <Input
           key={String(recovery)}
           name="code"
@@ -89,15 +87,15 @@ function TwoFactorForm({ onSuccess, onExpired }: { onSuccess: () => void; onExpi
       </label>
       {!recovery && (
         <p id="totp-hint" className="text-sm text-muted-foreground">
-          {m.authFactorHint({}, options)}
+          {t(m.authFactorHint)}
         </p>
       )}
       <AuthError error={error} />
       <Button type="submit" variant="primary" disabled={pending}>
-        {m.authFactorVerify({}, options)}
+        {t(m.authFactorVerify)}
       </Button>
       <Button disabled={pending} onClick={() => setRecovery(!recovery)}>
-        {(recovery ? m.authFactorUseAuthenticator : m.authFactorUseRecovery)({}, options)}
+        {t(recovery ? m.authFactorUseAuthenticator : m.authFactorUseRecovery)}
       </Button>
     </form>
   );

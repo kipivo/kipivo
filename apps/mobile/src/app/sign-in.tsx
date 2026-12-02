@@ -1,10 +1,12 @@
+import { useLocale } from "@kipivo/i18n";
+import * as m from "@kipivo/i18n/messages";
 import { useState } from "react";
 import { signInWithBrowser } from "../auth";
 import { useMobileAuth } from "../auth-session";
-import { Action, Body, Screen, Section, useCopy } from "../ui";
+import { Action, Body, Screen, Section } from "../ui";
 
 export default function SignIn() {
-  const t = useCopy();
+  const { t } = useLocale();
   const { reload, cleanupFailed } = useMobileAuth();
   const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState(false);
@@ -22,9 +24,9 @@ export default function SignIn() {
   return (
     <Screen>
       <Section>
-        <Action disabled={busy} label={t("mobile.login")} onPress={() => void signIn()} />
-        {cleanupFailed && <Body tone="danger">{t("mobile.logoutCleanupError")}</Body>}
-        {failed && <Body tone="danger">{t("mobile.loginError")}</Body>}
+        <Action disabled={busy} label={t(m.mobileLogin)} onPress={() => void signIn()} />
+        {cleanupFailed && <Body tone="danger">{t(m.mobileLogoutCleanupError)}</Body>}
+        {failed && <Body tone="danger">{t(m.mobileLoginError)}</Body>}
       </Section>
     </Screen>
   );

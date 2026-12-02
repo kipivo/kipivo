@@ -1,13 +1,19 @@
 import { runProgressChannel, runProgressData, type RpcOutput } from "@kipivo/protocol";
-import { translate, type MessageKey } from "@kipivo/i18n/copy";
+import {
+  progressChannel,
+  progressElapsed,
+  progressQueued,
+  progressReview,
+  progressRunning,
+} from "@kipivo/i18n/messages";
 import * as Notifications from "expo-notifications";
 import type { KipivoRpc } from "@kipivo/client";
 
-const stateLabel: Record<string, MessageKey> = {
-  queued: "progress.queued",
-  dispatching: "progress.queued",
-  running: "progress.running",
-  awaiting_review: "progress.review",
+const stateLabel: Record<string, typeof progressQueued> = {
+  queued: progressQueued,
+  dispatching: progressQueued,
+  running: progressRunning,
+  awaiting_review: progressReview,
 };
 
 export async function updateRunProgress(rpc: KipivoRpc, input: unknown, locale: "en" | "zh") {
@@ -38,14 +44,14 @@ export async function updateRunProgress(rpc: KipivoRpc, input: unknown, locale: 
   const elapsed = Math.max(0, Math.round((Date.now() - Date.parse(started)) / 1000));
   const duration = `${Math.floor(elapsed / 60)}:${String(elapsed % 60).padStart(2, "0")}`;
   await Notifications.setNotificationChannelAsync(runProgressChannel, {
-    name: translate(locale, "progress.channel"),
+    name: progressChannel({}, { locale }),
     importance: Notifications.AndroidImportance.LOW,
   });
   await Notifications.scheduleNotificationAsync({
     identifier,
     content: {
-      title: translate(locale, label),
-      body: `${translate(locale, "progress.elapsed")} ${duration}`,
+      title: label({}, { locale }),
+      body: `${progressElapsed({}, { locale })} ${duration}`,
       sticky: true,
       autoDismiss: false,
       data: {

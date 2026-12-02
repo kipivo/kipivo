@@ -1,15 +1,15 @@
+import * as m from "@kipivo/i18n/messages";
 import { useRunners } from "@kipivo/client/react";
 import { actionErrorMessage } from "@kipivo/i18n/errors";
 import { useLocale } from "@kipivo/i18n";
 import { supportsRunInput, type RpcOutput } from "@kipivo/protocol";
 import { useState } from "react";
 import { useSession } from "./session";
-import { Action, Body, Field, Section, useCopy } from "./ui";
+import { Action, Body, Field, Section } from "./ui";
 
 export function RunInput({ run }: { run: RpcOutput["runs"]["get"] }) {
   const { client, workspaceId } = useSession();
-  const t = useCopy();
-  const locale = useLocale();
+  const { locale, t } = useLocale();
   const runners = useRunners(client, workspaceId);
   const [text, setText] = useState("");
   const [busy, setBusy] = useState(false);
@@ -29,7 +29,9 @@ export function RunInput({ run }: { run: RpcOutput["runs"]["get"] }) {
         message,
       });
       setText("");
-      setStatus({ text: t(kind === "steer" ? "runFlow.steerSent" : "runFlow.queueSent") });
+      setStatus({
+        text: t(kind === "steer" ? m.runFlowSteerSent : m.runFlowQueueSent),
+      });
     } catch (error) {
       setStatus({ text: actionErrorMessage(error, locale), failed: true });
     } finally {
@@ -39,7 +41,7 @@ export function RunInput({ run }: { run: RpcOutput["runs"]["get"] }) {
   return (
     <Section>
       <Field
-        label={t("runFlow.input")}
+        label={t(m.runFlowInput)}
         value={text}
         onChangeText={setText}
         editable={!busy}
@@ -48,7 +50,7 @@ export function RunInput({ run }: { run: RpcOutput["runs"]["get"] }) {
       />
       {steer && (
         <Action
-          label={t("runFlow.steer")}
+          label={t(m.runFlowSteer)}
           disabled={busy || !text.trim()}
           onPress={() => void submit("steer")}
         />
@@ -56,7 +58,7 @@ export function RunInput({ run }: { run: RpcOutput["runs"]["get"] }) {
       {queue && (
         <Action
           kind="secondary"
-          label={t("runFlow.queue")}
+          label={t(m.runFlowQueue)}
           disabled={busy || !text.trim()}
           onPress={() => void submit("queue")}
         />

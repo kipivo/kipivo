@@ -11,7 +11,7 @@ import {
 import type { Tx } from "@kipivo/db/factory";
 import { cloudTurns, messages, routines, runs } from "@kipivo/db/schema";
 import { planRoutine } from "./routine-schedule";
-import { translate } from "@kipivo/i18n/copy";
+import { routineDeferred, routineMissedDeadline } from "@kipivo/i18n/messages";
 import { quietRoutineMarker } from "./routine-report";
 import type { Routine } from "./routines";
 
@@ -82,7 +82,7 @@ async function processRoutine(tx: Tx, routine: Routine, now: Date) {
           content:
             routine.name +
             "\n\n" +
-            translate("en", nextRunAt ? "routine.deferred" : "routine.missedDeadline"),
+            (nextRunAt ? routineDeferred : routineMissedDeadline)({}, { locale: "en" }),
         });
       return { workspaceId, dispatch: undefined };
     }

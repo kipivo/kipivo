@@ -1,8 +1,13 @@
 import { expect, test } from "bun:test";
-import { translate } from "./copy";
+import type { RpcOutput } from "@kipivo/protocol";
 import { describeRunEvent, runTimelineCopy } from "./index";
 
-const event = (seq, kind, payload) => ({ seq, kind, payload });
+type RunEvent = RpcOutput["listEvents"][number];
+const event = (seq: number, kind: string, payload: RunEvent["payload"]): RunEvent => ({
+  seq,
+  kind,
+  payload,
+});
 
 test("presents structured tool, file, and legacy check output", () => {
   const tool = describeRunEvent(
@@ -12,14 +17,15 @@ test("presents structured tool, file, and legacy check output", () => {
       status: "completed",
       detail: "Output\nDone",
     }),
+    "zh",
   );
   expect(tool).toMatchObject({
+    label: "工具已完成",
     detail: "Format file",
     status: "completed",
     output: "Output\nDone",
     category: "tool",
   });
-  expect(translate("zh", tool.label)).toBe("工具已完成");
   expect(
     describeRunEvent(event(2, "file.changed", { path: "docs/a.md", operation: "added" })),
   ).toMatchObject({ detail: "docs/a.md", status: "added", category: "file" });

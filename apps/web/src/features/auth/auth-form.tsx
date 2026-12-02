@@ -6,19 +6,19 @@ import { authRequest, AuthRequestError } from "./auth";
 import { TurnstileWidget } from "./turnstile";
 
 export function AuthUnavailable() {
-  const locale = useLocale();
+  const { t } = useLocale();
   return (
-    <Notice retry={() => window.location.reload()} retryLabel={m.commonTryAgain({}, { locale })}>
-      {m.publicUnreachable({}, { locale })}
+    <Notice retry={() => window.location.reload()} retryLabel={t(m.commonTryAgain)}>
+      {t(m.publicUnreachable)}
     </Notice>
   );
 }
 
 export function AuthEmailField() {
-  const locale = useLocale();
+  const { t } = useLocale();
   return (
     <label className="grid gap-1.5 text-sm font-medium">
-      {m.publicEmail({}, { locale })}
+      {t(m.publicEmail)}
       <Input
         name="email"
         type="email"
@@ -34,7 +34,7 @@ export function AuthEmailField() {
 type PasswordInput = Omit<ComponentProps<typeof Input>, "type" | "id">;
 
 export function PasswordField({ label, ...input }: PasswordInput & { label: string }) {
-  const locale = useLocale();
+  const { t } = useLocale();
   const id = useId();
   const [visible, setVisible] = useState(false);
   return (
@@ -50,7 +50,7 @@ export function PasswordField({ label, ...input }: PasswordInput & { label: stri
           aria-controls={id}
           onClick={() => setVisible(!visible)}
         >
-          {(visible ? m.authHidePassword : m.publicShowPassword)({}, { locale })}
+          {t(visible ? m.authHidePassword : m.publicShowPassword)}
         </Button>
       </div>
       <Input className="text-base" {...input} id={id} type={visible ? "text" : "password"} />
@@ -59,14 +59,14 @@ export function PasswordField({ label, ...input }: PasswordInput & { label: stri
 }
 
 export function NewPasswordFields({ label }: { label: string }) {
-  const locale = useLocale();
+  const { t } = useLocale();
   const hintId = useId();
   const matchId = useId();
   const confirmation = useRef<HTMLInputElement>(null);
   const [password, setPassword] = useState("");
   const [confirm, setConfirm] = useState("");
   const mismatch = confirm.length > 0 && confirm !== password;
-  const mismatchMessage = mismatch ? m.authPasswordMismatch({}, { locale }) : "";
+  const mismatchMessage = mismatch ? t(m.authPasswordMismatch) : "";
   useEffect(() => {
     confirmation.current?.setCustomValidity(mismatchMessage);
   }, [mismatchMessage]);
@@ -90,16 +90,13 @@ export function NewPasswordFields({ label }: { label: string }) {
           aria-live="polite"
           className={`text-sm ${password.length >= 12 ? "text-success" : "text-muted-foreground"}`}
         >
-          {(password.length >= 12 ? m.authPasswordLengthMet : m.publicPasswordLength)(
-            {},
-            { locale },
-          )}
+          {t(password.length >= 12 ? m.authPasswordLengthMet : m.publicPasswordLength)}
         </p>
       </div>
       <div className="grid gap-1.5">
         <PasswordField
           ref={confirmation}
-          label={m.authConfirmPassword({}, { locale })}
+          label={t(m.authConfirmPassword)}
           name="confirmation"
           autoComplete="new-password"
           maxLength={128}
@@ -141,7 +138,7 @@ export function AuthError({ error }: { error?: string }) {
 }
 
 export function useAuthAction(fallback = m.publicSignInError) {
-  const locale = useLocale();
+  const { t } = useLocale();
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<typeof m.publicSignInError>();
 
@@ -158,7 +155,7 @@ export function useAuthAction(fallback = m.publicSignInError) {
     }
   }
 
-  return { pending, error: error?.({}, { locale }), submit };
+  return { pending, error: error && t(error), submit };
 }
 
 function authError(error: unknown) {
@@ -189,18 +186,18 @@ export function GitHubAuth({
   onClick: () => void;
   divider?: boolean;
 }) {
-  const locale = useLocale();
+  const { t } = useLocale();
   return (
     <div className="grid gap-3">
       {divider && (
         <div className="flex items-center gap-3 text-xs text-muted-foreground">
           <span className="h-px flex-1 bg-border" aria-hidden />
-          {m.authAlternativeMethods({}, { locale })}
+          {t(m.authAlternativeMethods)}
           <span className="h-px flex-1 bg-border" aria-hidden />
         </div>
       )}
       <Button disabled={pending} onClick={onClick}>
-        {m.publicGitHub({}, { locale })}
+        {t(m.publicGitHub)}
       </Button>
     </div>
   );

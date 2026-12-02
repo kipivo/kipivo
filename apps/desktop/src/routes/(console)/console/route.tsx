@@ -1,5 +1,6 @@
 import { ConsoleLayout, ConsoleProvider } from "@kipivo/blocks";
-import { createFileRoute, Outlet, useParams } from "@tanstack/react-router";
+import { consolePaths } from "@kipivo/blocks/console-paths";
+import { createFileRoute, Outlet, useLocation, useParams } from "@tanstack/react-router";
 import { TrayReviews } from "../../../features/desktop/tray-reviews";
 import { useConsoleNavigation } from "../../../router";
 import { DesktopSignIn, useDesktopSession } from "../../../features/desktop/session";
@@ -21,11 +22,14 @@ function ConsoleRoute() {
   const { host } = useDesktopSession();
   const navigation = useConsoleNavigation();
   const workspaceId = useParams({ strict: false, select: (params) => params.workspaceId });
+  const botWorkbench = useLocation({
+    select: ({ pathname }) => !!workspaceId && consolePaths.isBots(workspaceId, pathname),
+  });
   if (!host) return <SignInShell />;
   return (
     <ConsoleProvider host={host} navigation={navigation}>
       <TrayReviews />
-      <ConsoleLayout workspaceId={workspaceId}>
+      <ConsoleLayout workspaceId={workspaceId} botWorkbench={botWorkbench}>
         <Outlet />
       </ConsoleLayout>
     </ConsoleProvider>

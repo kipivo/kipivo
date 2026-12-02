@@ -1,39 +1,41 @@
+import { useLocale } from "@kipivo/i18n";
+import * as m from "@kipivo/i18n/messages";
 import { useProjects } from "@kipivo/client/react";
 import { useRouter } from "expo-router";
 import { useSession } from "../session";
-import { EmptyState, GroupedCard, GroupedRow, LoadError, Pending, useCopy } from "../ui";
+import { EmptyState, GroupedCard, GroupedRow, LoadError, Pending } from "../ui";
 import { TabPage } from "./page";
 
 export function DiscoverScreen() {
   const { client, workspaceId } = useSession();
   const projects = useProjects(client, workspaceId);
   const router = useRouter();
-  const t = useCopy();
+  const { t } = useLocale();
   return (
-    <TabPage title={t("mobile.discover")} scroll>
+    <TabPage title={t(m.mobileDiscover)} scroll>
       <GroupedCard>
         <GroupedRow
-          title={t("mobile.botExperts")}
+          title={t(m.mobileBotExperts)}
           icon="smart-toy"
           onPress={() => router.push("/bots")}
         />
         <GroupedRow
-          title={t("botSettings.skills")}
+          title={t(m.botSettingsSkills)}
           icon="extension"
           onPress={() => router.push("/skills")}
         />
         <GroupedRow
-          title={t("mobile.connectors")}
+          title={t(m.mobileConnectors)}
           icon="cable"
           onPress={() => router.push("/connectors")}
         />
         <GroupedRow
-          title={t("files.title")}
+          title={t(m.fileLibraryTitle)}
           icon="folder-open"
           onPress={() => router.push("/files")}
         />
       </GroupedCard>
-      <GroupedCard title={t("mobile.projects")}>
+      <GroupedCard title={t(m.mobileProjects)}>
         {projects.isPending ? (
           <Pending />
         ) : projects.isError ? (
@@ -54,7 +56,7 @@ export function DiscoverScreen() {
             />
           ))
         ) : (
-          <EmptyState title={t("mobile.emptyProjects")} />
+          <EmptyState title={t(m.mobileEmptyProjects)} />
         )}
       </GroupedCard>
     </TabPage>

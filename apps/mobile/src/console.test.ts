@@ -9,7 +9,7 @@ import {
 } from "./preferences-model";
 
 test("device filters prioritize actual assignments and separate local Runners from cloud computers", () => {
-  const runners = new Map([
+  const runners = new Map<string, { kind: "local" | "sandbox"; name: string }>([
     ["mac", { kind: "local", name: "Studio" }],
     ["linux", { kind: "local", name: "Laptop" }],
     ["cloud", { kind: "sandbox", name: "Sandbox" }],
@@ -40,7 +40,12 @@ test("saved preferences round-trip and explicit themes override system appearanc
   expect(readPreferences('{"theme":"invalid","language":"fr","haptics":0}')).toEqual(
     defaultPreferences,
   );
-  const preferences = { theme: "light", language: "zh", haptics: false, onboardingSeen: true };
+  const preferences = {
+    theme: "light" as const,
+    language: "zh" as const,
+    haptics: false,
+    onboardingSeen: true,
+  };
   expect(readPreferences(JSON.stringify(preferences))).toEqual(preferences);
   expect(resolveDarkTheme("light", "dark")).toBe(false);
   expect(resolveDarkTheme("dark", "light")).toBe(true);

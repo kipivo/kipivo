@@ -1,10 +1,12 @@
+import { useLocale } from "@kipivo/i18n";
+import * as m from "@kipivo/i18n/messages";
 import { useRuns } from "@kipivo/client/react";
 import { useCachedEvidence, useConnectionAvailable } from "../../offline-store";
 import { id } from "@kipivo/protocol";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { RunStatus } from "../../run-status";
 import { useSession } from "../../session";
-import { Action, Body, LoadError, Pending, Row, Screen, Section, useCopy } from "../../ui";
+import { Action, Body, LoadError, Pending, Row, Screen, Section } from "../../ui";
 
 export default function Task() {
   const params = useLocalSearchParams();
@@ -20,7 +22,7 @@ export default function Task() {
 function Runs({ taskId, projectId }: { taskId: string; projectId?: string }) {
   const { client, workspaceId } = useSession();
   const runs = useRuns(client, workspaceId, taskId);
-  const t = useCopy();
+  const { t } = useLocale();
   const router = useRouter();
   const online = useConnectionAvailable();
   const recorded = useCachedEvidence("task", taskId, runs.data, !online);
@@ -30,11 +32,11 @@ function Runs({ taskId, projectId }: { taskId: string; projectId?: string }) {
     <Section>
       {projectId && (
         <Action
-          label={t("mobile.startRun")}
+          label={t(m.mobileStartRun)}
           onPress={() => router.push({ pathname: "/dispatch", params: { projectId, taskId } })}
         />
       )}
-      {!recorded.length && <Body tone="muted">{t("mobile.emptyRuns")}</Body>}
+      {!recorded.length && <Body tone="muted">{t(m.mobileEmptyRuns)}</Body>}
       {recorded.map((run) => (
         <Row
           key={run.id}

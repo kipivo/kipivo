@@ -12,7 +12,7 @@ export function AuthHeading({ children }: { children: ReactNode }) {
 }
 
 export function AuthLayout({ children }: { children: ReactNode }) {
-  const locale = useLocale();
+  const { locale, t } = useLocale();
   const docsHref = `/${locale}/docs`;
   const navigationLink =
     "rounded-sm focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-ring";
@@ -30,7 +30,7 @@ export function AuthLayout({ children }: { children: ReactNode }) {
           href={docsHref}
           className={`inline-flex items-center gap-1.5 text-sm font-medium text-muted-foreground underline-offset-4 hover:text-foreground hover:underline ${navigationLink}`}
         >
-          {m.publicDocsTitle({}, { locale })}
+          {t(m.publicDocsTitle)}
           <Icon icon={ArrowRight01Icon} size={15} aria-hidden />
         </a>
       </header>

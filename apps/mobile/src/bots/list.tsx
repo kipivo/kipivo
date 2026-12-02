@@ -1,15 +1,17 @@
+import { useLocale } from "@kipivo/i18n";
+import * as m from "@kipivo/i18n/messages";
 import { useQuery } from "@tanstack/react-query";
 import { useRouter } from "expo-router";
 import { useState } from "react";
 import { useSession } from "../session";
-import { Action, Body, LoadError, Pending, Row, Screen, Section, useCopy } from "../ui";
+import { Action, Body, LoadError, Pending, Row, Screen, Section } from "../ui";
 import { CreateBot } from "./create";
 
 export function BotsScreen() {
   const { client, workspaceId } = useSession();
   const bots = useQuery(client.queries.bots(workspaceId));
   const router = useRouter();
-  const t = useCopy();
+  const { t } = useLocale();
   const [creating, setCreating] = useState(false);
   if (creating) {
     const close = () => setCreating(false);
@@ -21,7 +23,7 @@ export function BotsScreen() {
   }
   return (
     <Screen>
-      <Action label={t("bot.new")} onPress={() => setCreating(true)} />
+      <Action label={t(m.botNew)} onPress={() => setCreating(true)} />
       <Section>
         {bots.isPending ? (
           <Pending />
@@ -38,7 +40,7 @@ export function BotsScreen() {
             />
           ))
         ) : (
-          <Body tone="muted">{t("bot.createHint")}</Body>
+          <Body tone="muted">{t(m.botCreateHint)}</Body>
         )}
       </Section>
     </Screen>

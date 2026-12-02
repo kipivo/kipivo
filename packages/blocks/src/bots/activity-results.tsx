@@ -1,19 +1,20 @@
+import { useLocale } from "@kipivo/i18n";
+import * as m from "@kipivo/i18n/messages";
 import { Badge, Button, EmptyState, Notice, Skeleton } from "@kipivo/ui";
 import { useWorkspaceNotifications } from "../console/inbox";
 import { useConsole } from "../console/context";
-import { useMessages } from "../shared";
 
 export function ActivityResults({ workspaceId }: { workspaceId: string }) {
   const {
     navigation: { Link },
   } = useConsole();
-  const { t, locale } = useMessages();
+  const { locale, t } = useLocale();
   const results = useWorkspaceNotifications(workspaceId);
   if (results.isPending) return <Skeleton className="h-20" />;
   if (results.isError)
     return (
-      <Notice retry={() => void results.refetch()} retryLabel={t("common.tryAgain")}>
-        {t("activity.loadFailed")}
+      <Notice retry={() => void results.refetch()} retryLabel={t(m.commonTryAgain)}>
+        {t(m.activityLoadFailed)}
       </Notice>
     );
   const rows = results.data.pages
@@ -27,7 +28,7 @@ export function ActivityResults({ workspaceId }: { workspaceId: string }) {
           {rows.map(({ id, targetPath, body, kind, createdAt }) => (
             <li key={id} className="flex flex-wrap items-start gap-2 px-4 py-3 sm:items-center">
               <Badge tone={kind === "run_failed" ? "danger" : "positive"} dot>
-                {t(kind === "run_failed" ? "inbox.runFailed" : "inbox.runCompleted")}
+                {t(kind === "run_failed" ? m.inboxRunFailed : m.inboxRunCompleted)}
               </Badge>
               <span className="min-w-0 flex-1 text-sm wrap-anywhere">{body}</span>
               <time dateTime={createdAt} className="text-xs text-muted-foreground tabular-nums">
@@ -37,13 +38,13 @@ export function ActivityResults({ workspaceId }: { workspaceId: string }) {
                 href={targetPath}
                 className="rounded-control px-2 py-1 text-sm font-semibold text-info hover:underline focus-visible:outline-2 focus-visible:outline-ring"
               >
-                {t("activity.openRun")}
+                {t(m.activityOpenRun)}
               </Link>
             </li>
           ))}
         </ul>
       ) : (
-        <EmptyState title={t("activity.noResults")} />
+        <EmptyState title={t(m.activityNoResults)} />
       )}
       {results.hasNextPage && (
         <Button
@@ -52,7 +53,7 @@ export function ActivityResults({ workspaceId }: { workspaceId: string }) {
           disabled={results.isFetchingNextPage}
           onClick={() => void results.fetchNextPage()}
         >
-          {t("files.more")}
+          {t(m.fileLibraryMore)}
         </Button>
       )}
     </div>

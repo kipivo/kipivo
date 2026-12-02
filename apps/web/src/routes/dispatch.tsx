@@ -22,10 +22,10 @@ export const Route = createFileRoute("/dispatch")({
 });
 
 function InvalidPromptLink() {
-  const locale = useLocale();
+  const { locale, t } = useLocale();
   return (
     <Landing locale={locale}>
-      <Notice>{promptLinkMalformed({}, { locale })}</Notice>
+      <Notice>{t(promptLinkMalformed)}</Notice>
     </Landing>
   );
 }

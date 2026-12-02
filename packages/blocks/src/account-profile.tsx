@@ -1,6 +1,7 @@
+import { useLocale } from "@kipivo/i18n";
+import * as m from "@kipivo/i18n/messages";
 import { useId } from "react";
 import { Select } from "@kipivo/ui";
-import { useMessages } from "./shared";
 
 export function AccountProfileSelect({
   profiles,
@@ -14,14 +15,14 @@ export function AccountProfileSelect({
   disabled?: boolean;
 }) {
   const id = useId();
-  const { t } = useMessages();
+  const { t } = useLocale();
   if (!profiles?.length) return null;
   return (
     <Select
       id={id}
-      label={t("command.accountProfile")}
+      label={t(m.commandAccountProfile)}
       items={[
-        { value: "", label: t("command.defaultProfile") },
+        { value: "", label: t(m.commandDefaultProfile) },
         ...profiles.map((label) => ({ value: label, label })),
       ]}
       value={profiles.includes(value) ? value : ""}

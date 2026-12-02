@@ -44,7 +44,7 @@ function ConsoleLayout() {
 }
 
 function ConsoleSessionGate() {
-  const locale = useLocale();
+  const { t } = useLocale();
   const session = useBrowserSession();
   const { href, pathname } = useLocation();
   const isHome = pathname === "/console" || pathname === "/console/";
@@ -55,14 +55,14 @@ function ConsoleSessionGate() {
     if (!mounted && !isHome)
       return (
         <main id="main" tabIndex={-1}>
-          <Notice>{publicLoadingWorkspace({}, { locale })}</Notice>
+          <Notice>{t(publicLoadingWorkspace)}</Notice>
         </main>
       );
     return (
       <Suspense
         fallback={
           <main id="main" tabIndex={-1}>
-            <Notice>{publicLoadingWorkspace({}, { locale })}</Notice>
+            <Notice>{t(publicLoadingWorkspace)}</Notice>
           </main>
         }
       >

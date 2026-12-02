@@ -1,22 +1,28 @@
+import { useLocale } from "@kipivo/i18n";
+import * as m from "@kipivo/i18n/messages";
 import { keys } from "@kipivo/client/react";
 import { Button, Checkbox } from "@kipivo/ui";
 import { useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { useHost, type LocalRepositoryCandidate } from "../host";
-import { useMessages } from "../shared";
+
+const feedbackMessages = {
+  scanFailed: m.projectScanFailed,
+  linkFailed: m.projectLinkFailed,
+  linkSucceeded: m.projectLinkSucceeded,
+};
+type Feedback = keyof typeof feedbackMessages;
 
 export function RepositoryScan({ workspaceId }: { workspaceId: string }) {
   const { scanLocalRepositories, bindScannedRepositories } = useHost();
-  const { t } = useMessages();
+  const { t } = useLocale();
   const cache = useQueryClient();
   const [rows, setRows] = useState<LocalRepositoryCandidate[]>();
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [pending, setPending] = useState(false);
-  const [feedback, setFeedback] = useState<
-    "project.scanFailed" | "project.linkFailed" | "project.linkSucceeded"
-  >();
+  const [feedback, setFeedback] = useState<Feedback>();
   if (!scanLocalRepositories || !bindScannedRepositories) return null;
-  const title = t("project.scanLocal");
+  const title = t(m.projectScanLocal);
 
   async function scan() {
     setPending(true);
@@ -27,7 +33,7 @@ export function RepositoryScan({ workspaceId }: { workspaceId: string }) {
       setRows(entries);
       setSelected(new Set());
     } catch {
-      setFeedback("project.scanFailed");
+      setFeedback("scanFailed");
     } finally {
       setPending(false);
     }
@@ -41,9 +47,7 @@ export function RepositoryScan({ workspaceId }: { workspaceId: string }) {
       const successful = new Set(results.filter(({ projectId }) => projectId).map(({ id }) => id));
       setRows((current) => current?.filter(({ id }) => !successful.has(id)));
       setSelected((current) => new Set([...current].filter((id) => !successful.has(id))));
-      setFeedback(
-        successful.size === selected.size ? "project.linkSucceeded" : "project.linkFailed",
-      );
+      setFeedback(successful.size === selected.size ? "linkSucceeded" : "linkFailed");
       await Promise.all([
         cache.invalidateQueries({ queryKey: keys.projects(workspaceId), exact: true }),
         ...results.flatMap(({ projectId }) =>
@@ -53,7 +57,7 @@ export function RepositoryScan({ workspaceId }: { workspaceId: string }) {
         ),
       ]);
     } catch {
-      setFeedback("project.linkFailed");
+      setFeedback("linkFailed");
     } finally {
       setPending(false);
     }
@@ -65,7 +69,7 @@ export function RepositoryScan({ workspaceId }: { workspaceId: string }) {
         {title}
       </Button>
       {rows?.length === 0 && !feedback && (
-        <p className="text-sm text-muted-foreground">{t("project.scanNoResults")}</p>
+        <p className="text-sm text-muted-foreground">{t(m.projectScanNoResults)}</p>
       )}
       {!!rows?.length && (
         <ul className="grid gap-2">
@@ -85,9 +89,7 @@ export function RepositoryScan({ workspaceId }: { workspaceId: string }) {
                   }}
                 />
                 <span className="wrap-anywhere">{label}</span>
-                {!ready && (
-                  <span className="text-muted-foreground">{t("project.scanUnready")}</span>
-                )}
+                {!ready && <span className="text-muted-foreground">{t(m.projectScanUnready)}</span>}
               </label>
             </li>
           ))}
@@ -101,12 +103,12 @@ export function RepositoryScan({ workspaceId }: { workspaceId: string }) {
           onClick={() => void bind()}
           disabled={pending || !selected.size}
         >
-          {t("project.bindSelected")}
+          {t(m.projectBindSelected)}
         </Button>
       )}
       {feedback && (
         <p role="status" className="text-sm">
-          {t(feedback)}
+          {t(feedbackMessages[feedback])}
         </p>
       )}
     </div>

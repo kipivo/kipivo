@@ -2,6 +2,7 @@ import { Select as BaseSelect } from "@base-ui/react/select";
 import { ArrowDown01Icon, Tick02Icon } from "@hugeicons/core-free-icons";
 import { HugeiconsIcon } from "@hugeicons/react";
 import { useId } from "react";
+import { useOverlayContainer } from "./overlay-container";
 import { cn } from "../lib/utils";
 import { disabled, field, focus, sizes, type Size } from "./control-styles";
 
@@ -36,6 +37,7 @@ export function Select<Value extends string>({
   placeholder,
   ...triggerProps
 }: SelectProps<Value>) {
+  const container = useOverlayContainer();
   const generatedId = useId();
   const triggerId = id ?? generatedId;
   const select = (
@@ -70,7 +72,7 @@ export function Select<Value extends string>({
           <HugeiconsIcon icon={ArrowDown01Icon} size={16} />
         </BaseSelect.Icon>
       </BaseSelect.Trigger>
-      <BaseSelect.Portal>
+      <BaseSelect.Portal container={container}>
         <BaseSelect.Positioner
           sideOffset={5}
           alignItemWithTrigger={false}

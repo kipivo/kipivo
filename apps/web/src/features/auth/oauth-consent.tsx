@@ -16,7 +16,7 @@ const consent = z.object({
 });
 
 export function OAuthConsent() {
-  const locale = useLocale();
+  const { t } = useLocale();
   const session = useBrowserSession();
   const returnTo = useLocation({ select: (location) => location.href });
   const [record, setRecord] = useState<{ query: string; data: z.infer<typeof consent> } | false>();
@@ -38,23 +38,23 @@ export function OAuthConsent() {
       active = false;
     };
   }, [session]);
-  const heading = m.oauthConsentTitle({}, { locale });
+  const heading = t(m.oauthConsentTitle);
   if (session !== "signed-in") return <BrowserAuth heading={heading} search={{ returnTo }} />;
   return (
     <>
       <AuthHeading>{heading}</AuthHeading>
       {record === undefined ? (
-        <Notice>{m.publicCheckingSession({}, { locale })}</Notice>
+        <Notice>{t(m.publicCheckingSession)}</Notice>
       ) : record === false ? (
-        <Notice>{m.oauthConsentInvalid({}, { locale })}</Notice>
+        <Notice>{t(m.oauthConsentInvalid)}</Notice>
       ) : (
         <form method="post" action="/api/mcp-consent" className="grid gap-3">
           <input type="hidden" name="oauth_query" value={record.query} />
           <p className="wrap-anywhere">
-            {m.oauthConsentDescription(
-              { client: record.data.clientName, workspace: record.data.workspaceName },
-              { locale },
-            )}
+            {t(m.oauthConsentDescription, {
+              client: record.data.clientName,
+              workspace: record.data.workspaceName,
+            })}
           </p>
           <p className="font-mono text-xs wrap-anywhere text-muted-foreground">
             {record.data.clientOrigin}
@@ -62,18 +62,16 @@ export function OAuthConsent() {
           <ul className="list-disc space-y-1 ps-5 text-sm">
             {record.data.scopes.map((scope) => (
               <li key={scope}>
-                {scope === "read:runs"
-                  ? m.oauthScopeRead({}, { locale })
-                  : m.oauthScopeDispatch({}, { locale })}
+                {scope === "read:runs" ? t(m.oauthScopeRead) : t(m.oauthScopeDispatch)}
               </li>
             ))}
           </ul>
           <div className="flex gap-2">
             <Button type="submit" name="decision" value="allow" variant="primary">
-              {m.oauthConsentAllow({}, { locale })}
+              {t(m.oauthConsentAllow)}
             </Button>
             <Button type="submit" name="decision" value="deny">
-              {m.oauthConsentDeny({}, { locale })}
+              {t(m.oauthConsentDeny)}
             </Button>
           </div>
         </form>

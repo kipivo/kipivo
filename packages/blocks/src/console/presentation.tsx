@@ -10,6 +10,6 @@ export function Title({ children }: { children: ReactNode }) {
 }
 
 export function ConsoleNotFound() {
-  const locale = useLocale();
-  return <Notice>{publicNotFound({}, { locale })}</Notice>;
+  const { t } = useLocale();
+  return <Notice>{t(publicNotFound)}</Notice>;
 }

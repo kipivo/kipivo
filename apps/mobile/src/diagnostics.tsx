@@ -1,10 +1,12 @@
+import { useLocale } from "@kipivo/i18n";
+import * as m from "@kipivo/i18n/messages";
 import { diagnosticFrames } from "@kipivo/protocol";
 import Constants from "expo-constants";
 import * as SecureStore from "expo-secure-store";
 import { useEffect, useState } from "react";
 import { Switch } from "react-native";
 import { useSession } from "./session";
-import { GroupedRow, useCopy } from "./ui";
+import { GroupedRow } from "./ui";
 
 const key = "kipivo.diagnostics";
 let consent = false;
@@ -55,7 +57,7 @@ export function MobileDiagnostics() {
 }
 
 export function MobileDiagnosticsSetting() {
-  const t = useCopy();
+  const { t } = useLocale();
   const [enabled, setEnabled] = useState(false);
   useEffect(() => {
     void SecureStore.getItemAsync(key)
@@ -64,10 +66,10 @@ export function MobileDiagnosticsSetting() {
   }, []);
   return (
     <GroupedRow
-      title={t("usage.diagnostics")}
+      title={t(m.usageDiagnostics)}
       accessory={
         <Switch
-          accessibilityLabel={t("usage.diagnostics")}
+          accessibilityLabel={t(m.usageDiagnostics)}
           value={enabled}
           onValueChange={(value) => {
             consent = value;

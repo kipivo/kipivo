@@ -1,10 +1,11 @@
+import { useLocale } from "@kipivo/i18n";
+import * as m from "@kipivo/i18n/messages";
 import { EmptyState, Notice, Tabs } from "@kipivo/ui";
 import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import { ActivityResults } from "./activity-results";
 import { ApprovalCard } from "./bot-approval-card";
 import { RunCard, RunInspector, inspectorLayout, type RunSelection } from "./bot-run";
-import { useMessages } from "../shared";
 import { useConsole } from "../console";
 import { consolePaths } from "../console-paths";
 
@@ -13,7 +14,7 @@ export function BotActivity({ workspaceId }: { workspaceId: string }) {
     client,
     navigation: { Link },
   } = useConsole();
-  const { t } = useMessages();
+  const { t } = useLocale();
   const activity = useQuery(client.queries.botActivity(workspaceId));
   const bots = useQuery(client.queries.bots(workspaceId));
   const [filter, setFilter] = useState<"all" | "needs" | "running" | "done">("all");
@@ -24,41 +25,41 @@ export function BotActivity({ workspaceId }: { workspaceId: string }) {
       href={consolePaths.bot(workspaceId, botId)}
       className="w-fit text-xs font-medium wrap-anywhere text-primary underline-offset-3 hover:underline focus-visible:outline-2 focus-visible:outline-primary"
     >
-      {names.get(botId) ?? t("activity.openConversation")}
+      {names.get(botId) ?? t(m.activityOpenConversation)}
     </Link>
   );
 
   return (
     <section className="grid min-w-0 gap-5">
       <header className="grid gap-1">
-        <h1 className="text-3xl font-semibold tracking-tight">{t("activity.title")}</h1>
-        <p className="text-sm text-muted-foreground">{t("activity.inboxDescription")}</p>
+        <h1 className="text-3xl font-semibold tracking-tight">{t(m.activityTitle)}</h1>
+        <p className="text-sm text-muted-foreground">{t(m.activityInboxDescription)}</p>
       </header>
       {activity.isPending ? (
-        <Notice>{t("activity.loading")}</Notice>
+        <Notice>{t(m.activityLoading)}</Notice>
       ) : activity.isError ? (
-        <Notice retry={() => void activity.refetch()} retryLabel={t("common.tryAgain")}>
-          {t("activity.loadFailed")}
+        <Notice retry={() => void activity.refetch()} retryLabel={t(m.commonTryAgain)}>
+          {t(m.activityLoadFailed)}
         </Notice>
       ) : (
         <div className={selection ? inspectorLayout : "min-w-0"}>
           <div className="grid min-w-0 content-start gap-5">
             <Tabs.Root value={filter} onValueChange={setFilter}>
               <Tabs.List
-                aria-label={t("activity.filters")}
+                aria-label={t(m.activityFilters)}
                 className="w-fit max-w-full overflow-x-auto no-scrollbar"
               >
-                <Tabs.Tab value="all">{t("activity.all")}</Tabs.Tab>
-                <Tabs.Tab value="needs">{t("activity.needsYou")}</Tabs.Tab>
-                <Tabs.Tab value="running">{t("activity.running")}</Tabs.Tab>
-                <Tabs.Tab value="done">{t("activity.done")}</Tabs.Tab>
+                <Tabs.Tab value="all">{t(m.activityAll)}</Tabs.Tab>
+                <Tabs.Tab value="needs">{t(m.activityNeedsYou)}</Tabs.Tab>
+                <Tabs.Tab value="running">{t(m.activityRunning)}</Tabs.Tab>
+                <Tabs.Tab value="done">{t(m.activityDone)}</Tabs.Tab>
                 <Tabs.Indicator />
               </Tabs.List>
               <Tabs.Panel value={filter} className="mt-5 grid min-w-0 gap-6">
                 {(filter === "all" || filter === "needs") && (
                   <section aria-labelledby="pending-bot-approvals" className="grid gap-2">
                     <h2 id="pending-bot-approvals" className="text-lg font-semibold tracking-tight">
-                      {t("activity.pendingApprovals")}
+                      {t(m.activityPendingApprovals)}
                     </h2>
                     {activity.data.approvals.length > 0 ? (
                       <ul className="grid gap-3">
@@ -78,7 +79,7 @@ export function BotActivity({ workspaceId }: { workspaceId: string }) {
                                       setSelection({
                                         id,
                                         botId: approval.botId!,
-                                        title: run?.title ?? t("bot.runDetails"),
+                                        title: run?.title ?? t(m.botRunDetails),
                                         trigger,
                                       });
                                     }
@@ -89,14 +90,14 @@ export function BotActivity({ workspaceId }: { workspaceId: string }) {
                         ))}
                       </ul>
                     ) : (
-                      <EmptyState title={t("activity.noApprovals")} />
+                      <EmptyState title={t(m.activityNoApprovals)} />
                     )}
                   </section>
                 )}
                 {(filter === "all" || filter === "running") && (
                   <section aria-labelledby="active-bot-runs" className="grid gap-2">
                     <h2 id="active-bot-runs" className="text-lg font-semibold tracking-tight">
-                      {t("activity.activeRuns")}
+                      {t(m.activityActiveRuns)}
                     </h2>
                     {activity.data.runs.length > 0 ? (
                       <ul className="grid gap-3">
@@ -113,7 +114,7 @@ export function BotActivity({ workspaceId }: { workspaceId: string }) {
                         ))}
                       </ul>
                     ) : (
-                      <EmptyState title={t("activity.noRuns")} />
+                      <EmptyState title={t(m.activityNoRuns)} />
                     )}
                   </section>
                 )}

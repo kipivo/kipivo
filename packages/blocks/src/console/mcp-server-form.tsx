@@ -1,8 +1,10 @@
+import { useLocale } from "@kipivo/i18n";
+import * as m from "@kipivo/i18n/messages";
 import type { RpcOutput } from "@kipivo/protocol";
 import { Button, Checkbox, Disclosure, Select } from "@kipivo/ui";
 import { useId, useState, type FormEvent } from "react";
 import { selectClass, SettingsError, SettingsField } from "../bots/bot-settings/shared";
-import { useAction, useMessages } from "../shared";
+import { useAction } from "../shared";
 import { useConsole } from "./context";
 
 export type Connector = "sentry" | "linear" | "notion" | "github" | "postgres";
@@ -33,7 +35,7 @@ export function ServerForm({
   onCancel: () => void;
 }) {
   const { client } = useConsole();
-  const { t } = useMessages();
+  const { t } = useLocale();
   const title = useId();
   const action = useAction();
   const preset = template && connectorTemplates[template];
@@ -86,9 +88,9 @@ export function ServerForm({
       className="grid gap-3 rounded-panel border border-border p-4"
     >
       <h2 id={title} className="font-semibold">
-        {t(server ? "mcp.edit" : "mcp.add")}
+        {t(server ? m.mcpEdit : m.mcpAdd)}
       </h2>
-      <SettingsField label="mcp.name">
+      <SettingsField label={t(m.mcpName)}>
         {(props) => (
           <input
             {...props}
@@ -100,7 +102,7 @@ export function ServerForm({
           />
         )}
       </SettingsField>
-      <SettingsField label="mcp.url">
+      <SettingsField label={t(m.mcpUrl)}>
         {(props) => (
           <input
             {...props}
@@ -116,10 +118,10 @@ export function ServerForm({
       <Disclosure
         className="rounded-control border border-border px-3 py-2 text-sm"
         summaryClassName="font-medium"
-        summary={t("mcp.advanced")}
+        summary={t(m.mcpAdvanced)}
       >
         <div className="mt-3 grid gap-3">
-          <SettingsField label="mcp.transport">
+          <SettingsField label={t(m.mcpTransport)}>
             {(props) => (
               <Select
                 {...props}
@@ -132,7 +134,7 @@ export function ServerForm({
               />
             )}
           </SettingsField>
-          <SettingsField label="mcp.credential">
+          <SettingsField label={t(m.mcpCredential)}>
             {(props) => (
               <input
                 {...props}
@@ -148,18 +150,18 @@ export function ServerForm({
           {server?.hasHeaders && (
             <label className="flex cursor-pointer items-center gap-2">
               <Checkbox checked={clearHeaders} onCheckedChange={setClearHeaders} />
-              {t("mcp.clearCredential")}
+              {t(m.mcpClearCredential)}
             </label>
           )}
           {workspaces.length > 1 && (
-            <SettingsField label="mcp.availability">
+            <SettingsField label={t(m.mcpAvailability)}>
               {(props) => (
                 <Select
                   {...props}
                   value={availability}
                   items={[
-                    { value: "all_workspaces", label: t("mcp.allSpaces") },
-                    { value: "selected", label: t("mcp.selectedSpaces") },
+                    { value: "all_workspaces", label: t(m.mcpAllSpaces) },
+                    { value: "selected", label: t(m.mcpSelectedSpaces) },
                   ]}
                   onValueChange={setAvailability}
                 />
@@ -168,7 +170,7 @@ export function ServerForm({
           )}
           {workspaces.length > 1 && availability === "selected" && (
             <fieldset className="grid gap-2">
-              <legend>{t("mcp.selectedSpaces")}</legend>
+              <legend>{t(m.mcpSelectedSpaces)}</legend>
               {workspaces.map((workspace) => (
                 <label key={workspace.id} className="flex cursor-pointer items-center gap-2">
                   <Checkbox
@@ -195,11 +197,11 @@ export function ServerForm({
           variant="primary"
           disabled={action.pending || (availability === "selected" && !scope.length)}
         >
-          {t("mcp.save")}
+          {t(m.mcpSave)}
         </Button>
         {server && (
           <Button type="button" variant="ghost" disabled={action.pending} onClick={onCancel}>
-            {t("approval.cancel")}
+            {t(m.approvalCancel)}
           </Button>
         )}
       </div>

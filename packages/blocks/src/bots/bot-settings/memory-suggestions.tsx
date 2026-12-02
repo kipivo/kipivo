@@ -1,17 +1,19 @@
+import { useLocale } from "@kipivo/i18n";
+import * as m from "@kipivo/i18n/messages";
 import { keys } from "@kipivo/client/react";
 import { suggestionContent, type RpcOutput } from "@kipivo/protocol";
 import { Button, Textarea } from "@kipivo/ui";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { useConsole } from "../../console";
-import { useAction, useMessages } from "../../shared";
+import { useAction } from "../../shared";
 import { SettingsError, SettingsField, SettingsListStatus } from "./shared";
 
 type Suggestion = RpcOutput["memories"]["listSuggestions"][number];
 
 export function MemorySuggestions({ workspaceId }: { workspaceId: string }) {
   const { client } = useConsole();
-  const { t } = useMessages();
+  const { t } = useLocale();
   const query = useQuery({
     queryKey: [...keys.workspace(workspaceId), "memorySuggestions"],
     queryFn: ({ signal }) => client.rpc.memories.listSuggestions({ workspaceId }, { signal }),
@@ -19,7 +21,7 @@ export function MemorySuggestions({ workspaceId }: { workspaceId: string }) {
   const pending = query.data?.filter((item) => item.status === "pending");
   return (
     <section className="grid gap-2 border-t border-border pt-3">
-      <h3 className="text-sm font-semibold">{t("memory.suggestions")}</h3>
+      <h3 className="text-sm font-semibold">{t(m.memorySuggestions)}</h3>
       <SettingsListStatus
         pending={query.isPending}
         error={query.error}
@@ -35,14 +37,14 @@ export function MemorySuggestions({ workspaceId }: { workspaceId: string }) {
             ))}
           </ul>
         ) : (
-          <p className="text-sm text-muted-foreground">{t("memory.noSuggestions")}</p>
+          <p className="text-sm text-muted-foreground">{t(m.memoryNoSuggestions)}</p>
         ))}
     </section>
   );
 }
 
 function SuggestionForm({ suggestion }: { suggestion: Suggestion }) {
-  const { t } = useMessages();
+  const { t } = useLocale();
   const { client } = useConsole();
   const cache = useQueryClient();
   const action = useAction();
@@ -59,11 +61,9 @@ function SuggestionForm({ suggestion }: { suggestion: Suggestion }) {
       }}
     >
       <p className="text-xs font-medium text-muted-foreground">
-        {t(
-          suggestion.targetKind === "skill" ? "memory.suggestionSkill" : "memory.suggestionMemory",
-        )}
+        {t(suggestion.targetKind === "skill" ? m.memorySuggestionSkill : m.memorySuggestionMemory)}
       </p>
-      <SettingsField label="memory.content">
+      <SettingsField label={t(m.memoryContent)}>
         {(props) => (
           <Textarea
             {...props}
@@ -84,7 +84,7 @@ function SuggestionForm({ suggestion }: { suggestion: Suggestion }) {
           disabled={action.pending}
           onClick={() => void resolve("dismiss")}
         >
-          {t("memory.dismissSuggestion")}
+          {t(m.memoryDismissSuggestion)}
         </Button>
         <Button
           size="sm"
@@ -92,7 +92,7 @@ function SuggestionForm({ suggestion }: { suggestion: Suggestion }) {
           variant="primary"
           disabled={action.pending || !valid.success}
         >
-          {t("memory.acceptSuggestion")}
+          {t(m.memoryAcceptSuggestion)}
         </Button>
       </div>
     </form>

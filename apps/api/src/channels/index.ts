@@ -2,7 +2,7 @@ import { ORPCError } from "@orpc/server";
 import { channelProvider } from "@kipivo/protocol";
 import { ownedBot, lockWorkspaceBot, addBotMessage } from "../bots/bots";
 import { enqueueCloudTurn } from "../bots/cloud-turns";
-import { translate } from "@kipivo/i18n/copy";
+import { channelsApprovalUnavailable, channelsForwarded } from "@kipivo/i18n/messages";
 import { and, eq } from "drizzle-orm";
 import { decideApproval } from "../bots/bot-approvals";
 import { dispatchBotMessage, type BotServices } from "../bots/bots";
@@ -39,7 +39,7 @@ import { createTelegramAdapter, type TelegramOptions } from "./telegram";
 const approvalUnavailable = (provider: ChannelProvider) =>
   provider === "telegram"
     ? "This approval is unavailable for your Telegram account or chat."
-    : translate("en", "channels.approvalUnavailable");
+    : channelsApprovalUnavailable({}, { locale: "en" });
 type IncomingMessage = ChannelMessage & ChannelSource;
 type IncomingCallback = ChannelCallback & ChannelSource;
 const linkCommand = /^\/kipivo_link(?:\s+(\S+))?\s*$/;
@@ -229,7 +229,7 @@ async function handleGuest(services: BotServices, message: IncomingMessage) {
       botId,
       bindingId,
       messageId: question.id,
-      text: translate("en", "channels.forwarded"),
+      text: channelsForwarded({}, { locale: "en" }),
     });
     return "forwarded";
   });

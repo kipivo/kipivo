@@ -1,8 +1,9 @@
+import { useLocale } from "@kipivo/i18n";
+import * as m from "@kipivo/i18n/messages";
 import { keys } from "@kipivo/client/react";
 import { id } from "@kipivo/protocol";
 import { useQuery } from "@tanstack/react-query";
 import { useEffect, useRef } from "react";
-import { useMessages } from "../shared";
 import { useConsole } from "../console";
 
 export function focusId(focus: string | undefined, kind: "message" | "memory") {
@@ -21,7 +22,7 @@ export function FocusedMemory({
   botId?: string;
 }) {
   const { client } = useConsole();
-  const { t } = useMessages();
+  const { t } = useLocale();
   const ref = useRef<HTMLElement>(null);
   const query = useQuery({
     queryKey: [...keys.workspace(workspaceId), "memory-search-focus", botId ?? null],
@@ -39,15 +40,15 @@ export function FocusedMemory({
       ref={ref}
       tabIndex={-1}
       id={"memory-" + memoryId}
-      aria-label={t("search.memory")}
+      aria-label={t(m.searchMemory)}
       className="rounded-control border border-border bg-muted p-3"
     >
-      <h2 className="font-semibold">{t("search.memory")}</h2>
+      <h2 className="font-semibold">{t(m.searchMemory)}</h2>
       {result ? (
         <p className="mt-1 text-sm whitespace-pre-wrap wrap-anywhere">{result.content}</p>
       ) : (
         <p role="status" className="mt-1 text-sm text-muted-foreground">
-          {t(query.isPending ? "palette.loading" : "palette.empty")}
+          {t(query.isPending ? m.paletteLoading : m.paletteEmpty)}
         </p>
       )}
     </section>

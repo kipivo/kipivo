@@ -1,14 +1,16 @@
+import { useLocale } from "@kipivo/i18n";
+import * as m from "@kipivo/i18n/messages";
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { ScrollView, Text } from "react-native";
 import { AnswerMarkdown } from "../answer-markdown";
 import { useSession } from "../session";
 import { useTheme } from "../theme";
-import { Action, Body, Field, Section, useCopy } from "../ui";
+import { Action, Body, Field, Section } from "../ui";
 import type { Approval, Decision } from "./decision";
 
 export function ApprovalEvidence({ approval }: { approval: Approval }) {
-  const t = useCopy();
+  const { t } = useLocale();
   const { context, patchPreview, patchTruncated, planMarkdown } = approval.payload;
   const { client } = useSession();
   const ws = approval.workspaceId;
@@ -24,19 +26,19 @@ export function ApprovalEvidence({ approval }: { approval: Approval }) {
         <Body tone="muted">{[project?.name, runner?.name].filter(Boolean).join(" · ")}</Body>
       )}
       {context?.lastUserPrompt && (
-        <Section title={t("approval.lastPrompt")}>
+        <Section title={t(m.approvalLastPrompt)}>
           <Body>{context.lastUserPrompt}</Body>
         </Section>
       )}
       {context?.agentExcerpt && (
-        <Section title={t("approval.agentContext")}>
+        <Section title={t(m.approvalAgentContext)}>
           <Body>{context.agentExcerpt}</Body>
         </Section>
       )}
       {patchPreview !== undefined && (
-        <Section title={t("approval.patchPreview")}>
+        <Section title={t(m.approvalPatchPreview)}>
           <Preformatted value={patchPreview} />
-          {patchTruncated && <Body>{t("review.truncatedBody")}</Body>}
+          {patchTruncated && <Body>{t(m.reviewTruncatedBody)}</Body>}
         </Section>
       )}
       {planMarkdown && <AnswerMarkdown content={planMarkdown} />}
@@ -69,14 +71,14 @@ export function AnswerApproval({
   busy: boolean;
   submit: (answer: Decision) => void;
 }) {
-  const t = useCopy();
+  const { t } = useLocale();
   const [note, setNote] = useState("");
   const [answers, setAnswers] = useState<NonNullable<Decision["answers"]>>({});
   if (approval.kind === "plan_review")
     return (
       <Section>
         <Field
-          label={t("approval.note")}
+          label={t(m.approvalNote)}
           maxLength={4096}
           value={note}
           onChangeText={setNote}
@@ -85,13 +87,13 @@ export function AnswerApproval({
         />
         <Action
           disabled={busy}
-          label={t("approval.go")}
+          label={t(m.approvalGo)}
           onPress={() => submit({ decision: "approve", note: note.trim() || undefined })}
         />
         <Action
           kind="secondary"
           disabled={busy || !note.trim()}
-          label={t("approval.revisePlan")}
+          label={t(m.approvalRevisePlan)}
           onPress={() => submit({ decision: "reject", note: note.trim() })}
         />
       </Section>
@@ -130,7 +132,7 @@ export function AnswerApproval({
             })}
             {question.allowCustom !== false && (
               <Field
-                label={t("approval.customAnswer")}
+                label={t(m.approvalCustomAnswer)}
                 maxLength={4096}
                 value={typeof selected === "string" ? selected : ""}
                 editable={!busy}
@@ -141,7 +143,7 @@ export function AnswerApproval({
         );
       })}
       <Action
-        label={t("approval.sendAnswer")}
+        label={t(m.approvalSendAnswer)}
         disabled={
           busy ||
           !questions.length ||
@@ -154,7 +156,7 @@ export function AnswerApproval({
       />
       <Action
         kind="secondary"
-        label={t("approval.reject")}
+        label={t(m.approvalReject)}
         disabled={busy}
         onPress={() => submit({ decision: "reject" })}
       />

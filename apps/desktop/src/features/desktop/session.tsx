@@ -232,7 +232,7 @@ function useSessionState() {
 }
 
 export function DesktopTitlebar() {
-  const locale = useLocale();
+  const { locale, t } = useLocale();
   const { host, runner, canRelayTerminal } = useDesktopSession();
   const { away, changing, failed, toggle } = useAway(canRelayTerminal, runner);
   const status = runner ? runnerStatusLabel(runner, locale) : undefined;
@@ -268,12 +268,12 @@ export function DesktopTitlebar() {
             disabled={changing}
             onClick={() => void toggle(!away)}
           >
-            {away ? m.approvalAwayOn({}, { locale }) : m.approvalAwayOff({}, { locale })}
+            {away ? t(m.approvalAwayOn) : t(m.approvalAwayOff)}
           </button>
         )}
         {failed && (
           <span role="alert" className="text-destructive">
-            {m.approvalAwayFailed({}, { locale })}
+            {t(m.approvalAwayFailed)}
           </span>
         )}
       </span>
@@ -332,13 +332,13 @@ function useAway(enabled: boolean, runner: string | undefined) {
 }
 
 export function DesktopSignIn() {
-  const locale = useLocale();
+  const { t } = useLocale();
   const { error, waiting, signIn, ready, apiUrl } = useDesktopSession();
   const [saving, setSaving] = useState(false);
   return (
     <div className="mx-auto grid max-w-lg gap-4 px-6 py-16">
-      <h1 className="text-3xl font-semibold tracking-tight">{m.publicSignIn({}, { locale })}</h1>
-      <p className="text-muted-foreground">{m.desktopBrowserHelp({}, { locale })}</p>
+      <h1 className="text-3xl font-semibold tracking-tight">{t(m.publicSignIn)}</h1>
+      <p className="text-muted-foreground">{t(m.desktopBrowserHelp)}</p>
       {error && (
         <p role="alert" className="text-destructive">
           {error}
@@ -346,7 +346,7 @@ export function DesktopSignIn() {
       )}
       {waiting && (
         <p role="status" className="text-muted-foreground">
-          {m.desktopFinishSignIn({}, { locale })}
+          {t(m.desktopFinishSignIn)}
         </p>
       )}
       <Button
@@ -355,7 +355,7 @@ export function DesktopSignIn() {
         onClick={() => void signIn()}
         disabled={saving || (!ready && !error)}
       >
-        {waiting ? m.desktopNewSignIn({}, { locale }) : m.desktopContinue({}, { locale })}
+        {waiting ? t(m.desktopNewSignIn) : t(m.desktopContinue)}
       </Button>
       {apiUrl && (
         <ControlPlaneSettings key={apiUrl} apiUrl={apiUrl} saving={saving} setSaving={setSaving} />
@@ -374,7 +374,7 @@ function ControlPlaneSettings({
   setSaving: (saving: boolean) => void;
 }) {
   const id = useId();
-  const locale = useLocale();
+  const { t } = useLocale();
   const [error, setError] = useState<string>();
   async function save(url: string) {
     setSaving(true);
@@ -390,11 +390,11 @@ function ControlPlaneSettings({
   return (
     <details className="border-t border-border pt-4">
       <summary className="w-fit cursor-pointer text-sm font-medium">
-        {m.desktopSelfHosted({}, { locale })}
+        {t(m.desktopSelfHosted)}
       </summary>
       <form
         method="post"
-        aria-label={m.desktopControlPlaneSettings({}, { locale })}
+        aria-label={t(m.desktopControlPlaneSettings)}
         className="mt-3 grid gap-2"
         onSubmit={(event) => {
           event.preventDefault();
@@ -404,7 +404,7 @@ function ControlPlaneSettings({
         }}
       >
         <label htmlFor={id} className="text-sm font-medium">
-          {m.desktopControlPlaneUrl({}, { locale })}
+          {t(m.desktopControlPlaneUrl)}
         </label>
         <Input
           id={id}
@@ -420,7 +420,7 @@ function ControlPlaneSettings({
           onChange={() => setError(undefined)}
         />
         <p id={`${id}-hint`} className="text-sm text-muted-foreground">
-          {m.desktopControlPlaneHint({}, { locale })}
+          {t(m.desktopControlPlaneHint)}
         </p>
         {error && (
           <p id={`${id}-error`} role="alert" className="text-sm text-destructive">
@@ -428,7 +428,7 @@ function ControlPlaneSettings({
           </p>
         )}
         <Button type="submit" className="w-fit" disabled={saving}>
-          {saving ? m.desktopRestarting({}, { locale }) : m.desktopSaveRestart({}, { locale })}
+          {saving ? t(m.desktopRestarting) : t(m.desktopSaveRestart)}
         </Button>
       </form>
     </details>

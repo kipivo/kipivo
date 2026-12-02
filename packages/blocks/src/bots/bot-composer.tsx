@@ -1,3 +1,5 @@
+import { useLocale } from "@kipivo/i18n";
+import * as m from "@kipivo/i18n/messages";
 import { keys } from "@kipivo/client/react";
 import { actionErrorMessage } from "@kipivo/i18n/errors";
 import {
@@ -8,8 +10,8 @@ import {
   type RpcInput,
   type RpcOutput,
 } from "@kipivo/protocol";
-import { Button, ButtonGroup, Checkbox, Textarea, useToast } from "@kipivo/ui";
-import { Icon, SentIcon } from "@kipivo/ui/icons";
+import { Button, Checkbox, Textarea, useToast } from "@kipivo/ui";
+import { ArrowUp02Icon, Icon } from "@kipivo/ui/icons";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useId, useRef, useState } from "react";
 import { AccountProfileSelect } from "../account-profile";
@@ -17,9 +19,14 @@ import { FileAttachButton, FileSelectionList, useFileSelection } from "../attach
 import { useConsole } from "../console";
 import { SnippetChoices } from "../console/snippets";
 import { RunFlowSelect, useRunFlowPreference } from "../run-flow";
-import { useMessages } from "../shared";
 import { useConsoleUi } from "../store/console-ui";
 import { TurnRuntimePopover } from "./turn-runtime-fields";
+
+const flowLabels = {
+  run: m.runFlowRun,
+  analyze_then_do: m.runFlowAnalyzeThenDo,
+  wait_for_go: m.runFlowWaitForGo,
+};
 
 type Bot = RpcOutput["bots"]["get"];
 type Message = RpcOutput["messages"]["list"][number];
@@ -38,7 +45,7 @@ export function BotComposer({
   onSent: (message: Message) => void;
 }) {
   const { client } = useConsole();
-  const { locale, t } = useMessages();
+  const { locale, t } = useLocale();
   const toast = useToast();
   const cache = useQueryClient();
   const draft = useConsoleUi((state) => state.botDrafts[bot.id] ?? "");
@@ -86,7 +93,7 @@ export function BotComposer({
         event.metaKey ||
         event.shiftKey ||
         event.code !== "KeyM" ||
-        document.querySelector(":modal")
+        document.querySelector(':modal, [role="dialog"][data-open][data-slot="sheet"]')
       )
         return;
       if (
@@ -119,16 +126,16 @@ export function BotComposer({
     onError: (error) =>
       toast({
         kind: "error",
-        title: t("bot.sendFailed"),
+        title: t(m.botSendFailed),
         description: actionErrorMessage(error, locale),
       }),
   });
 
   return (
-    <div className={hidden ? "hidden" : "shrink-0 px-3 pb-3 sm:px-5"}>
+    <div className={hidden ? "hidden" : "shrink-0 px-3 pt-1 pb-3 sm:px-6 sm:pb-5"}>
       <form
         {...(!send.isPending ? attachments.events : undefined)}
-        className="relative z-10 mx-auto w-full max-w-2xl rounded-panel border border-border bg-card px-3 pt-2 pb-3 focus-within:border-ring/50 sm:px-4"
+        className="@container relative mx-auto w-full max-w-2xl rounded-panel border border-border bg-card px-2.5 pt-2 pb-2 shadow-card focus-within:border-ring/60 sm:px-3"
         onSubmit={(event) => {
           event.preventDefault();
           if (draft.trim() && !send.isPending && !attachments.busy)
@@ -154,22 +161,22 @@ export function BotComposer({
               className="absolute right-4 bottom-full mb-2"
               onClick={onJumpToLatest}
             >
-              {t("bot.jumpToLatest")}
+              {t(m.botJumpToLatest)}
             </Button>
           )}
           <FileSelectionList selection={attachments} disabled={send.isPending} />
           <label htmlFor={composerId} className="sr-only">
-            {t("bot.messageTo", { name: bot.name })}
+            {t(m.botMessageTo, { name: bot.name })}
           </label>
           <Textarea
             id={composerId}
             ref={composer}
-            aria-keyshortcuts="Alt+M"
+            aria-keyshortcuts="Alt+M Meta+Enter Control+Enter"
             aria-describedby={cloud && !bot.defaultProjectId ? cloudHintId : undefined}
-            className="max-h-36 min-h-14 resize-none border-transparent bg-card px-1.5 leading-relaxed focus-visible:border-transparent focus-visible:outline-none"
+            className="max-h-36 min-h-14 resize-none border-0 bg-card px-1.5 leading-relaxed focus-visible:outline-none"
             rows={2}
             maxLength={32_000}
-            placeholder={t("bot.messageToPlaceholder", { name: bot.name })}
+            placeholder={t(m.botMessageToPlaceholder, { name: bot.name })}
             required
             value={draft}
             onChange={(event) => setDraft(event.target.value)}
@@ -181,56 +188,72 @@ export function BotComposer({
             }}
           />
           <SnippetChoices value={draft} workspaceId={bot.workspaceId} choose={setDraft} />
-          <ButtonGroup className="flex w-full flex-wrap items-center gap-x-2 gap-y-2 border-t border-border bg-transparent px-0 pt-2 pb-0">
-            <FileAttachButton selection={attachments} disabled={send.isPending} />
-            {bot.defaultProjectId && dispatch && (
-              <TurnRuntimePopover
-                bot={bot}
-                executor={executor}
-                model={model}
-                disabled={send.isPending}
-                onExecutor={(value) => {
-                  setExecutor(value);
-                  setProfile("");
-                }}
-                onModel={setModel}
-              />
-            )}
-            {bot.defaultProjectId && (
-              <label className="inline-flex min-h-8 cursor-pointer items-center gap-1.5 px-1 text-xs font-medium text-muted-foreground">
-                <Checkbox
-                  checked={dispatch}
-                  aria-describedby={cloud ? cloudHintId : undefined}
-                  onCheckedChange={setDispatch}
-                />
-                {t(cloud ? "bot.allowCloudRun" : "bot.startRun")}
-              </label>
-            )}
-            {bot.defaultProjectId && dispatch && !cloud && (
-              <>
-                <RunFlowSelect modes={modes} {...flow} disabled={send.isPending} compact />
-                <AccountProfileSelect
-                  profiles={profiles}
-                  value={profile}
-                  onChange={setProfile}
+          <div className="flex min-w-0 items-center justify-between gap-1">
+            <div className="flex min-w-0 items-center gap-1">
+              <FileAttachButton selection={attachments} disabled={send.isPending} />
+              <span className="hidden truncate text-xs text-muted-foreground @md:inline">
+                {t(m.botAttachmentHint)}
+              </span>
+            </div>
+            <div className="flex min-w-0 items-center gap-1.5">
+              {bot.defaultProjectId && (
+                <label className="inline-flex min-h-8 cursor-pointer items-center gap-1.5 text-xs font-medium text-muted-foreground">
+                  <Checkbox
+                    checked={dispatch}
+                    aria-describedby={cloud ? cloudHintId : undefined}
+                    onCheckedChange={setDispatch}
+                  />
+                  {t(cloud ? m.botAllowCloudRun : m.botStartRun)}
+                </label>
+              )}
+              {bot.defaultProjectId && dispatch && (
+                <TurnRuntimePopover
+                  bot={bot}
+                  executor={executor}
+                  model={model}
                   disabled={send.isPending}
-                />
-              </>
-            )}
-            <Button
-              type="submit"
-              size="sm"
-              variant="primary"
-              className="ml-auto"
-              disabled={send.isPending || attachments.busy || !draft.trim()}
-            >
-              {send.isPending ? t("bot.sending") : t("bot.send")}
-              <Icon icon={SentIcon} size={16} aria-hidden />
-            </Button>
-          </ButtonGroup>
+                  summary={[
+                    !cloud && modes.length > 1 ? t(flowLabels[flow.value]) : undefined,
+                    model.trim() || bot.defaultModel || runtime,
+                    !cloud && profiles.includes(profile) ? profile : undefined,
+                  ]
+                    .filter(Boolean)
+                    .join(" · ")}
+                  onExecutor={(value) => {
+                    setExecutor(value);
+                    setProfile("");
+                  }}
+                  onModel={setModel}
+                >
+                  {!cloud && (modes.length > 1 || profiles.length > 0) && (
+                    <div className="grid gap-2.5 border-b border-border pb-3">
+                      <RunFlowSelect modes={modes} {...flow} disabled={send.isPending} />
+                      <AccountProfileSelect
+                        profiles={profiles}
+                        value={profile}
+                        onChange={setProfile}
+                        disabled={send.isPending}
+                      />
+                    </div>
+                  )}
+                </TurnRuntimePopover>
+              )}
+              <Button
+                type="submit"
+                size="sm"
+                variant="primary"
+                className="size-9 rounded-full px-0"
+                aria-label={send.isPending ? t(m.botSending) : t(m.botSend)}
+                title={send.isPending ? t(m.botSending) : t(m.botSend)}
+                disabled={send.isPending || attachments.busy || !draft.trim()}
+              >
+                <Icon icon={ArrowUp02Icon} size={18} aria-hidden />
+              </Button>
+            </div>
+          </div>
           {cloud && (
             <p id={cloudHintId} className="text-xs text-muted-foreground">
-              {t(bot.defaultProjectId ? "bot.cloudRunHint" : "bot.cloudNeedsProject")}
+              {t(bot.defaultProjectId ? m.botCloudRunHint : m.botCloudNeedsProject)}
             </p>
           )}
         </div>

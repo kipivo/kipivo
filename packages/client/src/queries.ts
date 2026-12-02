@@ -64,6 +64,14 @@ function queries(rpc: KipivoRpc, queryClient: QueryClient) {
         queryKey: keys.botActivity(workspaceId),
         queryFn: ({ signal }) => rpc.bots.activity({ workspaceId }, { signal }),
       }),
+    botRuns: (workspaceId: string, botId: string, limit: number) =>
+      queryOptions({
+        queryKey: [...workspace(workspaceId), "bot-runs", botId, limit],
+        queryFn: async ({ signal }) =>
+          (await rpc.runs.listWorkspace({ workspaceId, botId, limit }, { signal })).filter(
+            (run) => run.botId === botId,
+          ),
+      }),
     botMessages: (workspaceId: string, botId: string, before?: string) =>
       queryOptions({
         queryKey: keys.botMessages(workspaceId, botId, before),

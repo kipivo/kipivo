@@ -42,7 +42,7 @@ export function TurnstileWidget({
   onToken: (token: string) => void;
 }) {
   const ref = useRef<HTMLDivElement>(null);
-  const locale = useLocale();
+  const { t } = useLocale();
   const [failed, setFailed] = useState(false);
   useEffect(() => {
     let active = true;
@@ -75,7 +75,7 @@ export function TurnstileWidget({
       <div ref={ref} />
       {failed && (
         <p className="text-sm text-destructive" role="alert">
-          {m.authCaptchaFailed({}, { locale })}
+          {t(m.authCaptchaFailed)}
         </p>
       )}
     </>

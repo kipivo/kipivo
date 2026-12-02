@@ -1,9 +1,10 @@
+import { useLocale } from "@kipivo/i18n";
+import * as m from "@kipivo/i18n/messages";
 import type { RpcInput, RpcOutput } from "@kipivo/protocol";
 import { Button, Textarea } from "@kipivo/ui";
 import { ToolCallCard } from "@kipivo/ui/components/agent";
 import { useQuery } from "@tanstack/react-query";
 import { useId, useState } from "react";
-import { useMessages } from "../shared";
 import { useConsole } from "../console/context";
 import { BotMarkdown } from "./markdown";
 
@@ -11,7 +12,7 @@ type Approval = RpcOutput["approvals"]["get"];
 type Decision = Omit<RpcInput["approvals"]["decide"], "approvalId">;
 
 export function ApprovalEvidence({ approval }: { approval: Approval }) {
-  const { t } = useMessages();
+  const { t } = useLocale();
   const { context, patchPreview, patchTruncated, planMarkdown } = approval.payload;
   const { client } = useConsole();
   const ws = approval.workspaceId;
@@ -32,13 +33,13 @@ export function ApprovalEvidence({ approval }: { approval: Approval }) {
         <dl className="mt-3 grid gap-2 text-sm">
           {context.lastUserPrompt && (
             <div>
-              <dt className="font-medium">{t("approval.lastPrompt")}</dt>
+              <dt className="font-medium">{t(m.approvalLastPrompt)}</dt>
               <dd className="whitespace-pre-wrap break-words">{context.lastUserPrompt}</dd>
             </div>
           )}
           {context.agentExcerpt && (
             <div>
-              <dt className="font-medium">{t("approval.agentContext")}</dt>
+              <dt className="font-medium">{t(m.approvalAgentContext)}</dt>
               <dd className="whitespace-pre-wrap break-words">{context.agentExcerpt}</dd>
             </div>
           )}
@@ -46,12 +47,12 @@ export function ApprovalEvidence({ approval }: { approval: Approval }) {
       )}
       {patchPreview !== undefined && (
         <div className="mt-3">
-          <ToolCallCard label={t("approval.patchPreview")}>
+          <ToolCallCard label={t(m.approvalPatchPreview)}>
             <pre className="max-h-80 overflow-auto text-xs">
               <code>{patchPreview}</code>
             </pre>
             {patchTruncated && (
-              <p className="mt-2 text-sm text-warning">{t("review.truncatedBody")}</p>
+              <p className="mt-2 text-sm text-warning">{t(m.reviewTruncatedBody)}</p>
             )}
           </ToolCallCard>
         </div>
@@ -75,7 +76,7 @@ export function AnswerApproval({
   busy: boolean;
   submit: (answer: Decision) => void;
 }) {
-  const { t } = useMessages();
+  const { t } = useLocale();
   const noteId = useId();
   const [note, setNote] = useState("");
   const [answers, setAnswers] = useState<NonNullable<Decision["answers"]>>({});
@@ -83,7 +84,7 @@ export function AnswerApproval({
     return (
       <div className="grid gap-2">
         <label htmlFor={noteId} className="text-sm">
-          {t("approval.note")}
+          {t(m.approvalNote)}
         </label>
         <Textarea
           id={noteId}
@@ -99,14 +100,14 @@ export function AnswerApproval({
             disabled={busy}
             onClick={() => submit({ decision: "approve", note: note.trim() || undefined })}
           >
-            {t("approval.go")}
+            {t(m.approvalGo)}
           </Button>
           <Button
             size="sm"
             disabled={busy || !note.trim()}
             onClick={() => submit({ decision: "reject", note: note.trim() })}
           >
-            {t("approval.revisePlan")}
+            {t(m.approvalRevisePlan)}
           </Button>
         </div>
       </div>
@@ -158,7 +159,7 @@ export function AnswerApproval({
             })}
             {question.allowCustom !== false && (
               <label className="grid gap-1 text-sm">
-                {t("approval.customAnswer")}
+                {t(m.approvalCustomAnswer)}
                 <Textarea
                   maxLength={4096}
                   value={typeof selected === "string" ? selected : ""}
@@ -186,10 +187,10 @@ export function AnswerApproval({
           }
           onClick={() => submit({ decision: "approve", answers })}
         >
-          {t("approval.sendAnswer")}
+          {t(m.approvalSendAnswer)}
         </Button>
         <Button size="sm" disabled={busy} onClick={() => submit({ decision: "reject" })}>
-          {t("approval.reject")}
+          {t(m.approvalReject)}
         </Button>
       </div>
     </div>

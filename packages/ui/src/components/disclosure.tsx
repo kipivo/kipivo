@@ -1,6 +1,6 @@
 import { ArrowDown01Icon } from "@hugeicons/core-free-icons";
 import { HugeiconsIcon } from "@hugeicons/react";
-import type { ReactNode, Ref } from "react";
+import { useState, type ReactNode, type Ref, type ToggleEventHandler } from "react";
 import { cn } from "../lib/utils";
 import { focus } from "./control-styles";
 
@@ -11,6 +11,8 @@ export function Disclosure({
   summaryClassName,
   className,
   open,
+  defaultOpen,
+  onToggle,
   children,
 }: {
   ref?: Ref<HTMLDetailsElement>;
@@ -19,10 +21,24 @@ export function Disclosure({
   summaryClassName?: string;
   className?: string;
   open?: boolean;
+  defaultOpen?: boolean;
+  onToggle?: ToggleEventHandler<HTMLDetailsElement>;
   children: ReactNode;
 }) {
+  const [uncontrolledOpen, setUncontrolledOpen] = useState(Boolean(defaultOpen));
+  const controlled = open !== undefined;
   return (
-    <details ref={ref} open={open} className={cn("group min-w-0", className)}>
+    <details
+      ref={ref}
+      open={controlled ? open : uncontrolledOpen}
+      onToggle={(event) => {
+        if (event.currentTarget === event.target) {
+          if (!controlled) setUncontrolledOpen(event.currentTarget.open);
+          onToggle?.(event);
+        }
+      }}
+      className={cn("group min-w-0", className)}
+    >
       <summary
         id={summaryId}
         className={cn(

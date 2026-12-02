@@ -1,3 +1,5 @@
+import { useLocale } from "@kipivo/i18n";
+import * as m from "@kipivo/i18n/messages";
 import {
   useKipivoClient,
   useRealtime,
@@ -28,7 +30,7 @@ import { readSessionCache, writeSessionCache } from "./offline-files";
 import { AppState } from "react-native";
 import { apiUrl, getSessionBearer, type MobileAccount } from "./auth";
 import { usePushNavigation } from "./notifications";
-import { Body, LoadError, Pending, Screen, useCopy } from "./ui";
+import { Body, LoadError, Pending, Screen } from "./ui";
 
 const options = {
   baseUrl: apiUrl ?? "http://127.0.0.1:3001",
@@ -62,7 +64,7 @@ function onForeground(refresh: () => void) {
 }
 
 export function Session({ account, children }: { account: MobileAccount; children: ReactNode }) {
-  const t = useCopy();
+  const { t } = useLocale();
   const client = useKipivoClient(options);
   const workspaces = useWorkspaces(client);
   const network = useNetworkState();
@@ -95,7 +97,7 @@ export function Session({ account, children }: { account: MobileAccount; childre
   if (!workspaceId || !available)
     return (
       <Screen>
-        <Body>{t("mobile.noWorkspace")}</Body>
+        <Body>{t(m.mobileNoWorkspace)}</Body>
       </Screen>
     );
   return (

@@ -404,6 +404,11 @@ test("reviews a diff, sends feedback, and squash merges the second run", async (
 test("continues the Bot conversation while a background run and an approval are pending", async ({
   page,
 }, testInfo) => {
+  const browserErrors: string[] = [];
+  page.on("pageerror", (error) => browserErrors.push(error.message));
+  page.on("console", (message) => {
+    if (message.type() === "error") browserErrors.push(message.text());
+  });
   await rm(gate, { force: true });
   try {
     await login(page);
@@ -426,6 +431,12 @@ test("continues the Bot conversation while a background run and an approval are 
     const composer = page.getByRole("textbox", { name: `Message ${name}`, exact: true });
     const send = page.getByRole("button", { name: "Send", exact: true });
     const dispatchRun = page.getByRole("checkbox", { name: "Start a run", exact: true });
+    const runtime = page.getByRole("button", { name: "Executor and model for this turn" });
+    await runtime.click();
+    await expect(page.getByRole("textbox", { name: "Executor", exact: true })).toBeVisible();
+    await expect(page.getByRole("textbox", { name: "Model", exact: true })).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(runtime).toBeFocused();
     await dispatchRun.check();
     await composer.fill(prompt);
     await send.click();
@@ -449,10 +460,62 @@ test("continues the Bot conversation while a background run and an approval are 
     await expect(
       page.getByText("I can still send a message while the approval is pending."),
     ).toBeVisible();
+
+    const contextToggle = page.getByRole("button", { name: "Context inspector", exact: true });
+    const contextCard = page.getByRole("complementary", { name: "Context inspector" });
+    const botList = page.getByRole("navigation", { name: "Bot conversations" });
+    const originalViewport = page.viewportSize()!;
+    for (const { width, height, colorScheme } of [
+      { width: 1440, height: 900, colorScheme: "dark" },
+      { width: 1440, height: 900, colorScheme: "light" },
+      { width: 1024, height: 768, colorScheme: "dark" },
+      { width: 390, height: 844, colorScheme: "dark" },
+    ] as const) {
+      await page.setViewportSize({ width, height });
+      await page.emulateMedia({ colorScheme });
+      if (colorScheme === "dark")
+        await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
+      else await expect(page.locator("html")).not.toHaveAttribute("data-theme", "dark");
+      if (width >= 1024) await expect(botList).toBeVisible();
+      else await expect(botList).toBeHidden();
+      if (width >= 1280) {
+        await expect(contextCard.getByText("Golden runner", { exact: true })).toBeVisible();
+        await expect(contextCard.getByRole("button", { name: "Review diff" })).toBeVisible();
+        expect(await contextCard.evaluate((card) => card.scrollWidth === card.clientWidth)).toBe(
+          true,
+        );
+      } else await expect(contextCard).toBeHidden();
+      await expect(composer).toBeInViewport({ ratio: 1 });
+      expect(
+        await page.evaluate(
+          () =>
+            document.documentElement.scrollWidth === innerWidth &&
+            document.documentElement.scrollHeight === innerHeight,
+        ),
+      ).toBe(true);
+      await page.screenshot({
+        path: testInfo.outputPath(`bot-chat-${width}x${height}-${colorScheme}.png`),
+        animations: "disabled",
+      });
+    }
+    await page.setViewportSize(originalViewport);
+    await page.emulateMedia({ colorScheme: "light" });
+
+    const reviewRun = approval.getByRole("button", { name: "Review run", exact: true });
+    await reviewRun.click();
+    const evidence = page.locator("dialog:modal");
+    await expect(evidence.getByRole("heading", { name: "Change review" })).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(reviewRun).toBeFocused();
     await approval.getByRole("button", { name: "Approve", exact: true }).click();
     await expect(approval.getByText("Approved", { exact: true })).toBeVisible();
     await expect(run.getByText("Merged", { exact: true })).toBeVisible();
     await page.screenshot({ path: testInfo.outputPath("console-wide.png") });
+    const reviewDiff = contextCard.getByRole("button", { name: "Review diff" });
+    await reviewDiff.click();
+    await expect(evidence.getByRole("heading", { name: "Run timeline" })).toBeVisible();
+    await evidence.getByRole("button", { name: "Close run details" }).click();
+    await expect(reviewDiff).toBeFocused();
     await page.setViewportSize({ width: 420, height: 900 });
     const botsToggle = page.getByRole("button", { name: "Bot list" });
     await expect(botsToggle).toHaveAttribute("aria-expanded", "false");
@@ -470,11 +533,22 @@ test("continues the Bot conversation while a background run and an approval are 
     });
     await page.keyboard.press("Escape");
     await expect(run).toBeFocused();
+    await contextToggle.click();
+    const contextSheet = page.getByRole("dialog", { name: "Context inspector" });
+    const lineageEntry = contextSheet.getByRole("button", { name: new RegExp(prompt) });
+    await lineageEntry.click();
+    await expect(evidence.getByRole("heading", { name: "Run timeline" })).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(lineageEntry).toBeFocused();
+    await page.keyboard.press("Escape");
+    await expect(contextSheet).toBeHidden();
+    await expect(contextToggle).toBeFocused();
     const result = execFileSync("git", ["show", "main:kipivo-result.txt"], {
       cwd: join(fixture, "repo"),
       encoding: "utf8",
     }).trim();
     expect(result).toContain(prompt);
+    expect(browserErrors).toEqual([]);
   } finally {
     await writeFile(gate, "release");
   }

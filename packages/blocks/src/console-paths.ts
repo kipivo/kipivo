@@ -14,6 +14,8 @@ export const consolePaths = {
   home,
   workspace,
   bots,
+  isBots: (workspaceId: string, pathname: string) =>
+    pathname === bots(workspaceId) || pathname.startsWith(bots(workspaceId) + "/"),
   bot: (workspaceId: string, botId: string) => `${bots(workspaceId)}/${botId}`,
   activity: (workspaceId: string) => `${workspace(workspaceId)}/activity`,
   project,

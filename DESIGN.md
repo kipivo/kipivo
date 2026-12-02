@@ -50,13 +50,15 @@ Use Geist, Inter, then system sans on Web and Desktop. Use system typography on 
 
 ## Layout
 
-Build on a 4px rhythm with 8px between closely related controls, 12–16px inside panels, and 24–32px between sections. Web and Desktop use a 240px workspace sidebar with a 56px collapsed rail. Below 1024px, open navigation from the top bar and return focus to its trigger when it closes. The workspace sidebar stays beside the primary content and the Run inspector from 1280px. Below that width, the inspector opens as a modal. In a Bot conversation, keep the Bot list on demand below 1536px to preserve space for the conversation and evidence. The desktop host reserves space for the window controls.
+Build on a 4px rhythm with 8px between closely related controls, 12–16px inside panels, and 24–32px between sections. Web and Desktop use a 240px workspace sidebar with a 56px collapsed rail. Below 1024px, open navigation from the top bar and return focus to its trigger when it closes. Bot views use a flush, viewport-height workbench with independent scrolling for the thread list and the conversation. The desktop host reserves space for the window controls. From 1024px, a 56px workspace rail sits beside a persistent Bot list. Below 1024px, the workspace uses its navigation drawer and the conversation header opens the Bot list on demand. On the Bot index, the list fills the available mobile canvas.
+
+From 1280px, the context inspector opens by default as a floating card beside the conversation, with a toggle in the header. Below 1280px, the same toggle opens a right-side sheet. The inspector shows the runner environment, Git and delivery, and active and recent run lineage. Run entries and approvals open a focused evidence view with the timeline and diff beside each other on wide screens and stacked on narrow screens.
 
 Mobile uses four native tabs for Tasks, Routines, Discover, and Me. Tasks and Routines share a device filter in the top bar. Put settings and asset links in inset grouped cards. Push details and secondary settings onto the root stack, with dispatch presented as a modal, so the tab bar stays at the top level. Keep primary actions reachable and reserve at least 44 logical pixels for touch targets.
 
 ## Elevation & Depth
 
-Use one subtle line between adjacent workspace surfaces. Use a backdrop for modal interactions. Keep the transition short, around 160–200ms with ease-out, and respect reduced-motion settings. Return focus to the Run card when dismissing the evidence view with Escape or Close.
+Use one subtle line between adjacent workspace surfaces. Use a backdrop for modal interactions. Keep the transition short, around 160–200ms with ease-out, and respect reduced-motion settings. Return focus to the action that opened evidence when dismissing it with Escape or Close.
 
 Use CSS for control states, Base UI popups and the tab indicator. Use the shared `MotionRoot` for individual console card transitions and queue or inbox changes. Streamed timelines, raw terminal output, and diff lines stay static. Honor reduced-motion preferences in CSS and Motion.
 

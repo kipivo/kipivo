@@ -25,7 +25,7 @@ export function Dispatch({
   detached?: boolean;
 }) {
   const { client } = useConsole();
-  const messages = { locale: useLocale() };
+  const messages = { locale: useLocale().locale };
   const inventory = useInventory(workspaceId);
   const {
     navigation: { navigate },

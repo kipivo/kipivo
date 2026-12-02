@@ -1,6 +1,7 @@
 import { MotionRoot } from "@kipivo/ui/motion";
 import { ConsoleLayout, ConsoleProvider, type ConsoleHost } from "@kipivo/blocks";
-import { getRouteApi, Outlet, useParams, useRouter } from "@tanstack/react-router";
+import { consolePaths } from "@kipivo/blocks/console-paths";
+import { getRouteApi, Outlet, useLocation, useParams, useRouter } from "@tanstack/react-router";
 import { useState } from "react";
 import { authRequest, useBrowserAccount } from "../auth/auth";
 import { useConsoleNavigation } from "../../router";
@@ -13,11 +14,18 @@ export default function SignedInConsole() {
   const navigation = useConsoleNavigation();
   const account = useBrowserAccount();
   const workspaceId = useParams({ strict: false, select: (params) => params.workspaceId });
+  const botWorkbench = useLocation({
+    select: ({ pathname }) => !!workspaceId && consolePaths.isBots(workspaceId, pathname),
+  });
   const initialWorkspaces = consoleRoute.useLoaderData()?.workspaces;
   return (
     <MotionRoot>
       <ConsoleProvider host={host} navigation={navigation} account={account}>
-        <ConsoleLayout workspaceId={workspaceId} initialWorkspaces={initialWorkspaces}>
+        <ConsoleLayout
+          workspaceId={workspaceId}
+          initialWorkspaces={initialWorkspaces}
+          botWorkbench={botWorkbench}
+        >
           <Outlet />
         </ConsoleLayout>
       </ConsoleProvider>

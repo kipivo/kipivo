@@ -1,4 +1,4 @@
-import { useLocale, useSetLocale } from "@kipivo/i18n";
+import { useLocale } from "@kipivo/i18n";
 import { language, publicSkip } from "@kipivo/i18n/messages";
 import { isLocale } from "@kipivo/i18n/runtime";
 import { LanguageFooter, SkipLink } from "@kipivo/ui";
@@ -20,8 +20,7 @@ const options = [
 ];
 
 function DesktopLanguageControl() {
-  const locale = useLocale();
-  const setLocale = useSetLocale();
+  const { locale, setLocale, t } = useLocale();
   const { host } = useDesktopSession();
   const inConsole = useLocation({
     select: ({ pathname }) => pathname === "/console" || pathname.startsWith("/console/"),
@@ -29,7 +28,7 @@ function DesktopLanguageControl() {
   if (host && inConsole) return null;
   return (
     <LanguageFooter
-      label={language({}, { locale })}
+      label={t(language)}
       value={locale}
       options={options}
       onChange={(value) => {
@@ -41,7 +40,7 @@ function DesktopLanguageControl() {
 
 export function DesktopDocument({ children }: { children: ReactNode }) {
   useSystemTheme();
-  const locale = useLocale();
+  const { locale, t } = useLocale();
   useInitializeLocale();
   const [dispatch, setDispatch] = useState(false);
   useEffect(() => {
@@ -57,7 +56,7 @@ export function DesktopDocument({ children }: { children: ReactNode }) {
         <HeadContent />
       </head>
       <body>
-        <SkipLink href="#main" label={publicSkip({}, { locale })} />
+        <SkipLink href="#main" label={t(publicSkip)} />
         <DesktopSessionProvider>
           {dispatch ? (
             <DesktopDispatchWindow />

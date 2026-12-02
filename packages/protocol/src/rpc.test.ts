@@ -3,21 +3,22 @@ import { isContractProcedure } from "@orpc/contract";
 import { contract, getRpcOperation } from "./rpc";
 
 test("classifies every procedure without changing Runner or sensitive operation policy", () => {
-  const runners = [];
-  const sensitive = [];
-  function verify(router, prefix = "") {
+  const runners: string[] = [];
+  const sensitive: string[] = [];
+  function verify(router: Record<string, unknown>, prefix = "") {
     for (const [name, node] of Object.entries(router)) {
       const path = prefix + name;
       if (!isContractProcedure(node)) {
-        verify(node, `${path}/`);
+        verify(node as Record<string, unknown>, `${path}/`);
         continue;
       }
       const policy = getRpcOperation(path);
-      expect(["user", "runner"]).toContain(policy?.actor);
-      expect(["read", "write", "sensitive"]).toContain(policy?.kind);
-      expect(typeof policy?.rateLimit).toBe("boolean");
-      if (policy.actor === "runner") runners.push(path);
-      if (policy.kind === "sensitive") sensitive.push(path);
+      expect(policy).toBeDefined();
+      expect(["user", "runner"]).toContain(policy!.actor);
+      expect(["read", "write", "sensitive"]).toContain(policy!.kind);
+      expect(typeof policy!.rateLimit).toBe("boolean");
+      if (policy!.actor === "runner") runners.push(path);
+      if (policy!.kind === "sensitive") sensitive.push(path);
     }
   }
   verify(contract);

@@ -15,7 +15,11 @@ import * as Notifications from "expo-notifications";
 import * as TaskManager from "expo-task-manager";
 import { createTransport } from "@kipivo/client";
 import { apiUrl, getSessionBearer } from "./auth";
-import { translate } from "@kipivo/i18n/copy";
+import {
+  activityPendingApprovals,
+  approvalQuickAllow,
+  approvalReject,
+} from "@kipivo/i18n/messages";
 import * as SecureStore from "expo-secure-store";
 import { useEffect, useRef } from "react";
 import { Platform } from "react-native";
@@ -98,15 +102,15 @@ async function configureApprovalActions(locale: "zh" | "en") {
   await Notifications.setNotificationCategoryAsync(approvalActionCategory, [
     {
       identifier: "kipivo-approve",
-      buttonTitle: translate(locale, "approval.quickAllow"),
+      buttonTitle: approvalQuickAllow({}, { locale }),
       options,
     },
-    { identifier: "kipivo-reject", buttonTitle: translate(locale, "approval.reject"), options },
+    { identifier: "kipivo-reject", buttonTitle: approvalReject({}, { locale }), options },
   ]);
   if (platform === "android") {
     await Notifications.registerTaskAsync(actionTask);
     await Notifications.setNotificationChannelAsync(approvalPushChannel, {
-      name: translate(locale, "activity.pendingApprovals"),
+      name: activityPendingApprovals({}, { locale }),
       importance: Notifications.AndroidImportance.HIGH,
     });
     await Notifications.setNotificationChannelAsync(runPushChannel, {

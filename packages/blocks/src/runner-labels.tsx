@@ -1,6 +1,7 @@
+import { useLocale } from "@kipivo/i18n";
+import * as m from "@kipivo/i18n/messages";
 import { runnerLabels } from "@kipivo/protocol";
 import { Input } from "@kipivo/ui";
-import { useMessages } from "./shared";
 
 export const parseLabelInput = (text: string) =>
   runnerLabels.safeParse([
@@ -21,16 +22,16 @@ export function RunnerLabelsInput({
   onChange: (value: string) => void;
   disabled?: boolean;
 }) {
-  const { t } = useMessages();
+  const { t } = useLocale();
   const valid = parseLabelInput(value).success;
   return (
     <label className="grid min-w-0 gap-1.5">
       <span className="text-xs font-semibold text-muted-foreground">
-        {t("routing.requiredLabels")}
+        {t(m.routingRequiredLabels)}
       </span>
       <Input
         value={value}
-        placeholder={t("routing.labelsHint")}
+        placeholder={t(m.routingLabelsHint)}
         maxLength={1568}
         disabled={disabled}
         aria-invalid={!valid}
@@ -38,7 +39,7 @@ export function RunnerLabelsInput({
       />
       {!valid && (
         <span role="alert" className="text-xs text-destructive">
-          {t("routing.invalidLabels")}
+          {t(m.routingInvalidLabels)}
         </span>
       )}
     </label>

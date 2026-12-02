@@ -1,10 +1,12 @@
+import { useLocale } from "@kipivo/i18n";
+import * as m from "@kipivo/i18n/messages";
 import { keys, useProjects, useRunners } from "@kipivo/client/react";
 import { botFields, type RpcInput } from "@kipivo/protocol";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useRouter } from "expo-router";
 import { useRef, useState } from "react";
 import { useSession } from "../session";
-import { Action, Body, Field, LoadError, Pending, Row, Section, useCopy } from "../ui";
+import { Action, Body, Field, LoadError, Pending, Row, Section } from "../ui";
 import { localRunnerChoices, preferredRunnerForDraft } from "./create-runner";
 import { SettingsError } from "./settings/controls";
 
@@ -12,7 +14,7 @@ export function CreateBot({ cancel, done }: { cancel: () => void; done: () => vo
   const { client, workspaceId } = useSession();
   const router = useRouter();
   const cache = useQueryClient();
-  const t = useCopy();
+  const { t } = useLocale();
   const projects = useProjects(client, workspaceId);
   const runners = useRunners(client, workspaceId);
   const [name, setName] = useState("");
@@ -76,16 +78,16 @@ export function CreateBot({ cancel, done }: { cancel: () => void; done: () => vo
   const pending = create.isPending;
   return (
     <>
-      <Section title={t("bot.new")}>
+      <Section title={t(m.botNew)}>
         <Field
-          label={t("bot.name")}
+          label={t(m.botName)}
           value={name}
           onChangeText={setName}
           maxLength={200}
           editable={!pending}
         />
         <Field
-          label={t("bot.instructions")}
+          label={t(m.botInstructions)}
           value={rolePrompt}
           onChangeText={setRolePrompt}
           maxLength={32_000}
@@ -95,8 +97,8 @@ export function CreateBot({ cancel, done }: { cancel: () => void; done: () => vo
       </Section>
       <Section>
         <Row
-          title={t("bot.defaultProject")}
-          detail={project?.name ?? t("bot.noDefaultProject")}
+          title={t(m.botDefaultProject)}
+          detail={project?.name ?? t(m.botNoDefaultProject)}
           expanded={projectsOpen}
           disabled={pending}
           onPress={() => setProjectsOpen((open) => !open)}
@@ -104,7 +106,7 @@ export function CreateBot({ cancel, done }: { cancel: () => void; done: () => vo
         {projectsOpen && (
           <>
             <Row
-              title={t("bot.noDefaultProject")}
+              title={t(m.botNoDefaultProject)}
               selected={!projectId}
               disabled={pending}
               onPress={() => chooseProject(null)}
@@ -127,10 +129,10 @@ export function CreateBot({ cancel, done }: { cancel: () => void; done: () => vo
           </>
         )}
         <Row
-          title={t("botRuntime.preferredRunner")}
+          title={t(m.botRuntimePreferredRunner)}
           detail={
             preferredRunner?.name ??
-            t(runnerUnavailable ? "botRuntime.runnerUnavailable" : "botRuntime.automaticRunner")
+            t(runnerUnavailable ? m.botRuntimeRunnerUnavailable : m.botRuntimeAutomaticRunner)
           }
           expanded={runnersOpen}
           disabled={pending}
@@ -139,7 +141,7 @@ export function CreateBot({ cancel, done }: { cancel: () => void; done: () => vo
         {runnersOpen && (
           <>
             <Row
-              title={t("botRuntime.automaticRunner")}
+              title={t(m.botRuntimeAutomaticRunner)}
               selected={!preferredRunnerId}
               disabled={pending}
               onPress={() => chooseRunner(null)}
@@ -153,7 +155,7 @@ export function CreateBot({ cancel, done }: { cancel: () => void; done: () => vo
                 <Row
                   key={id}
                   title={name}
-                  detail={t(online ? "mobile.online" : "mobile.offline")}
+                  detail={t(online ? m.mobileOnline : m.mobileOffline)}
                   selected={preferredRunnerId === id}
                   disabled={pending}
                   onPress={() => chooseRunner(id)}
@@ -163,7 +165,7 @@ export function CreateBot({ cancel, done }: { cancel: () => void; done: () => vo
           </>
         )}
         <Field
-          label={t("command.executor")}
+          label={t(m.commandExecutor)}
           value={defaultExecutor ?? ""}
           onChangeText={setExecutor}
           maxLength={80}
@@ -182,21 +184,16 @@ export function CreateBot({ cancel, done }: { cancel: () => void; done: () => vo
             />
           ))}
         {runners.isSuccess && !choices.length && (
-          <Body tone="muted">{t("bot.createExecutorHint")}</Body>
+          <Body tone="muted">{t(m.botCreateExecutorHint)}</Body>
         )}
       </Section>
       <SettingsError error={create.error} />
       <Action
-        label={t(pending ? "bot.creating" : "bot.create")}
+        label={t(pending ? m.botCreating : m.botCreate)}
         disabled={pending || !parsed.success || !!(projectId && !project) || runnerUnavailable}
         onPress={submit}
       />
-      <Action
-        label={t("botSettings.cancel")}
-        kind="secondary"
-        disabled={pending}
-        onPress={cancel}
-      />
+      <Action label={t(m.botSettingsCancel)} kind="secondary" disabled={pending} onPress={cancel} />
     </>
   );
 }

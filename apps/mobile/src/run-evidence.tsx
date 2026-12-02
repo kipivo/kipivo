@@ -1,3 +1,5 @@
+import { useLocale } from "@kipivo/i18n";
+import * as m from "@kipivo/i18n/messages";
 import {
   aiReview,
   maxPreviewAssetBytes,
@@ -9,22 +11,23 @@ import { useState } from "react";
 import { Image, StyleSheet, View } from "react-native";
 import { useSession } from "./session";
 import { useTheme } from "./theme";
-import { Action, Badge, Body, Section, useCopy } from "./ui";
+import { Action, Badge, Body, Section } from "./ui";
 
 const riskTone = { low: "positive", medium: "warning", high: "danger" } as const;
+const riskLabels = { low: m.settingsLow, medium: m.settingsMedium, high: m.settingsHigh };
 const reviewSections = [
-  ["security", "review.securityFindings"],
-  ["missingTests", "review.missingTests"],
-  ["breakingChanges", "review.breakingChanges"],
+  ["security", m.reviewSecurityFindings],
+  ["missingTests", m.reviewMissingTests],
+  ["breakingChanges", m.reviewBreakingChanges],
 ] as const;
 
 export function NativeAiReview({ content }: { content?: string }) {
-  const t = useCopy();
+  const { t } = useLocale();
   const review = aiReview.safeParse(parseJson(content)).data;
   if (!review) return null;
   return (
-    <Section title={t("review.aiReview")}>
-      <Badge label={t(`settings.${review.risk}`)} tone={riskTone[review.risk]} />
+    <Section title={t(m.reviewAiReview)}>
+      <Badge label={t(riskLabels[review.risk])} tone={riskTone[review.risk]} />
       <Body>{review.summary}</Body>
       {reviewSections.map(
         ([field, label]) =>
@@ -42,24 +45,24 @@ export function NativeAiReview({ content }: { content?: string }) {
 }
 
 export function NativeVisualPreview({ content }: { content: string }) {
-  const t = useCopy();
+  const { t } = useLocale();
   const [index, setIndex] = useState(0);
   const report = visualPreviewManifest.safeParse(parseJson(content)).data;
   if (!report?.items.length) return null;
   const current = Math.min(index, report.items.length - 1);
   const item = report.items[current]!;
   return (
-    <Section title={t("review.visualPreview")}>
+    <Section title={t(m.reviewVisualPreview)}>
       <Body tone="muted">{item.label}</Body>
       <View style={styles.compare}>
-        <PreviewImage fileId={item.beforeFileId} label={t("review.previewBefore")} />
-        <PreviewImage fileId={item.afterFileId} label={t("review.previewAfter")} />
+        <PreviewImage fileId={item.beforeFileId} label={t(m.reviewPreviewBefore)} />
+        <PreviewImage fileId={item.afterFileId} label={t(m.reviewPreviewAfter)} />
       </View>
       {report.items.length > 1 && (
         <View style={styles.controls}>
           <Action
             kind="secondary"
-            label={t("mobile.previous")}
+            label={t(m.mobilePrevious)}
             disabled={current === 0}
             onPress={() => setIndex(current - 1)}
           />
@@ -68,7 +71,7 @@ export function NativeVisualPreview({ content }: { content: string }) {
           </Body>
           <Action
             kind="secondary"
-            label={t("mobile.next")}
+            label={t(m.mobileNext)}
             disabled={current >= report.items.length - 1}
             onPress={() => setIndex(current + 1)}
           />
@@ -79,7 +82,7 @@ export function NativeVisualPreview({ content }: { content: string }) {
 }
 
 function PreviewImage({ fileId, label }: { fileId?: string; label: string }) {
-  const t = useCopy();
+  const { t } = useLocale();
   const theme = useTheme();
   const { client, workspaceId } = useSession();
   const image = useQuery({
@@ -116,7 +119,7 @@ function PreviewImage({ fileId, label }: { fileId?: string; label: string }) {
           />
         ) : (
           <Body tone="muted">
-            {t(fileId && image.isPending ? "mobile.loading" : "review.previewUnavailable")}
+            {t(fileId && image.isPending ? m.mobileLoading : m.reviewPreviewUnavailable)}
           </Body>
         )}
       </View>

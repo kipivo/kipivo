@@ -1,3 +1,4 @@
+import * as m from "@kipivo/i18n/messages";
 import { SnippetChoices } from "../snippet-choices";
 import { useCreateRun, useCreateTask, useProjects, useRunners } from "@kipivo/client/react";
 import { actionErrorMessage } from "@kipivo/i18n/errors";
@@ -25,13 +26,12 @@ import {
   Pending,
   Screen,
   Section,
-  useCopy,
 } from "../ui";
 
 export default function Dispatch() {
   const params = useLocalSearchParams();
   const { workspaceId } = useSession();
-  const t = useCopy();
+  const { t } = useLocale();
   const [shared, setShared] = useState<{ token: string; draft?: SharedDraft }>();
   const share = typeof params.share === "string" ? params.share : undefined;
   useEffect(() => {
@@ -62,7 +62,7 @@ export default function Dispatch() {
   const valid = projectId.success && (params.taskId === undefined || taskId.success);
   return (
     <Screen adjustForKeyboard>
-      {share && !shared?.draft && <Body tone="danger">{t("offline.shareFailed")}</Body>}
+      {share && !shared?.draft && <Body tone="danger">{t(m.offlineShareFailed)}</Body>}
       {valid ? (
         <Form
           key={`${workspaceId}:${projectId.data}:${params.taskId ?? ""}:${share ?? ""}`}
@@ -83,12 +83,12 @@ function ChooseProject() {
   const { client, workspaceId } = useSession();
   const projects = useProjects(client, workspaceId);
   const router = useRouter();
-  const t = useCopy();
+  const { t } = useLocale();
   if (projects.isPending) return <Pending />;
   if (projects.isError) return <LoadError retry={projects.refetch} />;
-  if (!projects.data.length) return <EmptyState title={t("mobile.emptyProjects")} />;
+  if (!projects.data.length) return <EmptyState title={t(m.mobileEmptyProjects)} />;
   return (
-    <GroupedCard title={t("mobile.projects")}>
+    <GroupedCard title={t(m.mobileProjects)}>
       {projects.data.map((project) => (
         <GroupedRow
           key={project.id}
@@ -112,8 +112,7 @@ function Form({
   shared?: SharedDraft;
 }) {
   const { client, workspaceId } = useSession();
-  const locale = useLocale();
-  const t = useCopy();
+  const { locale, t } = useLocale();
   const router = useRouter();
   const runners = useRunners(client, workspaceId);
   const bindings = useQuery(client.queries.bindings(workspaceId, projectId));
@@ -208,13 +207,13 @@ function Form({
       {!taskId && (
         <Section>
           <Field
-            label={t("mobile.title")}
+            label={t(m.mobileTitle)}
             value={title}
             onChangeText={saveTitle}
             editable={!busy && !createdTaskId}
           />
           <Field
-            label={t("command.prompt")}
+            label={t(m.commandPrompt)}
             value={instructions}
             onChangeText={saveText}
             editable={!busy && !createdTaskId}
@@ -234,13 +233,13 @@ function Form({
             <>
               <Image
                 source={{ uri: image.file.uri }}
-                accessibilityLabel={t("offline.sharedImage")}
+                accessibilityLabel={t(m.offlineSharedImage)}
                 resizeMode="contain"
                 style={{ height: 100, width: "100%" }}
               />
               <Action
                 kind="secondary"
-                label={t("offline.removeImage")}
+                label={t(m.offlineRemoveImage)}
                 disabled={busy || !!createdTaskId}
                 onPress={() => setImage(undefined)}
               />
@@ -251,12 +250,12 @@ function Form({
           )}
         </Section>
       )}
-      {!online && <Body tone="muted">{t("offline.draft")}</Body>}
-      {online && offline.persisted && <Body tone="muted">{t("offline.ready")}</Body>}
-      {offline.failed && <Body tone="danger">{t("offline.saveFailed")}</Body>}
+      {!online && <Body tone="muted">{t(m.offlineDraft)}</Body>}
+      {online && offline.persisted && <Body tone="muted">{t(m.offlineReady)}</Body>}
+      {offline.failed && <Body tone="danger">{t(m.offlineSaveFailed)}</Body>}
       {!online && !taskId && (
         <Action
-          label={t("offline.saveDraft")}
+          label={t(m.offlineSaveDraft)}
           disabled={busy || !(title || instructions)}
           onPress={() => offline.save({ title, text: instructions })}
         />
@@ -269,8 +268,8 @@ function Form({
           }}
         />
       )}
-      <Section title={t("command.executor")}>
-        {!executors.size && <Body tone="muted">{t("command.noExecutors")}</Body>}
+      <Section title={t(m.commandExecutor)}>
+        {!executors.size && <Body tone="muted">{t(m.commandNoExecutors)}</Body>}
         {[...executors.keys()].map((name) => (
           <Action
             key={name}
@@ -293,7 +292,7 @@ function Form({
       <RunFlowChoices modes={modes} {...flow} disabled={busy} />
       {error && <Body tone="danger">{error}</Body>}
       <Action
-        label={t(busy ? "command.dispatching" : taskId ? "mobile.startRun" : "command.dispatch")}
+        label={t(busy ? m.commandDispatching : taskId ? m.mobileStartRun : m.commandDispatch)}
         disabled={!canDispatch || busy}
         onPress={() => void submit()}
       />

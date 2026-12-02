@@ -1,7 +1,12 @@
 import { expect, test } from "bun:test";
 import { localRunnerChoices, preferredRunnerForDraft } from "./create-runner";
 
-const runner = (id, online, kind = "local", tokenPrefix = "active") => ({
+const runner = (
+  id: string,
+  online: boolean,
+  kind: "local" | "sandbox" = "local",
+  tokenPrefix: string | null = "active",
+) => ({
   id,
   online,
   kind,

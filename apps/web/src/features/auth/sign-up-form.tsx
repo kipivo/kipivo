@@ -22,8 +22,7 @@ export function SignUpForm({
   callback?: string;
   onSuccess: () => void;
 }) {
-  const locale = useLocale();
-  const options = { locale };
+  const { t } = useLocale();
   const { pending, error, submit } = useAuthAction(m.authSignupFailed);
   const captcha = useCaptcha(providers.turnstileSiteKey);
   return (
@@ -51,18 +50,18 @@ export function SignUpForm({
           }}
         >
           <label className="grid gap-1.5 text-sm font-medium">
-            {m.authDisplayName({}, options)}
+            {t(m.authDisplayName)}
             <Input name="name" autoComplete="name" className="text-base" maxLength={128} />
           </label>
           <AuthEmailField />
-          <NewPasswordFields label={m.publicPassword({}, options)} />
+          <NewPasswordFields label={t(m.publicPassword)} />
           {captcha.widget}
           <Button type="submit" variant="primary" disabled={pending || captcha.required}>
-            {m.publicCreateAccount({}, options)}
+            {t(m.publicCreateAccount)}
           </Button>
         </form>
       ) : (
-        <p className="text-sm text-muted-foreground">{m.publicSignupDisabled({}, options)}</p>
+        <p className="text-sm text-muted-foreground">{t(m.publicSignupDisabled)}</p>
       )}
       {providers.github && (
         <GitHubAuth

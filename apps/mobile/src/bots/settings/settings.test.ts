@@ -1,11 +1,16 @@
 import { expect, test } from "bun:test";
-import { changedRoutineFields, makeRoutineDraft, parseRoutineDraft } from "./routine-draft";
+import {
+  changedRoutineFields,
+  makeRoutineDraft,
+  parseRoutineDraft,
+  type Routine,
+} from "./routine-draft";
 import { newMemory, visibleMemories } from "./scoped-memory";
 import { linkCommand, linkStatus } from "./telegram-link";
 
 const workspaceId = "0195448e-b596-7000-8000-000000000001";
 const botId = "0195448e-b596-7000-8000-000000000002";
-const routine = {
+const routine: Routine = {
   id: "0195448e-b596-7000-8000-000000000003",
   workspaceId,
   botId,
@@ -15,6 +20,7 @@ const routine = {
   timezone: "Asia/Shanghai",
   mode: "alongside",
   enabled: true,
+  onlyNotifyOnChange: false,
   endsAt: "2026-12-18T09:01:43.192Z",
   nextRunAt: null,
   lastRunAt: null,
@@ -23,10 +29,12 @@ const routine = {
 test("routine edits preserve the existing schedule unless timing fields change", () => {
   const draft = makeRoutineDraft(routine, true);
   expect(draft.endsAt).toBe("2026-12-18 09:01");
-  const { fields } = parseRoutineDraft(
+  const parsed = parseRoutineDraft(
     { ...draft, prompt: "   Summarize approved reviews\n" },
     routine,
   );
+  expect(parsed.error).toBeUndefined();
+  const fields = parsed.fields!;
   expect(fields.endsAt).toBe(routine.endsAt);
   expect(changedRoutineFields(routine, fields)).toEqual({ prompt: "Summarize approved reviews" });
   expect(changedRoutineFields(routine, { ...fields, endsAt: null }).endsAt).toBeNull();
@@ -35,9 +43,8 @@ test("routine edits preserve the existing schedule unless timing fields change",
 test("routine creation validates UTC dates and uses a paused draft when no project is set", () => {
   expect(makeRoutineDraft(null, false).enabled).toBe(false);
   const draft = { ...makeRoutineDraft(routine, true), enabled: false };
-  expect(parseRoutineDraft({ ...draft, endsAt: "2028-02-29 08:00" }, null).fields.endsAt).toBe(
-    "2028-02-29T08:00:00.000Z",
-  );
+  const leap = parseRoutineDraft({ ...draft, endsAt: "2028-02-29 08:00" }, null);
+  expect(leap.fields?.endsAt).toBe("2028-02-29T08:00:00.000Z");
   expect(parseRoutineDraft({ ...draft, endsAt: "2027-02-29 08:00" }, null)).toEqual({
     error: "endsAt",
   });
@@ -48,16 +55,23 @@ test("routine creation validates UTC dates and uses a paused draft when no proje
 });
 
 test("memory panes exclude mismatched scope, Bot, or workspace and create records in the selected scope", () => {
-  const privateMemory = { id: "private", workspaceId, botId, scope: "bot" };
-  const sharedMemory = { id: "shared", workspaceId, botId: null, scope: "workspace" };
+  const base = { content: "Note", sourceMessageId: null, createdAt: "2026-11-29T00:00:00.000Z" };
+  const privateMemory = { ...base, id: "private", workspaceId, botId, scope: "bot" as const };
+  const sharedMemory = {
+    ...base,
+    id: "shared",
+    workspaceId,
+    botId: null,
+    scope: "workspace" as const,
+  };
   const rows = [
     privateMemory,
     sharedMemory,
     { ...sharedMemory, workspaceId: "another-space" },
     { ...privateMemory, botId: "another-bot" },
   ];
-  const privateScope = { workspaceId, botId, scope: "bot" };
-  const sharedScope = { workspaceId, botId, scope: "workspace" };
+  const privateScope = { workspaceId, botId, scope: "bot" as const };
+  const sharedScope = { workspaceId, botId, scope: "workspace" as const };
   expect(visibleMemories(rows, privateScope)).toEqual([privateMemory]);
   expect(visibleMemories(rows, sharedScope)).toEqual([sharedMemory]);
   expect(newMemory(privateScope, "   private reminder   ")).toEqual({

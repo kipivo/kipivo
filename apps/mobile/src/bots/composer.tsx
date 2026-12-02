@@ -1,3 +1,4 @@
+import * as m from "@kipivo/i18n/messages";
 import { SnippetChoices } from "../snippet-choices";
 import { actionErrorMessage } from "@kipivo/i18n/errors";
 import {
@@ -18,7 +19,7 @@ import { RunFlowChoices, useRunFlowPreference } from "../run-flow";
 import { useSession } from "../session";
 import { useTheme } from "../theme";
 import { VoiceDraft } from "../voice-draft";
-import { Action, Body, Field, useCopy } from "../ui";
+import { Action, Body, Field } from "../ui";
 
 export type OutboxMessage = {
   id: number;
@@ -53,7 +54,7 @@ export function BotComposer({
   cloud: boolean;
   send: (message: Omit<OutboxMessage, "id" | "error">) => void;
 }) {
-  const t = useCopy();
+  const { t } = useLocale();
   const { client, workspaceId } = useSession();
   const theme = useTheme();
   const [voiceBusy, setVoiceBusy] = useState(false);
@@ -86,7 +87,7 @@ export function BotComposer({
   const flow = useRunFlowPreference(modes);
   const attachments = useAttachments();
   const disabled = !draft.trim() || attachments.busy || voiceBusy;
-  const dispatchLabel = cloud ? "bot.sendAndAllowCloudRun" : "bot.sendAndRun";
+  const dispatchLabel = cloud ? m.botSendAndAllowCloudRun : m.botSendAndRun;
 
   function submit(dispatch: boolean) {
     const result = prompt.safeParse(draft);
@@ -114,8 +115,8 @@ export function BotComposer({
     <View style={[styles.composer, { backgroundColor: theme.panel, borderColor: theme.line }]}>
       <View style={styles.inner}>
         <TextInput
-          accessibilityLabel={t("bot.messageTo", { name: botName })}
-          placeholder={t("bot.messageToPlaceholder", { name: botName })}
+          accessibilityLabel={t(m.botMessageTo, { name: botName })}
+          placeholder={t(m.botMessageToPlaceholder, { name: botName })}
           placeholderTextColor={theme.muted}
           selectionColor={theme.accent}
           multiline
@@ -137,7 +138,7 @@ export function BotComposer({
         <AttachmentPicker selection={attachments} />
         {canDispatch && (
           <Action
-            label={t("bot.turnRuntime")}
+            label={t(m.botTurnRuntime)}
             kind="secondary"
             onPress={() => setOverrideOpen(!overrideOpen)}
           />
@@ -145,7 +146,7 @@ export function BotComposer({
         {canDispatch && overrideOpen && (
           <>
             <Field
-              label={t("command.executor")}
+              label={t(m.commandExecutor)}
               placeholder={defaultExecutor}
               maxLength={80}
               value={executor}
@@ -155,8 +156,8 @@ export function BotComposer({
               }}
             />
             <Field
-              label={t("command.model")}
-              placeholder={defaultModel ?? t("command.defaultModel")}
+              label={t(m.commandModel)}
+              placeholder={defaultModel ?? t(m.commandDefaultModel)}
               maxLength={200}
               value={model}
               onChangeText={setModel}
@@ -172,20 +173,20 @@ export function BotComposer({
         <View style={styles.actions}>
           {canDispatch && (
             <Action
-              label={t("bot.send")}
+              label={t(m.botSend)}
               kind="secondary"
               disabled={disabled}
               onPress={() => submit(false)}
             />
           )}
           <Action
-            label={t(canDispatch ? dispatchLabel : "bot.send")}
+            label={t(canDispatch ? dispatchLabel : m.botSend)}
             disabled={disabled}
             onPress={() => submit(canDispatch)}
           />
         </View>
         {cloud && (
-          <Body tone="muted">{t(canDispatch ? "bot.cloudRunHint" : "bot.cloudNeedsProject")}</Body>
+          <Body tone="muted">{t(canDispatch ? m.botCloudRunHint : m.botCloudNeedsProject)}</Body>
         )}
       </View>
     </View>
@@ -201,8 +202,7 @@ export function OutboxRow({
   retry: () => void;
   dismiss: () => void;
 }) {
-  const t = useCopy();
-  const locale = useLocale();
+  const { locale, t } = useLocale();
   return (
     <View style={styles.outbox}>
       <Body>{message.content}</Body>
@@ -213,16 +213,16 @@ export function OutboxRow({
       {message.error ? (
         <>
           <View accessibilityLiveRegion="polite">
-            <Body tone="danger">{t("bot.sendFailed")}</Body>
+            <Body tone="danger">{t(m.botSendFailed)}</Body>
             <Body tone="muted">{actionErrorMessage(message.error.cause, locale)}</Body>
           </View>
           <View style={styles.actions}>
-            <Action kind="secondary" label={t("mobile.dismiss")} onPress={dismiss} />
-            <Action kind="secondary" label={t("mobile.retry")} onPress={retry} />
+            <Action kind="secondary" label={t(m.mobileDismiss)} onPress={dismiss} />
+            <Action kind="secondary" label={t(m.mobileRetry)} onPress={retry} />
           </View>
         </>
       ) : (
-        <Body tone="muted">{t("bot.sending")}</Body>
+        <Body tone="muted">{t(m.botSending)}</Body>
       )}
     </View>
   );

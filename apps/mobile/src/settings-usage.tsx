@@ -1,14 +1,20 @@
-import {
-  settingsBudgetStatus,
-  settingsMonth,
-  settingsToday,
-  settingsWorkspaceToday,
-} from "@kipivo/i18n/messages";
+import * as m from "@kipivo/i18n/messages";
 import { useLocale } from "@kipivo/i18n";
 import { approvalMode } from "@kipivo/protocol";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useSession } from "./session";
-import { Action, Body, LoadError, Pending, Section, useCopy } from "./ui";
+import { Action, Body, LoadError, Pending, Section } from "./ui";
+
+const quotaLabels = {
+  bots: m.billingBots,
+  runs: m.billingRuns,
+  sandbox: m.billingSandbox,
+};
+const approvalModeLabels = {
+  ask: m.settingsAsk,
+  auto: m.settingsAuto,
+  never: m.settingsNever,
+} satisfies Record<(typeof approvalMode.options)[number], typeof m.settingsAsk>;
 
 export function useAccountUsage(enabled = true) {
   const { client, workspaceId } = useSession();
@@ -28,8 +34,7 @@ export function AccountUsageSettings({
   showApproval?: boolean;
 }) {
   const { client, workspaceId } = useSession();
-  const t = useCopy();
-  const locale = useLocale();
+  const { locale, t } = useLocale();
   const cache = useQueryClient();
   const preferencesKey = ["settings", workspaceId] as const;
   const preferences = useQuery({
@@ -55,12 +60,12 @@ export function AccountUsageSettings({
     const formatted = currency.format(used / 100);
     return limit == null
       ? formatted
-      : settingsBudgetStatus({ used: formatted, limit: currency.format(limit / 100) }, { locale });
+      : t(m.settingsBudgetStatus, { used: formatted, limit: currency.format(limit / 100) });
   }
   return (
     <>
       {showUsage && (
-        <Section title={t("settings.usage")}>
+        <Section title={t(m.settingsUsage)}>
           {usage.isPending ? (
             <Pending />
           ) : usage.isError ? (
@@ -68,50 +73,41 @@ export function AccountUsageSettings({
           ) : (
             <>
               <Body>
-                {settingsToday(
-                  {
-                    amount: amount(
-                      usage.data.todayCents,
-                      preferences.data?.account.dailySpendLimitCents,
-                    ),
-                  },
-                  { locale },
-                )}
+                {t(m.settingsToday, {
+                  amount: amount(
+                    usage.data.todayCents,
+                    preferences.data?.account.dailySpendLimitCents,
+                  ),
+                })}
               </Body>
               <Body>
-                {settingsMonth(
-                  {
-                    amount: amount(
-                      usage.data.monthCents,
-                      preferences.data?.account.monthlySpendLimitCents,
-                    ),
-                  },
-                  { locale },
-                )}
+                {t(m.settingsMonth, {
+                  amount: amount(
+                    usage.data.monthCents,
+                    preferences.data?.account.monthlySpendLimitCents,
+                  ),
+                })}
               </Body>
               <Body>
-                {settingsWorkspaceToday(
-                  {
-                    amount: amount(
-                      usage.data.workspaceTodayCents,
-                      preferences.data?.workspace.dailySpendLimitCents,
-                    ),
-                  },
-                  { locale },
-                )}
+                {t(m.settingsWorkspaceToday, {
+                  amount: amount(
+                    usage.data.workspaceTodayCents,
+                    preferences.data?.workspace.dailySpendLimitCents,
+                  ),
+                })}
               </Body>
             </>
           )}
         </Section>
       )}
       {showUsage && day && month && (
-        <Section title={t("usage.title")}>
+        <Section title={t(m.usageTitle)}>
           <Body>
-            {t("usage.day")} {t("usage.tokens")}:{" "}
+            {t(m.usageDay)} {t(m.usageTokens)}:{" "}
             {(day.totals.input + day.totals.output).toLocaleString(locale)}
           </Body>
           <Body>
-            {t("usage.month")} {t("usage.tokens")}:{" "}
+            {t(m.usageMonth)} {t(m.usageTokens)}:{" "}
             {(month.totals.input + month.totals.output).toLocaleString(locale)}
           </Body>
           {month.quota &&
@@ -119,14 +115,14 @@ export function AccountUsageSettings({
               const { used, limit } = month.quota![key];
               return (
                 <Body key={key}>
-                  {t(`billing.${key}`)} {limit ? Math.round((used / limit) * 100) : 0}%
+                  {t(quotaLabels[key])} {limit ? Math.round((used / limit) * 100) : 0}%
                 </Body>
               );
             })}
         </Section>
       )}
       {showApproval && (
-        <Section title={t("settings.approval")}>
+        <Section title={t(m.settingsApproval)}>
           {preferences.isPending ? (
             <Pending />
           ) : preferences.isError ? (
@@ -137,7 +133,7 @@ export function AccountUsageSettings({
               return (
                 <Action
                   key={mode}
-                  label={t(`settings.${mode}`)}
+                  label={t(approvalModeLabels[mode])}
                   kind={selected ? "primary" : "secondary"}
                   disabled={selected || save.isPending}
                   onPress={() => save.mutate(mode)}
@@ -145,7 +141,7 @@ export function AccountUsageSettings({
               );
             })
           )}
-          {save.isError && <Body tone="danger">{t("settings.failed")}</Body>}
+          {save.isError && <Body tone="danger">{t(m.settingsFailed)}</Body>}
         </Section>
       )}
     </>

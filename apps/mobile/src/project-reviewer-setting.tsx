@@ -1,3 +1,4 @@
+import * as m from "@kipivo/i18n/messages";
 import { keys } from "@kipivo/client/react";
 import { useLocale } from "@kipivo/i18n";
 import { actionErrorMessage } from "@kipivo/i18n/errors";
@@ -5,14 +6,13 @@ import type { RpcOutput } from "@kipivo/protocol";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { useSession } from "./session";
-import { Action, Badge, Body, LoadError, Pending, Row, Section, useCopy } from "./ui";
+import { Action, Badge, Body, LoadError, Pending, Row, Section } from "./ui";
 
 type Project = RpcOutput["projects"]["list"][number];
 
 export function ProjectReviewerSetting({ project }: { project: Project }) {
   const { client, workspaceId } = useSession();
-  const t = useCopy();
-  const locale = useLocale();
+  const { locale, t } = useLocale();
   const cache = useQueryClient();
   const bots = useQuery(client.queries.bots(workspaceId));
   const [draft, setDraft] = useState<string | null>();
@@ -37,8 +37,8 @@ export function ProjectReviewerSetting({ project }: { project: Project }) {
   return (
     <Section>
       <Row
-        title={t("project.reviewerBot")}
-        detail={current?.name ?? t("project.noReviewer")}
+        title={t(m.projectReviewerBot)}
+        detail={current?.name ?? t(m.projectNoReviewer)}
         expanded={editing}
         onPress={() => setEditing(!editing)}
       />
@@ -50,7 +50,7 @@ export function ProjectReviewerSetting({ project }: { project: Project }) {
         ) : (
           <>
             <Row
-              title={t("project.noReviewer")}
+              title={t(m.projectNoReviewer)}
               badge={reviewer === null ? <Badge label="✓" tone="positive" /> : undefined}
               onPress={() => select(null)}
             />
@@ -63,14 +63,14 @@ export function ProjectReviewerSetting({ project }: { project: Project }) {
               />
             ))}
             <Action
-              label={t("project.saveReviewer")}
+              label={t(m.projectSaveReviewer)}
               disabled={!changed || update.isPending}
               onPress={() => update.mutate()}
             />
             {update.error && <Body tone="danger">{actionErrorMessage(update.error, locale)}</Body>}
           </>
         ))}
-      {update.isSuccess && <Body>{t("project.reviewerSaved")}</Body>}
+      {update.isSuccess && <Body>{t(m.projectReviewerSaved)}</Body>}
     </Section>
   );
 }

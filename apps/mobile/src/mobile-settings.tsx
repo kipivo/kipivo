@@ -1,3 +1,5 @@
+import { useLocale } from "@kipivo/i18n";
+import * as m from "@kipivo/i18n/messages";
 import { useRunners } from "@kipivo/client/react";
 import { approvalEffect, approvalTarget } from "@kipivo/protocol";
 import { useQuery } from "@tanstack/react-query";
@@ -18,7 +20,6 @@ import {
   Pending,
   Screen,
   Section,
-  useCopy,
 } from "./ui";
 
 export function AccountScreen() {
@@ -39,11 +40,11 @@ export function UsageScreen() {
 
 export function RunnersScreen() {
   const { client, workspaceId } = useSession();
-  const t = useCopy();
+  const { t } = useLocale();
   const runners = useRunners(client, workspaceId);
   return (
     <Screen>
-      <GroupedCard title={t("mobile.runners")}>
+      <GroupedCard title={t(m.mobileRunners)}>
         {runners.isPending ? (
           <Pending />
         ) : runners.isError ? (
@@ -57,19 +58,19 @@ export function RunnersScreen() {
               icon={runner.kind === "sandbox" ? "cloud" : "computer"}
               accessory={
                 <Badge
-                  label={t(runner.online ? "mobile.online" : "mobile.offline")}
+                  label={t(runner.online ? m.mobileOnline : m.mobileOffline)}
                   tone={runner.online ? "positive" : "muted"}
                 />
               }
             />
           ))
         ) : (
-          <EmptyState title={t("mobile.noRunners")} />
+          <EmptyState title={t(m.mobileNoRunners)} />
         )}
       </GroupedCard>
       <Action
         kind="secondary"
-        label={t("mobile.refreshDevices")}
+        label={t(m.mobileRefreshDevices)}
         disabled={runners.isFetching}
         onPress={() => void runners.refetch()}
       />
@@ -88,10 +89,19 @@ export function WorkspaceMemoryScreen() {
 
 type Target = (typeof approvalTarget.shape.kind.options)[number];
 type Effect = (typeof approvalEffect.options)[number];
+const effectLabels = {
+  allow: m.settingsAllow,
+  block: m.settingsBlock,
+} satisfies Record<Effect, typeof m.settingsAllow>;
+const targetLabels = {
+  tool: m.approvalTargetTool,
+  command: m.approvalTargetCommand,
+  domain: m.approvalTargetDomain,
+} satisfies Record<Target, typeof m.approvalTargetTool>;
 
 export function ApprovalsScreen() {
   const { client, workspaceId } = useSession();
-  const t = useCopy();
+  const { t } = useLocale();
   const [editing, setEditing] = useState(false);
   const [kind, setKind] = useState<Target>("tool");
   const [effect, setEffect] = useState<Effect>("allow");
@@ -108,7 +118,7 @@ export function ApprovalsScreen() {
   return (
     <Screen adjustForKeyboard>
       <AccountUsageSettings showUsage={false} />
-      <GroupedCard title={t("settings.rules")}>
+      <GroupedCard title={t(m.settingsRules)}>
         {rules.isPending ? (
           <Pending />
         ) : rules.isError ? (
@@ -118,11 +128,11 @@ export function ApprovalsScreen() {
             <GroupedRow
               key={rule.id}
               title={rule.target.value}
-              detail={`${t(`settings.${rule.effect}`)} · ${t(`approval.target.${rule.target.kind}`)}`}
+              detail={`${t(effectLabels[rule.effect])} · ${t(targetLabels[rule.target.kind])}`}
               accessory={
                 <Action
                   kind="secondary"
-                  label={t("settings.remove")}
+                  label={t(m.settingsRemove)}
                   disabled={busy}
                   onPress={() => remove.mutate(rule.id)}
                 />
@@ -130,27 +140,27 @@ export function ApprovalsScreen() {
             />
           ))
         ) : (
-          <EmptyState title={t("settings.noRules")} />
+          <EmptyState title={t(m.settingsNoRules)} />
         )}
       </GroupedCard>
       <SettingsError error={remove.error} />
       {editing ? (
         <>
-          <GroupedCard title={t("settings.ruleEffect")}>
+          <GroupedCard title={t(m.settingsRuleEffect)}>
             {approvalEffect.options.map((option) => (
               <GroupedRow
                 key={option}
-                title={t(`settings.${option}`)}
+                title={t(effectLabels[option])}
                 selected={option === effect}
                 onPress={busy ? undefined : () => setEffect(option)}
               />
             ))}
           </GroupedCard>
-          <GroupedCard title={t("settings.ruleKind")}>
+          <GroupedCard title={t(m.settingsRuleKind)}>
             {approvalTarget.shape.kind.options.map((option) => (
               <GroupedRow
                 key={option}
-                title={t(`approval.target.${option}`)}
+                title={t(targetLabels[option])}
                 selected={option === kind}
                 onPress={busy ? undefined : () => setKind(option)}
               />
@@ -158,7 +168,7 @@ export function ApprovalsScreen() {
           </GroupedCard>
           <Section>
             <Field
-              label={t("settings.ruleValue")}
+              label={t(m.settingsRuleValue)}
               value={value}
               onChangeText={setValue}
               editable={!busy}
@@ -167,7 +177,7 @@ export function ApprovalsScreen() {
             />
             <SettingsError error={add.error} />
             <Action
-              label={t("settings.save")}
+              label={t(m.settingsSave)}
               disabled={busy || !target.success}
               onPress={() => {
                 if (target.success)
@@ -181,7 +191,7 @@ export function ApprovalsScreen() {
             />
             <Action
               kind="secondary"
-              label={t("botSettings.cancel")}
+              label={t(m.botSettingsCancel)}
               disabled={busy}
               onPress={() => setEditing(false)}
             />
@@ -189,7 +199,7 @@ export function ApprovalsScreen() {
         </>
       ) : (
         <Action
-          label={t("settings.add")}
+          label={t(m.settingsAdd)}
           disabled={busy}
           onPress={() => {
             add.reset();

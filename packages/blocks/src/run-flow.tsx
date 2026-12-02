@@ -1,8 +1,15 @@
+import { useLocale } from "@kipivo/i18n";
+import * as m from "@kipivo/i18n/messages";
 import { runFlowMode, type RunFlowMode } from "@kipivo/protocol";
 import { Select } from "@kipivo/ui";
 import { useId } from "react";
-import { useMessages } from "./shared";
 import { useConsolePrefs, useHydrateConsolePrefs } from "./store/console-prefs";
+
+const flowLabels = {
+  run: m.runFlowRun,
+  analyze_then_do: m.runFlowAnalyzeThenDo,
+  wait_for_go: m.runFlowWaitForGo,
+} satisfies Record<RunFlowMode, typeof m.runFlowRun>;
 
 export function useRunFlowPreference(modes: readonly RunFlowMode[]) {
   useHydrateConsolePrefs();
@@ -25,18 +32,18 @@ export function RunFlowSelect({
   compact?: boolean;
 }) {
   const id = useId();
-  const { t } = useMessages();
+  const { t } = useLocale();
   if (modes.length < 2) return null;
   return (
     <Select
       id={id}
-      label={compact ? undefined : t("runFlow.label")}
-      aria-label={compact ? t("runFlow.label") : undefined}
+      label={compact ? undefined : t(m.runFlowLabel)}
+      aria-label={compact ? t(m.runFlowLabel) : undefined}
       size={compact ? "sm" : undefined}
       className={compact ? "w-auto" : undefined}
       disabled={disabled}
       value={value}
-      items={modes.map((mode) => ({ value: mode, label: t(`runFlow.${mode}`) }))}
+      items={modes.map((mode) => ({ value: mode, label: t(flowLabels[mode]) }))}
       onValueChange={(mode) => {
         const parsed = runFlowMode.safeParse(mode);
         if (parsed.success && modes.includes(parsed.data)) select(parsed.data);

@@ -1,6 +1,5 @@
 import { useLocale } from "@kipivo/i18n";
-import { translate } from "@kipivo/i18n/copy";
-import { opsNoModelRequests, opsNoRateLimits } from "@kipivo/i18n/messages";
+import * as m from "@kipivo/i18n/messages";
 import { Badge, Button, Input, Notice, Select, Table, TableCell, TableHead } from "@kipivo/ui";
 import { Icon, Pulse01Icon, TaskDone01Icon, UserGroupIcon } from "@kipivo/ui/icons";
 import { Link } from "@tanstack/react-router";
@@ -9,6 +8,22 @@ import { useEffect, useState, type FormEvent } from "react";
 const panels = ["overview", "accounts", "audit"] as const;
 type Panel = (typeof panels)[number];
 const panelIcons = { overview: Pulse01Icon, accounts: UserGroupIcon, audit: TaskDone01Icon };
+const panelLabels = { overview: m.opsOverview, accounts: m.opsAccounts, audit: m.opsAudit };
+const metricLabels = {
+  day: m.opsMetricDay,
+  month: m.opsMetricMonth,
+  hosted: m.opsMetricHosted,
+  charged: m.opsMetricCharged,
+  local: m.opsMetricLocal,
+  sandbox: m.opsMetricSandbox,
+  webhooks: m.opsMetricWebhooks,
+};
+const modelLabels = {
+  model: m.opsModelModel,
+  count: m.opsModelCount,
+  failed: m.opsModelFailed,
+  p95: m.opsModelP95,
+};
 type Account = {
   id: string;
   email: string;
@@ -50,6 +65,14 @@ const actions = [
   "pause_routine",
 ] as const;
 type Action = (typeof actions)[number];
+const actionLabels = {
+  freeze: m.opsFreeze,
+  unfreeze: m.opsUnfreeze,
+  grant_credits: m.opsGrantCredits,
+  debit_credits: m.opsDebitCredits,
+  cancel_run: m.opsCancelRun,
+  pause_routine: m.opsPauseRoutine,
+} satisfies Record<Action, typeof m.opsFreeze>;
 
 async function ops<T>(path: string, init?: RequestInit): Promise<T> {
   const response = await fetch("/api/ops/" + path, {
@@ -62,11 +85,11 @@ async function ops<T>(path: string, init?: RequestInit): Promise<T> {
 }
 
 export function OpsDashboard({ panel }: { panel: Panel }) {
-  const locale = useLocale();
+  const { t } = useLocale();
   return (
     <>
       <nav
-        aria-label={translate(locale, "ops.title")}
+        aria-label={t(m.opsTitle)}
         className="flex flex-wrap gap-1.5 rounded-panel border border-sidebar-border bg-sidebar p-1.5"
       >
         {panels.map((key) => (
@@ -78,7 +101,7 @@ export function OpsDashboard({ panel }: { panel: Panel }) {
             className="inline-flex min-h-9 items-center gap-2 rounded-control px-3 text-sm font-medium text-sidebar-foreground hover:bg-sidebar-accent focus-visible:outline-2 focus-visible:outline-sidebar-ring aria-[current=page]:bg-sidebar-accent aria-[current=page]:text-sidebar-primary"
           >
             <Icon icon={panelIcons[key]} size={17} aria-hidden />
-            {translate(locale, `ops.${key}`)}
+            {t(panelLabels[key])}
           </Link>
         ))}
       </nav>
@@ -92,7 +115,7 @@ export function OpsDashboard({ panel }: { panel: Panel }) {
 const panelClass = "grid min-w-0 gap-4 rounded-panel border border-border bg-card p-4 sm:p-5";
 
 function Platform() {
-  const locale = useLocale();
+  const { locale, t } = useLocale();
   const [data, setData] = useState<Overview>();
   const [failed, setFailed] = useState(false);
   useEffect(() => {
@@ -104,8 +127,8 @@ function Platform() {
       });
     return () => abort.abort();
   }, []);
-  if (failed) return <Notice>{translate(locale, "settings.failed")}</Notice>;
-  if (!data) return <p role="status">{translate(locale, "ops.loading")}</p>;
+  if (failed) return <Notice>{t(m.settingsFailed)}</Notice>;
+  if (!data) return <p role="status">{t(m.opsLoading)}</p>;
   const utcTokens = (source: Overview["daily"]) => (source?.input ?? 0) + (source?.output ?? 0);
   const values = {
     day: utcTokens(data.daily),
@@ -124,9 +147,7 @@ function Platform() {
             key={key}
             className="grid min-w-0 content-start gap-2 bg-card p-3 last:col-span-2 sm:p-4"
           >
-            <dt className="text-sm text-muted-foreground">
-              {translate(locale, `ops.metric.${key}`)}
-            </dt>
+            <dt className="text-sm text-muted-foreground">{t(metricLabels[key])}</dt>
             <dd className="text-2xl leading-tight font-semibold wrap-anywhere tracking-tight tabular-nums sm:text-3xl">
               {values[key].toLocaleString(locale)}
             </dd>
@@ -134,14 +155,14 @@ function Platform() {
         ))}
       </dl>
       <section className={panelClass}>
-        <h2 className="font-semibold">{translate(locale, "ops.models")}</h2>
+        <h2 className="font-semibold">{t(m.opsModels)}</h2>
         <div className="min-w-0 overflow-hidden rounded-control border border-border">
           <Table className="table-fixed">
             <thead>
               <tr>
                 {(["model", "count", "failed", "p95"] as const).map((key) => (
                   <TableHead key={key} className="px-2 wrap-anywhere sm:px-4">
-                    {translate(locale, `ops.model.${key}`)}
+                    {t(modelLabels[key])}
                   </TableHead>
                 ))}
               </tr>
@@ -150,7 +171,7 @@ function Platform() {
               {!data.models.length && (
                 <tr>
                   <TableCell colSpan={4} className="text-muted-foreground">
-                    {opsNoModelRequests({}, { locale })}
+                    {t(m.opsNoModelRequests)}
                   </TableCell>
                 </tr>
               )}
@@ -178,9 +199,9 @@ function Platform() {
         </div>
       </section>
       <section className={panelClass}>
-        <h2 className="font-semibold">{translate(locale, "ops.ratelimits")}</h2>
+        <h2 className="font-semibold">{t(m.opsRatelimits)}</h2>
         {!data.rateLimits.length && (
-          <p className="text-sm text-muted-foreground">{opsNoRateLimits({}, { locale })}</p>
+          <p className="text-sm text-muted-foreground">{t(m.opsNoRateLimits)}</p>
         )}
         <dl className="divide-y divide-border rounded-control border border-border empty:hidden">
           {data.rateLimits.map(({ route, limited }) => (
@@ -196,7 +217,7 @@ function Platform() {
 }
 
 function Accounts() {
-  const locale = useLocale();
+  const { locale, t } = useLocale();
   const [data, setData] = useState<Account[]>([]);
   const [status, setStatus] = useState<"failed" | "saved" | "">("");
   const [busy, setBusy] = useState(false);
@@ -245,7 +266,7 @@ function Accounts() {
         }}
       >
         <label className="grid gap-2 text-sm font-medium">
-          {translate(locale, "ops.lookup")}
+          {t(m.opsLookup)}
           <Input
             value={search}
             onChange={(event) => setSearch(event.target.value)}
@@ -254,7 +275,7 @@ function Accounts() {
           />
         </label>
         <Button className="justify-self-start" disabled={busy}>
-          {translate(locale, "ops.search")}
+          {t(m.opsSearch)}
         </Button>
       </form>
       {data.map((row) => (
@@ -262,32 +283,29 @@ function Accounts() {
           <div className="flex flex-wrap items-center justify-between gap-2">
             <h2 className="min-w-0 font-semibold wrap-anywhere">{row.email}</h2>
             <Badge tone={row.frozenAt ? "warning" : "positive"} dot>
-              {translate(locale, row.frozenAt ? "ops.frozen" : "ops.active")}
+              {t(row.frozenAt ? m.opsFrozen : m.opsActive)}
             </Badge>
           </div>
           <dl className="grid min-w-0 gap-2 text-sm wrap-anywhere tabular-nums">
             <div>
-              {translate(locale, "ops.userId")} <code>{row.id}</code>
+              {t(m.opsUserId)} <code>{row.id}</code>
             </div>
             <div>
-              {translate(locale, "ops.workspaceId")} <code>{row.workspaceId}</code>
+              {t(m.opsWorkspaceId)} <code>{row.workspaceId}</code>
             </div>
             <div>
-              {translate(locale, "ops.created")} {new Date(row.createdAt).toLocaleString(locale)}
+              {t(m.opsCreated)} {new Date(row.createdAt).toLocaleString(locale)}
             </div>
             <div>
-              {translate(locale, "ops.lastActive")}{" "}
+              {t(m.opsLastActive)}{" "}
               {row.lastActiveAt ? new Date(row.lastActiveAt).toLocaleString(locale) : "–"}
             </div>
             <div>
-              {translate(locale, "ops.plan")} {row.plan ?? "–"} ·{" "}
-              {translate(locale, "billing.runs")} {row.online}
+              {t(m.opsPlan)} {row.plan ?? "–"} · {t(m.billingRuns)} {row.online}
             </div>
             <div>
-              {translate(locale, "ops.balance")}{" "}
-              {(row.credits / 100_000_000).toLocaleString(locale)} ·{" "}
-              {translate(locale, "ops.model.failed")}{" "}
-              {((100 * row.failed) / Math.max(1, row.completed)).toFixed(1)}%
+              {t(m.opsBalance)} {(row.credits / 100_000_000).toLocaleString(locale)} ·{" "}
+              {t(m.opsModelFailed)} {((100 * row.failed) / Math.max(1, row.completed)).toFixed(1)}%
             </div>
           </dl>
           <div className="flex flex-wrap gap-2">
@@ -299,7 +317,7 @@ function Accounts() {
                 setAction(row.frozenAt ? "unfreeze" : "freeze");
               }}
             >
-              {translate(locale, row.frozenAt ? "ops.unfreeze" : "ops.freeze")}
+              {t(row.frozenAt ? m.opsUnfreeze : m.opsFreeze)}
             </Button>
             <Button
               type="button"
@@ -309,30 +327,29 @@ function Accounts() {
                 setAction("grant_credits");
               }}
             >
-              {translate(locale, "ops.grant_credits")}
+              {t(m.opsGrantCredits)}
             </Button>
           </div>
         </article>
       ))}
       <form className={panelClass} onSubmit={submit}>
         <Select
-          label={translate(locale, "ops.action")}
+          label={t(m.opsAction)}
           value={action}
-          items={actions.map((value) => ({ value, label: translate(locale, `ops.${value}`) }))}
+          items={actions.map((value) => ({ value, label: t(actionLabels[value]) }))}
           onValueChange={setAction}
         />
         <label className="grid gap-1">
-          {translate(locale, "ops.target")}{" "}
+          {t(m.opsTarget)}{" "}
           <Input value={id} onChange={(event) => setId(event.target.value)} required />
         </label>
         {(action === "grant_credits" || action === "debit_credits") && (
           <label className="grid gap-1">
-            {translate(locale, "ops.amount")}{" "}
-            <Input name="microcents" type="number" min={1} step={1} required />
+            {t(m.opsAmount)} <Input name="microcents" type="number" min={1} step={1} required />
           </label>
         )}
         <label className="grid gap-1">
-          {translate(locale, "ops.reason")}
+          {t(m.opsReason)}
           <textarea
             name="reason"
             required
@@ -341,18 +358,16 @@ function Accounts() {
           />
         </label>
         <Button className="justify-self-start" disabled={busy}>
-          {translate(locale, "ops.submit")}
+          {t(m.opsSubmit)}
         </Button>
       </form>
-      {status && (
-        <Notice>{translate(locale, status === "saved" ? "ops.saved" : "settings.failed")}</Notice>
-      )}
+      {status && <Notice>{t(status === "saved" ? m.opsSaved : m.settingsFailed)}</Notice>}
     </>
   );
 }
 
 function AuditList() {
-  const locale = useLocale();
+  const { locale, t } = useLocale();
   const [entries, setEntries] = useState<Audit[]>([]);
   const [failed, setFailed] = useState(false);
   useEffect(() => {
@@ -385,20 +400,20 @@ function AuditList() {
         }}
       >
         <label className="grid gap-1">
-          {translate(locale, "ops.actor")} <Input name="actor" />
+          {t(m.opsActor)} <Input name="actor" />
         </label>
         <label className="grid gap-1">
-          {translate(locale, "ops.target")} <Input name="target" />
+          {t(m.opsTarget)} <Input name="target" />
         </label>
         <label className="grid gap-1">
-          {translate(locale, "ops.from")} <Input name="from" type="datetime-local" />
+          {t(m.opsFrom)} <Input name="from" type="datetime-local" />
         </label>
         <label className="grid gap-1">
-          {translate(locale, "ops.to")} <Input name="to" type="datetime-local" />
+          {t(m.opsTo)} <Input name="to" type="datetime-local" />
         </label>
-        <Button>{translate(locale, "ops.search")}</Button>
+        <Button>{t(m.opsSearch)}</Button>
       </form>
-      {failed && <Notice>{translate(locale, "settings.failed")}</Notice>}
+      {failed && <Notice>{t(m.settingsFailed)}</Notice>}
       <ul className="divide-y divide-border">
         {entries.map((entry) => (
           <li className="grid min-w-0 gap-1 py-3 text-sm wrap-anywhere tabular-nums" key={entry.id}>
@@ -406,7 +421,7 @@ function AuditList() {
               {new Date(entry.createdAt).toLocaleString(locale)} · {entry.actorEmail}
             </span>
             <span>
-              {translate(locale, `ops.${entry.action as Action}`)} · <code>{entry.targetId}</code>
+              {t(actionLabels[entry.action as Action])} · <code>{entry.targetId}</code>
             </span>
             <span className="whitespace-pre-wrap break-words">{entry.reason}</span>
           </li>

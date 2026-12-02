@@ -1,3 +1,4 @@
+import * as m from "@kipivo/i18n/messages";
 import { keys } from "@kipivo/client/react";
 import { useLocale } from "@kipivo/i18n";
 import { actionErrorMessage } from "@kipivo/i18n/errors";
@@ -6,14 +7,18 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { View } from "react-native";
 import { useSession } from "./session";
-import { Action, Body, Section, useCopy } from "./ui";
+import { Action, Body, Section } from "./ui";
 
 type Project = RpcOutput["projects"]["list"][number];
+const strategyLabels = {
+  squash: m.projectStrategySquash,
+  rebase: m.projectStrategyRebase,
+  merge: m.projectStrategyMerge,
+} satisfies Record<Project["mergeStrategy"], typeof m.projectStrategySquash>;
 
 export function MergeStrategySetting({ project }: { project: Project }) {
   const { client, workspaceId } = useSession();
-  const t = useCopy();
-  const locale = useLocale();
+  const { locale, t } = useLocale();
   const cache = useQueryClient();
   const [draft, setDraft] = useState<Project["mergeStrategy"]>();
   const strategy = draft ?? project.mergeStrategy;
@@ -26,12 +31,12 @@ export function MergeStrategySetting({ project }: { project: Project }) {
     },
   });
   return (
-    <Section title={t("project.mergeStrategy")}>
+    <Section title={t(m.projectMergeStrategy)}>
       <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
         {mergeStrategy.options.map((option) => (
           <Action
             key={option}
-            label={t(`project.strategy.${option}`)}
+            label={t(strategyLabels[option])}
             kind={strategy === option ? "primary" : "secondary"}
             disabled={update.isPending}
             onPress={() => {
@@ -42,12 +47,12 @@ export function MergeStrategySetting({ project }: { project: Project }) {
         ))}
       </View>
       <Action
-        label={t("project.saveMergeStrategy")}
+        label={t(m.projectSaveMergeStrategy)}
         disabled={strategy === project.mergeStrategy || update.isPending}
         onPress={() => update.mutate()}
       />
       {update.error && <Body tone="danger">{actionErrorMessage(update.error, locale)}</Body>}
-      {update.isSuccess && <Body>{t("project.mergeStrategySaved")}</Body>}
+      {update.isSuccess && <Body>{t(m.projectMergeStrategySaved)}</Body>}
     </Section>
   );
 }

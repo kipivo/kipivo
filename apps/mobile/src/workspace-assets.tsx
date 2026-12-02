@@ -1,8 +1,10 @@
+import { useLocale } from "@kipivo/i18n";
+import * as m from "@kipivo/i18n/messages";
 import { keys } from "@kipivo/client/react";
 import { useQueries, useQuery } from "@tanstack/react-query";
 import { SkillSettings } from "./bots/settings/skills";
 import { useSession } from "./session";
-import { EmptyState, GroupedCard, GroupedRow, LoadError, Pending, Screen, useCopy } from "./ui";
+import { EmptyState, GroupedCard, GroupedRow, LoadError, Pending, Screen } from "./ui";
 
 export function WorkspaceSkills() {
   const { client, workspaceId } = useSession();
@@ -15,7 +17,7 @@ export function WorkspaceSkills() {
 
 export function WorkspaceConnectors() {
   const { client, workspaceId } = useSession();
-  const t = useCopy();
+  const { t } = useLocale();
   const bots = useQuery(client.queries.bots(workspaceId));
   const servers = useQuery({
     queryKey: [...keys.workspace(workspaceId), "mcp"],
@@ -30,7 +32,7 @@ export function WorkspaceConnectors() {
   });
   return (
     <Screen>
-      <GroupedCard title={t("mcp.title")}>
+      <GroupedCard title={t(m.mcpTitle)}>
         {servers.isPending ? (
           <Pending />
         ) : servers.isError ? (
@@ -51,10 +53,10 @@ export function WorkspaceConnectors() {
             />
           ))
         ) : (
-          <EmptyState title={t("mcp.empty")} />
+          <EmptyState title={t(m.mcpEmpty)} />
         )}
       </GroupedCard>
-      <GroupedCard title={t("mobile.connectedChannels")}>
+      <GroupedCard title={t(m.mobileConnectedChannels)}>
         {bots.isPending || channels.some(({ isPending }) => isPending) ? (
           <Pending />
         ) : bots.isError || channels.some(({ isError }) => isError) ? (
@@ -74,7 +76,7 @@ export function WorkspaceConnectors() {
             />
           ))
         ) : (
-          <EmptyState title={t("mobile.noConnectedChannels")} />
+          <EmptyState title={t(m.mobileNoConnectedChannels)} />
         )}
       </GroupedCard>
     </Screen>

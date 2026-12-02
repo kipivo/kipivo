@@ -1,9 +1,9 @@
-import type { RunTimelineEntry } from "@kipivo/i18n";
+import * as m from "@kipivo/i18n/messages";
+import { type RunTimelineEntry, useLocale } from "@kipivo/i18n";
 import { timelineToolGroup } from "@kipivo/i18n/messages";
 import { ScrollArea } from "@kipivo/ui";
 import { ToolCallGroup } from "@kipivo/ui/components/agent";
 import { useMemo, useState } from "react";
-import { useMessages } from "../shared";
 import { useVirtualRows, virtualRowThreshold, type VirtualRowWindow } from "../virtual-rows";
 import { TimelineEvent, timelineRowClass, type TimelineRowProps } from "./timeline-event";
 
@@ -74,7 +74,7 @@ export function TimelineSteps({
   headSha: string | null;
   active: boolean;
 }) {
-  const { t } = useMessages();
+  const { t } = useLocale();
   const segments = useMemo(() => segmentTimeline(entries), [entries]);
   const keys = useMemo(() => segments.map(({ seq }) => seq), [segments]);
   const [expansion] = useState(() => new Map<number, boolean>());
@@ -89,7 +89,7 @@ export function TimelineSteps({
   });
   return (
     <ScrollArea
-      label={t("timeline.title")}
+      label={t(m.timelineTitle)}
       orientation="vertical"
       className="max-h-[28rem] [overflow-anchor:none]"
       viewportRef={rows.viewport}
@@ -141,10 +141,10 @@ function ToolGroup({
   groupExpansion: Map<number, boolean>;
   lazy: boolean;
 }) {
-  const { locale } = useMessages();
+  const { t } = useLocale();
   const seq = events[0]!.seq;
   const [open, setOpen] = useState(() => groupExpansion.get(seq) ?? false);
-  const label = timelineToolGroup({ count: events.length }, { locale });
+  const label = t(timelineToolGroup, { count: events.length });
   return (
     <li className={timelineRowClass} {...row}>
       <span

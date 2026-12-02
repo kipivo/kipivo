@@ -34,14 +34,14 @@ describe("Expo notification destinations", () => {
 });
 
 test("opens the Bot conversation from a routine report notification", () => {
+  const { approvalId: routineId, ...base } = approval;
   const report = {
-    ...approval,
+    ...base,
     type: "routine_report",
-    routineId: approval.approvalId,
+    routineId,
     runId,
     messageId: taskId,
   };
-  delete report.approvalId;
   expect(pushDestination(report)).toEqual({
     pathname: "/bots/[botId]",
     params: { workspaceId: approval.workspaceId, botId: approval.botId },

@@ -1,7 +1,15 @@
+import { useLocale } from "@kipivo/i18n";
+import * as m from "@kipivo/i18n/messages";
 import { runFlowMode, type RunFlowMode } from "@kipivo/protocol";
 import * as SecureStore from "expo-secure-store";
 import { useEffect, useState } from "react";
-import { Action, Section, useCopy } from "./ui";
+import { Action, Section } from "./ui";
+
+const flowLabels = {
+  run: m.runFlowRun,
+  analyze_then_do: m.runFlowAnalyzeThenDo,
+  wait_for_go: m.runFlowWaitForGo,
+} satisfies Record<RunFlowMode, typeof m.runFlowRun>;
 
 const key = "kipivo.runFlowMode";
 export function useRunFlowPreference(modes: readonly RunFlowMode[]) {
@@ -37,14 +45,14 @@ export function RunFlowChoices({
   select: (mode: RunFlowMode) => void;
   disabled?: boolean;
 }) {
-  const t = useCopy();
+  const { t } = useLocale();
   if (modes.length < 2) return null;
   return (
-    <Section title={t("runFlow.label")}>
+    <Section title={t(m.runFlowLabel)}>
       {modes.map((mode) => (
         <Action
           key={mode}
-          label={t(`runFlow.${mode}`)}
+          label={t(flowLabels[mode])}
           kind={value === mode ? "primary" : "secondary"}
           disabled={disabled}
           onPress={() => select(mode)}

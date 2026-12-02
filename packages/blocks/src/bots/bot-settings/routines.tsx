@@ -1,8 +1,10 @@
+import { useLocale } from "@kipivo/i18n";
+import * as m from "@kipivo/i18n/messages";
 import type { RpcOutput } from "@kipivo/protocol";
 import { Badge, Button, Checkbox, Input, Textarea, Select } from "@kipivo/ui";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useLayoutEffect, useRef, useState, type FormEvent } from "react";
-import { useAction, useMessages } from "../../shared";
+import { useAction } from "../../shared";
 import { useConsole } from "../../console";
 import {
   RemoveSetting,
@@ -17,13 +19,13 @@ import {
 type Routine = RpcOutput["routines"]["list"][number];
 
 const modeCopy = {
-  in_chat: "routine.mode.in_chat",
-  alongside: "routine.mode.alongside",
+  in_chat: { label: m.routineModeInChat, hint: m.routineModeInChatHint },
+  alongside: { label: m.routineModeAlongside, hint: m.routineModeAlongsideHint },
 } as const;
 
 export function BotRoutineSettings({ bot }: { bot: Bot }) {
   const { client } = useConsole();
-  const { t } = useMessages();
+  const { t } = useLocale();
   const cache = useQueryClient();
   const options = client.queries.routines(bot.workspaceId, bot.id);
   const routines = useQuery(options);
@@ -42,8 +44,8 @@ export function BotRoutineSettings({ bot }: { bot: Bot }) {
 
   return (
     <SettingsSection
-      title="botSettings.routines"
-      description="botSettings.routinesHint"
+      title={t(m.botSettingsRoutines)}
+      description={t(m.botSettingsRoutinesHint)}
       actions={
         <Button
           size="sm"
@@ -54,7 +56,7 @@ export function BotRoutineSettings({ bot }: { bot: Bot }) {
             setEditor("new");
           }}
         >
-          {t("routine.add")}
+          {t(m.routineAdd)}
         </Button>
       }
     >
@@ -70,16 +72,14 @@ export function BotRoutineSettings({ bot }: { bot: Bot }) {
           }}
         />
       )}
-      {!canEnable && (
-        <p className="text-sm text-muted-foreground">{t("routine.projectRequired")}</p>
-      )}
+      {!canEnable && <p className="text-sm text-muted-foreground">{t(m.routineProjectRequired)}</p>}
       <SettingsListStatus
         pending={routines.isPending}
         error={routines.error}
         retry={() => void routines.refetch()}
       />
       {routines.data?.length === 0 && (
-        <p className="text-sm text-muted-foreground">{t("routine.empty")}</p>
+        <p className="text-sm text-muted-foreground">{t(m.routineEmpty)}</p>
       )}
       {!!routines.data?.length && (
         <ul role="list" className="divide-y divide-border border-y border-border">
@@ -114,7 +114,7 @@ function RoutineEditor({
   onSaved: () => void;
 }) {
   const { client } = useConsole();
-  const { t } = useMessages();
+  const { t } = useLocale();
   const action = useAction();
   const nameInput = useRef<HTMLInputElement>(null);
   const [defaultTimezone] = useState(
@@ -165,12 +165,12 @@ function RoutineEditor({
 
   return (
     <form
-      aria-label={t(routine ? "routine.edit" : "routine.add")}
+      aria-label={t(routine ? m.routineEdit : m.routineAdd)}
       onSubmit={save}
       className="rounded-control border border-border bg-muted/35 p-3.5 sm:p-4"
     >
       <fieldset className="grid min-w-0 gap-4" disabled={action.pending}>
-        <SettingsField label="routine.name">
+        <SettingsField label={t(m.routineName)}>
           {(props) => (
             <Input
               {...props}
@@ -183,7 +183,7 @@ function RoutineEditor({
           )}
         </SettingsField>
         <div className="grid gap-4 @md:grid-cols-2">
-          <SettingsField label="routine.cron" hint="routine.cronHint">
+          <SettingsField label={t(m.routineCron)} hint={t(m.routineCronHint)}>
             {(props) => (
               <Input
                 {...props}
@@ -198,7 +198,7 @@ function RoutineEditor({
               />
             )}
           </SettingsField>
-          <SettingsField label="routine.timezone" hint="routine.timezoneHint">
+          <SettingsField label={t(m.routineTimezone)} hint={t(m.routineTimezoneHint)}>
             {(props) => (
               <Input
                 {...props}
@@ -211,7 +211,7 @@ function RoutineEditor({
             )}
           </SettingsField>
         </div>
-        <SettingsField label="routine.prompt">
+        <SettingsField label={t(m.routinePrompt)}>
           {(props) => (
             <Textarea
               {...props}
@@ -224,21 +224,21 @@ function RoutineEditor({
           )}
         </SettingsField>
         <div className="grid gap-4 @md:grid-cols-2">
-          <SettingsField label="routine.mode" hint={`routine.mode.${mode}Hint`}>
+          <SettingsField label={t(m.routineMode)} hint={t(modeCopy[mode].hint)}>
             {(props) => (
               <Select
                 {...props}
                 name="mode"
                 value={mode}
                 items={[
-                  { value: "alongside", label: t(modeCopy.alongside) },
-                  { value: "in_chat", label: t(modeCopy.in_chat) },
+                  { value: "alongside", label: t(modeCopy.alongside.label) },
+                  { value: "in_chat", label: t(modeCopy.in_chat.label) },
                 ]}
                 onValueChange={setMode}
               />
             )}
           </SettingsField>
-          <SettingsField label="routine.endsAtUtc">
+          <SettingsField label={t(m.routineEndsAtUtc)}>
             {(props) => (
               <Input
                 {...props}
@@ -256,17 +256,17 @@ function RoutineEditor({
             defaultChecked={Boolean(bot.defaultProjectId) && (routine?.enabled ?? true)}
             disabled={!bot.defaultProjectId}
           />
-          {t("routine.enabled")}
+          {t(m.routineEnabled)}
         </label>
         <label className="flex cursor-pointer items-center gap-2 text-sm">
           <Checkbox name="onlyNotifyOnChange" defaultChecked={routine?.onlyNotifyOnChange} />
-          {t("routine.onlyNotify")}
+          {t(m.routineOnlyNotify)}
         </label>
         <SettingsError error={action.error} />
         <div className="flex flex-wrap justify-end gap-2">
-          <Button onClick={onCancel}>{t("botSettings.cancel")}</Button>
+          <Button onClick={onCancel}>{t(m.botSettingsCancel)}</Button>
           <Button type="submit" variant="primary">
-            {t("botSettings.save")}
+            {t(m.botSettingsSave)}
           </Button>
         </div>
       </fieldset>
@@ -288,7 +288,7 @@ function RoutineRow({
   refresh: () => void;
 }) {
   const { client } = useConsole();
-  const { t } = useMessages();
+  const { t } = useLocale();
   const toggle = useAction();
   return (
     <li className="grid gap-2 py-3">
@@ -297,13 +297,13 @@ function RoutineRow({
           <div className="flex flex-wrap items-baseline gap-2">
             <h3 className="text-sm font-semibold wrap-anywhere">{routine.name}</h3>
             <Badge tone={routine.enabled ? "positive" : "neutral"}>
-              {t(routine.enabled ? "routine.enabled" : "routine.disabled")}
+              {t(routine.enabled ? m.routineEnabled : m.routineDisabled)}
             </Badge>
           </div>
           <p className="mt-1 flex flex-wrap gap-x-2 text-sm text-muted-foreground">
             <code className="wrap-anywhere">{routine.cron}</code>
             <span>{routine.timezone}</span>
-            <span>{t(modeCopy[routine.mode])}</span>
+            <span>{t(modeCopy[routine.mode].label)}</span>
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-1">
@@ -313,7 +313,7 @@ function RoutineRow({
             aria-expanded={editing}
             onClick={(event) => onEdit(event.currentTarget)}
           >
-            {t("routine.edit")}
+            {t(m.routineEdit)}
           </Button>
           <Button
             size="sm"
@@ -329,12 +329,12 @@ function RoutineRow({
               })
             }
           >
-            {t(routine.enabled ? "routine.pause" : "routine.enable")}
+            {t(routine.enabled ? m.routinePause : m.routineEnable)}
           </Button>
           {!editing && (
             <RemoveSetting
-              label="routine.remove"
-              description="routine.removeHint"
+              label={t(m.routineRemove)}
+              description={t(m.routineRemoveHint)}
               item={routine.name}
               remove={() => client.rpc.routines.remove({ routineId: routine.id })}
               onRemoved={refresh}
@@ -346,7 +346,7 @@ function RoutineRow({
         <dl className="grid gap-1 text-sm text-muted-foreground">
           {routine.nextRunAt && (
             <div className="flex flex-wrap gap-x-2">
-              <dt>{t("routine.nextRun")}</dt>
+              <dt>{t(m.routineNextRun)}</dt>
               <dd>
                 <SettingsTime value={routine.nextRunAt} timeZone={routine.timezone} />
               </dd>
@@ -354,7 +354,7 @@ function RoutineRow({
           )}
           {routine.lastRunAt && (
             <div className="flex flex-wrap gap-x-2">
-              <dt>{t("routine.lastRun")}</dt>
+              <dt>{t(m.routineLastRun)}</dt>
               <dd>
                 <SettingsTime value={routine.lastRunAt} timeZone={routine.timezone} />
               </dd>
@@ -362,7 +362,7 @@ function RoutineRow({
           )}
           {routine.endsAt && (
             <div className="flex flex-wrap gap-x-2">
-              <dt>{t("routine.ends")}</dt>
+              <dt>{t(m.routineEnds)}</dt>
               <dd>
                 <SettingsTime value={routine.endsAt} timeZone={routine.timezone} />
               </dd>

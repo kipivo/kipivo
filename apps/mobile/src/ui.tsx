@@ -1,5 +1,5 @@
-import { translate, type MessageKey } from "@kipivo/i18n/copy";
 import { useLocale } from "@kipivo/i18n";
+import { mobileLoadError, mobileLoading, mobileNotFound, mobileRetry } from "@kipivo/i18n/messages";
 import type { ReactNode } from "react";
 import {
   ActivityIndicator,
@@ -13,12 +13,6 @@ import {
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { useTheme } from "./theme";
-
-export function useCopy() {
-  const locale = useLocale();
-  return (key: MessageKey, values?: Parameters<typeof translate>[2]) =>
-    translate(locale, key, values);
-}
 
 export function Screen({
   children,
@@ -190,21 +184,21 @@ export function Field({ label, ...props }: TextInputProps & { label: string }) {
 }
 
 export function Pending() {
-  const t = useCopy();
+  const { t } = useLocale();
   const theme = useTheme();
   return (
     <View style={{ padding: 24, alignItems: "center" }}>
-      <ActivityIndicator color={theme.accent} accessibilityLabel={t("mobile.loading")} />
+      <ActivityIndicator color={theme.accent} accessibilityLabel={t(mobileLoading)} />
     </View>
   );
 }
 
 export function LoadError({ retry }: { retry?: () => void }) {
-  const t = useCopy();
+  const { t } = useLocale();
   return (
     <Section>
-      <Body tone="danger">{t(retry ? "mobile.loadError" : "mobile.notFound")}</Body>
-      {retry && <Action label={t("mobile.retry")} kind="secondary" onPress={retry} />}
+      <Body tone="danger">{t(retry ? mobileLoadError : mobileNotFound)}</Body>
+      {retry && <Action label={t(mobileRetry)} kind="secondary" onPress={retry} />}
     </Section>
   );
 }

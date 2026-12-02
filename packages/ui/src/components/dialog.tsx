@@ -1,6 +1,7 @@
 import { AlertDialog as BaseAlertDialog } from "@base-ui/react/alert-dialog";
 import { Dialog as BaseDialog } from "@base-ui/react/dialog";
 import type { ReactNode, RefObject } from "react";
+import { useOverlayContainer } from "./overlay-container";
 import { cn } from "../lib/utils";
 import { focus } from "./control-styles";
 
@@ -33,9 +34,10 @@ function Modal({
   returnFocus,
   initialFocus,
 }: DialogProps & { primitive: typeof BaseDialog | typeof BaseAlertDialog }) {
+  const container = useOverlayContainer();
   return (
     <Primitive.Root open={open} onOpenChange={onOpenChange}>
-      <Primitive.Portal>
+      <Primitive.Portal container={container}>
         <Primitive.Backdrop className={modalBackdrop} />
         <Primitive.Popup
           finalFocus={returnFocus}

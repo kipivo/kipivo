@@ -1,10 +1,11 @@
+import { useLocale } from "@kipivo/i18n";
+import * as m from "@kipivo/i18n/messages";
 import { useRealtime } from "@kipivo/client/react";
 import type { RpcOutput } from "@kipivo/protocol";
 import { Button } from "@kipivo/ui";
 import { useQuery } from "@tanstack/react-query";
 import { useId, useRef, type CSSProperties, type ReactNode } from "react";
 import { useHost } from "../host";
-import { useMessages } from "../shared";
 import { useConsolePrefs, useHydrateConsolePrefs } from "../store/console-prefs";
 import { WorkspaceCommand } from "../workspace-command";
 import { useWorkspaceApprovalActions } from "./approval-actions";
@@ -31,10 +32,12 @@ function WorkspaceLive({
 export function ConsoleLayout({
   workspaceId,
   initialWorkspaces,
+  botWorkbench = false,
   children,
 }: {
   workspaceId?: string;
   initialWorkspaces?: RpcOutput["workspaces"]["list"];
+  botWorkbench?: boolean;
   children: ReactNode;
 }) {
   useHydrateConsolePrefs();
@@ -44,8 +47,9 @@ export function ConsoleLayout({
     navigation: { navigate },
   } = useConsole();
   const { sidebarTopInset = 0 } = useHost();
-  const { t } = useMessages();
-  const compact = useConsolePrefs((state) => state.sidebarCompact);
+  const { t } = useLocale();
+  const sidebarCompact = useConsolePrefs((state) => state.sidebarCompact);
+  const compact = botWorkbench || sidebarCompact;
   const toggleCompact = useConsolePrefs((state) => state.toggleSidebarCompact);
   const resizeFocus = useRef<HTMLButtonElement>(null);
   const railId = useId();
@@ -68,35 +72,37 @@ export function ConsoleLayout({
     pending: workspaceId ? (activity.data?.approvals.length ?? 0) : 0,
     online: workspaceId ? (runners.data?.filter(({ online }) => online).length ?? 0) : 0,
   };
-  const collapseLabel = t(compact ? "console.expandSidebar" : "console.collapseSidebar");
+  const collapseLabel = t(compact ? m.consoleExpandSidebar : m.consoleCollapseSidebar);
 
   return (
     <div
-      className="min-h-[calc(100dvh-var(--console-top-inset))] min-w-0 bg-sidebar lg:grid lg:grid-cols-[auto_minmax(0,1fr)]"
+      className={`min-w-0 bg-sidebar lg:grid lg:grid-cols-[auto_minmax(0,1fr)] ${botWorkbench ? "flex h-[calc(100dvh-var(--console-top-inset))] flex-col overflow-hidden lg:grid-rows-[minmax(0,1fr)]" : "min-h-[calc(100dvh-var(--console-top-inset))]"}`}
       style={{ "--console-top-inset": `${sidebarTopInset}px` } as CSSProperties}
     >
       <aside
         id={railId}
-        className={`sticky top-(--console-top-inset) hidden h-[calc(100dvh-var(--console-top-inset))] self-start bg-sidebar motion-safe:transition-[width] motion-safe:duration-150 motion-safe:ease-out lg:block ${compact ? "w-14" : "w-60"}`}
+        className={`sticky top-(--console-top-inset) hidden h-[calc(100dvh-var(--console-top-inset))] self-start bg-sidebar motion-safe:transition-[width] motion-safe:duration-150 motion-safe:ease-out lg:block ${compact ? "w-14" : "w-60"} ${botWorkbench ? "border-e border-sidebar-border" : ""}`}
       >
         <WorkspaceSidebar
           {...sidebar}
           compact={compact}
           command={workspaceId ? <CommandTrigger small={compact} /> : null}
           control={
-            <Button
-              ref={resizeFocus}
-              size="sm"
-              variant="ghost"
-              className="size-8 shrink-0 px-0 text-muted-foreground hover:bg-sidebar-accent hover:text-sidebar-accent-foreground"
-              aria-expanded={!compact}
-              aria-controls={railId}
-              aria-label={collapseLabel}
-              title={collapseLabel}
-              onClick={toggleCompact}
-            >
-              <SidebarIcon name={compact ? "expand" : "collapse"} />
-            </Button>
+            !botWorkbench && (
+              <Button
+                ref={resizeFocus}
+                size="sm"
+                variant="ghost"
+                className="size-8 shrink-0 px-0 text-muted-foreground hover:bg-sidebar-accent hover:text-sidebar-accent-foreground"
+                aria-expanded={!compact}
+                aria-controls={railId}
+                aria-label={collapseLabel}
+                title={collapseLabel}
+                onClick={toggleCompact}
+              >
+                <SidebarIcon name={compact ? "expand" : "collapse"} />
+              </Button>
+            )
           }
         />
       </aside>
@@ -104,11 +110,15 @@ export function ConsoleLayout({
       <main
         id="main"
         tabIndex={-1}
-        className="min-w-0 bg-background lg:my-2 lg:mr-2 lg:min-h-[calc(100dvh-var(--console-top-inset)-1rem)] lg:rounded-panel lg:border lg:border-sidebar-border"
+        className={`min-w-0 bg-background ${botWorkbench ? "flex min-h-0 flex-1 flex-col overflow-hidden" : "lg:my-2 lg:mr-2 lg:min-h-[calc(100dvh-var(--console-top-inset)-1rem)] lg:rounded-panel lg:border lg:border-sidebar-border"}`}
       >
-        <div className="mx-auto w-full min-w-0 max-w-[96rem] px-4 py-6 sm:px-8 sm:py-8">
-          {children}
-        </div>
+        {botWorkbench ? (
+          children
+        ) : (
+          <div className="mx-auto w-full min-w-0 max-w-[96rem] px-4 py-6 sm:px-8 sm:py-8">
+            {children}
+          </div>
+        )}
       </main>
       {workspaceId && (
         <>

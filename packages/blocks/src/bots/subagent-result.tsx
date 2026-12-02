@@ -1,7 +1,9 @@
+import { useLocale } from "@kipivo/i18n";
+import * as m from "@kipivo/i18n/messages";
 import { subagentResult } from "@kipivo/protocol";
-import { Button } from "@kipivo/ui";
-import { BotIcon, Icon } from "@kipivo/ui/icons";
-import { RunBadge, useMessages } from "../shared";
+import { Button, Disclosure } from "@kipivo/ui";
+import { ArrowRight01Icon, BotIcon, Icon } from "@kipivo/ui/icons";
+import { RunBadge } from "../shared";
 import { BotMarkdown } from "./markdown";
 
 export function SubagentResult({
@@ -11,38 +13,50 @@ export function SubagentResult({
   content: string;
   openRun?: (title: string, trigger: HTMLButtonElement) => void;
 }) {
-  const { t } = useMessages();
+  const { t } = useLocale();
   const result = readResult(content);
   if (!result) return null;
+  const title = [result.label, result.title].filter(Boolean).join(" · ");
   return (
-    <div className="relative ms-3 border-s border-border ps-4 before:absolute before:start-0 before:top-5 before:w-4 before:border-t before:border-border">
-      <article className="grid min-w-0 gap-2 rounded-panel border border-border bg-card p-3">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <h3 className="inline-flex items-center gap-2 text-xs font-semibold text-muted-foreground">
-            <Icon icon={BotIcon} size={16} aria-hidden />
-            {t("bot.subagentResult")}
-          </h3>
-          <RunBadge status={result.status} />
+    <article
+      className="grid min-w-0 gap-1 rounded-control border border-border px-2.5 py-2"
+      aria-label={t(m.botSubagentResult)}
+    >
+      <div className="flex min-w-0 items-center gap-2">
+        <Icon icon={BotIcon} size={17} aria-hidden className="shrink-0 text-muted-foreground" />
+        <div className="grid min-w-0 flex-1 gap-0.5">
+          <p className="text-sm font-medium wrap-anywhere">{title}</p>
+          <p className="text-xs wrap-anywhere text-muted-foreground">
+            {[result.executor, result.model].filter(Boolean).join(" · ")}
+          </p>
         </div>
-        <p className="font-semibold wrap-anywhere">
-          {[result.label, result.title].filter(Boolean).join(" · ")}
-        </p>
-        <p className="text-xs wrap-anywhere text-muted-foreground">
-          {[result.executor, result.model].filter(Boolean).join(" · ")}
-        </p>
-        {result.summary && <BotMarkdown content={result.summary} />}
+        <RunBadge status={result.status} />
         {openRun && (
           <Button
             size="sm"
-            className="justify-self-start"
+            variant="ghost"
+            className="size-8 px-0 text-muted-foreground hover:text-foreground"
             aria-haspopup="dialog"
+            aria-label={t(m.botRunDetails)}
+            title={t(m.botRunDetails)}
             onClick={(event) => openRun(result.title, event.currentTarget)}
           >
-            {t("bot.runDetails")}
+            <Icon icon={ArrowRight01Icon} size={16} aria-hidden />
           </Button>
         )}
-      </article>
-    </div>
+      </div>
+      {result.summary && (
+        <Disclosure
+          summary={t(m.botSubagentSummary)}
+          summaryClassName="w-fit px-1 py-1 text-xs text-muted-foreground hover:bg-muted"
+          className="ms-5"
+        >
+          <div className="pt-1.5 text-sm leading-relaxed wrap-anywhere">
+            <BotMarkdown content={result.summary} />
+          </div>
+        </Disclosure>
+      )}
+    </article>
   );
 }
 

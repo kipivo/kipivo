@@ -1,9 +1,10 @@
+import { useLocale } from "@kipivo/i18n";
+import * as m from "@kipivo/i18n/messages";
 import { useQuery } from "@tanstack/react-query";
 import { keys } from "@kipivo/client/react";
 import { useProjectReviews, type KipivoClient } from "@kipivo/client/react";
 import { Button, Command, Dialog, useToast, type CommandItem } from "@kipivo/ui";
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { useMessages } from "./shared";
 import { consolePaths } from "./console-paths";
 import { useConsoleUi } from "./store/console-ui";
 
@@ -20,7 +21,7 @@ export function WorkspaceCommand({
   navigate: (path: string) => Promise<void>;
   dispatch: (onDispatched: () => void) => ReactNode;
 }) {
-  const { t } = useMessages();
+  const { t } = useLocale();
   const toast = useToast();
   const mode = useConsoleUi((state) => state.commandMode);
   const returnFocusTarget = useConsoleUi((state) => state.commandReturnFocus);
@@ -79,7 +80,7 @@ export function WorkspaceCommand({
             } else {
               close();
               void navigate(id).catch(() =>
-                toast({ title: t("palette.navigationFailed"), kind: "error" }),
+                toast({ title: t(m.paletteNavigationFailed), kind: "error" }),
               );
             }
           }}
@@ -88,7 +89,7 @@ export function WorkspaceCommand({
       {mode === "dispatch" && (
         <Dialog
           open
-          title={t("palette.dispatch")}
+          title={t(m.paletteDispatch)}
           returnFocus={previousFocus}
           onOpenChange={(open) => {
             if (!open) close();
@@ -96,7 +97,7 @@ export function WorkspaceCommand({
         >
           {dispatch(close)}
           <div className="mt-3 flex justify-end">
-            <Button onClick={close}>{t("review.cancel")}</Button>
+            <Button onClick={close}>{t(m.reviewCancel)}</Button>
           </div>
         </Dialog>
       )}
@@ -117,7 +118,7 @@ function Palette({
   close: () => void;
   onSelect: (id: string) => void;
 }) {
-  const { t } = useMessages();
+  const { t } = useLocale();
   const { projects, reviews, pending, error } = useProjectReviews(client, workspaceId);
   const [input, setInput] = useState("");
   const [q, setQuery] = useState("");
@@ -131,10 +132,10 @@ function Palette({
     enabled: !!q,
   });
   const kindLabel = {
-    message: "search.message",
-    task: "search.task",
-    run: "search.run",
-    memory: "search.memory",
+    message: m.searchMessage,
+    task: m.searchTask,
+    run: m.searchRun,
+    memory: m.searchMemory,
   } as const;
   const pendingReviews: CommandItem[] = reviews.map(({ run, task, projectName }) => ({
     id: consolePaths.run(workspaceId, task.projectId, task.id, run.id),
@@ -143,9 +144,9 @@ function Palette({
   }));
   const status =
     error || results.isError
-      ? t("palette.loadFailed")
+      ? t(m.paletteLoadFailed)
       : pending || (input.trim() && (input.trim().slice(0, 120) !== q || results.isFetching))
-        ? t("palette.loading")
+        ? t(m.paletteLoading)
         : undefined;
   return (
     <Command
@@ -153,16 +154,16 @@ function Palette({
       onOpenChange={(open) => {
         if (!open) close();
       }}
-      title={t("palette.title")}
-      placeholder={t("palette.search")}
-      empty={t("palette.empty")}
-      closeLabel={t("palette.close")}
+      title={t(m.paletteTitle)}
+      placeholder={t(m.paletteSearch)}
+      empty={t(m.paletteEmpty)}
+      closeLabel={t(m.paletteClose)}
       status={status}
       returnFocus={returnFocus}
       onQuery={setInput}
       groups={[
         {
-          label: t("search.history"),
+          label: t(m.searchHistory),
           items:
             input.trim().slice(0, 120) === q && results.data
               ? results.data.map((hit) => ({
@@ -174,15 +175,18 @@ function Palette({
                 }))
               : [],
         },
-        { label: t("palette.actions"), items: [{ id: dispatchId, label: t("palette.dispatch") }] },
         {
-          label: t("palette.projects"),
+          label: t(m.paletteActions),
+          items: [{ id: dispatchId, label: t(m.paletteDispatch) }],
+        },
+        {
+          label: t(m.paletteProjects),
           items: projects.map((project) => ({
             id: consolePaths.project(workspaceId, project.id),
             label: project.name,
           })),
         },
-        { label: t("palette.reviews"), items: pendingReviews },
+        { label: t(m.paletteReviews), items: pendingReviews },
       ].filter((group) => group.items.length)}
       onSelect={(item) => onSelect(item.target ?? item.id)}
     />

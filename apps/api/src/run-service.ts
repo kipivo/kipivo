@@ -107,7 +107,7 @@ export function createRunService({
     ) {
       await requireWorkspaceAccess(db, userId, input.workspaceId);
       const rows = await db
-        .select({ run: runs, projectId: tasks.projectId })
+        .select({ run: runs, projectId: tasks.projectId, title: tasks.title })
         .from(runs)
         .innerJoin(tasks, eq(tasks.id, runs.taskId))
         .innerJoin(projects, eq(projects.id, tasks.projectId))
@@ -115,12 +115,17 @@ export function createRunService({
           and(
             eq(projects.workspaceId, input.workspaceId),
             input.projectId ? eq(projects.id, input.projectId) : undefined,
+            input.botId ? eq(runs.botId, input.botId) : undefined,
             input.status ? eq(runs.status, input.status) : undefined,
           ),
         )
         .orderBy(desc(runs.createdAt), desc(runs.id))
         .limit(input.limit);
-      return rows.map(({ run, projectId }) => ({ ...runDto(run), projectId }));
+      return rows.map(({ run, projectId, title }) => ({
+        ...runDto(run),
+        projectId,
+        ...(input.botId && { title }),
+      }));
     },
     async dispatchRun(userId: string, input: RpcInput["runs"]["dispatch"]) {
       const { workspaceId, projectId, title, prompt, requiredLabels, ...options } = input;

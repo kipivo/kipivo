@@ -1,7 +1,9 @@
+import { useLocale } from "@kipivo/i18n";
+import * as m from "@kipivo/i18n/messages";
 import type { RpcOutput } from "@kipivo/protocol";
 import { Button, Input, Popover, PopoverContent, PopoverTrigger } from "@kipivo/ui";
 import { Icon, SlidersHorizontalIcon } from "@kipivo/ui/icons";
-import { useMessages } from "../shared";
+import type { ReactNode } from "react";
 
 type TurnRuntimeProps = {
   bot: RpcOutput["bots"]["get"];
@@ -13,11 +15,11 @@ type TurnRuntimeProps = {
 };
 
 function RuntimeInputs({ bot, executor, model, disabled, onExecutor, onModel }: TurnRuntimeProps) {
-  const { t } = useMessages();
+  const { t } = useLocale();
   return (
     <fieldset className="grid gap-2.5 sm:grid-cols-2" disabled={disabled}>
       <label className="grid gap-1 text-xs font-semibold">
-        {t("command.executor")}
+        {t(m.commandExecutor)}
         <Input
           size="sm"
           placeholder={bot.defaultExecutor}
@@ -27,10 +29,10 @@ function RuntimeInputs({ bot, executor, model, disabled, onExecutor, onModel }: 
         />
       </label>
       <label className="grid gap-1 text-xs font-semibold">
-        {t("command.model")}
+        {t(m.commandModel)}
         <Input
           size="sm"
-          placeholder={bot.defaultModel ?? t("command.defaultModel")}
+          placeholder={bot.defaultModel ?? t(m.commandDefaultModel)}
           maxLength={200}
           value={model}
           onChange={(event) => onModel(event.target.value)}
@@ -40,11 +42,14 @@ function RuntimeInputs({ bot, executor, model, disabled, onExecutor, onModel }: 
   );
 }
 
-export function TurnRuntimePopover(props: TurnRuntimeProps) {
-  const { t } = useMessages();
-  const label = t("bot.turnRuntime");
+export function TurnRuntimePopover({
+  children,
+  summary,
+  ...props
+}: TurnRuntimeProps & { children?: ReactNode; summary: string }) {
+  const { t } = useLocale();
+  const label = t(m.botTurnRuntime);
   const customized = Boolean(props.executor.trim() || props.model.trim());
-  const summary = [props.executor.trim(), props.model.trim()].filter(Boolean).join(" / ");
   return (
     <Popover>
       <PopoverTrigger
@@ -52,23 +57,20 @@ export function TurnRuntimePopover(props: TurnRuntimeProps) {
           <Button
             type="button"
             size="sm"
-            variant={customized ? "secondary" : "ghost"}
+            variant={customized ? "subtle" : "ghost"}
             disabled={props.disabled}
             aria-label={label}
-            title={label}
-            className={
-              customized
-                ? "max-w-44 gap-1.5 text-xs"
-                : "size-8 px-0 text-muted-foreground hover:text-foreground"
-            }
+            title={summary}
+            className="min-w-0 gap-1.5 px-2 text-xs text-muted-foreground hover:text-foreground"
           >
             <Icon icon={SlidersHorizontalIcon} size={15} aria-hidden className="shrink-0" />
-            {customized && <span className="truncate font-mono">{summary}</span>}
+            <span className="hidden max-w-32 truncate @sm:inline">{summary}</span>
           </Button>
         }
       />
-      <PopoverContent side="top" align="start" className="w-80 p-3.5">
-        <p className="mb-2.5 text-xs font-semibold text-foreground">{label}</p>
+      <PopoverContent side="top" align="end" className="grid w-80 gap-3 p-3.5">
+        <p className="text-xs font-semibold text-foreground">{label}</p>
+        {children}
         <RuntimeInputs {...props} />
       </PopoverContent>
     </Popover>

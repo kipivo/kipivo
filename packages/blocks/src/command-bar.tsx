@@ -1,3 +1,5 @@
+import { useLocale } from "@kipivo/i18n";
+import * as m from "@kipivo/i18n/messages";
 import { RunnerLabelsInput, parseLabelInput } from "./runner-labels";
 import { useHost } from "./host";
 import { SnippetChoices } from "./console/snippets";
@@ -17,7 +19,7 @@ import { useId, useState, type FormEvent } from "react";
 import { AccountProfileSelect } from "./account-profile";
 import { RunFlowSelect, useRunFlowPreference } from "./run-flow";
 import { directPromptLink, shortPromptLink } from "./prompt-link-url";
-import { useAction, useMessages } from "./shared";
+import { useAction } from "./shared";
 
 export interface DispatchProject {
   id: string;
@@ -55,7 +57,7 @@ export function CommandBar({
   createPromptLink?: KipivoClient["rpc"]["projects"]["createPromptLink"];
   fileTarget?: { files: KipivoClient["files"]; workspaceId: string };
 }) {
-  const { t, locale } = useMessages();
+  const { locale, t } = useLocale();
   const host = useHost();
   const id = useId();
   const [projectId, setProjectId] = useState<string | null>(null);
@@ -142,7 +144,7 @@ export function CommandBar({
     >
       <div className="grid gap-1.5">
         <label htmlFor={`${id}-prompt`} className="text-xs font-semibold text-muted-foreground">
-          {t("command.prompt")}
+          {t(m.commandPrompt)}
         </label>
         <Textarea
           id={`${id}-prompt`}
@@ -152,7 +154,7 @@ export function CommandBar({
             setCopiedLink(false);
             copyAction.clearError();
           }}
-          placeholder={t("command.placeholder")}
+          placeholder={t(m.commandPlaceholder)}
           className="min-h-28 resize-y bg-card leading-relaxed"
           aria-invalid={promptTooLong || undefined}
           aria-describedby={promptTooLong ? `${id}-prompt-length` : undefined}
@@ -161,17 +163,17 @@ export function CommandBar({
         />
         {promptTooLong && (
           <p id={`${id}-prompt-length`} className="text-sm text-destructive" role="alert">
-            {t("promptLink.tooLong")}
+            {t(m.promptLinkTooLong)}
           </p>
         )}
       </div>
       <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,10rem),1fr))] gap-3">
         <Select
           id={`${id}-project`}
-          label={t("command.project")}
+          label={t(m.commandProject)}
           items={projects.map((item) => ({ value: item.id, label: item.name }))}
           value={project?.id ?? null}
-          placeholder={t("command.selectProject")}
+          placeholder={t(m.commandSelectProject)}
           disabled={action.pending || !projects.length}
           onValueChange={(value) => {
             setProjectId(value);
@@ -182,10 +184,10 @@ export function CommandBar({
         />
         <Select
           id={`${id}-executor`}
-          label={t("command.executor")}
+          label={t(m.commandExecutor)}
           items={executors.map((item) => ({ value: item.name, label: item.name }))}
           value={selected?.name ?? null}
-          placeholder={t("command.selectExecutor")}
+          placeholder={t(m.commandSelectExecutor)}
           disabled={action.pending || !executors.length}
           onValueChange={(value) => {
             setExecutor(value);
@@ -195,9 +197,9 @@ export function CommandBar({
         />
         <Select
           id={`${id}-model`}
-          label={t("command.model")}
+          label={t(m.commandModel)}
           items={[
-            { value: "", label: t("command.defaultModel") },
+            { value: "", label: t(m.commandDefaultModel) },
             ...models.map((name) => ({ value: name, label: name })),
           ]}
           value={currentModel ?? ""}
@@ -214,7 +216,7 @@ export function CommandBar({
       </div>
       <details className="text-sm">
         <summary className="cursor-pointer text-muted-foreground">
-          {t("routing.requiredLabels")}
+          {t(m.routingRequiredLabels)}
         </summary>
         <div className="pt-2">
           <RunnerLabelsInput value={labelText} onChange={setLabelText} disabled={action.pending} />
@@ -238,7 +240,7 @@ export function CommandBar({
                 })
               }
             >
-              {t("spotlight.clipboard")}
+              {t(m.spotlightClipboard)}
             </Button>
           )}
           {host.captureDispatchScreenshot && (
@@ -252,7 +254,7 @@ export function CommandBar({
                 })
               }
             >
-              {t("spotlight.screenshot")}
+              {t(m.spotlightScreenshot)}
             </Button>
           )}
         </div>
@@ -265,16 +267,16 @@ export function CommandBar({
           disabled={copyAction.pending}
           onClick={() => void copyPromptLink()}
         >
-          {t(copiedLink ? "promptLink.copied" : "promptLink.copy")}
+          {t(copiedLink ? m.promptLinkCopied : m.promptLinkCopy)}
         </Button>
       )}
-      {copyAction.error !== null && <p role="alert">{t("promptLink.copyFailed")}</p>}
+      {copyAction.error !== null && <p role="alert">{t(m.promptLinkCopyFailed)}</p>}
       {fileTarget && <FilePicker selection={attachments} disabled={action.pending} />}
       {!projects.length && (
-        <p className="text-sm text-muted-foreground">{t("command.noProjects")}</p>
+        <p className="text-sm text-muted-foreground">{t(m.commandNoProjects)}</p>
       )}
       {project && !executors.length && (
-        <p className="text-sm text-muted-foreground">{t("command.noExecutors")}</p>
+        <p className="text-sm text-muted-foreground">{t(m.commandNoExecutors)}</p>
       )}
       {action.error !== null && (
         <p role="alert" className="text-sm text-destructive">
@@ -294,7 +296,7 @@ export function CommandBar({
           !parsedPrompt.success
         }
       >
-        {t(action.pending ? "command.dispatching" : "command.dispatch")}
+        {t(action.pending ? m.commandDispatching : m.commandDispatch)}
       </Button>
     </form>
   );
@@ -303,7 +305,7 @@ export function CommandBar({
   ) : (
     <Card>
       <h2 className="border-b border-border p-4 text-base font-semibold tracking-tight">
-        {t("command.title")}
+        {t(m.commandTitle)}
       </h2>
       {form}
     </Card>

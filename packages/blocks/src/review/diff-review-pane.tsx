@@ -1,3 +1,5 @@
+import { useLocale } from "@kipivo/i18n";
+import * as m from "@kipivo/i18n/messages";
 import type { KipivoClient } from "@kipivo/client/react";
 import { actionErrorMessage, errorMessage } from "@kipivo/i18n/errors";
 import {
@@ -14,7 +16,7 @@ import { Badge, Button, Dialog, useToast } from "@kipivo/ui";
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
 import { AttachmentList } from "../attachments";
 import { useHost } from "../host";
-import { Panel, RunBadge, useAction, useMessages } from "../shared";
+import { Panel, RunBadge, useAction } from "../shared";
 import { AiReview } from "./ai-review";
 import {
   Checks,
@@ -67,7 +69,7 @@ function ReviewPane({
   onFollowUp,
   onRestoreCheckpoint,
 }: DiffReviewPaneProps) {
-  const { t, locale } = useMessages();
+  const { locale, t } = useLocale();
   const host = useHost();
   const toast = useToast();
   const action = useAction();
@@ -92,7 +94,7 @@ function ReviewPane({
   const mergeFailure = mergeError.safeParse(run?.errorCode);
   const mergeFailed = mergeFailure.success;
   const mergeMessage = mergeFailure.success ? errorMessage(mergeFailure.data, locale) : undefined;
-  const mergeTitle = t("review.mergeFailed");
+  const mergeTitle = t(m.reviewMergeFailed);
   const runId = run?.id;
 
   useEffect(() => {
@@ -131,11 +133,11 @@ function ReviewPane({
           deliveryMode: mode,
           ...(confirmed ? { confirmTruncated: true } : {}),
         });
-        toast({ title: t("review.approved") });
+        toast({ title: t(m.reviewApproved) });
       } catch (error) {
         toast({
           kind: "error",
-          title: t("review.approveFailed"),
+          title: t(m.reviewApproveFailed),
           description: actionErrorMessage(error, locale),
         });
         throw error;
@@ -153,11 +155,11 @@ function ReviewPane({
             ...(parsedFeedback.success && { feedback: parsedFeedback.data }),
             inlineComments: drafts.map(({ key: _key, ...comment }) => comment),
           });
-          toast({ title: t("review.rejected") });
+          toast({ title: t(m.reviewRejected) });
         } catch (error) {
           toast({
             kind: "error",
-            title: t("review.rejectFailed"),
+            title: t(m.reviewRejectFailed),
             description: actionErrorMessage(error, locale),
           });
           throw error;
@@ -233,14 +235,12 @@ function ReviewPane({
 
   return (
     <Panel
-      title={t("review.title")}
+      title={t(m.reviewTitle)}
       aside={
         run?.status === "completed" ? (
           <Badge tone="positive">
             {t(
-              run.deliveryMode === "keep_branch"
-                ? "review.branchKept"
-                : "review.noChangesCompleted",
+              run.deliveryMode === "keep_branch" ? m.reviewBranchKept : m.reviewNoChangesCompleted,
             )}
           </Badge>
         ) : (
@@ -253,7 +253,7 @@ function ReviewPane({
         tabIndex={0}
         onKeyDown={shortcut}
         aria-keyshortcuts="J K C A R"
-        aria-label={t("review.keyboard")}
+        aria-label={t(m.reviewKeyboard)}
       >
         {(diff || checks || canReject) && <Checks artifact={checks} />}
         <AiReview content={preReview?.content} />
@@ -269,9 +269,9 @@ function ReviewPane({
                     void action.perform(async () => {
                       try {
                         await host.copyText?.(headSha);
-                        toast({ title: t("review.copied") });
+                        toast({ title: t(m.reviewCopied) });
                       } catch {
-                        toast({ kind: "error", title: t("review.copyFailed") });
+                        toast({ kind: "error", title: t(m.reviewCopyFailed) });
                       }
                     })
                 : undefined
@@ -293,19 +293,19 @@ function ReviewPane({
             disabled={action.pending}
             onClick={() => void action.perform(() => canResolve({ runId: run.id }))}
           >
-            {t("review.resolveConflict")}
+            {t(m.reviewResolveConflict)}
           </Button>
         )}
         {diff?.truncated && (
           <div className="rounded-control border border-warning/30 bg-warning-soft p-3 text-sm text-warning">
-            <p className="font-semibold">{t("review.truncatedTitle")}</p>
-            <p className="mt-1">{t("review.truncatedBody")}</p>
+            <p className="font-semibold">{t(m.reviewTruncatedTitle)}</p>
+            <p className="mt-1">{t(m.reviewTruncatedBody)}</p>
           </div>
         )}
         {diff ? (
           <div className="min-w-0 rounded-panel border border-border bg-card">
             <h3 className="rounded-t-panel border-b border-sidebar-border bg-sidebar px-4 py-2.5 text-xs font-semibold text-sidebar-foreground">
-              {t("review.diff")}
+              {t(m.reviewDiff)}
             </h3>
             <UnifiedDiff
               content={diff.content}
@@ -319,7 +319,7 @@ function ReviewPane({
             />
           </div>
         ) : (
-          <p className="text-sm text-muted-foreground">{t("review.empty")}</p>
+          <p className="text-sm text-muted-foreground">{t(m.reviewEmpty)}</p>
         )}
         {selection && (
           <ReviewCommentEditor
@@ -398,7 +398,7 @@ function ReviewPane({
         <Dialog
           returnFocus={rejectButton}
           open={canReject && rejecting}
-          title={t("review.reject")}
+          title={t(m.reviewReject)}
           onOpenChange={(open) => {
             if (!action.pending) setRejecting(open);
           }}

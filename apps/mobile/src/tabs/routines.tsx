@@ -1,3 +1,4 @@
+import * as m from "@kipivo/i18n/messages";
 import { useLocale } from "@kipivo/i18n";
 import { useRunners, useWorkspaceRoutines } from "@kipivo/client/react";
 import type { RpcOutput } from "@kipivo/protocol";
@@ -10,15 +11,7 @@ import { DevicePicker, useDeviceFilter } from "../device-picker";
 import { assignedDevice, matchesDevice } from "../devices";
 import { useSession } from "../session";
 import { useTheme } from "../theme";
-import {
-  EmptyState,
-  GroupedCard,
-  GroupedRow,
-  LoadError,
-  Pending,
-  SegmentedControl,
-  useCopy,
-} from "../ui";
+import { EmptyState, GroupedCard, GroupedRow, LoadError, Pending, SegmentedControl } from "../ui";
 import { TabPage } from "./page";
 
 type Routine = RpcOutput["routines"]["listWorkspace"]["routines"][number];
@@ -27,8 +20,7 @@ export function RoutinesScreen() {
   const [segment, setSegment] = useState(0);
   const { client, workspaceId } = useSession();
   const router = useRouter();
-  const t = useCopy();
-  const locale = useLocale();
+  const { locale, t } = useLocale();
   const theme = useTheme();
   const filter = useDeviceFilter();
   const feed = useWorkspaceRoutines(client, workspaceId);
@@ -57,10 +49,10 @@ export function RoutinesScreen() {
   const filterError = filter !== "all" && (bots.isError || runners.isError);
 
   return (
-    <TabPage title={t("mobile.routines")} leading={<DevicePicker />} scroll>
+    <TabPage title={t(m.mobileRoutines)} leading={<DevicePicker />} scroll>
       <SegmentedControl
-        values={[t("mobile.tasks"), t("mobile.routineResults")]}
-        label={t("mobile.routines")}
+        values={[t(m.mobileTasks), t(m.mobileRoutineResults)]}
+        label={t(m.mobileRoutines)}
         selectedIndex={segment}
         onSelect={setSegment}
       />
@@ -83,7 +75,7 @@ export function RoutinesScreen() {
                     accessory={
                       <Switch
                         accessibilityLabel={routine.name}
-                        accessibilityHint={t(routine.enabled ? "routine.pause" : "routine.enable")}
+                        accessibilityHint={t(routine.enabled ? m.routinePause : m.routineEnable)}
                         hitSlop={8}
                         trackColor={{ true: theme.accent, false: theme.line }}
                         value={routine.enabled}
@@ -104,7 +96,7 @@ export function RoutinesScreen() {
             </GroupedCard>
           ))
         ) : (
-          <EmptyState title={t("routine.empty")} />
+          <EmptyState title={t(m.routineEmpty)} />
         )
       ) : reports.length > 0 ? (
         <GroupedCard>
@@ -130,7 +122,7 @@ export function RoutinesScreen() {
           ))}
         </GroupedCard>
       ) : (
-        <EmptyState title={t("mobile.emptyRoutineResults")} />
+        <EmptyState title={t(m.mobileEmptyRoutineResults)} />
       )}
     </TabPage>
   );

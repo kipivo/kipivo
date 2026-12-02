@@ -1,9 +1,11 @@
+import { useLocale } from "@kipivo/i18n";
+import * as m from "@kipivo/i18n/messages";
 import type { RpcOutput } from "@kipivo/protocol";
 import { Button, Input, Select } from "@kipivo/ui";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useId, useState } from "react";
 import { useHost } from "../../host";
-import { useAction, useMessages } from "../../shared";
+import { useAction } from "../../shared";
 import { useConsole } from "../../console";
 import {
   RemoveSetting,
@@ -17,16 +19,16 @@ import {
 type Link = RpcOutput["channels"]["createLink"];
 
 const providerNames = {
-  telegram: "channels.telegram",
-  slack: "channels.slack",
-  discord: "channels.discord",
-  feishu: "channels.feishu",
+  telegram: m.channelsTelegram,
+  slack: m.channelsSlack,
+  discord: m.channelsDiscord,
+  feishu: m.channelsFeishu,
 } as const;
 type Provider = keyof typeof providerNames;
 
 export function BotChannelSettings({ bot }: { bot: Bot }) {
   const { client } = useConsole();
-  const { t } = useMessages();
+  const { t } = useLocale();
   const cache = useQueryClient();
   const { copyText } = useHost();
   const action = useAction();
@@ -90,8 +92,8 @@ export function BotChannelSettings({ bot }: { bot: Bot }) {
 
   return (
     <SettingsSection
-      title="botSettings.channels"
-      description="botSettings.channelsHint"
+      title={t(m.botSettingsChannels)}
+      description={t(m.botSettingsChannelsHint)}
       actions={
         <Button
           size="sm"
@@ -99,7 +101,7 @@ export function BotChannelSettings({ bot }: { bot: Bot }) {
           disabled={!provider || action.pending || bindings.isPending}
           onClick={startLink}
         >
-          {t(action.pending ? "telegram.generatingCode" : "telegram.generateCode")}
+          {t(action.pending ? m.telegramGeneratingCode : m.telegramGenerateCode)}
         </Button>
       }
     >
@@ -112,15 +114,18 @@ export function BotChannelSettings({ bot }: { bot: Bot }) {
         />
       )}
       {providers.data?.length === 0 && (
-        <p className="text-sm text-muted-foreground">{t("channels.disabled")}</p>
+        <p className="text-sm text-muted-foreground">{t(m.channelsDisabled)}</p>
       )}
       {!!providers.data?.length && (
         <div className="max-w-xs">
           <Select
-            label={t("channels.provider")}
+            label={t(m.channelsProvider)}
             value={provider}
             disabled={action.pending}
-            items={providers.data.map((value) => ({ value, label: t(providerNames[value]) }))}
+            items={providers.data.map((value) => ({
+              value,
+              label: t(providerNames[value]),
+            }))}
             onValueChange={(value) => {
               setSelected(value);
               setPending(undefined);
@@ -132,7 +137,7 @@ export function BotChannelSettings({ bot }: { bot: Bot }) {
       {active && (
         <div className="grid min-w-0 gap-3 rounded-control border border-border bg-muted/35 p-3.5 sm:p-4">
           <p id={commandHint} className="text-sm">
-            {t(active.provider === "telegram" ? "telegram.linkHint" : "channels.linkHint")}
+            {t(active.provider === "telegram" ? m.telegramLinkHint : m.channelsLinkHint)}
           </p>
           <div className="flex flex-wrap gap-2">
             <Input
@@ -152,17 +157,17 @@ export function BotChannelSettings({ bot }: { bot: Bot }) {
                   })
                 }
               >
-                {t("telegram.copyCommand")}
+                {t(m.telegramCopyCommand)}
               </Button>
             )}
           </div>
           <SettingsError error={copy.error} />
           <p role="status" className="text-sm text-muted-foreground">
-            {copied ? t("telegram.commandCopied") : t("channels.waiting")}
+            {copied ? t(m.telegramCommandCopied) : t(m.channelsWaiting)}
           </p>
           <div className="flex flex-wrap items-center justify-between gap-2">
             <p className="text-sm text-muted-foreground">
-              {t("telegram.expires")} <SettingsTime value={active.link.expiresAt} />
+              {t(m.telegramExpires)} <SettingsTime value={active.link.expiresAt} />
             </p>
             {!bindings.error && (
               <Button
@@ -170,7 +175,7 @@ export function BotChannelSettings({ bot }: { bot: Bot }) {
                 disabled={bindings.isFetching}
                 onClick={() => void bindings.refetch()}
               >
-                {t("botSettings.refresh")}
+                {t(m.botSettingsRefresh)}
               </Button>
             )}
           </div>
@@ -178,12 +183,12 @@ export function BotChannelSettings({ bot }: { bot: Bot }) {
       )}
       {!active && linked && (
         <p role="status" className="text-sm text-success">
-          {t("channels.linked")}
+          {t(m.channelsLinked)}
         </p>
       )}
       {!active && !linked && expired && (
         <p role="status" className="text-sm text-muted-foreground">
-          {t("telegram.expired")}
+          {t(m.telegramExpired)}
         </p>
       )}
       <SettingsListStatus
@@ -192,7 +197,7 @@ export function BotChannelSettings({ bot }: { bot: Bot }) {
         retry={() => void bindings.refetch()}
       />
       {bindings.data?.length === 0 && (
-        <p className="text-sm text-muted-foreground">{t("channels.empty")}</p>
+        <p className="text-sm text-muted-foreground">{t(m.channelsEmpty)}</p>
       )}
       {!!bindings.data?.length && (
         <ul role="list" className="divide-y divide-border border-y border-border">
@@ -209,8 +214,8 @@ export function BotChannelSettings({ bot }: { bot: Bot }) {
                 </p>
               </div>
               <RemoveSetting
-                label="telegram.unlink"
-                description="telegram.unlinkHint"
+                label={t(m.telegramUnlink)}
+                description={t(m.telegramUnlinkHint)}
                 item={binding.label || binding.chatId}
                 remove={async () => {
                   await client.rpc.channels.unbind({ bindingId: binding.id });

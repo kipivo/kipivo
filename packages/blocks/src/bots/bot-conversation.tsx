@@ -1,18 +1,24 @@
+import { useLocale } from "@kipivo/i18n";
+import * as m from "@kipivo/i18n/messages";
 import { keys } from "@kipivo/client/react";
 import { actionErrorMessage } from "@kipivo/i18n/errors";
 import type { RpcOutput } from "@kipivo/protocol";
-import { Button, Notice, useToast } from "@kipivo/ui";
-import { Icon, SidebarLeft01Icon } from "@kipivo/ui/icons";
+import { Button, Notice, Sheet, useToast } from "@kipivo/ui";
+import { Icon, Pulse01Icon, StopIcon } from "@kipivo/ui/icons";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useConsole } from "../console";
 import { FocusedMemory, focusId } from "../console/search-focus";
-import { useMessages } from "../shared";
+import { useConsolePrefs } from "../store/console-prefs";
+import { BotActionsMenu } from "./bot-actions";
 import { BotComposer } from "./bot-composer";
 import { BotMessageList } from "./bot-message-list";
-import { RunInspector, inspectorLayout, type RunSelection } from "./bot-run";
+import { RunInspector, type RunSelection } from "./bot-run";
 import { BotSettings } from "./bot-settings";
-import { useBotListControl } from "./bots";
+import { BotContextInspector } from "./bot-context-inspector";
+import { BotConversationHeader, headerIconButton } from "./bot-conversation-header";
+import { getLiveWork } from "./workbench-data";
+import { useWorkbenchMedia } from "./workbench-media";
 
 type Bot = RpcOutput["bots"]["get"];
 type Message = RpcOutput["messages"]["list"][number];
@@ -29,7 +35,7 @@ export function BotConversation({ bot, focus }: { bot: Bot; focus?: string }) {
   const targetMessage = focusId(focus, "message");
   const targetMemory = focusId(focus, "memory");
   const { client } = useConsole();
-  const { locale, t } = useMessages();
+  const { locale, t } = useLocale();
   const toast = useToast();
   const cache = useQueryClient();
   const latestOptions = client.queries.botMessages(bot.workspaceId, bot.id);
@@ -48,10 +54,27 @@ export function BotConversation({ bot, focus }: { bot: Bot; focus?: string }) {
     setPrevLatest(latest.data);
     setHistory((current) => mergeMessages(current, latest.data));
   }
-  const listControl = useBotListControl();
+  const projects = useQuery(client.queries.projects(bot.workspaceId));
+  const project = projects.data?.find(({ id }) => id === bot.defaultProjectId)?.name;
+  const wide = useWorkbenchMedia("context");
+  const wideContextOpen = useConsolePrefs((state) => state.contextInspectorOpen);
+  const setWideContextOpen = useConsolePrefs((state) => state.setContextInspectorOpen);
+  const [narrowContextOpen, setNarrowContextOpen] = useState(false);
+  const contextTrigger = useRef<HTMLButtonElement>(null);
+  const contextId = useId();
   const [noEarlier, setNoEarlier] = useState(false);
   const [run, setRun] = useState<RunSelection>();
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const [now, setNow] = useState(Date.now);
+  useEffect(() => {
+    if (!bot.snoozedUntil) return;
+    const timer = setInterval(() => setNow(Date.now()), 30_000);
+    return () => clearInterval(timer);
+  }, [bot.snoozedUntil]);
+  const snoozed = !!bot.snoozedUntil && Date.parse(bot.snoozedUntil) > now;
+  const showWideContext = !settingsOpen && wideContextOpen;
+  const contextOpen = !settingsOpen && (wide ? wideContextOpen : narrowContextOpen);
+  const setContextOpen = wide ? setWideContextOpen : setNarrowContextOpen;
   const [atEnd, setAtEnd] = useState(true);
   const pinned = useRef(true);
   const scroller = useRef<HTMLDivElement>(null);
@@ -68,7 +91,9 @@ export function BotConversation({ bot, focus }: { bot: Bot; focus?: string }) {
   const first = messages.at(0);
   const lastId = messages.at(-1)?.id;
   const approvalsById = new Map(approvals.data?.map((approval) => [approval.id, approval]));
-  const activeRuns = new Map(activity.data?.runs.map((item) => [item.id, item]));
+  const botRuns = activity.data?.runs.filter(({ botId }) => botId === bot.id) ?? [];
+  const activeRuns = new Map(botRuns.map((item) => [item.id, item]));
+  const live = getLiveWork(messages, botRuns);
 
   const scrollToLatest = useCallback(() => {
     const area = scroller.current;
@@ -87,7 +112,7 @@ export function BotConversation({ bot, focus }: { bot: Bot; focus?: string }) {
     } else if (pinned.current) {
       scrollToLatest();
     }
-  }, [first?.id, lastId, run, scrollToLatest, settingsOpen]);
+  }, [first?.id, lastId, scrollToLatest, settingsOpen]);
 
   useEffect(() => {
     const area = scroller.current;
@@ -128,12 +153,16 @@ export function BotConversation({ bot, focus }: { bot: Bot; focus?: string }) {
   });
 
   const stop = useMutation({
-    mutationFn: (messageId: string) => client.rpc.messages.stop({ botId: bot.id, messageId }),
+    mutationFn: async (target: NonNullable<typeof live.stop>) => {
+      if (target.kind === "turn")
+        await client.rpc.messages.stop({ botId: bot.id, messageId: target.id });
+      else await client.rpc.runs.cancel({ runId: target.id });
+    },
     onSuccess: () => void cache.invalidateQueries({ queryKey: keys.workspace(bot.workspaceId) }),
-    onError: (error) =>
+    onError: (error, target) =>
       toast({
         kind: "error",
-        title: t("bot.stopTurn"),
+        title: t(target.kind === "turn" ? m.botStopTurn : m.timelineCancel),
         description: actionErrorMessage(error, locale),
       }),
   });
@@ -142,152 +171,227 @@ export function BotConversation({ bot, focus }: { bot: Bot; focus?: string }) {
     setRun({
       id,
       botId: bot.id,
-      title: title ?? activeRuns.get(id)?.title ?? t("bot.runDetails"),
+      title: title ?? activeRuns.get(id)?.title ?? t(m.botRunDetails),
       trigger,
     });
   }
 
+  const runOpenedFromSheet = !wide && !!run?.trigger.closest('[data-slot="sheet"]');
+  const runDetails = run && (
+    <RunInspector
+      key={run.id}
+      workspaceId={bot.workspaceId}
+      selection={run}
+      workbench
+      fallbackFocus={contextTrigger}
+      onClose={() => setRun(undefined)}
+    />
+  );
   return (
-    <div className={run && !settingsOpen ? inspectorLayout : "min-w-0"}>
-      <section
-        className="flex h-[min(49rem,calc(100dvh-12rem))] min-h-96 min-w-0 flex-col overflow-hidden rounded-panel border border-border bg-card shadow-card"
-        aria-labelledby={titleId}
+    <div className="flex min-h-0 min-w-0 flex-col">
+      <BotConversationHeader
+        name={bot.name}
+        project={project}
+        titleId={titleId}
+        settingsId={settingsId}
+        settingsOpen={settingsOpen}
+        onSettings={() => setSettingsOpen((open) => !open)}
+        contextId={contextId}
+        contextOpen={contextOpen}
+        contextTrigger={contextTrigger}
+        hasContextSheet={!wide}
+        onContext={() => {
+          if (settingsOpen) {
+            setSettingsOpen(false);
+            setContextOpen(true);
+          } else {
+            setContextOpen(!contextOpen);
+          }
+        }}
+        actions={
+          <BotActionsMenu
+            bot={bot}
+            workspaceId={bot.workspaceId}
+            currentBotId={bot.id}
+            snoozed={snoozed}
+            iconSize={18}
+            triggerClassName={headerIconButton}
+          />
+        }
+      />
+      <div
+        className={`grid min-h-0 min-w-0 flex-1 grid-rows-[minmax(0,1fr)] grid-cols-[minmax(0,1fr)] ${showWideContext ? "xl:grid-cols-[minmax(0,1fr)_19rem]" : ""}`}
       >
-        <header className="flex shrink-0 flex-wrap items-start justify-between gap-2 border-b border-border px-4 py-3 sm:px-5">
-          <div className="flex min-w-0 flex-1 basis-32 items-start gap-2.5">
-            {listControl && (
-              <Button
-                variant="secondary"
-                size="sm"
-                type="button"
-                className="mt-0.5 shrink-0 2xl:hidden"
-                aria-expanded={listControl.open}
-                aria-controls={listControl.sidebarId}
-                onClick={listControl.toggle}
-              >
-                <Icon icon={SidebarLeft01Icon} size={15} aria-hidden />
-                {t("bot.listToggle")}
-              </Button>
-            )}
-            <div className="min-w-0 flex-1">
-              <h1 id={titleId} className="text-xl font-semibold tracking-tight wrap-anywhere">
-                {bot.name}
-              </h1>
-              <p className="mt-0.5 text-sm wrap-anywhere text-muted-foreground">{bot.rolePrompt}</p>
+        <section
+          className="flex min-h-0 min-w-0 flex-col overflow-hidden"
+          aria-labelledby={titleId}
+        >
+          {targetMemory && (
+            <div className="max-h-48 shrink-0 overflow-auto p-3">
+              <FocusedMemory workspaceId={bot.workspaceId} botId={bot.id} memoryId={targetMemory} />
+            </div>
+          )}
+          <div id={settingsId} className={settingsOpen ? "contents" : "hidden"}>
+            {settingsOpen && <BotSettings bot={bot} />}
+          </div>
+          <div
+            ref={scroller}
+            className={
+              settingsOpen
+                ? "hidden"
+                : "relative min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 pt-4 pb-5 [overflow-anchor:none] sm:px-6"
+            }
+            onScroll={(event) => {
+              const element = event.currentTarget;
+              // Content can grow before the browser delivers the scroll event from following it.
+              if (element.scrollTop === followedScrollTop.current) return;
+              followedScrollTop.current = null;
+              const nearEnd = element.scrollHeight - element.scrollTop - element.clientHeight <= 32;
+              pinned.current = nearEnd;
+              setAtEnd(nearEnd);
+            }}
+          >
+            <div ref={threadContent} className="mx-auto min-w-0 max-w-2xl">
+              {latest.isError && (
+                <Notice retry={() => void latest.refetch()} retryLabel={t(m.commonTryAgain)}>
+                  {t(m.botLoadMessagesFailed)}
+                </Notice>
+              )}
+              {approvals.isError && (
+                <Notice retry={() => void approvals.refetch()} retryLabel={t(m.commonTryAgain)}>
+                  {t(m.approvalLoadFailed)}
+                </Notice>
+              )}
+              {latest.isPending && (
+                <p role="status" className="text-sm text-muted-foreground">
+                  {t(m.botLoadingConversation)}
+                </p>
+              )}
+              {latest.isSuccess && !messages.length && (
+                <div className="grid justify-items-center gap-1.5 px-4 py-12 text-center">
+                  <h2 className="text-base font-semibold">{t(m.botEmptyMessages)}</h2>
+                  {bot.rolePrompt && (
+                    <p className="max-w-[48ch] text-sm wrap-anywhere text-muted-foreground">
+                      {bot.rolePrompt}
+                    </p>
+                  )}
+                </div>
+              )}
+              {first && !noEarlier && (
+                <div className="mb-4 grid justify-items-center gap-2">
+                  <Button
+                    size="sm"
+                    variant="ghost"
+                    disabled={older.isPending}
+                    onClick={() => older.mutate(first.id)}
+                  >
+                    {older.isPending ? t(m.botLoadingOlder) : t(m.botLoadOlder)}
+                  </Button>
+                  {older.isError && (
+                    <p role="alert" className="text-sm text-destructive">
+                      {t(m.botLoadOlderFailed)}
+                    </p>
+                  )}
+                </div>
+              )}
+              <BotMessageList
+                bot={bot}
+                messages={messages}
+                approvalsById={approvalsById}
+                activeRuns={activeRuns}
+                targetMessage={targetMessage}
+                loadingOlder={older.isPending}
+                onSelectRun={setRun}
+                onOpenRun={openRun}
+              />
             </div>
           </div>
-          <Button
-            size="sm"
-            variant="ghost"
-            aria-expanded={settingsOpen}
-            aria-controls={settingsId}
-            className="aria-expanded:bg-accent aria-expanded:text-primary"
-            onClick={() => setSettingsOpen((open) => !open)}
-          >
-            {t("botSettings.title")}
-          </Button>
-        </header>
-        {targetMemory && (
-          <div className="max-h-48 overflow-auto p-3">
-            <FocusedMemory workspaceId={bot.workspaceId} botId={bot.id} memoryId={targetMemory} />
-          </div>
-        )}
-        <div id={settingsId} className={settingsOpen ? "contents" : "hidden"}>
-          {settingsOpen && <BotSettings bot={bot} />}
-        </div>
-        <div
-          ref={scroller}
-          className={
-            settingsOpen
-              ? "hidden"
-              : "min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 py-4 [overflow-anchor:none] sm:px-5"
-          }
-          onScroll={(event) => {
-            const element = event.currentTarget;
-            // Content can grow before the browser delivers the scroll event from following it.
-            if (element.scrollTop === followedScrollTop.current) return;
-            followedScrollTop.current = null;
-            const nearEnd = element.scrollHeight - element.scrollTop - element.clientHeight <= 32;
-            pinned.current = nearEnd;
-            setAtEnd(nearEnd);
-          }}
-        >
-          <div ref={threadContent} className="mx-auto max-w-2xl">
-            {latest.isError && (
-              <Notice retry={() => void latest.refetch()} retryLabel={t("common.tryAgain")}>
-                {t("bot.loadMessagesFailed")}
-              </Notice>
-            )}
-            {approvals.isError && (
-              <Notice retry={() => void approvals.refetch()} retryLabel={t("common.tryAgain")}>
-                {t("approval.loadFailed")}
-              </Notice>
-            )}
-            {latest.isPending && (
-              <p role="status" className="text-sm text-muted-foreground">
-                {t("bot.loadingConversation")}
-              </p>
-            )}
-            {latest.isSuccess && !messages.length && (
-              <p className="py-8 text-center text-sm text-muted-foreground">
-                {t("bot.emptyMessages")}
-              </p>
-            )}
-            {first && !noEarlier && (
-              <div className="mb-4 grid justify-items-center gap-2">
-                <Button
-                  size="sm"
-                  variant="ghost"
-                  disabled={older.isPending}
-                  onClick={() => older.mutate(first.id)}
-                >
-                  {older.isPending ? t("bot.loadingOlder") : t("bot.loadOlder")}
-                </Button>
-                {older.isError && (
-                  <p role="alert" className="text-sm text-destructive">
-                    {t("bot.loadOlderFailed")}
-                  </p>
+          {!settingsOpen && live.count > 0 && (
+            <div className="shrink-0 px-4 sm:px-6">
+              <div className="mx-auto flex min-h-9 max-w-2xl items-center justify-between gap-2 border-t border-border text-xs text-muted-foreground">
+                <span role="status" className="flex min-w-0 items-center gap-2">
+                  <Icon icon={Pulse01Icon} size={15} aria-hidden className="shrink-0 text-info" />
+                  {t(m.botLiveWork, { count: live.count })}
+                </span>
+                {live.stop && (
+                  <Button
+                    size="sm"
+                    variant="ghost"
+                    className="gap-1 px-2 text-xs"
+                    aria-label={t(live.stop.kind === "turn" ? m.botStopTurn : m.timelineCancel)}
+                    title={live.stop.kind === "run" ? live.stop.title : t(m.botStopTurn)}
+                    disabled={stop.isPending}
+                    onClick={() => live.stop && stop.mutate(live.stop)}
+                  >
+                    <Icon icon={StopIcon} size={13} aria-hidden />
+                    {t(m.botStop)}
+                  </Button>
                 )}
               </div>
-            )}
-            <BotMessageList
+            </div>
+          )}
+          <BotComposer
+            bot={bot}
+            hidden={settingsOpen}
+            atEnd={atEnd}
+            onJumpToLatest={() => {
+              pinned.current = true;
+              setAtEnd(true);
+              scrollToLatest();
+            }}
+            onSent={(message) => {
+              pinned.current = true;
+              setAtEnd(true);
+              setHistory((current) => mergeMessages(current, [message]));
+            }}
+          />
+        </section>
+        {showWideContext && (
+          <aside
+            id={wide ? contextId : undefined}
+            aria-label={t(m.botContext)}
+            className="my-3 me-3 hidden min-h-0 min-w-0 flex-col self-start overflow-hidden rounded-panel border border-border bg-card shadow-card max-h-[calc(100%-1.5rem)] xl:flex"
+          >
+            <BotContextInspector
               bot={bot}
-              messages={messages}
-              approvalsById={approvalsById}
-              activeRuns={activeRuns}
-              targetMessage={targetMessage}
-              loadingOlder={older.isPending}
-              stopping={stop.isPending}
-              onSelectRun={setRun}
+              project={project}
+              active={botRuns}
+              onClose={() => {
+                setWideContextOpen(false);
+                contextTrigger.current?.focus();
+              }}
               onOpenRun={openRun}
-              onStopTurn={(messageId) => stop.mutate(messageId)}
             />
-          </div>
-        </div>
-        <BotComposer
-          bot={bot}
-          hidden={settingsOpen}
-          atEnd={atEnd}
-          onJumpToLatest={() => {
-            pinned.current = true;
-            setAtEnd(true);
-            scrollToLatest();
+          </aside>
+        )}
+      </div>
+      {!wide && (
+        <Sheet
+          id={contextId}
+          title={t(m.botContext)}
+          open={!settingsOpen && narrowContextOpen}
+          onOpenChange={(open, details) => {
+            // Escape belongs to the native evidence dialog while it is over this sheet.
+            if (!open && runOpenedFromSheet) details.cancel();
+            else setNarrowContextOpen(open);
           }}
-          onSent={(message) => {
-            pinned.current = true;
-            setAtEnd(true);
-            setHistory((current) => mergeMessages(current, [message]));
-          }}
-        />
-      </section>
-      {run && !settingsOpen && (
-        <RunInspector
-          key={run.id}
-          workspaceId={bot.workspaceId}
-          selection={run}
-          onClose={() => setRun(undefined)}
-        />
+          side="right"
+          className="flex flex-col overflow-hidden border-s border-border bg-card"
+          finalFocus={contextTrigger}
+        >
+          {!settingsOpen && narrowContextOpen && (
+            <BotContextInspector
+              bot={bot}
+              project={project}
+              active={botRuns}
+              onClose={() => setNarrowContextOpen(false)}
+              onOpenRun={openRun}
+            />
+          )}
+          {runOpenedFromSheet && runDetails}
+        </Sheet>
       )}
+      {!runOpenedFromSheet && runDetails}
     </div>
   );
 }

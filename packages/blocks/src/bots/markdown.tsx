@@ -1,10 +1,11 @@
+import { useLocale } from "@kipivo/i18n";
+import * as m from "@kipivo/i18n/messages";
 import { ScrollArea } from "@kipivo/ui";
 import { PlanSteps } from "@kipivo/ui/components/agent";
 import { isValidElement, memo, type ReactNode } from "react";
 import Markdown, { type Components } from "react-markdown";
 import remarkGfm from "remark-gfm";
 import { CopyTextButton } from "../copy-text-button";
-import { useMessages } from "../shared";
 
 function safeHref(value: string) {
   if (!/^(?:https?:\/\/|mailto:)/i.test(value)) return undefined;
@@ -16,7 +17,7 @@ function safeHref(value: string) {
 }
 
 function CodeBlock({ children }: { children?: ReactNode }) {
-  const { t } = useMessages();
+  const { t } = useLocale();
   const code = isValidElement<{ className?: string; children?: ReactNode }>(children)
     ? children.props
     : null;
@@ -25,10 +26,10 @@ function CodeBlock({ children }: { children?: ReactNode }) {
   return (
     <div className="min-w-0 rounded-control border border-border bg-card">
       <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border px-2 py-1 text-xs text-muted-foreground">
-        <span className="font-mono wrap-anywhere">{language ?? t("markdown.code")}</span>
-        <CopyTextButton text={value} label={t("copy.code")} />
+        <span className="font-mono wrap-anywhere">{language ?? t(m.markdownCode)}</span>
+        <CopyTextButton text={value} label={t(m.copyCode)} />
       </div>
-      <ScrollArea label={language ?? t("markdown.code")}>
+      <ScrollArea label={language ?? t(m.markdownCode)}>
         <pre className="min-w-max px-3 py-2 font-mono text-xs leading-relaxed">{children}</pre>
       </ScrollArea>
     </div>
@@ -36,9 +37,9 @@ function CodeBlock({ children }: { children?: ReactNode }) {
 }
 
 function MarkdownTable({ children }: { children?: ReactNode }) {
-  const { t } = useMessages();
+  const { t } = useLocale();
   return (
-    <ScrollArea label={t("markdown.table")} className="rounded-control border border-border">
+    <ScrollArea label={t(m.markdownTable)} className="rounded-control border border-border">
       <table className="w-max min-w-full border-collapse text-left">{children}</table>
     </ScrollArea>
   );

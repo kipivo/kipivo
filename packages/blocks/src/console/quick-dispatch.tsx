@@ -1,3 +1,5 @@
+import { useLocale } from "@kipivo/i18n";
+import * as m from "@kipivo/i18n/messages";
 import { prompt, type PromptLink } from "@kipivo/protocol";
 import { Button, Select, Textarea } from "@kipivo/ui";
 import { useQuery } from "@tanstack/react-query";
@@ -5,38 +7,38 @@ import { useId, useState } from "react";
 import { FilePicker, useFileSelection } from "../attachments";
 import { useHost } from "../host";
 import { Notice } from "../notice";
-import { useAction, useMessages } from "../shared";
+import { useAction } from "../shared";
 import { useConsole } from "./context";
 import { Dispatch } from "./dispatch";
 import { PromptDispatch } from "./prompt-dispatch";
 
 export function QuickDispatch({ link, done }: { link?: PromptLink; done: () => void }) {
   const { client } = useConsole();
-  const { t } = useMessages();
+  const { t } = useLocale();
   const id = useId();
   const list = useQuery(client.queries.workspaces());
   const [selected, setSelected] = useState<string>();
   const [target, setTarget] = useState<"project" | "bot">("project");
   const workspace = list.data?.find((item) => item.id === selected) ?? list.data?.[0];
   if (link) return <PromptDispatch link={link} done={done} />;
-  if (list.isPending) return <Notice>{t("promptLink.loading")}</Notice>;
-  if (!workspace) return <Notice>{t("promptLink.invalid")}</Notice>;
+  if (list.isPending) return <Notice>{t(m.promptLinkLoading)}</Notice>;
+  if (!workspace) return <Notice>{t(m.promptLinkInvalid)}</Notice>;
   return (
     <section className="grid min-w-0 gap-4 bg-background p-4 sm:p-5">
       <Select
         id={id + "-workspace"}
-        label={t("spotlight.workspace")}
+        label={t(m.spotlightWorkspace)}
         items={list.data!.map(({ id, name }) => ({ value: id, label: name }))}
         value={workspace.id}
         onValueChange={setSelected}
       />
       <Select
         id={id + "-target"}
-        label={t("spotlight.target")}
+        label={t(m.spotlightTarget)}
         value={target}
         items={[
-          { value: "project", label: t("command.project") },
-          { value: "bot", label: t("spotlight.bot") },
+          { value: "project", label: t(m.commandProject) },
+          { value: "bot", label: t(m.spotlightBot) },
         ]}
         onValueChange={setTarget}
       />
@@ -51,7 +53,7 @@ export function QuickDispatch({ link, done }: { link?: PromptLink; done: () => v
 
 function BotDraft({ workspaceId, done }: { workspaceId: string; done: () => void }) {
   const { client } = useConsole();
-  const { t } = useMessages();
+  const { t } = useLocale();
   const id = useId();
   const host = useHost();
   const [botId, setBotId] = useState<string | null>(null);
@@ -83,13 +85,13 @@ function BotDraft({ workspaceId, done }: { workspaceId: string; done: () => void
     >
       <Select
         id={id + "-bot"}
-        label={t("spotlight.bot")}
+        label={t(m.spotlightBot)}
         value={target?.id ?? null}
         onValueChange={setBotId}
         items={bots.map((bot) => ({ value: bot.id, label: bot.name }))}
       />
       <label className="grid gap-1 text-sm">
-        {t("command.prompt")}
+        {t(m.commandPrompt)}
         <Textarea
           value={text}
           maxLength={32_000}
@@ -109,7 +111,7 @@ function BotDraft({ workspaceId, done }: { workspaceId: string; done: () => void
               })
             }
           >
-            {t("spotlight.clipboard")}
+            {t(m.spotlightClipboard)}
           </Button>
         )}
         {host.captureDispatchScreenshot && (
@@ -122,18 +124,18 @@ function BotDraft({ workspaceId, done }: { workspaceId: string; done: () => void
               })
             }
           >
-            {t("spotlight.screenshot")}
+            {t(m.spotlightScreenshot)}
           </Button>
         )}
       </div>
       <FilePicker selection={attachments} disabled={action.pending} />
-      {action.error !== null && <p role="alert">{t("spotlight.failed")}</p>}
+      {action.error !== null && <p role="alert">{t(m.spotlightFailed)}</p>}
       <Button
         type="submit"
         variant="primary"
         disabled={!target || !prompt.safeParse(text).success || action.pending || attachments.busy}
       >
-        {t("command.dispatch")}
+        {t(m.commandDispatch)}
       </Button>
     </form>
   );

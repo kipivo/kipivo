@@ -8,12 +8,11 @@
     "./messages": "./generated/messages.js",
     "./runtime": "./src/runtime.ts",
     "./errors": "./src/errors.ts",
-    "./copy": "./src/copy.ts",
     "./server": "./src/server.ts",
     "./vite": "./src/vite.ts"
   },
   "scripts": {
-    "typecheck": "tsc --noEmit",
+    "typecheck": "tsc --noEmit && tsc -p tsconfig.test.json --noEmit",
     "test": "bun test",
     "compile": "paraglide-js compile --project ./project.inlang --outdir ./generated --silent"
   },

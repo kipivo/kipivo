@@ -1,17 +1,18 @@
+import { useLocale } from "@kipivo/i18n";
+import * as m from "@kipivo/i18n/messages";
 import { keys } from "@kipivo/client/react";
 import { Button, Dialog } from "@kipivo/ui";
 import { useInfiniteQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { useRef, useState } from "react";
-import { useMessages } from "../shared";
 import { useConsole } from "./context";
 import { SidebarIcon } from "./sidebar-icon";
 
 const titles = {
-  approval_pending: "inbox.approval",
-  run_completed: "inbox.runCompleted",
-  run_failed: "inbox.runFailed",
-  routine_report: "inbox.routine",
-  budget_alert: "inbox.budget",
+  approval_pending: m.inboxApproval,
+  run_completed: m.inboxRunCompleted,
+  run_failed: m.inboxRunFailed,
+  routine_report: m.inboxRoutine,
+  budget_alert: m.inboxBudget,
 } as const;
 
 export function useWorkspaceNotifications(workspaceId: string) {
@@ -34,7 +35,7 @@ export function Inbox({
   compact?: boolean;
   surface?: "ghost" | "panel";
 }) {
-  const { t, locale } = useMessages();
+  const { locale, t } = useLocale();
   const {
     client,
     navigation: { navigate },
@@ -70,13 +71,13 @@ export function Inbox({
             ? `relative size-8 shrink-0 px-0 text-muted-foreground hover:text-foreground ${surface === "panel" ? "shadow-xs" : ""}`
             : "relative justify-start px-2 text-muted-foreground hover:text-foreground"
         }
-        aria-label={t("inbox.title")}
+        aria-label={t(m.inboxTitle)}
         aria-haspopup="dialog"
-        title={t("inbox.title")}
+        title={t(m.inboxTitle)}
         onClick={() => setOpen(true)}
       >
         <SidebarIcon name="bell" />
-        {!compact && <span>{t("inbox.title")}</span>}
+        {!compact && <span>{t(m.inboxTitle)}</span>}
         {unread > 0 && (
           <span
             className={
@@ -90,7 +91,7 @@ export function Inbox({
         )}
       </Button>
       {open && (
-        <Dialog open={open} onOpenChange={setOpen} returnFocus={trigger} title={t("inbox.title")}>
+        <Dialog open={open} onOpenChange={setOpen} returnFocus={trigger} title={t(m.inboxTitle)}>
           <div className="grid gap-3">
             <Button
               size="sm"
@@ -98,11 +99,11 @@ export function Inbox({
               disabled={!unread || all.isPending}
               onClick={() => all.mutate()}
             >
-              {t("inbox.markAll")}
+              {t(m.inboxMarkAll)}
             </Button>
             {(inbox.isError || all.isError || visit.isError) && (
               <p role="alert" className="text-sm text-destructive">
-                {t("settings.failed")}
+                {t(m.settingsFailed)}
               </p>
             )}
             <ul className="max-h-[55dvh] divide-y divide-border overflow-auto overscroll-contain">
@@ -131,7 +132,7 @@ export function Inbox({
             </ul>
             {!inbox.data?.pages.some(({ items }) => items.length) && (
               <p className="text-sm text-muted-foreground">
-                {t(inbox.isPending ? "palette.loading" : "inbox.empty")}
+                {t(inbox.isPending ? m.paletteLoading : m.inboxEmpty)}
               </p>
             )}
             {inbox.hasNextPage && (
@@ -140,7 +141,7 @@ export function Inbox({
                 disabled={inbox.isFetchingNextPage}
                 onClick={() => void inbox.fetchNextPage()}
               >
-                {t("files.more")}
+                {t(m.fileLibraryMore)}
               </Button>
             )}
           </div>

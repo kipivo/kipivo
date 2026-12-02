@@ -1,9 +1,11 @@
+import { useLocale } from "@kipivo/i18n";
+import * as m from "@kipivo/i18n/messages";
 import { fromMarkdown } from "mdast-util-from-markdown";
 import { memo, useMemo } from "react";
 import { Linking, ScrollView, StyleSheet, Text, View } from "react-native";
 import { CopyTextAction } from "./copy-text-action";
 import { useTheme } from "./theme";
-import { Body, Heading, useCopy } from "./ui";
+import { Body, Heading } from "./ui";
 
 type Block = ReturnType<typeof fromMarkdown>["children"][number];
 type Inline = Extract<Block, { type: "paragraph" }>["children"][number];
@@ -70,15 +72,15 @@ function InlineContent({ nodes }: { nodes: readonly Inline[] }) {
 }
 
 function CodeBlock({ code, language }: { code: string; language?: string | null }) {
-  const t = useCopy();
+  const { t } = useLocale();
   const theme = useTheme();
   return (
     <View style={[styles.code, { borderColor: theme.line, backgroundColor: theme.sunken }]}>
       <View style={styles.codeHeader}>
         <Text style={{ color: theme.muted, fontFamily: theme.mono }}>
-          {language || t("markdown.code")}
+          {language || t(m.markdownCode)}
         </Text>
-        <CopyTextAction label={t("copy.code")} text={code} />
+        <CopyTextAction label={t(m.copyCode)} text={code} />
       </View>
       <ScrollView horizontal nestedScrollEnabled>
         <Text selectable style={{ color: theme.ink, fontFamily: theme.mono }}>

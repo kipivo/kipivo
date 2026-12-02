@@ -39,10 +39,10 @@ function RootDocument({ children }: { children: ReactNode }) {
 }
 
 function NotFound() {
-  const locale = useLocale();
+  const { t } = useLocale();
   return (
     <>
-      <NotFoundNotice message={publicNotFound({}, { locale })} />
+      <NotFoundNotice message={t(publicNotFound)} />
       <WebLanguageFooter />
     </>
   );

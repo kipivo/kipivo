@@ -8,7 +8,7 @@
     "./fixtures/console.json": "./fixtures/console.json"
   },
   "scripts": {
-    "typecheck": "tsc --noEmit",
+    "typecheck": "tsc --noEmit && tsc -p tsconfig.test.json --noEmit",
     "test": "bun test"
   },
   "dependencies": {

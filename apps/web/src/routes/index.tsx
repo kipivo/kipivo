@@ -26,7 +26,7 @@ function Home() {
 }
 
 function HomeContent() {
-  const locale = useLocale();
+  const { locale } = useLocale();
   const settings = Route.useLoaderData();
   const signedIn = useBrowserSession() === "signed-in";
   return (

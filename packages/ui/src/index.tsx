@@ -10,6 +10,7 @@ export { Avatar } from "./components/avatar";
 export { Breadcrumb, BreadcrumbItem } from "./components/breadcrumb";
 export { Select } from "./components/select";
 export { AlertDialog, Dialog } from "./components/dialog";
+export { OverlayContainer } from "./components/overlay-container";
 export { Sheet } from "./components/sheet";
 export { ScrollArea } from "./components/scroll-area";
 export { Tooltip, TooltipProvider } from "./components/tooltip";

@@ -1,4 +1,5 @@
 import { Menu } from "@base-ui/react/menu";
+import { useOverlayContainer } from "./overlay-container";
 import { cn } from "../lib/utils";
 import { Separator } from "./separator";
 
@@ -22,8 +23,9 @@ export function DropdownMenuContent({
   className,
   ...props
 }: DropdownMenuContentProps) {
+  const container = useOverlayContainer();
   return (
-    <Menu.Portal>
+    <Menu.Portal container={container}>
       <Menu.Positioner
         className="z-50"
         side={side}

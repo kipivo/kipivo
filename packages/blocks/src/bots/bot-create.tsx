@@ -1,15 +1,22 @@
+import { useLocale } from "@kipivo/i18n";
+import * as m from "@kipivo/i18n/messages";
 import { keys } from "@kipivo/client/react";
 import { actionErrorMessage } from "@kipivo/i18n/errors";
 import { botFields, botTemplate, type RpcInput, type RpcOutput } from "@kipivo/protocol";
 import { Badge, Button, Dialog, Input, Textarea, useToast, Select } from "@kipivo/ui";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useId, useRef, useState } from "react";
-import { useMessages } from "../shared";
 import { useConsole } from "../console";
 import { consolePaths } from "../console-paths";
 import { FileInput } from "../attachments";
 
 const templates = ["review", "bug", "daily", "ui"] as const;
+const templateCopy = {
+  review: { label: m.templateReview, prompt: m.templateReviewPrompt },
+  bug: { label: m.templateBug, prompt: m.templateBugPrompt },
+  daily: { label: m.templateDaily, prompt: m.templateDailyPrompt },
+  ui: { label: m.templateUi, prompt: m.templateUiPrompt },
+};
 
 export function CreateBot({ workspaceId }: { workspaceId: string }) {
   const {
@@ -29,7 +36,7 @@ export function CreateBot({ workspaceId }: { workspaceId: string }) {
   const [selected, setSelected] = useState<(typeof templates)[number] | "">("");
   const trigger = useRef<HTMLButtonElement>(null);
   const formId = useId();
-  const { locale, t } = useMessages();
+  const { locale, t } = useLocale();
   const toast = useToast();
   const cache = useQueryClient();
   const projects = useQuery({ ...client.queries.projects(workspaceId), enabled: open });
@@ -57,7 +64,7 @@ export function CreateBot({ workspaceId }: { workspaceId: string }) {
         bot,
       ]);
       void cache.invalidateQueries({ queryKey: keys.workspace(workspaceId) });
-      toast({ title: t("bot.created") });
+      toast({ title: t(m.botCreated) });
       setOpen(false);
       void navigate(consolePaths.bot(workspaceId, bot.id));
     },
@@ -79,10 +86,10 @@ export function CreateBot({ workspaceId }: { workspaceId: string }) {
           setOpen(true);
         }}
       >
-        {t("bot.new")}
+        {t(m.botNew)}
       </Button>
       <Dialog
-        title={t("bot.new")}
+        title={t(m.botNew)}
         open={open}
         onOpenChange={(next) => {
           if (!create.isPending && !reading) setOpen(next);
@@ -110,24 +117,27 @@ export function CreateBot({ workspaceId }: { workspaceId: string }) {
           }}
         >
           <Select
-            label={t("template.title")}
+            label={t(m.templateTitle)}
             value={selected}
             disabled={reading}
             items={[
-              { value: "", label: t("template.blank") },
-              ...templates.map((value) => ({ value, label: t(`template.${value}`) })),
+              { value: "", label: t(m.templateBlank) },
+              ...templates.map((value) => ({
+                value,
+                label: t(templateCopy[value].label),
+              })),
             ]}
             onValueChange={(value) => {
               setSelected(value);
               setImported(undefined);
               setFileError(false);
-              setName(value ? t(`template.${value}`) : "");
-              setInstructions(value ? t(`template.${value}Prompt`) : "");
+              setName(value ? t(templateCopy[value].label) : "");
+              setInstructions(value ? t(templateCopy[value].prompt) : "");
             }}
           />
           <div className="flex min-w-0 flex-wrap items-center gap-2">
             <FileInput
-              label={t("template.import")}
+              label={t(m.templateImport)}
               accept=".json,application/json"
               disabled={reading}
               onChange={(event) => {
@@ -159,11 +169,11 @@ export function CreateBot({ workspaceId }: { workspaceId: string }) {
           </div>
           {fileError && (
             <p role="alert" className="text-sm text-destructive">
-              {t("template.invalid")}
+              {t(m.templateInvalid)}
             </p>
           )}
           <label className="grid gap-1 text-sm font-medium">
-            {t("bot.name")}
+            {t(m.botName)}
             <Input
               name="name"
               value={name}
@@ -173,7 +183,7 @@ export function CreateBot({ workspaceId }: { workspaceId: string }) {
             />
           </label>
           <label className="grid gap-1 text-sm font-medium">
-            {t("bot.instructions")}
+            {t(m.botInstructions)}
             <Textarea
               name="rolePrompt"
               value={instructions}
@@ -183,7 +193,7 @@ export function CreateBot({ workspaceId }: { workspaceId: string }) {
             />
           </label>
           <label className="grid gap-1 text-sm font-medium">
-            {t("command.executor")}
+            {t(m.commandExecutor)}
             <Input
               name="defaultExecutor"
               value={executor}
@@ -199,12 +209,12 @@ export function CreateBot({ workspaceId }: { workspaceId: string }) {
             ))}
           </datalist>
           <Select
-            label={t("bot.defaultProject")}
+            label={t(m.botDefaultProject)}
             disabled={!!imported}
             name="project"
             defaultValue=""
             items={[
-              { value: "", label: t("bot.noDefaultProject") },
+              { value: "", label: t(m.botNoDefaultProject) },
               ...(projects.data ?? []).map((project) => ({
                 value: project.id,
                 label: project.name,
@@ -218,10 +228,10 @@ export function CreateBot({ workspaceId }: { workspaceId: string }) {
           )}
           <div className="flex justify-end gap-2">
             <Button onClick={() => setOpen(false)} disabled={create.isPending || reading}>
-              {t("approval.cancel")}
+              {t(m.approvalCancel)}
             </Button>
             <Button type="submit" variant="primary" disabled={create.isPending || reading}>
-              {t("bot.create")}
+              {t(m.botCreate)}
             </Button>
           </div>
         </form>

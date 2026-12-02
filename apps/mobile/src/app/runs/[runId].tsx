@@ -1,3 +1,4 @@
+import * as m from "@kipivo/i18n/messages";
 import { useCachedEvidence, useConnectionAvailable } from "../../offline-store";
 import { RunInput } from "../../run-input";
 import { BotApprovalCard } from "../../bots/approval-card";
@@ -6,10 +7,9 @@ import { SafeAreaView } from "react-native-safe-area-context";
 import { useTheme } from "../../theme";
 import { AttachmentList } from "../../attachments";
 import { useArtifacts, useEvents, useRun } from "@kipivo/client/react";
-import { runTimelineCopy, type RunTimelineEntry } from "@kipivo/i18n";
+import { runTimelineCopy, useLocale, type RunTimelineEntry } from "@kipivo/i18n";
 import { errorMessage } from "@kipivo/i18n/errors";
 import { id, parseChecks, type RpcOutput } from "@kipivo/protocol";
-import { useLocale } from "@kipivo/i18n";
 import { useQuery } from "@tanstack/react-query";
 import { useLocalSearchParams } from "expo-router";
 import { useMemo, useRef, useState } from "react";
@@ -27,7 +27,7 @@ import {
 } from "../../review-comments";
 import { RunStatus } from "../../run-status";
 import { useSession } from "../../session";
-import { Badge, Body, Heading, LoadError, Pending, Row, Screen, Section, useCopy } from "../../ui";
+import { Badge, Body, Heading, LoadError, Pending, Row, Screen, Section } from "../../ui";
 
 export default function Run() {
   const params = useLocalSearchParams();
@@ -94,9 +94,8 @@ function RunContent({ run, focusDiff }: { run: RpcOutput["runs"]["get"]; focusDi
   const [editing, setEditing] = useState<CommentSelection>();
   const nextKey = useRef(0);
   const canReview = run.status === "awaiting_review" && !!run.headSha;
-  const entries = useMemo(() => runTimelineCopy(events.data ?? []), [events.data]);
-  const t = useCopy();
-  const locale = useLocale();
+  const { locale, t } = useLocale();
+  const entries = useMemo(() => runTimelineCopy(events.data ?? [], locale), [events.data, locale]);
   const online = useConnectionAvailable();
   const diff = useCachedEvidence(
     "diff",
@@ -129,7 +128,7 @@ function RunContent({ run, focusDiff }: { run: RpcOutput["runs"]["get"]; focusDi
         ItemSeparatorComponent={TimelineGap}
         ListHeaderComponent={
           <View style={styles.header}>
-            <Section title={t("mobile.summary")}>
+            <Section title={t(m.mobileSummary)}>
               <AttachmentList ids={run.fileIds} />
               <Row
                 title={run.executor}
@@ -139,7 +138,7 @@ function RunContent({ run, focusDiff }: { run: RpcOutput["runs"]["get"]; focusDi
               {run.subagentLabel && <Body tone="muted">{run.subagentLabel}</Body>}
               {!!run.summary &&
                 (run.status === "completed" ? (
-                  <Section title={t("review.answer")}>
+                  <Section title={t(m.reviewAnswer)}>
                     <AnswerMarkdown content={run.summary} />
                   </Section>
                 ) : (
@@ -154,10 +153,10 @@ function RunContent({ run, focusDiff }: { run: RpcOutput["runs"]["get"]; focusDi
               .map((approval) => (
                 <BotApprovalCard key={approval.id} approvalId={approval.id} hideRunLink />
               ))}
-            {!online && <Body tone="muted">{t("offline.cachedEvidence")}</Body>}
+            {!online && <Body tone="muted">{t(m.offlineCachedEvidence)}</Body>}
             {online && run.status === "running" && <RunInput run={run} />}
             <RunDelivery run={run} />
-            {!focusDiff && <Heading>{t("timeline.title")}</Heading>}
+            {!focusDiff && <Heading>{t(m.timelineTitle)}</Heading>}
           </View>
         }
         ListEmptyComponent={
@@ -166,7 +165,7 @@ function RunContent({ run, focusDiff }: { run: RpcOutput["runs"]["get"]; focusDi
           ) : events.isError ? (
             <LoadError retry={events.refetch} />
           ) : (
-            <Body tone="muted">{t("timeline.waiting")}</Body>
+            <Body tone="muted">{t(m.timelineWaiting)}</Body>
           )
         }
         ListFooterComponent={
@@ -188,7 +187,7 @@ function RunContent({ run, focusDiff }: { run: RpcOutput["runs"]["get"]; focusDi
                 />
                 {diff && (
                   <>
-                    {diff.truncated && <Body>{t("review.truncatedBody")}</Body>}
+                    {diff.truncated && <Body>{t(m.reviewTruncatedBody)}</Body>}
                     <Diff
                       key={run.headSha ?? run.id}
                       content={diff.content}
@@ -289,15 +288,21 @@ function TimelineGap() {
   return <View style={styles.gap} />;
 }
 
+const checkLabels = {
+  passed: m.checkPassed,
+  failed: m.checkFailed,
+  timeout: m.checkTimeout,
+};
+
 function TimelineRow({ event }: { event: RunTimelineEntry }) {
-  const t = useCopy();
+  const { t } = useLocale();
   const [expanded, setExpanded] = useRecyclingState(false, [event.seq]);
   const { label, detail, output, status, check } = event;
   const text = [detail, output].filter(Boolean).join("\n");
   const long = text.length > 420 || text.split("\n", 7).length > 6;
   return (
     <Row
-      title={label ? t(label) : event.kind}
+      title={label ?? event.kind}
       detail={
         long && !expanded
           ? `${Array.from(text.split("\n", 3).join("\n")).slice(0, 180).join("").trimEnd()}…`
@@ -307,7 +312,7 @@ function TimelineRow({ event }: { event: RunTimelineEntry }) {
       onPress={long ? () => setExpanded(!expanded) : undefined}
       badge={
         check ? (
-          <Badge label={t(`check.${check}`)} tone={check === "passed" ? "positive" : "danger"} />
+          <Badge label={t(checkLabels[check])} tone={check === "passed" ? "positive" : "danger"} />
         ) : (
           status && <Badge label={status} />
         )
@@ -317,15 +322,15 @@ function TimelineRow({ event }: { event: RunTimelineEntry }) {
 }
 
 function Checks({ content }: { content?: string }) {
-  const t = useCopy();
+  const { t } = useLocale();
   const checks = content === undefined ? undefined : parseChecks(content);
   const messages = {
-    passed: "mobile.checkPassed",
-    failed: "mobile.checkFailed",
-    timeout: "mobile.checkTimeout",
+    passed: m.mobileCheckPassed,
+    failed: m.mobileCheckFailed,
+    timeout: m.mobileCheckTimeout,
   } as const;
   return (
-    <Section title={t("review.checks")}>
+    <Section title={t(m.reviewChecks)}>
       {checks?.length ? (
         checks.map((check, index) => (
           <Row
@@ -350,10 +355,10 @@ function Checks({ content }: { content?: string }) {
         <Body tone="muted">
           {t(
             checks
-              ? "review.noChecks"
+              ? m.reviewNoChecks
               : content === undefined
-                ? "review.pendingChecks"
-                : "review.invalidChecks",
+                ? m.reviewPendingChecks
+                : m.reviewInvalidChecks,
           )}
         </Body>
       )}

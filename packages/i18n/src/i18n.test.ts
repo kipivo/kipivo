@@ -3,18 +3,21 @@ import { botLimitCode, errorCode } from "@kipivo/protocol";
 import * as m from "../generated/messages.js";
 import en from "../messages/en.json";
 import zh from "../messages/zh.json";
-import { translate } from "./copy";
 import { actionErrorMessage, botLimitMessage, errorMessage } from "./errors";
 import { localeForLanguageTag } from "./runtime";
 
 test("English and Chinese catalogs compile every key and agree on parameters", () => {
-  expect(Object.keys(en).sort()).toEqual(Object.keys(zh).sort());
-  for (const key of Object.keys(en)) {
-    expect(typeof m[key]).toBe("function");
-    expect(en[key].trim()).not.toBe("");
-    expect(zh[key].trim()).not.toBe("");
-    const placeholders = (text) => [...text.matchAll(/\{(\w+)\}/g)].map((match) => match[1]).sort();
-    expect(placeholders(en[key])).toEqual(placeholders(zh[key]));
+  const enCatalog: Record<string, string> = en;
+  const zhCatalog: Record<string, string> = zh;
+  const compiled: Record<string, unknown> = m;
+  expect(Object.keys(enCatalog).sort()).toEqual(Object.keys(zhCatalog).sort());
+  for (const key of Object.keys(enCatalog)) {
+    expect(typeof compiled[key]).toBe("function");
+    expect(enCatalog[key]!.trim()).not.toBe("");
+    expect(zhCatalog[key]!.trim()).not.toBe("");
+    const placeholders = (text: string) =>
+      [...text.matchAll(/\{(\w+)\}/g)].map((match) => match[1]).sort();
+    expect(placeholders(enCatalog[key]!)).toEqual(placeholders(zhCatalog[key]!));
   }
 });
 
@@ -38,14 +41,16 @@ test("uses the platform language and interpolates the Bot name into compiled cop
   expect(localeForLanguageTag("fr")).toBe("en");
   expect(localeForLanguageTag()).toBe("en");
   const name = "助手 {A}";
-  expect(m.approvalNotificationBody({}, { locale: "en" })).toBe(
+  expect<string>(m.approvalNotificationBody({}, { locale: "en" })).toBe(
     "A Bot is waiting for your approval.",
   );
-  expect(m.approvalNotificationBody({}, { locale: "zh" })).toBe("有一个 Bot 正在等待你的审批。");
-  expect(translate("en", "bot.messageTo", { name })).toBe(`Message ${name}`);
-  expect(translate("en", "bot.messageToPlaceholder", { name })).toBe(`Message ${name}…`);
-  expect(translate("zh", "bot.messageTo", { name })).toBe(`给 ${name} 发消息`);
-  expect(translate("zh", "bot.messageToPlaceholder", { name })).toBe(`给 ${name} 发消息…`);
+  expect<string>(m.approvalNotificationBody({}, { locale: "zh" })).toBe(
+    "有一个 Bot 正在等待你的审批。",
+  );
+  expect<string>(m.botMessageTo({ name }, { locale: "en" })).toBe(`Message ${name}`);
+  expect<string>(m.botMessageToPlaceholder({ name }, { locale: "en" })).toBe(`Message ${name}…`);
+  expect<string>(m.botMessageTo({ name }, { locale: "zh" })).toBe(`给 ${name} 发消息`);
+  expect<string>(m.botMessageToPlaceholder({ name }, { locale: "zh" })).toBe(`给 ${name} 发消息…`);
 });
 
 test("Bot spending and loop stops are readable in both languages", () => {

@@ -1,11 +1,15 @@
+import type { KipivoClient } from "@kipivo/client/react";
+import type { RpcOutput } from "@kipivo/protocol";
 import { QueryClient } from "@tanstack/react-query";
 import { expect, mock, test } from "bun:test";
-import { approvalDecision } from "./decision";
+import { approvalDecision, type Approval } from "./decision";
 import { cacheSentMessage, conversationOptions, newestMessages } from "./messages";
+
+type Message = RpcOutput["messages"]["list"][number];
 
 const botId = "0195448e-b596-7000-8000-000000000001";
 
-function message(id, approvalId = null) {
+function message(id: number, approvalId: string | null = null): Message {
   return {
     id: `0195448e-b596-7000-8000-${String(id).padStart(12, "0")}`,
     botId,
@@ -23,7 +27,7 @@ const truncatedMerge = {
   status: "pending",
   kind: "merge_diff",
   payload: { headSha: "a".repeat(40), requiresTruncationConfirmation: true },
-};
+} as Approval;
 
 test("requires explicit confirmation for a truncated merge or allow-list approval", () => {
   expect(approvalDecision(truncatedMerge, "approve", false)).toBeUndefined();
@@ -37,7 +41,9 @@ test("requires explicit confirmation for a truncated merge or allow-list approva
     addAllow: true,
     confirmTruncated: true,
   });
-  expect(approvalDecision({ ...truncatedMerge, payload: {} }, "approve", true)).toBeUndefined();
+  expect(
+    approvalDecision({ ...truncatedMerge, payload: {} as Approval["payload"] }, "approve", true),
+  ).toBeUndefined();
 });
 
 test("keeping a local branch requires the same head and truncated-diff confirmation", () => {
@@ -50,7 +56,13 @@ test("keeping a local branch requires the same head and truncated-diff confirmat
   expect(
     approvalDecision({ ...truncatedMerge, kind: "shell_command" }, "keep_branch", true),
   ).toBeUndefined();
-  expect(approvalDecision({ ...truncatedMerge, payload: {} }, "keep_branch", true)).toBeUndefined();
+  expect(
+    approvalDecision(
+      { ...truncatedMerge, payload: {} as Approval["payload"] },
+      "keep_branch",
+      true,
+    ),
+  ).toBeUndefined();
 });
 
 test("rejection carries trimmed feedback without merge or allow confirmation fields", () => {
@@ -67,8 +79,10 @@ test("rejection carries trimmed feedback without merge or allow confirmation fie
 test("loads earlier pages using the oldest message before rendering newest first", async () => {
   const earlier = [message(1), message(2)];
   const latest = [message(3), message(4)];
-  const list = mock(async ({ before }) => (before ? earlier : latest));
-  const client = { rpc: { messages: { list } } };
+  const list = mock(async ({ before }: { botId: string; before?: string }) =>
+    before ? earlier : latest,
+  );
+  const client = { rpc: { messages: { list } } } as unknown as KipivoClient;
   const cache = new QueryClient();
   const history = await cache.fetchInfiniteQuery({
     ...conversationOptions(client, "workspace", botId),
@@ -76,7 +90,7 @@ test("loads earlier pages using the oldest message before rendering newest first
   });
   expect(list.mock.calls.map(([input]) => input)).toEqual([
     { botId, before: undefined },
-    { botId, before: latest[0].id },
+    { botId, before: latest[0]!.id },
   ]);
   expect(newestMessages(history.pages)).toEqual([...earlier, ...latest].reverse());
 });
@@ -92,7 +106,10 @@ test("suppresses only the approval shown in the focused card", () => {
 });
 
 test("adds confirmed sends in order and does not duplicate messages already received via SSE", () => {
-  const history = { pages: [[message(3), message(5)], [message(1)]], pageParams: [null, "older"] };
+  const history = {
+    pages: [[message(3), message(5)], [message(1)]],
+    pageParams: [undefined, "older"],
+  };
   expect(cacheSentMessage(history, message(5))).toBe(history);
   expect(cacheSentMessage(history, message(1))).toBe(history);
   expect(cacheSentMessage(history, message(4))).toEqual({

@@ -4,7 +4,27 @@ import { createStore, type StoreApi } from "zustand/vanilla";
 import { baseLocale, type Locale } from "./runtime";
 
 type SetLocale = (locale: Locale) => void;
-type LocaleState = { locale: Locale; setLocale: SetLocale };
+
+export interface Translator {
+  (fn: (inputs?: Record<string, never>, options?: { locale?: Locale }) => string): string;
+  <Inputs extends Record<string, unknown>>(
+    fn: (inputs: Inputs, options?: { locale?: Locale }) => string,
+    inputs: Inputs,
+  ): string;
+}
+
+type LocaleState = {
+  locale: Locale;
+  setLocale: SetLocale;
+  t: Translator;
+};
+
+function createTranslator(locale: Locale): Translator {
+  return ((
+    fn: (inputs?: Record<string, unknown>, options?: { locale?: Locale }) => string,
+    inputs?: Record<string, unknown>,
+  ) => fn(inputs ?? {}, { locale })) as Translator;
+}
 
 export function createLocale(runtime: { baseLocale: Locale }) {
   const Context = createContext<StoreApi<LocaleState> | null>(null);
@@ -20,9 +40,10 @@ export function createLocale(runtime: { baseLocale: Locale }) {
     const [store] = useState(() =>
       createStore<LocaleState>((set, get) => ({
         locale: initialLocale,
+        t: createTranslator(initialLocale),
         setLocale(locale) {
           if (locale === get().locale) return;
-          set({ locale });
+          set({ locale, t: createTranslator(locale) });
           onLocaleChange?.(locale);
         },
       })),
@@ -35,7 +56,7 @@ export function createLocale(runtime: { baseLocale: Locale }) {
     return store;
   }
   function useLocale() {
-    return useStore(useLocaleStore(), (state) => state.locale);
+    return useStore(useLocaleStore());
   }
   function useSetLocale() {
     return useStore(useLocaleStore(), (state) => state.setLocale);

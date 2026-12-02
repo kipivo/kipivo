@@ -1,3 +1,5 @@
+import { useLocale } from "@kipivo/i18n";
+import * as m from "@kipivo/i18n/messages";
 import {
   framePosition,
   keys,
@@ -13,15 +15,32 @@ import { AppState, Image, Modal, Pressable, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { useSession } from "../session";
 import { useTheme } from "../theme";
-import { Action, Body, Field, Heading, Screen, Section, useCopy } from "../ui";
+import { Action, Body, Field, Heading, Screen, Section } from "../ui";
 
 type Approval = RpcOutput["approvals"]["get"];
 const scrolls = [
-  ["computer.scrollUp", 0, -480],
-  ["computer.scrollDown", 0, 480],
-  ["computer.scrollLeft", -480, 0],
-  ["computer.scrollRight", 480, 0],
+  ["scrollUp", m.computerScrollUp, 0, -480],
+  ["scrollDown", m.computerScrollDown, 0, 480],
+  ["scrollLeft", m.computerScrollLeft, -480, 0],
+  ["scrollRight", m.computerScrollRight, 480, 0],
 ] as const;
+const issueLabels = {
+  conflict: m.computerConflict,
+  expired: m.computerExpired,
+  closed: m.computerClosed,
+};
+const keyLabels = {
+  Enter: m.computerKeyEnter,
+  Tab: m.computerKeyTab,
+  Escape: m.computerKeyEscape,
+  Backspace: m.computerKeyBackspace,
+  Delete: m.computerKeyDelete,
+  ArrowUp: m.computerKeyArrowUp,
+  ArrowDown: m.computerKeyArrowDown,
+  ArrowLeft: m.computerKeyArrowLeft,
+  ArrowRight: m.computerKeyArrowRight,
+  Space: m.computerKeySpace,
+};
 
 export default function SandboxRoom({
   approval,
@@ -32,7 +51,7 @@ export default function SandboxRoom({
 }) {
   const cache = useQueryClient();
   const { client } = useSession();
-  const t = useCopy();
+  const { t } = useLocale();
   const theme = useTheme();
   const [foreground, setForeground] = useState(AppState.currentState === "active");
   const [text, setText] = useState("");
@@ -59,12 +78,12 @@ export default function SandboxRoom({
 
   const status =
     approval.status !== "pending"
-      ? "computer.closed"
+      ? m.computerClosed
       : room.issue
-        ? (`computer.${room.issue}` as const)
+        ? issueLabels[room.issue]
         : room.lease
-          ? "computer.controlling"
-          : "computer.observeOnly";
+          ? m.computerControlling
+          : m.computerObserveOnly;
   const center = frame
     ? { x: Math.floor(frame.width / 2), y: Math.floor(frame.height / 2) }
     : { x: 0, y: 0 };
@@ -78,26 +97,26 @@ export default function SandboxRoom({
       >
         <Screen adjustForKeyboard>
           <Section>
-            <Heading>{t("computer.room")}</Heading>
+            <Heading>{t(m.computerRoom)}</Heading>
             <View accessibilityLiveRegion="polite">
               <Body>{t(status)}</Body>
             </View>
             {room.lease && (
               <Body tone="muted">
-                {t("computer.until")} · {new Date(room.lease.expiresAt).toLocaleTimeString()}
+                {t(m.computerUntil)} · {new Date(room.lease.expiresAt).toLocaleTimeString()}
               </Body>
             )}
             {room.lease ? (
               <>
-                <Body tone="muted">{t("computer.leaveHint")}</Body>
+                <Body tone="muted">{t(m.computerLeaveHint)}</Body>
                 <Action
                   kind="secondary"
-                  label={t("computer.renew")}
+                  label={t(m.computerRenew)}
                   disabled={!room.canManageLease}
                   onPress={() => void room.renew()}
                 />
                 <Action
-                  label={t("computer.release")}
+                  label={t(m.computerRelease)}
                   disabled={!room.canManageLease}
                   onPress={() =>
                     void room.release().then((ok) => {
@@ -112,13 +131,13 @@ export default function SandboxRoom({
               </>
             ) : (
               <Action
-                label={t("computer.acquire")}
+                label={t(m.computerAcquire)}
                 disabled={!room.canTakeover}
                 onPress={() => void room.takeOver()}
               />
             )}
-            {!!room.error && !room.issue && <Body tone="danger">{t("computer.inputError")}</Body>}
-            <Action kind="secondary" label={t("computer.closeRoom")} onPress={onClose} />
+            {!!room.error && !room.issue && <Body tone="danger">{t(m.computerInputError)}</Body>}
+            <Action kind="secondary" label={t(m.computerCloseRoom)} onPress={onClose} />
           </Section>
           {frame ? (
             <Pressable
@@ -146,7 +165,7 @@ export default function SandboxRoom({
             >
               <View pointerEvents="none">
                 <Image
-                  accessibilityLabel={t("computer.screen")}
+                  accessibilityLabel={t(m.computerScreen)}
                   accessible
                   source={{ uri: sandboxFrameUri(frame) }}
                   resizeMode="stretch"
@@ -157,13 +176,13 @@ export default function SandboxRoom({
           ) : approval.status === "pending" && !room.issue ? (
             <View accessibilityLiveRegion="polite">
               <Body tone="muted">
-                {t(room.screenError ? "computer.screenError" : "computer.screenLoading")}
+                {t(room.screenError ? m.computerScreenError : m.computerScreenLoading)}
               </Body>
             </View>
           ) : null}
           <Section>
             <Field
-              label={t("computer.remoteText")}
+              label={t(m.computerRemoteText)}
               secureTextEntry
               autoComplete="off"
               autoCorrect={false}
@@ -174,7 +193,7 @@ export default function SandboxRoom({
               onChangeText={setText}
             />
             <Action
-              label={t("computer.sendText")}
+              label={t(m.computerSendText)}
               disabled={!canControl || !text}
               onPress={() => {
                 const input = text;
@@ -183,24 +202,24 @@ export default function SandboxRoom({
               }}
             />
           </Section>
-          <Section title={t("computer.keys")}>
+          <Section title={t(m.computerKeys)}>
             <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 6 }}>
               {sandboxKeys.map((key) => (
                 <Action
                   key={key}
                   kind="secondary"
-                  label={t(`computer.key.${key}`)}
+                  label={t(keyLabels[key])}
                   disabled={!canControl}
                   onPress={() => void send({ type: "key", key })}
                 />
               ))}
             </View>
           </Section>
-          <Section title={t("computer.scroll")}>
+          <Section title={t(m.computerScroll)}>
             <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 6 }}>
-              {scrolls.map(([label, deltaX, deltaY]) => (
+              {scrolls.map(([key, label, deltaX, deltaY]) => (
                 <Action
-                  key={label}
+                  key={key}
                   kind="secondary"
                   label={t(label)}
                   disabled={!canControl}
@@ -209,7 +228,7 @@ export default function SandboxRoom({
               ))}
               <Action
                 kind="secondary"
-                label={t("computer.clickCenter")}
+                label={t(m.computerClickCenter)}
                 disabled={!canControl}
                 onPress={() => void send({ type: "click", ...center })}
               />

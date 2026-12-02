@@ -1,3 +1,4 @@
+import * as m from "@kipivo/i18n/messages";
 import { keys } from "@kipivo/client/react";
 import { useLocale } from "@kipivo/i18n";
 import { actionErrorMessage, errorMessage } from "@kipivo/i18n/errors";
@@ -10,7 +11,7 @@ import { Alert, Text, View } from "react-native";
 import { CopyTextAction } from "./copy-text-action";
 import { useSession } from "./session";
 import { useTheme } from "./theme";
-import { Action, Body, Field, Section, useCopy } from "./ui";
+import { Action, Body, Field, Section } from "./ui";
 
 type Run = RpcOutput["runs"]["get"];
 
@@ -27,8 +28,7 @@ export function RunDelivery({ run }: { run: Run }) {
 }
 
 function CompletedDelivery({ run }: { run: Run }) {
-  const t = useCopy();
-  const locale = useLocale();
+  const { locale, t } = useLocale();
   const { client, workspaceId } = useSession();
   const cache = useQueryClient();
   const router = useRouter();
@@ -57,13 +57,13 @@ function CompletedDelivery({ run }: { run: Run }) {
           <Text selectable style={{ color: theme.ink, fontFamily: theme.mono }}>
             {branch}
           </Text>
-          {checkout && <CopyTextAction label={t("review.copyCheckout")} text={checkout} />}
+          {checkout && <CopyTextAction label={t(m.reviewCopyCheckout)} text={checkout} />}
         </View>
       )}
       {editing ? (
         <>
           <Field
-            label={t("review.feedback")}
+            label={t(m.reviewFeedback)}
             value={feedback}
             onChangeText={setFeedback}
             maxLength={32_000}
@@ -72,14 +72,14 @@ function CompletedDelivery({ run }: { run: Run }) {
             editable={!followUp.isPending}
           />
           <Action
-            label={t("review.continue")}
+            label={t(m.reviewContinue)}
             disabled={followUp.isPending || !validated.success}
             onPress={() => {
               if (validated.success) followUp.mutate(validated.data);
             }}
           />
           <Action
-            label={t("review.cancel")}
+            label={t(m.reviewCancel)}
             kind="secondary"
             disabled={followUp.isPending}
             onPress={() => {
@@ -93,7 +93,7 @@ function CompletedDelivery({ run }: { run: Run }) {
         </>
       ) : (
         <Action
-          label={t(keepBranch ? "review.followUpBranch" : "review.followUp")}
+          label={t(keepBranch ? m.reviewFollowUpBranch : m.reviewFollowUp)}
           kind="secondary"
           onPress={() => setEditing(true)}
         />
@@ -103,8 +103,7 @@ function CompletedDelivery({ run }: { run: Run }) {
 }
 
 function RestoreCheckpoint({ run }: { run: Run }) {
-  const t = useCopy();
-  const locale = useLocale();
+  const { locale, t } = useLocale();
   const { client, workspaceId } = useSession();
   const cache = useQueryClient();
   const restore = useMutation({
@@ -118,10 +117,7 @@ function RestoreCheckpoint({ run }: { run: Run }) {
   )
     return (
       <Body>
-        {reviewRestoreResult(
-          { branch: run.checkpointRestoreBranch, sha: run.checkpointSha },
-          { locale },
-        )}
+        {t(reviewRestoreResult, { branch: run.checkpointRestoreBranch, sha: run.checkpointSha })}
       </Body>
     );
 
@@ -129,13 +125,13 @@ function RestoreCheckpoint({ run }: { run: Run }) {
   return (
     <>
       <Action
-        label={t(pending ? "review.restorePending" : "review.restoreCheckpoint")}
+        label={t(pending ? m.reviewRestorePending : m.reviewRestoreCheckpoint)}
         kind="secondary"
         disabled={pending}
         onPress={() =>
-          Alert.alert(t("review.restoreCheckpoint"), t("review.restoreConfirm"), [
-            { text: t("review.cancel"), style: "cancel" },
-            { text: t("review.restoreCheckpoint"), onPress: () => restore.mutate() },
+          Alert.alert(t(m.reviewRestoreCheckpoint), t(m.reviewRestoreConfirm), [
+            { text: t(m.reviewCancel), style: "cancel" },
+            { text: t(m.reviewRestoreCheckpoint), onPress: () => restore.mutate() },
           ])
         }
       />

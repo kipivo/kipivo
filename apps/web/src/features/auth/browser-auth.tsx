@@ -28,8 +28,7 @@ export function BrowserAuth({
   heading?: string;
   search: AuthContinuation;
 }) {
-  const locale = useLocale();
-  const options = { locale };
+  const { t } = useLocale();
   const session = useBrowserSession();
   const register = mode === "sign-up";
   const providers = useAuthProviders();
@@ -41,7 +40,7 @@ export function BrowserAuth({
     if (challenge === true && session === "signed-out") window.location.replace(factorHref);
   }, [challenge, factorHref, session]);
   const onSuccess = () => window.location.assign(afterSignIn(search));
-  const title = heading ?? (register ? m.publicCreateAccount : m.publicConsole)({}, options);
+  const title = heading ?? t(register ? m.publicCreateAccount : m.publicConsole);
   const waiting = session === "loading" || (!register && challenge !== false);
 
   return (
@@ -51,7 +50,7 @@ export function BrowserAuth({
         <AuthUnavailable />
       ) : !providers || waiting ? (
         <p className="text-sm text-muted-foreground" role="status">
-          {m.publicCheckingSession({}, options)}
+          {t(m.publicCheckingSession)}
         </p>
       ) : register ? (
         <SignUpForm providers={providers} callback={signIn} onSuccess={onSuccess} />
@@ -69,14 +68,14 @@ export function BrowserAuth({
               href={authHref("/sign-up", search)}
               className={`justify-self-center text-sm ${authLink}`}
             >
-              {m.publicCreateAccount({}, options)}
+              {t(m.publicCreateAccount)}
             </a>
           )}
         </>
       )}
       {register && (
         <a href={signIn} className={`w-fit text-sm ${authLink}`}>
-          {m.publicUseExistingAccount({}, options)}
+          {t(m.publicUseExistingAccount)}
         </a>
       )}
     </>

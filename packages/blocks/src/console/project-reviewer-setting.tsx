@@ -1,10 +1,11 @@
+import { useLocale } from "@kipivo/i18n";
+import * as m from "@kipivo/i18n/messages";
 import { keys } from "@kipivo/client/react";
 import { actionErrorMessage } from "@kipivo/i18n/errors";
 import type { RpcOutput } from "@kipivo/protocol";
 import { Button, Select } from "@kipivo/ui";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
-import { useMessages } from "../shared";
 import { useConsole } from "./context";
 
 type Project = RpcOutput["projects"]["list"][number];
@@ -17,7 +18,7 @@ export function ProjectReviewerSetting({
   project: Project;
 }) {
   const { client } = useConsole();
-  const { t, locale } = useMessages();
+  const { locale, t } = useLocale();
   const cache = useQueryClient();
   const bots = useQuery(client.queries.bots(workspaceId));
   const [draft, setDraft] = useState<string>();
@@ -40,10 +41,10 @@ export function ProjectReviewerSetting({
       }}
     >
       <Select
-        label={t("project.reviewerBot")}
+        label={t(m.projectReviewerBot)}
         value={bots.data?.some((bot) => bot.id === reviewer) ? reviewer : ""}
         items={[
-          { value: "", label: t("project.noReviewer") },
+          { value: "", label: t(m.projectNoReviewer) },
           ...(bots.data ?? []).map((bot) => ({ value: bot.id, label: bot.name })),
         ]}
         disabled={bots.isPending || bots.isError || update.isPending}
@@ -58,7 +59,7 @@ export function ProjectReviewerSetting({
         type="submit"
         disabled={!changed || bots.isError || update.isPending}
       >
-        {t("project.saveReviewer")}
+        {t(m.projectSaveReviewer)}
       </Button>
       {(bots.error || update.error) && (
         <p role="alert" className="text-sm text-destructive">
@@ -67,7 +68,7 @@ export function ProjectReviewerSetting({
       )}
       {update.isSuccess && (
         <p role="status" className="text-sm text-success">
-          {t("project.reviewerSaved")}
+          {t(m.projectReviewerSaved)}
         </p>
       )}
     </form>

@@ -9,7 +9,7 @@ import { useState } from "react";
 import { useHost } from "../host";
 import { Notice } from "../notice";
 import { consolePaths } from "../console-paths";
-import { useAction, useMessages } from "../shared";
+import { useAction } from "../shared";
 import { useConsole } from "./context";
 import { Dispatch } from "./dispatch";
 import { row, Title } from "./presentation";
@@ -23,8 +23,7 @@ type Project = RpcOutput["projects"]["list"][number];
 export function Projects({ workspaceId }: { workspaceId: string }) {
   const { client } = useConsole();
   const { bindLocalRepository } = useHost();
-  const locale = useLocale();
-  const messages = { locale };
+  const { t } = useLocale();
   const cache = useQueryClient();
   const projects = useQuery(client.queries.projects(workspaceId));
   const action = useAction();
@@ -34,7 +33,7 @@ export function Projects({ workspaceId }: { workspaceId: string }) {
     if (!bindLocalRepository) return;
     void action.perform(async () => {
       setLinked(false);
-      const projectId = await bindLocalRepository(workspaceId, m.projectLink({}, messages));
+      const projectId = await bindLocalRepository(workspaceId, t(m.projectLink));
       if (!projectId) return;
       await Promise.all([
         cache.invalidateQueries({ queryKey: keys.projects(workspaceId), exact: true }),
@@ -48,29 +47,29 @@ export function Projects({ workspaceId }: { workspaceId: string }) {
     <div className="grid items-start gap-6 xl:grid-cols-[minmax(0,1fr)_minmax(0,25rem)]">
       <section className="grid min-w-0 gap-4 wrap-anywhere">
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <Title>{m.workspaceProjects({}, messages)}</Title>
+          <Title>{t(m.workspaceProjects)}</Title>
           {bindLocalRepository && (
             <Button size="sm" disabled={action.pending} onClick={link}>
-              {action.pending ? m.projectLinkPending({}, messages) : m.projectLink({}, messages)}
+              {t(action.pending ? m.projectLinkPending : m.projectLink)}
             </Button>
           )}
         </div>
         <RepositoryScan key={workspaceId} workspaceId={workspaceId} />
         {action.error !== null && (
           <p role="alert" className="text-sm text-destructive">
-            {linkError(action.error)({}, messages)}
+            {t(linkError(action.error))}
           </p>
         )}
         {linked && (
           <p role="status" className="text-sm text-success">
-            {m.projectLinkSucceeded({}, messages)}
+            {t(m.projectLinkSucceeded)}
           </p>
         )}
         {projects.isPending ? (
-          <Notice>{m.projectListLoading({}, messages)}</Notice>
+          <Notice>{t(m.projectListLoading)}</Notice>
         ) : projects.isError ? (
-          <Notice retry={() => void projects.refetch()} retryLabel={m.commonTryAgain({}, messages)}>
-            {m.projectListFailed({}, messages)}
+          <Notice retry={() => void projects.refetch()} retryLabel={t(m.commonTryAgain)}>
+            {t(m.projectListFailed)}
           </Notice>
         ) : projects.data.length ? (
           <ul className="grid gap-2">
@@ -81,10 +80,8 @@ export function Projects({ workspaceId }: { workspaceId: string }) {
             ))}
           </ul>
         ) : (
-          <EmptyState title={m.projectListEmpty({}, messages)}>
-            {bindLocalRepository
-              ? m.projectLinkEmpty({}, messages)
-              : m.projectLinkWithCli({}, messages)}
+          <EmptyState title={t(m.projectListEmpty)}>
+            {t(bindLocalRepository ? m.projectLinkEmpty : m.projectLinkWithCli)}
           </EmptyState>
         )}
       </section>
@@ -127,7 +124,7 @@ export function Tasks({ workspaceId, projectId }: { workspaceId: string; project
     client,
     navigation: { Link },
   } = useConsole();
-  const messages = { locale: useLocale() };
+  const { t } = useLocale();
   const project = useQuery({
     ...client.queries.projects(workspaceId),
     select: (data) => data.find((item) => item.id === projectId) ?? null,
@@ -136,24 +133,19 @@ export function Tasks({ workspaceId, projectId }: { workspaceId: string; project
   return (
     <div className="grid items-start gap-6 xl:grid-cols-[minmax(0,1fr)_minmax(0,25rem)]">
       <section className="grid min-w-0 gap-3 wrap-anywhere">
-        <Title>{project.data?.name ?? m.commandProject({}, messages)}</Title>
+        <Title>{project.data?.name ?? t(m.commandProject)}</Title>
         <Tabs.Root key={projectId} defaultValue="tasks" className="grid min-w-0 gap-3">
-          <Tabs.List aria-label={m.commandProject({}, messages)}>
-            <Tabs.Tab value="tasks">{m.projectTasks({}, messages)}</Tabs.Tab>
-            {project.data && (
-              <Tabs.Tab value="settings">{m.projectSettings({}, messages)}</Tabs.Tab>
-            )}
+          <Tabs.List aria-label={t(m.commandProject)}>
+            <Tabs.Tab value="tasks">{t(m.projectTasks)}</Tabs.Tab>
+            {project.data && <Tabs.Tab value="settings">{t(m.projectSettings)}</Tabs.Tab>}
             <Tabs.Indicator />
           </Tabs.List>
           <Tabs.Panel value="tasks">
             {tasks.isPending ? (
-              <Notice>{m.projectTasksLoading({}, messages)}</Notice>
+              <Notice>{t(m.projectTasksLoading)}</Notice>
             ) : tasks.isError ? (
-              <Notice
-                retry={() => void tasks.refetch()}
-                retryLabel={m.commonTryAgain({}, messages)}
-              >
-                {m.projectTasksFailed({}, messages)}
+              <Notice retry={() => void tasks.refetch()} retryLabel={t(m.commonTryAgain)}>
+                {t(m.projectTasksFailed)}
               </Notice>
             ) : tasks.data.length ? (
               <ul className="grid gap-2">
@@ -166,7 +158,7 @@ export function Tasks({ workspaceId, projectId }: { workspaceId: string; project
                 ))}
               </ul>
             ) : (
-              <EmptyState title={m.projectTasksEmpty({}, messages)} />
+              <EmptyState title={t(m.projectTasksEmpty)} />
             )}
           </Tabs.Panel>
           {project.data && (
@@ -184,9 +176,15 @@ export function Tasks({ workspaceId, projectId }: { workspaceId: string; project
   );
 }
 
+const strategyLabels = {
+  squash: m.projectStrategySquash,
+  rebase: m.projectStrategyRebase,
+  merge: m.projectStrategyMerge,
+} satisfies Record<Project["mergeStrategy"], typeof m.projectStrategySquash>;
+
 function MergeStrategySetting({ workspaceId, project }: { workspaceId: string; project: Project }) {
   const { client } = useConsole();
-  const { t, locale } = useMessages();
+  const { locale, t } = useLocale();
   const cache = useQueryClient();
   const [draft, setDraft] = useState<Project["mergeStrategy"]>();
   const strategy = draft ?? project.mergeStrategy;
@@ -207,12 +205,12 @@ function MergeStrategySetting({ workspaceId, project }: { workspaceId: string; p
       }}
     >
       <Select
-        label={t("project.mergeStrategy")}
+        label={t(m.projectMergeStrategy)}
         value={strategy}
         disabled={update.isPending}
         items={mergeStrategy.options.map((value) => ({
           value,
-          label: t(`project.strategy.${value}`),
+          label: t(strategyLabels[value]),
         }))}
         onValueChange={(value) => {
           setDraft(value);
@@ -225,7 +223,7 @@ function MergeStrategySetting({ workspaceId, project }: { workspaceId: string; p
         type="submit"
         disabled={update.isPending || strategy === project.mergeStrategy}
       >
-        {t("project.saveMergeStrategy")}
+        {t(m.projectSaveMergeStrategy)}
       </Button>
       {update.error && (
         <p role="alert" className="text-sm text-destructive">
@@ -234,7 +232,7 @@ function MergeStrategySetting({ workspaceId, project }: { workspaceId: string; p
       )}
       {update.isSuccess && (
         <p role="status" className="text-sm text-success">
-          {t("project.mergeStrategySaved")}
+          {t(m.projectMergeStrategySaved)}
         </p>
       )}
     </form>

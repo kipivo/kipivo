@@ -1,10 +1,10 @@
+import { useLocale } from "@kipivo/i18n";
+import * as m from "@kipivo/i18n/messages";
 import { useMutation } from "@tanstack/react-query";
 import { saveDownloadedFile } from "../../attachments";
 import { useConsole } from "../../console";
-import * as m from "@kipivo/i18n/messages";
 import { Button } from "@kipivo/ui";
 import { useId, useState } from "react";
-import { useMessages } from "../../shared";
 import { BotComputerSettings } from "./computer";
 import { BotRuntimeSettings } from "./runtime";
 import { BotRoutineSettings } from "./routines";
@@ -16,21 +16,21 @@ import { BotChannelSettings } from "./channels";
 import type { Bot } from "./shared";
 
 const sections = [
-  ["botSettings.routines", BotRoutineSettings],
-  ["botSettings.runtime", BotRuntimeSettings],
-  ["botSettings.computer", BotComputerSettings],
-  ["botSettings.memory", BotMemorySettings],
-  ["botSettings.skills", WorkspaceSkillSettings],
-  ["mcp.title", BotIntegrationSettings],
-  ["botSettings.channels", BotChannelSettings],
-  ["webhooks", BotWebhookSettings],
+  ["routines", m.botSettingsRoutines, BotRoutineSettings],
+  ["runtime", m.botSettingsRuntime, BotRuntimeSettings],
+  ["computer", m.botSettingsComputer, BotComputerSettings],
+  ["memory", m.botSettingsMemory, BotMemorySettings],
+  ["skills", m.botSettingsSkills, WorkspaceSkillSettings],
+  ["mcp", m.mcpTitle, BotIntegrationSettings],
+  ["channels", m.botSettingsChannels, BotChannelSettings],
+  ["webhooks", m.webhookTitle, BotWebhookSettings],
 ] as const;
 
 export function BotSettings({ bot }: { bot: Bot }) {
-  const { t, locale } = useMessages();
+  const { t } = useLocale();
   const sectionId = useId();
   const [selected, setSelected] = useState(0);
-  const [, Section] = sections[selected]!;
+  const [, , Section] = sections[selected]!;
   const { client } = useConsole();
   const download = useMutation({
     mutationFn: async () => {
@@ -50,16 +50,16 @@ export function BotSettings({ bot }: { bot: Bot }) {
           disabled={download.isPending}
           onClick={() => download.mutate()}
         >
-          {t("template.export")}
+          {t(m.templateExport)}
         </Button>
         {download.isError && (
           <p role="alert" className="text-sm text-destructive">
-            {t("settings.failed")}
+            {t(m.settingsFailed)}
           </p>
         )}
-        {sections.map(([title], index) => (
+        {sections.map(([key, title], index) => (
           <Button
-            key={title}
+            key={key}
             size="sm"
             variant="ghost"
             aria-controls={sectionId}
@@ -67,7 +67,7 @@ export function BotSettings({ bot }: { bot: Bot }) {
             className="aria-pressed:bg-accent aria-pressed:text-primary"
             onClick={() => setSelected(index)}
           >
-            {title === "webhooks" ? m.webhookTitle({}, { locale }) : t(title)}
+            {t(title)}
           </Button>
         ))}
       </div>

@@ -99,11 +99,12 @@ export const runContracts = {
       .input(
         workspaceId.extend({
           projectId: id.optional(),
+          botId: id.optional(),
           status: runStatus.optional(),
           limit: z.number().int().min(1).max(100).default(30),
         }),
       )
-      .output(z.array(run)),
+      .output(z.array(run.extend({ title: label.optional() }))),
     dispatch: write
       .input(
         workspaceId

@@ -1,17 +1,30 @@
+import { useLocale } from "@kipivo/i18n";
+import * as m from "@kipivo/i18n/messages";
 import { keys } from "@kipivo/client/react";
 import { Badge, Button } from "@kipivo/ui";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useId, useState } from "react";
-import { useAction, useMessages } from "../../shared";
+import { useAction } from "../../shared";
 import { useConsole } from "../../console";
 import { SettingsError, SettingsListStatus, SettingsSection, type Bot } from "./shared";
 
 const scopes = ["local", "team", "private"] as const;
 type Scope = (typeof scopes)[number];
+const scopeCopy = {
+  local: { label: m.computerLocal, hint: m.computerLocalHint },
+  team: { label: m.computerTeam, hint: m.computerTeamHint },
+  private: { label: m.computerPrivate, hint: m.computerPrivateHint },
+};
+const stateLabels = {
+  suspended: m.computerStateSuspended,
+  starting: m.computerStateStarting,
+  running: m.computerStateRunning,
+  failed: m.computerStateFailed,
+};
 
 export function BotComputerSettings({ bot }: { bot: Bot }) {
   const { client } = useConsole();
-  const { t } = useMessages();
+  const { t } = useLocale();
   const cache = useQueryClient();
   const action = useAction();
   const formId = useId();
@@ -38,7 +51,7 @@ export function BotComputerSettings({ bot }: { bot: Bot }) {
   }
 
   return (
-    <SettingsSection title="botSettings.computer" description="botSettings.computerHint">
+    <SettingsSection title={t(m.botSettingsComputer)} description={t(m.botSettingsComputerHint)}>
       <SettingsListStatus
         pending={computers.isPending}
         error={computers.error}
@@ -46,7 +59,7 @@ export function BotComputerSettings({ bot }: { bot: Bot }) {
       />
       {computers.isSuccess && bot.sandboxComputerId && !computer && (
         <p role="status" className="text-sm text-muted-foreground">
-          {t("computer.unavailable")}
+          {t(m.computerUnavailable)}
         </p>
       )}
       {computers.isSuccess && (
@@ -58,7 +71,7 @@ export function BotComputerSettings({ bot }: { bot: Bot }) {
           }}
         >
           <fieldset className="grid gap-2" disabled={action.pending}>
-            <legend className="sr-only">{t("botSettings.computer")}</legend>
+            <legend className="sr-only">{t(m.botSettingsComputer)}</legend>
             {scopes.map((scope) => (
               <div
                 key={scope}
@@ -79,15 +92,15 @@ export function BotComputerSettings({ bot }: { bot: Bot }) {
                     htmlFor={`${formId}-${scope}`}
                     className="flex flex-wrap items-center gap-2 text-sm font-medium"
                   >
-                    {t(`computer.${scope}`)}
-                    {scope === current && <Badge tone="info">{t("computer.selected")}</Badge>}
+                    {t(scopeCopy[scope].label)}
+                    {scope === current && <Badge tone="info">{t(m.computerSelected)}</Badge>}
                   </label>
                   <p id={`${formId}-${scope}-hint`} className="text-sm text-muted-foreground">
-                    {t(`computer.${scope}Hint`)}
+                    {t(scopeCopy[scope].hint)}
                   </p>
                   {scope === current && computer && (
                     <p className="text-sm text-muted-foreground">
-                      {computer.name} · {t(`computer.state.${computer.state}`)}
+                      {computer.name} · {t(stateLabels[computer.state])}
                     </p>
                   )}
                 </div>
@@ -101,7 +114,7 @@ export function BotComputerSettings({ bot }: { bot: Bot }) {
             className="justify-self-end"
             disabled={!selected || selected === current || action.pending}
           >
-            {t(action.pending ? "botSettings.saving" : "botSettings.save")}
+            {t(action.pending ? m.botSettingsSaving : m.botSettingsSave)}
           </Button>
         </form>
       )}

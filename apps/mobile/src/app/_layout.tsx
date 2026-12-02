@@ -1,5 +1,6 @@
+import * as m from "@kipivo/i18n/messages";
 import { MobileDiagnostics } from "../diagnostics";
-import { LocaleProvider, localeForLanguageTag } from "@kipivo/i18n";
+import { LocaleProvider, localeForLanguageTag, useLocale } from "@kipivo/i18n";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { getLocales } from "expo-localization";
 import { Stack, type ErrorBoundaryProps } from "expo-router";
@@ -12,7 +13,7 @@ import { OnboardingProvider } from "../onboarding";
 import { PreferencesProvider } from "../preferences";
 import { Session } from "../session";
 import { useTheme } from "../theme";
-import { Action, Body, Pending, Screen, useCopy } from "../ui";
+import { Action, Body, Pending, Screen } from "../ui";
 
 export function ErrorBoundary({ error, retry }: ErrorBoundaryProps) {
   return (
@@ -27,11 +28,11 @@ export function ErrorBoundary({ error, retry }: ErrorBoundaryProps) {
 }
 
 function ErrorFallback({ error, retry }: ErrorBoundaryProps) {
-  const t = useCopy();
+  const { t } = useLocale();
   return (
     <Screen includeTopInset>
-      <Body tone="danger">{error.message || t("mobile.loginError")}</Body>
-      <Action label={t("mobile.retry")} onPress={() => void retry()} />
+      <Body tone="danger">{error.message || t(m.mobileLoginError)}</Body>
+      <Action label={t(m.mobileRetry)} onPress={() => void retry()} />
     </Screen>
   );
 }
@@ -48,10 +49,10 @@ export default function Layout() {
 }
 
 function Configuration() {
-  const t = useCopy();
+  const { t } = useLocale();
   return (
     <Screen>
-      <Body tone="danger">{t("mobile.configError")}</Body>
+      <Body tone="danger">{t(m.mobileConfigError)}</Body>
     </Screen>
   );
 }
@@ -59,7 +60,7 @@ function Configuration() {
 function AuthLayout() {
   const [session, setSession] = useState<"loading" | "error" | MobileAccount | null>("loading");
   const [cleanupFailed, setCleanupFailed] = useState(false);
-  const t = useCopy();
+  const { t } = useLocale();
   const reload = useCallback(async () => {
     setSession("loading");
     try {
@@ -80,8 +81,8 @@ function AuthLayout() {
   if (session === "error")
     return (
       <Screen>
-        <Body tone="danger">{t("mobile.loginError")}</Body>
-        <Action label={t("mobile.retry")} onPress={() => void reload()} />
+        <Body tone="danger">{t(m.mobileLoginError)}</Body>
+        <Action label={t(m.mobileRetry)} onPress={() => void reload()} />
       </Screen>
     );
   return (
@@ -115,7 +116,7 @@ function SignedIn({ account }: { account: MobileAccount }) {
 }
 
 function Routes({ signedIn }: { signedIn: boolean }) {
-  const t = useCopy();
+  const { t } = useLocale();
   const theme = useTheme();
   return (
     <>
@@ -133,36 +134,39 @@ function Routes({ signedIn }: { signedIn: boolean }) {
           <Stack.Screen name="index" options={{ headerShown: false }} />
           <Stack.Screen
             name="bots/index"
-            options={{ title: t("bot.title"), headerLargeTitleEnabled: Platform.OS === "ios" }}
+            options={{
+              title: t(m.botTitle),
+              headerLargeTitleEnabled: Platform.OS === "ios",
+            }}
           />
-          <Stack.Screen name="bots/[botId]" options={{ title: t("bot.title") }} />
+          <Stack.Screen name="bots/[botId]" options={{ title: t(m.botTitle) }} />
           <Stack.Screen
             name="bots/[botId]/settings/index"
-            options={{ title: t("botSettings.title") }}
+            options={{ title: t(m.botSettingsTitle) }}
           />
           <Stack.Screen
             name="bots/[botId]/settings/[section]"
-            options={{ title: t("botSettings.title") }}
+            options={{ title: t(m.botSettingsTitle) }}
           />
-          <Stack.Screen name="projects/[projectId]" options={{ title: t("mobile.tasks") }} />
-          <Stack.Screen name="tasks/[taskId]" options={{ title: t("mobile.runs") }} />
-          <Stack.Screen name="runs/[runId]" options={{ title: t("mobile.run") }} />
+          <Stack.Screen name="projects/[projectId]" options={{ title: t(m.mobileTasks) }} />
+          <Stack.Screen name="tasks/[taskId]" options={{ title: t(m.mobileRuns) }} />
+          <Stack.Screen name="runs/[runId]" options={{ title: t(m.mobileRun) }} />
           <Stack.Screen
             name="approvals/[approvalId]"
-            options={{ title: t("activity.pendingApprovals") }}
+            options={{ title: t(m.activityPendingApprovals) }}
           />
-          <Stack.Screen name="skills" options={{ title: t("botSettings.skills") }} />
-          <Stack.Screen name="files" options={{ title: t("files.title") }} />
-          <Stack.Screen name="connectors" options={{ title: t("mobile.connectors") }} />
-          <Stack.Screen name="settings/quiet-hours" options={{ title: t("inbox.quiet") }} />
-          <Stack.Screen name="settings/account" options={{ title: t("mobile.accountSecurity") }} />
-          <Stack.Screen name="settings/approvals" options={{ title: t("mobile.permissions") }} />
-          <Stack.Screen name="settings/runners" options={{ title: t("mobile.manageDevices") }} />
-          <Stack.Screen name="settings/memory" options={{ title: t("mobile.memoryLibrary") }} />
-          <Stack.Screen name="settings/usage" options={{ title: t("settings.usage") }} />
+          <Stack.Screen name="skills" options={{ title: t(m.botSettingsSkills) }} />
+          <Stack.Screen name="files" options={{ title: t(m.fileLibraryTitle) }} />
+          <Stack.Screen name="connectors" options={{ title: t(m.mobileConnectors) }} />
+          <Stack.Screen name="settings/quiet-hours" options={{ title: t(m.inboxQuiet) }} />
+          <Stack.Screen name="settings/account" options={{ title: t(m.mobileAccountSecurity) }} />
+          <Stack.Screen name="settings/approvals" options={{ title: t(m.mobilePermissions) }} />
+          <Stack.Screen name="settings/runners" options={{ title: t(m.mobileManageDevices) }} />
+          <Stack.Screen name="settings/memory" options={{ title: t(m.mobileMemoryLibrary) }} />
+          <Stack.Screen name="settings/usage" options={{ title: t(m.settingsUsage) }} />
           <Stack.Screen
             name="dispatch"
-            options={{ title: t("mobile.dispatch"), presentation: "modal" }}
+            options={{ title: t(m.mobileDispatch), presentation: "modal" }}
           />
         </Stack.Protected>
         <Stack.Protected guard={!signedIn}>

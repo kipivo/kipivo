@@ -1,17 +1,17 @@
+import * as m from "@kipivo/i18n/messages";
 import { useLocale } from "@kipivo/i18n";
-import { mobileOnboardingStep } from "@kipivo/i18n/messages";
 import { createContext, useContext, useEffect, useState, type ReactNode } from "react";
 import { Modal, ScrollView, StyleSheet, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { usePreferences } from "./preferences";
 import { onboardingStep, onboardingSteps, shouldShowOnboarding } from "./preferences-model";
 import { useTheme } from "./theme";
-import { Action, Body, Heading, NativeIcon, useCopy } from "./ui";
+import { Action, Body, Heading, NativeIcon } from "./ui";
 
 const steps = [
-  { icon: "forum", title: "mobile.onboardingWelcome", detail: "mobile.onboardingWelcomeDetail" },
-  { icon: "send", title: "mobile.onboardingDispatch", detail: "mobile.onboardingDispatchDetail" },
-  { icon: "devices", title: "mobile.onboardingReview", detail: "mobile.onboardingReviewDetail" },
+  { icon: "forum", title: m.mobileOnboardingWelcome, detail: m.mobileOnboardingWelcomeDetail },
+  { icon: "send", title: m.mobileOnboardingDispatch, detail: m.mobileOnboardingDispatchDetail },
+  { icon: "devices", title: m.mobileOnboardingReview, detail: m.mobileOnboardingReviewDetail },
 ] as const;
 
 const ReplayContext = createContext(() => {});
@@ -20,8 +20,7 @@ export const useReplayOnboarding = () => useContext(ReplayContext);
 export function OnboardingProvider({ children }: { children: ReactNode }) {
   const [step, setStep] = useState<number | null>(null);
   const { preferences, loaded, update } = usePreferences();
-  const t = useCopy();
-  const locale = useLocale();
+  const { t } = useLocale();
   const theme = useTheme();
 
   useEffect(() => {
@@ -43,7 +42,7 @@ export function OnboardingProvider({ children }: { children: ReactNode }) {
           <SafeAreaView style={{ flex: 1, backgroundColor: theme.canvas }}>
             <View style={styles.toolbar}>
               <Action
-                label={t("mobile.onboardingSkip")}
+                label={t(m.mobileOnboardingSkip)}
                 kind="secondary"
                 onPress={() => advance("skip")}
               />
@@ -57,11 +56,11 @@ export function OnboardingProvider({ children }: { children: ReactNode }) {
             </ScrollView>
             <View style={styles.footer}>
               <Body tone="muted">
-                {mobileOnboardingStep({ step: step + 1, total: onboardingSteps }, { locale })}
+                {t(m.mobileOnboardingStep, { step: step + 1, total: onboardingSteps })}
               </Body>
               <Action
                 label={t(
-                  step + 1 === onboardingSteps ? "mobile.onboardingStart" : "mobile.onboardingNext",
+                  step + 1 === onboardingSteps ? m.mobileOnboardingStart : m.mobileOnboardingNext,
                 )}
                 onPress={() => advance("next")}
               />

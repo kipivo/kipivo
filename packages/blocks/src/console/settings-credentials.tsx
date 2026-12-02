@@ -1,8 +1,9 @@
+import { useLocale } from "@kipivo/i18n";
+import * as m from "@kipivo/i18n/messages";
 import type { RpcOutput } from "@kipivo/protocol";
 import { Button, Disclosure, Input, Notice, Select } from "@kipivo/ui";
 import { useMutation } from "@tanstack/react-query";
 import { useState } from "react";
-import { useMessages } from "../shared";
 import { useConsole } from "./context";
 import { credentialPresets } from "./credential-presets";
 import { SettingsField } from "./settings-field";
@@ -17,7 +18,7 @@ export function ModelCredentials({
   refresh: () => Promise<void>;
 }) {
   const { client } = useConsole();
-  const { t } = useMessages();
+  const { t } = useLocale();
   const [selection, setSelection] = useState<keyof typeof credentialPresets>("openai");
   const preset = credentialPresets[selection];
   const add = useMutation({
@@ -34,7 +35,7 @@ export function ModelCredentials({
   });
   return (
     <section className="grid gap-4 rounded-panel border border-border bg-card p-4 sm:p-5">
-      <h2 className="font-semibold">{t("settings.credentials")}</h2>
+      <h2 className="font-semibold">{t(m.settingsCredentials)}</h2>
       {credentials.length > 0 && (
         <ul className="divide-y divide-border">
           {credentials.map((item) => (
@@ -42,7 +43,7 @@ export function ModelCredentials({
           ))}
         </ul>
       )}
-      <Disclosure summaryClassName="text-sm font-medium" summary={t("settings.add")}>
+      <Disclosure summaryClassName="text-sm font-medium" summary={t(m.settingsAdd)}>
         <form
           className="mt-3 grid gap-3"
           onSubmit={(event) => {
@@ -57,7 +58,7 @@ export function ModelCredentials({
           }}
         >
           <div className="grid gap-3 sm:grid-cols-2">
-            <SettingsField label={t("settings.provider")}>
+            <SettingsField label={t(m.settingsProvider)}>
               {(id) => (
                 <Select
                   id={id}
@@ -70,21 +71,21 @@ export function ModelCredentials({
                     value,
                     label:
                       value === "compatible"
-                        ? t("settings.compatible")
+                        ? t(m.settingsCompatible)
                         : value === "ollama"
-                          ? t("settings.ollamaGateway")
+                          ? t(m.settingsOllamaGateway)
                           : item.label,
                   }))}
                 />
               )}
             </SettingsField>
-            <SettingsField label={t("settings.label")}>
+            <SettingsField label={t(m.settingsLabel)}>
               {(id) => (
                 <Input key={selection} id={id} name="label" defaultValue={preset.label} required />
               )}
             </SettingsField>
             {preset.provider !== "openai" && (
-              <SettingsField label={t("settings.baseUrl")}>
+              <SettingsField label={t(m.settingsBaseUrl)}>
                 {(id) => (
                   <Input
                     key={selection}
@@ -98,7 +99,7 @@ export function ModelCredentials({
                 )}
               </SettingsField>
             )}
-            <SettingsField label={t("settings.apiKey")}>
+            <SettingsField label={t(m.settingsApiKey)}>
               {(id) => (
                 <Input
                   type="password"
@@ -110,7 +111,7 @@ export function ModelCredentials({
                 />
               )}
             </SettingsField>
-            <SettingsField label={t("settings.inputRate")}>
+            <SettingsField label={t(m.settingsInputRate)}>
               {(id) => (
                 <Input
                   type="number"
@@ -124,7 +125,7 @@ export function ModelCredentials({
                 />
               )}
             </SettingsField>
-            <SettingsField label={t("settings.outputRate")}>
+            <SettingsField label={t(m.settingsOutputRate)}>
               {(id) => (
                 <Input
                   type="number"
@@ -140,16 +141,16 @@ export function ModelCredentials({
             </SettingsField>
           </div>
           {preset.provider !== "openai" && (
-            <p className="text-sm text-muted-foreground">{t("settings.httpsCredentialHint")}</p>
+            <p className="text-sm text-muted-foreground">{t(m.settingsHttpsCredentialHint)}</p>
           )}
           {preset.rates && (
             <p className="text-sm text-muted-foreground">
-              {t("settings.referenceRates", { name: preset.rates.model })}
+              {t(m.settingsReferenceRates, { name: preset.rates.model })}
             </p>
           )}
-          {add.isError && <Notice>{t("settings.failed")}</Notice>}
+          {add.isError && <Notice>{t(m.settingsFailed)}</Notice>}
           <Button type="submit" className="justify-self-start" disabled={add.isPending}>
-            {t("settings.add")}
+            {t(m.settingsAdd)}
           </Button>
         </form>
       </Disclosure>
@@ -159,7 +160,7 @@ export function ModelCredentials({
 
 function CredentialRow({ item, refresh }: { item: Credential; refresh: () => Promise<void> }) {
   const { client } = useConsole();
-  const { t } = useMessages();
+  const { t } = useLocale();
   const test = useMutation({
     mutationFn: () => client.rpc.settings.testCredential({ credentialId: item.id }),
   });
@@ -179,7 +180,7 @@ function CredentialRow({ item, refresh }: { item: Credential; refresh: () => Pro
           disabled={test.isPending || remove.isPending}
           onClick={() => test.mutate()}
         >
-          {t("settings.test")}
+          {t(m.settingsTest)}
         </Button>
         <Button
           variant="secondary"
@@ -187,12 +188,12 @@ function CredentialRow({ item, refresh }: { item: Credential; refresh: () => Pro
           disabled={test.isPending || remove.isPending}
           onClick={() => remove.mutate()}
         >
-          {t("settings.remove")}
+          {t(m.settingsRemove)}
         </Button>
       </div>
-      {test.isSuccess && <span role="status">{t("settings.connectionPassed")}</span>}
-      {test.isError && <Notice>{t("settings.connectionFailed")}</Notice>}
-      {remove.isError && <Notice>{t("settings.failed")}</Notice>}
+      {test.isSuccess && <span role="status">{t(m.settingsConnectionPassed)}</span>}
+      {test.isError && <Notice>{t(m.settingsConnectionFailed)}</Notice>}
+      {remove.isError && <Notice>{t(m.settingsFailed)}</Notice>}
     </li>
   );
 }

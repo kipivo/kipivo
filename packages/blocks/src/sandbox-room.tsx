@@ -1,3 +1,5 @@
+import { useLocale } from "@kipivo/i18n";
+import * as m from "@kipivo/i18n/messages";
 import {
   framePosition,
   keys,
@@ -9,17 +11,33 @@ import { Button, Input } from "@kipivo/ui";
 import { useQueryClient } from "@tanstack/react-query";
 import { useEffect, useId, useRef, useState, type RefObject } from "react";
 import { SettingsTime } from "./bots/bot-settings/shared";
-import { useMessages } from "./shared";
 import { useConsole } from "./console";
 import type { Approval } from "./bots/bot-approval-card";
 
 const wheelStep = 480;
 const scrolls = [
-  ["computer.scrollUp", 0, -wheelStep],
-  ["computer.scrollDown", 0, wheelStep],
-  ["computer.scrollLeft", -wheelStep, 0],
-  ["computer.scrollRight", wheelStep, 0],
+  ["scrollUp", m.computerScrollUp, 0, -wheelStep],
+  ["scrollDown", m.computerScrollDown, 0, wheelStep],
+  ["scrollLeft", m.computerScrollLeft, -wheelStep, 0],
+  ["scrollRight", m.computerScrollRight, wheelStep, 0],
 ] as const;
+const issueLabels = {
+  conflict: m.computerConflict,
+  expired: m.computerExpired,
+  closed: m.computerClosed,
+};
+const keyLabels = {
+  Enter: m.computerKeyEnter,
+  Tab: m.computerKeyTab,
+  Escape: m.computerKeyEscape,
+  Backspace: m.computerKeyBackspace,
+  Delete: m.computerKeyDelete,
+  ArrowUp: m.computerKeyArrowUp,
+  ArrowDown: m.computerKeyArrowDown,
+  ArrowLeft: m.computerKeyArrowLeft,
+  ArrowRight: m.computerKeyArrowRight,
+  Space: m.computerKeySpace,
+};
 
 export default function SandboxRoom({
   approval,
@@ -32,7 +50,7 @@ export default function SandboxRoom({
 }) {
   const cache = useQueryClient();
   const { client } = useConsole();
-  const { t } = useMessages();
+  const { t } = useLocale();
   const dialog = useRef<HTMLDialogElement>(null);
   const image = useRef<HTMLImageElement>(null);
   const title = useId();
@@ -103,12 +121,12 @@ export default function SandboxRoom({
 
   const status =
     approval.status !== "pending"
-      ? "computer.closed"
+      ? m.computerClosed
       : room.issue
-        ? (`computer.${room.issue}` as const)
+        ? issueLabels[room.issue]
         : room.lease
-          ? "computer.controlling"
-          : "computer.observeOnly";
+          ? m.computerControlling
+          : m.computerObserveOnly;
   const center = frame
     ? { x: Math.floor(frame.width / 2), y: Math.floor(frame.height / 2) }
     : { x: 0, y: 0 };
@@ -125,10 +143,10 @@ export default function SandboxRoom({
     >
       <header className="sticky top-0 z-10 flex flex-wrap items-center justify-between gap-2 border-b border-border bg-popover px-4 py-3 sm:px-5">
         <h2 id={title} className="text-base font-semibold">
-          {t("computer.room")}
+          {t(m.computerRoom)}
         </h2>
         <Button size="sm" variant="ghost" onClick={onClose}>
-          {t("computer.closeRoom")}
+          {t(m.computerCloseRoom)}
         </Button>
       </header>
       <div className="grid gap-4 p-4 sm:p-5">
@@ -139,7 +157,7 @@ export default function SandboxRoom({
             </p>
             {room.lease && (
               <p className="text-sm text-muted-foreground">
-                {t("computer.until")} <SettingsTime value={room.lease.expiresAt} />
+                {t(m.computerUntil)} <SettingsTime value={room.lease.expiresAt} />
               </p>
             )}
           </div>
@@ -147,7 +165,7 @@ export default function SandboxRoom({
             {room.lease ? (
               <>
                 <Button size="sm" disabled={!room.canManageLease} onClick={() => void room.renew()}>
-                  {t("computer.renew")}
+                  {t(m.computerRenew)}
                 </Button>
                 <Button
                   size="sm"
@@ -164,7 +182,7 @@ export default function SandboxRoom({
                     });
                   }}
                 >
-                  {t("computer.release")}
+                  {t(m.computerRelease)}
                 </Button>
               </>
             ) : (
@@ -174,15 +192,15 @@ export default function SandboxRoom({
                 disabled={!room.canTakeover}
                 onClick={() => void room.takeOver()}
               >
-                {t("computer.acquire")}
+                {t(m.computerAcquire)}
               </Button>
             )}
           </div>
         </div>
-        {room.lease && <p className="text-sm text-muted-foreground">{t("computer.leaveHint")}</p>}
+        {room.lease && <p className="text-sm text-muted-foreground">{t(m.computerLeaveHint)}</p>}
         {!!room.error && !room.issue && (
           <p role="alert" className="text-sm text-destructive">
-            {t("computer.inputError")}
+            {t(m.computerInputError)}
           </p>
         )}
         <div className="grid min-h-36 place-items-center overflow-hidden rounded-panel border border-border bg-muted">
@@ -192,7 +210,7 @@ export default function SandboxRoom({
               src={sandboxFrameUri(frame)}
               width={frame.width}
               height={frame.height}
-              alt={t("computer.screen")}
+              alt={t(m.computerScreen)}
               draggable={false}
               className={`h-auto max-h-[50dvh] w-auto max-w-full select-none ${canControl ? "cursor-crosshair" : ""}`}
               onClick={(event) => {
@@ -212,7 +230,7 @@ export default function SandboxRoom({
             />
           ) : approval.status === "pending" && !room.issue ? (
             <p role="status" className="p-4 text-sm text-muted-foreground">
-              {t(room.screenError ? "computer.screenError" : "computer.screenLoading")}
+              {t(room.screenError ? m.computerScreenError : m.computerScreenLoading)}
             </p>
           ) : null}
         </div>
@@ -227,7 +245,7 @@ export default function SandboxRoom({
           }}
         >
           <label htmlFor={textId} className="text-sm font-medium">
-            {t("computer.remoteText")}
+            {t(m.computerRemoteText)}
           </label>
           <div className="flex flex-wrap items-center gap-2">
             <Input
@@ -241,26 +259,26 @@ export default function SandboxRoom({
               className="flex-1 basis-40"
             />
             <Button type="submit" size="sm" disabled={!canControl || !text}>
-              {t("computer.sendText")}
+              {t(m.computerSendText)}
             </Button>
           </div>
         </form>
         <fieldset className="min-w-0" disabled={!canControl}>
-          <legend className="mb-1 text-sm font-medium">{t("computer.keys")}</legend>
+          <legend className="mb-1 text-sm font-medium">{t(m.computerKeys)}</legend>
           <div className="flex flex-wrap gap-1">
             {sandboxKeys.map((key) => (
               <Button key={key} size="sm" onClick={() => void send({ type: "key", key })}>
-                {t(`computer.key.${key}`)}
+                {t(keyLabels[key])}
               </Button>
             ))}
           </div>
         </fieldset>
         <fieldset className="min-w-0" disabled={!canControl}>
-          <legend className="mb-1 text-sm font-medium">{t("computer.scroll")}</legend>
+          <legend className="mb-1 text-sm font-medium">{t(m.computerScroll)}</legend>
           <div className="flex flex-wrap gap-1">
-            {scrolls.map(([label, deltaX, deltaY]) => (
+            {scrolls.map(([key, label, deltaX, deltaY]) => (
               <Button
-                key={label}
+                key={key}
                 size="sm"
                 onClick={() => void send({ type: "scroll", ...center, deltaX, deltaY })}
               >
@@ -268,7 +286,7 @@ export default function SandboxRoom({
               </Button>
             ))}
             <Button size="sm" onClick={() => void send({ type: "click", ...center })}>
-              {t("computer.clickCenter")}
+              {t(m.computerClickCenter)}
             </Button>
           </div>
         </fieldset>

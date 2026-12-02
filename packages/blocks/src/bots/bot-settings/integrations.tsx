@@ -1,12 +1,14 @@
+import { useLocale } from "@kipivo/i18n";
+import * as m from "@kipivo/i18n/messages";
 import { Checkbox } from "@kipivo/ui";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useConsole } from "../../console/context";
-import { useAction, useMessages } from "../../shared";
+import { useAction } from "../../shared";
 import { SettingsError, SettingsListStatus, SettingsSection, type Bot } from "./shared";
 
 export function BotIntegrationSettings({ bot }: { bot: Bot }) {
   const { client } = useConsole();
-  const { t } = useMessages();
+  const { t } = useLocale();
   const cache = useQueryClient();
   const action = useAction();
   const servers = useQuery({
@@ -19,7 +21,7 @@ export function BotIntegrationSettings({ bot }: { bot: Bot }) {
     queryFn: () => client.rpc.mcp.capabilities({ botId: bot.id }),
   });
   return (
-    <SettingsSection title="mcp.title" description="mcp.botDescription">
+    <SettingsSection title={t(m.mcpTitle)} description={t(m.mcpBotDescription)}>
       <SettingsListStatus
         pending={servers.isPending || capabilities.isPending}
         error={servers.error ?? capabilities.error}
@@ -53,7 +55,7 @@ export function BotIntegrationSettings({ bot }: { bot: Bot }) {
           </label>
         ))}
       {servers.data?.length === 0 && (
-        <p className="text-sm text-muted-foreground">{t("mcp.empty")}</p>
+        <p className="text-sm text-muted-foreground">{t(m.mcpEmpty)}</p>
       )}
     </SettingsSection>
   );

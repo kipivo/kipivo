@@ -1,17 +1,22 @@
-import { translate, type MessageKey } from "@kipivo/i18n/copy";
+import { useLocale } from "@kipivo/i18n";
+import * as m from "@kipivo/i18n/messages";
 import type { RunStatus } from "@kipivo/protocol";
 import { Badge } from "@kipivo/ui";
-import { useLocale } from "@kipivo/i18n";
 import { useRef, useState, type ReactNode } from "react";
 
-export function useMessages() {
-  const locale = useLocale();
-  return {
-    locale,
-    t: (key: MessageKey, values?: Parameters<typeof translate>[2]) =>
-      translate(locale, key, values),
-  };
-}
+const statusLabels = {
+  queued: m.statusQueued,
+  dispatching: m.statusDispatching,
+  running: m.statusRunning,
+  cancelling: m.statusCancelling,
+  awaiting_review: m.statusAwaitingReview,
+  merging: m.statusMerging,
+  merged: m.statusMerged,
+  completed: m.statusCompleted,
+  rejected: m.statusRejected,
+  failed: m.statusFailed,
+  cancelled: m.statusCancelled,
+} satisfies Record<RunStatus, typeof m.statusQueued>;
 
 export function useAction() {
   const lock = useRef(false);
@@ -61,7 +66,7 @@ export function Panel({
 }
 
 export function RunBadge({ status }: { status: RunStatus }) {
-  const { t } = useMessages();
+  const { t } = useLocale();
   const tone = {
     queued: "neutral",
     dispatching: "info",
@@ -77,7 +82,7 @@ export function RunBadge({ status }: { status: RunStatus }) {
   } as const;
   return (
     <Badge tone={tone[status]} dot pulse={status === "running" || status === "dispatching"}>
-      {t(`status.${status}`)}
+      {t(statusLabels[status])}
     </Badge>
   );
 }

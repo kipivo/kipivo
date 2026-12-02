@@ -1,6 +1,6 @@
 import { ConsoleProvider, QuickDispatch } from "@kipivo/blocks";
 import { useLocale } from "@kipivo/i18n";
-import { translate } from "@kipivo/i18n/copy";
+import * as m from "@kipivo/i18n/messages";
 import { promptLink, type PromptLink } from "@kipivo/protocol";
 import { Button, Input, Notice } from "@kipivo/ui";
 import { useEffect, useState } from "react";
@@ -8,8 +8,7 @@ import { useConsoleNavigation } from "../../router";
 import { DesktopSignIn, useDesktopSession } from "./session";
 
 export function DesktopDispatchWindow() {
-  const locale = useLocale();
-  const t = (key: Parameters<typeof translate>[1]) => translate(locale, key);
+  const { t } = useLocale();
   const { host } = useDesktopSession();
   const navigation = useConsoleNavigation();
   const [shortcut, setShortcut] = useState("");
@@ -97,13 +96,13 @@ export function DesktopDispatchWindow() {
         data-tauri-drag-region
         className="flex items-center justify-between gap-2 border-b border-border pb-2"
       >
-        <h1 className="text-lg font-semibold">{t("command.dispatch")}</h1>
+        <h1 className="text-lg font-semibold">{t(m.commandDispatch)}</h1>
         <div className="flex gap-2">
           <Button size="sm" onClick={() => setEditing((value) => !value)}>
-            {t("spotlight.shortcut")}
+            {t(m.spotlightShortcut)}
           </Button>
           <Button size="sm" onClick={() => void close()}>
-            {t("spotlight.close")}
+            {t(m.spotlightClose)}
           </Button>
         </div>
       </header>
@@ -127,7 +126,7 @@ export function DesktopDispatchWindow() {
           }}
         >
           <label className="grid grow gap-1 text-sm">
-            {t("spotlight.shortcut")}
+            {t(m.spotlightShortcut)}
             <Input
               value={shortcut}
               onChange={(event) => setShortcut(event.target.value)}
@@ -135,15 +134,15 @@ export function DesktopDispatchWindow() {
             />
           </label>
           <Button type="submit" size="sm">
-            {t("spotlight.saveShortcut")}
+            {t(m.spotlightSaveShortcut)}
           </Button>
         </form>
       )}
-      {error && <Notice>{t("spotlight.failed")}</Notice>}
+      {error && <Notice>{t(m.spotlightFailed)}</Notice>}
       {!host ? (
         <DesktopSignIn />
       ) : draft.invalid ? (
-        <Notice>{t("promptLink.invalid")}</Notice>
+        <Notice>{t(m.promptLinkInvalid)}</Notice>
       ) : (
         <ConsoleProvider host={dispatchHost!} navigation={navigation}>
           <QuickDispatch key={draft.version} link={draft.link} done={done} />

@@ -1,3 +1,5 @@
+import { useLocale } from "@kipivo/i18n";
+import * as m from "@kipivo/i18n/messages";
 import { actionErrorMessage } from "@kipivo/i18n/errors";
 import type { RpcInput, RpcOutput } from "@kipivo/protocol";
 import {
@@ -13,7 +15,6 @@ import { Icon, MoreHorizontalCircle01Icon } from "@kipivo/ui/icons";
 import { useQuery } from "@tanstack/react-query";
 import { useId, useState } from "react";
 import { useConsole } from "../console";
-import { useMessages } from "../shared";
 import { AnswerApproval } from "./approval-interaction";
 
 type Approval = RpcOutput["approvals"]["get"];
@@ -35,7 +36,7 @@ export function ApprovalActions({
   onResetError: () => void;
   onSubmit: (input: ApprovalDecision) => void;
 }) {
-  const { locale, t } = useMessages();
+  const { locale, t } = useLocale();
   const [confirming, setConfirming] = useState<ConfirmKind>();
   const [issueConfirmed, setIssueConfirmed] = useState(false);
   const [feedback, setFeedback] = useState("");
@@ -87,7 +88,7 @@ export function ApprovalActions({
                   onCheckedChange={setIssueConfirmed}
                 />
                 <span>
-                  {t("issues.confirmTransition")}{" "}
+                  {t(m.issuesConfirmTransition)}{" "}
                   <code>{approval.payload.issueTransition.target}</code>
                 </span>
               </label>
@@ -96,7 +97,7 @@ export function ApprovalActions({
             (merge || approval.payload.acceptsNote) && (
               <div className="grid gap-1">
                 <label htmlFor={feedbackId} className="text-sm font-medium">
-                  {t(merge ? "approval.feedback" : "approval.note")}
+                  {t(merge ? m.approvalFeedback : m.approvalNote)}
                 </label>
                 <Textarea
                   id={feedbackId}
@@ -108,23 +109,23 @@ export function ApprovalActions({
             )
           ) : (
             <div className="grid gap-1 text-sm">
-              {confirming === "allow" && <p>{t("approval.allowHint")}</p>}
+              {confirming === "allow" && <p>{t(m.approvalAllowHint)}</p>}
               {requiresTruncationConfirmation && (
-                <p className="text-warning">{t("review.truncatedBody")}</p>
+                <p className="text-warning">{t(m.reviewTruncatedBody)}</p>
               )}
             </div>
           )}
           <div className="flex flex-wrap gap-2">
             <Button size="sm" type="submit" variant="primary" disabled={busy}>
               {confirming === "block"
-                ? t("approval.rejectAndBlock")
+                ? t(m.approvalRejectAndBlock)
                 : confirming === "reject"
-                  ? t("approval.confirmReject")
+                  ? t(m.approvalConfirmReject)
                   : confirming === "allow"
-                    ? t("approval.confirmAllow")
+                    ? t(m.approvalConfirmAllow)
                     : confirming === "keep_branch"
-                      ? t("review.keepBranch")
-                      : t("approval.confirmApprove")}
+                      ? t(m.reviewKeepBranch)
+                      : t(m.approvalConfirmApprove)}
             </Button>
             <Button
               size="sm"
@@ -134,7 +135,7 @@ export function ApprovalActions({
                 setConfirming(undefined);
               }}
             >
-              {t("approval.cancel")}
+              {t(m.approvalCancel)}
             </Button>
           </div>
         </form>
@@ -151,7 +152,7 @@ export function ApprovalActions({
               } else onSubmit({ decision: "approve" });
             }}
           >
-            {t("approval.approve")}
+            {t(m.approvalApprove)}
           </Button>
           {merge && headSha && (
             <Button
@@ -162,7 +163,7 @@ export function ApprovalActions({
                 else onSubmit({ decision: "approve", deliveryMode: "keep_branch" });
               }}
             >
-              {t("review.keepBranch")}
+              {t(m.reviewKeepBranch)}
             </Button>
           )}
           {!hideReject && (
@@ -174,7 +175,7 @@ export function ApprovalActions({
                 setConfirming("reject");
               }}
             >
-              {t("approval.reject")}
+              {t(m.approvalReject)}
             </Button>
           )}
           <DropdownMenu>
@@ -182,7 +183,7 @@ export function ApprovalActions({
               render={
                 <Button size="sm" variant="ghost" className="ml-auto" disabled={busy}>
                   <Icon icon={MoreHorizontalCircle01Icon} size={15} aria-hidden />
-                  {t("approval.moreActions")}
+                  {t(m.approvalMoreActions)}
                 </Button>
               }
             />
@@ -194,7 +195,7 @@ export function ApprovalActions({
                   setConfirming("allow");
                 }}
               >
-                {t("approval.allow")}
+                {t(m.approvalAllow)}
               </DropdownMenuItem>
               {!hideReject && (
                 <DropdownMenuItem
@@ -205,7 +206,7 @@ export function ApprovalActions({
                     setConfirming("block");
                   }}
                 >
-                  {t("approval.rejectAndBlock")}
+                  {t(m.approvalRejectAndBlock)}
                 </DropdownMenuItem>
               )}
             </DropdownMenuContent>
@@ -223,13 +224,13 @@ export function ApprovalActions({
 
 export function TerminalSource({ approval }: { approval: Approval }) {
   const { client } = useConsole();
-  const { t } = useMessages();
+  const { t } = useLocale();
   const runners = useQuery(client.queries.runners(approval.workspaceId));
   const runner = runners.data?.find(({ id }) => id === approval.terminalRunnerId);
   return (
     <p className="text-xs text-muted-foreground">
       {[
-        t("approval.terminalSource"),
+        t(m.approvalTerminalSource),
         approval.terminalMeta?.agent,
         runner?.name,
         approval.terminalMeta?.projectName,

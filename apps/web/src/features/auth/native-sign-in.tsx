@@ -14,12 +14,12 @@ export const authorization = z.object({
 type NativeClient = "desktop" | "mobile";
 
 function NativeSignInError({ client }: { client: NativeClient }) {
-  const locale = useLocale();
+  const { t } = useLocale();
   const message = client === "desktop" ? m.publicStartDesktopSignIn : m.publicStartMobileSignIn;
   return (
     <>
-      <AuthHeading>{m.publicSignIn({}, { locale })}</AuthHeading>
-      <Notice>{message({}, { locale })}</Notice>
+      <AuthHeading>{t(m.publicSignIn)}</AuthHeading>
+      <Notice>{t(message)}</Notice>
     </>
   );
 }
@@ -31,7 +31,7 @@ export function NativeSignIn({
   client: NativeClient;
   search: z.infer<typeof authorization>;
 }) {
-  const locale = useLocale();
+  const { t } = useLocale();
   const session = useBrowserSession();
   if (!search.code_challenge || !search.state) return <NativeSignInError client={client} />;
   if (session !== "signed-in") {
@@ -47,13 +47,13 @@ export function NativeSignIn({
   const action = client === "desktop" ? m.publicOpenDesktop : m.publicOpenMobile;
   return (
     <>
-      <AuthHeading>{title({}, { locale })}</AuthHeading>
-      <p className="text-sm text-muted-foreground">{instructions({}, { locale })}</p>
+      <AuthHeading>{t(title)}</AuthHeading>
+      <p className="text-sm text-muted-foreground">{t(instructions)}</p>
       <form method="post" action={`/api/${client}/authorize`}>
         <input type="hidden" name="code_challenge" value={search.code_challenge} />
         <input type="hidden" name="state" value={search.state} />
         <Button className="w-full" type="submit" variant="primary">
-          {action({}, { locale })}
+          {t(action)}
         </Button>
       </form>
     </>

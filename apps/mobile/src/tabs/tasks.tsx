@@ -1,3 +1,5 @@
+import { useLocale } from "@kipivo/i18n";
+import * as m from "@kipivo/i18n/messages";
 import { keys, useProjectReviews, useRunners } from "@kipivo/client/react";
 import type { RpcOutput } from "@kipivo/protocol";
 import { FlashList } from "@shopify/flash-list";
@@ -18,9 +20,17 @@ import {
   LoadError,
   NativeIcon,
   Pending,
-  useCopy,
 } from "../ui";
 import { TabPage, tabColumn, tabPadding } from "./page";
+
+const approvalKindLabels = {
+  merge_diff: m.approvalKindMergeDiff,
+  shell_command: m.approvalKindShellCommand,
+  external_action: m.approvalKindExternalAction,
+  human_takeover: m.approvalKindHumanTakeover,
+  agent_question: m.approvalKindAgentQuestion,
+  plan_review: m.approvalKindPlanReview,
+};
 
 type Activity = RpcOutput["bots"]["activity"];
 type Bot = RpcOutput["bots"]["list"][number];
@@ -50,7 +60,7 @@ function rowKey(row: Row) {
 export function TasksScreen() {
   const { client, workspaceId } = useSession();
   const router = useRouter();
-  const t = useCopy();
+  const { t } = useLocale();
   const theme = useTheme();
   const filter = useDeviceFilter();
   const deviceName = useDeviceName();
@@ -147,7 +157,7 @@ export function TasksScreen() {
       return (
         <View style={styles.heading}>
           <Heading>
-            {t(row.section === "approvals" ? "activity.pendingApprovals" : "bot.conversations")}
+            {t(row.section === "approvals" ? m.activityPendingApprovals : m.botConversations)}
           </Heading>
         </View>
       );
@@ -157,10 +167,10 @@ export function TasksScreen() {
       return (
         <GroupedCard>
           <GroupedRow
-            title={title ?? t(`approval.kind.${approval.kind}`)}
+            title={title ?? t(approvalKindLabels[approval.kind])}
             detail={botName}
             icon="rule"
-            accessory={<Badge label={t("approval.status.pending")} tone="warning" />}
+            accessory={<Badge label={t(m.approvalStatusPending)} tone="warning" />}
             onPress={() =>
               router.push(
                 approval.botId
@@ -210,12 +220,12 @@ export function TasksScreen() {
 
   return (
     <TabPage
-      title={t("mobile.tasks")}
+      title={t(m.mobileTasks)}
       leading={<DevicePicker />}
       trailing={
         <Pressable
           accessibilityRole="button"
-          accessibilityLabel={t("mobile.dispatch")}
+          accessibilityLabel={t(m.mobileDispatch)}
           onPress={() => router.push("/dispatch")}
           style={({ pressed }) => [
             styles.dispatch,
@@ -246,7 +256,7 @@ export function TasksScreen() {
             <Pending />
           ) : bots.isError || activity.isError || projectReviews.error ? null : (
             <EmptyState
-              title={t(filter === "all" ? "bot.empty" : "mobile.noFilteredConversations")}
+              title={t(filter === "all" ? m.botEmpty : m.mobileNoFilteredConversations)}
             />
           )
         }

@@ -1,11 +1,17 @@
 import { getQuiet, isQuiet, saveNotification } from "./productivity/notifications";
-import { translate } from "@kipivo/i18n/copy";
 import { log } from "./observability";
 import {
   approvalNotificationBody,
   approvalNotificationTerminal,
   budgetNotificationBody,
+  inboxApproval,
+  inboxBudget,
+  inboxRoutine,
+  inboxRunCompleted,
+  inboxRunFailed,
   runCompletionNotification,
+  usageLimit,
+  usageWarning,
 } from "@kipivo/i18n/messages";
 import {
   approvalActionCategory,
@@ -242,14 +248,13 @@ export function createRunPush(db: Db, options: PushOptions = {}) {
           : run.status === "failed"
             ? "run_failed"
             : "approval_pending";
-      const title = translate(
-        "en",
+      const title = (
         kind === "run_completed"
-          ? "inbox.runCompleted"
+          ? inboxRunCompleted
           : kind === "run_failed"
-            ? "inbox.runFailed"
-            : "inbox.approval",
-      );
+            ? inboxRunFailed
+            : inboxApproval
+      )({}, { locale: "en" });
       if (
         !(await noticeDelivery(
           db,
@@ -312,7 +317,7 @@ function createBotApprovalPush(
     const failure = (code: string | number) =>
       warn({ event: "expo_approval_push_failed", approvalId: approval.approvalId, code });
     try {
-      const title = translate("en", "inbox.approval");
+      const title = inboxApproval({}, { locale: "en" });
       if (
         !(await noticeDelivery(
           db,
@@ -385,7 +390,7 @@ export function createRoutineReportPush(db: Db, options: PushOptions = {}) {
           workspaceId: report.workspaceId,
           eventKey: "routine:" + report.messageId,
           kind: "routine_report",
-          title: translate("en", "inbox.routine"),
+          title: inboxRoutine({}, { locale: "en" }),
           body: "",
           targetPath:
             consoleBase(report.workspaceId) +
@@ -434,7 +439,7 @@ export function createBudgetPush(db: Db, options: PushOptions = {}) {
           workspaceId,
           eventKey: "budget:" + botId + ":" + day,
           kind: "budget_alert",
-          title: translate("en", "inbox.budget"),
+          title: inboxBudget({}, { locale: "en" }),
           body: "",
           targetPath: consoleBase(workspaceId) + "/bots/" + botId,
         }))
@@ -466,7 +471,7 @@ export function createThresholdPush(db: Db, options: PushOptions = {}) {
     eventKey: string;
   }) => {
     const { userId, workspaceId, threshold, eventKey } = notice;
-    const message = threshold === 80 ? "usage.warning" : "usage.limit";
+    const message = threshold === 80 ? usageWarning : usageLimit;
     const [inserted] = await db
       .insert(notifications)
       .values({
@@ -474,7 +479,7 @@ export function createThresholdPush(db: Db, options: PushOptions = {}) {
         workspaceId,
         eventKey,
         kind: "budget_alert",
-        title: translate("en", message),
+        title: message({}, { locale: "en" }),
         body: "",
         targetPath: consoleBase(workspaceId) + "/settings",
       })
@@ -489,7 +494,7 @@ export function createThresholdPush(db: Db, options: PushOptions = {}) {
       .where(eq(pushTokens.userId, userId));
     await send(
       devices,
-      (locale) => translate(locale ?? "en", message),
+      (locale) => message({}, { locale: locale ?? "en" }),
       { type: "usage_budget", workspaceId },
       (code) => options.warn?.({ event: "expo_budget_push_failed", botId: workspaceId, code }),
     );

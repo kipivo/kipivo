@@ -1,3 +1,4 @@
+import * as m from "@kipivo/i18n/messages";
 import { FlashList, type FlashListRef, type ListRenderItem } from "@shopify/flash-list";
 import { describeCheckpointRestore, useLocale } from "@kipivo/i18n";
 import { actionErrorMessage, botLimitMessage } from "@kipivo/i18n/errors";
@@ -10,7 +11,7 @@ import { KeyboardAvoidingView, Platform, StyleSheet, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { useSession } from "../session";
 import { useTheme } from "../theme";
-import { Action, Body, LoadError, Pending, Screen, Section, useCopy } from "../ui";
+import { Action, Body, LoadError, Pending, Screen, Section } from "../ui";
 import { BotApprovalCard } from "./approval-card";
 import { AttachmentList } from "../attachments";
 import { BotComposer, OutboxRow, type OutboxMessage } from "./composer";
@@ -27,7 +28,7 @@ type ConversationRow =
 export function BotConversation({ botId, approvalId }: { botId: string; approvalId?: string }) {
   const { client, workspaceId } = useSession();
   const router = useRouter();
-  const t = useCopy();
+  const { t } = useLocale();
   const bot = useQuery(client.queries.bot(workspaceId, botId));
   if (bot.isPending)
     return (
@@ -55,7 +56,7 @@ export function BotConversation({ botId, approvalId }: { botId: string; approval
           title: bot.data.name,
           headerRight: () => (
             <Action
-              label={t("botSettings.title")}
+              label={t(m.botSettingsTitle)}
               kind="secondary"
               onPress={() =>
                 router.push({ pathname: "/bots/[botId]/settings", params: { botId, workspaceId } })
@@ -104,7 +105,7 @@ function Conversation({
   approvalId?: string;
 }) {
   const { client, workspaceId } = useSession();
-  const t = useCopy();
+  const { t } = useLocale();
   const theme = useTheme();
   const router = useRouter();
   const cache = useQueryClient();
@@ -184,7 +185,7 @@ function Conversation({
     ],
     [pages, approvalId, outbox],
   );
-  const closeLabel = t("mobile.close");
+  const closeLabel = t(m.mobileClose);
   const renderRow = useCallback<ListRenderItem<ConversationRow>>(
     ({ item }) => {
       switch (item.kind) {
@@ -254,7 +255,7 @@ function Conversation({
               history.isPending ? (
                 <Pending />
               ) : !history.isError ? (
-                <Body tone="muted">{t("bot.emptyMessages")}</Body>
+                <Body tone="muted">{t(m.botEmptyMessages)}</Body>
               ) : undefined
             }
             ListHeaderComponentStyle={olderMessagesSpacing}
@@ -266,10 +267,10 @@ function Conversation({
                   kind="secondary"
                   label={t(
                     history.isFetchNextPageError
-                      ? "mobile.retry"
+                      ? m.mobileRetry
                       : history.isFetchingNextPage
-                        ? "bot.loadingOlder"
-                        : "bot.loadOlder",
+                        ? m.botLoadingOlder
+                        : m.botLoadOlder,
                   )}
                   disabled={history.isFetching}
                   onPress={() => void history.fetchNextPage()}
@@ -295,8 +296,7 @@ function Conversation({
 }
 
 function MessageRow({ message, botName }: { message: BotMessage; botName: string }) {
-  const t = useCopy();
-  const locale = useLocale();
+  const { locale, t } = useLocale();
   const theme = useTheme();
   if (message.kind === "subagent_result") return <SubagentResult message={message} />;
   if (message.kind === "run_card" && message.runId) {
@@ -325,11 +325,11 @@ function MessageRow({ message, botName }: { message: BotMessage; botName: string
       ]}
     >
       <Body tone="muted">
-        {sent ? t("bot.you") : message.role === "assistant" ? botName : t("bot.system")}
+        {sent ? t(m.botYou) : message.role === "assistant" ? botName : t(m.botSystem)}
       </Body>
       {message.kind === "external_question" && (
         <Body tone="muted">
-          {t(message.role === "assistant" ? "channels.externalReply" : "channels.externalQuestion")}
+          {t(message.role === "assistant" ? m.channelsExternalReply : m.channelsExternalQuestion)}
         </Body>
       )}
       {message.content || message.kind === "approval_card" ? (
@@ -338,7 +338,7 @@ function MessageRow({ message, botName }: { message: BotMessage; botName: string
             ? botLimitMessage(message.failureCode, locale)
             : message.kind === "checkpoint_restore"
               ? describeCheckpointRestore(message.content, locale)
-              : message.content || t("approval.unavailable")}
+              : message.content || t(m.approvalUnavailable)}
         </Body>
       ) : null}
       {(message.executor || message.model) && (
@@ -354,8 +354,7 @@ function MessageRow({ message, botName }: { message: BotMessage; botName: string
 
 function StopTurn({ message }: { message: BotMessage }) {
   const { client, workspaceId } = useSession();
-  const t = useCopy();
-  const locale = useLocale();
+  const { locale, t } = useLocale();
   const cache = useQueryClient();
   const stop = useMutation({
     mutationFn: () => client.rpc.messages.stop({ botId: message.botId, messageId: message.id }),
@@ -365,7 +364,7 @@ function StopTurn({ message }: { message: BotMessage }) {
     <>
       <Action
         kind="secondary"
-        label={t("bot.stopTurn")}
+        label={t(m.botStopTurn)}
         disabled={stop.isPending}
         onPress={() => stop.mutate()}
       />
@@ -375,14 +374,14 @@ function StopTurn({ message }: { message: BotMessage }) {
 }
 
 function SubagentResult({ message }: { message: BotMessage }) {
-  const t = useCopy();
+  const { t } = useLocale();
   const { workspaceId } = useSession();
   const router = useRouter();
   const result = readResult(message.content);
   if (!result) return null;
   const runId = message.runId;
   return (
-    <Section title={t("bot.subagentResult")}>
+    <Section title={t(m.botSubagentResult)}>
       <Body>{[result.label, result.title].filter(Boolean).join(" · ")}</Body>
       <Body tone="muted">{[result.executor, result.model].filter(Boolean).join(" · ")}</Body>
       <RunStatus status={result.status} />
@@ -390,7 +389,7 @@ function SubagentResult({ message }: { message: BotMessage }) {
       {runId && (
         <Action
           kind="secondary"
-          label={t("bot.runDetails")}
+          label={t(m.botRunDetails)}
           onPress={() => router.push({ pathname: "/runs/[runId]", params: { runId, workspaceId } })}
         />
       )}

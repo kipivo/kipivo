@@ -1,13 +1,15 @@
+import { useLocale } from "@kipivo/i18n";
+import * as m from "@kipivo/i18n/messages";
 import { keys } from "@kipivo/client/react";
 import { useQuery } from "@tanstack/react-query";
 import { useRouter } from "expo-router";
 import { RunStatus } from "../run-status";
 import { useSession } from "../session";
-import { Row, useCopy } from "../ui";
+import { Row } from "../ui";
 
 export function BotRunCard({ runId, title }: { runId: string; title: string }) {
   const { client, workspaceId } = useSession();
-  const t = useCopy();
+  const { t } = useLocale();
   const router = useRouter();
   const run = useQuery({
     // Run status changes also publish a workspace invalidation. The conversation
@@ -17,11 +19,11 @@ export function BotRunCard({ runId, title }: { runId: string; title: string }) {
   });
   return (
     <Row
-      title={title || t("mobile.run")}
+      title={title || t(m.mobileRun)}
       detail={
         run.data
           ? [run.data.subagentLabel, run.data.executor, run.data.model].filter(Boolean).join(" · ")
-          : t("bot.reviewRun")
+          : t(m.botReviewRun)
       }
       badge={
         run.data && <RunStatus status={run.data.status} deliveryMode={run.data.deliveryMode} />

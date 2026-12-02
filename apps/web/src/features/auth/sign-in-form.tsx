@@ -29,8 +29,7 @@ export function SignInForm({
   onSuccess: () => void;
   onChallenge: () => void;
 }) {
-  const locale = useLocale();
-  const options = { locale };
+  const { t } = useLocale();
   const { pending, error, submit } = useAuthAction();
   const captcha = useCaptcha(providers.turnstileSiteKey);
 
@@ -53,19 +52,19 @@ export function SignInForm({
       <form method="post" onSubmit={signIn} aria-busy={pending} className="grid gap-3.5">
         <AuthEmailField />
         <PasswordField
-          label={m.publicPassword({}, options)}
+          label={t(m.publicPassword)}
           name="password"
           autoComplete="current-password"
           required
         />
         {providers.passwordReset && (
           <a href={forgotHref} className={`w-fit justify-self-end text-sm ${authLink}`}>
-            {m.authForgot({}, options)}
+            {t(m.authForgot)}
           </a>
         )}
         {captcha.widget}
         <Button type="submit" variant="primary" disabled={pending || captcha.required}>
-          {m.publicEmailSignIn({}, options)}
+          {t(m.publicEmailSignIn)}
         </Button>
       </form>
       {typeof PublicKeyCredential !== "undefined" && (
@@ -78,7 +77,7 @@ export function SignInForm({
             })
           }
         >
-          {m.authPasskey({}, options)}
+          {t(m.authPasskey)}
         </Button>
       )}
       {providers.github && (
@@ -102,7 +101,7 @@ export function SignInForm({
           }}
         >
           <label className="grid gap-1.5 text-sm font-medium">
-            {m.publicDevUsername({}, options)}
+            {t(m.publicDevUsername)}
             <Input
               name="username"
               autoComplete="username"
@@ -112,7 +111,7 @@ export function SignInForm({
             />
           </label>
           <Button type="submit" disabled={pending}>
-            {m.publicDevLogin({}, options)}
+            {t(m.publicDevLogin)}
           </Button>
         </form>
       )}

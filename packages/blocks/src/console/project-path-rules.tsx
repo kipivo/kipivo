@@ -1,8 +1,9 @@
+import { useLocale } from "@kipivo/i18n";
+import * as m from "@kipivo/i18n/messages";
 import { keys } from "@kipivo/client/react";
 import { Button, Checkbox, Input, Notice, Select } from "@kipivo/ui";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
-import { useMessages } from "../shared";
 import { useConsole } from "./context";
 
 export function ProjectPathRules({
@@ -14,7 +15,7 @@ export function ProjectPathRules({
 }) {
   const { client } = useConsole();
   const cache = useQueryClient();
-  const { t } = useMessages();
+  const { t } = useLocale();
   const [role, setRole] = useState<"owner" | "maintainer">("owner");
   const key = [...keys.workspace(workspaceId), "path-rules", projectId];
   const workspaces = useQuery(client.queries.workspaces());
@@ -39,10 +40,10 @@ export function ProjectPathRules({
   });
   if (!canEdit && !list.data?.length) return null;
   const label = (role: "owner" | "maintainer") =>
-    t(role === "owner" ? "team.roleOwner" : "team.roleMaintainer");
+    t(role === "owner" ? m.teamRoleOwner : m.teamRoleMaintainer);
   return (
     <section className="grid gap-3 rounded-panel border border-border bg-card p-4 shadow-card">
-      <h2 className="font-semibold">{t("project.pathRules")}</h2>
+      <h2 className="font-semibold">{t(m.projectPathRules)}</h2>
       {list.data?.map((rule) => (
         <div
           key={rule.id}
@@ -51,11 +52,11 @@ export function ProjectPathRules({
           <code className="wrap-anywhere">{rule.globPattern}</code>
           <span className="text-muted-foreground">{label(rule.minApproverRole)}</span>
           {rule.requireManualAsk && (
-            <span className="text-muted-foreground">{t("project.pathManual")}</span>
+            <span className="text-muted-foreground">{t(m.projectPathManual)}</span>
           )}
           {canEdit && (
             <Button size="sm" disabled={remove.isPending} onClick={() => remove.mutate(rule.id)}>
-              {t("project.pathRemove")}
+              {t(m.projectPathRemove)}
             </Button>
           )}
         </div>
@@ -71,11 +72,11 @@ export function ProjectPathRules({
           }}
         >
           <label className="grid gap-1 text-sm">
-            {t("project.pathGlob")}
+            {t(m.projectPathGlob)}
             <Input name="glob" placeholder="infra/**" required maxLength={200} />
           </label>
           <Select
-            label={t("project.pathRole")}
+            label={t(m.projectPathRole)}
             name="role"
             value={role}
             items={[
@@ -86,14 +87,14 @@ export function ProjectPathRules({
           />
           <label className="flex cursor-pointer items-center gap-2 text-sm">
             <Checkbox name="manual" defaultChecked />
-            {t("project.pathManual")}
+            {t(m.projectPathManual)}
           </label>
           <Button type="submit" size="sm" disabled={save.isPending} className="justify-self-start">
-            {t("project.pathSave")}
+            {t(m.projectPathSave)}
           </Button>
         </form>
       )}
-      {(list.isError || save.isError || remove.isError) && <Notice>{t("settings.failed")}</Notice>}
+      {(list.isError || save.isError || remove.isError) && <Notice>{t(m.settingsFailed)}</Notice>}
     </section>
   );
 }

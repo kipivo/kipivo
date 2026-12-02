@@ -44,11 +44,13 @@ function readLegacyPrefs(): Partial<
 
 export interface ConsolePrefsState {
   sidebarCompact: boolean;
+  contextInspectorOpen: boolean;
   theme: AppearanceTheme;
   runFlowMode: RunFlowMode;
   diagnosticsEnabled: boolean;
   setSidebarCompact: (compact: boolean) => void;
   toggleSidebarCompact: () => void;
+  setContextInspectorOpen: (open: boolean) => void;
   setTheme: (theme: AppearanceTheme) => void;
   setRunFlowMode: (mode: RunFlowMode) => void;
   setDiagnosticsEnabled: (enabled: boolean) => void;
@@ -58,11 +60,13 @@ export const useConsolePrefs = create<ConsolePrefsState>()(
   persist(
     (set) => ({
       sidebarCompact: false,
+      contextInspectorOpen: true,
       theme: "system",
       runFlowMode: "run",
       diagnosticsEnabled: false,
       setSidebarCompact: (sidebarCompact) => set({ sidebarCompact }),
       toggleSidebarCompact: () => set((state) => ({ sidebarCompact: !state.sidebarCompact })),
+      setContextInspectorOpen: (contextInspectorOpen) => set({ contextInspectorOpen }),
       setTheme: (theme) => set({ theme }),
       setRunFlowMode: (mode) => set({ runFlowMode: mode }),
       setDiagnosticsEnabled: (diagnosticsEnabled) => set({ diagnosticsEnabled }),
@@ -72,6 +76,7 @@ export const useConsolePrefs = create<ConsolePrefsState>()(
       storage: createJSONStorage(browserStorage),
       partialize: (state) => ({
         sidebarCompact: state.sidebarCompact,
+        contextInspectorOpen: state.contextInspectorOpen,
         theme: state.theme,
         runFlowMode: state.runFlowMode,
         diagnosticsEnabled: state.diagnosticsEnabled,
@@ -90,6 +95,10 @@ export const useConsolePrefs = create<ConsolePrefsState>()(
               typeof data.sidebarCompact === "boolean"
                 ? data.sidebarCompact
                 : current.sidebarCompact,
+            contextInspectorOpen:
+              typeof data.contextInspectorOpen === "boolean"
+                ? data.contextInspectorOpen
+                : current.contextInspectorOpen,
             theme,
             runFlowMode: flow.success ? flow.data : current.runFlowMode,
             diagnosticsEnabled:

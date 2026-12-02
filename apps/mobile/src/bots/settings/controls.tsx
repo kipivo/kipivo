@@ -1,12 +1,12 @@
+import * as m from "@kipivo/i18n/messages";
 import { keys, type KipivoClient } from "@kipivo/client/react";
 import { actionErrorMessage } from "@kipivo/i18n/errors";
-import { type MessageKey } from "@kipivo/i18n/copy";
 import { useLocale } from "@kipivo/i18n";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import type { ReactNode } from "react";
 import { Alert, StyleSheet, Text, View } from "react-native";
 import { useTheme } from "../../theme";
-import { Body, LoadError, Pending, Row, Section, useCopy } from "../../ui";
+import { Body, LoadError, Pending, Row, Section } from "../../ui";
 
 export type BotSettingsProps = { client: KipivoClient; workspaceId: string; botId: string };
 
@@ -22,7 +22,7 @@ export function useSettingsMutation<Input, Output>(
 }
 
 export function SettingsError({ error }: { error: unknown }) {
-  const locale = useLocale();
+  const { locale } = useLocale();
   return error ? (
     <View accessibilityLiveRegion="polite">
       <Body tone="danger">{actionErrorMessage(error, locale)}</Body>
@@ -31,11 +31,11 @@ export function SettingsError({ error }: { error: unknown }) {
 }
 
 export function useConfirmRemove() {
-  const t = useCopy();
-  return (label: MessageKey, hint: MessageKey, remove: () => void) =>
-    Alert.alert(t(label), t(hint), [
-      { text: t("botSettings.cancel"), style: "cancel" },
-      { text: t(label), style: "destructive", onPress: remove },
+  const { t } = useLocale();
+  return (label: string, hint: string, remove: () => void) =>
+    Alert.alert(label, hint, [
+      { text: t(m.botSettingsCancel), style: "cancel" },
+      { text: label, style: "destructive", onPress: remove },
     ]);
 }
 
@@ -45,16 +45,15 @@ export function SettingsList<T>({
   children,
 }: {
   query: { data?: T[]; isPending: boolean; isError: boolean; refetch: () => void };
-  empty: MessageKey;
+  empty: string;
   children: (items: T[]) => ReactNode;
 }) {
-  const t = useCopy();
   if (query.isPending) return <Pending />;
   if (query.isError || !query.data) return <LoadError retry={query.refetch} />;
   return query.data.length ? (
     <Section>{children(query.data)}</Section>
   ) : (
-    <Body tone="muted">{t(empty)}</Body>
+    <Body tone="muted">{empty}</Body>
   );
 }
 
@@ -78,22 +77,21 @@ export function SettingsOptions<T extends string>({
   disabled,
   onChange,
 }: {
-  label: MessageKey;
-  options: readonly { value: T; label: MessageKey; hint: MessageKey }[];
+  label: string;
+  options: readonly { value: T; label: string; hint: string }[];
   value: T;
   disabled?: boolean;
   onChange: (value: T) => void;
 }) {
-  const t = useCopy();
   const theme = useTheme();
   return (
     <Section>
-      <Body>{t(label)}</Body>
+      <Body>{label}</Body>
       {options.map((option) => (
         <Row
           key={option.value}
-          title={t(option.label)}
-          detail={t(option.hint)}
+          title={option.label}
+          detail={option.hint}
           selected={value === option.value}
           disabled={disabled}
           onPress={() => onChange(option.value)}
@@ -120,15 +118,14 @@ export function SettingsDate({
   iso,
   timeZone,
 }: {
-  label: MessageKey;
+  label: string;
   iso: string;
   timeZone?: string;
 }) {
-  const t = useCopy();
-  const locale = useLocale();
+  const { locale } = useLocale();
   return (
     <Body tone="muted">
-      {t(label)} ·{" "}
+      {label} ·{" "}
       {new Date(iso).toLocaleString(
         locale,
         timeZone ? { timeZone, timeZoneName: "short" } : undefined,

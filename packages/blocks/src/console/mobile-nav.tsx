@@ -1,6 +1,7 @@
+import { useLocale } from "@kipivo/i18n";
+import * as m from "@kipivo/i18n/messages";
 import { Button } from "@kipivo/ui";
 import { useEffect, useId, useRef, type RefObject } from "react";
-import { useMessages } from "../shared";
 import { useConsoleUi } from "../store/console-ui";
 import { Inbox } from "./inbox";
 import { WorkspaceSidebar, type SidebarData } from "./sidebar";
@@ -13,9 +14,9 @@ export function CommandTrigger({
   small: boolean;
   onOpen?: (trigger: HTMLButtonElement) => void;
 }) {
-  const { t } = useMessages();
+  const { t } = useLocale();
   const openPalette = useConsoleUi((state) => state.openCommandPalette);
-  const commandLabel = t("palette.title");
+  const commandLabel = t(m.paletteTitle);
   return (
     <Button
       size="sm"
@@ -56,7 +57,7 @@ export function MobileNav({
   sidebar: SidebarData;
   resizeFocus: RefObject<HTMLButtonElement | null>;
 }) {
-  const { t } = useMessages();
+  const { t } = useLocale();
   const drawerOpen = useConsoleUi((state) => state.drawerOpen);
   const setDrawerOpen = useConsoleUi((state) => state.setDrawerOpen);
   const openPalette = useConsoleUi((state) => state.openCommandPalette);
@@ -85,7 +86,9 @@ export function MobileNav({
     return () => {
       wide.removeEventListener("change", onResize);
       if (dialog.open) dialog.close();
-      (wide.matches ? resizeTarget : menuButton)?.focus({ preventScroll: true });
+      (wide.matches ? (resizeTarget ?? document.getElementById("main")) : menuButton)?.focus({
+        preventScroll: true,
+      });
     };
   }, [drawerOpen, resizeFocus, setDrawerOpen]);
 
@@ -94,12 +97,12 @@ export function MobileNav({
     setDrawerOpen(false);
   }
 
-  const menuLabel = t("console.openNavigation");
-  const closeLabel = t("console.closeNavigation");
+  const menuLabel = t(m.consoleOpenNavigation);
+  const closeLabel = t(m.consoleCloseNavigation);
 
   return (
     <>
-      <header className="sticky top-(--console-top-inset) z-10 flex items-center gap-2.5 border-b border-sidebar-border bg-sidebar px-4 py-2.5 lg:hidden">
+      <header className="sticky top-(--console-top-inset) z-10 flex shrink-0 items-center gap-2.5 border-b border-sidebar-border bg-sidebar px-4 py-2.5 lg:hidden">
         <Button
           ref={menu}
           size="sm"
@@ -134,7 +137,7 @@ export function MobileNav({
         }}
       >
         <h2 id={drawerTitleId} className="sr-only">
-          {t("console.workspace")}
+          {t(m.consoleWorkspace)}
         </h2>
         {drawerOpen && (
           <WorkspaceSidebar

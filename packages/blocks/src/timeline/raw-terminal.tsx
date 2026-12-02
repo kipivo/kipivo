@@ -1,9 +1,11 @@
+import { useLocale } from "@kipivo/i18n";
+import * as m from "@kipivo/i18n/messages";
 import type { KipivoClient } from "@kipivo/client/react";
 import type { RpcOutput } from "@kipivo/protocol";
 import { Button, Input, ScrollArea } from "@kipivo/ui";
 import { useMemo, useState } from "react";
 import { saveDownloadedFile } from "../attachments";
-import { useAction, useMessages } from "../shared";
+import { useAction } from "../shared";
 import {
   highlightTerminal,
   matchingTerminalPages,
@@ -66,7 +68,7 @@ export function TerminalText({
 }
 
 export function RawTerminal({ artifact, files }: { artifact: Artifact; files?: FileClient }) {
-  const { t } = useMessages();
+  const { t } = useLocale();
   const [query, setQuery] = useState("");
   const [page, setPage] = useState(0);
   const download = useAction();
@@ -85,7 +87,7 @@ export function RawTerminal({ artifact, files }: { artifact: Artifact; files?: F
     <div className="grid min-w-0 gap-3">
       <div className="flex flex-wrap items-end justify-between gap-2">
         <label className="grid flex-1 gap-1 text-xs font-semibold">
-          {t("timeline.searchLog")}
+          {t(m.timelineSearchLog)}
           <Input
             size="sm"
             type="search"
@@ -108,30 +110,30 @@ export function RawTerminal({ artifact, files }: { artifact: Artifact; files?: F
               })
             }
           >
-            {t("timeline.downloadLog")}
+            {t(m.timelineDownloadLog)}
           </Button>
         )}
       </div>
       {artifact.truncated && (
-        <p className="text-xs text-muted-foreground">{t("timeline.truncatedLog")}</p>
+        <p className="text-xs text-muted-foreground">{t(m.timelineTruncatedLog)}</p>
       )}
       {download.error !== null && (
         <p role="alert" className="text-sm text-destructive">
-          {t("timeline.loadLogFailed")}
+          {t(m.timelineLoadLogFailed)}
         </p>
       )}
       {visible ? (
         <>
           <ScrollArea
             key={current}
-            label={t("timeline.rawLog")}
+            label={t(m.timelineRawLog)}
             className="max-h-[28rem] rounded-control border border-border bg-muted"
           >
             <TerminalText spans={visible.spans} search={query} context={context} />
           </ScrollArea>
           {document.pages.length > 1 && (
             <nav
-              aria-label={t("timeline.rawLog")}
+              aria-label={t(m.timelineRawLog)}
               className="flex flex-wrap items-center justify-end gap-2"
             >
               <span role="status" className="font-mono text-xs text-muted-foreground">
@@ -142,21 +144,21 @@ export function RawTerminal({ artifact, files }: { artifact: Artifact; files?: F
                 disabled={selected === 0}
                 onClick={() => setPage(matching[selected - 1]!)}
               >
-                {t(searching ? "timeline.previousMatch" : "review.previousLines")}
+                {t(searching ? m.timelinePreviousMatch : m.reviewPreviousLines)}
               </Button>
               <Button
                 size="sm"
                 disabled={selected >= matching.length - 1}
                 onClick={() => setPage(matching[selected + 1]!)}
               >
-                {t(searching ? "timeline.nextMatch" : "review.nextLines")}
+                {t(searching ? m.timelineNextMatch : m.reviewNextLines)}
               </Button>
             </nav>
           )}
         </>
       ) : (
         <p role="status" className="text-sm text-muted-foreground">
-          {t(document.pages.length ? "timeline.noMatches" : "timeline.noRawLog")}
+          {t(document.pages.length ? m.timelineNoMatches : m.timelineNoRawLog)}
         </p>
       )}
     </div>
