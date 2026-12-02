@@ -1,0 +1,23 @@
+apps/mobile/app.json
+  s_c9f0496870194f::t_1013d5111e59ab 7,26
+apps/mobile/package.json
+  s_c9f0496870194f::t_1013d5111e59ab 3
+bun.lock
+  s_c9f0496870194f::t_af6eefbcc7acb0 81
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.6.24",
+  "base_commit_sha": "bd10302c006a2f4fd4c2a8a3ff1a75b77532fda3",
+  "prompts": {},
+  "sessions": {
+    "s_c9f0496870194f": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a23638-6d4c-7163-ac39-b38910fc132f",
+        "model": "gpt-6.2-sol"
+      },
+      "human_author": "Zack <heyloyep@gmail.com>"
+    }
+  }
+}
