@@ -1,4 +1,5 @@
 import { expect, test } from "bun:test";
+import { resolve } from "node:path";
 import { readDatabaseEnv } from "@kipivo/db/env";
 import { readApiEnv } from "./env";
 
@@ -9,6 +10,37 @@ const production = {
   BETTER_AUTH_URL: "https://kipivo.example.test",
   BETTER_AUTH_SECRET: "a".repeat(32),
 };
+
+test("the API dev task receives model configuration and the credential encryption secret", () => {
+  const vars = {
+    KIPIVO_BOT_API_KEY: "fixture-key",
+    KIPIVO_BOT_MODEL: "fixture-model",
+    KIPIVO_BOT_BASE_URL: "http://127.0.0.1/v1",
+    KIPIVO_BOT_INPUT_CENTS_PER_MILLION: "1",
+    KIPIVO_BOT_OUTPUT_CENTS_PER_MILLION: "2",
+    KIPIVO_CREDENTIALS_SECRET: "fixture-secret",
+  };
+  const plan = Bun.spawnSync(
+    [
+      process.execPath,
+      "x",
+      "--no-install",
+      "turbo",
+      "run",
+      "dev",
+      "--filter=@kipivo/api",
+      "--dry=json",
+    ],
+    { cwd: resolve(import.meta.dir, "../../.."), env: { ...process.env, ...vars } },
+  );
+  expect(plan.exitCode).toBe(0);
+  const tasks: { taskId: string; environmentVariables: { passthrough: string[] } }[] = JSON.parse(
+    plan.stdout.toString(),
+  ).tasks;
+  const dev = tasks.find((task) => task.taskId === "@kipivo/api#dev");
+  const names = dev?.environmentVariables.passthrough.map((entry) => entry.split("=")[0]);
+  expect(names).toEqual(expect.arrayContaining(Object.keys(vars)));
+});
 
 test("keeps development defaults and requires the production connections", () => {
   const dev = readApiEnv({});

@@ -23,7 +23,11 @@ Run `docker compose up -d --wait` and `bun run db:migrate` from the repository r
 
 Bots default to executing on local Runners. You can pin a preferred Runner in Bot settings; when that Runner is offline, dispatched runs queue until it reconnects.
 
-Set both `KIPIVO_BOT_API_KEY` and `KIPIVO_BOT_MODEL` to enable cloud conversations. `KIPIVO_BOT_BASE_URL` optionally points to an OpenAI-compatible endpoint (defaults to `https://api.openai.com/v1`). Cloud models are configured at deployment time and selectable per Bot. Cloud Bots can read authorized Memory, Skills, and text artifacts from their own runs; spawning background runs enforces workspace approval rules.
+For a server-wide chat model, export `KIPIVO_BOT_API_KEY` and `KIPIVO_BOT_MODEL` before starting `bun run dev`. The default endpoint is `https://api.openai.com/v1`. To use another compatible endpoint, set `KIPIVO_BOT_BASE_URL` to its API base URL. A workspace owner can override the server model by adding a model credential in Settings and selecting that credential and a default model in account or workspace preferences.
+
+Create a Bot with the **Cloud Bot** runtime, leave its default project empty, and send a message. A chat reply needs only the API and a configured model. To exercise repository work, bind a project to an online Runner, select the project as the Bot's default, and ask the Bot to make a change. With the ask policy, approve the dispatch in the conversation, then review the resulting Run's checks and diff before approving the merge. The Bot's executor setting applies to that downstream Run.
+
+Cloud Bots can read authorized Memory, Skills, and text artifacts from their own runs. Workspace approval rules govern background dispatch.
 
 ## Mobile Push Notifications
 
