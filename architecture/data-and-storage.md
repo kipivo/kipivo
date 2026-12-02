@@ -1,43 +1,43 @@
-# 数据模型与存储
+# Data Model and Storage
 
-[架构总览](../ARCHITECTURE.md)
+[Architecture Overview](../ARCHITECTURE.md)
 
-## 数据模型
+## Data Model
 
-UUID 主键由应用以 `Bun.randomUUIDv7()` 生成，Better Auth 采用同一策略。
+UUID primary keys are generated in application code via `Bun.randomUUIDv7()`, matching Better Auth's ID strategy.
 
-| 表                        | 职责与关键约束                                                                                                                                                                                         |
-| ------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `workspaces`              | 业务数据的归属边界。首次登录幂等创建个人空间，`is_personal = true` 的部分唯一索引约束每个账号最多一个。团队空间无此限制。`owner_id` 记录主所有者和后台运行预算归属。                                   |
-| `workspace_members`       | `(workspace_id, user_id)` 唯一。成员角色为 `owner`、`maintainer` 或 `member`，允许多位所有者。                                                                                                         |
-| `workspace_invitations`   | 按目标邮箱及角色发出七天有效的单次邀请。只保存令牌摘要。                                                                                                                                               |
-| `runners`                 | 执行节点，包含 workspace、`kind`（`local` / `sandbox`）、可用 executor、并发上限和 `last_seen_at`。                                                                                                    |
-| `projects`                | Workspace 下的仓库信息，包含 `repo_url` 和 `default_branch`。                                                                                                                                          |
-| `runner_project_bindings` | 唯一键 `(runner_id, project_id)` 决定节点能为哪些项目执行。仅 runner 可用 `runner_token` 通过 `binding.link` 和 `binding.unlink` 管理自己的绑定，用户侧只读。库里的 `local_path` 仅用于展示。          |
-| `tasks`                   | 项目下的任务标题、prompt 和 `open` / `closed` 状态，进度由最新 run 派生。                                                                                                                              |
-| `runs`                    | 一次执行，记录 task、runner、executor、模型、分支、`base_sha`、`head_sha`、状态、摘要、错误码及时间戳。打回链通过 `parent_run_id` 与 `feedback` 记录。`model` 是由 executor 适配器解释的不透明字符串。 |
-| `events`                  | 不可变追加事件流，`(run_id, seq)` 为联合主键，重传通过 `ON CONFLICT DO NOTHING` 幂等入库。                                                                                                             |
-| `artifacts`               | Diff Patch、检查结果、原始终端日志 `raw_log`、视觉预览清单 `visual_preview` 和控制面预审 `ai_review`。单条文本上限 2 MB，超限截断并标记 `truncated: true`。                                            |
+| Table                     | Responsibilities and Key Constraints                                                                                                                                                                                                                                                     |
+| ------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `workspaces`              | Ownership boundary for business data. First sign-in idempotently creates a personal workspace (at most one per account via partial unique index on `is_personal = true`). Team workspaces have no such limit. `owner_id` tracks the primary owner and background run budget attribution. |
+| `workspace_members`       | Unique on `(workspace_id, user_id)`. Roles are `owner`, `maintainer`, or `member`; multiple owners are supported.                                                                                                                                                                        |
+| `workspace_invitations`   | Single-use 7-day invitations targeting an email and role; stores only the token digest.                                                                                                                                                                                                  |
+| `runners`                 | Execution nodes recording workspace, `kind` (`local` / `sandbox`), advertised executors, concurrency cap, and `last_seen_at`.                                                                                                                                                            |
+| `projects`                | Repository metadata inside a workspace, including `repo_url` and `default_branch`.                                                                                                                                                                                                       |
+| `runner_project_bindings` | Unique key `(runner_id, project_id)` controls which projects a runner can execute. Only runners manage their own bindings via `binding.link` / `binding.unlink` using `runner_token`; read-only for users. Stored `local_path` is display-only.                                          |
+| `tasks`                   | Project task title, prompt, and `open` / `closed` state; progress derives from the latest run.                                                                                                                                                                                           |
+| `runs`                    | Single execution recording task, runner, executor, model, branch, `base_sha`, `head_sha`, status, summary, error code, and timestamps. Rejection chains link via `parent_run_id` and `feedback`. `model` is an opaque string interpreted by the executor adapter.                        |
+| `events`                  | Immutable append-only event stream with composite primary key `(run_id, seq)`; retries insert idempotently via `ON CONFLICT DO NOTHING`.                                                                                                                                                 |
+| `artifacts`               | Diff patches, check results, raw terminal logs (`raw_log`), visual preview manifests (`visual_preview`), and control-plane pre-reviews (`ai_review`). Inline text cap is 2 MB; overflow truncates and sets `truncated: true`.                                                            |
 
-Better Auth 管理用户、会话、OAuth 绑定与短期校验数据，包括 Device Flow 插件所需数据。`runner_tokens` 存 `runner_id`、`token_hash`、`token_prefix` 与 `revoked_at`。签发时仅展示一次明文，用户可从 Web 吊销凭证。移动端通知通过 `push_tokens` 记录用户、平台及推送 token。
+Better Auth manages users, sessions, OAuth accounts, and short-lived verifications (including Device Flow). `runner_tokens` stores `runner_id`, `token_hash`, `token_prefix`, and `revoked_at`; plaintext is shown once at issuance and tokens can be revoked from the UI. Mobile notifications record user, platform, and token in `push_tokens`.
 
-## 工作区权限
+## Workspace Permissions
 
-用户权限统一由 `apps/api/src/access.ts` 基于成员角色校验，覆盖 RPC、SSE、文件和 IM 回调。成员可发起任务并提交反馈，维护者可管理工作空间资产及审批，所有者负责成员和工作空间策略。工作空间至少保留一位所有者。主所有者经 `workspaces.transferOwnership` 显式向另一位现有所有者交接。空间仍有其他成员时，交接先于主所有者退出或注销。交接与成员变更写安全审计，个人 BYOK 和 MCP 凭证继续归原账号，交接会解除团队空间对原主所有者凭证的引用。注销账号会清除个人空间并移除团队附件、Run 输入和行级批注中的账号标识，团队内容继续归该团队。M21A 在维护窗口一次完成旧工作空间和所有者成员回填、索引替换及新版 API 切换。
+All user authorization flows through `apps/api/src/access.ts` by membership role across RPC, SSE, file endpoints, and IM callbacks. `member` can dispatch tasks and submit feedback; `maintainer` manages workspace assets and approvals; `owner` manages membership and workspace policies. Every workspace retains at least one owner. Primary ownership transfers explicitly to another existing owner via `workspaces.transferOwnership` before the primary owner can leave or delete their account when other members remain. Ownership transfers and membership changes write security audit logs; personal BYOK and MCP credentials stay with their original account, and transfers unlink references to the former primary owner's credentials. Account deletion removes personal workspaces and strips user identifiers from team attachments, run inputs, and inline review comments while preserving team data.
 
-## 文件与产物存储
+## Files and Artifact Storage
 
-文件内容由 API 的存储适配器保存。单机可通过 `KIPIVO_STORAGE_DIR` 覆盖默认目录，配置 `KIPIVO_STORAGE_BUCKET` 后使用 Bun S3 客户端及其 `S3_*` 连接配置，可通过 `KIPIVO_FILE_MAX_BYTES` 下调单文件上传上限。元数据和工作区归属持久化在 PostgreSQL。上传需要工作区授权，下载由控制面流式返回。存储键由控制面生成，文件名仅用作显示与下载。Runner 仅能拉取自己当前执行的 Run 所关联的附件，附件存入 Git 仓库外的 Run 目录。自动化检查和产物配置均从 `base_sha` 读取。`.kipivo.toml` 可用 `artifact = "reports/preview.pdf"` 指定一个预览产物，Runner 从本次 Run 的快照提交读取普通 Git 文件。超过内联上限且仍在上传限额内的完整 Diff 同样存入对象存储。大体积原始日志也沿用授权产物上传与下载。每个 Run 可通过 `POST /api/runner/runs/:runId/preview-assets` 上传最多 10 张不超过 5 MiB 的 PNG、JPEG 或 WebP。文件以 `kind: preview_asset`、`run_id` 和空 `artifact_kind` 保存。单条 `visual_preview` JSON 清单持有成对的前后文件 ID，服务端核对每个 ID 归属本次 Run。全局维护周期按过期时间分批回收文件。对象删除成功后才删除元数据，失败的对象稍后重试。Run 产物记录保留，过期文件引用清空。
+File payloads are stored by the API's storage adapter: local disk (overridable via `KIPIVO_STORAGE_DIR`) or S3 via Bun's S3 client (`KIPIVO_STORAGE_BUCKET` and `S3_*` vars), with per-file size caps configurable via `KIPIVO_FILE_MAX_BYTES`. Metadata and workspace ownership live in PostgreSQL. Uploads require workspace authorization and downloads stream through the control plane; storage keys are generated server-side while filenames are display/download hints only. Runners can download only attachments tied to their active run into a run directory outside the Git repository. Check and artifact config are read from `base_sha`: `.kipivo.toml` may declare `artifact = "reports/preview.pdf"`, read from the run's snapshot commit as a regular Git file. Oversized full diffs and large raw logs use the same authorized object storage flow. Each run may upload up to 10 PNG, JPEG, or WebP images (<= 5 MiB each) via `POST /api/runner/runs/:runId/preview-assets` (`kind: preview_asset`, `run_id`, null `artifact_kind`); a single `visual_preview` JSON manifest pairs before/after file IDs verified to belong to that run. Periodic global maintenance reaps expired files in batches, deleting metadata only after object deletion succeeds (retrying failures later) and clearing expired file references on preserved run artifacts.
 
-文件库通过 `files.list` 按 Workspace 和文件类型分页，`files.delete` 在锁定文件行后先删除对象。成功后清理附件引用、Run 产物文件引用和视觉预览清单。存储失败时保留元数据与引用，登记到既有到期回收流程重试。Web 与 Desktop 共用 `/console/workspaces/$workspaceId/files`，Mobile 从 Discover 打开文件库。
+The files library paginates by workspace and kind via `files.list`. `files.delete` locks the row, deletes the object first, and clears attachment, artifact, and visual preview references upon success; storage failures retain metadata and schedule retry through expiration maintenance. Web and Desktop share `/console/workspaces/$workspaceId/files`, and Mobile opens it from Discover.
 
-## 工作区导出
+## Workspace Export
 
-- `GET /api/workspaces/:workspaceId/export` 经用户会话校验 Workspace 所有权。`kipivo backup export` 使用独立的同源浏览器授权，由所有者逐次确认目标 Workspace。短时授权以随机秘密的摘要绑定请求，原子消费一次，作用域仅为当前 Workspace 的流式导出。Runner 凭证继续仅供现有 Runner 端点使用。CLI 在 Unix 上以 `0600` 创建归档文件。
-- Workspace 归档与 Bot 模板按字段白名单构建。系统凭证、加密密文、OAuth token、Runner token、Webhook secret 均排除。归档保留对话 Markdown、Memory、Skills、Bot 配置和提示词的自由文本，并统一清理可识别的 Bearer、API key、token 与 PEM 私钥格式。归档提示用户妥善保管可能曾手动写入自由文本的个人秘密。
+- `GET /api/workspaces/:workspaceId/export` checks workspace ownership via the user session. `kipivo backup export` uses a dedicated same-origin browser approval where the owner confirms each target workspace; the short-lived token digest binds the request, consumes atomically once, and scopes solely to that workspace's streaming export. Runner credentials stay restricted to runner endpoints. On Unix, the CLI writes archives with mode `0600`.
+- Workspace archives and Bot templates are constructed from explicit field allowlists, excluding system credentials, ciphertexts, OAuth tokens, runner tokens, and webhook secrets. Free-text fields (conversation Markdown, Memory, Skills, Bot configs, prompts) are scrubbed for recognizable Bearer tokens, API keys, tokens, and PEM private keys, with a reminder for users to safeguard any personal secrets previously typed in free text.
 
-## 搜索、收件箱与工作区偏好
+## Search, Inbox, and Workspace Preferences
 
-- 搜索先校验 Workspace 所有权，再按数据自身的 Workspace 归属过滤。PostgreSQL 使用 `pg_trgm` 与 `simple` tsvector 的 GIN 索引。响应只含有界纯文本片段和控制面生成的站内目标。
-- 通知按用户和 Workspace 保存，唯一事件键防止重复。站内通知落库后通过 Workspace SSE 失效。免打扰按用户选择的 IANA 时区计算，常规推送静默，待审批等紧急通知继续发送。
-- Prompt Snippets 支持个人与工作区作用域。项目可以配置默认模型和审批模式，审批仍执行 Workspace 硬阻止规则。Bot 置顶和稍后处理由所有者管理。日程复用 `mode` 和 `ends_at`，静默模式保留巡检报告，明确无变化才抑制提示。
+- Search verifies workspace ownership first and filters strictly within workspace boundaries using PostgreSQL `pg_trgm` and `simple` tsvector GIN indexes. Responses contain only bounded plain-text snippets and control-plane-generated internal targets.
+- Notifications are stored per user and workspace with unique event keys preventing duplicates, invalidating via workspace SSE after commit. Quiet hours evaluate in the user's chosen IANA time zone, silencing routine pushes while still delivering urgent notifications such as pending approvals.
+- Prompt Snippets support personal and workspace scopes. Projects can set default models and approval modes while continuing to enforce hard workspace block rules. Bot pinning and snoozing are owner-managed. Routines reuse `mode` and `ends_at`; quiet mode preserves inspection reports and suppresses notifications only when explicitly unchanged.
