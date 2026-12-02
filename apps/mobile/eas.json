@@ -2,14 +2,21 @@
   "build": {
     "development": {
       "environment": "development",
+      "channel": "development",
       "developmentClient": true,
       "distribution": "internal",
       "android": { "buildType": "apk" }
     },
     "preview": {
       "environment": "preview",
+      "channel": "preview",
       "distribution": "internal",
       "android": { "buildType": "apk" }
+    },
+    "production": {
+      "environment": "production",
+      "channel": "production",
+      "distribution": "store"
     }
   }
 }

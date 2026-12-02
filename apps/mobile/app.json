@@ -9,6 +9,15 @@
     "orientation": "portrait",
     "userInterfaceStyle": "automatic",
     "platforms": ["ios", "android"],
+    "runtimeVersion": { "policy": "fingerprint" },
+    "updates": {
+      "enabled": true,
+      "url": "https://u.expo.dev/7672b2bf-2b52-4f96-a57e-bf8a77c2e1f7",
+      "checkAutomatically": "ON_LOAD",
+      "fallbackToCacheTimeout": 0,
+      "useEmbeddedUpdate": true,
+      "requestHeaders": { "expo-channel-name": "production" }
+    },
     "ios": {
       "bundleIdentifier": "com.kipivo.mobile"
     },

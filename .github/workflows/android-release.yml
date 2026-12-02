@@ -2,7 +2,16 @@ name: Android release
 
 on:
   push:
+    branches: [main]
     tags: ["mobile-v*"]
+    paths:
+      - .github/workflows/android-release.yml
+      - apps/mobile/package.json
+      - apps/mobile/app.json
+      - apps/mobile/app.config.js
+      - apps/mobile/fingerprint.config.cjs
+      - apps/mobile/plugins/**
+      - apps/mobile/assets/**
   workflow_dispatch:
     inputs:
       version:
@@ -18,7 +27,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: android-release
+  group: ${{ github.event_name == 'push' && github.ref_type == 'branch' && 'android-cache-warm' || 'android-release' }}
   cancel-in-progress: false
 
 jobs:
@@ -27,6 +36,12 @@ jobs:
     timeout-minutes: 45
     permissions:
       contents: write
+    env:
+      RELEASE_BUILD: ${{ (github.event_name == 'workflow_dispatch' || github.ref_type == 'tag') && 'true' || 'false' }}
+      # Includes the local Gradle task output cache (caches/build-cache-1).
+      GRADLE_CACHE_PATHS: |
+        ~/.gradle/caches
+        ~/.gradle/wrapper
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -45,14 +60,18 @@ jobs:
           distribution: temurin
           java-version: "21"
 
-      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      - name: Restore Android Gradle cache
+        id: gradle-cache
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
-          path: |
-            ~/.gradle/caches
-            ~/.gradle/wrapper
-          key: gradle-${{ runner.os }}-${{ hashFiles('bun.lock', 'apps/mobile/app.json', 'apps/mobile/package.json') }}
+          path: ${{ env.GRADLE_CACHE_PATHS }}
+          key: >-
+            gradle-android-v1-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles(
+              'apps/mobile/package.json', 'apps/mobile/app.json', 'apps/mobile/app.config.js',
+              'apps/mobile/fingerprint.config.cjs', 'apps/mobile/plugins/**', 'apps/mobile/assets/**'
+            ) }}
           restore-keys: |
-            gradle-${{ runner.os }}-
+            gradle-android-v1-${{ runner.os }}-${{ runner.arch }}-
 
       - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
@@ -68,7 +87,7 @@ jobs:
         run: |
           set -euo pipefail
           version=$(jq -er '.expo.version' apps/mobile/app.json)
-          if [[ "$GITHUB_EVENT_NAME" == push ]]; then
+          if [[ "$GITHUB_EVENT_NAME" == push && "$GITHUB_REF_TYPE" == tag ]]; then
             test "$GITHUB_REF_NAME" = "mobile-v$version"
           elif [[ -n "$REQUESTED_VERSION" ]]; then
             test "$REQUESTED_VERSION" = "$version"
@@ -86,6 +105,7 @@ jobs:
       - run: bunx turbo run compile --filter=@kipivo/i18n
 
       - name: Prebuild Android project
+        id: prebuild
         working-directory: apps/mobile
         env:
           CI: "1"
@@ -96,10 +116,12 @@ jobs:
           if [[ -n "$GOOGLE_SERVICES_JSON_BASE64" ]]; then
             printf '%s' "$GOOGLE_SERVICES_JSON_BASE64" | base64 -d > google-services.json
             export GOOGLE_SERVICES_JSON="$PWD/google-services.json"
+            echo "google_services_json=$GOOGLE_SERVICES_JSON" >> "$GITHUB_OUTPUT"
           fi
           bunx expo prebuild --platform android --no-install --clean
 
       - name: Configure optional release keystore
+        if: env.RELEASE_BUILD == 'true'
         working-directory: apps/mobile/android
         env:
           ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
@@ -130,16 +152,32 @@ jobs:
         env:
           CI: "1"
           EXPO_PUBLIC_API_URL: ${{ steps.meta.outputs.api_url }}
-          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
-          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
-          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+          # expo-updates computes the runtime fingerprint during Gradle assembly.
+          GOOGLE_SERVICES_JSON: ${{ steps.prebuild.outputs.google_services_json }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ env.RELEASE_BUILD == 'true' && secrets.ANDROID_KEYSTORE_PASSWORD || '' }}
+          ANDROID_KEY_ALIAS: ${{ env.RELEASE_BUILD == 'true' && secrets.ANDROID_KEY_ALIAS || '' }}
+          ANDROID_KEY_PASSWORD: ${{ env.RELEASE_BUILD == 'true' && secrets.ANDROID_KEY_PASSWORD || '' }}
           GRADLE_OPTS: "-Dorg.gradle.jvmargs=-Xmx4096m -XX:MaxMetaspaceSize=1024m"
         run: |
           set -euo pipefail
           chmod +x gradlew
-          ./gradlew assembleRelease --no-daemon -PreactNativeArchitectures=arm64-v8a,armeabi-v7a
+          ./gradlew assembleRelease --no-daemon --build-cache -PreactNativeArchitectures=arm64-v8a
+
+      # Each tag can restore the default branch cache, while caches saved by tags are isolated.
+      - name: Remove Gradle cache locks
+        if: github.ref_type == 'branch' && steps.gradle-cache.outputs.cache-hit != 'true'
+        run: |
+          find ~/.gradle/caches ~/.gradle/wrapper -type f \( -name '*.lock' -o -name '*.lck' -o -name gc.properties \) -delete
+
+      - name: Save Android Gradle cache
+        if: github.ref_type == 'branch' && steps.gradle-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ env.GRADLE_CACHE_PATHS }}
+          key: ${{ steps.gradle-cache.outputs.cache-primary-key }}
 
       - name: Package APK and checksums
+        if: env.RELEASE_BUILD == 'true'
         env:
           VERSION: ${{ steps.meta.outputs.version }}
         run: |
@@ -151,6 +189,7 @@ jobs:
           ls -lh release/
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        if: env.RELEASE_BUILD == 'true'
         with:
           name: kipivo-android-${{ steps.meta.outputs.version }}
           path: |
@@ -159,6 +198,7 @@ jobs:
           if-no-files-found: error
 
       - name: Publish to GitHub Release
+        if: env.RELEASE_BUILD == 'true'
         env:
           GH_TOKEN: ${{ secrets.KIPIVO_RELEASE_TOKEN || github.token }}
           RELEASE_REPOSITORY: ${{ vars.KIPIVO_RELEASE_REPOSITORY || github.repository }}
