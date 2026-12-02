@@ -10,6 +10,7 @@ on:
       - apps/mobile/app.json
       - apps/mobile/app.config.js
       - apps/mobile/fingerprint.config.cjs
+      - apps/mobile/bun-patches/**
       - apps/mobile/plugins/**
       - apps/mobile/assets/**
   workflow_dispatch:
@@ -68,7 +69,8 @@ jobs:
           key: >-
             gradle-android-v1-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles(
               'apps/mobile/package.json', 'apps/mobile/app.json', 'apps/mobile/app.config.js',
-              'apps/mobile/fingerprint.config.cjs', 'apps/mobile/plugins/**', 'apps/mobile/assets/**'
+              'apps/mobile/fingerprint.config.cjs', 'apps/mobile/bun-patches/**',
+              'apps/mobile/plugins/**', 'apps/mobile/assets/**'
             ) }}
           restore-keys: |
             gradle-android-v1-${{ runner.os }}-${{ runner.arch }}-

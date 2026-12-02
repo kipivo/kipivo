@@ -149,5 +149,8 @@
     "turbo": "catalog:dev",
     "typescript": "catalog:dev"
   },
-  "packageManager": "bun@1.4.4"
+  "packageManager": "bun@1.4.4",
+  "patchedDependencies": {
+    "@expo/fingerprint@0.22.0": "apps/mobile/bun-patches/@expo%2Ffingerprint@0.22.0.patch"
+  }
 }

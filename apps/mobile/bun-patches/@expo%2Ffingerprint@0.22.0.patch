@@ -1,0 +1,15 @@
+diff --git a/build/sourcer/Expo.js b/build/sourcer/Expo.js
+index 22f0bef51ff6994bbcb8eaabe95c95de309e4b16..094bbb87c61b9a0422414d7e5d1f79b07428508f 100644
+--- a/build/sourcer/Expo.js
++++ b/build/sourcer/Expo.js
+@@ -149,6 +149,10 @@ async function getExpoConfigSourcesAsync(projectRoot, config, loadedModules, opt
+         })))).filter(Boolean);
+     results.push(...externalFileSources);
+     expoConfig = postUpdateExpoConfig(expoConfig, projectRoot);
++    if (isAndroid && !isIos && expoConfig.ios) {
++        // Keep Kipivo's existing Android hash for an empty iOS Info.plist.
++        expoConfig.ios.infoPlist = {};
++    }
+     results.push({
+         type: 'contents',
+         id: 'expoConfig',

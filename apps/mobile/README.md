@@ -33,6 +33,8 @@ Pushing a `mobile-v*` tag or manually triggering the Android release workflow pu
 
 The `fingerprint` runtime version policy computes platform fingerprints at build and publish time. Native module, native config, or approval delegate changes require a new native build for the updated fingerprint. Always publish with the same `EXPO_PUBLIC_API_URL` as the target build. If Android builds use Firebase, point `GOOGLE_SERVICES_JSON` on the publishing machine to the same file (EAS Build secret files are cloud-only). Inspect local fingerprints before publishing via `bunx --no-install expo-updates runtimeversion:resolve --platform android --workflow managed` (or `--platform ios`) and compare with the target build's runtime version.
 
+Kipivo's Bun patch scopes `ios.infoPlist` changes to the iOS fingerprint. Android keeps the fingerprint it had with an empty plist. Shared native inputs, including the URL scheme and control-plane origin, still affect both platforms. The mobile regression test runs the same `expo-updates runtimeversion:resolve` command used for PR previews.
+
 ## Real-Device Acceptance
 
 1. Sign in with email/password on Mobile and approve in the browser. Verify projects and bound online runners appear in the app. Tap "Enable run notifications" and grant notification permissions.

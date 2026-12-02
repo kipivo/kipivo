@@ -11,6 +11,7 @@ COPY apps/api/package.json apps/api/package.json
 COPY apps/web/package.json apps/web/package.json
 COPY apps/desktop/package.json apps/desktop/package.json
 COPY apps/mobile/package.json apps/mobile/package.json
+COPY apps/mobile/bun-patches/ apps/mobile/bun-patches/
 COPY packages/ ./packages/
 RUN bun install --production --frozen-lockfile --ignore-scripts --filter @kipivo/api --filter @kipivo/db --filter @kipivo/env --filter @kipivo/i18n --filter @kipivo/protocol
 

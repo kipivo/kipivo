@@ -308,6 +308,9 @@
       },
     },
   },
+  "patchedDependencies": {
+    "@expo/fingerprint@0.22.0": "apps/mobile/bun-patches/@expo%2Ffingerprint@0.22.0.patch",
+  },
   "catalog": {
     "@base-ui/react": "1.9.0",
     "@better-auth/oauth-provider": "1.7.28",
