@@ -1,0 +1,112 @@
+apps/desktop/src/routes/(console)/console/route.tsx
+  s_6e0bd64b878574::t_f71f186e5d5df4 3,5
+apps/web/src/routes/index.tsx
+  s_6e0bd64b878574::t_f71f186e5d5df4 3-8
+apps/desktop/src/routes/__root.tsx
+  s_6e0bd64b878574::t_f71f186e5d5df4 7
+apps/web/src/routes/(auth)/reset-password.tsx
+  s_6e0bd64b878574::t_f71f186e5d5df4 3
+apps/desktop/src/routes/workspaces.$workspaceId.tsx
+  s_6e0bd64b878574::t_f71f186e5d5df4 2
+apps/web/src/routes/(docs)/$lang_.privacy.tsx
+  s_6e0bd64b878574::t_f71f186e5d5df4 2-3
+apps/web/src/routes/__root.tsx
+  s_6e0bd64b878574::t_f71f186e5d5df4 6-7
+apps/web/src/routes/ops/index.tsx
+  s_6e0bd64b878574::t_f71f186e5d5df4 2
+apps/web/src/features/auth/workspace-invitation.ts
+  s_6e0bd64b878574::t_f71f186e5d5df4 1-3,5-12,14
+  s_6e0bd64b878574::t_ce8e3b0c32b80c 4,13
+apps/web/src/routes/ops/route.tsx
+  s_6e0bd64b878574::t_f71f186e5d5df4 4
+apps/web/src/routes/robots[.]txt.ts
+  s_6e0bd64b878574::t_f71f186e5d5df4 2
+apps/web/src/routes/(console)/console/(hub)/index.tsx
+  s_6e0bd64b878574::t_f71f186e5d5df4 3
+apps/web/src/routes/(console)/console/route.tsx
+  s_6e0bd64b878574::t_f71f186e5d5df4 6-9,14
+apps/desktop/src/layouts/document.tsx
+  s_6e0bd64b878574::t_f71f186e5d5df4 1-10,16-77
+  s_6e0bd64b878574::t_dd44a456fda85b 11-15
+apps/web/src/features/ops/ops-access.ts
+  s_6e0bd64b878574::t_f71f186e5d5df4 1-30
+apps/web/vite.config.ts
+  s_6e0bd64b878574::t_e68a5ef6aac8ce 1-2,19-25,30-40,110
+apps/desktop/src/features/desktop/quick-dispatch.tsx
+  s_6e0bd64b878574::t_f71f186e5d5df4 1-154
+apps/web/src/routes/invitations.$token.tsx
+  s_6e0bd64b878574::t_f71f186e5d5df4 13-16
+apps/web/src/routes/(auth)/desktop-sign-in.tsx
+  s_6e0bd64b878574::t_f71f186e5d5df4 2
+apps/web/src/routes/(auth)/route.tsx
+  s_6e0bd64b878574::t_f71f186e5d5df4 2,4
+apps/web/src/layouts/app-shell.tsx
+  s_6e0bd64b878574::t_f71f186e5d5df4 1-29
+apps/web/src/routes/(auth)/forgot-password.tsx
+  s_6e0bd64b878574::t_f71f186e5d5df4 2
+apps/web/src/routes/dispatch.tsx
+  s_6e0bd64b878574::t_f71f186e5d5df4 7
+apps/web/src/routes/(auth)/mobile-sign-in.tsx
+  s_6e0bd64b878574::t_f71f186e5d5df4 2
+apps/web/src/routes/ops/$panel.tsx
+  s_6e0bd64b878574::t_f71f186e5d5df4 2
+apps/desktop/src/routes/(auth)/sign-in.tsx
+  s_6e0bd64b878574::t_f71f186e5d5df4 3
+apps/web/src/features/auth/password-reset.tsx
+  s_6e0bd64b878574::t_f71f186e5d5df4 1-70
+apps/web/src/routes/workspaces.$workspaceId.$.tsx
+  s_6e0bd64b878574::t_f71f186e5d5df4 2
+apps/web/src/features/marketing/public-seo.ts
+  s_6e0bd64b878574::t_f71f186e5d5df4 1-76
+apps/web/src/routes/(docs)/docs.tsx
+  s_6e0bd64b878574::t_f71f186e5d5df4 3
+apps/web/src/routes/(docs)/$lang_.docs.tsx
+  s_6e0bd64b878574::t_f71f186e5d5df4 2-3
+apps/web/src/features/console/session-preflight.ts
+  s_6e0bd64b878574::t_f71f186e5d5df4 1-53
+apps/web/src/routes/(auth)/sign-in.tsx
+  s_6e0bd64b878574::t_f71f186e5d5df4 5-6
+apps/desktop/src/routes/workspaces.$workspaceId.$.tsx
+  s_6e0bd64b878574::t_f71f186e5d5df4 2
+apps/web/src/features/auth/native-sign-in.tsx
+  s_6e0bd64b878574::t_f71f186e5d5df4 1-54
+apps/desktop/test/runner-status.test.ts
+  s_6e0bd64b878574::t_f71f186e5d5df4 3
+apps/web/src/routes/(docs)/$lang_.terms.tsx
+  s_6e0bd64b878574::t_f71f186e5d5df4 2-3
+apps/web/src/routes/(marketing)/$lang.tsx
+  s_6e0bd64b878574::t_f71f186e5d5df4 2-3
+apps/web/src/routes/sitemap[.]xml.ts
+  s_6e0bd64b878574::t_dd44a456fda85b 2-7
+apps/web/src/routes/workspaces.$workspaceId.tsx
+  s_6e0bd64b878574::t_f71f186e5d5df4 2
+apps/web/src/routes/(auth)/oauth/consent.tsx
+  s_6e0bd64b878574::t_f71f186e5d5df4 7-9
+.oxlintrc.json
+  s_6e0bd64b878574::t_ce8e3b0c32b80c 271-272,275
+apps/web/src/features/auth/auth.tsx
+  s_6e0bd64b878574::t_ce8e3b0c32b80c 1-91
+apps/web/src/features/console/signed-in-console.tsx
+  s_6e0bd64b878574::t_ce8e3b0c32b80c 2,5,26-58
+  s_6e0bd64b878574::t_f71f186e5d5df4 1,3-4,6-25,59
+apps/web/src/features/console/workspace-invitation.server.ts
+  s_6e0bd64b878574::t_ce8e3b0c32b80c 1-17
+apps/web/src/features/auth/browser-sign-in.tsx
+  s_6e0bd64b878574::t_f71f186e5d5df4 1-296
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.6.24",
+  "base_commit_sha": "b3e8a983011cb5ca867a6994b0de70416984520d",
+  "prompts": {},
+  "sessions": {
+    "s_6e0bd64b878574": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a23572-a46e-7093-92d9-1e537b4dfd07",
+        "model": "gpt-6.2-sol"
+      },
+      "human_author": "Zack <heyloyep@gmail.com>"
+    }
+  }
+}
