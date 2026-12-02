@@ -1,0 +1,34 @@
+apps/mobile/test/fingerprint.test.ts
+  s_e73e95ebe60579::t_f0f1e17098f7a7 18-27,30,42,44,46-48,50-52
+  s_e73e95ebe60579::t_5a39c3b54deb36 33-41
+  s_e73e95ebe60579::t_e90ba89c19c52e 1-17,28-29,31-32,45,49,53-56
+  s_e73e95ebe60579::t_a833b7b6fbbb9c 43
+package.json
+  s_e73e95ebe60579::t_df1da50264b087 152-155
+apps/api/Dockerfile
+  s_e73e95ebe60579::t_c57c735943d53f 14
+apps/mobile/bun-patches/@expo%2Ffingerprint@0.22.0.patch
+  s_e73e95ebe60579::t_df1da50264b087 1-15
+apps/mobile/README.md
+  s_e73e95ebe60579::t_a833b7b6fbbb9c 36-37
+.github/workflows/android-release.yml
+  s_e73e95ebe60579::t_ab2f9a79824c0d 13,72-73
+bun.lock
+  s_e73e95ebe60579::t_e3c195d2fabc95 311-313
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.6.24",
+  "base_commit_sha": "5f185b0e474095978ed04874017746079688c197",
+  "prompts": {},
+  "sessions": {
+    "s_e73e95ebe60579": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a23727-a5be-7391-aa75-a783a6d9eee2",
+        "model": "gpt-6.2-astra"
+      },
+      "human_author": "Zack <heyloyep@gmail.com>"
+    }
+  }
+}
