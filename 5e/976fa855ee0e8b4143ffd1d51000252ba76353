@@ -1,0 +1,38 @@
+apps/mobile/src/app/projects/[projectId].tsx
+  h_f0766e80fd3864 7,11-21,35,43-45,48-57,59-68,70,80-101
+apps/mobile/src/app/runs/[runId].tsx
+  h_f0766e80fd3864 155,159-164,167
+apps/mobile/src/app/tasks/[taskId].tsx
+  h_f0766e80fd3864 4,7-8,11-21,37-40,44-50,52,55,58-65,72-97,101-107
+apps/mobile/src/bots/composer.tsx
+  h_f0766e80fd3864 15,46-49,60-63,70-76,78-82,205,337-354,484-486
+apps/mobile/src/bots/conversation.tsx
+  h_f0766e80fd3864 25,31,39,126-133,215,219,470-477,539-547
+apps/mobile/src/bots/create.tsx
+  h_f0766e80fd3864 5,20-24,28-29,54,107-124,132-134
+apps/mobile/src/bots/list.tsx
+  h_f0766e80fd3864 11,89-99,116,118-121,131-132,158,160,176-182
+apps/mobile/src/bots/settings/general.tsx
+  h_f0766e80fd3864 1-148
+apps/mobile/src/bots/settings/screen.tsx
+  h_f0766e80fd3864 3,6,8,10,17-25,28-34,37-41,51,55-56,70-71,90-101,103-125
+apps/mobile/src/bots/welcome.tsx
+  h_f0766e80fd3864 1-222
+apps/mobile/src/grouped-ui.tsx
+  h_f0766e80fd3864 30-31,35,41-42,46,52-53,56-57,63-67,78-93,164
+apps/mobile/src/tabs/tasks.tsx
+  h_f0766e80fd3864 8,21,36-56,58-68,77,91,97,99,101,103-105,108,126,128,132-133,139,148,153,159-197,199-232,239,249-254,256-273,278,280-300,304,307-312,314,317-337,370-372,398-424
+apps/mobile/src/ui.tsx
+  h_f0766e80fd3864 251-258
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.6.24",
+  "base_commit_sha": "5e976fa855ee0e8b4143ffd1d51000252ba76353",
+  "prompts": {},
+  "humans": {
+    "h_f0766e80fd3864": {
+      "author": "Zack <heyloyep@gmail.com>"
+    }
+  }
+}
