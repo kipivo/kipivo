@@ -1,0 +1,19 @@
+tests/e2e/activity.spec.ts
+  s_1a652a08097979::t_123539b9f67e23 52-104
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.6.24",
+  "base_commit_sha": "c2a8aa6af2720e0e45adc3ec9c762d66493f24a7",
+  "prompts": {},
+  "sessions": {
+    "s_1a652a08097979": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a2088d-431b-7193-ace9-663664c60e3e",
+        "model": "gpt-6.2-sol"
+      },
+      "human_author": "Zack <heyloyep@gmail.com>"
+    }
+  }
+}
