@@ -1,0 +1,154 @@
+apps/web/vite.config.ts
+  s_c16126662c3970::t_91a30c7379f111 13,55-60,63-64
+  s_32f8f93df64780::t_ea61e04c97ed45 61-62
+apps/web/src/routes/(auth)/oauth/consent.tsx
+  s_c16126662c3970::t_7cd7b832f40e16 2,5
+apps/web/src/features/marketing/public-seo.ts
+  s_846b2dd619ecfb::t_fb536b42a445e5 9
+tests/e2e/golden.spec.ts
+  s_32f8f93df64780::t_1d563d2fdc3935 15,115
+  s_c16126662c3970::t_e74e6a38d6e2ca 661
+  s_32f8f93df64780::t_d2cfede981f985 116-118
+  s_c16126662c3970::t_dd91d22aa6392c 660
+  s_c16126662c3970::t_83b2d736592e9d 662
+apps/web/src/routes/(auth)/two-factor.tsx
+  s_c16126662c3970::t_207adf03cb6775 1-2,4-6,8
+  s_c16126662c3970::t_e74e6a38d6e2ca 3,7
+apps/web/src/features/auth/native-sign-in.tsx
+  s_c16126662c3970::t_81db9e11bdb64b 6-7,20-21,23,37-43
+apps/web/src/routes/(console)/console/route.tsx
+  s_c16126662c3970::t_7cd7b832f40e16 50
+  s_c16126662c3970::t_81db9e11bdb64b 9,75
+  s_c16126662c3970::t_aa665365561b6d 49
+  s_c16126662c3970::t_7383a2bbbf199d 74
+  s_c16126662c3970::t_7e1bb8cafd2e3d 76
+apps/web/src/routes/(auth)/forgot-password.tsx
+  s_32f8f93df64780::t_ea61e04c97ed45 2
+  s_32f8f93df64780::t_10018edf7d4ffc 3
+apps/web/src/routes/(auth)/route.tsx
+  s_c16126662c3970::t_695f95c78bd943 6,8-13
+  s_c16126662c3970::t_207adf03cb6775 2,4,7,20,22
+  s_c16126662c3970::t_fefbef551c4241 14-15
+apps/web/src/features/auth/sign-in-form.tsx
+  s_32f8f93df64780::t_0e76f76c6ddce5 3,7-8,10-12,14-16,42,44-45,54,56,58,63-64,68,81,86-88,94,100,110,115,119
+  s_32f8f93df64780::t_b768e14637f94d 4-6,17,19-20,22-26,28-31,33-35,37,43,46-47,53,55,61-62,67,112
+  s_c16126662c3970::t_207adf03cb6775 9,13
+  s_c16126662c3970::t_72a7c379e9dbcb 77,85,104-109
+  s_c16126662c3970::t_81db9e11bdb64b 21,27
+  s_32f8f93df64780::t_01db6879060741 66
+  s_32f8f93df64780::t_e38b6811dec9f4 111
+apps/web/test/build-output.test.ts
+  s_c16126662c3970::t_e74e6a38d6e2ca 191
+apps/web/src/features/auth/auth-navigation.ts
+  s_32f8f93df64780::t_29abc92c49bb35 1-3,18-21,23,33-34,36-38,40-42
+  s_32f8f93df64780::t_ea61e04c97ed45 16,22,24-27,35
+  s_c16126662c3970::t_91a30c7379f111 8-9
+  s_c16126662c3970::t_207adf03cb6775 4-7,10-15,17,28-32,39
+apps/web/src/routes/(auth)/sign-in.tsx
+  s_c16126662c3970::t_207adf03cb6775 1
+apps/web/src/features/auth/auth-providers.ts
+  s_32f8f93df64780::t_ea61e04c97ed45 1-2,5,14-28
+  s_32f8f93df64780::t_29abc92c49bb35 3-4,6-13
+  s_32f8f93df64780::t_82730905476732 29-31
+apps/web/src/layouts/auth-layout.tsx
+  s_32f8f93df64780::t_29abc92c49bb35 1-45
+tests/e2e/prompt-link.spec.ts
+  s_32f8f93df64780::t_1d563d2fdc3935 6,59
+apps/web/src/features/auth/two-factor-form.tsx
+  s_c16126662c3970::t_e74e6a38d6e2ca 72
+  s_32f8f93df64780::t_0e76f76c6ddce5 1-2,5-6,12,14-16,21-22,26-27,89-90,92
+  s_c16126662c3970::t_81db9e11bdb64b 4,9
+  s_c16126662c3970::t_207adf03cb6775 7
+  s_32f8f93df64780::t_d1b96ce1007eb2 3,10,13,17-18,20,23-25,28-45,52-71,73-75,81-88,95
+  s_32f8f93df64780::t_ea61e04c97ed45 8,11,19
+  s_c16126662c3970::t_72a7c379e9dbcb 46-51,76-80
+  s_32f8f93df64780::t_03a52b6909de04 91
+  s_32f8f93df64780::t_94c9af6a6c0fc3 93-94
+  s_32f8f93df64780::t_96ccc0ea12d81a 96-98
+apps/web/src/features/auth/oauth-consent.tsx
+  s_c16126662c3970::t_81db9e11bdb64b 4,8-9,21,42
+  s_c16126662c3970::t_7cd7b832f40e16 1-3,5-7,10-20,22-41,43-83
+apps/web/src/routes/robots[.]txt.ts
+  s_32f8f93df64780::t_ea61e04c97ed45 17
+  s_c16126662c3970::t_91a30c7379f111 18
+  s_32f8f93df64780::t_30d9fe1fb7cd27 16
+apps/web/src/features/auth/auth-form.tsx
+  s_32f8f93df64780::t_29abc92c49bb35 1-3,5-10,12-16,24-27,36-41,43-61,63-97,102-139,148,150-165,167-187,189-209,217
+  s_32f8f93df64780::t_100c0764d5892e 4,19
+  s_c16126662c3970::t_207adf03cb6775 11,21,62,140,146-147,149,166,210-216,221
+  s_c16126662c3970::t_72a7c379e9dbcb 28-35,42,98-101,141-145,188
+  s_32f8f93df64780::t_92845f720bbaf7 17-18
+  s_c16126662c3970::t_38c1076c2c0ef9 222
+apps/web/src/features/auth/factor-challenge.ts
+  s_c16126662c3970::t_81db9e11bdb64b 1-29
+packages/i18n/messages/en.json
+  s_c16126662c3970::t_91a30c7379f111 1052
+apps/web/src/features/auth/password-reset.tsx
+  s_32f8f93df64780::t_0e76f76c6ddce5 3-5,24-26,28,30-41,45-49,53-54,56-59,63-79,81-88,90-93,97-105,107,110-113,117
+  s_c16126662c3970::t_7cd7b832f40e16 51,95
+  s_c16126662c3970::t_72a7c379e9dbcb 7-13
+  s_32f8f93df64780::t_ea61e04c97ed45 14-15,17-21,29,89,106,109,118
+  s_32f8f93df64780::t_22c5611f56be89 22
+  s_32f8f93df64780::t_f0c2e437fad965 114-116
+  s_32f8f93df64780::t_77a09f6a82615e 119
+tests/e2e/auth-pages.spec.ts
+  s_c16126662c3970::t_72a7c379e9dbcb 1-16,18-20,22-23,25-26,28-33,35-44,47-48,50-52,58,63,66-70,80-82,84,90-113,115-118,120-122,124-130,133-138,140
+  s_32f8f93df64780::t_f3ba97dcf779cf 17,21,24,27,34,45-46,49,53-57,59-62,64-65,71-79,83,85-89,114,119,123,131-132
+  s_c16126662c3970::t_93f07ca0b405bf 139
+  s_c16126662c3970::t_a202e272392d87 141-143
+apps/web/src/features/auth/browser-auth.tsx
+  s_c16126662c3970::t_81db9e11bdb64b 10,15-16,20-21,32,43-49
+  s_32f8f93df64780::t_0e76f76c6ddce5 3,13
+  s_32f8f93df64780::t_b768e14637f94d 1-2,5-7,11-12,14,19,24-29,33,40-42,51-63
+  s_32f8f93df64780::t_0e9ebe496dc789 4
+  s_32f8f93df64780::t_ef6b5252f4f6a5 34-39
+  s_32f8f93df64780::t_a003048cad5aac 64-66
+packages/i18n/messages/zh.json
+  s_c16126662c3970::t_91a30c7379f111 1052
+apps/web/src/features/auth/turnstile.tsx
+  s_32f8f93df64780::t_29abc92c49bb35 1-83
+apps/web/src/features/auth/sign-up-form.tsx
+  s_32f8f93df64780::t_b768e14637f94d 14,16-24,26-28,31-71,73
+  s_c16126662c3970::t_207adf03cb6775 7
+  s_32f8f93df64780::t_0e76f76c6ddce5 1-6,8-13,15,25,29-30,72,74-76
+  s_32f8f93df64780::t_d94d6d6fbb43bb 77
+apps/web/src/routes/(auth)/sign-up.tsx
+  s_32f8f93df64780::t_ea61e04c97ed45 2,5
+  s_c16126662c3970::t_207adf03cb6775 1,3-4,6
+  s_c16126662c3970::t_f52ba85e2dc214 7-9
+tests/e2e/enterprise-security.spec.ts
+  s_32f8f93df64780::t_1d563d2fdc3935 47
+  s_32f8f93df64780::t_4aea02dafc169e 48
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.6.24",
+  "base_commit_sha": "0f72849bf81e7a3942b170a10bebb06e8d8a219f",
+  "prompts": {},
+  "sessions": {
+    "s_32f8f93df64780": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a23596-29a0-7790-99d0-a7452a316917",
+        "model": "gpt-6.2-sol"
+      },
+      "human_author": "Zack <heyloyep@gmail.com>"
+    },
+    "s_846b2dd619ecfb": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a2359c-f840-7f73-92bc-4b53ce7c5054",
+        "model": "gpt-6.2-sol"
+      },
+      "human_author": "Zack <heyloyep@gmail.com>"
+    },
+    "s_c16126662c3970": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a23596-8973-7521-9056-256a2e5f099b",
+        "model": "gpt-6.2-sol"
+      },
+      "human_author": "Zack <heyloyep@gmail.com>"
+    }
+  }
+}
