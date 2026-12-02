@@ -179,7 +179,9 @@ export function WorkspaceSidebar({
             className={compact ? "grid place-items-center gap-1.5" : "flex items-center gap-1.5"}
           >
             <div className={compact ? undefined : "min-w-0 flex-1"}>{command}</div>
-            {!close && <Inbox workspaceId={workspaceId} compact surface="panel" />}
+            {!close && (
+              <Inbox workspaceId={workspaceId} compact surface="panel" placement="sidebar" />
+            )}
           </div>
         )}
       </div>

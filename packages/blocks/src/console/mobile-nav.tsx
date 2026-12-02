@@ -120,7 +120,9 @@ export function MobileNav({
           <BrandMark className="size-5" />
           <span>Kipivo</span>
         </span>
-        {sidebar.workspaceId && <Inbox workspaceId={sidebar.workspaceId} compact surface="panel" />}
+        {sidebar.workspaceId && (
+          <Inbox workspaceId={sidebar.workspaceId} compact surface="panel" placement="topbar" />
+        )}
         {sidebar.workspaceId && <CommandTrigger small />}
       </header>
       <dialog
