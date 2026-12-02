@@ -69,17 +69,54 @@ impl Platform {
         self,
         binary: &Path,
         home: &Path,
+        user_home: Option<&Path>,
         executor: Option<&str>,
         labels: &[String],
     ) -> Result<String> {
         let binary = service_path(binary)?;
         let home = service_path(home)?;
+        let path = service_env_path(self, user_home);
         let arguments = arguments(binary, executor, labels)?;
         Ok(match self {
-            Self::Launchd => plist(&arguments, home),
-            Self::Systemd => unit(&arguments, home),
+            Self::Launchd => plist(&arguments, home, &path),
+            Self::Systemd => unit(&arguments, home, &path),
         })
     }
+}
+
+fn service_env_path(platform: Platform, user_home: Option<&Path>) -> String {
+    let mut entries = Vec::new();
+    if let Some(root) = user_home
+        .and_then(|path| service_path(path).ok())
+        .filter(|value| !value.contains(':'))
+    {
+        let prefix = root.trim_end_matches('/');
+        for suffix in [
+            ".local/share/mise/shims",
+            ".local/bin",
+            ".bun/bin",
+            ".cargo/bin",
+        ] {
+            entries.push(format!("{prefix}/{suffix}"));
+        }
+    }
+    match platform {
+        Platform::Launchd => {
+            entries.extend(
+                ["/opt/homebrew/bin", "/usr/local/bin", "/usr/bin", "/bin"]
+                    .into_iter()
+                    .map(str::to_owned),
+            );
+        }
+        Platform::Systemd => {
+            entries.extend(
+                ["/usr/local/bin", "/usr/bin", "/bin"]
+                    .into_iter()
+                    .map(str::to_owned),
+            );
+        }
+    }
+    entries.join(":")
 }
 
 fn service_path(path: &Path) -> Result<&str> {
@@ -118,7 +155,7 @@ fn xml(value: &str) -> String {
         .replace('>', "&gt;")
 }
 
-fn plist(args: &[String], home: &str) -> String {
+fn plist(args: &[String], home: &str, path: &str) -> String {
     let args = args
         .iter()
         .map(|arg| format!("    <string>{}</string>\n", xml(arg)))
@@ -135,7 +172,7 @@ fn plist(args: &[String], home: &str) -> String {
   <key>EnvironmentVariables</key>
   <dict>
     <key>KIPIVO_HOME</key><string>{}</string>
-    <key>PATH</key><string>/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin</string>
+    <key>PATH</key><string>{}</string>
   </dict>
   <key>RunAtLoad</key><true/>
   <key>KeepAlive</key><dict><key>SuccessfulExit</key><false/></dict>
@@ -143,7 +180,8 @@ fn plist(args: &[String], home: &str) -> String {
 </dict>
 </plist>
 "#,
-        xml(home)
+        xml(home),
+        xml(path)
     )
 }
 
@@ -157,15 +195,16 @@ fn quote_systemd(value: &str) -> String {
     )
 }
 
-fn unit(args: &[String], home: &str) -> String {
+fn unit(args: &[String], home: &str, path: &str) -> String {
     let args = args
         .iter()
         .map(|arg| quote_systemd(arg))
         .collect::<Vec<_>>()
         .join(" ");
     format!(
-        "[Unit]\nDescription=Kipivo local runner\n\n[Service]\nExecStart=:{args}\nEnvironment={}\nRestart=on-failure\nRestartSec=10s\n\n[Install]\nWantedBy=default.target\n",
-        quote_systemd(&format!("KIPIVO_HOME={home}"))
+        "[Unit]\nDescription=Kipivo local runner\n\n[Service]\nExecStart=:{args}\nEnvironment={}\nEnvironment={}\nRestart=on-failure\nRestartSec=10s\n\n[Install]\nWantedBy=default.target\n",
+        quote_systemd(&format!("KIPIVO_HOME={home}")),
+        quote_systemd(&format!("PATH={path}"))
     )
 }
 
@@ -281,8 +320,14 @@ impl ServiceArgs {
             );
             let binary = env::current_exe()?.canonicalize()?;
             ensure!(binary.is_file(), "could not resolve the Kipivo binary");
-            let content =
-                platform.render(&binary, home.path(), self.executor.as_deref(), &self.labels)?;
+            let user_home = env::home_dir();
+            let content = platform.render(
+                &binary,
+                home.path(),
+                user_home.as_deref(),
+                self.executor.as_deref(),
+                &self.labels,
+            )?;
             let parent = path.parent().context("invalid user service path")?;
             fs::create_dir_all(parent)?;
             let mut file = tempfile::NamedTempFile::new_in(parent)?;
@@ -342,29 +387,50 @@ mod tests {
     fn service_files_encode_paths_and_pass_only_validated_arguments() -> Result<()> {
         let binary = Path::new("/private/Kipivo & Tools/kipivo");
         let home = Path::new("/home/fixture/100%/kipivo");
+        let user = Path::new("/Users/dev & ops");
         let labels = vec!["desk-1".into(), "mac".into()];
-        let plist = Platform::Launchd.render(binary, home, Some("mock"), &labels)?;
+        let plist = Platform::Launchd.render(binary, home, Some(user), Some("mock"), &labels)?;
         assert!(plist.contains("<string>/private/Kipivo &amp; Tools/kipivo</string>"));
         assert!(plist.contains("<string>--executor</string>\n    <string>mock</string>"));
         assert!(plist.contains("<key>Label</key><string>com.kipivo.daemon</string>"));
-        let systemd = Platform::Systemd.render(binary, home, Some("mock"), &labels)?;
+        assert!(plist.contains(
+            "<key>PATH</key><string>/Users/dev &amp; ops/.local/share/mise/shims:/Users/dev &amp; ops/.local/bin:/Users/dev &amp; ops/.bun/bin:/Users/dev &amp; ops/.cargo/bin:/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin</string>"
+        ));
+        let fallback = Platform::Launchd.render(
+            binary,
+            home,
+            Some(Path::new("/Users/bad:colon")),
+            None,
+            &[],
+        )?;
+        assert!(fallback.contains(
+            "<key>PATH</key><string>/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin</string>"
+        ));
+        let systemd = Platform::Systemd.render(
+            binary,
+            home,
+            Some(Path::new("/home/dev%1")),
+            Some("mock"),
+            &labels,
+        )?;
         assert!(systemd.contains("ExecStart=:\"/private/Kipivo & Tools/kipivo\" \"daemon\" \"--executor\" \"mock\" \"--label\" \"desk-1\" \"--label\" \"mac\""));
         assert!(systemd.contains("Environment=\"KIPIVO_HOME=/home/fixture/100%%/kipivo\""));
+        assert!(systemd.contains("Environment=\"PATH=/home/dev%%1/.local/share/mise/shims:/home/dev%%1/.local/bin:/home/dev%%1/.bun/bin:/home/dev%%1/.cargo/bin:/usr/local/bin:/usr/bin:/bin\""));
         assert_eq!(quote_systemd("/a/\"x\"\\foo"), "\"/a/\\\"x\\\"\\\\foo\"");
         for platform in [Platform::Launchd, Platform::Systemd] {
             assert!(
                 platform
-                    .render(binary, home, Some("--label"), &labels)
+                    .render(binary, home, Some(user), Some("--label"), &labels)
                     .is_err()
             );
             assert!(
                 platform
-                    .render(binary, home, None, &["bad label".into()])
+                    .render(binary, home, Some(user), None, &["bad label".into()])
                     .is_err()
             );
             assert!(
                 platform
-                    .render(Path::new("/a\nkey"), home, None, &[])
+                    .render(Path::new("/a\nkey"), home, Some(user), None, &[])
                     .is_err()
             );
         }
