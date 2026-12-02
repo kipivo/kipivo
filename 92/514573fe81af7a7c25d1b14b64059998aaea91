@@ -1,0 +1,192 @@
+apps/api/src/auth/turnstile.ts
+  s_846b2dd619ecfb::t_fb536b42a445e5 4
+docs/src/lib/site.ts
+  s_846b2dd619ecfb::t_fb536b42a445e5 1,30
+apps/api/src/agent/transcription.ts
+  s_846b2dd619ecfb::t_fb536b42a445e5 28
+packages/blocks/src/review/diff-file-tree.tsx
+  s_846b2dd619ecfb::t_fb536b42a445e5 31
+packages/client/src/queries.ts
+  s_846b2dd619ecfb::t_fb536b42a445e5 45
+architecture/monorepo-and-clients.md
+  s_b7372d82e4793a::t_136a976cff5c94 1-31,33-36
+  s_b7372d82e4793a::t_ac855c4fd58405 32
+architecture/sandbox-and-billing.md
+  s_b7372d82e4793a::t_136a976cff5c94 1-30
+apps/api/src/sandbox/provider.ts
+  s_846b2dd619ecfb::t_fb536b42a445e5 6,12
+packages/blocks/src/bots/bots.tsx
+  s_846b2dd619ecfb::t_fb536b42a445e5 11
+scripts/check-policy.test.ts
+  s_97867c478e2b91::t_e6de1f7a53c6a1 69-71,74-81,83,85-86,117-130,133-144,146-147
+  s_97867c478e2b91::t_4cc59ac3ff5dd5 131-132,145,154-155
+  s_97867c478e2b91::t_a14501de5065a5 43,46,52,62,72-73,82,84
+  s_97867c478e2b91::t_de5c4c6b516e8a 166
+  s_97867c478e2b91::t_62f7b038a1efd5 1-42,44-45,47-51,53-61,63-68,87-116,148-153,156-165,167-176
+packages/ui/package.json
+  s_846b2dd619ecfb::t_8ad7f7414216ae 18-20,28,31
+architecture/data-and-storage.md
+  s_b7372d82e4793a::t_136a976cff5c94 1-43
+DESIGN.md
+  s_c16126662c3970::t_91a30c7379f111 28
+docs/package.json
+  s_846b2dd619ecfb::t_8ad7f7414216ae 14-16,19-21,26-34
+apps/mobile/package.json
+  s_846b2dd619ecfb::t_c49212519be8b2 41
+  s_846b2dd619ecfb::t_e408e28dcc6e7d 55
+  s_846b2dd619ecfb::t_8ad7f7414216ae 13-15,19,21-40,42-45,48-50,54
+apps/web/package.json
+  s_846b2dd619ecfb::t_8ad7f7414216ae 19,22,28-36
+packages/i18n/package.json
+  s_846b2dd619ecfb::t_8ad7f7414216ae 25-28,30-32
+apps/desktop/package.json
+  s_846b2dd619ecfb::t_c49212519be8b2 16
+  s_846b2dd619ecfb::t_8ad7f7414216ae 19-20,26-35
+architecture/runs-and-runner-protocol.md
+  s_b7372d82e4793a::t_136a976cff5c94 1-67
+apps/web/README.md
+  s_32f8f93df64780::t_1d563d2fdc3935 17
+packages/client/package.json
+  s_846b2dd619ecfb::t_8ad7f7414216ae 19-20,22
+packages/blocks/src/bots/turn-runtime-fields.tsx
+  s_846b2dd619ecfb::t_e408e28dcc6e7d 2
+knip.json
+  s_846b2dd619ecfb::t_a04332dff2bcf3 1-9,11-13,17,19,23,32-34
+  s_846b2dd619ecfb::t_e408e28dcc6e7d 18,20-22,29-31
+  s_846b2dd619ecfb::t_c49212519be8b2 10,14-16,25-28
+  s_846b2dd619ecfb::t_54d6c9fa96e639 24
+apps/api/src/bots/bot-approvals.ts
+  s_846b2dd619ecfb::t_fb536b42a445e5 29
+apps/mobile/src/preferences-model.ts
+  s_846b2dd619ecfb::t_fb536b42a445e5 2
+architecture/bots-and-automation.md
+  s_b7372d82e4793a::t_136a976cff5c94 1-37
+apps/api/package.json
+  s_846b2dd619ecfb::t_8ad7f7414216ae 14-18,23,25,27,29,31-32,38-39
+plans/m3-frontend-shared.md
+  s_846b2dd619ecfb::t_0a52d94a1d9a1f 33
+packages/protocol/package.json
+  s_846b2dd619ecfb::t_8ad7f7414216ae 19
+apps/api/src/storage/routes.ts
+  s_846b2dd619ecfb::t_fb536b42a445e5 128
+packages/blocks/src/store/console-prefs.ts
+  s_846b2dd619ecfb::t_fb536b42a445e5 110
+architecture/local-security-and-merge.md
+  s_b7372d82e4793a::t_136a976cff5c94 1-14
+apps/api/src/sandbox/fly-crypto.ts
+  s_846b2dd619ecfb::t_fb536b42a445e5 15
+infra/sandbox/layout.mjs
+  s_846b2dd619ecfb::t_fb536b42a445e5 12
+packages/blocks/src/store/console-ui.ts
+  s_846b2dd619ecfb::t_fb536b42a445e5 3
+apps/api/src/runners/runner-leases.ts
+  s_846b2dd619ecfb::t_fb536b42a445e5 4
+apps/api/src/billing/entitlements.ts
+  s_846b2dd619ecfb::t_fb536b42a445e5 18
+architecture/client-api-and-auth.md
+  s_b7372d82e4793a::t_136a976cff5c94 1-45
+apps/desktop/desktop-icon.ts
+  s_846b2dd619ecfb::t_fb536b42a445e5 24,55
+apps/api/src/billing/stripe.ts
+  s_846b2dd619ecfb::t_fb536b42a445e5 107
+architecture/integrations.md
+  s_b7372d82e4793a::t_136a976cff5c94 1-29
+turbo.json
+  s_846b2dd619ecfb::t_0a52d94a1d9a1f 3,5-16,23-32,36,39,45
+apps/api/src/bots/messages.ts
+  s_846b2dd619ecfb::t_fb536b42a445e5 21
+apps/api/src/realtime.ts
+  s_846b2dd619ecfb::t_fb536b42a445e5 14-15
+apps/mobile/src/device-picker.tsx
+  s_846b2dd619ecfb::t_fb536b42a445e5 90
+architecture/deployment-and-operations.md
+  s_b7372d82e4793a::t_136a976cff5c94 1-25
+ARCHITECTURE.md
+  s_b7372d82e4793a::t_136a976cff5c94 32,34-38,40,42,44,46,48-58
+AGENTS.md
+  s_b7372d82e4793a::t_ffc1de6e733839 52
+scripts/check-policy.ts
+  s_97867c478e2b91::t_71049e23d6d3bb 79-81,85,184-185,231-233
+  s_97867c478e2b91::t_77cf753a60bd5b 141-144,238-243,261-265
+  s_97867c478e2b91::t_91ce3a00b7313b 2-34,41-42,50-78,86-129,131-139,147-177,180-183,186-212,217-229,234-237,244-248,252-258,268-278,282-298,300-302,304,306-307,310-321
+  s_97867c478e2b91::t_1af42b56bc7bb5 230
+  s_97867c478e2b91::t_e6de1f7a53c6a1 178-179,213-216,249-251,279-281
+  s_97867c478e2b91::t_aa53f4c12f5360 1,43-49,130,140,145-146,259-260,266-267,299,303,305,308-309
+  s_97867c478e2b91::t_b37e091660c8d9 35-40,82-84
+package.json
+  s_97867c478e2b91::t_113adff58d2cfe 130
+  s_846b2dd619ecfb::t_19658599fb604e 135
+  s_846b2dd619ecfb::t_8ad7f7414216ae 139,141,144-148
+  s_846b2dd619ecfb::t_c49212519be8b2 83
+  s_97867c478e2b91::t_0348834e517c36 106,133-134,142
+  s_846b2dd619ecfb::t_e408e28dcc6e7d 89
+  s_421495c24bd94d::t_f37bbb66e4a4df 12-21,24-25,27-28,30-33,35-43,45-47,49-82,84-88,90-105,107-119,132,136,143
+packages/blocks/src/console/settings.tsx
+  s_846b2dd619ecfb::t_fb536b42a445e5 35
+packages/blocks/package.json
+  s_846b2dd619ecfb::t_8ad7f7414216ae 19,22,29-33,36
+apps/mobile/src/bots/settings/telegram-link.ts
+  s_846b2dd619ecfb::t_fb536b42a445e5 3
+packages/env/package.json
+  s_846b2dd619ecfb::t_8ad7f7414216ae 16-17
+packages/db/package.json
+  s_846b2dd619ecfb::t_8ad7f7414216ae 25-27
+bun.lock
+  s_97867c478e2b91::t_bfcb51f915ab1a 8,10-17,23-27,32,34,36,38,40-41,47-48,57,60-61,67-76,83-85,89,91-115,118-120,124-125,137,140,146-154,160-162,165-167,172-180,190,193,200-204,207,222-223,225,241-243,252-253,263-266,268-270,283,289-291,299,302,311-319,323-324,329-331,335,337-339,341-342,344,351,355-419,687,689,1001-1077,1597,1947-1948,1977-1978,2001-2002,2167-2168,2473-2476,2489-2490,2731-2732,2761-2762,2827-2828,2893-2894,2981-2982,2989-2990,3003-3005,3013-3014,3063,3137-3138
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.6.24",
+  "base_commit_sha": "92514573fe81af7a7c25d1b14b64059998aaea91",
+  "prompts": {},
+  "sessions": {
+    "s_32f8f93df64780": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a23596-29a0-7790-99d0-a7452a316917",
+        "model": "gpt-6.2-sol"
+      },
+      "human_author": "Zack <heyloyep@gmail.com>"
+    },
+    "s_421495c24bd94d": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a235ad-e6f6-78a1-8281-b0b9d303219b",
+        "model": "gpt-6.2-sol"
+      },
+      "human_author": "Zack <heyloyep@gmail.com>"
+    },
+    "s_846b2dd619ecfb": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a2359c-f840-7f73-92bc-4b53ce7c5054",
+        "model": "gpt-6.2-sol"
+      },
+      "human_author": "Zack <heyloyep@gmail.com>"
+    },
+    "s_97867c478e2b91": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a235ad-4069-7e70-bda4-27fd6022c51e",
+        "model": "gpt-6.2-sol"
+      },
+      "human_author": "Zack <heyloyep@gmail.com>"
+    },
+    "s_b7372d82e4793a": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a2359d-03fb-7dd3-9149-a9d3dc2f9fac",
+        "model": "gpt-6.2-sol"
+      },
+      "human_author": "Zack <heyloyep@gmail.com>"
+    },
+    "s_c16126662c3970": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a23596-8973-7521-9056-256a2e5f099b",
+        "model": "gpt-6.2-sol"
+      },
+      "human_author": "Zack <heyloyep@gmail.com>"
+    }
+  }
+}
