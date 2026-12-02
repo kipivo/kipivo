@@ -1,0 +1,64 @@
+apps/desktop/src/routeTree.gen.ts
+  h_f0766e80fd3864 27-28,120-131,210-211,233-234,260-261,288-289,311-312,337-338,465-478,632-633,650-653
+apps/desktop/src/routes/(console)/console/workspaces/$workspaceId/plugins.tsx
+  h_f0766e80fd3864 1-11
+apps/desktop/src/routes/(console)/console/workspaces/$workspaceId/routines.tsx
+  h_f0766e80fd3864 1-11
+apps/web/src/routeTree.gen.ts
+  h_f0766e80fd3864 46-47,234-245,343-344,384-385,430-431,477-478,518-519,563-564,834-847,1029-1030,1047-1050
+apps/web/src/routes/(console)/console/workspaces/$workspaceId/plugins.tsx
+  h_f0766e80fd3864 1-11
+apps/web/src/routes/(console)/console/workspaces/$workspaceId/routines.tsx
+  h_f0766e80fd3864 1-11
+packages/blocks/src/attachments.tsx
+  h_f0766e80fd3864 264
+packages/blocks/src/bots/bot-settings/routines.tsx
+  h_f0766e80fd3864 1,39
+packages/blocks/src/console-paths.ts
+  h_f0766e80fd3864 27,29
+packages/blocks/src/console/dispatch.tsx
+  h_f0766e80fd3864 6,14-21,28,35,73-74,87,107,111
+packages/blocks/src/console/files.tsx
+  h_f0766e80fd3864 5-29,31-33,36,47-62,67-69,78-86,88-152,154-172,180-198,202,204-213,219,221-223,225-251,253,256,259-401,403-424,426-436,438-453,455
+packages/blocks/src/console/plugins.tsx
+  h_f0766e80fd3864 1-448
+packages/blocks/src/console/projects.tsx
+  h_f0766e80fd3864 6-26,28,34,36,44-47,54,56-61,77-85,87-165,167-216,218-240,259-267,271,273-314
+packages/blocks/src/console/repository-scan.tsx
+  h_f0766e80fd3864 5,17,25,29,33,45,49,69-90,92-105,108-112,114-116,118-123,129-152
+packages/blocks/src/console/routine-editor.tsx
+  h_f0766e80fd3864 1-574
+packages/blocks/src/console/routine-welcome.test.tsx
+  h_f0766e80fd3864 1-91
+packages/blocks/src/console/routine-welcome.tsx
+  h_f0766e80fd3864 1-140
+packages/blocks/src/console/routines.tsx
+  h_f0766e80fd3864 1-444
+packages/blocks/src/console/sidebar-icon.tsx
+  h_f0766e80fd3864 6,17,31,35
+packages/blocks/src/console/sidebar.tsx
+  h_f0766e80fd3864 31,35,78-82,105-109
+packages/blocks/src/index.ts
+  h_f0766e80fd3864 30,35
+packages/i18n/messages/en.json
+  h_f0766e80fd3864 347-348,986-991,1317-1389
+packages/i18n/messages/zh.json
+  h_f0766e80fd3864 347-348,986-991,1317-1389
+packages/ui/src/icons.ts
+  h_f0766e80fd3864 43
+tests/e2e/plugins.spec.ts
+  h_f0766e80fd3864 1-30
+tests/e2e/routines.spec.ts
+  h_f0766e80fd3864 1-139
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.6.24",
+  "base_commit_sha": "dbc927cf8a6bfeca8a880fac3e03fcdf81512a7a",
+  "prompts": {},
+  "humans": {
+    "h_f0766e80fd3864": {
+      "author": "Zack <heyloyep@gmail.com>"
+    }
+  }
+}
