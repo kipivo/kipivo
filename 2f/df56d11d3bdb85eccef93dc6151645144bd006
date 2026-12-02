@@ -1,0 +1,146 @@
+packages/blocks/src/console/layout.tsx
+  s_daf192ab712cff::t_c08b62ccb2bb3a 35,40,50-52,75,79,84,92-105,113,116,118-121
+  s_daf192ab712cff::t_6ff6cd11482471 91
+  s_daf192ab712cff::t_9f01d037bb052d 115
+  s_daf192ab712cff::t_12e73a5d9e3030 117
+packages/blocks/src/bots/workbench-data.ts
+  s_daf192ab712cff::t_52ac9e7cc14642 1-7,9-12,14-62,64-119,121-122
+  s_daf192ab712cff::t_699eafe4995e78 8
+  s_daf192ab712cff::t_41b493ac452f85 13
+  s_daf192ab712cff::t_7278a72acf365e 63
+  s_daf192ab712cff::t_60f08ace198115 120
+  s_daf192ab712cff::t_d782c89417dc23 123-125
+packages/blocks/src/bots/bot-conversation-header.tsx
+  s_daf192ab712cff::t_732087f5bb10cb 1-126
+  s_daf192ab712cff::t_ed18497f67b651 127-129
+packages/blocks/src/bots/bot-run.tsx
+  s_daf192ab712cff::t_611193e5e679e5 5-6,9,13-14,24,30,34,44-45,47-71,73,75,77-82,91,113-114,119-120,149,154,161,185,188,204-241,243-262,264-284
+  s_daf192ab712cff::t_655aca06ef1e2a 46,72,74,144,159,184,186-187
+  s_daf192ab712cff::t_18ed7d211208a1 76
+packages/blocks/src/bots/subagent-result.tsx
+  s_daf192ab712cff::t_611193e5e679e5 4-6,16,19,21-31,33,37-38,40-41,44,47-59
+packages/ui/src/components/dialog.tsx
+  s_daf192ab712cff::t_611193e5e679e5 4,37,40
+packages/blocks/src/bots/bot-composer.tsx
+  s_daf192ab712cff::t_1718e8d2a12755 13-14,25-30,48,96,129,135,138,164,169,174,176,179,191-213,215-253
+packages/blocks/src/console-paths.ts
+  s_daf192ab712cff::t_c08b62ccb2bb3a 17-18
+packages/blocks/src/bots/bots.tsx
+  s_daf192ab712cff::t_52ac9e7cc14642 1-3,8,10,21,23-25,27-31,33-34,36-41,43-49,66,90
+  s_daf192ab712cff::t_655aca06ef1e2a 5,69-70,72,100
+  s_daf192ab712cff::t_f6837843dd2d5e 4
+  s_daf192ab712cff::t_576eb051be7c48 7
+  s_daf192ab712cff::t_91a76ff474d709 50-52
+  s_daf192ab712cff::t_89b96d2e7a3b48 91-93,97-99
+  s_daf192ab712cff::t_0372c5e5ec81a4 101-103
+packages/blocks/src/bots/workbench-media.ts
+  s_daf192ab712cff::t_52ac9e7cc14642 1-21
+packages/blocks/src/console/run-controls.tsx
+  s_daf192ab712cff::t_cd289fb18e83e7 26,99-106,108,124
+packages/blocks/src/timeline/agent-timeline.tsx
+  s_daf192ab712cff::t_732087f5bb10cb 7,9-10
+  s_daf192ab712cff::t_cd289fb18e83e7 70
+packages/blocks/src/bots/workbench-data.test.ts
+  s_daf192ab712cff::t_655aca06ef1e2a 1-113,115-216
+  s_daf192ab712cff::t_9c16312c19310c 114
+apps/web/src/features/console/signed-in-console.tsx
+  s_daf192ab712cff::t_c08b62ccb2bb3a 3-4,17-19,24-28
+packages/ui/src/components/select.tsx
+  s_daf192ab712cff::t_611193e5e679e5 5,40,75
+packages/blocks/src/console/mobile-nav.tsx
+  s_daf192ab712cff::t_c08b62ccb2bb3a 90-91,100-101,105
+  s_daf192ab712cff::t_296f0daf6063ac 89
+packages/blocks/src/bots/bot-context-inspector.tsx
+  s_daf192ab712cff::t_908128033c53b3 42-44,63,70
+  s_daf192ab712cff::t_732087f5bb10cb 77
+  s_daf192ab712cff::t_cd289fb18e83e7 1-41,45-62,64-69,71-76,78-142,144-219,221-223,225-240,242-251,253-257
+  s_daf192ab712cff::t_4daf4e525773ee 143
+  s_daf192ab712cff::t_f970f7f41b1f69 220
+  s_daf192ab712cff::t_ee18615721a136 224
+  s_daf192ab712cff::t_d1e377763e62d1 241
+  s_daf192ab712cff::t_c38e47655800f3 252
+  s_daf192ab712cff::t_ef65e40ac07caf 258-260
+tests/e2e/golden.spec.ts
+  s_daf192ab712cff::t_908128033c53b3 476-478,484-486
+  s_daf192ab712cff::t_a3794184cdbc09 491-493
+  s_daf192ab712cff::t_48a0c6fe1584a8 407-411,434-439,463-475,479-483,487-490,494-509,514-518,536-545,551
+packages/ui/src/index.tsx
+  s_daf192ab712cff::t_611193e5e679e5 13
+packages/blocks/src/bots/bot-conversation.tsx
+  s_daf192ab712cff::t_732087f5bb10cb 6-7,12-13,16,18-21,38,57-64,68-77,94-96,115,162,187-189,191-209,214-219,225,241-252,254-292,298-302,314-328,331-345,351-355,357,367
+  s_daf192ab712cff::t_655aca06ef1e2a 156-160
+  s_daf192ab712cff::t_908128033c53b3 346-350,359
+  s_daf192ab712cff::t_611193e5e679e5 179-186
+  s_daf192ab712cff::t_9325612a3d6a09 210-213
+  s_daf192ab712cff::t_245b780dcbf655 220-222
+  s_daf192ab712cff::t_16b993c1930623 226-228
+  s_daf192ab712cff::t_5874d3e2be86a8 238-240
+  s_daf192ab712cff::t_38e3afe0d29782 293-297
+  s_daf192ab712cff::t_d319a268843cb3 303-305
+  s_daf192ab712cff::t_ac7b754a88f410 311-313
+  s_daf192ab712cff::t_ae8a8547a6f95e 358
+  s_daf192ab712cff::t_a67fcfb9b5b467 360-362
+  s_daf192ab712cff::t_3b3e4fc2d58918 365-366
+  s_daf192ab712cff::t_69011264c02572 368-370
+packages/blocks/src/bots/turn-runtime-fields.tsx
+  s_daf192ab712cff::t_1718e8d2a12755 6,18,22,32,35,45-51,60,63-64,67,71-72
+  s_daf192ab712cff::t_965a9900a0115f 73
+packages/ui/src/icons.ts
+  s_daf192ab712cff::t_52ac9e7cc14642 7-8,18,21-22,26-27,38-39
+  s_daf192ab712cff::t_49e6e2a219b0a9 40
+packages/client/src/queries.ts
+  s_daf192ab712cff::t_c08b62ccb2bb3a 67-69,74
+  s_daf192ab712cff::t_d862435df3114a 70-73
+packages/blocks/src/timeline/run-elapsed.tsx
+  s_daf192ab712cff::t_cd289fb18e83e7 1-25
+  s_daf192ab712cff::t_7de46cbb776006 26-27
+apps/desktop/src/routes/(console)/console/route.tsx
+  s_daf192ab712cff::t_c08b62ccb2bb3a 2-3,25-27,32
+packages/protocol/src/rpc-runs.ts
+  s_daf192ab712cff::t_c08b62ccb2bb3a 102,107
+packages/ui/src/components/overlay-container.tsx
+  s_daf192ab712cff::t_611193e5e679e5 1-7
+packages/blocks/src/bots/bot-message-list.tsx
+  s_daf192ab712cff::t_1718e8d2a12755 5-6,9,14,20,29,31-37,41,45-49,51-67,69-72,80-144,146-172,176,188-190,193,195-196
+  s_daf192ab712cff::t_fbec6097e7b5bd 145
+  s_daf192ab712cff::t_d0daf35e0e0d1a 173-175
+  s_daf192ab712cff::t_10879c9555b0ad 177-179,185-187
+  s_daf192ab712cff::t_283a1769a52d85 191-192
+  s_daf192ab712cff::t_fbe9fc05c3b163 194
+  s_daf192ab712cff::t_c1348c28186c26 197-199
+packages/blocks/src/bots/bot-sidebar.tsx
+  s_daf192ab712cff::t_b28f993eac60fb 152
+  s_daf192ab712cff::t_52ac9e7cc14642 1-46,48-64,66-146,148-151,153-182,184-186,188-204,206-211,213-232,234,236-237
+  s_daf192ab712cff::t_4e9d4beeb0567f 47
+  s_daf192ab712cff::t_9ae50511838d81 65
+  s_daf192ab712cff::t_f5a5ee4c75f6b9 147
+  s_daf192ab712cff::t_9070330c6e928a 183
+  s_daf192ab712cff::t_53c693bbff6f25 187
+  s_daf192ab712cff::t_1a82b4f86e9e66 205
+  s_daf192ab712cff::t_a1c800a403acf6 212
+  s_daf192ab712cff::t_fbb937dfaf408b 233
+  s_daf192ab712cff::t_cc1338c4942036 235
+  s_daf192ab712cff::t_7721a7f5beb738 238-240
+packages/ui/src/components/dropdown-menu.tsx
+  s_daf192ab712cff::t_611193e5e679e5 2,26,28
+apps/api/src/run-service.ts
+  s_daf192ab712cff::t_c08b62ccb2bb3a 110,118,124-128
+DESIGN.md
+  s_daf192ab712cff::t_81ca643d5f56c1 53-55,61
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.6.24",
+  "base_commit_sha": "2fdf56d11d3bdb85eccef93dc6151645144bd006",
+  "prompts": {},
+  "sessions": {
+    "s_daf192ab712cff": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a235d1-cd0f-7263-82d3-e2c0851756fa",
+        "model": "gpt-6.2-sol"
+      },
+      "human_author": "Zack <heyloyep@gmail.com>"
+    }
+  }
+}
