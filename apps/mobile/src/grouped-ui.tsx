@@ -27,30 +27,44 @@ export function GroupedCard({ title, children }: { title?: string; children: Rea
   );
 }
 
+export type GroupedPosition = "single" | "first" | "middle" | "last";
+
 export function GroupedRow({
   title,
   detail,
+  detailLines,
   icon,
   value,
   accessory,
   onPress,
   selected,
+  last,
+  position,
 }: {
   title: string;
   detail?: string;
+  detailLines?: number;
   icon?: NativeIconName;
   value?: string;
   accessory?: ReactNode;
   onPress?: () => void;
   selected?: boolean;
+  last?: boolean;
+  position?: GroupedPosition;
 }) {
   const theme = useTheme();
+  const isTop = position === "single" || position === "first";
+  const isBottom = position === "single" || position === "last";
   const content = (
     <>
       {icon && <NativeIcon name={icon} />}
       <View style={styles.text}>
         <Text style={[styles.rowTitle, { color: theme.ink }]}>{title}</Text>
-        {detail && <Text style={[styles.rowDetail, { color: theme.muted }]}>{detail}</Text>}
+        {detail && (
+          <Text numberOfLines={detailLines} style={[styles.rowDetail, { color: theme.muted }]}>
+            {detail}
+          </Text>
+        )}
       </View>
       {value && <Text style={[styles.value, { color: theme.muted }]}>{value}</Text>}
       {accessory ??
@@ -61,7 +75,22 @@ export function GroupedRow({
         ) : null)}
     </>
   );
-  const style = [styles.row, { borderBottomColor: theme.line }];
+  const style = [
+    styles.row,
+    { borderBottomColor: theme.line },
+    last && !position && styles.lastRow,
+    position && {
+      backgroundColor: theme.panel,
+      borderLeftWidth: StyleSheet.hairlineWidth,
+      borderRightWidth: StyleSheet.hairlineWidth,
+      borderColor: theme.line,
+      borderTopWidth: isTop ? StyleSheet.hairlineWidth : 0,
+      borderTopLeftRadius: isTop ? 14 : 0,
+      borderTopRightRadius: isTop ? 14 : 0,
+      borderBottomLeftRadius: isBottom ? 14 : 0,
+      borderBottomRightRadius: isBottom ? 14 : 0,
+    },
+  ];
   return onPress ? (
     <Pressable
       accessibilityRole={selected === undefined ? "button" : "radio"}
@@ -132,6 +161,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: 12,
     borderBottomWidth: StyleSheet.hairlineWidth,
   },
+  lastRow: { borderBottomWidth: 0 },
   text: { flex: 1, gap: 3 },
   rowTitle: { fontSize: 16, fontWeight: "600" },
   rowDetail: { fontSize: 13, lineHeight: 18 },

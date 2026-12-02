@@ -152,13 +152,19 @@ function RunContent({ run, focusDiff }: { run: RpcOutput["runs"]["get"]; focusDi
                 icon="terminal"
                 title={run.executor}
                 detail={runtimeDetail || undefined}
+                last={!run.branch && !commit}
                 accessory={<RunStatus status={run.status} deliveryMode={run.deliveryMode} />}
               />
               {run.branch && (
-                <GroupedRow icon="account-tree" title={t(m.botBranch)} value={run.branch} />
+                <GroupedRow
+                  icon="account-tree"
+                  title={t(m.botBranch)}
+                  value={run.branch}
+                  last={!commit}
+                />
               )}
               {commit && (
-                <GroupedRow icon="commit" title={t(m.botCommit)} value={commit.slice(0, 8)} />
+                <GroupedRow icon="commit" title={t(m.botCommit)} value={commit.slice(0, 8)} last />
               )}
             </GroupedCard>
             <AttachmentList ids={run.fileIds} />

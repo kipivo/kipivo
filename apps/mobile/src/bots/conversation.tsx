@@ -22,21 +22,13 @@ import {
   ScrollView,
   StyleSheet,
   Text,
+  TextInput,
   View,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { useSession } from "../session";
 import { useTheme } from "../theme";
-import {
-  Action,
-  Body,
-  EmptyState,
-  GroupedCard,
-  GroupedRow,
-  LoadError,
-  Pending,
-  Screen,
-} from "../ui";
+import { Action, Body, GroupedCard, GroupedRow, LoadError, Pending, Screen } from "../ui";
 import { BotApprovalCard } from "./approval-card";
 import { AttachmentList } from "../attachments";
 import { BotComposer, OutboxRow, type OutboxMessage } from "./composer";
@@ -44,6 +36,7 @@ import { cacheSentMessage, conversationOptions, newestMessages, type BotMessage 
 import { RunStatus } from "../run-status";
 import { AnswerMarkdown } from "../answer-markdown";
 import { BotRunCard } from "./run-card";
+import { BotWelcome } from "./welcome";
 
 type Bot = RpcOutput["bots"]["get"];
 type ConversationRow =
@@ -131,6 +124,14 @@ export function BotConversation({ botId, approvalId }: { botId: string; approval
   function openSessionActions() {
     Alert.alert(currentBot.name, undefined, [
       {
+        text: t(m.botEdit),
+        onPress: () =>
+          router.push({
+            pathname: "/bots/[botId]/settings/[section]",
+            params: { botId, workspaceId, section: "general" },
+          }),
+      },
+      {
         text: t(currentBot.pinnedAt ? m.botUnpin : m.botPin),
         onPress: () => organize.mutate({ botId, pinned: !currentBot.pinnedAt }),
       },
@@ -211,9 +212,11 @@ function Conversation({ bot, approvalId }: { bot: Bot; approvalId?: string }) {
   const projects = useQuery(client.queries.projects(workspaceId));
   const activity = useQuery(client.queries.botActivity(workspaceId));
   const [outbox, setOutbox] = useState<OutboxMessage[]>([]);
+  const [draft, setDraft] = useState("");
   const sequence = useRef(0);
   const list = useRef<FlashListRef<ConversationRow>>(null);
   const viewport = useRef<ComponentRef<typeof View>>(null);
+  const composerInput = useRef<ComponentRef<typeof TextInput>>(null);
   const [keyboardOffset, setKeyboardOffset] = useState(0);
 
   const send = useMutation({
@@ -464,7 +467,14 @@ function Conversation({ bot, approvalId }: { bot: Bot; approvalId?: string }) {
               history.isPending ? (
                 <Pending />
               ) : !history.isError ? (
-                <EmptyState title={t(m.botEmptyMessages)} detail={bot.rolePrompt || undefined} />
+                <BotWelcome
+                  bot={bot}
+                  projectName={projectName}
+                  onPickPrompt={(text) => {
+                    setDraft(text);
+                    composerInput.current?.focus();
+                  }}
+                />
               ) : undefined
             }
             ListHeaderComponentStyle={olderMessagesSpacing}
@@ -526,6 +536,15 @@ function Conversation({ bot, approvalId }: { bot: Bot; approvalId?: string }) {
             defaultExecutor={bot.defaultExecutor}
             defaultModel={bot.defaultModel}
             cloud={bot.runtimeMode === "cloud_pi"}
+            draft={draft}
+            onDraftChange={setDraft}
+            inputRef={composerInput}
+            onOpenSettings={() =>
+              router.push({
+                pathname: "/bots/[botId]/settings",
+                params: { botId: bot.id, workspaceId },
+              })
+            }
             send={queueMessage}
           />
         </SafeAreaView>

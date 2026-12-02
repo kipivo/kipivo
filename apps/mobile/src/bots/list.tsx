@@ -8,16 +8,7 @@ import { Pressable, StyleSheet, TextInput, View } from "react-native";
 import { RunStatus } from "../run-status";
 import { useSession } from "../session";
 import { useTheme } from "../theme";
-import {
-  Action,
-  Badge,
-  EmptyState,
-  GroupedCard,
-  GroupedRow,
-  LoadError,
-  Pending,
-  Screen,
-} from "../ui";
+import { Badge, EmptyState, GroupedCard, GroupedRow, LoadError, Pending, Screen } from "../ui";
 import { CreateBot } from "./create";
 import { groupMobileBots, type MobileBot } from "./messages";
 
@@ -95,7 +86,17 @@ export function BotsScreen() {
             </Pressable>
           )}
         </View>
-        <Action label={t(m.botNew)} onPress={() => setCreating(true)} />
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={t(m.botNew)}
+          onPress={() => setCreating(true)}
+          style={({ pressed }) => [
+            styles.newButton,
+            { backgroundColor: theme.primary, opacity: pressed ? 0.72 : 1 },
+          ]}
+        >
+          <MaterialIcons name="add" size={22} color={theme.onPrimary} accessible={false} />
+        </Pressable>
       </View>
 
       {bots.isPending ? (
@@ -112,11 +113,12 @@ export function BotsScreen() {
           ({ key, title, items }) =>
             items.length > 0 && (
               <GroupedCard key={key} title={title}>
-                {items.map((bot) => {
+                {items.map((bot, index) => {
                   const project = projectNames.get(bot.defaultProjectId ?? "");
-                  const runtime = [bot.defaultExecutor, bot.defaultModel]
-                    .filter(Boolean)
-                    .join(" · ");
+                  const runtime =
+                    bot.runtimeMode === "cloud_pi"
+                      ? t(m.botRuntimeCloud)
+                      : [bot.defaultExecutor, bot.defaultModel].filter(Boolean).join(" · ");
                   const detail = [project, runtime].filter(Boolean).join(" · ");
                   const run = activeRunByBot.get(bot.id);
                   const hasPending = pending.has(bot.id);
@@ -126,6 +128,8 @@ export function BotsScreen() {
                       icon={bot.pinnedAt ? "push-pin" : "smart-toy"}
                       title={bot.name}
                       detail={detail || undefined}
+                      detailLines={1}
+                      last={index === items.length - 1}
                       accessory={
                         hasPending ? (
                           <Badge label={t(m.approvalStatusPending)} tone="warning" />
@@ -151,8 +155,9 @@ export function BotsScreen() {
 }
 
 const styles = StyleSheet.create({
-  toolbar: { gap: 10 },
+  toolbar: { flexDirection: "row", alignItems: "center", gap: 8 },
   searchBox: {
+    flex: 1,
     flexDirection: "row",
     alignItems: "center",
     gap: 8,
@@ -165,6 +170,13 @@ const styles = StyleSheet.create({
   clearButton: {
     minWidth: 32,
     minHeight: 32,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  newButton: {
+    width: 44,
+    height: 44,
+    borderRadius: 12,
     alignItems: "center",
     justifyContent: "center",
   },

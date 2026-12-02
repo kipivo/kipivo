@@ -2,7 +2,7 @@ import { useLocale } from "@kipivo/i18n";
 import * as m from "@kipivo/i18n/messages";
 import { keys, useProjects, useRunners } from "@kipivo/client/react";
 import { botFields, type RpcInput } from "@kipivo/protocol";
-import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useRouter } from "expo-router";
 import { useRef, useState } from "react";
 import { useSession } from "../session";
@@ -17,9 +17,16 @@ export function CreateBot({ cancel, done }: { cancel: () => void; done: () => vo
   const { t } = useLocale();
   const projects = useProjects(client, workspaceId);
   const runners = useRunners(client, workspaceId);
+  const runtime = useQuery({
+    queryKey: [...keys.workspace(workspaceId), "bot-runtime-options"],
+    queryFn: ({ signal }) => client.rpc.bots.runtimeOptions({ workspaceId }, { signal }),
+  });
+  const cloudEnabled = runtime.data?.cloudEnabled === true;
   const [name, setName] = useState("");
   const [rolePrompt, setRolePrompt] = useState("");
   const [executor, setExecutor] = useState<string>();
+  const [runtimeMode, setRuntimeMode] = useState<"runner_executor" | "cloud_pi">("runner_executor");
+  const activeRuntimeMode = cloudEnabled ? runtimeMode : "runner_executor";
   const [projectId, setProjectId] = useState<string | null>(null);
   const [projectsOpen, setProjectsOpen] = useState(false);
   const [runnersOpen, setRunnersOpen] = useState(false);
@@ -44,6 +51,7 @@ export function CreateBot({ cancel, done }: { cancel: () => void; done: () => vo
     defaultExecutor,
     preferredRunnerId,
     defaultProjectId: project?.id ?? null,
+    runtimeMode: activeRuntimeMode,
   });
   const create = useMutation({
     mutationFn: (input: RpcInput["bots"]["create"]) => client.rpc.bots.create(input),
@@ -96,6 +104,24 @@ export function CreateBot({ cancel, done }: { cancel: () => void; done: () => vo
         />
       </Section>
       <Section>
+        {cloudEnabled && (
+          <>
+            <Row
+              title={t(m.botRuntimeLocal)}
+              detail={t(m.botRuntimeLocalHint)}
+              selected={activeRuntimeMode === "runner_executor"}
+              disabled={pending}
+              onPress={() => setRuntimeMode("runner_executor")}
+            />
+            <Row
+              title={t(m.botRuntimeCloud)}
+              detail={t(m.botRuntimeCloudHint)}
+              selected={activeRuntimeMode === "cloud_pi"}
+              disabled={pending}
+              onPress={() => setRuntimeMode("cloud_pi")}
+            />
+          </>
+        )}
         <Row
           title={t(m.botDefaultProject)}
           detail={project?.name ?? t(m.botNoDefaultProject)}
@@ -103,6 +129,9 @@ export function CreateBot({ cancel, done }: { cancel: () => void; done: () => vo
           disabled={pending}
           onPress={() => setProjectsOpen((open) => !open)}
         />
+        {activeRuntimeMode === "runner_executor" && !projectId && (
+          <Body tone="muted">{t(m.botLocalNeedsProject)}</Body>
+        )}
         {projectsOpen && (
           <>
             <Row

@@ -248,4 +248,11 @@ const styles = StyleSheet.create({
   },
 });
 
-export { EmptyState, GroupedCard, GroupedRow, NativeIcon, SegmentedControl } from "./grouped-ui";
+export {
+  EmptyState,
+  GroupedCard,
+  GroupedRow,
+  NativeIcon,
+  SegmentedControl,
+  type GroupedPosition,
+} from "./grouped-ui";

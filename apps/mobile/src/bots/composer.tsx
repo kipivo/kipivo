@@ -12,7 +12,7 @@ import {
 } from "@kipivo/protocol";
 import { useLocale } from "@kipivo/i18n";
 import { useQuery } from "@tanstack/react-query";
-import { useState } from "react";
+import { useState, type ComponentRef, type RefObject } from "react";
 import { Pressable, StyleSheet, Text, TextInput, View } from "react-native";
 import { AttachmentList, AttachmentPicker, useAttachments } from "../attachments";
 import { AccountProfileChoices } from "../account-profile";
@@ -43,6 +43,10 @@ export function BotComposer({
   defaultExecutor,
   defaultModel,
   cloud,
+  draft: controlledDraft,
+  onDraftChange,
+  inputRef,
+  onOpenSettings,
   send,
 }: {
   botName: string;
@@ -53,14 +57,29 @@ export function BotComposer({
   defaultExecutor: string;
   defaultModel: string | null;
   cloud: boolean;
+  draft?: string;
+  onDraftChange?: (value: string) => void;
+  inputRef?: RefObject<ComponentRef<typeof TextInput> | null>;
+  onOpenSettings?: () => void;
   send: (message: Omit<OutboxMessage, "id" | "error">) => void;
 }) {
   const { t } = useLocale();
   const { client, workspaceId } = useSession();
   const theme = useTheme();
   const [voiceBusy, setVoiceBusy] = useState(false);
-  const [draft, setDraft] = useState("");
+  const [uncontrolledDraft, setUncontrolledDraft] = useState("");
+  const draft = controlledDraft ?? uncontrolledDraft;
+  const setDraft = (next: string | ((current: string) => string)) => {
+    const value = typeof next === "function" ? next(draft) : next;
+    if (onDraftChange) onDraftChange(value);
+    else setUncontrolledDraft(value);
+  };
   const [dispatch, setDispatch] = useState(canDispatch);
+  const [prevCanDispatch, setPrevCanDispatch] = useState(canDispatch);
+  if (canDispatch !== prevCanDispatch) {
+    setPrevCanDispatch(canDispatch);
+    setDispatch(canDispatch);
+  }
   const [drawer, setDrawer] = useState<"attachments" | "runtime" | null>(null);
   const [profile, setProfile] = useState("");
   const [executor, setExecutor] = useState("");
@@ -183,6 +202,7 @@ export function BotComposer({
             </View>
           )}
         <TextInput
+          ref={inputRef}
           accessibilityLabel={t(m.botMessageTo, { name: botName })}
           placeholder={t(m.botMessageToPlaceholder, { name: botName })}
           placeholderTextColor={theme.muted}
@@ -314,7 +334,24 @@ export function BotComposer({
             />
           </Pressable>
         </View>
-        {cloud && !canDispatch && <Body tone="muted">{t(m.botCloudNeedsProject)}</Body>}
+        {!canDispatch && (
+          <View style={styles.hintRow}>
+            <Body tone="muted">{t(cloud ? m.botCloudNeedsProject : m.botLocalNeedsProject)}</Body>
+            {!cloud && onOpenSettings && (
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel={t(m.botSettingsTitle)}
+                hitSlop={10}
+                onPress={onOpenSettings}
+                style={({ pressed }) => [styles.hintLinkButton, { opacity: pressed ? 0.65 : 1 }]}
+              >
+                <Text style={[styles.hintLink, { color: theme.accent }]}>
+                  {t(m.botSettingsTitle)}
+                </Text>
+              </Pressable>
+            )}
+          </View>
+        )}
       </View>
     </View>
   );
@@ -444,4 +481,7 @@ const styles = StyleSheet.create({
     gap: 5,
   },
   outboxActions: { flexDirection: "row", flexWrap: "wrap", justifyContent: "flex-end", gap: 8 },
+  hintRow: { gap: 4, paddingHorizontal: 4, paddingTop: 2 },
+  hintLinkButton: { alignSelf: "flex-start", paddingVertical: 4 },
+  hintLink: { fontSize: 13, fontWeight: "600" },
 });
