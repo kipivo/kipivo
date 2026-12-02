@@ -42,3 +42,17 @@ The `fingerprint` runtime version policy computes platform fingerprints at build
 5. Dispatch another run and reject with feedback to verify navigation to the child run. Trigger a failed run and verify the failure notification opens the matching run detail screen.
 
 Local automated checks: `bunx turbo run typecheck --filter=@kipivo/mobile`, `bunx expo-doctor` inside `apps/mobile`, and `bun run check` at repo root.
+
+## PR previews
+
+The Mobile PR preview workflow publishes mobile and shared-client changes from same-repository PRs to an EAS branch named `pr-<number>`. Install the platform's **pr-preview development build** linked in the PR comment and scan its QR code. Each code opens the update group for the displayed commit. The comment is updated in place on subsequent pushes.
+
+Set the Actions secret `EXPO_TOKEN` for the linked Expo project. In the EAS `preview` environment, configure `EXPO_PUBLIC_API_URL`. If Android uses Firebase, configure the EAS file variable `GOOGLE_SERVICES_JSON` and set the Actions secret `PREVIEW_GOOGLE_SERVICES_JSON_BASE64` to the base64 contents of that same file. Prepare EAS internal signing credentials and register iOS test devices before requesting their first build.
+
+The workflow matches each platform against a finished internal `pr-preview` build with the same runtime version. To create a missing binary, use **Actions → Mobile PR preview → Run workflow** from the default branch with the PR number, full head SHA and platform shown in the comment. It builds on demand, verifies the resulting runtime and publishes the preview. The workflow must exist on the default branch for manual dispatch.
+
+## Device acceptance for PR previews
+
+- Install one compatible development build on iOS and Android. Open two different PR codes, push a new revision, and scan the refreshed comment. Change only one platform's native configuration and verify that the other platform still receives a preview.
+- Open a file in Run review and choose **Read full screen**. Compare the paginated reader with the full-screen reader on the same 5,000+ line patch. Record time from tap to readable content, time to reach the last change and peak process memory (including the WebView process). Exercise old/deleted and new/added line numbers, omitted lines, renamed files, cached offline content and the truncated approval prompt. Close the reader and check the selected file and pending review comments.
+- On an internal iOS device build, start lock-screen tracking from an active Run. Lock the phone, open the Run from the activity, and switch to another Run. Only the latest tracked Run should appear. Status and last-sync time come from the most recent foreground refresh. The system timer advances while locked. Finish a Run while locked and reopen the app to verify dismissal. Test sign-out, revoked access and Dynamic Island on a supported phone.

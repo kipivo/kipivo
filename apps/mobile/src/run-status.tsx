@@ -3,7 +3,7 @@ import * as m from "@kipivo/i18n/messages";
 import type { DeliveryMode, RunStatus as Status } from "@kipivo/protocol";
 import { Badge } from "./ui";
 
-const statusLabels = {
+export const statusLabels = {
   queued: m.statusQueued,
   dispatching: m.statusDispatching,
   running: m.statusRunning,

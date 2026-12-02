@@ -37,6 +37,10 @@ flowchart TD
 - **Local control over execution paths and checks.** Runners resolve and verify repository paths from local bindings and read check config from `base_sha`. `run.start` from the control plane contains only protocol-declared fields.
 - **Layered shared packages.** Shared packages are managed in three layers: platform-agnostic, Web-only rendering, and server foundation. New shared packages require at least two real consumers or a clear dependency/bundle-isolation need.
 
+## Mobile Run review and internal previews
+
+Mobile keeps the review workflow in React Native. A full-screen, read-only Expo DOM component receives one parsed diff file for windowed scrolling and line navigation. This isolates the WebView to the large-file reader while sharing the protocol parser across clients. Internal iOS preview builds generate a Live Activity extension with Expo Widgets to validate lock-screen progress on devices. The prototype uses foreground Run data and a system timer.
+
 ## Web Browser Authentication
 
 The public landing page `/` guides visitors to sign in or sign up via header and footer links. Browser authentication lives in the pathless `src/routes/(auth)/` route group (`/sign-in`, `/sign-up`, `/forgot-password`, `/reset-password`, `/two-factor`, `/desktop-sign-in`, `/mobile-sign-in`, `/oauth/consent`). Signed-in visitors can still access `/` and navigate into the console via links.

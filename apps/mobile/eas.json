@@ -13,6 +13,13 @@
       "distribution": "internal",
       "android": { "buildType": "apk" }
     },
+    "pr-preview": {
+      "extends": "preview",
+      "environment": "preview",
+      "channel": "pr-preview",
+      "developmentClient": true,
+      "env": { "KIPIVO_PR_PREVIEW": "1" }
+    },
     "production": {
       "environment": "production",
       "channel": "production",

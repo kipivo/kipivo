@@ -25,7 +25,8 @@
 ## RFC-3: iOS Live Activities (Dynamic Island / Lock-Screen Progress)
 
 - **Motivation**: Display live Run phase and elapsed time on the iOS Lock Screen and Dynamic Island via an Expo Config Plugin + Swift ActivityKit Extension.
-- **Deferral rationale**: Requires maintaining a dedicated iOS Widget Extension target, APNs Activity Push Token lifecycle, and Apple Developer signing setup; defer until iOS TestFlight stabilizes and active iOS usage justifies the maintenance cost.
+- Internal `pr-preview` builds include a foreground-only prototype. The app refreshes the Run status while active and the system advances the elapsed timer on the lock screen. [Device acceptance steps](../apps/mobile/README.md#device-acceptance-for-pr-previews)
+- Production rollout and background APNs updates remain deferred until TestFlight stabilizes and iOS usage justifies maintaining push tokens and extension signing.
 
 ## RFC-4: Cross-Repository Changes (Why We Do Not Add `project_repos`)
 

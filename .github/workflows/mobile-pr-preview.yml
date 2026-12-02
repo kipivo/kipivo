@@ -1,0 +1,82 @@
+name: Mobile PR preview
+
+on:
+  pull_request:
+    paths:
+      - "apps/mobile/**"
+      - "packages/client/**"
+      - "packages/protocol/**"
+      - "packages/i18n/**"
+      - "package.json"
+      - "bun.lock"
+      - "turbo.json"
+      - ".github/workflows/mobile-pr-preview.yml"
+  workflow_dispatch:
+    inputs:
+      pr:
+        description: Open pull request number
+        required: true
+      sha:
+        description: Full PR head SHA shown in the preview comment
+        required: true
+      platform:
+        description: Build a missing internal device binary
+        type: choice
+        options: [ios, android]
+        required: true
+
+permissions:
+  contents: read
+  pull-requests: write
+
+concurrency:
+  group: mobile-pr-preview-${{ github.event.pull_request.number || inputs.pr }}
+  cancel-in-progress: true
+
+jobs:
+  preview:
+    if: github.event_name == 'workflow_dispatch' || github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    env:
+      GH_TOKEN: ${{ github.token }}
+      PR_NUMBER: ${{ github.event.pull_request.number || inputs.pr }}
+      PR_SHA: ${{ github.event.pull_request.head.sha || inputs.sha }}
+    steps:
+      - name: Check the requested revision
+        run: |
+          set -euo pipefail
+          [[ "$PR_NUMBER" =~ ^[1-9][0-9]*$ && "$PR_SHA" =~ ^[0-9a-f]{40}$ ]]
+          gh api "repos/$GITHUB_REPOSITORY/pulls/$PR_NUMBER" | jq -e \
+            --arg repo "$GITHUB_REPOSITORY" --arg sha "$PR_SHA" \
+            '.state == "open" and .head.repo.full_name == $repo and .head.sha == $sha'
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ env.PR_SHA }}
+          persist-credentials: false
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version-file: package.json
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: "24"
+      - run: bun install --frozen-lockfile
+      - run: bunx turbo run compile --filter=@kipivo/i18n
+      - name: Install EAS CLI
+        run: |
+          npm install --prefix "$RUNNER_TEMP/eas" eas-cli@27.11.0
+          echo "$RUNNER_TEMP/eas/node_modules/.bin" >> "$GITHUB_PATH"
+      - name: Match builds and publish PR previews
+        working-directory: apps/mobile
+        env:
+          EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
+          FIREBASE_PREVIEW_BASE64: ${{ secrets.PREVIEW_GOOGLE_SERVICES_JSON_BASE64 }}
+          BUILD_PLATFORM: ${{ inputs.platform }}
+          KIPIVO_PR_PREVIEW: "1"
+        run: |
+          set -euo pipefail
+          if [[ -n "$FIREBASE_PREVIEW_BASE64" ]]; then
+            printf '%s' "$FIREBASE_PREVIEW_BASE64" | base64 --decode > google-services.json
+            export GOOGLE_SERVICES_JSON="$PWD/google-services.json"
+          fi
+          eas env:exec preview 'bash scripts/pr-preview.sh' --non-interactive

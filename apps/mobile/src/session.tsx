@@ -30,6 +30,7 @@ import { readSessionCache, writeSessionCache } from "./offline-files";
 import { AppState } from "react-native";
 import { apiUrl, getSessionBearer, type MobileAccount } from "./auth";
 import { usePushNavigation } from "./notifications";
+import { ActivityMonitor, useTrackedRun } from "./run-activity/activity";
 import { Body, LoadError, Pending, Screen } from "./ui";
 
 const options = {
@@ -64,9 +65,35 @@ function onForeground(refresh: () => void) {
 }
 
 export function Session({ account, children }: { account: MobileAccount; children: ReactNode }) {
-  const { t } = useLocale();
   const client = useKipivoClient(options);
   const workspaces = useWorkspaces(client);
+  return (
+    <>
+      <ActivityMonitor
+        client={client}
+        accountId={account.id}
+        workspaces={workspaces.data}
+        error={workspaces.error}
+      />
+      <WorkspaceSession account={account} client={client} workspaces={workspaces}>
+        {children}
+      </WorkspaceSession>
+    </>
+  );
+}
+
+function WorkspaceSession({
+  account,
+  children,
+  client,
+  workspaces,
+}: {
+  account: MobileAccount;
+  children: ReactNode;
+  client: KipivoClient;
+  workspaces: ReturnType<typeof useWorkspaces>;
+}) {
+  const { t } = useLocale();
   const network = useNetworkState();
   const offline = network.isConnected === false || network.isInternetReachable === false;
   const stored = useMemo(
@@ -129,8 +156,37 @@ function Realtime() {
     },
     [router, workspaces],
   );
-  useRealtime(client, { workspaceId, runIds: parsed.success ? [parsed.data] : [], onForeground });
-  return useRootNavigationState()?.key ? <PushNavigation open={open} /> : null;
+  const tracked = useTrackedRun();
+  const active =
+    tracked?.accountId === session.account.id &&
+    workspaces.some((item) => item.id === tracked.workspaceId)
+      ? tracked
+      : null;
+  const runIds = parsed.success ? [parsed.data] : [];
+  if (active?.workspaceId === workspaceId) runIds.push(active.runId);
+  useRealtime(client, { workspaceId, runIds, onForeground });
+  const ready = useRootNavigationState()?.key;
+  return (
+    <>
+      {active && active.workspaceId !== workspaceId && (
+        <TrackedWorkspace client={client} workspaceId={active.workspaceId} runId={active.runId} />
+      )}
+      {ready && <PushNavigation open={open} />}
+    </>
+  );
+}
+
+function TrackedWorkspace({
+  client,
+  workspaceId,
+  runId,
+}: {
+  client: KipivoClient;
+  workspaceId: string;
+  runId: string;
+}) {
+  useRealtime(client, { workspaceId, runIds: [runId], onForeground });
+  return null;
 }
 
 function PushNavigation({ open }: { open: Parameters<typeof usePushNavigation>[0] }) {

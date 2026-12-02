@@ -27,6 +27,7 @@ import {
   type CommentDraft,
   type CommentSelection,
 } from "../../review-comments";
+import { TrackRun } from "../../run-activity/activity";
 import { RunStatus } from "../../run-status";
 import { useSession } from "../../session";
 import {
@@ -91,11 +92,19 @@ function Details({
         <LoadError />
       </Screen>
     );
-  return <RunContent run={run} focusDiff={focusDiff} />;
+  return <RunContent run={run} focusDiff={focusDiff} syncedAt={query.dataUpdatedAt} />;
 }
 
-function RunContent({ run, focusDiff }: { run: RpcOutput["runs"]["get"]; focusDiff: boolean }) {
-  const { client, workspaceId } = useSession();
+function RunContent({
+  run,
+  focusDiff,
+  syncedAt,
+}: {
+  run: RpcOutput["runs"]["get"];
+  focusDiff: boolean;
+  syncedAt: number;
+}) {
+  const { client, account, workspaceId } = useSession();
   const artifacts = useArtifacts(client, workspaceId, run.id);
   const events = useEvents(client, workspaceId, run.id);
   const approvals = useQuery(client.queries.runApprovals(workspaceId, run.id));
@@ -167,6 +176,14 @@ function RunContent({ run, focusDiff }: { run: RpcOutput["runs"]["get"]; focusDi
                 <GroupedRow icon="commit" title={t(m.botCommit)} value={commit.slice(0, 8)} last />
               )}
             </GroupedCard>
+            {online && syncedAt > 0 && (
+              <TrackRun
+                accountId={account.id}
+                workspaceId={workspaceId}
+                run={run}
+                syncedAt={syncedAt}
+              />
+            )}
             <AttachmentList ids={run.fileIds} />
             {!!run.errorCode && <Body tone="danger">{errorMessage(run.errorCode, locale)}</Body>}
             {approvals.data
@@ -236,6 +253,7 @@ function RunContent({ run, focusDiff }: { run: RpcOutput["runs"]["get"]; focusDi
                       <Diff
                         key={run.headSha ?? run.id}
                         content={diff.content}
+                        truncated={diff.truncated}
                         onComment={
                           canReview && drafts.length < 50
                             ? (file) => {

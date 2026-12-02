@@ -5,6 +5,7 @@ import {
   getRandomBytesAsync,
 } from "expo-crypto";
 import { getNetworkStateAsync } from "expo-network";
+import { endRunActivity } from "./run-activity/activity";
 import { clearOfflineData } from "./offline-files";
 import { fetch as expoFetch } from "expo/fetch";
 import * as SecureStore from "expo-secure-store";
@@ -82,7 +83,10 @@ export async function signInWithBrowser() {
 
 export async function getMobileSession() {
   const token = await getSessionBearer();
-  if (!token || !tokenKey) return null;
+  if (!token || !tokenKey) {
+    await endRunActivity().catch(() => {});
+    return null;
+  }
   const network = await getNetworkStateAsync();
   if (accountKey && (network.isConnected === false || network.isInternetReachable === false)) {
     const account = await SecureStore.getItemAsync(accountKey);
@@ -100,9 +104,11 @@ export async function getMobileSession() {
 }
 
 export async function clearLocalSession() {
+  const cleanup = endRunActivity().catch(() => {});
   if (tokenKey) await SecureStore.deleteItemAsync(tokenKey);
   if (accountKey) await SecureStore.deleteItemAsync(accountKey);
   clearOfflineData();
+  await cleanup;
 }
 
 // Clear the device credential even if revocation was unable to reach the control plane.

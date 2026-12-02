@@ -42,6 +42,7 @@
     "expo-task-manager": "catalog:mobile",
     "expo-updates": "catalog:mobile",
     "expo-web-browser": "catalog:mobile",
+    "expo-widgets": "catalog:mobile",
     "mdast-util-from-markdown": "catalog:",
     "react": "catalog:",
     "react-dom": "catalog:",
