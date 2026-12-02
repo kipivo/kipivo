@@ -13,7 +13,7 @@ import {
 import { Button, Checkbox, Textarea, useToast } from "@kipivo/ui";
 import { ArrowUp02Icon, Icon } from "@kipivo/ui/icons";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useEffect, useId, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState, type RefObject } from "react";
 import { AccountProfileSelect } from "../account-profile";
 import { FileAttachButton, FileSelectionList, useFileSelection } from "../attachments";
 import { useConsole } from "../console";
@@ -35,12 +35,16 @@ export function BotComposer({
   bot,
   hidden,
   atEnd,
+  inputRef,
+  onOpenSettings,
   onJumpToLatest,
   onSent,
 }: {
   bot: Bot;
   hidden: boolean;
   atEnd: boolean;
+  inputRef?: RefObject<HTMLTextAreaElement | null>;
+  onOpenSettings?: () => void;
   onJumpToLatest: () => void;
   onSent: (message: Message) => void;
 }) {
@@ -55,9 +59,16 @@ export function BotComposer({
   const [profile, setProfile] = useState("");
   const [executor, setExecutor] = useState("");
   const [model, setModel] = useState("");
-  const [dispatch, setDispatch] = useState(Boolean(bot.defaultProjectId));
+  const hasProject = Boolean(bot.defaultProjectId);
+  const [dispatch, setDispatch] = useState(hasProject);
+  const [prevHasProject, setPrevHasProject] = useState(hasProject);
+  if (hasProject !== prevHasProject) {
+    setPrevHasProject(hasProject);
+    setDispatch(hasProject);
+  }
   const composerId = useId();
-  const composer = useRef<HTMLTextAreaElement>(null);
+  const fallbackComposer = useRef<HTMLTextAreaElement>(null);
+  const composer = inputRef ?? fallbackComposer;
   const cloudHintId = `${composerId}-cloud-hint`;
   const cloud = bot.runtimeMode === "cloud_pi";
 
@@ -107,7 +118,7 @@ export function BotComposer({
     }
     window.addEventListener("keydown", focusComposer);
     return () => window.removeEventListener("keydown", focusComposer);
-  }, []);
+  }, [composer]);
 
   const attachments = useFileSelection({ files: client.files, workspaceId: bot.workspaceId });
   const send = useMutation({
@@ -172,7 +183,7 @@ export function BotComposer({
             id={composerId}
             ref={composer}
             aria-keyshortcuts="Alt+M Meta+Enter Control+Enter"
-            aria-describedby={cloud && !bot.defaultProjectId ? cloudHintId : undefined}
+            aria-describedby={!bot.defaultProjectId ? cloudHintId : undefined}
             className="max-h-36 min-h-14 resize-none border-0 bg-card px-1.5 leading-relaxed focus-visible:outline-none"
             rows={2}
             maxLength={32_000}
@@ -251,9 +262,29 @@ export function BotComposer({
               </Button>
             </div>
           </div>
-          {cloud && (
-            <p id={cloudHintId} className="text-xs text-muted-foreground">
-              {t(bot.defaultProjectId ? m.botCloudRunHint : m.botCloudNeedsProject)}
+          {(cloud || !bot.defaultProjectId) && (
+            <p
+              id={cloudHintId}
+              className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted-foreground"
+            >
+              <span>
+                {t(
+                  cloud
+                    ? bot.defaultProjectId
+                      ? m.botCloudRunHint
+                      : m.botCloudNeedsProject
+                    : m.botLocalNeedsProject,
+                )}
+              </span>
+              {!cloud && !bot.defaultProjectId && onOpenSettings && (
+                <button
+                  type="button"
+                  onClick={onOpenSettings}
+                  className="cursor-pointer font-medium text-foreground underline underline-offset-4 hover:text-primary"
+                >
+                  {t(m.botSettingsTitle)}
+                </button>
+              )}
             </p>
           )}
         </div>

@@ -10,11 +10,13 @@ import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useSta
 import { useConsole } from "../console";
 import { FocusedMemory, focusId } from "../console/search-focus";
 import { useConsolePrefs } from "../store/console-prefs";
+import { useConsoleUi } from "../store/console-ui";
 import { BotActionsMenu } from "./bot-actions";
 import { BotComposer } from "./bot-composer";
 import { BotMessageList } from "./bot-message-list";
 import { RunInspector, type RunSelection } from "./bot-run";
 import { BotSettings } from "./bot-settings";
+import { BotWelcome } from "./bot-welcome";
 import { BotContextInspector } from "./bot-context-inspector";
 import { BotConversationHeader, headerIconButton } from "./bot-conversation-header";
 import { getLiveWork } from "./workbench-data";
@@ -78,6 +80,8 @@ export function BotConversation({ bot, focus }: { bot: Bot; focus?: string }) {
   const [atEnd, setAtEnd] = useState(true);
   const pinned = useRef(true);
   const scroller = useRef<HTMLDivElement>(null);
+  const composerInput = useRef<HTMLTextAreaElement>(null);
+  const setBotDraft = useConsoleUi((state) => state.setBotDraft);
   const followedScrollTop = useRef<number>(null);
   const threadContent = useRef<HTMLDivElement>(null);
   const earlierHeight = useRef<number>(null);
@@ -268,14 +272,19 @@ export function BotConversation({ bot, focus }: { bot: Bot; focus?: string }) {
                 </p>
               )}
               {latest.isSuccess && !messages.length && (
-                <div className="grid justify-items-center gap-1.5 px-4 py-12 text-center">
-                  <h2 className="text-base font-semibold">{t(m.botEmptyMessages)}</h2>
-                  {bot.rolePrompt && (
-                    <p className="max-w-[48ch] text-sm wrap-anywhere text-muted-foreground">
-                      {bot.rolePrompt}
-                    </p>
-                  )}
-                </div>
+                <BotWelcome
+                  bot={bot}
+                  project={project}
+                  onPickPrompt={(text) => {
+                    setBotDraft(bot.id, text);
+                    requestAnimationFrame(() => {
+                      const field = composerInput.current;
+                      if (!field) return;
+                      field.focus();
+                      field.setSelectionRange(text.length, text.length);
+                    });
+                  }}
+                />
               )}
               {first && !noEarlier && (
                 <div className="mb-4 grid justify-items-center gap-2">
@@ -334,6 +343,8 @@ export function BotConversation({ bot, focus }: { bot: Bot; focus?: string }) {
             bot={bot}
             hidden={settingsOpen}
             atEnd={atEnd}
+            inputRef={composerInput}
+            onOpenSettings={() => setSettingsOpen(true)}
             onJumpToLatest={() => {
               pinned.current = true;
               setAtEnd(true);

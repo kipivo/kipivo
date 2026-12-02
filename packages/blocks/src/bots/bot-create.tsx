@@ -27,6 +27,8 @@ export function CreateBot({ workspaceId }: { workspaceId: string }) {
   const [name, setName] = useState("");
   const [instructions, setInstructions] = useState("");
   const [executor, setExecutor] = useState("");
+  const [projectId, setProjectId] = useState("");
+  const [runtimeMode, setRuntimeMode] = useState<"runner_executor" | "cloud_pi">("runner_executor");
   const [imported, setImported] = useState<{
     template: RpcOutput["bots"]["template"];
     filename: string;
@@ -41,6 +43,13 @@ export function CreateBot({ workspaceId }: { workspaceId: string }) {
   const cache = useQueryClient();
   const projects = useQuery({ ...client.queries.projects(workspaceId), enabled: open });
   const runners = useQuery({ ...client.queries.runners(workspaceId), enabled: open });
+  const runtime = useQuery({
+    queryKey: [...keys.workspace(workspaceId), "bot-runtime-options"],
+    queryFn: ({ signal }) => client.rpc.bots.runtimeOptions({ workspaceId }, { signal }),
+    enabled: open,
+  });
+  const cloudEnabled = runtime.data?.cloudEnabled === true;
+  const activeRuntimeMode = cloudEnabled ? runtimeMode : "runner_executor";
   const executors = [
     ...new Set(runners.data?.flatMap((run) => run.capabilities?.executors ?? [])),
   ].sort();
@@ -80,6 +89,8 @@ export function CreateBot({ workspaceId }: { workspaceId: string }) {
           setName("");
           setInstructions("");
           setExecutor("");
+          setProjectId("");
+          setRuntimeMode("runner_executor");
           setImported(undefined);
           setSelected("");
           setFileError(false);
@@ -112,7 +123,8 @@ export function CreateBot({ workspaceId }: { workspaceId: string }) {
               name,
               rolePrompt,
               defaultExecutor,
-              defaultProjectId: read("project") || null,
+              defaultProjectId: projectId || null,
+              runtimeMode: activeRuntimeMode,
             });
           }}
         >
@@ -208,19 +220,37 @@ export function CreateBot({ workspaceId }: { workspaceId: string }) {
               <option key={executor} value={executor} />
             ))}
           </datalist>
-          <Select
-            label={t(m.botDefaultProject)}
-            disabled={!!imported}
-            name="project"
-            defaultValue=""
-            items={[
-              { value: "", label: t(m.botNoDefaultProject) },
-              ...(projects.data ?? []).map((project) => ({
-                value: project.id,
-                label: project.name,
-              })),
-            ]}
-          />
+          {cloudEnabled && !imported && (
+            <Select
+              label={t(m.botSettingsRuntime)}
+              value={activeRuntimeMode}
+              onValueChange={(value) =>
+                setRuntimeMode(value === "cloud_pi" ? "cloud_pi" : "runner_executor")
+              }
+              items={[
+                { value: "runner_executor", label: t(m.botRuntimeLocal) },
+                { value: "cloud_pi", label: t(m.botRuntimeCloud) },
+              ]}
+            />
+          )}
+          <div className="grid gap-1.5">
+            <Select
+              label={t(m.botDefaultProject)}
+              disabled={!!imported}
+              value={projectId}
+              onValueChange={setProjectId}
+              items={[
+                { value: "", label: t(m.botNoDefaultProject) },
+                ...(projects.data ?? []).map((project) => ({
+                  value: project.id,
+                  label: project.name,
+                })),
+              ]}
+            />
+            {!imported && activeRuntimeMode === "runner_executor" && !projectId && (
+              <p className="text-xs text-muted-foreground">{t(m.botLocalNeedsProject)}</p>
+            )}
+          </div>
           {create.error && (
             <p className="text-sm text-destructive" role="alert">
               {actionErrorMessage(create.error, locale)}
