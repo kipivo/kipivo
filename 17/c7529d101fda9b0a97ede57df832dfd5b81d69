@@ -1,0 +1,63 @@
+bun.lock
+  s_b6cca6f1a7b4ed::t_dcb4cd364dcf27 194,197
+packages/blocks/src/attachments.tsx
+  s_b6cca6f1a7b4ed::t_ad71b3ecc07268 1,119-199
+packages/blocks/src/bots/approval-actions.tsx
+  s_1a652a08097979::t_ad7d41d19f4dff 3-12,83-85,87,142,180-212
+packages/blocks/src/bots/bot-composer.tsx
+  s_1a652a08097979::t_938c523c324bc5 11,16,22,128-180,183-190,192-196,198-234,236-238
+packages/blocks/src/bots/bot-conversation.tsx
+  s_1a652a08097979::t_c69030093868fd 5,15,46-51,157-177
+packages/blocks/src/console/diagnostics.tsx
+  s_1a652a08097979::t_0f5b144ac59bde 3,15-16
+packages/blocks/src/console/project-path-rules.tsx
+  s_1a652a08097979::t_4e498ce532ed89 2,87-88
+packages/blocks/src/console/settings.tsx
+  s_1a652a08097979::t_97a9d4273f0710 98,101,104,198
+packages/blocks/src/review/diff-highlight.test.ts
+  s_b6cca6f1a7b4ed::t_94959331c224e3 6-8,18-20
+packages/blocks/src/review/review-artifacts.test.ts
+  s_b6cca6f1a7b4ed::t_e2eb12e62b58c2 2,6-8
+packages/blocks/src/review/unified-diff.test.ts
+  s_b6cca6f1a7b4ed::t_92ef4fbbd3f6ec 2,4,29,33-35,73-74
+packages/blocks/src/timeline/agent-timeline.tsx
+  s_1a652a08097979::t_eaffa266f1ba41 2,4,7,25-56,198-231
+packages/i18n/messages/en.json
+  s_1a652a08097979::t_9922e18bb29ced 1209-1215
+packages/i18n/messages/zh.json
+  s_1a652a08097979::t_4864d0de4dcdeb 1209-1215
+packages/ui/src/components/agent.tsx
+  s_1a652a08097979::t_d2bccf4dcad27e 1-8,10,16-17,22,28,36-40,43-53,58-132,154-223,226-312,314-318,320,324-325,328,330,332-334
+packages/ui/src/components/checkbox.tsx
+  s_1a652a08097979::t_8dbdd9850335f1 1-26
+packages/ui/src/components/disclosure.tsx
+  s_1a652a08097979::t_4bd41f149cf2fa 1-45
+packages/ui/src/components/scroll-area.tsx
+  s_b6cca6f1a7b4ed::t_1535d359b6bc6e 16,27,33
+packages/ui/src/index.tsx
+  s_1a652a08097979::t_c68d9c5a603b9b 3-4
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.6.24",
+  "base_commit_sha": "17c7529d101fda9b0a97ede57df832dfd5b81d69",
+  "prompts": {},
+  "sessions": {
+    "s_1a652a08097979": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a2088d-431b-7193-ace9-663664c60e3e",
+        "model": "gpt-6.2-sol"
+      },
+      "human_author": "Zack <heyloyep@gmail.com>"
+    },
+    "s_b6cca6f1a7b4ed": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a1eda7-e0c5-7900-b6e3-8ccc341cbe07",
+        "model": "gpt-6.2-sol"
+      },
+      "human_author": "Zack <heyloyep@gmail.com>"
+    }
+  }
+}
