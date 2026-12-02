@@ -11,8 +11,8 @@ export type RunnerSignal =
   | { type: "cleanup"; runnerId: string; runId: string }
   | { type: "approval"; runnerId: string; approvalId: string };
 export type Topic = `workspace:${string}` | `run:${string}`;
-export const workspaceTopic = (id: string): Topic => `workspace:${id}`;
-export const runTopic = (id: string): Topic => `run:${id}`;
+const workspaceTopic = (id: string): Topic => `workspace:${id}`;
+const runTopic = (id: string): Topic => `run:${id}`;
 
 export class Realtime {
   readonly redis: RedisClient;

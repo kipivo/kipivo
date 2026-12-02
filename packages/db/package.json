@@ -22,8 +22,8 @@
     "zod": "catalog:"
   },
   "devDependencies": {
-    "@types/bun": "catalog:",
-    "drizzle-kit": "catalog:",
-    "typescript": "catalog:"
+    "@types/bun": "catalog:dev",
+    "drizzle-kit": "catalog:dev",
+    "typescript": "catalog:dev"
   }
 }

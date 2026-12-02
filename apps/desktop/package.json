@@ -13,24 +13,25 @@
     "@kipivo/blocks": "workspace:*",
     "@kipivo/i18n": "workspace:*",
     "@kipivo/ui": "workspace:*",
+    "@tanstack/react-query": "catalog:",
     "@tanstack/react-router": "catalog:",
     "@tanstack/react-start": "catalog:",
-    "@tauri-apps/api": "2.13.0",
-    "@tauri-apps/plugin-http": "2.9.0",
+    "@tauri-apps/api": "catalog:",
+    "@tauri-apps/plugin-http": "catalog:",
     "react": "catalog:",
     "react-dom": "catalog:",
     "zod": "catalog:"
   },
   "devDependencies": {
-    "@tailwindcss/vite": "4.3.5",
-    "@tauri-apps/cli": "2.12.6",
-    "@types/bun": "catalog:",
-    "@types/react": "19.3.3",
-    "@types/react-dom": "^19.2.0",
-    "@vitejs/plugin-react": "catalog:",
-    "parse5": "8.0.1",
-    "tailwindcss": "4.3.5",
-    "typescript": "catalog:",
-    "vite": "catalog:"
+    "@tailwindcss/vite": "catalog:dev",
+    "@tauri-apps/cli": "catalog:dev",
+    "@types/bun": "catalog:dev",
+    "@types/react": "catalog:dev",
+    "@types/react-dom": "catalog:dev",
+    "@vitejs/plugin-react": "catalog:dev",
+    "parse5": "catalog:dev",
+    "tailwindcss": "catalog:dev",
+    "typescript": "catalog:dev",
+    "vite": "catalog:dev"
   }
 }

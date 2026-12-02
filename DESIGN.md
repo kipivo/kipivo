@@ -25,7 +25,7 @@ spacing:
 
 ## Overview
 
-Kipivo is a console for directing Bots and reviewing the evidence they produce. Put attention on the current conversation, the next decision, and the evidence behind it. Give public pages a clear path to sign in or read the guide. Web opens the public home at `/` and sends signed-in users to `/console`. Workspace views use `/console/workspaces/$workspaceId/...` on Web and Desktop.
+Kipivo is a console for directing Bots and reviewing the evidence they produce. Put attention on the current conversation, the next decision, and the evidence behind it. Give public pages a clear path to sign in or read the guide. Web serves the public home at `/` for all visitors and offers signed-in visitors a link to `/console`. Workspace views use `/console/workspaces/$workspaceId/...` on Web and Desktop.
 
 ## Colors
 

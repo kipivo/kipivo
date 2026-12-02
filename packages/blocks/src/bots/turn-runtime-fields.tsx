@@ -1,5 +1,5 @@
 import type { RpcOutput } from "@kipivo/protocol";
-import { Button, Disclosure, Input, Popover, PopoverContent, PopoverTrigger } from "@kipivo/ui";
+import { Button, Input, Popover, PopoverContent, PopoverTrigger } from "@kipivo/ui";
 import { Icon, SlidersHorizontalIcon } from "@kipivo/ui/icons";
 import { useMessages } from "../shared";
 
@@ -37,20 +37,6 @@ function RuntimeInputs({ bot, executor, model, disabled, onExecutor, onModel }: 
         />
       </label>
     </fieldset>
-  );
-}
-
-export function TurnRuntimeFields(props: TurnRuntimeProps) {
-  const { t } = useMessages();
-  return (
-    <Disclosure
-      summaryClassName="w-fit text-xs font-semibold text-muted-foreground"
-      summary={t("bot.turnRuntime")}
-    >
-      <div className="mt-2">
-        <RuntimeInputs {...props} />
-      </div>
-    </Disclosure>
   );
 }
 

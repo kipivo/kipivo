@@ -12,7 +12,7 @@ import { z } from "zod";
 const literalLabel = Buffer.from("kipivo-fly-rpc-v1");
 const encoded = z.string().regex(/^[\w-]+$/);
 
-export const sealedMessage = z.object({
+const sealedMessage = z.object({
   iv: encoded,
   tag: encoded,
   data: encoded,

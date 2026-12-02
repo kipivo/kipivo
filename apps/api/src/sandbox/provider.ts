@@ -3,13 +3,13 @@ export interface SandboxMachine {
   runnerId: string;
 }
 
-export interface SandboxRegistration {
+interface SandboxRegistration {
   controlPlaneUrl: string;
   runnerToken: string;
   leaseUntil?: Date;
 }
 
-export interface SandboxProject {
+interface SandboxProject {
   id: string;
   repoUrl: string;
   defaultBranch: string;

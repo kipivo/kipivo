@@ -1,0 +1,34 @@
+{
+  "$schema": "./node_modules/knip/schema.json",
+  "workspaces": {
+    ".": {
+      "entry": [
+        ".lefthook/commit-msg/commitlint.ts",
+        "scripts/{rotate-encryption-key,smoke-runner,smoke-sandbox}.ts",
+        "tests/e2e/{run,server}.ts",
+        "tests/e2e/playwright.config.mts",
+        "infra/sandbox/{admin-cli,agent-cli,browser-broker,configure,fly-rpc,prepare,start}.mjs",
+        "infra/sandbox/test/smoke-browser.mjs"
+      ]
+    },
+    "apps/api": {
+      "entry": ["src/db/migrate.ts"]
+    },
+    "apps/web": {
+      "entry": ["src/routes/**/*.{ts,tsx}", "src/{health,nitro-server,nitro-telemetry}.ts"]
+    },
+    "apps/desktop": {
+      "entry": ["src/routes/**/*.{ts,tsx}"]
+    },
+    "apps/mobile": {
+      "entry": ["fingerprint.config.cjs", "src/**/*.ios.tsx"]
+    },
+    "packages/i18n": {
+      "entry": ["project.inlang/paraglide.config.js"],
+      "ignoreDependencies": ["@inlang/plugin-message-format"]
+    },
+    "docs": {
+      "entry": ["src/routes/**/*.{ts,tsx}"]
+    }
+  }
+}

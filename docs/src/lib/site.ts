@@ -1,4 +1,4 @@
-export const docsLanguages = ["en", "zh"] as const;
+const docsLanguages = ["en", "zh"] as const;
 export type DocsLocale = (typeof docsLanguages)[number];
 
 export function isDocsLocale(value: string | undefined): value is DocsLocale {
@@ -27,7 +27,7 @@ export function kipivoAppOrigin() {
   return url.origin;
 }
 
-export function docPagePath(locale: DocsLocale, slugs: string[]) {
+function docPagePath(locale: DocsLocale, slugs: string[]) {
   return slugs.length > 0 ? `/${locale}/${slugs.join("/")}` : `/${locale}`;
 }
 

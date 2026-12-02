@@ -8,7 +8,7 @@ import { useMessages } from "../shared";
 import { useConsole } from "../console";
 import { consolePaths } from "../console-paths";
 
-export type BotListControl = {
+type BotListControl = {
   open: boolean;
   sidebarId: string;
   toggle: () => void;

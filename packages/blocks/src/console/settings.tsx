@@ -32,7 +32,7 @@ import { WorkspaceMembers } from "./workspace-members";
 
 type Preferences = RpcOutput["settings"]["get"];
 type Credential = RpcOutput["settings"]["listCredentials"][number];
-export const settingsKey = ["settings"] as const;
+const settingsKey = ["settings"] as const;
 
 const sections = ["general", "team", "billing", "security", "models", "data"] as const;
 type Section = (typeof sections)[number];

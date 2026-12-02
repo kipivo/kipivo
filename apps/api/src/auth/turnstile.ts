@@ -1,7 +1,7 @@
 import { APIError, createAuthMiddleware } from "better-auth/api";
 import { z } from "zod";
 
-export const turnstileAction = "kipivo_auth";
+const turnstileAction = "kipivo_auth";
 export interface TurnstileOptions {
   secret: string;
   siteKey: string;

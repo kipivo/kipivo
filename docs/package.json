@@ -11,26 +11,26 @@
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
-    "@fumadocs/base-ui": "16.19.8",
-    "@hugeicons/core-free-icons": "4.4.0",
-    "@hugeicons/react": "1.1.10",
+    "@fumadocs/base-ui": "catalog:",
+    "@hugeicons/core-free-icons": "catalog:",
+    "@hugeicons/react": "catalog:",
     "@tanstack/react-router": "catalog:",
     "@tanstack/react-start": "catalog:",
-    "@tanstack/start-static-server-functions": "1.167.44",
-    "fumadocs-core": "16.19.8",
-    "fumadocs-mdx": "15.6.4",
+    "@tanstack/start-static-server-functions": "catalog:",
+    "fumadocs-core": "catalog:",
+    "fumadocs-mdx": "catalog:",
     "react": "catalog:",
     "react-dom": "catalog:"
   },
   "devDependencies": {
-    "@tailwindcss/vite": "4.3.5",
-    "@types/bun": "catalog:",
-    "@types/mdx": "2.0.14",
-    "@types/react": "19.3.3",
-    "@types/react-dom": "^19.2.0",
-    "@vitejs/plugin-react": "catalog:",
-    "tailwindcss": "4.3.5",
-    "typescript": "catalog:",
-    "vite": "catalog:"
+    "@tailwindcss/vite": "catalog:dev",
+    "@types/bun": "catalog:dev",
+    "@types/mdx": "catalog:dev",
+    "@types/react": "catalog:dev",
+    "@types/react-dom": "catalog:dev",
+    "@vitejs/plugin-react": "catalog:dev",
+    "tailwindcss": "catalog:dev",
+    "typescript": "catalog:dev",
+    "vite": "catalog:dev"
   }
 }

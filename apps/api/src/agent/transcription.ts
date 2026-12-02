@@ -25,7 +25,7 @@ export type VoiceOptions = {
   fetch?: (input: string | URL, init?: RequestInit) => Promise<Response>;
 };
 
-export function openAiTranscription(
+function openAiTranscription(
   configuration: {
     apiKey: string;
     baseUrl?: string;

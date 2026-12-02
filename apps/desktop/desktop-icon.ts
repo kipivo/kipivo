@@ -21,7 +21,7 @@ export interface TauriIconPlan {
   generatedIconsDir?: string;
 }
 
-export function parseDesktopIconChannel(value?: string): DesktopIconChannel | undefined {
+function parseDesktopIconChannel(value?: string): DesktopIconChannel | undefined {
   const normalized = value?.trim().toLowerCase();
   if (normalized === "dev" || normalized === "beta" || normalized === "release") {
     return normalized;
@@ -52,7 +52,7 @@ export function desktopIconRelativePath(channel: DesktopIconChannel): string {
   }
 }
 
-export function hasPreparedBundleIcons(bundleIcons: readonly string[]): boolean {
+function hasPreparedBundleIcons(bundleIcons: readonly string[]): boolean {
   return bundleIcons.some((icon) => icon.endsWith(".icns") || icon.endsWith(".ico"));
 }
 

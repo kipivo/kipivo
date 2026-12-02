@@ -36,8 +36,6 @@ import {
 } from "./adapter";
 import { createTelegramAdapter, type TelegramOptions } from "./telegram";
 
-export { flushChannelOutbox, queueChannelApproval, queueChannelReply } from "./outbox";
-
 const approvalUnavailable = (provider: ChannelProvider) =>
   provider === "telegram"
     ? "This approval is unavailable for your Telegram account or chat."

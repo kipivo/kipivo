@@ -125,7 +125,7 @@ export function mountFiles(
   });
 }
 
-export function downloadObject(adapter: StorageAdapter, row: typeof files.$inferSelect) {
+function downloadObject(adapter: StorageAdapter, row: typeof files.$inferSelect) {
   const encoded = encodeURIComponent(row.filename).replace(
     /['()*]/g,
     (char) => `%${char.charCodeAt(0).toString(16)}`,

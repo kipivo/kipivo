@@ -1,5 +1,5 @@
 export type ThemePreference = "system" | "dark" | "light";
-export type LanguagePreference = "system" | "en" | "zh";
+type LanguagePreference = "system" | "en" | "zh";
 
 export type Preferences = {
   theme: ThemePreference;

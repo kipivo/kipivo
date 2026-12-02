@@ -1,26 +1,48 @@
 {
   "$schema": "https://turborepo.dev/schema.json",
+  "globalDependencies": ["tsconfig.base.json", "bunfig.toml"],
   "tasks": {
+    "transit": {
+      "dependsOn": ["^transit"],
+      "inputs": [
+        "$TURBO_DEFAULT$",
+        "!**/*.md",
+        "!**/*.test.*",
+        "!**/*.spec.*",
+        "!test/**",
+        "!tests/**",
+        "!**/test-results/**"
+      ]
+    },
     "dev": {
       "persistent": true,
       "cache": false,
       "dependsOn": ["^compile"]
     },
     "build": {
-      "dependsOn": ["^build", "^compile", "compile"],
+      "dependsOn": ["^transit", "^compile", "compile"],
+      "inputs": ["$TURBO_DEFAULT$", ".env*"],
+      "env": [
+        "NODE_ENV",
+        "VITE_*",
+        "EXPO_PUBLIC_*",
+        "KIPIVO_DOCS_URL",
+        "KIPIVO_PUBLIC_URL",
+        "KIPIVO_WEB_API_TARGET"
+      ],
       "outputs": ["dist/**"]
     },
     "typecheck": {
-      "dependsOn": ["^compile", "compile"]
+      "dependsOn": ["^transit", "^compile", "compile"]
     },
     "test": {
-      "dependsOn": ["^compile", "compile"]
+      "dependsOn": ["^transit", "^compile", "compile"]
     },
     "compile": {
       "inputs": [
-        "$TURBO_DEFAULT$",
         "messages/**",
         "project.inlang/**",
+        "!project.inlang/cache/**",
         "content/**",
         "source.config.ts"
       ],

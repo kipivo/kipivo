@@ -9,7 +9,7 @@ export const browserHome = `${root}/browser`;
 export const credentialsFile = `${runnerHome}/credentials`;
 export const executorUid = 10001;
 export const browserUid = 10002;
-export const idPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+const idPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 export const childEnv = { PATH: "/usr/local/bin:/usr/bin:/bin", LANG: "C.UTF-8" };
 export const workerEnv = {
   ...childEnv,

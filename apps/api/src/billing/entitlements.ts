@@ -15,7 +15,7 @@ import {
 import { lockBillingWorkspace } from "./credits";
 
 const natural = z.number().int().min(0).max(2_147_483_647);
-export const planQuotas = z.strictObject({
+const planQuotas = z.strictObject({
   maxBots: natural,
   maxConcurrentRuns: natural,
   monthlyMicrocents: z.number().int().nonnegative(),

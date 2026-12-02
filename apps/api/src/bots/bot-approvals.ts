@@ -26,7 +26,7 @@ const unattendedTtlMs = 30 * 60_000;
 type Approval = typeof approvals.$inferSelect;
 type Run = typeof runs.$inferSelect;
 type ApprovalContext = { run: Run; projectId: string; workspaceId: string };
-export type ApprovalDecision = "approve" | "reject";
+type ApprovalDecision = "approve" | "reject";
 
 export function approvalDto({
   requestId: _requestId,

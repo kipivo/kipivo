@@ -16,10 +16,10 @@
     "@orpc/contract": "catalog:"
   },
   "devDependencies": {
-    "@tanstack/react-query": "5.108.4",
-    "@types/react": "19.3.3",
+    "@tanstack/react-query": "catalog:",
+    "@types/react": "catalog:dev",
     "react": "catalog:",
-    "typescript": "catalog:"
+    "typescript": "catalog:dev"
   },
   "peerDependencies": {
     "@tanstack/react-query": "^5.108.4",

@@ -18,7 +18,7 @@ type BotDispatch = {
   cloudTurn?: { id: string; botId: string; steer: boolean };
 };
 
-export function messageDto({
+function messageDto({
   createdAt,
   ...row
 }: typeof messages.$inferSelect & {

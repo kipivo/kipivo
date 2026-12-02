@@ -107,7 +107,7 @@ export const useConsolePrefs = create<ConsolePrefsState>()(
 
 let storageListenerAttached = false;
 
-export function hydrateConsolePrefs() {
+function hydrateConsolePrefs() {
   if (typeof window === "undefined") return;
   if (!useConsolePrefs.persist.hasHydrated()) {
     void useConsolePrefs.persist.rehydrate();

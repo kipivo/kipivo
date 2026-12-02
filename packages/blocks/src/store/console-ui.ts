@@ -1,6 +1,6 @@
 import { create } from "zustand";
 
-export type CommandPaletteMode = "closed" | "search" | "dispatch";
+type CommandPaletteMode = "closed" | "search" | "dispatch";
 
 const maxDraftEntries = 50;
 

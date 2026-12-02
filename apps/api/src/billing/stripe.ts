@@ -104,7 +104,7 @@ export type BillingOptions = {
 const stripeOrigin = "https://api.stripe.com";
 const maxEventAge = 300;
 
-export function validStripeSignature(
+function validStripeSignature(
   secret: string,
   body: string,
   header: string | null,

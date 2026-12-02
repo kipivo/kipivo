@@ -11,31 +11,31 @@
     "db:migrate": "bun --filter @kipivo/db db:migrate"
   },
   "dependencies": {
-    "@better-auth/expo": "catalog:",
-    "@better-auth/oauth-provider": "1.7.28",
-    "@better-auth/passkey": "1.7.28",
-    "@earendil-works/pi-agent-core": "1.7.0",
-    "@earendil-works/pi-ai": "1.7.0",
+    "@better-auth/expo": "catalog:mobile",
+    "@better-auth/oauth-provider": "catalog:",
+    "@better-auth/passkey": "catalog:",
+    "@earendil-works/pi-agent-core": "catalog:",
+    "@earendil-works/pi-ai": "catalog:",
     "@kipivo/db": "workspace:*",
     "@kipivo/env": "workspace:*",
     "@kipivo/i18n": "workspace:*",
     "@kipivo/protocol": "workspace:*",
-    "@modelcontextprotocol/sdk": "1.32.2",
+    "@modelcontextprotocol/sdk": "catalog:",
     "@orpc/server": "catalog:",
-    "@simplewebauthn/server": "13.3.3",
+    "@simplewebauthn/server": "catalog:",
     "better-auth": "catalog:",
-    "cron-parser": "5.4.0",
+    "cron-parser": "catalog:",
     "drizzle-orm": "catalog:",
-    "evlog": "2.37.2",
+    "evlog": "catalog:",
     "hono": "catalog:",
-    "ipaddr.js": "2.3.0",
-    "yaml": "2.9.1",
+    "ipaddr.js": "catalog:",
+    "yaml": "catalog:",
     "zod": "catalog:"
   },
   "devDependencies": {
     "@orpc/client": "catalog:",
     "@orpc/contract": "catalog:",
-    "@types/bun": "catalog:",
-    "typescript": "catalog:"
+    "@types/bun": "catalog:dev",
+    "typescript": "catalog:dev"
   }
 }

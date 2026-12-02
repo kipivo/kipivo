@@ -1,6 +1,6 @@
 import type { RpcOutput } from "@kipivo/protocol";
 
-export type TelegramLink = RpcOutput["channels"]["createLink"];
+type TelegramLink = RpcOutput["channels"]["createLink"];
 export type PendingTelegramLink = TelegramLink & { previousIds: readonly string[] };
 
 export function linkStatus(

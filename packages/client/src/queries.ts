@@ -42,7 +42,7 @@ export const keys = {
   events: (ws: string, runId: string) => [...run(ws, runId), "events"] as const,
 };
 
-export function queries(rpc: KipivoRpc, queryClient: QueryClient) {
+function queries(rpc: KipivoRpc, queryClient: QueryClient) {
   return {
     workspaces: () =>
       queryOptions({

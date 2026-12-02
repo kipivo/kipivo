@@ -49,7 +49,7 @@
 
 ## 本机安全边界
 
-完整规则见 [ARCHITECTURE.md](ARCHITECTURE.md#本机安全边界与合并)。
+完整规则见 [本机安全边界与合并](architecture/local-security-and-merge.md#本机安全边界与合并)。
 
 - `run.start` 只允许协议表所列字段，禁止携带命令、环境变量或路径。服务端下发的消息禁止新增可执行字段。
 - 检查配置必须从 `base_sha` 读取 `.kipivo.toml`。

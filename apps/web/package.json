@@ -16,23 +16,23 @@
     "@kipivo/i18n": "workspace:*",
     "@kipivo/protocol": "workspace:*",
     "@kipivo/ui": "workspace:*",
-    "@simplewebauthn/browser": "13.3.0",
+    "@simplewebauthn/browser": "catalog:",
     "@tanstack/react-router": "catalog:",
     "@tanstack/react-start": "catalog:",
-    "evlog": "2.37.2",
+    "evlog": "catalog:",
     "react": "catalog:",
     "react-dom": "catalog:",
     "zod": "catalog:"
   },
   "devDependencies": {
-    "@tailwindcss/vite": "4.3.5",
-    "@types/bun": "catalog:",
-    "@types/react": "19.3.3",
-    "@types/react-dom": "^19.2.0",
-    "@vitejs/plugin-react": "catalog:",
-    "nitro": "3.0.261103-rc",
-    "tailwindcss": "4.3.5",
-    "typescript": "catalog:",
-    "vite": "catalog:"
+    "@tailwindcss/vite": "catalog:dev",
+    "@types/bun": "catalog:dev",
+    "@types/react": "catalog:dev",
+    "@types/react-dom": "catalog:dev",
+    "@vitejs/plugin-react": "catalog:dev",
+    "nitro": "catalog:dev",
+    "tailwindcss": "catalog:dev",
+    "typescript": "catalog:dev",
+    "vite": "catalog:dev"
   }
 }

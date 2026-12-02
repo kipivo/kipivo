@@ -22,14 +22,14 @@
     "zustand": "catalog:"
   },
   "devDependencies": {
-    "@inlang/paraglide-js": "catalog:",
-    "@inlang/plugin-message-format": "catalog:",
-    "@types/node": "^24.0.0",
-    "@types/react": "19.3.3",
+    "@inlang/paraglide-js": "catalog:dev",
+    "@inlang/plugin-message-format": "catalog:dev",
+    "@types/node": "catalog:dev",
+    "@types/react": "catalog:dev",
     "react-dom": "catalog:",
-    "react-test-renderer": "catalog:",
-    "typescript": "catalog:",
-    "vite": "catalog:"
+    "react-test-renderer": "catalog:dev",
+    "typescript": "catalog:dev",
+    "vite": "catalog:dev"
   },
   "peerDependencies": {
     "react": "catalog:"

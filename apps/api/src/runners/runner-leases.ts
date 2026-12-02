@@ -1,7 +1,7 @@
 import type { RedisClient } from "bun";
 
 export const runnerOnlineKey = (runnerId: string) => `runner:online:${runnerId}`;
-export const runnerLeaseMs = 45_000;
+const runnerLeaseMs = 45_000;
 export const runnerLeaseDeadlinesKey = (database: string) =>
   `kipivo:runner:lease-deadlines:${database}`;
 export const maintenanceLeaseKey = (database: string) => `kipivo:runner:maintenance:${database}`;

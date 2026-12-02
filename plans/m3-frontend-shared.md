@@ -30,7 +30,7 @@
 
 ### 2.3 `packages/ui`（纯 Web）
 
-- Tailwind v4 配置，内聚语义化明暗 Design Tokens（`@theme` CSS 变量，不再单拆 `packages/tokens`）。
+- Tailwind v4 配置，在 UI 包内维护语义化明暗 Design Tokens（`@theme` CSS 变量）。
 - 基于 Base UI + shadcn 风格实现核心原子组件（Button、Input、Textarea、Badge、Dialog、Tooltip、Tabs、ScrollArea、Select 等），统一 `size` 高度规范。
 - 严格纯 UI 原子层，不含业务状态与平台判断。
 

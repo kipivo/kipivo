@@ -28,7 +28,7 @@ function buildTree(files: readonly UnifiedDiffFile[], unnamed: string) {
   return root;
 }
 
-export function DiffStats({ file }: { file: UnifiedDiffFile }) {
+function DiffStats({ file }: { file: UnifiedDiffFile }) {
   const { t } = useMessages();
   return (
     <span className="flex shrink-0 gap-1.5 font-mono text-xs tabular-nums">

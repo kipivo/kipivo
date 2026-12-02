@@ -87,7 +87,7 @@ export function DevicePicker() {
   );
 }
 
-export function DevicePickerSheet({
+function DevicePickerSheet({
   sheet,
   filter,
   runners,
