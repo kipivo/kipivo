@@ -1,0 +1,32 @@
+apps/web/src/routes/index.tsx
+  s_5f8c669526b7dc::t_dee3c95ad18efd 17
+  s_5f8c669526b7dc::t_d42add6b465bae 2,6-7,16,32,36,40
+ARCHITECTURE.md
+  s_5f8c669526b7dc::t_2b21bc4ced4afa 292-295
+AGENTS.md
+  s_4b366209a8f0d4::t_3651815dfde35b 34-39
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.6.24",
+  "base_commit_sha": "36c2a4c764f649664f17fde68f2f1c8728255666",
+  "prompts": {},
+  "sessions": {
+    "s_4b366209a8f0d4": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a23570-8a6d-7573-ad2f-ff7c9fe5899a",
+        "model": "gpt-6.2-sol"
+      },
+      "human_author": "Zack <heyloyep@gmail.com>"
+    },
+    "s_5f8c669526b7dc": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a23562-dd1b-70c1-b809-4f2acc85a2ff",
+        "model": "gpt-6.2-sol"
+      },
+      "human_author": "Zack <heyloyep@gmail.com>"
+    }
+  }
+}
