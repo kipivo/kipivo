@@ -3,7 +3,7 @@ import * as m from "@kipivo/i18n/messages";
 import { Button, Input, Notice } from "@kipivo/ui";
 import { useState, type FormEvent } from "react";
 import { authRequest } from "./auth";
-import { AuthHeading, Landing } from "./landing";
+import { AuthHeading, Landing } from "../../layouts/landing";
 
 export function PasswordReset({ mode, token }: { mode: "request" | "reset"; token?: string }) {
   const locale = useLocale();

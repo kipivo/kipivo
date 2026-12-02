@@ -3,15 +3,15 @@ import { publicLoadingWorkspace } from "@kipivo/i18n/messages";
 import { Notice } from "@kipivo/ui";
 import { createFileRoute, redirect, useLocation } from "@tanstack/react-router";
 import { startTransition, Suspense, useEffect, useState } from "react";
-import { AppShell } from "../../../app-shell";
-import { useBrowserSession } from "../../../auth";
-import { BrowserSignIn } from "../../../browser-sign-in";
-import { preflightSession } from "../../../session-preflight";
+import { AppShell } from "../../../layouts/app-shell";
+import { useBrowserSession } from "../../../features/auth/auth";
+import { BrowserSignIn } from "../../../features/auth/browser-sign-in";
+import { preflightSession } from "../../../features/console/session-preflight";
 import {
   preloadConsole,
   preloadWorkspaceIndex,
   SignedInConsole,
-} from "../../../console-components";
+} from "../../../features/console/console-components";
 
 export const Route = createFileRoute("/(console)/console")({
   loader: async ({ location }) => {

@@ -10,10 +10,10 @@ import { invitationToken } from "@kipivo/protocol";
 import { Button, Notice } from "@kipivo/ui";
 import { createFileRoute, Navigate } from "@tanstack/react-router";
 import { useState } from "react";
-import { AppShell } from "../app-shell";
-import { useBrowserSession } from "../auth";
-import { AuthHeading, Landing } from "../landing";
-import { acceptWorkspaceInvitation } from "../workspace-invitation";
+import { AppShell } from "../layouts/app-shell";
+import { useBrowserSession } from "../features/auth/auth";
+import { AuthHeading, Landing } from "../layouts/landing";
+import { acceptWorkspaceInvitation } from "../features/auth/workspace-invitation";
 
 export const Route = createFileRoute("/invitations/$token")({
   head: () => ({ meta: [{ name: "referrer", content: "no-referrer" }] }),

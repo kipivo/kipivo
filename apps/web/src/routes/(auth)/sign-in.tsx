@@ -2,8 +2,8 @@ import { invitationToken } from "@kipivo/protocol";
 import { createFileRoute, Navigate } from "@tanstack/react-router";
 import { useEffect } from "react";
 import { z } from "zod";
-import { useBrowserSession } from "../../auth";
-import { BrowserSignIn } from "../../browser-sign-in";
+import { useBrowserSession } from "../../features/auth/auth";
+import { BrowserSignIn } from "../../features/auth/browser-sign-in";
 
 export const Route = createFileRoute("/(auth)/sign-in")({
   headers: () => ({ "Referrer-Policy": "no-referrer" }),

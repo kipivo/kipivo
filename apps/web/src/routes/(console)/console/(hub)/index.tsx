@@ -1,6 +1,6 @@
 import { createFileRoute, getRouteApi } from "@tanstack/react-router";
 import { z } from "zod";
-import { WorkspaceIndex } from "../../../../console-components";
+import { WorkspaceIndex } from "../../../../features/console/console-components";
 
 const consoleRoute = getRouteApi("/(console)/console");
 

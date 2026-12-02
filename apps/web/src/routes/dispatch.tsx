@@ -4,7 +4,7 @@ import { Notice } from "@kipivo/ui";
 import { promptLinkTarget } from "@kipivo/protocol";
 import { createFileRoute, redirect } from "@tanstack/react-router";
 
-import { Landing } from "../landing";
+import { Landing } from "../layouts/landing";
 
 export const Route = createFileRoute("/dispatch")({
   beforeLoad: ({ location }) => {

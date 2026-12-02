@@ -1,11 +1,11 @@
 import { useLocale } from "@kipivo/i18n";
 import { createFileRoute } from "@tanstack/react-router";
-import { AppShell } from "../app-shell";
-import { useBrowserSession } from "../auth";
-import { BrowserSignInFields } from "../browser-sign-in";
-import { loadPublicSettings } from "../public-seo";
-import { PublicSite } from "../public-site";
-import { preflightSession } from "../session-preflight";
+import { AppShell } from "../layouts/app-shell";
+import { useBrowserSession } from "../features/auth/auth";
+import { BrowserSignInFields } from "../features/auth/browser-sign-in";
+import { loadPublicSettings } from "../features/marketing/public-seo";
+import { PublicSite } from "../features/marketing/public-site";
+import { preflightSession } from "../features/console/session-preflight";
 
 export const Route = createFileRoute("/")({
   loader: async () => {

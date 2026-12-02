@@ -1,7 +1,7 @@
 import * as m from "@kipivo/i18n/messages";
 import { createServerFn, createServerOnlyFn } from "@tanstack/react-start";
 import type { Locale } from "@kipivo/i18n/runtime";
-import { getServerEnv } from "./env.server";
+import { getServerEnv } from "../../env.server";
 
 export const publicPages = ["home", "privacy", "terms"] as const;
 export const publicLanguages = ["en", "zh"] as const;

@@ -5,7 +5,7 @@ import { useEffect, useState, type FormEvent } from "react";
 import { z } from "zod";
 import { authRequest, AuthRequestError, useBrowserSession } from "./auth";
 import { BrowserFactorChallenge, signInWithPasskey, TurnstileWidget } from "./browser-factors";
-import { AuthHeading, Landing } from "./landing";
+import { AuthHeading, Landing } from "../../layouts/landing";
 
 const providerConfig = z.object({
   emailPassword: z.literal(true),

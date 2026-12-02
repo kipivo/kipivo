@@ -5,10 +5,14 @@ import { LanguageFooter, SkipLink } from "@kipivo/ui";
 import { useSystemTheme } from "@kipivo/ui/hooks/document-theme";
 import { HeadContent, Scripts, useLocation } from "@tanstack/react-router";
 import { useEffect, useState, type ReactNode } from "react";
-import { DesktopDispatchWindow } from "./quick-dispatch";
-import { DesktopUpdate } from "./desktop-update";
-import { useInitializeLocale } from "./locale";
-import { DesktopSessionProvider, DesktopTitlebar, useDesktopSession } from "./session";
+import { DesktopDispatchWindow } from "../features/desktop/quick-dispatch";
+import { DesktopUpdate } from "../features/desktop/desktop-update";
+import { useInitializeLocale } from "../locale";
+import {
+  DesktopSessionProvider,
+  DesktopTitlebar,
+  useDesktopSession,
+} from "../features/desktop/session";
 
 const options = [
   { value: "en", label: "English", lang: "en" },

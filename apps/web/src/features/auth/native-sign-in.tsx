@@ -4,7 +4,7 @@ import { Button, Notice } from "@kipivo/ui";
 import { z } from "zod";
 import { useBrowserSession } from "./auth";
 import { BrowserSignIn } from "./browser-sign-in";
-import { AuthHeading, Landing } from "./landing";
+import { AuthHeading, Landing } from "../../layouts/landing";
 
 const nonce = z.string().regex(/^[A-Za-z0-9_-]{43}$/);
 export const authorization = z.object({

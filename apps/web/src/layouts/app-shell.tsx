@@ -1,7 +1,7 @@
 import type { ReactNode } from "react";
 import { useLocation } from "@tanstack/react-router";
-import { BrowserSessionProvider, useBrowserSession } from "./auth";
-import { WebLanguageFooter } from "./language-footer";
+import { BrowserSessionProvider, useBrowserSession } from "../features/auth/auth";
+import { WebLanguageFooter } from "../components/language-footer";
 
 export function AppShell({
   children,

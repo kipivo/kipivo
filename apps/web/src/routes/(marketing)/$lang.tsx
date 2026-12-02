@@ -1,6 +1,6 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { loadPublicSettings, publicHead } from "../../public-seo";
-import { PublicSite, parsePublicParams } from "../../public-site";
+import { loadPublicSettings, publicHead } from "../../features/marketing/public-seo";
+import { PublicSite, parsePublicParams } from "../../features/marketing/public-site";
 
 export const Route = createFileRoute("/(marketing)/$lang")({
   params: { parse: parsePublicParams },

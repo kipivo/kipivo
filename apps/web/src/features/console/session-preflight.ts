@@ -2,7 +2,7 @@ import { createTransport } from "@kipivo/client";
 import { createServerFn } from "@tanstack/react-start";
 import { getRequestHeader, setResponseHeader } from "@tanstack/react-start/server";
 import { z } from "zod";
-import { getServerEnv } from "./env.server";
+import { getServerEnv } from "../../env.server";
 
 export const preflightSession = createServerFn({ method: "GET" })
   .validator(z.boolean())

@@ -268,14 +268,11 @@
     },
     {
       "files": [
-        "apps/web/src/landing.tsx",
-        "apps/web/src/public-*.tsx",
-        "apps/web/src/{browser-sign-in,native-sign-in,password-reset}.tsx",
+        "apps/web/src/layouts/**/*.{ts,tsx,js,jsx}",
+        "apps/web/src/features/{auth,marketing}/**/*.{ts,tsx,js,jsx}",
         "apps/web/src/routes/index.tsx",
         "apps/web/src/routes/invitations.$token.tsx",
-        "apps/web/src/routes/(auth)/**/*.{ts,tsx}",
-        "apps/web/src/routes/(marketing)/**/*.{ts,tsx}",
-        "apps/web/src/routes/(docs)/**/*.{ts,tsx}"
+        "apps/web/src/routes/({auth,marketing,docs})/**/*.{ts,tsx,js,jsx}"
       ],
       "rules": {
         "no-restricted-imports": [

@@ -1,5 +1,5 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { authorization, NativeSignIn } from "../../native-sign-in";
+import { authorization, NativeSignIn } from "../../features/auth/native-sign-in";
 
 export const Route = createFileRoute("/(auth)/mobile-sign-in")({
   validateSearch: authorization,

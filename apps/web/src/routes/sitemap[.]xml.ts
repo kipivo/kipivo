@@ -1,5 +1,10 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { pathFor, publicLanguages, publicOrigin, publicPages } from "../public-seo";
+import {
+  pathFor,
+  publicLanguages,
+  publicOrigin,
+  publicPages,
+} from "../features/marketing/public-seo";
 
 export const Route = createFileRoute("/sitemap.xml")({
   server: {

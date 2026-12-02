@@ -1,7 +1,7 @@
 import { createFileRoute, Outlet } from "@tanstack/react-router";
 import { useLocale } from "@kipivo/i18n";
 import { translate } from "@kipivo/i18n/copy";
-import { checkOpsAccess } from "../../ops-access";
+import { checkOpsAccess } from "../../features/ops/ops-access";
 
 export const Route = createFileRoute("/ops")({
   loader: () => checkOpsAccess(),

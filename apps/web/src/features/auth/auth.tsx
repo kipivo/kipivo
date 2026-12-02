@@ -1,4 +1,3 @@
-import type { HostCapabilities, ConsoleHost } from "@kipivo/blocks";
 import {
   createContext,
   startTransition,
@@ -9,7 +8,7 @@ import {
 } from "react";
 
 type Session = "loading" | "signed-in" | "signed-out" | "error";
-type SessionState = { status: Session; account?: HostCapabilities["account"] };
+type SessionState = { status: Session; account?: { name?: string; email?: string } };
 const SessionContext = createContext<SessionState>({ status: "loading" });
 export const useBrowserSession = () => useContext(SessionContext).status;
 export const useBrowserAccount = () => useContext(SessionContext).account;
@@ -89,37 +88,4 @@ export function BrowserSessionProvider({
     };
   }, []);
   return <SessionContext.Provider value={session}>{children}</SessionContext.Provider>;
-}
-
-// Browser capabilities are invoked after hydration. The host can also render on the server.
-export function createBrowserHost(baseUrl: string): ConsoleHost {
-  return {
-    client: {
-      baseUrl,
-      fetch: (input, init) => window.fetch(input, init),
-      auth: { kind: "cookie" },
-    },
-    capabilities: {
-      diagnosticVersion: () => import.meta.env.VITE_KIPIVO_VERSION ?? "0.0.0",
-      webAuth: authRequest,
-      promptLinkBase: () => baseUrl + "/dispatch",
-      shortPromptLinkBase: () => baseUrl,
-      copyText: (text) => navigator.clipboard.writeText(text),
-      signOut: async () => {
-        await authRequest("sign-out", {});
-        window.location.replace("/");
-      },
-      accountDeleted: async () => {
-        await authRequest("sign-out", {}).catch(() => undefined);
-        window.location.replace("/sign-in");
-      },
-    },
-    onForeground(refresh) {
-      const onChange = () => {
-        if (document.visibilityState === "visible") refresh();
-      };
-      document.addEventListener("visibilitychange", onChange);
-      return () => document.removeEventListener("visibilitychange", onChange);
-    },
-  };
 }

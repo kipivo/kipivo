@@ -1,5 +1,5 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { publicOrigin } from "../public-seo";
+import { publicOrigin } from "../features/marketing/public-seo";
 
 export const Route = createFileRoute("/robots.txt")({
   server: {

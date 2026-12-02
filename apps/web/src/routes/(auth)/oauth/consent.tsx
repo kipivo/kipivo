@@ -4,9 +4,9 @@ import { Button, Notice } from "@kipivo/ui";
 import { createFileRoute } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
 import { z } from "zod";
-import { authRequest, useBrowserSession } from "../../../auth";
-import { BrowserSignIn } from "../../../browser-sign-in";
-import { AuthHeading, Landing } from "../../../landing";
+import { authRequest, useBrowserSession } from "../../../features/auth/auth";
+import { BrowserSignIn } from "../../../features/auth/browser-sign-in";
+import { AuthHeading, Landing } from "../../../layouts/landing";
 
 const consent = z.object({
   clientName: z.string(),

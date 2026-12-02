@@ -3,8 +3,8 @@ import { publicNotFound } from "@kipivo/i18n/messages";
 import { NotFoundNotice } from "@kipivo/ui";
 import { createRootRoute, Outlet } from "@tanstack/react-router";
 import type { ReactNode } from "react";
-import { WebDocument } from "../document";
-import { WebLanguageFooter } from "../language-footer";
+import { WebDocument } from "../layouts/document";
+import { WebLanguageFooter } from "../components/language-footer";
 import { requestLocale, saveLocale } from "../locale";
 import appCss from "../app.css?url";
 

@@ -1,3 +1,5 @@
+import { createHash } from "node:crypto";
+import { basename } from "node:path";
 import { paraglide } from "@kipivo/i18n/vite";
 import tailwind from "@tailwindcss/vite";
 import { tanstackStart } from "@tanstack/react-start/plugin/vite";
@@ -14,11 +16,28 @@ const publicCache = {
   headers: { "cache-control": "public, max-age=300, stale-while-revalidate=86400" },
 };
 
+const movedServerFnModules = new Set([
+  "src/features/auth/workspace-invitation.ts",
+  "src/features/console/session-preflight.ts",
+  "src/features/marketing/public-seo.ts",
+  "src/features/ops/ops-access.ts",
+]);
+
 export default defineConfig(({ command }) => ({
   plugins: [
     paraglide(),
     tailwind(),
-    tanstackStart(),
+    tanstackStart({
+      serverFns: {
+        generateFunctionId({ filename, functionName }) {
+          // Keep the production URLs generated before these server functions moved.
+          if (movedServerFnModules.has(filename))
+            return createHash("sha256")
+              .update(`src/${basename(filename)}--${functionName}`)
+              .digest("hex");
+        },
+      },
+    }),
     // Keep Vite in charge of proxying to the control plane during development.
     command === "build" &&
       nitro({
@@ -88,7 +107,7 @@ export default defineConfig(({ command }) => ({
 }));
 
 const publicModule =
-  /\/src\/(?:(?:landing|public-site)\.tsx|routes\/(?:invitations\.\$token\.tsx|dispatch\.tsx|__root\.tsx|index\.tsx|\(auth\)\/[^?]+|\(console\)\/console\/(?:index|route)\.tsx|\((?:marketing|docs)\)\/[^?]+))(?:\?|$)/;
+  /\/src\/(?:layouts\/landing\.tsx|features\/marketing\/public-site\.tsx|routes\/(?:invitations\.\$token\.tsx|dispatch\.tsx|__root\.tsx|index\.tsx|\(auth\)\/[^?]+|\(console\)\/console\/(?:index|route)\.tsx|\((?:marketing|docs)\)\/[^?]+))(?:\?|$)/;
 const consoleModule = /\/packages\/(?:client|blocks)\/src\//;
 const routeSchemas = /\/packages\/blocks\/src\/console-paths\.ts$/;
 

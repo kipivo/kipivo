@@ -1,7 +1,7 @@
 import { useLocale } from "@kipivo/i18n";
-import { PublicFooter } from "../../public-footer";
+import { PublicFooter } from "../../features/marketing/public-footer";
 import { createFileRoute, Outlet } from "@tanstack/react-router";
-import { AppShell } from "../../app-shell";
+import { AppShell } from "../../layouts/app-shell";
 
 export const Route = createFileRoute("/(auth)")({ component: AuthLayout });
 

@@ -1,8 +1,8 @@
 import { ConsoleLayout, ConsoleProvider } from "@kipivo/blocks";
 import { createFileRoute, Outlet, useParams } from "@tanstack/react-router";
-import { TrayReviews } from "../../../tray-reviews";
+import { TrayReviews } from "../../../features/desktop/tray-reviews";
 import { useConsoleNavigation } from "../../../router";
-import { DesktopSignIn, useDesktopSession } from "../../../session";
+import { DesktopSignIn, useDesktopSession } from "../../../features/desktop/session";
 
 export const Route = createFileRoute("/(console)/console")({
   component: ConsoleRoute,

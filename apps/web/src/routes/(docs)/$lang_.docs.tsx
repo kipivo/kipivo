@@ -1,6 +1,6 @@
 import { createFileRoute, redirect } from "@tanstack/react-router";
-import { docsUrlFor, loadDocsOrigin } from "../../public-seo";
-import { parsePublicParams } from "../../public-site";
+import { docsUrlFor, loadDocsOrigin } from "../../features/marketing/public-seo";
+import { parsePublicParams } from "../../features/marketing/public-site";
 
 export const Route = createFileRoute("/(docs)/$lang_/docs")({
   params: { parse: parsePublicParams },

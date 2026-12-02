@@ -4,7 +4,7 @@ import { translate } from "@kipivo/i18n/copy";
 import { promptLink, type PromptLink } from "@kipivo/protocol";
 import { Button, Input, Notice } from "@kipivo/ui";
 import { useEffect, useState } from "react";
-import { useConsoleNavigation } from "./router";
+import { useConsoleNavigation } from "../../router";
 import { DesktopSignIn, useDesktopSession } from "./session";
 
 export function DesktopDispatchWindow() {

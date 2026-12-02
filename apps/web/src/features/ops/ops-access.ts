@@ -4,7 +4,7 @@ import {
   setResponseHeaders,
   setResponseStatus,
 } from "@tanstack/react-start/server";
-import { getServerEnv } from "./env.server";
+import { getServerEnv } from "../../env.server";
 
 export const checkOpsAccess = createServerFn({ method: "GET" }).handler(async () => {
   setResponseHeaders(new Headers({ "Cache-Control": "no-store", "X-Robots-Tag": "noindex" }));

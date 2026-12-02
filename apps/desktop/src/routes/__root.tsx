@@ -4,7 +4,7 @@ import { publicNotFound } from "@kipivo/i18n/messages";
 import { NotFoundNotice } from "@kipivo/ui";
 import { createRootRoute, Outlet } from "@tanstack/react-router";
 import type { ReactNode } from "react";
-import { DesktopDocument } from "../document";
+import { DesktopDocument } from "../layouts/document";
 import { saveLocale } from "../locale";
 import appCss from "../app.css?url";
 

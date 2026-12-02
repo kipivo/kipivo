@@ -1,6 +1,6 @@
 import { createFileRoute, redirect } from "@tanstack/react-router";
 import { requestLocale } from "../../locale";
-import { docsUrlFor, loadDocsOrigin } from "../../public-seo";
+import { docsUrlFor, loadDocsOrigin } from "../../features/marketing/public-seo";
 
 export const Route = createFileRoute("/(docs)/docs")({
   beforeLoad: async () => {
