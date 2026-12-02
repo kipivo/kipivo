@@ -1,0 +1,19 @@
+crates/cli/src/service.rs
+  s_b6cca6f1a7b4ed::t_c3446c9e12e3d5 72,78,81-82,87-121,158,175,183-184,198,205-207,323-330,390,392,396-415,418,423,428,433
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.6.24",
+  "base_commit_sha": "8a4f1a4f7f0841ae3bd0fb3bd4886a01d8342ef9",
+  "prompts": {},
+  "sessions": {
+    "s_b6cca6f1a7b4ed": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a1eda7-e0c5-7900-b6e3-8ccc341cbe07",
+        "model": "gpt-6.2-sol"
+      },
+      "human_author": "Zack <heyloyep@gmail.com>"
+    }
+  }
+}
