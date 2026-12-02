@@ -1,0 +1,28 @@
+packages/blocks/src/bots/bot-composer.test.tsx
+  h_f0766e80fd3864 1-120
+packages/blocks/src/bots/bot-composer.tsx
+  h_f0766e80fd3864 16,38-39,46-47,62-68,70-71,121,186,265-287
+packages/blocks/src/bots/bot-conversation.tsx
+  h_f0766e80fd3864 13,19,83-84,275-287,346-347
+packages/blocks/src/bots/bot-create.tsx
+  h_f0766e80fd3864 30-31,46-52,92-93,126-127,223-253
+packages/blocks/src/bots/bot-welcome.test.tsx
+  h_f0766e80fd3864 1-127
+packages/blocks/src/bots/bot-welcome.tsx
+  h_f0766e80fd3864 1-169
+packages/i18n/messages/en.json
+  h_f0766e80fd3864 477-494,533
+packages/i18n/messages/zh.json
+  h_f0766e80fd3864 477-494,533
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.6.24",
+  "base_commit_sha": "a0489bc6d2bcfbb071a2e65bf4cc93f69d5d2631",
+  "prompts": {},
+  "humans": {
+    "h_f0766e80fd3864": {
+      "author": "Zack <heyloyep@gmail.com>"
+    }
+  }
+}
