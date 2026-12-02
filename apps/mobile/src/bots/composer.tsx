@@ -1,4 +1,5 @@
 import * as m from "@kipivo/i18n/messages";
+import MaterialIcons from "@expo/vector-icons/MaterialIcons";
 import { SnippetChoices } from "../snippet-choices";
 import { actionErrorMessage } from "@kipivo/i18n/errors";
 import {
@@ -12,7 +13,7 @@ import {
 import { useLocale } from "@kipivo/i18n";
 import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
-import { StyleSheet, TextInput, View } from "react-native";
+import { Pressable, StyleSheet, Text, TextInput, View } from "react-native";
 import { AttachmentList, AttachmentPicker, useAttachments } from "../attachments";
 import { AccountProfileChoices } from "../account-profile";
 import { RunFlowChoices, useRunFlowPreference } from "../run-flow";
@@ -59,7 +60,8 @@ export function BotComposer({
   const theme = useTheme();
   const [voiceBusy, setVoiceBusy] = useState(false);
   const [draft, setDraft] = useState("");
-  const [overrideOpen, setOverrideOpen] = useState(false);
+  const [dispatch, setDispatch] = useState(canDispatch);
+  const [drawer, setDrawer] = useState<"attachments" | "runtime" | null>(null);
   const [profile, setProfile] = useState("");
   const [executor, setExecutor] = useState("");
   const [model, setModel] = useState("");
@@ -87,17 +89,30 @@ export function BotComposer({
   const flow = useRunFlowPreference(modes);
   const attachments = useAttachments();
   const disabled = !draft.trim() || attachments.busy || voiceBusy;
-  const dispatchLabel = cloud ? m.botSendAndAllowCloudRun : m.botSendAndRun;
+  const willDispatch = canDispatch && dispatch;
+  const dispatchLabel = cloud ? m.botAllowCloudRun : m.botStartRun;
+  const flowLabels: Record<RunFlowMode, typeof m.runFlowRun> = {
+    run: m.runFlowRun,
+    analyze_then_do: m.runFlowAnalyzeThenDo,
+    wait_for_go: m.runFlowWaitForGo,
+  };
+  const runtimeSummary = [
+    !cloud && modes.length > 1 ? t(flowLabels[flow.value]) : undefined,
+    model.trim() || defaultModel || runtime,
+    !cloud && profiles.includes(profile) ? profile : undefined,
+  ]
+    .filter(Boolean)
+    .join(" · ");
 
-  function submit(dispatch: boolean) {
+  function submit() {
     const result = prompt.safeParse(draft);
     if (!result.success || disabled) return;
     setDraft("");
     send({
       content: result.data,
-      dispatch,
+      dispatch: willDispatch,
       fileIds: attachments.files.map((file) => file.id),
-      ...(dispatch && {
+      ...(willDispatch && {
         executor: executorName.safeParse(executor).data,
         model: modelName.safeParse(model).data,
         profile: !cloud && profiles.includes(profile) ? profile : undefined,
@@ -105,15 +120,68 @@ export function BotComposer({
       }),
     });
     attachments.clear();
-    setOverrideOpen(false);
+    setDrawer(null);
     setExecutor("");
     setProfile("");
     setModel("");
   }
 
   return (
-    <View style={[styles.composer, { backgroundColor: theme.panel, borderColor: theme.line }]}>
-      <View style={styles.inner}>
+    <View style={styles.outer}>
+      <View style={[styles.card, { backgroundColor: theme.panel, borderColor: theme.line }]}>
+        {drawer === "attachments" && (
+          <View style={[styles.drawer, { borderBottomColor: theme.line }]}>
+            <AttachmentPicker selection={attachments} />
+          </View>
+        )}
+        {drawer === "runtime" && willDispatch && (
+          <View style={[styles.drawer, { borderBottomColor: theme.line }]}>
+            {!cloud && (
+              <>
+                <RunFlowChoices modes={modes} {...flow} />
+                <AccountProfileChoices profiles={profiles} value={profile} onChange={setProfile} />
+              </>
+            )}
+            <Field
+              label={t(m.commandExecutor)}
+              placeholder={defaultExecutor}
+              maxLength={80}
+              value={executor}
+              onChangeText={(value) => {
+                setExecutor(value);
+                setProfile("");
+              }}
+            />
+            <Field
+              label={t(m.commandModel)}
+              placeholder={defaultModel ?? t(m.commandDefaultModel)}
+              maxLength={200}
+              value={model}
+              onChangeText={setModel}
+            />
+          </View>
+        )}
+        {drawer !== "attachments" &&
+          (attachments.files.length > 0 || attachments.busy || attachments.error) && (
+            <View style={styles.chips}>
+              {attachments.files.map((file) => (
+                <Pressable
+                  key={file.id}
+                  accessibilityRole="button"
+                  accessibilityLabel={t(m.attachmentRemove, { name: file.filename })}
+                  onPress={() => attachments.remove(file.id)}
+                  style={[styles.chip, { backgroundColor: theme.sunken, borderColor: theme.line }]}
+                >
+                  <Text numberOfLines={1} style={[styles.chipText, { color: theme.ink }]}>
+                    {file.filename}
+                  </Text>
+                  <MaterialIcons name="close" size={14} color={theme.muted} accessible={false} />
+                </Pressable>
+              ))}
+              {attachments.busy && <Body tone="muted">{t(m.attachmentUploading)}</Body>}
+              {attachments.error && <Body tone="danger">{attachments.error}</Body>}
+            </View>
+          )}
         <TextInput
           accessibilityLabel={t(m.botMessageTo, { name: botName })}
           placeholder={t(m.botMessageToPlaceholder, { name: botName })}
@@ -135,59 +203,118 @@ export function BotComposer({
             )
           }
         />
-        <AttachmentPicker selection={attachments} />
-        {canDispatch && (
-          <Action
-            label={t(m.botTurnRuntime)}
-            kind="secondary"
-            onPress={() => setOverrideOpen(!overrideOpen)}
-          />
-        )}
-        {canDispatch && overrideOpen && (
-          <>
-            <Field
-              label={t(m.commandExecutor)}
-              placeholder={defaultExecutor}
-              maxLength={80}
-              value={executor}
-              onChangeText={(value) => {
-                setExecutor(value);
-                setProfile("");
-              }}
-            />
-            <Field
-              label={t(m.commandModel)}
-              placeholder={defaultModel ?? t(m.commandDefaultModel)}
-              maxLength={200}
-              value={model}
-              onChangeText={setModel}
-            />
-          </>
-        )}
-        {canDispatch && !cloud && (
-          <>
-            <AccountProfileChoices profiles={profiles} value={profile} onChange={setProfile} />
-            <RunFlowChoices modes={modes} {...flow} />
-          </>
-        )}
-        <View style={styles.actions}>
-          {canDispatch && (
-            <Action
-              label={t(m.botSend)}
-              kind="secondary"
-              disabled={disabled}
-              onPress={() => submit(false)}
-            />
-          )}
-          <Action
-            label={t(canDispatch ? dispatchLabel : m.botSend)}
+        <View style={styles.toolbar}>
+          <View style={styles.controls}>
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel={t(m.attachmentChoose)}
+              accessibilityState={{ expanded: drawer === "attachments" }}
+              onPress={() =>
+                setDrawer((current) => (current === "attachments" ? null : "attachments"))
+              }
+              style={({ pressed }) => [
+                styles.iconButton,
+                {
+                  backgroundColor:
+                    drawer === "attachments" || attachments.files.length > 0
+                      ? theme.sunken
+                      : "transparent",
+                  opacity: pressed ? 0.65 : 1,
+                },
+              ]}
+            >
+              <MaterialIcons
+                name="attach-file"
+                size={20}
+                color={attachments.files.length > 0 ? theme.accent : theme.muted}
+                accessible={false}
+              />
+              {attachments.files.length > 0 && (
+                <Text style={[styles.count, { color: theme.accent }]}>
+                  {attachments.files.length}
+                </Text>
+              )}
+            </Pressable>
+            {canDispatch && (
+              <Pressable
+                accessibilityRole="switch"
+                accessibilityLabel={t(dispatchLabel)}
+                accessibilityState={{ checked: dispatch }}
+                onPress={() => {
+                  const next = !dispatch;
+                  setDispatch(next);
+                  if (!next && drawer === "runtime") setDrawer(null);
+                }}
+                style={({ pressed }) => [
+                  styles.pill,
+                  {
+                    backgroundColor: dispatch ? theme.badge.accent : theme.sunken,
+                    borderColor: dispatch ? theme.accent : theme.line,
+                    opacity: pressed ? 0.7 : 1,
+                  },
+                ]}
+              >
+                <MaterialIcons
+                  name={dispatch ? "bolt" : "chat-bubble-outline"}
+                  size={15}
+                  color={dispatch ? theme.accent : theme.muted}
+                  accessible={false}
+                />
+                <Text
+                  numberOfLines={1}
+                  style={[styles.pillText, { color: dispatch ? theme.accent : theme.muted }]}
+                >
+                  {t(dispatchLabel)}
+                </Text>
+              </Pressable>
+            )}
+            {willDispatch && (
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel={t(m.botTurnRuntime)}
+                accessibilityState={{ expanded: drawer === "runtime" }}
+                onPress={() => setDrawer((current) => (current === "runtime" ? null : "runtime"))}
+                style={({ pressed }) => [
+                  styles.pill,
+                  {
+                    backgroundColor: drawer === "runtime" ? theme.sunken : "transparent",
+                    borderColor: theme.line,
+                    opacity: pressed ? 0.7 : 1,
+                  },
+                ]}
+              >
+                <MaterialIcons name="tune" size={15} color={theme.muted} accessible={false} />
+                <Text numberOfLines={1} style={[styles.pillText, { color: theme.muted }]}>
+                  {runtimeSummary}
+                </Text>
+              </Pressable>
+            )}
+          </View>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={t(
+              willDispatch ? (cloud ? m.botSendAndAllowCloudRun : m.botSendAndRun) : m.botSend,
+            )}
+            accessibilityState={{ disabled }}
             disabled={disabled}
-            onPress={() => submit(canDispatch)}
-          />
+            onPress={submit}
+            style={({ pressed }) => [
+              styles.sendButton,
+              {
+                backgroundColor: disabled ? theme.sunken : theme.primary,
+                opacity: pressed ? 0.75 : 1,
+              },
+            ]}
+          >
+            <MaterialIcons
+              name="arrow-upward"
+              size={20}
+              color={disabled ? theme.muted : theme.onPrimary}
+              accessible={false}
+            />
+          </Pressable>
         </View>
-        {cloud && (
-          <Body tone="muted">{t(canDispatch ? m.botCloudRunHint : m.botCloudNeedsProject)}</Body>
-        )}
+        {cloud && !canDispatch && <Body tone="muted">{t(m.botCloudNeedsProject)}</Body>}
       </View>
     </View>
   );
@@ -203,8 +330,9 @@ export function OutboxRow({
   dismiss: () => void;
 }) {
   const { locale, t } = useLocale();
+  const theme = useTheme();
   return (
-    <View style={styles.outbox}>
+    <View style={[styles.outbox, { backgroundColor: theme.badge.accent, borderColor: theme.line }]}>
       <Body>{message.content}</Body>
       {(message.executor || message.model) && (
         <Body tone="muted">{[message.executor, message.model].filter(Boolean).join(" · ")}</Body>
@@ -216,7 +344,7 @@ export function OutboxRow({
             <Body tone="danger">{t(m.botSendFailed)}</Body>
             <Body tone="muted">{actionErrorMessage(message.error.cause, locale)}</Body>
           </View>
-          <View style={styles.actions}>
+          <View style={styles.outboxActions}>
             <Action kind="secondary" label={t(m.mobileDismiss)} onPress={dismiss} />
             <Action kind="secondary" label={t(m.mobileRetry)} onPress={retry} />
           </View>
@@ -229,9 +357,91 @@ export function OutboxRow({
 }
 
 const styles = StyleSheet.create({
-  composer: { borderTopWidth: StyleSheet.hairlineWidth, paddingHorizontal: 16, paddingVertical: 8 },
-  inner: { maxWidth: 720, alignSelf: "center", width: "100%", gap: 6 },
-  input: { minHeight: 48, maxHeight: 136, padding: 8, fontSize: 16 },
-  actions: { flexDirection: "row", flexWrap: "wrap", justifyContent: "flex-end", gap: 8 },
-  outbox: { gap: 5, paddingHorizontal: 4 },
+  outer: {
+    paddingHorizontal: 12,
+    paddingTop: 6,
+    paddingBottom: 8,
+    maxWidth: 744,
+    width: "100%",
+    alignSelf: "center",
+  },
+  card: {
+    borderRadius: 18,
+    borderWidth: StyleSheet.hairlineWidth,
+    paddingHorizontal: 12,
+    paddingTop: 8,
+    paddingBottom: 8,
+    gap: 6,
+  },
+  drawer: {
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    paddingBottom: 10,
+    gap: 8,
+  },
+  chips: { flexDirection: "row", flexWrap: "wrap", gap: 6 },
+  chip: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 4,
+    maxWidth: 180,
+    borderRadius: 999,
+    borderWidth: StyleSheet.hairlineWidth,
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+  },
+  chipText: { fontSize: 12, fontWeight: "500", flexShrink: 1 },
+  input: { minHeight: 40, maxHeight: 132, paddingHorizontal: 4, paddingVertical: 6, fontSize: 16 },
+  toolbar: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    gap: 8,
+  },
+  controls: {
+    flex: 1,
+    flexDirection: "row",
+    flexWrap: "wrap",
+    alignItems: "center",
+    gap: 6,
+  },
+  iconButton: {
+    minWidth: 44,
+    minHeight: 44,
+    borderRadius: 999,
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    paddingHorizontal: 8,
+    gap: 2,
+  },
+  count: { fontSize: 12, fontWeight: "700" },
+  pill: {
+    minHeight: 44,
+    maxWidth: 168,
+    borderRadius: 999,
+    borderWidth: StyleSheet.hairlineWidth,
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 5,
+    paddingHorizontal: 12,
+  },
+  pillText: { fontSize: 13, fontWeight: "600", flexShrink: 1 },
+  sendButton: {
+    width: 44,
+    height: 44,
+    borderRadius: 22,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  outbox: {
+    alignSelf: "flex-end",
+    maxWidth: "88%",
+    borderRadius: 16,
+    borderBottomRightRadius: 4,
+    borderWidth: StyleSheet.hairlineWidth,
+    paddingHorizontal: 12,
+    paddingVertical: 9,
+    gap: 5,
+  },
+  outboxActions: { flexDirection: "row", flexWrap: "wrap", justifyContent: "flex-end", gap: 8 },
 });

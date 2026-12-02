@@ -1,18 +1,38 @@
 import { useLocale } from "@kipivo/i18n";
 import * as m from "@kipivo/i18n/messages";
+import MaterialIcons from "@expo/vector-icons/MaterialIcons";
 import { useQuery } from "@tanstack/react-query";
 import { useRouter } from "expo-router";
 import { useState } from "react";
+import { Pressable, StyleSheet, TextInput, View } from "react-native";
+import { RunStatus } from "../run-status";
 import { useSession } from "../session";
-import { Action, Body, LoadError, Pending, Row, Screen, Section } from "../ui";
+import { useTheme } from "../theme";
+import {
+  Action,
+  Badge,
+  EmptyState,
+  GroupedCard,
+  GroupedRow,
+  LoadError,
+  Pending,
+  Screen,
+} from "../ui";
 import { CreateBot } from "./create";
+import { groupMobileBots, type MobileBot } from "./messages";
 
 export function BotsScreen() {
   const { client, workspaceId } = useSession();
   const bots = useQuery(client.queries.bots(workspaceId));
+  const projects = useQuery(client.queries.projects(workspaceId));
+  const activity = useQuery(client.queries.botActivity(workspaceId));
   const router = useRouter();
   const { t } = useLocale();
+  const theme = useTheme();
   const [creating, setCreating] = useState(false);
+  const [search, setSearch] = useState("");
+  const [now] = useState(Date.now);
+
   if (creating) {
     const close = () => setCreating(false);
     return (
@@ -21,28 +41,131 @@ export function BotsScreen() {
       </Screen>
     );
   }
+
+  const projectNames = new Map(projects.data?.map(({ id, name }) => [id, name]));
+  const activeRunByBot = new Map(activity.data?.runs.map((run) => [run.botId, run]));
+  const { groups, pending } = groupMobileBots(
+    bots.data ?? [],
+    projectNames,
+    activity.data,
+    search,
+    now,
+  );
+  const sections: { key: string; title: string; items: MobileBot[] }[] = [
+    {
+      key: "working",
+      title: `${t(m.botWorking)} (${groups.working.length})`,
+      items: groups.working,
+    },
+    {
+      key: "settled",
+      title: `${t(m.botSettled)} (${groups.settled.length})`,
+      items: groups.settled,
+    },
+    {
+      key: "snoozed",
+      title: `${t(m.botSnoozed)} (${groups.snoozed.length})`,
+      items: groups.snoozed,
+    },
+  ];
+  const hasAny = sections.some(({ items }) => items.length > 0);
+
   return (
     <Screen>
-      <Action label={t(m.botNew)} onPress={() => setCreating(true)} />
-      <Section>
-        {bots.isPending ? (
-          <Pending />
-        ) : bots.isError ? (
-          <LoadError retry={bots.refetch} />
-        ) : bots.data.length ? (
-          bots.data.map((bot) => (
-            <Row
-              key={bot.id}
-              title={bot.name}
-              onPress={() =>
-                router.push({ pathname: "/bots/[botId]", params: { botId: bot.id, workspaceId } })
-              }
-            />
-          ))
-        ) : (
-          <Body tone="muted">{t(m.botCreateHint)}</Body>
-        )}
-      </Section>
+      <View style={styles.toolbar}>
+        <View style={[styles.searchBox, { backgroundColor: theme.panel, borderColor: theme.line }]}>
+          <MaterialIcons name="search" size={18} color={theme.muted} accessible={false} />
+          <TextInput
+            accessibilityLabel={t(m.botSearch)}
+            placeholder={t(m.botSearch)}
+            placeholderTextColor={theme.muted}
+            value={search}
+            onChangeText={setSearch}
+            returnKeyType="search"
+            style={[styles.searchInput, { color: theme.ink }]}
+          />
+          {search.length > 0 && (
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel={t(m.mobileClose)}
+              onPress={() => setSearch("")}
+              style={styles.clearButton}
+            >
+              <MaterialIcons name="close" size={16} color={theme.muted} accessible={false} />
+            </Pressable>
+          )}
+        </View>
+        <Action label={t(m.botNew)} onPress={() => setCreating(true)} />
+      </View>
+
+      {bots.isPending ? (
+        <Pending />
+      ) : bots.isError ? (
+        <LoadError retry={bots.refetch} />
+      ) : !hasAny ? (
+        <EmptyState
+          title={t(search.trim() ? m.botNoMatches : m.botTitle)}
+          detail={search.trim() ? undefined : t(m.botCreateHint)}
+        />
+      ) : (
+        sections.map(
+          ({ key, title, items }) =>
+            items.length > 0 && (
+              <GroupedCard key={key} title={title}>
+                {items.map((bot) => {
+                  const project = projectNames.get(bot.defaultProjectId ?? "");
+                  const runtime = [bot.defaultExecutor, bot.defaultModel]
+                    .filter(Boolean)
+                    .join(" · ");
+                  const detail = [project, runtime].filter(Boolean).join(" · ");
+                  const run = activeRunByBot.get(bot.id);
+                  const hasPending = pending.has(bot.id);
+                  return (
+                    <GroupedRow
+                      key={bot.id}
+                      icon={bot.pinnedAt ? "push-pin" : "smart-toy"}
+                      title={bot.name}
+                      detail={detail || undefined}
+                      accessory={
+                        hasPending ? (
+                          <Badge label={t(m.approvalStatusPending)} tone="warning" />
+                        ) : run ? (
+                          <RunStatus status={run.status} />
+                        ) : undefined
+                      }
+                      onPress={() =>
+                        router.push({
+                          pathname: "/bots/[botId]",
+                          params: { botId: bot.id, workspaceId },
+                        })
+                      }
+                    />
+                  );
+                })}
+              </GroupedCard>
+            ),
+        )
+      )}
     </Screen>
   );
 }
+
+const styles = StyleSheet.create({
+  toolbar: { gap: 10 },
+  searchBox: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 8,
+    minHeight: 44,
+    borderRadius: 12,
+    borderWidth: StyleSheet.hairlineWidth,
+    paddingHorizontal: 12,
+  },
+  searchInput: { flex: 1, fontSize: 15, paddingVertical: 8 },
+  clearButton: {
+    minWidth: 32,
+    minHeight: 32,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+});

@@ -2,6 +2,7 @@ import * as m from "@kipivo/i18n/messages";
 import { useCachedEvidence, useConnectionAvailable } from "../../offline-store";
 import { RunInput } from "../../run-input";
 import { BotApprovalCard } from "../../bots/approval-card";
+import { defaultRunTab } from "../../bots/messages";
 import { FlashList, useRecyclingState, type ListRenderItem } from "@shopify/flash-list";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { useTheme } from "../../theme";
@@ -14,6 +15,7 @@ import { useQuery } from "@tanstack/react-query";
 import { useLocalSearchParams } from "expo-router";
 import { useMemo, useRef, useState } from "react";
 import { StyleSheet, View } from "react-native";
+import { CopyTextAction } from "../../copy-text-action";
 import { Diff } from "../../diff";
 import { AnswerMarkdown } from "../../answer-markdown";
 import { NativeAiReview, NativeVisualPreview } from "../../run-evidence";
@@ -27,7 +29,18 @@ import {
 } from "../../review-comments";
 import { RunStatus } from "../../run-status";
 import { useSession } from "../../session";
-import { Badge, Body, Heading, LoadError, Pending, Row, Screen, Section } from "../../ui";
+import {
+  Badge,
+  Body,
+  GroupedCard,
+  GroupedRow,
+  LoadError,
+  Pending,
+  Row,
+  Screen,
+  Section,
+  SegmentedControl,
+} from "../../ui";
 
 export default function Run() {
   const params = useLocalSearchParams();
@@ -90,6 +103,7 @@ function RunContent({ run, focusDiff }: { run: RpcOutput["runs"]["get"]; focusDi
     ...client.queries.reviewComments(workspaceId, run.id),
     enabled: run.status === "rejected",
   });
+  const [tab, setTab] = useState<"review" | "timeline">(() => defaultRunTab(run.status, focusDiff));
   const [drafts, setDrafts] = useState<CommentDraft[]>([]);
   const [editing, setEditing] = useState<CommentSelection>();
   const nextKey = useRef(0);
@@ -111,6 +125,11 @@ function RunContent({ run, focusDiff }: { run: RpcOutput["runs"]["get"]; focusDi
     ({ kind, truncated }) => kind === "ai_review" && !truncated,
   );
   const theme = useTheme();
+  const showTimeline = tab === "timeline";
+  const hasDiffContent = !!diff?.content.trim();
+  const commit = run.mergedSha ?? run.headSha;
+  const runtimeDetail = [run.subagentLabel, run.model].filter(Boolean).join(" · ");
+
   return (
     <SafeAreaView
       edges={["bottom", "left", "right"]}
@@ -122,30 +141,28 @@ function RunContent({ run, focusDiff }: { run: RpcOutput["runs"]["get"]; focusDi
         contentInsetAdjustmentBehavior="automatic"
         automaticallyAdjustKeyboardInsets
         keyboardShouldPersistTaps="handled"
-        data={focusDiff ? [] : entries}
+        data={showTimeline ? entries : []}
         keyExtractor={eventKey}
         renderItem={renderEvent}
         ItemSeparatorComponent={TimelineGap}
         ListHeaderComponent={
           <View style={styles.header}>
-            <Section title={t(m.mobileSummary)}>
-              <AttachmentList ids={run.fileIds} />
-              <Row
+            <GroupedCard>
+              <GroupedRow
+                icon="terminal"
                 title={run.executor}
-                detail={run.model ?? undefined}
-                badge={<RunStatus status={run.status} deliveryMode={run.deliveryMode} />}
+                detail={runtimeDetail || undefined}
+                accessory={<RunStatus status={run.status} deliveryMode={run.deliveryMode} />}
               />
-              {run.subagentLabel && <Body tone="muted">{run.subagentLabel}</Body>}
-              {!!run.summary &&
-                (run.status === "completed" ? (
-                  <Section title={t(m.reviewAnswer)}>
-                    <AnswerMarkdown content={run.summary} />
-                  </Section>
-                ) : (
-                  <Body>{run.summary}</Body>
-                ))}
-              {!!run.errorCode && <Body tone="danger">{errorMessage(run.errorCode, locale)}</Body>}
-            </Section>
+              {run.branch && (
+                <GroupedRow icon="account-tree" title={t(m.botBranch)} value={run.branch} />
+              )}
+              {commit && (
+                <GroupedRow icon="commit" title={t(m.botCommit)} value={commit.slice(0, 8)} />
+              )}
+            </GroupedCard>
+            <AttachmentList ids={run.fileIds} />
+            {!!run.errorCode && <Body tone="danger">{errorMessage(run.errorCode, locale)}</Body>}
             {approvals.data
               ?.filter(
                 (approval) => approval.kind !== "merge_diff" && approval.status === "pending",
@@ -155,12 +172,16 @@ function RunContent({ run, focusDiff }: { run: RpcOutput["runs"]["get"]; focusDi
               ))}
             {!online && <Body tone="muted">{t(m.offlineCachedEvidence)}</Body>}
             {online && run.status === "running" && <RunInput run={run} />}
-            <RunDelivery run={run} />
-            {!focusDiff && <Heading>{t(m.timelineTitle)}</Heading>}
+            <SegmentedControl
+              label={t(m.reviewTitle)}
+              values={[t(m.reviewTitle), `${t(m.timelineTitle)} (${entries.length})`]}
+              selectedIndex={showTimeline ? 1 : 0}
+              onSelect={(index) => setTab(index === 1 ? "timeline" : "review")}
+            />
           </View>
         }
         ListEmptyComponent={
-          focusDiff ? null : events.isPending ? (
+          !showTimeline ? null : events.isPending ? (
             <Pending />
           ) : events.isError ? (
             <LoadError retry={events.refetch} />
@@ -169,113 +190,134 @@ function RunContent({ run, focusDiff }: { run: RpcOutput["runs"]["get"]; focusDi
           )
         }
         ListFooterComponent={
-          <View style={styles.footer}>
-            {events.isError && entries.length > 0 && <LoadError retry={events.refetch} />}
-            {artifacts.isPending && !diff && online ? (
-              <Pending />
-            ) : artifacts.isError && !diff ? (
-              <LoadError retry={artifacts.refetch} />
-            ) : (
-              <>
-                <NativeAiReview content={preReview?.content} />
-                {preview && <NativeVisualPreview content={preview.content} />}
-                <Checks content={checks?.content} />
-                <AttachmentList
-                  ids={(artifacts.data ?? []).flatMap((artifact) =>
-                    artifact.fileId ? [artifact.fileId] : [],
-                  )}
-                />
-                {diff && (
-                  <>
-                    {diff.truncated && <Body>{t(m.reviewTruncatedBody)}</Body>}
-                    <Diff
-                      key={run.headSha ?? run.id}
-                      content={diff.content}
-                      onComment={
-                        canReview && drafts.length < 50
-                          ? (file) => {
-                              const side = file.newPath ? "new" : "old";
-                              const line = file.lines.find((item) =>
-                                side === "new"
-                                  ? item.newLine !== undefined
-                                  : item.oldLine !== undefined,
-                              );
-                              const first = (side === "new" ? line?.newLine : line?.oldLine) ?? 1;
-                              setEditing({
-                                oldPath: file.oldPath ?? undefined,
-                                newPath: file.newPath ?? undefined,
-                                comment: {
-                                  filePath: (file.newPath || file.oldPath)!,
-                                  side,
-                                  lineStart: first,
-                                  lineEnd: first,
-                                  body: "",
-                                },
-                              });
-                            }
-                          : undefined
-                      }
-                    />
-                  </>
-                )}
-                {canReview && editing && (
-                  <NativeCommentEditor
-                    key={`${editing.key ?? "new"}:${editing.comment.filePath}`}
-                    selection={editing}
-                    onSave={(comment) => {
-                      const key = editing.key ?? ++nextKey.current;
-                      setDrafts((items) =>
-                        editing.key === undefined
-                          ? [...items, { ...comment, key }]
-                          : items.map((item) => (item.key === key ? { ...comment, key } : item)),
-                      );
-                      setEditing(undefined);
-                    }}
-                    onCancel={() => setEditing(undefined)}
+          showTimeline ? (
+            events.isError && entries.length > 0 ? (
+              <View style={styles.footer}>
+                <LoadError retry={events.refetch} />
+              </View>
+            ) : null
+          ) : (
+            <View style={styles.footer}>
+              <RunDelivery run={run} />
+              {!!run.summary &&
+                (run.status === "completed" ? (
+                  <Section title={t(m.reviewAnswer)}>
+                    <AnswerMarkdown content={run.summary} />
+                    <CopyTextAction label={t(m.copyMessage)} text={run.summary} />
+                  </Section>
+                ) : (
+                  <Section title={t(m.mobileSummary)}>
+                    <Body>{run.summary}</Body>
+                  </Section>
+                ))}
+              {artifacts.isPending && !diff && online ? (
+                <Pending />
+              ) : artifacts.isError && !diff ? (
+                <LoadError retry={artifacts.refetch} />
+              ) : (
+                <>
+                  <NativeAiReview content={preReview?.content} />
+                  {preview && <NativeVisualPreview content={preview.content} />}
+                  <Checks content={checks?.content} />
+                  <AttachmentList
+                    ids={(artifacts.data ?? []).flatMap((artifact) =>
+                      artifact.fileId ? [artifact.fileId] : [],
+                    )}
                   />
-                )}
-                {history.isError && <LoadError retry={history.refetch} />}
-                <NativeCommentList
-                  drafts={canReview ? drafts : []}
-                  history={history.data}
-                  onEdit={({ key, ...comment }) =>
-                    setEditing({
-                      key,
-                      comment,
-                      ...(comment.side === "new"
-                        ? { newPath: comment.filePath }
-                        : { oldPath: comment.filePath }),
-                    })
-                  }
-                  onDelete={(key) => {
-                    setDrafts((items) => items.filter((item) => item.key !== key));
-                    if (editing?.key === key) setEditing(undefined);
-                  }}
-                />
-                {canReview && run.errorCode === "merge_conflict" && (
-                  <ResolveConflict runId={run.id} />
-                )}
-                {canReview &&
-                  diff &&
-                  run.headSha &&
-                  (run.botId ? (
-                    <BotRunReview
-                      botId={run.botId}
-                      runId={run.id}
-                      headSha={run.headSha}
-                      comments={drafts}
+                  {hasDiffContent && diff ? (
+                    <>
+                      {diff.truncated && <Body>{t(m.reviewTruncatedBody)}</Body>}
+                      <Diff
+                        key={run.headSha ?? run.id}
+                        content={diff.content}
+                        onComment={
+                          canReview && drafts.length < 50
+                            ? (file) => {
+                                const side = file.newPath ? "new" : "old";
+                                const line = file.lines.find((item) =>
+                                  side === "new"
+                                    ? item.newLine !== undefined
+                                    : item.oldLine !== undefined,
+                                );
+                                const first = (side === "new" ? line?.newLine : line?.oldLine) ?? 1;
+                                setEditing({
+                                  oldPath: file.oldPath ?? undefined,
+                                  newPath: file.newPath ?? undefined,
+                                  comment: {
+                                    filePath: (file.newPath || file.oldPath)!,
+                                    side,
+                                    lineStart: first,
+                                    lineEnd: first,
+                                    body: "",
+                                  },
+                                });
+                              }
+                            : undefined
+                        }
+                      />
+                    </>
+                  ) : run.status === "completed" && run.summary ? null : (
+                    <Body tone="muted">{t(m.reviewEmpty)}</Body>
+                  )}
+                  {canReview && editing && (
+                    <NativeCommentEditor
+                      key={`${editing.key ?? "new"}:${editing.comment.filePath}`}
+                      selection={editing}
+                      onSave={(comment) => {
+                        const key = editing.key ?? ++nextKey.current;
+                        setDrafts((items) =>
+                          editing.key === undefined
+                            ? [...items, { ...comment, key }]
+                            : items.map((item) => (item.key === key ? { ...comment, key } : item)),
+                        );
+                        setEditing(undefined);
+                      }}
+                      onCancel={() => setEditing(undefined)}
                     />
-                  ) : (
-                    <RunReview
-                      run={run}
-                      headSha={run.headSha}
-                      truncated={diff.truncated}
-                      comments={drafts}
-                    />
-                  ))}
-              </>
-            )}
-          </View>
+                  )}
+                  {history.isError && <LoadError retry={history.refetch} />}
+                  <NativeCommentList
+                    drafts={canReview ? drafts : []}
+                    history={history.data}
+                    onEdit={({ key, ...comment }) =>
+                      setEditing({
+                        key,
+                        comment,
+                        ...(comment.side === "new"
+                          ? { newPath: comment.filePath }
+                          : { oldPath: comment.filePath }),
+                      })
+                    }
+                    onDelete={(key) => {
+                      setDrafts((items) => items.filter((item) => item.key !== key));
+                      if (editing?.key === key) setEditing(undefined);
+                    }}
+                  />
+                  {canReview && run.errorCode === "merge_conflict" && (
+                    <ResolveConflict runId={run.id} />
+                  )}
+                  {canReview &&
+                    diff &&
+                    run.headSha &&
+                    (run.botId ? (
+                      <BotRunReview
+                        botId={run.botId}
+                        runId={run.id}
+                        headSha={run.headSha}
+                        comments={drafts}
+                      />
+                    ) : (
+                      <RunReview
+                        run={run}
+                        headSha={run.headSha}
+                        truncated={diff.truncated}
+                        comments={drafts}
+                      />
+                    ))}
+                </>
+              )}
+            </View>
+          )
         }
       />
     </SafeAreaView>
@@ -369,8 +411,8 @@ function Checks({ content }: { content?: string }) {
 const styles = StyleSheet.create({
   screen: { flex: 1 },
   list: { flex: 1, width: "100%", maxWidth: 720, alignSelf: "center" },
-  content: { padding: 16, paddingBottom: 28 },
-  header: { gap: 22, paddingBottom: 9 },
-  footer: { gap: 22, paddingTop: 22 },
+  content: { padding: 16, paddingBottom: 32 },
+  header: { gap: 14, paddingBottom: 14 },
+  footer: { gap: 18 },
   gap: { height: 9 },
 });
