@@ -2,6 +2,7 @@ import type { RunTimelineEntry } from "@kipivo/i18n";
 import { Badge } from "@kipivo/ui";
 import { ToolCallCard, type ToolCallStatus } from "@kipivo/ui/components/agent";
 import { File01Icon, Icon } from "@kipivo/ui/icons";
+import { useState, type ComponentPropsWithRef } from "react";
 import { BotMarkdown } from "../bots/markdown";
 import { useMessages } from "../shared";
 
@@ -13,6 +14,14 @@ const marker = {
   check: "bg-warning",
   system: "bg-muted-foreground",
 };
+
+export type TimelineRowProps = Pick<
+  ComponentPropsWithRef<"li">,
+  "ref" | "aria-posinset" | "aria-setsize"
+> & { "data-index"?: number };
+
+export const timelineRowClass =
+  "relative min-w-0 border-l border-border py-1.5 pl-4 first:pt-0 last:pb-0";
 
 function resolveToolStatus(event: RunTimelineEntry): ToolCallStatus {
   if (
@@ -37,10 +46,14 @@ export function TimelineEvent({
   event,
   hideOutput,
   headSha,
+  row,
+  expansion,
 }: {
   event: RunTimelineEntry;
   hideOutput?: boolean;
   headSha?: string | null;
+  row?: TimelineRowProps;
+  expansion?: Map<number, boolean>;
 }) {
   const { t } = useMessages();
   const { label, detail, output, category, status, check } = event;
@@ -61,7 +74,7 @@ export function TimelineEvent({
     ) : undefined;
 
     return (
-      <li className="relative min-w-0 border-l border-border py-1.5 pl-4 first:pt-0 last:pb-0">
+      <li className={timelineRowClass} {...row}>
         <span
           aria-hidden="true"
           className={`absolute top-4 -left-[5px] size-2.5 rounded-full border-2 border-card ${marker[category]}`}
@@ -74,6 +87,8 @@ export function TimelineEvent({
           summary={detail}
           badge={statusBadge}
           defaultOpen={shortSingleLine}
+          initialOpen={expansion?.get(event.seq)}
+          onOpenChange={(open) => expansion?.set(event.seq, open)}
           openOnError
         >
           {visibleOutput && (
@@ -88,7 +103,7 @@ export function TimelineEvent({
 
   if (category === "file") {
     return (
-      <li className="relative min-w-0 border-l border-border py-1.5 pl-4 first:pt-0 last:pb-0">
+      <li className={timelineRowClass} {...row}>
         <span
           aria-hidden="true"
           className={`absolute top-4 -left-[5px] size-2.5 rounded-full border-2 border-card ${marker.file}`}
@@ -110,7 +125,7 @@ export function TimelineEvent({
 
   const markdown = event.kind === "agent.message" || event.kind === "executor.completed";
   return (
-    <li className="relative min-w-0 border-l border-border py-1.5 pl-4 first:pt-0 last:pb-0">
+    <li className={timelineRowClass} {...row}>
       <span
         aria-hidden="true"
         className={`absolute top-5 -left-[5px] size-2.5 rounded-full border-2 border-card ${marker[category]}`}
@@ -139,21 +154,36 @@ export function TimelineEvent({
               <BotMarkdown content={visibleOutput} />
             </div>
           ) : (
-            <EventOutput value={visibleOutput} />
+            <EventOutput value={visibleOutput} seq={event.seq} expansion={expansion} />
           ))}
       </div>
     </li>
   );
 }
 
-function EventOutput({ value }: { value: string }) {
+function EventOutput({
+  value,
+  seq,
+  expansion,
+}: {
+  value: string;
+  seq: number;
+  expansion?: Map<number, boolean>;
+}) {
   const { t } = useMessages();
+  const [initialOpen] = useState(() => expansion?.get(seq));
   const className = "mt-1 text-sm wrap-anywhere whitespace-pre-wrap text-muted-foreground";
   const lines = value.split("\n", 7);
   if (value.length <= 420 && lines.length <= 6) return <p className={className}>{value}</p>;
   const excerpt = Array.from(lines.slice(0, 3).join("\n")).slice(0, 180).join("").trimEnd();
   return (
-    <details className="group mt-1">
+    <details
+      className="group mt-1"
+      open={initialOpen}
+      onToggle={({ currentTarget, target }) => {
+        if (currentTarget === target) expansion?.set(seq, currentTarget.open);
+      }}
+    >
       <summary className="cursor-pointer rounded-control py-1 text-xs font-semibold text-accent-foreground focus-visible:outline focus-visible:outline-primary">
         <span className="group-open:hidden">{t("timeline.showOutput")}</span>
         <span className="hidden group-open:inline">{t("timeline.hideOutput")}</span>

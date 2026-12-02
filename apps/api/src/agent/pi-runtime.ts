@@ -71,6 +71,7 @@ type ProviderConfiguration = {
   rates?: ModelRates;
   thinking?: "off" | "low" | "medium" | "high" | null;
   pinned?: boolean;
+  fetch?: (...args: Parameters<typeof fetch>) => Promise<Response>;
 };
 
 export function providerRuntime(config: ProviderConfiguration): BotRuntime {
@@ -131,7 +132,7 @@ function createTransport(
     }
     const response = config.pinned
       ? await integrationFetch(endpoint, signal)(url, { ...init, headers, redirect: "error" })
-      : await fetch(request, { ...init, headers, redirect: "error" });
+      : await (config.fetch ?? fetch)(request, { ...init, headers, redirect: "error" });
     if (!response.ok) await response.body?.cancel();
     // The SDK can log error bodies and arbitrary headers when HTTP debug logging is enabled.
     return new Response(response.ok ? response.body : null, {

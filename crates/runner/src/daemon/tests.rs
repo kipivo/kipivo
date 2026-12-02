@@ -10,6 +10,8 @@ use tokio::net::TcpListener;
 use tokio::net::TcpStream;
 use tokio_tungstenite::{WebSocketStream, tungstenite::Message};
 
+mod reconnect;
+
 const PROJECT: &str = "018f47ca-d1b0-7ec0-81a2-222222222222";
 const REVIEWED: &str = "018f47ca-d1b0-7ec0-81a2-111111111111";
 const OFFLINE: &str = "018f47ca-d1b0-7ec0-81a2-333333333333";

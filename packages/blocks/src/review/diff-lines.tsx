@@ -2,6 +2,7 @@ import type { UnifiedDiffLine } from "@kipivo/protocol";
 import type { createDiffHighlighter } from "./diff-highlight";
 import { splitDiffLines } from "./split-diff";
 import { useMessages } from "../shared";
+import type { VirtualRowWindow } from "../virtual-rows";
 
 type Highlight = ReturnType<typeof createDiffHighlighter>;
 export type LineSelection = { side: "old" | "new"; line: number; filePath: string };
@@ -88,12 +89,32 @@ function LineNumber({
   );
 }
 
-export function UnifiedLines({ lines, highlight, oldPath, newPath, onSelectLine }: LinesProps) {
+export function UnifiedLines({
+  lines,
+  highlight,
+  oldPath,
+  newPath,
+  onSelectLine,
+  window,
+  contentWidth,
+}: LinesProps & { window?: VirtualRowWindow; contentWidth?: number }) {
+  const visible = window ? lines.slice(window.start, window.end) : lines;
   return (
-    <pre className="w-max min-w-full py-2 font-mono text-xs leading-6">
+    <pre
+      className="w-max min-w-full py-2 font-mono text-xs leading-6"
+      style={contentWidth ? { minWidth: `max(100%, calc(${contentWidth}ch + 6rem))` } : undefined}
+    >
       <code>
-        {lines.map((line, index) => (
-          <span key={index} className={`flex min-w-full ${rowTone[line.kind]}`}>
+        {!!window?.before && (
+          <span aria-hidden="true" className="block" style={{ height: window.before }} />
+        )}
+        {visible.map((line, index) => (
+          <span
+            key={(window?.start ?? 0) + index}
+            data-index={window?.measureRow ? window.start + index : undefined}
+            ref={window?.measureRow}
+            className={`flex min-w-full ${rowTone[line.kind]}`}
+          >
             <LineNumber
               value={line.oldLine}
               path={oldPath}
@@ -112,13 +133,31 @@ export function UnifiedLines({ lines, highlight, oldPath, newPath, onSelectLine 
             </span>
           </span>
         ))}
+        {!!window?.after && (
+          <span aria-hidden="true" className="block" style={{ height: window.after }} />
+        )}
       </code>
     </pre>
   );
 }
 
-export function SplitLines({ lines, highlight, oldPath, newPath, onSelectLine }: LinesProps) {
+export function SplitLines({ lines, ...props }: LinesProps) {
+  return <SplitRows rows={splitDiffLines(lines)} {...props} />;
+}
+
+export function SplitRows({
+  rows,
+  highlight,
+  oldPath,
+  newPath,
+  onSelectLine,
+  window,
+}: Omit<LinesProps, "lines"> & {
+  rows: ReturnType<typeof splitDiffLines>;
+  window?: VirtualRowWindow;
+}) {
   const { t } = useMessages();
+  const visible = window ? rows.slice(window.start, window.end) : rows;
   return (
     <table className="w-full table-fixed border-collapse text-left font-mono text-xs leading-6">
       <thead className="sticky top-0 z-10 bg-card">
@@ -132,8 +171,13 @@ export function SplitLines({ lines, highlight, oldPath, newPath, onSelectLine }:
         </tr>
       </thead>
       <tbody>
-        {splitDiffLines(lines).map((row, index) => (
-          <tr key={index}>
+        {!!window?.before && <SplitSpacer height={window.before} />}
+        {visible.map((row, index) => (
+          <tr
+            key={(window?.start ?? 0) + index}
+            data-index={window?.measureRow ? window.start + index : undefined}
+            ref={window?.measureRow}
+          >
             {"header" in row ? (
               <td
                 colSpan={2}
@@ -160,8 +204,17 @@ export function SplitLines({ lines, highlight, oldPath, newPath, onSelectLine }:
             )}
           </tr>
         ))}
+        {!!window?.after && <SplitSpacer height={window.after} />}
       </tbody>
     </table>
+  );
+}
+
+function SplitSpacer({ height }: { height: number }) {
+  return (
+    <tr aria-hidden="true">
+      <td colSpan={2} style={{ height }} className="p-0" />
+    </tr>
   );
 }
 

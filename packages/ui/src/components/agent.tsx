@@ -7,7 +7,7 @@ import {
   Wrench01Icon,
 } from "@hugeicons/core-free-icons";
 import { HugeiconsIcon } from "@hugeicons/react";
-import { useEffect, useId, useState, type ReactNode } from "react";
+import { useEffect, useId, useState, type ReactNode, type ToggleEventHandler } from "react";
 import { cn } from "../lib/utils";
 import { AnimatePresence, easeOut, m, useReducedMotion } from "../motion";
 import { Badge } from "./badge";
@@ -199,6 +199,8 @@ export function ToolCallCard({
   prefix,
   badge,
   defaultOpen = false,
+  initialOpen,
+  onOpenChange,
   openOnError = true,
   staticMotion = false,
   className,
@@ -210,12 +212,16 @@ export function ToolCallCard({
   prefix?: ReactNode;
   badge?: ReactNode;
   defaultOpen?: boolean;
+  initialOpen?: boolean;
+  onOpenChange?: (open: boolean) => void;
   openOnError?: boolean;
   staticMotion?: boolean;
   className?: string;
   children?: ReactNode;
 }) {
-  const [open, setOpen] = useState(defaultOpen || (openOnError && status === "error"));
+  const [open, setOpen] = useState(
+    initialOpen ?? (defaultOpen || (openOnError && status === "error")),
+  );
   const [prevStatus, setPrevStatus] = useState(status);
   if (status !== prevStatus) {
     setPrevStatus(status);
@@ -263,7 +269,10 @@ export function ToolCallCard({
           type="button"
           aria-expanded={open}
           aria-controls={open ? panelId : undefined}
-          onClick={() => setOpen((value) => !value)}
+          onClick={() => {
+            setOpen(!open);
+            onOpenChange?.(!open);
+          }}
           className={cn(
             "flex min-h-9 w-full items-center gap-2 px-3 py-1.5 text-left hover:bg-muted",
             focus,
@@ -304,15 +313,18 @@ export function ToolCallCard({
 export function ToolCallGroup({
   label,
   defaultOpen = false,
+  onToggle,
   children,
 }: {
   label: ReactNode;
   defaultOpen?: boolean;
+  onToggle?: ToggleEventHandler<HTMLDetailsElement>;
   children: ReactNode;
 }) {
   return (
     <details
       open={defaultOpen}
+      onToggle={onToggle}
       className="group min-w-0 overflow-hidden rounded-control border border-border bg-muted/35"
     >
       <summary

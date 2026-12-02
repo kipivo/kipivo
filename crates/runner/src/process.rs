@@ -276,6 +276,8 @@ pub(crate) fn complete<T>(
 mod tests {
     use super::*;
 
+    mod noisy;
+
     #[tokio::test]
     async fn timeout_kills_the_child_and_its_process_group() -> Result<()> {
         let dir = tempfile::tempdir()?;

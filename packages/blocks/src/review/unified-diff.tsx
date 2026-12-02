@@ -1,12 +1,12 @@
 import { parseUnifiedDiff, type UnifiedDiffFile } from "@kipivo/protocol";
-import { Button, ScrollArea } from "@kipivo/ui";
+import { Button } from "@kipivo/ui";
 import { useEffect, useId, useMemo, useState, useSyncExternalStore } from "react";
 import { CopyTextButton } from "../copy-text-button";
 import { useMessages } from "../shared";
 import { DiffFileTree } from "./diff-file-tree";
-import { SplitLines, UnifiedLines, type LineSelection } from "./diff-lines";
+import type { LineSelection } from "./diff-lines";
+import { DiffViewport } from "./diff-viewport";
 
-const pageSize = 500;
 const wideScreenQuery = "(min-width: 64rem)";
 const isWideScreen = () => window.matchMedia(wideScreenQuery).matches;
 const serverIsWide = () => false;
@@ -105,13 +105,8 @@ function DiffFile({
 }) {
   const { t } = useMessages();
   const contentId = useId();
-  const [page, setPage] = useState(0);
   const path = file.newPath ?? file.oldPath;
   const fileName = path ?? t("review.diff");
-  const maxPage = Math.max(0, Math.ceil(file.lines.length / pageSize) - 1);
-  const current = Math.min(page, maxPage);
-  const offset = current * pageSize;
-  const visible = useMemo(() => file.lines.slice(offset, offset + pageSize), [file, offset]);
   const [highlightModule, setHighlightModule] = useState<typeof import("./diff-highlight")>();
   useEffect(() => {
     let active = true;
@@ -129,7 +124,6 @@ function DiffFile({
     () => highlightModule?.createDiffHighlighter(fileName),
     [highlightModule, fileName],
   );
-  const Lines = split ? SplitLines : UnifiedLines;
   return (
     <section aria-label={fileName} className="min-w-0">
       <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border bg-muted/40 px-3 py-2">
@@ -153,37 +147,13 @@ function DiffFile({
       </div>
       <div id={contentId} hidden={!expanded}>
         {expanded && (
-          <>
-            <ScrollArea key={current} label={t("review.diff")} className="max-h-[28rem]">
-              <Lines
-                lines={visible}
-                highlight={highlight}
-                oldPath={file.oldPath}
-                newPath={file.newPath}
-                onSelectLine={onSelectLine}
-              />
-            </ScrollArea>
-            {maxPage > 0 && (
-              <nav
-                aria-label={t("review.diff")}
-                className="flex flex-wrap items-center justify-end gap-2 border-t border-border p-2"
-              >
-                <span role="status" className="font-mono text-xs text-muted-foreground">
-                  {offset + 1}–{offset + visible.length} / {file.lines.length}
-                </span>
-                <Button size="sm" disabled={current === 0} onClick={() => setPage(current - 1)}>
-                  {t("review.previousLines")}
-                </Button>
-                <Button
-                  size="sm"
-                  disabled={current >= maxPage}
-                  onClick={() => setPage(current + 1)}
-                >
-                  {t("review.nextLines")}
-                </Button>
-              </nav>
-            )}
-          </>
+          <DiffViewport
+            key={split ? "split" : "unified"}
+            file={file}
+            split={split}
+            highlight={highlight}
+            onSelectLine={onSelectLine}
+          />
         )}
       </div>
     </section>

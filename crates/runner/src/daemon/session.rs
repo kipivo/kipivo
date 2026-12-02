@@ -16,15 +16,14 @@ use std::{
     time::Duration,
 };
 use tokio::{
-    net::TcpStream,
+    io::{AsyncRead, AsyncWrite},
     time::{Instant, MissedTickBehavior},
 };
-use tokio_tungstenite::{MaybeTlsStream, WebSocketStream, tungstenite::Message};
+use tokio_tungstenite::{WebSocketStream, tungstenite::Message};
 use tokio_util::sync::CancellationToken;
 
 const HEARTBEAT: Duration = Duration::from_secs(15);
 const MAX_PROGRESS: usize = 256;
-pub(super) type Socket = WebSocketStream<MaybeTlsStream<TcpStream>>;
 
 #[derive(Default)]
 struct Delivery {
@@ -59,7 +58,7 @@ impl Daemon {
 
     pub(super) async fn session(
         &mut self,
-        socket: &mut Socket,
+        socket: &mut WebSocketStream<impl AsyncRead + AsyncWrite + Unpin>,
         stop: &CancellationToken,
     ) -> Result<()> {
         let features: std::collections::BTreeMap<_, _> = self
@@ -244,7 +243,7 @@ impl Daemon {
 
     async fn accept_input(
         &mut self,
-        socket: &mut Socket,
+        socket: &mut WebSocketStream<impl AsyncRead + AsyncWrite + Unpin>,
         run_id: String,
         input_id: String,
         input: RunInput,
@@ -261,7 +260,11 @@ impl Daemon {
         Ok(())
     }
 
-    async fn flush_approvals(&self, socket: &mut Socket, sent: &mut HashSet<String>) -> Result<()> {
+    async fn flush_approvals(
+        &self,
+        socket: &mut WebSocketStream<impl AsyncRead + AsyncWrite + Unpin>,
+        sent: &mut HashSet<String>,
+    ) -> Result<()> {
         for (id, message) in self.approvals.unsent(sent) {
             send(socket, message).await?;
             sent.insert(id);
@@ -287,7 +290,7 @@ impl Daemon {
 
     async fn receive(
         &mut self,
-        socket: &mut Socket,
+        socket: &mut WebSocketStream<impl AsyncRead + AsyncWrite + Unpin>,
         deliveries: &mut Deliveries,
         message: ServerMessage,
     ) -> Result<()> {
@@ -370,7 +373,11 @@ impl Daemon {
         self.flush(socket, deliveries).await
     }
 
-    async fn flush(&self, socket: &mut Socket, deliveries: &mut Deliveries) -> Result<()> {
+    async fn flush(
+        &self,
+        socket: &mut WebSocketStream<impl AsyncRead + AsyncWrite + Unpin>,
+        deliveries: &mut Deliveries,
+    ) -> Result<()> {
         for (id, delivery) in deliveries {
             let Some(run) = self.runs.get(id) else {
                 continue;
@@ -406,7 +413,7 @@ impl Daemon {
     }
 
     async fn flush_events(
-        socket: &mut Socket,
+        socket: &mut WebSocketStream<impl AsyncRead + AsyncWrite + Unpin>,
         id: &str,
         run: &Run,
         delivery: &mut Delivery,
@@ -439,7 +446,10 @@ impl Daemon {
     }
 }
 
-async fn send(socket: &mut Socket, message: RunnerMessage) -> Result<()> {
+async fn send(
+    socket: &mut WebSocketStream<impl AsyncRead + AsyncWrite + Unpin>,
+    message: RunnerMessage,
+) -> Result<()> {
     let text = serde_json::to_string(&message)?;
     tokio::time::timeout(IO_TIMEOUT, socket.send(Message::Text(text.into()))).await??;
     Ok(())

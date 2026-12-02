@@ -29,6 +29,7 @@
       "@tanstack/react-start": "1.169.7",
       "@tanstack/react-router": "1.170.46",
       "@tanstack/react-query": "5.108.4",
+      "@tanstack/react-virtual": "3.14.31",
       "@vitejs/plugin-react": "6.3.0",
       "vite": "8.4.0",
       "clsx": "2.1.1",
@@ -40,6 +41,7 @@
       "@inlang/plugin-message-format": "4.6.2",
       "zustand": "5.1.0",
       "react-test-renderer": "19.3.0",
+      "happy-dom": "21.0.4",
       "react-markdown": "10.1.0",
       "remark-gfm": "4.0.1"
     }
