@@ -1,0 +1,82 @@
+apps/mobile/test/updates-config.test.ts
+  s_e73e95ebe60579::t_997ba64138d56f 19,21-23,25
+  s_e73e95ebe60579::t_8a7cc58959bbbf 24
+plans/backlog-rfcs.md
+  s_e73e95ebe60579::t_b4c52cdf5316f2 28-29
+.github/workflows/mobile-pr-preview.yml
+  s_e73e95ebe60579::t_b74b7c1075b8cc 1-82
+ARCHITECTURE.md
+  s_e73e95ebe60579::t_997ba64138d56f 40-43
+apps/mobile/eas.json
+  s_e73e95ebe60579::t_997ba64138d56f 16-22
+packages/i18n/messages/zh.json
+  s_e73e95ebe60579::t_d4e5b94e329d26 254-263
+apps/mobile/src/run-activity/activity.ios.tsx
+  s_e73e95ebe60579::t_b4c52cdf5316f2 61-109
+  s_e73e95ebe60579::t_6824a8ae0f7417 1-60,110-116
+apps/mobile/src/app/runs/[runId].tsx
+  s_e73e95ebe60579::t_b4c52cdf5316f2 95
+  s_e73e95ebe60579::t_d4e5b94e329d26 256
+  s_e73e95ebe60579::t_a48136cd1a2470 98-107,179-186
+  s_e73e95ebe60579::t_6e950bbfb5e63c 30
+apps/mobile/src/diff-reader.tsx
+  s_e73e95ebe60579::t_d4e5b94e329d26 1-13,15-23,25-32,34-71,73-74,82-123,125-136,138-145,147-148,151,153-159
+  s_e73e95ebe60579::t_db6825ce9576b9 14,24,33,72,75-81,124,137,146,149-150,152
+apps/mobile/src/diff.tsx
+  s_e73e95ebe60579::t_d4e5b94e329d26 5-7,16,19,26-27,47,104,108,115-117,120-121
+  s_e73e95ebe60579::t_8bd478a8dc6626 4,48,101-103,105-107,109-114,118-119,122-147
+packages/i18n/messages/en.json
+  s_e73e95ebe60579::t_d4e5b94e329d26 254-263
+apps/mobile/scripts/pr-preview.sh
+  s_e73e95ebe60579::t_b74b7c1075b8cc 1-34,37-40,43-50
+  s_e73e95ebe60579::t_951626193f3829 35-36,41-42
+apps/mobile/src/run-activity/types.ts
+  s_e73e95ebe60579::t_a48136cd1a2470 7,10-16
+  s_e73e95ebe60579::t_a62e9b3a4f7db1 1-6,8-9
+apps/mobile/src/diff-position.ts
+  s_e73e95ebe60579::t_d4e5b94e329d26 1-14
+apps/mobile/app.config.js
+  s_e73e95ebe60579::t_997ba64138d56f 3-9
+apps/mobile/README.md
+  s_e73e95ebe60579::t_c4211973bad56d 45-58
+apps/mobile/package.json
+  s_e73e95ebe60579::t_1b5be8380620f6 45
+apps/mobile/src/auth.ts
+  s_e73e95ebe60579::t_e9903a3374abe9 8,86-89,107,111
+apps/mobile/src/run-activity/activity.tsx
+  s_e73e95ebe60579::t_8975ecd8317d0b 1-14
+apps/mobile/src/run-activity/controller.ts
+  s_e73e95ebe60579::t_d7cf95a435fcec 1-90
+apps/mobile/src/run-activity/widget.ios.tsx
+  s_e73e95ebe60579::t_b66438bb08cc91 1-27
+apps/mobile/src/run-status.tsx
+  s_e73e95ebe60579::t_f0a4f0d666105b 6
+apps/mobile/src/session.tsx
+  s_e73e95ebe60579::t_e5daaf458d442d 33,70-96,159-189
+apps/mobile/test/diff-position.test.ts
+  s_e73e95ebe60579::t_4fe1e2d851e66b 1-28
+apps/mobile/test/pr-preview.test.ts
+  s_e73e95ebe60579::t_5417745ab35240 1-74
+apps/mobile/test/run-activity.test.ts
+  s_e73e95ebe60579::t_0cacf3e44752f2 1-77
+bun.lock
+  s_e73e95ebe60579::t_830dc649da4eb6 115,416,825-826,1961-1962,2997-2998
+package.json
+  s_e73e95ebe60579::t_994ea94a0a159c 87
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.6.24",
+  "base_commit_sha": "8834775854faff2efb604979306a5d4a2ad4bf53",
+  "prompts": {},
+  "sessions": {
+    "s_e73e95ebe60579": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a23727-a5be-7391-aa75-a783a6d9eee2",
+        "model": "gpt-6.2-astra"
+      },
+      "human_author": "Zack <heyloyep@gmail.com>"
+    }
+  }
+}
