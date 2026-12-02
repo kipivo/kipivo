@@ -88,10 +88,11 @@ export function RunInspector({
   const titleId = useId();
   useRealtime(client, { workspaceId, runIds: [runId], onForeground });
 
+  const { trigger } = selection;
+
   useEffect(() => {
     const dialog = dialogRef.current;
     if (!dialog) return;
-    const { trigger } = selection;
     const wide = window.matchMedia("(min-width: 80rem)");
     const open = () => {
       if (dialog.open) dialog.close();
@@ -106,7 +107,7 @@ export function RunInspector({
       if (dialog.open) dialog.close();
       if (trigger.isConnected) trigger.focus({ preventScroll: true });
     };
-  }, [selection.trigger]);
+  }, [trigger]);
 
   function dismiss() {
     dialogRef.current?.close();

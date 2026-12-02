@@ -1,5 +1,7 @@
 export { Button } from "./components/button";
 export { ButtonGroup } from "./components/button-group";
+export { Checkbox } from "./components/checkbox";
+export { Disclosure } from "./components/disclosure";
 export { Notice } from "./components/notice";
 export { Input } from "./components/input";
 export { Textarea } from "./components/textarea";

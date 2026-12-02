@@ -5,7 +5,7 @@ import {
   usePasskeyProof,
 } from "./account-factors";
 import type { RpcInput } from "@kipivo/protocol";
-import { AlertDialog, Button, Input, Notice } from "@kipivo/ui";
+import { AlertDialog, Button, Checkbox, Input, Notice } from "@kipivo/ui";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useRef, useState, type FormEvent } from "react";
 import { useHost } from "../host";
@@ -138,8 +138,8 @@ export function AccountSecurity({ workspaceId }: { workspaceId: string }) {
               required
             />
           </label>
-          <label className="flex items-center gap-2 text-sm">
-            <input type="checkbox" name="revoke" />
+          <label className="flex cursor-pointer items-center gap-2 text-sm">
+            <Checkbox name="revoke" />
             {t("account.revokeOthers")}
           </label>
           <Button type="submit" disabled={change.isPending} className="justify-self-start">

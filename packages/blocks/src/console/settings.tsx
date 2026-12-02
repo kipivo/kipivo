@@ -95,13 +95,13 @@ export function AccountSettings({ workspaceId, focus }: { workspaceId: string; f
               <Tabs.Tab
                 key={key}
                 value={key}
-                className="gap-2.5 text-start data-active:bg-sidebar-accent data-active:text-sidebar-primary data-vertical:h-auto data-vertical:min-h-10 data-vertical:w-full data-vertical:wrap-anywhere data-vertical:whitespace-normal"
+                className="gap-2.5 text-start data-active:bg-sidebar-accent data-active:text-sidebar-primary data-vertical:h-auto data-vertical:min-h-10 data-vertical:w-full data-vertical:py-2 data-vertical:wrap-anywhere data-vertical:whitespace-normal"
               >
                 <Icon icon={sectionIcons[key]} size={17} aria-hidden className="shrink-0" />
-                {t(`settings.section.${key}`)}
+                <span>{t(`settings.section.${key}`)}</span>
               </Tabs.Tab>
             ))}
-          <Tabs.Indicator />
+          <Tabs.Indicator className="data-vertical:bg-sidebar-primary" />
         </Tabs.List>
         <Tabs.Panel value="general" className={panel}>
           <Card className="grid gap-4 p-4 shadow-none sm:p-5">
@@ -195,7 +195,7 @@ function SettingsProjectRules({ workspaceId }: { workspaceId: string }) {
       <Card className="grid gap-3 p-4 shadow-none sm:p-5">
         <Link
           href={consolePaths.integrations(workspaceId)}
-          className="w-fit font-semibold text-info underline-offset-4 hover:underline"
+          className="w-fit font-semibold text-accent-foreground underline-offset-4 hover:underline"
         >
           {t("connectors.catalog")}
         </Link>

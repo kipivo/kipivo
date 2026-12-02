@@ -3,7 +3,7 @@ import { ApprovalCard } from "../bots/bot-approval-card";
 import { RunControls } from "./run-controls";
 import { keys, useRealtime } from "@kipivo/client/react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { Breadcrumb, BreadcrumbItem, Select } from "@kipivo/ui";
+import { Breadcrumb, BreadcrumbItem, Disclosure, Select } from "@kipivo/ui";
 import { useMessages } from "../shared";
 import { AgentTimeline } from "../timeline/agent-timeline";
 import { DiffReviewPane } from "../review/diff-review-pane";
@@ -116,14 +116,15 @@ export function Task({
           ) : (
             <Notice>{(selection ? m.runNotFound : m.runNoneForTask)({}, { locale })}</Notice>
           )}
-          <details className="max-w-xl rounded-panel border border-border bg-card">
-            <summary className="cursor-pointer rounded-panel px-4 py-3 text-sm font-semibold">
-              {m.runAnotherTask({}, { locale })}
-            </summary>
+          <Disclosure
+            className="max-w-xl rounded-panel border border-border bg-card"
+            summaryClassName="px-4 py-3 text-sm font-semibold"
+            summary={m.runAnotherTask({}, { locale })}
+          >
             <div className="px-3 pb-3">
               <Dispatch key={taskId} workspaceId={workspaceId} only={projectId} />
             </div>
-          </details>
+          </Disclosure>
         </>
       ) : (
         <Notice>{m.runTaskMissing({}, { locale })}</Notice>
@@ -161,7 +162,7 @@ function RunDetail({
   if (run.isError || events.isError || artifacts.isError || reviewComments.isError)
     return <Notice retry={refresh}>{m.runDetailsFailed({}, { locale })}</Notice>;
   return (
-    <div className="grid items-start gap-5 lg:grid-cols-[minmax(0,0.9fr)_minmax(0,1.2fr)]">
+    <div className="grid grid-cols-1 items-start gap-5 xl:grid-cols-[minmax(0,0.85fr)_minmax(0,1.25fr)]">
       <div className="grid min-w-0 content-start gap-3">
         {approvals.data
           ?.filter((approval) => approval.kind !== "merge_diff" && approval.status === "pending")

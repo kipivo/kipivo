@@ -42,9 +42,15 @@ export function RunTimings({ timings }: { timings: Timings }) {
     });
   const ms = formatDuration("millisecond");
   const seconds = formatDuration("second");
+  const totalFormatted = total < 1000 ? ms.format(total) : seconds.format(total / 1000);
   return (
     <section className="grid gap-3 rounded-panel border border-border bg-card p-3">
-      <h3 className="text-xs font-semibold text-muted-foreground">{t("timeline.timings")}</h3>
+      <div className="flex items-center justify-between gap-2">
+        <h3 className="text-xs font-semibold text-muted-foreground">{t("timeline.timings")}</h3>
+        <span className="font-mono text-xs tabular-nums text-muted-foreground">
+          {t("timeline.totalTime")} · {totalFormatted}
+        </span>
+      </div>
       <dl className="grid gap-2">
         {waterfall.map(({ name, durationMs, ok, offset }, index) => (
           <div

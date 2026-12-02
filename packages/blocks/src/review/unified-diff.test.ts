@@ -1,7 +1,7 @@
-import { expect, test } from "bun:test";
 import { parseUnifiedDiff } from "@kipivo/protocol";
+import { expect, test } from "bun:test";
 
-const patch = (...lines) => `${lines.join("\n")}\n`;
+const patch = (...lines: string[]) => `${lines.join("\n")}\n`;
 
 test("counts change lines that look like file headers and tracks both hunk coordinates", () => {
   const [file] = parseUnifiedDiff(
@@ -26,13 +26,13 @@ test("counts change lines that look like file headers and tracks both hunk coord
     additions: 3,
     deletions: 2,
   });
-  expect(file.hunks).toEqual([
+  expect(file?.hunks).toEqual([
     { oldStart: 5, oldCount: 2, newStart: 7, newCount: 3, start: 3, end: 9 },
     { oldStart: 15, oldCount: 1, newStart: 18, newCount: 1, start: 9, end: 12 },
   ]);
-  expect(file.lines[4]).toEqual({ text: " same", kind: "context", oldLine: 5, newLine: 7 });
-  expect(file.lines[5]).toEqual({ text: "--- a/fake", kind: "deletion", oldLine: 6 });
-  expect(file.lines[6]).toEqual({ text: "+++ b/fake", kind: "addition", newLine: 8 });
+  expect(file?.lines[4]).toEqual({ text: " same", kind: "context", oldLine: 5, newLine: 7 });
+  expect(file?.lines[5]).toEqual({ text: "--- a/fake", kind: "deletion", oldLine: 6 });
+  expect(file?.lines[6]).toEqual({ text: "+++ b/fake", kind: "addition", newLine: 8 });
 });
 
 test("preserves unicode, spaces, extended headers, binary patches and truncated hunks", () => {
@@ -70,8 +70,8 @@ test("preserves unicode, spaces, extended headers, binary patches and truncated 
     },
     { oldPath: "deleted", newPath: null, additions: 0, deletions: 1 },
   ]);
-  expect(files[1].lines.at(-1).text).toBe("J0000000");
-  expect(files[2].lines.at(-1).oldLine).toBe(1);
+  expect(files[1]?.lines.at(-1)?.text).toBe("J0000000");
+  expect(files[2]?.lines.at(-1)?.oldLine).toBe(1);
 });
 
 test("parses standalone unified patches with timestamps, repeated file headers, and empty changes", () => {

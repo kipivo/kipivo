@@ -6,7 +6,7 @@ import {
   webhookSettings,
   type RpcOutput,
 } from "@kipivo/protocol";
-import { Button, Input, Textarea, Select } from "@kipivo/ui";
+import { Button, Checkbox, Input, Textarea, Select } from "@kipivo/ui";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useId, useState, type FormEvent } from "react";
 import { useConsole } from "../../console";
@@ -163,8 +163,8 @@ function WebhookForm({
           defaultValue={trigger?.promptTemplate ?? m.webhookDefaultPrompt({}, message)}
         />
       </label>
-      <label className="flex items-center gap-2 text-sm">
-        <input type="checkbox" name="enabled" defaultChecked={trigger?.enabled ?? true} />
+      <label className="flex cursor-pointer items-center gap-2 text-sm">
+        <Checkbox name="enabled" defaultChecked={trigger?.enabled ?? true} />
         {m.webhookEnable({}, message)}
       </label>
       <Button className="w-fit" size="sm" type="submit" disabled={pending}>
@@ -350,12 +350,8 @@ function IssueSettingsForm({ trigger, workspaceId }: { trigger: Trigger; workspa
         {t(trigger.provider === "jira" ? "issues.jiraCredential" : "issues.credential")}
         <Input type="password" name="apiKey" autoComplete="off" />
       </label>
-      <label className="flex gap-2 text-sm">
-        <input
-          type="checkbox"
-          name="commentEnabled"
-          defaultChecked={trigger.issues?.commentEnabled ?? false}
-        />
+      <label className="flex cursor-pointer items-center gap-2 text-sm">
+        <Checkbox name="commentEnabled" defaultChecked={trigger.issues?.commentEnabled ?? false} />
         {t("issues.comments")}
       </label>
       <label className="grid gap-1 text-sm">

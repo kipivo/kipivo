@@ -1,5 +1,5 @@
 import type { RpcOutput } from "@kipivo/protocol";
-import { Button, Select } from "@kipivo/ui";
+import { Button, Checkbox, Disclosure, Select } from "@kipivo/ui";
 import { useId, useState, type FormEvent } from "react";
 import { selectClass, SettingsError, SettingsField } from "../bots/bot-settings/shared";
 import { useAction, useMessages } from "../shared";
@@ -113,8 +113,11 @@ export function ServerForm({
           />
         )}
       </SettingsField>
-      <details className="rounded-control border border-border px-3 py-2 text-sm">
-        <summary className="cursor-pointer font-medium">{t("mcp.advanced")}</summary>
+      <Disclosure
+        className="rounded-control border border-border px-3 py-2 text-sm"
+        summaryClassName="font-medium"
+        summary={t("mcp.advanced")}
+      >
         <div className="mt-3 grid gap-3">
           <SettingsField label="mcp.transport">
             {(props) => (
@@ -143,12 +146,8 @@ export function ServerForm({
             )}
           </SettingsField>
           {server?.hasHeaders && (
-            <label className="flex items-center gap-2">
-              <input
-                type="checkbox"
-                checked={clearHeaders}
-                onChange={(event) => setClearHeaders(event.target.checked)}
-              />
+            <label className="flex cursor-pointer items-center gap-2">
+              <Checkbox checked={clearHeaders} onCheckedChange={setClearHeaders} />
               {t("mcp.clearCredential")}
             </label>
           )}
@@ -171,13 +170,12 @@ export function ServerForm({
             <fieldset className="grid gap-2">
               <legend>{t("mcp.selectedSpaces")}</legend>
               {workspaces.map((workspace) => (
-                <label key={workspace.id} className="flex items-center gap-2">
-                  <input
-                    type="checkbox"
+                <label key={workspace.id} className="flex cursor-pointer items-center gap-2">
+                  <Checkbox
                     checked={scope.includes(workspace.id)}
-                    onChange={(event) =>
+                    onCheckedChange={(checked) =>
                       setScope(
-                        event.target.checked
+                        checked
                           ? [...scope, workspace.id]
                           : scope.filter((id) => id !== workspace.id),
                       )
@@ -189,7 +187,7 @@ export function ServerForm({
             </fieldset>
           )}
         </div>
-      </details>
+      </Disclosure>
       <SettingsError error={action.error} />
       <div className="flex gap-2">
         <Button

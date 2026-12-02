@@ -48,10 +48,11 @@ export default function SandboxRoom({
   });
   const { frame, canControl, send } = room;
   const leaseId = room.lease?.leaseId;
-
-  useEffect(() => {
+  const [prevLeaseId, setPrevLeaseId] = useState(leaseId);
+  if (leaseId !== prevLeaseId) {
+    setPrevLeaseId(leaseId);
     if (!leaseId) setText("");
-  }, [leaseId]);
+  }
 
   useEffect(() => {
     const element = dialog.current;

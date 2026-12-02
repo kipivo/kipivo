@@ -1,5 +1,5 @@
-import { expect, test } from "bun:test";
 import { botTemplate, exportBotTemplate } from "@kipivo/protocol";
+import { expect, test } from "bun:test";
 
 test("exported Bot templates use a versioned allowlist and redact known credentials", () => {
   const raw = {
@@ -13,8 +13,8 @@ test("exported Bot templates use a versioned allowlist and redact known credenti
     defaultProjectId: "project-private",
     encryptedHeaders: "ciphertext",
     memories: [{ content: "private memory" }],
-  };
-  const exported = exportBotTemplate(raw);
+  } as const;
+  const exported = exportBotTemplate({ ...raw, skills: [...raw.skills] });
   expect(exported).toEqual({
     schemaVersion: 1,
     name: "Reviewer",

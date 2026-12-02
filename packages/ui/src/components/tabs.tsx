@@ -20,7 +20,7 @@ export const Tabs = {
       {...props}
       className={(state) =>
         cn(
-          "relative h-control-md shrink-0 rounded-control px-3 text-sm font-semibold text-muted-foreground data-active:text-foreground",
+          "relative inline-flex h-control-md shrink-0 items-center justify-center rounded-control px-3 text-sm font-semibold text-muted-foreground data-active:text-foreground data-vertical:justify-start",
           focus,
           typeof className === "function" ? className(state) : className,
         )

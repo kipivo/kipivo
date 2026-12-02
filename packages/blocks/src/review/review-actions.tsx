@@ -142,7 +142,7 @@ export function ReviewActionBar({
 }) {
   const { t } = useMessages();
   return (
-    <div className="sticky bottom-0 z-10 -mx-4 flex flex-wrap justify-end gap-2 border-t border-border bg-card/95 px-4 py-3 shadow-float backdrop-blur-sm sm:-mx-5 sm:px-5">
+    <div className="flex flex-wrap justify-end gap-2 border-t border-border pt-3">
       {canReject && (
         <Button ref={rejectButtonRef} disabled={pending} onClick={onStartReject}>
           {t("review.reject")}

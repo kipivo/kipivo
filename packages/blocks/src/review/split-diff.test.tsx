@@ -1,8 +1,7 @@
 import { LocaleProvider } from "@kipivo/i18n";
-import { expect, test } from "bun:test";
-import { createElement } from "react";
-import { renderToStaticMarkup } from "react-dom/server";
 import { parseUnifiedDiff } from "@kipivo/protocol";
+import { expect, test } from "bun:test";
+import { renderToStaticMarkup } from "react-dom/server";
 import { splitDiffLines } from "./split-diff";
 import { UnifiedDiff } from "./unified-diff";
 
@@ -21,6 +20,8 @@ test("aligns modifications and preserves one-sided lines, hunk headers, and cont
 @@ -25 +26,0 @@
 -deleted
 `);
+  expect(file).toBeDefined();
+  if (!file) return;
   const rows = splitDiffLines(file.lines);
   expect(
     rows.map((row) => ("header" in row ? row.header.text : [row.before?.text, row.after?.text])),
@@ -37,19 +38,18 @@ test("aligns modifications and preserves one-sided lines, hunk headers, and cont
     "@@ -25 +26,0 @@",
     ["-deleted", undefined],
   ]);
-  expect(rows[5]?.before?.oldLine).toBe(6);
-  expect(rows[5]?.after?.newLine).toBe(9);
+  const contextRow = rows[5];
+  expect(contextRow && "before" in contextRow ? contextRow.before?.oldLine : undefined).toBe(6);
+  expect(contextRow && "after" in contextRow ? contextRow.after?.newLine : undefined).toBe(9);
 });
 
 test("empty diffs render the existing empty state", () => {
   expect(splitDiffLines([])).toEqual([]);
   expect(
     renderToStaticMarkup(
-      createElement(
-        LocaleProvider,
-        { initialLocale: "en" },
-        createElement(UnifiedDiff, { content: "" }),
-      ),
+      <LocaleProvider initialLocale="en">
+        <UnifiedDiff content="" />
+      </LocaleProvider>,
     ),
   ).toContain("This commit has no changes");
 });

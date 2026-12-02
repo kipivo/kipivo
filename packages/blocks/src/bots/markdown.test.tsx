@@ -1,20 +1,16 @@
 import { LocaleProvider } from "@kipivo/i18n";
 import { expect, test } from "bun:test";
-import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { HostProvider } from "../host";
 import { BotMarkdown } from "./markdown";
 
-function render(content) {
+function render(content: string) {
   return renderToStaticMarkup(
-    createElement(
-      LocaleProvider,
-      { initialLocale: "en" },
-      createElement(HostProvider, {
-        capabilities: { copyText() {} },
-        children: createElement(BotMarkdown, { content }),
-      }),
-    ),
+    <LocaleProvider initialLocale="en">
+      <HostProvider capabilities={{ copyText() {} }}>
+        <BotMarkdown content={content} />
+      </HostProvider>
+    </LocaleProvider>,
   );
 }
 

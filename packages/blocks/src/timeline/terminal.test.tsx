@@ -1,6 +1,5 @@
 import { LocaleProvider } from "@kipivo/i18n";
 import { expect, test } from "bun:test";
-import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { TerminalText } from "./raw-terminal";
 import { RunTimings } from "./run-timings";
@@ -34,9 +33,7 @@ test("search highlights literal text across styles and React escapes terminal HT
       .map((span) => span.text)
       .join(""),
   ).toBe("A+B");
-  const html = renderToStaticMarkup(
-    createElement(TerminalText, { spans: terminalSpans(text), search: "a+b" }),
-  );
+  const html = renderToStaticMarkup(<TerminalText spans={terminalSpans(text)} search="a+b" />);
   expect(html.match(/<mark/g)).toHaveLength(2);
   expect(html).toContain("&lt;img");
   expect(html).not.toContain("<img");
@@ -45,19 +42,17 @@ test("search highlights literal text across styles and React escapes terminal HT
 
 test("renders all reported phases, ordered checks, and failed check status", () => {
   const html = renderToStaticMarkup(
-    createElement(
-      LocaleProvider,
-      { initialLocale: "en" },
-      createElement(RunTimings, {
-        timings: {
+    <LocaleProvider initialLocale="en">
+      <RunTimings
+        timings={{
           queuedMs: 23,
           worktreeMs: 0,
           executorMs: 1250,
           checks: [{ name: " lint command ", durationMs: 444, ok: false }],
           mergeMs: 94,
-        },
-      }),
-    ),
+        }}
+      />
+    </LocaleProvider>,
   );
   expect(html).toContain("Stage timings");
   expect(html).toContain("23 ms");
@@ -78,6 +73,8 @@ test("search covers the entire inline log, including styled matches spanning pag
   expect(matchingTerminalPages(document, "does not appear")).toEqual([]);
   const marked = [4, 5].flatMap((index) => {
     const page = document.pages[index];
+    expect(page).toBeDefined();
+    if (!page) return [];
     const context = terminalPageSearchContext(document.text, page, "all pages");
     return highlightTerminal(page.spans, "all pages", context).filter(({ match }) => match);
   });

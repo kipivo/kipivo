@@ -1,8 +1,10 @@
 import type { KipivoClient } from "@kipivo/client/react";
-import { runTimelineCopy } from "@kipivo/i18n";
+import { runTimelineCopy, type RunTimelineEntry } from "@kipivo/i18n";
 import { actionErrorMessage, errorMessage } from "@kipivo/i18n/errors";
+import { timelineToolGroup } from "@kipivo/i18n/messages";
 import { canTransition, type RpcInput, type RpcOutput } from "@kipivo/protocol";
 import { Button } from "@kipivo/ui";
+import { ToolCallGroup } from "@kipivo/ui/components/agent";
 import { useEffect, useMemo, useState } from "react";
 import { BotMarkdown } from "../bots/markdown";
 import { Panel, RunBadge, useAction, useMessages } from "../shared";
@@ -20,12 +22,43 @@ function alreadyInAgentMessage(output?: string, agentMessage?: string) {
   return summary.length > 0 && normalize(agentMessage).includes(summary);
 }
 
+function isCollapsibleCompletedTool(event: RunTimelineEntry) {
+  return (
+    event.category === "tool" &&
+    event.kind === "tool.completed" &&
+    event.status !== "failed" &&
+    event.status !== "error"
+  );
+}
+
+type TimelineSegment =
+  | { kind: "single"; event: RunTimelineEntry }
+  | { kind: "tool-group"; events: RunTimelineEntry[] };
+
+function segmentTimeline(entries: readonly RunTimelineEntry[]): TimelineSegment[] {
+  const segments: TimelineSegment[] = [];
+  let buffer: RunTimelineEntry[] = [];
+  const flush = () => {
+    if (buffer.length >= 4) segments.push({ kind: "tool-group", events: buffer });
+    else for (const event of buffer) segments.push({ kind: "single", event });
+    buffer = [];
+  };
+  for (const event of entries) {
+    if (isCollapsibleCompletedTool(event)) buffer.push(event);
+    else {
+      flush();
+      segments.push({ kind: "single", event });
+    }
+  }
+  flush();
+  return segments;
+}
+
 function Elapsed({ start, end }: { start: string; end: string | null }) {
   const { t } = useMessages();
   const [now, setNow] = useState(Date.now);
   useEffect(() => {
     if (end) return;
-    setNow(Date.now());
     const timer = setInterval(() => setNow(Date.now()), 1000);
     return () => clearInterval(timer);
   }, [start, end]);
@@ -162,17 +195,40 @@ function Timeline({
           <>
             {entries.length ? (
               <ol role="list" className="ml-1">
-                {entries.map((event) => (
-                  <TimelineEvent
-                    key={event.seq}
-                    event={event}
-                    hideOutput={
-                      event.kind === "executor.completed" &&
-                      alreadyInAgentMessage(event.output, finalAgentMessage)
-                    }
-                    headSha={event.kind === "executor.completed" ? run.headSha : undefined}
-                  />
-                ))}
+                {segmentTimeline(entries).map((segment) =>
+                  segment.kind === "tool-group" ? (
+                    <li
+                      key={`group-${segment.events[0]!.seq}`}
+                      className="relative min-w-0 border-l border-border py-1.5 pl-4 first:pt-0 last:pb-0"
+                    >
+                      <span
+                        aria-hidden="true"
+                        className="absolute top-4 -left-[5px] size-2.5 rounded-full border-2 border-card bg-info"
+                      />
+                      <ToolCallGroup
+                        label={timelineToolGroup({ count: segment.events.length }, { locale })}
+                      >
+                        <ol role="list" className="ml-1">
+                          {segment.events.map((event) => (
+                            <TimelineEvent key={event.seq} event={event} />
+                          ))}
+                        </ol>
+                      </ToolCallGroup>
+                    </li>
+                  ) : (
+                    <TimelineEvent
+                      key={segment.event.seq}
+                      event={segment.event}
+                      hideOutput={
+                        segment.event.kind === "executor.completed" &&
+                        alreadyInAgentMessage(segment.event.output, finalAgentMessage)
+                      }
+                      headSha={
+                        segment.event.kind === "executor.completed" ? run.headSha : undefined
+                      }
+                    />
+                  ),
+                )}
               </ol>
             ) : (
               <p className="text-sm text-muted-foreground">{t("timeline.waiting")}</p>

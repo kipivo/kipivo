@@ -1206,5 +1206,11 @@
   "connectorsAddSkill": "Add workspace Skill",
   "connectorsSkillAdded": "Skill added",
   "promptLinkCopy": "Copy dispatch link",
-  "promptLinkCopied": "Dispatch link copied"
+  "promptLinkCopied": "Dispatch link copied",
+  "approvalMoreActions": "Rules",
+  "approvalRiskHigh": "High risk",
+  "approvalExpiresIn": "Expires in {time}",
+  "approvalExpiredNow": "Expired",
+  "timelineTotalTime": "Total",
+  "timelineToolGroup": "{count} tool steps"
 }

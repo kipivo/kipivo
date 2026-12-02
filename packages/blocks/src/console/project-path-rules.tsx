@@ -1,5 +1,5 @@
 import { keys } from "@kipivo/client/react";
-import { Button, Input, Notice, Select } from "@kipivo/ui";
+import { Button, Checkbox, Input, Notice, Select } from "@kipivo/ui";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { useMessages } from "../shared";
@@ -84,8 +84,8 @@ export function ProjectPathRules({
             ]}
             onValueChange={setRole}
           />
-          <label className="flex gap-2 text-sm">
-            <input type="checkbox" name="manual" defaultChecked />
+          <label className="flex cursor-pointer items-center gap-2 text-sm">
+            <Checkbox name="manual" defaultChecked />
             {t("project.pathManual")}
           </label>
           <Button type="submit" size="sm" disabled={save.isPending} className="justify-self-start">

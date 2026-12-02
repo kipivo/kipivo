@@ -1,5 +1,5 @@
 import { keys } from "@kipivo/client/react";
-import { Button } from "@kipivo/ui";
+import { Button, Checkbox } from "@kipivo/ui";
 import { useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { useHost, type LocalRepositoryCandidate } from "../host";
@@ -71,13 +71,11 @@ export function RepositoryScan({ workspaceId }: { workspaceId: string }) {
         <ul className="grid gap-2">
           {rows.map(({ id, label, ready }) => (
             <li key={id} className="text-sm">
-              <label className="flex items-baseline gap-2">
-                <input
-                  type="checkbox"
+              <label className="flex cursor-pointer items-center gap-2">
+                <Checkbox
                   checked={selected.has(id)}
                   disabled={!ready || pending}
-                  onChange={(event) => {
-                    const checked = event.currentTarget.checked;
+                  onCheckedChange={(checked) => {
                     setSelected((current) => {
                       const next = new Set(current);
                       if (checked) next.add(id);

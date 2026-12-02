@@ -1,5 +1,5 @@
 import type { RpcOutput } from "@kipivo/protocol";
-import { Badge, Button, Input, Textarea, Select } from "@kipivo/ui";
+import { Badge, Button, Checkbox, Input, Textarea, Select } from "@kipivo/ui";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useLayoutEffect, useRef, useState, type FormEvent } from "react";
 import { useAction, useMessages } from "../../shared";
@@ -250,22 +250,16 @@ function RoutineEditor({
             )}
           </SettingsField>
         </div>
-        <label className="inline-flex w-fit items-center gap-2 text-sm font-medium">
-          <input
+        <label className="inline-flex w-fit cursor-pointer items-center gap-2 text-sm font-medium">
+          <Checkbox
             name="enabled"
-            type="checkbox"
-            className="size-4 accent-primary"
             defaultChecked={Boolean(bot.defaultProjectId) && (routine?.enabled ?? true)}
             disabled={!bot.defaultProjectId}
           />
           {t("routine.enabled")}
         </label>
-        <label className="flex items-center gap-2 text-sm">
-          <input
-            type="checkbox"
-            name="onlyNotifyOnChange"
-            defaultChecked={routine?.onlyNotifyOnChange}
-          />
+        <label className="flex cursor-pointer items-center gap-2 text-sm">
+          <Checkbox name="onlyNotifyOnChange" defaultChecked={routine?.onlyNotifyOnChange} />
           {t("routine.onlyNotify")}
         </label>
         <SettingsError error={action.error} />

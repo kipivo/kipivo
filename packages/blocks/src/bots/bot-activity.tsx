@@ -1,7 +1,6 @@
-import { Badge, EmptyState, Notice, Tabs } from "@kipivo/ui";
+import { EmptyState, Notice, Tabs } from "@kipivo/ui";
 import { useQuery } from "@tanstack/react-query";
-import { AnimatePresence, easeOut, m, useReducedMotion } from "@kipivo/ui/motion";
-import { useId, useState, type ReactNode } from "react";
+import { useState } from "react";
 import { ActivityResults } from "./activity-results";
 import { ApprovalCard } from "./bot-approval-card";
 import { RunCard, RunInspector, inspectorLayout, type RunSelection } from "./bot-run";
@@ -70,29 +69,22 @@ export function BotActivity({ workspaceId }: { workspaceId: string }) {
                             className="grid min-w-0 gap-1.5 scroll-m-4"
                           >
                             {approval.botId && botLink(approval.botId)}
-                            <ExpandableApproval
-                              label={t("activity.approvalDetails")}
-                              status={t("activity.needsYou")}
-                            >
-                              <ApprovalCard
-                                approval={approval}
-                                onOpenRun={
-                                  approval.botId
-                                    ? (id, trigger) => {
-                                        const run = activity.data.runs.find(
-                                          (item) => item.id === id,
-                                        );
-                                        setSelection({
-                                          id,
-                                          botId: approval.botId!,
-                                          title: run?.title ?? t("bot.runDetails"),
-                                          trigger,
-                                        });
-                                      }
-                                    : undefined
-                                }
-                              />
-                            </ExpandableApproval>
+                            <ApprovalCard
+                              approval={approval}
+                              onOpenRun={
+                                approval.botId
+                                  ? (id, trigger) => {
+                                      const run = activity.data.runs.find((item) => item.id === id);
+                                      setSelection({
+                                        id,
+                                        botId: approval.botId!,
+                                        title: run?.title ?? t("bot.runDetails"),
+                                        trigger,
+                                      });
+                                    }
+                                  : undefined
+                              }
+                            />
                           </li>
                         ))}
                       </ul>
@@ -142,51 +134,5 @@ export function BotActivity({ workspaceId }: { workspaceId: string }) {
         </div>
       )}
     </section>
-  );
-}
-
-function ExpandableApproval({
-  children,
-  label,
-  status,
-}: {
-  children: ReactNode;
-  label: string;
-  status: string;
-}) {
-  const id = useId();
-  const reduceMotion = useReducedMotion();
-  const [open, setOpen] = useState(true);
-  return (
-    <div className="min-w-0 rounded-panel border border-border bg-card">
-      <button
-        type="button"
-        aria-expanded={open}
-        aria-controls={id}
-        onClick={() => setOpen(!open)}
-        className="flex w-full flex-wrap items-center justify-between gap-2 rounded-panel px-4 py-3 text-left text-sm font-semibold focus-visible:outline-2 focus-visible:outline-ring"
-      >
-        {label}
-        <Badge tone="warning" dot>
-          {status}
-        </Badge>
-      </button>
-      <div id={id}>
-        <AnimatePresence initial={false}>
-          {open && (
-            <m.div
-              key="details"
-              initial={{ opacity: 0 }}
-              animate={{ opacity: 1 }}
-              exit={{ opacity: 0 }}
-              transition={{ duration: reduceMotion ? 0 : 0.16, ease: easeOut }}
-              className="border-t border-border px-3 py-3"
-            >
-              {children}
-            </m.div>
-          )}
-        </AnimatePresence>
-      </div>
-    </div>
   );
 }

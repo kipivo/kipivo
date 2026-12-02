@@ -1,6 +1,15 @@
 import { actionErrorMessage } from "@kipivo/i18n/errors";
 import type { RpcInput, RpcOutput } from "@kipivo/protocol";
-import { Button, Textarea } from "@kipivo/ui";
+import {
+  Button,
+  Checkbox,
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+  Textarea,
+} from "@kipivo/ui";
+import { Icon, MoreHorizontalCircle01Icon } from "@kipivo/ui/icons";
 import { useQuery } from "@tanstack/react-query";
 import { useId, useState } from "react";
 import { useConsole } from "../console";
@@ -71,11 +80,11 @@ export function ApprovalActions({
         >
           {approval.payload.issueTransition &&
             (confirming === "approve" || confirming === "allow") && (
-              <label className="flex items-start gap-2 text-sm">
-                <input
-                  type="checkbox"
+              <label className="flex cursor-pointer items-start gap-2 text-sm">
+                <Checkbox
+                  className="mt-0.5"
                   checked={issueConfirmed}
-                  onChange={(event) => setIssueConfirmed(event.target.checked)}
+                  onCheckedChange={setIssueConfirmed}
                 />
                 <span>
                   {t("issues.confirmTransition")}{" "}
@@ -130,7 +139,7 @@ export function ApprovalActions({
           </div>
         </form>
       ) : (
-        <div className="flex flex-wrap gap-2">
+        <div className="flex flex-wrap items-center gap-2">
           <Button
             size="sm"
             variant="primary"
@@ -168,30 +177,39 @@ export function ApprovalActions({
               {t("approval.reject")}
             </Button>
           )}
-          {!hideReject && (
-            <Button
-              size="sm"
-              variant="ghost"
-              disabled={busy}
-              onClick={() => {
-                onResetError();
-                setConfirming("block");
-              }}
-            >
-              {t("approval.rejectAndBlock")}
-            </Button>
-          )}
-          <Button
-            size="sm"
-            variant="ghost"
-            disabled={busy}
-            onClick={() => {
-              onResetError();
-              setConfirming("allow");
-            }}
-          >
-            {t("approval.allow")}
-          </Button>
+          <DropdownMenu>
+            <DropdownMenuTrigger
+              render={
+                <Button size="sm" variant="ghost" className="ml-auto" disabled={busy}>
+                  <Icon icon={MoreHorizontalCircle01Icon} size={15} aria-hidden />
+                  {t("approval.moreActions")}
+                </Button>
+              }
+            />
+            <DropdownMenuContent align="end">
+              <DropdownMenuItem
+                disabled={busy}
+                onClick={() => {
+                  onResetError();
+                  setConfirming("allow");
+                }}
+              >
+                {t("approval.allow")}
+              </DropdownMenuItem>
+              {!hideReject && (
+                <DropdownMenuItem
+                  disabled={busy}
+                  className="text-destructive data-highlighted:text-destructive"
+                  onClick={() => {
+                    onResetError();
+                    setConfirming("block");
+                  }}
+                >
+                  {t("approval.rejectAndBlock")}
+                </DropdownMenuItem>
+              )}
+            </DropdownMenuContent>
+          </DropdownMenu>
         </div>
       )}
       {error ? (

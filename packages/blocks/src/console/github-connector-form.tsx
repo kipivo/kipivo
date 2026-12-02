@@ -1,4 +1,4 @@
-import { Button } from "@kipivo/ui";
+import { Button, Disclosure } from "@kipivo/ui";
 import { useId, useState, type FormEvent } from "react";
 import { selectClass, SettingsError, SettingsField } from "../bots/bot-settings/shared";
 import { useAction, useMessages } from "../shared";
@@ -37,10 +37,12 @@ export function GitHubForm({
   }
 
   return (
-    <details className="rounded-panel border border-border p-4">
-      <summary id={id} className="cursor-pointer font-semibold">
-        {t("mcp.connectGithub")}
-      </summary>
+    <Disclosure
+      className="rounded-panel border border-border p-4"
+      summaryId={id}
+      summaryClassName="font-semibold"
+      summary={t("mcp.connectGithub")}
+    >
       <form
         aria-labelledby={id}
         onSubmit={(event) => void connect(event)}
@@ -82,6 +84,6 @@ export function GitHubForm({
           {t("mcp.connectGithub")}
         </Button>
       </form>
-    </details>
+    </Disclosure>
   );
 }

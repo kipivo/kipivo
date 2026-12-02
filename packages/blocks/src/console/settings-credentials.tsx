@@ -1,5 +1,5 @@
 import type { RpcOutput } from "@kipivo/protocol";
-import { Button, Input, Notice, Select } from "@kipivo/ui";
+import { Button, Disclosure, Input, Notice, Select } from "@kipivo/ui";
 import { useMutation } from "@tanstack/react-query";
 import { useState } from "react";
 import { useMessages } from "../shared";
@@ -42,8 +42,7 @@ export function ModelCredentials({
           ))}
         </ul>
       )}
-      <details>
-        <summary className="cursor-pointer text-sm font-medium">{t("settings.add")}</summary>
+      <Disclosure summaryClassName="text-sm font-medium" summary={t("settings.add")}>
         <form
           className="mt-3 grid gap-3"
           onSubmit={(event) => {
@@ -153,7 +152,7 @@ export function ModelCredentials({
             {t("settings.add")}
           </Button>
         </form>
-      </details>
+      </Disclosure>
     </section>
   );
 }

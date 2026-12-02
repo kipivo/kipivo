@@ -2,6 +2,7 @@ import { keys } from "@kipivo/client/react";
 import { actionErrorMessage } from "@kipivo/i18n/errors";
 import type { RpcOutput } from "@kipivo/protocol";
 import { Button, Notice, useToast } from "@kipivo/ui";
+import { Icon, SidebarLeft01Icon } from "@kipivo/ui/icons";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useConsole } from "../console";
@@ -11,6 +12,7 @@ import { BotComposer } from "./bot-composer";
 import { BotMessageList } from "./bot-message-list";
 import { RunInspector, inspectorLayout, type RunSelection } from "./bot-run";
 import { BotSettings } from "./bot-settings";
+import { useBotListControl } from "./bots";
 
 type Bot = RpcOutput["bots"]["get"];
 type Message = RpcOutput["messages"]["list"][number];
@@ -41,6 +43,12 @@ export function BotConversation({ bot, focus }: { bot: Bot; focus?: string }) {
   const approvals = useQuery(client.queries.botApprovals(bot.workspaceId, bot.id));
   const activity = useQuery(client.queries.botActivity(bot.workspaceId));
   const [history, setHistory] = useState<Message[]>([]);
+  const [prevLatest, setPrevLatest] = useState<readonly Message[] | undefined>(latest.data);
+  if (latest.data && latest.data !== prevLatest) {
+    setPrevLatest(latest.data);
+    setHistory((current) => mergeMessages(current, latest.data));
+  }
+  const listControl = useBotListControl();
   const [noEarlier, setNoEarlier] = useState(false);
   const [run, setRun] = useState<RunSelection>();
   const [settingsOpen, setSettingsOpen] = useState(false);
@@ -61,10 +69,6 @@ export function BotConversation({ bot, focus }: { bot: Bot; focus?: string }) {
   const lastId = messages.at(-1)?.id;
   const approvalsById = new Map(approvals.data?.map((approval) => [approval.id, approval]));
   const activeRuns = new Map(activity.data?.runs.map((item) => [item.id, item]));
-
-  useEffect(() => {
-    if (latest.data) setHistory((current) => mergeMessages(current, latest.data));
-  }, [latest.data]);
 
   const scrollToLatest = useCallback(() => {
     const area = scroller.current;
@@ -150,11 +154,27 @@ export function BotConversation({ bot, focus }: { bot: Bot; focus?: string }) {
         aria-labelledby={titleId}
       >
         <header className="flex shrink-0 flex-wrap items-start justify-between gap-2 border-b border-border px-4 py-3 sm:px-5">
-          <div className="min-w-0 flex-1 basis-32">
-            <h1 id={titleId} className="text-xl font-semibold tracking-tight wrap-anywhere">
-              {bot.name}
-            </h1>
-            <p className="mt-0.5 text-sm wrap-anywhere text-muted-foreground">{bot.rolePrompt}</p>
+          <div className="flex min-w-0 flex-1 basis-32 items-start gap-2.5">
+            {listControl && (
+              <Button
+                variant="secondary"
+                size="sm"
+                type="button"
+                className="mt-0.5 shrink-0 2xl:hidden"
+                aria-expanded={listControl.open}
+                aria-controls={listControl.sidebarId}
+                onClick={listControl.toggle}
+              >
+                <Icon icon={SidebarLeft01Icon} size={15} aria-hidden />
+                {t("bot.listToggle")}
+              </Button>
+            )}
+            <div className="min-w-0 flex-1">
+              <h1 id={titleId} className="text-xl font-semibold tracking-tight wrap-anywhere">
+                {bot.name}
+              </h1>
+              <p className="mt-0.5 text-sm wrap-anywhere text-muted-foreground">{bot.rolePrompt}</p>
+            </div>
           </div>
           <Button
             size="sm"

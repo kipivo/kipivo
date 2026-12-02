@@ -1,11 +1,11 @@
-import { expect, test } from "bun:test";
 import fixture from "@kipivo/protocol/fixtures/console.json";
+import { expect, test } from "bun:test";
 import { diffLineStyle, parseChecks } from "./review-artifacts";
 
 test("decodes actual M2 checks, including [] and error outputs", () => {
-  expect(
-    parseChecks(fixture.artifacts.find(({ kind }) => kind === "checks").content),
-  ).toMatchObject([
+  const checksArtifact = fixture.artifacts.find(({ kind }) => kind === "checks");
+  expect(checksArtifact).toBeDefined();
+  expect(parseChecks(checksArtifact?.content ?? "")).toMatchObject([
     { name: "docs", status: "passed", exitCode: 0 },
     { name: "format", status: "passed", exitCode: 0 },
   ]);

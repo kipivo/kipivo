@@ -1206,5 +1206,11 @@
   "connectorsAddSkill": "添加工作空间 Skill",
   "connectorsSkillAdded": "已添加 Skill",
   "promptLinkCopy": "复制派活链接",
-  "promptLinkCopied": "已复制派活链接"
+  "promptLinkCopied": "已复制派活链接",
+  "approvalMoreActions": "规则操作",
+  "approvalRiskHigh": "高风险",
+  "approvalExpiresIn": "{time} 后过期",
+  "approvalExpiredNow": "已过期",
+  "timelineTotalTime": "总计",
+  "timelineToolGroup": "{count} 个工具步骤"
 }

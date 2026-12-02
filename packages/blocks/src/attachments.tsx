@@ -1,4 +1,4 @@
-import { Cancel01Icon, Icon } from "@kipivo/ui/icons";
+import { Attachment01Icon, Cancel01Icon, Icon } from "@kipivo/ui/icons";
 import type { KipivoClient } from "@kipivo/client/react";
 import { actionErrorMessage } from "@kipivo/i18n/errors";
 import { attachmentDownload, attachmentFileInfo, attachmentRemove } from "@kipivo/i18n/messages";
@@ -112,6 +112,87 @@ export function FileInput({
       >
         {label}
       </label>
+    </div>
+  );
+}
+
+export function FileAttachButton({
+  selection,
+  disabled,
+}: {
+  selection: ReturnType<typeof useFileSelection>;
+  disabled?: boolean;
+}) {
+  const { t } = useMessages();
+  const id = useId();
+  const label = t("attachment.choose");
+  return (
+    <div className="inline-flex">
+      <input
+        id={id}
+        type="file"
+        className="peer sr-only"
+        accept={attachmentMime.options.join(",")}
+        multiple
+        disabled={disabled || selection.busy}
+        onChange={(event) => {
+          void selection.add(Array.from(event.currentTarget.files ?? []));
+          event.currentTarget.value = "";
+        }}
+      />
+      <label
+        htmlFor={id}
+        title={label}
+        className={`${buttonVariants({ size: "sm", variant: "ghost" })} size-8 cursor-pointer px-0 text-muted-foreground hover:text-foreground peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-ring peer-disabled:cursor-not-allowed peer-disabled:opacity-50`}
+      >
+        <Icon icon={Attachment01Icon} size={16} aria-hidden />
+        <span className="sr-only">{label}</span>
+      </label>
+    </div>
+  );
+}
+
+export function FileSelectionList({
+  selection,
+  disabled,
+}: {
+  selection: ReturnType<typeof useFileSelection>;
+  disabled?: boolean;
+}) {
+  const { t, locale } = useMessages();
+  if (!selection.busy && !selection.error && !selection.files.length) return null;
+  return (
+    <div className="grid gap-1.5 text-sm">
+      {selection.busy && (
+        <p role="status" className="text-xs text-muted-foreground">
+          {t("attachment.uploading")}
+        </p>
+      )}
+      {selection.error && (
+        <p role="alert" className="text-xs text-destructive">
+          {selection.error}
+        </p>
+      )}
+      {selection.files.length > 0 && (
+        <ul className="flex flex-wrap gap-1.5">
+          {selection.files.map((file) => (
+            <li key={file.id} className="min-w-0 max-w-full">
+              <Button
+                type="button"
+                size="sm"
+                variant="secondary"
+                className="h-auto! min-h-7 max-w-full rounded-full py-0.5 text-xs"
+                aria-label={attachmentRemove({ name: file.filename }, { locale })}
+                disabled={disabled || selection.busy}
+                onClick={() => selection.remove(file.id)}
+              >
+                <span className="min-w-0 text-start wrap-anywhere">{file.filename}</span>
+                <Icon icon={Cancel01Icon} aria-hidden className="size-3 shrink-0" />
+              </Button>
+            </li>
+          ))}
+        </ul>
+      )}
     </div>
   );
 }

@@ -1,6 +1,6 @@
 import { keys } from "@kipivo/client/react";
 import { workspaceRole, type RpcOutput } from "@kipivo/protocol";
-import { Button, Dialog, Input, Notice, Select } from "@kipivo/ui";
+import { Button, Checkbox, Dialog, Input, Notice, Select } from "@kipivo/ui";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { consolePaths } from "../console-paths";
@@ -204,8 +204,8 @@ function InvitationForm({ workspaceId }: { workspaceId: string }) {
           ]}
         />
       </div>
-      <label className="flex items-center gap-2 text-sm">
-        <input type="checkbox" name="sendEmail" />
+      <label className="flex cursor-pointer items-center gap-2 text-sm">
+        <Checkbox name="sendEmail" />
         {t("team.sendEmail")}
       </label>
       <Button type="submit" className="justify-self-start" disabled={invite.isPending}>

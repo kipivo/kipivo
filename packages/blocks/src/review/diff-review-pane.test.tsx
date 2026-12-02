@@ -1,33 +1,52 @@
 import { LocaleProvider } from "@kipivo/i18n";
+import type { RpcOutput } from "@kipivo/protocol";
 import { expect, test } from "bun:test";
-import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { HostProvider } from "../host";
 import { DiffReviewPane } from "./diff-review-pane";
 
+type Run = RpcOutput["runs"]["get"];
+
 const id = "01997b37-589e-76a9-80db-71c8171a6690";
 const headSha = "abcdef0000000000000000000000000000000000";
 
-function render(overrides = {}, content = "") {
+const baseRun: Run = {
+  id,
+  taskId: "01997b37-589e-76a9-80db-71c8171a6691",
+  parentRunId: null,
+  runnerId: null,
+  executor: "mock",
+  model: null,
+  branch: null,
+  baseSha: null,
+  headSha,
+  mergedSha: null,
+  status: "completed",
+  feedback: null,
+  summary: null,
+  errorCode: null,
+  createdAt: "2026-11-30T00:00:00.000Z",
+  startedAt: "2026-11-30T00:00:00.000Z",
+  finishedAt: "2026-11-30T00:00:02.000Z",
+};
+
+function render(overrides: Partial<Run> = {}, content = "") {
   return renderToStaticMarkup(
-    createElement(
-      LocaleProvider,
-      { initialLocale: "en" },
-      createElement(HostProvider, {
-        capabilities: { copyText() {} },
-        children: createElement(DiffReviewPane, {
-          run: { id, headSha, status: "completed", ...overrides },
-          artifacts: [
+    <LocaleProvider initialLocale="en">
+      <HostProvider capabilities={{ copyText() {} }}>
+        <DiffReviewPane
+          run={{ ...baseRun, ...overrides }}
+          artifacts={[
             { kind: "diff", content, truncated: false },
             { kind: "checks", content: '[{"name":"lint","status":"failed"}]', truncated: false },
-          ],
-          onApprove() {},
-          onReject() {},
-          onFollowUp() {},
-          onRestoreCheckpoint() {},
-        }),
-      }),
-    ),
+          ]}
+          onApprove={() => {}}
+          onReject={() => {}}
+          onFollowUp={() => {}}
+          onRestoreCheckpoint={() => {}}
+        />
+      </HostProvider>
+    </LocaleProvider>,
   );
 }
 

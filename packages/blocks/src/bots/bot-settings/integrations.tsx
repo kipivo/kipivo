@@ -1,3 +1,4 @@
+import { Checkbox } from "@kipivo/ui";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useConsole } from "../../console/context";
 import { useAction, useMessages } from "../../shared";
@@ -32,15 +33,12 @@ export function BotIntegrationSettings({ bot }: { bot: Bot }) {
         servers.data?.map((server) => (
           <label
             key={server.id}
-            className="flex items-center gap-3 rounded-control border border-border p-3"
+            className="flex cursor-pointer items-center gap-3 rounded-control border border-border p-3"
           >
-            <input
-              type="checkbox"
-              className="size-4 accent-primary"
+            <Checkbox
               checked={capabilities.data.includes(server.id)}
               disabled={action.pending}
-              onChange={(event) => {
-                const enabled = event.target.checked;
+              onCheckedChange={(enabled) => {
                 void action.perform(async () => {
                   await client.rpc.mcp.setCapability({
                     serverId: server.id,

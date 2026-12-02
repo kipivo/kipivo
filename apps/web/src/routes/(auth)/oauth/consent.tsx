@@ -28,18 +28,16 @@ export const Route = createFileRoute("/(auth)/oauth/consent")({
 function ConsentScreen() {
   const locale = useLocale();
   const session = useBrowserSession();
-  const [query, setQuery] = useState("");
-  const [record, setRecord] = useState<z.infer<typeof consent> | false>();
+  const [record, setRecord] = useState<{ query: string; data: z.infer<typeof consent> } | false>();
   useEffect(() => {
     if (session !== "signed-in") return;
     const query = location.search.slice(1);
-    setQuery(query);
     let active = true;
     void authRequest(`kipivo/mcp-consent?${new URLSearchParams({ query })}`)
       .then(consent.parse)
       .then(
-        (result) => {
-          if (active) setRecord(result);
+        (data) => {
+          if (active) setRecord({ query, data });
         },
         () => {
           if (active) setRecord(false);
@@ -60,18 +58,18 @@ function ConsentScreen() {
         <Notice>{m.oauthConsentInvalid({}, { locale })}</Notice>
       ) : (
         <form method="post" action="/api/mcp-consent" className="grid gap-3">
-          <input type="hidden" name="oauth_query" value={query} />
+          <input type="hidden" name="oauth_query" value={record.query} />
           <p className="wrap-anywhere">
             {m.oauthConsentDescription(
-              { client: record.clientName, workspace: record.workspaceName },
+              { client: record.data.clientName, workspace: record.data.workspaceName },
               { locale },
             )}
           </p>
           <p className="font-mono text-xs wrap-anywhere text-muted-foreground">
-            {record.clientOrigin}
+            {record.data.clientOrigin}
           </p>
           <ul className="list-disc space-y-1 ps-5 text-sm">
-            {record.scopes.map((scope) => (
+            {record.data.scopes.map((scope) => (
               <li key={scope}>
                 {scope === "read:runs"
                   ? m.oauthScopeRead({}, { locale })

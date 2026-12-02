@@ -1,5 +1,5 @@
 import { maxSkillInstructions, type RpcOutput } from "@kipivo/protocol";
-import { Button, Input, Textarea, Select } from "@kipivo/ui";
+import { Button, Checkbox, Input, Textarea, Select } from "@kipivo/ui";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useLayoutEffect, useRef, useState, type FormEvent } from "react";
 import { useAction, useMessages } from "../../shared";
@@ -138,10 +138,12 @@ export function WorkspaceSkillSettings({ bot }: { bot: Bot }) {
                     {shareable.map((workspace) => {
                       const anchor = workspace.id === (target?.workspaceId ?? bot.workspaceId);
                       return (
-                        <label key={workspace.id} className="flex items-center gap-2">
-                          <input
+                        <label
+                          key={workspace.id}
+                          className="flex cursor-pointer items-center gap-2"
+                        >
+                          <Checkbox
                             name="workspace"
-                            type="checkbox"
                             value={workspace.id}
                             disabled={anchor}
                             defaultChecked={anchor || target?.workspaceIds?.includes(workspace.id)}

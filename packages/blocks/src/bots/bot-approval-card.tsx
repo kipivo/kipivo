@@ -1,8 +1,17 @@
 import { keys } from "@kipivo/client/react";
 import { actionErrorMessage } from "@kipivo/i18n/errors";
+import { approvalExpiresIn } from "@kipivo/i18n/messages";
 import type { RpcOutput } from "@kipivo/protocol";
-import { Button, useToast } from "@kipivo/ui";
-import { AgentStatus, ApprovalCardSurface } from "@kipivo/ui/components/agent";
+import { Badge, Button, useToast } from "@kipivo/ui";
+import {
+  AgentStatus,
+  ApprovalCardSurface,
+  ApprovalCountdown,
+  ApprovalDetails,
+  type ApprovalDetailItem,
+  type ApprovalRisk,
+} from "@kipivo/ui/components/agent";
+import { Alert02Icon, Icon } from "@kipivo/ui/icons";
 import { AnimatePresence, m, useReducedMotion } from "@kipivo/ui/motion";
 import { useIsMutating, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { lazy, Suspense, useId, useRef, useState } from "react";
@@ -97,6 +106,49 @@ export function ApprovalCard({
     ({ kind, truncated }) => kind === "ai_review" && !truncated,
   );
   const canOpenRoom = takeover && computerId && approval.status === "pending";
+  const risk: ApprovalRisk =
+    approval.payload.minApproverRole === "owner" ||
+    approval.payload.patchTruncated ||
+    approval.kind === "shell_command"
+      ? "high"
+      : approval.kind === "agent_question" || approval.kind === "plan_review"
+        ? "low"
+        : "medium";
+  const detailItems: ApprovalDetailItem[] = [
+    { label: t(`approval.target.${target.kind}`), value: target.value, mono: true },
+    ...(headSha
+      ? [
+          {
+            label: t("review.head"),
+            value: <code title={headSha}>{headSha.slice(0, 12)}</code>,
+            mono: true,
+          },
+        ]
+      : []),
+    ...(approval.payload.minApproverRole === "owner"
+      ? [
+          {
+            label: t("team.role"),
+            value: <span className="font-medium text-warning">{t("approval.ownerRequired")}</span>,
+          },
+        ]
+      : []),
+    ...(approval.status === "pending" && approval.expiresAt
+      ? [
+          {
+            label: t("approval.expires"),
+            value: (
+              <ApprovalCountdown
+                expiresAt={approval.expiresAt}
+                locale={locale || undefined}
+                formatLabel={(time) => approvalExpiresIn({ time }, { locale })}
+                expiredLabel={t("approval.expiredNow")}
+              />
+            ),
+          },
+        ]
+      : []),
+  ];
 
   function submit(input: ApprovalDecision) {
     if (cache.isMutating({ mutationKey, exact: true }) || approval.status !== "pending") return;
@@ -107,11 +159,20 @@ export function ApprovalCard({
     <ApprovalCardSurface
       labelledBy={titleId}
       pending={approval.status === "pending"}
+      risk={risk}
       status={
         <div className="flex flex-wrap items-center justify-between gap-2 px-4 py-3">
-          <h3 id={titleId} className="text-sm font-semibold">
-            {t(`approval.kind.${approval.kind}`)}
-          </h3>
+          <div className="flex min-w-0 flex-wrap items-center gap-2">
+            <h3 id={titleId} className="text-sm font-semibold">
+              {t(`approval.kind.${approval.kind}`)}
+            </h3>
+            {approval.status === "pending" && risk === "high" && (
+              <Badge tone="danger" className="gap-1">
+                <Icon icon={Alert02Icon} size={12} aria-hidden />
+                {t("approval.riskHigh")}
+              </Badge>
+            )}
+          </div>
           <AnimatePresence initial={false} mode="wait">
             <m.div
               key={approval.status}
@@ -130,26 +191,21 @@ export function ApprovalCard({
       }
     >
       {preReview && (
-        <div className="mt-2">
+        <div className="mb-3">
           <AiReview content={preReview.content} />
         </div>
       )}
       {takeover && takeoverReason && (
-        <p className="mt-2 text-sm">{t(`computer.reason.${takeoverReason}`)}</p>
+        <p className="text-sm">{t(`computer.reason.${takeoverReason}`)}</p>
       )}
       {description && (
-        <p className="mt-2 text-sm wrap-anywhere whitespace-pre-wrap text-muted-foreground">
+        <p className="text-sm wrap-anywhere whitespace-pre-wrap text-muted-foreground">
           {description}
         </p>
       )}
-      <p className="mt-2 inline-flex max-w-full flex-wrap items-baseline gap-x-2 rounded-control bg-muted px-2 py-1 text-xs">
-        <span className="capitalize text-muted-foreground">
-          {t(`approval.target.${target.kind}`)}
-        </span>
-        <code className="wrap-anywhere">{target.value}</code>
-      </p>
+      <ApprovalDetails items={detailItems} />
       {approval.source === "terminal_hook" && (
-        <div className="mt-2 grid gap-2">
+        <div className="mt-3 grid gap-2">
           <TerminalSource approval={approval} />
           {focusTerminal && approval.terminalMeta?.terminalApp && (
             <Button
@@ -167,22 +223,6 @@ export function ApprovalCard({
         </div>
       )}
       <ApprovalEvidence approval={approval} />
-      {approval.payload.minApproverRole === "owner" && (
-        <p className="mt-2 text-xs text-warning">{t("approval.ownerRequired")}</p>
-      )}
-      {headSha && (
-        <p className="mt-2 text-xs text-muted-foreground">
-          {t("review.head")} <code title={headSha}>{headSha.slice(0, 12)}</code>
-        </p>
-      )}
-      {approval.status === "pending" && approval.expiresAt && (
-        <p className="mt-2 text-xs text-muted-foreground">
-          {t("approval.expires")}{" "}
-          <time dateTime={approval.expiresAt}>
-            {new Date(approval.expiresAt).toLocaleString(locale || undefined)}
-          </time>
-        </p>
-      )}
       {runId && onOpenRun && (
         <div className="mt-3">
           <Button

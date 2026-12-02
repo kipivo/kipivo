@@ -42,8 +42,13 @@ function useSessionState() {
   const [session, setSession] = useState<Session>();
   const [error, setError] = useState<string>();
   const [waiting, setWaiting] = useState(false);
-  const [runner, setRunner] = useState<string>();
+  const [runnerState, setRunnerState] = useState<{ token: string; status: string }>();
   const token = session?.token;
+  const runner = !token
+    ? undefined
+    : runnerState?.token === token
+      ? runnerState.status
+      : "checking";
 
   useEffect(() => {
     let active = true;
@@ -97,17 +102,16 @@ function useSessionState() {
   useEffect(() => {
     if (!token) return;
     let active = true;
-    setRunner("checking");
     void Promise.all([import("@tauri-apps/api/core"), import("@tauri-apps/api/webviewWindow")])
       .then(([{ invoke }, { getCurrentWebviewWindow }]) =>
         active && getCurrentWebviewWindow().label === "main" ? invoke<string>("ensure_runner") : "",
       )
       .then(
         (message) => {
-          if (active) setRunner(message);
+          if (active) setRunnerState({ token, status: message });
         },
         (failure) => {
-          if (active) setRunner(String(failure));
+          if (active) setRunnerState({ token, status: String(failure) });
         },
       );
     return () => {
@@ -192,7 +196,7 @@ function useSessionState() {
           const { invoke } = await import("@tauri-apps/api/core");
           await invoke("desktop_sign_out");
           setSession({ ...session, token: null });
-          setRunner(undefined);
+          setRunnerState(undefined);
           await navigate({ to: "/console", replace: true });
         },
       },
