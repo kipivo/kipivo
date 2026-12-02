@@ -97,3 +97,29 @@ test("groups four or more consecutive completed tool calls while keeping failure
   expect(html.indexOf("Read d.ts")).toBeLessThan(html.indexOf("</details>"));
   expect(html.indexOf("Run tests")).toBeGreaterThan(html.indexOf("</details>"));
 });
+
+test("collapses a long final Agent message when requested alongside the review summary", () => {
+  const longMessage = [
+    "Layer breakdown summary",
+    "",
+    "| Layer | Role |",
+    "| --- | --- |",
+    "| apps/api | HTTP & oRPC |",
+    "| packages/db | Drizzle schema |",
+    "| packages/blocks | Shared console views |",
+  ].join("\n");
+  const html = renderToStaticMarkup(
+    <LocaleProvider initialLocale="en">
+      <HostProvider capabilities={{ copyText() {} }}>
+        <AgentTimeline
+          run={{ ...baseRun, summary: longMessage }}
+          events={[{ seq: 1, kind: "agent.message", payload: { text: longMessage } }]}
+          collapseFinalMessage
+        />
+      </HostProvider>
+    </LocaleProvider>,
+  );
+  expect(html).toContain("<details");
+  expect(html).toContain("Show full output");
+  expect(html).toContain("Layer breakdown summary");
+});

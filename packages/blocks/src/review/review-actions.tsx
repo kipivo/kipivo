@@ -144,7 +144,7 @@ export function ReviewActionBar({
 }) {
   const { t } = useLocale();
   return (
-    <div className="flex flex-wrap justify-end gap-2 border-t border-border pt-3">
+    <div className="flex flex-wrap items-center gap-2 border-t border-border pt-3">
       {canReject && (
         <Button ref={rejectButtonRef} disabled={pending} onClick={onStartReject}>
           {t(m.reviewReject)}

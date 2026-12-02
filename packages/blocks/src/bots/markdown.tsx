@@ -39,8 +39,13 @@ function CodeBlock({ children }: { children?: ReactNode }) {
 function MarkdownTable({ children }: { children?: ReactNode }) {
   const { t } = useLocale();
   return (
-    <ScrollArea label={t(m.markdownTable)} className="rounded-control border border-border">
-      <table className="w-max min-w-full border-collapse text-left">{children}</table>
+    <ScrollArea
+      label={t(m.markdownTable)}
+      className="max-w-full rounded-control border border-border"
+    >
+      <table className="w-max min-w-full border-collapse text-left text-xs sm:text-sm">
+        {children}
+      </table>
     </ScrollArea>
   );
 }
@@ -108,7 +113,7 @@ export const BotMarkdown = memo(function BotMarkdown({
   plan?: boolean;
 }) {
   return (
-    <div className="min-w-0 space-y-2 [&_:not(pre)>code]:rounded [&_:not(pre)>code]:bg-card [&_:not(pre)>code]:px-1 [&_:not(pre)>code]:font-mono">
+    <div className="min-w-0 max-w-full space-y-2 [&_:not(pre)>code]:rounded [&_:not(pre)>code]:bg-card [&_:not(pre)>code]:px-1 [&_:not(pre)>code]:font-mono">
       <Markdown
         remarkPlugins={[remarkGfm]}
         urlTransform={(url, key) => (key === "href" ? safeHref(url) : undefined)}

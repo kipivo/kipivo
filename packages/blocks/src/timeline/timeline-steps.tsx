@@ -66,11 +66,13 @@ function rowProps(
 export function TimelineSteps({
   entries,
   finalAgentMessage,
+  collapseFinalMessage = false,
   headSha,
   active,
 }: {
   entries: readonly RunTimelineEntry[];
   finalAgentMessage?: string;
+  collapseFinalMessage?: boolean;
   headSha: string | null;
   active: boolean;
 }) {
@@ -91,7 +93,7 @@ export function TimelineSteps({
     <ScrollArea
       label={t(m.timelineTitle)}
       orientation="vertical"
-      className="max-h-[28rem] [overflow-anchor:none]"
+      className="max-h-[min(36rem,calc(100dvh-18rem))] [overflow-anchor:none]"
       viewportRef={rows.viewport}
       onViewportScroll={rows.onScroll}
     >
@@ -114,6 +116,11 @@ export function TimelineSteps({
               event={segment.event}
               row={row}
               expansion={expansion}
+              collapseOutput={
+                collapseFinalMessage &&
+                segment.event.kind === "agent.message" &&
+                alreadyInAgentMessage(segment.event.output, finalAgentMessage)
+              }
               hideOutput={
                 segment.event.kind === "executor.completed" &&
                 alreadyInAgentMessage(segment.event.output, finalAgentMessage)

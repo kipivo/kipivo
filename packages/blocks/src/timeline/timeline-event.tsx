@@ -51,12 +51,14 @@ function resolveToolStatus(event: RunTimelineEntry): ToolCallStatus {
 export function TimelineEvent({
   event,
   hideOutput,
+  collapseOutput = false,
   headSha,
   row,
   expansion,
 }: {
   event: RunTimelineEntry;
   hideOutput?: boolean;
+  collapseOutput?: boolean;
   headSha?: string | null;
   row?: TimelineRowProps;
   expansion?: Map<number, boolean>;
@@ -156,14 +158,69 @@ export function TimelineEvent({
         {detail && <p className="mt-1 text-sm wrap-anywhere whitespace-pre-wrap">{detail}</p>}
         {visibleOutput &&
           (markdown ? (
-            <div className="mt-1 text-sm wrap-anywhere">
-              <BotMarkdown content={visibleOutput} />
-            </div>
+            collapseOutput ? (
+              <CollapsedMarkdownOutput
+                value={visibleOutput}
+                seq={event.seq}
+                expansion={expansion}
+              />
+            ) : (
+              <div className="mt-1 min-w-0 text-sm wrap-anywhere">
+                <BotMarkdown content={visibleOutput} />
+              </div>
+            )
           ) : (
             <EventOutput value={visibleOutput} seq={event.seq} expansion={expansion} />
           ))}
       </div>
     </li>
+  );
+}
+
+function CollapsedMarkdownOutput({
+  value,
+  seq,
+  expansion,
+}: {
+  value: string;
+  seq: number;
+  expansion?: Map<number, boolean>;
+}) {
+  const { t } = useLocale();
+  const [initialOpen] = useState(() => expansion?.get(seq));
+  const lines = value.split("\n", 5);
+  if (value.length <= 280 && lines.length <= 4)
+    return (
+      <div className="mt-1 min-w-0 text-sm wrap-anywhere">
+        <BotMarkdown content={value} />
+      </div>
+    );
+  const excerpt = Array.from(lines[0] ?? "")
+    .slice(0, 140)
+    .join("")
+    .trimEnd();
+  return (
+    <details
+      className="group mt-1 min-w-0"
+      open={initialOpen}
+      onToggle={({ currentTarget, target }) => {
+        if (currentTarget === target) expansion?.set(seq, currentTarget.open);
+      }}
+    >
+      <summary className="cursor-pointer rounded-control py-1 text-xs font-semibold text-accent-foreground focus-visible:outline focus-visible:outline-primary">
+        <span className="group-open:hidden">{t(m.timelineShowOutput)}</span>
+        <span className="hidden group-open:inline">{t(m.timelineHideOutput)}</span>
+        {excerpt && (
+          <span className="ml-2 font-normal text-muted-foreground group-open:hidden">
+            {excerpt}
+            {value.length > excerpt.length ? "…" : ""}
+          </span>
+        )}
+      </summary>
+      <div className="mt-1.5 min-w-0 text-sm wrap-anywhere">
+        <BotMarkdown content={value} />
+      </div>
+    </details>
   );
 }
 

@@ -20,14 +20,19 @@ export function ScrollArea({
 }) {
   const verticalOnly = orientation === "vertical";
   return (
-    <BaseScrollArea.Root className="min-w-0 overflow-hidden">
+    <BaseScrollArea.Root className="w-full max-w-full min-w-0 overflow-hidden">
       <BaseScrollArea.Viewport
         ref={viewportRef}
         onScroll={onViewportScroll}
         aria-label={label}
         role="region"
         tabIndex={0}
-        className={cn("overscroll-contain", verticalOnly && "overflow-x-hidden", focus, className)}
+        className={cn(
+          "w-full max-w-full overscroll-contain",
+          verticalOnly && "overflow-x-hidden",
+          focus,
+          className,
+        )}
       >
         <BaseScrollArea.Content
           style={verticalOnly ? { minWidth: 0 } : undefined}

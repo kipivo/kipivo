@@ -21,6 +21,7 @@ export interface AgentTimelineProps {
   events?: readonly RunEvent[];
   rawLog?: RpcOutput["runs"]["listArtifacts"][number];
   files?: KipivoClient["files"];
+  collapseFinalMessage?: boolean;
   onCancel?: (input: RpcInput["runs"]["cancel"]) => void | Promise<void>;
   onRetry?: (input: RpcInput["runs"]["retry"]) => void | Promise<void>;
 }
@@ -34,6 +35,7 @@ function Timeline({
   events = noEvents,
   rawLog,
   files,
+  collapseFinalMessage = false,
   onCancel,
   onRetry,
 }: AgentTimelineProps) {
@@ -71,7 +73,7 @@ function Timeline({
         </div>
       }
     >
-      <div className="grid grid-cols-1 gap-4 p-4 sm:p-5">
+      <div className="grid min-w-0 grid-cols-1 gap-4 p-4 sm:p-5">
         <dl className="flex flex-wrap gap-x-4 gap-y-1 text-xs text-muted-foreground">
           {run.subagentLabel && (
             <div className="flex gap-1" aria-label={t(m.botSubagentResult)}>
@@ -133,6 +135,7 @@ function Timeline({
               <TimelineSteps
                 entries={entries}
                 finalAgentMessage={finalAgentMessage}
+                collapseFinalMessage={collapseFinalMessage}
                 headSha={run.headSha}
                 active={!isTerminal(run.status) && run.status !== "awaiting_review"}
               />
@@ -140,9 +143,10 @@ function Timeline({
               <p className="text-sm text-muted-foreground">{t(m.timelineWaiting)}</p>
             )}
             {run.summary &&
+              !collapseFinalMessage &&
               !hasCompletion &&
               !alreadyInAgentMessage(run.summary, finalAgentMessage) && (
-                <div className="text-sm wrap-anywhere text-muted-foreground">
+                <div className="min-w-0 text-sm wrap-anywhere text-muted-foreground">
                   <BotMarkdown content={run.summary} />
                 </div>
               )}

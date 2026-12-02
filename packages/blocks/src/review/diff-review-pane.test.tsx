@@ -51,11 +51,17 @@ function render(overrides: Partial<Run> = {}, content = "") {
 }
 
 test("shows the final answer and follow-up for completion without changes", () => {
-  const html = render({ summary: "The **answer** is ready." });
+  const html = render({
+    summary:
+      "The **answer** is ready.\n\n| Layer | Responsibility |\n| --- | --- |\n| api | routes |",
+  });
   expect(html).toContain("Completed with no code changes");
   expect(html).toContain("<strong>answer</strong>");
   expect(html).toContain("Continue with feedback");
+  expect(html).toContain("Copy message");
+  expect(html).toContain("grid-cols-1");
   expect(html).toContain("lint");
+  expect(html).not.toContain("Unified diff");
   expect(html).not.toContain("Approve and merge locally");
   expect(html).not.toContain("Keep local branch");
 });

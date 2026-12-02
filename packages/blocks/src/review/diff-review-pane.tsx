@@ -249,7 +249,7 @@ function ReviewPane({
       }
     >
       <div
-        className="grid min-w-0 gap-4 p-4 sm:p-5"
+        className="grid min-w-0 grid-cols-1 gap-4 p-4 sm:p-5"
         tabIndex={0}
         onKeyDown={shortcut}
         aria-keyshortcuts="J K C A R"
@@ -302,7 +302,7 @@ function ReviewPane({
             <p className="mt-1">{t(m.reviewTruncatedBody)}</p>
           </div>
         )}
-        {diff ? (
+        {diff?.content.trim() ? (
           <div className="min-w-0 rounded-panel border border-border bg-card">
             <h3 className="rounded-t-panel border-b border-sidebar-border bg-sidebar px-4 py-2.5 text-xs font-semibold text-sidebar-foreground">
               {t(m.reviewDiff)}
@@ -318,7 +318,7 @@ function ReviewPane({
               }
             />
           </div>
-        ) : (
+        ) : run?.status === "completed" && run.summary ? null : (
           <p className="text-sm text-muted-foreground">{t(m.reviewEmpty)}</p>
         )}
         {selection && (

@@ -4,7 +4,9 @@ import { ApprovalCard } from "../bots/bot-approval-card";
 import { RunControls } from "./run-controls";
 import { keys, useRealtime } from "@kipivo/client/react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { Breadcrumb, BreadcrumbItem, Disclosure, Select } from "@kipivo/ui";
+import { Breadcrumb, BreadcrumbItem, Button, Dialog, Select } from "@kipivo/ui";
+import { Add01Icon, Icon } from "@kipivo/ui/icons";
+import { useRef, useState } from "react";
 import { AgentTimeline } from "../timeline/agent-timeline";
 import { DiffReviewPane } from "../review/diff-review-pane";
 import { Notice } from "../notice";
@@ -29,6 +31,8 @@ export function Task({
     navigation: { Link, navigate },
   } = useConsole();
   const { t } = useLocale();
+  const [dispatchOpen, setDispatchOpen] = useState(false);
+  const dispatchTrigger = useRef<HTMLButtonElement>(null);
   const task = useQuery({
     ...client.queries.tasks(workspaceId, projectId),
     select: (data) => data.find((item) => item.id === taskId) ?? null,
@@ -41,8 +45,8 @@ export function Task({
   const taskPath = consolePaths.task(workspaceId, projectId, taskId);
   const runId = selection ? history.find((run) => run.id === selection)?.id : history.at(-1)?.id;
   return (
-    <section className="grid gap-5">
-      <header className="grid gap-2 border-b border-border pb-4">
+    <section className="grid min-w-0 grid-cols-1 gap-4 pb-24">
+      <header className="grid min-w-0 gap-1.5 border-b border-border pb-3">
         <Breadcrumb>
           <BreadcrumbItem>
             <Link
@@ -61,7 +65,55 @@ export function Task({
             </Link>
           </BreadcrumbItem>
         </Breadcrumb>
-        <Title>{task.data?.title ?? t(m.runTaskTitle)}</Title>
+        <div className="flex min-w-0 flex-wrap items-center justify-between gap-2">
+          <Title>{task.data?.title ?? t(m.runTaskTitle)}</Title>
+          <div className="flex min-w-0 flex-wrap items-center gap-2">
+            {history.length > 1 && (
+              <div className="flex items-center gap-2">
+                <label
+                  htmlFor="run-history"
+                  className="text-xs font-medium text-muted-foreground sm:text-sm"
+                >
+                  {t(m.runHistory)}
+                </label>
+                <Select
+                  id="run-history"
+                  size="sm"
+                  className="w-auto"
+                  value={selection ?? ""}
+                  items={[
+                    { value: "", label: t(m.runLatest) },
+                    ...history.map((run, index) => ({
+                      value: run.id,
+                      label: t(m.runHistoryItem, { number: index + 1 }),
+                    })),
+                  ]}
+                  onValueChange={(id) => {
+                    void navigate(
+                      id ? consolePaths.run(workspaceId, projectId, taskId, id) : taskPath,
+                    );
+                  }}
+                />
+              </div>
+            )}
+            {task.data && (
+              <Button
+                ref={dispatchTrigger}
+                size="sm"
+                variant="secondary"
+                onClick={() => setDispatchOpen(true)}
+              >
+                <Icon icon={Add01Icon} size={15} aria-hidden />
+                {t(m.runAnotherTask)}
+              </Button>
+            )}
+          </div>
+        </div>
+        {task.data && task.data.prompt !== task.data.title && (
+          <p className="min-w-0 rounded-control border border-border/80 bg-muted/40 px-3.5 py-2.5 text-sm leading-relaxed wrap-anywhere whitespace-pre-wrap text-muted-foreground">
+            {task.data.prompt}
+          </p>
+        )}
       </header>
       {task.isError ? (
         <Notice retry={() => void task.refetch()}>{t(m.runTaskFailed)}</Notice>
@@ -69,36 +121,6 @@ export function Task({
         <Notice>{t(m.runTaskLoading)}</Notice>
       ) : task.data ? (
         <>
-          {task.data.prompt !== task.data.title && (
-            <p className="max-w-prose whitespace-pre-wrap text-muted-foreground">
-              {task.data.prompt}
-            </p>
-          )}
-          {history.length > 1 && (
-            <div className="flex flex-wrap items-center gap-2">
-              <label htmlFor="run-history" className="text-sm font-semibold">
-                {t(m.runHistory)}
-              </label>
-              <Select
-                id="run-history"
-                size="sm"
-                className="w-auto"
-                value={selection ?? ""}
-                items={[
-                  { value: "", label: t(m.runLatest) },
-                  ...history.map((run, index) => ({
-                    value: run.id,
-                    label: t(m.runHistoryItem, { number: index + 1 }),
-                  })),
-                ]}
-                onValueChange={(id) => {
-                  void navigate(
-                    id ? consolePaths.run(workspaceId, projectId, taskId, id) : taskPath,
-                  );
-                }}
-              />
-            </div>
-          )}
           {runs.isError ? (
             <Notice retry={() => void runs.refetch()}>{t(m.runHistoryFailed)}</Notice>
           ) : runs.isPending ? (
@@ -116,15 +138,19 @@ export function Task({
           ) : (
             <Notice>{t(selection ? m.runNotFound : m.runNoneForTask)}</Notice>
           )}
-          <Disclosure
-            className="max-w-xl rounded-panel border border-border bg-card"
-            summaryClassName="px-4 py-3 text-sm font-semibold"
-            summary={t(m.runAnotherTask)}
+          <Dialog
+            title={t(m.runAnotherTask)}
+            open={dispatchOpen}
+            onOpenChange={setDispatchOpen}
+            returnFocus={dispatchTrigger}
           >
-            <div className="px-3 pb-3">
-              <Dispatch key={taskId} workspaceId={workspaceId} only={projectId} />
-            </div>
-          </Disclosure>
+            <Dispatch
+              key={taskId}
+              workspaceId={workspaceId}
+              only={projectId}
+              onDispatched={() => setDispatchOpen(false)}
+            />
+          </Dialog>
         </>
       ) : (
         <Notice>{t(m.runTaskMissing)}</Notice>
@@ -162,8 +188,8 @@ function RunDetail({
   if (run.isError || events.isError || artifacts.isError || reviewComments.isError)
     return <Notice retry={refresh}>{t(m.runDetailsFailed)}</Notice>;
   return (
-    <div className="grid grid-cols-1 items-start gap-5 xl:grid-cols-[minmax(0,0.85fr)_minmax(0,1.25fr)]">
-      <div className="grid min-w-0 content-start gap-3">
+    <div className="grid min-w-0 grid-cols-1 items-start gap-5 xl:grid-cols-[minmax(0,0.85fr)_minmax(0,1.15fr)]">
+      <div className="grid min-w-0 grid-cols-1 content-start gap-3">
         {approvals.data
           ?.filter((approval) => approval.kind !== "merge_diff" && approval.status === "pending")
           .map((approval) => (
@@ -175,6 +201,7 @@ function RunDetail({
           events={events.data}
           rawLog={artifacts.data?.find(({ kind }) => kind === "raw_log")}
           files={client.files}
+          collapseFinalMessage={run.data?.status === "completed" && Boolean(run.data.summary)}
           onCancel={async (input) => {
             await client.rpc.runs.cancel(input);
             refresh();
