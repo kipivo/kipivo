@@ -151,7 +151,7 @@ export function WorkspaceSidebar({
           className={`flex items-center ${compact ? "flex-col gap-2" : "justify-between gap-2 px-0.5"}`}
         >
           <Link
-            href={consolePaths.home}
+            href={workspaceId ? consolePaths.workspace(workspaceId) : consolePaths.home}
             aria-label="Kipivo"
             onClick={onNavigate}
             className="flex items-center gap-2 rounded-control py-0.5 text-sm font-semibold tracking-tight text-sidebar-foreground hover:opacity-85"

@@ -11,15 +11,13 @@ async function chooseOption(page: Page, select: Locator, name: string) {
   await page.getByRole("option", { name, exact: true }).click();
 }
 
-async function login(page: Page, workspaceHeading = "Workspaces") {
+async function login(page: Page, projectsHeading = "Projects") {
   await page.goto("/");
-  const zh = workspaceHeading === "工作区";
+  const zh = projectsHeading === "项目";
   await page.getByLabel(zh ? "开发登录用户名" : "Development username").fill("golden");
   await page.getByRole("button", { name: zh ? "开发登录" : "Dev Login" }).click();
-  await expect(page).toHaveURL(/\/console$/);
-  await expect(page.getByRole("heading", { name: workspaceHeading, exact: true })).toBeVisible();
-  await page.getByRole("link", { name: "Personal" }).click();
   await expect(page).toHaveURL(/\/console\/workspaces\/[\da-f-]{36}$/);
+  await expect(page.getByRole("heading", { name: projectsHeading, exact: true })).toBeVisible();
 }
 
 async function dispatch(page: Page, prompt: string) {
@@ -62,7 +60,7 @@ for (const client of ["desktop", "mobile"]) {
   });
 }
 
-test("signed-in home shows workspaces before JavaScript and remains interactive", async ({
+test("signed-in home redirects to the default workspace before JavaScript and remains interactive", async ({
   baseURL,
   browser,
   context,
@@ -82,11 +80,6 @@ test("signed-in home shows workspaces before JavaScript and remains interactive"
   try {
     const initialPage = await noScripts.newPage();
     await initialPage.goto("/");
-    await expect(initialPage).toHaveURL(/\/console$/);
-    const workspace = initialPage.getByRole("link", { name: "Personal", exact: true });
-    await expect(workspace).toBeVisible();
-    await expect(initialPage.getByText(/Loading workspaces?/)).toHaveCount(0);
-    await workspace.click();
     await expect(initialPage).toHaveURL(/\/console\/workspaces\/[\da-f-]{36}$/);
   } finally {
     await noScripts.close();
@@ -100,7 +93,8 @@ test("signed-in home shows workspaces before JavaScript and remains interactive"
   );
   await page.goto("/");
   expect((await browserQuery).ok()).toBe(true);
-  await expect(page.getByRole("link", { name: "Personal", exact: true })).toBeVisible();
+  await expect(page).toHaveURL(/\/console\/workspaces\/[\da-f-]{36}$/);
+  await expect(page.getByRole("heading", { name: "Projects", exact: true })).toBeVisible();
   const signOut = page.waitForResponse((response) => response.url().endsWith("/api/auth/sign-out"));
   await page.getByRole("button", { name: "Account", exact: true }).click();
   await page.getByRole("menuitem", { name: "Sign out", exact: true }).click();
@@ -109,7 +103,7 @@ test("signed-in home shows workspaces before JavaScript and remains interactive"
   expect(renderErrors).toEqual([]);
 });
 
-test("opens a workspace when a click spans console hydration", async ({
+test("opens the default workspace cleanly across console hydration", async ({
   context,
   baseURL,
   page,
@@ -127,19 +121,14 @@ test("opens a workspace when a click spans console hydration", async ({
   });
   try {
     await page.goto("/console", { waitUntil: "commit" });
-    const workspace = page.getByRole("link", { name: "Personal", exact: true });
-    const href = await workspace.getAttribute("href");
-    expect(href).toMatch(/^\/console\/workspaces\/[\da-f-]{36}$/);
-    await workspace.hover();
-    await page.mouse.down();
+    await expect(page).toHaveURL(/\/console\/workspaces\/[\da-f-]{36}$/);
 
     const browserQuery = page.waitForResponse(
       (response) => new URL(response.url()).pathname === "/rpc/workspaces/list",
     );
     scripts.resolve();
     expect((await browserQuery).ok()).toBe(true);
-    await page.mouse.up();
-    await expect(page).toHaveURL(href!);
+    await expect(page.getByRole("link", { name: "golden-repo main" })).toBeVisible();
   } finally {
     scripts.resolve();
   }
@@ -172,8 +161,8 @@ test("dev login shows an online runner and its bound project", async ({ page }) 
   };
   page.on("request", trackSession);
   await page.goto("/sign-in");
-  await expect(page).toHaveURL(/\/console$/);
-  await expect(page.getByRole("heading", { name: "Workspaces" })).toBeVisible();
+  await expect(page).toHaveURL(/\/console\/workspaces\/[\da-f-]{36}$/);
+  await expect(page.getByRole("heading", { name: "Projects" })).toBeVisible();
   page.off("request", trackSession);
   expect(sessionRequests).toBe(1);
 
@@ -482,7 +471,7 @@ test.describe("Simplified Chinese Bot console", () => {
   }) => {
     await rm(gate, { force: true });
     try {
-      await login(page, "工作区");
+      await login(page, "项目");
       await page.getByRole("link", { name: "机器人", exact: true }).click();
       await page.getByRole("button", { name: "新建机器人" }).click();
       const create = page.getByRole("dialog", { name: "新建机器人" });
@@ -713,7 +702,7 @@ test("changes console appearance and language without reloading", async ({ page 
   await page.getByRole("menuitem", { name: "退出登录", exact: true }).click();
   await expect(page.getByRole("alert").filter({ hasText: "退出登录失败。" })).toBeVisible();
   await page.getByRole("link", { name: "Kipivo", exact: true }).click();
-  await expect(page.getByRole("heading", { name: "工作区", exact: true })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "项目", exact: true })).toBeVisible();
 });
 
 test("waits for an approved plan before editing and accepts only supported run input", async ({

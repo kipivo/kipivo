@@ -11,7 +11,7 @@ test("Agent Inbox filters personal run results without consuming unread notifica
   });
   expect(login.ok()).toBe(true);
   await page.goto("/console");
-  await page.getByRole("link", { name: "Personal" }).click();
+  await page.waitForURL(/\/console\/workspaces\/[\da-f-]{36}$/);
   const targetPath = new URL(page.url()).pathname + "/activity";
   const mutations: string[] = [];
   page.on("request", (request) => {

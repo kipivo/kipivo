@@ -16,6 +16,12 @@ const unavailableCookie = "better-auth.session_token=fixture-unavailable";
 const fixtureWorkspace = {
   id: "01942f01-0000-7000-8000-000000000001",
   name: "SSR workspace fixture",
+  isPersonal: true,
+};
+const fixtureTeamWorkspace = {
+  id: "01942f01-0000-7000-8000-000000000002",
+  name: "SSR team fixture",
+  isPersonal: false,
 };
 
 function request(path: string, headers?: HeadersInit) {
@@ -47,7 +53,8 @@ beforeAll(async () => {
       }
       if (path === "/rpc/workspaces/list") {
         workspaceChecks.push(cookie);
-        if (cookie === fixtureCookie) return Response.json({ json: [fixtureWorkspace] });
+        if (cookie === fixtureCookie)
+          return Response.json({ json: [fixtureTeamWorkspace, fixtureWorkspace] });
         if (cookie === emptyCookie) return Response.json({ json: [] });
         return new Response(null, { status: 503 });
       }
@@ -262,21 +269,19 @@ test("robots and sitemap use the configured origin and include only localized pu
       assert.ok(xml.includes(`<loc>https://public.example.test/${lang}${page}</loc>`));
 });
 
-test("signed-in console renders workspace links directly in the initial private document", async () => {
+test("signed-in console redirects directly to the default workspace in the initial private response", async () => {
   const headers = { cookie: `${fixtureCookie}; unrelated=cookie; kipivo_locale=en` };
   const sessionsBefore = sessionChecks.length;
   const workspacesBefore = workspaceChecks.length;
   const consolePage = await request("/console", headers);
-  assert.equal(consolePage.status, 200);
+  assert.equal(consolePage.status, 307);
   assert.equal(consolePage.headers.get("cache-control"), "no-store");
-  const html = await consolePage.text();
-  assert.match(
-    html,
-    new RegExp(
-      `<a[^>]+href="/console/workspaces/${fixtureWorkspace.id}"[^>]*>${fixtureWorkspace.name}</a>`,
-    ),
+  assert.equal(
+    new URL(consolePage.headers.get("location")!, origin).pathname,
+    `/console/workspaces/${fixtureWorkspace.id}`,
   );
-  assert.doesNotMatch(html, /Loading workspaces?|fixture-session|unrelated=cookie/);
+  const body = await consolePage.text();
+  assert.doesNotMatch(body, /fixture-session|unrelated=cookie/);
   assert.deepEqual(sessionChecks.slice(sessionsBefore), [fixtureCookie]);
   assert.deepEqual(workspaceChecks.slice(workspacesBefore), [fixtureCookie]);
 

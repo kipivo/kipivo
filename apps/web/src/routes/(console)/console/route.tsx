@@ -1,7 +1,7 @@
 import { useLocale } from "@kipivo/i18n";
 import { publicLoadingWorkspace } from "@kipivo/i18n/messages";
 import { Notice } from "@kipivo/ui";
-import { createFileRoute, useLocation } from "@tanstack/react-router";
+import { createFileRoute, redirect, useLocation } from "@tanstack/react-router";
 import { startTransition, Suspense, useEffect, useState } from "react";
 import { AppShell } from "../../../app-shell";
 import { useBrowserSession } from "../../../auth";
@@ -18,8 +18,17 @@ export const Route = createFileRoute("/(console)/console")({
     if (!import.meta.env.SSR) return;
     const isHome = ["/console", "/console/"].includes(location.pathname);
     const data = await preflightSession({ data: isHome });
-    if (isHome && data?.session === "signed-in")
+    if (isHome && data?.session === "signed-in") {
+      const target =
+        data.workspaces?.find((workspace) => workspace.isPersonal) ?? data.workspaces?.[0];
+      if (target)
+        throw redirect({
+          to: "/console/workspaces/$workspaceId",
+          params: { workspaceId: target.id },
+          headers: { "cache-control": "no-store" },
+        });
       await Promise.all([preloadConsole(), preloadWorkspaceIndex()]);
+    }
     return data;
   },
   component: ConsoleLayout,

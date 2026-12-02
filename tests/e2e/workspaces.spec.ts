@@ -19,7 +19,7 @@ test("creates a team and accepts its invitation after signing into the matching 
   });
   expect(login.ok()).toBe(true);
   await page.goto("/console");
-  await page.getByRole("link", { name: "Personal", exact: true }).click();
+  await expect(page).toHaveURL(/\/console\/workspaces\/[\da-f-]{36}$/);
   await page.getByRole("button", { name: "New workspace" }).click();
   const create = page.getByRole("dialog", { name: "New workspace" });
   await create.getByLabel("Workspace name").fill("Design team");

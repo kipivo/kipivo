@@ -8,11 +8,19 @@ import type { RpcOutput } from "@kipivo/protocol";
 import { Avatar } from "@kipivo/ui";
 import { ArrowRight01Icon, Icon } from "@kipivo/ui/icons";
 import { useQuery } from "@tanstack/react-query";
+import { useEffect, useState } from "react";
 import { consolePaths } from "../console-paths";
 import { Notice } from "../notice";
 import { useMessages } from "../shared";
 import { useConsole } from "./context";
 import { Title } from "./presentation";
+
+export function defaultWorkspace<T extends { id: string; isPersonal?: boolean }>(
+  workspaces?: readonly T[],
+) {
+  if (!workspaces?.length) return undefined;
+  return workspaces.find((workspace) => workspace.isPersonal) ?? workspaces[0];
+}
 
 export function WorkspaceIndex({
   initialWorkspaces,
@@ -21,18 +29,35 @@ export function WorkspaceIndex({
 }) {
   const {
     client,
-    navigation: { Link },
+    navigation: { Link, navigate },
   } = useConsole();
   const { locale } = useMessages();
+  const [failedTarget, setFailedTarget] = useState<string | null>(null);
   const workspaces = useQuery({
     ...client.queries.workspaces(),
     initialData: initialWorkspaces,
     initialDataUpdatedAt: initialWorkspaces ? 0 : undefined,
   });
+  const target = defaultWorkspace(workspaces.data);
+  const targetId = target?.id;
+
+  useEffect(() => {
+    if (!targetId) return;
+    let active = true;
+    void navigate(consolePaths.workspace(targetId), { replace: true }).catch(() => {
+      if (active) setFailedTarget(targetId);
+    });
+    return () => {
+      active = false;
+    };
+  }, [navigate, targetId]);
+
+  const redirecting = Boolean(targetId && failedTarget !== targetId);
+
   return (
     <section className="grid gap-5">
       <Title>{workspacesTitle({}, { locale })}</Title>
-      {workspaces.isPending ? (
+      {workspaces.isPending || redirecting ? (
         <Notice>{workspaceListLoading({}, { locale })}</Notice>
       ) : workspaces.isError ? (
         <Notice retry={() => void workspaces.refetch()}>

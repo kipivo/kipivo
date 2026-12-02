@@ -52,7 +52,7 @@ flowchart TD
 
 `i18n` 使用 Paraglide 从英中 JSON 生成消息函数，Turbo 在三端构建和检查前编译。各宿主通过独立的 `LocaleProvider` 决定语言，消息显式接收 locale。Web 从当前请求的 Cookie 和 `Accept-Language` 初始化，Desktop 由宿主持久化，Mobile 默认跟随系统语言。
 
-Web 和 Desktop 通过 `ui` 复用文档壳的跳转链接、未找到提示和语言页脚。Web 的 `(auth)` 与 `(console)` 布局挂载浏览器会话和语言偏好控件。`(marketing)` 与 `(docs)`（法务页 `/$lang/privacy`、`/$lang/terms`）使用路由参数选择语言，无需加载会话；Web 的 `/docs` 与 `/$lang/docs` 保留兼容跳转，直接重定向到独立文档站（默认 `https://docs.kipivo.com/{locale}`，可通过 `KIPIVO_DOCS_URL` 覆盖）。Web 的 `/` 服务公开落地页。已登录用户重定向至 `/console`，由入口在服务端预取工作区列表并动态加载控制台实现。未登录访客可访问落地页、法务页和登录页，无需下载控制台交互代码或 RPC 客户端。Desktop 的 `/` 进入同一个控制台入口。
+Web 和 Desktop 通过 `ui` 复用文档壳的跳转链接、未找到提示和语言页脚。Web 的 `(auth)` 与 `(console)` 布局挂载浏览器会话和语言偏好控件。`(marketing)` 与 `(docs)`（法务页 `/$lang/privacy`、`/$lang/terms`）使用路由参数选择语言，无需加载会话；Web 的 `/docs` 与 `/$lang/docs` 保留兼容跳转，直接重定向到独立文档站（默认 `https://docs.kipivo.com/{locale}`，可通过 `KIPIVO_DOCS_URL` 覆盖）。Web 的 `/` 服务公开落地页。已登录用户重定向至 `/console`，入口优先自动跳转至默认工作区（`isPersonal` 个人工作区，缺失时取列表首个；Web 服务端预取工作区列表后直接重定向以消除中间选择页，Desktop 与客户端导航加载后替换跳转，工作区为空或预取失败时回退到工作区页，切换与新建通过侧栏 `WorkspaceSwitcher` 完成）。未登录访客可访问落地页、法务页和登录页，无需下载控制台交互代码或 RPC 客户端。Desktop 的 `/` 进入同一个控制台入口。
 
 ## 数据模型
 

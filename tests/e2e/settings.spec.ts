@@ -12,7 +12,6 @@ test("Settings opens General by default and preserves Memory deep links", async 
   });
   expect(login.ok()).toBe(true);
   await page.goto("/console");
-  await page.getByRole("link", { name: "Personal", exact: true }).click();
   await page.waitForURL(/\/console\/workspaces\/[\da-f-]{36}$/);
   const workspaceId = new URL(page.url()).pathname.split("/").at(-1);
   const content = "Memory settings deep-link fixture";

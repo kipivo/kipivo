@@ -42,7 +42,10 @@ export const preflightSession = createServerFn({ method: "GET" })
         },
       });
       const workspaces = await rpc.workspaces.list({}, { signal });
-      return { session, workspaces: workspaces.map(({ id, name }) => ({ id, name })) };
+      return {
+        session,
+        workspaces: workspaces.map(({ id, name, isPersonal }) => ({ id, name, isPersonal })),
+      };
     } catch {
       // A signed-in browser can still fetch workspaces via the normal query.
       return { session };

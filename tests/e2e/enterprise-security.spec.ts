@@ -28,7 +28,7 @@ test("registers a UV-protected passkey and signs in with it", async ({
     });
     expect(signup.ok()).toBe(true);
     await page.goto("/console");
-    await page.getByRole("link", { name: "Personal", exact: true }).click();
+    await expect(page).toHaveURL(/\/console\/workspaces\/[\da-f-]{36}$/);
     await page.getByRole("link", { name: "Settings", exact: true }).click();
     await page.getByRole("tab", { name: "Security", exact: true }).click();
     const register = page.waitForResponse(
@@ -51,8 +51,8 @@ test("registers a UV-protected passkey and signs in with it", async ({
     );
     await page.getByRole("button", { name: "Sign in with a passkey" }).click();
     expect(await (await options).json()).toMatchObject({ userVerification: "required" });
-    await expect(page).toHaveURL(/\/console$/);
-    await expect(page.getByRole("link", { name: "Personal", exact: true })).toBeVisible();
+    await expect(page).toHaveURL(/\/console\/workspaces\/[\da-f-]{36}$/);
+    await expect(page.getByRole("heading", { name: "Projects", exact: true })).toBeVisible();
   } finally {
     await devtools
       .send("WebAuthn.removeVirtualAuthenticator", { authenticatorId })
