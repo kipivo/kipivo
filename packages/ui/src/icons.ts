@@ -40,6 +40,7 @@ export {
   PinOffIcon,
   Plug01Icon,
   Pulse01Icon,
+  PuzzleIcon,
   Search01Icon,
   SentIcon,
   ServerStack01Icon,

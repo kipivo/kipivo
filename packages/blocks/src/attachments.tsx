@@ -261,7 +261,7 @@ export function AttachmentList({ client, ids }: { client: FileClient; ids?: read
   );
 }
 
-export function Attachment({
+function Attachment({
   client,
   id,
   metadata,

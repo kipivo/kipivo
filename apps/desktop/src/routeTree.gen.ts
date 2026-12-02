@@ -24,6 +24,8 @@ import { Route as consoleConsoleWorkspacesWorkspaceIdActivityRouteImport } from 
 import { Route as consoleConsoleWorkspacesWorkspaceIdBotsRouteRouteImport } from './routes/(console)/console/workspaces/$workspaceId/bots/route'
 import { Route as consoleConsoleWorkspacesWorkspaceIdFilesRouteImport } from './routes/(console)/console/workspaces/$workspaceId/files'
 import { Route as consoleConsoleWorkspacesWorkspaceIdIntegrationsRouteImport } from './routes/(console)/console/workspaces/$workspaceId/integrations'
+import { Route as consoleConsoleWorkspacesWorkspaceIdPluginsRouteImport } from './routes/(console)/console/workspaces/$workspaceId/plugins'
+import { Route as consoleConsoleWorkspacesWorkspaceIdRoutinesRouteImport } from './routes/(console)/console/workspaces/$workspaceId/routines'
 import { Route as consoleConsoleWorkspacesWorkspaceIdRunnersRouteImport } from './routes/(console)/console/workspaces/$workspaceId/runners'
 import { Route as consoleConsoleWorkspacesWorkspaceIdSettingsRouteImport } from './routes/(console)/console/workspaces/$workspaceId/settings'
 import { Route as consoleConsoleWorkspacesWorkspaceIdBotsIndexRouteImport } from './routes/(console)/console/workspaces/$workspaceId/bots/index'
@@ -115,6 +117,18 @@ const consoleConsoleWorkspacesWorkspaceIdIntegrationsRoute =
     path: '/integrations',
     getParentRoute: () => consoleConsoleWorkspacesWorkspaceIdRouteRoute,
   } as any)
+const consoleConsoleWorkspacesWorkspaceIdPluginsRoute =
+  consoleConsoleWorkspacesWorkspaceIdPluginsRouteImport.update({
+    id: '/plugins',
+    path: '/plugins',
+    getParentRoute: () => consoleConsoleWorkspacesWorkspaceIdRouteRoute,
+  } as any)
+const consoleConsoleWorkspacesWorkspaceIdRoutinesRoute =
+  consoleConsoleWorkspacesWorkspaceIdRoutinesRouteImport.update({
+    id: '/routines',
+    path: '/routines',
+    getParentRoute: () => consoleConsoleWorkspacesWorkspaceIdRouteRoute,
+  } as any)
 const consoleConsoleWorkspacesWorkspaceIdRunnersRoute =
   consoleConsoleWorkspacesWorkspaceIdRunnersRouteImport.update({
     id: '/runners',
@@ -193,6 +207,8 @@ export interface FileRoutesByFullPath {
   '/console/workspaces/$workspaceId/activity': typeof consoleConsoleWorkspacesWorkspaceIdActivityRoute
   '/console/workspaces/$workspaceId/files': typeof consoleConsoleWorkspacesWorkspaceIdFilesRoute
   '/console/workspaces/$workspaceId/integrations': typeof consoleConsoleWorkspacesWorkspaceIdIntegrationsRoute
+  '/console/workspaces/$workspaceId/plugins': typeof consoleConsoleWorkspacesWorkspaceIdPluginsRoute
+  '/console/workspaces/$workspaceId/routines': typeof consoleConsoleWorkspacesWorkspaceIdRoutinesRoute
   '/console/workspaces/$workspaceId/runners': typeof consoleConsoleWorkspacesWorkspaceIdRunnersRoute
   '/console/workspaces/$workspaceId/settings': typeof consoleConsoleWorkspacesWorkspaceIdSettingsRoute
   '/console/workspaces/$workspaceId/': typeof consoleConsoleWorkspacesWorkspaceIdIndexRoute
@@ -214,6 +230,8 @@ export interface FileRoutesByTo {
   '/console/workspaces/$workspaceId/activity': typeof consoleConsoleWorkspacesWorkspaceIdActivityRoute
   '/console/workspaces/$workspaceId/files': typeof consoleConsoleWorkspacesWorkspaceIdFilesRoute
   '/console/workspaces/$workspaceId/integrations': typeof consoleConsoleWorkspacesWorkspaceIdIntegrationsRoute
+  '/console/workspaces/$workspaceId/plugins': typeof consoleConsoleWorkspacesWorkspaceIdPluginsRoute
+  '/console/workspaces/$workspaceId/routines': typeof consoleConsoleWorkspacesWorkspaceIdRoutinesRoute
   '/console/workspaces/$workspaceId/runners': typeof consoleConsoleWorkspacesWorkspaceIdRunnersRoute
   '/console/workspaces/$workspaceId/settings': typeof consoleConsoleWorkspacesWorkspaceIdSettingsRoute
   '/console/workspaces/$workspaceId': typeof consoleConsoleWorkspacesWorkspaceIdIndexRoute
@@ -239,6 +257,8 @@ export interface FileRoutesById {
   '/(console)/console/workspaces/$workspaceId/activity': typeof consoleConsoleWorkspacesWorkspaceIdActivityRoute
   '/(console)/console/workspaces/$workspaceId/files': typeof consoleConsoleWorkspacesWorkspaceIdFilesRoute
   '/(console)/console/workspaces/$workspaceId/integrations': typeof consoleConsoleWorkspacesWorkspaceIdIntegrationsRoute
+  '/(console)/console/workspaces/$workspaceId/plugins': typeof consoleConsoleWorkspacesWorkspaceIdPluginsRoute
+  '/(console)/console/workspaces/$workspaceId/routines': typeof consoleConsoleWorkspacesWorkspaceIdRoutinesRoute
   '/(console)/console/workspaces/$workspaceId/runners': typeof consoleConsoleWorkspacesWorkspaceIdRunnersRoute
   '/(console)/console/workspaces/$workspaceId/settings': typeof consoleConsoleWorkspacesWorkspaceIdSettingsRoute
   '/(console)/console/workspaces/$workspaceId/': typeof consoleConsoleWorkspacesWorkspaceIdIndexRoute
@@ -265,6 +285,8 @@ export interface FileRouteTypes {
     | '/console/workspaces/$workspaceId/activity'
     | '/console/workspaces/$workspaceId/files'
     | '/console/workspaces/$workspaceId/integrations'
+    | '/console/workspaces/$workspaceId/plugins'
+    | '/console/workspaces/$workspaceId/routines'
     | '/console/workspaces/$workspaceId/runners'
     | '/console/workspaces/$workspaceId/settings'
     | '/console/workspaces/$workspaceId/'
@@ -286,6 +308,8 @@ export interface FileRouteTypes {
     | '/console/workspaces/$workspaceId/activity'
     | '/console/workspaces/$workspaceId/files'
     | '/console/workspaces/$workspaceId/integrations'
+    | '/console/workspaces/$workspaceId/plugins'
+    | '/console/workspaces/$workspaceId/routines'
     | '/console/workspaces/$workspaceId/runners'
     | '/console/workspaces/$workspaceId/settings'
     | '/console/workspaces/$workspaceId'
@@ -310,6 +334,8 @@ export interface FileRouteTypes {
     | '/(console)/console/workspaces/$workspaceId/activity'
     | '/(console)/console/workspaces/$workspaceId/files'
     | '/(console)/console/workspaces/$workspaceId/integrations'
+    | '/(console)/console/workspaces/$workspaceId/plugins'
+    | '/(console)/console/workspaces/$workspaceId/routines'
     | '/(console)/console/workspaces/$workspaceId/runners'
     | '/(console)/console/workspaces/$workspaceId/settings'
     | '/(console)/console/workspaces/$workspaceId/'
@@ -434,6 +460,20 @@ declare module '@tanstack/react-router' {
       path: '/integrations'
       fullPath: '/console/workspaces/$workspaceId/integrations'
       preLoaderRoute: typeof consoleConsoleWorkspacesWorkspaceIdIntegrationsRouteImport
+      parentRoute: typeof consoleConsoleWorkspacesWorkspaceIdRouteRoute
+    }
+    '/(console)/console/workspaces/$workspaceId/plugins': {
+      id: '/(console)/console/workspaces/$workspaceId/plugins'
+      path: '/plugins'
+      fullPath: '/console/workspaces/$workspaceId/plugins'
+      preLoaderRoute: typeof consoleConsoleWorkspacesWorkspaceIdPluginsRouteImport
+      parentRoute: typeof consoleConsoleWorkspacesWorkspaceIdRouteRoute
+    }
+    '/(console)/console/workspaces/$workspaceId/routines': {
+      id: '/(console)/console/workspaces/$workspaceId/routines'
+      path: '/routines'
+      fullPath: '/console/workspaces/$workspaceId/routines'
+      preLoaderRoute: typeof consoleConsoleWorkspacesWorkspaceIdRoutinesRouteImport
       parentRoute: typeof consoleConsoleWorkspacesWorkspaceIdRouteRoute
     }
     '/(console)/console/workspaces/$workspaceId/runners': {
@@ -589,6 +629,8 @@ interface consoleConsoleWorkspacesWorkspaceIdRouteRouteChildren {
   consoleConsoleWorkspacesWorkspaceIdActivityRoute: typeof consoleConsoleWorkspacesWorkspaceIdActivityRoute
   consoleConsoleWorkspacesWorkspaceIdFilesRoute: typeof consoleConsoleWorkspacesWorkspaceIdFilesRoute
   consoleConsoleWorkspacesWorkspaceIdIntegrationsRoute: typeof consoleConsoleWorkspacesWorkspaceIdIntegrationsRoute
+  consoleConsoleWorkspacesWorkspaceIdPluginsRoute: typeof consoleConsoleWorkspacesWorkspaceIdPluginsRoute
+  consoleConsoleWorkspacesWorkspaceIdRoutinesRoute: typeof consoleConsoleWorkspacesWorkspaceIdRoutinesRoute
   consoleConsoleWorkspacesWorkspaceIdRunnersRoute: typeof consoleConsoleWorkspacesWorkspaceIdRunnersRoute
   consoleConsoleWorkspacesWorkspaceIdSettingsRoute: typeof consoleConsoleWorkspacesWorkspaceIdSettingsRoute
   consoleConsoleWorkspacesWorkspaceIdIndexRoute: typeof consoleConsoleWorkspacesWorkspaceIdIndexRoute
@@ -605,6 +647,10 @@ const consoleConsoleWorkspacesWorkspaceIdRouteRouteChildren: consoleConsoleWorks
       consoleConsoleWorkspacesWorkspaceIdFilesRoute,
     consoleConsoleWorkspacesWorkspaceIdIntegrationsRoute:
       consoleConsoleWorkspacesWorkspaceIdIntegrationsRoute,
+    consoleConsoleWorkspacesWorkspaceIdPluginsRoute:
+      consoleConsoleWorkspacesWorkspaceIdPluginsRoute,
+    consoleConsoleWorkspacesWorkspaceIdRoutinesRoute:
+      consoleConsoleWorkspacesWorkspaceIdRoutinesRoute,
     consoleConsoleWorkspacesWorkspaceIdRunnersRoute:
       consoleConsoleWorkspacesWorkspaceIdRunnersRoute,
     consoleConsoleWorkspacesWorkspaceIdSettingsRoute:

@@ -28,9 +28,11 @@ type Destination = {
     | "workspaces"
     | "bots"
     | "activity"
+    | "routines"
     | "projects"
     | "files"
     | "runners"
+    | "plugins"
     | "integrations"
     | "settings";
   label: string;
@@ -74,6 +76,11 @@ export function WorkspaceSidebar({
           description: pending ? t(consolePending, { count: pending }) : undefined,
         },
         {
+          icon: "routines",
+          label: t(m.routinesTitle),
+          href: consolePaths.routines(workspaceId),
+        },
+        {
           icon: "projects",
           label: t(m.workspaceProjects),
           href: consolePaths.workspace(workspaceId),
@@ -94,6 +101,11 @@ export function WorkspaceSidebar({
           href: consolePaths.runners(workspaceId),
           count: online || undefined,
           description: t(consoleOnline, { count: online }),
+        },
+        {
+          icon: "plugins",
+          label: t(m.pluginsTitle),
+          href: consolePaths.plugins(workspaceId),
         },
         {
           icon: "integrations",

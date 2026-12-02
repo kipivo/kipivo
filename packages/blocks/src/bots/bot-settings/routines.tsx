@@ -1,3 +1,4 @@
+import { keys } from "@kipivo/client/react";
 import { useLocale } from "@kipivo/i18n";
 import * as m from "@kipivo/i18n/messages";
 import type { RpcOutput } from "@kipivo/protocol";
@@ -35,6 +36,7 @@ export function BotRoutineSettings({ bot }: { bot: Bot }) {
 
   function refresh() {
     void cache.invalidateQueries({ queryKey: options.queryKey });
+    void cache.invalidateQueries({ queryKey: keys.workspaceRoutines(bot.workspaceId) });
   }
 
   function closeEditor() {

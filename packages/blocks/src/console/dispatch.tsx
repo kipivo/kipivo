@@ -3,7 +3,7 @@ import { keys } from "@kipivo/client/react";
 import { useLocale } from "@kipivo/i18n";
 import { commandLoading, commandLoadFailed, commonTryAgain } from "@kipivo/i18n/messages";
 import { useQueryClient } from "@tanstack/react-query";
-import { useState } from "react";
+import { useRef, type RefObject } from "react";
 import { CommandBar, type DispatchInput, type DispatchProject } from "../command-bar";
 import { Notice } from "../notice";
 
@@ -11,18 +11,28 @@ import { consolePaths } from "../console-paths";
 import { useConsole } from "./context";
 import { useInventory } from "./inventory";
 
+export type DispatchDraft = {
+  projectId: string;
+  prompt: string;
+  attachmentKey: string;
+  labelsKey: string;
+  taskId: string;
+};
+
 export function Dispatch({
   workspaceId,
   only,
   initialPrompt,
   onDispatched,
   detached = false,
+  draftRef,
 }: {
   workspaceId: string;
   only?: string;
   initialPrompt?: string;
   onDispatched?: () => void;
   detached?: boolean;
+  draftRef?: RefObject<DispatchDraft | undefined>;
 }) {
   const { client } = useConsole();
   const messages = { locale: useLocale().locale };
@@ -60,13 +70,8 @@ export function Dispatch({
       };
     });
   // Retain the created task if the run request fails, so submitting again does not duplicate it.
-  const [draft, setDraft] = useState<{
-    projectId: string;
-    prompt: string;
-    attachmentKey: string;
-    labelsKey: string;
-    taskId: string;
-  }>();
+  const localDraftRef = useRef<DispatchDraft | undefined>(undefined);
+  const activeDraftRef = draftRef ?? localDraftRef;
   async function dispatch({
     projectId,
     executor,
@@ -79,6 +84,7 @@ export function Dispatch({
   }: DispatchInput) {
     const attachmentKey = fileIds?.join(",") ?? "";
     const labelsKey = requiredLabels?.join(",") ?? "";
+    const draft = activeDraftRef.current;
     let taskId =
       draft?.projectId === projectId &&
       draft.prompt === prompt &&
@@ -98,11 +104,11 @@ export function Dispatch({
         requiredLabels,
       });
       taskId = task.id;
-      setDraft({ projectId, prompt, attachmentKey, labelsKey, taskId });
+      activeDraftRef.current = { projectId, prompt, attachmentKey, labelsKey, taskId };
       void cache.invalidateQueries({ queryKey: keys.tasks(workspaceId, projectId) });
     }
     await client.rpc.runs.create({ taskId, executor, model, profile, flowMode });
-    setDraft(undefined);
+    activeDraftRef.current = undefined;
     void cache.invalidateQueries({ queryKey: keys.runs(workspaceId, taskId) });
     if (!detached) await navigate(consolePaths.task(workspaceId, projectId, taskId));
     onDispatched?.();
