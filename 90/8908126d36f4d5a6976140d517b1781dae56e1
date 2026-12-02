@@ -1,0 +1,36 @@
+ARCHITECTURE.md
+  h_f0766e80fd3864 55
+apps/web/src/routes/(console)/console/route.tsx
+  h_f0766e80fd3864 4,21-29,31
+apps/web/src/session-preflight.ts
+  h_f0766e80fd3864 45-48
+apps/web/test/build-output.test.ts
+  h_f0766e80fd3864 19-24,56-57,272,277,279-281,283-284
+packages/blocks/src/console/sidebar.tsx
+  h_f0766e80fd3864 154
+packages/blocks/src/console/workspace-index.test.ts
+  h_f0766e80fd3864 1-14
+packages/blocks/src/console/workspace-index.tsx
+  h_f0766e80fd3864 11,18-24,32,35,41-56,60
+tests/e2e/activity.spec.ts
+  h_f0766e80fd3864 14
+tests/e2e/enterprise-security.spec.ts
+  h_f0766e80fd3864 31,54-55
+tests/e2e/golden.spec.ts
+  h_f0766e80fd3864 14,16,20,63,96-97,106,124,131,164-165,474,705
+tests/e2e/prompt-link.spec.ts
+  h_f0766e80fd3864 9,61
+tests/e2e/workspaces.spec.ts
+  h_f0766e80fd3864 22
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.6.24",
+  "base_commit_sha": "908908126d36f4d5a6976140d517b1781dae56e1",
+  "prompts": {},
+  "humans": {
+    "h_f0766e80fd3864": {
+      "author": "Zack <heyloyep@gmail.com>"
+    }
+  }
+}
