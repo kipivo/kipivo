@@ -11,7 +11,7 @@ export async function signInWithPasskey() {
   await authRequest("passkey/verify-authentication", { response });
 }
 
-export function BrowserFactorChallenge() {
+export function BrowserFactorChallenge({ redirectTo }: { redirectTo?: string } = {}) {
   const locale = useLocale();
   const options = { locale };
   const [recovery, setRecovery] = useState(false);
@@ -28,7 +28,10 @@ export function BrowserFactorChallenge() {
         void authRequest(recovery ? "two-factor/verify-backup-code" : "two-factor/verify-totp", {
           code,
         }).then(
-          () => window.location.reload(),
+          () => {
+            if (redirectTo) window.location.assign(redirectTo);
+            else window.location.reload();
+          },
           () => {
             setPending(false);
             setFailed(true);

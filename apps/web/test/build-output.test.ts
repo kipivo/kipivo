@@ -319,13 +319,16 @@ test("password reset documents with a token suppress referrers", async () => {
   assert.doesNotMatch(document, /<meta name="referrer" content="same-origin"/);
 });
 
-test("public home redirects signed-in visitors without fetching workspace data", async () => {
+test("public home serves signed-in visitors without redirecting or fetching workspace data", async () => {
   const before = workspaceChecks.length;
   const response = await request("/", { cookie: fixtureCookie });
-  assert.equal(response.status, 307);
-  assert.equal(new URL(response.headers.get("location")!, origin).pathname, "/console");
+  assert.equal(response.status, 200);
   assert.equal(response.headers.get("cache-control"), "no-store");
   assert.equal(workspaceChecks.length, before);
+  const html = await response.text();
+  assert.match(html, /href="\/console"/);
+  assert.match(html, /Signed in and ready to resume/);
+  assert.doesNotMatch(html, /Sign in to the console/);
 });
 
 test.each([

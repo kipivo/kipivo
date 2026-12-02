@@ -12,6 +12,7 @@ import {
 } from "@kipivo/ui/icons";
 import { notFound } from "@tanstack/react-router";
 import type { ReactNode } from "react";
+import { PublicCapabilities } from "./public-capabilities";
 import { PublicCommands } from "./public-commands";
 import { PublicFooter } from "./public-footer";
 import { PublicProof } from "./public-proof";
@@ -33,6 +34,7 @@ type PublicCopy = (message: typeof m.publicDocsTitle) => string;
 export function PublicSite({
   locale,
   page = "home",
+  signedIn = false,
   origin,
   docsOrigin,
   androidApkUrl,
@@ -40,6 +42,7 @@ export function PublicSite({
 }: {
   locale: Locale;
   page?: PublicPage;
+  signedIn?: boolean;
   origin?: string;
   docsOrigin?: string;
   androidApkUrl?: string;
@@ -50,7 +53,7 @@ export function PublicSite({
   const docsHref = docsUrlFor(locale, docsOrigin);
   return (
     <div className="mx-auto grid min-h-dvh w-full max-w-[90rem] grid-cols-[minmax(0,1fr)] grid-rows-[auto_1fr_auto] px-5 sm:px-10 lg:px-16">
-      <header className="flex min-h-16 flex-wrap items-center justify-between gap-x-3 gap-y-2 border-b border-border py-3">
+      <header className="sticky top-0 z-20 flex min-h-16 flex-wrap items-center justify-between gap-x-3 gap-y-2 border-b border-border bg-background/95 py-3">
         <a
           href={pathFor(locale)}
           className="inline-flex items-center gap-2 text-lg font-bold tracking-tight"
@@ -66,22 +69,37 @@ export function PublicSite({
             {copy(m.publicDocsTitle)}
           </a>
           <a
+            href="https://github.com/kipivo/kipivo"
+            className="hidden text-muted-foreground underline-offset-4 hover:text-foreground hover:underline sm:inline"
+          >
+            GitHub
+          </a>
+          <a
             href={pathFor(other, page)}
             hrefLang={other}
             lang={other}
-            className="inline-flex items-center gap-1.5 text-muted-foreground underline-offset-4 hover:underline"
+            className="inline-flex items-center gap-1.5 text-muted-foreground underline-offset-4 hover:text-foreground hover:underline"
           >
             <Icon icon={Globe02Icon} size={16} aria-hidden className="hidden sm:block" />
             {copy(other === "en" ? m.publicEnglishLabel : m.publicChineseLabel)}
           </a>
-          {page === "home" && (
-            <a
-              href="/sign-in"
-              className="rounded-full border border-input px-3.5 py-1.5 font-semibold hover:bg-muted sm:px-4"
-            >
-              {copy(m.publicEmailSignIn)}
-            </a>
-          )}
+          {page === "home" &&
+            (signedIn ? (
+              <a
+                href="/console"
+                className="inline-flex items-center gap-1.5 rounded-full bg-primary px-3.5 py-1.5 font-semibold text-primary-foreground transition-opacity hover:opacity-90 sm:px-4"
+              >
+                {copy(m.publicEnterConsole)}
+                <Icon icon={ArrowRight01Icon} size={15} aria-hidden />
+              </a>
+            ) : (
+              <a
+                href="/sign-in"
+                className="rounded-full border border-input px-3.5 py-1.5 font-semibold transition-colors hover:bg-muted sm:px-4"
+              >
+                {copy(m.publicEmailSignIn)}
+              </a>
+            ))}
         </nav>
       </header>
       {page === "privacy" || page === "terms" ? (
@@ -103,38 +121,40 @@ export function PublicSite({
       ) : (
         <main id="main" tabIndex={-1} className="min-w-0">
           <section className="grid gap-6 pt-12 pb-10 sm:gap-9 sm:pt-20 lg:pt-24 lg:pb-14">
-            <h1 className="max-w-[22ch] text-[clamp(2.85rem,7.4vw,6.3rem)] leading-[.99] font-semibold tracking-[-.04em] text-balance">
+            <h1 className="max-w-[20ch] text-[clamp(2.75rem,7.2vw,6rem)] leading-[1.01] font-semibold tracking-[-.04em] text-balance">
               {copy(m.publicHeadline)}
             </h1>
-            <div className="flex flex-wrap items-end justify-between gap-5">
-              <p className="max-w-[46ch] text-base leading-relaxed text-muted-foreground sm:text-xl">
+            <div className="flex flex-wrap items-end justify-between gap-6">
+              <p className="max-w-[48ch] text-base leading-relaxed text-muted-foreground sm:text-xl">
                 {copy(m.publicDescription)}
               </p>
               <div className="flex flex-wrap items-center gap-2.5">
                 <a
                   href="/console"
-                  className="inline-flex min-h-11 items-center gap-3 rounded-full bg-primary px-5 text-sm font-semibold text-primary-foreground hover:brightness-90"
+                  className="inline-flex min-h-11 items-center gap-3 rounded-full bg-primary px-5 text-sm font-semibold text-primary-foreground transition-opacity hover:opacity-90"
                 >
                   {copy(m.publicEnterConsole)}
                   <Icon icon={ArrowRight01Icon} size={18} aria-hidden />
                 </a>
                 <a
                   href={docsHref}
-                  className="inline-flex min-h-11 items-center rounded-full border border-border bg-card px-5 text-sm font-semibold hover:bg-muted"
+                  className="inline-flex min-h-11 items-center rounded-full border border-border bg-card px-5 text-sm font-semibold transition-colors hover:bg-muted"
                 >
                   {copy(m.publicDocsTitle)}
                 </a>
               </div>
             </div>
           </section>
+
           <PublicProof locale={locale} />
+
           <section
             aria-labelledby="workflow"
-            className="grid gap-8 py-12 sm:py-16 lg:grid-cols-[minmax(0,.85fr)_minmax(0,1.15fr)] lg:gap-12"
+            className="grid gap-8 py-14 sm:py-20 lg:grid-cols-[minmax(0,.85fr)_minmax(0,1.15fr)] lg:gap-12"
           >
             <h2
               id="workflow"
-              className="max-w-[18ch] text-3xl font-semibold tracking-tight sm:text-5xl"
+              className="max-w-[18ch] text-3xl font-semibold tracking-tight text-balance sm:text-5xl"
             >
               {copy(m.publicWorkflowTitle)}
             </h2>
@@ -157,6 +177,9 @@ export function PublicSite({
               ))}
             </ol>
           </section>
+
+          <PublicCapabilities locale={locale} />
+
           <GetKipivo
             copy={copy}
             locale={locale}
@@ -164,14 +187,35 @@ export function PublicSite({
             origin={origin}
             androidApkUrl={androidApkUrl}
           />
-          {signIn && (
-            <section className="mx-auto my-10 max-w-lg rounded-panel border border-border bg-card p-5 sm:p-8">
-              {signIn}
+
+          {signedIn ? (
+            <section className="my-10 flex flex-wrap items-center justify-between gap-6 rounded-panel border border-border bg-sidebar p-6 text-sidebar-foreground sm:p-8">
+              <div className="grid gap-1.5">
+                <h2 className="text-xl font-semibold tracking-tight sm:text-2xl">
+                  {copy(m.publicSignedInHeading)}
+                </h2>
+                <p className="max-w-[56ch] text-sm leading-relaxed text-muted-foreground">
+                  {copy(m.publicSignedInBody)}
+                </p>
+              </div>
+              <a
+                href="/console"
+                className="inline-flex min-h-11 items-center gap-3 rounded-full bg-primary px-5 text-sm font-semibold text-primary-foreground transition-opacity hover:opacity-90"
+              >
+                {copy(m.publicEnterConsole)}
+                <Icon icon={ArrowRight01Icon} size={18} aria-hidden />
+              </a>
             </section>
+          ) : (
+            signIn && (
+              <section className="mx-auto my-12 max-w-lg rounded-panel border border-border bg-card p-5 shadow-card sm:p-8">
+                {signIn}
+              </section>
+            )
           )}
         </main>
       )}
-      <PublicFooter locale={locale} />
+      <PublicFooter locale={locale} docsHref={docsHref} />
     </div>
   );
 }
@@ -197,11 +241,12 @@ function GetKipivo({
       androidApkUrl ? m.publicDocsAndroidDownload : m.publicDocsAndroid,
       androidApkUrl ?? `${docsHref}/quickstart`,
     ],
+    [GitPullRequestIcon, m.publicSourceCode, "https://github.com/kipivo/kipivo"],
   ] as const;
   return (
     <section
       aria-labelledby="get-kipivo"
-      className="grid min-w-0 items-start gap-8 border-t border-border py-10 sm:py-14 lg:grid-cols-[minmax(0,.85fr)_minmax(0,1.15fr)] lg:gap-12"
+      className="grid min-w-0 items-start gap-8 border-t border-border py-14 sm:py-16 lg:grid-cols-[minmax(0,.85fr)_minmax(0,1.15fr)] lg:gap-12"
     >
       <div>
         <h2 id="get-kipivo" className="text-3xl font-semibold tracking-tight sm:text-4xl">
@@ -211,7 +256,7 @@ function GetKipivo({
           {targets.map(([icon, title, href]) => (
             <li key={href}>
               <a
-                className="group flex min-h-11 items-center gap-3 rounded-sm px-1 text-sm font-semibold hover:bg-muted"
+                className="group flex min-h-11 items-center gap-3 rounded-sm px-1 text-sm font-semibold transition-colors hover:bg-muted"
                 href={href}
               >
                 <Icon icon={icon} size={18} aria-hidden className="text-muted-foreground" />
@@ -220,7 +265,7 @@ function GetKipivo({
                   icon={ArrowRight01Icon}
                   size={16}
                   aria-hidden
-                  className="text-muted-foreground group-hover:text-foreground"
+                  className="text-muted-foreground transition-colors group-hover:text-foreground"
                 />
               </a>
             </li>

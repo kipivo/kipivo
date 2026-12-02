@@ -52,7 +52,7 @@ flowchart TD
 
 `i18n` 使用 Paraglide 从英中 JSON 生成消息函数，Turbo 在三端构建和检查前编译。各宿主通过独立的 `LocaleProvider` 决定语言，消息显式接收 locale。Web 从当前请求的 Cookie 和 `Accept-Language` 初始化，Desktop 由宿主持久化，Mobile 默认跟随系统语言。
 
-Web 和 Desktop 通过 `ui` 复用文档壳的跳转链接、未找到提示和语言页脚。Web 的 `(auth)` 与 `(console)` 布局挂载浏览器会话和语言偏好控件。`(marketing)` 与 `(docs)`（法务页 `/$lang/privacy`、`/$lang/terms`）使用路由参数选择语言，无需加载会话；Web 的 `/docs` 与 `/$lang/docs` 保留兼容跳转，直接重定向到独立文档站（默认 `https://docs.kipivo.com/{locale}`，可通过 `KIPIVO_DOCS_URL` 覆盖）。Web 的 `/` 服务公开落地页。已登录用户重定向至 `/console`，入口优先自动跳转至默认工作区（`isPersonal` 个人工作区，缺失时取列表首个；Web 服务端预取工作区列表后直接重定向以消除中间选择页，Desktop 与客户端导航加载后替换跳转，工作区为空或预取失败时回退到工作区页，切换与新建通过侧栏 `WorkspaceSwitcher` 完成）。未登录访客可访问落地页、法务页和登录页，无需下载控制台交互代码或 RPC 客户端。Desktop 的 `/` 进入同一个控制台入口。
+Web 和 Desktop 通过 `ui` 复用文档壳的跳转链接、未找到提示和语言页脚。Web 的 `(auth)` 与 `(console)` 布局挂载浏览器会话和语言偏好控件。`(marketing)` 与 `(docs)`（法务页 `/$lang/privacy`、`/$lang/terms`）使用路由参数选择语言，无需加载会话；Web 的 `/docs` 与 `/$lang/docs` 保留兼容跳转，直接重定向到独立文档站（默认 `https://docs.kipivo.com/{locale}`，可通过 `KIPIVO_DOCS_URL` 覆盖）。Web 的 `/` 始终服务公开落地页，已登录访客访问 `/` 不再被强制重定向至 `/console`（避免登录后无法回看官网、下载入口和安装命令）；页面仅按会话态切换导航与 CTA 指向 `/console` 并隐藏登录表单，同时对已登录响应返回 `Cache-Control: no-store` 且不预取工作区数据。主动在登录表单提交登录或直接访问 `/console` 时，入口优先自动跳转至默认工作区（`isPersonal` 个人工作区，缺失时取列表首个；Web 服务端预取工作区列表后直接重定向以消除中间选择页，Desktop 与客户端导航加载后替换跳转，工作区为空或预取失败时回退到工作区页，切换与新建通过侧栏 `WorkspaceSwitcher` 完成）。无论是否登录，访问落地页、法务页和登录页均无需下载控制台交互代码或 RPC 客户端。Desktop 的 `/` 继续直接进入控制台入口。
 
 ## 数据模型
 
@@ -288,6 +288,10 @@ BYOK 预设覆盖 OpenAI、OpenRouter、Anthropic 原生及兼容端点、DeepSe
 生产部署由 Caddy 提供同源 HTTPS。Web 使用 Nitro 的 Bun preset 打包 TanStack Start SSR 和静态资源，直接从 `.output` 启动。控制面使用原生 `Bun.serve` 承载 API、SSE 和 Runner WebSocket，并通过独立迁移服务管理数据库。数据库、Redis 和附件目录保留在私有容器网络与持久卷内。公网 `/healthz` 检查控制面的网络依赖，`/readyz` 额外检查当前运行所需的业务表结构。Railway 网关用独立的 `/gateway-healthz` 探活，Web 服务在私网通过自身的 `/healthz` 探活。请求与关键安全操作以 JSON 输出，按请求、工作区和 Run 的 ID 关联。
 
 Desktop 发布工作流将安装包上传到公开分发仓库的草稿 Release。客户端只接受 HTTPS 更新并用编译时公钥验证软件包。Windows 客户端连接远程 Runner，内嵌 Runner 保留 Unix 的文件权限和进程组隔离。三端本机控制面配置和部署步骤见 `infra/selfhost/README.md`。
+
+### 移动端分发
+
+Mobile 使用 `expo-updates` 从 EAS Update 获取与平台、构建渠道和原生指纹匹配的 JS 与资源更新。原生依赖、构建配置、iOS 审批委托源码或构建时的控制面 origin 变更后，需要发布匹配的新安装包。App 冷启动时在后台检查更新，离线时可从缓存或内置 bundle 启动。渠道和发布步骤见 [移动端 README](apps/mobile/README.md#ota-更新)。
 
 ### 外部 Skill 导入
 

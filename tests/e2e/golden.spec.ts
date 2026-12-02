@@ -60,7 +60,7 @@ for (const client of ["desktop", "mobile"]) {
   });
 }
 
-test("signed-in home redirects to the default workspace before JavaScript and remains interactive", async ({
+test("signed-in visitors can browse home while /console redirects to the default workspace", async ({
   baseURL,
   browser,
   context,
@@ -78,20 +78,33 @@ test("signed-in home redirects to the default workspace before JavaScript and re
     javaScriptEnabled: false,
   });
   try {
-    const initialPage = await noScripts.newPage();
-    await initialPage.goto("/");
-    await expect(initialPage).toHaveURL(/\/console\/workspaces\/[\da-f-]{36}$/);
+    const homePage = await noScripts.newPage();
+    await homePage.goto("/");
+    await expect(homePage).toHaveURL(/\/$/);
+    await expect(
+      homePage.getByRole("heading", { name: "Signed in and ready to resume" }),
+    ).toBeVisible();
+    await expect(homePage.getByRole("button", { name: "Dev Login" })).toBeHidden();
+
+    const consolePage = await noScripts.newPage();
+    await consolePage.goto("/console");
+    await expect(consolePage).toHaveURL(/\/console\/workspaces\/[\da-f-]{36}$/);
   } finally {
     await noScripts.close();
   }
 
   const renderErrors: string[] = [];
   page.on("pageerror", (error) => renderErrors.push(error.message));
+  await page.goto("/");
+  await expect(page).toHaveURL(/\/$/);
+  await expect(page.getByRole("heading", { name: "Signed in and ready to resume" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Dev Login" })).toBeHidden();
+
   const browserQuery = page.waitForResponse(
     (response) => new URL(response.url()).pathname === "/rpc/workspaces/list",
     { timeout: 10_000 },
   );
-  await page.goto("/");
+  await page.locator("header").getByRole("link", { name: "Open console" }).click();
   expect((await browserQuery).ok()).toBe(true);
   await expect(page).toHaveURL(/\/console\/workspaces\/[\da-f-]{36}$/);
   await expect(page.getByRole("heading", { name: "Projects", exact: true })).toBeVisible();

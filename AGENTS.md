@@ -31,6 +31,12 @@
   - Web 公开页（`landing.tsx`、`(marketing)`、`(docs)`、`(auth)` 路由分组）不引用 `blocks` 和 `client`，避免访客下载控制台代码。
   - `docs` 是独立静态文档站（`docs.kipivo.com`，TanStack Start + Fumadocs SSG），不引用 `blocks`、`client`、`protocol` 或 `apps/api`。
 - 路由文件只做参数解析和组件装配，业务逻辑放在 `blocks`。Web 与 Desktop 的 `(console)` 路由文件保持一一对应，入口为 `/console`，工作区页面使用 `/console/workspaces/$workspaceId/...`。历史工作区书签和通知链接由兼容路由重定向。
+- 前端应用（`apps/web`、`apps/desktop` 及类似前端 app）的 `src/` 按职责分层组织，避免把大量业务文件平铺在 `src/` 根目录：
+  - `src/routes/`：纯路由参数解析、loader 与组件装配；
+  - `src/layouts/`：应用外壳、文档框架与页面级布局（如 `Document`、`AppShell`、公开页/登录页布局）；
+  - `src/components/`：跨 feature 复用的应用内通用组件（如语言切换页脚等）；
+  - `src/features/<domain>/`：按领域内聚的页面区块与宿主适配逻辑（如 `marketing/`、`auth/`、`console/`、`ops/`、`runner/` 等），调整目录时同步保持 `.oxlintrc.json` 中的公开页包体隔离规则有效；
+  - `src/` 根目录仅保留路由树、入口、全局样式、环境配置与运行时胶水文件（如 `router.tsx`、`routeTree.gen.ts`、`app.css`、`env*.ts`、`locale.ts`、`nitro-*.ts`）。
 - 单个文件超过约 400 行时，按职责拆分。这条是指导，不进 `check`。
 
 ## 代码约束

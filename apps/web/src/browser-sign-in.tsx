@@ -25,7 +25,10 @@ export function BrowserSignIn({ heading }: { heading?: string } = {}) {
   );
 }
 
-export function BrowserSignInFields({ heading }: { heading?: string } = {}) {
+export function BrowserSignInFields({
+  heading,
+  redirectTo,
+}: { heading?: string; redirectTo?: string } = {}) {
   const locale = useLocale();
   const session = useBrowserSession();
   return (
@@ -38,13 +41,13 @@ export function BrowserSignInFields({ heading }: { heading?: string } = {}) {
           {m.publicUnreachable({}, { locale })}
         </Notice>
       ) : (
-        <SignInOptions />
+        <SignInOptions redirectTo={redirectTo} />
       )}
     </div>
   );
 }
 
-function SignInOptions() {
+function SignInOptions({ redirectTo }: { redirectTo?: string }) {
   const locale = useLocale();
   const [providers, setProviders] = useState<z.infer<typeof providerConfig> | "error">();
   const [register, setRegister] = useState(false);
@@ -87,6 +90,11 @@ function SignInOptions() {
     }
   }
 
+  function finishSignIn() {
+    if (redirectTo) window.location.assign(redirectTo);
+    else window.location.reload();
+  }
+
   function email(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const form = new FormData(event.currentTarget);
@@ -110,11 +118,11 @@ function SignInOptions() {
         setPending(false);
         return;
       }
-      window.location.reload();
+      finishSignIn();
     });
   }
 
-  if (challenge) return <BrowserFactorChallenge />;
+  if (challenge) return <BrowserFactorChallenge redirectTo={redirectTo} />;
   if (!providers) return <Notice>{m.publicCheckingSession({}, { locale })}</Notice>;
   if (providers === "error")
     return (
@@ -210,7 +218,7 @@ function SignInOptions() {
           onClick={() =>
             void submit(async () => {
               await signInWithPasskey();
-              window.location.reload();
+              finishSignIn();
             })
           }
         >
@@ -224,7 +232,9 @@ function SignInOptions() {
             void submit(async () => {
               const result = await authRequest("sign-in/social", {
                 provider: "github",
-                callbackURL: window.location.href,
+                callbackURL: redirectTo
+                  ? new URL(redirectTo, window.location.origin).href
+                  : window.location.href,
               });
               const destination = new URL(result.url);
               if (destination.origin !== "https://github.com")
@@ -245,7 +255,7 @@ function SignInOptions() {
             const username = new FormData(event.currentTarget).get("username");
             void submit(async () => {
               await authRequest("dev-login", { username });
-              window.location.reload();
+              finishSignIn();
             });
           }}
         >
