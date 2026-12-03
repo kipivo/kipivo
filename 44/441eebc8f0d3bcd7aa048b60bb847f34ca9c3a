@@ -1,0 +1,19 @@
+crates/cli/tests/commands.rs
+  s_fc92eaa5d44881::t_f18ce60ddb5566 204
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.6.24",
+  "base_commit_sha": "44441eebc8f0d3bcd7aa048b60bb847f34ca9c3a",
+  "prompts": {},
+  "sessions": {
+    "s_fc92eaa5d44881": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a23641-d842-7962-9a45-a2b6dd90acc9",
+        "model": "gpt-6.2-sol"
+      },
+      "human_author": "Zack <heyloyep@gmail.com>"
+    }
+  }
+}
