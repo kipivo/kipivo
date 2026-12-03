@@ -227,7 +227,7 @@ test("AI conflict resolution uses the current default branch and waits for human
     });
     expect((await s.client.runs.resolveConflict({ runId })).id).toBe(child.id);
     const start = await finish(runner, child.id, "");
-    expect(start.base_ref).toBe(s.project.defaultBranch);
+    expect(start.base_ref).toBe(s.project.defaultBranch ?? undefined);
     expect(start.parent_head_sha).toBeUndefined();
     expect(start.feedback).toContain(headSha);
     expect(start.feedback).toContain("human review");

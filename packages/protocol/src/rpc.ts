@@ -42,7 +42,16 @@ import {
   skillFields,
 } from "./bot-settings";
 import { expoPushToken, pushLocale, pushPlatform } from "./push";
-import { capabilities, runnerLabels, id, label, mergeStrategy, modelName, prompt } from "./run";
+import {
+  capabilities,
+  runnerLabels,
+  id,
+  label,
+  mergeStrategy,
+  modelName,
+  projectKind,
+  prompt,
+} from "./run";
 import {
   browserFrame,
   browserInput,
@@ -84,9 +93,14 @@ const projectFields = z.object({
   defaultBranch: label,
   requiredLabels: runnerLabels.optional(),
 });
-const project = projectFields.extend({
+const project = z.object({
   id,
   workspaceId: id,
+  kind: projectKind.default("git"),
+  name: label,
+  repoUrl: z.string().trim().min(1).max(2_000).nullable(),
+  defaultBranch: label.nullable(),
+  requiredLabels: runnerLabels.optional(),
   mergeStrategy: mergeStrategy.default("squash"),
   reviewerBotId: id.nullable().optional(),
   defaultModel: modelName.nullable().optional(),
@@ -98,6 +112,11 @@ const bindingLinkInput = z.union([
   z.strictObject({
     repoUrl: projectFields.shape.repoUrl,
     defaultBranch: projectFields.shape.defaultBranch,
+    name: label.optional(),
+    localPath: binding.shape.localPath,
+  }),
+  z.strictObject({
+    kind: z.literal("directory"),
     name: label.optional(),
     localPath: binding.shape.localPath,
   }),

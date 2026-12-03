@@ -6,7 +6,7 @@ import { pathRuleRoutes } from "../bots/path-rules";
 import type { BotServices } from "../bots/bots";
 import type { Tx } from "@kipivo/db/factory";
 import { bindings, bots, projects, runners, runnerTokens, runs, tasks } from "@kipivo/db/schema";
-import { findOrCreateProjectByRepo } from "../projects";
+import { findOrCreateDirectoryProject, findOrCreateProjectByRepo } from "../projects";
 import { lockRunner } from "../runners/runner-messages";
 import { audit } from "../observability";
 import { authenticateRunner, registerRunner } from "../runners/runner-tokens";
@@ -239,7 +239,9 @@ export function inventoryRoutes(
                       ),
                     )
                 )[0]
-              : await findOrCreateProjectByRepo(tx, runner.workspaceId, input);
+              : "kind" in input
+                ? await findOrCreateDirectoryProject(tx, runner.workspaceId, runner.id, input)
+                : await findOrCreateProjectByRepo(tx, runner.workspaceId, input);
           if (!project) throw new ORPCError("NOT_FOUND");
           const [binding] = await tx
             .insert(bindings)

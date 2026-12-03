@@ -188,8 +188,10 @@ pub enum RunnerMessage {
     #[serde(rename = "run.accepted")]
     Accepted {
         run_id: String,
-        branch: String,
-        base_sha: String,
+        #[serde(deserialize_with = "nullable_text::<_, 200>")]
+        branch: Option<String>,
+        #[serde(deserialize_with = "nullable_sha")]
+        base_sha: Option<String>,
     },
     #[serde(rename = "run.approval_request")]
     ApprovalRequest {
@@ -364,8 +366,12 @@ pub enum ServerMessage {
             skip_serializing_if = "Option::is_none"
         )]
         model: Option<String>,
-        #[serde(deserialize_with = "text::<_, 200>")]
-        base_ref: String,
+        #[serde(
+            default,
+            deserialize_with = "optional_text::<_, 200>",
+            skip_serializing_if = "Option::is_none"
+        )]
+        base_ref: Option<String>,
         #[serde(
             default,
             deserialize_with = "optional_sha",
@@ -445,7 +451,8 @@ pub enum ServerMessage {
 pub enum Finished {
     Ok {
         run_id: String,
-        head_sha: String,
+        #[serde(deserialize_with = "nullable_sha")]
+        head_sha: Option<String>,
         summary: String,
         #[serde(
             default,
@@ -789,6 +796,34 @@ fn optional_sha<'de, D: serde::Deserializer<'de>>(
     deserializer: D,
 ) -> Result<Option<String>, D::Error> {
     sha(deserializer).map(Some)
+}
+
+fn nullable_sha<'de, D: serde::Deserializer<'de>>(
+    deserializer: D,
+) -> Result<Option<String>, D::Error> {
+    match Option::<String>::deserialize(deserializer)? {
+        None => Ok(None),
+        Some(value) if valid_sha(&value) => Ok(Some(value)),
+        Some(_) => Err(serde::de::Error::custom(
+            "expected a Git commit SHA or null",
+        )),
+    }
+}
+
+fn nullable_text<'de, D: serde::Deserializer<'de>, const MAX: usize>(
+    deserializer: D,
+) -> Result<Option<String>, D::Error> {
+    match Option::<String>::deserialize(deserializer)? {
+        None => Ok(None),
+        Some(value) => {
+            let trimmed = value.trim();
+            if !trimmed.is_empty() && trimmed.encode_utf16().count() <= MAX {
+                Ok(Some(trimmed.to_owned()))
+            } else {
+                Err(serde::de::Error::custom("invalid string length"))
+            }
+        }
+    }
 }
 
 fn text<'de, D: serde::Deserializer<'de>, const MAX: usize>(

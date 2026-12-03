@@ -1,6 +1,9 @@
 use anyhow::{Context, Result, ensure};
 use clap::Args;
-use kipivo_runner::{Home, UnlinkTarget, inspect_repository, scan_repositories_to_depth};
+use kipivo_runner::{
+    Home, ProjectKind, UnlinkTarget, inspect_directory, inspect_repository, inspect_target,
+    scan_repositories_to_depth,
+};
 use serde_json::{Value, json};
 use std::{
     fs,
@@ -19,14 +22,23 @@ pub struct LinkArgs {
     depth: Option<u8>,
     #[arg(long, requires = "scan")]
     dry_run: bool,
+    /// Link the current folder as a plain local directory without Git worktrees or merges.
+    #[arg(long, conflicts_with = "scan")]
+    directory: bool,
 }
 
 impl LinkArgs {
     pub async fn run(self, home: &Home, output: Output) -> Result<()> {
         let Some(root) = self.scan else {
             let credentials = home.credentials()?.context("run kipivo login first")?;
-            let repo = inspect_repository(&std::env::current_dir()?).await?;
-            let project = kipivo_runner::link_repository(home, &credentials, repo, None).await?;
+            let cwd = std::env::current_dir()?;
+            let project = if self.directory {
+                let dir = inspect_directory(&cwd)?;
+                kipivo_runner::link_directory(home, &credentials, dir, None).await?
+            } else {
+                let target = inspect_target(&cwd).await?;
+                kipivo_runner::link_target(home, &credentials, target, None).await?
+            };
             return output.show(&json!({"projectId": project}), || {
                 println!("Linked project {project}");
             });
@@ -153,7 +165,10 @@ pub fn status(home: &Home, output: Output) -> Result<()> {
     output.show(
         &json!({"apiUrl": origin.as_ref().map(url::Url::as_str), "daemon": state,
             "projects": bindings.iter().map(|(id, binding)| json!({
-            "projectId": id, "localPath": binding.local_path, "defaultBranch": binding.default_branch
+            "projectId": id,
+            "kind": binding.kind,
+            "localPath": binding.local_path,
+            "defaultBranch": if binding.kind == ProjectKind::Directory { Value::Null } else { json!(binding.default_branch) }
         })).collect::<Vec<_>>(), "userSessionStored": user}),
         || {
             match &origin {
@@ -163,11 +178,12 @@ pub fn status(home: &Home, output: Output) -> Result<()> {
             println!("Daemon: {state}");
             println!("Linked projects: {}", bindings.len());
             for (id, binding) in bindings {
-                println!(
-                    "  {id}  {} ({})",
-                    binding.local_path.display(),
-                    binding.default_branch
-                );
+                let label = if binding.kind == ProjectKind::Directory {
+                    "directory"
+                } else {
+                    binding.default_branch.as_str()
+                };
+                println!("  {id}  {} ({label})", binding.local_path.display());
             }
         },
     )

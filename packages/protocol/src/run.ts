@@ -35,6 +35,8 @@ export function isTerminal(status: RunStatus): boolean {
   return runTransitions[status].length === 0;
 }
 
+export const projectKind = z.enum(["git", "directory"]);
+export type ProjectKind = z.infer<typeof projectKind>;
 export const mergeStrategy = z.enum(["squash", "rebase", "merge"]);
 export type MergeStrategy = z.infer<typeof mergeStrategy>;
 export const deliveryMode = z.enum(["squash", "keep_branch"]);

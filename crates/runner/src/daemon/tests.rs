@@ -58,6 +58,7 @@ async fn terminal_cleanup_removes_worktrees_and_idle_socket_stays_open() -> Resu
     git(&repo, &["commit", "--allow-empty", "-m", "Initial"]).await?;
     let base = git(&repo, &["rev-parse", "HEAD"]).await?;
     let binding = Binding {
+        kind: crate::state::ProjectKind::Git,
         local_path: repo,
         repo_url: REMOTE.into(),
         default_branch: "main".into(),
@@ -75,10 +76,11 @@ async fn terminal_cleanup_removes_worktrees_and_idle_socket_stays_open() -> Resu
             directory.clone(),
             Record {
                 project: Some(PROJECT.into()),
+                project_kind: crate::state::ProjectKind::Git,
                 base_sha: Some(base.clone()),
                 subject: "Recorded change".into(),
                 outcome: Some(Outcome::Ready {
-                    head: base.clone(),
+                    head: Some(base.clone()),
                     checkpoint_sha: None,
                     summary: "done".into(),
                     diff: "".into(),

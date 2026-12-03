@@ -93,7 +93,7 @@ function ChooseProject() {
         <GroupedRow
           key={project.id}
           title={project.name}
-          detail={project.defaultBranch}
+          detail={project.defaultBranch ?? t(m.projectKindDirectory)}
           icon="folder-open"
           onPress={() => router.setParams({ projectId: project.id })}
         />

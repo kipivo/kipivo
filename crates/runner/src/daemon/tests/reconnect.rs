@@ -94,6 +94,7 @@ async fn repeated_websocket_drops_replay_a_persisted_high_volume_stream_in_order
         directory.clone(),
         Record {
             project: Some(PROJECT.into()),
+            project_kind: crate::state::ProjectKind::Git,
             base_sha: Some("a".repeat(40)),
             subject: "Fixture output".into(),
             outcome: None,

@@ -98,12 +98,16 @@ export function truncateArtifact(content: string) {
 async function applyRunMessage(
   tx: Tx,
   run: Run,
+  projectKind: "git" | "directory",
   message: StateMessage,
   collect: NotifyRun,
 ): Promise<Run | boolean | undefined> {
   switch (message.type) {
     case "run.accepted": {
       if (run.status !== "dispatching") return false;
+      if (projectKind === "git" && (!message.branch || !message.base_sha)) return false;
+      if (projectKind === "directory" && (message.branch !== null || message.base_sha !== null))
+        return false;
       const startedAt = new Date();
       return transitionRun(tx, run.id, "dispatching", "running", {
         branch: message.branch,
@@ -177,9 +181,13 @@ async function applyRunMessage(
         .where(eq(artifacts.runId, run.id));
       const diff = stored.find(({ kind }) => kind === "diff");
       if (!diff || !stored.some(({ kind }) => kind === "checks")) return false;
+      if (projectKind === "git" && !message.head_sha) return false;
+      if (projectKind === "directory" && (message.head_sha !== null || message.checkpoint_sha))
+        return false;
       if (message.checkpoint_sha && message.checkpoint_sha !== message.head_sha) return false;
       const status =
-        !run.conflictResolution && !diff.truncated && diff.content.trim() === ""
+        projectKind === "directory" ||
+        (!run.conflictResolution && !diff.truncated && diff.content.trim() === "")
           ? "completed"
           : "awaiting_review";
       return transitionRun(
@@ -337,7 +345,7 @@ export async function recordRunnerMessage(
           message.timings))
     )
       return { active: true } as const;
-    const applied = await applyRunMessage(tx, row.run, message, collect);
+    const applied = await applyRunMessage(tx, row.run, row.project.kind, message, collect);
     const changed = !!applied;
     const updated = typeof applied === "object" ? applied : undefined;
     let terminal = !!updated && isTerminal(updated.status);

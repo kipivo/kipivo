@@ -383,17 +383,24 @@ impl Daemon {
                 continue;
             };
             if delivery.send_accepted && run.record.project.is_some() {
-                // M1 requires running -> failed even when binding validation could not resolve a SHA.
+                let (branch, base_sha) = match run.record.project_kind {
+                    crate::state::ProjectKind::Git => (
+                        Some(run_branch(id)),
+                        Some(
+                            run.record
+                                .base_sha
+                                .clone()
+                                .unwrap_or_else(|| "0".repeat(40)),
+                        ),
+                    ),
+                    crate::state::ProjectKind::Directory => (None, None),
+                };
                 send(
                     socket,
                     RunnerMessage::Accepted {
                         run_id: id.clone(),
-                        branch: run_branch(id),
-                        base_sha: run
-                            .record
-                            .base_sha
-                            .clone()
-                            .unwrap_or_else(|| "0".repeat(40)),
+                        branch,
+                        base_sha,
                     },
                 )
                 .await?;

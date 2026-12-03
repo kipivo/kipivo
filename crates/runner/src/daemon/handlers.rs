@@ -1,10 +1,12 @@
 use super::store::private_run_dir;
 use super::{Daemon, Record, Run, Worker};
 use crate::{
+    directory::verify_directory_binding,
     executor::{RunInputPort, Task},
     git::Checkout,
-    job::{Job, Outcome, duration_ms},
+    job::{Job, JobTarget, Outcome, duration_ms},
     logging::{Level, Logger},
+    state::ProjectKind,
     wire::{
         ExecutionError, MergeError, MergeStrategy, MergeTimings, RunnerMessage, ServerMessage,
         valid_id,
@@ -61,10 +63,16 @@ impl Daemon {
             .chars()
             .take(200)
             .collect();
+        let expected_kind = if base_ref.is_some() {
+            ProjectKind::Git
+        } else {
+            ProjectKind::Directory
+        };
         let mut run = Run::open(
             directory,
             Record {
                 project: Some(project_id.clone()),
+                project_kind: expected_kind,
                 base_sha: None,
                 subject,
                 outcome: None,
@@ -78,12 +86,39 @@ impl Daemon {
                 .bindings()?
                 .remove(&project_id)
                 .context("project is not linked locally")?;
-            ensure!(
-                base_ref == binding.default_branch,
-                "project default branch does not match its binding"
-            );
-            let checkout = Checkout::resolve(&self.home, &binding, &project_id, &run_id).await?;
-            let base = checkout.default_head().await?;
+            let (target, cwd, base_sha) = match binding.kind {
+                ProjectKind::Git => {
+                    let expected_ref = base_ref
+                        .as_deref()
+                        .context("Git project run missing base_ref")?;
+                    ensure!(
+                        expected_ref == binding.default_branch,
+                        "project default branch does not match its binding"
+                    );
+                    let checkout =
+                        Checkout::resolve(&self.home, &binding, &project_id, &run_id).await?;
+                    let base = checkout.default_head().await?;
+                    let cwd = checkout.worktree.clone();
+                    (
+                        JobTarget::Git {
+                            checkout,
+                            base_sha: base.clone(),
+                            parent: parent_head_sha,
+                        },
+                        cwd,
+                        Some(base),
+                    )
+                }
+                ProjectKind::Directory => {
+                    ensure!(
+                        base_ref.is_none(),
+                        "directory project cannot accept a Git base_ref"
+                    );
+                    let path = verify_directory_binding(&binding)?;
+                    let cwd = path.clone();
+                    (JobTarget::Directory { path }, cwd, None)
+                }
+            };
             let profile = profile
                 .as_deref()
                 .map(|label| {
@@ -94,12 +129,12 @@ impl Daemon {
                     crate::executor::terminal::profile_home(&self.home, agent, label)
                 })
                 .transpose()?;
-            Ok::<_, anyhow::Error>((checkout, base, profile))
+            Ok::<_, anyhow::Error>((target, cwd, base_sha, profile))
         }
         .await;
         match prepared {
-            Ok((checkout, base_sha, profile)) => {
-                run.record.base_sha = Some(base_sha.clone());
+            Ok((target, cwd, base_sha, profile)) => {
+                run.record.base_sha = base_sha;
                 if let Some(executor) = executor {
                     run.save()?;
                     let features = executor.features();
@@ -108,7 +143,7 @@ impl Daemon {
                         features.queue == Some(true),
                     );
                     let task = Task {
-                        cwd: checkout.worktree.clone(),
+                        cwd,
                         prompt,
                         feedback,
                         model,
@@ -120,9 +155,7 @@ impl Daemon {
                     };
                     let cancel = CancellationToken::new();
                     let job = Job {
-                        checkout,
-                        base_sha,
-                        parent: parent_head_sha,
+                        target,
                         task,
                         executor,
                         events: run.events.clone(),
@@ -180,6 +213,7 @@ impl Daemon {
                 directory,
                 Record {
                     project: None,
+                    project_kind: ProjectKind::Git,
                     base_sha: None,
                     subject: String::new(),
                     outcome: Some(Outcome::Cancelled),
@@ -228,7 +262,7 @@ impl Daemon {
                 });
             }
             Some(Outcome::Ready {
-                head: approved,
+                head: Some(approved),
                 summary,
                 ..
             }) if approved == head => summary.clone(),
@@ -278,6 +312,9 @@ impl Daemon {
     }
 
     async fn checkout(&self, id: &str) -> Result<Option<Checkout>> {
+        if self.runs[id].record.project_kind != ProjectKind::Git {
+            return Ok(None);
+        }
         let Some(project) = self.runs[id]
             .record
             .project
@@ -291,6 +328,9 @@ impl Daemon {
             .bindings()?
             .remove(project)
             .context("project is no longer linked")?;
+        if binding.kind != ProjectKind::Git {
+            return Ok(None);
+        }
         Ok(Some(
             Checkout::resolve(&self.home, &binding, project, id).await?,
         ))

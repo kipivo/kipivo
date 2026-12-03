@@ -84,6 +84,7 @@ fn scans_repositories_and_unlinks_only_the_selected_binding() {
         home.bind(
             id.into(),
             kipivo_runner::Binding {
+                kind: kipivo_runner::ProjectKind::Git,
                 local_path: path.to_path_buf(),
                 default_branch: "main".into(),
                 repo_url: "https://example.invalid/project.git".into(),

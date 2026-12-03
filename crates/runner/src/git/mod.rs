@@ -126,6 +126,12 @@ pub enum RepositoryHealth {
 
 pub async fn inspect_binding(binding: &Binding) -> RepositoryHealth {
     use RepositoryHealth::*;
+    if binding.kind == crate::state::ProjectKind::Directory {
+        return match crate::directory::verify_directory_binding(binding) {
+            Ok(_) => Verified,
+            Err(_) => PathUnavailable,
+        };
+    }
     let Ok(repo) = binding.local_path.canonicalize() else {
         return PathUnavailable;
     };

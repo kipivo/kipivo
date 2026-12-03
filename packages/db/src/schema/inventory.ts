@@ -1,5 +1,5 @@
 import { sql } from "drizzle-orm";
-import { mergeStrategy, workspaceRole, type capabilities } from "@kipivo/protocol";
+import { mergeStrategy, projectKind, workspaceRole, type capabilities } from "@kipivo/protocol";
 import {
   boolean,
   check,
@@ -19,6 +19,7 @@ import { approvalMode, id, time } from "./columns";
 import { bots } from "./bots";
 
 export const runnerKind = pgEnum("runner_kind", ["local", "sandbox"]);
+export const projectKindEnum = pgEnum("project_kind", projectKind.enum);
 export const projectMergeStrategy = pgEnum("merge_strategy", mergeStrategy.enum);
 export const taskStatus = pgEnum("task_status", ["open", "closed"]);
 
@@ -123,9 +124,10 @@ export const projects = pgTable(
     workspaceId: uuid("workspace_id")
       .notNull()
       .references(() => workspaces.id),
+    kind: projectKindEnum("kind").notNull().default("git"),
     name: text("name").notNull(),
-    repoUrl: text("repo_url").notNull(),
-    defaultBranch: text("default_branch").notNull(),
+    repoUrl: text("repo_url"),
+    defaultBranch: text("default_branch"),
     requiredLabels: text("required_labels")
       .array()
       .notNull()

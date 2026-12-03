@@ -60,11 +60,11 @@ function Tasks({ projectId }: { projectId: string }) {
             <GroupedRow
               icon="account-tree"
               title={t(m.botBranch)}
-              value={project.defaultBranch}
+              value={project.defaultBranch ?? t(m.projectKindDirectory)}
               last
             />
           </GroupedCard>
-          <MergeStrategySetting project={project} />
+          {project.kind !== "directory" && <MergeStrategySetting project={project} />}
           <ProjectReviewerSetting project={project} />
         </>
       ) : !taskRows && tasks.isPending && online ? (

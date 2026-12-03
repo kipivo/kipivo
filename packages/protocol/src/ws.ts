@@ -63,7 +63,7 @@ export const runStart = z.strictObject({
   feedback: prompt.optional(),
   executor: executorName,
   model: modelName.optional(),
-  base_ref: label,
+  base_ref: label.optional(),
   parent_head_sha: sha.optional(),
   attachment_ids: fileIds.optional(),
   flow_mode: runFlowMode.optional(),
@@ -139,8 +139,8 @@ const inputReceived = z.strictObject({
 const accepted = z.strictObject({
   type: z.literal("run.accepted"),
   run_id: id,
-  branch: label,
-  base_sha: sha,
+  branch: label.nullable(),
+  base_sha: sha.nullable(),
 });
 const events = z.strictObject({
   type: z.literal("events"),
@@ -190,7 +190,7 @@ const finished = z.discriminatedUnion("outcome", [
     type: z.literal("run.finished"),
     run_id: id,
     outcome: z.literal("ok"),
-    head_sha: sha,
+    head_sha: sha.nullable(),
     checkpoint_sha: sha.optional(),
     changed_files: changedFilePaths.optional(),
     timings: executionTimings.optional(),

@@ -104,6 +104,7 @@ fn bind(home: &Home, id: &str, path: PathBuf, repo_url: &str) -> Result<()> {
     home.bind(
         id.into(),
         Binding {
+            kind: kipivo_runner::ProjectKind::Git,
             local_path: path,
             repo_url: repo_url.into(),
             default_branch: "main".into(),

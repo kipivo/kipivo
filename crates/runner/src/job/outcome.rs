@@ -13,7 +13,7 @@ use super::bounded;
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub(crate) enum Outcome {
     Ready {
-        head: String,
+        head: Option<String>,
         #[serde(default)]
         checkpoint_sha: Option<String>,
         summary: String,
@@ -50,7 +50,7 @@ pub(crate) struct RunEvidence {
     pub(super) raw: Option<RawLogArtifact>,
     pub(super) visual: Option<String>,
     #[serde(default)]
-    pub(super) changed_files: Option<Vec<String>>,
+    pub(crate) changed_files: Option<Vec<String>>,
 }
 
 impl RunEvidence {

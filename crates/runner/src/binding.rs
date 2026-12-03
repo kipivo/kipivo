@@ -1,17 +1,53 @@
 use anyhow::{Context, Result, ensure};
 use serde::{Deserialize, Serialize};
 use serde_json::json;
-use std::{path::PathBuf, time::Duration};
+use std::{
+    path::{Path, PathBuf},
+    time::Duration,
+};
 
-use crate::{Binding, Credentials, Home, Repository, api_url, repository_root, wire::valid_id};
+use crate::{
+    Binding, Credentials, DirectoryTarget, Home, ProjectKind, Repository, api_url,
+    inspect_directory, inspect_repository, repository_root, wire::valid_id,
+};
 
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
 struct LinkedProject {
     id: String,
     workspace_id: String,
-    repo_url: String,
-    default_branch: String,
+    #[serde(default)]
+    kind: ProjectKind,
+    repo_url: Option<String>,
+    default_branch: Option<String>,
+}
+
+pub enum LinkTarget {
+    Git(Repository),
+    Directory(DirectoryTarget),
+}
+
+pub async fn inspect_target(path: &Path) -> Result<LinkTarget> {
+    let canonical = path.canonicalize().context("path does not exist")?;
+    ensure!(canonical.is_dir(), "path is not a directory");
+    if let Ok(repo) = inspect_repository(&canonical).await
+        && repo.path == canonical
+    {
+        return Ok(LinkTarget::Git(repo));
+    }
+    Ok(LinkTarget::Directory(inspect_directory(&canonical)?))
+}
+
+pub async fn link_target(
+    home: &Home,
+    credentials: &Credentials,
+    target: LinkTarget,
+    workspace_id: Option<&str>,
+) -> Result<String> {
+    match target {
+        LinkTarget::Git(repo) => link_repository(home, credentials, repo, workspace_id).await,
+        LinkTarget::Directory(dir) => link_directory(home, credentials, dir, workspace_id).await,
+    }
 }
 
 pub async fn link_repository(
@@ -55,7 +91,17 @@ pub async fn link_repository(
         .json
         .project;
     ensure!(
-        project.repo_url == repo.repo_url,
+        project.kind == ProjectKind::Git,
+        "API returned a non-Git project"
+    );
+    let repo_url = project
+        .repo_url
+        .context("API did not return a repository URL")?;
+    let default_branch = project
+        .default_branch
+        .context("API did not return a default branch")?;
+    ensure!(
+        repo_url == repo.repo_url,
         "API returned a different repository"
     );
     ensure!(
@@ -65,9 +111,73 @@ pub async fn link_repository(
     edit.bind(
         project.id.clone(),
         Binding {
+            kind: ProjectKind::Git,
             local_path: repo.path,
-            repo_url: project.repo_url,
-            default_branch: project.default_branch,
+            repo_url,
+            default_branch,
+        },
+        Some(project.workspace_id),
+    )?;
+    Ok(project.id)
+}
+
+pub async fn link_directory(
+    home: &Home,
+    credentials: &Credentials,
+    directory: DirectoryTarget,
+    workspace_id: Option<&str>,
+) -> Result<String> {
+    #[derive(Deserialize)]
+    struct Linked {
+        project: LinkedProject,
+    }
+    #[derive(Deserialize)]
+    struct Envelope {
+        json: Linked,
+    }
+
+    let mut edit = home.bindings_edit()?;
+    let local_path = directory
+        .path
+        .to_str()
+        .context("directory path must be UTF-8")?;
+    let endpoint = api_url(&credentials.api_url)?.join("/rpc/binding/link")?;
+    let response = runner_http()?
+        .post(endpoint)
+        .bearer_auth(&credentials.runner_token)
+        .json(&json!({"json": {
+            "kind": "directory",
+            "name": directory.name,
+            "localPath": local_path,
+        }}))
+        .send()
+        .await?;
+    ensure!(
+        response.status().is_success(),
+        "binding.link failed ({})",
+        response.status()
+    );
+    let project = response
+        .json::<Envelope>()
+        .await
+        .context("invalid binding.link response")?
+        .json
+        .project;
+    ensure!(
+        project.kind == ProjectKind::Directory,
+        "API returned a non-directory project"
+    );
+    ensure!(
+        workspace_id.is_none_or(|workspace_id| workspace_id == project.workspace_id),
+        "API returned a different workspace"
+    );
+    edit.bind(
+        project.id.clone(),
+        Binding {
+            kind: ProjectKind::Directory,
+            local_path: directory.path,
+            repo_url: String::new(),
+            default_branch: String::new(),
         },
         Some(project.workspace_id),
     )?;
@@ -208,6 +318,7 @@ mod tests {
             home.bind(
                 project.to_owned(),
                 Binding {
+                    kind: ProjectKind::Git,
                     local_path: path.into(),
                     default_branch: "main".into(),
                     repo_url: "https://example.invalid/project.git".into(),

@@ -8,6 +8,8 @@ mod binding;
 #[cfg(unix)]
 mod daemon;
 #[cfg(unix)]
+mod directory;
+#[cfg(unix)]
 mod executor;
 #[cfg(unix)]
 mod git;
@@ -31,10 +33,13 @@ pub mod wire;
 pub use api_url::api_url;
 #[cfg(unix)]
 pub use binding::{
-    UnlinkFailure, UnlinkReport, UnlinkTarget, link_repository, unlink_repositories,
+    LinkTarget, UnlinkFailure, UnlinkReport, UnlinkTarget, inspect_target, link_directory,
+    link_repository, link_target, unlink_repositories,
 };
 #[cfg(unix)]
 pub use daemon::{run_daemon, run_daemon_with_labels};
+#[cfg(unix)]
+pub use directory::{DirectoryTarget, inspect_directory};
 #[cfg(unix)]
 pub use executor::{ExecutorProbe, probe_executors};
 #[cfg(unix)]
@@ -50,7 +55,7 @@ pub use logging::{LOG_GENERATIONS, MAX_LOG_BYTES, Redactor, open_daemon_log};
 #[cfg(unix)]
 pub use probe::git_version;
 #[cfg(unix)]
-pub use state::{Binding, Credentials, Home, StoppedDaemon, UserSession};
+pub use state::{Binding, Credentials, Home, ProjectKind, StoppedDaemon, UserSession};
 
 pub const fn version() -> &'static str {
     env!("CARGO_PKG_VERSION")

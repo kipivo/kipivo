@@ -201,6 +201,7 @@ fn dispatches_watches_and_reviews_with_the_user_session() {
         .bind(
             PROJECT.into(),
             kipivo_runner::Binding {
+                kind: kipivo_runner::ProjectKind::Git,
                 local_path: repo.canonicalize().unwrap(),
                 default_branch: "main".into(),
                 repo_url: "https://example.invalid/project.git".into(),

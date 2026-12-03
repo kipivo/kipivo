@@ -838,5 +838,35 @@
       },
       "changed_files": ["apps/api/src/auth/auth.ts", "docs/old name.md"]
     }
+  },
+  "directoryStart": {
+    "direction": "server",
+    "message": {
+      "type": "run.start",
+      "run_id": "018f47ca-d1b0-7ec0-81a2-111111111111",
+      "project_id": "018f47ca-d1b0-7ec0-81a2-222222222222",
+      "prompt": "Summarize files in this folder",
+      "executor": "mock"
+    }
+  },
+  "directoryAccepted": {
+    "direction": "runner",
+    "message": {
+      "type": "run.accepted",
+      "run_id": "018f47ca-d1b0-7ec0-81a2-111111111111",
+      "branch": null,
+      "base_sha": null
+    }
+  },
+  "directoryFinishedOk": {
+    "direction": "runner",
+    "message": {
+      "type": "run.finished",
+      "run_id": "018f47ca-d1b0-7ec0-81a2-111111111111",
+      "outcome": "ok",
+      "head_sha": null,
+      "summary": "Updated notes.md in local directory",
+      "changed_files": ["notes.md"]
+    }
   }
 }

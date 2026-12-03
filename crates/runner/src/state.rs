@@ -38,10 +38,22 @@ struct StoredCredentials {
     runner_id: Option<serde_json::Value>,
 }
 
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ProjectKind {
+    #[default]
+    Git,
+    Directory,
+}
+
 #[derive(Clone, Debug, Deserialize, Serialize)]
 pub struct Binding {
+    #[serde(default)]
+    pub kind: ProjectKind,
     pub local_path: PathBuf,
+    #[serde(default)]
     pub repo_url: String,
+    #[serde(default)]
     pub default_branch: String,
 }
 

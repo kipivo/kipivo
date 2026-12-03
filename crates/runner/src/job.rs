@@ -15,6 +15,7 @@ use tokio_util::sync::CancellationToken;
 
 use crate::approvals::PermissionPort;
 use crate::attachments::{AttachmentClient, MAX_FILE_BYTES};
+use crate::directory::{DirectorySnapshot, read_checks_config};
 use crate::executor::{AgentExecutor, Task};
 use crate::git::Checkout;
 use crate::process::ProcessError;
@@ -34,10 +35,19 @@ pub(crate) fn duration_ms(start: Instant) -> u32 {
     start.elapsed().as_millis().min(i32::MAX as u128) as u32
 }
 
+pub(crate) enum JobTarget {
+    Git {
+        checkout: Checkout,
+        base_sha: String,
+        parent: Option<String>,
+    },
+    Directory {
+        path: PathBuf,
+    },
+}
+
 pub(crate) struct Job {
-    pub(crate) checkout: Checkout,
-    pub(crate) base_sha: String,
-    pub(crate) parent: Option<String>,
+    pub(crate) target: JobTarget,
     pub(crate) task: Task,
     pub(crate) executor: Arc<dyn AgentExecutor>,
     pub(crate) events: Events,
@@ -104,10 +114,14 @@ impl Job {
             checks = self.prepare() => checks,
         };
         progress.worktree_ms = Some(duration_ms(worktree_start));
-        let mut checks = prepared?;
+        let (mut checks, dir_snapshot) = prepared?;
         checks.isolation_program = self.task.isolation_program.clone();
+        let work_dir = match &self.target {
+            JobTarget::Git { checkout, .. } => checkout.worktree.as_path(),
+            JobTarget::Directory { path } => path.as_path(),
+        };
         if let Some(program) = &checks.isolation_program {
-            crate::executor::codex_isolation::verify(program, &self.checkout.worktree).await?;
+            crate::executor::codex_isolation::verify(program, work_dir).await?;
             // Export only the normal checks and Diff for unattended runs.
             checks.artifact = None;
         }
@@ -144,17 +158,36 @@ impl Job {
         let mut outcome = tokio::select! {
             biased;
             _ = cancel.cancelled() => return Ok(Outcome::Cancelled),
-            result = Self::finalize(&self.checkout, &self.events, summary, checks, cancel, self.file_transport.as_ref(), &self.run_id) => result?,
+            result = Self::finalize(
+                &self.target,
+                dir_snapshot.as_ref(),
+                &self.events,
+                summary,
+                checks,
+                cancel,
+                self.file_transport.as_ref(),
+                &self.run_id,
+            ) => result?,
         };
-        if let (Outcome::Ready { evidence, .. }, Some(config), Some(client)) =
-            (&mut outcome, preview_config, self.file_transport.as_ref())
-            && let Ok(config) = config.try_into::<preview::PreviewConfig>()
+        if let (
+            JobTarget::Git {
+                checkout, base_sha, ..
+            },
+            Outcome::Ready { evidence, .. },
+            Some(config),
+            Some(client),
+        ) = (
+            &self.target,
+            &mut outcome,
+            preview_config,
+            self.file_transport.as_ref(),
+        ) && let Ok(config) = config.try_into::<preview::PreviewConfig>()
         {
             let worktree = progress
                 .before_worktree
                 .insert(preview::PreviewWorktree::new(
-                    &self.checkout.repo,
-                    &self.checkout.worktree,
+                    &checkout.repo,
+                    &checkout.worktree,
                 ));
             let budget = deadline
                 .saturating_duration_since(Instant::now())
@@ -165,7 +198,7 @@ impl Job {
                     biased;
                     _ = cancel.cancelled() => return Ok(Outcome::Cancelled),
                     result = tokio::time::timeout(budget, config.capture(
-                        worktree, &self.base_sha, &self.checkout.worktree, client, &self.run_id, cancel,
+                        worktree, base_sha, &checkout.worktree, client, &self.run_id, cancel,
                     )) => result.ok().and_then(Result::ok).flatten(),
                 };
             }
@@ -173,18 +206,37 @@ impl Job {
         Ok(outcome)
     }
 
-    async fn prepare(&self) -> Result<Checks> {
-        // The base is a trusted default-branch commit even when a child starts at the parent's head.
-        let config = self.checkout.checks_config(&self.base_sha).await?;
-        let checks = Checks::parse(&config)?;
-        self.checkout
-            .add(&self.base_sha, self.parent.as_deref())
-            .await?;
-        Ok(checks)
+    async fn prepare(&self) -> Result<(Checks, Option<DirectorySnapshot>)> {
+        match &self.target {
+            JobTarget::Git {
+                checkout,
+                base_sha,
+                parent,
+            } => {
+                // The base is a trusted default-branch commit even when a child starts at the parent's head.
+                let config = checkout.checks_config(base_sha).await?;
+                let checks = Checks::parse(&config)?;
+                checkout.add(base_sha, parent.as_deref()).await?;
+                Ok((checks, None))
+            }
+            JobTarget::Directory { path } => {
+                // Read .kipivo.toml and capture the baseline snapshot BEFORE the executor runs.
+                let config = read_checks_config(path)?;
+                let checks = Checks::parse(&config)?;
+                let dir = path.clone();
+                let snapshot =
+                    tokio::task::spawn_blocking(move || DirectorySnapshot::capture(&dir))
+                        .await
+                        .context("directory snapshot task failed")??;
+                Ok((checks, Some(snapshot)))
+            }
+        }
     }
 
+    #[allow(clippy::too_many_arguments)]
     async fn finalize(
-        checkout: &Checkout,
+        target: &JobTarget,
+        before_snapshot: Option<&DirectorySnapshot>,
         events: &Events,
         summary: String,
         checks: Checks,
@@ -193,14 +245,21 @@ impl Job {
         run_id: &str,
     ) -> Result<Outcome> {
         events.emit("executor.completed", json!({"summary": summary}))?;
-        let head = checkout.snapshot(&summary).await?;
+        let work_dir = match target {
+            JobTarget::Git { checkout, .. } => checkout.worktree.as_path(),
+            JobTarget::Directory { path } => path.as_path(),
+        };
+        let git_head = match target {
+            JobTarget::Git { checkout, .. } => Some(checkout.snapshot(&summary).await?),
+            JobTarget::Directory { .. } => None,
+        };
         let mut results = Vec::new();
         let mut timings = Vec::new();
         for (name, script) in checks.checks {
             events.emit("check.started", json!({"name": name}))?;
             let started = Instant::now();
             let Some(result) = execute_check(
-                &checkout.worktree,
+                work_dir,
                 &name,
                 &script,
                 checks.isolation_program.as_deref(),
@@ -231,67 +290,114 @@ impl Job {
             }
             results.push(result);
         }
+        let checks_json = serde_json::to_string(&results)?;
+        anyhow::ensure!(
+            checks_json.len() <= MAX_ARTIFACT_BYTES,
+            "checks artifact exceeded its limit"
+        );
         let capture = if transport.is_some() {
             MAX_FILE_BYTES as usize
         } else {
             MAX_ARTIFACT_BYTES
         };
-        let base = checkout.diff_base(&head).await?;
-        let diff = checkout.diff(&base, &head, capture).await?;
-        let truncated = diff.stdout.len() > MAX_ARTIFACT_BYTES;
-        let preview = &diff.stdout[..diff.stdout.len().min(MAX_ARTIFACT_BYTES)];
-        let boundary = match std::str::from_utf8(preview) {
-            Err(error) if error.error_len().is_none() => error.valid_up_to(),
-            _ => preview.len(),
-        };
-        let (content, _) = bounded(
-            String::from_utf8_lossy(&preview[..boundary]).into_owned(),
-            MAX_ARTIFACT_BYTES,
-        );
-        let diff_file_id = match transport {
-            Some(client) if truncated && !diff.truncated => client
-                .upload_artifact(run_id, "diff", "changes.diff", "text/x-diff", diff.stdout)
-                .await
-                .ok(),
-            _ => None,
-        };
-        let preview_file_id = match (transport, checks.artifact) {
-            (Some(client), Some(path)) => {
-                match publish_preview(checkout, client, run_id, &head, &path).await {
-                    Ok(id) => id,
-                    Err(_) => {
-                        events.emit("artifact.unavailable", json!({"kind":"preview"}))?;
-                        None
+        match target {
+            JobTarget::Git { checkout, .. } => {
+                let head = git_head.expect("git head snapshot");
+                let base = checkout.diff_base(&head).await?;
+                let diff = checkout.diff(&base, &head, capture).await?;
+                let truncated = diff.stdout.len() > MAX_ARTIFACT_BYTES;
+                let preview = &diff.stdout[..diff.stdout.len().min(MAX_ARTIFACT_BYTES)];
+                let boundary = match std::str::from_utf8(preview) {
+                    Err(error) if error.error_len().is_none() => error.valid_up_to(),
+                    _ => preview.len(),
+                };
+                let (content, _) = bounded(
+                    String::from_utf8_lossy(&preview[..boundary]).into_owned(),
+                    MAX_ARTIFACT_BYTES,
+                );
+                let diff_file_id = match transport {
+                    Some(client) if truncated && !diff.truncated => client
+                        .upload_artifact(run_id, "diff", "changes.diff", "text/x-diff", diff.stdout)
+                        .await
+                        .ok(),
+                    _ => None,
+                };
+                let preview_file_id = match (transport, checks.artifact) {
+                    (Some(client), Some(path)) => {
+                        match publish_preview(checkout, client, run_id, &head, &path).await {
+                            Ok(id) => id,
+                            Err(_) => {
+                                events.emit("artifact.unavailable", json!({"kind":"preview"}))?;
+                                None
+                            }
+                        }
                     }
-                }
+                    _ => None,
+                };
+                checkout.save_checkpoint(run_id, &head).await?;
+                let changed_files = checkout.changed_files(&base, &head).await;
+                Ok(Outcome::Ready {
+                    checkpoint_sha: Some(head.clone()),
+                    head: Some(head),
+                    summary,
+                    diff: content,
+                    diff_truncated: diff.truncated || truncated,
+                    diff_file_id,
+                    checks: checks_json,
+                    preview_file_id,
+                    evidence: RunEvidence {
+                        changed_files,
+                        timings: ExecutionTimings {
+                            checks: (!timings.is_empty()).then_some(timings),
+                            ..ExecutionTimings::default()
+                        },
+                        ..RunEvidence::default()
+                    },
+                })
             }
-            _ => None,
-        };
-        let checks = serde_json::to_string(&results)?;
-        anyhow::ensure!(
-            checks.len() <= MAX_ARTIFACT_BYTES,
-            "checks artifact exceeded its limit"
-        );
-        checkout.save_checkpoint(run_id, &head).await?;
-        let changed_files = checkout.changed_files(&base, &head).await;
-        Ok(Outcome::Ready {
-            checkpoint_sha: Some(head.clone()),
-            head,
-            summary,
-            diff: content,
-            diff_truncated: diff.truncated || truncated,
-            diff_file_id,
-            checks,
-            preview_file_id,
-            evidence: RunEvidence {
-                changed_files,
-                timings: ExecutionTimings {
-                    checks: (!timings.is_empty()).then_some(timings),
-                    ..ExecutionTimings::default()
-                },
-                ..RunEvidence::default()
-            },
-        })
+            JobTarget::Directory { path } => {
+                let dir = path.clone();
+                let after = tokio::task::spawn_blocking(move || DirectorySnapshot::capture(&dir))
+                    .await
+                    .context("directory snapshot task failed")??;
+                let empty = DirectorySnapshot::default();
+                let before = before_snapshot.unwrap_or(&empty);
+                let dir_diff = DirectorySnapshot::diff(before, &after, capture);
+                let truncated = dir_diff.diff.len() > MAX_ARTIFACT_BYTES;
+                let (content, _) = bounded(dir_diff.diff.clone(), MAX_ARTIFACT_BYTES);
+                let diff_file_id = match transport {
+                    Some(client) if truncated && !dir_diff.truncated => client
+                        .upload_artifact(
+                            run_id,
+                            "diff",
+                            "changes.diff",
+                            "text/x-diff",
+                            dir_diff.diff.into_bytes(),
+                        )
+                        .await
+                        .ok(),
+                    _ => None,
+                };
+                Ok(Outcome::Ready {
+                    checkpoint_sha: None,
+                    head: None,
+                    summary,
+                    diff: content,
+                    diff_truncated: dir_diff.truncated || truncated,
+                    diff_file_id,
+                    checks: checks_json,
+                    preview_file_id: None,
+                    evidence: RunEvidence {
+                        changed_files: Some(dir_diff.changed_files),
+                        timings: ExecutionTimings {
+                            checks: (!timings.is_empty()).then_some(timings),
+                            ..ExecutionTimings::default()
+                        },
+                        ..RunEvidence::default()
+                    },
+                })
+            }
+        }
     }
 }
 

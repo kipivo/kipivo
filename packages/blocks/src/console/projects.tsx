@@ -78,7 +78,7 @@ function WorkspaceProjects({ workspaceId }: { workspaceId: string }) {
   const filtered = (projects.data ?? []).filter((project) =>
     query
       ? project.name.toLocaleLowerCase().includes(query) ||
-        project.defaultBranch.toLocaleLowerCase().includes(query)
+        (project.defaultBranch ?? t(m.projectKindDirectory)).toLocaleLowerCase().includes(query)
       : true,
   );
   const canBindLocal = Boolean(bindLocalRepository || scan.available);
@@ -284,13 +284,19 @@ function ProjectRow({
         <span className="min-w-0 flex-1 truncate text-sm font-medium text-foreground">
           {project.name}
         </span>
-        <span
-          className="inline-flex min-w-0 max-w-28 shrink-0 items-center gap-1 font-mono text-xs text-muted-foreground sm:max-w-44"
-          title={project.defaultBranch}
-        >
-          <Icon icon={GitBranchIcon} size={13} aria-hidden className="shrink-0" />
-          <span className="truncate">{project.defaultBranch}</span>
-        </span>
+        {project.kind === "directory" || !project.defaultBranch ? (
+          <span className="inline-flex shrink-0 items-center rounded-full bg-muted/70 px-2 py-0.5 text-xs text-muted-foreground">
+            {t(m.projectKindDirectory)}
+          </span>
+        ) : (
+          <span
+            className="inline-flex min-w-0 max-w-28 shrink-0 items-center gap-1 font-mono text-xs text-muted-foreground sm:max-w-44"
+            title={project.defaultBranch}
+          >
+            <Icon icon={GitBranchIcon} size={13} aria-hidden className="shrink-0" />
+            <span className="truncate">{project.defaultBranch}</span>
+          </span>
+        )}
       </Link>
       <div className="flex shrink-0 items-center gap-0.5">
         <Button
@@ -359,7 +365,13 @@ export function Tasks({ workspaceId, projectId }: { workspaceId: string; project
           </Tabs.Panel>
           {project.data && (
             <Tabs.Panel value="settings" keepMounted className="space-y-3">
-              <MergeStrategySetting workspaceId={workspaceId} project={project.data} />
+              {project.data.kind === "directory" ? (
+                <p className="rounded-panel border border-border bg-card p-4 text-sm text-muted-foreground sm:p-5">
+                  {t(m.projectDirectorySettingsHint)}
+                </p>
+              ) : (
+                <MergeStrategySetting workspaceId={workspaceId} project={project.data} />
+              )}
               <ProjectReviewerSetting workspaceId={workspaceId} project={project.data} />
               <ProjectDefaults project={project.data} />
               <ProjectPathRules projectId={projectId} workspaceId={workspaceId} />

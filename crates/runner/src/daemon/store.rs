@@ -5,7 +5,7 @@ use crate::{
     job::Outcome,
     logging::Logger,
     spool::{Events, Spool},
-    state::{Home, atomic_write},
+    state::{Home, ProjectKind, atomic_write},
     wire::{ExecutionError, valid_id},
 };
 use anyhow::Result;
@@ -22,6 +22,8 @@ use tokio::sync::Notify;
 #[derive(Serialize, Deserialize)]
 pub(super) struct Record {
     pub(super) project: Option<String>,
+    #[serde(default)]
+    pub(super) project_kind: ProjectKind,
     pub(super) base_sha: Option<String>,
     pub(super) subject: String,
     pub(super) outcome: Option<Outcome>,

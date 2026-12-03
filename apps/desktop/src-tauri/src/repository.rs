@@ -1,5 +1,6 @@
 use kipivo_runner::{
-    Credentials, Home, api_url, inspect_repository, link_repository, wire::valid_id,
+    Credentials, Home, api_url, inspect_repository, inspect_target, link_repository, link_target,
+    wire::valid_id,
 };
 use serde::{Deserialize, Serialize};
 use std::{collections::HashMap, path::PathBuf};
@@ -104,15 +105,12 @@ pub async fn desktop_bind_local_repository(
         .into_path()
         .and_then(|path| path.canonicalize().map_err(Into::into))
         .map_err(|_| LinkError::InvalidRepository)?;
-    let repo = inspect_repository(&path)
+    let target = inspect_target(&path)
         .await
         .map_err(|_| LinkError::InvalidRepository)?;
-    if repo.path != path {
-        return Err(LinkError::InvalidRepository);
-    }
 
     let (home, credentials) = linking_context(&auth, &workspace_id, user_token).await?;
-    link_repository(&home, &credentials, repo, Some(&workspace_id))
+    link_target(&home, &credentials, target, Some(&workspace_id))
         .await
         .map(Some)
         .map_err(|_| LinkError::Failed)

@@ -300,13 +300,15 @@ function startMessage({
     project_id: project.id,
     prompt: task.prompt,
     executor: run.executor,
-    base_ref: project.defaultBranch,
+    ...(project.kind === "git" && project.defaultBranch ? { base_ref: project.defaultBranch } : {}),
     ...(run.feedback ? { feedback: run.feedback } : {}),
     ...(run.model ? { model: run.model } : {}),
     ...(run.flowMode !== "run" ? { flow_mode: run.flowMode } : {}),
     ...(run.profile ? { profile: run.profile } : {}),
     ...(run.dispatchSource === "webhook" ? { webhook_isolation: true as const } : {}),
-    ...(parentHead && !run.conflictResolution ? { parent_head_sha: parentHead } : {}),
+    ...(project.kind === "git" && parentHead && !run.conflictResolution
+      ? { parent_head_sha: parentHead }
+      : {}),
     ...(task.fileIds.length ? { attachment_ids: task.fileIds } : {}),
   };
 }

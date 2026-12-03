@@ -34,6 +34,7 @@ impl Fixture {
             _temp: temp,
             home,
             binding: Binding {
+                kind: crate::state::ProjectKind::Git,
                 local_path: repo,
                 repo_url: REMOTE.into(),
                 default_branch: "main".into(),

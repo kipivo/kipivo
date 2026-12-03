@@ -134,7 +134,7 @@ test("runner tokens link by repository within their workspace and preserve exist
   ]);
 
   const existing = await owner.device.binding.link({
-    repoUrl: owner.project.repoUrl,
+    repoUrl: owner.project.repoUrl!,
     defaultBranch: "develop",
     localPath: "/local/existing",
   });

@@ -212,7 +212,10 @@ export function createComputerService(db: Db, options: ComputerServiceOptions) {
         return { error };
       }
       await setState(tx, computerId, "running", true);
-      const { id: projectId, repoUrl, defaultBranch } = row.project;
+      const { id: projectId, kind, repoUrl, defaultBranch } = row.project;
+      if (kind !== "git" || !repoUrl || !defaultBranch) {
+        return { error: new Error("Cloud sandbox requires a Git repository project") };
+      }
       let localPath: string;
       try {
         localPath = await provider.prepare(computer, { id: projectId, repoUrl, defaultBranch });

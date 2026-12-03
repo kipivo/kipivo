@@ -2,9 +2,14 @@ use anyhow::{Context, Result, ensure};
 use std::path::{Path, PathBuf};
 
 use super::{Checkout, branch_head, git, root, run_branch};
-use crate::{state::Home, wire::valid_id};
+use crate::{
+    directory::verify_directory_binding,
+    state::{Home, ProjectKind},
+    wire::valid_id,
+};
 
-/// Resolves a locally linked Run branch without switching the main checkout.
+/// Resolves a locally linked Run branch without switching the main checkout,
+/// or resolves the verified local folder for a directory project.
 pub async fn local_run_worktree(
     home: &Home,
     project: &str,
@@ -16,6 +21,14 @@ pub async fn local_run_worktree(
         "invalid worktree identifier"
     );
     let _lock = home.lock_worktrees()?;
+    let binding = home
+        .bindings()?
+        .remove(project)
+        .context("project is not linked locally")?;
+    if binding.kind == ProjectKind::Directory {
+        ensure!(branch.is_none(), "directory projects do not have branches");
+        return verify_directory_binding(&binding);
+    }
     let run_branch = run_branch(run);
     let branch = branch.unwrap_or(&run_branch);
     let restore_key = branch.strip_prefix("kipivo/restore/").filter(|key| {
@@ -32,10 +45,6 @@ pub async fn local_run_worktree(
         branch == run_branch || restore_key.is_some(),
         "invalid run branch"
     );
-    let binding = home
-        .bindings()?
-        .remove(project)
-        .context("project is not linked locally")?;
     let checkout = Checkout::resolve(home, &binding, project, run).await?;
     let reference = format!("refs/heads/{branch}");
     branch_head(&checkout.repo, &reference).await?;

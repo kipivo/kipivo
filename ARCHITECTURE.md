@@ -31,10 +31,10 @@ flowchart TD
 
 ## Core Principles
 
-- **Separation of control plane and execution.** `apps/api` persists business state and orchestrates tasks and approvals. Runners execute in isolated worktrees inside bound repositories and report events and artifacts. Cloud Sandboxes reuse the same runner protocol and approval pipeline.
+- **Separation of control plane and execution.** `apps/api` persists business state and orchestrates tasks and approvals. Runners execute Git projects in isolated worktrees inside bound repositories, or execute non-Git local directory projects (`project_kind = "directory"`) directly inside bound local folders, reporting events and artifacts. Cloud Sandboxes reuse the same runner protocol and approval pipeline for Git projects.
 - **Workspace as the authorization boundary.** The control plane validates reads, writes, file access, and realtime subscriptions by workspace membership and role. Memory supplies reference context, while tool execution and merges remain governed by workspace approval rules.
 - **Protocol-enforced state.** `protocol` defines TypeScript contracts and valid Run state transitions. The control plane handles concurrent transitions via `transitionRun()`, and all three clients share the same API contract.
-- **Local control over execution paths and checks.** Runners resolve and verify repository paths from local bindings and read check config from `base_sha`. `run.start` from the control plane contains only protocol-declared fields.
+- **Local control over execution paths and checks.** Runners resolve and verify repository or directory paths solely from local bindings. Git projects read check config from `base_sha`; directory projects read `.kipivo.toml` from the bound directory before the executor starts. `run.start` from the control plane contains only protocol-declared fields.
 - **Layered shared packages.** Shared packages are managed in three layers: platform-agnostic, Web-only rendering, and server foundation. New shared packages require at least two real consumers or a clear dependency/bundle-isolation need.
 
 ## Mobile Run review and internal previews

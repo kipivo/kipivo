@@ -158,6 +158,7 @@ async fn run_uses_base_config_and_uploads_a_multi_image_manifest() -> Result<()>
     git_command(&repo, &["add", "."]).await?;
     git_command(&repo, &["commit", "-m", "Base"]).await?;
     let binding = Binding {
+        kind: crate::state::ProjectKind::Git,
         local_path: repo.clone(),
         repo_url: "https://example.test/preview".into(),
         default_branch: "main".into(),
@@ -190,10 +191,13 @@ async fn run_uses_base_config_and_uploads_a_multi_image_manifest() -> Result<()>
     };
     let cancel = CancellationToken::new();
     let (client, server) = image_upload_server().await?;
+    let run_worktree = checkout.worktree.clone();
     let job = Job {
-        checkout,
-        base_sha,
-        parent: None,
+        target: crate::job::JobTarget::Git {
+            checkout,
+            base_sha,
+            parent: None,
+        },
         task,
         executor: Arc::new(MutatingMock),
         events,
@@ -203,7 +207,6 @@ async fn run_uses_base_config_and_uploads_a_multi_image_manifest() -> Result<()>
         directory,
         attachment_ids: vec![],
     };
-    let run_worktree = job.checkout.worktree.clone();
     let outcome = job.run(cancel).await;
     let messages = outcome.messages(RUN_ID);
     assert!(!run_worktree.join("forbidden").exists());

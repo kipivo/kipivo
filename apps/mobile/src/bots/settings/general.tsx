@@ -115,7 +115,7 @@ export function GeneralSettings({
                 <GroupedRow
                   key={item.id}
                   title={item.name}
-                  detail={item.defaultBranch}
+                  detail={item.defaultBranch ?? t(m.projectKindDirectory)}
                   detailLines={1}
                   selected={projectId === item.id}
                   last={index === projects.data.length - 1}
