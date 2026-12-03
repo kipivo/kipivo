@@ -1,18 +1,10 @@
 import { useLocale } from "@kipivo/i18n";
 import * as m from "@kipivo/i18n/messages";
 import type { HostCapabilities, ConsoleHost } from "@kipivo/blocks";
-import { Button, Input } from "@kipivo/ui";
+import { Button } from "@kipivo/ui";
 import { useNavigate } from "@tanstack/react-router";
 import type { UnlistenFn } from "@tauri-apps/api/event";
-import {
-  createContext,
-  useContext,
-  useEffect,
-  useId,
-  useMemo,
-  useState,
-  type ReactNode,
-} from "react";
+import { createContext, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
 import { runnerStatusLabel } from "./runner-status";
 
 type Session = {
@@ -333,8 +325,7 @@ function useAway(enabled: boolean, runner: string | undefined) {
 
 export function DesktopSignIn() {
   const { t } = useLocale();
-  const { error, waiting, signIn, ready, apiUrl } = useDesktopSession();
-  const [saving, setSaving] = useState(false);
+  const { error, waiting, signIn, ready } = useDesktopSession();
   return (
     <div className="mx-auto grid max-w-lg gap-4 px-6 py-16">
       <h1 className="text-3xl font-semibold tracking-tight">{t(m.publicSignIn)}</h1>
@@ -353,84 +344,10 @@ export function DesktopSignIn() {
         className="w-fit"
         variant="primary"
         onClick={() => void signIn()}
-        disabled={saving || (!ready && !error)}
+        disabled={!ready && !error}
       >
         {waiting ? t(m.desktopNewSignIn) : t(m.desktopContinue)}
       </Button>
-      {apiUrl && (
-        <ControlPlaneSettings key={apiUrl} apiUrl={apiUrl} saving={saving} setSaving={setSaving} />
-      )}
     </div>
-  );
-}
-
-function ControlPlaneSettings({
-  apiUrl,
-  saving,
-  setSaving,
-}: {
-  apiUrl: string;
-  saving: boolean;
-  setSaving: (saving: boolean) => void;
-}) {
-  const id = useId();
-  const { t } = useLocale();
-  const [error, setError] = useState<string>();
-  async function save(url: string) {
-    setSaving(true);
-    setError(undefined);
-    try {
-      const { invoke } = await import("@tauri-apps/api/core");
-      await invoke("desktop_set_api_url", { apiUrl: url });
-    } catch (failure) {
-      setError(String(failure));
-      setSaving(false);
-    }
-  }
-  return (
-    <details className="border-t border-border pt-4">
-      <summary className="w-fit cursor-pointer text-sm font-medium">
-        {t(m.desktopSelfHosted)}
-      </summary>
-      <form
-        method="post"
-        aria-label={t(m.desktopControlPlaneSettings)}
-        className="mt-3 grid gap-2"
-        onSubmit={(event) => {
-          event.preventDefault();
-          if (saving) return;
-          const url = String(new FormData(event.currentTarget).get("apiUrl"));
-          void save(url);
-        }}
-      >
-        <label htmlFor={id} className="text-sm font-medium">
-          {t(m.desktopControlPlaneUrl)}
-        </label>
-        <Input
-          id={id}
-          name="apiUrl"
-          type="url"
-          required
-          autoCapitalize="none"
-          autoCorrect="off"
-          spellCheck={false}
-          defaultValue={apiUrl}
-          disabled={saving}
-          aria-describedby={`${id}-hint${error ? ` ${id}-error` : ""}`}
-          onChange={() => setError(undefined)}
-        />
-        <p id={`${id}-hint`} className="text-sm text-muted-foreground">
-          {t(m.desktopControlPlaneHint)}
-        </p>
-        {error && (
-          <p id={`${id}-error`} role="alert" className="text-sm text-destructive">
-            {error}
-          </p>
-        )}
-        <Button type="submit" className="w-fit" disabled={saving}>
-          {saving ? t(m.desktopRestarting) : t(m.desktopSaveRestart)}
-        </Button>
-      </form>
-    </details>
   );
 }

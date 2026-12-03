@@ -54,6 +54,19 @@ fn authenticates_and_revokes_user_and_runner_credentials_independently() {
         })
         .unwrap();
     assert!(!run(home.path(), &["workspaces", "list"]).status.success());
+    assert!(
+        !run(home.path(), &["login", "--api-url", "https://example.test"])
+            .status
+            .success()
+    );
+    assert!(
+        !run(
+            home.path(),
+            &["auth", "login", "--api-url", "https://example.test"]
+        )
+        .status
+        .success()
+    );
     let output = run(home.path(), &["auth", "login", "--no-open", "--json"]);
     let stderr = String::from_utf8_lossy(&output.stderr);
     assert!(stderr.contains("ABCD-1234"));

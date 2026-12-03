@@ -105,7 +105,6 @@ fn main() -> anyhow::Result<()> {
         .manage(daemon::Provision::default())
         .invoke_handler(tauri::generate_handler![
             auth::desktop_session,
-            auth::desktop_set_api_url,
             auth::start_sign_in,
             auth::desktop_open_browser_security,
             auth::desktop_open_billing_url,
@@ -140,7 +139,7 @@ fn main() -> anyhow::Result<()> {
             #[cfg(target_os = "linux")]
             app.deep_link().register_all()?;
             let config = app.path().app_config_dir()?;
-            let auth = auth::DesktopAuth::new(config.clone())?;
+            let auth = auth::DesktopAuth::new()?;
             app.manage(diagnostics::Diagnostics::install(config.clone()));
             let origin = auth.origin.origin().ascii_serialization();
             app.manage(auth);

@@ -13,8 +13,6 @@ use crate::{
 pub enum AuthAction {
     /// Authorize a user session through the browser.
     Login {
-        #[arg(long, env = "KIPIVO_API_URL")]
-        api_url: Option<String>,
         /// Print the browser address and code without opening it.
         #[arg(long)]
         no_open: bool,
@@ -39,18 +37,19 @@ pub struct LogoutArgs {
 impl AuthAction {
     pub async fn run(self, home: &Home, output: Output) -> Result<()> {
         match self {
-            Self::Login { api_url, no_open } => {
+            Self::Login { no_open } => {
                 let _lock = home.user_session_lock()?;
                 let previous = home.user_session().ok().flatten();
-                let api = api_url
-                    .or_else(|| previous.as_ref().map(|session| session.api_url.clone()))
+                let api = previous
+                    .as_ref()
+                    .map(|session| session.api_url.clone())
                     .or_else(|| {
                         home.credentials()
                             .ok()
                             .flatten()
                             .map(|credentials| credentials.api_url)
                     })
-                    .unwrap_or_else(|| "http://127.0.0.1:3000".into());
+                    .unwrap_or_else(crate::default_api_url);
                 let session = api::login_user(&api, no_open).await?;
                 if let Err(error) = home.save_user_session(&session) {
                     let _ = revoke_user(&session).await;

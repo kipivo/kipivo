@@ -131,9 +131,9 @@ try {
 
   async function authorizeDevice(args: string[], action: "approve-runner" | "approve-user") {
     const user = action === "approve-user";
-    const device = Bun.spawn([binary, ...args, "--api-url", origin, "--no-open"], {
+    const device = Bun.spawn([binary, ...args, "--no-open"], {
       cwd: repo,
-      env,
+      env: { ...env, KIPIVO_API_URL: origin },
       stdout: user ? "inherit" : "pipe",
       stderr: user ? "pipe" : "inherit",
     });

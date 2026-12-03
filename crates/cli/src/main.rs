@@ -66,8 +66,6 @@ enum Command {
     },
     /// Register this machine using browser approval.
     Login {
-        #[arg(long, env = "KIPIVO_API_URL", default_value = "http://127.0.0.1:3000")]
-        api_url: String,
         #[arg(long)]
         name: Option<String>,
         /// Print the verification URL without opening a browser.
@@ -185,6 +183,18 @@ enum WorktreesAction {
     },
 }
 
+pub(crate) fn default_api_url() -> String {
+    std::env::var("KIPIVO_API_URL")
+        .ok()
+        .filter(|value| !value.trim().is_empty())
+        .or_else(|| {
+            option_env!("KIPIVO_API_URL")
+                .filter(|value| !value.trim().is_empty())
+                .map(str::to_owned)
+        })
+        .unwrap_or_else(|| "http://127.0.0.1:3000".into())
+}
+
 #[tokio::main]
 async fn main() -> Result<()> {
     let cli = Cli::parse();
@@ -258,12 +268,9 @@ async fn main() -> Result<()> {
                 println!("{}", serde_json::to_string(&reply)?);
             }
         }
-        Command::Login {
-            api_url,
-            name,
-            no_open,
-        } => {
+        Command::Login { name, no_open } => {
             let _daemon = home.stopped_daemon()?;
+            let api_url = default_api_url();
             let name = name.unwrap_or_else(|| "Local runner".into());
             let (credentials, runner_id) = api::login(&api_url, &name, no_open).await?;
             if let Some(runner_id) = runner_id {
