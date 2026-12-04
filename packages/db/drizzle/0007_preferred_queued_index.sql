@@ -1,1 +1,0 @@
-CREATE INDEX "runs_preferred_queued_idx" ON "runs" USING btree ("preferred_runner_id","created_at") WHERE "runs"."status" = 'queued' and "runs"."preferred_runner_id" is not null;
