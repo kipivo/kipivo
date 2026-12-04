@@ -1,0 +1,31 @@
+PLAN.md
+  s_b5adc6dd34350f::t_6578bc7c5dce7f 14,16-18,22,24,26,28-37
+plans/m28-workbench-split-panes-local-first.md
+  s_7365c796d2909f::t_1cb9e45c29bc0d 1-100
+plans/wave-7-agent-ide-roadmap.md
+  s_b5adc6dd34350f::t_1c3a049f348939 1-146
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.6.24",
+  "base_commit_sha": "d9804155d814e54870346fe71f00ff2920f3ff35",
+  "prompts": {},
+  "sessions": {
+    "s_7365c796d2909f": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a23fb7-a6d4-7382-a44d-1fc473e06d61",
+        "model": "gpt-6.2-sol"
+      },
+      "human_author": "Zack <heyloyep@gmail.com>"
+    },
+    "s_b5adc6dd34350f": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a24080-2f33-7ad1-9b86-59d9234045d7",
+        "model": "gpt-6.2-sol"
+      },
+      "human_author": "Zack <heyloyep@gmail.com>"
+    }
+  }
+}
