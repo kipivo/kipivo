@@ -2,6 +2,10 @@
 
 [Architecture Overview](../ARCHITECTURE.md)
 
+## Database Migrations
+
+Use an empty PostgreSQL 17 database for the Drizzle v1 baseline in `packages/db/drizzle`. Set `DATABASE_URL` to the new database and run `bun run db:migrate`. The baseline enables `pg_trgm` before creating the search indexes and installs the append-only audit triggers.
+
 ## Data Model
 
 UUID primary keys are generated in application code via `Bun.randomUUIDv7()`, matching Better Auth's ID strategy.
@@ -35,6 +39,11 @@ The files library paginates by workspace and kind via `files.list`. `files.delet
 
 - `GET /api/workspaces/:workspaceId/export` checks workspace ownership via the user session. `kipivo backup export` uses a dedicated same-origin browser approval where the owner confirms each target workspace; the short-lived token digest binds the request, consumes atomically once, and scopes solely to that workspace's streaming export. Runner credentials stay restricted to runner endpoints. On Unix, the CLI writes archives with mode `0600`.
 - Workspace archives and Bot templates are constructed from explicit field allowlists, excluding system credentials, ciphertexts, OAuth tokens, runner tokens, and webhook secrets. Free-text fields (conversation Markdown, Memory, Skills, Bot configs, prompts) are scrubbed for recognizable Bearer tokens, API keys, tokens, and PEM private keys, with a reminder for users to safeguard any personal secrets previously typed in free text.
+
+## Query Indexes
+
+- Inbox pages use `(user_id, workspace_id, id)` for cursor pagination. The unread count uses a partial index on the same user and workspace scope with `read_at IS NULL`.
+- Runner maintenance scans a partial index on non-null `dispatch_deadline` values to find expired dispatches and checkpoint restores.
 
 ## Search, Inbox, and Workspace Preferences
 

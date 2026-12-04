@@ -107,6 +107,9 @@ export const runs = pgTable(
     index("runs_pending_restore_idx")
       .on(table.runnerId, table.dispatchDeadline)
       .where(sql`${table.checkpointRestoreStatus} = 'pending'`),
+    index("runs_dispatch_deadline_idx")
+      .on(table.dispatchDeadline)
+      .where(sql`${table.dispatchDeadline} is not null`),
     index("runs_queue_idx").on(table.status, table.createdAt),
     index("runs_preferred_queued_idx")
       .on(table.preferredRunnerId, table.createdAt)

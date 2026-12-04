@@ -28,12 +28,10 @@ export const notifications = pgTable(
     createdAt: time("created_at").notNull().defaultNow(),
   },
   (table) => [
-    index("notifications_user_workspace_idx").on(
-      table.userId,
-      table.workspaceId,
-      table.createdAt,
-      table.id,
-    ),
+    index("notifications_user_workspace_idx").on(table.userId, table.workspaceId, table.id),
+    index("notifications_unread_idx")
+      .on(table.userId, table.workspaceId)
+      .where(sql`${table.readAt} is null`),
     uniqueIndex("notifications_event_idx").on(table.userId, table.workspaceId, table.eventKey),
   ],
 );

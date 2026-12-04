@@ -32,7 +32,7 @@ export async function lookupAccounts(db: Db, gateway: RunnerGateway, search: str
       workspaceId: workspaces.id,
       lastActiveAt:
         sql<Date | null>`(SELECT max(${session.updatedAt}) FROM ${session} WHERE ${session.userId} = ${user.id})`.mapWith(
-          (v) => (v ? new Date(v as string) : null),
+          (value: Date | string | null) => (typeof value === "string" ? new Date(value) : value),
         ),
     })
     .from(workspaces)

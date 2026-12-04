@@ -1,1 +1,0 @@
-ALTER TYPE "public"."provider_credential_kind" ADD VALUE 'anthropic';

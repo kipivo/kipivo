@@ -2,7 +2,7 @@ import { expect, test } from "bun:test";
 import { approvalPushData } from "@kipivo/protocol";
 import { eq } from "drizzle-orm";
 import { createControlPlane } from "../src/app";
-import { messages, runners, runs, sandboxComputers } from "@kipivo/db/schema";
+import { messages, runners, runs, sandboxComputers, workspaces } from "@kipivo/db/schema";
 import { createTakeoverPush } from "../src/push";
 import { closeRunTakeovers, createTakeoverService } from "../src/sandbox/takeover";
 import { harness, post, scenario, testOrigin, waitFor } from "./harness";
@@ -198,12 +198,16 @@ test("takeover leases reject cross-Space use, invalid input, expired and mismatc
       async changed() {},
     });
     const { approvalId } = await service.request(headers, approvalInput);
-    const userId = (await app.db.query.workspaces.findFirst({
-      where: (row, op) => op.eq(row.id, owner.workspace.id),
-    }))!.ownerId;
-    const otherId = (await app.db.query.workspaces.findFirst({
-      where: (row, op) => op.eq(row.id, other.workspace.id),
-    }))!.ownerId;
+    const [ownerWorkspace] = await app.db
+      .select({ ownerId: workspaces.ownerId })
+      .from(workspaces)
+      .where(eq(workspaces.id, owner.workspace.id));
+    const [otherWorkspace] = await app.db
+      .select({ ownerId: workspaces.ownerId })
+      .from(workspaces)
+      .where(eq(workspaces.id, other.workspace.id));
+    const userId = ownerWorkspace!.ownerId;
+    const otherId = otherWorkspace!.ownerId;
     const lease = { approvalId, leaseId: crypto.randomUUID() };
     await expect(service.observe(otherId, { approvalId })).rejects.toMatchObject({
       code: "NOT_FOUND",

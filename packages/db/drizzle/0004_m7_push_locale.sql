@@ -1,2 +1,0 @@
-ALTER TABLE "push_tokens" ADD COLUMN "locale" text DEFAULT 'en' NOT NULL;--> statement-breakpoint
-ALTER TABLE "push_tokens" ADD CONSTRAINT "push_tokens_locale" CHECK ("push_tokens"."locale" in ('en', 'zh'));
