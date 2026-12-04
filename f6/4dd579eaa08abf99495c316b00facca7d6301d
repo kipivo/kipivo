@@ -1,0 +1,18 @@
+PLAN.md
+  h_f0766e80fd3864 28
+plans/m28-workbench-split-panes-local-first.md
+  h_f0766e80fd3864 93
+plans/wave-7-homepage-redesign.md
+  h_f0766e80fd3864 1-111
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.6.24",
+  "base_commit_sha": "f64dd579eaa08abf99495c316b00facca7d6301d",
+  "prompts": {},
+  "humans": {
+    "h_f0766e80fd3864": {
+      "author": "Zack <heyloyep@gmail.com>"
+    }
+  }
+}
