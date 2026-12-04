@@ -1,0 +1,18 @@
+apps/mobile/src/app/runs/[runId].tsx
+  h_f0766e80fd3864 3
+apps/mobile/src/features/runs/run-detail-evidence.tsx
+  h_f0766e80fd3864 6-12
+apps/mobile/src/features/runs/run-detail.tsx
+  h_f0766e80fd3864 11-14,20-26,37-38
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.6.24",
+  "base_commit_sha": "27f2c72a76a0bdd2bac9ceb02d76e63107ac91ac",
+  "prompts": {},
+  "humans": {
+    "h_f0766e80fd3864": {
+      "author": "Zack <heyloyep@gmail.com>"
+    }
+  }
+}
