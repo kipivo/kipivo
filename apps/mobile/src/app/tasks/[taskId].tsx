@@ -1,5 +1,6 @@
 import { useLocale } from "@kipivo/i18n";
 import * as m from "@kipivo/i18n/messages";
+import { CommandLineIcon } from "@kipivo/icons";
 import { useRuns } from "@kipivo/client/react";
 import { useQuery } from "@tanstack/react-query";
 import { useCachedEvidence, useConnectionAvailable } from "../../offline-store";
@@ -81,7 +82,7 @@ function Runs({ taskId, projectId }: { taskId: string; projectId?: string }) {
             return (
               <GroupedRow
                 key={run.id}
-                icon="terminal"
+                icon={CommandLineIcon}
                 title={`${t(m.runHistoryItem, { number: recorded.length - index })} · ${run.executor}`}
                 detail={detail}
                 detailLines={2}

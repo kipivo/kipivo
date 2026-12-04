@@ -88,6 +88,7 @@
         "@kipivo/i18n": "workspace:*",
         "@kipivo/icons": "workspace:*",
         "@kipivo/protocol": "workspace:*",
+        "@kipivo/tokens": "workspace:*",
         "@shopify/flash-list": "catalog:mobile",
         "@tanstack/react-query": "catalog:",
         "expo": "catalog:mobile",
@@ -359,12 +360,20 @@
         "typescript": "catalog:dev",
       },
     },
+    "packages/tokens": {
+      "name": "@kipivo/tokens",
+      "devDependencies": {
+        "@types/bun": "catalog:dev",
+        "typescript": "catalog:dev",
+      },
+    },
     "packages/ui": {
       "name": "@kipivo/ui",
       "dependencies": {
         "@base-ui/react": "catalog:",
         "@hugeicons/react": "catalog:",
         "@kipivo/icons": "workspace:*",
+        "@kipivo/tokens": "workspace:*",
         "class-variance-authority": "catalog:",
         "clsx": "catalog:",
         "motion": "catalog:",
@@ -980,6 +989,8 @@
     "@kipivo/mobile": ["@kipivo/mobile@workspace:apps/mobile"],
 
     "@kipivo/protocol": ["@kipivo/protocol@workspace:packages/protocol"],
+
+    "@kipivo/tokens": ["@kipivo/tokens@workspace:packages/tokens"],
 
     "@kipivo/ui": ["@kipivo/ui@workspace:packages/ui"],
 

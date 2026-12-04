@@ -1,5 +1,14 @@
 import { useLocale } from "@kipivo/i18n";
 import * as m from "@kipivo/i18n/messages";
+import {
+  Add01Icon,
+  ArrowRight01Icon,
+  BotIcon,
+  PinIcon,
+  PlayCircleIcon,
+  Shield01Icon,
+  TaskDone01Icon,
+} from "@kipivo/icons";
 import { keys, useProjectReviews, useRunners } from "@kipivo/client/react";
 import type { RpcOutput } from "@kipivo/protocol";
 import { FlashList } from "@shopify/flash-list";
@@ -268,7 +277,7 @@ export function TasksScreen() {
               <Text style={[styles.sectionActionText, { color: theme.accent }]}>
                 {t(m.botTitle)}
               </Text>
-              <NativeIcon name="chevron-right" size={16} />
+              <NativeIcon icon={ArrowRight01Icon} size={16} />
             </Pressable>
           )}
         </View>
@@ -282,7 +291,7 @@ export function TasksScreen() {
           title={title ?? t(approvalKindLabels[approval.kind])}
           detail={botName}
           detailLines={1}
-          icon="rule"
+          icon={Shield01Icon}
           accessory={<Badge label={t(m.approvalStatusPending)} tone="warning" />}
           onPress={() =>
             router.push(
@@ -308,7 +317,7 @@ export function TasksScreen() {
           title={run.title}
           detail={subtitle}
           detailLines={1}
-          icon={active ? "play-circle-outline" : "fact-check"}
+          icon={active ? PlayCircleIcon : TaskDone01Icon}
           accessory={<RunStatus status={run.status} />}
           onPress={() =>
             router.push({ pathname: "/runs/[runId]", params: { runId: run.id, workspaceId } })
@@ -323,7 +332,7 @@ export function TasksScreen() {
         title={row.bot.name}
         detail={detail || undefined}
         detailLines={1}
-        icon={row.bot.pinnedAt ? "push-pin" : "smart-toy"}
+        icon={row.bot.pinnedAt ? PinIcon : BotIcon}
         accessory={
           row.hasPending ? (
             <Badge label={t(m.approvalStatusPending)} tone="warning" />
@@ -352,7 +361,7 @@ export function TasksScreen() {
             { backgroundColor: theme.panel, borderColor: theme.line, opacity: pressed ? 0.7 : 1 },
           ]}
         >
-          <NativeIcon name="add" size={25} />
+          <NativeIcon icon={Add01Icon} size={25} />
         </Pressable>
       }
     >

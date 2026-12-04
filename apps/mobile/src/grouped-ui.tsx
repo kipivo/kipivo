@@ -1,14 +1,13 @@
 import NativeSegmentedControl from "@expo/ui/community/segmented-control";
+import { ArrowRight01Icon, Tick02Icon } from "@kipivo/icons";
 import type { ReactNode } from "react";
 import { Pressable, StyleSheet, Text, View } from "react-native";
-import { MobileIcon, mobileIcons, type MobileIconName } from "./icons";
+import { MobileIcon, type MobileIconData } from "./icons";
 import { useTheme } from "./theme";
 
-export type NativeIconName = MobileIconName;
-
-export function NativeIcon({ name, size = 22 }: { name: NativeIconName; size?: number }) {
+export function NativeIcon({ icon, size = 22 }: { icon: MobileIconData; size?: number }) {
   const theme = useTheme();
-  return <MobileIcon icon={mobileIcons[name]} size={size} color={theme.accent} />;
+  return <MobileIcon icon={icon} size={size} color={theme.accent} />;
 }
 
 export function GroupedCard({ title, children }: { title?: string; children: ReactNode }) {
@@ -44,7 +43,7 @@ export function GroupedRow({
   title: string;
   detail?: string;
   detailLines?: number;
-  icon?: NativeIconName;
+  icon?: MobileIconData;
   value?: string;
   accessory?: ReactNode;
   onPress?: () => void;
@@ -57,7 +56,7 @@ export function GroupedRow({
   const isBottom = position === "single" || position === "last";
   const content = (
     <>
-      {icon && <NativeIcon name={icon} />}
+      {icon && <NativeIcon icon={icon} />}
       <View style={styles.text}>
         <Text style={[styles.rowTitle, { color: theme.ink }]}>{title}</Text>
         {detail && (
@@ -69,9 +68,9 @@ export function GroupedRow({
       {value && <Text style={[styles.value, { color: theme.muted }]}>{value}</Text>}
       {accessory ??
         (selected ? (
-          <NativeIcon name="check" size={20} />
+          <NativeIcon icon={Tick02Icon} size={20} />
         ) : onPress && selected === undefined ? (
-          <NativeIcon name="chevron-right" size={18} />
+          <NativeIcon icon={ArrowRight01Icon} size={18} />
         ) : null)}
     </>
   );

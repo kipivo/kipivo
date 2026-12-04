@@ -264,7 +264,8 @@
       }
     },
     {
-      "files": ["packages/icons/src/**/*.{ts,tsx,js,jsx}"],
+      "files": ["packages/{icons,tokens}/src/**/*.{ts,tsx,js,jsx}"],
+      "excludeFiles": ["packages/tokens/src/**/*.test.*"],
       "plugins": ["eslint", "import"],
       "env": {
         "builtin": true
@@ -301,8 +302,14 @@
           {
             "patterns": [
               {
-                "group": ["@kipivo/**", "!@kipivo/icons", "!@kipivo/icons/**"],
-                "message": "ui 只提供 Web 原子组件，除平台无关的 @kipivo/icons 外不引用其他 @kipivo 包。"
+                "group": [
+                  "@kipivo/**",
+                  "!@kipivo/icons",
+                  "!@kipivo/icons/**",
+                  "!@kipivo/tokens",
+                  "!@kipivo/tokens/**"
+                ],
+                "message": "ui 只提供 Web 原子组件，除平台无关的 @kipivo/icons 与 @kipivo/tokens 外不引用其他 @kipivo 包。"
               }
             ]
           }

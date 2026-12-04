@@ -1,5 +1,12 @@
 import { useLocale } from "@kipivo/i18n";
 import * as m from "@kipivo/i18n/messages";
+import {
+  ArrowDown01Icon,
+  Cancel01Icon,
+  CloudIcon,
+  LaptopIcon,
+  LaptopPhoneSyncIcon,
+} from "@kipivo/icons";
 import BottomSheet, { BottomSheetScrollView } from "@expo/ui/community/bottom-sheet";
 import { useRunners } from "@kipivo/client/react";
 import { createContext, useContext, useRef, useState, type ReactNode } from "react";
@@ -65,11 +72,11 @@ export function DevicePicker() {
           { backgroundColor: theme.panel, borderColor: theme.line, opacity: pressed ? 0.7 : 1 },
         ]}
       >
-        <NativeIcon name={filter === "sandbox" ? "cloud" : "devices"} size={19} />
+        <NativeIcon icon={filter === "sandbox" ? CloudIcon : LaptopPhoneSyncIcon} size={19} />
         <Text style={[styles.label, { color: theme.ink }]} numberOfLines={1}>
           {label}
         </Text>
-        <NativeIcon name="expand-more" size={18} />
+        <NativeIcon icon={ArrowDown01Icon} size={18} />
       </Pressable>
       <DevicePickerSheet
         sheet={sheet}
@@ -133,19 +140,19 @@ function DevicePickerSheet({
             style={styles.dismiss}
             onPress={() => sheet.current?.close()}
           >
-            <NativeIcon name="close" />
+            <NativeIcon icon={Cancel01Icon} />
           </Pressable>
         </View>
         <GroupedCard>
           <GroupedRow
             title={t(m.mobileAllDevices)}
-            icon="devices"
+            icon={LaptopPhoneSyncIcon}
             selected={sameDevice(filter, "all")}
             onPress={() => select("all")}
           />
           <GroupedRow
             title={t(m.mobileCloudComputer)}
-            icon="cloud"
+            icon={CloudIcon}
             selected={sameDevice(filter, "sandbox")}
             onPress={() => select("sandbox")}
           />
@@ -156,7 +163,7 @@ function DevicePickerSheet({
                 key={runner.id}
                 title={runner.name}
                 detail={t(runner.online ? m.mobileOnline : m.mobileOffline)}
-                icon="computer"
+                icon={LaptopIcon}
                 selected={sameDevice(filter, choice)}
                 onPress={() => select(choice)}
               />

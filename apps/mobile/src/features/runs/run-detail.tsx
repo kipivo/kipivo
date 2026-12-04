@@ -2,6 +2,7 @@ import { useArtifacts, useEvents, useRun } from "@kipivo/client/react";
 import { runTimelineCopy, useLocale, type RunTimelineEntry } from "@kipivo/i18n";
 import { errorMessage } from "@kipivo/i18n/errors";
 import * as m from "@kipivo/i18n/messages";
+import { CommandLineIcon, GitBranchIcon, GitCommitIcon } from "@kipivo/icons";
 import type { RpcOutput, UnifiedDiffFile } from "@kipivo/protocol";
 import { FlashList, useRecyclingState, type ListRenderItem } from "@shopify/flash-list";
 import { useQuery } from "@tanstack/react-query";
@@ -145,7 +146,7 @@ function RunContent({
           <View style={styles.header}>
             <GroupedCard>
               <GroupedRow
-                icon="terminal"
+                icon={CommandLineIcon}
                 title={run.executor}
                 detail={runtimeDetail || undefined}
                 last={!run.branch && !commit}
@@ -153,14 +154,19 @@ function RunContent({
               />
               {run.branch && (
                 <GroupedRow
-                  icon="account-tree"
+                  icon={GitBranchIcon}
                   title={t(m.botBranch)}
                   value={run.branch}
                   last={!commit}
                 />
               )}
               {commit && (
-                <GroupedRow icon="commit" title={t(m.botCommit)} value={commit.slice(0, 8)} last />
+                <GroupedRow
+                  icon={GitCommitIcon}
+                  title={t(m.botCommit)}
+                  value={commit.slice(0, 8)}
+                  last
+                />
               )}
             </GroupedCard>
             {online && syncedAt > 0 && (

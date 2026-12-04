@@ -1,5 +1,6 @@
 import { useLocale } from "@kipivo/i18n";
 import * as m from "@kipivo/i18n/messages";
+import { GitBranchIcon, TaskDone01Icon } from "@kipivo/icons";
 import { useProjects, useTasks } from "@kipivo/client/react";
 import { useCachedEvidence, useConnectionAvailable } from "../../offline-store";
 import { id } from "@kipivo/protocol";
@@ -58,7 +59,7 @@ function Tasks({ projectId }: { projectId: string }) {
         <>
           <GroupedCard>
             <GroupedRow
-              icon="account-tree"
+              icon={GitBranchIcon}
               title={t(m.botBranch)}
               value={project.defaultBranch ?? t(m.projectKindDirectory)}
               last
@@ -84,7 +85,7 @@ function Tasks({ projectId }: { projectId: string }) {
               {taskRows.map((task, index) => (
                 <GroupedRow
                   key={task.id}
-                  icon="assignment"
+                  icon={TaskDone01Icon}
                   title={task.title}
                   detail={task.prompt !== task.title ? task.prompt : undefined}
                   detailLines={2}

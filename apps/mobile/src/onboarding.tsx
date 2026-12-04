@@ -1,5 +1,6 @@
 import * as m from "@kipivo/i18n/messages";
 import { useLocale } from "@kipivo/i18n";
+import { BubbleChatIcon, LaptopPhoneSyncIcon, SentIcon } from "@kipivo/icons";
 import { createContext, useContext, useEffect, useState, type ReactNode } from "react";
 import { Modal, ScrollView, StyleSheet, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
@@ -9,9 +10,17 @@ import { useTheme } from "./theme";
 import { Action, Body, Heading, NativeIcon } from "./ui";
 
 const steps = [
-  { icon: "forum", title: m.mobileOnboardingWelcome, detail: m.mobileOnboardingWelcomeDetail },
-  { icon: "send", title: m.mobileOnboardingDispatch, detail: m.mobileOnboardingDispatchDetail },
-  { icon: "devices", title: m.mobileOnboardingReview, detail: m.mobileOnboardingReviewDetail },
+  {
+    icon: BubbleChatIcon,
+    title: m.mobileOnboardingWelcome,
+    detail: m.mobileOnboardingWelcomeDetail,
+  },
+  { icon: SentIcon, title: m.mobileOnboardingDispatch, detail: m.mobileOnboardingDispatchDetail },
+  {
+    icon: LaptopPhoneSyncIcon,
+    title: m.mobileOnboardingReview,
+    detail: m.mobileOnboardingReviewDetail,
+  },
 ] as const;
 
 const ReplayContext = createContext(() => {});
@@ -49,7 +58,7 @@ export function OnboardingProvider({ children }: { children: ReactNode }) {
             </View>
             <ScrollView contentContainerStyle={styles.content}>
               <View style={[styles.icon, { backgroundColor: theme.panel }]}>
-                <NativeIcon name={page.icon} size={40} />
+                <NativeIcon icon={page.icon} size={40} />
               </View>
               <Heading>{t(page.title)}</Heading>
               <Body tone="muted">{t(page.detail)}</Body>

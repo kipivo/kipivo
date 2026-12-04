@@ -1,4 +1,5 @@
 import * as m from "@kipivo/i18n/messages";
+import { Folder01Icon } from "@kipivo/icons";
 import { SnippetChoices } from "../snippet-choices";
 import { useCreateRun, useCreateTask, useProjects, useRunners } from "@kipivo/client/react";
 import { actionErrorMessage } from "@kipivo/i18n/errors";
@@ -94,7 +95,7 @@ function ChooseProject() {
           key={project.id}
           title={project.name}
           detail={project.defaultBranch ?? t(m.projectKindDirectory)}
-          icon="folder-open"
+          icon={Folder01Icon}
           onPress={() => router.setParams({ projectId: project.id })}
         />
       ))}

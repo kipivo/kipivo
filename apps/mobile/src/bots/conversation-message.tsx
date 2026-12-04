@@ -1,6 +1,7 @@
 import { describeCheckpointRestore, useLocale } from "@kipivo/i18n";
 import { botLimitMessage } from "@kipivo/i18n/errors";
 import * as m from "@kipivo/i18n/messages";
+import { BotIcon } from "@kipivo/icons";
 import { subagentResult } from "@kipivo/protocol";
 import { useRouter } from "expo-router";
 import { StyleSheet, Text, View } from "react-native";
@@ -89,7 +90,7 @@ function SubagentResult({ message }: { message: BotMessage }) {
     <View style={styles.group}>
       <GroupedCard>
         <GroupedRow
-          icon="smart-toy"
+          icon={BotIcon}
           title={title}
           detail={runtime || t(m.botSubagentResult)}
           accessory={<RunStatus status={result.status} />}

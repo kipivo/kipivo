@@ -8,6 +8,7 @@ on:
       - "packages/protocol/**"
       - "packages/i18n/**"
       - "packages/icons/**"
+      - "packages/tokens/**"
       - "package.json"
       - "bun.lock"
       - "turbo.json"

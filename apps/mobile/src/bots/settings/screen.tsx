@@ -3,7 +3,17 @@ import * as m from "@kipivo/i18n/messages";
 import { useProjects } from "@kipivo/client/react";
 import { useQuery } from "@tanstack/react-query";
 import { Stack, useRouter } from "expo-router";
-import type { NativeIconName } from "../../grouped-ui";
+import {
+  AiBrain01Icon,
+  BotIcon,
+  Clock01Icon,
+  LaptopIcon,
+  PencilEdit02Icon,
+  PuzzleIcon,
+  SentIcon,
+  SlidersHorizontalIcon,
+} from "@kipivo/icons";
+import type { MobileIconData } from "../../icons";
 import { useSession } from "../../session";
 import { GroupedCard, GroupedRow, LoadError, Pending, Screen, Section } from "../../ui";
 import { ComputerSettings } from "./computer";
@@ -25,19 +35,23 @@ const sections = [
 ] as const;
 type SettingsSection = (typeof sections)[number];
 const sectionCopy = {
-  general: { label: m.botEdit, hint: m.botDefaultProject, icon: "edit" },
-  runtime: { label: m.botSettingsRuntime, hint: m.botSettingsRuntimeHint, icon: "tune" },
-  routines: { label: m.botSettingsRoutines, hint: m.botSettingsRoutinesHint, icon: "schedule" },
-  computer: { label: m.botSettingsComputer, hint: m.botSettingsComputerHint, icon: "computer" },
-  memory: { label: m.botSettingsMemory, hint: m.botSettingsMemoryHint, icon: "psychology" },
-  skills: { label: m.botSettingsSkills, hint: m.botSettingsSkillsHint, icon: "extension" },
-  telegram: { label: m.botSettingsTelegram, hint: m.botSettingsTelegramHint, icon: "send" },
+  general: { label: m.botEdit, hint: m.botDefaultProject, icon: PencilEdit02Icon },
+  runtime: {
+    label: m.botSettingsRuntime,
+    hint: m.botSettingsRuntimeHint,
+    icon: SlidersHorizontalIcon,
+  },
+  routines: { label: m.botSettingsRoutines, hint: m.botSettingsRoutinesHint, icon: Clock01Icon },
+  computer: { label: m.botSettingsComputer, hint: m.botSettingsComputerHint, icon: LaptopIcon },
+  memory: { label: m.botSettingsMemory, hint: m.botSettingsMemoryHint, icon: AiBrain01Icon },
+  skills: { label: m.botSettingsSkills, hint: m.botSettingsSkillsHint, icon: PuzzleIcon },
+  telegram: { label: m.botSettingsTelegram, hint: m.botSettingsTelegramHint, icon: SentIcon },
 } satisfies Record<
   SettingsSection,
   {
     label: typeof m.botSettingsRuntime;
     hint: typeof m.botSettingsRuntimeHint;
-    icon: NativeIconName;
+    icon: MobileIconData;
   }
 >;
 
@@ -89,7 +103,7 @@ export function BotSettings({ botId, section }: { botId: string; section?: Setti
         <Section>
           <GroupedCard>
             <GroupedRow
-              icon="smart-toy"
+              icon={BotIcon}
               title={bot.data.name}
               detail={[
                 projectName ?? t(m.botNoDefaultProject),

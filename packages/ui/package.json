@@ -18,6 +18,7 @@
     "@base-ui/react": "catalog:",
     "@hugeicons/react": "catalog:",
     "@kipivo/icons": "workspace:*",
+    "@kipivo/tokens": "workspace:*",
     "class-variance-authority": "catalog:",
     "clsx": "catalog:",
     "motion": "catalog:",

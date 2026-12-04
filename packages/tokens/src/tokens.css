@@ -1,0 +1,146 @@
+/* An explicit light scope also resets embedded previews within a dark host. */
+:root,
+[data-theme="light"] {
+  color-scheme: light;
+  --background: #faf9f7;
+  --foreground: #211b18;
+  --card: #fff;
+  --card-foreground: #211b18;
+  --popover: #fff;
+  --popover-foreground: #211b18;
+  --primary: #2b211c;
+  --primary-foreground: #fffaf7;
+  --secondary: #f3ece5;
+  --secondary-foreground: #34261e;
+  --muted: #f2efeb;
+  --muted-foreground: #655d56;
+  --accent: #fbebe4;
+  --accent-foreground: #a52f15;
+  --destructive: #a61b34;
+  --destructive-foreground: #fff8f9;
+  --destructive-soft: #f5e3e6;
+  --border: #e5ded6;
+  --input: #c0b2a8;
+  --ring: #b63a20;
+  --radius: 0.625rem;
+  --sidebar: #f4efe9;
+  --sidebar-foreground: #322822;
+  --sidebar-primary: #a52f15;
+  --sidebar-primary-foreground: #fffaf7;
+  --sidebar-accent: #ede5dd;
+  --sidebar-accent-foreground: #322822;
+  --sidebar-border: #e5ded6;
+  --sidebar-ring: #b63a20;
+  --chart-1: #b63a20;
+  --chart-2: #215e86;
+  --chart-3: #196448;
+  --chart-4: #815a20;
+  --chart-5: #704986;
+  --info: #235d91;
+  --info-foreground: #f5faff;
+  --info-soft: #e7f1fb;
+  --success: #12563c;
+  --success-foreground: #f2fff7;
+  --success-soft: #e4f4eb;
+  --warning: #834408;
+  --warning-foreground: #fffbef;
+  --warning-soft: #fdf1d6;
+}
+
+[data-theme="dark"] {
+  color-scheme: dark;
+  --background: #0e0d0d;
+  --foreground: #f6f0eb;
+  --card: #171514;
+  --card-foreground: #f6f0eb;
+  --popover: #211d1b;
+  --popover-foreground: #f6f0eb;
+  --primary: #f2e7df;
+  --primary-foreground: #241b17;
+  --secondary: #2b2420;
+  --secondary-foreground: #f2e7df;
+  --muted: #24201e;
+  --muted-foreground: #b0a59c;
+  --accent: #3b2721;
+  --accent-foreground: #ff9b81;
+  --destructive: #ff96a8;
+  --destructive-foreground: #39111a;
+  --destructive-soft: #2e2224;
+  --border: #342c28;
+  --input: #65564f;
+  --ring: #ff9b81;
+  --sidebar: #141211;
+  --sidebar-foreground: #eae0d8;
+  --sidebar-primary: #ff9b81;
+  --sidebar-primary-foreground: #2b1510;
+  --sidebar-accent: #2b2420;
+  --sidebar-accent-foreground: #f6f0eb;
+  --sidebar-border: #342c28;
+  --sidebar-ring: #ff9b81;
+  --chart-1: #ff9b81;
+  --chart-2: #84bde9;
+  --chart-3: #84d9b4;
+  --chart-4: #efbf74;
+  --chart-5: #d2ace8;
+  --info: #9ccaf1;
+  --info-foreground: #122737;
+  --info-soft: #1b3040;
+  --success: #8ee0b8;
+  --success-foreground: #142c21;
+  --success-soft: #18352a;
+  --warning: #ffcf70;
+  --warning-foreground: #35260f;
+  --warning-soft: #3b2c15;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    color-scheme: dark;
+    --background: #0e0d0d;
+    --foreground: #f6f0eb;
+    --card: #171514;
+    --card-foreground: #f6f0eb;
+    --popover: #211d1b;
+    --popover-foreground: #f6f0eb;
+    --primary: #f2e7df;
+    --primary-foreground: #241b17;
+    --secondary: #2b2420;
+    --secondary-foreground: #f2e7df;
+    --muted: #24201e;
+    --muted-foreground: #b0a59c;
+    --accent: #3b2721;
+    --accent-foreground: #ff9b81;
+    --destructive: #ff96a8;
+    --destructive-foreground: #39111a;
+    --destructive-soft: #2e2224;
+    --border: #342c28;
+    --input: #65564f;
+    --ring: #ff9b81;
+    --sidebar: #141211;
+    --sidebar-foreground: #eae0d8;
+    --sidebar-primary: #ff9b81;
+    --sidebar-primary-foreground: #2b1510;
+    --sidebar-accent: #2b2420;
+    --sidebar-accent-foreground: #f6f0eb;
+    --sidebar-border: #342c28;
+    --sidebar-ring: #ff9b81;
+    --chart-1: #ff9b81;
+    --chart-2: #84bde9;
+    --chart-3: #84d9b4;
+    --chart-4: #efbf74;
+    --chart-5: #d2ace8;
+    --info: #9ccaf1;
+    --info-foreground: #122737;
+    --info-soft: #1b3040;
+    --success: #8ee0b8;
+    --success-foreground: #142c21;
+    --success-soft: #18352a;
+    --warning: #ffcf70;
+    --warning-foreground: #35260f;
+    --warning-soft: #3b2c15;
+  }
+}
+
+:root:not([data-theme-preference]) {
+  color-scheme: light dark;
+}

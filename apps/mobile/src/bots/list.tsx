@@ -1,6 +1,6 @@
 import { useLocale } from "@kipivo/i18n";
 import * as m from "@kipivo/i18n/messages";
-import { Add01Icon, Cancel01Icon, Search01Icon } from "@kipivo/icons";
+import { Add01Icon, BotIcon, Cancel01Icon, PinIcon, Search01Icon } from "@kipivo/icons";
 import { MobileIcon } from "../icons";
 import { useQuery } from "@tanstack/react-query";
 import { useRouter } from "expo-router";
@@ -126,7 +126,7 @@ export function BotsScreen() {
                   return (
                     <GroupedRow
                       key={bot.id}
-                      icon={bot.pinnedAt ? "push-pin" : "smart-toy"}
+                      icon={bot.pinnedAt ? PinIcon : BotIcon}
                       title={bot.name}
                       detail={detail || undefined}
                       detailLines={1}

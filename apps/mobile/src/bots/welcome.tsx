@@ -1,18 +1,26 @@
 import { useLocale } from "@kipivo/i18n";
 import * as m from "@kipivo/i18n/messages";
-import { ArrowRight01Icon, BotIcon } from "@kipivo/icons";
+import {
+  ArrowRight01Icon,
+  BotIcon,
+  CheckListIcon,
+  DashboardSquare01Icon,
+  File01Icon,
+  GitBranchIcon,
+  PencilEdit02Icon,
+  Search01Icon,
+  Wrench01Icon,
+} from "@kipivo/icons";
 import type { RpcOutput } from "@kipivo/protocol";
 import { Pressable, StyleSheet, Text, View } from "react-native";
-import { MobileIcon, mobileIcons, type MobileIconName } from "../icons";
+import { MobileIcon, type MobileIconData } from "../icons";
 import { useTheme } from "../theme";
-
-type IconName = MobileIconName;
 
 type WelcomeBot = Pick<RpcOutput["bots"]["get"], "name" | "rolePrompt" | "defaultProjectId">;
 
 type StarterSpec = {
   id: string;
-  icon: IconName;
+  icon: MobileIconData;
   title: typeof m.botStarterExploreTitle;
   prompt: typeof m.botStarterExplorePrompt;
 };
@@ -20,25 +28,25 @@ type StarterSpec = {
 const projectStarters: readonly StarterSpec[] = [
   {
     id: "explore",
-    icon: "search",
+    icon: Search01Icon,
     title: m.botStarterExploreTitle,
     prompt: m.botStarterExplorePrompt,
   },
   {
     id: "fix",
-    icon: "build",
+    icon: Wrench01Icon,
     title: m.botStarterFixTitle,
     prompt: m.botStarterFixPrompt,
   },
   {
     id: "review",
-    icon: "account-tree",
+    icon: GitBranchIcon,
     title: m.botStarterReviewTitle,
     prompt: m.botStarterReviewPrompt,
   },
   {
     id: "plan",
-    icon: "dashboard",
+    icon: DashboardSquare01Icon,
     title: m.botStarterPlanTitle,
     prompt: m.botStarterPlanPrompt,
   },
@@ -47,19 +55,19 @@ const projectStarters: readonly StarterSpec[] = [
 const generalStarters: readonly StarterSpec[] = [
   {
     id: "breakdown",
-    icon: "checklist",
+    icon: CheckListIcon,
     title: m.botStarterBreakDownTitle,
     prompt: m.botStarterBreakDownPrompt,
   },
   {
     id: "draft",
-    icon: "edit",
+    icon: PencilEdit02Icon,
     title: m.botStarterDraftTitle,
     prompt: m.botStarterDraftPrompt,
   },
   {
     id: "summarize",
-    icon: "description",
+    icon: File01Icon,
     title: m.botStarterSummarizeTitle,
     prompt: m.botStarterSummarizePrompt,
   },
@@ -118,7 +126,7 @@ export function BotWelcome({
                 ]}
               >
                 <View style={[styles.iconWrap, { backgroundColor: theme.sunken }]}>
-                  <MobileIcon icon={mobileIcons[starter.icon]} size={17} color={theme.muted} />
+                  <MobileIcon icon={starter.icon} size={17} color={theme.muted} />
                 </View>
                 <View style={styles.cardBody}>
                   <Text numberOfLines={1} style={[styles.cardTitle, { color: theme.ink }]}>

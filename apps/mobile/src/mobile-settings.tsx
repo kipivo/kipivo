@@ -1,5 +1,6 @@
 import { useLocale } from "@kipivo/i18n";
 import * as m from "@kipivo/i18n/messages";
+import { CloudIcon, LaptopIcon } from "@kipivo/icons";
 import { useRunners } from "@kipivo/client/react";
 import { approvalEffect, approvalTarget } from "@kipivo/protocol";
 import { useQuery } from "@tanstack/react-query";
@@ -55,7 +56,7 @@ export function RunnersScreen() {
               key={runner.id}
               title={runner.name}
               detail={runner.capabilities?.executors.join(", ")}
-              icon={runner.kind === "sandbox" ? "cloud" : "computer"}
+              icon={runner.kind === "sandbox" ? CloudIcon : LaptopIcon}
               accessory={
                 <Badge
                   label={t(runner.online ? m.mobileOnline : m.mobileOffline)}

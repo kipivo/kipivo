@@ -1,5 +1,6 @@
 import { useLocale } from "@kipivo/i18n";
 import * as m from "@kipivo/i18n/messages";
+import { Folder01Icon } from "@kipivo/icons";
 import { keys, useProjects } from "@kipivo/client/react";
 import { botFields, type RpcInput, type RpcOutput } from "@kipivo/protocol";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
@@ -89,7 +90,7 @@ export function GeneralSettings({
       />
       <GroupedCard title={t(m.botDefaultProject)}>
         <GroupedRow
-          icon="folder-open"
+          icon={Folder01Icon}
           title={t(m.botDefaultProject)}
           value={project?.name ?? t(m.botNoDefaultProject)}
           last={!projectsOpen}

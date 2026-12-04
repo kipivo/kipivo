@@ -1,5 +1,6 @@
 import { useLocale } from "@kipivo/i18n";
 import * as m from "@kipivo/i18n/messages";
+import { GitBranchIcon } from "@kipivo/icons";
 import { keys } from "@kipivo/client/react";
 import { useQuery } from "@tanstack/react-query";
 import { useRouter } from "expo-router";
@@ -20,7 +21,7 @@ export function BotRunCard({ runId, title }: { runId: string; title: string }) {
   return (
     <GroupedCard>
       <GroupedRow
-        icon="account-tree"
+        icon={GitBranchIcon}
         title={title || t(m.mobileRun)}
         detail={
           run.data

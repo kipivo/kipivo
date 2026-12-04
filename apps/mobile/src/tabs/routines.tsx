@@ -1,4 +1,5 @@
 import * as m from "@kipivo/i18n/messages";
+import { Clock01Icon, TaskDone01Icon } from "@kipivo/icons";
 import { useLocale } from "@kipivo/i18n";
 import { useRunners, useWorkspaceRoutines } from "@kipivo/client/react";
 import type { RpcOutput } from "@kipivo/protocol";
@@ -71,7 +72,7 @@ export function RoutinesScreen() {
                   <GroupedRow
                     title={routine.name}
                     detail={`${routine.cron} · ${routine.timezone}`}
-                    icon="schedule"
+                    icon={Clock01Icon}
                     accessory={
                       <Switch
                         accessibilityLabel={routine.name}
@@ -103,7 +104,7 @@ export function RoutinesScreen() {
           {reports.map((report) => (
             <GroupedRow
               key={report.id}
-              icon="assignment"
+              icon={TaskDone01Icon}
               title={report.botName}
               detail={`${dates.format(new Date(report.createdAt))}\n${report.summary}`}
               onPress={() => {

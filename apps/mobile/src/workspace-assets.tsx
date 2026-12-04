@@ -1,5 +1,6 @@
 import { useLocale } from "@kipivo/i18n";
 import * as m from "@kipivo/i18n/messages";
+import { BubbleChatIcon, ServerStack01Icon } from "@kipivo/icons";
 import { keys } from "@kipivo/client/react";
 import { useQueries, useQuery } from "@tanstack/react-query";
 import { SkillSettings } from "./bots/settings/skills";
@@ -49,7 +50,7 @@ export function WorkspaceConnectors() {
                     ? "SSE"
                     : "HTTP"
               }
-              icon="dns"
+              icon={ServerStack01Icon}
             />
           ))
         ) : (
@@ -72,7 +73,7 @@ export function WorkspaceConnectors() {
               title={binding.label || "Telegram"}
               detail={binding.botName}
               value={binding.label ? "Telegram" : undefined}
-              icon="forum"
+              icon={BubbleChatIcon}
             />
           ))
         ) : (

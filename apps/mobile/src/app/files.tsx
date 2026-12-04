@@ -1,5 +1,6 @@
 import { useLocale } from "@kipivo/i18n";
 import * as m from "@kipivo/i18n/messages";
+import { Folder01Icon, Tick02Icon } from "@kipivo/icons";
 import { keys } from "@kipivo/client/react";
 import type { RpcInput, RpcOutput } from "@kipivo/protocol";
 import { useInfiniteQuery, useQueryClient } from "@tanstack/react-query";
@@ -77,7 +78,7 @@ export default function Files() {
           <GroupedRow
             key={key}
             title={t(title)}
-            icon={value === kind ? "check" : "folder-open"}
+            icon={value === kind ? Tick02Icon : Folder01Icon}
             onPress={() => {
               setKind(value);
               setSelected(undefined);
@@ -97,7 +98,7 @@ export default function Files() {
               key={file.id}
               title={file.filename}
               detail={file.mimeType}
-              icon="folder-open"
+              icon={Folder01Icon}
               onPress={() => {
                 setSelected(file.id);
                 setFailed(false);

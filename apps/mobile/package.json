@@ -18,6 +18,7 @@
     "@kipivo/i18n": "workspace:*",
     "@kipivo/icons": "workspace:*",
     "@kipivo/protocol": "workspace:*",
+    "@kipivo/tokens": "workspace:*",
     "@shopify/flash-list": "catalog:mobile",
     "@tanstack/react-query": "catalog:",
     "expo": "catalog:mobile",
