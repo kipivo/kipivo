@@ -1,0 +1,113 @@
+apps/api/src/bots/cloud-turn-claims.ts
+  s_9380041bbc103d::t_0bebfe8601f70c 1-34,39-43,47-56,64-88,96-97,113-117,129-135,141-144,148-152,157-168,178,180-187
+  s_9380041bbc103d::t_654ae8973993e1 35-38,44-46,57-63,89-95,98-102,110,118-128,136-140,145-147,153-156,169-177,179
+  s_9380041bbc103d::t_24707645c787cd 111-112
+  s_9380041bbc103d::t_c372a0136943a5 103-109
+apps/api/src/bots/cloud-subagents.ts
+  s_b803f3a9501cdf::t_2682e1b737f59f 48-50
+  s_b803f3a9501cdf::t_c6f557786eab2d 3,5,25-47,51-53
+  s_b803f3a9501cdf::t_7ab3fb67f3aec0 54
+apps/api/src/push.ts
+  s_9380041bbc103d::t_ffe0348748f331 431-432,466-473
+  s_9380041bbc103d::t_d31e852e988e0f 434,441-442,446,450,462
+  s_9380041bbc103d::t_ef1cafb4f5bbba 2,78-79,176-186,199-201,203-215,312,340,371,551
+  s_9380041bbc103d::t_654ae8973993e1 191-197,402-407,411-416,437-440,443-445,447-449,451-455,552-563
+apps/api/test/context-compiler.test.ts
+  s_9380041bbc103d::t_1215fc44db06ad 42
+  s_9380041bbc103d::t_654ae8973993e1 2-6,21-22,27-29,78-80,92-96,108-112
+  s_9380041bbc103d::t_7a6572d1bea693 13
+  s_9380041bbc103d::t_f6e62a00cfa025 1,7-12,14-20,23-26,30-41,43-77,81-91,97-107,113-117
+apps/api/src/bots/cloud-context.ts
+  s_b803f3a9501cdf::t_c6f557786eab2d 4,18-20,22
+  s_9380041bbc103d::t_ad0263c3c44274 5,21,31,34,56
+apps/api/src/coordination/run-context.ts
+  s_b803f3a9501cdf::t_c6f557786eab2d 1-20
+apps/api/test/subagents.test.ts
+  s_b803f3a9501cdf::t_406b7e536ceb17 254,257,263-270,281,283-285,303-318,327-332,334
+  s_b803f3a9501cdf::t_2682e1b737f59f 319-321,323-326
+apps/api/src/bots/memory.ts
+  s_9380041bbc103d::t_ad0263c3c44274 6,14,17,20,278,286,289-290,292,297,299-303,307-309
+  s_9380041bbc103d::t_654ae8973993e1 304-306
+apps/api/src/control-plane/services.ts
+  s_9380041bbc103d::t_ef1cafb4f5bbba 76-77
+apps/api/test/memory-suggestions.test.ts
+  s_9380041bbc103d::t_6bb668141d6de7 4-6,176-181,186-189,194-209,215,221-243,251-259,266-267,275-276,283-295,299,302-303,308-313,318-319,323-326
+  s_9380041bbc103d::t_654ae8973993e1 103-114,182-185,190-193,210-214,216-220,244-250,260-265,268-274,277-282,296-298,300-301,304-307,314-317,320-322
+apps/api/src/agent/runtime.ts
+  s_9380041bbc103d::t_654ae8973993e1 2-10
+  s_9380041bbc103d::t_bc2bc6338be710 13-14
+  s_9380041bbc103d::t_82d22e1622c638 15
+apps/api/src/agent/pi-runtime.ts
+  s_9380041bbc103d::t_bc2bc6338be710 10,26
+apps/api/src/productivity/notification-gate.ts
+  s_9380041bbc103d::t_6be8b430494761 1-78
+apps/api/test/cloud-turn-hardening.test.ts
+  s_9380041bbc103d::t_333750d278f5eb 1-63,67-73,78-90,94,102-135,141-142,157-160,175-180,184,189-190,196,201-228,233-235,248-249,261-265
+  s_9380041bbc103d::t_654ae8973993e1 64-66,74-77,91-93,95-101,136-140,143-148,154-156,161-174,181-183,185-188,191-195,197-200,229-232,236-247,250-260
+  s_9380041bbc103d::t_2ac24f06768ebd 149-153
+apps/api/src/bots/cloud-turns.ts
+  s_9380041bbc103d::t_1c2d3ee213259a 8,11,18-25,114,121,168,170-174,213-217,258,268,328,342
+  s_9380041bbc103d::t_6be8b430494761 120
+apps/api/src/routines/routine-report.ts
+  s_9380041bbc103d::t_654ae8973993e1 96-98
+  s_9380041bbc103d::t_6be8b430494761 41-45,107,117-118,125,141-142
+apps/api/test/notification-gate.test.ts
+  s_9380041bbc103d::t_27044c3166e261 1-4,12-17,23-25,29,34,46-52,62-66,72-77,83-84,92-99,106-107,114-116,120-126,149-153,163-164,170-174,195-205,210-214,218,222-224,229,237-241,250,256,283-304
+  s_9380041bbc103d::t_2ac24f06768ebd 5-11,18-22,26-28,30-33,35-45,53-61,67-71,78-82,85-91,100-105,108-113,117-119,127-147,154-161,165-169,175-185,187-192,194,206-209,215-217,219-221,225-228,230-236,242-249,251-255,257-282
+  s_9380041bbc103d::t_0669562d51f90c 148,162,186,193
+apps/api/test/cloud-bots.test.ts
+  s_9380041bbc103d::t_25727b7077f253 5,168,171,207,230-233,266-270,279-280
+  s_9380041bbc103d::t_654ae8973993e1 181-184
+  s_9380041bbc103d::t_2d68fce1aa1912 281,285-298,301
+apps/api/src/bots/memory-suggestions.ts
+  s_9380041bbc103d::t_db9012beb16cfd 19,28-30,38,73-85,89-91,99-111,114,124
+  s_9380041bbc103d::t_654ae8973993e1 36-37
+apps/api/src/bots/bot-approvals.ts
+  s_9380041bbc103d::t_16b2cabbbf9a61 415
+  s_9380041bbc103d::t_c20835d1bfc4e8 416
+ARCHITECTURE.md
+  s_b803f3a9501cdf::t_ff1afd1d0250dc 35
+architecture/bots-and-automation.md
+  s_b803f3a9501cdf::t_ff1afd1d0250dc 30-34
+  s_9380041bbc103d::t_54213560e2ffa9 28-29,41
+  s_b803f3a9501cdf::t_406b7e536ceb17 35
+  s_9380041bbc103d::t_d31e852e988e0f 43
+apps/api/src/coordination/subagent-results.ts
+  s_b803f3a9501cdf::t_c6f557786eab2d 1,12,14-27
+apps/api/src/agent/pi-tools.ts
+  s_b803f3a9501cdf::t_c6f557786eab2d 37
+apps/api/src/runs.ts
+  s_b803f3a9501cdf::t_c6f557786eab2d 9
+apps/api/src/bots/context-compiler.ts
+  s_9380041bbc103d::t_7a6572d1bea693 31,86-91,109-111
+  s_9380041bbc103d::t_ad0263c3c44274 4,6-17,19-29,34-35,38-49,53-72,74-83,103,112,114,116-130
+  s_9380041bbc103d::t_b65dae495142f9 18
+  s_9380041bbc103d::t_bc2bc6338be710 1-3,5,30,32-33,37,73
+  s_9380041bbc103d::t_1215fc44db06ad 36
+  s_9380041bbc103d::t_24707645c787cd 84-85,92-102,104-108,113,115
+  s_9380041bbc103d::t_654ae8973993e1 50-52
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.6.24",
+  "base_commit_sha": "c0836bee1aa2837f96c88b639c34af0371504a71",
+  "prompts": {},
+  "sessions": {
+    "s_9380041bbc103d": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a23f44-f37d-7913-85ce-ca5e68e387cb",
+        "model": "gpt-6.2-sol"
+      },
+      "human_author": "Zack <heyloyep@gmail.com>"
+    },
+    "s_b803f3a9501cdf": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a23f08-505a-7d02-9059-49aa07704214",
+        "model": "gpt-6.2-sol"
+      },
+      "human_author": "Zack <heyloyep@gmail.com>"
+    }
+  }
+}
