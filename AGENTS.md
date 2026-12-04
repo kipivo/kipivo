@@ -15,6 +15,7 @@
 - Commit messages must follow Conventional Commits (for example, `fix(api): handle expired sessions`), enforced by Lefthook's `commit-msg` hook.
 - Any decision that diverges from `ARCHITECTURE.md` must update `ARCHITECTURE.md` with the rationale before changing code.
 - Automated tests must never call real LLMs or real coding agents—always use mock executors and recorded fixtures. Real agents are reserved for manual acceptance.
+- When a runtime or third-party dependency compatibility bug occurs, check whether upgrading the pinned dependency or toolchain (updating `package.json`, Dockerfiles, and CI pins in lockstep) resolves the root cause first—only add application-level compatibility workarounds if no clean upstream release exists or an upgrade is blocked.
 
 ## Structure & Dependencies
 
