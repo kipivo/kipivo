@@ -1,0 +1,14 @@
+packages/db/src/factory.ts
+  h_f0766e80fd3864 6-25,28-33
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.6.24",
+  "base_commit_sha": "db4b356abdbbccffdfe318170c65e708c560e3e7",
+  "prompts": {},
+  "humans": {
+    "h_f0766e80fd3864": {
+      "author": "Zack <heyloyep@gmail.com>"
+    }
+  }
+}
