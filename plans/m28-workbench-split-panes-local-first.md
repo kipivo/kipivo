@@ -90,6 +90,7 @@ Transform Kipivo Desktop (and the Web console workbench) from a fixed 4-Tab clou
 - **Extend `HostProvider` (`packages/blocks`)**:
   - Add optional platform-neutral `localWorkbench` capability interface (absent on Web, supplied by Tauri native bridge on Desktop) so `@kipivo/workbench` never branches on platform identity.
 - **Desktop Entry Flow (`apps/desktop`)**:
+  - Implement Phase 2 of [plans/wave-7-homepage-redesign.md](wave-7-homepage-redesign.md#3-phase-2-deliverables--in-app-workbench-home-kipivoworkbench-appsdesktop-appsweb) (`WorkbenchHomePane` and the four `/console` entry states: active layout restore, home launcher, first-run zero-repo onboarding, and Web cloud console).
   - Remove the hard redirect to `/sign-in` on first Desktop launch: Desktop boots directly into `/console` in **Local Mode** backed by `kipivod`'s local facade; Tauri native code resolves the `0600` local API token and hands only scoped RPC calls to the WebView.
   - Signing into Kipivo Cloud attaches the existing session alongside Local Mode (and lets users promote/bind any local repo into a Cloud Workspace with one click).
 - **Web Console Compatibility (`apps/web`)**:

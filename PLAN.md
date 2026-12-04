@@ -25,7 +25,7 @@
 
 ### Wave 7: Local-First Agent IDE Evolution (`M28 – M32`)
 
-Master architecture & sequencing blueprint: [plans/wave-7-agent-ide-roadmap.md](plans/wave-7-agent-ide-roadmap.md).
+Master architecture & sequencing blueprint: [plans/wave-7-agent-ide-roadmap.md](plans/wave-7-agent-ide-roadmap.md) · Dual homepage redesign plan (`/` & `/console`): [plans/wave-7-homepage-redesign.md](plans/wave-7-homepage-redesign.md).
 
 | Step | Phase     | Plan                                                                                                                                                                            | Core Deliverables                                                                                                           |
 | :--: | :-------- | :------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | :-------------------------------------------------------------------------------------------------------------------------- |
