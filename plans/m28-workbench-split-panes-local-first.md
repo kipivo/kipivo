@@ -50,17 +50,24 @@ Transform Kipivo Desktop (and the Web console workbench) from a fixed 4-Tab clou
   - `TabGroupPanel` & `TabDragOverlay`: drag tabs to reorder within a group or drop onto top/bottom/left/right edge zones of any group to create a new split.
   - **First-Class Pane Adapters**:
     - `ChatPane` wrapping `@kipivo/chat`;
-    - `DiffPane` wrapping `@kipivo/diff` (with existing inline diff review comments);
+    - `DiffPane` wrapping `@kipivo/diff` (supporting docked right-pane live review alongside active Chat/Worktree panes, preserving existing `M17B`/`M17C` inline diff comments, AI Pre-Review highlights, and one-click conflict resolution);
     - `FilesPane` lightweight repository file tree + syntax-highlighted viewer (using `HostProvider` local read API in Local Mode or workspace `/files` API in Cloud Mode);
     - `ActivityPane` wrapping existing workspace activity/approval inbox.
   - **Global Quick Jump (`Cmd+K` / `Ctrl+K`)**: fuzzy search across all repos, worktrees, open tabs, and recent files/runs.
 
-### 2.3 Multi-Worktree Cockpit Sidebar (`packages/workbench` + `apps/desktop` + `apps/web`)
+### 2.3 Multi-Worktree Cockpit Sidebar, Setup Bootstrap & Port Discovery (`packages/workbench` + `crates/runner`)
 
 - **Unified Cockpit Sidebar**:
   - Top-level sections: `Local` (always available on Desktop without signing in) and `Cloud Workspaces` (populated when authenticated; displays a subtle non-blocking "Sign in to sync Mobile, IM & Team" entry when signed out).
-  - Under each Git repository: list main checkout + active isolated worktrees (`~/.kipivo/worktrees/...`), each with live status dot (`idle`, `running`, `needs_you`, `awaiting_review`), branch name, and changed-file count.
+  - Under each Git repository: list main checkout + active isolated worktrees (`~/.kipivo/worktrees/...`), each with live status dot (`idle`, `running`, `needs_you`, `awaiting_review`), branch name, changed-file count, and active listening port pills.
   - Actions: `+ New Worktree` (branch picker + optional immediate agent launch), open in external editor/file manager (via existing `HostProvider`), archive/clean up finished worktree (refusing removal if an active run is attached).
+- **Controlled Worktree Environment Setup (`.kipivo.toml` `[worktree.setup]`)**:
+  - Strictly read from `base_sha` before any agent executes (matching Kipivo's existing `.kipivo.toml` local security boundary):
+    - `copy_ignored`: allowlist of relative paths/globs (e.g., `.env.local`, `.env`) copied from the verified bound main checkout into the new worktree, rejecting `..` traversal, absolute paths, and escaping symlinks;
+    - `commands`: bounded bootstrap commands (e.g., `bun install --frozen-lockfile`) executed with an explicit timeout and process-group kill on cancel/timeout;
+    - Deterministic `KIPIVO_WORKTREE_INDEX` and `KIPIVO_PORT_OFFSET` environment variables assigned per active worktree so parallel dev servers avoid port collisions.
+- **Live Worktree Listening-Port & Process Strip**:
+  - `kipivod` periodically inspects active child/worktree listening TCP ports (low-frequency, bounded per active worktree, never scanning unrelated system processes) and exposes them over the local WS as `ports.changed`, enabling one-click browser open (and direct `PreviewPane` launch in `M30`) or port termination.
 
 ### 2.4 Local-First `kipivod` Runtime & SQLite Store (`crates/runner`)
 
@@ -94,7 +101,7 @@ Transform Kipivo Desktop (and the Web console workbench) from a fixed 4-Tab clou
 
 1. **Zero-Server Cold Start (Desktop)**: With PostgreSQL, Redis, and `apps/api` completely stopped and no logged-in account, launching `apps/desktop` boots directly into the workbench, allows binding a local Git repo or folder, creating 2+ parallel worktrees, opening files/diffs, and running a local mock/ACP session.
 2. **Split-Pane Stability**: Dragging tabs between horizontal/vertical split groups preserves unsent chat drafts, active diff scroll positions, and layout persistence across app restarts.
-3. **Path Containment & Security**: Automated Rust tests verify that local file read/watch APIs reject `..` traversal, escaping symlinks, and missing/invalid local Bearer tokens, and that cloud `run.start` protocol fixtures remain unchanged.
-4. **Live File/Git Invalidation**: Modifying a file or switching branches in a watched worktree updates sidebar badges and the Diff pane within 500 ms without polling.
+3. **Path Containment & Worktree Setup Security**: Automated Rust tests verify that local file read/watch APIs and `.kipivo.toml` `[worktree.setup]` `copy_ignored` reject `..` traversal, absolute paths, escaping symlinks, and missing/invalid local Bearer tokens, enforce setup timeouts with process-group termination, and keep cloud `run.start` protocol fixtures unchanged.
+4. **Live File/Git & Port Invalidation**: Modifying a file, switching branches, or starting a dev server inside a watched worktree updates sidebar badges, listening port pills, and the docked Diff pane within 500 ms without polling.
 5. **Dual-Mode Cloud Interop**: Signing into a Cloud Workspace inside Desktop displays both `Local` and `Cloud Workspaces` cleanly, with existing approvals, IM, Mobile, and Cloud Sandbox workflows unaffected.
 6. **Quality Gate**: `bun run check` (including `policy`, `format:check`, `lint`, `typecheck`, `knip`, `test`, `cargo fmt --check`, `cargo clippy -D warnings`, `cargo test`) and production builds (`apps/web`, `apps/desktop`, `apps/api`) pass 100% green.

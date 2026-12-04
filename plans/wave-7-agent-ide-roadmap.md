@@ -85,17 +85,22 @@ flowchart TD
 
 #### [M28: Split-Pane Workbench Cockpit & Local-First Dual-Mode Runtime](m28-workbench-split-panes-local-first.md)
 
-- **Workbench Engine (`packages/workbench`)**: Recursive binary split tree (`SplitNode` + `TabGroupNode`) with **partition-unique `entityId` / `paneKey` flat state addressing** so dragging, splitting, or merging tabs never tears down active sessions or unsent drafts; composes existing `@kipivo/chat`, `@kipivo/diff`, and lightweight file explorer/viewer panels.
-- **Multi-Worktree Cockpit**: Unified sidebar listing `Local Repos` + `Cloud Workspaces` with live per-worktree badges (`running`, `needs_you`, `awaiting_review`, changed file count), quick worktree creation, and `Cmd+K` jump across all repos/tabs.
-- **Local-First `kipivod` (`crates/runner`)**: Embedded local SQLite (`~/.kipivo/local.db`) + local authenticated Unix socket / loopback API facade + Rust `notify` shallow `.git` watcher (`HEAD`, `index`, `refs`, 50 ms coalescing). Desktop boots directly into local projects with **zero account, zero Postgres, and zero Redis**, and upgrades to Cloud/Team Mode on demand.
+- **Workbench Engine (`packages/workbench`)**: Recursive binary split tree (`SplitNode` + `TabGroupNode`) with **partition-unique `entityId` / `paneKey` flat state addressing** so dragging, splitting, or merging tabs never tears down active sessions or unsent drafts; composes existing `@kipivo/chat`, docked `@kipivo/diff` (with live `M17B`/`M17C` inline comments & AI Pre-Review side by side), and lightweight file explorer/viewer panels.
+- **Multi-Worktree Cockpit, Setup Bootstrap & Port Discovery**: Unified sidebar listing `Local Repos` + `Cloud Workspaces` with live per-worktree badges (`running`, `needs_you`, `awaiting_review`, changed file count), quick worktree creation, `Cmd+K` jump across all repos/tabs, `.kipivo.toml` `[worktree.setup]` (read from `base_sha` for ignored-file copying, dependency install, and deterministic port offsets), and live listening-port detection per worktree.
+- **Local-First `kipivod` (`crates/runner`)**: Embedded local SQLite (`~/.kipivo/local.db`) + local authenticated Unix socket / loopback API facade + Rust `notify` shallow `.git` watcher (`HEAD`, `index`, `refs`, 50 ms coalescing). Desktop boots directly into local projects with **zero account, zero Postgres, and zero Redis**, and upgrades to Cloud/Team Mode on demand while automatically enforcing Workspace RBAC and approval rules when linked.
 
-#### M29: Persistent Rust PTY Daemon & Dual-Track Chat ↔ Terminal Switching
+#### M29: Persistent Rust PTY Daemon, Dual-Track Chat ↔ Terminal Switching & AI Vault
 
 - **Rust PTY Host (`crates/runner/src/pty/`)**: `portable-pty` (macOS/Linux/Windows ConPTY) + in-memory headless VT emulator (`vt100`) producing instant ANSI/scrollback snapshots on reconnect, bounded binary-framed local streaming, and `O_NONBLOCK` stall protection so live shells and CLI agents survive Desktop restarts and reloads. (Optional follow-up: Unix `SCM_RIGHTS` master FD handover across daemon upgrades.)
 - **Isolated WebGL Terminal (`packages/terminal`)**: Lazy-loaded `@xterm/xterm` + WebGL/fit/search/web-links addons, supporting nested sub-splits inside a terminal tab.
 - **Dual-Track Chat ↔ Terminal Switching**:
   - **Track A (In-place toggle, `Cmd+Shift+J`)**: For PTY-hosted Claude Code / Codex sessions, `kipivod` tails disk JSONL transcripts (reusing `M17E` terminal hooks) and lets the user toggle the same `entityId` between `'terminal'` and `'chat'` views without killing the process.
   - **Track B (Structured ACP ↔ PTY handoff)**: For Kipivo `M6` ACP / Bot runs, support **Continue in Terminal** (resume/snapshot handoff into a new PTY tab) and **Continue in Chat** without mutating the original tab.
+- **AI Vault & Cross-Agent Session Handoff**:
+  - Automatically scan and index pre-existing local disk transcripts from installed CLI agents (Claude Code, Codex, OpenCode, Cursor, etc.) into local SQLite FTS so first-time Local-First installs open with searchable session history rather than an empty state.
+  - Support one-click **Resume in Chat / Terminal** and structured **Session Handoff Snapshot** generation to transfer active context seamlessly across accounts or agents (e.g., Claude Code hitting a quota limit -> handing off to Codex or a second profile).
+- **Local Subscription Usage Bar & Zero-Logout Account Switching**:
+  - Surface real-time local Claude / Codex subscription usage windows, reset countdowns, and one-click profile switching in the workbench status bar (extending `M17E` `executor_profiles` discovery without ever transmitting credentials to the cloud control plane).
 
 ---
 
@@ -104,7 +109,7 @@ flowchart TD
 #### M30: Local Preview Browser, Design Mode, Vercel `agent-browser` & Mobile Emulators
 
 - **Local Dev Preview + Design Mode (90% local frontend loop)**:
-  - `kipivod` runs a lightweight local HTTP/WS reverse proxy for detected worktree dev ports (`3000`/`5173`/`8080`, etc.), stripping `X-Frame-Options` / `frame-ancestors` and injecting a lightweight Design Mode probe script.
+  - `kipivod` runs a lightweight local HTTP/WS reverse proxy wired directly to M28's auto-detected worktree dev ports (`3000`/`5173`/`8080`, etc.), stripping `X-Frame-Options` / `frame-ancestors` and injecting a lightweight Design Mode probe script for one-click preview launch.
   - Frontend `PreviewPane` renders in a native `<iframe>` inside any split pane—60 fps, crisp text, zero z-index clipping against popovers/menus, shared across Tauri Desktop and Web.
   - Design Mode probe captures hover highlight, keyboard parent/child DOM navigation, **React Fiber component & Vite/Webpack/Turbopack source path extraction** (filtering framework wrappers), outer/neighborhood HTML, computed CSS, and recent console/network errors, dropping them as a structured context attachment into the active Chat or PTY pane.
 - **Vercel `agent-browser` Integration + CDP Screencast Fallback (10% automation / external-site / remote loop)**:
@@ -113,12 +118,14 @@ flowchart TD
 - **Mobile Emulator Pane (`crates/runner/src/emulator/` + `EmulatorPane`)**:
   - Unified `EmulatorBackend`: macOS iOS Simulator (`simctl` + `serve-sim`, MJPEG stream, accessibility tree, hardware keyboard sync) and cross-platform Android AVD (`adb` + `scrcpy-server`, H.264 stream, touch/gestures, APK install, permissions, logcat), exposed via `kipivo emulator ...` for closed-loop agent UI verification.
 
-#### M31: Transparent Bot Homes (`SOUL.md` / `MEMORY.md`), CLI-First Orchestration & Remote PR Loop
+#### M31: Transparent Bot Homes (`SOUL.md` / `MEMORY.md`), Zero-Deploy SSH Hosts, CLI-First Orchestration & Remote PR Loop
 
 - **Transparent Bot Home Filesystem (`~/.kipivo/bots/<bot-slug>/`)**:
   - Platform-managed files (idempotently regenerated): `AGENTS.md`, `CLAUDE.md` (`@AGENTS.md`), `bot.json`.
   - Human/Bot-owned files (created only when missing, never blindly overwritten): `SOUL.md`, `MEMORY.md`, `memory/<topic>.md`.
   - Uses disk-baseline CAS optimistic locking + atomic temp-file replacement. Local Mode edits disk directly; Cloud/Team Mode syncs bidirectionally with `apps/api` `bots` / `memories` tables while preserving Space RBAC and approval enforcement.
+- **Zero-Deployment Remote SSH Hosts (`kipivo ssh` / Single-Binary `kipivod serve`)**:
+  - Connect Kipivo Desktop to any user-owned Linux/macOS SSH host by automatically provisioning and starting the single static Rust `kipivod` binary over SSH (`ssh` tunnel / forwarded Unix socket), reusing the exact same local facade, PTY daemon, worktree cockpit, and `.git` watcher so agents keep running while the user's laptop sleeps—without requiring PostgreSQL, Redis, or a Node runtime on the remote box.
 - **CLI-First Agent Self-Orchestration (`crates/cli`)**:
   - Upgrade `kipivo` CLI into an LLM-friendly orchestration interface (`kipivo worktree`, `kipivo worker`, `kipivo browser`, `kipivo emulator`, `kipivo bot memory`) returning compact deterministic text / `--json`, bounded by `.kipivo.toml` and workspace approval rules.
 - **Promote [RFC-5](backlog-rfcs.md#rfc-5-remote-git-hosting-pr--mr-delivery-github-pr--gitlab-mr--bitbucket--forgejo)**:
@@ -137,7 +144,17 @@ flowchart TD
 
 ---
 
-## 4. Sequencing & Verification Policy
+## 4. Explicit Non-Goals (Scope Guardrails)
+
+To keep Kipivo fast, lightweight on Tauri 2, and focused on high-leverage developer workflows, Wave 7 intentionally excludes:
+
+1. **OS-Wide Computer Use (Global Desktop Mouse/Keyboard Control)**: Cross-platform OS accessibility/screen-recording permissions are fragile and high-friction; `agent-browser` + iOS/Android emulators + CLI cover 95%+ of software engineering loops cleanly.
+2. **Full LSP Code Editor Replacing VS Code / Cursor / Zed**: `FilesPane` stays focused on fast repository browsing, syntax-highlighted inspection, inline diff review, and quick edits, paired with one-click opening of any verified worktree in the user's preferred external editor.
+3. **Arbitrary Raw HTML `<webview>` Plugin Sandboxes**: Build-less declarative TSX plugins cover sidebar tools, boards, and telemetry panels safely across both Tauri Desktop and Web without carrying Electron browser-partition isolation debt.
+
+---
+
+## 5. Sequencing & Verification Policy
 
 Each milestone executes sequentially on `main` (or short-lived feature branches merged to `main`):
 
