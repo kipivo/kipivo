@@ -1,8 +1,9 @@
-import MaterialIcons from "@expo/vector-icons/MaterialIcons";
 import { useLocale } from "@kipivo/i18n";
 import * as m from "@kipivo/i18n/messages";
+import { ArrowRight01Icon, CommandLineIcon, Folder01Icon, StopIcon } from "@kipivo/icons";
 import { useRouter } from "expo-router";
 import { Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
+import { MobileIcon } from "../icons";
 import { RunStatus } from "../run-status";
 import { useSession } from "../session";
 import { useTheme } from "../theme";
@@ -31,7 +32,7 @@ export function ConversationContext({
           <View
             style={[styles.contextPill, { backgroundColor: theme.panel, borderColor: theme.line }]}
           >
-            <MaterialIcons name="folder-open" size={14} color={theme.muted} accessible={false} />
+            <MobileIcon icon={Folder01Icon} size={14} color={theme.muted} />
             <Text numberOfLines={1} style={[styles.contextText, { color: theme.ink }]}>
               {projectName}
             </Text>
@@ -41,7 +42,7 @@ export function ConversationContext({
           <View
             style={[styles.contextPill, { backgroundColor: theme.panel, borderColor: theme.line }]}
           >
-            <MaterialIcons name="terminal" size={14} color={theme.muted} accessible={false} />
+            <MobileIcon icon={CommandLineIcon} size={14} color={theme.muted} />
             <Text numberOfLines={1} style={[styles.contextText, { color: theme.muted }]}>
               {runtimeLabel}
             </Text>
@@ -67,7 +68,7 @@ export function ConversationContext({
             ]}
           >
             <RunStatus status={activeRun.status} />
-            <MaterialIcons name="chevron-right" size={15} color={theme.muted} accessible={false} />
+            <MobileIcon icon={ArrowRight01Icon} size={15} color={theme.muted} />
           </Pressable>
         )}
       </ScrollView>
@@ -103,7 +104,7 @@ export function ConversationLiveWork({
             { borderColor: theme.line, opacity: pressed || stopping ? 0.6 : 1 },
           ]}
         >
-          <MaterialIcons name="stop" size={14} color={theme.ink} accessible={false} />
+          <MobileIcon icon={StopIcon} size={14} color={theme.ink} />
           <Text style={[styles.stopText, { color: theme.ink }]}>{t(m.botStop)}</Text>
         </Pressable>
       )}

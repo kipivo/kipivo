@@ -1,4 +1,5 @@
-import MaterialIcons from "@expo/vector-icons/MaterialIcons";
+import { MoreHorizontalCircle01Icon, Settings02Icon } from "@kipivo/icons";
+import { MobileIcon } from "../icons";
 import { keys } from "@kipivo/client/react";
 import { useLocale } from "@kipivo/i18n";
 import { actionErrorMessage } from "@kipivo/i18n/errors";
@@ -148,7 +149,7 @@ export function BotConversation({ botId, approvalId }: { botId: string; approval
                 onPress={openSessionActions}
                 style={({ pressed }) => [styles.headerButton, { opacity: pressed ? 0.6 : 1 }]}
               >
-                <MaterialIcons name="more-horiz" size={22} color={theme.ink} accessible={false} />
+                <MobileIcon icon={MoreHorizontalCircle01Icon} size={21} color={theme.ink} />
               </Pressable>
               <Pressable
                 accessibilityRole="button"
@@ -161,7 +162,7 @@ export function BotConversation({ botId, approvalId }: { botId: string; approval
                 }
                 style={({ pressed }) => [styles.headerButton, { opacity: pressed ? 0.6 : 1 }]}
               >
-                <MaterialIcons name="settings" size={21} color={theme.ink} accessible={false} />
+                <MobileIcon icon={Settings02Icon} size={20} color={theme.ink} />
               </Pressable>
             </View>
           ),

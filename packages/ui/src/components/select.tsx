@@ -1,5 +1,5 @@
 import { Select as BaseSelect } from "@base-ui/react/select";
-import { ArrowDown01Icon, Tick02Icon } from "@hugeicons/core-free-icons";
+import { ArrowDown01Icon, Tick02Icon } from "@kipivo/icons";
 import { HugeiconsIcon } from "@hugeicons/react";
 import { useId } from "react";
 import { useOverlayContainer } from "./overlay-container";

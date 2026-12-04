@@ -1,5 +1,5 @@
 import { Collapsible } from "@base-ui/react/collapsible";
-import { ArrowDown01Icon, CheckmarkCircle02Icon } from "@hugeicons/core-free-icons";
+import { ArrowDown01Icon, CheckmarkCircle02Icon } from "@kipivo/icons";
 import { HugeiconsIcon } from "@hugeicons/react";
 import { useEffect, useState, type ReactNode } from "react";
 import { cn } from "../lib/utils";

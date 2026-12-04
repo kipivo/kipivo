@@ -264,6 +264,36 @@
       }
     },
     {
+      "files": ["packages/icons/src/**/*.{ts,tsx,js,jsx}"],
+      "plugins": ["eslint", "import"],
+      "env": {
+        "builtin": true
+      },
+      "rules": {
+        "no-undef": "error",
+        "import/no-nodejs-modules": "error",
+        "no-restricted-imports": [
+          "error",
+          {
+            "patterns": [
+              "node:*",
+              "bun:*",
+              "bun",
+              "react",
+              "react/**",
+              "react-dom",
+              "react-dom/**",
+              "react-native",
+              "react-native/**",
+              "expo",
+              "expo-*",
+              "@kipivo/**"
+            ]
+          }
+        ]
+      }
+    },
+    {
       "files": ["packages/ui/src/**/*.{ts,tsx,js,jsx}"],
       "rules": {
         "no-restricted-imports": [
@@ -271,8 +301,8 @@
           {
             "patterns": [
               {
-                "group": ["@kipivo/**"],
-                "message": "ui 只提供 Web 原子组件，不引用其他 @kipivo 包。"
+                "group": ["@kipivo/**", "!@kipivo/icons", "!@kipivo/icons/**"],
+                "message": "ui 只提供 Web 原子组件，除平台无关的 @kipivo/icons 外不引用其他 @kipivo 包。"
               }
             ]
           }

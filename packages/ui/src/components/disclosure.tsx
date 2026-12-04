@@ -1,4 +1,4 @@
-import { ArrowDown01Icon } from "@hugeicons/core-free-icons";
+import { ArrowDown01Icon } from "@kipivo/icons";
 import { HugeiconsIcon } from "@hugeicons/react";
 import { useState, type ReactNode, type Ref, type ToggleEventHandler } from "react";
 import { cn } from "../lib/utils";

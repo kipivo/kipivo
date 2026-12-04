@@ -56,5 +56,5 @@ export {
   UserCircleIcon,
   UserGroupIcon,
   Wrench01Icon,
-} from "@hugeicons/core-free-icons";
+} from "@kipivo/icons";
 export { HugeiconsIcon as Icon } from "@hugeicons/react";

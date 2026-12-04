@@ -1,6 +1,7 @@
 import { useLocale } from "@kipivo/i18n";
 import * as m from "@kipivo/i18n/messages";
-import MaterialIcons from "@expo/vector-icons/MaterialIcons";
+import { Add01Icon, Cancel01Icon, Search01Icon } from "@kipivo/icons";
+import { MobileIcon } from "../icons";
 import { useQuery } from "@tanstack/react-query";
 import { useRouter } from "expo-router";
 import { useState } from "react";
@@ -65,7 +66,7 @@ export function BotsScreen() {
     <Screen>
       <View style={styles.toolbar}>
         <View style={[styles.searchBox, { backgroundColor: theme.panel, borderColor: theme.line }]}>
-          <MaterialIcons name="search" size={18} color={theme.muted} accessible={false} />
+          <MobileIcon icon={Search01Icon} size={17} color={theme.muted} />
           <TextInput
             accessibilityLabel={t(m.botSearch)}
             placeholder={t(m.botSearch)}
@@ -82,7 +83,7 @@ export function BotsScreen() {
               onPress={() => setSearch("")}
               style={styles.clearButton}
             >
-              <MaterialIcons name="close" size={16} color={theme.muted} accessible={false} />
+              <MobileIcon icon={Cancel01Icon} size={15} color={theme.muted} />
             </Pressable>
           )}
         </View>
@@ -95,7 +96,7 @@ export function BotsScreen() {
             { backgroundColor: theme.primary, opacity: pressed ? 0.72 : 1 },
           ]}
         >
-          <MaterialIcons name="add" size={22} color={theme.onPrimary} accessible={false} />
+          <MobileIcon icon={Add01Icon} size={21} color={theme.onPrimary} />
         </Pressable>
       </View>
 

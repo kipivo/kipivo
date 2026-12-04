@@ -1,14 +1,14 @@
 import NativeSegmentedControl from "@expo/ui/community/segmented-control";
-import MaterialIcons from "@expo/vector-icons/MaterialIcons";
-import type { ComponentProps, ReactNode } from "react";
+import type { ReactNode } from "react";
 import { Pressable, StyleSheet, Text, View } from "react-native";
+import { MobileIcon, mobileIcons, type MobileIconName } from "./icons";
 import { useTheme } from "./theme";
 
-export type NativeIconName = ComponentProps<typeof MaterialIcons>["name"];
+export type NativeIconName = MobileIconName;
 
 export function NativeIcon({ name, size = 22 }: { name: NativeIconName; size?: number }) {
   const theme = useTheme();
-  return <MaterialIcons name={name} size={size} color={theme.accent} accessible={false} />;
+  return <MobileIcon icon={mobileIcons[name]} size={size} color={theme.accent} />;
 }
 
 export function GroupedCard({ title, children }: { title?: string; children: ReactNode }) {

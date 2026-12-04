@@ -1,12 +1,12 @@
-import MaterialIcons from "@expo/vector-icons/MaterialIcons";
 import { useLocale } from "@kipivo/i18n";
 import * as m from "@kipivo/i18n/messages";
+import { ArrowRight01Icon, BotIcon } from "@kipivo/icons";
 import type { RpcOutput } from "@kipivo/protocol";
-import type { ComponentProps } from "react";
 import { Pressable, StyleSheet, Text, View } from "react-native";
+import { MobileIcon, mobileIcons, type MobileIconName } from "../icons";
 import { useTheme } from "../theme";
 
-type IconName = ComponentProps<typeof MaterialIcons>["name"];
+type IconName = MobileIconName;
 
 type WelcomeBot = Pick<RpcOutput["bots"]["get"], "name" | "rolePrompt" | "defaultProjectId">;
 
@@ -85,7 +85,7 @@ export function BotWelcome({
     <View accessibilityLabel={t(m.botEmptyMessages)} style={styles.root}>
       <View style={styles.hero}>
         <View style={[styles.badge, { backgroundColor: theme.panel, borderColor: theme.line }]}>
-          <MaterialIcons name="smart-toy" size={22} color={theme.ink} accessible={false} />
+          <MobileIcon icon={BotIcon} size={22} color={theme.ink} />
         </View>
         <Text style={[styles.title, { color: theme.ink }]}>
           {t(m.botWelcomeTitle, { name: bot.name })}
@@ -118,12 +118,7 @@ export function BotWelcome({
                 ]}
               >
                 <View style={[styles.iconWrap, { backgroundColor: theme.sunken }]}>
-                  <MaterialIcons
-                    name={starter.icon}
-                    size={17}
-                    color={theme.muted}
-                    accessible={false}
-                  />
+                  <MobileIcon icon={mobileIcons[starter.icon]} size={17} color={theme.muted} />
                 </View>
                 <View style={styles.cardBody}>
                   <Text numberOfLines={1} style={[styles.cardTitle, { color: theme.ink }]}>
@@ -133,12 +128,7 @@ export function BotWelcome({
                     {promptText}
                   </Text>
                 </View>
-                <MaterialIcons
-                  name="chevron-right"
-                  size={18}
-                  color={theme.muted}
-                  accessible={false}
-                />
+                <MobileIcon icon={ArrowRight01Icon} size={18} color={theme.muted} />
               </Pressable>
             );
           })}

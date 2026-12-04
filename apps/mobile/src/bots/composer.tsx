@@ -1,5 +1,6 @@
 import * as m from "@kipivo/i18n/messages";
-import MaterialIcons from "@expo/vector-icons/MaterialIcons";
+import { Cancel01Icon } from "@kipivo/icons";
+import { MobileIcon } from "../icons";
 import { SnippetChoices } from "../snippet-choices";
 import { actionErrorMessage } from "@kipivo/i18n/errors";
 import {
@@ -194,7 +195,7 @@ export function BotComposer({
                   <Text numberOfLines={1} style={[styles.chipText, { color: theme.ink }]}>
                     {file.filename}
                   </Text>
-                  <MaterialIcons name="close" size={14} color={theme.muted} accessible={false} />
+                  <MobileIcon icon={Cancel01Icon} size={14} color={theme.muted} />
                 </Pressable>
               ))}
               {attachments.busy && <Body tone="muted">{t(m.attachmentUploading)}</Body>}

@@ -20,12 +20,12 @@
 ## Structure & Dependencies
 
 - Any new shared package must have **at least two real consumers** (or a clear dependency/bundle-isolation requirement), with its layer and rationale documented in [ARCHITECTURE.md](ARCHITECTURE.md) first. Manage boundaries across three layers:
-  - **Platform-agnostic layer** (`protocol`, `client`, `i18n`, and future pure logic/parsing packages): zero Node, Bun, or DOM-specific APIs; shared across all three clients and the API.
+  - **Platform-agnostic layer** (`protocol`, `client`, `i18n`, `icons`, and future pure logic/parsing packages): zero Node, Bun, or DOM-specific APIs; shared across all three clients and the API.
   - **Web-only rendering layer** (`ui`, `blocks`, and future heavy Web rendering packages such as `diff`, `chat`, `computer`): Web/Desktop only; `apps/mobile` must not import them.
   - **Server foundation layer**: `db` holds the Bun SQL connection factory, Drizzle schema, and migrations, used only by the API and server tooling. `env` provides runtime-agnostic Zod config parsers while scenario schemas remain owned by their respective workspaces. Auth, RBAC, Redis, queries, transaction orchestration, Bots, Routines, Memory, and IM Channels stay cohesive inside `apps/api`. The root Cargo workspace includes only the runner and CLI and explicitly excludes `apps/desktop/src-tauri`.
 - Dependency directions follow the graph in `ARCHITECTURE.md`; the following rules are enforced by [.oxlintrc.json](.oxlintrc.json):
   - `protocol` and `client` must not use Node, Bun, or DOM-specific APIs, and must not import `ui`, `blocks`, or `i18n`. `client` uses only host-injected `fetch` and must not use `EventSource`.
-  - `ui` targets Web only and imports no other `@kipivo` packages. Tailwind v4 `@theme` tokens stay inside `ui`.
+  - `ui` targets Web only and imports no other `@kipivo` packages except `@kipivo/icons` for platform-agnostic icon data. Tailwind v4 `@theme` tokens stay inside `ui`.
   - Web and Desktop should reuse shadcn components from `@kipivo/ui`. Use `Select` or `DropdownMenu` for dropdowns; raw HTML `<select>` is prohibited.
   - `blocks` receives platform capabilities through `HostProvider`; it must not import Tauri, Expo, or React Native, and must not branch on `if (isDesktop)`.
   - `apps/mobile` must not import `ui` or `blocks`.

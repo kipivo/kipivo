@@ -1,5 +1,5 @@
 import { Checkbox as BaseCheckbox } from "@base-ui/react/checkbox";
-import { Tick02Icon } from "@hugeicons/core-free-icons";
+import { Tick02Icon } from "@kipivo/icons";
 import { HugeiconsIcon } from "@hugeicons/react";
 import { cn } from "../lib/utils";
 import { focus } from "./control-styles";

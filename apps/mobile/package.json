@@ -13,8 +13,10 @@
     "@expo/metro-runtime": "catalog:mobile",
     "@expo/ui": "catalog:mobile",
     "@expo/vector-icons": "catalog:mobile",
+    "@hugeicons/react-native": "catalog:mobile",
     "@kipivo/client": "workspace:*",
     "@kipivo/i18n": "workspace:*",
+    "@kipivo/icons": "workspace:*",
     "@kipivo/protocol": "workspace:*",
     "@shopify/flash-list": "catalog:mobile",
     "@tanstack/react-query": "catalog:",
@@ -49,6 +51,7 @@
     "react-native": "catalog:mobile",
     "react-native-safe-area-context": "catalog:mobile",
     "react-native-screens": "catalog:mobile",
+    "react-native-svg": "catalog:mobile",
     "zod": "catalog:"
   },
   "devDependencies": {

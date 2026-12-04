@@ -25,9 +25,11 @@ flowchart TD
   diff --> i18n
   diff --> client
   diff --> protocol
+  ui --> icons["packages/icons"]
   docs["docs"]
   mobile["apps/mobile"] --> client
   mobile --> i18n
+  mobile --> icons
   mobile --> protocol
   client --> protocol
   i18n --> protocol

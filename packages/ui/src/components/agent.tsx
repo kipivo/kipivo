@@ -5,7 +5,7 @@ import {
   Clock01Icon,
   CommandLineIcon,
   Wrench01Icon,
-} from "@hugeicons/core-free-icons";
+} from "@kipivo/icons";
 import { HugeiconsIcon } from "@hugeicons/react";
 import { useEffect, useId, useState, type ReactNode, type ToggleEventHandler } from "react";
 import { cn } from "../lib/utils";

@@ -1,7 +1,14 @@
-import MaterialIcons from "@expo/vector-icons/MaterialIcons";
 import { useLocale } from "@kipivo/i18n";
 import * as m from "@kipivo/i18n/messages";
+import {
+  ArrowUp02Icon,
+  Attachment01Icon,
+  BubbleChatIcon,
+  FlashIcon,
+  SlidersHorizontalIcon,
+} from "@kipivo/icons";
 import { Pressable, StyleSheet, Text, View } from "react-native";
+import { MobileIcon } from "../icons";
 import { useTheme } from "../theme";
 import { Body } from "../ui";
 
@@ -56,11 +63,10 @@ export function ComposerControls({
               },
             ]}
           >
-            <MaterialIcons
-              name="attach-file"
-              size={20}
+            <MobileIcon
+              icon={Attachment01Icon}
+              size={19}
               color={attachmentCount > 0 ? theme.accent : theme.muted}
-              accessible={false}
             />
             {attachmentCount > 0 && (
               <Text style={[styles.count, { color: theme.accent }]}>{attachmentCount}</Text>
@@ -81,11 +87,10 @@ export function ComposerControls({
                 },
               ]}
             >
-              <MaterialIcons
-                name={dispatch ? "bolt" : "chat-bubble-outline"}
+              <MobileIcon
+                icon={dispatch ? FlashIcon : BubbleChatIcon}
                 size={15}
                 color={dispatch ? theme.accent : theme.muted}
-                accessible={false}
               />
               <Text
                 numberOfLines={1}
@@ -110,7 +115,7 @@ export function ComposerControls({
                 },
               ]}
             >
-              <MaterialIcons name="tune" size={15} color={theme.muted} accessible={false} />
+              <MobileIcon icon={SlidersHorizontalIcon} size={15} color={theme.muted} />
               <Text numberOfLines={1} style={[styles.pillText, { color: theme.muted }]}>
                 {runtimeSummary}
               </Text>
@@ -133,11 +138,10 @@ export function ComposerControls({
             },
           ]}
         >
-          <MaterialIcons
-            name="arrow-upward"
-            size={20}
+          <MobileIcon
+            icon={ArrowUp02Icon}
+            size={19}
             color={disabled ? theme.muted : theme.onPrimary}
-            accessible={false}
           />
         </Pressable>
       </View>

@@ -7,6 +7,7 @@ on:
       - "packages/client/**"
       - "packages/protocol/**"
       - "packages/i18n/**"
+      - "packages/icons/**"
       - "package.json"
       - "bun.lock"
       - "turbo.json"
