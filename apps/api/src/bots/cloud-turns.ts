@@ -1,20 +1,18 @@
-import { log } from "../observability";
+import { BotRuntimeError, type BotRuntime, type BotTurn } from "@kipivo/agent-runtime";
+import { compileCloudTurnPrompt } from "@kipivo/agent-runtime/context-compiler";
+import type { Tx } from "@kipivo/db/factory";
+import { bots, cloudTurns, workspaces } from "@kipivo/db/schema";
 import { botLimitMessage } from "@kipivo/i18n/errors";
-import { botLimitCode, type BotLimitCode } from "@kipivo/protocol";
-import type { createBudgetPush } from "../push";
-import { providerRuntime } from "../agent";
-import { BotRuntimeError } from "@kipivo/agent-runtime";
-import { spendingMeter } from "../agent/limits";
+import { botLimitCode } from "@kipivo/protocol";
 import { and, asc, eq, isNull, lte, notExists, or } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
-import type { BotRuntime, BotTurn, BotTurnHooks } from "@kipivo/agent-runtime";
-import { publishBotDispatch, type BotServices } from "./bots";
-import { queueChannelReply } from "../channels/outbox";
+import { providerRuntime } from "../agent";
+import { spendingMeter } from "../agent/limits";
+import { log } from "../observability";
+import type { createBudgetPush, NotifyApproval } from "../push";
+import type { NotifyRoutineReport } from "../routines/routine-report";
+import type { BotServices } from "./bots";
 import { readCloudContext } from "./cloud-context";
-import { requestCloudDispatch } from "./cloud-dispatch";
-import { requestSubagent } from "./cloud-subagents";
-import type { Tx } from "@kipivo/db/factory";
-import { bots, cloudTurns, messages, routines, workspaces } from "@kipivo/db/schema";
 import {
   claimCloudTurn,
   cloudBudgetKey,
@@ -22,14 +20,7 @@ import {
   releaseCloudTurn,
   staleCloudTurnMs,
 } from "./cloud-turn-claims";
-import { compileCloudTurnPrompt } from "@kipivo/agent-runtime/context-compiler";
-import type { NotifyApproval } from "../push";
-import {
-  quietRoutineMarker,
-  stripQuietRoutineMarker,
-  type NotifyRoutineReport,
-  type RoutineReportNotice,
-} from "../routines/routine-report";
+import { createCloudTurnEffects } from "./cloud-turn-effects";
 
 type Turn = typeof cloudTurns.$inferSelect;
 const guestSystemPrompt =
@@ -53,7 +44,12 @@ export function createCloudTurns(
   notifyBudget: ReturnType<typeof createBudgetPush>,
   notifyRoutine?: NotifyRoutineReport,
 ) {
-  const { db, realtime, gateway } = services;
+  const { db, realtime } = services;
+  const { write, dispatch, spawn } = createCloudTurnEffects(
+    services,
+    notifyApproval,
+    notifyRoutine,
+  );
   const stop = new AbortController();
   const active = new Map<
     string,
@@ -61,108 +57,6 @@ export function createCloudTurns(
   >();
   let draining: Promise<void> | undefined;
   let requested = false;
-
-  async function write(
-    turn: Turn,
-    text: string,
-    status?: "complete" | "failed",
-    failureCode?: BotLimitCode,
-  ) {
-    if (!turn.claimId || !turn.replyId) return;
-    const updated = await db.transaction(async (tx) => {
-      const [row] = await tx
-        .select({ id: cloudTurns.id, runId: cloudTurns.runId, approvalId: cloudTurns.approvalId })
-        .from(cloudTurns)
-        .where(
-          and(
-            eq(cloudTurns.id, turn.id),
-            eq(cloudTurns.claimId, turn.claimId!),
-            eq(cloudTurns.status, "running"),
-          ),
-        )
-        .for("update");
-      if (!row) return;
-      const routineId = status && turn.source === "routine" ? turn.routineId : undefined;
-      const [routine] = routineId
-        ? await tx
-            .select({ quiet: routines.onlyNotifyOnChange })
-            .from(routines)
-            .where(eq(routines.id, routineId))
-        : [];
-      const quiet =
-        !!routine?.quiet &&
-        status === "complete" &&
-        !row.runId &&
-        !row.approvalId &&
-        text.startsWith(quietRoutineMarker + "\n");
-      const archived = routineId ? stripQuietRoutineMarker(text) : text;
-      await tx
-        .update(messages)
-        .set({ content: archived, failureCode, kind: quiet ? "routine_report" : undefined })
-        .where(eq(messages.id, turn.replyId!));
-      if (status) {
-        await tx.update(cloudTurns).set({ status }).where(eq(cloudTurns.id, turn.id));
-        if (turn.source === "external" && text && (!turn.guestQuestion || turn.channelBindingId))
-          await queueChannelReply(tx, {
-            botId: turn.botId,
-            messageId: turn.replyId!,
-            text,
-            bindingId: turn.channelBindingId ?? undefined,
-          });
-      }
-      let report: RoutineReportNotice | undefined;
-      if (routineId && routine && !row.runId && !row.approvalId)
-        report = {
-          workspaceId: turn.workspaceId,
-          botId: turn.botId,
-          routineId,
-          messageId: turn.replyId!,
-          summaryDigestSource: archived,
-          silent: quiet,
-        };
-      return { report };
-    });
-    if (!updated) return;
-    await realtime.changed(turn.workspaceId);
-    if (status && turn.source === "external") gateway.flushChannels();
-    if (updated.report) notifyRoutine?.(updated.report);
-    return true;
-  }
-
-  async function dispatch(turn: Turn, input: Parameters<BotTurnHooks["dispatchRun"]>[0]) {
-    if (!turn.claimId || input.idempotencyKey !== turn.id) return { status: "rejected" } as const;
-    const { result, run, projectId, approval } = await db.transaction((tx) =>
-      requestCloudDispatch(tx, turn.id, turn.claimId!, turn.workspaceId, input.prompt),
-    );
-    if (run && projectId) await publishBotDispatch(services, turn.workspaceId, { run, projectId });
-    if (approval) {
-      await realtime.changed(turn.workspaceId);
-      notifyApproval({ approvalId: approval.id, workspaceId: turn.workspaceId, botId: turn.botId });
-      gateway.flushChannels();
-    }
-    return result;
-  }
-
-  async function spawn(turn: Turn, input: unknown, signal: AbortSignal) {
-    if (signal.aborted) return { status: "rejected" } as const;
-    const { result, run, projectId, approval } = await db.transaction((tx) =>
-      requestSubagent(tx, turn, input),
-    );
-    void (async () => {
-      if (run && projectId)
-        await publishBotDispatch(services, turn.workspaceId, { run, projectId });
-      if (approval) {
-        await realtime.changed(turn.workspaceId);
-        notifyApproval({
-          approvalId: approval.id,
-          workspaceId: turn.workspaceId,
-          botId: turn.botId,
-        });
-        gateway.flushChannels();
-      }
-    })().catch(() => log("error", "subagent_wake_failed", { workspace_id: turn.workspaceId }));
-    return result;
-  }
 
   async function launch(row: Turn, recovery: boolean) {
     const input = await claimCloudTurn(services, database, row, recovery);
