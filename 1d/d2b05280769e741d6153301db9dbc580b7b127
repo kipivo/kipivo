@@ -1,0 +1,38 @@
+packages/db/drizzle/20261204092136_initial/migration.sql
+  s_d5fff8e64f789e::t_68acbf32bb7cfb 1-1302
+package.json
+  s_d5fff8e64f789e::t_ebce47661f9bf4 37,107
+apps/api/src/ops/queries.ts
+  s_d5fff8e64f789e::t_dbec522e6c12d4 35
+packages/db/src/factory.ts
+  s_d5fff8e64f789e::t_ebce47661f9bf4 8
+apps/api/test/takeover.test.ts
+  s_d5fff8e64f789e::t_ebce47661f9bf4 5,201-210
+architecture/data-and-storage.md
+  s_d5fff8e64f789e::t_ebce47661f9bf4 5-8
+  s_d5fff8e64f789e::t_5f6f99c7c524cb 43-47
+packages/db/src/schema/productivity.ts
+  s_d5fff8e64f789e::t_5f6f99c7c524cb 31-34
+packages/db/drizzle/20261204092136_initial/snapshot.json
+  s_d5fff8e64f789e::t_68acbf32bb7cfb 1-22389
+packages/db/src/schema/runs.ts
+  s_d5fff8e64f789e::t_5f6f99c7c524cb 110-112
+bun.lock
+  s_d5fff8e64f789e::t_902f9a17508872 403,437,760,762,764,766,768,770,772,774,776,778,780,782,784,786,788,790,792,794,796,798,800,802,804,806,808,810,1878,1880,1914
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.6.24",
+  "base_commit_sha": "1dd2b05280769e741d6153301db9dbc580b7b127",
+  "prompts": {},
+  "sessions": {
+    "s_d5fff8e64f789e": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a23ffd-574b-75e1-8433-32c38b365d9d",
+        "model": "gpt-6.2-sol"
+      },
+      "human_author": "Zack <heyloyep@gmail.com>"
+    }
+  }
+}
