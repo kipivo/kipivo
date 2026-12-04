@@ -1,10 +1,11 @@
 import { useLocale } from "@kipivo/i18n";
 import * as m from "@kipivo/i18n/messages";
-import { Button, Input } from "@kipivo/ui";
+import { Button, Input, Notice } from "@kipivo/ui";
+import { Icon, Shield01Icon } from "@kipivo/ui/icons";
 import { useState } from "react";
-import { AuthHeading, authLink } from "../../layouts/auth-layout";
+import { AuthFooterBand, AuthHeading, authLink } from "../../layouts/auth-layout";
 import { authRequest } from "./auth";
-import { AuthError, AuthUnavailable, useAuthAction } from "./auth-form";
+import { AuthError, AuthLoadingSkeleton, AuthUnavailable, useAuthAction } from "./auth-form";
 import { afterSignIn, authHref, type AuthContinuation } from "./auth-navigation";
 import { hasFactorChallenge, useFactorChallenge } from "./factor-challenge";
 
@@ -15,15 +16,17 @@ export function TwoFactorPage({ search }: { search: AuthContinuation }) {
   const needsSignIn = challenge === false || expired;
   return (
     <>
-      <AuthHeading>{t(m.authFactorTitle)}</AuthHeading>
+      <AuthHeading icon={<Icon icon={Shield01Icon} size={20} aria-hidden />}>
+        {t(m.authFactorTitle)}
+      </AuthHeading>
       {needsSignIn ? (
         <>
-          <p className="text-sm text-muted-foreground" role="status">
-            {t(m.authFactorMissing)}
-          </p>
-          <a href={authHref("/sign-in", search)} className={`w-fit text-sm ${authLink}`}>
-            {t(m.authBackToSignIn)}
-          </a>
+          <Notice>{t(m.authFactorMissing)}</Notice>
+          <AuthFooterBand>
+            <a href={authHref("/sign-in", search)} className={authLink}>
+              {t(m.authBackToSignIn)}
+            </a>
+          </AuthFooterBand>
         </>
       ) : challenge === true ? (
         <TwoFactorForm
@@ -33,9 +36,7 @@ export function TwoFactorPage({ search }: { search: AuthContinuation }) {
       ) : challenge === "error" ? (
         <AuthUnavailable />
       ) : (
-        <p className="text-sm text-muted-foreground" role="status">
-          {t(m.publicCheckingSession)}
-        </p>
+        <AuthLoadingSkeleton />
       )}
     </>
   );
@@ -48,7 +49,7 @@ function TwoFactorForm({ onSuccess, onExpired }: { onSuccess: () => void; onExpi
   return (
     <form
       method="post"
-      className="grid gap-3.5"
+      className="grid gap-4"
       aria-busy={pending}
       onSubmit={(event) => {
         event.preventDefault();
@@ -69,34 +70,48 @@ function TwoFactorForm({ onSuccess, onExpired }: { onSuccess: () => void; onExpi
         });
       }}
     >
-      <label className="grid gap-1.5 text-sm font-medium">
-        {t(recovery ? m.authFactorRecoveryCode : m.authFactorCode)}
-        <Input
-          key={String(recovery)}
-          name="code"
-          maxLength={recovery ? 32 : 6}
-          pattern={recovery ? undefined : "[0-9]{6}"}
-          required
-          inputMode={recovery ? "text" : "numeric"}
-          autoComplete={recovery ? "off" : "one-time-code"}
-          autoCapitalize="none"
-          spellCheck={false}
-          aria-describedby={recovery ? undefined : "totp-hint"}
-          className="text-base"
-        />
-      </label>
-      {!recovery && (
-        <p id="totp-hint" className="text-sm text-muted-foreground">
-          {t(m.authFactorHint)}
-        </p>
-      )}
+      <div className="grid gap-1.5">
+        <label className="grid gap-1.5 text-sm font-medium text-foreground">
+          <span>{t(recovery ? m.authFactorRecoveryCode : m.authFactorCode)}</span>
+          <Input
+            key={String(recovery)}
+            name="code"
+            maxLength={recovery ? 32 : 6}
+            pattern={recovery ? undefined : "[0-9]{6}"}
+            required
+            inputMode={recovery ? "text" : "numeric"}
+            autoComplete={recovery ? "off" : "one-time-code"}
+            autoCapitalize="none"
+            spellCheck={false}
+            placeholder={recovery ? undefined : "000000"}
+            aria-describedby={recovery ? undefined : "totp-hint"}
+            className={
+              recovery
+                ? "font-mono text-base outline-none sm:text-sm"
+                : "ps-[calc(0.75rem+0.35em)] text-center font-mono text-lg tracking-[0.35em] tabular-nums outline-none"
+            }
+          />
+        </label>
+        {!recovery && (
+          <p id="totp-hint" className="text-xs leading-relaxed text-muted-foreground">
+            {t(m.authFactorHint)}
+          </p>
+        )}
+      </div>
       <AuthError error={error} />
-      <Button type="submit" variant="primary" disabled={pending}>
-        {t(m.authFactorVerify)}
-      </Button>
-      <Button disabled={pending} onClick={() => setRecovery(!recovery)}>
-        {t(recovery ? m.authFactorUseAuthenticator : m.authFactorUseRecovery)}
-      </Button>
+      <div className="grid gap-2">
+        <Button type="submit" variant="primary" className="w-full" disabled={pending}>
+          {t(m.authFactorVerify)}
+        </Button>
+        <Button
+          variant="ghost"
+          className="w-full text-muted-foreground hover:text-foreground"
+          disabled={pending}
+          onClick={() => setRecovery(!recovery)}
+        >
+          {t(recovery ? m.authFactorUseAuthenticator : m.authFactorUseRecovery)}
+        </Button>
+      </div>
     </form>
   );
 }

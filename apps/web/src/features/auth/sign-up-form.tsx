@@ -1,6 +1,6 @@
 import { useLocale } from "@kipivo/i18n";
 import * as m from "@kipivo/i18n/messages";
-import { Button, Input } from "@kipivo/ui";
+import { Button, Input, Notice } from "@kipivo/ui";
 import { authRequest } from "./auth";
 import {
   AuthEmailField,
@@ -29,7 +29,7 @@ export function SignUpForm({
     <>
       {providers.allowSignup ? (
         <form
-          className="grid gap-3.5"
+          className="grid gap-4"
           method="post"
           aria-busy={pending}
           onSubmit={(event) => {
@@ -49,19 +49,30 @@ export function SignUpForm({
             });
           }}
         >
-          <label className="grid gap-1.5 text-sm font-medium">
-            {t(m.authDisplayName)}
-            <Input name="name" autoComplete="name" className="text-base" maxLength={128} />
+          <label className="grid gap-1.5 text-sm font-medium text-foreground">
+            <span>{t(m.authDisplayName)}</span>
+            <Input
+              name="name"
+              autoComplete="name"
+              className="text-base outline-none sm:text-sm"
+              maxLength={128}
+            />
           </label>
           <AuthEmailField />
           <NewPasswordFields label={t(m.publicPassword)} />
           {captcha.widget}
-          <Button type="submit" variant="primary" disabled={pending || captcha.required}>
+          <AuthError error={error} />
+          <Button
+            type="submit"
+            variant="primary"
+            className="w-full"
+            disabled={pending || captcha.required}
+          >
             {t(m.publicCreateAccount)}
           </Button>
         </form>
       ) : (
-        <p className="text-sm text-muted-foreground">{t(m.publicSignupDisabled)}</p>
+        <Notice>{t(m.publicSignupDisabled)}</Notice>
       )}
       {providers.github && (
         <GitHubAuth
@@ -70,7 +81,6 @@ export function SignUpForm({
           onClick={() => void submit(() => signInWithGitHub(callback))}
         />
       )}
-      <AuthError error={error} />
     </>
   );
 }

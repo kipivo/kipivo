@@ -5,9 +5,11 @@ import type { FormEvent } from "react";
 import { authLink } from "../../layouts/auth-layout";
 import { authRequest } from "./auth";
 import {
+  AuthDivider,
   AuthEmailField,
   AuthError,
   GitHubAuth,
+  PasskeyAuthButton,
   PasswordField,
   signInWithGitHub,
   signInWithPasskey,
@@ -32,6 +34,8 @@ export function SignInForm({
   const { t } = useLocale();
   const { pending, error, submit } = useAuthAction();
   const captcha = useCaptcha(providers.turnstileSiteKey);
+  const hasPasskey = typeof PublicKeyCredential !== "undefined";
+  const hasAlternatives = hasPasskey || providers.github;
 
   function signIn(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -49,46 +53,58 @@ export function SignInForm({
 
   return (
     <>
-      <form method="post" onSubmit={signIn} aria-busy={pending} className="grid gap-3.5">
+      <form method="post" onSubmit={signIn} aria-busy={pending} className="grid gap-4">
         <AuthEmailField />
         <PasswordField
           label={t(m.publicPassword)}
+          labelAction={
+            providers.passwordReset ? (
+              <a href={forgotHref} className={`text-xs ${authLink}`}>
+                {t(m.authForgot)}
+              </a>
+            ) : undefined
+          }
           name="password"
           autoComplete="current-password"
           required
         />
-        {providers.passwordReset && (
-          <a href={forgotHref} className={`w-fit justify-self-end text-sm ${authLink}`}>
-            {t(m.authForgot)}
-          </a>
-        )}
         {captcha.widget}
-        <Button type="submit" variant="primary" disabled={pending || captcha.required}>
+        <AuthError error={error} />
+        <Button
+          type="submit"
+          variant="primary"
+          className="w-full"
+          disabled={pending || captcha.required}
+        >
           {t(m.publicEmailSignIn)}
         </Button>
       </form>
-      {typeof PublicKeyCredential !== "undefined" && (
-        <Button
-          disabled={pending}
-          onClick={() =>
-            void submit(async () => {
-              await signInWithPasskey();
-              onSuccess();
-            })
-          }
-        >
-          {t(m.authPasskey)}
-        </Button>
-      )}
-      {providers.github && (
-        <GitHubAuth
-          pending={pending}
-          onClick={() => void submit(() => signInWithGitHub(callback))}
-        />
+      {hasAlternatives && (
+        <div className="grid gap-2.5">
+          <AuthDivider />
+          {hasPasskey && (
+            <PasskeyAuthButton
+              pending={pending}
+              onClick={() =>
+                void submit(async () => {
+                  await signInWithPasskey();
+                  onSuccess();
+                })
+              }
+            />
+          )}
+          {providers.github && (
+            <GitHubAuth
+              divider={false}
+              pending={pending}
+              onClick={() => void submit(() => signInWithGitHub(callback))}
+            />
+          )}
+        </div>
       )}
       {providers.devLogin && (
         <form
-          className="grid gap-2 border-t border-border pt-4"
+          className="grid gap-2.5 border-t border-dashed border-border pt-4"
           method="post"
           aria-busy={pending}
           onSubmit={(event) => {
@@ -100,22 +116,21 @@ export function SignInForm({
             });
           }}
         >
-          <label className="grid gap-1.5 text-sm font-medium">
-            {t(m.publicDevUsername)}
+          <label className="grid gap-1.5 text-sm font-medium text-foreground">
+            <span>{t(m.publicDevUsername)}</span>
             <Input
               name="username"
               autoComplete="username"
-              className="text-base"
+              className="text-base outline-none sm:text-sm"
               required
               maxLength={32}
             />
           </label>
-          <Button type="submit" disabled={pending}>
+          <Button type="submit" className="w-full" disabled={pending}>
             {t(m.publicDevLogin)}
           </Button>
         </form>
       )}
-      <AuthError error={error} />
     </>
   );
 }

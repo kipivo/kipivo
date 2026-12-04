@@ -16,7 +16,7 @@ export const Route = createFileRoute("/(auth)")({
 
 function AuthRouteLayout() {
   return (
-    <AppShell>
+    <AppShell hideLanguageFooter>
       <AuthLayout>
         <Outlet />
       </AuthLayout>

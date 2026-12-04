@@ -2,11 +2,13 @@ import { useLocale } from "@kipivo/i18n";
 import * as m from "@kipivo/i18n/messages";
 import { Button, Notice } from "@kipivo/ui";
 import { useState, useSyncExternalStore } from "react";
-import { AuthHeading, authLink } from "../../layouts/auth-layout";
+import { AuthFooterBand, AuthHeading, authLink } from "../../layouts/auth-layout";
 import { authRequest } from "./auth";
 import {
   AuthEmailField,
   AuthError,
+  AuthLoadingSkeleton,
+  AuthSuccess,
   AuthUnavailable,
   NewPasswordFields,
   useAuthAction,
@@ -29,19 +31,15 @@ export function ForgotPassword({ search }: { search: AuthContinuation }) {
       {providers === "error" ? (
         <AuthUnavailable />
       ) : !providers ? (
-        <p className="text-sm text-muted-foreground" role="status">
-          {t(m.publicCheckingSession)}
-        </p>
+        <AuthLoadingSkeleton />
       ) : !providers.passwordReset ? (
         <Notice>{t(m.authResetUnavailable)}</Notice>
       ) : sent ? (
-        <p role="status" className="text-sm text-success">
-          {t(m.authResetSent)}
-        </p>
+        <AuthSuccess>{t(m.authResetSent)}</AuthSuccess>
       ) : (
         <form
           method="post"
-          className="grid gap-3.5"
+          className="grid gap-4"
           aria-busy={pending}
           onSubmit={(event) => {
             event.preventDefault();
@@ -54,7 +52,7 @@ export function ForgotPassword({ search }: { search: AuthContinuation }) {
         >
           <AuthEmailField />
           <AuthError error={error} />
-          <Button type="submit" variant="primary" disabled={pending}>
+          <Button type="submit" variant="primary" className="w-full" disabled={pending}>
             {t(m.authSendReset)}
           </Button>
         </form>
@@ -73,15 +71,13 @@ export function ResetPassword({ token }: { token?: string }) {
     <>
       <AuthHeading>{t(m.authReset)}</AuthHeading>
       {complete ? (
-        <p role="status" className="text-sm text-success">
-          {t(m.authResetSuccess)}
-        </p>
+        <AuthSuccess>{t(m.authResetSuccess)}</AuthSuccess>
       ) : !token ? (
         <Notice>{t(m.authResetFailed)}</Notice>
       ) : (
         <form
           method="post"
-          className="grid gap-3.5"
+          className="grid gap-4"
           aria-busy={pending}
           onSubmit={(event) => {
             event.preventDefault();
@@ -95,10 +91,10 @@ export function ResetPassword({ token }: { token?: string }) {
             });
           }}
         >
-          <fieldset disabled={pending || !ready} className="grid gap-3.5">
+          <fieldset disabled={pending || !ready} className="grid gap-4">
             <NewPasswordFields label={t(m.authNewPassword)} />
             <AuthError error={error} />
-            <Button type="submit" variant="primary" disabled={pending || !ready}>
+            <Button type="submit" variant="primary" className="w-full" disabled={pending || !ready}>
               {t(m.authReset)}
             </Button>
           </fieldset>
@@ -112,8 +108,10 @@ export function ResetPassword({ token }: { token?: string }) {
 function BackToSignIn({ search = {} }: { search?: AuthContinuation }) {
   const { t } = useLocale();
   return (
-    <a href={authHref("/sign-in", search)} className={`w-fit text-sm ${authLink}`}>
-      {t(m.authBackToSignIn)}
-    </a>
+    <AuthFooterBand>
+      <a href={authHref("/sign-in", search)} className={authLink}>
+        {t(m.authBackToSignIn)}
+      </a>
+    </AuthFooterBand>
   );
 }

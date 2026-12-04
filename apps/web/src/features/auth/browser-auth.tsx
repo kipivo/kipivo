@@ -2,9 +2,9 @@ import { useLocale } from "@kipivo/i18n";
 import * as m from "@kipivo/i18n/messages";
 import { Navigate } from "@tanstack/react-router";
 import { useEffect } from "react";
-import { AuthHeading, authLink } from "../../layouts/auth-layout";
+import { AuthFooterBand, AuthHeading, authLink } from "../../layouts/auth-layout";
 import { useBrowserSession } from "./auth";
-import { AuthUnavailable } from "./auth-form";
+import { AuthLoadingSkeleton, AuthUnavailable } from "./auth-form";
 import { afterSignIn, authHref, type AuthContinuation } from "./auth-navigation";
 import { useAuthProviders } from "./auth-providers";
 import { useFactorChallenge } from "./factor-challenge";
@@ -49,11 +49,16 @@ export function BrowserAuth({
       {session === "error" || providers === "error" || challenge === "error" ? (
         <AuthUnavailable />
       ) : !providers || waiting ? (
-        <p className="text-sm text-muted-foreground" role="status">
-          {t(m.publicCheckingSession)}
-        </p>
+        <AuthLoadingSkeleton />
       ) : register ? (
-        <SignUpForm providers={providers} callback={signIn} onSuccess={onSuccess} />
+        <>
+          <SignUpForm providers={providers} callback={signIn} onSuccess={onSuccess} />
+          <AuthFooterBand>
+            <a href={signIn} className={authLink}>
+              {t(m.publicUseExistingAccount)}
+            </a>
+          </AuthFooterBand>
+        </>
       ) : (
         <>
           <SignInForm
@@ -64,19 +69,13 @@ export function BrowserAuth({
             onChallenge={() => window.location.replace(factorHref)}
           />
           {providers.allowSignup && (
-            <a
-              href={authHref("/sign-up", search)}
-              className={`justify-self-center text-sm ${authLink}`}
-            >
-              {t(m.publicCreateAccount)}
-            </a>
+            <AuthFooterBand>
+              <a href={authHref("/sign-up", search)} className={authLink}>
+                {t(m.publicCreateAccount)}
+              </a>
+            </AuthFooterBand>
           )}
         </>
-      )}
-      {register && (
-        <a href={signIn} className={`w-fit text-sm ${authLink}`}>
-          {t(m.publicUseExistingAccount)}
-        </a>
       )}
     </>
   );

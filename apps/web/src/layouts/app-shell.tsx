@@ -6,15 +6,17 @@ import { WebLanguageFooter } from "../components/language-footer";
 export function AppShell({
   children,
   initialSession,
+  hideLanguageFooter = false,
 }: {
   children: ReactNode;
   initialSession?: "signed-in" | "signed-out";
+  hideLanguageFooter?: boolean;
 }) {
   return (
     <>
       <BrowserSessionProvider initialSession={initialSession}>
         {children}
-        <LanguageControl />
+        {!hideLanguageFooter && <LanguageControl />}
       </BrowserSessionProvider>
     </>
   );

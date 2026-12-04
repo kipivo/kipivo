@@ -1,10 +1,11 @@
 import { useLocale } from "@kipivo/i18n";
 import * as m from "@kipivo/i18n/messages";
 import { Button, Notice } from "@kipivo/ui";
+import { Icon, LaptopIcon, SmartPhone01Icon } from "@kipivo/ui/icons";
 import { z } from "zod";
+import { AuthHeading } from "../../layouts/auth-layout";
 import { useBrowserSession } from "./auth";
 import { BrowserAuth } from "./browser-auth";
-import { AuthHeading } from "../../layouts/auth-layout";
 
 const nonce = z.string().regex(/^[A-Za-z0-9_-]{43}$/);
 export const authorization = z.object({
@@ -13,12 +14,16 @@ export const authorization = z.object({
 });
 type NativeClient = "desktop" | "mobile";
 
+function NativeClientIcon({ client }: { client: NativeClient }) {
+  return <Icon icon={client === "desktop" ? LaptopIcon : SmartPhone01Icon} size={20} aria-hidden />;
+}
+
 function NativeSignInError({ client }: { client: NativeClient }) {
   const { t } = useLocale();
   const message = client === "desktop" ? m.publicStartDesktopSignIn : m.publicStartMobileSignIn;
   return (
     <>
-      <AuthHeading>{t(m.publicSignIn)}</AuthHeading>
+      <AuthHeading icon={<NativeClientIcon client={client} />}>{t(m.publicSignIn)}</AuthHeading>
       <Notice>{t(message)}</Notice>
     </>
   );
@@ -47,8 +52,8 @@ export function NativeSignIn({
   const action = client === "desktop" ? m.publicOpenDesktop : m.publicOpenMobile;
   return (
     <>
-      <AuthHeading>{t(title)}</AuthHeading>
-      <p className="text-sm text-muted-foreground">{t(instructions)}</p>
+      <AuthHeading icon={<NativeClientIcon client={client} />}>{t(title)}</AuthHeading>
+      <p className="text-sm leading-relaxed text-muted-foreground">{t(instructions)}</p>
       <form method="post" action={`/api/${client}/authorize`}>
         <input type="hidden" name="code_challenge" value={search.code_challenge} />
         <input type="hidden" name="state" value={search.state} />
