@@ -1,0 +1,21 @@
+apps/web/src/features/auth/oauth-consent.tsx
+  s_eee6ce96b99dab::t_66370deafb90b3 4,8,10,47,49,53,55-66,68-77,81-88
+apps/web/src/layouts/auth-layout.tsx
+  s_eee6ce96b99dab::t_43bdec254d5707 3-12,15,18,20-52,56-57,61,63,69-70,72-112,114-115
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.6.24",
+  "base_commit_sha": "c3a9e66fdfb682e7d13220c88a2b81ad655ef27f",
+  "prompts": {},
+  "sessions": {
+    "s_eee6ce96b99dab": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a23fa4-e060-71d1-8025-72a393d2681b",
+        "model": "gpt-6.2-sol"
+      },
+      "human_author": "Zack <heyloyep@gmail.com>"
+    }
+  }
+}
