@@ -21,6 +21,7 @@ import { useSession } from "../session";
 import { useTheme } from "../theme";
 import { VoiceDraft } from "../voice-draft";
 import { Action, Body, Field } from "../ui";
+import { ComposerControls } from "./composer-controls";
 
 export type OutboxMessage = {
   id: number;
@@ -109,7 +110,6 @@ export function BotComposer({
   const attachments = useAttachments();
   const disabled = !draft.trim() || attachments.busy || voiceBusy;
   const willDispatch = canDispatch && dispatch;
-  const dispatchLabel = cloud ? m.botAllowCloudRun : m.botStartRun;
   const flowLabels: Record<RunFlowMode, typeof m.runFlowRun> = {
     run: m.runFlowRun,
     analyze_then_do: m.runFlowAnalyzeThenDo,
@@ -223,135 +223,27 @@ export function BotComposer({
             )
           }
         />
-        <View style={styles.toolbar}>
-          <View style={styles.controls}>
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel={t(m.attachmentChoose)}
-              accessibilityState={{ expanded: drawer === "attachments" }}
-              onPress={() =>
-                setDrawer((current) => (current === "attachments" ? null : "attachments"))
-              }
-              style={({ pressed }) => [
-                styles.iconButton,
-                {
-                  backgroundColor:
-                    drawer === "attachments" || attachments.files.length > 0
-                      ? theme.sunken
-                      : "transparent",
-                  opacity: pressed ? 0.65 : 1,
-                },
-              ]}
-            >
-              <MaterialIcons
-                name="attach-file"
-                size={20}
-                color={attachments.files.length > 0 ? theme.accent : theme.muted}
-                accessible={false}
-              />
-              {attachments.files.length > 0 && (
-                <Text style={[styles.count, { color: theme.accent }]}>
-                  {attachments.files.length}
-                </Text>
-              )}
-            </Pressable>
-            {canDispatch && (
-              <Pressable
-                accessibilityRole="switch"
-                accessibilityLabel={t(dispatchLabel)}
-                accessibilityState={{ checked: dispatch }}
-                onPress={() => {
-                  const next = !dispatch;
-                  setDispatch(next);
-                  if (!next && drawer === "runtime") setDrawer(null);
-                }}
-                style={({ pressed }) => [
-                  styles.pill,
-                  {
-                    backgroundColor: dispatch ? theme.badge.accent : theme.sunken,
-                    borderColor: dispatch ? theme.accent : theme.line,
-                    opacity: pressed ? 0.7 : 1,
-                  },
-                ]}
-              >
-                <MaterialIcons
-                  name={dispatch ? "bolt" : "chat-bubble-outline"}
-                  size={15}
-                  color={dispatch ? theme.accent : theme.muted}
-                  accessible={false}
-                />
-                <Text
-                  numberOfLines={1}
-                  style={[styles.pillText, { color: dispatch ? theme.accent : theme.muted }]}
-                >
-                  {t(dispatchLabel)}
-                </Text>
-              </Pressable>
-            )}
-            {willDispatch && (
-              <Pressable
-                accessibilityRole="button"
-                accessibilityLabel={t(m.botTurnRuntime)}
-                accessibilityState={{ expanded: drawer === "runtime" }}
-                onPress={() => setDrawer((current) => (current === "runtime" ? null : "runtime"))}
-                style={({ pressed }) => [
-                  styles.pill,
-                  {
-                    backgroundColor: drawer === "runtime" ? theme.sunken : "transparent",
-                    borderColor: theme.line,
-                    opacity: pressed ? 0.7 : 1,
-                  },
-                ]}
-              >
-                <MaterialIcons name="tune" size={15} color={theme.muted} accessible={false} />
-                <Text numberOfLines={1} style={[styles.pillText, { color: theme.muted }]}>
-                  {runtimeSummary}
-                </Text>
-              </Pressable>
-            )}
-          </View>
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel={t(
-              willDispatch ? (cloud ? m.botSendAndAllowCloudRun : m.botSendAndRun) : m.botSend,
-            )}
-            accessibilityState={{ disabled }}
-            disabled={disabled}
-            onPress={submit}
-            style={({ pressed }) => [
-              styles.sendButton,
-              {
-                backgroundColor: disabled ? theme.sunken : theme.primary,
-                opacity: pressed ? 0.75 : 1,
-              },
-            ]}
-          >
-            <MaterialIcons
-              name="arrow-upward"
-              size={20}
-              color={disabled ? theme.muted : theme.onPrimary}
-              accessible={false}
-            />
-          </Pressable>
-        </View>
-        {!canDispatch && (
-          <View style={styles.hintRow}>
-            <Body tone="muted">{t(cloud ? m.botCloudNeedsProject : m.botLocalNeedsProject)}</Body>
-            {!cloud && onOpenSettings && (
-              <Pressable
-                accessibilityRole="button"
-                accessibilityLabel={t(m.botSettingsTitle)}
-                hitSlop={10}
-                onPress={onOpenSettings}
-                style={({ pressed }) => [styles.hintLinkButton, { opacity: pressed ? 0.65 : 1 }]}
-              >
-                <Text style={[styles.hintLink, { color: theme.accent }]}>
-                  {t(m.botSettingsTitle)}
-                </Text>
-              </Pressable>
-            )}
-          </View>
-        )}
+        <ComposerControls
+          attachmentCount={attachments.files.length}
+          attachmentsOpen={drawer === "attachments"}
+          canDispatch={canDispatch}
+          cloud={cloud}
+          disabled={disabled}
+          dispatch={dispatch}
+          runtimeOpen={drawer === "runtime"}
+          runtimeSummary={runtimeSummary}
+          onToggleAttachments={() =>
+            setDrawer((current) => (current === "attachments" ? null : "attachments"))
+          }
+          onToggleDispatch={() => {
+            const next = !dispatch;
+            setDispatch(next);
+            if (!next && drawer === "runtime") setDrawer(null);
+          }}
+          onToggleRuntime={() => setDrawer((current) => (current === "runtime" ? null : "runtime"))}
+          onSubmit={submit}
+          onOpenSettings={onOpenSettings}
+        />
       </View>
     </View>
   );
@@ -428,48 +320,6 @@ const styles = StyleSheet.create({
   },
   chipText: { fontSize: 12, fontWeight: "500", flexShrink: 1 },
   input: { minHeight: 40, maxHeight: 132, paddingHorizontal: 4, paddingVertical: 6, fontSize: 16 },
-  toolbar: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
-    gap: 8,
-  },
-  controls: {
-    flex: 1,
-    flexDirection: "row",
-    flexWrap: "wrap",
-    alignItems: "center",
-    gap: 6,
-  },
-  iconButton: {
-    minWidth: 44,
-    minHeight: 44,
-    borderRadius: 999,
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "center",
-    paddingHorizontal: 8,
-    gap: 2,
-  },
-  count: { fontSize: 12, fontWeight: "700" },
-  pill: {
-    minHeight: 44,
-    maxWidth: 168,
-    borderRadius: 999,
-    borderWidth: StyleSheet.hairlineWidth,
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 5,
-    paddingHorizontal: 12,
-  },
-  pillText: { fontSize: 13, fontWeight: "600", flexShrink: 1 },
-  sendButton: {
-    width: 44,
-    height: 44,
-    borderRadius: 22,
-    alignItems: "center",
-    justifyContent: "center",
-  },
   outbox: {
     alignSelf: "flex-end",
     maxWidth: "88%",
@@ -481,7 +331,4 @@ const styles = StyleSheet.create({
     gap: 5,
   },
   outboxActions: { flexDirection: "row", flexWrap: "wrap", justifyContent: "flex-end", gap: 8 },
-  hintRow: { gap: 4, paddingHorizontal: 4, paddingTop: 2 },
-  hintLinkButton: { alignSelf: "flex-start", paddingVertical: 4 },
-  hintLink: { fontSize: 13, fontWeight: "600" },
 });
