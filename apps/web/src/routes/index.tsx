@@ -1,7 +1,6 @@
 import { useLocale } from "@kipivo/i18n";
 import { createFileRoute } from "@tanstack/react-router";
-import { AppShell } from "../layouts/app-shell";
-import { useBrowserSession } from "../features/auth/auth";
+import { BrowserSessionProvider, useBrowserSession } from "../features/auth/auth";
 import { loadPublicSettings } from "../features/marketing/public-seo";
 import { PublicSite } from "../features/marketing/public-site";
 import { preflightSession } from "../features/console/session-preflight";
@@ -19,19 +18,20 @@ export const Route = createFileRoute("/")({
 
 function Home() {
   return (
-    <AppShell initialSession={Route.useLoaderData()?.session}>
+    <BrowserSessionProvider initialSession={Route.useLoaderData()?.session}>
       <HomeContent />
-    </AppShell>
+    </BrowserSessionProvider>
   );
 }
 
 function HomeContent() {
-  const { locale } = useLocale();
+  const { locale, setLocale } = useLocale();
   const settings = Route.useLoaderData();
   const signedIn = useBrowserSession() === "signed-in";
   return (
     <PublicSite
       locale={locale}
+      onLocaleChange={setLocale}
       signedIn={signedIn}
       origin={settings?.origin}
       docsOrigin={settings?.docsOrigin}

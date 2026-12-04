@@ -635,10 +635,11 @@ test("localizes the server-rendered landing page and persists a language change 
   await page.goto("/");
   await expect(page.getByRole("heading", { name: "From task to reviewed change." })).toBeVisible();
   const before = await page.evaluate(() => performance.timeOrigin);
-  const language = page.getByRole("combobox", { name: "Language", exact: true });
+  await expect(page.getByRole("combobox", { name: "Language", exact: true })).toHaveCount(0);
+  const language = page.getByRole("button", { name: "Language: English", exact: true });
   await expect(language).toBeEnabled();
   await language.press("Space");
-  await expect(page.getByRole("option", { name: "English", exact: true })).toBeFocused();
+  await expect(page.getByRole("menuitemradio", { name: "English", checked: true })).toBeFocused();
   await page.keyboard.press("ArrowDown");
   await page.keyboard.press("Enter");
   await expect(page.getByRole("heading", { name: "从派发任务到审核变更。" })).toBeVisible();
@@ -701,16 +702,27 @@ test("public language routes render indexable metadata independent of the saved 
       sessionRequests.push(new URL(page.url()).pathname);
     }
   });
-  for (const [path, lang] of [
-    ["/en", "en"],
-    ["/zh", "zh"],
+  for (const [lang, docsLabel, signInLabel] of [
+    ["en", "Docs", "Sign in"],
+    ["zh", "文档", "登录"],
   ]) {
-    await page.goto(path, { waitUntil: "networkidle" });
+    await page.goto(`/${lang}`, { waitUntil: "networkidle" });
     await expect(page.locator("html")).toHaveAttribute("lang", lang);
+    const nav = page.getByRole("banner").getByRole("navigation");
+    await expect(nav.getByRole("link")).toHaveText([docsLabel, signInLabel]);
+    await expect(nav.getByRole("link", { name: docsLabel })).toHaveAttribute(
+      "href",
+      `https://docs.kipivo.com/${lang}`,
+    );
   }
   await page.goto("/zh/privacy");
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("隐私政策");
-  await page.getByRole("link", { name: "English" }).click();
+  const language = page.getByRole("button", { name: "语言: 简体中文", exact: true });
+  await expect(language).toBeEnabled();
+  await language.press("ArrowDown");
+  await expect(page.getByRole("menuitemradio", { name: "简体中文", checked: true })).toBeVisible();
+  await expect(page.getByRole("menuitemradio", { name: "English" })).toBeFocused();
+  await page.keyboard.press("Enter");
   await expect(page).toHaveURL(/\/en\/privacy$/);
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("Privacy policy");
   await page.waitForLoadState("networkidle");

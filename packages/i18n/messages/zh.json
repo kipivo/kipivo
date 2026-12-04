@@ -53,6 +53,7 @@
   "publicCommandsCopied": "已复制命令。",
   "publicCommandsCopyFailed": "无法自动复制，请选中命令后复制。",
   "publicNav": "网站导航",
+  "publicDocsLabel": "文档",
   "publicDocsTitle": "快速开始",
   "publicDocsDescription": "连接 Runner，让 Bot 执行任务，并在合并前审阅结果。",
   "publicDocsConnect": "连接 Runner",

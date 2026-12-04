@@ -53,6 +53,7 @@
   "publicCommandsCopied": "Commands copied.",
   "publicCommandsCopyFailed": "Could not copy. Select the commands to copy them.",
   "publicNav": "Site navigation",
+  "publicDocsLabel": "Docs",
   "publicDocsTitle": "Getting started",
   "publicDocsDescription": "Connect a runner, ask a Bot to work, and review the result before merging.",
   "publicDocsConnect": "Connect a runner",

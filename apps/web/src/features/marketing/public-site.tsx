@@ -1,6 +1,14 @@
 import * as m from "@kipivo/i18n/messages";
 import { isLocale, type Locale } from "@kipivo/i18n/runtime";
 import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuRadioGroup,
+  DropdownMenuRadioItem,
+  DropdownMenuTrigger,
+} from "@kipivo/ui/components/dropdown-menu";
+import {
+  ArrowDown01Icon,
   ArrowRight01Icon,
   ArrowRight02Icon,
   CommandLineIcon,
@@ -10,12 +18,12 @@ import {
   LaptopIcon,
   SmartPhone01Icon,
 } from "@kipivo/ui/icons";
-import { notFound } from "@tanstack/react-router";
+import { notFound, useHydrated } from "@tanstack/react-router";
 import { PublicCapabilities } from "./public-capabilities";
 import { PublicCommands } from "./public-commands";
 import { PublicFooter } from "./public-footer";
 import { PublicProof } from "./public-proof";
-import { docsUrlFor, pathFor, type PublicPage } from "./public-seo";
+import { docsUrlFor, pathFor, publicLanguages, type PublicPage } from "./public-seo";
 
 export function parsePublicParams({ lang }: { lang: string }) {
   if (!isLocale(lang)) throw notFound();
@@ -30,8 +38,11 @@ const workflow = [
 
 type PublicCopy = (message: typeof m.publicDocsTitle) => string;
 
+const languageLabels = { en: m.publicEnglishLabel, zh: m.publicChineseLabel };
+
 export function PublicSite({
   locale,
+  onLocaleChange,
   page = "home",
   signedIn = false,
   origin,
@@ -39,14 +50,15 @@ export function PublicSite({
   androidApkUrl,
 }: {
   locale: Locale;
+  onLocaleChange?: (locale: Locale) => void;
   page?: PublicPage;
   signedIn?: boolean;
   origin?: string;
   docsOrigin?: string;
   androidApkUrl?: string;
 }) {
+  const hydrated = useHydrated();
   const copy: PublicCopy = (message) => message({}, { locale });
-  const other = locale === "en" ? "zh" : "en";
   const docsHref = docsUrlFor(locale, docsOrigin);
   const webHref = signedIn ? "/console" : "/sign-in";
   return (
@@ -64,23 +76,40 @@ export function PublicSite({
           aria-label={copy(m.publicNav)}
         >
           <a href={docsHref} className="underline-offset-4 hover:underline">
-            {copy(m.publicDocsTitle)}
+            {copy(m.publicDocsLabel)}
           </a>
-          <a
-            href="https://github.com/kipivo/kipivo"
-            className="hidden text-muted-foreground underline-offset-4 hover:text-foreground hover:underline sm:inline"
-          >
-            GitHub
-          </a>
-          <a
-            href={pathFor(other, page)}
-            hrefLang={other}
-            lang={other}
-            className="inline-flex items-center gap-1.5 text-muted-foreground underline-offset-4 hover:text-foreground hover:underline"
-          >
-            <Icon icon={Globe02Icon} size={16} aria-hidden className="hidden sm:block" />
-            {copy(other === "en" ? m.publicEnglishLabel : m.publicChineseLabel)}
-          </a>
+          <DropdownMenu modal={false}>
+            <DropdownMenuTrigger
+              disabled={!hydrated}
+              className="inline-flex min-h-10 items-center gap-1.5 rounded-control px-1.5 text-muted-foreground hover:bg-muted hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring aria-expanded:bg-muted aria-expanded:text-foreground sm:min-h-8"
+            >
+              <Icon icon={Globe02Icon} size={16} aria-hidden />
+              <span className="sr-only">{copy(m.language)}: </span>
+              <span className="sr-only sm:not-sr-only" lang={locale}>
+                {copy(languageLabels[locale])}
+              </span>
+              <Icon icon={ArrowDown01Icon} size={12} aria-hidden />
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="end">
+              <DropdownMenuRadioGroup value={locale} onValueChange={onLocaleChange}>
+                {publicLanguages.map((language) => (
+                  <DropdownMenuRadioItem
+                    key={language}
+                    value={language}
+                    lang={language}
+                    closeOnClick
+                    render={
+                      onLocaleChange || language === locale ? undefined : (
+                        <a href={pathFor(language, page)} hrefLang={language} />
+                      )
+                    }
+                  >
+                    {copy(languageLabels[language])}
+                  </DropdownMenuRadioItem>
+                ))}
+              </DropdownMenuRadioGroup>
+            </DropdownMenuContent>
+          </DropdownMenu>
           {page === "home" &&
             (signedIn ? (
               <a
