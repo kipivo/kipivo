@@ -1,6 +1,17 @@
 import type { MeteredModel, UsageReservation } from "./limits";
-import { executorName, id, label, modelName, prompt, type mcpCall } from "@kipivo/protocol";
+import {
+  executorName,
+  id,
+  label,
+  modelName,
+  prompt,
+  promptMaxLength,
+  type mcpCall,
+} from "@kipivo/protocol";
 import { z } from "zod";
+
+export const botReferenceBudget = 3_000;
+export const botPromptLimit = promptMaxLength + botReferenceBudget;
 
 export interface BotTurnInput {
   /** Stable ID of the persisted user message or trigger for this turn. */

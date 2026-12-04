@@ -7,6 +7,7 @@ import { streamSimple as streamOpenAi } from "@earendil-works/pi-ai/api/openai-c
 import { streamSimple as streamAnthropic } from "@earendil-works/pi-ai/api/anthropic-messages";
 import { makeTools } from "./pi-tools";
 import {
+  botPromptLimit,
   BotRuntimeError,
   type BotDispatchResult,
   type BotRuntime,
@@ -22,7 +23,7 @@ const budget = {
   requests: 6,
   contextCalls: 4,
   steerMessages: 8,
-  userText: 32_000,
+  userText: botPromptLimit,
   systemPrompt: 48_000,
   historyEntry: 8_000,
   historyText: 32_000,

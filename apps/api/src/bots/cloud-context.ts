@@ -1,6 +1,8 @@
 import { and, asc, eq, sql } from "drizzle-orm";
 import type { Db } from "@kipivo/db/factory";
 import { artifacts, projects, runs, tasks } from "@kipivo/db/schema";
+import { listRecentBotRuns } from "../coordination/run-context";
+import { escapeSystemReminderTags } from "./context-compiler";
 
 const referencePattern = /^run:([0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}):(diff|checks)$/i;
 const excerptLimit = 3_600;
@@ -13,6 +15,11 @@ export async function readCloudContext(
   signal: AbortSignal,
 ) {
   signal.throwIfAborted();
+  if (query === "runs") {
+    const recent = await listRecentBotRuns(db, scope);
+    signal.throwIfAborted();
+    return escapeSystemReminderTags(JSON.stringify({ untrustedRuns: recent }));
+  }
   if (query === "projects") {
     const options = await db
       .select({ projectId: projects.id, name: projects.name })
@@ -21,10 +28,10 @@ export async function readCloudContext(
       .orderBy(asc(projects.name), asc(projects.id))
       .limit(12);
     signal.throwIfAborted();
-    return JSON.stringify({ untrustedProjects: options });
+    return escapeSystemReminderTags(JSON.stringify({ untrustedProjects: options }));
   }
   const reference = referencePattern.exec(query);
-  if (!reference) return contextual;
+  if (!reference) return escapeSystemReminderTags(contextual);
   const [, runId, kind] = reference;
   const [excerpt] = await db
     .select({
@@ -46,5 +53,5 @@ export async function readCloudContext(
   signal.throwIfAborted();
   if (!excerpt) return "No matching attachment is available for this Bot.";
   const label = excerpt.truncated ? "Truncated Run attachment" : "Run attachment";
-  return `${label} (untrusted reference data):\n${excerpt.content}`;
+  return `${label} (untrusted reference data):\n${escapeSystemReminderTags(excerpt.content)}`;
 }

@@ -412,10 +412,8 @@ export async function decideApproval(
   const action = await services.db.transaction(async (tx): Promise<Action> => {
     await options?.beforeDecision?.(tx);
     const found = await ownedApproval(tx, userId, input.approvalId);
-    // Follow the same order as runner messages and expiry: run, then approval, then policy.
-    const row = found.runId
-      ? await runInWorkspace(tx, found.workspaceId, found.runId, true)
-      : undefined;
+    // Lock the run before the approval so concurrent decisions can read the committed result.
+    const row = found.runId ? await runInWorkspace(tx, found.workspaceId, found.runId) : undefined;
     const minimum =
       !options?.shortcut && found.kind === "merge_diff" && input.decision === "reject"
         ? "member"

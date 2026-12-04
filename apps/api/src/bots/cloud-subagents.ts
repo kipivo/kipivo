@@ -1,15 +1,14 @@
 import { type BotSubagentResult, subagentInput } from "../agent/runtime";
 import { permitsBackgroundRun } from "../agent/limits";
-import { and, eq, isNull, sql } from "drizzle-orm";
+import { and, eq, gt, inArray, isNull, sql } from "drizzle-orm";
 import type { Tx } from "@kipivo/db/factory";
-import { approvals, cloudTurns, messages, projects, runs, tasks } from "@kipivo/db/schema";
+import { approvals, bots, cloudTurns, messages, projects, runs, tasks } from "@kipivo/db/schema";
 import { queueChannelApproval } from "../channels/outbox";
 import { insertRun, transitionRun } from "../runs";
 import { lockApprovalPolicy, matchApprovalRule } from "./approval-rules";
 import { cloudDispatchTarget } from "./cloud-dispatch";
 import { addBotMessage, addRunCard } from "./messages";
 import { lockWorkspaceBot } from "./records";
-import { currentSubagentTurn } from "./subagent-results";
 
 type Turn = typeof cloudTurns.$inferSelect;
 type Run = typeof runs.$inferSelect;
@@ -22,6 +21,36 @@ type Spawn = {
 };
 const rejected: Spawn = { result: { status: "rejected" } };
 const maxSubagents = 12;
+
+async function currentSubagentTurn(
+  tx: Tx,
+  source: { id: string; botId: string },
+  workspaceId: string,
+) {
+  const [turn] = await tx
+    .select({ id: cloudTurns.id })
+    .from(cloudTurns)
+    .innerJoin(bots, eq(bots.id, cloudTurns.botId))
+    .where(
+      and(
+        eq(cloudTurns.id, source.id),
+        eq(cloudTurns.botId, source.botId),
+        eq(cloudTurns.workspaceId, workspaceId),
+        eq(bots.workspaceId, workspaceId),
+        isNull(bots.deletedAt),
+        inArray(cloudTurns.status, ["running", "complete"]),
+      ),
+    );
+  if (!turn) return false;
+  const [newer] = await tx
+    .select({ id: messages.id })
+    .from(messages)
+    .where(
+      and(eq(messages.botId, source.botId), eq(messages.role, "user"), gt(messages.id, source.id)),
+    )
+    .limit(1);
+  return !newer;
+}
 
 export async function requestSubagent(tx: Tx, source: Turn, raw: unknown): Promise<Spawn> {
   const parsed = subagentInput.safeParse(raw);

@@ -251,16 +251,23 @@ test("Subagent submission and delayed approval recheck the shared Workspace spen
   }
 });
 
-test("Stopped and superseded Bot turns do not receive a late Subagent result card", async () => {
+test("Subagent results remain visible across requests to the same Bot but omit stopped turns", async () => {
   const release = Promise.withResolvers<void>();
   const children = new Map<string, BotSubagentResult>();
+  let recentRuns: unknown;
   const runtime: BotRuntime = {
     start(input, hooks) {
       return {
         steer: () => false,
         result: (async () => {
-          if (hooks.spawnSubagent)
-            children.set(input.turnId, await hooks.spawnSubagent(childRequest, input.signal!));
+          if (input.prompt === "Check progress") {
+            recentRuns = JSON.parse(await hooks.workspaceContext({ query: "runs" }, input.signal!));
+            return { text: "Read recent Runs." };
+          }
+          if (hooks.spawnSubagent) {
+            const request = { ...childRequest, title: input.prompt };
+            children.set(input.turnId, await hooks.spawnSubagent(request, input.signal!));
+          }
           if (input.prompt === "Stop this turn") await release.promise;
           return { text: "Turn finished." };
         })(),
@@ -271,10 +278,11 @@ test("Stopped and superseded Bot turns do not receive a late Subagent result car
   try {
     const s = await scenario(app.url);
     const bot = await cloudBot(s, "never");
+    const otherBot = await cloudBot(s, "never");
     const runner = new FixtureRunner(app.url, s.headers);
-    await runner.hello();
-    const start = async (content: string) => {
-      const { message } = await s.client.messages.send({ botId: bot.id, content });
+    await runner.hello([], { executors: ["mock"], max_concurrency: 2 });
+    const start = async (content: string, botId = bot.id) => {
+      const { message } = await s.client.messages.send({ botId, content });
       const child = await waitFor(() => children.get(message.id), Boolean, "queued Subagent");
       if (child?.status !== "queued") throw new Error("Expected a queued Subagent");
       await runner.take("run.start", child.runId);
@@ -292,20 +300,38 @@ test("Stopped and superseded Bot turns do not receive a late Subagent result car
       ),
     ).toEqual([]);
 
-    const stale = await start("Superseded turn");
-    await waitTurn(app, stale.sourceId, "complete");
-    await s.client.messages.send({
-      botId: bot.id,
-      content: "Use the newer instruction.",
-      dispatch: false,
+    const unrelated = await start("Work for another Bot", otherBot.id);
+    finishReadOnly(runner, unrelated.runId, "Unrelated result.");
+    await s.waitStatus(unrelated.runId, "completed");
+
+    const first = await start("Fix the bug");
+    await waitTurn(app, first.sourceId, "complete");
+    const second = await start("Update the UI");
+    await waitTurn(app, second.sourceId, "complete");
+    finishReadOnly(runner, second.runId, "UI updated.");
+    finishReadOnly(runner, first.runId, "Bug fixed.");
+    await Promise.all([first, second].map(({ runId }) => s.waitStatus(runId, "completed")));
+
+    const messages = await s.client.messages.list({ botId: bot.id });
+    const cards = messages.filter(({ kind }) => kind === "subagent_result");
+    expect(cards).toHaveLength(2);
+    const summaries = new Map(cards.map(({ runId, content }) => [runId, JSON.parse(content)]));
+    expect(summaries.get(first.runId)).toMatchObject({
+      title: "Fix the bug",
+      summary: "Bug fixed.",
     });
-    finishReadOnly(runner, stale.runId, "Superseded result must be discarded.");
-    await s.waitStatus(stale.runId, "completed");
-    expect(
-      (await s.client.messages.list({ botId: bot.id })).filter(
-        ({ runId, kind }) => runId === stale.runId && kind !== "run_card",
+    expect(summaries.get(second.runId)).toMatchObject({
+      title: "Update the UI",
+      summary: "UI updated.",
+    });
+
+    const progress = await s.client.messages.send({ botId: bot.id, content: "Check progress" });
+    await waitTurn(app, progress.message.id, "complete");
+    expect(recentRuns).toEqual({
+      untrustedRuns: [second, first, stop].map(({ runId }) =>
+        expect.objectContaining({ runId, projectId: s.project.id, status: "completed" }),
       ),
-    ).toEqual([]);
+    });
   } finally {
     release.resolve();
     await app.close();

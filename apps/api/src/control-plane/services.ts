@@ -73,6 +73,8 @@ export function createServices(
   const metrics = createMetrics(options.metricsToken);
   const push = {
     ...options.push,
+    redis: realtime.redis,
+    database: databaseName,
     changed: (workspaceId: string) => realtime.changed(workspaceId),
     warn: (fields: Parameters<NonNullable<NonNullable<ServerOptions["push"]>["warn"]>>[0]) => {
       metrics.pushFailure();

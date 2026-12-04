@@ -1,4 +1,5 @@
 import { getQuiet, isQuiet, saveNotification } from "./productivity/notifications";
+import { evaluateNotificationGate } from "./productivity/notification-gate";
 import { log } from "./observability";
 import {
   approvalNotificationBody,
@@ -74,6 +75,8 @@ export async function unregisterPushToken(db: Db, userId: string, token: string)
 }
 
 interface PushOptions {
+  redis?: Parameters<typeof evaluateNotificationGate>[0]["redis"];
+  database?: string;
   changed?: (workspaceId: string) => Promise<unknown>;
   now?: () => Date;
   fetch?: (url: string, init: RequestInit) => Promise<Response>;
@@ -170,14 +173,46 @@ const deviceFields = {
   platform: pushTokens.platform,
 };
 
+async function pushAllowed(input: Parameters<typeof evaluateNotificationGate>[0]) {
+  const decision = await evaluateNotificationGate(input);
+  log("info", "notification_gated", {
+    workspace_id: input.workspaceId,
+    kind: input.kind,
+    disposition: decision.disposition,
+    reason: decision.reason,
+  });
+  return decision.disposition === "deliver_now";
+}
+
 async function noticeDelivery(
   db: Db,
   options: PushOptions,
   notice: Parameters<typeof saveNotification>[1],
-  urgent = false,
+  gate: {
+    urgent?: boolean;
+    silent?: boolean;
+    kind?: string;
+    content?: string;
+    dedupeScope?: string;
+  } = {},
 ) {
+  const { urgent, silent, kind = notice.kind, ...reference } = gate;
+  const { workspaceId } = notice;
+  if (silent) return pushAllowed({ kind, workspaceId, silent: true });
   const owner = await saveNotification(db, notice, options.changed);
-  return owner?.inserted && (urgent || !isQuiet(await getQuiet(db, owner.userId), options.now?.()));
+  if (!owner?.inserted) return false;
+  const now = options.now?.() ?? new Date();
+  return pushAllowed({
+    ...reference,
+    workspaceId,
+    kind,
+    urgent,
+    userId: owner.userId,
+    quiet: !urgent && isQuiet(await getQuiet(db, owner.userId), now),
+    now,
+    redis: options.redis,
+    database: options.database,
+  });
 }
 const consoleBase = (workspaceId: string) => "/console/workspaces/" + workspaceId;
 
@@ -274,7 +309,7 @@ export function createRunPush(db: Db, options: PushOptions = {}) {
               "/runs/" +
               run.id,
           },
-          run.status === "awaiting_review",
+          { urgent: run.status !== "completed" },
         ))
       )
         return;
@@ -302,6 +337,7 @@ function createBotApprovalPush(
   db: Db,
   options: PushOptions,
   body: string | ((locale: Device["locale"]) => string),
+  kind: "approval_pending" | "human_takeover",
 ) {
   const push = createExpoPush(db, options);
   const warn =
@@ -332,7 +368,7 @@ function createBotApprovalPush(
               consoleBase(approval.workspaceId) +
               (approval.botId ? "/bots/" + approval.botId : "/activity"),
           },
-          true,
+          { urgent: true, kind },
         ))
       )
         return;
@@ -363,11 +399,21 @@ function createBotApprovalPush(
 }
 
 export function createApprovalPush(db: Db, options: PushOptions = {}) {
-  return createBotApprovalPush(db, options, (locale) => approvalNotificationBody({}, { locale }));
+  return createBotApprovalPush(
+    db,
+    options,
+    (locale) => approvalNotificationBody({}, { locale }),
+    "approval_pending",
+  );
 }
 
 export function createTakeoverPush(db: Db, options: PushOptions = {}) {
-  return createBotApprovalPush(db, options, "A Bot needs you to take over its browser.");
+  return createBotApprovalPush(
+    db,
+    options,
+    "A Bot needs you to take over its browser.",
+    "human_takeover",
+  );
 }
 
 export function createRoutineReportPush(db: Db, options: PushOptions = {}) {
@@ -382,34 +428,49 @@ export function createRoutineReportPush(db: Db, options: PushOptions = {}) {
         ...("botId" in fields ? { bot_id: fields.botId } : {}),
       }));
   return async (report: RoutineReportNotice) => {
+    const { workspaceId, botId, routineId, messageId, runId, summaryDigestSource, silent, urgent } =
+      report;
     const failure = (code: string | number) =>
-      warn({ event: "expo_routine_push_failed", botId: report.botId, code });
+      warn({ event: "expo_routine_push_failed", botId, code });
     try {
       if (
-        !(await noticeDelivery(db, options, {
-          workspaceId: report.workspaceId,
-          eventKey: "routine:" + report.messageId,
-          kind: "routine_report",
-          title: inboxRoutine({}, { locale: "en" }),
-          body: "",
-          targetPath:
-            consoleBase(report.workspaceId) +
-            "/bots/" +
-            report.botId +
-            "#message-" +
-            report.messageId,
-        }))
+        !(await noticeDelivery(
+          db,
+          options,
+          {
+            workspaceId,
+            eventKey: "routine:" + messageId,
+            kind: "routine_report",
+            title: inboxRoutine({}, { locale: "en" }),
+            body: "",
+            targetPath: consoleBase(workspaceId) + "/bots/" + botId + "#message-" + messageId,
+          },
+          {
+            content: summaryDigestSource,
+            dedupeScope: `${workspaceId}:routine:${routineId}`,
+            silent,
+            urgent,
+            kind: urgent ? "run_failed" : "routine_report",
+          },
+        ))
       )
         return;
       const devices = await db
         .select(deviceFields)
         .from(workspaces)
         .innerJoin(pushTokens, eq(workspaces.ownerId, pushTokens.userId))
-        .where(eq(workspaces.id, report.workspaceId));
+        .where(eq(workspaces.id, workspaceId));
       await push(
         devices,
         "A Routine has posted a report.",
-        { type: "routine_report", ...report },
+        {
+          type: "routine_report",
+          workspaceId,
+          botId,
+          routineId,
+          messageId,
+          ...(runId ? { runId } : {}),
+        },
         failure,
       );
     } catch {
@@ -487,7 +548,19 @@ export function createThresholdPush(db: Db, options: PushOptions = {}) {
       .returning({ id: notifications.id });
     if (!inserted) return;
     await options.changed?.(workspaceId);
-    if (isQuiet(await getQuiet(db, userId), options.now?.())) return;
+    const now = options.now?.() ?? new Date();
+    if (
+      !(await pushAllowed({
+        workspaceId,
+        kind: "budget_alert",
+        userId,
+        quiet: isQuiet(await getQuiet(db, userId), now),
+        now,
+        redis: options.redis,
+        database: options.database,
+      }))
+    )
+      return;
     const devices = await db
       .select(deviceFields)
       .from(pushTokens)

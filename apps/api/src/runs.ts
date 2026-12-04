@@ -6,7 +6,7 @@ import { and, desc, eq, inArray, isNotNull, sql } from "drizzle-orm";
 import { requireMergeApproval } from "./bots/path-rules";
 import { ownedRun, ownedTask } from "./access";
 import { requireRunFlow } from "./runners/run-inputs";
-import { recordSubagentResult } from "./bots/subagent-results";
+import { recordSubagentResult } from "./coordination/subagent-results";
 import { queueChannelApproval } from "./channels/outbox";
 import type { Db, Tx } from "@kipivo/db/factory";
 import { approvals, artifacts, messages, projects, runs } from "@kipivo/db/schema";

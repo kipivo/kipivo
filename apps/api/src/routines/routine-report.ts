@@ -38,7 +38,11 @@ async function isQuietResult(tx: Tx, run: Run) {
     return false;
   }
 }
-export type RoutineReportNotice = Omit<z.infer<typeof routineReportPushData>, "type">;
+export type RoutineReportNotice = Omit<z.infer<typeof routineReportPushData>, "type"> & {
+  summaryDigestSource?: string;
+  silent?: boolean;
+  urgent?: boolean;
+};
 export type NotifyRoutineReport = (report: RoutineReportNotice) => void;
 
 export async function isAlongsideRoutineRun(tx: Tx, run: Run) {
@@ -89,6 +93,9 @@ export async function persistRoutineReport(tx: Tx, run: Run) {
   if (!status) return;
   const summary = run.summary && stripQuietRoutineMarker(run.summary.trim());
   const header = `Routine “${scope.name}” ${status}.`;
+  const content = summary
+    ? `${header}\n\n${Array.from(summary).slice(0, 15_000).join("")}`
+    : header;
   const [message] = await tx
     .insert(messages)
     .values({
@@ -97,7 +104,7 @@ export async function persistRoutineReport(tx: Tx, run: Run) {
       projectId: scope.projectId,
       role: "assistant",
       kind: "routine_report",
-      content: summary ? `${header}\n\n${Array.from(summary).slice(0, 15_000).join("")}` : header,
+      content,
     })
     .returning({ id: messages.id });
   if (!message) throw new Error("Routine report creation did not return a row");
@@ -107,13 +114,15 @@ export async function persistRoutineReport(tx: Tx, run: Run) {
     routineId: run.routineId,
     runId: run.id,
     messageId: message.id,
+    summaryDigestSource: content,
+    urgent: run.status === "failed",
   } satisfies RoutineReportNotice;
 }
 
 export async function routineReportNotice(tx: Tx, run: Run, workspaceId: string) {
   if (!run.routineId || !run.botId || (await isQuietResult(tx, run))) return;
   const [message] = await tx
-    .select({ id: messages.id })
+    .select({ id: messages.id, content: messages.content })
     .from(messages)
     .where(
       and(
@@ -129,5 +138,7 @@ export async function routineReportNotice(tx: Tx, run: Run, workspaceId: string)
       routineId: run.routineId,
       runId: run.id,
       messageId: message.id,
+      summaryDigestSource: message.content,
+      urgent: run.status === "failed",
     } satisfies RoutineReportNotice;
 }

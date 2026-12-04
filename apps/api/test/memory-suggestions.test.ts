@@ -1,7 +1,9 @@
 import { expect, test } from "bun:test";
 import { eq } from "drizzle-orm";
 import type { BotRuntime, BotTurnInput } from "../src/agent";
-import { memorySuggestions, runReviewComments } from "@kipivo/db/schema";
+import { memories, memorySuggestions, runReviewComments, runs } from "@kipivo/db/schema";
+import { draftMemorySuggestion, refineMemorySuggestions } from "../src/bots/memory-suggestions";
+import type { ReadOnlyAnalysis } from "../src/agent/read-only";
 import { FixtureRunner, harness, login, scenario, waitFor } from "./harness";
 
 type Actor = Awaited<ReturnType<typeof scenario>>;
@@ -98,8 +100,18 @@ test("model-refined Bot feedback remains pending and can produce a workspace-onl
         result: Promise.resolve({
           text: JSON.stringify({
             suggestions: [
-              { targetKind: "skill", suggestedContent: "## API review\nCheck the retry policy." },
-              { targetKind: "memory", suggestedContent: "Use bounded retries." },
+              {
+                targetKind: "skill",
+                suggestedContent: "## API review\nCheck the retry policy.",
+                relevance: 39,
+                futureValue: 38,
+              },
+              {
+                targetKind: "memory",
+                suggestedContent: "Use bounded retries.",
+                relevance: 28,
+                futureValue: 28,
+              },
             ],
           }),
         }),
@@ -157,6 +169,157 @@ test("model-refined Bot feedback remains pending and can produce a workspace-onl
     ]);
     expect(await actor.client.memories.list(scope)).toEqual([]);
     expect(await actor.client.memories.listSuggestions(scope)).toEqual([]);
+  } finally {
+    await app.close();
+  }
+});
+
+const draftFeedback = "Original heuristic feedback";
+type App = Awaited<ReturnType<typeof harness>>;
+
+async function seedDraft(app: App, actor: Actor, botId?: string) {
+  const runId = await app.db.transaction(async (tx) => {
+    const [run] = await tx
+      .insert(runs)
+      .values({ taskId: actor.task.id, botId, executor: "mock" })
+      .returning();
+    await draftMemorySuggestion(tx, run!.id, draftFeedback);
+    return run!.id;
+  });
+  return {
+    refine: (analyze: ReadOnlyAnalysis) =>
+      refineMemorySuggestions(app.db, app.botServices.realtime, analyze, runId),
+    read: () =>
+      app.db.select().from(memorySuggestions).where(eq(memorySuggestions.sourceRunId, runId)),
+  };
+}
+
+const scored = (suggestedContent: string, relevance = 28, futureValue = 28) => ({
+  targetKind: "memory",
+  suggestedContent,
+  relevance,
+  futureValue,
+  rationale: "  A reusable practice.  ",
+});
+
+test("the 70-point boundary admits reusable feedback and dismisses valid empty or low-score results", async () => {
+  const app = await harness();
+  try {
+    const actor = await scenario(app.url);
+    const cases = [
+      {
+        suggestions: [scored("Rerun the tests", 28, 27)],
+        status: "dismissed",
+        content: draftFeedback,
+      },
+      { suggestions: [], status: "dismissed", content: draftFeedback },
+      {
+        suggestions: [scored("One-time typo", 12, 10), scored("Keep bounded retries")],
+        status: "pending",
+        content: "Keep bounded retries",
+      },
+    ];
+    for (const { suggestions, status, content } of cases) {
+      const draft = await seedDraft(app, actor);
+      await draft.refine(async (input) => {
+        expect(input.timeoutMs).toBe(15_000);
+        expect(input.systemPrompt).toContain("futureValue");
+        return JSON.stringify({ suggestions });
+      });
+      expect(await draft.read()).toMatchObject([{ status, suggestedContent: content }]);
+    }
+    expect(await actor.client.memories.list({ workspaceId: actor.workspace.id })).toEqual([]);
+    expect(await actor.client.skills.list({ workspaceId: actor.workspace.id })).toEqual([]);
+  } finally {
+    await app.close();
+  }
+});
+
+test("normalized duplicates are removed against visible workspace and Bot memories only", async () => {
+  const app = await harness();
+  try {
+    const actor = await scenario(app.url);
+    const outsider = await login(app.url);
+    const workspaceId = actor.workspace.id;
+    const createBot = (name: string) =>
+      actor.client.bots.create({
+        workspaceId,
+        name,
+        rolePrompt: "Help with review.",
+        defaultExecutor: "mock",
+      });
+    const bot = await createBot("Review Bot");
+    const sibling = await createBot("Sibling Bot");
+    await app.db.insert(memories).values([
+      { workspaceId, scope: "workspace", content: "  CAFÉ\n\tRetries  " },
+      { workspaceId, botId: bot.id, scope: "bot", content: "Private policy" },
+      { workspaceId, botId: sibling.id, scope: "bot", content: "Sibling policy" },
+      { workspaceId: outsider.workspace.id, scope: "workspace", content: "Other workspace policy" },
+    ]);
+    const duplicate = await seedDraft(app, actor, bot.id);
+    await duplicate.refine(async () =>
+      JSON.stringify({ suggestions: [scored("Cafe\u0301 retries"), scored("private  POLICY")] }),
+    );
+    expect(await duplicate.read()).toMatchObject([
+      { status: "dismissed", suggestedContent: draftFeedback },
+    ]);
+
+    const distinct = await seedDraft(app, actor, bot.id);
+    await distinct.refine(async () =>
+      JSON.stringify({ suggestions: [scored("Sibling policy"), scored("Other workspace policy")] }),
+    );
+    expect((await distinct.read()).map((row) => row.suggestedContent).sort()).toEqual([
+      "Other workspace policy",
+      "Sibling policy",
+    ]);
+
+    const standalone = await seedDraft(app, actor);
+    await standalone.refine(async () =>
+      JSON.stringify({ suggestions: [scored("Private policy"), scored("private  POLICY")] }),
+    );
+    expect(await standalone.read()).toMatchObject([
+      { status: "pending", suggestedContent: "Private policy" },
+    ]);
+  } finally {
+    await app.close();
+  }
+});
+
+test("unavailable, timed-out or invalid analysis preserves the draft and cannot overwrite a human decision", async () => {
+  const app = await harness();
+  try {
+    const actor = await scenario(app.url);
+    const draft = await seedDraft(app, actor);
+    const [original] = await draft.read();
+    const analyzers: ReadOnlyAnalysis[] = [
+      async () => undefined,
+      async () => {
+        throw new DOMException("Fixture timeout", "TimeoutError");
+      },
+      async () => '{"suggestions": [',
+      async () =>
+        JSON.stringify({ suggestions: [{ targetKind: "memory", suggestedContent: "No scores" }] }),
+      async () => JSON.stringify({ suggestions: [scored("Invalid score", 41, 40)] }),
+      async () => JSON.stringify({ suggestions: [scored("Fractional score", 38.5, 40)] }),
+      async () =>
+        JSON.stringify({
+          suggestions: [{ ...scored("Long rationale"), rationale: "r".repeat(301) }],
+        }),
+    ];
+    for (const analyze of analyzers) {
+      await draft.refine(analyze);
+      expect(await draft.read()).toEqual([original!]);
+    }
+    await draft.refine(async () => {
+      await actor.client.memories.resolveSuggestion({
+        suggestionId: original!.id,
+        decision: "dismiss",
+      });
+      return JSON.stringify({ suggestions: [scored("Later analyzer response")] });
+    });
+    expect(await draft.read()).toMatchObject([
+      { status: "dismissed", suggestedContent: draftFeedback },
+    ]);
   } finally {
     await app.close();
   }
