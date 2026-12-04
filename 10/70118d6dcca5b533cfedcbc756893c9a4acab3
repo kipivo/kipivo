@@ -1,0 +1,39 @@
+apps/api/src/bots/bot-approval-requests.ts
+  s_81a793eac30613::t_8c8e0924bf4e79 1-219
+apps/api/src/bots/bot-approvals.ts
+  s_81a793eac30613::t_1b016f711667a1 1-5
+  s_81a793eac30613::t_8c8e0924bf4e79 6-14
+apps/api/src/push-delivery.ts
+  s_81a793eac30613::t_8c8e0924bf4e79 1-158
+apps/api/src/bots/cloud-turn-effects.ts
+  s_81a793eac30613::t_8c8e0924bf4e79 1-130
+apps/api/src/bots/cloud-turns.ts
+  s_81a793eac30613::t_8c8e0924bf4e79 1-4,6,9-14,23,47
+  s_81a793eac30613::t_1b016f711667a1 48-52
+apps/api/src/bots/bot-approval-decisions.ts
+  s_81a793eac30613::t_8c8e0924bf4e79 1-13,21-349
+  s_81a793eac30613::t_1b016f711667a1 14-20
+apps/api/src/push.ts
+  s_81a793eac30613::t_8c8e0924bf4e79 1-2,11,13-14,16-22,24
+apps/api/src/bots/bot-approval-records.ts
+  s_81a793eac30613::t_8c8e0924bf4e79 1-80
+apps/api/src/push-reports.ts
+  s_81a793eac30613::t_1b016f711667a1 3-9
+  s_81a793eac30613::t_8c8e0924bf4e79 1-2,10-179
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.6.24",
+  "base_commit_sha": "1070118d6dcca5b533cfedcbc756893c9a4acab3",
+  "prompts": {},
+  "sessions": {
+    "s_81a793eac30613": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a2418d-8ee0-7f13-acba-e703932e31fc",
+        "model": "gpt-6.2-sol"
+      },
+      "human_author": "Zack <heyloyep@gmail.com>"
+    }
+  }
+}
