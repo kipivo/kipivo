@@ -11,6 +11,7 @@
   },
   "dependencies": {
     "@kipivo/blocks": "workspace:*",
+    "@kipivo/chat": "workspace:*",
     "@kipivo/i18n": "workspace:*",
     "@kipivo/ui": "workspace:*",
     "@tanstack/react-query": "catalog:",

@@ -4,7 +4,7 @@ import { keys } from "@kipivo/client/react";
 import { id } from "@kipivo/protocol";
 import { useQuery } from "@tanstack/react-query";
 import { useEffect, useRef } from "react";
-import { useConsole } from "../console";
+import { useConsole } from "./context";
 
 export function focusId(focus: string | undefined, kind: "message" | "memory") {
   if (!focus) return;

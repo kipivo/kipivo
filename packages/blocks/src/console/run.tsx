@@ -1,14 +1,14 @@
 import { useLocale } from "@kipivo/i18n";
 import * as m from "@kipivo/i18n/messages";
-import { ApprovalCard } from "../bots/bot-approval-card";
+import { ApprovalCard } from "../approvals/bot-approval-card";
 import { RunControls } from "./run-controls";
 import { keys, useRealtime } from "@kipivo/client/react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Breadcrumb, BreadcrumbItem, Button, Dialog, Select } from "@kipivo/ui";
 import { Add01Icon, Icon } from "@kipivo/ui/icons";
 import { useRef, useState } from "react";
-import { AgentTimeline } from "../timeline/agent-timeline";
-import { DiffReviewPane } from "../review/diff-review-pane";
+import { AgentTimeline } from "@kipivo/diff/timeline";
+import { DiffReviewPane } from "@kipivo/diff";
 import { Notice } from "../notice";
 import { consolePaths } from "../console-paths";
 import { useConsole } from "./context";

@@ -2,3 +2,5 @@
 @import "@kipivo/blocks/console.css";
 @source ".";
 @source "../../../packages/blocks/src";
+@source "../../../packages/diff/src";
+@source "../../../packages/chat/src";

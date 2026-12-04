@@ -1,4 +1,5 @@
-import { ConsoleProvider, QuickDispatch } from "@kipivo/blocks";
+import { ConsoleProvider } from "@kipivo/blocks";
+import { QuickDispatch } from "@kipivo/blocks/dispatch";
 import { useLocale } from "@kipivo/i18n";
 import * as m from "@kipivo/i18n/messages";
 import { promptLink, type PromptLink } from "@kipivo/protocol";

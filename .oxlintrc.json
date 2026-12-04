@@ -24,16 +24,67 @@
       "plugins": ["node", "eslint"],
       "rules": {
         "node/no-process-env": "error",
-        "eslint/no-restricted-properties": ["error", { "object": "Bun", "property": "env" }]
+        "eslint/no-restricted-properties": [
+          "error",
+          {
+            "object": "Bun",
+            "property": "env"
+          }
+        ]
+      }
+    },
+    {
+      "files": ["packages/agent-runtime/src/**/*.ts"],
+      "excludeFiles": ["**/*.test.*"],
+      "plugins": ["node", "eslint"],
+      "rules": {
+        "node/no-process-env": "error",
+        "eslint/no-restricted-properties": [
+          "error",
+          {
+            "object": "Bun",
+            "property": "env"
+          }
+        ]
+      }
+    },
+    {
+      "files": ["apps/{web,desktop}/**/*.{ts,tsx,js,jsx}"],
+      "rules": {
+        "no-restricted-imports": [
+          "error",
+          {
+            "patterns": [
+              "@kipivo/db",
+              "@kipivo/db/**",
+              "@kipivo/agent-runtime",
+              "@kipivo/agent-runtime/**"
+            ]
+          }
+        ]
       }
     },
     {
       "files": [
-        "apps/{web,desktop}/**/*.{ts,tsx,js,jsx}",
-        "packages/i18n/src/**/*.{ts,tsx,js,jsx}"
+        "packages/i18n/src/**/*.{ts,tsx,js,jsx}",
+        "packages/{client,protocol}/src/**/*.{ts,tsx,js,jsx}"
       ],
       "rules": {
-        "no-restricted-imports": ["error", { "patterns": ["@kipivo/db", "@kipivo/db/**"] }]
+        "no-restricted-imports": [
+          "error",
+          {
+            "patterns": [
+              "@kipivo/db",
+              "@kipivo/db/**",
+              "@kipivo/agent-runtime",
+              "@kipivo/agent-runtime/**",
+              "@kipivo/diff",
+              "@kipivo/diff/**",
+              "@kipivo/chat",
+              "@kipivo/chat/**"
+            ]
+          }
+        ]
       }
     },
     {
@@ -41,14 +92,16 @@
       "rules": {
         "no-restricted-imports": [
           "error",
-          { "patterns": ["@kipivo/api", "@kipivo/api/**", "**/apps/**"] }
+          {
+            "patterns": ["@kipivo/api", "@kipivo/api/**", "**/apps/**"]
+          }
         ]
       }
     },
     {
       "files": [
         "apps/{web,desktop}/src/**/*.{ts,tsx,js,jsx}",
-        "packages/{blocks,ui}/src/**/*.{ts,tsx,js,jsx}"
+        "packages/{blocks,ui,diff,chat}/src/**/*.{ts,tsx,js,jsx}"
       ],
       "plugins": ["react"],
       "rules": {
@@ -56,7 +109,10 @@
           "error",
           {
             "forbid": [
-              { "element": "select", "message": "Use Select or DropdownMenu from @kipivo/ui." }
+              {
+                "element": "select",
+                "message": "Use Select or DropdownMenu from @kipivo/ui."
+              }
             ]
           }
         ]
@@ -98,7 +154,13 @@
               "@kipivo/blocks",
               "@kipivo/blocks/**",
               "@kipivo/i18n",
-              "@kipivo/i18n/**"
+              "@kipivo/i18n/**",
+              "@kipivo/diff",
+              "@kipivo/diff/**",
+              "@kipivo/chat",
+              "@kipivo/chat/**",
+              "@kipivo/agent-runtime",
+              "@kipivo/agent-runtime/**"
             ]
           }
         ],
@@ -163,7 +225,13 @@
               "@kipivo/blocks",
               "@kipivo/blocks/**",
               "@kipivo/i18n",
-              "@kipivo/i18n/**"
+              "@kipivo/i18n/**",
+              "@kipivo/diff",
+              "@kipivo/diff/**",
+              "@kipivo/chat",
+              "@kipivo/chat/**",
+              "@kipivo/agent-runtime",
+              "@kipivo/agent-runtime/**"
             ]
           }
         ],
@@ -212,6 +280,89 @@
       }
     },
     {
+      "files": ["packages/chat/src/**/*.{ts,tsx,js,jsx}"],
+      "rules": {
+        "no-restricted-imports": [
+          "error",
+          {
+            "patterns": [
+              "@tauri-apps/**",
+              "@kipivo/db",
+              "@kipivo/db/**",
+              "expo",
+              "expo-*",
+              "expo/**",
+              "@expo/**",
+              "react-native",
+              "react-native-*",
+              "react-native/**",
+              "@kipivo/agent-runtime",
+              "@kipivo/agent-runtime/**"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "files": ["packages/diff/src/**/*.{ts,tsx,js,jsx}"],
+      "rules": {
+        "no-restricted-imports": [
+          "error",
+          {
+            "patterns": [
+              "@tauri-apps/**",
+              "@kipivo/db",
+              "@kipivo/db/**",
+              "expo",
+              "expo-*",
+              "expo/**",
+              "@expo/**",
+              "react-native",
+              "react-native-*",
+              "react-native/**",
+              "@kipivo/agent-runtime",
+              "@kipivo/agent-runtime/**",
+              "@kipivo/blocks",
+              "@kipivo/blocks/**",
+              "@kipivo/chat",
+              "@kipivo/chat/**"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "files": ["packages/agent-runtime/src/**/*.{ts,tsx,js,jsx}"],
+      "rules": {
+        "no-restricted-imports": [
+          "error",
+          {
+            "patterns": [
+              "@kipivo/db",
+              "@kipivo/db/**",
+              "@kipivo/api",
+              "@kipivo/api/**",
+              "@kipivo/ui",
+              "@kipivo/ui/**",
+              "@kipivo/blocks",
+              "@kipivo/blocks/**",
+              "@kipivo/diff",
+              "@kipivo/diff/**",
+              "@kipivo/chat",
+              "@kipivo/chat/**",
+              "drizzle-orm",
+              "drizzle-orm/**",
+              "hono",
+              "hono/**",
+              "better-auth",
+              "better-auth/**",
+              "**/apps/**"
+            ]
+          }
+        ]
+      }
+    },
+    {
       "files": ["packages/blocks/src/**/*.{ts,tsx,js,jsx}"],
       "rules": {
         "no-restricted-imports": [
@@ -229,7 +380,11 @@
                   "@expo/**",
                   "react-native",
                   "react-native-*",
-                  "react-native/**"
+                  "react-native/**",
+                  "@kipivo/agent-runtime",
+                  "@kipivo/agent-runtime/**",
+                  "@kipivo/chat",
+                  "@kipivo/chat/**"
                 ],
                 "message": "blocks 通过 HostProvider 获得平台能力，不直接引用 Tauri、Expo 或 React Native。"
               }
@@ -252,7 +407,13 @@
                   "@kipivo/blocks",
                   "@kipivo/blocks/**",
                   "motion",
-                  "motion/**"
+                  "motion/**",
+                  "@kipivo/diff",
+                  "@kipivo/diff/**",
+                  "@kipivo/chat",
+                  "@kipivo/chat/**",
+                  "@kipivo/agent-runtime",
+                  "@kipivo/agent-runtime/**"
                 ],
                 "message": "Mobile 使用原生 UI，只复用 protocol、client 和 i18n。"
               },
@@ -260,7 +421,10 @@
                 "group": ["@kipivo/i18n/vite", "@kipivo/i18n/server"],
                 "message": "Mobile 使用预编译的 i18n 文案和平台无关入口。"
               },
-              { "group": ["@kipivo/db", "@kipivo/db/**"], "message": "DB 仅供服务端使用。" }
+              {
+                "group": ["@kipivo/db", "@kipivo/db/**"],
+                "message": "DB 仅供服务端使用。"
+              }
             ]
           }
         ]
@@ -284,11 +448,20 @@
                   "@kipivo/blocks",
                   "@kipivo/blocks/**",
                   "@kipivo/client",
-                  "@kipivo/client/**"
+                  "@kipivo/client/**",
+                  "@kipivo/diff",
+                  "@kipivo/diff/**",
+                  "@kipivo/chat",
+                  "@kipivo/chat/**",
+                  "@kipivo/agent-runtime",
+                  "@kipivo/agent-runtime/**"
                 ],
                 "message": "公开首页、登录页和文档页不引用控制台代码。"
               },
-              { "group": ["@kipivo/db", "@kipivo/db/**"], "message": "DB 仅供服务端使用。" }
+              {
+                "group": ["@kipivo/db", "@kipivo/db/**"],
+                "message": "DB 仅供服务端使用。"
+              }
             ]
           }
         ]
@@ -312,13 +485,58 @@
                   "@kipivo/api",
                   "@kipivo/api/**",
                   "@kipivo/db",
-                  "@kipivo/db/**"
+                  "@kipivo/db/**",
+                  "@kipivo/diff",
+                  "@kipivo/diff/**",
+                  "@kipivo/chat",
+                  "@kipivo/chat/**",
+                  "@kipivo/agent-runtime",
+                  "@kipivo/agent-runtime/**"
                 ],
                 "message": "独立静态文档站不引用控制台、客户端、协议或后端包。"
               },
               {
                 "group": ["lucide-react", "lucide-react/**"],
                 "message": "文档站图标请统一使用 @hugeicons/react 与 @hugeicons/core-free-icons。"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "files": ["apps/api/src/{bots,productivity}/**/*.ts"],
+      "rules": {
+        "no-restricted-imports": [
+          "error",
+          {
+            "patterns": [
+              {
+                "regex": "^(?:\\.\\./)+(?:app|index)(?:\\.[cm]?[jt]s)?$",
+                "message": "API domains must not depend on the HTTP bootstrap."
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "files": [
+        "apps/api/src/{coordination,runners,routines,sandbox,billing}/**/*.ts",
+        "apps/api/src/productivity/notification-gate.ts"
+      ],
+      "rules": {
+        "no-restricted-imports": [
+          "error",
+          {
+            "patterns": [
+              {
+                "regex": "^(?:\\.\\./)+(?:app|index)(?:\\.[cm]?[jt]s)?$",
+                "message": "API domains must not depend on the HTTP bootstrap."
+              },
+              {
+                "regex": "^(?:\\.\\./)+(?:rpc|mcp-server)(?:/|\\.[cm]?[jt]s$|$)",
+                "message": "API coordination and services must not depend on the RPC or MCP transport."
               }
             ]
           }

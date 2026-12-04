@@ -2,8 +2,8 @@ import { useLocale } from "@kipivo/i18n";
 import * as m from "@kipivo/i18n/messages";
 import { Button, Disclosure } from "@kipivo/ui";
 import { useId, useState, type FormEvent } from "react";
-import { selectClass, SettingsError, SettingsField } from "../bots/bot-settings/shared";
-import { useAction } from "../shared";
+import { selectClass, SettingsError, SettingsField } from "../settings-primitives";
+import { useAction } from "@kipivo/diff/shared";
 import { useConsole } from "./context";
 
 export function GitHubForm({

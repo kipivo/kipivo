@@ -1,6 +1,6 @@
 import { createFlyProvider } from "./sandbox/fly";
 import { log } from "./observability";
-import { BotRuntimeError } from "./agent";
+import { BotRuntimeError } from "@kipivo/agent-runtime";
 import { maxFileBytes } from "@kipivo/protocol";
 import { S3Client } from "bun";
 import { homedir } from "node:os";

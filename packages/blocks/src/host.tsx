@@ -1,3 +1,4 @@
+import { RenderHostProvider } from "@kipivo/diff/render-host";
 import { createContext, useContext, type ReactNode } from "react";
 
 export type LocalRepositoryCandidate = { id: string; label: string; ready: boolean };
@@ -47,6 +48,10 @@ export function HostProvider({
   capabilities: HostCapabilities;
   children: ReactNode;
 }) {
-  return <HostContext.Provider value={capabilities}>{children}</HostContext.Provider>;
+  return (
+    <HostContext.Provider value={capabilities}>
+      <RenderHostProvider copyText={capabilities.copyText}>{children}</RenderHostProvider>
+    </HostContext.Provider>
+  );
 }
 export const useHost = () => useContext(HostContext);

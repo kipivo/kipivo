@@ -23,8 +23,7 @@
         "@better-auth/expo": "catalog:mobile",
         "@better-auth/oauth-provider": "catalog:",
         "@better-auth/passkey": "catalog:",
-        "@earendil-works/pi-agent-core": "catalog:",
-        "@earendil-works/pi-ai": "catalog:",
+        "@kipivo/agent-runtime": "workspace:*",
         "@kipivo/db": "workspace:*",
         "@kipivo/env": "workspace:*",
         "@kipivo/i18n": "workspace:*",
@@ -52,6 +51,7 @@
       "name": "@kipivo/desktop",
       "dependencies": {
         "@kipivo/blocks": "workspace:*",
+        "@kipivo/chat": "workspace:*",
         "@kipivo/i18n": "workspace:*",
         "@kipivo/ui": "workspace:*",
         "@tanstack/react-query": "catalog:",
@@ -130,6 +130,7 @@
       "name": "@kipivo/web",
       "dependencies": {
         "@kipivo/blocks": "workspace:*",
+        "@kipivo/chat": "workspace:*",
         "@kipivo/client": "workspace:*",
         "@kipivo/env": "workspace:*",
         "@kipivo/i18n": "workspace:*",
@@ -181,25 +182,61 @@
         "vite": "catalog:dev",
       },
     },
+    "packages/agent-runtime": {
+      "name": "@kipivo/agent-runtime",
+      "dependencies": {
+        "@earendil-works/pi-agent-core": "catalog:",
+        "@earendil-works/pi-ai": "catalog:",
+        "@kipivo/protocol": "workspace:*",
+        "zod": "catalog:",
+      },
+      "devDependencies": {
+        "@types/bun": "catalog:dev",
+        "typescript": "catalog:dev",
+      },
+    },
     "packages/blocks": {
       "name": "@kipivo/blocks",
       "dependencies": {
         "@kipivo/client": "workspace:*",
+        "@kipivo/diff": "workspace:*",
         "@kipivo/i18n": "workspace:*",
         "@kipivo/protocol": "workspace:*",
         "@kipivo/ui": "workspace:*",
         "@simplewebauthn/browser": "catalog:",
         "@tanstack/react-query": "catalog:",
-        "@tanstack/react-virtual": "catalog:",
         "qrcode": "catalog:",
-        "react-markdown": "catalog:",
-        "remark-gfm": "catalog:",
         "zod": "catalog:",
         "zustand": "catalog:",
       },
       "devDependencies": {
         "@types/bun": "catalog:dev",
         "@types/qrcode": "catalog:dev",
+        "@types/react": "catalog:dev",
+        "@types/react-dom": "catalog:dev",
+        "happy-dom": "catalog:dev",
+        "react": "catalog:",
+        "react-dom": "catalog:",
+        "typescript": "catalog:dev",
+      },
+      "peerDependencies": {
+        "react": "^19.0.0",
+        "react-dom": "^19.0.0",
+      },
+    },
+    "packages/chat": {
+      "name": "@kipivo/chat",
+      "dependencies": {
+        "@kipivo/blocks": "workspace:*",
+        "@kipivo/client": "workspace:*",
+        "@kipivo/diff": "workspace:*",
+        "@kipivo/i18n": "workspace:*",
+        "@kipivo/protocol": "workspace:*",
+        "@kipivo/ui": "workspace:*",
+        "@tanstack/react-query": "catalog:",
+      },
+      "devDependencies": {
+        "@types/bun": "catalog:dev",
         "@types/react": "catalog:dev",
         "@types/react-dom": "catalog:dev",
         "happy-dom": "catalog:dev",
@@ -242,6 +279,32 @@
         "@types/bun": "catalog:dev",
         "drizzle-kit": "catalog:dev",
         "typescript": "catalog:dev",
+      },
+    },
+    "packages/diff": {
+      "name": "@kipivo/diff",
+      "dependencies": {
+        "@kipivo/client": "workspace:*",
+        "@kipivo/i18n": "workspace:*",
+        "@kipivo/protocol": "workspace:*",
+        "@kipivo/ui": "workspace:*",
+        "@tanstack/react-query": "catalog:",
+        "@tanstack/react-virtual": "catalog:",
+        "react-markdown": "catalog:",
+        "remark-gfm": "catalog:",
+      },
+      "devDependencies": {
+        "@types/bun": "catalog:dev",
+        "@types/react": "catalog:dev",
+        "@types/react-dom": "catalog:dev",
+        "happy-dom": "catalog:dev",
+        "react": "catalog:",
+        "react-dom": "catalog:",
+        "typescript": "catalog:dev",
+      },
+      "peerDependencies": {
+        "react": "^19.0.0",
+        "react-dom": "^19.0.0",
       },
     },
     "packages/env": {
@@ -880,15 +943,21 @@
 
     "@jridgewell/trace-mapping": ["@jridgewell/trace-mapping@0.3.31", "", { "dependencies": { "@jridgewell/resolve-uri": "^3.1.0", "@jridgewell/sourcemap-codec": "^1.4.14" } }, "sha512-zzNR+SdQSDJzc8joaeP8QQoCQr8NuYx2dIIytl1QeBEZHJ9uW6hebsrYgbz8hJwUQao3TWCMtmfV8Nu1twOLAw=="],
 
+    "@kipivo/agent-runtime": ["@kipivo/agent-runtime@workspace:packages/agent-runtime"],
+
     "@kipivo/api": ["@kipivo/api@workspace:apps/api"],
 
     "@kipivo/blocks": ["@kipivo/blocks@workspace:packages/blocks"],
+
+    "@kipivo/chat": ["@kipivo/chat@workspace:packages/chat"],
 
     "@kipivo/client": ["@kipivo/client@workspace:packages/client"],
 
     "@kipivo/db": ["@kipivo/db@workspace:packages/db"],
 
     "@kipivo/desktop": ["@kipivo/desktop@workspace:apps/desktop"],
+
+    "@kipivo/diff": ["@kipivo/diff@workspace:packages/diff"],
 
     "@kipivo/docs": ["@kipivo/docs@workspace:docs"],
 

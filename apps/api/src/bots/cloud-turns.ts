@@ -2,12 +2,12 @@ import { log } from "../observability";
 import { botLimitMessage } from "@kipivo/i18n/errors";
 import { botLimitCode, type BotLimitCode } from "@kipivo/protocol";
 import type { createBudgetPush } from "../push";
-import { providerRuntime } from "../agent/pi-runtime";
-import { BotRuntimeError } from "../agent";
+import { providerRuntime } from "../agent";
+import { BotRuntimeError } from "@kipivo/agent-runtime";
 import { spendingMeter } from "../agent/limits";
 import { and, asc, eq, isNull, lte, notExists, or } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
-import type { BotRuntime, BotTurn, BotTurnHooks } from "../agent";
+import type { BotRuntime, BotTurn, BotTurnHooks } from "@kipivo/agent-runtime";
 import { publishBotDispatch, type BotServices } from "./bots";
 import { queueChannelReply } from "../channels/outbox";
 import { readCloudContext } from "./cloud-context";
@@ -22,7 +22,7 @@ import {
   releaseCloudTurn,
   staleCloudTurnMs,
 } from "./cloud-turn-claims";
-import { compileCloudTurnPrompt } from "./context-compiler";
+import { compileCloudTurnPrompt } from "@kipivo/agent-runtime/context-compiler";
 import type { NotifyApproval } from "../push";
 import {
   quietRoutineMarker,

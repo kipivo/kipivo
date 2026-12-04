@@ -1,4 +1,4 @@
-import { BotsEmpty } from "@kipivo/blocks";
+import { BotsEmpty } from "@kipivo/chat";
 import { createFileRoute } from "@tanstack/react-router";
 
 export const Route = createFileRoute("/(console)/console/workspaces/$workspaceId/bots/")({

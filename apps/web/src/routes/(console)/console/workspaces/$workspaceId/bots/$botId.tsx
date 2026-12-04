@@ -1,4 +1,4 @@
-import { BotConversationView } from "@kipivo/blocks";
+import { BotConversationView } from "@kipivo/chat";
 import { consoleParams } from "@kipivo/blocks/console-paths";
 import { createFileRoute, notFound, useLocation } from "@tanstack/react-router";
 

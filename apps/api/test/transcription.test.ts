@@ -1,7 +1,7 @@
 import { expect, test } from "bun:test";
 import { access } from "node:fs/promises";
 import { maxVoiceBytes, maxVoiceDurationMs } from "@kipivo/protocol";
-import { encodeVoiceWav, type AudioDecoder } from "../src/agent/voice-audio";
+import { encodeVoiceWav, type AudioDecoder } from "@kipivo/agent-runtime/voice-audio";
 import { harness, login } from "./harness";
 
 test("decoded audio is bounded at 120 seconds and re-encoded without source metadata", () => {

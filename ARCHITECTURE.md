@@ -8,11 +8,23 @@ Arrows indicate source dependency directions; sibling apps do not depend on one 
 
 ```mermaid
 flowchart TD
-  shells["apps/web · apps/desktop"] --> blocks["packages/blocks"]
-  blocks --> ui["packages/ui"]
-  blocks --> i18n["packages/i18n"]
-  blocks --> client["packages/client"]
-  blocks --> protocol["packages/protocol"]
+  shells["apps/web · apps/desktop"] --> chat["packages/chat"]
+  shells --> blocks["packages/blocks"]
+  chat --> blocks
+  chat --> diff["packages/diff"]
+  chat --> ui["packages/ui"]
+  chat --> i18n["packages/i18n"]
+  chat --> client["packages/client"]
+  chat --> protocol["packages/protocol"]
+  blocks --> diff
+  blocks --> ui
+  blocks --> i18n
+  blocks --> client
+  blocks --> protocol
+  diff --> ui
+  diff --> i18n
+  diff --> client
+  diff --> protocol
   docs["docs"]
   mobile["apps/mobile"] --> client
   mobile --> i18n
@@ -20,6 +32,8 @@ flowchart TD
   client --> protocol
   i18n --> protocol
   api["apps/api"] --> protocol
+  api --> agentRuntime["packages/agent-runtime"]
+  agentRuntime --> protocol
   api --> db["packages/db"]
   tools["Server scripts & tests"] --> db
   db --> protocol
@@ -36,7 +50,7 @@ flowchart TD
 - **Workspace as the authorization boundary.** The control plane validates reads, writes, file access, and realtime subscriptions by workspace membership and role. Memory supplies reference context, while tool execution and merges remain governed by workspace approval rules.
 - **Protocol-enforced state.** `protocol` defines TypeScript contracts and valid Run state transitions. The control plane handles concurrent transitions via `transitionRun()`, and all three clients share the same API contract.
 - **Local control over execution paths and checks.** Runners resolve and verify repository or directory paths solely from local bindings. Git projects read check config from `base_sha`; directory projects read `.kipivo.toml` from the bound directory before the executor starts. `run.start` from the control plane contains only protocol-declared fields.
-- **Layered shared packages.** Shared packages are managed in three layers: platform-agnostic, Web-only rendering, and server foundation. New shared packages require at least two real consumers or a clear dependency/bundle-isolation need.
+- **Layered shared packages.** Shared packages are managed in three layers: platform-agnostic, Web-only rendering, and server foundation. New shared packages require at least two real consumers or a clear dependency isolation need. Web and Desktop load `chat` from Bot and Activity routes and use `diff` through `chat` and `blocks` to isolate virtualized review, timeline, and Markdown rendering. The API uses `agent-runtime` to isolate the agent SDK, prompt compilation, and tool loops so their tests can run without control-plane services.
 
 ## Mobile Run review and internal previews
 

@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 import { eq } from "drizzle-orm";
-import type { BotRuntime, BotTurnInput } from "../src/agent";
+import type { BotRuntime, BotTurnInput } from "@kipivo/agent-runtime";
 import { memories, memorySuggestions, runReviewComments, runs } from "@kipivo/db/schema";
 import { draftMemorySuggestion, refineMemorySuggestions } from "../src/bots/memory-suggestions";
 import type { ReadOnlyAnalysis } from "../src/agent/read-only";

@@ -1,4 +1,4 @@
-import { Plugins } from "@kipivo/blocks";
+import { Plugins } from "@kipivo/blocks/plugins";
 import { createFileRoute } from "@tanstack/react-router";
 
 export const Route = createFileRoute("/(console)/console/workspaces/$workspaceId/plugins")({

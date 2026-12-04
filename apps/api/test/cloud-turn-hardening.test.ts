@@ -2,7 +2,7 @@ import { expect, test } from "bun:test";
 import type { Tx } from "@kipivo/db/factory";
 import { approvals, cloudTurns, messages, notifications, runs } from "@kipivo/db/schema";
 import { and, eq } from "drizzle-orm";
-import type { BotRuntime } from "../src/agent";
+import type { BotRuntime } from "@kipivo/agent-runtime";
 import { enqueueCloudTurn } from "../src/bots/cloud-turns";
 import { addBotMessage } from "../src/bots/messages";
 import { harness, scenario, waitFor } from "./harness";

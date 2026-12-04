@@ -11,7 +11,7 @@ import { integrationFetch, integrationUrl } from "../integrations/network";
 import { authenticateUser } from "../rpc";
 import type { accountSettings } from "../settings/account";
 import { withUpload } from "../storage/upload";
-import { ffmpegAudioDecoder, type AudioDecoder } from "./voice-audio";
+import { ffmpegAudioDecoder, type AudioDecoder } from "@kipivo/agent-runtime/voice-audio";
 
 export interface TranscriptionAdapter {
   transcribe(audio: Uint8Array<ArrayBuffer>, signal: AbortSignal): Promise<string>;

@@ -1,7 +1,8 @@
 import { expect, test } from "bun:test";
 import { eq } from "drizzle-orm";
-import type { BotRuntime } from "../src/agent";
-import { spendingMeter, toolLoopGuard } from "../src/agent/limits";
+import type { BotRuntime } from "@kipivo/agent-runtime";
+import { toolLoopGuard } from "@kipivo/agent-runtime/metering";
+import { spendingMeter } from "../src/agent/limits";
 import { providerCredentials, usageLedger, workspaces } from "@kipivo/db/schema";
 import { harness, login, waitFor } from "./harness";
 

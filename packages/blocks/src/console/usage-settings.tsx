@@ -9,7 +9,7 @@ import {
   type UsageDimension,
   type UsagePeriod,
 } from "@kipivo/protocol";
-import { saveDownloadedFile } from "../attachments";
+import { saveDownloadedFile } from "@kipivo/diff/attachments";
 import { useConsole } from "./context";
 
 const periodLabels = {

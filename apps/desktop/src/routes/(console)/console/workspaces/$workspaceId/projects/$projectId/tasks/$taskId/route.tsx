@@ -1,4 +1,5 @@
-import { consoleParams, ConsoleNotFound } from "@kipivo/blocks";
+import { consoleParams } from "@kipivo/blocks/console-paths";
+import { ConsoleNotFound } from "@kipivo/blocks";
 import { createFileRoute, Outlet, notFound } from "@tanstack/react-router";
 
 export const Route = createFileRoute(

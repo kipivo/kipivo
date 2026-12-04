@@ -3,7 +3,7 @@ import { ORPCError } from "@orpc/server";
 import { and, asc, desc, eq, inArray, isNull, exists, or } from "drizzle-orm";
 import { requireWorkspaceAccess, workspaceIdsWithAccess } from "../access";
 import { ownedBot, type BotServices } from "./bots";
-import { selectPromptKnowledge } from "./context-compiler";
+import { selectPromptKnowledge } from "@kipivo/agent-runtime/context-compiler";
 import type { Db, Tx } from "@kipivo/db/factory";
 import { bots, memories, messages, skills, skillWorkspaces, workspaces } from "@kipivo/db/schema";
 

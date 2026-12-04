@@ -7,7 +7,7 @@ import {
   usageLedger,
 } from "@kipivo/db/schema";
 import { and, eq } from "drizzle-orm";
-import { providerRuntime } from "../src/agent/pi-runtime";
+import { providerRuntime } from "../src/agent";
 import { availableCredits, grantCredits } from "../src/billing/credits";
 import { configureEntitlements } from "../src/billing/entitlements";
 import { harness, login, waitFor } from "./harness";

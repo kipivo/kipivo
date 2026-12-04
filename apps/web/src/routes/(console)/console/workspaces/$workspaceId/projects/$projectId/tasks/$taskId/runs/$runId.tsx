@@ -1,4 +1,4 @@
-import { Task } from "@kipivo/blocks";
+import { Task } from "@kipivo/blocks/tasks";
 import { consoleParams } from "@kipivo/blocks/console-paths";
 import { ConsoleNotFound } from "@kipivo/blocks";
 import { createFileRoute, notFound } from "@tanstack/react-router";

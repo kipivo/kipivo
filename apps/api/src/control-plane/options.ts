@@ -3,7 +3,7 @@ import type { OpsOptions } from "../ops/routes";
 import type { BillingOptions } from "../billing/stripe";
 import type { RateLimits } from "./rate-limit";
 import type { VoiceOptions } from "../agent/transcription";
-import type { BotRuntime } from "../agent";
+import type { BotRuntime } from "@kipivo/agent-runtime";
 import type { AuthOptions } from "../auth/auth";
 import type { TelegramOptions } from "../channels/telegram";
 import type { ChannelAdapters } from "../channels/adapter";

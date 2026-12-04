@@ -6,7 +6,7 @@ import { AlertDialog, Badge, Button, Checkbox, Input, Select, Textarea } from "@
 import { ArrowUpRight01Icon, Clock01Icon, Delete02Icon, Icon } from "@kipivo/ui/icons";
 import { useId, useLayoutEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { consolePaths } from "../console-paths";
-import { useAction } from "../shared";
+import { useAction } from "@kipivo/diff/shared";
 import { useConsole } from "./context";
 import type { RoutineDraft } from "./routine-welcome";
 

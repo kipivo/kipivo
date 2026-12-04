@@ -4,7 +4,7 @@ import { RunnerLabelsInput, parseLabelInput } from "./runner-labels";
 import { useHost } from "./host";
 import { SnippetChoices } from "./console/snippets";
 import type { KipivoClient } from "@kipivo/client/react";
-import { FilePicker, useFileSelection } from "./attachments";
+import { FilePicker, useFileSelection } from "@kipivo/diff/attachments";
 import { actionErrorMessage } from "@kipivo/i18n/errors";
 import {
   executorName,
@@ -19,7 +19,7 @@ import { useId, useState, type FormEvent } from "react";
 import { AccountProfileSelect } from "./account-profile";
 import { RunFlowSelect, useRunFlowPreference } from "./run-flow";
 import { directPromptLink, shortPromptLink } from "./prompt-link-url";
-import { useAction } from "./shared";
+import { useAction } from "@kipivo/diff/shared";
 
 export interface DispatchProject {
   id: string;

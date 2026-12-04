@@ -1,0 +1,41 @@
+{
+  "name": "@kipivo/diff",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts",
+    "./attachments": "./src/attachments.tsx",
+    "./copy-text-button": "./src/copy-text-button.tsx",
+    "./markdown": "./src/markdown.tsx",
+    "./render-host": "./src/render-host.tsx",
+    "./shared": "./src/shared.tsx",
+    "./timeline": "./src/timeline/index.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit && tsc -p tsconfig.test.json --noEmit",
+    "test": "bun test"
+  },
+  "dependencies": {
+    "@kipivo/client": "workspace:*",
+    "@kipivo/i18n": "workspace:*",
+    "@kipivo/protocol": "workspace:*",
+    "@kipivo/ui": "workspace:*",
+    "@tanstack/react-query": "catalog:",
+    "@tanstack/react-virtual": "catalog:",
+    "react-markdown": "catalog:",
+    "remark-gfm": "catalog:"
+  },
+  "devDependencies": {
+    "@types/bun": "catalog:dev",
+    "@types/react": "catalog:dev",
+    "@types/react-dom": "catalog:dev",
+    "happy-dom": "catalog:dev",
+    "react": "catalog:",
+    "react-dom": "catalog:",
+    "typescript": "catalog:dev"
+  },
+  "peerDependencies": {
+    "react": "^19.0.0",
+    "react-dom": "^19.0.0"
+  }
+}

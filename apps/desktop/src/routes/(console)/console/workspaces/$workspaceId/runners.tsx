@@ -1,4 +1,4 @@
-import { Runners } from "@kipivo/blocks";
+import { Runners } from "@kipivo/blocks/runners";
 import { createFileRoute } from "@tanstack/react-router";
 
 export const Route = createFileRoute("/(console)/console/workspaces/$workspaceId/runners")({

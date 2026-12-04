@@ -1,4 +1,4 @@
-import { PromptDispatch } from "@kipivo/blocks";
+import { PromptDispatch } from "@kipivo/blocks/dispatch";
 import { promptLinkTarget, type PromptLinkTarget } from "@kipivo/protocol";
 import { createFileRoute } from "@tanstack/react-router";
 

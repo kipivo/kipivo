@@ -1,4 +1,4 @@
-import { Task } from "@kipivo/blocks";
+import { Task } from "@kipivo/blocks/tasks";
 import { createFileRoute } from "@tanstack/react-router";
 
 export const Route = createFileRoute(

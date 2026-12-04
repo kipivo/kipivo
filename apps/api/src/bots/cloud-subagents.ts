@@ -1,4 +1,4 @@
-import { type BotSubagentResult, subagentInput } from "../agent/runtime";
+import { type BotSubagentResult, subagentInput } from "@kipivo/agent-runtime";
 import { permitsBackgroundRun } from "../agent/limits";
 import { and, eq, gt, inArray, isNull, sql } from "drizzle-orm";
 import type { Tx } from "@kipivo/db/factory";

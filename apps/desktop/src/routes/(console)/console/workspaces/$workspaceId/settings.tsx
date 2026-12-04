@@ -1,4 +1,4 @@
-import { AccountSettings } from "@kipivo/blocks";
+import { AccountSettings } from "@kipivo/blocks/settings";
 import { z } from "zod";
 import { createFileRoute, useLocation } from "@tanstack/react-router";
 

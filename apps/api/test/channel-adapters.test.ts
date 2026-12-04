@@ -8,7 +8,7 @@ import {
   sign,
 } from "node:crypto";
 import { and, eq } from "drizzle-orm";
-import type { BotRuntime, BotTurnHooks, BotTurnInput } from "../src/agent";
+import type { BotRuntime, BotTurnHooks, BotTurnInput } from "@kipivo/agent-runtime";
 import { openMergeApproval } from "../src/bots/bot-approvals";
 import type { ChannelFetch } from "../src/channels/adapter";
 import { createDiscordAdapter } from "../src/channels/discord";

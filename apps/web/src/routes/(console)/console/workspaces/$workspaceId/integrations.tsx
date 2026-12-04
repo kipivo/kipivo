@@ -1,4 +1,4 @@
-import { Integrations } from "@kipivo/blocks";
+import { Integrations } from "@kipivo/blocks/integrations";
 import { createFileRoute } from "@tanstack/react-router";
 
 export const Route = createFileRoute("/(console)/console/workspaces/$workspaceId/integrations")({

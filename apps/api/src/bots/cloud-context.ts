@@ -2,7 +2,7 @@ import { and, asc, eq, sql } from "drizzle-orm";
 import type { Db } from "@kipivo/db/factory";
 import { artifacts, projects, runs, tasks } from "@kipivo/db/schema";
 import { listRecentBotRuns } from "../coordination/run-context";
-import { escapeSystemReminderTags } from "./context-compiler";
+import { escapeSystemReminderTags } from "@kipivo/agent-runtime/context-compiler";
 
 const referencePattern = /^run:([0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}):(diff|checks)$/i;
 const excerptLimit = 3_600;

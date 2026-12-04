@@ -13,7 +13,7 @@ import { approvalMode, thinkingLevel, type RpcOutput } from "@kipivo/protocol";
 import { Button, Card, Input, Notice, Select, Tabs } from "@kipivo/ui";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState, useSyncExternalStore } from "react";
-import { saveDownloadedFile } from "../attachments";
+import { saveDownloadedFile } from "@kipivo/diff/attachments";
 import { consolePaths } from "../console-paths";
 import { AccountSecurity } from "./account-security";
 import { AppearanceSelect } from "./appearance";

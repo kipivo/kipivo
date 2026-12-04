@@ -2,7 +2,7 @@ import { expect, test } from "bun:test";
 import type { RpcInput } from "@kipivo/protocol";
 import { eq } from "drizzle-orm";
 import { mcpServers } from "@kipivo/db/schema";
-import type { BotRuntime } from "../src/agent";
+import type { BotRuntime } from "@kipivo/agent-runtime";
 import { harness, login, waitFor } from "./harness";
 
 test("RPC scopes MCP registration to its owner and selected workspaces, and never returns headers", async () => {

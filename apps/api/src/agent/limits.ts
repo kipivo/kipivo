@@ -5,45 +5,23 @@ import {
   reserveCredits,
 } from "../billing/credits";
 import { billingEnabled } from "../billing/entitlements";
-import {
-  currentModelPrice,
-  maxTokenCharge,
-  tokenCharge,
-  type TokenUsage,
-} from "../billing/pricing";
-import type { BotLimitCode } from "@kipivo/protocol";
+import { currentModelPrice, maxTokenCharge, tokenCharge } from "../billing/pricing";
 import { and, asc, eq, gte, isNull, lt, sql } from "drizzle-orm";
 import type { Db, Tx } from "@kipivo/db/factory";
 import { modelOperations, usageLedger, user, workspaces } from "@kipivo/db/schema";
 import { spendingSettings } from "../settings/account";
-import { BotRuntimeError } from "./runtime";
+import { BotRuntimeError } from "@kipivo/agent-runtime";
+import {
+  hasReportedUsage,
+  type MeteredModel,
+  type ModelRates,
+  type TokenUsage,
+  type UsageReservation,
+} from "@kipivo/agent-runtime/metering";
 
-export type ModelRates = { inputCentsPerMillion: number; outputCentsPerMillion: number };
-export type MeteredModel = {
-  provider: string;
-  model: string;
-  maxInput: number;
-  maxOutput: number;
-  rates?: ModelRates;
-};
-type ModelUsage = TokenUsage;
-export type UsageReservation = {
-  settle(usage: ModelUsage): Promise<void>;
-  release(): Promise<void>;
-};
-
-export function hasReportedUsage({ input, output }: ModelUsage) {
-  return (
-    Number.isInteger(input) &&
-    Number.isInteger(output) &&
-    input >= 0 &&
-    output >= 0 &&
-    input + output > 0
-  );
-}
 type Actor = { userId: string; workspaceId: string; botId?: string };
 const microsPerCent = 1_000_000;
-const estimate = (usage: ModelUsage, rates: ModelRates) =>
+const estimate = (usage: TokenUsage, rates: ModelRates) =>
   usage.input * rates.inputCentsPerMillion + usage.output * rates.outputCentsPerMillion;
 
 function periods(now = new Date()) {
@@ -267,29 +245,5 @@ export async function summarizeUsage(db: Db, userId: string, workspaceId: string
     monthCents: sum.month / microsPerCent,
     workspaceTodayCents: sum.workspaceToday / microsPerCent,
     models,
-  };
-}
-
-export function toolLoopGuard(maxSteps = 12, maxRepeats = 2) {
-  let steps = 0;
-  const repeats = new Map<string, number>();
-  function canonical(value: unknown, depth = 0): string {
-    if (depth >= 16) return "[nested]";
-    if (Array.isArray(value))
-      return `[${value.map((item) => canonical(item, depth + 1)).join(",")}]`;
-    if (value && typeof value === "object")
-      return `{${Object.entries(value)
-        .sort(([a], [b]) => a.localeCompare(b))
-        .map(([key, item]) => `${JSON.stringify(key)}:${canonical(item, depth + 1)}`)
-        .join(",")}}`;
-    return JSON.stringify(value) ?? "null";
-  }
-  return (name: string, args: unknown): BotLimitCode | undefined => {
-    if (++steps > maxSteps) return "loop_limit_reached";
-    const normalized = canonical(args).slice(0, 16_384);
-    const key = `${name}:${normalized}`;
-    const occurrences = (repeats.get(key) ?? 0) + 1;
-    repeats.set(key, occurrences);
-    if (occurrences > maxRepeats) return "loop_limit_reached";
   };
 }

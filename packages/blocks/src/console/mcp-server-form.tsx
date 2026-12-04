@@ -3,8 +3,8 @@ import * as m from "@kipivo/i18n/messages";
 import type { RpcOutput } from "@kipivo/protocol";
 import { Button, Checkbox, Disclosure, Select } from "@kipivo/ui";
 import { useId, useState, type FormEvent } from "react";
-import { selectClass, SettingsError, SettingsField } from "../bots/bot-settings/shared";
-import { useAction } from "../shared";
+import { selectClass, SettingsError, SettingsField } from "../settings-primitives";
+import { useAction } from "@kipivo/diff/shared";
 import { useConsole } from "./context";
 
 export type Connector = "sentry" | "linear" | "notion" | "github" | "postgres";

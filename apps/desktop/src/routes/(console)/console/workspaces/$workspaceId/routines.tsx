@@ -1,4 +1,4 @@
-import { WorkspaceRoutines } from "@kipivo/blocks";
+import { WorkspaceRoutines } from "@kipivo/blocks/routines";
 import { createFileRoute } from "@tanstack/react-router";
 
 export const Route = createFileRoute("/(console)/console/workspaces/$workspaceId/routines")({

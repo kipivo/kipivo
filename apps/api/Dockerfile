@@ -13,7 +13,7 @@ COPY apps/desktop/package.json apps/desktop/package.json
 COPY apps/mobile/package.json apps/mobile/package.json
 COPY apps/mobile/bun-patches/ apps/mobile/bun-patches/
 COPY packages/ ./packages/
-RUN bun install --production --frozen-lockfile --ignore-scripts --filter @kipivo/api --filter @kipivo/db --filter @kipivo/env --filter @kipivo/i18n --filter @kipivo/protocol
+RUN bun install --production --frozen-lockfile --ignore-scripts --filter @kipivo/api --filter @kipivo/agent-runtime --filter @kipivo/db --filter @kipivo/env --filter @kipivo/i18n --filter @kipivo/protocol
 
 FROM oven/bun:1.4.4-alpine AS runtime
 WORKDIR /app

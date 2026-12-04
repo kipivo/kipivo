@@ -29,9 +29,9 @@ import {
 } from "@kipivo/ui/icons";
 import { useInfiniteQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
-import { saveDownloadedFile } from "../attachments";
+import { saveDownloadedFile } from "@kipivo/diff/attachments";
 import { useHost } from "../host";
-import { useAction } from "../shared";
+import { useAction } from "@kipivo/diff/shared";
 import { useConsole } from "./context";
 import { Title } from "./presentation";
 

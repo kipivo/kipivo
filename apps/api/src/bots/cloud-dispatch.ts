@@ -1,7 +1,7 @@
 import { prompt } from "@kipivo/protocol";
 import { ORPCError } from "@orpc/server";
 import { and, eq, isNull, sql } from "drizzle-orm";
-import type { BotDispatchResult } from "../agent";
+import type { BotDispatchResult } from "@kipivo/agent-runtime";
 import { lockApprovalPolicy, matchApprovalRule } from "./approval-rules";
 import { addBotMessage } from "./bots";
 import { queueChannelApproval } from "../channels/outbox";

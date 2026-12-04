@@ -3,8 +3,8 @@ import type { Db } from "@kipivo/db/factory";
 import { workspaces } from "@kipivo/db/schema";
 import type { accountSettings } from "../settings/account";
 import { permitsBackgroundRun, spendingMeter } from "./limits";
-import { providerRuntime } from "./pi-runtime";
-import type { BotRuntime } from "./runtime";
+import { providerRuntime } from "./index";
+import type { BotRuntime } from "@kipivo/agent-runtime";
 
 export type ReadOnlyAnalysis = (input: {
   workspaceId: string;

@@ -5,7 +5,17 @@
   "exports": {
     ".": "./src/index.ts",
     "./console-paths": "./src/console-paths.ts",
-    "./console.css": "./src/console.css"
+    "./console.css": "./src/console.css",
+    "./projects": "./src/console/projects.tsx",
+    "./tasks": "./src/tasks.ts",
+    "./runners": "./src/console/runners.tsx",
+    "./routines": "./src/console/routines.tsx",
+    "./files": "./src/console/files.tsx",
+    "./integrations": "./src/console/integrations.tsx",
+    "./plugins": "./src/console/plugins.tsx",
+    "./settings": "./src/console/settings.tsx",
+    "./dispatch": "./src/dispatch.ts",
+    "./chat-support": "./src/chat-support.ts"
   },
   "scripts": {
     "typecheck": "tsc --noEmit && tsc -p tsconfig.test.json --noEmit",
@@ -13,15 +23,13 @@
   },
   "dependencies": {
     "@kipivo/client": "workspace:*",
+    "@kipivo/diff": "workspace:*",
     "@kipivo/i18n": "workspace:*",
     "@kipivo/protocol": "workspace:*",
     "@kipivo/ui": "workspace:*",
     "@simplewebauthn/browser": "catalog:",
     "@tanstack/react-query": "catalog:",
-    "@tanstack/react-virtual": "catalog:",
     "qrcode": "catalog:",
-    "react-markdown": "catalog:",
-    "remark-gfm": "catalog:",
     "zod": "catalog:",
     "zustand": "catalog:"
   },

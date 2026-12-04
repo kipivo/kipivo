@@ -1,15 +1,7 @@
+import type { TokenUsage } from "@kipivo/agent-runtime/metering";
 import { and, desc, eq, lte } from "drizzle-orm";
 import type { Db, Tx } from "@kipivo/db/factory";
 import { modelPricing } from "@kipivo/db/schema";
-
-export type TokenUsage = {
-  failed?: boolean;
-  input: number;
-  output: number;
-  cacheRead?: number;
-  cacheWrite?: number;
-  reasoning?: number;
-};
 
 type TokenRates = Pick<
   typeof modelPricing.$inferSelect,

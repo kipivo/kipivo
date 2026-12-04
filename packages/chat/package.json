@@ -1,0 +1,35 @@
+{
+  "name": "@kipivo/chat",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts",
+    "./activity": "./src/bot-activity.tsx"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit && tsc -p tsconfig.test.json --noEmit",
+    "test": "bun test"
+  },
+  "dependencies": {
+    "@kipivo/blocks": "workspace:*",
+    "@kipivo/client": "workspace:*",
+    "@kipivo/diff": "workspace:*",
+    "@kipivo/i18n": "workspace:*",
+    "@kipivo/protocol": "workspace:*",
+    "@kipivo/ui": "workspace:*",
+    "@tanstack/react-query": "catalog:"
+  },
+  "devDependencies": {
+    "@types/bun": "catalog:dev",
+    "@types/react": "catalog:dev",
+    "@types/react-dom": "catalog:dev",
+    "happy-dom": "catalog:dev",
+    "react": "catalog:",
+    "react-dom": "catalog:",
+    "typescript": "catalog:dev"
+  },
+  "peerDependencies": {
+    "react": "^19.0.0",
+    "react-dom": "^19.0.0"
+  }
+}

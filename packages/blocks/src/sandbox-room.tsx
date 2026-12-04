@@ -10,9 +10,9 @@ import {
 import { Button, Input } from "@kipivo/ui";
 import { useQueryClient } from "@tanstack/react-query";
 import { useEffect, useId, useRef, useState, type RefObject } from "react";
-import { SettingsTime } from "./bots/bot-settings/shared";
+import { SettingsTime } from "./settings-primitives";
 import { useConsole } from "./console";
-import type { Approval } from "./bots/bot-approval-card";
+import type { Approval } from "./approvals/bot-approval-card";
 
 const wheelStep = 480;
 const scrolls = [

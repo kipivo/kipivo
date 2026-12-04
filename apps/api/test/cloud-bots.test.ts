@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 import { eq } from "drizzle-orm";
-import type { BotRuntime, BotTurnInput } from "../src/agent";
+import type { BotRuntime, BotTurnInput } from "@kipivo/agent-runtime";
 import { readCloudContext } from "../src/bots/cloud-context";
 import { artifacts, cloudTurns, runs, tasks } from "@kipivo/db/schema";
 import { FixtureRunner, harness, login, rpc, scenario, waitFor } from "./harness";
