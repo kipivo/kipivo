@@ -42,6 +42,7 @@ export function BotConversationHeader({
   titleId,
   settingsId,
   settingsOpen,
+  settingsTrigger,
   onSettings,
   contextId,
   contextOpen,
@@ -55,6 +56,7 @@ export function BotConversationHeader({
   titleId: string;
   settingsId: string;
   settingsOpen: boolean;
+  settingsTrigger: RefObject<HTMLButtonElement | null>;
   onSettings: () => void;
   contextId: string;
   contextOpen: boolean;
@@ -113,6 +115,7 @@ export function BotConversationHeader({
         <Icon icon={SidebarRight01Icon} size={18} aria-hidden />
       </Button>
       <Button
+        ref={settingsTrigger}
         size="sm"
         variant="ghost"
         className={headerIconButton}

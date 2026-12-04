@@ -2,7 +2,8 @@ import * as m from "@kipivo/i18n/messages";
 import { useLocale, describeCheckpointRestore } from "@kipivo/i18n";
 import { botLimitMessage } from "@kipivo/i18n/errors";
 import type { RpcOutput } from "@kipivo/protocol";
-import { Disclosure } from "@kipivo/ui";
+import { Badge } from "@kipivo/ui";
+import { ThinkingState } from "@kipivo/ui/components/thinking-state";
 import { useState, type ReactNode } from "react";
 import { AttachmentList } from "@kipivo/diff/attachments";
 import { useConsole } from "@kipivo/blocks";
@@ -63,12 +64,11 @@ export function BotMessageList({
             <li key={first.id} className="min-w-0">
               <ExecutionGroupDisclosure
                 autoOpen={group.focused || active > 0}
+                instant={group.focused}
                 count={group.messages.length}
                 active={active}
               >
-                <ol className="ms-2 grid gap-2 border-s border-border ps-2 pt-1">
-                  {group.messages.map(messageRow)}
-                </ol>
+                <ol className="grid gap-2">{group.messages.map(messageRow)}</ol>
               </ExecutionGroupDisclosure>
             </li>
           );
@@ -80,11 +80,13 @@ export function BotMessageList({
 
 function ExecutionGroupDisclosure({
   autoOpen,
+  instant,
   count,
   active,
   children,
 }: {
   autoOpen: boolean;
+  instant: boolean;
   count: number;
   active: number;
   children: ReactNode;
@@ -97,24 +99,22 @@ function ExecutionGroupDisclosure({
     if (autoOpen && !open) setOpen(true);
   }
   return (
-    <Disclosure
+    <ThinkingState
       open={open}
-      onToggle={(event) => setOpen(event.currentTarget.open)}
-      summaryClassName="px-2 py-2 text-xs font-medium text-muted-foreground hover:bg-muted"
-      summary={
-        <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
-          {t(m.botExecutionSummary, { count })}
-          {active > 0 && (
-            <span className="inline-flex items-center gap-1.5 text-info">
-              <span aria-hidden className="size-1.5 rounded-full bg-current" />
-              {t(m.botExecutionActive, { count: active })}
-            </span>
-          )}
-        </span>
+      instant={instant}
+      onOpenChange={setOpen}
+      active={active > 0}
+      title={t(m.botExecutionSummary, { count })}
+      badge={
+        active > 0 ? (
+          <Badge tone="info" pulse>
+            {t(m.botExecutionActive, { count: active })}
+          </Badge>
+        ) : undefined
       }
     >
       {children}
-    </Disclosure>
+    </ThinkingState>
   );
 }
 

@@ -3,15 +3,16 @@ import type { ComponentProps } from "react";
 import { cn } from "../lib/utils";
 
 const badgeVariants = cva(
-  "inline-flex max-w-full items-center gap-1.5 rounded-full px-2 py-1 text-xs leading-none font-semibold",
+  "inline-flex max-w-full items-center gap-1.5 rounded-full px-2 py-1 text-xs leading-none font-semibold tabular-nums ring-1 ring-inset",
   {
     variants: {
       tone: {
-        neutral: "bg-muted text-muted-foreground",
-        info: "bg-info-soft text-info",
-        positive: "bg-success-soft text-success",
-        warning: "bg-warning-soft text-warning",
-        danger: "bg-destructive/10 text-destructive",
+        neutral: "bg-muted text-muted-foreground ring-border/70",
+        accent: "bg-accent text-accent-foreground ring-accent-foreground/15",
+        info: "bg-info-soft text-info ring-info/15",
+        positive: "bg-success-soft text-success ring-success/15",
+        warning: "bg-warning-soft text-warning ring-warning/15",
+        danger: "bg-destructive/10 text-destructive ring-destructive/15",
       },
     },
     defaultVariants: { tone: "neutral" },

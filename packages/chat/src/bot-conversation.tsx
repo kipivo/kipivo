@@ -4,7 +4,8 @@ import { keys } from "@kipivo/client/react";
 import { actionErrorMessage } from "@kipivo/i18n/errors";
 import type { RpcOutput } from "@kipivo/protocol";
 import { Button, Notice, Sheet, useToast } from "@kipivo/ui";
-import { Icon, Pulse01Icon, StopIcon } from "@kipivo/ui/icons";
+import { ThinkingLoader } from "@kipivo/ui/components/thinking-loader";
+import { Icon, StopIcon } from "@kipivo/ui/icons";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useConsole, useConsolePrefs, useConsoleUi } from "@kipivo/blocks";
@@ -61,6 +62,7 @@ export function BotConversation({ bot, focus }: { bot: Bot; focus?: string }) {
   const setWideContextOpen = useConsolePrefs((state) => state.setContextInspectorOpen);
   const [narrowContextOpen, setNarrowContextOpen] = useState(false);
   const contextTrigger = useRef<HTMLButtonElement>(null);
+  const settingsTrigger = useRef<HTMLButtonElement>(null);
   const contextId = useId();
   const [noEarlier, setNoEarlier] = useState(false);
   const [run, setRun] = useState<RunSelection>();
@@ -197,6 +199,7 @@ export function BotConversation({ bot, focus }: { bot: Bot; focus?: string }) {
         titleId={titleId}
         settingsId={settingsId}
         settingsOpen={settingsOpen}
+        settingsTrigger={settingsTrigger}
         onSettings={() => setSettingsOpen((open) => !open)}
         contextId={contextId}
         contextOpen={contextOpen}
@@ -265,9 +268,9 @@ export function BotConversation({ bot, focus }: { bot: Bot; focus?: string }) {
                 </Notice>
               )}
               {latest.isPending && (
-                <p role="status" className="text-sm text-muted-foreground">
-                  {t(m.botLoadingConversation)}
-                </p>
+                <div className="py-2">
+                  <ThinkingLoader variant="pill" size="sm" label={t(m.botLoadingConversation)} />
+                </div>
               )}
               {latest.isSuccess && !messages.length && (
                 <BotWelcome
@@ -315,11 +318,12 @@ export function BotConversation({ bot, focus }: { bot: Bot; focus?: string }) {
           </div>
           {!settingsOpen && live.count > 0 && (
             <div className="shrink-0 px-4 sm:px-6">
-              <div className="mx-auto flex min-h-9 max-w-2xl items-center justify-between gap-2 border-t border-border text-xs text-muted-foreground">
-                <span role="status" className="flex min-w-0 items-center gap-2">
-                  <Icon icon={Pulse01Icon} size={15} aria-hidden className="shrink-0 text-info" />
-                  {t(m.botLiveWork, { count: live.count })}
-                </span>
+              <div className="mx-auto flex min-h-9 max-w-2xl items-center justify-between gap-2 border-t border-border/80 py-1 text-xs">
+                <ThinkingLoader
+                  variant="plain"
+                  size="sm"
+                  label={t(m.botLiveWork, { count: live.count })}
+                />
                 {live.stop && (
                   <Button
                     size="sm"
@@ -339,10 +343,21 @@ export function BotConversation({ bot, focus }: { bot: Bot; focus?: string }) {
           )}
           <BotComposer
             bot={bot}
+            project={project}
             hidden={settingsOpen}
             atEnd={atEnd}
             inputRef={composerInput}
-            onOpenSettings={() => setSettingsOpen(true)}
+            onOpenSettings={() => {
+              setSettingsOpen(true);
+              requestAnimationFrame(() => {
+                const firstControl = document
+                  .getElementById(settingsId)
+                  ?.querySelector<HTMLElement>(
+                    'button:not([disabled]), input:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])',
+                  );
+                (firstControl ?? settingsTrigger.current)?.focus();
+              });
+            }}
             onJumpToLatest={() => {
               pinned.current = true;
               setAtEnd(true);
