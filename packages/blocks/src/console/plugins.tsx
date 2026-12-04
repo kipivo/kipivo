@@ -6,134 +6,20 @@ import {
   Add01Icon,
   ArrowUpRight01Icon,
   Cancel01Icon,
-  ClipboardIcon,
-  Database01Icon,
-  File01Icon,
-  GitPullRequestIcon,
-  Globe02Icon,
   Icon,
-  PaintBoardIcon,
   Plug01Icon,
-  Pulse01Icon,
   PuzzleIcon,
   Search01Icon,
-  SentIcon,
-  Shield01Icon,
-  TaskDone01Icon,
   Wrench01Icon,
 } from "@kipivo/ui/icons";
 import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import { consolePaths } from "../console-paths";
 import { useConsole } from "./context";
+import { categories, pluginCatalog } from "./plugins-catalog";
 
-type CategoryId = "featured" | "engineering" | "productivity";
+type CategoryId = (typeof categories)[number]["id"];
 type SectionTab = "plugins" | "skills";
-
-const categories = [
-  { id: "featured", label: m.pluginsCategoryFeatured },
-  { id: "engineering", label: m.pluginsCategoryEngineering },
-  { id: "productivity", label: m.pluginsCategoryProductivity },
-] as const;
-
-const pluginCatalog = [
-  {
-    id: "github",
-    name: "GitHub",
-    category: "featured",
-    icon: GitPullRequestIcon,
-    tone: "bg-foreground/8 text-foreground",
-    description: m.pluginDescGithub,
-  },
-  {
-    id: "slack",
-    name: "Slack",
-    category: "featured",
-    icon: SentIcon,
-    tone: "bg-info/12 text-info",
-    description: m.pluginDescSlack,
-  },
-  {
-    id: "figma",
-    name: "Figma",
-    category: "featured",
-    icon: PaintBoardIcon,
-    tone: "bg-destructive/10 text-destructive",
-    description: m.pluginDescFigma,
-  },
-  {
-    id: "linear",
-    name: "Linear",
-    category: "featured",
-    icon: TaskDone01Icon,
-    tone: "bg-accent text-accent-foreground",
-    description: m.pluginDescLinear,
-  },
-  {
-    id: "sentry",
-    name: "Sentry",
-    category: "engineering",
-    icon: Shield01Icon,
-    tone: "bg-destructive/10 text-destructive",
-    description: m.pluginDescSentry,
-  },
-  {
-    id: "postgres",
-    name: "PostgreSQL",
-    category: "engineering",
-    icon: Database01Icon,
-    tone: "bg-info/12 text-info",
-    description: m.pluginDescPostgres,
-  },
-  {
-    id: "cloudflare",
-    name: "Cloudflare",
-    category: "engineering",
-    icon: Globe02Icon,
-    tone: "bg-warning/15 text-warning",
-    description: m.pluginDescCloudflare,
-  },
-  {
-    id: "datadog",
-    name: "Datadog",
-    category: "engineering",
-    icon: Pulse01Icon,
-    tone: "bg-accent text-accent-foreground",
-    description: m.pluginDescDatadog,
-  },
-  {
-    id: "notion",
-    name: "Notion",
-    category: "productivity",
-    icon: File01Icon,
-    tone: "bg-foreground/8 text-foreground",
-    description: m.pluginDescNotion,
-  },
-  {
-    id: "feishu",
-    name: "Feishu / Lark",
-    category: "productivity",
-    icon: SentIcon,
-    tone: "bg-success/12 text-success",
-    description: m.pluginDescFeishu,
-  },
-  {
-    id: "google-drive",
-    name: "Google Drive",
-    category: "productivity",
-    icon: ClipboardIcon,
-    tone: "bg-warning/15 text-warning",
-    description: m.pluginDescGoogleDrive,
-  },
-  {
-    id: "jira",
-    name: "Jira",
-    category: "productivity",
-    icon: TaskDone01Icon,
-    tone: "bg-info/12 text-info",
-    description: m.pluginDescJira,
-  },
-] as const;
 
 export function Plugins({ workspaceId }: { workspaceId: string }) {
   const {
