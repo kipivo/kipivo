@@ -8,23 +8,22 @@ import { useQuery } from "@tanstack/react-query";
 import { useMemo, useRef, useState } from "react";
 import { StyleSheet, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
-import { AttachmentList } from "./attachments";
-import { BotApprovalCard } from "./bots/approval-card";
-import { defaultRunTab } from "./bots/messages";
-import { useCachedEvidence, useConnectionAvailable } from "./offline-store";
+import { AttachmentList } from "../../attachments";
+import { BotApprovalCard } from "../../bots/approval-card";
+import { defaultRunTab } from "../../bots/messages";
+import { useCachedEvidence, useConnectionAvailable } from "../../offline-store";
 import {
   NativeCommentEditor,
   NativeCommentList,
   type CommentDraft,
   type CommentSelection,
-} from "./review-comments";
-import { TrackRun } from "./run-activity/activity";
-import { RunDetailEvidence } from "./run-detail-evidence";
-import { RunInput } from "./run-input";
-import { BotRunReview, RunReview, ResolveConflict } from "./run-review";
-import { RunStatus } from "./run-status";
-import { useSession } from "./session";
-import { useTheme } from "./theme";
+} from "../../review-comments";
+import { TrackRun } from "../../run-activity/activity";
+import { RunInput } from "../../run-input";
+import { BotRunReview, RunReview, ResolveConflict } from "../../run-review";
+import { RunStatus } from "../../run-status";
+import { useSession } from "../../session";
+import { useTheme } from "../../theme";
 import {
   Badge,
   Body,
@@ -35,7 +34,8 @@ import {
   Row,
   Screen,
   SegmentedControl,
-} from "./ui";
+} from "../../ui";
+import { RunDetailEvidence } from "./run-detail-evidence";
 
 export function RunDetails({
   runId,

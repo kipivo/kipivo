@@ -1,6 +1,6 @@
 import { id } from "@kipivo/protocol";
 import { useLocalSearchParams } from "expo-router";
-import { RunDetails } from "../../run-detail";
+import { RunDetails } from "../../features/runs/run-detail";
 import { LoadError, Screen } from "../../ui";
 
 export default function Run() {

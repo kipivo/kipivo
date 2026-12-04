@@ -3,13 +3,13 @@ import { useLocale } from "@kipivo/i18n";
 import * as m from "@kipivo/i18n/messages";
 import { parseChecks, type RpcOutput, type UnifiedDiffFile } from "@kipivo/protocol";
 import type { ReactNode } from "react";
-import { AnswerMarkdown } from "./answer-markdown";
-import { AttachmentList } from "./attachments";
-import { CopyTextAction } from "./copy-text-action";
-import { Diff } from "./diff";
-import { RunDelivery } from "./run-delivery";
-import { NativeAiReview, NativeVisualPreview } from "./run-evidence";
-import { Badge, Body, LoadError, Pending, Row, Section } from "./ui";
+import { AnswerMarkdown } from "../../answer-markdown";
+import { AttachmentList } from "../../attachments";
+import { CopyTextAction } from "../../copy-text-action";
+import { Diff } from "../../diff";
+import { RunDelivery } from "../../run-delivery";
+import { NativeAiReview, NativeVisualPreview } from "../../run-evidence";
+import { Badge, Body, LoadError, Pending, Row, Section } from "../../ui";
 
 export function RunDetailEvidence({
   run,
