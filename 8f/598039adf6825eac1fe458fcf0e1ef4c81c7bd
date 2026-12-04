@@ -1,0 +1,69 @@
+.oxlintrc.json
+  s_4586324a9ba05e::t_3dac3873618c81 267-268,305-312
+apps/mobile/package.json
+  s_4586324a9ba05e::t_282f5a8cac8ea7 21
+apps/mobile/src/app/projects/[projectId].tsx
+  s_4586324a9ba05e::t_6ebdd5266549e4 3,62,88
+apps/mobile/src/app/tasks/[taskId].tsx
+  s_4586324a9ba05e::t_e365a634afce1e 3,85
+apps/mobile/src/bots/conversation-message.tsx
+  s_4586324a9ba05e::t_e103b42f9b9eda 4,93
+apps/mobile/src/bots/run-card.tsx
+  s_4586324a9ba05e::t_12f7cafd3e8ac3 3,24
+apps/mobile/src/bots/settings/general.tsx
+  s_4586324a9ba05e::t_2fe096f56c08f1 3,93
+apps/mobile/src/features/runs/run-detail.tsx
+  s_4586324a9ba05e::t_d39883f3900ec2 5,149,157,164-169
+apps/mobile/src/mobile-settings.tsx
+  s_4586324a9ba05e::t_bdfc0a234f9538 3,59
+apps/mobile/src/onboarding.tsx
+  s_4586324a9ba05e::t_32d452f9cbd2c0 3,13-23,61
+apps/mobile/src/tabs/discover.tsx
+  s_4586324a9ba05e::t_2c1c642919729a 3,20,25,30,35,50
+apps/mobile/src/tabs/me.tsx
+  s_4586324a9ba05e::t_4ddb86f199e766 2-17,118,127,154,160,165,173,178,210,229,247,268,274,277,282,287,298,302
+apps/mobile/src/tabs/routines.tsx
+  s_4586324a9ba05e::t_b2be6c14b7e617 2,75,107
+apps/mobile/src/tabs/tasks.tsx
+  s_4586324a9ba05e::t_3b558b3353afaa 3-11,280,294,320,335,364
+apps/mobile/src/theme.ts
+  s_4586324a9ba05e::t_ad58bfe136c4f6 1,10,13-25,27-32
+apps/mobile/src/workspace-assets.tsx
+  s_4586324a9ba05e::t_ab5930ef52a1ac 3,53,76
+architecture/monorepo-and-clients.md
+  s_4586324a9ba05e::t_8418a3ddb7187c 8,19
+bun.lock
+  s_4586324a9ba05e::t_4b07106ac793ee 91,363-369,376,993-994
+packages/tokens/package.json
+  s_4586324a9ba05e::t_2d823971662e4f 1-17
+packages/tokens/src/index.ts
+  s_4586324a9ba05e::t_3a0798778c9596 1-90
+packages/tokens/src/tokens.css
+  s_4586324a9ba05e::t_155f5bb9ac684c 1-146
+packages/tokens/src/tokens.test.ts
+  s_4586324a9ba05e::t_7f31c814a906c4 1-51
+packages/tokens/tsconfig.json
+  s_4586324a9ba05e::t_972940aa941abf 1-6
+packages/tokens/tsconfig.test.json
+  s_4586324a9ba05e::t_3906f67eeb4bcd 1-8
+packages/ui/package.json
+  s_4586324a9ba05e::t_8efc717996aeac 21
+packages/ui/src/theme.css
+  s_4586324a9ba05e::t_23a9a963b836db 2
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.6.24",
+  "base_commit_sha": "8f598039adf6825eac1fe458fcf0e1ef4c81c7bd",
+  "prompts": {},
+  "sessions": {
+    "s_4586324a9ba05e": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a241dc-c6be-7052-9576-5b8e963d7ecc",
+        "model": "gpt-6.2-sol"
+      },
+      "human_author": "Zack <heyloyep@gmail.com>"
+    }
+  }
+}
