@@ -1,0 +1,36 @@
+packages/blocks/src/console/files-actions.tsx
+  s_3362c69078efab::t_25be7ec8103fd8 1-174
+packages/blocks/src/console/plugins-catalog.ts
+  s_3362c69078efab::t_25be7ec8103fd8 1-118
+packages/blocks/src/console/files.tsx
+  s_3362c69078efab::t_25be7ec8103fd8 1,5,14,17
+packages/blocks/src/console/plugins.tsx
+  s_3362c69078efab::t_25be7ec8103fd8 19,21
+packages/blocks/src/console/routines-rail.tsx
+  s_3362c69078efab::t_8a0f1296740c9b 13-19,219,257
+  s_3362c69078efab::t_1229cb48e58648 1-12,20-218,220-256,258-322
+packages/blocks/src/console/routine-editor-details.tsx
+  s_3362c69078efab::t_b061d431551921 1-99
+packages/blocks/src/console/routine-editor.tsx
+  s_3362c69078efab::t_b061d431551921 1,5,7,10-16,19,258,266-288,290
+packages/blocks/src/console/routines.tsx
+  s_3362c69078efab::t_1229cb48e58648 5-6,17,65-75
+packages/blocks/src/console/routine-editor-form.tsx
+  s_3362c69078efab::t_b061d431551921 1-259
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.6.24",
+  "base_commit_sha": "3ca8dae347d09654ac5a24cb0ac282a2f8932477",
+  "prompts": {},
+  "sessions": {
+    "s_3362c69078efab": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a2418d-8849-7b03-bf5c-0b49de7c3bd2",
+        "model": "gpt-6.2-sol"
+      },
+      "human_author": "Zack <heyloyep@gmail.com>"
+    }
+  }
+}
