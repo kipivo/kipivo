@@ -23,6 +23,7 @@ import { PublicCapabilities } from "./public-capabilities";
 import { PublicCommands } from "./public-commands";
 import { PublicFooter } from "./public-footer";
 import { PublicProof } from "./public-proof";
+import { PublicRunLoop } from "./public-run-loop";
 import { docsUrlFor, pathFor, publicLanguages, type PublicPage } from "./public-seo";
 
 export function parsePublicParams({ lang }: { lang: string }) {
@@ -175,34 +176,34 @@ export function PublicSite({
 
           <PublicProof locale={locale} />
 
-          <section
-            aria-labelledby="workflow"
-            className="grid gap-8 py-14 sm:py-20 lg:grid-cols-[minmax(0,.85fr)_minmax(0,1.15fr)] lg:gap-12"
-          >
-            <h2
-              id="workflow"
-              className="max-w-[18ch] text-3xl font-semibold tracking-tight text-balance sm:text-5xl"
-            >
-              {copy(m.publicWorkflowTitle)}
-            </h2>
-            <ol className="divide-y divide-border border-y border-border">
-              {workflow.map(([icon, title, detail]) => (
-                <li
-                  key={title.name}
-                  className="grid grid-cols-[auto_minmax(0,1fr)] items-start gap-4 py-5"
-                >
-                  <span className="grid size-10 place-items-center rounded-control bg-accent text-accent-foreground">
-                    <Icon icon={icon} size={20} aria-hidden />
-                  </span>
-                  <div>
-                    <h3 className="font-semibold">{copy(title)}</h3>
-                    <p className="mt-1 max-w-[58ch] text-sm leading-relaxed text-muted-foreground">
-                      {copy(detail)}
-                    </p>
-                  </div>
-                </li>
-              ))}
-            </ol>
+          <section aria-labelledby="workflow" className="grid gap-10 py-14 sm:py-20">
+            <div className="grid gap-8 lg:grid-cols-[minmax(0,.85fr)_minmax(0,1.15fr)] lg:gap-12">
+              <h2
+                id="workflow"
+                className="max-w-[18ch] text-3xl font-semibold tracking-tight text-balance sm:text-5xl"
+              >
+                {copy(m.publicWorkflowTitle)}
+              </h2>
+              <ol className="divide-y divide-border border-y border-border">
+                {workflow.map(([icon, title, detail]) => (
+                  <li
+                    key={title.name}
+                    className="grid grid-cols-[auto_minmax(0,1fr)] items-start gap-4 py-5"
+                  >
+                    <span className="grid size-10 place-items-center rounded-control bg-accent text-accent-foreground">
+                      <Icon icon={icon} size={20} aria-hidden />
+                    </span>
+                    <div>
+                      <h3 className="font-semibold">{copy(title)}</h3>
+                      <p className="mt-1 max-w-[58ch] text-sm leading-relaxed text-muted-foreground">
+                        {copy(detail)}
+                      </p>
+                    </div>
+                  </li>
+                ))}
+              </ol>
+            </div>
+            <PublicRunLoop locale={locale} />
           </section>
 
           <PublicCapabilities locale={locale} />
