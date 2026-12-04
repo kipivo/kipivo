@@ -1,13 +1,10 @@
-use super::{Daemon, IO_TIMEOUT, Run};
+mod commands;
+mod delivery;
+
+use super::{Daemon, IO_TIMEOUT};
 use crate::{
-    executor::RunInput,
-    git::run_branch,
     logging::Level,
-    spool::BATCH_SIZE,
-    wire::{
-        Capabilities, PROTOCOL_VERSION, Progress, RunnerMessage, ServerMessage, Welcome, valid_id,
-        valid_sha,
-    },
+    wire::{Capabilities, PROTOCOL_VERSION, RunnerMessage, ServerMessage, Welcome},
 };
 use anyhow::{Context, Result, bail, ensure};
 use futures_util::{SinkExt, StreamExt};
@@ -23,7 +20,6 @@ use tokio_tungstenite::{WebSocketStream, tungstenite::Message};
 use tokio_util::sync::CancellationToken;
 
 const HEARTBEAT: Duration = Duration::from_secs(15);
-const MAX_PROGRESS: usize = 256;
 
 #[derive(Default)]
 struct Delivery {
@@ -35,27 +31,6 @@ struct Delivery {
 type Deliveries = HashMap<String, Delivery>;
 
 impl Daemon {
-    fn progress(&mut self) -> Vec<Progress> {
-        let live = self.runs.iter().filter(|(_, run)| run.worker.is_some());
-        let mut runs = self
-            .runs
-            .iter()
-            .filter(|(_, run)| run.worker.is_none())
-            .collect::<Vec<_>>();
-        if !runs.is_empty() {
-            let offset = self.next_review % runs.len();
-            runs.rotate_left(offset);
-            self.next_review = offset + MAX_PROGRESS;
-        }
-        live.chain(runs)
-            .take(MAX_PROGRESS)
-            .map(|(id, run)| Progress {
-                run_id: id.clone(),
-                last_acked_seq: run.events.spool.lock().expect("event spool lock").acked(),
-            })
-            .collect()
-    }
-
     pub(super) async fn session(
         &mut self,
         socket: &mut WebSocketStream<impl AsyncRead + AsyncWrite + Unpin>,
@@ -239,217 +214,6 @@ impl Daemon {
                 }
             }
         }
-    }
-
-    async fn accept_input(
-        &mut self,
-        socket: &mut WebSocketStream<impl AsyncRead + AsyncWrite + Unpin>,
-        run_id: String,
-        input_id: String,
-        input: RunInput,
-    ) -> Result<()> {
-        if let Some(worker) = self
-            .runs
-            .get_mut(&run_id)
-            .and_then(|run| run.worker.as_mut())
-            && !worker.cancel.is_cancelled()
-            && worker.inputs.accept(input_id.clone(), input)
-        {
-            send(socket, RunnerMessage::InputReceived { run_id, input_id }).await?;
-        }
-        Ok(())
-    }
-
-    async fn flush_approvals(
-        &self,
-        socket: &mut WebSocketStream<impl AsyncRead + AsyncWrite + Unpin>,
-        sent: &mut HashSet<String>,
-    ) -> Result<()> {
-        for (id, message) in self.approvals.unsent(sent) {
-            send(socket, message).await?;
-            sent.insert(id);
-        }
-        Ok(())
-    }
-
-    fn resume(&self, deliveries: &mut Deliveries, progress: Progress) -> Result<()> {
-        if let Some(run) = self.runs.get(&progress.run_id) {
-            let mut spool = run.events.spool.lock().expect("event spool lock");
-            spool.acknowledge(progress.last_acked_seq)?;
-            deliveries.insert(
-                progress.run_id,
-                Delivery {
-                    cursor: spool.acked(),
-                    send_accepted: true,
-                    send_outcome: true,
-                },
-            );
-        }
-        Ok(())
-    }
-
-    async fn receive(
-        &mut self,
-        socket: &mut WebSocketStream<impl AsyncRead + AsyncWrite + Unpin>,
-        deliveries: &mut Deliveries,
-        message: ServerMessage,
-    ) -> Result<()> {
-        match message {
-            ServerMessage::Start { ref run_id, .. } if self.runs.contains_key(run_id) => {
-                let delivery = deliveries.entry(run_id.clone()).or_default();
-                delivery.send_accepted = true;
-                delivery.send_outcome = true;
-            }
-            start @ ServerMessage::Start { .. } => {
-                let id = self.start(start).await?;
-                deliveries.insert(
-                    id,
-                    Delivery {
-                        send_accepted: true,
-                        send_outcome: true,
-                        ..Delivery::default()
-                    },
-                );
-            }
-            ServerMessage::Steer {
-                run_id,
-                steer_id,
-                message,
-            } => {
-                self.accept_input(socket, run_id, steer_id, RunInput::Steer(message))
-                    .await?;
-            }
-            ServerMessage::Queue {
-                run_id,
-                queue_id,
-                message,
-            } => {
-                self.accept_input(socket, run_id, queue_id, RunInput::Queue(message))
-                    .await?;
-            }
-            ServerMessage::Cancel { run_id } if valid_id(&run_id) => {
-                self.cancel(&run_id).await?;
-                deliveries.entry(run_id).or_default().send_outcome = true;
-            }
-            ServerMessage::Merge {
-                run_id,
-                head_sha,
-                strategy,
-            } if valid_id(&run_id) && valid_sha(&head_sha) => {
-                let message = self
-                    .merge(&run_id, &head_sha, strategy.unwrap_or_default())
-                    .await?;
-                send(socket, message).await?;
-            }
-            ServerMessage::RestoreCheckpoint { run_id, target_sha } => {
-                let message =
-                    match crate::git::restore_checkpoint(&self.home, &run_id, &target_sha).await {
-                        Ok(branch) => RunnerMessage::CheckpointRestored {
-                            run_id,
-                            restored_sha: target_sha,
-                            branch,
-                        },
-                        Err(error_code) => RunnerMessage::CheckpointFailed { run_id, error_code },
-                    };
-                send(socket, message).await?;
-            }
-            ServerMessage::Cleanup { run_id } => {
-                self.confirm_terminal(&run_id).await?;
-                deliveries.remove(&run_id);
-            }
-            ServerMessage::Ack { run_id, seq } => {
-                if let Some(run) = self.runs.get(&run_id) {
-                    run.events
-                        .spool
-                        .lock()
-                        .expect("event spool lock")
-                        .acknowledge(seq)?;
-                }
-            }
-            ServerMessage::Ping => send(socket, RunnerMessage::Pong).await?,
-            ServerMessage::Pong => {}
-            _ => bail!("unexpected runner command"),
-        }
-        self.flush(socket, deliveries).await
-    }
-
-    async fn flush(
-        &self,
-        socket: &mut WebSocketStream<impl AsyncRead + AsyncWrite + Unpin>,
-        deliveries: &mut Deliveries,
-    ) -> Result<()> {
-        for (id, delivery) in deliveries {
-            let Some(run) = self.runs.get(id) else {
-                continue;
-            };
-            if delivery.send_accepted && run.record.project.is_some() {
-                let (branch, base_sha) = match run.record.project_kind {
-                    crate::state::ProjectKind::Git => (
-                        Some(run_branch(id)),
-                        Some(
-                            run.record
-                                .base_sha
-                                .clone()
-                                .unwrap_or_else(|| "0".repeat(40)),
-                        ),
-                    ),
-                    crate::state::ProjectKind::Directory => (None, None),
-                };
-                send(
-                    socket,
-                    RunnerMessage::Accepted {
-                        run_id: id.clone(),
-                        branch,
-                        base_sha,
-                    },
-                )
-                .await?;
-            }
-            delivery.send_accepted = false;
-            Self::flush_events(socket, id, run, delivery, false).await?;
-            if delivery.send_outcome
-                && let Some(outcome) = &run.record.outcome
-            {
-                for message in outcome.messages(id) {
-                    send(socket, message).await?;
-                }
-                delivery.send_outcome = false;
-            }
-        }
-        Ok(())
-    }
-
-    async fn flush_events(
-        socket: &mut WebSocketStream<impl AsyncRead + AsyncWrite + Unpin>,
-        id: &str,
-        run: &Run,
-        delivery: &mut Delivery,
-        full_batches_only: bool,
-    ) -> Result<()> {
-        loop {
-            let batch = run
-                .events
-                .spool
-                .lock()
-                .expect("event spool lock")
-                .after(delivery.cursor);
-            if full_batches_only && batch.len() < BATCH_SIZE {
-                break;
-            }
-            let Some(last) = batch.last().map(|event| event.seq) else {
-                break;
-            };
-            send(
-                socket,
-                RunnerMessage::Events {
-                    run_id: id.into(),
-                    events: batch,
-                },
-            )
-            .await?;
-            delivery.cursor = last;
-        }
-        Ok(())
     }
 }
 

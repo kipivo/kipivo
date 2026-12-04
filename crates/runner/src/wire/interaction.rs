@@ -1,7 +1,7 @@
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet};
 
-use super::{ApprovalDecision, optional_enabled, present, text};
+use super::validation::{optional_enabled, present, text};
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -55,6 +55,44 @@ fn flow_modes<'de, D: serde::Deserializer<'de>>(d: D) -> Result<Vec<RunFlowMode>
     } else {
         Err(serde::de::Error::custom("invalid flow modes"))
     }
+}
+
+#[derive(Clone, Copy, Debug, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ApprovalKind {
+    ShellCommand,
+    ExternalAction,
+    AgentQuestion,
+    PlanReview,
+}
+
+impl ApprovalKind {
+    pub(crate) fn requires_answer(self) -> bool {
+        matches!(self, Self::AgentQuestion | Self::PlanReview)
+    }
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ApprovalTarget {
+    pub kind: ApprovalTargetKind,
+    #[serde(deserialize_with = "approval_target")]
+    pub value: String,
+}
+
+#[derive(Clone, Copy, Debug, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ApprovalTargetKind {
+    Tool,
+    Command,
+    Domain,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ApprovalDecision {
+    Approve,
+    Reject,
 }
 
 #[derive(Clone, Debug, Default, Deserialize, Serialize)]
@@ -242,5 +280,25 @@ pub(super) fn optional_content<
         Ok(Some(value))
     } else {
         Err(serde::de::Error::custom("invalid content"))
+    }
+}
+
+fn approval_target<'de, D: serde::Deserializer<'de>>(deserializer: D) -> Result<String, D::Error> {
+    let value = text::<D, 4096>(deserializer)?;
+    if value.contains('\0') {
+        Err(serde::de::Error::custom("invalid approval target"))
+    } else {
+        Ok(value)
+    }
+}
+
+pub(super) fn approval_description<'de, D: serde::Deserializer<'de>>(
+    deserializer: D,
+) -> Result<Option<String>, D::Error> {
+    let value = String::deserialize(deserializer)?;
+    if value.encode_utf16().count() <= 4_096 && !value.contains('\0') {
+        Ok(Some(value))
+    } else {
+        Err(serde::de::Error::custom("invalid approval description"))
     }
 }
