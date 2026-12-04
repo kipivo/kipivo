@@ -1,0 +1,14 @@
+AGENTS.md
+  h_f0766e80fd3864 18
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.6.24",
+  "base_commit_sha": "fe98079c9a9a051f544763f811e51f2fea987c03",
+  "prompts": {},
+  "humans": {
+    "h_f0766e80fd3864": {
+      "author": "Zack <heyloyep@gmail.com>"
+    }
+  }
+}
