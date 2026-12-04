@@ -1,0 +1,33 @@
+apps/web/src/features/marketing/public-site.tsx
+  s_21294ad9c2d15f::t_a389242dde7756 79
+  s_21294ad9c2d15f::t_c6cb535eb33cb1 21,60,82-85
+  s_21294ad9c2d15f::t_e5014f955bbd03 45,53,94,102
+  s_21294ad9c2d15f::t_7b478495a8139a 4-11,26,41-42,81,86-93,95-101,103-112
+packages/i18n/messages/zh.json
+  s_21294ad9c2d15f::t_a389242dde7756 56
+tests/e2e/golden.spec.ts
+  s_21294ad9c2d15f::t_e5014f955bbd03 638-639,642
+  s_21294ad9c2d15f::t_c6cb535eb33cb1 721
+  s_21294ad9c2d15f::t_a389242dde7756 705-707,709,711-716
+  s_21294ad9c2d15f::t_7b478495a8139a 720,722-725
+packages/i18n/messages/en.json
+  s_21294ad9c2d15f::t_a389242dde7756 56
+apps/web/src/routes/index.tsx
+  s_21294ad9c2d15f::t_e5014f955bbd03 3,21,23,28,34
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.6.24",
+  "base_commit_sha": "83751a5dcc4d609cbe5c205ab773804da6419c58",
+  "prompts": {},
+  "sessions": {
+    "s_21294ad9c2d15f": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a23eeb-3846-7a90-85ab-28c2827e8c2a",
+        "model": "gpt-6.2-sol"
+      },
+      "human_author": "Zack <heyloyep@gmail.com>"
+    }
+  }
+}
