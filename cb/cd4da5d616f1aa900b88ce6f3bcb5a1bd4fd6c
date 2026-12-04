@@ -1,0 +1,24 @@
+apps/web/src/features/marketing/public-run-loop-cards.tsx
+  h_f0766e80fd3864 1-367
+apps/web/src/features/marketing/public-run-loop-data.ts
+  h_f0766e80fd3864 1-152
+apps/web/src/features/marketing/public-run-loop.tsx
+  h_f0766e80fd3864 1-192
+apps/web/src/features/marketing/public-site.tsx
+  h_f0766e80fd3864 26,179-206
+packages/i18n/messages/en.json
+  h_f0766e80fd3864 46-82
+packages/i18n/messages/zh.json
+  h_f0766e80fd3864 46-82
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.6.24",
+  "base_commit_sha": "cbcd4da5d616f1aa900b88ce6f3bcb5a1bd4fd6c",
+  "prompts": {},
+  "humans": {
+    "h_f0766e80fd3864": {
+      "author": "Zack <heyloyep@gmail.com>"
+    }
+  }
+}
