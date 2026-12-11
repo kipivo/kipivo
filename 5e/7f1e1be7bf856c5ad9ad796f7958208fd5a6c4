@@ -1,0 +1,30 @@
+packages/contract/src/core/index.ts
+  h_f0766e80fd3864 120-186,284-367
+packages/daemon/src/index.ts
+  h_f0766e80fd3864 3-11
+packages/daemon/src/pi-harness.ts
+  h_f0766e80fd3864 18-19,121-124
+packages/daemon/src/proactive.test.ts
+  h_f0766e80fd3864 1-294
+packages/daemon/src/proactive.ts
+  h_f0766e80fd3864 1-583
+packages/daemon/src/server.ts
+  h_f0766e80fd3864 31-35,57-58,64,120-126,144-153,299-317,390
+packages/storage/src/index.ts
+  h_f0766e80fd3864 33-35,37,40
+packages/storage/src/schema.ts
+  h_f0766e80fd3864 162-234
+packages/storage/src/sqlite-storage.ts
+  h_f0766e80fd3864 51-117,1046-1050,1076-1438
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.6.24",
+  "base_commit_sha": "5e7f1e1be7bf856c5ad9ad796f7958208fd5a6c4",
+  "prompts": {},
+  "humans": {
+    "h_f0766e80fd3864": {
+      "author": "Zack <heyloyep@gmail.com>"
+    }
+  }
+}
