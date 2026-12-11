@@ -1,0 +1,28 @@
+apps/cli/src/cli.test.ts
+  h_f0766e80fd3864 65-89
+apps/cli/src/index.ts
+  h_f0766e80fd3864 12-25,104-166,168-170
+packages/contract/src/core/index.ts
+  h_f0766e80fd3864 60-119,179-216
+packages/daemon/src/server.ts
+  h_f0766e80fd3864 16-27,200-274
+packages/storage/src/backup-export.test.ts
+  h_f0766e80fd3864 1-359
+packages/storage/src/backup-export.ts
+  h_f0766e80fd3864 1-805
+packages/storage/src/index.ts
+  h_f0766e80fd3864 1-27
+packages/storage/src/sqlite-storage.ts
+  h_f0766e80fd3864 813-1003
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.6.24",
+  "base_commit_sha": "2f031a16444803c7f7fb2ced7ea9b3520bb495d1",
+  "prompts": {},
+  "humans": {
+    "h_f0766e80fd3864": {
+      "author": "Zack <heyloyep@gmail.com>"
+    }
+  }
+}
