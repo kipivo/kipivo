@@ -1,0 +1,100 @@
+.gitignore
+  h_f0766e80fd3864 14-15,18-22
+.oxfmtrc.json
+  h_f0766e80fd3864 1-11
+.oxlintrc.json
+  h_f0766e80fd3864 1-51
+AGENTS.md
+  h_f0766e80fd3864 1-35
+ARCHITECTURE.md
+  h_f0766e80fd3864 1-195
+Cargo.lock
+  h_f0766e80fd3864 1-107
+Cargo.toml
+  h_f0766e80fd3864 1-16
+crates/wire/Cargo.toml
+  h_f0766e80fd3864 1-15
+crates/wire/src/lib.rs
+  h_f0766e80fd3864 1-312
+docs/adr/ADR-001.md
+  h_f0766e80fd3864 1-17
+docs/adr/ADR-002.md
+  h_f0766e80fd3864 1-20
+docs/adr/ADR-003.md
+  h_f0766e80fd3864 1-19
+docs/adr/ADR-004.md
+  h_f0766e80fd3864 1-17
+docs/adr/ADR-005.md
+  h_f0766e80fd3864 1-20
+docs/adr/ADR-006.md
+  h_f0766e80fd3864 1-19
+docs/adr/ADR-007.md
+  h_f0766e80fd3864 1-18
+docs/adr/ADR-008.md
+  h_f0766e80fd3864 1-19
+docs/adr/ADR-009.md
+  h_f0766e80fd3864 1-19
+docs/adr/ADR-010.md
+  h_f0766e80fd3864 1-19
+docs/adr/ADR-011.md
+  h_f0766e80fd3864 1-17
+docs/adr/ADR-012.md
+  h_f0766e80fd3864 1-18
+docs/adr/ADR-013.md
+  h_f0766e80fd3864 1-18
+docs/adr/ADR-014.md
+  h_f0766e80fd3864 1-19
+docs/adr/ADR-015.md
+  h_f0766e80fd3864 1-19
+docs/adr/README.md
+  h_f0766e80fd3864 1-19
+package.json
+  h_f0766e80fd3864 1-30
+packages/protocol/package.json
+  h_f0766e80fd3864 1-31
+packages/protocol/src/client/index.ts
+  h_f0766e80fd3864 1-189
+packages/protocol/src/domain/index.ts
+  h_f0766e80fd3864 1-176
+packages/protocol/src/protocol.test.ts
+  h_f0766e80fd3864 1-83
+packages/protocol/src/runner/index.ts
+  h_f0766e80fd3864 1-233
+packages/protocol/tsconfig.json
+  h_f0766e80fd3864 1-8
+packages/test-kit/fixtures/runner/messages.json
+  h_f0766e80fd3864 1-188
+packages/test-kit/package.json
+  h_f0766e80fd3864 1-23
+packages/test-kit/src/index.test.ts
+  h_f0766e80fd3864 1-17
+packages/test-kit/src/index.ts
+  h_f0766e80fd3864 1-35
+packages/test-kit/tsconfig.json
+  h_f0766e80fd3864 1-8
+pnpm-lock.yaml
+  h_f0766e80fd3864 1-595
+pnpm-workspace.yaml
+  h_f0766e80fd3864 1-14
+tools/architecture-checks/run.mjs
+  h_f0766e80fd3864 1-230
+tools/architecture-checks/run.test.mjs
+  h_f0766e80fd3864 1-71
+tools/protocol-sync/verify.mjs
+  h_f0766e80fd3864 1-64
+tsconfig.base.json
+  h_f0766e80fd3864 1-22
+turbo.json
+  h_f0766e80fd3864 1-21
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.6.24",
+  "base_commit_sha": "2b3f6709dfcd210e30a6747dad3aaca6153e7654",
+  "prompts": {},
+  "humans": {
+    "h_f0766e80fd3864": {
+      "author": "Zack <heyloyep@gmail.com>"
+    }
+  }
+}
