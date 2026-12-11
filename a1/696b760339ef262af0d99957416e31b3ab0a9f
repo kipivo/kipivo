@@ -1,0 +1,23 @@
+.gitignore
+  s_0bc6724a7ef89d::t_261bffe621886b 8-9
+README.md
+  s_0bc6724a7ef89d::t_261bffe621886b 25-27,32,38
+.claude/skills/find-skills
+  s_0bc6724a7ef89d::t_6afaf4b2aee78a 1
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.6.24",
+  "base_commit_sha": "a1696b760339ef262af0d99957416e31b3ab0a9f",
+  "prompts": {},
+  "sessions": {
+    "s_0bc6724a7ef89d": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a2637f-8b0d-79c2-965f-7569344a8575",
+        "model": "gpt-6.2-sol"
+      },
+      "human_author": "Zack <heyloyep@gmail.com>"
+    }
+  }
+}
