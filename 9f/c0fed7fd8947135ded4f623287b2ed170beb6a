@@ -1,0 +1,40 @@
+.gitignore
+  s_0bc6724a7ef89d::t_95299a5cda14dd 5-7
+  s_0bc6724a7ef89d::t_f7601f3a6c58cc 2-4
+  s_0bc6724a7ef89d::t_704321f38059b2 8-10
+README.md
+  s_0bc6724a7ef89d::t_60097f03287369 13,19,33,39,45-74
+  s_0bc6724a7ef89d::t_bfb7fc67a2b12b 1-12,14-18,20-32,34-38,40-44
+.agents/skills/find-skills/SKILL.md
+  s_0bc6724a7ef89d::t_e8cec6b683d112 1-141
+.claude/skills/find-skills
+  s_0bc6724a7ef89d::t_2926e290842852 1
+LICENSE
+  s_0dfd933dd49184::t_ceb8b277b9dfb0 1-201
+skills-lock.json
+  s_0bc6724a7ef89d::t_dda325d463c3bd 1-12
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.6.24",
+  "base_commit_sha": "9fc0fed7fd8947135ded4f623287b2ed170beb6a",
+  "prompts": {},
+  "sessions": {
+    "s_0bc6724a7ef89d": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a2637f-8b0d-79c2-965f-7569344a8575",
+        "model": "gpt-6.2-sol"
+      },
+      "human_author": "Zack <heyloyep@gmail.com>"
+    },
+    "s_0dfd933dd49184": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a26377-ddbf-78a3-be41-d4a30f7a710a",
+        "model": "gpt-6.2-sol"
+      },
+      "human_author": "Zack <heyloyep@gmail.com>"
+    }
+  }
+}
