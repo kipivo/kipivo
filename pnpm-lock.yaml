@@ -136,6 +136,12 @@ importers:
       '@types/node':
         specifier: catalog:dev
         version: 24.10.0
+      nitro:
+        specifier: catalog:dev
+        version: 3.0.261103-rc
+      vite:
+        specifier: catalog:dev
+        version: 8.4.2(@types/node@24.10.0)(jiti@2.7.0)
 
   apps/cli:
     dependencies:

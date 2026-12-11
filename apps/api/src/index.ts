@@ -1,6 +1,11 @@
+export { createCloudApiApp, type CreateCloudApiAppOptions } from "./app.js";
+export { DEFAULT_ALLOWED_ORIGINS, DEFAULT_API_VERSION, loadApiEnv, type ApiEnv } from "./env.js";
+export { AuthService, SESSION_TTL_MS, SESSION_TTL_SECONDS } from "./services/auth.service.js";
+export { DeviceService, type RegisterDeviceInput } from "./services/device.service.js";
 export {
-  createCloudApiApp,
+  cloudSchema,
   InMemoryCloudApiStore,
   type CloudApiStore,
-  type CreateCloudApiAppOptions,
-} from "./app.js";
+  type StoredSessionRecord,
+  type StoredUserRecord,
+} from "./store/index.js";

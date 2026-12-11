@@ -1,0 +1,164 @@
+import {
+  EmailSignInInputSchema,
+  EmailSignUpInputSchema,
+  NativeAuthExchangeInputSchema,
+} from "@kipivo/auth";
+import { Hono } from "hono";
+import { z } from "zod";
+import { buildClearSessionCookie, buildSessionCookie } from "../lib/cookie.js";
+import { type AuthService, SESSION_TTL_SECONDS } from "../services/auth.service.js";
+import type { DeviceService } from "../services/device.service.js";
+
+const NativeIssueInputSchema = z.object({
+  surface: z.enum(["desktop", "mobile", "cli"]),
+  codeChallenge: z.string().min(43).max(128),
+  redirectUri: z.string().min(1),
+});
+
+const DeviceRegisterInputSchema = z.object({
+  label: z.string().min(1).max(80),
+  surface: z.enum(["web", "desktop", "mobile", "cli"]),
+  publicKeyFingerprint: z.string().min(16),
+});
+
+export function createAuthRoutes(deps: {
+  authService: AuthService;
+  deviceService: DeviceService;
+  cookieSecure: boolean;
+}): Hono {
+  const { authService, deviceService, cookieSecure } = deps;
+  const routes = new Hono();
+
+  routes.post("/sign-up/email", async (c) => {
+    const parsed = EmailSignUpInputSchema.safeParse(await c.req.json());
+    if (!parsed.success) {
+      return c.json({ code: "INVALID_INPUT", message: parsed.error.message }, 400);
+    }
+
+    const result = await authService.signUpWithEmail(parsed.data);
+    if (!result.ok) {
+      return c.json({ code: result.code, message: result.message }, result.status);
+    }
+
+    c.header(
+      "Set-Cookie",
+      buildSessionCookie(result.data.rawToken, {
+        maxAgeSeconds: SESSION_TTL_SECONDS,
+        secure: cookieSecure,
+      }),
+    );
+    c.header("X-Kipivo-Access-Token", result.data.rawToken);
+    return c.json(result.data.session, 200);
+  });
+
+  routes.post("/sign-in/email", async (c) => {
+    const parsed = EmailSignInInputSchema.safeParse(await c.req.json());
+    if (!parsed.success) {
+      return c.json({ code: "INVALID_INPUT", message: parsed.error.message }, 400);
+    }
+
+    const result = await authService.signInWithEmail(parsed.data);
+    if (!result.ok) {
+      return c.json({ code: result.code, message: result.message }, result.status);
+    }
+
+    c.header(
+      "Set-Cookie",
+      buildSessionCookie(result.data.rawToken, {
+        maxAgeSeconds: SESSION_TTL_SECONDS,
+        secure: cookieSecure,
+      }),
+    );
+    c.header("X-Kipivo-Access-Token", result.data.rawToken);
+    return c.json(result.data.session, 200);
+  });
+
+  routes.post("/sign-out", async (c) => {
+    await authService.signOutFromRequest(c.req.raw);
+    c.header("Set-Cookie", buildClearSessionCookie({ secure: cookieSecure }));
+    return c.json({ ok: true }, 200);
+  });
+
+  routes.get("/session", async (c) => {
+    const resolved = await authService.resolveSessionFromRequest(c.req.raw);
+    return c.json(resolved ? resolved.session : null, 200);
+  });
+
+  routes.post("/native/issue", async (c) => {
+    const resolved = await authService.resolveSessionFromRequest(c.req.raw);
+    if (!resolved) {
+      return c.json({ code: "UNAUTHORIZED", message: "Sign in required" }, 401);
+    }
+
+    const parsed = NativeIssueInputSchema.safeParse(await c.req.json());
+    if (!parsed.success) {
+      return c.json({ code: "INVALID_INPUT", message: parsed.error.message }, 400);
+    }
+
+    const issued = await authService.issueNativeCode({
+      userId: resolved.session.user.id,
+      surface: parsed.data.surface,
+      codeChallenge: parsed.data.codeChallenge,
+      redirectUri: parsed.data.redirectUri,
+    });
+    return c.json(issued, 200);
+  });
+
+  routes.post("/native/exchange", async (c) => {
+    const parsed = NativeAuthExchangeInputSchema.safeParse(await c.req.json());
+    if (!parsed.success) {
+      return c.json({ code: "INVALID_INPUT", message: parsed.error.message }, 400);
+    }
+
+    const result = await authService.exchangeNativeCode(parsed.data);
+    if (!result.ok) {
+      return c.json({ code: result.code, message: result.message }, result.status);
+    }
+
+    return c.json(result.data, 200);
+  });
+
+  routes.get("/devices", async (c) => {
+    const resolved = await authService.resolveSessionFromRequest(c.req.raw);
+    if (!resolved) {
+      return c.json({ code: "UNAUTHORIZED", message: "Sign in required" }, 401);
+    }
+
+    const devices = await deviceService.listDevices(resolved.session.user.id);
+    return c.json(devices, 200);
+  });
+
+  routes.post("/devices", async (c) => {
+    const resolved = await authService.resolveSessionFromRequest(c.req.raw);
+    if (!resolved) {
+      return c.json({ code: "UNAUTHORIZED", message: "Sign in required" }, 401);
+    }
+
+    const parsed = DeviceRegisterInputSchema.safeParse(await c.req.json());
+    if (!parsed.success) {
+      return c.json({ code: "INVALID_INPUT", message: parsed.error.message }, 400);
+    }
+
+    const device = await deviceService.registerDevice(resolved.session.user.id, parsed.data);
+    return c.json(device, 200);
+  });
+
+  routes.delete("/devices/:deviceId", async (c) => {
+    const resolved = await authService.resolveSessionFromRequest(c.req.raw);
+    if (!resolved) {
+      return c.json({ code: "UNAUTHORIZED", message: "Sign in required" }, 401);
+    }
+
+    const revoked = await deviceService.revokeDevice(
+      resolved.session.user.id,
+      c.req.param("deviceId"),
+    );
+    if (!revoked) {
+      return c.json({ code: "DEVICE_NOT_FOUND", message: "Device not found" }, 404);
+    }
+
+    return c.json({ ok: true }, 200);
+  });
+
+  return routes;
+}

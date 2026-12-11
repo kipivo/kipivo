@@ -4,11 +4,11 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "dev": "node --watch src/server.ts",
-    "start": "node dist/server.js",
-    "build": "tsc -p tsconfig.json",
+    "dev": "vite",
+    "build": "vite build",
+    "start": "PORT=3001 node ./.output/server/index.mjs",
     "typecheck": "tsc -p tsconfig.json --noEmit",
-    "test": "node --test dist/**/*.test.js"
+    "test": "node -e \"import('node:fs').then(fs => { if (!fs.existsSync('.output/server/index.mjs')) process.exit(1); })\" && tsc -p tsconfig.test.json && node --test .cache/test-dist/**/*.test.js"
   },
   "dependencies": {
     "@kipivo/auth": "workspace:",
@@ -20,6 +20,8 @@
     "zod": "catalog:"
   },
   "devDependencies": {
-    "@types/node": "catalog:dev"
+    "@types/node": "catalog:dev",
+    "nitro": "catalog:dev",
+    "vite": "catalog:dev"
   }
 }

@@ -106,3 +106,81 @@ test("apps/api handles sign-up, sign-in, Desktop PKCE exchange, and lost-device 
   const devicesAfter = await webAuthClient.listDevices();
   assert.notEqual(devicesAfter[0]?.revokedAt, null);
 });
+
+test("apps/api oRPC enforces authed middleware and CORS rejects unlisted origins", async () => {
+  const app = createCloudApiApp({ allowedOrigins: ["http://localhost:3000"] });
+
+  // Unlisted CORS origin must not receive a whitelisted Access-Control-Allow-Origin
+  const evilCorsRes = await app.fetch(
+    new Request("http://cloud.local/health", {
+      headers: { origin: "https://evil.example" },
+    }),
+  );
+  assert.equal(evilCorsRes.status, 200);
+  assert.equal(evilCorsRes.headers.get("access-control-allow-origin"), null);
+
+  // Unauthenticated oRPC mutation returns 401 UNAUTHORIZED
+  const unauthRpcRes = await app.fetch(
+    new Request("http://cloud.local/rpc/devices/register", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({
+        json: {
+          label: "Unauthorized Device",
+          surface: "desktop",
+          publicKeyFingerprint: "SHA256:1234567890abcdef",
+        },
+      }),
+    }),
+  );
+  assert.equal(unauthRpcRes.status, 401);
+
+  // Authenticated oRPC device registration & pairing share DeviceService with REST
+  const signUpRes = await app.fetch(
+    new Request("http://cloud.local/api/auth/sign-up/email", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({
+        email: "rpc-user@kipivo.dev",
+        password: "local-first-password-2026",
+        name: "RPC User",
+      }),
+    }),
+  );
+  assert.equal(signUpRes.status, 200);
+  const token = signUpRes.headers.get("x-kipivo-access-token");
+  assert.ok(token);
+
+  const registerRpcRes = await app.fetch(
+    new Request("http://cloud.local/rpc/devices/register", {
+      method: "POST",
+      headers: {
+        "content-type": "application/json",
+        authorization: `Bearer ${token}`,
+      },
+      body: JSON.stringify({
+        json: {
+          label: "Studio Display Mac",
+          surface: "desktop",
+          publicKeyFingerprint: "SHA256:fedcba9876543210",
+        },
+      }),
+    }),
+  );
+  assert.equal(registerRpcRes.status, 200);
+  const registeredPayload = (await registerRpcRes.json()) as {
+    json: { deviceId: string; label: string };
+  };
+  assert.equal(registeredPayload.json.label, "Studio Display Mac");
+
+  // Device registered over oRPC is visible over REST
+  const restDevicesRes = await app.fetch(
+    new Request("http://cloud.local/api/auth/devices", {
+      headers: { authorization: `Bearer ${token}` },
+    }),
+  );
+  assert.equal(restDevicesRes.status, 200);
+  const restDevices = (await restDevicesRes.json()) as Array<{ deviceId: string }>;
+  assert.equal(restDevices.length, 1);
+  assert.equal(restDevices[0]?.deviceId, registeredPayload.json.deviceId);
+});
