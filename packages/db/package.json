@@ -16,7 +16,12 @@
   "scripts": {
     "build": "tsc -p tsconfig.json",
     "typecheck": "tsc -p tsconfig.json --noEmit",
-    "test": "node --test dist/**/*.test.js"
+    "test": "node --test dist/**/*.test.js",
+    "db:generate": "drizzle-kit generate",
+    "db:migrate": "drizzle-kit migrate",
+    "db:push": "drizzle-kit push",
+    "db:check": "drizzle-kit check",
+    "db:studio": "drizzle-kit studio"
   },
   "dependencies": {
     "@kipivo/protocol": "workspace:",
@@ -25,6 +30,7 @@
   },
   "devDependencies": {
     "@electric-sql/pglite": "catalog:dev",
-    "@types/node": "catalog:dev"
+    "@types/node": "catalog:dev",
+    "drizzle-kit": "catalog:dev"
   }
 }

@@ -1,0 +1,45 @@
+# syntax=docker/dockerfile:1.7
+
+FROM node:24-slim AS base
+ENV PNPM_HOME="/pnpm"
+ENV PATH="$PNPM_HOME:$PATH"
+RUN corepack enable && corepack prepare pnpm@11.1.1 --activate
+WORKDIR /repo
+
+FROM base AS builder
+COPY package.json pnpm-lock.yaml pnpm-workspace.yaml turbo.json tsconfig.base.json ./
+COPY packages/protocol/package.json ./packages/protocol/
+COPY packages/auth/package.json ./packages/auth/
+COPY packages/contract/package.json ./packages/contract/
+COPY packages/db/package.json ./packages/db/
+COPY packages/link/package.json ./packages/link/
+COPY apps/api/package.json ./apps/api/
+RUN --mount=type=cache,id=pnpm-store,target=/pnpm/store \
+    pnpm install --frozen-lockfile --filter api...
+
+COPY packages/protocol ./packages/protocol
+COPY packages/auth ./packages/auth
+COPY packages/contract ./packages/contract
+COPY packages/db ./packages/db
+COPY packages/link ./packages/link
+COPY apps/api ./apps/api
+
+ENV NITRO_PRESET=node-server
+RUN pnpm --filter api... build
+
+FROM node:24-slim AS runner
+WORKDIR /app
+ENV NODE_ENV=production
+ENV HOST=0.0.0.0
+ENV PORT=3001
+
+COPY --from=builder /repo/apps/api/.output ./apps/api/.output
+COPY --from=builder /repo/packages/db/drizzle ./packages/db/drizzle
+
+USER node
+EXPOSE 3001
+
+HEALTHCHECK --interval=30s --timeout=5s --start-period=10s --retries=3 \
+  CMD node -e "fetch('http://127.0.0.1:' + (process.env.PORT || 3001) + '/health').then(r => process.exit(r.ok ? 0 : 1)).catch(() => process.exit(1))"
+
+CMD ["node", "apps/api/.output/server/index.mjs"]

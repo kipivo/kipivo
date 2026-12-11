@@ -1,0 +1,42 @@
+# syntax=docker/dockerfile:1.7
+
+FROM node:24-slim AS base
+ENV PNPM_HOME="/pnpm"
+ENV PATH="$PNPM_HOME:$PATH"
+RUN corepack enable && corepack prepare pnpm@11.1.1 --activate
+WORKDIR /repo
+
+FROM base AS builder
+COPY package.json pnpm-lock.yaml pnpm-workspace.yaml turbo.json tsconfig.base.json ./
+COPY packages/protocol/package.json ./packages/protocol/
+COPY packages/auth/package.json ./packages/auth/
+COPY packages/contract/package.json ./packages/contract/
+COPY packages/ui/package.json ./packages/ui/
+COPY apps/web/package.json ./apps/web/
+RUN --mount=type=cache,id=pnpm-store,target=/pnpm/store \
+    pnpm install --frozen-lockfile --filter web...
+
+COPY packages/protocol ./packages/protocol
+COPY packages/auth ./packages/auth
+COPY packages/contract ./packages/contract
+COPY packages/ui ./packages/ui
+COPY apps/web ./apps/web
+
+ENV NITRO_PRESET=node-server
+RUN pnpm --filter web... build
+
+FROM node:24-slim AS runner
+WORKDIR /app
+ENV NODE_ENV=production
+ENV HOST=0.0.0.0
+ENV PORT=3000
+
+COPY --from=builder /repo/apps/web/.output ./apps/web/.output
+
+USER node
+EXPOSE 3000
+
+HEALTHCHECK --interval=30s --timeout=5s --start-period=10s --retries=3 \
+  CMD node -e "fetch('http://127.0.0.1:' + (process.env.PORT || 3000) + '/').then(r => process.exit(r.ok ? 0 : 1)).catch(() => process.exit(1))"
+
+CMD ["node", "apps/web/.output/server/index.mjs"]

@@ -3,7 +3,8 @@ import test from "node:test";
 import { PGlite } from "@electric-sql/pglite";
 import { eq, getTableName } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/pglite";
-import { CLOUD_BASELINE_DDL } from "./ddl.js";
+import { migrate } from "drizzle-orm/pglite/migrator";
+import { CLOUD_MIGRATIONS_DIR } from "./client.js";
 import { cloudSchema, devices, users } from "./schema.js";
 
 test("cloudSchema defines zero-content cloud tables only (ADR-001)", () => {
@@ -19,11 +20,11 @@ test("cloudSchema defines zero-content cloud tables only (ADR-001)", () => {
   ]);
 });
 
-test("CLOUD_BASELINE_DDL applies cleanly to PostgreSQL (PGlite) and enforces unique email + cascade delete", async () => {
+test("drizzle-kit generated migrations apply cleanly to PostgreSQL (PGlite) and enforce unique email + cascade delete", async () => {
   const pglite = new PGlite();
   try {
-    await pglite.exec(CLOUD_BASELINE_DDL);
     const db = drizzle({ client: pglite });
+    await migrate(db, { migrationsFolder: CLOUD_MIGRATIONS_DIR });
 
     await db.insert(users).values({
       id: "usr_pg_01",

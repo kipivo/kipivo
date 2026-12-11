@@ -1,5 +1,7 @@
 export {
+  CLOUD_MIGRATIONS_DIR,
   createPostgresDb,
+  migratePostgresDb,
   type CloudDatabase,
   type CreatePostgresDbOptions,
   type PostgresDbHandle,

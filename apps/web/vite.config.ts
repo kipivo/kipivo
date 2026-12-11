@@ -5,6 +5,8 @@ import { voidmix } from "@voidmix/ui/vite";
 import { nitro } from "nitro/vite";
 import { defineConfig } from "vite";
 
+const nitroPreset = process.env.NITRO_PRESET ?? "node-server";
+
 const noStore = { headers: { "cache-control": "no-store" } };
 const privateDocument = {
   headers: {
@@ -20,7 +22,11 @@ export default defineConfig(({ command }) => ({
     tanstackStart(),
     command === "build" &&
       nitro({
-        preset: "node-server",
+        preset: nitroPreset,
+        cloudflare: {
+          deployConfig: false,
+          nodeCompat: true,
+        },
         routeRules: {
           "/assets/**": {
             headers: {

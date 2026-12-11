@@ -1,12 +1,18 @@
 import { nitro } from "nitro/vite";
 import { defineConfig } from "vite";
 
+const nitroPreset = process.env.NITRO_PRESET ?? "node-server";
+
 export default defineConfig({
   plugins: [
     nitro({
-      preset: "node-server",
+      preset: nitroPreset,
       serverDir: false,
       serverEntry: "./src/server.ts",
+      cloudflare: {
+        deployConfig: false,
+        nodeCompat: true,
+      },
     }),
   ],
   server: {

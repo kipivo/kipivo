@@ -6,6 +6,7 @@
   "scripts": {
     "dev": "vite",
     "build": "vite build",
+    "build:cf": "NITRO_PRESET=cloudflare-module vite build",
     "start": "node ./.output/server/index.mjs",
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "test": "node -e \"import('node:fs').then(fs => { if (!fs.existsSync('.output/server/index.mjs')) process.exit(1); console.log('web Nitro SSR bundle verified'); })\""

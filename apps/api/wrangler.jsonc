@@ -1,0 +1,16 @@
+{
+  "$schema": "https://unpkg.com/wrangler/config-schema.json",
+  "name": "kipivo-api",
+  "main": ".output/server/index.mjs",
+  "compatibility_date": "2026-12-11",
+  "compatibility_flags": ["nodejs_compat"],
+  "observability": {
+    "enabled": true,
+    "traces": {
+      "enabled": true,
+    },
+  },
+  // For production PostgreSQL on Workers, bind Hyperdrive:
+  // "hyperdrive": [{ "binding": "HYPERDRIVE", "id": "<hyperdrive-config-id>" }]
+  // For multi-isolate SSE/WebSocket relay fan-out on Workers, add a Durable Object binding.
+}
