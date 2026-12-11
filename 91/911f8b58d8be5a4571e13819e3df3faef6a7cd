@@ -1,0 +1,32 @@
+apps/api/package.json
+  h_f0766e80fd3864 7-8
+apps/api/src/app.ts
+  h_f0766e80fd3864 124-125
+apps/api/src/server.ts
+  h_f0766e80fd3864 1-55
+apps/cli/src/uds-client.ts
+  h_f0766e80fd3864 35-36,38
+apps/desktop/src-tauri/tauri.conf.json
+  h_f0766e80fd3864 23
+apps/desktop/src/routes/index.tsx
+  h_f0766e80fd3864 103
+apps/web/vite.config.ts
+  h_f0766e80fd3864 43,46-47
+packages/client/src/index.ts
+  h_f0766e80fd3864 66-67,119-121
+pnpm-lock.yaml
+  h_f0766e80fd3864 19-20,22-23,25-26,128,153,156,298,301,314,355,763-764,766-767,769-770,773,780-781,1192-1217,1602-1604,2866,2868-2871,2873,2875-2876,2878-2890,2894,2896,3128-3161,3590
+pnpm-workspace.yaml
+  h_f0766e80fd3864 15-17
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.6.24",
+  "base_commit_sha": "91911f8b58d8be5a4571e13819e3df3faef6a7cd",
+  "prompts": {},
+  "humans": {
+    "h_f0766e80fd3864": {
+      "author": "Zack <heyloyep@gmail.com>"
+    }
+  }
+}
