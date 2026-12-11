@@ -30,7 +30,12 @@ export { BASELINE_SCHEMA_HASH, BASELINE_SCHEMA_SQL, SCHEMA_EPOCH } from "./schem
 export {
   SqliteStorage,
   type CommandReceiptRecord,
+  type GoalProgressRecord,
+  type GoalRecord,
+  type GoalTaskRecord,
   type OutboxRecord,
+  type RoutineRecord,
   type SearchHit,
   type SqliteStorageOptions,
+  type StoredMemoryEntryRecord,
 } from "./sqlite-storage.js";

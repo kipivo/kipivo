@@ -28,6 +28,11 @@ import {
 import { implement } from "@orpc/server";
 import { RPCHandler } from "@orpc/server/node";
 import { PiHarnessAdapter } from "./pi-harness.js";
+import {
+  ProactiveOrchestrator,
+  type DecisionProvider,
+  type NotificationPolicyConfig,
+} from "./proactive.js";
 import { StdioRunnerClient } from "./runner-process.js";
 import { defaultSkillDiscoveryRoots, discoverSkillsIntoRegistry } from "./skills-loader.js";
 
@@ -49,11 +54,14 @@ export interface StartDaemonOptions {
   projectRootForSkills?: string;
   hostId?: string;
   resetOnSchemaMismatch?: boolean;
+  decisionProvider?: DecisionProvider;
+  notificationPolicy?: NotificationPolicyConfig;
 }
 
 export interface RunningDaemon {
   info: DaemonRuntimeInfo;
   engine: KipivoCoreEngine;
+  proactive: ProactiveOrchestrator;
   storage: SqliteStorage;
   fsStorage: LocalFsStorage;
   stop: (reason?: string) => Promise<void>;
@@ -109,7 +117,13 @@ export async function startDaemon(options: StartDaemonOptions = {}): Promise<Run
     sha256Hex: (input) => createHash("sha256").update(input).digest("hex"),
   };
 
-  const harness = options.harness ?? new PiHarnessAdapter();
+  let proactiveRef: ProactiveOrchestrator | null = null;
+  const harness =
+    options.harness ??
+    new PiHarnessAdapter({
+      compileRunPrompt: (ctx) =>
+        proactiveRef ? proactiveRef.compileHarnessRunPrompt(ctx) : ctx.task.prompt,
+    });
   const engine = new KipivoCoreEngine({
     storage,
     runner: runnerPort,
@@ -126,6 +140,16 @@ export async function startDaemon(options: StartDaemonOptions = {}): Promise<Run
       ...(options.projectRootForSkills ? { projectRoot: options.projectRootForSkills } : {}),
     }),
   );
+
+  const proactive = new ProactiveOrchestrator({
+    storage,
+    skills: engine.skills,
+    stateDir,
+    nowMs: clock.nowMs,
+    ...(options.decisionProvider ? { decisionProvider: options.decisionProvider } : {}),
+    ...(options.notificationPolicy ? { notificationPolicy: options.notificationPolicy } : {}),
+  });
+  proactiveRef = proactive;
 
   const hostId = options.hostId ?? `host_${os.hostname()}`;
   const token = randomBytes(24).toString("hex");
@@ -272,6 +296,25 @@ export async function startDaemon(options: StartDaemonOptions = {}): Promise<Run
         };
       }),
     },
+    goals: {
+      list: osImpl.goals.list.handler(({ input }) => proactive.listGoals(input.workspaceId)),
+      create: osImpl.goals.create.handler(({ input }) => proactive.createGoal(input)),
+      addTask: osImpl.goals.addTask.handler(({ input }) => proactive.addGoalTask(input)),
+      recordProgress: osImpl.goals.recordProgress.handler(({ input }) =>
+        proactive.recordGoalProgress(input),
+      ),
+    },
+    memory: {
+      list: osImpl.memory.list.handler(({ input }) => proactive.listMemory(input.workspaceId)),
+      record: osImpl.memory.record.handler(({ input }) => proactive.recordMemory(input)),
+      resolveConflict: osImpl.memory.resolveConflict.handler(({ input }) =>
+        proactive.resolveMemoryConflict(input),
+      ),
+    },
+    routines: {
+      list: osImpl.routines.list.handler(({ input }) => proactive.listRoutines(input.workspaceId)),
+      create: osImpl.routines.create.handler(({ input }) => proactive.createRoutine(input)),
+    },
     daemon: {
       shutdown: osImpl.daemon.shutdown.handler(({ input }) => {
         setImmediate(() => {
@@ -344,6 +387,7 @@ export async function startDaemon(options: StartDaemonOptions = {}): Promise<Run
   return {
     info,
     engine,
+    proactive,
     storage,
     fsStorage,
     stop: stopFn,

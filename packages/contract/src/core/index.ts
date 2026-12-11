@@ -117,6 +117,73 @@ export const DiagnosticExportOutputSchema = z.object({
   workspaceCount: z.number().int().nonnegative(),
 });
 
+export const GoalOutputSchema = z.object({
+  goalId: EntityIdSchema,
+  workspaceId: EntityIdSchema,
+  title: z.string().min(1),
+  kind: z.enum(["outcome", "ongoing"]),
+  state: z.enum(["active", "paused", "completed", "archived"]),
+  domain: z.string().nullable(),
+  description: z.string().nullable(),
+  rules: z.array(z.string()),
+  doneWhen: z.array(z.string()),
+  createdAt: z.string().min(1),
+  updatedAt: z.string().min(1),
+  revision: z.number().int().positive(),
+});
+
+export const GoalTaskOutputSchema = z.object({
+  taskId: EntityIdSchema,
+  workspaceId: EntityIdSchema,
+  goalId: EntityIdSchema,
+  worker: z.enum(["human", "agent"]),
+  state: z.enum(["open", "in_progress", "awaiting_confirmation", "done", "cancelled"]),
+  title: z.string().min(1),
+  description: z.string().optional(),
+  doneWhen: z.array(z.string()),
+  blockedBy: z.array(z.string()),
+  checkAt: z.string().nullable(),
+  dueAt: z.string().nullable(),
+  confirmationSummary: z.string().nullable().optional(),
+  createdAt: z.string().min(1),
+  updatedAt: z.string().min(1),
+  revision: z.number().int().positive(),
+});
+
+export const GoalProgressOutputSchema = z.object({
+  progressId: EntityIdSchema,
+  workspaceId: EntityIdSchema,
+  goalId: EntityIdSchema,
+  recordedAt: z.string().min(1),
+  summary: z.string().min(1),
+  content: z.string().optional(),
+});
+
+export const MemoryEntryOutputSchema = z.object({
+  id: EntityIdSchema,
+  workspaceId: EntityIdSchema,
+  key: z.string().min(1),
+  value: z.string().min(1),
+  sourceRef: z.string().min(1),
+  recordedAt: z.string().min(1),
+  conflict: z.boolean(),
+  conflictingValues: z.array(z.string()),
+});
+
+export const RoutineOutputSchema = z.object({
+  routineId: EntityIdSchema,
+  workspaceId: EntityIdSchema,
+  goalId: EntityIdSchema.nullable(),
+  name: z.string().min(1),
+  intervalSeconds: z.number().int().positive(),
+  prompt: z.string().min(1),
+  enabled: z.boolean(),
+  lastRunAt: z.string().nullable(),
+  nextRunAt: z.string().min(1),
+  createdAt: z.string().min(1),
+  updatedAt: z.string().min(1),
+});
+
 export const coreContract = {
   health: oc.output(
     z.object({
@@ -213,6 +280,90 @@ export const coreContract = {
           .optional(),
       )
       .output(DiagnosticExportOutputSchema),
+  },
+  goals: {
+    list: oc.input(z.object({ workspaceId: EntityIdSchema })).output(z.array(GoalOutputSchema)),
+    create: oc
+      .input(
+        z.object({
+          workspaceId: EntityIdSchema,
+          title: z.string().min(1),
+          kind: z.enum(["outcome", "ongoing"]).optional(),
+          domain: z.string().nullable().optional(),
+          description: z.string().nullable().optional(),
+          rules: z.array(z.string()).optional(),
+          doneWhen: z.array(z.string()).optional(),
+        }),
+      )
+      .output(GoalOutputSchema),
+    addTask: oc
+      .input(
+        z.object({
+          workspaceId: EntityIdSchema,
+          goalId: EntityIdSchema,
+          worker: z.enum(["human", "agent"]).optional(),
+          state: z
+            .enum(["open", "in_progress", "awaiting_confirmation", "done", "cancelled"])
+            .optional(),
+          title: z.string().min(1),
+          description: z.string().optional(),
+          doneWhen: z.array(z.string()).optional(),
+          blockedBy: z.array(z.string()).optional(),
+          checkAt: z.string().nullable().optional(),
+          dueAt: z.string().nullable().optional(),
+          confirmationSummary: z.string().nullable().optional(),
+        }),
+      )
+      .output(GoalTaskOutputSchema),
+    recordProgress: oc
+      .input(
+        z.object({
+          workspaceId: EntityIdSchema,
+          goalId: EntityIdSchema,
+          summary: z.string().min(1),
+          content: z.string().optional(),
+        }),
+      )
+      .output(GoalProgressOutputSchema),
+  },
+  memory: {
+    list: oc
+      .input(z.object({ workspaceId: EntityIdSchema }))
+      .output(z.array(MemoryEntryOutputSchema)),
+    record: oc
+      .input(
+        z.object({
+          workspaceId: EntityIdSchema,
+          key: z.string().min(1),
+          value: z.string().min(1),
+          sourceRef: z.string().min(1),
+        }),
+      )
+      .output(MemoryEntryOutputSchema),
+    resolveConflict: oc
+      .input(
+        z.object({
+          workspaceId: EntityIdSchema,
+          key: z.string().min(1),
+          chosenValue: z.string().min(1),
+          sourceRef: z.string().min(1),
+        }),
+      )
+      .output(MemoryEntryOutputSchema.nullable()),
+  },
+  routines: {
+    list: oc.input(z.object({ workspaceId: EntityIdSchema })).output(z.array(RoutineOutputSchema)),
+    create: oc
+      .input(
+        z.object({
+          workspaceId: EntityIdSchema,
+          goalId: EntityIdSchema.nullable().optional(),
+          name: z.string().min(1),
+          intervalSeconds: z.number().int().positive(),
+          prompt: z.string().min(1),
+        }),
+      )
+      .output(RoutineOutputSchema),
   },
   daemon: {
     shutdown: oc

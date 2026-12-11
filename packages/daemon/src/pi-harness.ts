@@ -15,6 +15,8 @@ export interface PiHarnessAdapterOptions {
   baseUrl?: string;
   apiKey?: string;
   streamFn?: StreamFn;
+  /** Optional @kipivo/context compiler hook that wraps task prompt with host <system-reminder>. */
+  compileRunPrompt?: (ctx: HarnessRunContext) => string;
 }
 
 const DEFAULT_COST = { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 };
@@ -116,7 +118,10 @@ export class PiHarnessAdapter implements HarnessAdapterPort {
     });
 
     try {
-      await agent.prompt(ctx.task.prompt);
+      const promptInput = this.#options.compileRunPrompt
+        ? this.#options.compileRunPrompt(ctx)
+        : ctx.task.prompt;
+      await agent.prompt(promptInput);
       if (!lastAssistantText) {
         const messages = agent.state.messages;
         for (let i = messages.length - 1; i >= 0; i -= 1) {

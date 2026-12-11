@@ -159,6 +159,79 @@ CREATE VIRTUAL TABLE IF NOT EXISTS search_fts USING fts5(
   title,
   body
 );
+
+CREATE TABLE IF NOT EXISTS goals (
+  id TEXT PRIMARY KEY,
+  workspace_id TEXT NOT NULL REFERENCES workspaces(id) ON DELETE CASCADE,
+  title TEXT NOT NULL,
+  kind TEXT NOT NULL CHECK (kind IN ('outcome', 'ongoing')),
+  state TEXT NOT NULL CHECK (state IN ('active', 'paused', 'completed', 'archived')),
+  domain TEXT,
+  description TEXT,
+  rules_json TEXT NOT NULL DEFAULT '[]',
+  done_when_json TEXT NOT NULL DEFAULT '[]',
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL,
+  revision INTEGER NOT NULL DEFAULT 1
+);
+CREATE INDEX IF NOT EXISTS idx_goals_workspace ON goals(workspace_id, state);
+
+CREATE TABLE IF NOT EXISTS goal_tasks (
+  id TEXT PRIMARY KEY,
+  workspace_id TEXT NOT NULL REFERENCES workspaces(id) ON DELETE CASCADE,
+  goal_id TEXT NOT NULL REFERENCES goals(id) ON DELETE CASCADE,
+  worker TEXT NOT NULL CHECK (worker IN ('human', 'agent')),
+  state TEXT NOT NULL CHECK (state IN ('open', 'in_progress', 'awaiting_confirmation', 'done', 'cancelled')),
+  title TEXT NOT NULL,
+  description TEXT,
+  done_when_json TEXT NOT NULL DEFAULT '[]',
+  blocked_by_json TEXT NOT NULL DEFAULT '[]',
+  check_at TEXT,
+  due_at TEXT,
+  confirmation_summary TEXT,
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL,
+  revision INTEGER NOT NULL DEFAULT 1
+);
+CREATE INDEX IF NOT EXISTS idx_goal_tasks_goal ON goal_tasks(goal_id);
+
+CREATE TABLE IF NOT EXISTS goal_progress (
+  id TEXT PRIMARY KEY,
+  workspace_id TEXT NOT NULL REFERENCES workspaces(id) ON DELETE CASCADE,
+  goal_id TEXT NOT NULL REFERENCES goals(id) ON DELETE CASCADE,
+  recorded_at TEXT NOT NULL,
+  summary TEXT NOT NULL,
+  content TEXT
+);
+CREATE INDEX IF NOT EXISTS idx_goal_progress_goal ON goal_progress(goal_id, recorded_at);
+
+CREATE TABLE IF NOT EXISTS routines (
+  id TEXT PRIMARY KEY,
+  workspace_id TEXT NOT NULL REFERENCES workspaces(id) ON DELETE CASCADE,
+  goal_id TEXT REFERENCES goals(id) ON DELETE SET NULL,
+  name TEXT NOT NULL,
+  interval_seconds INTEGER NOT NULL,
+  prompt TEXT NOT NULL,
+  enabled INTEGER NOT NULL DEFAULT 1,
+  last_run_at TEXT,
+  next_run_at TEXT NOT NULL,
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_routines_due ON routines(enabled, next_run_at);
+
+CREATE TABLE IF NOT EXISTS memory_entries (
+  id TEXT PRIMARY KEY,
+  workspace_id TEXT NOT NULL REFERENCES workspaces(id) ON DELETE CASCADE,
+  mem_key TEXT NOT NULL,
+  value TEXT NOT NULL,
+  source_ref TEXT NOT NULL,
+  recorded_at TEXT NOT NULL,
+  conflict INTEGER NOT NULL DEFAULT 0,
+  conflicting_values_json TEXT NOT NULL DEFAULT '[]',
+  UNIQUE(workspace_id, mem_key)
+);
+CREATE INDEX IF NOT EXISTS idx_memory_workspace ON memory_entries(workspace_id);
 `;
 
 export const BASELINE_SCHEMA_HASH = createHash("sha256")
