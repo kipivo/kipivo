@@ -1,0 +1,14 @@
+packages/daemon/src/acceptance-matrix.test.ts
+  h_f0766e80fd3864 1-654
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.6.24",
+  "base_commit_sha": "0f7b2eef3b1f959709a5571d9cbf4dbc60208faf",
+  "prompts": {},
+  "humans": {
+    "h_f0766e80fd3864": {
+      "author": "Zack <heyloyep@gmail.com>"
+    }
+  }
+}
