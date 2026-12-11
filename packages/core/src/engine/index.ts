@@ -11,6 +11,7 @@ import {
   type Project,
   type ProjectKind,
   type PtySession,
+  type ReviewComment,
   type Run,
   type Task,
   type Workspace,
@@ -243,6 +244,7 @@ export class KipivoCoreEngine {
 
     const txOut: {
       emittedEvent: WorkspaceEvent | null;
+      extraEmittedEvents: WorkspaceEvent[];
       resolvedApprovalSignal: {
         approvalId: string;
         decision: "allow" | "deny";
@@ -250,6 +252,7 @@ export class KipivoCoreEngine {
       } | null;
     } = {
       emittedEvent: null,
+      extraEmittedEvents: [],
       resolvedApprovalSignal: null,
     };
 
@@ -793,11 +796,149 @@ export class KipivoCoreEngine {
             data: { ptyId: body.ptyId },
           });
         }
+
+        case "review.comment.add": {
+          const run = this.#storage.getRun(body.runId);
+          if (!run || run.workspaceId !== envelope.workspaceId) {
+            return {
+              ok: false,
+              commandId: envelope.commandId,
+              code: "UNAUTHORIZED_SCOPE",
+              message: `Run ${body.runId} not found`,
+            };
+          }
+          const lineStart = Math.min(body.lineStart, body.lineEnd);
+          const lineEnd = Math.max(body.lineStart, body.lineEnd);
+          const safeBody = redactSecrets(body.body);
+          const comment: ReviewComment = {
+            id: this.#ids.next("rev"),
+            workspaceId: envelope.workspaceId,
+            runId: run.id,
+            file: body.file,
+            lineStart,
+            lineEnd,
+            hunkHash: body.hunkHash,
+            body: safeBody,
+            status: "open",
+            authorDeviceId: envelope.deviceId,
+            createdAt: nowIso,
+            version: 1,
+          };
+          this.#storage.insertReviewComment(comment);
+          txOut.emittedEvent = this.#storage.appendWorkspaceEvent({
+            eventId: this.#ids.next("ev"),
+            workspaceId: envelope.workspaceId,
+            at: nowIso,
+            entityType: "review_comment",
+            entityId: comment.id,
+            kind: "review.comment.added",
+            version: comment.version,
+            payload: { comment },
+          });
+
+          let steered = false;
+          let lastSeq = txOut.emittedEvent.workspaceSeq;
+          if (body.steerRun) {
+            const steerMode = body.steerMode ?? "queue";
+            const lineLabel = lineStart === lineEnd ? `L${lineStart}` : `L${lineStart}-L${lineEnd}`;
+            const steerMessage = `[Review ${comment.file}:${lineLabel} #${comment.hunkHash}] ${safeBody}`;
+            const steerEvent = this.#storage.appendWorkspaceEvent({
+              eventId: this.#ids.next("ev"),
+              workspaceId: envelope.workspaceId,
+              at: nowIso,
+              entityType: "run",
+              entityId: run.id,
+              kind: "run.steered",
+              version: run.version,
+              payload: {
+                runId: run.id,
+                mode: steerMode,
+                message: steerMessage,
+                reviewCommentId: comment.id,
+              },
+            });
+            txOut.extraEmittedEvents.push(steerEvent);
+            lastSeq = steerEvent.workspaceSeq;
+            steered = true;
+          }
+
+          return saveReceipt({
+            ok: true,
+            commandId: envelope.commandId,
+            replayed: false,
+            workspaceSeq: lastSeq,
+            data: { commentId: comment.id, runId: run.id, steered },
+          });
+        }
+
+        case "review.comment.resolve": {
+          const existing = this.#storage.getReviewComment(body.commentId);
+          if (!existing || existing.workspaceId !== envelope.workspaceId) {
+            return {
+              ok: false,
+              commandId: envelope.commandId,
+              code: "UNAUTHORIZED_SCOPE",
+              message: `Review comment ${body.commentId} not found`,
+            };
+          }
+          if (existing.status === "resolved") {
+            return {
+              ok: false,
+              commandId: envelope.commandId,
+              code: "ALREADY_DECIDED",
+              message: `Review comment ${existing.id} is already resolved`,
+            };
+          }
+          if (
+            envelope.expectedVersion !== undefined &&
+            existing.version !== envelope.expectedVersion
+          ) {
+            return {
+              ok: false,
+              commandId: envelope.commandId,
+              code: "STALE_VERSION",
+              message: `Expected review comment version ${envelope.expectedVersion}, actual ${existing.version}`,
+            };
+          }
+          const resolved = this.#storage.resolveReviewComment(
+            existing.id,
+            existing.version,
+            nowIso,
+          );
+          if (!resolved) {
+            return {
+              ok: false,
+              commandId: envelope.commandId,
+              code: "ALREADY_DECIDED",
+              message: "Concurrent review comment resolution detected",
+            };
+          }
+          txOut.emittedEvent = this.#storage.appendWorkspaceEvent({
+            eventId: this.#ids.next("ev"),
+            workspaceId: envelope.workspaceId,
+            at: nowIso,
+            entityType: "review_comment",
+            entityId: resolved.id,
+            kind: "review.comment.resolved",
+            version: resolved.version,
+            payload: { commentId: resolved.id, runId: resolved.runId, status: resolved.status },
+          });
+          return saveReceipt({
+            ok: true,
+            commandId: envelope.commandId,
+            replayed: false,
+            workspaceSeq: txOut.emittedEvent.workspaceSeq,
+            data: { commentId: resolved.id, status: resolved.status },
+          });
+        }
       }
     });
 
     if (txOut.emittedEvent) {
       this.#emitWorkspaceEvent(txOut.emittedEvent);
+    }
+    for (const extra of txOut.extraEmittedEvents) {
+      this.#emitWorkspaceEvent(extra);
     }
 
     if (txOut.resolvedApprovalSignal) {

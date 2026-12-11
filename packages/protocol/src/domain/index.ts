@@ -162,6 +162,26 @@ export const PtySessionSchema = z.object({
 });
 export type PtySession = z.infer<typeof PtySessionSchema>;
 
+export const ReviewCommentStatusSchema = z.enum(["open", "resolved"]);
+export type ReviewCommentStatus = z.infer<typeof ReviewCommentStatusSchema>;
+
+export const ReviewCommentSchema = z.object({
+  id: EntityIdSchema,
+  workspaceId: EntityIdSchema,
+  runId: EntityIdSchema,
+  file: z.string().min(1),
+  lineStart: z.number().int().positive(),
+  lineEnd: z.number().int().positive(),
+  hunkHash: z.string().min(1),
+  body: z.string().min(1),
+  status: ReviewCommentStatusSchema,
+  authorDeviceId: EntityIdSchema,
+  createdAt: IsoTimestampSchema,
+  resolvedAt: IsoTimestampSchema.optional(),
+  version: z.number().int().nonnegative(),
+});
+export type ReviewComment = z.infer<typeof ReviewCommentSchema>;
+
 export const CommandErrorCodeSchema = z.enum([
   "UNAUTHORIZED_SCOPE",
   "DEVICE_REVOKED",

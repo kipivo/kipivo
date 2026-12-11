@@ -5,6 +5,7 @@ import type {
   Checkpoint,
   Project,
   PtySession,
+  ReviewComment,
   Run,
   RunStatus,
   Task,
@@ -79,6 +80,14 @@ export interface StoragePort {
   insertPtySession(pty: PtySession): void;
   getPtySession(id: string): PtySession | null;
   updatePtySession(id: string, patch: { cols?: number; rows?: number; active?: boolean }): void;
+  insertReviewComment(comment: ReviewComment): void;
+  getReviewComment(id: string): ReviewComment | null;
+  listReviewComments(runId: string): ReviewComment[];
+  resolveReviewComment(
+    id: string,
+    expectedVersion: number,
+    resolvedAt: string,
+  ): ReviewComment | null;
   getCommandReceipt(commandId: string): CommandReceiptPortRecord | null;
   hasDeviceNonce(deviceId: string, nonce: string): boolean;
   insertCommandReceipt(receipt: CommandReceiptPortRecord): void;

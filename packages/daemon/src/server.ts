@@ -194,6 +194,18 @@ export async function startDaemon(options: StartDaemonOptions = {}): Promise<Run
       list: osImpl.projects.list.handler(({ input }) => storage.listProjects(input.workspaceId)),
       register: osImpl.projects.register.handler(({ input }) => engine.registerProject(input)),
     },
+    tasks: {
+      list: osImpl.tasks.list.handler(({ input }) => storage.listTasks(input.workspaceId)),
+    },
+    runs: {
+      list: osImpl.runs.list.handler(({ input }) => storage.listRuns(input.workspaceId)),
+    },
+    approvals: {
+      list: osImpl.approvals.list.handler(({ input }) => storage.listApprovals(input.workspaceId)),
+    },
+    reviews: {
+      list: osImpl.reviews.list.handler(({ input }) => storage.listReviewComments(input.runId)),
+    },
     commands: {
       execute: osImpl.commands.execute.handler(async ({ input }) => {
         const res = engine.executeCommand(input);

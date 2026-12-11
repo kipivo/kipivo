@@ -232,6 +232,23 @@ CREATE TABLE IF NOT EXISTS memory_entries (
   UNIQUE(workspace_id, mem_key)
 );
 CREATE INDEX IF NOT EXISTS idx_memory_workspace ON memory_entries(workspace_id);
+
+CREATE TABLE IF NOT EXISTS review_comments (
+  id TEXT PRIMARY KEY,
+  workspace_id TEXT NOT NULL REFERENCES workspaces(id) ON DELETE CASCADE,
+  run_id TEXT NOT NULL REFERENCES runs(id) ON DELETE CASCADE,
+  file TEXT NOT NULL,
+  line_start INTEGER NOT NULL,
+  line_end INTEGER NOT NULL,
+  hunk_hash TEXT NOT NULL,
+  body TEXT NOT NULL,
+  status TEXT NOT NULL CHECK (status IN ('open', 'resolved')),
+  author_device_id TEXT NOT NULL,
+  created_at TEXT NOT NULL,
+  resolved_at TEXT,
+  version INTEGER NOT NULL DEFAULT 1
+);
+CREATE INDEX IF NOT EXISTS idx_review_comments_run ON review_comments(run_id, status);
 `;
 
 export const BASELINE_SCHEMA_HASH = createHash("sha256")

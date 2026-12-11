@@ -169,12 +169,18 @@ importers:
 
   apps/cli:
     dependencies:
+      '@kipivo/client':
+        specifier: 'workspace:'
+        version: link:../../packages/client
       '@kipivo/contract':
         specifier: 'workspace:'
         version: link:../../packages/contract
       '@kipivo/daemon':
         specifier: 'workspace:'
         version: link:../../packages/daemon
+      '@kipivo/link':
+        specifier: 'workspace:'
+        version: link:../../packages/link
       '@kipivo/protocol':
         specifier: 'workspace:'
         version: link:../../packages/protocol

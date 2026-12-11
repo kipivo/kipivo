@@ -18,8 +18,10 @@
     "test": "node --test dist/**/*.test.js"
   },
   "dependencies": {
+    "@kipivo/client": "workspace:",
     "@kipivo/contract": "workspace:",
     "@kipivo/daemon": "workspace:",
+    "@kipivo/link": "workspace:",
     "@kipivo/protocol": "workspace:",
     "@orpc/client": "catalog:",
     "@orpc/contract": "catalog:"

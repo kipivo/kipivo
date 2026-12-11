@@ -8,6 +8,7 @@ import type {
   Checkpoint,
   Project,
   PtySession,
+  ReviewComment,
   Run,
   RunStatus,
   Task,
@@ -38,6 +39,7 @@ class InMemoryStorage implements StoragePort {
   approvals = new Map<string, Approval>();
   checkpoints = new Map<string, Checkpoint>();
   ptys = new Map<string, PtySession>();
+  reviewComments = new Map<string, ReviewComment>();
   receipts = new Map<string, CommandReceiptPortRecord>();
   events: WorkspaceEvent[] = [];
   seqByWorkspace = new Map<string, number>();
@@ -143,6 +145,33 @@ class InMemoryStorage implements StoragePort {
     if (!existing) return;
     this.ptys.set(id, { ...existing, ...patch });
   }
+  insertReviewComment(comment: ReviewComment): void {
+    this.reviewComments.set(comment.id, comment);
+  }
+  getReviewComment(id: string): ReviewComment | null {
+    return this.reviewComments.get(id) ?? null;
+  }
+  listReviewComments(runId: string): ReviewComment[] {
+    return [...this.reviewComments.values()].filter((c) => c.runId === runId);
+  }
+  resolveReviewComment(
+    id: string,
+    expectedVersion: number,
+    resolvedAt: string,
+  ): ReviewComment | null {
+    const existing = this.reviewComments.get(id);
+    if (!existing || existing.version !== expectedVersion || existing.status !== "open") {
+      return null;
+    }
+    const updated: ReviewComment = {
+      ...existing,
+      status: "resolved",
+      resolvedAt,
+      version: existing.version + 1,
+    };
+    this.reviewComments.set(id, updated);
+    return updated;
+  }
   getCommandReceipt(commandId: string): CommandReceiptPortRecord | null {
     return this.receipts.get(commandId) ?? null;
   }
@@ -227,6 +256,7 @@ function createDeps(harness?: HarnessAdapterPort) {
     engine,
     storage,
     runner,
+    clock,
     advanceMs: (ms: number) => {
       now += ms;
     },
@@ -510,4 +540,136 @@ test("PolicyEngine enforces L3 immutable kernel paths, SkillRegistry resolves 3-
   );
   assert.equal(scrubbed.includes("eyJhbGci"), false);
   assert.equal(scrubbed.includes("supersecretvalue123"), false);
+});
+
+test("review.comment.add persists line-range annotation, optionally steers run, and resolve enforces optimistic concurrency", () => {
+  const { engine, storage, clock } = createDeps();
+  const ws = engine.createWorkspace("Review WS");
+  const project = engine.registerProject({
+    workspaceId: ws.id,
+    name: "app",
+    kind: "git",
+    rootPath: "/tmp/app",
+  });
+
+  const taskRes = engine.executeCommand({
+    v: 1,
+    commandId: "cmd_rev_task",
+    clientKind: "local",
+    deviceId: "dev_1",
+    workspaceId: ws.id,
+    issuedAt: clock.nowIso(),
+    expiresAt: new Date(clock.nowMs() + 60_000).toISOString(),
+    nonce: "nonce_rev_task_01",
+    body: { type: "task.create", projectId: project.id, prompt: "Add auth guard" },
+  });
+  assert.equal(taskRes.ok, true);
+  if (!taskRes.ok) return;
+
+  const runRes = engine.executeCommand({
+    v: 1,
+    commandId: "cmd_rev_run",
+    clientKind: "local",
+    deviceId: "dev_1",
+    workspaceId: ws.id,
+    issuedAt: clock.nowIso(),
+    expiresAt: new Date(clock.nowMs() + 60_000).toISOString(),
+    nonce: "nonce_rev_run_01",
+    body: { type: "run.start", taskId: String(taskRes.data.taskId) },
+  });
+  assert.equal(runRes.ok, true);
+  if (!runRes.ok) return;
+  const runId = String(runRes.data.runId);
+
+  const addRes = engine.executeCommand({
+    v: 1,
+    commandId: "cmd_rev_add",
+    clientKind: "remote",
+    deviceId: "dev_phone",
+    workspaceId: ws.id,
+    issuedAt: clock.nowIso(),
+    expiresAt: new Date(clock.nowMs() + 60_000).toISOString(),
+    nonce: "nonce_rev_add_01",
+    body: {
+      type: "review.comment.add",
+      runId,
+      file: "src/auth.ts",
+      lineStart: 45,
+      lineEnd: 42,
+      hunkHash: "hunk_abc123",
+      body: "Use constant-time compare and drop API_KEY=supersecretvalue999",
+      steerRun: true,
+      steerMode: "interrupt",
+    },
+  });
+  assert.equal(addRes.ok, true);
+  if (!addRes.ok) return;
+  assert.equal(addRes.data.steered, true);
+  const commentId = String(addRes.data.commentId);
+
+  const comments = storage.listReviewComments(runId);
+  assert.equal(comments.length, 1);
+  assert.equal(comments[0]?.lineStart, 42);
+  assert.equal(comments[0]?.lineEnd, 45);
+  assert.equal(comments[0]?.body.includes("supersecretvalue999"), false);
+
+  const events = storage.listWorkspaceEventsAfter(ws.id, 0);
+  const steerEv = events.find((e) => e.kind === "run.steered");
+  assert.ok(steerEv);
+  assert.equal(
+    String((steerEv.payload as { message: string }).message).includes(
+      "[Review src/auth.ts:L42-L45 #hunk_abc123]",
+    ),
+    true,
+  );
+
+  // Stale version rejected
+  const staleRes = engine.executeCommand({
+    v: 1,
+    commandId: "cmd_rev_resolve_stale",
+    clientKind: "local",
+    deviceId: "dev_1",
+    workspaceId: ws.id,
+    issuedAt: clock.nowIso(),
+    expiresAt: new Date(clock.nowMs() + 60_000).toISOString(),
+    nonce: "nonce_rev_stale_01",
+    expectedVersion: 99,
+    body: { type: "review.comment.resolve", commentId },
+  });
+  assert.equal(staleRes.ok, false);
+  if (!staleRes.ok) {
+    assert.equal(staleRes.code, "STALE_VERSION");
+  }
+
+  // Resolve succeeds
+  const resolveRes = engine.executeCommand({
+    v: 1,
+    commandId: "cmd_rev_resolve_ok",
+    clientKind: "local",
+    deviceId: "dev_1",
+    workspaceId: ws.id,
+    issuedAt: clock.nowIso(),
+    expiresAt: new Date(clock.nowMs() + 60_000).toISOString(),
+    nonce: "nonce_rev_ok_01",
+    expectedVersion: 1,
+    body: { type: "review.comment.resolve", commentId },
+  });
+  assert.equal(resolveRes.ok, true);
+
+  // Double resolve returns ALREADY_DECIDED
+  const dupRes = engine.executeCommand({
+    v: 1,
+    commandId: "cmd_rev_resolve_dup",
+    clientKind: "local",
+    deviceId: "dev_1",
+    workspaceId: ws.id,
+    issuedAt: clock.nowIso(),
+    expiresAt: new Date(clock.nowMs() + 60_000).toISOString(),
+    nonce: "nonce_rev_dup_01",
+    body: { type: "review.comment.resolve", commentId },
+  });
+  assert.equal(dupRes.ok, false);
+  if (!dupRes.ok) {
+    assert.equal(dupRes.code, "ALREADY_DECIDED");
+  }
 });

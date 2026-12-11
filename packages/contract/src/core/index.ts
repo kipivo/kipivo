@@ -6,10 +6,14 @@ import {
   WorkspaceEventSchema,
 } from "@kipivo/protocol/client";
 import {
+  ApprovalSchema,
   CommandErrorCodeSchema,
   EntityIdSchema,
   ProjectKindSchema,
   ProjectSchema,
+  ReviewCommentSchema,
+  RunSchema,
+  TaskSchema,
   WorkspaceSchema,
 } from "@kipivo/protocol/domain";
 import { z } from "zod";
@@ -211,6 +215,18 @@ export const coreContract = {
         }),
       )
       .output(ProjectSchema),
+  },
+  tasks: {
+    list: oc.input(z.object({ workspaceId: EntityIdSchema })).output(z.array(TaskSchema)),
+  },
+  runs: {
+    list: oc.input(z.object({ workspaceId: EntityIdSchema })).output(z.array(RunSchema)),
+  },
+  approvals: {
+    list: oc.input(z.object({ workspaceId: EntityIdSchema })).output(z.array(ApprovalSchema)),
+  },
+  reviews: {
+    list: oc.input(z.object({ runId: EntityIdSchema })).output(z.array(ReviewCommentSchema)),
   },
   commands: {
     execute: oc.input(CommandEnvelopeSchema).output(CommandResultSchema),

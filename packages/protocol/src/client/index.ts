@@ -127,6 +127,21 @@ export const CommandBodySchema = z.discriminatedUnion("type", [
     type: z.literal("pty.close"),
     ptyId: EntityIdSchema,
   }),
+  z.object({
+    type: z.literal("review.comment.add"),
+    runId: EntityIdSchema,
+    file: z.string().min(1),
+    lineStart: z.number().int().positive(),
+    lineEnd: z.number().int().positive(),
+    hunkHash: z.string().min(1),
+    body: z.string().min(1),
+    steerRun: z.boolean().optional(),
+    steerMode: SteerModeSchema.optional(),
+  }),
+  z.object({
+    type: z.literal("review.comment.resolve"),
+    commentId: EntityIdSchema,
+  }),
 ]);
 export type CommandBody = z.infer<typeof CommandBodySchema>;
 
@@ -153,6 +168,7 @@ export const WorkspaceEntityTypeSchema = z.enum([
   "checkpoint",
   "artifact",
   "pty",
+  "review_comment",
 ]);
 export type WorkspaceEntityType = z.infer<typeof WorkspaceEntityTypeSchema>;
 
