@@ -1,8 +1,13 @@
 #![forbid(unsafe_code)]
 
+mod sidecar;
 mod uds_bridge;
 
 use std::collections::HashMap;
+use std::time::Duration;
+
+use sidecar::{DaemonSidecarManager, DaemonSpawnSpec, DaemonStatusSnapshot};
+use tauri::{Manager, RunEvent, State, WindowEvent};
 use uds_bridge::{RpcBridgeResponse, proxy_rpc_over_uds};
 
 #[tauri::command]
@@ -15,10 +20,61 @@ fn kipivo_rpc(
     proxy_rpc_over_uds(&method, &path, headers, body_base64, None)
 }
 
+#[tauri::command]
+fn kipivo_daemon_status(manager: State<'_, DaemonSidecarManager>) -> DaemonStatusSnapshot {
+    manager.status()
+}
+
+#[tauri::command]
+fn kipivo_start_daemon(
+    program: String,
+    args: Vec<String>,
+    state_dir: Option<String>,
+    manager: State<'_, DaemonSidecarManager>,
+) -> Result<u32, String> {
+    let status = manager.status();
+    if status.running
+        && let Some(pid) = status.pid
+    {
+        return Ok(pid);
+    }
+    manager.spawn_managed_child(&DaemonSpawnSpec {
+        program,
+        args,
+        state_dir,
+    })
+}
+
+#[tauri::command]
+fn kipivo_set_keep_alive(keep_alive: bool, manager: State<'_, DaemonSidecarManager>) -> bool {
+    manager.set_keep_running_on_window_close(keep_alive)
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
-    tauri::Builder::default()
-        .invoke_handler(tauri::generate_handler![kipivo_rpc])
-        .run(tauri::generate_context!())
-        .expect("error while running Kipivo Desktop");
+    let app = tauri::Builder::default()
+        .manage(DaemonSidecarManager::default())
+        .on_window_event(|window, event| {
+            if let WindowEvent::CloseRequested { .. } = event {
+                let manager = window.state::<DaemonSidecarManager>();
+                if !manager.keep_running_on_window_close() {
+                    manager.shutdown_graceful(Duration::from_secs(3));
+                }
+            }
+        })
+        .invoke_handler(tauri::generate_handler![
+            kipivo_rpc,
+            kipivo_daemon_status,
+            kipivo_start_daemon,
+            kipivo_set_keep_alive
+        ])
+        .build(tauri::generate_context!())
+        .expect("error while building Kipivo Desktop");
+
+    app.run(|app_handle, event| {
+        if let RunEvent::Exit = event {
+            let manager = app_handle.state::<DaemonSidecarManager>();
+            manager.shutdown_graceful(Duration::from_secs(3));
+        }
+    });
 }
