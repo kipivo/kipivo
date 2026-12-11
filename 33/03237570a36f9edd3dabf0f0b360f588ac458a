@@ -1,0 +1,118 @@
+.oxlintrc.json
+  h_f0766e80fd3864 26-39
+ARCHITECTURE.md
+  h_f0766e80fd3864 110,134-135,137-138,142
+Cargo.lock
+  h_f0766e80fd3864 5-85,92-104,113-130,137-169,215,231-277,289-349,356-455
+Cargo.toml
+  h_f0766e80fd3864 3,12-13,16-17
+apps/cli/package.json
+  h_f0766e80fd3864 1-30
+apps/cli/src/cli.test.ts
+  h_f0766e80fd3864 1-77
+apps/cli/src/commands/serve.ts
+  h_f0766e80fd3864 1-31
+apps/cli/src/index.ts
+  h_f0766e80fd3864 1-99
+apps/cli/src/uds-client.ts
+  h_f0766e80fd3864 1-92
+apps/cli/tsconfig.json
+  h_f0766e80fd3864 1-8
+crates/runner/Cargo.toml
+  h_f0766e80fd3864 1-22
+crates/runner/src/main.rs
+  h_f0766e80fd3864 1-540
+crates/runner/src/pty.rs
+  h_f0766e80fd3864 1-241
+crates/runner/src/spool.rs
+  h_f0766e80fd3864 1-95
+crates/runner/src/worktree.rs
+  h_f0766e80fd3864 1-369
+package.json
+  h_f0766e80fd3864 16-17
+packages/auth/package.json
+  h_f0766e80fd3864 1-32
+packages/auth/src/auth.test.ts
+  h_f0766e80fd3864 1-125
+packages/auth/src/client/index.ts
+  h_f0766e80fd3864 1-176
+packages/auth/src/server/index.ts
+  h_f0766e80fd3864 1-106
+packages/auth/src/shared/index.ts
+  h_f0766e80fd3864 1-157
+packages/auth/tsconfig.json
+  h_f0766e80fd3864 1-8
+packages/contract/package.json
+  h_f0766e80fd3864 1-25
+packages/contract/src/contract.test.ts
+  h_f0766e80fd3864 1-16
+packages/contract/src/core/index.ts
+  h_f0766e80fd3864 1-126
+packages/contract/tsconfig.json
+  h_f0766e80fd3864 1-8
+packages/core/package.json
+  h_f0766e80fd3864 1-23
+packages/core/src/core.test.ts
+  h_f0766e80fd3864 1-513
+packages/core/src/engine/index.ts
+  h_f0766e80fd3864 1-1192
+packages/core/src/index.ts
+  h_f0766e80fd3864 1-31
+packages/core/src/policy/index.ts
+  h_f0766e80fd3864 1-179
+packages/core/src/ports/index.ts
+  h_f0766e80fd3864 1-125
+packages/core/src/skills/index.ts
+  h_f0766e80fd3864 1-105
+packages/core/tsconfig.json
+  h_f0766e80fd3864 1-8
+packages/daemon/package.json
+  h_f0766e80fd3864 1-30
+packages/daemon/src/daemon.test.ts
+  h_f0766e80fd3864 1-302
+packages/daemon/src/index.ts
+  h_f0766e80fd3864 1-13
+packages/daemon/src/pi-harness.ts
+  h_f0766e80fd3864 1-214
+packages/daemon/src/runner-process.ts
+  h_f0766e80fd3864 1-130
+packages/daemon/src/server.ts
+  h_f0766e80fd3864 1-274
+packages/daemon/src/skills-loader.ts
+  h_f0766e80fd3864 1-55
+packages/daemon/tsconfig.json
+  h_f0766e80fd3864 1-8
+packages/storage/package.json
+  h_f0766e80fd3864 1-23
+packages/storage/src/fs-storage.ts
+  h_f0766e80fd3864 1-105
+packages/storage/src/index.ts
+  h_f0766e80fd3864 1-9
+packages/storage/src/schema.ts
+  h_f0766e80fd3864 1-166
+packages/storage/src/sqlite-storage.ts
+  h_f0766e80fd3864 1-881
+packages/storage/src/storage.test.ts
+  h_f0766e80fd3864 1-129
+packages/storage/tsconfig.json
+  h_f0766e80fd3864 1-8
+pnpm-lock.yaml
+  h_f0766e80fd3864 9-23,64-155,166-175,188-357,602-659,693-832,862-899,904-909,914-917,926-941,947-1284,1399-1459,1482-1614,1661-1693,1696-1699,1709-1712,1717-1720
+pnpm-workspace.yaml
+  h_f0766e80fd3864 5-10,12-17
+tools/architecture-checks/run.mjs
+  h_f0766e80fd3864 7,15,29-36,47,56,181-189
+tools/architecture-checks/run.test.mjs
+  h_f0766e80fd3864 31,34,45,48-49
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.6.24",
+  "base_commit_sha": "3303237570a36f9edd3dabf0f0b360f588ac458a",
+  "prompts": {},
+  "humans": {
+    "h_f0766e80fd3864": {
+      "author": "Zack <heyloyep@gmail.com>"
+    }
+  }
+}
