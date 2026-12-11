@@ -1,0 +1,26 @@
+.oxlintrc.json
+  h_f0766e80fd3864 38-39
+AGENTS.md
+  h_f0766e80fd3864 15,17,21
+ARCHITECTURE.md
+  h_f0766e80fd3864 114-115,138,142,150-152,155,187
+docs/adr/ADR-002.md
+  h_f0766e80fd3864 13
+docs/adr/ADR-007.md
+  h_f0766e80fd3864 12
+docs/adr/ADR-013.md
+  h_f0766e80fd3864 13
+tools/architecture-checks/run.mjs
+  h_f0766e80fd3864 31,40,48
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.6.24",
+  "base_commit_sha": "e7a9556710a9e30c0662a18d3efad72218c541a8",
+  "prompts": {},
+  "humans": {
+    "h_f0766e80fd3864": {
+      "author": "Zack <heyloyep@gmail.com>"
+    }
+  }
+}
