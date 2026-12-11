@@ -17,6 +17,7 @@ import {
   NoiseXXResponder,
   PeerAuthorizationRegistry,
   PriorityMuxScheduler,
+  SmartHostTransport,
 } from "./index.js";
 
 test("Noise XX pairing produces matching SAS codes, mutual fingerprints, and rejects MITM tampering", async () => {
@@ -246,4 +247,76 @@ test("Encrypted RPC tunnel hides request/response plaintext completely from tran
     assert.equal(asText.includes("TOP_SECRET_PROMPT_42"), false);
     assert.equal(asText.includes("secret-create"), false);
   }
+});
+
+test("SmartHostTransport prefers LAN -> Tailscale Mesh -> Cloud Relay, rejects plaintext routes, and fails over automatically", async () => {
+  const receivedFrames: Array<{ route: string; bytes: Uint8Array }> = [];
+  let lanShouldFailOnSend = true;
+
+  const transport = new SmartHostTransport([
+    {
+      kind: "cloud_relay",
+      endpointUrl: "https://relay.kipivo.dev/api/relay",
+      e2eeProtected: true,
+      probe: async () => ({ reachable: true, rttMs: 48 }),
+      connect: async () => ({
+        async sendCiphertext(ct) {
+          receivedFrames.push({ route: "cloud_relay", bytes: ct });
+        },
+        async receiveCiphertext() {
+          return new Uint8Array([9, 9]);
+        },
+      }),
+    },
+    {
+      kind: "tailscale_mesh",
+      endpointUrl: "wss://100.64.0.12:4433/link",
+      e2eeProtected: false, // Must be rejected by zero-trust E2EE rule!
+      probe: async () => ({ reachable: true, rttMs: 12 }),
+      connect: async () => ({
+        async sendCiphertext() {},
+        async receiveCiphertext() {
+          return new Uint8Array([2]);
+        },
+      }),
+    },
+    {
+      kind: "lan_direct",
+      endpointUrl: "wss://192.168.1.50:4433/link",
+      e2eeProtected: true,
+      probe: async () => ({ reachable: true, rttMs: 2 }),
+      connect: async () => ({
+        async sendCiphertext(ct) {
+          if (lanShouldFailOnSend) {
+            throw new Error("LAN link dropped");
+          }
+          receivedFrames.push({ route: "lan_direct", bytes: ct });
+        },
+        async receiveCiphertext() {
+          return new Uint8Array([1, 1]);
+        },
+      }),
+    },
+  ]);
+
+  // Initial connect picks LAN direct first despite unsorted input order
+  const selected = await transport.connect();
+  assert.equal(selected, "lan_direct");
+  assert.equal(transport.telemetry.activeRoute, "lan_direct");
+
+  // When LAN drops on send, Tailscale (non-E2EE) is rejected and failover lands on Cloud E2EE Relay
+  await transport.sendCiphertext(new Uint8Array([42, 43]));
+  assert.equal(transport.telemetry.activeRoute, "cloud_relay");
+  assert.equal(transport.telemetry.failoverCount, 1);
+  assert.equal(receivedFrames.length, 1);
+  assert.equal(receivedFrames[0]?.route, "cloud_relay");
+  const reply = await transport.receiveCiphertext();
+  assert.deepEqual([...reply], [9, 9]);
+  lanShouldFailOnSend = false;
+  assert.equal(
+    transport.telemetry.attempts.some(
+      (a) => a.kind === "tailscale_mesh" && a.error?.includes("non-E2EE"),
+    ),
+    true,
+  );
 });

@@ -64,3 +64,11 @@ export {
   type TunnelHttpRequest,
   type TunnelHttpResponse,
 } from "./rpc-tunnel.js";
+export {
+  ROUTE_PRIORITY_ORDER,
+  SmartHostTransport,
+  type HostRouteCandidate,
+  type HostRouteKind,
+  type RouteAttemptRecord,
+  type SmartTransportTelemetry,
+} from "./smart-transport.js";

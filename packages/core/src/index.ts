@@ -1,5 +1,20 @@
 export { KipivoCoreEngine, type CommandResult, type CoreEngineDeps } from "./engine/index.js";
 export {
+  BestOfNCoordinator,
+  CanaryWatchdog,
+  classifyAutonomyTier,
+  type AutonomyClassification,
+  type AutonomyTier,
+  type BestOfNCandidatePlan,
+  type BestOfNCandidateResult,
+  type BestOfNEvaluation,
+  type CanaryRollbackPlan,
+  type CanarySample,
+  type CanaryThresholds,
+  type CanaryVerdict,
+  type DisqualifiedCandidate,
+} from "./evolution/index.js";
+export {
   buildRunGrantKey,
   canonicalizeJson,
   computeApprovalDigest,

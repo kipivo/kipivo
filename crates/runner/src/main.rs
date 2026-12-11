@@ -1,5 +1,6 @@
 #![forbid(unsafe_code)]
 
+mod pool;
 mod pty;
 mod spool;
 mod worktree;
@@ -15,6 +16,7 @@ use kipivo_wire::{
     CoreToRunnerMessage, ProjectKind, RUNNER_PROTOCOL_VERSION, ReconcileExecutionState,
     RunnerCapability, RunnerExecutionOutcome, RunnerToCoreMessage,
 };
+use pool::ConcurrencyPool;
 use pty::PtyManager;
 use serde_json::json;
 use spool::{ExecutionRecord, SpoolStore};
@@ -77,6 +79,7 @@ fn now_iso_approx() -> String {
 fn main() {
     let cfg = parse_args();
     let mut spool = SpoolStore::new(&cfg.state_dir).expect("initialize spool store");
+    let mut pool = ConcurrencyPool::new(cfg.max_concurrency);
     let (tx, rx) = mpsc::channel::<RunnerToCoreMessage>();
     let mut ptys = PtyManager::new(tx.clone());
 
@@ -96,7 +99,7 @@ fn main() {
         min_supported_version: 1,
         runner_id: cfg.runner_id.clone(),
         runner_version: env!("CARGO_PKG_VERSION").to_string(),
-        max_concurrency: cfg.max_concurrency,
+        max_concurrency: pool.max_concurrency(),
         capabilities: vec![
             RunnerCapability::Worktree,
             RunnerCapability::Directory,
@@ -117,12 +120,13 @@ fn main() {
             continue;
         };
 
-        let should_exit = handle_message(&cfg, &mut spool, &mut ptys, &tx, msg);
+        let should_exit = handle_message(&cfg, &mut spool, &mut pool, &mut ptys, &tx, msg);
         if should_exit {
             break;
         }
     }
 
+    let _ = pool.drain_all();
     ptys.shutdown_all();
     drop(tx);
     let _ = writer_handle.join();
@@ -131,6 +135,7 @@ fn main() {
 fn handle_message(
     cfg: &RunnerConfig,
     spool: &mut SpoolStore,
+    pool: &mut ConcurrencyPool,
     ptys: &mut PtyManager,
     tx: &mpsc::Sender<RunnerToCoreMessage>,
     msg: CoreToRunnerMessage,
@@ -143,6 +148,16 @@ fn handle_message(
             base_sha,
             ..
         } => {
+            if let Err(err) = pool.try_acquire(&execution_id) {
+                let _ = tx.send(RunnerToCoreMessage::ExecutionCompleted {
+                    execution_id,
+                    outcome: RunnerExecutionOutcome::Failed,
+                    head_sha: None,
+                    error_message: Some(err),
+                    completed_at: now_iso_approx(),
+                });
+                return false;
+            }
             let root = PathBuf::from(&root_path);
             match prepare_execution_workspace(
                 &cfg.state_dir,
@@ -170,6 +185,7 @@ fn handle_message(
                     });
                 }
                 Err(err) => {
+                    pool.release(&execution_id);
                     let _ = tx.send(RunnerToCoreMessage::ExecutionCompleted {
                         execution_id,
                         outcome: RunnerExecutionOutcome::Failed,
@@ -182,6 +198,7 @@ fn handle_message(
             false
         }
         CoreToRunnerMessage::ExecutionCancel { execution_id, .. } => {
+            pool.release(&execution_id);
             if let Some(rec) = spool.get_mut(&execution_id) {
                 rec.state = ReconcileExecutionState::Completed;
             }
@@ -297,6 +314,7 @@ fn handle_message(
             };
             match merged {
                 Ok(head_sha) => {
+                    pool.release(&execution_id);
                     if let Some(rec) = spool.get_mut(&execution_id) {
                         rec.state = ReconcileExecutionState::Completed;
                     }
@@ -387,6 +405,11 @@ fn handle_message(
             false
         }
         CoreToRunnerMessage::RunnerShutdown { .. } => {
+            for exec_id in pool.drain_all() {
+                if let Some(rec) = spool.get_mut(&exec_id) {
+                    rec.state = ReconcileExecutionState::Completed;
+                }
+            }
             ptys.shutdown_all();
             true
         }
@@ -536,5 +559,117 @@ mod tests {
         assert!(saw_ready, "expected headless VT snapshot to contain marker");
         mgr.shutdown_all();
         let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn bare_metal_concurrency_pool_enforces_limits_and_releases_on_cancel_and_shutdown() {
+        let state = temp_dir("pool-state");
+        let work_dir = temp_dir("pool-work");
+        let cfg = RunnerConfig {
+            runner_id: "runner_factory".to_string(),
+            state_dir: state.clone(),
+            max_concurrency: 2,
+        };
+        let mut spool = SpoolStore::new(&state).unwrap();
+        let mut pool = ConcurrencyPool::new(cfg.max_concurrency);
+        let (tx, rx) = mpsc::channel();
+        let mut ptys = PtyManager::new(tx.clone());
+
+        assert_eq!(pool.max_concurrency(), 2);
+
+        for i in 1..=2 {
+            let should_exit = handle_message(
+                &cfg,
+                &mut spool,
+                &mut pool,
+                &mut ptys,
+                &tx,
+                CoreToRunnerMessage::ExecutionStart {
+                    execution_id: format!("exec_{i}"),
+                    workspace_id: "ws_1".to_string(),
+                    run_id: format!("run_{i}"),
+                    project_kind: ProjectKind::Directory,
+                    root_path: work_dir.to_string_lossy().to_string(),
+                    base_sha: None,
+                    executor_mode: kipivo_wire::ExecutorMode::Api,
+                    command: None,
+                },
+            );
+            assert!(!should_exit);
+            assert!(matches!(
+                rx.try_recv().unwrap(),
+                RunnerToCoreMessage::ExecutionAccepted { .. }
+            ));
+        }
+        assert_eq!(pool.active_count(), 2);
+
+        // 3rd concurrent execution hits bounded backpressure cleanly
+        let _ = handle_message(
+            &cfg,
+            &mut spool,
+            &mut pool,
+            &mut ptys,
+            &tx,
+            CoreToRunnerMessage::ExecutionStart {
+                execution_id: "exec_3".to_string(),
+                workspace_id: "ws_1".to_string(),
+                run_id: "run_3".to_string(),
+                project_kind: ProjectKind::Directory,
+                root_path: work_dir.to_string_lossy().to_string(),
+                base_sha: None,
+                executor_mode: kipivo_wire::ExecutorMode::Api,
+                command: None,
+            },
+        );
+        match rx.try_recv().unwrap() {
+            RunnerToCoreMessage::ExecutionCompleted {
+                execution_id,
+                outcome,
+                error_message,
+                ..
+            } => {
+                assert_eq!(execution_id, "exec_3");
+                assert_eq!(outcome, RunnerExecutionOutcome::Failed);
+                assert!(
+                    error_message
+                        .unwrap_or_default()
+                        .contains("concurrency limit reached")
+                );
+            }
+            other => panic!("expected ExecutionCompleted failed, got {other:?}"),
+        }
+
+        // Cancelling exec_1 frees a slot
+        let _ = handle_message(
+            &cfg,
+            &mut spool,
+            &mut pool,
+            &mut ptys,
+            &tx,
+            CoreToRunnerMessage::ExecutionCancel {
+                execution_id: "exec_1".to_string(),
+                reason: Some("slot free".to_string()),
+            },
+        );
+        let _ = rx.try_recv().unwrap();
+        assert_eq!(pool.active_count(), 1);
+
+        // Explicit RunnerShutdown drains all remaining slots cleanly
+        let exited = handle_message(
+            &cfg,
+            &mut spool,
+            &mut pool,
+            &mut ptys,
+            &tx,
+            CoreToRunnerMessage::RunnerShutdown {
+                reason: "test shutdown".to_string(),
+                grace_period_ms: 1000,
+            },
+        );
+        assert!(exited);
+        assert_eq!(pool.active_count(), 0);
+
+        let _ = fs::remove_dir_all(&state);
+        let _ = fs::remove_dir_all(&work_dir);
     }
 }
