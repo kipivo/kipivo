@@ -1,0 +1,56 @@
+.dockerignore
+  h_f0766e80fd3864 1-25
+apps/api/package.json
+  h_f0766e80fd3864 9
+apps/api/railway.json
+  h_f0766e80fd3864 1-13
+apps/api/vite.config.ts
+  h_f0766e80fd3864 4-5,9,12-15
+apps/api/wrangler.jsonc
+  h_f0766e80fd3864 1-16
+apps/web/package.json
+  h_f0766e80fd3864 9
+apps/web/railway.json
+  h_f0766e80fd3864 1-13
+apps/web/vite.config.ts
+  h_f0766e80fd3864 8-9,25-29
+apps/web/wrangler.jsonc
+  h_f0766e80fd3864 1-17
+docker-compose.yml
+  h_f0766e80fd3864 1-53
+docker/Dockerfile.api
+  h_f0766e80fd3864 1-45
+docker/Dockerfile.web
+  h_f0766e80fd3864 1-42
+docs/operations/deployment.md
+  h_f0766e80fd3864 1-74
+packages/db/drizzle.config.ts
+  h_f0766e80fd3864 1-12
+packages/db/drizzle/20261211111913_round_retro_girl/migration.sql
+  h_f0766e80fd3864 1-85
+packages/db/drizzle/20261211111913_round_retro_girl/snapshot.json
+  h_f0766e80fd3864 1-1354
+packages/db/package.json
+  h_f0766e80fd3864 19-24,33-34
+packages/db/src/client.ts
+  h_f0766e80fd3864 1-2,4,13-17,45-55
+packages/db/src/db.test.ts
+  h_f0766e80fd3864 6-7,23,27
+packages/db/src/index.ts
+  h_f0766e80fd3864 2,4
+pnpm-lock.yaml
+  h_f0766e80fd3864 76-78,428-430,1709-1721,3698-3701
+pnpm-workspace.yaml
+  h_f0766e80fd3864 37
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.6.24",
+  "base_commit_sha": "574d4a4d339bf2171d8895687e90be995664771d",
+  "prompts": {},
+  "humans": {
+    "h_f0766e80fd3864": {
+      "author": "Zack <heyloyep@gmail.com>"
+    }
+  }
+}
