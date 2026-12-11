@@ -1,0 +1,28 @@
+crates/runner/src/main.rs
+  h_f0766e80fd3864 3,19,82,102,123,129,138,151-160,188,201,317,408-412,563-674
+crates/runner/src/pool.rs
+  h_f0766e80fd3864 1-49
+packages/core/src/evolution/evolution.test.ts
+  h_f0766e80fd3864 1-135
+packages/core/src/evolution/index.ts
+  h_f0766e80fd3864 1-307
+packages/core/src/index.ts
+  h_f0766e80fd3864 2-16
+packages/link/src/index.ts
+  h_f0766e80fd3864 67-74
+packages/link/src/link.test.ts
+  h_f0766e80fd3864 20,251-322
+packages/link/src/smart-transport.ts
+  h_f0766e80fd3864 1-128
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.6.24",
+  "base_commit_sha": "25a2c8aa44ef2588bc19fc470f66105b488f5e87",
+  "prompts": {},
+  "humans": {
+    "h_f0766e80fd3864": {
+      "author": "Zack <heyloyep@gmail.com>"
+    }
+  }
+}
