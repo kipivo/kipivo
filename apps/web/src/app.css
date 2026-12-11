@@ -1,0 +1,5 @@
+@import "tailwindcss";
+@import "@kipivo/ui/theme.css";
+
+@source ".";
+@source "../../../packages/ui/src/web";

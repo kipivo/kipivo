@@ -1,156 +1,80 @@
-import type { ButtonHTMLAttributes, HTMLAttributes, InputHTMLAttributes, ReactNode } from "react";
-import { tokens } from "../tokens/index.js";
+import { Input as BaseInput } from "@base-ui/react/input";
+import { Card, CardContent, CardHeader } from "@voidmix/ui/components/card";
+import type { ComponentProps, ReactNode } from "react";
 
-export interface ButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
-  variant?: "primary" | "secondary" | "danger" | "ghost";
-  size?: "sm" | "md";
-}
+// Re-export curated Voidmix UI primitives & AI Agent blocks (https://ui.voidmix.com/)
+export {
+  AuthCard,
+  type AuthCardProps,
+  type AuthMode,
+  type AuthSubmitPayload,
+} from "@voidmix/ui/blocks/auth-card";
+export {
+  FeatureBento,
+  type BentoFeatureItem,
+  type FeatureBentoProps,
+} from "@voidmix/ui/blocks/feature-bento";
+export { HeroSection, type HeroSectionProps } from "@voidmix/ui/blocks/hero-section";
+export {
+  SiteFooter,
+  type FooterColumn,
+  type SiteFooterProps,
+} from "@voidmix/ui/blocks/site-footer";
+export {
+  SiteHeader,
+  type SiteHeaderItem,
+  type SiteHeaderProps,
+} from "@voidmix/ui/blocks/site-header";
+export {
+  ApprovalCard,
+  type ApprovalCardProps,
+  type ApprovalDetail,
+  type ApprovalRisk,
+} from "@voidmix/ui/components/approval-card";
+export { Badge, type BadgeProps, type BadgeTone } from "@voidmix/ui/components/badge";
+export { Button, type ButtonProps } from "@voidmix/ui/components/button";
+export {
+  Card,
+  CardContent,
+  CardFooter,
+  CardHeader,
+  type CardProps,
+} from "@voidmix/ui/components/card";
+export {
+  ChatComposer,
+  type ChatComposerProps,
+  type ChatModel,
+} from "@voidmix/ui/components/chat-composer";
+export { EmptyState, type EmptyStateProps } from "@voidmix/ui/components/empty-state";
+export { InlineDiff, type InlineDiffProps } from "@voidmix/ui/components/inline-diff";
+export {
+  TerminalLog,
+  type TerminalLogLevel,
+  type TerminalLogLine,
+  type TerminalLogProps,
+} from "@voidmix/ui/components/terminal-log";
 
-export function Button({
-  variant = "secondary",
-  size = "md",
-  style,
-  children,
-  ...rest
-}: ButtonProps) {
-  const bg =
-    variant === "primary"
-      ? tokens.color.accent
-      : variant === "danger"
-        ? tokens.color.danger
-        : variant === "ghost"
-          ? "transparent"
-          : tokens.color.bgElevated;
-
-  return (
-    <button
-      type="button"
-      style={{
-        background: bg,
-        color: variant === "primary" || variant === "danger" ? "#ffffff" : tokens.color.textPrimary,
-        border:
-          variant === "ghost"
-            ? "1px solid transparent"
-            : `1px solid ${variant === "primary" ? tokens.color.accent : tokens.color.borderSubtle}`,
-        borderRadius: tokens.radius.sm,
-        padding: size === "sm" ? "5px 10px" : "8px 14px",
-        fontFamily: tokens.font.sans,
-        fontSize: size === "sm" ? "12px" : "13px",
-        fontWeight: 500,
-        cursor: rest.disabled ? "not-allowed" : "pointer",
-        opacity: rest.disabled ? 0.55 : 1,
-        ...style,
-      }}
-      {...rest}
-    >
-      {children}
-    </button>
-  );
-}
-
-export interface BadgeProps extends HTMLAttributes<HTMLSpanElement> {
-  tone?: "neutral" | "accent" | "success" | "warning" | "danger";
-}
-
-export function Badge({ tone = "neutral", style, children, ...rest }: BadgeProps) {
-  const toneColor =
-    tone === "accent"
-      ? tokens.color.accent
-      : tone === "success"
-        ? tokens.color.success
-        : tone === "warning"
-          ? tokens.color.warning
-          : tone === "danger"
-            ? tokens.color.danger
-            : tokens.color.textSecondary;
-
-  return (
-    <span
-      style={{
-        display: "inline-flex",
-        alignItems: "center",
-        gap: "5px",
-        padding: "2px 8px",
-        borderRadius: "999px",
-        fontSize: "11px",
-        fontWeight: 600,
-        color: toneColor,
-        border: `1px solid ${tokens.color.borderSubtle}`,
-        background: tokens.color.bgElevated,
-        fontFamily: tokens.font.mono,
-        ...style,
-      }}
-      {...rest}
-    >
-      {children}
-    </span>
-  );
-}
-
-export interface PanelProps extends HTMLAttributes<HTMLDivElement> {
-  title?: string;
+export interface PanelProps extends Omit<ComponentProps<"div">, "title"> {
+  title?: ReactNode;
+  description?: ReactNode;
   actions?: ReactNode;
 }
 
-export function Panel({ title, actions, style, children, ...rest }: PanelProps) {
+export function Panel({ title, description, actions, className, children, ...rest }: PanelProps) {
   return (
-    <div
-      style={{
-        background: tokens.color.bgSurface,
-        border: `1px solid ${tokens.color.borderSubtle}`,
-        borderRadius: tokens.radius.md,
-        display: "flex",
-        flexDirection: "column",
-        overflow: "hidden",
-        ...style,
-      }}
-      {...rest}
-    >
+    <Card className={`flex flex-col overflow-hidden ${className ?? ""}`.trim()} {...rest}>
       {(title || actions) && (
-        <div
-          style={{
-            display: "flex",
-            alignItems: "center",
-            justifyContent: "space-between",
-            padding: "8px 12px",
-            borderBottom: `1px solid ${tokens.color.borderSubtle}`,
-            background: tokens.color.bgElevated,
-          }}
-        >
-          <span
-            style={{
-              fontSize: "12px",
-              fontWeight: 600,
-              color: tokens.color.textPrimary,
-              fontFamily: tokens.font.sans,
-            }}
-          >
-            {title}
-          </span>
-          {actions}
-        </div>
+        <CardHeader title={title} description={description} action={actions} />
       )}
-      <div style={{ padding: "12px", flex: 1, overflow: "auto" }}>{children}</div>
-    </div>
+      <CardContent className="flex-1 overflow-auto">{children}</CardContent>
+    </Card>
   );
 }
 
-export function Input({ style, ...rest }: InputHTMLAttributes<HTMLInputElement>) {
+export function Input({ className, ...rest }: ComponentProps<"input">) {
   return (
-    <input
-      style={{
-        width: "100%",
-        boxSizing: "border-box",
-        background: tokens.color.bgCanvas,
-        color: tokens.color.textPrimary,
-        border: `1px solid ${tokens.color.borderSubtle}`,
-        borderRadius: tokens.radius.sm,
-        padding: "8px 10px",
-        fontSize: "13px",
-        fontFamily: tokens.font.sans,
-        outline: "none",
-        ...style,
-      }}
+    <BaseInput
+      className={`w-full rounded-md border border-border bg-background px-3 py-2 text-sm text-foreground outline-none focus:ring-2 focus:ring-ring ${className ?? ""}`.trim()}
       {...rest}
     />
   );
@@ -159,13 +83,8 @@ export function Input({ style, ...rest }: InputHTMLAttributes<HTMLInputElement>)
 export function StatusDot({ active }: { active: boolean }) {
   return (
     <span
-      style={{
-        display: "inline-block",
-        width: "8px",
-        height: "8px",
-        borderRadius: "50%",
-        background: active ? tokens.color.success : tokens.color.textMuted,
-      }}
+      aria-hidden
+      className={`inline-block size-2 rounded-full ${active ? "bg-emerald-500" : "bg-muted-foreground/50"}`}
     />
   );
 }

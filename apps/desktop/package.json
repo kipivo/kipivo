@@ -20,14 +20,17 @@
     "@tanstack/react-router": "catalog:",
     "@tanstack/react-start": "catalog:",
     "@tauri-apps/api": "catalog:",
+    "@voidmix/ui": "catalog:",
     "react": "catalog:",
     "react-dom": "catalog:"
   },
   "devDependencies": {
+    "@tailwindcss/vite": "catalog:dev",
     "@types/react": "catalog:dev",
     "@types/react-dom": "catalog:dev",
     "@vitejs/plugin-react": "catalog:dev",
     "nitro": "catalog:dev",
+    "tailwindcss": "catalog:dev",
     "vite": "catalog:dev"
   }
 }

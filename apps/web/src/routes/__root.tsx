@@ -1,9 +1,9 @@
 import { AUTH_ROUTES } from "@kipivo/auth";
 import { apiContract } from "@kipivo/contract/api";
-import { tokens } from "@kipivo/ui/tokens";
-import { Badge, Button } from "@kipivo/ui/web";
+import { Badge, Button, SiteFooter } from "@kipivo/ui/web";
 import { createRootRoute, HeadContent, Link, Outlet, Scripts } from "@tanstack/react-router";
 import type { ReactNode } from "react";
+import appCss from "../app.css?url";
 
 void apiContract;
 
@@ -12,9 +12,10 @@ export const Route = createRootRoute({
     meta: [
       { charSet: "utf-8" },
       { name: "viewport", content: "width=device-width, initial-scale=1" },
-      { name: "color-scheme", content: "dark" },
+      { name: "color-scheme", content: "light dark" },
       { title: "Kipivo — Local-first Agent Development Environment" },
     ],
+    links: [{ rel: "stylesheet", href: appCss }],
   }),
   component: RootLayout,
   shellComponent: RootDocument,
@@ -26,15 +27,7 @@ function RootDocument({ children }: { children: ReactNode }) {
       <head>
         <HeadContent />
       </head>
-      <body
-        style={{
-          margin: 0,
-          minHeight: "100vh",
-          background: tokens.color.bgCanvas,
-          color: tokens.color.textPrimary,
-          fontFamily: tokens.font.sans,
-        }}
-      >
+      <body className="min-h-screen bg-background text-foreground antialiased">
         {children}
         <Scripts />
       </body>
@@ -44,48 +37,66 @@ function RootDocument({ children }: { children: ReactNode }) {
 
 function RootLayout() {
   return (
-    <div style={{ minHeight: "100vh", display: "flex", flexDirection: "column" }}>
-      <header
-        style={{
-          display: "flex",
-          justifyContent: "space-between",
-          alignItems: "center",
-          padding: "16px 32px",
-          borderBottom: `1px solid ${tokens.color.borderSubtle}`,
-        }}
-      >
-        <div style={{ display: "flex", alignItems: "center", gap: "10px" }}>
-          <Link
-            to="/"
-            style={{
-              color: tokens.color.textPrimary,
-              textDecoration: "none",
-              fontWeight: 700,
-              fontSize: "16px",
-            }}
-          >
+    <div className="flex min-h-screen flex-col">
+      <header className="sticky top-0 z-20 flex items-center justify-between border-b border-border bg-background/90 px-6 py-3 backdrop-blur">
+        <div className="flex items-center gap-3">
+          <Link to="/" className="text-base font-bold tracking-tight text-foreground no-underline">
             Kipivo
           </Link>
-          <Badge tone="accent">Local-first · SSR</Badge>
+          <Badge tone="info" dot>
+            Local-first · Voidmix UI
+          </Badge>
         </div>
-        <nav style={{ display: "flex", gap: "10px", alignItems: "center" }}>
-          <Link to="/" style={{ textDecoration: "none" }}>
-            <Button variant="ghost">Overview</Button>
+        <nav className="flex items-center gap-2">
+          <Link to="/" className="no-underline">
+            <Button size="sm" variant="ghost">
+              Overview
+            </Button>
           </Link>
-          <Link to="/devices" style={{ textDecoration: "none" }}>
-            <Button variant="ghost">Devices</Button>
+          <Link to="/devices" className="no-underline">
+            <Button size="sm" variant="ghost">
+              Devices
+            </Button>
           </Link>
-          <Link to={AUTH_ROUTES.signIn} style={{ textDecoration: "none" }}>
-            <Button variant="ghost">Sign In</Button>
+          <Link to={AUTH_ROUTES.signIn} className="no-underline">
+            <Button size="sm" variant="ghost">
+              Sign In
+            </Button>
           </Link>
-          <Link to={AUTH_ROUTES.signUp} style={{ textDecoration: "none" }}>
-            <Button variant="primary">Create Account</Button>
+          <Link to={AUTH_ROUTES.signUp} className="no-underline">
+            <Button size="sm" variant="primary">
+              Create Account
+            </Button>
           </Link>
         </nav>
       </header>
-      <main style={{ maxWidth: "960px", width: "100%", margin: "0 auto", padding: "48px 24px" }}>
+
+      <main className="mx-auto w-full max-w-5xl flex-1 px-6 py-10">
         <Outlet />
       </main>
+
+      <SiteFooter
+        brand="Kipivo"
+        tagline="Local-first Agent Development Environment — zero cloud source storage."
+        statusLabel="Canary Baseline"
+        copyright="© 2026 Kipivo"
+        columns={[
+          {
+            heading: "Product",
+            links: [
+              { label: "Overview", href: "/" },
+              { label: "Devices", href: "/devices" },
+            ],
+          },
+          {
+            heading: "Account",
+            links: [
+              { label: "Sign In", href: AUTH_ROUTES.signIn },
+              { label: "Create Account", href: AUTH_ROUTES.signUp },
+            ],
+          },
+        ]}
+      />
     </div>
   );
 }

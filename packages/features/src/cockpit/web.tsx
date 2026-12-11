@@ -1,6 +1,13 @@
 import type { Approval } from "@kipivo/protocol/domain";
-import { Badge, Button, Panel } from "@kipivo/ui/web";
-import { tokens } from "@kipivo/ui/tokens";
+import {
+  ApprovalCard,
+  Badge,
+  Button,
+  EmptyState,
+  Panel,
+  TerminalLog,
+  type TerminalLogLine,
+} from "@kipivo/ui/web";
 import type { ReactNode } from "react";
 import type { ParsedDiffFile } from "../diff/index.js";
 import type { CockpitLayoutNode, CockpitTab } from "./index.js";
@@ -25,16 +32,9 @@ export function CockpitLayoutView({
   if (node.type === "split") {
     return (
       <div
-        style={{
-          display: "flex",
-          flexDirection: node.direction === "horizontal" ? "row" : "column",
-          gap: "8px",
-          flex: 1,
-          minWidth: 0,
-          minHeight: 0,
-        }}
+        className={`flex min-h-0 min-w-0 flex-1 gap-2 ${node.direction === "horizontal" ? "flex-row" : "flex-col"}`}
       >
-        <div style={{ flex: node.ratio, display: "flex", minWidth: 0, minHeight: 0 }}>
+        <div className="flex min-h-0 min-w-0" style={{ flex: node.ratio }}>
           <CockpitLayoutView
             node={node.first}
             focusedPaneId={focusedPaneId}
@@ -44,7 +44,7 @@ export function CockpitLayoutView({
             renderTabContent={renderTabContent}
           />
         </div>
-        <div style={{ flex: 1 - node.ratio, display: "flex", minWidth: 0, minHeight: 0 }}>
+        <div className="flex min-h-0 min-w-0" style={{ flex: 1 - node.ratio }}>
           <CockpitLayoutView
             node={node.second}
             focusedPaneId={focusedPaneId}
@@ -63,15 +63,10 @@ export function CockpitLayoutView({
 
   return (
     <Panel
-      style={{
-        flex: 1,
-        minWidth: 0,
-        minHeight: 0,
-        borderColor: isFocused ? tokens.color.accent : tokens.color.borderSubtle,
-      }}
+      className={`min-h-0 min-w-0 flex-1 ${isFocused ? "ring-1 ring-primary" : ""}`}
       title={activeTab?.title ?? "Empty Pane"}
       actions={
-        <div style={{ display: "flex", gap: "4px", alignItems: "center" }}>
+        <div className="flex items-center gap-1">
           {node.tabs.map((tab) => (
             <Button
               key={tab.id}
@@ -101,41 +96,23 @@ export function ApprovalBanner({
   onRespond,
 }: {
   approval: Approval;
-  onRespond: (approval: Approval, decision: "allow" | "deny") => void;
+  onRespond: (approval: Approval, decision: "allow" | "deny", always?: boolean) => void;
 }) {
   return (
-    <div
-      style={{
-        display: "flex",
-        alignItems: "center",
-        justifyContent: "space-between",
-        gap: "12px",
-        padding: "10px 14px",
-        borderRadius: tokens.radius.md,
-        border: `1px solid ${tokens.color.warning}`,
-        background: tokens.color.bgElevated,
-      }}
-    >
-      <div style={{ display: "flex", flexDirection: "column", gap: "2px" }}>
-        <div style={{ display: "flex", alignItems: "center", gap: "8px" }}>
-          <Badge tone="warning">APPROVAL REQUIRED</Badge>
-          <strong style={{ color: tokens.color.textPrimary, fontSize: "13px" }}>
-            {approval.actionKind}
-          </strong>
-        </div>
-        <span style={{ color: tokens.color.textSecondary, fontSize: "12px" }}>
-          {approval.summary} · digest:{approval.digest.slice(0, 12)}
-        </span>
-      </div>
-      <div style={{ display: "flex", gap: "8px" }}>
-        <Button size="sm" variant="danger" onClick={() => onRespond(approval, "deny")}>
-          Deny
-        </Button>
-        <Button size="sm" variant="primary" onClick={() => onRespond(approval, "allow")}>
-          Approve
-        </Button>
-      </div>
-    </div>
+    <ApprovalCard
+      title={`${approval.actionKind} requires approval`}
+      description={approval.summary}
+      risk="high"
+      allowAlways
+      alwaysLabel="Allow for this Run"
+      details={[
+        { label: "Approval ID", value: approval.id },
+        { label: "SHA-256 Digest", value: `${approval.digest.slice(0, 16)}...` },
+        { label: "Run", value: approval.runId },
+      ]}
+      onApprove={({ always }) => onRespond(approval, "allow", always)}
+      onDeny={() => onRespond(approval, "deny", false)}
+    />
   );
 }
 
@@ -148,32 +125,32 @@ export function PtyTerminalPane({
   screenText: string;
   onSendCommand?: (text: string) => void;
 }) {
+  const lines: TerminalLogLine[] = (
+    screenText || "Waiting for headless VT snapshot from kipivod..."
+  )
+    .split(/\r?\n/)
+    .filter((line) => line.length > 0)
+    .map((message, index) => ({
+      id: `${ptyId}-${index}`,
+      time: `seq:${index + 1}`,
+      level: message.startsWith("$ ") ? "cmd" : "info",
+      source: ptyId,
+      message,
+    }));
+
   return (
-    <div style={{ display: "flex", flexDirection: "column", gap: "8px", height: "100%" }}>
-      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
-        <Badge tone="accent">PTY · {ptyId}</Badge>
+    <div className="flex h-full flex-col gap-2">
+      <div className="flex items-center justify-between">
+        <Badge tone="info" dot live>
+          PTY · {ptyId}
+        </Badge>
         {onSendCommand && (
           <Button size="sm" variant="secondary" onClick={() => onSendCommand("pnpm test\n")}>
             Run Test in PTY
           </Button>
         )}
       </div>
-      <pre
-        style={{
-          margin: 0,
-          flex: 1,
-          padding: "10px",
-          background: "#06080b",
-          color: "#d4f5e9",
-          fontFamily: tokens.font.mono,
-          fontSize: "12px",
-          lineHeight: 1.5,
-          borderRadius: tokens.radius.sm,
-          overflow: "auto",
-        }}
-      >
-        {screenText || "(Waiting for headless VT snapshot from kipivod...)"}
-      </pre>
+      <TerminalLog title={`kipivod (${ptyId})`} status="running" lines={lines} showTimestamps />
     </div>
   );
 }
@@ -187,69 +164,43 @@ export function DiffReviewPane({
 }) {
   if (files.length === 0) {
     return (
-      <div style={{ color: tokens.color.textMuted, fontSize: "13px" }}>
-        No worktree diff changes yet.
-      </div>
+      <EmptyState
+        title="No worktree diff changes yet"
+        text="Changes produced inside the isolated Git worktree will appear here for inline review."
+      />
     );
   }
 
   return (
-    <div style={{ display: "flex", flexDirection: "column", gap: "12px" }}>
+    <div className="flex flex-col gap-3">
       {files.map((file) => (
         <div
           key={file.newPath || file.oldPath}
-          style={{
-            border: `1px solid ${tokens.color.borderSubtle}`,
-            borderRadius: tokens.radius.sm,
-            overflow: "hidden",
-          }}
+          className="overflow-hidden rounded-md border border-border bg-card"
         >
-          <div
-            style={{
-              padding: "6px 10px",
-              background: tokens.color.bgElevated,
-              display: "flex",
-              justifyContent: "space-between",
-              fontFamily: tokens.font.mono,
-              fontSize: "12px",
-              color: tokens.color.textPrimary,
-            }}
-          >
+          <div className="flex items-center justify-between border-b border-border bg-muted/40 px-3 py-1.5 font-mono text-xs text-foreground">
             <span>{file.newPath || file.oldPath}</span>
-            <span>
-              <span style={{ color: tokens.color.success }}>+{file.additions}</span>{" "}
-              <span style={{ color: tokens.color.danger }}>-{file.deletions}</span>
+            <span className="flex gap-2">
+              <span className="text-emerald-500">+{file.additions}</span>
+              <span className="text-rose-500">-{file.deletions}</span>
             </span>
           </div>
           {file.hunks.map((hunk) => (
-            <div key={hunk.header} style={{ fontFamily: tokens.font.mono, fontSize: "12px" }}>
-              <div
-                style={{
-                  padding: "3px 10px",
-                  color: tokens.color.textMuted,
-                  background: tokens.color.bgCanvas,
-                }}
-              >
-                {hunk.header}
-              </div>
+            <div key={hunk.header} className="font-mono text-xs">
+              <div className="bg-muted/20 px-3 py-1 text-muted-foreground">{hunk.header}</div>
               {hunk.lines.map((line, idx) => (
                 <div
                   key={`${hunk.header}-${idx}`}
                   onClick={() =>
                     onAddComment?.(file.newPath || file.oldPath, line.newLine ?? line.oldLine ?? 1)
                   }
-                  style={{
-                    padding: "1px 10px",
-                    cursor: onAddComment ? "pointer" : "default",
-                    background:
-                      line.kind === "add"
-                        ? "rgba(46, 196, 134, 0.14)"
-                        : line.kind === "del"
-                          ? "rgba(240, 93, 108, 0.14)"
-                          : "transparent",
-                    color: tokens.color.textPrimary,
-                    whiteSpace: "pre-wrap",
-                  }}
+                  className={`whitespace-pre-wrap px-3 py-0.5 ${onAddComment ? "cursor-pointer" : ""} ${
+                    line.kind === "add"
+                      ? "bg-emerald-500/15 text-foreground"
+                      : line.kind === "del"
+                        ? "bg-rose-500/15 text-foreground"
+                        : "text-muted-foreground"
+                  }`}
                 >
                   {line.kind === "add" ? "+" : line.kind === "del" ? "-" : " "} {line.text}
                 </div>

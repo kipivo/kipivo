@@ -1,5 +1,7 @@
+import tailwind from "@tailwindcss/vite";
 import { tanstackStart } from "@tanstack/react-start/plugin/vite";
 import react from "@vitejs/plugin-react";
+import { voidmix } from "@voidmix/ui/vite";
 import { nitro } from "nitro/vite";
 import { defineConfig } from "vite";
 
@@ -13,6 +15,8 @@ const privateDocument = {
 
 export default defineConfig(({ command }) => ({
   plugins: [
+    voidmix(),
+    tailwind(),
     tanstackStart(),
     command === "build" &&
       nitro({

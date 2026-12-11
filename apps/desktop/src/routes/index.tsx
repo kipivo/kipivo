@@ -16,8 +16,7 @@ import {
 } from "@kipivo/features/cockpit/web";
 import { parseUnifiedDiff } from "@kipivo/features/diff";
 import type { Approval, Workspace } from "@kipivo/protocol/domain";
-import { tokens } from "@kipivo/ui/tokens";
-import { Badge, Button, Input, StatusDot } from "@kipivo/ui/web";
+import { Badge, Button, ChatComposer } from "@kipivo/ui/web";
 import { createFileRoute } from "@tanstack/react-router";
 import { invoke } from "@tauri-apps/api/core";
 import { useEffect, useMemo, useState } from "react";
@@ -47,7 +46,10 @@ function DesktopCockpitPage() {
   const [workspaces, setWorkspaces] = useState<Workspace[]>([]);
   const [activeWorkspaceId, setActiveWorkspaceId] = useState<string | null>(null);
   const [promptInput, setPromptInput] = useState("");
-  const [ptyScreen, setPtyScreen] = useState("");
+  const [messages, setMessages] = useState<string[]>([
+    "Kipivo Core + pi harness ready. Dispatch tasks to isolated Git worktrees.",
+  ]);
+  const [ptyScreen, setPtyScreen] = useState("$ kipivod --max-concurrency 8\nPTY ready.\n");
   const [authBanner, setAuthBanner] = useState<string | null>(null);
   const [inbox, setInbox] = useState(() => createApprovalInbox());
   const [cockpit, setCockpit] = useState<CockpitState>(() => {
@@ -104,7 +106,11 @@ function DesktopCockpitPage() {
     setAuthBanner(`Open browser to complete Cloud sign-in: ${pending.authorizeUrl}`);
   }
 
-  async function handleApprovalRespond(approval: Approval, decision: "allow" | "deny") {
+  async function handleApprovalRespond(
+    approval: Approval,
+    decision: "allow" | "deny",
+    always?: boolean,
+  ) {
     if (!activeWorkspaceId) return;
     await client.sendCommand({
       workspaceId: activeWorkspaceId,
@@ -114,6 +120,7 @@ function DesktopCockpitPage() {
         approvalId: approval.id,
         decision,
         digest: approval.digest,
+        scopeGrant: always ? "run" : "once",
       },
     });
     const events = await client.catchUpWorkspace(activeWorkspaceId);
@@ -121,34 +128,15 @@ function DesktopCockpitPage() {
   }
 
   return (
-    <div
-      style={{
-        height: "100vh",
-        display: "flex",
-        flexDirection: "column",
-        background: tokens.color.bgCanvas,
-        color: tokens.color.textPrimary,
-        fontFamily: tokens.font.sans,
-      }}
-    >
-      <header
-        style={{
-          display: "flex",
-          justifyContent: "space-between",
-          alignItems: "center",
-          padding: "10px 16px",
-          borderBottom: `1px solid ${tokens.color.borderSubtle}`,
-          background: tokens.color.bgSurface,
-        }}
-      >
-        <div style={{ display: "flex", alignItems: "center", gap: "10px" }}>
-          <strong>Kipivo Cockpit</strong>
-          <Badge tone={connected ? "success" : "neutral"}>
-            <StatusDot active={connected} />
+    <div className="flex h-screen flex-col bg-background text-foreground">
+      <header className="flex items-center justify-between border-b border-border bg-card px-4 py-2.5">
+        <div className="flex items-center gap-3">
+          <strong className="text-sm font-semibold">Kipivo Cockpit</strong>
+          <Badge tone={connected ? "success" : "neutral"} dot live={connected}>
             {connected ? "Local Core UDS Connected" : "Local SSR Preview"}
           </Badge>
         </div>
-        <div style={{ display: "flex", alignItems: "center", gap: "8px" }}>
+        <div className="flex items-center gap-2">
           <Button size="sm" variant="secondary" onClick={() => void handleBrowserSignIn()}>
             Sign In (Cloud)
           </Button>
@@ -156,51 +144,33 @@ function DesktopCockpitPage() {
       </header>
 
       {authBanner && (
-        <div
-          style={{
-            padding: "8px 16px",
-            background: tokens.color.bgElevated,
-            borderBottom: `1px solid ${tokens.color.borderSubtle}`,
-            fontSize: "12px",
-            color: tokens.color.accent,
-            wordBreak: "break-all",
-          }}
-        >
+        <div className="border-b border-border bg-muted/40 px-4 py-2 text-xs break-all text-primary">
           {authBanner}
         </div>
       )}
 
       {inbox.pending.length > 0 && (
-        <div style={{ padding: "8px 16px", display: "flex", flexDirection: "column", gap: "8px" }}>
+        <div className="flex flex-col gap-2 px-4 pt-2">
           {inbox.pending.map((apr) => (
             <ApprovalBanner
               key={apr.id}
               approval={apr}
-              onRespond={(a, d) => void handleApprovalRespond(a, d)}
+              onRespond={(a, d, always) => void handleApprovalRespond(a, d, always)}
             />
           ))}
         </div>
       )}
 
-      <div style={{ flex: 1, display: "flex", minHeight: 0, gap: "10px", padding: "10px" }}>
-        <aside
-          style={{
-            width: "220px",
-            background: tokens.color.bgSurface,
-            border: `1px solid ${tokens.color.borderSubtle}`,
-            borderRadius: tokens.radius.md,
-            padding: "10px",
-            display: "flex",
-            flexDirection: "column",
-            gap: "8px",
-          }}
-        >
-          <span style={{ fontSize: "11px", fontWeight: 700, color: tokens.color.textMuted }}>
-            HOSTS & WORKSPACES
+      <div className="flex min-h-0 flex-1 gap-2.5 p-2.5">
+        <aside className="flex w-56 shrink-0 flex-col gap-2 rounded-lg border border-border bg-card p-3">
+          <span className="text-[11px] font-semibold tracking-wider text-muted-foreground uppercase">
+            Hosts & Workspaces
           </span>
-          <Badge tone="accent">This Computer (Local Core)</Badge>
+          <Badge tone="info" dot>
+            This Computer (Local Core)
+          </Badge>
           {workspaces.length === 0 ? (
-            <span style={{ fontSize: "12px", color: tokens.color.textSecondary }}>
+            <span className="text-xs text-muted-foreground">
               Start `kipivo serve` to bind local workspaces over UDS.
             </span>
           ) : (
@@ -209,7 +179,7 @@ function DesktopCockpitPage() {
                 key={ws.id}
                 size="sm"
                 variant={ws.id === activeWorkspaceId ? "primary" : "ghost"}
-                style={{ textAlign: "left" }}
+                className="justify-start"
                 onClick={() => setActiveWorkspaceId(ws.id)}
               >
                 {ws.name}
@@ -218,7 +188,7 @@ function DesktopCockpitPage() {
           )}
         </aside>
 
-        <section style={{ flex: 1, display: "flex", minWidth: 0, minHeight: 0 }}>
+        <section className="flex min-h-0 min-w-0 flex-1">
           <CockpitLayoutView
             node={cockpit.root}
             focusedPaneId={cockpit.focusedPaneId}
@@ -248,22 +218,26 @@ function DesktopCockpitPage() {
                 return <DiffReviewPane files={parsedDiff} />;
               }
               return (
-                <div
-                  style={{ display: "flex", flexDirection: "column", gap: "10px", height: "100%" }}
-                >
-                  <div style={{ flex: 1, color: tokens.color.textSecondary, fontSize: "13px" }}>
-                    Ready to dispatch isolated worktree runs via local Kipivo Core + pi harness.
+                <div className="flex h-full flex-col gap-3">
+                  <div className="flex flex-1 flex-col gap-2 overflow-auto text-sm text-muted-foreground">
+                    {messages.map((line, i) => (
+                      <div
+                        key={i}
+                        className="rounded-md border border-border bg-muted/20 px-3 py-2"
+                      >
+                        {line}
+                      </div>
+                    ))}
                   </div>
-                  <div style={{ display: "flex", gap: "8px" }}>
-                    <Input
-                      placeholder="Describe a task for this worktree..."
-                      value={promptInput}
-                      onChange={(e) => setPromptInput(e.target.value)}
-                    />
-                    <Button variant="primary" disabled={!promptInput.trim()}>
-                      Run
-                    </Button>
-                  </div>
+                  <ChatComposer
+                    value={promptInput}
+                    onValueChange={setPromptInput}
+                    placeholder="Describe a task for this isolated worktree..."
+                    onSend={(message, { model }) => {
+                      setMessages((prev) => [...prev, `[${model}] ${message}`]);
+                      setPromptInput("");
+                    }}
+                  />
                 </div>
               );
             }}

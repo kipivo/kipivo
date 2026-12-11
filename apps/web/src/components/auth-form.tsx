@@ -1,8 +1,7 @@
 import { createAuthClient } from "@kipivo/auth/client";
-import { tokens } from "@kipivo/ui/tokens";
-import { Button, Input, Panel } from "@kipivo/ui/web";
+import { AuthCard, type AuthSubmitPayload } from "@kipivo/ui/web";
 import { useNavigate } from "@tanstack/react-router";
-import { useMemo, useState, type FormEvent } from "react";
+import { useMemo, useState } from "react";
 
 export interface AuthFormProps {
   mode: "sign-in" | "sign-up";
@@ -12,21 +11,23 @@ export interface AuthFormProps {
 
 export function AuthForm({ mode, nativeSurface, apiBaseUrl = "" }: AuthFormProps) {
   const navigate = useNavigate();
-  const [email, setEmail] = useState("");
-  const [password, setPassword] = useState("");
-  const [name, setName] = useState("");
   const [statusMsg, setStatusMsg] = useState<string | null>(null);
-
   const authClient = useMemo(() => createAuthClient({ apiBaseUrl }), [apiBaseUrl]);
 
-  async function handleSubmit(e: FormEvent) {
-    e.preventDefault();
+  async function handleSubmit(payload: AuthSubmitPayload) {
     setStatusMsg(null);
     try {
-      if (mode === "sign-up") {
-        await authClient.signUpWithEmail({ email, password, name });
+      if (payload.mode === "signup") {
+        await authClient.signUpWithEmail({
+          email: payload.email,
+          password: payload.password ?? "",
+          name: payload.name || payload.email.split("@")[0] || "Kipivo User",
+        });
       } else {
-        await authClient.signInWithEmail({ email, password });
+        await authClient.signInWithEmail({
+          email: payload.email,
+          password: payload.password ?? "",
+        });
       }
 
       if (nativeSurface) {
@@ -57,49 +58,25 @@ export function AuthForm({ mode, nativeSurface, apiBaseUrl = "" }: AuthFormProps
     }
   }
 
-  const title = nativeSurface
-    ? `Authorize Kipivo ${nativeSurface === "desktop" ? "Desktop" : "Mobile"}`
-    : mode === "sign-up"
-      ? "Create Kipivo Account"
-      : "Sign In to Kipivo";
-
   return (
-    <div style={{ maxWidth: "420px", margin: "0 auto" }}>
-      <Panel title={title}>
-        <form
-          onSubmit={handleSubmit}
-          style={{ display: "flex", flexDirection: "column", gap: "12px" }}
-        >
-          {mode === "sign-up" && (
-            <Input
-              placeholder="Display name"
-              value={name}
-              onChange={(e) => setName(e.target.value)}
-              required
-            />
-          )}
-          <Input
-            type="email"
-            placeholder="Email address"
-            value={email}
-            onChange={(e) => setEmail(e.target.value)}
-            required
-          />
-          <Input
-            type="password"
-            placeholder="Password (min 10 chars)"
-            value={password}
-            onChange={(e) => setPassword(e.target.value)}
-            required
-          />
-          <Button type="submit" variant="primary">
-            {mode === "sign-up" ? "Create Account" : "Continue"}
-          </Button>
-          {statusMsg && (
-            <span style={{ fontSize: "12px", color: tokens.color.warning }}>{statusMsg}</span>
-          )}
-        </form>
-      </Panel>
+    <div className="mx-auto flex max-w-3xl flex-col gap-4">
+      <AuthCard
+        brand="Kipivo"
+        variant="split"
+        defaultMode={mode === "sign-up" ? "signup" : "signin"}
+        headline={
+          nativeSurface
+            ? `Authorize Kipivo ${nativeSurface === "desktop" ? "Desktop" : "Mobile"}`
+            : "Sign in to your Kipivo Cloud account"
+        }
+        highlights={[
+          "Signing in verifies your Cloud identity—host control still requires local Noise pairing.",
+          "Zero workspace source code or terminal logs are ever stored on Kipivo Cloud.",
+          "Revoke lost phones or laptops anytime from the Devices portal.",
+        ]}
+        onSubmit={(payload) => void handleSubmit(payload)}
+      />
+      {statusMsg && <p className="text-center text-sm text-amber-500">{statusMsg}</p>}
     </div>
   );
 }

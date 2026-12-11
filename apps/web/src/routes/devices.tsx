@@ -1,7 +1,6 @@
 import type { CloudDeviceSummary } from "@kipivo/auth";
 import { createAuthClient } from "@kipivo/auth/client";
-import { tokens } from "@kipivo/ui/tokens";
-import { Badge, Button, Panel } from "@kipivo/ui/web";
+import { Badge, Button, EmptyState, Panel } from "@kipivo/ui/web";
 import { createFileRoute } from "@tanstack/react-router";
 import { useMemo, useState } from "react";
 
@@ -31,46 +30,47 @@ function DevicesPage() {
   return (
     <Panel
       title="Registered Devices & Lost-Device Revocation"
+      description="Revoking a device immediately invalidates cloud relay credentials and triggers local Core blocklisting."
       actions={
-        <Button size="sm" onClick={() => void refreshDevices()}>
+        <Button size="sm" variant="secondary" onClick={() => void refreshDevices()}>
           Refresh
         </Button>
       }
     >
-      {error && (
-        <p style={{ margin: "0 0 12px", color: tokens.color.danger, fontSize: "12px" }}>{error}</p>
-      )}
+      {error && <p className="mb-3 text-xs text-rose-500">{error}</p>}
       {devices.length === 0 ? (
-        <p style={{ margin: 0, color: tokens.color.textSecondary, fontSize: "13px" }}>
-          No registered devices loaded. Sign in and click Refresh to manage paired hosts and mobile
-          devices.
-        </p>
+        <EmptyState
+          title="No registered devices loaded"
+          text="Sign in and click Refresh to inspect paired Desktop, CLI, and Mobile devices."
+          action={
+            <Button size="sm" variant="primary" onClick={() => void refreshDevices()}>
+              Load Devices
+            </Button>
+          }
+        />
       ) : (
-        <div style={{ display: "flex", flexDirection: "column", gap: "10px" }}>
+        <div className="flex flex-col gap-2">
           {devices.map((dev) => (
             <div
               key={dev.deviceId}
-              style={{
-                display: "flex",
-                justifyContent: "space-between",
-                alignItems: "center",
-                padding: "10px",
-                border: `1px solid ${tokens.color.borderSubtle}`,
-                borderRadius: tokens.radius.sm,
-              }}
+              className="flex items-center justify-between rounded-md border border-border px-3 py-2"
             >
               <div>
-                <div style={{ fontWeight: 600, fontSize: "13px" }}>
+                <div className="text-sm font-semibold text-foreground">
                   {dev.label} ({dev.surface})
                 </div>
-                <div style={{ fontSize: "11px", color: tokens.color.textMuted }}>
+                <div className="font-mono text-xs text-muted-foreground">
                   {dev.publicKeyFingerprint}
                 </div>
               </div>
               {dev.revokedAt ? (
                 <Badge tone="danger">Revoked</Badge>
               ) : (
-                <Button size="sm" variant="danger" onClick={() => void handleRevoke(dev.deviceId)}>
+                <Button
+                  size="sm"
+                  variant="destructive"
+                  onClick={() => void handleRevoke(dev.deviceId)}
+                >
                   Revoke
                 </Button>
               )}
