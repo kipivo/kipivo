@@ -1,0 +1,26 @@
+README.md
+  s_0bc6724a7ef89d::t_b676c65c0fec96 3,5,7,21,23,26,40-43
+  s_0bc6724a7ef89d::t_f772b095d5c452 1-2,4,6,8-20,22,24
+  s_0bc6724a7ef89d::t_ae349382423a45 25,27-39
+.gitignore
+  s_0bc6724a7ef89d::t_f772b095d5c452 1-4,8-25
+  s_0bc6724a7ef89d::t_ae349382423a45 5-7
+skills-lock.json
+  s_0bc6724a7ef89d::t_5727df1fcb1ec0 1-12
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.6.24",
+  "base_commit_sha": "f31dcd8d23bff89173b2b6feb980170534bcce86",
+  "prompts": {},
+  "sessions": {
+    "s_0bc6724a7ef89d": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a2637f-8b0d-79c2-965f-7569344a8575",
+        "model": "gpt-6.2-sol"
+      },
+      "human_author": "Zack <heyloyep@gmail.com>"
+    }
+  }
+}
