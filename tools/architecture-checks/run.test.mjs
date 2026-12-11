@@ -21,19 +21,19 @@ test("blocks illegal cross-layer imports across core, cli, web, and mobile", () 
     "packages/core/src/bad.ts":
       'import { DatabaseSync } from "node:sqlite";\nexport const x = DatabaseSync;\n',
     "apps/cli/package.json": JSON.stringify({
-      name: "@kipivo/cli",
+      name: "cli",
       dependencies: { "@kipivo/daemon": "workspace:*" },
     }),
     "apps/cli/src/commands/run.ts":
       'import { startDaemon } from "@kipivo/daemon";\nexport const y = startDaemon;\n',
     "apps/web/package.json": JSON.stringify({
-      name: "@kipivo/web",
+      name: "web",
       dependencies: { "@kipivo/contract": "workspace:*", "@kipivo/auth": "workspace:*" },
     }),
     "apps/web/src/bad.ts":
       'import { coreContract } from "@kipivo/contract/core";\nimport { verifyPkceS256 } from "@kipivo/auth/server";\nexport const z = [coreContract, verifyPkceS256];\n',
     "apps/mobile/package.json": JSON.stringify({
-      name: "@kipivo/mobile",
+      name: "mobile",
       dependencies: { "@kipivo/ui": "workspace:*" },
     }),
     "apps/mobile/src/bad.ts":
@@ -56,7 +56,7 @@ test("blocks illegal cross-layer imports across core, cli, web, and mobile", () 
 test("allows apps/cli/src/commands/serve.ts to dynamically import @kipivo/daemon", () => {
   const dir = createTempRepo({
     "apps/cli/package.json": JSON.stringify({
-      name: "@kipivo/cli",
+      name: "cli",
       dependencies: { "@kipivo/daemon": "workspace:*" },
     }),
     "apps/cli/src/commands/serve.ts":

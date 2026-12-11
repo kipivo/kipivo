@@ -1,0 +1,122 @@
+export type CockpitTabKind = "chat" | "pty" | "diff" | "checks";
+
+export interface CockpitTab {
+  id: string;
+  kind: CockpitTabKind;
+  title: string;
+  resourceId: string;
+}
+
+export interface CockpitLeafNode {
+  type: "leaf";
+  id: string;
+  tabs: CockpitTab[];
+  activeTabId: string | null;
+}
+
+export interface CockpitSplitNode {
+  type: "split";
+  id: string;
+  direction: "horizontal" | "vertical";
+  ratio: number;
+  first: CockpitLayoutNode;
+  second: CockpitLayoutNode;
+}
+
+export type CockpitLayoutNode = CockpitLeafNode | CockpitSplitNode;
+
+export interface CockpitState {
+  root: CockpitLayoutNode;
+  focusedPaneId: string;
+}
+
+export function createCockpitState(initialTabs: CockpitTab[]): CockpitState {
+  const leafId = "pane_root";
+  return {
+    root: {
+      type: "leaf",
+      id: leafId,
+      tabs: initialTabs,
+      activeTabId: initialTabs[0]?.id ?? null,
+    },
+    focusedPaneId: leafId,
+  };
+}
+
+export function splitPane(
+  state: CockpitState,
+  targetPaneId: string,
+  direction: "horizontal" | "vertical",
+  newPaneId: string,
+  newTab: CockpitTab,
+): CockpitState {
+  const splitNode = (node: CockpitLayoutNode): CockpitLayoutNode => {
+    if (node.type === "leaf") {
+      if (node.id !== targetPaneId) return node;
+      // Preserve existing leaf identity & tabs so live PTY/Chat panes do not unmount
+      return {
+        type: "split",
+        id: `split_${targetPaneId}_${newPaneId}`,
+        direction,
+        ratio: 0.5,
+        first: node,
+        second: {
+          type: "leaf",
+          id: newPaneId,
+          tabs: [newTab],
+          activeTabId: newTab.id,
+        },
+      };
+    }
+    return {
+      ...node,
+      first: splitNode(node.first),
+      second: splitNode(node.second),
+    };
+  };
+
+  return {
+    root: splitNode(state.root),
+    focusedPaneId: newPaneId,
+  };
+}
+
+export function selectTab(state: CockpitState, paneId: string, tabId: string): CockpitState {
+  const update = (node: CockpitLayoutNode): CockpitLayoutNode => {
+    if (node.type === "leaf") {
+      if (node.id !== paneId) return node;
+      return { ...node, activeTabId: tabId };
+    }
+    return { ...node, first: update(node.first), second: update(node.second) };
+  };
+  return {
+    root: update(state.root),
+    focusedPaneId: paneId,
+  };
+}
+
+export function closePane(state: CockpitState, targetPaneId: string): CockpitState {
+  if (state.root.type === "leaf") return state;
+
+  const prune = (node: CockpitLayoutNode): CockpitLayoutNode | null => {
+    if (node.type === "leaf") {
+      return node.id === targetPaneId ? null : node;
+    }
+    const left = prune(node.first);
+    const right = prune(node.second);
+    if (!left) return right;
+    if (!right) return left;
+    return { ...node, first: left, second: right };
+  };
+
+  const nextRoot = prune(state.root) ?? state.root;
+  const firstLeaf = findFirstLeafId(nextRoot);
+  return {
+    root: nextRoot,
+    focusedPaneId: state.focusedPaneId === targetPaneId ? firstLeaf : state.focusedPaneId,
+  };
+}
+
+function findFirstLeafId(node: CockpitLayoutNode): string {
+  return node.type === "leaf" ? node.id : findFirstLeafId(node.first);
+}

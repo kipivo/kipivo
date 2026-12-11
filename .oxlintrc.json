@@ -4,7 +4,10 @@
     "target/",
     "node_modules/",
     "dist/",
+    ".output/",
+    ".nitro/",
     ".turbo/",
+    "**/routeTree.gen.ts",
     "pnpm-lock.yaml",
     "Cargo.lock"
   ],
@@ -33,6 +36,20 @@
           "error",
           {
             "patterns": ["node:*", "bun:*", "@kipivo/db", "@kipivo/db/**"]
+          }
+        ]
+      }
+    },
+    {
+      "files": ["packages/client/src/**/*.ts", "packages/ui/src/{tokens,i18n}/**/*.ts"],
+      "excludeFiles": ["**/*.test.ts"],
+      "plugins": ["eslint", "import"],
+      "rules": {
+        "import/no-nodejs-modules": "error",
+        "no-restricted-imports": [
+          "error",
+          {
+            "patterns": ["node:*", "bun:*"]
           }
         ]
       }

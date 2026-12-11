@@ -1,6 +1,7 @@
 [workspace]
 resolver = "2"
 members = ["crates/wire", "crates/runner"]
+exclude = ["apps/desktop/src-tauri"]
 
 [workspace.package]
 version = "0.0.1-canary.0"

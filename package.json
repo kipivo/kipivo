@@ -14,7 +14,7 @@
     "check:arch": "node tools/architecture-checks/run.mjs",
     "check:protocol": "pnpm --filter @kipivo/protocol build && node tools/protocol-sync/verify.mjs",
     "check:rust": "cargo fmt --all --check && cargo clippy --workspace --all-targets -- -D warnings && cargo test --workspace && cargo build --bin kipivod",
-    "check": "pnpm lint && pnpm format:check && pnpm check:arch && pnpm check:protocol && pnpm check:rust && pnpm typecheck && pnpm test"
+    "check": "pnpm lint && pnpm format:check && pnpm check:arch && pnpm check:protocol && pnpm check:rust && pnpm build && pnpm typecheck && pnpm test"
   },
   "devDependencies": {
     "@types/node": "catalog:dev",

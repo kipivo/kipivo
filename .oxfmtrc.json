@@ -4,7 +4,10 @@
     "**/target/**",
     "**/node_modules/**",
     "**/dist/**",
+    "**/.output/**",
+    "**/.nitro/**",
     "**/.turbo/**",
+    "**/routeTree.gen.ts",
     "**/pnpm-lock.yaml",
     "**/Cargo.lock"
   ]

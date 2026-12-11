@@ -1,0 +1,23 @@
+{
+  "name": "api",
+  "version": "0.0.1-canary.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "test": "node --test dist/**/*.test.js"
+  },
+  "dependencies": {
+    "@kipivo/auth": "workspace:",
+    "@kipivo/contract": "workspace:",
+    "@kipivo/db": "workspace:",
+    "@kipivo/protocol": "workspace:",
+    "@orpc/server": "catalog:",
+    "hono": "catalog:",
+    "zod": "catalog:"
+  },
+  "devDependencies": {
+    "@types/node": "catalog:dev"
+  }
+}

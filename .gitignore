@@ -8,12 +8,15 @@ node_modules/
 
 # Build and test output
 dist/
+.output/
+.nitro/
 build/
 coverage/
 .cache/
 .turbo/
 target/
 *.tsbuildinfo
+**/routeTree.gen.ts
 
 # Local SQLite databases
 *.db

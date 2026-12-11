@@ -138,6 +138,15 @@ export function checkWorkspaceArchitecture(rootDir) {
     }
 
     const pkg = JSON.parse(fs.readFileSync(unit.pkgJsonPath, "utf8"));
+    if (
+      unit.key.startsWith("apps/") &&
+      typeof pkg.name === "string" &&
+      pkg.name.startsWith("@kipivo/")
+    ) {
+      errors.push(
+        `[${unit.key}] App package.json name must not use @kipivo/ scope (got "${pkg.name}").`,
+      );
+    }
     const depSections = ["dependencies", "peerDependencies", "optionalDependencies"];
     for (const section of depSections) {
       const deps = pkg[section] ?? {};

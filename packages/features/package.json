@@ -1,0 +1,42 @@
+{
+  "name": "@kipivo/features",
+  "version": "0.0.1-canary.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    "./diff": {
+      "types": "./dist/diff/index.d.ts",
+      "default": "./dist/diff/index.js"
+    },
+    "./cockpit": {
+      "types": "./dist/cockpit/index.d.ts",
+      "default": "./dist/cockpit/index.js"
+    },
+    "./approvals": {
+      "types": "./dist/approvals/index.d.ts",
+      "default": "./dist/approvals/index.js"
+    },
+    "./cockpit/web": {
+      "types": "./dist/cockpit/web.d.ts",
+      "default": "./dist/cockpit/web.js"
+    }
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "test": "node --test dist/**/*.test.js"
+  },
+  "dependencies": {
+    "@kipivo/client": "workspace:",
+    "@kipivo/protocol": "workspace:",
+    "@kipivo/ui": "workspace:"
+  },
+  "devDependencies": {
+    "@types/node": "catalog:dev",
+    "@types/react": "catalog:dev",
+    "react": "catalog:"
+  },
+  "peerDependencies": {
+    "react": ">=19.0.0"
+  }
+}

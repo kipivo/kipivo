@@ -1,0 +1,30 @@
+{
+  "name": "web",
+  "version": "0.0.1-canary.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "start": "node ./.output/server/index.mjs",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "test": "node -e \"import('node:fs').then(fs => { if (!fs.existsSync('.output/server/index.mjs')) process.exit(1); console.log('web Nitro SSR bundle verified'); })\""
+  },
+  "dependencies": {
+    "@kipivo/auth": "workspace:",
+    "@kipivo/contract": "workspace:",
+    "@kipivo/protocol": "workspace:",
+    "@kipivo/ui": "workspace:",
+    "@tanstack/react-router": "catalog:",
+    "@tanstack/react-start": "catalog:",
+    "react": "catalog:",
+    "react-dom": "catalog:"
+  },
+  "devDependencies": {
+    "@types/react": "catalog:dev",
+    "@types/react-dom": "catalog:dev",
+    "@vitejs/plugin-react": "catalog:dev",
+    "nitro": "catalog:dev",
+    "vite": "catalog:dev"
+  }
+}
