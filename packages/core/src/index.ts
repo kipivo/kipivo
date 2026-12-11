@@ -1,3 +1,14 @@
+export {
+  BudgetGuard,
+  McpToolBridge,
+  type BudgetLimit,
+  type BudgetSnapshot,
+  type McpInvocationDecision,
+  type McpServerDescriptor,
+  type McpToolDescriptor,
+  type McpTransportKind,
+  type TokenUsageDelta,
+} from "./agents/index.js";
 export { KipivoCoreEngine, type CommandResult, type CoreEngineDeps } from "./engine/index.js";
 export {
   BestOfNCoordinator,

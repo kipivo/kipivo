@@ -12,6 +12,7 @@
     "typecheck": "turbo run typecheck",
     "test": "turbo run test && node --test tools/architecture-checks/run.test.mjs",
     "check:arch": "node tools/architecture-checks/run.mjs",
+    "check:ga": "node tools/ga-freeze/verify-readiness.mjs",
     "check:protocol": "pnpm --filter @kipivo/protocol build && node tools/protocol-sync/verify.mjs",
     "check:tauri": "cargo fmt --manifest-path apps/desktop/src-tauri/Cargo.toml --check && cargo clippy --manifest-path apps/desktop/src-tauri/Cargo.toml --all-targets -- -D warnings && cargo test --manifest-path apps/desktop/src-tauri/Cargo.toml",
     "stage:sidecars": "node tools/packaging/stage-sidecars.mjs",

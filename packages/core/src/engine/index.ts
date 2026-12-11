@@ -385,6 +385,91 @@ export class KipivoCoreEngine {
           });
         }
 
+        case "run.fork": {
+          const parentRun = this.#storage.getRun(body.parentRunId);
+          const checkpoint = this.#storage.getCheckpoint(body.checkpointId);
+          if (
+            !parentRun ||
+            parentRun.workspaceId !== envelope.workspaceId ||
+            !checkpoint ||
+            checkpoint.runId !== parentRun.id
+          ) {
+            return {
+              ok: false,
+              commandId: envelope.commandId,
+              code: "UNAUTHORIZED_SCOPE",
+              message: "Parent run or checkpoint not found in workspace",
+            };
+          }
+          const project = this.#storage.getProject(parentRun.projectId);
+          if (!project) {
+            return {
+              ok: false,
+              commandId: envelope.commandId,
+              code: "UNAUTHORIZED_SCOPE",
+              message: `Project ${parentRun.projectId} not found`,
+            };
+          }
+          const runId = this.#ids.next("run");
+          const executionId = this.#ids.next("exec");
+          const executorMode = body.executorMode ?? parentRun.executorMode;
+          const childRun: Run = {
+            id: runId,
+            workspaceId: envelope.workspaceId,
+            taskId: parentRun.taskId,
+            projectId: project.id,
+            executionId,
+            status: "dispatching",
+            executorMode,
+            parentRunId: parentRun.id,
+            forkFromCheckpointId: checkpoint.id,
+            baseSha: checkpoint.commitSha,
+            createdAt: nowIso,
+            updatedAt: nowIso,
+            version: 1,
+          };
+          this.#storage.insertRun(childRun);
+          txOut.emittedEvent = this.#storage.appendWorkspaceEvent({
+            eventId: this.#ids.next("ev"),
+            workspaceId: envelope.workspaceId,
+            at: nowIso,
+            entityType: "run",
+            entityId: childRun.id,
+            kind: "run.forked",
+            version: childRun.version,
+            payload: { run: childRun, parentRunId: parentRun.id, checkpointId: checkpoint.id },
+          });
+          const runnerMsg: CoreToRunnerMessage = {
+            type: "execution.start",
+            executionId,
+            workspaceId: envelope.workspaceId,
+            runId,
+            projectKind: project.kind,
+            rootPath: project.rootPath,
+            baseSha: checkpoint.commitSha,
+            executorMode,
+          };
+          this.#storage.enqueueOutbox(
+            `exec.start:${executionId}`,
+            "runner.send",
+            runnerMsg,
+            nowIso,
+          );
+          return saveReceipt({
+            ok: true,
+            commandId: envelope.commandId,
+            replayed: false,
+            workspaceSeq: txOut.emittedEvent.workspaceSeq,
+            data: {
+              runId,
+              executionId,
+              parentRunId: parentRun.id,
+              forkFromCheckpointId: checkpoint.id,
+              baseSha: checkpoint.commitSha,
+            },
+          });
+        }
+
         case "run.cancel": {
           const run = this.#storage.getRun(body.runId);
           if (!run || run.workspaceId !== envelope.workspaceId) {

@@ -15,7 +15,7 @@ import type {
   PtyOwner,
   PtySignal,
 } from "@kipivo/protocol/domain";
-import { runServeCommand } from "./commands/serve.js";
+import { runDaemonServiceCommand, runServeCommand } from "./commands/serve.js";
 import { createLocalUdsClient, readDaemonDiscovery } from "./uds-client.js";
 
 export interface CliIo {
@@ -206,6 +206,27 @@ export async function runCli(argv: readonly string[], io: CliIo): Promise<void> 
     return;
   }
 
+  if (command === "daemon") {
+    const sub = rest[0];
+    if (sub === "install" || sub === "uninstall") {
+      const effectiveStateDir =
+        stateDir ?? `${process.env.HOME ?? process.env.USERPROFILE ?? "."}/.kipivo`;
+      const kipivoBinPath = parseFlag(rest, "--bin");
+      const runnerBinaryPath = parseFlag(rest, "--runner-bin");
+      const result = await runDaemonServiceCommand({
+        action: sub,
+        stateDir: effectiveStateDir,
+        ...(kipivoBinPath ? { kipivoBinPath } : {}),
+        ...(runnerBinaryPath ? { runnerBinaryPath } : {}),
+      });
+      io.stdout(formatOutput(result, ndjson));
+      return;
+    }
+    throw new Error(
+      "Usage: kipivo daemon <install|uninstall> [--state-dir <path>] [--bin <kipivo>] [--runner-bin <kipivod>]",
+    );
+  }
+
   if (!command || command === "--help" || command === "-h") {
     io.stdout(
       [
@@ -387,6 +408,32 @@ export async function runCli(argv: readonly string[], io: CliIo): Promise<void> 
                 body: {
                   type: "run.start",
                   taskId,
+                  ...(executorMode ? { executorMode } : {}),
+                },
+              }),
+            ),
+          );
+          return;
+        }
+        if (sub === "fork") {
+          const parentRunId = parseFlag(rest, "--parent-run");
+          const checkpointId = parseFlag(rest, "--checkpoint");
+          const executorMode = parseFlag(rest, "--mode") as "api" | "cli" | undefined;
+          if (!parentRunId || !checkpointId) {
+            throw new Error(
+              "Usage: kipivo run fork --workspace <id> --parent-run <runId> --checkpoint <checkpointId>",
+            );
+          }
+          print(
+            await client.commands.execute(
+              buildEnvelope({
+                clientKind,
+                deviceId,
+                workspaceId,
+                body: {
+                  type: "run.fork",
+                  parentRunId,
+                  checkpointId,
                   ...(executorMode ? { executorMode } : {}),
                 },
               }),

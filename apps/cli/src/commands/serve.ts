@@ -29,3 +29,33 @@ export async function runServeCommand(options: ServeCommandOptions = {}): Promis
     void handleSignal("SIGTERM");
   });
 }
+
+export async function runDaemonServiceCommand(options: {
+  action: "install" | "uninstall";
+  stateDir: string;
+  kipivoBinPath?: string;
+  runnerBinaryPath?: string;
+}): Promise<Record<string, unknown>> {
+  const { installDaemonServiceFile, uninstallDaemonServiceFile } = await import("@kipivo/daemon");
+  if (options.action === "install") {
+    const spec = installDaemonServiceFile({
+      kipivoBinPath: options.kipivoBinPath ?? "kipivo",
+      stateDir: options.stateDir,
+      ...(options.runnerBinaryPath ? { runnerBinaryPath: options.runnerBinaryPath } : {}),
+    });
+    return {
+      ok: true,
+      action: "install",
+      platform: spec.platform,
+      unitPath: spec.unitPath,
+      enableHint: spec.enableHint,
+    };
+  }
+  const removed = uninstallDaemonServiceFile({ stateDir: options.stateDir });
+  return {
+    ok: true,
+    action: "uninstall",
+    unitPath: removed.unitPath,
+    removed: removed.removed,
+  };
+}

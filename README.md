@@ -1,74 +1,84 @@
-# kipivo
+# Kipivo
 
-kipivo is a Node.js project in its initial setup. It supports Bun and pnpm for dependency management.
+**Local-first, high-concurrency engineering control plane for autonomous coding agents.**
 
-## Install dependencies
+Every laptop or bare-metal host runs **Kipivo Core** (the sole business authority over local SQLite `core.db` via Node 24's built-in `node:sqlite`) paired with **Kipivo Runner** (`kipivod` in Rust: isolated Git worktrees, `base_sha` `.kipivo.toml` verification, persistent `portable-pty` + headless VT snapshots, and `--max-concurrency 1..=64` execution pools). Desktop, CLI, and Mobile connect over local UDS/Named Pipe or end-to-end encrypted Noise XX/IK tunnels (`@kipivo/link`) with zero plaintext stored in the cloud.
 
-Once `package.json` is in place, choose one package manager to install dependencies.
+## Architecture & Repository Layout
 
-**Bun**
+See [ARCHITECTURE.md](ARCHITECTURE.md), [AGENTS.md](AGENTS.md), and [docs/adr/README.md](docs/adr/README.md) (ADR-001 through ADR-015).
 
-```sh
-bun install
+```text
+kipivo/
+├─ apps/
+│  ├─ desktop/        # Tauri 2 shell (Rust UDS bridge + sidecar lifecycle) & recursive split-pane Cockpit
+│  ├─ mobile/         # Expo companion app (Noise XX/IK pairing, approval/diff steer, read-only PTY, zero-content push)
+│  ├─ cli/            # Unified `kipivo` CLI (thin oRPC client + `--host` E2EE + lazy `kipivo serve` daemon)
+│  ├─ web/            # TanStack Start + Nitro SSR Landing, Passkey/OAuth portal, & device revocation
+│  └─ api/            # Vite + Nitro v3 + Hono + oRPC Cloud edge (Auth/PKCE, device registry, stateless E2EE relay, channels)
+├─ packages/
+│  ├─ protocol/       # [SSOT] ./domain, ./client, ./runner (synced with Rust crates/wire)
+│  ├─ contract/       # oRPC contracts: ./core (local daemon) & ./api (cloud edge)
+│  ├─ client/         # Shared SDK for Desktop, Mobile, & CLI (Tauri bridge, cursor sync, E2EE fetch)
+│  ├─ link/           # Noise XX/IK E2EE, priority mux (ch=0..3), LAN/Mesh/Relay SmartHostTransport
+│  ├─ core/           # Pure domain kernel (PolicyEngine, Review, BudgetGuard, MCP bridge, Evolution L1/L2/L3, Best-of-N, CanaryWatchdog)
+│  ├─ storage/        # Node 24 built-in node:sqlite (WAL, FTS5, online backup(), workspace export/import, redacted diagnostics)
+│  ├─ context/        # Runtime-agnostic context compiler (Goals, Routines, 3-layer [CONFLICT] memory, SKILL.md)
+│  ├─ daemon/         # Local daemon assembly (Core + SQLite + PiHarnessAdapter + ExternalCliAdapter + kipivod + HostLinkConnector + service installer)
+│  ├─ auth/           # Cloud Auth & PKCE helpers (client/server split)
+│  ├─ db/             # Cloud PostgreSQL + Drizzle ORM via @voidmix/drizzle
+│  ├─ ui/             # Design tokens, i18n, and @voidmix/ui web primitives
+│  ├─ features/       # Headless controllers (approvals, diff, cockpit) + ./web views
+│  └─ test-kit/       # Cross-language Runner Golden Fixtures & test harnesses
+├─ crates/
+│  ├─ wire/           # Rust Runner wire protocol (validated against @kipivo/protocol/runner fixtures)
+│  └─ runner/         # Rust `kipivod` binary (#![forbid(unsafe_code)], worktree, PTY/VT, concurrency pool)
+└─ tools/
+   ├─ architecture-checks/  # Dependency & import boundary enforcement
+   ├─ protocol-sync/        # TS <-> Rust Golden Fixture verification
+   ├─ packaging/            # Sidecar staging & bare-metal Host Runtime installer (`install.sh`)
+   └─ ga-freeze/            # GA readiness verifier (`pnpm check:ga`)
 ```
 
-**pnpm**
+## Prerequisites
 
-```sh
+- **Node.js** `>= 24.0.0` (built-in `node:sqlite` with FTS5 and `backup()`)
+- **pnpm** `11.x`
+- **Rust** stable toolchain (`cargo`, `rustfmt`, `clippy`)
+
+## Quick Start
+
+```bash
+# Install workspace dependencies
 pnpm install
+
+# Run the full verification gate (lint, format, arch, protocol, Rust + Tauri, build, typecheck, tests, GA 6-gate matrix)
+pnpm check
+
+# Verify GA freeze readiness checklist
+pnpm check:ga
 ```
 
-Commit the lockfile for the package manager you choose (`bun.lock` for Bun or `pnpm-lock.yaml` for pnpm) to make installs reproducible.
+### Run Local Host Runtime
+
+```bash
+# Start local Core daemon over Unix Domain Socket (0600, zero TCP)
+node apps/cli/dist/index.js serve --runner-bin target/debug/kipivod
+
+# Check daemon health or inspect workspaces / skills
+node apps/cli/dist/index.js status
+node apps/cli/dist/index.js workspaces
+node apps/cli/dist/index.js skills
+```
+
+### Deployment
+
+See [docs/operations/deployment.md](docs/operations/deployment.md) for Docker, Cloudflare Workers, Railway, and bare-metal Host Runtime (`tools/packaging/install.sh` + `kipivo daemon install`) deployment guides.
 
 ## Agent Skills
 
-The bundled `find-skills` skill is available after cloning this repository. [Find Skills on skills.sh](https://www.skills.sh/vercel-labs/skills/find-skills)
-
-Codex and Antigravity CLI (`agy`) load it from `.agents/skills/find-skills/`. Claude Code follows the relative symlink at `.claude/skills/find-skills` to the same directory. [Claude Code skills](https://code.claude.com/docs/en/skills#where-skills-live), [Antigravity skills](https://antigravity.google/docs/skills)
-
-To restore the skills pinned in `skills-lock.json`, run the following from the repository root. [skills.sh CLI reference](https://www.skills.sh/docs/cli)
-
-```sh
-npx skills install --agent codex claude-code antigravity-cli --frozen-lockfile
-```
-
-To add a skill, use the repository and skill name listed on [skills.sh](https://skills.sh/).
-
-```sh
-npx skills add OWNER/REPO --skill SKILL_NAME --agent codex claude-code antigravity-cli
-```
-
-Commit `skills-lock.json` when the skill selection changes. When updating `find-skills`, commit its changes under `.agents/skills/find-skills/` along with the lockfile.
+The bundled `find-skills` skill lives in `.agents/skills/find-skills/` (with `.claude/skills/find-skills` symlinked). Kipivo Core automatically discovers `SKILL.md` skills across project (`.kipivo/skills/`, `.agents/skills/`), global (`~/.kipivo/skills/`), and builtin scopes while routing any executable skill script strictly through `PolicyEngine` + `RunnerPort`.
 
 ## License
 
-See [LICENSE](LICENSE) for this project.
-
-<details>
-<summary>MIT license for the bundled find-skills skill</summary>
-
-```text
-MIT License
-
-Copyright (c) 2026 Vercel, Inc.
-
-Permission is hereby granted, free of charge, to any person obtaining a copy
-of this software and associated documentation files (the "Software"), to deal
-in the Software without restriction, including without limitation the rights
-to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
-copies of the Software, and to permit persons to whom the Software is
-furnished to do so, subject to the following conditions:
-
-The above copyright notice and this permission notice shall be included in all
-copies or substantial portions of the Software.
-
-THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
-IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
-FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
-AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
-LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
-OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
-SOFTWARE.
-```
-
-</details>
+Apache-2.0 — see [LICENSE](LICENSE).

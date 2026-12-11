@@ -673,3 +673,76 @@ test("review.comment.add persists line-range annotation, optionally steers run, 
     assert.equal(dupRes.code, "ALREADY_DECIDED");
   }
 });
+
+test("run.fork creates child run in Run DAG pinned to checkpoint commitSha", () => {
+  const { engine, storage, clock } = createDeps();
+  const ws = engine.createWorkspace("Fork WS");
+  const project = engine.registerProject({
+    workspaceId: ws.id,
+    name: "app",
+    kind: "git",
+    rootPath: "/tmp/app",
+  });
+  const taskRes = engine.executeCommand({
+    v: 1,
+    commandId: "cmd_fork_task",
+    clientKind: "local",
+    deviceId: "dev_1",
+    workspaceId: ws.id,
+    issuedAt: clock.nowIso(),
+    expiresAt: new Date(clock.nowMs() + 60_000).toISOString(),
+    nonce: "nonce_fork_task_01",
+    body: { type: "task.create", projectId: project.id, prompt: "Explore two designs" },
+  });
+  assert.equal(taskRes.ok, true);
+  if (!taskRes.ok) return;
+
+  const parentRes = engine.executeCommand({
+    v: 1,
+    commandId: "cmd_fork_parent",
+    clientKind: "local",
+    deviceId: "dev_1",
+    workspaceId: ws.id,
+    issuedAt: clock.nowIso(),
+    expiresAt: new Date(clock.nowMs() + 60_000).toISOString(),
+    nonce: "nonce_fork_parent_01",
+    body: { type: "run.start", taskId: String(taskRes.data.taskId) },
+  });
+  assert.equal(parentRes.ok, true);
+  if (!parentRes.ok) return;
+  const parentRunId = String(parentRes.data.runId);
+
+  storage.insertCheckpoint({
+    id: "cp_branch_point",
+    workspaceId: ws.id,
+    runId: parentRunId,
+    commitSha: "abcdef1234567890",
+    label: "before refactor",
+    createdAt: clock.nowIso(),
+  });
+
+  const forkRes = engine.executeCommand({
+    v: 1,
+    commandId: "cmd_fork_child",
+    clientKind: "local",
+    deviceId: "dev_1",
+    workspaceId: ws.id,
+    issuedAt: clock.nowIso(),
+    expiresAt: new Date(clock.nowMs() + 60_000).toISOString(),
+    nonce: "nonce_fork_child_01",
+    body: {
+      type: "run.fork",
+      parentRunId,
+      checkpointId: "cp_branch_point",
+      executorMode: "cli",
+    },
+  });
+  assert.equal(forkRes.ok, true);
+  if (!forkRes.ok) return;
+  const child = storage.getRun(String(forkRes.data.runId));
+  assert.ok(child);
+  assert.equal(child.parentRunId, parentRunId);
+  assert.equal(child.forkFromCheckpointId, "cp_branch_point");
+  assert.equal(child.baseSha, "abcdef1234567890");
+  assert.equal(child.executorMode, "cli");
+});

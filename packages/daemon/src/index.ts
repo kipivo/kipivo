@@ -1,3 +1,8 @@
+export {
+  ExternalCliAdapter,
+  type ExternalCliAdapterOptions,
+  type ExternalCliFlavor,
+} from "./external-cli-harness.js";
 export { HostLinkConnector, type HostLinkConnectorOptions } from "./link-host.js";
 export { PiHarnessAdapter, type PiHarnessAdapterOptions } from "./pi-harness.js";
 export {
@@ -16,6 +21,14 @@ export {
   type RunningDaemon,
   type StartDaemonOptions,
 } from "./server.js";
+export {
+  installDaemonServiceFile,
+  renderDaemonServiceSpec,
+  uninstallDaemonServiceFile,
+  type DaemonServiceSpec,
+  type RenderDaemonServiceOptions,
+  type ServicePlatform,
+} from "./service-installer.js";
 export {
   defaultSkillDiscoveryRoots,
   discoverSkillsIntoRegistry,

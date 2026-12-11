@@ -65,6 +65,12 @@ export const CommandBodySchema = z.discriminatedUnion("type", [
     executorMode: ExecutorModeSchema.optional(),
   }),
   z.object({
+    type: z.literal("run.fork"),
+    parentRunId: EntityIdSchema,
+    checkpointId: EntityIdSchema,
+    executorMode: ExecutorModeSchema.optional(),
+  }),
+  z.object({
     type: z.literal("run.cancel"),
     runId: EntityIdSchema,
     reason: z.string().min(1).optional(),

@@ -1,4 +1,16 @@
 export { createCloudApiApp, type CreateCloudApiAppOptions } from "./app.js";
+export {
+  buildZeroContentDeepLink,
+  dispatchExternalChannelEvent,
+  ExternalChannelKindSchema,
+  formatChannelRequestBody,
+  validateZeroContentChannelEvent,
+  ZeroContentChannelEventSchema,
+  type ChannelDispatchResult,
+  type ChannelTarget,
+  type ExternalChannelKind,
+  type ZeroContentChannelEvent,
+} from "./channels/index.js";
 export { DEFAULT_ALLOWED_ORIGINS, DEFAULT_API_VERSION, loadApiEnv, type ApiEnv } from "./env.js";
 export {
   StatelessRelayHub,
