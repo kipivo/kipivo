@@ -1,0 +1,31 @@
+apps/api/src/env.ts
+  s_d9dc8875a3dd9a::t_a17c9f264888d4 7-8,33-36,43-44
+apps/api/src/store/index.ts
+  s_d9dc8875a3dd9a::t_3c46c33a3c5d7e 5-12
+apps/api/src/store/memory.ts
+  s_d9dc8875a3dd9a::t_55a4203f241a7c 2-8,15-16,60-101
+apps/api/src/store/postgres.ts
+  s_d9dc8875a3dd9a::t_14ed3de23c9e9a 1-323
+apps/api/src/store/types.ts
+  s_d9dc8875a3dd9a::t_4370b28ba9a21d 14-31,42-50
+packages/contract/src/api/index.ts
+  s_d9dc8875a3dd9a::t_bab7950ee766a1 30-46,88-105
+packages/db/src/client.ts
+  s_d9dc8875a3dd9a::t_d797390213c2b6 1-36
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.6.24",
+  "base_commit_sha": "40218ebcf16cbff8d46ebf6c4b9ec65f643071b7",
+  "prompts": {},
+  "sessions": {
+    "s_d9dc8875a3dd9a": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a25dbb-c103-7bd1-aae7-e492c0b18f52",
+        "model": "gpt-6.2-sol"
+      },
+      "human_author": "Zack <heyloyep@gmail.com>"
+    }
+  }
+}
