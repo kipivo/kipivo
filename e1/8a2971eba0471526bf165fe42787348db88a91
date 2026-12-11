@@ -1,0 +1,40 @@
+apps/cli/package.json
+  h_f0766e80fd3864 21,24
+apps/cli/src/cli-runner.ts
+  h_f0766e80fd3864 1-897
+apps/cli/src/cli.test.ts
+  h_f0766e80fd3864 8,91-236
+apps/cli/src/index.ts
+  h_f0766e80fd3864 2,4-7
+packages/contract/src/core/index.ts
+  h_f0766e80fd3864 9,14-16,219-230
+packages/core/src/core.test.ts
+  h_f0766e80fd3864 11,42,148-174,259,544-675
+packages/core/src/engine/index.ts
+  h_f0766e80fd3864 14,247,255,799-933,940-942
+packages/core/src/ports/index.ts
+  h_f0766e80fd3864 8,83-90
+packages/daemon/src/server.ts
+  h_f0766e80fd3864 197-208
+packages/protocol/src/client/index.ts
+  h_f0766e80fd3864 130-144,171
+packages/protocol/src/domain/index.ts
+  h_f0766e80fd3864 165-184
+packages/storage/src/schema.ts
+  h_f0766e80fd3864 235-251
+packages/storage/src/sqlite-storage.ts
+  h_f0766e80fd3864 15-16,1053,1342-1439
+pnpm-lock.yaml
+  h_f0766e80fd3864 172-174,181-183
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.6.24",
+  "base_commit_sha": "e18a2971eba0471526bf165fe42787348db88a91",
+  "prompts": {},
+  "humans": {
+    "h_f0766e80fd3864": {
+      "author": "Zack <heyloyep@gmail.com>"
+    }
+  }
+}
