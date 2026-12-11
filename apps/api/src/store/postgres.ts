@@ -20,7 +20,14 @@ import {
   users,
   type CloudDatabase,
 } from "@kipivo/db";
-import { and, asc, eq, gt, isNull } from "drizzle-orm";
+import { whereAll } from "@voidmix/drizzle";
+import {
+  createPgRepository,
+  pgDeleteWhere,
+  pgUpdateMany,
+  type PgRepository,
+} from "@voidmix/drizzle/pg/query";
+import { asc, eq, gt, isNull } from "drizzle-orm";
 import type {
   CloudApiStore,
   StoredPairingSessionRecord,
@@ -30,50 +37,55 @@ import type {
 } from "./types.js";
 
 /**
- * PostgreSQL + Drizzle ORM implementation of CloudApiStore (ADR-001 zero-content cloud authority).
+ * PostgreSQL + Drizzle ORM implementation of CloudApiStore (ADR-001 zero-content cloud authority),
+ * built on `@voidmix/drizzle/pg/query` driver-agnostic repositories and bulk helpers.
  */
 export class PgCloudApiStore implements CloudApiStore {
   readonly #db: CloudDatabase;
+  readonly #users: PgRepository<typeof users, string>;
+  readonly #sessions: PgRepository<typeof sessions, string>;
+  readonly #devices: PgRepository<typeof devices, string>;
+  readonly #pairingSessions: PgRepository<typeof pairingSessions, string>;
+  readonly #pushTokens: PgRepository<typeof pushTokens, string>;
 
   constructor(db: CloudDatabase) {
     this.#db = db;
+    this.#users = createPgRepository(db, users, {
+      idColumn: users.id,
+      createdAtColumn: users.createdAt,
+      updatedAtColumn: users.updatedAt,
+    });
+    this.#sessions = createPgRepository(db, sessions, { idColumn: sessions.id });
+    this.#devices = createPgRepository(db, devices, { idColumn: devices.id });
+    this.#pairingSessions = createPgRepository(db, pairingSessions, {
+      idColumn: pairingSessions.code,
+    });
+    this.#pushTokens = createPgRepository(db, pushTokens, { idColumn: pushTokens.id });
+  }
+
+  #mapUser(row: typeof users.$inferSelect | null): StoredUserRecord | null {
+    if (!row || !row.passwordHash) return null;
+    return {
+      id: row.id,
+      email: row.email,
+      name: row.name,
+      emailVerified: row.emailVerified,
+      createdAt: row.createdAt.toISOString(),
+      passwordHash: row.passwordHash,
+    };
   }
 
   async findUserByEmail(email: string): Promise<StoredUserRecord | null> {
-    const rows = await this.#db
-      .select()
-      .from(users)
-      .where(eq(users.email, email.toLowerCase()))
-      .limit(1);
-    const row = rows[0];
-    if (!row || !row.passwordHash) return null;
-    return {
-      id: row.id,
-      email: row.email,
-      name: row.name,
-      emailVerified: row.emailVerified,
-      createdAt: row.createdAt.toISOString(),
-      passwordHash: row.passwordHash,
-    };
+    return this.#mapUser(await this.#users.findOne(eq(users.email, email.toLowerCase())));
   }
 
   async findUserById(userId: string): Promise<StoredUserRecord | null> {
-    const rows = await this.#db.select().from(users).where(eq(users.id, userId)).limit(1);
-    const row = rows[0];
-    if (!row || !row.passwordHash) return null;
-    return {
-      id: row.id,
-      email: row.email,
-      name: row.name,
-      emailVerified: row.emailVerified,
-      createdAt: row.createdAt.toISOString(),
-      passwordHash: row.passwordHash,
-    };
+    return this.#mapUser(await this.#users.findById(userId));
   }
 
   async createUser(user: StoredUserRecord): Promise<void> {
     const createdAt = new Date(user.createdAt);
-    await this.#db.insert(users).values({
+    await this.#users.insert({
       id: user.id,
       email: user.email.toLowerCase(),
       name: user.name,
@@ -85,7 +97,7 @@ export class PgCloudApiStore implements CloudApiStore {
   }
 
   async createSession(session: StoredSessionRecord): Promise<void> {
-    await this.#db.insert(sessions).values({
+    await this.#sessions.insert({
       id: session.sessionId,
       userId: session.userId,
       tokenHash: session.tokenHash,
@@ -94,12 +106,7 @@ export class PgCloudApiStore implements CloudApiStore {
   }
 
   async findSessionByTokenHash(tokenHash: string): Promise<StoredSessionRecord | null> {
-    const rows = await this.#db
-      .select()
-      .from(sessions)
-      .where(eq(sessions.tokenHash, tokenHash))
-      .limit(1);
-    const row = rows[0];
+    const row = await this.#sessions.findOne(eq(sessions.tokenHash, tokenHash));
     if (!row) return null;
     return {
       sessionId: row.id,
@@ -110,15 +117,14 @@ export class PgCloudApiStore implements CloudApiStore {
   }
 
   async deleteSessionByTokenHash(tokenHash: string): Promise<void> {
-    await this.#db.delete(sessions).where(eq(sessions.tokenHash, tokenHash));
+    await this.#sessions.deleteWhere(eq(sessions.tokenHash, tokenHash));
   }
 
   async listDevices(userId: string): Promise<CloudDeviceSummary[]> {
-    const rows = await this.#db
-      .select()
-      .from(devices)
-      .where(eq(devices.ownerUserId, userId))
-      .orderBy(asc(devices.createdAt));
+    const rows = await this.#devices.findMany({
+      where: eq(devices.ownerUserId, userId),
+      orderBy: asc(devices.createdAt),
+    });
     return rows.map((row) => ({
       deviceId: row.id,
       label: row.label,
@@ -130,7 +136,7 @@ export class PgCloudApiStore implements CloudApiStore {
   }
 
   async registerDevice(userId: string, device: CloudDeviceSummary): Promise<void> {
-    await this.#db.insert(devices).values({
+    await this.#devices.insert({
       id: device.deviceId,
       ownerUserId: userId,
       label: device.label,
@@ -142,16 +148,15 @@ export class PgCloudApiStore implements CloudApiStore {
   }
 
   async revokeDevice(userId: string, deviceId: string, revokedAt: string): Promise<boolean> {
-    const updated = await this.#db
-      .update(devices)
-      .set({ revokedAt: new Date(revokedAt) })
-      .where(and(eq(devices.ownerUserId, userId), eq(devices.id, deviceId)))
-      .returning({ id: devices.id });
-    return updated.length > 0;
+    const count = await this.#devices.updateMany({
+      where: whereAll(eq(devices.ownerUserId, userId), eq(devices.id, deviceId))!,
+      set: { revokedAt: new Date(revokedAt) },
+    });
+    return count > 0;
   }
 
   async createPairingSession(record: StoredPairingSessionRecord): Promise<void> {
-    await this.#db.insert(pairingSessions).values({
+    await this.#pairingSessions.insert({
       code: record.pairingCode,
       ownerUserId: record.ownerUserId,
       hostDeviceId: record.hostDeviceId,
@@ -167,18 +172,16 @@ export class PgCloudApiStore implements CloudApiStore {
     claimedAt: string,
   ): Promise<StoredPairingSessionRecord | null> {
     const claimedDate = new Date(claimedAt);
-    const updated = await this.#db
-      .update(pairingSessions)
-      .set({ claimedAt: claimedDate })
-      .where(
-        and(
-          eq(pairingSessions.code, pairingCode),
-          eq(pairingSessions.ownerUserId, userId),
-          isNull(pairingSessions.claimedAt),
-          gt(pairingSessions.expiresAt, claimedDate),
-        ),
-      )
-      .returning();
+    const updated = await pgUpdateMany(this.#db, pairingSessions, {
+      where: whereAll(
+        eq(pairingSessions.code, pairingCode),
+        eq(pairingSessions.ownerUserId, userId),
+        isNull(pairingSessions.claimedAt),
+        gt(pairingSessions.expiresAt, claimedDate),
+      )!,
+      set: { claimedAt: claimedDate },
+      returning: true,
+    });
     const row = updated[0];
     if (!row) return null;
     return {
@@ -192,31 +195,31 @@ export class PgCloudApiStore implements CloudApiStore {
   }
 
   async registerPushToken(record: StoredPushTokenRecord): Promise<void> {
-    await this.#db
-      .delete(pushTokens)
-      .where(
-        and(
+    await this.#db.transaction(async (tx) => {
+      const txPushTokens = this.#pushTokens.withTx(tx);
+      await txPushTokens.deleteWhere(
+        whereAll(
           eq(pushTokens.ownerUserId, record.ownerUserId),
           eq(pushTokens.deviceId, record.deviceId),
           eq(pushTokens.platform, record.platform),
-        ),
+        )!,
       );
-    await this.#db.insert(pushTokens).values({
-      id: record.id,
-      ownerUserId: record.ownerUserId,
-      deviceId: record.deviceId,
-      platform: record.platform,
-      token: record.token,
-      createdAt: new Date(record.createdAt),
+      await txPushTokens.insert({
+        id: record.id,
+        ownerUserId: record.ownerUserId,
+        deviceId: record.deviceId,
+        platform: record.platform,
+        token: record.token,
+        createdAt: new Date(record.createdAt),
+      });
     });
   }
 
   async listPushTokens(userId: string): Promise<StoredPushTokenRecord[]> {
-    const rows = await this.#db
-      .select()
-      .from(pushTokens)
-      .where(eq(pushTokens.ownerUserId, userId))
-      .orderBy(asc(pushTokens.createdAt));
+    const rows = await this.#pushTokens.findMany({
+      where: eq(pushTokens.ownerUserId, userId),
+      orderBy: asc(pushTokens.createdAt),
+    });
     return rows.map((row) => ({
       id: row.id,
       ownerUserId: row.ownerUserId,
@@ -228,11 +231,12 @@ export class PgCloudApiStore implements CloudApiStore {
   }
 
   async deletePushToken(userId: string, pushTokenId: string): Promise<boolean> {
-    const deleted = await this.#db
-      .delete(pushTokens)
-      .where(and(eq(pushTokens.ownerUserId, userId), eq(pushTokens.id, pushTokenId)))
-      .returning({ id: pushTokens.id });
-    return deleted.length > 0;
+    const deleted = await pgDeleteWhere(
+      this.#db,
+      pushTokens,
+      whereAll(eq(pushTokens.ownerUserId, userId), eq(pushTokens.id, pushTokenId))!,
+    );
+    return deleted > 0;
   }
 }
 
@@ -241,10 +245,12 @@ export class PgCloudApiStore implements CloudApiStore {
  */
 export class PgNativeAuthCodeStore implements NativeAuthCodeStore {
   readonly #db: CloudDatabase;
+  readonly #codes: PgRepository<typeof nativeAuthCodes, string>;
   readonly #nowMs: () => number;
 
   constructor(db: CloudDatabase, nowMs: () => number = () => Date.now()) {
     this.#db = db;
+    this.#codes = createPgRepository(db, nativeAuthCodes, { idColumn: nativeAuthCodes.code });
     this.#nowMs = nowMs;
   }
 
@@ -257,7 +263,7 @@ export class PgNativeAuthCodeStore implements NativeAuthCodeStore {
   }): Promise<IssuedNativeAuthCode> {
     const code = toBase64Url(randomBytes(24));
     const expiresAtMs = this.#nowMs() + (input.ttlMs ?? 5 * 60_000);
-    await this.#db.insert(nativeAuthCodes).values({
+    await this.#codes.insert({
       code,
       userId: input.userId,
       surface: input.surface,
@@ -283,11 +289,11 @@ export class PgNativeAuthCodeStore implements NativeAuthCodeStore {
     const now = this.#nowMs();
 
     // Atomically mark code consumed so concurrent replays cannot both succeed.
-    const claimed = await this.#db
-      .update(nativeAuthCodes)
-      .set({ consumedAt: new Date(now) })
-      .where(and(eq(nativeAuthCodes.code, input.code), isNull(nativeAuthCodes.consumedAt)))
-      .returning();
+    const claimed = await pgUpdateMany(this.#db, nativeAuthCodes, {
+      where: whereAll(eq(nativeAuthCodes.code, input.code), isNull(nativeAuthCodes.consumedAt))!,
+      set: { consumedAt: new Date(now) },
+      returning: true,
+    });
 
     const record = claimed[0];
     if (!record) {

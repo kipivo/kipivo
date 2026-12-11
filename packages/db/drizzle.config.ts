@@ -1,12 +1,8 @@
-import { defineConfig } from "drizzle-kit";
+import { createDrizzleConfig } from "@voidmix/drizzle/kit";
 
-export default defineConfig({
+export default createDrizzleConfig({
   dialect: "postgresql",
   schema: "./src/schema.ts",
   out: "./drizzle",
-  dbCredentials: {
-    url: process.env.DATABASE_URL ?? "postgres://postgres:postgres@127.0.0.1:5432/kipivo",
-  },
-  strict: true,
-  verbose: true,
+  url: process.env.DATABASE_URL ?? "postgres://postgres:postgres@127.0.0.1:5432/kipivo",
 });

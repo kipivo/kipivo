@@ -1,55 +1,63 @@
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { drizzle, type PostgresJsDatabase } from "drizzle-orm/postgres-js";
-import { migrate } from "drizzle-orm/postgres-js/migrator";
-import postgres from "postgres";
+import {
+  createPgClient,
+  runPgMigrations,
+  type PgClient,
+  type PgDatabaseHandle,
+  type PgMigrateOptions,
+  type PgMigrateResult,
+} from "@voidmix/drizzle/pg";
 
 /**
- * Strongly-typed Drizzle v1 PostgreSQL database handle.
- * Compatible with `drizzle-orm/postgres-js` in production and `drizzle-orm/pglite` in tests.
+ * Driver-agnostic Drizzle v1 PostgreSQL database handle.
+ * Works natively with `postgres.js` in production and PGlite in tests without unsafe casts.
  */
-export type CloudDatabase = PostgresJsDatabase;
+export type CloudDatabase = PgDatabaseHandle;
 
 export const CLOUD_MIGRATIONS_DIR = path.resolve(
   path.dirname(fileURLToPath(import.meta.url)),
   "../drizzle",
 );
 
-export interface PostgresDbHandle {
-  db: CloudDatabase;
-  close: () => Promise<void>;
-}
+export type PostgresDbHandle = PgClient;
 
 export interface CreatePostgresDbOptions {
   maxConnections?: number;
   idleTimeoutSeconds?: number;
+  connectTimeoutSeconds?: number;
+  prepare?: boolean;
 }
 
 export function createPostgresDb(
   connectionString: string,
   options: CreatePostgresDbOptions = {},
 ): PostgresDbHandle {
-  const sqlClient = postgres(connectionString, {
-    max: options.maxConnections ?? 10,
-    idle_timeout: options.idleTimeoutSeconds ?? 20,
-    prepare: true,
-  });
-  const db = drizzle({ client: sqlClient });
-  return {
-    db,
-    async close() {
-      await sqlClient.end({ timeout: 5 });
-    },
-  };
+  return createPgClient({ url: connectionString, ...options });
 }
 
 /**
- * Runs controlled Drizzle Kit SQL migrations against a PostgreSQL instance.
- * Intended for explicit migration steps/jobs (never concurrently on multi-replica boot).
+ * Runs controlled Drizzle Kit SQL migrations against PostgreSQL.
+ * Accepts either a `PostgresDbHandle` (uses session advisory locking by default) or a raw `CloudDatabase`.
  */
 export async function migratePostgresDb(
-  db: CloudDatabase,
-  migrationsFolder: string = CLOUD_MIGRATIONS_DIR,
-): Promise<void> {
-  await migrate(db, { migrationsFolder });
+  target: PostgresDbHandle | CloudDatabase,
+  optionsOrFolder:
+    | string
+    | (Omit<PgMigrateOptions, "migrationsFolder"> & {
+        migrationsFolder?: string;
+      }) = CLOUD_MIGRATIONS_DIR,
+): Promise<PgMigrateResult> {
+  const opts: PgMigrateOptions =
+    typeof optionsOrFolder === "string"
+      ? { migrationsFolder: optionsOrFolder }
+      : {
+          ...optionsOrFolder,
+          migrationsFolder: optionsOrFolder.migrationsFolder ?? CLOUD_MIGRATIONS_DIR,
+        };
+
+  if ("migrate" in target) {
+    return target.migrate(opts);
+  }
+  return runPgMigrations(target, opts);
 }

@@ -25,6 +25,7 @@
   },
   "dependencies": {
     "@kipivo/protocol": "workspace:",
+    "@voidmix/drizzle": "catalog:",
     "drizzle-orm": "catalog:",
     "postgres": "catalog:"
   },

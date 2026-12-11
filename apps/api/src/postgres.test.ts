@@ -1,21 +1,17 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { PGlite } from "@electric-sql/pglite";
 import { createAuthClient, startNativeBrowserAuth } from "@kipivo/auth/client";
-import { CLOUD_BASELINE_DDL, type CloudDatabase } from "@kipivo/db";
-import { drizzle } from "drizzle-orm/pglite";
+import { CLOUD_MIGRATIONS_DIR } from "@kipivo/db";
+import { createTestPg } from "@voidmix/drizzle/testing/pg";
 import { createCloudApiApp } from "./app.js";
 import { PgCloudApiStore, PgNativeAuthCodeStore } from "./store/postgres.js";
 
 test("apps/api end-to-end backed by real PostgreSQL (PGlite) + Drizzle ORM: auth, single-use PKCE, pairing claim, push tokens, and revocation", async () => {
-  const pglite = new PGlite();
+  const pg = await createTestPg({ migrationsFolder: CLOUD_MIGRATIONS_DIR });
   try {
-    await pglite.exec(CLOUD_BASELINE_DDL);
-    const db = drizzle({ client: pglite }) as unknown as CloudDatabase;
-
     const app = createCloudApiApp({
-      store: new PgCloudApiStore(db),
-      authCodes: new PgNativeAuthCodeStore(db),
+      store: new PgCloudApiStore(pg.db),
+      authCodes: new PgNativeAuthCodeStore(pg.db),
     });
 
     let cookieJar = "";
@@ -179,6 +175,6 @@ test("apps/api end-to-end backed by real PostgreSQL (PGlite) + Drizzle ORM: auth
     assert.equal(devicesList.length, 1);
     assert.notEqual(devicesList[0]?.revokedAt, null);
   } finally {
-    await pglite.close();
+    await pg.close();
   }
 });
