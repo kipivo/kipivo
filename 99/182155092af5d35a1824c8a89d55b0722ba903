@@ -1,0 +1,88 @@
+apps/api/package.json
+  h_f0766e80fd3864 17
+apps/api/src/app.ts
+  h_f0766e80fd3864 7-8,17,28-29,35-41,55
+apps/api/src/http/relay.ts
+  h_f0766e80fd3864 1-145
+apps/api/src/index.ts
+  h_f0766e80fd3864 3-7
+apps/api/src/relay.test.ts
+  h_f0766e80fd3864 1-289
+apps/api/src/relay/hub.ts
+  h_f0766e80fd3864 1-98
+apps/api/src/services/device.service.ts
+  h_f0766e80fd3864 14,16-20,23-25,32-36,51-59
+packages/client/package.json
+  h_f0766e80fd3864 19
+packages/client/src/index.ts
+  h_f0766e80fd3864 2,16
+packages/context/package.json
+  h_f0766e80fd3864 1-28
+packages/context/src/context.test.ts
+  h_f0766e80fd3864 1-412
+packages/context/src/conversation.ts
+  h_f0766e80fd3864 1-247
+packages/context/src/decision.ts
+  h_f0766e80fd3864 1-127
+packages/context/src/goal-delta.ts
+  h_f0766e80fd3864 1-187
+packages/context/src/index.ts
+  h_f0766e80fd3864 1-60
+packages/context/src/memory.ts
+  h_f0766e80fd3864 1-154
+packages/context/src/node.ts
+  h_f0766e80fd3864 1-116
+packages/context/src/reminder.ts
+  h_f0766e80fd3864 1-47
+packages/context/src/task-view.ts
+  h_f0766e80fd3864 1-179
+packages/context/src/transcript.ts
+  h_f0766e80fd3864 1-121
+packages/context/src/types.ts
+  h_f0766e80fd3864 1-165
+packages/context/tsconfig.json
+  h_f0766e80fd3864 1-9
+packages/daemon/package.json
+  h_f0766e80fd3864 20,23
+packages/daemon/src/index.ts
+  h_f0766e80fd3864 1
+packages/daemon/src/link-host.test.ts
+  h_f0766e80fd3864 1-200
+packages/daemon/src/link-host.ts
+  h_f0766e80fd3864 1-258
+packages/link/package.json
+  h_f0766e80fd3864 1-24
+packages/link/src/crypto.ts
+  h_f0766e80fd3864 1-347
+packages/link/src/index.ts
+  h_f0766e80fd3864 1-66
+packages/link/src/link.test.ts
+  h_f0766e80fd3864 1-249
+packages/link/src/mux.ts
+  h_f0766e80fd3864 1-138
+packages/link/src/noise.ts
+  h_f0766e80fd3864 1-404
+packages/link/src/pairing.ts
+  h_f0766e80fd3864 1-114
+packages/link/src/relay-protocol.ts
+  h_f0766e80fd3864 1-49
+packages/link/src/rpc-tunnel.ts
+  h_f0766e80fd3864 1-167
+packages/link/tsconfig.json
+  h_f0766e80fd3864 1-9
+pnpm-lock.yaml
+  h_f0766e80fd3864 123-125,302-304,319-331,366-368,375-377,430-442
+tools/architecture-checks/run.mjs
+  h_f0766e80fd3864 38,49,59,243-250
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.6.24",
+  "base_commit_sha": "99182155092af5d35a1824c8a89d55b0722ba903",
+  "prompts": {},
+  "humans": {
+    "h_f0766e80fd3864": {
+      "author": "Zack <heyloyep@gmail.com>"
+    }
+  }
+}
