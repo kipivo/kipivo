@@ -1,0 +1,176 @@
+import { z } from "zod";
+
+export const IsoTimestampSchema = z.string().min(1);
+export const EntityIdSchema = z.string().min(1);
+export const Sha256HexSchema = z.string().regex(/^[0-9a-f]{64}$/);
+
+export const ProjectKindSchema = z.enum(["git", "directory"]);
+export type ProjectKind = z.infer<typeof ProjectKindSchema>;
+
+export const MergeStrategySchema = z.enum(["ff", "squash", "rebase", "keep_branch"]);
+export type MergeStrategy = z.infer<typeof MergeStrategySchema>;
+
+export const ExecutorModeSchema = z.enum(["api", "cli"]);
+export type ExecutorMode = z.infer<typeof ExecutorModeSchema>;
+
+export const RunStatusSchema = z.enum([
+  "queued",
+  "dispatching",
+  "running",
+  "awaiting_approval",
+  "cancelling",
+  "unknown",
+  "interrupted",
+  "succeeded",
+  "failed",
+  "cancelled",
+  "merged",
+]);
+export type RunStatus = z.infer<typeof RunStatusSchema>;
+
+export const VALID_RUN_TRANSITIONS: Readonly<Record<RunStatus, readonly RunStatus[]>> = {
+  queued: ["dispatching", "cancelling", "cancelled", "failed"],
+  dispatching: ["running", "cancelling", "unknown", "interrupted", "failed"],
+  running: ["awaiting_approval", "cancelling", "unknown", "interrupted", "succeeded", "failed"],
+  awaiting_approval: ["running", "cancelling", "unknown", "interrupted", "failed"],
+  cancelling: ["cancelled", "unknown", "interrupted", "failed", "succeeded"],
+  unknown: ["running", "succeeded", "failed", "cancelled", "interrupted"],
+  interrupted: ["queued", "cancelled", "failed"],
+  succeeded: ["merged"],
+  failed: [],
+  cancelled: [],
+  merged: [],
+};
+
+export function canTransitionRun(from: RunStatus, to: RunStatus): boolean {
+  return VALID_RUN_TRANSITIONS[from].includes(to);
+}
+
+export const WorkspaceSchema = z.object({
+  id: EntityIdSchema,
+  name: z.string().min(1),
+  createdAt: IsoTimestampSchema,
+  updatedAt: IsoTimestampSchema,
+  version: z.number().int().nonnegative(),
+});
+export type Workspace = z.infer<typeof WorkspaceSchema>;
+
+export const ProjectSchema = z.object({
+  id: EntityIdSchema,
+  workspaceId: EntityIdSchema,
+  name: z.string().min(1),
+  kind: ProjectKindSchema,
+  rootPath: z.string().min(1),
+  defaultBranch: z.string().min(1).optional(),
+  createdAt: IsoTimestampSchema,
+  updatedAt: IsoTimestampSchema,
+  version: z.number().int().nonnegative(),
+});
+export type Project = z.infer<typeof ProjectSchema>;
+
+export const TaskSchema = z.object({
+  id: EntityIdSchema,
+  workspaceId: EntityIdSchema,
+  projectId: EntityIdSchema,
+  prompt: z.string().min(1),
+  createdAt: IsoTimestampSchema,
+  updatedAt: IsoTimestampSchema,
+  version: z.number().int().nonnegative(),
+});
+export type Task = z.infer<typeof TaskSchema>;
+
+export const RunSchema = z.object({
+  id: EntityIdSchema,
+  workspaceId: EntityIdSchema,
+  taskId: EntityIdSchema,
+  projectId: EntityIdSchema,
+  executionId: EntityIdSchema,
+  status: RunStatusSchema,
+  executorMode: ExecutorModeSchema,
+  parentRunId: EntityIdSchema.nullable(),
+  forkFromCheckpointId: EntityIdSchema.nullable(),
+  baseSha: z.string().min(1).optional(),
+  worktreePath: z.string().min(1).optional(),
+  createdAt: IsoTimestampSchema,
+  updatedAt: IsoTimestampSchema,
+  version: z.number().int().nonnegative(),
+});
+export type Run = z.infer<typeof RunSchema>;
+
+export const ApprovalDecisionSchema = z.enum(["allow", "deny"]);
+export type ApprovalDecision = z.infer<typeof ApprovalDecisionSchema>;
+
+export const ApprovalScopeGrantSchema = z.enum(["once", "run"]);
+export type ApprovalScopeGrant = z.infer<typeof ApprovalScopeGrantSchema>;
+
+export const ApprovalStatusSchema = z.enum(["pending", "allowed", "denied", "expired"]);
+export type ApprovalStatus = z.infer<typeof ApprovalStatusSchema>;
+
+export const ApprovalSchema = z.object({
+  id: EntityIdSchema,
+  workspaceId: EntityIdSchema,
+  runId: EntityIdSchema,
+  executionId: EntityIdSchema,
+  actionKind: z.string().min(1),
+  summary: z.string().min(1),
+  digest: Sha256HexSchema,
+  status: ApprovalStatusSchema,
+  expiresAt: IsoTimestampSchema,
+  createdAt: IsoTimestampSchema,
+  resolvedAt: IsoTimestampSchema.optional(),
+  version: z.number().int().nonnegative(),
+});
+export type Approval = z.infer<typeof ApprovalSchema>;
+
+export const CheckpointSchema = z.object({
+  id: EntityIdSchema,
+  workspaceId: EntityIdSchema,
+  runId: EntityIdSchema,
+  commitSha: z.string().min(1),
+  label: z.string().min(1),
+  createdAt: IsoTimestampSchema,
+});
+export type Checkpoint = z.infer<typeof CheckpointSchema>;
+
+export const ArtifactSchema = z.object({
+  id: EntityIdSchema,
+  workspaceId: EntityIdSchema,
+  runId: EntityIdSchema.optional(),
+  mimeType: z.string().min(1),
+  byteSize: z.number().int().nonnegative(),
+  sha256: Sha256HexSchema,
+  createdAt: IsoTimestampSchema,
+});
+export type Artifact = z.infer<typeof ArtifactSchema>;
+
+export const PtyOwnerSchema = z.enum(["agent", "human"]);
+export type PtyOwner = z.infer<typeof PtyOwnerSchema>;
+
+export const PtySignalSchema = z.enum(["SIGINT", "SIGTERM", "SIGKILL"]);
+export type PtySignal = z.infer<typeof PtySignalSchema>;
+
+export const PtySessionSchema = z.object({
+  id: EntityIdSchema,
+  workspaceId: EntityIdSchema,
+  runId: EntityIdSchema.optional(),
+  owner: PtyOwnerSchema,
+  cols: z.number().int().positive(),
+  rows: z.number().int().positive(),
+  cwd: z.string().min(1),
+  active: z.boolean(),
+  createdAt: IsoTimestampSchema,
+});
+export type PtySession = z.infer<typeof PtySessionSchema>;
+
+export const CommandErrorCodeSchema = z.enum([
+  "UNAUTHORIZED_SCOPE",
+  "DEVICE_REVOKED",
+  "COMMAND_EXPIRED",
+  "REPLAY_DETECTED",
+  "ALREADY_DECIDED",
+  "DIGEST_MISMATCH",
+  "STALE_VERSION",
+  "HOST_OFFLINE",
+  "UNKNOWN_OUTCOME",
+]);
+export type CommandErrorCode = z.infer<typeof CommandErrorCodeSchema>;

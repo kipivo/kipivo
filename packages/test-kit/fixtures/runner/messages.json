@@ -1,0 +1,188 @@
+{
+  "protocolVersion": 1,
+  "coreToRunner": [
+    {
+      "type": "execution.start",
+      "executionId": "exec_0001",
+      "workspaceId": "ws_0001",
+      "runId": "run_0001",
+      "projectKind": "git",
+      "rootPath": "/Users/dev/repos/kipivo",
+      "baseSha": "9f86d081884c7d659a2feaa0c55ad015a3bf4f1b",
+      "executorMode": "api"
+    },
+    {
+      "type": "execution.cancel",
+      "executionId": "exec_0001",
+      "reason": "user requested cancellation"
+    },
+    {
+      "type": "approval.resolved",
+      "executionId": "exec_0001",
+      "approvalId": "apr_0001",
+      "decision": "allow",
+      "digest": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+    },
+    {
+      "type": "tool.exec",
+      "executionId": "exec_0001",
+      "callId": "call_0001",
+      "toolName": "bash",
+      "argumentsJson": "{\"cmd\":\"pnpm test\"}",
+      "timeoutMs": 30000
+    },
+    {
+      "type": "check.run",
+      "executionId": "exec_0001",
+      "checkId": "chk_0001",
+      "baseSha": "9f86d081884c7d659a2feaa0c55ad015a3bf4f1b"
+    },
+    {
+      "type": "merge.execute",
+      "executionId": "exec_0001",
+      "strategy": "squash",
+      "expectedHeadSha": "9f86d081884c7d659a2feaa0c55ad015a3bf4f1b"
+    },
+    {
+      "type": "checkpoint.restore",
+      "executionId": "exec_0001",
+      "checkpointId": "ckpt_0001",
+      "commitSha": "9f86d081884c7d659a2feaa0c55ad015a3bf4f1b"
+    },
+    {
+      "type": "pty.open",
+      "ptyId": "pty_0001",
+      "executionId": "exec_0001",
+      "owner": "human",
+      "cwd": "/Users/dev/repos/kipivo",
+      "cols": 120,
+      "rows": 40,
+      "command": ["zsh", "-l"]
+    },
+    {
+      "type": "pty.write",
+      "ptyId": "pty_0001",
+      "dataBase64": "bHMgLWxhCg=="
+    },
+    {
+      "type": "pty.resize",
+      "ptyId": "pty_0001",
+      "cols": 140,
+      "rows": 45
+    },
+    {
+      "type": "pty.signal",
+      "ptyId": "pty_0001",
+      "signal": "SIGINT"
+    },
+    {
+      "type": "pty.snapshot.request",
+      "ptyId": "pty_0001"
+    },
+    {
+      "type": "pty.close",
+      "ptyId": "pty_0001"
+    },
+    {
+      "type": "execution.reconcile",
+      "executionIds": ["exec_0001", "exec_0002"]
+    },
+    {
+      "type": "runner.shutdown",
+      "reason": "explicit daemon stop",
+      "gracePeriodMs": 5000
+    }
+  ],
+  "runnerToCore": [
+    {
+      "type": "runner.hello",
+      "protocolVersion": 1,
+      "minSupportedVersion": 1,
+      "runnerId": "runner_local_01",
+      "runnerVersion": "0.0.1-canary.0",
+      "maxConcurrency": 8,
+      "capabilities": [
+        "worktree",
+        "directory",
+        "checks",
+        "merge",
+        "checkpoint",
+        "pty",
+        "cli_adapter"
+      ]
+    },
+    {
+      "type": "execution.accepted",
+      "executionId": "exec_0001",
+      "worktreePath": "/tmp/kipivo/worktrees/exec_0001",
+      "acceptedAt": "2026-12-11T08:00:01.000Z"
+    },
+    {
+      "type": "execution.event",
+      "executionId": "exec_0001",
+      "spoolSeq": 1,
+      "at": "2026-12-11T08:00:02.000Z",
+      "kind": "check.log",
+      "payloadJson": "{\"line\":\"all tests passed\"}"
+    },
+    {
+      "type": "tool.result",
+      "executionId": "exec_0001",
+      "callId": "call_0001",
+      "ok": true,
+      "outputJson": "{\"exitCode\":0}",
+      "durationMs": 420
+    },
+    {
+      "type": "approval.requested",
+      "executionId": "exec_0001",
+      "approvalId": "apr_0001",
+      "actionKind": "bash",
+      "summary": "Run pnpm test in worktree",
+      "digest": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+    },
+    {
+      "type": "execution.completed",
+      "executionId": "exec_0001",
+      "outcome": "succeeded",
+      "headSha": "1234567890abcdef1234567890abcdef12345678",
+      "completedAt": "2026-12-11T08:01:00.000Z"
+    },
+    {
+      "type": "execution.reconcile.result",
+      "entries": [
+        {
+          "executionId": "exec_0001",
+          "state": "running",
+          "lastSpoolSeq": 12
+        },
+        {
+          "executionId": "exec_0002",
+          "state": "unknown",
+          "lastSpoolSeq": 0
+        }
+      ]
+    },
+    {
+      "type": "pty.snapshot",
+      "ptyId": "pty_0001",
+      "cols": 120,
+      "rows": 40,
+      "cursorRow": 2,
+      "cursorCol": 14,
+      "screenText": "$ pnpm test\nPASS\n",
+      "seq": 5
+    },
+    {
+      "type": "pty.data",
+      "ptyId": "pty_0001",
+      "seq": 6,
+      "dataBase64": "ZG9uZQo="
+    },
+    {
+      "type": "pty.exited",
+      "ptyId": "pty_0001",
+      "exitCode": 0
+    }
+  ]
+}

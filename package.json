@@ -1,0 +1,30 @@
+{
+  "name": "kipivo",
+  "private": true,
+  "license": "Apache-2.0",
+  "type": "module",
+  "scripts": {
+    "dev": "turbo run dev",
+    "build": "turbo run build",
+    "lint": "oxlint",
+    "format": "oxfmt --write .",
+    "format:check": "oxfmt --check .",
+    "typecheck": "turbo run typecheck",
+    "test": "turbo run test && node --test tools/architecture-checks/run.test.mjs",
+    "check:arch": "node tools/architecture-checks/run.mjs",
+    "check:protocol": "pnpm --filter @kipivo/protocol build && node tools/protocol-sync/verify.mjs",
+    "check:rust": "cargo fmt --all --check && cargo clippy --workspace --all-targets -- -D warnings && cargo test --workspace",
+    "check": "pnpm lint && pnpm format:check && pnpm check:arch && pnpm check:protocol && pnpm typecheck && pnpm test && pnpm check:rust"
+  },
+  "devDependencies": {
+    "@types/node": "catalog:dev",
+    "oxfmt": "catalog:dev",
+    "oxlint": "catalog:dev",
+    "turbo": "catalog:dev",
+    "typescript": "catalog:dev"
+  },
+  "engines": {
+    "node": ">=24.0.0"
+  },
+  "packageManager": "pnpm@11.1.1"
+}

@@ -1,0 +1,51 @@
+{
+  "$schema": "./node_modules/oxlint/configuration_schema.json",
+  "ignorePatterns": [
+    "target/",
+    "node_modules/",
+    "dist/",
+    ".turbo/",
+    "pnpm-lock.yaml",
+    "Cargo.lock"
+  ],
+  "overrides": [
+    {
+      "files": ["packages/protocol/src/**/*.ts"],
+      "excludeFiles": ["**/*.test.ts"],
+      "plugins": ["eslint", "import"],
+      "rules": {
+        "import/no-nodejs-modules": "error",
+        "no-restricted-imports": [
+          "error",
+          {
+            "patterns": ["node:*", "bun:*", "@kipivo/**"]
+          }
+        ]
+      }
+    },
+    {
+      "files": ["packages/core/src/**/*.ts"],
+      "excludeFiles": ["**/*.test.ts"],
+      "plugins": ["eslint", "import"],
+      "rules": {
+        "import/no-nodejs-modules": "error",
+        "no-restricted-imports": [
+          "error",
+          {
+            "patterns": [
+              "node:*",
+              "bun:*",
+              "@kipivo/store",
+              "@kipivo/store/**",
+              "@kipivo/daemon",
+              "@kipivo/daemon/**",
+              "@kipivo/db",
+              "@kipivo/db/**",
+              "@earendil-works/**"
+            ]
+          }
+        ]
+      }
+    }
+  ]
+}

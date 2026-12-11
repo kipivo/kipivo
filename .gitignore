@@ -11,7 +11,14 @@ dist/
 build/
 coverage/
 .cache/
+.turbo/
+target/
 *.tsbuildinfo
+
+# Local SQLite databases
+*.db
+*.db-wal
+*.db-shm
 
 # Local environment files
 .env

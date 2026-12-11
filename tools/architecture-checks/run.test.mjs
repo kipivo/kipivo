@@ -1,0 +1,71 @@
+import assert from "node:assert/strict";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import test from "node:test";
+import { checkWorkspaceArchitecture } from "./run.mjs";
+
+function createTempRepo(files) {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "kipivo-arch-test-"));
+  for (const [relPath, content] of Object.entries(files)) {
+    const full = path.join(dir, relPath);
+    fs.mkdirSync(path.dirname(full), { recursive: true });
+    fs.writeFileSync(full, content, "utf8");
+  }
+  return dir;
+}
+
+test("blocks illegal cross-layer imports across core, cli, web, and mobile", () => {
+  const dir = createTempRepo({
+    "packages/core/package.json": JSON.stringify({ name: "@kipivo/core", dependencies: {} }),
+    "packages/core/src/bad.ts":
+      'import { DatabaseSync } from "node:sqlite";\nexport const x = DatabaseSync;\n',
+    "apps/cli/package.json": JSON.stringify({
+      name: "@kipivo/cli",
+      dependencies: { "@kipivo/daemon": "workspace:*" },
+    }),
+    "apps/cli/src/commands/run.ts":
+      'import { startDaemon } from "@kipivo/daemon";\nexport const y = startDaemon;\n',
+    "apps/web/package.json": JSON.stringify({
+      name: "@kipivo/web",
+      dependencies: { "@kipivo/contract": "workspace:*" },
+    }),
+    "apps/web/src/bad.ts":
+      'import { coreContract } from "@kipivo/contract/core";\nexport const z = coreContract;\n',
+    "apps/mobile/package.json": JSON.stringify({
+      name: "@kipivo/mobile",
+      dependencies: { "@kipivo/ui": "workspace:*" },
+    }),
+    "apps/mobile/src/bad.ts":
+      'import { Button } from "@kipivo/ui/web";\nexport const b = Button;\n',
+  });
+
+  try {
+    const errors = checkWorkspaceArchitecture(dir);
+    assert.equal(errors.length, 4, `Expected 4 errors, got: ${errors.join("\n")}`);
+    assert.ok(errors.some((e) => e.includes("packages/core/src/bad.ts")));
+    assert.ok(errors.some((e) => e.includes("apps/cli/src/commands/run.ts")));
+    assert.ok(errors.some((e) => e.includes("apps/web/src/bad.ts")));
+    assert.ok(errors.some((e) => e.includes("apps/mobile/src/bad.ts")));
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("allows apps/cli/src/commands/serve.ts to dynamically import @kipivo/daemon", () => {
+  const dir = createTempRepo({
+    "apps/cli/package.json": JSON.stringify({
+      name: "@kipivo/cli",
+      dependencies: { "@kipivo/daemon": "workspace:*" },
+    }),
+    "apps/cli/src/commands/serve.ts":
+      'export async function serve() { const m = await import("@kipivo/daemon"); return m; }\n',
+  });
+
+  try {
+    const errors = checkWorkspaceArchitecture(dir);
+    assert.deepEqual(errors, []);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});

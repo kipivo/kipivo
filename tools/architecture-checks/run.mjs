@@ -1,0 +1,230 @@
+import fs from "node:fs";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+
+const ALLOWED_WORKSPACE_DEPS = {
+  "apps/desktop": new Set([
+    "@kipivo/features",
+    "@kipivo/ui",
+    "@kipivo/client",
+    "@kipivo/contract",
+    "@kipivo/protocol",
+  ]),
+  "apps/mobile": new Set([
+    "@kipivo/features",
+    "@kipivo/ui",
+    "@kipivo/client",
+    "@kipivo/contract",
+    "@kipivo/protocol",
+  ]),
+  "apps/cli": new Set([
+    "@kipivo/client",
+    "@kipivo/contract",
+    "@kipivo/link",
+    "@kipivo/protocol",
+    "@kipivo/daemon", // Restricted to src/commands/serve.ts at source level
+  ]),
+  "apps/web": new Set(["@kipivo/ui", "@kipivo/contract", "@kipivo/protocol"]),
+  "apps/api": new Set(["@kipivo/db", "@kipivo/contract", "@kipivo/link", "@kipivo/protocol"]),
+  "packages/daemon": new Set([
+    "@kipivo/core",
+    "@kipivo/store",
+    "@kipivo/contract",
+    "@kipivo/link",
+    "@kipivo/protocol",
+  ]),
+  "packages/features": new Set(["@kipivo/ui", "@kipivo/client", "@kipivo/protocol"]),
+  "packages/client": new Set(["@kipivo/contract", "@kipivo/protocol", "@kipivo/link"]),
+  "packages/contract": new Set(["@kipivo/protocol"]),
+  "packages/core": new Set(["@kipivo/protocol"]),
+  "packages/store": new Set(["@kipivo/protocol"]),
+  "packages/db": new Set(["@kipivo/protocol"]),
+  "packages/link": new Set(["@kipivo/protocol"]),
+  "packages/ui": new Set([]),
+  "packages/protocol": new Set([]),
+  "packages/test-kit": new Set([
+    "@kipivo/protocol",
+    "@kipivo/core",
+    "@kipivo/store",
+    "@kipivo/contract",
+    "@kipivo/client",
+    "@kipivo/link",
+  ]),
+};
+
+const SOURCE_EXTENSIONS = new Set([".ts", ".tsx", ".js", ".jsx", ".mjs", ".cjs"]);
+
+function listWorkspaceUnits(rootDir) {
+  const units = [];
+  for (const group of ["apps", "packages"]) {
+    const groupDir = path.join(rootDir, group);
+    if (!fs.existsSync(groupDir)) continue;
+    for (const entry of fs.readdirSync(groupDir, { withFileTypes: true })) {
+      if (!entry.isDirectory()) continue;
+      const pkgJsonPath = path.join(groupDir, entry.name, "package.json");
+      if (!fs.existsSync(pkgJsonPath)) continue;
+      units.push({
+        key: `${group}/${entry.name}`,
+        dir: path.join(groupDir, entry.name),
+        pkgJsonPath,
+      });
+    }
+  }
+  return units;
+}
+
+function listSourceFiles(dir) {
+  const results = [];
+  if (!fs.existsSync(dir)) return results;
+  for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+    if (entry.name === "node_modules" || entry.name === "dist" || entry.name === "target") {
+      continue;
+    }
+    const fullPath = path.join(dir, entry.name);
+    if (entry.isDirectory()) {
+      results.push(...listSourceFiles(fullPath));
+    } else if (
+      SOURCE_EXTENSIONS.has(path.extname(entry.name)) &&
+      !entry.name.includes(".test.") &&
+      !entry.name.includes(".spec.")
+    ) {
+      results.push(fullPath);
+    }
+  }
+  return results;
+}
+
+function extractImportSpecifiers(sourceText) {
+  const specs = [];
+  const patterns = [
+    /(?:import|export)\s+(?:type\s+)?(?:[\s\S]*?\s+from\s+)?["']([^"']+)["']/g,
+    /import\s*\(\s*["']([^"']+)["']\s*\)/g,
+  ];
+  for (const pattern of patterns) {
+    for (const match of sourceText.matchAll(pattern)) {
+      if (match[1]) specs.push(match[1]);
+    }
+  }
+  return specs;
+}
+
+function packageRootFromSpecifier(specifier) {
+  if (!specifier.startsWith("@kipivo/")) return null;
+  const parts = specifier.split("/");
+  return parts.length >= 2 ? `${parts[0]}/${parts[1]}` : null;
+}
+
+export function checkWorkspaceArchitecture(rootDir) {
+  const errors = [];
+  const units = listWorkspaceUnits(rootDir);
+
+  for (const unit of units) {
+    const allowed = ALLOWED_WORKSPACE_DEPS[unit.key];
+    if (!allowed) {
+      errors.push(
+        `[${unit.key}] Undeclared workspace unit. Register dependency boundaries in tools/architecture-checks/run.mjs (ADR-004).`,
+      );
+      continue;
+    }
+
+    const pkg = JSON.parse(fs.readFileSync(unit.pkgJsonPath, "utf8"));
+    const depSections = ["dependencies", "peerDependencies", "optionalDependencies"];
+    for (const section of depSections) {
+      const deps = pkg[section] ?? {};
+      for (const depName of Object.keys(deps)) {
+        if (depName.startsWith("@kipivo/") && !allowed.has(depName)) {
+          errors.push(
+            `[${unit.key}] package.json (${section}) illegally depends on "${depName}". Allowed: [${[...allowed].join(", ")}]`,
+          );
+        }
+      }
+    }
+
+    const srcDir = path.join(unit.dir, "src");
+    for (const filePath of listSourceFiles(srcDir)) {
+      const relFile = path.relative(unit.dir, filePath).replaceAll(path.sep, "/");
+      const content = fs.readFileSync(filePath, "utf8");
+      const specifiers = extractImportSpecifiers(content);
+
+      for (const spec of specifiers) {
+        if (spec.includes("/apps/") || spec.startsWith("../apps/")) {
+          errors.push(
+            `[${unit.key}/${relFile}] Relative import into apps/* is forbidden: "${spec}"`,
+          );
+        }
+
+        const pkgRoot = packageRootFromSpecifier(spec);
+        if (pkgRoot && !allowed.has(pkgRoot)) {
+          errors.push(`[${unit.key}/${relFile}] Forbidden @kipivo import "${spec}"`);
+        }
+
+        if (
+          unit.key === "apps/cli" &&
+          pkgRoot === "@kipivo/daemon" &&
+          relFile !== "src/commands/serve.ts"
+        ) {
+          errors.push(
+            `[${unit.key}/${relFile}] Only apps/cli/src/commands/serve.ts may dynamically import @kipivo/daemon (ADR-006).`,
+          );
+        }
+
+        if (unit.key === "apps/web" && spec === "@kipivo/contract/core") {
+          errors.push(
+            `[${unit.key}/${relFile}] apps/web may only import @kipivo/contract/api, never @kipivo/contract/core (ADR-008).`,
+          );
+        }
+
+        if (unit.key === "apps/mobile") {
+          if (
+            spec === "react-dom" ||
+            spec.startsWith("react-dom/") ||
+            spec.endsWith("/web") ||
+            spec.includes("/web/") ||
+            spec === "@kipivo/link/node" ||
+            spec.startsWith("@kipivo/link/node/")
+          ) {
+            errors.push(
+              `[${unit.key}/${relFile}] apps/mobile cannot import Web/DOM or Node-only entrypoints: "${spec}" (ADR-007).`,
+            );
+          }
+        }
+
+        if (unit.key === "packages/core") {
+          if (
+            spec.startsWith("node:") ||
+            spec.startsWith("bun:") ||
+            spec === "bun" ||
+            spec.startsWith("@earendil-works/")
+          ) {
+            errors.push(
+              `[${unit.key}/${relFile}] packages/core must stay pure and use ports/ instead of "${spec}" (ADR-004, ADR-015).`,
+            );
+          }
+        }
+
+        if (unit.key === "packages/protocol") {
+          if (spec.startsWith("node:") || spec.startsWith("bun:") || spec === "bun") {
+            errors.push(
+              `[${unit.key}/${relFile}] packages/protocol must be runtime-agnostic, forbidden import "${spec}".`,
+            );
+          }
+        }
+      }
+    }
+  }
+
+  return errors;
+}
+
+if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+  const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..");
+  const errors = checkWorkspaceArchitecture(repoRoot);
+  if (errors.length > 0) {
+    console.error("Architecture boundary check failed:");
+    for (const err of errors) {
+      console.error(`  - ${err}`);
+    }
+    process.exit(1);
+  }
+  console.log("Architecture boundary check passed.");
+}

@@ -1,0 +1,14 @@
+packages:
+  - "packages/*"
+  - "apps/*"
+
+catalog:
+  zod: "4.6.7"
+
+catalogs:
+  dev:
+    "@types/node": "24.10.0"
+    oxfmt: "0.82.0"
+    oxlint: "1.97.0"
+    turbo: "2.11.14"
+    typescript: "6.0.3"
