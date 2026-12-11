@@ -1,0 +1,30 @@
+.gitignore
+  h_f0766e80fd3864 18-19
+apps/desktop/src-tauri/Cargo.lock
+  h_f0766e80fd3864 1-4271
+apps/desktop/src-tauri/entitlements.plist
+  h_f0766e80fd3864 1-18
+apps/desktop/src-tauri/src/lib.rs
+  h_f0766e80fd3864 3,7-10,23-52,55-79
+apps/desktop/src-tauri/src/sidecar.rs
+  h_f0766e80fd3864 1-202
+apps/desktop/src-tauri/src/uds_bridge.rs
+  h_f0766e80fd3864 11,21,45-58,70,73-106,115,119-123,135,139,143,148,157-160,179-189,193,196-290
+apps/desktop/src-tauri/tauri.conf.json
+  h_f0766e80fd3864 12-25
+package.json
+  h_f0766e80fd3864 16-18
+tools/packaging/stage-sidecars.mjs
+  h_f0766e80fd3864 1-81
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.6.24",
+  "base_commit_sha": "411fa36eeb39d69bf9af7ea9343f159493f90b17",
+  "prompts": {},
+  "humans": {
+    "h_f0766e80fd3864": {
+      "author": "Zack <heyloyep@gmail.com>"
+    }
+  }
+}
