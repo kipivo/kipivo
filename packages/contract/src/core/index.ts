@@ -57,6 +57,66 @@ export const PtySnapshotOutputSchema = z
   })
   .nullable();
 
+export const WorkspaceExportCountsSchema = z.object({
+  projects: z.number().int().nonnegative(),
+  tasks: z.number().int().nonnegative(),
+  runs: z.number().int().nonnegative(),
+  approvals: z.number().int().nonnegative(),
+  checkpoints: z.number().int().nonnegative(),
+  artifacts: z.number().int().nonnegative(),
+  events: z.number().int().nonnegative(),
+  transcripts: z.number().int().nonnegative(),
+  artifactBlobs: z.number().int().nonnegative(),
+});
+
+export const OnlineBackupOutputSchema = z.object({
+  backupPath: z.string().min(1),
+  manifestPath: z.string().min(1),
+  createdAt: z.string().min(1),
+  hostId: EntityIdSchema,
+  schemaEpoch: z.string().min(1),
+  schemaHash: z.string().min(1),
+  pagesCopied: z.number().int().nonnegative(),
+  dbByteSize: z.number().int().nonnegative(),
+  dbSha256: z.string().min(1),
+});
+
+export const BackupVerificationOutputSchema = z.object({
+  ok: z.boolean(),
+  integrityCheck: z.string().min(1),
+  schemaEpoch: z.string().nullable(),
+  schemaHash: z.string().nullable(),
+  compatibleWithCurrentSchema: z.boolean(),
+  reason: z.string().optional(),
+});
+
+export const ExportWorkspaceOutputSchema = z.object({
+  exportPath: z.string().min(1),
+  workspaceId: EntityIdSchema,
+  sha256: z.string().min(1),
+  byteSize: z.number().int().nonnegative(),
+  counts: WorkspaceExportCountsSchema,
+});
+
+export const ImportWorkspaceOutputSchema = z.object({
+  workspaceId: EntityIdSchema,
+  sourceHostId: EntityIdSchema,
+  targetHostId: EntityIdSchema,
+  downgradedRunIds: z.array(EntityIdSchema),
+  expiredApprovalIds: z.array(EntityIdSchema),
+  remappedProjectIds: z.array(EntityIdSchema),
+  unmappedProjectIds: z.array(EntityIdSchema),
+  counts: WorkspaceExportCountsSchema,
+});
+
+export const DiagnosticExportOutputSchema = z.object({
+  bundlePath: z.string().min(1),
+  sha256: z.string().min(1),
+  byteSize: z.number().int().nonnegative(),
+  redactionCount: z.number().int().nonnegative(),
+  workspaceCount: z.number().int().nonnegative(),
+});
+
 export const coreContract = {
   health: oc.output(
     z.object({
@@ -115,6 +175,44 @@ export const coreContract = {
   },
   pty: {
     snapshot: oc.input(z.object({ ptyId: EntityIdSchema })).output(PtySnapshotOutputSchema),
+  },
+  backup: {
+    create: oc
+      .input(z.object({ outputDir: z.string().min(1).optional() }).optional())
+      .output(OnlineBackupOutputSchema),
+    verify: oc
+      .input(z.object({ backupDbPath: z.string().min(1) }))
+      .output(BackupVerificationOutputSchema),
+    exportWorkspace: oc
+      .input(
+        z.object({
+          workspaceId: EntityIdSchema,
+          outputPath: z.string().min(1).optional(),
+          includeArtifactBlobs: z.boolean().optional(),
+        }),
+      )
+      .output(ExportWorkspaceOutputSchema),
+    importWorkspace: oc
+      .input(
+        z.object({
+          inputPath: z.string().min(1),
+          projectPathMap: z.record(z.string(), z.string()).optional(),
+          targetWorkspaceId: EntityIdSchema.optional(),
+        }),
+      )
+      .output(ImportWorkspaceOutputSchema),
+  },
+  diagnostics: {
+    export: oc
+      .input(
+        z
+          .object({
+            outputPath: z.string().min(1).optional(),
+            maxEventsPerWorkspace: z.number().int().positive().max(500).optional(),
+          })
+          .optional(),
+      )
+      .output(DiagnosticExportOutputSchema),
   },
   daemon: {
     shutdown: oc

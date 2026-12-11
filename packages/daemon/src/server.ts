@@ -13,7 +13,18 @@ import {
   type RunnerPort,
 } from "@kipivo/core";
 import { CLIENT_PROTOCOL_VERSION } from "@kipivo/protocol/client";
-import { LocalFsStorage, SqliteStorage } from "@kipivo/storage";
+import {
+  createDiagnosticBundle,
+  createOnlineBackup,
+  exportWorkspaceBundle,
+  importWorkspaceBundle,
+  LocalFsStorage,
+  readWorkspaceExportFile,
+  SqliteStorage,
+  verifyBackupSnapshot,
+  writeDiagnosticBundleFile,
+  writeWorkspaceExportFile,
+} from "@kipivo/storage";
 import { implement } from "@orpc/server";
 import { RPCHandler } from "@orpc/server/node";
 import { PiHarnessAdapter } from "./pi-harness.js";
@@ -185,6 +196,81 @@ export async function startDaemon(options: StartDaemonOptions = {}): Promise<Run
       snapshot: osImpl.pty.snapshot.handler(({ input }) =>
         engine.getLatestPtySnapshot(input.ptyId),
       ),
+    },
+    backup: {
+      create: osImpl.backup.create.handler(async ({ input }) => {
+        const outputDir = input?.outputDir ?? path.join(stateDir, "backups");
+        const result = await createOnlineBackup(storage, {
+          outputDir,
+          hostId,
+          nowIso: clock.nowIso,
+        });
+        return {
+          backupPath: result.backupPath,
+          manifestPath: result.manifestPath,
+          createdAt: result.manifest.createdAt,
+          hostId: result.manifest.hostId,
+          schemaEpoch: result.manifest.schemaEpoch,
+          schemaHash: result.manifest.schemaHash,
+          pagesCopied: result.manifest.pagesCopied,
+          dbByteSize: result.manifest.dbByteSize,
+          dbSha256: result.manifest.dbSha256,
+        };
+      }),
+      verify: osImpl.backup.verify.handler(({ input }) => verifyBackupSnapshot(input.backupDbPath)),
+      exportWorkspace: osImpl.backup.exportWorkspace.handler(({ input }) => {
+        const bundle = exportWorkspaceBundle(storage, fsStorage, {
+          workspaceId: input.workspaceId,
+          sourceHostId: hostId,
+          ...(input.includeArtifactBlobs !== undefined
+            ? { includeArtifactBlobs: input.includeArtifactBlobs }
+            : {}),
+          nowIso: clock.nowIso,
+        });
+        const stamp = clock.nowIso().replaceAll(":", "-").replaceAll(".", "-");
+        const outputPath =
+          input.outputPath ??
+          path.join(stateDir, "exports", `${input.workspaceId}-${stamp}.kipivo-export.json`);
+        const written = writeWorkspaceExportFile(bundle, outputPath);
+        return {
+          exportPath: written.exportPath,
+          workspaceId: input.workspaceId,
+          sha256: written.sha256,
+          byteSize: written.byteSize,
+          counts: written.counts,
+        };
+      }),
+      importWorkspace: osImpl.backup.importWorkspace.handler(({ input }) => {
+        const bundle = readWorkspaceExportFile(input.inputPath);
+        return importWorkspaceBundle(storage, fsStorage, bundle, {
+          targetHostId: hostId,
+          ...(input.projectPathMap ? { projectPathMap: input.projectPathMap } : {}),
+          ...(input.targetWorkspaceId ? { targetWorkspaceId: input.targetWorkspaceId } : {}),
+          nowIso: clock.nowIso,
+        });
+      }),
+    },
+    diagnostics: {
+      export: osImpl.diagnostics.export.handler(({ input }) => {
+        const bundle = createDiagnosticBundle(storage, {
+          hostId,
+          ...(input?.maxEventsPerWorkspace !== undefined
+            ? { maxEventsPerWorkspace: input.maxEventsPerWorkspace }
+            : {}),
+          nowIso: clock.nowIso,
+        });
+        const stamp = clock.nowIso().replaceAll(":", "-").replaceAll(".", "-");
+        const outputPath =
+          input?.outputPath ?? path.join(stateDir, "diagnostics", `diagnostics-${stamp}.json`);
+        const written = writeDiagnosticBundleFile(bundle, outputPath);
+        return {
+          bundlePath: written.bundlePath,
+          sha256: written.sha256,
+          byteSize: written.byteSize,
+          redactionCount: written.redactionCount,
+          workspaceCount: bundle.workspaces.length,
+        };
+      }),
     },
     daemon: {
       shutdown: osImpl.daemon.shutdown.handler(({ input }) => {

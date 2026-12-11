@@ -810,6 +810,197 @@ export class SqliteStorage {
       snippet: row.snippet,
     }));
   }
+
+  // --- Workspace Export, Restore & Diagnostics Queries ---
+
+  listTasks(workspaceId: string): Task[] {
+    const rows = this.#db
+      .prepare(
+        "SELECT id, workspace_id, project_id, prompt, created_at, updated_at, version FROM tasks WHERE workspace_id = ? ORDER BY created_at ASC, id ASC",
+      )
+      .all(workspaceId) as Array<{
+      id: string;
+      workspace_id: string;
+      project_id: string;
+      prompt: string;
+      created_at: string;
+      updated_at: string;
+      version: number;
+    }>;
+    return rows.map((row) => ({
+      id: row.id,
+      workspaceId: row.workspace_id,
+      projectId: row.project_id,
+      prompt: row.prompt,
+      createdAt: row.created_at,
+      updatedAt: row.updated_at,
+      version: row.version,
+    }));
+  }
+
+  listRuns(workspaceId: string): Run[] {
+    const rows = this.#db
+      .prepare("SELECT * FROM runs WHERE workspace_id = ? ORDER BY created_at ASC, id ASC")
+      .all(workspaceId) as unknown as RunRow[];
+    return rows.map(mapRunRow);
+  }
+
+  listApprovals(workspaceId: string): Approval[] {
+    const rows = this.#db
+      .prepare("SELECT * FROM approvals WHERE workspace_id = ? ORDER BY created_at ASC, id ASC")
+      .all(workspaceId) as unknown as ApprovalRow[];
+    return rows.map(mapApprovalRow);
+  }
+
+  listCheckpoints(workspaceId: string): Checkpoint[] {
+    const rows = this.#db
+      .prepare(
+        "SELECT id, workspace_id, run_id, commit_sha, label, created_at FROM checkpoints WHERE workspace_id = ? ORDER BY created_at ASC, id ASC",
+      )
+      .all(workspaceId) as Array<{
+      id: string;
+      workspace_id: string;
+      run_id: string;
+      commit_sha: string;
+      label: string;
+      created_at: string;
+    }>;
+    return rows.map((row) => ({
+      id: row.id,
+      workspaceId: row.workspace_id,
+      runId: row.run_id,
+      commitSha: row.commit_sha,
+      label: row.label,
+      createdAt: row.created_at,
+    }));
+  }
+
+  listArtifacts(workspaceId: string): Artifact[] {
+    const rows = this.#db
+      .prepare(
+        "SELECT id, workspace_id, run_id, mime_type, byte_size, sha256, created_at FROM artifacts WHERE workspace_id = ? ORDER BY created_at ASC, id ASC",
+      )
+      .all(workspaceId) as Array<{
+      id: string;
+      workspace_id: string;
+      run_id: string | null;
+      mime_type: string;
+      byte_size: number;
+      sha256: string;
+      created_at: string;
+    }>;
+    return rows.map((row) => ({
+      id: row.id,
+      workspaceId: row.workspace_id,
+      ...(row.run_id ? { runId: row.run_id } : {}),
+      mimeType: row.mime_type,
+      byteSize: row.byte_size,
+      sha256: row.sha256,
+      createdAt: row.created_at,
+    }));
+  }
+
+  listAllWorkspaceEvents(workspaceId: string): WorkspaceEvent[] {
+    const rows = this.#db
+      .prepare(
+        `SELECT event_id, workspace_id, workspace_seq, at, entity_type, entity_id, kind, version, payload_json
+         FROM workspace_events
+         WHERE workspace_id = ?
+         ORDER BY workspace_seq ASC`,
+      )
+      .all(workspaceId) as Array<{
+      event_id: string;
+      workspace_id: string;
+      workspace_seq: number;
+      at: string;
+      entity_type: WorkspaceEntityType;
+      entity_id: string;
+      kind: string;
+      version: number;
+      payload_json: string;
+    }>;
+
+    return rows.map((row) => ({
+      eventId: row.event_id,
+      workspaceId: row.workspace_id,
+      workspaceSeq: row.workspace_seq,
+      at: row.at,
+      entityType: row.entity_type,
+      entityId: row.entity_id,
+      kind: row.kind,
+      version: row.version,
+      payload: JSON.parse(row.payload_json) as unknown,
+    }));
+  }
+
+  insertWorkspaceEventRaw(event: WorkspaceEvent): void {
+    this.#db
+      .prepare(
+        `INSERT INTO workspace_events (
+          event_id, workspace_id, workspace_seq, at, entity_type, entity_id, kind, version, payload_json
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      )
+      .run(
+        event.eventId,
+        event.workspaceId,
+        event.workspaceSeq,
+        event.at,
+        event.entityType,
+        event.entityId,
+        event.kind,
+        event.version,
+        JSON.stringify(event.payload),
+      );
+
+    this.#db
+      .prepare(
+        `INSERT INTO workspace_seq_counters (workspace_id, last_seq) VALUES (?, ?)
+         ON CONFLICT(workspace_id) DO UPDATE SET last_seq = MAX(last_seq, excluded.last_seq)`,
+      )
+      .run(event.workspaceId, event.workspaceSeq);
+  }
+
+  getDiagnosticStats(): {
+    tableCounts: Record<string, number>;
+    outboxByStatus: Record<string, number>;
+  } {
+    const tables = [
+      "workspaces",
+      "projects",
+      "tasks",
+      "runs",
+      "approvals",
+      "checkpoints",
+      "artifacts",
+      "pty_sessions",
+      "command_receipts",
+      "workspace_events",
+      "outbox",
+    ] as const;
+
+    const tableCounts: Record<string, number> = {};
+    for (const table of tables) {
+      const row = this.#db.prepare(`SELECT COUNT(*) AS count FROM ${table}`).get() as {
+        count: number;
+      };
+      tableCounts[table] = row.count;
+    }
+
+    const outboxRows = this.#db
+      .prepare("SELECT status, COUNT(*) AS count FROM outbox GROUP BY status")
+      .all() as Array<{ status: string; count: number }>;
+    const outboxByStatus: Record<string, number> = {
+      pending: 0,
+      dispatched: 0,
+      acked: 0,
+      failed: 0,
+    };
+    for (const row of outboxRows) {
+      outboxByStatus[row.status] = row.count;
+    }
+
+    return { tableCounts, outboxByStatus };
+  }
 }
 
 interface RunRow {

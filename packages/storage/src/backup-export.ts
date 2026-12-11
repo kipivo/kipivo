@@ -1,0 +1,805 @@
+import { createHash, randomUUID } from "node:crypto";
+import fs from "node:fs";
+import path from "node:path";
+import { DatabaseSync } from "node:sqlite";
+import type { WorkspaceEvent } from "@kipivo/protocol/client";
+import type {
+  Approval,
+  Artifact,
+  Checkpoint,
+  Project,
+  Run,
+  RunStatus,
+  Task,
+  Workspace,
+} from "@kipivo/protocol/domain";
+import type { LocalFsStorage } from "./fs-storage.js";
+import { BASELINE_SCHEMA_HASH, SCHEMA_EPOCH } from "./schema.js";
+import type { SqliteStorage } from "./sqlite-storage.js";
+
+export const WORKSPACE_EXPORT_FORMAT_VERSION = 1 as const;
+export const BACKUP_MANIFEST_FORMAT_VERSION = 1 as const;
+export const DIAGNOSTIC_BUNDLE_FORMAT_VERSION = 1 as const;
+
+const NON_TERMINAL_RUN_STATUSES: ReadonlySet<RunStatus> = new Set([
+  "queued",
+  "dispatching",
+  "running",
+  "awaiting_approval",
+  "cancelling",
+]);
+
+export interface OnlineBackupManifest {
+  formatVersion: typeof BACKUP_MANIFEST_FORMAT_VERSION;
+  createdAt: string;
+  hostId: string;
+  schemaEpoch: string;
+  schemaHash: string;
+  backupFileName: string;
+  pagesCopied: number;
+  dbByteSize: number;
+  dbSha256: string;
+}
+
+export interface OnlineBackupResult {
+  backupPath: string;
+  manifestPath: string;
+  manifest: OnlineBackupManifest;
+}
+
+export interface BackupVerificationResult {
+  ok: boolean;
+  integrityCheck: string;
+  schemaEpoch: string | null;
+  schemaHash: string | null;
+  compatibleWithCurrentSchema: boolean;
+  reason?: string;
+}
+
+export interface ExportedArtifactBlob {
+  sha256: string;
+  byteSize: number;
+  dataBase64: string;
+}
+
+export interface WorkspaceExportBundle {
+  formatVersion: typeof WORKSPACE_EXPORT_FORMAT_VERSION;
+  exportedAt: string;
+  sourceHostId: string;
+  schemaEpoch: string;
+  schemaHash: string;
+  workspace: Workspace;
+  projects: Project[];
+  tasks: Task[];
+  runs: Run[];
+  approvals: Approval[];
+  checkpoints: Checkpoint[];
+  artifacts: Artifact[];
+  events: WorkspaceEvent[];
+  transcripts: Record<string, Record<string, unknown>[]>;
+  artifactBlobs: ExportedArtifactBlob[];
+}
+
+export interface WorkspaceExportCounts {
+  projects: number;
+  tasks: number;
+  runs: number;
+  approvals: number;
+  checkpoints: number;
+  artifacts: number;
+  events: number;
+  transcripts: number;
+  artifactBlobs: number;
+}
+
+export interface ImportWorkspaceOptions {
+  targetHostId: string;
+  /** Map from projectId or original project rootPath -> new local rootPath on target machine. */
+  projectPathMap?: Record<string, string>;
+  /** Override workspaceId if importing into a DB that already contains the source workspaceId. */
+  targetWorkspaceId?: string;
+  nowIso?: () => string;
+}
+
+export interface ImportWorkspaceResult {
+  workspaceId: string;
+  sourceHostId: string;
+  targetHostId: string;
+  downgradedRunIds: string[];
+  expiredApprovalIds: string[];
+  remappedProjectIds: string[];
+  unmappedProjectIds: string[];
+  counts: WorkspaceExportCounts;
+}
+
+export interface DiagnosticEventEntry {
+  eventId: string;
+  workspaceSeq: number;
+  at: string;
+  entityType: string;
+  entityId: string;
+  kind: string;
+  version: number;
+  payloadSummary: Record<string, unknown>;
+}
+
+export interface DiagnosticWorkspaceSummary {
+  workspaceId: string;
+  name: string;
+  projectCount: number;
+  taskCount: number;
+  runStatusCounts: Record<string, number>;
+  recentEvents: DiagnosticEventEntry[];
+}
+
+export interface RedactedDiagnosticBundle {
+  formatVersion: typeof DIAGNOSTIC_BUNDLE_FORMAT_VERSION;
+  generatedAt: string;
+  hostId: string;
+  runtime: {
+    nodeVersion: string;
+    platform: NodeJS.Platform;
+    arch: string;
+  };
+  schema: {
+    epoch: string;
+    hash: string;
+  };
+  tableCounts: Record<string, number>;
+  outboxByStatus: Record<string, number>;
+  workspaces: DiagnosticWorkspaceSummary[];
+  redactionCount: number;
+}
+
+// --- 1. Online Consistent SQLite Backup & Verification ---
+
+export async function createOnlineBackup(
+  storage: SqliteStorage,
+  options: {
+    outputDir: string;
+    hostId: string;
+    nowIso?: () => string;
+  },
+): Promise<OnlineBackupResult> {
+  const createdAt = (options.nowIso ?? (() => new Date().toISOString()))();
+  const stamp = createdAt.replaceAll(":", "-").replaceAll(".", "-");
+  const snapshotDir = path.join(options.outputDir, `backup-${stamp}`);
+  fs.mkdirSync(snapshotDir, { recursive: true, mode: 0o700 });
+
+  const backupFileName = "core.db";
+  const backupPath = path.join(snapshotDir, backupFileName);
+  const pagesCopied = await storage.backupTo(backupPath);
+  fs.chmodSync(backupPath, 0o600);
+
+  const dbBytes = fs.readFileSync(backupPath);
+  const dbSha256 = createHash("sha256").update(dbBytes).digest("hex");
+
+  const manifest: OnlineBackupManifest = {
+    formatVersion: BACKUP_MANIFEST_FORMAT_VERSION,
+    createdAt,
+    hostId: options.hostId,
+    schemaEpoch: SCHEMA_EPOCH,
+    schemaHash: BASELINE_SCHEMA_HASH,
+    backupFileName,
+    pagesCopied,
+    dbByteSize: dbBytes.byteLength,
+    dbSha256,
+  };
+
+  const manifestPath = path.join(snapshotDir, "backup-manifest.json");
+  fs.writeFileSync(manifestPath, `${JSON.stringify(manifest, null, 2)}\n`, {
+    encoding: "utf8",
+    mode: 0o600,
+  });
+
+  return { backupPath, manifestPath, manifest };
+}
+
+export function verifyBackupSnapshot(backupDbPath: string): BackupVerificationResult {
+  if (!fs.existsSync(backupDbPath)) {
+    return {
+      ok: false,
+      integrityCheck: "missing",
+      schemaEpoch: null,
+      schemaHash: null,
+      compatibleWithCurrentSchema: false,
+      reason: `Backup database not found at ${backupDbPath}`,
+    };
+  }
+
+  let db: DatabaseSync | null = null;
+  try {
+    db = new DatabaseSync(backupDbPath, { readOnly: true });
+    const integrityRow = db.prepare("PRAGMA integrity_check;").get() as
+      | { integrity_check: string }
+      | undefined;
+    const integrityCheck = integrityRow?.integrity_check ?? "unknown";
+    if (integrityCheck !== "ok") {
+      return {
+        ok: false,
+        integrityCheck,
+        schemaEpoch: null,
+        schemaHash: null,
+        compatibleWithCurrentSchema: false,
+        reason: `SQLite integrity_check failed: ${integrityCheck}`,
+      };
+    }
+
+    const epochRow = db.prepare("SELECT value FROM _meta WHERE key = 'schema_epoch'").get() as
+      | { value: string }
+      | undefined;
+    const hashRow = db.prepare("SELECT value FROM _meta WHERE key = 'schema_hash'").get() as
+      | { value: string }
+      | undefined;
+    const schemaEpoch = epochRow?.value ?? null;
+    const schemaHash = hashRow?.value ?? null;
+    const compatibleWithCurrentSchema =
+      schemaEpoch === SCHEMA_EPOCH && schemaHash === BASELINE_SCHEMA_HASH;
+
+    return {
+      ok: compatibleWithCurrentSchema,
+      integrityCheck,
+      schemaEpoch,
+      schemaHash,
+      compatibleWithCurrentSchema,
+      ...(compatibleWithCurrentSchema
+        ? {}
+        : {
+            reason: `Incompatible backup schema (epoch=${schemaEpoch}, hash=${schemaHash}; expected epoch=${SCHEMA_EPOCH}, hash=${BASELINE_SCHEMA_HASH})`,
+          }),
+    };
+  } catch (err) {
+    return {
+      ok: false,
+      integrityCheck: "error",
+      schemaEpoch: null,
+      schemaHash: null,
+      compatibleWithCurrentSchema: false,
+      reason: err instanceof Error ? err.message : String(err),
+    };
+  } finally {
+    db?.close();
+  }
+}
+
+// --- 2. Logical Workspace Export ---
+
+export function exportWorkspaceBundle(
+  storage: SqliteStorage,
+  fsStorage: LocalFsStorage,
+  options: {
+    workspaceId: string;
+    sourceHostId: string;
+    includeArtifactBlobs?: boolean;
+    nowIso?: () => string;
+  },
+): WorkspaceExportBundle {
+  const workspace = storage.getWorkspace(options.workspaceId);
+  if (!workspace) {
+    throw new Error(`Workspace not found: ${options.workspaceId}`);
+  }
+
+  const projects = storage.listProjects(workspace.id);
+  const tasks = storage.listTasks(workspace.id);
+  const runs = storage.listRuns(workspace.id);
+  const approvals = storage.listApprovals(workspace.id);
+  const checkpoints = storage.listCheckpoints(workspace.id);
+  const artifacts = storage.listArtifacts(workspace.id);
+  const events = storage.listAllWorkspaceEvents(workspace.id);
+
+  const transcripts: Record<string, Record<string, unknown>[]> = {};
+  for (const run of runs) {
+    const lines = fsStorage.readTranscriptLines(workspace.id, run.id);
+    if (lines.length > 0) {
+      transcripts[run.id] = lines;
+    }
+  }
+
+  const artifactBlobs: ExportedArtifactBlob[] = [];
+  if (options.includeArtifactBlobs ?? true) {
+    const seen = new Set<string>();
+    for (const artifact of artifacts) {
+      if (seen.has(artifact.sha256)) continue;
+      seen.add(artifact.sha256);
+      const bytes = fsStorage.readArtifactBytes(artifact.sha256);
+      if (bytes) {
+        artifactBlobs.push({
+          sha256: artifact.sha256,
+          byteSize: bytes.byteLength,
+          dataBase64: bytes.toString("base64"),
+        });
+      }
+    }
+  }
+
+  return {
+    formatVersion: WORKSPACE_EXPORT_FORMAT_VERSION,
+    exportedAt: (options.nowIso ?? (() => new Date().toISOString()))(),
+    sourceHostId: options.sourceHostId,
+    schemaEpoch: SCHEMA_EPOCH,
+    schemaHash: BASELINE_SCHEMA_HASH,
+    workspace,
+    projects,
+    tasks,
+    runs,
+    approvals,
+    checkpoints,
+    artifacts,
+    events,
+    transcripts,
+    artifactBlobs,
+  };
+}
+
+export function writeWorkspaceExportFile(
+  bundle: WorkspaceExportBundle,
+  outputFilePath: string,
+): { exportPath: string; sha256: string; byteSize: number; counts: WorkspaceExportCounts } {
+  fs.mkdirSync(path.dirname(outputFilePath), { recursive: true, mode: 0o700 });
+  const serialized = `${JSON.stringify(bundle, null, 2)}\n`;
+  fs.writeFileSync(outputFilePath, serialized, { encoding: "utf8", mode: 0o600 });
+  const buf = Buffer.from(serialized, "utf8");
+  return {
+    exportPath: outputFilePath,
+    sha256: createHash("sha256").update(buf).digest("hex"),
+    byteSize: buf.byteLength,
+    counts: summarizeExportBundle(bundle),
+  };
+}
+
+export function readWorkspaceExportFile(inputFilePath: string): WorkspaceExportBundle {
+  const raw = fs.readFileSync(inputFilePath, "utf8");
+  const parsed = JSON.parse(raw) as Partial<WorkspaceExportBundle>;
+  if (parsed.formatVersion !== WORKSPACE_EXPORT_FORMAT_VERSION) {
+    throw new Error(
+      `Unsupported workspace export formatVersion: ${String(parsed.formatVersion)} (expected ${WORKSPACE_EXPORT_FORMAT_VERSION})`,
+    );
+  }
+  if (!parsed.workspace || !Array.isArray(parsed.projects) || !Array.isArray(parsed.tasks)) {
+    throw new Error("Invalid workspace export bundle structure");
+  }
+  return parsed as WorkspaceExportBundle;
+}
+
+export function summarizeExportBundle(bundle: WorkspaceExportBundle): WorkspaceExportCounts {
+  return {
+    projects: bundle.projects.length,
+    tasks: bundle.tasks.length,
+    runs: bundle.runs.length,
+    approvals: bundle.approvals.length,
+    checkpoints: bundle.checkpoints.length,
+    artifacts: bundle.artifacts.length,
+    events: bundle.events.length,
+    transcripts: Object.keys(bundle.transcripts).length,
+    artifactBlobs: bundle.artifactBlobs.length,
+  };
+}
+
+// --- 3. Cross-Machine Restore & Rebinding ---
+
+export function importWorkspaceBundle(
+  storage: SqliteStorage,
+  fsStorage: LocalFsStorage,
+  bundle: WorkspaceExportBundle,
+  options: ImportWorkspaceOptions,
+): ImportWorkspaceResult {
+  if (bundle.formatVersion !== WORKSPACE_EXPORT_FORMAT_VERSION) {
+    throw new Error(
+      `Unsupported workspace export formatVersion: ${String(bundle.formatVersion)} (expected ${WORKSPACE_EXPORT_FORMAT_VERSION})`,
+    );
+  }
+  if (bundle.schemaEpoch !== SCHEMA_EPOCH) {
+    throw new Error(
+      `Incompatible export schemaEpoch: ${bundle.schemaEpoch} (expected ${SCHEMA_EPOCH})`,
+    );
+  }
+
+  const targetWorkspaceId = options.targetWorkspaceId ?? bundle.workspace.id;
+  if (storage.getWorkspace(targetWorkspaceId)) {
+    throw new Error(
+      `Workspace ${targetWorkspaceId} already exists on target host; pass targetWorkspaceId to import as a separate workspace`,
+    );
+  }
+
+  const rekeyEntities = targetWorkspaceId !== bundle.workspace.id;
+  const restoredAt = (options.nowIso ?? (() => new Date().toISOString()))();
+  const pathMap = options.projectPathMap ?? {};
+
+  // Stage and verify all artifact blobs BEFORE mutating SQLite.
+  for (const blob of bundle.artifactBlobs) {
+    const bytes = Buffer.from(blob.dataBase64, "base64");
+    fsStorage.storeArtifactBytes(bytes, blob.sha256);
+  }
+
+  const makeId = (prefix: string, originalId: string): string =>
+    rekeyEntities ? `${prefix}_${randomUUID().replaceAll("-", "").slice(0, 16)}` : originalId;
+
+  const projectIdMap = new Map<string, string>();
+  const taskIdMap = new Map<string, string>();
+  const runIdMap = new Map<string, string>();
+  const execIdMap = new Map<string, string>();
+  const checkpointIdMap = new Map<string, string>();
+
+  for (const project of bundle.projects) {
+    projectIdMap.set(project.id, makeId("proj", project.id));
+  }
+  for (const task of bundle.tasks) {
+    taskIdMap.set(task.id, makeId("tsk", task.id));
+  }
+  for (const run of bundle.runs) {
+    runIdMap.set(run.id, makeId("run", run.id));
+    execIdMap.set(run.executionId, makeId("exec", run.executionId));
+  }
+  for (const checkpoint of bundle.checkpoints) {
+    checkpointIdMap.set(checkpoint.id, makeId("chk", checkpoint.id));
+  }
+
+  const downgradedRunIds: string[] = [];
+  const expiredApprovalIds: string[] = [];
+  const remappedProjectIds: string[] = [];
+  const unmappedProjectIds: string[] = [];
+
+  storage.runInTransaction(() => {
+    const restoredWorkspace: Workspace = {
+      ...bundle.workspace,
+      id: targetWorkspaceId,
+      updatedAt: restoredAt,
+      version: bundle.workspace.version + 1,
+    };
+    storage.insertWorkspace(restoredWorkspace);
+
+    for (const project of bundle.projects) {
+      const nextProjectId = projectIdMap.get(project.id) ?? project.id;
+      const remappedPath = pathMap[project.id] ?? pathMap[project.rootPath];
+      if (remappedPath) {
+        remappedProjectIds.push(nextProjectId);
+      } else {
+        unmappedProjectIds.push(nextProjectId);
+      }
+
+      const restoredProject: Project = {
+        ...project,
+        id: nextProjectId,
+        workspaceId: targetWorkspaceId,
+        rootPath: remappedPath ?? project.rootPath,
+        updatedAt: restoredAt,
+      };
+      storage.insertProject(restoredProject);
+      storage.upsertSearchDocument(
+        "project",
+        restoredProject.id,
+        targetWorkspaceId,
+        restoredProject.name,
+        `${restoredProject.name} ${restoredProject.rootPath}`,
+      );
+    }
+
+    for (const task of bundle.tasks) {
+      const restoredTask: Task = {
+        ...task,
+        id: taskIdMap.get(task.id) ?? task.id,
+        workspaceId: targetWorkspaceId,
+        projectId: projectIdMap.get(task.projectId) ?? task.projectId,
+      };
+      storage.insertTask(restoredTask);
+      storage.upsertSearchDocument(
+        "task",
+        restoredTask.id,
+        targetWorkspaceId,
+        restoredTask.prompt.slice(0, 80),
+        restoredTask.prompt,
+      );
+    }
+
+    // Insert runs ordered so parent runs precede forked children if present.
+    const orderedRuns = sortRunsParentsFirst(bundle.runs);
+    for (const run of orderedRuns) {
+      const nextRunId = runIdMap.get(run.id) ?? run.id;
+      const isActiveOnSource = NON_TERMINAL_RUN_STATUSES.has(run.status);
+      if (isActiveOnSource) {
+        downgradedRunIds.push(nextRunId);
+      }
+
+      // Cross-machine restore never assumes Machine A's worktreePath exists or that active runs can resume.
+      const restoredRun: Run = {
+        id: nextRunId,
+        workspaceId: targetWorkspaceId,
+        taskId: taskIdMap.get(run.taskId) ?? run.taskId,
+        projectId: projectIdMap.get(run.projectId) ?? run.projectId,
+        executionId: execIdMap.get(run.executionId) ?? run.executionId,
+        status: isActiveOnSource ? "interrupted" : run.status,
+        executorMode: run.executorMode,
+        parentRunId: run.parentRunId ? (runIdMap.get(run.parentRunId) ?? run.parentRunId) : null,
+        forkFromCheckpointId: run.forkFromCheckpointId
+          ? (checkpointIdMap.get(run.forkFromCheckpointId) ?? run.forkFromCheckpointId)
+          : null,
+        ...(run.baseSha ? { baseSha: run.baseSha } : {}),
+        createdAt: run.createdAt,
+        updatedAt: isActiveOnSource ? restoredAt : run.updatedAt,
+        version: isActiveOnSource ? run.version + 1 : run.version,
+      };
+      storage.insertRun(restoredRun);
+    }
+
+    for (const approval of bundle.approvals) {
+      const nextApprovalId = makeId("apr", approval.id);
+      const wasPending = approval.status === "pending";
+      if (wasPending) {
+        expiredApprovalIds.push(nextApprovalId);
+      }
+
+      const restoredApproval: Approval = {
+        ...approval,
+        id: nextApprovalId,
+        workspaceId: targetWorkspaceId,
+        runId: runIdMap.get(approval.runId) ?? approval.runId,
+        executionId: execIdMap.get(approval.executionId) ?? approval.executionId,
+        status: wasPending ? "expired" : approval.status,
+        ...(wasPending
+          ? { resolvedAt: restoredAt }
+          : approval.resolvedAt
+            ? { resolvedAt: approval.resolvedAt }
+            : {}),
+        version: wasPending ? approval.version + 1 : approval.version,
+      };
+      storage.insertApproval(restoredApproval);
+    }
+
+    for (const checkpoint of bundle.checkpoints) {
+      storage.insertCheckpoint({
+        ...checkpoint,
+        id: checkpointIdMap.get(checkpoint.id) ?? checkpoint.id,
+        workspaceId: targetWorkspaceId,
+        runId: runIdMap.get(checkpoint.runId) ?? checkpoint.runId,
+      });
+    }
+
+    for (const artifact of bundle.artifacts) {
+      storage.insertArtifact({
+        ...artifact,
+        id: makeId("art", artifact.id),
+        workspaceId: targetWorkspaceId,
+        ...(artifact.runId ? { runId: runIdMap.get(artifact.runId) ?? artifact.runId } : {}),
+      });
+    }
+
+    for (const event of bundle.events) {
+      const mappedEntityId =
+        event.entityType === "workspace"
+          ? targetWorkspaceId
+          : event.entityType === "project"
+            ? (projectIdMap.get(event.entityId) ?? event.entityId)
+            : event.entityType === "task"
+              ? (taskIdMap.get(event.entityId) ?? event.entityId)
+              : event.entityType === "run"
+                ? (runIdMap.get(event.entityId) ?? event.entityId)
+                : event.entityId;
+      storage.insertWorkspaceEventRaw({
+        ...event,
+        eventId: makeId("evt", event.eventId),
+        workspaceId: targetWorkspaceId,
+        entityId: mappedEntityId,
+      });
+    }
+
+    storage.appendWorkspaceEvent({
+      eventId: `evt_${randomUUID().replaceAll("-", "").slice(0, 16)}`,
+      workspaceId: targetWorkspaceId,
+      at: restoredAt,
+      entityType: "workspace",
+      entityId: targetWorkspaceId,
+      kind: "workspace.restored",
+      version: restoredWorkspace.version,
+      payload: {
+        sourceHostId: bundle.sourceHostId,
+        targetHostId: options.targetHostId,
+        downgradedRunIds,
+        expiredApprovalIds,
+        remappedProjectIds,
+        unmappedProjectIds,
+      },
+    });
+  });
+
+  // Restore run transcripts to target LocalFsStorage.
+  for (const [runId, lines] of Object.entries(bundle.transcripts)) {
+    const nextRunId = runIdMap.get(runId) ?? runId;
+    for (const line of lines) {
+      fsStorage.appendTranscriptLine(targetWorkspaceId, nextRunId, line);
+    }
+  }
+
+  return {
+    workspaceId: targetWorkspaceId,
+    sourceHostId: bundle.sourceHostId,
+    targetHostId: options.targetHostId,
+    downgradedRunIds,
+    expiredApprovalIds,
+    remappedProjectIds,
+    unmappedProjectIds,
+    counts: summarizeExportBundle(bundle),
+  };
+}
+
+function sortRunsParentsFirst(runs: readonly Run[]): Run[] {
+  const byId = new Map(runs.map((r) => [r.id, r]));
+  const visited = new Set<string>();
+  const ordered: Run[] = [];
+
+  const visit = (run: Run): void => {
+    if (visited.has(run.id)) return;
+    if (run.parentRunId && byId.has(run.parentRunId)) {
+      const parent = byId.get(run.parentRunId);
+      if (parent) visit(parent);
+    }
+    visited.add(run.id);
+    ordered.push(run);
+  };
+
+  for (const run of runs) {
+    visit(run);
+  }
+  return ordered;
+}
+
+// --- 4. Redacted Diagnostic Bundle ---
+
+const STRIPPED_KEYS = new Set([
+  "prompt",
+  "content",
+  "diff",
+  "screentext",
+  "body",
+  "password",
+  "passwordhash",
+  "token",
+  "accesstoken",
+  "refreshtoken",
+  "secret",
+  "authorization",
+  "apikey",
+  "privatekey",
+  "cookie",
+]);
+
+const SECRET_PATTERNS: readonly RegExp[] = [
+  /sk-ant-[A-Za-z0-9_-]{10,}/g,
+  /sk-[A-Za-z0-9_-]{16,}/g,
+  /gh[pousr]_[A-Za-z0-9]{16,}/g,
+  /Bearer\s+[A-Za-z0-9._~+/=-]{8,}/gi,
+  /xox[baprs]-[A-Za-z0-9-]{10,}/g,
+  /AKIA[0-9A-Z]{16}/g,
+  /AIza[0-9A-Za-z_-]{20,}/g,
+  /-----BEGIN [A-Z ]*PRIVATE KEY-----[\s\S]*?-----END [A-Z ]*PRIVATE KEY-----/g,
+  /(?:password|secret|token|api[_-]?key)\s*[:=]\s*[^\s,;]+/gi,
+];
+
+export function redactDiagnosticString(value: string, counter: { count: number }): string {
+  let out = value;
+  for (const pattern of SECRET_PATTERNS) {
+    out = out.replace(pattern, () => {
+      counter.count += 1;
+      return "[REDACTED]";
+    });
+  }
+  return out;
+}
+
+export function sanitizeDiagnosticPayload(
+  value: unknown,
+  counter: { count: number },
+  depth = 0,
+): unknown {
+  if (depth > 6) {
+    return "[TRUNCATED]";
+  }
+  if (typeof value === "string") {
+    return redactDiagnosticString(value, counter);
+  }
+  if (typeof value === "number" || typeof value === "boolean" || value === null) {
+    return value;
+  }
+  if (Array.isArray(value)) {
+    return value.slice(0, 50).map((item) => sanitizeDiagnosticPayload(item, counter, depth + 1));
+  }
+  if (typeof value === "object") {
+    const sanitized: Record<string, unknown> = {};
+    for (const [key, val] of Object.entries(value as Record<string, unknown>)) {
+      if (STRIPPED_KEYS.has(key.toLowerCase())) {
+        counter.count += 1;
+        sanitized[key] =
+          typeof val === "string" ? `[REDACTED_CONTENT len=${val.length}]` : "[REDACTED_CONTENT]";
+      } else {
+        sanitized[key] = sanitizeDiagnosticPayload(val, counter, depth + 1);
+      }
+    }
+    return sanitized;
+  }
+  return String(value);
+}
+
+export function createDiagnosticBundle(
+  storage: SqliteStorage,
+  options: {
+    hostId: string;
+    maxEventsPerWorkspace?: number;
+    nowIso?: () => string;
+  },
+): RedactedDiagnosticBundle {
+  const counter = { count: 0 };
+  const maxEvents = options.maxEventsPerWorkspace ?? 100;
+  const stats = storage.getDiagnosticStats();
+  const workspaces = storage.listWorkspaces();
+
+  const workspaceSummaries: DiagnosticWorkspaceSummary[] = workspaces.map((ws) => {
+    const projects = storage.listProjects(ws.id);
+    const tasks = storage.listTasks(ws.id);
+    const runs = storage.listRuns(ws.id);
+    const runStatusCounts: Record<string, number> = {};
+    for (const run of runs) {
+      runStatusCounts[run.status] = (runStatusCounts[run.status] ?? 0) + 1;
+    }
+
+    const allEvents = storage.listAllWorkspaceEvents(ws.id);
+    const recentEvents: DiagnosticEventEntry[] = allEvents.slice(-maxEvents).map((evt) => {
+      const sanitized = sanitizeDiagnosticPayload(evt.payload, counter);
+      return {
+        eventId: evt.eventId,
+        workspaceSeq: evt.workspaceSeq,
+        at: evt.at,
+        entityType: evt.entityType,
+        entityId: evt.entityId,
+        kind: evt.kind,
+        version: evt.version,
+        payloadSummary:
+          sanitized && typeof sanitized === "object" && !Array.isArray(sanitized)
+            ? (sanitized as Record<string, unknown>)
+            : { value: sanitized },
+      };
+    });
+
+    return {
+      workspaceId: ws.id,
+      name: redactDiagnosticString(ws.name, counter),
+      projectCount: projects.length,
+      taskCount: tasks.length,
+      runStatusCounts,
+      recentEvents,
+    };
+  });
+
+  return {
+    formatVersion: DIAGNOSTIC_BUNDLE_FORMAT_VERSION,
+    generatedAt: (options.nowIso ?? (() => new Date().toISOString()))(),
+    hostId: options.hostId,
+    runtime: {
+      nodeVersion: process.version,
+      platform: process.platform,
+      arch: process.arch,
+    },
+    schema: {
+      epoch: SCHEMA_EPOCH,
+      hash: BASELINE_SCHEMA_HASH,
+    },
+    tableCounts: stats.tableCounts,
+    outboxByStatus: stats.outboxByStatus,
+    workspaces: workspaceSummaries,
+    redactionCount: counter.count,
+  };
+}
+
+export function writeDiagnosticBundleFile(
+  bundle: RedactedDiagnosticBundle,
+  outputFilePath: string,
+): { bundlePath: string; sha256: string; byteSize: number; redactionCount: number } {
+  fs.mkdirSync(path.dirname(outputFilePath), { recursive: true, mode: 0o700 });
+  const serialized = `${JSON.stringify(bundle, null, 2)}\n`;
+  fs.writeFileSync(outputFilePath, serialized, { encoding: "utf8", mode: 0o600 });
+  const buf = Buffer.from(serialized, "utf8");
+  return {
+    bundlePath: outputFilePath,
+    sha256: createHash("sha256").update(buf).digest("hex"),
+    byteSize: buf.byteLength,
+    redactionCount: bundle.redactionCount,
+  };
+}
