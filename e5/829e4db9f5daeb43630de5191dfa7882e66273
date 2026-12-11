@@ -1,0 +1,36 @@
+apps/mobile/app.json
+  h_f0766e80fd3864 1-33
+apps/mobile/package.json
+  h_f0766e80fd3864 1-29
+apps/mobile/src/index.ts
+  h_f0766e80fd3864 1-31
+apps/mobile/src/mobile.test.ts
+  h_f0766e80fd3864 1-299
+apps/mobile/src/navigation.ts
+  h_f0766e80fd3864 1-91
+apps/mobile/src/notifications.ts
+  h_f0766e80fd3864 1-129
+apps/mobile/src/pairing.ts
+  h_f0766e80fd3864 1-140
+apps/mobile/src/pty.ts
+  h_f0766e80fd3864 1-125
+apps/mobile/src/review.ts
+  h_f0766e80fd3864 1-144
+apps/mobile/tsconfig.json
+  h_f0766e80fd3864 1-8
+packages/client/src/index.ts
+  h_f0766e80fd3864 2-16,30-44
+pnpm-lock.yaml
+  h_f0766e80fd3864 259-286
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.6.24",
+  "base_commit_sha": "e5829e4db9f5daeb43630de5191dfa7882e66273",
+  "prompts": {},
+  "humans": {
+    "h_f0766e80fd3864": {
+      "author": "Zack <heyloyep@gmail.com>"
+    }
+  }
+}
