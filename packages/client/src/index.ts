@@ -1,4 +1,5 @@
 import type { CoreContract } from "@kipivo/contract/core";
+import { createEncryptedLinkFetch } from "@kipivo/link";
 import {
   CLIENT_PROTOCOL_VERSION,
   type Capability,
@@ -12,6 +13,7 @@ import { createORPCClient } from "@orpc/client";
 import { RPCLink } from "@orpc/client/fetch";
 import type { ContractRouterClient } from "@orpc/contract";
 
+export { createEncryptedLinkFetch };
 export type CoreRpcClient = ContractRouterClient<CoreContract>;
 
 export interface TauriBridgeInvoke {

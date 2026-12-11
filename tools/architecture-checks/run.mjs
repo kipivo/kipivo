@@ -35,6 +35,7 @@ const ALLOWED_WORKSPACE_DEPS = {
     "@kipivo/protocol",
   ]),
   "packages/daemon": new Set([
+    "@kipivo/context",
     "@kipivo/core",
     "@kipivo/storage",
     "@kipivo/contract",
@@ -45,6 +46,7 @@ const ALLOWED_WORKSPACE_DEPS = {
   "packages/client": new Set(["@kipivo/contract", "@kipivo/protocol", "@kipivo/link"]),
   "packages/contract": new Set(["@kipivo/protocol"]),
   "packages/auth": new Set(["@kipivo/protocol"]),
+  "packages/context": new Set(["@kipivo/protocol"]),
   "packages/core": new Set(["@kipivo/protocol"]),
   "packages/storage": new Set(["@kipivo/protocol"]),
   "packages/db": new Set(["@kipivo/protocol"]),
@@ -54,6 +56,7 @@ const ALLOWED_WORKSPACE_DEPS = {
   "packages/test-kit": new Set([
     "@kipivo/protocol",
     "@kipivo/auth",
+    "@kipivo/context",
     "@kipivo/core",
     "@kipivo/storage",
     "@kipivo/contract",
@@ -234,6 +237,14 @@ export function checkWorkspaceArchitecture(rootDir) {
           if (spec.startsWith("node:") || spec.startsWith("bun:") || spec === "bun") {
             errors.push(
               `[${unit.key}/${relFile}] packages/protocol must be runtime-agnostic, forbidden import "${spec}".`,
+            );
+          }
+        }
+
+        if (unit.key === "packages/context" && relFile !== "src/node.ts") {
+          if (spec.startsWith("node:") || spec.startsWith("bun:") || spec === "bun") {
+            errors.push(
+              `[${unit.key}/${relFile}] packages/context core compiler must stay runtime-agnostic (put fs I/O in src/node.ts): "${spec}".`,
             );
           }
         }

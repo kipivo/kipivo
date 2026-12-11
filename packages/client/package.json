@@ -16,6 +16,7 @@
   },
   "dependencies": {
     "@kipivo/contract": "workspace:",
+    "@kipivo/link": "workspace:",
     "@kipivo/protocol": "workspace:",
     "@orpc/client": "catalog:",
     "@orpc/contract": "catalog:"

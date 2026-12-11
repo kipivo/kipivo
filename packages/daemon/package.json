@@ -17,8 +17,10 @@
   "dependencies": {
     "@earendil-works/pi-agent-core": "catalog:",
     "@earendil-works/pi-ai": "catalog:",
+    "@kipivo/context": "workspace:",
     "@kipivo/contract": "workspace:",
     "@kipivo/core": "workspace:",
+    "@kipivo/link": "workspace:",
     "@kipivo/protocol": "workspace:",
     "@kipivo/storage": "workspace:",
     "@orpc/server": "catalog:",

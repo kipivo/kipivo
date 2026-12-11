@@ -11,14 +11,27 @@ export interface RegisterDeviceInput {
 export class DeviceService {
   readonly #store: CloudApiStore;
   readonly #nowMs: () => number;
+  readonly #onRevoked?: (userId: string, deviceId: string) => void;
 
-  constructor(deps: { store: CloudApiStore; nowMs: () => number }) {
+  constructor(deps: {
+    store: CloudApiStore;
+    nowMs: () => number;
+    onRevoked?: (userId: string, deviceId: string) => void;
+  }) {
     this.#store = deps.store;
     this.#nowMs = deps.nowMs;
+    if (deps.onRevoked) {
+      this.#onRevoked = deps.onRevoked;
+    }
   }
 
   async listDevices(userId: string): Promise<CloudDeviceSummary[]> {
     return this.#store.listDevices(userId);
+  }
+
+  async findDevice(userId: string, deviceId: string): Promise<CloudDeviceSummary | null> {
+    const list = await this.#store.listDevices(userId);
+    return list.find((item) => item.deviceId === deviceId) ?? null;
   }
 
   async registerDevice(userId: string, input: RegisterDeviceInput): Promise<CloudDeviceSummary> {
@@ -35,7 +48,15 @@ export class DeviceService {
   }
 
   async revokeDevice(userId: string, deviceId: string): Promise<boolean> {
-    return this.#store.revokeDevice(userId, deviceId, new Date(this.#nowMs()).toISOString());
+    const revoked = await this.#store.revokeDevice(
+      userId,
+      deviceId,
+      new Date(this.#nowMs()).toISOString(),
+    );
+    if (revoked) {
+      this.#onRevoked?.(userId, deviceId);
+    }
+    return revoked;
   }
 
   createPairingCode(ttlSeconds = 300): { pairingCode: string; expiresAt: string } {

@@ -120,6 +120,9 @@ importers:
       '@kipivo/db':
         specifier: 'workspace:'
         version: link:../../packages/db
+      '@kipivo/link':
+        specifier: 'workspace:'
+        version: link:../../packages/link
       '@kipivo/protocol':
         specifier: 'workspace:'
         version: link:../../packages/protocol
@@ -296,6 +299,9 @@ importers:
       '@kipivo/contract':
         specifier: 'workspace:'
         version: link:../contract
+      '@kipivo/link':
+        specifier: 'workspace:'
+        version: link:../link
       '@kipivo/protocol':
         specifier: 'workspace:'
         version: link:../protocol
@@ -305,6 +311,19 @@ importers:
       '@orpc/contract':
         specifier: 'catalog:'
         version: 2.0.0-beta.55
+    devDependencies:
+      '@types/node':
+        specifier: catalog:dev
+        version: 24.10.0
+
+  packages/context:
+    dependencies:
+      '@kipivo/protocol':
+        specifier: 'workspace:'
+        version: link:../protocol
+      zod:
+        specifier: 'catalog:'
+        version: 4.6.7
     devDependencies:
       '@types/node':
         specifier: catalog:dev
@@ -344,12 +363,18 @@ importers:
       '@earendil-works/pi-ai':
         specifier: 'catalog:'
         version: 1.9.0(@smithy/signature-v4@5.7.6)(google-auth-library@10.9.1)(ws@8.23.2)(zod@4.6.7)
+      '@kipivo/context':
+        specifier: 'workspace:'
+        version: link:../context
       '@kipivo/contract':
         specifier: 'workspace:'
         version: link:../contract
       '@kipivo/core':
         specifier: 'workspace:'
         version: link:../core
+      '@kipivo/link':
+        specifier: 'workspace:'
+        version: link:../link
       '@kipivo/protocol':
         specifier: 'workspace:'
         version: link:../protocol
@@ -401,6 +426,19 @@ importers:
       react:
         specifier: 'catalog:'
         version: 19.3.1
+
+  packages/link:
+    dependencies:
+      '@kipivo/protocol':
+        specifier: 'workspace:'
+        version: link:../protocol
+      zod:
+        specifier: 'catalog:'
+        version: 4.6.7
+    devDependencies:
+      '@types/node':
+        specifier: catalog:dev
+        version: 24.10.0
 
   packages/protocol:
     dependencies:
