@@ -28,10 +28,10 @@ test("blocks illegal cross-layer imports across core, cli, web, and mobile", () 
       'import { startDaemon } from "@kipivo/daemon";\nexport const y = startDaemon;\n',
     "apps/web/package.json": JSON.stringify({
       name: "@kipivo/web",
-      dependencies: { "@kipivo/contract": "workspace:*" },
+      dependencies: { "@kipivo/contract": "workspace:*", "@kipivo/auth": "workspace:*" },
     }),
     "apps/web/src/bad.ts":
-      'import { coreContract } from "@kipivo/contract/core";\nexport const z = coreContract;\n',
+      'import { coreContract } from "@kipivo/contract/core";\nimport { verifyPkceS256 } from "@kipivo/auth/server";\nexport const z = [coreContract, verifyPkceS256];\n',
     "apps/mobile/package.json": JSON.stringify({
       name: "@kipivo/mobile",
       dependencies: { "@kipivo/ui": "workspace:*" },
@@ -42,10 +42,11 @@ test("blocks illegal cross-layer imports across core, cli, web, and mobile", () 
 
   try {
     const errors = checkWorkspaceArchitecture(dir);
-    assert.equal(errors.length, 4, `Expected 4 errors, got: ${errors.join("\n")}`);
+    assert.equal(errors.length, 5, `Expected 5 errors, got: ${errors.join("\n")}`);
     assert.ok(errors.some((e) => e.includes("packages/core/src/bad.ts")));
     assert.ok(errors.some((e) => e.includes("apps/cli/src/commands/run.ts")));
-    assert.ok(errors.some((e) => e.includes("apps/web/src/bad.ts")));
+    assert.ok(errors.some((e) => e.includes("apps/web/src/bad.ts") && e.includes("contract/core")));
+    assert.ok(errors.some((e) => e.includes("apps/web/src/bad.ts") && e.includes("auth/server")));
     assert.ok(errors.some((e) => e.includes("apps/mobile/src/bad.ts")));
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });

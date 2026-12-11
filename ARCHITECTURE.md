@@ -107,6 +107,7 @@ kipivo/
 │
 ├─ packages/
 │  ├─ protocol/       # [SSOT] ./domain · ./client · ./runner (Zod schemas + JSON Schema export)
+│  ├─ auth/           # Shared sign-in/sign-up/PKCE/OAuth contracts & helpers (. ./client ./server)
 │  ├─ contract/       # oRPC contracts: ./core (local daemon) and ./api (cloud API)
 │  ├─ client/         # Shared client SDK: pluggable Transport/RpcLink, dual cursors, idempotency, reconcile
 │  ├─ link/           # (Phase 4) Noise XX/IK E2EE, pairing, priority multiplexed frames (./node ./native)
@@ -130,14 +131,15 @@ kipivo/
 ### Dependency Matrix (Enforced by `tools/architecture-checks/run.mjs`)
 
 ```text
-apps/desktop     -> features, ui, client, contract, protocol
-apps/mobile      -> features(headless), ui(tokens/icons/i18n), client, contract, protocol
+apps/desktop     -> auth(shared/client), features, ui, client, contract, protocol
+apps/mobile      -> auth(shared/client), features(headless), ui(tokens/icons/i18n), client, contract, protocol
 apps/cli         -> client, contract, protocol (+ optional link; ONLY commands/serve.ts may dynamically import daemon)
-apps/web         -> ui, contract(api-only), protocol
-apps/api         -> db, contract, link, protocol
+apps/web         -> auth(shared/client), ui, contract(api-only), protocol
+apps/api         -> auth(shared/server), db, contract, link, protocol
 packages/daemon  -> core, storage, contract, protocol (+ optional link; mounts pi harness adapter)
 features         -> ui, client, protocol
 client           -> contract, protocol (+ optional link plugin)
+auth             -> protocol
 core             -> protocol
 storage          -> protocol
 db               -> protocol

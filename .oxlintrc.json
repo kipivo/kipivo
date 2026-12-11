@@ -24,6 +24,20 @@
       }
     },
     {
+      "files": ["packages/auth/src/{shared,client}/**/*.ts"],
+      "excludeFiles": ["**/*.test.ts"],
+      "plugins": ["eslint", "import"],
+      "rules": {
+        "import/no-nodejs-modules": "error",
+        "no-restricted-imports": [
+          "error",
+          {
+            "patterns": ["node:*", "bun:*", "@kipivo/db", "@kipivo/db/**"]
+          }
+        ]
+      }
+    },
+    {
       "files": ["packages/core/src/**/*.ts"],
       "excludeFiles": ["**/*.test.ts"],
       "plugins": ["eslint", "import"],

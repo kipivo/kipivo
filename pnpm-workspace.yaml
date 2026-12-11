@@ -2,7 +2,19 @@ packages:
   - "packages/*"
   - "apps/*"
 
+ignoredBuiltDependencies:
+  - protobufjs
+
+allowBuilds:
+  protobufjs: set this to true or false
+
 catalog:
+  "@earendil-works/pi-agent-core": "1.9.0"
+  "@earendil-works/pi-ai": "1.9.0"
+  "@orpc/client": "1.17.3"
+  "@orpc/contract": "1.17.3"
+  "@orpc/server": "1.17.3"
+  hono: "5.0.1"
   zod: "4.6.7"
 
 catalogs:

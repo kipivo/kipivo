@@ -4,6 +4,7 @@ import { fileURLToPath } from "node:url";
 
 const ALLOWED_WORKSPACE_DEPS = {
   "apps/desktop": new Set([
+    "@kipivo/auth",
     "@kipivo/features",
     "@kipivo/ui",
     "@kipivo/client",
@@ -11,6 +12,7 @@ const ALLOWED_WORKSPACE_DEPS = {
     "@kipivo/protocol",
   ]),
   "apps/mobile": new Set([
+    "@kipivo/auth",
     "@kipivo/features",
     "@kipivo/ui",
     "@kipivo/client",
@@ -24,8 +26,14 @@ const ALLOWED_WORKSPACE_DEPS = {
     "@kipivo/protocol",
     "@kipivo/daemon", // Restricted to src/commands/serve.ts at source level
   ]),
-  "apps/web": new Set(["@kipivo/ui", "@kipivo/contract", "@kipivo/protocol"]),
-  "apps/api": new Set(["@kipivo/db", "@kipivo/contract", "@kipivo/link", "@kipivo/protocol"]),
+  "apps/web": new Set(["@kipivo/auth", "@kipivo/ui", "@kipivo/contract", "@kipivo/protocol"]),
+  "apps/api": new Set([
+    "@kipivo/auth",
+    "@kipivo/db",
+    "@kipivo/contract",
+    "@kipivo/link",
+    "@kipivo/protocol",
+  ]),
   "packages/daemon": new Set([
     "@kipivo/core",
     "@kipivo/storage",
@@ -36,6 +44,7 @@ const ALLOWED_WORKSPACE_DEPS = {
   "packages/features": new Set(["@kipivo/ui", "@kipivo/client", "@kipivo/protocol"]),
   "packages/client": new Set(["@kipivo/contract", "@kipivo/protocol", "@kipivo/link"]),
   "packages/contract": new Set(["@kipivo/protocol"]),
+  "packages/auth": new Set(["@kipivo/protocol"]),
   "packages/core": new Set(["@kipivo/protocol"]),
   "packages/storage": new Set(["@kipivo/protocol"]),
   "packages/db": new Set(["@kipivo/protocol"]),
@@ -44,6 +53,7 @@ const ALLOWED_WORKSPACE_DEPS = {
   "packages/protocol": new Set([]),
   "packages/test-kit": new Set([
     "@kipivo/protocol",
+    "@kipivo/auth",
     "@kipivo/core",
     "@kipivo/storage",
     "@kipivo/contract",
@@ -165,6 +175,15 @@ export function checkWorkspaceArchitecture(rootDir) {
         ) {
           errors.push(
             `[${unit.key}/${relFile}] Only apps/cli/src/commands/serve.ts may dynamically import @kipivo/daemon (ADR-006).`,
+          );
+        }
+
+        if (
+          (unit.key === "apps/web" || unit.key === "apps/desktop" || unit.key === "apps/mobile") &&
+          (spec === "@kipivo/auth/server" || spec.startsWith("@kipivo/auth/server/"))
+        ) {
+          errors.push(
+            `[${unit.key}/${relFile}] Client apps cannot import @kipivo/auth/server (apps/api only).`,
           );
         }
 

@@ -1,0 +1,274 @@
+import { createHash, randomBytes, randomUUID } from "node:crypto";
+import fs from "node:fs";
+import http from "node:http";
+import os from "node:os";
+import path from "node:path";
+import { coreContract } from "@kipivo/contract/core";
+import {
+  KipivoCoreEngine,
+  type ClockPort,
+  type HarnessAdapterPort,
+  type HashPort,
+  type IdGeneratorPort,
+  type RunnerPort,
+} from "@kipivo/core";
+import { CLIENT_PROTOCOL_VERSION } from "@kipivo/protocol/client";
+import { LocalFsStorage, SqliteStorage } from "@kipivo/storage";
+import { implement } from "@orpc/server";
+import { RPCHandler } from "@orpc/server/node";
+import { PiHarnessAdapter } from "./pi-harness.js";
+import { StdioRunnerClient } from "./runner-process.js";
+import { defaultSkillDiscoveryRoots, discoverSkillsIntoRegistry } from "./skills-loader.js";
+
+export interface DaemonRuntimeInfo {
+  pid: number;
+  hostId: string;
+  socketPath: string;
+  token: string;
+  version: string;
+  startedAt: string;
+}
+
+export interface StartDaemonOptions {
+  stateDir?: string;
+  socketPath?: string;
+  runnerBinaryPath?: string;
+  runner?: RunnerPort;
+  harness?: HarnessAdapterPort;
+  projectRootForSkills?: string;
+  hostId?: string;
+  resetOnSchemaMismatch?: boolean;
+}
+
+export interface RunningDaemon {
+  info: DaemonRuntimeInfo;
+  engine: KipivoCoreEngine;
+  storage: SqliteStorage;
+  fsStorage: LocalFsStorage;
+  stop: (reason?: string) => Promise<void>;
+}
+
+const DAEMON_VERSION = "0.0.1-canary.0";
+
+export async function startDaemon(options: StartDaemonOptions = {}): Promise<RunningDaemon> {
+  const stateDir = options.stateDir ?? path.join(os.homedir(), ".kipivo");
+  const runDir = path.join(stateDir, "run");
+  fs.mkdirSync(runDir, { recursive: true, mode: 0o700 });
+
+  const socketPath =
+    options.socketPath ??
+    (process.platform === "win32"
+      ? `\\\\.\\pipe\\kipivo-core-${process.pid}`
+      : path.join(runDir, "core.sock"));
+
+  if (process.platform !== "win32" && fs.existsSync(socketPath)) {
+    fs.rmSync(socketPath, { force: true });
+  }
+
+  const storage = new SqliteStorage({
+    dbPath: path.join(stateDir, "core.db"),
+    resetOnSchemaMismatch: options.resetOnSchemaMismatch ?? true,
+  });
+  const fsStorage = new LocalFsStorage(path.join(stateDir, "fs"));
+  fsStorage.gcOrphanedStaging();
+
+  let ownedRunner: StdioRunnerClient | null = null;
+  let runnerPort: RunnerPort;
+  if (options.runner) {
+    runnerPort = options.runner;
+  } else if (options.runnerBinaryPath) {
+    ownedRunner = new StdioRunnerClient({
+      binaryPath: options.runnerBinaryPath,
+      stateDir: path.join(stateDir, "runner"),
+    });
+    await ownedRunner.start();
+    runnerPort = ownedRunner;
+  } else {
+    runnerPort = createNoopRunnerPort();
+  }
+
+  const clock: ClockPort = {
+    nowMs: () => Date.now(),
+    nowIso: () => new Date().toISOString(),
+  };
+  const ids: IdGeneratorPort = {
+    next: (prefix) => `${prefix}_${randomUUID().replaceAll("-", "").slice(0, 16)}`,
+  };
+  const hash: HashPort = {
+    sha256Hex: (input) => createHash("sha256").update(input).digest("hex"),
+  };
+
+  const harness = options.harness ?? new PiHarnessAdapter();
+  const engine = new KipivoCoreEngine({
+    storage,
+    runner: runnerPort,
+    clock,
+    ids,
+    hash,
+    harness,
+  });
+
+  discoverSkillsIntoRegistry(
+    engine.skills,
+    defaultSkillDiscoveryRoots({
+      homeDir: os.homedir(),
+      ...(options.projectRootForSkills ? { projectRoot: options.projectRootForSkills } : {}),
+    }),
+  );
+
+  const hostId = options.hostId ?? `host_${os.hostname()}`;
+  const token = randomBytes(24).toString("hex");
+  const startedAt = clock.nowIso();
+
+  let stopFn: (reason?: string) => Promise<void> = async () => {};
+
+  const osImpl = implement(coreContract);
+  const router = osImpl.router({
+    health: osImpl.health.handler(() => ({
+      status: "ok" as const,
+      version: DAEMON_VERSION,
+      hostId,
+      runnerConnected: ownedRunner ? ownedRunner.connected : true,
+    })),
+    hello: osImpl.hello.handler(({ input }) => ({
+      protocolVersion: CLIENT_PROTOCOL_VERSION,
+      minSupportedVersion: 1,
+      hostId,
+      coreVersion: DAEMON_VERSION,
+      capabilities:
+        input.clientKind === "local"
+          ? [
+              "task:read",
+              "task:create",
+              "run:cancel",
+              "run:steer",
+              "approval:respond",
+              "merge:execute",
+              "checkpoint:restore",
+              "file:upload",
+              "pty:read",
+              "pty:write",
+            ]
+          : ["task:read", "task:create", "run:cancel", "run:steer", "approval:respond", "pty:read"],
+    })),
+    workspaces: {
+      list: osImpl.workspaces.list.handler(() => storage.listWorkspaces()),
+      create: osImpl.workspaces.create.handler(({ input }) => engine.createWorkspace(input.name)),
+    },
+    projects: {
+      list: osImpl.projects.list.handler(({ input }) => storage.listProjects(input.workspaceId)),
+      register: osImpl.projects.register.handler(({ input }) => engine.registerProject(input)),
+    },
+    commands: {
+      execute: osImpl.commands.execute.handler(async ({ input }) => {
+        const res = engine.executeCommand(input);
+        if (res.ok) {
+          await engine.flushOutbox();
+        }
+        return res;
+      }),
+    },
+    events: {
+      list: osImpl.events.list.handler(({ input }) =>
+        storage.listWorkspaceEventsAfter(input.workspaceId, input.afterSeq, input.limit),
+      ),
+    },
+    search: {
+      query: osImpl.search.query.handler(({ input }) =>
+        storage.searchWorkspace(input.workspaceId, input.query, input.limit),
+      ),
+    },
+    skills: {
+      list: osImpl.skills.list.handler(() => engine.skills.listSummaries()),
+    },
+    pty: {
+      snapshot: osImpl.pty.snapshot.handler(({ input }) =>
+        engine.getLatestPtySnapshot(input.ptyId),
+      ),
+    },
+    daemon: {
+      shutdown: osImpl.daemon.shutdown.handler(({ input }) => {
+        setImmediate(() => {
+          void stopFn(input?.reason ?? "rpc shutdown");
+        });
+        return { ok: true as const };
+      }),
+    },
+  });
+
+  const rpcHandler = new RPCHandler(router);
+
+  const server = http.createServer(async (req, res) => {
+    const authHeader = req.headers.authorization;
+    if (authHeader !== `Bearer ${token}`) {
+      res.writeHead(401, { "content-type": "application/json" });
+      res.end(JSON.stringify({ error: "Unauthorized" }));
+      return;
+    }
+
+    const handled = await rpcHandler.handle(req, res, { prefix: "/rpc" });
+    if (!handled.matched) {
+      res.writeHead(404, { "content-type": "application/json" });
+      res.end(JSON.stringify({ error: "Not Found" }));
+    }
+  });
+
+  await new Promise<void>((resolve, reject) => {
+    server.once("error", reject);
+    server.listen(socketPath, () => {
+      if (process.platform !== "win32") {
+        fs.chmodSync(socketPath, 0o600);
+      }
+      resolve();
+    });
+  });
+
+  const info: DaemonRuntimeInfo = {
+    pid: process.pid,
+    hostId,
+    socketPath,
+    token,
+    version: DAEMON_VERSION,
+    startedAt,
+  };
+
+  const infoPath = path.join(runDir, "core.json");
+  fs.writeFileSync(infoPath, JSON.stringify(info, null, 2), { mode: 0o600 });
+
+  await engine.requestReconcileForActiveRuns();
+
+  let stopped = false;
+  stopFn = async (reason = "explicit stop") => {
+    if (stopped) return;
+    stopped = true;
+    await new Promise<void>((resolve) => {
+      server.close(() => resolve());
+    });
+    if (ownedRunner) {
+      await ownedRunner.shutdown(reason);
+    }
+    engine.dispose();
+    storage.close();
+    fs.rmSync(infoPath, { force: true });
+    if (process.platform !== "win32") {
+      fs.rmSync(socketPath, { force: true });
+    }
+  };
+
+  return {
+    info,
+    engine,
+    storage,
+    fsStorage,
+    stop: stopFn,
+  };
+}
+
+function createNoopRunnerPort(): RunnerPort {
+  return {
+    async send() {},
+    onMessage() {
+      return () => {};
+    },
+  };
+}

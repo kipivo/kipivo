@@ -1,0 +1,125 @@
+import type { StreamChunk, WorkspaceEvent } from "@kipivo/protocol/client";
+import type {
+  Approval,
+  ApprovalStatus,
+  Checkpoint,
+  Project,
+  PtySession,
+  Run,
+  RunStatus,
+  Task,
+  Workspace,
+} from "@kipivo/protocol/domain";
+import type { CoreToRunnerMessage, RunnerToCoreMessage } from "@kipivo/protocol/runner";
+import type { SkillDocument } from "../skills/index.js";
+
+export interface ClockPort {
+  nowMs(): number;
+  nowIso(): string;
+}
+
+export interface IdGeneratorPort {
+  next(prefix: string): string;
+}
+
+export interface HashPort {
+  sha256Hex(input: string): string;
+}
+
+export interface CommandReceiptPortRecord {
+  commandId: string;
+  workspaceId: string;
+  deviceId: string;
+  nonce: string;
+  commandType: string;
+  resultJson: string;
+  createdAt: string;
+}
+
+export interface OutboxPortRecord {
+  id: number;
+  dedupeKey: string;
+  kind: string;
+  payloadJson: string;
+  status: "pending" | "dispatched" | "acked" | "failed";
+  attempts: number;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface StoragePort {
+  runInTransaction<T>(fn: () => T): T;
+  insertWorkspace(ws: Workspace): void;
+  getWorkspace(id: string): Workspace | null;
+  listWorkspaces(): Workspace[];
+  insertProject(project: Project): void;
+  getProject(id: string): Project | null;
+  listProjects(workspaceId: string): Project[];
+  insertTask(task: Task): void;
+  getTask(id: string): Task | null;
+  insertRun(run: Run): void;
+  getRun(id: string): Run | null;
+  getRunByExecutionId(executionId: string): Run | null;
+  listRunsByStatuses(statuses: readonly RunStatus[]): Run[];
+  updateRunState(
+    id: string,
+    expectedVersion: number,
+    patch: { status: RunStatus; worktreePath?: string; baseSha?: string; updatedAt: string },
+  ): Run | null;
+  insertApproval(approval: Approval): void;
+  getApproval(id: string): Approval | null;
+  resolveApproval(
+    id: string,
+    expectedVersion: number,
+    status: ApprovalStatus,
+    resolvedAt: string,
+  ): Approval | null;
+  insertCheckpoint(checkpoint: Checkpoint): void;
+  getCheckpoint(id: string): Checkpoint | null;
+  insertPtySession(pty: PtySession): void;
+  getPtySession(id: string): PtySession | null;
+  updatePtySession(id: string, patch: { cols?: number; rows?: number; active?: boolean }): void;
+  getCommandReceipt(commandId: string): CommandReceiptPortRecord | null;
+  hasDeviceNonce(deviceId: string, nonce: string): boolean;
+  insertCommandReceipt(receipt: CommandReceiptPortRecord): void;
+  appendWorkspaceEvent(event: Omit<WorkspaceEvent, "workspaceSeq">): WorkspaceEvent;
+  listWorkspaceEventsAfter(workspaceId: string, afterSeq: number, limit?: number): WorkspaceEvent[];
+  enqueueOutbox(dedupeKey: string, kind: string, payload: unknown, nowIso: string): void;
+  listPendingOutbox(limit?: number): OutboxPortRecord[];
+  markOutboxStatus(id: number, status: OutboxPortRecord["status"], nowIso: string): void;
+}
+
+export interface RunnerPort {
+  send(message: CoreToRunnerMessage): Promise<void>;
+  onMessage(handler: (message: RunnerToCoreMessage) => void): () => void;
+}
+
+export interface HarnessToolRequest {
+  toolName: string;
+  arguments: Record<string, unknown>;
+  targetPath?: string;
+}
+
+export interface HarnessToolResponse {
+  ok: boolean;
+  outputJson: string;
+}
+
+export interface HarnessRunContext {
+  run: Run;
+  task: Task;
+  project: Project;
+  skills: readonly SkillDocument[];
+  executeTool: (request: HarnessToolRequest) => Promise<HarnessToolResponse>;
+  emitStreamChunk: (kind: StreamChunk["kind"], payload: unknown) => void;
+}
+
+export interface HarnessRunResult {
+  summary: string;
+  headSha?: string;
+}
+
+export interface HarnessAdapterPort {
+  readonly name: string;
+  runSession(ctx: HarnessRunContext): Promise<HarnessRunResult>;
+}

@@ -1,0 +1,30 @@
+{
+  "name": "@kipivo/cli",
+  "version": "0.0.1-canary.0",
+  "private": true,
+  "bin": {
+    "kipivo": "./dist/index.js"
+  },
+  "type": "module",
+  "exports": {
+    ".": {
+      "types": "./dist/uds-client.d.ts",
+      "default": "./dist/uds-client.js"
+    }
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "test": "node --test dist/**/*.test.js"
+  },
+  "dependencies": {
+    "@kipivo/contract": "workspace:",
+    "@kipivo/daemon": "workspace:",
+    "@kipivo/protocol": "workspace:",
+    "@orpc/client": "catalog:",
+    "@orpc/contract": "catalog:"
+  },
+  "devDependencies": {
+    "@types/node": "catalog:dev"
+  }
+}
