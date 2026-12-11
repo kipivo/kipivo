@@ -1,0 +1,33 @@
+{
+  "expo": {
+    "name": "Kipivo",
+    "slug": "kipivo-mobile",
+    "version": "0.0.1",
+    "scheme": "kipivo",
+    "orientation": "portrait",
+    "userInterfaceStyle": "dark",
+    "newArchEnabled": true,
+    "ios": {
+      "bundleIdentifier": "com.kipivo.mobile",
+      "supportsTablet": true,
+      "infoPlist": {
+        "NSSupportsLiveActivities": true
+      }
+    },
+    "android": {
+      "package": "com.kipivo.mobile",
+      "intentFilters": [
+        {
+          "action": "VIEW",
+          "autoVerify": true,
+          "data": [{ "scheme": "kipivo" }],
+          "category": ["BROWSABLE", "DEFAULT"]
+        }
+      ]
+    },
+    "extra": {
+      "zeroContentPush": true,
+      "defaultPtyMode": "read-only"
+    }
+  }
+}

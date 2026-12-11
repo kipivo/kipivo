@@ -256,6 +256,34 @@ importers:
         specifier: catalog:dev
         version: 8.4.2(@types/node@24.10.0)(jiti@2.7.0)
 
+  apps/mobile:
+    dependencies:
+      '@kipivo/auth':
+        specifier: 'workspace:'
+        version: link:../../packages/auth
+      '@kipivo/client':
+        specifier: 'workspace:'
+        version: link:../../packages/client
+      '@kipivo/contract':
+        specifier: 'workspace:'
+        version: link:../../packages/contract
+      '@kipivo/features':
+        specifier: 'workspace:'
+        version: link:../../packages/features
+      '@kipivo/protocol':
+        specifier: 'workspace:'
+        version: link:../../packages/protocol
+      '@kipivo/ui':
+        specifier: 'workspace:'
+        version: link:../../packages/ui
+      zod:
+        specifier: 'catalog:'
+        version: 4.6.7
+    devDependencies:
+      '@types/node':
+        specifier: catalog:dev
+        version: 24.10.0
+
   apps/web:
     dependencies:
       '@kipivo/auth':
