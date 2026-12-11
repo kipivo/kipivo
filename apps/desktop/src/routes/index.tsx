@@ -100,7 +100,7 @@ function DesktopCockpitPage() {
 
   async function handleBrowserSignIn() {
     const pending = await startNativeBrowserAuth({
-      webOrigin: "http://localhost:5173",
+      webOrigin: "http://localhost:3000",
       surface: "desktop",
     });
     setAuthBanner(`Open browser to complete Cloud sign-in: ${pending.authorizeUrl}`);

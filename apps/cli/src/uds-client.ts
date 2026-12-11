@@ -32,9 +32,10 @@ export function createLocalUdsClient(options: {
   token: string;
 }): LocalCoreRpcClient {
   const link = new RPCLink({
-    url: "http://kipivo.local/rpc",
+    origin: "http://kipivo.local",
+    url: "/rpc",
     fetch: async (input, init) => {
-      const req = input instanceof Request ? input : new Request(input, init);
+      const req = new Request(input, init);
       const url = new URL(req.url);
       const headers: Record<string, string> = {};
       req.headers.forEach((value, key) => {

@@ -63,7 +63,8 @@ export function createTauriBridgeFetch(invokeFn: TauriBridgeInvoke): typeof fetc
 }
 
 export interface KipivoClientOptions {
-  rpcUrl?: string;
+  rpcOrigin?: string;
+  rpcPath?: `/${string}`;
   fetchImpl: typeof fetch;
   clientKind: ClientKind;
   clientName: string;
@@ -115,8 +116,9 @@ export class KipivoClient {
 
   constructor(options: KipivoClientOptions) {
     const link = new RPCLink({
-      url: options.rpcUrl ?? "http://kipivo.local/rpc",
-      fetch: options.fetchImpl,
+      origin: options.rpcOrigin ?? "http://kipivo.local",
+      url: options.rpcPath ?? "/rpc",
+      fetch: (url, init) => options.fetchImpl(url, init),
     });
     this.rpc = createORPCClient<CoreRpcClient>(link);
     this.#options = {
