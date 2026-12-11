@@ -1,0 +1,56 @@
+apps/api/package.json
+  h_f0766e80fd3864 7-9,11,23-25
+apps/api/src/api.test.ts
+  h_f0766e80fd3864 109-186
+apps/api/src/app.ts
+  h_f0766e80fd3864 4-10,16-17,25-30,37,42-44
+apps/api/src/env.ts
+  h_f0766e80fd3864 1-38
+apps/api/src/http/auth.ts
+  h_f0766e80fd3864 1-164
+apps/api/src/http/health.ts
+  h_f0766e80fd3864 1-15
+apps/api/src/index.ts
+  h_f0766e80fd3864 1-4,6,9-11
+apps/api/src/lib/cookie.ts
+  h_f0766e80fd3864 1-46
+apps/api/src/lib/crypto.ts
+  h_f0766e80fd3864 1-32
+apps/api/src/rpc/base.ts
+  h_f0766e80fd3864 1-26
+apps/api/src/rpc/index.ts
+  h_f0766e80fd3864 1-31
+apps/api/src/rpc/router.ts
+  h_f0766e80fd3864 1-41
+apps/api/src/server.ts
+  h_f0766e80fd3864 2,4-8,11-12
+apps/api/src/services/auth.service.ts
+  h_f0766e80fd3864 1-196
+apps/api/src/services/device.service.ts
+  h_f0766e80fd3864 1-47
+apps/api/src/store/index.ts
+  h_f0766e80fd3864 1-6
+apps/api/src/store/memory.ts
+  h_f0766e80fd3864 1-52
+apps/api/src/store/types.ts
+  h_f0766e80fd3864 1-24
+apps/api/tsconfig.json
+  h_f0766e80fd3864 4-6,8
+apps/api/tsconfig.test.json
+  h_f0766e80fd3864 1-10
+apps/api/vite.config.ts
+  h_f0766e80fd3864 1-17
+pnpm-lock.yaml
+  h_f0766e80fd3864 139-144
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.6.24",
+  "base_commit_sha": "c0a1cac421407678d49aa3a6d36b959c87c4e259",
+  "prompts": {},
+  "humans": {
+    "h_f0766e80fd3864": {
+      "author": "Zack <heyloyep@gmail.com>"
+    }
+  }
+}
