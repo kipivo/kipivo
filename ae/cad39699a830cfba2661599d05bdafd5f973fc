@@ -1,0 +1,144 @@
+.gitignore
+  h_f0766e80fd3864 11-12,19
+.oxfmtrc.json
+  h_f0766e80fd3864 7-8,10
+.oxlintrc.json
+  h_f0766e80fd3864 7-8,10,43-56
+Cargo.toml
+  h_f0766e80fd3864 4
+apps/api/package.json
+  h_f0766e80fd3864 1-23
+apps/api/src/api.test.ts
+  h_f0766e80fd3864 1-108
+apps/api/src/app.ts
+  h_f0766e80fd3864 1-454
+apps/api/src/index.ts
+  h_f0766e80fd3864 1-6
+apps/api/tsconfig.json
+  h_f0766e80fd3864 1-8
+apps/cli/package.json
+  h_f0766e80fd3864 2
+apps/desktop/package.json
+  h_f0766e80fd3864 1-33
+apps/desktop/src-tauri/Cargo.toml
+  h_f0766e80fd3864 1-19
+apps/desktop/src-tauri/build.rs
+  h_f0766e80fd3864 1-3
+apps/desktop/src-tauri/capabilities/default.json
+  h_f0766e80fd3864 1-7
+apps/desktop/src-tauri/src/lib.rs
+  h_f0766e80fd3864 1-24
+apps/desktop/src-tauri/src/main.rs
+  h_f0766e80fd3864 1-5
+apps/desktop/src-tauri/src/uds_bridge.rs
+  h_f0766e80fd3864 1-144
+apps/desktop/src-tauri/tauri.conf.json
+  h_f0766e80fd3864 1-26
+apps/desktop/src/router.tsx
+  h_f0766e80fd3864 1-18
+apps/desktop/src/routes/__root.tsx
+  h_f0766e80fd3864 1-37
+apps/desktop/src/routes/index.tsx
+  h_f0766e80fd3864 1-275
+apps/desktop/tsconfig.json
+  h_f0766e80fd3864 1-12
+apps/desktop/vite.config.ts
+  h_f0766e80fd3864 1-21
+apps/web/package.json
+  h_f0766e80fd3864 1-30
+apps/web/src/components/auth-form.tsx
+  h_f0766e80fd3864 1-105
+apps/web/src/router.tsx
+  h_f0766e80fd3864 1-19
+apps/web/src/routes/__root.tsx
+  h_f0766e80fd3864 1-91
+apps/web/src/routes/desktop-sign-in.tsx
+  h_f0766e80fd3864 1-6
+apps/web/src/routes/devices.tsx
+  h_f0766e80fd3864 1-83
+apps/web/src/routes/index.tsx
+  h_f0766e80fd3864 1-63
+apps/web/src/routes/mobile-sign-in.tsx
+  h_f0766e80fd3864 1-6
+apps/web/src/routes/sign-in.tsx
+  h_f0766e80fd3864 1-6
+apps/web/src/routes/sign-up.tsx
+  h_f0766e80fd3864 1-6
+apps/web/tsconfig.json
+  h_f0766e80fd3864 1-12
+apps/web/vite.config.ts
+  h_f0766e80fd3864 1-46
+package.json
+  h_f0766e80fd3864 17
+packages/client/package.json
+  h_f0766e80fd3864 1-26
+packages/client/src/client.test.ts
+  h_f0766e80fd3864 1-71
+packages/client/src/index.ts
+  h_f0766e80fd3864 1-199
+packages/client/tsconfig.json
+  h_f0766e80fd3864 1-9
+packages/contract/package.json
+  h_f0766e80fd3864 10-13
+packages/contract/src/api/index.ts
+  h_f0766e80fd3864 1-74
+packages/contract/src/contract.test.ts
+  h_f0766e80fd3864 3,18-26
+packages/db/package.json
+  h_f0766e80fd3864 1-28
+packages/db/src/db.test.ts
+  h_f0766e80fd3864 1-16
+packages/db/src/index.ts
+  h_f0766e80fd3864 1-10
+packages/db/src/schema.ts
+  h_f0766e80fd3864 1-120
+packages/db/tsconfig.json
+  h_f0766e80fd3864 1-8
+packages/features/package.json
+  h_f0766e80fd3864 1-42
+packages/features/src/approvals/index.ts
+  h_f0766e80fd3864 1-35
+packages/features/src/cockpit/index.ts
+  h_f0766e80fd3864 1-122
+packages/features/src/cockpit/web.tsx
+  h_f0766e80fd3864 1-263
+packages/features/src/diff/index.ts
+  h_f0766e80fd3864 1-122
+packages/features/src/features.test.ts
+  h_f0766e80fd3864 1-96
+packages/features/tsconfig.json
+  h_f0766e80fd3864 1-10
+packages/ui/package.json
+  h_f0766e80fd3864 1-33
+packages/ui/src/i18n/index.ts
+  h_f0766e80fd3864 1-33
+packages/ui/src/tokens/index.ts
+  h_f0766e80fd3864 1-35
+packages/ui/src/ui.test.ts
+  h_f0766e80fd3864 1-12
+packages/ui/src/web/index.tsx
+  h_f0766e80fd3864 1-171
+packages/ui/tsconfig.json
+  h_f0766e80fd3864 1-10
+pnpm-lock.yaml
+  h_f0766e80fd3864 24-44,52-63,76-78,100-127,150-244,258-276,325,334-368,399-410,502-560,565-576,603-634,686-688,960-1063,1095-1097,1099-1104,1106-1111,1113-1128,1130-1135,1137-1263,1268-1275,1279-1294,1303-1312,1316-1320,1327-1331,1335-1347,1352-1362,1376-1533,1537-1550,1554-1562,1567-1569,1574-1578,1587-1590,1599-1615,1628-1647,1655-1659,1666-1739,1743-1748,1752-1767,1777-1783,1850-1868,1886-1898,1903-1911,1915-1944,1952-1955,1979-1981,1985-2082,2087-2089,2102-2108,2273-2362,2364-2369,2371-2377,2379-2380,2382,2384,2386-2388,2390-2392,2394-2404,2406-2409,2469-2504,2525,2539,2595-2596,2731-2782,2824-3044,3067-3074,3077-3081,3086-3098,3101-3102,3107-3114,3117-3126,3129-3134,3141-3148,3153-3163,3166-3169,3175-3176,3181-3183,3200-3201,3215-3224,3250-3261,3271-3272,3284-3332,3335-3342,3345-3358,3367-3370,3434-3447,3466-3474,3477-3500,3503-3518,3523-3527,3549-3550,3553-3589,3592-3593,3596-3605
+pnpm-workspace.yaml
+  h_f0766e80fd3864 17-20,22-23,29-32,37
+tools/architecture-checks/run.mjs
+  h_f0766e80fd3864 141-149
+tools/architecture-checks/run.test.mjs
+  h_f0766e80fd3864 24,30,36,59
+turbo.json
+  h_f0766e80fd3864 6
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.6.24",
+  "base_commit_sha": "aecad39699a830cfba2661599d05bdafd5f973fc",
+  "prompts": {},
+  "humans": {
+    "h_f0766e80fd3864": {
+      "author": "Zack <heyloyep@gmail.com>"
+    }
+  }
+}
