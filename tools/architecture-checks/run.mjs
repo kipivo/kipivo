@@ -28,7 +28,7 @@ const ALLOWED_WORKSPACE_DEPS = {
   "apps/api": new Set(["@kipivo/db", "@kipivo/contract", "@kipivo/link", "@kipivo/protocol"]),
   "packages/daemon": new Set([
     "@kipivo/core",
-    "@kipivo/store",
+    "@kipivo/storage",
     "@kipivo/contract",
     "@kipivo/link",
     "@kipivo/protocol",
@@ -37,7 +37,7 @@ const ALLOWED_WORKSPACE_DEPS = {
   "packages/client": new Set(["@kipivo/contract", "@kipivo/protocol", "@kipivo/link"]),
   "packages/contract": new Set(["@kipivo/protocol"]),
   "packages/core": new Set(["@kipivo/protocol"]),
-  "packages/store": new Set(["@kipivo/protocol"]),
+  "packages/storage": new Set(["@kipivo/protocol"]),
   "packages/db": new Set(["@kipivo/protocol"]),
   "packages/link": new Set(["@kipivo/protocol"]),
   "packages/ui": new Set([]),
@@ -45,7 +45,7 @@ const ALLOWED_WORKSPACE_DEPS = {
   "packages/test-kit": new Set([
     "@kipivo/protocol",
     "@kipivo/core",
-    "@kipivo/store",
+    "@kipivo/storage",
     "@kipivo/contract",
     "@kipivo/client",
     "@kipivo/link",

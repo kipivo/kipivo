@@ -35,8 +35,8 @@
             "patterns": [
               "node:*",
               "bun:*",
-              "@kipivo/store",
-              "@kipivo/store/**",
+              "@kipivo/storage",
+              "@kipivo/storage/**",
               "@kipivo/daemon",
               "@kipivo/daemon/**",
               "@kipivo/db",

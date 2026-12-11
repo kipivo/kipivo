@@ -111,8 +111,8 @@ kipivo/
 │  ├─ client/         # Shared client SDK: pluggable Transport/RpcLink, dual cursors, idempotency, reconcile
 │  ├─ link/           # (Phase 4) Noise XX/IK E2EE, pairing, priority multiplexed frames (./node ./native)
 │  ├─ core/           # Pure business kernel (depends ONLY on protocol; external I/O via ports/)
-│  ├─ store/          # Local SQLite (Node 24 built-in node:sqlite + FTS5 + backup(), typed SQL repositories)
-│  ├─ daemon/         # Local server composition (core + store + pi harness + runner + transport, UDS/Pipe, lock)
+│  ├─ storage/        # Local persistence (Node 24 node:sqlite + FTS5 + backup(), JSONL logs, content-addressed blobs)
+│  ├─ daemon/         # Local server composition (core + storage + pi harness + runner + transport, UDS/Pipe, lock)
 │  ├─ db/             # (Phase 4) Cloud PostgreSQL + Drizzle schema (apps/api only)
 │  ├─ ui/             # Design system: ./tokens ./icons ./i18n ./web (zero domain concepts)
 │  ├─ features/       # Cross-client features: ./chat ./diff ./review ./approvals ./pty ./cockpit (headless + ./web)
@@ -135,11 +135,11 @@ apps/mobile      -> features(headless), ui(tokens/icons/i18n), client, contract,
 apps/cli         -> client, contract, protocol (+ optional link; ONLY commands/serve.ts may dynamically import daemon)
 apps/web         -> ui, contract(api-only), protocol
 apps/api         -> db, contract, link, protocol
-packages/daemon  -> core, store, contract, protocol (+ optional link; mounts pi harness adapter)
+packages/daemon  -> core, storage, contract, protocol (+ optional link; mounts pi harness adapter)
 features         -> ui, client, protocol
 client           -> contract, protocol (+ optional link plugin)
 core             -> protocol
-store            -> protocol
+storage          -> protocol
 db               -> protocol
 link             -> protocol
 ```
@@ -147,12 +147,12 @@ link             -> protocol
 Forbidden:
 
 - Any cross-dependency between `apps/*`.
-- `desktop | mobile | web` depending on `core | store | daemon | db`.
-- Any file in `apps/cli` outside `src/commands/serve.ts` importing `daemon | core | store`.
-- `packages/daemon` depending on `db`; `apps/api` depending on `core | store | daemon`.
+- `desktop | mobile | web` depending on `core | storage | daemon | db`.
+- Any file in `apps/cli` outside `src/commands/serve.ts` importing `daemon | core | storage`.
+- `packages/daemon` depending on `db`; `apps/api` depending on `core | storage | daemon`.
 - `apps/web` depending on `features | client | link | contract/core`.
 - `apps/mobile` importing `*/web`, `react-dom`, or `link/node`.
-- `packages/ui` depending on `features | client | core | store | daemon`.
+- `packages/ui` depending on `features | client | core | storage | daemon`.
 - `packages/core` importing `node:sqlite`, `node:fs`, `node:child_process`, `node:net`, or third-party Harness SDKs directly (must go through `ports/`).
 
 ---
@@ -184,7 +184,7 @@ See [docs/adr/README.md](docs/adr/README.md) for ADR-001 through ADR-015.
 | Phase         | Scope                                                                                                                                                                                | Exit Gate                                                                                                                  |
 | ------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------- |
 | **0**         | `canary` branch, `protocol` (Phase 1 subset + `runner` with PTY), `test-kit` fixtures, `crates/wire`, `tools/architecture-checks`, `tools/protocol-sync`, ADR-001..015               | `pnpm check` green; CI blocks boundary and TS/Rust wire drift                                                              |
-| **1**         | Local closed loop (watershed): `core`, `store`, `daemon`, `contract`, `apps/cli` (`kipivo serve`), `crates/runner` (`portable-pty` + VT), `PiHarnessAdapter`, `SKILL.md` loader      | Offline, cloud-free task → `pi` run (with Skill & PTY) → approval → check → merge; crash recovery with zero duplicate runs |
+| **1**         | Local closed loop (watershed): `core`, `storage`, `daemon`, `contract`, `apps/cli` (`kipivo serve`), `crates/runner` (`portable-pty` + VT), `PiHarnessAdapter`, `SKILL.md` loader    | Offline, cloud-free task → `pi` run (with Skill & PTY) → approval → check → merge; crash recovery with zero duplicate runs |
 | **1.5**       | Packaging PoC: Host Runtime + Tauri 2 (Rust UDS bridge, macOS Hardened Runtime + JIT entitlements, Windows signing)                                                                  | Installed cold-start & process-tree cleanup verified                                                                       |
 | **2**         | `client`, `ui`, `features`, `apps/desktop` (Split-Pane Cockpit, interactive PTY + Human Takeover, inline Diff review feedback, Checkpoint timeline) + full CLI (`kipivo pty attach`) | Desktop & CLI live-synced; split-pane never drops PTY; window close preserves tasks                                        |
 | **3**         | Workspace export/import, `sqlite.backup()` online backup, cross-machine restore rebinding, redacted diagnostic bundles                                                               | Restore workspace from Machine A to Machine B cleanly                                                                      |
