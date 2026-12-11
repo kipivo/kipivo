@@ -1,0 +1,19 @@
+LICENSE
+  s_0dfd933dd49184::t_0b553117441be8 1-201
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.6.24",
+  "base_commit_sha": "d248a1b82eaf2076ca8f26b741afcb3a2c599fa7",
+  "prompts": {},
+  "sessions": {
+    "s_0dfd933dd49184": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a26377-ddbf-78a3-be41-d4a30f7a710a",
+        "model": "gpt-6.2-sol"
+      },
+      "human_author": "Zack <heyloyep@gmail.com>"
+    }
+  }
+}
