@@ -27,6 +27,23 @@ export const CloudDeviceSchema = z.object({
   revokedAt: IsoTimestampSchema.nullable(),
 });
 
+export const CloudPushPlatformSchema = z.enum(["ios", "android", "web"]);
+
+export const CloudPushTokenSchema = z.object({
+  id: EntityIdSchema,
+  deviceId: EntityIdSchema,
+  platform: CloudPushPlatformSchema,
+  createdAt: IsoTimestampSchema,
+});
+
+export const CloudPairingClaimOutputSchema = z.object({
+  pairingCode: z.string().min(6),
+  hostDeviceId: EntityIdSchema,
+  hostPublicKeyFingerprint: z.string().min(16),
+  expiresAt: IsoTimestampSchema,
+  claimedAt: IsoTimestampSchema,
+});
+
 export const apiContract = {
   health: oc.output(
     z.object({
@@ -68,6 +85,24 @@ export const apiContract = {
           expiresAt: IsoTimestampSchema,
         }),
       ),
+    claim: oc
+      .input(z.object({ pairingCode: z.string().min(6) }))
+      .output(CloudPairingClaimOutputSchema),
+  },
+  push: {
+    list: oc.output(z.array(CloudPushTokenSchema)),
+    register: oc
+      .input(
+        z.object({
+          deviceId: EntityIdSchema,
+          platform: CloudPushPlatformSchema,
+          token: z.string().min(8).max(4096),
+        }),
+      )
+      .output(CloudPushTokenSchema),
+    delete: oc
+      .input(z.object({ pushTokenId: EntityIdSchema }))
+      .output(z.object({ ok: z.literal(true) })),
   },
 };
 

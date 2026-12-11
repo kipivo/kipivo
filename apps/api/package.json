@@ -17,10 +17,12 @@
     "@kipivo/link": "workspace:",
     "@kipivo/protocol": "workspace:",
     "@orpc/server": "catalog:",
+    "drizzle-orm": "catalog:",
     "hono": "catalog:",
     "zod": "catalog:"
   },
   "devDependencies": {
+    "@electric-sql/pglite": "catalog:dev",
     "@types/node": "catalog:dev",
     "nitro": "catalog:dev",
     "vite": "catalog:dev"

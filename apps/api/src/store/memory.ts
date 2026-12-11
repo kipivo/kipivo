@@ -1,11 +1,19 @@
 import type { CloudDeviceSummary } from "@kipivo/auth";
-import type { CloudApiStore, StoredSessionRecord, StoredUserRecord } from "./types.js";
+import type {
+  CloudApiStore,
+  StoredPairingSessionRecord,
+  StoredPushTokenRecord,
+  StoredSessionRecord,
+  StoredUserRecord,
+} from "./types.js";
 
 export class InMemoryCloudApiStore implements CloudApiStore {
   readonly #usersById = new Map<string, StoredUserRecord>();
   readonly #usersByEmail = new Map<string, StoredUserRecord>();
   readonly #sessionsByTokenHash = new Map<string, StoredSessionRecord>();
   readonly #devicesByUser = new Map<string, CloudDeviceSummary[]>();
+  readonly #pairingsByCode = new Map<string, StoredPairingSessionRecord>();
+  readonly #pushTokensByUser = new Map<string, StoredPushTokenRecord[]>();
 
   async findUserByEmail(email: string): Promise<StoredUserRecord | null> {
     return this.#usersByEmail.get(email.toLowerCase()) ?? null;
@@ -47,6 +55,48 @@ export class InMemoryCloudApiStore implements CloudApiStore {
     const found = list.find((item) => item.deviceId === deviceId);
     if (!found) return false;
     found.revokedAt = revokedAt;
+    return true;
+  }
+
+  async createPairingSession(record: StoredPairingSessionRecord): Promise<void> {
+    this.#pairingsByCode.set(record.pairingCode, { ...record });
+  }
+
+  async claimPairingSession(
+    userId: string,
+    pairingCode: string,
+    claimedAt: string,
+  ): Promise<StoredPairingSessionRecord | null> {
+    const found = this.#pairingsByCode.get(pairingCode);
+    if (!found || found.ownerUserId !== userId || found.claimedAt !== null) {
+      return null;
+    }
+    if (Date.parse(found.expiresAt) < Date.parse(claimedAt)) {
+      return null;
+    }
+    const updated: StoredPairingSessionRecord = { ...found, claimedAt };
+    this.#pairingsByCode.set(pairingCode, updated);
+    return updated;
+  }
+
+  async registerPushToken(record: StoredPushTokenRecord): Promise<void> {
+    const list = this.#pushTokensByUser.get(record.ownerUserId) ?? [];
+    const filtered = list.filter(
+      (item) => !(item.deviceId === record.deviceId && item.platform === record.platform),
+    );
+    filtered.push({ ...record });
+    this.#pushTokensByUser.set(record.ownerUserId, filtered);
+  }
+
+  async listPushTokens(userId: string): Promise<StoredPushTokenRecord[]> {
+    return [...(this.#pushTokensByUser.get(userId) ?? [])];
+  }
+
+  async deletePushToken(userId: string, pushTokenId: string): Promise<boolean> {
+    const list = this.#pushTokensByUser.get(userId) ?? [];
+    const next = list.filter((item) => item.id !== pushTokenId);
+    if (next.length === list.length) return false;
+    this.#pushTokensByUser.set(userId, next);
     return true;
   }
 }

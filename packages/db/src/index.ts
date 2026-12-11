@@ -1,6 +1,14 @@
 export {
+  createPostgresDb,
+  type CloudDatabase,
+  type CreatePostgresDbOptions,
+  type PostgresDbHandle,
+} from "./client.js";
+export { CLOUD_BASELINE_DDL } from "./ddl.js";
+export {
   cloudSchema,
   devices,
+  nativeAuthCodes,
   pairingSessions,
   passkeys,
   pushTokens,

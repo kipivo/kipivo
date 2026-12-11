@@ -108,6 +108,23 @@ export const pushTokens = pgTable(
   (table) => [index("idx_push_tokens_device").on(table.deviceId)],
 );
 
+export const nativeAuthCodes = pgTable(
+  "native_auth_codes",
+  {
+    code: text("code").primaryKey(),
+    userId: text("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    surface: text("surface").notNull(),
+    codeChallenge: text("code_challenge").notNull(),
+    redirectUri: text("redirect_uri").notNull(),
+    expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+    consumedAt: timestamp("consumed_at", { withTimezone: true }),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [index("idx_native_auth_codes_user").on(table.userId)],
+);
+
 export const cloudSchema = {
   users,
   sessions,
@@ -115,6 +132,7 @@ export const cloudSchema = {
   devices,
   pairingSessions,
   pushTokens,
+  nativeAuthCodes,
 };
 
 export type CloudSchema = typeof cloudSchema;

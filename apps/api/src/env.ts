@@ -4,6 +4,8 @@ export interface ApiEnv {
   allowedOrigins: string[];
   cookieSecure: boolean;
   apiVersion: string;
+  databaseUrl: string | null;
+  databaseMaxConnections: number;
 }
 
 export const DEFAULT_ALLOWED_ORIGINS = [
@@ -28,11 +30,17 @@ export function loadApiEnv(raw: Record<string, string | undefined> = process.env
   const cookieSecure =
     raw.COOKIE_SECURE !== undefined ? raw.COOKIE_SECURE === "true" : raw.NODE_ENV === "production";
 
+  const databaseUrl = raw.DATABASE_URL?.trim() || null;
+  const parsedMax = Number.parseInt(raw.DATABASE_MAX_CONNECTIONS ?? "10", 10);
+  const databaseMaxConnections = Number.isFinite(parsedMax) && parsedMax > 0 ? parsedMax : 10;
+
   return {
     host,
     port,
     allowedOrigins,
     cookieSecure,
     apiVersion: raw.API_VERSION?.trim() || DEFAULT_API_VERSION,
+    databaseUrl,
+    databaseMaxConnections,
   };
 }

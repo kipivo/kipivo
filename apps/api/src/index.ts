@@ -6,11 +6,20 @@ export {
   type StatelessRelayHubOptions,
 } from "./relay/hub.js";
 export { AuthService, SESSION_TTL_MS, SESSION_TTL_SECONDS } from "./services/auth.service.js";
-export { DeviceService, type RegisterDeviceInput } from "./services/device.service.js";
+export {
+  DeviceService,
+  type CreatePairingSessionInput,
+  type RegisterDeviceInput,
+  type RegisterPushTokenInput,
+} from "./services/device.service.js";
 export {
   cloudSchema,
   InMemoryCloudApiStore,
+  PgCloudApiStore,
+  PgNativeAuthCodeStore,
   type CloudApiStore,
+  type StoredPairingSessionRecord,
+  type StoredPushTokenRecord,
   type StoredSessionRecord,
   type StoredUserRecord,
 } from "./store/index.js";

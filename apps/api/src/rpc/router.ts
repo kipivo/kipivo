@@ -33,9 +33,66 @@ export function createApiRpcRouter() {
       }),
     },
     pairing: {
-      create: authed.pairing.create.handler(({ context, input }) =>
-        context.deviceService.createPairingCode(input.ttlSeconds),
+      create: authed.pairing.create.handler(async ({ context, input }) => {
+        const created = await context.deviceService.createPairingSession(context.session.user.id, {
+          hostDeviceId: input.hostDeviceId,
+          hostPublicKeyFingerprint: input.hostPublicKeyFingerprint,
+          ...(input.ttlSeconds !== undefined ? { ttlSeconds: input.ttlSeconds } : {}),
+        });
+        if (!created) {
+          throw new ORPCError("NOT_FOUND", {
+            message: "Host device not found or revoked",
+          });
+        }
+        return created;
+      }),
+      claim: authed.pairing.claim.handler(async ({ context, input }) => {
+        const claimed = await context.deviceService.claimPairingSession(
+          context.session.user.id,
+          input.pairingCode,
+        );
+        if (!claimed || !claimed.claimedAt) {
+          throw new ORPCError("NOT_FOUND", {
+            message: "Pairing code invalid, expired, or already claimed",
+          });
+        }
+        return {
+          pairingCode: claimed.pairingCode,
+          hostDeviceId: claimed.hostDeviceId,
+          hostPublicKeyFingerprint: claimed.hostPublicKeyFingerprint,
+          expiresAt: claimed.expiresAt,
+          claimedAt: claimed.claimedAt,
+        };
+      }),
+    },
+    push: {
+      list: authed.push.list.handler(async ({ context }) =>
+        context.deviceService.listPushTokens(context.session.user.id),
       ),
+      register: authed.push.register.handler(async ({ context, input }) => {
+        const registered = await context.deviceService.registerPushToken(
+          context.session.user.id,
+          input,
+        );
+        if (!registered) {
+          throw new ORPCError("NOT_FOUND", {
+            message: "Device not found or revoked",
+          });
+        }
+        return registered;
+      }),
+      delete: authed.push.delete.handler(async ({ context, input }) => {
+        const deleted = await context.deviceService.deletePushToken(
+          context.session.user.id,
+          input.pushTokenId,
+        );
+        if (!deleted) {
+          throw new ORPCError("NOT_FOUND", {
+            message: "Push token not found",
+          });
+        }
+        return { ok: true as const };
+      }),
     },
   });
 }

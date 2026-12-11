@@ -1,0 +1,323 @@
+import { randomBytes } from "node:crypto";
+import {
+  NativeAuthExchangeInputSchema,
+  toBase64Url,
+  type AuthClientSurface,
+  type CloudDeviceSummary,
+  type NativeAuthExchangeInput,
+} from "@kipivo/auth";
+import {
+  verifyPkceS256,
+  type IssuedNativeAuthCode,
+  type NativeAuthCodeStore,
+} from "@kipivo/auth/server";
+import {
+  devices,
+  nativeAuthCodes,
+  pairingSessions,
+  pushTokens,
+  sessions,
+  users,
+  type CloudDatabase,
+} from "@kipivo/db";
+import { and, asc, eq, gt, isNull } from "drizzle-orm";
+import type {
+  CloudApiStore,
+  StoredPairingSessionRecord,
+  StoredPushTokenRecord,
+  StoredSessionRecord,
+  StoredUserRecord,
+} from "./types.js";
+
+/**
+ * PostgreSQL + Drizzle ORM implementation of CloudApiStore (ADR-001 zero-content cloud authority).
+ */
+export class PgCloudApiStore implements CloudApiStore {
+  readonly #db: CloudDatabase;
+
+  constructor(db: CloudDatabase) {
+    this.#db = db;
+  }
+
+  async findUserByEmail(email: string): Promise<StoredUserRecord | null> {
+    const rows = await this.#db
+      .select()
+      .from(users)
+      .where(eq(users.email, email.toLowerCase()))
+      .limit(1);
+    const row = rows[0];
+    if (!row || !row.passwordHash) return null;
+    return {
+      id: row.id,
+      email: row.email,
+      name: row.name,
+      emailVerified: row.emailVerified,
+      createdAt: row.createdAt.toISOString(),
+      passwordHash: row.passwordHash,
+    };
+  }
+
+  async findUserById(userId: string): Promise<StoredUserRecord | null> {
+    const rows = await this.#db.select().from(users).where(eq(users.id, userId)).limit(1);
+    const row = rows[0];
+    if (!row || !row.passwordHash) return null;
+    return {
+      id: row.id,
+      email: row.email,
+      name: row.name,
+      emailVerified: row.emailVerified,
+      createdAt: row.createdAt.toISOString(),
+      passwordHash: row.passwordHash,
+    };
+  }
+
+  async createUser(user: StoredUserRecord): Promise<void> {
+    const createdAt = new Date(user.createdAt);
+    await this.#db.insert(users).values({
+      id: user.id,
+      email: user.email.toLowerCase(),
+      name: user.name,
+      passwordHash: user.passwordHash,
+      emailVerified: user.emailVerified,
+      createdAt,
+      updatedAt: createdAt,
+    });
+  }
+
+  async createSession(session: StoredSessionRecord): Promise<void> {
+    await this.#db.insert(sessions).values({
+      id: session.sessionId,
+      userId: session.userId,
+      tokenHash: session.tokenHash,
+      expiresAt: new Date(session.expiresAt),
+    });
+  }
+
+  async findSessionByTokenHash(tokenHash: string): Promise<StoredSessionRecord | null> {
+    const rows = await this.#db
+      .select()
+      .from(sessions)
+      .where(eq(sessions.tokenHash, tokenHash))
+      .limit(1);
+    const row = rows[0];
+    if (!row) return null;
+    return {
+      sessionId: row.id,
+      userId: row.userId,
+      tokenHash: row.tokenHash,
+      expiresAt: row.expiresAt.toISOString(),
+    };
+  }
+
+  async deleteSessionByTokenHash(tokenHash: string): Promise<void> {
+    await this.#db.delete(sessions).where(eq(sessions.tokenHash, tokenHash));
+  }
+
+  async listDevices(userId: string): Promise<CloudDeviceSummary[]> {
+    const rows = await this.#db
+      .select()
+      .from(devices)
+      .where(eq(devices.ownerUserId, userId))
+      .orderBy(asc(devices.createdAt));
+    return rows.map((row) => ({
+      deviceId: row.id,
+      label: row.label,
+      surface: row.surface as AuthClientSurface,
+      publicKeyFingerprint: row.publicKeyFingerprint,
+      lastSeenAt: row.lastSeenAt ? row.lastSeenAt.toISOString() : null,
+      revokedAt: row.revokedAt ? row.revokedAt.toISOString() : null,
+    }));
+  }
+
+  async registerDevice(userId: string, device: CloudDeviceSummary): Promise<void> {
+    await this.#db.insert(devices).values({
+      id: device.deviceId,
+      ownerUserId: userId,
+      label: device.label,
+      surface: device.surface,
+      publicKeyFingerprint: device.publicKeyFingerprint,
+      lastSeenAt: device.lastSeenAt ? new Date(device.lastSeenAt) : null,
+      revokedAt: device.revokedAt ? new Date(device.revokedAt) : null,
+    });
+  }
+
+  async revokeDevice(userId: string, deviceId: string, revokedAt: string): Promise<boolean> {
+    const updated = await this.#db
+      .update(devices)
+      .set({ revokedAt: new Date(revokedAt) })
+      .where(and(eq(devices.ownerUserId, userId), eq(devices.id, deviceId)))
+      .returning({ id: devices.id });
+    return updated.length > 0;
+  }
+
+  async createPairingSession(record: StoredPairingSessionRecord): Promise<void> {
+    await this.#db.insert(pairingSessions).values({
+      code: record.pairingCode,
+      ownerUserId: record.ownerUserId,
+      hostDeviceId: record.hostDeviceId,
+      hostPublicKeyFingerprint: record.hostPublicKeyFingerprint,
+      expiresAt: new Date(record.expiresAt),
+      claimedAt: record.claimedAt ? new Date(record.claimedAt) : null,
+    });
+  }
+
+  async claimPairingSession(
+    userId: string,
+    pairingCode: string,
+    claimedAt: string,
+  ): Promise<StoredPairingSessionRecord | null> {
+    const claimedDate = new Date(claimedAt);
+    const updated = await this.#db
+      .update(pairingSessions)
+      .set({ claimedAt: claimedDate })
+      .where(
+        and(
+          eq(pairingSessions.code, pairingCode),
+          eq(pairingSessions.ownerUserId, userId),
+          isNull(pairingSessions.claimedAt),
+          gt(pairingSessions.expiresAt, claimedDate),
+        ),
+      )
+      .returning();
+    const row = updated[0];
+    if (!row) return null;
+    return {
+      pairingCode: row.code,
+      ownerUserId: row.ownerUserId,
+      hostDeviceId: row.hostDeviceId,
+      hostPublicKeyFingerprint: row.hostPublicKeyFingerprint,
+      expiresAt: row.expiresAt.toISOString(),
+      claimedAt: row.claimedAt ? row.claimedAt.toISOString() : null,
+    };
+  }
+
+  async registerPushToken(record: StoredPushTokenRecord): Promise<void> {
+    await this.#db
+      .delete(pushTokens)
+      .where(
+        and(
+          eq(pushTokens.ownerUserId, record.ownerUserId),
+          eq(pushTokens.deviceId, record.deviceId),
+          eq(pushTokens.platform, record.platform),
+        ),
+      );
+    await this.#db.insert(pushTokens).values({
+      id: record.id,
+      ownerUserId: record.ownerUserId,
+      deviceId: record.deviceId,
+      platform: record.platform,
+      token: record.token,
+      createdAt: new Date(record.createdAt),
+    });
+  }
+
+  async listPushTokens(userId: string): Promise<StoredPushTokenRecord[]> {
+    const rows = await this.#db
+      .select()
+      .from(pushTokens)
+      .where(eq(pushTokens.ownerUserId, userId))
+      .orderBy(asc(pushTokens.createdAt));
+    return rows.map((row) => ({
+      id: row.id,
+      ownerUserId: row.ownerUserId,
+      deviceId: row.deviceId,
+      platform: row.platform as StoredPushTokenRecord["platform"],
+      token: row.token,
+      createdAt: row.createdAt.toISOString(),
+    }));
+  }
+
+  async deletePushToken(userId: string, pushTokenId: string): Promise<boolean> {
+    const deleted = await this.#db
+      .delete(pushTokens)
+      .where(and(eq(pushTokens.ownerUserId, userId), eq(pushTokens.id, pushTokenId)))
+      .returning({ id: pushTokens.id });
+    return deleted.length > 0;
+  }
+}
+
+/**
+ * PostgreSQL-backed single-use PKCE authorization code store for multi-replica Cloud API deployments.
+ */
+export class PgNativeAuthCodeStore implements NativeAuthCodeStore {
+  readonly #db: CloudDatabase;
+  readonly #nowMs: () => number;
+
+  constructor(db: CloudDatabase, nowMs: () => number = () => Date.now()) {
+    this.#db = db;
+    this.#nowMs = nowMs;
+  }
+
+  async issue(input: {
+    userId: string;
+    surface: "desktop" | "mobile" | "cli";
+    codeChallenge: string;
+    redirectUri: string;
+    ttlMs?: number;
+  }): Promise<IssuedNativeAuthCode> {
+    const code = toBase64Url(randomBytes(24));
+    const expiresAtMs = this.#nowMs() + (input.ttlMs ?? 5 * 60_000);
+    await this.#db.insert(nativeAuthCodes).values({
+      code,
+      userId: input.userId,
+      surface: input.surface,
+      codeChallenge: input.codeChallenge,
+      redirectUri: input.redirectUri,
+      expiresAt: new Date(expiresAtMs),
+      consumedAt: null,
+    });
+    return {
+      code,
+      userId: input.userId,
+      surface: input.surface,
+      codeChallenge: input.codeChallenge,
+      redirectUri: input.redirectUri,
+      expiresAtMs,
+    };
+  }
+
+  async consume(
+    rawInput: NativeAuthExchangeInput,
+  ): Promise<{ ok: true; userId: string } | { ok: false; code: string; message: string }> {
+    const input = NativeAuthExchangeInputSchema.parse(rawInput);
+    const now = this.#nowMs();
+
+    // Atomically mark code consumed so concurrent replays cannot both succeed.
+    const claimed = await this.#db
+      .update(nativeAuthCodes)
+      .set({ consumedAt: new Date(now) })
+      .where(and(eq(nativeAuthCodes.code, input.code), isNull(nativeAuthCodes.consumedAt)))
+      .returning();
+
+    const record = claimed[0];
+    if (!record) {
+      return {
+        ok: false,
+        code: "INVALID_CODE",
+        message: "Authorization code not found or already used",
+      };
+    }
+
+    if (record.expiresAt.getTime() < now) {
+      return { ok: false, code: "CODE_EXPIRED", message: "Authorization code has expired" };
+    }
+    if (record.surface !== input.surface || record.redirectUri !== input.redirectUri) {
+      return {
+        ok: false,
+        code: "REDIRECT_MISMATCH",
+        message: "Client surface or redirectUri mismatch",
+      };
+    }
+
+    const pkceValid = await verifyPkceS256(input.codeVerifier, record.codeChallenge);
+    if (!pkceValid) {
+      return {
+        ok: false,
+        code: "PKCE_MISMATCH",
+        message: "PKCE code_verifier verification failed",
+      };
+    }
+
+    return { ok: true, userId: record.userId };
+  }
+}
