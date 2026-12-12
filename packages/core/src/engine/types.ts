@@ -44,6 +44,7 @@ export interface CoreEngineDeps {
 }
 
 export interface PendingApprovalWaiter {
+  filePreview?: import("./file-preview.js").FilePreview;
   targetPath?: string;
   resolve: (decision: "allow" | "deny") => void;
   actionKind: string;

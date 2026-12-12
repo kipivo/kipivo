@@ -1,3 +1,4 @@
+import { BotTemplatePicker } from "./bot-library";
 import type { CoreRpcClient } from "@kipivo/client";
 import { useTranslations } from "@kipivo/i18n/desktop";
 import type { Bot, BotConfig } from "@kipivo/protocol/domain";
@@ -69,6 +70,7 @@ export function BotEditor({
         <h2 className="text-lg font-semibold">{t(bot ? "bot.edit" : "bot.add")}</h2>
         {!bot && <p className="text-muted-foreground">{t("bot.intro")}</p>}
       </div>
+      {!bot && <BotTemplatePicker rpc={rpc} />}
       <div className="flex gap-3">
         <label className="w-24 space-y-1">
           <span>{t("bot.avatar")}</span>
@@ -345,81 +347,4 @@ export function BotFolders({
   );
 }
 
-type BrowserAction = "open" | "focus" | "pause" | "clear";
-
-export function BotBrowser({ userId, botId }: { userId: string; botId: string }) {
-  const t = useTranslations();
-  const [busy, setBusy] = useState(false);
-  const [confirm, setConfirm] = useState(false);
-  const [status, setStatus] = useState<"browserError" | "browserDone" | "browserPaused">();
-  async function run(action: BrowserAction, url?: string) {
-    setBusy(true);
-    setStatus(undefined);
-    try {
-      await invoke("kipivo_bot_browser", { userId, botId, action, url });
-      setConfirm(false);
-      if (action === "clear") setStatus("browserDone");
-      if (action === "pause") setStatus("browserPaused");
-    } catch {
-      setStatus("browserError");
-    } finally {
-      setBusy(false);
-    }
-  }
-  return (
-    <div className={panel}>
-      <div className="space-y-1">
-        <h2 className="text-lg font-semibold">{t("bot.browser")}</h2>
-        <p className="text-muted-foreground">{t("bot.browserHelp")}</p>
-      </div>
-      <form
-        className="flex gap-2"
-        onSubmit={(event) => {
-          event.preventDefault();
-          void run("open", String(new FormData(event.currentTarget).get("url") ?? ""));
-        }}
-      >
-        <input
-          type="url"
-          name="url"
-          required
-          pattern="https://.+"
-          placeholder="https://"
-          aria-label={t("bot.address")}
-          className={botField}
-          autoComplete="off"
-        />
-        <Button type="submit" disabled={busy}>
-          {t("bot.browserOpen")}
-        </Button>
-      </form>
-      <div className="flex flex-wrap gap-2">
-        <Button variant="secondary" disabled={busy} onClick={() => void run("focus")}>
-          {t("bot.browserFocus")}
-        </Button>
-        <Button variant="secondary" disabled={busy} onClick={() => void run("pause")}>
-          {t("bot.browserPause")}
-        </Button>
-        <Button variant="ghost" disabled={busy} onClick={() => setConfirm(true)}>
-          {t("bot.browserClear")}
-        </Button>
-      </div>
-      {confirm && (
-        <div className="space-y-2">
-          <p>{t("bot.browserConfirm")}</p>
-          <Button variant="secondary" disabled={busy} onClick={() => void run("clear")}>
-            {t("bot.browserClear")}
-          </Button>
-          <Button variant="ghost" disabled={busy} onClick={() => setConfirm(false)}>
-            {t("common.cancel")}
-          </Button>
-        </div>
-      )}
-      {status && (
-        <p role="status" className={status === "browserError" ? "text-destructive" : ""}>
-          {t(`bot.${status}`)}
-        </p>
-      )}
-    </div>
-  );
-}
+export { BotBrowser } from "./bot-browser";

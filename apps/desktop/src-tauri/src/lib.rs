@@ -13,20 +13,23 @@ use std::time::Duration;
 
 use auth_flow::{LoopbackAuthPoll, LoopbackAuthStart, OAuthLoopbackManager, open_external_url};
 use secret_store::LocalSecretStore;
-use sidecar::{DaemonSidecarManager, DaemonSpawnSpec, DaemonStatusSnapshot};
+use sidecar::{DaemonSidecarManager, DaemonStatusSnapshot};
 use sse_bridge::SseBridgeManager;
 use tauri::{AppHandle, Emitter, Manager, RunEvent, State, WindowEvent};
 use uds_bridge::{RpcBridgeResponse, proxy_rpc_over_uds};
 
 #[tauri::command]
 async fn kipivo_rpc(
+    user_id: String,
+    manager: State<'_, DaemonSidecarManager>,
     method: String,
     path: String,
     headers: HashMap<String, String>,
     body_base64: Option<String>,
 ) -> Result<RpcBridgeResponse, String> {
+    let dir = manager.authorize_user(&user_id)?;
     tauri::async_runtime::spawn_blocking(move || {
-        proxy_rpc_over_uds(&method, &path, headers, body_base64, None)
+        proxy_rpc_over_uds(&method, &path, headers, body_base64, Some(&dir))
     })
     .await
     .map_err(|_| "Local RPC worker stopped".to_string())?
@@ -57,24 +60,76 @@ fn kipivo_daemon_status(manager: State<'_, DaemonSidecarManager>) -> DaemonStatu
     manager.status()
 }
 
+// The login credential must never be selectable as a model provider secret.
+#[derive(serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct DesktopLogin {
+    user_id: String,
+    expires_at_ms: u64,
+    access_token: Option<String>,
+}
+
 #[tauri::command]
-fn kipivo_start_daemon(
-    program: String,
-    args: Vec<String>,
-    state_dir: Option<String>,
+fn kipivo_select_account(
+    user_id: Option<String>,
+    expires_at_ms: Option<u64>,
+    access_token: Option<String>,
+    refreshing: Option<bool>,
     manager: State<'_, DaemonSidecarManager>,
-) -> Result<u32, String> {
-    let status = manager.status();
-    if status.running
-        && let Some(pid) = status.pid
-    {
-        return Ok(pid);
+    sse: State<'_, SseBridgeManager>,
+) -> Result<Option<String>, String> {
+    let Some(id) = user_id else {
+        sse.stop_active();
+        bot_browser::kipivo_close_bot_browsers();
+        manager.clear_login();
+        manager.select_account(None)?;
+        return Ok(None);
+    };
+    let refresh = refreshing.unwrap_or(false);
+    if refresh {
+        manager.authorize_user(&id)?;
     }
-    manager.spawn_managed_child(&DaemonSpawnSpec {
-        program,
-        args,
-        state_dir,
-    })
+    let dir = sidecar::profile_dir(&id)?;
+    let vault = LocalSecretStore::at_path(std::path::Path::new(&dir).join("desktop-session.json"));
+    let login = if let Some(expires_at_ms) = expires_at_ms {
+        DesktopLogin {
+            user_id: id.clone(),
+            expires_at_ms,
+            access_token,
+        }
+    } else {
+        serde_json::from_str::<DesktopLogin>(&vault.get("session")?.ok_or("Sign in required")?)
+            .map_err(|_| "Invalid login")?
+    };
+    let now = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_err(|_| "System clock unavailable")?
+        .as_millis();
+    if login.user_id != id || u128::from(login.expires_at_ms) <= now {
+        return Err("Sign in required".into());
+    }
+    if expires_at_ms.is_some() {
+        vault.set(
+            "session",
+            &serde_json::to_string(&login).map_err(|_| "Invalid login")?,
+        )?;
+    }
+    if !refresh {
+        sse.stop_active();
+        bot_browser::kipivo_close_bot_browsers();
+        manager.select_account(Some(&id))?;
+    }
+    Ok(login.access_token)
+}
+
+fn account_vault(
+    manager: &DaemonSidecarManager,
+    user_id: &str,
+) -> Result<LocalSecretStore, String> {
+    let dir = manager.authorize_user(user_id)?;
+    Ok(LocalSecretStore::at_path(
+        std::path::Path::new(&dir).join("secrets.vault.json"),
+    ))
 }
 
 #[tauri::command]
@@ -85,8 +140,10 @@ fn kipivo_stop_daemon(manager: State<'_, DaemonSidecarManager>) -> bool {
 
 #[tauri::command]
 fn kipivo_auto_start_daemon(
+    user_id: String,
     manager: State<'_, DaemonSidecarManager>,
 ) -> Result<DaemonStatusSnapshot, String> {
+    manager.authorize_user(&user_id)?;
     manager.ensure_running(Duration::from_secs(4))
 }
 
@@ -96,23 +153,39 @@ fn kipivo_set_keep_alive(keep_alive: bool, manager: State<'_, DaemonSidecarManag
 }
 
 #[tauri::command]
-fn kipivo_secret_set(key: String, value: String) -> Result<(), String> {
-    LocalSecretStore::open_default()?.set(&key, &value)
+fn kipivo_secret_set(
+    user_id: String,
+    manager: State<'_, DaemonSidecarManager>,
+    key: String,
+    value: String,
+) -> Result<(), String> {
+    account_vault(&manager, &user_id)?.set(&key, &value)
 }
 
 #[tauri::command]
-fn kipivo_secret_get(key: String) -> Result<Option<String>, String> {
-    LocalSecretStore::open_default()?.get(&key)
+fn kipivo_secret_get(
+    user_id: String,
+    manager: State<'_, DaemonSidecarManager>,
+    key: String,
+) -> Result<Option<String>, String> {
+    account_vault(&manager, &user_id)?.get(&key)
 }
 
 #[tauri::command]
-fn kipivo_secret_delete(key: String) -> Result<bool, String> {
-    LocalSecretStore::open_default()?.delete(&key)
+fn kipivo_secret_delete(
+    user_id: String,
+    manager: State<'_, DaemonSidecarManager>,
+    key: String,
+) -> Result<bool, String> {
+    account_vault(&manager, &user_id)?.delete(&key)
 }
 
 #[tauri::command]
-fn kipivo_secret_list() -> Result<Vec<String>, String> {
-    LocalSecretStore::open_default()?.list_keys()
+fn kipivo_secret_list(
+    user_id: String,
+    manager: State<'_, DaemonSidecarManager>,
+) -> Result<Vec<String>, String> {
+    account_vault(&manager, &user_id)?.list_keys()
 }
 
 #[tauri::command]
@@ -132,14 +205,25 @@ async fn kipivo_pick_folder() -> Result<Option<String>, String> {
 
 #[tauri::command]
 fn kipivo_subscribe_events(
+    user_id: String,
+    manager: State<'_, DaemonSidecarManager>,
     workspace_id: String,
     after_seq: Option<u64>,
     app: AppHandle,
     sse: State<'_, SseBridgeManager>,
 ) -> Result<(), String> {
-    sse.subscribe(workspace_id, after_seq.unwrap_or(0), None, move |frame| {
-        let _ = app.emit_to("main", "kipivo://sse-event", frame);
-    })
+    sse.subscribe(
+        workspace_id,
+        after_seq.unwrap_or(0),
+        Some(manager.authorize_user(&user_id)?),
+        move |frame| {
+            let _ = app.emit_to(
+                "main",
+                "kipivo://sse-event",
+                serde_json::json!({"userId":user_id,"frame":frame}),
+            );
+        },
+    )
 }
 
 #[tauri::command]
@@ -157,7 +241,7 @@ fn cockpit_commands() -> impl Fn(tauri::ipc::Invoke<tauri::Wry>) -> bool + Send 
         kipivo_begin_oauth_loopback,
         kipivo_poll_oauth_callback,
         kipivo_daemon_status,
-        kipivo_start_daemon,
+        kipivo_select_account,
         kipivo_auto_start_daemon,
         kipivo_stop_daemon,
         kipivo_set_keep_alive,

@@ -25,6 +25,11 @@ export async function runBots(
   };
   const workspaceId = remote ? required("workspace") : flag("workspace");
   if (!sub || sub === "list") return print(await client.bots.list({ workspaceId }));
+  if (sub === "jobs") {
+    if (remote) throw new Error("Manage jobs on the host");
+    const { runBotJobs } = await import("./bot-jobs.js");
+    return runBotJobs(client, args.slice(1), print);
+  }
   if (sub === "plans") {
     if (remote) throw new Error("Manage plans on the host");
     const { runBotPlans } = await import("./bot-plans.js");
@@ -43,10 +48,26 @@ export async function runBots(
       environment: env === undefined ? undefined : BotEnvironmentSchema.parse(env),
     };
   };
+  const templates = async () => {
+    if (remote) throw new Error("Manage templates on the host");
+    return client.botLibrary.templates({ language: flag("language") === "zh" ? "zh" : "en" });
+  };
+  if (sub === "templates") return print(await templates());
   if (sub === "create") {
     if (workspaceId || flag("project"))
       throw new Error("A Bot owns its workspace. Use bot bind after creation.");
-    return print(await client.bots.create({ name: required("name"), ...settings() }));
+    const id = flag("template");
+    const template = id ? (await templates()).find((t) => t.id === id) : undefined;
+    if (id && !template) throw new Error("Unknown Bot template");
+    const custom = settings();
+    return print(
+      await client.bots.create({
+        ...custom,
+        name: flag("name") ?? template?.name ?? required("name"),
+        avatar: custom.avatar ?? template?.avatar,
+        instructions: custom.instructions ?? template?.instructions,
+      }),
+    );
   }
   const botId = required("bot");
   const ws =
@@ -63,6 +84,14 @@ export async function runBots(
     if (projects.length !== 1) throw new Error("Select exactly one --project");
     return projects[0]!;
   };
+  if (
+    ["thread", "copy", "disable", "enable", "delete", "memory"].includes(sub) ||
+    (sub === "threads" && (flag("search") || args.includes("--archived")))
+  ) {
+    if (remote) throw new Error("Manage Bot data on the host");
+    const { runBotLibrary } = await import("./bot-library.js");
+    return runBotLibrary(client, scope, args, flag, required, print);
+  }
   switch (sub) {
     case "update":
       return print(await client.bots.update({ ...scope, name: flag("name"), ...settings() }));
@@ -102,6 +131,9 @@ export async function runBots(
     }
     case "ask": {
       const none = args.includes("--no-projects");
+      const smartSearch = args.includes("--smart-search");
+      if (smartSearch && (args.includes("--no-smart-search") || none || flag("search")))
+        throw new Error("Choose one search mode");
       if (none && projects.length) throw new Error("Choose --project or --no-projects");
       return print(
         await client.bots.ask({
@@ -109,6 +141,7 @@ export async function runBots(
           threadId: flag("thread"),
           question: required("message"),
           search: flag("search"),
+          smartSearch,
           projectIds: none || projects.length ? projects : undefined,
           requestId: flag("request-id") ?? randomUUID(),
         }),

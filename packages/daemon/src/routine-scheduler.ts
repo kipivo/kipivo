@@ -11,6 +11,7 @@ export interface RoutineSchedulerStats {
 export interface RoutineSchedulerOptions {
   proactive: ProactiveOrchestrator;
   botPlans?: { tick(nowMs: number): void };
+  botJobs?: { tick(nowMs: number): void };
   intervalMs?: number;
   nowMs?: () => number;
   onTriggered?: (
@@ -29,6 +30,7 @@ export interface RoutineSchedulerOptions {
  * and stops cleanly on daemon shutdown.
  */
 export class RoutineScheduler {
+  readonly #botJobs?: RoutineSchedulerOptions["botJobs"];
   readonly #botPlans?: RoutineSchedulerOptions["botPlans"];
   readonly #proactive: ProactiveOrchestrator;
   readonly #intervalMs: number;
@@ -43,6 +45,7 @@ export class RoutineScheduler {
   constructor(options: RoutineSchedulerOptions) {
     this.#proactive = options.proactive;
     this.#botPlans = options.botPlans;
+    this.#botJobs = options.botJobs;
     this.#intervalMs = Math.max(50, options.intervalMs ?? 30_000);
     this.#nowMs = options.nowMs ?? (() => Date.now());
     this.#onTriggered = options.onTriggered;
@@ -78,6 +81,7 @@ export class RoutineScheduler {
     this.#inFlight = true;
     try {
       this.#botPlans?.tick(nowMs);
+      this.#botJobs?.tick(nowMs);
       const results = await this.#proactive.evaluateDueRoutines(nowMs);
       this.#tickCount += 1;
       this.#lastTickAt = new Date(nowMs).toISOString();

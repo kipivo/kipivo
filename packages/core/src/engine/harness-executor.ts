@@ -1,3 +1,4 @@
+import { fileBeforeImage, previewFile, type FilePreview } from "./file-preview.js";
 import { authorizedRun } from "./bot-access.js";
 import type { Run } from "@kipivo/protocol/domain";
 import { redactSecrets } from "../policy/index.js";
@@ -330,6 +331,31 @@ export class HarnessExecutor {
     }
 
     if (decision.effect === "require_approval") {
+      let filePreview: FilePreview | undefined;
+      const readTarget = async () => {
+        const path = request.targetPath;
+        if (!path || request.arguments.path !== path) return undefined;
+        return fileBeforeImage(
+          await this.#executeBridgedTool(
+            run,
+            { toolName: "read", targetPath: path, arguments: { path } },
+            signal,
+          ),
+        );
+      };
+      const fingerprint = (text: string | null) => this.#ctx.hash.sha256Hex(JSON.stringify(text));
+      if (request.toolName === "write" || request.toolName === "edit") {
+        const before = await readTarget();
+        const diff = before === undefined ? undefined : previewFile(request, before);
+        if (before === undefined || !diff)
+          return {
+            ok: false,
+            outputJson: JSON.stringify({
+              error: "Cannot preview this change. Check the file and use a smaller edit.",
+            }),
+          };
+        filePreview = { digest: fingerprint(before), diff };
+      }
       const approvalDecision = await this.#approvals.awaitApprovalForTool(
         run,
         request,
@@ -339,6 +365,7 @@ export class HarnessExecutor {
           this.cancelRun(run.id, "Approval timed out");
           this.#finish(run.id, "failed", "Approval timed out");
         },
+        filePreview,
       );
       if (approvalDecision === "deny" || signal.aborted) {
         return {
@@ -347,6 +374,16 @@ export class HarnessExecutor {
             error: signal.aborted ? "Run cancelled" : "Action denied by human approval",
           }),
         };
+      }
+      if (filePreview) {
+        const current = await readTarget();
+        if (current === undefined || fingerprint(current) !== filePreview.digest || signal.aborted)
+          return {
+            ok: false,
+            outputJson: JSON.stringify({
+              error: "File changed during approval. Request a fresh review.",
+            }),
+          };
       }
     }
 

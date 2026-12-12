@@ -3,6 +3,7 @@ import type { EngineContext } from "./types.js";
 
 export function writableTarget(ctx: EngineContext, bot: Bot | undefined, projectId: string) {
   if (!bot) return true;
+  if (bot.disabled) return false;
   const folder = bot.folders.find((p) => p.id === projectId);
   return folder?.access === "write" && ctx.botFolders?.valid(folder) === true;
 }

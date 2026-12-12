@@ -40,7 +40,7 @@ export interface DesktopOnboardingGateProps {
   workspaces: readonly Workspace[];
   account: DesktopAuthAccount | null;
   client: KipivoClient;
-  onAuthenticated: (account: DesktopAuthAccount) => void;
+  onAuthenticated: (account: DesktopAuthAccount) => Promise<void>;
   onRefreshCore: () => Promise<void>;
   activeWorkspaceId: string | null;
   onWorkspaceCreated: (workspace: Workspace) => void;
@@ -166,7 +166,7 @@ export function DesktopOnboardingGate({
                 });
                 setPendingBrowserUrl(null);
                 setAuthBusy(false);
-                onAuthenticated({
+                await onAuthenticated({
                   apiBaseUrl: activeCloud.apiBaseUrl,
                   user: exchanged.user,
                   accessToken: exchanged.accessToken,
@@ -218,7 +218,7 @@ export function DesktopOnboardingGate({
               email: email.trim(),
               password,
             });
-      onAuthenticated({
+      await onAuthenticated({
         apiBaseUrl: activeCloud.apiBaseUrl,
         user: session.user,
         expiresAt: session.expiresAt,
@@ -547,7 +547,7 @@ export function DesktopOnboardingGate({
                       onClick={() => {
                         setWizardBusy(true);
                         setWizardError(null);
-                        void invoke("kipivo_auto_start_daemon")
+                        void invoke("kipivo_auto_start_daemon", { userId: account?.user.id })
                           .then(() => onRefreshCore())
                           .catch((err) => {
                             setWizardError(

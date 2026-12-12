@@ -1,4 +1,6 @@
+use sha2::{Digest, Sha256};
 use std::collections::HashMap;
+
 use std::path::PathBuf;
 use std::process::{Child, Command, Stdio};
 use std::sync::Mutex;
@@ -10,6 +12,33 @@ use base64::engine::general_purpose::STANDARD as BASE64;
 use serde::Serialize;
 
 use crate::uds_bridge::{probe_daemon_socket, proxy_rpc_over_uds, read_daemon_discovery};
+
+pub fn profile_dir(user_id: &str) -> Result<String, String> {
+    if user_id.trim().is_empty() {
+        return Err("Sign in required".into());
+    }
+    let base = match crate::uds_bridge::configured_state_dir()? {
+        Some(dir) => PathBuf::from(dir),
+        None => PathBuf::from(
+            std::env::var("HOME")
+                .or_else(|_| std::env::var("USERPROFILE"))
+                .map_err(|_| "Home unavailable")?,
+        )
+        .join(".kipivo"),
+    };
+    let hash = Sha256::digest(user_id.as_bytes())
+        .iter()
+        .map(|b| format!("{b:02x}"))
+        .collect::<String>();
+    let users = base.join("users");
+    let dir = users.join(hash);
+    if users.is_symlink() || dir.is_symlink() {
+        return Err("Invalid account path".into());
+    }
+    dir.into_os_string()
+        .into_string()
+        .map_err(|_| "Invalid profile path".to_owned())
+}
 
 #[derive(Debug, Clone)]
 pub struct DaemonSpawnSpec {
@@ -60,6 +89,38 @@ impl DaemonSidecarManager {
         }
     }
 
+    pub fn clear_login(&self) {
+        if let Some(dir) = self
+            .inner
+            .lock()
+            .expect("sidecar lock poisoned")
+            .state_dir
+            .clone()
+        {
+            let vault = crate::secret_store::LocalSecretStore::at_path(
+                PathBuf::from(dir).join("desktop-session.json"),
+            );
+            let _ = vault.delete("session");
+        }
+    }
+
+    pub fn select_account(&self, user_id: Option<&str>) -> Result<(), String> {
+        let next = user_id.map(profile_dir).transpose()?;
+        if self.inner.lock().expect("sidecar lock poisoned").state_dir != next {
+            self.shutdown_graceful(Duration::from_secs(3));
+            self.inner.lock().expect("sidecar lock poisoned").state_dir = next;
+        }
+        Ok(())
+    }
+
+    pub fn authorize_user(&self, user_id: &str) -> Result<String, String> {
+        let expected = profile_dir(user_id)?;
+        let guard = self.inner.lock().expect("sidecar lock poisoned");
+        if guard.state_dir.as_ref() != Some(&expected) {
+            return Err("Account changed".into());
+        }
+        Ok(expected)
+    }
     pub fn set_keep_running_on_window_close(&self, keep_alive: bool) -> bool {
         let mut guard = self.inner.lock().expect("sidecar lock poisoned");
         guard.keep_running_on_window_close = keep_alive;
@@ -83,7 +144,8 @@ impl DaemonSidecarManager {
         let state_dir = guard.state_dir.clone();
         drop(guard);
 
-        if let Ok(discovery) = read_daemon_discovery(state_dir.as_deref())
+        if state_dir.is_some()
+            && let Ok(discovery) = read_daemon_discovery(state_dir.as_deref())
             && probe_daemon_socket(&discovery)
         {
             return DaemonStatusSnapshot {
@@ -115,7 +177,16 @@ impl DaemonSidecarManager {
             return Ok(child.id());
         }
 
-        let child = Command::new(&spec.program)
+        if guard.state_dir != spec.state_dir {
+            return Err("Account changed".into());
+        }
+        let mut command = Command::new(&spec.program);
+        if let Some(dir) = &spec.state_dir
+            && let Some(hash) = std::path::Path::new(dir).file_name()
+        {
+            command.env("KIPIVO_DESKTOP_PROFILE", hash);
+        }
+        let child = command
             .args(&spec.args)
             .stdin(Stdio::null())
             .stdout(Stdio::null())
@@ -137,7 +208,14 @@ impl DaemonSidecarManager {
             return Ok(current);
         }
 
-        let spec = resolve_local_daemon_spec()?;
+        let state_dir = self
+            .inner
+            .lock()
+            .expect("sidecar lock poisoned")
+            .state_dir
+            .clone()
+            .ok_or("Sign in required")?;
+        let spec = build_daemon_spec(Some(state_dir))?;
         self.spawn_managed_child(&spec)?;
 
         let deadline = Instant::now() + wait_timeout;
@@ -191,10 +269,6 @@ impl Drop for DaemonSidecarManager {
     fn drop(&mut self) {
         self.shutdown_graceful(Duration::from_millis(500));
     }
-}
-
-pub fn resolve_local_daemon_spec() -> Result<DaemonSpawnSpec, String> {
-    build_daemon_spec(crate::uds_bridge::configured_state_dir()?)
 }
 
 fn build_daemon_spec(state_dir: Option<String>) -> Result<DaemonSpawnSpec, String> {
@@ -282,6 +356,20 @@ fn build_daemon_spec(state_dir: Option<String>) -> Result<DaemonSpawnSpec, Strin
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn account_switch_invalidates_previous_scope() {
+        let manager = DaemonSidecarManager::default();
+        assert!(manager.authorize_user("abc").is_err());
+        manager.select_account(Some("abc")).unwrap();
+        let dir = manager.authorize_user("abc").unwrap();
+        assert!(dir.ends_with("ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"));
+        manager.select_account(Some("../abc")).unwrap();
+        assert!(manager.authorize_user("abc").is_err());
+        assert!(!manager.authorize_user("../abc").unwrap().contains(".."));
+        manager.select_account(None).unwrap();
+        assert!(manager.authorize_user("../abc").is_err());
+    }
 
     #[test]
     fn sidecar_passes_state_root_as_a_single_argument() {

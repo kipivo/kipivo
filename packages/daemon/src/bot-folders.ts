@@ -9,9 +9,30 @@ function overlaps(a: string, b: string) {
   return x === y || x.startsWith(y + path.sep) || y.startsWith(x + path.sep);
 }
 
+// Resolve the deepest existing ancestor, including when exporting to a new path.
+export function outsideProfiles(stateDir: string, requested: string, allowOwn = false) {
+  if (path.basename(path.dirname(stateDir)) !== "users") return true;
+  const own = fs.realpathSync.native(stateDir);
+  const root = path.dirname(path.dirname(own));
+  const target = path.resolve(requested);
+  let parent = target;
+  while (!fs.lstatSync(parent, { throwIfNoEntry: false })) {
+    const next = path.dirname(parent);
+    if (next === parent) return false;
+    parent = next;
+  }
+  const real = path.resolve(fs.realpathSync.native(parent), path.relative(parent, target));
+  if (!overlaps(real, root)) return true;
+  return allowOwn && real.startsWith(own + path.sep);
+}
+
 // Canonical paths are the grants. Re-check on use so replacing a root with a symlink revokes it.
 export function createBotFolders(stateDir: string): BotFolderPort {
-  const state = fs.realpathSync.native(stateDir);
+  const state = fs.realpathSync.native(
+    path.basename(path.dirname(stateDir)) === "users"
+      ? path.dirname(path.dirname(stateDir))
+      : stateDir,
+  );
   function inspect(requested: string) {
     try {
       if (!path.isAbsolute(requested) || /[\0\r\n]/.test(requested)) throw new Error();

@@ -7,37 +7,13 @@ use std::path::{Path, PathBuf};
 #[cfg(unix)]
 use std::os::unix::fs::PermissionsExt;
 
-/// Protected local secret store backed by a 0600-permission JSON vault under `~/.kipivo/secrets.vault.json`.
+/// Protected local secret store backed by a 0600-permission JSON vault under the selected user profile.
 /// Never logs or prints secret values; keys are strictly validated to avoid traversal or control characters.
 pub struct LocalSecretStore {
     vault_path: PathBuf,
 }
 
 impl LocalSecretStore {
-    pub fn default_path() -> Result<PathBuf, String> {
-        if let Ok(explicit) = std::env::var("KIPIVO_SECRETS_VAULT_PATH")
-            && !explicit.trim().is_empty()
-        {
-            return Ok(PathBuf::from(explicit));
-        }
-        if let Some(dir) = crate::uds_bridge::configured_state_dir()? {
-            return Ok(PathBuf::from(dir).join("secrets.vault.json"));
-        }
-        let home = std::env::var("HOME")
-            .or_else(|_| std::env::var("USERPROFILE"))
-            .unwrap_or_else(|_| ".".to_string());
-        Ok(PathBuf::from(home)
-            .join(".kipivo")
-            .join("secrets.vault.json"))
-    }
-
-    pub fn open_default() -> Result<Self, String> {
-        Ok(Self {
-            vault_path: Self::default_path()?,
-        })
-    }
-
-    #[cfg(test)]
     pub fn at_path(path: impl Into<PathBuf>) -> Self {
         Self {
             vault_path: path.into(),

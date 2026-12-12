@@ -5,6 +5,7 @@ import { invoke } from "@tauri-apps/api/core";
 import { useCallback, useEffect, useMemo, useState } from "react";
 
 export interface SettingsDrawerProps {
+  userId: string;
   open: boolean;
   isTauri: boolean;
   connected: boolean;
@@ -111,6 +112,7 @@ function PairingMatrixSvg({ value }: { value: string }) {
 }
 
 export function SettingsDrawer({
+  userId,
   open,
   isTauri,
   connected,
@@ -150,7 +152,7 @@ export function SettingsDrawer({
   const loadSecrets = useCallback(async () => {
     if (!isTauri) return;
     try {
-      const keys = await invoke<string[]>("kipivo_secret_list");
+      const keys = await invoke<string[]>("kipivo_secret_list", { userId });
       setSecretKeys(keys);
     } catch {
       setSecretKeys([]);
@@ -246,7 +248,11 @@ export function SettingsDrawer({
       return;
     }
     try {
-      await invoke("kipivo_secret_set", { key: secretName.trim(), value: secretValue.trim() });
+      await invoke("kipivo_secret_set", {
+        userId,
+        key: secretName.trim(),
+        value: secretValue.trim(),
+      });
       setSecretValue("");
       await Promise.all([loadSecrets(), loadProviders()]);
       setDrawerNotice(t("settings.stored", { name: secretName.trim() }));
@@ -258,7 +264,7 @@ export function SettingsDrawer({
   async function handleDeleteSecret(key: string) {
     if (!isTauri) return;
     try {
-      await invoke("kipivo_secret_delete", { key });
+      await invoke("kipivo_secret_delete", { userId, key });
       await Promise.all([loadSecrets(), loadProviders()]);
       setDrawerNotice(t("settings.deleted", { name: key }));
     } catch {

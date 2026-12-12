@@ -1,4 +1,4 @@
-import { randomUUID } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import { implement, ORPCError } from "@orpc/server";
@@ -66,7 +66,10 @@ export class BotPlanService {
     this.leases[source] = expiresAt ? Date.parse(expiresAt) : 0;
     return this.active(this.now);
   }
-  private active(now: number) {
+  desktopActive() {
+    return this.leases.desktop > this.now;
+  }
+  active(now: number) {
     if (this.leases.desktop > now) return true;
     // CLI sign-out can remove auth.json without connecting to a running daemon.
     if (this.options.stateDir) {
@@ -74,6 +77,16 @@ export class BotPlanService {
         const record = JSON.parse(
           fs.readFileSync(path.join(this.options.stateDir, "auth.json"), "utf8"),
         );
+        const dir = this.options.stateDir;
+        if (path.basename(path.dirname(dir)) === "users") {
+          const owner = createHash("sha256").update(record.user.id).digest("hex");
+          if (
+            owner !== path.basename(dir) ||
+            JSON.parse(fs.readFileSync(path.resolve(dir, "../../active-user.json"), "utf8")) !==
+              owner
+          )
+            return false;
+        }
         return (
           typeof record.expiresAt === "string" &&
           typeof record.accessToken === "string" &&
@@ -99,6 +112,7 @@ export class BotPlanService {
   }
   private invalid(plan: BotPlanConfig) {
     const bot = this.bot(plan);
+    if (bot.disabled) return "manual";
     if (!bot.folders.some((f) => f.id === plan.projectId && f.workspaceId === plan.workspaceId))
       return "folder_missing";
     if (!this.storage.bots.threads(bot).some((t) => t.threadId === plan.threadId))
@@ -302,6 +316,7 @@ export class BotPlanService {
   reports(input: Scope & { threadId?: string; unreadOnly?: boolean; before?: string }) {
     return this.storage.runInTransaction(() => {
       const bot = this.bot(input);
+      if (bot.disabled) return [];
       const records = this.store
         .reports(input, input)
         .filter((r) => bot.folders.some((folder) => folder.id === r.projectId));
@@ -328,6 +343,7 @@ export class BotPlanService {
     if (this.leases.desktop <= now) return [];
     return this.storage.runInTransaction(() =>
       this.storage.bots.list().flatMap((bot) => {
+        if (bot.disabled) return [];
         const scope = { workspaceId: bot.workspaceId, botId: bot.id };
         return this.reports({ ...scope, unreadOnly: true }).map((r) => ({
           ...scope,

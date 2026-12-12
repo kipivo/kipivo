@@ -1,3 +1,5 @@
+import { botLibraryContract } from "./bot-library.js";
+import { botJobsContract } from "./bot-jobs.js";
 import { botPlansContract } from "./bot-plans.js";
 import { oc } from "@orpc/contract";
 import {
@@ -73,6 +75,9 @@ export const PtySnapshotOutputSchema = z
 
 export const WorkspaceExportCountsSchema = z.object({
   bots: z.number().int().nonnegative(),
+  botThreads: z.number().int().nonnegative(),
+  botMemories: z.number().int().nonnegative(),
+  botMemoryDecisions: z.number().int().nonnegative(),
   botTurns: z.number().int().nonnegative(),
   botPlans: z.number().int().nonnegative(),
   projects: z.number().int().nonnegative(),
@@ -203,6 +208,8 @@ export const RoutineOutputSchema = z.object({
 
 export const coreContract = {
   botPlans: botPlansContract,
+  botLibrary: botLibraryContract,
+  botJobs: botJobsContract,
   health: oc.output(
     z.object({
       status: z.literal("ok"),
@@ -236,6 +243,14 @@ export const coreContract = {
     history: oc
       .input(BotScopeSchema.extend({ threadId: EntityIdSchema, before: EntityIdSchema.optional() }))
       .output(z.array(BotHistoryEntrySchema)),
+    progress: oc
+      .input(BotScopeSchema.extend({ requestId: z.string().uuid() }))
+      .output(z.string().nullable()),
+    source: oc
+      .input(
+        BotScopeSchema.extend({ turnId: EntityIdSchema, index: z.number().int().min(0).max(31) }),
+      )
+      .output(z.object({ startLine: z.number().int().positive(), lines: z.array(z.string()) })),
     ask: oc.input(BotQuestionSchema).output(BotTurnSchema),
     execute: oc
       .input(

@@ -187,6 +187,7 @@ export class ProviderRegistry {
     const fromVault = profile.secretKeyName
       ? this.#resolveSecret(profile.secretKeyName)?.trim() || undefined
       : undefined;
+    if (path.basename(path.dirname(this.#stateDir)) === "users") return fromVault;
     return fromVault ?? resolveEnvFallback(profile.secretKeyName, profile.provider);
   }
 

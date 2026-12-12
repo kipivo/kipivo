@@ -1,0 +1,193 @@
+import type { DatabaseSync } from "node:sqlite";
+import type { Bot, BotMemory, BotThread, BotThreadEdit } from "@kipivo/protocol/domain";
+
+export const BOT_LIBRARY_SQL = `
+CREATE TABLE IF NOT EXISTS bot_disabled (
+  workspace_id TEXT NOT NULL, bot_id TEXT PRIMARY KEY,
+  FOREIGN KEY(workspace_id,bot_id) REFERENCES bots(workspace_id,id) ON DELETE CASCADE
+);
+CREATE TABLE IF NOT EXISTS bot_thread_settings (
+  workspace_id TEXT NOT NULL, bot_id TEXT NOT NULL, thread_id TEXT NOT NULL,
+  title TEXT, pinned INTEGER NOT NULL DEFAULT 0, archived INTEGER NOT NULL DEFAULT 0,
+  PRIMARY KEY(bot_id,thread_id),
+  FOREIGN KEY(workspace_id,bot_id) REFERENCES bots(workspace_id,id) ON DELETE CASCADE
+);
+CREATE TABLE IF NOT EXISTS bot_memories (
+  id TEXT PRIMARY KEY, workspace_id TEXT NOT NULL, bot_id TEXT NOT NULL,
+  project_id TEXT, text TEXT NOT NULL, updated_at TEXT NOT NULL,
+  FOREIGN KEY(workspace_id,bot_id) REFERENCES bots(workspace_id,id) ON DELETE CASCADE,
+  FOREIGN KEY(workspace_id,project_id) REFERENCES projects(workspace_id,id) ON DELETE CASCADE
+);
+CREATE INDEX IF NOT EXISTS bot_memory_scope ON bot_memories(bot_id,project_id,updated_at);
+CREATE TABLE IF NOT EXISTS bot_memory_decisions (
+  turn_id TEXT PRIMARY KEY REFERENCES bot_turns(id) ON DELETE CASCADE,
+  accepted INTEGER NOT NULL
+);
+`;
+
+type Owner = Pick<Bot, "id" | "workspaceId">;
+const memoryColumns =
+  "id,workspace_id AS workspaceId,bot_id AS botId,project_id AS projectId,text,updated_at AS updatedAt";
+
+export class BotLibraryStore {
+  constructor(private readonly db: DatabaseSync) {}
+
+  setDisabled(bot: Owner, disabled: boolean) {
+    this.db
+      .prepare(
+        disabled
+          ? "INSERT OR IGNORE INTO bot_disabled(workspace_id,bot_id) VALUES(?,?)"
+          : "DELETE FROM bot_disabled WHERE workspace_id=? AND bot_id=?",
+      )
+      .run(bot.workspaceId, bot.id);
+  }
+
+  remove(bot: Owner) {
+    // Call within a transaction. Only a Bot-owned workspace is deletable. Never follow project paths.
+    const ws = bot.workspaceId;
+    const result = this.db
+      .prepare(
+        "DELETE FROM workspaces WHERE id=? AND EXISTS(SELECT 1 FROM bots WHERE workspace_id=? AND id=?)",
+      )
+      .run(ws, ws, bot.id);
+    if (!result.changes) return false;
+    for (const table of [
+      "command_receipts",
+      "workspace_seq_counters",
+      "workspace_events",
+      "search_fts",
+    ]) {
+      this.db.prepare(`DELETE FROM ${table} WHERE workspace_id=?`).run(ws);
+    }
+    this.db
+      .prepare("DELETE FROM outbox WHERE json_extract(payload_json,'$.workspaceId')=?")
+      .run(ws);
+    return true;
+  }
+
+  archived(bot: Owner, threadId: string) {
+    return Boolean(
+      this.db
+        .prepare(
+          "SELECT 1 FROM bot_thread_settings WHERE workspace_id=? AND bot_id=? AND thread_id=? AND archived=1",
+        )
+        .get(bot.workspaceId, bot.id, threadId),
+    );
+  }
+  threads(
+    bot: Owner,
+    {
+      query = "",
+      archived = false,
+      threadId,
+    }: { query?: string; archived?: boolean; threadId?: string } = {},
+  ): BotThread[] {
+    const rows = this.db
+      .prepare(`WITH grouped AS (
+      SELECT thread_id, min(seq) AS first_seq,max(seq) AS last_seq,
+      max(CASE WHEN ?='' OR instr(lower(question),lower(?)) OR instr(lower(answer),lower(?)) THEN 1 ELSE 0 END) AS matches
+      FROM bot_turns WHERE workspace_id=? AND bot_id=? AND (? IS NULL OR thread_id=?) GROUP BY thread_id
+    ) SELECT b.workspace_id AS workspaceId,b.bot_id AS botId,b.thread_id AS threadId,
+      coalesce(s.title,substr(b.question,1,60)) AS title,last.created_at AS updatedAt,
+      coalesce(s.pinned,0) AS pinned,coalesce(s.archived,0) AS archived
+      FROM grouped t JOIN bot_turns b ON b.seq=t.first_seq JOIN bot_turns last ON last.seq=t.last_seq
+      LEFT JOIN bot_thread_settings s ON s.bot_id=b.bot_id AND s.thread_id=b.thread_id
+      WHERE (? IS NOT NULL OR coalesce(s.archived,0)=?) AND (matches OR instr(lower(s.title),lower(?)))
+      ORDER BY pinned DESC,last.seq DESC`)
+      .all(
+        query,
+        query,
+        query,
+        bot.workspaceId,
+        bot.id,
+        threadId ?? null,
+        threadId ?? null,
+        threadId ?? null,
+        Number(archived),
+        query,
+      );
+    return rows.map(
+      (row) => ({ ...row, pinned: !!row.pinned, archived: !!row.archived }) as BotThread,
+    );
+  }
+  editThread(bot: Owner, input: BotThreadEdit) {
+    const previous = this.threads(bot, { threadId: input.threadId })[0];
+    if (!previous) return undefined;
+    this.db
+      .prepare(`INSERT INTO bot_thread_settings(workspace_id,bot_id,thread_id,title,pinned,archived)
+      VALUES(?,?,?,?,?,?) ON CONFLICT(bot_id,thread_id) DO UPDATE SET title=excluded.title,pinned=excluded.pinned,archived=excluded.archived`)
+      .run(
+        bot.workspaceId,
+        bot.id,
+        input.threadId,
+        input.title ?? previous.title,
+        Number(input.pinned ?? previous.pinned),
+        Number(input.archived ?? previous.archived),
+      );
+    return this.threads(bot, { threadId: input.threadId })[0];
+  }
+  memories(bot: Owner) {
+    return this.db
+      .prepare(
+        `SELECT ${memoryColumns} FROM bot_memories WHERE workspace_id=? AND bot_id=? ORDER BY updated_at DESC,rowid DESC`,
+      )
+      .all(bot.workspaceId, bot.id) as unknown as BotMemory[];
+  }
+  context(bot: Bot, projectIds: readonly string[]) {
+    const granted = new Set(
+      bot.folders
+        .filter((f) => f.workspaceId === bot.workspaceId && projectIds.includes(f.id))
+        .map((f) => f.id),
+    );
+    if (bot.disabled) return [];
+    return this.memories(bot)
+      .filter((m) => m.projectId === null || granted.has(m.projectId))
+      .slice(0, 16)
+      .map(({ projectId, text }) => ({ projectId, text }));
+  }
+  save(memory: BotMemory, edit: boolean) {
+    const { id, workspaceId, botId, text, projectId, updatedAt } = memory;
+    return (
+      this.db
+        .prepare(
+          edit
+            ? "UPDATE bot_memories SET project_id=?, text=?,updated_at=? WHERE workspace_id=? AND bot_id=? AND id=?"
+            : "INSERT INTO bot_memories(project_id,text,updated_at,workspace_id,bot_id,id) VALUES(?,?,?,?,?,?)",
+        )
+        .run(projectId, text, updatedAt, workspaceId, botId, id).changes === 1
+    );
+  }
+  removeMemory(bot: Owner, id: string) {
+    return (
+      this.db
+        .prepare("DELETE FROM bot_memories WHERE workspace_id=? AND bot_id=? AND id=?")
+        .run(bot.workspaceId, bot.id, id).changes === 1
+    );
+  }
+  candidates(bot: Owner, turnId?: string) {
+    return this.db
+      .prepare(`SELECT id AS turnId,thread_id AS threadId,question,project_ids_json AS projects,created_at AS updatedAt FROM bot_turns t
+      WHERE workspace_id=? AND bot_id=? AND (? IS NULL OR id=?) AND NOT EXISTS (SELECT 1 FROM bot_memory_decisions d WHERE d.turn_id=t.id)
+      ORDER BY seq DESC LIMIT 100`)
+      .all(bot.workspaceId, bot.id, turnId ?? null, turnId ?? null) as unknown as {
+      turnId: string;
+      threadId: string;
+      question: string;
+      projects: string;
+      updatedAt: string;
+    }[];
+  }
+  decisions(workspaceId: string) {
+    return this.db
+      .prepare(
+        `SELECT turn_id AS turnId,accepted FROM bot_memory_decisions d JOIN bot_turns t ON t.id=d.turn_id WHERE t.workspace_id=? ORDER BY t.seq`,
+      )
+      .all(workspaceId)
+      .map((row) => ({ turnId: String(row.turnId), accepted: !!row.accepted }));
+  }
+  decide(turnId: string, accept: boolean) {
+    this.db
+      .prepare("INSERT INTO bot_memory_decisions(turn_id,accepted) VALUES(?,?)")
+      .run(turnId, Number(accept));
+  }
+}

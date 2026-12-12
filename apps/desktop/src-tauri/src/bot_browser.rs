@@ -1,151 +1,239 @@
-//! Manual browsing only. No page inspection, credential injection or automation bridge.
-use tauri::{AppHandle, Manager};
+//! The trusted main window is the sole browser controller. External sites run
+//! outside Tauri, without the desktop's IPC bridge, account tokens or profiles.
+use crate::{sidecar::DaemonSidecarManager, uds_bridge::proxy_rpc_over_uds};
+use base64::{Engine, engine::general_purpose::STANDARD};
+use serde::{Deserialize, Serialize};
+use serde_json::{Value, json};
+use sha2::{Digest, Sha256};
+use std::collections::HashMap;
+use std::io::{BufRead, BufReader, Write};
+use std::path::{Path, PathBuf};
+use std::process::{Child, ChildStdout, Command, Stdio};
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::{LazyLock, Mutex};
 
-#[derive(serde::Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub enum BrowserAction {
-    Open,
-    Focus,
-    Pause,
-    Clear,
-}
+const HELPER: &str = concat!(include_str!("bot-browser.mjs"), "\nawait serve();");
+const ERROR: &str = "Browser operation denied or unavailable";
+static EPOCH: AtomicU64 = AtomicU64::new(0);
+static BROWSERS: LazyLock<Mutex<HashMap<PathBuf, Browser>>> =
+    LazyLock::new(|| Mutex::new(HashMap::new()));
 
-#[tauri::command]
-pub fn kipivo_close_bot_browsers(app: AppHandle) {
-    for (label, window) in app.webview_windows() {
-        if label.starts_with("bot-browser-") {
-            let _ = window.destroy();
-        }
-    }
-}
-
-#[cfg(any(target_os = "macos", windows))]
-fn profile_id(account: &str, bot: &str) -> [u8; 16] {
-    use sha2::{Digest, Sha256};
-    let mut hash = Sha256::new();
-    hash.update(b"kipivo.desktop.bot.browser.v1");
-    hash.update((account.len() as u64).to_be_bytes());
-    hash.update(account.as_bytes());
-    hash.update(bot.as_bytes());
-    let mut id = [0; 16];
-    id.copy_from_slice(&hash.finalize()[..16]);
-    id
-}
-
-#[cfg(any(target_os = "macos", windows, test))]
-fn allowed(url: &tauri::Url) -> bool {
-    url.scheme() == "https"
-        && url.username().is_empty()
-        && url.password().is_none()
-        && url.domain().is_some_and(|domain| {
-            let domain = domain.trim_end_matches('.');
-            domain.contains('.') && !domain.ends_with(".localhost") && !domain.ends_with(".local")
-        })
-}
-
-// Fail closed on platforms where a native WebView profile cannot be selected.
-#[cfg(not(any(target_os = "macos", windows)))]
-#[tauri::command]
-pub async fn kipivo_bot_browser(
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct BrowserRequest {
     user_id: String,
     bot_id: String,
-    action: BrowserAction,
+    action: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
     url: Option<String>,
-) -> Result<(), String> {
-    let _ = (user_id, bot_id, action, url);
-    Err("Isolated browser profiles unavailable".into())
+    #[serde(skip_serializing_if = "Option::is_none")]
+    selector: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    value: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    approval_digest: Option<String>,
 }
 
-#[cfg(any(target_os = "macos", windows))]
-#[tauri::command]
-pub async fn kipivo_bot_browser(
-    app: AppHandle,
-    user_id: String,
-    bot_id: String,
-    action: BrowserAction,
-    url: Option<String>,
-) -> Result<(), String> {
-    use tauri::{WebviewUrl, WebviewWindowBuilder, webview::NewWindowResponse};
-    #[cfg(target_os = "macos")]
-    if !objc2::available!(macos = 14.0) {
-        return Err("Browser profiles require macOS 14+".into());
-    }
-    if user_id.is_empty() || bot_id.is_empty() {
-        return Err("Missing browser owner".into());
-    }
-    let id = profile_id(&user_id, &bot_id);
-    let label = format!("bot-browser-{:032x}", u128::from_be_bytes(id));
-    let existing = app.get_webview_window(&label);
-    let unavailable = "Browser unavailable";
-    match action {
-        BrowserAction::Clear => {
-            if existing.is_some() {
-                return Err("Close browser before clearing".into());
-            }
-            app.remove_profile(id).await.map_err(|_| unavailable)?;
-        }
-        BrowserAction::Pause => {
-            if let Some(window) = existing {
-                window.destroy().map_err(|_| unavailable)?;
-            }
-        }
-        BrowserAction::Focus => {
-            let window = existing.ok_or(unavailable)?;
-            window.unminimize().map_err(|_| unavailable)?;
-            window.set_focus().map_err(|_| unavailable)?;
-        }
-        BrowserAction::Open => {
-            let url = url
-                .and_then(|s| tauri::Url::parse(&s).ok())
-                .filter(allowed)
-                .ok_or("HTTPS URL required")?;
-            let window = if let Some(window) = existing {
-                window.navigate(url).map_err(|_| unavailable)?;
-                window
-            } else {
-                WebviewWindowBuilder::new(&app, label, WebviewUrl::External(url))
-                    .profile_identifier(id)
-                    .title("Kipivo Browser")
-                    .inner_size(1050.0, 740.0)
-                    .on_navigation(allowed)
-                    .on_new_window(|_, _| NewWindowResponse::Deny)
-                    .on_download(|_, _| false)
-                    .build()
-                    .map_err(|_| unavailable)?
-            };
-            window.set_focus().map_err(|_| unavailable)?;
-        }
+fn authorize(request: &BrowserRequest, state: &str) -> Result<(), String> {
+    let body = json!({
+        "userId": request.user_id,
+        "botId": request.bot_id,
+        "action": request.action,
+    });
+    let response = proxy_rpc_over_uds(
+        "POST",
+        "/v1/bot-browser/authorize",
+        HashMap::from([("content-type".into(), "application/json".into())]),
+        Some(STANDARD.encode(body.to_string())),
+        Some(state),
+    )?;
+    let verdict = STANDARD.decode(response.body_base64).map_err(|_| ERROR)?;
+    if response.status != 200
+        || !serde_json::from_slice::<Value>(&verdict).is_ok_and(|v| v["ok"] == true)
+    {
+        return Err(ERROR.into());
     }
     Ok(())
+}
+
+fn profile(state: &Path, bot_id: &str) -> Result<PathBuf, String> {
+    if bot_id.is_empty()
+        || bot_id.len() > 128
+        || !bot_id
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || b"_-".contains(&b))
+    {
+        return Err(ERROR.into());
+    }
+    let parent = state.join("bot-browsers");
+    if parent.is_symlink() {
+        return Err(ERROR.into());
+    }
+    let hash = Sha256::digest(bot_id.as_bytes())
+        .iter()
+        .map(|b| format!("{b:02x}"))
+        .collect::<String>();
+    let profile = parent.join(hash);
+    if profile.is_symlink() {
+        return Err(ERROR.into());
+    }
+    Ok(profile)
+}
+
+struct Browser {
+    child: Child,
+    output: BufReader<ChildStdout>,
+}
+
+impl Browser {
+    fn start(path: &Path) -> Result<Self, String> {
+        let node = std::env::var_os("KIPIVO_NODE_BIN")
+            .or_else(|| {
+                std::env::current_exe()
+                    .ok()?
+                    .parent()
+                    .map(|parent| parent.join(if cfg!(windows) { "node.exe" } else { "node" }))
+                    .filter(|path| path.is_file())
+                    .map(PathBuf::into_os_string)
+            })
+            .unwrap_or_else(|| "node".into());
+        let mut command = Command::new(node);
+        command.env_clear();
+        for name in [
+            "PATH",
+            "HOME",
+            "USERPROFILE",
+            "TEMP",
+            "TMP",
+            "TMPDIR",
+            "SystemRoot",
+            "LOCALAPPDATA",
+            "APPDATA",
+            "DISPLAY",
+            "WAYLAND_DISPLAY",
+            "XDG_RUNTIME_DIR",
+            "LANG",
+            "KIPIVO_CHROMIUM_BIN",
+        ] {
+            if let Some(value) = std::env::var_os(name) {
+                command.env(name, value);
+            }
+        }
+        let mut child = command
+            .args(["--input-type=module", "-e", HELPER])
+            .arg(path)
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::null())
+            .spawn()
+            .map_err(|_| ERROR)?;
+        let output = BufReader::new(child.stdout.take().ok_or(ERROR)?);
+        Ok(Self { child, output })
+    }
+
+    fn execute(&mut self, request: &BrowserRequest) -> Result<Value, String> {
+        let input = self.child.stdin.as_mut().ok_or(ERROR)?;
+        writeln!(
+            input,
+            "{}",
+            serde_json::to_string(request).map_err(|_| ERROR)?
+        )
+        .map_err(|_| ERROR)?;
+        let mut line = String::new();
+        self.output.read_line(&mut line).map_err(|_| ERROR)?;
+        let result = serde_json::from_str::<Value>(&line).map_err(|_| ERROR)?;
+        if result.get("error").is_some() {
+            return Err(ERROR.into());
+        }
+        Ok(result)
+    }
+}
+
+impl Drop for Browser {
+    fn drop(&mut self) {
+        drop(self.child.stdin.take());
+        for _ in 0..60 {
+            if self.child.try_wait().ok().flatten().is_some() {
+                return;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(50));
+        }
+        let _ = self.child.kill();
+        let _ = self.child.wait();
+    }
+}
+
+#[tauri::command]
+pub fn kipivo_close_bot_browsers() {
+    EPOCH.fetch_add(1, Ordering::AcqRel);
+    if let Ok(mut helpers) = BROWSERS.lock() {
+        helpers.clear();
+    }
+}
+
+#[tauri::command]
+pub async fn kipivo_bot_browser(
+    manager: tauri::State<'_, DaemonSidecarManager>,
+    request: BrowserRequest,
+) -> Result<Value, String> {
+    let epoch = EPOCH.load(Ordering::Acquire);
+    let state = manager.authorize_user(&request.user_id)?;
+    tauri::async_runtime::spawn_blocking(move || {
+        let path = profile(Path::new(&state), &request.bot_id)?;
+        let mut helpers = BROWSERS.lock().map_err(|_| ERROR)?;
+        if epoch != EPOCH.load(Ordering::Acquire) {
+            return Err(ERROR.into());
+        }
+        if authorize(&request, &state).is_err() || epoch != EPOCH.load(Ordering::Acquire) {
+            helpers.remove(&path);
+            return Err(ERROR.into());
+        }
+        if !helpers.contains_key(&path) {
+            if helpers.len() >= 8 {
+                return Err(ERROR.into());
+            }
+            helpers.insert(path.clone(), Browser::start(&path)?);
+        }
+        let browser = helpers.get_mut(&path).ok_or(ERROR)?;
+        let result = browser.execute(&request);
+        if epoch != EPOCH.load(Ordering::Acquire) {
+            return Err(ERROR.into());
+        }
+        if browser.child.try_wait().ok().flatten().is_some()
+            || result.as_ref().is_ok_and(|v| v["closed"] == true)
+        {
+            helpers.remove(&path);
+        }
+        result
+    })
+    .await
+    .map_err(|_| ERROR.to_string())?
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
     #[test]
-    fn only_accepts_https_websites_without_credentials() {
-        let valid = |raw| allowed(&tauri::Url::parse(raw).unwrap());
-        assert!(valid("https://example.org/docs"));
-        for url in [
-            "http://example.org",
-            "https://user@example.org",
-            "https://tauri.localhost./",
-            "https://[::1]/",
-            "https://127.0.0.1",
-            "file:///tmp/a",
-            "tauri://localhost/index.html",
-            "about:blank",
-        ] {
-            assert!(!valid(url));
-        }
+    fn embedded_helper_requires_confirmation_before_starting_chromium() {
+        let mut browser = Browser::start(Path::new("test-profile")).unwrap();
+        let request: BrowserRequest = serde_json::from_value(json!({
+            "userId":"a", "botId":"bot_a", "action":"open","url":"https://example.org/"
+        }))
+        .unwrap();
+        let response = browser.execute(&request).unwrap();
+        assert_eq!(response["preview"]["url"], "https://example.org/");
+        assert_eq!(response["preview"]["digest"].as_str().unwrap().len(), 64);
     }
 
-    #[cfg(any(target_os = "macos", windows))]
     #[test]
-    fn profiles_are_stable_and_separate_bots_and_accounts() {
-        assert_eq!(profile_id("a", "bc"), profile_id("a", "bc"));
-        assert_ne!(profile_id("a", "bc"), profile_id("ab", "c"));
-        assert_ne!(profile_id("a", "bc"), profile_id("a", "b"));
-        assert_ne!(profile_id("a", "bc"), profile_id("b", "bc"));
+    fn profiles_are_scoped_and_never_accept_path_fragments() {
+        let a = Path::new("/state/users/a");
+        let b = Path::new("/state/users/b");
+        assert_ne!(profile(a, "bot_1").unwrap(), profile(b, "bot_1").unwrap());
+        assert_ne!(profile(a, "bot_1").unwrap(), profile(a, "bot_2").unwrap());
+        for bad in ["", "..", "a/b", "../bot", "a\\b"] {
+            assert!(profile(a, bad).is_err());
+        }
     }
 }

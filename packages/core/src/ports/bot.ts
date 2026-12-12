@@ -1,6 +1,7 @@
 import type { Bot, BotFolder, BotHistoryEntry, BotTurn, Project } from "@kipivo/protocol/domain";
 
 export interface BotRepository {
+  archived(bot: Bot, threadId: string): boolean;
   get(workspaceId: string, id: string): Bot | undefined;
   hasActiveRun(workspaceId: string, projectId?: string): boolean;
   insert(bot: Bot): void;
@@ -24,5 +25,7 @@ export interface BotAnswerPort {
     history: BotHistoryEntry[];
     question: string;
     search?: string;
+    smartSearch?: boolean;
+    onText?: (partial: string) => void;
   }): Promise<Pick<BotTurn, "answer" | "references">>;
 }

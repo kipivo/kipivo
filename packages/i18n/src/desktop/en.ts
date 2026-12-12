@@ -1,8 +1,12 @@
+import { botJobsEn } from "./bot-jobs.js";
+import { botLibraryEn } from "./bot-library.js";
 import { botPlansEn } from "./bot-plans.js";
 import { defineMessages } from "@voidmix/intl/core";
 import { common } from "../common.js";
 
 export const en = defineMessages({
+  ...botLibraryEn,
+  ...botJobsEn,
   ...botPlansEn,
   common: common.en,
   status: {
@@ -76,17 +80,32 @@ export const en = defineMessages({
     target: "Choose a writable folder",
     sessionError: "Could not sync sign-in for scheduled checks. Reconnect to Core.",
     address: "Website address",
-    browserDone: "Browsing data cleared.",
-    browserFocus: "Take over open window",
-    browserPaused: "Browser closed. Open a URL to continue.",
     browser: "Browser",
     browserHelp:
-      "This Bot has a separate browser profile. You control the page. Enter an HTTPS address to open it. Requires macOS 14+ or Windows with WebView2 101+.",
-    browserOpen: "Open browser",
-    browserPause: "Pause and close",
+      "Use an isolated Chrome or Chromium window for this account and Bot. Only the chosen HTTPS origin is available. Each action needs your confirmation. Page text and screenshots stay here.",
+    browserOpen: "Open address",
+    browserFocus: "Take over",
+    browserPause: "Pause automation",
+    browserResume: "Resume automation",
+    browserClose: "Close window",
     browserClear: "Clear browsing data",
-    browserConfirm: "Clear cookies and site data? This signs this Bot out of websites.",
-    browserError: "Browser unavailable. Check the address. Close the window before clearing data.",
+    browserRead: "Read visible text",
+    browserScreenshot: "Capture page",
+    browserFill: "Fill field",
+    browserClick: "Click element",
+    browserControls:
+      "Choose a page element to populate the selector. You will still confirm the action.",
+    browserSelector: "CSS selector",
+    browserValue: "Text to enter",
+    browserReview: "Review browser action",
+    browserAllow: "Allow once",
+    browserRisk:
+      "This site can respond immediately, including submitting a form. Never enter credentials, codes or payment details here.",
+    browserConfirm: "Clear all cookies and site data for this Bot? Close its window first.",
+    browserDone: "Action completed.",
+    browserPaused: "Automation paused. You can use the browser window directly.",
+    browserError:
+      "Action unavailable. Check Chrome or Chromium, the HTTPS address and the selected element. If the page changed, review again.",
     title: "Bots",
     workbench: "Workbench",
     add: "Create Bot",
@@ -120,6 +139,8 @@ export const en = defineMessages({
     checks: "Checks · {status}",
     command: "Command to run",
     path: "Target path",
+    proposedChanges: "Proposed changes",
+    sourceUnavailable: "This source changed or is no longer accessible.",
     previewError: "Preview unavailable. Refresh to check if approval is still pending.",
     openRun: "View run",
     error: "Request failed. Check the model, connection and project, then retry.",

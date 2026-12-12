@@ -70,7 +70,7 @@ function readJsonFile<T>(filePath: string, fallback: T): T {
   }
 }
 
-export async function runDoctorCheck(stateDir?: string): Promise<DoctorReport> {
+export async function runDoctorCheck(stateDir?: string, signedIn = true): Promise<DoctorReport> {
   const dir = resolveStateDir(stateDir);
   const checks: DoctorCheck[] = [];
 
@@ -129,6 +129,13 @@ export async function runDoctorCheck(stateDir?: string): Promise<DoctorReport> {
       : "kipivod binary not found (run cargo build --bin kipivod)",
   });
 
+  if (!signedIn)
+    return {
+      stateDir: dir,
+      ok: checks.every((c) => c.ok),
+      checks,
+      checkedAt: new Date().toISOString(),
+    };
   // 5. Local daemon discovery & UDS permissions
   const infoPath = path.join(dir, "run", "core.json");
   if (fs.existsSync(infoPath)) {

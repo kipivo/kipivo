@@ -6,6 +6,7 @@ import os from "node:os";
 import path from "node:path";
 import test from "node:test";
 import { setTimeout as delay } from "node:timers/promises";
+import { userStateDir } from "../../apps/cli/dist/commands/auth.js";
 import { runCli } from "../../apps/cli/dist/cli-runner.js";
 import { createLocalUdsClient, readDaemonDiscovery } from "../../apps/cli/dist/uds-client.js";
 import { startDaemon } from "../../packages/daemon/dist/index.js";
@@ -23,7 +24,8 @@ async function until(read, predicate) {
 test("Signed-in CLI runs offline against a single-slot Rust Runner, reviews, checks and merges", async (t) => {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), "kp-it-"));
   const repo = path.join(root, "repo"),
-    stateDir = path.join(root, "state");
+    base = path.join(root, "state"),
+    stateDir = userStateDir(base, "local-test");
   fs.mkdirSync(repo);
   const git = (...args) =>
     execFileSync(
@@ -51,6 +53,17 @@ test("Signed-in CLI runs offline against a single-slot Rust Runner, reviews, che
         assert.equal(ctx.modelProfile, "test-profile");
         if (ctx.task.prompt === "before-claim") return { summary: "recovered" };
         if (ctx.task.prompt === "error") throw new Error("simulated failure");
+        if (ctx.task.prompt.startsWith("preview-")) {
+          const edited = ctx.task.prompt === "preview-edit";
+          const result = await ctx.executeTool({
+            toolName: edited ? "edit" : "write",
+            targetPath: "SOUL.md",
+            arguments: edited
+              ? { path: "SOUL.md", target: "initial", replacement: "approved" }
+              : { path: "SOUL.md", content: "proposed" },
+          });
+          return { summary: result.ok ? "written" : "blocked" };
+        }
         const response = await ctx.executeTool({
           toolName: "bash",
           arguments: { cmd: "printf reviewed > result.txt" },
@@ -62,7 +75,7 @@ test("Signed-in CLI runs offline against a single-slot Rust Runner, reviews, che
   let daemon = await startDaemon(options);
   t.after(async () => {
     await daemon.stop();
-    fs.rmSync(root, { recursive: true, force: true });
+    fs.rmSync(root, { recursive: true, force: true, maxRetries: 5 });
   });
   let online = true;
   const authHooks = {
@@ -85,7 +98,7 @@ test("Signed-in CLI runs offline against a single-slot Rust Runner, reviews, che
   };
   async function cli(...args) {
     let out = "";
-    await runCli([...args, "--state-dir", stateDir], {
+    await runCli([...args, "--state-dir", base], {
       stdout: (line) => (out += line),
       stderr: () => {},
       authHooks,
@@ -341,7 +354,49 @@ test("Signed-in CLI runs offline against a single-slot Rust Runner, reviews, che
       if (child.exitCode === null && child.signalCode === null) child.kill();
     }
   }
+  const reviewClient = createLocalUdsClient(readDaemonDiscovery(stateDir));
+  const writeId = await submit("preview-write");
+  const writeApproval = await pending(writeId);
+  const preview = await reviewClient.approvals.preview({
+    workspaceId: ws,
+    id: writeApproval.id,
+    digest: writeApproval.digest,
+  });
+  assert.match(preview, /--- \/dev\/null/);
+  assert.match(preview, /\+proposed/);
+  const file = path.join((await load(writeId)).worktreePath, "SOUL.md");
+  fs.writeFileSync(file, "concurrent change");
+  await respond(writeId, "allow");
+  assert.equal(
+    (
+      await until(
+        () => load(writeId),
+        (run) => run.status === "succeeded",
+      )
+    ).summary,
+    "blocked",
+  );
+  assert.equal(fs.readFileSync(file, "utf8"), "concurrent change");
+  fs.writeFileSync(path.join(repo, "SOUL.md"), "initial");
+  git("add", "SOUL.md");
+  git("commit", "-m", "test edit");
+  const editId = await submit("preview-edit");
+  const editApproval = await pending(editId);
+  assert.match(
+    await reviewClient.approvals.preview({
+      workspaceId: ws,
+      id: editApproval.id,
+      digest: editApproval.digest,
+    }),
+    /-initial\n\+approved/,
+  );
+  await respond(editId, "allow");
+  const changed = await until(
+    () => load(editId),
+    (run) => run.status === "succeeded",
+  );
+  assert.equal(fs.readFileSync(path.join(changed.worktreePath, "SOUL.md"), "utf8"), "approved");
   await cli("auth", "logout");
   await assert.rejects(cli("run", "list", ...scope), /auth login/);
-  assert.equal((await cli("status")).status, "ok");
+  await assert.rejects(cli("status"), /auth login/);
 });

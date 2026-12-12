@@ -1,9 +1,13 @@
+import { botJobsZh } from "./bot-jobs.js";
+import { botLibraryZh } from "./bot-library.js";
 import { botPlansZh } from "./bot-plans.js";
 import { defineLocale } from "@voidmix/intl/core";
 import { common } from "../common.js";
 import type { en } from "./en.js";
 
 export const zh = defineLocale<typeof en>()({
+  ...botLibraryZh,
+  ...botJobsZh,
   ...botPlansZh,
   common: common["zh-CN"],
   status: {
@@ -75,17 +79,30 @@ export const zh = defineLocale<typeof en>()({
     target: "选择一个可写的目标文件夹",
     sessionError: "计划检查的登录状态同步失败，请重新连接本地核心。",
     address: "网站地址",
-    browserDone: "浏览数据已清除。",
-    browserFocus: "接管已打开的窗口",
-    browserPaused: "浏览窗口已关闭，打开网址即可继续。",
     browser: "浏览器",
     browserHelp:
-      "每个 Bot 都有独立的浏览器数据。页面由你手动操作，输入 HTTPS 地址即可打开。需要 macOS 14 或更新版本，或 Windows 上的 WebView2 101 及以上版本。",
-    browserOpen: "打开浏览器",
-    browserPause: "暂停并关闭",
+      "每个账号和 Bot 使用独立的 Chrome 或 Chromium 窗口，只访问指定的 HTTPS 站点。操作逐次确认，正文和截图仅在此显示。",
+    browserOpen: "打开网址",
+    browserFocus: "手动接管",
+    browserPause: "暂停自动化",
+    browserResume: "恢复自动化",
+    browserClose: "关闭窗口",
     browserClear: "清除浏览数据",
-    browserConfirm: "清除 Cookie 和网站数据将退出这个 Bot 在网站上的登录。确认清除吗？",
-    browserError: "浏览器暂不可用，请检查网址，清除数据前请先关闭浏览窗口。",
+    browserRead: "读取可见正文",
+    browserScreenshot: "截取当前页面",
+    browserFill: "填写输入框",
+    browserClick: "点击元素",
+    browserControls: "选择网页元素以填入选择器，执行操作前仍需确认。",
+    browserSelector: "CSS 选择器",
+    browserValue: "填写内容",
+    browserReview: "核对浏览器操作",
+    browserAllow: "仅允许这一次",
+    browserRisk: "网站可能立即响应并提交表单。请勿在这里输入密码、验证码或支付信息。",
+    browserConfirm: "确认清除此 Bot 的所有 Cookie 和网站数据吗？请先关闭浏览器窗口。",
+    browserDone: "操作已完成。",
+    browserPaused: "自动化已暂停，你可以直接操作浏览器窗口。",
+    browserError:
+      "无法执行操作，请检查 Chrome 或 Chromium、HTTPS 网址及所选元素。页面变化后需重新确认。",
     title: "我的 Bot",
     workbench: "工作台",
     add: "新建 Bot",
@@ -116,6 +133,8 @@ export const zh = defineLocale<typeof en>()({
     checks: "检查结果 · {status}",
     command: "将要执行的命令",
     path: "目标路径",
+    proposedChanges: "待审批的改动",
+    sourceUnavailable: "引用内容已变更或无法访问。",
     previewError: "暂时无法预览，刷新后确认审批是否仍在等待处理。",
     openRun: "查看运行",
     error: "请求失败，请检查模型配置、连接及项目后重试。",

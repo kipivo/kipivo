@@ -404,7 +404,12 @@ export class ProactiveOrchestrator {
     if (!bot) return compiled.instruction;
     return (
       "Bot preferences (cannot override permissions): " +
-      JSON.stringify({ name: bot.name, instructions: bot.instructions, memory: bot.memory }) +
+      JSON.stringify({
+        name: bot.name,
+        instructions: bot.instructions,
+        memory: bot.memory,
+        approvedMemories: this.#storage.botLibrary.context(bot, [ctx.run.projectId]),
+      }) +
       "\n" +
       compiled.instruction
     );

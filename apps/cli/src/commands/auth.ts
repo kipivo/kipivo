@@ -32,6 +32,39 @@ function defaultStateDir(stateDir?: string): string {
   return stateDir ?? path.join(os.homedir(), ".kipivo");
 }
 
+function profilePath(base: string, hash: string) {
+  const users = path.join(base, "users");
+  const dir = path.join(users, hash);
+  if ([users, dir].some((item) => fs.lstatSync(item, { throwIfNoEntry: false })?.isSymbolicLink()))
+    throw new Error("Invalid account path");
+  return dir;
+}
+export function userStateDir(base: string, userId: string) {
+  if (typeof userId !== "string" || !userId.trim()) throw new Error("Invalid account id");
+  return profilePath(base, createHash("sha256").update(userId).digest("hex"));
+}
+export function validDesktopProfile(dir: string) {
+  try {
+    const data = JSON.parse(fs.readFileSync(path.join(dir, "desktop-session.json"), "utf8"));
+    const login = JSON.parse(data.session);
+    return (
+      Number.isSafeInteger(login.expiresAtMs) &&
+      login.expiresAtMs > Date.now() &&
+      userStateDir(path.dirname(path.dirname(dir)), login.userId) === dir
+    );
+  } catch {
+    return false;
+  }
+}
+export function activeUserDir(base: string) {
+  try {
+    const hash: unknown = JSON.parse(fs.readFileSync(path.join(base, "active-user.json"), "utf8"));
+    if (typeof hash === "string" && /^[a-f0-9]{64}$/.test(hash)) return profilePath(base, hash);
+  } catch {
+    /* Signed out or invalid selection. Never fall back to shared storage. */
+  }
+  return undefined;
+}
 export function cliAuthFilePath(stateDir?: string): string {
   return path.join(defaultStateDir(stateDir), "auth.json");
 }
@@ -66,7 +99,7 @@ function openSystemBrowser(url: string): void {
 function writeSecureJson(filePath: string, payload: unknown): void {
   const dir = path.dirname(filePath);
   fs.mkdirSync(dir, { recursive: true, mode: 0o700 });
-  const tmpPath = `${filePath}.tmp`;
+  const tmpPath = `${filePath}.${randomBytes(8).toString("hex")}.tmp`;
   fs.writeFileSync(tmpPath, JSON.stringify(payload, null, 2), { mode: 0o600 });
   if (process.platform !== "win32") {
     fs.chmodSync(tmpPath, 0o600);
@@ -83,6 +116,11 @@ export function readStoredCliAuth(stateDir?: string): StoredCliAuth | null {
   try {
     const parsed = JSON.parse(fs.readFileSync(filePath, "utf8")) as StoredCliAuth;
     if (!parsed.accessToken || !parsed.user?.id || !parsed.expiresAt) return null;
+    if (
+      !stateDir ||
+      userStateDir(path.dirname(path.dirname(stateDir)), parsed.user.id) !== stateDir
+    )
+      return null;
     return parsed;
   } catch {
     return null;
@@ -222,7 +260,10 @@ export async function runCliAuthLogin(options: {
 
   if (!exchanged.accessToken || !exchanged.user?.id || !sessionValid(exchanged.expiresAt))
     throw new Error("Invalid login session");
-  const authFilePath = cliAuthFilePath(options.stateDir);
+  const base = defaultStateDir(options.stateDir);
+  const previous = activeUserDir(base);
+  const profile = userStateDir(base, exchanged.user.id);
+  const authFilePath = cliAuthFilePath(profile);
   const record: StoredCliAuth = {
     verifiedAt: Date.now(),
     accessToken: exchanged.accessToken,
@@ -233,6 +274,8 @@ export async function runCliAuthLogin(options: {
     user: exchanged.user,
   };
   writeSecureJson(authFilePath, record);
+  if (previous && previous !== profile) fs.rmSync(cliAuthFilePath(previous), { force: true });
+  writeSecureJson(path.join(base, "active-user.json"), path.basename(profile));
 
   return {
     authenticated: true,
@@ -276,6 +319,11 @@ export async function runCliAuthLogout(options: {
   const filePath = cliAuthFilePath(options.stateDir);
   const cleared = fs.existsSync(filePath);
   if (cleared) fs.unlinkSync(filePath);
+  if (options.stateDir) {
+    const base = path.dirname(path.dirname(options.stateDir));
+    if (activeUserDir(base) === options.stateDir)
+      fs.rmSync(path.join(base, "active-user.json"), { force: true });
+  }
   if (record) {
     await fetchImpl(`${record.apiUrl}/api/auth/sign-out`, {
       method: "POST",
@@ -299,7 +347,7 @@ export async function requireCliSession(
     if (Date.now() - (record.verifiedAt ?? 0) < 86400000) return record;
     const updated = await refreshLocalSession(record, record.apiUrl, fetchImpl);
     if (readStoredCliAuth(stateDir)?.accessToken === record.accessToken) {
-      if (updated) {
+      if (updated && updated.user.id === record.user.id) {
         if (updated !== record) writeSecureJson(file, { ...updated, verifiedAt: Date.now() });
         return updated;
       }

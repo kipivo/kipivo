@@ -1,15 +1,17 @@
+import { BotLibraryStore } from "./bot-library.js";
 import type { DatabaseSync } from "node:sqlite";
 import type { Bot, BotFolder, BotThread, BotTurn } from "@kipivo/protocol/domain";
 
-const botFields = `id, workspace_id AS workspaceId, avatar, skills_json AS skillNames, environment, name, instructions,
+const botFields = `EXISTS(SELECT 1 FROM bot_disabled d WHERE d.bot_id=bots.id) AS disabled, id, workspace_id AS workspaceId, avatar, skills_json AS skillNames, environment, name, instructions,
 model_profile AS modelProfile, memory, created_at AS createdAt`;
 const turnFields = `id, workspace_id AS workspaceId, bot_id AS botId, thread_id AS threadId,
-request_id AS requestId, question, search, answer, project_ids_json AS projects, references_json AS refs, created_at AS createdAt, run_id AS runId`;
+request_id AS requestId, question, search, smart_search AS smartSearch, answer, project_ids_json AS projects, references_json AS refs, created_at AS createdAt, run_id AS runId`;
 function turn(row: Record<string, unknown>): BotTurn {
-  const { refs, projects, search, ...fields } = row;
+  const { refs, projects, search, smartSearch, ...fields } = row;
   return {
     ...fields,
     ...(search ? { search } : {}),
+    ...(smartSearch ? { smartSearch: true } : {}),
     projectIds: JSON.parse(String(projects)),
     references: JSON.parse(String(refs)),
   } as BotTurn;
@@ -36,6 +38,7 @@ export class BotStore {
         b.memory,
         b.createdAt,
       );
+    if (b.disabled) new BotLibraryStore(this.#db).setDisabled(b, true);
   }
   update(b: Bot) {
     this.#db
@@ -71,7 +74,7 @@ export class BotStore {
       workspaceId === undefined
         ? this.#db.prepare(`SELECT ${botFields} FROM bots ORDER BY rowid DESC`).all()
         : this.#db.prepare(`SELECT ${botFields} FROM bots WHERE workspace_id=?`).all(workspaceId);
-    return rows.map(({ skillNames, ...row }) => {
+    return rows.map(({ skillNames, disabled, ...row }) => {
       const folders = this.#db
         .prepare(`SELECT p.id,p.workspace_id AS workspaceId,p.name,p.kind,p.root_path AS rootPath,p.default_branch AS defaultBranch,
         p.created_at AS createdAt,p.updated_at AS updatedAt,p.version,f.access FROM bot_folders f
@@ -81,7 +84,12 @@ export class BotStore {
           ...folder,
           ...(defaultBranch ? { defaultBranch } : {}),
         }));
-      return { ...row, skills: JSON.parse(String(skillNames)), folders } as Bot;
+      return {
+        ...row,
+        ...(disabled ? { disabled: true } : {}),
+        skills: JSON.parse(String(skillNames)),
+        folders,
+      } as Bot;
     });
   }
   get(workspaceId: string, id: string) {
@@ -110,8 +118,8 @@ export class BotStore {
   }
   append(t: BotTurn) {
     this.#db
-      .prepare(`INSERT INTO bot_turns(id,workspace_id,bot_id,thread_id,request_id,question,search,answer,project_ids_json,references_json,created_at,run_id)
-    VALUES(?,?,?,?,?,?,?,?,?,?,?,?)`)
+      .prepare(`INSERT INTO bot_turns(id,workspace_id,bot_id,thread_id,request_id,question,search,smart_search,answer,project_ids_json,references_json,created_at,run_id)
+    VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)`)
       .run(
         t.id,
         t.workspaceId,
@@ -120,6 +128,7 @@ export class BotStore {
         t.requestId,
         t.question,
         t.search ?? null,
+        Number(t.smartSearch ?? false),
         t.answer,
         JSON.stringify(t.projectIds ?? []),
         JSON.stringify(t.references),
@@ -135,13 +144,11 @@ export class BotStore {
       .get(bot.workspaceId, bot.id, value);
     return row ? turn(row) : undefined;
   }
-  threads(bot: Bot) {
-    return this.#db
-      .prepare(`SELECT b.workspace_id AS workspaceId,b.bot_id AS botId,b.thread_id AS threadId,
-      substr(b.question,1,60) AS title, last.created_at AS updatedAt
-      FROM (SELECT min(seq) AS firstSeq,max(seq) AS lastSeq FROM bot_turns WHERE workspace_id=? AND bot_id=? GROUP BY thread_id) t
-      JOIN bot_turns b ON b.seq=t.firstSeq JOIN bot_turns last ON last.seq=t.lastSeq ORDER BY last.seq DESC`)
-      .all(bot.workspaceId, bot.id) as unknown as BotThread[];
+  threads(bot: Bot): BotThread[] {
+    return new BotLibraryStore(this.#db).threads(bot);
+  }
+  archived(bot: Bot, threadId: string) {
+    return new BotLibraryStore(this.#db).archived(bot, threadId);
   }
   history(bot: Bot, threadId: string, before?: string) {
     return this.#db

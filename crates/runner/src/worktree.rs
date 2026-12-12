@@ -239,8 +239,13 @@ pub fn execute_scoped_tool(
                 .and_then(Value::as_str)
                 .ok_or_else(|| "missing path".to_string())?;
             let path = resolve_confined_path(worktree_path, rel)?;
-            let content = files::text(worktree_path, &path)
-                .map_err(|err| format!("failed to read {rel}: {err}"))?;
+            let content = files::text(worktree_path, &path).map_err(|err| {
+                if err.kind() == std::io::ErrorKind::NotFound {
+                    "FILE_NOT_FOUND".to_string()
+                } else {
+                    format!("failed to read {rel}: {err}")
+                }
+            })?;
             Ok(json!({ "path": rel, "content": content }).to_string())
         }
         "write" => {

@@ -63,12 +63,29 @@ export function DesktopApproval({
       approval={approval}
       preview={
         <div className="min-w-0 rounded-md bg-muted px-3 py-2">
-          <p className="text-xs text-muted-foreground">{t(shell ? "bot.command" : "bot.path")}</p>
+          <p className="text-xs text-muted-foreground">
+            {t(shell ? "bot.command" : "bot.proposedChanges")}
+          </p>
           <pre
             dir="ltr"
             className="mt-1 max-h-40 overflow-auto font-mono text-sm whitespace-pre-wrap break-all"
           >
-            {result.value}
+            {shell
+              ? result.value
+              : result.value.split("\n").map((line, i) => (
+                  <span
+                    key={i}
+                    className={
+                      line.startsWith("+")
+                        ? "block text-green-700 dark:text-green-400"
+                        : line.startsWith("-")
+                          ? "block text-red-700 dark:text-red-400"
+                          : "block"
+                    }
+                  >
+                    {line}
+                  </span>
+                ))}
           </pre>
         </div>
       }

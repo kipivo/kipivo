@@ -1,3 +1,5 @@
+import { BotLibraryStore } from "./bot-library.js";
+import { BotJobStore } from "./bot-jobs.js";
 import { BotPlanStore } from "./bot-plans.js";
 import { BotStore } from "./bot-store.js";
 import fs from "node:fs";
@@ -127,6 +129,8 @@ export interface SqliteStorageOptions {
 
 export class SqliteStorage {
   readonly bots: BotStore;
+  readonly botJobs: BotJobStore;
+  readonly botLibrary: BotLibraryStore;
   readonly botPlans: BotPlanStore;
   getWorkspaceBot(workspaceId: string) {
     return this.bots.list(workspaceId)[0];
@@ -142,6 +146,8 @@ export class SqliteStorage {
     }
     this.#db = this.#openAndInitialize(Boolean(options.resetOnSchemaMismatch));
     this.bots = new BotStore(this.#db);
+    this.botLibrary = new BotLibraryStore(this.#db);
+    this.botJobs = new BotJobStore(this.#db);
     this.botPlans = new BotPlanStore(this.#db);
   }
 

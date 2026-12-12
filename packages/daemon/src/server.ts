@@ -1,5 +1,8 @@
-import { createBotFolders } from "./bot-folders.js";
+import { createBotFolders, outsideProfiles } from "./bot-folders.js";
+import { createBotLibraryRouter } from "./bot-library.js";
+import { BotJobService, createBotJobRouter } from "./bot-jobs.js";
 import { BotPlanService, createBotPlanRouter } from "./bot-plans.js";
+import { readSource } from "./bot-search.js";
 import { createBotAnswer } from "./bot-answer.js";
 import { reviewRun } from "./review.js";
 import { createHash, randomBytes, randomUUID } from "node:crypto";
@@ -9,6 +12,7 @@ import os from "node:os";
 import path from "node:path";
 import { coreContract } from "@kipivo/contract/core";
 import {
+  PolicyEngine,
   BestOfNCoordinator,
   BotService,
   KipivoCoreEngine,
@@ -89,11 +93,18 @@ export async function startDaemon(options: StartDaemonOptions = {}): Promise<Run
   const runDir = path.join(stateDir, "run");
   fs.mkdirSync(runDir, { recursive: true, mode: 0o700 });
 
+  // macOS sockaddr_un has only 104 bytes, often shorter than a scoped state path.
+  const socketDir =
+    !options.socketPath &&
+    process.platform !== "win32" &&
+    Buffer.byteLength(path.join(runDir, "core.sock")) >= 103
+      ? fs.mkdtempSync("/tmp/kipivo-")
+      : undefined;
   const socketPath =
     options.socketPath ??
     (process.platform === "win32"
       ? `\\\\.\\pipe\\kipivo-core-${process.pid}`
-      : path.join(runDir, "core.sock"));
+      : path.join(socketDir ?? runDir, "core.sock"));
 
   if (process.platform !== "win32" && fs.existsSync(socketPath)) {
     fs.rmSync(socketPath, { force: true });
@@ -103,6 +114,10 @@ export async function startDaemon(options: StartDaemonOptions = {}): Promise<Run
     dbPath: path.join(stateDir, "core.db"),
     resetOnSchemaMismatch: options.resetOnSchemaMismatch ?? false,
   });
+  function checkPath(candidate: string, allowOwn = true) {
+    if (!outsideProfiles(stateDir, candidate, allowOwn))
+      throw new ORPCError("FORBIDDEN", { message: "Protected account data" });
+  }
   const fsStorage = new LocalFsStorage(path.join(stateDir, "fs"));
   fsStorage.gcOrphanedStaging();
 
@@ -203,6 +218,7 @@ export async function startDaemon(options: StartDaemonOptions = {}): Promise<Run
     engine.skills,
     defaultSkillDiscoveryRoots({
       homeDir: os.homedir(),
+      globalDir: path.join(stateDir, "skills"),
       ...(options.projectRootForSkills ? { projectRoot: options.projectRootForSkills } : {}),
     }),
   );
@@ -253,7 +269,16 @@ export async function startDaemon(options: StartDaemonOptions = {}): Promise<Run
     nowMs: clock.nowMs,
     isBusy: (id, thread) => botService.isBusy(id, thread),
   });
+  const botJobs = new BotJobService({
+    storage,
+    botService,
+    engine,
+    nowMs: clock.nowMs,
+    active: (now) => botPlans.active(now),
+    provider: (name) => providerRegistry.listWithStatus().find((p) => p.name === name),
+  });
   const scheduler = new RoutineScheduler({
+    botJobs,
     proactive,
     botPlans,
     intervalMs: options.routineTickIntervalMs ?? 60_000,
@@ -275,6 +300,9 @@ export async function startDaemon(options: StartDaemonOptions = {}): Promise<Run
         throw new ORPCError("CONFLICT", { message: code });
       if (
         [
+          "BOT_DISABLED",
+          "THREAD_ARCHIVED",
+          "BOT_SOURCE_CHANGED",
           "BOT_PROFILE_NOT_FOUND",
           "BOT_KEY_REQUIRED",
           "BOT_FOLDER_INVALID",
@@ -295,7 +323,12 @@ export async function startDaemon(options: StartDaemonOptions = {}): Promise<Run
       throw error;
     }
   });
+  const partials = new Map<string, string>();
+  const progressKey = (scope: { botId: string; workspaceId: string; requestId: string }) =>
+    JSON.stringify([scope.workspaceId, scope.botId, scope.requestId]);
   const router = osImpl.router({
+    botLibrary: createBotLibraryRouter({ storage, botService, clock, ids }),
+    botJobs: createBotJobRouter(botJobs),
     botPlans: createBotPlanRouter(botPlans),
     bots: {
       list: botRoutes.list.handler(({ input }) => storage.bots.list(input.workspaceId)),
@@ -309,7 +342,35 @@ export async function startDaemon(options: StartDaemonOptions = {}): Promise<Run
         storage.bots.threads(botService.resolve(input)),
       ),
       history: botRoutes.history.handler(({ input }) => botService.history(input)),
-      ask: botRoutes.ask.handler(({ input }) => botService.ask(input)),
+      progress: botRoutes.progress.handler(({ input }) => {
+        botService.resolve(input);
+        return partials.get(progressKey(input)) ?? null;
+      }),
+      ask: botRoutes.ask.handler(async ({ input }) => {
+        const key = progressKey(input);
+        if (partials.has(key)) throw new ORPCError("CONFLICT", { message: "BOT_BUSY" });
+        partials.set(key, "");
+        try {
+          return await botService.ask(input, (text) => partials.set(key, text));
+        } finally {
+          partials.delete(key);
+        }
+      }),
+      source: botRoutes.source.handler(async ({ input }) => {
+        const bot = botService.resolve(input);
+        const ref = storage.bots.find(bot, "id", input.turnId)?.references[input.index];
+        const project = bot.folders.find((p) => p.id === ref?.projectId);
+        if (!ref || !project || !folders.valid(project)) throw new Error("BOT_SOURCE_CHANGED");
+        const result = await readSource(project, ref).catch(() => {
+          throw new Error("BOT_SOURCE_CHANGED");
+        });
+        if (
+          !botService.resolve(input).folders.some((p) => p.id === project.id) ||
+          !folders.valid(project)
+        )
+          throw new Error("BOT_SOURCE_CHANGED");
+        return result;
+      }),
       execute: botRoutes.execute.handler(({ input }) => botService.execute(input)),
     },
     health: osImpl.health.handler(() => ({
@@ -352,6 +413,7 @@ export async function startDaemon(options: StartDaemonOptions = {}): Promise<Run
       register: osImpl.projects.register.handler(({ input }) => {
         if (storage.getWorkspaceBot(input.workspaceId))
           throw new ORPCError("FORBIDDEN", { message: "BOT_BIND_REQUIRED" });
+        checkPath(input.rootPath, false);
         return engine.registerProject(input);
       }),
     },
@@ -444,6 +506,7 @@ export async function startDaemon(options: StartDaemonOptions = {}): Promise<Run
     backup: {
       create: osImpl.backup.create.handler(async ({ input }) => {
         const outputDir = input?.outputDir ?? path.join(stateDir, "backups");
+        checkPath(outputDir);
         const result = await createOnlineBackup(storage, {
           outputDir,
           hostId,
@@ -461,7 +524,10 @@ export async function startDaemon(options: StartDaemonOptions = {}): Promise<Run
           dbSha256: result.manifest.dbSha256,
         };
       }),
-      verify: osImpl.backup.verify.handler(({ input }) => verifyBackupSnapshot(input.backupDbPath)),
+      verify: osImpl.backup.verify.handler(({ input }) => {
+        checkPath(input.backupDbPath);
+        return verifyBackupSnapshot(input.backupDbPath);
+      }),
       exportWorkspace: osImpl.backup.exportWorkspace.handler(({ input }) => {
         const bundle = exportWorkspaceBundle(storage, fsStorage, {
           workspaceId: input.workspaceId,
@@ -475,6 +541,7 @@ export async function startDaemon(options: StartDaemonOptions = {}): Promise<Run
         const outputPath =
           input.outputPath ??
           path.join(stateDir, "exports", `${input.workspaceId}-${stamp}.kipivo-export.json`);
+        checkPath(outputPath);
         const written = writeWorkspaceExportFile(bundle, outputPath);
         return {
           exportPath: written.exportPath,
@@ -485,7 +552,13 @@ export async function startDaemon(options: StartDaemonOptions = {}): Promise<Run
         };
       }),
       importWorkspace: osImpl.backup.importWorkspace.handler(({ input }) => {
+        checkPath(input.inputPath);
         const bundle = readWorkspaceExportFile(input.inputPath);
+        for (const p of bundle.projects)
+          checkPath(
+            input.projectPathMap?.[p.id] ?? input.projectPathMap?.[p.rootPath] ?? p.rootPath,
+            false,
+          );
         return importWorkspaceBundle(storage, fsStorage, bundle, {
           targetHostId: hostId,
           ...(input.projectPathMap ? { projectPathMap: input.projectPathMap } : {}),
@@ -506,6 +579,7 @@ export async function startDaemon(options: StartDaemonOptions = {}): Promise<Run
         const stamp = clock.nowIso().replaceAll(":", "-").replaceAll(".", "-");
         const outputPath =
           input?.outputPath ?? path.join(stateDir, "diagnostics", `diagnostics-${stamp}.json`);
+        checkPath(outputPath);
         const written = writeDiagnosticBundleFile(bundle, outputPath);
         return {
           bundlePath: written.bundlePath,
@@ -634,6 +708,49 @@ export async function startDaemon(options: StartDaemonOptions = {}): Promise<Run
     }
 
     const reqUrl = new URL(req.url ?? "/", "http://kipivo.local");
+    if (req.method === "POST" && reqUrl.pathname === "/v1/bot-browser/authorize") {
+      let ok = false;
+      try {
+        let body = "";
+        for await (const chunk of req) {
+          body += chunk;
+          if (body.length > 2048) throw new Error("Invalid request");
+        }
+        const { userId, botId, action } = JSON.parse(body);
+        const bot = storage.bots.list().find((b) => b.id === botId);
+        ok =
+          botPlans.desktopActive() &&
+          typeof userId === "string" &&
+          !!userId.trim() &&
+          path.basename(path.dirname(stateDir)) === "users" &&
+          path.basename(stateDir) === hash.sha256Hex(userId) &&
+          !!bot &&
+          !bot.disabled &&
+          [
+            "open",
+            "read",
+            "screenshot",
+            "click",
+            "fill",
+            "pause",
+            "takeover",
+            "resume",
+            "close",
+            "clear",
+          ].includes(action) &&
+          new PolicyEngine().evaluate({
+            bot: true,
+            runId: botId,
+            actionKind: "browser." + action,
+            arguments: {},
+          }).effect === "require_approval";
+      } catch {
+        /* Invalid or incomplete requests are denied. */
+      }
+      res.writeHead(ok ? 200 : 403, { "content-type": "application/json" });
+      res.end(JSON.stringify({ ok }));
+      return;
+    }
     if (req.method === "GET" && reqUrl.pathname === "/events/stream") {
       const workspaceId = reqUrl.searchParams.get("workspaceId");
       if (!workspaceId) {
@@ -733,6 +850,7 @@ export async function startDaemon(options: StartDaemonOptions = {}): Promise<Run
     if (stopped) return;
     stopped = true;
     scheduler.stop();
+    botJobs.close();
     mcpRuntime.stop();
     await new Promise<void>((resolve) => {
       server.close(() => resolve());
@@ -742,6 +860,7 @@ export async function startDaemon(options: StartDaemonOptions = {}): Promise<Run
     if (ownedRunner) await ownedRunner.shutdown(reason);
     storage.close();
     fs.rmSync(infoPath, { force: true });
+    if (socketDir) fs.rmSync(socketDir, { recursive: true, force: true });
     if (process.platform !== "win32") {
       fs.rmSync(socketPath, { force: true });
     }

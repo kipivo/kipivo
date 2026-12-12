@@ -6,6 +6,7 @@ import path from "node:path";
 import { PassThrough } from "node:stream";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
+import { validDesktopProfile, userStateDir } from "./commands/auth.js";
 import { runCli } from "./cli-runner.js";
 import { DETACH_BYTE } from "./commands/pty-attach.js";
 import { createLocalUdsClient, readDaemonDiscovery } from "./uds-client.js";
@@ -14,6 +15,20 @@ const CLI_ENTRY = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "in
 
 test("kipivo serve boots lazy daemon over UDS and serves authenticated oRPC requests from LocalUdsClient", async () => {
   const stateDir = fs.mkdtempSync(path.join(os.tmpdir(), "kipivo-cli-uds-"));
+  const repo = fs.mkdtempSync(path.join(os.tmpdir(), "cli-repo-"));
+  const profile = userStateDir(stateDir, "cli");
+  fs.mkdirSync(profile, { recursive: true });
+  fs.writeFileSync(path.join(stateDir, "active-user.json"), JSON.stringify(path.basename(profile)));
+  const authPath = path.join(profile, "auth.json");
+  fs.writeFileSync(
+    authPath,
+    JSON.stringify({
+      user: { id: "cli" },
+      verifiedAt: Date.now(),
+      accessToken: "test",
+      expiresAt: new Date(Date.now() + 3600000).toISOString(),
+    }),
+  );
   const child = spawn(process.execPath, [CLI_ENTRY, "serve", "--state-dir", stateDir], {
     stdio: ["ignore", "pipe", "pipe"],
   });
@@ -38,7 +53,7 @@ test("kipivo serve boots lazy daemon over UDS and serves authenticated oRPC requ
       });
     });
 
-    const discovery = readDaemonDiscovery(stateDir);
+    const discovery = readDaemonDiscovery(profile);
     assert.equal(fs.existsSync(discovery.socketPath), true);
 
     const client = createLocalUdsClient({
@@ -100,10 +115,11 @@ test("kipivo serve boots lazy daemon over UDS and serves authenticated oRPC requ
       return lines.join("\n");
     };
 
+    fs.unlinkSync(authPath);
     await assert.rejects(execCli(["workspaces"]), /auth login/);
     await assert.rejects(execCli(["status", "--host", "wss://example.invalid"]), /auth login/);
     fs.writeFileSync(
-      path.join(stateDir, "auth.json"),
+      authPath,
       JSON.stringify({
         verifiedAt: Date.now(),
         user: { id: "cli" },
@@ -122,7 +138,7 @@ test("kipivo serve boots lazy daemon over UDS and serves authenticated oRPC requ
         "--kind",
         "directory",
         "--root",
-        stateDir,
+        repo,
       ]),
     ) as { id: string };
     assert.ok(proj.id.startsWith("proj_"));
@@ -314,6 +330,7 @@ test("kipivo serve boots lazy daemon over UDS and serves authenticated oRPC requ
     if (child.exitCode === null) {
       child.kill("SIGTERM");
     }
+    fs.rmSync(repo, { recursive: true, force: true });
     fs.rmSync(stateDir, { recursive: true, force: true });
   }
 });
@@ -378,7 +395,8 @@ test("Wave 2 CLI commands: auth PKCE login/status/logout, doctor, secrets vault,
     assert.equal(loginJson.user.email, "cli@kipivo.dev");
     assert.equal(captured.body?.surface, "cli");
     if (process.platform !== "win32") {
-      const mode = fs.statSync(path.join(stateDir, "auth.json")).mode & 0o777;
+      const mode =
+        fs.statSync(path.join(userStateDir(stateDir, "usr_cli_1"), "auth.json")).mode & 0o777;
       assert.equal(mode, 0o600);
     }
 
@@ -501,5 +519,102 @@ test("Wave 2 CLI commands: auth PKCE login/status/logout, doctor, secrets vault,
     await exec(["doctor", "--json"]);
   } finally {
     fs.rmSync(stateDir, { recursive: true, force: true });
+  }
+});
+
+test("login binds all local commands to the exact authenticated user id", async (t) => {
+  const base = fs.mkdtempSync(path.join(os.tmpdir(), "kipivo-account-"));
+  t.after(() => fs.rmSync(base, { recursive: true, force: true }));
+  let userId = "abc",
+    email = "same@example.org";
+  const command = async (...args: string[]) => {
+    let out = "";
+    await runCli([...args, "--state-dir", base, "--json"], {
+      stdout: (line) => {
+        out += line;
+      },
+      stderr: () => {},
+      authHooks: {
+        openBrowser(url) {
+          const link = new URL(url);
+          const cb = new URL(link.searchParams.get("redirect_uri")!);
+          cb.searchParams.set("code", "fixture");
+          cb.searchParams.set("state", link.searchParams.get("state")!);
+          void fetch(cb);
+        },
+        async fetchImpl() {
+          return Response.json({
+            user: { id: userId, email },
+            accessToken: crypto.randomUUID(),
+            expiresAt: new Date(Date.now() + 3600000).toISOString(),
+          });
+        },
+      },
+    });
+    return JSON.parse(out);
+  };
+  const login = () => command("auth", "login");
+  const keys = async () => (await command("secrets", "list")).keys;
+  const set = (key: string) => command("secrets", "set", "--key", key, "--value", "test");
+  fs.writeFileSync(path.join(base, "secrets.vault.json"), JSON.stringify({ legacy: "unclaimed" }));
+  const first = await login();
+  assert.equal(
+    first.authFilePath,
+    path.join(
+      base,
+      "users",
+      "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad",
+      "auth.json",
+    ),
+  );
+  assert.deepEqual(await keys(), []);
+  await set("first");
+  userId = "../abc";
+  const second = await login();
+  assert.equal(path.dirname(path.dirname(second.authFilePath)), path.join(base, "users"));
+  assert.notEqual(first.authFilePath, second.authFilePath);
+  assert.equal(fs.existsSync(first.authFilePath), false);
+  assert.deepEqual(await keys(), []);
+  await set("second");
+  userId = "abc";
+  email = "changed@example.org";
+  await login();
+  assert.deepEqual(await keys(), ["first"]);
+  assert.equal(fs.existsSync(second.authFilePath), false);
+  const auth = JSON.parse(fs.readFileSync(first.authFilePath, "utf8"));
+  fs.writeFileSync(
+    first.authFilePath,
+    JSON.stringify({ ...auth, user: { ...auth.user, id: "other" } }),
+  );
+  await assert.rejects(keys(), /auth login/);
+  fs.writeFileSync(path.join(base, "active-user.json"), JSON.stringify("../abc"));
+  await assert.rejects(keys(), /auth login/);
+  assert.deepEqual(JSON.parse(fs.readFileSync(path.join(base, "secrets.vault.json"), "utf8")), {
+    legacy: "unclaimed",
+  });
+});
+
+test("desktop sidecar accepts only the selected, unexpired native session", (t) => {
+  const base = fs.mkdtempSync(path.join(os.tmpdir(), "kipivo-native-"));
+  t.after(() => fs.rmSync(base, { recursive: true, force: true }));
+  const dir = userStateDir(base, "desktop");
+  fs.mkdirSync(dir, { recursive: true });
+  const session = (userId: string, expiresAtMs: number) =>
+    fs.writeFileSync(
+      path.join(dir, "desktop-session.json"),
+      JSON.stringify({ session: JSON.stringify({ userId, expiresAtMs }) }),
+    );
+  assert.equal(validDesktopProfile(dir), false);
+  session("desktop", Date.now() + 60000);
+  assert.equal(validDesktopProfile(dir), true);
+  session("desktop", Date.now());
+  assert.equal(validDesktopProfile(dir), false);
+  session("other", Date.now() + 60000);
+  assert.equal(validDesktopProfile(dir), false);
+  if (process.platform !== "win32") {
+    const other = userStateDir(base, "other");
+    fs.symlinkSync(dir, other);
+    assert.throws(() => userStateDir(base, "other"), /Invalid account path/);
+    assert.equal(validDesktopProfile(other), false);
   }
 });

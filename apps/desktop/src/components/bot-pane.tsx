@@ -1,3 +1,8 @@
+import { BotActions, ThreadList, BotMemoriesPanel } from "./bot-library";
+import { BotJobsPane } from "./bot-jobs";
+import { BotSource, askWithProgress } from "./bot-source";
+import { botSelectionKey, forgetBotPreferences } from "../lib/bot-drafts";
+import type { ToolCallCard } from "../lib/stream-store";
 import type { BotReportLink } from "./bot-plan-inbox";
 import type { CoreRpcClient } from "@kipivo/client";
 import { useTranslations } from "@kipivo/i18n/desktop";
@@ -23,6 +28,7 @@ type Props = {
   onActivate: (workspaceId: string) => void;
   profiles: Profiles;
   runs: Run[];
+  toolCardsByRun: Record<string, ToolCallCard[]>;
   approvals: Approval[];
   onRespond: (approval: Approval, decision: "allow" | "deny") => Promise<void>;
   onCancelRun: (run: Pick<Run, "id" | "version">) => Promise<void>;
@@ -32,6 +38,8 @@ type Props = {
   onSettings: () => void;
 };
 const requestErrors = {
+  BOT_DISABLED: "library.blocked",
+  THREAD_ARCHIVED: "bot.stale",
   BOT_REQUEST_CONFLICT: "bot.stale",
   PROJECT_NOT_FOUND: "bot.stale",
   BOT_REMOTE_CONFIRMATION_REQUIRED: "bot.stale",
@@ -48,7 +56,7 @@ const requestErrors = {
   BOT_KEY_REQUIRED: "bot.configureModel",
 } as const;
 
-type Tab = "chat" | "folders" | "plans" | "browser" | "memory" | "edit";
+type Tab = "chat" | "folders" | "plans" | "jobs" | "browser" | "memory" | "edit";
 type Profiles = Awaited<ReturnType<CoreRpcClient["providers"]["list"]>>;
 
 function readSelection(key: string) {
@@ -66,6 +74,7 @@ export function BotPane({
   onActivate,
   profiles,
   runs,
+  toolCardsByRun,
   approvals,
   onRespond,
   onCancelRun,
@@ -85,6 +94,8 @@ export function BotPane({
   const [projectIds, setProjectIds] = useState<string[]>();
   const [draft, setDraft] = useState("");
   const [search, setSearch] = useState("");
+  const [partial, setPartial] = useState("");
+  const [smart, setSmart] = useState(false);
   const [proposal, setProposal] = useState<{ turnId: string; prompt: string; projectId: string }>();
   const [busy, setBusy] = useState(true);
   const [error, setError] = useState<string>();
@@ -98,7 +109,17 @@ export function BotPane({
   const profile = profiles.find((p) => p.name === bot?.modelProfile);
   const scope = { workspaceId, botId: bot?.id ?? "" };
   const last = turns.at(-1);
-  const selectionKey = `kipivo.bot.selection.${userId}`;
+  const selectionKey = botSelectionKey(userId);
+  const draftKey = `${selectionKey}.${bot?.id}.${thread ?? ""}.draft`;
+  useEffect(() => {
+    if (!bot || bot.disabled) return;
+    try {
+      if (draft) localStorage.setItem(draftKey, draft);
+      else localStorage.removeItem(draftKey);
+    } catch {
+      /* Drafts are best-effort when WebView storage is disabled. */
+    }
+  }, [bot?.id, bot?.disabled, draftKey, draft]);
   const liveRuns = useMemo(
     () =>
       new Map(runs.filter((run) => run.workspaceId === workspaceId).map((run) => [run.id, run])),
@@ -124,6 +145,7 @@ export function BotPane({
     if (!bot) return;
     try {
       localStorage.setItem(selectionKey, bot.id);
+      if (bot.disabled) return;
       localStorage.setItem(`${selectionKey}.${bot.id}`, thread ?? "");
       const key = `${selectionKey}.${bot.id}.${thread ?? ""}.folders`;
       if (projectIds) localStorage.setItem(key, JSON.stringify(projectIds));
@@ -135,7 +157,7 @@ export function BotPane({
 
   useEffect(() => {
     bottom.current?.scrollIntoView({ block: "nearest" });
-  }, [last?.id, last?.runId, proposal?.turnId, tab]);
+  }, [last?.id, last?.runId, proposal?.turnId, tab, partial]);
 
   async function perform(action: () => Promise<void>) {
     setBusy(true);
@@ -149,6 +171,7 @@ export function BotPane({
           : undefined;
       setError(t(key ?? "bot.error"));
     } finally {
+      setPartial("");
       setBusy(false);
     }
   }
@@ -168,12 +191,21 @@ export function BotPane({
     setTab("chat");
     const folders = next && readSelection(`${selectionKey}.${next.id}.${id ?? ""}.folders`);
     setProjectIds(folders && next ? restoreFolderSelection(next, folders) : undefined);
-    setDraft("");
+    setDraft(
+      next && !next.disabled
+        ? (readSelection(`${selectionKey}.${next.id}.${id ?? ""}.draft`) ?? "")
+        : "",
+    );
+    setSmart(false);
     setSearch("");
     setProposal(undefined);
     setCreating(!next);
   }
   async function load(next?: Bot, selected?: string) {
+    if (next?.disabled) {
+      switchTo(next, [], undefined, []);
+      return;
+    }
     const list = next
       ? await rpc.bots.threads({ workspaceId: next.workspaceId, botId: next.id })
       : [];
@@ -193,7 +225,7 @@ export function BotPane({
   async function refresh() {
     const items = await rpc.bots.list({});
     setBots(items);
-    if (report) {
+    if (report && !bot) {
       const destination = items.find(
         (item) => item.id === report.botId && item.workspaceId === report.workspaceId,
       );
@@ -203,7 +235,8 @@ export function BotPane({
       return;
     }
     const id = bot?.id ?? readSelection(selectionKey);
-    await load(items.find((item) => item.id === id) ?? items[0], thread);
+    const found = items.find((item) => item.id === id);
+    await load(found ?? items.find((item) => !item.disabled) ?? items[0]);
   }
   useEffect(() => {
     void perform(refresh);
@@ -235,6 +268,23 @@ export function BotPane({
     }
   }
 
+  async function changed(next?: Bot) {
+    if (!bot) return;
+    if (!next) {
+      try {
+        forgetBotPreferences(localStorage, selectionKey, bot.id);
+      } catch {
+        /* Local state may be unavailable. */
+      }
+      const rest = bots.filter((item) => item.id !== bot.id);
+      setBots(rest);
+      switchTo(undefined, [], undefined, []);
+      await load(rest.find((item) => !item.disabled) ?? rest[0]);
+      return;
+    }
+    setBots((prev) => [next, ...prev.filter((item) => item.id !== next.id)]);
+    await load(next);
+  }
   function openThread(id: string) {
     if (bot) void perform(() => load(bot, id));
   }
@@ -248,31 +298,46 @@ export function BotPane({
   const reportActions = { rpc, threadId: thread, onThread: openThread, onTask: suggest, onRun };
   async function ask() {
     if (!bot || !profile?.hasApiKey || !draft.trim() || busy) return;
-    const key = JSON.stringify([bot.id, thread, draft, search, projectIds]);
+    const smartSearch = smart && !search.trim() && included.length > 0;
+    const key = JSON.stringify([bot.id, thread, draft, search, projectIds, smartSearch]);
     if (lastQuestion.current?.key !== key) lastQuestion.current = { key, id: crypto.randomUUID() };
-    const turn = await rpc.bots.ask({
-      ...scope,
-      threadId: thread,
-      question: draft.trim(),
-      search: included.length ? search.trim() || undefined : undefined,
-      projectIds: projectIds === undefined ? undefined : included.map((item) => item.id),
-      requestId: lastQuestion.current.id,
-    });
+    const turn = await askWithProgress(
+      rpc,
+      {
+        ...scope,
+        smartSearch,
+        threadId: thread,
+        question: draft.trim(),
+        search: included.length ? search.trim() || undefined : undefined,
+        // Never expand a reviewed selection to folders attached concurrently by a second client.
+        projectIds: included.map((item) => item.id),
+        requestId: lastQuestion.current.id,
+      },
+      setPartial,
+    );
     lastQuestion.current = null;
+    try {
+      localStorage.removeItem(draftKey);
+    } catch {
+      /* optional */
+    }
+    setSmart(false);
     setDraft("");
     setSearch("");
     setThread(turn.threadId);
     setTurns((prev) => [...prev, turn]);
-    const entry = threads.find((item) => item.threadId === turn.threadId) ?? {
+    const entry: BotThread = threads.find((item) => item.threadId === turn.threadId) ?? {
       ...scope,
       threadId: turn.threadId,
       title: turn.question.slice(0, 60),
       updatedAt: turn.createdAt,
     };
-    setThreads([
-      { ...entry, updatedAt: turn.createdAt },
-      ...threads.filter((item) => item.threadId !== turn.threadId),
-    ]);
+    setThreads(
+      [
+        { ...entry, updatedAt: turn.createdAt },
+        ...threads.filter((item) => item.threadId !== turn.threadId),
+      ].sort((a, b) => Number(!!b.pinned) - Number(!!a.pinned)),
+    );
   }
   async function execute() {
     if (!bot || !proposal || !target || !profile?.hasApiKey) return;
@@ -292,7 +357,7 @@ export function BotPane({
 
   return (
     <div className="flex min-h-0 min-w-0 flex-1 overflow-hidden rounded-lg border border-border bg-card">
-      <aside className="flex w-48 shrink-0 flex-col gap-2 overflow-auto border-r border-border bg-muted/20 p-3">
+      <aside className="flex w-56 shrink-0 flex-col gap-2 overflow-auto border-r border-border bg-muted/20 p-3">
         <div className="flex items-center justify-between">
           <strong className="text-sm">{t("bot.title")}</strong>
           <Button
@@ -333,26 +398,30 @@ export function BotPane({
               </span>
             )}
             <span className="truncate">{b.name}</span>
+            {b.disabled && <span className="ml-auto text-xs">{t("library.disabled")}</span>}
           </Button>
         ))}
-        {bot && !creating && (
+        {bot && !bot.disabled && !creating && (
           <>
             <hr className="my-1 border-border" />
             <Button size="sm" disabled={busy} onClick={() => switchTo(bot, threads, undefined, [])}>
               {t("bot.new")}
             </Button>
-            {threads.map((item) => (
-              <Button
-                size="sm"
-                key={item.threadId}
-                className="justify-start"
-                disabled={busy}
-                variant={thread === item.threadId ? "secondary" : "ghost"}
-                onClick={() => void perform(() => load(bot, item.threadId))}
-              >
-                <span className="truncate">{item.title}</span>
-              </Button>
-            ))}
+            <ThreadList
+              key={bot.id}
+              bot={bot}
+              rpc={rpc}
+              busy={busy}
+              perform={perform}
+              list={threads}
+              active={thread}
+              onOpen={openThread}
+              onChanged={(items) => {
+                if (thread && !items.some((item) => item.threadId === thread))
+                  switchTo(bot, items, undefined, []);
+                else setThreads(items);
+              }}
+            />
           </>
         )}
       </aside>
@@ -371,6 +440,15 @@ export function BotPane({
             onSettings={onSettings}
             onCancel={bot ? () => setCreating(false) : undefined}
           />
+        ) : bot?.disabled ? (
+          <BotActions
+            key={bot.id}
+            bot={bot}
+            rpc={rpc}
+            busy={busy}
+            perform={perform}
+            onChanged={changed}
+          />
         ) : bot ? (
           <>
             <div className="flex flex-wrap items-center gap-2 border-b border-border px-4 py-3 text-xs">
@@ -383,62 +461,92 @@ export function BotPane({
               >
                 {bot.modelProfile}
               </span>
-              {(["chat", "folders", "plans", "browser", "memory", "edit"] as const).map((item) => (
-                <Button
-                  key={item}
-                  size="sm"
-                  variant={tab === item ? "secondary" : "ghost"}
-                  aria-pressed={tab === item}
-                  disabled={busy}
-                  onClick={() => {
-                    setTab(item);
-                    setError(undefined);
-                  }}
-                >
-                  {t(`bot.${item}`)}
-                  {item === "folders" && ` (${bot.folders.length})`}
-                </Button>
-              ))}
+              {(["chat", "folders", "plans", "jobs", "browser", "memory", "edit"] as const).map(
+                (item) => (
+                  <Button
+                    key={item}
+                    size="sm"
+                    variant={tab === item ? "secondary" : "ghost"}
+                    aria-pressed={tab === item}
+                    disabled={busy}
+                    onClick={() => {
+                      setTab(item);
+                      setError(undefined);
+                    }}
+                  >
+                    {t(item === "jobs" ? "library.jobs" : `bot.${item}`)}
+                    {item === "folders" && ` (${bot.folders.length})`}
+                  </Button>
+                ),
+              )}
             </div>
             {tab === "edit" ? (
-              <BotEditor
+              <>
+                <BotActions
+                  key={bot.id}
+                  bot={bot}
+                  rpc={rpc}
+                  busy={busy}
+                  perform={perform}
+                  onChanged={changed}
+                />
+                <BotEditor
+                  rpc={rpc}
+                  bot={bot}
+                  profiles={profiles}
+                  busy={busy}
+                  onSave={(config) => void perform(() => save(config))}
+                  onSettings={onSettings}
+                  onCancel={() => setTab("chat")}
+                />
+              </>
+            ) : tab === "jobs" ? (
+              <BotJobsPane
+                key={bot.id}
                 rpc={rpc}
                 bot={bot}
-                profiles={profiles}
-                busy={busy}
-                onSave={(config) => void perform(() => save(config))}
-                onSettings={onSettings}
-                onCancel={() => setTab("chat")}
+                threadId={thread}
+                onRun={onRun}
+                onOpen={(id: string, threadId: string) =>
+                  void perform(async () => {
+                    const dest = bots.find((item) => item.id === id);
+                    if (!dest || dest.disabled) throw new Error("BOT_DISABLED");
+                    await load(dest, threadId);
+                  })
+                }
               />
             ) : tab === "folders" ? (
               <BotFolders bot={bot} rpc={rpc} busy={busy} perform={perform} onChange={updateBot} />
             ) : tab === "memory" ? (
-              <form
-                className="mx-auto w-full max-w-xl space-y-3 overflow-auto p-6 text-sm"
-                onSubmit={(event) => {
-                  event.preventDefault();
-                  const memory = String(new FormData(event.currentTarget).get("memory") ?? "");
-                  void perform(async () => {
-                    updateBot(await rpc.bots.remember({ ...scope, memory }));
-                    setTab("chat");
-                  });
-                }}
-              >
-                <h2 className="text-lg font-semibold">{t("bot.memory")}</h2>
-                <label className="space-y-2">
-                  <span>{t("bot.remember")}</span>
-                  <textarea
-                    rows={8}
-                    name="memory"
-                    className={field}
-                    maxLength={4000}
-                    defaultValue={bot.memory}
-                  />
-                </label>
-                <Button type="submit" disabled={busy}>
-                  {t("bot.save")}
-                </Button>
-              </form>
+              <div className="mx-auto w-full max-w-xl space-y-5 overflow-auto p-6">
+                <form
+                  className="space-y-3 text-sm"
+                  onSubmit={(event) => {
+                    event.preventDefault();
+                    const memory = String(new FormData(event.currentTarget).get("memory") ?? "");
+                    void perform(async () => {
+                      updateBot(await rpc.bots.remember({ ...scope, memory }));
+                      setTab("chat");
+                    });
+                  }}
+                >
+                  <h2 className="text-lg font-semibold">{t("bot.memory")}</h2>
+                  <label className="space-y-2">
+                    <span>{t("bot.remember")}</span>
+                    <textarea
+                      rows={3}
+                      name="memory"
+                      className={field}
+                      maxLength={4000}
+                      defaultValue={bot.memory}
+                    />
+                  </label>
+                  <Button type="submit" disabled={busy}>
+                    {t("bot.save")}
+                  </Button>
+                </form>
+                <BotMemoriesPanel key={bot.id} rpc={rpc} bot={bot} busy={busy} perform={perform} />
+              </div>
             ) : tab === "browser" ? (
               <BotBrowser key={bot.id} userId={userId} botId={bot.id} />
             ) : tab === "plans" ? (
@@ -471,7 +579,7 @@ export function BotPane({
                       {t("bot.older")}
                     </Button>
                   )}
-                  {!turns.length && (
+                  {!turns.length && !partial && (
                     <div className="mx-auto my-10 max-w-md text-center">
                       <h2 className="text-xl font-semibold">{bot.name}</h2>
                       <p className="mt-3 text-sm text-muted-foreground">
@@ -499,20 +607,18 @@ export function BotPane({
                       </div>
                       <strong>{bot.name}</strong>
                       <div className="break-words whitespace-pre-wrap">{turn.answer}</div>
-                      {turn.search && (
+                      {(turn.search || turn.smartSearch || turn.references.length > 0) && (
                         <div className="space-y-1 text-xs text-muted-foreground">
                           {!turn.references.length && t("bot.noHits")}
-                          {turn.references.map((ref) => (
-                            <div
-                              className="font-mono break-all"
-                              title={
-                                bot.folders.find((f) => f.id === ref.projectId)?.rootPath ??
-                                ref.projectId
-                              }
-                              key={`${ref.projectId}:${ref.path}:${ref.line}`}
-                            >
-                              {ref.projectName} / {ref.path}:{ref.line} · {ref.revision.slice(0, 8)}
-                            </div>
+                          {turn.references.map((ref, index) => (
+                            <BotSource
+                              key={index}
+                              turnId={turn.id}
+                              index={index}
+                              refInfo={ref}
+                              rpc={rpc}
+                              scope={scope}
+                            />
                           ))}
                         </div>
                       )}
@@ -520,6 +626,7 @@ export function BotPane({
                         <BotRunCard
                           rpc={rpc}
                           runId={turn.runId}
+                          cards={toolCardsByRun[turn.runId] ?? []}
                           bot={bot}
                           snapshot={turn.run}
                           live={liveRuns.get(turn.runId)}
@@ -544,6 +651,12 @@ export function BotPane({
                       )}
                     </div>
                   ))}
+                  {partial && (
+                    <div className="mx-auto mb-5 max-w-3xl space-y-3 text-sm leading-6">
+                      <strong>{bot.name}</strong>
+                      <p className="break-words whitespace-pre-wrap">{partial}</p>
+                    </div>
+                  )}
                   <BotReports key={bot.id} {...reportActions} bot={bot} />
                   <div ref={bottom} />
                 </div>
@@ -670,8 +783,22 @@ export function BotPane({
                             aria-label={t("bot.search")}
                             placeholder={t("bot.search")}
                             value={included.length ? search : ""}
-                            onChange={(e) => setSearch(e.target.value)}
+                            onChange={(e) => {
+                              setSearch(e.target.value);
+                              setSmart(false);
+                            }}
                           />
+                          <label className="flex items-center gap-2 text-xs">
+                            <input
+                              type="checkbox"
+                              aria-label={t("library.smart")}
+                              checked={smart && included.length > 0}
+                              disabled={busy || !included.length || !!search.trim()}
+                              onChange={(e) => setSmart(e.target.checked)}
+                            />
+                            {t("library.smart")}
+                            <span className="text-muted-foreground">{t("library.smartText")}</span>
+                          </label>
                         </>
                       )}
                       <textarea
@@ -723,6 +850,7 @@ export function BotPane({
 
 function BotRunCard({
   rpc,
+  cards,
   runId,
   bot,
   snapshot,
@@ -733,6 +861,7 @@ function BotRunCard({
   onRespond,
 }: Pick<Props, "rpc" | "approvals" | "onRun" | "onCancelRun" | "onRespond"> & {
   runId: string;
+  cards: ToolCallCard[];
   bot: Bot;
   snapshot: BotHistoryEntry["run"];
   live: Run | undefined;
@@ -793,6 +922,21 @@ function BotRunCard({
           </Button>
         </div>
       </div>
+      {cards.length > 0 && (
+        <details className="text-xs">
+          <summary className="cursor-pointer">
+            {t("library.tools")} ({cards.length})
+          </summary>
+          <ul className="mt-2 space-y-1">
+            {cards.map((card) => (
+              <li key={card.id} className="flex justify-between gap-2">
+                <span className="truncate">{card.toolName}</span>
+                <span>{t(`status.${card.status}`)}</span>
+              </li>
+            ))}
+          </ul>
+        </details>
+      )}
       {run?.summary && <div className="whitespace-pre-wrap break-words">{run.summary}</div>}
       {run?.lastCheck && (
         <p className="text-xs text-muted-foreground">

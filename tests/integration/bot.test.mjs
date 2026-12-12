@@ -10,6 +10,13 @@ import { Readable } from "node:stream";
 import { setTimeout as delay } from "node:timers/promises";
 import { createCloudApiApp } from "../../apps/api/.cache/test-dist/app.js";
 import { StatelessRelayHub } from "../../apps/api/.cache/test-dist/relay/hub.js";
+import { userStateDir } from "../../apps/cli/dist/commands/auth.js";
+function profile(base, id) {
+  const dir = userStateDir(base, id);
+  fs.mkdirSync(dir, { recursive: true });
+  fs.writeFileSync(path.join(base, "active-user.json"), JSON.stringify(path.basename(dir)));
+  return dir;
+}
 import { runCli } from "../../apps/cli/dist/cli-runner.js";
 import { createLocalUdsClient, readDaemonDiscovery } from "../../apps/cli/dist/uds-client.js";
 import { startDaemon } from "../../packages/daemon/dist/index.js";
@@ -19,10 +26,10 @@ test(
   { timeout: 35000 },
   async (t) => {
     const root = fs.mkdtempSync(path.join(os.tmpdir(), "kb-"));
-    const stateDir = path.join(root, "host"),
-      peerDir = path.join(root, "peer"),
+    const stateDir = profile(path.join(root, "host"), "user"),
+      peerDir = profile(path.join(root, "peer"), "user"),
       repo = path.join(root, "repo");
-    for (const dir of [stateDir, peerDir, repo]) fs.mkdirSync(dir);
+    fs.mkdirSync(repo);
     const git = (...args) =>
       execFileSync("git", ["-c", "user.name=Bot", "-c", "user.email=bot@example.org", ...args], {
         cwd: repo,
@@ -177,7 +184,7 @@ test(
     );
     async function cli(dir, ...args) {
       let out;
-      await runCli([...args, "--state-dir", dir, "--json"], {
+      await runCli([...args, "--state-dir", path.resolve(dir, "../.."), "--json"], {
         stdout: (s) => (out = s),
         stderr: () => {},
         signal: AbortSignal.timeout(6000),
@@ -191,6 +198,47 @@ test(
     assert.deepEqual(bot.folders, []);
     assert.deepEqual(await rpc.workspaces.list(), []);
     assert.equal(bot.modelProfile, "demo");
+    const authorize = (userId, action = "open") =>
+      new Promise((resolve, reject) => {
+        const { socketPath, token } = readDaemonDiscovery(stateDir);
+        const req = http.request(
+          {
+            socketPath,
+            path: "/v1/bot-browser/authorize",
+            method: "POST",
+            headers: { authorization: "Bearer " + token },
+          },
+          (res) => {
+            res.resume();
+            resolve(res.statusCode);
+          },
+        );
+        req.on("error", reject);
+        req.end(JSON.stringify({ userId, botId: bot.id, action }));
+      });
+    assert.equal(await authorize("user"), 403);
+    await rpc.botPlans.session({
+      source: "desktop",
+      expiresAt: new Date(Date.now() + 60000).toISOString(),
+    });
+    assert.equal(await authorize("user"), 200);
+    assert.equal(await authorize("other"), 403);
+    assert.equal(await authorize("user", "unsupported"), 403);
+    await rpc.botPlans.session({ source: "desktop", expiresAt: null });
+    assert.equal(await authorize("user"), 403);
+    const sibling = userStateDir(path.resolve(stateDir, "../.."), "other");
+    fs.mkdirSync(sibling, { recursive: true });
+    await assert.rejects(
+      rpc.bots.bindFolder({ workspaceId, botId: bot.id, rootPath: sibling, access: "read" }),
+      /BOT_FOLDER_INVALID/,
+    );
+    await assert.rejects(rpc.backup.create({ outputDir: sibling }), /Protected account/);
+    const alias = path.join(root, "alias");
+    fs.symlinkSync(sibling, alias);
+    await assert.rejects(
+      rpc.diagnostics.export({ outputPath: path.join(alias, "diagnostic.json") }),
+      /Protected account/,
+    );
     const ws = ["--workspace", workspaceId];
     const bound = await cli(
       stateDir,
@@ -346,7 +394,7 @@ test(
           "publish",
           ...ws,
           "--state-dir",
-          stateDir,
+          path.resolve(stateDir, "../.."),
           "--peer-id",
           peer.deviceId,
           "--peer-pubkey",
@@ -382,6 +430,10 @@ test(
     await assert.rejects(remote("bot", "list", "--workspace", "ws_other"), /forbidden/i);
     await assert.rejects(
       remote("bot", "ask", ...scope, "--search", "demo", "--message", "test"),
+      /forbidden/i,
+    );
+    await assert.rejects(
+      remote("bot", "ask", ...scope, "--smart-search", "--message", "check demo"),
       /forbidden/i,
     );
     const run = [
@@ -536,6 +588,29 @@ test(
     assert.match(JSON.stringify(requests.at(-1)), /fromPlain/);
     assert.match(JSON.stringify(requests.at(-1)), /botFixture = 42/);
     assert.doesNotMatch(JSON.stringify(requests.at(-1)), /neverSent/);
+    const smart = await runBot(
+      "ask",
+      "--message",
+      "Where is botFixture defined?",
+      "--smart-search",
+    );
+    assert.equal(smart.smartSearch, true);
+    assert.deepEqual(smart.references.map((r) => r.projectId).sort(), [readId, plainId].sort());
+    const source = (id) =>
+      rpc.bots.source({
+        ...target,
+        turnId: smart.id,
+        index: smart.references.findIndex((r) => r.projectId === id),
+      });
+    assert.match((await source(readId)).lines[0], /botFixture = 42/);
+    assert.match((await source(plainId)).lines[0], /fromPlain/);
+    fs.writeFileSync(path.join(plain, "demo.ts"), "changed");
+    await assert.rejects(source(plainId), /BOT_SOURCE_CHANGED/);
+    fs.writeFileSync(path.join(plain, "demo.ts"), "botFixture fromPlain");
+    await assert.rejects(
+      rpc.bots.source({ ...target, turnId: first.id, index: 0 }),
+      /BOT_SOURCE_CHANGED/,
+    );
     const one = await runBot(
       "ask",
       "--message",
@@ -640,7 +715,7 @@ test(
 
 test("bot plans use a private workspace, local CLI, durable notifications and no model", async (t) => {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), "kp-"));
-  const stateDir = path.join(root, "state"),
+  const stateDir = profile(path.join(root, "state"), "test"),
     repo = path.join(root, "repo");
   fs.mkdirSync(repo);
   let daemon = await startDaemon({ stateDir });
@@ -707,7 +782,17 @@ test("bot plans use a private workspace, local CLI, durable notifications and no
   async function cli(action, ...args) {
     let result;
     await runCli(
-      ["bot", "plans", action, "--bot", bot.id, ...args, "--state-dir", stateDir, "--json"],
+      [
+        "bot",
+        "plans",
+        action,
+        "--bot",
+        bot.id,
+        ...args,
+        "--state-dir",
+        path.resolve(stateDir, "../.."),
+        "--json",
+      ],
       {
         stdout: (s) => {
           result = JSON.parse(s);
@@ -754,4 +839,352 @@ test("bot plans use a private workspace, local CLI, durable notifications and no
   assert.equal(daemon.storage.listRuns(workspaceId).length, 1);
   assert.equal(await cli("delete", ...id, "--confirm"), true);
   assert.deepEqual(await rpc.botPlans.list(scope), []);
+});
+
+test("bot jobs require a manifest digest, isolate reviewers and gate final acceptance", async (t) => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), "kj-"));
+  const stateDir = profile(root, "reviewer");
+  const messages = [];
+  const server = http.createServer(async (req, res) => {
+    const chunks = [];
+    for await (const chunk of req) chunks.push(chunk);
+    const body = JSON.parse(Buffer.concat(chunks));
+    messages.push(body);
+    res.writeHead(200, { "content-type": "text/event-stream" });
+    for (const part of [
+      {
+        delta: {
+          role: "assistant",
+          content: messages.length === 1 ? "Reviewed." : '[{"prompt":"Plan draft","after":[]}]',
+        },
+        finish_reason: null,
+      },
+      { delta: {}, finish_reason: "stop" },
+    ]) {
+      res.write(
+        "data: " +
+          JSON.stringify({
+            id: "review",
+            object: "chat.completion.chunk",
+            created: 1,
+            model: "demo",
+            choices: [{ index: 0, ...part }],
+          }) +
+          "\n\n",
+      );
+    }
+    res.end("data: [DONE]\n\n");
+  });
+  await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
+  let daemon;
+  t.after(async () => {
+    await daemon?.stop();
+    server.closeAllConnections();
+    server.close();
+    fs.rmSync(root, { recursive: true, force: true });
+  });
+  daemon = await startDaemon({ stateDir });
+  fs.writeFileSync(
+    path.join(stateDir, "auth.json"),
+    JSON.stringify({
+      user: { id: "reviewer" },
+      apiUrl: "http://localhost.invalid",
+      verifiedAt: Date.now(),
+      accessToken: randomUUID(),
+      expiresAt: new Date(Date.now() + 3600_000).toISOString(),
+    }),
+    { mode: 0o600 },
+  );
+  const rpc = createLocalUdsClient(readDaemonDiscovery(stateDir));
+  const baseUrl = "http://127.0.0.1:" + server.address().port + "/v1";
+  await rpc.providers.save({
+    profiles: [
+      {
+        name: "demo",
+        provider: "openai-compatible",
+        modelId: "demo",
+        secretKeyName: "review.key",
+        baseUrl,
+      },
+    ],
+  });
+  fs.writeFileSync(
+    path.join(stateDir, "secrets.vault.json"),
+    JSON.stringify({ "review.key": "example" }),
+    { mode: 0o600 },
+  );
+  const owner = await rpc.bots.create({
+    name: "Owner",
+    instructions: "private owner instructions",
+    modelProfile: "demo",
+  });
+  const reviewer = await rpc.bots.create({ name: "Reviewer", modelProfile: "demo" });
+  const file = path.join(root, "job.json");
+  fs.writeFileSync(
+    file,
+    JSON.stringify({
+      title: "Private goal",
+      doneWhen: "private acceptance criteria",
+      steps: [
+        {
+          id: "review",
+          kind: "review",
+          botId: reviewer.id,
+          prompt: "Review this isolated note.",
+          dependsOn: [],
+        },
+      ],
+    }),
+  );
+  async function cli(action, ...args) {
+    let out;
+    await runCli(
+      ["bot", "jobs", action, "--bot", owner.id, ...args, "--state-dir", root, "--json"],
+      {
+        stdout: (s) => {
+          out = JSON.parse(s);
+        },
+        stderr: () => {},
+        signal: AbortSignal.timeout(8000),
+      },
+    );
+    return out;
+  }
+  const draft = await cli("create", "--file", file);
+  assert.equal(draft.status, "draft");
+  const job = ["--job", draft.id];
+  const view = () => cli("show", ...job);
+  const initial = await view();
+  await assert.rejects(() => cli("start", ...job, "--confirm", "wrong-digest"));
+  assert.equal(messages.length, 0);
+  await cli("start", ...job, "--confirm", initial.digest);
+  let blocked;
+  for (let i = 0; i < 100; i++) {
+    blocked = await view();
+    if (blocked.status === "blocked") break;
+    await delay(40);
+  }
+  assert.equal(blocked.steps[0].status, "review_ready");
+  assert.equal(messages.length, 1);
+  assert.match(JSON.stringify(messages[0]), /Review this isolated note/);
+  assert.doesNotMatch(
+    JSON.stringify(messages[0]),
+    /private owner instructions|private acceptance criteria|Private goal/,
+  );
+  assert.equal(messages[0].tools?.length ?? 0, 0);
+  assert.equal((await cli("evidence", ...job, "--step", "review")).answer, "Reviewed.");
+  const verifying = await cli(
+    "accept",
+    ...job,
+    "--step",
+    "review",
+    "--confirm",
+    blocked.digest,
+    "--note",
+    "Checked the review.",
+  );
+  assert.equal(verifying.status, "verifying");
+  assert.equal(
+    (await cli("complete", ...job, "--confirm", (await view()).digest, "--note", "No issues left."))
+      .status,
+    "completed",
+  );
+  assert.equal(daemon.storage.getGoal(draft.id).state, "completed");
+  assert.equal(daemon.storage.listRuns(reviewer.workspaceId).length, 0);
+  assert.equal(daemon.storage.bots.listTurns(owner.workspaceId).length, 0);
+  const args = ["--model", "demo", "--title", "Draft plan", "--done-when", "One step"];
+  await assert.rejects(() => cli("suggest", ...args));
+  assert.equal(messages.length, 1);
+  const suggestion = await cli("suggest", ...args, "--confirm");
+  assert.equal(suggestion.steps[0].kind, "review");
+  assert.equal(suggestion.steps[0].botId, owner.id);
+  assert.equal(messages.length, 2);
+  assert.equal(daemon.storage.botJobs.list(owner.workspaceId, owner.id).length, 1);
+  assert.equal(daemon.storage.listRuns(owner.workspaceId).length, 0);
+});
+
+test(
+  "delegated jobs use target approval scope and block dependents after denial",
+  { timeout: 15000 },
+  async (t) => {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), "kjr-"));
+    const stateDir = profile(path.join(root, "state"), "worker");
+    const repo = path.join(root, "repo");
+    fs.mkdirSync(repo);
+    const git = (...args) =>
+      execFileSync("git", ["-c", "user.name=Bot", "-c", "user.email=bot@example.org", ...args], {
+        cwd: repo,
+        stdio: "pipe",
+      });
+    git("init", "-b", "main");
+    fs.writeFileSync(path.join(repo, "README"), "Fixture");
+    git("add", "README");
+    git("commit", "-m", "Fixture");
+    let calls = 0;
+    const daemon = await startDaemon({
+      stateDir,
+      runnerBinaryPath: path.resolve("target/debug/kipivod"),
+      harness: {
+        name: "job-test",
+        async runSession(ctx) {
+          calls++;
+          const result = await ctx.executeTool({
+            toolName: "bash",
+            arguments: { cmd: "printf approval-test" },
+          });
+          assert.equal(result.ok, false);
+          return { summary: "Approval declined" };
+        },
+      },
+    });
+    t.after(async () => {
+      await daemon.stop();
+      fs.rmSync(root, { recursive: true, force: true });
+    });
+    const rpc = createLocalUdsClient(readDaemonDiscovery(stateDir));
+    await rpc.botPlans.session({
+      source: "desktop",
+      expiresAt: new Date(Date.now() + 3600_000).toISOString(),
+    });
+    await rpc.providers.save({
+      profiles: [
+        {
+          name: "demo",
+          provider: "openai-compatible",
+          modelId: "demo",
+          secretKeyName: "worker.key",
+          baseUrl: "http://localhost.invalid/v1",
+        },
+      ],
+    });
+    fs.writeFileSync(
+      path.join(stateDir, "secrets.vault.json"),
+      JSON.stringify({ "worker.key": "example" }),
+      { mode: 0o600 },
+    );
+    const owner = await rpc.bots.create({ name: "Owner", modelProfile: "demo" });
+    const target = await rpc.bots.create({ name: "Worker", modelProfile: "demo" });
+    const scope = { botId: owner.id, workspaceId: owner.workspaceId };
+    const worker = { botId: target.id, workspaceId: target.workspaceId };
+    const bound = await rpc.bots.bindFolder({ ...worker, rootPath: repo, access: "write" });
+    const projectId = bound.folders[0].id;
+    const draft = await rpc.botJobs.create({
+      ...scope,
+      title: "Review",
+      doneWhen: "Two runs",
+      parallelism: 2,
+      reviewAt: null,
+      steps: [
+        { id: "a", kind: "run", botId: target.id, projectId, prompt: "First", dependsOn: [] },
+        { id: "b", kind: "run", botId: target.id, projectId, prompt: "Second", dependsOn: ["a"] },
+      ],
+    });
+    const key = { ...scope, id: draft.id };
+    await rpc.botJobs.act({
+      ...key,
+      version: draft.version,
+      action: "start",
+      confirmDigest: draft.digest,
+    });
+    let approval;
+    for (let i = 0; i < 100; i++) {
+      approval = (await rpc.approvals.list({ workspaceId: worker.workspaceId }))[0];
+      if (approval) break;
+      await delay(40);
+    }
+    assert.equal(approval?.status, "pending");
+    assert.equal((await rpc.approvals.list({ workspaceId: scope.workspaceId })).length, 0);
+    const respond = (workspaceId, scopeGrant, decision = "allow") =>
+      rpc.commands.execute({
+        v: 1,
+        workspaceId,
+        commandId: randomUUID(),
+        nonce: randomUUID(),
+        deviceId: "local",
+        clientKind: "local",
+        issuedAt: new Date().toISOString(),
+        expiresAt: new Date(Date.now() + 60000).toISOString(),
+        body: {
+          type: "approval.respond",
+          approvalId: approval.id,
+          digest: approval.digest,
+          decision,
+          scopeGrant,
+        },
+      });
+    assert.equal((await respond(scope.workspaceId, "once")).code, "UNAUTHORIZED_SCOPE");
+    assert.equal((await respond(worker.workspaceId, "run")).code, "UNAUTHORIZED_SCOPE");
+    assert.equal((await respond(worker.workspaceId, "once", "deny")).ok, true);
+    let job;
+    for (let i = 0; i < 100; i++) {
+      job = await rpc.botJobs.get(key);
+      if (job.status === "blocked") break;
+      await delay(40);
+    }
+    assert.equal(job.status, "blocked");
+    assert.equal(job.steps[0].reason, "rejected");
+    assert.equal(job.steps[1].status, "queued");
+    await assert.rejects(() =>
+      rpc.botJobs.act({
+        ...key,
+        version: job.version,
+        action: "retry",
+        stepId: "a",
+        confirmDigest: job.digest,
+      }),
+    );
+    assert.equal(calls, 1);
+    assert.equal(daemon.storage.listRuns(scope.workspaceId).length, 0);
+    assert.equal(daemon.storage.listRuns(worker.workspaceId).length, 1);
+  },
+);
+
+test("switching accounts selects an independent daemon, Bot, workspace and credential store", async (t) => {
+  const base = fs.mkdtempSync(path.join(os.tmpdir(), "kipivo-profiles-"));
+  const daemons = [];
+  t.after(async () => {
+    for (const daemon of daemons) await daemon.stop();
+    fs.rmSync(base, { recursive: true, force: true, maxRetries: 3 });
+  });
+  async function command(...args) {
+    const output = [];
+    await runCli([...args, "--state-dir", base, "--json"], {
+      stdout: (line) => output.push(...line.split("\n").map((value) => JSON.parse(value))),
+      stderr: () => {},
+    });
+    return output;
+  }
+  function select(id) {
+    const dir = profile(base, id);
+    fs.writeFileSync(
+      path.join(dir, "auth.json"),
+      JSON.stringify({
+        user: { id, email: "shared@example.org" },
+        verifiedAt: Date.now(),
+        accessToken: randomUUID(),
+        expiresAt: new Date(Date.now() + 60000).toISOString(),
+      }),
+    );
+    return dir;
+  }
+  for (const id of ["alpha", "beta"]) {
+    const dir = select(id);
+    daemons.push(await startDaemon({ stateDir: dir }));
+    const bots = await command("bot", "list");
+    assert.deepEqual(bots, []);
+    assert.deepEqual((await command("secrets", "list"))[0].keys, []);
+    await command("secrets", "set", "--key", id, "--value", "fixture");
+    await command("bot", "create", "--name", id);
+    await command("workspaces", "create", "--name", id);
+  }
+  for (const id of ["alpha", "beta"]) {
+    select(id);
+    const bots = await command("bot", "list");
+    assert.equal(bots[0].name, id);
+    assert.equal(bots.length, 1);
+    assert.deepEqual((await command("secrets", "list"))[0].keys, [id]);
+    const workspaces = await command("workspaces");
+    assert.equal(workspaces.length, 1);
+    assert.equal(workspaces[0].name, id);
+  }
 });

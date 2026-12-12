@@ -12,6 +12,8 @@ import type {
   PtySignal,
 } from "@kipivo/protocol/domain";
 import {
+  validDesktopProfile,
+  activeUserDir,
   getCliAuthStatus,
   requireCliSession,
   readStoredCliAuth,
@@ -126,41 +128,81 @@ function buildEnvelope(input: {
 
 export async function runCli(argv: readonly string[], io: CliIo): Promise<void> {
   const [command, ...rest] = argv;
-  const stateDir = parseFlag(rest, "--state-dir") ?? stateDirectoryFromEnv();
-  const localPublic =
-    !hasFlag(rest, "--host") &&
-    (!command ||
-      ["serve", "status", "stop", "doctor", "--help", "-h"].includes(command) ||
-      (command === "auth" && ["login", "logout", "status"].includes(rest[0] ?? "")));
-  if (localPublic) return dispatchCli(argv, io);
+  const base = path.resolve(
+    parseFlag(rest, "--state-dir") ?? stateDirectoryFromEnv() ?? path.join(os.homedir(), ".kipivo"),
+  );
+  const local = !hasFlag(rest, "--host");
+  if (
+    local &&
+    (!command || ["--help", "-h"].includes(command) || (command === "auth" && rest[0] === "login"))
+  )
+    return dispatchCli(argv, io, base);
+  // The desktop starts only its selected sidecar. This does not select a CLI account.
+  if (
+    local &&
+    command === "serve" &&
+    process.env.KIPIVO_DESKTOP_PROFILE === path.basename(base) &&
+    /^[a-f0-9]{64}$/.test(path.basename(base)) &&
+    path.basename(path.dirname(base)) === "users"
+  ) {
+    if (!validDesktopProfile(base)) throw new Error("Desktop login required");
+    delete process.env.KIPIVO_DESKTOP_PROFILE;
+    return dispatchCli(argv, io, base);
+  }
+  const stateDir = activeUserDir(base);
+  if (
+    process.env.KIPIVO_HOST_PROFILE &&
+    (!stateDir || path.basename(stateDir) !== process.env.KIPIVO_HOST_PROFILE)
+  )
+    throw new Error("Host account changed");
+  if (local && command === "auth" && (rest[0] === "logout" || rest[0] === "status")) {
+    if (stateDir) return dispatchCli(argv, io, stateDir);
+    io.stdout(
+      formatOutput(
+        rest[0] === "status" ? { authenticated: false } : { ok: true, cleared: false },
+        hasFlag(rest, "--json"),
+      ),
+    );
+    return;
+  }
+  if (local && command === "doctor" && (!stateDir || !getCliAuthStatus(stateDir).authenticated)) {
+    io.stdout(formatOutput(await runDoctorCheck(base, false), hasFlag(rest, "--json")));
+    return;
+  }
+  if (!stateDir) throw new Error("Sign in online with kipivo auth login to continue.");
   const session = await requireCliSession(stateDir, io.authHooks?.fetchImpl);
   if (
     !(command === "host" && rest[0] === "publish") &&
     !(command === "events" && rest.includes("--follow")) &&
     !(command === "pty" && rest[0] === "attach")
   )
-    return dispatchCli(argv, io);
+    return dispatchCli(argv, io, command === "daemon" ? base : stateDir);
   const controller = new AbortController();
   const poll = setInterval(() => {
     if (
       Date.now() >= Date.parse(session.expiresAt) ||
+      activeUserDir(base) !== stateDir ||
       readStoredCliAuth(stateDir)?.accessToken !== session.accessToken
     )
       controller.abort();
   }, 1000);
   try {
-    return await dispatchCli(argv, {
-      ...io,
-      signal: io.signal ? AbortSignal.any([controller.signal, io.signal]) : controller.signal,
-    });
+    return await dispatchCli(
+      argv,
+      {
+        ...io,
+        signal: io.signal ? AbortSignal.any([controller.signal, io.signal]) : controller.signal,
+      },
+      stateDir,
+    );
   } finally {
     clearInterval(poll);
   }
 }
 
-async function dispatchCli(argv: readonly string[], io: CliIo) {
+async function dispatchCli(argv: readonly string[], io: CliIo, stateDir: string) {
   const [command, ...rest] = argv;
-  const stateDir = parseFlag(rest, "--state-dir") ?? stateDirectoryFromEnv();
+
   const ndjson = hasFlag(rest, "--json");
   const hostUrl = parseFlag(rest, "--host");
   const hostDeviceId = parseFlag(rest, "--host-id");
@@ -445,11 +487,16 @@ async function dispatchCli(argv: readonly string[], io: CliIo) {
         "  serve                        Start local Core daemon over UDS",
         "  daemon <install|uninstall>   Install or remove OS background daemon service",
         "  status                       Show daemon health",
+        "  bot templates | create --template <id> | copy --bot <id> --name <name> | disable|enable|delete --bot <id> [--confirm]",
+        "  bot threads --bot <id> [--search <query>] [--archived]",
+        "  bot thread --bot <id> --thread <id> [--title <title>|--pin|--unpin|--archive|--restore]",
+        "  bot memory list|save|accept|reject|delete --bot <id> [--id <id>] [--turn <id>] [--project <id>|--global] [--text <text>]",
+        "  bot jobs --help",
         "  bot list [--workspace <id>]",
         "  bot create|update [--bot <id>] [--name <name>] [--model <profile>] [--avatar <text>] [--instructions <text>] [--skills a,b] [--environment local|container|remote]",
         "  bot bind --bot <id> --root <path> [--access read|write] [--name <name>]",
         "  bot access|unbind --bot <id> --project <id> [--access read|write]",
-        "  bot ask --bot <id> --message <text> [--project <id> ... | --no-projects] [--thread <id>] [--search <literal>] [--request-id <uuid>]",
+        "  bot ask --bot <id> --message <text> [--project <id> ... | --no-projects] [--thread <id>] [--search <literal>|--smart-search] [--request-id <uuid>]",
         "  bot threads|history|remember --bot <id> [--thread <id>] [--before <turn>] [--memory <text>]",
         "  bot run --bot <id> --project <id> --turn <id> --prompt <task> [--environment local|container|remote] --confirm",
         "  bot plans preview|list|create|update|pause|resume|remove|run|history|reports|read [--bot <id>]",
@@ -532,7 +579,7 @@ async function dispatchCli(argv: readonly string[], io: CliIo) {
       }
       case "bot": {
         const { runBots } = await import("./commands/bots.js");
-        if (clientKind === "local" && rest[0] === "plans") {
+        if (clientKind === "local" && (rest[0] === "plans" || rest[0] === "jobs")) {
           const session = readStoredCliAuth(stateDir);
           if (session)
             await client.botPlans.session({ source: "cli", expiresAt: session.expiresAt });

@@ -2,6 +2,7 @@ import type { CommandBody, CommandEnvelope } from "@kipivo/protocol/client";
 import { canTransitionRun, type Approval, type Run } from "@kipivo/protocol/domain";
 import type { CoreToRunnerMessage } from "@kipivo/protocol/runner";
 import { buildRunGrantKey, computeApprovalDigest, redactSecrets } from "../policy/index.js";
+import type { FilePreview } from "./file-preview.js";
 import type { HarnessToolRequest } from "../ports/index.js";
 import type { StreamDispatcher } from "./stream-dispatcher.js";
 import type {
@@ -42,8 +43,10 @@ export class ApprovalCoordinator {
     const currentDigest = computeApprovalDigest(this.#ctx.hash, waiter.actionKind, {
       targetPath: waiter.targetPath ?? null,
       arguments: waiter.arguments,
+      ...(waiter.filePreview ? { beforeDigest: waiter.filePreview.digest } : {}),
     });
     if (currentDigest !== digest) return null;
+    if (waiter.filePreview) return waiter.filePreview.diff;
     const value =
       waiter.actionKind === "bash" || waiter.actionKind === "shell"
         ? waiter.arguments.cmd
@@ -235,6 +238,7 @@ export class ApprovalCoordinator {
     reason: string,
     signal: AbortSignal,
     onTimeout: () => void,
+    filePreview?: FilePreview,
   ): Promise<"allow" | "deny"> {
     if (signal.aborted) return "deny";
     const nowIso = this.#ctx.clock.nowIso();
@@ -242,6 +246,7 @@ export class ApprovalCoordinator {
     const digest = computeApprovalDigest(this.#ctx.hash, request.toolName, {
       targetPath: request.targetPath ?? null,
       arguments: request.arguments,
+      ...(filePreview ? { beforeDigest: filePreview.digest } : {}),
     });
 
     const approval: Approval = {
@@ -299,6 +304,7 @@ export class ApprovalCoordinator {
           signal.removeEventListener("abort", onAbort);
           resolve(decision);
         },
+        ...(filePreview ? { filePreview } : {}),
         actionKind: request.toolName,
         ...(request.targetPath !== undefined ? { targetPath: request.targetPath } : {}),
         arguments: request.arguments,

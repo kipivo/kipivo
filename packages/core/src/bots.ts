@@ -36,6 +36,9 @@ export class BotService {
     this.#deps = deps;
   }
 
+  isBotBusy(botId: string) {
+    return [...this.#busy].some((key) => JSON.parse(key)[0] === botId);
+  }
   isBusy(botId: string, threadId: string) {
     return this.#busy.has(JSON.stringify([botId, threadId]));
   }
@@ -65,6 +68,7 @@ export class BotService {
   resolve({ workspaceId, botId }: Scope) {
     const bot = this.#deps.store.get(workspaceId, botId);
     if (!bot) throw new Error("BOT_NOT_FOUND");
+    if (bot.disabled) throw new Error("BOT_DISABLED");
     return bot;
   }
   create(input: BotConfig) {
@@ -167,20 +171,22 @@ export class BotService {
   }
 
   // A chat turn has no execution tools. Commit both messages together, after the model completes.
-  async ask(input: BotQuestion): Promise<BotTurn> {
+  async ask(input: BotQuestion, onText?: (partial: string) => void): Promise<BotTurn> {
     const bot = this.resolve(input);
     const { store, model, ids, clock } = this.#deps;
     const question = redactSecrets(input.question);
     const search = input.search && redactSecrets(input.search);
     const projectIds = [...new Set(input.projectIds ?? bot.folders.map((p) => p.id))].sort();
     const projects = projectIds.map((id) => this.#folder(bot, id));
-    if (search && !projects.length) throw new Error("BOT_FOLDER_REQUIRED");
+    if (input.threadId && store.archived(bot, input.threadId)) throw new Error("THREAD_ARCHIVED");
+    if ((search || input.smartSearch) && !projects.length) throw new Error("BOT_FOLDER_REQUIRED");
     const previous = store.find(bot, "request_id", input.requestId);
     if (previous) {
       if (
         JSON.stringify(previous.projectIds) !== JSON.stringify(projectIds) ||
         previous.question !== question ||
         previous.search !== search ||
+        Boolean(previous.smartSearch) !== Boolean(input.smartSearch) ||
         (input.threadId && previous.threadId !== input.threadId)
       )
         throw new Error("BOT_REQUEST_CONFLICT");
@@ -201,7 +207,15 @@ export class BotService {
           t.projectIds?.every((id) => projectIds.includes(id)) &&
           (!t.run || projectIds.includes(t.run.projectId)),
       );
-      const reply = await model.answer({ bot, projects, history: scoped, question, search });
+      const reply = await model.answer({
+        bot,
+        projects,
+        history: scoped,
+        question,
+        search,
+        smartSearch: input.smartSearch,
+        onText,
+      });
       const current = this.resolve(input);
       for (const id of projectIds) this.#folder(current, id);
       const turn: BotTurn = {
@@ -241,6 +255,7 @@ export class BotService {
     const { store, storage, engine, clock, ids, runnerAvailable } = this.#deps;
     const turn = store.find(bot, "id", input.turnId);
     if (!turn) throw new Error("TURN_NOT_FOUND");
+    if (store.archived(bot, turn.threadId)) throw new Error("THREAD_ARCHIVED");
     const prompt = redactSecrets(input.prompt);
     const project = this.#folder(bot, input.projectId);
     if (project.access !== "write") throw new Error("BOT_FOLDER_READ_ONLY");

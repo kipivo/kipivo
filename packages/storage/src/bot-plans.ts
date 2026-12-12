@@ -171,6 +171,8 @@ export class BotPlanStore {
     return this.db
       .prepare(`SELECT r.body FROM bot_plan_receipts r JOIN bot_plans p ON p.id=r.plan_id
       WHERE p.workspace_id=? AND p.bot_id=? AND r.status='reported'
+      AND NOT EXISTS (SELECT 1 FROM bot_thread_settings t WHERE t.bot_id=p.bot_id
+        AND t.thread_id=json_extract(r.body,'$.threadId') AND t.archived=1)
       AND (? IS NULL OR json_extract(r.body,'$.threadId')=?)
       AND (?=0 OR json_extract(r.body,'$.readAt') IS NULL)
       AND (? IS NULL OR (json_extract(r.body,'$.projectId')=? AND EXISTS(SELECT 1 FROM json_each(r.body,'$.findings') WHERE json_extract(value,'$.resolved')=0)))

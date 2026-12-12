@@ -64,19 +64,19 @@ export const Route = createFileRoute("/")({
   component: DesktopCockpitPage,
 });
 
-const AUTH_STORAGE_KEY = "kipivo.desktop.auth.v1";
+const AUTH_STORAGE_KEY = "kipivo.desktop.auth.v2";
 const ONBOARDING_STORAGE_KEY = "kipivo.desktop.onboarded.v1";
 
 function isTauriRuntime(): boolean {
   return typeof window !== "undefined" && "__TAURI_INTERNALS__" in window;
 }
 
-function readStoredAccount(): DesktopAuthAccount | null {
+function readStoredAccount(): (DesktopAuthAccount & { nativeToken?: boolean }) | null {
   if (typeof window === "undefined") return null;
   try {
     const raw = window.localStorage.getItem(AUTH_STORAGE_KEY);
     if (!raw) return null;
-    const parsed = JSON.parse(raw) as DesktopAuthAccount;
+    const parsed = JSON.parse(raw) as DesktopAuthAccount & { nativeToken?: boolean };
     if (!parsed?.user?.id || !parsed.expiresAt) return null;
     if (
       !sessionValid(parsed.expiresAt) ||
@@ -106,23 +106,27 @@ function DesktopCockpitPage() {
   const [report, setReport] = useState<BotReportLink>();
   const [account, setAccount] = useState<DesktopAuthAccount | null>(null);
   const signOut = useCallback(() => {
+    setSelected(undefined);
     setReport(undefined);
     window.localStorage.removeItem(AUTH_STORAGE_KEY);
     if (isTauriRuntime()) {
-      void invoke("kipivo_close_bot_browsers").catch(() => {});
-      void invoke("kipivo_secret_delete", { key: "cloud.access_token" }).catch(() => {});
+      void invoke("kipivo_select_account", { userId: null }).catch(() => {});
     }
     setAccount(null);
   }, []);
   useEffect(() => {
     let disposed = false;
     void (async () => {
-      const stored = readStoredAccount();
+      let stored = readStoredAccount();
       if (stored && isTauriRuntime()) {
-        const token = await invoke<string | null>("kipivo_secret_get", {
-          key: "cloud.access_token",
-        }).catch(() => null);
-        if (token) stored.accessToken = token;
+        try {
+          const userId = stored.user.id;
+          const token = await invoke<string | null>("kipivo_select_account", { userId });
+          if (token) stored.accessToken = token;
+          else if (stored.nativeToken) stored = null;
+        } catch {
+          stored = null;
+        }
       }
       if (!disposed) {
         if (!stored) signOut();
@@ -149,11 +153,11 @@ function DesktopCockpitPage() {
       if (Date.now() - (account.verifiedAt ?? 0) < 86400000) return;
       const next = await refreshLocalSession(account, account.apiBaseUrl);
       if (disposed) return;
-      if (!next) {
+      if (!next || next.user.id !== account.user.id) {
         signOut();
         return;
       }
-      if (next !== account) saveAccount(next);
+      if (next !== account) await saveAccount(next, true).catch(signOut);
     };
     void refresh();
     const timer = setInterval(() => void refresh(), 3600000);
@@ -164,16 +168,21 @@ function DesktopCockpitPage() {
       window.removeEventListener("focus", checkExpiry);
     };
   }, [account, signOut]);
-  function saveAccount(next: DesktopAuthAccount) {
+  async function saveAccount(next: DesktopAuthAccount, refreshing = false) {
     const updated = { ...next, verifiedAt: Date.now() };
-    if (isTauriRuntime() && updated.accessToken)
-      void invoke("kipivo_secret_set", {
-        key: "cloud.access_token",
-        value: updated.accessToken,
-      }).catch(() => {});
+    if (isTauriRuntime()) {
+      const userId = updated.user.id;
+      await invoke("kipivo_select_account", {
+        userId,
+        refreshing,
+        expiresAtMs: Date.parse(updated.expiresAt),
+        accessToken: updated.accessToken ?? null,
+      });
+      if (refreshing && readStoredAccount()?.user.id !== userId) return;
+    }
     window.localStorage.setItem(
       AUTH_STORAGE_KEY,
-      JSON.stringify({ ...updated, accessToken: undefined }),
+      JSON.stringify({ ...updated, nativeToken: !!updated.accessToken, accessToken: undefined }),
     );
     setAccount(updated);
   }
@@ -216,7 +225,7 @@ function LocalCockpit({
   initialProjectId?: string;
   selectWorkspace: (id?: string, projectId?: string) => void;
   account: DesktopAuthAccount | null;
-  onLogin: (a: DesktopAuthAccount) => void;
+  onLogin: (a: DesktopAuthAccount) => Promise<void>;
   onLogout: () => void;
 }) {
   const t = useTranslations();
@@ -312,12 +321,14 @@ function LocalCockpit({
     });
   });
 
+  const userId = account?.user.id;
   const client = useMemo(() => {
-    const bridgeInvoke: TauriBridgeInvoke = (command, args) => invoke(command, args);
+    const bridgeInvoke: TauriBridgeInvoke = (command, args) => invoke(command, { ...args, userId });
     const fetchImpl = isTauriRuntime() ? createTauriBridgeFetch(bridgeInvoke) : globalThis.fetch;
     return new KipivoClient({
       fetchImpl: (input, init) => {
-        if (!readStoredAccount()) throw new Error("Sign in to access this workspace");
+        if (!userId || readStoredAccount()?.user.id !== userId)
+          throw new Error("Sign in to access this workspace");
         return fetchImpl(input, init);
       },
       clientKind: "local",
@@ -325,7 +336,7 @@ function LocalCockpit({
       clientVersion: "0.0.1-canary.0",
       deviceId: "host-local-desktop",
     });
-  }, []);
+  }, [userId]);
 
   useEffect(() => {
     if (!connected || settingsOpen) return;
@@ -352,7 +363,7 @@ function LocalCockpit({
       // A late approval or cancel response for a previous Bot must not replace the active snapshot.
       if (wsId !== syncWorkspace.current) return;
       const request = ++syncId.current;
-      const persistedSeq = readPersistedWorkspaceSeq(wsId);
+      const persistedSeq = readPersistedWorkspaceSeq(JSON.stringify([userId, wsId]));
       if (client.cursors.getCursor(wsId) < persistedSeq) {
         client.cursors.reset(wsId, persistedSeq);
       }
@@ -371,7 +382,7 @@ function LocalCockpit({
       if (request !== syncId.current) return;
       const latestSeq = client.cursors.getCursor(wsId);
       if (latestSeq > persistedSeq) {
-        writePersistedWorkspaceSeq(wsId, latestSeq);
+        writePersistedWorkspaceSeq(JSON.stringify([userId, wsId]), latestSeq);
       }
       setProjects(projList);
       setRuns(runList);
@@ -411,6 +422,7 @@ function LocalCockpit({
   const refreshLocalCore = useCallback(async () => {
     if (!isTauriRuntime()) return;
     try {
+      await invoke("kipivo_auto_start_daemon", { userId });
       await client.connect();
       const healthSnap = await client.rpc.health();
       setHealth(healthSnap);
@@ -482,23 +494,27 @@ function LocalCockpit({
       try {
         const resumeAfterSeq = Math.max(
           client.cursors.getCursor(activeWorkspaceId),
-          readPersistedWorkspaceSeq(activeWorkspaceId),
+          readPersistedWorkspaceSeq(JSON.stringify([userId, activeWorkspaceId])),
         );
         client.cursors.reset(activeWorkspaceId, resumeAfterSeq);
 
         unlisten = await listen<{
-          workspaceId: string;
-          eventName: string;
-          dataJson: string;
+          userId: string;
+          frame: {
+            workspaceId: string;
+            eventName: string;
+            dataJson: string;
+          };
         }>("kipivo://sse-event", (event) => {
-          if (cancelled || event.payload.workspaceId !== activeWorkspaceId) return;
+          if (event.payload.userId !== userId) return;
+          if (cancelled || event.payload.frame.workspaceId !== activeWorkspaceId) return;
           try {
-            const parsed = JSON.parse(event.payload.dataJson) as Record<string, unknown>;
-            if (event.payload.eventName === "stream_closed") {
+            const parsed = JSON.parse(event.payload.frame.dataJson) as Record<string, unknown>;
+            if (event.payload.frame.eventName === "stream_closed") {
               reconnect();
               return;
             }
-            if (event.payload.eventName === "sync_ready") {
+            if (event.payload.frame.eventName === "sync_ready") {
               if (subscriptionAttempt > 0) {
                 showStreamNotice("cockpit.reconnected");
                 void syncWorkspaceState(activeWorkspaceId);
@@ -506,11 +522,11 @@ function LocalCockpit({
               const lastSeq = typeof parsed.lastSeq === "number" ? parsed.lastSeq : 0;
               if (lastSeq > client.cursors.getCursor(activeWorkspaceId)) {
                 client.cursors.reset(activeWorkspaceId, lastSeq);
-                writePersistedWorkspaceSeq(activeWorkspaceId, lastSeq);
+                writePersistedWorkspaceSeq(JSON.stringify([userId, activeWorkspaceId]), lastSeq);
               }
               return;
             }
-            if (event.payload.eventName === "workspace_event") {
+            if (event.payload.frame.eventName === "workspace_event") {
               const seq = typeof parsed.workspaceSeq === "number" ? parsed.workspaceSeq : 0;
               if (
                 parsed.workspaceId !== activeWorkspaceId ||
@@ -526,7 +542,7 @@ function LocalCockpit({
                   parsed as Parameters<typeof client.cursors.advance>[1][number],
                 ]);
                 writePersistedWorkspaceSeq(
-                  activeWorkspaceId,
+                  JSON.stringify([userId, activeWorkspaceId]),
                   client.cursors.getCursor(activeWorkspaceId),
                 );
               }
@@ -551,7 +567,7 @@ function LocalCockpit({
               ) {
                 void syncWorkspaceState(activeWorkspaceId);
               }
-            } else if (event.payload.eventName === "stream_chunk") {
+            } else if (event.payload.frame.eventName === "stream_chunk") {
               // Enforce strict workspace isolation on client side as defense-in-depth
               if (parsed.workspaceId !== activeWorkspaceId) {
                 return;
@@ -609,6 +625,7 @@ function LocalCockpit({
           return;
         }
         await invoke("kipivo_subscribe_events", {
+          userId,
           workspaceId: activeWorkspaceId,
           afterSeq: resumeAfterSeq,
         });
@@ -1213,6 +1230,7 @@ function LocalCockpit({
         <section className="flex min-h-0 min-w-0 flex-1">
           {showingBots ? (
             <BotPane
+              toolCardsByRun={toolCardsByRun}
               key={report?.id}
               report={report}
               userId={account.user.id}
@@ -1537,6 +1555,7 @@ function LocalCockpit({
       </div>
 
       <SettingsDrawer
+        userId={account.user.id}
         open={settingsOpen}
         isTauri={isTauriRuntime()}
         connected={connected}

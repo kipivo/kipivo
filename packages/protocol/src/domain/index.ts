@@ -234,7 +234,10 @@ const BotSettingsSchema = z.object({
 });
 export const BotConfigSchema = BotSettingsSchema.partial().required({ name: true });
 export type BotConfig = z.infer<typeof BotConfigSchema>;
+export * from "./bot-library.js";
+export * from "./bot-jobs.js";
 export const BotSchema = BotSettingsSchema.extend({
+  disabled: z.boolean().optional(),
   workspaceId: EntityIdSchema,
   folders: z.array(BotFolderSchema),
   id: EntityIdSchema,
@@ -245,6 +248,7 @@ export type Bot = z.infer<typeof BotSchema>;
 
 export const BotScopeSchema = z.object({ workspaceId: EntityIdSchema, botId: EntityIdSchema });
 export const BotQuestionSchema = BotScopeSchema.extend({
+  smartSearch: z.boolean().optional(),
   projectIds: z.array(EntityIdSchema).max(32).optional(),
   requestId: z.string().uuid(),
   threadId: EntityIdSchema.optional(),
@@ -290,6 +294,8 @@ export const BotHistoryEntrySchema = BotTurnSchema.extend({
 });
 export type BotHistoryEntry = z.infer<typeof BotHistoryEntrySchema>;
 export const BotThreadSchema = BotScopeSchema.extend({
+  pinned: z.boolean().optional(),
+  archived: z.boolean().optional(),
   threadId: EntityIdSchema,
   title: z.string(),
   updatedAt: IsoTimestampSchema,

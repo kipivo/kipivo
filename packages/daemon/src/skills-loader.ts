@@ -40,13 +40,17 @@ export function discoverSkillsIntoRegistry(
 export function defaultSkillDiscoveryRoots(options: {
   projectRoot?: string;
   homeDir: string;
+  globalDir?: string;
   builtinSkillsDir?: string;
 }): SkillDiscoveryRoot[] {
   const roots: SkillDiscoveryRoot[] = [];
   if (options.builtinSkillsDir) {
     roots.push({ dir: options.builtinSkillsDir, scope: "builtin" });
   }
-  roots.push({ dir: path.join(options.homeDir, ".kipivo/skills"), scope: "global" });
+  roots.push({
+    dir: options.globalDir ?? path.join(options.homeDir, ".kipivo/skills"),
+    scope: "global",
+  });
   if (options.projectRoot) {
     roots.push({ dir: path.join(options.projectRoot, ".agents/skills"), scope: "project" });
     roots.push({ dir: path.join(options.projectRoot, ".kipivo/skills"), scope: "project" });

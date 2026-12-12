@@ -1,3 +1,5 @@
+import { BOT_LIBRARY_SQL } from "./bot-library.js";
+import { BOT_JOBS_SQL } from "./bot-jobs.js";
 import { BOT_PLANS_SQL } from "./bot-plans.js";
 import { createHash } from "node:crypto";
 
@@ -55,6 +57,7 @@ CREATE TABLE IF NOT EXISTS bot_folders (
 );
 ${BOT_PLANS_SQL}
 CREATE TABLE IF NOT EXISTS bot_turns (
+smart_search INTEGER NOT NULL DEFAULT 0,
   seq INTEGER PRIMARY KEY,
   id TEXT NOT NULL UNIQUE,
   workspace_id TEXT NOT NULL,
@@ -72,6 +75,8 @@ CREATE TABLE IF NOT EXISTS bot_turns (
   UNIQUE(bot_id, request_id)
 );
 CREATE INDEX IF NOT EXISTS idx_bot_history ON bot_turns(bot_id,thread_id,seq);
+${BOT_LIBRARY_SQL}
+${BOT_JOBS_SQL}
 
 CREATE TABLE IF NOT EXISTS tasks (
   id TEXT PRIMARY KEY,

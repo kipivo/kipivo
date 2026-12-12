@@ -3,6 +3,10 @@ import fs from "node:fs";
 import path from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import {
+  BotMemorySchema,
+  BotThreadSchema,
+  type BotMemory,
+  type BotThread,
   BotPlanSchema,
   type BotPlan,
   BotSchema,
@@ -23,10 +27,11 @@ import type {
 } from "@kipivo/protocol/domain";
 import type { LocalFsStorage } from "./fs-storage.js";
 import { BASELINE_SCHEMA_HASH, SCHEMA_EPOCH } from "./schema.js";
+import { BotJobStore } from "./bot-jobs.js";
 import { BotPlanStore } from "./bot-plans.js";
 import type { SqliteStorage } from "./sqlite-storage.js";
 
-export const WORKSPACE_EXPORT_FORMAT_VERSION = 3 as const;
+export const WORKSPACE_EXPORT_FORMAT_VERSION = 4 as const;
 export const BACKUP_MANIFEST_FORMAT_VERSION = 1 as const;
 export const DIAGNOSTIC_BUNDLE_FORMAT_VERSION = 1 as const;
 
@@ -81,6 +86,9 @@ export interface WorkspaceExportBundle {
   projects: Project[];
   bots: Bot[];
   botTurns: BotTurn[];
+  botThreads: BotThread[];
+  botMemories: BotMemory[];
+  botMemoryDecisions: { turnId: string; accepted: boolean }[];
   botPlans: BotPlan[];
   tasks: Task[];
   runs: Run[];
@@ -95,6 +103,9 @@ export interface WorkspaceExportBundle {
 export interface WorkspaceExportCounts {
   bots: number;
   botTurns: number;
+  botThreads: number;
+  botMemories: number;
+  botMemoryDecisions: number;
   botPlans: number;
   projects: number;
   tasks: number;
@@ -191,6 +202,7 @@ export async function createOnlineBackup(
   try {
     const plans = new BotPlanStore(snapshot);
     snapshot.exec("BEGIN IMMEDIATE");
+    new BotJobStore(snapshot).pauseAll();
     for (const row of snapshot.prepare("SELECT DISTINCT workspace_id FROM bot_plans").all()) {
       plans.pauseWorkspace(String(row.workspace_id));
     }
@@ -308,6 +320,7 @@ export function exportWorkspaceBundle(
     throw new Error(`Workspace not found: ${options.workspaceId}`);
   }
 
+  const bots = storage.bots.list(workspace.id).reverse();
   const projects = storage.listProjects(workspace.id);
   const tasks = storage.listTasks(workspace.id);
   const runs = storage.listRuns(workspace.id);
@@ -349,7 +362,13 @@ export function exportWorkspaceBundle(
     schemaHash: BASELINE_SCHEMA_HASH,
     workspace,
     projects,
-    bots: storage.bots.list(workspace.id).reverse(),
+    bots,
+    botThreads: bots.flatMap((bot) => [
+      ...storage.botLibrary.threads(bot),
+      ...storage.botLibrary.threads(bot, { archived: true }),
+    ]),
+    botMemories: bots.flatMap((bot) => storage.botLibrary.memories(bot).reverse()),
+    botMemoryDecisions: storage.botLibrary.decisions(workspace.id),
     botPlans: storage.botPlans.listWorkspace(workspace.id),
     botTurns: storage.bots.listTurns(workspace.id),
     tasks,
@@ -393,6 +412,9 @@ export function readWorkspaceExportFile(inputFilePath: string): WorkspaceExportB
     !Array.isArray(parsed.tasks) ||
     !Array.isArray(parsed.bots) ||
     !Array.isArray(parsed.botPlans) ||
+    !Array.isArray(parsed.botThreads) ||
+    !Array.isArray(parsed.botMemories) ||
+    !Array.isArray(parsed.botMemoryDecisions) ||
     !Array.isArray(parsed.botTurns)
   ) {
     throw new Error("Invalid workspace export bundle structure");
@@ -405,6 +427,9 @@ export function summarizeExportBundle(bundle: WorkspaceExportBundle): WorkspaceE
     projects: bundle.projects.length,
     bots: bundle.bots.length,
     botTurns: bundle.botTurns.length,
+    botThreads: bundle.botThreads.length,
+    botMemories: bundle.botMemories.length,
+    botMemoryDecisions: bundle.botMemoryDecisions.length,
     botPlans: bundle.botPlans.length,
     tasks: bundle.tasks.length,
     runs: bundle.runs.length,
@@ -601,6 +626,7 @@ export function importWorkspaceBundle(
       }
       restoredBots.set(bot.id, restored);
     }
+    const turnIds = new Map<string, string>();
     for (const record of bundle.botTurns) {
       const turn = BotTurnSchema.parse(record);
       const bot = restoredBots.get(turn.botId);
@@ -610,9 +636,12 @@ export function importWorkspaceBundle(
       const key = JSON.stringify([turn.botId, turn.threadId]);
       const threadId = threadIds.get(key) ?? makeId("thread", turn.threadId);
       threadIds.set(key, threadId);
+      const id = makeId("turn", turn.id);
+      if (turnIds.has(turn.id)) throw new Error("Duplicate Bot turn");
+      turnIds.set(turn.id, id);
       storage.bots.append({
         ...turn,
-        id: makeId("turn", turn.id),
+        id,
         workspaceId: targetWorkspaceId,
         botId: bot.id,
         threadId,
@@ -623,6 +652,41 @@ export function importWorkspaceBundle(
         })),
         runId: runId ?? null,
       });
+    }
+    for (const record of bundle.botThreads) {
+      const thread = BotThreadSchema.parse(record);
+      const bot = restoredBots.get(thread.botId);
+      const key = JSON.stringify([thread.botId, thread.threadId]);
+      const threadId = threadIds.get(key);
+      if (!bot || thread.workspaceId !== bundle.workspace.id || !threadId)
+        throw new Error("Invalid Bot thread");
+      storage.botLibrary.editThread(bot, {
+        ...thread,
+        threadId,
+        workspaceId: targetWorkspaceId,
+        botId: bot.id,
+      });
+    }
+    for (const record of bundle.botMemories) {
+      const memory = BotMemorySchema.parse(record);
+      const bot = restoredBots.get(memory.botId);
+      if (!bot || memory.workspaceId !== bundle.workspace.id) throw new Error("Invalid Bot memory");
+      storage.botLibrary.save(
+        {
+          ...memory,
+          id: makeId("memo", memory.id),
+          workspaceId: targetWorkspaceId,
+          botId: bot.id,
+          projectId: memory.projectId === null ? null : projectRef(memory.projectId),
+        },
+        false,
+      );
+    }
+    for (const decision of bundle.botMemoryDecisions) {
+      const id = turnIds.get(decision.turnId);
+      if (!id || typeof decision.accepted !== "boolean")
+        throw new Error("Invalid Bot memory decision");
+      storage.botLibrary.decide(id, decision.accepted);
     }
     for (const record of bundle.botPlans) {
       const plan = BotPlanSchema.parse(record);
