@@ -1,5 +1,6 @@
 use std::collections::HashMap;
 use std::io::{Read, Write};
+use std::num::NonZeroU16;
 use std::path::Path;
 use std::sync::mpsc::Sender;
 use std::sync::{Arc, Mutex};
@@ -27,6 +28,12 @@ pub struct PtyManager {
     tx: Sender<RunnerToCoreMessage>,
 }
 
+fn dimensions(rows: u16, cols: u16) -> Result<(NonZeroU16, NonZeroU16), String> {
+    let rows = NonZeroU16::new(rows).ok_or("PTY rows must be positive")?;
+    let cols = NonZeroU16::new(cols).ok_or("PTY columns must be positive")?;
+    Ok((rows, cols))
+}
+
 impl PtyManager {
     pub fn new(tx: Sender<RunnerToCoreMessage>) -> Self {
         Self {
@@ -43,11 +50,12 @@ impl PtyManager {
         rows: u16,
         command: Option<Vec<String>>,
     ) -> Result<(), String> {
+        let (rows, cols) = dimensions(rows, cols)?;
         let pty_system = native_pty_system();
         let pair = pty_system
             .openpty(PtySize {
-                rows,
-                cols,
+                rows: rows.get(),
+                cols: cols.get(),
                 pixel_width: 0,
                 pixel_height: 0,
             })
@@ -162,11 +170,12 @@ impl PtyManager {
             .sessions
             .get_mut(pty_id)
             .ok_or_else(|| format!("unknown PTY: {pty_id}"))?;
+        let (rows, cols) = dimensions(rows, cols)?;
         session
             .master
             .resize(PtySize {
-                rows,
-                cols,
+                rows: rows.get(),
+                cols: cols.get(),
                 pixel_width: 0,
                 pixel_height: 0,
             })
@@ -216,8 +225,8 @@ impl PtyManager {
         let (cursor_row, cursor_col) = screen.cursor_position();
         Ok(RunnerToCoreMessage::PtySnapshot {
             pty_id: pty_id.to_string(),
-            cols,
-            rows,
+            cols: cols.get(),
+            rows: rows.get(),
             cursor_row,
             cursor_col,
             screen_text: screen.contents(),

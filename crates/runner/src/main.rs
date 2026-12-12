@@ -657,7 +657,26 @@ mod tests {
             "echo KIPIVO_PTY_READY".to_string(),
         ]);
 
+        assert!(mgr.open("empty".into(), &dir, 0, 24, cmd.clone()).is_err());
         mgr.open("pty_1".to_string(), &dir, 80, 24, cmd).unwrap();
+        assert!(mgr.resize("pty_1", 100, 0).is_err());
+        assert!(matches!(
+            mgr.snapshot("pty_1"),
+            Ok(RunnerToCoreMessage::PtySnapshot {
+                cols: 80,
+                rows: 24,
+                ..
+            })
+        ));
+        mgr.resize("pty_1", 100, 30).unwrap();
+        assert!(matches!(
+            mgr.snapshot("pty_1"),
+            Ok(RunnerToCoreMessage::PtySnapshot {
+                cols: 100,
+                rows: 30,
+                ..
+            })
+        ));
 
         let deadline = Instant::now() + Duration::from_secs(3);
         let mut saw_ready = false;
