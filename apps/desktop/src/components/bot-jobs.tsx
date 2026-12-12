@@ -1,10 +1,12 @@
-import type { CoreRpcClient } from "@kipivo/client";
+import { JobBoard, JobReport } from "./bot-job-board";
+import { canReviseJob, editableJobStep, type CoreRpcClient } from "@kipivo/client";
 import { useLocale, useTranslations } from "@kipivo/i18n/desktop";
 import type {
   Bot,
   BotJob,
   BotJobAction,
   BotJobInput,
+  BotJobPlan,
   BotJobStepInput,
 } from "@kipivo/protocol/domain";
 import { Button } from "@kipivo/ui/web";
@@ -13,6 +15,7 @@ import { splitJobDraft } from "../lib/bot-job-draft";
 import { botField } from "./bot-settings";
 
 type Props = {
+  initialJobId?: string;
   rpc: CoreRpcClient;
   bot: Bot;
   threadId?: string;
@@ -32,6 +35,8 @@ function JobForm({
   bots,
   threadId,
   save,
+  plan,
+  editing,
   busy,
   cancel,
 }: {
@@ -40,17 +45,27 @@ function JobForm({
   bots: Bot[];
   threadId?: string;
   save: (draft: BotJobInput) => void;
+  plan: (request: BotJobPlan) => void;
+  editing?: BotJob;
   busy: boolean;
   cancel: () => void;
 }) {
   const t = useTranslations();
-  const [title, setTitle] = useState("");
-  const [doneWhen, setDone] = useState("");
-  const [review, setReview] = useState("");
-  const [parallelism, setParallelism] = useState(2);
+  const locked = editing?.steps.filter((s) => !editableJobStep(s)) ?? [];
+  const [title, setTitle] = useState(editing?.title ?? "");
+  const [doneWhen, setDone] = useState(editing?.doneWhen ?? "");
+  const [reviewChanged, setReviewChanged] = useState(false);
+  const [review, setReview] = useState(() => {
+    if (!editing?.reviewAt) return "";
+    const d = new Date(editing.reviewAt);
+    return new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 16);
+  });
+  const [parallelism, setParallelism] = useState(editing?.parallelism ?? 2);
+  const [planFolder, setPlanFolder] = useState("");
+  const [reviewing, setReviewing] = useState(false);
   const [lines, setLines] = useState("");
   const [suggesting, setSuggesting] = useState(false);
-  const [confirm, setConfirm] = useState(false);
+  const [confirm, setConfirm] = useState<"plan" | "suggest">();
   const [suggestError, setSuggestError] = useState(false);
   async function suggest() {
     setSuggesting(true);
@@ -65,7 +80,7 @@ function JobForm({
         requestId: crypto.randomUUID(),
       });
       setSteps(proposal.steps);
-      setConfirm(false);
+      setConfirm(undefined);
     } catch {
       setSuggestError(true);
     } finally {
@@ -73,7 +88,19 @@ function JobForm({
     }
   }
   const [serial, setSerial] = useState(true);
-  const [steps, setSteps] = useState<BotJobStepInput[]>([]);
+  const [steps, setSteps] = useState<BotJobStepInput[]>(
+    () =>
+      editing?.steps
+        .filter(editableJobStep)
+        .map(({ id, kind, botId, projectId, prompt, dependsOn }) => ({
+          id,
+          kind,
+          botId,
+          projectId,
+          prompt,
+          dependsOn,
+        })) ?? [],
+  );
   const preview = splitJobDraft(lines, bot, serial);
   function patch(id: string, fields: Partial<BotJobStepInput>) {
     setSteps((prev) => prev.map((step) => (step.id === id ? { ...step, ...fields } : step)));
@@ -83,24 +110,35 @@ function JobForm({
       className="space-y-4"
       onSubmit={(event) => {
         event.preventDefault();
-        if (!steps.length || busy) return;
+        if (!steps.length || busy || suggesting) return;
+        if (editing && !reviewing) {
+          setReviewing(true);
+          return;
+        }
         save({
           ...scope(bot),
           threadId,
           title,
           doneWhen,
-          reviewAt: review ? new Date(review).toISOString() : null,
+          reviewAt:
+            editing && !reviewChanged
+              ? editing.reviewAt
+              : review
+                ? new Date(review).toISOString()
+                : null,
           parallelism,
           steps,
         });
       }}
     >
-      <fieldset className="min-w-0 space-y-4" disabled={suggesting}>
+      <fieldset className="min-w-0 space-y-4" disabled={suggesting || busy || reviewing}>
+        {editing && <p className="text-muted-foreground">{t("jobs.revisionInfo")}</p>}
         <label className="block">
           {t("jobs.goal")}
           <input
             className={botField}
             required
+            readOnly={!!editing}
             value={title}
             maxLength={120}
             onChange={(e) => setTitle(e.target.value)}
@@ -112,6 +150,7 @@ function JobForm({
             className={botField}
             required
             maxLength={1500}
+            readOnly={!!editing}
             value={doneWhen}
             onChange={(e) => setDone(e.target.value)}
           />
@@ -123,7 +162,10 @@ function JobForm({
               className={botField}
               type="datetime-local"
               value={review}
-              onChange={(e) => setReview(e.target.value)}
+              onChange={(e) => {
+                setReview(e.target.value);
+                setReviewChanged(true);
+              }}
             />
           </label>
           <label>
@@ -139,7 +181,17 @@ function JobForm({
             />
           </label>
         </div>
-        {!steps.length && (
+        {!!locked.length && (
+          <div className="rounded-lg bg-muted p-3 text-xs">
+            <strong>{t("jobs.locked")}</strong>
+            {locked.map((s) => (
+              <p key={s.id}>
+                {s.id} · {s.botName} · {t(`jobs.status.${s.status}`)}
+              </p>
+            ))}
+          </div>
+        )}
+        {!editing && !steps.length && (
           <>
             <label className="block">
               {t("jobs.lines")}
@@ -170,25 +222,67 @@ function JobForm({
               </Button>
             </div>
             {!lines.trim() && (
-              <Button
-                type="button"
-                disabled={!title.trim() || !doneWhen.trim()}
-                variant="ghost"
-                onClick={() => setConfirm(!confirm)}
-              >
-                {t("jobs.suggest")}
-              </Button>
+              <div className="flex flex-wrap gap-2">
+                <Button
+                  type="button"
+                  disabled={!title.trim() || !doneWhen.trim()}
+                  onClick={() => setConfirm(confirm === "plan" ? undefined : "plan")}
+                >
+                  {t("jobs.plan")}
+                </Button>
+                <Button
+                  type="button"
+                  disabled={!title.trim() || !doneWhen.trim()}
+                  variant="ghost"
+                  onClick={() => setConfirm(confirm === "suggest" ? undefined : "suggest")}
+                >
+                  {t("jobs.suggest")}
+                </Button>
+              </div>
             )}
             {confirm && !lines.trim() && (
               <div className="space-y-2 rounded-md border border-border p-3">
                 <p>
-                  {t("jobs.send")} · {bot.modelProfile}
+                  {t(confirm === "plan" ? "jobs.planInfo" : "jobs.send")} · {bot.modelProfile}
                 </p>
+                {confirm === "plan" && (
+                  <label className="block">
+                    {t("jobs.planTarget")}
+                    <select
+                      className={botField}
+                      value={planFolder}
+                      onChange={(e) => setPlanFolder(e.target.value)}
+                    >
+                      <option value="">{t("jobs.review")}</option>
+                      {destinations(bot).map((p) => (
+                        <option value={p.id} key={p.id}>
+                          {t("jobs.run")} · {p.rootPath}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                )}
                 <Button
                   type="button"
                   size="sm"
                   disabled={!title.trim() || !doneWhen.trim()}
-                  onClick={() => void suggest()}
+                  onClick={(e) => {
+                    if (!e.currentTarget.form?.reportValidity()) return;
+                    if (confirm === "suggest") void suggest();
+                    else
+                      plan({
+                        ...scope(bot),
+                        threadId,
+                        title,
+                        doneWhen,
+                        modelProfile: bot.modelProfile,
+                        projectId: planFolder || undefined,
+                        parallelism,
+                        reviewAt: review ? new Date(review).toISOString() : null,
+                        confirm: true,
+                        requestId: crypto.randomUUID(),
+                      });
+                  }}
                 >
                   {t("jobs.confirm")}
                 </Button>
@@ -286,10 +380,13 @@ function JobForm({
                 value={step.prompt}
                 onChange={(e) => patch(step.id, { prompt: e.target.value })}
               />
-              {index > 0 && (
+              {(index > 0 || locked.length > 0 || (editing && steps.length > 1)) && (
                 <div className="flex flex-wrap gap-2">
                   {t("jobs.dependencies")}
-                  {steps.slice(0, index).map((other) => (
+                  {[
+                    ...locked,
+                    ...(editing ? steps.filter((s) => s.id !== step.id) : steps.slice(0, index)),
+                  ].map((other) => (
                     <label key={other.id}>
                       <input
                         type="checkbox"
@@ -313,10 +410,12 @@ function JobForm({
         <div className="flex flex-wrap gap-2">
           <Button
             type="button"
-            disabled={steps.length >= 24}
+            disabled={steps.length + locked.length >= 24}
             variant="secondary"
             onClick={() => {
-              const id = "s" + (Math.max(0, ...steps.map((s) => Number(s.id.slice(1)))) + 1);
+              let n = 1;
+              while ([...steps, ...locked].some((s) => s.id === "s" + n)) n++;
+              const id = "s" + n;
               setSteps([
                 ...steps,
                 {
@@ -331,24 +430,38 @@ function JobForm({
             {t("jobs.add")}
           </Button>
           <Button disabled={!steps.length || busy} type="submit">
-            {t("jobs.preview")}
+            {t(editing ? "jobs.saveRevision" : "jobs.preview")}
           </Button>
           <Button type="button" variant="ghost" disabled={busy} onClick={cancel}>
             {t("jobs.dismiss")}
           </Button>
         </div>
       </fieldset>
+      {reviewing && (
+        <div className="sticky bottom-0 space-y-2 rounded-lg border border-border bg-card p-3">
+          <p>
+            {t("jobs.reviewChanges")} · {steps.length}
+          </p>
+          <Button type="submit" disabled={busy}>
+            {t("jobs.confirm")}
+          </Button>
+          <Button type="button" variant="ghost" disabled={busy} onClick={() => setReviewing(false)}>
+            {t("jobs.dismiss")}
+          </Button>
+        </div>
+      )}
     </form>
   );
 }
 
 function JobDetail({
   job,
+  edit,
   submit,
   onRun,
   onOpen,
   busy,
-}: { job: BotJob; submit: (input: BotJobAction) => void; busy: boolean } & Pick<
+}: { job: BotJob; edit: () => void; submit: (input: BotJobAction) => void; busy: boolean } & Pick<
   Props,
   "onRun" | "onOpen"
 >) {
@@ -405,8 +518,19 @@ function JobDetail({
         {t("jobs.parallelism")} · {job.parallelism}
         {job.reviewAt && ` · ${t("jobs.reviewAt")} · ${date(job.reviewAt)}`}
       </p>
+      <JobReport job={job} />
+      {canReviseJob(job) && (
+        <Button size="sm" variant="secondary" disabled={busy} onClick={edit}>
+          {t("jobs.revise")}
+        </Button>
+      )}
       {job.steps.map((s) => (
-        <article className="space-y-2 rounded-lg border border-border p-3" key={s.id}>
+        <article
+          tabIndex={-1}
+          id={"goal-step-" + s.id}
+          className="space-y-2 rounded-lg border border-border p-3"
+          key={s.id}
+        >
           <div className="flex flex-wrap justify-between gap-1">
             <strong>
               {s.id} · {s.botName} · {t(`jobs.${s.kind}`)}
@@ -525,12 +649,13 @@ function JobDetail({
   );
 }
 
-export function BotJobsPane({ rpc, bot, threadId, onRun, onOpen }: Props) {
+export function BotJobsPane({ rpc, bot, threadId, onRun, onOpen, initialJobId }: Props) {
   const t = useTranslations();
   const [jobs, setJobs] = useState<BotJob[]>([]);
   const [bots, setBots] = useState<Bot[]>([]);
-  const [selected, setSelected] = useState<string>();
+  const [selected, setSelected] = useState<string | undefined>(initialJobId);
   const [creating, setCreating] = useState(false);
+  const [editing, setEditing] = useState<BotJob>();
   const [error, setError] = useState(false);
   const [busy, setBusy] = useState(false);
   const [revision, setRevision] = useState(0);
@@ -567,6 +692,7 @@ export function BotJobsPane({ rpc, bot, threadId, onRun, onOpen }: Props) {
       const updated = await operation;
       setJobs((prev) => [updated, ...prev.filter((j) => j.id !== updated.id)]);
       setCreating(false);
+      setEditing(undefined);
       setSelected(updated.id);
     } catch {
       setError(true);
@@ -576,18 +702,25 @@ export function BotJobsPane({ rpc, bot, threadId, onRun, onOpen }: Props) {
     }
   }
   return (
-    <section className="mx-auto w-full max-w-2xl space-y-4 overflow-auto p-6 text-sm">
+    <section
+      className={
+        "mx-auto w-full space-y-4 overflow-auto p-6 text-sm " +
+        (creating || job ? "max-w-2xl" : "max-w-6xl")
+      }
+    >
       <div className="flex flex-wrap items-center justify-between gap-2">
         <h2 className="text-lg font-semibold">
-          {t("jobs.title")} · {bot.name}
+          {t(creating || job ? "jobs.title" : "jobs.board")} · {bot.name}
         </h2>
         {creating || job ? (
           <Button
             size="sm"
             variant="ghost"
+            disabled={busy}
             onClick={() => {
-              setSelected(undefined);
+              setSelected(editing?.id);
               setCreating(false);
+              setEditing(undefined);
             }}
           >
             {t("jobs.back")}
@@ -601,38 +734,54 @@ export function BotJobsPane({ rpc, bot, threadId, onRun, onOpen }: Props) {
       <p className="text-muted-foreground">{t("jobs.intro")}</p>
       {error && <p role="alert">{t("jobs.error")}</p>}
       {creating ? (
-        <JobForm
-          rpc={rpc}
-          bots={bots}
-          bot={bot}
-          threadId={threadId}
-          busy={busy}
-          cancel={() => setCreating(false)}
-          save={(draft) => void submit(rpc.botJobs.create(draft))}
-        />
+        editing && editing.version !== job?.version ? (
+          <p role="alert">{t("jobs.stale")}</p>
+        ) : (
+          <JobForm
+            editing={editing}
+            plan={(request) => void submit(rpc.botJobs.plan(request))}
+            rpc={rpc}
+            bots={bots}
+            bot={bot}
+            threadId={threadId}
+            busy={busy}
+            cancel={() => {
+              setCreating(false);
+              setEditing(undefined);
+            }}
+            save={(draft) =>
+              void submit(
+                editing
+                  ? rpc.botJobs.revise({
+                      ...scope(bot),
+                      id: editing.id,
+                      version: editing.version,
+                      confirmDigest: editing.digest,
+                      steps: draft.steps,
+                      parallelism: draft.parallelism,
+                      reviewAt: draft.reviewAt,
+                    })
+                  : rpc.botJobs.create(draft),
+              )
+            }
+          />
+        )
       ) : job ? (
         <JobDetail
           key={job.id}
           job={job}
+          edit={() => {
+            setEditing(job);
+            setCreating(true);
+            setError(false);
+          }}
           onRun={onRun}
           onOpen={onOpen}
           busy={busy}
           submit={(input) => void submit(rpc.botJobs.act(input))}
         />
       ) : (
-        jobs.map((item) => (
-          <button
-            className="flex w-full flex-wrap justify-between gap-2 rounded-lg border border-border p-3 text-left hover:bg-muted"
-            key={item.id}
-            onClick={() => setSelected(item.id)}
-          >
-            <strong>{item.title}</strong>
-            <span>
-              {item.steps.filter((s) => ["accepted", "succeeded"].includes(s.status)).length}/
-              {item.steps.length} · {t(`jobs.status.${item.status}`)}
-            </span>
-          </button>
-        ))
+        <JobBoard jobs={jobs} open={setSelected} />
       )}
     </section>
   );

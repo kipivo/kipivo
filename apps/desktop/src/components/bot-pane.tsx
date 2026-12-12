@@ -1,6 +1,7 @@
 import { BotActions, ThreadList, BotMemoriesPanel } from "./bot-library";
 import { BotKnowledgePane } from "./bot-knowledge";
 import { BotAutomationsPane } from "./bot-automations";
+import { JobUpdates } from "./bot-job-board";
 import { BotJobsPane } from "./bot-jobs";
 import { BotSource, askWithProgress } from "./bot-source";
 import { botSelectionKey, forgetBotPreferences } from "../lib/bot-drafts";
@@ -101,6 +102,7 @@ export function BotPane({
   const [thread, setThread] = useState<string>();
   const [turns, setTurns] = useState<BotHistoryEntry[]>([]);
   const [creating, setCreating] = useState(false);
+  const [goalId, setGoalId] = useState<string>();
   const [tab, setTab] = useState<Tab>("chat");
   const [projectIds, setProjectIds] = useState<string[]>();
   const [draft, setDraft] = useState("");
@@ -207,6 +209,7 @@ export function BotPane({
     id: string | undefined,
     items: BotHistoryEntry[],
   ) {
+    setGoalId(undefined);
     setBot(next);
     if (next && mounted.current) onActivate(next.workspaceId);
     setThreads(list);
@@ -520,6 +523,7 @@ export function BotPane({
                   aria-pressed={tab === item}
                   disabled={busy}
                   onClick={() => {
+                    setGoalId(undefined);
                     setTab(item);
                     setError(undefined);
                   }}
@@ -562,6 +566,7 @@ export function BotPane({
               />
             ) : tab === "jobs" ? (
               <BotJobsPane
+                initialJobId={goalId}
                 key={bot.id}
                 rpc={rpc}
                 bot={bot}
@@ -716,6 +721,19 @@ export function BotPane({
                       <strong>{bot.name}</strong>
                       <p className="break-words whitespace-pre-wrap">{partial}</p>
                     </div>
+                  )}
+                  {thread && (
+                    <JobUpdates
+                      key={JSON.stringify([bot.id, thread])}
+                      bot={bot}
+                      threadId={thread}
+                      rpc={rpc}
+                      busy={busy}
+                      open={(id) => {
+                        setGoalId(id);
+                        setTab("jobs");
+                      }}
+                    />
                   )}
                   <BotReports key={bot.id} {...reportActions} bot={bot} />
                   <div ref={bottom} />
