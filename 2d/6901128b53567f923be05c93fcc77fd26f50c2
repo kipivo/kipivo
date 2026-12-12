@@ -1,0 +1,56 @@
+apps/api/src/app.ts
+  h_f0766e80fd3864 1,10,13,22-27,44-55,74-84
+apps/api/src/env.ts
+  h_f0766e80fd3864 9-17,28-29,52-58,67-75
+apps/api/src/http/auth.ts
+  h_f0766e80fd3864 192-198,202
+apps/api/src/lib/email.ts
+  h_f0766e80fd3864 1-56
+apps/api/src/postgres.test.ts
+  h_f0766e80fd3864 7,182-339
+apps/api/src/server.ts
+  h_f0766e80fd3864 1-3,6,17-34,42-53
+apps/api/src/services/auth.service.ts
+  h_f0766e80fd3864 18,52,71-73,84-86,93-95,223-231,291-298,343-344,348,352,411-438,466-620
+apps/desktop/src-tauri/src/lib.rs
+  h_f0766e80fd3864 81-87,159
+apps/desktop/src-tauri/src/sidecar.rs
+  h_f0766e80fd3864 2,132-154,196-274
+apps/desktop/src/components/onboarding-gate.tsx
+  h_f0766e80fd3864 463-471,473-501
+apps/desktop/src/components/settings-drawer.tsx
+  h_f0766e80fd3864 16-26,120-129,166-175,179,182,186-215,306,309-313,334-411
+apps/desktop/src/routes/index.tsx
+  h_f0766e80fd3864 119-127,305-319,505-517,912-961
+apps/mobile/app.json
+  h_f0766e80fd3864 3,8,10,12,15,20-23,28
+apps/mobile/src/app-shell.ts
+  h_f0766e80fd3864 1-147
+apps/mobile/src/index.ts
+  h_f0766e80fd3864 1
+apps/web/src/lib/upstream-proxy.ts
+  h_f0766e80fd3864 1-32
+apps/web/src/routes/api.$.ts
+  h_f0766e80fd3864 1-14
+apps/web/src/routes/rpc.$.ts
+  h_f0766e80fd3864 1-14
+packages/contract/src/core/index.ts
+  h_f0766e80fd3864 488-529
+packages/daemon/src/index.ts
+  h_f0766e80fd3864 27
+packages/daemon/src/provider-config.ts
+  h_f0766e80fd3864 1-163
+packages/daemon/src/server.ts
+  h_f0766e80fd3864 39,140,144,486-504
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.6.24",
+  "base_commit_sha": "2d6901128b53567f923be05c93fcc77fd26f50c2",
+  "prompts": {},
+  "humans": {
+    "h_f0766e80fd3864": {
+      "author": "Zack <heyloyep@gmail.com>"
+    }
+  }
+}
