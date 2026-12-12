@@ -1192,6 +1192,64 @@ test("bot jobs require a manifest digest, isolate reviewers and gate final accep
   assert.equal(suggestion.steps[0].botId, owner.id);
   assert.equal(messages.length, 2);
   assert.equal(daemon.storage.botJobs.list(owner.workspaceId, owner.id).length, 1);
+  const scope = { workspaceId: owner.workspaceId, botId: owner.id };
+  const threadId = (await rpc.bots.threads(scope))[0].threadId;
+  const folder = fs.mkdtempSync(path.join(os.tmpdir(), "job-folder-"));
+  t.after(() => fs.rmSync(folder, { recursive: true, force: true, maxRetries: 3 }));
+  const linked = await rpc.bots.bindFolder({ ...scope, rootPath: folder, access: "read" });
+  const projectId = linked.folders[0].id;
+  const planArgs = [
+    ...args,
+    "--project",
+    projectId,
+    "--thread",
+    threadId,
+    "--request-id",
+    randomUUID(),
+  ];
+  await assert.rejects(cli("plan", ...planArgs), /confirm/);
+  await assert.rejects(cli("plan", ...planArgs, "--confirm"));
+  assert.equal(messages.length, 2);
+  await rpc.bots.access({ ...scope, projectId, access: "write" });
+  const planned = await cli("plan", ...planArgs, "--confirm");
+  assert.equal(planned.status, "draft");
+  assert.equal(planned.steps[0].kind, "run");
+  assert.equal((await cli("plan", ...planArgs, "--confirm")).id, planned.id);
+  await assert.rejects(cli("plan", ...planArgs, "--parallelism", "2", "--confirm"));
+  assert.equal(messages.length, 3);
+  assert.equal(JSON.stringify(messages[2]).includes(folder), false);
+  assert.equal(messages[2].tools?.length ?? 0, 0);
+  const board = await cli("board");
+  assert.equal(board.lanes.find((l) => l.lane === "planned").jobs[0].id, planned.id);
+  assert.equal(board.lanes.find((l) => l.lane === "finished").jobs[0].percent, 100);
+  assert.doesNotMatch(JSON.stringify(board), /Plan draft|private acceptance criteria|review.key/);
+  const plannedJob = ["--job", planned.id];
+  const report = await cli("report", ...plannedJob);
+  assert.equal(report.next, "start");
+  assert.equal(report.steps[0].editable, true);
+  const original = await cli("show", ...plannedJob);
+  assert.equal(original.steps[0].projectId, projectId);
+  const changes = path.join(root, "remaining.json");
+  fs.writeFileSync(
+    changes,
+    JSON.stringify({
+      steps: [
+        { id: "rev", kind: "review", botId: owner.id, prompt: "Manually revised", dependsOn: [] },
+      ],
+    }),
+  );
+  const revision = [...plannedJob, "--file", changes, "--confirm", original.digest];
+  const changed = await cli("revise", ...revision);
+  assert.equal(changed.status, "draft");
+  assert.equal(changed.steps[0].id, "rev");
+  await assert.rejects(cli("revise", ...revision), /changed/);
+  await assert.rejects(cli("start", ...plannedJob, "--confirm", original.digest), /changed/);
+  const updates = await rpc.botJobs.updates({ ...scope, threadId });
+  assert.equal(updates.length, 1);
+  assert.equal(updates[0].id, planned.id);
+  assert.doesNotMatch(JSON.stringify(updates), /Manually revised|review.key|One step/);
+  await assert.rejects(rpc.botJobs.updates({ ...scope, botId: reviewer.id, threadId }));
+  assert.equal(messages.length, 3);
   assert.equal(daemon.storage.listRuns(owner.workspaceId).length, 0);
 });
 

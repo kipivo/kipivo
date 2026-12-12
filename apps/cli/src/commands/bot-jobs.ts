@@ -1,7 +1,13 @@
 import { randomUUID } from "node:crypto";
 import { readFileSync } from "node:fs";
-import type { CoreRpcClient } from "@kipivo/client";
-import { BotJobActionSchema, BotJobInputSchema, type BotJob } from "@kipivo/protocol/domain";
+import { jobBoard, jobReport, type CoreRpcClient } from "@kipivo/client";
+import {
+  BotJobRevisionSchema,
+  BotJobPlanSchema,
+  BotJobActionSchema,
+  BotJobInputSchema,
+  type BotJob,
+} from "@kipivo/protocol/domain";
 
 export async function runBotJobs(
   client: CoreRpcClient,
@@ -11,7 +17,10 @@ export async function runBotJobs(
   const command = args[0];
   if (!command || args.includes("--help") || args.includes("-h"))
     return print([
-      "bot jobs list --bot ID",
+      "bot jobs list|board --bot ID",
+      "bot jobs report --bot ID --job ID",
+      "bot jobs plan --bot ID --model PROFILE --title TEXT --done-when TEXT --confirm [--project ID] [--parallelism N] [--review-at ISO] [--thread ID] [--request-id UUID]",
+      "bot jobs revise --bot ID --job ID --file remaining.json --confirm DIGEST",
       "bot jobs suggest --bot ID --model PROFILE --title TEXT --done-when TEXT --confirm [--request-id UUID]",
       "bot jobs create --bot ID --file goal.json [--thread ID]",
       "bot jobs show|pause|refresh --bot ID --job ID",
@@ -61,6 +70,30 @@ export async function runBotJobs(
       }),
     ),
   });
+  if (command === "board") return print({ lanes: jobBoard(await api.list(scope), Date.now()) });
+  if (command === "plan") {
+    if (!args.includes("--confirm"))
+      throw new Error("Sending the goal to the owner's model requires --confirm");
+    if (args.filter((arg) => arg === "--project").length > 1)
+      throw new Error("Choose at most one --project");
+    const request = BotJobPlanSchema.safeParse({
+      ...scope,
+      title: need("title"),
+      doneWhen: need("done-when"),
+      modelProfile: need("model"),
+      projectId: flag("project"),
+      threadId: flag("thread"),
+      reviewAt: flag("review-at") ?? null,
+      parallelism: Number(flag("parallelism") ?? 1),
+      confirm: true,
+      requestId: flag("request-id") ?? randomUUID(),
+    });
+    if (!request.success)
+      throw new Error(
+        "Invalid plan options. Check the title, criteria, review date and parallelism.",
+      );
+    return print(summary(await api.plan(request.data)));
+  }
   if (command === "suggest") {
     if (!args.includes("--confirm"))
       throw new Error("Sending the goal to the owner's model requires --confirm");
@@ -76,7 +109,7 @@ export async function runBotJobs(
     );
   }
   if (command === "list") return print((await api.list(scope)).map(summary));
-  if (command === "create") {
+  function readSpec() {
     const file = need("file");
     const source = readFileSync(file, "utf8");
     if (source.length > 250_000) throw new Error("Job file too large");
@@ -86,6 +119,11 @@ export async function runBotJobs(
     } catch {
       throw new Error("Invalid job JSON");
     }
+    if (!spec || !Array.isArray(spec.steps)) throw new Error("Expected a JSON object with steps");
+    return spec;
+  }
+  if (command === "create") {
+    const spec = readSpec();
     const draft = BotJobInputSchema.safeParse({
       ...spec,
       ...scope,
@@ -100,6 +138,27 @@ export async function runBotJobs(
   const id = need("job");
   const job = await api.get({ ...scope, id });
   if (command === "show") return print(job);
+  if (command === "report") return print(jobReport(job, Date.now()));
+  if (command === "revise") {
+    const confirmDigest = need("confirm");
+    if (confirmDigest !== job.digest)
+      throw new Error("Job changed. Inspect bot jobs show before confirming.");
+    const spec = readSpec();
+    if (Object.keys(spec).some((k) => !["steps", "reviewAt", "parallelism"].includes(k)))
+      throw new Error("Only steps, reviewAt and parallelism can be revised");
+    const change = BotJobRevisionSchema.safeParse({
+      ...scope,
+      id,
+      version: job.version,
+      confirmDigest,
+      steps: spec.steps,
+      reviewAt: "reviewAt" in spec ? spec.reviewAt : job.reviewAt,
+      parallelism: spec.parallelism ?? job.parallelism,
+    });
+    if (!change.success)
+      throw new Error("Invalid revision. Only include steps that have never started.");
+    return print(summary(await api.revise(change.data)));
+  }
   if (command === "evidence") {
     const step = job.steps.find((s) => s.id === need("step"));
     if (!step?.threadId || !step.turnId) throw new Error("No evidence");
@@ -125,7 +184,7 @@ export async function runBotJobs(
     )
   )
     throw new Error(
-      "Expected bot jobs list|suggest|create|show|evidence|start|pause|resume|refresh|cancel|retry|accept|complete",
+      "Expected bot jobs list|board|report|plan|revise|suggest|create|show|evidence|start|pause|resume|refresh|cancel|retry|accept|complete",
     );
   const confirmDigest = ["pause", "refresh"].includes(command) ? undefined : need("confirm");
   if (confirmDigest && confirmDigest !== job.digest)

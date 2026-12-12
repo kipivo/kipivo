@@ -249,3 +249,4 @@ function decodeBase64(value: string): Uint8Array {
 export { sessionValid, refreshLocalSession } from "./session.js";
 
 export { planTemplate } from "./bot-plan-template.js";
+export { jobBoard, jobReport, canReviseJob, editableJobStep } from "./bot-job-board.js";

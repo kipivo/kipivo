@@ -497,7 +497,7 @@ async function dispatchCli(argv: readonly string[], io: CliIo, stateDir: string)
         "    create --thread <id> --project <id> --name <name> --prompt <text> --max-runs <n> --failure-limit <n>",
         "    choose (--describe <time>|--daily HH:mm|--weekdays HH:mm|--interval <seconds>) [--timezone <zone>]",
         "    or --on git_commit | --on file_changed --file <relative-path> | --on check_failed",
-        "  bot jobs --help",
+        "  bot jobs board|report|plan|revise (see bot jobs --help)",
         "  bot list [--workspace <id>]",
         "  bot create|update [--bot <id>] [--name <name>] [--model <profile>] [--avatar <text>] [--instructions <text>] [--skills a,b] [--environment local|container|remote]",
         "  bot bind --bot <id> --root <path> [--access read|write] [--name <name>]",
