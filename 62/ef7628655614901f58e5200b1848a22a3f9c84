@@ -1,0 +1,30 @@
+crates/runner/src/main.rs
+  h_f0766e80fd3864 501,509-538
+crates/runner/src/worktree.rs
+  h_f0766e80fd3864 255-330,415-472
+packages/core/src/agents/agents.test.ts
+  h_f0766e80fd3864 3,5-12,14,16-18,20-21,23-24,26-29,31-35,38-44,46-49,52-60,62-69,71-86
+packages/core/src/agents/index.ts
+  h_f0766e80fd3864 170-391
+packages/core/src/index.ts
+  h_f0766e80fd3864 3-4,6,9-11,16-17
+packages/core/src/policy/index.ts
+  h_f0766e80fd3864 26,110-115
+packages/daemon/src/pi-harness.test.ts
+  h_f0766e80fd3864 2-4,8-9,152-334
+packages/daemon/src/pi-harness.ts
+  h_f0766e80fd3864 1-2,12-23,26-33,39-42,46-50,57-62,65-131,135,141-157,159-201,209-232,235-236,238,248,265-271,274-275,282,285-286,289-292,322-367,371,387-397,400,459-570,614-624
+packages/daemon/src/server.ts
+  h_f0766e80fd3864 121-130,134-135,148-161
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.6.24",
+  "base_commit_sha": "62ef7628655614901f58e5200b1848a22a3f9c84",
+  "prompts": {},
+  "humans": {
+    "h_f0766e80fd3864": {
+      "author": "Zack <heyloyep@gmail.com>"
+    }
+  }
+}
