@@ -1,0 +1,46 @@
+apps/api/src/api.test.ts
+  h_f0766e80fd3864 187-321
+apps/api/src/http/auth.ts
+  h_f0766e80fd3864 4-5,7-9,126-243
+apps/api/src/services/auth.service.ts
+  h_f0766e80fd3864 7,22,41-58,67-71,73-79,83-84,198-411
+apps/api/src/store/memory.ts
+  h_f0766e80fd3864 31-48
+apps/api/src/store/postgres.ts
+  h_f0766e80fd3864 99-114
+apps/api/src/store/types.ts
+  h_f0766e80fd3864 36-37
+apps/desktop/src-tauri/src/lib.rs
+  h_f0766e80fd3864 4,13,84-103,132-136
+apps/desktop/src-tauri/src/secret_store.rs
+  h_f0766e80fd3864 1-192
+apps/desktop/src/routes/index.tsx
+  h_f0766e80fd3864 195,199-217,241-247,249-253,255,258-274,296-298
+apps/web/src/components/auth-form.tsx
+  h_f0766e80fd3864 1,3-5,9,13-18,22-31,34-98,115-116,124-199,208,218-271
+apps/web/src/routes/__root.tsx
+  h_f0766e80fd3864 1-2,4,6,40-62,93-117
+apps/web/src/routes/cli-sign-in.tsx
+  h_f0766e80fd3864 1-6
+apps/web/src/routes/forgot-password.tsx
+  h_f0766e80fd3864 1-69
+apps/web/src/routes/reset-password.tsx
+  h_f0766e80fd3864 1-64
+apps/web/vite.config.ts
+  h_f0766e80fd3864 41-42,45
+packages/auth/src/client/index.ts
+  h_f0766e80fd3864 9-10,15-17,22-23,26-27,29,53-60,65,130-169,191-198,220
+packages/auth/src/shared/index.ts
+  h_f0766e80fd3864 11,34-65,141,146-151
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.6.24",
+  "base_commit_sha": "ed634240753e9f7cdff34d96da0e9e67d9906c67",
+  "prompts": {},
+  "humans": {
+    "h_f0766e80fd3864": {
+      "author": "Zack <heyloyep@gmail.com>"
+    }
+  }
+}
