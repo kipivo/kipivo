@@ -32,6 +32,8 @@
   "devDependencies": {
     "@electric-sql/pglite": "catalog:dev",
     "@types/node": "catalog:dev",
-    "drizzle-kit": "catalog:dev"
+    "@voidmix/env": "catalog:",
+    "drizzle-kit": "catalog:dev",
+    "zod": "catalog:"
   }
 }

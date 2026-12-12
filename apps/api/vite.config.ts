@@ -1,9 +1,18 @@
+import { defineEnv, z } from "@voidmix/env";
 import { nitro } from "nitro/vite";
 import { defineConfig } from "vite";
+import { loadApiEnv } from "./src/env.ts";
 
-const nitroPreset = process.env.NITRO_PRESET ?? "node-server";
+const { NITRO_PRESET: nitroPreset } = defineEnv({
+  server: { NITRO_PRESET: z.string().trim().default("node-server") },
+});
 
-export default defineConfig({
+function devServer() {
+  const { host, port } = loadApiEnv();
+  return { host, port, strictPort: true };
+}
+
+export default defineConfig(({ command }) => ({
   plugins: [
     nitro({
       preset: nitroPreset,
@@ -15,9 +24,5 @@ export default defineConfig({
       },
     }),
   ],
-  server: {
-    host: "127.0.0.1",
-    port: 3001,
-    strictPort: true,
-  },
-});
+  server: command === "serve" ? devServer() : undefined,
+}));

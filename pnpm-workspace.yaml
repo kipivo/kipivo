@@ -16,6 +16,7 @@ catalog:
   "@tanstack/react-start": "1.170.1"
   "@tauri-apps/api": "2.13.0"
   "@voidmix/drizzle": "0.3.2"
+  "@voidmix/env": "0.1.0"
   "@voidmix/intl": "1.0.0"
   "@voidmix/ui": "0.1.4"
   better-auth: "1.7.30"

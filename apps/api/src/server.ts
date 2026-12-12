@@ -27,7 +27,7 @@ function resolveMigrationsFolder(): string {
 const readyPromise =
   pgHandle && env.autoMigrate
     ? (async () => {
-        if (process.env.RESET_CANARY_SCHEMA === "true") {
+        if (env.resetCanarySchema) {
           console.warn("[kipivo-api] RESET_CANARY_SCHEMA=true: resetting pre-launch canary schema");
           await pgHandle.db.execute(
             sql.raw(

@@ -36,6 +36,9 @@ catalogs:
     '@voidmix/drizzle':
       specifier: 0.3.2
       version: 0.3.2
+    '@voidmix/env':
+      specifier: 0.1.0
+      version: 0.1.0
     '@voidmix/intl':
       specifier: 1.0.0
       version: 1.0.0
@@ -153,6 +156,9 @@ importers:
       '@voidmix/drizzle':
         specifier: 'catalog:'
         version: 0.3.2(@electric-sql/pglite@0.6.3)(drizzle-kit@1.0.0-rc.6(drizzle-orm@1.0.0-rc.6(@electric-sql/pglite@0.6.3)(postgres@4.3.0)(zod@4.6.7)))(drizzle-orm@1.0.0-rc.6(@electric-sql/pglite@0.6.3)(postgres@4.3.0)(zod@4.6.7))(postgres@4.3.0)
+      '@voidmix/env':
+        specifier: 'catalog:'
+        version: 0.1.0(zod@4.6.7)
       better-auth:
         specifier: 'catalog:'
         version: 1.7.30(@tanstack/react-start@1.170.1(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(rolldown@1.4.0)(vite@8.4.2(@types/node@24.10.0)(jiti@2.7.0)))(drizzle-kit@1.0.0-rc.6(drizzle-orm@1.0.0-rc.6(@electric-sql/pglite@0.6.3)(postgres@4.3.0)(zod@4.6.7)))(drizzle-orm@1.0.0-rc.6(@electric-sql/pglite@0.6.3)(postgres@4.3.0)(zod@4.6.7))(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
@@ -495,9 +501,15 @@ importers:
       '@types/node':
         specifier: catalog:dev
         version: 24.10.0
+      '@voidmix/env':
+        specifier: 'catalog:'
+        version: 0.1.0(zod@4.6.7)
       drizzle-kit:
         specifier: catalog:dev
         version: 1.0.0-rc.6(drizzle-orm@1.0.0-rc.6(@electric-sql/pglite@0.6.3)(postgres@4.3.0)(zod@4.6.7))
+      zod:
+        specifier: 'catalog:'
+        version: 4.6.7
 
   packages/features:
     dependencies:
@@ -1784,6 +1796,15 @@ packages:
       drizzle-kit:
         optional: true
       postgres:
+        optional: true
+
+  '@voidmix/env@0.1.0':
+    resolution: {integrity: sha512-WfCXzLHQlM2nEsh+0Z+df1JAKk9mak7v3k1MMaOsImMIZnwhAGx7D6MTUgEeKyEE9a2my4CaQM6gA7zAbxLNvQ==}
+    engines: {node: '>=20'}
+    peerDependencies:
+      zod: ^4.0.0
+    peerDependenciesMeta:
+      zod:
         optional: true
 
   '@voidmix/intl@1.0.0':
@@ -3958,6 +3979,12 @@ snapshots:
       '@electric-sql/pglite': 0.6.3
       drizzle-kit: 1.0.0-rc.6(drizzle-orm@1.0.0-rc.6(@electric-sql/pglite@0.6.3)(postgres@4.3.0)(zod@4.6.7))
       postgres: 4.3.0
+
+  '@voidmix/env@0.1.0(zod@4.6.7)':
+    dependencies:
+      '@standard-schema/spec': 1.1.0
+    optionalDependencies:
+      zod: 4.6.7
 
   '@voidmix/intl@1.0.0(@babel/parser@7.29.18)(react@19.3.1)':
     dependencies:

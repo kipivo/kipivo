@@ -3,7 +3,8 @@
   "tasks": {
     "build": {
       "dependsOn": ["^build"],
-      "outputs": ["dist/**", ".output/**"]
+      "outputs": ["dist/**", ".output/**"],
+      "env": ["NITRO_PRESET"]
     },
     "typecheck": {
       "dependsOn": ["^build"],
@@ -16,6 +17,35 @@
     "dev": {
       "cache": false,
       "persistent": true
+    },
+    "api#dev": {
+      "cache": false,
+      "persistent": true,
+      "passThroughEnv": [
+        "ALLOWED_ORIGINS",
+        "ALLOW_DEV_TOKEN_PREVIEW",
+        "API_VERSION",
+        "APP_WEB_ORIGIN",
+        "AUTH_BASE_URL",
+        "AUTH_SECRET",
+        "AUTO_MIGRATE",
+        "BETTER_AUTH_SECRET",
+        "BETTER_AUTH_URL",
+        "COOKIE_SECURE",
+        "DATABASE_MAX_CONNECTIONS",
+        "DATABASE_URL",
+        "EMAIL_FROM",
+        "GITHUB_CLIENT_ID",
+        "GITHUB_CLIENT_SECRET",
+        "GOOGLE_CLIENT_ID",
+        "GOOGLE_CLIENT_SECRET",
+        "HOST",
+        "NITRO_PRESET",
+        "NODE_ENV",
+        "PORT",
+        "RESEND_API_KEY",
+        "RESET_CANARY_SCHEMA"
+      ]
     }
   }
 }
