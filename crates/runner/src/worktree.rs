@@ -2,9 +2,11 @@ use std::fs;
 use std::path::{Component, Path, PathBuf};
 use std::process::Command;
 
-use kipivo_wire::{MergeStrategy, ProjectKind};
+use crate::{files, sandbox};
+use kipivo_wire::{BotEnvironment, MergeStrategy, ProjectKind};
 use serde::Deserialize;
 use serde_json::{Value, json};
+use std::sync::atomic::AtomicBool;
 
 #[derive(Debug, Default, Deserialize)]
 pub struct KipivoConfig {
@@ -31,7 +33,14 @@ pub fn prepare_execution_workspace(
     root_path: &Path,
     requested_base_sha: Option<&str>,
 ) -> Result<PreparedExecution, String> {
-    if !root_path.exists() {
+    if execution_id.is_empty()
+        || !execution_id
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || b"_-".contains(&b))
+    {
+        return Err("Invalid execution ID".into());
+    }
+    if !root_path.is_dir() || root_path.is_symlink() {
         return Err(format!(
             "project root path does not exist: {}",
             root_path.display()
@@ -45,7 +54,11 @@ pub fn prepare_execution_workspace(
             base_sha: None,
         }),
         ProjectKind::Git => {
+            if !root_path.join(".git").exists() {
+                return Err("Git root must own its repository".into());
+            }
             let base_sha = match requested_base_sha {
+                Some(sha) if sha.starts_with('-') => return Err("Invalid Git revision".into()),
                 Some(sha) => sha.to_string(),
                 None => git_stdout(root_path, &["rev-parse", "HEAD"])?,
             };
@@ -54,6 +67,9 @@ pub fn prepare_execution_workspace(
                 .map_err(|err| format!("failed to create worktrees dir: {err}"))?;
             let worktree_path = worktrees_dir.join(execution_id);
             let branch_name = format!("kipivo/{execution_id}");
+            if worktrees_dir.is_symlink() || worktree_path.is_symlink() {
+                return Err("Unsafe managed worktree".into());
+            }
             if worktree_path.exists() {
                 return Ok(PreparedExecution {
                     worktree_path,
@@ -97,7 +113,7 @@ pub fn load_trusted_config(
             return Ok(KipivoConfig::default());
         }
         let spec = format!("{sha}:.kipivo.toml");
-        let output = Command::new("git")
+        let output = git_command()
             .args(["show", &spec])
             .current_dir(root_path)
             .output()
@@ -123,11 +139,15 @@ pub fn run_trusted_checks(
     worktree_path: &Path,
     is_git: bool,
     base_sha: Option<&str>,
+    environment: Option<BotEnvironment>,
 ) -> Result<Vec<Value>, String> {
     let config = load_trusted_config(root_path, is_git, base_sha)?;
     let mut results = Vec::new();
     for cmd in config.checks.commands {
-        let output = run_shell_command(worktree_path, &cmd)?;
+        let output = match environment {
+            Some(env) => sandbox::run(worktree_path, &cmd, env, None, &AtomicBool::new(false))?,
+            None => run_shell_command(worktree_path, &cmd)?,
+        };
         let ok = output.status.success();
         let stdout = String::from_utf8_lossy(&output.stdout).to_string();
         let stderr = String::from_utf8_lossy(&output.stderr).to_string();
@@ -149,48 +169,68 @@ pub fn run_trusted_checks(
 }
 
 pub fn resolve_confined_path(base_dir: &Path, rel: &str) -> Result<PathBuf, String> {
-    let rel_path = Path::new(rel);
-    if rel_path.is_absolute() {
-        return Err(format!("absolute path is forbidden: {rel}"));
+    if base_dir.is_symlink() || !base_dir.is_dir() {
+        return Err("Unsafe workspace root".into());
     }
-    for comp in rel_path.components() {
-        if matches!(
-            comp,
-            Component::ParentDir | Component::RootDir | Component::Prefix(_)
-        ) {
-            return Err(format!("path escapes workspace root: {rel}"));
+    let mut path = base_dir.to_path_buf();
+    // Examine even dangling links and ancestors of files that have yet to be created.
+    for component in Path::new(rel).components() {
+        let name = match component {
+            Component::CurDir => continue,
+            Component::Normal(name) if !name.eq_ignore_ascii_case(".git") => name,
+            _ => return Err("Path escapes workspace or targets Git metadata".into()),
+        };
+        path.push(name);
+        match fs::symlink_metadata(&path) {
+            Ok(meta) if meta.is_dir() || (meta.is_file() && !files::shared(&meta)) => (),
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => (),
+            _ => return Err("Unsafe file, link or directory in workspace path".into()),
         }
     }
-    let canonical_base = fs::canonicalize(base_dir)
-        .map_err(|err| format!("failed to canonicalize workspace root: {err}"))?;
-    let target = canonical_base.join(rel_path);
-    if target.exists() {
-        let canonical_target = fs::canonicalize(&target)
-            .map_err(|err| format!("failed to canonicalize target: {err}"))?;
-        if !canonical_target.starts_with(&canonical_base) {
-            return Err(format!("symlink target escapes workspace root: {rel}"));
-        }
-        return Ok(canonical_target);
-    }
-    if let Some(parent) = target.parent()
-        && parent.exists()
-    {
-        let canonical_parent = fs::canonicalize(parent)
-            .map_err(|err| format!("failed to canonicalize parent: {err}"))?;
-        if !canonical_parent.starts_with(&canonical_base) {
-            return Err(format!("parent directory escapes workspace root: {rel}"));
-        }
-    }
-    Ok(target)
+    Ok(path)
+}
+
+pub fn execute_bot_shell(
+    worktree_path: &Path,
+    arguments_json: &str,
+    environment: BotEnvironment,
+    timeout_ms: Option<u64>,
+    cancelled: &AtomicBool,
+) -> Result<String, String> {
+    let args: Value = serde_json::from_str(arguments_json).map_err(|_| "Invalid tool arguments")?;
+    let cmd = args
+        .get("cmd")
+        .and_then(Value::as_str)
+        .ok_or("missing cmd")?;
+    let output = sandbox::run(worktree_path, cmd, environment, timeout_ms, cancelled)?;
+    Ok(shell_result(output))
+}
+
+fn shell_result(output: std::process::Output) -> String {
+    json!({
+        "exitCode": output.status.code(),
+        "stdout": String::from_utf8_lossy(&output.stdout),
+        "stderr": String::from_utf8_lossy(&output.stderr),
+    })
+    .to_string()
 }
 
 pub fn execute_scoped_tool(
     worktree_path: &Path,
     tool_name: &str,
     arguments_json: &str,
+    bot: bool,
 ) -> Result<String, String> {
     let args: Value =
         serde_json::from_str(arguments_json).map_err(|err| format!("invalid tool args: {err}"))?;
+    if bot
+        && args
+            .get("path")
+            .and_then(Value::as_str)
+            .is_some_and(|rel| files::protected(Path::new(rel)))
+    {
+        return Err("Protected Bot path".into());
+    }
 
     match tool_name {
         "read" => {
@@ -199,8 +239,8 @@ pub fn execute_scoped_tool(
                 .and_then(Value::as_str)
                 .ok_or_else(|| "missing path".to_string())?;
             let path = resolve_confined_path(worktree_path, rel)?;
-            let content =
-                fs::read_to_string(&path).map_err(|err| format!("failed to read {rel}: {err}"))?;
+            let content = files::text(worktree_path, &path)
+                .map_err(|err| format!("failed to read {rel}: {err}"))?;
             Ok(json!({ "path": rel, "content": content }).to_string())
         }
         "write" => {
@@ -213,11 +253,8 @@ pub fn execute_scoped_tool(
                 .and_then(Value::as_str)
                 .ok_or_else(|| "missing content".to_string())?;
             let path = resolve_confined_path(worktree_path, rel)?;
-            if let Some(parent) = path.parent() {
-                fs::create_dir_all(parent)
-                    .map_err(|err| format!("failed to create parent dirs: {err}"))?;
-            }
-            fs::write(&path, content).map_err(|err| format!("failed to write {rel}: {err}"))?;
+            files::write(worktree_path, &path, content)
+                .map_err(|err| format!("failed to write {rel}: {err}"))?;
             Ok(json!({ "path": rel, "bytes": content.len() }).to_string())
         }
         "edit" => {
@@ -234,13 +271,14 @@ pub fn execute_scoped_tool(
                 .and_then(Value::as_str)
                 .ok_or_else(|| "missing replacement".to_string())?;
             let path = resolve_confined_path(worktree_path, rel)?;
-            let original =
-                fs::read_to_string(&path).map_err(|err| format!("failed to read {rel}: {err}"))?;
+            let original = files::text(worktree_path, &path)
+                .map_err(|err| format!("failed to read {rel}: {err}"))?;
             if !original.contains(target) {
                 return Err(format!("target snippet not found in {rel}"));
             }
             let updated = original.replacen(target, replacement, 1);
-            fs::write(&path, &updated).map_err(|err| format!("failed to write {rel}: {err}"))?;
+            files::write(worktree_path, &path, &updated)
+                .map_err(|err| format!("failed to write {rel}: {err}"))?;
             Ok(json!({ "path": rel, "updated": true }).to_string())
         }
         "list" => {
@@ -251,11 +289,18 @@ pub fn execute_scoped_tool(
                 resolve_confined_path(worktree_path, rel)?
             };
             let mut entries = Vec::new();
-            for entry in
-                fs::read_dir(&path).map_err(|err| format!("failed to list {rel}: {err}"))?
-            {
-                let entry = entry.map_err(|err| format!("dir entry error: {err}"))?;
-                entries.push(entry.file_name().to_string_lossy().to_string());
+            for entry in files::entries(worktree_path, &path).map_err(|e| e.to_string())? {
+                let name = entry.file_name().unwrap_or_default();
+                if bot
+                    && (files::protected(Path::new(name))
+                        || entry.is_symlink()
+                        || entry
+                            .metadata()
+                            .is_ok_and(|meta| meta.is_file() && files::shared(&meta)))
+                {
+                    continue;
+                }
+                entries.push(name.to_string_lossy().to_string());
             }
             entries.sort();
             Ok(json!({ "path": rel, "entries": entries }).to_string())
@@ -269,37 +314,78 @@ pub fn execute_scoped_tool(
                 return Err("pattern must not be empty".to_string());
             }
             let rel = args.get("path").and_then(Value::as_str).unwrap_or(".");
-            let root = if rel == "." {
-                fs::canonicalize(worktree_path)
-                    .map_err(|err| format!("failed to canonicalize worktree root: {err}"))?
-            } else {
-                resolve_confined_path(worktree_path, rel)?
-            };
+            let root = resolve_confined_path(worktree_path, rel)?;
             let max_matches = args
                 .get("maxMatches")
                 .and_then(Value::as_u64)
                 .unwrap_or(100)
                 .min(500) as usize;
-            let canonical_base = fs::canonicalize(worktree_path)
-                .map_err(|err| format!("failed to canonicalize worktree root: {err}"))?;
             let mut matches = Vec::new();
-            grep_recursive(&canonical_base, &root, pattern, max_matches, &mut matches)?;
+            grep_recursive(
+                worktree_path,
+                &root,
+                pattern,
+                max_matches,
+                &mut matches,
+                bot,
+            )?;
             Ok(json!({ "pattern": pattern, "matches": matches }).to_string())
         }
         "git_diff" => {
-            let base_ref = args.get("baseRef").and_then(Value::as_str);
-            let output = if let Some(base) = base_ref {
-                Command::new("git")
-                    .args(["diff", base])
-                    .current_dir(worktree_path)
-                    .output()
-            } else {
-                Command::new("git")
-                    .args(["diff", "HEAD"])
-                    .current_dir(worktree_path)
-                    .output()
+            let base = args
+                .get("baseRef")
+                .and_then(Value::as_str)
+                .unwrap_or("HEAD");
+            if base.starts_with('-') {
+                return Err("Invalid Git revision".into());
             }
-            .map_err(|err| format!("failed to run git diff: {err}"))?;
+            let mut cmd = git_command();
+            cmd.args([
+                "--literal-pathspecs",
+                "diff",
+                "--no-ext-diff",
+                "--no-textconv",
+                "--no-renames",
+                base,
+                "--",
+            ]);
+            if bot {
+                let names = git_command()
+                    .current_dir(worktree_path)
+                    .args([
+                        "diff",
+                        "--no-ext-diff",
+                        "--no-textconv",
+                        "--no-renames",
+                        "--name-only",
+                        "-z",
+                        base,
+                        "--",
+                    ])
+                    .output()
+                    .map_err(|e| e.to_string())?;
+                if !names.status.success() {
+                    return Err("Unable to inspect Git diff".into());
+                }
+                let visible: Vec<_> = names
+                    .stdout
+                    .split(|b| *b == 0)
+                    .filter_map(|bytes| std::str::from_utf8(bytes).ok())
+                    .filter(|rel| {
+                        !rel.is_empty()
+                            && !files::protected(Path::new(rel))
+                            && resolve_confined_path(worktree_path, rel).is_ok()
+                    })
+                    .collect();
+                if visible.is_empty() {
+                    return Ok(json!({"diff":""}).to_string());
+                }
+                cmd.args(visible);
+            }
+            let output = cmd
+                .current_dir(worktree_path)
+                .output()
+                .map_err(|err| format!("failed to run git diff: {err}"))?;
             if !output.status.success() {
                 return Err(format!(
                     "git diff failed: {}",
@@ -336,24 +422,22 @@ pub fn execute_scoped_tool(
             let commit_sha = git_stdout(worktree_path, &["rev-parse", "HEAD"])?;
             Ok(json!({ "commitSha": commit_sha, "committed": committed }).to_string())
         }
-        "bash" | "shell" => {
+        "bash" | "shell" if !bot => {
             let cmd = args
                 .get("cmd")
                 .and_then(Value::as_str)
                 .ok_or_else(|| "missing cmd".to_string())?;
             let output = run_shell_command(worktree_path, cmd)?;
-            Ok(json!({
-                "exitCode": output.status.code(),
-                "stdout": String::from_utf8_lossy(&output.stdout),
-                "stderr": String::from_utf8_lossy(&output.stderr),
-            })
-            .to_string())
+            Ok(shell_result(output))
         }
         other => Err(format!("unsupported tool: {other}")),
     }
 }
 
 pub fn restore_checkpoint(worktree_path: &Path, commit_sha: &str) -> Result<(), String> {
+    if commit_sha.starts_with('-') {
+        return Err("Invalid Git revision".into());
+    }
     git_stdout(worktree_path, &["reset", "--hard", commit_sha])?;
     Ok(())
 }
@@ -367,7 +451,7 @@ pub fn review_tree(worktree: &Path) -> Result<String, String> {
     let temp = index.with_extension(format!("review-{}", std::process::id()));
     fs::copy(&index, &temp).map_err(|e| e.to_string())?;
     let git = |args: &[&str]| -> Result<String, String> {
-        let output = Command::new("git")
+        let output = git_command()
             .current_dir(worktree)
             .env("GIT_INDEX_FILE", &temp)
             .args(args)
@@ -478,12 +562,16 @@ fn grep_recursive(
     pattern: &str,
     max_matches: usize,
     out: &mut Vec<Value>,
+    bot: bool,
 ) -> Result<(), String> {
     if out.len() >= max_matches {
         return Ok(());
     }
     if current.is_file() {
-        let Ok(content) = fs::read_to_string(current) else {
+        if current.metadata().is_ok_and(|m| files::shared(&m)) {
+            return Ok(());
+        }
+        let Ok(content) = files::text(base_dir, current) else {
             return Ok(());
         };
         let rel = current
@@ -508,10 +596,7 @@ fn grep_recursive(
     if !current.is_dir() {
         return Ok(());
     }
-    let mut entries: Vec<PathBuf> = fs::read_dir(current)
-        .map_err(|err| format!("failed to scan directory: {err}"))?
-        .filter_map(|e| e.ok().map(|entry| entry.path()))
-        .collect();
+    let mut entries = files::entries(base_dir, current).map_err(|e| e.to_string())?;
     entries.sort();
     for entry_path in entries {
         if let Some(name) = entry_path.file_name().and_then(|n| n.to_str())
@@ -519,10 +604,12 @@ fn grep_recursive(
         {
             continue;
         }
-        if entry_path.is_symlink() {
+        if entry_path.is_symlink()
+            || (bot && files::protected(Path::new(entry_path.file_name().unwrap_or_default())))
+        {
             continue;
         }
-        grep_recursive(base_dir, &entry_path, pattern, max_matches, out)?;
+        grep_recursive(base_dir, &entry_path, pattern, max_matches, out, bot)?;
         if out.len() >= max_matches {
             break;
         }
@@ -530,8 +617,22 @@ fn grep_recursive(
     Ok(())
 }
 
+fn git_command() -> Command {
+    let mut cmd = Command::new("git");
+    cmd.args([
+        "-c",
+        "core.hooksPath=/dev/null",
+        "-c",
+        "core.fsmonitor=false",
+        "-c",
+        "commit.gpgSign=false",
+    ])
+    .env("GIT_TERMINAL_PROMPT", "0");
+    cmd
+}
+
 fn git_stdout(cwd: &Path, args: &[&str]) -> Result<String, String> {
-    let output = Command::new("git")
+    let output = git_command()
         .args(args)
         .current_dir(cwd)
         .output()

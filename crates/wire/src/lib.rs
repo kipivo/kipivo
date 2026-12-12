@@ -13,6 +13,14 @@ pub enum ProjectKind {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
+pub enum BotEnvironment {
+    Local,
+    Container,
+    Remote,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
 pub enum ExecutorMode {
     Api,
     Cli,
@@ -62,6 +70,7 @@ pub enum RunnerCapability {
     Checkpoint,
     Pty,
     CliAdapter,
+    BotSandbox,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -89,6 +98,8 @@ pub struct ReconcileWorkspace {
     pub worktree_path: String,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub base_sha: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub environment: Option<BotEnvironment>,
     pub resume: bool,
 }
 
@@ -112,6 +123,8 @@ pub enum CoreToRunnerMessage {
         root_path: String,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         base_sha: Option<String>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        environment: Option<BotEnvironment>,
         executor_mode: ExecutorMode,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         command: Option<Vec<String>>,

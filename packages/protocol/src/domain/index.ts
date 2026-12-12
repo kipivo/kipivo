@@ -91,7 +91,10 @@ export const CheckResultSchema = z.object({
   digest: ReviewDigestSchema,
   status: z.enum(["running", "passed", "failed", "unconfigured"]),
 });
+export const BotEnvironmentSchema = z.enum(["local", "container", "remote"]);
+export type BotEnvironment = z.infer<typeof BotEnvironmentSchema>;
 export const RunSchema = z.object({
+  environment: BotEnvironmentSchema.optional(),
   id: EntityIdSchema,
   workspaceId: EntityIdSchema,
   taskId: EntityIdSchema,

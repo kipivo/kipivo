@@ -1,14 +1,16 @@
 #![forbid(unsafe_code)]
 
+mod files;
 mod pool;
 mod pty;
+mod sandbox;
 mod spool;
 mod worktree;
 
 use std::env;
 use std::io::{self, BufRead, Write};
 use std::path::PathBuf;
-use std::sync::mpsc;
+use std::sync::{atomic::Ordering, mpsc};
 use std::thread;
 use std::time::{Instant, SystemTime, UNIX_EPOCH};
 
@@ -107,6 +109,7 @@ fn main() {
             RunnerCapability::Merge,
             RunnerCapability::Checkpoint,
             RunnerCapability::Pty,
+            RunnerCapability::BotSandbox,
         ],
     });
 
@@ -126,11 +129,31 @@ fn main() {
         }
     }
 
-    let _ = pool.drain_all();
+    for id in pool.drain_all() {
+        if let Some(rec) = spool.get_mut(&id) {
+            rec.finish();
+        }
+    }
     ptys.shutdown_all();
     drop(ptys);
     drop(tx);
     let _ = writer_handle.join();
+}
+
+fn tool_result(
+    tx: &mpsc::Sender<RunnerToCoreMessage>,
+    execution_id: String,
+    call_id: String,
+    started: Instant,
+    result: Result<String, String>,
+) {
+    let _ = tx.send(RunnerToCoreMessage::ToolResult {
+        execution_id,
+        call_id,
+        ok: result.is_ok(),
+        output_json: result.unwrap_or_else(|err| json!({ "error": err }).to_string()),
+        duration_ms: u64::try_from(started.elapsed().as_millis()).unwrap_or(0),
+    });
 }
 
 fn handle_message(
@@ -145,11 +168,41 @@ fn handle_message(
         CoreToRunnerMessage::ExecutionStart {
             execution_id,
             project_kind,
+            environment,
             root_path,
             base_sha,
             ..
         } => {
-            if let Err(err) = pool.try_acquire(&execution_id) {
+            let validation = if let Some(rec) = spool.get(&execution_id) {
+                if rec.environment != environment
+                    || rec.root_path != std::path::Path::new(&root_path)
+                    || rec.is_git != (project_kind == ProjectKind::Git)
+                {
+                    Err("Cannot change an existing execution target".into())
+                } else if rec.state == ReconcileExecutionState::Running && rec.valid_target() {
+                    let _ = tx.send(RunnerToCoreMessage::ExecutionAccepted {
+                        execution_id,
+                        worktree_path: rec.worktree_path.to_string_lossy().to_string(),
+                        base_sha: rec.base_sha.clone(),
+                        accepted_at: now_iso_approx(),
+                    });
+                    return false;
+                } else {
+                    Err("Cannot reopen a finished or invalid execution".into())
+                }
+            } else {
+                environment.map_or(Ok(()), |env| {
+                    let root = std::path::Path::new(&root_path);
+                    if root.canonicalize().ok().as_deref() != Some(root)
+                        || root.join(".git").is_symlink()
+                        || root.join(".git").is_dir() != (project_kind == ProjectKind::Git)
+                    {
+                        return Err("Unsafe Bot target".into());
+                    }
+                    sandbox::validate(env)
+                })
+            };
+            if let Err(err) = validation.and_then(|_| pool.try_acquire(&execution_id)) {
                 let _ = tx.send(RunnerToCoreMessage::ExecutionCompleted {
                     execution_id,
                     outcome: RunnerExecutionOutcome::Failed,
@@ -176,6 +229,9 @@ fn handle_message(
                         branch_name: prepared.branch_name,
                         base_sha: prepared.base_sha.clone(),
                         is_git: project_kind == ProjectKind::Git,
+                        environment,
+                        busy: Default::default(),
+                        cancelled: Default::default(),
                         state: ReconcileExecutionState::Running,
                         last_spool_seq: 0,
                     });
@@ -202,14 +258,14 @@ fn handle_message(
         CoreToRunnerMessage::ExecutionRelease { execution_id } => {
             pool.release(&execution_id);
             if let Some(rec) = spool.get_mut(&execution_id) {
-                rec.state = ReconcileExecutionState::Completed;
+                rec.finish();
             }
             false
         }
         CoreToRunnerMessage::ExecutionCancel { execution_id, .. } => {
             pool.release(&execution_id);
             if let Some(rec) = spool.get_mut(&execution_id) {
-                rec.state = ReconcileExecutionState::Completed;
+                rec.finish();
             }
             let _ = tx.send(RunnerToCoreMessage::ExecutionCompleted {
                 execution_id,
@@ -226,34 +282,59 @@ fn handle_message(
             call_id,
             tool_name,
             arguments_json,
-            ..
+            timeout_ms,
         } => {
             let started = Instant::now();
             let result = match spool.get(&execution_id) {
-                Some(rec) => execute_scoped_tool(&rec.worktree_path, &tool_name, &arguments_json),
                 None => Err(format!("unknown execution: {execution_id}")),
+                Some(rec)
+                    if rec.environment.is_some()
+                        && rec.state != ReconcileExecutionState::Running =>
+                {
+                    Err("Sandbox execution is no longer active".into())
+                }
+                Some(rec) if rec.busy.load(Ordering::Acquire) => {
+                    Err("A sandbox command is already running".into())
+                }
+                Some(rec) if !rec.valid_target() => Err("Unsafe execution root".into()),
+                Some(rec)
+                    if !rec.is_git
+                        && matches!(tool_name.as_str(), "git_diff" | "checkpoint_create") =>
+                {
+                    Err("Git tools require a managed worktree".into())
+                }
+                Some(rec) => {
+                    if let Some(env) = rec.environment
+                        && matches!(tool_name.as_str(), "bash" | "shell")
+                    {
+                        // Keep the message loop responsive to cancellation and other executions.
+                        let tx = tx.clone();
+                        let target = rec.worktree_path.clone();
+                        let cancelled = rec.cancelled.clone();
+                        let busy = rec.busy.clone();
+                        busy.store(true, Ordering::Release);
+                        thread::spawn(move || {
+                            let result = worktree::execute_bot_shell(
+                                &target,
+                                &arguments_json,
+                                env,
+                                timeout_ms,
+                                &cancelled,
+                            );
+                            busy.store(false, Ordering::Release);
+                            tool_result(&tx, execution_id, call_id, started, result);
+                        });
+                        return false;
+                    }
+                    execute_scoped_tool(
+                        &rec.worktree_path,
+                        &tool_name,
+                        &arguments_json,
+                        rec.environment.is_some(),
+                    )
+                }
             };
-            let duration_ms = u64::try_from(started.elapsed().as_millis()).unwrap_or(0);
-            match result {
-                Ok(output_json) => {
-                    let _ = tx.send(RunnerToCoreMessage::ToolResult {
-                        execution_id,
-                        call_id,
-                        ok: true,
-                        output_json,
-                        duration_ms,
-                    });
-                }
-                Err(err) => {
-                    let _ = tx.send(RunnerToCoreMessage::ToolResult {
-                        execution_id,
-                        call_id,
-                        ok: false,
-                        output_json: json!({ "error": err }).to_string(),
-                        duration_ms,
-                    });
-                }
-            }
+            tool_result(tx, execution_id, call_id, started, result);
             false
         }
         CoreToRunnerMessage::CheckRun {
@@ -265,6 +346,8 @@ fn handle_message(
             let outcome = (|| -> Result<bool, String> {
                 let rec = spool.get(&execution_id).ok_or("Unknown execution")?;
                 if !rec.is_git
+                    || !rec.valid_target()
+                    || rec.busy.load(Ordering::Acquire)
                     || base_sha != rec.base_sha
                     || worktree::review_tree(&rec.worktree_path)? != digest
                 {
@@ -275,6 +358,7 @@ fn handle_message(
                     &rec.worktree_path,
                     true,
                     rec.base_sha.as_deref(),
+                    rec.environment,
                 )?;
                 if worktree::review_tree(&rec.worktree_path)? != digest {
                     return Err("Files changed during checks".into());
@@ -308,6 +392,9 @@ fn handle_message(
             digest,
         } => {
             let merged = match spool.get(&execution_id) {
+                Some(rec) if !rec.valid_target() || rec.busy.load(Ordering::Acquire) => {
+                    Err("Unsafe or busy worktree".into())
+                }
                 Some(rec) => match &rec.branch_name {
                     Some(branch) => merge_worktree_branch(
                         &rec.root_path,
@@ -325,7 +412,7 @@ fn handle_message(
                 Ok(head_sha) => {
                     pool.release(&execution_id);
                     if let Some(rec) = spool.get_mut(&execution_id) {
-                        rec.state = ReconcileExecutionState::Completed;
+                        rec.finish();
                     }
                     let _ = tx.send(RunnerToCoreMessage::ExecutionCompleted {
                         execution_id,
@@ -353,6 +440,7 @@ fn handle_message(
             ..
         } => {
             let restored = match spool.get(&execution_id) {
+                Some(rec) if !rec.is_git => Err("Checkpoint requires managed Git worktree".into()),
                 Some(rec) => restore_checkpoint(&rec.worktree_path, &commit_sha),
                 None => Err(format!("unknown execution: {execution_id}")),
             };
@@ -374,12 +462,19 @@ fn handle_message(
         }
         CoreToRunnerMessage::PtyOpen {
             pty_id,
+            execution_id,
             cwd,
             cols,
             rows,
             command,
             ..
         } => {
+            if execution_id
+                .as_deref()
+                .is_some_and(|id| spool.get(id).is_none_or(|rec| rec.environment.is_some()))
+            {
+                return false;
+            }
             let _ = ptys.open(pty_id, &PathBuf::from(cwd), cols, rows, command);
             false
         }
@@ -423,7 +518,19 @@ fn handle_message(
                 } else {
                     root_path.clone()
                 };
-                if spool.get(&id).is_some() || worktree_path != expected || !worktree_path.is_dir()
+                if spool.get(&id).is_some()
+                    || worktree_path != expected
+                    || !worktree_path.is_dir()
+                    || worktree_path.is_symlink()
+                    || root_path.is_symlink()
+                    || id.is_empty()
+                    || !id
+                        .bytes()
+                        .all(|b| b.is_ascii_alphanumeric() || b"_-".contains(&b))
+                    || (workspace.resume
+                        && workspace
+                            .environment
+                            .is_some_and(|env| sandbox::validate(env).is_err()))
                 {
                     continue;
                 }
@@ -442,6 +549,9 @@ fn handle_message(
                     worktree_path,
                     base_sha: workspace.base_sha,
                     is_git,
+                    environment: workspace.environment,
+                    busy: Default::default(),
+                    cancelled: Default::default(),
                     state,
                     last_spool_seq: 0,
                 });
@@ -453,7 +563,7 @@ fn handle_message(
         CoreToRunnerMessage::RunnerShutdown { .. } => {
             for exec_id in pool.drain_all() {
                 if let Some(rec) = spool.get_mut(&exec_id) {
-                    rec.state = ReconcileExecutionState::Completed;
+                    rec.finish();
                 }
             }
             ptys.shutdown_all();
@@ -532,7 +642,8 @@ mod tests {
         .unwrap();
 
         let checks =
-            run_trusted_checks(&root, &prepared.worktree_path, true, Some(&base_sha)).unwrap();
+            run_trusted_checks(&root, &prepared.worktree_path, true, Some(&base_sha), None)
+                .unwrap();
         assert_eq!(checks.len(), 1);
         assert_eq!(checks[0]["ok"], json!(true));
 
@@ -541,6 +652,7 @@ mod tests {
             &prepared.worktree_path,
             "read",
             r#"{"path":"../../etc/passwd"}"#,
+            false,
         );
         assert!(escape.is_err());
 
@@ -549,6 +661,7 @@ mod tests {
             &prepared.worktree_path,
             "write",
             r#"{"path":"feature.txt","content":"built-in-worktree\n"}"#,
+            false,
         )
         .unwrap();
 
@@ -556,6 +669,7 @@ mod tests {
             &prepared.worktree_path,
             "edit",
             r#"{"path":"README.md","target":"hello","replacement":"hello-kipivo"}"#,
+            false,
         )
         .unwrap();
 
@@ -563,12 +677,14 @@ mod tests {
             &prepared.worktree_path,
             "grep",
             r#"{"pattern":"hello-kipivo"}"#,
+            false,
         )
         .unwrap();
         let grep_val: serde_json::Value = serde_json::from_str(&grep_raw).unwrap();
         assert_eq!(grep_val["matches"].as_array().unwrap().len(), 1);
 
-        let diff_raw = execute_scoped_tool(&prepared.worktree_path, "git_diff", r#"{}"#).unwrap();
+        let diff_raw =
+            execute_scoped_tool(&prepared.worktree_path, "git_diff", r#"{}"#, false).unwrap();
         let diff_val: serde_json::Value = serde_json::from_str(&diff_raw).unwrap();
         assert!(diff_val["diff"].as_str().unwrap().contains("+hello-kipivo"));
 
@@ -576,6 +692,7 @@ mod tests {
             &prepared.worktree_path,
             "checkpoint_create",
             r#"{"message":"wave3 checkpoint"}"#,
+            false,
         )
         .unwrap();
         let cp_val: serde_json::Value = serde_json::from_str(&cp_raw).unwrap();
@@ -724,6 +841,7 @@ mod tests {
                     project_kind: ProjectKind::Directory,
                     root_path: work_dir.to_string_lossy().to_string(),
                     base_sha: None,
+                    environment: None,
                     executor_mode: kipivo_wire::ExecutorMode::Api,
                     command: None,
                 },
@@ -750,6 +868,7 @@ mod tests {
                 project_kind: ProjectKind::Directory,
                 root_path: work_dir.to_string_lossy().to_string(),
                 base_sha: None,
+                environment: None,
                 executor_mode: kipivo_wire::ExecutorMode::Api,
                 command: None,
             },

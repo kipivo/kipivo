@@ -2,8 +2,12 @@ use std::collections::HashMap;
 use std::fs::{self, OpenOptions};
 use std::io::Write;
 use std::path::{Path, PathBuf};
+use std::sync::{
+    Arc,
+    atomic::{AtomicBool, Ordering},
+};
 
-use kipivo_wire::{ReconcileEntry, ReconcileExecutionState};
+use kipivo_wire::{BotEnvironment, ReconcileEntry, ReconcileExecutionState};
 use serde_json::Value;
 
 #[derive(Debug, Clone)]
@@ -14,8 +18,47 @@ pub struct ExecutionRecord {
     pub branch_name: Option<String>,
     pub base_sha: Option<String>,
     pub is_git: bool,
+    pub environment: Option<BotEnvironment>,
+    pub cancelled: Arc<AtomicBool>,
+    pub busy: Arc<AtomicBool>,
     pub state: ReconcileExecutionState,
     pub last_spool_seq: u64,
+}
+
+impl ExecutionRecord {
+    pub fn valid_target(&self) -> bool {
+        if self.worktree_path.is_symlink() || !self.worktree_path.is_dir() {
+            return false;
+        }
+        if self.environment.is_none() {
+            return true;
+        }
+        // Core grants a canonical folder. A replaced ancestor must revoke the grant.
+        if self.root_path.canonicalize().as_ref().ok() != Some(&self.root_path) {
+            return false;
+        }
+        let metadata = self.root_path.join(".git");
+        if !self.is_git {
+            return self.root_path == self.worktree_path
+                && fs::symlink_metadata(metadata)
+                    .is_err_and(|err| err.kind() == std::io::ErrorKind::NotFound);
+        }
+        let pointer = self.worktree_path.join(".git");
+        let expected = metadata.join("worktrees").join(&self.execution_id);
+        !self.worktree_path.parent().is_none_or(Path::is_symlink)
+            && !pointer.is_symlink()
+            && pointer.is_file()
+            && expected.canonicalize().as_ref().ok() == Some(&expected)
+            && fs::read_to_string(pointer).is_ok_and(|content| {
+                content.trim_end().strip_prefix("gitdir: ").map(Path::new)
+                    == Some(expected.as_path())
+            })
+    }
+
+    pub fn finish(&mut self) {
+        self.cancelled.store(true, Ordering::Release);
+        self.state = ReconcileExecutionState::Completed;
+    }
 }
 
 pub struct SpoolStore {

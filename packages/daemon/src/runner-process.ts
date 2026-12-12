@@ -65,6 +65,11 @@ export class StdioRunnerClient implements RunnerPort {
       try {
         const parsed = RunnerToCoreMessageSchema.parse(JSON.parse(line));
         if (parsed.type === "runner.hello") {
+          if (!parsed.capabilities.some((cap: string) => cap === "bot_sandbox")) {
+            rejectHandshake(new Error("Runner missing bot_sandbox capability"));
+            child.kill("SIGKILL");
+            return;
+          }
           this.#connected = true;
           this.#helloResolve?.(parsed);
           this.#helloResolve = null;

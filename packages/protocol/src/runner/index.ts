@@ -1,5 +1,6 @@
 import { z } from "zod";
 import {
+  BotEnvironmentSchema,
   ReviewDigestSchema,
   ApprovalDecisionSchema,
   EntityIdSchema,
@@ -22,6 +23,7 @@ export const RunnerCapabilitySchema = z.enum([
   "checkpoint",
   "pty",
   "cli_adapter",
+  "bot_sandbox",
 ]);
 export type RunnerCapability = z.infer<typeof RunnerCapabilitySchema>;
 
@@ -34,6 +36,7 @@ export const CoreToRunnerMessageSchema = z.discriminatedUnion("type", [
     projectKind: ProjectKindSchema,
     rootPath: z.string().min(1),
     baseSha: z.string().min(1).optional(),
+    environment: BotEnvironmentSchema.optional(),
     executorMode: ExecutorModeSchema,
     command: z.array(z.string().min(1)).optional(),
   }),
@@ -125,6 +128,7 @@ export const CoreToRunnerMessageSchema = z.discriminatedUnion("type", [
           rootPath: z.string().min(1),
           worktreePath: z.string().min(1),
           baseSha: z.string().min(1).optional(),
+          environment: BotEnvironmentSchema.optional(),
           resume: z.boolean(),
         }),
       )

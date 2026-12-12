@@ -9,6 +9,7 @@
       "projectKind": "git",
       "rootPath": "/Users/dev/repos/kipivo",
       "baseSha": "9f86d081884c7d659a2feaa0c55ad015a3bf4f1b",
+      "environment": "container",
       "executorMode": "api"
     },
     {
@@ -98,6 +99,7 @@
           "rootPath": "/repo",
           "worktreePath": "/state/worktrees/exec_0001",
           "baseSha": "ab12cd34",
+          "environment": "container",
           "resume": true
         }
       ]
@@ -123,7 +125,8 @@
         "merge",
         "checkpoint",
         "pty",
-        "cli_adapter"
+        "cli_adapter",
+        "bot_sandbox"
       ]
     },
     {
