@@ -1,0 +1,43 @@
+packages/i18n/src/desktop/zh.ts
+  s_d4677f991ef9c9::t_475fb43b82f5a7 27-32
+  s_d4677f991ef9c9::t_218387b0472d89 171-177
+  s_d4677f991ef9c9::t_1fbdfcde48f5b4 47-49
+packages/i18n/src/desktop/en.ts
+  s_d4677f991ef9c9::t_475fb43b82f5a7 26-31
+  s_d4677f991ef9c9::t_218387b0472d89 173-179
+  s_d4677f991ef9c9::t_87910f735646ec 47-49
+apps/desktop/src/components/onboarding-gate.tsx
+  s_d4677f991ef9c9::t_475fb43b82f5a7 45-47,73,105-111,116-119,248-249,252,258-259,591,600,699
+apps/desktop/src/components/settings-drawer.tsx
+  s_d4677f991ef9c9::t_218387b0472d89 127,177,179,192-233,251,260-266,382-395,441-445,448-453
+apps/desktop/src/routes/index.tsx
+  s_d4677f991ef9c9::t_cbdae6289cee25 174,178-181,191,197-199,219-222,232-236,263,267-268,299-316,360,372,589-592,596-600,627-628,660,665-670,676,678,690,699-700,728-746,812,1041,1164-1174,1178-1179,1291-1294,1296-1367,1369-1379
+  s_d4677f991ef9c9::t_8353307b62e153 59
+apps/desktop/src/lib/task-target.ts
+  s_d4677f991ef9c9::t_475fb43b82f5a7 2-49
+  s_d4677f991ef9c9::t_7e70640a7bef37 1
+apps/desktop/src/app.css
+  s_d4677f991ef9c9::t_cbdae6289cee25 9-15
+apps/desktop/package.json
+  s_d4677f991ef9c9::t_66171eed7a1204 13
+apps/desktop/tests/task-target.test.mjs
+  s_d4677f991ef9c9::t_fa095cdfd5855d 1-53
+packages/features/src/cockpit/web.tsx
+  s_d4677f991ef9c9::t_e16c6184fc3cdf 250,257,295,309-318
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.6.24",
+  "base_commit_sha": "1c676914ac78731ef8f7a7b5002c92f8dc1f039f",
+  "prompts": {},
+  "sessions": {
+    "s_d4677f991ef9c9": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a26948-4d46-7850-be4d-bff71f744bc8",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "Zack <heyloyep@gmail.com>"
+    }
+  }
+}
