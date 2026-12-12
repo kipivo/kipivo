@@ -10,6 +10,28 @@ Both `apps/web` (TanStack Start + Nitro v3 + Vite 8) and `apps/api` (Hono + oRPC
 
 ---
 
+## Environment configuration
+
+Supply settings to each process through the shell or your hosting platform.
+See the [API example](../../apps/api/.env.example) and [Web example](../../apps/web/.env.example).
+`@voidmix/env` validates the variables each service declares. Blank values use
+defaults where available. Invalid ports, URLs and flags report the affected keys.
+
+- Set `NITRO_PRESET` at build time. The default is `node-server`.
+- Web reads `API_UPSTREAM_URL` on the server for both `/api` and `/rpc`.
+  It defaults to `http://127.0.0.1:3001` locally and `http://api:3001` in Compose.
+  Keep API credentials out of `VITE_*` variables, which are visible to browsers.
+- Set `APP_WEB_ORIGIN` to the public Web origin and `AUTH_BASE_URL` to the public
+  auth endpoint origin. Compose defaults both to `http://localhost:3000` so
+  browser callbacks go through Web. Use HTTPS and `COOKIE_SECURE=true` in production.
+- The API requires a secret of at least 32 characters in production and rejects
+  `ALLOW_DEV_TOKEN_PREVIEW=true`. Use `true` or `false` for flags.
+- With `DATABASE_URL` set, migrations run at startup when `AUTO_MIGRATE` is unset
+  or `true`. A blank value or `false` disables them. Both migration flags accept
+  only the lowercase literals `true` and `false` for nonblank values.
+  Leave `RESET_CANARY_SCHEMA` unset or `false`. Setting it to `true` drops the
+  existing schemas before automatic migration.
+
 ## 1. Docker & Docker Compose
 
 ```bash
@@ -51,7 +73,7 @@ In one Railway project connected to this monorepo:
    - Root Directory: `/`
    - Config as Code path: `apps/web/railway.json`
    - Variables:
-     - `VITE_API_BASE_URL=https://<your-api-domain>`
+     - `API_UPSTREAM_URL=https://<your-api-domain>`
 
 Railway injects `PORT` automatically; Nitro's `node-server` binds `0.0.0.0:$PORT` with health checks on `/health` (`api`) and `/` (`web`).
 

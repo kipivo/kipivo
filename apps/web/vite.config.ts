@@ -1,11 +1,20 @@
 import tailwind from "@tailwindcss/vite";
 import { tanstackStart } from "@tanstack/react-start/plugin/vite";
 import react from "@vitejs/plugin-react";
+import { defineEnv, z } from "@voidmix/env";
 import { voidmix } from "@voidmix/ui/vite";
 import { nitro } from "nitro/vite";
 import { defineConfig } from "vite";
+import { loadWebEnv } from "./src/lib/env.server.ts";
 
-const nitroPreset = process.env.NITRO_PRESET ?? "node-server";
+const { NITRO_PRESET: nitroPreset } = defineEnv({
+  server: { NITRO_PRESET: z.string().trim().default("node-server") },
+});
+
+function devProxy() {
+  const target = loadWebEnv().API_UPSTREAM_URL;
+  return { "/api": { target }, "/rpc": { target } };
+}
 
 const noStore = { headers: { "cache-control": "no-store" } };
 const privateDocument = {
@@ -53,9 +62,6 @@ export default defineConfig(({ command }) => ({
     host: "127.0.0.1",
     port: 3000,
     strictPort: true,
-    proxy: {
-      "/api": { target: "http://127.0.0.1:3001" },
-      "/rpc": { target: "http://127.0.0.1:3001" },
-    },
+    proxy: command === "serve" ? devProxy() : undefined,
   },
 }));

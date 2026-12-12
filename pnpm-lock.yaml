@@ -334,6 +334,9 @@ importers:
       '@tanstack/react-start':
         specifier: 'catalog:'
         version: 1.170.1(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(rolldown@1.4.0)(vite@8.4.2(@types/node@24.10.0)(jiti@2.7.0))
+      '@voidmix/env':
+        specifier: 'catalog:'
+        version: 0.1.0(zod@4.6.7)
       '@voidmix/ui':
         specifier: 'catalog:'
         version: 0.1.4(@tanstack/react-router@1.171.0(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(tailwindcss@4.3.5)(vite@8.4.2(@types/node@24.10.0)(jiti@2.7.0))
@@ -343,6 +346,9 @@ importers:
       react-dom:
         specifier: 'catalog:'
         version: 19.3.1(react@19.3.1)
+      zod:
+        specifier: 'catalog:'
+        version: 4.6.7
     devDependencies:
       '@tailwindcss/vite':
         specifier: catalog:dev

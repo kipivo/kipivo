@@ -1,7 +1,8 @@
+import { loadWebEnv } from "./env.server";
+
+const { API_UPSTREAM_URL: upstreamBase } = loadWebEnv();
+
 export async function proxyToApiUpstream(request: Request): Promise<Response> {
-  const procEnv = (globalThis as { process?: { env?: Record<string, string | undefined> } }).process
-    ?.env;
-  const upstreamBase = (procEnv?.API_UPSTREAM_URL ?? "http://127.0.0.1:3001").replace(/\/+$/, "");
   const incomingUrl = new URL(request.url);
   const targetUrl = `${upstreamBase}${incomingUrl.pathname}${incomingUrl.search}`;
 

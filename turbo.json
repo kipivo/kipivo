@@ -46,6 +46,11 @@
         "RESEND_API_KEY",
         "RESET_CANARY_SCHEMA"
       ]
+    },
+    "web#dev": {
+      "cache": false,
+      "persistent": true,
+      "passThroughEnv": ["API_UPSTREAM_URL", "NITRO_PRESET"]
     }
   }
 }

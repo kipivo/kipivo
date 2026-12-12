@@ -42,3 +42,14 @@ test("concurrent sign-in and registration requests render independent languages 
   assert.match(register, /10 至 128 个字符/);
   assert.match(native, /授权 Kipivo 桌面端/);
 });
+
+test("browser bundles exclude server environment configuration", () => {
+  for (const file of fs.readdirSync(".output/public/assets")) {
+    if (!file.endsWith(".js")) continue;
+    const source = fs.readFileSync(`.output/public/assets/${file}`, "utf8");
+    assert.ok(
+      !/API_UPSTREAM_URL|AUTH_SECRET|RESEND_API_KEY|GITHUB_CLIENT_SECRET/.test(source),
+      file,
+    );
+  }
+});
