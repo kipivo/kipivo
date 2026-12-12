@@ -1,0 +1,68 @@
+packages/daemon/src/bot-knowledge.test.ts
+  s_d4677f991ef9c9::t_b327ddf25f8967 2-190
+  s_d4677f991ef9c9::t_bddc2d0d040c11 1,191
+packages/daemon/src/bot-knowledge.ts
+  s_d4677f991ef9c9::t_8d74ab8773e67e 63,73-74,77,95,99-100,141,169,176,180
+  s_d4677f991ef9c9::t_3649d5849e954e 7-12,17-22,24-26,28-32,57-62,64-72,75-76,78-94,96-98,104,107,110-119,124-140,142-149,153-168,170-175,177-179,236
+  s_d4677f991ef9c9::t_943f2e294052d8 150-152
+  s_d4677f991ef9c9::t_b327ddf25f8967 182-184,188-192
+apps/cli/src/commands/bot-tools.ts
+  s_d4677f991ef9c9::t_dbee93476b5b0b 30-38
+  s_d4677f991ef9c9::t_920228b701a308 39-40,45
+docs/bot-roadmap.md
+  s_d4677f991ef9c9::t_3649d5849e954e 8
+packages/storage/src/bot-knowledge.ts
+  s_d4677f991ef9c9::t_071ece6e5a48b7 39-40,62-74,76-78,80-86,88-93,95-100,102-111,113-117,128,130,143-145,147-155,161-164,166-167,177,181
+  s_d4677f991ef9c9::t_803a67b95bbbaa 9-10,12,55-56,75,79,87,94,101,112,118,126-127,131-134,165,168-171
+  s_d4677f991ef9c9::t_943f2e294052d8 29,41,179,184
+packages/daemon/src/routine-scheduler.ts
+  s_d4677f991ef9c9::t_3354266bd0087f 15,35,53,92-93
+  s_d4677f991ef9c9::t_e3b8a3ebaf1d7b 94-95
+packages/storage/src/bot-knowledge.test.ts
+  s_d4677f991ef9c9::t_943f2e294052d8 35-37
+  s_d4677f991ef9c9::t_b327ddf25f8967 56-62
+  s_d4677f991ef9c9::t_3649d5849e954e 23-25,28,53-55,63
+packages/daemon/src/bot-library.ts
+  s_d4677f991ef9c9::t_803a67b95bbbaa 118
+tests/integration/bot.test.mjs
+  s_d4677f991ef9c9::t_b327ddf25f8967 654-656,658-659,661-664,667
+  s_d4677f991ef9c9::t_3649d5849e954e 657,660,666
+packages/daemon/src/bot-knowledge-scan.ts
+  s_d4677f991ef9c9::t_3354266bd0087f 4,104-111,275-283,285-286,339
+  s_d4677f991ef9c9::t_a60b554c9be1c3 287-288,343-348,350,360,364
+packages/daemon/src/server.ts
+  s_d4677f991ef9c9::t_3354266bd0087f 249
+  s_d4677f991ef9c9::t_2f7b71192f6335 250-254,301,877
+docs/operations/bot-knowledge.md
+  s_d4677f991ef9c9::t_3649d5849e954e 14,18,24-32,36
+packages/contract/src/core/bot-knowledge.ts
+  s_d4677f991ef9c9::t_803a67b95bbbaa 14
+  s_d4677f991ef9c9::t_ec47d563f48ab3 15-16
+packages/protocol/src/domain/bot-knowledge.ts
+  s_d4677f991ef9c9::t_803a67b95bbbaa 10-12
+apps/desktop/src/components/bot-knowledge.tsx
+  s_d4677f991ef9c9::t_dbee93476b5b0b 58-59,71,84,92
+  s_d4677f991ef9c9::t_943f2e294052d8 208-209,211
+  s_d4677f991ef9c9::t_071ece6e5a48b7 8,18-19,41-57,60-69,90-91,97-99,138-148,156-158,161,177-186,207,210,212-213,233
+packages/i18n/src/desktop/bot-tools.ts
+  s_d4677f991ef9c9::t_dbee93476b5b0b 13-22,102-108
+  s_d4677f991ef9c9::t_cb6d99484de4dc 109-110
+apps/cli/src/cli-runner.ts
+  s_d4677f991ef9c9::t_dbee93476b5b0b 495
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.6.24",
+  "base_commit_sha": "b1c6ff9430054ce618fcbf38bdf499aef9f7c4ab",
+  "prompts": {},
+  "sessions": {
+    "s_d4677f991ef9c9": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a26948-4d46-7850-be4d-bff71f744bc8",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "Zack <heyloyep@gmail.com>"
+    }
+  }
+}
