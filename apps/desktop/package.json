@@ -6,6 +6,8 @@
   "scripts": {
     "dev": "vite",
     "build": "vite build",
+    "tauri:dev": "cargo run --manifest-path src-tauri/Cargo.toml",
+    "tauri:build": "cargo build --release --manifest-path src-tauri/Cargo.toml",
     "start": "node ./.output/server/index.mjs",
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "test": "node -e \"import('node:fs').then(fs => { if (!fs.existsSync('.output/server/index.mjs')) process.exit(1); console.log('desktop Nitro SSR bundle verified'); })\""

@@ -1,4 +1,4 @@
-import { startNativeBrowserAuth } from "@kipivo/auth/client";
+import { createAuthClient } from "@kipivo/auth/client";
 import { createTauriBridgeFetch, KipivoClient, type TauriBridgeInvoke } from "@kipivo/client";
 import { applyApprovalEvent, createApprovalInbox } from "@kipivo/features/approvals";
 import {
@@ -35,10 +35,18 @@ import { Badge, Button, ChatComposer } from "@kipivo/ui/web";
 import { createFileRoute } from "@tanstack/react-router";
 import { invoke } from "@tauri-apps/api/core";
 import { useCallback, useEffect, useMemo, useState } from "react";
+import {
+  DesktopOnboardingGate,
+  type CoreHealthSnapshot,
+  type DesktopAuthAccount,
+} from "../components/onboarding-gate";
 
 export const Route = createFileRoute("/")({
   component: DesktopCockpitPage,
 });
+
+const AUTH_STORAGE_KEY = "kipivo.desktop.auth.v1";
+const ONBOARDING_STORAGE_KEY = "kipivo.desktop.onboarded.v1";
 
 const SAMPLE_DIFF = [
   "diff --git a/src/runner.ts b/src/runner.ts",
@@ -56,8 +64,39 @@ function isTauriRuntime(): boolean {
   return typeof window !== "undefined" && "__TAURI_INTERNALS__" in window;
 }
 
+function readStoredAccount(): DesktopAuthAccount | null {
+  if (typeof window === "undefined") return null;
+  try {
+    const raw = window.localStorage.getItem(AUTH_STORAGE_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as DesktopAuthAccount;
+    if (!parsed?.user?.id || !parsed.expiresAt) return null;
+    if (Date.parse(parsed.expiresAt) <= Date.now()) {
+      window.localStorage.removeItem(AUTH_STORAGE_KEY);
+      return null;
+    }
+    return parsed;
+  } catch {
+    return null;
+  }
+}
+
+function readOnboardingDone(userId: string): boolean {
+  if (typeof window === "undefined") return false;
+  try {
+    return window.localStorage.getItem(`${ONBOARDING_STORAGE_KEY}:${userId}`) === "true";
+  } catch {
+    return false;
+  }
+}
+
 function DesktopCockpitPage() {
+  const [authHydrated, setAuthHydrated] = useState(false);
+  const [account, setAccount] = useState<DesktopAuthAccount | null>(null);
+  const [onboardingDone, setOnboardingDone] = useState(false);
+
   const [connected, setConnected] = useState(false);
+  const [health, setHealth] = useState<CoreHealthSnapshot | null>(null);
   const [workspaces, setWorkspaces] = useState<Workspace[]>([]);
   const [projects, setProjects] = useState<Project[]>([]);
   const [runs, setRuns] = useState<Run[]>([]);
@@ -91,6 +130,8 @@ function DesktopCockpitPage() {
       resourceId: "run_active",
     });
   });
+
+  const authClient = useMemo(() => createAuthClient({ apiBaseUrl: "" }), []);
 
   const client = useMemo(() => {
     const bridgeInvoke: TauriBridgeInvoke = (command, args) => invoke(command, args);
@@ -132,30 +173,126 @@ function DesktopCockpitPage() {
     [client],
   );
 
-  useEffect(() => {
+  const refreshLocalCore = useCallback(async () => {
     if (!isTauriRuntime()) return;
-    void (async () => {
-      try {
-        await client.connect();
-        setConnected(true);
-        const list = await client.rpc.workspaces.list();
-        setWorkspaces(list);
-        if (list[0]) {
-          setActiveWorkspaceId(list[0].id);
-          await syncWorkspaceState(list[0].id);
-        }
-      } catch {
-        setConnected(false);
+    try {
+      await client.connect();
+      const healthSnap = await client.rpc.health();
+      setHealth(healthSnap);
+      setConnected(true);
+      const list = await client.rpc.workspaces.list();
+      setWorkspaces(list);
+      if (list[0]) {
+        setActiveWorkspaceId((prev) => prev ?? list[0]!.id);
+        await syncWorkspaceState(list[0].id);
       }
-    })();
+    } catch {
+      setConnected(false);
+      setHealth(null);
+    }
   }, [client, syncWorkspaceState]);
 
-  async function handleBrowserSignIn() {
-    const pending = await startNativeBrowserAuth({
-      webOrigin: "http://localhost:3000",
-      surface: "desktop",
-    });
-    setStatusBanner(`Open browser to complete Cloud sign-in: ${pending.authorizeUrl}`);
+  // Hydrate persisted auth session + verify cookie session on mount
+  useEffect(() => {
+    const stored = readStoredAccount();
+    if (stored) {
+      setAccount(stored);
+      setOnboardingDone(readOnboardingDone(stored.user.id));
+      setAuthHydrated(true);
+      return;
+    }
+
+    void (async () => {
+      try {
+        const remoteSession = await authClient.getSession();
+        if (remoteSession) {
+          const hydrated: DesktopAuthAccount = {
+            user: remoteSession.user,
+            expiresAt: remoteSession.expiresAt,
+          };
+          window.localStorage.setItem(AUTH_STORAGE_KEY, JSON.stringify(hydrated));
+          setAccount(hydrated);
+          setOnboardingDone(readOnboardingDone(hydrated.user.id));
+        }
+      } catch {
+        // Cloud API may be offline; stay on auth gate.
+      } finally {
+        setAuthHydrated(true);
+      }
+    })();
+  }, [authClient]);
+
+  useEffect(() => {
+    void refreshLocalCore();
+  }, [refreshLocalCore]);
+
+  function handleAuthenticated(nextAccount: DesktopAuthAccount) {
+    if (typeof window !== "undefined") {
+      window.localStorage.setItem(AUTH_STORAGE_KEY, JSON.stringify(nextAccount));
+    }
+    setAccount(nextAccount);
+    setOnboardingDone(readOnboardingDone(nextAccount.user.id));
+  }
+
+  function handleCompleteOnboarding(selectedWorkspaceId: string | null) {
+    if (account && typeof window !== "undefined") {
+      window.localStorage.setItem(`${ONBOARDING_STORAGE_KEY}:${account.user.id}`, "true");
+    }
+    if (selectedWorkspaceId) {
+      setActiveWorkspaceId(selectedWorkspaceId);
+      if (connected) {
+        void syncWorkspaceState(selectedWorkspaceId);
+      }
+    }
+    setOnboardingDone(true);
+  }
+
+  async function handleSignOut() {
+    try {
+      await authClient.signOut();
+    } catch {
+      // Clear local session regardless of cloud reachability
+    }
+    if (typeof window !== "undefined") {
+      window.localStorage.removeItem(AUTH_STORAGE_KEY);
+    }
+    setAccount(null);
+    setOnboardingDone(false);
+    setStatusBanner(null);
+  }
+
+  // Wait briefly for client-side auth hydration so SSR never flashes the main Cockpit
+  if (!authHydrated) {
+    return (
+      <div className="flex h-screen items-center justify-center bg-background text-sm text-muted-foreground">
+        Initializing Kipivo Desktop...
+      </div>
+    );
+  }
+
+  // Strict Gate: Unauthenticated OR First-Run Onboarding incomplete -> block main Cockpit
+  if (!account || !onboardingDone) {
+    return (
+      <DesktopOnboardingGate
+        isTauri={isTauriRuntime()}
+        connected={connected}
+        health={health}
+        workspaces={workspaces}
+        account={account}
+        client={client}
+        onAuthenticated={handleAuthenticated}
+        onRefreshCore={refreshLocalCore}
+        onWorkspaceCreated={async (created) => {
+          setWorkspaces((prev) => [...prev, created]);
+          setActiveWorkspaceId(created.id);
+          if (connected) {
+            await syncWorkspaceState(created.id);
+          }
+        }}
+        onCompleteOnboarding={handleCompleteOnboarding}
+        onSignOut={() => void handleSignOut()}
+      />
+    );
   }
 
   async function handleRunBackup() {
@@ -272,7 +409,7 @@ function DesktopCockpitPage() {
       setStatusBanner(
         submission.steerRun
           ? `Inline review saved & steered into ${activeRunId}.`
-          : `Inline review comment saved.`,
+          : "Inline review comment saved.",
       );
       await syncWorkspaceState(activeWorkspaceId);
     }
@@ -419,8 +556,12 @@ function DesktopCockpitPage() {
           <Button size="sm" variant="ghost" onClick={() => void handleRunBackup()}>
             SQLite Backup
           </Button>
-          <Button size="sm" variant="secondary" onClick={() => void handleBrowserSignIn()}>
-            Sign In (Cloud)
+          <Button size="sm" variant="ghost" onClick={() => setOnboardingDone(false)}>
+            Setup Guide
+          </Button>
+          <Badge tone="neutral">{account.user.name}</Badge>
+          <Button size="sm" variant="secondary" onClick={() => void handleSignOut()}>
+            Sign Out
           </Button>
         </div>
       </header>
@@ -463,7 +604,7 @@ function DesktopCockpitPage() {
           </Badge>
           {workspaces.length === 0 ? (
             <span className="text-xs text-muted-foreground">
-              Start `kipivo serve` to bind local workspaces over UDS.
+              Click Setup Guide above to create your first workspace.
             </span>
           ) : (
             workspaces.map((ws) => (

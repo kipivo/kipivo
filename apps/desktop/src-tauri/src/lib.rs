@@ -1,5 +1,6 @@
 #![forbid(unsafe_code)]
 
+mod auth_flow;
 mod sidecar;
 mod tray;
 mod uds_bridge;
@@ -7,6 +8,7 @@ mod uds_bridge;
 use std::collections::HashMap;
 use std::time::Duration;
 
+use auth_flow::{LoopbackAuthPoll, LoopbackAuthStart, OAuthLoopbackManager, open_external_url};
 use sidecar::{DaemonSidecarManager, DaemonSpawnSpec, DaemonStatusSnapshot};
 use tauri::{Manager, RunEvent, State, WindowEvent};
 use uds_bridge::{RpcBridgeResponse, proxy_rpc_over_uds};
@@ -19,6 +21,26 @@ fn kipivo_rpc(
     body_base64: Option<String>,
 ) -> Result<RpcBridgeResponse, String> {
     proxy_rpc_over_uds(&method, &path, headers, body_base64, None)
+}
+
+#[tauri::command]
+fn kipivo_open_external_url(url: String) -> Result<(), String> {
+    open_external_url(&url)
+}
+
+#[tauri::command]
+fn kipivo_begin_oauth_loopback(
+    manager: State<'_, OAuthLoopbackManager>,
+) -> Result<LoopbackAuthStart, String> {
+    manager.begin(Duration::from_secs(180))
+}
+
+#[tauri::command]
+fn kipivo_poll_oauth_callback(
+    callback_id: String,
+    manager: State<'_, OAuthLoopbackManager>,
+) -> LoopbackAuthPoll {
+    manager.poll(&callback_id)
 }
 
 #[tauri::command]
@@ -61,6 +83,7 @@ fn kipivo_set_keep_alive(keep_alive: bool, manager: State<'_, DaemonSidecarManag
 pub fn run() {
     let app = tauri::Builder::default()
         .manage(DaemonSidecarManager::default())
+        .manage(OAuthLoopbackManager::default())
         .setup(|app| {
             tray::setup_tray(app)?;
             Ok(())
@@ -78,6 +101,9 @@ pub fn run() {
         })
         .invoke_handler(tauri::generate_handler![
             kipivo_rpc,
+            kipivo_open_external_url,
+            kipivo_begin_oauth_loopback,
+            kipivo_poll_oauth_callback,
             kipivo_daemon_status,
             kipivo_start_daemon,
             kipivo_stop_daemon,

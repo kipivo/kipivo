@@ -11,6 +11,10 @@ export interface ApiEnv {
 export const DEFAULT_ALLOWED_ORIGINS = [
   "http://localhost:3000",
   "http://127.0.0.1:3000",
+  "http://localhost:1420",
+  "http://127.0.0.1:1420",
+  "tauri://localhost",
+  "http://tauri.localhost",
   "https://kipivo.dev",
 ] as const;
 
