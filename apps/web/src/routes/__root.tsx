@@ -1,8 +1,9 @@
-import { AUTH_ROUTES } from "@kipivo/auth";
+import { AUTH_ROUTES, type AuthSession } from "@kipivo/auth";
+import { createAuthClient } from "@kipivo/auth/client";
 import { apiContract } from "@kipivo/contract/api";
-import { Badge, SiteFooter } from "@kipivo/ui/web";
+import { Badge, Button, SiteFooter } from "@kipivo/ui/web";
 import { createRootRoute, HeadContent, Link, Outlet, Scripts } from "@tanstack/react-router";
-import type { ReactNode } from "react";
+import { type ReactNode, useEffect, useMemo, useState } from "react";
 import appCss from "../app.css?url";
 
 void apiContract;
@@ -36,6 +37,29 @@ function RootDocument({ children }: { children: ReactNode }) {
 }
 
 function RootLayout() {
+  const authClient = useMemo(() => createAuthClient({ apiBaseUrl: "" }), []);
+  const [session, setSession] = useState<AuthSession | null>(null);
+
+  useEffect(() => {
+    let cancelled = false;
+    void authClient
+      .getSession()
+      .then((next) => {
+        if (!cancelled) setSession(next);
+      })
+      .catch(() => {
+        if (!cancelled) setSession(null);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [authClient]);
+
+  async function handleSignOut() {
+    await authClient.signOut().catch(() => {});
+    setSession(null);
+  }
+
   return (
     <div className="flex min-h-screen flex-col">
       <header className="sticky top-0 z-20 flex items-center justify-between border-b border-border bg-background/90 px-6 py-3 backdrop-blur">
@@ -66,18 +90,31 @@ function RootLayout() {
           >
             Devices
           </Link>
-          <Link
-            to={AUTH_ROUTES.signIn}
-            className="rounded-md px-3 py-1.5 text-muted-foreground no-underline transition-colors hover:bg-muted hover:text-foreground"
-          >
-            Sign In
-          </Link>
-          <Link
-            to={AUTH_ROUTES.signUp}
-            className="rounded-md bg-primary px-3 py-1.5 text-primary-foreground no-underline transition-opacity hover:opacity-90"
-          >
-            Create Account
-          </Link>
+          {session ? (
+            <div className="flex items-center gap-2 pl-2">
+              <Badge tone="success" dot>
+                {session.user.email}
+              </Badge>
+              <Button variant="ghost" size="sm" onClick={() => void handleSignOut()}>
+                Sign Out
+              </Button>
+            </div>
+          ) : (
+            <>
+              <Link
+                to={AUTH_ROUTES.signIn}
+                className="rounded-md px-3 py-1.5 text-muted-foreground no-underline transition-colors hover:bg-muted hover:text-foreground"
+              >
+                Sign In
+              </Link>
+              <Link
+                to={AUTH_ROUTES.signUp}
+                className="rounded-md bg-primary px-3 py-1.5 text-primary-foreground no-underline transition-opacity hover:opacity-90"
+              >
+                Create Account
+              </Link>
+            </>
+          )}
         </nav>
       </header>
 

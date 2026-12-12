@@ -184,3 +184,138 @@ test("apps/api oRPC enforces authed middleware and CORS rejects unlisted origins
   assert.equal(restDevices.length, 1);
   assert.equal(restDevices[0]?.deviceId, registeredPayload.json.deviceId);
 });
+
+test("Magic Link, Password Reset, OAuth dev preview, and CLI PKCE flow work end to end", async () => {
+  const app = createCloudApiApp();
+
+  // 1. Magic Link sign-in creates verified account and single-use token
+  const magicReq = await app.fetch(
+    new Request("http://cloud.local/api/auth/magic-link/request", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ email: "magic@kipivo.dev", name: "Magic User" }),
+    }),
+  );
+  assert.equal(magicReq.status, 200);
+  const magicPayload = (await magicReq.json()) as { ok: true; devToken?: string };
+  assert.ok(magicPayload.devToken);
+
+  const magicVerify = await app.fetch(
+    new Request("http://cloud.local/api/auth/magic-link/verify", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ token: magicPayload.devToken }),
+    }),
+  );
+  assert.equal(magicVerify.status, 200);
+  const magicSession = (await magicVerify.json()) as {
+    user: { email: string; emailVerified: boolean };
+  };
+  assert.equal(magicSession.user.email, "magic@kipivo.dev");
+  assert.equal(magicSession.user.emailVerified, true);
+
+  // Reusing same magic link fails
+  const magicReplay = await app.fetch(
+    new Request("http://cloud.local/api/auth/magic-link/verify", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ token: magicPayload.devToken }),
+    }),
+  );
+  assert.equal(magicReplay.status, 401);
+
+  // 2. Password Reset flow updates password and allows email sign-in
+  const resetReq = await app.fetch(
+    new Request("http://cloud.local/api/auth/password-reset/request", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ email: "magic@kipivo.dev" }),
+    }),
+  );
+  assert.equal(resetReq.status, 200);
+  const resetPayload = (await resetReq.json()) as { ok: true; devToken?: string };
+  assert.ok(resetPayload.devToken);
+
+  const resetConfirm = await app.fetch(
+    new Request("http://cloud.local/api/auth/password-reset/confirm", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({
+        token: resetPayload.devToken,
+        newPassword: "new-strong-password-456",
+      }),
+    }),
+  );
+  assert.equal(resetConfirm.status, 200);
+
+  const signInAfterReset = await app.fetch(
+    new Request("http://cloud.local/api/auth/sign-in/email", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({
+        email: "magic@kipivo.dev",
+        password: "new-strong-password-456",
+      }),
+    }),
+  );
+  assert.equal(signInAfterReset.status, 200);
+  const cliToken = signInAfterReset.headers.get("x-kipivo-access-token");
+  assert.ok(cliToken);
+
+  // 3. OAuth Dev Preview start -> callback
+  const oauthStart = await app.fetch(
+    new Request(
+      "http://cloud.local/api/auth/oauth/github/start?format=json&redirect_to=http://localhost:3000/account/devices",
+    ),
+  );
+  assert.equal(oauthStart.status, 200);
+  const oauthStarted = (await oauthStart.json()) as { authorizationUrl: string; mode: string };
+  assert.equal(oauthStarted.mode, "dev_preview");
+
+  const oauthCallback = await app.fetch(
+    new Request(`${oauthStarted.authorizationUrl}&format=json`),
+  );
+  assert.equal(oauthCallback.status, 200);
+  const oauthSession = (await oauthCallback.json()) as { user: { email: string } };
+  assert.equal(oauthSession.user.email, "github.dev@kipivo.dev");
+
+  // 4. CLI PKCE native code issue & exchange
+  const cliPending = await startNativeBrowserAuth({
+    webOrigin: "http://localhost:3000",
+    surface: "cli",
+    redirectUri: "http://127.0.0.1:49201/callback",
+  });
+  assert.ok(cliPending.authorizeUrl.startsWith("http://localhost:3000/cli-sign-in?"));
+  const issueRes = await app.fetch(
+    new Request("http://cloud.local/api/auth/native/issue", {
+      method: "POST",
+      headers: {
+        "content-type": "application/json",
+        authorization: `Bearer ${cliToken}`,
+      },
+      body: JSON.stringify({
+        surface: "cli",
+        codeChallenge: cliPending.pkce.codeChallenge,
+        redirectUri: cliPending.redirectUri,
+      }),
+    }),
+  );
+  assert.equal(issueRes.status, 200);
+  const issued = (await issueRes.json()) as { code: string };
+
+  const exchangeRes = await app.fetch(
+    new Request("http://cloud.local/api/auth/native/exchange", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({
+        code: issued.code,
+        codeVerifier: cliPending.pkce.codeVerifier,
+        redirectUri: cliPending.redirectUri,
+      }),
+    }),
+  );
+  assert.equal(exchangeRes.status, 200);
+  const exchanged = (await exchangeRes.json()) as { accessToken: string; user: { email: string } };
+  assert.ok(exchanged.accessToken);
+  assert.equal(exchanged.user.email, "magic@kipivo.dev");
+});

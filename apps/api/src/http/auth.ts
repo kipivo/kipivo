@@ -1,7 +1,12 @@
 import {
   EmailSignInInputSchema,
   EmailSignUpInputSchema,
+  MagicLinkRequestInputSchema,
+  MagicLinkVerifyInputSchema,
   NativeAuthExchangeInputSchema,
+  OAuthProviderSchema,
+  PasswordResetConfirmInputSchema,
+  PasswordResetRequestInputSchema,
 } from "@kipivo/auth";
 import { Hono } from "hono";
 import { z } from "zod";
@@ -116,6 +121,124 @@ export function createAuthRoutes(deps: {
     }
 
     return c.json(result.data, 200);
+  });
+
+  routes.post("/magic-link/request", async (c) => {
+    const parsed = MagicLinkRequestInputSchema.safeParse(await c.req.json());
+    if (!parsed.success) {
+      return c.json({ code: "INVALID_INPUT", message: parsed.error.message }, 400);
+    }
+
+    const result = await authService.requestMagicLink({
+      email: parsed.data.email,
+      ...(parsed.data.name ? { name: parsed.data.name } : {}),
+    });
+    return c.json(result, 200);
+  });
+
+  routes.post("/magic-link/verify", async (c) => {
+    const parsed = MagicLinkVerifyInputSchema.safeParse(await c.req.json());
+    if (!parsed.success) {
+      return c.json({ code: "INVALID_INPUT", message: parsed.error.message }, 400);
+    }
+
+    const result = await authService.verifyMagicLink(parsed.data.token);
+    if (!result.ok) {
+      return c.json({ code: result.code, message: result.message }, result.status);
+    }
+
+    c.header(
+      "Set-Cookie",
+      buildSessionCookie(result.data.rawToken, {
+        maxAgeSeconds: SESSION_TTL_SECONDS,
+        secure: cookieSecure,
+      }),
+    );
+    c.header("X-Kipivo-Access-Token", result.data.rawToken);
+    return c.json(result.data.session, 200);
+  });
+
+  routes.post("/password-reset/request", async (c) => {
+    const parsed = PasswordResetRequestInputSchema.safeParse(await c.req.json());
+    if (!parsed.success) {
+      return c.json({ code: "INVALID_INPUT", message: parsed.error.message }, 400);
+    }
+
+    const result = await authService.requestPasswordReset(parsed.data.email);
+    return c.json(result, 200);
+  });
+
+  routes.post("/password-reset/confirm", async (c) => {
+    const parsed = PasswordResetConfirmInputSchema.safeParse(await c.req.json());
+    if (!parsed.success) {
+      return c.json({ code: "INVALID_INPUT", message: parsed.error.message }, 400);
+    }
+
+    const result = await authService.confirmPasswordReset(parsed.data);
+    if (!result.ok) {
+      return c.json({ code: result.code, message: result.message }, result.status);
+    }
+
+    return c.json(result.data, 200);
+  });
+
+  routes.get("/oauth/:provider/start", (c) => {
+    const parsed = OAuthProviderSchema.safeParse(c.req.param("provider"));
+    if (!parsed.success) {
+      return c.json({ code: "UNSUPPORTED_PROVIDER", message: "Unsupported OAuth provider" }, 400);
+    }
+
+    const reqUrl = new URL(c.req.url);
+    const redirectTo =
+      reqUrl.searchParams.get("redirect_to") ?? "http://localhost:3000/account/devices";
+    const started = authService.startOAuth({
+      provider: parsed.data,
+      redirectTo,
+      callbackBaseUrl: `${reqUrl.protocol}//${reqUrl.host}`,
+    });
+
+    if (reqUrl.searchParams.get("format") === "json") {
+      return c.json(started, 200);
+    }
+    return c.redirect(started.authorizationUrl, 302);
+  });
+
+  routes.get("/oauth/:provider/callback", async (c) => {
+    const parsed = OAuthProviderSchema.safeParse(c.req.param("provider"));
+    if (!parsed.success) {
+      return c.json({ code: "UNSUPPORTED_PROVIDER", message: "Unsupported OAuth provider" }, 400);
+    }
+
+    const reqUrl = new URL(c.req.url);
+    const state = reqUrl.searchParams.get("state") ?? "";
+    const code = reqUrl.searchParams.get("code") ?? "";
+    const email = reqUrl.searchParams.get("email") ?? undefined;
+    const name = reqUrl.searchParams.get("name") ?? undefined;
+
+    const result = await authService.completeOAuthCallback({
+      provider: parsed.data,
+      state,
+      code,
+      ...(email ? { email } : {}),
+      ...(name ? { name } : {}),
+    });
+    if (!result.ok) {
+      return c.json({ code: result.code, message: result.message }, result.status);
+    }
+
+    c.header(
+      "Set-Cookie",
+      buildSessionCookie(result.data.issued.rawToken, {
+        maxAgeSeconds: SESSION_TTL_SECONDS,
+        secure: cookieSecure,
+      }),
+    );
+    c.header("X-Kipivo-Access-Token", result.data.issued.rawToken);
+
+    if (reqUrl.searchParams.get("format") === "json") {
+      return c.json(result.data.issued.session, 200);
+    }
+    return c.redirect(result.data.redirectTo, 302);
   });
 
   routes.get("/devices", async (c) => {

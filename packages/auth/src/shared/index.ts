@@ -8,6 +8,7 @@ export const AUTH_ROUTES = {
   twoFactor: "/two-factor",
   desktopSignIn: "/desktop-sign-in",
   mobileSignIn: "/mobile-sign-in",
+  cliSignIn: "/cli-sign-in",
   oauthConsent: "/oauth/consent",
 } as const;
 
@@ -29,6 +30,38 @@ export const EmailSignInInputSchema = z.object({
   password: z.string().min(1).max(128),
 });
 export type EmailSignInInput = z.infer<typeof EmailSignInInputSchema>;
+
+export const MagicLinkRequestInputSchema = z.object({
+  email: z.string().email(),
+  name: z.string().min(1).max(80).optional(),
+});
+export type MagicLinkRequestInput = z.infer<typeof MagicLinkRequestInputSchema>;
+
+export const MagicLinkVerifyInputSchema = z.object({
+  token: z.string().min(16),
+});
+export type MagicLinkVerifyInput = z.infer<typeof MagicLinkVerifyInputSchema>;
+
+export const PasswordResetRequestInputSchema = z.object({
+  email: z.string().email(),
+});
+export type PasswordResetRequestInput = z.infer<typeof PasswordResetRequestInputSchema>;
+
+export const PasswordResetConfirmInputSchema = z.object({
+  token: z.string().min(16),
+  newPassword: z.string().min(10).max(128),
+});
+export type PasswordResetConfirmInput = z.infer<typeof PasswordResetConfirmInputSchema>;
+
+export const OAuthProviderSchema = z.enum(["github", "google"]);
+export type OAuthProvider = z.infer<typeof OAuthProviderSchema>;
+
+export const RegisterDeviceInputSchema = z.object({
+  label: z.string().min(1).max(80),
+  surface: AuthClientSurfaceSchema,
+  publicKeyFingerprint: z.string().min(16),
+});
+export type RegisterDeviceInput = z.infer<typeof RegisterDeviceInputSchema>;
 
 export const AuthUserSchema = z.object({
   id: z.string().min(1),
@@ -105,12 +138,17 @@ export async function computeS256Challenge(codeVerifier: string): Promise<string
 
 export function buildNativeBrowserAuthUrl(input: {
   webOrigin: string;
-  surface: "desktop" | "mobile";
+  surface: "desktop" | "mobile" | "cli";
   codeChallenge: string;
   state: string;
   redirectUri?: string;
 }): string {
-  const route = input.surface === "desktop" ? AUTH_ROUTES.desktopSignIn : AUTH_ROUTES.mobileSignIn;
+  const route =
+    input.surface === "desktop"
+      ? AUTH_ROUTES.desktopSignIn
+      : input.surface === "mobile"
+        ? AUTH_ROUTES.mobileSignIn
+        : AUTH_ROUTES.cliSignIn;
   const url = new URL(route, input.webOrigin);
   url.searchParams.set("code_challenge", input.codeChallenge);
   url.searchParams.set("code_challenge_method", "S256");

@@ -6,17 +6,27 @@ import {
   createPkcePair,
   EmailSignInInputSchema,
   EmailSignUpInputSchema,
+  MagicLinkRequestInputSchema,
+  MagicLinkVerifyInputSchema,
   NATIVE_AUTH_CALLBACK_URL,
   NativeAuthExchangeInputSchema,
   NativeAuthExchangeOutputSchema,
   parseNativeAuthCallback,
+  PasswordResetConfirmInputSchema,
+  PasswordResetRequestInputSchema,
+  RegisterDeviceInputSchema,
   type AuthSession,
   type CloudDeviceSummary,
   type EmailSignInInput,
   type EmailSignUpInput,
+  type MagicLinkRequestInput,
+  type MagicLinkVerifyInput,
   type NativeAuthExchangeInput,
   type NativeAuthExchangeOutput,
+  type PasswordResetConfirmInput,
+  type PasswordResetRequestInput,
   type PkcePair,
+  type RegisterDeviceInput,
 } from "../shared/index.js";
 
 export interface AuthClientOptions {
@@ -40,10 +50,19 @@ export class AuthApiError extends Error {
 export interface AuthClient {
   signUpWithEmail(input: EmailSignUpInput): Promise<AuthSession>;
   signInWithEmail(input: EmailSignInInput): Promise<AuthSession>;
+  requestMagicLink(
+    input: MagicLinkRequestInput,
+  ): Promise<{ ok: true; devToken?: string; expiresAt: string }>;
+  verifyMagicLink(input: MagicLinkVerifyInput): Promise<AuthSession>;
+  requestPasswordReset(
+    input: PasswordResetRequestInput,
+  ): Promise<{ ok: true; devToken?: string; expiresAt?: string }>;
+  confirmPasswordReset(input: PasswordResetConfirmInput): Promise<{ ok: true }>;
   signOut(): Promise<void>;
   getSession(): Promise<AuthSession | null>;
   exchangeNativeAuthCode(input: NativeAuthExchangeInput): Promise<NativeAuthExchangeOutput>;
   listDevices(): Promise<CloudDeviceSummary[]>;
+  registerDevice(input: RegisterDeviceInput): Promise<CloudDeviceSummary>;
   revokeDevice(deviceId: string): Promise<void>;
 }
 
@@ -108,6 +127,46 @@ export function createAuthClient(options: AuthClientOptions): AuthClient {
         AuthSessionSchema,
       );
     },
+    async requestMagicLink(input) {
+      const parsed = MagicLinkRequestInputSchema.parse(input);
+      return requestJson(
+        "/api/auth/magic-link/request",
+        { method: "POST", body: parsed },
+        z.object({
+          ok: z.literal(true),
+          devToken: z.string().optional(),
+          expiresAt: z.string().min(1),
+        }),
+      );
+    },
+    async verifyMagicLink(input) {
+      const parsed = MagicLinkVerifyInputSchema.parse(input);
+      return requestJson(
+        "/api/auth/magic-link/verify",
+        { method: "POST", body: parsed },
+        AuthSessionSchema,
+      );
+    },
+    async requestPasswordReset(input) {
+      const parsed = PasswordResetRequestInputSchema.parse(input);
+      return requestJson(
+        "/api/auth/password-reset/request",
+        { method: "POST", body: parsed },
+        z.object({
+          ok: z.literal(true),
+          devToken: z.string().optional(),
+          expiresAt: z.string().optional(),
+        }),
+      );
+    },
+    async confirmPasswordReset(input) {
+      const parsed = PasswordResetConfirmInputSchema.parse(input);
+      return requestJson(
+        "/api/auth/password-reset/confirm",
+        { method: "POST", body: parsed },
+        z.object({ ok: z.literal(true) }),
+      );
+    },
     async signOut() {
       await requestJson(
         "/api/auth/sign-out",
@@ -128,6 +187,14 @@ export function createAuthClient(options: AuthClientOptions): AuthClient {
     },
     async listDevices() {
       return requestJson("/api/auth/devices", { method: "GET" }, z.array(CloudDeviceSummarySchema));
+    },
+    async registerDevice(input) {
+      const parsed = RegisterDeviceInputSchema.parse(input);
+      return requestJson(
+        "/api/auth/devices",
+        { method: "POST", body: parsed },
+        CloudDeviceSummarySchema,
+      );
     },
     async revokeDevice(deviceId) {
       await requestJson(
@@ -150,7 +217,7 @@ export interface PendingNativeBrowserAuth {
 
 export async function startNativeBrowserAuth(input: {
   webOrigin: string;
-  surface: "desktop" | "mobile";
+  surface: "desktop" | "mobile" | "cli";
   redirectUri?: string;
 }): Promise<PendingNativeBrowserAuth> {
   const pkce = await createPkcePair();

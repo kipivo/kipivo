@@ -96,6 +96,22 @@ export class PgCloudApiStore implements CloudApiStore {
     });
   }
 
+  async updateUserPasswordHash(userId: string, passwordHash: string): Promise<boolean> {
+    const updated = await this.#users.updateById(userId, {
+      passwordHash,
+      updatedAt: new Date(),
+    });
+    return updated !== null;
+  }
+
+  async markUserEmailVerified(userId: string): Promise<boolean> {
+    const updated = await this.#users.updateById(userId, {
+      emailVerified: true,
+      updatedAt: new Date(),
+    });
+    return updated !== null;
+  }
+
   async createSession(session: StoredSessionRecord): Promise<void> {
     await this.#sessions.insert({
       id: session.sessionId,

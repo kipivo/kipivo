@@ -28,6 +28,24 @@ export class InMemoryCloudApiStore implements CloudApiStore {
     this.#usersByEmail.set(user.email.toLowerCase(), user);
   }
 
+  async updateUserPasswordHash(userId: string, passwordHash: string): Promise<boolean> {
+    const existing = this.#usersById.get(userId);
+    if (!existing) return false;
+    const updated: StoredUserRecord = { ...existing, passwordHash };
+    this.#usersById.set(userId, updated);
+    this.#usersByEmail.set(updated.email.toLowerCase(), updated);
+    return true;
+  }
+
+  async markUserEmailVerified(userId: string): Promise<boolean> {
+    const existing = this.#usersById.get(userId);
+    if (!existing) return false;
+    const updated: StoredUserRecord = { ...existing, emailVerified: true };
+    this.#usersById.set(userId, updated);
+    this.#usersByEmail.set(updated.email.toLowerCase(), updated);
+    return true;
+  }
+
   async createSession(session: StoredSessionRecord): Promise<void> {
     this.#sessionsByTokenHash.set(session.tokenHash, session);
   }

@@ -192,18 +192,29 @@ function DesktopCockpitPage() {
     }
   }, [client, syncWorkspaceState]);
 
-  // Hydrate persisted auth session + verify cookie session on mount
+  // Hydrate persisted auth session + protected Tauri secret vault + verify cookie session on mount
   useEffect(() => {
-    const stored = readStoredAccount();
-    if (stored) {
-      setAccount(stored);
-      setOnboardingDone(readOnboardingDone(stored.user.id));
-      setAuthHydrated(true);
-      return;
-    }
-
     void (async () => {
       try {
+        const stored = readStoredAccount();
+        if (stored) {
+          let token = stored.accessToken;
+          if (!token && isTauriRuntime()) {
+            token =
+              (await invoke<string | null>("kipivo_secret_get", {
+                key: "cloud.access_token",
+              })) ?? undefined;
+          }
+          const hydrated: DesktopAuthAccount = {
+            ...stored,
+            ...(token ? { accessToken: token } : {}),
+          };
+          setAccount(hydrated);
+          setOnboardingDone(readOnboardingDone(hydrated.user.id));
+          setAuthHydrated(true);
+          return;
+        }
+
         const remoteSession = await authClient.getSession();
         if (remoteSession) {
           const hydrated: DesktopAuthAccount = {
@@ -227,11 +238,40 @@ function DesktopCockpitPage() {
   }, [refreshLocalCore]);
 
   function handleAuthenticated(nextAccount: DesktopAuthAccount) {
-    if (typeof window !== "undefined") {
-      window.localStorage.setItem(AUTH_STORAGE_KEY, JSON.stringify(nextAccount));
+    if (isTauriRuntime() && nextAccount.accessToken) {
+      void invoke("kipivo_secret_set", {
+        key: "cloud.access_token",
+        value: nextAccount.accessToken,
+      }).catch(() => {});
     }
+
+    if (typeof window !== "undefined") {
+      // Never write raw accessToken to localStorage when Tauri vault is active
+      const persisted: DesktopAuthAccount = isTauriRuntime()
+        ? { user: nextAccount.user, expiresAt: nextAccount.expiresAt }
+        : nextAccount;
+      window.localStorage.setItem(AUTH_STORAGE_KEY, JSON.stringify(persisted));
+    }
+
     setAccount(nextAccount);
     setOnboardingDone(readOnboardingDone(nextAccount.user.id));
+
+    // Auto-register this Desktop host with Cloud Devices registry (best-effort)
+    const hostFingerprint = `SHA256:${(health?.hostId ?? "desktop-host-local")
+      .replace(/[^a-zA-Z0-9]/g, "")
+      .padEnd(24, "0")
+      .slice(0, 32)}`;
+    const registerClient = createAuthClient({
+      apiBaseUrl: "",
+      getAccessToken: () => nextAccount.accessToken ?? null,
+    });
+    void registerClient
+      .registerDevice({
+        label: `Kipivo Desktop (${health?.hostId ?? "Local Host"})`,
+        surface: "desktop",
+        publicKeyFingerprint: hostFingerprint,
+      })
+      .catch(() => {});
   }
 
   function handleCompleteOnboarding(selectedWorkspaceId: string | null) {
@@ -252,6 +292,9 @@ function DesktopCockpitPage() {
       await authClient.signOut();
     } catch {
       // Clear local session regardless of cloud reachability
+    }
+    if (isTauriRuntime()) {
+      await invoke("kipivo_secret_delete", { key: "cloud.access_token" }).catch(() => {});
     }
     if (typeof window !== "undefined") {
       window.localStorage.removeItem(AUTH_STORAGE_KEY);

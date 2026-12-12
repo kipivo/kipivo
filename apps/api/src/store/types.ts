@@ -33,6 +33,8 @@ export interface CloudApiStore {
   findUserByEmail(email: string): Promise<StoredUserRecord | null>;
   findUserById(userId: string): Promise<StoredUserRecord | null>;
   createUser(user: StoredUserRecord): Promise<void>;
+  updateUserPasswordHash(userId: string, passwordHash: string): Promise<boolean>;
+  markUserEmailVerified(userId: string): Promise<boolean>;
   createSession(session: StoredSessionRecord): Promise<void>;
   findSessionByTokenHash(tokenHash: string): Promise<StoredSessionRecord | null>;
   deleteSessionByTokenHash(tokenHash: string): Promise<void>;

@@ -1,6 +1,7 @@
 #![forbid(unsafe_code)]
 
 mod auth_flow;
+mod secret_store;
 mod sidecar;
 mod tray;
 mod uds_bridge;
@@ -9,6 +10,7 @@ use std::collections::HashMap;
 use std::time::Duration;
 
 use auth_flow::{LoopbackAuthPoll, LoopbackAuthStart, OAuthLoopbackManager, open_external_url};
+use secret_store::LocalSecretStore;
 use sidecar::{DaemonSidecarManager, DaemonSpawnSpec, DaemonStatusSnapshot};
 use tauri::{Manager, RunEvent, State, WindowEvent};
 use uds_bridge::{RpcBridgeResponse, proxy_rpc_over_uds};
@@ -79,6 +81,26 @@ fn kipivo_set_keep_alive(keep_alive: bool, manager: State<'_, DaemonSidecarManag
     manager.set_keep_running_on_window_close(keep_alive)
 }
 
+#[tauri::command]
+fn kipivo_secret_set(key: String, value: String) -> Result<(), String> {
+    LocalSecretStore::open_default().set(&key, &value)
+}
+
+#[tauri::command]
+fn kipivo_secret_get(key: String) -> Result<Option<String>, String> {
+    LocalSecretStore::open_default().get(&key)
+}
+
+#[tauri::command]
+fn kipivo_secret_delete(key: String) -> Result<bool, String> {
+    LocalSecretStore::open_default().delete(&key)
+}
+
+#[tauri::command]
+fn kipivo_secret_list() -> Result<Vec<String>, String> {
+    LocalSecretStore::open_default().list_keys()
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     let app = tauri::Builder::default()
@@ -107,7 +129,11 @@ pub fn run() {
             kipivo_daemon_status,
             kipivo_start_daemon,
             kipivo_stop_daemon,
-            kipivo_set_keep_alive
+            kipivo_set_keep_alive,
+            kipivo_secret_set,
+            kipivo_secret_get,
+            kipivo_secret_delete,
+            kipivo_secret_list
         ])
         .build(tauri::generate_context!())
         .expect("error while building Kipivo Desktop");
