@@ -1,0 +1,31 @@
+tests/integration/bot.test.mjs
+  s_d4677f991ef9c9::t_2d36d3847e7bc7 1195-1252
+packages/client/src/index.ts
+  s_d4677f991ef9c9::t_fe438fda83b516 252
+packages/client/src/bot-job-board.ts
+  s_d4677f991ef9c9::t_d32fccc136b199 34,47,54-63,87
+  s_d4677f991ef9c9::t_fe438fda83b516 1-33,36-46,48,64-86,88-118
+  s_d4677f991ef9c9::t_70c7e7d3ae09aa 35,49-53
+apps/cli/src/commands/bot-jobs.ts
+  s_d4677f991ef9c9::t_31ba7258cb9616 3-10,20-23,73-96,112,122-126,141-161,187
+apps/cli/src/cli-runner.ts
+  s_d4677f991ef9c9::t_31ba7258cb9616 500
+packages/client/src/bot-job-board.test.ts
+  s_d4677f991ef9c9::t_5c60d0f9652111 1-94
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.6.24",
+  "base_commit_sha": "75a405ec4a267acd6fa71dd559f9bd4e470048d3",
+  "prompts": {},
+  "sessions": {
+    "s_d4677f991ef9c9": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a26948-4d46-7850-be4d-bff71f744bc8",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "Zack <heyloyep@gmail.com>"
+    }
+  }
+}
