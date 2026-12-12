@@ -1,10 +1,168 @@
 import { randomBytes, timingSafeEqual } from "node:crypto";
+import { betterAuth } from "better-auth";
+import { drizzleAdapter } from "better-auth/adapters/drizzle";
+import { memoryAdapter } from "better-auth/adapters/memory";
+import { bearer } from "better-auth/plugins/bearer";
+import { magicLink } from "better-auth/plugins/magic-link";
 import {
   computeS256Challenge,
   NativeAuthExchangeInputSchema,
   toBase64Url,
+  type AuthSession,
   type NativeAuthExchangeInput,
+  type OAuthProvider,
 } from "../shared/index.js";
+
+export interface BetterAuthOAuthProviderConfig {
+  clientId: string;
+  clientSecret: string;
+}
+
+export interface CreateKipivoAuthOptions {
+  /** Base URL of the API server (e.g. https://api.kipivo.com or http://localhost:3001). */
+  baseURL: string;
+  /** Signing secret for Better Auth sessions and state tokens (min 32 chars in production). */
+  secret: string;
+  /** Trusted browser/Tauri origins allowed for CSRF & CORS checks. */
+  trustedOrigins?: string[];
+  /** Whether to mark session cookies with the Secure attribute. */
+  useSecureCookies?: boolean;
+  /** Optional Drizzle PostgreSQL database + Better Auth schema tables (`user`, `session`, `account`, `verification`). */
+  drizzle?: {
+    db: object;
+    schema: Record<string, unknown>;
+  };
+  /** Optional in-memory store backing object for zero-DB tests. */
+  memoryDb?: Record<string, unknown[]>;
+  /** Configured OAuth providers (GitHub / Google). */
+  socialProviders?: Partial<Record<OAuthProvider, BetterAuthOAuthProviderConfig>>;
+  /** Callback invoked when Better Auth sends a Magic Link. */
+  onSendMagicLink?: (payload: { email: string; url: string; token: string }) => Promise<void>;
+  /** Callback invoked when Better Auth sends a Password Reset email. */
+  onSendResetPassword?: (payload: {
+    user: { id: string; email: string; name: string };
+    url: string;
+    token: string;
+  }) => Promise<void>;
+}
+
+export function createKipivoAuth(options: CreateKipivoAuthOptions) {
+  const database = options.drizzle
+    ? drizzleAdapter(options.drizzle.db, {
+        provider: "pg",
+        schema: options.drizzle.schema,
+      })
+    : memoryAdapter(
+        options.memoryDb ?? {
+          user: [],
+          session: [],
+          account: [],
+          verification: [],
+        },
+      );
+
+  const socialProviders: {
+    github?: { clientId: string; clientSecret: string };
+    google?: { clientId: string; clientSecret: string };
+  } = {};
+  if (options.socialProviders?.github) {
+    socialProviders.github = {
+      clientId: options.socialProviders.github.clientId,
+      clientSecret: options.socialProviders.github.clientSecret,
+    };
+  }
+  if (options.socialProviders?.google) {
+    socialProviders.google = {
+      clientId: options.socialProviders.google.clientId,
+      clientSecret: options.socialProviders.google.clientSecret,
+    };
+  }
+
+  return betterAuth({
+    baseURL: options.baseURL,
+    basePath: "/api/auth",
+    secret: options.secret,
+    database,
+    trustedOrigins: options.trustedOrigins ?? [],
+    emailAndPassword: {
+      enabled: true,
+      minPasswordLength: 10,
+      maxPasswordLength: 128,
+      async sendResetPassword(data) {
+        if (!options.onSendResetPassword) {
+          throw new Error("EMAIL_DELIVERY_UNAVAILABLE");
+        }
+        await options.onSendResetPassword({
+          user: {
+            id: data.user.id,
+            email: data.user.email,
+            name: data.user.name,
+          },
+          url: data.url,
+          token: data.token,
+        });
+      },
+    },
+    ...(Object.keys(socialProviders).length > 0 ? { socialProviders } : {}),
+    session: {
+      expiresIn: 60 * 60 * 24 * 7, // 7 days
+      updateAge: 60 * 60 * 24, // refresh daily
+    },
+    advanced: {
+      useSecureCookies: options.useSecureCookies ?? false,
+    },
+    plugins: [
+      bearer(),
+      magicLink({
+        expiresIn: 60 * 15, // 15 minutes
+        async sendMagicLink(data) {
+          if (!options.onSendMagicLink) {
+            throw new Error("EMAIL_DELIVERY_UNAVAILABLE");
+          }
+          await options.onSendMagicLink({
+            email: data.email,
+            url: data.url,
+            token: data.token,
+          });
+        },
+      }),
+    ],
+  });
+}
+
+export type KipivoBetterAuth = ReturnType<typeof createKipivoAuth>;
+
+export function toKipivoAuthSession(
+  raw: {
+    session: { id: string; expiresAt: Date | string };
+    user: {
+      id: string;
+      email: string;
+      name: string;
+      emailVerified: boolean;
+      createdAt: Date | string;
+    };
+  } | null,
+): AuthSession | null {
+  if (!raw) return null;
+  return {
+    sessionId: raw.session.id,
+    expiresAt:
+      raw.session.expiresAt instanceof Date
+        ? raw.session.expiresAt.toISOString()
+        : String(raw.session.expiresAt),
+    user: {
+      id: raw.user.id,
+      email: raw.user.email,
+      name: raw.user.name,
+      emailVerified: Boolean(raw.user.emailVerified),
+      createdAt:
+        raw.user.createdAt instanceof Date
+          ? raw.user.createdAt.toISOString()
+          : String(raw.user.createdAt),
+    },
+  };
+}
 
 export interface IssuedNativeAuthCode {
   code: string;

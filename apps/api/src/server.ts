@@ -1,6 +1,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { CLOUD_MIGRATIONS_DIR, createPostgresDb, migratePostgresDb } from "@kipivo/db";
+import { sql } from "drizzle-orm";
 import { createCloudApiApp } from "./app.js";
 import { loadApiEnv } from "./env.js";
 import { DevOutboxEmailDelivery, ResendEmailDelivery } from "./lib/email.js";
@@ -25,7 +26,17 @@ function resolveMigrationsFolder(): string {
 
 const readyPromise =
   pgHandle && env.autoMigrate
-    ? migratePostgresDb(pgHandle, resolveMigrationsFolder()).catch((err) => {
+    ? (async () => {
+        if (process.env.RESET_CANARY_SCHEMA === "true") {
+          console.warn("[kipivo-api] RESET_CANARY_SCHEMA=true: resetting pre-launch canary schema");
+          await pgHandle.db.execute(
+            sql.raw(
+              "DROP SCHEMA IF EXISTS drizzle CASCADE; DROP SCHEMA public CASCADE; CREATE SCHEMA public;",
+            ),
+          );
+        }
+        return migratePostgresDb(pgHandle, resolveMigrationsFolder());
+      })().catch((err) => {
         console.error("[kipivo-api] Auto-migration failed:", err);
         throw err;
       })
@@ -40,6 +51,7 @@ const emailDelivery = env.resendApiKey
 const app = createCloudApiApp({
   ...(pgHandle
     ? {
+        db: pgHandle.db,
         store: new PgCloudApiStore(pgHandle.db),
         authCodes: new PgNativeAuthCodeStore(pgHandle.db),
       }
@@ -55,6 +67,8 @@ const app = createCloudApiApp({
       : {}),
   },
   allowDevTokenPreview: env.allowDevTokenPreview,
+  authSecret: env.authSecret,
+  authBaseUrl: env.authBaseUrl,
   appWebOrigin: env.appWebOrigin,
   allowedOrigins: env.allowedOrigins,
   cookieSecure: env.cookieSecure,

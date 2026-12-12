@@ -19,6 +19,7 @@
     "@kipivo/protocol": "workspace:",
     "@orpc/server": "catalog:",
     "@voidmix/drizzle": "catalog:",
+    "better-auth": "catalog:",
     "drizzle-orm": "catalog:",
     "hono": "catalog:",
     "zod": "catalog:"

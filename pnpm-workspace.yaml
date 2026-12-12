@@ -20,6 +20,7 @@ catalog:
   "@tauri-apps/api": "2.13.0"
   "@voidmix/drizzle": "0.3.1"
   "@voidmix/ui": "0.1.2"
+  better-auth: "1.7.30"
   drizzle-orm: "1.0.0-rc.6"
   hono: "5.0.1"
   postgres: "4.3.0"

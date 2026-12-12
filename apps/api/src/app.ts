@@ -1,5 +1,6 @@
 import type { OAuthProvider } from "@kipivo/auth";
 import { InMemoryNativeAuthCodeStore, type NativeAuthCodeStore } from "@kipivo/auth/server";
+import type { CloudDatabase } from "@kipivo/db";
 import { Hono } from "hono";
 import { cors } from "hono/cors";
 import { DEFAULT_ALLOWED_ORIGINS, DEFAULT_API_VERSION } from "./env.js";
@@ -15,14 +16,16 @@ import { DeviceService } from "./services/device.service.js";
 import { type CloudApiStore, InMemoryCloudApiStore } from "./store/index.js";
 
 export interface CreateCloudApiAppOptions {
+  db?: CloudDatabase;
   store?: CloudApiStore;
   authCodes?: NativeAuthCodeStore;
   relayHub?: StatelessRelayHub;
   channelFetchImpl?: typeof fetch;
-  authFetchImpl?: typeof fetch;
   emailDelivery?: EmailDeliveryPort | null;
   oauthConfigs?: Partial<Record<OAuthProvider, OAuthProviderConfig>>;
   allowDevTokenPreview?: boolean;
+  authSecret?: string;
+  authBaseUrl?: string;
   appWebOrigin?: string;
   readyPromise?: Promise<unknown>;
   allowedOrigins?: string[];
@@ -42,16 +45,19 @@ export function createCloudApiApp(options: CreateCloudApiAppOptions = {}): Hono 
   const apiVersion = options.apiVersion ?? DEFAULT_API_VERSION;
 
   const authService = new AuthService({
-    store,
     authCodes,
     nowMs,
+    trustedOrigins: allowedOrigins,
+    cookieSecure,
+    ...(options.db ? { db: options.db } : {}),
+    ...(options.authBaseUrl ? { baseURL: options.authBaseUrl } : {}),
+    ...(options.authSecret ? { secret: options.authSecret } : {}),
     ...(options.allowDevTokenPreview !== undefined
       ? { allowDevTokenPreview: options.allowDevTokenPreview }
       : {}),
     ...(options.oauthConfigs ? { oauthConfigs: options.oauthConfigs } : {}),
     ...(options.emailDelivery !== undefined ? { emailDelivery: options.emailDelivery } : {}),
     ...(options.appWebOrigin ? { appWebOrigin: options.appWebOrigin } : {}),
-    ...(options.authFetchImpl ? { fetchImpl: options.authFetchImpl } : {}),
   });
   const deviceService = new DeviceService({
     store,

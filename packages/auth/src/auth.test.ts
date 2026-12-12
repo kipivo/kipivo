@@ -1,7 +1,12 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { createAuthClient, startNativeBrowserAuth } from "./client/index.js";
-import { InMemoryNativeAuthCodeStore, verifyPkceS256 } from "./server/index.js";
+import {
+  createKipivoAuth,
+  InMemoryNativeAuthCodeStore,
+  toKipivoAuthSession,
+  verifyPkceS256,
+} from "./server/index.js";
 import { NATIVE_AUTH_CALLBACK_URL } from "./shared/index.js";
 
 test("Desktop/Web/API native PKCE flow issues, verifies, and enforces single-use + state integrity", async () => {
@@ -122,4 +127,47 @@ test("createAuthClient handles email sign-up, sign-in, and device revocation", a
   await client.revokeDevice("dev_lost_01");
   assert.equal(requests.length, 2);
   assert.equal(requests[1], "DELETE https://api.kipivo.dev/api/auth/devices/dev_lost_01");
+});
+
+test("createKipivoAuth runs Better Auth email/password, bearer session, and magic link verification natively", async () => {
+  let capturedMagicToken = "";
+  const auth = createKipivoAuth({
+    baseURL: "http://auth.local",
+    secret: "kipivo-unit-test-better-auth-secret-32chars",
+    trustedOrigins: ["http://auth.local"],
+    async onSendMagicLink({ token }) {
+      capturedMagicToken = token;
+    },
+  });
+
+  const signUp = await auth.api.signUpEmail({
+    body: {
+      email: "ba-user@kipivo.com",
+      password: "better-auth-password-2026",
+      name: "BA User",
+    },
+    returnHeaders: true,
+  });
+  const bearerToken = signUp.headers.get("set-auth-token") ?? signUp.response.token;
+  assert.ok(bearerToken);
+
+  const sessionRes = await auth.api.getSession({
+    headers: new Headers({ authorization: `Bearer ${bearerToken}` }),
+  });
+  const mapped = toKipivoAuthSession(sessionRes);
+  assert.equal(mapped?.user.email, "ba-user@kipivo.com");
+
+  await auth.api.signInMagicLink({
+    body: { email: "ba-magic@kipivo.com", name: "BA Magic" },
+    headers: new Headers(),
+  });
+  assert.ok(capturedMagicToken.length > 10);
+
+  const verified = await auth.api.magicLinkVerify({
+    query: { token: capturedMagicToken },
+    headers: new Headers(),
+    returnHeaders: true,
+  });
+  assert.equal(verified.response?.user.email, "ba-magic@kipivo.com");
+  assert.equal(verified.response?.user.emailVerified, true);
 });

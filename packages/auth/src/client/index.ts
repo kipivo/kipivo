@@ -1,3 +1,5 @@
+import { createAuthClient as createBetterAuthClientRaw } from "better-auth/client";
+import { magicLinkClient } from "better-auth/client/plugins";
 import { z } from "zod";
 import {
   AuthSessionSchema,
@@ -33,6 +35,17 @@ export interface AuthClientOptions {
   apiBaseUrl: string;
   fetchImpl?: typeof fetch;
   getAccessToken?: () => string | null | Promise<string | null>;
+}
+
+/**
+ * Direct Better Auth client instance (with `magicLinkClient()` plugin) for callers
+ * that want raw Better Auth methods alongside Kipivo's typed `createAuthClient` facade.
+ */
+export function createKipivoBetterAuthClient(options: { baseURL?: string }) {
+  return createBetterAuthClientRaw({
+    ...(options.baseURL ? { baseURL: options.baseURL } : {}),
+    plugins: [magicLinkClient()],
+  });
 }
 
 export class AuthApiError extends Error {

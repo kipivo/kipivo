@@ -6,17 +6,17 @@ import type {
   NativeAuthExchangeInput,
   OAuthProvider,
 } from "@kipivo/auth";
-import type { NativeAuthCodeStore } from "@kipivo/auth/server";
-import { extractTokenFromRequest } from "../lib/cookie.js";
 import {
-  generateEntityId,
-  generateOpaqueToken,
-  hashPassword,
-  sha256Hex,
-  verifyPassword,
-} from "../lib/crypto.js";
+  createKipivoAuth,
+  toKipivoAuthSession,
+  type BetterAuthOAuthProviderConfig,
+  type KipivoBetterAuth,
+  type NativeAuthCodeStore,
+} from "@kipivo/auth/server";
+import { betterAuthSchema, type CloudDatabase } from "@kipivo/db";
+import { APIError } from "better-auth";
 import { DevOutboxEmailDelivery, type EmailDeliveryPort } from "../lib/email.js";
-import type { CloudApiStore, StoredUserRecord } from "../store/types.js";
+import { sha256Hex } from "../lib/crypto.js";
 
 export const SESSION_TTL_MS = 7 * 24 * 60 * 60_000;
 export const SESSION_TTL_SECONDS = Math.floor(SESSION_TTL_MS / 1000);
@@ -30,6 +30,7 @@ export interface ResolvedSession {
 export interface IssuedSession {
   rawToken: string;
   session: AuthSession;
+  setCookies: string[];
 }
 
 export interface NativeCodeIssueInput {
@@ -37,20 +38,6 @@ export interface NativeCodeIssueInput {
   surface: "desktop" | "mobile" | "cli";
   codeChallenge: string;
   redirectUri: string;
-}
-
-export interface OneTimeTokenRecord {
-  email: string;
-  name?: string;
-  expiresAtMs: number;
-  used: boolean;
-}
-
-export interface OAuthStateRecord {
-  provider: OAuthProvider;
-  redirectTo: string;
-  callbackUrl: string;
-  expiresAtMs: number;
 }
 
 export interface OAuthProviderConfig {
@@ -62,110 +49,288 @@ export type ServiceResult<T> =
   | { ok: true; data: T }
   | { ok: false; status: 400 | 401 | 403 | 404 | 409 | 503; code: string; message: string };
 
+interface InternalBetterAuthAdapter {
+  createSession(
+    userId: string,
+    dontRememberMe?: boolean,
+  ): Promise<{ id: string; token: string; expiresAt: Date; userId: string }>;
+  findUserById(userId: string): Promise<{
+    id: string;
+    email: string;
+    name: string;
+    emailVerified: boolean;
+    createdAt: Date;
+  } | null>;
+  findUserByEmail(email: string): Promise<{
+    user: {
+      id: string;
+      email: string;
+      name: string;
+      emailVerified: boolean;
+      createdAt: Date;
+    };
+  } | null>;
+  createUser(user: { email: string; name: string; emailVerified: boolean }): Promise<{
+    id: string;
+    email: string;
+    name: string;
+    emailVerified: boolean;
+    createdAt: Date;
+  }>;
+}
+
+function normalizeStatus(code: number): 400 | 401 | 403 | 404 | 409 | 503 {
+  if (code === 401 || code === 403 || code === 404 || code === 409 || code === 503) {
+    return code;
+  }
+  if (code === 422) return 409;
+  return 400;
+}
+
+function mapBetterAuthError(
+  err: unknown,
+  fallback: { status: 400 | 401 | 403 | 404 | 409 | 503; code: string; message: string },
+): { ok: false; status: 400 | 401 | 403 | 404 | 409 | 503; code: string; message: string } {
+  if (err instanceof APIError) {
+    const body = err.body as { code?: string; message?: string } | undefined;
+    const rawCode = body?.code ?? fallback.code;
+    const rawMsg = body?.message ?? err.message ?? fallback.message;
+    if (rawCode === "USER_ALREADY_EXISTS" || rawCode === "USER_ALREADY_EXISTS_USE_ANOTHER_EMAIL") {
+      return { ok: false, status: 409, code: "EMAIL_EXISTS", message: rawMsg };
+    }
+    if (rawCode === "INVALID_EMAIL_OR_PASSWORD") {
+      return { ok: false, status: 401, code: "INVALID_CREDENTIALS", message: rawMsg };
+    }
+    return {
+      ok: false,
+      status: normalizeStatus(err.statusCode),
+      code: rawCode,
+      message: rawMsg,
+    };
+  }
+  return { ok: false, ...fallback };
+}
+
+function extractSetCookies(headers: Headers | undefined): string[] {
+  if (!headers) return [];
+  if (typeof headers.getSetCookie === "function") {
+    return headers.getSetCookie();
+  }
+  const single = headers.get("set-cookie");
+  return single ? [single] : [];
+}
+
+/**
+ * Kipivo Cloud Auth Service powered by Better Auth (`user`, `session`, `account`, `verification`).
+ */
 export class AuthService {
-  readonly #store: CloudApiStore;
+  readonly #auth: KipivoBetterAuth;
   readonly #authCodes: NativeAuthCodeStore;
   readonly #nowMs: () => number;
   readonly #allowDevTokenPreview: boolean;
-  readonly #oauthConfigs: Partial<Record<OAuthProvider, OAuthProviderConfig>>;
+  readonly #oauthConfigs: Partial<Record<OAuthProvider, BetterAuthOAuthProviderConfig>>;
   readonly #emailDelivery: EmailDeliveryPort | null;
   readonly #appWebOrigin: string;
-  readonly #fetchImpl: typeof fetch;
-  readonly #magicLinks = new Map<string, OneTimeTokenRecord>();
-  readonly #passwordResets = new Map<string, OneTimeTokenRecord>();
+  readonly #lastDevMagicTokens = new Map<string, string>();
+  readonly #lastDevResetTokens = new Map<string, string>();
+  readonly #devOAuthStates = new Map<
+    string,
+    { provider: OAuthProvider; redirectTo: string; expiresAtMs: number }
+  >();
 
   constructor(deps: {
-    store: CloudApiStore;
     authCodes: NativeAuthCodeStore;
     nowMs: () => number;
+    db?: CloudDatabase;
+    baseURL?: string;
+    secret?: string;
+    trustedOrigins?: string[];
+    cookieSecure?: boolean;
     allowDevTokenPreview?: boolean;
     oauthConfigs?: Partial<Record<OAuthProvider, OAuthProviderConfig>>;
     emailDelivery?: EmailDeliveryPort | null;
     appWebOrigin?: string;
-    fetchImpl?: typeof fetch;
   }) {
-    this.#store = deps.store;
     this.#authCodes = deps.authCodes;
     this.#nowMs = deps.nowMs;
     this.#allowDevTokenPreview = deps.allowDevTokenPreview ?? false;
-    this.#oauthConfigs = deps.oauthConfigs ?? {};
+    this.#appWebOrigin = (deps.appWebOrigin ?? "https://kipivo.com").replace(/\/+$/, "");
     this.#emailDelivery =
       deps.emailDelivery !== undefined
         ? deps.emailDelivery
         : this.#allowDevTokenPreview
           ? new DevOutboxEmailDelivery()
           : null;
-    this.#appWebOrigin = (deps.appWebOrigin ?? "https://kipivo.com").replace(/\/+$/, "");
-    this.#fetchImpl = deps.fetchImpl ?? globalThis.fetch;
+
+    const socialProviders: Partial<Record<OAuthProvider, BetterAuthOAuthProviderConfig>> = {};
+    if (deps.oauthConfigs?.github?.clientId && deps.oauthConfigs.github.clientSecret) {
+      socialProviders.github = {
+        clientId: deps.oauthConfigs.github.clientId,
+        clientSecret: deps.oauthConfigs.github.clientSecret,
+      };
+    }
+    if (deps.oauthConfigs?.google?.clientId && deps.oauthConfigs.google.clientSecret) {
+      socialProviders.google = {
+        clientId: deps.oauthConfigs.google.clientId,
+        clientSecret: deps.oauthConfigs.google.clientSecret,
+      };
+    }
+    this.#oauthConfigs = socialProviders;
+
+    const baseURL = (deps.baseURL ?? "http://cloud.local").replace(/\/+$/, "");
+    const trustedOrigins = Array.from(
+      new Set([
+        ...(deps.trustedOrigins ?? []),
+        this.#appWebOrigin,
+        baseURL,
+        "http://cloud.local",
+        "https://api.kipivo.com",
+        "https://api.next.kipivo.com",
+        "https://kipivo.com",
+        "https://next.kipivo.com",
+      ]),
+    );
+
+    this.#auth = createKipivoAuth({
+      baseURL,
+      secret: deps.secret ?? "kipivo-test-better-auth-secret-minimum-32-chars",
+      trustedOrigins,
+      useSecureCookies: deps.cookieSecure ?? false,
+      ...(deps.db
+        ? {
+            drizzle: {
+              db: deps.db,
+              schema: betterAuthSchema,
+            },
+          }
+        : {}),
+      socialProviders,
+      onSendMagicLink: async ({ email, token }) => {
+        if (!this.#emailDelivery) {
+          throw new Error("EMAIL_DELIVERY_UNAVAILABLE");
+        }
+        const normalized = email.trim().toLowerCase();
+        if (this.#allowDevTokenPreview) {
+          this.#lastDevMagicTokens.set(normalized, token);
+        }
+        const signInLink = `${this.#appWebOrigin}/sign-in?magic_token=${encodeURIComponent(token)}`;
+        await this.#emailDelivery.send({
+          to: normalized,
+          subject: "Your Kipivo one-time sign-in link",
+          text: `Use this one-time token (valid for 15 minutes) to sign in to Kipivo: ${token}\nOr open: ${signInLink}`,
+          html: `<p>Use this one-time token (valid for 15 minutes) to sign in to Kipivo:</p><p><code>${token}</code></p><p><a href="${signInLink}">Sign in to Kipivo</a></p>`,
+        });
+      },
+      onSendResetPassword: async ({ user, token }) => {
+        if (!this.#emailDelivery) {
+          throw new Error("EMAIL_DELIVERY_UNAVAILABLE");
+        }
+        const normalized = user.email.trim().toLowerCase();
+        if (this.#allowDevTokenPreview) {
+          this.#lastDevResetTokens.set(normalized, token);
+        }
+        const resetLink = `${this.#appWebOrigin}/reset-password?token=${encodeURIComponent(token)}`;
+        await this.#emailDelivery.send({
+          to: normalized,
+          subject: "Reset your Kipivo password",
+          text: `Reset your Kipivo password within 15 minutes: ${resetLink}`,
+          html: `<p>Reset your Kipivo password within 15 minutes:</p><p><a href="${resetLink}">${resetLink}</a></p>`,
+        });
+      },
+    });
+  }
+
+  get betterAuth(): KipivoBetterAuth {
+    return this.#auth;
+  }
+
+  async handleBetterAuthRequest(req: Request): Promise<Response> {
+    return this.#auth.handler(req);
   }
 
   async signUpWithEmail(input: EmailSignUpInput): Promise<ServiceResult<IssuedSession>> {
-    const existing = await this.#store.findUserByEmail(input.email);
-    if (existing) {
+    try {
+      const { response, headers } = await this.#auth.api.signUpEmail({
+        body: {
+          email: input.email.trim().toLowerCase(),
+          password: input.password,
+          name: input.name,
+        },
+        returnHeaders: true,
+      });
+      const rawToken = headers.get("set-auth-token") ?? response.token ?? "";
+      const session = await this.#loadSessionByBearerToken(rawToken, response.user);
       return {
-        ok: false,
-        status: 409,
-        code: "EMAIL_EXISTS",
-        message: "Account already exists",
+        ok: true,
+        data: {
+          rawToken,
+          session,
+          setCookies: extractSetCookies(headers),
+        },
       };
+    } catch (err) {
+      return mapBetterAuthError(err, {
+        status: 400,
+        code: "SIGN_UP_FAILED",
+        message: "Failed to create account",
+      });
     }
-
-    const user: StoredUserRecord = {
-      id: generateEntityId("usr"),
-      email: input.email.toLowerCase(),
-      name: input.name,
-      emailVerified: false,
-      createdAt: new Date(this.#nowMs()).toISOString(),
-      passwordHash: hashPassword(input.password),
-    };
-    await this.#store.createUser(user);
-    const issued = await this.#issueSession(user);
-    return { ok: true, data: issued };
   }
 
   async signInWithEmail(input: EmailSignInInput): Promise<ServiceResult<IssuedSession>> {
-    const user = await this.#store.findUserByEmail(input.email);
-    if (!user || !verifyPassword(input.password, user.passwordHash)) {
+    try {
+      const { response, headers } = await this.#auth.api.signInEmail({
+        body: {
+          email: input.email.trim().toLowerCase(),
+          password: input.password,
+        },
+        returnHeaders: true,
+      });
+      const rawToken = headers.get("set-auth-token") ?? response.token ?? "";
+      const session = await this.#loadSessionByBearerToken(rawToken, response.user);
       return {
-        ok: false,
+        ok: true,
+        data: {
+          rawToken,
+          session,
+          setCookies: extractSetCookies(headers),
+        },
+      };
+    } catch (err) {
+      return mapBetterAuthError(err, {
         status: 401,
         code: "INVALID_CREDENTIALS",
         message: "Invalid email or password",
-      };
+      });
     }
-
-    const issued = await this.#issueSession(user);
-    return { ok: true, data: issued };
   }
 
-  async signOutFromRequest(req: Request): Promise<void> {
-    const resolved = await this.resolveSessionFromRequest(req);
-    if (resolved) {
-      await this.#store.deleteSessionByTokenHash(resolved.tokenHash);
+  async signOutFromRequest(req: Request): Promise<{ setCookies: string[] }> {
+    try {
+      const { headers } = await this.#auth.api.signOut({
+        headers: req.headers,
+        returnHeaders: true,
+      });
+      return { setCookies: extractSetCookies(headers) };
+    } catch {
+      return { setCookies: [] };
     }
   }
 
   async resolveSessionFromRequest(req: Request): Promise<ResolvedSession | null> {
-    const rawToken = extractTokenFromRequest(req);
-    if (!rawToken) return null;
-
-    const tokenHash = sha256Hex(rawToken);
-    const stored = await this.#store.findSessionByTokenHash(tokenHash);
-    if (!stored || Date.parse(stored.expiresAt) < this.#nowMs()) {
+    try {
+      const res = await this.#auth.api.getSession({
+        headers: req.headers,
+      });
+      const mapped = toKipivoAuthSession(res);
+      if (!mapped || !res) return null;
+      return {
+        tokenHash: sha256Hex(res.session.token),
+        session: mapped,
+      };
+    } catch {
       return null;
     }
-
-    const user = await this.#store.findUserById(stored.userId);
-    if (!user) return null;
-
-    return {
-      tokenHash,
-      session: {
-        sessionId: stored.sessionId,
-        user: stripPassword(user),
-        expiresAt: stored.expiresAt,
-      },
-    };
   }
 
   async issueNativeCode(input: NativeCodeIssueInput): Promise<{ code: string; expiresAt: string }> {
@@ -189,8 +354,9 @@ export class AuthService {
       };
     }
 
-    const user = await this.#store.findUserById(consumed.userId);
-    if (!user) {
+    const internal = await this.#internalAdapter();
+    const foundUser = await internal.findUserById(consumed.userId);
+    if (!foundUser) {
       return {
         ok: false,
         status: 404,
@@ -199,13 +365,23 @@ export class AuthService {
       };
     }
 
-    const issued = await this.#issueSession(user);
+    const createdSession = await internal.createSession(foundUser.id);
+    const mapped = toKipivoAuthSession({ session: createdSession, user: foundUser });
+    if (!mapped) {
+      return {
+        ok: false,
+        status: 401,
+        code: "SESSION_ISSUE_FAILED",
+        message: "Failed to issue Better Auth session",
+      };
+    }
+
     return {
       ok: true,
       data: {
-        accessToken: issued.rawToken,
-        expiresAt: issued.session.expiresAt,
-        user: issued.session.user,
+        accessToken: createdSession.token,
+        expiresAt: mapped.expiresAt,
+        user: mapped.user,
       },
     };
   }
@@ -223,67 +399,71 @@ export class AuthService {
       };
     }
 
-    const email = input.email.trim().toLowerCase();
-    const rawToken = generateOpaqueToken(24);
-    const tokenHash = sha256Hex(rawToken);
-    const expiresAtMs = this.#nowMs() + ONE_TIME_TOKEN_TTL_MS;
-    this.#magicLinks.set(tokenHash, {
-      email,
-      ...(input.name ? { name: input.name } : {}),
-      expiresAtMs,
-      used: false,
-    });
+    const normalized = input.email.trim().toLowerCase();
+    this.#lastDevMagicTokens.delete(normalized);
+    try {
+      await this.#auth.api.signInMagicLink({
+        body: {
+          email: normalized,
+          ...(input.name ? { name: input.name } : {}),
+          callbackURL: `${this.#appWebOrigin}/devices`,
+        },
+        headers: new Headers(),
+      });
+      const devToken = this.#allowDevTokenPreview
+        ? this.#lastDevMagicTokens.get(normalized)
+        : undefined;
+      this.#lastDevMagicTokens.delete(normalized);
 
-    const signInLink = `${this.#appWebOrigin}/sign-in?magic_token=${encodeURIComponent(rawToken)}`;
-    await this.#emailDelivery.send({
-      to: email,
-      subject: "Your Kipivo one-time sign-in link",
-      text: `Use this one-time token (valid for 15 minutes) to sign in to Kipivo: ${rawToken}\nOr open: ${signInLink}`,
-      html: `<p>Use this one-time token (valid for 15 minutes) to sign in to Kipivo:</p><p><code>${rawToken}</code></p><p><a href="${signInLink}">Sign in to Kipivo</a></p>`,
-    });
-
-    return {
-      ok: true,
-      data: {
+      return {
         ok: true,
-        expiresAt: new Date(expiresAtMs).toISOString(),
-        ...(this.#allowDevTokenPreview ? { devToken: rawToken } : {}),
-      },
-    };
+        data: {
+          ok: true,
+          expiresAt: new Date(this.#nowMs() + ONE_TIME_TOKEN_TTL_MS).toISOString(),
+          ...(devToken ? { devToken } : {}),
+        },
+      };
+    } catch (err) {
+      return mapBetterAuthError(err, {
+        status: 400,
+        code: "MAGIC_LINK_FAILED",
+        message: "Failed to send magic link",
+      });
+    }
   }
 
   async verifyMagicLink(token: string): Promise<ServiceResult<IssuedSession>> {
-    const tokenHash = sha256Hex(token);
-    const record = this.#magicLinks.get(tokenHash);
-    if (!record || record.used || record.expiresAtMs < this.#nowMs()) {
+    try {
+      const { response, headers } = await this.#auth.api.magicLinkVerify({
+        query: { token },
+        headers: new Headers(),
+        returnHeaders: true,
+      });
+      const rawToken = headers.get("set-auth-token") ?? response?.token ?? "";
+      if (!rawToken || !response?.user) {
+        return {
+          ok: false,
+          status: 401,
+          code: "INVALID_MAGIC_LINK",
+          message: "Magic link is invalid or expired",
+        };
+      }
+      const session = await this.#loadSessionByBearerToken(rawToken, response.user);
       return {
-        ok: false,
+        ok: true,
+        data: {
+          rawToken,
+          session,
+          setCookies: extractSetCookies(headers),
+        },
+      };
+    } catch (err) {
+      return mapBetterAuthError(err, {
         status: 401,
         code: "INVALID_MAGIC_LINK",
         message: "Magic link is invalid or expired",
-      };
+      });
     }
-    record.used = true;
-    this.#magicLinks.delete(tokenHash);
-
-    let user = await this.#store.findUserByEmail(record.email);
-    if (!user) {
-      user = {
-        id: generateEntityId("usr"),
-        email: record.email,
-        name: record.name ?? record.email.split("@")[0] ?? "Kipivo User",
-        emailVerified: true,
-        createdAt: new Date(this.#nowMs()).toISOString(),
-        passwordHash: hashPassword(generateOpaqueToken(24)),
-      };
-      await this.#store.createUser(user);
-    } else if (!user.emailVerified) {
-      await this.#store.markUserEmailVerified(user.id);
-      user = { ...user, emailVerified: true };
-    }
-
-    const issued = await this.#issueSession(user);
-    return { ok: true, data: issued };
   }
 
   async requestPasswordReset(
@@ -299,67 +479,55 @@ export class AuthService {
     }
 
     const normalized = email.trim().toLowerCase();
-    const expiresAtMs = this.#nowMs() + ONE_TIME_TOKEN_TTL_MS;
-    const user = await this.#store.findUserByEmail(normalized);
-    if (!user) {
-      // Do not reveal account existence in non-dev mode
-      return { ok: true, data: { ok: true, expiresAt: new Date(expiresAtMs).toISOString() } };
-    }
+    this.#lastDevResetTokens.delete(normalized);
+    try {
+      await this.#auth.api.requestPasswordReset({
+        body: {
+          email: normalized,
+          redirectTo: `${this.#appWebOrigin}/reset-password`,
+        },
+      });
+      const devToken = this.#allowDevTokenPreview
+        ? this.#lastDevResetTokens.get(normalized)
+        : undefined;
+      this.#lastDevResetTokens.delete(normalized);
 
-    const rawToken = generateOpaqueToken(24);
-    this.#passwordResets.set(sha256Hex(rawToken), {
-      email: normalized,
-      expiresAtMs,
-      used: false,
-    });
-
-    const resetLink = `${this.#appWebOrigin}/reset-password?token=${encodeURIComponent(rawToken)}`;
-    await this.#emailDelivery.send({
-      to: normalized,
-      subject: "Reset your Kipivo password",
-      text: `Reset your Kipivo password within 15 minutes: ${resetLink}`,
-      html: `<p>Reset your Kipivo password within 15 minutes:</p><p><a href="${resetLink}">${resetLink}</a></p>`,
-    });
-
-    return {
-      ok: true,
-      data: {
+      return {
         ok: true,
-        expiresAt: new Date(expiresAtMs).toISOString(),
-        ...(this.#allowDevTokenPreview ? { devToken: rawToken } : {}),
-      },
-    };
+        data: {
+          ok: true,
+          expiresAt: new Date(this.#nowMs() + ONE_TIME_TOKEN_TTL_MS).toISOString(),
+          ...(devToken ? { devToken } : {}),
+        },
+      };
+    } catch (err) {
+      return mapBetterAuthError(err, {
+        status: 400,
+        code: "PASSWORD_RESET_FAILED",
+        message: "Failed to request password reset",
+      });
+    }
   }
 
   async confirmPasswordReset(input: {
     token: string;
     newPassword: string;
   }): Promise<ServiceResult<{ ok: true }>> {
-    const tokenHash = sha256Hex(input.token);
-    const record = this.#passwordResets.get(tokenHash);
-    if (!record || record.used || record.expiresAtMs < this.#nowMs()) {
-      return {
-        ok: false,
+    try {
+      await this.#auth.api.resetPassword({
+        body: {
+          token: input.token,
+          newPassword: input.newPassword,
+        },
+      });
+      return { ok: true, data: { ok: true } };
+    } catch (err) {
+      return mapBetterAuthError(err, {
         status: 401,
         code: "INVALID_RESET_TOKEN",
         message: "Password reset token is invalid or expired",
-      };
+      });
     }
-    record.used = true;
-    this.#passwordResets.delete(tokenHash);
-
-    const user = await this.#store.findUserByEmail(record.email);
-    if (!user) {
-      return {
-        ok: false,
-        status: 404,
-        code: "USER_NOT_FOUND",
-        message: "User not found",
-      };
-    }
-
-    await this.#store.updateUserPasswordHash(user.id, hashPassword(input.newPassword));
-    return { ok: true, data: { ok: true } };
   }
 
   async startOAuth(input: {
@@ -371,11 +539,50 @@ export class AuthService {
       authorizationUrl: string;
       state: string;
       mode: "provider" | "dev_preview";
+      setCookies: string[];
     }>
   > {
-    const config = this.#oauthConfigs[input.provider];
-    const hasProviderConfig = Boolean(config?.clientId && config.clientSecret);
-    if (!hasProviderConfig && !this.#allowDevTokenPreview) {
+    const configured = this.#oauthConfigs[input.provider];
+    if (configured) {
+      try {
+        const { response, headers } = await this.#auth.api.signInSocial({
+          body: {
+            provider: input.provider,
+            callbackURL: input.redirectTo,
+            disableRedirect: true,
+          },
+          headers: new Headers(),
+          returnHeaders: true,
+        });
+        const authUrl = response?.url;
+        if (!authUrl) {
+          return {
+            ok: false,
+            status: 400,
+            code: "OAUTH_START_FAILED",
+            message: "Better Auth did not return an authorization URL",
+          };
+        }
+        const parsed = new URL(authUrl);
+        return {
+          ok: true,
+          data: {
+            authorizationUrl: authUrl,
+            state: parsed.searchParams.get("state") ?? "",
+            mode: "provider",
+            setCookies: extractSetCookies(headers),
+          },
+        };
+      } catch (err) {
+        return mapBetterAuthError(err, {
+          status: 400,
+          code: "OAUTH_START_FAILED",
+          message: `Failed to start ${input.provider} OAuth`,
+        });
+      }
+    }
+
+    if (!this.#allowDevTokenPreview) {
       return {
         ok: false,
         status: 503,
@@ -384,67 +591,60 @@ export class AuthService {
       };
     }
 
-    const state = generateOpaqueToken(16);
-    const callbackUrl = `${input.callbackBaseUrl.replace(/\/+$/, "")}/api/auth/oauth/${input.provider}/callback`;
-    const expiresAt = new Date(this.#nowMs() + ONE_TIME_TOKEN_TTL_MS).toISOString();
-    await this.#store.createOAuthState({
-      state,
+    const state = crypto.randomUUID().replaceAll("-", "");
+    this.#devOAuthStates.set(state, {
       provider: input.provider,
       redirectTo: input.redirectTo,
-      callbackUrl,
-      expiresAt,
-      consumedAt: null,
+      expiresAtMs: this.#nowMs() + ONE_TIME_TOKEN_TTL_MS,
     });
-
-    if (config?.clientId && config.clientSecret) {
-      const authBase =
-        input.provider === "github"
-          ? "https://github.com/login/oauth/authorize"
-          : "https://accounts.google.com/o/oauth2/v2/auth";
-      const url = new URL(authBase);
-      url.searchParams.set("client_id", config.clientId);
-      url.searchParams.set("redirect_uri", callbackUrl);
-      url.searchParams.set("response_type", "code");
-      url.searchParams.set("state", state);
-      url.searchParams.set(
-        "scope",
-        input.provider === "github" ? "read:user user:email" : "openid email profile",
-      );
-      return { ok: true, data: { authorizationUrl: url.toString(), state, mode: "provider" } };
-    }
-
-    const previewUrl = new URL(callbackUrl);
-    previewUrl.searchParams.set("state", state);
-    previewUrl.searchParams.set("code", `dev_${input.provider}_code`);
-    previewUrl.searchParams.set("email", `${input.provider}.dev@kipivo.dev`);
-    previewUrl.searchParams.set(
+    const callbackUrl = new URL(
+      `${input.callbackBaseUrl.replace(/\/+$/, "")}/api/auth/oauth/${input.provider}/callback`,
+    );
+    callbackUrl.searchParams.set("state", state);
+    callbackUrl.searchParams.set("code", `dev_${input.provider}_code`);
+    callbackUrl.searchParams.set("email", `${input.provider}.dev@kipivo.dev`);
+    callbackUrl.searchParams.set(
       "name",
       input.provider === "github" ? "GitHub Developer" : "Google Developer",
     );
+
     return {
       ok: true,
-      data: { authorizationUrl: previewUrl.toString(), state, mode: "dev_preview" },
+      data: {
+        authorizationUrl: callbackUrl.toString(),
+        state,
+        mode: "dev_preview",
+        setCookies: [],
+      },
     };
   }
 
-  async completeOAuthCallback(input: {
+  async completeDevOAuthCallback(input: {
     provider: OAuthProvider;
     state: string;
     code: string;
     email?: string;
     name?: string;
   }): Promise<ServiceResult<{ issued: IssuedSession; redirectTo: string }>> {
-    const nowIso = new Date(this.#nowMs()).toISOString();
-    const stateRecord = await this.#store.consumeOAuthState(input.state, input.provider, nowIso);
-    if (!stateRecord) {
+    if (!this.#allowDevTokenPreview) {
+      return {
+        ok: false,
+        status: 503,
+        code: "OAUTH_NOT_CONFIGURED",
+        message: `OAuth provider "${input.provider}" is not configured`,
+      };
+    }
+
+    const record = this.#devOAuthStates.get(input.state);
+    this.#devOAuthStates.delete(input.state);
+    if (!record || record.provider !== input.provider || record.expiresAtMs < this.#nowMs()) {
       return {
         ok: false,
         status: 401,
         code: "INVALID_OAUTH_STATE",
-        message: "OAuth state is invalid, expired, or already used",
+        message: "OAuth state is invalid or expired",
       };
     }
-
     if (!input.code) {
       return {
         ok: false,
@@ -454,292 +654,80 @@ export class AuthService {
       };
     }
 
-    let rawEmail = "";
-    let rawName = "";
-    let providerAccountId = "";
+    const email = (input.email?.trim() || `${input.provider}.dev@kipivo.dev`).toLowerCase();
+    const name =
+      input.name?.trim() || (input.provider === "github" ? "GitHub Developer" : "Google Developer");
 
-    const config = this.#oauthConfigs[input.provider];
-    if (config?.clientId && config.clientSecret) {
-      const exchanged = await this.#exchangeProviderCode({
-        provider: input.provider,
-        clientId: config.clientId,
-        clientSecret: config.clientSecret,
-        code: input.code,
-        redirectUri: stateRecord.callbackUrl,
-      });
-      if (!exchanged.ok) {
-        return exchanged;
-      }
-      rawEmail = exchanged.data.email;
-      rawName = exchanged.data.name;
-      providerAccountId = exchanged.data.providerAccountId;
-    } else if (this.#allowDevTokenPreview) {
-      rawEmail = (input.email?.trim() || `${input.provider}.dev@kipivo.dev`).toLowerCase();
-      rawName =
-        input.name?.trim() ||
-        (input.provider === "github" ? "GitHub Developer" : "Google Developer");
-      providerAccountId = `dev:${input.provider}:${rawEmail}`;
-    } else {
-      return {
-        ok: false,
-        status: 503,
-        code: "OAUTH_NOT_CONFIGURED",
-        message: `OAuth provider "${input.provider}" is not configured`,
-      };
-    }
-
-    const email = rawEmail.toLowerCase();
-    const displayName = rawName || (input.provider === "github" ? "GitHub User" : "Google User");
-
-    let user = await this.#store.findUserByOAuthAccount(input.provider, providerAccountId);
-    if (!user) {
-      user = await this.#store.findUserByEmail(email);
-      if (!user) {
-        user = {
-          id: generateEntityId("usr"),
-          email,
-          name: displayName,
-          emailVerified: true,
-          createdAt: nowIso,
-          passwordHash: hashPassword(generateOpaqueToken(24)),
-        };
-        await this.#store.createUser(user);
-      } else if (!user.emailVerified) {
-        await this.#store.markUserEmailVerified(user.id);
-        user = { ...user, emailVerified: true };
-      }
-      await this.#store.linkOAuthAccount({
-        id: generateEntityId("oa"),
-        userId: user.id,
-        provider: input.provider,
-        providerAccountId,
+    const internal = await this.#internalAdapter();
+    const existing = await internal.findUserByEmail(email);
+    const user =
+      existing?.user ??
+      (await internal.createUser({
         email,
-        createdAt: nowIso,
-      });
+        name,
+        emailVerified: true,
+      }));
+    const createdSession = await internal.createSession(user.id);
+    const session = toKipivoAuthSession({ session: createdSession, user });
+    if (!session) {
+      return {
+        ok: false,
+        status: 401,
+        code: "SESSION_ISSUE_FAILED",
+        message: "Failed to issue dev preview session",
+      };
     }
 
-    const issued = await this.#issueSession(user);
     return {
       ok: true,
       data: {
-        issued,
-        redirectTo: stateRecord.redirectTo,
+        issued: {
+          rawToken: createdSession.token,
+          session,
+          setCookies: [],
+        },
+        redirectTo: record.redirectTo,
       },
     };
   }
 
-  async #exchangeProviderCode(input: {
-    provider: OAuthProvider;
-    clientId: string;
-    clientSecret: string;
-    code: string;
-    redirectUri: string;
-  }): Promise<ServiceResult<{ providerAccountId: string; email: string; name: string }>> {
-    if (input.provider === "github") {
-      const tokenRes = await this.#fetchImpl("https://github.com/login/oauth/access_token", {
-        method: "POST",
-        headers: {
-          accept: "application/json",
-          "content-type": "application/json",
-        },
-        body: JSON.stringify({
-          client_id: input.clientId,
-          client_secret: input.clientSecret,
-          code: input.code,
-          redirect_uri: input.redirectUri,
-        }),
-      });
-      if (!tokenRes.ok) {
-        return {
-          ok: false,
-          status: 401,
-          code: "OAUTH_EXCHANGE_FAILED",
-          message: `GitHub token exchange failed (HTTP ${tokenRes.status})`,
-        };
-      }
-      const tokenData = (await tokenRes.json()) as { access_token?: string };
-      if (!tokenData.access_token) {
-        return {
-          ok: false,
-          status: 401,
-          code: "OAUTH_EXCHANGE_FAILED",
-          message: "GitHub token exchange returned no access_token",
-        };
-      }
-      const userRes = await this.#fetchImpl("https://api.github.com/user", {
-        headers: {
-          authorization: `Bearer ${tokenData.access_token}`,
-          accept: "application/vnd.github+json",
-          "user-agent": "kipivo-cloud-api",
-        },
-      });
-      if (!userRes.ok) {
-        return {
-          ok: false,
-          status: 401,
-          code: "OAUTH_USERINFO_FAILED",
-          message: `GitHub userinfo failed (HTTP ${userRes.status})`,
-        };
-      }
-      const userJson = (await userRes.json()) as {
-        id?: number | string;
-        name?: string | null;
-        login?: string;
-      };
-      if (userJson.id === undefined || userJson.id === null || String(userJson.id).trim() === "") {
-        return {
-          ok: false,
-          status: 401,
-          code: "OAUTH_IDENTITY_MISSING",
-          message: "GitHub user profile did not include a stable account id",
-        };
-      }
-
-      // Always verify email ownership via /user/emails and strictly require verified === true.
-      const emailsRes = await this.#fetchImpl("https://api.github.com/user/emails", {
-        headers: {
-          authorization: `Bearer ${tokenData.access_token}`,
-          accept: "application/vnd.github+json",
-          "user-agent": "kipivo-cloud-api",
-        },
-      });
-      if (!emailsRes.ok) {
-        return {
-          ok: false,
-          status: 401,
-          code: "OAUTH_USERINFO_FAILED",
-          message: `GitHub verified emails lookup failed (HTTP ${emailsRes.status})`,
-        };
-      }
-      const emails = (await emailsRes.json()) as Array<{
-        email?: string;
-        primary?: boolean;
-        verified?: boolean;
-      }>;
-      const verifiedEmail =
-        emails.find((e) => e.primary === true && e.verified === true && Boolean(e.email))?.email ??
-        emails.find((e) => e.verified === true && Boolean(e.email))?.email ??
-        "";
-
-      if (!verifiedEmail) {
-        return {
-          ok: false,
-          status: 403,
-          code: "OAUTH_EMAIL_UNVERIFIED",
-          message: "GitHub account must have a verified email address",
-        };
-      }
-      return {
-        ok: true,
-        data: {
-          providerAccountId: String(userJson.id),
-          email: verifiedEmail.trim().toLowerCase(),
-          name: userJson.name || userJson.login || verifiedEmail.split("@")[0] || "GitHub User",
-        },
-      };
-    }
-
-    const form = new URLSearchParams({
-      client_id: input.clientId,
-      client_secret: input.clientSecret,
-      code: input.code,
-      redirect_uri: input.redirectUri,
-      grant_type: "authorization_code",
-    });
-    const tokenRes = await this.#fetchImpl("https://oauth2.googleapis.com/token", {
-      method: "POST",
-      headers: { "content-type": "application/x-www-form-urlencoded" },
-      body: form.toString(),
-    });
-    if (!tokenRes.ok) {
-      return {
-        ok: false,
-        status: 401,
-        code: "OAUTH_EXCHANGE_FAILED",
-        message: `Google token exchange failed (HTTP ${tokenRes.status})`,
-      };
-    }
-    const tokenData = (await tokenRes.json()) as { access_token?: string };
-    if (!tokenData.access_token) {
-      return {
-        ok: false,
-        status: 401,
-        code: "OAUTH_EXCHANGE_FAILED",
-        message: "Google token exchange returned no access_token",
-      };
-    }
-    const infoRes = await this.#fetchImpl("https://openidconnect.googleapis.com/v1/userinfo", {
-      headers: { authorization: `Bearer ${tokenData.access_token}` },
-    });
-    if (!infoRes.ok) {
-      return {
-        ok: false,
-        status: 401,
-        code: "OAUTH_USERINFO_FAILED",
-        message: `Google userinfo failed (HTTP ${infoRes.status})`,
-      };
-    }
-    const info = (await infoRes.json()) as {
-      sub?: string;
-      email?: string;
-      email_verified?: boolean;
-      name?: string;
+  async #internalAdapter(): Promise<InternalBetterAuthAdapter> {
+    const ctx = (await this.#auth.$context) as unknown as {
+      internalAdapter: InternalBetterAuthAdapter;
     };
-    if (!info.sub?.trim()) {
-      return {
-        ok: false,
-        status: 401,
-        code: "OAUTH_IDENTITY_MISSING",
-        message: "Google userinfo did not include a stable subject (sub)",
-      };
-    }
-    if (!info.email || info.email_verified !== true) {
-      return {
-        ok: false,
-        status: 403,
-        code: "OAUTH_EMAIL_UNVERIFIED",
-        message: "Google account must have a verified email address",
-      };
+    return ctx.internalAdapter;
+  }
+
+  async #loadSessionByBearerToken(
+    rawToken: string,
+    fallbackUser: {
+      id: string;
+      email: string;
+      name: string;
+      emailVerified: boolean;
+      createdAt: Date | string;
+    },
+  ): Promise<AuthSession> {
+    if (rawToken) {
+      const resolved = await this.#auth.api.getSession({
+        headers: new Headers({ authorization: `Bearer ${rawToken}` }),
+      });
+      const mapped = toKipivoAuthSession(resolved);
+      if (mapped) return mapped;
     }
     return {
-      ok: true,
-      data: {
-        providerAccountId: info.sub.trim(),
-        email: info.email.trim().toLowerCase(),
-        name: info.name || info.email.split("@")[0] || "Google User",
+      sessionId: `sess_${crypto.randomUUID().slice(0, 12)}`,
+      expiresAt: new Date(this.#nowMs() + SESSION_TTL_MS).toISOString(),
+      user: {
+        id: fallbackUser.id,
+        email: fallbackUser.email,
+        name: fallbackUser.name,
+        emailVerified: Boolean(fallbackUser.emailVerified),
+        createdAt:
+          fallbackUser.createdAt instanceof Date
+            ? fallbackUser.createdAt.toISOString()
+            : String(fallbackUser.createdAt),
       },
     };
   }
-
-  async #issueSession(user: StoredUserRecord): Promise<IssuedSession> {
-    const rawToken = generateOpaqueToken(32);
-    const expiresAt = new Date(this.#nowMs() + SESSION_TTL_MS).toISOString();
-    const sessionId = generateEntityId("sess");
-
-    await this.#store.createSession({
-      sessionId,
-      userId: user.id,
-      tokenHash: sha256Hex(rawToken),
-      expiresAt,
-    });
-
-    return {
-      rawToken,
-      session: {
-        sessionId,
-        user: stripPassword(user),
-        expiresAt,
-      },
-    };
-  }
-}
-
-function stripPassword(user: StoredUserRecord): AuthUser {
-  return {
-    id: user.id,
-    email: user.email,
-    name: user.name,
-    emailVerified: user.emailVerified,
-    createdAt: user.createdAt,
-  };
 }

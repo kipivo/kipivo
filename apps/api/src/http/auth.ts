@@ -8,10 +8,9 @@ import {
   PasswordResetConfirmInputSchema,
   PasswordResetRequestInputSchema,
 } from "@kipivo/auth";
-import { Hono } from "hono";
+import { Hono, type Context } from "hono";
 import { z } from "zod";
-import { buildClearSessionCookie, buildSessionCookie } from "../lib/cookie.js";
-import { type AuthService, SESSION_TTL_SECONDS } from "../services/auth.service.js";
+import type { AuthService } from "../services/auth.service.js";
 import type { DeviceService } from "../services/device.service.js";
 
 const NativeIssueInputSchema = z.object({
@@ -26,12 +25,18 @@ const DeviceRegisterInputSchema = z.object({
   publicKeyFingerprint: z.string().min(16),
 });
 
+function appendCookies(c: Context, cookies: readonly string[]): void {
+  for (const cookie of cookies) {
+    c.header("Set-Cookie", cookie, { append: true });
+  }
+}
+
 export function createAuthRoutes(deps: {
   authService: AuthService;
   deviceService: DeviceService;
   cookieSecure: boolean;
 }): Hono {
-  const { authService, deviceService, cookieSecure } = deps;
+  const { authService, deviceService } = deps;
   const routes = new Hono();
 
   routes.post("/sign-up/email", async (c) => {
@@ -45,14 +50,10 @@ export function createAuthRoutes(deps: {
       return c.json({ code: result.code, message: result.message }, result.status);
     }
 
-    c.header(
-      "Set-Cookie",
-      buildSessionCookie(result.data.rawToken, {
-        maxAgeSeconds: SESSION_TTL_SECONDS,
-        secure: cookieSecure,
-      }),
-    );
-    c.header("X-Kipivo-Access-Token", result.data.rawToken);
+    appendCookies(c, result.data.setCookies);
+    if (result.data.rawToken) {
+      c.header("X-Kipivo-Access-Token", result.data.rawToken);
+    }
     return c.json(result.data.session, 200);
   });
 
@@ -67,20 +68,16 @@ export function createAuthRoutes(deps: {
       return c.json({ code: result.code, message: result.message }, result.status);
     }
 
-    c.header(
-      "Set-Cookie",
-      buildSessionCookie(result.data.rawToken, {
-        maxAgeSeconds: SESSION_TTL_SECONDS,
-        secure: cookieSecure,
-      }),
-    );
-    c.header("X-Kipivo-Access-Token", result.data.rawToken);
+    appendCookies(c, result.data.setCookies);
+    if (result.data.rawToken) {
+      c.header("X-Kipivo-Access-Token", result.data.rawToken);
+    }
     return c.json(result.data.session, 200);
   });
 
   routes.post("/sign-out", async (c) => {
-    await authService.signOutFromRequest(c.req.raw);
-    c.header("Set-Cookie", buildClearSessionCookie({ secure: cookieSecure }));
+    const { setCookies } = await authService.signOutFromRequest(c.req.raw);
+    appendCookies(c, setCookies);
     return c.json({ ok: true }, 200);
   });
 
@@ -150,14 +147,10 @@ export function createAuthRoutes(deps: {
       return c.json({ code: result.code, message: result.message }, result.status);
     }
 
-    c.header(
-      "Set-Cookie",
-      buildSessionCookie(result.data.rawToken, {
-        maxAgeSeconds: SESSION_TTL_SECONDS,
-        secure: cookieSecure,
-      }),
-    );
-    c.header("X-Kipivo-Access-Token", result.data.rawToken);
+    appendCookies(c, result.data.setCookies);
+    if (result.data.rawToken) {
+      c.header("X-Kipivo-Access-Token", result.data.rawToken);
+    }
     return c.json(result.data.session, 200);
   });
 
@@ -211,8 +204,16 @@ export function createAuthRoutes(deps: {
       return c.json({ code: started.code, message: started.message }, started.status);
     }
 
+    appendCookies(c, started.data.setCookies);
     if (reqUrl.searchParams.get("format") === "json") {
-      return c.json(started.data, 200);
+      return c.json(
+        {
+          authorizationUrl: started.data.authorizationUrl,
+          state: started.data.state,
+          mode: started.data.mode,
+        },
+        200,
+      );
     }
     return c.redirect(started.data.authorizationUrl, 302);
   });
@@ -229,7 +230,7 @@ export function createAuthRoutes(deps: {
     const email = reqUrl.searchParams.get("email") ?? undefined;
     const name = reqUrl.searchParams.get("name") ?? undefined;
 
-    const result = await authService.completeOAuthCallback({
+    const result = await authService.completeDevOAuthCallback({
       provider: parsed.data,
       state,
       code,
@@ -240,14 +241,10 @@ export function createAuthRoutes(deps: {
       return c.json({ code: result.code, message: result.message }, result.status);
     }
 
-    c.header(
-      "Set-Cookie",
-      buildSessionCookie(result.data.issued.rawToken, {
-        maxAgeSeconds: SESSION_TTL_SECONDS,
-        secure: cookieSecure,
-      }),
-    );
-    c.header("X-Kipivo-Access-Token", result.data.issued.rawToken);
+    appendCookies(c, result.data.issued.setCookies);
+    if (result.data.issued.rawToken) {
+      c.header("X-Kipivo-Access-Token", result.data.issued.rawToken);
+    }
 
     if (reqUrl.searchParams.get("format") === "json") {
       return c.json(result.data.issued.session, 200);
@@ -260,9 +257,7 @@ export function createAuthRoutes(deps: {
     if (!resolved) {
       return c.json({ code: "UNAUTHORIZED", message: "Sign in required" }, 401);
     }
-
-    const devices = await deviceService.listDevices(resolved.session.user.id);
-    return c.json(devices, 200);
+    return c.json(await deviceService.listDevices(resolved.session.user.id), 200);
   });
 
   routes.post("/devices", async (c) => {
@@ -270,14 +265,12 @@ export function createAuthRoutes(deps: {
     if (!resolved) {
       return c.json({ code: "UNAUTHORIZED", message: "Sign in required" }, 401);
     }
-
     const parsed = DeviceRegisterInputSchema.safeParse(await c.req.json());
     if (!parsed.success) {
       return c.json({ code: "INVALID_INPUT", message: parsed.error.message }, 400);
     }
-
-    const device = await deviceService.registerDevice(resolved.session.user.id, parsed.data);
-    return c.json(device, 200);
+    const created = await deviceService.registerDevice(resolved.session.user.id, parsed.data);
+    return c.json(created, 200);
   });
 
   routes.delete("/devices/:deviceId", async (c) => {
@@ -285,17 +278,16 @@ export function createAuthRoutes(deps: {
     if (!resolved) {
       return c.json({ code: "UNAUTHORIZED", message: "Sign in required" }, 401);
     }
-
-    const revoked = await deviceService.revokeDevice(
-      resolved.session.user.id,
-      c.req.param("deviceId"),
-    );
-    if (!revoked) {
-      return c.json({ code: "DEVICE_NOT_FOUND", message: "Device not found" }, 404);
+    const ok = await deviceService.revokeDevice(resolved.session.user.id, c.req.param("deviceId"));
+    if (!ok) {
+      return c.json({ code: "NOT_FOUND", message: "Device not found" }, 404);
     }
-
     return c.json({ ok: true }, 200);
   });
+
+  // Delegate all canonical Better Auth endpoints (/get-session, /callback/:provider,
+  // /sign-in/social, /sign-in/magic-link, /magic-link/verify, /ok, etc.) directly to Better Auth.
+  routes.all("/*", (c) => authService.handleBetterAuthRequest(c.req.raw));
 
   return routes;
 }

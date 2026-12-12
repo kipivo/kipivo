@@ -14,6 +14,8 @@ export interface ApiEnv {
   githubOAuthConfigured: boolean;
   googleOAuthConfigured: boolean;
   startupWarnings: string[];
+  authSecret: string;
+  authBaseUrl: string;
   appWebOrigin: string;
   resendApiKey: string | null;
   emailFrom: string;
@@ -79,7 +81,23 @@ export function loadApiEnv(raw: Record<string, string | undefined> = process.env
   const githubOAuthConfigured = Boolean(githubClientId && githubClientSecret);
   const googleOAuthConfigured = Boolean(googleClientId && googleClientSecret);
 
+  const rawAuthSecret = raw.AUTH_SECRET?.trim() || raw.BETTER_AUTH_SECRET?.trim() || "";
+  const authSecret =
+    rawAuthSecret ||
+    (isProduction
+      ? "kipivo-missing-auth-secret-set-AUTH_SECRET-immediately"
+      : "kipivo-local-dev-better-auth-secret-32chars");
+  const authBaseUrl =
+    raw.AUTH_BASE_URL?.trim() ||
+    raw.BETTER_AUTH_URL?.trim() ||
+    (isProduction ? "https://api.kipivo.com" : `http://${host}:${port}`);
+
   const startupWarnings: string[] = [];
+  if (isProduction && rawAuthSecret.length < 32) {
+    startupWarnings.push(
+      "AUTH_SECRET (or BETTER_AUTH_SECRET) is missing or shorter than 32 chars in production",
+    );
+  }
   if (!emailConfigured && !allowDevTokenPreview) {
     startupWarnings.push(
       "RESEND_API_KEY is not configured: magic-link and password-reset endpoints will return 503 EMAIL_DELIVERY_UNAVAILABLE",
@@ -117,6 +135,8 @@ export function loadApiEnv(raw: Record<string, string | undefined> = process.env
     githubOAuthConfigured,
     googleOAuthConfigured,
     startupWarnings,
+    authSecret,
+    authBaseUrl,
     appWebOrigin: raw.APP_WEB_ORIGIN?.trim() || "https://kipivo.com",
     resendApiKey,
     emailFrom: raw.EMAIL_FROM?.trim() || "Kipivo <auth@kipivo.com>",

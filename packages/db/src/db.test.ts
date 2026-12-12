@@ -5,34 +5,32 @@ import { createPgRepository } from "@voidmix/drizzle/pg/query";
 import { createTestPg } from "@voidmix/drizzle/testing/pg";
 import { getTableName } from "drizzle-orm";
 import { CLOUD_MIGRATIONS_DIR } from "./client.js";
-import { cloudSchema, devices, users } from "./schema.js";
+import { cloudSchema, devices, user } from "./schema.js";
 
-test("cloudSchema defines zero-content cloud tables only (ADR-001)", () => {
+test("cloudSchema defines Better Auth core tables + zero-content cloud tables only (ADR-001)", () => {
   const tableNames = Object.values(cloudSchema).map((table) => getTableName(table));
   assert.deepEqual(tableNames.sort(), [
+    "account",
     "devices",
     "native_auth_codes",
-    "oauth_accounts",
-    "oauth_states",
     "pairing_sessions",
-    "passkeys",
     "push_tokens",
-    "sessions",
-    "users",
+    "session",
+    "user",
+    "verification",
   ]);
 });
 
-test("drizzle-kit generated migrations apply cleanly to PostgreSQL (PGlite) and enforce unique email + cascade delete", async () => {
+test("drizzle-kit generated Better Auth migrations apply cleanly to PostgreSQL (PGlite) and enforce unique email + cascade delete", async () => {
   const pg = await createTestPg({ migrationsFolder: CLOUD_MIGRATIONS_DIR });
   try {
-    const usersRepo = createPgRepository(pg.db, users, { idColumn: users.id });
+    const usersRepo = createPgRepository(pg.db, user, { idColumn: user.id });
     const devicesRepo = createPgRepository(pg.db, devices, { idColumn: devices.id });
 
     await usersRepo.insert({
       id: "usr_pg_01",
       email: "owner@kipivo.dev",
       name: "Owner",
-      passwordHash: "salt:hash",
     });
 
     await devicesRepo.insert({
@@ -50,7 +48,6 @@ test("drizzle-kit generated migrations apply cleanly to PostgreSQL (PGlite) and 
           id: "usr_pg_02",
           email: "owner@kipivo.dev",
           name: "Duplicate",
-          passwordHash: "salt:hash",
         }),
       (err) => isDbErrorCode(err, "UNIQUE_VIOLATION"),
     );

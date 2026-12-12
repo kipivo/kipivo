@@ -5,7 +5,6 @@ import {
   type AuthClientSurface,
   type CloudDeviceSummary,
   type NativeAuthExchangeInput,
-  type OAuthProvider,
 } from "@kipivo/auth";
 import {
   verifyPkceS256,
@@ -15,12 +14,8 @@ import {
 import {
   devices,
   nativeAuthCodes,
-  oauthAccounts,
-  oauthStates,
   pairingSessions,
   pushTokens,
-  sessions,
-  users,
   type CloudDatabase,
 } from "@kipivo/db";
 import { whereAll } from "@voidmix/drizzle";
@@ -31,189 +26,25 @@ import {
   type PgRepository,
 } from "@voidmix/drizzle/pg/query";
 import { asc, eq, gt, isNull } from "drizzle-orm";
-import type {
-  CloudApiStore,
-  StoredOAuthAccountRecord,
-  StoredOAuthStateRecord,
-  StoredPairingSessionRecord,
-  StoredPushTokenRecord,
-  StoredSessionRecord,
-  StoredUserRecord,
-} from "./types.js";
+import type { CloudApiStore, StoredPairingSessionRecord, StoredPushTokenRecord } from "./types.js";
 
 /**
- * PostgreSQL + Drizzle ORM implementation of CloudApiStore (ADR-001 zero-content cloud authority),
- * built on `@voidmix/drizzle/pg/query` driver-agnostic repositories and bulk helpers.
+ * PostgreSQL + Drizzle ORM implementation of Kipivo's zero-content CloudApiStore
+ * (devices, pairing_sessions, push_tokens). Auth tables are managed directly by Better Auth.
  */
 export class PgCloudApiStore implements CloudApiStore {
   readonly #db: CloudDatabase;
-  readonly #users: PgRepository<typeof users, string>;
-  readonly #oauthAccounts: PgRepository<typeof oauthAccounts, string>;
-  readonly #oauthStates: PgRepository<typeof oauthStates, string>;
-  readonly #sessions: PgRepository<typeof sessions, string>;
   readonly #devices: PgRepository<typeof devices, string>;
   readonly #pairingSessions: PgRepository<typeof pairingSessions, string>;
   readonly #pushTokens: PgRepository<typeof pushTokens, string>;
 
   constructor(db: CloudDatabase) {
     this.#db = db;
-    this.#users = createPgRepository(db, users, {
-      idColumn: users.id,
-      createdAtColumn: users.createdAt,
-      updatedAtColumn: users.updatedAt,
-    });
-    this.#oauthAccounts = createPgRepository(db, oauthAccounts, { idColumn: oauthAccounts.id });
-    this.#oauthStates = createPgRepository(db, oauthStates, { idColumn: oauthStates.state });
-    this.#sessions = createPgRepository(db, sessions, { idColumn: sessions.id });
     this.#devices = createPgRepository(db, devices, { idColumn: devices.id });
     this.#pairingSessions = createPgRepository(db, pairingSessions, {
       idColumn: pairingSessions.code,
     });
     this.#pushTokens = createPgRepository(db, pushTokens, { idColumn: pushTokens.id });
-  }
-
-  #mapUser(row: typeof users.$inferSelect | null): StoredUserRecord | null {
-    if (!row || !row.passwordHash) return null;
-    return {
-      id: row.id,
-      email: row.email,
-      name: row.name,
-      emailVerified: row.emailVerified,
-      createdAt: row.createdAt.toISOString(),
-      passwordHash: row.passwordHash,
-    };
-  }
-
-  async findUserByEmail(email: string): Promise<StoredUserRecord | null> {
-    return this.#mapUser(await this.#users.findOne(eq(users.email, email.toLowerCase())));
-  }
-
-  async findUserById(userId: string): Promise<StoredUserRecord | null> {
-    return this.#mapUser(await this.#users.findById(userId));
-  }
-
-  async createUser(user: StoredUserRecord): Promise<void> {
-    const createdAt = new Date(user.createdAt);
-    await this.#users.insert({
-      id: user.id,
-      email: user.email.toLowerCase(),
-      name: user.name,
-      passwordHash: user.passwordHash,
-      emailVerified: user.emailVerified,
-      createdAt,
-      updatedAt: createdAt,
-    });
-  }
-
-  async updateUserPasswordHash(userId: string, passwordHash: string): Promise<boolean> {
-    const updated = await this.#users.updateById(userId, {
-      passwordHash,
-      updatedAt: new Date(),
-    });
-    return updated !== null;
-  }
-
-  async markUserEmailVerified(userId: string): Promise<boolean> {
-    const updated = await this.#users.updateById(userId, {
-      emailVerified: true,
-      updatedAt: new Date(),
-    });
-    return updated !== null;
-  }
-
-  async findUserByOAuthAccount(
-    provider: OAuthProvider,
-    providerAccountId: string,
-  ): Promise<StoredUserRecord | null> {
-    const linked = await this.#oauthAccounts.findOne(
-      whereAll(
-        eq(oauthAccounts.provider, provider),
-        eq(oauthAccounts.providerAccountId, providerAccountId),
-      )!,
-    );
-    if (!linked) return null;
-    return this.findUserById(linked.userId);
-  }
-
-  async linkOAuthAccount(record: StoredOAuthAccountRecord): Promise<void> {
-    const existing = await this.#oauthAccounts.findOne(
-      whereAll(
-        eq(oauthAccounts.provider, record.provider),
-        eq(oauthAccounts.providerAccountId, record.providerAccountId),
-      )!,
-    );
-    if (existing) return;
-    await this.#oauthAccounts.insert({
-      id: record.id,
-      userId: record.userId,
-      provider: record.provider,
-      providerAccountId: record.providerAccountId,
-      email: record.email.toLowerCase(),
-      createdAt: new Date(record.createdAt),
-    });
-  }
-
-  async createOAuthState(record: StoredOAuthStateRecord): Promise<void> {
-    await this.#oauthStates.insert({
-      state: record.state,
-      provider: record.provider,
-      redirectTo: record.redirectTo,
-      callbackUrl: record.callbackUrl,
-      expiresAt: new Date(record.expiresAt),
-      consumedAt: null,
-    });
-  }
-
-  async consumeOAuthState(
-    state: string,
-    provider: OAuthProvider,
-    nowIso: string,
-  ): Promise<StoredOAuthStateRecord | null> {
-    const nowDate = new Date(nowIso);
-    const claimed = await pgUpdateMany(this.#db, oauthStates, {
-      where: whereAll(
-        eq(oauthStates.state, state),
-        eq(oauthStates.provider, provider),
-        isNull(oauthStates.consumedAt),
-        gt(oauthStates.expiresAt, nowDate),
-      )!,
-      set: { consumedAt: nowDate },
-      returning: true,
-    });
-    const row = claimed[0];
-    if (!row) return null;
-    return {
-      state: row.state,
-      provider: row.provider as OAuthProvider,
-      redirectTo: row.redirectTo,
-      callbackUrl: row.callbackUrl,
-      expiresAt: row.expiresAt.toISOString(),
-      consumedAt: row.consumedAt ? row.consumedAt.toISOString() : null,
-    };
-  }
-
-  async createSession(session: StoredSessionRecord): Promise<void> {
-    await this.#sessions.insert({
-      id: session.sessionId,
-      userId: session.userId,
-      tokenHash: session.tokenHash,
-      expiresAt: new Date(session.expiresAt),
-    });
-  }
-
-  async findSessionByTokenHash(tokenHash: string): Promise<StoredSessionRecord | null> {
-    const row = await this.#sessions.findOne(eq(sessions.tokenHash, tokenHash));
-    if (!row) return null;
-    return {
-      sessionId: row.id,
-      userId: row.userId,
-      tokenHash: row.tokenHash,
-      expiresAt: row.expiresAt.toISOString(),
-    };
-  }
-
-  async deleteSessionByTokenHash(tokenHash: string): Promise<void> {
-    await this.#sessions.deleteWhere(eq(sessions.tokenHash, tokenHash));
   }
 
   async listDevices(userId: string): Promise<CloudDeviceSummary[]> {

@@ -32,6 +32,4 @@ export {
   type CloudApiStore,
   type StoredPairingSessionRecord,
   type StoredPushTokenRecord,
-  type StoredSessionRecord,
-  type StoredUserRecord,
 } from "./store/index.js";

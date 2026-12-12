@@ -24,6 +24,7 @@
   },
   "dependencies": {
     "@kipivo/protocol": "workspace:",
+    "better-auth": "catalog:",
     "zod": "catalog:"
   },
   "devDependencies": {

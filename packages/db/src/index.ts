@@ -8,15 +8,16 @@ export {
 } from "./client.js";
 export { CLOUD_BASELINE_DDL } from "./ddl.js";
 export {
+  account,
+  betterAuthSchema,
   cloudSchema,
   devices,
   nativeAuthCodes,
-  oauthAccounts,
-  oauthStates,
   pairingSessions,
-  passkeys,
   pushTokens,
-  sessions,
-  users,
+  session,
+  user,
+  verification,
+  type BetterAuthSchema,
   type CloudSchema,
 } from "./schema.js";
