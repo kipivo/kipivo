@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import type { Readable } from "node:stream";
 import { createEncryptedLinkFetch, KipivoClient, type CoreRpcClient } from "@kipivo/client";
 import {
   fromBase64,
@@ -12,15 +13,41 @@ import type { ClientKind, CommandBody, SteerMode } from "@kipivo/protocol/client
 import type {
   ApprovalDecision,
   ApprovalScopeGrant,
+  MergeStrategy,
   PtyOwner,
   PtySignal,
 } from "@kipivo/protocol/domain";
+import {
+  getCliAuthStatus,
+  runCliAuthLogin,
+  runCliAuthLogout,
+  type CliAuthHooks,
+} from "./commands/auth.js";
+import {
+  addMcpServer,
+  createHostPairingTicket,
+  deleteLocalSecret,
+  listHostProfiles,
+  listLocalSecretKeys,
+  listMcpServers,
+  removeMcpServer,
+  revokeHostProfile,
+  runDoctorCheck,
+  setLocalSecret,
+  testMcpServer,
+  upsertHostProfile,
+  useHostProfile,
+} from "./commands/local-tools.js";
+import { runPtyAttach } from "./commands/pty-attach.js";
 import { runDaemonServiceCommand, runServeCommand } from "./commands/serve.js";
-import { createLocalUdsClient, readDaemonDiscovery } from "./uds-client.js";
+import { createLocalUdsClient, readDaemonDiscovery, streamLocalUdsEvents } from "./uds-client.js";
 
 export interface CliIo {
   stdout: (line: string) => void;
   stderr: (line: string) => void;
+  stdin?: Readable & { isTTY?: boolean; setRawMode?: (raw: boolean) => void };
+  signal?: AbortSignal;
+  authHooks?: CliAuthHooks;
   createClient?: (options: {
     stateDir?: string;
     hostUrl?: string;
@@ -227,36 +254,241 @@ export async function runCli(argv: readonly string[], io: CliIo): Promise<void> 
     );
   }
 
+  if (command === "auth") {
+    const sub = rest[0];
+    if (sub === "login") {
+      const webOrigin = parseFlag(rest, "--web-origin");
+      const apiUrl = parseFlag(rest, "--api-url");
+      const timeoutMs = parseIntFlag(rest, "--timeout-ms");
+      const noBrowser = hasFlag(rest, "--no-browser");
+      const result = await runCliAuthLogin({
+        ...(stateDir ? { stateDir } : {}),
+        ...(webOrigin ? { webOrigin } : {}),
+        ...(apiUrl ? { apiUrl } : {}),
+        ...(timeoutMs !== undefined ? { timeoutMs } : {}),
+        deviceId,
+        noBrowser,
+        ...(io.authHooks ? { hooks: io.authHooks } : {}),
+        onAuthorizeUrl(url) {
+          if (!ndjson) {
+            io.stderr(`Authorize Kipivo CLI in your browser: ${url}`);
+          }
+        },
+      });
+      io.stdout(formatOutput(result, ndjson));
+      return;
+    }
+    if (sub === "status") {
+      io.stdout(formatOutput(getCliAuthStatus(stateDir), ndjson));
+      return;
+    }
+    if (sub === "logout") {
+      const result = await runCliAuthLogout({
+        ...(stateDir ? { stateDir } : {}),
+        ...(io.authHooks?.fetchImpl ? { fetchImpl: io.authHooks.fetchImpl } : {}),
+      });
+      io.stdout(formatOutput(result, ndjson));
+      return;
+    }
+    throw new Error(
+      "Usage: kipivo auth <login|status|logout> [--web-origin <url>] [--api-url <url>]",
+    );
+  }
+
+  if (command === "doctor") {
+    const report = await runDoctorCheck(stateDir);
+    io.stdout(formatOutput(report, ndjson));
+    return;
+  }
+
+  if (command === "secrets") {
+    const sub = rest[0];
+    if (sub === "list") {
+      io.stdout(formatOutput({ keys: listLocalSecretKeys(stateDir) }, ndjson));
+      return;
+    }
+    if (sub === "set") {
+      const key = parseFlag(rest, "--key") ?? rest[1];
+      const value = parseFlag(rest, "--value") ?? rest[2];
+      if (!key || value === undefined) {
+        throw new Error("Usage: kipivo secrets set --key <name> --value <secret>");
+      }
+      io.stdout(formatOutput(setLocalSecret(key, value, stateDir), ndjson));
+      return;
+    }
+    if (sub === "delete") {
+      const key = parseFlag(rest, "--key") ?? rest[1];
+      if (!key) {
+        throw new Error("Usage: kipivo secrets delete --key <name>");
+      }
+      io.stdout(formatOutput(deleteLocalSecret(key, stateDir), ndjson));
+      return;
+    }
+    throw new Error("Usage: kipivo secrets <set|list|delete> ...");
+  }
+
+  if (command === "host") {
+    const sub = rest[0];
+    if (sub === "pair") {
+      const pairHostId = parseFlag(rest, "--host-id");
+      const relayUrl = parseFlag(rest, "--relay-url");
+      const pubkey = parseFlag(rest, "--pubkey");
+      const ttlSeconds = parseIntFlag(rest, "--ttl");
+      const ticket = createHostPairingTicket({
+        ...(pairHostId ? { hostId: pairHostId } : {}),
+        ...(relayUrl ? { relayUrl } : {}),
+        ...(pubkey ? { publicKeyBase64: pubkey } : {}),
+        ...(ttlSeconds !== undefined ? { ttlSeconds } : {}),
+      });
+      if (ndjson) {
+        io.stdout(formatOutput(ticket, true));
+      } else {
+        io.stdout(
+          [
+            `Host Pairing Ticket (${ticket.hostId})`,
+            `Code:    ${ticket.pairingCode}`,
+            `Expires: ${ticket.expiresAt}`,
+            `URI:     ${ticket.qrUri}`,
+            "",
+            ticket.asciiQr,
+          ].join("\n"),
+        );
+      }
+      return;
+    }
+    if (sub === "add") {
+      const addHostId = parseFlag(rest, "--host-id") ?? rest[1];
+      const label = parseFlag(rest, "--label") ?? addHostId;
+      const url = parseFlag(rest, "--url");
+      const pubkey = parseFlag(rest, "--pubkey");
+      if (!addHostId || !label || !url || !pubkey) {
+        throw new Error(
+          "Usage: kipivo host add --host-id <id> --url <relayUrl> --pubkey <b64> [--label <name>]",
+        );
+      }
+      io.stdout(
+        formatOutput(
+          upsertHostProfile(
+            {
+              hostId: addHostId,
+              label,
+              url,
+              publicKeyBase64: pubkey,
+              ...(relayToken ? { relayToken } : {}),
+            },
+            stateDir,
+          ),
+          ndjson,
+        ),
+      );
+      return;
+    }
+    if (sub === "list") {
+      io.stdout(formatOutput(listHostProfiles(stateDir), ndjson));
+      return;
+    }
+    if (sub === "use") {
+      const targetId = parseFlag(rest, "--host-id") ?? rest[1];
+      if (!targetId) throw new Error("Usage: kipivo host use <hostId>");
+      io.stdout(formatOutput(useHostProfile(targetId, stateDir), ndjson));
+      return;
+    }
+    if (sub === "revoke") {
+      const targetId = parseFlag(rest, "--host-id") ?? rest[1];
+      if (!targetId) throw new Error("Usage: kipivo host revoke <hostId>");
+      io.stdout(formatOutput(revokeHostProfile(targetId, stateDir), ndjson));
+      return;
+    }
+    throw new Error("Usage: kipivo host <pair|add|list|use|revoke> ...");
+  }
+
+  if (command === "mcp") {
+    const sub = rest[0];
+    if (sub === "list") {
+      io.stdout(formatOutput(listMcpServers(stateDir), ndjson));
+      return;
+    }
+    if (sub === "add") {
+      const name = parseFlag(rest, "--name") ?? rest[1];
+      const transport = (parseFlag(rest, "--transport") ?? "http") as "http" | "stdio";
+      const endpoint = parseFlag(rest, "--endpoint");
+      const cmd = parseFlag(rest, "--command");
+      const rawArgs = parseFlag(rest, "--args");
+      if (!name) {
+        throw new Error(
+          "Usage: kipivo mcp add --name <name> --transport http|stdio [--endpoint <url> | --command <bin>]",
+        );
+      }
+      io.stdout(
+        formatOutput(
+          addMcpServer(
+            {
+              name,
+              transport,
+              ...(endpoint ? { endpoint } : {}),
+              ...(cmd ? { command: cmd } : {}),
+              ...(rawArgs ? { args: rawArgs.split(" ").filter(Boolean) } : {}),
+            },
+            stateDir,
+          ),
+          ndjson,
+        ),
+      );
+      return;
+    }
+    if (sub === "remove") {
+      const nameOrId = parseFlag(rest, "--name") ?? rest[1];
+      if (!nameOrId) throw new Error("Usage: kipivo mcp remove <name|id>");
+      io.stdout(formatOutput(removeMcpServer(nameOrId, stateDir), ndjson));
+      return;
+    }
+    if (sub === "test") {
+      const nameOrId = parseFlag(rest, "--name") ?? rest[1];
+      if (!nameOrId) throw new Error("Usage: kipivo mcp test <name|id>");
+      io.stdout(
+        formatOutput(await testMcpServer(nameOrId, stateDir, io.authHooks?.fetchImpl), ndjson),
+      );
+      return;
+    }
+    throw new Error("Usage: kipivo mcp <list|add|remove|test> ...");
+  }
+
   if (!command || command === "--help" || command === "-h") {
     io.stdout(
       [
         "Usage: kipivo <command> [options]",
         "",
         "Commands:",
-        "  serve                 Start local Core daemon over UDS",
-        "  status                Show daemon health",
-        "  stop                  Gracefully shut down daemon & Runner",
-        "  workspaces [create]   List or create workspaces",
+        "  auth <login|status|logout>   Cloud PKCE sign-in & device registration",
+        "  doctor                       Check Node 24 sqlite/FTS5, Git, Runner, UDS & vault",
+        "  serve                        Start local Core daemon over UDS",
+        "  daemon <install|uninstall>   Install or remove OS background daemon service",
+        "  status                       Show daemon health",
+        "  stop                         Gracefully shut down daemon & Runner",
+        "  workspaces [create]          List or create workspaces",
         "  projects <list|register>",
         "  task <create|list>",
-        "  run <start|list|cancel|steer> | run --workspace <id> --project <id> --prompt <text>",
+        "  run <start|list|cancel|steer|merge> | run --workspace <id> --project <id> --prompt <text>",
         "  approval <list|respond>",
         "  review <comment|resolve|list>",
         "  pty <open|write|resize|signal|snapshot|attach|close>",
         "  goals <list|create|add-task|progress>",
         "  memory <list|record|resolve>",
         "  routines <list|create>",
-        "  events                Fetch workspace events (--json for NDJSON)",
-        "  search                Full-text offline search",
-        "  skills                List discovered skills",
+        "  events [--follow]            Fetch or stream workspace events (--json for NDJSON)",
+        "  search                       Full-text offline search",
+        "  host <pair|add|list|use|revoke>",
+        "  secrets <set|list|delete>    Manage local 0600 secrets vault",
+        "  mcp <list|add|remove|test>   Manage local MCP server registry",
+        "  skills                       List discovered skills",
         "  backup <create|verify>",
         "  workspace <export|import>",
         "  diagnostics export",
         "",
         "Global flags:",
-        "  --state-dir <path>    Local state directory (default ~/.kipivo)",
-        "  --json                Emit compact JSON / NDJSON",
-        "  --host <relayUrl>     Connect remotely via Noise IK E2EE (--host-pubkey <b64>)",
+        "  --state-dir <path>           Local state directory (default ~/.kipivo)",
+        "  --json                       Emit compact JSON / NDJSON",
+        "  --host <relayUrl>            Connect remotely via Noise IK E2EE (--host-pubkey <b64>)",
       ].join("\n"),
     );
     return;
@@ -484,6 +716,27 @@ export async function runCli(argv: readonly string[], io: CliIo): Promise<void> 
           );
           return;
         }
+        if (sub === "merge") {
+          const runId = parseFlag(rest, "--run") ?? rest[1];
+          const strategy = (parseFlag(rest, "--strategy") ?? "squash") as MergeStrategy;
+          const expectedHeadSha = parseFlag(rest, "--expected-head") ?? "HEAD";
+          if (!runId) {
+            throw new Error(
+              "Usage: kipivo run merge --workspace <id> --run <runId> [--strategy squash|rebase|ff|keep_branch] [--expected-head <sha>]",
+            );
+          }
+          print(
+            await client.commands.execute(
+              buildEnvelope({
+                clientKind,
+                deviceId,
+                workspaceId,
+                body: { type: "merge.execute", runId, strategy, expectedHeadSha },
+              }),
+            ),
+          );
+          return;
+        }
         // Shorthand: kipivo run --workspace <id> --project <id> --prompt <text>
         const projectId = parseFlag(rest, "--project");
         const prompt = parseFlag(rest, "--prompt");
@@ -625,11 +878,43 @@ export async function runCli(argv: readonly string[], io: CliIo): Promise<void> 
       }
       case "pty": {
         const sub = rest[0];
-        if (sub === "snapshot" || sub === "attach") {
+        if (sub === "snapshot") {
           const ptyId = parseFlag(rest, "--pty") ?? rest[1];
-          if (!ptyId) throw new Error(`Usage: kipivo pty ${sub} --pty <ptyId>`);
+          if (!ptyId) throw new Error("Usage: kipivo pty snapshot --pty <ptyId>");
           const snapshot = await client.pty.snapshot({ ptyId });
           print(snapshot ?? { ptyId, status: "no_snapshot_yet" });
+          return;
+        }
+        if (sub === "attach") {
+          const ptyId = parseFlag(rest, "--pty") ?? rest[1];
+          const workspaceId = parseFlag(rest, "--workspace");
+          const once = hasFlag(rest, "--once");
+          if (!ptyId) {
+            throw new Error("Usage: kipivo pty attach --workspace <id> --pty <ptyId> [--once]");
+          }
+          if (once || !workspaceId || hostUrl) {
+            const snapshot = await client.pty.snapshot({ ptyId });
+            print(snapshot ?? { ptyId, status: "no_snapshot_yet" });
+            return;
+          }
+          const discovery = readDaemonDiscovery(stateDir);
+          const result = await runPtyAttach({
+            client,
+            clientKind,
+            deviceId,
+            workspaceId,
+            ptyId,
+            socketPath: discovery.socketPath,
+            token: discovery.token,
+            ...(io.stdin ? { stdin: io.stdin } : {}),
+            ...(io.signal ? { signal: io.signal } : {}),
+            writeOut(chunk) {
+              io.stdout(chunk);
+            },
+          });
+          if (ndjson) {
+            io.stdout(formatOutput(result, true));
+          }
           return;
         }
         const workspaceId = parseFlag(rest, "--workspace");
@@ -842,9 +1127,25 @@ export async function runCli(argv: readonly string[], io: CliIo): Promise<void> 
       }
       case "events": {
         const workspaceId = parseFlag(rest, "--workspace");
-        if (!workspaceId) throw new Error("Usage: kipivo events --workspace <id> [--after-seq 0]");
+        if (!workspaceId) {
+          throw new Error("Usage: kipivo events --workspace <id> [--after-seq 0] [--follow]");
+        }
         const afterSeq = parseIntFlag(rest, "--after-seq", 0) ?? 0;
         const limit = parseIntFlag(rest, "--limit");
+        if (hasFlag(rest, "--follow")) {
+          const discovery = readDaemonDiscovery(stateDir);
+          await streamLocalUdsEvents({
+            socketPath: discovery.socketPath,
+            token: discovery.token,
+            workspaceId,
+            afterSeq,
+            ...(io.signal ? { signal: io.signal } : {}),
+            onEvent(event) {
+              io.stdout(JSON.stringify(event));
+            },
+          });
+          return;
+        }
         print(
           await client.events.list({
             workspaceId,

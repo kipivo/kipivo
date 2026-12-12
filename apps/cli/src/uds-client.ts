@@ -91,3 +91,106 @@ export function createLocalUdsClient(options: {
 
   return createORPCClient<LocalCoreRpcClient>(link);
 }
+
+export interface StreamUdsEventsOptions {
+  socketPath: string;
+  token: string;
+  workspaceId: string;
+  afterSeq?: number;
+  signal?: AbortSignal;
+  onEvent: (event: Record<string, unknown>) => void | Promise<void>;
+}
+
+/**
+ * Subscribe to the local Core daemon's UDS SSE endpoint (`GET /events/stream`)
+ * and invoke `onEvent` for each parsed domain event frame until aborted or closed.
+ */
+export async function streamLocalUdsEvents(options: StreamUdsEventsOptions): Promise<void> {
+  const qs = new URLSearchParams({
+    workspaceId: options.workspaceId,
+    afterSeq: String(options.afterSeq ?? 0),
+  });
+
+  await new Promise<void>((resolve, reject) => {
+    const req = http.request(
+      {
+        socketPath: options.socketPath,
+        path: `/events/stream?${qs.toString()}`,
+        method: "GET",
+        headers: {
+          authorization: `Bearer ${options.token}`,
+          accept: "text/event-stream",
+        },
+      },
+      (res) => {
+        if ((res.statusCode ?? 500) >= 400) {
+          reject(new Error(`SSE stream failed with HTTP ${res.statusCode ?? 500}`));
+          res.resume();
+          return;
+        }
+
+        let buffer = "";
+        let settled = false;
+        const finish = () => {
+          if (settled) return;
+          settled = true;
+          resolve();
+        };
+
+        res.setEncoding("utf8");
+        res.on("data", (chunk: string) => {
+          buffer += chunk;
+          let splitIdx = buffer.indexOf("\n\n");
+          while (splitIdx !== -1) {
+            const rawBlock = buffer.slice(0, splitIdx);
+            buffer = buffer.slice(splitIdx + 2);
+            const dataLines = rawBlock
+              .split(/\r?\n/)
+              .filter((line) => line.startsWith("data:"))
+              .map((line) => line.slice(5).trim());
+            if (dataLines.length > 0) {
+              const payloadText = dataLines.join("\n");
+              try {
+                const parsed = JSON.parse(payloadText) as Record<string, unknown>;
+                void options.onEvent(parsed);
+              } catch {
+                // Ignore non-JSON heartbeat/comment frames
+              }
+            }
+            splitIdx = buffer.indexOf("\n\n");
+          }
+        });
+        res.on("end", finish);
+        res.on("close", finish);
+        res.on("error", (err) => {
+          if (options.signal?.aborted) {
+            finish();
+          } else {
+            reject(err);
+          }
+        });
+      },
+    );
+
+    const onAbort = () => {
+      req.destroy();
+      resolve();
+    };
+    if (options.signal) {
+      if (options.signal.aborted) {
+        onAbort();
+        return;
+      }
+      options.signal.addEventListener("abort", onAbort, { once: true });
+    }
+
+    req.on("error", (err) => {
+      if (options.signal?.aborted) {
+        resolve();
+      } else {
+        reject(err);
+      }
+    });
+    req.end();
+  });
+}

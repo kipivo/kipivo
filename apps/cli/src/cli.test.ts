@@ -3,9 +3,11 @@ import { spawn } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { PassThrough } from "node:stream";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
 import { runCli } from "./cli-runner.js";
+import { DETACH_BYTE } from "./commands/pty-attach.js";
 import { createLocalUdsClient, readDaemonDiscovery } from "./uds-client.js";
 
 const CLI_ENTRY = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "index.js");
@@ -234,6 +236,55 @@ test("kipivo serve boots lazy daemon over UDS and serves authenticated oRPC requ
       true,
     );
 
+    // Wave 2: Live UDS SSE streaming (`kipivo events --follow`) + interactive `kipivo pty attach` detach
+    const followAbort = new AbortController();
+    const followedLines: string[] = [];
+    const followPromise = runCli(
+      ["events", "--workspace", ws.id, "--follow", "--state-dir", stateDir],
+      {
+        stdout(line) {
+          followedLines.push(line);
+          if (followedLines.length >= 1) {
+            followAbort.abort();
+          }
+        },
+        stderr: () => {},
+        signal: followAbort.signal,
+      },
+    );
+    await followPromise;
+    assert.equal(followedLines.length >= 1, true);
+
+    const mockStdin = new PassThrough();
+    const attachOutputs: string[] = [];
+    const attachPromise = runCli(
+      [
+        "pty",
+        "attach",
+        "--workspace",
+        ws.id,
+        "--pty",
+        "pty_demo_attach",
+        "--json",
+        "--state-dir",
+        stateDir,
+      ],
+      {
+        stdout: (line) => attachOutputs.push(line),
+        stderr: () => {},
+        stdin: mockStdin,
+      },
+    );
+    // Send Ctrl-] (0x1d) to cleanly detach without killing remote PTY
+    setTimeout(() => {
+      mockStdin.write(Buffer.from([DETACH_BYTE]));
+    }, 80);
+    await attachPromise;
+    const attachSummary = JSON.parse(attachOutputs[attachOutputs.length - 1] ?? "{}") as {
+      detached?: boolean;
+    };
+    assert.equal(attachSummary.detached, true);
+
     const shutdown = await client.daemon.shutdown({ reason: "cli test complete" });
     assert.equal(shutdown.ok, true);
 
@@ -244,6 +295,186 @@ test("kipivo serve boots lazy daemon over UDS and serves authenticated oRPC requ
     if (child.exitCode === null) {
       child.kill("SIGTERM");
     }
+    fs.rmSync(stateDir, { recursive: true, force: true });
+  }
+});
+
+test("Wave 2 CLI commands: auth PKCE login/status/logout, doctor, secrets vault, host pairing, and mcp registry", async () => {
+  const stateDir = fs.mkdtempSync(path.join(os.tmpdir(), "kipivo-cli-wave2-"));
+  try {
+    const exec = async (args: string[], extra: Partial<Parameters<typeof runCli>[1]> = {}) => {
+      const out: string[] = [];
+      await runCli([...args, "--state-dir", stateDir], {
+        stdout: (line) => out.push(line),
+        stderr: () => {},
+        ...extra,
+      });
+      return out.join("\n");
+    };
+
+    // 1. kipivo auth login (RFC 8252 loopback callback + PKCE exchange + 0600 auth.json)
+    const captured: { body?: Record<string, unknown> } = {};
+    const loginOut = await exec(["auth", "login", "--json"], {
+      authHooks: {
+        openBrowser(url) {
+          const parsed = new URL(url);
+          const redirectUri = parsed.searchParams.get("redirect_uri")!;
+          const state = parsed.searchParams.get("state")!;
+          const cb = new URL(redirectUri);
+          cb.searchParams.set("code", "cli_code_12345");
+          cb.searchParams.set("state", state);
+          void fetch(cb.toString());
+        },
+        async fetchImpl(input, init) {
+          const url = typeof input === "string" ? input : input.toString();
+          if (url.endsWith("/api/auth/native/exchange")) {
+            captured.body = JSON.parse(String(init?.body ?? "{}")) as Record<string, unknown>;
+            return new Response(
+              JSON.stringify({
+                accessToken: "cli_tok_super_secret",
+                expiresAt: new Date(Date.now() + 3600_000).toISOString(),
+                user: {
+                  id: "usr_cli_1",
+                  email: "cli@kipivo.dev",
+                  name: "CLI User",
+                  emailVerified: true,
+                  createdAt: new Date().toISOString(),
+                },
+              }),
+              { status: 200, headers: { "content-type": "application/json" } },
+            );
+          }
+          if (url.endsWith("/api/auth/devices")) {
+            return new Response(JSON.stringify({ deviceId: "dev_cli_1" }), { status: 200 });
+          }
+          return new Response(JSON.stringify({ ok: true }), { status: 200 });
+        },
+      },
+    });
+    const loginJson = JSON.parse(loginOut) as { authenticated: boolean; user: { email: string } };
+    assert.equal(loginJson.authenticated, true);
+    assert.equal(loginJson.user.email, "cli@kipivo.dev");
+    assert.equal(captured.body?.surface, "cli");
+    if (process.platform !== "win32") {
+      const mode = fs.statSync(path.join(stateDir, "auth.json")).mode & 0o777;
+      assert.equal(mode, 0o600);
+    }
+
+    const statusJson = JSON.parse(await exec(["auth", "status", "--json"])) as {
+      authenticated: boolean;
+      user: { email: string };
+    };
+    assert.equal(statusJson.authenticated, true);
+    assert.equal(statusJson.user.email, "cli@kipivo.dev");
+
+    const logoutJson = JSON.parse(
+      await exec(["auth", "logout", "--json"], {
+        authHooks: {
+          async fetchImpl() {
+            return new Response(JSON.stringify({ ok: true }), { status: 200 });
+          },
+        },
+      }),
+    ) as { ok: boolean; cleared: boolean };
+    assert.equal(logoutJson.cleared, true);
+
+    // 2. kipivo doctor --json
+    const doctor = JSON.parse(await exec(["doctor", "--json"])) as {
+      checks: Array<{ name: string; ok: boolean }>;
+    };
+    assert.equal(
+      doctor.checks.some((c) => c.name === "node_sqlite_fts5" && c.ok),
+      true,
+    );
+
+    // 3. kipivo secrets set/list/delete (never echoes secret value)
+    const setOut = await exec([
+      "secrets",
+      "set",
+      "--key",
+      "openai.api_key",
+      "--value",
+      "sk-never-print-me",
+      "--json",
+    ]);
+    assert.equal(setOut.includes("sk-never-print-me"), false);
+    const listOut = await exec(["secrets", "list", "--json"]);
+    assert.equal(listOut.includes("sk-never-print-me"), false);
+    assert.deepEqual(JSON.parse(listOut), { keys: ["openai.api_key"] });
+    const delOut = JSON.parse(
+      await exec(["secrets", "delete", "--key", "openai.api_key", "--json"]),
+    ) as {
+      deleted: boolean;
+    };
+    assert.equal(delOut.deleted, true);
+
+    // 4. kipivo host pair/add/list/use/revoke
+    const pairJson = JSON.parse(
+      await exec(["host", "pair", "--host-id", "host_mac_studio", "--json"]),
+    ) as {
+      qrUri: string;
+      asciiQr: string;
+    };
+    assert.ok(pairJson.qrUri.startsWith("kipivo://pair?"));
+    assert.ok(pairJson.asciiQr.includes("██"));
+
+    await exec([
+      "host",
+      "add",
+      "--host-id",
+      "host_mac_studio",
+      "--url",
+      "http://127.0.0.1:3001/api/relay",
+      "--pubkey",
+      "dGVzdHB1YmtleQ==",
+      "--json",
+    ]);
+    const hosts = JSON.parse(await exec(["host", "list", "--json"])) as {
+      activeHostId: string;
+      hosts: Array<{ hostId: string }>;
+    };
+    assert.equal(hosts.activeHostId, "host_mac_studio");
+    await exec(["host", "use", "host_mac_studio", "--json"]);
+    const revoked = JSON.parse(await exec(["host", "revoke", "host_mac_studio", "--json"])) as {
+      removed: boolean;
+    };
+    assert.equal(revoked.removed, true);
+
+    // 5. kipivo mcp add/list/test/remove
+    await exec([
+      "mcp",
+      "add",
+      "--name",
+      "docs-mcp",
+      "--transport",
+      "http",
+      "--endpoint",
+      "http://127.0.0.1:9999/mcp",
+      "--json",
+    ]);
+    const mcpList = (await exec(["mcp", "list", "--json"]))
+      .split("\n")
+      .filter((line) => line.trim().length > 0)
+      .map((line) => JSON.parse(line) as { name: string });
+    assert.equal(mcpList.length, 1);
+    assert.equal(mcpList[0]?.name, "docs-mcp");
+    const mcpTest = JSON.parse(
+      await exec(["mcp", "test", "docs-mcp", "--json"], {
+        authHooks: {
+          async fetchImpl() {
+            return new Response(JSON.stringify({ jsonrpc: "2.0", id: 1, result: { tools: [] } }), {
+              status: 200,
+            });
+          },
+        },
+      }),
+    ) as { ok: boolean };
+    assert.equal(mcpTest.ok, true);
+    const mcpRem = JSON.parse(await exec(["mcp", "remove", "docs-mcp", "--json"])) as {
+      removed: boolean;
+    };
+    assert.equal(mcpRem.removed, true);
+  } finally {
     fs.rmSync(stateDir, { recursive: true, force: true });
   }
 });
