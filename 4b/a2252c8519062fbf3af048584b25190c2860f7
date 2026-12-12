@@ -1,0 +1,26 @@
+packages/contract/src/core/index.ts
+  h_f0766e80fd3864 225-238,402-487
+packages/daemon/src/index.ts
+  h_f0766e80fd3864 7-17,27-31
+packages/daemon/src/mcp-client.test.ts
+  h_f0766e80fd3864 1-151
+packages/daemon/src/mcp-client.ts
+  h_f0766e80fd3864 1-276
+packages/daemon/src/routine-scheduler.test.ts
+  h_f0766e80fd3864 1-154
+packages/daemon/src/routine-scheduler.ts
+  h_f0766e80fd3864 1-99
+packages/daemon/src/server.ts
+  h_f0766e80fd3864 1,9,32,39,63-64,71-72,188-199,248-290,424-482,579-580,599-600
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.6.24",
+  "base_commit_sha": "4ba2252c8519062fbf3af048584b25190c2860f7",
+  "prompts": {},
+  "humans": {
+    "h_f0766e80fd3864": {
+      "author": "Zack <heyloyep@gmail.com>"
+    }
+  }
+}
