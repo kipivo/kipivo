@@ -1,0 +1,47 @@
+docs/canary-plan.md
+  s_8d14f8a7b69143::t_007b4bce391e8b 86-87
+  s_8d14f8a7b69143::t_fa90eab9801923 23-27
+  s_8d14f8a7b69143::t_d5d2cae3e08d96 3,7-9,15-16,31,38,40,42,73,92
+  s_8d14f8a7b69143::t_67c8e1319d663f 75
+  s_8d14f8a7b69143::t_b6f045901b56df 17-21,29,33-36,49,51-55,57-67,69-71,76,91
+  s_8d14f8a7b69143::t_e0b42276a451ff 22,28,30,81-85,88
+tests/integration/local-preview.test.mjs
+  s_8d14f8a7b69143::t_bbf5d866bdd685 1-282,287,290,297-299,302,311,316,343-347
+  s_8d14f8a7b69143::t_27994ef177c2cc 320
+  s_d4677f991ef9c9::t_ebea63405553ec 283-286,288-289,291-296,300-301,303-310,312-315,317-319,321-342
+package.json
+  s_8d14f8a7b69143::t_bbf5d866bdd685 13
+ARCHITECTURE.md
+  s_8d14f8a7b69143::t_288a0e99445801 188-189
+  s_8d14f8a7b69143::t_67c8e1319d663f 193
+  s_d4677f991ef9c9::t_8ef6f5bbbbf763 118-119,135-136,138,141-142
+README.md
+  s_d4677f991ef9c9::t_8737632f681d61 63-77
+  s_d4677f991ef9c9::t_8eaeaef5f06c4e 30-31,56,84,86,91-100
+tests/integration/crash-daemon.mjs
+  s_8d14f8a7b69143::t_96958bdf4eae43 1-28
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.6.24",
+  "base_commit_sha": "6855925e71459ea98d648df71a2da0383eb950db",
+  "prompts": {},
+  "sessions": {
+    "s_8d14f8a7b69143": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a2690f-65f7-77b2-b13f-25c097dd6487",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "Zack <heyloyep@gmail.com>"
+    },
+    "s_d4677f991ef9c9": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a26948-4d46-7850-be4d-bff71f744bc8",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "Zack <heyloyep@gmail.com>"
+    }
+  }
+}
