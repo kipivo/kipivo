@@ -14,8 +14,7 @@ COPY packages/contract/package.json ./packages/contract/
 COPY packages/db/package.json ./packages/db/
 COPY packages/link/package.json ./packages/link/
 COPY apps/api/package.json ./apps/api/
-RUN --mount=type=cache,id=pnpm-store,target=/pnpm/store \
-    pnpm install --frozen-lockfile --filter api...
+RUN pnpm install --frozen-lockfile --filter api...
 
 COPY packages/protocol ./packages/protocol
 COPY packages/auth ./packages/auth

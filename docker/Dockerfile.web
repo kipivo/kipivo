@@ -13,8 +13,7 @@ COPY packages/auth/package.json ./packages/auth/
 COPY packages/contract/package.json ./packages/contract/
 COPY packages/ui/package.json ./packages/ui/
 COPY apps/web/package.json ./apps/web/
-RUN --mount=type=cache,id=pnpm-store,target=/pnpm/store \
-    pnpm install --frozen-lockfile --filter web...
+RUN pnpm install --frozen-lockfile --filter web...
 
 COPY packages/protocol ./packages/protocol
 COPY packages/auth ./packages/auth
