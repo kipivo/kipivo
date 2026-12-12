@@ -1,4 +1,5 @@
 import { botSkillGuidance } from "./bot-skills.js";
+import type { BotKnowledgeService } from "./bot-knowledge.js";
 import { findSources, searchTerms, type Hit } from "./bot-search.js";
 import { normalizeContext, type Context } from "@earendil-works/pi-ai";
 import { streamSimple as anthropic } from "@earendil-works/pi-ai/api/anthropic-messages";
@@ -19,6 +20,7 @@ export function createBotAnswer(
   storage: SqliteStorage,
   folders: BotFolderPort,
   skills: SkillRegistry,
+  knowledge: BotKnowledgeService,
 ): BotAnswerPort {
   return {
     async answer({ bot, projects, history, question, search, smartSearch, onText }) {
@@ -39,13 +41,22 @@ export function createBotAnswer(
           if (!folders.valid(project)) throw new Error("BOT_FOLDER_INVALID");
           if (Date.now() - started > 15000) throw new Error("BOT_SEARCH_FAILED");
           try {
-            hits.push(...(await findSources(project, terms)).slice(0, quota));
+            const indexed =
+              smartSearch && !search && Array.isArray(terms)
+                ? (await knowledge.lookup(project, terms.join(" "), Math.min(quota, 6))).hits
+                : [];
+            const found = indexed.length ? indexed : await findSources(project, terms);
+            hits.push(...found.slice(0, quota));
           } catch {
             throw new Error("BOT_SEARCH_FAILED");
           }
         }
         const current = storage.bots.get(bot.workspaceId, bot.id);
-        if (!current || projects.some((p) => !current.folders.some((f) => f.id === p.id)))
+        if (
+          !current ||
+          current.disabled ||
+          projects.some((p) => !current.folders.some((f) => f.id === p.id))
+        )
           throw new Error("PROJECT_NOT_FOUND");
       }
       // Prefer this conversation's handoffs even when other tasks in the project are newer.

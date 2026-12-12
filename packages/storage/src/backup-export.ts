@@ -206,10 +206,16 @@ export async function createOnlineBackup(
     snapshot.exec("BEGIN IMMEDIATE");
     new BotJobStore(snapshot).pauseAll();
     new BotAutomationStore(snapshot).pauseAll();
+    // Derived, machine-local indexes are rebuilt only on request.
+    const indexed = snapshot.prepare("SELECT 1 FROM bot_knowledge LIMIT 1").get();
+    snapshot.exec(
+      "DELETE FROM bot_knowledge_chunks; DELETE FROM bot_knowledge; INSERT INTO bot_knowledge_fts(bot_knowledge_fts) VALUES('delete-all');",
+    );
     for (const row of snapshot.prepare("SELECT DISTINCT workspace_id FROM bot_plans").all()) {
       plans.pauseWorkspace(String(row.workspace_id));
     }
     snapshot.exec("COMMIT");
+    if (indexed) snapshot.exec("VACUUM");
     snapshot.exec("PRAGMA wal_checkpoint(TRUNCATE)");
   } finally {
     snapshot.close();

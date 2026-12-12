@@ -10,7 +10,7 @@ import type { BotTurn, Project } from "@kipivo/protocol/domain";
 
 const execute = promisify(execFile);
 export type Hit = BotTurn["references"][number] & { excerpt: string };
-const extensions = [
+export const sourceExtensions = [
   "ts",
   "tsx",
   "js",
@@ -34,7 +34,7 @@ const extensions = [
   "sql",
   "toml",
 ];
-const excluded =
+export const excludedSourcePath =
   /(^|\/)(\.|(?:node_modules|dist|build|out|target|coverage|vendor)(?:\/|$))|secret|credentials?|private[-_]?key|password|\.env\b/i;
 
 function hit(project: Project, file: string, line: number, revision: string, text: string): Hit {
@@ -62,12 +62,12 @@ async function searchDirectory(project: Project, query: string | string[]) {
     for await (const entry of dir) {
       if (--remaining < 0 || bytes <= 0) break;
       const file = directory + entry.name;
-      if (excluded.test(file) || entry.isSymbolicLink()) continue;
+      if (excludedSourcePath.test(file) || entry.isSymbolicLink()) continue;
       if (entry.isDirectory()) {
         if (file.split("/").length < 9) pending.push(file + "/");
         continue;
       }
-      if (!entry.isFile() || !extensions.includes(path.extname(file).slice(1))) continue;
+      if (!entry.isFile() || !sourceExtensions.includes(path.extname(file).slice(1))) continue;
       const full = path.join(project.rootPath, file);
       if ((await fs.realpath(full)) !== full) continue;
       const handle = await fs.open(
@@ -120,7 +120,7 @@ export async function findSources(project: Project, query: string | string[]) {
         : ["-i", ...query.flatMap((term) => ["-e", term])]),
       revision,
       "--",
-      ...extensions.map((s) => "*." + s),
+      ...sourceExtensions.map((s) => "*." + s),
     ]);
   } catch (error) {
     if ((error as { code?: number }).code === 1) return hits;
@@ -128,7 +128,7 @@ export async function findSources(project: Project, query: string | string[]) {
   }
   for (const entry of output.split("\n")) {
     const match = /^[a-f0-9]+:([^:]+):(\d+):(.*)$/.exec(entry);
-    if (!match || excluded.test(match[1]!)) continue;
+    if (!match || excludedSourcePath.test(match[1]!)) continue;
     hits.push(hit(project, match[1]!, Number(match[2]), revision, match[3]!));
     if (hits.length === 6) break;
   }
@@ -186,7 +186,7 @@ export function searchTerms(question: string) {
     if (!stop.has(token.toLowerCase())) terms.push(token);
   return [...new Set(terms.map((t) => t.toLowerCase()))].slice(0, 6);
 }
-function localRevision(data: Buffer) {
+export function localRevision(data: Buffer) {
   return "local:" + createHash("sha256").update(data).digest("hex");
 }
 
@@ -194,11 +194,11 @@ function localRevision(data: Buffer) {
 export async function readSource(project: Project, ref: BotTurn["references"][number]) {
   const file = ref.path;
   if (
-    excluded.test(file) ||
+    excludedSourcePath.test(file) ||
     path.isAbsolute(file) ||
     file.includes("\\") ||
     file.split("/").some((part) => !part || part.startsWith(".")) ||
-    !extensions.includes(path.extname(file).slice(1))
+    !sourceExtensions.includes(path.extname(file).slice(1))
   )
     throw new Error("BOT_SOURCE_CHANGED");
   let text: string;

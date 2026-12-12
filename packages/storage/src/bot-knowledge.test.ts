@@ -1,0 +1,56 @@
+import assert from "node:assert/strict";
+import { DatabaseSync } from "node:sqlite";
+import test from "node:test";
+import { BOT_KNOWLEDGE_SQL, BotKnowledgeStore } from "./bot-knowledge.js";
+
+test("knowledge stores only hashed terms and removes the postings on rebuild or unbind", (t) => {
+  const db = new DatabaseSync(":memory:");
+  t.after(() => db.close());
+  db.exec(`CREATE TABLE bot_folders(project_id TEXT PRIMARY KEY,workspace_id TEXT,bot_id TEXT);
+   INSERT INTO bot_folders VALUES ('a','w','one'),('b','v','two');
+   ${BOT_KNOWLEDGE_SQL}
+   CREATE VIRTUAL TABLE vocab USING fts5vocab(bot_knowledge_fts,'row');`);
+  const store = new BotKnowledgeStore(db);
+  const build = (projectId: string, value: string) =>
+    store.replace(
+      {
+        projectId,
+        indexedAt: "2026-12-12T00:00:00Z",
+        revision: "rev",
+        files: 1,
+        chunks: 1,
+        truncated: false,
+      },
+      "generation",
+      [{ path: "demo.ts", line: 1, revision: "rev", text: value }],
+    );
+  build("a", "function validateSession() {} // 登录校验");
+  build("b", "function refreshSession() {}");
+  assert.equal(store.candidates("a", "Session", 2).length, 1);
+  assert.equal(store.candidates("b", "validate", 2).length, 0);
+  assert.deepEqual(
+    store.list({ workspaceId: "w", id: "one" }).map((i) => i.projectId),
+    ["a"],
+  );
+  assert.equal(store.candidates("a", "登录", 2).length, 1);
+  assert.equal(store.candidates("a", '") OR * (', 2).length, 0);
+  assert.ok(
+    db
+      .prepare("SELECT terms FROM bot_knowledge_fts")
+      .all()
+      .every((r) => r.terms === null),
+  );
+  const vocabulary = db.prepare("SELECT term FROM vocab").all();
+  assert.ok(vocabulary.length > 0);
+  assert.ok(vocabulary.every((row) => /^[a-f0-9]{24}$/.test(String(row.term))));
+  db.exec("BEGIN");
+  build("a", "unrelated");
+  db.exec("ROLLBACK");
+  assert.equal(store.candidates("a", "登录", 2).length, 1);
+  build("a", "unrelated");
+  assert.equal(store.candidates("a", "登录", 2).length, 0);
+  assert.equal(store.candidates("b", "session", 2).length, 1);
+  db.exec("DELETE FROM bot_folders");
+  assert.equal(db.prepare("SELECT count(*) AS count FROM vocab").get()?.count, 0);
+  assert.equal(store.generation("a"), undefined);
+});

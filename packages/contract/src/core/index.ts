@@ -1,4 +1,5 @@
 import { botAutomationsContract } from "./bot-automations.js";
+import { botKnowledgeContract } from "./bot-knowledge.js";
 import { botLibraryContract } from "./bot-library.js";
 import { botJobsContract } from "./bot-jobs.js";
 import { botPlansContract } from "./bot-plans.js";
@@ -212,6 +213,7 @@ export const coreContract = {
   botLibrary: botLibraryContract,
   botJobs: botJobsContract,
   botAutomations: botAutomationsContract,
+  botKnowledge: botKnowledgeContract,
   health: oc.output(
     z.object({
       status: z.literal("ok"),

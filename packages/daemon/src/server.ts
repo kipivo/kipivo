@@ -1,6 +1,7 @@
 import { createBotFolders, outsideProfiles } from "./bot-folders.js";
 import { createBotLibraryRouter } from "./bot-library.js";
 import { BotAutomationService, createBotAutomationRouter } from "./bot-automations.js";
+import { BotKnowledgeService, createBotKnowledgeRouter } from "./bot-knowledge.js";
 import { BotJobService, createBotJobRouter } from "./bot-jobs.js";
 import { BotPlanService, createBotPlanRouter } from "./bot-plans.js";
 import { readSource } from "./bot-search.js";
@@ -245,6 +246,7 @@ export async function startDaemon(options: StartDaemonOptions = {}): Promise<Run
 
   let stopFn: (reason?: string) => Promise<void> = async () => {};
 
+  const botKnowledge = new BotKnowledgeService({ storage, folders, nowIso: clock.nowIso });
   const botService = new BotService({
     store: storage.bots,
     storage,
@@ -264,7 +266,7 @@ export async function startDaemon(options: StartDaemonOptions = {}): Promise<Run
       if (!chosen) throw new Error("BOT_PROFILE_NOT_FOUND");
       return chosen.name;
     },
-    model: createBotAnswer(providerRegistry, storage, folders, engine.skills),
+    model: createBotAnswer(providerRegistry, storage, folders, engine.skills, botKnowledge),
     runnerAvailable: () => Boolean(ownedRunner?.connected || options.runner),
   });
   const botPlans = new BotPlanService({
@@ -342,6 +344,7 @@ export async function startDaemon(options: StartDaemonOptions = {}): Promise<Run
     JSON.stringify([scope.workspaceId, scope.botId, scope.requestId]);
   const router = osImpl.router({
     botLibrary: createBotLibraryRouter({ storage, botService, clock, ids }),
+    botKnowledge: createBotKnowledgeRouter(botKnowledge),
     botAutomations: createBotAutomationRouter(botAutomations),
     botJobs: createBotJobRouter(botJobs),
     botPlans: createBotPlanRouter(botPlans),
