@@ -7,8 +7,10 @@ export async function proxyToApiUpstream(request: Request): Promise<Response> {
 
   const headers = new Headers(request.headers);
   headers.delete("host");
-  headers.set("x-forwarded-host", incomingUrl.host);
-  headers.set("x-forwarded-proto", incomingUrl.protocol.replace(":", ""));
+  const existingProto = request.headers.get("x-forwarded-proto")?.split(",")[0]?.trim();
+  const existingHost = request.headers.get("x-forwarded-host")?.split(",")[0]?.trim();
+  headers.set("x-forwarded-host", existingHost || incomingUrl.host);
+  headers.set("x-forwarded-proto", existingProto || incomingUrl.protocol.replace(":", ""));
 
   const hasBody = request.method !== "GET" && request.method !== "HEAD";
   const body = hasBody ? await request.arrayBuffer() : undefined;
