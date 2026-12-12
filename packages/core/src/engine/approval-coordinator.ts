@@ -25,6 +25,32 @@ export class ApprovalCoordinator {
     this.#dispatcher = dispatcher;
   }
 
+  // Only the authenticated local client can query a live operation. Never persist its command text.
+  preview(workspaceId: string, id: string, digest: string): string | null {
+    const waiter = this.#pendingApprovals.get(id);
+    if (!waiter) return null;
+    const approval = this.#ctx.storage.getApproval(id);
+    if (
+      !approval ||
+      approval.workspaceId !== workspaceId ||
+      approval.status !== "pending" ||
+      approval.digest !== digest ||
+      approval.runId !== waiter.runId ||
+      Date.parse(approval.expiresAt) <= this.#ctx.clock.nowMs()
+    )
+      return null;
+    const currentDigest = computeApprovalDigest(this.#ctx.hash, waiter.actionKind, {
+      targetPath: waiter.targetPath ?? null,
+      arguments: waiter.arguments,
+    });
+    if (currentDigest !== digest) return null;
+    const value =
+      waiter.actionKind === "bash" || waiter.actionKind === "shell"
+        ? waiter.arguments.cmd
+        : waiter.targetPath;
+    return typeof value === "string" && value.length ? redactSecrets(value) : null;
+  }
+
   handleRespondCommand(
     envelope: CommandEnvelope,
     body: Extract<CommandBody, { type: "approval.respond" }>,
@@ -40,6 +66,14 @@ export class ApprovalCoordinator {
         commandId: envelope.commandId,
         code: "UNAUTHORIZED_SCOPE",
         message: `Approval ${body.approvalId} not found`,
+      };
+    }
+    if (body.scopeGrant === "run" && this.#ctx.storage.getWorkspaceBot(envelope.workspaceId)) {
+      return {
+        ok: false,
+        commandId: envelope.commandId,
+        code: "UNAUTHORIZED_SCOPE",
+        message: "Bot approvals are single-use",
       };
     }
     if (approval.status !== "pending") {
@@ -266,6 +300,7 @@ export class ApprovalCoordinator {
           resolve(decision);
         },
         actionKind: request.toolName,
+        ...(request.targetPath !== undefined ? { targetPath: request.targetPath } : {}),
         arguments: request.arguments,
         runId: run.id,
       });

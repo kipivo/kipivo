@@ -4,6 +4,7 @@ import type {
   ApprovalStatus,
   Checkpoint,
   ModelSelectionMode,
+  Bot,
   Project,
   PtySession,
   ReviewComment,
@@ -51,6 +52,7 @@ export interface OutboxPortRecord {
 }
 
 export interface StoragePort {
+  getWorkspaceBot(workspaceId: string): Bot | undefined;
   runInTransaction<T>(fn: () => T): T;
   insertWorkspace(ws: Workspace): void;
   getWorkspace(id: string): Workspace | null;

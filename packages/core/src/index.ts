@@ -63,3 +63,5 @@ export {
   type SkillScope,
   type SkillSummary,
 } from "./skills/index.js";
+export { BotService } from "./bots.js";
+export type { BotAnswerPort, BotFolderPort, BotRepository } from "./ports/bot.js";

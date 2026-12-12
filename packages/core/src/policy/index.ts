@@ -6,6 +6,7 @@ export type PolicyDecision =
   | { effect: "deny"; reason: string };
 
 export interface PolicyEvaluationInput {
+  bot?: boolean;
   runId: string;
   actionKind: string;
   targetPath?: string;
@@ -78,6 +79,13 @@ export class PolicyEngine {
       return { effect: "allow", reason: "Read-only inspection tool" };
     }
 
+    if (input.bot) {
+      return {
+        effect: "require_approval",
+        tier: "L2",
+        reason: "Bot actions require approval for each change",
+      };
+    }
     const grantKey = buildRunGrantKey(input);
     if (this.#runScopedGrants.get(input.runId)?.has(grantKey)) {
       return { effect: "allow", reason: `Allowed by run-scoped grant (${grantKey})` };

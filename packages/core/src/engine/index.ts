@@ -33,6 +33,7 @@ export class KipivoCoreEngine {
   constructor(deps: CoreEngineDeps) {
     this.#ctx = {
       storage: deps.storage,
+      ...(deps.botFolders ? { botFolders: deps.botFolders } : {}),
       runner: deps.runner,
       clock: deps.clock,
       ids: deps.ids,
@@ -96,6 +97,10 @@ export class KipivoCoreEngine {
     return this.#runnerEvents.getLatestPtySnapshot(ptyId);
   }
 
+  previewApproval(workspaceId: string, id: string, digest: string) {
+    return this.#approvals.preview(workspaceId, id, digest);
+  }
+
   createWorkspace(name: string): Workspace {
     const now = this.#ctx.clock.nowIso();
     const ws: Workspace = {
@@ -129,6 +134,7 @@ export class KipivoCoreEngine {
     rootPath: string;
     defaultBranch?: string;
   }): Project {
+    if (this.#ctx.storage.getWorkspaceBot(input.workspaceId)) throw new Error("BOT_BIND_REQUIRED");
     const now = this.#ctx.clock.nowIso();
     const project: Project = {
       id: this.#ctx.ids.next("proj"),

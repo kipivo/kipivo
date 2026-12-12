@@ -1,3 +1,4 @@
+import { authorizedRun } from "./bot-access.js";
 import type { Run } from "@kipivo/protocol/domain";
 import { redactSecrets } from "../policy/index.js";
 import type { HarnessToolRequest, HarnessToolResponse } from "../ports/index.js";
@@ -117,6 +118,11 @@ export class HarnessExecutor {
     }
     const task = this.#ctx.storage.getTask(run.taskId);
     if (!task) throw new Error(`Task not found: ${run.taskId}`);
+    const bot = this.#ctx.storage.getWorkspaceBot(run.workspaceId);
+    if (!authorizedRun(this.#ctx, run, bot)) {
+      this.#finish(run.id, "failed", "Bot target no longer authorized");
+      throw new Error("UNAUTHORIZED_SCOPE");
+    }
     const project = this.#ctx.storage.getProject(run.projectId);
     if (!project) throw new Error(`Project not found: ${run.projectId}`);
 
@@ -147,7 +153,7 @@ export class HarnessExecutor {
         run,
         task,
         project,
-        skills: this.#ctx.skills.listAll(),
+        skills: this.#ctx.skills.listAll().filter((s) => !bot || bot.skills.includes(s.name)),
         signal: controller.signal,
         canRetry: () =>
           !controller.signal.aborted && !this.#ctx.storage.getRun(run.id)?.retryBlocked,
@@ -306,7 +312,10 @@ export class HarnessExecutor {
       };
     }
 
+    // The adapter must not be able to mutate an operation while it awaits approval.
+    request = structuredClone(request);
     const decision = this.#ctx.policy.evaluate({
+      bot: run.environment !== undefined,
       runId: run.id,
       actionKind: request.toolName,
       ...(request.targetPath ? { targetPath: request.targetPath } : {}),
@@ -341,6 +350,12 @@ export class HarnessExecutor {
       }
     }
 
+    if (run.environment && !authorizedRun(this.#ctx, run)) {
+      return {
+        ok: false,
+        outputJson: JSON.stringify({ error: "Bot target no longer authorized" }),
+      };
+    }
     if (!["read", "grep", "git_diff"].includes(request.toolName)) {
       const latest = this.#ctx.storage.getRun(run.id);
       if (
@@ -390,6 +405,7 @@ export class HarnessExecutor {
     try {
       await this.#ctx.runner.send({
         type: "tool.exec",
+        timeoutMs: this.#ctx.toolTimeoutMs,
         executionId: run.executionId,
         callId,
         toolName: request.toolName,

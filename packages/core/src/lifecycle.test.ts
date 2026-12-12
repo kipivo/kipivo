@@ -26,6 +26,9 @@ import {
 } from "./index.js";
 
 class InMemoryStorage implements StoragePort {
+  getWorkspaceBot() {
+    return undefined;
+  }
   readonly workspaces = new Map<string, Workspace>();
   readonly projects = new Map<string, Project>();
   readonly tasks = new Map<string, Task>();

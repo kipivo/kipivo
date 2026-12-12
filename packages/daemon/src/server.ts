@@ -1,3 +1,6 @@
+import { createBotFolders } from "./bot-folders.js";
+import { BotPlanService, createBotPlanRouter } from "./bot-plans.js";
+import { createBotAnswer } from "./bot-answer.js";
 import { reviewRun } from "./review.js";
 import { createHash, randomBytes, randomUUID } from "node:crypto";
 import fs from "node:fs";
@@ -7,6 +10,7 @@ import path from "node:path";
 import { coreContract } from "@kipivo/contract/core";
 import {
   BestOfNCoordinator,
+  BotService,
   KipivoCoreEngine,
   type ClockPort,
   type HarnessAdapterPort,
@@ -27,7 +31,7 @@ import {
   writeDiagnosticBundleFile,
   writeWorkspaceExportFile,
 } from "@kipivo/storage";
-import { implement } from "@orpc/server";
+import { implement, ORPCError } from "@orpc/server";
 import { RPCHandler } from "@orpc/server/node";
 import { McpClientRuntime } from "./mcp-client.js";
 import { PiHarnessAdapter } from "./pi-harness.js";
@@ -161,7 +165,9 @@ export async function startDaemon(options: StartDaemonOptions = {}): Promise<Run
         proactiveRef ? proactiveRef.compileHarnessRunPrompt(ctx) : ctx.task.prompt,
     });
   let stopped = false;
+  const folders = createBotFolders(stateDir);
   const engine: KipivoCoreEngine = new KipivoCoreEngine({
+    botFolders: folders,
     ...(options.approvalTtlMs ? { approvalTtlMs: options.approvalTtlMs } : {}),
     onRunClaimed(id) {
       queueMicrotask(() => {
@@ -214,13 +220,6 @@ export async function startDaemon(options: StartDaemonOptions = {}): Promise<Run
   const mcpRuntime = new McpClientRuntime(
     options.mcpFetchImpl ? { fetchImpl: options.mcpFetchImpl } : undefined,
   );
-  const scheduler = new RoutineScheduler({
-    proactive,
-    intervalMs: options.routineTickIntervalMs ?? 60_000,
-    nowMs: clock.nowMs,
-  });
-  scheduler.start();
-
   const bestOfN = new BestOfNCoordinator();
 
   const hostId = options.hostId ?? `host_${os.hostname()}`;
@@ -229,8 +228,90 @@ export async function startDaemon(options: StartDaemonOptions = {}): Promise<Run
 
   let stopFn: (reason?: string) => Promise<void> = async () => {};
 
+  const botService = new BotService({
+    store: storage.bots,
+    storage,
+    engine,
+    clock,
+    ids,
+    folders,
+    pauseFolder: (ws, id, project) => storage.botPlans.pauseFolder(ws, id, project),
+    modelProfile(name) {
+      const profiles = providerRegistry.listWithStatus();
+      const chosen = name
+        ? profiles.find((p) => p.name === name)
+        : (profiles.find((p) => p.hasApiKey) ?? profiles[0]);
+      if (!chosen) throw new Error("BOT_PROFILE_NOT_FOUND");
+      return chosen.name;
+    },
+    model: createBotAnswer(providerRegistry, storage, folders, engine.skills),
+    runnerAvailable: () => Boolean(ownedRunner?.connected || options.runner),
+  });
+  const botPlans = new BotPlanService({
+    stateDir,
+    storage,
+    nowMs: clock.nowMs,
+    isBusy: (id, thread) => botService.isBusy(id, thread),
+  });
+  const scheduler = new RoutineScheduler({
+    proactive,
+    botPlans,
+    intervalMs: options.routineTickIntervalMs ?? 60_000,
+    nowMs: clock.nowMs,
+  });
+  scheduler.start();
+
   const osImpl = implement(coreContract);
+  const botRoutes = osImpl.bots.use(async ({ next }) => {
+    try {
+      return await next();
+    } catch (error) {
+      const code = error instanceof Error ? error.message : "";
+      if (
+        ["BOT_NOT_FOUND", "PROJECT_NOT_FOUND", "THREAD_NOT_FOUND", "TURN_NOT_FOUND"].includes(code)
+      )
+        throw new ORPCError("NOT_FOUND", { message: code });
+      if (code === "BOT_BUSY" || code === "BOT_REQUEST_CONFLICT")
+        throw new ORPCError("CONFLICT", { message: code });
+      if (
+        [
+          "BOT_PROFILE_NOT_FOUND",
+          "BOT_KEY_REQUIRED",
+          "BOT_FOLDER_INVALID",
+          "BOT_FOLDER_OVERLAP",
+          "BOT_FOLDER_READ_ONLY",
+          "BOT_FOLDER_LIMIT",
+          "BOT_FOLDER_REQUIRED",
+          "BOT_REMOTE_CONFIRMATION_REQUIRED",
+          "BOT_SKILL_NOT_FOUND",
+          "UNAUTHORIZED_SCOPE",
+          "BOT_GIT_ROOT_REQUIRED",
+          "BOT_SEARCH_FAILED",
+          "BOT_MODEL_FAILED",
+          "HOST_OFFLINE",
+        ].includes(code)
+      )
+        throw new ORPCError("BAD_REQUEST", { message: code });
+      throw error;
+    }
+  });
   const router = osImpl.router({
+    botPlans: createBotPlanRouter(botPlans),
+    bots: {
+      list: botRoutes.list.handler(({ input }) => storage.bots.list(input.workspaceId)),
+      create: botRoutes.create.handler(({ input }) => botService.create(input)),
+      update: botRoutes.update.handler(({ input }) => botService.update(input)),
+      bindFolder: botRoutes.bindFolder.handler(({ input }) => botService.bind(input)),
+      access: botRoutes.access.handler(({ input }) => botService.access(input)),
+      unbind: botRoutes.unbind.handler(({ input }) => botService.unbind(input)),
+      remember: botRoutes.remember.handler(({ input }) => botService.remember(input)),
+      threads: botRoutes.threads.handler(({ input }) =>
+        storage.bots.threads(botService.resolve(input)),
+      ),
+      history: botRoutes.history.handler(({ input }) => botService.history(input)),
+      ask: botRoutes.ask.handler(({ input }) => botService.ask(input)),
+      execute: botRoutes.execute.handler(({ input }) => botService.execute(input)),
+    },
     health: osImpl.health.handler(() => ({
       status: "ok" as const,
       version: DAEMON_VERSION,
@@ -259,12 +340,20 @@ export async function startDaemon(options: StartDaemonOptions = {}): Promise<Run
           : ["task:read", "task:create", "run:cancel", "run:steer", "approval:respond", "pty:read"],
     })),
     workspaces: {
-      list: osImpl.workspaces.list.handler(() => storage.listWorkspaces()),
+      list: osImpl.workspaces.list.handler(() => storage.listWorkspaces(false)),
       create: osImpl.workspaces.create.handler(({ input }) => engine.createWorkspace(input.name)),
     },
     projects: {
-      list: osImpl.projects.list.handler(({ input }) => storage.listProjects(input.workspaceId)),
-      register: osImpl.projects.register.handler(({ input }) => engine.registerProject(input)),
+      list: osImpl.projects.list.handler(
+        ({ input }) =>
+          storage.getWorkspaceBot(input.workspaceId)?.folders ??
+          storage.listProjects(input.workspaceId),
+      ),
+      register: osImpl.projects.register.handler(({ input }) => {
+        if (storage.getWorkspaceBot(input.workspaceId))
+          throw new ORPCError("FORBIDDEN", { message: "BOT_BIND_REQUIRED" });
+        return engine.registerProject(input);
+      }),
     },
     tasks: {
       list: osImpl.tasks.list.handler(({ input }) => storage.listTasks(input.workspaceId)),
@@ -273,6 +362,9 @@ export async function startDaemon(options: StartDaemonOptions = {}): Promise<Run
       list: osImpl.runs.list.handler(({ input }) => storage.listRuns(input.workspaceId)),
       diff: osImpl.runs.diff.handler(async ({ input }) => {
         const run = storage.getRun(input.runId);
+        const bot = run && storage.getWorkspaceBot(run.workspaceId);
+        if (bot && !bot.folders.some((p) => p.id === run?.projectId && folders.valid(p)))
+          throw new ORPCError("FORBIDDEN");
         const project = run && storage.getProject(run.projectId);
         if (run && project?.kind === "git" && run.worktreePath && run.baseSha) {
           try {
@@ -285,6 +377,9 @@ export async function startDaemon(options: StartDaemonOptions = {}): Promise<Run
       }),
     },
     approvals: {
+      preview: osImpl.approvals.preview.handler(({ input }) =>
+        engine.previewApproval(input.workspaceId, input.id, input.digest),
+      ),
       list: osImpl.approvals.list.handler(({ input }) => storage.listApprovals(input.workspaceId)),
     },
     checkpoints: {
@@ -297,6 +392,18 @@ export async function startDaemon(options: StartDaemonOptions = {}): Promise<Run
     },
     commands: {
       execute: osImpl.commands.execute.handler(async ({ input }) => {
+        // The public command endpoint has no reviewed Bot target or remote upload consent.
+        if (
+          (input.body.type === "run.start" || input.body.type === "run.fork") &&
+          storage.bots.ownsWorkspace(input.workspaceId)
+        ) {
+          return {
+            ok: false as const,
+            commandId: input.commandId,
+            code: "UNAUTHORIZED_SCOPE" as const,
+            message: "Confirm the target through bots.execute",
+          };
+        }
         if (
           !ownedRunner?.connected &&
           !options.runner &&

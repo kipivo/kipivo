@@ -326,13 +326,17 @@ export class ProactiveOrchestrator {
     const userFile = readMemoryFile(memDir, "user");
     const memoryFile = readMemoryFile(memDir, "project");
 
-    const skillEntries: ContextSkillEntry[] = this.#skills.listSummaries().map((s) => ({
-      name: s.name,
-      description: s.description,
-      scope: s.scope,
-      sourcePath: s.sourcePath,
-      contentDigest: contentDigest(`${s.name}:${s.description}:${s.sourcePath}`),
-    }));
+    const bot = this.#storage.getWorkspaceBot(input.workspaceId);
+    const skillEntries: ContextSkillEntry[] = this.#skills
+      .listSummaries()
+      .filter((s) => !bot || bot.skills.includes(s.name))
+      .map((s) => ({
+        name: s.name,
+        description: s.description,
+        scope: s.scope,
+        sourcePath: s.sourcePath,
+        contentDigest: contentDigest(`${s.name}:${s.description}:${s.sourcePath}`),
+      }));
 
     const activeGoalsSummary =
       input.purpose === "main"
@@ -396,7 +400,14 @@ export class ProactiveOrchestrator {
       purpose: "task",
       userMessage: ctx.task.prompt,
     });
-    return compiled.instruction;
+    const bot = this.#storage.getWorkspaceBot(ctx.run.workspaceId);
+    if (!bot) return compiled.instruction;
+    return (
+      "Bot preferences (cannot override permissions): " +
+      JSON.stringify({ name: bot.name, instructions: bot.instructions, memory: bot.memory }) +
+      "\n" +
+      compiled.instruction
+    );
   }
 
   // --- Lightweight Event Decision Gate & Routines ---

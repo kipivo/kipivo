@@ -1,3 +1,4 @@
+import type { BotFolderPort } from "../ports/bot.js";
 import type { WorkspaceEvent } from "@kipivo/protocol/client";
 import type { CommandErrorCode } from "@kipivo/protocol/domain";
 import type { PolicyEngine } from "../policy/index.js";
@@ -28,6 +29,7 @@ export type CommandResult =
     };
 
 export interface CoreEngineDeps {
+  botFolders?: BotFolderPort;
   storage: StoragePort;
   runner: RunnerPort;
   clock: ClockPort;
@@ -42,6 +44,7 @@ export interface CoreEngineDeps {
 }
 
 export interface PendingApprovalWaiter {
+  targetPath?: string;
   resolve: (decision: "allow" | "deny") => void;
   actionKind: string;
   arguments: Record<string, unknown>;
@@ -67,6 +70,7 @@ export interface TxSideEffects {
 }
 
 export interface EngineContext {
+  readonly botFolders?: BotFolderPort;
   readonly storage: StoragePort;
   readonly runner: RunnerPort;
   readonly clock: ClockPort;

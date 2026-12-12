@@ -1,3 +1,4 @@
+import { botPlansContract } from "./bot-plans.js";
 import { oc } from "@orpc/contract";
 import {
   CommandEnvelopeSchema,
@@ -7,6 +8,14 @@ import {
 } from "@kipivo/protocol/client";
 import {
   ApprovalSchema,
+  BotConfigSchema,
+  BotAccessSchema,
+  BotHistoryEntrySchema,
+  BotScopeSchema,
+  BotSchema,
+  BotQuestionSchema,
+  BotTurnSchema,
+  BotThreadSchema,
   CheckpointSchema,
   CommandErrorCodeSchema,
   EntityIdSchema,
@@ -63,6 +72,9 @@ export const PtySnapshotOutputSchema = z
   .nullable();
 
 export const WorkspaceExportCountsSchema = z.object({
+  bots: z.number().int().nonnegative(),
+  botTurns: z.number().int().nonnegative(),
+  botPlans: z.number().int().nonnegative(),
   projects: z.number().int().nonnegative(),
   tasks: z.number().int().nonnegative(),
   runs: z.number().int().nonnegative(),
@@ -190,6 +202,7 @@ export const RoutineOutputSchema = z.object({
 });
 
 export const coreContract = {
+  botPlans: botPlansContract,
   health: oc.output(
     z.object({
       status: z.literal("ok"),
@@ -199,6 +212,45 @@ export const coreContract = {
     }),
   ),
   hello: oc.input(HelloRequestSchema).output(HelloResponseSchema),
+  bots: {
+    list: oc.input(z.object({ workspaceId: EntityIdSchema.optional() })).output(z.array(BotSchema)),
+    create: oc.input(BotConfigSchema).output(BotSchema),
+    update: oc.input(BotScopeSchema.extend(BotConfigSchema.partial().shape)).output(BotSchema),
+    bindFolder: oc
+      .input(
+        BotScopeSchema.extend({
+          rootPath: z.string().min(1).max(4096),
+          name: BotConfigSchema.shape.name.optional(),
+          access: BotAccessSchema,
+        }),
+      )
+      .output(BotSchema),
+    access: oc
+      .input(BotScopeSchema.extend({ projectId: EntityIdSchema, access: BotAccessSchema }))
+      .output(BotSchema),
+    unbind: oc.input(BotScopeSchema.extend({ projectId: EntityIdSchema })).output(BotSchema),
+    remember: oc
+      .input(BotScopeSchema.extend({ memory: z.string().trim().max(4000) }))
+      .output(BotSchema),
+    threads: oc.input(BotScopeSchema).output(z.array(BotThreadSchema)),
+    history: oc
+      .input(BotScopeSchema.extend({ threadId: EntityIdSchema, before: EntityIdSchema.optional() }))
+      .output(z.array(BotHistoryEntrySchema)),
+    ask: oc.input(BotQuestionSchema).output(BotTurnSchema),
+    execute: oc
+      .input(
+        BotScopeSchema.extend({
+          projectId: EntityIdSchema,
+          turnId: EntityIdSchema,
+          environment: BotConfigSchema.shape.environment,
+          modelProfile: BotConfigSchema.shape.modelProfile,
+          prompt: z.string().trim().min(1).max(8000),
+          confirm: z.literal(true),
+          remoteDeviceId: EntityIdSchema.optional(),
+        }),
+      )
+      .output(z.object({ runId: EntityIdSchema })),
+  },
   workspaces: {
     list: oc.output(z.array(WorkspaceSchema)),
     create: oc.input(z.object({ name: z.string().min(1) })).output(WorkspaceSchema),
@@ -233,6 +285,9 @@ export const coreContract = {
     ),
   },
   approvals: {
+    preview: oc
+      .input(ApprovalSchema.pick({ workspaceId: true, id: true, digest: true }))
+      .output(z.string().nullable()),
     list: oc.input(z.object({ workspaceId: EntityIdSchema })).output(z.array(ApprovalSchema)),
   },
   checkpoints: {

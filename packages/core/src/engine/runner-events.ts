@@ -1,3 +1,4 @@
+import { authorizedRun } from "./bot-access.js";
 import type { WorkspaceEvent } from "@kipivo/protocol/client";
 import { canTransitionRun, type Approval, type Run } from "@kipivo/protocol/domain";
 import type { CoreToRunnerMessage, RunnerToCoreMessage } from "@kipivo/protocol/runner";
@@ -43,6 +44,25 @@ export class RunnerEventCoordinator {
     for (const item of pending) {
       if (item.kind === "runner.send") {
         const msg = JSON.parse(item.payloadJson) as CoreToRunnerMessage;
+        if (
+          msg.type === "execution.start" ||
+          msg.type === "merge.execute" ||
+          msg.type === "checkpoint.restore" ||
+          msg.type === "check.run"
+        ) {
+          const run = this.#ctx.storage.getRunByExecutionId(msg.executionId);
+          if (
+            run &&
+            (!authorizedRun(this.#ctx, run) ||
+              (msg.type === "execution.start" && msg.environment !== run.environment))
+          ) {
+            this.#ctx.storage.markOutboxStatus(item.id, "failed", this.#ctx.clock.nowIso());
+            if (msg.type === "execution.start")
+              this.#harnessExecutor.interrupt(run.id, "Execution target no longer authorized");
+            if (msg.type === "check.run") this.#finishCheck(run, "failed");
+            continue;
+          }
+        }
         if (msg.type === "check.run") {
           const check = this.#ctx.storage.getRunByExecutionId(msg.executionId)?.lastCheck;
           if (check?.status !== "running" || check.checkId !== msg.checkId) {
@@ -101,12 +121,14 @@ export class RunnerEventCoordinator {
     this.interruptChecks(reviewable);
     const workspaces = [...active, ...reviewable].flatMap((run) => {
       if (!run.worktreePath) return [];
+      if (!authorizedRun(this.#ctx, run)) return [];
       const project = this.#ctx.storage.getProject(run.projectId);
       if (!project || (project.kind === "git" && !run.baseSha)) return [];
       return [
         {
           executionId: run.executionId,
           rootPath: project.rootPath,
+          ...(run.environment ? { environment: run.environment } : {}),
           worktreePath: run.worktreePath,
           ...(run.baseSha ? { baseSha: run.baseSha } : {}),
           resume: run.status === "running" && run.harnessState === "idle",

@@ -16,13 +16,17 @@ export async function reviewRun(run: Run, root: string) {
   try {
     const index = path.join(temp, "index");
     const git = async (dir: string, args: string[], snapshot = false) => {
-      const { stdout } = await execute("git", args, {
-        cwd: dir,
-        encoding: "utf8",
-        timeout: 15000,
-        maxBuffer: 4 * 1024 * 1024,
-        env: snapshot ? { ...process.env, GIT_INDEX_FILE: index } : process.env,
-      });
+      const { stdout } = await execute(
+        "git",
+        ["-c", "core.hooksPath=" + os.devNull, "-c", "core.fsmonitor=false", ...args],
+        {
+          cwd: dir,
+          encoding: "utf8",
+          timeout: 15000,
+          maxBuffer: 4 * 1024 * 1024,
+          env: snapshot ? { ...process.env, GIT_INDEX_FILE: index } : process.env,
+        },
+      );
       return stdout;
     };
     const expectedHeadSha = (await git(root, ["rev-parse", "HEAD"])).trim();

@@ -1,3 +1,4 @@
+import { botSkillGuidance } from "./bot-skills.js";
 import fs from "node:fs";
 import path from "node:path";
 import {
@@ -66,7 +67,7 @@ interface ActiveSessionHandle {
 
 const DEFAULT_COST = { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 };
 
-function profileToPiModel(
+export function profileToPiModel(
   profile: ModelProviderProfile,
 ): Model<"openai-completions"> | Model<"anthropic-messages"> {
   if (profile.provider === "anthropic") {
@@ -306,8 +307,9 @@ export class PiHarnessAdapter implements HarnessAdapterPort {
     if (!resolvedKey && !this.#options.streamFn)
       throw new Error("Missing API key. Save it in Settings → Provider Keys.");
     const tools = createRunnerBridgedTools(ctx, this.#options.mcpTools ?? []);
-    const skillIndex =
-      ctx.skills.length > 0
+    const skillIndex = ctx.run.environment
+      ? botSkillGuidance(ctx.skills)
+      : ctx.skills.length > 0
         ? `\n\nAvailable Skills (SKILL.md):\n${ctx.skills.map((s) => `- ${s.name} (${s.scope}): ${s.description}`).join("\n")}`
         : "";
 
@@ -382,7 +384,8 @@ export class PiHarnessAdapter implements HarnessAdapterPort {
     let lastAssistantText = "";
     let budgetExceededReason: string | null = null;
     let streamErrorReason: string | null = null;
-    const transcriptDir = this.#options.transcriptDir;
+    // Bot conversation state lives in Core. Keep compiled preferences and source out of logs.
+    const transcriptDir = ctx.run.environment ? undefined : this.#options.transcriptDir;
 
     const unsubscribe = agent.subscribe((event) => {
       if (event.type === "message_update" && event.assistantMessageEvent.type === "text_delta") {
@@ -414,7 +417,7 @@ export class PiHarnessAdapter implements HarnessAdapterPort {
         ctx.emitStreamChunk("tool.call", {
           toolCallId: event.toolCallId,
           toolName: event.toolName,
-          args: event.args,
+          ...(ctx.run.environment ? {} : { args: event.args }),
         });
       } else if (event.type === "tool_execution_end") {
         ctx.emitStreamChunk("tool.result", {

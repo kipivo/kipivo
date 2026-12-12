@@ -1,3 +1,4 @@
+import { authorizedRun, writableTarget } from "./bot-access.js";
 import type { CommandEnvelope } from "@kipivo/protocol/client";
 import {
   canTransitionRun,
@@ -25,6 +26,25 @@ export function executeCommandBody(params: {
 }): CommandResult {
   const { ctx, approvals, envelope, nowMs, nowIso, txOut, saveReceipt } = params;
   const body = envelope.body;
+  const bot = ctx.storage.getWorkspaceBot(envelope.workspaceId);
+  const environment = bot ? { environment: bot.environment } : {};
+  const denied: CommandResult = {
+    ok: false,
+    commandId: envelope.commandId,
+    code: "UNAUTHORIZED_SCOPE",
+    message: "No permission for this execution target",
+  };
+  if (bot && body.type === "pty.open") return denied;
+  if (
+    body.type === "check.run" ||
+    body.type === "merge.execute" ||
+    body.type === "checkpoint.restore" ||
+    body.type === "run.steer"
+  ) {
+    const target = ctx.storage.getRun(body.runId);
+    if (!target || target.workspaceId !== envelope.workspaceId || !authorizedRun(ctx, target, bot))
+      return denied;
+  }
 
   switch (body.type) {
     case "task.create": {
@@ -37,6 +57,7 @@ export function executeCommandBody(params: {
           message: `Project ${body.projectId} not found in workspace ${envelope.workspaceId}`,
         };
       }
+      if (!writableTarget(ctx, bot, project.id)) return denied;
       const modelSelectionMode = body.modelSelectionMode ?? (body.modelProfile ? "pinned" : "auto");
       const task: Task = {
         id: ctx.ids.next("task"),
@@ -80,7 +101,11 @@ export function executeCommandBody(params: {
         };
       }
       const project = ctx.storage.getProject(task.projectId);
-      if (!project) {
+      if (
+        !project ||
+        project.workspaceId !== envelope.workspaceId ||
+        !writableTarget(ctx, bot, project.id)
+      ) {
         return {
           ok: false,
           commandId: envelope.commandId,
@@ -102,6 +127,7 @@ export function executeCommandBody(params: {
         taskId: task.id,
         projectId: project.id,
         executionId,
+        ...environment,
         status: "dispatching",
         mode: body.mode ?? "agent",
         harnessState: "idle",
@@ -127,6 +153,7 @@ export function executeCommandBody(params: {
       });
       const runnerMsg: CoreToRunnerMessage = {
         type: "execution.start",
+        ...environment,
         executionId,
         workspaceId: envelope.workspaceId,
         runId,
@@ -161,7 +188,11 @@ export function executeCommandBody(params: {
         };
       }
       const project = ctx.storage.getProject(parentRun.projectId);
-      if (!project) {
+      if (
+        !project ||
+        project.workspaceId !== envelope.workspaceId ||
+        !writableTarget(ctx, bot, project.id)
+      ) {
         return {
           ok: false,
           commandId: envelope.commandId,
@@ -183,6 +214,7 @@ export function executeCommandBody(params: {
         taskId: parentRun.taskId,
         projectId: project.id,
         executionId,
+        ...environment,
         status: "dispatching",
         mode: "agent",
         harnessState: "idle",
@@ -209,6 +241,7 @@ export function executeCommandBody(params: {
       });
       const runnerMsg: CoreToRunnerMessage = {
         type: "execution.start",
+        ...environment,
         executionId,
         workspaceId: envelope.workspaceId,
         runId,
@@ -510,6 +543,14 @@ export function executeCommandBody(params: {
         };
       }
       const run = body.runId ? ctx.storage.getRun(body.runId) : null;
+      if (
+        body.runId &&
+        (!run ||
+          run.workspaceId !== envelope.workspaceId ||
+          run.projectId !== project.id ||
+          run.environment)
+      )
+        return denied;
       const ptyId = ctx.ids.next("pty");
       const cwd = run?.worktreePath ?? project.rootPath;
       const pty: PtySession = {
