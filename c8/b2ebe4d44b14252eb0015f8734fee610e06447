@@ -1,0 +1,80 @@
+packages/auth/src/auth.test.ts
+  s_8d14f8a7b69143::t_d5695a1e5b3886 174-214
+apps/api/src/oauth-race.test.ts
+  s_8d14f8a7b69143::t_5ffc7ca01ade27 36
+  s_8d14f8a7b69143::t_1b339e81620088 1-7,9-13,15-27,29-32,35,37-44,46-50,52-53,55-62,64-76,78-93
+  s_8d14f8a7b69143::t_c5b630f42a9a70 8,14,28,33-34,45,51,54,63,77
+pnpm-workspace.yaml
+  s_d4677f991ef9c9::t_22e1bae1cbf090 6
+  s_c0d4acdeb23b1f::t_207ee3d33172bf 21
+packages/client/src/session.ts
+  s_8d14f8a7b69143::t_54c19916a05fce 1-26,30-40
+  s_8d14f8a7b69143::t_e9ccca61e72895 27-29
+packages/auth/src/server/index.ts
+  s_8d14f8a7b69143::t_6458c8d4840f9a 1-2,88-91,93-107,109-112,117,119-129
+  s_8d14f8a7b69143::t_d8d65bd09779be 92,108,113-116,118
+apps/api/src/env.ts
+  s_8d14f8a7b69143::t_6458c8d4840f9a 85-86,88-89
+  s_8d14f8a7b69143::t_7aebc577b42356 87
+apps/api/src/api.test.ts
+  s_d4677f991ef9c9::t_327a00e770930e 55-58,62-66,283-294
+  s_8d14f8a7b69143::t_062043f8476739 363-368,370-372
+  s_d4677f991ef9c9::t_3093380ff1e5b0 311-318
+  s_d4677f991ef9c9::t_683cfa8fcdfd33 59-61,67-69,282
+  s_d4677f991ef9c9::t_ad5a1c033eb6eb 369
+docs/operations/deployment.md
+  s_8d14f8a7b69143::t_412dd5c1765bdc 16,46-48
+packages/client/src/client.test.ts
+  s_8d14f8a7b69143::t_54c19916a05fce 3-8,81-111
+  s_8d14f8a7b69143::t_c98e59d4b23eb8 112
+packages/client/src/index.ts
+  s_8d14f8a7b69143::t_54c19916a05fce 248-249
+docker-compose.yml
+  s_8d14f8a7b69143::t_412dd5c1765bdc 31
+apps/api/package.json
+  s_d4677f991ef9c9::t_3093380ff1e5b0 23
+apps/api/src/http/auth.ts
+  s_d4677f991ef9c9::t_b6f660e1d3e8e0 6,20-22,26,29
+  s_d4677f991ef9c9::t_327a00e770930e 23-25,27-28
+  s_8d14f8a7b69143::t_6458c8d4840f9a 95-98
+apps/api/src/services/auth.service.ts
+  s_d4677f991ef9c9::t_272550da8c357b 135,183,548-551,554-558
+  s_d4677f991ef9c9::t_3093380ff1e5b0 18,655,664-665,687-696,703
+  s_8d14f8a7b69143::t_6458c8d4840f9a 323-325,327-331,333-334,336
+  s_d4677f991ef9c9::t_327a00e770930e 552-553
+  s_d4677f991ef9c9::t_49771ed9f5fc88 326,332
+pnpm-lock.yaml
+  s_d4677f991ef9c9::t_ba277c24e4eefb 45-47,156-158
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.6.24",
+  "base_commit_sha": "c8b2ebe4d44b14252eb0015f8734fee610e06447",
+  "prompts": {},
+  "sessions": {
+    "s_8d14f8a7b69143": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a2690f-65f7-77b2-b13f-25c097dd6487",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "Zack <heyloyep@gmail.com>"
+    },
+    "s_c0d4acdeb23b1f": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a268f7-8940-7532-8388-23f6ac4a8019",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "Zack <heyloyep@gmail.com>"
+    },
+    "s_d4677f991ef9c9": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a26948-4d46-7850-be4d-bff71f744bc8",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "Zack <heyloyep@gmail.com>"
+    }
+  }
+}
