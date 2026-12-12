@@ -211,6 +211,9 @@ export function createBotLibraryRouter(options: Options) {
   const service = new BotLibraryService(options);
   const api = implement(coreContract.botLibrary);
   return api.router({
+    quickAccess: api.quickAccess.handler(() =>
+      options.storage.botLibrary.quickAccess(options.clock.nowIso()),
+    ),
     templates: api.templates.handler(({ input }) => botTemplates(input.language)),
     copy: api.copy.handler(({ input }) => service.copy(input)),
     disable: api.disable.handler(({ input }) => service.disable(input)),

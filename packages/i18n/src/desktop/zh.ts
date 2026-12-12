@@ -10,6 +10,17 @@ export const zh = defineLocale<typeof en>()({
   ...botJobsZh,
   ...botPlansZh,
   common: common["zh-CN"],
+  quick: {
+    title: "快捷入口",
+    search: "搜索 Bot、文件夹、模型或运行 ID",
+    runs: "进行中的任务",
+    chats: "继续对话",
+    empty: "没有匹配的 Bot 或任务",
+    checking: "检查中",
+    due: "审批截止",
+    hint: "↑ ↓ 选择，回车打开",
+    error: "刷新失败，请重试。",
+  },
   status: {
     queued: "排队中",
     dispatching: "分配中",

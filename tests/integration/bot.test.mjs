@@ -305,6 +305,26 @@ test(
       await delay(50);
     const pending = (await rpc.approvals.list({ workspaceId }))[0];
     assert.equal(pending.runId, localRun.runId);
+    const quick = await rpc.botLibrary.quickAccess({});
+    assert.equal(quick.chats[0].botId, bot.id);
+    assert.deepEqual(quick.chats[0].folders, [project.name]);
+    assert.deepEqual(quick.runs, [
+      {
+        workspaceId,
+        botId: bot.id,
+        botName: bot.name,
+        projectId: project.id,
+        projectName: project.name,
+        runId: localRun.runId,
+        status: "awaiting_approval",
+        expiresAt: pending.expiresAt,
+      },
+    ]);
+    assert.doesNotMatch(
+      JSON.stringify(quick),
+      /printf reviewed|fixture-answer|local task|Use short sentences/,
+    );
+    assert.equal(JSON.stringify(quick).includes(repo), false);
     await assert.rejects(
       cli(stateDir, "bot", "unbind", ...scope, "--project", project.id),
       /BOT_BUSY/,
@@ -360,6 +380,7 @@ test(
     assert.equal(completed.id, localRun.runId);
     assert.equal(completed.status, "succeeded");
     assert.equal(completed.summary, "written");
+    assert.deepEqual((await rpc.botLibrary.quickAccess({})).runs, []);
     assert.equal("worktreePath" in completed, false);
     assert.equal(fs.existsSync(path.join(repo, "result.txt")), false);
     const worktree = (await rpc.runs.list({ workspaceId }))[0].worktreePath;
@@ -1178,7 +1199,12 @@ test("switching accounts selects an independent daemon, Bot, workspace and crede
     await command("workspaces", "create", "--name", id);
   }
   for (const id of ["alpha", "beta"]) {
-    select(id);
+    const profileDir = select(id);
+    const rpc = createLocalUdsClient(readDaemonDiscovery(profileDir));
+    assert.deepEqual(
+      (await rpc.botLibrary.quickAccess({})).chats.map((b) => b.botName),
+      [id],
+    );
     const bots = await command("bot", "list");
     assert.equal(bots[0].name, id);
     assert.equal(bots.length, 1);

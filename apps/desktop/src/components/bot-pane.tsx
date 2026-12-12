@@ -3,7 +3,7 @@ import { BotJobsPane } from "./bot-jobs";
 import { BotSource, askWithProgress } from "./bot-source";
 import { botSelectionKey, forgetBotPreferences } from "../lib/bot-drafts";
 import type { ToolCallCard } from "../lib/stream-store";
-import type { BotReportLink } from "./bot-plan-inbox";
+import type { BotDestination } from "./bot-quick-access";
 import type { CoreRpcClient } from "@kipivo/client";
 import { useTranslations } from "@kipivo/i18n/desktop";
 import { BotBrowser, BotEditor, BotFolders, botField as field } from "./bot-settings";
@@ -23,9 +23,9 @@ import { useEffect, useMemo, useRef, useState } from "react";
 
 type Props = {
   rpc: CoreRpcClient;
-  report?: BotReportLink;
+  destination?: BotDestination;
   userId: string;
-  onActivate: (workspaceId: string) => void;
+  onActivate: (workspaceId: string, runId?: string) => void;
   profiles: Profiles;
   runs: Run[];
   toolCardsByRun: Record<string, ToolCallCard[]>;
@@ -68,7 +68,7 @@ function readSelection(key: string) {
 }
 
 export function BotPane({
-  report,
+  destination,
   rpc,
   userId,
   onActivate,
@@ -100,6 +100,21 @@ export function BotPane({
   const [busy, setBusy] = useState(true);
   const [error, setError] = useState<string>();
   const [more, setMore] = useState(false);
+  const composer = useRef<HTMLTextAreaElement>(null);
+  const focusOnOpen = useRef(!!destination && !destination.runId && !destination.threadId);
+  const mounted = useRef(false);
+  useEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+    };
+  }, []);
+  useEffect(() => {
+    if (focusOnOpen.current && !busy && composer.current) {
+      focusOnOpen.current = false;
+      composer.current.focus();
+    }
+  }, [busy, bot?.id]);
   const bottom = useRef<HTMLDivElement>(null);
   const lastQuestion = useRef<{ key: string; id: string } | null>(null);
   const workspaceId = bot?.workspaceId ?? "";
@@ -182,7 +197,7 @@ export function BotPane({
     items: BotHistoryEntry[],
   ) {
     setBot(next);
-    if (next) onActivate(next.workspaceId);
+    if (next && mounted.current) onActivate(next.workspaceId);
     setThreads(list);
     setThread(id);
     lastQuestion.current = null;
@@ -225,13 +240,26 @@ export function BotPane({
   async function refresh() {
     const items = await rpc.bots.list({});
     setBots(items);
-    if (report && !bot) {
-      const destination = items.find(
-        (item) => item.id === report.botId && item.workspaceId === report.workspaceId,
+    if (destination && !bot) {
+      const targetBot = items.find(
+        (item) => item.id === destination.botId && item.workspaceId === destination.workspaceId,
       );
-      if (!destination?.folders.some((folder) => folder.id === report.projectId))
+      if (!targetBot || targetBot.disabled) throw new Error("BOT_DISABLED");
+      if (
+        destination.projectId &&
+        !targetBot.folders.some((folder) => folder.id === destination.projectId)
+      )
         throw new Error("BOT_FOLDER_INVALID");
-      await load(destination, report.threadId);
+      if (destination.runId) {
+        const current = await rpc.runs.list({ workspaceId: targetBot.workspaceId });
+        if (
+          !current.some((r) => r.id === destination.runId && r.projectId === destination.projectId)
+        )
+          throw new Error("BOT_REQUEST_CONFLICT");
+        if (mounted.current) onActivate(targetBot.workspaceId, destination.runId);
+        return;
+      }
+      await load(targetBot, destination.threadId);
       return;
     }
     const id = bot?.id ?? readSelection(selectionKey);
@@ -802,6 +830,7 @@ export function BotPane({
                         </>
                       )}
                       <textarea
+                        ref={composer}
                         rows={2}
                         maxLength={8000}
                         disabled={busy}

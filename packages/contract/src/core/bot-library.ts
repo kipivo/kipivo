@@ -1,5 +1,6 @@
 import { oc } from "@orpc/contract";
 import {
+  BotQuickAccessSchema,
   BotSchema,
   BotScopeSchema,
   BotThreadSchema,
@@ -14,6 +15,7 @@ import { z } from "zod";
 const confirmed = BotScopeSchema.extend({ confirm: z.literal(true) });
 const entry = BotScopeSchema.extend({ id: EntityIdSchema });
 export const botLibraryContract = {
+  quickAccess: oc.input(z.object({})).output(BotQuickAccessSchema),
   templates: oc
     .input(z.object({ language: z.enum(["en", "zh"]).optional() }))
     .output(z.array(BotTemplateSchema)),

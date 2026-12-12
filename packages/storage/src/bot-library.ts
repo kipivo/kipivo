@@ -1,5 +1,11 @@
 import type { DatabaseSync } from "node:sqlite";
-import type { Bot, BotMemory, BotThread, BotThreadEdit } from "@kipivo/protocol/domain";
+import type {
+  BotQuickAccess,
+  Bot,
+  BotMemory,
+  BotThread,
+  BotThreadEdit,
+} from "@kipivo/protocol/domain";
 
 export const BOT_LIBRARY_SQL = `
 CREATE TABLE IF NOT EXISTS bot_disabled (
@@ -31,6 +37,36 @@ const memoryColumns =
 
 export class BotLibraryStore {
   constructor(private readonly db: DatabaseSync) {}
+
+  quickAccess(now: string): BotQuickAccess {
+    const chats = this.db
+      .prepare(`SELECT b.workspace_id AS workspaceId,b.id AS botId,b.name AS botName,
+        b.model_profile AS modelProfile, json_group_array(p.name) FILTER (WHERE p.id IS NOT NULL) AS names
+      FROM bots b LEFT JOIN bot_folders f ON f.bot_id=b.id AND f.workspace_id=b.workspace_id
+      LEFT JOIN projects p ON p.id=f.project_id AND p.workspace_id=b.workspace_id
+      WHERE NOT EXISTS(SELECT 1 FROM bot_disabled WHERE bot_id=b.id)
+      GROUP BY b.id ORDER BY b.rowid DESC`)
+      .all()
+      .map(({ names, ...row }) => ({
+        ...row,
+        folders: JSON.parse(String(names)),
+      })) as BotQuickAccess["chats"];
+    const runs = this.db
+      .prepare(`SELECT b.workspace_id AS workspaceId,b.id AS botId,b.name AS botName,
+        r.id AS runId,p.id AS projectId,p.name AS projectName,
+        CASE WHEN r.status='succeeded' THEN 'checking' ELSE r.status END AS status,
+        MIN(a.expires_at) AS expiresAt
+      FROM runs r JOIN bots b ON b.workspace_id=r.workspace_id
+      JOIN bot_folders f ON f.bot_id=b.id AND f.workspace_id=r.workspace_id AND f.project_id=r.project_id
+      JOIN projects p ON p.workspace_id=r.workspace_id AND p.id=r.project_id
+      LEFT JOIN approvals a ON a.run_id=r.id AND a.workspace_id=r.workspace_id AND a.status='pending' AND a.expires_at>?
+      WHERE NOT EXISTS(SELECT 1 FROM bot_disabled WHERE bot_id=b.id)
+      AND (r.status IN ('queued','dispatching','running','awaiting_approval','cancelling','unknown')
+        OR (r.status='succeeded' AND json_extract(r.last_check_json,'$.status')='running'))
+      GROUP BY r.id ORDER BY expiresAt IS NULL,expiresAt,r.updated_at DESC,r.id`)
+      .all(now) as BotQuickAccess["runs"];
+    return { chats, runs };
+  }
 
   setDisabled(bot: Owner, disabled: boolean) {
     this.db

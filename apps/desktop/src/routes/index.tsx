@@ -1,5 +1,6 @@
 import { DesktopApproval } from "../components/desktop-approval";
-import { BotPlanInbox, type BotReportLink } from "../components/bot-plan-inbox";
+import { BotQuickMenu, type BotDestination } from "../components/bot-quick-access";
+import { BotPlanInbox } from "../components/bot-plan-inbox";
 import { BotPane } from "../components/bot-pane";
 import { useTranslations, LanguageSelect } from "@kipivo/i18n/desktop";
 import { sessionValid, refreshLocalSession } from "@kipivo/client";
@@ -103,11 +104,11 @@ function readOnboardingDone(userId: string): boolean {
 function DesktopCockpitPage() {
   const t = useTranslations();
   const [authHydrated, setAuthHydrated] = useState(false);
-  const [report, setReport] = useState<BotReportLink>();
+  const [destination, setDestination] = useState<BotDestination>();
   const [account, setAccount] = useState<DesktopAuthAccount | null>(null);
   const signOut = useCallback(() => {
     setSelected(undefined);
-    setReport(undefined);
+    setDestination(undefined);
     window.localStorage.removeItem(AUTH_STORAGE_KEY);
     if (isTauriRuntime()) {
       void invoke("kipivo_select_account", { userId: null }).catch(() => {});
@@ -193,13 +194,13 @@ function DesktopCockpitPage() {
       key={JSON.stringify([account?.user.id, selected?.workspaceId])}
       selected={selected?.workspaceId}
       initialProjectId={selected?.projectId}
-      report={report}
-      openReport={(link) => {
+      destination={destination}
+      openDestination={(link) => {
         setSelected(undefined);
-        setReport(link);
+        setDestination(link);
       }}
       selectWorkspace={(workspaceId, projectId) => {
-        setReport(undefined);
+        setDestination(undefined);
         setSelected(workspaceId ? { workspaceId, projectId } : undefined);
       }}
       account={account}
@@ -210,8 +211,8 @@ function DesktopCockpitPage() {
 }
 
 function LocalCockpit({
-  report,
-  openReport,
+  destination,
+  openDestination,
   selected,
   initialProjectId,
   selectWorkspace,
@@ -219,8 +220,8 @@ function LocalCockpit({
   onLogin,
   onLogout,
 }: {
-  report?: BotReportLink;
-  openReport: (link: BotReportLink) => void;
+  destination?: BotDestination;
+  openDestination: (link: BotDestination) => void;
   selected?: string;
   initialProjectId?: string;
   selectWorkspace: (id?: string, projectId?: string) => void;
@@ -709,11 +710,18 @@ function LocalCockpit({
     setSearchSummary(t("cockpit.found", { count: hits.length, query: searchQuery }));
   }
 
-  function activateBot(workspaceId: string) {
-    if (activeWorkspaceId === workspaceId) return;
+  function activateBot(workspaceId: string, runId?: string) {
+    if (runId) {
+      setBotsOpen(false);
+      setActiveRunId(runId);
+    }
+    if (activeWorkspaceId === workspaceId) {
+      if (runId) refreshAfterCommand(workspaceId);
+      return;
+    }
     syncWorkspace.current = workspaceId;
     setActiveWorkspaceId(workspaceId);
-    setActiveRunId("run_active");
+    if (!runId) setActiveRunId("run_active");
     setProjects([]);
     setRuns([]);
     setGoals([]);
@@ -1061,13 +1069,24 @@ function LocalCockpit({
         </div>
         <div className="flex flex-wrap items-center gap-2">
           {connected && (
+            <BotQuickMenu
+              rpc={client.rpc}
+              signedIn={() => readStoredAccount()?.user.id === account.user.id}
+              onOpen={(link) => {
+                setSettingsOpen(false);
+                setBotsOpen(true);
+                openDestination(link);
+              }}
+            />
+          )}
+          {connected && (
             <BotPlanInbox
               rpc={client.rpc}
               expiresAt={account.expiresAt}
               onOpen={(link) => {
                 setBotsOpen(true);
                 setSettingsOpen(false);
-                openReport(link);
+                openDestination(link);
               }}
             />
           )}
@@ -1231,8 +1250,8 @@ function LocalCockpit({
           {showingBots ? (
             <BotPane
               toolCardsByRun={toolCardsByRun}
-              key={report?.id}
-              report={report}
+              key={destination?.id}
+              destination={destination}
               userId={account.user.id}
               onActivate={activateBot}
               rpc={client.rpc}

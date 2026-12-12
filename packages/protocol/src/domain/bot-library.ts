@@ -2,6 +2,38 @@ import { z } from "zod";
 
 const id = z.string().min(1);
 const scope = z.object({ workspaceId: id, botId: id });
+// Local navigation deliberately omits prompts, command arguments, absolute paths and memory.
+export const BotQuickAccessSchema = z.object({
+  chats: z.array(
+    z.object({
+      ...scope.shape,
+      botName: z.string(),
+      modelProfile: z.string(),
+      folders: z.array(z.string()),
+    }),
+  ),
+  runs: z.array(
+    z.object({
+      ...scope.shape,
+      botName: z.string(),
+      runId: id,
+      projectId: id,
+      projectName: z.string(),
+      status: z.enum([
+        "queued",
+        "dispatching",
+        "running",
+        "awaiting_approval",
+        "cancelling",
+        "unknown",
+        "checking",
+      ]),
+      expiresAt: z.string().nullable(),
+    }),
+  ),
+});
+export type BotQuickAccess = z.infer<typeof BotQuickAccessSchema>;
+
 export const BotThreadEditSchema = scope.extend({
   threadId: id,
   title: z.string().trim().min(1).max(96).optional(),

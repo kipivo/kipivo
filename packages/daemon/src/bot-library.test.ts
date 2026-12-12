@@ -177,12 +177,25 @@ test("disable and delete reject busy Bots, leave linked directories intact and p
   const copy = service.copy({ ...scope, name: "Copy" });
   assert.equal(copy.memory, "");
   assert.deepEqual(copy.folders, []);
+  storage.insertWorkspace({
+    id: copy.workspaceId,
+    name: copy.name,
+    createdAt: now,
+    updatedAt: now,
+    version: 1,
+  });
+  storage.bots.insert(copy);
   const input = { ...scope, confirm: true as const };
   setBusy(true);
   assert.throws(() => service.disable(input));
   assert.throws(() => service.remove(input));
   setBusy(false);
   assert.equal(service.disable(input).disabled, true);
+  assert.deepEqual(
+    storage.botLibrary.quickAccess(now).chats.map((b) => b.botId),
+    [copy.id],
+  );
+  assert.deepEqual(storage.botLibrary.quickAccess(now).chats[0]?.folders, []);
   assert.throws(() => service.threads(scope));
   assert.throws(() => plans.resume(storage.botPlans.get(p.id)!));
   assert.throws(() => service.remove({ ...input, workspaceId: "other" }));

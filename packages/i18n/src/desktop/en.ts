@@ -9,6 +9,17 @@ export const en = defineMessages({
   ...botJobsEn,
   ...botPlansEn,
   common: common.en,
+  quick: {
+    title: "Quick access",
+    search: "Find a Bot, folder, model or run",
+    runs: "Active tasks",
+    chats: "Resume a chat",
+    empty: "No matching Bots or tasks",
+    checking: "Checking",
+    due: "Due",
+    hint: "Use ↑ ↓ to select and Enter to open",
+    error: "Could not refresh. Try again.",
+  },
   status: {
     queued: "queued",
     dispatching: "dispatching",
