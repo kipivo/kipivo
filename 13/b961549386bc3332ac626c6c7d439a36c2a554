@@ -1,0 +1,19 @@
+docs/canary-plan.md
+  s_d1d1214900a13c::t_a506753d121fc4 1-56
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.6.24",
+  "base_commit_sha": "13b961549386bc3332ac626c6c7d439a36c2a554",
+  "prompts": {},
+  "sessions": {
+    "s_d1d1214900a13c": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a268c1-f63b-79f3-9455-d1167e0dedd8",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "Zack <heyloyep@gmail.com>"
+    }
+  }
+}
