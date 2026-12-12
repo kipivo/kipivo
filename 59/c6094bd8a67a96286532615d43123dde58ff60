@@ -1,0 +1,20 @@
+apps/desktop/src-tauri/src/lib.rs
+  h_f0766e80fd3864 6,16-17,106-123,129,157-159,166-167
+apps/desktop/src-tauri/src/sse_bridge.rs
+  h_f0766e80fd3864 1-232
+apps/desktop/src/components/settings-drawer.tsx
+  h_f0766e80fd3864 1-454
+apps/desktop/src/routes/index.tsx
+  h_f0766e80fd3864 37,44,120-121,152-156,177-180,182-184,254-326,461-463,465-477,690-691,889-898
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.6.24",
+  "base_commit_sha": "59c6094bd8a67a96286532615d43123dde58ff60",
+  "prompts": {},
+  "humans": {
+    "h_f0766e80fd3864": {
+      "author": "Zack <heyloyep@gmail.com>"
+    }
+  }
+}
