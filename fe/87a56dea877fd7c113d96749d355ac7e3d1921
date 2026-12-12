@@ -1,0 +1,43 @@
+packages/daemon/src/bot-automations.ts
+  s_d4677f991ef9c9::t_8f7e806860d299 18-23,37,40-41,55,97-100,178-189,191-200,204-221,249,258-261,263,383,403-405,407-416,419-423,449,468,484-485,514-515,517-518,520-523,525,527-530,532-540,542,545-548,553,555-561,565-569
+  s_d4677f991ef9c9::t_ec98cf5ea330b7 381-382,406,516,531
+  s_d4677f991ef9c9::t_1ff3e76c075e40 42,101,162,190,201-203,222,246,417-418,424-427,466-467,519,524,526,541,543-544,549-550,562-564
+packages/daemon/src/routine-scheduler.ts
+  s_d4677f991ef9c9::t_1ff3e76c075e40 16,91
+  s_d4677f991ef9c9::t_b18546536ab1e3 92-93
+packages/daemon/src/bot-knowledge-scan.ts
+  s_d4677f991ef9c9::t_792e0a3f7d6074 360-361,364,373,375,390,392-393
+  s_d4677f991ef9c9::t_8f7e806860d299 362-363,365-372,374,376-377,379-382,391
+  s_d4677f991ef9c9::t_ec98cf5ea330b7 378,383-389
+  s_d4677f991ef9c9::t_239b2302a4b2ed 394
+packages/daemon/src/bot-automations.test.ts
+  s_d4677f991ef9c9::t_5b5e67b92530f3 46,70
+  s_d4677f991ef9c9::t_332b809f7fe532 462,467,524-525,570-571,606-607,676
+  s_d4677f991ef9c9::t_ec98cf5ea330b7 2,45,173,463-466,468-523,526-569,572-605,608-675
+  s_d4677f991ef9c9::t_1ff3e76c075e40 180,244,247-248,266-267,283,286-287,289,299,309,313,316,319,329,342,351,361,371,395,403,414,430,453
+packages/protocol/src/domain/bot-automations.ts
+  s_d4677f991ef9c9::t_792e0a3f7d6074 8-32,47
+  s_d4677f991ef9c9::t_5ec20e3013b0c5 33-35,39,72,106
+packages/storage/src/bot-automations.ts
+  s_d4677f991ef9c9::t_792e0a3f7d6074 51-70,76
+  s_d4677f991ef9c9::t_8a2caefb64cba3 71-75,77-78
+packages/daemon/src/proactive.ts
+  s_d4677f991ef9c9::t_792e0a3f7d6074 411
+  s_d4677f991ef9c9::t_61cd19b3b154b3 412-416
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.6.24",
+  "base_commit_sha": "fe87a56dea877fd7c113d96749d355ac7e3d1921",
+  "prompts": {},
+  "sessions": {
+    "s_d4677f991ef9c9": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a26948-4d46-7850-be4d-bff71f744bc8",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "Zack <heyloyep@gmail.com>"
+    }
+  }
+}
