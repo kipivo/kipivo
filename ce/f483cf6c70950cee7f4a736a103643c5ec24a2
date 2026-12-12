@@ -1,0 +1,48 @@
+packages/db/drizzle.config.ts
+  s_d4677f991ef9c9::t_04f8845f8ec3e3 6
+  s_d4677f991ef9c9::t_a1ee5d43aa859a 1,4-5,9-12,17
+  s_d4677f991ef9c9::t_9647ff2bc421d6 7-8
+apps/api/src/server.ts
+  s_d4677f991ef9c9::t_c4850979233db6 30
+apps/api/vite.config.ts
+  s_d4677f991ef9c9::t_a1ee5d43aa859a 1,4,6-8
+  s_d4677f991ef9c9::t_2c1b8632f6f9a6 9-13,15,27-28
+apps/api/src/env.test.ts
+  s_d4677f991ef9c9::t_c5b28f764fe7d5 15,35,37-79,82-83
+  s_d4677f991ef9c9::t_16c764a2d80d50 1-14,16-34,36,80-81
+apps/api/.env.example
+  s_d4677f991ef9c9::t_c5e573e9d81064 1,4-5,8-25
+turbo.json
+  s_d4677f991ef9c9::t_c5e573e9d81064 6-7,20-48
+apps/api/src/env.ts
+  s_d4677f991ef9c9::t_c4850979233db6 1-2,14,46-47,56,59,63,65-67,71-72,88-99,102-110,116-120,125,132-133,163,165,167,178,180
+  s_d4677f991ef9c9::t_9647ff2bc421d6 49-55,60-61,64,73-76,82-83,101,168-170
+  s_d4677f991ef9c9::t_193b63108817c6 48,58
+  s_d4677f991ef9c9::t_04f8845f8ec3e3 57,68-70,77-81,84-87
+apps/api/package.json
+  s_d4677f991ef9c9::t_515e35032b7c45 10,22
+apps/api/tsconfig.json
+  s_d4677f991ef9c9::t_bc9b69b1cd8dff 6
+packages/db/package.json
+  s_d4677f991ef9c9::t_9b23982a6fac4a 35-37
+pnpm-lock.yaml
+  s_d4677f991ef9c9::t_36222eb87edce2 39-41,159-161,504-506,510-512,1801-1809,3983-3988
+pnpm-workspace.yaml
+  s_d4677f991ef9c9::t_2dbad5ac259d48 19
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.6.24",
+  "base_commit_sha": "cef483cf6c70950cee7f4a736a103643c5ec24a2",
+  "prompts": {},
+  "sessions": {
+    "s_d4677f991ef9c9": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a26948-4d46-7850-be4d-bff71f744bc8",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "Zack <heyloyep@gmail.com>"
+    }
+  }
+}
