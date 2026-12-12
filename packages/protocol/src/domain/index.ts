@@ -235,6 +235,7 @@ const BotSettingsSchema = z.object({
 export const BotConfigSchema = BotSettingsSchema.partial().required({ name: true });
 export type BotConfig = z.infer<typeof BotConfigSchema>;
 export * from "./bot-library.js";
+export * from "./bot-automations.js";
 export * from "./bot-jobs.js";
 export const BotSchema = BotSettingsSchema.extend({
   disabled: z.boolean().optional(),

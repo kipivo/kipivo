@@ -1,3 +1,4 @@
+import { BotAutomationStore } from "./bot-automations.js";
 import { BotLibraryStore } from "./bot-library.js";
 import type { DatabaseSync } from "node:sqlite";
 import type { Bot, BotFolder, BotThread, BotTurn } from "@kipivo/protocol/domain";
@@ -101,6 +102,9 @@ export class BotStore {
       .run(bot.workspaceId, bot.id, projectId, access);
   }
   access(bot: Bot, projectId: string, access: BotFolder["access"]) {
+    // A later re-grant must not implicitly revive an old execution authorization.
+    if (access === "read")
+      new BotAutomationStore(this.#db).pauseFolder(bot.workspaceId, bot.id, projectId);
     this.#db
       .prepare("UPDATE bot_folders SET access=? WHERE workspace_id=? AND bot_id=? AND project_id=?")
       .run(access, bot.workspaceId, bot.id, projectId);

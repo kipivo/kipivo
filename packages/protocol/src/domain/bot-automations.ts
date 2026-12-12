@@ -1,0 +1,87 @@
+import { z } from "zod";
+import { BotPlanScheduleSchema } from "./bot-plans.js";
+
+const id = z.string().min(1).max(160);
+const scope = z.object({ workspaceId: id, botId: id, projectId: id, threadId: id });
+const digest = z.string().regex(/^[0-9a-f]{64}$/);
+const timestamp = z.string().datetime({ offset: true });
+export const BotAutomationInputSchema = scope.extend({
+  name: z.string().trim().min(1).max(96),
+  prompt: z.string().trim().min(1).max(7000),
+  schedule: BotPlanScheduleSchema,
+  maxRuns: z.number().int().min(1).max(100),
+  failureLimit: z.number().int().min(1).max(5),
+});
+export type BotAutomationInput = z.infer<typeof BotAutomationInputSchema>;
+
+export const BotAutomationReasonSchema = z.enum([
+  "manual",
+  "restored",
+  "scope_changed",
+  "target_changed",
+  "auth_expired",
+  "busy",
+  "missed",
+  "limit",
+  "failure_limit",
+  "dispatch_failed",
+  "interrupted",
+  "rejected",
+  "run_failed",
+  "cancelled",
+  "unknown",
+]);
+export type BotAutomationReason = z.infer<typeof BotAutomationReasonSchema>;
+
+export const BotAutomationSchema = BotAutomationInputSchema.extend({
+  id,
+  version: z.number().int().positive(),
+  digest,
+  createdAt: timestamp,
+  updatedAt: timestamp,
+  nextAt: timestamp,
+  status: z.enum(["draft", "enabled", "paused", "exhausted", "removed"]),
+  reason: BotAutomationReasonSchema.nullable(),
+  attempts: z.number().int().nonnegative(),
+  consecutiveFailures: z.number().int().nonnegative(),
+  folder: z.string(),
+  modelProfile: id,
+  provider: z.string(),
+  modelId: z.string(),
+  endpoint: z.string().optional(),
+  environment: z.enum(["local", "container"]),
+  fingerprint: digest,
+});
+export type BotAutomation = z.infer<typeof BotAutomationSchema>;
+
+export const BotAutomationReceiptSchema = scope.extend({
+  id,
+  automationId: id,
+  scheduledFor: timestamp,
+  startedAt: timestamp,
+  completedAt: timestamp.nullable(),
+  status: z.enum([
+    "dispatching",
+    "running",
+    "awaiting_approval",
+    "succeeded",
+    "failed",
+    "skipped",
+    "uncertain",
+    "cancelled",
+  ]),
+  reason: BotAutomationReasonSchema.nullable(),
+  runId: id.optional(),
+  turnId: id.optional(),
+});
+export type BotAutomationReceipt = z.infer<typeof BotAutomationReceiptSchema>;
+
+export const BotAutomationActionSchema = z.object({
+  workspaceId: id,
+  botId: id,
+  id,
+  version: z.number().int().positive(),
+  action: z.enum(["enable", "pause", "refresh", "remove"]),
+  confirmDigest: digest.optional(),
+});
+export type BotAutomationAction = z.infer<typeof BotAutomationActionSchema>;

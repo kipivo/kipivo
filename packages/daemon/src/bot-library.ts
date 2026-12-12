@@ -114,6 +114,7 @@ export class BotLibraryService {
         storage.botPlans.pause(plan, "manual");
     }
     storage.botJobs.pauseScope(bot, threadId);
+    storage.botAutomations.pauseScope(bot, threadId);
   }
   private stop(scope: Scope & { confirm: true }) {
     if (scope.confirm !== true) throw new ORPCError("PRECONDITION_FAILED");

@@ -28,6 +28,7 @@ import type {
 } from "@kipivo/protocol/domain";
 import type { LocalFsStorage } from "./fs-storage.js";
 import { BASELINE_SCHEMA_HASH, SCHEMA_EPOCH } from "./schema.js";
+import { BotAutomationStore } from "./bot-automations.js";
 import { BotJobStore } from "./bot-jobs.js";
 import { BotPlanStore } from "./bot-plans.js";
 import type { SqliteStorage } from "./sqlite-storage.js";
@@ -204,6 +205,7 @@ export async function createOnlineBackup(
     const plans = new BotPlanStore(snapshot);
     snapshot.exec("BEGIN IMMEDIATE");
     new BotJobStore(snapshot).pauseAll();
+    new BotAutomationStore(snapshot).pauseAll();
     for (const row of snapshot.prepare("SELECT DISTINCT workspace_id FROM bot_plans").all()) {
       plans.pauseWorkspace(String(row.workspace_id));
     }

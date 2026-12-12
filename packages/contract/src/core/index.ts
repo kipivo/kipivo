@@ -1,3 +1,4 @@
+import { botAutomationsContract } from "./bot-automations.js";
 import { botLibraryContract } from "./bot-library.js";
 import { botJobsContract } from "./bot-jobs.js";
 import { botPlansContract } from "./bot-plans.js";
@@ -210,6 +211,7 @@ export const coreContract = {
   botPlans: botPlansContract,
   botLibrary: botLibraryContract,
   botJobs: botJobsContract,
+  botAutomations: botAutomationsContract,
   health: oc.output(
     z.object({
       status: z.literal("ok"),

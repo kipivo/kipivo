@@ -1,0 +1,443 @@
+import { createHash, randomUUID } from "node:crypto";
+import { lstatSync } from "node:fs";
+import { coreContract } from "@kipivo/contract/core";
+import { redactSecrets, type BotService, type KipivoCoreEngine } from "@kipivo/core";
+import {
+  BotAutomationInputSchema,
+  type BotAutomation,
+  type BotAutomationInput,
+  type BotAutomationReceipt,
+  type BotAutomationAction,
+  type BotAutomationReason,
+  type BotFolder,
+  type Run,
+} from "@kipivo/protocol/domain";
+import type { SqliteStorage } from "@kipivo/storage";
+import { implement, ORPCError } from "@orpc/server";
+import type { ProviderProfileStatus } from "./provider-config.js";
+import { botPlanOccurrence, nextBotPlanAt } from "./bot-schedule.js";
+
+type Scope = Pick<BotAutomation, "workspaceId" | "botId">;
+type Target = Scope & { id: string };
+type Options = {
+  storage: SqliteStorage;
+  botService: Pick<BotService, "execute" | "isBusy">;
+  engine: Pick<KipivoCoreEngine, "onWorkspaceEvent" | "skills">;
+  validFolder: (project: BotFolder) => boolean;
+  active: (now: number) => boolean;
+  provider: (name: string) => ProviderProfileStatus | undefined;
+  nowMs: () => number;
+};
+const iso = (now: number) => new Date(now).toISOString();
+const hash = (value: unknown) => createHash("sha256").update(JSON.stringify(value)).digest("hex");
+function requireState(ok: unknown): asserts ok {
+  if (!ok) throw new ORPCError("PRECONDITION_FAILED");
+}
+
+// A version digest binds UI confirmation to a single mutation. A separate immutable grant
+// binds each future occurrence to the exact approved scope, prompt, schedule and limits.
+function grant(record: BotAutomation) {
+  return hash([record.id, BotAutomationInputSchema.parse(record), record.fingerprint]);
+}
+
+export class BotAutomationService {
+  private readonly store;
+  private readonly inFlight = new Set<string>();
+  private readonly unsubscribe: () => void;
+  private closed = false;
+  private reconciling = false;
+  constructor(private readonly options: Options) {
+    this.store = options.storage.botAutomations;
+    this.unsubscribe = options.engine.onWorkspaceEvent((event) => {
+      if (this.closed || this.reconciling || !["run", "approval"].includes(event.entityType))
+        return;
+      this.reconciling = true;
+      queueMicrotask(() => {
+        this.reconciling = false;
+        if (this.closed) return;
+        try {
+          this.reconcile(this.options.nowMs());
+        } catch {
+          /* Pending receipts remain durable and will be reconciled on the next heartbeat. */
+        }
+      });
+    });
+  }
+  close() {
+    this.closed = true;
+    this.unsubscribe();
+  }
+  private get db() {
+    return this.options.storage;
+  }
+  private session() {
+    const now = this.options.nowMs();
+    if (this.closed || !this.options.active(now)) throw new ORPCError("UNAUTHORIZED");
+    return now;
+  }
+  private target(config: BotAutomationInput, requireKey: boolean) {
+    const bot = this.db.bots.get(config.workspaceId, config.botId);
+    requireState(bot && !bot.disabled && bot.environment !== "remote");
+    requireState(this.db.bots.threads(bot).some((t) => t.threadId === config.threadId));
+    const folder = bot.folders.find(
+      (f) => f.workspaceId === bot.workspaceId && f.id === config.projectId,
+    );
+    requireState(folder && folder.access === "write" && this.options.validFolder(folder));
+    const identity = lstatSync(folder.rootPath, { bigint: true, throwIfNoEntry: false });
+    requireState(identity && identity.isDirectory());
+    const profile = this.options.provider(bot.modelProfile);
+    requireState(
+      profile && profile.name === bot.modelProfile && (!requireKey || profile.hasApiKey),
+    );
+    const environment = bot.environment;
+    const settings = {
+      modelProfile: bot.modelProfile,
+      environment,
+      folder: folder.rootPath,
+      provider: profile.provider,
+      modelId: profile.modelId,
+      endpoint: profile.baseUrl ? new URL(profile.baseUrl).origin : undefined,
+    } as const;
+    const fingerprint = hash([
+      bot.id,
+      bot.workspaceId,
+      bot.name,
+      bot.instructions,
+      bot.memory,
+      this.db.botLibrary.context(bot, [folder.id], config.prompt),
+      bot.skills.map((name) => [name, this.options.engine.skills.get(name)]),
+      settings,
+      folder.id,
+      folder.kind,
+      folder.access,
+      identity.dev.toString(),
+      identity.ino.toString(),
+      identity.birthtimeNs.toString(),
+      profile.baseUrl,
+      profile.secretKeyName,
+      profile.maxTokens,
+      profile.contextWindow,
+    ]);
+    return { ...settings, fingerprint };
+  }
+  private lookup(input: Target) {
+    const record = this.store.get(input.id);
+    if (!record || input.botId !== record.botId || input.workspaceId !== record.workspaceId)
+      throw new ORPCError("NOT_FOUND");
+    return record;
+  }
+  create(input: BotAutomationInput) {
+    const now = this.session();
+    const config = BotAutomationInputSchema.parse(input);
+    config.prompt = redactSecrets(config.prompt);
+    const target = this.target(config, false);
+    return this.store.insert({
+      ...config,
+      name: redactSecrets(config.name),
+      ...target,
+      id: randomUUID(),
+      version: 1,
+      createdAt: iso(now),
+      updatedAt: iso(now),
+      status: "draft",
+      reason: null,
+      attempts: 0,
+      consecutiveFailures: 0,
+      nextAt: nextBotPlanAt(config.schedule, now),
+      digest: "",
+    });
+  }
+  get(input: Target) {
+    this.session();
+    return this.lookup(input);
+  }
+  list(input: Scope) {
+    this.session();
+    return this.store.list(input.workspaceId, input.botId);
+  }
+  history(input: Target & { before?: string }) {
+    this.session();
+    return this.store.history(this.lookup(input).id, input.before);
+  }
+  act(input: BotAutomationAction) {
+    const now = this.session();
+    return this.db.runInTransaction(() => {
+      const record = this.lookup(input);
+      if (record.version !== input.version) throw new ORPCError("CONFLICT");
+      requireState(record.status !== "removed");
+      const at = iso(now);
+      if (input.action === "remove") {
+        requireState(input.confirmDigest === record.digest);
+        return this.store.update(
+          { ...record, status: "removed", reason: "manual", prompt: "[removed]" },
+          at,
+        );
+      }
+      if (input.action === "pause") {
+        requireState(record.status === "enabled");
+        return this.store.pause(record, "manual", at);
+      }
+      requireState(record.status === "draft" || record.status === "paused");
+      requireState(
+        record.attempts < record.maxRuns &&
+          !this.store.pending().some((r) => r.automationId === record.id),
+      );
+      const target = this.target(record, input.action === "enable");
+      const nextAt = nextBotPlanAt(record.schedule, now);
+      if (input.action === "refresh") {
+        return this.store.update(
+          { ...record, ...target, nextAt, status: "draft", reason: null },
+          at,
+        );
+      }
+      requireState(
+        input.action === "enable" &&
+          record.digest === input.confirmDigest &&
+          target.fingerprint === record.fingerprint,
+      );
+      return this.store.update(
+        { ...record, nextAt, status: "enabled", reason: null, consecutiveFailures: 0 },
+        at,
+        grant(record),
+      );
+    });
+  }
+  private reconcile(now: number) {
+    for (const receipt of this.store.pending()) {
+      if (this.inFlight.has(receipt.id)) continue;
+      this.db.runInTransaction(() => this.observe(receipt.id, now, false));
+    }
+  }
+  // After an interrupted handoff, attach only evidence that already exists. No replay, even if
+  // the process died between committing a claim and creating the task.
+  private observe(id: string, now: number, dispatchError: boolean) {
+    const receipt = this.store.receipt(id);
+    if (!receipt || receipt.completedAt) return;
+    const record = this.store.get(receipt.automationId);
+    if (!record) return;
+    const bot = this.db.bots.get(receipt.workspaceId, receipt.botId);
+    const turn = bot && receipt.turnId && this.db.bots.find(bot, "id", receipt.turnId);
+    let linked = turn && turn.threadId === receipt.threadId && turn.requestId === id && turn.runId;
+    // BotService commits the run before attaching it to the conversation. Recover this
+    // narrow crash window from the scoped command receipt, without invoking execution.
+    if (!linked && turn && turn.threadId === receipt.threadId && turn.requestId === id) {
+      const command = this.db.getCommandReceipt(`bot_${turn.id}_run.start`);
+      if (
+        command &&
+        command.workspaceId === receipt.workspaceId &&
+        command.deviceId === receipt.botId &&
+        command.commandType === "run.start"
+      ) {
+        const result = JSON.parse(command.resultJson);
+        const known =
+          result.ok === true && typeof result.data?.runId === "string"
+            ? this.db.getRun(result.data.runId)
+            : null;
+        if (
+          known &&
+          known.workspaceId === receipt.workspaceId &&
+          known.projectId === receipt.projectId
+        ) {
+          linked = known.id;
+          this.db.bots.attachRun(turn, known.id);
+        }
+      }
+    }
+    const run = linked ? this.db.getRun(linked) : null;
+    if (!run || run.workspaceId !== receipt.workspaceId || run.projectId !== receipt.projectId) {
+      this.finish(
+        record,
+        receipt,
+        now,
+        "uncertain",
+        dispatchError ? "dispatch_failed" : "unknown",
+        true,
+      );
+      return;
+    }
+    const statusChanged = receipt.runId !== run.id;
+    receipt.runId = run.id;
+    switch (run.status) {
+      case "unknown":
+      case "interrupted":
+        this.finish(record, receipt, now, "uncertain", "interrupted", true);
+        return;
+      case "failed":
+      case "cancelled":
+      case "merged":
+      case "succeeded":
+        this.terminal(record, receipt, run, now);
+        return;
+      default: {
+        const status = run.status === "awaiting_approval" ? "awaiting_approval" : "running";
+        if (statusChanged || status !== receipt.status) this.store.save({ ...receipt, status });
+      }
+    }
+  }
+  private terminal(record: BotAutomation, receipt: BotAutomationReceipt, run: Run, now: number) {
+    const approvals = this.db
+      .listApprovals(run.workspaceId)
+      .filter((a) => a.runId === run.id && a.executionId === run.executionId);
+    if (
+      approvals.some(
+        (a) => a.status === "denied" || a.status === "expired" || a.status === "pending",
+      )
+    )
+      this.finish(record, receipt, now, "failed", "rejected", true);
+    else if (run.status === "cancelled")
+      this.finish(record, receipt, now, "cancelled", "cancelled", true);
+    else if (run.status === "failed")
+      this.finish(
+        record,
+        receipt,
+        now,
+        "failed",
+        "run_failed",
+        !!run.retryBlocked || approvals.length > 0,
+      );
+    else this.finish(record, receipt, now, "succeeded", null, false);
+  }
+  private finish(
+    record: BotAutomation,
+    receipt: BotAutomationReceipt,
+    now: number,
+    status: "succeeded" | "cancelled" | "uncertain" | "failed",
+    reason: BotAutomationReason | null,
+    stop: boolean,
+  ) {
+    const at = iso(Math.max(now, Date.parse(receipt.startedAt)));
+    this.store.save({ ...receipt, status, reason, completedAt: at });
+    if (record.status === "removed") return;
+    const consecutiveFailures = status === "succeeded" ? 0 : record.consecutiveFailures + 1;
+    const next = { ...record, consecutiveFailures };
+    if (record.status === "enabled" && (stop || consecutiveFailures >= record.failureLimit)) {
+      this.store.pause(next, stop && reason ? reason : "failure_limit", at);
+    } else if (record.consecutiveFailures !== consecutiveFailures) this.store.update(next, at);
+  }
+  private claim(id: string, now: number) {
+    const record = this.store.get(id);
+    if (!record || record.status !== "enabled") return;
+    const at = iso(now);
+    const due = record.nextAt <= at;
+    let reason: BotAutomationReason | null = null;
+    if (!this.options.active(now)) reason = "auth_expired";
+    else if (record.attempts >= record.maxRuns) reason = "limit";
+    else if (!due) return;
+    else {
+      try {
+        const target = this.target(record, true);
+        if (target.fingerprint !== record.fingerprint || grant(record) !== this.store.grant(id))
+          reason = "target_changed";
+      } catch {
+        reason = "scope_changed";
+      }
+    }
+    if (!due) {
+      if (reason) this.store.pause(record, reason, at);
+      return;
+    }
+    const { nextAt } = botPlanOccurrence(record, now);
+    if (!reason && now - Date.parse(record.nextAt) > 90_000) reason = "missed";
+    if (
+      !reason &&
+      (this.options.botService.isBusy(record.botId, record.threadId) ||
+        this.db.bots.hasActiveRun(record.workspaceId) ||
+        this.store.pending().some((r) => r.botId === record.botId))
+    )
+      reason = "busy";
+    const receipt: BotAutomationReceipt = {
+      id: randomUUID(),
+      automationId: id,
+      workspaceId: record.workspaceId,
+      botId: record.botId,
+      projectId: record.projectId,
+      threadId: record.threadId,
+      startedAt: at,
+      scheduledFor: record.nextAt,
+      status: reason ? "skipped" : "dispatching",
+      reason,
+      completedAt: reason ? at : null,
+      turnId: reason ? undefined : randomUUID(),
+    };
+    if (!this.store.register(receipt)) {
+      this.store.update({ ...record, nextAt }, at);
+      return;
+    }
+    if (reason) {
+      if (reason === "busy" || reason === "missed") this.store.update({ ...record, nextAt }, at);
+      else this.store.pause(record, reason, at);
+      return;
+    }
+    const attempts = record.attempts + 1;
+    const exhausted = attempts >= record.maxRuns;
+    this.store.update(
+      {
+        ...record,
+        attempts,
+        nextAt,
+        status: exhausted ? "exhausted" : "enabled",
+        reason: exhausted ? "limit" : null,
+      },
+      at,
+    );
+    // A trace in the original conversation is the handoff anchor. Do not ask a model to
+    // generate a second reply, or copy project history into a scheduled instruction.
+    this.db.bots.append({
+      id: receipt.turnId!,
+      requestId: receipt.id,
+      workspaceId: record.workspaceId,
+      botId: record.botId,
+      threadId: record.threadId,
+      projectIds: [record.projectId],
+      question: "⏱ " + record.name,
+      answer: record.nextAt,
+      references: [],
+      createdAt: at,
+      runId: null,
+    });
+    return { record, receipt };
+  }
+  private async dispatch(record: BotAutomation, receipt: BotAutomationReceipt) {
+    this.inFlight.add(receipt.id);
+    let failed = false;
+    try {
+      await this.options.botService.execute({
+        workspaceId: record.workspaceId,
+        botId: record.botId,
+        projectId: record.projectId,
+        turnId: receipt.turnId!,
+        modelProfile: record.modelProfile,
+        environment: record.environment,
+        prompt: record.prompt,
+        confirm: true,
+      });
+    } catch {
+      failed = true;
+    } finally {
+      this.inFlight.delete(receipt.id);
+    }
+    if (!this.closed)
+      this.db.runInTransaction(() => this.observe(receipt.id, this.options.nowMs(), failed));
+  }
+  tick(now: number) {
+    if (this.closed) return;
+    this.reconcile(now);
+    for (const record of this.store.enabled()) {
+      const claim = this.db.runInTransaction(() => this.claim(record.id, now));
+      if (claim)
+        void this.dispatch(claim.record, claim.receipt).catch(() => {
+          // If persisting the outcome failed the next heartbeat will inspect the claim.
+        });
+    }
+  }
+}
+export function createBotAutomationRouter(service: BotAutomationService) {
+  const api = implement(coreContract.botAutomations);
+  return api.router({
+    create: api.create.handler(({ input }) => service.create(input)),
+    get: api.get.handler(({ input }) => service.get(input)),
+    list: api.list.handler(({ input }) => service.list(input)),
+    history: api.history.handler(({ input }) => service.history(input)),
+    act: api.act.handler(({ input }) => service.act(input)),
+  });
+}

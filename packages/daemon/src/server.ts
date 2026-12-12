@@ -1,5 +1,6 @@
 import { createBotFolders, outsideProfiles } from "./bot-folders.js";
 import { createBotLibraryRouter } from "./bot-library.js";
+import { BotAutomationService, createBotAutomationRouter } from "./bot-automations.js";
 import { BotJobService, createBotJobRouter } from "./bot-jobs.js";
 import { BotPlanService, createBotPlanRouter } from "./bot-plans.js";
 import { readSource } from "./bot-search.js";
@@ -251,7 +252,10 @@ export async function startDaemon(options: StartDaemonOptions = {}): Promise<Run
     clock,
     ids,
     folders,
-    pauseFolder: (ws, id, project) => storage.botPlans.pauseFolder(ws, id, project),
+    pauseFolder: (ws, id, project) => {
+      storage.botPlans.pauseFolder(ws, id, project);
+      storage.botAutomations.pauseFolder(ws, id, project);
+    },
     modelProfile(name) {
       const profiles = providerRegistry.listWithStatus();
       const chosen = name
@@ -277,7 +281,17 @@ export async function startDaemon(options: StartDaemonOptions = {}): Promise<Run
     active: (now) => botPlans.active(now),
     provider: (name) => providerRegistry.listWithStatus().find((p) => p.name === name),
   });
+  const botAutomations = new BotAutomationService({
+    storage,
+    botService,
+    engine,
+    nowMs: clock.nowMs,
+    active: (now) => botPlans.active(now),
+    provider: (name) => providerRegistry.listWithStatus().find((p) => p.name === name),
+    validFolder: (folder) => folders.valid(folder),
+  });
   const scheduler = new RoutineScheduler({
+    botAutomations,
     botJobs,
     proactive,
     botPlans,
@@ -328,6 +342,7 @@ export async function startDaemon(options: StartDaemonOptions = {}): Promise<Run
     JSON.stringify([scope.workspaceId, scope.botId, scope.requestId]);
   const router = osImpl.router({
     botLibrary: createBotLibraryRouter({ storage, botService, clock, ids }),
+    botAutomations: createBotAutomationRouter(botAutomations),
     botJobs: createBotJobRouter(botJobs),
     botPlans: createBotPlanRouter(botPlans),
     bots: {
@@ -850,6 +865,7 @@ export async function startDaemon(options: StartDaemonOptions = {}): Promise<Run
     if (stopped) return;
     stopped = true;
     scheduler.stop();
+    botAutomations.close();
     botJobs.close();
     mcpRuntime.stop();
     await new Promise<void>((resolve) => {
