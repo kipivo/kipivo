@@ -72,3 +72,4 @@ export {
   type RouteAttemptRecord,
   type SmartTransportTelemetry,
 } from "./smart-transport.js";
+export { HostLinkConnector, type HostLinkConnectorOptions } from "./host.js";

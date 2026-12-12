@@ -1,19 +1,13 @@
-import { randomBytes, randomUUID } from "node:crypto";
 import {
   type AuthorizedPeerRecord,
   encodePairingUri,
-  fromBase64,
-  generateStaticKeyPair,
-  handleEncryptedRpcCiphertext,
-  NoiseIKResponder,
-  NoiseSession,
-  NoiseXXResponder,
   type PairingTicketPayload,
   PeerAuthorizationRegistry,
-  type RelayEnvelope,
-  type StaticKeyPair,
-  toBase64,
-} from "@kipivo/link";
+} from "./pairing.js";
+import { fromBase64, generateStaticKeyPair, type StaticKeyPair, toBase64 } from "./crypto.js";
+import { handleEncryptedRpcCiphertext } from "./rpc-tunnel.js";
+import { NoiseIKResponder, NoiseSession, NoiseXXResponder } from "./noise.js";
+import type { RelayEnvelope } from "./relay-protocol.js";
 import type { Capability } from "@kipivo/protocol/client";
 
 export interface HostLinkConnectorOptions {
@@ -49,7 +43,7 @@ const DEFAULT_REMOTE_SCOPES: Capability[] = [
 ];
 
 /**
- * Host-side Kipivo Link connector running inside @kipivo/daemon.
+ * Host-side Kipivo Link connector for authenticated local RPC dispatch.
  * Handles Noise XX QR pairing, Noise IK 1-RTT sessions, instant local device revocation,
  * and decrypted ch=0 CONTROL oRPC dispatch to the local Core server.
  */
@@ -109,7 +103,7 @@ export class HostLinkConnector {
     surface?: "desktop" | "mobile" | "cli";
   }): { ticket: PairingTicketPayload; uri: string } {
     const ttlSeconds = options?.ttlSeconds ?? 300;
-    const pairingCode = randomBytes(6).toString("hex").toUpperCase();
+    const pairingCode = crypto.randomUUID().replaceAll("-", "").toUpperCase();
     const expiresAtMs = this.#nowMs() + ttlSeconds * 1000;
     const ticket: PairingTicketPayload = {
       v: 1,
@@ -134,6 +128,11 @@ export class HostLinkConnector {
     return this.peers.revoke(deviceId, new Date(this.#nowMs()).toISOString());
   }
 
+  closeSession(sessionId: string) {
+    this.#activeSessions.get(sessionId)?.session.close();
+    this.#activeSessions.delete(sessionId);
+  }
+
   getActiveSession(sessionId: string): NoiseSession | null {
     return this.#activeSessions.get(sessionId)?.session ?? null;
   }
@@ -147,6 +146,7 @@ export class HostLinkConnector {
     pairedPeer?: AuthorizedPeerRecord;
     sasCode?: string;
   }> {
+    if (envelope.toDeviceId !== this.#hostDeviceId) throw new Error("WRONG_DESTINATION");
     const bytes = fromBase64(envelope.ciphertextBase64);
 
     if (envelope.phase === "xx_m1") {
@@ -200,7 +200,7 @@ export class HostLinkConnector {
       const responder = new NoiseIKResponder(this.#staticKeys);
       const peerInfo = await responder.readMessage1(bytes);
       const check = this.peers.isAuthorizedFingerprint(peerInfo.remoteFingerprint);
-      if (!check.allowed || !check.peer) {
+      if (!check.allowed || !check.peer || check.peer.deviceId !== envelope.fromDeviceId) {
         throw new Error(check.reason ?? "UNAUTHORIZED_PEER");
       }
       const { message: m2, completed } = await responder.writeMessage2();
@@ -217,7 +217,7 @@ export class HostLinkConnector {
 
     if (envelope.phase === "transport") {
       const active = this.#activeSessions.get(envelope.sessionId);
-      if (!active || active.session.closed) {
+      if (!active || active.deviceId !== envelope.fromDeviceId || active.session.closed) {
         throw new Error("SESSION_CLOSED_OR_UNKNOWN");
       }
       const peer = this.peers.getByDeviceId(active.deviceId);
@@ -246,7 +246,7 @@ export class HostLinkConnector {
   ): RelayEnvelope {
     return {
       v: 1,
-      envelopeId: `env_${randomUUID().replaceAll("-", "").slice(0, 16)}`,
+      envelopeId: `env_${crypto.randomUUID().replaceAll("-", "").slice(0, 16)}`,
       fromDeviceId: this.#hostDeviceId,
       toDeviceId: incoming.fromDeviceId,
       sessionId: incoming.sessionId,

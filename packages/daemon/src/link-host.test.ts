@@ -13,7 +13,7 @@ import {
   NoiseXXInitiator,
   toBase64,
 } from "@kipivo/link";
-import { HostLinkConnector } from "./link-host.js";
+import { HostLinkConnector } from "@kipivo/link";
 import { startDaemon } from "./server.js";
 
 function dispatchToLocalUds(

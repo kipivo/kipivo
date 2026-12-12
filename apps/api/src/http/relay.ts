@@ -49,12 +49,14 @@ export function createRelayRoutes(deps: {
     }
 
     let cleanup: (() => void) | null = null;
+    let heartbeat: ReturnType<typeof setInterval> | undefined;
     const stream = new ReadableStream<Uint8Array>({
       start(controller) {
         let closed = false;
         const safeClose = () => {
           if (closed) return;
           closed = true;
+          clearInterval(heartbeat);
           try {
             controller.close();
           } catch {
@@ -63,6 +65,12 @@ export function createRelayRoutes(deps: {
         };
 
         controller.enqueue(TEXT_ENCODER.encode(`: connected ${deviceId}\n\n`));
+        // A published Bot can be idle for hours. SSE comments keep proxy connections open.
+        heartbeat = setInterval(() => {
+          if (!closed && (controller.desiredSize ?? 0) > 0)
+            controller.enqueue(TEXT_ENCODER.encode(": keepalive\n\n"));
+        }, 20_000);
+        heartbeat.unref?.();
         cleanup = relayHub.connect({
           userId,
           deviceId,
@@ -81,6 +89,7 @@ export function createRelayRoutes(deps: {
         });
       },
       cancel() {
+        clearInterval(heartbeat);
         cleanup?.();
       },
     });
@@ -89,7 +98,8 @@ export function createRelayRoutes(deps: {
       status: 200,
       headers: {
         "content-type": "text/event-stream",
-        "cache-control": "no-cache",
+        "cache-control": "no-cache, no-transform",
+        "x-accel-buffering": "no",
         connection: "keep-alive",
       },
     });

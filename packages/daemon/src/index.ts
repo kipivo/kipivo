@@ -3,7 +3,7 @@ export {
   type ExternalCliAdapterOptions,
   type ExternalCliFlavor,
 } from "./external-cli-harness.js";
-export { HostLinkConnector, type HostLinkConnectorOptions } from "./link-host.js";
+export { HostLinkConnector, type HostLinkConnectorOptions } from "@kipivo/link";
 export {
   McpClientRuntime,
   type McpCallOutcome,
