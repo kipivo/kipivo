@@ -105,6 +105,18 @@ review the changes. Pass the returned `digest` to `run check --digest`, then use
 with the same workspace and run flags. A changed worktree needs a new review
 and check. See [the canary plan](docs/canary-plan.md) for the full workflow.
 
+### Personal Bots
+
+Open **My Bots** or run `kipivo bot create --name Guide`. Each Bot gets a private
+workspace. Chat without a folder, or link several folders for source search.
+Folders start read-only by default. Choose one writable target for each task and
+approve changes as they occur. See [setup and the CLI](docs/operations/bot-host.md),
+[scheduled reports](docs/operations/bot-plans.md), [execution environments](docs/operations/bot-sandbox.md)
+and the [roadmap](docs/bot-roadmap.md).
+
+This canary changes the SQLite baseline. To try it alongside an existing installation,
+launch the CLI and desktop with the same fresh absolute `KIPIVO_STATE_DIR`.
+
 ### Deployment
 
 See [docs/operations/deployment.md](docs/operations/deployment.md) for Docker, Cloudflare Workers, Railway, and bare-metal Host Runtime (`tools/packaging/install.sh` + `kipivo daemon install`) deployment guides.
