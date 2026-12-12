@@ -1,0 +1,24 @@
+apps/cli/src/cli-runner.ts
+  h_f0766e80fd3864 2,16,20-41,43,48-50,257-455,462-468,471,478-483,489-491,719-739,881,883,888-919,1130-1132,1135-1148
+apps/cli/src/cli.test.ts
+  h_f0766e80fd3864 6,10,239-287,301-480
+apps/cli/src/commands/auth.ts
+  h_f0766e80fd3864 1-300
+apps/cli/src/commands/local-tools.ts
+  h_f0766e80fd3864 1-456
+apps/cli/src/commands/pty-attach.ts
+  h_f0766e80fd3864 1-178
+apps/cli/src/uds-client.ts
+  h_f0766e80fd3864 94-196
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.6.24",
+  "base_commit_sha": "bdc8ae25bdca942e52ab02313b8f62a687616743",
+  "prompts": {},
+  "humans": {
+    "h_f0766e80fd3864": {
+      "author": "Zack <heyloyep@gmail.com>"
+    }
+  }
+}
