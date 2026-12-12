@@ -1,0 +1,35 @@
+docs/bot-roadmap.md
+  s_d4677f991ef9c9::t_5c620fae879030 2-22,30-40,47,49-59,64-70
+  s_d4677f991ef9c9::t_a89840d8d9995f 23-29,41-46,48,60-63
+  s_d4677f991ef9c9::t_0016b499b0aa5d 1
+README.md
+  s_d4677f991ef9c9::t_c6818c53650ffa 119
+  s_d4677f991ef9c9::t_3f3893414f8769 108-118
+docs/canary-plan.md
+  s_d4677f991ef9c9::t_5c620fae879030 92
+  s_d4677f991ef9c9::t_62283d853875a2 91
+docs/operations/bot-plans.md
+  s_d4677f991ef9c9::t_122dd222c05da2 1-59
+docs/operations/bot-sandbox.md
+  s_d4677f991ef9c9::t_ae3572007fa09d 17-48
+  s_d4677f991ef9c9::t_198a4135c312f2 1-16
+docs/operations/bot-host.md
+  s_d4677f991ef9c9::t_3f3893414f8769 1,3,5,9-15,19,29-35,37-44,47-51,81-86,102
+  s_d4677f991ef9c9::t_c6818c53650ffa 2,4,6-8,16-18,20-28,36,45-46,52-80,87-101
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.6.24",
+  "base_commit_sha": "5391f5fd8942d1bfcebb7b57c26b049cc54cb9fa",
+  "prompts": {},
+  "sessions": {
+    "s_d4677f991ef9c9": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a26948-4d46-7850-be4d-bff71f744bc8",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "Zack <heyloyep@gmail.com>"
+    }
+  }
+}
