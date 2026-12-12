@@ -1,0 +1,134 @@
+packages/storage/src/sqlite-storage.ts
+  s_8d14f8a7b69143::t_7d14abf54ff685 400,403,413-418,437,449,463,477-481,494-498,510-514,1601-1606,1630-1635
+apps/desktop/src/routes/index.tsx
+  s_d4677f991ef9c9::t_ab87451e9a34ba 1,101,174,200,676,893,895,907,1120-1122,1266
+  s_d4677f991ef9c9::t_b06569164f8c5c 41,265-267,345,382-384,430-433,435-436,891,898-899,999,1170,1183,1230
+  s_8d14f8a7b69143::t_dfbc981d6dec7f 173,176-183,187-199,228,295,300-304,310,312,322-325,330-344,346-350,360-363,369,448-453,455,472-473,489,494-495,528-529,540-543,969,992-996
+  s_8d14f8a7b69143::t_54c19916a05fce 2
+  s_8d14f8a7b69143::t_43625e03addeb9 78-81,104-172,185,201-203,280-283,291,372-373,576-583,595,855
+  s_d4677f991ef9c9::t_b3928572d7f5f9 184,222,253-261,470,613,621,655,677,680,694,759,812,820,831,834-840,842-843,845-847,849-854,911,914,918,934,954,957,960,980,1008,1025,1044,1081-1087,1089-1117,1123-1134,1143,1158,1173-1175,1195,1209,1218-1220,1249,1253,1260
+  s_d4677f991ef9c9::t_d60510de909a90 175,204,243-250,379-381,437-438,549,555,560,657-659,661-663,856,1118-1119
+packages/daemon/src/review.ts
+  s_8d14f8a7b69143::t_3977ddef841e56 1-47
+packages/contract/src/core/index.ts
+  s_8d14f8a7b69143::t_7d14abf54ff685 225,229-230
+  s_8d14f8a7b69143::t_8c4faaf19704ea 231
+packages/core/src/ports/index.ts
+  s_8d14f8a7b69143::t_c12ed2d609170e 19,143-144
+  s_8d14f8a7b69143::t_7d14abf54ff685 72-76
+  s_8d14f8a7b69143::t_c14c1da98107d5 86
+packages/daemon/src/sse-stream.test.ts
+  s_8d14f8a7b69143::t_1dd397e06ddf90 220-254,294
+  s_8d14f8a7b69143::t_3472b8d072edfd 184,190,195,215-216,273-276
+  s_8d14f8a7b69143::t_7ed0bc1c6f2c70 17-30,77-80,85-111,123,256-270,283-293,295-296
+packages/daemon/src/server.ts
+  s_8d14f8a7b69143::t_54c19916a05fce 100
+  s_8d14f8a7b69143::t_3472b8d072edfd 552-553,582
+  s_8d14f8a7b69143::t_00e665e164d2b1 1,238,274,276-282,284
+  s_8d14f8a7b69143::t_c12ed2d609170e 57-58,112,115-120,127-130,163-173,632,635
+  s_8d14f8a7b69143::t_d965123ff092c1 300-311,551,602
+packages/core/src/engine/approval-coordinator.ts
+  s_8d14f8a7b69143::t_c12ed2d609170e 53,160-187,191,203,249-253,255-256,264
+packages/test-kit/fixtures/runner/messages.json
+  s_8d14f8a7b69143::t_7d14abf54ff685 15-17,40,47,94-103,131
+  s_8d14f8a7b69143::t_300e7b4eaf8284 14
+packages/core/src/engine/task-commands.ts
+  s_8d14f8a7b69143::t_7d14abf54ff685 106-107,187-188
+  s_8d14f8a7b69143::t_5f69356776950d 342-397,399-406,416-427,443,446
+packages/protocol/src/client/index.ts
+  s_8d14f8a7b69143::t_7d14abf54ff685 3-4,68,101,104,107
+apps/cli/src/cli-runner.ts
+  s_8d14f8a7b69143::t_412dd5c1765bdc 22-23,218-251,498
+  s_8d14f8a7b69143::t_55d227dd3bd020 507,660,667-690,703-704,785-787,789,798,809,817-822,833,837
+  s_8d14f8a7b69143::t_dcc11aadfd573b 834-836
+apps/cli/src/cli.test.ts
+  s_8d14f8a7b69143::t_062043f8476739 103-104,335,368,376,488-501
+  s_8d14f8a7b69143::t_412dd5c1765bdc 105-113
+  s_8d14f8a7b69143::t_7dfe2af379a155 145-153
+packages/core/src/engine/runner-events.ts
+  s_8d14f8a7b69143::t_2db3330745b74e 69-85,89,164-180,243-254
+  s_8d14f8a7b69143::t_c12ed2d609170e 36-40,51-52,132,136,151-154,255-259,261-263,273,288-300
+  s_8d14f8a7b69143::t_3472b8d072edfd 14,160-163,340-342,344-351,357-359
+  s_d4677f991ef9c9::t_4b2a61cceceef0 2,35,46-50,61-68,86-88,90,99-117,361-367
+crates/wire/src/lib.rs
+  s_8d14f8a7b69143::t_95fe136480860e 119-120,145,153,191-195,217-218
+  s_8d14f8a7b69143::t_88c2f5e0747c8c 84-94
+apps/desktop/src/components/onboarding-gate.tsx
+  s_d4677f991ef9c9::t_b06569164f8c5c 52,57,278,464,516
+  s_d4677f991ef9c9::t_8737632f681d61 2,90-93,99,137,150,170,173,175,189,191-192,220,238,428-432,435,604
+  s_d4677f991ef9c9::t_f285dedc57095c 392-393,406,420-421,433-434,436-437
+  s_d4677f991ef9c9::t_b3928572d7f5f9 279,285-286,305-308,325,335,356,368,457-460,466,506-514,522-526,545,555,559,567,593,638,652,663,667,670-671,685,692
+  s_8d14f8a7b69143::t_ff420001217050 13-14,163,215
+  s_d4677f991ef9c9::t_ab87451e9a34ba 1,76,254,280,282,290-291,294-295,298-299,313-314,342,367,373,380,387,400,412,418,440,472-474,495-496,499,515,551,574,601,606,615,625,631-632,655,666,680
+packages/storage/src/schema.ts
+  s_8d14f8a7b69143::t_7d14abf54ff685 52-57
+packages/daemon/src/daemon.test.ts
+  s_8d14f8a7b69143::t_39dd9af67d62c3 10,205-236,238,301-302,308
+packages/daemon/src/acceptance-matrix.test.ts
+  s_8d14f8a7b69143::t_7d14abf54ff685 169,255,611
+packages/core/src/engine/index.ts
+  s_8d14f8a7b69143::t_c12ed2d609170e 43,274-286
+  s_8d14f8a7b69143::t_3472b8d072edfd 67-69
+packages/features/src/approvals/index.ts
+  s_8d14f8a7b69143::t_c12ed2d609170e 28-32
+packages/core/src/engine/harness-executor.ts
+  s_8d14f8a7b69143::t_b0fd26b52f0b09 28-100,123-135,152-170,179-180,216,223-233,287,329-332,344-357
+packages/core/src/engine/types.ts
+  s_8d14f8a7b69143::t_c12ed2d609170e 39,78
+apps/cli/src/commands/auth.ts
+  s_8d14f8a7b69143::t_54c19916a05fce 1
+  s_8d14f8a7b69143::t_412dd5c1765bdc 15,230-231,234,265-266,283-285,289,296-316
+crates/runner/src/worktree.rs
+  s_8d14f8a7b69143::t_95fe136480860e 91-98,362-378,381-382,392,401-410,412-413,420-423,425,428-429
+  s_d4677f991ef9c9::t_ba9d047b2bab18 431-442,445,468-469
+  s_8d14f8a7b69143::t_e103d9e3bd53d0 106,361,379-380,383,411,447,451
+  s_d4677f991ef9c9::t_b07f9c9bc5531d 384-385
+packages/storage/src/backup-export.ts
+  s_8d14f8a7b69143::t_7d14abf54ff685 512-520
+packages/protocol/src/domain/index.ts
+  s_8d14f8a7b69143::t_7d14abf54ff685 87-93,102-107
+crates/runner/src/main.rs
+  s_d4677f991ef9c9::t_bb57ac47f7b69b 605-636
+  s_8d14f8a7b69143::t_95fe136480860e 177,185,202-208,261-262,265-271,273-280,282-301,308,318,411-448,591
+  s_d4677f991ef9c9::t_724ce319cbf44b 131,637-641
+packages/protocol/src/runner/index.ts
+  s_8d14f8a7b69143::t_7d14abf54ff685 3,40-43,66,73,121-131,164
+apps/cli/src/commands/serve.ts
+  s_8d14f8a7b69143::t_17f82283859f94 1-10,19-23
+apps/desktop/src-tauri/src/sse_bridge.rs
+  s_8d14f8a7b69143::t_333b87e60a0de1 59-60,62-68
+packages/core/src/core.test.ts
+  s_8d14f8a7b69143::t_ad6d806a3fef71 109-111
+packages/core/src/lifecycle.test.ts
+  s_8d14f8a7b69143::t_a525fa51d9daba 114-116
+packages/daemon/src/pi-harness.test.ts
+  s_8d14f8a7b69143::t_4dcd14c405003c 495-565
+packages/daemon/src/pi-harness.ts
+  s_8d14f8a7b69143::t_c6960cacbef382 146-147,234-251,284,286,298,305-306,455
+packages/daemon/src/runner-process.ts
+  s_8d14f8a7b69143::t_b9cf9d86f1abd2 49,51-52,100-111
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.6.24",
+  "base_commit_sha": "ca1637c275aee15ad99f32164234a9844c994579",
+  "prompts": {},
+  "sessions": {
+    "s_8d14f8a7b69143": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a2690f-65f7-77b2-b13f-25c097dd6487",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "Zack <heyloyep@gmail.com>"
+    },
+    "s_d4677f991ef9c9": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a26948-4d46-7850-be4d-bff71f744bc8",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "Zack <heyloyep@gmail.com>"
+    }
+  }
+}
