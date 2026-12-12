@@ -15,6 +15,12 @@ import {
 import type { SqliteStorage } from "@kipivo/storage";
 import { implement, ORPCError } from "@orpc/server";
 import type { ProviderProfileStatus } from "./provider-config.js";
+import {
+  folderIdentity,
+  knowledgeHead,
+  validWatchedFile,
+  watchedFileRevision,
+} from "./bot-knowledge-scan.js";
 import { botPlanOccurrence, nextBotPlanAt } from "./bot-schedule.js";
 
 type Scope = Pick<BotAutomation, "workspaceId" | "botId">;
@@ -28,8 +34,12 @@ type Options = {
   provider: (name: string) => ProviderProfileStatus | undefined;
   nowMs: () => number;
 };
+type Observation = { cursor: string; trigger?: BotAutomationReceipt["trigger"] };
 const iso = (now: number) => new Date(now).toISOString();
 const hash = (value: unknown) => createHash("sha256").update(JSON.stringify(value)).digest("hex");
+function nextAtFor(schedule: BotAutomationInput["schedule"], now: number) {
+  return schedule.kind === "event" ? iso(now + 60_000) : nextBotPlanAt(schedule, now);
+}
 function requireState(ok: unknown): asserts ok {
   if (!ok) throw new ORPCError("PRECONDITION_FAILED");
 }
@@ -42,6 +52,7 @@ function grant(record: BotAutomation) {
 
 export class BotAutomationService {
   private readonly store;
+  private readonly probing = new Set<string>();
   private readonly inFlight = new Set<string>();
   private readonly unsubscribe: () => void;
   private closed = false;
@@ -83,6 +94,11 @@ export class BotAutomationService {
       (f) => f.workspaceId === bot.workspaceId && f.id === config.projectId,
     );
     requireState(folder && folder.access === "write" && this.options.validFolder(folder));
+    const { schedule } = config;
+    if (schedule.kind === "event") {
+      if (schedule.event === "git_commit") requireState(folder.kind === "git");
+      if (schedule.event === "file_changed") requireState(validWatchedFile(schedule.path));
+    }
     const identity = lstatSync(folder.rootPath, { bigint: true, throwIfNoEntry: false });
     requireState(identity && identity.isDirectory());
     const profile = this.options.provider(bot.modelProfile);
@@ -143,7 +159,7 @@ export class BotAutomationService {
       reason: null,
       attempts: 0,
       consecutiveFailures: 0,
-      nextAt: nextBotPlanAt(config.schedule, now),
+      nextAt: nextAtFor(config.schedule, now),
       digest: "",
     });
   }
@@ -159,7 +175,51 @@ export class BotAutomationService {
     this.session();
     return this.store.history(this.lookup(input).id, input.before);
   }
-  act(input: BotAutomationAction) {
+  private async sample(record: BotAutomation): Promise<Observation> {
+    const { schedule, projectId, eventCursor } = record;
+    requireState(schedule.kind === "event" && schedule.event !== "check_failed");
+    const project = this.db.getProject(projectId);
+    requireState(project && project.workspaceId === record.workspaceId);
+    const identity = folderIdentity(project);
+    if (schedule.event === "git_commit") {
+      const head = await knowledgeHead(project, identity);
+      return {
+        cursor: head,
+        trigger: head !== eventCursor ? { event: "git_commit", head } : undefined,
+      };
+    }
+    const cursor = await watchedFileRevision(project, schedule.path, identity);
+    const change =
+      cursor === "missing" ? "deleted" : eventCursor === "missing" ? "created" : "modified";
+    return {
+      cursor,
+      trigger:
+        cursor !== eventCursor && eventCursor !== "rebase"
+          ? { event: "file_changed", path: schedule.path, change }
+          : undefined,
+    };
+  }
+  async act(input: BotAutomationAction) {
+    this.session();
+    const reviewed = this.lookup(input);
+    let baseline: string | undefined;
+    if (
+      input.action === "enable" &&
+      reviewed.schedule.kind === "event" &&
+      reviewed.schedule.event !== "check_failed"
+    ) {
+      requireState(
+        (reviewed.status === "draft" || reviewed.status === "paused") &&
+          input.confirmDigest === reviewed.digest &&
+          input.version === reviewed.version &&
+          this.target(reviewed, true).fingerprint === reviewed.fingerprint,
+      );
+      try {
+        baseline = (await this.sample(reviewed)).cursor;
+      } catch {
+        throw new ORPCError("PRECONDITION_FAILED", { message: "BOT_EVENT_UNAVAILABLE" });
+      }
+    }
     const now = this.session();
     return this.db.runInTransaction(() => {
       const record = this.lookup(input);
@@ -183,10 +243,10 @@ export class BotAutomationService {
           !this.store.pending().some((r) => r.automationId === record.id),
       );
       const target = this.target(record, input.action === "enable");
-      const nextAt = nextBotPlanAt(record.schedule, now);
+      const nextAt = nextAtFor(record.schedule, now);
       if (input.action === "refresh") {
         return this.store.update(
-          { ...record, ...target, nextAt, status: "draft", reason: null },
+          { ...record, ...target, nextAt, eventCursor: undefined, status: "draft", reason: null },
           at,
         );
       }
@@ -195,8 +255,12 @@ export class BotAutomationService {
           record.digest === input.confirmDigest &&
           target.fingerprint === record.fingerprint,
       );
+      const eventCursor =
+        record.schedule.kind === "event" && record.schedule.event === "check_failed"
+          ? String(this.store.workspaceCursor(record.workspaceId))
+          : baseline;
       return this.store.update(
-        { ...record, nextAt, status: "enabled", reason: null, consecutiveFailures: 0 },
+        { ...record, eventCursor, nextAt, status: "enabled", reason: null, consecutiveFailures: 0 },
         at,
         grant(record),
       );
@@ -314,9 +378,9 @@ export class BotAutomationService {
       this.store.pause(next, stop && reason ? reason : "failure_limit", at);
     } else if (record.consecutiveFailures !== consecutiveFailures) this.store.update(next, at);
   }
-  private claim(id: string, now: number) {
-    const record = this.store.get(id);
-    if (!record || record.status !== "enabled") return;
+  private claim(record: BotAutomation, now: number, observation?: Observation) {
+    const { id } = record;
+    if (record.status !== "enabled") return;
     const at = iso(now);
     const due = record.nextAt <= at;
     let reason: BotAutomationReason | null = null;
@@ -336,7 +400,31 @@ export class BotAutomationService {
       if (reason) this.store.pause(record, reason, at);
       return;
     }
-    const { nextAt } = botPlanOccurrence(record, now);
+    const { schedule } = record;
+    const nextAt =
+      schedule.kind === "event"
+        ? iso(now - ((now - Date.parse(record.nextAt)) % 60_000) + 60_000)
+        : botPlanOccurrence({ schedule, nextAt: record.nextAt }, now).nextAt;
+    if (!reason && schedule.kind === "event") {
+      if (schedule.event === "check_failed") {
+        const cursor = Number(record.eventCursor);
+        if (Number.isSafeInteger(cursor) && cursor >= 0) {
+          const failure = this.store.latestFailure(record.workspaceId, record.projectId, cursor);
+          observation = {
+            cursor: String(this.store.workspaceCursor(record.workspaceId)),
+            trigger: failure ? { event: "check_failed", ...failure } : undefined,
+          };
+        }
+      }
+      if (!observation || !record.eventCursor) reason = "event_unavailable";
+      else {
+        record.eventCursor = observation.cursor;
+        if (!observation.trigger) {
+          this.store.update({ ...record, nextAt }, at);
+          return;
+        }
+      }
+    }
     if (!reason && now - Date.parse(record.nextAt) > 90_000) reason = "missed";
     if (
       !reason &&
@@ -358,6 +446,7 @@ export class BotAutomationService {
       reason,
       completedAt: reason ? at : null,
       turnId: reason ? undefined : randomUUID(),
+      trigger: observation?.trigger,
     };
     if (!this.store.register(receipt)) {
       this.store.update({ ...record, nextAt }, at);
@@ -374,6 +463,9 @@ export class BotAutomationService {
       {
         ...record,
         attempts,
+        // A task may edit the watched file. Adopt its final state on the first
+        // idle poll, never launch another task from its own writes.
+        eventCursor: observation?.trigger?.event === "file_changed" ? "rebase" : record.eventCursor,
         nextAt,
         status: exhausted ? "exhausted" : "enabled",
         reason: exhausted ? "limit" : null,
@@ -389,8 +481,8 @@ export class BotAutomationService {
       botId: record.botId,
       threadId: record.threadId,
       projectIds: [record.projectId],
-      question: "⏱ " + record.name,
-      answer: record.nextAt,
+      question: (observation?.trigger ? "⚡ " : "⏱ ") + record.name,
+      answer: observation?.trigger ? JSON.stringify(observation.trigger) : record.nextAt,
       references: [],
       createdAt: at,
       runId: null,
@@ -419,15 +511,62 @@ export class BotAutomationService {
     if (!this.closed)
       this.db.runInTransaction(() => this.observe(receipt.id, this.options.nowMs(), failed));
   }
-  tick(now: number) {
+  private launch(record: BotAutomation, now: number, observation?: Observation) {
+    const claim = this.db.runInTransaction(() => {
+      const current = this.store.get(record.id);
+      if (!current || current.version !== record.version) return;
+      return this.claim(current, now, observation);
+    });
+    if (claim)
+      void this.dispatch(claim.record, claim.receipt).catch(() => {
+        // If persisting the outcome failed the next heartbeat will inspect the claim.
+      });
+  }
+  private async probe(record: BotAutomation, now: number) {
+    this.probing.add(record.id);
+    try {
+      let observation: Observation | undefined;
+      try {
+        if (
+          this.options.active(Math.max(now, this.options.nowMs())) &&
+          this.target(record, true).fingerprint === record.fingerprint &&
+          grant(record) === this.store.grant(record.id)
+        ) {
+          if (
+            record.eventCursor === "rebase" &&
+            this.store.pending().some((r) => r.automationId === record.id)
+          )
+            return;
+          observation = await this.sample(record);
+        }
+      } catch {
+        // Claim revalidates the grant and pauses on a failed or unsafe observation.
+      }
+      if (!this.closed) this.launch(record, Math.max(now, this.options.nowMs()), observation);
+    } finally {
+      this.probing.delete(record.id);
+    }
+  }
+  async tick(now: number) {
     if (this.closed) return;
     this.reconcile(now);
+    const probes: BotAutomation[] = [];
     for (const record of this.store.enabled()) {
-      const claim = this.db.runInTransaction(() => this.claim(record.id, now));
-      if (claim)
-        void this.dispatch(claim.record, claim.receipt).catch(() => {
-          // If persisting the outcome failed the next heartbeat will inspect the claim.
-        });
+      if (
+        record.schedule.kind === "event" &&
+        record.schedule.event !== "check_failed" &&
+        record.nextAt <= iso(now)
+      ) {
+        if (!this.probing.has(record.id)) probes.push(record);
+      } else this.launch(record, now);
+    }
+    // Bound file descriptors and Git subprocesses. Timer and check triggers
+    // have already been handled without waiting for filesystem I/O.
+    for (const record of probes) {
+      if (this.closed) return;
+      if (this.probing.has(record.id) || this.store.get(record.id)?.version !== record.version)
+        continue;
+      await this.probe(record, now);
     }
   }
 }

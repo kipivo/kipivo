@@ -48,6 +48,34 @@ export class BotAutomationStore {
     const row = this.db.prepare("SELECT body FROM bot_automations WHERE id=?").get(id);
     return row && decode<BotAutomation>(row);
   }
+  workspaceCursor(workspaceId: string) {
+    return Number(
+      this.db
+        .prepare("SELECT last_seq FROM workspace_seq_counters WHERE workspace_id=?")
+        .get(workspaceId)?.last_seq ?? 0,
+    );
+  }
+  // Coalesce to the newest unresolved failure for this exact project. Rechecked
+  // runs, old executions and runs launched by automations are not new work.
+  latestFailure(workspaceId: string, projectId: string, after: number) {
+    return this.db
+      .prepare(`SELECT r.id AS sourceRunId,json_extract(r.last_check_json,'$.checkId') AS checkId
+      FROM workspace_events e JOIN runs r ON r.id=e.entity_id AND r.workspace_id=e.workspace_id
+      WHERE e.workspace_id=? AND e.workspace_seq>? AND r.project_id=? AND e.entity_type='run' AND e.kind='check.failed'
+      AND r.status!='merged' AND json_extract(r.last_check_json,'$.status')='failed'
+      AND json_extract(r.last_check_json,'$.checkId')=json_extract(e.payload_json,'$.checkId')
+      AND NOT EXISTS(SELECT 1 FROM bot_automation_receipts a WHERE json_extract(a.body,'$.runId')=r.id)
+      ORDER BY e.workspace_seq DESC LIMIT 1`)
+      .get(workspaceId, after, projectId) as { sourceRunId: string; checkId: string } | undefined;
+  }
+  triggerForRun(workspaceId: string, botId: string, projectId: string, runId: string) {
+    const receipt = this.db
+      .prepare(`SELECT a.body FROM bot_turns t JOIN bot_automation_receipts a ON a.id=t.request_id
+      WHERE t.workspace_id=? AND t.bot_id=? AND t.run_id=? AND json_extract(a.body,'$.turnId')=t.id
+      AND json_extract(a.body,'$.projectId')=?`)
+      .get(workspaceId, botId, runId, projectId);
+    return receipt ? decode<BotAutomationReceipt>(receipt).trigger : undefined;
+  }
   private sign(record: BotAutomation) {
     record.digest = createHash("sha256")
       .update(JSON.stringify({ ...record, digest: "" }))

@@ -13,7 +13,7 @@ export interface RoutineSchedulerOptions {
   botPlans?: { tick(nowMs: number): void };
   botJobs?: { tick(nowMs: number): void };
   botKnowledge?: { tick(nowMs: number): Promise<void> };
-  botAutomations?: { tick(nowMs: number): void };
+  botAutomations?: { tick(nowMs: number): Promise<void> };
   intervalMs?: number;
   nowMs?: () => number;
   onTriggered?: (
@@ -88,7 +88,9 @@ export class RoutineScheduler {
     try {
       this.#botPlans?.tick(nowMs);
       this.#botJobs?.tick(nowMs);
-      this.#botAutomations?.tick(nowMs);
+      void this.#botAutomations?.tick(nowMs).catch(() => {
+        /* Retry on the next heartbeat. */
+      });
       // Filesystem scans must not delay approval handling or other routine ticks.
       void this.#botKnowledge?.tick(nowMs).catch(() => {
         /* Retry on the next heartbeat. */

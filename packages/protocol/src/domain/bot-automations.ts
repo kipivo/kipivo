@@ -5,10 +5,38 @@ const id = z.string().min(1).max(160);
 const scope = z.object({ workspaceId: id, botId: id, projectId: id, threadId: id });
 const digest = z.string().regex(/^[0-9a-f]{64}$/);
 const timestamp = z.string().datetime({ offset: true });
+const file = z
+  .string()
+  .trim()
+  .min(1)
+  .max(512)
+  .refine(
+    (path) =>
+      !/[\x00-\x1f\\:]/u.test(path) &&
+      path.split("/").every((part) => part.length > 0 && !part.startsWith(".")),
+  );
+export const BotEventScheduleSchema = z.discriminatedUnion("event", [
+  z.object({ kind: z.literal("event"), event: z.literal("git_commit") }).strict(),
+  z.object({ kind: z.literal("event"), event: z.literal("file_changed"), path: file }).strict(),
+  z.object({ kind: z.literal("event"), event: z.literal("check_failed") }).strict(),
+]);
+export type BotEventSchedule = z.infer<typeof BotEventScheduleSchema>;
+const trigger = z.discriminatedUnion("event", [
+  z.object({
+    event: z.literal("git_commit"),
+    head: z.string().regex(/^(?:[0-9a-f]{40}|[0-9a-f]{64})$/),
+  }),
+  z.object({
+    event: z.literal("file_changed"),
+    path: file,
+    change: z.enum(["created", "modified", "deleted"]),
+  }),
+  z.object({ event: z.literal("check_failed"), sourceRunId: id, checkId: id }),
+]);
 export const BotAutomationInputSchema = scope.extend({
   name: z.string().trim().min(1).max(96),
   prompt: z.string().trim().min(1).max(7000),
-  schedule: BotPlanScheduleSchema,
+  schedule: z.union([BotPlanScheduleSchema, BotEventScheduleSchema]),
   maxRuns: z.number().int().min(1).max(100),
   failureLimit: z.number().int().min(1).max(5),
 });
@@ -16,6 +44,7 @@ export type BotAutomationInput = z.infer<typeof BotAutomationInputSchema>;
 
 export const BotAutomationReasonSchema = z.enum([
   "manual",
+  "event_unavailable",
   "restored",
   "scope_changed",
   "target_changed",
@@ -40,6 +69,7 @@ export const BotAutomationSchema = BotAutomationInputSchema.extend({
   createdAt: timestamp,
   updatedAt: timestamp,
   nextAt: timestamp,
+  eventCursor: z.string().max(128).optional(),
   status: z.enum(["draft", "enabled", "paused", "exhausted", "removed"]),
   reason: BotAutomationReasonSchema.nullable(),
   attempts: z.number().int().nonnegative(),
@@ -73,6 +103,7 @@ export const BotAutomationReceiptSchema = scope.extend({
   reason: BotAutomationReasonSchema.nullable(),
   runId: id.optional(),
   turnId: id.optional(),
+  trigger: trigger.optional(),
 });
 export type BotAutomationReceipt = z.infer<typeof BotAutomationReceiptSchema>;
 

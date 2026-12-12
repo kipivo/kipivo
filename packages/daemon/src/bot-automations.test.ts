@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import fs from "node:fs";
 import os from "node:os";
@@ -41,8 +42,8 @@ const action = (a: BotAutomation, kind: BotAutomationAction["action"]): BotAutom
   action: kind,
 });
 
-function fixture(t: TestContext) {
-  const root = fs.mkdtempSync(path.join(os.tmpdir(), "auto-"));
+function fixture(t: TestContext, kind: "directory" | "git" = "directory") {
+  const root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "auto-")));
   const folder = path.join(root, "repo");
   fs.mkdirSync(folder);
   const dbPath = path.join(root, "core.db");
@@ -66,7 +67,7 @@ function fixture(t: TestContext) {
   db.insertProject({
     workspaceId: bot.workspaceId,
     id: input.projectId,
-    kind: "directory",
+    kind,
     rootPath: folder,
     name: "repo",
     ...dates,
@@ -169,14 +170,14 @@ function fixture(t: TestContext) {
   t.after(() => {
     api.close();
     db.close();
-    fs.rmSync(root, { recursive: true, force: true });
+    fs.rmSync(root, { recursive: true, force: true, maxRetries: 3 });
   });
   function enable(config: BotAutomationInput = input) {
     return api.act(action(api.create(config), "enable"));
   }
   async function tick(seconds: number) {
     now = epoch + seconds * 1000;
-    api.tick(now);
+    await api.tick(now);
     await setImmediate();
   }
   async function update(status: Run["status"], retryBlocked = false) {
@@ -240,11 +241,11 @@ test("disabled draft, scoped one-time confirmation, bounded attempts and durable
   assert.equal(draft.nextAt, stamp(60));
   assert.throws(() => f.api.get({ ...draft, workspaceId: "different" }));
   assert.throws(() => f.api.history({ ...draft, botId: "different" }));
-  assert.throws(() => f.api.act({ ...action(draft, "enable"), confirmDigest: "0".repeat(64) }));
+  await assert.rejects(f.api.act({ ...action(draft, "enable"), confirmDigest: "0".repeat(64) }));
   await f.tick(60);
   assert.deepEqual(f.calls, []);
-  const enabled = f.api.act(action(draft, "enable"));
-  assert.throws(() => f.api.act(action(draft, "enable")));
+  const enabled = await f.api.act(action(draft, "enable"));
+  await assert.rejects(f.api.act(action(draft, "enable")));
   assert.equal(enabled.nextAt, stamp(120));
   await f.tick(120);
   await f.tick(120);
@@ -262,8 +263,8 @@ test("disabled draft, scoped one-time confirmation, bounded attempts and durable
   const exhausted = f.api.get(enabled);
   assert.equal(exhausted.status, "exhausted");
   assert.equal(exhausted.attempts, 1);
-  assert.throws(() => f.api.act(action(exhausted, "enable")));
-  const removed = f.api.act(action(exhausted, "remove"));
+  await assert.rejects(f.api.act(action(exhausted, "enable")));
+  const removed = await f.api.act(action(exhausted, "remove"));
   assert.equal(BotAutomationSchema.parse(removed).status, "removed");
   assert.deepEqual(f.api.list(scope), []);
   assert.equal(f.api.history(removed).length, 1);
@@ -279,13 +280,13 @@ test("no automatic SSH, stale scopes or login bypass, refresh cannot silently en
   f.db.bots.update(f.bot);
   const draft = f.api.create(input);
   f.profile.hasApiKey = false;
-  assert.throws(() => f.api.act(action(draft, "enable")));
+  await assert.rejects(f.api.act(action(draft, "enable")));
   f.profile.hasApiKey = true;
   f.profile.modelId = "other";
-  assert.throws(() => f.api.act(action(draft, "enable")));
-  const refreshed = f.api.act(action(draft, "refresh"));
+  await assert.rejects(f.api.act(action(draft, "enable")));
+  const refreshed = await f.api.act(action(draft, "refresh"));
   assert.equal(refreshed.status, "draft");
-  f.api.act(action(refreshed, "enable"));
+  await f.api.act(action(refreshed, "enable"));
   f.login(false);
   await f.tick(60);
   assert.throws(() => f.api.get(draft));
@@ -295,7 +296,7 @@ test("no automatic SSH, stale scopes or login bypass, refresh cannot silently en
   assert.equal(f.api.history(paused)[0]?.reason, "auth_expired");
   await f.tick(120);
   assert.equal(f.calls.length, 0);
-  f.api.act(action(paused, "enable"));
+  await f.api.act(action(paused, "enable"));
   f.profile.baseUrl = "https://other.example.org";
   await f.tick(180);
   assert.equal(f.api.get(paused).reason, "target_changed");
@@ -305,17 +306,17 @@ test("no automatic SSH, stale scopes or login bypass, refresh cannot silently en
 test("permission downgrade, archive, restore and folder replacement revoke earlier consent", async (t) => {
   const f = fixture(t);
   const get = () => f.api.list(scope)[0]!;
-  f.enable();
+  await f.enable();
   f.db.bots.access(f.bot, input.projectId, "read");
   f.db.bots.access(f.bot, input.projectId, "write");
   assert.equal(get().reason, "scope_changed");
-  f.api.act(action(get(), "enable"));
+  await f.api.act(action(get(), "enable"));
   f.db.botAutomations.pauseScope(f.bot, input.threadId);
   assert.equal(get().status, "paused");
-  f.api.act(action(get(), "enable"));
+  await f.api.act(action(get(), "enable"));
   f.db.botAutomations.pauseAll();
   assert.equal(get().reason, "restored");
-  f.api.act(action(get(), "enable"));
+  await f.api.act(action(get(), "enable"));
   fs.renameSync(f.folder, f.folder + ".old");
   fs.mkdirSync(f.folder);
   await f.tick(60);
@@ -325,7 +326,7 @@ test("permission downgrade, archive, restore and folder replacement revoke earli
 
 test("sleep and overlapping work skip one occurrence without drift or spending attempts", async (t) => {
   const f = fixture(t);
-  const enabled = f.enable();
+  const enabled = await f.enable();
   await f.tick(223);
   assert.equal(f.api.history(enabled)[0]!.reason, "missed");
   assert.equal(f.api.get(enabled).nextAt, stamp(240));
@@ -338,7 +339,7 @@ test("sleep and overlapping work skip one occurrence without drift or spending a
   assert.equal(f.calls.length, 1);
   assert.equal(f.api.get(enabled).attempts, 1);
   assert.equal(f.api.history(enabled)[0]!.reason, "busy");
-  f.api.act(action(f.api.get(enabled), "pause"));
+  await f.api.act(action(f.api.get(enabled), "pause"));
   await f.update("succeeded");
   await f.tick(420);
   assert.equal(f.api.get(enabled).status, "paused");
@@ -347,7 +348,7 @@ test("sleep and overlapping work skip one occurrence without drift or spending a
 
 test("pause on repeated safe failures, immediately on side-effect risk, and never retry the same slot", async (t) => {
   const f = fixture(t);
-  const enabled = f.enable();
+  const enabled = await f.enable();
   await f.tick(60);
   await f.update("failed");
   assert.equal(f.api.get(enabled).consecutiveFailures, 1);
@@ -357,7 +358,7 @@ test("pause on repeated safe failures, immediately on side-effect risk, and neve
   f.restart();
   await f.tick(180);
   assert.equal(f.calls.length, 2);
-  f.api.act(action(f.api.get(enabled), "enable"));
+  await f.api.act(action(f.api.get(enabled), "enable"));
   await f.tick(240);
   await f.update("failed", true);
   assert.equal(f.api.get(enabled).reason, "run_failed");
@@ -367,7 +368,7 @@ test("pause on repeated safe failures, immediately on side-effect risk, and neve
 
 test("denied approval always stops a schedule even if the harness reports success", async (t) => {
   const f = fixture(t);
-  const a = f.enable();
+  const a = await f.enable();
   await f.tick(60);
   const run = f.db.listRuns(scope.workspaceId)[0]!;
   f.db.insertApproval({
@@ -391,7 +392,7 @@ test("denied approval always stops a schedule even if the harness reports succes
 
 test("crash after claim, before attachment and after submission never duplicates execution", async (t) => {
   const f = fixture(t);
-  const a = f.enable();
+  const a = await f.enable();
   f.mode("abandon");
   await f.tick(60);
   f.restart();
@@ -399,7 +400,7 @@ test("crash after claim, before attachment and after submission never duplicates
   assert.equal(f.api.history(a)[0]?.status, "uncertain");
   assert.equal(f.api.get(a).status, "paused");
   f.mode("partiallyAttached");
-  f.api.act(action(f.api.get(a), "enable"));
+  await f.api.act(action(f.api.get(a), "enable"));
   await f.tick(120);
   f.restart();
   await f.tick(120);
@@ -410,7 +411,7 @@ test("crash after claim, before attachment and after submission never duplicates
   await f.update("interrupted");
   assert.equal(f.api.get(a).reason, "interrupted");
   f.mode("reject");
-  f.api.act(action(f.api.get(a), "enable"));
+  await f.api.act(action(f.api.get(a), "enable"));
   await f.tick(180);
   f.restart();
   await f.tick(300);
@@ -426,7 +427,7 @@ test("authorization binds the same prompt-scoped memory as the task harness", as
     queries.push(prompt);
     return context(bot, projects, prompt);
   });
-  const a = f.enable();
+  const a = await f.enable();
   f.db.botLibrary.save(
     {
       ...scope,
@@ -449,7 +450,7 @@ test("authorization binds the same prompt-scoped memory as the task harness", as
 
 test("grant cannot be reused after a stored task or budget change", async (t) => {
   const f = fixture(t);
-  const enabled = f.enable();
+  const enabled = await f.enable();
   f.db.botAutomations.update(
     { ...enabled, prompt: "A different instruction", maxRuns: 100 },
     stamp(10),
@@ -457,4 +458,219 @@ test("grant cannot be reused after a stored task or budget change", async (t) =>
   await f.tick(60);
   assert.equal(f.api.history(enabled)[0]?.reason, "target_changed");
   assert.equal(f.calls.length, 0);
+});
+
+const fileInput: BotAutomationInput = {
+  ...input,
+  schedule: { kind: "event", event: "file_changed", path: "demo.ts" },
+};
+
+test("watch a single path, coalesce changes, ignore own writes and resume from a new baseline", async (t) => {
+  const f = fixture(t);
+  const src = path.join(f.folder, "demo.ts");
+  const write = (text: string) => fs.writeFileSync(src, text);
+  const rule = await f.enable(fileInput);
+  fs.writeFileSync(path.join(f.folder, "other.ts"), "unrelated");
+  await f.tick(60);
+  assert.deepEqual(f.api.history(rule), []);
+  write("initial");
+  write("edited");
+  await Promise.all([f.tick(120), f.tick(120)]);
+  assert.equal(f.calls.length, 1);
+  const first = f.api.history(rule)[0]!;
+  assert.deepEqual(first.trigger, { event: "file_changed", change: "created", path: "demo.ts" });
+  assert.deepEqual(
+    f.db.botAutomations.triggerForRun(
+      scope.workspaceId,
+      scope.botId,
+      input.projectId,
+      first.runId!,
+    ),
+    first.trigger,
+  );
+  assert.equal(
+    f.db.botAutomations.triggerForRun(scope.workspaceId, scope.botId, "different", first.runId!),
+    undefined,
+  );
+  write("own change");
+  await f.tick(180);
+  await f.update("succeeded");
+  await f.tick(240);
+  f.restart();
+  await f.tick(300);
+  assert.equal(f.calls.length, 1);
+  write("new content");
+  await f.tick(360);
+  assert.equal(f.calls.length, 2);
+  assert.deepEqual(f.api.history(rule)[0]?.trigger, {
+    event: "file_changed",
+    change: "modified",
+    path: "demo.ts",
+  });
+  await f.update("succeeded");
+  await f.api.act(action(f.api.get(rule), "pause"));
+  write("while paused");
+  await f.api.act(action(f.api.get(rule), "enable"));
+  await f.tick(420);
+  assert.equal(f.calls.length, 2);
+  fs.unlinkSync(src);
+  await f.tick(480);
+  assert.equal(f.calls.length, 3);
+  assert.deepEqual(f.api.history(rule)[0]?.trigger, {
+    event: "file_changed",
+    change: "deleted",
+    path: "demo.ts",
+  });
+});
+
+test("file events reject links, hidden and sensitive paths, disable during probing and lost sessions", async (t) => {
+  const f = fixture(t);
+  for (const file of [
+    "../other.ts",
+    ".env",
+    "src/../file.ts",
+    "/tmp/file.ts",
+    "secret.ts",
+    "credentials.md",
+    "vendor/file.ts",
+    "nested/.git/config",
+  ]) {
+    assert.throws(() =>
+      f.api.create({ ...input, schedule: { kind: "event", event: "file_changed", path: file } }),
+    );
+  }
+  assert.throws(() => f.api.create({ ...input, schedule: { kind: "event", event: "git_commit" } }));
+  const file = path.join(f.folder, "demo.ts");
+  const other = path.join(f.folder, "other.ts");
+  fs.writeFileSync(other, "unrelated");
+  fs.symlinkSync(other, file);
+  await assert.rejects(f.enable(fileInput));
+  fs.unlinkSync(file);
+  const a = await f.enable(fileInput);
+  fs.writeFileSync(file, "update");
+  const probing = f.tick(60);
+  await f.api.act(action(a, "pause"));
+  await probing;
+  assert.equal(f.calls.length, 0);
+  await f.api.act(action(f.api.get(a), "enable"));
+  fs.unlinkSync(file);
+  fs.symlinkSync(other, file);
+  await f.tick(120);
+  assert.equal(f.api.get(a).reason, "event_unavailable");
+  assert.equal(f.api.get(a).attempts, 0);
+  fs.unlinkSync(file);
+  await f.api.act(action(f.api.get(a), "enable"));
+  fs.writeFileSync(file, "new");
+  const pending = f.tick(180);
+  f.login(false);
+  await pending;
+  f.login(true);
+  assert.equal(f.api.get(a).reason, "auth_expired");
+  assert.equal(f.calls.length, 0);
+});
+
+test("Git triggers ignore the working tree, skip offline changes, persist the cursor and record the new HEAD", async (t) => {
+  const f = fixture(t, "git");
+  const git = (...args: string[]) =>
+    execFileSync("git", ["-c", "user.name=Fixture", "-c", "user.email=test@example.org", ...args], {
+      cwd: f.folder,
+      stdio: "pipe",
+    })
+      .toString()
+      .trim();
+  git("init", "-b", "main");
+  const commit = () => git("commit", "--allow-empty", "-m", randomUUID());
+  commit();
+  const rule = await f.enable({ ...input, schedule: { kind: "event", event: "git_commit" } });
+  fs.writeFileSync(path.join(f.folder, "demo.ts"), "pending");
+  await f.tick(60);
+  assert.equal(f.calls.length, 0);
+  commit();
+  f.restart();
+  await f.tick(300);
+  assert.equal(f.api.history(rule)[0]?.reason, "missed");
+  assert.equal(f.api.get(rule).attempts, 0);
+  await f.tick(360);
+  assert.equal(f.calls.length, 0);
+  commit();
+  commit();
+  await f.tick(420);
+  assert.deepEqual(f.api.history(rule)[0]?.trigger, {
+    event: "git_commit",
+    head: git("rev-parse", "HEAD"),
+  });
+  await f.update("succeeded");
+  f.restart();
+  await f.tick(480);
+  assert.equal(f.calls.length, 1);
+});
+
+test("follow only new, current failed checks within the project and suppress automation feedback", async (t) => {
+  const f = fixture(t);
+  const dates = { createdAt: stamp(0), updatedAt: stamp(0), version: 1 };
+  const { workspaceId, projectId } = input;
+  function failure(checkId: string, project = projectId, existing?: string) {
+    const id = existing ?? randomUUID();
+    const lastCheck = { checkId, status: "failed" as const, digest: "a".repeat(40) };
+    if (existing) {
+      const run = f.db.getRun(id)!;
+      f.db.updateRunState(id, run.version, { status: run.status, lastCheck, updatedAt: stamp(1) });
+    } else {
+      const taskId = randomUUID();
+      f.db.insertTask({ ...dates, id: taskId, workspaceId, projectId: project, prompt: "build" });
+      f.db.insertRun({
+        ...dates,
+        id,
+        taskId,
+        workspaceId,
+        projectId: project,
+        executionId: randomUUID(),
+        parentRunId: null,
+        forkFromCheckpointId: null,
+        executorMode: "api",
+        status: "succeeded",
+        lastCheck,
+      });
+    }
+    f.db.appendWorkspaceEvent({
+      workspaceId,
+      entityId: id,
+      entityType: "run",
+      kind: "check.failed",
+      version: 1,
+      eventId: randomUUID(),
+      at: stamp(1),
+      payload: lastCheck,
+    });
+    return id;
+  }
+  failure("historical");
+  const rule = await f.enable({ ...input, schedule: { kind: "event", event: "check_failed" } });
+  f.db.insertProject({
+    ...dates,
+    id: "elsewhere",
+    workspaceId,
+    name: "Other",
+    rootPath: path.join(f.folder, "other"),
+    kind: "directory",
+  });
+  failure("wrong-project", "elsewhere");
+  const resolved = failure("rechecked");
+  f.db.updateRunState(resolved, 1, {
+    status: "succeeded",
+    lastCheck: { checkId: "new", digest: "a".repeat(40), status: "passed" },
+    updatedAt: stamp(30),
+  });
+  await f.tick(60);
+  assert.equal(f.calls.length, 0);
+  failure("earlier");
+  const sourceRunId = failure("newest");
+  await f.tick(120);
+  const receipt = f.api.history(rule)[0]!;
+  assert.deepEqual(receipt.trigger, { event: "check_failed", checkId: "newest", sourceRunId });
+  await f.update("succeeded");
+  failure("self", projectId, receipt.runId);
+  f.restart();
+  await f.tick(180);
+  assert.equal(f.calls.length, 1);
 });

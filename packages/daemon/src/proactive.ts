@@ -408,6 +408,12 @@ export class ProactiveOrchestrator {
         name: bot.name,
         instructions: bot.instructions,
         memory: bot.memory,
+        trigger: this.#storage.botAutomations.triggerForRun(
+          ctx.run.workspaceId,
+          bot.id,
+          ctx.run.projectId,
+          ctx.run.id,
+        ),
         approvedMemories: this.#storage.botLibrary.context(
           bot,
           [ctx.run.projectId],

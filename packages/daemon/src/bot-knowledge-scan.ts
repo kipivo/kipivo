@@ -357,6 +357,41 @@ async function readProject(
   return result;
 }
 
+// A file trigger is explicit consent for one working-tree path, including in a
+// Git checkout. Only the digest survives. Reject links and nested repositories.
+export function validWatchedFile(file: string) {
+  return allowed(file) && !path.isAbsolute(file);
+}
+export async function watchedFileRevision(project: Project, file: string, expected: string) {
+  if (!validWatchedFile(file)) throw new Error("BOT_FOLDER_INVALID");
+  const root = await checkRoot(project);
+  if (identity(root) !== expected) throw new Error("BOT_FOLDER_INVALID");
+  const parts = file.split("/");
+  for (let i = 1; i < parts.length; i++) {
+    if (!(await plainDirectory(project.rootPath, parts.slice(0, i).join("/"), root.dev)))
+      throw new Error("BOT_FOLDER_INVALID");
+  }
+  let revision: string;
+  // A missing leaf is a valid state. Missing parents and unstable reads are not.
+  try {
+    await fs.lstat(path.join(project.rootPath, file));
+    revision = "present";
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
+    revision = "missing";
+  }
+  if (revision === "present") {
+    const source = await localFile(project.rootPath, file, root.dev, {
+      bytes: MAX_FILE,
+      truncated: false,
+    });
+    if (!source) throw new Error("BOT_SOURCE_INVALID");
+    revision = source.revision;
+  }
+  if (identity(await checkRoot(project)) !== expected) throw new Error("BOT_FOLDER_INVALID");
+  return revision;
+}
+
 export async function scanKnowledge(project: Project, expected?: string) {
   const budget = { bytes: MAX_BYTES, truncated: false };
   const chunks: KnowledgeChunk[] = [];
