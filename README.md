@@ -27,7 +27,8 @@ kipivo/
 │  ├─ daemon/         # Local daemon assembly (Core + SQLite + PiHarnessAdapter + ExternalCliAdapter + kipivod + HostLinkConnector + service installer)
 │  ├─ auth/           # Cloud Auth & PKCE helpers (client/server split)
 │  ├─ db/             # Cloud PostgreSQL + Drizzle ORM via @voidmix/drizzle
-│  ├─ ui/             # Design tokens, i18n, and @voidmix/ui web primitives
+│  ├─ i18n/           # English + Simplified Chinese via @voidmix/intl
+│  ├─ ui/             # Design tokens and @voidmix/ui web primitives
 │  ├─ features/       # Headless controllers (approvals, diff, cockpit) + ./web views
 │  └─ test-kit/       # Cross-language Runner Golden Fixtures & test harnesses
 ├─ crates/
@@ -52,12 +53,27 @@ kipivo/
 # Install workspace dependencies
 pnpm install
 
-# Run the full verification gate (lint, format, arch, protocol, Rust + Tauri, build, typecheck, tests, GA 6-gate matrix)
+# Run the full verification gate (lint, format, arch, protocol, Rust + Tauri, build, typecheck, tests)
 pnpm check
 
 # Verify GA freeze readiness checklist
 pnpm check:ga
 ```
+
+### Language and account access
+
+Web and Desktop support English and Simplified Chinese. The first render uses the
+`kipivo.locale` cookie, then `Accept-Language`, then English. The language selector
+saves the choice in a cookie and local storage. Mobile hosts can supply a locale
+to `MobileCompanionShell` and call `setLocale` without resetting navigation.
+
+Keep shared strings in `packages/i18n/src/common.ts` and app-specific translations
+in the matching `web` or `desktop` catalogs. Run `pnpm --filter @kipivo/i18n build`
+and `pnpm --filter @kipivo/i18n test` to check key and ICU argument parity.
+
+The Web portal provides `/sign-in` and `/sign-up`. Email and password work with
+the local API. Magic links and recovery emails require mail delivery, and live
+GitHub and Google sign-in require their respective OAuth credentials.
 
 ### Run Local Host Runtime
 
@@ -65,11 +81,22 @@ pnpm check:ga
 # Start local Core daemon over Unix Domain Socket (0600, zero TCP)
 node apps/cli/dist/index.js serve --runner-bin target/debug/kipivod
 
-# Check daemon health or inspect workspaces / skills
+# In another terminal, check health and sign in before accessing local workspaces
 node apps/cli/dist/index.js status
+node apps/cli/dist/index.js auth login
 node apps/cli/dist/index.js workspaces
 node apps/cli/dist/index.js skills
 ```
+
+A valid Kipivo session works offline until its last confirmed expiration. Signing in
+does not register a remote device. The local daemon keeps running after logout.
+Online model providers still require their own network access and API keys.
+
+For a completed Git run, use `kipivo run diff --workspace <id> --run <id>` to
+review the changes. Pass the returned `digest` to `run check --digest`, then use
+`run merge --digest <digest> --expected-head <expectedHeadSha> --strategy squash`
+with the same workspace and run flags. A changed worktree needs a new review
+and check. See [the canary plan](docs/canary-plan.md) for the full workflow.
 
 ### Deployment
 

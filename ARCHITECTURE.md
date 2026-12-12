@@ -115,7 +115,8 @@ kipivo/
 │  ├─ storage/        # Local persistence (Node 24 node:sqlite + FTS5 + backup(), JSONL logs, content-addressed blobs)
 │  ├─ daemon/         # Local server composition (core + storage + pi harness + runner + transport, UDS/Pipe, lock)
 │  ├─ db/             # (Phase 4) Cloud PostgreSQL + Drizzle schema (apps/api only)
-│  ├─ ui/             # Design system: ./tokens ./icons ./i18n ./web (zero domain concepts)
+│  ├─ i18n/           # Shared locale negotiation, messages and React bindings
+│  ├─ ui/             # Design system: ./tokens ./icons ./web (zero domain concepts)
 │  ├─ features/       # Cross-client features: ./chat ./diff ./review ./approvals ./pty ./cockpit (headless + ./web)
 │  └─ test-kit/       # Fakes (Runner, Harness, Relay, Clock, IDs) & shared Golden Fixtures
 │
@@ -131,13 +132,14 @@ kipivo/
 ### Dependency Matrix (Enforced by `tools/architecture-checks/run.mjs`)
 
 ```text
-apps/desktop     -> auth(shared/client), features, ui, client, contract, protocol
-apps/mobile      -> auth(shared/client), features(headless), ui(tokens/icons/i18n), client, contract, protocol
+apps/desktop     -> auth(shared/client), features, i18n, ui, client, contract, protocol
+apps/mobile      -> auth(shared/client), features(headless), i18n, ui(tokens/icons), client, contract, protocol
 apps/cli         -> client, contract, protocol (+ optional link; ONLY commands/serve.ts may dynamically import daemon)
-apps/web         -> auth(shared/client), ui, contract(api-only), protocol
+apps/web         -> auth(shared/client), i18n, ui, contract(api-only), protocol
 apps/api         -> auth(shared/server), db, contract, link, protocol
 packages/daemon  -> core, storage, contract, protocol (+ optional link; mounts pi harness adapter)
-features         -> ui, client, protocol
+i18n             -> no workspace dependencies
+features         -> i18n, ui, client, protocol
 client           -> contract, protocol (+ optional link plugin)
 auth             -> protocol
 core             -> protocol
@@ -183,10 +185,12 @@ See [docs/adr/README.md](docs/adr/README.md) for ADR-001 through ADR-015.
 
 ## 7. Phased Delivery Roadmap (`canary` → `main`)
 
+The [local developer preview](docs/canary-plan.md) requires a Kipivo account. Desktop and CLI use the existing Better Auth service for sign-in. With a valid local session, users can restart clients and work locally while Kipivo services are unreachable. Sign-in alone does not register a device or enable remote access, relay, push, or cloud sync. A hosted model still needs connectivity to the selected provider.
+
 | Phase         | Scope                                                                                                                                                                                | Exit Gate                                                                                                                  |
 | ------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------- |
 | **0**         | `canary` branch, `protocol` (Phase 1 subset + `runner` with PTY), `test-kit` fixtures, `crates/wire`, `tools/architecture-checks`, `tools/protocol-sync`, ADR-001..015               | `pnpm check` green; CI blocks boundary and TS/Rust wire drift                                                              |
-| **1**         | Local closed loop (watershed): `core`, `storage`, `daemon`, `contract`, `apps/cli` (`kipivo serve`), `crates/runner` (`portable-pty` + VT), `PiHarnessAdapter`, `SKILL.md` loader    | Offline, cloud-free task → `pi` run (with Skill & PTY) → approval → check → merge; crash recovery with zero duplicate runs |
+| **1**         | Local closed loop (watershed): `core`, `storage`, `daemon`, `contract`, `apps/cli` (`kipivo serve`), `crates/runner` (`portable-pty` + VT), `PiHarnessAdapter`, `SKILL.md` loader    | After login, offline task → `pi` run (with Skill & PTY) → approval → check → merge. Crash recovery with no duplicate runs. |
 | **1.5**       | Packaging PoC: Host Runtime + Tauri 2 (Rust UDS bridge, macOS Hardened Runtime + JIT entitlements, Windows signing)                                                                  | Installed cold-start & process-tree cleanup verified                                                                       |
 | **2**         | `client`, `ui`, `features`, `apps/desktop` (Split-Pane Cockpit, interactive PTY + Human Takeover, inline Diff review feedback, Checkpoint timeline) + full CLI (`kipivo pty attach`) | Desktop & CLI live-synced; split-pane never drops PTY; window close preserves tasks                                        |
 | **3**         | Workspace export/import, `sqlite.backup()` online backup, cross-machine restore rebinding, redacted diagnostic bundles                                                               | Restore workspace from Machine A to Machine B cleanly                                                                      |
