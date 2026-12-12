@@ -1,0 +1,36 @@
+apps/api/src/app.ts
+  h_f0766e80fd3864 6,19,58-64
+apps/api/src/channels/channels.test.ts
+  h_f0766e80fd3864 3,65-135
+apps/api/src/http/channels.ts
+  h_f0766e80fd3864 1-53
+apps/desktop/src/routes/index.tsx
+  h_f0766e80fd3864 13,16,18-20,23-33,37,62-67,69-71,73-74,79,85,109-134,145,151,158-208,228-396,401,409-421,428-440,457,475-478,484-527,541,552-556,561-588,606
+apps/web/src/routes/__root.tsx
+  h_f0766e80fd3864 56-60
+apps/web/src/routes/download.tsx
+  h_f0766e80fd3864 1-70
+apps/web/src/routes/oauth.consent.tsx
+  h_f0766e80fd3864 1-95
+packages/contract/src/core/index.ts
+  h_f0766e80fd3864 10,229-231
+packages/daemon/src/server.ts
+  h_f0766e80fd3864 206-210,355-395
+packages/daemon/src/sse-stream.test.ts
+  h_f0766e80fd3864 1-69
+packages/features/src/cockpit/index.ts
+  h_f0766e80fd3864 1
+packages/features/src/cockpit/web.tsx
+  h_f0766e80fd3864 1-8,18,129-130,132-133,137-138,140-141,143,157-163,166-195,197-231,236-244,247,249-250,253,255-256,258-265,275-300,303-307,309-441,443-461,463-475,479-602
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.6.24",
+  "base_commit_sha": "7e6f6c3c995fc823816b4ea32e955e17ac074775",
+  "prompts": {},
+  "humans": {
+    "h_f0766e80fd3864": {
+      "author": "Zack <heyloyep@gmail.com>"
+    }
+  }
+}
