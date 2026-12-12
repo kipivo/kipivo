@@ -171,3 +171,44 @@ test("createKipivoAuth runs Better Auth email/password, bearer session, and magi
   assert.equal(verified.response?.user.email, "ba-magic@kipivo.com");
   assert.equal(verified.response?.user.emailVerified, true);
 });
+
+test("Google OAuth requires verified email for new accounts", async (t) => {
+  const baseURL = "http://localhost:3001";
+  const auth = createKipivoAuth({
+    baseURL,
+    secret: "unit-test-only-authentication-signing-secret",
+    socialProviders: { google: { clientId: "client", clientSecret: "secret" } },
+  });
+  const provider = (await auth.$context).socialProviders.find((p) => p.id === "google");
+  assert.ok(provider);
+  let verified = false;
+  t.mock.method(provider, "validateAuthorizationCode", async () => ({ accessToken: "mock" }));
+  t.mock.method(provider, "getUserInfo", async () => ({
+    user: { id: "google-test", name: "Test", email: "test@example.org", emailVerified: verified },
+    data: { sub: "google-test" },
+  }));
+  const callbackURL = baseURL + "/success";
+  async function login() {
+    const { response, headers } = await auth.api.signInSocial({
+      body: { provider: "google", callbackURL, disableRedirect: true },
+      headers: new Headers(),
+      returnHeaders: true,
+    });
+    const state = new URL(response.url!).searchParams.get("state");
+    assert.ok(state);
+    const cookie = headers
+      .getSetCookie()
+      .map((c) => c.split(";")[0])
+      .join("; ");
+    const result = await auth.handler(
+      new Request(
+        baseURL + "/api/auth/callback/google?code=test&state=" + encodeURIComponent(state),
+        { headers: { cookie } },
+      ),
+    );
+    return result.headers.get("location");
+  }
+  assert.notEqual(await login(), callbackURL);
+  verified = true;
+  assert.equal(await login(), callbackURL);
+});

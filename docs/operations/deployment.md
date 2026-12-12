@@ -13,6 +13,7 @@ Both `apps/web` (TanStack Start + Nitro v3 + Vite 8) and `apps/api` (Hono + oRPC
 ## 1. Docker & Docker Compose
 
 ```bash
+export AUTH_SECRET="$(openssl rand -hex 32)"
 # Start Postgres 17 + API (3001) + Web (3000)
 docker compose up --build
 
@@ -42,6 +43,9 @@ In one Railway project connected to this monorepo:
      - `DATABASE_URL=${{Postgres.DATABASE_URL}}`
      - `ALLOWED_ORIGINS=https://kipivo.dev`
      - `COOKIE_SECURE=true`
+     - `AUTH_SECRET` (at least 32 random characters, shared across replicas)
+     - `AUTH_BASE_URL=https://<your-api-domain>` and `APP_WEB_ORIGIN=https://<your-web-domain>`
+     - Register `/api/auth/callback/github` and `/api/auth/callback/google` on the public auth origin for configured providers.
    - Run controlled migrations as a pre-deploy / one-off command: `pnpm --filter @kipivo/db db:migrate`
 3. **Create `web` service**:
    - Root Directory: `/`

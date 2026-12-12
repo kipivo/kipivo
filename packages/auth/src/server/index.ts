@@ -1,4 +1,5 @@
-import { randomBytes, timingSafeEqual } from "node:crypto";
+import { createAuthMiddleware } from "better-auth/api";
+import { createHash, randomBytes, timingSafeEqual } from "node:crypto";
 import { betterAuth } from "better-auth";
 import { drizzleAdapter } from "better-auth/adapters/drizzle";
 import { memoryAdapter } from "better-auth/adapters/memory";
@@ -84,6 +85,48 @@ export function createKipivoAuth(options: CreateKipivoAuthOptions) {
     secret: options.secret,
     database,
     trustedOrigins: options.trustedOrigins ?? [],
+    account: { storeStateStrategy: "database", accountLinking: { disableImplicitLinking: true } },
+    // Better Auth 1.7 validates the signed state cookie before requesting deletion.
+    // Scope this override to the callback request. A duplicate cannot reach token exchange.
+    hooks: {
+      before: createAuthMiddleware(async (ctx) => {
+        if (ctx.path !== "/callback/:id" || !options.drizzle) return;
+        const adapter = ctx.context.internalAdapter;
+        return {
+          context: {
+            context: {
+              internalAdapter: {
+                async deleteVerificationByIdentifier(identifier: string) {
+                  if (identifier.startsWith("auth-state:")) {
+                    const entry = await adapter.findVerificationValue(identifier);
+                    if (!entry || entry.expiresAt.getTime() <= Date.now())
+                      throw new Error("OAuth state expired");
+                    const digest = createHash("sha256").update(identifier).digest("hex");
+                    const won = await adapter.reserveVerificationValue({
+                      identifier: "oauth-used:" + digest,
+                      value: "used",
+                      expiresAt: entry.expiresAt,
+                    });
+                    if (!won) throw new Error("OAuth state consumed");
+                  }
+                  await adapter.deleteVerificationByIdentifier(identifier);
+                },
+              },
+            },
+          },
+        };
+      }),
+    },
+    databaseHooks: {
+      user: {
+        create: {
+          async before(user, ctx) {
+            if (ctx?.path === "/callback/:id" && user.emailVerified !== true) return false;
+          },
+        },
+      },
+    },
+    logger: { disabled: true },
     emailAndPassword: {
       enabled: true,
       minPasswordLength: 10,

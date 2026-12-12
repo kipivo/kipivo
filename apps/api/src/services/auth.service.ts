@@ -15,6 +15,7 @@ import {
 } from "@kipivo/auth/server";
 import { betterAuthSchema, type CloudDatabase } from "@kipivo/db";
 import { APIError } from "better-auth";
+import { serializeSignedCookie } from "better-call";
 import { DevOutboxEmailDelivery, type EmailDeliveryPort } from "../lib/email.js";
 import { sha256Hex } from "../lib/crypto.js";
 
@@ -131,6 +132,7 @@ export class AuthService {
   readonly #oauthConfigs: Partial<Record<OAuthProvider, BetterAuthOAuthProviderConfig>>;
   readonly #emailDelivery: EmailDeliveryPort | null;
   readonly #appWebOrigin: string;
+  readonly #oauthOrigins: ReadonlySet<string>;
   readonly #lastDevMagicTokens = new Map<string, string>();
   readonly #lastDevResetTokens = new Map<string, string>();
   readonly #devOAuthStates = new Map<
@@ -178,6 +180,7 @@ export class AuthService {
     this.#oauthConfigs = socialProviders;
 
     const baseURL = (deps.baseURL ?? "http://cloud.local").replace(/\/+$/, "");
+    this.#oauthOrigins = new Set([baseURL, this.#appWebOrigin, ...(deps.trustedOrigins ?? [])]);
     const trustedOrigins = Array.from(
       new Set([
         ...(deps.trustedOrigins ?? []),
@@ -317,20 +320,20 @@ export class AuthService {
     }
   }
 
+  async readSession(req: Request) {
+    const { response, headers } = await this.#auth.api.getSession({
+      headers: req.headers,
+      returnHeaders: true,
+    });
+    const session = toKipivoAuthSession(response);
+    return {
+      resolved:
+        session && response ? { session, tokenHash: sha256Hex(response.session.token) } : null,
+      setCookies: extractSetCookies(headers),
+    };
+  }
   async resolveSessionFromRequest(req: Request): Promise<ResolvedSession | null> {
-    try {
-      const res = await this.#auth.api.getSession({
-        headers: req.headers,
-      });
-      const mapped = toKipivoAuthSession(res);
-      if (!mapped || !res) return null;
-      return {
-        tokenHash: sha256Hex(res.session.token),
-        session: mapped,
-      };
-    } catch {
-      return null;
-    }
+    return (await this.readSession(req)).resolved;
   }
 
   async issueNativeCode(input: NativeCodeIssueInput): Promise<{ code: string; expiresAt: string }> {
@@ -542,6 +545,17 @@ export class AuthService {
       setCookies: string[];
     }>
   > {
+    const target = URL.parse(input.redirectTo);
+    if (
+      !target ||
+      !["http:", "https:"].includes(target.protocol) ||
+      target.username ||
+      target.password ||
+      !this.#oauthOrigins.has(target.origin) ||
+      !this.#oauthOrigins.has(input.callbackBaseUrl)
+    ) {
+      return { ok: false, status: 400, code: "INVALID_INPUT", message: "Invalid OAuth redirect" };
+    }
     const configured = this.#oauthConfigs[input.provider];
     if (configured) {
       try {
@@ -602,11 +616,6 @@ export class AuthService {
     );
     callbackUrl.searchParams.set("state", state);
     callbackUrl.searchParams.set("code", `dev_${input.provider}_code`);
-    callbackUrl.searchParams.set("email", `${input.provider}.dev@kipivo.dev`);
-    callbackUrl.searchParams.set(
-      "name",
-      input.provider === "github" ? "GitHub Developer" : "Google Developer",
-    );
 
     return {
       ok: true,
@@ -623,8 +632,6 @@ export class AuthService {
     provider: OAuthProvider;
     state: string;
     code: string;
-    email?: string;
-    name?: string;
   }): Promise<ServiceResult<{ issued: IssuedSession; redirectTo: string }>> {
     if (!this.#allowDevTokenPreview) {
       return {
@@ -645,7 +652,7 @@ export class AuthService {
         message: "OAuth state is invalid or expired",
       };
     }
-    if (!input.code) {
+    if (input.code !== `dev_${input.provider}_code`) {
       return {
         ok: false,
         status: 400,
@@ -654,9 +661,8 @@ export class AuthService {
       };
     }
 
-    const email = (input.email?.trim() || `${input.provider}.dev@kipivo.dev`).toLowerCase();
-    const name =
-      input.name?.trim() || (input.provider === "github" ? "GitHub Developer" : "Google Developer");
+    const email = `${input.provider}.dev@kipivo.dev`;
+    const name = input.provider === "github" ? "GitHub Developer" : "Google Developer";
 
     const internal = await this.#internalAdapter();
     const existing = await internal.findUserByEmail(email);
@@ -678,13 +684,23 @@ export class AuthService {
       };
     }
 
+    // The preview adapter creates a session outside Better Auth's HTTP endpoints.
+    // Use the same cookie settings and signing function as those endpoints.
+    const { authCookies, secret } = await this.#auth.$context;
+    const { name: cookieName, attributes } = authCookies.sessionToken;
+    const cookie = await serializeSignedCookie(
+      cookieName,
+      createdSession.token,
+      secret,
+      attributes,
+    );
     return {
       ok: true,
       data: {
         issued: {
           rawToken: createdSession.token,
           session,
-          setCookies: [],
+          setCookies: [cookie],
         },
         redirectTo: record.redirectTo,
       },

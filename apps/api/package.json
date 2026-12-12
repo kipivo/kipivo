@@ -20,6 +20,7 @@
     "@orpc/server": "catalog:",
     "@voidmix/drizzle": "catalog:",
     "better-auth": "catalog:",
+    "better-call": "catalog:",
     "drizzle-orm": "catalog:",
     "hono": "catalog:",
     "zod": "catalog:"

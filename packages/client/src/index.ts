@@ -245,3 +245,5 @@ function decodeBase64(value: string): Uint8Array {
   }
   return out;
 }
+
+export { sessionValid, refreshLocalSession } from "./session.js";

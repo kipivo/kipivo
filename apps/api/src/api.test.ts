@@ -52,6 +52,21 @@ test("apps/api handles sign-up, sign-in, Desktop PKCE exchange, and lost-device 
   });
 
   // 3. Authenticated Web portal requests single-use code from apps/api
+  for (const redirectUri of [
+    "https://untrusted.invalid/callback",
+    "http://127.0.0.1:49201/other",
+  ]) {
+    const rejected = await appFetch("http://cloud.local/api/auth/native/issue", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({
+        surface: "desktop",
+        codeChallenge: pendingDesktop.pkce.codeChallenge,
+        redirectUri,
+      }),
+    });
+    assert.equal(rejected.status, 400);
+  }
   const issueRes = await appFetch("http://cloud.local/api/auth/native/issue", {
     method: "POST",
     headers: { "content-type": "application/json" },
@@ -264,6 +279,19 @@ test("Magic Link, Password Reset, OAuth dev preview, and CLI PKCE flow work end 
   assert.ok(cliToken);
 
   // 3. OAuth Dev Preview start -> callback
+  const startUrl = "http://cloud.local/api/auth/oauth/github/start?format=json";
+  assert.equal(
+    (await app.request(startUrl + "&redirect_to=https://untrusted.invalid/devices")).status,
+    400,
+  );
+  assert.equal(
+    (
+      await app.request(startUrl + "&redirect_to=https://kipivo.com/devices", {
+        headers: { "x-forwarded-proto": "https", "x-forwarded-host": "untrusted.invalid" },
+      })
+    ).status,
+    400,
+  );
   const oauthStart = await app.fetch(
     new Request(
       "http://cloud.local/api/auth/oauth/github/start?format=json&redirect_to=http://localhost:3000/account/devices",
@@ -279,6 +307,14 @@ test("Magic Link, Password Reset, OAuth dev preview, and CLI PKCE flow work end 
   assert.equal(oauthCallback.status, 200);
   const oauthSession = (await oauthCallback.json()) as { user: { email: string } };
   assert.equal(oauthSession.user.email, "github.dev@kipivo.dev");
+
+  const previewCookies = oauthCallback.headers.getSetCookie();
+  assert.ok(previewCookies.some((cookie) => /; HttpOnly/i.test(cookie)));
+  const browserSession = await app.request("http://cloud.local/api/auth/session", {
+    headers: { cookie: previewCookies.map((cookie) => cookie.split(";")[0]).join("; ") },
+  });
+  assert.deepEqual(await browserSession.json(), oauthSession);
+  assert.equal((await app.request(oauthStarted.authorizationUrl)).status, 401);
 
   // 4. CLI PKCE native code issue & exchange
   const cliPending = await startNativeBrowserAuth({
@@ -324,7 +360,16 @@ test("Magic Link, Password Reset, OAuth dev preview, and CLI PKCE flow work end 
 
 test("loadApiEnv production matrix forbids dev token preview and default app fails closed when email/OAuth are unconfigured", async () => {
   // 1. NODE_ENV=production without RESEND_API_KEY must NEVER enable dev preview
-  const prodEnv = loadApiEnv({ NODE_ENV: "production" });
+  for (const config of [{}, { AUTH_SECRET: "short" }, { BETTER_AUTH_SECRET: "short" }]) {
+    assert.throws(() => loadApiEnv({ NODE_ENV: "production", ...config }), /AUTH_SECRET/);
+  }
+  const secret = "x".repeat(32);
+  assert.equal(
+    loadApiEnv({ NODE_ENV: "production", BETTER_AUTH_SECRET: secret }).authSecret,
+    secret,
+  );
+  assert.ok(loadApiEnv({ NODE_ENV: "development" }).authSecret);
+  const prodEnv = loadApiEnv({ NODE_ENV: "production", AUTH_SECRET: secret });
   assert.equal(prodEnv.isProduction, true);
   assert.equal(prodEnv.allowDevTokenPreview, false);
   assert.equal(prodEnv.cookieSecure, true);

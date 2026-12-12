@@ -1,6 +1,11 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { createTauriBridgeFetch, KipivoClient, WorkspaceCursorSync } from "./index.js";
+import {
+  refreshLocalSession,
+  createTauriBridgeFetch,
+  KipivoClient,
+  WorkspaceCursorSync,
+} from "./index.js";
 
 test("WorkspaceCursorSync advances monotonically and deduplicates overlapping replays", () => {
   const sync = new WorkspaceCursorSync();
@@ -72,4 +77,36 @@ test("createTauriBridgeFetch proxies HTTP requests through Tauri invoke without 
   });
   assert.equal(env.v, 1);
   assert.equal(env.clientKind, "local");
+});
+
+test("local session renewal respects server expiry, revocation and offline deadline", async () => {
+  const now = () => 1000;
+  const user = {
+    id: "usr_1",
+    name: "Test",
+    email: "test@example.org",
+    emailVerified: true,
+    createdAt: new Date(0).toISOString(),
+  };
+  const current = { user, expiresAt: new Date(2000).toISOString() };
+  const renew = (impl: typeof fetch) => refreshLocalSession(current, "http://test", impl, now);
+  assert.equal(
+    await renew(async () => {
+      throw new Error("offline");
+    }),
+    current,
+  );
+  assert.equal(await renew(async () => Response.json({})), current);
+  assert.equal(await renew(async () => Response.json(null)), null);
+  assert.equal(await renew(async () => new Response(null, { status: 401 })), null);
+  const next = new Date(4000).toISOString();
+  assert.equal(
+    (await renew(async () => Response.json({ user, sessionId: "s", expiresAt: next })))?.expiresAt,
+    next,
+  );
+  assert.equal(await refreshLocalSession(current, "", fetch, () => 2000), null);
+  assert.equal(
+    await refreshLocalSession({ ...current, expiresAt: "invalid" }, "", fetch, now),
+    null,
+  );
 });

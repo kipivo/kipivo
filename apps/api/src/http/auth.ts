@@ -3,6 +3,7 @@ import {
   EmailSignUpInputSchema,
   MagicLinkRequestInputSchema,
   MagicLinkVerifyInputSchema,
+  NATIVE_AUTH_CALLBACK_URL,
   NativeAuthExchangeInputSchema,
   OAuthProviderSchema,
   PasswordResetConfirmInputSchema,
@@ -16,7 +17,16 @@ import type { DeviceService } from "../services/device.service.js";
 const NativeIssueInputSchema = z.object({
   surface: z.enum(["desktop", "mobile", "cli"]),
   codeChallenge: z.string().min(43).max(128),
-  redirectUri: z.string().min(1),
+  redirectUri: z.string().refine((value) => {
+    if (value === NATIVE_AUTH_CALLBACK_URL) return true;
+    const url = URL.parse(value);
+    return (
+      !!url &&
+      Number(url.port) > 0 &&
+      (url.pathname === "/callback" || url.pathname === "/auth/callback") &&
+      value === `http://127.0.0.1:${url.port}${url.pathname}`
+    );
+  }, "Unsupported native callback"),
 });
 
 const DeviceRegisterInputSchema = z.object({
@@ -82,8 +92,10 @@ export function createAuthRoutes(deps: {
   });
 
   routes.get("/session", async (c) => {
-    const resolved = await authService.resolveSessionFromRequest(c.req.raw);
-    return c.json(resolved ? resolved.session : null, 200);
+    const { resolved, setCookies } = await authService.readSession(c.req.raw);
+    appendCookies(c, setCookies);
+    c.header("Cache-Control", "no-store");
+    return c.json(resolved?.session ?? null, 200);
   });
 
   routes.post("/native/issue", async (c) => {
@@ -227,15 +239,11 @@ export function createAuthRoutes(deps: {
     const reqUrl = new URL(c.req.url);
     const state = reqUrl.searchParams.get("state") ?? "";
     const code = reqUrl.searchParams.get("code") ?? "";
-    const email = reqUrl.searchParams.get("email") ?? undefined;
-    const name = reqUrl.searchParams.get("name") ?? undefined;
 
     const result = await authService.completeDevOAuthCallback({
       provider: parsed.data,
       state,
       code,
-      ...(email ? { email } : {}),
-      ...(name ? { name } : {}),
     });
     if (!result.ok) {
       return c.json({ code: result.code, message: result.message }, result.status);

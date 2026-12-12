@@ -2,11 +2,8 @@ packages:
   - "packages/*"
   - "apps/*"
 
-ignoredBuiltDependencies:
-  - protobufjs
-
 allowBuilds:
-  protobufjs: set this to true or false
+  protobufjs: false
 
 catalog:
   "@base-ui/react": "1.9.0"
@@ -21,6 +18,7 @@ catalog:
   "@voidmix/drizzle": "0.3.2"
   "@voidmix/ui": "0.1.2"
   better-auth: "1.7.30"
+  better-call: "1.4.6"
   drizzle-orm: "1.0.0-rc.6"
   hono: "5.0.1"
   postgres: "4.3.0"
