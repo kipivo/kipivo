@@ -1,3 +1,5 @@
+import fs from "node:fs";
+import path from "node:path";
 import {
   Agent,
   type AgentTool,
@@ -7,66 +9,196 @@ import {
 import type { Model } from "@earendil-works/pi-ai";
 import { streamSimple as streamAnthropic } from "@earendil-works/pi-ai/api/anthropic-messages";
 import { streamSimple as streamOpenAi } from "@earendil-works/pi-ai/api/openai-completions";
-import type {
-  BudgetGuard,
-  HarnessAdapterPort,
-  HarnessRunContext,
-  HarnessRunResult,
-  McpToolDescriptor,
+import {
+  ContextCompactor,
+  ProviderPool,
+  redactSecrets,
+  type BudgetGuard,
+  type CompactableTurn,
+  type CompactionAnchors,
+  type HarnessAdapterPort,
+  type HarnessRunContext,
+  type HarnessRunResult,
+  type McpToolDescriptor,
+  type ModelProviderProfile,
 } from "@kipivo/core";
+
+export interface TranscriptRecord {
+  runId: string;
+  role: "system" | "user" | "assistant" | "tool";
+  content: string;
+  checkpointId?: string;
+  timestamp: string;
+}
 
 export interface PiHarnessAdapterOptions {
   provider?: "openai" | "anthropic";
   modelId?: string;
   baseUrl?: string;
   apiKey?: string;
+  /** Optional multi-model ProviderPool with automatic failover. */
+  providerPool?: ProviderPool;
+  /** Optional secret resolver (e.g. ~/.kipivo/secrets.vault.json) for provider API keys. */
+  resolveApiKey?: (secretKeyName: string) => string | undefined;
   streamFn?: StreamFn;
   /** Optional token/cost budget guard enforced on every assistant turn. */
   budget?: BudgetGuard;
+  /** Optional context compactor + mandatory SOUL/AGENTS/Goal re-injection anchors. */
+  compactor?: ContextCompactor;
+  compactionAnchors?: CompactionAnchors;
+  /** Optional directory where redacted Session Tree JSONL transcripts are persisted. */
+  transcriptDir?: string;
   /** Optional MCP tools exposed to pi and strictly bridged through PolicyEngine + RunnerPort. */
   mcpTools?: readonly McpToolDescriptor[];
   /** Optional @kipivo/context compiler hook that wraps task prompt with host <system-reminder>. */
   compileRunPrompt?: (ctx: HarnessRunContext) => string;
 }
 
+interface ActiveSessionHandle {
+  agent: Agent;
+  queuedSteers: string[];
+  interruptSteers: string[];
+}
+
 const DEFAULT_COST = { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 };
+
+function profileToPiModel(
+  profile: ModelProviderProfile,
+): Model<"openai-completions"> | Model<"anthropic-messages"> {
+  if (profile.provider === "anthropic") {
+    return {
+      id: profile.modelId,
+      name: profile.modelId,
+      api: "anthropic-messages",
+      provider: "anthropic",
+      baseUrl: profile.baseUrl ?? "https://api.anthropic.com",
+      reasoning: true,
+      input: ["text"],
+      cost: DEFAULT_COST,
+      contextWindow: profile.contextWindow ?? 200_000,
+      maxTokens: profile.maxTokens ?? 8192,
+    };
+  }
+  return {
+    id: profile.modelId,
+    name: profile.modelId,
+    api: "openai-completions",
+    provider: "openai",
+    baseUrl: profile.baseUrl ?? "https://api.openai.com/v1",
+    reasoning: true,
+    input: ["text"],
+    cost: DEFAULT_COST,
+    contextWindow: profile.contextWindow ?? 200_000,
+    maxTokens: profile.maxTokens ?? 8192,
+  };
+}
+
+function appendTranscriptRecord(transcriptDir: string, record: TranscriptRecord): void {
+  fs.mkdirSync(transcriptDir, { recursive: true, mode: 0o700 });
+  const filePath = path.join(transcriptDir, `${record.runId}.jsonl`);
+  const sanitized: TranscriptRecord = {
+    ...record,
+    content: redactSecrets(record.content),
+  };
+  fs.appendFileSync(filePath, `${JSON.stringify(sanitized)}\n`, { encoding: "utf8", mode: 0o600 });
+}
+
+export function readTranscriptRecords(
+  transcriptDir: string,
+  runId: string,
+  stopAtCheckpointId?: string | null,
+): TranscriptRecord[] {
+  const filePath = path.join(transcriptDir, `${runId}.jsonl`);
+  if (!fs.existsSync(filePath)) return [];
+  const lines = fs
+    .readFileSync(filePath, "utf8")
+    .split("\n")
+    .filter((line) => line.trim().length > 0);
+  const out: TranscriptRecord[] = [];
+  for (const line of lines) {
+    try {
+      const parsed = JSON.parse(line) as TranscriptRecord;
+      out.push(parsed);
+      if (stopAtCheckpointId && parsed.checkpointId === stopAtCheckpointId) {
+        break;
+      }
+    } catch {
+      // Skip malformed line
+    }
+  }
+  return out;
+}
 
 export class PiHarnessAdapter implements HarnessAdapterPort {
   readonly name = "pi";
   readonly #options: PiHarnessAdapterOptions;
+  readonly #activeSessions = new Map<string, ActiveSessionHandle>();
 
   constructor(options: PiHarnessAdapterOptions = {}) {
     this.#options = options;
   }
 
+  /**
+   * Injects a real-time steering directive into a live running pi session.
+   * - `interrupt`: aborts current streaming turn and immediately queues a steering turn.
+   * - `queue`: appends directive to execute right after the active turn completes.
+   */
+  steerRun(runId: string, message: string, mode: "queue" | "interrupt"): boolean {
+    const handle = this.#activeSessions.get(runId);
+    if (!handle) return false;
+    if (mode === "interrupt") {
+      handle.interruptSteers.push(message);
+      handle.agent.abort();
+      return true;
+    }
+    handle.queuedSteers.push(message);
+    return true;
+  }
+
   async runSession(ctx: HarnessRunContext): Promise<HarnessRunResult> {
-    const provider = this.#options.provider ?? "openai";
-    const model: Model<"openai-completions"> | Model<"anthropic-messages"> =
-      provider === "anthropic"
-        ? {
-            id: this.#options.modelId ?? "claude-sonnet-4-5",
-            name: this.#options.modelId ?? "claude-sonnet-4-5",
-            api: "anthropic-messages",
-            provider: "anthropic",
-            baseUrl: this.#options.baseUrl ?? "https://api.anthropic.com",
-            reasoning: true,
-            input: ["text"],
-            cost: DEFAULT_COST,
-            contextWindow: 200_000,
-            maxTokens: 8192,
-          }
-        : {
-            id: this.#options.modelId ?? "gpt-5-codex",
-            name: this.#options.modelId ?? "gpt-5-codex",
-            api: "openai-completions",
-            provider: "openai",
-            baseUrl: this.#options.baseUrl ?? "https://api.openai.com/v1",
-            reasoning: true,
-            input: ["text"],
-            cost: DEFAULT_COST,
-            contextWindow: 200_000,
-            maxTokens: 8192,
-          };
+    const pool =
+      this.#options.providerPool ??
+      new ProviderPool([
+        {
+          name: "default",
+          provider: this.#options.provider ?? "openai",
+          modelId:
+            this.#options.modelId ??
+            (this.#options.provider === "anthropic" ? "claude-sonnet-4-5" : "gpt-5-codex"),
+          ...(this.#options.baseUrl ? { baseUrl: this.#options.baseUrl } : {}),
+        },
+      ]);
+
+    const maxAttempts = pool.listProfiles().length;
+    let lastError: unknown = null;
+
+    for (let attempt = 0; attempt < maxAttempts; attempt += 1) {
+      const profile = pool.selectProfile(Date.now());
+      try {
+        const result = await this.#runWithProfile(ctx, profile);
+        pool.reportSuccess(profile.name);
+        return result;
+      } catch (err) {
+        lastError = err;
+        // Budget errors must never retry on another model
+        if (err instanceof Error && err.message.startsWith("BudgetGuard aborted run")) {
+          throw err;
+        }
+        pool.reportFailure(profile.name, Date.now());
+      }
+    }
+
+    throw lastError instanceof Error ? lastError : new Error("All provider profiles failed");
+  }
+
+  async #runWithProfile(
+    ctx: HarnessRunContext,
+    profile: ModelProviderProfile,
+  ): Promise<HarnessRunResult> {
+    const model = profileToPiModel(profile);
+    const resolvedKey =
+      (profile.secretKeyName ? this.#options.resolveApiKey?.(profile.secretKeyName) : undefined) ??
+      this.#options.apiKey;
 
     const tools = createRunnerBridgedTools(ctx, this.#options.mcpTools ?? []);
     const skillIndex =
@@ -74,11 +206,36 @@ export class PiHarnessAdapter implements HarnessAdapterPort {
         ? `\n\nAvailable Skills (SKILL.md):\n${ctx.skills.map((s) => `- ${s.name} (${s.scope}): ${s.description}`).join("\n")}`
         : "";
 
+    // Restore forked parent transcript history if this run was forked from a parent/checkpoint
+    let forkHistoryBlock = "";
+    if (this.#options.transcriptDir && ctx.run.parentRunId) {
+      const parentRecords = readTranscriptRecords(
+        this.#options.transcriptDir,
+        ctx.run.parentRunId,
+        ctx.run.forkFromCheckpointId,
+      );
+      if (parentRecords.length > 0) {
+        const compactor = this.#options.compactor ?? new ContextCompactor();
+        const turns: CompactableTurn[] = parentRecords.map((r) => ({
+          role: r.role,
+          content: r.content,
+          timestamp: r.timestamp,
+        }));
+        const compacted = compactor.compact(turns, this.#options.compactionAnchors);
+        forkHistoryBlock = [
+          "<forked_session_history>",
+          ...compacted.turns.map((t) => `[${t.role}] ${t.content}`),
+          "</forked_session_history>",
+        ].join("\n");
+      }
+    }
+
     const systemPrompt = [
       "You are Kipivo's local-first engineering agent.",
-      `Workspace: ${ctx.run.workspaceId} | Project: ${ctx.project.name} (${ctx.project.kind})`,
-      "All file and shell tools execute inside Kipivo Runner's isolated workspace boundary.",
+      `Workspace: ${ctx.run.workspaceId} | Project: ${ctx.project.name} (${ctx.project.kind}) | ModelProfile: ${profile.name}`,
+      "All file, search, diff, checkpoint, and shell tools execute inside Kipivo Runner's isolated workspace boundary.",
       skillIndex,
+      forkHistoryBlock,
     ]
       .filter(Boolean)
       .join("\n");
@@ -88,7 +245,7 @@ export class PiHarnessAdapter implements HarnessAdapterPort {
       ((m, context, options) => {
         const mergedOptions = {
           ...options,
-          ...(this.#options.apiKey ? { apiKey: this.#options.apiKey } : {}),
+          ...(resolvedKey ? { apiKey: resolvedKey } : {}),
         };
         if (m.api === "anthropic-messages") {
           return streamAnthropic(m as Model<"anthropic-messages">, context, mergedOptions);
@@ -105,20 +262,34 @@ export class PiHarnessAdapter implements HarnessAdapterPort {
       streamFn,
     });
 
+    const handle: ActiveSessionHandle = {
+      agent,
+      queuedSteers: [],
+      interruptSteers: [],
+    };
+    this.#activeSessions.set(ctx.run.id, handle);
+
     let lastAssistantText = "";
     let budgetExceededReason: string | null = null;
+    let streamErrorReason: string | null = null;
+    const transcriptDir = this.#options.transcriptDir;
 
     const unsubscribe = agent.subscribe((event) => {
       if (event.type === "message_update" && event.assistantMessageEvent.type === "text_delta") {
         const delta = event.assistantMessageEvent.delta;
         lastAssistantText += delta;
         ctx.emitStreamChunk("token.delta", { delta });
-      } else if (event.type === "message_end" && this.#options.budget) {
+      } else if (event.type === "message_end") {
         const msg = event.message as {
           role?: string;
+          stopReason?: string;
+          errorMessage?: string;
           usage?: { input?: number; output?: number; cost?: { total?: number } };
         };
-        if (msg.role === "assistant" && msg.usage) {
+        if (msg.role === "assistant" && msg.stopReason === "error") {
+          streamErrorReason = msg.errorMessage ?? "Provider stream error";
+        }
+        if (this.#options.budget && msg.role === "assistant" && msg.usage) {
           const snap = this.#options.budget.record({
             inputTokens: msg.usage.input ?? 0,
             outputTokens: msg.usage.output ?? 0,
@@ -148,10 +319,56 @@ export class PiHarnessAdapter implements HarnessAdapterPort {
       const promptInput = this.#options.compileRunPrompt
         ? this.#options.compileRunPrompt(ctx)
         : ctx.task.prompt;
-      await agent.prompt(promptInput);
+
+      if (transcriptDir) {
+        appendTranscriptRecord(transcriptDir, {
+          runId: ctx.run.id,
+          role: "user",
+          content: promptInput,
+          timestamp: new Date().toISOString(),
+        });
+      }
+
+      try {
+        await agent.prompt(promptInput);
+      } catch (err) {
+        // If aborted due to live interrupt steer, continue cleanly to execute the interrupt prompt
+        if (handle.interruptSteers.length === 0 || budgetExceededReason) {
+          throw err;
+        }
+      }
+
+      const stateError =
+        streamErrorReason ??
+        (agent.state as { errorMessage?: string; error?: string }).errorMessage ??
+        (agent.state as { error?: string }).error;
+      if (stateError && handle.interruptSteers.length === 0 && !budgetExceededReason) {
+        throw new Error(`Provider stream error (${profile.name}): ${stateError}`);
+      }
+
+      // Drain any live interrupt or queued steering messages injected while running
+      while (
+        !budgetExceededReason &&
+        (handle.interruptSteers.length > 0 || handle.queuedSteers.length > 0)
+      ) {
+        const nextSteer = handle.interruptSteers.shift() ?? handle.queuedSteers.shift();
+        if (!nextSteer) break;
+        const steerDirective = `[Live Human Steering Directive]: ${nextSteer}`;
+        if (transcriptDir) {
+          appendTranscriptRecord(transcriptDir, {
+            runId: ctx.run.id,
+            role: "user",
+            content: steerDirective,
+            timestamp: new Date().toISOString(),
+          });
+        }
+        await agent.prompt(steerDirective);
+      }
+
       if (budgetExceededReason) {
         throw new Error(`BudgetGuard aborted run: ${budgetExceededReason}`);
       }
+
       if (!lastAssistantText) {
         const messages = agent.state.messages;
         for (let i = messages.length - 1; i >= 0; i -= 1) {
@@ -167,9 +384,20 @@ export class PiHarnessAdapter implements HarnessAdapterPort {
           }
         }
       }
-      return { summary: lastAssistantText || "Session completed" };
+
+      const summary = lastAssistantText || "Session completed";
+      if (transcriptDir) {
+        appendTranscriptRecord(transcriptDir, {
+          runId: ctx.run.id,
+          role: "assistant",
+          content: summary,
+          timestamp: new Date().toISOString(),
+        });
+      }
+      return { summary };
     } finally {
       unsubscribe();
+      this.#activeSessions.delete(ctx.run.id);
     }
   }
 }
@@ -228,6 +456,118 @@ function createRunnerBridgedTools(
     },
   };
 
+  const editTool: AgentTool = {
+    name: "edit",
+    label: "Edit File",
+    description: "Replace an exact target snippet in a file inside the isolated project worktree",
+    parameters: {
+      type: "object",
+      properties: {
+        path: { type: "string" },
+        target: { type: "string" },
+        replacement: { type: "string" },
+      },
+      required: ["path", "target", "replacement"],
+      additionalProperties: false,
+    },
+    execute: async (_id, params) => {
+      const p = params as { path: string; target: string; replacement: string };
+      const res = await ctx.executeTool({
+        toolName: "edit",
+        targetPath: p.path,
+        arguments: { path: p.path, target: p.target, replacement: p.replacement },
+      });
+      return wrapResult(res.outputJson, res.ok);
+    },
+  };
+
+  const listTool: AgentTool = {
+    name: "list",
+    label: "List Directory",
+    description: "List files and directories inside the isolated project worktree",
+    parameters: {
+      type: "object",
+      properties: { path: { type: "string" } },
+      additionalProperties: false,
+    },
+    execute: async (_id, params) => {
+      const p = (params ?? {}) as { path?: string };
+      const res = await ctx.executeTool({
+        toolName: "list",
+        ...(p.path ? { targetPath: p.path } : {}),
+        arguments: { path: p.path ?? "." },
+      });
+      return wrapResult(res.outputJson, res.ok);
+    },
+  };
+
+  const grepTool: AgentTool = {
+    name: "grep",
+    label: "Search Worktree",
+    description: "Search for a text pattern inside the isolated project worktree",
+    parameters: {
+      type: "object",
+      properties: {
+        pattern: { type: "string" },
+        path: { type: "string" },
+        maxMatches: { type: "number" },
+      },
+      required: ["pattern"],
+      additionalProperties: false,
+    },
+    execute: async (_id, params) => {
+      const p = params as { pattern: string; path?: string; maxMatches?: number };
+      const res = await ctx.executeTool({
+        toolName: "grep",
+        ...(p.path ? { targetPath: p.path } : {}),
+        arguments: {
+          pattern: p.pattern,
+          ...(p.path ? { path: p.path } : {}),
+          ...(p.maxMatches !== undefined ? { maxMatches: p.maxMatches } : {}),
+        },
+      });
+      return wrapResult(res.outputJson, res.ok);
+    },
+  };
+
+  const gitDiffTool: AgentTool = {
+    name: "git_diff",
+    label: "Worktree Git Diff",
+    description: "Inspect the unified git diff of changes in the isolated worktree",
+    parameters: {
+      type: "object",
+      properties: { baseRef: { type: "string" } },
+      additionalProperties: false,
+    },
+    execute: async (_id, params) => {
+      const p = (params ?? {}) as { baseRef?: string };
+      const res = await ctx.executeTool({
+        toolName: "git_diff",
+        arguments: p.baseRef ? { baseRef: p.baseRef } : {},
+      });
+      return wrapResult(res.outputJson, res.ok);
+    },
+  };
+
+  const checkpointTool: AgentTool = {
+    name: "checkpoint_create",
+    label: "Create Checkpoint",
+    description: "Commit a snapshot checkpoint inside the isolated worktree branch",
+    parameters: {
+      type: "object",
+      properties: { message: { type: "string" } },
+      additionalProperties: false,
+    },
+    execute: async (_id, params) => {
+      const p = (params ?? {}) as { message?: string };
+      const res = await ctx.executeTool({
+        toolName: "checkpoint_create",
+        arguments: p.message ? { message: p.message } : {},
+      });
+      return wrapResult(res.outputJson, res.ok);
+    },
+  };
+
   const bashTool: AgentTool = {
     name: "bash",
     label: "Run Shell Command",
@@ -271,5 +611,15 @@ function createRunnerBridgedTools(
     };
   });
 
-  return [readTool, writeTool, bashTool, ...bridgedMcpTools];
+  return [
+    readTool,
+    writeTool,
+    editTool,
+    listTool,
+    grepTool,
+    gitDiffTool,
+    checkpointTool,
+    bashTool,
+    ...bridgedMcpTools,
+  ];
 }

@@ -167,3 +167,225 @@ export class McpToolBridge {
     };
   }
 }
+
+export interface ModelProviderProfile {
+  name: string;
+  provider: "openai" | "anthropic" | "openai-compatible";
+  modelId: string;
+  baseUrl?: string;
+  secretKeyName?: string;
+  contextWindow?: number;
+  maxTokens?: number;
+  priority?: number;
+}
+
+interface ProfileHealthState {
+  failures: number;
+  cooldownUntilMs: number;
+}
+
+/**
+ * Deterministic multi-model provider pool with automatic failover and exponential cooldown backoff.
+ */
+export class ProviderPool {
+  readonly #profiles: ModelProviderProfile[];
+  readonly #health = new Map<string, ProfileHealthState>();
+  readonly #baseCooldownMs: number;
+
+  constructor(
+    profiles: readonly ModelProviderProfile[],
+    options: { baseCooldownMs?: number } = {},
+  ) {
+    if (profiles.length === 0) {
+      throw new Error("ProviderPool requires at least one model profile");
+    }
+    this.#profiles = [...profiles].sort((a, b) => (a.priority ?? 100) - (b.priority ?? 100));
+    this.#baseCooldownMs = options.baseCooldownMs ?? 5_000;
+  }
+
+  listProfiles(): ModelProviderProfile[] {
+    return [...this.#profiles];
+  }
+
+  selectProfile(nowMs: number, preferredName?: string): ModelProviderProfile {
+    const isHealthy = (name: string): boolean => {
+      const state = this.#health.get(name);
+      return !state || state.cooldownUntilMs <= nowMs;
+    };
+
+    if (preferredName) {
+      const preferred = this.#profiles.find((p) => p.name === preferredName);
+      if (preferred && isHealthy(preferred.name)) {
+        return preferred;
+      }
+    }
+
+    const healthy = this.#profiles.find((p) => isHealthy(p.name));
+    if (healthy) {
+      return healthy;
+    }
+
+    // All profiles are in cooldown: return the one whose cooldown expires earliest
+    return [...this.#profiles].sort((a, b) => {
+      const aUntil = this.#health.get(a.name)?.cooldownUntilMs ?? 0;
+      const bUntil = this.#health.get(b.name)?.cooldownUntilMs ?? 0;
+      return aUntil - bUntil;
+    })[0]!;
+  }
+
+  reportFailure(profileName: string, nowMs: number): { failures: number; cooldownUntilMs: number } {
+    const prev = this.#health.get(profileName) ?? { failures: 0, cooldownUntilMs: 0 };
+    const failures = prev.failures + 1;
+    const backoff = this.#baseCooldownMs * Math.min(2 ** (failures - 1), 32);
+    const next = { failures, cooldownUntilMs: nowMs + backoff };
+    this.#health.set(profileName, next);
+    return next;
+  }
+
+  reportSuccess(profileName: string): void {
+    this.#health.delete(profileName);
+  }
+}
+
+export interface CompactableTurn {
+  role: "system" | "user" | "assistant" | "tool";
+  content: string;
+  timestamp?: string;
+}
+
+export interface CompactionAnchors {
+  soulMd?: string;
+  agentsMd?: string;
+  activeGoalSummary?: string;
+  memorySummary?: string;
+}
+
+export interface CompactionResult {
+  compacted: boolean;
+  estimatedTokensBefore: number;
+  estimatedTokensAfter: number;
+  droppedTurns: number;
+  turns: CompactableTurn[];
+  summaryBlock?: string;
+}
+
+/**
+ * Estimates turn token footprint and performs deterministic `<compaction_summary>` compaction
+ * while guaranteeing mandatory re-injection of SOUL.md, AGENTS.md, and active Goal/Memory anchors.
+ */
+export class ContextCompactor {
+  readonly #contextWindowTokens: number;
+  readonly #triggerRatio: number;
+  readonly #keepRecentTurns: number;
+
+  constructor(
+    options: { contextWindowTokens?: number; triggerRatio?: number; keepRecentTurns?: number } = {},
+  ) {
+    this.#contextWindowTokens = options.contextWindowTokens ?? 128_000;
+    this.#triggerRatio = options.triggerRatio ?? 0.78;
+    this.#keepRecentTurns = Math.max(2, options.keepRecentTurns ?? 6);
+  }
+
+  estimateTokens(turns: readonly CompactableTurn[]): number {
+    let chars = 0;
+    for (const turn of turns) {
+      chars += turn.content.length + 16;
+    }
+    return Math.ceil(chars / 4);
+  }
+
+  compact(turns: readonly CompactableTurn[], anchors: CompactionAnchors = {}): CompactionResult {
+    const before = this.estimateTokens(turns);
+    const threshold = Math.floor(this.#contextWindowTokens * this.#triggerRatio);
+
+    if (before < threshold || turns.length <= this.#keepRecentTurns) {
+      return {
+        compacted: false,
+        estimatedTokensBefore: before,
+        estimatedTokensAfter: before,
+        droppedTurns: 0,
+        turns: [...turns],
+      };
+    }
+
+    const splitIdx = Math.max(0, turns.length - this.#keepRecentTurns);
+    const older = turns.slice(0, splitIdx);
+    const recent = turns.slice(splitIdx);
+
+    const bullets = older.map((turn, idx) => {
+      const normalized = turn.content.replace(/\s+/g, " ").trim();
+      const snippet = normalized.length > 160 ? `${normalized.slice(0, 157)}...` : normalized;
+      return `- [turn ${idx + 1} ${turn.role}] ${snippet}`;
+    });
+
+    const reinjectedSections: string[] = [];
+    if (anchors.soulMd) reinjectedSections.push(`<soul>\n${anchors.soulMd.trim()}\n</soul>`);
+    if (anchors.agentsMd)
+      reinjectedSections.push(`<agents>\n${anchors.agentsMd.trim()}\n</agents>`);
+    if (anchors.activeGoalSummary) {
+      reinjectedSections.push(`<active_goal>\n${anchors.activeGoalSummary.trim()}\n</active_goal>`);
+    }
+    if (anchors.memorySummary) {
+      reinjectedSections.push(
+        `<workspace_memory>\n${anchors.memorySummary.trim()}\n</workspace_memory>`,
+      );
+    }
+
+    const summaryBlock = [
+      "<compaction_summary>",
+      `Compacted ${older.length} earlier turns to preserve context budget.`,
+      ...bullets.slice(-20),
+      "</compaction_summary>",
+      ...reinjectedSections,
+    ].join("\n\n");
+
+    const compactedTurns: CompactableTurn[] = [
+      { role: "system", content: summaryBlock },
+      ...recent,
+    ];
+    const after = this.estimateTokens(compactedTurns);
+
+    return {
+      compacted: true,
+      estimatedTokensBefore: before,
+      estimatedTokensAfter: after,
+      droppedTurns: older.length,
+      turns: compactedTurns,
+      summaryBlock,
+    };
+  }
+}
+
+export interface SubagentInvocationPlan {
+  subagentId: string;
+  parentRunId: string;
+  role: string;
+  prompt: string;
+  allowedTools: string[];
+  sharedBudget: BudgetGuard;
+}
+
+/**
+ * Creates a scoped subagent invocation plan sharing the parent run's `BudgetGuard`
+ * so parallel or delegated subagents can never bypass the parent run's token/USD cap.
+ */
+export function createSubagentPlan(input: {
+  subagentId: string;
+  parentRunId: string;
+  role: string;
+  prompt: string;
+  allowedTools?: readonly string[];
+  parentBudget: BudgetGuard;
+}): SubagentInvocationPlan {
+  if (input.parentBudget.snapshot().exceeded) {
+    throw new Error("Cannot spawn subagent: parent run budget is already exceeded");
+  }
+  return {
+    subagentId: input.subagentId,
+    parentRunId: input.parentRunId,
+    role: input.role,
+    prompt: input.prompt,
+    allowedTools: [...(input.allowedTools ?? ["read", "list", "grep", "git_diff"])],
+    sharedBudget: input.parentBudget,
+  };
+}

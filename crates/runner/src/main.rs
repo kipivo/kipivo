@@ -498,13 +498,43 @@ mod tests {
         );
         assert!(escape.is_err());
 
-        // Scoped write succeeds and merges cleanly via squash.
+        // Scoped write, edit, grep, git_diff, and checkpoint_create succeed and merge cleanly via squash.
         execute_scoped_tool(
             &prepared.worktree_path,
             "write",
             r#"{"path":"feature.txt","content":"built-in-worktree\n"}"#,
         )
         .unwrap();
+
+        execute_scoped_tool(
+            &prepared.worktree_path,
+            "edit",
+            r#"{"path":"README.md","target":"hello","replacement":"hello-kipivo"}"#,
+        )
+        .unwrap();
+
+        let grep_raw = execute_scoped_tool(
+            &prepared.worktree_path,
+            "grep",
+            r#"{"pattern":"hello-kipivo"}"#,
+        )
+        .unwrap();
+        let grep_val: serde_json::Value = serde_json::from_str(&grep_raw).unwrap();
+        assert_eq!(grep_val["matches"].as_array().unwrap().len(), 1);
+
+        let diff_raw = execute_scoped_tool(&prepared.worktree_path, "git_diff", r#"{}"#).unwrap();
+        let diff_val: serde_json::Value = serde_json::from_str(&diff_raw).unwrap();
+        assert!(diff_val["diff"].as_str().unwrap().contains("+hello-kipivo"));
+
+        let cp_raw = execute_scoped_tool(
+            &prepared.worktree_path,
+            "checkpoint_create",
+            r#"{"message":"wave3 checkpoint"}"#,
+        )
+        .unwrap();
+        let cp_val: serde_json::Value = serde_json::from_str(&cp_raw).unwrap();
+        assert_eq!(cp_val["committed"], json!(true));
+        assert_ne!(cp_val["commitSha"].as_str().unwrap(), base_sha);
 
         let merged_sha = merge_worktree_branch(
             &root,

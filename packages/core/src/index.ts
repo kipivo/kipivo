@@ -1,12 +1,20 @@
 export {
   BudgetGuard,
+  ContextCompactor,
+  createSubagentPlan,
   McpToolBridge,
+  ProviderPool,
   type BudgetLimit,
   type BudgetSnapshot,
+  type CompactableTurn,
+  type CompactionAnchors,
+  type CompactionResult,
   type McpInvocationDecision,
   type McpServerDescriptor,
   type McpToolDescriptor,
   type McpTransportKind,
+  type ModelProviderProfile,
+  type SubagentInvocationPlan,
   type TokenUsageDelta,
 } from "./agents/index.js";
 export { KipivoCoreEngine, type CommandResult, type CoreEngineDeps } from "./engine/index.js";

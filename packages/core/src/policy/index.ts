@@ -23,7 +23,7 @@ const IMMUTABLE_KERNEL_PATHS = [
   ".github/workflows/",
 ];
 
-const READ_ONLY_TOOLS = new Set(["read", "list", "search", "grep", "status", "diff"]);
+const READ_ONLY_TOOLS = new Set(["read", "list", "search", "grep", "status", "diff", "git_diff"]);
 
 const HIGH_RISK_SHELL_PATTERNS = [
   /\brm\s+-rf\b/i,
@@ -107,8 +107,12 @@ export class PolicyEngine {
       };
     }
 
-    if (input.actionKind === "write" || input.actionKind === "edit") {
-      return { effect: "allow", reason: "Scoped worktree file edit" };
+    if (
+      input.actionKind === "write" ||
+      input.actionKind === "edit" ||
+      input.actionKind === "checkpoint_create"
+    ) {
+      return { effect: "allow", reason: "Scoped worktree file edit or checkpoint" };
     }
 
     return {

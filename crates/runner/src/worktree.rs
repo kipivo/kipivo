@@ -252,6 +252,82 @@ pub fn execute_scoped_tool(
             entries.sort();
             Ok(json!({ "path": rel, "entries": entries }).to_string())
         }
+        "grep" => {
+            let pattern = args
+                .get("pattern")
+                .and_then(Value::as_str)
+                .ok_or_else(|| "missing pattern".to_string())?;
+            if pattern.is_empty() {
+                return Err("pattern must not be empty".to_string());
+            }
+            let rel = args.get("path").and_then(Value::as_str).unwrap_or(".");
+            let root = if rel == "." {
+                fs::canonicalize(worktree_path)
+                    .map_err(|err| format!("failed to canonicalize worktree root: {err}"))?
+            } else {
+                resolve_confined_path(worktree_path, rel)?
+            };
+            let max_matches = args
+                .get("maxMatches")
+                .and_then(Value::as_u64)
+                .unwrap_or(100)
+                .min(500) as usize;
+            let canonical_base = fs::canonicalize(worktree_path)
+                .map_err(|err| format!("failed to canonicalize worktree root: {err}"))?;
+            let mut matches = Vec::new();
+            grep_recursive(&canonical_base, &root, pattern, max_matches, &mut matches)?;
+            Ok(json!({ "pattern": pattern, "matches": matches }).to_string())
+        }
+        "git_diff" => {
+            let base_ref = args.get("baseRef").and_then(Value::as_str);
+            let output = if let Some(base) = base_ref {
+                Command::new("git")
+                    .args(["diff", base])
+                    .current_dir(worktree_path)
+                    .output()
+            } else {
+                Command::new("git")
+                    .args(["diff", "HEAD"])
+                    .current_dir(worktree_path)
+                    .output()
+            }
+            .map_err(|err| format!("failed to run git diff: {err}"))?;
+            if !output.status.success() {
+                return Err(format!(
+                    "git diff failed: {}",
+                    String::from_utf8_lossy(&output.stderr).trim()
+                ));
+            }
+            let diff = String::from_utf8_lossy(&output.stdout).to_string();
+            Ok(json!({ "diff": diff }).to_string())
+        }
+        "checkpoint_create" => {
+            let message = args
+                .get("message")
+                .and_then(Value::as_str)
+                .unwrap_or("kipivo: checkpoint snapshot");
+            let status = git_stdout(worktree_path, &["status", "--porcelain"])?;
+            let committed = if !status.is_empty() {
+                git_stdout(worktree_path, &["add", "-A"])?;
+                git_stdout(
+                    worktree_path,
+                    &[
+                        "-c",
+                        "user.name=Kipivo Runner",
+                        "-c",
+                        "user.email=runner@kipivo.local",
+                        "commit",
+                        "-m",
+                        message,
+                    ],
+                )?;
+                true
+            } else {
+                false
+            };
+            let commit_sha = git_stdout(worktree_path, &["rev-parse", "HEAD"])?;
+            Ok(json!({ "commitSha": commit_sha, "committed": committed }).to_string())
+        }
         "bash" | "shell" => {
             let cmd = args
                 .get("cmd")
@@ -334,6 +410,64 @@ pub fn merge_worktree_branch(
             git_stdout(root_path, &["rev-parse", "HEAD"])
         }
     }
+}
+
+fn grep_recursive(
+    base_dir: &Path,
+    current: &Path,
+    pattern: &str,
+    max_matches: usize,
+    out: &mut Vec<Value>,
+) -> Result<(), String> {
+    if out.len() >= max_matches {
+        return Ok(());
+    }
+    if current.is_file() {
+        let Ok(content) = fs::read_to_string(current) else {
+            return Ok(());
+        };
+        let rel = current
+            .strip_prefix(base_dir)
+            .unwrap_or(current)
+            .to_string_lossy()
+            .to_string();
+        for (idx, line) in content.lines().enumerate() {
+            if line.contains(pattern) {
+                out.push(json!({
+                    "path": rel,
+                    "line": idx + 1,
+                    "text": line,
+                }));
+                if out.len() >= max_matches {
+                    break;
+                }
+            }
+        }
+        return Ok(());
+    }
+    if !current.is_dir() {
+        return Ok(());
+    }
+    let mut entries: Vec<PathBuf> = fs::read_dir(current)
+        .map_err(|err| format!("failed to scan directory: {err}"))?
+        .filter_map(|e| e.ok().map(|entry| entry.path()))
+        .collect();
+    entries.sort();
+    for entry_path in entries {
+        if let Some(name) = entry_path.file_name().and_then(|n| n.to_str())
+            && matches!(name, ".git" | "node_modules" | "target" | ".output")
+        {
+            continue;
+        }
+        if entry_path.is_symlink() {
+            continue;
+        }
+        grep_recursive(base_dir, &entry_path, pattern, max_matches, out)?;
+        if out.len() >= max_matches {
+            break;
+        }
+    }
+    Ok(())
 }
 
 fn git_stdout(cwd: &Path, args: &[&str]) -> Result<String, String> {

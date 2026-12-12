@@ -118,9 +118,21 @@ export async function startDaemon(options: StartDaemonOptions = {}): Promise<Run
   };
 
   let proactiveRef: ProactiveOrchestrator | null = null;
+  const resolveLocalSecret = (secretKeyName: string): string | undefined => {
+    const vaultPath = path.join(stateDir, "secrets.vault.json");
+    if (!fs.existsSync(vaultPath)) return undefined;
+    try {
+      const parsed = JSON.parse(fs.readFileSync(vaultPath, "utf8")) as Record<string, string>;
+      return parsed[secretKeyName];
+    } catch {
+      return undefined;
+    }
+  };
   const harness =
     options.harness ??
     new PiHarnessAdapter({
+      transcriptDir: path.join(stateDir, "transcripts"),
+      resolveApiKey: resolveLocalSecret,
       compileRunPrompt: (ctx) =>
         proactiveRef ? proactiveRef.compileHarnessRunPrompt(ctx) : ctx.task.prompt,
     });
@@ -131,6 +143,20 @@ export async function startDaemon(options: StartDaemonOptions = {}): Promise<Run
     ids,
     hash,
     harness,
+  });
+
+  // Forward live `run.steered` workspace events directly into active PiHarnessAdapter sessions
+  engine.onWorkspaceEvent((ev) => {
+    if (ev.kind === "run.steered" && harness instanceof PiHarnessAdapter) {
+      const payload = ev.payload as {
+        runId?: string;
+        message?: string;
+        mode?: "queue" | "interrupt";
+      };
+      if (payload.runId && payload.message) {
+        harness.steerRun(payload.runId, payload.message, payload.mode ?? "queue");
+      }
+    }
   });
 
   discoverSkillsIntoRegistry(
