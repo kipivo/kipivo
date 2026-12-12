@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import type { CoreRpcClient } from "@kipivo/client";
+import { planTemplate, type CoreRpcClient } from "@kipivo/client";
 import { BotPlanConfigSchema, BotPlanScheduleSchema, type BotPlan } from "@kipivo/protocol/domain";
 
 export async function runBotPlans(
@@ -21,6 +21,17 @@ export async function runBotPlans(
     if (!value) throw new Error("Missing --" + name);
     return value;
   }
+  const description = flag("describe");
+  if (description) {
+    if (!["preview", "create", "edit", "update"].includes(command ?? ""))
+      throw new Error("--describe is only available for preview, create or edit");
+    if (args.filter((a) => a === "--describe").length !== 1)
+      throw new Error("Describe one schedule at a time");
+    if (command !== "preview" && !args.includes("--confirm"))
+      throw new Error(
+        "Preview the schedule with bot plans preview --describe, then pass --confirm",
+      );
+  }
   function schedule(previous?: BotPlan["schedule"]) {
     const weekdays = flag("weekdays");
     const time = flag("daily") ?? weekdays,
@@ -29,6 +40,15 @@ export async function runBotPlans(
       throw new Error("Choose --daily HH:mm, --weekdays HH:mm or --interval SECONDS");
     const timeZone =
       flag("timezone") ?? previous?.timeZone ?? Intl.DateTimeFormat().resolvedOptions().timeZone;
+    if (description) {
+      if (time || interval) throw new Error("Choose --describe or an explicit schedule");
+      const parsed = planTemplate(description, timeZone);
+      if (!parsed)
+        throw new Error(
+          "Unsupported time or time zone. Try 'every 30 minutes' or 'weekdays at 09:00'.",
+        );
+      return parsed;
+    }
     if (!time && !interval && !previous)
       throw new Error("Expected --daily HH:mm or --interval SECONDS");
     return BotPlanScheduleSchema.parse(
@@ -39,7 +59,11 @@ export async function runBotPlans(
           : { ...previous, timeZone },
     );
   }
-  if (command === "preview") return print(await api.preview({ schedule: schedule() }));
+  if (command === "preview") {
+    const value = schedule();
+    const preview = await api.preview({ schedule: value });
+    return print({ ...preview, schedule: value });
+  }
   const botId = need("bot");
   const workspaceId =
     flag("workspace") ?? (await client.bots.list({})).find((b) => b.id === botId)?.workspaceId;

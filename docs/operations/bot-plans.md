@@ -6,19 +6,20 @@
 
 1. 登录，在「我的 Bot」中选择一个 Bot。首次使用时先[关联文件夹并建立对话](bot-host.md)。一个 Bot 可以有多个文件夹，每条计划只检查其中一个。
 2. 打开「计划」，选择「新建计划」。核对文件夹和投递对话。需要跟随目标状态时可选同一工作区的活跃 Goal。
-3. 选择每天、周一至周五或固定间隔。也可以输入「工作日上午帮我看失败任务」或 `Every weekday at 09:00`，点击「应用时间」。本机规则只能填写时间，保存前请确认时区和下次检查。周一至周五按当地星期计算，未使用节假日日历。
+3. 选择每天、周一至周五或固定间隔。也可以输入「工作日下午三点半检查项目」「每隔两小时」或 `Every weekday at 09:00`。先核对识别出的周期和时区，点击「应用时间」。本机规则只能填写时间，保存前请确认时区和下次检查。周一至周五按当地星期计算，未使用节假日日历。
 4. 按需开启系统通知，选择静默时段，点击「保存」。用「立即检查」试跑。「检查记录」会列出计划时间、实际时间和结果。检查到新增问题后，回到原对话查看项目报告，也可以在「计划」打开未读项。
 5. 点击问题打开对应运行并核对差异或待审批操作。过期、拒绝或已解决的问题不再提供有效操作。选择「起草任务」会预填对话输入框，发送问题后可以从回答创建任务。检查项目、权限和内容，再确认执行。
 
 ## CLI
 
-从源码运行时可将 `kipivo` 替换成 `node apps/cli/dist/index.js`。使用同一个本机状态目录，先启动 Core 并登录。跨设备连接不开放计划管理。
+从源码运行时可将 `kipivo` 替换成 `node apps/cli/dist/index.js`。使用同一个本机状态根目录，先登录，再启动 Core。跨设备连接不开放计划管理。
 
 ```sh
 kipivo bot list
 # B 是 Bot ID，P 是它的 folders 中的项目 ID，T 是以下命令返回的 threadId
 kipivo bot threads --bot "$B"
 kipivo bot plans preview --daily 09:00 --timezone Asia/Shanghai
+kipivo bot plans preview --describe "工作日下午三点半" --timezone Asia/Shanghai
 kipivo bot plans create --bot "$B" --project "$P" --thread "$T" \
   --name "早间检查" --weekdays 09:00 --timezone Asia/Shanghai \
   --quiet 22:00-08:00 --notify on
@@ -34,6 +35,8 @@ kipivo bot plans pause --bot "$B" --plan "$PLAN"
 kipivo bot plans resume --bot "$B" --plan "$PLAN"
 ```
 
+- 桌面与 CLI 共用本地时间识别规则。`--describe` 支持每天、周一到周五、按分钟或小时重复的时间，例如 `weekdays at 3:30 pm` 或 `every 30 minutes`。`preview` 返回周期、时区和下次检查时间。预览不会创建计划。使用 `--describe` 创建或编辑时，核对后传入相同的描述与时区并加 `--confirm`，不可混用其他时间参数。无法识别时可手动设置。
+- 只描述时段时，上午默认 09:00，中午 12:00，下午 15:00，晚上 20:00。提到「失败任务」等词只帮助识别时间，检查范围仍为指定项目的失败、检查异常和待审批项。不会执行描述中的命令或调用模型。
 - 创建或编辑时用 `--daily HH:mm`、`--weekdays HH:mm` 或 `--interval 秒数` 选择一种周期。间隔为 60 秒至 31 天，桌面界面使用分钟。未指定时区时使用客户端系统时区。保存后的计划固定使用该时区，返回的 ISO 时间为 UTC。
 - `--goal ID` 关联活跃目标，`--goal none` 清除关联。`--quiet off` 关闭静默。编辑可只传待修改字段，更改 `--project` 或 `--thread` 时另加 `--confirm`。
 - `run --request-id UUID` 可安全重试，同一计划和请求 ID 返回同一份结果。`history` 与 `reports` 每页最多 50 条，`--before ID` 用上一页最后一条记录的 ID 继续读取。

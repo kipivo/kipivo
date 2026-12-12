@@ -824,6 +824,22 @@ test("bot plans use a private workspace, local CLI, durable notifications and no
     );
     return result;
   }
+  const described = ["--describe", "工作日下午三点半检查项目", "--timezone", "Asia/Shanghai"];
+  const preview = await cli("preview", ...described);
+  assert.deepEqual(preview.schedule, {
+    kind: "daily",
+    weekdaysOnly: true,
+    time: "15:30",
+    timeZone: "Asia/Shanghai",
+  });
+  assert.ok(Date.parse(preview.nextAt) > Date.now());
+  await assert.rejects(cli("preview", ...described, "--daily", "09:00"), /explicit schedule/);
+  await assert.rejects(cli("preview", "--describe", "每隔两小时自动执行任务"), /Unsupported/);
+  await assert.rejects(
+    cli("create", ...described, "--project", projectId, "--thread", threadId),
+    /--confirm/,
+  );
+  assert.equal((await rpc.botPlans.list(scope)).length, 0);
   const plan = await cli(
     "create",
     "--project",
@@ -852,6 +868,12 @@ test("bot plans use a private workspace, local CLI, durable notifications and no
   assert.equal((await rpc.botPlans.reports({ ...scope, threadId })).length, 1);
   assert.ok((await cli("read", "--receipt", receipt.id)).readAt);
   assert.equal((await cli("run", ...id)).reason, "no_change");
+  const edited = await cli("edit", ...id, "--describe", "every 2 hours", "--confirm");
+  assert.deepEqual(edited.schedule, {
+    kind: "interval",
+    intervalSeconds: 7200,
+    timeZone: "Asia/Shanghai",
+  });
   assert.equal((await cli("edit", ...id, "--interval", "600")).schedule.intervalSeconds, 600);
   assert.equal((await cli("pause", ...id)).paused, "manual");
   assert.equal((await cli("resume", ...id)).paused, null);

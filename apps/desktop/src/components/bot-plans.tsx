@@ -1,4 +1,4 @@
-import type { CoreRpcClient } from "@kipivo/client";
+import { planTemplate, type CoreRpcClient } from "@kipivo/client";
 import { useLocale, useTranslations } from "@kipivo/i18n/desktop";
 import type {
   Bot,
@@ -9,7 +9,6 @@ import type {
 } from "@kipivo/protocol/domain";
 import { Button } from "@kipivo/ui/web";
 import { useEffect, useMemo, useState } from "react";
-import { planTemplate } from "../lib/bot-plan-template";
 import { botField } from "./bot-settings";
 
 type Props = {
@@ -191,6 +190,10 @@ function PlanForm({
   );
   const { schedule, quietHours } = draft;
   const { timeZone } = schedule;
+  const suggestion = useMemo(
+    () => (template.trim() ? planTemplate(template, timeZone) : undefined),
+    [template, timeZone],
+  );
   const changed = plan && (plan.projectId !== draft.projectId || plan.threadId !== draft.threadId);
   useEffect(() => {
     let live = true;
@@ -211,6 +214,7 @@ function PlanForm({
     };
   }, [schedule, rpc]);
   function patch(values: Partial<BotPlanConfig>) {
+    if (values.schedule) setNext(undefined);
     setDraft((before) => ({ ...before, ...values }));
   }
   async function save() {
@@ -311,7 +315,7 @@ function PlanForm({
           {t("plans.suggest")}
           <input
             className={botField}
-            maxLength={80}
+            maxLength={120}
             placeholder={t("plans.sample")}
             value={template}
             onChange={(e) => setTemplate(e.target.value)}
@@ -320,11 +324,10 @@ function PlanForm({
         <Button
           type="button"
           variant="secondary"
-          disabled={!planTemplate(template, timeZone)}
+          disabled={!suggestion}
           onClick={() => {
-            const value = planTemplate(template, timeZone);
-            if (value) {
-              patch({ schedule: value });
+            if (suggestion) {
+              patch({ schedule: suggestion });
               setTemplate("");
             }
           }}
@@ -332,6 +335,20 @@ function PlanForm({
           {t("plans.apply")}
         </Button>
       </div>
+      {template.trim() && (
+        <p role="status" className="text-xs text-muted-foreground">
+          {suggestion
+            ? [
+                suggestion.kind === "interval"
+                  ? t("plans.everyMinutes", { count: suggestion.intervalSeconds / 60 })
+                  : t(suggestion.weekdaysOnly ? "plans.weekdays" : "plans.daily") +
+                    " " +
+                    suggestion.time,
+                suggestion.timeZone,
+              ].join(" · ")
+            : t("plans.unrecognized")}
+        </p>
+      )}
       <div className="grid grid-cols-2 items-end gap-2">
         <select
           className={botField}

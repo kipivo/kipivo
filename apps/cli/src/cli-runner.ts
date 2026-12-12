@@ -499,6 +499,7 @@ async function dispatchCli(argv: readonly string[], io: CliIo, stateDir: string)
         "  bot ask --bot <id> --message <text> [--project <id> ... | --no-projects] [--thread <id>] [--search <literal>|--smart-search] [--request-id <uuid>]",
         "  bot threads|history|remember --bot <id> [--thread <id>] [--before <turn>] [--memory <text>]",
         "  bot run --bot <id> --project <id> --turn <id> --prompt <task> [--environment local|container|remote] --confirm",
+        "  bot plans preview --describe <time> [--timezone <zone>] (use --confirm for create/edit)",
         "  bot plans preview|list|create|update|pause|resume|remove|run|history|reports|read [--bot <id>]",
         "  stop                         Gracefully shut down daemon & Runner",
         "  workspaces [create]          List or create workspaces",
