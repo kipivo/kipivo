@@ -44,7 +44,7 @@ kipivo/
 ## Prerequisites
 
 - **Node.js** `>= 24.0.0` (built-in `node:sqlite` with FTS5 and `backup()`)
-- **pnpm** `11.x`
+- **pnpm** `12.x` (see `packageManager` in `package.json` for the pinned version)
 - **Rust** stable toolchain (`cargo`, `rustfmt`, `clippy`)
 
 ## Quick Start
