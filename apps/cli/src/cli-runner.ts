@@ -492,7 +492,7 @@ async function dispatchCli(argv: readonly string[], io: CliIo, stateDir: string)
         "  bot thread --bot <id> --thread <id> [--title <title>|--pin|--unpin|--archive|--restore]",
         "  bot memory list|preview|source|save|accept|reject|delete --bot <id> [--id <id>] [--turn <id>] [--project <id>|--global] [--text <text>]",
         "    [--key K] [--search Q] [--source chat|manual] [--replace ID --version N --confirm]",
-        "  bot knowledge list|build|clear|search --bot <id> [--project <id>] [--query <text>] [--confirm]",
+        "  bot knowledge list|build|watch|unwatch|clear|search --bot <id> [--project <id>] [--query <text>] [--confirm]",
         "  bot automations list|create|get|history|enable|pause|refresh|remove --bot <id> [--id <id>] [--digest <digest> --confirm]",
         "    create --thread <id> --project <id> --name <name> --prompt <text> (--describe <time>|--daily HH:mm|--weekdays HH:mm|--interval <seconds>) [--timezone <zone>] --max-runs <n> --failure-limit <n>",
         "  bot jobs --help",

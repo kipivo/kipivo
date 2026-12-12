@@ -11,17 +11,27 @@
 ```sh
 kipivo bot knowledge build --bot "$B" --project "$P" --confirm
 kipivo bot knowledge build --bot "$B" --project "$Q" --confirm
+kipivo bot knowledge watch --bot "$B" --project "$P" --confirm
 kipivo bot knowledge list --bot "$B"
 kipivo bot knowledge search --bot "$B" --project "$P" --project "$Q" --query "登录回调"
 kipivo bot ask --bot "$B" --project "$P" --message "这个项目如何处理登录回调？" --smart-search
+kipivo bot knowledge unwatch --bot "$B" --project "$P" --confirm
 kipivo bot knowledge clear --bot "$B" --project "$P" --confirm
 ```
 
 `knowledge search` 省略 `--project` 时查找当前 Bot 的全部关联目录。每个项目最多返回 6 项，跨项目轮流取结果，总计最多 32 项。索引采用 SQLite FTS5 关键词匹配，支持拆分驼峰标识符和相邻汉字组合。可尝试完整类名、文件名或两个以上汉字的关键词。
 
-## 更新与范围
+## 自动更新
+
+索引建立后，在文件夹旁选择「自动更新」并确认，或在主机执行 `watch`。每个文件夹单独开启，默认关闭。「停止自动更新」或 `unwatch` 保留已有索引。`list` 中的 `indexedAt` 是上次建索引的时间，`checkedAt` 是上次成功检查时间，`nextCheckAt` 是下次检查时间。
+
+- 登录有效且 Core 运行时，每 5 分钟检查一次。调度器每轮最多检查 8 个到期目录，按到期顺序逐个处理。主机休眠或账号未登录时，更新会顺延，恢复后只检查当前版本。
+- Git 先比对 HEAD。普通目录按下述限制重新读取文件。内容发生变化时，重用路径、起始行和文本未变的片段，仅更新对应版本。新文件、修改和删除都会反映在下一次成功更新中。
+- 目录身份改变、检查失败或停用 Bot 会暂停自动更新，`pausedReason` 显示原因。目录被替换后，请先核对路径，再手动重建并重新开启。解绑或清除索引也会删除该目录的自动更新设置。
+
+## 范围与限制
 
 - Git 读取已提交的 HEAD。普通目录读取磁盘上的常见源码和文档。排除隐藏路径、敏感文件名、符号链接及不受支持的格式。过滤不能识别所有秘密，请只关联允许检索的目录。
 - 每个项目扫描上限为 1,500 个条目、4 MiB、每个文件 128 KiB，最多保留 1,200 个片段，每片最多 640 个字符。出现「仅部分内容已索引」时，可缩小授权目录或使用精确搜索。
-- 手动重建采用整份替换。命中时复核目录授权、文件版本和片段摘要。失效候选会被排除，`staleProjectIds` 标出需重建的项目。新增文件和新词要重建后才会出现在索引结果里，没有过期提示也可能存在未收录的变化。
+- 索引变更在一次事务内生效。命中时复核目录授权、文件版本和片段摘要。失效候选会被排除，`staleProjectIds` 标出需重建的项目。新增文件和新词要等索引更新后才会出现在结果里，没有过期提示也可能存在未收录的变化。
 - 索引按登录用户、Bot 和项目隔离。索引表保存相对路径、行号、版本、片段摘要和分词哈希，不保存原文。哈希仍可能泄露可猜测的关键词，应保护本机数据库。清除索引和解绑均不删除源文件或已有对话。在线备份及工作区导出不携带可查询的知识索引。

@@ -7,6 +7,9 @@ export const KnowledgeIndexSchema = z.object({
   files: z.number().int().nonnegative(),
   chunks: z.number().int().nonnegative(),
   truncated: z.boolean(),
+  nextCheckAt: z.string().datetime().nullable(),
+  checkedAt: z.string().datetime(),
+  pausedReason: z.enum(["folder_changed", "scan_failed", "bot_disabled"]).nullable(),
 });
 export type KnowledgeIndex = z.infer<typeof KnowledgeIndexSchema>;
 export const KnowledgeHitSchema = z.object({

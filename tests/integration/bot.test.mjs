@@ -651,7 +651,20 @@ test(
     const stale = await knowledge("search", "--query", "fromPlain");
     assert.deepEqual(stale.staleProjectIds, [plainId]);
     assert.deepEqual(stale.hits, []);
+    await assert.rejects(knowledge("watch", "--project", plainId), /confirm/);
+    const watching = await knowledge("watch", "--project", plainId, "--confirm");
+    const dueAt = Date.parse(watching.nextCheckAt);
+    assert.ok(Number.isFinite(dueAt));
+    const indexState = async () =>
+      (await rpc.botKnowledge.list(target)).find((item) => item.projectId === plainId);
+    await daemon.scheduler.tickOnce(dueAt);
+    for (let i = 0; i < 100 && (await indexState()).revision === watching.revision; i++)
+      await delay(20);
+    assert.equal((await knowledge("search", "--query", "changed")).hits[0]?.projectId, plainId);
+    assert.equal((await knowledge("unwatch", "--project", plainId, "--confirm")).nextCheckAt, null);
     fs.writeFileSync(path.join(plain, "demo.ts"), "botFixture fromPlain");
+    await buildIndex(plainId);
+    assert.equal((await indexState()).nextCheckAt, null);
     await assert.rejects(
       rpc.bots.source({ ...target, turnId: first.id, index: 0 }),
       /BOT_SOURCE_CHANGED/,

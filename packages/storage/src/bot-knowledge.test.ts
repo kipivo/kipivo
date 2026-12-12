@@ -20,14 +20,21 @@ test("knowledge stores only hashed terms and removes the postings on rebuild or 
         files: 1,
         chunks: 1,
         truncated: false,
+        nextCheckAt: null,
+        checkedAt: "2026-12-12T00:00:00Z",
+        pausedReason: null,
       },
       "generation",
+      "identity",
       [{ path: "demo.ts", line: 1, revision: "rev", text: value }],
     );
   build("a", "function validateSession() {} // 登录校验");
   build("b", "function refreshSession() {}");
   assert.equal(store.candidates("a", "Session", 2).length, 1);
   assert.equal(store.candidates("b", "validate", 2).length, 0);
+  assert.equal(store.candidates("a", "validateSession", 2).length, 1);
+  assert.equal(store.candidates("b", "validateSession", 2).length, 0);
+  assert.equal(store.candidates("a", "demoWatchTest", 2).length, 0);
   assert.deepEqual(
     store.list({ workspaceId: "w", id: "one" }).map((i) => i.projectId),
     ["a"],
@@ -43,6 +50,17 @@ test("knowledge stores only hashed terms and removes the postings on rebuild or 
   const vocabulary = db.prepare("SELECT term FROM vocab").all();
   assert.ok(vocabulary.length > 0);
   assert.ok(vocabulary.every((row) => /^[a-f0-9]{24}$/.test(String(row.term))));
+  // An unrelated commit must not rebuild the FTS postings of a stable passage.
+  db.exec(`CREATE TEMP TRIGGER protect_stable BEFORE DELETE ON bot_knowledge_chunks
+    WHEN old.project_id='b' BEGIN SELECT RAISE(ABORT,'stable posting removed'); END;`);
+  store.replace(
+    { ...store.list({ workspaceId: "v", id: "two" })[0]!, revision: "updated" },
+    "new-generation",
+    "identity",
+    [{ path: "demo.ts", line: 1, text: "function refreshSession() {}", revision: "updated" }],
+  );
+  assert.equal(store.candidates("b", "refresh", 1)[0]?.revision, "updated");
+  db.exec("DROP TRIGGER protect_stable");
   db.exec("BEGIN");
   build("a", "unrelated");
   db.exec("ROLLBACK");

@@ -246,7 +246,12 @@ export async function startDaemon(options: StartDaemonOptions = {}): Promise<Run
 
   let stopFn: (reason?: string) => Promise<void> = async () => {};
 
-  const botKnowledge = new BotKnowledgeService({ storage, folders, nowIso: clock.nowIso });
+  const botKnowledge = new BotKnowledgeService({
+    storage,
+    folders,
+    nowMs: clock.nowMs,
+    active: (now) => botPlans.active(now),
+  });
   const botService = new BotService({
     store: storage.bots,
     storage,
@@ -293,6 +298,7 @@ export async function startDaemon(options: StartDaemonOptions = {}): Promise<Run
     validFolder: (folder) => folders.valid(folder),
   });
   const scheduler = new RoutineScheduler({
+    botKnowledge,
     botAutomations,
     botJobs,
     proactive,
@@ -868,6 +874,7 @@ export async function startDaemon(options: StartDaemonOptions = {}): Promise<Run
     if (stopped) return;
     stopped = true;
     scheduler.stop();
+    botKnowledge.close();
     botAutomations.close();
     botJobs.close();
     mcpRuntime.stop();

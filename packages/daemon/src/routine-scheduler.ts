@@ -12,6 +12,7 @@ export interface RoutineSchedulerOptions {
   proactive: ProactiveOrchestrator;
   botPlans?: { tick(nowMs: number): void };
   botJobs?: { tick(nowMs: number): void };
+  botKnowledge?: { tick(nowMs: number): Promise<void> };
   botAutomations?: { tick(nowMs: number): void };
   intervalMs?: number;
   nowMs?: () => number;
@@ -31,6 +32,7 @@ export interface RoutineSchedulerOptions {
  * and stops cleanly on daemon shutdown.
  */
 export class RoutineScheduler {
+  readonly #botKnowledge?: RoutineSchedulerOptions["botKnowledge"];
   readonly #botAutomations?: RoutineSchedulerOptions["botAutomations"];
   readonly #botJobs?: RoutineSchedulerOptions["botJobs"];
   readonly #botPlans?: RoutineSchedulerOptions["botPlans"];
@@ -48,6 +50,7 @@ export class RoutineScheduler {
     this.#proactive = options.proactive;
     this.#botPlans = options.botPlans;
     this.#botJobs = options.botJobs;
+    this.#botKnowledge = options.botKnowledge;
     this.#botAutomations = options.botAutomations;
     this.#intervalMs = Math.max(50, options.intervalMs ?? 30_000);
     this.#nowMs = options.nowMs ?? (() => Date.now());
@@ -86,6 +89,10 @@ export class RoutineScheduler {
       this.#botPlans?.tick(nowMs);
       this.#botJobs?.tick(nowMs);
       this.#botAutomations?.tick(nowMs);
+      // Filesystem scans must not delay approval handling or other routine ticks.
+      void this.#botKnowledge?.tick(nowMs).catch(() => {
+        /* Retry on the next heartbeat. */
+      });
       const results = await this.#proactive.evaluateDueRoutines(nowMs);
       this.#tickCount += 1;
       this.#lastTickAt = new Date(nowMs).toISOString();

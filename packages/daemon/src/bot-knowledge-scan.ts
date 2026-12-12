@@ -1,7 +1,7 @@
 import { isUtf8 } from "node:buffer";
 import { execFile } from "node:child_process";
 import { createHash } from "node:crypto";
-import { constants, type BigIntStats } from "node:fs";
+import { constants, lstatSync, type BigIntStats } from "node:fs";
 import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
@@ -99,6 +99,14 @@ async function gitMetadata(dir: string) {
     if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
     return undefined;
   }
+}
+
+function identity(stat: BigIntStats) {
+  if (!stat.isDirectory()) throw new Error("BOT_FOLDER_INVALID");
+  return sha256([stat.dev, stat.ino, stat.birthtimeNs].join(":"));
+}
+export function folderIdentity(project: Project) {
+  return identity(lstatSync(project.rootPath, { bigint: true }));
 }
 
 async function checkRoot(project: Project) {
@@ -264,11 +272,20 @@ function git(root: string, args: string[], budget: Budget, input?: string) {
   });
 }
 
-async function gitSources(root: string, budget: Budget, wanted?: Set<string>) {
-  const head = async () =>
-    (await git(root, ["rev-parse", "--verify", "HEAD^{commit}"], budget)).toString().trim();
-  const revision = await head();
+export async function knowledgeHead(project: Project, expected: string) {
+  if (identity(await checkRoot(project)) !== expected) throw new Error("BOT_FOLDER_INVALID");
+  return gitHead(project.rootPath, { bytes: 0, truncated: false });
+}
+
+async function gitHead(root: string, budget: Budget) {
+  const revision = (await git(root, ["rev-parse", "--verify", "HEAD^{commit}"], budget))
+    .toString()
+    .trim();
   if (!COMMIT.test(revision)) throw new Error("BOT_SEARCH_FAILED");
+  return revision;
+}
+async function gitSources(root: string, budget: Budget, wanted?: Set<string>) {
+  const revision = await gitHead(root, budget);
   // On lookup, limit ls-tree to the exact candidate paths when the argument
   // vector fits comfortably on all supported systems. Disable Git pathspec magic.
   const names = wanted && Buffer.byteLength([...wanted].join("\0")) < 16 * 1024 ? [...wanted] : [];
@@ -319,12 +336,18 @@ async function gitSources(root: string, budget: Budget, wanted?: Set<string>) {
       offset = end + 1;
     }
   }
-  if ((await head()) !== revision) throw new Error("BOT_SOURCE_CHANGED");
+  if ((await gitHead(root, budget)) !== revision) throw new Error("BOT_SOURCE_CHANGED");
   return { revision, sources };
 }
 
-async function readProject(project: Project, budget: Budget, wanted?: Set<string>) {
+async function readProject(
+  project: Project,
+  budget: Budget,
+  wanted?: Set<string>,
+  expected?: string,
+) {
   const root = await checkRoot(project);
+  if (expected && expected !== identity(root)) throw new Error("BOT_FOLDER_INVALID");
   const result =
     project.kind === "git"
       ? await gitSources(project.rootPath, budget, wanted)
@@ -334,11 +357,11 @@ async function readProject(project: Project, budget: Budget, wanted?: Set<string
   return result;
 }
 
-export async function scanKnowledge(project: Project) {
+export async function scanKnowledge(project: Project, expected?: string) {
   const budget = { bytes: MAX_BYTES, truncated: false };
   const chunks: KnowledgeChunk[] = [];
   try {
-    const { revision, sources } = await readProject(project, budget);
+    const { revision, sources } = await readProject(project, budget, undefined, expected);
     // Round-robin so a long file cannot crowd out the rest of a project.
     const active = sources.map((file) => extract(file, budget));
     while (active.length) {

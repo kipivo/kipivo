@@ -11,6 +11,9 @@ const target = BotScopeSchema.extend({ projectId: EntityIdSchema });
 export const botKnowledgeContract = {
   list: oc.input(BotScopeSchema).output(z.array(KnowledgeIndexSchema)),
   build: oc.input(target.extend({ confirm: z.literal(true) })).output(KnowledgeIndexSchema),
+  autoRefresh: oc
+    .input(target.extend({ enabled: z.boolean(), confirm: z.literal(true) }))
+    .output(KnowledgeIndexSchema),
   clear: oc.input(target.extend({ confirm: z.literal(true) })).output(z.boolean()),
   search: oc
     .input(

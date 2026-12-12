@@ -5,6 +5,7 @@ import { Button } from "@kipivo/ui/web";
 import { useState, useEffect } from "react";
 import { botField } from "./bot-settings";
 
+type Action = "build" | "clear" | "watch" | "unwatch";
 export function BotKnowledgePane({ bot, rpc }: { bot: Bot; rpc: CoreRpcClient }) {
   const t = useTranslations();
   const scope = { workspaceId: bot.workspaceId, botId: bot.id };
@@ -14,7 +15,8 @@ export function BotKnowledgePane({ bot, rpc }: { bot: Bot; rpc: CoreRpcClient })
   const [error, setError] = useState(false);
   const [selected, setSelected] = useState<string[]>([]);
   const [query, setQuery] = useState("");
-  const [pending, setPending] = useState<{ projectId: string; action: "build" | "clear" }>();
+  const [pending, setPending] = useState<{ projectId: string; action: Action }>();
+  const [newer, setNewer] = useState(false);
   const [result, setResult] = useState<{ hits: KnowledgeHit[]; staleProjectIds: string[] }>();
   useEffect(() => {
     let live = true;
@@ -36,7 +38,37 @@ export function BotKnowledgePane({ bot, rpc }: { bot: Bot; rpc: CoreRpcClient })
       live = false;
     };
   }, [api, bot.id, bot.workspaceId]);
+  useEffect(() => {
+    if (busy || pending || error || !indexes.some((i) => i.nextCheckAt)) return;
+    let live = true;
+    const timer = setTimeout(async () => {
+      try {
+        const items = await api.list({ workspaceId: bot.workspaceId, botId: bot.id });
+        if (!live) return;
+        if (
+          result &&
+          selected.some(
+            (id) =>
+              items.find((i) => i.projectId === id)?.indexedAt !==
+              indexes.find((i) => i.projectId === id)?.indexedAt,
+          )
+        ) {
+          setResult(undefined);
+          setNewer(true);
+        }
+        setIndexes(items);
+        setSelected((old) => old.filter((id) => items.some((i) => i.projectId === id)));
+      } catch {
+        if (live) setError(true);
+      }
+    }, 30000);
+    return () => {
+      live = false;
+      clearTimeout(timer);
+    };
+  }, [busy, pending, error, indexes, selected, result, api, bot.id, bot.workspaceId]);
   async function perform(operation: () => Promise<void>) {
+    setNewer(false);
     setBusy(true);
     setError(false);
     setResult(undefined);
@@ -49,18 +81,22 @@ export function BotKnowledgePane({ bot, rpc }: { bot: Bot; rpc: CoreRpcClient })
       setBusy(false);
     }
   }
-  function change(projectId: string, action: "build" | "clear") {
+  function change(projectId: string, action: Action) {
     if (pending?.projectId !== projectId || pending.action !== action) {
       setPending({ projectId, action });
       return;
     }
     void perform(async () => {
-      await api[action]({ ...scope, projectId, confirm: true });
+      if (action === "watch" || action === "unwatch")
+        await api.autoRefresh({ ...scope, projectId, enabled: action === "watch", confirm: true });
+      else await api[action]({ ...scope, projectId, confirm: true });
       const items = await api.list(scope);
       setIndexes(items);
       setSelected((old) =>
         items
-          .filter((i) => old.includes(i.projectId) || i.projectId === projectId)
+          .filter(
+            (i) => old.includes(i.projectId) || (action === "build" && i.projectId === projectId),
+          )
           .map((i) => i.projectId),
       );
     });
@@ -99,6 +135,17 @@ export function BotKnowledgePane({ bot, rpc }: { bot: Bot; rpc: CoreRpcClient })
                     ? `${index.files} ${t("tools.files")} · ${index.chunks} ${t("tools.chunks")} · ${new Date(index.indexedAt).toLocaleString()}`
                     : t("tools.empty")}
                 </span>
+                {index?.nextCheckAt && (
+                  <span className="block text-xs text-muted-foreground">
+                    {t("tools.checked")} {new Date(index.checkedAt).toLocaleString()} ·{" "}
+                    {t("tools.nextCheck")} {new Date(index.nextCheckAt).toLocaleString()}
+                  </span>
+                )}
+                {index?.pausedReason && (
+                  <span className="block text-xs font-semibold">
+                    {t(`tools.${index.pausedReason}`)}
+                  </span>
+                )}
                 {index?.truncated && (
                   <span className="block text-xs font-semibold">{t("tools.partial")}</span>
                 )}
@@ -106,9 +153,12 @@ export function BotKnowledgePane({ bot, rpc }: { bot: Bot; rpc: CoreRpcClient })
             </label>
             {confirm ? (
               <>
+                {confirm === "watch" && (
+                  <p className="w-full text-xs text-muted-foreground">{t("tools.consent")}</p>
+                )}
                 <Button size="sm" disabled={busy} onClick={() => change(p.id, confirm)}>
                   {t("tools.confirm")} ·{" "}
-                  {t(confirm === "clear" ? "tools.clear" : index ? "tools.rebuild" : "tools.build")}
+                  {t(confirm === "build" && index ? "tools.rebuild" : `tools.${confirm}`)}
                 </Button>
                 <Button size="sm" variant="ghost" onClick={() => setPending(undefined)}>
                   {t("tools.cancel")}
@@ -124,6 +174,16 @@ export function BotKnowledgePane({ bot, rpc }: { bot: Bot; rpc: CoreRpcClient })
                 >
                   {t(index ? "tools.rebuild" : "tools.build")}
                 </Button>
+                {index && index.pausedReason !== "folder_changed" && (
+                  <Button
+                    size="sm"
+                    variant="secondary"
+                    disabled={busy}
+                    onClick={() => change(p.id, index.nextCheckAt ? "unwatch" : "watch")}
+                  >
+                    {t(index.nextCheckAt ? "tools.unwatch" : "tools.watch")}
+                  </Button>
+                )}
                 {index && (
                   <Button
                     size="sm"
@@ -144,9 +204,13 @@ export function BotKnowledgePane({ bot, rpc }: { bot: Bot; rpc: CoreRpcClient })
         onSubmit={(e) => {
           e.preventDefault();
           if (busy || !selected.length || !query.trim()) return;
-          void perform(async () =>
-            setResult(await api.search({ ...scope, query, projectIds: selected })),
-          );
+          void perform(async () => {
+            const matches = await api.search({ ...scope, query, projectIds: selected });
+            const items = await api.list(scope);
+            setIndexes(items);
+            setSelected((old) => old.filter((id) => items.some((i) => i.projectId === id)));
+            setResult(matches);
+          });
         }}
       >
         <input
@@ -166,6 +230,7 @@ export function BotKnowledgePane({ bot, rpc }: { bot: Bot; rpc: CoreRpcClient })
           {t("tools.search")}
         </Button>
       </form>
+      {newer && <p role="status">{t("tools.newer")}</p>}
       {busy && <p role="status">{t("tools.busy")}</p>}
       {error && (
         <p role="alert">

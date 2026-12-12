@@ -27,11 +27,22 @@ export async function runBotTools(
           projectIds: projects.length ? projects : undefined,
         }),
       );
+    if (command === "watch" || command === "unwatch") {
+      confirm();
+      return print(
+        await api.autoRefresh({
+          ...scope,
+          projectId: target(),
+          enabled: command === "watch",
+          confirm: true,
+        }),
+      );
+    }
     if (command === "build" || command === "clear") {
       confirm();
       return print(await api[command]({ ...scope, projectId: target(), confirm: true }));
     }
-    throw new Error("Expected knowledge list, build, clear or search");
+    throw new Error("Expected knowledge list, build, watch, unwatch, clear or search");
   }
   const api = client.botAutomations;
   if (command === "list")

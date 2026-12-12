@@ -6,8 +6,10 @@ export const BOT_KNOWLEDGE_SQL = `
 CREATE TABLE IF NOT EXISTS bot_knowledge(
  project_id TEXT PRIMARY KEY REFERENCES bot_folders(project_id) ON DELETE CASCADE,
  generation TEXT NOT NULL, indexed_at TEXT NOT NULL, revision TEXT NOT NULL,
- files INTEGER NOT NULL, chunks INTEGER NOT NULL, truncated INTEGER NOT NULL
+ files INTEGER NOT NULL, chunks INTEGER NOT NULL, truncated INTEGER NOT NULL,
+ folder_identity TEXT NOT NULL, checked_at TEXT NOT NULL, next_check_at TEXT, paused_reason TEXT
 );
+CREATE INDEX IF NOT EXISTS bot_knowledge_due ON bot_knowledge(next_check_at) WHERE next_check_at IS NOT NULL;
 CREATE TABLE IF NOT EXISTS bot_knowledge_chunks(
  id INTEGER PRIMARY KEY,
  project_id TEXT NOT NULL REFERENCES bot_knowledge(project_id) ON DELETE CASCADE,
@@ -24,7 +26,7 @@ type Candidate = Omit<Chunk, "text"> & { textHash: string };
 const hash = (value: string) => createHash("sha256").update(value).digest("hex");
 
 // Index only tokens, not source text. Split identifiers and Han bigrams for bilingual queries.
-function tokens(value: string, limit: number) {
+function tokens(value: string, limit: number, mode: "index" | "query") {
   const terms = new Set<string>();
   for (const token of value.normalize("NFKC").match(/[\p{Script=Han}]+|[A-Za-z0-9]+/gu) ?? []) {
     if (terms.size >= limit) break;
@@ -34,6 +36,9 @@ function tokens(value: string, limit: number) {
         terms.add(chars[i - 1]! + chars[i]!);
     } else {
       if (token.length >= 2 && token.length <= 96) terms.add(token.toLowerCase());
+      // Index individual words for partial searches, but keep a queried identifier
+      // intact so demoWatchTest does not match every chunk in demo.ts.
+      if (mode === "query") continue;
       for (const part of token.split(/(?<=[a-z0-9])(?=[A-Z])/)) {
         if (part.length >= 2 && part.length <= 64) terms.add(part.toLowerCase());
         if (terms.size >= limit) break;
@@ -47,11 +52,69 @@ export class BotKnowledgeStore {
   constructor(private readonly db: DatabaseSync) {}
   list(bot: { workspaceId: string; id: string }): KnowledgeIndex[] {
     return this.db
-      .prepare(`SELECT k.project_id AS projectId,indexed_at AS indexedAt,revision,files,chunks,truncated
+      .prepare(`SELECT k.project_id AS projectId,indexed_at AS indexedAt,revision,files,chunks,truncated,
+    checked_at AS checkedAt,next_check_at AS nextCheckAt,paused_reason AS pausedReason
     FROM bot_knowledge k JOIN bot_folders f ON k.project_id=f.project_id
     WHERE f.workspace_id=? AND f.bot_id=? ORDER BY f.rowid`)
       .all(bot.workspaceId, bot.id)
       .map((row) => ({ ...row, truncated: !!row.truncated })) as KnowledgeIndex[];
+  }
+  state(projectId: string) {
+    return this.db
+      .prepare(`SELECT generation,folder_identity AS identity,next_check_at AS nextCheckAt,revision,truncated
+    FROM bot_knowledge WHERE project_id=?`)
+      .get(projectId) as
+      | {
+          generation: string;
+          identity: string;
+          nextCheckAt: string | null;
+          revision: string;
+          truncated: number;
+        }
+      | undefined;
+  }
+  due(now: string, limit: number) {
+    return this.db
+      .prepare(`SELECT k.project_id AS projectId, f.workspace_id AS workspaceId,f.bot_id AS botId,k.generation
+      FROM bot_knowledge k JOIN bot_folders f ON f.project_id=k.project_id
+      WHERE k.next_check_at<=? ORDER BY k.next_check_at,k.project_id LIMIT ?`)
+      .all(now, limit) as {
+      projectId: string;
+      workspaceId: string;
+      botId: string;
+      generation: string;
+    }[];
+  }
+  configure(projectId: string, generation: string, next: string | null) {
+    this.db
+      .prepare(
+        "UPDATE bot_knowledge SET generation=?,next_check_at=?,paused_reason=NULL WHERE project_id=?",
+      )
+      .run(generation, next, projectId);
+  }
+  checked(projectId: string, generation: string, at: string, next: string) {
+    this.db
+      .prepare(
+        "UPDATE bot_knowledge SET checked_at=?,next_check_at=? WHERE project_id=? AND generation=?",
+      )
+      .run(at, next, projectId, generation);
+  }
+  pause(
+    projectId: string,
+    generation: string,
+    reason: NonNullable<KnowledgeIndex["pausedReason"]>,
+  ) {
+    this.db
+      .prepare(
+        "UPDATE bot_knowledge SET paused_reason=?,next_check_at=NULL WHERE project_id=? AND generation=?",
+      )
+      .run(reason, projectId, generation);
+  }
+  pauseBot(bot: { workspaceId: string; id: string }) {
+    this.db
+      .prepare(`UPDATE bot_knowledge SET paused_reason='bot_disabled',next_check_at=NULL
+      WHERE next_check_at IS NOT NULL AND project_id IN (SELECT project_id FROM bot_folders WHERE workspace_id=? AND bot_id=?)`)
+      .run(bot.workspaceId, bot.id);
   }
   generation(projectId: string) {
     return this.db.prepare("SELECT generation FROM bot_knowledge WHERE project_id=?").get(projectId)
@@ -60,13 +123,15 @@ export class BotKnowledgeStore {
   clear(projectId: string) {
     return !!this.db.prepare("DELETE FROM bot_knowledge WHERE project_id=?").run(projectId).changes;
   }
-  // Caller replaces the old index and its FTS rows in one SQLite transaction.
-  replace(index: KnowledgeIndex, generation: string, chunks: readonly Chunk[]) {
-    this.clear(index.projectId);
+  // Keep unchanged postings. A new Git commit can change every citation's revision
+  // without changing its path, line or text. The caller owns the transaction.
+  replace(index: KnowledgeIndex, generation: string, identity: string, chunks: readonly Chunk[]) {
     this.db
-      .prepare(
-        "INSERT INTO bot_knowledge(project_id,generation,indexed_at,revision,files,chunks,truncated) VALUES(?,?,?,?,?,?,?)",
-      )
+      .prepare(`INSERT INTO bot_knowledge(project_id,generation,indexed_at,revision,files,chunks,truncated,folder_identity,checked_at,next_check_at,paused_reason)
+       VALUES(?,?,?,?,?,?,?,?,?,?,NULL) ON CONFLICT(project_id) DO UPDATE SET generation=excluded.generation,
+       indexed_at=excluded.indexed_at,revision=excluded.revision,files=excluded.files,chunks=excluded.chunks,
+       truncated=excluded.truncated,folder_identity=excluded.folder_identity,checked_at=excluded.checked_at,
+       next_check_at=excluded.next_check_at,paused_reason=NULL`)
       .run(
         index.projectId,
         generation,
@@ -75,24 +140,48 @@ export class BotKnowledgeStore {
         index.files,
         index.chunks,
         Number(index.truncated),
+        identity,
+        index.checkedAt,
+        index.nextCheckAt,
       );
+    const old = this.db
+      .prepare(
+        "SELECT id,path,line,text_hash,revision FROM bot_knowledge_chunks WHERE project_id=?",
+      )
+      .all(index.projectId);
+    const key = (path: string, line: number) => JSON.stringify([path, line]);
+    const existing = new Map(old.map((row) => [key(String(row.path), Number(row.line)), row]));
+    const remove = this.db.prepare("DELETE FROM bot_knowledge_chunks WHERE id=?");
+    const update = this.db.prepare("UPDATE bot_knowledge_chunks SET revision=? WHERE id=?");
     const insert = this.db.prepare(
       "INSERT INTO bot_knowledge_chunks(project_id,path,line,revision,text_hash) VALUES(?,?,?,?,?)",
     );
     const post = this.db.prepare("INSERT INTO bot_knowledge_fts(rowid,terms) VALUES(?,?)");
     for (const chunk of chunks) {
+      const ref = key(chunk.path, chunk.line);
+      const prior = existing.get(ref);
+      const digest = hash(chunk.text);
+      if (prior) {
+        existing.delete(ref);
+        if (prior.text_hash === digest) {
+          if (prior.revision !== chunk.revision) update.run(chunk.revision, prior.id!);
+          continue;
+        }
+        remove.run(prior.id!);
+      }
       const id = insert.run(
         index.projectId,
         chunk.path,
         chunk.line,
         chunk.revision,
-        hash(chunk.text),
+        digest,
       ).lastInsertRowid;
-      post.run(id, tokens(chunk.text + " " + chunk.path, 160).join(" "));
+      post.run(id, tokens(chunk.text + " " + chunk.path, 160, "index").join(" "));
     }
+    for (const row of existing.values()) remove.run(row.id!);
   }
   candidates(projectId: string, query: string, limit: number) {
-    const terms = tokens(query, 24);
+    const terms = tokens(query, 24, "query");
     if (!terms.length) return [];
     // Only generated hex tokens can reach the FTS grammar.
     return this.db
