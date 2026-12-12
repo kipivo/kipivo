@@ -1,0 +1,61 @@
+tests/integration/bot.test.mjs
+  s_d4677f991ef9c9::t_02912fdc59b235 308-327,383,1202-1207
+apps/desktop/src/components/bot-quick-access.tsx
+  s_d4677f991ef9c9::t_50702d4c1b1dba 8,16-17,80-81,114,257
+  s_d4677f991ef9c9::t_02912fdc59b235 1-7,9-15,18-79,82-113,115-256
+apps/desktop/src/components/bot-pane.tsx
+  s_d4677f991ef9c9::t_4d27e86ffa1190 6,26,71,115-116,200,243,260-261,833
+  s_d4677f991ef9c9::t_02912fdc59b235 28,103-114,117,244-245,247-251,253-259,262
+packages/i18n/src/desktop/en.ts
+  s_d4677f991ef9c9::t_02912fdc59b235 12-22
+packages/i18n/src/desktop/zh.ts
+  s_d4677f991ef9c9::t_02912fdc59b235 13-23
+packages/daemon/src/bot-library.ts
+  s_d4677f991ef9c9::t_02912fdc59b235 214-216
+docs/bot-roadmap.md
+  s_d4677f991ef9c9::t_988cf222b50138 7-8
+docs/operations/bot-host.md
+  s_d4677f991ef9c9::t_988cf222b50138 26-33
+packages/daemon/src/bot-library.test.ts
+  s_d4677f991ef9c9::t_8551f82730ebbf 180-186
+  s_d4677f991ef9c9::t_5b1c26e6240544 187
+  s_d4677f991ef9c9::t_02912fdc59b235 194-198
+packages/protocol/src/domain/bot-library.ts
+  s_d4677f991ef9c9::t_ad30ebe097fa0a 5,34,36
+  s_d4677f991ef9c9::t_02912fdc59b235 6-33,35
+packages/storage/src/bot-library.ts
+  s_d4677f991ef9c9::t_02912fdc59b235 2-8,41-43,48-55,66-68
+  s_d4677f991ef9c9::t_ad30ebe097fa0a 44-47,56-65,69
+  s_d4677f991ef9c9::t_f563676d3cb2c0 70
+apps/desktop/tests/bot-quick-access.test.mjs
+  s_d4677f991ef9c9::t_bada6bbe898c75 1-2,4,29-30,44
+  s_d4677f991ef9c9::t_02912fdc59b235 3,5-28,31-43
+packages/contract/src/core/bot-library.ts
+  s_d4677f991ef9c9::t_02912fdc59b235 18
+  s_d4677f991ef9c9::t_ad30ebe097fa0a 3
+apps/desktop/src/routes/index.tsx
+  s_d4677f991ef9c9::t_4d27e86ffa1190 2-3,107,111,197-198,200,203,214-215,223-224,715-718,720-721,1071,1076-1078,1081,1089,1253-1254
+  s_d4677f991ef9c9::t_02912fdc59b235 713-714,719,724,1072-1075,1079-1080
+apps/desktop/src-tauri/src/tray.rs
+  s_d4677f991ef9c9::t_ad30ebe097fa0a 5,9,16,24,33
+  s_d4677f991ef9c9::t_355162fac12129 34-39,62-65,88,90,93-95,129-132
+apps/desktop/src/lib/bot-quick-access.ts
+  s_d4677f991ef9c9::t_02912fdc59b235 3-16,19-40
+  s_d4677f991ef9c9::t_50702d4c1b1dba 1-2,17-18,41
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.6.24",
+  "base_commit_sha": "3ae67d1d2f5ea3b3c72f590be0015a7c34abadbe",
+  "prompts": {},
+  "sessions": {
+    "s_d4677f991ef9c9": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a26948-4d46-7850-be4d-bff71f744bc8",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "Zack <heyloyep@gmail.com>"
+    }
+  }
+}
