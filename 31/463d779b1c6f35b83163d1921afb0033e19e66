@@ -1,0 +1,25 @@
+Cargo.toml
+  s_d4677f991ef9c9::t_515515da110803 13,17-18
+apps/desktop/src-tauri/Cargo.toml
+  s_d4677f991ef9c9::t_8190677fc0bb2d 16
+crates/runner/src/main.rs
+  s_d4677f991ef9c9::t_4bd4dbedbda0ec 660,662-679
+crates/runner/src/pty.rs
+  s_d4677f991ef9c9::t_5b0166bc3d497a 3,31-36,53,57-58,173,177-178,228-229
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.6.24",
+  "base_commit_sha": "31463d779b1c6f35b83163d1921afb0033e19e66",
+  "prompts": {},
+  "sessions": {
+    "s_d4677f991ef9c9": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a26948-4d46-7850-be4d-bff71f744bc8",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "Zack <heyloyep@gmail.com>"
+    }
+  }
+}
