@@ -1,0 +1,28 @@
+apps/api/src/env.ts
+  h_f0766e80fd3864 14-17
+apps/desktop/package.json
+  h_f0766e80fd3864 9-10
+apps/desktop/src-tauri/src/auth_flow.rs
+  h_f0766e80fd3864 1-245
+apps/desktop/src-tauri/src/lib.rs
+  h_f0766e80fd3864 3,11,26-45,86,104-106
+apps/desktop/src-tauri/tauri.conf.json
+  h_f0766e80fd3864 8,37
+apps/desktop/src/components/onboarding-gate.tsx
+  h_f0766e80fd3864 1-632
+apps/desktop/src/routes/index.tsx
+  h_f0766e80fd3864 1,38-42,48-50,67-92,94-97,99,134-135,176,178-204,207-215,218-220,223,225-295,412,559-564,607
+apps/desktop/vite.config.ts
+  h_f0766e80fd3864 23-25
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.6.24",
+  "base_commit_sha": "0def5e1790a9aa2c07eed3b75df32775b9589390",
+  "prompts": {},
+  "humans": {
+    "h_f0766e80fd3864": {
+      "author": "Zack <heyloyep@gmail.com>"
+    }
+  }
+}
