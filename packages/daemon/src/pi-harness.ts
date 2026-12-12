@@ -201,7 +201,8 @@ export class PiHarnessAdapter implements HarnessAdapterPort {
 
     const allProfiles = pool.listProfiles();
     const matchedProfile = requestedProfile
-      ? allProfiles.find((p) => matchesModelProfile(p, requestedProfile))
+      ? (allProfiles.find((p) => p.name === requestedProfile) ??
+        allProfiles.find((p) => matchesModelProfile(p, requestedProfile)))
       : undefined;
 
     if (mode === "pinned") {

@@ -5,23 +5,28 @@ import { ProviderPool, type ModelProviderProfile } from "@kipivo/core";
 import { defineEnv } from "@voidmix/env";
 import { z } from "zod";
 
-export const ProviderProfileInputSchema = z.object({
-  name: z.string().trim().min(1).max(120),
-  provider: z.enum(["openai", "anthropic"]),
-  modelId: z.string().trim().min(1).max(200),
-  baseUrl: z
-    .string()
-    .trim()
-    .url()
-    .refine((url) => url.startsWith("https://") || url.startsWith("http://"), {
-      message: "baseUrl must use http:// or https://",
-    })
-    .optional(),
-  secretKeyName: z.string().trim().min(1).max(120).optional(),
-  priority: z.number().int().min(0).max(10_000).optional(),
-  contextWindow: z.number().int().positive().optional(),
-  maxTokens: z.number().int().positive().optional(),
-});
+export const ProviderProfileInputSchema = z
+  .object({
+    name: z.string().trim().min(1).max(120),
+    provider: z.enum(["openai", "anthropic", "openai-compatible"]),
+    modelId: z.string().trim().min(1).max(200),
+    baseUrl: z
+      .string()
+      .trim()
+      .url()
+      .refine((url) => url.startsWith("https://") || url.startsWith("http://"), {
+        message: "baseUrl must use http:// or https://",
+      })
+      .optional(),
+    secretKeyName: z.string().trim().min(1).max(120).optional(),
+    priority: z.number().int().min(0).max(10_000).optional(),
+    contextWindow: z.number().int().positive().optional(),
+    maxTokens: z.number().int().positive().optional(),
+  })
+  .refine((p) => p.provider !== "openai-compatible" || !!p.baseUrl, {
+    path: ["baseUrl"],
+    message: "OpenAI-compatible profiles require a base URL",
+  });
 
 export const ProviderProfileListSchema = z
   .array(ProviderProfileInputSchema)
@@ -64,6 +69,8 @@ const providerKeys = {
 };
 
 function resolveEnvFallback(secretKeyName?: string, provider?: string): string | undefined {
+  if (provider === "openai-compatible" || secretKeyName?.startsWith("provider.custom."))
+    return undefined;
   const keys = defineEnv({ server: providerKeys });
   if (secretKeyName === "provider.openai.api_key" || provider === "openai") {
     return keys.OPENAI_API_KEY;
@@ -90,7 +97,7 @@ function normalizeProfile(raw: z.infer<typeof ProviderProfileInputSchema>): Mode
 export class ProviderRegistry {
   readonly #stateDir: string;
   readonly #resolveSecret: (secretKeyName: string) => string | undefined;
-  #currentPool: ProviderPool;
+  #currentPool: { pool: ProviderPool; keyed: Set<string> };
   #revision = 0;
 
   constructor(stateDir: string, resolveSecret: (secretKeyName: string) => string | undefined) {
@@ -152,18 +159,28 @@ export class ProviderRegistry {
   reload(): ProviderPool {
     this.#currentPool = this.#buildPoolFromDisk();
     this.#revision += 1;
-    return this.#currentPool;
+    return this.#currentPool.pool;
   }
 
   /**
    * Returns the current immutable ProviderPool snapshot for a new Run.
    */
   getPoolSnapshot(): ProviderPool {
-    return this.#currentPool;
+    // Desktop writes the vault separately from providers.json. Preserve cooldowns
+    // while key availability is unchanged, and keep in-flight snapshots intact.
+    const { pool, keyed } = this.#currentPool;
+    if (
+      pool
+        .listProfiles()
+        .some((p) => keyed.has(p.name) !== Boolean(this.resolveApiKeyForProfile(p)))
+    ) {
+      return this.reload();
+    }
+    return pool;
   }
 
   createPool(): ProviderPool {
-    return this.#buildPoolFromDisk();
+    return this.#buildPoolFromDisk().pool;
   }
 
   resolveApiKeyForProfile(profile: ModelProviderProfile): string | undefined {
@@ -180,19 +197,19 @@ export class ProviderRegistry {
     }));
   }
 
-  #buildPoolFromDisk(): ProviderPool {
+  #buildPoolFromDisk() {
     return this.#buildPool(this.loadProfiles());
   }
 
-  #buildPool(profiles: readonly ModelProviderProfile[]): ProviderPool {
-    // Prefer profiles that actually have an API key configured
+  #buildPool(profiles: readonly ModelProviderProfile[]) {
+    const keyed = new Set(
+      profiles.filter((p) => this.resolveApiKeyForProfile(p)).map((p) => p.name),
+    );
     const prioritized = profiles.map((p, idx) => ({
       ...p,
-      priority: this.resolveApiKeyForProfile(p)
-        ? (p.priority ?? 10 + idx)
-        : 1000 + (p.priority ?? idx),
+      priority: (keyed.has(p.name) ? 0 : 10001) + (p.priority ?? 10 + idx),
     }));
-    return new ProviderPool(prioritized);
+    return { pool: new ProviderPool(prioritized), keyed };
   }
 
   async testProfile(

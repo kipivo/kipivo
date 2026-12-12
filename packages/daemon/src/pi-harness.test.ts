@@ -476,6 +476,29 @@ test("Wave 6.2/6.3 PiHarnessAdapter enforces pinned/fallback model modes and hot
     assert.equal(hotSwappedRes.resolvedProfileName, "custom-fast");
     assert.equal(hotSwappedRes.resolvedModelId, "gpt-5-mini");
 
+    // A model ID on another endpoint must not shadow an explicitly named profile.
+    registry.saveProfiles([
+      { name: "other", provider: "openai", modelId: "local", priority: 1 },
+      {
+        name: "local",
+        provider: "openai-compatible",
+        modelId: "custom-model",
+        baseUrl: "http://127.0.0.1:8080/v1",
+        secretKeyName: "provider.custom.local",
+        priority: 10,
+      },
+    ]);
+    secrets["provider.custom.local"] = "test";
+    const local = await adapter.runSession(
+      makeBaseContext(async () => ({ ok: true, outputJson: "{}" }), {
+        modelProfile: "local",
+        modelSelectionMode: "pinned",
+      }),
+    );
+    assert.equal(local.resolvedProfileName, "local");
+    assert.equal(local.resolvedProvider, "openai-compatible");
+    assert.equal(local.resolvedModelId, "custom-model");
+
     // 5. Aborted signal cancels immediately without invoking model
     const aborted = new AbortController();
     aborted.abort("cancelled");
