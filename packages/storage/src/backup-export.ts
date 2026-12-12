@@ -2,6 +2,14 @@ import { createHash, randomUUID } from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import { DatabaseSync } from "node:sqlite";
+import {
+  BotPlanSchema,
+  type BotPlan,
+  BotSchema,
+  BotTurnSchema,
+  type Bot,
+  type BotTurn,
+} from "@kipivo/protocol/domain";
 import type { WorkspaceEvent } from "@kipivo/protocol/client";
 import type {
   Approval,
@@ -15,9 +23,10 @@ import type {
 } from "@kipivo/protocol/domain";
 import type { LocalFsStorage } from "./fs-storage.js";
 import { BASELINE_SCHEMA_HASH, SCHEMA_EPOCH } from "./schema.js";
+import { BotPlanStore } from "./bot-plans.js";
 import type { SqliteStorage } from "./sqlite-storage.js";
 
-export const WORKSPACE_EXPORT_FORMAT_VERSION = 1 as const;
+export const WORKSPACE_EXPORT_FORMAT_VERSION = 3 as const;
 export const BACKUP_MANIFEST_FORMAT_VERSION = 1 as const;
 export const DIAGNOSTIC_BUNDLE_FORMAT_VERSION = 1 as const;
 
@@ -70,6 +79,9 @@ export interface WorkspaceExportBundle {
   schemaHash: string;
   workspace: Workspace;
   projects: Project[];
+  bots: Bot[];
+  botTurns: BotTurn[];
+  botPlans: BotPlan[];
   tasks: Task[];
   runs: Run[];
   approvals: Approval[];
@@ -81,6 +93,9 @@ export interface WorkspaceExportBundle {
 }
 
 export interface WorkspaceExportCounts {
+  bots: number;
+  botTurns: number;
+  botPlans: number;
   projects: number;
   tasks: number;
   runs: number;
@@ -170,6 +185,20 @@ export async function createOnlineBackup(
   const backupPath = path.join(snapshotDir, backupFileName);
   const pagesCopied = await storage.backupTo(backupPath);
   fs.chmodSync(backupPath, 0o600);
+
+  // A copied database may start on another machine while the source is still active.
+  const snapshot = new DatabaseSync(backupPath);
+  try {
+    const plans = new BotPlanStore(snapshot);
+    snapshot.exec("BEGIN IMMEDIATE");
+    for (const row of snapshot.prepare("SELECT DISTINCT workspace_id FROM bot_plans").all()) {
+      plans.pauseWorkspace(String(row.workspace_id));
+    }
+    snapshot.exec("COMMIT");
+    snapshot.exec("PRAGMA wal_checkpoint(TRUNCATE)");
+  } finally {
+    snapshot.close();
+  }
 
   const dbBytes = fs.readFileSync(backupPath);
   const dbSha256 = createHash("sha256").update(dbBytes).digest("hex");
@@ -320,6 +349,9 @@ export function exportWorkspaceBundle(
     schemaHash: BASELINE_SCHEMA_HASH,
     workspace,
     projects,
+    bots: storage.bots.list(workspace.id).reverse(),
+    botPlans: storage.botPlans.listWorkspace(workspace.id),
+    botTurns: storage.bots.listTurns(workspace.id),
     tasks,
     runs,
     approvals,
@@ -355,7 +387,14 @@ export function readWorkspaceExportFile(inputFilePath: string): WorkspaceExportB
       `Unsupported workspace export formatVersion: ${String(parsed.formatVersion)} (expected ${WORKSPACE_EXPORT_FORMAT_VERSION})`,
     );
   }
-  if (!parsed.workspace || !Array.isArray(parsed.projects) || !Array.isArray(parsed.tasks)) {
+  if (
+    !parsed.workspace ||
+    !Array.isArray(parsed.projects) ||
+    !Array.isArray(parsed.tasks) ||
+    !Array.isArray(parsed.bots) ||
+    !Array.isArray(parsed.botPlans) ||
+    !Array.isArray(parsed.botTurns)
+  ) {
     throw new Error("Invalid workspace export bundle structure");
   }
   return parsed as WorkspaceExportBundle;
@@ -364,6 +403,9 @@ export function readWorkspaceExportFile(inputFilePath: string): WorkspaceExportB
 export function summarizeExportBundle(bundle: WorkspaceExportBundle): WorkspaceExportCounts {
   return {
     projects: bundle.projects.length,
+    bots: bundle.bots.length,
+    botTurns: bundle.botTurns.length,
+    botPlans: bundle.botPlans.length,
     tasks: bundle.tasks.length,
     runs: bundle.runs.length,
     approvals: bundle.approvals.length,
@@ -509,9 +551,12 @@ export function importWorkspaceBundle(
         executionId: execIdMap.get(run.executionId) ?? run.executionId,
         status: isActiveOnSource ? "interrupted" : run.status,
         executorMode: run.executorMode,
+        environment: run.environment,
+        lastCheck: run.lastCheck,
         mode: run.mode ?? "agent",
         harnessState: "finished",
         retryBlocked: run.retryBlocked ?? false,
+        ...(run.summary ? { summary: run.summary } : {}),
         ...(run.modelProfile ? { modelProfile: run.modelProfile } : {}),
         ...(run.modelSelectionMode ? { modelSelectionMode: run.modelSelectionMode } : {}),
         ...(run.resolvedProvider ? { resolvedProvider: run.resolvedProvider } : {}),
@@ -528,6 +573,75 @@ export function importWorkspaceBundle(
         version: isActiveOnSource ? run.version + 1 : run.version,
       };
       storage.insertRun(restoredRun);
+    }
+
+    const restoredBots = new Map<string, Bot>();
+    const threadIds = new Map<string, string>();
+    const projectRef = (id: string) => {
+      const mapped = projectIdMap.get(id);
+      if (!mapped) throw new Error("Invalid Bot project reference");
+      return mapped;
+    };
+    for (const record of bundle.bots) {
+      const bot = BotSchema.parse(record);
+      if (bot.workspaceId !== bundle.workspace.id || restoredBots.has(bot.id))
+        throw new Error("Invalid Bot in workspace export");
+      const restored: Bot = {
+        ...bot,
+        folders: [],
+        id: makeId("bot", bot.id),
+        workspaceId: targetWorkspaceId,
+      };
+      storage.bots.insert(restored);
+      for (const folder of bot.folders) {
+        const mapped = projectRef(folder.id);
+        if (folder.workspaceId !== bot.workspaceId) throw new Error("Invalid Bot folder");
+        // Paths from another host never authorize access to this host.
+        if (remappedProjectIds.includes(mapped)) storage.bots.bind(restored, mapped, "read");
+      }
+      restoredBots.set(bot.id, restored);
+    }
+    for (const record of bundle.botTurns) {
+      const turn = BotTurnSchema.parse(record);
+      const bot = restoredBots.get(turn.botId);
+      const runId = turn.runId && runIdMap.get(turn.runId);
+      if (!bot || turn.workspaceId !== bundle.workspace.id || (turn.runId && !runId))
+        throw new Error("Invalid Bot conversation in workspace export");
+      const key = JSON.stringify([turn.botId, turn.threadId]);
+      const threadId = threadIds.get(key) ?? makeId("thread", turn.threadId);
+      threadIds.set(key, threadId);
+      storage.bots.append({
+        ...turn,
+        id: makeId("turn", turn.id),
+        workspaceId: targetWorkspaceId,
+        botId: bot.id,
+        threadId,
+        projectIds: turn.projectIds?.map(projectRef),
+        references: turn.references.map((ref) => ({
+          ...ref,
+          projectId: projectRef(ref.projectId),
+        })),
+        runId: runId ?? null,
+      });
+    }
+    for (const record of bundle.botPlans) {
+      const plan = BotPlanSchema.parse(record);
+      const bot = restoredBots.get(plan.botId);
+      const threadId = threadIds.get(JSON.stringify([plan.botId, plan.threadId]));
+      if (!bot || plan.workspaceId !== bundle.workspace.id || !threadId)
+        throw new Error("Invalid Bot plan in workspace export");
+      // Goal state, delivery history and automatic authorization stay on the source host.
+      storage.botPlans.insert({
+        ...plan,
+        id: makeId("plan", plan.id),
+        workspaceId: targetWorkspaceId,
+        botId: bot.id,
+        threadId,
+        projectId: projectRef(plan.projectId),
+        goalId: null,
+        paused: "restored",
+        version: plan.version + 1,
+      });
     }
 
     for (const approval of bundle.approvals) {

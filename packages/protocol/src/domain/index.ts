@@ -220,3 +220,80 @@ export const CommandErrorCodeSchema = z.enum([
   "UNKNOWN_OUTCOME",
 ]);
 export type CommandErrorCode = z.infer<typeof CommandErrorCodeSchema>;
+
+export const BotAccessSchema = z.enum(["read", "write"]);
+export const BotFolderSchema = ProjectSchema.extend({ access: BotAccessSchema });
+export type BotFolder = z.infer<typeof BotFolderSchema>;
+const BotSettingsSchema = z.object({
+  name: z.string().trim().min(1).max(72),
+  avatar: z.string().trim().max(16),
+  instructions: z.string().trim().max(4000),
+  modelProfile: z.string().trim().min(1).max(120),
+  skills: z.array(z.string().trim().min(1).max(128)).max(64),
+  environment: BotEnvironmentSchema,
+});
+export const BotConfigSchema = BotSettingsSchema.partial().required({ name: true });
+export type BotConfig = z.infer<typeof BotConfigSchema>;
+export const BotSchema = BotSettingsSchema.extend({
+  workspaceId: EntityIdSchema,
+  folders: z.array(BotFolderSchema),
+  id: EntityIdSchema,
+  memory: z.string().max(4000),
+  createdAt: IsoTimestampSchema,
+});
+export type Bot = z.infer<typeof BotSchema>;
+
+export const BotScopeSchema = z.object({ workspaceId: EntityIdSchema, botId: EntityIdSchema });
+export const BotQuestionSchema = BotScopeSchema.extend({
+  projectIds: z.array(EntityIdSchema).max(32).optional(),
+  requestId: z.string().uuid(),
+  threadId: EntityIdSchema.optional(),
+  question: z.string().trim().min(1).max(8000),
+  search: z
+    .string()
+    .trim()
+    .min(1)
+    .max(100)
+    .regex(/^[^\r\n\0]+$/)
+    .optional(),
+});
+export type BotQuestion = z.infer<typeof BotQuestionSchema>;
+export const BotTurnSchema = BotQuestionSchema.extend({
+  id: EntityIdSchema,
+  threadId: EntityIdSchema,
+  answer: z.string().min(1),
+  references: z.array(
+    z.object({
+      projectId: EntityIdSchema,
+      projectName: z.string(),
+      path: z.string(),
+      line: z.number().int().positive(),
+      revision: z.string(),
+    }),
+  ),
+  createdAt: IsoTimestampSchema,
+  runId: EntityIdSchema.nullable(),
+});
+export type BotTurn = z.infer<typeof BotTurnSchema>;
+// Run state is projected on read. The durable conversation stores only the association.
+export const BotHistoryEntrySchema = BotTurnSchema.extend({
+  run: RunSchema.pick({
+    projectId: true,
+    environment: true,
+    id: true,
+    status: true,
+    version: true,
+    updatedAt: true,
+    summary: true,
+    lastCheck: true,
+  }).optional(),
+});
+export type BotHistoryEntry = z.infer<typeof BotHistoryEntrySchema>;
+export const BotThreadSchema = BotScopeSchema.extend({
+  threadId: EntityIdSchema,
+  title: z.string(),
+  updatedAt: IsoTimestampSchema,
+});
+export type BotThread = z.infer<typeof BotThreadSchema>;
+
+export * from "./bot-plans.js";

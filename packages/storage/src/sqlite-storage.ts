@@ -1,3 +1,5 @@
+import { BotPlanStore } from "./bot-plans.js";
+import { BotStore } from "./bot-store.js";
 import fs from "node:fs";
 import path from "node:path";
 import { backup, DatabaseSync } from "node:sqlite";
@@ -124,6 +126,11 @@ export interface SqliteStorageOptions {
 }
 
 export class SqliteStorage {
+  readonly bots: BotStore;
+  readonly botPlans: BotPlanStore;
+  getWorkspaceBot(workspaceId: string) {
+    return this.bots.list(workspaceId)[0];
+  }
   readonly #dbPath: string;
   #db: DatabaseSync;
   #inTx = false;
@@ -134,6 +141,8 @@ export class SqliteStorage {
       fs.mkdirSync(path.dirname(options.dbPath), { recursive: true, mode: 0o700 });
     }
     this.#db = this.#openAndInitialize(Boolean(options.resetOnSchemaMismatch));
+    this.bots = new BotStore(this.#db);
+    this.botPlans = new BotPlanStore(this.#db);
   }
 
   #openAndInitialize(resetOnMismatch: boolean): DatabaseSync {
@@ -233,12 +242,12 @@ export class SqliteStorage {
     };
   }
 
-  listWorkspaces(): Workspace[] {
+  listWorkspaces(includeBots = true): Workspace[] {
     const rows = this.#db
       .prepare(
-        "SELECT id, name, created_at, updated_at, version FROM workspaces ORDER BY created_at ASC",
+        "SELECT id, name, created_at, updated_at, version FROM workspaces WHERE ? OR NOT EXISTS(SELECT 1 FROM bots WHERE workspace_id=workspaces.id) ORDER BY created_at ASC",
       )
-      .all() as Array<{
+      .all(Number(includeBots)) as Array<{
       id: string;
       name: string;
       created_at: string;
@@ -397,10 +406,10 @@ export class SqliteStorage {
     this.#db
       .prepare(
         `INSERT INTO runs (
-          id, workspace_id, task_id, project_id, execution_id, status, executor_mode, mode,harness_state,retry_blocked,last_check_json,head_sha,summary,
+          id, workspace_id, task_id, project_id, execution_id, environment, status, executor_mode, mode,harness_state,retry_blocked,last_check_json,head_sha,summary,
           model_profile, model_selection_mode, resolved_profile_name, resolved_provider, resolved_model_id,
           parent_run_id, fork_from_checkpoint_id, base_sha, worktree_path, created_at, updated_at, version
-        ) VALUES (?,?,?,?,?,?,?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        ) VALUES (?,?,?,?,?,?,?,?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       )
       .run(
         run.id,
@@ -408,6 +417,7 @@ export class SqliteStorage {
         run.taskId,
         run.projectId,
         run.executionId,
+        run.environment ?? null,
         run.status,
         run.executorMode,
         run.mode ?? "agent",
@@ -434,7 +444,7 @@ export class SqliteStorage {
   getRun(id: string): Run | null {
     const row = this.#db
       .prepare(
-        `SELECT id, workspace_id, task_id, project_id, execution_id, status, executor_mode, mode,harness_state,retry_blocked,last_check_json,head_sha,summary,
+        `SELECT id, workspace_id, task_id, project_id, execution_id, environment, status, executor_mode, mode,harness_state,retry_blocked,last_check_json,head_sha,summary,
                 model_profile, model_selection_mode, resolved_profile_name, resolved_provider, resolved_model_id,
                 parent_run_id, fork_from_checkpoint_id, base_sha, worktree_path, created_at, updated_at, version
          FROM runs WHERE id = ?`,
@@ -446,7 +456,7 @@ export class SqliteStorage {
   getRunByExecutionId(executionId: string): Run | null {
     const row = this.#db
       .prepare(
-        `SELECT id, workspace_id, task_id, project_id, execution_id, status, executor_mode, mode,harness_state,retry_blocked,last_check_json,head_sha,summary,
+        `SELECT id, workspace_id, task_id, project_id, execution_id, environment, status, executor_mode, mode,harness_state,retry_blocked,last_check_json,head_sha,summary,
                 model_profile, model_selection_mode, resolved_profile_name, resolved_provider, resolved_model_id,
                 parent_run_id, fork_from_checkpoint_id, base_sha, worktree_path, created_at, updated_at, version
          FROM runs WHERE execution_id = ?`,
@@ -460,7 +470,7 @@ export class SqliteStorage {
     const placeholders = statuses.map(() => "?").join(", ");
     const rows = this.#db
       .prepare(
-        `SELECT id, workspace_id, task_id, project_id, execution_id, status, executor_mode, mode,harness_state,retry_blocked,last_check_json,head_sha,summary,
+        `SELECT id, workspace_id, task_id, project_id, execution_id, environment, status, executor_mode, mode,harness_state,retry_blocked,last_check_json,head_sha,summary,
                 model_profile, model_selection_mode, resolved_profile_name, resolved_provider, resolved_model_id,
                 parent_run_id, fork_from_checkpoint_id, base_sha, worktree_path, created_at, updated_at, version
          FROM runs WHERE status IN (${placeholders}) ORDER BY created_at ASC`,
@@ -1591,6 +1601,7 @@ function mapRoutineRow(row: RoutineRow): RoutineRecord {
 }
 
 interface RunRow {
+  environment: Run["environment"] | null;
   id: string;
   workspace_id: string;
   task_id: string;
@@ -1620,6 +1631,7 @@ interface RunRow {
 
 function mapRunRow(row: RunRow): Run {
   return {
+    ...(row.environment ? { environment: row.environment } : {}),
     id: row.id,
     workspaceId: row.workspace_id,
     taskId: row.task_id,

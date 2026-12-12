@@ -66,7 +66,7 @@ test("Phase 3: online sqlite.backup() creates verifiable snapshot and rejects in
   }
 });
 
-test("Phase 3: Machine A -> Machine B export/import rebinds paths, downgrades in-flight runs, expires pending approvals, and restores blobs/FTS", () => {
+test("Phase 3: Machine A -> Machine B export/import rebinds paths, downgrades in-flight runs, expires pending approvals, and restores blobs/FTS", async () => {
   const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "kipivo-p3-restore-"));
   try {
     // --- Machine A ---
@@ -115,6 +115,7 @@ test("Phase 3: Machine A -> Machine B export/import rebinds paths, downgrades in
     // Completed run + In-flight running run (must downgrade to interrupted on Machine B)
     storageA.insertRun({
       id: "run_done",
+      summary: "Completed test task",
       workspaceId: "ws_alpha",
       taskId: "tsk_01",
       projectId: "proj_main",
@@ -222,6 +223,58 @@ test("Phase 3: Machine A -> Machine B export/import rebinds paths, downgrades in
       payload: { taskId: "tsk_01" },
     });
 
+    storageA.bots.insert({
+      id: "bot_demo",
+      workspaceId: "ws_alpha",
+      avatar: "",
+      skills: [],
+      environment: "local",
+      folders: [],
+      name: "Demo",
+      instructions: "",
+      memory: "Concise",
+      modelProfile: "demo",
+      createdAt: t0,
+    });
+    storageA.bots.bind(storageA.bots.list("ws_alpha")[0]!, "proj_main", "write");
+    storageA.bots.append({
+      id: "turn_demo",
+      workspaceId: "ws_alpha",
+      botId: "bot_demo",
+      threadId: "thread_demo",
+      requestId: "b9ec855a-c8d2-4e05-82df-5695459bdc46",
+      question: "Progress?",
+      answer: "Done",
+      projectIds: ["proj_main"],
+      references: [
+        { projectId: "proj_main", projectName: "Test", path: "test.ts", line: 1, revision: "rev" },
+      ],
+      createdAt: t0,
+      runId: "run_done",
+    });
+    storageA.botPlans.insert({
+      id: "plan",
+      workspaceId: "ws_alpha",
+      botId: "bot_demo",
+      threadId: "thread_demo",
+      projectId: "proj_main",
+      name: "Check",
+      goalId: null,
+      nextAt: t0,
+      schedule: { kind: "daily", timeZone: "UTC", time: "09:00" },
+      notify: true,
+      quietHours: null,
+      paused: null,
+      version: 1,
+    });
+    const snapshot = await createOnlineBackup(storageA, {
+      hostId: "host_machine_a",
+      outputDir: path.join(tmpDir, "backups"),
+    });
+    const restoredSnapshot = new SqliteStorage({ dbPath: snapshot.backupPath });
+    assert.equal(restoredSnapshot.botPlans.get("plan")?.paused, "restored");
+    restoredSnapshot.close();
+    assert.equal(storageA.botPlans.get("plan")?.paused, null);
     const bundle = exportWorkspaceBundle(storageA, fsA, {
       workspaceId: "ws_alpha",
       sourceHostId: "host_machine_a",
@@ -246,6 +299,26 @@ test("Phase 3: Machine A -> Machine B export/import rebinds paths, downgrades in
     });
 
     assert.equal(restored.workspaceId, "ws_alpha");
+    assert.equal(storageB.bots.list("ws_alpha")[0]?.memory, "Concise");
+    assert.equal(storageB.bots.listTurns("ws_alpha")[0]?.runId, "run_done");
+    importWorkspaceBundle(storageB, fsB, loadedBundle, {
+      targetHostId: "host_machine_b",
+      targetWorkspaceId: "ws_copy",
+    });
+    const copy = storageB.bots.list("ws_copy")[0]!;
+    const copiedTurn = storageB.bots.listTurns("ws_copy")[0]!;
+    assert.notEqual(copy.id, "bot_demo");
+    assert.equal(copiedTurn.botId, copy.id);
+    assert.equal(storageB.bots.list("ws_alpha")[0]?.folders[0]?.access, "read");
+    assert.equal(storageB.botPlans.get("plan")?.paused, "restored");
+    assert.deepEqual(copy.folders, []);
+    const copiedPlan = storageB.botPlans.listWorkspace("ws_copy")[0]!;
+    assert.equal(copiedPlan.paused, "restored");
+    assert.equal(copiedPlan.threadId, copiedTurn.threadId);
+    assert.equal(copiedPlan.botId, copy.id);
+    assert.equal(copiedPlan.projectId, copiedTurn.references[0]?.projectId);
+    assert.equal(storageB.getRun(copiedTurn.runId!)?.projectId, copiedTurn.projectIds?.[0]);
+    assert.notEqual(copiedTurn.threadId, "thread_demo");
     assert.deepEqual(restored.remappedProjectIds, ["proj_main"]);
     assert.deepEqual(restored.unmappedProjectIds, ["proj_notes"]);
     assert.deepEqual(restored.downgradedRunIds, ["run_live"]);
@@ -257,6 +330,7 @@ test("Phase 3: Machine A -> Machine B export/import rebinds paths, downgrades in
 
     // Verify run statuses and cleared stale worktreePath
     assert.equal(storageB.getRun("run_done")?.status, "succeeded");
+    assert.equal(storageB.getRun("run_done")?.summary, "Completed test task");
     assert.equal(storageB.getRun("run_done")?.worktreePath, undefined);
     assert.equal(storageB.getRun("run_live")?.status, "interrupted");
     assert.equal(storageB.getRun("run_live")?.worktreePath, undefined);

@@ -1,3 +1,4 @@
+import { BOT_PLANS_SQL } from "./bot-plans.js";
 import { createHash } from "node:crypto";
 
 export const SCHEMA_EPOCH = "canary-v1";
@@ -29,6 +30,49 @@ CREATE TABLE IF NOT EXISTS projects (
 );
 CREATE INDEX IF NOT EXISTS idx_projects_workspace ON projects(workspace_id);
 
+CREATE TABLE IF NOT EXISTS bots (
+  id TEXT PRIMARY KEY,
+  workspace_id TEXT NOT NULL REFERENCES workspaces(id) ON DELETE CASCADE,
+  name TEXT NOT NULL,
+  avatar TEXT NOT NULL,
+  skills_json TEXT NOT NULL,
+  environment TEXT NOT NULL CHECK(environment IN ('local','container','remote')),
+  instructions TEXT NOT NULL,
+  model_profile TEXT NOT NULL,
+  memory TEXT NOT NULL,
+  created_at TEXT NOT NULL,
+  UNIQUE(workspace_id),
+  UNIQUE(workspace_id, id)
+);
+CREATE UNIQUE INDEX IF NOT EXISTS idx_project_scope ON projects(workspace_id,id);
+CREATE TABLE IF NOT EXISTS bot_folders (
+  workspace_id TEXT NOT NULL,
+  bot_id TEXT NOT NULL,
+  project_id TEXT PRIMARY KEY,
+  access TEXT NOT NULL CHECK(access IN ('read','write')),
+  FOREIGN KEY(workspace_id,bot_id) REFERENCES bots(workspace_id,id) ON DELETE CASCADE,
+  FOREIGN KEY(workspace_id,project_id) REFERENCES projects(workspace_id,id) ON DELETE CASCADE
+);
+${BOT_PLANS_SQL}
+CREATE TABLE IF NOT EXISTS bot_turns (
+  seq INTEGER PRIMARY KEY,
+  id TEXT NOT NULL UNIQUE,
+  workspace_id TEXT NOT NULL,
+  bot_id TEXT NOT NULL,
+  thread_id TEXT NOT NULL,
+  request_id TEXT NOT NULL,
+  question TEXT NOT NULL,
+  search TEXT,
+  answer TEXT NOT NULL,
+  project_ids_json TEXT NOT NULL,
+  references_json TEXT NOT NULL,
+  created_at TEXT NOT NULL,
+  run_id TEXT UNIQUE REFERENCES runs(id),
+  FOREIGN KEY (workspace_id, bot_id) REFERENCES bots(workspace_id, id) ON DELETE CASCADE,
+  UNIQUE(bot_id, request_id)
+);
+CREATE INDEX IF NOT EXISTS idx_bot_history ON bot_turns(bot_id,thread_id,seq);
+
 CREATE TABLE IF NOT EXISTS tasks (
   id TEXT PRIMARY KEY,
   workspace_id TEXT NOT NULL REFERENCES workspaces(id) ON DELETE CASCADE,
@@ -48,6 +92,7 @@ CREATE TABLE IF NOT EXISTS runs (
   task_id TEXT NOT NULL REFERENCES tasks(id) ON DELETE CASCADE,
   project_id TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
   execution_id TEXT NOT NULL UNIQUE,
+  environment TEXT CHECK(environment IN ('local','container','remote')),
   status TEXT NOT NULL,
   mode TEXT NOT NULL CHECK(mode IN ('agent','worktree_only')),
   harness_state TEXT NOT NULL CHECK(harness_state IN ('idle','claimed','running','finished')),
