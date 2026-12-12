@@ -8,6 +8,7 @@ import type {
   Artifact,
   Checkpoint,
   ExecutorMode,
+  ModelSelectionMode,
   Project,
   ProjectKind,
   PtyOwner,
@@ -344,13 +345,15 @@ export class SqliteStorage {
   insertTask(task: Task): void {
     this.#db
       .prepare(
-        "INSERT INTO tasks (id, workspace_id, project_id, prompt, created_at, updated_at, version) VALUES (?, ?, ?, ?, ?, ?, ?)",
+        "INSERT INTO tasks (id, workspace_id, project_id, prompt, model_profile, model_selection_mode, created_at, updated_at, version) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
       )
       .run(
         task.id,
         task.workspaceId,
         task.projectId,
         task.prompt,
+        task.modelProfile ?? null,
+        task.modelSelectionMode ?? null,
         task.createdAt,
         task.updatedAt,
         task.version,
@@ -361,7 +364,7 @@ export class SqliteStorage {
   getTask(id: string): Task | null {
     const row = this.#db
       .prepare(
-        "SELECT id, workspace_id, project_id, prompt, created_at, updated_at, version FROM tasks WHERE id = ?",
+        "SELECT id, workspace_id, project_id, prompt, model_profile, model_selection_mode, created_at, updated_at, version FROM tasks WHERE id = ?",
       )
       .get(id) as
       | {
@@ -369,6 +372,8 @@ export class SqliteStorage {
           workspace_id: string;
           project_id: string;
           prompt: string;
+          model_profile: string | null;
+          model_selection_mode: ModelSelectionMode | null;
           created_at: string;
           updated_at: string;
           version: number;
@@ -380,6 +385,8 @@ export class SqliteStorage {
       workspaceId: row.workspace_id,
       projectId: row.project_id,
       prompt: row.prompt,
+      ...(row.model_profile ? { modelProfile: row.model_profile } : {}),
+      ...(row.model_selection_mode ? { modelSelectionMode: row.model_selection_mode } : {}),
       createdAt: row.created_at,
       updatedAt: row.updated_at,
       version: row.version,
@@ -391,8 +398,9 @@ export class SqliteStorage {
       .prepare(
         `INSERT INTO runs (
           id, workspace_id, task_id, project_id, execution_id, status, executor_mode,
+          model_profile, model_selection_mode, resolved_profile_name, resolved_provider, resolved_model_id,
           parent_run_id, fork_from_checkpoint_id, base_sha, worktree_path, created_at, updated_at, version
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       )
       .run(
         run.id,
@@ -402,6 +410,11 @@ export class SqliteStorage {
         run.executionId,
         run.status,
         run.executorMode,
+        run.modelProfile ?? null,
+        run.modelSelectionMode ?? null,
+        run.resolvedProfileName ?? null,
+        run.resolvedProvider ?? null,
+        run.resolvedModelId ?? null,
         run.parentRunId,
         run.forkFromCheckpointId,
         run.baseSha ?? null,
@@ -416,6 +429,7 @@ export class SqliteStorage {
     const row = this.#db
       .prepare(
         `SELECT id, workspace_id, task_id, project_id, execution_id, status, executor_mode,
+                model_profile, model_selection_mode, resolved_profile_name, resolved_provider, resolved_model_id,
                 parent_run_id, fork_from_checkpoint_id, base_sha, worktree_path, created_at, updated_at, version
          FROM runs WHERE id = ?`,
       )
@@ -427,6 +441,7 @@ export class SqliteStorage {
     const row = this.#db
       .prepare(
         `SELECT id, workspace_id, task_id, project_id, execution_id, status, executor_mode,
+                model_profile, model_selection_mode, resolved_profile_name, resolved_provider, resolved_model_id,
                 parent_run_id, fork_from_checkpoint_id, base_sha, worktree_path, created_at, updated_at, version
          FROM runs WHERE execution_id = ?`,
       )
@@ -440,6 +455,7 @@ export class SqliteStorage {
     const rows = this.#db
       .prepare(
         `SELECT id, workspace_id, task_id, project_id, execution_id, status, executor_mode,
+                model_profile, model_selection_mode, resolved_profile_name, resolved_provider, resolved_model_id,
                 parent_run_id, fork_from_checkpoint_id, base_sha, worktree_path, created_at, updated_at, version
          FROM runs WHERE status IN (${placeholders}) ORDER BY created_at ASC`,
       )
@@ -450,7 +466,15 @@ export class SqliteStorage {
   updateRunState(
     id: string,
     expectedVersion: number,
-    patch: { status: RunStatus; worktreePath?: string; baseSha?: string; updatedAt: string },
+    patch: {
+      status: RunStatus;
+      worktreePath?: string;
+      baseSha?: string;
+      resolvedProfileName?: string;
+      resolvedProvider?: string;
+      resolvedModelId?: string;
+      updatedAt: string;
+    },
   ): Run | null {
     const result = this.#db
       .prepare(
@@ -458,6 +482,9 @@ export class SqliteStorage {
          SET status = ?,
              worktree_path = COALESCE(?, worktree_path),
              base_sha = COALESCE(?, base_sha),
+             resolved_profile_name = COALESCE(?, resolved_profile_name),
+             resolved_provider = COALESCE(?, resolved_provider),
+             resolved_model_id = COALESCE(?, resolved_model_id),
              updated_at = ?,
              version = version + 1
          WHERE id = ? AND version = ?`,
@@ -466,6 +493,9 @@ export class SqliteStorage {
         patch.status,
         patch.worktreePath ?? null,
         patch.baseSha ?? null,
+        patch.resolvedProfileName ?? null,
+        patch.resolvedProvider ?? null,
+        patch.resolvedModelId ?? null,
         patch.updatedAt,
         id,
         expectedVersion,
@@ -1547,6 +1577,11 @@ interface RunRow {
   execution_id: string;
   status: RunStatus;
   executor_mode: ExecutorMode;
+  model_profile: string | null;
+  model_selection_mode: ModelSelectionMode | null;
+  resolved_profile_name: string | null;
+  resolved_provider: string | null;
+  resolved_model_id: string | null;
   parent_run_id: string | null;
   fork_from_checkpoint_id: string | null;
   base_sha: string | null;
@@ -1565,6 +1600,11 @@ function mapRunRow(row: RunRow): Run {
     executionId: row.execution_id,
     status: row.status,
     executorMode: row.executor_mode,
+    ...(row.model_profile ? { modelProfile: row.model_profile } : {}),
+    ...(row.model_selection_mode ? { modelSelectionMode: row.model_selection_mode } : {}),
+    ...(row.resolved_profile_name ? { resolvedProfileName: row.resolved_profile_name } : {}),
+    ...(row.resolved_provider ? { resolvedProvider: row.resolved_provider } : {}),
+    ...(row.resolved_model_id ? { resolvedModelId: row.resolved_model_id } : {}),
     parentRunId: row.parent_run_id,
     forkFromCheckpointId: row.fork_from_checkpoint_id,
     ...(row.base_sha ? { baseSha: row.base_sha } : {}),

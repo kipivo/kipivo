@@ -215,9 +215,10 @@ test("apps/api Postgres store verifies Resend email delivery, Magic Link, Passwo
           return new Response(JSON.stringify({ access_token: "gh_tok_1" }), { status: 200 });
         }
         if (url === "https://api.github.com/user") {
-          return new Response(JSON.stringify({ login: "zack", name: "Zack", email: null }), {
-            status: 200,
-          });
+          return new Response(
+            JSON.stringify({ id: 4242, login: "zack", name: "Zack", email: null }),
+            { status: 200 },
+          );
         }
         if (url === "https://api.github.com/user/emails") {
           return new Response(
@@ -229,9 +230,15 @@ test("apps/api Postgres store verifies Resend email delivery, Magic Link, Passwo
           return new Response(JSON.stringify({ access_token: "goog_tok_1" }), { status: 200 });
         }
         if (url === "https://openidconnect.googleapis.com/v1/userinfo") {
-          return new Response(JSON.stringify({ email: "zack.g@kipivo.com", name: "Zack G" }), {
-            status: 200,
-          });
+          return new Response(
+            JSON.stringify({
+              sub: "google-sub-99",
+              email: "zack.g@kipivo.com",
+              email_verified: true,
+              name: "Zack G",
+            }),
+            { status: 200 },
+          );
         }
         return new Response("not found", { status: 404 });
       },
@@ -331,8 +338,132 @@ test("apps/api Postgres store verifies Resend email delivery, Magic Link, Passwo
       ),
     );
     assert.equal(gCb.status, 200);
-    const gSession = (await gCb.json()) as { user: { email: string } };
+    const gSession = (await gCb.json()) as { user: { id: string; email: string } };
     assert.equal(gSession.user.email, "zack.g@kipivo.com");
+
+    // 5. Replaying the exact same persisted Postgres OAuth state MUST fail 401
+    const gReplay = await app.fetch(
+      new Request(
+        `https://api.next.kipivo.com/api/auth/oauth/google/callback?format=json&state=${encodeURIComponent(gStarted.state)}&code=goog_auth_code_1`,
+      ),
+    );
+    assert.equal(gReplay.status, 401);
+  } finally {
+    await pg.close();
+  }
+});
+
+test("apps/api OAuth strictly rejects unverified GitHub/Google emails and links returning users by stable providerAccountId", async () => {
+  const pg = await createTestPg({ migrationsFolder: CLOUD_MIGRATIONS_DIR });
+  try {
+    let ghEmailsPayload: Array<{ email: string; primary: boolean; verified: boolean }> = [
+      { email: "unverified@example.com", primary: true, verified: false },
+    ];
+    let googleVerified = false;
+    let googleEmail = "unverified.g@example.com";
+
+    const app = createCloudApiApp({
+      store: new PgCloudApiStore(pg.db),
+      authCodes: new PgNativeAuthCodeStore(pg.db),
+      oauthConfigs: {
+        github: { clientId: "gh_cid", clientSecret: "gh_csec" },
+        google: { clientId: "goog_cid", clientSecret: "goog_csec" },
+      },
+      async authFetchImpl(input) {
+        const url = typeof input === "string" ? input : input.toString();
+        if (url === "https://github.com/login/oauth/access_token") {
+          return new Response(JSON.stringify({ access_token: "gh_tok_2" }), { status: 200 });
+        }
+        if (url === "https://api.github.com/user") {
+          return new Response(
+            JSON.stringify({ id: 777, login: "octo", name: "Octo", email: "spoof@example.com" }),
+            { status: 200 },
+          );
+        }
+        if (url === "https://api.github.com/user/emails") {
+          return new Response(JSON.stringify(ghEmailsPayload), { status: 200 });
+        }
+        if (url === "https://oauth2.googleapis.com/token") {
+          return new Response(JSON.stringify({ access_token: "goog_tok_2" }), { status: 200 });
+        }
+        if (url === "https://openidconnect.googleapis.com/v1/userinfo") {
+          return new Response(
+            JSON.stringify({
+              sub: "google-sub-777",
+              email: googleEmail,
+              email_verified: googleVerified,
+              name: "Google Octo",
+            }),
+            { status: 200 },
+          );
+        }
+        return new Response("not found", { status: 404 });
+      },
+    });
+
+    // GitHub with only unverified email must be rejected 403 (even if /user.email is populated)
+    const ghStart1 = (await (
+      await app.fetch(new Request("https://api.kipivo.com/api/auth/oauth/github/start?format=json"))
+    ).json()) as { state: string };
+    const ghUnverified = await app.fetch(
+      new Request(
+        `https://api.kipivo.com/api/auth/oauth/github/callback?format=json&state=${encodeURIComponent(ghStart1.state)}&code=c1`,
+      ),
+    );
+    assert.equal(ghUnverified.status, 403);
+    assert.equal(((await ghUnverified.json()) as { code: string }).code, "OAUTH_EMAIL_UNVERIFIED");
+
+    // Google with email_verified: false must be rejected 403
+    const gStart1 = (await (
+      await app.fetch(new Request("https://api.kipivo.com/api/auth/oauth/google/start?format=json"))
+    ).json()) as { state: string };
+    const gUnverified = await app.fetch(
+      new Request(
+        `https://api.kipivo.com/api/auth/oauth/google/callback?format=json&state=${encodeURIComponent(gStart1.state)}&code=c2`,
+      ),
+    );
+    assert.equal(gUnverified.status, 403);
+    assert.equal(((await gUnverified.json()) as { code: string }).code, "OAUTH_EMAIL_UNVERIFIED");
+
+    // Once verified, GitHub creates account linked to providerAccountId=777;
+    // subsequent login with a changed verified email still resolves the SAME userId!
+    ghEmailsPayload = [{ email: "octo-v1@kipivo.com", primary: true, verified: true }];
+    const ghStart2 = (await (
+      await app.fetch(new Request("https://api.kipivo.com/api/auth/oauth/github/start?format=json"))
+    ).json()) as { state: string };
+    const ghFirst = (await (
+      await app.fetch(
+        new Request(
+          `https://api.kipivo.com/api/auth/oauth/github/callback?format=json&state=${encodeURIComponent(ghStart2.state)}&code=c3`,
+        ),
+      )
+    ).json()) as { user: { id: string; email: string } };
+
+    ghEmailsPayload = [{ email: "octo-v2@kipivo.com", primary: true, verified: true }];
+    const ghStart3 = (await (
+      await app.fetch(new Request("https://api.kipivo.com/api/auth/oauth/github/start?format=json"))
+    ).json()) as { state: string };
+    const ghSecond = (await (
+      await app.fetch(
+        new Request(
+          `https://api.kipivo.com/api/auth/oauth/github/callback?format=json&state=${encodeURIComponent(ghStart3.state)}&code=c4`,
+        ),
+      )
+    ).json()) as { user: { id: string; email: string } };
+    assert.equal(ghSecond.user.id, ghFirst.user.id);
+
+    // Same for Google once email_verified is true
+    googleVerified = true;
+    googleEmail = "octo-google@kipivo.com";
+    const gStart2 = (await (
+      await app.fetch(new Request("https://api.kipivo.com/api/auth/oauth/google/start?format=json"))
+    ).json()) as { state: string };
+    const gOk = await app.fetch(
+      new Request(
+        `https://api.kipivo.com/api/auth/oauth/google/callback?format=json&state=${encodeURIComponent(gStart2.state)}&code=c5`,
+      ),
+    );
+    assert.equal(gOk.status, 200);
   } finally {
     await pg.close();
   }

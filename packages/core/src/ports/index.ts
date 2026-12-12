@@ -3,6 +3,7 @@ import type {
   Approval,
   ApprovalStatus,
   Checkpoint,
+  ModelSelectionMode,
   Project,
   PtySession,
   ReviewComment,
@@ -65,7 +66,15 @@ export interface StoragePort {
   updateRunState(
     id: string,
     expectedVersion: number,
-    patch: { status: RunStatus; worktreePath?: string; baseSha?: string; updatedAt: string },
+    patch: {
+      status: RunStatus;
+      worktreePath?: string;
+      baseSha?: string;
+      resolvedProfileName?: string;
+      resolvedProvider?: string;
+      resolvedModelId?: string;
+      updatedAt: string;
+    },
   ): Run | null;
   insertApproval(approval: Approval): void;
   getApproval(id: string): Approval | null;
@@ -101,6 +110,7 @@ export interface StoragePort {
 export interface RunnerPort {
   send(message: CoreToRunnerMessage): Promise<void>;
   onMessage(handler: (message: RunnerToCoreMessage) => void): () => void;
+  onDisconnect?(handler: (reason: string) => void): () => void;
 }
 
 export interface HarnessToolRequest {
@@ -119,6 +129,9 @@ export interface HarnessRunContext {
   task: Task;
   project: Project;
   skills: readonly SkillDocument[];
+  signal: AbortSignal;
+  modelProfile?: string;
+  modelSelectionMode?: ModelSelectionMode;
   executeTool: (request: HarnessToolRequest) => Promise<HarnessToolResponse>;
   emitStreamChunk: (kind: StreamChunk["kind"], payload: unknown) => void;
 }
@@ -126,6 +139,9 @@ export interface HarnessRunContext {
 export interface HarnessRunResult {
   summary: string;
   headSha?: string;
+  resolvedProfileName?: string;
+  resolvedProvider?: string;
+  resolvedModelId?: string;
 }
 
 export interface HarnessAdapterPort {

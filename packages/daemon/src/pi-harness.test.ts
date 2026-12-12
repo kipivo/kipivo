@@ -7,8 +7,12 @@ import { createAssistantMessageEventStream, type AssistantMessage } from "@earen
 import type { StreamFn } from "@earendil-works/pi-agent-core";
 import { BudgetGuard, ProviderPool, type HarnessRunContext } from "@kipivo/core";
 import { PiHarnessAdapter, readTranscriptRecords } from "./pi-harness.js";
+import { ProviderRegistry } from "./provider-config.js";
 
-function makeBaseContext(executeTool: HarnessRunContext["executeTool"]): HarnessRunContext {
+function makeBaseContext(
+  executeTool: HarnessRunContext["executeTool"],
+  overrides: Partial<HarnessRunContext> = {},
+): HarnessRunContext {
   return {
     run: {
       id: "run_pi_1",
@@ -44,8 +48,10 @@ function makeBaseContext(executeTool: HarnessRunContext["executeTool"]): Harness
       version: 1,
     },
     skills: [],
+    signal: new AbortController().signal,
     executeTool,
     emitStreamChunk: () => {},
+    ...overrides,
   };
 }
 
@@ -330,5 +336,159 @@ test("Wave 3 PiHarnessAdapter supports ProviderPool failover, edit/grep/git_diff
     assert.ok(forkSystemPrompt.includes("Live Human Steering Directive"));
   } finally {
     fs.rmSync(transcriptDir, { recursive: true, force: true });
+  }
+});
+
+test("Wave 6.2/6.3 PiHarnessAdapter enforces pinned/fallback model modes and hot-swaps ProviderRegistry atomically", async () => {
+  const stateDir = fs.mkdtempSync(path.join(os.tmpdir(), "kipivo-provider-hotswap-"));
+  try {
+    const secrets: Record<string, string> = {
+      "provider.openai.api_key": "sk-openai-live",
+      "provider.anthropic.api_key": "sk-anthropic-live",
+    };
+    const registry = new ProviderRegistry(stateDir, (key) => secrets[key]);
+
+    // Schema validation rejects duplicate profile names and invalid URLs
+    assert.throws(() =>
+      registry.saveProfiles([
+        { name: "dup", provider: "openai", modelId: "gpt-5-codex" },
+        { name: "dup", provider: "anthropic", modelId: "claude-sonnet-4-5" },
+      ]),
+    );
+    assert.throws(() =>
+      registry.saveProfiles([
+        { name: "bad-url", provider: "openai", modelId: "gpt-5-codex", baseUrl: "ftp://evil" },
+      ]),
+    );
+
+    const invokedModels: string[] = [];
+    let failModelId: string | null = null;
+
+    const adapter = new PiHarnessAdapter({
+      getProviderPool: () => registry.getPoolSnapshot(),
+      resolveApiKeyForProfile: (profile) => registry.resolveApiKeyForProfile(profile),
+      streamFn: (model) => {
+        invokedModels.push(`${model.provider}/${model.id}`);
+        const stream = createAssistantMessageEventStream();
+        setImmediate(() => {
+          if (failModelId && model.id === failModelId) {
+            stream.push({
+              type: "error",
+              reason: "error",
+              error: {
+                role: "assistant",
+                content: [],
+                api: model.api,
+                provider: model.provider,
+                model: model.id,
+                usage: {
+                  input: 0,
+                  output: 0,
+                  cacheRead: 0,
+                  cacheWrite: 0,
+                  totalTokens: 0,
+                  cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: 0 },
+                },
+                stopReason: "error",
+                errorMessage: "Simulated model error",
+                timestamp: Date.now(),
+              },
+            });
+            return;
+          }
+          stream.push({
+            type: "done",
+            reason: "stop",
+            message: {
+              role: "assistant",
+              content: [{ type: "text", text: `Answered by ${model.id}` }],
+              api: model.api,
+              provider: model.provider,
+              model: model.id,
+              usage: {
+                input: 5,
+                output: 5,
+                cacheRead: 0,
+                cacheWrite: 0,
+                totalTokens: 10,
+                cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: 0 },
+              },
+              stopReason: "stop",
+              timestamp: Date.now(),
+            },
+          });
+        });
+        return stream;
+      },
+    });
+
+    // 1. Pinned mode uses exact requested profile (anthropic-fallback) even though openai has higher priority
+    const pinnedRes = await adapter.runSession(
+      makeBaseContext(async () => ({ ok: true, outputJson: "{}" }), {
+        modelProfile: "anthropic-fallback",
+        modelSelectionMode: "pinned",
+      }),
+    );
+    assert.equal(pinnedRes.resolvedProfileName, "anthropic-fallback");
+    assert.equal(pinnedRes.resolvedProvider, "anthropic");
+    assert.equal(pinnedRes.resolvedModelId, "claude-sonnet-4-5");
+    assert.equal(invokedModels[0], "anthropic/claude-sonnet-4-5");
+
+    // 2. Pinned mode fails explicitly without silently falling back when pinned profile errors
+    failModelId = "claude-sonnet-4-5";
+    await assert.rejects(
+      () =>
+        adapter.runSession(
+          makeBaseContext(async () => ({ ok: true, outputJson: "{}" }), {
+            modelProfile: "anthropic-fallback",
+            modelSelectionMode: "pinned",
+          }),
+        ),
+      /Pinned model profile "anthropic-fallback" failed/,
+    );
+
+    // 3. Fallback mode tries requested profile first, then falls back cleanly to healthy profile
+    const fallbackRes = await adapter.runSession(
+      makeBaseContext(async () => ({ ok: true, outputJson: "{}" }), {
+        modelProfile: "anthropic-fallback",
+        modelSelectionMode: "fallback",
+      }),
+    );
+    assert.equal(fallbackRes.resolvedProfileName, "openai-primary");
+    assert.equal(fallbackRes.resolvedModelId, "gpt-5-codex");
+
+    // 4. Hot-swap ProviderRegistry: saving new profiles takes effect immediately on the next Run!
+    failModelId = null;
+    registry.saveProfiles([
+      {
+        name: "custom-fast",
+        provider: "openai",
+        modelId: "gpt-5-mini",
+        secretKeyName: "provider.openai.api_key",
+        priority: 1,
+      },
+    ]);
+    const hotSwappedRes = await adapter.runSession(
+      makeBaseContext(async () => ({ ok: true, outputJson: "{}" }), {
+        modelSelectionMode: "auto",
+      }),
+    );
+    assert.equal(hotSwappedRes.resolvedProfileName, "custom-fast");
+    assert.equal(hotSwappedRes.resolvedModelId, "gpt-5-mini");
+
+    // 5. Aborted signal cancels immediately without invoking model
+    const aborted = new AbortController();
+    aborted.abort("cancelled");
+    await assert.rejects(
+      () =>
+        adapter.runSession(
+          makeBaseContext(async () => ({ ok: true, outputJson: "{}" }), {
+            signal: aborted.signal,
+          }),
+        ),
+      /cancelled/i,
+    );
+  } finally {
+    fs.rmSync(stateDir, { recursive: true, force: true });
   }
 });

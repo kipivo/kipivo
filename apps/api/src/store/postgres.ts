@@ -5,6 +5,7 @@ import {
   type AuthClientSurface,
   type CloudDeviceSummary,
   type NativeAuthExchangeInput,
+  type OAuthProvider,
 } from "@kipivo/auth";
 import {
   verifyPkceS256,
@@ -14,6 +15,8 @@ import {
 import {
   devices,
   nativeAuthCodes,
+  oauthAccounts,
+  oauthStates,
   pairingSessions,
   pushTokens,
   sessions,
@@ -30,6 +33,8 @@ import {
 import { asc, eq, gt, isNull } from "drizzle-orm";
 import type {
   CloudApiStore,
+  StoredOAuthAccountRecord,
+  StoredOAuthStateRecord,
   StoredPairingSessionRecord,
   StoredPushTokenRecord,
   StoredSessionRecord,
@@ -43,6 +48,8 @@ import type {
 export class PgCloudApiStore implements CloudApiStore {
   readonly #db: CloudDatabase;
   readonly #users: PgRepository<typeof users, string>;
+  readonly #oauthAccounts: PgRepository<typeof oauthAccounts, string>;
+  readonly #oauthStates: PgRepository<typeof oauthStates, string>;
   readonly #sessions: PgRepository<typeof sessions, string>;
   readonly #devices: PgRepository<typeof devices, string>;
   readonly #pairingSessions: PgRepository<typeof pairingSessions, string>;
@@ -55,6 +62,8 @@ export class PgCloudApiStore implements CloudApiStore {
       createdAtColumn: users.createdAt,
       updatedAtColumn: users.updatedAt,
     });
+    this.#oauthAccounts = createPgRepository(db, oauthAccounts, { idColumn: oauthAccounts.id });
+    this.#oauthStates = createPgRepository(db, oauthStates, { idColumn: oauthStates.state });
     this.#sessions = createPgRepository(db, sessions, { idColumn: sessions.id });
     this.#devices = createPgRepository(db, devices, { idColumn: devices.id });
     this.#pairingSessions = createPgRepository(db, pairingSessions, {
@@ -110,6 +119,77 @@ export class PgCloudApiStore implements CloudApiStore {
       updatedAt: new Date(),
     });
     return updated !== null;
+  }
+
+  async findUserByOAuthAccount(
+    provider: OAuthProvider,
+    providerAccountId: string,
+  ): Promise<StoredUserRecord | null> {
+    const linked = await this.#oauthAccounts.findOne(
+      whereAll(
+        eq(oauthAccounts.provider, provider),
+        eq(oauthAccounts.providerAccountId, providerAccountId),
+      )!,
+    );
+    if (!linked) return null;
+    return this.findUserById(linked.userId);
+  }
+
+  async linkOAuthAccount(record: StoredOAuthAccountRecord): Promise<void> {
+    const existing = await this.#oauthAccounts.findOne(
+      whereAll(
+        eq(oauthAccounts.provider, record.provider),
+        eq(oauthAccounts.providerAccountId, record.providerAccountId),
+      )!,
+    );
+    if (existing) return;
+    await this.#oauthAccounts.insert({
+      id: record.id,
+      userId: record.userId,
+      provider: record.provider,
+      providerAccountId: record.providerAccountId,
+      email: record.email.toLowerCase(),
+      createdAt: new Date(record.createdAt),
+    });
+  }
+
+  async createOAuthState(record: StoredOAuthStateRecord): Promise<void> {
+    await this.#oauthStates.insert({
+      state: record.state,
+      provider: record.provider,
+      redirectTo: record.redirectTo,
+      callbackUrl: record.callbackUrl,
+      expiresAt: new Date(record.expiresAt),
+      consumedAt: null,
+    });
+  }
+
+  async consumeOAuthState(
+    state: string,
+    provider: OAuthProvider,
+    nowIso: string,
+  ): Promise<StoredOAuthStateRecord | null> {
+    const nowDate = new Date(nowIso);
+    const claimed = await pgUpdateMany(this.#db, oauthStates, {
+      where: whereAll(
+        eq(oauthStates.state, state),
+        eq(oauthStates.provider, provider),
+        isNull(oauthStates.consumedAt),
+        gt(oauthStates.expiresAt, nowDate),
+      )!,
+      set: { consumedAt: nowDate },
+      returning: true,
+    });
+    const row = claimed[0];
+    if (!row) return null;
+    return {
+      state: row.state,
+      provider: row.provider as OAuthProvider,
+      redirectTo: row.redirectTo,
+      callbackUrl: row.callbackUrl,
+      expiresAt: row.expiresAt.toISOString(),
+      consumedAt: row.consumedAt ? row.consumedAt.toISOString() : null,
+    };
   }
 
   async createSession(session: StoredSessionRecord): Promise<void> {

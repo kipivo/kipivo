@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { createAuthClient, startNativeBrowserAuth } from "@kipivo/auth/client";
 import { createCloudApiApp } from "./app.js";
+import { loadApiEnv } from "./env.js";
 
 test("apps/api handles sign-up, sign-in, Desktop PKCE exchange, and lost-device revocation end-to-end", async () => {
   const app = createCloudApiApp();
@@ -186,7 +187,7 @@ test("apps/api oRPC enforces authed middleware and CORS rejects unlisted origins
 });
 
 test("Magic Link, Password Reset, OAuth dev preview, and CLI PKCE flow work end to end", async () => {
-  const app = createCloudApiApp();
+  const app = createCloudApiApp({ allowDevTokenPreview: true });
 
   // 1. Magic Link sign-in creates verified account and single-use token
   const magicReq = await app.fetch(
@@ -311,6 +312,7 @@ test("Magic Link, Password Reset, OAuth dev preview, and CLI PKCE flow work end 
         code: issued.code,
         codeVerifier: cliPending.pkce.codeVerifier,
         redirectUri: cliPending.redirectUri,
+        surface: "cli",
       }),
     }),
   );
@@ -318,4 +320,55 @@ test("Magic Link, Password Reset, OAuth dev preview, and CLI PKCE flow work end 
   const exchanged = (await exchangeRes.json()) as { accessToken: string; user: { email: string } };
   assert.ok(exchanged.accessToken);
   assert.equal(exchanged.user.email, "magic@kipivo.dev");
+});
+
+test("loadApiEnv production matrix forbids dev token preview and default app fails closed when email/OAuth are unconfigured", async () => {
+  // 1. NODE_ENV=production without RESEND_API_KEY must NEVER enable dev preview
+  const prodEnv = loadApiEnv({ NODE_ENV: "production" });
+  assert.equal(prodEnv.isProduction, true);
+  assert.equal(prodEnv.allowDevTokenPreview, false);
+  assert.equal(prodEnv.cookieSecure, true);
+  assert.equal(prodEnv.emailConfigured, false);
+  assert.equal(prodEnv.appWebOrigin, "https://kipivo.com");
+  assert.ok(prodEnv.startupWarnings.some((w) => w.includes("RESEND_API_KEY")));
+
+  // 2. Explicitly enabling ALLOW_DEV_TOKEN_PREVIEW=true in production throws at startup
+  assert.throws(
+    () => loadApiEnv({ NODE_ENV: "production", ALLOW_DEV_TOKEN_PREVIEW: "true" }),
+    /forbidden when NODE_ENV=production/,
+  );
+
+  // 3. Development also requires explicit opt-in
+  const devDefault = loadApiEnv({ NODE_ENV: "development" });
+  assert.equal(devDefault.allowDevTokenPreview, false);
+  const devOptIn = loadApiEnv({ NODE_ENV: "development", ALLOW_DEV_TOKEN_PREVIEW: "true" });
+  assert.equal(devOptIn.allowDevTokenPreview, true);
+
+  // 4. Default createCloudApiApp fails closed (503) when email & OAuth providers are missing
+  const app = createCloudApiApp();
+  const magicRes = await app.fetch(
+    new Request("http://cloud.local/api/auth/magic-link/request", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ email: "prod-check@kipivo.com" }),
+    }),
+  );
+  assert.equal(magicRes.status, 503);
+  assert.equal(((await magicRes.json()) as { code: string }).code, "EMAIL_DELIVERY_UNAVAILABLE");
+
+  const resetRes = await app.fetch(
+    new Request("http://cloud.local/api/auth/password-reset/request", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ email: "prod-check@kipivo.com" }),
+    }),
+  );
+  assert.equal(resetRes.status, 503);
+  assert.equal(((await resetRes.json()) as { code: string }).code, "EMAIL_DELIVERY_UNAVAILABLE");
+
+  const oauthRes = await app.fetch(
+    new Request("http://cloud.local/api/auth/oauth/github/start?format=json"),
+  );
+  assert.equal(oauthRes.status, 503);
+  assert.equal(((await oauthRes.json()) as { code: string }).code, "OAUTH_NOT_CONFIGURED");
 });

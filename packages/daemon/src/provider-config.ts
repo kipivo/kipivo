@@ -1,6 +1,34 @@
+import { randomBytes } from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import { ProviderPool, type ModelProviderProfile } from "@kipivo/core";
+import { z } from "zod";
+
+export const ProviderProfileInputSchema = z.object({
+  name: z.string().trim().min(1).max(120),
+  provider: z.enum(["openai", "anthropic"]),
+  modelId: z.string().trim().min(1).max(200),
+  baseUrl: z
+    .string()
+    .trim()
+    .url()
+    .refine((url) => url.startsWith("https://") || url.startsWith("http://"), {
+      message: "baseUrl must use http:// or https://",
+    })
+    .optional(),
+  secretKeyName: z.string().trim().min(1).max(120).optional(),
+  priority: z.number().int().min(0).max(10_000).optional(),
+  contextWindow: z.number().int().positive().optional(),
+  maxTokens: z.number().int().positive().optional(),
+});
+
+export const ProviderProfileListSchema = z
+  .array(ProviderProfileInputSchema)
+  .min(1, "At least one provider profile is required")
+  .refine(
+    (profiles) => new Set(profiles.map((p) => p.name)).size === profiles.length,
+    "Provider profile names must be unique",
+  );
 
 export interface ProviderProfileStatus extends ModelProviderProfile {
   hasApiKey: boolean;
@@ -39,13 +67,33 @@ function resolveEnvFallback(secretKeyName?: string, provider?: string): string |
   return undefined;
 }
 
+function normalizeProfile(raw: z.infer<typeof ProviderProfileInputSchema>): ModelProviderProfile {
+  return {
+    name: raw.name,
+    provider: raw.provider,
+    modelId: raw.modelId,
+    ...(raw.baseUrl ? { baseUrl: raw.baseUrl } : {}),
+    ...(raw.secretKeyName ? { secretKeyName: raw.secretKeyName } : {}),
+    ...(raw.priority !== undefined ? { priority: raw.priority } : {}),
+    ...(raw.contextWindow !== undefined ? { contextWindow: raw.contextWindow } : {}),
+    ...(raw.maxTokens !== undefined ? { maxTokens: raw.maxTokens } : {}),
+  };
+}
+
 export class ProviderRegistry {
   readonly #stateDir: string;
   readonly #resolveSecret: (secretKeyName: string) => string | undefined;
+  #currentPool: ProviderPool;
+  #revision = 0;
 
   constructor(stateDir: string, resolveSecret: (secretKeyName: string) => string | undefined) {
     this.#stateDir = stateDir;
     this.#resolveSecret = resolveSecret;
+    this.#currentPool = this.#buildPoolFromDisk();
+  }
+
+  get revision(): number {
+    return this.#revision;
   }
 
   loadProfiles(): ModelProviderProfile[] {
@@ -54,26 +102,66 @@ export class ProviderRegistry {
       return DEFAULT_PROFILES.map((p) => ({ ...p }));
     }
     try {
-      const parsed = JSON.parse(fs.readFileSync(filePath, "utf8")) as ModelProviderProfile[];
-      if (Array.isArray(parsed) && parsed.length > 0) {
-        return parsed;
+      const rawJson = JSON.parse(fs.readFileSync(filePath, "utf8")) as unknown;
+      const parsed = ProviderProfileListSchema.safeParse(rawJson);
+      if (parsed.success) {
+        return parsed.data.map(normalizeProfile);
       }
     } catch {
-      // Fallback to defaults
+      // Fallback to defaults if file is corrupted
     }
     return DEFAULT_PROFILES.map((p) => ({ ...p }));
   }
 
+  /**
+   * Validates profiles against ProviderProfileListSchema, atomically writes providers.json
+   * via tmp + rename (0600), and atomically replaces the active ProviderPool snapshot.
+   * Any already-running Harness session retains its captured ProviderPool snapshot.
+   */
   saveProfiles(profiles: readonly ModelProviderProfile[]): number {
+    const validated = ProviderProfileListSchema.parse(profiles).map(normalizeProfile);
     const filePath = providersFilePath(this.#stateDir);
-    fs.mkdirSync(path.dirname(filePath), { recursive: true, mode: 0o700 });
-    fs.writeFileSync(filePath, JSON.stringify(profiles, null, 2), { mode: 0o600 });
-    return profiles.length;
+    const dir = path.dirname(filePath);
+    fs.mkdirSync(dir, { recursive: true, mode: 0o700 });
+
+    const tmpPath = path.join(
+      dir,
+      `.providers.json.tmp.${process.pid}.${randomBytes(6).toString("hex")}`,
+    );
+    fs.writeFileSync(tmpPath, JSON.stringify(validated, null, 2), {
+      encoding: "utf8",
+      mode: 0o600,
+    });
+    fs.renameSync(tmpPath, filePath);
+
+    this.#currentPool = this.#buildPool(validated);
+    this.#revision += 1;
+    return validated.length;
+  }
+
+  /**
+   * Rebuilds and atomically swaps the active ProviderPool snapshot from disk + current secrets.
+   */
+  reload(): ProviderPool {
+    this.#currentPool = this.#buildPoolFromDisk();
+    this.#revision += 1;
+    return this.#currentPool;
+  }
+
+  /**
+   * Returns the current immutable ProviderPool snapshot for a new Run.
+   */
+  getPoolSnapshot(): ProviderPool {
+    return this.#currentPool;
+  }
+
+  createPool(): ProviderPool {
+    return this.#buildPoolFromDisk();
   }
 
   resolveApiKeyForProfile(profile: ModelProviderProfile): string | undefined {
     const fromVault = profile.secretKeyName
-      ? this.#resolveSecret(profile.secretKeyName)
+      ? this.#resolveSecret(profile.secretKeyName)?.trim() || undefined
       : undefined;
     return fromVault ?? resolveEnvFallback(profile.secretKeyName, profile.provider);
   }
@@ -85,8 +173,11 @@ export class ProviderRegistry {
     }));
   }
 
-  createPool(): ProviderPool {
-    const profiles = this.loadProfiles();
+  #buildPoolFromDisk(): ProviderPool {
+    return this.#buildPool(this.loadProfiles());
+  }
+
+  #buildPool(profiles: readonly ModelProviderProfile[]): ProviderPool {
     // Prefer profiles that actually have an API key configured
     const prioritized = profiles.map((p, idx) => ({
       ...p,

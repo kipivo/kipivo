@@ -133,7 +133,10 @@ export function createAuthRoutes(deps: {
       email: parsed.data.email,
       ...(parsed.data.name ? { name: parsed.data.name } : {}),
     });
-    return c.json(result, 200);
+    if (!result.ok) {
+      return c.json({ code: result.code, message: result.message }, result.status);
+    }
+    return c.json(result.data, 200);
   });
 
   routes.post("/magic-link/verify", async (c) => {
@@ -165,7 +168,10 @@ export function createAuthRoutes(deps: {
     }
 
     const result = await authService.requestPasswordReset(parsed.data.email);
-    return c.json(result, 200);
+    if (!result.ok) {
+      return c.json({ code: result.code, message: result.message }, result.status);
+    }
+    return c.json(result.data, 200);
   });
 
   routes.post("/password-reset/confirm", async (c) => {
@@ -182,7 +188,7 @@ export function createAuthRoutes(deps: {
     return c.json(result.data, 200);
   });
 
-  routes.get("/oauth/:provider/start", (c) => {
+  routes.get("/oauth/:provider/start", async (c) => {
     const parsed = OAuthProviderSchema.safeParse(c.req.param("provider"));
     if (!parsed.success) {
       return c.json({ code: "UNSUPPORTED_PROVIDER", message: "Unsupported OAuth provider" }, 400);
@@ -196,16 +202,19 @@ export function createAuthRoutes(deps: {
         ? `${forwardedProto}://${forwardedHost}`
         : `${reqUrl.protocol}//${reqUrl.host}`;
     const redirectTo = reqUrl.searchParams.get("redirect_to") ?? `${callbackBaseUrl}/devices`;
-    const started = authService.startOAuth({
+    const started = await authService.startOAuth({
       provider: parsed.data,
       redirectTo,
       callbackBaseUrl,
     });
+    if (!started.ok) {
+      return c.json({ code: started.code, message: started.message }, started.status);
+    }
 
     if (reqUrl.searchParams.get("format") === "json") {
-      return c.json(started, 200);
+      return c.json(started.data, 200);
     }
-    return c.redirect(started.authorizationUrl, 302);
+    return c.redirect(started.data.authorizationUrl, 302);
   });
 
   routes.get("/oauth/:provider/callback", async (c) => {

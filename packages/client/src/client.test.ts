@@ -37,6 +37,10 @@ test("WorkspaceCursorSync advances monotonically and deduplicates overlapping re
   const batch2 = sync.advance("ws_1", [batch1[1]!]);
   assert.equal(batch2.length, 0);
   assert.equal(sync.getCursor("ws_1"), 2);
+
+  // Gap detection: seq=3 is contiguous (no gap), seq=5 signals a gap
+  assert.equal(sync.hasGap("ws_1", 3), false);
+  assert.equal(sync.hasGap("ws_1", 5), true);
 });
 
 test("createTauriBridgeFetch proxies HTTP requests through Tauri invoke without opening TCP", async () => {

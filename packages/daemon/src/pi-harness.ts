@@ -36,8 +36,12 @@ export interface PiHarnessAdapterOptions {
   modelId?: string;
   baseUrl?: string;
   apiKey?: string;
-  /** Optional multi-model ProviderPool with automatic failover. */
+  /** Optional static multi-model ProviderPool with automatic failover. */
   providerPool?: ProviderPool;
+  /** Optional dynamic ProviderPool snapshot supplier (hot-swapped by ProviderRegistry). */
+  getProviderPool?: () => ProviderPool;
+  /** Optional unified API key resolver matching ProviderRegistry.resolveApiKeyForProfile. */
+  resolveApiKeyForProfile?: (profile: ModelProviderProfile) => string | undefined;
   /** Optional secret resolver (e.g. ~/.kipivo/secrets.vault.json) for provider API keys. */
   resolveApiKey?: (secretKeyName: string) => string | undefined;
   streamFn?: StreamFn;
@@ -129,6 +133,16 @@ export function readTranscriptRecords(
   return out;
 }
 
+function matchesModelProfile(profile: ModelProviderProfile, requested: string): boolean {
+  const normalized = requested.trim().toLowerCase();
+  if (!normalized) return false;
+  return (
+    profile.name.toLowerCase() === normalized ||
+    profile.modelId.toLowerCase() === normalized ||
+    `${profile.provider}/${profile.modelId}`.toLowerCase() === normalized
+  );
+}
+
 export class PiHarnessAdapter implements HarnessAdapterPort {
   readonly name = "pi";
   readonly #options: PiHarnessAdapterOptions;
@@ -156,7 +170,14 @@ export class PiHarnessAdapter implements HarnessAdapterPort {
   }
 
   async runSession(ctx: HarnessRunContext): Promise<HarnessRunResult> {
+    if (ctx.signal.aborted) {
+      throw new Error("Run cancelled before harness execution");
+    }
+
+    // Capture the active ProviderPool snapshot once per run so mid-flight saves
+    // never disrupt an already-running session while new runs pick up updates immediately.
     const pool =
+      this.#options.getProviderPool?.() ??
       this.#options.providerPool ??
       new ProviderPool([
         {
@@ -169,16 +190,77 @@ export class PiHarnessAdapter implements HarnessAdapterPort {
         },
       ]);
 
-    const maxAttempts = pool.listProfiles().length;
+    const requestedProfile = ctx.modelProfile ?? ctx.run.modelProfile ?? ctx.task.modelProfile;
+    const mode =
+      ctx.modelSelectionMode ??
+      ctx.run.modelSelectionMode ??
+      ctx.task.modelSelectionMode ??
+      (requestedProfile ? "pinned" : "auto");
+
+    const allProfiles = pool.listProfiles();
+    const matchedProfile = requestedProfile
+      ? allProfiles.find((p) => matchesModelProfile(p, requestedProfile))
+      : undefined;
+
+    if (mode === "pinned") {
+      if (!requestedProfile) {
+        throw new Error("Model selection mode is 'pinned' but no modelProfile was specified");
+      }
+      if (!matchedProfile) {
+        const available = allProfiles.map((p) => p.name).join(", ");
+        throw new Error(
+          `Pinned model profile "${requestedProfile}" not found in provider registry (available: ${available})`,
+        );
+      }
+      try {
+        const result = await this.#runWithProfile(ctx, matchedProfile);
+        pool.reportSuccess(matchedProfile.name);
+        return result;
+      } catch (err) {
+        if (ctx.signal.aborted) {
+          throw new Error("Run cancelled");
+        }
+        if (err instanceof Error && err.message.startsWith("BudgetGuard aborted run")) {
+          throw err;
+        }
+        pool.reportFailure(matchedProfile.name, Date.now());
+        const detail = err instanceof Error ? err.message : String(err);
+        throw new Error(`Pinned model profile "${matchedProfile.name}" failed: ${detail}`);
+      }
+    }
+
+    const attempted = new Set<string>();
+    const candidates: ModelProviderProfile[] = [];
+    if (mode === "fallback" && matchedProfile) {
+      candidates.push(matchedProfile);
+    }
+
+    const maxAttempts = allProfiles.length;
     let lastError: unknown = null;
 
     for (let attempt = 0; attempt < maxAttempts; attempt += 1) {
-      const profile = pool.selectProfile(Date.now());
+      if (ctx.signal.aborted) {
+        throw new Error("Run cancelled");
+      }
+
+      let profile: ModelProviderProfile | undefined = candidates.shift();
+      if (!profile) {
+        const selected = pool.selectProfile(Date.now());
+        profile = attempted.has(selected.name)
+          ? allProfiles.find((p) => !attempted.has(p.name))
+          : selected;
+      }
+      if (!profile || attempted.has(profile.name)) break;
+      attempted.add(profile.name);
+
       try {
         const result = await this.#runWithProfile(ctx, profile);
         pool.reportSuccess(profile.name);
         return result;
       } catch (err) {
+        if (ctx.signal.aborted) {
+          throw new Error("Run cancelled");
+        }
         lastError = err;
         // Budget errors must never retry on another model
         if (err instanceof Error && err.message.startsWith("BudgetGuard aborted run")) {
@@ -197,6 +279,7 @@ export class PiHarnessAdapter implements HarnessAdapterPort {
   ): Promise<HarnessRunResult> {
     const model = profileToPiModel(profile);
     const resolvedKey =
+      this.#options.resolveApiKeyForProfile?.(profile) ??
       (profile.secretKeyName ? this.#options.resolveApiKey?.(profile.secretKeyName) : undefined) ??
       this.#options.apiKey;
 
@@ -268,6 +351,11 @@ export class PiHarnessAdapter implements HarnessAdapterPort {
       interruptSteers: [],
     };
     this.#activeSessions.set(ctx.run.id, handle);
+
+    const onRunAbort = () => {
+      agent.abort();
+    };
+    ctx.signal.addEventListener("abort", onRunAbort, { once: true });
 
     let lastAssistantText = "";
     let budgetExceededReason: string | null = null;
@@ -348,6 +436,7 @@ export class PiHarnessAdapter implements HarnessAdapterPort {
 
       // Drain any live interrupt or queued steering messages injected while running
       while (
+        !ctx.signal.aborted &&
         !budgetExceededReason &&
         (handle.interruptSteers.length > 0 || handle.queuedSteers.length > 0)
       ) {
@@ -363,6 +452,10 @@ export class PiHarnessAdapter implements HarnessAdapterPort {
           });
         }
         await agent.prompt(steerDirective);
+      }
+
+      if (ctx.signal.aborted) {
+        throw new Error("Run cancelled");
       }
 
       if (budgetExceededReason) {
@@ -394,8 +487,14 @@ export class PiHarnessAdapter implements HarnessAdapterPort {
           timestamp: new Date().toISOString(),
         });
       }
-      return { summary };
+      return {
+        summary,
+        resolvedProfileName: profile.name,
+        resolvedProvider: profile.provider,
+        resolvedModelId: profile.modelId,
+      };
     } finally {
+      ctx.signal.removeEventListener("abort", onRunAbort);
       unsubscribe();
       this.#activeSessions.delete(ctx.run.id);
     }

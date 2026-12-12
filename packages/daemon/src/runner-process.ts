@@ -17,6 +17,7 @@ export interface StdioRunnerClientOptions {
 export class StdioRunnerClient implements RunnerPort {
   readonly #options: StdioRunnerClientOptions;
   readonly #handlers = new Set<(message: RunnerToCoreMessage) => void>();
+  readonly #disconnectHandlers = new Set<(reason: string) => void>();
   #child: ChildProcessWithoutNullStreams | null = null;
   #helloResolve: ((hello: Extract<RunnerToCoreMessage, { type: "runner.hello" }>) => void) | null =
     null;
@@ -74,10 +75,24 @@ export class StdioRunnerClient implements RunnerPort {
       }
     });
 
-    child.once("exit", () => {
+    child.once("exit", (code, signal) => {
       this.#connected = false;
       this.#child = null;
       rl.close();
+      const reason = `Runner exited (code=${String(code)}, signal=${String(signal)})`;
+      for (const handler of this.#disconnectHandlers) {
+        handler(reason);
+      }
+    });
+
+    child.once("error", (err) => {
+      this.#connected = false;
+      this.#child = null;
+      rl.close();
+      const reason = `Runner process error: ${err.message}`;
+      for (const handler of this.#disconnectHandlers) {
+        handler(reason);
+      }
     });
 
     return helloPromise;
@@ -99,6 +114,11 @@ export class StdioRunnerClient implements RunnerPort {
   onMessage(handler: (message: RunnerToCoreMessage) => void): () => void {
     this.#handlers.add(handler);
     return () => this.#handlers.delete(handler);
+  }
+
+  onDisconnect(handler: (reason: string) => void): () => void {
+    this.#disconnectHandlers.add(handler);
+    return () => this.#disconnectHandlers.delete(handler);
   }
 
   async shutdown(reason = "daemon shutdown", gracePeriodMs = 3000): Promise<void> {

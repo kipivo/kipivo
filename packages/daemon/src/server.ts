@@ -141,7 +141,8 @@ export async function startDaemon(options: StartDaemonOptions = {}): Promise<Run
   const harness =
     options.harness ??
     new PiHarnessAdapter({
-      providerPool: providerRegistry.createPool(),
+      getProviderPool: () => providerRegistry.getPoolSnapshot(),
+      resolveApiKeyForProfile: (profile) => providerRegistry.resolveApiKeyForProfile(profile),
       transcriptDir: path.join(stateDir, "transcripts"),
       resolveApiKey: resolveLocalSecret,
       compileRunPrompt: (ctx) =>
@@ -289,6 +290,11 @@ export async function startDaemon(options: StartDaemonOptions = {}): Promise<Run
           runId: input.runId,
           status: updated?.status ?? "completed",
           summary: result.summary,
+          ...(result.resolvedProfileName
+            ? { resolvedProfileName: result.resolvedProfileName }
+            : {}),
+          ...(result.resolvedProvider ? { resolvedProvider: result.resolvedProvider } : {}),
+          ...(result.resolvedModelId ? { resolvedModelId: result.resolvedModelId } : {}),
         };
       }),
     },
@@ -532,6 +538,7 @@ export async function startDaemon(options: StartDaemonOptions = {}): Promise<Run
       }
       const afterSeqRaw = Number.parseInt(reqUrl.searchParams.get("afterSeq") ?? "0", 10);
       const afterSeq = Number.isFinite(afterSeqRaw) && afterSeqRaw >= 0 ? afterSeqRaw : 0;
+      const runIdFilter = reqUrl.searchParams.get("runId")?.trim() || null;
 
       res.writeHead(200, {
         "content-type": "text/event-stream",
@@ -540,17 +547,41 @@ export async function startDaemon(options: StartDaemonOptions = {}): Promise<Run
       });
       res.write(`: connected workspace=${workspaceId}\n\n`);
 
-      const backlog = storage.listWorkspaceEventsAfter(workspaceId, afterSeq, 200);
-      for (const ev of backlog) {
-        res.write(`event: workspace_event\ndata: ${JSON.stringify(ev)}\n\n`);
+      // Paginated backlog catch-up so clients resuming after >200 events never drop history
+      let cursor = afterSeq;
+      let replayed = 0;
+      const maxReplay = 2000;
+      while (replayed < maxReplay && !res.writableEnded) {
+        const pageSize = Math.min(200, maxReplay - replayed);
+        const batch = storage.listWorkspaceEventsAfter(workspaceId, cursor, pageSize);
+        if (batch.length === 0) break;
+        for (const ev of batch) {
+          res.write(
+            `id: ${ev.workspaceSeq}\nevent: workspace_event\ndata: ${JSON.stringify(ev)}\n\n`,
+          );
+          cursor = ev.workspaceSeq;
+          replayed += 1;
+        }
+        if (batch.length < pageSize) break;
+      }
+      if (!res.writableEnded) {
+        res.write(
+          `event: sync_ready\ndata: ${JSON.stringify({ workspaceId, lastSeq: cursor, replayed })}\n\n`,
+        );
       }
 
       const offEvent = engine.onWorkspaceEvent((ev) => {
-        if (ev.workspaceId !== workspaceId || res.writableEnded) return;
-        res.write(`event: workspace_event\ndata: ${JSON.stringify(ev)}\n\n`);
+        if (ev.workspaceId !== workspaceId || ev.workspaceSeq <= cursor || res.writableEnded) {
+          return;
+        }
+        cursor = ev.workspaceSeq;
+        res.write(
+          `id: ${ev.workspaceSeq}\nevent: workspace_event\ndata: ${JSON.stringify(ev)}\n\n`,
+        );
       });
       const offChunk = engine.onStreamChunk((chunk) => {
-        if (res.writableEnded) return;
+        if (chunk.workspaceId !== workspaceId || res.writableEnded) return;
+        if (runIdFilter && chunk.runId && chunk.runId !== runIdFilter) return;
         res.write(`event: stream_chunk\ndata: ${JSON.stringify(chunk)}\n\n`);
       });
 

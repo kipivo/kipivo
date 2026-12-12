@@ -7,6 +7,9 @@ import { DevOutboxEmailDelivery, ResendEmailDelivery } from "./lib/email.js";
 import { PgCloudApiStore, PgNativeAuthCodeStore } from "./store/index.js";
 
 const env = loadApiEnv();
+for (const warning of env.startupWarnings) {
+  console.warn(`[kipivo-api] ${warning}`);
+}
 
 const pgHandle = env.databaseUrl
   ? createPostgresDb(env.databaseUrl, {
@@ -30,7 +33,9 @@ const readyPromise =
 
 const emailDelivery = env.resendApiKey
   ? new ResendEmailDelivery({ apiKey: env.resendApiKey, from: env.emailFrom })
-  : new DevOutboxEmailDelivery();
+  : env.allowDevTokenPreview
+    ? new DevOutboxEmailDelivery()
+    : null;
 
 const app = createCloudApiApp({
   ...(pgHandle

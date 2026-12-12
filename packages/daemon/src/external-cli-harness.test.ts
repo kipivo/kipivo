@@ -42,6 +42,7 @@ test("ExternalCliAdapter routes claude-code and codex-cli strictly through Polic
       version: 1,
     },
     skills: [],
+    signal: new AbortController().signal,
     executeTool: async (req) => {
       executed.push({ toolName: req.toolName, cmd: String(req.arguments.cmd ?? "") });
       return { ok: true, outputJson: JSON.stringify({ stdout: "patched" }) };

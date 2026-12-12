@@ -11,6 +11,8 @@ export {
   cloudSchema,
   devices,
   nativeAuthCodes,
+  oauthAccounts,
+  oauthStates,
   pairingSessions,
   passkeys,
   pushTokens,

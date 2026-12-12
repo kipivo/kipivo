@@ -129,6 +129,11 @@ export class WorkspaceCursorSync {
   reset(workspaceId: string, snapshotSeq = 0): void {
     this.#cursors.set(workspaceId, snapshotSeq);
   }
+
+  hasGap(workspaceId: string, incomingSeq: number): boolean {
+    const current = this.getCursor(workspaceId);
+    return current > 0 && incomingSeq > current + 1;
+  }
 }
 
 export class KipivoClient {
@@ -208,10 +213,21 @@ export class KipivoClient {
     return this.rpc.commands.execute(envelope);
   }
 
-  async catchUpWorkspace(workspaceId: string, limit = 200): Promise<WorkspaceEvent[]> {
-    const afterSeq = this.cursors.getCursor(workspaceId);
-    const events = await this.rpc.events.list({ workspaceId, afterSeq, limit });
-    return this.cursors.advance(workspaceId, events);
+  async catchUpWorkspace(
+    workspaceId: string,
+    pageSize = 200,
+    maxPages = 20,
+  ): Promise<WorkspaceEvent[]> {
+    const collected: WorkspaceEvent[] = [];
+    for (let page = 0; page < maxPages; page += 1) {
+      const afterSeq = this.cursors.getCursor(workspaceId);
+      const events = await this.rpc.events.list({ workspaceId, afterSeq, limit: pageSize });
+      if (events.length === 0) break;
+      const fresh = this.cursors.advance(workspaceId, events);
+      collected.push(...fresh);
+      if (events.length < pageSize || fresh.length === 0) break;
+    }
+    return collected;
   }
 }
 

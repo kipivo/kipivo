@@ -12,6 +12,8 @@ test("cloudSchema defines zero-content cloud tables only (ADR-001)", () => {
   assert.deepEqual(tableNames.sort(), [
     "devices",
     "native_auth_codes",
+    "oauth_accounts",
+    "oauth_states",
     "pairing_sessions",
     "passkeys",
     "push_tokens",

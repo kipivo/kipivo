@@ -20,7 +20,7 @@ export interface CreateCloudApiAppOptions {
   relayHub?: StatelessRelayHub;
   channelFetchImpl?: typeof fetch;
   authFetchImpl?: typeof fetch;
-  emailDelivery?: EmailDeliveryPort;
+  emailDelivery?: EmailDeliveryPort | null;
   oauthConfigs?: Partial<Record<OAuthProvider, OAuthProviderConfig>>;
   allowDevTokenPreview?: boolean;
   appWebOrigin?: string;
@@ -49,7 +49,7 @@ export function createCloudApiApp(options: CreateCloudApiAppOptions = {}): Hono 
       ? { allowDevTokenPreview: options.allowDevTokenPreview }
       : {}),
     ...(options.oauthConfigs ? { oauthConfigs: options.oauthConfigs } : {}),
-    ...(options.emailDelivery ? { emailDelivery: options.emailDelivery } : {}),
+    ...(options.emailDelivery !== undefined ? { emailDelivery: options.emailDelivery } : {}),
     ...(options.appWebOrigin ? { appWebOrigin: options.appWebOrigin } : {}),
     ...(options.authFetchImpl ? { fetchImpl: options.authFetchImpl } : {}),
   });

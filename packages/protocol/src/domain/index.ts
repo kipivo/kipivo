@@ -13,6 +13,9 @@ export type MergeStrategy = z.infer<typeof MergeStrategySchema>;
 export const ExecutorModeSchema = z.enum(["api", "cli"]);
 export type ExecutorMode = z.infer<typeof ExecutorModeSchema>;
 
+export const ModelSelectionModeSchema = z.enum(["auto", "pinned", "fallback"]);
+export type ModelSelectionMode = z.infer<typeof ModelSelectionModeSchema>;
+
 export const RunStatusSchema = z.enum([
   "queued",
   "dispatching",
@@ -73,6 +76,8 @@ export const TaskSchema = z.object({
   workspaceId: EntityIdSchema,
   projectId: EntityIdSchema,
   prompt: z.string().min(1),
+  modelProfile: z.string().min(1).optional(),
+  modelSelectionMode: ModelSelectionModeSchema.optional(),
   createdAt: IsoTimestampSchema,
   updatedAt: IsoTimestampSchema,
   version: z.number().int().nonnegative(),
@@ -87,6 +92,11 @@ export const RunSchema = z.object({
   executionId: EntityIdSchema,
   status: RunStatusSchema,
   executorMode: ExecutorModeSchema,
+  modelProfile: z.string().min(1).optional(),
+  modelSelectionMode: ModelSelectionModeSchema.optional(),
+  resolvedProfileName: z.string().min(1).optional(),
+  resolvedProvider: z.string().min(1).optional(),
+  resolvedModelId: z.string().min(1).optional(),
   parentRunId: EntityIdSchema.nullable(),
   forkFromCheckpointId: EntityIdSchema.nullable(),
   baseSha: z.string().min(1).optional(),

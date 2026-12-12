@@ -1,6 +1,8 @@
-import type { CloudDeviceSummary } from "@kipivo/auth";
+import type { CloudDeviceSummary, OAuthProvider } from "@kipivo/auth";
 import type {
   CloudApiStore,
+  StoredOAuthAccountRecord,
+  StoredOAuthStateRecord,
   StoredPairingSessionRecord,
   StoredPushTokenRecord,
   StoredSessionRecord,
@@ -10,6 +12,8 @@ import type {
 export class InMemoryCloudApiStore implements CloudApiStore {
   readonly #usersById = new Map<string, StoredUserRecord>();
   readonly #usersByEmail = new Map<string, StoredUserRecord>();
+  readonly #oauthAccountsByKey = new Map<string, StoredOAuthAccountRecord>();
+  readonly #oauthStatesByState = new Map<string, StoredOAuthStateRecord>();
   readonly #sessionsByTokenHash = new Map<string, StoredSessionRecord>();
   readonly #devicesByUser = new Map<string, CloudDeviceSummary[]>();
   readonly #pairingsByCode = new Map<string, StoredPairingSessionRecord>();
@@ -44,6 +48,41 @@ export class InMemoryCloudApiStore implements CloudApiStore {
     this.#usersById.set(userId, updated);
     this.#usersByEmail.set(updated.email.toLowerCase(), updated);
     return true;
+  }
+
+  async findUserByOAuthAccount(
+    provider: OAuthProvider,
+    providerAccountId: string,
+  ): Promise<StoredUserRecord | null> {
+    const linked = this.#oauthAccountsByKey.get(`${provider}:${providerAccountId}`);
+    if (!linked) return null;
+    return this.#usersById.get(linked.userId) ?? null;
+  }
+
+  async linkOAuthAccount(record: StoredOAuthAccountRecord): Promise<void> {
+    this.#oauthAccountsByKey.set(`${record.provider}:${record.providerAccountId}`, { ...record });
+  }
+
+  async createOAuthState(record: StoredOAuthStateRecord): Promise<void> {
+    this.#oauthStatesByState.set(record.state, { ...record });
+  }
+
+  async consumeOAuthState(
+    state: string,
+    provider: OAuthProvider,
+    nowIso: string,
+  ): Promise<StoredOAuthStateRecord | null> {
+    const found = this.#oauthStatesByState.get(state);
+    if (!found || found.provider !== provider || found.consumedAt !== null) {
+      return null;
+    }
+    if (Date.parse(found.expiresAt) < Date.parse(nowIso)) {
+      this.#oauthStatesByState.delete(state);
+      return null;
+    }
+    const consumed: StoredOAuthStateRecord = { ...found, consumedAt: nowIso };
+    this.#oauthStatesByState.set(state, consumed);
+    return consumed;
   }
 
   async createSession(session: StoredSessionRecord): Promise<void> {

@@ -125,6 +125,38 @@ export const nativeAuthCodes = pgTable(
   (table) => [index("idx_native_auth_codes_user").on(table.userId)],
 );
 
+export const oauthAccounts = pgTable(
+  "oauth_accounts",
+  {
+    id: text("id").primaryKey(),
+    userId: text("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    provider: text("provider").notNull(),
+    providerAccountId: text("provider_account_id").notNull(),
+    email: text("email").notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    uniqueIndex("idx_oauth_accounts_provider_account").on(table.provider, table.providerAccountId),
+    index("idx_oauth_accounts_user").on(table.userId),
+  ],
+);
+
+export const oauthStates = pgTable(
+  "oauth_states",
+  {
+    state: text("state").primaryKey(),
+    provider: text("provider").notNull(),
+    redirectTo: text("redirect_to").notNull(),
+    callbackUrl: text("callback_url").notNull(),
+    expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+    consumedAt: timestamp("consumed_at", { withTimezone: true }),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [index("idx_oauth_states_expires").on(table.expiresAt)],
+);
+
 export const cloudSchema = {
   users,
   sessions,
@@ -133,6 +165,8 @@ export const cloudSchema = {
   pairingSessions,
   pushTokens,
   nativeAuthCodes,
+  oauthAccounts,
+  oauthStates,
 };
 
 export type CloudSchema = typeof cloudSchema;

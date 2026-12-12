@@ -9,7 +9,7 @@
     "build:cf": "NITRO_PRESET=cloudflare-module vite build",
     "start": "PORT=3001 node ./.output/server/index.mjs",
     "typecheck": "tsc -p tsconfig.json --noEmit",
-    "test": "node -e \"import('node:fs').then(fs => { if (!fs.existsSync('.output/server/index.mjs')) process.exit(1); })\" && tsc -p tsconfig.test.json && node --test .cache/test-dist/**/*.test.js"
+    "test": "node -e \"import('node:fs').then(fs => { if (!fs.existsSync('.output/server/index.mjs')) process.exit(1); })\" && tsc -p tsconfig.test.json && node --test '.cache/test-dist/**/*.test.js'"
   },
   "dependencies": {
     "@kipivo/auth": "workspace:",

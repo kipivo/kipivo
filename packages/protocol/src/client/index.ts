@@ -6,6 +6,7 @@ import {
   ExecutorModeSchema,
   IsoTimestampSchema,
   MergeStrategySchema,
+  ModelSelectionModeSchema,
   PtyOwnerSchema,
   PtySignalSchema,
   Sha256HexSchema,
@@ -58,17 +59,22 @@ export const CommandBodySchema = z.discriminatedUnion("type", [
     prompt: z.string().min(1),
     attachmentIds: z.array(EntityIdSchema).optional(),
     modelProfile: z.string().min(1).optional(),
+    modelSelectionMode: ModelSelectionModeSchema.optional(),
   }),
   z.object({
     type: z.literal("run.start"),
     taskId: EntityIdSchema,
     executorMode: ExecutorModeSchema.optional(),
+    modelProfile: z.string().min(1).optional(),
+    modelSelectionMode: ModelSelectionModeSchema.optional(),
   }),
   z.object({
     type: z.literal("run.fork"),
     parentRunId: EntityIdSchema,
     checkpointId: EntityIdSchema,
     executorMode: ExecutorModeSchema.optional(),
+    modelProfile: z.string().min(1).optional(),
+    modelSelectionMode: ModelSelectionModeSchema.optional(),
   }),
   z.object({
     type: z.literal("run.cancel"),
@@ -202,6 +208,8 @@ export const StreamChunkKindSchema = z.enum([
 export type StreamChunkKind = z.infer<typeof StreamChunkKindSchema>;
 
 export const StreamChunkSchema = z.object({
+  workspaceId: EntityIdSchema,
+  runId: EntityIdSchema.optional(),
   streamId: z.string().min(1),
   streamSeq: z.number().int().positive(),
   at: IsoTimestampSchema,

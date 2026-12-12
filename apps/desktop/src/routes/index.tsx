@@ -24,6 +24,7 @@ import type {
   Approval,
   Checkpoint,
   MergeStrategy,
+  ModelSelectionMode,
   Project,
   PtyOwner,
   PtySignal,
@@ -35,13 +36,24 @@ import { Badge, Button, ChatComposer } from "@kipivo/ui/web";
 import { createFileRoute } from "@tanstack/react-router";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   DesktopOnboardingGate,
   type CoreHealthSnapshot,
   type DesktopAuthAccount,
 } from "../components/onboarding-gate";
 import { SettingsDrawer } from "../components/settings-drawer";
+import {
+  appendBoundedPty,
+  createStreamBatcher,
+  MAX_MESSAGES_PER_RUN,
+  MAX_TOOL_CARDS_PER_RUN,
+  readPersistedWorkspaceSeq,
+  resolveChunkPtyId,
+  resolveChunkRunId,
+  writePersistedWorkspaceSeq,
+  type ToolCallCard,
+} from "../lib/stream-store";
 
 export const Route = createFileRoute("/")({
   component: DesktopCockpitPage,
@@ -111,21 +123,36 @@ function DesktopCockpitPage() {
   const [activePtyId, setActivePtyId] = useState<string>("pty_active");
   const [ptyOwner, setPtyOwner] = useState<PtyOwner>("human");
   const [promptInput, setPromptInput] = useState("");
+  const [modelSelectionMode, setModelSelectionMode] = useState<ModelSelectionMode>("pinned");
   const [searchQuery, setSearchQuery] = useState("");
   const [searchSummary, setSearchSummary] = useState<string | null>(null);
-  const [messages, setMessages] = useState<string[]>([
-    "Kipivo Core + pi harness ready. Dispatch tasks to isolated Git worktrees.",
-  ]);
-  const [toolCards, setToolCards] = useState<
-    Array<{
-      id: string;
-      toolName: string;
-      status: "running" | "done" | "error";
-      argsPreview: string;
-    }>
-  >([]);
+  const [messagesByRun, setMessagesByRun] = useState<Record<string, string[]>>({
+    run_active: ["Kipivo Core + pi harness ready. Dispatch tasks to isolated Git worktrees."],
+  });
+  const [toolCardsByRun, setToolCardsByRun] = useState<Record<string, ToolCallCard[]>>({});
   const [steerInput, setSteerInput] = useState("");
-  const [ptyScreen, setPtyScreen] = useState("$ kipivod --max-concurrency 8\nPTY ready.\n");
+  const [ptyScreensById, setPtyScreensById] = useState<Record<string, string>>({
+    pty_active: "$ kipivod --max-concurrency 8\nPTY ready.\n",
+  });
+  const activeRunIdRef = useRef(activeRunId);
+  const activePtyIdRef = useRef(activePtyId);
+  activeRunIdRef.current = activeRunId;
+  activePtyIdRef.current = activePtyId;
+
+  const appendRunMessage = useCallback((runId: string, line: string) => {
+    setMessagesByRun((prev) => {
+      const existing = prev[runId] ?? [];
+      const next = [...existing, line].slice(-MAX_MESSAGES_PER_RUN);
+      return { ...prev, [runId]: next };
+    });
+  }, []);
+
+  const appendPtyOutput = useCallback((ptyId: string, delta: string) => {
+    setPtyScreensById((prev) => ({
+      ...prev,
+      [ptyId]: appendBoundedPty(prev[ptyId] ?? "", delta),
+    }));
+  }, []);
   const [liveDiffText, setLiveDiffText] = useState<string | null>(null);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [statusBanner, setStatusBanner] = useState<string | null>(null);
@@ -166,6 +193,10 @@ function DesktopCockpitPage() {
 
   const syncWorkspaceState = useCallback(
     async (wsId: string) => {
+      const persistedSeq = readPersistedWorkspaceSeq(wsId);
+      if (client.cursors.getCursor(wsId) < persistedSeq) {
+        client.cursors.reset(wsId, persistedSeq);
+      }
       const [projList, runList, cpList, goalList, memList, events] = await Promise.all([
         client.rpc.projects.list({ workspaceId: wsId }),
         client.rpc.runs.list({ workspaceId: wsId }),
@@ -174,6 +205,10 @@ function DesktopCockpitPage() {
         client.rpc.memory.list({ workspaceId: wsId }),
         client.catchUpWorkspace(wsId),
       ]);
+      const latestSeq = client.cursors.getCursor(wsId);
+      if (latestSeq > persistedSeq) {
+        writePersistedWorkspaceSeq(wsId, latestSeq);
+      }
       setProjects(projList);
       setRuns(runList);
       setCheckpoints(cpList);
@@ -182,7 +217,7 @@ function DesktopCockpitPage() {
       setInbox((prev) => events.reduce((acc, ev) => applyApprovalEvent(acc, ev), prev));
       const latestRun = runList[runList.length - 1];
       if (latestRun) {
-        setActiveRunId(latestRun.id);
+        setActiveRunId((prev) => (runList.some((r) => r.id === prev) ? prev : latestRun.id));
         const [revList, diffRes] = await Promise.all([
           client.rpc.reviews.list({ runId: latestRun.id }),
           client.rpc.runs.diff({ runId: latestRun.id }).catch(() => null),
@@ -260,14 +295,48 @@ function DesktopCockpitPage() {
     void refreshLocalCore();
   }, [refreshLocalCore]);
 
-  // Wave 5: Live UDS SSE stream bridge in native Tauri runtime
+  // Wave 6.4: Live UDS SSE stream bridge with 40ms batching, per-run isolation,
+  // bounded PTY ring buffers, persisted afterSeq cursor, and sequence gap recovery.
   useEffect(() => {
     if (!isTauriRuntime() || !connected || !activeWorkspaceId) return;
     let cancelled = false;
     let unlisten: (() => void) | null = null;
+    const batcher = createStreamBatcher(({ tokenDeltasByRun, ptyDeltasById }) => {
+      if (cancelled) return;
+      if (tokenDeltasByRun.size > 0) {
+        setMessagesByRun((prev) => {
+          const next = { ...prev };
+          for (const [runId, delta] of tokenDeltasByRun) {
+            const list = next[runId] ?? [];
+            const last = list[list.length - 1];
+            if (last?.startsWith("[agent] ")) {
+              next[runId] = [...list.slice(0, -1), `${last}${delta}`];
+            } else {
+              next[runId] = [...list, `[agent] ${delta}`].slice(-MAX_MESSAGES_PER_RUN);
+            }
+          }
+          return next;
+        });
+      }
+      if (ptyDeltasById.size > 0) {
+        setPtyScreensById((prev) => {
+          const next = { ...prev };
+          for (const [ptyId, data] of ptyDeltasById) {
+            next[ptyId] = appendBoundedPty(next[ptyId] ?? "", data);
+          }
+          return next;
+        });
+      }
+    }, 40);
 
     void (async () => {
       try {
+        const resumeAfterSeq = Math.max(
+          client.cursors.getCursor(activeWorkspaceId),
+          readPersistedWorkspaceSeq(activeWorkspaceId),
+        );
+        client.cursors.reset(activeWorkspaceId, resumeAfterSeq);
+
         unlisten = await listen<{
           workspaceId: string;
           eventName: string;
@@ -276,51 +345,94 @@ function DesktopCockpitPage() {
           if (cancelled || event.payload.workspaceId !== activeWorkspaceId) return;
           try {
             const parsed = JSON.parse(event.payload.dataJson) as Record<string, unknown>;
+            if (event.payload.eventName === "sync_ready") {
+              const lastSeq = typeof parsed.lastSeq === "number" ? parsed.lastSeq : 0;
+              if (lastSeq > client.cursors.getCursor(activeWorkspaceId)) {
+                client.cursors.reset(activeWorkspaceId, lastSeq);
+                writePersistedWorkspaceSeq(activeWorkspaceId, lastSeq);
+              }
+              return;
+            }
             if (event.payload.eventName === "workspace_event") {
+              const seq = typeof parsed.workspaceSeq === "number" ? parsed.workspaceSeq : 0;
+              if (seq > 0 && client.cursors.hasGap(activeWorkspaceId, seq)) {
+                void syncWorkspaceState(activeWorkspaceId);
+              }
+              if (seq > 0) {
+                client.cursors.advance(activeWorkspaceId, [
+                  parsed as Parameters<typeof client.cursors.advance>[1][number],
+                ]);
+                writePersistedWorkspaceSeq(
+                  activeWorkspaceId,
+                  client.cursors.getCursor(activeWorkspaceId),
+                );
+              }
               setInbox((prev) =>
                 applyApprovalEvent(prev, parsed as Parameters<typeof applyApprovalEvent>[1]),
               );
               const kind = parsed.kind;
               if (
                 kind === "run.started" ||
+                kind === "run.dispatched" ||
+                kind === "run.running" ||
                 kind === "run.completed" ||
+                kind === "run.succeeded" ||
+                kind === "run.failed" ||
+                kind === "run.cancelled" ||
+                kind === "run.model_resolved" ||
                 kind === "checkpoint.created" ||
                 kind === "review.comment.added"
               ) {
                 void syncWorkspaceState(activeWorkspaceId);
               }
             } else if (event.payload.eventName === "stream_chunk") {
+              // Enforce strict workspace isolation on client side as defense-in-depth
+              if (
+                typeof parsed.workspaceId === "string" &&
+                parsed.workspaceId !== activeWorkspaceId
+              ) {
+                return;
+              }
               const kind = parsed.kind;
               const payload = (parsed.payload ?? {}) as Record<string, unknown>;
+              const targetRunId = resolveChunkRunId(parsed, activeRunIdRef.current);
+
               if (kind === "token.delta" && typeof payload.delta === "string") {
-                const delta = payload.delta;
-                setMessages((prev) => {
-                  const last = prev[prev.length - 1];
-                  if (last?.startsWith("[agent] ")) {
-                    return [...prev.slice(0, -1), `${last}${delta}`];
-                  }
-                  return [...prev, `[agent] ${delta}`];
-                });
+                batcher.pushToken(targetRunId, payload.delta);
               } else if (kind === "tool.call" && typeof payload.toolName === "string") {
                 const callId = String(payload.toolCallId ?? `tc_${Date.now()}`);
                 const toolName = payload.toolName;
                 const argsPreview = JSON.stringify(payload.args ?? {}).slice(0, 120);
-                setToolCards((prev) => [
-                  ...prev.slice(-19),
-                  { id: callId, toolName, status: "running", argsPreview },
-                ]);
+                setToolCardsByRun((prev) => {
+                  const list = prev[targetRunId] ?? [];
+                  return {
+                    ...prev,
+                    [targetRunId]: [
+                      ...list.slice(-(MAX_TOOL_CARDS_PER_RUN - 1)),
+                      { id: callId, toolName, status: "running", argsPreview },
+                    ],
+                  };
+                });
               } else if (kind === "tool.result" && typeof payload.toolCallId === "string") {
                 const callId = payload.toolCallId;
                 const isErr = Boolean(payload.isError);
-                setToolCards((prev) =>
-                  prev.map((card) =>
-                    card.id === callId ? { ...card, status: isErr ? "error" : "done" } : card,
-                  ),
-                );
+                setToolCardsByRun((prev) => {
+                  const list = prev[targetRunId] ?? [];
+                  return {
+                    ...prev,
+                    [targetRunId]: list.map((card) =>
+                      card.id === callId ? { ...card, status: isErr ? "error" : "done" } : card,
+                    ),
+                  };
+                });
               } else if (kind === "pty.data" && typeof payload.dataBase64 === "string") {
                 try {
                   const decoded = atob(payload.dataBase64);
-                  setPtyScreen((prev) => `${prev}${decoded}`);
+                  const targetPtyId = resolveChunkPtyId(
+                    { streamId: parsed.streamId, payload },
+                    activePtyIdRef.current,
+                  );
+                  batcher.pushPty(targetPtyId, decoded);
                 } catch {
                   // Ignore non-base64 chunk
                 }
@@ -333,7 +445,7 @@ function DesktopCockpitPage() {
 
         await invoke("kipivo_subscribe_events", {
           workspaceId: activeWorkspaceId,
-          afterSeq: 0,
+          afterSeq: resumeAfterSeq,
         });
       } catch {
         // Fallback to manual refresh if SSE stream unavailable
@@ -342,10 +454,11 @@ function DesktopCockpitPage() {
 
     return () => {
       cancelled = true;
+      batcher.dispose();
       unlisten?.();
       void invoke("kipivo_unsubscribe_events").catch(() => {});
     };
-  }, [activeWorkspaceId, connected, syncWorkspaceState]);
+  }, [activeWorkspaceId, client, connected, syncWorkspaceState]);
 
   function handleAuthenticated(nextAccount: DesktopAuthAccount) {
     if (isTauriRuntime() && nextAccount.accessToken) {
@@ -463,9 +576,12 @@ function DesktopCockpitPage() {
   }
 
   async function handleSendPrompt(message: string, model: string) {
-    setMessages((prev) => [...prev, `[${model}] ${message}`]);
+    const mode = modelSelectionMode;
     setPromptInput("");
-    if (!connected || !activeWorkspaceId || !projects[0]) return;
+    if (!connected || !activeWorkspaceId || !projects[0]) {
+      appendRunMessage(activeRunId, `[${model} · ${mode}] ${message}`);
+      return;
+    }
     const taskRes = await client.sendCommand({
       workspaceId: activeWorkspaceId,
       body: {
@@ -473,32 +589,58 @@ function DesktopCockpitPage() {
         projectId: projects[0].id,
         prompt: message,
         modelProfile: model,
+        modelSelectionMode: mode,
       },
     });
     if (taskRes.ok) {
       const runRes = await client.sendCommand({
         workspaceId: activeWorkspaceId,
-        body: { type: "run.start", taskId: String(taskRes.data.taskId) },
+        body: {
+          type: "run.start",
+          taskId: String(taskRes.data.taskId),
+          modelProfile: model,
+          modelSelectionMode: mode,
+        },
       });
       if (runRes.ok) {
         const runId = String(runRes.data.runId);
         setActiveRunId(runId);
-        setStatusBanner(`Dispatched Run ${runId} to isolated worktree.`);
+        appendRunMessage(runId, `[${model} · ${mode}] ${message}`);
+        setStatusBanner(`Dispatched Run ${runId} (${model} · ${mode}) to isolated worktree.`);
         await syncWorkspaceState(activeWorkspaceId);
         void client.rpc.runs
           .execute({ runId })
           .then((execRes) => {
-            setMessages((prev) => [...prev, `[run ${execRes.runId}] ${execRes.summary}`]);
+            const resolvedTag = execRes.resolvedModelId
+              ? ` · ${execRes.resolvedProvider ?? "model"}/${execRes.resolvedModelId}`
+              : "";
+            appendRunMessage(runId, `[run ${execRes.runId}${resolvedTag}] ${execRes.summary}`);
             void syncWorkspaceState(activeWorkspaceId);
           })
           .catch((err) => {
             setStatusBanner(
-              `Run ${runId} queued (configure Provider API key in Settings to stream LLM output): ${
-                err instanceof Error ? err.message : "execution paused"
-              }`,
+              `Run ${runId} stopped: ${err instanceof Error ? err.message : "execution paused"}`,
             );
+            void syncWorkspaceState(activeWorkspaceId);
           });
       }
+    }
+  }
+
+  async function handleCancelActiveRun() {
+    if (!connected || !activeWorkspaceId || !activeRunId) return;
+    const currentRun = runs.find((r) => r.id === activeRunId);
+    const res = await client.sendCommand({
+      workspaceId: activeWorkspaceId,
+      ...(currentRun ? { expectedVersion: currentRun.version } : {}),
+      body: { type: "run.cancel", runId: activeRunId, reason: "Cancelled by user in Desktop" },
+    });
+    if (res.ok) {
+      appendRunMessage(activeRunId, "[system] Cancellation requested for active run.");
+      setStatusBanner(`Cancellation requested for ${activeRunId}.`);
+      await syncWorkspaceState(activeWorkspaceId);
+    } else {
+      setStatusBanner(`Cancel failed: ${res.message}`);
     }
   }
 
@@ -506,7 +648,7 @@ function DesktopCockpitPage() {
     const directive = steerInput.trim();
     if (!directive) return;
     setSteerInput("");
-    setMessages((prev) => [...prev, `[steer:${mode}] ${directive}`]);
+    appendRunMessage(activeRunId, `[steer:${mode}] ${directive}`);
     if (!connected || !activeWorkspaceId) return;
     await client.sendCommand({
       workspaceId: activeWorkspaceId,
@@ -553,10 +695,10 @@ function DesktopCockpitPage() {
       };
       setReviewComments((prev) => [...prev, localComment]);
       if (submission.steerRun) {
-        setMessages((prev) => [
-          ...prev,
+        appendRunMessage(
+          activeRunId,
           `[Review Steer ${submission.file}:L${submission.lineStart}] ${submission.body}`,
-        ]);
+        );
       }
       return;
     }
@@ -600,30 +742,33 @@ function DesktopCockpitPage() {
     await syncWorkspaceState(activeWorkspaceId);
   }
 
-  async function handlePtyCommand(cmd: string) {
-    setPtyScreen((prev) => `${prev}$ ${cmd}`);
+  async function handlePtyCommand(ptyId: string, cmd: string) {
+    appendPtyOutput(ptyId, `$ ${cmd}`);
     if (!connected || !activeWorkspaceId) return;
     const encoded = btoa(cmd);
     await client.sendCommand({
       workspaceId: activeWorkspaceId,
-      body: { type: "pty.write", ptyId: activePtyId, dataBase64: encoded },
+      body: { type: "pty.write", ptyId, dataBase64: encoded },
     });
   }
 
-  async function handlePtySignal(signal: PtySignal) {
-    setPtyScreen((prev) => `${prev}^C (${signal})\n`);
+  async function handlePtySignal(ptyId: string, signal: PtySignal) {
+    appendPtyOutput(ptyId, `^C (${signal})\n`);
     if (!connected || !activeWorkspaceId) return;
     await client.sendCommand({
       workspaceId: activeWorkspaceId,
-      body: { type: "pty.signal", ptyId: activePtyId, signal },
+      body: { type: "pty.signal", ptyId, signal },
     });
   }
 
-  async function handleRefreshPtySnapshot() {
+  async function handleRefreshPtySnapshot(ptyId: string) {
     if (!connected) return;
-    const snap = await client.rpc.pty.snapshot({ ptyId: activePtyId });
+    const snap = await client.rpc.pty.snapshot({ ptyId });
     if (snap) {
-      setPtyScreen(snap.screenText);
+      setPtyScreensById((prev) => ({
+        ...prev,
+        [ptyId]: appendBoundedPty("", snap.screenText),
+      }));
     }
   }
 
@@ -793,6 +938,31 @@ function DesktopCockpitPage() {
             ))
           )}
 
+          {runs.length > 0 && (
+            <div className="mt-3 border-t border-border pt-2">
+              <span className="text-[11px] font-semibold tracking-wider text-muted-foreground uppercase">
+                Runs ({runs.length})
+              </span>
+              <div className="mt-1.5 flex flex-col gap-1">
+                {runs
+                  .slice(-8)
+                  .reverse()
+                  .map((r) => (
+                    <Button
+                      key={r.id}
+                      size="sm"
+                      variant={r.id === activeRunId ? "primary" : "ghost"}
+                      className="justify-between font-mono text-[11px]"
+                      onClick={() => setActiveRunId(r.id)}
+                    >
+                      <span className="truncate">{r.id.slice(0, 12)}</span>
+                      <span className="opacity-75">{r.status}</span>
+                    </Button>
+                  ))}
+              </div>
+            </div>
+          )}
+
           <div className="mt-3 border-t border-border pt-2">
             <span className="text-[11px] font-semibold tracking-wider text-muted-foreground uppercase">
               Quick Panes
@@ -856,15 +1026,16 @@ function DesktopCockpitPage() {
             onClosePane={(paneId) => setCockpit((s) => closePane(s, paneId))}
             renderTabContent={(tab) => {
               if (tab.kind === "pty") {
+                const targetPtyId = tab.resourceId || activePtyId;
                 return (
                   <PtyTerminalPane
-                    ptyId={tab.resourceId}
-                    screenText={ptyScreen}
+                    ptyId={targetPtyId}
+                    screenText={ptyScreensById[targetPtyId] ?? ""}
                     owner={ptyOwner}
                     onToggleOwner={setPtyOwner}
-                    onSendCommand={(cmd) => void handlePtyCommand(cmd)}
-                    onSendSignal={(sig) => void handlePtySignal(sig)}
-                    onRefreshSnapshot={() => void handleRefreshPtySnapshot()}
+                    onSendCommand={(cmd) => void handlePtyCommand(targetPtyId, cmd)}
+                    onSendSignal={(sig) => void handlePtySignal(targetPtyId, sig)}
+                    onRefreshSnapshot={() => void handleRefreshPtySnapshot(targetPtyId)}
                   />
                 );
               }
@@ -898,10 +1069,51 @@ function DesktopCockpitPage() {
                   />
                 );
               }
+              const activeRun = runs.find((r) => r.id === activeRunId);
+              const activeMessages = messagesByRun[activeRunId] ?? [
+                "Kipivo Core + pi harness ready. Dispatch tasks to isolated Git worktrees.",
+              ];
+              const activeToolCards = toolCardsByRun[activeRunId] ?? [];
               return (
                 <div className="flex h-full flex-col gap-3">
+                  <div className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-border bg-muted/20 px-2.5 py-1.5 text-xs">
+                    <div className="flex items-center gap-2">
+                      <span className="font-mono text-muted-foreground">{activeRunId}</span>
+                      {activeRun?.resolvedModelId && (
+                        <Badge tone="info">
+                          {activeRun.resolvedProvider ?? "model"}/{activeRun.resolvedModelId}
+                        </Badge>
+                      )}
+                      {activeRun && <Badge tone="neutral">{activeRun.status}</Badge>}
+                    </div>
+                    <div className="flex items-center gap-1.5">
+                      <span className="text-[11px] text-muted-foreground">Model Mode:</span>
+                      {(["pinned", "fallback", "auto"] as const).map((m) => (
+                        <Button
+                          key={m}
+                          size="sm"
+                          variant={modelSelectionMode === m ? "primary" : "ghost"}
+                          onClick={() => setModelSelectionMode(m)}
+                        >
+                          {m}
+                        </Button>
+                      ))}
+                      {activeRun &&
+                        ["queued", "dispatching", "running", "awaiting_approval"].includes(
+                          activeRun.status,
+                        ) && (
+                          <Button
+                            size="sm"
+                            variant="secondary"
+                            onClick={() => void handleCancelActiveRun()}
+                          >
+                            Cancel
+                          </Button>
+                        )}
+                    </div>
+                  </div>
                   <div className="flex flex-1 flex-col gap-2 overflow-auto text-sm text-muted-foreground">
-                    {messages.map((line, i) => (
+                    {activeMessages.map((line, i) => (
                       <div
                         key={i}
                         className="rounded-md border border-border bg-muted/20 px-3 py-2"
@@ -909,9 +1121,9 @@ function DesktopCockpitPage() {
                         {line}
                       </div>
                     ))}
-                    {toolCards.length > 0 && (
+                    {activeToolCards.length > 0 && (
                       <div className="space-y-1.5 pt-1">
-                        {toolCards.map((card) => (
+                        {activeToolCards.map((card) => (
                           <details
                             key={card.id}
                             className="rounded-md border border-border bg-card px-3 py-1.5 text-xs"

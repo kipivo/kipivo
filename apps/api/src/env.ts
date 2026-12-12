@@ -1,4 +1,6 @@
 export interface ApiEnv {
+  nodeEnv: string;
+  isProduction: boolean;
   host: string;
   port: number;
   allowedOrigins: string[];
@@ -8,6 +10,10 @@ export interface ApiEnv {
   databaseMaxConnections: number;
   autoMigrate: boolean;
   allowDevTokenPreview: boolean;
+  emailConfigured: boolean;
+  githubOAuthConfigured: boolean;
+  googleOAuthConfigured: boolean;
+  startupWarnings: string[];
   appWebOrigin: string;
   resendApiKey: string | null;
   emailFrom: string;
@@ -26,12 +32,15 @@ export const DEFAULT_ALLOWED_ORIGINS = [
   "http://tauri.localhost",
   "https://kipivo.dev",
   "https://kipivo.com",
+  "https://canary.kipivo.com",
   "https://next.kipivo.com",
 ] as const;
 
 export const DEFAULT_API_VERSION = "0.0.1-canary.0";
 
 export function loadApiEnv(raw: Record<string, string | undefined> = process.env): ApiEnv {
+  const nodeEnv = raw.NODE_ENV?.trim() || "development";
+  const isProduction = nodeEnv === "production";
   const host = raw.HOST?.trim() || "127.0.0.1";
   const parsedPort = Number.parseInt(raw.PORT ?? "3001", 10);
   const port = Number.isFinite(parsedPort) && parsedPort > 0 ? parsedPort : 3001;
@@ -43,7 +52,7 @@ export function loadApiEnv(raw: Record<string, string | undefined> = process.env
     : [...DEFAULT_ALLOWED_ORIGINS];
 
   const cookieSecure =
-    raw.COOKIE_SECURE !== undefined ? raw.COOKIE_SECURE === "true" : raw.NODE_ENV === "production";
+    raw.COOKIE_SECURE !== undefined ? raw.COOKIE_SECURE === "true" : isProduction;
 
   const databaseUrl = raw.DATABASE_URL?.trim() || null;
   const parsedMax = Number.parseInt(raw.DATABASE_MAX_CONNECTIONS ?? "10", 10);
@@ -51,12 +60,50 @@ export function loadApiEnv(raw: Record<string, string | undefined> = process.env
 
   const autoMigrate =
     raw.AUTO_MIGRATE !== undefined ? raw.AUTO_MIGRATE === "true" : Boolean(databaseUrl);
-  const allowDevTokenPreview =
-    raw.ALLOW_DEV_TOKEN_PREVIEW !== undefined
-      ? raw.ALLOW_DEV_TOKEN_PREVIEW === "true"
-      : !raw.RESEND_API_KEY?.trim();
+
+  const requestedDevPreview = raw.ALLOW_DEV_TOKEN_PREVIEW?.trim().toLowerCase() === "true";
+  if (isProduction && requestedDevPreview) {
+    throw new Error(
+      "Invalid configuration: ALLOW_DEV_TOKEN_PREVIEW=true is forbidden when NODE_ENV=production",
+    );
+  }
+  const allowDevTokenPreview = !isProduction && requestedDevPreview;
+
+  const resendApiKey = raw.RESEND_API_KEY?.trim() || null;
+  const githubClientId = raw.GITHUB_CLIENT_ID?.trim() || null;
+  const githubClientSecret = raw.GITHUB_CLIENT_SECRET?.trim() || null;
+  const googleClientId = raw.GOOGLE_CLIENT_ID?.trim() || null;
+  const googleClientSecret = raw.GOOGLE_CLIENT_SECRET?.trim() || null;
+
+  const emailConfigured = Boolean(resendApiKey);
+  const githubOAuthConfigured = Boolean(githubClientId && githubClientSecret);
+  const googleOAuthConfigured = Boolean(googleClientId && googleClientSecret);
+
+  const startupWarnings: string[] = [];
+  if (!emailConfigured && !allowDevTokenPreview) {
+    startupWarnings.push(
+      "RESEND_API_KEY is not configured: magic-link and password-reset endpoints will return 503 EMAIL_DELIVERY_UNAVAILABLE",
+    );
+  }
+  if (!githubOAuthConfigured && !allowDevTokenPreview) {
+    startupWarnings.push(
+      "GITHUB_CLIENT_ID/GITHUB_CLIENT_SECRET not configured: GitHub OAuth sign-in is disabled",
+    );
+  }
+  if (!googleOAuthConfigured && !allowDevTokenPreview) {
+    startupWarnings.push(
+      "GOOGLE_CLIENT_ID/GOOGLE_CLIENT_SECRET not configured: Google OAuth sign-in is disabled",
+    );
+  }
+  if (isProduction && !cookieSecure) {
+    startupWarnings.push(
+      "COOKIE_SECURE is false in production; HTTPS session cookies are recommended",
+    );
+  }
 
   return {
+    nodeEnv,
+    isProduction,
     host,
     port,
     allowedOrigins,
@@ -66,12 +113,16 @@ export function loadApiEnv(raw: Record<string, string | undefined> = process.env
     databaseMaxConnections,
     autoMigrate,
     allowDevTokenPreview,
-    appWebOrigin: raw.APP_WEB_ORIGIN?.trim() || "https://next.kipivo.com",
-    resendApiKey: raw.RESEND_API_KEY?.trim() || null,
+    emailConfigured,
+    githubOAuthConfigured,
+    googleOAuthConfigured,
+    startupWarnings,
+    appWebOrigin: raw.APP_WEB_ORIGIN?.trim() || "https://kipivo.com",
+    resendApiKey,
     emailFrom: raw.EMAIL_FROM?.trim() || "Kipivo <auth@kipivo.com>",
-    githubClientId: raw.GITHUB_CLIENT_ID?.trim() || null,
-    githubClientSecret: raw.GITHUB_CLIENT_SECRET?.trim() || null,
-    googleClientId: raw.GOOGLE_CLIENT_ID?.trim() || null,
-    googleClientSecret: raw.GOOGLE_CLIENT_SECRET?.trim() || null,
+    githubClientId,
+    githubClientSecret,
+    googleClientId,
+    googleClientSecret,
   };
 }
