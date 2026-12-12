@@ -1,3 +1,4 @@
+import path from "node:path";
 import { createEnv, defineEnv, env, z } from "@voidmix/env";
 
 const serviceUrl = env
@@ -31,4 +32,16 @@ export function loadLoginEnv(options: { webOrigin?: string; apiUrl?: string }) {
 export function runnerBinaryFromEnv() {
   return defineEnv({ server: { KIPIVO_RUNNER_BIN: z.string().trim().optional() } })
     .KIPIVO_RUNNER_BIN;
+}
+
+export function stateDirectoryFromEnv() {
+  return defineEnv({
+    server: {
+      KIPIVO_STATE_DIR: z
+        .string()
+        .trim()
+        .refine(path.isAbsolute, "Use an absolute path")
+        .optional(),
+    },
+  }).KIPIVO_STATE_DIR;
 }

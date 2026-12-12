@@ -2,15 +2,7 @@ import { randomUUID } from "node:crypto";
 import os from "node:os";
 import path from "node:path";
 import type { Readable } from "node:stream";
-import { createEncryptedLinkFetch, KipivoClient, type CoreRpcClient } from "@kipivo/client";
-import {
-  fromBase64,
-  generateStaticKeyPair,
-  NoiseIKInitiator,
-  toBase64,
-  type EncryptedTransportEndpoint,
-  type RelayEnvelope,
-} from "@kipivo/link";
+import type { CoreRpcClient } from "@kipivo/client";
 import type { ClientKind, CommandBody, SteerMode } from "@kipivo/protocol/client";
 import type {
   ApprovalDecision,
@@ -44,7 +36,7 @@ import {
 } from "./commands/local-tools.js";
 import { runPtyAttach } from "./commands/pty-attach.js";
 import { runDaemonServiceCommand, runServeCommand } from "./commands/serve.js";
-import { runnerBinaryFromEnv } from "./env.js";
+import { runnerBinaryFromEnv, stateDirectoryFromEnv } from "./env.js";
 import { createLocalUdsClient, readDaemonDiscovery, streamLocalUdsEvents } from "./uds-client.js";
 
 export interface CliIo {
@@ -110,91 +102,6 @@ function formatOutput(value: unknown, ndjson: boolean): string {
   return JSON.stringify(value, null, 2);
 }
 
-async function createRemoteRelayRpcClient(options: {
-  hostUrl: string;
-  hostDeviceId: string;
-  hostPublicKeyBase64: string;
-  relayToken?: string;
-  deviceId: string;
-}): Promise<{ client: CoreRpcClient; clientKind: ClientKind; close?: () => Promise<void> }> {
-  const localKeys = await generateStaticKeyPair();
-  const responderStatic = fromBase64(options.hostPublicKeyBase64);
-  const initiator = new NoiseIKInitiator(localKeys, responderStatic);
-  const initPayload = await initiator.writeMessage1();
-
-  const headers: Record<string, string> = {
-    "content-type": "application/json",
-    ...(options.relayToken ? { authorization: `Bearer ${options.relayToken}` } : {}),
-  };
-
-  const sessionId = `cli_${randomUUID().slice(0, 12)}`;
-  const handshakeEnv: RelayEnvelope = {
-    v: 1,
-    envelopeId: `env_${randomUUID().slice(0, 12)}`,
-    sessionId,
-    fromDeviceId: options.deviceId,
-    toDeviceId: options.hostDeviceId,
-    phase: "ik_m1",
-    ciphertextBase64: toBase64(initPayload),
-    sentAt: new Date().toISOString(),
-  };
-
-  const hsRes = await fetch(options.hostUrl, {
-    method: "POST",
-    headers,
-    body: JSON.stringify(handshakeEnv),
-  });
-  if (!hsRes.ok) {
-    throw new Error(`Remote E2EE handshake failed with HTTP ${hsRes.status}`);
-  }
-  const hsBody = (await hsRes.json()) as { ciphertextBase64: string };
-  const completed = await initiator.readMessage2(fromBase64(hsBody.ciphertextBase64));
-
-  let pendingReply: Uint8Array | null = null;
-  const endpoint: EncryptedTransportEndpoint = {
-    async sendCiphertext(ciphertext) {
-      const env: RelayEnvelope = {
-        v: 1,
-        envelopeId: `env_${randomUUID().slice(0, 12)}`,
-        sessionId,
-        fromDeviceId: options.deviceId,
-        toDeviceId: options.hostDeviceId,
-        phase: "transport",
-        ciphertextBase64: toBase64(ciphertext),
-        sentAt: new Date().toISOString(),
-      };
-      const res = await fetch(options.hostUrl, {
-        method: "POST",
-        headers,
-        body: JSON.stringify(env),
-      });
-      if (!res.ok) {
-        throw new Error(`Remote E2EE transport HTTP ${res.status}`);
-      }
-      const data = (await res.json()) as { ciphertextBase64: string };
-      pendingReply = fromBase64(data.ciphertextBase64);
-    },
-    async receiveCiphertext() {
-      if (!pendingReply) {
-        throw new Error("Remote E2EE endpoint received no response frame");
-      }
-      const out = pendingReply;
-      pendingReply = null;
-      return out;
-    },
-  };
-
-  const fetchImpl = createEncryptedLinkFetch({ session: completed.session, transport: endpoint });
-  const wrapped = new KipivoClient({
-    fetchImpl,
-    clientKind: "remote",
-    clientName: "kipivo-cli",
-    clientVersion: "0.0.1-canary.0",
-    deviceId: options.deviceId,
-  });
-  return { client: wrapped.rpc, clientKind: "remote" };
-}
-
 function buildEnvelope(input: {
   clientKind: ClientKind;
   deviceId: string;
@@ -219,7 +126,7 @@ function buildEnvelope(input: {
 
 export async function runCli(argv: readonly string[], io: CliIo): Promise<void> {
   const [command, ...rest] = argv;
-  const stateDir = parseFlag(rest, "--state-dir");
+  const stateDir = parseFlag(rest, "--state-dir") ?? stateDirectoryFromEnv();
   const localPublic =
     !hasFlag(rest, "--host") &&
     (!command ||
@@ -228,18 +135,19 @@ export async function runCli(argv: readonly string[], io: CliIo): Promise<void> 
   if (localPublic) return dispatchCli(argv, io);
   const session = await requireCliSession(stateDir, io.authHooks?.fetchImpl);
   if (
+    !(command === "host" && rest[0] === "publish") &&
     !(command === "events" && rest.includes("--follow")) &&
     !(command === "pty" && rest[0] === "attach")
   )
     return dispatchCli(argv, io);
   const controller = new AbortController();
   const poll = setInterval(() => {
-    if (readStoredCliAuth(stateDir)?.accessToken !== session.accessToken) controller.abort();
+    if (
+      Date.now() >= Date.parse(session.expiresAt) ||
+      readStoredCliAuth(stateDir)?.accessToken !== session.accessToken
+    )
+      controller.abort();
   }, 1000);
-  const timeout = setTimeout(
-    () => controller.abort(),
-    Math.max(0, Date.parse(session.expiresAt) - Date.now()),
-  );
   try {
     return await dispatchCli(argv, {
       ...io,
@@ -247,17 +155,21 @@ export async function runCli(argv: readonly string[], io: CliIo): Promise<void> 
     });
   } finally {
     clearInterval(poll);
-    clearTimeout(timeout);
   }
 }
 
 async function dispatchCli(argv: readonly string[], io: CliIo) {
   const [command, ...rest] = argv;
-  const stateDir = parseFlag(rest, "--state-dir");
+  const stateDir = parseFlag(rest, "--state-dir") ?? stateDirectoryFromEnv();
   const ndjson = hasFlag(rest, "--json");
   const hostUrl = parseFlag(rest, "--host");
-  const hostDeviceId = parseFlag(rest, "--host-id") ?? "host_remote";
+  const hostDeviceId = parseFlag(rest, "--host-id");
   const hostPublicKeyBase64 = parseFlag(rest, "--host-pubkey");
+  if (
+    hasFlag(rest, "--host") &&
+    (!hostUrl || hostUrl.startsWith("--") || !hostDeviceId || !hostPublicKeyBase64)
+  )
+    throw new Error("--host requires a relay URL, --host-id and --host-pubkey");
   const relayToken = parseFlag(rest, "--relay-token");
   const deviceId = parseFlag(rest, "--device-id") ?? "host-local-cli";
 
@@ -321,6 +233,12 @@ async function dispatchCli(argv: readonly string[], io: CliIo) {
       return;
     }
     if (sub === "logout") {
+      try {
+        const client = createLocalUdsClient(readDaemonDiscovery(stateDir));
+        await client.botPlans.session({ source: "cli", expiresAt: null });
+      } catch {
+        // The daemon may be offline. The scheduler also requires an unexpired auth file.
+      }
       const result = await runCliAuthLogout({
         ...(stateDir ? { stateDir } : {}),
         ...(io.authHooks?.fetchImpl ? { fetchImpl: io.authHooks.fetchImpl } : {}),
@@ -367,6 +285,31 @@ async function dispatchCli(argv: readonly string[], io: CliIo) {
 
   if (command === "host") {
     const sub = rest[0];
+    if (sub === "identity" || sub === "publish") {
+      const { linkIdentity, publishBots } = await import("./commands/bot-relay.js");
+      if (sub === "identity") {
+        io.stdout(formatOutput(await linkIdentity(stateDir, parseFlag(rest, "--label")), ndjson));
+        return;
+      }
+      const workspaceId = parseFlag(rest, "--workspace"),
+        peerId = parseFlag(rest, "--peer-id"),
+        peerKey = parseFlag(rest, "--peer-pubkey");
+      if (!workspaceId || !peerId || !peerKey)
+        throw new Error("host publish requires --workspace, --peer-id and --peer-pubkey");
+      return publishBots(
+        stateDir,
+        {
+          workspaceId,
+          peerId,
+          peerKey,
+          allowSource: hasFlag(rest, "--allow-source"),
+          allowRun: hasFlag(rest, "--allow-run"),
+          allowApproval: hasFlag(rest, "--allow-approval"),
+        },
+        io.signal ?? new AbortController().signal,
+        () => io.stdout(formatOutput({ status: "online", workspaceId }, ndjson)),
+      );
+    }
     if (sub === "pair") {
       const pairHostId = parseFlag(rest, "--host-id");
       const relayUrl = parseFlag(rest, "--relay-url");
@@ -437,7 +380,7 @@ async function dispatchCli(argv: readonly string[], io: CliIo) {
       io.stdout(formatOutput(revokeHostProfile(targetId, stateDir), ndjson));
       return;
     }
-    throw new Error("Usage: kipivo host <pair|add|list|use|revoke> ...");
+    throw new Error("Usage: kipivo host <identity|publish|pair|add|list|use|revoke> ...");
   }
 
   if (command === "mcp") {
@@ -502,12 +445,20 @@ async function dispatchCli(argv: readonly string[], io: CliIo) {
         "  serve                        Start local Core daemon over UDS",
         "  daemon <install|uninstall>   Install or remove OS background daemon service",
         "  status                       Show daemon health",
+        "  bot list [--workspace <id>]",
+        "  bot create|update [--bot <id>] [--name <name>] [--model <profile>] [--avatar <text>] [--instructions <text>] [--skills a,b] [--environment local|container|remote]",
+        "  bot bind --bot <id> --root <path> [--access read|write] [--name <name>]",
+        "  bot access|unbind --bot <id> --project <id> [--access read|write]",
+        "  bot ask --bot <id> --message <text> [--project <id> ... | --no-projects] [--thread <id>] [--search <literal>] [--request-id <uuid>]",
+        "  bot threads|history|remember --bot <id> [--thread <id>] [--before <turn>] [--memory <text>]",
+        "  bot run --bot <id> --project <id> --turn <id> --prompt <task> [--environment local|container|remote] --confirm",
+        "  bot plans preview|list|create|update|pause|resume|remove|run|history|reports|read [--bot <id>]",
         "  stop                         Gracefully shut down daemon & Runner",
         "  workspaces [create]          List or create workspaces",
         "  projects <list|register>",
         "  task <create|list>",
         "  run <start|list|cancel|steer|diff|check|merge> | run --workspace <id> --project <id> --prompt <text>",
-        "  approval <list|respond>",
+        "  approval <list|preview|respond>",
         "  review <comment|resolve|list>",
         "  pty <open|write|resize|signal|snapshot|attach|close>",
         "  goals <list|create|add-task|progress>",
@@ -516,6 +467,8 @@ async function dispatchCli(argv: readonly string[], io: CliIo) {
         "  events [--follow]            Fetch or stream workspace events (--json for NDJSON)",
         "  search                       Full-text offline search",
         "  host <pair|add|list|use|revoke>",
+        "  host identity [--label <name>]   Register and show this device public key",
+        "  host publish --workspace <id> --peer-id <id> --peer-pubkey <base64> [--allow-source] [--allow-run] [--allow-approval]",
         "  secrets <set|list|delete>    Manage local 0600 secrets vault",
         "  mcp <list|add|remove|test>   Manage local MCP server registry",
         "  skills                       List discovered skills",
@@ -524,9 +477,9 @@ async function dispatchCli(argv: readonly string[], io: CliIo) {
         "  diagnostics export",
         "",
         "Global flags:",
-        "  --state-dir <path>           Local state directory (default ~/.kipivo)",
+        "  --state-dir <path>           Overrides KIPIVO_STATE_DIR (default ~/.kipivo)",
         "  --json                       Emit compact JSON / NDJSON",
-        "  --host <relayUrl>            Connect remotely via Noise IK E2EE (--host-pubkey <b64>)",
+        "  --host <relayUrl>            Connect to pinned host (--host-id <id> --host-pubkey <b64>)",
       ].join("\n"),
     );
     return;
@@ -545,17 +498,14 @@ async function dispatchCli(argv: readonly string[], io: CliIo) {
         deviceId,
       })
     : hostUrl
-      ? await createRemoteRelayRpcClient({
-          hostUrl,
-          hostDeviceId,
-          hostPublicKeyBase64: (() => {
-            if (!hostPublicKeyBase64) {
-              throw new Error("--host requires --host-pubkey <base64>");
-            }
-            return hostPublicKeyBase64;
-          })(),
-          ...(relayToken ? { relayToken } : {}),
-          deviceId,
+      ? await (
+          await import("./commands/bot-relay.js")
+        ).connectRemote({
+          dir: stateDir,
+          url: hostUrl,
+          hostId: hostDeviceId!,
+          signal: io.signal,
+          hostKey: hostPublicKeyBase64!,
         })
       : (() => {
           const discovery = readDaemonDiscovery(stateDir);
@@ -579,6 +529,15 @@ async function dispatchCli(argv: readonly string[], io: CliIo) {
       case "status": {
         print(await client.health());
         return;
+      }
+      case "bot": {
+        const { runBots } = await import("./commands/bots.js");
+        if (clientKind === "local" && rest[0] === "plans") {
+          const session = readStoredCliAuth(stateDir);
+          if (session)
+            await client.botPlans.session({ source: "cli", expiresAt: session.expiresAt });
+        }
+        return await runBots(client, rest, clientKind === "remote", print);
       }
       case "skills": {
         print(await client.skills.list());
@@ -850,6 +809,16 @@ async function dispatchCli(argv: readonly string[], io: CliIo) {
           print(await client.approvals.list({ workspaceId }));
           return;
         }
+        if (sub === "preview") {
+          if (clientKind !== "local") throw new Error("Preview approvals on the host");
+          const id = parseFlag(rest, "--approval"),
+            digest = parseFlag(rest, "--digest");
+          if (!id || !digest) throw new Error("Missing --approval or --digest");
+          const preview = await client.approvals.preview({ workspaceId, id, digest });
+          if (!preview) throw new Error("No live preview for this approval");
+          print({ id, preview });
+          return;
+        }
         if (sub === "respond") {
           const approvalId = parseFlag(rest, "--approval") ?? rest[1];
           const decision = parseFlag(rest, "--decision") as ApprovalDecision | undefined;
@@ -882,7 +851,7 @@ async function dispatchCli(argv: readonly string[], io: CliIo) {
           );
           return;
         }
-        throw new Error("Usage: kipivo approval <list|respond> --workspace <id> ...");
+        throw new Error("Usage: kipivo approval <list|preview|respond> --workspace <id> ...");
       }
       case "review": {
         const sub = rest[0];

@@ -25,6 +25,7 @@
     "@kipivo/protocol": "workspace:",
     "@orpc/client": "catalog:",
     "@orpc/contract": "catalog:",
+    "@orpc/server": "catalog:",
     "@voidmix/env": "catalog:",
     "zod": "catalog:"
   },
