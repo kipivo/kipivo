@@ -7,6 +7,7 @@ import {
 } from "@kipivo/protocol/client";
 import {
   ApprovalSchema,
+  CheckpointSchema,
   CommandErrorCodeSchema,
   EntityIdSchema,
   ProjectKindSchema,
@@ -224,6 +225,9 @@ export const coreContract = {
   },
   approvals: {
     list: oc.input(z.object({ workspaceId: EntityIdSchema })).output(z.array(ApprovalSchema)),
+  },
+  checkpoints: {
+    list: oc.input(z.object({ workspaceId: EntityIdSchema })).output(z.array(CheckpointSchema)),
   },
   reviews: {
     list: oc.input(z.object({ runId: EntityIdSchema })).output(z.array(ReviewCommentSchema)),

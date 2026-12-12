@@ -203,6 +203,11 @@ export async function startDaemon(options: StartDaemonOptions = {}): Promise<Run
     approvals: {
       list: osImpl.approvals.list.handler(({ input }) => storage.listApprovals(input.workspaceId)),
     },
+    checkpoints: {
+      list: osImpl.checkpoints.list.handler(({ input }) =>
+        storage.listCheckpoints(input.workspaceId),
+      ),
+    },
     reviews: {
       list: osImpl.reviews.list.handler(({ input }) => storage.listReviewComments(input.runId)),
     },
@@ -344,6 +349,47 @@ export async function startDaemon(options: StartDaemonOptions = {}): Promise<Run
     if (authHeader !== `Bearer ${token}`) {
       res.writeHead(401, { "content-type": "application/json" });
       res.end(JSON.stringify({ error: "Unauthorized" }));
+      return;
+    }
+
+    const reqUrl = new URL(req.url ?? "/", "http://kipivo.local");
+    if (req.method === "GET" && reqUrl.pathname === "/events/stream") {
+      const workspaceId = reqUrl.searchParams.get("workspaceId");
+      if (!workspaceId) {
+        res.writeHead(400, { "content-type": "application/json" });
+        res.end(JSON.stringify({ error: "Missing workspaceId query parameter" }));
+        return;
+      }
+      const afterSeqRaw = Number.parseInt(reqUrl.searchParams.get("afterSeq") ?? "0", 10);
+      const afterSeq = Number.isFinite(afterSeqRaw) && afterSeqRaw >= 0 ? afterSeqRaw : 0;
+
+      res.writeHead(200, {
+        "content-type": "text/event-stream",
+        "cache-control": "no-cache",
+        connection: "keep-alive",
+      });
+      res.write(`: connected workspace=${workspaceId}\n\n`);
+
+      const backlog = storage.listWorkspaceEventsAfter(workspaceId, afterSeq, 200);
+      for (const ev of backlog) {
+        res.write(`event: workspace_event\ndata: ${JSON.stringify(ev)}\n\n`);
+      }
+
+      const offEvent = engine.onWorkspaceEvent((ev) => {
+        if (ev.workspaceId !== workspaceId || res.writableEnded) return;
+        res.write(`event: workspace_event\ndata: ${JSON.stringify(ev)}\n\n`);
+      });
+      const offChunk = engine.onStreamChunk((chunk) => {
+        if (res.writableEnded) return;
+        res.write(`event: stream_chunk\ndata: ${JSON.stringify(chunk)}\n\n`);
+      });
+
+      const cleanup = () => {
+        offEvent();
+        offChunk();
+      };
+      req.once("close", cleanup);
+      res.once("close", cleanup);
       return;
     }
 

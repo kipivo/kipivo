@@ -53,6 +53,11 @@ function RootLayout() {
               Overview
             </Button>
           </Link>
+          <Link to="/download" className="no-underline">
+            <Button size="sm" variant="ghost">
+              Download
+            </Button>
+          </Link>
           <Link to="/devices" className="no-underline">
             <Button size="sm" variant="ghost">
               Devices

@@ -3,6 +3,7 @@ import { Hono } from "hono";
 import { cors } from "hono/cors";
 import { DEFAULT_ALLOWED_ORIGINS, DEFAULT_API_VERSION } from "./env.js";
 import { createAuthRoutes } from "./http/auth.js";
+import { createChannelRoutes } from "./http/channels.js";
 import { createHealthRoutes } from "./http/health.js";
 import { createRelayRoutes } from "./http/relay.js";
 import { StatelessRelayHub } from "./relay/hub.js";
@@ -15,6 +16,7 @@ export interface CreateCloudApiAppOptions {
   store?: CloudApiStore;
   authCodes?: NativeAuthCodeStore;
   relayHub?: StatelessRelayHub;
+  channelFetchImpl?: typeof fetch;
   allowedOrigins?: string[];
   cookieSecure?: boolean;
   apiVersion?: string;
@@ -53,6 +55,13 @@ export function createCloudApiApp(options: CreateCloudApiAppOptions = {}): Hono 
   app.route("/health", createHealthRoutes({ apiVersion }));
   app.route("/api/auth", createAuthRoutes({ authService, deviceService, cookieSecure }));
   app.route("/api/relay", createRelayRoutes({ authService, deviceService, relayHub }));
+  app.route(
+    "/api/channels",
+    createChannelRoutes({
+      authService,
+      ...(options.channelFetchImpl ? { fetchImpl: options.channelFetchImpl } : {}),
+    }),
+  );
   app.route("/rpc", createRpcRoutes({ authService, deviceService, apiVersion }));
 
   return app;

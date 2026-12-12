@@ -1,4 +1,4 @@
-export type CockpitTabKind = "chat" | "pty" | "diff" | "checks";
+export type CockpitTabKind = "chat" | "pty" | "diff" | "checks" | "checkpoints" | "goals";
 
 export interface CockpitTab {
   id: string;
