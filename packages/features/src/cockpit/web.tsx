@@ -105,19 +105,34 @@ export function CockpitLayoutView({
 export function ApprovalBanner({
   approval,
   onRespond,
+  allowAlways = true,
+  preview,
 }: {
   approval: Approval;
+  allowAlways?: boolean;
+  preview?: ReactNode;
   onRespond: (approval: Approval, decision: "allow" | "deny", always?: boolean) => Promise<void>;
 }) {
   const t = useTranslations();
   return (
     <ApprovalCard
       title={t("panes.approval", { action: approval.actionKind })}
-      description={approval.summary}
-      risk="high"
+      description={
+        allowAlways ? (
+          approval.summary
+        ) : (
+          <span className="inline-flex flex-wrap items-center gap-2">
+            <Badge tone="danger">{t("bot.highRisk")}</Badge>
+            {approval.summary}
+          </span>
+        )
+      }
+      risk={allowAlways ? "high" : undefined}
+      shortcuts={allowAlways}
+      preview={preview}
       approveLabel={t("common.approve")}
       denyLabel={t("common.deny")}
-      allowAlways
+      allowAlways={allowAlways}
       alwaysLabel={t("panes.allow")}
       details={[
         { label: t("panes.approvalId"), value: approval.id },

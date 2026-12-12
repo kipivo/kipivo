@@ -1,3 +1,6 @@
+import { DesktopApproval } from "../components/desktop-approval";
+import { BotPlanInbox, type BotReportLink } from "../components/bot-plan-inbox";
+import { BotPane } from "../components/bot-pane";
 import { useTranslations, LanguageSelect } from "@kipivo/i18n/desktop";
 import { sessionValid, refreshLocalSession } from "@kipivo/client";
 import { createAuthClient } from "@kipivo/auth/client";
@@ -11,7 +14,6 @@ import {
   type CockpitState,
 } from "@kipivo/features/cockpit";
 import {
-  ApprovalBanner,
   CheckpointTimelinePane,
   CockpitLayoutView,
   DiffReviewPane,
@@ -101,11 +103,15 @@ function readOnboardingDone(userId: string): boolean {
 function DesktopCockpitPage() {
   const t = useTranslations();
   const [authHydrated, setAuthHydrated] = useState(false);
+  const [report, setReport] = useState<BotReportLink>();
   const [account, setAccount] = useState<DesktopAuthAccount | null>(null);
   const signOut = useCallback(() => {
+    setReport(undefined);
     window.localStorage.removeItem(AUTH_STORAGE_KEY);
-    if (isTauriRuntime())
+    if (isTauriRuntime()) {
+      void invoke("kipivo_close_bot_browsers").catch(() => {});
       void invoke("kipivo_secret_delete", { key: "cloud.access_token" }).catch(() => {});
+    }
     setAccount(null);
   }, []);
   useEffect(() => {
@@ -178,7 +184,15 @@ function DesktopCockpitPage() {
       key={JSON.stringify([account?.user.id, selected?.workspaceId])}
       selected={selected?.workspaceId}
       initialProjectId={selected?.projectId}
-      selectWorkspace={(workspaceId, projectId) => setSelected({ workspaceId, projectId })}
+      report={report}
+      openReport={(link) => {
+        setSelected(undefined);
+        setReport(link);
+      }}
+      selectWorkspace={(workspaceId, projectId) => {
+        setReport(undefined);
+        setSelected(workspaceId ? { workspaceId, projectId } : undefined);
+      }}
       account={account}
       onLogin={saveAccount}
       onLogout={signOut}
@@ -187,6 +201,8 @@ function DesktopCockpitPage() {
 }
 
 function LocalCockpit({
+  report,
+  openReport,
   selected,
   initialProjectId,
   selectWorkspace,
@@ -194,9 +210,11 @@ function LocalCockpit({
   onLogin,
   onLogout,
 }: {
+  report?: BotReportLink;
+  openReport: (link: BotReportLink) => void;
   selected?: string;
   initialProjectId?: string;
-  selectWorkspace: (id: string, projectId?: string) => void;
+  selectWorkspace: (id?: string, projectId?: string) => void;
   account: DesktopAuthAccount | null;
   onLogin: (a: DesktopAuthAccount) => void;
   onLogout: () => void;
@@ -218,7 +236,10 @@ function LocalCockpit({
   const [activeWorkspaceId, setActiveWorkspaceId] = useState<string | null>(null);
   const [projectId, setProjectId] = useState(initialProjectId);
   const taskProject = resolveProject(projects, activeWorkspaceId, projectId);
-  const [models, setModels] = useState<ReturnType<typeof composerModels> | null>(null);
+  const [profiles, setProfiles] = useState<Awaited<
+    ReturnType<KipivoClient["rpc"]["providers"]["list"]>
+  > | null>(null);
+  const models = useMemo(() => profiles && composerModels(profiles), [profiles]);
   const [modelsFailed, setModelsFailed] = useState(false);
   const [activeRunId, setActiveRunId] = useState<string>("run_active");
   const [activePtyId, setActivePtyId] = useState<string>("pty_active");
@@ -238,6 +259,7 @@ function LocalCockpit({
     pty_active: "$ kipivod --max-concurrency 8\nPTY ready.\n",
   });
   const syncId = useRef(0);
+  const syncWorkspace = useRef(selected);
   const appendRunMessage = useCallback((runId: string, line: string) => {
     setMessagesByRun((prev) => {
       const existing = prev[runId] ?? [];
@@ -261,6 +283,10 @@ function LocalCockpit({
   } | null>(null);
   const liveDiffText = review?.runId === activeRunId ? review.diff : null;
   const [reviewFailed, setReviewFailed] = useState(false);
+  const [inlineRunIds, setInlineRunIds] = useState<ReadonlySet<string>>(new Set());
+  const [botsOpen, setBotsOpen] = useState(!selected);
+  const showingBots = connected && botsOpen;
+  const inspectingBotRun = connected && !selected && !botsOpen;
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [statusBanner, setStatusBanner] = useState<string | null>(null);
   const showStreamNotice = useEffectEvent(
@@ -268,6 +294,11 @@ function LocalCockpit({
       setStatusBanner(t(key)),
   );
   const [inbox, setInbox] = useState(() => createApprovalInbox());
+  const otherApprovals = inbox.pending.filter(
+    (approval) =>
+      approval.workspaceId === activeWorkspaceId &&
+      !(botsOpen && connected && inlineRunIds.has(approval.runId)),
+  );
   const [cockpit, setCockpit] = useState<CockpitState>(() => {
     const base = createCockpitState([
       { id: "tab_chat", kind: "chat", resourceId: "run_active" },
@@ -300,11 +331,11 @@ function LocalCockpit({
     if (!connected || settingsOpen) return;
     let stale = false;
     setModelsFailed(false);
-    setModels(null);
+    setProfiles(null);
     void client.rpc.providers
       .list()
       .then((profiles) => {
-        if (!stale) setModels(composerModels(profiles));
+        if (!stale) setProfiles(profiles);
       })
       .catch(() => {
         if (!stale) setModelsFailed(true);
@@ -318,6 +349,8 @@ function LocalCockpit({
 
   const syncWorkspaceState = useCallback(
     async (wsId: string) => {
+      // A late approval or cancel response for a previous Bot must not replace the active snapshot.
+      if (wsId !== syncWorkspace.current) return;
       const request = ++syncId.current;
       const persistedSeq = readPersistedWorkspaceSeq(wsId);
       if (client.cursors.getCursor(wsId) < persistedSeq) {
@@ -381,10 +414,10 @@ function LocalCockpit({
       await client.connect();
       const healthSnap = await client.rpc.health();
       setHealth(healthSnap);
-      setConnected(true);
       const list = await client.rpc.workspaces.list();
       setWorkspaces(list);
-      const target = list.find((ws) => ws.id === selected) ?? list[0];
+      setConnected(true);
+      const target = list.find((ws) => ws.id === selected);
       if (target) {
         setActiveWorkspaceId(target.id);
         await syncWorkspaceState(target.id);
@@ -398,6 +431,13 @@ function LocalCockpit({
   useEffect(() => {
     if (account) void refreshLocalCore();
   }, [account?.user.id, refreshLocalCore]);
+  useEffect(() => {
+    if (!connected || !account) return;
+    void client.rpc.botPlans
+      .session({ source: "desktop", expiresAt: account.expiresAt })
+      .catch(() => setStatusBanner(t("bot.sessionError")));
+  }, [client, connected, account?.expiresAt]);
+
   // Wave 6.4: Live UDS SSE stream bridge with 40ms batching, per-run isolation,
   // bounded PTY ring buffers, persisted afterSeq cursor, and sequence gap recovery.
   useEffect(() => {
@@ -593,7 +633,10 @@ function LocalCockpit({
     if (account && typeof window !== "undefined") {
       window.localStorage.setItem(`${ONBOARDING_STORAGE_KEY}:${account.user.id}`, "true");
     }
-    if (selectedWorkspaceId && selectedWorkspaceId !== activeWorkspaceId) {
+    if (!selectedWorkspaceId) {
+      selectWorkspace();
+      setBotsOpen(true);
+    } else if (selectedWorkspaceId !== activeWorkspaceId) {
       selectWorkspace(selectedWorkspaceId, registeredProjectId);
     } else if (connected && selectedWorkspaceId) {
       if (registeredProjectId) setProjectId(registeredProjectId);
@@ -603,6 +646,9 @@ function LocalCockpit({
   }
 
   async function handleSignOut() {
+    if (connected)
+      await client.rpc.botPlans.session({ source: "desktop", expiresAt: null }).catch(() => {});
+    selectWorkspace();
     onLogout();
     if (account)
       await createAuthClient({
@@ -624,7 +670,7 @@ function LocalCockpit({
         client={client}
         onAuthenticated={onLogin}
         onRefreshCore={refreshLocalCore}
-        activeWorkspaceId={activeWorkspaceId}
+        activeWorkspaceId={selected ? activeWorkspaceId : null}
         onWorkspaceCreated={(created) => setWorkspaces((prev) => [...prev, created])}
         onCompleteOnboarding={handleCompleteOnboarding}
         onSignOut={() => void handleSignOut()}
@@ -644,6 +690,21 @@ function LocalCockpit({
       limit: 10,
     });
     setSearchSummary(t("cockpit.found", { count: hits.length, query: searchQuery }));
+  }
+
+  function activateBot(workspaceId: string) {
+    if (activeWorkspaceId === workspaceId) return;
+    syncWorkspace.current = workspaceId;
+    setActiveWorkspaceId(workspaceId);
+    setActiveRunId("run_active");
+    setProjects([]);
+    setRuns([]);
+    setGoals([]);
+    setMemory([]);
+    setCheckpoints([]);
+    setInbox(createApprovalInbox());
+    setSearchSummary(null);
+    refreshAfterCommand(workspaceId);
   }
 
   // A refresh failure must not turn an accepted command into a retryable submission.
@@ -706,20 +767,24 @@ function LocalCockpit({
     }
   }
 
-  async function handleCancelActiveRun() {
-    if (!connected || !activeWorkspaceId || !activeRunId) return;
-    const currentRun = runs.find((r) => r.id === activeRunId);
-    const res = await client.sendCommand({
-      workspaceId: activeWorkspaceId,
-      ...(currentRun ? { expectedVersion: currentRun.version } : {}),
-      body: { type: "run.cancel", runId: activeRunId, reason: "Cancelled by user in Desktop" },
-    });
-    if (res.ok) {
-      appendRunMessage(activeRunId, t("cockpit.cancelLog"));
-      setStatusBanner(t("cockpit.cancelRequested", { run: activeRunId }));
-      await syncWorkspaceState(activeWorkspaceId);
-    } else {
-      setStatusBanner(t("cockpit.cancelError", { message: res.message }));
+  async function handleCancelRun(run: Pick<Run, "id" | "version">) {
+    if (!connected || !activeWorkspaceId) return;
+    try {
+      const res = await client.sendCommand({
+        workspaceId: activeWorkspaceId,
+        expectedVersion: run.version,
+        body: { type: "run.cancel", runId: run.id, reason: "Cancelled by user in Desktop" },
+      });
+      if (res.ok) {
+        appendRunMessage(run.id, t("cockpit.cancelLog"));
+        setStatusBanner(t("cockpit.cancelRequested", { run: run.id }));
+      } else {
+        setStatusBanner(t("cockpit.cancelError", { message: res.message }));
+      }
+    } catch {
+      setStatusBanner(t("cockpit.sendError"));
+    } finally {
+      refreshAfterCommand(activeWorkspaceId);
     }
   }
 
@@ -751,7 +816,8 @@ function LocalCockpit({
     decision: "allow" | "deny",
     always?: boolean,
   ) {
-    if (!activeWorkspaceId) throw new Error("No active workspace");
+    if (!connected || !activeWorkspaceId || approval.workspaceId !== activeWorkspaceId)
+      throw new Error("Approval workspace changed");
     const result = await client.sendCommand({
       workspaceId: activeWorkspaceId,
       expectedVersion: approval.version,
@@ -760,7 +826,7 @@ function LocalCockpit({
         approvalId: approval.id,
         decision,
         digest: approval.digest,
-        scopeGrant: always ? "run" : "once",
+        scopeGrant: selected && always ? "run" : "once",
       },
     });
     refreshAfterCommand(activeWorkspaceId);
@@ -944,22 +1010,63 @@ function LocalCockpit({
       <header className="flex flex-wrap items-center justify-between gap-3 border-b border-border bg-card px-4 py-2.5">
         <div className="flex items-center gap-3">
           <strong className="text-sm font-semibold">{t("cockpit.title")}</strong>
+          {connected && (
+            <nav className="flex gap-1">
+              <Button
+                size="sm"
+                aria-pressed={showingBots}
+                variant={showingBots ? "primary" : "ghost"}
+                onClick={() => {
+                  selectWorkspace();
+                  setBotsOpen(true);
+                }}
+              >
+                {t("bot.title")}
+              </Button>
+              <Button
+                size="sm"
+                aria-pressed={!showingBots}
+                variant={showingBots ? "ghost" : "primary"}
+                onClick={() => {
+                  if (!selected) {
+                    if (workspaces[0]) selectWorkspace(workspaces[0].id);
+                    else setOnboardingDone(false);
+                  }
+                }}
+              >
+                {t("bot.workbench")}
+              </Button>
+            </nav>
+          )}
           <Badge tone={connected ? "success" : "neutral"} dot live={connected}>
             {connected ? t("cockpit.connected") : t("cockpit.previewMode")}
           </Badge>
         </div>
         <div className="flex flex-wrap items-center gap-2">
+          {connected && (
+            <BotPlanInbox
+              rpc={client.rpc}
+              expiresAt={account.expiresAt}
+              onOpen={(link) => {
+                setBotsOpen(true);
+                setSettingsOpen(false);
+                openReport(link);
+              }}
+            />
+          )}
           <LanguageSelect />
-          <input
-            type="search"
-            value={searchQuery}
-            onChange={(e) => setSearchQuery(e.target.value)}
-            onKeyDown={(e) => {
-              if (e.key === "Enter") void handleSearch();
-            }}
-            placeholder={t("cockpit.search")}
-            className="w-48 rounded-md border border-border bg-background px-2.5 py-1 text-xs text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-1 focus:ring-primary"
-          />
+          {!showingBots && (
+            <input
+              type="search"
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === "Enter") void handleSearch();
+              }}
+              placeholder={t("cockpit.search")}
+              className="w-48 rounded-md border border-border bg-background px-2.5 py-1 text-xs text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-1 focus:ring-primary"
+            />
+          )}
           <Button size="sm" variant="ghost" onClick={() => setSettingsOpen(true)}>
             {t("cockpit.settings")}
           </Button>
@@ -989,403 +1096,443 @@ function LocalCockpit({
         </div>
       )}
 
-      {inbox.pending.length > 0 && (
-        <div className="flex flex-col gap-2 px-4 pt-2">
-          {inbox.pending.map((apr) => (
-            <ApprovalBanner key={apr.id} approval={apr} onRespond={handleApprovalRespond} />
+      {otherApprovals.length > 0 && (
+        <div className="flex max-h-[40vh] shrink-0 flex-col gap-2 overflow-auto px-4 pt-2">
+          {otherApprovals.map((apr) => (
+            <DesktopApproval
+              rpc={client.rpc}
+              key={apr.id}
+              allowAlways={selected ? undefined : false}
+              approval={apr}
+              onRespond={handleApprovalRespond}
+            />
           ))}
         </div>
       )}
 
       <div className="flex min-h-0 flex-1 gap-2.5 p-2.5">
-        <aside className="flex w-56 shrink-0 flex-col gap-2 overflow-auto rounded-lg border border-border bg-card p-3">
-          <span className="text-[11px] font-semibold tracking-wider text-muted-foreground uppercase">
-            {t("cockpit.hosts")}
-          </span>
-          <Badge tone="info" dot>
-            {t("cockpit.thisComputer")}
-          </Badge>
-          {workspaces.length === 0 ? (
-            <span className="text-xs text-muted-foreground">{t("cockpit.noWorkspace")}</span>
-          ) : (
-            workspaces.map((ws) => (
-              <Button
-                key={ws.id}
-                size="sm"
-                variant={ws.id === activeWorkspaceId ? "primary" : "ghost"}
-                className="justify-start"
-                onClick={() => {
-                  if (ws.id !== activeWorkspaceId) selectWorkspace(ws.id);
-                }}
-              >
-                {ws.name}
-              </Button>
-            ))
-          )}
+        {!showingBots && (
+          <aside className="flex w-56 shrink-0 flex-col gap-2 overflow-auto rounded-lg border border-border bg-card p-3">
+            <span className="text-[11px] font-semibold tracking-wider text-muted-foreground uppercase">
+              {t("cockpit.hosts")}
+            </span>
+            <Badge tone="info" dot>
+              {t("cockpit.thisComputer")}
+            </Badge>
+            {workspaces.length === 0 ? (
+              <span className="text-xs text-muted-foreground">{t("cockpit.noWorkspace")}</span>
+            ) : (
+              workspaces.map((ws) => (
+                <Button
+                  key={ws.id}
+                  size="sm"
+                  variant={ws.id === activeWorkspaceId ? "primary" : "ghost"}
+                  className="justify-start"
+                  onClick={() => {
+                    if (ws.id !== activeWorkspaceId) selectWorkspace(ws.id);
+                  }}
+                >
+                  {ws.name}
+                </Button>
+              ))
+            )}
 
-          {runs.length > 0 && (
-            <div className="mt-3 border-t border-border pt-2">
+            {runs.length > 0 && (
+              <div className="mt-3 border-t border-border pt-2">
+                <span className="text-[11px] font-semibold tracking-wider text-muted-foreground uppercase">
+                  {t("cockpit.runs", { count: runs.length })}
+                </span>
+                <div className="mt-1.5 flex flex-col gap-1">
+                  {runs
+                    .slice(-8)
+                    .reverse()
+                    .map((r) => (
+                      <Button
+                        key={r.id}
+                        size="sm"
+                        variant={r.id === activeRunId ? "primary" : "ghost"}
+                        className="justify-between font-mono text-[11px]"
+                        onClick={() => {
+                          setBotsOpen(false);
+                          setActiveRunId(r.id);
+                        }}
+                      >
+                        <span className="truncate">{r.id.slice(0, 12)}</span>
+                        <span className="opacity-75">{t(`status.${r.status}`)}</span>
+                      </Button>
+                    ))}
+                </div>
+              </div>
+            )}
+
+            <div hidden={inspectingBotRun} className="mt-3 border-t border-border pt-2">
               <span className="text-[11px] font-semibold tracking-wider text-muted-foreground uppercase">
-                {t("cockpit.runs", { count: runs.length })}
+                {t("cockpit.quick")}
               </span>
               <div className="mt-1.5 flex flex-col gap-1">
-                {runs
-                  .slice(-8)
-                  .reverse()
-                  .map((r) => (
-                    <Button
-                      key={r.id}
-                      size="sm"
-                      variant={r.id === activeRunId ? "primary" : "ghost"}
-                      className="justify-between font-mono text-[11px]"
-                      onClick={() => setActiveRunId(r.id)}
-                    >
-                      <span className="truncate">{r.id.slice(0, 12)}</span>
-                      <span className="opacity-75">{t(`status.${r.status}`)}</span>
-                    </Button>
-                  ))}
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  className="justify-start"
+                  onClick={() =>
+                    setCockpit((s) =>
+                      splitPane(s, s.focusedPaneId, "vertical", `pane_cp_${Date.now()}`, {
+                        id: `tab_cp_${Date.now()}`,
+                        kind: "checkpoints",
+                        resourceId: activeRunId,
+                      }),
+                    )
+                  }
+                >
+                  {t("cockpit.checkpoints")}
+                </Button>
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  className="justify-start"
+                  onClick={() => {
+                    const nextPty = `pty_${Date.now().toString(36)}`;
+                    setActivePtyId(nextPty);
+                    setCockpit((s) =>
+                      splitPane(s, s.focusedPaneId, "vertical", `pane_pty_${Date.now()}`, {
+                        id: `tab_pty_${Date.now()}`,
+                        kind: "pty",
+                        title: `PTY (${nextPty.slice(-4)})`,
+                        resourceId: nextPty,
+                      }),
+                    );
+                  }}
+                >
+                  {t("cockpit.splitPty")}
+                </Button>
               </div>
             </div>
-          )}
-
-          <div className="mt-3 border-t border-border pt-2">
-            <span className="text-[11px] font-semibold tracking-wider text-muted-foreground uppercase">
-              {t("cockpit.quick")}
-            </span>
-            <div className="mt-1.5 flex flex-col gap-1">
-              <Button
-                size="sm"
-                variant="ghost"
-                className="justify-start"
-                onClick={() =>
-                  setCockpit((s) =>
-                    splitPane(s, s.focusedPaneId, "vertical", `pane_cp_${Date.now()}`, {
-                      id: `tab_cp_${Date.now()}`,
-                      kind: "checkpoints",
-                      resourceId: activeRunId,
-                    }),
-                  )
-                }
-              >
-                {t("cockpit.checkpoints")}
-              </Button>
-              <Button
-                size="sm"
-                variant="ghost"
-                className="justify-start"
-                onClick={() => {
-                  const nextPty = `pty_${Date.now().toString(36)}`;
-                  setActivePtyId(nextPty);
-                  setCockpit((s) =>
-                    splitPane(s, s.focusedPaneId, "vertical", `pane_pty_${Date.now()}`, {
-                      id: `tab_pty_${Date.now()}`,
-                      kind: "pty",
-                      title: `PTY (${nextPty.slice(-4)})`,
-                      resourceId: nextPty,
-                    }),
-                  );
-                }}
-              >
-                {t("cockpit.splitPty")}
-              </Button>
-            </div>
-          </div>
-        </aside>
+          </aside>
+        )}
 
         <section className="flex min-h-0 min-w-0 flex-1">
-          <CockpitLayoutView
-            node={cockpit.root}
-            focusedPaneId={cockpit.focusedPaneId}
-            onSelectTab={(paneId, tabId) => setCockpit((s) => selectTab(s, paneId, tabId))}
-            onSplitPane={(paneId, dir) =>
-              setCockpit((s) =>
-                splitPane(s, paneId, dir, `pane_${Date.now()}`, {
-                  id: `tab_${Date.now()}`,
-                  kind: "pty",
-                  resourceId: activePtyId,
-                }),
-              )
-            }
-            onClosePane={(paneId) => setCockpit((s) => closePane(s, paneId))}
-            renderTabContent={(tab) => {
-              if (tab.kind === "pty") {
-                const targetPtyId = tab.resourceId || activePtyId;
-                return (
-                  <PtyTerminalPane
-                    ptyId={targetPtyId}
-                    screenText={ptyScreensById[targetPtyId] ?? ""}
-                    owner={ptyOwner}
-                    onToggleOwner={setPtyOwner}
-                    onSendCommand={(cmd) => void handlePtyCommand(targetPtyId, cmd)}
-                    onSendSignal={(sig) => void handlePtySignal(targetPtyId, sig)}
-                    onRefreshSnapshot={() => void handleRefreshPtySnapshot(targetPtyId)}
-                  />
-                );
+          {showingBots ? (
+            <BotPane
+              key={report?.id}
+              report={report}
+              userId={account.user.id}
+              onActivate={activateBot}
+              rpc={client.rpc}
+              runs={runs}
+              approvals={inbox.pending}
+              onRespond={handleApprovalRespond}
+              onCancelRun={handleCancelRun}
+              onVisibleRuns={setInlineRunIds}
+              onRefresh={() => {
+                if (activeWorkspaceId) refreshAfterCommand(activeWorkspaceId);
+              }}
+              profiles={profiles ?? []}
+              onSettings={() => setSettingsOpen(true)}
+              onRun={(runId) => {
+                setBotsOpen(false);
+                setActiveRunId(runId);
+                if (activeWorkspaceId) refreshAfterCommand(activeWorkspaceId);
+              }}
+            />
+          ) : (
+            <CockpitLayoutView
+              node={cockpit.root}
+              focusedPaneId={cockpit.focusedPaneId}
+              onSelectTab={(paneId, tabId) => setCockpit((s) => selectTab(s, paneId, tabId))}
+              onSplitPane={(paneId, dir) =>
+                setCockpit((s) =>
+                  splitPane(s, paneId, dir, `pane_${Date.now()}`, {
+                    id: `tab_${Date.now()}`,
+                    kind: "pty",
+                    resourceId: activePtyId,
+                  }),
+                )
               }
-              if (tab.kind === "diff") {
-                const run = runs.find((r) => r.id === activeRunId);
-                const ready =
-                  !!review?.digest && review.runId === activeRunId && run?.status === "succeeded";
-                const checkStatus =
-                  review?.digest && run?.lastCheck?.digest === review.digest
-                    ? run.lastCheck.status
-                    : undefined;
-                return (
-                  <div className="flex h-full min-h-0 flex-col">
-                    <div className="flex items-center gap-2 p-2 text-xs">
-                      <Button
-                        size="sm"
-                        disabled={!ready || checkStatus === "running"}
-                        onClick={() => void reviewAction()}
-                      >
-                        {t("cockpit.checks")}
-                      </Button>
-                      <Button
-                        size="sm"
-                        disabled={
-                          !ready ||
-                          !review?.diff ||
-                          (checkStatus !== "passed" && checkStatus !== "unconfigured")
-                        }
-                        onClick={() => void reviewAction("squash")}
-                      >
-                        {t("cockpit.merge")}
-                      </Button>
-                      <Button
-                        size="sm"
-                        variant="secondary"
-                        onClick={() => {
-                          if (activeWorkspaceId) void syncWorkspaceState(activeWorkspaceId);
-                        }}
-                      >
-                        {t("common.refresh")}
-                      </Button>
-                      <span>
-                        {!run
-                          ? t("cockpit.selectRun")
-                          : reviewFailed
-                            ? t("cockpit.reviewError")
-                            : review?.source === "unavailable"
-                              ? t("cockpit.unavailable")
-                              : !review
-                                ? t("cockpit.loading")
-                                : checkStatus
-                                  ? t(`status.${checkStatus}`)
-                                  : t("cockpit.unchecked")}
-                      </span>
-                    </div>
-                    <DiffReviewPane
-                      key={activeRunId}
-                      canSteer={steerEnabled}
-                      files={parsedDiff}
-                      comments={reviewComments}
-                      onSubmitComment={(sub) => void handleSubmitReviewComment(sub)}
-                      onResolveComment={(c) => void handleResolveReviewComment(c)}
+              onClosePane={(paneId) => setCockpit((s) => closePane(s, paneId))}
+              renderTabContent={(tab) => {
+                if (tab.kind === "pty") {
+                  const targetPtyId = tab.resourceId || activePtyId;
+                  return (
+                    <PtyTerminalPane
+                      ptyId={targetPtyId}
+                      screenText={ptyScreensById[targetPtyId] ?? ""}
+                      owner={ptyOwner}
+                      onToggleOwner={setPtyOwner}
+                      onSendCommand={(cmd) => void handlePtyCommand(targetPtyId, cmd)}
+                      onSendSignal={(sig) => void handlePtySignal(targetPtyId, sig)}
+                      onRefreshSnapshot={() => void handleRefreshPtySnapshot(targetPtyId)}
                     />
-                  </div>
-                );
-              }
-              if (tab.kind === "checkpoints") {
-                return (
-                  <CheckpointTimelinePane
-                    checkpoints={checkpoints}
-                    onFork={(cp) => void handleCheckpointFork(cp)}
-                    onRestore={(cp) => void handleCheckpointRestore(cp)}
-                    onMerge={(strategy) => void reviewAction(strategy)}
-                  />
-                );
-              }
-              if (tab.kind === "goals") {
-                return (
-                  <GoalsMemoryPane
-                    goals={goals}
-                    memory={memory}
-                    onCreateGoal={(title) => void handleCreateGoal(title)}
-                    onResolveMemoryConflict={(k, v) => void handleResolveMemoryConflict(k, v)}
-                  />
-                );
-              }
-              const activeMessages = messagesByRun[activeRunId] ?? [t("cockpit.ready")];
-              const activeToolCards = toolCardsByRun[activeRunId] ?? [];
-              return (
-                <div className="flex h-full flex-col gap-3">
-                  <div className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-border bg-muted/20 px-2.5 py-1.5 text-xs">
-                    <div className="flex items-center gap-2">
-                      <span className="font-mono text-muted-foreground">{activeRunId}</span>
-                      {activeRun?.resolvedModelId && (
-                        <Badge tone="info">
-                          {activeRun.resolvedProvider ?? "model"}/{activeRun.resolvedModelId}
-                        </Badge>
-                      )}
-                      {activeRun && <Badge tone="neutral">{t(`status.${activeRun.status}`)}</Badge>}
-                    </div>
-                    <div className="flex items-center gap-1.5">
-                      <span className="text-[11px] text-muted-foreground">
-                        {t("cockpit.modelMode")}
-                      </span>
-                      {(["pinned", "fallback", "auto"] as const).map((m) => (
+                  );
+                }
+                if (tab.kind === "diff") {
+                  const run = runs.find((r) => r.id === activeRunId);
+                  const ready =
+                    !!review?.digest && review.runId === activeRunId && run?.status === "succeeded";
+                  const checkStatus =
+                    review?.digest && run?.lastCheck?.digest === review.digest
+                      ? run.lastCheck.status
+                      : undefined;
+                  return (
+                    <div className="flex h-full min-h-0 flex-col">
+                      <div className="flex items-center gap-2 p-2 text-xs">
                         <Button
-                          key={m}
                           size="sm"
-                          variant={modelSelectionMode === m ? "primary" : "ghost"}
-                          onClick={() => setModelSelectionMode(m)}
+                          disabled={!ready || checkStatus === "running"}
+                          onClick={() => void reviewAction()}
                         >
-                          {t(`cockpit.${m}`)}
+                          {t("cockpit.checks")}
                         </Button>
-                      ))}
-                      {activeRun &&
-                        ["queued", "dispatching", "running", "awaiting_approval"].includes(
-                          activeRun.status,
-                        ) && (
-                          <Button
-                            size="sm"
-                            variant="secondary"
-                            onClick={() => void handleCancelActiveRun()}
-                          >
-                            {t("common.cancel")}
-                          </Button>
-                        )}
-                    </div>
-                  </div>
-                  <div className="flex flex-1 flex-col gap-2 overflow-auto text-sm text-muted-foreground">
-                    {activeMessages.map((line, i) => (
-                      <div
-                        key={i}
-                        className="rounded-md border border-border bg-muted/20 px-3 py-2"
-                      >
-                        {line}
+                        <Button
+                          size="sm"
+                          disabled={
+                            !ready ||
+                            !review?.diff ||
+                            (checkStatus !== "passed" && checkStatus !== "unconfigured")
+                          }
+                          onClick={() => void reviewAction("squash")}
+                        >
+                          {t("cockpit.merge")}
+                        </Button>
+                        <Button
+                          size="sm"
+                          variant="secondary"
+                          onClick={() => {
+                            if (activeWorkspaceId) void syncWorkspaceState(activeWorkspaceId);
+                          }}
+                        >
+                          {t("common.refresh")}
+                        </Button>
+                        <span>
+                          {!run
+                            ? t("cockpit.selectRun")
+                            : reviewFailed
+                              ? t("cockpit.reviewError")
+                              : review?.source === "unavailable"
+                                ? t("cockpit.unavailable")
+                                : !review
+                                  ? t("cockpit.loading")
+                                  : checkStatus
+                                    ? t(`status.${checkStatus}`)
+                                    : t("cockpit.unchecked")}
+                        </span>
                       </div>
-                    ))}
-                    {activeRun?.summary && <div>{activeRun.summary}</div>}
-                    {activeToolCards.length > 0 && (
-                      <div className="space-y-1.5 pt-1">
-                        {activeToolCards.map((card) => (
-                          <details
-                            key={card.id}
-                            className="rounded-md border border-border bg-card px-3 py-1.5 text-xs"
+                      <DiffReviewPane
+                        key={activeRunId}
+                        canSteer={steerEnabled}
+                        files={parsedDiff}
+                        comments={reviewComments}
+                        onSubmitComment={(sub) => void handleSubmitReviewComment(sub)}
+                        onResolveComment={(c) => void handleResolveReviewComment(c)}
+                      />
+                    </div>
+                  );
+                }
+                if (tab.kind === "checkpoints") {
+                  return (
+                    <CheckpointTimelinePane
+                      checkpoints={checkpoints}
+                      onFork={(cp) => void handleCheckpointFork(cp)}
+                      onRestore={(cp) => void handleCheckpointRestore(cp)}
+                      onMerge={(strategy) => void reviewAction(strategy)}
+                    />
+                  );
+                }
+                if (tab.kind === "goals") {
+                  return (
+                    <GoalsMemoryPane
+                      goals={goals}
+                      memory={memory}
+                      onCreateGoal={(title) => void handleCreateGoal(title)}
+                      onResolveMemoryConflict={(k, v) => void handleResolveMemoryConflict(k, v)}
+                    />
+                  );
+                }
+                const activeMessages = messagesByRun[activeRunId] ?? [t("cockpit.ready")];
+                const activeToolCards = toolCardsByRun[activeRunId] ?? [];
+                return (
+                  <div className="flex h-full flex-col gap-3">
+                    <div className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-border bg-muted/20 px-2.5 py-1.5 text-xs">
+                      <div className="flex items-center gap-2">
+                        <span className="font-mono text-muted-foreground">{activeRunId}</span>
+                        {activeRun?.resolvedModelId && (
+                          <Badge tone="info">
+                            {activeRun.resolvedProvider ?? "model"}/{activeRun.resolvedModelId}
+                          </Badge>
+                        )}
+                        {activeRun && (
+                          <Badge tone="neutral">{t(`status.${activeRun.status}`)}</Badge>
+                        )}
+                      </div>
+                      <div className="flex items-center gap-1.5">
+                        <span className="text-[11px] text-muted-foreground">
+                          {t("cockpit.modelMode")}
+                        </span>
+                        {(["pinned", "fallback", "auto"] as const).map((m) => (
+                          <Button
+                            key={m}
+                            size="sm"
+                            variant={modelSelectionMode === m ? "primary" : "ghost"}
+                            onClick={() => setModelSelectionMode(m)}
                           >
-                            <summary className="flex cursor-pointer items-center justify-between font-mono">
-                              <span>
-                                {t("cockpit.tool")} {card.toolName}
-                              </span>
-                              <Badge
-                                tone={
-                                  card.status === "done"
-                                    ? "success"
-                                    : card.status === "error"
-                                      ? "danger"
-                                      : "info"
-                                }
-                              >
-                                {t(`status.${card.status}`)}
-                              </Badge>
-                            </summary>
-                            <code className="mt-1.5 block break-all text-[11px] text-muted-foreground">
-                              {card.argsPreview}
-                            </code>
-                          </details>
+                            {t(`cockpit.${m}`)}
+                          </Button>
                         ))}
+                        {activeRun &&
+                          ["queued", "dispatching", "running", "awaiting_approval"].includes(
+                            activeRun.status,
+                          ) && (
+                            <Button
+                              size="sm"
+                              variant="secondary"
+                              onClick={() => void handleCancelRun(activeRun)}
+                            >
+                              {t("common.cancel")}
+                            </Button>
+                          )}
+                      </div>
+                    </div>
+                    <div className="flex flex-1 flex-col gap-2 overflow-auto text-sm text-muted-foreground">
+                      {activeMessages.map((line, i) => (
+                        <div
+                          key={i}
+                          className="rounded-md border border-border bg-muted/20 px-3 py-2"
+                        >
+                          {line}
+                        </div>
+                      ))}
+                      {activeRun?.summary && <div>{activeRun.summary}</div>}
+                      {activeToolCards.length > 0 && (
+                        <div className="space-y-1.5 pt-1">
+                          {activeToolCards.map((card) => (
+                            <details
+                              key={card.id}
+                              className="rounded-md border border-border bg-card px-3 py-1.5 text-xs"
+                            >
+                              <summary className="flex cursor-pointer items-center justify-between font-mono">
+                                <span>
+                                  {t("cockpit.tool")} {card.toolName}
+                                </span>
+                                <Badge
+                                  tone={
+                                    card.status === "done"
+                                      ? "success"
+                                      : card.status === "error"
+                                        ? "danger"
+                                        : "info"
+                                  }
+                                >
+                                  {t(`status.${card.status}`)}
+                                </Badge>
+                              </summary>
+                              <code className="mt-1.5 block break-all text-[11px] text-muted-foreground">
+                                {card.argsPreview}
+                              </code>
+                            </details>
+                          ))}
+                        </div>
+                      )}
+                    </div>
+                    {steerEnabled && (
+                      <fieldset
+                        disabled={steerPending}
+                        className="flex min-w-0 items-center gap-1.5 rounded-md border border-border bg-muted/20 px-2.5 py-1.5"
+                      >
+                        <input
+                          type="text"
+                          value={steerInput}
+                          onChange={(e) => {
+                            const value = e.target.value;
+                            setSteerDrafts((prev) => ({ ...prev, [activeRunId]: value }));
+                          }}
+                          onKeyDown={(e) => {
+                            if (e.key === "Enter" && !e.nativeEvent.isComposing)
+                              void handleLiveSteer("queue");
+                          }}
+                          placeholder={t("cockpit.steerPrompt", { run: activeRunId })}
+                          className="min-w-0 flex-1 bg-transparent text-xs text-foreground placeholder:text-muted-foreground focus:outline-none"
+                        />
+                        <Button
+                          size="sm"
+                          variant="ghost"
+                          onClick={() => void handleLiveSteer("queue")}
+                        >
+                          {t("cockpit.queue")}
+                        </Button>
+                        <Button
+                          size="sm"
+                          variant="secondary"
+                          onClick={() => void handleLiveSteer("interrupt")}
+                        >
+                          {t("cockpit.interrupt")}
+                        </Button>
+                      </fieldset>
+                    )}
+                    {connected && !inspectingBotRun && (
+                      <div className="flex flex-wrap items-center gap-2 text-xs">
+                        {projects.length > 0 ? (
+                          <label className="flex min-w-0 max-w-full items-center gap-2">
+                            <span className="shrink-0">{t("cockpit.project")}</span>
+                            <select
+                              className="min-w-0 truncate rounded-md border border-border bg-background px-2 py-1"
+                              value={taskProject?.id ?? ""}
+                              onChange={(e) => setProjectId(e.target.value)}
+                            >
+                              {!taskProject && (
+                                <option value="" disabled>
+                                  {t("cockpit.chooseProject")}
+                                </option>
+                              )}
+                              {projects.map((project) => (
+                                <option key={project.id} value={project.id}>
+                                  {project.name} · {project.rootPath}
+                                </option>
+                              ))}
+                            </select>
+                          </label>
+                        ) : (
+                          <button
+                            type="button"
+                            className="text-primary underline"
+                            onClick={() => setOnboardingDone(false)}
+                          >
+                            {t("cockpit.addProject")}
+                          </button>
+                        )}
+                        {(modelsFailed || models?.length === 0) && (
+                          <button
+                            type="button"
+                            className="text-primary underline"
+                            onClick={() => setSettingsOpen(true)}
+                          >
+                            {t(modelsFailed ? "cockpit.modelsError" : "cockpit.addKey")}
+                          </button>
+                        )}
                       </div>
                     )}
-                  </div>
-                  {steerEnabled && (
-                    <fieldset
-                      disabled={steerPending}
-                      className="flex min-w-0 items-center gap-1.5 rounded-md border border-border bg-muted/20 px-2.5 py-1.5"
-                    >
-                      <input
-                        type="text"
-                        value={steerInput}
-                        onChange={(e) => {
-                          const value = e.target.value;
-                          setSteerDrafts((prev) => ({ ...prev, [activeRunId]: value }));
-                        }}
-                        onKeyDown={(e) => {
-                          if (e.key === "Enter" && !e.nativeEvent.isComposing)
-                            void handleLiveSteer("queue");
-                        }}
-                        placeholder={t("cockpit.steerPrompt", { run: activeRunId })}
-                        className="min-w-0 flex-1 bg-transparent text-xs text-foreground placeholder:text-muted-foreground focus:outline-none"
+                    {!inspectingBotRun && (
+                      <ChatComposer
+                        tray={false}
+                        models={
+                          isTauriRuntime()
+                            ? modelSelectionMode === "auto"
+                              ? []
+                              : (models ?? [])
+                            : undefined
+                        }
+                        sendDisabled={
+                          isTauriRuntime() && (!connected || !taskProject || !models?.length)
+                        }
+                        value={promptInput}
+                        onValueChange={setPromptInput}
+                        placeholder={t("cockpit.prompt")}
+                        onSend={handleSendPrompt}
                       />
-                      <Button
-                        size="sm"
-                        variant="ghost"
-                        onClick={() => void handleLiveSteer("queue")}
-                      >
-                        {t("cockpit.queue")}
-                      </Button>
-                      <Button
-                        size="sm"
-                        variant="secondary"
-                        onClick={() => void handleLiveSteer("interrupt")}
-                      >
-                        {t("cockpit.interrupt")}
-                      </Button>
-                    </fieldset>
-                  )}
-                  {connected && (
-                    <div className="flex flex-wrap items-center gap-2 text-xs">
-                      {projects.length > 0 ? (
-                        <label className="flex min-w-0 max-w-full items-center gap-2">
-                          <span className="shrink-0">{t("cockpit.project")}</span>
-                          <select
-                            className="min-w-0 truncate rounded-md border border-border bg-background px-2 py-1"
-                            value={taskProject?.id ?? ""}
-                            onChange={(e) => setProjectId(e.target.value)}
-                          >
-                            {!taskProject && (
-                              <option value="" disabled>
-                                {t("cockpit.chooseProject")}
-                              </option>
-                            )}
-                            {projects.map((project) => (
-                              <option key={project.id} value={project.id}>
-                                {project.name} · {project.rootPath}
-                              </option>
-                            ))}
-                          </select>
-                        </label>
-                      ) : (
-                        <button
-                          type="button"
-                          className="text-primary underline"
-                          onClick={() => setOnboardingDone(false)}
-                        >
-                          {t("cockpit.addProject")}
-                        </button>
-                      )}
-                      {(modelsFailed || models?.length === 0) && (
-                        <button
-                          type="button"
-                          className="text-primary underline"
-                          onClick={() => setSettingsOpen(true)}
-                        >
-                          {t(modelsFailed ? "cockpit.modelsError" : "cockpit.addKey")}
-                        </button>
-                      )}
-                    </div>
-                  )}
-                  <ChatComposer
-                    tray={false}
-                    models={
-                      isTauriRuntime()
-                        ? modelSelectionMode === "auto"
-                          ? []
-                          : (models ?? [])
-                        : undefined
-                    }
-                    sendDisabled={
-                      isTauriRuntime() && (!connected || !taskProject || !models?.length)
-                    }
-                    value={promptInput}
-                    onValueChange={setPromptInput}
-                    placeholder={t("cockpit.prompt")}
-                    onSend={handleSendPrompt}
-                  />
-                </div>
-              );
-            }}
-          />
+                    )}
+                  </div>
+                );
+              }}
+            />
+          )}
         </section>
       </div>
 

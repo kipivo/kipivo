@@ -194,6 +194,10 @@ impl Drop for DaemonSidecarManager {
 }
 
 pub fn resolve_local_daemon_spec() -> Result<DaemonSpawnSpec, String> {
+    build_daemon_spec(crate::uds_bridge::configured_state_dir()?)
+}
+
+fn build_daemon_spec(state_dir: Option<String>) -> Result<DaemonSpawnSpec, String> {
     let home = std::env::var("HOME")
         .or_else(|_| std::env::var("USERPROFILE"))
         .unwrap_or_else(|_| ".".to_string());
@@ -227,6 +231,9 @@ pub fn resolve_local_daemon_spec() -> Result<DaemonSpawnSpec, String> {
         });
 
     let mut extra_args = Vec::new();
+    if let Some(dir) = &state_dir {
+        extra_args.extend(["--state-dir".to_string(), dir.clone()]);
+    }
     if let Some(bin) = runner_bin {
         extra_args.push("--runner-bin".to_string());
         extra_args.push(bin.to_string_lossy().to_string());
@@ -240,7 +247,7 @@ pub fn resolve_local_daemon_spec() -> Result<DaemonSpawnSpec, String> {
         return Ok(DaemonSpawnSpec {
             program: installed_cli.to_string_lossy().to_string(),
             args,
-            state_dir: None,
+            state_dir,
         });
     }
 
@@ -257,7 +264,7 @@ pub fn resolve_local_daemon_spec() -> Result<DaemonSpawnSpec, String> {
             return Ok(DaemonSpawnSpec {
                 program: node_bin,
                 args,
-                state_dir: None,
+                state_dir,
             });
         }
     }
@@ -268,13 +275,27 @@ pub fn resolve_local_daemon_spec() -> Result<DaemonSpawnSpec, String> {
     Ok(DaemonSpawnSpec {
         program: "kipivo".to_string(),
         args,
-        state_dir: None,
+        state_dir,
     })
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn sidecar_passes_state_root_as_a_single_argument() {
+        let dir = "/tmp/kipivo demo";
+        let spec = build_daemon_spec(Some(dir.into())).unwrap();
+        assert_eq!(spec.state_dir.as_deref(), Some(dir));
+        assert!(
+            spec.args
+                .windows(2)
+                .any(|pair| pair == ["--state-dir", dir])
+        );
+        let default_spec = build_daemon_spec(None).unwrap();
+        assert!(!default_spec.args.iter().any(|arg| arg == "--state-dir"));
+    }
 
     #[test]
     fn sidecar_manager_tracks_child_and_cleans_up_on_shutdown() {

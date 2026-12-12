@@ -26,8 +26,26 @@ pub struct RpcBridgeResponse {
     pub body_base64: String,
 }
 
+/// Keep sidecar startup, discovery, subscriptions and the local vault on the same state root.
+pub fn configured_state_dir() -> Result<Option<String>, String> {
+    match env::var("KIPIVO_STATE_DIR") {
+        Ok(raw) => validate_state_dir(&raw).map(Some),
+        Err(env::VarError::NotPresent) => Ok(None),
+        Err(_) => Err("KIPIVO_STATE_DIR must be valid UTF-8".into()),
+    }
+}
+
+fn validate_state_dir(raw: &str) -> Result<String, String> {
+    let dir = raw.trim();
+    if !std::path::Path::new(dir).is_absolute() {
+        return Err("KIPIVO_STATE_DIR requires an absolute path".into());
+    }
+    Ok(dir.to_owned())
+}
+
 pub fn read_daemon_discovery(state_dir: Option<&str>) -> Result<DaemonDiscovery, String> {
-    let base = match state_dir {
+    let configured = configured_state_dir()?;
+    let base = match state_dir.or(configured.as_deref()) {
         Some(dir) => PathBuf::from(dir),
         None => {
             let home = env::var("HOME")
@@ -286,5 +304,19 @@ mod tests {
             String::from_utf8(decoded).expect("utf8"),
             r#"{"status":"ok"}"#
         );
+    }
+}
+
+#[cfg(test)]
+mod state_root_tests {
+    use super::*;
+    #[test]
+    fn relative_state_roots_never_fall_back_to_default_data() {
+        for dir in ["", "   ", "../test", "relative"] {
+            assert!(validate_state_dir(dir).is_err());
+        }
+        let path = env::temp_dir();
+        let dir = path.to_str().unwrap();
+        assert_eq!(validate_state_dir(&format!("  {dir}  ")).unwrap(), dir);
     }
 }

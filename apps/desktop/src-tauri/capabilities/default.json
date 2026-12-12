@@ -3,5 +3,5 @@
   "identifier": "default",
   "description": "Default capability for Kipivo Desktop Cockpit",
   "windows": ["main"],
-  "permissions": ["core:default"]
+  "permissions": ["core:default", "core:window:allow-show", "core:window:allow-set-focus"]
 }

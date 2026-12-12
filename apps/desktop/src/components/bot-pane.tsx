@@ -1,0 +1,813 @@
+import type { BotReportLink } from "./bot-plan-inbox";
+import type { CoreRpcClient } from "@kipivo/client";
+import { useTranslations } from "@kipivo/i18n/desktop";
+import { BotBrowser, BotEditor, BotFolders, botField as field } from "./bot-settings";
+import { BotPlansPane, BotReports } from "./bot-plans";
+import { restoreFolderSelection, selectedFolders, taskFolder } from "../lib/bot-scope";
+import { DesktopApproval } from "./desktop-approval";
+import type {
+  Approval,
+  Bot,
+  BotThread,
+  BotHistoryEntry,
+  BotConfig,
+  Run,
+} from "@kipivo/protocol/domain";
+import { Button, Badge } from "@kipivo/ui/web";
+import { useEffect, useMemo, useRef, useState } from "react";
+
+type Props = {
+  rpc: CoreRpcClient;
+  report?: BotReportLink;
+  userId: string;
+  onActivate: (workspaceId: string) => void;
+  profiles: Profiles;
+  runs: Run[];
+  approvals: Approval[];
+  onRespond: (approval: Approval, decision: "allow" | "deny") => Promise<void>;
+  onCancelRun: (run: Pick<Run, "id" | "version">) => Promise<void>;
+  onVisibleRuns: (ids: ReadonlySet<string>) => void;
+  onRefresh: () => void;
+  onRun: (runId: string) => void;
+  onSettings: () => void;
+};
+const requestErrors = {
+  BOT_REQUEST_CONFLICT: "bot.stale",
+  PROJECT_NOT_FOUND: "bot.stale",
+  BOT_REMOTE_CONFIRMATION_REQUIRED: "bot.stale",
+  BOT_SEARCH_FAILED: "bot.searchFailed",
+  BOT_SKILL_NOT_FOUND: "bot.skillMissing",
+  BOT_FOLDER_OVERLAP: "bot.overlap",
+  BOT_FOLDER_INVALID: "bot.invalidFolder",
+  BOT_FOLDER_LIMIT: "bot.limit",
+  BOT_GIT_ROOT_REQUIRED: "bot.gitRoot",
+  BOT_FOLDER_READ_ONLY: "bot.readOnly",
+  BOT_BUSY: "bot.busy",
+  HOST_OFFLINE: "bot.hostOffline",
+  BOT_PROFILE_NOT_FOUND: "bot.configureModel",
+  BOT_KEY_REQUIRED: "bot.configureModel",
+} as const;
+
+type Tab = "chat" | "folders" | "plans" | "browser" | "memory" | "edit";
+type Profiles = Awaited<ReturnType<CoreRpcClient["providers"]["list"]>>;
+
+function readSelection(key: string) {
+  try {
+    return localStorage.getItem(key);
+  } catch {
+    return null;
+  }
+}
+
+export function BotPane({
+  report,
+  rpc,
+  userId,
+  onActivate,
+  profiles,
+  runs,
+  approvals,
+  onRespond,
+  onCancelRun,
+  onVisibleRuns,
+  onRefresh,
+  onRun,
+  onSettings,
+}: Props) {
+  const t = useTranslations();
+  const [bots, setBots] = useState<Bot[]>([]);
+  const [bot, setBot] = useState<Bot>();
+  const [threads, setThreads] = useState<BotThread[]>([]);
+  const [thread, setThread] = useState<string>();
+  const [turns, setTurns] = useState<BotHistoryEntry[]>([]);
+  const [creating, setCreating] = useState(false);
+  const [tab, setTab] = useState<Tab>("chat");
+  const [projectIds, setProjectIds] = useState<string[]>();
+  const [draft, setDraft] = useState("");
+  const [search, setSearch] = useState("");
+  const [proposal, setProposal] = useState<{ turnId: string; prompt: string; projectId: string }>();
+  const [busy, setBusy] = useState(true);
+  const [error, setError] = useState<string>();
+  const [more, setMore] = useState(false);
+  const bottom = useRef<HTMLDivElement>(null);
+  const lastQuestion = useRef<{ key: string; id: string } | null>(null);
+  const workspaceId = bot?.workspaceId ?? "";
+  const writable = bot ? selectedFolders(bot).filter((item) => item.access === "write") : [];
+  const target = bot && proposal ? taskFolder(bot, proposal.projectId) : undefined;
+  const included = bot ? selectedFolders(bot, projectIds) : [];
+  const profile = profiles.find((p) => p.name === bot?.modelProfile);
+  const scope = { workspaceId, botId: bot?.id ?? "" };
+  const last = turns.at(-1);
+  const selectionKey = `kipivo.bot.selection.${userId}`;
+  const liveRuns = useMemo(
+    () =>
+      new Map(runs.filter((run) => run.workspaceId === workspaceId).map((run) => [run.id, run])),
+    [runs, workspaceId],
+  );
+  const linked = useMemo(
+    () =>
+      new Set(
+        creating || tab !== "chat" ? [] : turns.flatMap((turn) => (turn.runId ? [turn.runId] : [])),
+      ),
+    [turns, creating, tab],
+  );
+  const pending = approvals.filter(
+    (a) => a.workspaceId === workspaceId && linked.has(a.runId) && a.status === "pending",
+  );
+
+  useEffect(() => {
+    onVisibleRuns(linked);
+    return () => onVisibleRuns(new Set());
+  }, [linked, onVisibleRuns]);
+
+  useEffect(() => {
+    if (!bot) return;
+    try {
+      localStorage.setItem(selectionKey, bot.id);
+      localStorage.setItem(`${selectionKey}.${bot.id}`, thread ?? "");
+      const key = `${selectionKey}.${bot.id}.${thread ?? ""}.folders`;
+      if (projectIds) localStorage.setItem(key, JSON.stringify(projectIds));
+      else localStorage.removeItem(key);
+    } catch {
+      // Restoring the selection is optional when local storage is unavailable.
+    }
+  }, [selectionKey, bot?.id, thread, projectIds]);
+
+  useEffect(() => {
+    bottom.current?.scrollIntoView({ block: "nearest" });
+  }, [last?.id, last?.runId, proposal?.turnId, tab]);
+
+  async function perform(action: () => Promise<void>) {
+    setBusy(true);
+    setError(undefined);
+    try {
+      await action();
+    } catch (cause) {
+      const key =
+        cause instanceof Error && Object.hasOwn(requestErrors, cause.message)
+          ? requestErrors[cause.message as keyof typeof requestErrors]
+          : undefined;
+      setError(t(key ?? "bot.error"));
+    } finally {
+      setBusy(false);
+    }
+  }
+  function switchTo(
+    next: Bot | undefined,
+    list: BotThread[],
+    id: string | undefined,
+    items: BotHistoryEntry[],
+  ) {
+    setBot(next);
+    if (next) onActivate(next.workspaceId);
+    setThreads(list);
+    setThread(id);
+    lastQuestion.current = null;
+    setTurns(items);
+    setMore(items.length === 12);
+    setTab("chat");
+    const folders = next && readSelection(`${selectionKey}.${next.id}.${id ?? ""}.folders`);
+    setProjectIds(folders && next ? restoreFolderSelection(next, folders) : undefined);
+    setDraft("");
+    setSearch("");
+    setProposal(undefined);
+    setCreating(!next);
+  }
+  async function load(next?: Bot, selected?: string) {
+    const list = next
+      ? await rpc.bots.threads({ workspaceId: next.workspaceId, botId: next.id })
+      : [];
+    if (selected && !list.some((item) => item.threadId === selected))
+      throw new Error("THREAD_NOT_FOUND");
+    const preferred = selected ?? (next && readSelection(`${selectionKey}.${next.id}`));
+    const id =
+      preferred === ""
+        ? undefined
+        : (list.find((item) => item.threadId === preferred)?.threadId ?? list[0]?.threadId);
+    const items =
+      next && id
+        ? await rpc.bots.history({ workspaceId: next.workspaceId, botId: next.id, threadId: id })
+        : [];
+    switchTo(next, list, id, items);
+  }
+  async function refresh() {
+    const items = await rpc.bots.list({});
+    setBots(items);
+    if (report) {
+      const destination = items.find(
+        (item) => item.id === report.botId && item.workspaceId === report.workspaceId,
+      );
+      if (!destination?.folders.some((folder) => folder.id === report.projectId))
+        throw new Error("BOT_FOLDER_INVALID");
+      await load(destination, report.threadId);
+      return;
+    }
+    const id = bot?.id ?? readSelection(selectionKey);
+    await load(items.find((item) => item.id === id) ?? items[0], thread);
+  }
+  useEffect(() => {
+    void perform(refresh);
+  }, [rpc]);
+
+  function updateBot(saved: Bot) {
+    setBot(saved);
+    setBots((prev) => prev.map((item) => (item.id === saved.id ? saved : item)));
+    setProjectIds((prev) => prev && selectedFolders(saved, prev).map((folder) => folder.id));
+    if (!saved.folders.length) setSearch("");
+    if (
+      proposal &&
+      (!taskFolder(saved, proposal.projectId) ||
+        bot?.modelProfile !== saved.modelProfile ||
+        bot?.environment !== saved.environment)
+    )
+      setProposal(undefined);
+    onRefresh();
+  }
+
+  async function save(config: BotConfig) {
+    if (creating) {
+      const next = await rpc.bots.create(config);
+      setBots((prev) => [next, ...prev]);
+      switchTo(next, [], undefined, []);
+    } else {
+      updateBot(await rpc.bots.update({ ...scope, ...config }));
+      setTab("chat");
+    }
+  }
+
+  function openThread(id: string) {
+    if (bot) void perform(() => load(bot, id));
+  }
+  function suggest(prompt: string, projectId: string) {
+    setTab("chat");
+    setDraft(prompt);
+    setProjectIds([projectId]);
+    setSearch("");
+    setProposal(undefined);
+  }
+  const reportActions = { rpc, threadId: thread, onThread: openThread, onTask: suggest, onRun };
+  async function ask() {
+    if (!bot || !profile?.hasApiKey || !draft.trim() || busy) return;
+    const key = JSON.stringify([bot.id, thread, draft, search, projectIds]);
+    if (lastQuestion.current?.key !== key) lastQuestion.current = { key, id: crypto.randomUUID() };
+    const turn = await rpc.bots.ask({
+      ...scope,
+      threadId: thread,
+      question: draft.trim(),
+      search: included.length ? search.trim() || undefined : undefined,
+      projectIds: projectIds === undefined ? undefined : included.map((item) => item.id),
+      requestId: lastQuestion.current.id,
+    });
+    lastQuestion.current = null;
+    setDraft("");
+    setSearch("");
+    setThread(turn.threadId);
+    setTurns((prev) => [...prev, turn]);
+    const entry = threads.find((item) => item.threadId === turn.threadId) ?? {
+      ...scope,
+      threadId: turn.threadId,
+      title: turn.question.slice(0, 60),
+      updatedAt: turn.createdAt,
+    };
+    setThreads([
+      { ...entry, updatedAt: turn.createdAt },
+      ...threads.filter((item) => item.threadId !== turn.threadId),
+    ]);
+  }
+  async function execute() {
+    if (!bot || !proposal || !target || !profile?.hasApiKey) return;
+    const { runId } = await rpc.bots.execute({
+      ...scope,
+      ...proposal,
+      modelProfile: bot.modelProfile,
+      environment: bot.environment,
+      confirm: true,
+    });
+    setTurns((prev) =>
+      prev.map((item) => (item.id === proposal.turnId ? { ...item, runId } : item)),
+    );
+    setProposal(undefined);
+    onRefresh();
+  }
+
+  return (
+    <div className="flex min-h-0 min-w-0 flex-1 overflow-hidden rounded-lg border border-border bg-card">
+      <aside className="flex w-48 shrink-0 flex-col gap-2 overflow-auto border-r border-border bg-muted/20 p-3">
+        <div className="flex items-center justify-between">
+          <strong className="text-sm">{t("bot.title")}</strong>
+          <Button
+            size="sm"
+            variant="ghost"
+            disabled={busy}
+            onClick={() => {
+              onRefresh();
+              void perform(refresh);
+            }}
+          >
+            {t("common.refresh")}
+          </Button>
+        </div>
+        <Button
+          size="sm"
+          variant="secondary"
+          disabled={busy}
+          onClick={() => {
+            setCreating(true);
+            setError(undefined);
+          }}
+        >
+          {t("bot.add")}
+        </Button>
+        {bots.map((b) => (
+          <Button
+            key={b.id}
+            size="sm"
+            className="justify-start"
+            variant={!creating && b.id === bot?.id ? "primary" : "ghost"}
+            disabled={busy}
+            onClick={() => void perform(() => load(b))}
+          >
+            {b.avatar && (
+              <span aria-hidden="true" className="mr-1.5 max-w-12 truncate">
+                {b.avatar}
+              </span>
+            )}
+            <span className="truncate">{b.name}</span>
+          </Button>
+        ))}
+        {bot && !creating && (
+          <>
+            <hr className="my-1 border-border" />
+            <Button size="sm" disabled={busy} onClick={() => switchTo(bot, threads, undefined, [])}>
+              {t("bot.new")}
+            </Button>
+            {threads.map((item) => (
+              <Button
+                size="sm"
+                key={item.threadId}
+                className="justify-start"
+                disabled={busy}
+                variant={thread === item.threadId ? "secondary" : "ghost"}
+                onClick={() => void perform(() => load(bot, item.threadId))}
+              >
+                <span className="truncate">{item.title}</span>
+              </Button>
+            ))}
+          </>
+        )}
+      </aside>
+      <div className="flex min-h-0 min-w-0 flex-1 flex-col">
+        {error && (
+          <p role="alert" className="px-5 pt-3 text-xs text-destructive">
+            {error}
+          </p>
+        )}
+        {creating ? (
+          <BotEditor
+            rpc={rpc}
+            profiles={profiles}
+            busy={busy}
+            onSave={(config) => void perform(() => save(config))}
+            onSettings={onSettings}
+            onCancel={bot ? () => setCreating(false) : undefined}
+          />
+        ) : bot ? (
+          <>
+            <div className="flex flex-wrap items-center gap-2 border-b border-border px-4 py-3 text-xs">
+              <strong className="max-w-48 truncate text-sm">
+                {bot.avatar} {bot.name}
+              </strong>
+              <span
+                className="mr-auto max-w-44 truncate text-muted-foreground"
+                title={profile?.baseUrl ?? profile?.provider}
+              >
+                {bot.modelProfile}
+              </span>
+              {(["chat", "folders", "plans", "browser", "memory", "edit"] as const).map((item) => (
+                <Button
+                  key={item}
+                  size="sm"
+                  variant={tab === item ? "secondary" : "ghost"}
+                  aria-pressed={tab === item}
+                  disabled={busy}
+                  onClick={() => {
+                    setTab(item);
+                    setError(undefined);
+                  }}
+                >
+                  {t(`bot.${item}`)}
+                  {item === "folders" && ` (${bot.folders.length})`}
+                </Button>
+              ))}
+            </div>
+            {tab === "edit" ? (
+              <BotEditor
+                rpc={rpc}
+                bot={bot}
+                profiles={profiles}
+                busy={busy}
+                onSave={(config) => void perform(() => save(config))}
+                onSettings={onSettings}
+                onCancel={() => setTab("chat")}
+              />
+            ) : tab === "folders" ? (
+              <BotFolders bot={bot} rpc={rpc} busy={busy} perform={perform} onChange={updateBot} />
+            ) : tab === "memory" ? (
+              <form
+                className="mx-auto w-full max-w-xl space-y-3 overflow-auto p-6 text-sm"
+                onSubmit={(event) => {
+                  event.preventDefault();
+                  const memory = String(new FormData(event.currentTarget).get("memory") ?? "");
+                  void perform(async () => {
+                    updateBot(await rpc.bots.remember({ ...scope, memory }));
+                    setTab("chat");
+                  });
+                }}
+              >
+                <h2 className="text-lg font-semibold">{t("bot.memory")}</h2>
+                <label className="space-y-2">
+                  <span>{t("bot.remember")}</span>
+                  <textarea
+                    rows={8}
+                    name="memory"
+                    className={field}
+                    maxLength={4000}
+                    defaultValue={bot.memory}
+                  />
+                </label>
+                <Button type="submit" disabled={busy}>
+                  {t("bot.save")}
+                </Button>
+              </form>
+            ) : tab === "browser" ? (
+              <BotBrowser key={bot.id} userId={userId} botId={bot.id} />
+            ) : tab === "plans" ? (
+              <BotPlansPane
+                key={bot.id}
+                {...reportActions}
+                bot={bot}
+                projectId={included.length === 1 ? included[0]?.id : undefined}
+              />
+            ) : (
+              <>
+                <div className="min-h-0 flex-1 overflow-auto px-5 py-4" aria-live="polite">
+                  {more && thread && (
+                    <Button
+                      size="sm"
+                      variant="ghost"
+                      disabled={busy}
+                      onClick={() =>
+                        void perform(async () => {
+                          const older = await rpc.bots.history({
+                            ...scope,
+                            threadId: thread,
+                            before: turns[0]?.id,
+                          });
+                          setTurns([...older, ...turns]);
+                          setMore(older.length === 12);
+                        })
+                      }
+                    >
+                      {t("bot.older")}
+                    </Button>
+                  )}
+                  {!turns.length && (
+                    <div className="mx-auto my-10 max-w-md text-center">
+                      <h2 className="text-xl font-semibold">{bot.name}</h2>
+                      <p className="mt-3 text-sm text-muted-foreground">
+                        {t(bot.folders.length ? "bot.empty" : "bot.emptyChat")}
+                      </p>
+                      {!bot.folders.length && (
+                        <Button
+                          className="mt-4"
+                          size="sm"
+                          variant="secondary"
+                          onClick={() => setTab("folders")}
+                        >
+                          {t("bot.bind")}
+                        </Button>
+                      )}
+                    </div>
+                  )}
+                  {turns.map((turn) => (
+                    <div
+                      key={turn.id}
+                      className="mx-auto mb-5 max-w-3xl space-y-3 text-sm leading-6"
+                    >
+                      <div className="ml-auto w-fit max-w-[85%] rounded-xl bg-muted px-4 py-2 break-words whitespace-pre-wrap">
+                        {turn.question}
+                      </div>
+                      <strong>{bot.name}</strong>
+                      <div className="break-words whitespace-pre-wrap">{turn.answer}</div>
+                      {turn.search && (
+                        <div className="space-y-1 text-xs text-muted-foreground">
+                          {!turn.references.length && t("bot.noHits")}
+                          {turn.references.map((ref) => (
+                            <div
+                              className="font-mono break-all"
+                              title={
+                                bot.folders.find((f) => f.id === ref.projectId)?.rootPath ??
+                                ref.projectId
+                              }
+                              key={`${ref.projectId}:${ref.path}:${ref.line}`}
+                            >
+                              {ref.projectName} / {ref.path}:{ref.line} · {ref.revision.slice(0, 8)}
+                            </div>
+                          ))}
+                        </div>
+                      )}
+                      {turn.runId ? (
+                        <BotRunCard
+                          rpc={rpc}
+                          runId={turn.runId}
+                          bot={bot}
+                          snapshot={turn.run}
+                          live={liveRuns.get(turn.runId)}
+                          approvals={pending.filter((a) => a.runId === turn.runId)}
+                          onRun={onRun}
+                          onCancelRun={onCancelRun}
+                          onRespond={onRespond}
+                        />
+                      ) : (
+                        writable.length > 0 && (
+                          <Button
+                            size="sm"
+                            variant="secondary"
+                            disabled={busy || !profile?.hasApiKey}
+                            onClick={() =>
+                              setProposal({ turnId: turn.id, prompt: turn.question, projectId: "" })
+                            }
+                          >
+                            {t("bot.convert")}
+                          </Button>
+                        )
+                      )}
+                    </div>
+                  ))}
+                  <BotReports key={bot.id} {...reportActions} bot={bot} />
+                  <div ref={bottom} />
+                </div>
+                <div className="mx-auto max-h-[66%] w-full max-w-3xl space-y-2 overflow-auto p-4 pt-2">
+                  {proposal ? (
+                    <div className="space-y-2 rounded-lg border border-border p-3 text-sm">
+                      <strong>{t("bot.confirm")}</strong>
+                      <label>
+                        <span className="sr-only">{t("bot.target")}</span>
+                        <select
+                          required
+                          className={field}
+                          disabled={busy}
+                          value={target?.id ?? ""}
+                          onChange={(event) =>
+                            setProposal({ ...proposal, projectId: event.target.value })
+                          }
+                        >
+                          <option disabled value="">
+                            {t("bot.target")}
+                          </option>
+                          {writable.map((folder) => (
+                            <option key={folder.id} value={folder.id}>
+                              {folder.name} · {folder.rootPath}
+                            </option>
+                          ))}
+                        </select>
+                      </label>
+                      <p className="break-all">
+                        {target?.rootPath} · {bot.modelProfile} · {t(`bot.${bot.environment}`)}
+                      </p>
+                      {target?.kind === "directory" && (
+                        <p role="alert" className="text-destructive">
+                          {t("bot.directoryWarning")}
+                        </p>
+                      )}
+                      {bot.environment === "remote" && (
+                        <p role="alert" className="text-destructive">
+                          {t("bot.remoteWarning")}
+                        </p>
+                      )}
+                      <p className="text-xs text-muted-foreground">{t("bot.scope")}</p>
+                      <textarea
+                        className={field}
+                        rows={3}
+                        maxLength={8000}
+                        value={proposal.prompt}
+                        onChange={(e) => setProposal({ ...proposal, prompt: e.target.value })}
+                      />
+                      <div className="flex gap-2">
+                        <Button
+                          disabled={
+                            busy || !target || !profile?.hasApiKey || !proposal.prompt.trim()
+                          }
+                          onClick={() => void perform(execute)}
+                        >
+                          {t("bot.execute")}
+                        </Button>
+                        <Button
+                          variant="ghost"
+                          disabled={busy}
+                          onClick={() => setProposal(undefined)}
+                        >
+                          {t("common.cancel")}
+                        </Button>
+                      </div>
+                    </div>
+                  ) : (
+                    <>
+                      {bot.folders.length > 0 && (
+                        <>
+                          <details className="text-xs">
+                            <summary className="cursor-pointer py-1">
+                              {t("bot.searchScope")} ·{" "}
+                              {projectIds === undefined
+                                ? t("bot.all")
+                                : included.map((folder) => folder.name).join(", ") || t("bot.none")}
+                            </summary>
+                            <div className="max-h-36 space-y-2 overflow-auto py-2">
+                              <div className="flex gap-2">
+                                <Button
+                                  size="sm"
+                                  variant="secondary"
+                                  disabled={busy}
+                                  onClick={() => setProjectIds(undefined)}
+                                >
+                                  {t("bot.all")}
+                                </Button>
+                                <Button
+                                  size="sm"
+                                  variant="ghost"
+                                  disabled={busy}
+                                  onClick={() => setProjectIds([])}
+                                >
+                                  {t("bot.none")}
+                                </Button>
+                              </div>
+                              {bot.folders.map((folder) => (
+                                <label key={folder.id} className="flex items-center gap-2">
+                                  <input
+                                    type="checkbox"
+                                    checked={included.some((item) => item.id === folder.id)}
+                                    disabled={busy}
+                                    onChange={(event) => {
+                                      const ids = included.map((item) => item.id);
+                                      setProjectIds(
+                                        event.target.checked
+                                          ? [...ids, folder.id]
+                                          : ids.filter((id) => id !== folder.id),
+                                      );
+                                    }}
+                                  />
+                                  <span className="truncate">
+                                    {folder.name} · {folder.rootPath}
+                                  </span>
+                                </label>
+                              ))}
+                            </div>
+                          </details>
+                          <input
+                            className={field}
+                            disabled={busy || !included.length}
+                            maxLength={100}
+                            aria-label={t("bot.search")}
+                            placeholder={t("bot.search")}
+                            value={included.length ? search : ""}
+                            onChange={(e) => setSearch(e.target.value)}
+                          />
+                        </>
+                      )}
+                      <textarea
+                        rows={2}
+                        maxLength={8000}
+                        disabled={busy}
+                        className={field}
+                        value={draft}
+                        placeholder={t("bot.prompt")}
+                        onChange={(e) => setDraft(e.target.value)}
+                        onKeyDown={(e) => {
+                          if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {
+                            e.preventDefault();
+                            if (profile?.hasApiKey) void perform(ask);
+                          }
+                        }}
+                      />
+                      <div className="flex items-center justify-between gap-3">
+                        <span className="text-xs text-muted-foreground">{t("bot.privacy")}</span>
+                        {!profile?.hasApiKey ? (
+                          <Button size="sm" className="shrink-0" onClick={onSettings}>
+                            {t("cockpit.addKey")}
+                          </Button>
+                        ) : (
+                          <Button
+                            disabled={busy || !draft.trim()}
+                            className="shrink-0"
+                            onClick={() => void perform(ask)}
+                          >
+                            {t(busy ? "bot.wait" : "bot.send")}
+                          </Button>
+                        )}
+                      </div>
+                    </>
+                  )}
+                </div>
+              </>
+            )}
+          </>
+        ) : busy ? (
+          <p role="status" className="m-auto text-sm">
+            {t("bot.syncing")}
+          </p>
+        ) : null}
+      </div>
+    </div>
+  );
+}
+
+function BotRunCard({
+  rpc,
+  runId,
+  bot,
+  snapshot,
+  live,
+  approvals,
+  onRun,
+  onCancelRun,
+  onRespond,
+}: Pick<Props, "rpc" | "approvals" | "onRun" | "onCancelRun" | "onRespond"> & {
+  runId: string;
+  bot: Bot;
+  snapshot: BotHistoryEntry["run"];
+  live: Run | undefined;
+}) {
+  const t = useTranslations();
+  const [cancelling, setCancelling] = useState(false);
+  const run = live && (!snapshot || live.version >= snapshot.version) ? live : snapshot;
+  const label =
+    run?.environment === "container" || run?.environment === "remote"
+      ? t(`bot.${run.environment}`)
+      : t("bot.task");
+  const active =
+    run && ["queued", "dispatching", "running", "awaiting_approval"].includes(run.status);
+  const tone =
+    run?.status === "succeeded" || run?.status === "merged"
+      ? "success"
+      : run && ["failed", "interrupted", "awaiting_approval"].includes(run.status)
+        ? "warning"
+        : active
+          ? "info"
+          : "neutral";
+  return (
+    <section
+      className="space-y-2 rounded-lg border border-border bg-muted/20 px-3 py-2"
+      aria-label={label}
+    >
+      <div className="flex flex-wrap items-center gap-2">
+        <strong className="text-xs">{label}</strong>
+        <Badge tone={tone} dot live={run?.status === "running"}>
+          {run ? t(`status.${run.status}`) : t("bot.syncing")}
+        </Badge>
+        <span className="text-xs">
+          {bot.folders.find((folder) => folder.id === run?.projectId)?.name}
+        </span>
+        <span className="font-mono text-xs text-muted-foreground" title={runId}>
+          {runId.slice(0, 12)}
+        </span>
+        <div className="ml-auto flex items-center gap-2">
+          {active && run && (
+            <Button
+              size="sm"
+              variant="ghost"
+              disabled={cancelling}
+              onClick={async () => {
+                setCancelling(true);
+                try {
+                  await onCancelRun(run);
+                } finally {
+                  setCancelling(false);
+                }
+              }}
+            >
+              {t("bot.cancelRun")}
+            </Button>
+          )}
+          <Button size="sm" variant="secondary" onClick={() => onRun(runId)}>
+            {t("bot.openRun")}
+          </Button>
+        </div>
+      </div>
+      {run?.summary && <div className="whitespace-pre-wrap break-words">{run.summary}</div>}
+      {run?.lastCheck && (
+        <p className="text-xs text-muted-foreground">
+          {t("bot.checks", { status: t(`status.${run.lastCheck.status}`) })}
+        </p>
+      )}
+      {approvals.map((a) => (
+        <DesktopApproval
+          key={a.id}
+          rpc={rpc}
+          approval={a}
+          allowAlways={false}
+          onRespond={onRespond}
+        />
+      ))}
+    </section>
+  );
+}

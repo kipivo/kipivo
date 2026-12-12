@@ -564,9 +564,18 @@ export function DesktopOnboardingGate({
                     {t("setup.retry")}
                   </Button>
                 </div>
-                <Button size="sm" variant="primary" onClick={() => setStep(2)}>
-                  {t("setup.continue")}
-                </Button>
+                <div className="flex gap-2">
+                  <Button size="sm" variant="ghost" onClick={() => setStep(2)}>
+                    {t("setup.continue")}
+                  </Button>
+                  <Button
+                    size="sm"
+                    disabled={!connected}
+                    onClick={() => onCompleteOnboarding(null)}
+                  >
+                    {t("bot.start")}
+                  </Button>
+                </div>
               </div>
             </div>
           </Panel>
