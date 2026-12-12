@@ -1,0 +1,14 @@
+apps/web/src/lib/upstream-proxy.ts
+  h_f0766e80fd3864 10-13
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.6.24",
+  "base_commit_sha": "921b3308de6d0aa76008ba1c5b94620acb4d5ed4",
+  "prompts": {},
+  "humans": {
+    "h_f0766e80fd3864": {
+      "author": "Zack <heyloyep@gmail.com>"
+    }
+  }
+}
