@@ -56,6 +56,7 @@ function fixture(t: TestContext) {
     };
     storage.insertWorkspace({ id: workspaceId, name: id, ...dates });
     storage.bots.insert(bot);
+    fs.mkdirSync(path.join(dir, id));
     storage.insertProject({
       id: "p-" + id,
       workspaceId,
@@ -304,4 +305,70 @@ test("suggestions remain local review drafts and cannot select assignees or bypa
     parseJobSuggestion('[{"prompt":"Check","after":[],"botId":"other","kind":"run"}]', "owner"),
   );
   assert.throws(() => parseJobSuggestion('[{"prompt":"Cycle","after":[1]}]', "owner"));
+});
+
+test("replanning a paused goal preserves attempted work, invalidates stale approvals and never auto-resumes", async (t) => {
+  const f = fixture(t);
+  const draft = f.api.create({ ...config, parallelism: 1 });
+  const revise = (job: BotJob, steps: BotJobStepInput[]) =>
+    f.api.revise({
+      ...scope,
+      id: job.id,
+      version: job.version,
+      confirmDigest: job.digest,
+      steps,
+      parallelism: 1,
+      reviewAt: null,
+    });
+  const next = [step("follow-up", "b", ["one"])];
+  assert.throws(() => revise(draft, next));
+  assert.throws(() => revise(draft, [step("loop", "b", ["loop"])]));
+  f.act(draft, "start");
+  await setImmediate();
+  assert.throws(() => revise(f.api.get(draft), next));
+  const pausing = f.act(f.api.get(draft), "pause");
+  assert.throws(() => revise(pausing, next));
+  await f.finish(draft, 0, "succeeded");
+  const paused = f.api.get(draft);
+  assert.equal(paused.status, "paused");
+  assert.throws(() => revise(paused, [step("one", "c")]));
+  const revised = revise(paused, next);
+  assert.equal(revised.status, "paused");
+  assert.deepEqual(revised.steps[0], paused.steps[0]);
+  assert.equal(revised.steps[1]!.id, "follow-up");
+  assert.equal(revised.events.at(-1)?.state, "replanned");
+  assert.notEqual(revised.digest, paused.digest);
+  assert.throws(() => f.act(paused, "resume"));
+  assert.throws(() => revise(paused, next));
+  f.restart();
+  assert.deepEqual(f.launched, ["task one"]);
+  f.act(revised, "resume");
+  await setImmediate();
+  assert.deepEqual(f.launched, ["task one", "task follow-up"]);
+});
+
+test("a draft cannot start after the approved folder is replaced or project memory changes", (t) => {
+  const f = fixture(t);
+  const goal = f.api.create({ ...config, steps: [step("inspect", "a")] });
+  const path = goal.steps[0]!.folder!;
+  fs.renameSync(path, path + "-old");
+  fs.mkdirSync(path);
+  assert.throws(() => f.act(goal, "start"));
+  const refreshed = f.act(goal, "refresh");
+  f.storage.botLibrary.save(
+    {
+      ...scope,
+      id: "m",
+      text: "Run local checks",
+      projectId: "p-a",
+      key: "checks",
+      version: 1,
+      sourceTurnId: null,
+      createdAt: goal.createdAt,
+      updatedAt: goal.createdAt,
+    },
+    false,
+  );
+  assert.throws(() => f.act(refreshed, "start"));
+  assert.equal(f.launched.length, 0);
 });

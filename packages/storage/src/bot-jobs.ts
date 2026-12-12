@@ -31,6 +31,13 @@ export class BotJobStore {
       .all(workspaceId, botId)
       .map(decode);
   }
+  thread(workspaceId: string, botId: string, threadId: string) {
+    return this.db
+      .prepare(`SELECT body FROM bot_jobs WHERE workspace_id=? AND bot_id=? AND json_extract(body,'$.threadId')=?
+    AND status!='cancelled' ORDER BY status='completed',json_extract(body,'$.updatedAt') DESC,rowid DESC LIMIT 5`)
+      .all(workspaceId, botId, threadId)
+      .map(decode);
+  }
   monitoring() {
     return this.db
       .prepare(

@@ -6,12 +6,15 @@ import { redactSecrets, type BotService, type KipivoCoreEngine } from "@kipivo/c
 import type {
   BotJob,
   BotJobInput,
+  BotJobPlan,
+  BotJobRevision,
   BotJobAction,
   BotJobSuggestion,
   BotJobStep,
   BotJobStepInput,
 } from "@kipivo/protocol/domain";
 import type { SqliteStorage } from "@kipivo/storage";
+import { folderIdentity } from "./bot-knowledge-scan.js";
 import type { ProviderProfileStatus } from "./provider-config.js";
 
 type Scope = Pick<BotJob, "workspaceId" | "botId">;
@@ -156,12 +159,22 @@ export class BotJobService {
       environment: bot.environment,
       folder: folder?.rootPath,
     };
+    let identity: string | undefined;
+    if (folder) {
+      try {
+        identity = folderIdentity(folder);
+      } catch {
+        throw new ORPCError("PRECONDITION_FAILED", { message: "BOT_FOLDER_INVALID" });
+      }
+    }
     const fingerprint = hash([
       bot.id,
       settings,
       bot.instructions,
       bot.memory,
+      this.db.botLibrary.context(bot, folder ? [folder.id] : [], redactSecrets(config.prompt)),
       bot.skills,
+      identity,
       folder?.access,
       folder?.id,
       profile.baseUrl,
@@ -217,7 +230,7 @@ export class BotJobService {
       throw new ORPCError("NOT_FOUND");
     return job;
   }
-  async suggest(input: BotJobSuggestion): Promise<BotJobInput> {
+  async suggest(input: BotJobSuggestion, executable = false): Promise<BotJobInput> {
     this.session();
     const owner = this.owner(input);
     requireState(input.confirm && input.modelProfile === owner.modelProfile);
@@ -228,6 +241,9 @@ export class BotJobService {
       requestId: input.requestId,
       projectIds: [],
       question:
+        (executable
+          ? "Write actionable tasks for one user-selected project. The user must approve the entire plan before any work begins. "
+          : "") +
         "Plan this goal in the language of the supplied data. Return only a JSON array of 1 to 12 objects with exactly prompt (a self-contained instruction) and after (an array of prerequisite step numbers, 1-based, earlier steps only). Do not include credentials, permissions, files or private context. Do not execute any step. Goal data: " +
         JSON.stringify({ title, doneWhen }),
     });
@@ -241,14 +257,116 @@ export class BotJobService {
       parallelism: 2,
     };
   }
+  private draftStep(s: BotJobStepInput): BotJobStep {
+    return {
+      ...s,
+      prompt: redactSecrets(s.prompt),
+      ...this.target(s),
+      status: "queued",
+      reason: null,
+      attempts: [],
+      retryBlocked: false,
+      merged: false,
+    };
+  }
+  async plan(input: BotJobPlan) {
+    this.session();
+    const id = "job_" + hash([input.workspaceId, input.botId, input.requestId]);
+    const digest = hash([
+      input.title,
+      input.doneWhen,
+      input.modelProfile,
+      input.threadId,
+      input.projectId,
+      input.parallelism,
+      input.reviewAt,
+    ]);
+    const existing = () => {
+      const prior = this.jobs.get(id);
+      if (
+        prior &&
+        (prior.workspaceId !== input.workspaceId ||
+          prior.botId !== input.botId ||
+          prior.planningDigest !== digest)
+      )
+        throw new ORPCError("CONFLICT");
+      return prior;
+    };
+    const validate = () => {
+      const owner = this.owner(input, input.threadId);
+      requireState(input.confirm && input.modelProfile === owner.modelProfile);
+      if (input.projectId)
+        requireState(
+          owner.environment !== "remote" &&
+            owner.folders.some(
+              (f) =>
+                f.id === input.projectId &&
+                f.workspaceId === owner.workspaceId &&
+                f.access === "write",
+            ),
+        );
+    };
+    validate();
+    const prior = existing();
+    if (prior) return prior;
+    // The model sees the goal, never a grant. Only this caller-supplied folder
+    // can turn a review suggestion into a proposed run.
+    const proposal = await this.suggest(input, !!input.projectId);
+    validate();
+    return (
+      existing() ??
+      this.saveDraft(
+        {
+          ...proposal,
+          threadId: input.threadId,
+          reviewAt: input.reviewAt,
+          parallelism: input.parallelism,
+          steps: proposal.steps.map((s) =>
+            input.projectId ? { ...s, kind: "run", projectId: input.projectId } : s,
+          ),
+        },
+        id,
+        digest,
+      )
+    );
+  }
+  revise(input: BotJobRevision) {
+    this.session();
+    return this.db.runInTransaction(() => {
+      const job = this.lookup(input);
+      if (job.version !== input.version || job.digest !== input.confirmDigest)
+        throw new ORPCError("CONFLICT");
+      this.owner(job, job.threadId);
+      requireState(
+        (job.status === "draft" || job.status === "paused") && !job.steps.some(activeStep),
+      );
+      // Keep every dispatched step and retry, including their evidence and IDs.
+      const locked = job.steps.filter(
+        (s) => s.status !== "queued" || s.attempts.length > 0 || s.requestId,
+      );
+      const steps = [...locked, ...input.steps.map((s) => this.draftStep(s))];
+      requireState(steps.length > 0 && steps.length <= 24);
+      validateBotJobGraph(steps);
+      job.steps = steps;
+      job.parallelism = input.parallelism;
+      job.reviewAt = input.reviewAt;
+      this.event(job, "replanned");
+      this.save(job);
+      return job;
+    });
+  }
   create(input: BotJobInput) {
+    return this.saveDraft(input, randomUUID());
+  }
+  private saveDraft(input: BotJobInput, id: string, planningDigest?: string) {
     this.session();
     validateBotJobGraph(input.steps);
     this.owner(input, input.threadId);
     const now = this.now;
     const job = this.sign({
       ...input,
-      id: randomUUID(),
+      id,
+      planningDigest,
       createdAt: now,
       updatedAt: now,
       version: 1,
@@ -258,16 +376,7 @@ export class BotJobService {
       title: redactSecrets(input.title),
       doneWhen: redactSecrets(input.doneWhen),
       events: [{ at: now, state: "draft" }],
-      steps: input.steps.map((s) => ({
-        ...s,
-        prompt: redactSecrets(s.prompt),
-        ...this.target(s),
-        status: "queued",
-        reason: null,
-        attempts: [],
-        retryBlocked: false,
-        merged: false,
-      })),
+      steps: input.steps.map((s) => this.draftStep(s)),
     });
     this.db.runInTransaction(() => {
       this.db.insertGoal({
@@ -287,6 +396,20 @@ export class BotJobService {
       this.jobs.insert(job);
     });
     return job;
+  }
+  updates(input: Scope & { threadId: string }) {
+    this.session();
+    this.owner(input, input.threadId);
+    return this.jobs.thread(input.workspaceId, input.botId, input.threadId).map((j) => ({
+      id: j.id,
+      title: j.title,
+      status: j.status,
+      updatedAt: j.updatedAt,
+      reviewAt: j.reviewAt,
+      completed: j.steps.filter(done).length,
+      total: j.steps.length,
+      approvals: j.steps.filter((s) => s.status === "awaiting_approval").length,
+    }));
   }
   list(scope: Scope) {
     this.session();
@@ -487,7 +610,8 @@ export class BotJobService {
         if (
           job.reviewAt &&
           Date.parse(job.reviewAt) <= this.options.nowMs() &&
-          !job.events.some((e) => e.state === "review_due")
+          job.events.findLastIndex((e) => e.state === "review_due") <=
+            job.events.findLastIndex((e) => e.state === "replanned")
         )
           this.event(job, "review_due");
         if (job.steps.every(done)) this.transition(job, "verifying");
@@ -613,6 +737,9 @@ export class BotJobService {
 export function createBotJobRouter(service: BotJobService) {
   const api = implement(coreContract.botJobs);
   return api.router({
+    updates: api.updates.handler(({ input }) => service.updates(input)),
+    plan: api.plan.handler(({ input }) => service.plan(input)),
+    revise: api.revise.handler(({ input }) => service.revise(input)),
     suggest: api.suggest.handler(({ input }) => service.suggest(input)),
     list: api.list.handler(({ input }) => service.list(input)),
     get: api.get.handler(({ input }) => service.get(input)),

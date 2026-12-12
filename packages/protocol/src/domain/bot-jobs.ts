@@ -90,6 +90,7 @@ export const BotJobSchema = BotJobInputSchema.extend({
   version: z.number().int().positive(),
   status: BotJobStatusSchema,
   digest: z.string(),
+  planningDigest: z.string().optional(),
   notes: z.array(z.object({ at: z.string(), stepId: stepKey.optional(), note: z.string() })),
   createdAt: z.string(),
   updatedAt: z.string(),
@@ -102,6 +103,7 @@ export const BotJobSchema = BotJobInputSchema.extend({
         ...outcome.options,
         ...BotJobStatusSchema.options,
         "review_due",
+        "replanned",
         "scope_paused",
       ]),
     }),
@@ -131,3 +133,23 @@ export const BotJobSuggestionSchema = BotJobInputSchema.pick({
   requestId: z.string().uuid(),
 });
 export type BotJobSuggestion = z.infer<typeof BotJobSuggestionSchema>;
+
+export const BotJobPlanSchema = BotJobSuggestionSchema.extend({
+  projectId: id.optional(),
+  threadId: id.optional(),
+  parallelism: BotJobInputSchema.shape.parallelism,
+  reviewAt: BotJobInputSchema.shape.reviewAt,
+});
+export type BotJobPlan = z.infer<typeof BotJobPlanSchema>;
+export const BotJobRevisionSchema = BotJobInputSchema.pick({
+  workspaceId: true,
+  botId: true,
+  parallelism: true,
+  reviewAt: true,
+}).extend({
+  id,
+  version: z.number().int().positive(),
+  confirmDigest: z.string().min(1),
+  steps: z.array(BotJobStepInputSchema).max(24),
+});
+export type BotJobRevision = z.infer<typeof BotJobRevisionSchema>;
