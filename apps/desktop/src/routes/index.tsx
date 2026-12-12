@@ -34,12 +34,14 @@ import type {
 import { Badge, Button, ChatComposer } from "@kipivo/ui/web";
 import { createFileRoute } from "@tanstack/react-router";
 import { invoke } from "@tauri-apps/api/core";
+import { listen } from "@tauri-apps/api/event";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import {
   DesktopOnboardingGate,
   type CoreHealthSnapshot,
   type DesktopAuthAccount,
 } from "../components/onboarding-gate";
+import { SettingsDrawer } from "../components/settings-drawer";
 
 export const Route = createFileRoute("/")({
   component: DesktopCockpitPage,
@@ -115,6 +117,8 @@ function DesktopCockpitPage() {
     "Kipivo Core + pi harness ready. Dispatch tasks to isolated Git worktrees.",
   ]);
   const [ptyScreen, setPtyScreen] = useState("$ kipivod --max-concurrency 8\nPTY ready.\n");
+  const [liveDiffText, setLiveDiffText] = useState<string | null>(null);
+  const [settingsOpen, setSettingsOpen] = useState(false);
   const [statusBanner, setStatusBanner] = useState<string | null>(null);
   const [inbox, setInbox] = useState(() => createApprovalInbox());
   const [cockpit, setCockpit] = useState<CockpitState>(() => {
@@ -145,7 +149,11 @@ function DesktopCockpitPage() {
     });
   }, []);
 
-  const parsedDiff = useMemo(() => parseUnifiedDiff(SAMPLE_DIFF), []);
+  const parsedDiff = useMemo(
+    () =>
+      parseUnifiedDiff(liveDiffText && liveDiffText.trim().length > 0 ? liveDiffText : SAMPLE_DIFF),
+    [liveDiffText],
+  );
 
   const syncWorkspaceState = useCallback(
     async (wsId: string) => {
@@ -166,8 +174,14 @@ function DesktopCockpitPage() {
       const latestRun = runList[runList.length - 1];
       if (latestRun) {
         setActiveRunId(latestRun.id);
-        const revList = await client.rpc.reviews.list({ runId: latestRun.id });
+        const [revList, diffRes] = await Promise.all([
+          client.rpc.reviews.list({ runId: latestRun.id }),
+          client.rpc.runs.diff({ runId: latestRun.id }).catch(() => null),
+        ]);
         setReviewComments(revList);
+        if (diffRes && diffRes.diff.trim().length > 0) {
+          setLiveDiffText(diffRes.diff);
+        }
       }
     },
     [client],
@@ -236,6 +250,79 @@ function DesktopCockpitPage() {
   useEffect(() => {
     void refreshLocalCore();
   }, [refreshLocalCore]);
+
+  // Wave 5: Live UDS SSE stream bridge in native Tauri runtime
+  useEffect(() => {
+    if (!isTauriRuntime() || !connected || !activeWorkspaceId) return;
+    let cancelled = false;
+    let unlisten: (() => void) | null = null;
+
+    void (async () => {
+      try {
+        unlisten = await listen<{
+          workspaceId: string;
+          eventName: string;
+          dataJson: string;
+        }>("kipivo://sse-event", (event) => {
+          if (cancelled || event.payload.workspaceId !== activeWorkspaceId) return;
+          try {
+            const parsed = JSON.parse(event.payload.dataJson) as Record<string, unknown>;
+            if (event.payload.eventName === "workspace_event") {
+              setInbox((prev) =>
+                applyApprovalEvent(prev, parsed as Parameters<typeof applyApprovalEvent>[1]),
+              );
+              const kind = parsed.kind;
+              if (
+                kind === "run.started" ||
+                kind === "run.completed" ||
+                kind === "checkpoint.created" ||
+                kind === "review.comment.added"
+              ) {
+                void syncWorkspaceState(activeWorkspaceId);
+              }
+            } else if (event.payload.eventName === "stream_chunk") {
+              const kind = parsed.kind;
+              const payload = (parsed.payload ?? {}) as Record<string, unknown>;
+              if (kind === "token.delta" && typeof payload.delta === "string") {
+                const delta = payload.delta;
+                setMessages((prev) => {
+                  const last = prev[prev.length - 1];
+                  if (last?.startsWith("[agent] ")) {
+                    return [...prev.slice(0, -1), `${last}${delta}`];
+                  }
+                  return [...prev, `[agent] ${delta}`];
+                });
+              } else if (kind === "tool.call" && typeof payload.toolName === "string") {
+                setMessages((prev) => [...prev, `[tool] Calling ${payload.toolName}...`]);
+              } else if (kind === "pty.data" && typeof payload.dataBase64 === "string") {
+                try {
+                  const decoded = atob(payload.dataBase64);
+                  setPtyScreen((prev) => `${prev}${decoded}`);
+                } catch {
+                  // Ignore non-base64 chunk
+                }
+              }
+            }
+          } catch {
+            // Ignore malformed SSE frame
+          }
+        });
+
+        await invoke("kipivo_subscribe_events", {
+          workspaceId: activeWorkspaceId,
+          afterSeq: 0,
+        });
+      } catch {
+        // Fallback to manual refresh if SSE stream unavailable
+      }
+    })();
+
+    return () => {
+      cancelled = true;
+      unlisten?.();
+      void invoke("kipivo_unsubscribe_events").catch(() => {});
+    };
+  }, [activeWorkspaceId, connected, syncWorkspaceState]);
 
   function handleAuthenticated(nextAccount: DesktopAuthAccount) {
     if (isTauriRuntime() && nextAccount.accessToken) {
@@ -338,17 +425,6 @@ function DesktopCockpitPage() {
     );
   }
 
-  async function handleRunBackup() {
-    if (!connected) {
-      setStatusBanner(
-        "Local preview mode: start Desktop with kipivo serve for online SQLite backup.",
-      );
-      return;
-    }
-    const res = await client.rpc.backup.create();
-    setStatusBanner(`Online SQLite backup created (${res.pagesCopied} pages): ${res.backupPath}`);
-  }
-
   async function handleSearch() {
     if (!searchQuery.trim()) return;
     if (!connected || !activeWorkspaceId) {
@@ -382,8 +458,23 @@ function DesktopCockpitPage() {
         body: { type: "run.start", taskId: String(taskRes.data.taskId) },
       });
       if (runRes.ok) {
-        setStatusBanner(`Dispatched Run ${String(runRes.data.runId)} to isolated worktree.`);
+        const runId = String(runRes.data.runId);
+        setActiveRunId(runId);
+        setStatusBanner(`Dispatched Run ${runId} to isolated worktree.`);
         await syncWorkspaceState(activeWorkspaceId);
+        void client.rpc.runs
+          .execute({ runId })
+          .then((execRes) => {
+            setMessages((prev) => [...prev, `[run ${execRes.runId}] ${execRes.summary}`]);
+            void syncWorkspaceState(activeWorkspaceId);
+          })
+          .catch((err) => {
+            setStatusBanner(
+              `Run ${runId} queued (configure Provider API key in Settings to stream LLM output): ${
+                err instanceof Error ? err.message : "execution paused"
+              }`,
+            );
+          });
       }
     }
   }
@@ -596,8 +687,8 @@ function DesktopCockpitPage() {
             placeholder="FTS5 offline search..."
             className="w-48 rounded-md border border-border bg-background px-2.5 py-1 text-xs text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-1 focus:ring-primary"
           />
-          <Button size="sm" variant="ghost" onClick={() => void handleRunBackup()}>
-            SQLite Backup
+          <Button size="sm" variant="ghost" onClick={() => setSettingsOpen(true)}>
+            Settings & Pairing
           </Button>
           <Button size="sm" variant="ghost" onClick={() => setOnboardingDone(false)}>
             Setup Guide
@@ -795,6 +886,16 @@ function DesktopCockpitPage() {
           />
         </section>
       </div>
+
+      <SettingsDrawer
+        open={settingsOpen}
+        isTauri={isTauriRuntime()}
+        connected={connected}
+        hostId={health?.hostId ?? "host-local-desktop"}
+        client={client}
+        onClose={() => setSettingsOpen(false)}
+        onStatusMessage={(msg) => setStatusBanner(msg)}
+      />
     </div>
   );
 }

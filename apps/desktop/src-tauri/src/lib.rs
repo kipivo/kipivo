@@ -3,6 +3,7 @@
 mod auth_flow;
 mod secret_store;
 mod sidecar;
+mod sse_bridge;
 mod tray;
 mod uds_bridge;
 
@@ -12,7 +13,8 @@ use std::time::Duration;
 use auth_flow::{LoopbackAuthPoll, LoopbackAuthStart, OAuthLoopbackManager, open_external_url};
 use secret_store::LocalSecretStore;
 use sidecar::{DaemonSidecarManager, DaemonSpawnSpec, DaemonStatusSnapshot};
-use tauri::{Manager, RunEvent, State, WindowEvent};
+use sse_bridge::SseBridgeManager;
+use tauri::{AppHandle, Emitter, Manager, RunEvent, State, WindowEvent};
 use uds_bridge::{RpcBridgeResponse, proxy_rpc_over_uds};
 
 #[tauri::command]
@@ -101,11 +103,30 @@ fn kipivo_secret_list() -> Result<Vec<String>, String> {
     LocalSecretStore::open_default().list_keys()
 }
 
+#[tauri::command]
+fn kipivo_subscribe_events(
+    workspace_id: String,
+    after_seq: Option<u64>,
+    app: AppHandle,
+    sse: State<'_, SseBridgeManager>,
+) -> Result<(), String> {
+    sse.subscribe(workspace_id, after_seq.unwrap_or(0), None, move |frame| {
+        let _ = app.emit("kipivo://sse-event", frame);
+    })
+}
+
+#[tauri::command]
+fn kipivo_unsubscribe_events(sse: State<'_, SseBridgeManager>) -> bool {
+    sse.stop_active();
+    true
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     let app = tauri::Builder::default()
         .manage(DaemonSidecarManager::default())
         .manage(OAuthLoopbackManager::default())
+        .manage(SseBridgeManager::default())
         .setup(|app| {
             tray::setup_tray(app)?;
             Ok(())
@@ -133,13 +154,17 @@ pub fn run() {
             kipivo_secret_set,
             kipivo_secret_get,
             kipivo_secret_delete,
-            kipivo_secret_list
+            kipivo_secret_list,
+            kipivo_subscribe_events,
+            kipivo_unsubscribe_events
         ])
         .build(tauri::generate_context!())
         .expect("error while building Kipivo Desktop");
 
     app.run(|app_handle, event| {
         if let RunEvent::Exit = event {
+            let sse = app_handle.state::<SseBridgeManager>();
+            sse.stop_active();
             let manager = app_handle.state::<DaemonSidecarManager>();
             manager.shutdown_graceful(Duration::from_secs(3));
         }
