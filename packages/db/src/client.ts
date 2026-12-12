@@ -38,7 +38,8 @@ export function createPostgresDb(
 
 /**
  * Runs controlled Drizzle Kit SQL migrations against PostgreSQL.
- * Accepts either a `PostgresDbHandle` (uses session advisory locking by default) or a raw `CloudDatabase`.
+ * Both `PostgresDbHandle` and `CloudDatabase` use a transaction-level advisory lock
+ * on the migration connection by default.
  */
 export async function migratePostgresDb(
   target: PostgresDbHandle | CloudDatabase,
