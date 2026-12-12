@@ -1,0 +1,61 @@
+packages/protocol/src/domain/bot-library.ts
+  s_d4677f991ef9c9::t_770dc4789f750c 45-53,56-64,67-68,71,80-121
+  s_d4677f991ef9c9::t_6ea9f6b30d9292 122-123
+apps/cli/src/cli-runner.ts
+  s_d4677f991ef9c9::t_95129eaedd3f04 493-494
+packages/storage/src/bot-library.ts
+  s_d4677f991ef9c9::t_770dc4789f750c 41-45,47-64,200-204,206-209,211,213-218,220-296
+  s_d4677f991ef9c9::t_1c13fd9d0444ea 23-24,28-29,39-40,46
+docs/operations/bot-library.md
+  s_d4677f991ef9c9::t_c3ff4ca21528c7 26-38,55-57,60,65-67,73
+apps/cli/src/commands/bot-library.ts
+  s_d4677f991ef9c9::t_770dc4789f750c 57-61,64-83,85-90,93-95,97-111,115-126,128-134
+  s_d4677f991ef9c9::t_5ef67751f3ac56 62-63,84,91-92,96,112-114,136-137
+packages/i18n/src/desktop/bot-library.ts
+  s_d4677f991ef9c9::t_2aae38e45bd1ca 34-51,54,56,105-122,125,127
+  s_d4677f991ef9c9::t_770dc4789f750c 52-53,123-124
+  s_d4677f991ef9c9::t_c3ff4ca21528c7 33,55,104,126
+apps/desktop/src/components/bot-library.tsx
+  s_d4677f991ef9c9::t_770dc4789f750c 1,353,356-357,360-393,397,401-412,415-460,465-467,471,475-479,504-525,528-530,532-534,537,539-543,547,549-555,557-558,560-562,572,578-581,583-584,593-596,599-612,616-623,638,647,651,656-675,677-720,722-750,752,755-765,768,771,774-776,778,782-811,815-823
+  s_d4677f991ef9c9::t_2aae38e45bd1ca 13,351-352,358-359,413-414,461-462,480,495,548,556
+  s_d4677f991ef9c9::t_c3ff4ca21528c7 354,394-396,398-400,472-474,535-536,538,559,563-565,567-570,582
+  s_d4677f991ef9c9::t_8f1b1482944332 355,496-503,526,531,546,566,571,585-592,613,676,721,812-814
+packages/contract/src/core/bot-library.ts
+  s_d4677f991ef9c9::t_770dc4789f750c 10-14,40-43,45
+packages/daemon/src/bot-library.ts
+  s_d4677f991ef9c9::t_770dc4789f750c 11-17,162,173-174,177,191-211,214-218,221,223-235,237-245,248-249,252-257,264-277,280,282-287,289-294,296,299-305,307,314,316-317,319-324,344-345
+  s_d4677f991ef9c9::t_8f1b1482944332 258-263
+  s_d4677f991ef9c9::t_7b429167ff9325 175,189,212-213,220,246-247,250-251,278-279,281
+  s_d4677f991ef9c9::t_84a796d8efae91 190,288
+packages/daemon/src/proactive.ts
+  s_d4677f991ef9c9::t_95129eaedd3f04 411-413,415
+  s_d4677f991ef9c9::t_fcb5b7574f8290 414
+packages/daemon/src/bot-library.test.ts
+  s_d4677f991ef9c9::t_84d702664acbca 226,238,265-280,282-295,297-301,303-305,307-308,312-314,317-325,327-333,336-337,339-341,343,345-362,365-366
+  s_d4677f991ef9c9::t_8f1b1482944332 306,309-311
+  s_d4677f991ef9c9::t_e33c0e9c537cbc 225,227-237,239,261-264,281,296,302,315-316,326,334-335,338,342,344,363-364
+packages/storage/src/backup-export.ts
+  s_d4677f991ef9c9::t_7b429167ff9325 35
+  s_d4677f991ef9c9::t_770dc4789f750c 683-696,703-704
+  s_d4677f991ef9c9::t_ef7db8f0da07a0 7,671-673,677-682
+apps/cli/src/commands/bot-library.test.ts
+  s_d4677f991ef9c9::t_b2e4f054ee25aa 23-25,63-98
+packages/daemon/src/bot-answer.ts
+  s_d4677f991ef9c9::t_fc62d4c28e8e35 80,86
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.6.24",
+  "base_commit_sha": "2ce5095b3aa4627d4da53aa75ff201af42d781bf",
+  "prompts": {},
+  "sessions": {
+    "s_d4677f991ef9c9": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a26948-4d46-7850-be4d-bff71f744bc8",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "Zack <heyloyep@gmail.com>"
+    }
+  }
+}
