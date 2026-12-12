@@ -9,7 +9,7 @@
     "build:cf": "NITRO_PRESET=cloudflare-module vite build",
     "start": "node ./.output/server/index.mjs",
     "typecheck": "tsc -p tsconfig.json --noEmit",
-    "test": "node -e \"import('node:fs').then(fs => { if (!fs.existsSync('.output/server/index.mjs')) process.exit(1); console.log('web Nitro SSR bundle verified'); })\""
+    "test": "node -e \"import('node:fs').then(fs => { if (!fs.existsSync('.output/server/index.mjs')) process.exit(1); const ssrDir = '.output/server/_ssr'; for (const f of fs.readdirSync(ssrDir)) { if (!f.endsWith('.mjs')) continue; const txt = fs.readFileSync(ssrDir + '/' + f, 'utf8'); for (const m of txt.matchAll(/\\/assets\\/(app-[A-Za-z0-9_-]+\\.css)/g)) { if (!fs.existsSync('.output/public/assets/' + m[1])) { console.error('Missing CSS asset in public:', m[1]); process.exit(1); } } } console.log('web Nitro SSR bundle & CSS asset parity verified'); })\""
   },
   "dependencies": {
     "@kipivo/auth": "workspace:",

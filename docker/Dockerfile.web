@@ -7,7 +7,7 @@ RUN corepack enable && corepack prepare pnpm@11.1.1 --activate
 WORKDIR /repo
 
 FROM base AS builder
-COPY package.json pnpm-lock.yaml pnpm-workspace.yaml turbo.json tsconfig.base.json ./
+COPY .gitignore package.json pnpm-lock.yaml pnpm-workspace.yaml turbo.json tsconfig.base.json ./
 COPY packages/protocol/package.json ./packages/protocol/
 COPY packages/auth/package.json ./packages/auth/
 COPY packages/contract/package.json ./packages/contract/

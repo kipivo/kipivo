@@ -1,6 +1,7 @@
-@import "tailwindcss";
+@import "tailwindcss" source(none);
 @import "@kipivo/ui/theme.css";
 
-@source ".";
+@source "./routes";
+@source "./components";
 @source "../../../packages/ui/src/web";
 @source "../../../packages/features/src/cockpit";
