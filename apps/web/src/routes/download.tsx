@@ -1,5 +1,6 @@
-import { Badge, Panel } from "@kipivo/ui/web";
+import { Badge, Button, Panel } from "@kipivo/ui/web";
 import { createFileRoute } from "@tanstack/react-router";
+import { useState } from "react";
 
 export const Route = createFileRoute("/download")({
   component: DownloadPage,
@@ -12,7 +13,7 @@ const DELIVERABLES = [
     badge: "Tauri 2 · Hardened Runtime",
     description:
       "Bundled Node 24 Core + Rust kipivod sidecar over local UDS (0600, zero TCP) with tray keep-alive and recursive split-pane Cockpit.",
-    command: "brew install --cask kipivo # or build via pnpm --filter desktop build",
+    command: "brew install --cask kipivo\n# Or build from source:\npnpm --filter desktop build",
   },
   {
     id: "desktop-windows",
@@ -24,11 +25,11 @@ const DELIVERABLES = [
   },
   {
     id: "host-runtime",
-    title: "Bare-Metal Host Runtime (Linux / 64-core)",
+    title: "Bare-Metal Host Runtime (macOS / Linux)",
     badge: "1..64 Concurrent Worktrees",
     description:
       "Installs kipivo CLI + Rust kipivod + systemd --user / launchd service unit for high-concurrency remote worktree execution.",
-    command: "curl -fsSL https://kipivo.dev/install.sh | sh && kipivo daemon install",
+    command: "curl -fsSL https://kipivo.com/install.sh | sh && kipivo daemon install",
   },
   {
     id: "mobile",
@@ -36,11 +37,22 @@ const DELIVERABLES = [
     badge: "Noise XX/IK · Zero-Content Push",
     description:
       "QR pairing, digest-bound approval inbox, line-level diff review steer, read-only PTY snapshots, and iOS Live Activities.",
-    command: "Scan Host QR code (kipivo://pair?ticket=...) from Kipivo Mobile",
+    command: "kipivo host pair   # Scan the generated kipivo://pair?... QR from Kipivo Mobile",
   },
 ] as const;
 
 function DownloadPage() {
+  const [copiedId, setCopiedId] = useState<string | null>(null);
+
+  function handleCopy(id: string, command: string) {
+    void navigator.clipboard?.writeText(command).then(() => {
+      setCopiedId(id);
+      setTimeout(() => {
+        setCopiedId((current) => (current === id ? null : current));
+      }, 2000);
+    });
+  }
+
   return (
     <div className="flex flex-col gap-6">
       <div>
@@ -59,9 +71,19 @@ function DownloadPage() {
             description={item.description}
             actions={<Badge tone="info">{item.badge}</Badge>}
           >
-            <pre className="overflow-x-auto rounded-md border border-border bg-muted/40 p-2.5 font-mono text-xs text-foreground">
-              {item.command}
-            </pre>
+            <div className="relative rounded-md border border-border bg-muted/40 p-3 pr-20">
+              <pre className="whitespace-pre-wrap break-all font-mono text-xs leading-relaxed text-foreground">
+                {item.command}
+              </pre>
+              <Button
+                size="sm"
+                variant="secondary"
+                className="absolute top-2 right-2"
+                onClick={() => handleCopy(item.id, item.command)}
+              >
+                {copiedId === item.id ? "Copied ✓" : "Copy"}
+              </Button>
+            </div>
           </Panel>
         ))}
       </div>

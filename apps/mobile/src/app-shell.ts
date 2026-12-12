@@ -68,7 +68,7 @@ export class MobileCompanionShell {
     this.#shell = createMobileShellState(this.#locale);
   }
 
-  async beginCloudSignIn(webOrigin = "https://next.kipivo.com"): Promise<PendingNativeBrowserAuth> {
+  async beginCloudSignIn(webOrigin = "https://kipivo.com"): Promise<PendingNativeBrowserAuth> {
     return await startNativeBrowserAuth({
       webOrigin,
       surface: "mobile",

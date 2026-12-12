@@ -16,22 +16,37 @@ function surfaceLabel(surface: "desktop" | "mobile" | "cli"): string {
   return "CLI";
 }
 
+function notifyAuthChanged() {
+  if (typeof window !== "undefined") {
+    window.dispatchEvent(new Event("kipivo:auth-changed"));
+  }
+}
+
 export function AuthForm({ mode, nativeSurface, apiBaseUrl = "" }: AuthFormProps) {
   const navigate = useNavigate();
   const [statusMsg, setStatusMsg] = useState<string | null>(null);
+  const [statusTone, setStatusTone] = useState<"info" | "error">("info");
   const [existingSession, setExistingSession] = useState<AuthSession | null>(null);
   const [checkingSession, setCheckingSession] = useState(true);
   const [approving, setApproving] = useState(false);
 
-  // Magic link state
-  const [showMagicLink, setShowMagicLink] = useState(false);
-  const [magicEmail, setMagicEmail] = useState("");
+  // Magic link verification state (triggered when user submits the built-in Magic link tab or opens ?magic_token=...)
+  const [magicPendingEmail, setMagicPendingEmail] = useState<string | null>(null);
   const [magicTokenInput, setMagicTokenInput] = useState("");
   const [devMagicToken, setDevMagicToken] = useState<string | null>(null);
 
   const authClient = useMemo(() => createAuthClient({ apiBaseUrl }), [apiBaseUrl]);
 
   useEffect(() => {
+    if (typeof window !== "undefined") {
+      const params = new URLSearchParams(window.location.search);
+      const tokenFromUrl = params.get("magic_token");
+      if (tokenFromUrl) {
+        setMagicPendingEmail("your email link");
+        setMagicTokenInput(tokenFromUrl);
+      }
+    }
+
     let cancelled = false;
     void authClient
       .getSession()
@@ -70,6 +85,7 @@ export function AuthForm({ mode, nativeSurface, apiBaseUrl = "" }: AuthFormProps
     const target = new URL(redirectUri);
     target.searchParams.set("code", data.code);
     target.searchParams.set("state", state);
+    setStatusTone("info");
     setStatusMsg(`Authorized Kipivo ${surfaceLabel(nativeSurface)}. Returning to app...`);
     window.location.href = target.toString();
     return true;
@@ -84,6 +100,7 @@ export function AuthForm({ mode, nativeSurface, apiBaseUrl = "" }: AuthFormProps
         await navigate({ to: "/devices" });
       }
     } catch (err) {
+      setStatusTone("error");
       setStatusMsg(err instanceof Error ? err.message : "Failed to approve native client");
     } finally {
       setApproving(false);
@@ -92,6 +109,7 @@ export function AuthForm({ mode, nativeSurface, apiBaseUrl = "" }: AuthFormProps
 
   async function handleSwitchAccount() {
     await authClient.signOut().catch(() => {});
+    notifyAuthChanged();
     setExistingSession(null);
     setStatusMsg(null);
   }
@@ -99,6 +117,22 @@ export function AuthForm({ mode, nativeSurface, apiBaseUrl = "" }: AuthFormProps
   async function handleSubmit(payload: AuthSubmitPayload) {
     setStatusMsg(null);
     try {
+      if (payload.mode === "magic") {
+        const result = await authClient.requestMagicLink({ email: payload.email.trim() });
+        setMagicPendingEmail(payload.email.trim());
+        setDevMagicToken(result.devToken ?? null);
+        if (result.devToken) {
+          setMagicTokenInput(result.devToken);
+        }
+        setStatusTone("info");
+        setStatusMsg(
+          result.devToken
+            ? "One-time Magic Link issued (Preview Outbox token pre-filled below)."
+            : "Magic Link sent! Check your inbox and paste the one-time token below.",
+        );
+        return;
+      }
+
       if (payload.mode === "signup") {
         await authClient.signUpWithEmail({
           email: payload.email,
@@ -112,31 +146,14 @@ export function AuthForm({ mode, nativeSurface, apiBaseUrl = "" }: AuthFormProps
         });
       }
 
+      notifyAuthChanged();
       if (await completeNativeRedirect()) {
         return;
       }
       await navigate({ to: "/devices" });
     } catch (err) {
+      setStatusTone("error");
       setStatusMsg(err instanceof Error ? err.message : "Authentication failed");
-    }
-  }
-
-  async function handleRequestMagicLink() {
-    if (!magicEmail.trim()) return;
-    setStatusMsg(null);
-    try {
-      const result = await authClient.requestMagicLink({ email: magicEmail.trim() });
-      setDevMagicToken(result.devToken ?? null);
-      if (result.devToken) {
-        setMagicTokenInput(result.devToken);
-      }
-      setStatusMsg(
-        result.devToken
-          ? "Magic link issued (Dev Outbox token pre-filled below)."
-          : "Magic link sent. Check your inbox and paste the one-time token below.",
-      );
-    } catch (err) {
-      setStatusMsg(err instanceof Error ? err.message : "Failed to request magic link");
     }
   }
 
@@ -145,17 +162,26 @@ export function AuthForm({ mode, nativeSurface, apiBaseUrl = "" }: AuthFormProps
     setStatusMsg(null);
     try {
       await authClient.verifyMagicLink({ token: magicTokenInput.trim() });
+      notifyAuthChanged();
       if (await completeNativeRedirect()) {
         return;
       }
       await navigate({ to: "/devices" });
     } catch (err) {
+      setStatusTone("error");
       setStatusMsg(err instanceof Error ? err.message : "Invalid or expired magic link");
     }
   }
 
-  function startOAuth(provider: "github" | "google") {
-    const returnTo = encodeURIComponent(window.location.href);
+  function handleProviderSelect(provider: "google" | "github" | "sso") {
+    if (provider === "sso") {
+      setStatusTone("info");
+      setStatusMsg("Enterprise SAML/OIDC SSO is configured per organization.");
+      return;
+    }
+    const returnTo = encodeURIComponent(
+      nativeSurface ? window.location.href : `${window.location.origin}/devices`,
+    );
     window.location.href = `${apiBaseUrl}/api/auth/oauth/${provider}/start?redirect_to=${returnTo}`;
   }
 
@@ -192,75 +218,55 @@ export function AuthForm({ mode, nativeSurface, apiBaseUrl = "" }: AuthFormProps
             Switch account
           </Button>
         </div>
-        {statusMsg && <p className="text-sm text-amber-500">{statusMsg}</p>}
+        {statusMsg && (
+          <p className={`text-sm ${statusTone === "error" ? "text-rose-500" : "text-primary"}`}>
+            {statusMsg}
+          </p>
+        )}
       </div>
     );
   }
 
   return (
-    <div className="mx-auto flex max-w-3xl flex-col gap-4">
+    <div className="mx-auto flex max-w-md flex-col gap-4">
+      {nativeSurface && (
+        <div className="flex items-center justify-between rounded-lg border border-border bg-card px-4 py-2.5 text-xs">
+          <Badge tone="info" dot>
+            Authorize Kipivo {surfaceLabel(nativeSurface)}
+          </Badge>
+          <span className="text-muted-foreground">PKCE S256 Loopback</span>
+        </div>
+      )}
+
       <AuthCard
         brand="Kipivo"
-        variant="split"
+        variant="card"
         defaultMode={mode === "sign-up" ? "signup" : "signin"}
-        headline={
-          nativeSurface
-            ? `Authorize Kipivo ${surfaceLabel(nativeSurface)}`
-            : "Sign in to your Kipivo Cloud account"
-        }
-        highlights={[
-          "Signing in verifies your Cloud identity—host control still requires local Noise pairing.",
-          "Zero workspace source code or terminal logs are ever stored on Kipivo Cloud.",
-          "Revoke lost phones or laptops anytime from the Devices portal.",
+        providers={[
+          { id: "github", label: "GitHub" },
+          { id: "google", label: "Google" },
         ]}
+        onProviderSelect={handleProviderSelect}
         onSubmit={(payload) => void handleSubmit(payload)}
       />
 
-      <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-border bg-card px-4 py-3 text-sm">
-        <div className="flex flex-wrap items-center gap-2">
-          <Button variant="secondary" size="sm" onClick={() => startOAuth("github")}>
-            Continue with GitHub
-          </Button>
-          <Button variant="secondary" size="sm" onClick={() => startOAuth("google")}>
-            Continue with Google
-          </Button>
-          <Button variant="ghost" size="sm" onClick={() => setShowMagicLink((prev) => !prev)}>
-            {showMagicLink ? "Hide Magic Link" : "Sign in with Magic Link"}
-          </Button>
-        </div>
-        <Link
-          to="/forgot-password"
-          className="text-xs text-muted-foreground underline-offset-4 hover:text-foreground hover:underline"
-        >
-          Forgot password?
-        </Link>
-      </div>
-
-      {showMagicLink && (
-        <div className="space-y-3 rounded-lg border border-border bg-card p-4">
+      {magicPendingEmail && (
+        <div className="space-y-3 rounded-xl border border-border bg-card p-4 shadow-xs">
           <div className="flex items-center justify-between">
-            <h2 className="text-sm font-semibold text-foreground">Passwordless Magic Link</h2>
-            {devMagicToken && <Badge tone="warning">Dev Outbox Active</Badge>}
+            <h2 className="text-sm font-semibold text-foreground">Verify Magic Link</h2>
+            {devMagicToken && <Badge tone="warning">Preview Outbox</Badge>}
           </div>
-          <div className="flex flex-wrap gap-2">
-            <input
-              type="email"
-              value={magicEmail}
-              onChange={(event) => setMagicEmail(event.target.value)}
-              placeholder="you@company.com"
-              className="min-w-56 flex-1 rounded-md border border-border bg-background px-3 py-1.5 text-sm"
-            />
-            <Button variant="secondary" size="sm" onClick={() => void handleRequestMagicLink()}>
-              Send Magic Link
-            </Button>
-          </div>
+          <p className="text-xs text-muted-foreground">
+            Paste the one-time token issued for <strong>{magicPendingEmail}</strong> to complete
+            sign-in.
+          </p>
           <div className="flex flex-wrap gap-2">
             <input
               type="text"
               value={magicTokenInput}
               onChange={(event) => setMagicTokenInput(event.target.value)}
               placeholder="Paste one-time magic link token"
-              className="min-w-56 flex-1 rounded-md border border-border bg-background px-3 py-1.5 font-mono text-xs"
+              className="min-w-48 flex-1 rounded-md border border-border bg-background px-3 py-1.5 font-mono text-xs"
             />
             <Button variant="primary" size="sm" onClick={() => void handleVerifyMagicLink()}>
               Verify & Sign In
@@ -269,7 +275,23 @@ export function AuthForm({ mode, nativeSurface, apiBaseUrl = "" }: AuthFormProps
         </div>
       )}
 
-      {statusMsg && <p className="text-center text-sm text-amber-500">{statusMsg}</p>}
+      <div className="flex items-center justify-between px-1 text-xs text-muted-foreground">
+        <span>Zero workspace source code is ever stored on Kipivo Cloud.</span>
+        <Link
+          to="/forgot-password"
+          className="shrink-0 font-medium text-foreground underline-offset-4 hover:underline"
+        >
+          Forgot password?
+        </Link>
+      </div>
+
+      {statusMsg && (
+        <p
+          className={`text-center text-sm ${statusTone === "error" ? "text-rose-500" : "text-primary"}`}
+        >
+          {statusMsg}
+        </p>
+      )}
     </div>
   );
 }

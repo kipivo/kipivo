@@ -43,7 +43,18 @@ export interface DesktopOnboardingGateProps {
   onSignOut: () => void;
 }
 
-const DEFAULT_WEB_ORIGIN = "http://127.0.0.1:3000";
+const CLOUD_ENVIRONMENTS = {
+  production: {
+    label: "Cloud (kipivo.com)",
+    webOrigin: "https://kipivo.com",
+    apiBaseUrl: "https://api.kipivo.com",
+  },
+  local: {
+    label: "Local Dev (127.0.0.1)",
+    webOrigin: "http://127.0.0.1:3000",
+    apiBaseUrl: "",
+  },
+} as const;
 
 export function DesktopOnboardingGate({
   isTauri,
@@ -58,7 +69,12 @@ export function DesktopOnboardingGate({
   onCompleteOnboarding,
   onSignOut,
 }: DesktopOnboardingGateProps) {
-  const authClient = useMemo(() => createAuthClient({ apiBaseUrl: "" }), []);
+  const [cloudEnv, setCloudEnv] = useState<"production" | "local">("production");
+  const activeCloud = CLOUD_ENVIRONMENTS[cloudEnv];
+  const authClient = useMemo(
+    () => createAuthClient({ apiBaseUrl: activeCloud.apiBaseUrl }),
+    [activeCloud.apiBaseUrl],
+  );
 
   // --- Auth Gate state ---
   const [authMode, setAuthMode] = useState<"sign-in" | "sign-up">("sign-in");
@@ -105,7 +121,7 @@ export function DesktopOnboardingGate({
       if (isTauri) {
         const loopback = await invoke<LoopbackStartResult>("kipivo_begin_oauth_loopback");
         const pending = await startNativeBrowserAuth({
-          webOrigin: DEFAULT_WEB_ORIGIN,
+          webOrigin: activeCloud.webOrigin,
           surface: "desktop",
           redirectUri: loopback.redirectUri,
         });
@@ -161,7 +177,7 @@ export function DesktopOnboardingGate({
       }
 
       const pending = await startNativeBrowserAuth({
-        webOrigin: DEFAULT_WEB_ORIGIN,
+        webOrigin: activeCloud.webOrigin,
         surface: "desktop",
       });
       setPendingBrowserUrl(pending.authorizeUrl);
@@ -324,12 +340,34 @@ export function DesktopOnboardingGate({
             }
           >
             <div className="flex flex-col gap-4">
+              <div className="flex items-center justify-between rounded-md border border-border bg-muted/30 px-2.5 py-1.5 text-xs">
+                <span className="text-muted-foreground">Cloud Endpoint</span>
+                <div className="flex gap-1">
+                  <Button
+                    size="sm"
+                    variant={cloudEnv === "production" ? "primary" : "ghost"}
+                    onClick={() => setCloudEnv("production")}
+                  >
+                    kipivo.com
+                  </Button>
+                  <Button
+                    size="sm"
+                    variant={cloudEnv === "local" ? "primary" : "ghost"}
+                    onClick={() => setCloudEnv("local")}
+                  >
+                    Local Dev
+                  </Button>
+                </div>
+              </div>
+
               <Button
                 variant="primary"
                 disabled={authBusy}
                 onClick={() => void handleBrowserPkceSignIn()}
               >
-                {authBusy ? "Waiting for browser sign-in..." : "Continue in System Browser (PKCE)"}
+                {authBusy
+                  ? "Waiting for browser sign-in..."
+                  : `Continue in System Browser (${activeCloud.label})`}
               </Button>
 
               {pendingBrowserUrl && (

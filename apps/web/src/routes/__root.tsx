@@ -3,7 +3,7 @@ import { createAuthClient } from "@kipivo/auth/client";
 import { apiContract } from "@kipivo/contract/api";
 import { Badge, Button, SiteFooter } from "@kipivo/ui/web";
 import { createRootRoute, HeadContent, Link, Outlet, Scripts } from "@tanstack/react-router";
-import { type ReactNode, useEffect, useMemo, useState } from "react";
+import { type ReactNode, useCallback, useEffect, useMemo, useState } from "react";
 import appCss from "../app.css?url";
 
 void apiContract;
@@ -39,25 +39,28 @@ function RootDocument({ children }: { children: ReactNode }) {
 function RootLayout() {
   const authClient = useMemo(() => createAuthClient({ apiBaseUrl: "" }), []);
   const [session, setSession] = useState<AuthSession | null>(null);
+  const [subscribeNotice, setSubscribeNotice] = useState<string | null>(null);
 
-  useEffect(() => {
-    let cancelled = false;
+  const loadSession = useCallback(() => {
     void authClient
       .getSession()
-      .then((next) => {
-        if (!cancelled) setSession(next);
-      })
-      .catch(() => {
-        if (!cancelled) setSession(null);
-      });
-    return () => {
-      cancelled = true;
-    };
+      .then((next) => setSession(next))
+      .catch(() => setSession(null));
   }, [authClient]);
+
+  useEffect(() => {
+    loadSession();
+    const onChanged = () => loadSession();
+    window.addEventListener("kipivo:auth-changed", onChanged);
+    return () => {
+      window.removeEventListener("kipivo:auth-changed", onChanged);
+    };
+  }, [loadSession]);
 
   async function handleSignOut() {
     await authClient.signOut().catch(() => {});
     setSession(null);
+    window.dispatchEvent(new Event("kipivo:auth-changed"));
   }
 
   return (
@@ -68,7 +71,7 @@ function RootLayout() {
             Kipivo
           </Link>
           <Badge tone="info" dot>
-            Local-first · Voidmix UI
+            Local-first · Canary
           </Badge>
         </div>
         <nav className="flex items-center gap-1.5 text-sm font-medium">
@@ -122,16 +125,29 @@ function RootLayout() {
         <Outlet />
       </main>
 
+      {subscribeNotice && (
+        <div className="mx-auto mb-3 max-w-5xl px-6 text-center text-xs text-emerald-600">
+          {subscribeNotice}
+        </div>
+      )}
+
       <SiteFooter
         brand="Kipivo"
         tagline="Local-first Agent Development Environment — zero cloud source storage."
-        statusLabel="Canary Baseline"
+        statusLabel="Canary Live · kipivo.com"
         copyright="© 2026 Kipivo"
+        onSubscribe={(email) => {
+          const clean = email.trim();
+          if (clean) {
+            setSubscribeNotice(`Subscribed ${clean} to Kipivo release notes.`);
+          }
+        }}
         columns={[
           {
             heading: "Product",
             links: [
               { label: "Overview", href: "/" },
+              { label: "Download", href: "/download" },
               { label: "Devices", href: "/devices" },
             ],
           },
@@ -140,6 +156,7 @@ function RootLayout() {
             links: [
               { label: "Sign In", href: AUTH_ROUTES.signIn },
               { label: "Create Account", href: AUTH_ROUTES.signUp },
+              { label: "Reset Password", href: "/forgot-password" },
             ],
           },
         ]}

@@ -50,7 +50,7 @@ function buildPairingUri(hostId: string): { uri: string; code: string; expiresAt
   const params = new URLSearchParams({
     hostId,
     code,
-    relay: "http://127.0.0.1:3001/api/relay",
+    relay: "https://api.kipivo.com/api/relay",
     exp: expiresAt,
   });
   return { uri: `kipivo://pair?${params.toString()}`, code, expiresAt };

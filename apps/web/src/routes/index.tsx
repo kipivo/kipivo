@@ -15,7 +15,7 @@ function LandingPage() {
         badge="Local-first · Zero Cloud Source Storage"
         title="Your machine is the authority. Agents run locally, you steer from anywhere."
         description="Kipivo runs Core, Node 24 SQLite + FTS5, persistent PTYs, isolated Git worktrees, and pi-powered agents directly on your laptop or 64-core host."
-        installCommand="curl -fsSL https://kipivo.dev/install.sh | sh"
+        installCommand="curl -fsSL https://kipivo.com/install.sh | sh"
         primaryLabel="Create Account"
         secondaryLabel="Sign In"
         onPrimaryClick={() => void navigate({ to: AUTH_ROUTES.signUp })}

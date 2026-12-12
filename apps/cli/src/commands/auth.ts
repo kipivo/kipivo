@@ -102,8 +102,15 @@ export async function runCliAuthLogin(options: {
   deviceId: string;
   authFilePath: string;
 }> {
-  const webOrigin = (options.webOrigin ?? "http://127.0.0.1:3000").replace(/\/+$/, "");
-  const apiUrl = (options.apiUrl ?? "http://127.0.0.1:3001").replace(/\/+$/, "");
+  const webOrigin = (
+    options.webOrigin ??
+    process.env.KIPIVO_WEB_ORIGIN ??
+    "https://kipivo.com"
+  ).replace(/\/+$/, "");
+  const apiUrl = (options.apiUrl ?? process.env.KIPIVO_API_URL ?? "https://api.kipivo.com").replace(
+    /\/+$/,
+    "",
+  );
   const deviceId =
     options.deviceId ??
     `cli-${os

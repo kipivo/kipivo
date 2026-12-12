@@ -1,30 +1,51 @@
-import type { CloudDeviceSummary } from "@kipivo/auth";
+import { AUTH_ROUTES, type AuthSession, type CloudDeviceSummary } from "@kipivo/auth";
 import { createAuthClient } from "@kipivo/auth/client";
 import { Badge, Button, EmptyState, Panel } from "@kipivo/ui/web";
-import { createFileRoute } from "@tanstack/react-router";
-import { useMemo, useState } from "react";
+import { createFileRoute, useNavigate } from "@tanstack/react-router";
+import { useCallback, useEffect, useMemo, useState } from "react";
 
 export const Route = createFileRoute("/devices")({
   component: DevicesPage,
 });
 
 function DevicesPage() {
+  const navigate = useNavigate();
+  const [session, setSession] = useState<AuthSession | null>(null);
+  const [loading, setLoading] = useState(true);
   const [devices, setDevices] = useState<CloudDeviceSummary[]>([]);
   const [error, setError] = useState<string | null>(null);
   const authClient = useMemo(() => createAuthClient({ apiBaseUrl: "" }), []);
 
-  async function refreshDevices() {
+  const refreshDevices = useCallback(async () => {
     setError(null);
+    setLoading(true);
     try {
+      const current = await authClient.getSession();
+      setSession(current);
+      if (!current) {
+        setDevices([]);
+        return;
+      }
       setDevices(await authClient.listDevices());
     } catch (err) {
       setError(err instanceof Error ? err.message : "Failed to load devices");
+    } finally {
+      setLoading(false);
     }
-  }
+  }, [authClient]);
+
+  useEffect(() => {
+    void refreshDevices();
+  }, [refreshDevices]);
 
   async function handleRevoke(deviceId: string) {
-    await authClient.revokeDevice(deviceId);
-    await refreshDevices();
+    setError(null);
+    try {
+      await authClient.revokeDevice(deviceId);
+      await refreshDevices();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Failed to revoke device");
+    }
   }
 
   return (
@@ -32,19 +53,43 @@ function DevicesPage() {
       title="Registered Devices & Lost-Device Revocation"
       description="Revoking a device immediately invalidates cloud relay credentials and triggers local Core blocklisting."
       actions={
-        <Button size="sm" variant="secondary" onClick={() => void refreshDevices()}>
-          Refresh
-        </Button>
+        session ? (
+          <Button
+            size="sm"
+            variant="secondary"
+            disabled={loading}
+            onClick={() => void refreshDevices()}
+          >
+            {loading ? "Refreshing..." : "Refresh"}
+          </Button>
+        ) : null
       }
     >
       {error && <p className="mb-3 text-xs text-rose-500">{error}</p>}
-      {devices.length === 0 ? (
+
+      {loading ? (
+        <p className="py-8 text-center text-sm text-muted-foreground">Loading devices...</p>
+      ) : !session ? (
         <EmptyState
-          title="No registered devices loaded"
-          text="Sign in and click Refresh to inspect paired Desktop, CLI, and Mobile devices."
+          title="Sign in to manage your devices"
+          text="Sign in with your Kipivo Cloud account to view paired Desktop, CLI, and Mobile devices or revoke lost hardware."
           action={
-            <Button size="sm" variant="primary" onClick={() => void refreshDevices()}>
-              Load Devices
+            <Button
+              size="sm"
+              variant="primary"
+              onClick={() => void navigate({ to: AUTH_ROUTES.signIn })}
+            >
+              Sign In
+            </Button>
+          }
+        />
+      ) : devices.length === 0 ? (
+        <EmptyState
+          title="No paired devices yet"
+          text="Run `kipivo auth login` in your terminal or sign in from Kipivo Desktop—your device will appear here automatically."
+          action={
+            <Button size="sm" variant="secondary" onClick={() => void refreshDevices()}>
+              Check Again
             </Button>
           }
         />
@@ -53,11 +98,12 @@ function DevicesPage() {
           {devices.map((dev) => (
             <div
               key={dev.deviceId}
-              className="flex items-center justify-between rounded-md border border-border px-3 py-2"
+              className="flex flex-wrap items-center justify-between gap-3 rounded-md border border-border px-3.5 py-2.5"
             >
-              <div>
-                <div className="text-sm font-semibold text-foreground">
-                  {dev.label} ({dev.surface})
+              <div className="space-y-0.5">
+                <div className="flex items-center gap-2 text-sm font-semibold text-foreground">
+                  <span>{dev.label}</span>
+                  <Badge tone="info">{dev.surface}</Badge>
                 </div>
                 <div className="font-mono text-xs text-muted-foreground">
                   {dev.publicKeyFingerprint}
