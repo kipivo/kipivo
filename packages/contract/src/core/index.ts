@@ -222,6 +222,20 @@ export const coreContract = {
   },
   runs: {
     list: oc.input(z.object({ workspaceId: EntityIdSchema })).output(z.array(RunSchema)),
+    diff: oc.input(z.object({ runId: EntityIdSchema, baseRef: z.string().optional() })).output(
+      z.object({
+        runId: EntityIdSchema,
+        diff: z.string(),
+        source: z.enum(["worktree", "project_root", "unavailable"]),
+      }),
+    ),
+    execute: oc.input(z.object({ runId: EntityIdSchema })).output(
+      z.object({
+        runId: EntityIdSchema,
+        status: z.string(),
+        summary: z.string(),
+      }),
+    ),
   },
   approvals: {
     list: oc.input(z.object({ workspaceId: EntityIdSchema })).output(z.array(ApprovalSchema)),
@@ -384,6 +398,92 @@ export const coreContract = {
         }),
       )
       .output(RoutineOutputSchema),
+  },
+  mcp: {
+    list: oc.output(
+      z.object({
+        servers: z.array(
+          z.object({
+            serverId: z.string().min(1),
+            transport: z.enum(["http_sse", "runner_stdio"]),
+            endpoint: z.string().min(1),
+            readOnlyByDefault: z.boolean().optional(),
+          }),
+        ),
+        tools: z.array(
+          z.object({
+            serverId: z.string().min(1),
+            toolName: z.string().min(1),
+            description: z.string(),
+            readOnly: z.boolean().optional(),
+          }),
+        ),
+      }),
+    ),
+    register: oc
+      .input(
+        z.object({
+          serverId: z.string().min(1),
+          transport: z.enum(["http_sse", "runner_stdio"]),
+          endpoint: z.string().min(1),
+          args: z.array(z.string()).optional(),
+          readOnlyByDefault: z.boolean().optional(),
+          discover: z.boolean().optional(),
+        }),
+      )
+      .output(
+        z.object({
+          serverId: z.string().min(1),
+          discoveredToolCount: z.number().int().nonnegative(),
+        }),
+      ),
+    remove: oc
+      .input(z.object({ serverId: z.string().min(1) }))
+      .output(z.object({ ok: z.literal(true), removed: z.boolean() })),
+  },
+  evolution: {
+    bestOfN: oc
+      .input(
+        z.object({
+          parentRunId: EntityIdSchema,
+          baseSha: z.string().min(1),
+          count: z.number().int().min(1).max(8),
+          modelProfiles: z.array(z.string().min(1)).optional(),
+          candidates: z
+            .array(
+              z.object({
+                candidateId: z.string().min(1),
+                baseSha: z.string().min(1),
+                headSha: z.string().min(1),
+                touchedFiles: z.array(z.string()),
+                checksPassed: z.boolean(),
+                checkScore: z.number().min(0).max(100),
+                diffLinesChanged: z.number().int().nonnegative(),
+                durationMs: z.number().int().nonnegative(),
+                summary: z.string(),
+              }),
+            )
+            .optional(),
+        }),
+      )
+      .output(
+        z.object({
+          plans: z.array(
+            z.object({
+              candidateId: z.string(),
+              parentRunId: z.string(),
+              baseSha: z.string(),
+              branchHint: z.string(),
+              modelProfile: z.string(),
+              ordinal: z.number().int().positive(),
+            }),
+          ),
+          winnerCandidateId: z.string().nullable(),
+          winnerCheckScore: z.number().nullable(),
+          disqualifiedCount: z.number().int().nonnegative(),
+          promotionSummary: z.string(),
+        }),
+      ),
   },
   daemon: {
     shutdown: oc

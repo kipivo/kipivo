@@ -1,3 +1,4 @@
+import { execFileSync } from "node:child_process";
 import { createHash, randomBytes, randomUUID } from "node:crypto";
 import fs from "node:fs";
 import http from "node:http";
@@ -5,6 +6,7 @@ import os from "node:os";
 import path from "node:path";
 import { coreContract } from "@kipivo/contract/core";
 import {
+  BestOfNCoordinator,
   KipivoCoreEngine,
   type ClockPort,
   type HarnessAdapterPort,
@@ -27,12 +29,14 @@ import {
 } from "@kipivo/storage";
 import { implement } from "@orpc/server";
 import { RPCHandler } from "@orpc/server/node";
+import { McpClientRuntime } from "./mcp-client.js";
 import { PiHarnessAdapter } from "./pi-harness.js";
 import {
   ProactiveOrchestrator,
   type DecisionProvider,
   type NotificationPolicyConfig,
 } from "./proactive.js";
+import { RoutineScheduler } from "./routine-scheduler.js";
 import { StdioRunnerClient } from "./runner-process.js";
 import { defaultSkillDiscoveryRoots, discoverSkillsIntoRegistry } from "./skills-loader.js";
 
@@ -56,12 +60,16 @@ export interface StartDaemonOptions {
   resetOnSchemaMismatch?: boolean;
   decisionProvider?: DecisionProvider;
   notificationPolicy?: NotificationPolicyConfig;
+  routineTickIntervalMs?: number;
+  mcpFetchImpl?: typeof fetch;
 }
 
 export interface RunningDaemon {
   info: DaemonRuntimeInfo;
   engine: KipivoCoreEngine;
   proactive: ProactiveOrchestrator;
+  mcpRuntime: McpClientRuntime;
+  scheduler: RoutineScheduler;
   storage: SqliteStorage;
   fsStorage: LocalFsStorage;
   stop: (reason?: string) => Promise<void>;
@@ -177,6 +185,18 @@ export async function startDaemon(options: StartDaemonOptions = {}): Promise<Run
   });
   proactiveRef = proactive;
 
+  const mcpRuntime = new McpClientRuntime(
+    options.mcpFetchImpl ? { fetchImpl: options.mcpFetchImpl } : undefined,
+  );
+  const scheduler = new RoutineScheduler({
+    proactive,
+    intervalMs: options.routineTickIntervalMs ?? 60_000,
+    nowMs: clock.nowMs,
+  });
+  scheduler.start();
+
+  const bestOfN = new BestOfNCoordinator();
+
   const hostId = options.hostId ?? `host_${os.hostname()}`;
   const token = randomBytes(24).toString("hex");
   const startedAt = clock.nowIso();
@@ -225,6 +245,49 @@ export async function startDaemon(options: StartDaemonOptions = {}): Promise<Run
     },
     runs: {
       list: osImpl.runs.list.handler(({ input }) => storage.listRuns(input.workspaceId)),
+      diff: osImpl.runs.diff.handler(({ input }) => {
+        const run = storage.getRun(input.runId);
+        if (!run) {
+          return { runId: input.runId, diff: "", source: "unavailable" as const };
+        }
+        const project = storage.getProject(run.projectId);
+        const worktreeDir = run.executionId
+          ? path.join(stateDir, "runner", "worktrees", run.executionId)
+          : null;
+        const targetDir =
+          worktreeDir && fs.existsSync(worktreeDir)
+            ? worktreeDir
+            : project && fs.existsSync(project.rootPath)
+              ? project.rootPath
+              : null;
+        if (!targetDir) {
+          return { runId: input.runId, diff: "", source: "unavailable" as const };
+        }
+        const source =
+          worktreeDir && targetDir === worktreeDir
+            ? ("worktree" as const)
+            : ("project_root" as const);
+        try {
+          const baseRef = input.baseRef ?? run.baseSha ?? "HEAD";
+          const diff = execFileSync("git", ["diff", baseRef], {
+            cwd: targetDir,
+            encoding: "utf8",
+            maxBuffer: 4 * 1024 * 1024,
+          });
+          return { runId: input.runId, diff, source };
+        } catch {
+          return { runId: input.runId, diff: "", source: "unavailable" as const };
+        }
+      }),
+      execute: osImpl.runs.execute.handler(async ({ input }) => {
+        const result = await engine.executeHarnessRun(input.runId);
+        const updated = storage.getRun(input.runId);
+        return {
+          runId: input.runId,
+          status: updated?.status ?? "completed",
+          summary: result.summary,
+        };
+      }),
     },
     approvals: {
       list: osImpl.approvals.list.handler(({ input }) => storage.listApprovals(input.workspaceId)),
@@ -358,6 +421,65 @@ export async function startDaemon(options: StartDaemonOptions = {}): Promise<Run
       list: osImpl.routines.list.handler(({ input }) => proactive.listRoutines(input.workspaceId)),
       create: osImpl.routines.create.handler(({ input }) => proactive.createRoutine(input)),
     },
+    mcp: {
+      list: osImpl.mcp.list.handler(() => ({
+        servers: mcpRuntime.listServers().map((s) => ({
+          serverId: s.serverId,
+          transport: s.transport,
+          endpoint: s.endpoint,
+          ...(s.readOnlyByDefault !== undefined ? { readOnlyByDefault: s.readOnlyByDefault } : {}),
+        })),
+        tools: mcpRuntime.listTools(),
+      })),
+      register: osImpl.mcp.register.handler(async ({ input }) => {
+        mcpRuntime.registerServer({
+          serverId: input.serverId,
+          transport: input.transport,
+          endpoint: input.endpoint,
+          ...(input.args ? { args: input.args } : {}),
+          ...(input.readOnlyByDefault !== undefined
+            ? { readOnlyByDefault: input.readOnlyByDefault }
+            : {}),
+        });
+        let discoveredToolCount = 0;
+        if (input.discover) {
+          const tools = await mcpRuntime.discoverTools(input.serverId);
+          discoveredToolCount = tools.length;
+        }
+        return { serverId: input.serverId, discoveredToolCount };
+      }),
+      remove: osImpl.mcp.remove.handler(({ input }) => ({
+        ok: true as const,
+        removed: mcpRuntime.removeServer(input.serverId),
+      })),
+    },
+    evolution: {
+      bestOfN: osImpl.evolution.bestOfN.handler(({ input }) => {
+        const plans = bestOfN.planCandidates({
+          parentRunId: input.parentRunId,
+          baseSha: input.baseSha,
+          count: input.count,
+          ...(input.modelProfiles ? { modelProfiles: input.modelProfiles } : {}),
+        });
+        if (!input.candidates || input.candidates.length === 0) {
+          return {
+            plans,
+            winnerCandidateId: null,
+            winnerCheckScore: null,
+            disqualifiedCount: 0,
+            promotionSummary: `Planned ${plans.length} isolated worktree candidates from ${input.baseSha.slice(0, 8)}`,
+          };
+        }
+        const evaluation = bestOfN.evaluateCandidates(input.baseSha, input.candidates);
+        return {
+          plans,
+          winnerCandidateId: evaluation.winner?.candidateId ?? null,
+          winnerCheckScore: evaluation.winner?.checkScore ?? null,
+          disqualifiedCount: evaluation.disqualified.length,
+          promotionSummary: evaluation.promotionSummary,
+        };
+      }),
+    },
     daemon: {
       shutdown: osImpl.daemon.shutdown.handler(({ input }) => {
         setImmediate(() => {
@@ -454,6 +576,8 @@ export async function startDaemon(options: StartDaemonOptions = {}): Promise<Run
   stopFn = async (reason = "explicit stop") => {
     if (stopped) return;
     stopped = true;
+    scheduler.stop();
+    mcpRuntime.stop();
     await new Promise<void>((resolve) => {
       server.close(() => resolve());
     });
@@ -472,6 +596,8 @@ export async function startDaemon(options: StartDaemonOptions = {}): Promise<Run
     info,
     engine,
     proactive,
+    mcpRuntime,
+    scheduler,
     storage,
     fsStorage,
     stop: stopFn,
