@@ -1,0 +1,45 @@
+apps/cli/src/env.ts
+  s_d4677f991ef9c9::t_a1ee5d43aa859a 1-2,5,8-25,28
+  s_d4677f991ef9c9::t_04f8845f8ec3e3 3-4,26-27
+  s_d4677f991ef9c9::t_193b63108817c6 6-7
+  s_d4677f991ef9c9::t_18b4e914de301a 29-34
+packages/daemon/src/provider-config.ts
+  s_d4677f991ef9c9::t_193b63108817c6 5
+  s_d4677f991ef9c9::t_a1ee5d43aa859a 61-65,67,69,72
+apps/cli/src/cli-runner.ts
+  s_d4677f991ef9c9::t_04f8845f8ec3e3 278
+  s_d4677f991ef9c9::t_a1ee5d43aa859a 3,47,265,280
+  s_d4677f991ef9c9::t_d7a70466e5268e 2
+apps/cli/src/commands/auth.ts
+  s_d4677f991ef9c9::t_193b63108817c6 8
+  s_d4677f991ef9c9::t_a1ee5d43aa859a 108
+apps/cli/src/commands/local-tools.ts
+  s_d4677f991ef9c9::t_a1ee5d43aa859a 118
+  s_d4677f991ef9c9::t_193b63108817c6 6
+README.md
+  s_d4677f991ef9c9::t_c5e573e9d81064 94-100
+apps/cli/package.json
+  s_d4677f991ef9c9::t_1e573f7bc0d3ef 27-29
+apps/cli/src/env.test.ts
+  s_d4677f991ef9c9::t_da2f022e2dd4c7 1-30
+packages/daemon/package.json
+  s_d4677f991ef9c9::t_4ecee563c05827 27
+pnpm-lock.yaml
+  s_d4677f991ef9c9::t_9de67ae4f1c3dd 214-219,487-489
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.6.24",
+  "base_commit_sha": "574ac0b885dd1ce91d3230247e0e5d1422ebad1d",
+  "prompts": {},
+  "sessions": {
+    "s_d4677f991ef9c9": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a26948-4d46-7850-be4d-bff71f744bc8",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "Zack <heyloyep@gmail.com>"
+    }
+  }
+}
