@@ -10,7 +10,7 @@
     "format": "oxfmt --write .",
     "format:check": "oxfmt --check .",
     "typecheck": "turbo run typecheck",
-    "test": "turbo run test && node --test tools/architecture-checks/run.test.mjs tests/integration/local-preview.test.mjs tests/integration/bot.test.mjs",
+    "test": "turbo run test && node --test tools/architecture-checks/run.test.mjs tools/hosting/bot-host.test.mjs tests/integration/local-preview.test.mjs tests/integration/bot.test.mjs",
     "check:arch": "node tools/architecture-checks/run.mjs",
     "check:ga": "node tools/ga-freeze/verify-readiness.mjs",
     "check:protocol": "pnpm --filter @kipivo/protocol build && node tools/protocol-sync/verify.mjs",

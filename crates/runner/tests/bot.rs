@@ -216,3 +216,19 @@ exec docker --host="$TEST_SOCKET" system dial-stdio
     assert_eq!(runner.next()["ok"], false);
     assert!(!root.join("unexpected").exists());
 }
+
+#[test]
+fn hosting_limit_can_only_reduce_runner_concurrency() {
+    let state = tempfile::tempdir().unwrap();
+    for (limit, expected) in [("2", 2), ("50", 4), ("invalid", 1)] {
+        let output = Command::new(env!("CARGO_BIN_EXE_kipivod"))
+            .env("KIPIVO_RUNNER_CONCURRENCY_LIMIT", limit)
+            .arg("--state-dir")
+            .arg(state.path())
+            .args(["--max-concurrency", "4"])
+            .output()
+            .unwrap();
+        let hello: Value = serde_json::from_slice(&output.stdout).unwrap();
+        assert_eq!(hello["maxConcurrency"], expected);
+    }
+}

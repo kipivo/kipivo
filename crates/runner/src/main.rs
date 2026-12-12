@@ -63,6 +63,11 @@ fn parse_args() -> RunnerConfig {
         }
     }
 
+    // A hosting service can lower the daemon's requested concurrency, never raise it.
+    if let Ok(raw) = env::var("KIPIVO_RUNNER_CONCURRENCY_LIMIT") {
+        max_concurrency = max_concurrency.min(raw.parse::<u16>().unwrap_or(1).clamp(1, 64));
+    }
+
     RunnerConfig {
         runner_id,
         state_dir,
