@@ -116,6 +116,15 @@ function DesktopCockpitPage() {
   const [messages, setMessages] = useState<string[]>([
     "Kipivo Core + pi harness ready. Dispatch tasks to isolated Git worktrees.",
   ]);
+  const [toolCards, setToolCards] = useState<
+    Array<{
+      id: string;
+      toolName: string;
+      status: "running" | "done" | "error";
+      argsPreview: string;
+    }>
+  >([]);
+  const [steerInput, setSteerInput] = useState("");
   const [ptyScreen, setPtyScreen] = useState("$ kipivod --max-concurrency 8\nPTY ready.\n");
   const [liveDiffText, setLiveDiffText] = useState<string | null>(null);
   const [settingsOpen, setSettingsOpen] = useState(false);
@@ -293,7 +302,21 @@ function DesktopCockpitPage() {
                   return [...prev, `[agent] ${delta}`];
                 });
               } else if (kind === "tool.call" && typeof payload.toolName === "string") {
-                setMessages((prev) => [...prev, `[tool] Calling ${payload.toolName}...`]);
+                const callId = String(payload.toolCallId ?? `tc_${Date.now()}`);
+                const toolName = payload.toolName;
+                const argsPreview = JSON.stringify(payload.args ?? {}).slice(0, 120);
+                setToolCards((prev) => [
+                  ...prev.slice(-19),
+                  { id: callId, toolName, status: "running", argsPreview },
+                ]);
+              } else if (kind === "tool.result" && typeof payload.toolCallId === "string") {
+                const callId = payload.toolCallId;
+                const isErr = Boolean(payload.isError);
+                setToolCards((prev) =>
+                  prev.map((card) =>
+                    card.id === callId ? { ...card, status: isErr ? "error" : "done" } : card,
+                  ),
+                );
               } else if (kind === "pty.data" && typeof payload.dataBase64 === "string") {
                 try {
                   const decoded = atob(payload.dataBase64);
@@ -477,6 +500,19 @@ function DesktopCockpitPage() {
           });
       }
     }
+  }
+
+  async function handleLiveSteer(mode: "queue" | "interrupt") {
+    const directive = steerInput.trim();
+    if (!directive) return;
+    setSteerInput("");
+    setMessages((prev) => [...prev, `[steer:${mode}] ${directive}`]);
+    if (!connected || !activeWorkspaceId) return;
+    await client.sendCommand({
+      workspaceId: activeWorkspaceId,
+      body: { type: "run.steer", runId: activeRunId, message: directive, mode },
+    });
+    setStatusBanner(`Sent live ${mode} steer directive to ${activeRunId}.`);
   }
 
   async function handleApprovalRespond(
@@ -873,6 +909,56 @@ function DesktopCockpitPage() {
                         {line}
                       </div>
                     ))}
+                    {toolCards.length > 0 && (
+                      <div className="space-y-1.5 pt-1">
+                        {toolCards.map((card) => (
+                          <details
+                            key={card.id}
+                            className="rounded-md border border-border bg-card px-3 py-1.5 text-xs"
+                          >
+                            <summary className="flex cursor-pointer items-center justify-between font-mono">
+                              <span>tool · {card.toolName}</span>
+                              <Badge
+                                tone={
+                                  card.status === "done"
+                                    ? "success"
+                                    : card.status === "error"
+                                      ? "danger"
+                                      : "info"
+                                }
+                              >
+                                {card.status}
+                              </Badge>
+                            </summary>
+                            <code className="mt-1.5 block break-all text-[11px] text-muted-foreground">
+                              {card.argsPreview}
+                            </code>
+                          </details>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                  <div className="flex items-center gap-1.5 rounded-md border border-border bg-muted/20 px-2.5 py-1.5">
+                    <input
+                      type="text"
+                      value={steerInput}
+                      onChange={(e) => setSteerInput(e.target.value)}
+                      onKeyDown={(e) => {
+                        if (e.key === "Enter") void handleLiveSteer("queue");
+                      }}
+                      placeholder={`Live steer active run (${activeRunId})...`}
+                      className="min-w-0 flex-1 bg-transparent text-xs text-foreground placeholder:text-muted-foreground focus:outline-none"
+                    />
+                    <Button size="sm" variant="ghost" onClick={() => void handleLiveSteer("queue")}>
+                      Queue
+                    </Button>
+                    <Button
+                      size="sm"
+                      variant="secondary"
+                      onClick={() => void handleLiveSteer("interrupt")}
+                    >
+                      Interrupt
+                    </Button>
                   </div>
                   <ChatComposer
                     value={promptInput}

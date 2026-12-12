@@ -1,3 +1,4 @@
+import type { OAuthProvider } from "@kipivo/auth";
 import { InMemoryNativeAuthCodeStore, type NativeAuthCodeStore } from "@kipivo/auth/server";
 import { Hono } from "hono";
 import { cors } from "hono/cors";
@@ -6,9 +7,10 @@ import { createAuthRoutes } from "./http/auth.js";
 import { createChannelRoutes } from "./http/channels.js";
 import { createHealthRoutes } from "./http/health.js";
 import { createRelayRoutes } from "./http/relay.js";
+import type { EmailDeliveryPort } from "./lib/email.js";
 import { StatelessRelayHub } from "./relay/hub.js";
 import { createRpcRoutes } from "./rpc/index.js";
-import { AuthService } from "./services/auth.service.js";
+import { AuthService, type OAuthProviderConfig } from "./services/auth.service.js";
 import { DeviceService } from "./services/device.service.js";
 import { type CloudApiStore, InMemoryCloudApiStore } from "./store/index.js";
 
@@ -17,6 +19,12 @@ export interface CreateCloudApiAppOptions {
   authCodes?: NativeAuthCodeStore;
   relayHub?: StatelessRelayHub;
   channelFetchImpl?: typeof fetch;
+  authFetchImpl?: typeof fetch;
+  emailDelivery?: EmailDeliveryPort;
+  oauthConfigs?: Partial<Record<OAuthProvider, OAuthProviderConfig>>;
+  allowDevTokenPreview?: boolean;
+  appWebOrigin?: string;
+  readyPromise?: Promise<unknown>;
   allowedOrigins?: string[];
   cookieSecure?: boolean;
   apiVersion?: string;
@@ -33,7 +41,18 @@ export function createCloudApiApp(options: CreateCloudApiAppOptions = {}): Hono 
   const cookieSecure = options.cookieSecure ?? false;
   const apiVersion = options.apiVersion ?? DEFAULT_API_VERSION;
 
-  const authService = new AuthService({ store, authCodes, nowMs });
+  const authService = new AuthService({
+    store,
+    authCodes,
+    nowMs,
+    ...(options.allowDevTokenPreview !== undefined
+      ? { allowDevTokenPreview: options.allowDevTokenPreview }
+      : {}),
+    ...(options.oauthConfigs ? { oauthConfigs: options.oauthConfigs } : {}),
+    ...(options.emailDelivery ? { emailDelivery: options.emailDelivery } : {}),
+    ...(options.appWebOrigin ? { appWebOrigin: options.appWebOrigin } : {}),
+    ...(options.authFetchImpl ? { fetchImpl: options.authFetchImpl } : {}),
+  });
   const deviceService = new DeviceService({
     store,
     nowMs,
@@ -51,6 +70,17 @@ export function createCloudApiApp(options: CreateCloudApiAppOptions = {}): Hono 
       credentials: true,
     }),
   );
+
+  if (options.readyPromise) {
+    app.use("/api/*", async (_c, next) => {
+      await options.readyPromise;
+      await next();
+    });
+    app.use("/rpc/*", async (_c, next) => {
+      await options.readyPromise;
+      await next();
+    });
+  }
 
   app.route("/health", createHealthRoutes({ apiVersion }));
   app.route("/api/auth", createAuthRoutes({ authService, deviceService, cookieSecure }));

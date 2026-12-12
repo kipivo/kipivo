@@ -485,6 +485,48 @@ export const coreContract = {
         }),
       ),
   },
+  providers: {
+    list: oc.output(
+      z.array(
+        z.object({
+          name: z.string().min(1),
+          provider: z.enum(["openai", "anthropic", "openai-compatible"]),
+          modelId: z.string().min(1),
+          baseUrl: z.string().optional(),
+          secretKeyName: z.string().optional(),
+          priority: z.number().int().optional(),
+          hasApiKey: z.boolean(),
+        }),
+      ),
+    ),
+    save: oc
+      .input(
+        z.object({
+          profiles: z
+            .array(
+              z.object({
+                name: z.string().min(1),
+                provider: z.enum(["openai", "anthropic", "openai-compatible"]),
+                modelId: z.string().min(1),
+                baseUrl: z.string().optional(),
+                secretKeyName: z.string().optional(),
+                priority: z.number().int().optional(),
+              }),
+            )
+            .min(1),
+        }),
+      )
+      .output(z.object({ ok: z.literal(true), count: z.number().int().positive() })),
+    test: oc.input(z.object({ profileName: z.string().min(1) })).output(
+      z.object({
+        ok: z.boolean(),
+        profileName: z.string(),
+        provider: z.string(),
+        modelId: z.string(),
+        detail: z.string(),
+      }),
+    ),
+  },
   daemon: {
     shutdown: oc
       .input(z.object({ reason: z.string().optional() }).optional())

@@ -189,12 +189,17 @@ export function createAuthRoutes(deps: {
     }
 
     const reqUrl = new URL(c.req.url);
-    const redirectTo =
-      reqUrl.searchParams.get("redirect_to") ?? "http://localhost:3000/account/devices";
+    const forwardedProto = c.req.header("x-forwarded-proto")?.split(",")[0]?.trim();
+    const forwardedHost = c.req.header("x-forwarded-host")?.split(",")[0]?.trim();
+    const callbackBaseUrl =
+      forwardedProto && forwardedHost
+        ? `${forwardedProto}://${forwardedHost}`
+        : `${reqUrl.protocol}//${reqUrl.host}`;
+    const redirectTo = reqUrl.searchParams.get("redirect_to") ?? `${callbackBaseUrl}/devices`;
     const started = authService.startOAuth({
       provider: parsed.data,
       redirectTo,
-      callbackBaseUrl: `${reqUrl.protocol}//${reqUrl.host}`,
+      callbackBaseUrl,
     });
 
     if (reqUrl.searchParams.get("format") === "json") {

@@ -1,33 +1,30 @@
 {
   "expo": {
-    "name": "Kipivo",
+    "name": "Kipivo Companion",
     "slug": "kipivo-mobile",
     "version": "0.0.1",
     "scheme": "kipivo",
     "orientation": "portrait",
-    "userInterfaceStyle": "dark",
-    "newArchEnabled": true,
+    "userInterfaceStyle": "automatic",
     "ios": {
-      "bundleIdentifier": "com.kipivo.mobile",
+      "bundleIdentifier": "com.kipivo.companion",
       "supportsTablet": true,
-      "infoPlist": {
-        "NSSupportsLiveActivities": true
-      }
+      "associatedDomains": ["applinks:kipivo.com", "applinks:next.kipivo.com"]
     },
     "android": {
-      "package": "com.kipivo.mobile",
+      "package": "com.kipivo.companion",
       "intentFilters": [
         {
           "action": "VIEW",
           "autoVerify": true,
-          "data": [{ "scheme": "kipivo" }],
+          "data": [
+            { "scheme": "https", "host": "kipivo.com", "pathPrefix": "/mobile-sign-in" },
+            { "scheme": "https", "host": "next.kipivo.com", "pathPrefix": "/mobile-sign-in" }
+          ],
           "category": ["BROWSABLE", "DEFAULT"]
         }
       ]
     },
-    "extra": {
-      "zeroContentPush": true,
-      "defaultPtyMode": "read-only"
-    }
+    "plugins": ["expo-router"]
   }
 }

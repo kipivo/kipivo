@@ -13,7 +13,17 @@ export interface SettingsDrawerProps {
   onStatusMessage: (msg: string) => void;
 }
 
-type DrawerTab = "keys" | "mcp" | "pairing" | "maintenance";
+type DrawerTab = "models" | "keys" | "mcp" | "pairing" | "maintenance";
+
+interface ProviderStatusItem {
+  name: string;
+  provider: "openai" | "anthropic" | "openai-compatible";
+  modelId: string;
+  baseUrl?: string;
+  secretKeyName?: string;
+  priority?: number;
+  hasApiKey: boolean;
+}
 
 interface McpSummary {
   servers: Array<{
@@ -107,7 +117,16 @@ export function SettingsDrawer({
   onClose,
   onStatusMessage,
 }: SettingsDrawerProps) {
-  const [tab, setTab] = useState<DrawerTab>("keys");
+  const [tab, setTab] = useState<DrawerTab>("models");
+
+  // Models / ProviderPool state
+  const [providers, setProviders] = useState<ProviderStatusItem[]>([]);
+  const [newProfileName, setNewProfileName] = useState("");
+  const [newProviderKind, setNewProviderKind] = useState<
+    "openai" | "anthropic" | "openai-compatible"
+  >("openai-compatible");
+  const [newModelId, setNewModelId] = useState("");
+  const [newBaseUrl, setNewBaseUrl] = useState("");
 
   // Secrets state
   const [secretKeys, setSecretKeys] = useState<string[]>([]);
@@ -144,14 +163,55 @@ export function SettingsDrawer({
     }
   }, [client, connected]);
 
+  const loadProviders = useCallback(async () => {
+    if (!connected) return;
+    try {
+      const list = await client.rpc.providers.list();
+      setProviders(list);
+    } catch {
+      setProviders([]);
+    }
+  }, [client, connected]);
+
   useEffect(() => {
     if (!open) return;
     setDrawerNotice(null);
+    void loadProviders();
     void loadSecrets();
     void loadMcp();
-  }, [open, loadSecrets, loadMcp]);
+  }, [open, loadProviders, loadSecrets, loadMcp]);
 
   if (!open) return null;
+
+  async function handleAddProviderProfile() {
+    if (!connected || !newProfileName.trim() || !newModelId.trim()) return;
+    const nextProfiles = [
+      ...providers.map(({ hasApiKey: _has, ...rest }) => rest),
+      {
+        name: newProfileName.trim(),
+        provider: newProviderKind,
+        modelId: newModelId.trim(),
+        ...(newBaseUrl.trim() ? { baseUrl: newBaseUrl.trim() } : {}),
+        secretKeyName:
+          newProviderKind === "anthropic"
+            ? "provider.anthropic.api_key"
+            : "provider.openai.api_key",
+        priority: 30,
+      },
+    ];
+    await client.rpc.providers.save({ profiles: nextProfiles });
+    setNewProfileName("");
+    setNewModelId("");
+    setNewBaseUrl("");
+    await loadProviders();
+    setDrawerNotice("Saved model profile to local ProviderPool.");
+  }
+
+  async function handleTestProvider(profileName: string) {
+    if (!connected) return;
+    const res = await client.rpc.providers.test({ profileName });
+    setDrawerNotice(`${res.ok ? "✓" : "✕"} ${res.profileName} (${res.modelId}): ${res.detail}`);
+  }
 
   async function handleSaveSecret() {
     if (!secretName.trim() || !secretValue.trim()) return;
@@ -243,13 +303,14 @@ export function SettingsDrawer({
           </Button>
         </div>
 
-        <div className="flex gap-1 border-b border-border px-4 py-2">
+        <div className="flex flex-wrap gap-1 border-b border-border px-4 py-2">
           {(
             [
-              ["keys", "Provider Keys"],
-              ["mcp", "MCP Servers"],
-              ["pairing", "Mobile Pairing"],
-              ["maintenance", "Backup & Diag"],
+              ["models", "Models"],
+              ["keys", "Keys"],
+              ["mcp", "MCP"],
+              ["pairing", "Pairing QR"],
+              ["maintenance", "Backup"],
             ] as const
           ).map(([id, label]) => (
             <Button
@@ -267,6 +328,84 @@ export function SettingsDrawer({
           {drawerNotice && (
             <div className="rounded-md border border-border bg-muted/40 px-3 py-2 text-xs text-primary">
               {drawerNotice}
+            </div>
+          )}
+
+          {tab === "models" && (
+            <div className="space-y-4">
+              <p className="text-xs text-muted-foreground">
+                Configure primary & failover LLM profiles for <code>PiHarnessAdapter</code>. Keys
+                are read from your local <code>0600</code> vault.
+              </p>
+              <div className="space-y-2">
+                {providers.map((p) => (
+                  <div
+                    key={p.name}
+                    className="flex items-center justify-between rounded-md border border-border px-3 py-2 text-xs"
+                  >
+                    <div>
+                      <strong>{p.name}</strong>{" "}
+                      <Badge tone={p.hasApiKey ? "success" : "warning"}>
+                        {p.hasApiKey ? "Key Ready" : "No Key"}
+                      </Badge>
+                      <div className="font-mono text-[11px] text-muted-foreground">
+                        {p.provider} · {p.modelId}
+                      </div>
+                    </div>
+                    <Button
+                      size="sm"
+                      variant="secondary"
+                      onClick={() => void handleTestProvider(p.name)}
+                    >
+                      Test
+                    </Button>
+                  </div>
+                ))}
+              </div>
+              <div className="space-y-2 border-t border-border pt-3">
+                <span className="text-xs font-semibold text-muted-foreground">
+                  Add Custom / OpenAI-Compatible Profile
+                </span>
+                <input
+                  type="text"
+                  value={newProfileName}
+                  onChange={(e) => setNewProfileName(e.target.value)}
+                  placeholder="Profile name (e.g. openrouter-claude)"
+                  className="w-full rounded-md border border-border bg-background px-3 py-1.5 text-xs"
+                />
+                <select
+                  value={newProviderKind}
+                  onChange={(e) =>
+                    setNewProviderKind(
+                      e.target.value as "openai" | "anthropic" | "openai-compatible",
+                    )
+                  }
+                  className="w-full rounded-md border border-border bg-background px-3 py-1.5 text-xs"
+                >
+                  <option value="openai">OpenAI</option>
+                  <option value="anthropic">Anthropic</option>
+                  <option value="openai-compatible">
+                    OpenAI-Compatible (Ollama/vLLM/OpenRouter)
+                  </option>
+                </select>
+                <input
+                  type="text"
+                  value={newModelId}
+                  onChange={(e) => setNewModelId(e.target.value)}
+                  placeholder="Model ID (e.g. gpt-5-codex or claude-sonnet-4-5)"
+                  className="w-full rounded-md border border-border bg-background px-3 py-1.5 font-mono text-xs"
+                />
+                <input
+                  type="text"
+                  value={newBaseUrl}
+                  onChange={(e) => setNewBaseUrl(e.target.value)}
+                  placeholder="Optional Base URL (e.g. http://127.0.0.1:11434/v1)"
+                  className="w-full rounded-md border border-border bg-background px-3 py-1.5 font-mono text-xs"
+                />
+                <Button size="sm" variant="primary" onClick={() => void handleAddProviderProfile()}>
+                  Add Model Profile
+                </Button>
+              </div>
             </div>
           )}
 

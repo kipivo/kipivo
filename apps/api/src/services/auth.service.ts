@@ -15,6 +15,7 @@ import {
   sha256Hex,
   verifyPassword,
 } from "../lib/crypto.js";
+import { DevOutboxEmailDelivery, type EmailDeliveryPort } from "../lib/email.js";
 import type { CloudApiStore, StoredUserRecord } from "../store/types.js";
 
 export const SESSION_TTL_MS = 7 * 24 * 60 * 60_000;
@@ -48,6 +49,7 @@ export interface OneTimeTokenRecord {
 export interface OAuthStateRecord {
   provider: OAuthProvider;
   redirectTo: string;
+  callbackUrl: string;
   expiresAtMs: number;
 }
 
@@ -66,6 +68,9 @@ export class AuthService {
   readonly #nowMs: () => number;
   readonly #allowDevTokenPreview: boolean;
   readonly #oauthConfigs: Partial<Record<OAuthProvider, OAuthProviderConfig>>;
+  readonly #emailDelivery: EmailDeliveryPort;
+  readonly #appWebOrigin: string;
+  readonly #fetchImpl: typeof fetch;
   readonly #magicLinks = new Map<string, OneTimeTokenRecord>();
   readonly #passwordResets = new Map<string, OneTimeTokenRecord>();
   readonly #oauthStates = new Map<string, OAuthStateRecord>();
@@ -76,12 +81,18 @@ export class AuthService {
     nowMs: () => number;
     allowDevTokenPreview?: boolean;
     oauthConfigs?: Partial<Record<OAuthProvider, OAuthProviderConfig>>;
+    emailDelivery?: EmailDeliveryPort;
+    appWebOrigin?: string;
+    fetchImpl?: typeof fetch;
   }) {
     this.#store = deps.store;
     this.#authCodes = deps.authCodes;
     this.#nowMs = deps.nowMs;
     this.#allowDevTokenPreview = deps.allowDevTokenPreview ?? true;
     this.#oauthConfigs = deps.oauthConfigs ?? {};
+    this.#emailDelivery = deps.emailDelivery ?? new DevOutboxEmailDelivery();
+    this.#appWebOrigin = (deps.appWebOrigin ?? "http://localhost:3000").replace(/\/+$/, "");
+    this.#fetchImpl = deps.fetchImpl ?? globalThis.fetch;
   }
 
   async signUpWithEmail(input: EmailSignUpInput): Promise<ServiceResult<IssuedSession>> {
@@ -209,6 +220,15 @@ export class AuthService {
       expiresAtMs,
       used: false,
     });
+
+    const signInLink = `${this.#appWebOrigin}/sign-in?magic_token=${encodeURIComponent(rawToken)}`;
+    await this.#emailDelivery.send({
+      to: email,
+      subject: "Your Kipivo one-time sign-in link",
+      text: `Use this one-time token (valid for 15 minutes) to sign in to Kipivo: ${rawToken}\nOr open: ${signInLink}`,
+      html: `<p>Use this one-time token (valid for 15 minutes) to sign in to Kipivo:</p><p><code>${rawToken}</code></p><p><a href="${signInLink}">Sign in to Kipivo</a></p>`,
+    });
+
     return {
       ok: true,
       expiresAt: new Date(expiresAtMs).toISOString(),
@@ -268,6 +288,14 @@ export class AuthService {
       used: false,
     });
 
+    const resetLink = `${this.#appWebOrigin}/reset-password?token=${encodeURIComponent(rawToken)}`;
+    await this.#emailDelivery.send({
+      to: normalized,
+      subject: "Reset your Kipivo password",
+      text: `Reset your Kipivo password within 15 minutes: ${resetLink}`,
+      html: `<p>Reset your Kipivo password within 15 minutes:</p><p><a href="${resetLink}">${resetLink}</a></p>`,
+    });
+
     return {
       ok: true,
       expiresAt: new Date(expiresAtMs).toISOString(),
@@ -312,15 +340,16 @@ export class AuthService {
     mode: "provider" | "dev_preview";
   } {
     const state = generateOpaqueToken(16);
+    const config = this.#oauthConfigs[input.provider];
+    const callbackUrl = `${input.callbackBaseUrl.replace(/\/+$/, "")}/api/auth/oauth/${input.provider}/callback`;
     this.#oauthStates.set(state, {
       provider: input.provider,
       redirectTo: input.redirectTo,
+      callbackUrl,
       expiresAtMs: this.#nowMs() + ONE_TIME_TOKEN_TTL_MS,
     });
 
-    const config = this.#oauthConfigs[input.provider];
-    const callbackUrl = `${input.callbackBaseUrl.replace(/\/+$/, "")}/api/auth/oauth/${input.provider}/callback`;
-    if (config?.clientId) {
+    if (config?.clientId && config.clientSecret) {
       const authBase =
         input.provider === "github"
           ? "https://github.com/login/oauth/authorize"
@@ -379,9 +408,34 @@ export class AuthService {
       };
     }
 
-    const email = (input.email?.trim() || `${input.provider}.user@kipivo.dev`).toLowerCase();
-    const displayName =
-      input.name?.trim() || (input.provider === "github" ? "GitHub User" : "Google User");
+    let rawEmail = input.email?.trim() || "";
+    let rawName = input.name?.trim() || "";
+
+    const config = this.#oauthConfigs[input.provider];
+    if (config?.clientId && config.clientSecret) {
+      const exchanged = await this.#exchangeProviderCode({
+        provider: input.provider,
+        clientId: config.clientId,
+        clientSecret: config.clientSecret,
+        code: input.code,
+        redirectUri: stateRecord.callbackUrl,
+      });
+      if (!exchanged.ok) {
+        return exchanged;
+      }
+      rawEmail = exchanged.data.email;
+      rawName = exchanged.data.name;
+    } else if (!this.#allowDevTokenPreview) {
+      return {
+        ok: false,
+        status: 400,
+        code: "OAUTH_NOT_CONFIGURED",
+        message: `OAuth provider "${input.provider}" is not configured`,
+      };
+    }
+
+    const email = (rawEmail || `${input.provider}.user@kipivo.dev`).toLowerCase();
+    const displayName = rawName || (input.provider === "github" ? "GitHub User" : "Google User");
 
     let user = await this.#store.findUserByEmail(email);
     if (!user) {
@@ -405,6 +459,161 @@ export class AuthService {
       data: {
         issued,
         redirectTo: stateRecord.redirectTo,
+      },
+    };
+  }
+
+  async #exchangeProviderCode(input: {
+    provider: OAuthProvider;
+    clientId: string;
+    clientSecret: string;
+    code: string;
+    redirectUri: string;
+  }): Promise<ServiceResult<{ email: string; name: string }>> {
+    if (input.provider === "github") {
+      const tokenRes = await this.#fetchImpl("https://github.com/login/oauth/access_token", {
+        method: "POST",
+        headers: {
+          accept: "application/json",
+          "content-type": "application/json",
+        },
+        body: JSON.stringify({
+          client_id: input.clientId,
+          client_secret: input.clientSecret,
+          code: input.code,
+          redirect_uri: input.redirectUri,
+        }),
+      });
+      if (!tokenRes.ok) {
+        return {
+          ok: false,
+          status: 401,
+          code: "OAUTH_EXCHANGE_FAILED",
+          message: `GitHub token exchange failed (HTTP ${tokenRes.status})`,
+        };
+      }
+      const tokenData = (await tokenRes.json()) as { access_token?: string };
+      if (!tokenData.access_token) {
+        return {
+          ok: false,
+          status: 401,
+          code: "OAUTH_EXCHANGE_FAILED",
+          message: "GitHub token exchange returned no access_token",
+        };
+      }
+      const userRes = await this.#fetchImpl("https://api.github.com/user", {
+        headers: {
+          authorization: `Bearer ${tokenData.access_token}`,
+          accept: "application/vnd.github+json",
+          "user-agent": "kipivo-cloud-api",
+        },
+      });
+      if (!userRes.ok) {
+        return {
+          ok: false,
+          status: 401,
+          code: "OAUTH_USERINFO_FAILED",
+          message: `GitHub userinfo failed (HTTP ${userRes.status})`,
+        };
+      }
+      const userJson = (await userRes.json()) as {
+        email?: string | null;
+        name?: string | null;
+        login?: string;
+      };
+      let resolvedEmail = userJson.email ?? "";
+      if (!resolvedEmail) {
+        const emailsRes = await this.#fetchImpl("https://api.github.com/user/emails", {
+          headers: {
+            authorization: `Bearer ${tokenData.access_token}`,
+            accept: "application/vnd.github+json",
+            "user-agent": "kipivo-cloud-api",
+          },
+        });
+        if (emailsRes.ok) {
+          const emails = (await emailsRes.json()) as Array<{
+            email: string;
+            primary: boolean;
+            verified: boolean;
+          }>;
+          resolvedEmail =
+            emails.find((e) => e.primary && e.verified)?.email ??
+            emails.find((e) => e.verified)?.email ??
+            emails[0]?.email ??
+            "";
+        }
+      }
+      if (!resolvedEmail) {
+        return {
+          ok: false,
+          status: 400,
+          code: "OAUTH_EMAIL_MISSING",
+          message: "GitHub account has no verified email address",
+        };
+      }
+      return {
+        ok: true,
+        data: {
+          email: resolvedEmail,
+          name: userJson.name || userJson.login || resolvedEmail.split("@")[0] || "GitHub User",
+        },
+      };
+    }
+
+    const form = new URLSearchParams({
+      client_id: input.clientId,
+      client_secret: input.clientSecret,
+      code: input.code,
+      redirect_uri: input.redirectUri,
+      grant_type: "authorization_code",
+    });
+    const tokenRes = await this.#fetchImpl("https://oauth2.googleapis.com/token", {
+      method: "POST",
+      headers: { "content-type": "application/x-www-form-urlencoded" },
+      body: form.toString(),
+    });
+    if (!tokenRes.ok) {
+      return {
+        ok: false,
+        status: 401,
+        code: "OAUTH_EXCHANGE_FAILED",
+        message: `Google token exchange failed (HTTP ${tokenRes.status})`,
+      };
+    }
+    const tokenData = (await tokenRes.json()) as { access_token?: string };
+    if (!tokenData.access_token) {
+      return {
+        ok: false,
+        status: 401,
+        code: "OAUTH_EXCHANGE_FAILED",
+        message: "Google token exchange returned no access_token",
+      };
+    }
+    const infoRes = await this.#fetchImpl("https://openidconnect.googleapis.com/v1/userinfo", {
+      headers: { authorization: `Bearer ${tokenData.access_token}` },
+    });
+    if (!infoRes.ok) {
+      return {
+        ok: false,
+        status: 401,
+        code: "OAUTH_USERINFO_FAILED",
+        message: `Google userinfo failed (HTTP ${infoRes.status})`,
+      };
+    }
+    const info = (await infoRes.json()) as { email?: string; name?: string };
+    if (!info.email) {
+      return {
+        ok: false,
+        status: 400,
+        code: "OAUTH_EMAIL_MISSING",
+        message: "Google account has no email address",
+      };
+    }
+    return {
+      ok: true,
+      data: {
+        email: info.email,
+        name: info.name || info.email.split("@")[0] || "Google User",
       },
     };
   }

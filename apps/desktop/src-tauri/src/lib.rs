@@ -79,6 +79,13 @@ fn kipivo_stop_daemon(manager: State<'_, DaemonSidecarManager>) -> bool {
 }
 
 #[tauri::command]
+fn kipivo_auto_start_daemon(
+    manager: State<'_, DaemonSidecarManager>,
+) -> Result<DaemonStatusSnapshot, String> {
+    manager.ensure_running(Duration::from_secs(4))
+}
+
+#[tauri::command]
 fn kipivo_set_keep_alive(keep_alive: bool, manager: State<'_, DaemonSidecarManager>) -> bool {
     manager.set_keep_running_on_window_close(keep_alive)
 }
@@ -149,6 +156,7 @@ pub fn run() {
             kipivo_poll_oauth_callback,
             kipivo_daemon_status,
             kipivo_start_daemon,
+            kipivo_auto_start_daemon,
             kipivo_stop_daemon,
             kipivo_set_keep_alive,
             kipivo_secret_set,

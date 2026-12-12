@@ -460,16 +460,45 @@ export function DesktopOnboardingGate({
                 </div>
               </div>
               {!connected && (
-                <p className="text-muted-foreground">
-                  Start your local daemon via{" "}
-                  <code className="rounded bg-muted px-1 py-0.5 font-mono">kipivo serve</code> and
-                  click Re-check, or continue in local preview mode.
-                </p>
+                <div className="flex flex-col gap-2">
+                  <p className="text-muted-foreground">
+                    Click <strong>Start Local Core</strong> below to auto-launch your local UDS
+                    daemon + Rust Runner without opening a terminal, or run{" "}
+                    <code className="rounded bg-muted px-1 py-0.5 font-mono">kipivo serve</code>{" "}
+                    manually.
+                  </p>
+                  {wizardError && <p className="text-rose-500">{wizardError}</p>}
+                </div>
               )}
-              <div className="flex items-center justify-between pt-2">
-                <Button size="sm" variant="secondary" onClick={() => void onRefreshCore()}>
-                  Re-check Local Core
-                </Button>
+              <div className="flex flex-wrap items-center justify-between gap-2 pt-2">
+                <div className="flex items-center gap-2">
+                  {isTauri && !connected && (
+                    <Button
+                      size="sm"
+                      variant="primary"
+                      disabled={wizardBusy}
+                      onClick={() => {
+                        setWizardBusy(true);
+                        setWizardError(null);
+                        void invoke("kipivo_auto_start_daemon")
+                          .then(() => onRefreshCore())
+                          .catch((err) => {
+                            setWizardError(
+                              err instanceof Error
+                                ? err.message
+                                : "Failed to auto-start Local Core daemon",
+                            );
+                          })
+                          .finally(() => setWizardBusy(false));
+                      }}
+                    >
+                      {wizardBusy ? "Starting Local Core..." : "Start Local Core"}
+                    </Button>
+                  )}
+                  <Button size="sm" variant="secondary" onClick={() => void onRefreshCore()}>
+                    Re-check Local Core
+                  </Button>
+                </div>
                 <Button size="sm" variant="primary" onClick={() => setStep(2)}>
                   Continue to Workspace Setup →
                 </Button>

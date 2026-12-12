@@ -1,3 +1,4 @@
+export { MobileCompanionShell, type MobileCompanionSnapshot } from "./app-shell.js";
 export {
   applyMobileDeepLink,
   buildMobileTabs,

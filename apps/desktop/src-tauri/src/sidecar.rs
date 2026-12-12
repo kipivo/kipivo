@@ -1,4 +1,5 @@
 use std::collections::HashMap;
+use std::path::PathBuf;
 use std::process::{Child, Command, Stdio};
 use std::sync::Mutex;
 use std::thread;
@@ -128,6 +129,29 @@ impl DaemonSidecarManager {
         Ok(pid)
     }
 
+    /// Auto-discovers local `kipivo` CLI + `kipivod` binary, spawns `kipivo serve` if offline,
+    /// and waits up to `wait_timeout` for UDS readiness so Desktop works with zero terminal commands.
+    pub fn ensure_running(&self, wait_timeout: Duration) -> Result<DaemonStatusSnapshot, String> {
+        let current = self.status();
+        if current.running {
+            return Ok(current);
+        }
+
+        let spec = resolve_local_daemon_spec()?;
+        self.spawn_managed_child(&spec)?;
+
+        let deadline = Instant::now() + wait_timeout;
+        while Instant::now() < deadline {
+            let snap = self.status();
+            if snap.running {
+                return Ok(snap);
+            }
+            thread::sleep(Duration::from_millis(100));
+        }
+
+        Ok(self.status())
+    }
+
     /// Graceful RPC shutdown followed by bounded wait and forced kill fallback so zero orphan processes remain.
     pub fn shutdown_graceful(&self, timeout: Duration) {
         let (child_opt, state_dir) = {
@@ -167,6 +191,85 @@ impl Drop for DaemonSidecarManager {
     fn drop(&mut self) {
         self.shutdown_graceful(Duration::from_millis(500));
     }
+}
+
+pub fn resolve_local_daemon_spec() -> Result<DaemonSpawnSpec, String> {
+    let home = std::env::var("HOME")
+        .or_else(|_| std::env::var("USERPROFILE"))
+        .unwrap_or_else(|_| ".".to_string());
+    let cwd = std::env::current_dir().unwrap_or_else(|_| PathBuf::from("."));
+
+    // Search upward from cwd (handles running from `apps/desktop/src-tauri` or repo root)
+    let mut roots = vec![cwd.clone()];
+    let mut cursor = cwd.as_path();
+    for _ in 0..4 {
+        if let Some(parent) = cursor.parent() {
+            roots.push(parent.to_path_buf());
+            cursor = parent;
+        }
+    }
+
+    let runner_bin = std::env::var("KIPIVO_RUNNER_BIN")
+        .ok()
+        .map(PathBuf::from)
+        .filter(|p| p.exists())
+        .or_else(|| {
+            for r in &roots {
+                for rel in ["target/release/kipivod", "target/debug/kipivod"] {
+                    let cand = r.join(rel);
+                    if cand.exists() {
+                        return Some(cand);
+                    }
+                }
+            }
+            let home_bin = PathBuf::from(&home).join(".kipivo/bin/kipivod");
+            home_bin.exists().then_some(home_bin)
+        });
+
+    let mut extra_args = Vec::new();
+    if let Some(bin) = runner_bin {
+        extra_args.push("--runner-bin".to_string());
+        extra_args.push(bin.to_string_lossy().to_string());
+    }
+
+    // 1. Installed `kipivo` binary under ~/.kipivo/bin/kipivo
+    let installed_cli = PathBuf::from(&home).join(".kipivo/bin/kipivo");
+    if installed_cli.exists() {
+        let mut args = vec!["serve".to_string()];
+        args.extend(extra_args);
+        return Ok(DaemonSpawnSpec {
+            program: installed_cli.to_string_lossy().to_string(),
+            args,
+            state_dir: None,
+        });
+    }
+
+    // 2. Monorepo built CLI entry `apps/cli/dist/index.js` launched via Node 24
+    for r in &roots {
+        let cli_entry = r.join("apps/cli/dist/index.js");
+        if cli_entry.exists() {
+            let node_bin = std::env::var("KIPIVO_NODE_BIN")
+                .ok()
+                .filter(|v| !v.trim().is_empty())
+                .unwrap_or_else(|| "node".to_string());
+            let mut args = vec![cli_entry.to_string_lossy().to_string(), "serve".to_string()];
+            args.extend(extra_args);
+            return Ok(DaemonSpawnSpec {
+                program: node_bin,
+                args,
+                state_dir: None,
+            });
+        }
+    }
+
+    // 3. Fallback to `kipivo` on PATH
+    let mut args = vec!["serve".to_string()];
+    args.extend(extra_args);
+    Ok(DaemonSpawnSpec {
+        program: "kipivo".to_string(),
+        args,
+        state_dir: None,
+    })
 }
 
 #[cfg(test)]

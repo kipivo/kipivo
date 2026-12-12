@@ -24,6 +24,7 @@ export {
   type NotificationPolicyConfig,
   type ProactiveOrchestratorOptions,
 } from "./proactive.js";
+export { ProviderRegistry, type ProviderProfileStatus } from "./provider-config.js";
 export {
   RoutineScheduler,
   type RoutineSchedulerOptions,

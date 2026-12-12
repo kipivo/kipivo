@@ -36,6 +36,7 @@ import {
   type DecisionProvider,
   type NotificationPolicyConfig,
 } from "./proactive.js";
+import { ProviderRegistry } from "./provider-config.js";
 import { RoutineScheduler } from "./routine-scheduler.js";
 import { StdioRunnerClient } from "./runner-process.js";
 import { defaultSkillDiscoveryRoots, discoverSkillsIntoRegistry } from "./skills-loader.js";
@@ -136,9 +137,11 @@ export async function startDaemon(options: StartDaemonOptions = {}): Promise<Run
       return undefined;
     }
   };
+  const providerRegistry = new ProviderRegistry(stateDir, resolveLocalSecret);
   const harness =
     options.harness ??
     new PiHarnessAdapter({
+      providerPool: providerRegistry.createPool(),
       transcriptDir: path.join(stateDir, "transcripts"),
       resolveApiKey: resolveLocalSecret,
       compileRunPrompt: (ctx) =>
@@ -479,6 +482,25 @@ export async function startDaemon(options: StartDaemonOptions = {}): Promise<Run
           promotionSummary: evaluation.promotionSummary,
         };
       }),
+    },
+    providers: {
+      list: osImpl.providers.list.handler(() => providerRegistry.listWithStatus()),
+      save: osImpl.providers.save.handler(({ input }) => ({
+        ok: true as const,
+        count: providerRegistry.saveProfiles(
+          input.profiles.map((p) => ({
+            name: p.name,
+            provider: p.provider,
+            modelId: p.modelId,
+            ...(p.baseUrl ? { baseUrl: p.baseUrl } : {}),
+            ...(p.secretKeyName ? { secretKeyName: p.secretKeyName } : {}),
+            ...(p.priority !== undefined ? { priority: p.priority } : {}),
+          })),
+        ),
+      })),
+      test: osImpl.providers.test.handler(({ input }) =>
+        providerRegistry.testProfile(input.profileName, options.mcpFetchImpl),
+      ),
     },
     daemon: {
       shutdown: osImpl.daemon.shutdown.handler(({ input }) => {

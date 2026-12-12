@@ -4,6 +4,7 @@ import { createAuthClient, startNativeBrowserAuth } from "@kipivo/auth/client";
 import { CLOUD_MIGRATIONS_DIR } from "@kipivo/db";
 import { createTestPg } from "@voidmix/drizzle/testing/pg";
 import { createCloudApiApp } from "./app.js";
+import { ResendEmailDelivery } from "./lib/email.js";
 import { PgCloudApiStore, PgNativeAuthCodeStore } from "./store/postgres.js";
 
 test("apps/api end-to-end backed by real PostgreSQL (PGlite) + Drizzle ORM: auth, single-use PKCE, pairing claim, push tokens, and revocation", async () => {
@@ -174,6 +175,164 @@ test("apps/api end-to-end backed by real PostgreSQL (PGlite) + Drizzle ORM: auth
     const devicesList = await webAuth.listDevices();
     assert.equal(devicesList.length, 1);
     assert.notEqual(devicesList[0]?.revokedAt, null);
+  } finally {
+    await pg.close();
+  }
+});
+
+test("apps/api Postgres store verifies Resend email delivery, Magic Link, Password Reset, and real GitHub/Google OAuth code exchange", async () => {
+  const pg = await createTestPg({ migrationsFolder: CLOUD_MIGRATIONS_DIR });
+  try {
+    const sentEmails: Array<{ to: string[]; subject: string; text: string }> = [];
+    const emailDelivery = new ResendEmailDelivery({
+      apiKey: "re_test_12345",
+      from: "Kipivo <auth@kipivo.com>",
+      async fetchImpl(_input, init) {
+        sentEmails.push(
+          JSON.parse(String(init?.body ?? "{}")) as {
+            to: string[];
+            subject: string;
+            text: string;
+          },
+        );
+        return new Response(JSON.stringify({ id: "email_1" }), { status: 200 });
+      },
+    });
+
+    const app = createCloudApiApp({
+      store: new PgCloudApiStore(pg.db),
+      authCodes: new PgNativeAuthCodeStore(pg.db),
+      emailDelivery,
+      allowDevTokenPreview: true,
+      appWebOrigin: "https://next.kipivo.com",
+      oauthConfigs: {
+        github: { clientId: "gh_cid", clientSecret: "gh_csec" },
+        google: { clientId: "goog_cid", clientSecret: "goog_csec" },
+      },
+      async authFetchImpl(input) {
+        const url = typeof input === "string" ? input : input.toString();
+        if (url === "https://github.com/login/oauth/access_token") {
+          return new Response(JSON.stringify({ access_token: "gh_tok_1" }), { status: 200 });
+        }
+        if (url === "https://api.github.com/user") {
+          return new Response(JSON.stringify({ login: "zack", name: "Zack", email: null }), {
+            status: 200,
+          });
+        }
+        if (url === "https://api.github.com/user/emails") {
+          return new Response(
+            JSON.stringify([{ email: "zack@kipivo.com", primary: true, verified: true }]),
+            { status: 200 },
+          );
+        }
+        if (url === "https://oauth2.googleapis.com/token") {
+          return new Response(JSON.stringify({ access_token: "goog_tok_1" }), { status: 200 });
+        }
+        if (url === "https://openidconnect.googleapis.com/v1/userinfo") {
+          return new Response(JSON.stringify({ email: "zack.g@kipivo.com", name: "Zack G" }), {
+            status: 200,
+          });
+        }
+        return new Response("not found", { status: 404 });
+      },
+    });
+
+    // 1. Magic link triggers Resend email + creates verified Postgres user
+    const magicReq = await app.fetch(
+      new Request("https://api.next.kipivo.com/api/auth/magic-link/request", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ email: "pg.magic@kipivo.com", name: "PG Magic" }),
+      }),
+    );
+    assert.equal(magicReq.status, 200);
+    const { devToken } = (await magicReq.json()) as { devToken: string };
+    assert.equal(sentEmails.length, 1);
+    assert.equal(sentEmails[0]?.to[0], "pg.magic@kipivo.com");
+    assert.ok(sentEmails[0]?.text.includes("https://next.kipivo.com/sign-in?magic_token="));
+
+    const magicVerify = await app.fetch(
+      new Request("https://api.next.kipivo.com/api/auth/magic-link/verify", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ token: devToken }),
+      }),
+    );
+    assert.equal(magicVerify.status, 200);
+
+    // 2. Password reset updates Postgres user password_hash
+    const resetReq = await app.fetch(
+      new Request("https://api.next.kipivo.com/api/auth/password-reset/request", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ email: "pg.magic@kipivo.com" }),
+      }),
+    );
+    const { devToken: resetToken } = (await resetReq.json()) as { devToken: string };
+    assert.equal(sentEmails.length, 2);
+
+    const resetConfirm = await app.fetch(
+      new Request("https://api.next.kipivo.com/api/auth/password-reset/confirm", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ token: resetToken, newPassword: "postgres-reset-password-999" }),
+      }),
+    );
+    assert.equal(resetConfirm.status, 200);
+
+    const signInRes = await app.fetch(
+      new Request("https://api.next.kipivo.com/api/auth/sign-in/email", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({
+          email: "pg.magic@kipivo.com",
+          password: "postgres-reset-password-999",
+        }),
+      }),
+    );
+    assert.equal(signInRes.status, 200);
+
+    // 3. Real GitHub OAuth code -> token -> /user + /user/emails exchange persisted in Postgres
+    const ghStart = await app.fetch(
+      new Request(
+        "https://api.next.kipivo.com/api/auth/oauth/github/start?format=json&redirect_to=https://next.kipivo.com/devices",
+      ),
+    );
+    const ghStarted = (await ghStart.json()) as {
+      state: string;
+      mode: string;
+      authorizationUrl: string;
+    };
+    assert.equal(ghStarted.mode, "provider");
+    assert.ok(ghStarted.authorizationUrl.startsWith("https://github.com/login/oauth/authorize?"));
+
+    const ghCb = await app.fetch(
+      new Request(
+        `https://api.next.kipivo.com/api/auth/oauth/github/callback?format=json&state=${encodeURIComponent(ghStarted.state)}&code=gh_auth_code_1`,
+      ),
+    );
+    assert.equal(ghCb.status, 200);
+    const ghSession = (await ghCb.json()) as { user: { email: string; name: string } };
+    assert.equal(ghSession.user.email, "zack@kipivo.com");
+    assert.equal(ghSession.user.name, "Zack");
+
+    // 4. Real Google OAuth code -> token -> userinfo exchange persisted in Postgres
+    const gStart = await app.fetch(
+      new Request(
+        "https://api.next.kipivo.com/api/auth/oauth/google/start?format=json&redirect_to=https://next.kipivo.com/devices",
+      ),
+    );
+    const gStarted = (await gStart.json()) as { state: string; mode: string };
+    assert.equal(gStarted.mode, "provider");
+
+    const gCb = await app.fetch(
+      new Request(
+        `https://api.next.kipivo.com/api/auth/oauth/google/callback?format=json&state=${encodeURIComponent(gStarted.state)}&code=goog_auth_code_1`,
+      ),
+    );
+    assert.equal(gCb.status, 200);
+    const gSession = (await gCb.json()) as { user: { email: string } };
+    assert.equal(gSession.user.email, "zack.g@kipivo.com");
   } finally {
     await pg.close();
   }
