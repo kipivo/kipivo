@@ -247,12 +247,14 @@ export interface DiffReviewCommentSubmission {
 export function DiffReviewPane({
   files,
   comments = [],
+  canSteer = true,
   onAddComment,
   onSubmitComment,
   onResolveComment,
 }: {
   files: readonly ParsedDiffFile[];
   comments?: readonly ReviewComment[];
+  canSteer?: boolean;
   onAddComment?: (file: string, lineNumber: number) => void;
   onSubmitComment?: (submission: DiffReviewCommentSubmission) => void;
   onResolveComment?: (comment: ReviewComment) => void;
@@ -290,7 +292,7 @@ export function DiffReviewPane({
       lineEnd: draftTarget.line,
       hunkHash: draftTarget.hunkHash,
       body: draftBody.trim(),
-      steerRun,
+      steerRun: canSteer && steerRun,
     });
     setDraftTarget(null);
     setDraftBody("");
@@ -304,14 +306,16 @@ export function DiffReviewPane({
             <span className="font-mono text-foreground">
               {t("panes.inline")} {draftTarget.file}:L{draftTarget.line}
             </span>
-            <label className="flex items-center gap-1.5 text-muted-foreground">
-              <input
-                type="checkbox"
-                checked={steerRun}
-                onChange={(e) => setSteerRun(e.target.checked)}
-              />
-              {t("panes.steer")}
-            </label>
+            {canSteer && (
+              <label className="flex items-center gap-1.5 text-muted-foreground">
+                <input
+                  type="checkbox"
+                  checked={steerRun}
+                  onChange={(e) => setSteerRun(e.target.checked)}
+                />
+                {t("panes.steer")}
+              </label>
+            )}
           </div>
           <div className="flex gap-2">
             <input

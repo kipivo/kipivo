@@ -124,6 +124,7 @@ export function SettingsDrawer({
 
   // Models / ProviderPool state
   const [providers, setProviders] = useState<ProviderStatusItem[]>([]);
+  const [savingProfile, setSavingProfile] = useState(false);
   const [newProfileName, setNewProfileName] = useState("");
   const [newProviderKind, setNewProviderKind] = useState<
     "openai" | "anthropic" | "openai-compatible"
@@ -173,8 +174,9 @@ export function SettingsDrawer({
       setProviders(list);
     } catch {
       setProviders([]);
+      setDrawerNotice(t("cockpit.modelsError"));
     }
-  }, [client, connected]);
+  }, [client, connected, t]);
 
   useEffect(() => {
     if (!open) return;
@@ -187,27 +189,48 @@ export function SettingsDrawer({
   if (!open) return null;
 
   async function handleAddProviderProfile() {
-    if (!connected || !newProfileName.trim() || !newModelId.trim()) return;
-    const nextProfiles = [
-      ...providers.map(({ hasApiKey: _has, ...rest }) => rest),
-      {
-        name: newProfileName.trim(),
-        provider: newProviderKind,
-        modelId: newModelId.trim(),
-        ...(newBaseUrl.trim() ? { baseUrl: newBaseUrl.trim() } : {}),
-        secretKeyName:
-          newProviderKind === "anthropic"
-            ? "provider.anthropic.api_key"
-            : "provider.openai.api_key",
-        priority: 30,
-      },
-    ];
-    await client.rpc.providers.save({ profiles: nextProfiles });
-    setNewProfileName("");
-    setNewModelId("");
-    setNewBaseUrl("");
-    await loadProviders();
-    setDrawerNotice(t("settings.saved"));
+    if (!connected || savingProfile || !providers.length) return;
+    const name = newProfileName.trim();
+    const modelId = newModelId.trim();
+    const baseUrl = newBaseUrl.trim();
+    if (!name || !modelId || providers.some((p) => p.name === name)) {
+      setDrawerNotice(t("settings.invalidProfile"));
+      return;
+    }
+    if (
+      (newProviderKind === "openai-compatible" && !baseUrl) ||
+      (baseUrl && (!URL.canParse(baseUrl) || !/^https?:\/\//.test(baseUrl)))
+    ) {
+      setDrawerNotice(t("settings.invalidUrl"));
+      return;
+    }
+    setSavingProfile(true);
+    try {
+      const secretKeyName = baseUrl
+        ? `provider.custom.${crypto.randomUUID()}`
+        : `provider.${newProviderKind}.api_key`;
+      const nextProfiles = [
+        ...providers.map(({ hasApiKey: _has, ...rest }) => rest),
+        {
+          name,
+          provider: newProviderKind,
+          modelId,
+          ...(baseUrl ? { baseUrl } : {}),
+          secretKeyName,
+          priority: 30,
+        },
+      ];
+      await client.rpc.providers.save({ profiles: nextProfiles });
+      setNewProfileName("");
+      setNewModelId("");
+      setNewBaseUrl("");
+      setDrawerNotice(t("settings.saved"));
+      await loadProviders();
+    } catch {
+      setDrawerNotice(t("settings.profileError"));
+    } finally {
+      setSavingProfile(false);
+    }
   }
 
   async function handleTestProvider(profileName: string) {
@@ -225,7 +248,7 @@ export function SettingsDrawer({
     try {
       await invoke("kipivo_secret_set", { key: secretName.trim(), value: secretValue.trim() });
       setSecretValue("");
-      await loadSecrets();
+      await Promise.all([loadSecrets(), loadProviders()]);
       setDrawerNotice(t("settings.stored", { name: secretName.trim() }));
     } catch (err) {
       setDrawerNotice(err instanceof Error ? err.message : t("settings.saveError"));
@@ -234,9 +257,13 @@ export function SettingsDrawer({
 
   async function handleDeleteSecret(key: string) {
     if (!isTauri) return;
-    await invoke("kipivo_secret_delete", { key }).catch(() => {});
-    await loadSecrets();
-    setDrawerNotice(t("settings.deleted", { name: key }));
+    try {
+      await invoke("kipivo_secret_delete", { key });
+      await Promise.all([loadSecrets(), loadProviders()]);
+      setDrawerNotice(t("settings.deleted", { name: key }));
+    } catch {
+      setDrawerNotice(t("settings.deleteError"));
+    }
   }
 
   async function handleRegisterMcp() {
@@ -352,6 +379,20 @@ export function SettingsDrawer({
                         {p.provider} · {p.modelId}
                       </div>
                     </div>
+                    {p.secretKeyName && (
+                      <Button
+                        size="sm"
+                        variant="ghost"
+                        onClick={() => {
+                          setSecretValue("");
+                          setSecretName(p.secretKeyName!);
+                          setDrawerNotice(t("settings.keyFor", { profile: p.name }));
+                          setTab("keys");
+                        }}
+                      >
+                        {t("settings.setKey")}
+                      </Button>
+                    )}
                     <Button
                       size="sm"
                       variant="secondary"
@@ -397,10 +438,19 @@ export function SettingsDrawer({
                   type="text"
                   value={newBaseUrl}
                   onChange={(e) => setNewBaseUrl(e.target.value)}
-                  placeholder={t("settings.url")}
+                  placeholder={t(
+                    newProviderKind === "openai-compatible"
+                      ? "settings.requiredUrl"
+                      : "settings.url",
+                  )}
                   className="w-full rounded-md border border-border bg-background px-3 py-1.5 font-mono text-xs"
                 />
-                <Button size="sm" variant="primary" onClick={() => void handleAddProviderProfile()}>
+                <Button
+                  size="sm"
+                  variant="primary"
+                  disabled={!providers.length || savingProfile}
+                  onClick={() => void handleAddProviderProfile()}
+                >
                   {t("settings.add")}
                 </Button>
               </div>

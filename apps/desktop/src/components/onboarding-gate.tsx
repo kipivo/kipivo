@@ -42,8 +42,9 @@ export interface DesktopOnboardingGateProps {
   client: KipivoClient;
   onAuthenticated: (account: DesktopAuthAccount) => void;
   onRefreshCore: () => Promise<void>;
-  onWorkspaceCreated: (workspace: Workspace) => Promise<void>;
-  onCompleteOnboarding: (selectedWorkspaceId: string | null) => void;
+  activeWorkspaceId: string | null;
+  onWorkspaceCreated: (workspace: Workspace) => void;
+  onCompleteOnboarding: (selectedWorkspaceId: string | null, projectId?: string) => void;
   onSignOut: () => void;
 }
 
@@ -69,6 +70,7 @@ export function DesktopOnboardingGate({
   client,
   onAuthenticated,
   onRefreshCore,
+  activeWorkspaceId,
   onWorkspaceCreated,
   onCompleteOnboarding,
   onSignOut,
@@ -100,16 +102,21 @@ export function DesktopOnboardingGate({
   const [projectName, setProjectName] = useState("kipivo");
   const [projectPath, setProjectPath] = useState("");
   const [projectKind, setProjectKind] = useState<ProjectKind>("git");
-  const [selectedWsId, setSelectedWsId] = useState<string | null>(workspaces[0]?.id ?? null);
+  // Undefined follows the initial Core snapshot. Null explicitly creates a workspace.
+  const [workspaceChoice, setWorkspaceChoice] = useState<string | null>();
+  const selectedWsId =
+    workspaceChoice === undefined
+      ? (activeWorkspaceId ?? workspaces[0]?.id ?? null)
+      : workspaceChoice;
+  const [registeredProjectId, setRegisteredProjectId] = useState<string>();
   const [wizardBusy, setWizardBusy] = useState(false);
   const [wizardError, setWizardError] = useState<string | null>(null);
   const [keepAlive, setKeepAlive] = useState(true);
 
-  useEffect(() => {
-    if (!selectedWsId && workspaces[0]) {
-      setSelectedWsId(workspaces[0].id);
-    }
-  }, [selectedWsId, workspaces]);
+  function chooseWorkspace(id: string | null) {
+    setWorkspaceChoice(id);
+    setRegisteredProjectId(undefined);
+  }
 
   useEffect(() => {
     return () => {
@@ -238,16 +245,18 @@ export function DesktopOnboardingGate({
           name: workspaceName?.trim() || t("setup.defaultWorkspace"),
         });
         wsId = created.id;
-        setSelectedWsId(created.id);
-        await onWorkspaceCreated(created);
+        chooseWorkspace(created.id);
+        onWorkspaceCreated(created);
       }
       if (projectPath.trim()) {
-        await client.rpc.projects.register({
+        const project = await client.rpc.projects.register({
           workspaceId: wsId,
           name: projectName.trim() || "main-project",
           kind: projectKind,
           rootPath: projectPath.trim(),
         });
+        setRegisteredProjectId(project.id);
+        setProjectPath("");
       }
       setStep(3);
     } catch (err) {
@@ -579,7 +588,7 @@ export function DesktopOnboardingGate({
                         type="button"
                         size="sm"
                         variant={selectedWsId === ws.id ? "primary" : "secondary"}
-                        onClick={() => setSelectedWsId(ws.id)}
+                        onClick={() => chooseWorkspace(ws.id)}
                       >
                         {ws.name}
                       </Button>
@@ -588,7 +597,7 @@ export function DesktopOnboardingGate({
                       type="button"
                       size="sm"
                       variant={selectedWsId === null ? "primary" : "ghost"}
-                      onClick={() => setSelectedWsId(null)}
+                      onClick={() => chooseWorkspace(null)}
                     >
                       {t("setup.newWorkspace")}
                     </Button>
@@ -687,7 +696,7 @@ export function DesktopOnboardingGate({
                 <Button
                   size="sm"
                   variant="primary"
-                  onClick={() => onCompleteOnboarding(selectedWsId)}
+                  onClick={() => onCompleteOnboarding(selectedWsId, registeredProjectId)}
                 >
                   {t("setup.enter")}
                 </Button>

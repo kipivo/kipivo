@@ -56,6 +56,7 @@ import {
   writePersistedWorkspaceSeq,
   type ToolCallCard,
 } from "../lib/stream-store";
+import { canSteerRun, composerModels, resolveModel, resolveProject } from "../lib/task-target";
 
 export const Route = createFileRoute("/")({
   component: DesktopCockpitPage,
@@ -170,13 +171,14 @@ function DesktopCockpitPage() {
     );
     setAccount(updated);
   }
-  const [selected, setSelected] = useState<string | null>(null);
+  const [selected, setSelected] = useState<{ workspaceId: string; projectId?: string }>();
   if (!authHydrated) return <div>{t("cockpit.initializing")}</div>;
   return (
     <LocalCockpit
-      key={JSON.stringify([account?.user.id, selected])}
-      selected={selected}
-      selectWorkspace={setSelected}
+      key={JSON.stringify([account?.user.id, selected?.workspaceId])}
+      selected={selected?.workspaceId}
+      initialProjectId={selected?.projectId}
+      selectWorkspace={(workspaceId, projectId) => setSelected({ workspaceId, projectId })}
       account={account}
       onLogin={saveAccount}
       onLogout={signOut}
@@ -186,13 +188,15 @@ function DesktopCockpitPage() {
 
 function LocalCockpit({
   selected,
+  initialProjectId,
   selectWorkspace,
   account,
   onLogin,
   onLogout,
 }: {
-  selected: string | null;
-  selectWorkspace: (id: string) => void;
+  selected?: string;
+  initialProjectId?: string;
+  selectWorkspace: (id: string, projectId?: string) => void;
   account: DesktopAuthAccount | null;
   onLogin: (a: DesktopAuthAccount) => void;
   onLogout: () => void;
@@ -212,6 +216,10 @@ function LocalCockpit({
   const [goals, setGoals] = useState<GoalSummaryItem[]>([]);
   const [memory, setMemory] = useState<MemorySummaryItem[]>([]);
   const [activeWorkspaceId, setActiveWorkspaceId] = useState<string | null>(null);
+  const [projectId, setProjectId] = useState(initialProjectId);
+  const taskProject = resolveProject(projects, activeWorkspaceId, projectId);
+  const [models, setModels] = useState<ReturnType<typeof composerModels> | null>(null);
+  const [modelsFailed, setModelsFailed] = useState(false);
   const [activeRunId, setActiveRunId] = useState<string>("run_active");
   const [activePtyId, setActivePtyId] = useState<string>("pty_active");
   const [ptyOwner, setPtyOwner] = useState<PtyOwner>("human");
@@ -221,7 +229,11 @@ function LocalCockpit({
   const [searchSummary, setSearchSummary] = useState<string | null>(null);
   const [messagesByRun, setMessagesByRun] = useState<Record<string, string[]>>({});
   const [toolCardsByRun, setToolCardsByRun] = useState<Record<string, ToolCallCard[]>>({});
-  const [steerInput, setSteerInput] = useState("");
+  const [steerDrafts, setSteerDrafts] = useState<Record<string, string>>({});
+  const [steerPending, setSteerPending] = useState(false);
+  const activeRun = runs.find((r) => r.id === activeRunId);
+  const steerEnabled = connected && canSteerRun(activeRun);
+  const steerInput = steerDrafts[activeRunId] ?? "";
   const [ptyScreensById, setPtyScreensById] = useState<Record<string, string>>({
     pty_active: "$ kipivod --max-concurrency 8\nPTY ready.\n",
   });
@@ -248,16 +260,12 @@ function LocalCockpit({
     source: string;
   } | null>(null);
   const liveDiffText = review?.runId === activeRunId ? review.diff : null;
+  const [reviewFailed, setReviewFailed] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [statusBanner, setStatusBanner] = useState<string | null>(null);
   const showStreamNotice = useEffectEvent(
-    (
-      key:
-        | "cockpit.interrupted"
-        | "cockpit.reconnected"
-        | "cockpit.mergeError"
-        | "cockpit.reviewError",
-    ) => setStatusBanner(t(key)),
+    (key: "cockpit.interrupted" | "cockpit.reconnected" | "cockpit.mergeError") =>
+      setStatusBanner(t(key)),
   );
   const [inbox, setInbox] = useState(() => createApprovalInbox());
   const [cockpit, setCockpit] = useState<CockpitState>(() => {
@@ -287,6 +295,24 @@ function LocalCockpit({
       deviceId: "host-local-desktop",
     });
   }, []);
+
+  useEffect(() => {
+    if (!connected || settingsOpen) return;
+    let stale = false;
+    setModelsFailed(false);
+    setModels(null);
+    void client.rpc.providers
+      .list()
+      .then((profiles) => {
+        if (!stale) setModels(composerModels(profiles));
+      })
+      .catch(() => {
+        if (!stale) setModelsFailed(true);
+      });
+    return () => {
+      stale = true;
+    };
+  }, [client, connected, settingsOpen]);
 
   const parsedDiff = useMemo(() => parseUnifiedDiff(liveDiffText ?? ""), [liveDiffText]);
 
@@ -331,6 +357,7 @@ function LocalCockpit({
     let stale = false;
     setReviewComments([]);
     setReview(null);
+    setReviewFailed(false);
     if (!runs.some((r) => r.id === activeRunId)) return;
     void Promise.all([
       client.rpc.reviews.list({ runId: activeRunId }),
@@ -342,7 +369,7 @@ function LocalCockpit({
         setReview(diff);
       })
       .catch(() => {
-        if (!stale) showStreamNotice("cockpit.reviewError");
+        if (!stale) setReviewFailed(true);
       });
     return () => {
       stale = true;
@@ -559,15 +586,18 @@ function LocalCockpit({
     };
   }, [activeWorkspaceId, client, connected, syncWorkspaceState, subscriptionAttempt]);
 
-  function handleCompleteOnboarding(selectedWorkspaceId: string | null) {
+  function handleCompleteOnboarding(
+    selectedWorkspaceId: string | null,
+    registeredProjectId?: string,
+  ) {
     if (account && typeof window !== "undefined") {
       window.localStorage.setItem(`${ONBOARDING_STORAGE_KEY}:${account.user.id}`, "true");
     }
-    if (selectedWorkspaceId) {
-      setActiveWorkspaceId(selectedWorkspaceId);
-      if (connected) {
-        void syncWorkspaceState(selectedWorkspaceId);
-      }
+    if (selectedWorkspaceId && selectedWorkspaceId !== activeWorkspaceId) {
+      selectWorkspace(selectedWorkspaceId, registeredProjectId);
+    } else if (connected && selectedWorkspaceId) {
+      if (registeredProjectId) setProjectId(registeredProjectId);
+      refreshAfterCommand(selectedWorkspaceId);
     }
     setOnboardingDone(true);
   }
@@ -594,13 +624,8 @@ function LocalCockpit({
         client={client}
         onAuthenticated={onLogin}
         onRefreshCore={refreshLocalCore}
-        onWorkspaceCreated={async (created) => {
-          setWorkspaces((prev) => [...prev, created]);
-          setActiveWorkspaceId(created.id);
-          if (connected) {
-            await syncWorkspaceState(created.id);
-          }
-        }}
+        activeWorkspaceId={activeWorkspaceId}
+        onWorkspaceCreated={(created) => setWorkspaces((prev) => [...prev, created])}
         onCompleteOnboarding={handleCompleteOnboarding}
         onSignOut={() => void handleSignOut()}
       />
@@ -632,20 +657,25 @@ function LocalCockpit({
       appendRunMessage(activeRunId, `[${model} · ${mode}] ${message}`);
       return true;
     }
-    if (!connected || !activeWorkspaceId || !projects[0]) {
+    if (!connected || !activeWorkspaceId || !taskProject) {
       setStatusBanner(t("cockpit.sendUnavailable"));
       return false;
     }
 
+    const selection = resolveModel(mode, model, models ?? []);
+    if (!selection) {
+      setStatusBanner(t("cockpit.modelsError"));
+      return false;
+    }
+    const modelLabel = selection.modelProfile ?? t("cockpit.auto");
     try {
       const taskRes = await client.sendCommand({
         workspaceId: activeWorkspaceId,
         body: {
           type: "task.create",
-          projectId: projects[0].id,
+          projectId: taskProject.id,
           prompt: message,
-          modelProfile: model,
-          modelSelectionMode: mode,
+          ...selection,
         },
       });
       if (!taskRes.ok) {
@@ -657,8 +687,7 @@ function LocalCockpit({
         body: {
           type: "run.start",
           taskId: String(taskRes.data.taskId),
-          modelProfile: model,
-          modelSelectionMode: mode,
+          ...selection,
         },
       });
       if (!runRes.ok) {
@@ -667,8 +696,8 @@ function LocalCockpit({
       }
       const runId = String(runRes.data.runId);
       setActiveRunId(runId);
-      appendRunMessage(runId, `[${model} · ${mode}] ${message}`);
-      setStatusBanner(t("cockpit.dispatched", { run: runId, model, mode }));
+      appendRunMessage(runId, `[${modelLabel} · ${mode}] ${message}`);
+      setStatusBanner(t("cockpit.dispatched", { run: runId, model: modelLabel, mode }));
       refreshAfterCommand(activeWorkspaceId);
       return true;
     } catch {
@@ -696,15 +725,25 @@ function LocalCockpit({
 
   async function handleLiveSteer(mode: "queue" | "interrupt") {
     const directive = steerInput.trim();
-    if (!directive) return;
-    setSteerInput("");
-    appendRunMessage(activeRunId, `[steer:${mode}] ${directive}`);
-    if (!connected || !activeWorkspaceId) return;
-    await client.sendCommand({
-      workspaceId: activeWorkspaceId,
-      body: { type: "run.steer", runId: activeRunId, message: directive, mode },
-    });
-    setStatusBanner(t("cockpit.steer", { mode, run: activeRunId }));
+    if (!directive || !steerEnabled || !activeWorkspaceId || steerPending) return;
+    setSteerPending(true);
+    try {
+      const result = await client.sendCommand({
+        workspaceId: activeWorkspaceId,
+        body: { type: "run.steer", runId: activeRunId, message: directive, mode },
+      });
+      if (!result.ok) {
+        setStatusBanner(result.message);
+        return;
+      }
+      setSteerDrafts((prev) => ({ ...prev, [activeRunId]: "" }));
+      appendRunMessage(activeRunId, `[steer:${mode}] ${directive}`);
+      setStatusBanner(t("cockpit.steer", { mode, run: activeRunId }));
+    } catch {
+      setStatusBanner(t("cockpit.steerError"));
+    } finally {
+      setSteerPending(false);
+    }
   }
 
   async function handleApprovalRespond(
@@ -770,7 +809,7 @@ function LocalCockpit({
     });
     if (res.ok) {
       setStatusBanner(
-        submission.steerRun ? t("cockpit.steered", { run: activeRunId }) : t("cockpit.saved"),
+        res.data.steered ? t("cockpit.steered", { run: activeRunId }) : t("cockpit.saved"),
       );
       await syncWorkspaceState(activeWorkspaceId);
     }
@@ -999,11 +1038,7 @@ function LocalCockpit({
                       size="sm"
                       variant={r.id === activeRunId ? "primary" : "ghost"}
                       className="justify-between font-mono text-[11px]"
-                      onClick={() => {
-                        setReview(null);
-                        setReviewComments([]);
-                        setActiveRunId(r.id);
-                      }}
+                      onClick={() => setActiveRunId(r.id)}
                     >
                       <span className="truncate">{r.id.slice(0, 12)}</span>
                       <span className="opacity-75">{t(`status.${r.status}`)}</span>
@@ -1126,16 +1161,22 @@ function LocalCockpit({
                         {t("common.refresh")}
                       </Button>
                       <span>
-                        {review?.source === "unavailable"
-                          ? t("cockpit.unavailable")
-                          : !review
-                            ? t("cockpit.loading")
-                            : checkStatus
-                              ? t(`status.${checkStatus}`)
-                              : t("cockpit.unchecked")}
+                        {!run
+                          ? t("cockpit.selectRun")
+                          : reviewFailed
+                            ? t("cockpit.reviewError")
+                            : review?.source === "unavailable"
+                              ? t("cockpit.unavailable")
+                              : !review
+                                ? t("cockpit.loading")
+                                : checkStatus
+                                  ? t(`status.${checkStatus}`)
+                                  : t("cockpit.unchecked")}
                       </span>
                     </div>
                     <DiffReviewPane
+                      key={activeRunId}
+                      canSteer={steerEnabled}
                       files={parsedDiff}
                       comments={reviewComments}
                       onSubmitComment={(sub) => void handleSubmitReviewComment(sub)}
@@ -1164,7 +1205,6 @@ function LocalCockpit({
                   />
                 );
               }
-              const activeRun = runs.find((r) => r.id === activeRunId);
               const activeMessages = messagesByRun[activeRunId] ?? [t("cockpit.ready")];
               const activeToolCards = toolCardsByRun[activeRunId] ?? [];
               return (
@@ -1248,29 +1288,95 @@ function LocalCockpit({
                       </div>
                     )}
                   </div>
-                  <div className="flex items-center gap-1.5 rounded-md border border-border bg-muted/20 px-2.5 py-1.5">
-                    <input
-                      type="text"
-                      value={steerInput}
-                      onChange={(e) => setSteerInput(e.target.value)}
-                      onKeyDown={(e) => {
-                        if (e.key === "Enter") void handleLiveSteer("queue");
-                      }}
-                      placeholder={t("cockpit.steerPrompt", { run: activeRunId })}
-                      className="min-w-0 flex-1 bg-transparent text-xs text-foreground placeholder:text-muted-foreground focus:outline-none"
-                    />
-                    <Button size="sm" variant="ghost" onClick={() => void handleLiveSteer("queue")}>
-                      {t("cockpit.queue")}
-                    </Button>
-                    <Button
-                      size="sm"
-                      variant="secondary"
-                      onClick={() => void handleLiveSteer("interrupt")}
+                  {steerEnabled && (
+                    <fieldset
+                      disabled={steerPending}
+                      className="flex min-w-0 items-center gap-1.5 rounded-md border border-border bg-muted/20 px-2.5 py-1.5"
                     >
-                      {t("cockpit.interrupt")}
-                    </Button>
-                  </div>
+                      <input
+                        type="text"
+                        value={steerInput}
+                        onChange={(e) => {
+                          const value = e.target.value;
+                          setSteerDrafts((prev) => ({ ...prev, [activeRunId]: value }));
+                        }}
+                        onKeyDown={(e) => {
+                          if (e.key === "Enter" && !e.nativeEvent.isComposing)
+                            void handleLiveSteer("queue");
+                        }}
+                        placeholder={t("cockpit.steerPrompt", { run: activeRunId })}
+                        className="min-w-0 flex-1 bg-transparent text-xs text-foreground placeholder:text-muted-foreground focus:outline-none"
+                      />
+                      <Button
+                        size="sm"
+                        variant="ghost"
+                        onClick={() => void handleLiveSteer("queue")}
+                      >
+                        {t("cockpit.queue")}
+                      </Button>
+                      <Button
+                        size="sm"
+                        variant="secondary"
+                        onClick={() => void handleLiveSteer("interrupt")}
+                      >
+                        {t("cockpit.interrupt")}
+                      </Button>
+                    </fieldset>
+                  )}
+                  {connected && (
+                    <div className="flex flex-wrap items-center gap-2 text-xs">
+                      {projects.length > 0 ? (
+                        <label className="flex min-w-0 max-w-full items-center gap-2">
+                          <span className="shrink-0">{t("cockpit.project")}</span>
+                          <select
+                            className="min-w-0 truncate rounded-md border border-border bg-background px-2 py-1"
+                            value={taskProject?.id ?? ""}
+                            onChange={(e) => setProjectId(e.target.value)}
+                          >
+                            {!taskProject && (
+                              <option value="" disabled>
+                                {t("cockpit.chooseProject")}
+                              </option>
+                            )}
+                            {projects.map((project) => (
+                              <option key={project.id} value={project.id}>
+                                {project.name} · {project.rootPath}
+                              </option>
+                            ))}
+                          </select>
+                        </label>
+                      ) : (
+                        <button
+                          type="button"
+                          className="text-primary underline"
+                          onClick={() => setOnboardingDone(false)}
+                        >
+                          {t("cockpit.addProject")}
+                        </button>
+                      )}
+                      {(modelsFailed || models?.length === 0) && (
+                        <button
+                          type="button"
+                          className="text-primary underline"
+                          onClick={() => setSettingsOpen(true)}
+                        >
+                          {t(modelsFailed ? "cockpit.modelsError" : "cockpit.addKey")}
+                        </button>
+                      )}
+                    </div>
+                  )}
                   <ChatComposer
+                    tray={false}
+                    models={
+                      isTauriRuntime()
+                        ? modelSelectionMode === "auto"
+                          ? []
+                          : (models ?? [])
+                        : undefined
+                    }
+                    sendDisabled={
+                      isTauriRuntime() && (!connected || !taskProject || !models?.length)
+                    }
                     value={promptInput}
                     onValueChange={setPromptInput}
                     placeholder={t("cockpit.prompt")}
