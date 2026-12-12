@@ -1,0 +1,38 @@
+packages/i18n/src/desktop/bot-jobs.ts
+  s_d4677f991ef9c9::t_d32fccc136b199 27,52,128,147,170
+  s_d4677f991ef9c9::t_5e29f3c3b39e6b 4-11,13-22,24-26,28-42,111,129-142,144-146,148-160,227
+  s_d4677f991ef9c9::t_14dc66cd369db2 12,23,143
+packages/storage/src/bot-jobs.ts
+  s_d4677f991ef9c9::t_0c7cf5a516d3e0 37,40
+  s_d4677f991ef9c9::t_aaf5a10399b149 34-36,38-39
+packages/protocol/src/domain/bot-jobs.ts
+  s_d4677f991ef9c9::t_8591c3a2ff75a3 93,106,136-155
+packages/daemon/src/bot-jobs.test.ts
+  s_d4677f991ef9c9::t_aaf5a10399b149 59
+  s_d4677f991ef9c9::t_d9faa0590ef071 309-374
+packages/daemon/src/bot-jobs.ts
+  s_d4677f991ef9c9::t_d32fccc136b199 162-164,166,168-169,177,352
+  s_d4677f991ef9c9::t_aaf5a10399b149 17,175,400,402-411,740
+  s_d4677f991ef9c9::t_8591c3a2ff75a3 9-10,233,244-246,260-268,270-281,283-301,303-304,307-315,317-323,326-328,330-340,342-344,346,348-351,353-357,359-361,368-369,741-742
+  s_d4677f991ef9c9::t_0c7cf5a516d3e0 401,412-413
+  s_d4677f991ef9c9::t_95e992a0f0e263 165,167,269,282,302,305-306,316,324-325,329,341,345,347,379,613-614
+packages/contract/src/core/bot-jobs.ts
+  s_d4677f991ef9c9::t_8591c3a2ff75a3 4-5,29-30
+  s_d4677f991ef9c9::t_aaf5a10399b149 14-28
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.6.24",
+  "base_commit_sha": "cf0f59027a4c14c64b7cfe9363698f6387234551",
+  "prompts": {},
+  "sessions": {
+    "s_d4677f991ef9c9": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a26948-4d46-7850-be4d-bff71f744bc8",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "Zack <heyloyep@gmail.com>"
+    }
+  }
+}
