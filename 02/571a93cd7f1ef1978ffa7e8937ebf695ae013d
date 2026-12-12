@@ -1,0 +1,20 @@
+apps/desktop/src/app.css
+  h_f0766e80fd3864 1,4-5
+apps/web/package.json
+  h_f0766e80fd3864 12
+apps/web/src/app.css
+  h_f0766e80fd3864 1,4-5
+docker/Dockerfile.web
+  h_f0766e80fd3864 10
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.6.24",
+  "base_commit_sha": "02571a93cd7f1ef1978ffa7e8937ebf695ae013d",
+  "prompts": {},
+  "humans": {
+    "h_f0766e80fd3864": {
+      "author": "Zack <heyloyep@gmail.com>"
+    }
+  }
+}
