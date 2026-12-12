@@ -1,5 +1,6 @@
 import { planTemplate, type CoreRpcClient } from "@kipivo/client";
 import { useTranslations } from "@kipivo/i18n/desktop";
+import { BotEventScheduleSchema, type BotEventSchedule } from "@kipivo/protocol/domain";
 import type {
   Bot,
   BotThread,
@@ -21,7 +22,7 @@ type Props = {
   onRun: (id: string) => void;
 };
 const scope = (bot: Bot) => ({ workspaceId: bot.workspaceId, botId: bot.id });
-function date(value: string, timeZone: string) {
+function date(value: string, timeZone?: string) {
   return new Date(value).toLocaleString(undefined, { timeZone });
 }
 function Draft({
@@ -44,6 +45,17 @@ function Draft({
   const [folder, setFolder] = useState(folders[0]?.id ?? "");
   const [name, setName] = useState("");
   const [prompt, setPrompt] = useState("");
+  const [trigger, setTrigger] = useState<"timed" | BotEventSchedule["event"]>("timed");
+  const [file, setFile] = useState("");
+  const git = folders.find((p) => p.id === folder)?.kind === "git";
+  const eventSchedule =
+    trigger === "timed"
+      ? undefined
+      : BotEventScheduleSchema.safeParse({
+          kind: "event",
+          event: trigger,
+          ...(trigger === "file_changed" ? { path: file } : {}),
+        }).data;
   const [time, setTime] = useState(t("tools.example"));
   const [zone, setZone] = useState(Intl.DateTimeFormat().resolvedOptions().timeZone);
   const [runs, setRuns] = useState("3");
@@ -51,7 +63,7 @@ function Draft({
   const schedule = useMemo(() => planTemplate(time, zone), [time, zone]);
   const [preview, setPreview] = useState<{ schedule: typeof schedule; nextAt?: string }>();
   useEffect(() => {
-    if (!schedule) return;
+    if (!schedule || trigger !== "timed") return;
     let live = true;
     const handle = setTimeout(() => {
       rpc.botPlans
@@ -67,8 +79,9 @@ function Draft({
       live = false;
       clearTimeout(handle);
     };
-  }, [rpc, schedule]);
+  }, [rpc, schedule, trigger]);
   const next = preview?.schedule === schedule ? preview?.nextAt : undefined;
+  const selectedSchedule = trigger === "timed" ? (next ? schedule : undefined) : eventSchedule;
   if (!folders.length || !choices.length || bot.environment === "remote")
     return <p>{t("tools.need")}</p>;
   return (
@@ -76,14 +89,14 @@ function Draft({
       className="space-y-3 rounded-lg border border-border p-4"
       onSubmit={(e) => {
         e.preventDefault();
-        if (schedule && next && name.trim() && prompt.trim() && !busy)
+        if (selectedSchedule && name.trim() && prompt.trim() && !busy)
           save({
             ...scope(bot),
             name,
             prompt,
             projectId: folder,
             threadId: thread,
-            schedule,
+            schedule: selectedSchedule,
             maxRuns: Number(runs),
             failureLimit: Number(failures),
           });
@@ -111,7 +124,15 @@ function Draft({
       </label>
       <label className="block">
         {t("tools.folder")}
-        <select className={botField} value={folder} onChange={(e) => setFolder(e.target.value)}>
+        <select
+          className={botField}
+          value={folder}
+          onChange={(e) => {
+            setFolder(e.target.value);
+            setTrigger("timed");
+            setFile("");
+          }}
+        >
           {folders.map((p) => (
             <option key={p.id} value={p.id}>
               {p.rootPath}
@@ -130,28 +151,64 @@ function Draft({
           onChange={(e) => setPrompt(e.target.value)}
         />
       </label>
-      <div className="grid grid-cols-2 gap-3">
-        <label>
-          {t("tools.time")}
+      <label className="block">
+        {t("tools.trigger")}
+        <select
+          className={botField}
+          value={trigger}
+          onChange={(e) => setTrigger(e.target.value as typeof trigger)}
+        >
+          <option value="timed">{t("tools.timed")}</option>
+          {git && <option value="git_commit">{t("tools.git_commit")}</option>}
+          <option value="file_changed">{t("tools.file_changed")}</option>
+          <option value="check_failed">{t("tools.check_failed")}</option>
+        </select>
+      </label>
+      {trigger === "file_changed" && (
+        <label className="block">
+          {t("tools.file")}
           <input
+            required
             className={botField}
-            maxLength={120}
-            value={time}
-            onChange={(e) => setTime(e.target.value)}
+            maxLength={512}
+            value={file}
+            placeholder="src/index.ts"
+            onChange={(e) => setFile(e.target.value)}
           />
         </label>
-        <label>
-          {t("tools.timezone")}
-          <input className={botField} value={zone} onChange={(e) => setZone(e.target.value)} />
-        </label>
-      </div>
-      <p className="text-xs text-muted-foreground">
-        {next
-          ? `${t("plans.next")} · ${date(next, zone)}`
-          : !schedule || preview?.schedule === schedule
-            ? t("tools.invalid")
-            : t("tools.busy")}
-      </p>
+      )}
+      {trigger !== "timed" ? (
+        <p className="text-xs text-muted-foreground">
+          {t("tools.eventHint")}{" "}
+          {trigger === "file_changed" &&
+            t(file && !eventSchedule ? "tools.invalidFile" : "tools.eventFileHint")}
+        </p>
+      ) : (
+        <>
+          <div className="grid grid-cols-2 gap-3">
+            <label>
+              {t("tools.time")}
+              <input
+                className={botField}
+                maxLength={120}
+                value={time}
+                onChange={(e) => setTime(e.target.value)}
+              />
+            </label>
+            <label>
+              {t("tools.timezone")}
+              <input className={botField} value={zone} onChange={(e) => setZone(e.target.value)} />
+            </label>
+          </div>
+          <p className="text-xs text-muted-foreground">
+            {next
+              ? `${t("plans.next")} · ${date(next, zone)}`
+              : !schedule || preview?.schedule === schedule
+                ? t("tools.invalid")
+                : t("tools.busy")}
+          </p>
+        </>
+      )}
       <div className="grid grid-cols-2 gap-3">
         <label>
           {t("tools.runs")}
@@ -178,7 +235,7 @@ function Draft({
           />
         </label>
       </div>
-      <Button type="submit" disabled={!next || busy || !name.trim() || !prompt.trim()}>
+      <Button type="submit" disabled={!selectedSchedule || busy || !name.trim() || !prompt.trim()}>
         {t("tools.save")}
       </Button>
       <Button type="button" variant="ghost" disabled={busy} onClick={cancel}>
@@ -325,6 +382,7 @@ export function BotAutomationsPane(props: Props) {
       )}
       {items.map((item) => {
         const { schedule: s, id } = item;
+        const timeZone = s.kind === "event" ? undefined : s.timeZone;
         const pending = review?.digest === item.digest ? review.action : undefined;
         const editable = item.status === "draft" || item.status === "paused";
         const rows = history?.id === id ? history.rows : undefined;
@@ -353,14 +411,23 @@ export function BotAutomationsPane(props: Props) {
                 {item.modelProfile} · {item.provider} / {item.modelId} {item.endpoint}
               </p>
               <p>
-                {s.kind === "daily"
-                  ? `${t(s.weekdaysOnly ? "tools.weekdays" : "tools.daily")} ${s.time}`
-                  : `${t("tools.interval")} ${s.intervalSeconds}`}{" "}
-                · {s.timeZone}
+                {s.kind === "event" ? (
+                  <>
+                    {t(`tools.${s.event}`)} {s.event === "file_changed" && <code>{s.path}</code>}
+                  </>
+                ) : (
+                  <>
+                    {s.kind === "daily"
+                      ? `${t(s.weekdaysOnly ? "tools.weekdays" : "tools.daily")} ${s.time}`
+                      : `${t("tools.interval")} ${s.intervalSeconds}`}{" "}
+                    · {s.timeZone}
+                  </>
+                )}
               </p>
               {item.status === "enabled" && (
                 <p>
-                  {t("plans.next")} · {date(item.nextAt, s.timeZone)}
+                  {t(s.kind === "event" ? "tools.nextCheck" : "plans.next")} ·{" "}
+                  {date(item.nextAt, timeZone)}
                 </p>
               )}
               <p>
@@ -433,9 +500,31 @@ export function BotAutomationsPane(props: Props) {
                 {rows.map((r) => (
                   <div className="flex flex-wrap items-center gap-2 py-1" key={r.id}>
                     <span>
-                      {date(r.scheduledFor, s.timeZone)} · {t(`tools.${r.status}`)}
+                      {date(r.scheduledFor, timeZone)} · {t(`tools.${r.status}`)}
                       {reason(r.reason)}
+                      {r.trigger && (
+                        <>
+                          {" "}
+                          · {t(`tools.${r.trigger.event}`)}{" "}
+                          {r.trigger.event === "git_commit"
+                            ? r.trigger.head.slice(0, 12)
+                            : r.trigger.event === "file_changed"
+                              ? `${r.trigger.path} · ${t(`tools.${r.trigger.change}`)}`
+                              : r.trigger.checkId}
+                        </>
+                      )}
                     </span>
+                    {r.trigger?.event === "check_failed" && (
+                      <Button
+                        size="sm"
+                        variant="ghost"
+                        onClick={() => {
+                          if (r.trigger?.event === "check_failed") onRun(r.trigger.sourceRunId);
+                        }}
+                      >
+                        {t("tools.sourceRun")}
+                      </Button>
+                    )}
                     {r.runId && (
                       <Button size="sm" variant="secondary" onClick={() => onRun(r.runId!)}>
                         {t("tools.open")}

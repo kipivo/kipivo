@@ -48,13 +48,25 @@ export async function runBotTools(
   if (command === "list")
     return print(
       (await api.list(scope)).map(
-        ({ id, name, status, reason, projectId, threadId, nextAt, attempts, maxRuns }) => ({
+        ({
           id,
           name,
           status,
           reason,
           projectId,
           threadId,
+          schedule,
+          nextAt,
+          attempts,
+          maxRuns,
+        }) => ({
+          id,
+          name,
+          status,
+          reason,
+          projectId,
+          threadId,
+          schedule,
           nextAt,
           attempts,
           maxRuns,
@@ -62,13 +74,28 @@ export async function runBotTools(
       ),
     );
   if (command === "create") {
+    const event = flag("on");
+    const file = flag("file");
+    if (
+      event &&
+      (["describe", "daily", "weekdays", "interval", "timezone"].some(
+        (name) => flag(name) !== undefined,
+      ) ||
+        args.filter((a) => a === "--on").length !== 1)
+    )
+      throw new Error("Choose one --on event or a time schedule");
+    if (file && event !== "file_changed") throw new Error("--file requires --on file_changed");
+    if (event && !["git_commit", "file_changed", "check_failed"].includes(event))
+      throw new Error("Choose --on git_commit, file_changed or check_failed");
     const draft = BotAutomationInputSchema.parse({
       ...scope,
       projectId: target(),
       threadId: need("thread"),
       name: need("name"),
       prompt: need("prompt"),
-      schedule: botSchedule(flag),
+      schedule: event
+        ? { kind: "event", event, ...(event === "file_changed" ? { path: need("file") } : {}) }
+        : botSchedule(flag),
       maxRuns: Number(need("max-runs")),
       failureLimit: Number(need("failure-limit")),
     });

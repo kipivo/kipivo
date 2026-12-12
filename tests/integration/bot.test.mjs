@@ -44,6 +44,7 @@ test(
     const requests = [],
       frames = [];
     const sessions = [];
+    let sawEventContext = false;
     const app = createCloudApiApp({
       relayHub: new StatelessRelayHub({ onForwarded: (env) => frames.push(env) }),
     });
@@ -57,6 +58,7 @@ test(
         const invoke = task && !body.messages.some((message) => message.role === "tool");
         if (!task) requests.push(body);
         if (invoke) {
+          if (JSON.stringify(body.messages).includes("git_commit")) sawEventContext = true;
           const input = JSON.stringify(body.messages.filter((message) => message.role === "user"));
           sessions.push(
             input.includes("local task")
@@ -819,8 +821,8 @@ test(
       "Build",
       "--prompt",
       "reviewed task",
-      "--interval",
-      "60",
+      "--on",
+      "git_commit",
       "--max-runs",
       "3",
       "--failure-limit",
@@ -834,6 +836,8 @@ test(
       scheduled.digest,
       "--confirm",
     );
+    assert.equal(scheduled.schedule.event, "git_commit");
+    git("commit", "--allow-empty", "-m", "local event");
     for (let i = 0; i < 2; i++) await daemon.scheduler.tickOnce(Date.parse(enabled.nextAt));
     const receipts = () => rpc.botAutomations.history({ ...target, id: scheduled.id });
     for (let i = 0; i < 100 && (await receipts())[0]?.status !== "awaiting_approval"; i++)
@@ -841,6 +845,11 @@ test(
     const records = await receipts();
     assert.equal(records.length, 1);
     assert.equal(records[0].status, "awaiting_approval");
+    assert.deepEqual(records[0].trigger, {
+      event: "git_commit",
+      head: git("rev-parse", "HEAD").toString().trim(),
+    });
+    assert.equal(sawEventContext, true);
     const request = (await rpc.approvals.list({ workspaceId: target.workspaceId })).find(
       (a) => a.runId === records[0].runId,
     );

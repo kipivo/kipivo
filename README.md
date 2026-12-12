@@ -115,7 +115,7 @@ workspace. Chat without a folder, or link several folders for source search.
 Folders start read-only by default. Choose one writable target for each task and
 approve changes as they occur. See [setup and the CLI](docs/operations/bot-host.md),
 [local indexes](docs/operations/bot-knowledge.md), [scheduled reports](docs/operations/bot-plans.md),
-[scheduled tasks](docs/operations/bot-automations.md), [execution environments](docs/operations/bot-sandbox.md),
+[scheduled and event-driven tasks](docs/operations/bot-automations.md), [execution environments](docs/operations/bot-sandbox.md),
 [conversations and memory](docs/operations/bot-library.md), [multi-Bot goals](docs/operations/bot-jobs.md),
 [browser controls](docs/operations/bot-browser.md), [Linux hosting](docs/operations/bot-hosting.md)
 and the [roadmap](docs/bot-roadmap.md).
