@@ -1,0 +1,45 @@
+packages/i18n/src/desktop/bot-plans.ts
+  s_d4677f991ef9c9::t_b452d154145a0c 17,86
+  s_d4677f991ef9c9::t_ace41dbcdf58a6 18-19,87-88
+apps/desktop/tests/bot-plan-template.test.mjs
+  s_d4677f991ef9c9::t_b452d154145a0c 3
+  s_d4677f991ef9c9::t_ace41dbcdf58a6 17-72
+  s_d4677f991ef9c9::t_da65c6b3667e8f 16,73
+packages/client/src/index.ts
+  s_d4677f991ef9c9::t_91a19f9c86ded7 250-251
+apps/desktop/src/components/bot-plans.tsx
+  s_d4677f991ef9c9::t_b452d154145a0c 318,327,329-330
+  s_d4677f991ef9c9::t_ace41dbcdf58a6 1,193-196,217,338-351
+docs/operations/bot-plans.md
+  s_d4677f991ef9c9::t_b0af64e74231c0 9,15,22,38-39
+docs/bot-roadmap.md
+  s_d4677f991ef9c9::t_b0af64e74231c0 17,51
+  s_d4677f991ef9c9::t_ace41dbcdf58a6 49-50
+packages/client/src/bot-plan-template.ts
+  s_d4677f991ef9c9::t_ace41dbcdf58a6 47-50
+  s_d4677f991ef9c9::t_91a19f9c86ded7 1-10,12-19,21-23,25-46,51,53-64,66-81
+  s_d4677f991ef9c9::t_084c03bc99e052 11,52,65
+apps/cli/src/commands/bot-plans.ts
+  s_d4677f991ef9c9::t_ace41dbcdf58a6 2,24-33,43-49,62-65
+  s_d4677f991ef9c9::t_b452d154145a0c 34,50-51,66
+apps/cli/src/cli-runner.ts
+  s_d4677f991ef9c9::t_b452d154145a0c 502
+tests/integration/bot.test.mjs
+  s_d4677f991ef9c9::t_ace41dbcdf58a6 827-842,871-876
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.6.24",
+  "base_commit_sha": "c069e3ae3abc78945e520d3b9063b61bd3698f39",
+  "prompts": {},
+  "sessions": {
+    "s_d4677f991ef9c9": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a26948-4d46-7850-be4d-bff71f744bc8",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "Zack <heyloyep@gmail.com>"
+    }
+  }
+}
