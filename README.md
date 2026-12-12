@@ -78,12 +78,14 @@ GitHub and Google sign-in require their respective OAuth credentials.
 ### Run Local Host Runtime
 
 ```bash
+# Sign in first. The desktop and CLI use separate sessions and the same per-user profile.
+node apps/cli/dist/index.js auth login
+
 # Start local Core daemon over Unix Domain Socket (0600, zero TCP)
 node apps/cli/dist/index.js serve --runner-bin target/debug/kipivod
 
-# In another terminal, check health and sign in before accessing local workspaces
+# In another terminal, check the signed-in host
 node apps/cli/dist/index.js status
-node apps/cli/dist/index.js auth login
 node apps/cli/dist/index.js workspaces
 node apps/cli/dist/index.js skills
 ```
@@ -91,7 +93,8 @@ node apps/cli/dist/index.js skills
 A valid Kipivo session works offline until its last confirmed expiration. Signing in
 does not register a remote device. The local daemon keeps running after logout.
 Online model providers still require their own network access and API keys.
-The daemon checks its secret store first, then `OPENAI_API_KEY` or `ANTHROPIC_API_KEY`.
+Configure keys in Desktop settings or the CLI secrets vault for this account.
+Signed-in hosts ignore machine-wide provider keys.
 
 For a self-hosted deployment, set `KIPIVO_WEB_ORIGIN` and `KIPIVO_API_URL`.
 The `auth login` flags `--web-origin` and `--api-url` override those defaults.
@@ -112,10 +115,14 @@ workspace. Chat without a folder, or link several folders for source search.
 Folders start read-only by default. Choose one writable target for each task and
 approve changes as they occur. See [setup and the CLI](docs/operations/bot-host.md),
 [scheduled reports](docs/operations/bot-plans.md), [execution environments](docs/operations/bot-sandbox.md)
+[conversations and memory](docs/operations/bot-library.md), [multi-Bot goals](docs/operations/bot-jobs.md),
+[browser controls](docs/operations/bot-browser.md), [Linux hosting](docs/operations/bot-hosting.md)
 and the [roadmap](docs/bot-roadmap.md).
 
-This canary changes the SQLite baseline. To try it alongside an existing installation,
-launch the CLI and desktop with the same fresh absolute `KIPIVO_STATE_DIR`.
+The state root defaults to `~/.kipivo`. Use the same absolute `KIPIVO_STATE_DIR`
+for Desktop and CLI. Each profile lives under `users/<SHA-256(user.id)>`.
+This canary uses a new SQLite baseline and leaves unowned shared data untouched.
+Sign in separately on each surface. Use separate OS users for untrusted operators.
 
 ### Deployment
 
@@ -123,7 +130,7 @@ See [docs/operations/deployment.md](docs/operations/deployment.md) for Docker, C
 
 ## Agent Skills
 
-The bundled `find-skills` skill lives in `.agents/skills/find-skills/` (with `.claude/skills/find-skills` symlinked). Kipivo Core automatically discovers `SKILL.md` skills across project (`.kipivo/skills/`, `.agents/skills/`), global (`~/.kipivo/skills/`), and builtin scopes while routing any executable skill script strictly through `PolicyEngine` + `RunnerPort`.
+The bundled `find-skills` skill lives in `.agents/skills/find-skills/` (with `.claude/skills/find-skills` symlinked). Kipivo Core automatically discovers `SKILL.md` skills across project (`.kipivo/skills/`, `.agents/skills/`), account (`<profile>/skills/`), and builtin scopes while routing any executable skill script strictly through `PolicyEngine` + `RunnerPort`.
 
 ## License
 

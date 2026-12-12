@@ -17,7 +17,8 @@
 #### 本地预览的登录规则
 
 - Desktop 沿用现有登录页，CLI 使用 `kipivo auth login`。由两个客户端在打开工作区、订阅事件和执行业务操作前检查本机登录态。未登录时提供登录入口，不提供游客模式。Daemon 继续校验本机连接凭据及操作权限，不持有云端会话，不向账号服务逐次鉴权。客户端登录限制不替代本机访问控制。
-- CLI 仅对本机的 `serve`、`status`、`stop`、`doctor`、帮助入口（无参数、`--help`、`-h`）和 `auth login/status/logout` 免登录。其余命令默认要求登录，检查要覆盖提前返回的命令分支。免登录范围不延伸至 `--host`。退出账号后仍可运行 `kipivo status` 和 `kipivo stop`。
+- CLI 的帮助、`auth login/status/logout` 和 `doctor` 的系统检查可在本机登录前使用。`serve`、`status`、`stop` 和其他数据操作使用当前有效登录对应的个人目录。桌面端可凭独立登录启动同一用户的 Core。`--host` 需要有效 CLI 登录。
+- 以登录的 `user.id` 选择账户目录，CLI 与桌面端分别持有登录凭据。切换账号后不得复用另一个账号的连接、游标、草稿、浏览器资料、模型密钥和自动任务。详见[本机数据说明](operations/bot-host.md#登录账号与本机数据)。
 - 将 Desktop 的 `registerDevice` 和 CLI 的 `POST /api/auth/devices` 移出登录流程。同步调整引导文案、CLI 帮助和登录测试，保留本机设备标识及 UDS / Named Pipe 凭据。
 
 | 登录态                       | Desktop 与 CLI 行为                                                                                                                                             |

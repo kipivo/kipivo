@@ -2,30 +2,39 @@
 
 创建 Bot 只需要名字。Core 会在本机为它建立独立工作区，保存设置、记忆、对话、授权和[检查计划](bot-plans.md)。该工作区不会出现在常规工作台列表中。一个 Bot 可关联 0 至 32 个文件夹。同一目录可供多个 Bot 分别授权，它们各自拥有不同的项目 ID。Bot 之间不会共享聊天记录，但磁盘上的同一路径仍指向同一份文件。
 
-本次 canary 更新了 SQLite 基线和第 3 版工作区导出格式。旧数据库无法直接打开。保留原目录，启动 CLI 与桌面端前设置同一个新目录，例如 `export KIPIVO_STATE_DIR="$HOME/.kipivo-bots"`。CLI 还可用 `--state-dir` 覆盖。未设置时默认使用 `~/.kipivo`。新目录需单独登录、配置模型和密钥。
+## 登录账号与本机数据
+
+桌面和 CLI 各自登录，登录同一账号且状态根目录相同时共用同一份数据。默认根目录是 `~/.kipivo`，可用绝对路径 `KIPIVO_STATE_DIR` 或 CLI 的 `--state-dir` 设置。请传入根目录，程序会自动追加 `users/<hash>`。hash 是登录返回的 `user.id` 原始 UTF-8 字节的 SHA-256 小写十六进制串。更换邮箱不影响原有数据。
+
+- 每个账号独立保存 SQLite、工作树、运行记录、密钥、模型配置、浏览器资料、技能、设备身份、备份和诊断。草稿、工作区游标和上次选择也按账号区分。CLI 根目录的 `active-user.json` 只记录当前账号哈希，登录凭据存放在对应的用户目录。
+- 切换账号会断开旧的桌面事件流并关闭原有 Bot 浏览器。CLI 换号会清除原 CLI 凭据。另一端的有效登录可以继续支持原账号的计划。已接受的任务可能仍在独立运行的 Core 上执行，切换前请单独取消不需要的任务。
+- 本次 canary 使用新的 SQLite 基线和第 4 版工作区导出格式。未归属账号的旧共享数据留在原位置，不会自动复制。升级后请重新登录和配置模型。不同的认证服务应使用不同的根目录，以免碰到相同的用户 ID。
+- 这是应用内的数据分区。同一系统用户能直接访问的文件和用户显式选择的同一个项目目录仍然共享。多租户主机应为不同操作者创建独立系统用户。
 
 ## 桌面端
 
 1. 登录后直接打开「我的 Bot」，选择「新建 Bot」。可设置头像、角色、模型、技能和执行环境。默认选择首个已有密钥的模型，否则选第一个配置。提问前需完成模型配置。
 2. 打开「记忆」可手动保存或清除这个 Bot 的长期偏好。它在该 Bot 的会话与执行任务中生效。不要写入密钥。
 3. 在「文件夹」中选择可信的 Git 根目录或普通文件夹，可另设显示名。默认只读，允许任务修改时需显式授权。单个 Bot 不接受重复或互相包含的目录。修改授权或解绑前请结束该目录正在运行的任务和检查。
-4. 在对话中选定检索范围，输入问题。想引用文件时再填写精确搜索词。每条引用标有文件夹、相对路径和行号。未选目录也可问答。
-5. 选择「转为任务」，核对唯一的可写目标、模型、[执行环境](bot-sandbox.md)和任务说明后确认。每轮回答最多发起一次任务。写入、编辑、命令等变更需要单次审批。可从对话查看状态、批准、拒绝或取消，点击运行进入工作台查看差异、检查和合并。Git 变更在独立工作树中，**普通目录的已批准更改直接写回本机**。
+4. 在对话中选定检索范围，输入问题。可填写精确搜索词，或开启智能检索，让本机从问题提取关键词和常见中英文术语。点击引用可查看对应版本的文件与行号，普通文件发生变化后需重新检索。未选目录也可问答。
+5. 选择「转为任务」，核对唯一的可写目标、模型、[执行环境](bot-sandbox.md)和任务说明后确认。每轮回答最多发起一次任务。写入和编辑会显示脱敏后的改动预览，批准后再核对文件。内容已变或预览过大时需重新提交。Shell 只预览将执行的命令。可从对话查看状态、批准、拒绝或取消，点击运行进入工作台查看差异、检查和合并。Git 变更在独立工作树中，**普通目录的已批准更改直接写回本机**。
 6. 「计划」可设每日、工作日或间隔检查。本机 Core 须在线，登录有效时才能自动检查。收起桌面可保留托盘，退出应用后如需持续服务请独立运行 `kipivo serve`。
-7. 「浏览器」提供按账号和 Bot 隔离的手动 HTTPS 窗口。在支持独立浏览器资料的 macOS 14+ 或 Windows WebView2 上使用，可聚焦、暂停并在关闭后清除登录状态。页面操作由用户控制，禁止弹窗和下载，模型无法自动读取网页或提交表单。
+7. 在[会话与记忆管理](bot-library.md)中使用模板、复制或停用 Bot，管理会话、草稿和不同范围的偏好。对话显示逐步生成的回答和执行工具状态。中间文本只在内存中保留到请求完成。
+8. [协作目标](bot-jobs.md)支持拆解步骤、审批执行、安排多个 Bot 并行工作、只读审查和人工验收。
+9. [独立浏览器](bot-browser.md)支持逐次确认后读取、截图、点击和填写，可暂停或手动接管。需要本机 Chrome 或 Chromium。
 
 ## CLI 本地运行
 
-从源码运行时先按 [README](../../README.md) 构建，将下文的 `kipivo` 替换为 `node apps/cli/dist/index.js`。主机需要 Git、Node 24、对应平台的新版 `kipivod` 和配置好的模型。可在启动 Core 前通过服务管理器注入 `OPENAI_API_KEY` 或 `ANTHROPIC_API_KEY`，也可使用桌面端保存的模型配置。
+从源码运行时先按 [README](../../README.md) 构建，将下文的 `kipivo` 替换为 `node apps/cli/dist/index.js`。主机需要 Git、Node 24、对应平台的新版 `kipivod` 和配置好的模型。请在桌面设置或当前账号的 CLI 密钥库配置模型密钥。账号目录不使用系统共享的模型环境变量。
 
 ```sh
-# 第一个终端。已有本机 Core 时跳过
+# 第一个终端。先登录，账号已有本机 Core 时跳过 serve
+kipivo auth login
 kipivo serve --runner-bin /path/to/kipivod
 ```
 
 ```sh
 # 第二个终端。使用相同系统用户和状态目录
-kipivo auth login
 kipivo bot create --name Guide --instructions "回答时给出验证步骤"
 kipivo bot list
 # B 和 W 分别为创建结果的 id 和 workspaceId，W 只在发布、导出或使用工作台命令时需要
@@ -35,6 +44,7 @@ kipivo bot bind --bot "$B" --root /absolute/path/to/docs
 kipivo bot bind --bot "$B" --root /absolute/path/to/repo --access write
 # T 为回答中的 threadId，省略 --thread 会新建会话
 kipivo bot ask --bot "$B" --thread "$T" --message "这个函数在哪里定义？" --search "createBotAnswer"
+kipivo bot ask --bot "$B" --thread "$T" --message "登录逻辑在哪里？" --smart-search
 kipivo bot threads --bot "$B"
 kipivo bot history --bot "$B" --thread "$T"
 # P 为 folders 中可写项目的 id，TURN 为选定回答的 id
@@ -52,7 +62,7 @@ kipivo bot unbind --bot "$B" --project "$P"
 
 ## 自托管与跨设备
 
-在 VPS 上用独立的低权限用户运行上述主机命令。主机和客户端登录同一个账户，使用相同的 API 地址。自建 API 时按[部署指南](deployment.md)配置 `KIPIVO_WEB_ORIGIN` 和 `KIPIVO_API_URL`。除本机回环地址外，中继要求 HTTPS。当前中继把在线连接保存在进程内，两端需要连到同一个 API 实例，反向代理要支持 SSE 并关闭响应缓冲。
+长期运行可用 [Linux 一键部署脚本](bot-hosting.md) 设置常驻服务和资源配额。也可在 VPS 上用独立的低权限用户运行上述主机命令。主机和客户端登录同一个账户，使用相同的 API 地址。自建 API 时按[部署指南](deployment.md)配置 `KIPIVO_WEB_ORIGIN` 和 `KIPIVO_API_URL`。除本机回环地址外，中继要求 HTTPS。当前中继把在线连接保存在进程内，两端需要连到同一个 API 实例，反向代理要支持 SSE 并关闭响应缓冲。
 
 VPS 没有浏览器时，用 `kipivo auth login --no-browser`，从输出的授权链接中读取 `redirect_uri` 的本地回调端口。在自己的电脑上用 `ssh -N -L 127.0.0.1:PORT:127.0.0.1:PORT user@vps` 转发该端口，再用本机浏览器打开授权链接。
 
@@ -81,11 +91,11 @@ kipivo bot ask --workspace "$W" --bot "$B" --thread "$T" --message "继续上次
 | 主机发布参数       | 客户端可以做什么                                                                            |
 | ------------------ | ------------------------------------------------------------------------------------------- |
 | 默认               | 查看指定 Bot 的配置、记忆、历史和运行记录，提问并消耗主机模型额度。历史可能含此前引用的代码 |
-| `--allow-source`   | 额外允许 `bot ask --search` 检索关联的 Git 与普通目录并发送匹配行给模型                     |
+| `--allow-source`   | 额外允许 `bot ask --search` 和 `--smart-search` 检索关联的 Git 与普通目录并发送匹配行给模型 |
 | `--allow-run`      | 额外允许客户端指定任务文本并通过 `bot run --confirm` 发起执行。确认发生在客户端             |
 | `--allow-approval` | 额外允许查看和单次处理整个工作区的审批，含其他任务。禁止整次 Run 的持续授权                 |
 
-主机可用 `kipivo approval preview --workspace "$W" --approval "$A" --digest "$DIGEST"` 查看仍在等待审批的命令或目标路径。预览仅供本机使用。
+主机可用 `kipivo approval preview --workspace "$W" --approval "$A" --digest "$DIGEST"` 查看仍在等待审批的命令或文件改动。预览仅供本机使用。
 
 远程命令均需附上上面的三个主机参数。审批前使用 `approval list --workspace "$W"` 核对操作和摘要，再使用 `approval respond --workspace "$W" --approval "$A" --decision deny --digest "$DIGEST"` 拒绝，或在确认后选择 `allow`。远端无法通过此入口修改记忆、配置密钥或直接调用主机终端。
 
