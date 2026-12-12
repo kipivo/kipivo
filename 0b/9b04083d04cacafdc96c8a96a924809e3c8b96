@@ -1,0 +1,37 @@
+apps/desktop/src/routes/__root.tsx
+  s_d4677f991ef9c9::t_959f1be6f188c1 1-2,49,52,55
+apps/desktop/src/routes/index.tsx
+  s_d4677f991ef9c9::t_4813dc903ee8a5 624-629,631,633,635-654,664,666,668-676,715-716,727-728,956,1277
+apps/web/src/routes/__root.tsx
+  s_d4677f991ef9c9::t_ca959b515b99c4 4-10,14,60-68
+packages/features/src/cockpit/web.tsx
+  s_d4677f991ef9c9::t_839f5e6d046ac7 110
+packages/i18n/src/desktop/en.ts
+  s_d4677f991ef9c9::t_ce438dc7ae68e4 27-29
+packages/i18n/src/desktop/zh.ts
+  s_d4677f991ef9c9::t_dc91b03503025f 28-30
+packages/ui/src/web/index.tsx
+  s_d4677f991ef9c9::t_8cef8a41cf2cb9 6
+packages/ui/src/web/provider.test.tsx
+  s_d4677f991ef9c9::t_a79a18527e3685 1-22
+pnpm-lock.yaml
+  s_d4677f991ef9c9::t_900cffeb268842 46-47,259,348,626,1851-1852,4019
+pnpm-workspace.yaml
+  s_d4677f991ef9c9::t_5706fafd14d788 21
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.6.24",
+  "base_commit_sha": "0b9b04083d04cacafdc96c8a96a924809e3c8b96",
+  "prompts": {},
+  "sessions": {
+    "s_d4677f991ef9c9": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a26948-4d46-7850-be4d-bff71f744bc8",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "Zack <heyloyep@gmail.com>"
+    }
+  }
+}
