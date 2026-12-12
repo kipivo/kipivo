@@ -1,0 +1,46 @@
+docs/operations/deployment.md
+  s_d4677f991ef9c9::t_c5e573e9d81064 13-28,32-34,76
+  s_d4677f991ef9c9::t_9647ff2bc421d6 29-31
+apps/web/vite.config.ts
+  s_d4677f991ef9c9::t_193b63108817c6 4,14-17,65
+  s_d4677f991ef9c9::t_a1ee5d43aa859a 10-12
+  s_d4677f991ef9c9::t_19acccf2746a8c 8,13
+docker/Dockerfile.web
+  s_d4677f991ef9c9::t_ba30e4c15b570c 14,22
+apps/web/src/lib/upstream-proxy.ts
+  s_d4677f991ef9c9::t_a1ee5d43aa859a 1-2
+  s_d4677f991ef9c9::t_eb57653ef5f61c 3-4
+apps/web/src/lib/env.server.ts
+  s_d4677f991ef9c9::t_193b63108817c6 6-7
+  s_d4677f991ef9c9::t_a1ee5d43aa859a 1-2,5,8-14
+  s_d4677f991ef9c9::t_04f8845f8ec3e3 3-4
+  s_d4677f991ef9c9::t_e504041df9440a 15-20
+docker-compose.yml
+  s_d4677f991ef9c9::t_ba30e4c15b570c 34-35,51
+apps/web/.env.example
+  s_d4677f991ef9c9::t_c5e573e9d81064 1-2
+apps/web/package.json
+  s_d4677f991ef9c9::t_0413f9a8c05ccb 22,25-26
+apps/web/ssr.test.mjs
+  s_d4677f991ef9c9::t_eded41350345b0 45-55
+pnpm-lock.yaml
+  s_d4677f991ef9c9::t_505ed85d1d7f94 337-339,349-351
+turbo.json
+  s_d4677f991ef9c9::t_cf20ffca65acd8 49-53
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.6.24",
+  "base_commit_sha": "538163db1e17090eadf19a147028f91aadd06699",
+  "prompts": {},
+  "sessions": {
+    "s_d4677f991ef9c9": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a26948-4d46-7850-be4d-bff71f744bc8",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "Zack <heyloyep@gmail.com>"
+    }
+  }
+}
