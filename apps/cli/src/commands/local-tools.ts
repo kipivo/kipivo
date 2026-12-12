@@ -3,6 +3,7 @@ import { randomBytes, randomUUID } from "node:crypto";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { runnerBinaryFromEnv } from "../env.js";
 import { createLocalUdsClient, readDaemonDiscovery } from "../uds-client.js";
 
 export interface DoctorCheck {
@@ -114,7 +115,7 @@ export async function runDoctorCheck(stateDir?: string): Promise<DoctorReport> {
 
   // 4. kipivod Runner binary discovery
   const candidateBinaries = [
-    process.env.KIPIVO_RUNNER_BIN,
+    runnerBinaryFromEnv(),
     path.join(process.cwd(), "target", "debug", "kipivod"),
     path.join(process.cwd(), "target", "release", "kipivod"),
     path.join(dir, "bin", "kipivod"),

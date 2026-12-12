@@ -24,7 +24,9 @@
     "@kipivo/link": "workspace:",
     "@kipivo/protocol": "workspace:",
     "@orpc/client": "catalog:",
-    "@orpc/contract": "catalog:"
+    "@orpc/contract": "catalog:",
+    "@voidmix/env": "catalog:",
+    "zod": "catalog:"
   },
   "devDependencies": {
     "@types/node": "catalog:dev"

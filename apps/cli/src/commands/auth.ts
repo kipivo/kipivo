@@ -5,6 +5,7 @@ import fs from "node:fs";
 import http from "node:http";
 import os from "node:os";
 import path from "node:path";
+import { loadLoginEnv } from "../env.js";
 
 export interface StoredCliAuth {
   accessToken: string;
@@ -104,15 +105,7 @@ export async function runCliAuthLogin(options: {
   deviceId: string;
   authFilePath: string;
 }> {
-  const webOrigin = (
-    options.webOrigin ??
-    process.env.KIPIVO_WEB_ORIGIN ??
-    "https://kipivo.com"
-  ).replace(/\/+$/, "");
-  const apiUrl = (options.apiUrl ?? process.env.KIPIVO_API_URL ?? "https://api.kipivo.com").replace(
-    /\/+$/,
-    "",
-  );
+  const { KIPIVO_WEB_ORIGIN: webOrigin, KIPIVO_API_URL: apiUrl } = loadLoginEnv(options);
   const deviceId =
     options.deviceId ??
     `cli-${os

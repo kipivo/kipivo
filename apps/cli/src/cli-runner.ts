@@ -1,4 +1,6 @@
 import { randomUUID } from "node:crypto";
+import os from "node:os";
+import path from "node:path";
 import type { Readable } from "node:stream";
 import { createEncryptedLinkFetch, KipivoClient, type CoreRpcClient } from "@kipivo/client";
 import {
@@ -42,6 +44,7 @@ import {
 } from "./commands/local-tools.js";
 import { runPtyAttach } from "./commands/pty-attach.js";
 import { runDaemonServiceCommand, runServeCommand } from "./commands/serve.js";
+import { runnerBinaryFromEnv } from "./env.js";
 import { createLocalUdsClient, readDaemonDiscovery, streamLocalUdsEvents } from "./uds-client.js";
 
 export interface CliIo {
@@ -259,7 +262,7 @@ async function dispatchCli(argv: readonly string[], io: CliIo) {
   const deviceId = parseFlag(rest, "--device-id") ?? "host-local-cli";
 
   if (command === "serve") {
-    const runnerBinaryPath = parseFlag(rest, "--runner-bin");
+    const runnerBinaryPath = parseFlag(rest, "--runner-bin") ?? runnerBinaryFromEnv();
     const projectRootForSkills = parseFlag(rest, "--project-root");
     await runServeCommand({
       ...(stateDir ? { stateDir } : {}),
@@ -272,10 +275,9 @@ async function dispatchCli(argv: readonly string[], io: CliIo) {
   if (command === "daemon") {
     const sub = rest[0];
     if (sub === "install" || sub === "uninstall") {
-      const effectiveStateDir =
-        stateDir ?? `${process.env.HOME ?? process.env.USERPROFILE ?? "."}/.kipivo`;
+      const effectiveStateDir = stateDir ?? path.join(os.homedir(), ".kipivo");
       const kipivoBinPath = parseFlag(rest, "--bin");
-      const runnerBinaryPath = parseFlag(rest, "--runner-bin");
+      const runnerBinaryPath = parseFlag(rest, "--runner-bin") ?? runnerBinaryFromEnv();
       const result = await runDaemonServiceCommand({
         action: sub,
         stateDir: effectiveStateDir,

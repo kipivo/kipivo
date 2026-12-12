@@ -2,6 +2,7 @@ import { randomBytes } from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import { ProviderPool, type ModelProviderProfile } from "@kipivo/core";
+import { defineEnv } from "@voidmix/env";
 import { z } from "zod";
 
 export const ProviderProfileInputSchema = z.object({
@@ -57,12 +58,18 @@ function providersFilePath(stateDir: string): string {
   return path.join(stateDir, "providers.json");
 }
 
+const providerKeys = {
+  OPENAI_API_KEY: z.string().trim().optional(),
+  ANTHROPIC_API_KEY: z.string().trim().optional(),
+};
+
 function resolveEnvFallback(secretKeyName?: string, provider?: string): string | undefined {
+  const keys = defineEnv({ server: providerKeys });
   if (secretKeyName === "provider.openai.api_key" || provider === "openai") {
-    return process.env.OPENAI_API_KEY?.trim() || undefined;
+    return keys.OPENAI_API_KEY;
   }
   if (secretKeyName === "provider.anthropic.api_key" || provider === "anthropic") {
-    return process.env.ANTHROPIC_API_KEY?.trim() || undefined;
+    return keys.ANTHROPIC_API_KEY;
   }
   return undefined;
 }

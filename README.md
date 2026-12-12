@@ -91,6 +91,13 @@ node apps/cli/dist/index.js skills
 A valid Kipivo session works offline until its last confirmed expiration. Signing in
 does not register a remote device. The local daemon keeps running after logout.
 Online model providers still require their own network access and API keys.
+The daemon checks its secret store first, then `OPENAI_API_KEY` or `ANTHROPIC_API_KEY`.
+
+For a self-hosted deployment, set `KIPIVO_WEB_ORIGIN` and `KIPIVO_API_URL`.
+The `auth login` flags `--web-origin` and `--api-url` override those defaults.
+Set `KIPIVO_RUNNER_BIN` to point to a local Runner, or use `--runner-bin`
+with `serve` or `daemon install` to override it.
+See [server configuration](docs/operations/deployment.md#environment-configuration).
 
 For a completed Git run, use `kipivo run diff --workspace <id> --run <id>` to
 review the changes. Pass the returned `digest` to `run check --digest`, then use

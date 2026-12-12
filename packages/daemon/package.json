@@ -24,6 +24,7 @@
     "@kipivo/protocol": "workspace:",
     "@kipivo/storage": "workspace:",
     "@orpc/server": "catalog:",
+    "@voidmix/env": "catalog:",
     "zod": "catalog:"
   },
   "devDependencies": {
