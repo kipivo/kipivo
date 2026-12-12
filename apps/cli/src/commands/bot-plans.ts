@@ -32,33 +32,7 @@ export async function runBotPlans(
         "Preview the schedule with bot plans preview --describe, then pass --confirm",
       );
   }
-  function schedule(previous?: BotPlan["schedule"]) {
-    const weekdays = flag("weekdays");
-    const time = flag("daily") ?? weekdays,
-      interval = flag("interval");
-    if ((time && interval) || (weekdays && flag("daily")))
-      throw new Error("Choose --daily HH:mm, --weekdays HH:mm or --interval SECONDS");
-    const timeZone =
-      flag("timezone") ?? previous?.timeZone ?? Intl.DateTimeFormat().resolvedOptions().timeZone;
-    if (description) {
-      if (time || interval) throw new Error("Choose --describe or an explicit schedule");
-      const parsed = planTemplate(description, timeZone);
-      if (!parsed)
-        throw new Error(
-          "Unsupported time or time zone. Try 'every 30 minutes' or 'weekdays at 09:00'.",
-        );
-      return parsed;
-    }
-    if (!time && !interval && !previous)
-      throw new Error("Expected --daily HH:mm or --interval SECONDS");
-    return BotPlanScheduleSchema.parse(
-      time
-        ? { kind: "daily", time, timeZone, weekdaysOnly: !!weekdays }
-        : interval
-          ? { kind: "interval", intervalSeconds: Number(interval), timeZone }
-          : { ...previous, timeZone },
-    );
-  }
+  const schedule = (previous?: BotPlan["schedule"]) => botSchedule(flag, previous);
   if (command === "preview") {
     const value = schedule();
     const preview = await api.preview({ schedule: value });
@@ -128,5 +102,37 @@ export async function runBotPlans(
   }
   throw new Error(
     "Expected bot plans list|preview|create|edit|pause|resume|delete|run|history|reports|read",
+  );
+}
+
+export function botSchedule(
+  flag: (name: string) => string | undefined,
+  previous?: BotPlan["schedule"],
+) {
+  const description = flag("describe");
+  const weekdays = flag("weekdays");
+  const time = flag("daily") ?? weekdays,
+    interval = flag("interval");
+  if ((time && interval) || (weekdays && flag("daily")))
+    throw new Error("Choose --daily HH:mm, --weekdays HH:mm or --interval SECONDS");
+  const timeZone =
+    flag("timezone") ?? previous?.timeZone ?? Intl.DateTimeFormat().resolvedOptions().timeZone;
+  if (description) {
+    if (time || interval) throw new Error("Choose --describe or an explicit schedule");
+    const parsed = planTemplate(description, timeZone);
+    if (!parsed)
+      throw new Error(
+        "Unsupported time or time zone. Try 'every 30 minutes' or 'weekdays at 09:00'.",
+      );
+    return parsed;
+  }
+  if (!time && !interval && !previous)
+    throw new Error("Expected --daily HH:mm or --interval SECONDS");
+  return BotPlanScheduleSchema.parse(
+    time
+      ? { kind: "daily", time, timeZone, weekdaysOnly: !!weekdays }
+      : interval
+        ? { kind: "interval", intervalSeconds: Number(interval), timeZone }
+        : { ...previous, timeZone },
   );
 }

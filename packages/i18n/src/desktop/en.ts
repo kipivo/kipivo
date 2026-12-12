@@ -1,3 +1,4 @@
+import { botToolsEn } from "./bot-tools.js";
 import { botJobsEn } from "./bot-jobs.js";
 import { botLibraryEn } from "./bot-library.js";
 import { botPlansEn } from "./bot-plans.js";
@@ -5,6 +6,7 @@ import { defineMessages } from "@voidmix/intl/core";
 import { common } from "../common.js";
 
 export const en = defineMessages({
+  ...botToolsEn,
   ...botLibraryEn,
   ...botJobsEn,
   ...botPlansEn,
@@ -40,6 +42,8 @@ export const en = defineMessages({
     resolved: "resolved",
   },
   bot: {
+    knowledge: "Knowledge",
+    automations: "Automations",
     once: "Approval applies only to this operation.",
     highRisk: "High risk",
     overlap: "Choose a folder outside the existing bindings.",

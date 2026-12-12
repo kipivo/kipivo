@@ -1,3 +1,4 @@
+import { botToolsZh } from "./bot-tools.js";
 import { botJobsZh } from "./bot-jobs.js";
 import { botLibraryZh } from "./bot-library.js";
 import { botPlansZh } from "./bot-plans.js";
@@ -6,6 +7,7 @@ import { common } from "../common.js";
 import type { en } from "./en.js";
 
 export const zh = defineLocale<typeof en>()({
+  ...botToolsZh,
   ...botLibraryZh,
   ...botJobsZh,
   ...botPlansZh,
@@ -41,6 +43,8 @@ export const zh = defineLocale<typeof en>()({
     resolved: "已解决",
   },
   bot: {
+    knowledge: "知识库",
+    automations: "主动任务",
     once: "本次批准仅对下方操作有效。",
     highRisk: "高风险",
     overlap: "请选择与现有关联目录不重叠的文件夹。",

@@ -6,6 +6,7 @@ import fs from "node:fs";
 import http from "node:http";
 import os from "node:os";
 import path from "node:path";
+import { DatabaseSync } from "node:sqlite";
 import { Readable } from "node:stream";
 import { setTimeout as delay } from "node:timers/promises";
 import { createCloudApiApp } from "../../apps/api/.cache/test-dist/app.js";
@@ -609,6 +610,26 @@ test(
     assert.match(JSON.stringify(requests.at(-1)), /fromPlain/);
     assert.match(JSON.stringify(requests.at(-1)), /botFixture = 42/);
     assert.doesNotMatch(JSON.stringify(requests.at(-1)), /neverSent/);
+    const knowledge = (action, ...args) =>
+      cli(stateDir, "bot", "knowledge", action, ...reader, ...args);
+    const buildIndex = (id) => knowledge("build", "--project", id, "--confirm");
+    await assert.rejects(knowledge("build", "--project", readId), /confirm/);
+    await assert.rejects(buildIndex(project.id));
+    assert.equal((await buildIndex(readId)).files, 1);
+    assert.equal((await buildIndex(plainId)).files, 1);
+    assert.equal((await rpc.botKnowledge.list(target)).length, 2);
+    const matches = await knowledge("search", "--query", "botFixture");
+    assert.deepEqual(matches.hits.map((h) => h.projectId).sort(), [readId, plainId].sort());
+    assert.doesNotMatch(JSON.stringify(matches), /neverSent/);
+    assert.deepEqual(
+      (await knowledge("search", "--project", plainId, "--query", "fromPlain")).hits.map(
+        (h) => h.projectId,
+      ),
+      [plainId],
+    );
+    await assert.rejects(
+      rpc.botKnowledge.search({ ...target, projectIds: [project.id], query: "botFixture" }),
+    );
     const smart = await runBot(
       "ask",
       "--message",
@@ -627,6 +648,9 @@ test(
     assert.match((await source(plainId)).lines[0], /fromPlain/);
     fs.writeFileSync(path.join(plain, "demo.ts"), "changed");
     await assert.rejects(source(plainId), /BOT_SOURCE_CHANGED/);
+    const stale = await knowledge("search", "--query", "fromPlain");
+    assert.deepEqual(stale.staleProjectIds, [plainId]);
+    assert.deepEqual(stale.hits, []);
     fs.writeFileSync(path.join(plain, "demo.ts"), "botFixture fromPlain");
     await assert.rejects(
       rpc.bots.source({ ...target, turnId: first.id, index: 0 }),
@@ -709,9 +733,57 @@ test(
       rpc.bots.execute({ ...handoff, modelProfile: "other" }),
       /BOT_REQUEST_CONFLICT/,
     );
+    const auto = (action, ...args) =>
+      cli(stateDir, "bot", "automations", action, ...reader, ...args);
+    const draft = await auto(
+      "create",
+      "--thread",
+      chat.threadId,
+      "--project",
+      plainId,
+      "--name",
+      "Check build",
+      "--prompt",
+      "Check build",
+      "--describe",
+      "every 30 minutes",
+      "--max-runs",
+      "3",
+      "--failure-limit",
+      "1",
+    );
+    assert.equal(draft.status, "draft");
+    const enable = (digest) => auto("enable", "--id", draft.id, "--digest", digest, "--confirm");
+    await assert.rejects(enable("0".repeat(64)), /latest version/);
+    assert.equal((await enable(draft.digest)).status, "enabled");
+    await assert.rejects(enable(draft.digest), /latest version/);
+    assert.equal(await auto("history", "--id", draft.id), null);
+    const snapshot = await rpc.backup.create({ outputDir: path.join(root, "safe-copy") });
+    const copy = new DatabaseSync(snapshot.backupPath, { readOnly: true });
+    try {
+      assert.equal(
+        copy.prepare("SELECT status FROM bot_automations WHERE id=?").get(draft.id).status,
+        "paused",
+      );
+      for (const table of ["bot_knowledge", "bot_knowledge_chunks", "bot_knowledge_fts"])
+        assert.equal(copy.prepare(`SELECT COUNT(*) AS n FROM ${table}`).get().n, 0);
+    } finally {
+      copy.close();
+    }
+    assert.equal((await auto("get", "--id", draft.id)).status, "enabled");
+    assert.equal((await auto("pause", "--id", draft.id)).status, "paused");
     const created = await execute(task);
     assert.equal(created.ok, true);
     await runBot("unbind", "--project", plainId);
+    assert.deepEqual(
+      (await rpc.botKnowledge.list(target)).map((i) => i.projectId),
+      [readId],
+    );
+    await assert.rejects(knowledge("search", "--project", plainId, "--query", "fromPlain"));
+    await knowledge("clear", "--project", readId, "--confirm");
+    assert.deepEqual((await knowledge("search", "--query", "botFixture")).hits, []);
+    await buildIndex(readId);
+    assert.equal((await knowledge("search", "--query", "botFixture")).hits.length, 1);
     assert.equal(
       (await execute({ type: "run.start", taskId: created.data.taskId })).code,
       "UNAUTHORIZED_SCOPE",
@@ -721,6 +793,61 @@ test(
     assert.equal((await execute(task)).code, "UNAUTHORIZED_SCOPE");
     assert.equal((await rpc.bots.history({ ...target, threadId: chat.threadId })).length, 3);
     assert.equal((await rpc.runs.list(target)).length, 0);
+    // Exercise a real scheduler tick through Core, Pi and Runner. Enabling a schedule
+    // cannot grant approval for a tool, even if two ticks see the same occurrence.
+    await runBot("access", "--project", readId, "--access", "write");
+    const scheduled = await auto(
+      "create",
+      "--thread",
+      chat.threadId,
+      "--project",
+      readId,
+      "--name",
+      "Build",
+      "--prompt",
+      "reviewed task",
+      "--interval",
+      "60",
+      "--max-runs",
+      "3",
+      "--failure-limit",
+      "3",
+    );
+    const enabled = await auto(
+      "enable",
+      "--id",
+      scheduled.id,
+      "--digest",
+      scheduled.digest,
+      "--confirm",
+    );
+    for (let i = 0; i < 2; i++) await daemon.scheduler.tickOnce(Date.parse(enabled.nextAt));
+    const receipts = () => rpc.botAutomations.history({ ...target, id: scheduled.id });
+    for (let i = 0; i < 100 && (await receipts())[0]?.status !== "awaiting_approval"; i++)
+      await delay(50);
+    const records = await receipts();
+    assert.equal(records.length, 1);
+    assert.equal(records[0].status, "awaiting_approval");
+    const request = (await rpc.approvals.list({ workspaceId: target.workspaceId })).find(
+      (a) => a.runId === records[0].runId,
+    );
+    assert.equal(request.status, "pending");
+    await cli(
+      stateDir,
+      "approval",
+      "respond",
+      "--workspace",
+      target.workspaceId,
+      "--approval",
+      request.id,
+      "--digest",
+      request.digest,
+      "--decision",
+      "deny",
+    );
+    for (let i = 0; i < 100 && !(await receipts())[0]?.completedAt; i++) await delay(50);
+    assert.equal((await receipts())[0].reason, "rejected");
+    assert.equal((await auto("get", "--id", scheduled.id)).status, "paused");
     fs.renameSync(plain, plain + "-old");
     fs.symlinkSync(repo, plain);
     await assert.rejects(
@@ -1217,7 +1344,35 @@ test("switching accounts selects an independent daemon, Bot, workspace and crede
     assert.deepEqual(bots, []);
     assert.deepEqual((await command("secrets", "list"))[0].keys, []);
     await command("secrets", "set", "--key", id, "--value", "fixture");
-    await command("bot", "create", "--name", id);
+    const [bot] = await command("bot", "create", "--name", id);
+    await command(
+      "bot",
+      "memory",
+      "save",
+      "--bot",
+      bot.id,
+      "--global",
+      "--key",
+      "owner",
+      "--text",
+      id + " preferences",
+    );
+    if (id === "alpha") {
+      const sample = fs.mkdtempSync(path.join(os.tmpdir(), "kipivo-personal-"));
+      t.after(() => fs.rmSync(sample, { force: true, recursive: true, maxRetries: 3 }));
+      fs.writeFileSync(path.join(sample, "sample.ts"), "const 独立测试 = 123;");
+      const [attached] = await command("bot", "bind", "--bot", bot.id, "--root", sample);
+      await command(
+        "bot",
+        "knowledge",
+        "build",
+        "--bot",
+        bot.id,
+        "--project",
+        attached.folders[0].id,
+        "--confirm",
+      );
+    }
     await command("workspaces", "create", "--name", id);
   }
   for (const id of ["alpha", "beta"]) {
@@ -1229,6 +1384,21 @@ test("switching accounts selects an independent daemon, Bot, workspace and crede
     );
     const bots = await command("bot", "list");
     assert.equal(bots[0].name, id);
+    const notes = await command("bot", "memory", "preview", "--bot", bots[0].id);
+    assert.deepEqual(
+      notes.map((m) => m.text),
+      [id + " preferences"],
+    );
+    const [result] = await command(
+      "bot",
+      "knowledge",
+      "search",
+      "--bot",
+      bots[0].id,
+      "--query",
+      "独立",
+    );
+    assert.equal(result.hits.length, id === "alpha" ? 1 : 0);
     assert.equal(bots.length, 1);
     assert.deepEqual((await command("secrets", "list"))[0].keys, [id]);
     const workspaces = await command("workspaces");

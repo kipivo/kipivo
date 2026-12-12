@@ -1,0 +1,463 @@
+import { planTemplate, type CoreRpcClient } from "@kipivo/client";
+import { useTranslations } from "@kipivo/i18n/desktop";
+import type {
+  Bot,
+  BotThread,
+  BotAutomation,
+  BotAutomationReceipt,
+  BotAutomationInput,
+  BotAutomationAction,
+  BotAutomationReason,
+} from "@kipivo/protocol/domain";
+import { Button } from "@kipivo/ui/web";
+import { useEffect, useMemo, useState } from "react";
+import { botField } from "./bot-settings";
+
+type Props = {
+  bot: Bot;
+  rpc: CoreRpcClient;
+  threads: BotThread[];
+  threadId?: string;
+  onRun: (id: string) => void;
+};
+const scope = (bot: Bot) => ({ workspaceId: bot.workspaceId, botId: bot.id });
+function date(value: string, timeZone: string) {
+  return new Date(value).toLocaleString(undefined, { timeZone });
+}
+function Draft({
+  bot,
+  rpc,
+  threads,
+  threadId,
+  busy,
+  save,
+  cancel,
+}: Props & { busy: boolean; save: (input: BotAutomationInput) => void; cancel: () => void }) {
+  const t = useTranslations();
+  const folders = bot.folders.filter(
+    (p) => p.access === "write" && p.workspaceId === bot.workspaceId,
+  );
+  const choices = threads.filter((thread) => !thread.archived);
+  const [thread, setThread] = useState(
+    choices.find((p) => p.threadId === threadId)?.threadId ?? choices[0]?.threadId ?? "",
+  );
+  const [folder, setFolder] = useState(folders[0]?.id ?? "");
+  const [name, setName] = useState("");
+  const [prompt, setPrompt] = useState("");
+  const [time, setTime] = useState(t("tools.example"));
+  const [zone, setZone] = useState(Intl.DateTimeFormat().resolvedOptions().timeZone);
+  const [runs, setRuns] = useState("3");
+  const [failures, setFailures] = useState("1");
+  const schedule = useMemo(() => planTemplate(time, zone), [time, zone]);
+  const [preview, setPreview] = useState<{ schedule: typeof schedule; nextAt?: string }>();
+  useEffect(() => {
+    if (!schedule) return;
+    let live = true;
+    const handle = setTimeout(() => {
+      rpc.botPlans
+        .preview({ schedule })
+        .then(({ nextAt }) => {
+          if (live) setPreview({ schedule, nextAt });
+        })
+        .catch(() => {
+          if (live) setPreview({ schedule });
+        });
+    }, 250);
+    return () => {
+      live = false;
+      clearTimeout(handle);
+    };
+  }, [rpc, schedule]);
+  const next = preview?.schedule === schedule ? preview?.nextAt : undefined;
+  if (!folders.length || !choices.length || bot.environment === "remote")
+    return <p>{t("tools.need")}</p>;
+  return (
+    <form
+      className="space-y-3 rounded-lg border border-border p-4"
+      onSubmit={(e) => {
+        e.preventDefault();
+        if (schedule && next && name.trim() && prompt.trim() && !busy)
+          save({
+            ...scope(bot),
+            name,
+            prompt,
+            projectId: folder,
+            threadId: thread,
+            schedule,
+            maxRuns: Number(runs),
+            failureLimit: Number(failures),
+          });
+      }}
+    >
+      <label className="block">
+        {t("plans.name")}
+        <input
+          required
+          maxLength={96}
+          className={botField}
+          value={name}
+          onChange={(e) => setName(e.target.value)}
+        />
+      </label>
+      <label className="block">
+        {t("tools.thread")}
+        <select className={botField} value={thread} onChange={(e) => setThread(e.target.value)}>
+          {choices.map((p) => (
+            <option key={p.threadId} value={p.threadId}>
+              {p.title} · {p.threadId}
+            </option>
+          ))}
+        </select>
+      </label>
+      <label className="block">
+        {t("tools.folder")}
+        <select className={botField} value={folder} onChange={(e) => setFolder(e.target.value)}>
+          {folders.map((p) => (
+            <option key={p.id} value={p.id}>
+              {p.rootPath}
+            </option>
+          ))}
+        </select>
+      </label>
+      <label className="block">
+        {t("tools.task")}
+        <textarea
+          required
+          rows={3}
+          maxLength={7000}
+          className={botField}
+          value={prompt}
+          onChange={(e) => setPrompt(e.target.value)}
+        />
+      </label>
+      <div className="grid grid-cols-2 gap-3">
+        <label>
+          {t("tools.time")}
+          <input
+            className={botField}
+            maxLength={120}
+            value={time}
+            onChange={(e) => setTime(e.target.value)}
+          />
+        </label>
+        <label>
+          {t("tools.timezone")}
+          <input className={botField} value={zone} onChange={(e) => setZone(e.target.value)} />
+        </label>
+      </div>
+      <p className="text-xs text-muted-foreground">
+        {next
+          ? `${t("plans.next")} · ${date(next, zone)}`
+          : !schedule || preview?.schedule === schedule
+            ? t("tools.invalid")
+            : t("tools.busy")}
+      </p>
+      <div className="grid grid-cols-2 gap-3">
+        <label>
+          {t("tools.runs")}
+          <input
+            required
+            type="number"
+            min={1}
+            max={100}
+            className={botField}
+            value={runs}
+            onChange={(e) => setRuns(e.target.value)}
+          />
+        </label>
+        <label>
+          {t("tools.failures")}
+          <input
+            required
+            type="number"
+            min={1}
+            max={5}
+            className={botField}
+            value={failures}
+            onChange={(e) => setFailures(e.target.value)}
+          />
+        </label>
+      </div>
+      <Button type="submit" disabled={!next || busy || !name.trim() || !prompt.trim()}>
+        {t("tools.save")}
+      </Button>
+      <Button type="button" variant="ghost" disabled={busy} onClick={cancel}>
+        {t("tools.cancel")}
+      </Button>
+    </form>
+  );
+}
+
+export function BotAutomationsPane(props: Props) {
+  const { bot, rpc, onRun, threads } = props;
+  const t = useTranslations();
+  const api = rpc.botAutomations;
+  const [items, setItems] = useState<BotAutomation[]>([]);
+  const [adding, setAdding] = useState(false);
+  const [review, setReview] = useState<{ digest: string; action: "enable" | "remove" }>();
+  const [history, setHistory] = useState<{ id: string; rows: BotAutomationReceipt[] }>();
+  const [more, setMore] = useState(false);
+  const [busy, setBusy] = useState(true);
+  const [error, setError] = useState(false);
+  useEffect(() => {
+    let live = true;
+    api
+      .list({ workspaceId: bot.workspaceId, botId: bot.id })
+      .then((rows) => {
+        if (live) setItems(rows);
+      })
+      .catch(() => {
+        if (live) setError(true);
+      })
+      .finally(() => {
+        if (live) setBusy(false);
+      });
+    return () => {
+      live = false;
+    };
+  }, [api, bot.workspaceId, bot.id]);
+  // A scheduled dispatch changes the version outside this pane. Keep the list fresh
+  // without ever replacing a draft while the user is reviewing its digest.
+  useEffect(() => {
+    if (busy || review || error || !items.some((row) => row.status === "enabled")) return;
+    let live = true;
+    const timer = setTimeout(async () => {
+      try {
+        const current = await api.list({ workspaceId: bot.workspaceId, botId: bot.id });
+        if (live) setItems(current);
+      } catch {
+        if (live) setError(true);
+      }
+    }, 10000);
+    return () => {
+      live = false;
+      clearTimeout(timer);
+    };
+  }, [api, bot.workspaceId, bot.id, items, busy, review, error]);
+  async function perform(operation?: () => Promise<void>) {
+    setBusy(true);
+    setReview(undefined);
+    setError(false);
+    try {
+      await operation?.();
+      setItems(await api.list(scope(bot)));
+      setHistory(undefined);
+    } catch {
+      setError(true);
+    } finally {
+      setBusy(false);
+    }
+  }
+  function act(item: BotAutomation, action: BotAutomationAction["action"]) {
+    const { id, digest, version } = item;
+    const confirm = action === "enable" || action === "remove";
+    if (confirm && (review?.digest !== digest || review.action !== action)) {
+      setReview({ digest, action });
+      return;
+    }
+    void perform(async () => {
+      // Pause applies to future dispatches even if a run just claimed a slot.
+      // Enabling and removing always use the exact version shown for review.
+      const currentVersion =
+        action === "pause" ? (await api.get({ ...scope(bot), id })).version : version;
+      await api.act({
+        ...scope(bot),
+        id,
+        version: currentVersion,
+        action,
+        confirmDigest: confirm ? digest : undefined,
+      });
+    });
+  }
+  async function receipts(id: string, prior: BotAutomationReceipt[] = []) {
+    setBusy(true);
+    setError(false);
+    setReview(undefined);
+    try {
+      const [rows, current] = await Promise.all([
+        api.history({ ...scope(bot), id, before: prior.at(-1)?.id }),
+        api.list(scope(bot)),
+      ]);
+      setItems(current);
+      setHistory({ id, rows: [...prior, ...rows] });
+      setMore(rows.length === 50);
+    } catch {
+      setError(true);
+    } finally {
+      setBusy(false);
+    }
+  }
+  function reason(value: BotAutomationReason | null) {
+    return value ? ` · ${t(value === "busy" ? "tools.busyRun" : `tools.${value}`)}` : "";
+  }
+  return (
+    <div className="mx-auto w-full max-w-2xl space-y-4 overflow-auto p-6 text-sm">
+      <div className="flex flex-wrap items-center gap-2">
+        <h2 className="mr-auto font-semibold">{t("bot.automations")}</h2>
+        <Button size="sm" variant="secondary" disabled={busy} onClick={() => void perform()}>
+          {t("tools.reload")}
+        </Button>
+        <Button
+          size="sm"
+          disabled={busy}
+          onClick={() => {
+            setReview(undefined);
+            setAdding(!adding);
+          }}
+        >
+          {t(adding ? "tools.cancel" : "tools.add")}
+        </Button>
+      </div>
+      <p className="text-muted-foreground">{t("tools.how")}</p>
+      {error && <p role="alert">{t("tools.error")}</p>}
+      {adding && (
+        <Draft
+          {...props}
+          busy={busy}
+          cancel={() => setAdding(false)}
+          save={(input) =>
+            void perform(async () => {
+              await api.create(input);
+              setAdding(false);
+            })
+          }
+        />
+      )}
+      {items.map((item) => {
+        const { schedule: s, id } = item;
+        const pending = review?.digest === item.digest ? review.action : undefined;
+        const editable = item.status === "draft" || item.status === "paused";
+        const rows = history?.id === id ? history.rows : undefined;
+        return (
+          <section
+            key={id}
+            className="space-y-2 rounded-lg border border-border p-4 [overflow-wrap:anywhere]"
+          >
+            <div className="flex items-baseline justify-between gap-2">
+              <strong>{item.name}</strong>
+              <span className="text-xs">
+                {t(`tools.${item.status}`)}
+                {reason(item.reason)}
+              </span>
+            </div>
+            <p className="whitespace-pre-wrap">{item.prompt}</p>
+            <div className="space-y-1 text-xs text-muted-foreground">
+              <p>
+                {t("tools.thread")} · {threads.find((p) => p.threadId === item.threadId)?.title} ·{" "}
+                {item.threadId}
+              </p>
+              <p>
+                {t(`tools.${item.environment}`)} · {item.folder}
+              </p>
+              <p>
+                {item.modelProfile} · {item.provider} / {item.modelId} {item.endpoint}
+              </p>
+              <p>
+                {s.kind === "daily"
+                  ? `${t(s.weekdaysOnly ? "tools.weekdays" : "tools.daily")} ${s.time}`
+                  : `${t("tools.interval")} ${s.intervalSeconds}`}{" "}
+                · {s.timeZone}
+              </p>
+              {item.status === "enabled" && (
+                <p>
+                  {t("plans.next")} · {date(item.nextAt, s.timeZone)}
+                </p>
+              )}
+              <p>
+                {t("tools.runs")} · {item.attempts}/{item.maxRuns} · {t("tools.failures")} ·{" "}
+                {item.consecutiveFailures}/{item.failureLimit}
+              </p>
+            </div>
+            {pending && <p role="status">{t("tools.warning")}</p>}
+            <div className="flex flex-wrap gap-2">
+              {pending ? (
+                <>
+                  <Button size="sm" disabled={busy} onClick={() => act(item, pending)}>
+                    {pending === "enable"
+                      ? t("tools.enable")
+                      : `${t("tools.confirm")} · ${t("tools.remove")}`}
+                  </Button>
+                  <Button size="sm" variant="ghost" onClick={() => setReview(undefined)}>
+                    {t("tools.cancel")}
+                  </Button>
+                </>
+              ) : (
+                <>
+                  {editable && (
+                    <>
+                      <Button size="sm" disabled={busy} onClick={() => act(item, "enable")}>
+                        {t("tools.review")}
+                      </Button>
+                      <Button
+                        variant="secondary"
+                        size="sm"
+                        disabled={busy}
+                        onClick={() => act(item, "refresh")}
+                      >
+                        {t("tools.refresh")}
+                      </Button>
+                    </>
+                  )}
+                  {item.status === "enabled" && (
+                    <Button
+                      variant="secondary"
+                      size="sm"
+                      disabled={busy}
+                      onClick={() => act(item, "pause")}
+                    >
+                      {t("tools.pause")}
+                    </Button>
+                  )}
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    disabled={busy}
+                    onClick={() => void receipts(id)}
+                  >
+                    {t("tools.history")}
+                  </Button>
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    disabled={busy}
+                    onClick={() => act(item, "remove")}
+                  >
+                    {t("tools.remove")}
+                  </Button>
+                </>
+              )}
+            </div>
+            {rows && (
+              <div className="border-t border-border pt-2 text-xs">
+                {!rows.length && t("tools.noHistory")}
+                {rows.map((r) => (
+                  <div className="flex flex-wrap items-center gap-2 py-1" key={r.id}>
+                    <span>
+                      {date(r.scheduledFor, s.timeZone)} · {t(`tools.${r.status}`)}
+                      {reason(r.reason)}
+                    </span>
+                    {r.runId && (
+                      <Button size="sm" variant="secondary" onClick={() => onRun(r.runId!)}>
+                        {t("tools.open")}
+                      </Button>
+                    )}
+                  </div>
+                ))}
+                {more && (
+                  <Button
+                    size="sm"
+                    variant="ghost"
+                    disabled={busy}
+                    onClick={() => void receipts(id, rows)}
+                  >
+                    {t("tools.load")}
+                  </Button>
+                )}
+              </div>
+            )}
+          </section>
+        );
+      })}
+    </div>
+  );
+}

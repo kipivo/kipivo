@@ -84,6 +84,11 @@ export async function runBots(
     if (projects.length !== 1) throw new Error("Select exactly one --project");
     return projects[0]!;
   };
+  if (sub === "knowledge" || sub === "automations") {
+    if (remote) throw new Error("Manage Bot tools on the host");
+    const { runBotTools } = await import("./bot-tools.js");
+    return runBotTools(client, scope, args, projects, target, flag, required, print);
+  }
   if (
     ["thread", "copy", "disable", "enable", "delete", "memory"].includes(sub) ||
     (sub === "threads" && (flag("search") || args.includes("--archived")))

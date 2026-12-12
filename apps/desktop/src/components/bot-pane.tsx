@@ -1,4 +1,6 @@
 import { BotActions, ThreadList, BotMemoriesPanel } from "./bot-library";
+import { BotKnowledgePane } from "./bot-knowledge";
+import { BotAutomationsPane } from "./bot-automations";
 import { BotJobsPane } from "./bot-jobs";
 import { BotSource, askWithProgress } from "./bot-source";
 import { botSelectionKey, forgetBotPreferences } from "../lib/bot-drafts";
@@ -56,7 +58,16 @@ const requestErrors = {
   BOT_KEY_REQUIRED: "bot.configureModel",
 } as const;
 
-type Tab = "chat" | "folders" | "plans" | "jobs" | "browser" | "memory" | "edit";
+type Tab =
+  | "chat"
+  | "folders"
+  | "knowledge"
+  | "plans"
+  | "automations"
+  | "jobs"
+  | "browser"
+  | "memory"
+  | "edit";
 type Profiles = Awaited<ReturnType<CoreRpcClient["providers"]["list"]>>;
 
 function readSelection(key: string) {
@@ -489,24 +500,34 @@ export function BotPane({
               >
                 {bot.modelProfile}
               </span>
-              {(["chat", "folders", "plans", "jobs", "browser", "memory", "edit"] as const).map(
-                (item) => (
-                  <Button
-                    key={item}
-                    size="sm"
-                    variant={tab === item ? "secondary" : "ghost"}
-                    aria-pressed={tab === item}
-                    disabled={busy}
-                    onClick={() => {
-                      setTab(item);
-                      setError(undefined);
-                    }}
-                  >
-                    {t(item === "jobs" ? "library.jobs" : `bot.${item}`)}
-                    {item === "folders" && ` (${bot.folders.length})`}
-                  </Button>
-                ),
-              )}
+              {(
+                [
+                  "chat",
+                  "folders",
+                  "knowledge",
+                  "plans",
+                  "automations",
+                  "jobs",
+                  "browser",
+                  "memory",
+                  "edit",
+                ] as const
+              ).map((item) => (
+                <Button
+                  key={item}
+                  size="sm"
+                  variant={tab === item ? "secondary" : "ghost"}
+                  aria-pressed={tab === item}
+                  disabled={busy}
+                  onClick={() => {
+                    setTab(item);
+                    setError(undefined);
+                  }}
+                >
+                  {t(item === "jobs" ? "library.jobs" : `bot.${item}`)}
+                  {item === "folders" && ` (${bot.folders.length})`}
+                </Button>
+              ))}
             </div>
             {tab === "edit" ? (
               <>
@@ -528,6 +549,17 @@ export function BotPane({
                   onCancel={() => setTab("chat")}
                 />
               </>
+            ) : tab === "knowledge" ? (
+              <BotKnowledgePane bot={bot} rpc={rpc} key={bot.id} />
+            ) : tab === "automations" ? (
+              <BotAutomationsPane
+                bot={bot}
+                rpc={rpc}
+                key={bot.id}
+                threads={threads}
+                threadId={thread}
+                onRun={onRun}
+              />
             ) : tab === "jobs" ? (
               <BotJobsPane
                 key={bot.id}

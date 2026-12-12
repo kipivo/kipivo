@@ -1,0 +1,201 @@
+import type { CoreRpcClient } from "@kipivo/client";
+import type { Bot, KnowledgeIndex, KnowledgeHit } from "@kipivo/protocol/domain";
+import { useTranslations } from "@kipivo/i18n/desktop";
+import { Button } from "@kipivo/ui/web";
+import { useState, useEffect } from "react";
+import { botField } from "./bot-settings";
+
+export function BotKnowledgePane({ bot, rpc }: { bot: Bot; rpc: CoreRpcClient }) {
+  const t = useTranslations();
+  const scope = { workspaceId: bot.workspaceId, botId: bot.id };
+  const api = rpc.botKnowledge;
+  const [indexes, setIndexes] = useState<KnowledgeIndex[]>([]);
+  const [busy, setBusy] = useState(true);
+  const [error, setError] = useState(false);
+  const [selected, setSelected] = useState<string[]>([]);
+  const [query, setQuery] = useState("");
+  const [pending, setPending] = useState<{ projectId: string; action: "build" | "clear" }>();
+  const [result, setResult] = useState<{ hits: KnowledgeHit[]; staleProjectIds: string[] }>();
+  useEffect(() => {
+    let live = true;
+    setBusy(true);
+    api
+      .list({ workspaceId: bot.workspaceId, botId: bot.id })
+      .then((items) => {
+        if (!live) return;
+        setIndexes(items);
+        setSelected(items.map((i) => i.projectId));
+      })
+      .catch(() => {
+        if (live) setError(true);
+      })
+      .finally(() => {
+        if (live) setBusy(false);
+      });
+    return () => {
+      live = false;
+    };
+  }, [api, bot.id, bot.workspaceId]);
+  async function perform(operation: () => Promise<void>) {
+    setBusy(true);
+    setError(false);
+    setResult(undefined);
+    setPending(undefined);
+    try {
+      await operation();
+    } catch {
+      setError(true);
+    } finally {
+      setBusy(false);
+    }
+  }
+  function change(projectId: string, action: "build" | "clear") {
+    if (pending?.projectId !== projectId || pending.action !== action) {
+      setPending({ projectId, action });
+      return;
+    }
+    void perform(async () => {
+      await api[action]({ ...scope, projectId, confirm: true });
+      const items = await api.list(scope);
+      setIndexes(items);
+      setSelected((old) =>
+        items
+          .filter((i) => old.includes(i.projectId) || i.projectId === projectId)
+          .map((i) => i.projectId),
+      );
+    });
+  }
+  const folder = (id: string) => bot.folders.find((p) => p.id === id);
+  return (
+    <div className="mx-auto w-full max-w-2xl space-y-4 overflow-auto p-6 text-sm">
+      <h2 className="font-semibold">{t("bot.knowledge")}</h2>
+      <p className="text-muted-foreground">{t("tools.intro")}</p>
+      {!bot.folders.length && <p>{t("tools.none")}</p>}
+      {bot.folders.map((p) => {
+        const index = indexes.find((i) => i.projectId === p.id);
+        const confirm = pending?.projectId === p.id ? pending.action : undefined;
+        return (
+          <div key={p.id} className="flex flex-wrap items-center gap-2 border-b border-border pb-3">
+            <label className="flex min-w-48 flex-1 items-start gap-2">
+              <input
+                className="mt-1"
+                type="checkbox"
+                disabled={!index || busy}
+                checked={selected.includes(p.id)}
+                onChange={(e) => {
+                  setResult(undefined);
+                  setSelected(
+                    e.target.checked ? [...selected, p.id] : selected.filter((id) => id !== p.id),
+                  );
+                }}
+              />
+              <span className="min-w-0">
+                <strong>{p.name}</strong>
+                <span className="block truncate text-xs text-muted-foreground" title={p.rootPath}>
+                  {p.rootPath}
+                </span>
+                <span className="text-xs">
+                  {index
+                    ? `${index.files} ${t("tools.files")} · ${index.chunks} ${t("tools.chunks")} · ${new Date(index.indexedAt).toLocaleString()}`
+                    : t("tools.empty")}
+                </span>
+                {index?.truncated && (
+                  <span className="block text-xs font-semibold">{t("tools.partial")}</span>
+                )}
+              </span>
+            </label>
+            {confirm ? (
+              <>
+                <Button size="sm" disabled={busy} onClick={() => change(p.id, confirm)}>
+                  {t("tools.confirm")} ·{" "}
+                  {t(confirm === "clear" ? "tools.clear" : index ? "tools.rebuild" : "tools.build")}
+                </Button>
+                <Button size="sm" variant="ghost" onClick={() => setPending(undefined)}>
+                  {t("tools.cancel")}
+                </Button>
+              </>
+            ) : (
+              <>
+                <Button
+                  size="sm"
+                  variant="secondary"
+                  disabled={busy}
+                  onClick={() => change(p.id, "build")}
+                >
+                  {t(index ? "tools.rebuild" : "tools.build")}
+                </Button>
+                {index && (
+                  <Button
+                    size="sm"
+                    variant="ghost"
+                    disabled={busy}
+                    onClick={() => change(p.id, "clear")}
+                  >
+                    {t("tools.clear")}
+                  </Button>
+                )}
+              </>
+            )}
+          </div>
+        );
+      })}
+      <form
+        className="flex gap-2"
+        onSubmit={(e) => {
+          e.preventDefault();
+          if (busy || !selected.length || !query.trim()) return;
+          void perform(async () =>
+            setResult(await api.search({ ...scope, query, projectIds: selected })),
+          );
+        }}
+      >
+        <input
+          type="search"
+          className={botField}
+          maxLength={240}
+          value={query}
+          disabled={busy}
+          aria-label={t("tools.query")}
+          placeholder={t("tools.query")}
+          onChange={(e) => {
+            setQuery(e.target.value);
+            setResult(undefined);
+          }}
+        />
+        <Button type="submit" disabled={busy || !selected.length || !query.trim()}>
+          {t("tools.search")}
+        </Button>
+      </form>
+      {busy && <p role="status">{t("tools.busy")}</p>}
+      {error && (
+        <p role="alert">
+          {t("tools.error")}{" "}
+          <Button
+            size="sm"
+            variant="secondary"
+            disabled={busy}
+            onClick={() => void perform(async () => setIndexes(await api.list(scope)))}
+          >
+            {t("tools.reload")}
+          </Button>
+        </p>
+      )}
+      {!!result?.staleProjectIds.length && (
+        <p role="status">
+          {t("tools.stale")} {result.staleProjectIds.map((id) => folder(id)?.rootPath).join(", ")}
+        </p>
+      )}
+      {result && !result.hits.length && <p>{t("tools.noHits")}</p>}
+      {result?.hits.map((hit) => (
+        <article key={JSON.stringify([hit.projectId, hit.path, hit.line])}>
+          <div className="break-all text-xs text-muted-foreground">
+            {folder(hit.projectId)?.rootPath} · {hit.path}:{hit.line}
+          </div>
+          <pre className="mt-1 whitespace-pre-wrap break-all rounded-md bg-muted p-3 text-xs">
+            {hit.excerpt}
+          </pre>
+        </article>
+      ))}
+    </div>
+  );
+}
