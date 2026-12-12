@@ -1,0 +1,56 @@
+docs/operations/bot-host.md
+  s_d4677f991ef9c9::t_17259b2afb2105 11
+  s_d4677f991ef9c9::t_274e141697e5a9 3,24-26,71,122
+apps/cli/src/commands/bot-plans.ts
+  s_d4677f991ef9c9::t_264d061d092e30 35,107-136
+  s_d4677f991ef9c9::t_f6c4b8600b6d43 137-138
+README.md
+  s_d4677f991ef9c9::t_274e141697e5a9 117-118
+packages/i18n/src/desktop/zh.ts
+  s_d4677f991ef9c9::t_5d2791280ae7f8 1,10,46-47
+apps/desktop/src/components/bot-pane.tsx
+  s_d4677f991ef9c9::t_5d2791280ae7f8 2-3,61-70,503-530,552-562
+tests/integration/bot.test.mjs
+  s_d4677f991ef9c9::t_7752b68aecc7f2 9,613-632,651-653,736-763,765-774,778-783,812,815,819
+  s_d4677f991ef9c9::t_cb7158014026af 764,796-808
+  s_d4677f991ef9c9::t_af8d5e500b49a7 784-786,809-811,813-814,816-818,820-850,1347-1375,1387-1401
+apps/cli/src/commands/bot-tools.ts
+  s_d4677f991ef9c9::t_3d787c34cda2e4 1-97
+docs/operations/bot-knowledge.md
+  s_d4677f991ef9c9::t_94ba4347f66472 1-27
+apps/cli/src/commands/bots.ts
+  s_d4677f991ef9c9::t_264d061d092e30 87-91
+apps/cli/src/cli-runner.ts
+  s_d4677f991ef9c9::t_95129eaedd3f04 495-496,587-590
+  s_d4677f991ef9c9::t_264d061d092e30 497
+packages/i18n/src/desktop/en.ts
+  s_d4677f991ef9c9::t_5d2791280ae7f8 1,9,45-46
+apps/desktop/src/components/bot-knowledge.tsx
+  s_d4677f991ef9c9::t_fbece0143e37fe 1-201
+apps/desktop/src/components/bot-automations.tsx
+  s_d4677f991ef9c9::t_17259b2afb2105 53,55,66-67,69,199-281
+  s_d4677f991ef9c9::t_71d075f855cbd3 1-52,54,56-65,68,70-198,282-463
+packages/i18n/src/desktop/bot-tools.ts
+  s_d4677f991ef9c9::t_5d2791280ae7f8 1-157
+docs/bot-roadmap.md
+  s_d4677f991ef9c9::t_274e141697e5a9 3,7-10,33
+docs/operations/bot-automations.md
+  s_d4677f991ef9c9::t_94ba4347f66472 34-56
+  s_d4677f991ef9c9::t_a0b2e426b17962 1-33
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.6.24",
+  "base_commit_sha": "7a020b501c6ab85b23172ac90f971e90c12a69e9",
+  "prompts": {},
+  "sessions": {
+    "s_d4677f991ef9c9": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a26948-4d46-7850-be4d-bff71f744bc8",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "Zack <heyloyep@gmail.com>"
+    }
+  }
+}
