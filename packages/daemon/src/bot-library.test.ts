@@ -222,6 +222,21 @@ test("workspace export restores thread metadata and memory choices with remapped
     workspaceId: scope.workspaceId,
     sourceHostId: "source",
   });
+  assert.equal(bundle.formatVersion, 5);
+  assert.throws(
+    () =>
+      importWorkspaceBundle(
+        storage,
+        fsStorage,
+        {
+          ...bundle,
+          botMemories: bundle.botMemories.map((note) => ({ ...note, sourceTurnId: denied.id })),
+        },
+        { targetHostId: "target", targetWorkspaceId: "bad", projectPathMap: { p: rootPath } },
+      ),
+    /Invalid Bot memory source/,
+  );
+  assert.equal(storage.getWorkspace("bad"), null);
   const restored = importWorkspaceBundle(storage, fsStorage, bundle, {
     targetHostId: "target",
     targetWorkspaceId: "new-ws",
@@ -243,4 +258,110 @@ test("workspace export restores thread metadata and memory choices with remapped
   assert.notEqual(memories[0]!.projectId, "p");
   assert.equal(memories[0]!.projectId, enabled.folders[0]!.id);
   assert.equal(enabled.folders[0]!.access, "read");
+  assert.notEqual(memories[0]!.sourceTurnId, turn.id);
+  const source = service.memorySource({ ...newScope, id: memories[0]!.id });
+  assert.equal(source?.threadId, archived.threadId);
+  assert.equal(source?.question, turn.question);
+});
+
+test("a keyed suggestion must replace the exact reviewed version, keeping the decision atomic", (t) => {
+  const { service, insert, storage, getBot } = fixture(t);
+  const input = { ...scope, projectId: "p", text: "Use npm", key: "Package   Manager" };
+  const initial = service.saveMemory(input);
+  assert.equal(initial.key, "package manager");
+  assert.equal(service.saveMemory({ ...input, text: " Use npm " }).id, initial.id);
+  assert.notEqual(service.saveMemory({ ...input, projectId: null }).id, initial.id);
+  const turn = insert("first", "Remember that PACKAGE MANAGER: pnpm", ["p"]);
+  const decision = { ...scope, turnId: turn.id, accept: true };
+  const suggestion = service.memories({ ...scope, source: "chat" }).suggestions[0]!;
+  assert.equal(suggestion.key, initial.key);
+  assert.throws(() => service.decideMemory(decision), /BOT_MEMORY_CONFLICT/);
+  assert.throws(
+    () => service.saveMemory({ ...input, id: initial.id, text: "Use yarn" }),
+    /BOT_MEMORY_CONFLICT/,
+  );
+  const replace = { id: initial.id, version: 1, confirm: true as const };
+  const update = service.saveMemory({ ...input, text: "Use yarn", replace });
+  assert.equal(update.id, initial.id);
+  assert.equal(update.version, 2);
+  assert.throws(() => service.decideMemory({ ...decision, replace }), /BOT_MEMORY_STALE/);
+  assert.equal(service.memories(scope).suggestions.length, 1);
+  service.decideMemory({ ...decision, replace: { ...replace, version: 2 } });
+  const filtered = service.memories({ ...scope, source: "chat", query: "PNPM", projectId: "p" });
+  const chosen = filtered.memories[0]!;
+  assert.equal(chosen.id, initial.id);
+  assert.equal(chosen.version, 3);
+  assert.equal(
+    service.memories({ ...scope, source: "manual", projectId: null }).memories.length,
+    1,
+  );
+  assert.equal(service.memories({ ...scope, source: "manual", projectId: "p" }).memories.length, 0);
+  assert.equal(service.memorySource({ ...scope, id: chosen.id })?.question, turn.question);
+  assert.throws(
+    () => service.saveMemory({ ...input, id: chosen.id, projectId: null }),
+    /BOT_MEMORY_SOURCE_SCOPE/,
+  );
+  insert("second", turn.question, ["p"]);
+  assert.equal(service.memories(scope).suggestions.length, 0);
+  const detached = service.saveMemory({ ...scope, projectId: "p", text: "Project-only note" });
+  const stale = getBot();
+  storage.bots.unbind(stale, "p");
+  assert.throws(() =>
+    service.saveMemory({ ...scope, projectId: null, text: detached.text, id: detached.id }),
+  );
+  assert.throws(() => service.memorySource({ ...scope, id: chosen.id }));
+  assert.throws(() => service.memoryPreview({ ...scope, projectIds: ["p"], query: "" }));
+  assert.deepEqual(
+    storage.botLibrary.context(stale, ["p"]).map((n) => n.text),
+    ["Use npm"],
+  );
+});
+
+test("context scopes same-key preferences by folder and suppresses the conflicting global", (t) => {
+  const { service, storage, getBot, rootPath } = fixture(t);
+  storage.insertProject({
+    ...storage.getProject("p")!,
+    id: "q",
+    name: "Other",
+    rootPath: path.join(rootPath, "q"),
+  });
+  storage.bots.bind(getBot(), "q", "read");
+  service.saveMemory({ ...scope, text: "语言：中文", projectId: null });
+  service.saveMemory({ ...scope, text: "语言: English", projectId: "p" });
+  service.saveMemory({ ...scope, text: "语言=Français", projectId: "q" });
+  const context = (ids: string[]) => storage.botLibrary.context(getBot(), ids);
+  assert.deepEqual(
+    context([]).map((x) => x.text),
+    ["语言：中文"],
+  );
+  assert.deepEqual(context(["p"]), [
+    { projectId: "p", projectName: "Project", key: "语言", text: "语言: English" },
+  ]);
+  assert.deepEqual(
+    context(["p", "q"])
+      .map((x) => x.projectName)
+      .sort(),
+    ["Other", "Project"],
+  );
+  const snapshot = getBot();
+  service.disable({ ...scope, confirm: true });
+  assert.deepEqual(storage.botLibrary.context(snapshot, ["p", "q"]), []);
+});
+
+test("preview matches bounded injection with escaped text and query-weighted Chinese and English", (t) => {
+  const { service, storage, getBot } = fixture(t);
+  const global = { ...scope, projectId: null };
+  service.saveMemory({ ...global, key: "代码规范", text: "Prefer tab indentation" });
+  for (let n = 0; n < 24; n++) service.saveMemory({ ...global, text: "Preference " + n });
+  const selected = (query: string) => service.memoryPreview({ ...scope, query, projectIds: [] });
+  assert.equal(selected("").length, 16);
+  assert.equal(selected("如何遵循代码规范？")[0]?.key, "代码规范");
+  assert.equal(selected("Indentation")[0]?.key, "代码规范");
+  for (let n = 0; n < 8; n++) service.saveMemory({ ...global, text: String(n) + '"'.repeat(500) });
+  const injection = storage.botLibrary.context(getBot(), [], "代码规范");
+  assert.deepEqual(
+    injection.map((x) => x.text),
+    selected("代码规范").map((x) => x.text),
+  );
+  assert.ok(JSON.stringify(injection).length <= 4096);
 });

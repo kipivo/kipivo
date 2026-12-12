@@ -4,6 +4,7 @@ import path from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import {
   BotMemorySchema,
+  botMemoryKey,
   BotThreadSchema,
   type BotMemory,
   type BotThread,
@@ -31,7 +32,7 @@ import { BotJobStore } from "./bot-jobs.js";
 import { BotPlanStore } from "./bot-plans.js";
 import type { SqliteStorage } from "./sqlite-storage.js";
 
-export const WORKSPACE_EXPORT_FORMAT_VERSION = 4 as const;
+export const WORKSPACE_EXPORT_FORMAT_VERSION = 5 as const;
 export const BACKUP_MANIFEST_FORMAT_VERSION = 1 as const;
 export const DIAGNOSTIC_BUNDLE_FORMAT_VERSION = 1 as const;
 
@@ -667,17 +668,40 @@ export function importWorkspaceBundle(
         botId: bot.id,
       });
     }
+    const accepted = new Set(
+      bundle.botMemoryDecisions.filter((item) => item.accepted === true).map((item) => item.turnId),
+    );
     for (const record of bundle.botMemories) {
       const memory = BotMemorySchema.parse(record);
       const bot = restoredBots.get(memory.botId);
-      if (!bot || memory.workspaceId !== bundle.workspace.id) throw new Error("Invalid Bot memory");
+      if (
+        !bot ||
+        memory.workspaceId !== bundle.workspace.id ||
+        (memory.key !== null && botMemoryKey("", memory.key) !== memory.key)
+      )
+        throw new Error("Invalid Bot memory");
+      const projectId = memory.projectId === null ? null : projectRef(memory.projectId);
+      const sourceTurnId = memory.sourceTurnId && turnIds.get(memory.sourceTurnId);
+      if (memory.sourceTurnId) {
+        const turn = sourceTurnId && storage.bots.find(bot, "id", sourceTurnId);
+        const projects = turn ? (turn.projectIds ?? []) : [];
+        if (
+          !turn ||
+          !accepted.has(memory.sourceTurnId) ||
+          (projectId === null
+            ? projects.length !== 0
+            : projects.length !== 1 || projects[0] !== projectId)
+        )
+          throw new Error("Invalid Bot memory source");
+      }
       storage.botLibrary.save(
         {
           ...memory,
           id: makeId("memo", memory.id),
           workspaceId: targetWorkspaceId,
           botId: bot.id,
-          projectId: memory.projectId === null ? null : projectRef(memory.projectId),
+          projectId,
+          sourceTurnId: sourceTurnId ?? null,
         },
         false,
       );

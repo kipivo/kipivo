@@ -408,7 +408,11 @@ export class ProactiveOrchestrator {
         name: bot.name,
         instructions: bot.instructions,
         memory: bot.memory,
-        approvedMemories: this.#storage.botLibrary.context(bot, [ctx.run.projectId]),
+        approvedMemories: this.#storage.botLibrary.context(
+          bot,
+          [ctx.run.projectId],
+          ctx.task.prompt,
+        ),
       }) +
       "\n" +
       compiled.instruction

@@ -7,6 +7,11 @@ import {
   BotThreadEditSchema,
   BotMemoriesSchema,
   BotMemorySchema,
+  BotMemorySourceSchema,
+  BotMemoryPreviewSchema,
+  BotMemoryFilterSchema,
+  BotMemorySaveSchema,
+  BotMemoryDecisionSchema,
   BotTemplateSchema,
   EntityIdSchema,
 } from "@kipivo/protocol/domain";
@@ -32,12 +37,10 @@ export const botLibraryContract = {
     )
     .output(z.array(BotThreadSchema)),
   editThread: oc.input(BotThreadEditSchema).output(BotThreadSchema),
-  memories: oc.input(BotScopeSchema).output(BotMemoriesSchema),
-  saveMemory: oc
-    .input(BotMemorySchema.omit({ updatedAt: true }).partial({ id: true }))
-    .output(BotMemorySchema),
+  memories: oc.input(BotMemoryFilterSchema).output(BotMemoriesSchema),
+  memorySource: oc.input(entry).output(BotMemorySourceSchema.nullable()),
+  memoryPreview: oc.input(BotMemoryPreviewSchema).output(z.array(BotMemorySchema)),
+  saveMemory: oc.input(BotMemorySaveSchema).output(BotMemorySchema),
   removeMemory: oc.input(entry).output(z.boolean()),
-  decideMemory: oc
-    .input(BotScopeSchema.extend({ turnId: EntityIdSchema, accept: z.boolean() }))
-    .output(z.boolean()),
+  decideMemory: oc.input(BotMemoryDecisionSchema).output(z.boolean()),
 };

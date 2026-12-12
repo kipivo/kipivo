@@ -20,6 +20,9 @@ function fixture() {
       editThread: invoke,
       saveMemory: invoke,
       decideMemory: invoke,
+      memories: invoke,
+      memorySource: invoke,
+      memoryPreview: invoke,
     },
   } as unknown as CoreRpcClient;
   const command = (args: string[], remote = false) =>
@@ -56,4 +59,40 @@ test("CLI Bot templates and smart search require explicit selection", async () =
     [false, true],
   );
   await assert.rejects(command(["ask", "--message", "hello", "--smart-search", "--no-projects"]));
+});
+
+test("CLI validates scoped memory operations and requires an explicit versioned replacement", async () => {
+  const { calls, command } = fixture();
+  const scope = { workspaceId: "ws", botId: "bot" };
+  const save = [
+    "memory",
+    "save",
+    "--project",
+    "p",
+    "--text",
+    "Use pnpm",
+    "--key",
+    "manager",
+    "--replace",
+    "memo",
+  ];
+  await assert.rejects(command(save), /confirm/);
+  await assert.rejects(command([...save, "--confirm"]), /version/);
+  await assert.rejects(command([...save, "--confirm", "--version", "-1"]), /version/);
+  await assert.rejects(command(["memory", "list", "--project", "p", "--global"]), /project/);
+  assert.equal(calls.length, 0);
+  await command([...save, "--version", "2", "--confirm"]);
+  assert.deepEqual((calls[0] as { replace: unknown }).replace, {
+    id: "memo",
+    version: 2,
+    confirm: true,
+  });
+  await command(["memory", "list", "--global", "--source", "chat", "--search", "manager"]);
+  await command(["memory", "preview", "--project", "p", "--project", "q", "--search", "manager"]);
+  await command(["memory", "source", "--id", "memo"]);
+  assert.deepEqual(calls.slice(1), [
+    { ...scope, projectId: null, query: "manager", source: "chat" },
+    { ...scope, projectIds: ["p", "q"], query: "manager" },
+    { ...scope, id: "memo" },
+  ]);
 });

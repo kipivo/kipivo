@@ -20,10 +20,13 @@ CREATE TABLE IF NOT EXISTS bot_thread_settings (
 );
 CREATE TABLE IF NOT EXISTS bot_memories (
   id TEXT PRIMARY KEY, workspace_id TEXT NOT NULL, bot_id TEXT NOT NULL,
-  project_id TEXT, text TEXT NOT NULL, updated_at TEXT NOT NULL,
+  project_id TEXT, text TEXT NOT NULL, memory_key TEXT, version INTEGER NOT NULL CHECK(version>0),
+  source_turn_id TEXT REFERENCES bot_turns(id) ON DELETE CASCADE, created_at TEXT NOT NULL, updated_at TEXT NOT NULL,
   FOREIGN KEY(workspace_id,bot_id) REFERENCES bots(workspace_id,id) ON DELETE CASCADE,
   FOREIGN KEY(workspace_id,project_id) REFERENCES projects(workspace_id,id) ON DELETE CASCADE
 );
+CREATE UNIQUE INDEX IF NOT EXISTS bot_memory_text ON bot_memories(bot_id,coalesce(project_id,''),text);
+CREATE UNIQUE INDEX IF NOT EXISTS bot_memory_key ON bot_memories(bot_id,coalesce(project_id,''),memory_key) WHERE memory_key IS NOT NULL;
 CREATE INDEX IF NOT EXISTS bot_memory_scope ON bot_memories(bot_id,project_id,updated_at);
 CREATE TABLE IF NOT EXISTS bot_memory_decisions (
   turn_id TEXT PRIMARY KEY REFERENCES bot_turns(id) ON DELETE CASCADE,
@@ -33,7 +36,32 @@ CREATE TABLE IF NOT EXISTS bot_memory_decisions (
 
 type Owner = Pick<Bot, "id" | "workspaceId">;
 const memoryColumns =
-  "id,workspace_id AS workspaceId,bot_id AS botId,project_id AS projectId,text,updated_at AS updatedAt";
+  "id,workspace_id AS workspaceId,bot_id AS botId,project_id AS projectId,text,memory_key AS key,version,source_turn_id AS sourceTurnId,created_at AS createdAt,updated_at AS updatedAt";
+
+function terms(value: string) {
+  const words =
+    value
+      .normalize("NFKC")
+      .toLowerCase()
+      .match(/\p{Script=Han}+|(?:(?!\p{Script=Han})[\p{L}\p{N}_])+/gu) ?? [];
+  const result = new Set<string>();
+  for (const word of words) {
+    if (/^\p{Script=Han}/u.test(word)) {
+      // Chinese questions usually do not separate words with whitespace.
+      const chars = [...word];
+      for (let i = 1; i < chars.length; i++) result.add(chars[i - 1] + chars[i]!);
+    } else if (word.length > 1) result.add(word);
+  }
+  return result;
+}
+
+function score(memory: BotMemory, query: Set<string>) {
+  if (!query.size) return 0;
+  let points = 0;
+  for (const term of terms(memory.key ?? "")) if (query.has(term)) points += 3;
+  for (const term of terms(memory.text)) if (query.has(term)) points += 1;
+  return points;
+}
 
 export class BotLibraryStore {
   constructor(private readonly db: DatabaseSync) {}
@@ -169,29 +197,103 @@ export class BotLibraryStore {
       )
       .all(bot.workspaceId, bot.id) as unknown as BotMemory[];
   }
-  context(bot: Bot, projectIds: readonly string[]) {
-    const granted = new Set(
+  private selectContext(bot: Bot, projectIds: readonly string[], query: string) {
+    if (bot.disabled || this.db.prepare("SELECT 1 FROM bot_disabled WHERE bot_id=?").get(bot.id))
+      return [];
+    // Intersect the calling snapshot with current grants. A stale caller must not revive a revoked scope.
+    const requested = new Set(
       bot.folders
-        .filter((f) => f.workspaceId === bot.workspaceId && projectIds.includes(f.id))
-        .map((f) => f.id),
+        .filter(
+          (folder) => folder.workspaceId === bot.workspaceId && projectIds.includes(folder.id),
+        )
+        .map((folder) => folder.id),
     );
-    if (bot.disabled) return [];
-    return this.memories(bot)
-      .filter((m) => m.projectId === null || granted.has(m.projectId))
-      .slice(0, 16)
-      .map(({ projectId, text }) => ({ projectId, text }));
+    const names = new Map(
+      this.db
+        .prepare(`SELECT f.project_id AS id,p.name FROM bot_folders f
+      JOIN projects p ON p.workspace_id=f.workspace_id AND p.id=f.project_id
+      WHERE f.workspace_id=? AND f.bot_id=?`)
+        .all(bot.workspaceId, bot.id)
+        .filter((row) => requested.has(String(row.id)))
+        .map((row) => [String(row.id), String(row.name)]),
+    );
+    const rows = this.db
+      .prepare(`SELECT ${memoryColumns} FROM bot_memories WHERE workspace_id=? AND bot_id=?
+      AND (project_id IS NULL OR project_id IN (SELECT value FROM json_each(?)))
+      ORDER BY updated_at DESC,rowid DESC`)
+      .all(bot.workspaceId, bot.id, JSON.stringify([...names.keys()])) as unknown as BotMemory[];
+    const localKeys = new Set(
+      rows.filter((row) => row.projectId !== null && row.key).map((row) => row.key),
+    );
+    const keywords = terms(query.slice(0, 8000));
+    const ranked = rows
+      .filter((row) => row.projectId !== null || !row.key || !localKeys.has(row.key))
+      .map((memory) => ({ memory, score: score(memory, keywords) }))
+      .sort(
+        (a, b) =>
+          Number(b.memory.projectId !== null) - Number(a.memory.projectId !== null) ||
+          b.score - a.score,
+      );
+    // Charge for escaped text, project labels and JSON punctuation, not only the note body.
+    let remaining = 4096 - 2;
+    const selected = [];
+    for (const { memory } of ranked) {
+      const { projectId, key, text } = memory;
+      const value = {
+        projectId,
+        projectName: projectId === null ? null : names.get(projectId)!,
+        key,
+        text,
+      };
+      const size = JSON.stringify(value).length + (selected.length ? 1 : 0);
+      if (size > remaining) continue;
+      selected.push({ memory, value });
+      remaining -= size;
+      if (selected.length === 16) break;
+    }
+    return selected;
+  }
+  preview(bot: Bot, projectIds: readonly string[], query: string) {
+    return this.selectContext(bot, projectIds, query).map((row) => row.memory);
+  }
+  context(bot: Bot, projectIds: readonly string[], query = "") {
+    return this.selectContext(bot, projectIds, query).map((row) => row.value);
   }
   save(memory: BotMemory, edit: boolean) {
-    const { id, workspaceId, botId, text, projectId, updatedAt } = memory;
-    return (
-      this.db
-        .prepare(
-          edit
-            ? "UPDATE bot_memories SET project_id=?, text=?,updated_at=? WHERE workspace_id=? AND bot_id=? AND id=?"
-            : "INSERT INTO bot_memories(project_id,text,updated_at,workspace_id,bot_id,id) VALUES(?,?,?,?,?,?)",
-        )
-        .run(projectId, text, updatedAt, workspaceId, botId, id).changes === 1
-    );
+    const {
+      id,
+      workspaceId,
+      botId,
+      text,
+      key,
+      version,
+      sourceTurnId,
+      projectId,
+      createdAt,
+      updatedAt,
+    } = memory;
+    const params = [
+      projectId,
+      text,
+      key,
+      version,
+      sourceTurnId,
+      createdAt,
+      updatedAt,
+      workspaceId,
+      botId,
+      id,
+    ];
+    const result = edit
+      ? this.db
+          .prepare(`UPDATE bot_memories SET project_id=?,text=?,memory_key=?,version=?,source_turn_id=?,created_at=?,updated_at=?
+       WHERE workspace_id=? AND bot_id=? AND id=? AND version=?`)
+          .run(...params, version - 1)
+      : this.db
+          .prepare(`INSERT INTO bot_memories(project_id,text,memory_key,version,source_turn_id,created_at,updated_at,workspace_id,bot_id,id)
+        VALUES(?,?,?,?,?,?,?,?,?,?)`)
+          .run(...params);
+    return result.changes === 1;
   }
   removeMemory(bot: Owner, id: string) {
     return (

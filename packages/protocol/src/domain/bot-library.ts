@@ -42,16 +42,33 @@ export const BotThreadEditSchema = scope.extend({
 });
 export type BotThreadEdit = z.infer<typeof BotThreadEditSchema>;
 
-export const BotMemorySchema = scope.extend({
-  id,
+const memoryKey = z
+  .string()
+  .trim()
+  .min(1)
+  .max(64)
+  .regex(/^[\p{L}\p{N}][\p{L}\p{N} _.-]*$/u);
+const version = z.number().int().positive();
+const timestamp = z.string().datetime({ offset: true });
+const preference = scope.extend({
   text: z.string().trim().min(1).max(512),
   projectId: id.nullable(),
-  updatedAt: z.string().datetime({ offset: true }),
+  key: memoryKey.nullable(),
+});
+
+export const BotMemorySchema = preference.extend({
+  id,
+  version,
+  sourceTurnId: id.nullable(),
+  createdAt: timestamp,
+  updatedAt: timestamp,
 });
 export type BotMemory = z.infer<typeof BotMemorySchema>;
-export const BotMemorySuggestionSchema = BotMemorySchema.omit({ id: true }).extend({
+
+export const BotMemorySuggestionSchema = preference.extend({
   turnId: id,
   threadId: id,
+  updatedAt: timestamp,
 });
 export type BotMemorySuggestion = z.infer<typeof BotMemorySuggestionSchema>;
 export const BotMemoriesSchema = z.object({
@@ -59,6 +76,50 @@ export const BotMemoriesSchema = z.object({
   suggestions: z.array(BotMemorySuggestionSchema),
 });
 export type BotMemories = z.infer<typeof BotMemoriesSchema>;
+
+const replacement = z.object({ id, version, confirm: z.literal(true) });
+export const BotMemorySaveSchema = preference.extend({
+  key: memoryKey.optional(),
+  id: id.optional(),
+  version: version.optional(),
+  replace: replacement.optional(),
+});
+export type BotMemorySave = z.infer<typeof BotMemorySaveSchema>;
+export const BotMemoryDecisionSchema = scope.extend({
+  turnId: id,
+  accept: z.boolean(),
+  replace: replacement.optional(),
+});
+export type BotMemoryDecision = z.infer<typeof BotMemoryDecisionSchema>;
+export const BotMemoryFilterSchema = scope.extend({
+  query: z.string().trim().max(160).optional(),
+  projectId: id.nullable().optional(),
+  source: z.enum(["manual", "chat"]).optional(),
+});
+export type BotMemoryFilter = z.infer<typeof BotMemoryFilterSchema>;
+export const BotMemorySourceSchema = z.object({
+  turnId: id,
+  threadId: id,
+  title: z.string(),
+  question: z.string(),
+  createdAt: timestamp,
+});
+export type BotMemorySource = z.infer<typeof BotMemorySourceSchema>;
+export const BotMemoryPreviewSchema = scope.extend({
+  query: z.string().max(8000),
+  projectIds: z.array(id).max(32),
+});
+export type BotMemoryPreview = z.infer<typeof BotMemoryPreviewSchema>;
+
+// Only infer a key from an explicit label. Keep free-form preferences unkeyed.
+export function botMemoryKey(text: string, explicit?: string) {
+  const raw =
+    explicit?.trim() ||
+    text.trim().match(/^([\p{L}\p{N}][\p{L}\p{N} _.-]{0,63})[:：=](?![/=])\s*\S/u)?.[1];
+  if (!raw) return null;
+  const value = raw.normalize("NFKC").trim().replace(/ +/g, " ").toLowerCase();
+  return memoryKey.safeParse(value).success ? value : null;
+}
 
 export const BotTemplateSchema = z.object({
   id: z.enum(["assistant", "reviewer", "writer", "researcher"]),

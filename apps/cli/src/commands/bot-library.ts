@@ -54,36 +54,87 @@ export async function runBotLibrary(
       return print(await library.remove(confirmed()));
     case "memory": {
       const id = flag("id");
-      switch (args[1]) {
-        case "list":
-          return print(await library.memories(scope));
-        case "save": {
-          if (id && !flag("project") && !args.includes("--global"))
-            throw new Error("Confirm scope with --project or --global");
-          if (flag("project") && args.includes("--global"))
-            throw new Error("Choose --project or --global");
-          return print(
-            await library.saveMemory({
-              ...scope,
-              id,
-              text: required("text"),
-              projectId: flag("project") ?? null,
-            }),
+      const global = args.includes("--global");
+      const projects = args.flatMap((value, i) => {
+        if (value !== "--project") return [];
+        const project = args[i + 1];
+        if (!project || project.startsWith("--")) throw new Error("Missing --project value");
+        return [project];
+      });
+      if (projects.length && global) throw new Error("Choose --project or --global");
+      if (projects.length > 1 && args[1] !== "preview")
+        throw new Error("Choose a single --project");
+      const projectId = global ? null : projects[0];
+      const replaceId = flag("replace");
+      const revision = flag("version");
+      const version = revision === undefined ? undefined : Number(revision);
+      if (version !== undefined && (!Number.isSafeInteger(version) || version < 1))
+        throw new Error("Invalid --version");
+      if (replaceId && !["save", "accept"].includes(args[1] ?? ""))
+        throw new Error("Use --replace only when saving or accepting a memory");
+      if (replaceId && !args.includes("--confirm"))
+        throw new Error("Review the current memory and pass --confirm to replace it");
+      if (replaceId && version === undefined)
+        throw new Error("Pass --version from bot memory list");
+      const replace =
+        replaceId && version !== undefined
+          ? { id: replaceId, version, confirm: true as const }
+          : undefined;
+      const query = flag("search");
+      try {
+        switch (args[1]) {
+          case "list": {
+            const source = flag("source");
+            if (source !== undefined && source !== "manual" && source !== "chat")
+              throw new Error("Use --source manual or --source chat");
+            return print(await library.memories({ ...scope, projectId, query, source }));
+          }
+          case "preview":
+            return print(
+              await library.memoryPreview({ ...scope, projectIds: projects, query: query ?? "" }),
+            );
+          case "source":
+            return print(await library.memorySource({ ...scope, id: required("id") }));
+          case "save": {
+            if (id && projectId === undefined)
+              throw new Error("Confirm scope with --project or --global");
+            return print(
+              await library.saveMemory({
+                ...scope,
+                id,
+                text: required("text"),
+                key: flag("key"),
+                projectId: projectId ?? null,
+                version: id ? version : undefined,
+                replace,
+              }),
+            );
+          }
+          case "accept":
+          case "reject":
+            return print(
+              await library.decideMemory({
+                ...scope,
+                turnId: required("turn"),
+                accept: args[1] === "accept",
+                ...(replace ? { replace } : {}),
+              }),
+            );
+          case "delete":
+            return print(await library.removeMemory({ ...scope, id: required("id") }));
+          default:
+            throw new Error("Choose list, preview, source, save, accept, reject or delete");
+        }
+      } catch (error) {
+        if (
+          error instanceof Error &&
+          ["BOT_MEMORY_CONFLICT", "BOT_MEMORY_STALE"].includes(error.message)
+        ) {
+          throw new Error(
+            "Review bot memory list and confirm the current entry with --replace <id> --version <n> --confirm",
           );
         }
-        case "accept":
-        case "reject":
-          return print(
-            await library.decideMemory({
-              ...scope,
-              turnId: required("turn"),
-              accept: args[1] === "accept",
-            }),
-          );
-        case "delete":
-          return print(await library.removeMemory({ ...scope, id: required("id") }));
-        default:
-          throw new Error("Choose list, save, accept, reject or delete");
+        throw error;
       }
     }
     default:
