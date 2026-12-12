@@ -56,9 +56,16 @@ impl SseBridgeManager {
                 &discovery.token,
                 &workspace_id,
                 after_seq,
-                stop,
-                on_frame,
+                Arc::clone(&stop),
+                &on_frame,
             );
+            if !stop.load(Ordering::SeqCst) {
+                on_frame(SseFramePayload {
+                    workspace_id,
+                    event_name: "stream_closed".into(),
+                    data_json: "{}".into(),
+                });
+            }
         });
 
         Ok(())

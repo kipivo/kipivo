@@ -1,3 +1,5 @@
+import { useTranslations, LanguageSelect } from "@kipivo/i18n/desktop";
+import { sessionValid, refreshLocalSession } from "@kipivo/client";
 import { createAuthClient } from "@kipivo/auth/client";
 import { createTauriBridgeFetch, KipivoClient, type TauriBridgeInvoke } from "@kipivo/client";
 import { applyApprovalEvent, createApprovalInbox } from "@kipivo/features/approvals";
@@ -36,7 +38,7 @@ import { Badge, Button, ChatComposer } from "@kipivo/ui/web";
 import { createFileRoute } from "@tanstack/react-router";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useEffectEvent, useMemo, useRef, useState } from "react";
 import {
   DesktopOnboardingGate,
   type CoreHealthSnapshot,
@@ -62,18 +64,6 @@ export const Route = createFileRoute("/")({
 const AUTH_STORAGE_KEY = "kipivo.desktop.auth.v1";
 const ONBOARDING_STORAGE_KEY = "kipivo.desktop.onboarded.v1";
 
-const SAMPLE_DIFF = [
-  "diff --git a/src/runner.ts b/src/runner.ts",
-  "--- a/src/runner.ts",
-  "+++ b/src/runner.ts",
-  "@@ -1,3 +1,4 @@",
-  " export function startLocalRun() {",
-  "-  return 'pending';",
-  "+  return 'running-in-isolated-worktree';",
-  "+  // verified by base_sha .kipivo.toml",
-  " }",
-].join("\n");
-
 function isTauriRuntime(): boolean {
   return typeof window !== "undefined" && "__TAURI_INTERNALS__" in window;
 }
@@ -85,7 +75,10 @@ function readStoredAccount(): DesktopAuthAccount | null {
     if (!raw) return null;
     const parsed = JSON.parse(raw) as DesktopAuthAccount;
     if (!parsed?.user?.id || !parsed.expiresAt) return null;
-    if (Date.parse(parsed.expiresAt) <= Date.now()) {
+    if (
+      !sessionValid(parsed.expiresAt) ||
+      !["", "https://api.kipivo.com"].includes(parsed.apiBaseUrl)
+    ) {
       window.localStorage.removeItem(AUTH_STORAGE_KEY);
       return null;
     }
@@ -105,10 +98,110 @@ function readOnboardingDone(userId: string): boolean {
 }
 
 function DesktopCockpitPage() {
+  const t = useTranslations();
   const [authHydrated, setAuthHydrated] = useState(false);
   const [account, setAccount] = useState<DesktopAuthAccount | null>(null);
-  const [onboardingDone, setOnboardingDone] = useState(false);
+  const signOut = useCallback(() => {
+    window.localStorage.removeItem(AUTH_STORAGE_KEY);
+    if (isTauriRuntime())
+      void invoke("kipivo_secret_delete", { key: "cloud.access_token" }).catch(() => {});
+    setAccount(null);
+  }, []);
+  useEffect(() => {
+    let disposed = false;
+    void (async () => {
+      const stored = readStoredAccount();
+      if (stored && isTauriRuntime()) {
+        const token = await invoke<string | null>("kipivo_secret_get", {
+          key: "cloud.access_token",
+        }).catch(() => null);
+        if (token) stored.accessToken = token;
+      }
+      if (!disposed) {
+        if (!stored) signOut();
+        else setAccount(stored);
+        setAuthHydrated(true);
+      }
+    })();
+    return () => {
+      disposed = true;
+    };
+  }, [signOut]);
+  useEffect(() => {
+    if (!account) return;
+    let disposed = false;
+    const checkExpiry = () => {
+      if (!sessionValid(account.expiresAt)) signOut();
+    };
+    const deadline = setTimeout(
+      checkExpiry,
+      Math.max(0, Date.parse(account.expiresAt) - Date.now()),
+    );
+    window.addEventListener("focus", checkExpiry);
+    const refresh = async () => {
+      if (Date.now() - (account.verifiedAt ?? 0) < 86400000) return;
+      const next = await refreshLocalSession(account, account.apiBaseUrl);
+      if (disposed) return;
+      if (!next) {
+        signOut();
+        return;
+      }
+      if (next !== account) saveAccount(next);
+    };
+    void refresh();
+    const timer = setInterval(() => void refresh(), 3600000);
+    return () => {
+      disposed = true;
+      clearTimeout(deadline);
+      clearInterval(timer);
+      window.removeEventListener("focus", checkExpiry);
+    };
+  }, [account, signOut]);
+  function saveAccount(next: DesktopAuthAccount) {
+    const updated = { ...next, verifiedAt: Date.now() };
+    if (isTauriRuntime() && updated.accessToken)
+      void invoke("kipivo_secret_set", {
+        key: "cloud.access_token",
+        value: updated.accessToken,
+      }).catch(() => {});
+    window.localStorage.setItem(
+      AUTH_STORAGE_KEY,
+      JSON.stringify({ ...updated, accessToken: undefined }),
+    );
+    setAccount(updated);
+  }
+  const [selected, setSelected] = useState<string | null>(null);
+  if (!authHydrated) return <div>{t("cockpit.initializing")}</div>;
+  return (
+    <LocalCockpit
+      key={JSON.stringify([account?.user.id, selected])}
+      selected={selected}
+      selectWorkspace={setSelected}
+      account={account}
+      onLogin={saveAccount}
+      onLogout={signOut}
+    />
+  );
+}
 
+function LocalCockpit({
+  selected,
+  selectWorkspace,
+  account,
+  onLogin,
+  onLogout,
+}: {
+  selected: string | null;
+  selectWorkspace: (id: string) => void;
+  account: DesktopAuthAccount | null;
+  onLogin: (a: DesktopAuthAccount) => void;
+  onLogout: () => void;
+}) {
+  const t = useTranslations();
+  const [onboardingDone, setOnboardingDone] = useState(
+    () => !!account && readOnboardingDone(account.user.id),
+  );
+  const [subscriptionAttempt, setSubscriptionAttempt] = useState(0);
   const [connected, setConnected] = useState(false);
   const [health, setHealth] = useState<CoreHealthSnapshot | null>(null);
   const [workspaces, setWorkspaces] = useState<Workspace[]>([]);
@@ -126,19 +219,13 @@ function DesktopCockpitPage() {
   const [modelSelectionMode, setModelSelectionMode] = useState<ModelSelectionMode>("pinned");
   const [searchQuery, setSearchQuery] = useState("");
   const [searchSummary, setSearchSummary] = useState<string | null>(null);
-  const [messagesByRun, setMessagesByRun] = useState<Record<string, string[]>>({
-    run_active: ["Kipivo Core + pi harness ready. Dispatch tasks to isolated Git worktrees."],
-  });
+  const [messagesByRun, setMessagesByRun] = useState<Record<string, string[]>>({});
   const [toolCardsByRun, setToolCardsByRun] = useState<Record<string, ToolCallCard[]>>({});
   const [steerInput, setSteerInput] = useState("");
   const [ptyScreensById, setPtyScreensById] = useState<Record<string, string>>({
     pty_active: "$ kipivod --max-concurrency 8\nPTY ready.\n",
   });
-  const activeRunIdRef = useRef(activeRunId);
-  const activePtyIdRef = useRef(activePtyId);
-  activeRunIdRef.current = activeRunId;
-  activePtyIdRef.current = activePtyId;
-
+  const syncId = useRef(0);
   const appendRunMessage = useCallback((runId: string, line: string) => {
     setMessagesByRun((prev) => {
       const existing = prev[runId] ?? [];
@@ -153,31 +240,47 @@ function DesktopCockpitPage() {
       [ptyId]: appendBoundedPty(prev[ptyId] ?? "", delta),
     }));
   }, []);
-  const [liveDiffText, setLiveDiffText] = useState<string | null>(null);
+  const [review, setReview] = useState<{
+    runId: string;
+    digest?: string;
+    expectedHeadSha?: string;
+    diff: string;
+    source: string;
+  } | null>(null);
+  const liveDiffText = review?.runId === activeRunId ? review.diff : null;
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [statusBanner, setStatusBanner] = useState<string | null>(null);
+  const showStreamNotice = useEffectEvent(
+    (
+      key:
+        | "cockpit.interrupted"
+        | "cockpit.reconnected"
+        | "cockpit.mergeError"
+        | "cockpit.reviewError",
+    ) => setStatusBanner(t(key)),
+  );
   const [inbox, setInbox] = useState(() => createApprovalInbox());
   const [cockpit, setCockpit] = useState<CockpitState>(() => {
     const base = createCockpitState([
-      { id: "tab_chat", kind: "chat", title: "Agent Chat", resourceId: "run_active" },
-      { id: "tab_pty", kind: "pty", title: "Persistent PTY", resourceId: "pty_active" },
-      { id: "tab_goals", kind: "goals", title: "Goals & Memory", resourceId: "ws_goals" },
+      { id: "tab_chat", kind: "chat", resourceId: "run_active" },
+      { id: "tab_pty", kind: "pty", resourceId: "pty_active" },
+      { id: "tab_goals", kind: "goals", resourceId: "ws_goals" },
     ]);
     return splitPane(base, "pane_root", "horizontal", "pane_diff", {
       id: "tab_diff",
       kind: "diff",
-      title: "Worktree Diff",
       resourceId: "run_active",
     });
   });
-
-  const authClient = useMemo(() => createAuthClient({ apiBaseUrl: "" }), []);
 
   const client = useMemo(() => {
     const bridgeInvoke: TauriBridgeInvoke = (command, args) => invoke(command, args);
     const fetchImpl = isTauriRuntime() ? createTauriBridgeFetch(bridgeInvoke) : globalThis.fetch;
     return new KipivoClient({
-      fetchImpl,
+      fetchImpl: (input, init) => {
+        if (!readStoredAccount()) throw new Error("Sign in to access this workspace");
+        return fetchImpl(input, init);
+      },
       clientKind: "local",
       clientName: "kipivo-desktop",
       clientVersion: "0.0.1-canary.0",
@@ -185,26 +288,28 @@ function DesktopCockpitPage() {
     });
   }, []);
 
-  const parsedDiff = useMemo(
-    () =>
-      parseUnifiedDiff(liveDiffText && liveDiffText.trim().length > 0 ? liveDiffText : SAMPLE_DIFF),
-    [liveDiffText],
-  );
+  const parsedDiff = useMemo(() => parseUnifiedDiff(liveDiffText ?? ""), [liveDiffText]);
 
   const syncWorkspaceState = useCallback(
     async (wsId: string) => {
+      const request = ++syncId.current;
       const persistedSeq = readPersistedWorkspaceSeq(wsId);
       if (client.cursors.getCursor(wsId) < persistedSeq) {
         client.cursors.reset(wsId, persistedSeq);
       }
-      const [projList, runList, cpList, goalList, memList, events] = await Promise.all([
+      // Establish the cursor before taking snapshots so an event cannot be
+      // acknowledged after an older snapshot has already been read.
+      await client.catchUpWorkspace(wsId);
+      if (request !== syncId.current) return;
+      const [projList, runList, cpList, goalList, memList, approvals] = await Promise.all([
         client.rpc.projects.list({ workspaceId: wsId }),
         client.rpc.runs.list({ workspaceId: wsId }),
         client.rpc.checkpoints.list({ workspaceId: wsId }),
         client.rpc.goals.list({ workspaceId: wsId }),
         client.rpc.memory.list({ workspaceId: wsId }),
-        client.catchUpWorkspace(wsId),
+        client.rpc.approvals.list({ workspaceId: wsId }),
       ]);
+      if (request !== syncId.current) return;
       const latestSeq = client.cursors.getCursor(wsId);
       if (latestSeq > persistedSeq) {
         writePersistedWorkspaceSeq(wsId, latestSeq);
@@ -214,23 +319,35 @@ function DesktopCockpitPage() {
       setCheckpoints(cpList);
       setGoals(goalList);
       setMemory(memList);
-      setInbox((prev) => events.reduce((acc, ev) => applyApprovalEvent(acc, ev), prev));
-      const latestRun = runList[runList.length - 1];
-      if (latestRun) {
-        setActiveRunId((prev) => (runList.some((r) => r.id === prev) ? prev : latestRun.id));
-        const [revList, diffRes] = await Promise.all([
-          client.rpc.reviews.list({ runId: latestRun.id }),
-          client.rpc.runs.diff({ runId: latestRun.id }).catch(() => null),
-        ]);
-        setReviewComments(revList);
-        if (diffRes && diffRes.diff.trim().length > 0) {
-          setLiveDiffText(diffRes.diff);
-        }
-      }
+      setInbox({ pending: approvals.filter((a) => a.status === "pending") });
+      setActiveRunId((prev) =>
+        runList.some((r) => r.id === prev) ? prev : (runList.at(-1)?.id ?? "run_active"),
+      );
     },
     [client],
   );
 
+  useEffect(() => {
+    let stale = false;
+    setReviewComments([]);
+    setReview(null);
+    if (!runs.some((r) => r.id === activeRunId)) return;
+    void Promise.all([
+      client.rpc.reviews.list({ runId: activeRunId }),
+      client.rpc.runs.diff({ runId: activeRunId }),
+    ])
+      .then(([comments, diff]) => {
+        if (stale) return;
+        setReviewComments(comments);
+        setReview(diff);
+      })
+      .catch(() => {
+        if (!stale) showStreamNotice("cockpit.reviewError");
+      });
+    return () => {
+      stale = true;
+    };
+  }, [client, runs, activeRunId]);
   const refreshLocalCore = useCallback(async () => {
     if (!isTauriRuntime()) return;
     try {
@@ -240,66 +357,31 @@ function DesktopCockpitPage() {
       setConnected(true);
       const list = await client.rpc.workspaces.list();
       setWorkspaces(list);
-      if (list[0]) {
-        setActiveWorkspaceId((prev) => prev ?? list[0]!.id);
-        await syncWorkspaceState(list[0].id);
+      const target = list.find((ws) => ws.id === selected) ?? list[0];
+      if (target) {
+        setActiveWorkspaceId(target.id);
+        await syncWorkspaceState(target.id);
       }
     } catch {
       setConnected(false);
       setHealth(null);
     }
-  }, [client, syncWorkspaceState]);
-
-  // Hydrate persisted auth session + protected Tauri secret vault + verify cookie session on mount
-  useEffect(() => {
-    void (async () => {
-      try {
-        const stored = readStoredAccount();
-        if (stored) {
-          let token = stored.accessToken;
-          if (!token && isTauriRuntime()) {
-            token =
-              (await invoke<string | null>("kipivo_secret_get", {
-                key: "cloud.access_token",
-              })) ?? undefined;
-          }
-          const hydrated: DesktopAuthAccount = {
-            ...stored,
-            ...(token ? { accessToken: token } : {}),
-          };
-          setAccount(hydrated);
-          setOnboardingDone(readOnboardingDone(hydrated.user.id));
-          setAuthHydrated(true);
-          return;
-        }
-
-        const remoteSession = await authClient.getSession();
-        if (remoteSession) {
-          const hydrated: DesktopAuthAccount = {
-            user: remoteSession.user,
-            expiresAt: remoteSession.expiresAt,
-          };
-          window.localStorage.setItem(AUTH_STORAGE_KEY, JSON.stringify(hydrated));
-          setAccount(hydrated);
-          setOnboardingDone(readOnboardingDone(hydrated.user.id));
-        }
-      } catch {
-        // Cloud API may be offline; stay on auth gate.
-      } finally {
-        setAuthHydrated(true);
-      }
-    })();
-  }, [authClient]);
+  }, [client, selected, syncWorkspaceState]);
 
   useEffect(() => {
-    void refreshLocalCore();
-  }, [refreshLocalCore]);
-
+    if (account) void refreshLocalCore();
+  }, [account?.user.id, refreshLocalCore]);
   // Wave 6.4: Live UDS SSE stream bridge with 40ms batching, per-run isolation,
   // bounded PTY ring buffers, persisted afterSeq cursor, and sequence gap recovery.
   useEffect(() => {
     if (!isTauriRuntime() || !connected || !activeWorkspaceId) return;
     let cancelled = false;
+    let retry: ReturnType<typeof setTimeout> | undefined;
+    const reconnect = () => {
+      if (cancelled || retry) return;
+      showStreamNotice("cockpit.interrupted");
+      retry = setTimeout(() => setSubscriptionAttempt((n) => n + 1), 2000);
+    };
     let unlisten: (() => void) | null = null;
     const batcher = createStreamBatcher(({ tokenDeltasByRun, ptyDeltasById }) => {
       if (cancelled) return;
@@ -345,7 +427,15 @@ function DesktopCockpitPage() {
           if (cancelled || event.payload.workspaceId !== activeWorkspaceId) return;
           try {
             const parsed = JSON.parse(event.payload.dataJson) as Record<string, unknown>;
+            if (event.payload.eventName === "stream_closed") {
+              reconnect();
+              return;
+            }
             if (event.payload.eventName === "sync_ready") {
+              if (subscriptionAttempt > 0) {
+                showStreamNotice("cockpit.reconnected");
+                void syncWorkspaceState(activeWorkspaceId);
+              }
               const lastSeq = typeof parsed.lastSeq === "number" ? parsed.lastSeq : 0;
               if (lastSeq > client.cursors.getCursor(activeWorkspaceId)) {
                 client.cursors.reset(activeWorkspaceId, lastSeq);
@@ -355,8 +445,14 @@ function DesktopCockpitPage() {
             }
             if (event.payload.eventName === "workspace_event") {
               const seq = typeof parsed.workspaceSeq === "number" ? parsed.workspaceSeq : 0;
-              if (seq > 0 && client.cursors.hasGap(activeWorkspaceId, seq)) {
+              if (
+                parsed.workspaceId !== activeWorkspaceId ||
+                seq <= client.cursors.getCursor(activeWorkspaceId)
+              )
+                return;
+              if (client.cursors.hasGap(activeWorkspaceId, seq)) {
                 void syncWorkspaceState(activeWorkspaceId);
+                return;
               }
               if (seq > 0) {
                 client.cursors.advance(activeWorkspaceId, [
@@ -371,7 +467,10 @@ function DesktopCockpitPage() {
                 applyApprovalEvent(prev, parsed as Parameters<typeof applyApprovalEvent>[1]),
               );
               const kind = parsed.kind;
+              if (kind === "merge.failed") showStreamNotice("cockpit.mergeError");
               if (
+                parsed.entityType === "approval" ||
+                parsed.entityType === "run" ||
                 kind === "run.started" ||
                 kind === "run.dispatched" ||
                 kind === "run.running" ||
@@ -387,15 +486,13 @@ function DesktopCockpitPage() {
               }
             } else if (event.payload.eventName === "stream_chunk") {
               // Enforce strict workspace isolation on client side as defense-in-depth
-              if (
-                typeof parsed.workspaceId === "string" &&
-                parsed.workspaceId !== activeWorkspaceId
-              ) {
+              if (parsed.workspaceId !== activeWorkspaceId) {
                 return;
               }
               const kind = parsed.kind;
               const payload = (parsed.payload ?? {}) as Record<string, unknown>;
-              const targetRunId = resolveChunkRunId(parsed, activeRunIdRef.current);
+              const targetRunId = resolveChunkRunId(parsed, "");
+              if (!targetRunId && kind !== "pty.data") return;
 
               if (kind === "token.delta" && typeof payload.delta === "string") {
                 batcher.pushToken(targetRunId, payload.delta);
@@ -428,11 +525,8 @@ function DesktopCockpitPage() {
               } else if (kind === "pty.data" && typeof payload.dataBase64 === "string") {
                 try {
                   const decoded = atob(payload.dataBase64);
-                  const targetPtyId = resolveChunkPtyId(
-                    { streamId: parsed.streamId, payload },
-                    activePtyIdRef.current,
-                  );
-                  batcher.pushPty(targetPtyId, decoded);
+                  const targetPtyId = resolveChunkPtyId({ streamId: parsed.streamId, payload }, "");
+                  if (targetPtyId) batcher.pushPty(targetPtyId, decoded);
                 } catch {
                   // Ignore non-base64 chunk
                 }
@@ -443,59 +537,27 @@ function DesktopCockpitPage() {
           }
         });
 
+        if (cancelled) {
+          unlisten();
+          return;
+        }
         await invoke("kipivo_subscribe_events", {
           workspaceId: activeWorkspaceId,
           afterSeq: resumeAfterSeq,
         });
       } catch {
-        // Fallback to manual refresh if SSE stream unavailable
+        reconnect();
       }
     })();
 
     return () => {
       cancelled = true;
+      clearTimeout(retry);
       batcher.dispose();
       unlisten?.();
       void invoke("kipivo_unsubscribe_events").catch(() => {});
     };
-  }, [activeWorkspaceId, client, connected, syncWorkspaceState]);
-
-  function handleAuthenticated(nextAccount: DesktopAuthAccount) {
-    if (isTauriRuntime() && nextAccount.accessToken) {
-      void invoke("kipivo_secret_set", {
-        key: "cloud.access_token",
-        value: nextAccount.accessToken,
-      }).catch(() => {});
-    }
-
-    if (typeof window !== "undefined") {
-      // Never write raw accessToken to localStorage when Tauri vault is active
-      const persisted: DesktopAuthAccount = isTauriRuntime()
-        ? { user: nextAccount.user, expiresAt: nextAccount.expiresAt }
-        : nextAccount;
-      window.localStorage.setItem(AUTH_STORAGE_KEY, JSON.stringify(persisted));
-    }
-
-    setAccount(nextAccount);
-    setOnboardingDone(readOnboardingDone(nextAccount.user.id));
-
-    // Auto-register this Desktop host with Cloud Devices registry (best-effort)
-    const hostFingerprint = `SHA256:${(health?.hostId ?? "desktop-host-local")
-      .replace(/[^a-zA-Z0-9]/g, "")
-      .padEnd(24, "0")
-      .slice(0, 32)}`;
-    const registerClient = createAuthClient({
-      apiBaseUrl: "",
-      getAccessToken: () => nextAccount.accessToken ?? null,
-    });
-    void registerClient
-      .registerDevice({
-        label: `Kipivo Desktop (${health?.hostId ?? "Local Host"})`,
-        surface: "desktop",
-        publicKeyFingerprint: hostFingerprint,
-      })
-      .catch(() => {});
-  }
+  }, [activeWorkspaceId, client, connected, syncWorkspaceState, subscriptionAttempt]);
 
   function handleCompleteOnboarding(selectedWorkspaceId: string | null) {
     if (account && typeof window !== "undefined") {
@@ -511,31 +573,15 @@ function DesktopCockpitPage() {
   }
 
   async function handleSignOut() {
-    try {
-      await authClient.signOut();
-    } catch {
-      // Clear local session regardless of cloud reachability
-    }
-    if (isTauriRuntime()) {
-      await invoke("kipivo_secret_delete", { key: "cloud.access_token" }).catch(() => {});
-    }
-    if (typeof window !== "undefined") {
-      window.localStorage.removeItem(AUTH_STORAGE_KEY);
-    }
-    setAccount(null);
-    setOnboardingDone(false);
-    setStatusBanner(null);
+    onLogout();
+    if (account)
+      await createAuthClient({
+        apiBaseUrl: account.apiBaseUrl,
+        getAccessToken: () => account.accessToken ?? null,
+      })
+        .signOut()
+        .catch(() => {});
   }
-
-  // Wait briefly for client-side auth hydration so SSR never flashes the main Cockpit
-  if (!authHydrated) {
-    return (
-      <div className="flex h-screen items-center justify-center bg-background text-sm text-muted-foreground">
-        Initializing Kipivo Desktop...
-      </div>
-    );
-  }
-
   // Strict Gate: Unauthenticated OR First-Run Onboarding incomplete -> block main Cockpit
   if (!account || !onboardingDone) {
     return (
@@ -546,7 +592,7 @@ function DesktopCockpitPage() {
         workspaces={workspaces}
         account={account}
         client={client}
-        onAuthenticated={handleAuthenticated}
+        onAuthenticated={onLogin}
         onRefreshCore={refreshLocalCore}
         onWorkspaceCreated={async (created) => {
           setWorkspaces((prev) => [...prev, created]);
@@ -564,7 +610,7 @@ function DesktopCockpitPage() {
   async function handleSearch() {
     if (!searchQuery.trim()) return;
     if (!connected || !activeWorkspaceId) {
-      setSearchSummary(`Preview search "${searchQuery}" (connect Local Core for live FTS5).`);
+      setSearchSummary(t("cockpit.preview", { query: searchQuery }));
       return;
     }
     const hits = await client.rpc.search.query({
@@ -572,7 +618,7 @@ function DesktopCockpitPage() {
       query: searchQuery,
       limit: 10,
     });
-    setSearchSummary(`FTS5 found ${hits.length} match(es) for "${searchQuery}".`);
+    setSearchSummary(t("cockpit.found", { count: hits.length, query: searchQuery }));
   }
 
   async function handleSendPrompt(message: string, model: string) {
@@ -606,24 +652,15 @@ function DesktopCockpitPage() {
         const runId = String(runRes.data.runId);
         setActiveRunId(runId);
         appendRunMessage(runId, `[${model} · ${mode}] ${message}`);
-        setStatusBanner(`Dispatched Run ${runId} (${model} · ${mode}) to isolated worktree.`);
+        setStatusBanner(t("cockpit.dispatched", { run: runId, model, mode }));
         await syncWorkspaceState(activeWorkspaceId);
-        void client.rpc.runs
-          .execute({ runId })
-          .then((execRes) => {
-            const resolvedTag = execRes.resolvedModelId
-              ? ` · ${execRes.resolvedProvider ?? "model"}/${execRes.resolvedModelId}`
-              : "";
-            appendRunMessage(runId, `[run ${execRes.runId}${resolvedTag}] ${execRes.summary}`);
-            void syncWorkspaceState(activeWorkspaceId);
-          })
-          .catch((err) => {
-            setStatusBanner(
-              `Run ${runId} stopped: ${err instanceof Error ? err.message : "execution paused"}`,
-            );
-            void syncWorkspaceState(activeWorkspaceId);
-          });
+      } else {
+        setStatusBanner(runRes.message);
+        setPromptInput(message);
       }
+    } else {
+      setStatusBanner(taskRes.message);
+      setPromptInput(message);
     }
   }
 
@@ -636,11 +673,11 @@ function DesktopCockpitPage() {
       body: { type: "run.cancel", runId: activeRunId, reason: "Cancelled by user in Desktop" },
     });
     if (res.ok) {
-      appendRunMessage(activeRunId, "[system] Cancellation requested for active run.");
-      setStatusBanner(`Cancellation requested for ${activeRunId}.`);
+      appendRunMessage(activeRunId, t("cockpit.cancelLog"));
+      setStatusBanner(t("cockpit.cancelRequested", { run: activeRunId }));
       await syncWorkspaceState(activeWorkspaceId);
     } else {
-      setStatusBanner(`Cancel failed: ${res.message}`);
+      setStatusBanner(t("cockpit.cancelError", { message: res.message }));
     }
   }
 
@@ -654,7 +691,7 @@ function DesktopCockpitPage() {
       workspaceId: activeWorkspaceId,
       body: { type: "run.steer", runId: activeRunId, message: directive, mode },
     });
-    setStatusBanner(`Sent live ${mode} steer directive to ${activeRunId}.`);
+    setStatusBanner(t("cockpit.steer", { mode, run: activeRunId }));
   }
 
   async function handleApprovalRespond(
@@ -719,9 +756,7 @@ function DesktopCockpitPage() {
     });
     if (res.ok) {
       setStatusBanner(
-        submission.steerRun
-          ? `Inline review saved & steered into ${activeRunId}.`
-          : "Inline review comment saved.",
+        submission.steerRun ? t("cockpit.steered", { run: activeRunId }) : t("cockpit.saved"),
       );
       await syncWorkspaceState(activeWorkspaceId);
     }
@@ -774,7 +809,7 @@ function DesktopCockpitPage() {
 
   async function handleCheckpointFork(cp: Checkpoint) {
     if (!connected || !activeWorkspaceId) {
-      setStatusBanner(`Preview fork from checkpoint ${cp.label} (${cp.commitSha.slice(0, 8)}).`);
+      setStatusBanner(t("cockpit.forkPreview", { label: cp.label, sha: cp.commitSha.slice(0, 8) }));
       return;
     }
     const res = await client.sendCommand({
@@ -782,7 +817,7 @@ function DesktopCockpitPage() {
       body: { type: "run.fork", parentRunId: cp.runId, checkpointId: cp.id },
     });
     if (res.ok) {
-      setStatusBanner(`Forked child Run ${String(res.data.runId)} from ${cp.label}.`);
+      setStatusBanner(t("cockpit.forked", { run: String(res.data.runId), label: cp.label }));
       await syncWorkspaceState(activeWorkspaceId);
     }
   }
@@ -793,29 +828,32 @@ function DesktopCockpitPage() {
       workspaceId: activeWorkspaceId,
       body: { type: "checkpoint.restore", runId: cp.runId, checkpointId: cp.id },
     });
-    setStatusBanner(`Restored worktree to checkpoint ${cp.label}.`);
+    setStatusBanner(t("cockpit.restored", { label: cp.label }));
   }
 
-  async function handleMerge(strategy: MergeStrategy) {
-    if (!connected || !activeWorkspaceId) {
-      setStatusBanner(`Preview merge requested (${strategy}).`);
+  async function reviewAction(strategy?: MergeStrategy) {
+    if (
+      !activeWorkspaceId ||
+      !review?.digest ||
+      !review.expectedHeadSha ||
+      review.runId !== activeRunId
+    )
       return;
-    }
-    const currentRun = runs.find((r) => r.id === activeRunId);
-    if (!currentRun?.baseSha) {
-      setStatusBanner("Active run has no baseSha recorded yet.");
-      return;
-    }
-    await client.sendCommand({
+    const { digest, expectedHeadSha, runId } = review;
+    const result = await client.sendCommand({
       workspaceId: activeWorkspaceId,
-      body: {
-        type: "merge.execute",
-        runId: currentRun.id,
-        strategy,
-        expectedHeadSha: currentRun.baseSha,
-      },
+      body: strategy
+        ? { type: "merge.execute", runId, strategy, digest, expectedHeadSha }
+        : { type: "check.run", runId, digest },
     });
-    setStatusBanner(`Dispatched ${strategy} merge for ${currentRun.id}.`);
+    setStatusBanner(
+      result.ok
+        ? strategy
+          ? t("cockpit.mergeRequested")
+          : t("cockpit.checksRequested")
+        : result.message,
+    );
+    await syncWorkspaceState(activeWorkspaceId);
   }
 
   async function handleCreateGoal(title: string) {
@@ -850,14 +888,15 @@ function DesktopCockpitPage() {
 
   return (
     <div className="flex h-screen flex-col bg-background text-foreground">
-      <header className="flex items-center justify-between gap-3 border-b border-border bg-card px-4 py-2.5">
+      <header className="flex flex-wrap items-center justify-between gap-3 border-b border-border bg-card px-4 py-2.5">
         <div className="flex items-center gap-3">
-          <strong className="text-sm font-semibold">Kipivo Cockpit</strong>
+          <strong className="text-sm font-semibold">{t("cockpit.title")}</strong>
           <Badge tone={connected ? "success" : "neutral"} dot live={connected}>
-            {connected ? "Local Core UDS Connected" : "Local SSR Preview"}
+            {connected ? t("cockpit.connected") : t("cockpit.previewMode")}
           </Badge>
         </div>
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
+          <LanguageSelect />
           <input
             type="search"
             value={searchQuery}
@@ -865,18 +904,18 @@ function DesktopCockpitPage() {
             onKeyDown={(e) => {
               if (e.key === "Enter") void handleSearch();
             }}
-            placeholder="FTS5 offline search..."
+            placeholder={t("cockpit.search")}
             className="w-48 rounded-md border border-border bg-background px-2.5 py-1 text-xs text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-1 focus:ring-primary"
           />
           <Button size="sm" variant="ghost" onClick={() => setSettingsOpen(true)}>
-            Settings & Pairing
+            {t("cockpit.settings")}
           </Button>
           <Button size="sm" variant="ghost" onClick={() => setOnboardingDone(false)}>
-            Setup Guide
+            {t("cockpit.setup")}
           </Button>
           <Badge tone="neutral">{account.user.name}</Badge>
           <Button size="sm" variant="secondary" onClick={() => void handleSignOut()}>
-            Sign Out
+            {t("common.signOut")}
           </Button>
         </div>
       </header>
@@ -892,7 +931,7 @@ function DesktopCockpitPage() {
               setSearchSummary(null);
             }}
           >
-            Dismiss
+            {t("cockpit.dismiss")}
           </Button>
         </div>
       )}
@@ -912,15 +951,13 @@ function DesktopCockpitPage() {
       <div className="flex min-h-0 flex-1 gap-2.5 p-2.5">
         <aside className="flex w-56 shrink-0 flex-col gap-2 overflow-auto rounded-lg border border-border bg-card p-3">
           <span className="text-[11px] font-semibold tracking-wider text-muted-foreground uppercase">
-            Hosts & Workspaces
+            {t("cockpit.hosts")}
           </span>
           <Badge tone="info" dot>
-            This Computer (Local Core)
+            {t("cockpit.thisComputer")}
           </Badge>
           {workspaces.length === 0 ? (
-            <span className="text-xs text-muted-foreground">
-              Click Setup Guide above to create your first workspace.
-            </span>
+            <span className="text-xs text-muted-foreground">{t("cockpit.noWorkspace")}</span>
           ) : (
             workspaces.map((ws) => (
               <Button
@@ -929,8 +966,7 @@ function DesktopCockpitPage() {
                 variant={ws.id === activeWorkspaceId ? "primary" : "ghost"}
                 className="justify-start"
                 onClick={() => {
-                  setActiveWorkspaceId(ws.id);
-                  void syncWorkspaceState(ws.id);
+                  if (ws.id !== activeWorkspaceId) selectWorkspace(ws.id);
                 }}
               >
                 {ws.name}
@@ -941,7 +977,7 @@ function DesktopCockpitPage() {
           {runs.length > 0 && (
             <div className="mt-3 border-t border-border pt-2">
               <span className="text-[11px] font-semibold tracking-wider text-muted-foreground uppercase">
-                Runs ({runs.length})
+                {t("cockpit.runs", { count: runs.length })}
               </span>
               <div className="mt-1.5 flex flex-col gap-1">
                 {runs
@@ -953,10 +989,14 @@ function DesktopCockpitPage() {
                       size="sm"
                       variant={r.id === activeRunId ? "primary" : "ghost"}
                       className="justify-between font-mono text-[11px]"
-                      onClick={() => setActiveRunId(r.id)}
+                      onClick={() => {
+                        setReview(null);
+                        setReviewComments([]);
+                        setActiveRunId(r.id);
+                      }}
                     >
                       <span className="truncate">{r.id.slice(0, 12)}</span>
-                      <span className="opacity-75">{r.status}</span>
+                      <span className="opacity-75">{t(`status.${r.status}`)}</span>
                     </Button>
                   ))}
               </div>
@@ -965,7 +1005,7 @@ function DesktopCockpitPage() {
 
           <div className="mt-3 border-t border-border pt-2">
             <span className="text-[11px] font-semibold tracking-wider text-muted-foreground uppercase">
-              Quick Panes
+              {t("cockpit.quick")}
             </span>
             <div className="mt-1.5 flex flex-col gap-1">
               <Button
@@ -977,13 +1017,12 @@ function DesktopCockpitPage() {
                     splitPane(s, s.focusedPaneId, "vertical", `pane_cp_${Date.now()}`, {
                       id: `tab_cp_${Date.now()}`,
                       kind: "checkpoints",
-                      title: "Checkpoints & Merge",
                       resourceId: activeRunId,
                     }),
                   )
                 }
               >
-                + Checkpoints & Merge
+                {t("cockpit.checkpoints")}
               </Button>
               <Button
                 size="sm"
@@ -1002,7 +1041,7 @@ function DesktopCockpitPage() {
                   );
                 }}
               >
-                + Split Persistent PTY
+                {t("cockpit.splitPty")}
               </Button>
             </div>
           </div>
@@ -1018,7 +1057,6 @@ function DesktopCockpitPage() {
                 splitPane(s, paneId, dir, `pane_${Date.now()}`, {
                   id: `tab_${Date.now()}`,
                   kind: "pty",
-                  title: "Terminal",
                   resourceId: activePtyId,
                 }),
               )
@@ -1040,13 +1078,60 @@ function DesktopCockpitPage() {
                 );
               }
               if (tab.kind === "diff") {
+                const run = runs.find((r) => r.id === activeRunId);
+                const ready =
+                  !!review?.digest && review.runId === activeRunId && run?.status === "succeeded";
+                const checkStatus =
+                  review?.digest && run?.lastCheck?.digest === review.digest
+                    ? run.lastCheck.status
+                    : undefined;
                 return (
-                  <DiffReviewPane
-                    files={parsedDiff}
-                    comments={reviewComments}
-                    onSubmitComment={(sub) => void handleSubmitReviewComment(sub)}
-                    onResolveComment={(c) => void handleResolveReviewComment(c)}
-                  />
+                  <div className="flex h-full min-h-0 flex-col">
+                    <div className="flex items-center gap-2 p-2 text-xs">
+                      <Button
+                        size="sm"
+                        disabled={!ready || checkStatus === "running"}
+                        onClick={() => void reviewAction()}
+                      >
+                        {t("cockpit.checks")}
+                      </Button>
+                      <Button
+                        size="sm"
+                        disabled={
+                          !ready ||
+                          !review?.diff ||
+                          (checkStatus !== "passed" && checkStatus !== "unconfigured")
+                        }
+                        onClick={() => void reviewAction("squash")}
+                      >
+                        {t("cockpit.merge")}
+                      </Button>
+                      <Button
+                        size="sm"
+                        variant="secondary"
+                        onClick={() => {
+                          if (activeWorkspaceId) void syncWorkspaceState(activeWorkspaceId);
+                        }}
+                      >
+                        {t("common.refresh")}
+                      </Button>
+                      <span>
+                        {review?.source === "unavailable"
+                          ? t("cockpit.unavailable")
+                          : !review
+                            ? t("cockpit.loading")
+                            : checkStatus
+                              ? t(`status.${checkStatus}`)
+                              : t("cockpit.unchecked")}
+                      </span>
+                    </div>
+                    <DiffReviewPane
+                      files={parsedDiff}
+                      comments={reviewComments}
+                      onSubmitComment={(sub) => void handleSubmitReviewComment(sub)}
+                      onResolveComment={(c) => void handleResolveReviewComment(c)}
+                    />
+                  </div>
                 );
               }
               if (tab.kind === "checkpoints") {
@@ -1055,7 +1140,7 @@ function DesktopCockpitPage() {
                     checkpoints={checkpoints}
                     onFork={(cp) => void handleCheckpointFork(cp)}
                     onRestore={(cp) => void handleCheckpointRestore(cp)}
-                    onMerge={(strategy) => void handleMerge(strategy)}
+                    onMerge={(strategy) => void reviewAction(strategy)}
                   />
                 );
               }
@@ -1070,9 +1155,7 @@ function DesktopCockpitPage() {
                 );
               }
               const activeRun = runs.find((r) => r.id === activeRunId);
-              const activeMessages = messagesByRun[activeRunId] ?? [
-                "Kipivo Core + pi harness ready. Dispatch tasks to isolated Git worktrees.",
-              ];
+              const activeMessages = messagesByRun[activeRunId] ?? [t("cockpit.ready")];
               const activeToolCards = toolCardsByRun[activeRunId] ?? [];
               return (
                 <div className="flex h-full flex-col gap-3">
@@ -1084,10 +1167,12 @@ function DesktopCockpitPage() {
                           {activeRun.resolvedProvider ?? "model"}/{activeRun.resolvedModelId}
                         </Badge>
                       )}
-                      {activeRun && <Badge tone="neutral">{activeRun.status}</Badge>}
+                      {activeRun && <Badge tone="neutral">{t(`status.${activeRun.status}`)}</Badge>}
                     </div>
                     <div className="flex items-center gap-1.5">
-                      <span className="text-[11px] text-muted-foreground">Model Mode:</span>
+                      <span className="text-[11px] text-muted-foreground">
+                        {t("cockpit.modelMode")}
+                      </span>
                       {(["pinned", "fallback", "auto"] as const).map((m) => (
                         <Button
                           key={m}
@@ -1095,7 +1180,7 @@ function DesktopCockpitPage() {
                           variant={modelSelectionMode === m ? "primary" : "ghost"}
                           onClick={() => setModelSelectionMode(m)}
                         >
-                          {m}
+                          {t(`cockpit.${m}`)}
                         </Button>
                       ))}
                       {activeRun &&
@@ -1107,7 +1192,7 @@ function DesktopCockpitPage() {
                             variant="secondary"
                             onClick={() => void handleCancelActiveRun()}
                           >
-                            Cancel
+                            {t("common.cancel")}
                           </Button>
                         )}
                     </div>
@@ -1121,6 +1206,7 @@ function DesktopCockpitPage() {
                         {line}
                       </div>
                     ))}
+                    {activeRun?.summary && <div>{activeRun.summary}</div>}
                     {activeToolCards.length > 0 && (
                       <div className="space-y-1.5 pt-1">
                         {activeToolCards.map((card) => (
@@ -1129,7 +1215,9 @@ function DesktopCockpitPage() {
                             className="rounded-md border border-border bg-card px-3 py-1.5 text-xs"
                           >
                             <summary className="flex cursor-pointer items-center justify-between font-mono">
-                              <span>tool · {card.toolName}</span>
+                              <span>
+                                {t("cockpit.tool")} {card.toolName}
+                              </span>
                               <Badge
                                 tone={
                                   card.status === "done"
@@ -1139,7 +1227,7 @@ function DesktopCockpitPage() {
                                       : "info"
                                 }
                               >
-                                {card.status}
+                                {t(`status.${card.status}`)}
                               </Badge>
                             </summary>
                             <code className="mt-1.5 block break-all text-[11px] text-muted-foreground">
@@ -1158,24 +1246,24 @@ function DesktopCockpitPage() {
                       onKeyDown={(e) => {
                         if (e.key === "Enter") void handleLiveSteer("queue");
                       }}
-                      placeholder={`Live steer active run (${activeRunId})...`}
+                      placeholder={t("cockpit.steerPrompt", { run: activeRunId })}
                       className="min-w-0 flex-1 bg-transparent text-xs text-foreground placeholder:text-muted-foreground focus:outline-none"
                     />
                     <Button size="sm" variant="ghost" onClick={() => void handleLiveSteer("queue")}>
-                      Queue
+                      {t("cockpit.queue")}
                     </Button>
                     <Button
                       size="sm"
                       variant="secondary"
                       onClick={() => void handleLiveSteer("interrupt")}
                     >
-                      Interrupt
+                      {t("cockpit.interrupt")}
                     </Button>
                   </div>
                   <ChatComposer
                     value={promptInput}
                     onValueChange={setPromptInput}
-                    placeholder="Describe a task for this isolated worktree..."
+                    placeholder={t("cockpit.prompt")}
                     onSend={(message, { model }) => void handleSendPrompt(message, model)}
                   />
                 </div>

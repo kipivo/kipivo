@@ -143,6 +143,8 @@ function matchesModelProfile(profile: ModelProviderProfile, requested: string): 
   );
 }
 
+class ProviderStreamError extends Error {}
+
 export class PiHarnessAdapter implements HarnessAdapterPort {
   readonly name = "pi";
   readonly #options: PiHarnessAdapterOptions;
@@ -229,6 +231,24 @@ export class PiHarnessAdapter implements HarnessAdapterPort {
       }
     }
 
+    // Track dispatch before awaiting a response: a timeout can follow a successful write.
+    let safeToRestart = true;
+    const execute = ctx.executeTool;
+    ctx = {
+      ...ctx,
+      executeTool: async (request) => {
+        const readOnly = ["read", "grep", "git_diff"].includes(request.toolName);
+        if (!readOnly) safeToRestart = false;
+        try {
+          const result = await execute(request);
+          if (!result.ok) safeToRestart = false;
+          return result;
+        } catch (err) {
+          safeToRestart = false;
+          throw err;
+        }
+      },
+    };
     const attempted = new Set<string>();
     const candidates: ModelProviderProfile[] = [];
     if (mode === "fallback" && matchedProfile) {
@@ -261,11 +281,9 @@ export class PiHarnessAdapter implements HarnessAdapterPort {
         if (ctx.signal.aborted) {
           throw new Error("Run cancelled");
         }
-        lastError = err;
-        // Budget errors must never retry on another model
-        if (err instanceof Error && err.message.startsWith("BudgetGuard aborted run")) {
+        if (!safeToRestart || ctx.canRetry?.() === false || !(err instanceof ProviderStreamError))
           throw err;
-        }
+        lastError = err;
         pool.reportFailure(profile.name, Date.now());
       }
     }
@@ -277,12 +295,15 @@ export class PiHarnessAdapter implements HarnessAdapterPort {
     ctx: HarnessRunContext,
     profile: ModelProviderProfile,
   ): Promise<HarnessRunResult> {
+    ctx.reportModel?.(profile.name, profile.provider, profile.modelId);
     const model = profileToPiModel(profile);
     const resolvedKey =
       this.#options.resolveApiKeyForProfile?.(profile) ??
       (profile.secretKeyName ? this.#options.resolveApiKey?.(profile.secretKeyName) : undefined) ??
       this.#options.apiKey;
 
+    if (!resolvedKey && !this.#options.streamFn)
+      throw new Error("Missing API key. Save it in Settings → Provider Keys.");
     const tools = createRunnerBridgedTools(ctx, this.#options.mcpTools ?? []);
     const skillIndex =
       ctx.skills.length > 0
@@ -431,7 +452,7 @@ export class PiHarnessAdapter implements HarnessAdapterPort {
         (agent.state as { errorMessage?: string; error?: string }).errorMessage ??
         (agent.state as { error?: string }).error;
       if (stateError && handle.interruptSteers.length === 0 && !budgetExceededReason) {
-        throw new Error(`Provider stream error (${profile.name}): ${stateError}`);
+        throw new ProviderStreamError(`Provider stream error (${profile.name}): ${stateError}`);
       }
 
       // Drain any live interrupt or queued steering messages injected while running

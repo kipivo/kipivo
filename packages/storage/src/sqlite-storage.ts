@@ -397,10 +397,10 @@ export class SqliteStorage {
     this.#db
       .prepare(
         `INSERT INTO runs (
-          id, workspace_id, task_id, project_id, execution_id, status, executor_mode,
+          id, workspace_id, task_id, project_id, execution_id, status, executor_mode, mode,harness_state,retry_blocked,last_check_json,head_sha,summary,
           model_profile, model_selection_mode, resolved_profile_name, resolved_provider, resolved_model_id,
           parent_run_id, fork_from_checkpoint_id, base_sha, worktree_path, created_at, updated_at, version
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        ) VALUES (?,?,?,?,?,?,?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       )
       .run(
         run.id,
@@ -410,6 +410,12 @@ export class SqliteStorage {
         run.executionId,
         run.status,
         run.executorMode,
+        run.mode ?? "agent",
+        run.harnessState ?? "idle",
+        Number(run.retryBlocked ?? false),
+        run.lastCheck ? JSON.stringify(run.lastCheck) : null,
+        run.headSha ?? null,
+        run.summary ?? null,
         run.modelProfile ?? null,
         run.modelSelectionMode ?? null,
         run.resolvedProfileName ?? null,
@@ -428,7 +434,7 @@ export class SqliteStorage {
   getRun(id: string): Run | null {
     const row = this.#db
       .prepare(
-        `SELECT id, workspace_id, task_id, project_id, execution_id, status, executor_mode,
+        `SELECT id, workspace_id, task_id, project_id, execution_id, status, executor_mode, mode,harness_state,retry_blocked,last_check_json,head_sha,summary,
                 model_profile, model_selection_mode, resolved_profile_name, resolved_provider, resolved_model_id,
                 parent_run_id, fork_from_checkpoint_id, base_sha, worktree_path, created_at, updated_at, version
          FROM runs WHERE id = ?`,
@@ -440,7 +446,7 @@ export class SqliteStorage {
   getRunByExecutionId(executionId: string): Run | null {
     const row = this.#db
       .prepare(
-        `SELECT id, workspace_id, task_id, project_id, execution_id, status, executor_mode,
+        `SELECT id, workspace_id, task_id, project_id, execution_id, status, executor_mode, mode,harness_state,retry_blocked,last_check_json,head_sha,summary,
                 model_profile, model_selection_mode, resolved_profile_name, resolved_provider, resolved_model_id,
                 parent_run_id, fork_from_checkpoint_id, base_sha, worktree_path, created_at, updated_at, version
          FROM runs WHERE execution_id = ?`,
@@ -454,7 +460,7 @@ export class SqliteStorage {
     const placeholders = statuses.map(() => "?").join(", ");
     const rows = this.#db
       .prepare(
-        `SELECT id, workspace_id, task_id, project_id, execution_id, status, executor_mode,
+        `SELECT id, workspace_id, task_id, project_id, execution_id, status, executor_mode, mode,harness_state,retry_blocked,last_check_json,head_sha,summary,
                 model_profile, model_selection_mode, resolved_profile_name, resolved_provider, resolved_model_id,
                 parent_run_id, fork_from_checkpoint_id, base_sha, worktree_path, created_at, updated_at, version
          FROM runs WHERE status IN (${placeholders}) ORDER BY created_at ASC`,
@@ -468,6 +474,11 @@ export class SqliteStorage {
     expectedVersion: number,
     patch: {
       status: RunStatus;
+      harnessState?: Run["harnessState"];
+      retryBlocked?: boolean;
+      lastCheck?: Run["lastCheck"];
+      headSha?: string;
+      summary?: string;
       worktreePath?: string;
       baseSha?: string;
       resolvedProfileName?: string;
@@ -480,6 +491,11 @@ export class SqliteStorage {
       .prepare(
         `UPDATE runs
          SET status = ?,
+             harness_state=COALESCE(?,harness_state),
+             retry_blocked=COALESCE(?,retry_blocked),
+             last_check_json=COALESCE(?,last_check_json),
+             head_sha=COALESCE(?,head_sha),
+             summary=COALESCE(?,summary),
              worktree_path = COALESCE(?, worktree_path),
              base_sha = COALESCE(?, base_sha),
              resolved_profile_name = COALESCE(?, resolved_profile_name),
@@ -491,6 +507,11 @@ export class SqliteStorage {
       )
       .run(
         patch.status,
+        patch.harnessState ?? null,
+        patch.retryBlocked === undefined ? null : Number(patch.retryBlocked),
+        patch.lastCheck ? JSON.stringify(patch.lastCheck) : null,
+        patch.headSha ?? null,
+        patch.summary ?? null,
         patch.worktreePath ?? null,
         patch.baseSha ?? null,
         patch.resolvedProfileName ?? null,
@@ -1577,6 +1598,12 @@ interface RunRow {
   execution_id: string;
   status: RunStatus;
   executor_mode: ExecutorMode;
+  mode: NonNullable<Run["mode"]>;
+  harness_state: NonNullable<Run["harnessState"]>;
+  retry_blocked: number;
+  last_check_json: string | null;
+  head_sha: string | null;
+  summary: string | null;
   model_profile: string | null;
   model_selection_mode: ModelSelectionMode | null;
   resolved_profile_name: string | null;
@@ -1600,6 +1627,12 @@ function mapRunRow(row: RunRow): Run {
     executionId: row.execution_id,
     status: row.status,
     executorMode: row.executor_mode,
+    mode: row.mode,
+    harnessState: row.harness_state,
+    retryBlocked: Boolean(row.retry_blocked),
+    ...(row.last_check_json ? { lastCheck: JSON.parse(row.last_check_json) } : {}),
+    ...(row.head_sha ? { headSha: row.head_sha } : {}),
+    ...(row.summary ? { summary: row.summary } : {}),
     ...(row.model_profile ? { modelProfile: row.model_profile } : {}),
     ...(row.model_selection_mode ? { modelSelectionMode: row.model_selection_mode } : {}),
     ...(row.resolved_profile_name ? { resolvedProfileName: row.resolved_profile_name } : {}),

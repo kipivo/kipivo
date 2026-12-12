@@ -1,5 +1,6 @@
 import { z } from "zod";
 import {
+  ReviewDigestSchema,
   ApprovalDecisionSchema,
   EntityIdSchema,
   ExecutorModeSchema,
@@ -37,6 +38,10 @@ export const CoreToRunnerMessageSchema = z.discriminatedUnion("type", [
     command: z.array(z.string().min(1)).optional(),
   }),
   z.object({
+    type: z.literal("execution.release"),
+    executionId: EntityIdSchema,
+  }),
+  z.object({
     type: z.literal("execution.cancel"),
     executionId: EntityIdSchema,
     reason: z.string().min(1).optional(),
@@ -58,12 +63,14 @@ export const CoreToRunnerMessageSchema = z.discriminatedUnion("type", [
   }),
   z.object({
     type: z.literal("check.run"),
+    digest: ReviewDigestSchema,
     executionId: EntityIdSchema,
     checkId: EntityIdSchema,
     baseSha: z.string().min(1).optional(),
   }),
   z.object({
     type: z.literal("merge.execute"),
+    digest: ReviewDigestSchema,
     executionId: EntityIdSchema,
     strategy: MergeStrategySchema,
     expectedHeadSha: z.string().min(1),
@@ -111,6 +118,17 @@ export const CoreToRunnerMessageSchema = z.discriminatedUnion("type", [
   z.object({
     type: z.literal("execution.reconcile"),
     executionIds: z.array(EntityIdSchema),
+    workspaces: z
+      .array(
+        z.object({
+          executionId: EntityIdSchema,
+          rootPath: z.string().min(1),
+          worktreePath: z.string().min(1),
+          baseSha: z.string().min(1).optional(),
+          resume: z.boolean(),
+        }),
+      )
+      .optional(),
   }),
   z.object({
     type: z.literal("runner.shutdown"),
@@ -143,6 +161,7 @@ export const RunnerToCoreMessageSchema = z.discriminatedUnion("type", [
   }),
   z.object({
     type: z.literal("execution.accepted"),
+    baseSha: z.string().min(1).optional(),
     executionId: EntityIdSchema,
     worktreePath: z.string().min(1),
     acceptedAt: IsoTimestampSchema,

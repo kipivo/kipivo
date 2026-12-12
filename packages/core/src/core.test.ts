@@ -106,6 +106,9 @@ class InMemoryStorage implements StoragePort {
   insertApproval(approval: Approval): void {
     this.approvals.set(approval.id, approval);
   }
+  listApprovals(workspaceId: string) {
+    return [...this.approvals.values()].filter((a) => a.workspaceId === workspaceId);
+  }
   getApproval(id: string): Approval | null {
     return this.approvals.get(id) ?? null;
   }

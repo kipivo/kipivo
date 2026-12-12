@@ -25,6 +25,79 @@ export class HarnessExecutor {
     this.#dispatcher = dispatcher;
   }
 
+  #disposed = false;
+  claim(id: string) {
+    const { storage, onRunClaimed, clock } = this.#ctx;
+    if (!onRunClaimed || this.#disposed) return;
+    const claimed = storage.runInTransaction(() => {
+      const run = storage.getRun(id);
+      if (!run || run.status !== "running" || run.harnessState !== "idle" || !run.worktreePath)
+        return null;
+      return storage.updateRunState(id, run.version, {
+        status: "running",
+        harnessState: run.mode === "worktree_only" ? "finished" : "claimed",
+        updatedAt: clock.nowIso(),
+      });
+    });
+    if (claimed?.mode === "worktree_only") this.#release(claimed);
+    else if (claimed) onRunClaimed(id);
+  }
+
+  #release(run: Run) {
+    void this.#ctx.runner
+      .send({ type: "execution.release", executionId: run.executionId })
+      .catch(() => {
+        /* Disconnected Runner owns no reusable slots. */
+      });
+  }
+
+  isActive(id: string) {
+    return this.#activeHarnessRuns.has(id);
+  }
+
+  interrupt(id: string, reason: string) {
+    this.cancelRun(id, reason);
+    this.#approvals.expireOrphans(id);
+    this.#finish(id, "interrupted", reason);
+  }
+
+  #finish(id: string, status: "interrupted" | "failed" | "succeeded", summary: string) {
+    if (this.#disposed || !this.#ctx.onRunClaimed) return;
+    const { storage, clock, ids } = this.#ctx;
+    const at = clock.nowIso();
+    const outcome = storage.runInTransaction(() => {
+      const run = storage.getRun(id);
+      if (
+        !run ||
+        !["dispatching", "running", "awaiting_approval", "cancelling"].includes(run.status)
+      )
+        return null;
+      const result = run.status === "cancelling" ? "cancelled" : status;
+      const updated = storage.updateRunState(id, run.version, {
+        status: result,
+        harnessState: "finished",
+        summary: redactSecrets(summary),
+        updatedAt: at,
+      });
+      if (!updated) return null;
+      const ev = storage.appendWorkspaceEvent({
+        eventId: ids.next("ev"),
+        workspaceId: updated.workspaceId,
+        at,
+        entityType: "run",
+        entityId: id,
+        kind: "run." + result,
+        version: updated.version,
+        payload: { runId: id, outcome: result },
+      });
+      return { updated, ev };
+    });
+    if (outcome) {
+      this.#release(outcome.updated);
+      this.#dispatcher.emitWorkspaceEvent(outcome.ev);
+    }
+  }
+
   async executeHarnessRun(runId: string): Promise<{
     summary: string;
     resolvedProfileName?: string;
@@ -47,6 +120,19 @@ export class HarnessExecutor {
     const project = this.#ctx.storage.getProject(run.projectId);
     if (!project) throw new Error(`Project not found: ${run.projectId}`);
 
+    if (run.mode === "worktree_only" || this.#disposed) throw new Error("Run is not executable");
+    if (
+      this.#ctx.onRunClaimed &&
+      (run.harnessState !== "claimed" ||
+        run.status !== "running" ||
+        !this.#ctx.storage.updateRunState(run.id, run.version, {
+          status: "running",
+          harnessState: "running",
+          updatedAt: this.#ctx.clock.nowIso(),
+        }))
+    ) {
+      throw new Error("Run has no pending claim");
+    }
     const controller = new AbortController();
     this.#activeHarnessRuns.set(run.id, controller);
 
@@ -63,6 +149,25 @@ export class HarnessExecutor {
         project,
         skills: this.#ctx.skills.listAll(),
         signal: controller.signal,
+        canRetry: () =>
+          !controller.signal.aborted && !this.#ctx.storage.getRun(run.id)?.retryBlocked,
+        reportModel: (profile, provider, modelId) => {
+          if (controller.signal.aborted) return;
+          const latest = this.#ctx.storage.getRun(run.id);
+          if (!latest) return;
+          const at = this.#ctx.clock.nowIso();
+          const event = this.#ctx.storage.appendWorkspaceEvent({
+            eventId: this.#ctx.ids.next("ev"),
+            workspaceId: run.workspaceId,
+            at,
+            entityType: "run",
+            entityId: run.id,
+            kind: "run.model_selected",
+            version: latest.version,
+            payload: { profile, provider, modelId },
+          });
+          this.#dispatcher.emitWorkspaceEvent(event);
+        },
         ...(effectiveModelProfile ? { modelProfile: effectiveModelProfile } : {}),
         modelSelectionMode: effectiveModelSelectionMode,
         executeTool: async (request) => this.#executeBridgedTool(run, request, controller.signal),
@@ -71,6 +176,8 @@ export class HarnessExecutor {
         },
       });
 
+      if (this.#disposed || (this.#ctx.onRunClaimed && controller.signal.aborted))
+        throw new Error("Execution interrupted");
       if (result.resolvedProvider || result.resolvedModelId || result.resolvedProfileName) {
         const nowIso = this.#ctx.clock.nowIso();
         const event = this.#ctx.storage.runInTransaction(() => {
@@ -106,12 +213,24 @@ export class HarnessExecutor {
         if (event) this.#dispatcher.emitWorkspaceEvent(event);
       }
 
+      this.#finish(run.id, "succeeded", result.summary);
       return {
         summary: redactSecrets(result.summary),
         ...(result.resolvedProfileName ? { resolvedProfileName: result.resolvedProfileName } : {}),
         ...(result.resolvedProvider ? { resolvedProvider: result.resolvedProvider } : {}),
         ...(result.resolvedModelId ? { resolvedModelId: result.resolvedModelId } : {}),
       };
+    } catch (error) {
+      this.#finish(
+        run.id,
+        "failed",
+        controller.signal.aborted
+          ? "Execution interrupted"
+          : error instanceof Error && error.message.includes("Missing API key.")
+            ? "Missing API key. Save it in Settings → Provider Keys."
+            : "Agent execution failed",
+      );
+      throw error;
     } finally {
       this.#activeHarnessRuns.delete(run.id);
       this.#ctx.policy.clearRunGrants(run.id);
@@ -165,6 +284,7 @@ export class HarnessExecutor {
   }
 
   dispose(): void {
+    this.#disposed = true;
     for (const [runId, controller] of this.#activeHarnessRuns) {
       controller.abort("Core engine disposed");
       this.cleanupPendingForRun(runId, "Core engine disposed");
@@ -206,6 +326,10 @@ export class HarnessExecutor {
         request,
         decision.reason,
         signal,
+        () => {
+          this.cancelRun(run.id, "Approval timed out");
+          this.#finish(run.id, "failed", "Approval timed out");
+        },
       );
       if (approvalDecision === "deny" || signal.aborted) {
         return {
@@ -217,6 +341,20 @@ export class HarnessExecutor {
       }
     }
 
+    if (!["read", "grep", "git_diff"].includes(request.toolName)) {
+      const latest = this.#ctx.storage.getRun(run.id);
+      if (
+        !latest ||
+        (!latest.retryBlocked &&
+          !this.#ctx.storage.updateRunState(run.id, latest.version, {
+            status: latest.status,
+            retryBlocked: true,
+            updatedAt: this.#ctx.clock.nowIso(),
+          }))
+      ) {
+        throw new Error("Cannot record tool dispatch");
+      }
+    }
     const callId = this.#ctx.ids.next("call");
     const responsePromise = new Promise<HarnessToolResponse>((resolve) => {
       const onAbort = () => {

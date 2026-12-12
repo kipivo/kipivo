@@ -1,5 +1,5 @@
 import type { WorkspaceEvent } from "@kipivo/protocol/client";
-import { canTransitionRun, type Approval } from "@kipivo/protocol/domain";
+import { canTransitionRun, type Approval, type Run } from "@kipivo/protocol/domain";
 import type { CoreToRunnerMessage, RunnerToCoreMessage } from "@kipivo/protocol/runner";
 import { redactSecrets } from "../policy/index.js";
 import type { HarnessExecutor } from "./harness-executor.js";
@@ -11,6 +11,7 @@ import type { EngineContext } from "./types.js";
  * and latest PTY snapshots.
  */
 export class RunnerEventCoordinator {
+  droppedStreams = 0;
   readonly #ctx: EngineContext;
   readonly #dispatcher: StreamDispatcher;
   readonly #harnessExecutor: HarnessExecutor;
@@ -31,18 +32,60 @@ export class RunnerEventCoordinator {
     return this.#ptySnapshots.get(ptyId) ?? null;
   }
 
-  async flushOutbox(): Promise<number> {
+  #pendingFlush: Promise<number> = Promise.resolve(0);
+  flushOutbox(): Promise<number> {
+    this.#pendingFlush = this.#pendingFlush.catch(() => 0).then(() => this.#flush());
+    return this.#pendingFlush;
+  }
+  async #flush(): Promise<number> {
     const pending = this.#ctx.storage.listPendingOutbox();
     let dispatched = 0;
     for (const item of pending) {
       if (item.kind === "runner.send") {
         const msg = JSON.parse(item.payloadJson) as CoreToRunnerMessage;
+        if (msg.type === "check.run") {
+          const check = this.#ctx.storage.getRunByExecutionId(msg.executionId)?.lastCheck;
+          if (check?.status !== "running" || check.checkId !== msg.checkId) {
+            this.#ctx.storage.markOutboxStatus(item.id, "failed", this.#ctx.clock.nowIso());
+            continue;
+          }
+        }
         await this.#ctx.runner.send(msg);
         this.#ctx.storage.markOutboxStatus(item.id, "dispatched", this.#ctx.clock.nowIso());
         dispatched += 1;
       }
     }
     return dispatched;
+  }
+
+  #finishCheck(run: Run, status: "passed" | "failed" | "unconfigured") {
+    const check = run.lastCheck;
+    if (check?.status !== "running") return;
+    const nowIso = this.#ctx.clock.nowIso();
+    const event = this.#ctx.storage.runInTransaction(() => {
+      const updated = this.#ctx.storage.updateRunState(run.id, run.version, {
+        status: run.status,
+        lastCheck: { ...check, status },
+        updatedAt: nowIso,
+      });
+      if (updated)
+        return this.#ctx.storage.appendWorkspaceEvent({
+          eventId: this.#ctx.ids.next("ev"),
+          at: nowIso,
+          workspaceId: run.workspaceId,
+          entityType: "run",
+          entityId: run.id,
+          version: updated.version,
+          kind: status === "failed" ? "check.failed" : "check.completed",
+          payload: updated.lastCheck,
+        });
+    });
+    if (event) this.#dispatcher.emitWorkspaceEvent(event);
+  }
+
+  // A new Runner can reattach a worktree, but cannot resume a shell check.
+  interruptChecks(runs = this.#ctx.storage.listRunsByStatuses(["succeeded"])) {
+    for (const run of runs) this.#finishCheck(run, "failed");
   }
 
   async requestReconcileForActiveRuns(): Promise<string[]> {
@@ -53,8 +96,25 @@ export class RunnerEventCoordinator {
       "cancelling",
     ]);
     const executionIds = active.map((run) => run.executionId);
-    if (executionIds.length > 0) {
-      await this.#ctx.runner.send({ type: "execution.reconcile", executionIds });
+    // Core alone decides which worktrees are still reviewable after a Runner restart.
+    const reviewable = this.#ctx.storage.listRunsByStatuses(["succeeded"]);
+    this.interruptChecks(reviewable);
+    const workspaces = [...active, ...reviewable].flatMap((run) => {
+      if (!run.worktreePath) return [];
+      const project = this.#ctx.storage.getProject(run.projectId);
+      if (!project || (project.kind === "git" && !run.baseSha)) return [];
+      return [
+        {
+          executionId: run.executionId,
+          rootPath: project.rootPath,
+          worktreePath: run.worktreePath,
+          ...(run.baseSha ? { baseSha: run.baseSha } : {}),
+          resume: run.status === "running" && run.harnessState === "idle",
+        },
+      ];
+    });
+    if (executionIds.length || workspaces.length) {
+      await this.#ctx.runner.send({ type: "execution.reconcile", executionIds, workspaces });
     }
     return executionIds;
   }
@@ -69,10 +129,11 @@ export class RunnerEventCoordinator {
       case "execution.accepted": {
         const event = this.#ctx.storage.runInTransaction(() => {
           const run = this.#ctx.storage.getRunByExecutionId(msg.executionId);
-          if (!run || !canTransitionRun(run.status, "running")) return null;
+          if (!run || run.status !== "dispatching") return null;
           const updated = this.#ctx.storage.updateRunState(run.id, run.version, {
             status: "running",
             worktreePath: msg.worktreePath,
+            ...(msg.baseSha ? { baseSha: msg.baseSha } : {}),
             updatedAt: nowIso,
           });
           if (!updated) return null;
@@ -87,13 +148,36 @@ export class RunnerEventCoordinator {
             payload: { runId: updated.id, worktreePath: msg.worktreePath },
           });
         });
-        if (event) this.#dispatcher.emitWorkspaceEvent(event);
+        if (event) {
+          this.#dispatcher.emitWorkspaceEvent(event);
+          this.#harnessExecutor.claim(event.entityId);
+        }
         return;
       }
 
       case "execution.event": {
         const run = this.#ctx.storage.getRunByExecutionId(msg.executionId);
-        if (!run) return;
+        if (!run) {
+          this.droppedStreams++;
+          return;
+        }
+        if (msg.kind === "check.completed" || msg.kind === "check.failed") {
+          let data: { checkId?: string; ok?: boolean; unconfigured?: boolean };
+          try {
+            data = JSON.parse(msg.payloadJson);
+          } catch {
+            return;
+          }
+          const check = run.lastCheck;
+          if (!check || check.status !== "running" || data?.checkId !== check.checkId) return;
+          const status =
+            msg.kind === "check.completed" && data.ok === true
+              ? data.unconfigured
+                ? "unconfigured"
+                : "passed"
+              : "failed";
+          this.#finishCheck(run, status);
+        }
         this.#dispatcher.emitStream(
           run.workspaceId,
           `run:${run.id}`,
@@ -156,10 +240,27 @@ export class RunnerEventCoordinator {
         const event = this.#ctx.storage.runInTransaction(() => {
           const run = this.#ctx.storage.getRunByExecutionId(msg.executionId);
           if (!run) return null;
-          if (!canTransitionRun(run.status, msg.outcome)) return null;
+          if (run.status === "succeeded" && msg.outcome === "failed") {
+            return this.#ctx.storage.appendWorkspaceEvent({
+              eventId: this.#ctx.ids.next("ev"),
+              workspaceId: run.workspaceId,
+              at: nowIso,
+              entityType: "run",
+              entityId: run.id,
+              kind: "merge.failed",
+              version: run.version,
+              payload: { runId: run.id },
+            });
+          }
+          const outcome =
+            msg.outcome === "succeeded" && run.status === "succeeded" && msg.headSha
+              ? "merged"
+              : msg.outcome;
+          if (!canTransitionRun(run.status, outcome)) return null;
           const updated = this.#ctx.storage.updateRunState(run.id, run.version, {
-            status: msg.outcome,
-            ...(msg.headSha ? { baseSha: msg.headSha } : {}),
+            status: outcome,
+            harnessState: "finished",
+            ...(msg.headSha ? { headSha: msg.headSha } : {}),
             updatedAt: nowIso,
           });
           if (!updated) return null;
@@ -169,7 +270,7 @@ export class RunnerEventCoordinator {
             at: nowIso,
             entityType: "run",
             entityId: updated.id,
-            kind: `run.${msg.outcome}`,
+            kind: `run.${outcome}`,
             version: updated.version,
             payload: {
               runId: updated.id,
@@ -184,6 +285,19 @@ export class RunnerEventCoordinator {
       }
 
       case "execution.reconcile.result": {
+        for (const entry of msg.entries) {
+          const run = this.#ctx.storage.getRunByExecutionId(entry.executionId);
+          if (!run || !this.#ctx.onRunClaimed || this.#harnessExecutor.isActive(run.id)) continue;
+          if (
+            run.harnessState === "claimed" ||
+            run.harnessState === "running" ||
+            run.status === "cancelling"
+          ) {
+            this.#harnessExecutor.interrupt(run.id, "Interrupted during restart");
+          } else if (entry.state === "running" && run.status === "running") {
+            this.#harnessExecutor.claim(run.id);
+          }
+        }
         const events = this.#ctx.storage.runInTransaction(() => {
           const created: WorkspaceEvent[] = [];
           for (const entry of msg.entries) {
@@ -222,31 +336,35 @@ export class RunnerEventCoordinator {
       }
 
       case "pty.snapshot": {
-        this.#ptySnapshots.set(msg.ptyId, msg);
         const pty = this.#ctx.storage.getPtySession(msg.ptyId);
-        if (pty) {
-          this.#dispatcher.emitStream(
-            pty.workspaceId,
-            `pty:${msg.ptyId}`,
-            "pty.snapshot",
-            msg,
-            pty.runId,
-          );
+        if (!pty) {
+          this.droppedStreams++;
+          return;
         }
+        this.#ptySnapshots.set(msg.ptyId, msg);
+        this.#dispatcher.emitStream(
+          pty.workspaceId,
+          `pty:${msg.ptyId}`,
+          "pty.snapshot",
+          msg,
+          pty.runId,
+        );
         return;
       }
 
       case "pty.data": {
         const pty = this.#ctx.storage.getPtySession(msg.ptyId);
-        if (pty) {
-          this.#dispatcher.emitStream(
-            pty.workspaceId,
-            `pty:${msg.ptyId}`,
-            "pty.data",
-            msg,
-            pty.runId,
-          );
+        if (!pty) {
+          this.droppedStreams++;
+          return;
         }
+        this.#dispatcher.emitStream(
+          pty.workspaceId,
+          `pty:${msg.ptyId}`,
+          "pty.data",
+          msg,
+          pty.runId,
+        );
         return;
       }
 

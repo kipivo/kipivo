@@ -1,5 +1,7 @@
 import { z } from "zod";
 import {
+  RunModeSchema,
+  ReviewDigestSchema,
   ApprovalDecisionSchema,
   ApprovalScopeGrantSchema,
   EntityIdSchema,
@@ -63,6 +65,7 @@ export const CommandBodySchema = z.discriminatedUnion("type", [
   }),
   z.object({
     type: z.literal("run.start"),
+    mode: RunModeSchema.optional(),
     taskId: EntityIdSchema,
     executorMode: ExecutorModeSchema.optional(),
     modelProfile: z.string().min(1).optional(),
@@ -95,11 +98,13 @@ export const CommandBodySchema = z.discriminatedUnion("type", [
     scopeGrant: ApprovalScopeGrantSchema.optional(),
     comment: z.string().optional(),
   }),
+  z.object({ type: z.literal("check.run"), runId: EntityIdSchema, digest: ReviewDigestSchema }),
   z.object({
     type: z.literal("merge.execute"),
+    digest: ReviewDigestSchema,
     runId: EntityIdSchema,
     strategy: MergeStrategySchema,
-    expectedHeadSha: z.string().min(1),
+    expectedHeadSha: ReviewDigestSchema,
   }),
   z.object({
     type: z.literal("checkpoint.restore"),

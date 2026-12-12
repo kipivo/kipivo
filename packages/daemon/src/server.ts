@@ -1,4 +1,4 @@
-import { execFileSync } from "node:child_process";
+import { reviewRun } from "./review.js";
 import { createHash, randomBytes, randomUUID } from "node:crypto";
 import fs from "node:fs";
 import http from "node:http";
@@ -54,6 +54,8 @@ export interface StartDaemonOptions {
   stateDir?: string;
   socketPath?: string;
   runnerBinaryPath?: string;
+  maxConcurrency?: number;
+  approvalTtlMs?: number;
   runner?: RunnerPort;
   harness?: HarnessAdapterPort;
   projectRootForSkills?: string;
@@ -95,7 +97,7 @@ export async function startDaemon(options: StartDaemonOptions = {}): Promise<Run
 
   const storage = new SqliteStorage({
     dbPath: path.join(stateDir, "core.db"),
-    resetOnSchemaMismatch: options.resetOnSchemaMismatch ?? true,
+    resetOnSchemaMismatch: options.resetOnSchemaMismatch ?? false,
   });
   const fsStorage = new LocalFsStorage(path.join(stateDir, "fs"));
   fsStorage.gcOrphanedStaging();
@@ -107,15 +109,25 @@ export async function startDaemon(options: StartDaemonOptions = {}): Promise<Run
   } else if (options.runnerBinaryPath) {
     ownedRunner = new StdioRunnerClient({
       binaryPath: options.runnerBinaryPath,
+      ...(options.maxConcurrency ? { maxConcurrency: options.maxConcurrency } : {}),
       stateDir: path.join(stateDir, "runner"),
     });
-    await ownedRunner.start();
+    try {
+      await ownedRunner.start();
+    } catch (err) {
+      storage.close();
+      throw err;
+    }
     runnerPort = ownedRunner;
   } else {
     runnerPort = createNoopRunnerPort();
   }
 
   const clock: ClockPort = {
+    schedule(ms, cb) {
+      const timer = setTimeout(cb, ms);
+      return () => clearTimeout(timer);
+    },
     nowMs: () => Date.now(),
     nowIso: () => new Date().toISOString(),
   };
@@ -148,7 +160,17 @@ export async function startDaemon(options: StartDaemonOptions = {}): Promise<Run
       compileRunPrompt: (ctx) =>
         proactiveRef ? proactiveRef.compileHarnessRunPrompt(ctx) : ctx.task.prompt,
     });
-  const engine = new KipivoCoreEngine({
+  let stopped = false;
+  const engine: KipivoCoreEngine = new KipivoCoreEngine({
+    ...(options.approvalTtlMs ? { approvalTtlMs: options.approvalTtlMs } : {}),
+    onRunClaimed(id) {
+      queueMicrotask(() => {
+        if (!stopped)
+          void engine.executeHarnessRun(id).catch(() => {
+            /* Core records the terminal outcome. */
+          });
+      });
+    },
     storage,
     runner: runnerPort,
     clock,
@@ -213,7 +235,7 @@ export async function startDaemon(options: StartDaemonOptions = {}): Promise<Run
       status: "ok" as const,
       version: DAEMON_VERSION,
       hostId,
-      runnerConnected: ownedRunner ? ownedRunner.connected : true,
+      runnerConnected: ownedRunner ? ownedRunner.connected : Boolean(options.runner),
     })),
     hello: osImpl.hello.handler(({ input }) => ({
       protocolVersion: CLIENT_PROTOCOL_VERSION,
@@ -249,53 +271,17 @@ export async function startDaemon(options: StartDaemonOptions = {}): Promise<Run
     },
     runs: {
       list: osImpl.runs.list.handler(({ input }) => storage.listRuns(input.workspaceId)),
-      diff: osImpl.runs.diff.handler(({ input }) => {
+      diff: osImpl.runs.diff.handler(async ({ input }) => {
         const run = storage.getRun(input.runId);
-        if (!run) {
-          return { runId: input.runId, diff: "", source: "unavailable" as const };
+        const project = run && storage.getProject(run.projectId);
+        if (run && project?.kind === "git" && run.worktreePath && run.baseSha) {
+          try {
+            return await reviewRun(run, project.rootPath);
+          } catch {
+            /* No fallback to the user's checkout. */
+          }
         }
-        const project = storage.getProject(run.projectId);
-        const worktreeDir = run.executionId
-          ? path.join(stateDir, "runner", "worktrees", run.executionId)
-          : null;
-        const targetDir =
-          worktreeDir && fs.existsSync(worktreeDir)
-            ? worktreeDir
-            : project && fs.existsSync(project.rootPath)
-              ? project.rootPath
-              : null;
-        if (!targetDir) {
-          return { runId: input.runId, diff: "", source: "unavailable" as const };
-        }
-        const source =
-          worktreeDir && targetDir === worktreeDir
-            ? ("worktree" as const)
-            : ("project_root" as const);
-        try {
-          const baseRef = input.baseRef ?? run.baseSha ?? "HEAD";
-          const diff = execFileSync("git", ["diff", baseRef], {
-            cwd: targetDir,
-            encoding: "utf8",
-            maxBuffer: 4 * 1024 * 1024,
-          });
-          return { runId: input.runId, diff, source };
-        } catch {
-          return { runId: input.runId, diff: "", source: "unavailable" as const };
-        }
-      }),
-      execute: osImpl.runs.execute.handler(async ({ input }) => {
-        const result = await engine.executeHarnessRun(input.runId);
-        const updated = storage.getRun(input.runId);
-        return {
-          runId: input.runId,
-          status: updated?.status ?? "completed",
-          summary: result.summary,
-          ...(result.resolvedProfileName
-            ? { resolvedProfileName: result.resolvedProfileName }
-            : {}),
-          ...(result.resolvedProvider ? { resolvedProvider: result.resolvedProvider } : {}),
-          ...(result.resolvedModelId ? { resolvedModelId: result.resolvedModelId } : {}),
-        };
+        return { runId: input.runId, diff: "", source: "unavailable" as const };
       }),
     },
     approvals: {
@@ -311,6 +297,18 @@ export async function startDaemon(options: StartDaemonOptions = {}): Promise<Run
     },
     commands: {
       execute: osImpl.commands.execute.handler(async ({ input }) => {
+        if (
+          !ownedRunner?.connected &&
+          !options.runner &&
+          ["run.start", "run.fork", "check.run", "merge.execute"].includes(input.body.type)
+        ) {
+          return {
+            ok: false as const,
+            commandId: input.commandId,
+            code: "HOST_OFFLINE" as const,
+            message: "Runner unavailable. Start kipivo serve with --runner-bin <path to kipivod>.",
+          };
+        }
         const res = engine.executeCommand(input);
         if (res.ok) {
           await engine.flushOutbox();
@@ -550,9 +548,9 @@ export async function startDaemon(options: StartDaemonOptions = {}): Promise<Run
       // Paginated backlog catch-up so clients resuming after >200 events never drop history
       let cursor = afterSeq;
       let replayed = 0;
-      const maxReplay = 2000;
-      while (replayed < maxReplay && !res.writableEnded) {
-        const pageSize = Math.min(200, maxReplay - replayed);
+
+      while (!res.writableEnded) {
+        const pageSize = 200;
         const batch = storage.listWorkspaceEventsAfter(workspaceId, cursor, pageSize);
         if (batch.length === 0) break;
         for (const ev of batch) {
@@ -581,7 +579,7 @@ export async function startDaemon(options: StartDaemonOptions = {}): Promise<Run
       });
       const offChunk = engine.onStreamChunk((chunk) => {
         if (chunk.workspaceId !== workspaceId || res.writableEnded) return;
-        if (runIdFilter && chunk.runId && chunk.runId !== runIdFilter) return;
+        if (runIdFilter && chunk.runId !== runIdFilter) return;
         res.write(`event: stream_chunk\ndata: ${JSON.stringify(chunk)}\n\n`);
       });
 
@@ -601,6 +599,7 @@ export async function startDaemon(options: StartDaemonOptions = {}): Promise<Run
     }
   });
 
+  await engine.requestReconcileForActiveRuns();
   await new Promise<void>((resolve, reject) => {
     server.once("error", reject);
     server.listen(socketPath, () => {
@@ -623,9 +622,6 @@ export async function startDaemon(options: StartDaemonOptions = {}): Promise<Run
   const infoPath = path.join(runDir, "core.json");
   fs.writeFileSync(infoPath, JSON.stringify(info, null, 2), { mode: 0o600 });
 
-  await engine.requestReconcileForActiveRuns();
-
-  let stopped = false;
   stopFn = async (reason = "explicit stop") => {
     if (stopped) return;
     stopped = true;
@@ -633,11 +629,10 @@ export async function startDaemon(options: StartDaemonOptions = {}): Promise<Run
     mcpRuntime.stop();
     await new Promise<void>((resolve) => {
       server.close(() => resolve());
+      server.closeAllConnections();
     });
-    if (ownedRunner) {
-      await ownedRunner.shutdown(reason);
-    }
     engine.dispose();
+    if (ownedRunner) await ownedRunner.shutdown(reason);
     storage.close();
     fs.rmSync(infoPath, { force: true });
     if (process.platform !== "win32") {

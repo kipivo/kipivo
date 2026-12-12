@@ -1,3 +1,5 @@
+import { useTranslations, LanguageSelect } from "@kipivo/i18n/desktop";
+import { authErrorKey, type AuthErrorKey } from "@kipivo/i18n";
 import type { AuthUser } from "@kipivo/auth";
 import { createAuthClient, startNativeBrowserAuth } from "@kipivo/auth/client";
 import type { KipivoClient } from "@kipivo/client";
@@ -8,6 +10,8 @@ import { useEffect, useMemo, useRef, useState } from "react";
 
 export interface DesktopAuthAccount {
   user: AuthUser;
+  apiBaseUrl: string;
+  verifiedAt?: number;
   accessToken?: string;
   expiresAt: string;
 }
@@ -45,12 +49,12 @@ export interface DesktopOnboardingGateProps {
 
 const CLOUD_ENVIRONMENTS = {
   production: {
-    label: "Cloud (kipivo.com)",
+    label: "setup.production",
     webOrigin: "https://kipivo.com",
     apiBaseUrl: "https://api.kipivo.com",
   },
   local: {
-    label: "Local Dev (127.0.0.1)",
+    label: "setup.development",
     webOrigin: "http://127.0.0.1:3000",
     apiBaseUrl: "",
   },
@@ -69,6 +73,7 @@ export function DesktopOnboardingGate({
   onCompleteOnboarding,
   onSignOut,
 }: DesktopOnboardingGateProps) {
+  const t = useTranslations();
   const [cloudEnv, setCloudEnv] = useState<"production" | "local">("production");
   const activeCloud = CLOUD_ENVIRONMENTS[cloudEnv];
   const authClient = useMemo(
@@ -82,14 +87,16 @@ export function DesktopOnboardingGate({
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [authBusy, setAuthBusy] = useState(false);
-  const [authStatus, setAuthStatus] = useState<string | null>(null);
-  const [authError, setAuthError] = useState<string | null>(null);
+  const [authStatus, setAuthStatus] = useState<"setup.opened" | "setup.tabOpened" | null>(null);
+  const [authError, setAuthError] = useState<
+    AuthErrorKey | "setup.exchange" | "setup.timeout" | "setup.launchFailed" | null
+  >(null);
   const [pendingBrowserUrl, setPendingBrowserUrl] = useState<string | null>(null);
   const pollTimerRef = useRef<ReturnType<typeof setInterval> | null>(null);
 
   // --- First-Run Wizard state ---
   const [step, setStep] = useState<1 | 2 | 3>(1);
-  const [workspaceName, setWorkspaceName] = useState("My Local Workspace");
+  const [workspaceName, setWorkspaceName] = useState<string | null>(null);
   const [projectName, setProjectName] = useState("kipivo");
   const [projectPath, setProjectPath] = useState("");
   const [projectKind, setProjectKind] = useState<ProjectKind>("git");
@@ -127,9 +134,7 @@ export function DesktopOnboardingGate({
         });
         setPendingBrowserUrl(pending.authorizeUrl);
         await invoke("kipivo_open_external_url", { url: pending.authorizeUrl });
-        setAuthStatus(
-          "System browser opened. Complete sign-in there—Kipivo will unlock automatically.",
-        );
+        setAuthStatus("setup.opened");
 
         if (pollTimerRef.current) clearInterval(pollTimerRef.current);
         pollTimerRef.current = setInterval(() => {
@@ -142,7 +147,7 @@ export function DesktopOnboardingGate({
                 if (pollTimerRef.current) clearInterval(pollTimerRef.current);
                 const parsed = pending.completeCallback(polled.callbackUrl);
                 if (!parsed.ok) {
-                  setAuthError(parsed.reason);
+                  setAuthError("setup.exchange");
                   setAuthBusy(false);
                   return;
                 }
@@ -155,20 +160,19 @@ export function DesktopOnboardingGate({
                 setPendingBrowserUrl(null);
                 setAuthBusy(false);
                 onAuthenticated({
+                  apiBaseUrl: activeCloud.apiBaseUrl,
                   user: exchanged.user,
                   accessToken: exchanged.accessToken,
                   expiresAt: exchanged.expiresAt,
                 });
               } else if (polled.status === "timeout" || polled.status === "unknown") {
                 if (pollTimerRef.current) clearInterval(pollTimerRef.current);
-                setAuthError("Browser sign-in timed out. Please try again.");
+                setAuthError("setup.timeout");
                 setAuthBusy(false);
               }
-            } catch (err) {
+            } catch {
               if (pollTimerRef.current) clearInterval(pollTimerRef.current);
-              setAuthError(
-                err instanceof Error ? err.message : "Failed to complete PKCE exchange.",
-              );
+              setAuthError("setup.exchange");
               setAuthBusy(false);
             }
           })();
@@ -182,14 +186,10 @@ export function DesktopOnboardingGate({
       });
       setPendingBrowserUrl(pending.authorizeUrl);
       window.open(pending.authorizeUrl, "_blank", "noopener,noreferrer");
-      setAuthStatus("Browser tab opened. Or sign in directly with email below.");
+      setAuthStatus("setup.tabOpened");
       setAuthBusy(false);
-    } catch (err) {
-      setAuthError(
-        err instanceof Error
-          ? err.message
-          : "Could not launch system browser. Use email sign-in below.",
-      );
+    } catch {
+      setAuthError("setup.launchFailed");
       setAuthBusy(false);
     }
   }
@@ -212,11 +212,12 @@ export function DesktopOnboardingGate({
               password,
             });
       onAuthenticated({
+        apiBaseUrl: activeCloud.apiBaseUrl,
         user: session.user,
         expiresAt: session.expiresAt,
       });
     } catch (err) {
-      setAuthError(err instanceof Error ? err.message : "Authentication failed");
+      setAuthError(authErrorKey(err));
     } finally {
       setAuthBusy(false);
     }
@@ -234,7 +235,7 @@ export function DesktopOnboardingGate({
       let wsId = selectedWsId;
       if (!wsId) {
         const created = await client.rpc.workspaces.create({
-          name: workspaceName.trim() || "My Local Workspace",
+          name: workspaceName?.trim() || t("setup.defaultWorkspace"),
         });
         wsId = created.id;
         setSelectedWsId(created.id);
@@ -250,7 +251,7 @@ export function DesktopOnboardingGate({
       }
       setStep(3);
     } catch (err) {
-      setWizardError(err instanceof Error ? err.message : "Failed to initialize workspace");
+      setWizardError(err instanceof Error ? err.message : t("setup.initFailed"));
     } finally {
       setWizardBusy(false);
     }
@@ -274,46 +275,43 @@ export function DesktopOnboardingGate({
         <div className="grid w-full max-w-4xl gap-6 md:grid-cols-2">
           <div className="flex flex-col justify-between rounded-xl border border-border bg-card p-7">
             <div className="flex flex-col gap-4">
-              <div className="flex items-center gap-2.5">
-                <strong className="text-lg font-bold tracking-tight">Kipivo Cockpit</strong>
+              <div className="flex flex-wrap items-center gap-2.5">
+                <LanguageSelect />
+                <strong className="text-lg font-bold tracking-tight">{t("cockpit.title")}</strong>
                 <Badge tone={connected ? "success" : "warning"} dot live={connected}>
-                  {connected ? "Local Core UDS Connected" : "Local Core Offline"}
+                  {connected ? t("cockpit.connected") : t("setup.offline")}
                 </Badge>
               </div>
-              <h1 className="text-2xl font-bold tracking-tight">
-                Sign in to unlock your local-first agent workspace
-              </h1>
-              <p className="text-sm leading-relaxed text-muted-foreground">
-                Your machine stays the single source of truth. Cloud sign-in verifies your account
-                identity for device pairing and lost-device revocation—your code, prompts, and E2EE
-                keys never leave your device.
-              </p>
+              <h1 className="text-2xl font-bold tracking-tight">{t("setup.unlock")}</h1>
+              <p className="text-sm leading-relaxed text-muted-foreground">{t("setup.intro")}</p>
 
               <div className="mt-2 flex flex-col gap-2.5 text-xs text-muted-foreground">
                 <div className="rounded-lg border border-border bg-muted/25 p-3">
-                  <div className="font-semibold text-foreground">1. Local UDS 0600 Authority</div>
-                  <div>Core runs on Node 24 SQLite + FTS5 with zero TCP ports exposed.</div>
+                  <div className="font-semibold text-foreground">{t("setup.uds")}</div>
+                  <div>{t("setup.udsText")}</div>
                 </div>
                 <div className="rounded-lg border border-border bg-muted/25 p-3">
-                  <div className="font-semibold text-foreground">2. Rust kipivod Isolation</div>
-                  <div>Git worktrees, base_sha checks, and persistent headless VT terminals.</div>
+                  <div className="font-semibold text-foreground">{t("setup.isolation")}</div>
+                  <div>{t("setup.isolationText")}</div>
                 </div>
                 <div className="rounded-lg border border-border bg-muted/25 p-3">
-                  <div className="font-semibold text-foreground">3. Digest-Bound Approvals</div>
-                  <div>Every shell command, MCP action, and skill script passes PolicyEngine.</div>
+                  <div className="font-semibold text-foreground">{t("setup.approvals")}</div>
+                  <div>{t("setup.approvalsText")}</div>
                 </div>
               </div>
             </div>
 
             <div className="mt-6 flex items-center justify-between border-t border-border pt-4 text-xs text-muted-foreground">
-              <span>{health ? `Host: ${health.hostId}` : "Waiting for Local Core..."}</span>
-              <span>{health?.runnerConnected ? "Runner Ready" : "Checking Runner"}</span>
+              <span>{health ? t("setup.host", { id: health.hostId }) : t("setup.waiting")}</span>
+              <span>
+                {health?.runnerConnected ? t("setup.runnerReady") : t("setup.runnerChecking")}
+              </span>
             </div>
           </div>
 
           <Panel
-            title={authMode === "sign-in" ? "Sign in to Kipivo" : "Create your Kipivo account"}
-            description="Authentication is required before entering Kipivo Cockpit."
+            title={authMode === "sign-in" ? t("setup.login") : t("setup.register")}
+            description={t("setup.required")}
             actions={
               <div className="flex gap-1">
                 <Button
@@ -324,7 +322,7 @@ export function DesktopOnboardingGate({
                     setAuthError(null);
                   }}
                 >
-                  Sign In
+                  {t("common.signIn")}
                 </Button>
                 <Button
                   size="sm"
@@ -334,14 +332,14 @@ export function DesktopOnboardingGate({
                     setAuthError(null);
                   }}
                 >
-                  Sign Up
+                  {t("setup.signUp")}
                 </Button>
               </div>
             }
           >
             <div className="flex flex-col gap-4">
               <div className="flex items-center justify-between rounded-md border border-border bg-muted/30 px-2.5 py-1.5 text-xs">
-                <span className="text-muted-foreground">Cloud Endpoint</span>
+                <span className="text-muted-foreground">{t("setup.endpoint")}</span>
                 <div className="flex gap-1">
                   <Button
                     size="sm"
@@ -355,7 +353,7 @@ export function DesktopOnboardingGate({
                     variant={cloudEnv === "local" ? "primary" : "ghost"}
                     onClick={() => setCloudEnv("local")}
                   >
-                    Local Dev
+                    {t("setup.local")}
                   </Button>
                 </div>
               </div>
@@ -366,68 +364,80 @@ export function DesktopOnboardingGate({
                 onClick={() => void handleBrowserPkceSignIn()}
               >
                 {authBusy
-                  ? "Waiting for browser sign-in..."
-                  : `Continue in System Browser (${activeCloud.label})`}
+                  ? t("setup.waitingLogin")
+                  : t("setup.browser", { endpoint: t(activeCloud.label) })}
               </Button>
 
               {pendingBrowserUrl && (
                 <div className="rounded-md border border-border bg-muted/30 p-2.5 text-[11px] break-all text-muted-foreground">
-                  If the browser did not open automatically:{" "}
+                  {t("setup.manualLink")}{" "}
                   <span className="font-mono text-foreground">{pendingBrowserUrl}</span>
                 </div>
               )}
 
               <div className="flex items-center gap-3 text-xs text-muted-foreground">
                 <div className="h-px flex-1 bg-border" />
-                <span>or continue with email</span>
+                <span>{t("setup.alternative")}</span>
                 <div className="h-px flex-1 bg-border" />
               </div>
 
               <form onSubmit={(e) => void handleEmailSubmit(e)} className="flex flex-col gap-3">
                 {authMode === "sign-up" && (
                   <label className="flex flex-col gap-1 text-xs">
-                    <span className="font-medium text-foreground">Full name</span>
+                    <span className="font-medium text-foreground">{t("common.fullName")}</span>
                     <input
                       type="text"
                       value={name}
                       onChange={(e) => setName(e.target.value)}
-                      placeholder="Zack"
+                      autoComplete="name"
+                      maxLength={80}
                       required
                       className="rounded-md border border-border bg-background px-3 py-2 text-sm text-foreground focus:outline-none focus:ring-1 focus:ring-primary"
                     />
                   </label>
                 )}
                 <label className="flex flex-col gap-1 text-xs">
-                  <span className="font-medium text-foreground">Email</span>
+                  <span className="font-medium text-foreground">{t("common.email")}</span>
                   <input
                     type="email"
                     value={email}
                     onChange={(e) => setEmail(e.target.value)}
                     placeholder="you@company.com"
+                    autoComplete="email"
                     required
                     className="rounded-md border border-border bg-background px-3 py-2 text-sm text-foreground focus:outline-none focus:ring-1 focus:ring-primary"
                   />
                 </label>
                 <label className="flex flex-col gap-1 text-xs">
-                  <span className="font-medium text-foreground">Password</span>
+                  <span className="font-medium text-foreground">{t("common.password")}</span>
                   <input
                     type="password"
                     value={password}
                     onChange={(e) => setPassword(e.target.value)}
                     placeholder={
-                      authMode === "sign-up" ? "At least 10 characters" : "Enter your password"
+                      authMode === "sign-up" ? t("setup.minPassword") : t("setup.password")
                     }
+                    autoComplete={authMode === "sign-up" ? "new-password" : "current-password"}
+                    maxLength={128}
                     minLength={authMode === "sign-up" ? 10 : 1}
                     required
                     className="rounded-md border border-border bg-background px-3 py-2 text-sm text-foreground focus:outline-none focus:ring-1 focus:ring-primary"
                   />
                 </label>
 
-                {authStatus && <p className="text-xs text-primary">{authStatus}</p>}
-                {authError && <p className="text-xs text-rose-500">{authError}</p>}
+                {authStatus && (
+                  <p className="text-xs text-primary" role="status">
+                    {t(authStatus)}
+                  </p>
+                )}
+                {authError && (
+                  <p role="alert" className="text-xs text-rose-500">
+                    {t(authError)}
+                  </p>
+                )}
 
                 <Button type="submit" variant="secondary" disabled={authBusy}>
-                  {authMode === "sign-in" ? "Sign In with Email" : "Create Account & Continue"}
+                  {authMode === "sign-in" ? t("setup.withEmail") : t("setup.create")}
                 </Button>
               </form>
             </div>
@@ -444,21 +454,24 @@ export function DesktopOnboardingGate({
         <div className="flex items-center justify-between">
           <div>
             <div className="flex items-center gap-2">
-              <strong className="text-lg font-bold">Welcome to Kipivo, {account.user.name}</strong>
-              <Badge tone="info">First-Run Setup · Step {step}/3</Badge>
+              <strong className="text-lg font-bold">
+                {t("setup.welcome", { name: account.user.name })}
+              </strong>
+              <Badge tone="info">{t("setup.step", { step })}</Badge>
             </div>
             <p className="mt-0.5 text-xs text-muted-foreground">{account.user.email}</p>
           </div>
+          <LanguageSelect />
           <Button size="sm" variant="ghost" onClick={onSignOut}>
-            Sign Out
+            {t("common.signOut")}
           </Button>
         </div>
 
         <div className="grid grid-cols-3 gap-2">
           {[
-            { num: 1 as const, label: "1. Local Host & Runner" },
-            { num: 2 as const, label: "2. Workspace & Project" },
-            { num: 3 as const, label: "3. Guardrails & Launch" },
+            { num: 1 as const, label: t("setup.stepOne") },
+            { num: 2 as const, label: t("setup.stepTwo") },
+            { num: 3 as const, label: t("setup.stepThree") },
           ].map((item) => (
             <button
               key={item.num}
@@ -479,31 +492,38 @@ export function DesktopOnboardingGate({
 
         {step === 1 && (
           <Panel
-            title="Step 1 · Verify Local Core & Rust Runner"
-            description="Kipivo executes tasks locally over Unix Domain Socket (0600) with zero TCP port exposure."
+            title={t("setup.verify")}
+            description={t("setup.verifyText")}
             actions={
               <Badge tone={connected ? "success" : "warning"} dot live={connected}>
-                {connected ? "Connected" : "Offline"}
+                {connected ? t("common.connected") : t("common.offline")}
               </Badge>
             }
           >
             <div className="flex flex-col gap-4 text-xs">
               <div className="grid gap-2 rounded-lg border border-border bg-muted/25 p-3 font-mono">
-                <div>Core Status: {connected ? "online (UDS)" : "not detected"}</div>
-                <div>Host ID: {health?.hostId ?? "—"}</div>
-                <div>Core Version: {health?.version ?? "—"}</div>
                 <div>
-                  Rust Runner (kipivod):{" "}
-                  {health?.runnerConnected ? "connected (worktree + PTY ready)" : "standby"}
+                  {t("setup.coreStatus")} {connected ? t("setup.online") : t("setup.notDetected")}
+                </div>
+                <div>
+                  {t("setup.hostId")} {health?.hostId ?? "—"}
+                </div>
+                <div>
+                  {t("setup.version")} {health?.version ?? "—"}
+                </div>
+                <div>
+                  {t("setup.runner")}{" "}
+                  {health?.runnerConnected ? t("setup.connected") : t("setup.standby")}
                 </div>
               </div>
               {!connected && (
                 <div className="flex flex-col gap-2">
                   <p className="text-muted-foreground">
-                    Click <strong>Start Local Core</strong> below to auto-launch your local UDS
-                    daemon + Rust Runner without opening a terminal, or run{" "}
-                    <code className="rounded bg-muted px-1 py-0.5 font-mono">kipivo serve</code>{" "}
-                    manually.
+                    {t.rich("setup.launch", {
+                      code: (children) => (
+                        <code className="rounded bg-muted px-1 py-0.5 font-mono">{children}</code>
+                      ),
+                    })}
                   </p>
                   {wizardError && <p className="text-rose-500">{wizardError}</p>}
                 </div>
@@ -522,23 +542,21 @@ export function DesktopOnboardingGate({
                           .then(() => onRefreshCore())
                           .catch((err) => {
                             setWizardError(
-                              err instanceof Error
-                                ? err.message
-                                : "Failed to auto-start Local Core daemon",
+                              err instanceof Error ? err.message : t("setup.startError"),
                             );
                           })
                           .finally(() => setWizardBusy(false));
                       }}
                     >
-                      {wizardBusy ? "Starting Local Core..." : "Start Local Core"}
+                      {wizardBusy ? t("setup.starting") : t("setup.start")}
                     </Button>
                   )}
                   <Button size="sm" variant="secondary" onClick={() => void onRefreshCore()}>
-                    Re-check Local Core
+                    {t("setup.retry")}
                   </Button>
                 </div>
                 <Button size="sm" variant="primary" onClick={() => setStep(2)}>
-                  Continue to Workspace Setup →
+                  {t("setup.continue")}
                 </Button>
               </div>
             </div>
@@ -546,17 +564,14 @@ export function DesktopOnboardingGate({
         )}
 
         {step === 2 && (
-          <Panel
-            title="Step 2 · Create Your Workspace & Bind a Project"
-            description="Workspaces isolate policies, skills, goals, and SQLite FTS5 search indexes."
-          >
+          <Panel title={t("setup.bind")} description={t("setup.bindText")}>
             <form
               onSubmit={(e) => void handleCreateWorkspaceAndProject(e)}
               className="flex flex-col gap-3.5 text-xs"
             >
               {workspaces.length > 0 ? (
                 <div className="flex flex-col gap-1.5">
-                  <span className="font-medium text-foreground">Existing Local Workspaces</span>
+                  <span className="font-medium text-foreground">{t("setup.existing")}</span>
                   <div className="flex flex-wrap gap-2">
                     {workspaces.map((ws) => (
                       <Button
@@ -575,7 +590,7 @@ export function DesktopOnboardingGate({
                       variant={selectedWsId === null ? "primary" : "ghost"}
                       onClick={() => setSelectedWsId(null)}
                     >
-                      + New Workspace
+                      {t("setup.newWorkspace")}
                     </Button>
                   </div>
                 </div>
@@ -583,12 +598,12 @@ export function DesktopOnboardingGate({
 
               {selectedWsId === null && (
                 <label className="flex flex-col gap-1">
-                  <span className="font-medium text-foreground">Workspace Name</span>
+                  <span className="font-medium text-foreground">{t("setup.workspaceName")}</span>
                   <input
                     type="text"
-                    value={workspaceName}
+                    value={workspaceName ?? t("setup.defaultWorkspace")}
                     onChange={(e) => setWorkspaceName(e.target.value)}
-                    placeholder="My Engineering Workspace"
+                    placeholder={t("setup.example")}
                     required
                     className="rounded-md border border-border bg-background px-3 py-2 text-sm text-foreground focus:outline-none focus:ring-1 focus:ring-primary"
                   />
@@ -597,7 +612,7 @@ export function DesktopOnboardingGate({
 
               <div className="grid gap-3 md:grid-cols-2">
                 <label className="flex flex-col gap-1">
-                  <span className="font-medium text-foreground">Project Name (optional)</span>
+                  <span className="font-medium text-foreground">{t("setup.projectName")}</span>
                   <input
                     type="text"
                     value={projectName}
@@ -607,22 +622,20 @@ export function DesktopOnboardingGate({
                   />
                 </label>
                 <label className="flex flex-col gap-1">
-                  <span className="font-medium text-foreground">Project Type</span>
+                  <span className="font-medium text-foreground">{t("setup.type")}</span>
                   <select
                     value={projectKind}
                     onChange={(e) => setProjectKind(e.target.value as ProjectKind)}
                     className="rounded-md border border-border bg-background px-3 py-2 text-sm text-foreground focus:outline-none focus:ring-1 focus:ring-primary"
                   >
-                    <option value="git">Git Repository (Worktree Isolation)</option>
-                    <option value="directory">Local Directory (Non-Git)</option>
+                    <option value="git">{t("setup.git")}</option>
+                    <option value="directory">{t("setup.directory")}</option>
                   </select>
                 </label>
               </div>
 
               <label className="flex flex-col gap-1">
-                <span className="font-medium text-foreground">
-                  Local Project Root Path (optional)
-                </span>
+                <span className="font-medium text-foreground">{t("setup.root")}</span>
                 <input
                   type="text"
                   value={projectPath}
@@ -636,10 +649,10 @@ export function DesktopOnboardingGate({
 
               <div className="flex items-center justify-between pt-2">
                 <Button type="button" size="sm" variant="ghost" onClick={() => setStep(1)}>
-                  ← Back
+                  {t("setup.back")}
                 </Button>
                 <Button type="submit" size="sm" variant="primary" disabled={wizardBusy}>
-                  {wizardBusy ? "Saving..." : "Save & Continue →"}
+                  {wizardBusy ? t("setup.saving") : t("setup.save")}
                 </Button>
               </div>
             </form>
@@ -647,26 +660,15 @@ export function DesktopOnboardingGate({
         )}
 
         {step === 3 && (
-          <Panel
-            title="Step 3 · Security Guardrails & Ready to Launch"
-            description="Review how Kipivo keeps your machine safe while agents run autonomously."
-          >
+          <Panel title={t("setup.security")} description={t("setup.securityText")}>
             <div className="flex flex-col gap-3 text-xs text-muted-foreground">
               <div className="rounded-lg border border-border bg-muted/25 p-3">
-                <div className="font-semibold text-foreground">PolicyEngine & Approval Digests</div>
-                <div>
-                  High-risk shell commands, MCP mutations, and executable Skill scripts pause for
-                  your SHA-256 digest-bound approval before execution.
-                </div>
+                <div className="font-semibold text-foreground">{t("setup.policy")}</div>
+                <div>{t("setup.policyText")}</div>
               </div>
               <div className="rounded-lg border border-border bg-muted/25 p-3">
-                <div className="font-semibold text-foreground">
-                  L3 Immutable Kernel & Online Backups
-                </div>
-                <div>
-                  Kernel files (SOUL.md, .kipivo.toml, Runner, Auth, Policy) cannot be modified
-                  automatically. Use SQLite Backup anytime for verified snapshots.
-                </div>
+                <div className="font-semibold text-foreground">{t("setup.kernel")}</div>
+                <div>{t("setup.kernelText")}</div>
               </div>
 
               <label className="flex items-center gap-2 rounded-lg border border-border bg-card p-3 text-foreground">
@@ -675,19 +677,19 @@ export function DesktopOnboardingGate({
                   checked={keepAlive}
                   onChange={(e) => void handleToggleKeepAlive(e.target.checked)}
                 />
-                <span>Keep Local Core alive in menu bar tray when closing the window</span>
+                <span>{t("setup.tray")}</span>
               </label>
 
               <div className="flex items-center justify-between pt-2">
                 <Button size="sm" variant="ghost" onClick={() => setStep(2)}>
-                  ← Back
+                  {t("setup.back")}
                 </Button>
                 <Button
                   size="sm"
                   variant="primary"
                   onClick={() => onCompleteOnboarding(selectedWsId)}
                 >
-                  Enter Kipivo Cockpit →
+                  {t("setup.enter")}
                 </Button>
               </div>
             </div>

@@ -166,7 +166,7 @@ test("GA Gate 2 (Three-State Exit & Reconciliation): hot restart recovers runnin
       issuedAt: new Date(now).toISOString(),
       expiresAt: new Date(now + 60_000).toISOString(),
       nonce: "nonce_g2_run",
-      body: { type: "run.start", taskId: String(taskRes.data.taskId) },
+      body: { type: "run.start", mode: "worktree_only", taskId: String(taskRes.data.taskId) },
     });
     assert.equal(runRes.ok, true);
     if (!runRes.ok) return;
@@ -252,7 +252,7 @@ test("GA Gate 3 (Multi-Client Concurrency): approval race yields single winner +
       issuedAt: new Date(now).toISOString(),
       expiresAt: new Date(now + 60_000).toISOString(),
       nonce: "nonce_g3_run",
-      body: { type: "run.start", taskId: String(taskRes.data.taskId) },
+      body: { type: "run.start", mode: "worktree_only", taskId: String(taskRes.data.taskId) },
     });
     assert.equal(runRes.ok, true);
     if (!runRes.ok) return;
@@ -608,7 +608,7 @@ test("GA Gate 6 (Backup, Cross-Machine Export/Import Rebinding & FTS5): online b
       issuedAt: new Date(now).toISOString(),
       expiresAt: new Date(now + 60_000).toISOString(),
       nonce: "nonce_g6_run",
-      body: { type: "run.start", taskId: String(taskRes.data.taskId) },
+      body: { type: "run.start", mode: "worktree_only", taskId: String(taskRes.data.taskId) },
     });
     assert.equal(runRes.ok, true);
     if (!runRes.ok) return;

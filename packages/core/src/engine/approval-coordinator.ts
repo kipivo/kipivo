@@ -50,7 +50,7 @@ export class ApprovalCoordinator {
         message: `Approval ${approval.id} already resolved as ${approval.status}`,
       };
     }
-    if (Date.parse(approval.expiresAt) < nowMs) {
+    if (Date.parse(approval.expiresAt) <= nowMs) {
       return {
         ok: false,
         commandId: envelope.commandId,
@@ -157,9 +157,38 @@ export class ApprovalCoordinator {
     waiter.resolve(signal.decision);
   }
 
+  #expire(id: string) {
+    const at = this.#ctx.clock.nowIso();
+    const event = this.#ctx.storage.runInTransaction(() => {
+      const a = this.#ctx.storage.getApproval(id);
+      if (!a || a.status !== "pending") return;
+      const updated = this.#ctx.storage.resolveApproval(id, a.version, "expired", at);
+      if (updated)
+        return this.#ctx.storage.appendWorkspaceEvent({
+          eventId: this.#ctx.ids.next("ev"),
+          workspaceId: a.workspaceId,
+          at,
+          entityType: "approval",
+          entityId: id,
+          kind: "approval.expired",
+          version: updated.version,
+          payload: { runId: a.runId },
+        });
+    });
+    if (event) this.#dispatcher.emitWorkspaceEvent(event);
+  }
+  expireOrphans(runId: string): void {
+    const run = this.#ctx.storage.getRun(runId);
+    if (!run) return;
+    for (const approval of this.#ctx.storage.listApprovals(run.workspaceId)) {
+      if (approval.runId === runId && approval.status === "pending") this.#expire(approval.id);
+    }
+  }
+
   cancelPendingForRun(runId: string): void {
     for (const [approvalId, waiter] of this.#pendingApprovals) {
       if (waiter.runId === runId) {
+        this.#expire(approvalId);
         this.#pendingApprovals.delete(approvalId);
         waiter.resolve("deny");
       }
@@ -171,6 +200,7 @@ export class ApprovalCoordinator {
     request: HarnessToolRequest,
     reason: string,
     signal: AbortSignal,
+    onTimeout: () => void,
   ): Promise<"allow" | "deny"> {
     if (signal.aborted) return "deny";
     const nowIso = this.#ctx.clock.nowIso();
@@ -216,7 +246,14 @@ export class ApprovalCoordinator {
     });
 
     const decisionPromise = new Promise<"allow" | "deny">((resolve) => {
+      const clear = this.#ctx.clock.schedule?.(this.#ctx.approvalTtlMs, () => {
+        if (!this.#pendingApprovals.has(approval.id)) return;
+        this.#expire(approval.id);
+        onTimeout();
+      });
       const onAbort = () => {
+        clear?.();
+        this.#expire(approval.id);
         if (this.#pendingApprovals.delete(approval.id)) {
           resolve("deny");
         }
@@ -224,6 +261,7 @@ export class ApprovalCoordinator {
       signal.addEventListener("abort", onAbort, { once: true });
       this.#pendingApprovals.set(approval.id, {
         resolve: (decision) => {
+          clear?.();
           signal.removeEventListener("abort", onAbort);
           resolve(decision);
         },

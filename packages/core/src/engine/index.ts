@@ -40,6 +40,7 @@ export class KipivoCoreEngine {
       policy: deps.policy ?? new PolicyEngine(),
       skills: deps.skills ?? new SkillRegistry(),
       ...(deps.harness ? { harness: deps.harness } : {}),
+      ...(deps.onRunClaimed ? { onRunClaimed: deps.onRunClaimed } : {}),
       approvalTtlMs: deps.approvalTtlMs ?? 15 * 60_000,
       toolTimeoutMs: deps.toolTimeoutMs ?? 120_000,
     };
@@ -63,6 +64,9 @@ export class KipivoCoreEngine {
     }
   }
 
+  get droppedStreamCount() {
+    return this.#runnerEvents.droppedStreams;
+  }
   get skills(): SkillRegistry {
     return this.#ctx.skills;
   }
@@ -267,7 +271,19 @@ export class KipivoCoreEngine {
   }
 
   handleRunnerDisconnect(reason = "Runner disconnected"): number {
-    return this.#harnessExecutor.handleRunnerDisconnect(reason);
+    const count = this.#harnessExecutor.handleRunnerDisconnect(reason);
+    this.#runnerEvents.interruptChecks();
+    if (this.#ctx.onRunClaimed) {
+      for (const run of this.#ctx.storage.listRunsByStatuses([
+        "dispatching",
+        "running",
+        "awaiting_approval",
+        "cancelling",
+      ])) {
+        this.#harnessExecutor.interrupt(run.id, reason);
+      }
+    }
+    return count;
   }
 
   handleRunnerMessage(msg: RunnerToCoreMessage): void {

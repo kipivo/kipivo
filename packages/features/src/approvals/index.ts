@@ -25,7 +25,11 @@ export function applyApprovalEvent(
     };
   }
 
-  if (event.kind === "approval.allowed" || event.kind === "approval.denied") {
+  if (
+    event.kind === "approval.allowed" ||
+    event.kind === "approval.denied" ||
+    event.kind === "approval.expired"
+  ) {
     return {
       pending: state.pending.filter((item) => item.id !== event.entityId),
     };

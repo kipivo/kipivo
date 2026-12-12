@@ -36,6 +36,7 @@ export interface CoreEngineDeps {
   policy?: PolicyEngine;
   skills?: SkillRegistry;
   harness?: HarnessAdapterPort;
+  onRunClaimed?: (id: string) => void;
   approvalTtlMs?: number;
   toolTimeoutMs?: number;
 }
@@ -74,6 +75,7 @@ export interface EngineContext {
   readonly policy: PolicyEngine;
   readonly skills: SkillRegistry;
   readonly harness?: HarnessAdapterPort;
+  readonly onRunClaimed?: (id: string) => void;
   readonly approvalTtlMs: number;
   readonly toolTimeoutMs: number;
 }

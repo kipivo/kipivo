@@ -83,6 +83,17 @@ pub enum RunnerExecutionOutcome {
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
+pub struct ReconcileWorkspace {
+    pub execution_id: String,
+    pub root_path: String,
+    pub worktree_path: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub base_sha: Option<String>,
+    pub resume: bool,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub struct ReconcileEntry {
     pub execution_id: String,
     pub state: ReconcileExecutionState,
@@ -105,6 +116,8 @@ pub enum CoreToRunnerMessage {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         command: Option<Vec<String>>,
     },
+    #[serde(rename = "execution.release", rename_all = "camelCase")]
+    ExecutionRelease { execution_id: String },
     #[serde(rename = "execution.cancel", rename_all = "camelCase")]
     ExecutionCancel {
         execution_id: String,
@@ -129,6 +142,7 @@ pub enum CoreToRunnerMessage {
     },
     #[serde(rename = "check.run", rename_all = "camelCase")]
     CheckRun {
+        digest: String,
         execution_id: String,
         check_id: String,
         #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -136,6 +150,7 @@ pub enum CoreToRunnerMessage {
     },
     #[serde(rename = "merge.execute", rename_all = "camelCase")]
     MergeExecute {
+        digest: String,
         execution_id: String,
         strategy: MergeStrategy,
         expected_head_sha: String,
@@ -173,7 +188,11 @@ pub enum CoreToRunnerMessage {
     #[serde(rename = "pty.close", rename_all = "camelCase")]
     PtyClose { pty_id: String },
     #[serde(rename = "execution.reconcile", rename_all = "camelCase")]
-    ExecutionReconcile { execution_ids: Vec<String> },
+    ExecutionReconcile {
+        execution_ids: Vec<String>,
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        workspaces: Vec<ReconcileWorkspace>,
+    },
     #[serde(rename = "runner.shutdown", rename_all = "camelCase")]
     RunnerShutdown {
         reason: String,
@@ -195,6 +214,8 @@ pub enum RunnerToCoreMessage {
     },
     #[serde(rename = "execution.accepted", rename_all = "camelCase")]
     ExecutionAccepted {
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        base_sha: Option<String>,
         execution_id: String,
         worktree_path: String,
         accepted_at: String,

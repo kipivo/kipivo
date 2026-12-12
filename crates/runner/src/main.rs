@@ -128,6 +128,7 @@ fn main() {
 
     let _ = pool.drain_all();
     ptys.shutdown_all();
+    drop(ptys);
     drop(tx);
     let _ = writer_handle.join();
 }
@@ -173,7 +174,7 @@ fn handle_message(
                         root_path: root,
                         worktree_path: prepared.worktree_path,
                         branch_name: prepared.branch_name,
-                        base_sha: prepared.base_sha,
+                        base_sha: prepared.base_sha.clone(),
                         is_git: project_kind == ProjectKind::Git,
                         state: ReconcileExecutionState::Running,
                         last_spool_seq: 0,
@@ -181,6 +182,7 @@ fn handle_message(
                     let _ = tx.send(RunnerToCoreMessage::ExecutionAccepted {
                         execution_id,
                         worktree_path: wt_str,
+                        base_sha: prepared.base_sha,
                         accepted_at: now_iso_approx(),
                     });
                 }
@@ -194,6 +196,13 @@ fn handle_message(
                         completed_at: now_iso_approx(),
                     });
                 }
+            }
+            false
+        }
+        CoreToRunnerMessage::ExecutionRelease { execution_id } => {
+            pool.release(&execution_id);
+            if let Some(rec) = spool.get_mut(&execution_id) {
+                rec.state = ReconcileExecutionState::Completed;
             }
             false
         }
@@ -249,55 +258,54 @@ fn handle_message(
         }
         CoreToRunnerMessage::CheckRun {
             execution_id,
+            check_id,
+            digest,
             base_sha,
-            ..
         } => {
-            let outcome = match spool.get(&execution_id) {
-                Some(rec) => {
-                    let effective_sha = base_sha.as_deref().or(rec.base_sha.as_deref());
-                    run_trusted_checks(
-                        &rec.root_path,
-                        &rec.worktree_path,
-                        rec.is_git,
-                        effective_sha,
-                    )
+            let outcome = (|| -> Result<bool, String> {
+                let rec = spool.get(&execution_id).ok_or("Unknown execution")?;
+                if !rec.is_git
+                    || base_sha != rec.base_sha
+                    || worktree::review_tree(&rec.worktree_path)? != digest
+                {
+                    return Err("Review changed".into());
                 }
-                None => Err(format!("unknown execution: {execution_id}")),
+                let results = run_trusted_checks(
+                    &rec.root_path,
+                    &rec.worktree_path,
+                    true,
+                    rec.base_sha.as_deref(),
+                )?;
+                if worktree::review_tree(&rec.worktree_path)? != digest {
+                    return Err("Files changed during checks".into());
+                }
+                Ok(results.is_empty())
+            })();
+            // Never spool shell output, which may contain source or credentials.
+            let kind = if outcome.is_ok() {
+                "check.completed"
+            } else {
+                "check.failed"
             };
-            match outcome {
-                Ok(results) => {
-                    let payload = json!({ "ok": true, "results": results });
-                    let seq = spool
-                        .append_event(&execution_id, "check.completed", &payload)
-                        .unwrap_or(1);
-                    let _ = tx.send(RunnerToCoreMessage::ExecutionEvent {
-                        execution_id,
-                        spool_seq: seq,
-                        at: now_iso_approx(),
-                        kind: "check.completed".to_string(),
-                        payload_json: payload.to_string(),
-                    });
-                }
-                Err(err) => {
-                    let payload = json!({ "ok": false, "error": err });
-                    let seq = spool
-                        .append_event(&execution_id, "check.failed", &payload)
-                        .unwrap_or(1);
-                    let _ = tx.send(RunnerToCoreMessage::ExecutionEvent {
-                        execution_id,
-                        spool_seq: seq,
-                        at: now_iso_approx(),
-                        kind: "check.failed".to_string(),
-                        payload_json: payload.to_string(),
-                    });
-                }
-            }
+            let payload =
+                json!({"checkId":check_id,"ok":outcome.is_ok(),"unconfigured":outcome==Ok(true)});
+            let seq = spool
+                .append_event(&execution_id, kind, &payload)
+                .unwrap_or(1);
+            let _ = tx.send(RunnerToCoreMessage::ExecutionEvent {
+                execution_id,
+                spool_seq: seq,
+                at: now_iso_approx(),
+                kind: kind.to_string(),
+                payload_json: payload.to_string(),
+            });
             false
         }
         CoreToRunnerMessage::MergeExecute {
             execution_id,
             strategy,
             expected_head_sha,
+            digest,
         } => {
             let merged = match spool.get(&execution_id) {
                 Some(rec) => match &rec.branch_name {
@@ -307,6 +315,7 @@ fn handle_message(
                         branch,
                         strategy,
                         &expected_head_sha,
+                        &digest,
                     ),
                     None => Err("merge requires git worktree execution".to_string()),
                 },
@@ -399,7 +408,44 @@ fn handle_message(
             ptys.close(&pty_id);
             false
         }
-        CoreToRunnerMessage::ExecutionReconcile { execution_ids } => {
+        CoreToRunnerMessage::ExecutionReconcile {
+            execution_ids,
+            workspaces,
+        } => {
+            // Reattach existing worktrees only. Never recreate files or restart tools here.
+            for workspace in workspaces {
+                let id = workspace.execution_id;
+                let root_path = PathBuf::from(workspace.root_path);
+                let worktree_path = PathBuf::from(workspace.worktree_path);
+                let is_git = workspace.base_sha.is_some();
+                let expected = if is_git {
+                    cfg.state_dir.join("worktrees").join(&id)
+                } else {
+                    root_path.clone()
+                };
+                if spool.get(&id).is_some() || worktree_path != expected || !worktree_path.is_dir()
+                {
+                    continue;
+                }
+                let state = if workspace.resume {
+                    if pool.try_acquire(&id).is_err() {
+                        continue;
+                    }
+                    ReconcileExecutionState::Running
+                } else {
+                    ReconcileExecutionState::Completed
+                };
+                spool.register_execution(ExecutionRecord {
+                    branch_name: is_git.then(|| format!("kipivo/{id}")),
+                    execution_id: id,
+                    root_path,
+                    worktree_path,
+                    base_sha: workspace.base_sha,
+                    is_git,
+                    state,
+                    last_spool_seq: 0,
+                });
+            }
             let entries = spool.reconcile(&execution_ids);
             let _ = tx.send(RunnerToCoreMessage::ExecutionReconcileResult { entries });
             false
@@ -542,6 +588,7 @@ mod tests {
             prepared.branch_name.as_deref().unwrap(),
             kipivo_wire::MergeStrategy::Squash,
             &base_sha,
+            &worktree::review_tree(&prepared.worktree_path).unwrap(),
         )
         .unwrap();
         assert_ne!(merged_sha, base_sha);
@@ -550,6 +597,43 @@ mod tests {
             "built-in-worktree\n"
         );
 
+        let _ = fs::remove_dir_all(&root);
+        let _ = fs::remove_dir_all(&state);
+    }
+
+    #[test]
+    fn rebase_requires_review_if_it_changes_the_checked_tree() {
+        let root = temp_dir("rebase");
+        let state = temp_dir("state");
+        git(&root, &["init", "-b", "main"]);
+        git(&root, &["config", "user.name", "Test"]);
+        git(&root, &["config", "user.email", "test@kipivo.local"]);
+        git(&root, &["commit", "--allow-empty", "-m", "base"]);
+        let run = prepare_execution_workspace(&state, "exec_rebase", ProjectKind::Git, &root, None)
+            .unwrap();
+        fs::write(run.worktree_path.join("feature.txt"), "reviewed").unwrap();
+        let digest = worktree::review_tree(&run.worktree_path).unwrap();
+        fs::write(root.join("target.txt"), "other change").unwrap();
+        git(&root, &["add", "target.txt"]);
+        git(&root, &["commit", "-m", "advance target"]);
+        let target = git(&root, &["rev-parse", "HEAD"]);
+        let merge = |tree: &str| {
+            merge_worktree_branch(
+                &root,
+                &run.worktree_path,
+                run.branch_name.as_deref().unwrap(),
+                kipivo_wire::MergeStrategy::Rebase,
+                &target,
+                tree,
+            )
+        };
+        assert_eq!(merge(&digest).unwrap_err(), "Revision changed during merge");
+        assert_eq!(git(&root, &["rev-parse", "HEAD"]), target);
+        assert!(!root.join("feature.txt").exists());
+        let fresh = worktree::review_tree(&run.worktree_path).unwrap();
+        assert_ne!(fresh, digest);
+        merge(&fresh).unwrap();
+        assert_eq!(git(&root, &["rev-parse", "HEAD^{tree}"]), fresh);
         let _ = fs::remove_dir_all(&root);
         let _ = fs::remove_dir_all(&state);
     }

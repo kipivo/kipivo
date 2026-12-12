@@ -1,3 +1,4 @@
+import { refreshLocalSession, sessionValid } from "@kipivo/client";
 import { spawn } from "node:child_process";
 import { createHash, randomBytes } from "node:crypto";
 import fs from "node:fs";
@@ -11,6 +12,7 @@ export interface StoredCliAuth {
   apiUrl: string;
   webOrigin: string;
   deviceId: string;
+  verifiedAt?: number;
   user: {
     id: string;
     email: string;
@@ -225,23 +227,11 @@ export async function runCliAuthLogin(options: {
     user: StoredCliAuth["user"];
   };
 
-  // Best-effort device registration
-  const fingerprint = `SHA256:${createHash("sha256").update(`cli:${deviceId}:${exchanged.user.id}`).digest("hex").slice(0, 32)}`;
-  await fetchImpl(`${apiUrl}/api/auth/devices`, {
-    method: "POST",
-    headers: {
-      "content-type": "application/json",
-      authorization: `Bearer ${exchanged.accessToken}`,
-    },
-    body: JSON.stringify({
-      label: `Kipivo CLI (${os.hostname()})`,
-      surface: "cli",
-      publicKeyFingerprint: fingerprint,
-    }),
-  }).catch(() => {});
-
+  if (!exchanged.accessToken || !exchanged.user?.id || !sessionValid(exchanged.expiresAt))
+    throw new Error("Invalid login session");
   const authFilePath = cliAuthFilePath(options.stateDir);
   const record: StoredCliAuth = {
+    verifiedAt: Date.now(),
     accessToken: exchanged.accessToken,
     expiresAt: exchanged.expiresAt,
     apiUrl,
@@ -272,7 +262,8 @@ export function getCliAuthStatus(stateDir?: string): {
   if (!record) {
     return { authenticated: false };
   }
-  const expired = Date.parse(record.expiresAt) <= Date.now();
+  const expired = !sessionValid(record.expiresAt);
+  if (expired) fs.rmSync(cliAuthFilePath(stateDir), { force: true });
   return {
     authenticated: !expired,
     expired,
@@ -289,19 +280,38 @@ export async function runCliAuthLogout(options: {
 }): Promise<{ ok: true; cleared: boolean }> {
   const record = readStoredCliAuth(options.stateDir);
   const fetchImpl = options.fetchImpl ?? globalThis.fetch;
+  const filePath = cliAuthFilePath(options.stateDir);
+  const cleared = fs.existsSync(filePath);
+  if (cleared) fs.unlinkSync(filePath);
   if (record) {
     await fetchImpl(`${record.apiUrl}/api/auth/sign-out`, {
       method: "POST",
+      signal: AbortSignal.timeout(2000),
       headers: {
         authorization: `Bearer ${record.accessToken}`,
       },
     }).catch(() => {});
   }
 
-  const filePath = cliAuthFilePath(options.stateDir);
-  if (fs.existsSync(filePath)) {
-    fs.unlinkSync(filePath);
-    return { ok: true, cleared: true };
-  }
-  return { ok: true, cleared: false };
+  return { ok: true, cleared };
+}
+
+export async function requireCliSession(
+  stateDir?: string,
+  fetchImpl?: typeof fetch,
+): Promise<StoredCliAuth> {
+  const record = readStoredCliAuth(stateDir);
+  const file = cliAuthFilePath(stateDir);
+  if (record && sessionValid(record.expiresAt)) {
+    if (Date.now() - (record.verifiedAt ?? 0) < 86400000) return record;
+    const updated = await refreshLocalSession(record, record.apiUrl, fetchImpl);
+    if (readStoredCliAuth(stateDir)?.accessToken === record.accessToken) {
+      if (updated) {
+        if (updated !== record) writeSecureJson(file, { ...updated, verifiedAt: Date.now() });
+        return updated;
+      }
+      fs.rmSync(file, { force: true });
+    }
+  } else fs.rmSync(file, { force: true });
+  throw new Error("Sign in online with kipivo auth login to continue.");
 }

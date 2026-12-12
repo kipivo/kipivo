@@ -103,6 +103,8 @@ export function executeCommandBody(params: {
         projectId: project.id,
         executionId,
         status: "dispatching",
+        mode: body.mode ?? "agent",
+        harnessState: "idle",
         executorMode,
         ...(effectiveModelProfile ? { modelProfile: effectiveModelProfile } : {}),
         modelSelectionMode: effectiveModelMode,
@@ -182,6 +184,8 @@ export function executeCommandBody(params: {
         projectId: project.id,
         executionId,
         status: "dispatching",
+        mode: "agent",
+        harnessState: "idle",
         executorMode,
         ...(effectiveModelProfile ? { modelProfile: effectiveModelProfile } : {}),
         modelSelectionMode: effectiveModelMode,
@@ -335,7 +339,71 @@ export function executeCommandBody(params: {
     case "approval.respond":
       return approvals.handleRespondCommand(envelope, body, nowMs, nowIso, txOut, saveReceipt);
 
+    case "check.run": {
+      const run = ctx.storage.getRun(body.runId);
+      if (
+        !run ||
+        run.workspaceId !== envelope.workspaceId ||
+        !run.baseSha ||
+        run.status !== "succeeded" ||
+        envelope.clientKind !== "local"
+      ) {
+        return {
+          ok: false,
+          commandId: envelope.commandId,
+          code: "UNAUTHORIZED_SCOPE",
+          message: "Select a completed local Git run",
+        };
+      }
+      const checkId = ctx.ids.next("check");
+      const lastCheck = { checkId, digest: body.digest, status: "running" as const };
+      const updated = ctx.storage.updateRunState(run.id, run.version, {
+        status: run.status,
+        updatedAt: nowIso,
+        lastCheck,
+      });
+      if (!updated)
+        return {
+          ok: false,
+          commandId: envelope.commandId,
+          code: "STALE_VERSION",
+          message: "Run changed",
+        };
+      txOut.emittedEvent = ctx.storage.appendWorkspaceEvent({
+        eventId: ctx.ids.next("ev"),
+        workspaceId: run.workspaceId,
+        entityType: "run",
+        entityId: run.id,
+        kind: "check.started",
+        at: nowIso,
+        version: updated.version,
+        payload: lastCheck,
+      });
+      const request: CoreToRunnerMessage = {
+        type: "check.run",
+        executionId: run.executionId,
+        checkId,
+        digest: body.digest,
+        baseSha: run.baseSha,
+      };
+      ctx.storage.enqueueOutbox(checkId, "runner.send", request, nowIso);
+      return saveReceipt({
+        ok: true,
+        commandId: envelope.commandId,
+        replayed: false,
+        workspaceSeq: txOut.emittedEvent.workspaceSeq,
+        data: { checkId },
+      });
+    }
     case "merge.execute": {
+      if (envelope.clientKind !== "local") {
+        return {
+          ok: false,
+          commandId: envelope.commandId,
+          code: "UNAUTHORIZED_SCOPE",
+          message: "Merging requires a local client",
+        };
+      }
       const run = ctx.storage.getRun(body.runId);
       if (!run || run.workspaceId !== envelope.workspaceId) {
         return {
@@ -343,6 +411,18 @@ export function executeCommandBody(params: {
           commandId: envelope.commandId,
           code: "UNAUTHORIZED_SCOPE",
           message: `Run ${body.runId} not found`,
+        };
+      }
+      if (
+        run.status !== "succeeded" ||
+        run.lastCheck?.digest !== body.digest ||
+        !["passed", "unconfigured"].includes(run.lastCheck.status)
+      ) {
+        return {
+          ok: false,
+          commandId: envelope.commandId,
+          code: "STALE_VERSION",
+          message: "Run checks on the current revision before merging",
         };
       }
       txOut.emittedEvent = ctx.storage.appendWorkspaceEvent({
@@ -360,9 +440,10 @@ export function executeCommandBody(params: {
         executionId: run.executionId,
         strategy: body.strategy,
         expectedHeadSha: body.expectedHeadSha,
+        digest: body.digest,
       };
       ctx.storage.enqueueOutbox(
-        `merge:${run.executionId}:${body.expectedHeadSha}`,
+        `merge:${run.executionId}:${envelope.commandId}`,
         "runner.send",
         mergeMsg,
         nowIso,

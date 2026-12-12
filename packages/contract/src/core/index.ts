@@ -222,21 +222,13 @@ export const coreContract = {
   },
   runs: {
     list: oc.input(z.object({ workspaceId: EntityIdSchema })).output(z.array(RunSchema)),
-    diff: oc.input(z.object({ runId: EntityIdSchema, baseRef: z.string().optional() })).output(
+    diff: oc.input(z.object({ runId: EntityIdSchema })).output(
       z.object({
         runId: EntityIdSchema,
         diff: z.string(),
-        source: z.enum(["worktree", "project_root", "unavailable"]),
-      }),
-    ),
-    execute: oc.input(z.object({ runId: EntityIdSchema })).output(
-      z.object({
-        runId: EntityIdSchema,
-        status: z.string(),
-        summary: z.string(),
-        resolvedProfileName: z.string().optional(),
-        resolvedProvider: z.string().optional(),
-        resolvedModelId: z.string().optional(),
+        source: z.enum(["worktree", "unavailable"]),
+        expectedHeadSha: z.string().optional(),
+        digest: z.string().optional(),
       }),
     ),
   },

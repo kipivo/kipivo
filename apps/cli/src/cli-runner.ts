@@ -19,6 +19,8 @@ import type {
 } from "@kipivo/protocol/domain";
 import {
   getCliAuthStatus,
+  requireCliSession,
+  readStoredCliAuth,
   runCliAuthLogin,
   runCliAuthLogout,
   type CliAuthHooks,
@@ -213,6 +215,40 @@ function buildEnvelope(input: {
 }
 
 export async function runCli(argv: readonly string[], io: CliIo): Promise<void> {
+  const [command, ...rest] = argv;
+  const stateDir = parseFlag(rest, "--state-dir");
+  const localPublic =
+    !hasFlag(rest, "--host") &&
+    (!command ||
+      ["serve", "status", "stop", "doctor", "--help", "-h"].includes(command) ||
+      (command === "auth" && ["login", "logout", "status"].includes(rest[0] ?? "")));
+  if (localPublic) return dispatchCli(argv, io);
+  const session = await requireCliSession(stateDir, io.authHooks?.fetchImpl);
+  if (
+    !(command === "events" && rest.includes("--follow")) &&
+    !(command === "pty" && rest[0] === "attach")
+  )
+    return dispatchCli(argv, io);
+  const controller = new AbortController();
+  const poll = setInterval(() => {
+    if (readStoredCliAuth(stateDir)?.accessToken !== session.accessToken) controller.abort();
+  }, 1000);
+  const timeout = setTimeout(
+    () => controller.abort(),
+    Math.max(0, Date.parse(session.expiresAt) - Date.now()),
+  );
+  try {
+    return await dispatchCli(argv, {
+      ...io,
+      signal: io.signal ? AbortSignal.any([controller.signal, io.signal]) : controller.signal,
+    });
+  } finally {
+    clearInterval(poll);
+    clearTimeout(timeout);
+  }
+}
+
+async function dispatchCli(argv: readonly string[], io: CliIo) {
   const [command, ...rest] = argv;
   const stateDir = parseFlag(rest, "--state-dir");
   const ndjson = hasFlag(rest, "--json");
@@ -459,7 +495,7 @@ export async function runCli(argv: readonly string[], io: CliIo): Promise<void> 
         "Usage: kipivo <command> [options]",
         "",
         "Commands:",
-        "  auth <login|status|logout>   Cloud PKCE sign-in & device registration",
+        "  auth <login|status|logout>   Account sign-in, session status and sign-out",
         "  doctor                       Check Node 24 sqlite/FTS5, Git, Runner, UDS & vault",
         "  serve                        Start local Core daemon over UDS",
         "  daemon <install|uninstall>   Install or remove OS background daemon service",
@@ -468,7 +504,7 @@ export async function runCli(argv: readonly string[], io: CliIo): Promise<void> 
         "  workspaces [create]          List or create workspaces",
         "  projects <list|register>",
         "  task <create|list>",
-        "  run <start|list|cancel|steer|merge> | run --workspace <id> --project <id> --prompt <text>",
+        "  run <start|list|cancel|steer|diff|check|merge> | run --workspace <id> --project <id> --prompt <text>",
         "  approval <list|respond>",
         "  review <comment|resolve|list>",
         "  pty <open|write|resize|signal|snapshot|attach|close>",
@@ -621,10 +657,35 @@ export async function runCli(argv: readonly string[], io: CliIo): Promise<void> 
       }
       case "run": {
         const sub = rest[0];
+        const modelProfile = parseFlag(rest, "--model");
         const workspaceId = parseFlag(rest, "--workspace");
         if (!workspaceId) throw new Error("Missing --workspace <id>");
         if (sub === "list") {
           print(await client.runs.list({ workspaceId }));
+          return;
+        }
+        if (sub === "diff" || sub === "check") {
+          const runId = parseFlag(rest, "--run") ?? rest[1];
+          if (!runId || !(await client.runs.list({ workspaceId })).some((r) => r.id === runId))
+            throw new Error("Select a run in this workspace with --run");
+          if (sub === "diff") {
+            const result = await client.runs.diff({ runId });
+            if (result.source === "unavailable") throw new Error("Git worktree unavailable");
+            print(result);
+            return;
+          }
+          const digest = parseFlag(rest, "--digest");
+          if (!digest) throw new Error("Pass --digest from kipivo run diff");
+          print(
+            await client.commands.execute(
+              buildEnvelope({
+                clientKind,
+                deviceId,
+                workspaceId,
+                body: { type: "check.run", runId, digest },
+              }),
+            ),
+          );
           return;
         }
         if (sub === "start") {
@@ -639,6 +700,8 @@ export async function runCli(argv: readonly string[], io: CliIo): Promise<void> 
                 workspaceId,
                 body: {
                   type: "run.start",
+                  ...(modelProfile ? { modelProfile, modelSelectionMode: "pinned" as const } : {}),
+                  ...(hasFlag(rest, "--worktree-only") ? { mode: "worktree_only" as const } : {}),
                   taskId,
                   ...(executorMode ? { executorMode } : {}),
                 },
@@ -719,10 +782,11 @@ export async function runCli(argv: readonly string[], io: CliIo): Promise<void> 
         if (sub === "merge") {
           const runId = parseFlag(rest, "--run") ?? rest[1];
           const strategy = (parseFlag(rest, "--strategy") ?? "squash") as MergeStrategy;
-          const expectedHeadSha = parseFlag(rest, "--expected-head") ?? "HEAD";
-          if (!runId) {
+          const expectedHeadSha = parseFlag(rest, "--expected-head");
+          const digest = parseFlag(rest, "--digest");
+          if (!runId || !expectedHeadSha || !digest) {
             throw new Error(
-              "Usage: kipivo run merge --workspace <id> --run <runId> [--strategy squash|rebase|ff|keep_branch] [--expected-head <sha>]",
+              "Usage: kipivo run merge --workspace <id> --run <runId> [--strategy squash|rebase|ff|keep_branch] --expected-head <sha> --digest <reviewed-tree>",
             );
           }
           print(
@@ -731,7 +795,7 @@ export async function runCli(argv: readonly string[], io: CliIo): Promise<void> 
                 clientKind,
                 deviceId,
                 workspaceId,
-                body: { type: "merge.execute", runId, strategy, expectedHeadSha },
+                body: { type: "merge.execute", runId, strategy, expectedHeadSha, digest },
               }),
             ),
           );
@@ -742,7 +806,7 @@ export async function runCli(argv: readonly string[], io: CliIo): Promise<void> 
         const prompt = parseFlag(rest, "--prompt");
         if (!projectId || !prompt) {
           throw new Error(
-            "Usage: kipivo run <start|list|cancel|steer> OR kipivo run --workspace <id> --project <id> --prompt <text>",
+            "Usage: kipivo run <start|list|cancel|steer|diff|check|merge|fork> OR kipivo run --workspace <id> --project <id> --prompt <text>",
           );
         }
         const taskRes = await client.commands.execute(
@@ -750,7 +814,12 @@ export async function runCli(argv: readonly string[], io: CliIo): Promise<void> 
             clientKind,
             deviceId,
             workspaceId,
-            body: { type: "task.create", projectId, prompt },
+            body: {
+              type: "task.create",
+              projectId,
+              prompt,
+              ...(modelProfile ? { modelProfile } : {}),
+            },
           }),
         );
         if (!taskRes.ok) {
@@ -761,7 +830,11 @@ export async function runCli(argv: readonly string[], io: CliIo): Promise<void> 
             clientKind,
             deviceId,
             workspaceId,
-            body: { type: "run.start", taskId: String(taskRes.data.taskId) },
+            body: {
+              type: "run.start",
+              taskId: String(taskRes.data.taskId),
+              ...(hasFlag(rest, "--worktree-only") ? { mode: "worktree_only" as const } : {}),
+            },
           }),
         );
         print({ task: taskRes, run: runRes });

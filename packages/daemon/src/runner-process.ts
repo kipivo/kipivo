@@ -46,8 +46,10 @@ export class StdioRunnerClient implements RunnerPort {
       String(this.#options.maxConcurrency ?? 4),
     ];
 
+    let rejectHandshake!: (error: Error) => void;
     const helloPromise = new Promise<Extract<RunnerToCoreMessage, { type: "runner.hello" }>>(
-      (resolve) => {
+      (resolve, reject) => {
+        rejectHandshake = reject;
         this.#helloResolve = resolve;
       },
     );
@@ -95,7 +97,18 @@ export class StdioRunnerClient implements RunnerPort {
       }
     });
 
-    return helloPromise;
+    const timeout = setTimeout(() => {
+      rejectHandshake(new Error("Timed out waiting for runner.hello"));
+      child.kill("SIGKILL");
+    }, 10_000);
+    child.once("error", rejectHandshake);
+    child.once("exit", () => rejectHandshake(new Error("Runner exited before runner.hello")));
+    try {
+      return await helloPromise;
+    } finally {
+      clearTimeout(timeout);
+      this.#helloResolve = null;
+    }
   }
 
   async send(message: CoreToRunnerMessage): Promise<void> {

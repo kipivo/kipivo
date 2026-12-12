@@ -14,6 +14,20 @@ test("Daemon UDS /events/stream replays backlog and pushes live WorkspaceEvents 
   try {
     const ws = daemon.engine.createWorkspace("Live SSE WS");
 
+    daemon.storage.runInTransaction(() => {
+      for (let i = 0; i < 230; i++) {
+        daemon.storage.appendWorkspaceEvent({
+          eventId: "ev_backlog_" + i,
+          workspaceId: ws.id,
+          at: new Date().toISOString(),
+          entityType: "workspace",
+          entityId: ws.id,
+          kind: "test.backlog",
+          version: 1,
+          payload: {},
+        });
+      }
+    });
     const receivedChunks: string[] = [];
     await new Promise<void>((resolve, reject) => {
       const timeout = setTimeout(() => reject(new Error("Timed out waiting for SSE events")), 5000);
@@ -60,10 +74,41 @@ test("Daemon UDS /events/stream replays backlog and pushes live WorkspaceEvents 
     });
 
     const fullSse = receivedChunks.join("");
+    assert.deepEqual(
+      [...fullSse.matchAll(/^id: (\d+)/gm)].map((m) => Number(m[1])),
+      Array.from({ length: 232 }, (_, i) => i + 1),
+    );
     assert.equal(fullSse.includes("event: workspace_event"), true);
     assert.equal(fullSse.includes("event: sync_ready"), true);
     assert.equal(fullSse.includes("workspace.created"), true);
     assert.equal(fullSse.includes("project.registered"), true);
+    // Resume inside the first page, with over 200 events still pending.
+    const resumed = await new Promise<string>((resolve, reject) => {
+      const req = http.get(
+        {
+          socketPath: daemon.info.socketPath,
+          path: "/events/stream?workspaceId=" + ws.id + "&afterSeq=21",
+          headers: { authorization: "Bearer " + daemon.info.token },
+        },
+        (res) => {
+          let data = "";
+          res.setEncoding("utf8");
+          res.on("data", (chunk) => {
+            data += chunk;
+            if (data.includes("event: sync_ready")) {
+              req.destroy();
+              resolve(data);
+            }
+          });
+        },
+      );
+      req.on("error", reject);
+      req.setTimeout(5000, () => req.destroy(new Error("Reconnect timed out")));
+    });
+    assert.deepEqual(
+      [...resumed.matchAll(/^id: (\d+)/gm)].map((m) => Number(m[1])),
+      Array.from({ length: 211 }, (_, i) => i + 22),
+    );
   } finally {
     await daemon.stop("sse test complete");
     fs.rmSync(stateDir, { recursive: true, force: true });
@@ -75,6 +120,7 @@ test("Daemon UDS /events/stream strictly isolates stream_chunk events across con
   const harness: HarnessAdapterPort = {
     name: "isolation-mock",
     async runSession(ctx) {
+      ctx.emitStreamChunk("tool.call", { callId: "tool_" + ctx.run.id });
       ctx.emitStreamChunk("token.delta", {
         delta: `SECRET_FOR_${ctx.run.workspaceId}_${ctx.run.id}`,
       });
@@ -135,17 +181,18 @@ test("Daemon UDS /events/stream strictly isolates stream_chunk events across con
     };
 
     const runA = createRun(wsA.id, projA.id, "a");
+    const runA2 = createRun(wsA.id, projA.id, "a2");
     const runB = createRun(wsB.id, projB.id, "b");
 
     const receivedA: string[] = [];
     const receivedB: string[] = [];
 
-    const openStream = (workspaceId: string, bucket: string[]) =>
+    const openStream = (workspaceId: string, bucket: string[], runId = "") =>
       new Promise<{ close: () => void }>((resolve, reject) => {
         const req = http.request(
           {
             socketPath: daemon.info.socketPath,
-            path: `/events/stream?workspaceId=${encodeURIComponent(workspaceId)}&afterSeq=0`,
+            path: `/events/stream?workspaceId=${encodeURIComponent(workspaceId)}&afterSeq=0&runId=${runId}`,
             method: "GET",
             headers: { authorization: `Bearer ${daemon.info.token}` },
           },
@@ -165,22 +212,88 @@ test("Daemon UDS /events/stream strictly isolates stream_chunk events across con
         req.end();
       });
 
+    const filtered: string[] = [];
+    const onlyA = await openStream(wsA.id, filtered, runA);
     const subA = await openStream(wsA.id, receivedA);
     const subB = await openStream(wsB.id, receivedB);
 
-    await Promise.all([
-      daemon.engine.executeHarnessRun(runA),
-      daemon.engine.executeHarnessRun(runB),
-    ]);
+    for (const id of [runA, runA2, runB]) {
+      const run = daemon.storage.getRun(id)!;
+      const ptyId = "pty_" + id;
+      daemon.storage.insertPtySession({
+        id: ptyId,
+        workspaceId: run.workspaceId,
+        runId: id,
+        owner: "human",
+        cols: 80,
+        rows: 24,
+        cwd: stateDir,
+        active: true,
+        createdAt: nowIso,
+      });
+      daemon.engine.handleRunnerMessage({
+        type: "pty.data",
+        ptyId,
+        seq: 1,
+        dataBase64: Buffer.from(id).toString("base64"),
+      });
+      daemon.engine.handleRunnerMessage({
+        type: "execution.event",
+        executionId: run.executionId,
+        kind: "check.log",
+        spoolSeq: 1,
+        at: nowIso,
+        payloadJson: JSON.stringify("log_" + id),
+      });
+      daemon.engine.handleRunnerMessage({
+        type: "execution.accepted",
+        executionId: run.executionId,
+        worktreePath: stateDir,
+        acceptedAt: nowIso,
+      });
+    }
 
+    daemon.engine.handleRunnerMessage({
+      type: "pty.data",
+      ptyId: "unknown",
+      seq: 1,
+      dataBase64: "dGVzdA==",
+    });
+    daemon.engine.handleRunnerMessage({
+      type: "execution.event",
+      executionId: "unknown",
+      kind: "check.log",
+      spoolSeq: 1,
+      at: nowIso,
+      payloadJson: "unknown-check",
+    });
+    assert.equal(daemon.engine.droppedStreamCount, 2);
     // Give sockets a tick to flush
     await new Promise((r) => setTimeout(r, 100));
+    onlyA.close();
+    assert.ok(filtered.join("").includes("SECRET_FOR_" + wsA.id + "_" + runA));
+    assert.ok(!filtered.join("").includes("SECRET_FOR_" + wsA.id + "_" + runA2));
+    assert.ok(receivedA.join("").includes("SECRET_FOR_" + wsA.id + "_" + runA2));
     subA.close();
     subB.close();
 
     const textA = receivedA.join("");
     const textB = receivedB.join("");
 
+    for (const frame of ["pty_", "log_", "tool_"]) {
+      assert.ok(textA.includes(frame + runA) && textA.includes(frame + runA2));
+      assert.ok(!textA.includes(frame + runB));
+      assert.ok(
+        textB.includes(frame + runB) &&
+          !textB.includes(frame + runA) &&
+          !textB.includes(frame + runA2),
+      );
+      assert.ok(
+        filtered.join("").includes(frame + runA) && !filtered.join("").includes(frame + runA2),
+      );
+    }
+    assert.ok(!textB.includes("tool_" + runA2));
+    assert.ok(!textA.includes("unknown-check") && !textB.includes("unknown-check"));
     assert.equal(textA.includes(`SECRET_FOR_${wsA.id}_${runA}`), true);
     assert.equal(textA.includes(`SECRET_FOR_${wsB.id}_${runB}`), false);
     assert.equal(textB.includes(`SECRET_FOR_${wsB.id}_${runB}`), true);

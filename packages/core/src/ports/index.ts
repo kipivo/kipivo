@@ -16,6 +16,7 @@ import type { CoreToRunnerMessage, RunnerToCoreMessage } from "@kipivo/protocol/
 import type { SkillDocument } from "../skills/index.js";
 
 export interface ClockPort {
+  schedule?(delayMs: number, callback: () => void): () => void;
   nowMs(): number;
   nowIso(): string;
 }
@@ -68,6 +69,11 @@ export interface StoragePort {
     expectedVersion: number,
     patch: {
       status: RunStatus;
+      harnessState?: Run["harnessState"];
+      retryBlocked?: boolean;
+      lastCheck?: Run["lastCheck"];
+      headSha?: string;
+      summary?: string;
       worktreePath?: string;
       baseSha?: string;
       resolvedProfileName?: string;
@@ -77,6 +83,7 @@ export interface StoragePort {
     },
   ): Run | null;
   insertApproval(approval: Approval): void;
+  listApprovals(workspaceId: string): Approval[];
   getApproval(id: string): Approval | null;
   resolveApproval(
     id: string,
@@ -133,6 +140,8 @@ export interface HarnessRunContext {
   modelProfile?: string;
   modelSelectionMode?: ModelSelectionMode;
   executeTool: (request: HarnessToolRequest) => Promise<HarnessToolResponse>;
+  canRetry?: () => boolean;
+  reportModel?: (profile: string, provider: string, modelId: string) => void;
   emitStreamChunk: (kind: StreamChunk["kind"], payload: unknown) => void;
 }
 

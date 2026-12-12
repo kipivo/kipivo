@@ -84,6 +84,13 @@ export const TaskSchema = z.object({
 });
 export type Task = z.infer<typeof TaskSchema>;
 
+export const RunModeSchema = z.enum(["agent", "worktree_only"]);
+export const ReviewDigestSchema = z.string().regex(/^(?:[a-f0-9]{40}|[a-f0-9]{64})$/);
+export const CheckResultSchema = z.object({
+  checkId: EntityIdSchema,
+  digest: ReviewDigestSchema,
+  status: z.enum(["running", "passed", "failed", "unconfigured"]),
+});
 export const RunSchema = z.object({
   id: EntityIdSchema,
   workspaceId: EntityIdSchema,
@@ -92,6 +99,12 @@ export const RunSchema = z.object({
   executionId: EntityIdSchema,
   status: RunStatusSchema,
   executorMode: ExecutorModeSchema,
+  mode: RunModeSchema.optional(),
+  harnessState: z.enum(["idle", "claimed", "running", "finished"]).optional(),
+  retryBlocked: z.boolean().optional(),
+  lastCheck: CheckResultSchema.optional(),
+  headSha: z.string().optional(),
+  summary: z.string().optional(),
   modelProfile: z.string().min(1).optional(),
   modelSelectionMode: ModelSelectionModeSchema.optional(),
   resolvedProfileName: z.string().min(1).optional(),

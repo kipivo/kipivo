@@ -509,6 +509,15 @@ export function importWorkspaceBundle(
         executionId: execIdMap.get(run.executionId) ?? run.executionId,
         status: isActiveOnSource ? "interrupted" : run.status,
         executorMode: run.executorMode,
+        mode: run.mode ?? "agent",
+        harnessState: "finished",
+        retryBlocked: run.retryBlocked ?? false,
+        ...(run.modelProfile ? { modelProfile: run.modelProfile } : {}),
+        ...(run.modelSelectionMode ? { modelSelectionMode: run.modelSelectionMode } : {}),
+        ...(run.resolvedProvider ? { resolvedProvider: run.resolvedProvider } : {}),
+        ...(run.resolvedModelId ? { resolvedModelId: run.resolvedModelId } : {}),
+        ...(run.resolvedProfileName ? { resolvedProfileName: run.resolvedProfileName } : {}),
+        ...(run.headSha ? { headSha: run.headSha } : {}),
         parentRunId: run.parentRunId ? (runIdMap.get(run.parentRunId) ?? run.parentRunId) : null,
         forkFromCheckpointId: run.forkFromCheckpointId
           ? (checkpointIdMap.get(run.forkFromCheckpointId) ?? run.forkFromCheckpointId)

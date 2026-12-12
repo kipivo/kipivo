@@ -492,3 +492,74 @@ test("Wave 6.2/6.3 PiHarnessAdapter enforces pinned/fallback model modes and hot
     fs.rmSync(stateDir, { recursive: true, force: true });
   }
 });
+
+test("Failover after the second turn is allowed only for a successful read", async () => {
+  for (const scenario of ["read", "write", "lost receipt"]) {
+    const models: string[] = [];
+    const tools: string[] = [];
+    const adapter = new PiHarnessAdapter({
+      providerPool: new ProviderPool([
+        { name: "primary", provider: "openai", modelId: "primary", priority: 1 },
+        { name: "backup", provider: "openai", modelId: "backup", priority: 2 },
+      ]),
+      streamFn(model) {
+        models.push(model.id);
+        const stream = createAssistantMessageEventStream();
+        const first = models.length === 1;
+        const read = scenario === "read";
+        setImmediate(() => {
+          const msg: AssistantMessage = {
+            role: "assistant",
+            api: model.api,
+            provider: model.provider,
+            model: model.id,
+            timestamp: Date.now(),
+            usage: {
+              input: 1,
+              output: 1,
+              cacheRead: 0,
+              cacheWrite: 0,
+              totalTokens: 2,
+              cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: 0 },
+            },
+            content: first
+              ? [
+                  {
+                    type: "toolCall",
+                    id: "tc_1",
+                    name: read ? "read" : "write",
+                    arguments: read ? { path: "file.txt" } : { path: "file.txt", content: "once" },
+                  },
+                ]
+              : [{ type: "text", text: "done" }],
+            stopReason: first ? "toolUse" : "stop",
+          };
+          if (!first && model.id === "primary") {
+            stream.push({
+              type: "error",
+              reason: "error",
+              error: { ...msg, stopReason: "error", errorMessage: "429 rate limit" },
+            });
+          } else stream.push({ type: "done", reason: first ? "toolUse" : "stop", message: msg });
+        });
+        return stream;
+      },
+    });
+    const run = adapter.runSession(
+      makeBaseContext(async (req) => {
+        tools.push(req.toolName);
+        if (scenario === "lost receipt") throw new Error("tool timeout");
+        return { ok: true, outputJson: "{}" };
+      }),
+    );
+    if (scenario === "read") {
+      assert.equal((await run).resolvedProfileName, "backup");
+      assert.deepEqual(models, ["primary", "primary", "backup"]);
+      assert.deepEqual(tools, ["read"]);
+    } else {
+      await assert.rejects(run, /429|timeout/);
+      assert.ok(!models.includes("backup"));
+      assert.deepEqual(tools, ["write"]);
+    }
+  }
+});

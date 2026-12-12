@@ -7,6 +7,7 @@ import test from "node:test";
 import { fileURLToPath } from "node:url";
 import { createAssistantMessageEventStream, type AssistantMessage } from "@earendil-works/pi-ai";
 import type { StreamFn } from "@earendil-works/pi-agent-core";
+import { reviewRun } from "./review.js";
 import { PiHarnessAdapter, startDaemon } from "./index.js";
 
 const REPO_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../..");
@@ -177,11 +178,6 @@ test("Phase 1 offline local closed loop: daemon + node:sqlite + SKILL.md + PiHar
     });
     assert.equal(runRes.ok, true);
     const runId = String(runRes.data.runId);
-    await daemon.engine.flushOutbox();
-
-    // Wait for kipivod to prepare isolated git worktree and report execution.accepted
-    await waitFor(() => daemon.storage.getRun(runId)?.status === "running", 5000);
-
     // Approve the bash tool call automatically when PolicyEngine pauses PiHarnessAdapter
     const unsubscribeApproval = daemon.engine.onWorkspaceEvent((ev) => {
       if (ev.kind === "approval.requested") {
@@ -206,9 +202,40 @@ test("Phase 1 offline local closed loop: daemon + node:sqlite + SKILL.md + PiHar
       }
     });
 
-    const harnessResult = await daemon.engine.executeHarnessRun(runId);
+    await daemon.engine.flushOutbox();
+    await waitFor(() => daemon.storage.getRun(runId)?.status === "succeeded", 5000);
+    const harnessResult = daemon.storage.getRun(runId)!;
+    assert.equal(harnessResult.baseSha, baseSha);
+    assert.equal(harnessResult.harnessState, "finished");
+    assert.equal(harnessResult.retryBlocked, true);
+    await assert.rejects(daemon.engine.executeHarnessRun(runId));
+    const review = await reviewRun(harnessResult, repoDir);
+    assert.match(review.diff, /hello\.txt/);
+    const checked = daemon.engine.executeCommand({
+      v: 1,
+      commandId: "cmd_e2e_check",
+      clientKind: "local",
+      deviceId: "host-local-cli",
+      workspaceId: ws.id,
+      issuedAt: new Date().toISOString(),
+      expiresAt: new Date(Date.now() + 60000).toISOString(),
+      nonce: "nonce_e2e_check_001",
+      body: { type: "check.run", runId, digest: review.digest },
+    });
+    assert.ok(checked.ok);
+    await daemon.engine.flushOutbox();
+    await waitFor(() => daemon.storage.getRun(runId)?.lastCheck?.status === "passed", 5000);
+    daemon.engine.handleRunnerMessage({
+      type: "execution.event",
+      executionId: daemon.storage.getRun(runId)!.executionId,
+      spoolSeq: 100,
+      at: new Date().toISOString(),
+      kind: "check.failed",
+      payloadJson: JSON.stringify({ checkId: "older", ok: false }),
+    });
+    assert.equal(daemon.storage.getRun(runId)?.lastCheck?.status, "passed");
     unsubscribeApproval();
-    assert.match(harnessResult.summary, /Completed edit/);
+    assert.match(harnessResult.summary ?? "", /Completed edit/);
 
     // Verify PTY open + headless VT snapshot through real kipivod
     const ptyOpen = daemon.engine.executeCommand({
@@ -271,13 +298,14 @@ test("Phase 1 offline local closed loop: daemon + node:sqlite + SKILL.md + PiHar
         type: "merge.execute",
         runId,
         strategy: "squash",
-        expectedHeadSha: baseSha,
+        expectedHeadSha: review.expectedHeadSha,
+        digest: review.digest,
       },
     });
     assert.equal(mergeRes.ok, true);
     await daemon.engine.flushOutbox();
 
-    await waitFor(() => daemon.storage.getRun(runId)?.status === "succeeded", 5000);
+    await waitFor(() => daemon.storage.getRun(runId)?.status === "merged", 5000);
     assert.equal(
       fs.readFileSync(path.join(repoDir, "hello.txt"), "utf8"),
       "created-by-pi-through-runner\n",

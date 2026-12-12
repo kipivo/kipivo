@@ -100,6 +100,17 @@ test("kipivo serve boots lazy daemon over UDS and serves authenticated oRPC requ
       return lines.join("\n");
     };
 
+    await assert.rejects(execCli(["workspaces"]), /auth login/);
+    await assert.rejects(execCli(["status", "--host", "wss://example.invalid"]), /auth login/);
+    fs.writeFileSync(
+      path.join(stateDir, "auth.json"),
+      JSON.stringify({
+        verifiedAt: Date.now(),
+        user: { id: "cli" },
+        accessToken: "fake",
+        expiresAt: new Date(Date.now() + 7 * 86400000).toISOString(),
+      }),
+    );
     const proj = JSON.parse(
       await execCli([
         "projects",
@@ -131,7 +142,15 @@ test("kipivo serve boots lazy daemon over UDS and serves authenticated oRPC requ
     assert.equal(taskOut.ok, true);
 
     const runOut = JSON.parse(
-      await execCli(["run", "start", "--workspace", ws.id, "--task", taskOut.data.taskId]),
+      await execCli([
+        "run",
+        "start",
+        "--workspace",
+        ws.id,
+        "--task",
+        taskOut.data.taskId,
+        "--worktree-only",
+      ]),
     ) as { ok: boolean; data: { runId: string } };
     assert.equal(runOut.ok, true);
 
@@ -313,6 +332,7 @@ test("Wave 2 CLI commands: auth PKCE login/status/logout, doctor, secrets vault,
     };
 
     // 1. kipivo auth login (RFC 8252 loopback callback + PKCE exchange + 0600 auth.json)
+    let registrations = 0;
     const captured: { body?: Record<string, unknown> } = {};
     const loginOut = await exec(["auth", "login", "--json"], {
       authHooks: {
@@ -345,6 +365,7 @@ test("Wave 2 CLI commands: auth PKCE login/status/logout, doctor, secrets vault,
             );
           }
           if (url.endsWith("/api/auth/devices")) {
+            registrations++;
             return new Response(JSON.stringify({ deviceId: "dev_cli_1" }), { status: 200 });
           }
           return new Response(JSON.stringify({ ok: true }), { status: 200 });
@@ -352,6 +373,7 @@ test("Wave 2 CLI commands: auth PKCE login/status/logout, doctor, secrets vault,
       },
     });
     const loginJson = JSON.parse(loginOut) as { authenticated: boolean; user: { email: string } };
+    assert.equal(registrations, 0);
     assert.equal(loginJson.authenticated, true);
     assert.equal(loginJson.user.email, "cli@kipivo.dev");
     assert.equal(captured.body?.surface, "cli");
@@ -366,17 +388,6 @@ test("Wave 2 CLI commands: auth PKCE login/status/logout, doctor, secrets vault,
     };
     assert.equal(statusJson.authenticated, true);
     assert.equal(statusJson.user.email, "cli@kipivo.dev");
-
-    const logoutJson = JSON.parse(
-      await exec(["auth", "logout", "--json"], {
-        authHooks: {
-          async fetchImpl() {
-            return new Response(JSON.stringify({ ok: true }), { status: 200 });
-          },
-        },
-      }),
-    ) as { ok: boolean; cleared: boolean };
-    assert.equal(logoutJson.cleared, true);
 
     // 2. kipivo doctor --json
     const doctor = JSON.parse(await exec(["doctor", "--json"])) as {
@@ -474,6 +485,20 @@ test("Wave 2 CLI commands: auth PKCE login/status/logout, doctor, secrets vault,
       removed: boolean;
     };
     assert.equal(mcpRem.removed, true);
+    const logoutJson = JSON.parse(
+      await exec(["auth", "logout", "--json"], {
+        authHooks: {
+          async fetchImpl() {
+            return new Response(JSON.stringify({ ok: true }), { status: 200 });
+          },
+        },
+      }),
+    ) as { ok: boolean; cleared: boolean };
+    assert.equal(logoutJson.cleared, true);
+
+    await assert.rejects(exec(["secrets", "list"]), /auth login/);
+    await assert.rejects(exec(["mcp", "list"]), /auth login/);
+    await exec(["doctor", "--json"]);
   } finally {
     fs.rmSync(stateDir, { recursive: true, force: true });
   }

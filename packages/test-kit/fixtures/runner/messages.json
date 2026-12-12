@@ -12,6 +12,10 @@
       "executorMode": "api"
     },
     {
+      "type": "execution.release",
+      "executionId": "exec_0001"
+    },
+    {
       "type": "execution.cancel",
       "executionId": "exec_0001",
       "reason": "user requested cancellation"
@@ -33,12 +37,14 @@
     },
     {
       "type": "check.run",
+      "digest": "abcdefabcdefabcdefabcdefabcdefabcdefabcd",
       "executionId": "exec_0001",
       "checkId": "chk_0001",
       "baseSha": "9f86d081884c7d659a2feaa0c55ad015a3bf4f1b"
     },
     {
       "type": "merge.execute",
+      "digest": "abcdefabcdefabcdefabcdefabcdefabcdefabcd",
       "executionId": "exec_0001",
       "strategy": "squash",
       "expectedHeadSha": "9f86d081884c7d659a2feaa0c55ad015a3bf4f1b"
@@ -85,7 +91,16 @@
     },
     {
       "type": "execution.reconcile",
-      "executionIds": ["exec_0001", "exec_0002"]
+      "executionIds": ["exec_0001", "exec_0002"],
+      "workspaces": [
+        {
+          "executionId": "exec_0001",
+          "rootPath": "/repo",
+          "worktreePath": "/state/worktrees/exec_0001",
+          "baseSha": "ab12cd34",
+          "resume": true
+        }
+      ]
     },
     {
       "type": "runner.shutdown",
@@ -113,6 +128,7 @@
     },
     {
       "type": "execution.accepted",
+      "baseSha": "9f86d081884c7d659a2feaa0c55ad015a3bf4f1b",
       "executionId": "exec_0001",
       "worktreePath": "/tmp/kipivo/worktrees/exec_0001",
       "acceptedAt": "2026-12-11T08:00:01.000Z"

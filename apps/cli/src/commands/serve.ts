@@ -1,3 +1,13 @@
+import { existsSync } from "node:fs";
+import { fileURLToPath } from "node:url";
+
+function bundledRunner(): string | undefined {
+  const bin = process.platform === "win32" ? "kipivod.exe" : "kipivod";
+  return ["../", "../../../../target/debug/"]
+    .map((dir) => fileURLToPath(new URL(dir + bin, import.meta.url)))
+    .find((candidate) => existsSync(candidate));
+}
+
 export interface ServeCommandOptions {
   stateDir?: string;
   runnerBinaryPath?: string;
@@ -6,7 +16,11 @@ export interface ServeCommandOptions {
 
 export async function runServeCommand(options: ServeCommandOptions = {}): Promise<void> {
   const { startDaemon } = await import("@kipivo/daemon");
-  const daemon = await startDaemon(options);
+  const runnerBinaryPath = options.runnerBinaryPath ?? bundledRunner();
+  const daemon = await startDaemon({
+    ...options,
+    ...(runnerBinaryPath ? { runnerBinaryPath } : {}),
+  });
   console.log(
     JSON.stringify({
       status: "listening",
