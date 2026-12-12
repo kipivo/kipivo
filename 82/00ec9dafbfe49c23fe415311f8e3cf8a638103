@@ -1,0 +1,16 @@
+docker/Dockerfile.api
+  h_f0766e80fd3864 17
+docker/Dockerfile.web
+  h_f0766e80fd3864 16
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.6.24",
+  "base_commit_sha": "8200ec9dafbfe49c23fe415311f8e3cf8a638103",
+  "prompts": {},
+  "humans": {
+    "h_f0766e80fd3864": {
+      "author": "Zack <heyloyep@gmail.com>"
+    }
+  }
+}
