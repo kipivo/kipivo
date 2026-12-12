@@ -1,0 +1,31 @@
+crates/runner/src/main.rs
+  s_d4677f991ef9c9::t_9d20aea459afe2 66-70
+tools/hosting/bot-host.mjs
+  s_d4677f991ef9c9::t_9d20aea459afe2 1-23,31,33,40,43,45-157,161-211,213-344,349-360,364,378-385,388-408,411-421
+  s_d4677f991ef9c9::t_62f082da63658d 35-36,158-160,212,346-348,365-375,386-387,409
+  s_d4677f991ef9c9::t_d9d18420faba55 34,345
+  s_d4677f991ef9c9::t_3e6711262ddff0 24-30,32,37-39,41-42,44,361-363,376-377,410
+tools/hosting/bot-host.test.mjs
+  s_d4677f991ef9c9::t_62f082da63658d 79-97
+  s_d4677f991ef9c9::t_5c27b3e231c614 1-78,98-104
+crates/runner/tests/bot.rs
+  s_d4677f991ef9c9::t_1781bd37bc6af4 219-234
+package.json
+  s_d4677f991ef9c9::t_e095893be83317 13
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.6.24",
+  "base_commit_sha": "f41584c6abbdbe2ee9fcf91d8619ac8d7f0ae30a",
+  "prompts": {},
+  "sessions": {
+    "s_d4677f991ef9c9": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a26948-4d46-7850-be4d-bff71f744bc8",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "Zack <heyloyep@gmail.com>"
+    }
+  }
+}
