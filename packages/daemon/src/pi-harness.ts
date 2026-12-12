@@ -7,7 +7,13 @@ import {
 import type { Model } from "@earendil-works/pi-ai";
 import { streamSimple as streamAnthropic } from "@earendil-works/pi-ai/api/anthropic-messages";
 import { streamSimple as streamOpenAi } from "@earendil-works/pi-ai/api/openai-completions";
-import type { HarnessAdapterPort, HarnessRunContext, HarnessRunResult } from "@kipivo/core";
+import type {
+  BudgetGuard,
+  HarnessAdapterPort,
+  HarnessRunContext,
+  HarnessRunResult,
+  McpToolDescriptor,
+} from "@kipivo/core";
 
 export interface PiHarnessAdapterOptions {
   provider?: "openai" | "anthropic";
@@ -15,6 +21,10 @@ export interface PiHarnessAdapterOptions {
   baseUrl?: string;
   apiKey?: string;
   streamFn?: StreamFn;
+  /** Optional token/cost budget guard enforced on every assistant turn. */
+  budget?: BudgetGuard;
+  /** Optional MCP tools exposed to pi and strictly bridged through PolicyEngine + RunnerPort. */
+  mcpTools?: readonly McpToolDescriptor[];
   /** Optional @kipivo/context compiler hook that wraps task prompt with host <system-reminder>. */
   compileRunPrompt?: (ctx: HarnessRunContext) => string;
 }
@@ -58,7 +68,7 @@ export class PiHarnessAdapter implements HarnessAdapterPort {
             maxTokens: 8192,
           };
 
-    const tools = createRunnerBridgedTools(ctx);
+    const tools = createRunnerBridgedTools(ctx, this.#options.mcpTools ?? []);
     const skillIndex =
       ctx.skills.length > 0
         ? `\n\nAvailable Skills (SKILL.md):\n${ctx.skills.map((s) => `- ${s.name} (${s.scope}): ${s.description}`).join("\n")}`
@@ -96,12 +106,29 @@ export class PiHarnessAdapter implements HarnessAdapterPort {
     });
 
     let lastAssistantText = "";
+    let budgetExceededReason: string | null = null;
 
     const unsubscribe = agent.subscribe((event) => {
       if (event.type === "message_update" && event.assistantMessageEvent.type === "text_delta") {
         const delta = event.assistantMessageEvent.delta;
         lastAssistantText += delta;
         ctx.emitStreamChunk("token.delta", { delta });
+      } else if (event.type === "message_end" && this.#options.budget) {
+        const msg = event.message as {
+          role?: string;
+          usage?: { input?: number; output?: number; cost?: { total?: number } };
+        };
+        if (msg.role === "assistant" && msg.usage) {
+          const snap = this.#options.budget.record({
+            inputTokens: msg.usage.input ?? 0,
+            outputTokens: msg.usage.output ?? 0,
+            costUsd: msg.usage.cost?.total ?? 0,
+          });
+          if (snap.exceeded) {
+            budgetExceededReason = snap.reason ?? "Run budget exceeded";
+            agent.abort();
+          }
+        }
       } else if (event.type === "tool_execution_start") {
         ctx.emitStreamChunk("tool.call", {
           toolCallId: event.toolCallId,
@@ -122,6 +149,9 @@ export class PiHarnessAdapter implements HarnessAdapterPort {
         ? this.#options.compileRunPrompt(ctx)
         : ctx.task.prompt;
       await agent.prompt(promptInput);
+      if (budgetExceededReason) {
+        throw new Error(`BudgetGuard aborted run: ${budgetExceededReason}`);
+      }
       if (!lastAssistantText) {
         const messages = agent.state.messages;
         for (let i = messages.length - 1; i >= 0; i -= 1) {
@@ -144,7 +174,10 @@ export class PiHarnessAdapter implements HarnessAdapterPort {
   }
 }
 
-function createRunnerBridgedTools(ctx: HarnessRunContext): AgentTool[] {
+function createRunnerBridgedTools(
+  ctx: HarnessRunContext,
+  mcpTools: readonly McpToolDescriptor[],
+): AgentTool[] {
   const wrapResult = (outputJson: string, ok: boolean): AgentToolResult<{ ok: boolean }> => ({
     content: [{ type: "text", text: outputJson }],
     details: { ok },
@@ -215,5 +248,28 @@ function createRunnerBridgedTools(ctx: HarnessRunContext): AgentTool[] {
     },
   };
 
-  return [readTool, writeTool, bashTool];
+  const bridgedMcpTools: AgentTool[] = mcpTools.map((tool) => {
+    const actionName = `mcp.${tool.serverId}.${tool.toolName}`;
+    return {
+      name: actionName,
+      label: `${tool.serverId}:${tool.toolName}`,
+      description: `${tool.description} (PolicyEngine & Approval gated)`,
+      parameters: {
+        type: "object",
+        properties: {},
+        additionalProperties: true,
+      },
+      execute: async (_id, params) => {
+        const args =
+          params && typeof params === "object" ? (params as Record<string, unknown>) : {};
+        const res = await ctx.executeTool({
+          toolName: actionName,
+          arguments: args,
+        });
+        return wrapResult(res.outputJson, res.ok);
+      },
+    };
+  });
+
+  return [readTool, writeTool, bashTool, ...bridgedMcpTools];
 }

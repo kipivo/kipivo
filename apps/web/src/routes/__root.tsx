@@ -1,6 +1,6 @@
 import { AUTH_ROUTES } from "@kipivo/auth";
 import { apiContract } from "@kipivo/contract/api";
-import { Badge, Button, SiteFooter } from "@kipivo/ui/web";
+import { Badge, SiteFooter } from "@kipivo/ui/web";
 import { createRootRoute, HeadContent, Link, Outlet, Scripts } from "@tanstack/react-router";
 import type { ReactNode } from "react";
 import appCss from "../app.css?url";
@@ -47,31 +47,36 @@ function RootLayout() {
             Local-first · Voidmix UI
           </Badge>
         </div>
-        <nav className="flex items-center gap-2">
-          <Link to="/" className="no-underline">
-            <Button size="sm" variant="ghost">
-              Overview
-            </Button>
+        <nav className="flex items-center gap-1.5 text-sm font-medium">
+          <Link
+            to="/"
+            className="rounded-md px-3 py-1.5 text-muted-foreground no-underline transition-colors hover:bg-muted hover:text-foreground"
+          >
+            Overview
           </Link>
-          <Link to="/download" className="no-underline">
-            <Button size="sm" variant="ghost">
-              Download
-            </Button>
+          <Link
+            to="/download"
+            className="rounded-md px-3 py-1.5 text-muted-foreground no-underline transition-colors hover:bg-muted hover:text-foreground"
+          >
+            Download
           </Link>
-          <Link to="/devices" className="no-underline">
-            <Button size="sm" variant="ghost">
-              Devices
-            </Button>
+          <Link
+            to="/devices"
+            className="rounded-md px-3 py-1.5 text-muted-foreground no-underline transition-colors hover:bg-muted hover:text-foreground"
+          >
+            Devices
           </Link>
-          <Link to={AUTH_ROUTES.signIn} className="no-underline">
-            <Button size="sm" variant="ghost">
-              Sign In
-            </Button>
+          <Link
+            to={AUTH_ROUTES.signIn}
+            className="rounded-md px-3 py-1.5 text-muted-foreground no-underline transition-colors hover:bg-muted hover:text-foreground"
+          >
+            Sign In
           </Link>
-          <Link to={AUTH_ROUTES.signUp} className="no-underline">
-            <Button size="sm" variant="primary">
-              Create Account
-            </Button>
+          <Link
+            to={AUTH_ROUTES.signUp}
+            className="rounded-md bg-primary px-3 py-1.5 text-primary-foreground no-underline transition-opacity hover:opacity-90"
+          >
+            Create Account
           </Link>
         </nav>
       </header>

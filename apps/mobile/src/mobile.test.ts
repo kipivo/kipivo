@@ -4,9 +4,14 @@ import { encodePairingUri, generateStaticKeyPair, KipivoClient } from "@kipivo/c
 import type { WorkspaceEvent } from "@kipivo/protocol/client";
 import {
   applyMobileDeepLink,
+  buildHostsScreenProps,
+  buildInboxScreenProps,
   buildLiveActivityProjection,
   buildMobileDeepLinkUri,
   buildMobileTabs,
+  buildReviewScreenProps,
+  buildTerminalScreenProps,
+  buildVoiceTaskDraft,
   createMobileShellState,
   MobilePtyController,
   MobileReviewController,
@@ -296,4 +301,48 @@ test("Content-free push validator rejects plaintext leaks and routes deep-links 
   const tabs = buildMobileTabs(shell, 3);
   assert.equal(tabs[0]?.label, "批准");
   assert.equal(tabs[0]?.badgeCount, 3);
+});
+
+test("Voice task draft redacts secrets and requires confirmation; screen view-models project tokens and i18n", () => {
+  const draft = buildVoiceTaskDraft({
+    workspaceId: "ws_1",
+    projectId: "proj_1",
+    rawTranscript: "  Fix OAuth callback and drop API_KEY=supersecretvalue999  ",
+  });
+  assert.equal(draft.requiresConfirmation, true);
+  assert.equal(draft.redactedSecrets, true);
+  assert.equal(draft.sanitizedPrompt.includes("supersecretvalue999"), false);
+  assert.equal(draft.sanitizedPrompt.includes("[REDACTED]"), true);
+
+  const inboxVm = buildInboxScreenProps([], "zh-CN");
+  assert.equal(inboxVm.approveLabel, "批准");
+  assert.equal(inboxVm.pendingCount, 0);
+
+  const reviewVm = buildReviewScreenProps("run_1", [
+    { oldPath: "a.ts", newPath: "a.ts", additions: 5, deletions: 2, hunks: [] },
+  ]);
+  assert.equal(reviewVm.totalAdditions, 5);
+  assert.equal(reviewVm.totalDeletions, 2);
+
+  const termVm = buildTerminalScreenProps(null, "en");
+  assert.equal(termVm.readOnly, true);
+  assert.equal(termVm.statusLabel, "Offline");
+
+  const hostsVm = buildHostsScreenProps(
+    [
+      {
+        hostId: "host_1",
+        hostLabel: "Mac Studio",
+        hostStaticPublicKeyBase64: "pub",
+        hostFingerprint: "abcdef0123456789abcdef",
+        relayUrl: "https://api.kipivo.dev/api/relay",
+        sasCode: "123-456",
+        pairedAt: "2026-12-12T00:00:00.000Z",
+      },
+    ],
+    true,
+    "zh-CN",
+  );
+  assert.equal(hostsVm.statusLabel, "已连接");
+  assert.equal(hostsVm.hosts[0]?.sasCode, "123-456");
 });

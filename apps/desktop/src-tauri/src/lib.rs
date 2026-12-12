@@ -1,6 +1,7 @@
 #![forbid(unsafe_code)]
 
 mod sidecar;
+mod tray;
 mod uds_bridge;
 
 use std::collections::HashMap;
@@ -46,6 +47,12 @@ fn kipivo_start_daemon(
 }
 
 #[tauri::command]
+fn kipivo_stop_daemon(manager: State<'_, DaemonSidecarManager>) -> bool {
+    manager.shutdown_graceful(Duration::from_secs(3));
+    true
+}
+
+#[tauri::command]
 fn kipivo_set_keep_alive(keep_alive: bool, manager: State<'_, DaemonSidecarManager>) -> bool {
     manager.set_keep_running_on_window_close(keep_alive)
 }
@@ -54,10 +61,17 @@ fn kipivo_set_keep_alive(keep_alive: bool, manager: State<'_, DaemonSidecarManag
 pub fn run() {
     let app = tauri::Builder::default()
         .manage(DaemonSidecarManager::default())
+        .setup(|app| {
+            tray::setup_tray(app)?;
+            Ok(())
+        })
         .on_window_event(|window, event| {
-            if let WindowEvent::CloseRequested { .. } = event {
+            if let WindowEvent::CloseRequested { api, .. } = event {
                 let manager = window.state::<DaemonSidecarManager>();
-                if !manager.keep_running_on_window_close() {
+                if manager.keep_running_on_window_close() {
+                    api.prevent_close();
+                    let _ = window.hide();
+                } else {
                     manager.shutdown_graceful(Duration::from_secs(3));
                 }
             }
@@ -66,6 +80,7 @@ pub fn run() {
             kipivo_rpc,
             kipivo_daemon_status,
             kipivo_start_daemon,
+            kipivo_stop_daemon,
             kipivo_set_keep_alive
         ])
         .build(tauri::generate_context!())
