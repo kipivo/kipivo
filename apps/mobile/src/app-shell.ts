@@ -1,7 +1,7 @@
 import { startNativeBrowserAuth, type PendingNativeBrowserAuth } from "@kipivo/auth/client";
 import type { ParsedDiffFile } from "@kipivo/features/diff";
 import type { Approval } from "@kipivo/protocol/domain";
-import type { Locale } from "@kipivo/ui/i18n";
+import type { Locale } from "@kipivo/i18n";
 import {
   applyMobileDeepLink,
   createMobileShellState,
@@ -61,11 +61,13 @@ export class MobileCompanionShell {
     seq: 0,
   };
   #liveActivity: LiveActivityProjection | null = null;
-  #locale: Locale;
 
   constructor(options: { locale?: Locale } = {}) {
-    this.#locale = options.locale ?? "en";
-    this.#shell = createMobileShellState(this.#locale);
+    this.#shell = createMobileShellState(options.locale);
+  }
+
+  setLocale(locale: Locale): void {
+    this.#shell = { ...this.#shell, locale };
   }
 
   async beginCloudSignIn(webOrigin = "https://kipivo.com"): Promise<PendingNativeBrowserAuth> {
@@ -137,10 +139,10 @@ export class MobileCompanionShell {
     return {
       shell: this.#shell,
       activeHostId: this.#activeHostId,
-      inbox: buildInboxScreenProps(this.#approvals, this.#locale),
+      inbox: buildInboxScreenProps(this.#approvals, this.#shell.locale),
       review: buildReviewScreenProps(this.#diffRunId, this.#diffFiles),
-      terminal: buildTerminalScreenProps(this.#ptyState),
-      hosts: buildHostsScreenProps(this.#hosts, this.#activeHostId !== null, this.#locale),
+      terminal: buildTerminalScreenProps(this.#ptyState, this.#shell.locale),
+      hosts: buildHostsScreenProps(this.#hosts, this.#activeHostId !== null, this.#shell.locale),
       liveActivity: this.#liveActivity,
     };
   }

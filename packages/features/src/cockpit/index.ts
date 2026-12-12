@@ -3,7 +3,8 @@ export type CockpitTabKind = "chat" | "pty" | "diff" | "checks" | "checkpoints" 
 export interface CockpitTab {
   id: string;
   kind: CockpitTabKind;
-  title: string;
+  /** Optional custom title. The view localizes built-in tabs by kind. */
+  title?: string;
   resourceId: string;
 }
 

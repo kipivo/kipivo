@@ -1,3 +1,4 @@
+import { useTranslations } from "@kipivo/i18n/web";
 import { AUTH_ROUTES, type AuthSession, type CloudDeviceSummary } from "@kipivo/auth";
 import { createAuthClient } from "@kipivo/auth/client";
 import { Badge, Button, EmptyState, Panel } from "@kipivo/ui/web";
@@ -9,11 +10,12 @@ export const Route = createFileRoute("/devices")({
 });
 
 function DevicesPage() {
+  const t = useTranslations();
   const navigate = useNavigate();
   const [session, setSession] = useState<AuthSession | null>(null);
   const [loading, setLoading] = useState(true);
   const [devices, setDevices] = useState<CloudDeviceSummary[]>([]);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<"devices.loadError" | "devices.revokeError" | null>(null);
   const authClient = useMemo(() => createAuthClient({ apiBaseUrl: "" }), []);
 
   const refreshDevices = useCallback(async () => {
@@ -27,8 +29,8 @@ function DevicesPage() {
         return;
       }
       setDevices(await authClient.listDevices());
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "Failed to load devices");
+    } catch {
+      setError("devices.loadError");
     } finally {
       setLoading(false);
     }
@@ -36,6 +38,9 @@ function DevicesPage() {
 
   useEffect(() => {
     void refreshDevices();
+    const refresh = () => void refreshDevices();
+    window.addEventListener("kipivo:auth-changed", refresh);
+    return () => window.removeEventListener("kipivo:auth-changed", refresh);
   }, [refreshDevices]);
 
   async function handleRevoke(deviceId: string) {
@@ -43,15 +48,15 @@ function DevicesPage() {
     try {
       await authClient.revokeDevice(deviceId);
       await refreshDevices();
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "Failed to revoke device");
+    } catch {
+      setError("devices.revokeError");
     }
   }
 
   return (
     <Panel
-      title="Registered Devices & Lost-Device Revocation"
-      description="Revoking a device immediately invalidates cloud relay credentials and triggers local Core blocklisting."
+      title={t("devices.title")}
+      description={t("devices.description")}
       actions={
         session ? (
           <Button
@@ -60,36 +65,36 @@ function DevicesPage() {
             disabled={loading}
             onClick={() => void refreshDevices()}
           >
-            {loading ? "Refreshing..." : "Refresh"}
+            {loading ? t("devices.refreshing") : t("common.refresh")}
           </Button>
         ) : null
       }
     >
-      {error && <p className="mb-3 text-xs text-rose-500">{error}</p>}
+      {error && <p className="mb-3 text-xs text-rose-500">{t(error)}</p>}
 
       {loading ? (
-        <p className="py-8 text-center text-sm text-muted-foreground">Loading devices...</p>
+        <p className="py-8 text-center text-sm text-muted-foreground">{t("devices.loading")}</p>
       ) : !session ? (
         <EmptyState
-          title="Sign in to manage your devices"
-          text="Sign in with your Kipivo Cloud account to view paired Desktop, CLI, and Mobile devices or revoke lost hardware."
+          title={t("devices.login")}
+          text={t("devices.loginText")}
           action={
             <Button
               size="sm"
               variant="primary"
               onClick={() => void navigate({ to: AUTH_ROUTES.signIn })}
             >
-              Sign In
+              {t("common.signIn")}
             </Button>
           }
         />
       ) : devices.length === 0 ? (
         <EmptyState
-          title="No paired devices yet"
-          text="Run `kipivo auth login` in your terminal or sign in from Kipivo Desktop—your device will appear here automatically."
+          title={t("devices.empty")}
+          text={t("devices.emptyText")}
           action={
             <Button size="sm" variant="secondary" onClick={() => void refreshDevices()}>
-              Check Again
+              {t("devices.retry")}
             </Button>
           }
         />
@@ -110,14 +115,14 @@ function DevicesPage() {
                 </div>
               </div>
               {dev.revokedAt ? (
-                <Badge tone="danger">Revoked</Badge>
+                <Badge tone="danger">{t("devices.revoked")}</Badge>
               ) : (
                 <Button
                   size="sm"
                   variant="destructive"
                   onClick={() => void handleRevoke(dev.deviceId)}
                 >
-                  Revoke
+                  {t("common.revoke")}
                 </Button>
               )}
             </div>

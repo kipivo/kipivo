@@ -6,6 +6,7 @@ const ALLOWED_WORKSPACE_DEPS = {
   "apps/desktop": new Set([
     "@kipivo/auth",
     "@kipivo/features",
+    "@kipivo/i18n",
     "@kipivo/ui",
     "@kipivo/client",
     "@kipivo/contract",
@@ -14,6 +15,7 @@ const ALLOWED_WORKSPACE_DEPS = {
   "apps/mobile": new Set([
     "@kipivo/auth",
     "@kipivo/features",
+    "@kipivo/i18n",
     "@kipivo/ui",
     "@kipivo/client",
     "@kipivo/contract",
@@ -26,7 +28,13 @@ const ALLOWED_WORKSPACE_DEPS = {
     "@kipivo/protocol",
     "@kipivo/daemon", // Restricted to src/commands/serve.ts at source level
   ]),
-  "apps/web": new Set(["@kipivo/auth", "@kipivo/ui", "@kipivo/contract", "@kipivo/protocol"]),
+  "apps/web": new Set([
+    "@kipivo/auth",
+    "@kipivo/i18n",
+    "@kipivo/ui",
+    "@kipivo/contract",
+    "@kipivo/protocol",
+  ]),
   "apps/api": new Set([
     "@kipivo/auth",
     "@kipivo/db",
@@ -42,7 +50,13 @@ const ALLOWED_WORKSPACE_DEPS = {
     "@kipivo/link",
     "@kipivo/protocol",
   ]),
-  "packages/features": new Set(["@kipivo/ui", "@kipivo/client", "@kipivo/protocol"]),
+  "packages/i18n": new Set([]),
+  "packages/features": new Set([
+    "@kipivo/i18n",
+    "@kipivo/ui",
+    "@kipivo/client",
+    "@kipivo/protocol",
+  ]),
   "packages/client": new Set(["@kipivo/contract", "@kipivo/protocol", "@kipivo/link"]),
   "packages/contract": new Set(["@kipivo/protocol"]),
   "packages/auth": new Set(["@kipivo/protocol"]),
@@ -211,6 +225,7 @@ export function checkWorkspaceArchitecture(rootDir) {
             spec.startsWith("react-dom/") ||
             spec.endsWith("/web") ||
             spec.includes("/web/") ||
+            spec === "@kipivo/i18n/desktop" ||
             spec === "@kipivo/link/node" ||
             spec.startsWith("@kipivo/link/node/")
           ) {

@@ -19,6 +19,7 @@
     "@kipivo/client": "workspace:",
     "@kipivo/contract": "workspace:",
     "@kipivo/features": "workspace:",
+    "@kipivo/i18n": "workspace:",
     "@kipivo/protocol": "workspace:",
     "@kipivo/ui": "workspace:",
     "zod": "catalog:"

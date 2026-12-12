@@ -36,18 +36,20 @@ test("blocks illegal cross-layer imports across core, cli, web, and mobile", () 
       name: "mobile",
       dependencies: { "@kipivo/ui": "workspace:*" },
     }),
+    "apps/mobile/src/desktop.ts": 'import { useLocale } from "@kipivo/i18n/desktop";\n',
     "apps/mobile/src/bad.ts":
       'import { Button } from "@kipivo/ui/web";\nexport const b = Button;\n',
   });
 
   try {
     const errors = checkWorkspaceArchitecture(dir);
-    assert.equal(errors.length, 5, `Expected 5 errors, got: ${errors.join("\n")}`);
+    assert.equal(errors.length, 6, `Expected 6 errors, got: ${errors.join("\n")}`);
     assert.ok(errors.some((e) => e.includes("packages/core/src/bad.ts")));
     assert.ok(errors.some((e) => e.includes("apps/cli/src/commands/run.ts")));
     assert.ok(errors.some((e) => e.includes("apps/web/src/bad.ts") && e.includes("contract/core")));
     assert.ok(errors.some((e) => e.includes("apps/web/src/bad.ts") && e.includes("auth/server")));
     assert.ok(errors.some((e) => e.includes("apps/mobile/src/bad.ts")));
+    assert.ok(errors.some((e) => e.includes("@kipivo/i18n/desktop")));
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
   }

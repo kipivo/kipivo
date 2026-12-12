@@ -1,4 +1,4 @@
-import { createTranslator, type Locale } from "@kipivo/ui/i18n";
+import { createTranslator, type Locale } from "@kipivo/i18n";
 import { tokens, type DesignTokens } from "@kipivo/ui/tokens";
 import type { MobileDeepLinkRoute } from "./notifications.js";
 
@@ -74,12 +74,12 @@ export function buildMobileTabs(
     },
     {
       id: "review",
-      label: "Diff",
+      label: t("mobile.diff"),
       badgeCount: 0,
     },
     {
       id: "terminal",
-      label: "PTY",
+      label: t("mobile.terminal"),
       badgeCount: 0,
     },
     {

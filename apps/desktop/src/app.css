@@ -5,3 +5,4 @@
 @source "./components";
 @source "../../../packages/ui/src/web";
 @source "../../../packages/features/src/cockpit";
+@source "../../../packages/i18n/src/react.tsx";

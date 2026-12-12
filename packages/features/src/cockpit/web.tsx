@@ -1,3 +1,4 @@
+import { useTranslations } from "@kipivo/i18n/desktop";
 import type {
   Approval,
   Checkpoint,
@@ -36,6 +37,7 @@ export function CockpitLayoutView({
   onClosePane,
   renderTabContent,
 }: CockpitLayoutViewProps) {
+  const t = useTranslations();
   if (node.type === "split") {
     return (
       <div
@@ -65,13 +67,15 @@ export function CockpitLayoutView({
     );
   }
 
+  const title = (tab: CockpitTab) =>
+    tab.title ?? t(tab.kind === "goals" ? "panes.goalTab" : `panes.${tab.kind}`);
   const activeTab = node.tabs.find((t) => t.id === node.activeTabId) ?? node.tabs[0] ?? null;
   const isFocused = node.id === focusedPaneId;
 
   return (
     <Panel
       className={`min-h-0 min-w-0 flex-1 ${isFocused ? "ring-1 ring-primary" : ""}`}
-      title={activeTab?.title ?? "Empty Pane"}
+      title={activeTab ? title(activeTab) : t("panes.empty")}
       actions={
         <div className="flex items-center gap-1">
           {node.tabs.map((tab) => (
@@ -81,11 +85,11 @@ export function CockpitLayoutView({
               variant={tab.id === activeTab?.id ? "primary" : "ghost"}
               onClick={() => onSelectTab(node.id, tab.id)}
             >
-              {tab.title}
+              {title(tab)}
             </Button>
           ))}
           <Button size="sm" variant="ghost" onClick={() => onSplitPane(node.id, "horizontal")}>
-            Split
+            {t("panes.split")}
           </Button>
           <Button size="sm" variant="ghost" onClick={() => onClosePane(node.id)}>
             ×
@@ -105,17 +109,20 @@ export function ApprovalBanner({
   approval: Approval;
   onRespond: (approval: Approval, decision: "allow" | "deny", always?: boolean) => void;
 }) {
+  const t = useTranslations();
   return (
     <ApprovalCard
-      title={`${approval.actionKind} requires approval`}
+      title={t("panes.approval", { action: approval.actionKind })}
       description={approval.summary}
       risk="high"
+      approveLabel={t("common.approve")}
+      denyLabel={t("common.deny")}
       allowAlways
-      alwaysLabel="Allow for this Run"
+      alwaysLabel={t("panes.allow")}
       details={[
-        { label: "Approval ID", value: approval.id },
-        { label: "SHA-256 Digest", value: `${approval.digest.slice(0, 16)}...` },
-        { label: "Run", value: approval.runId },
+        { label: t("panes.approvalId"), value: approval.id },
+        { label: t("panes.digest"), value: `${approval.digest.slice(0, 16)}...` },
+        { label: t("panes.run"), value: approval.runId },
       ]}
       onApprove={({ always }) => onRespond(approval, "allow", always)}
       onDeny={() => onRespond(approval, "deny", false)}
@@ -140,10 +147,9 @@ export function PtyTerminalPane({
   onSendSignal?: (signal: PtySignal) => void;
   onRefreshSnapshot?: () => void;
 }) {
+  const t = useTranslations();
   const [inputCmd, setInputCmd] = useState("");
-  const lines: TerminalLogLine[] = (
-    screenText || "Waiting for headless VT snapshot from kipivod..."
-  )
+  const lines: TerminalLogLine[] = (screenText || t("panes.waiting"))
     .split(/\r?\n/)
     .filter((line) => line.length > 0)
     .map((message, index) => ({
@@ -169,7 +175,7 @@ export function PtyTerminalPane({
             PTY · {ptyId}
           </Badge>
           <Badge tone={owner === "human" ? "success" : "warning"}>
-            {owner === "human" ? "Human Takeover" : "Agent Managed"}
+            {owner === "human" ? t("panes.human") : t("panes.agent")}
           </Badge>
         </div>
         <div className="flex items-center gap-1.5">
@@ -179,12 +185,12 @@ export function PtyTerminalPane({
               variant="ghost"
               onClick={() => onToggleOwner(owner === "human" ? "agent" : "human")}
             >
-              {owner === "human" ? "Return to Agent" : "Take Over"}
+              {owner === "human" ? t("panes.return") : t("panes.takeOver")}
             </Button>
           )}
           {onRefreshSnapshot && (
             <Button size="sm" variant="ghost" onClick={onRefreshSnapshot}>
-              Snapshot
+              {t("panes.snapshot")}
             </Button>
           )}
           {onSendSignal && (
@@ -211,11 +217,7 @@ export function PtyTerminalPane({
                 submitCommand();
               }
             }}
-            placeholder={
-              owner === "human"
-                ? "Send command to persistent PTY..."
-                : "Switch to Human Takeover to type interactively"
-            }
+            placeholder={owner === "human" ? t("panes.command") : t("panes.switch")}
             disabled={owner !== "human"}
             className="flex-1 rounded-md border border-border bg-background px-2.5 py-1.5 font-mono text-xs text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-1 focus:ring-primary disabled:opacity-50"
           />
@@ -225,7 +227,7 @@ export function PtyTerminalPane({
             disabled={owner !== "human" || !inputCmd.trim()}
             onClick={submitCommand}
           >
-            Send
+            {t("panes.send")}
           </Button>
         </div>
       )}
@@ -255,6 +257,7 @@ export function DiffReviewPane({
   onSubmitComment?: (submission: DiffReviewCommentSubmission) => void;
   onResolveComment?: (comment: ReviewComment) => void;
 }) {
+  const t = useTranslations();
   const [draftTarget, setDraftTarget] = useState<{
     file: string;
     line: number;
@@ -264,12 +267,7 @@ export function DiffReviewPane({
   const [steerRun, setSteerRun] = useState(true);
 
   if (files.length === 0) {
-    return (
-      <EmptyState
-        title="No worktree diff changes yet"
-        text="Changes produced inside the isolated Git worktree will appear here for inline review."
-      />
-    );
+    return <EmptyState title={t("panes.noDiff")} text={t("panes.diffText")} />;
   }
 
   function handleLineClick(file: string, lineNumber: number, hunkHeader: string) {
@@ -304,7 +302,7 @@ export function DiffReviewPane({
         <div className="flex flex-col gap-2 rounded-md border border-primary/50 bg-card p-3">
           <div className="flex items-center justify-between text-xs">
             <span className="font-mono text-foreground">
-              Inline Review · {draftTarget.file}:L{draftTarget.line}
+              {t("panes.inline")} {draftTarget.file}:L{draftTarget.line}
             </span>
             <label className="flex items-center gap-1.5 text-muted-foreground">
               <input
@@ -312,7 +310,7 @@ export function DiffReviewPane({
                 checked={steerRun}
                 onChange={(e) => setSteerRun(e.target.checked)}
               />
-              Steer Agent Immediately
+              {t("panes.steer")}
             </label>
           </div>
           <div className="flex gap-2">
@@ -326,14 +324,14 @@ export function DiffReviewPane({
                   submitDraft();
                 }
               }}
-              placeholder="Leave a line-level review note..."
+              placeholder={t("panes.commentPrompt")}
               className="flex-1 rounded-md border border-border bg-background px-2.5 py-1.5 text-xs text-foreground focus:outline-none focus:ring-1 focus:ring-primary"
             />
             <Button size="sm" variant="primary" onClick={submitDraft}>
-              Comment
+              {t("panes.comment")}
             </Button>
             <Button size="sm" variant="ghost" onClick={() => setDraftTarget(null)}>
-              Cancel
+              {t("common.cancel")}
             </Button>
           </div>
         </div>
@@ -393,11 +391,11 @@ export function DiffReviewPane({
                     </div>
                     <div className="flex items-center gap-1.5">
                       <Badge tone={c.status === "resolved" ? "success" : "warning"}>
-                        {c.status}
+                        {t(`status.${c.status}`)}
                       </Badge>
                       {c.status === "open" && onResolveComment && (
                         <Button size="sm" variant="ghost" onClick={() => onResolveComment(c)}>
-                          Resolve
+                          {t("panes.resolve")}
                         </Button>
                       )}
                     </div>
@@ -423,11 +421,12 @@ export function CheckpointTimelinePane({
   onFork?: (cp: Checkpoint) => void;
   onMerge?: (strategy: MergeStrategy) => void;
 }) {
+  const t = useTranslations();
   return (
     <div className="flex flex-col gap-3">
       {onMerge && (
         <div className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-border bg-muted/20 p-2.5">
-          <span className="text-xs font-medium text-foreground">Worktree Merge Strategy</span>
+          <span className="text-xs font-medium text-foreground">{t("panes.strategy")}</span>
           <div className="flex items-center gap-1.5">
             {(["squash", "ff", "rebase", "keep_branch"] as const).map((strategy) => (
               <Button
@@ -436,7 +435,7 @@ export function CheckpointTimelinePane({
                 variant={strategy === "squash" ? "primary" : "secondary"}
                 onClick={() => onMerge(strategy)}
               >
-                {strategy}
+                {t(`panes.${strategy}`)}
               </Button>
             ))}
           </div>
@@ -444,10 +443,7 @@ export function CheckpointTimelinePane({
       )}
 
       {checkpoints.length === 0 ? (
-        <EmptyState
-          title="No Git checkpoints yet"
-          text="Kipivo records immutable Git checkpoints before risky tool calls so you can restore or fork a new Run DAG branch at any time."
-        />
+        <EmptyState title={t("panes.noCheckpoint")} text={t("panes.checkpointText")} />
       ) : (
         <div className="flex flex-col gap-2">
           {checkpoints.map((cp) => (
@@ -464,12 +460,12 @@ export function CheckpointTimelinePane({
               <div className="flex items-center gap-1.5">
                 {onFork && (
                   <Button size="sm" variant="secondary" onClick={() => onFork(cp)}>
-                    Fork Run
+                    {t("panes.fork")}
                   </Button>
                 )}
                 {onRestore && (
                   <Button size="sm" variant="ghost" onClick={() => onRestore(cp)}>
-                    Restore
+                    {t("panes.restore")}
                   </Button>
                 )}
               </div>
@@ -507,6 +503,7 @@ export function GoalsMemoryPane({
   onCreateGoal?: (title: string) => void;
   onResolveMemoryConflict?: (key: string, chosenValue: string) => void;
 }) {
+  const t = useTranslations();
   const [newGoalTitle, setNewGoalTitle] = useState("");
 
   return (
@@ -514,7 +511,7 @@ export function GoalsMemoryPane({
       <div className="flex flex-col gap-2">
         <div className="flex items-center justify-between">
           <span className="text-xs font-semibold tracking-wider text-muted-foreground uppercase">
-            Persistent Goals
+            {t("panes.goals")}
           </span>
           <Badge tone="info">{goals.length}</Badge>
         </div>
@@ -524,7 +521,7 @@ export function GoalsMemoryPane({
               type="text"
               value={newGoalTitle}
               onChange={(e) => setNewGoalTitle(e.target.value)}
-              placeholder="Add a multi-day milestone or ongoing invariant..."
+              placeholder={t("panes.goalPrompt")}
               className="flex-1 rounded-md border border-border bg-background px-2.5 py-1.5 text-xs text-foreground focus:outline-none focus:ring-1 focus:ring-primary"
             />
             <Button
@@ -537,12 +534,12 @@ export function GoalsMemoryPane({
                 setNewGoalTitle("");
               }}
             >
-              Add Goal
+              {t("panes.add")}
             </Button>
           </div>
         )}
         {goals.length === 0 ? (
-          <p className="text-xs text-muted-foreground">No persistent goals configured yet.</p>
+          <p className="text-xs text-muted-foreground">{t("panes.noGoals")}</p>
         ) : (
           goals.map((g) => (
             <div
@@ -561,16 +558,14 @@ export function GoalsMemoryPane({
       <div className="flex flex-col gap-2">
         <div className="flex items-center justify-between">
           <span className="text-xs font-semibold tracking-wider text-muted-foreground uppercase">
-            3-Layer Conflict-Aware Memory
+            {t("panes.memory")}
           </span>
           <Badge tone={memory.some((m) => m.conflict) ? "warning" : "success"}>
-            {memory.filter((m) => m.conflict).length} conflicts
+            {t("panes.conflicts", { count: memory.filter((m) => m.conflict).length })}
           </Badge>
         </div>
         {memory.length === 0 ? (
-          <p className="text-xs text-muted-foreground">
-            Recorded facts and [CONFLICT] flags appear here.
-          </p>
+          <p className="text-xs text-muted-foreground">{t("panes.facts")}</p>
         ) : (
           memory.map((entry) => (
             <div
@@ -579,7 +574,7 @@ export function GoalsMemoryPane({
             >
               <div className="flex items-center justify-between">
                 <span className="font-mono font-semibold text-foreground">{entry.key}</span>
-                {entry.conflict && <Badge tone="warning">[CONFLICT]</Badge>}
+                {entry.conflict && <Badge tone="warning">{t("panes.conflict")}</Badge>}
               </div>
               <div className="text-muted-foreground">{entry.value}</div>
               {entry.conflict && onResolveMemoryConflict && (
@@ -591,7 +586,7 @@ export function GoalsMemoryPane({
                       variant="secondary"
                       onClick={() => onResolveMemoryConflict(entry.key, candidate)}
                     >
-                      Keep: {candidate}
+                      {t("panes.keep")} {candidate}
                     </Button>
                   ))}
                 </div>

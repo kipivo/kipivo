@@ -1,3 +1,4 @@
+import { useTranslations } from "@kipivo/i18n/desktop";
 import type { KipivoClient } from "@kipivo/client";
 import { Badge, Button } from "@kipivo/ui/web";
 import { invoke } from "@tauri-apps/api/core";
@@ -57,6 +58,7 @@ function buildPairingUri(hostId: string): { uri: string; code: string; expiresAt
 }
 
 function PairingMatrixSvg({ value }: { value: string }) {
+  const t = useTranslations();
   const size = 15;
   const cells = useMemo(() => {
     const out: Array<{ x: number; y: number }> = [];
@@ -91,7 +93,7 @@ function PairingMatrixSvg({ value }: { value: string }) {
       height="165"
       viewBox={`0 0 ${size} ${size}`}
       role="img"
-      aria-label="Mobile host pairing QR code"
+      aria-label={t("settings.qr")}
       className="rounded-lg border border-border bg-white p-2"
     >
       {cells.map((cell) => (
@@ -117,6 +119,7 @@ export function SettingsDrawer({
   onClose,
   onStatusMessage,
 }: SettingsDrawerProps) {
+  const t = useTranslations();
   const [tab, setTab] = useState<DrawerTab>("models");
 
   // Models / ProviderPool state
@@ -204,7 +207,7 @@ export function SettingsDrawer({
     setNewModelId("");
     setNewBaseUrl("");
     await loadProviders();
-    setDrawerNotice("Saved model profile to local ProviderPool.");
+    setDrawerNotice(t("settings.saved"));
   }
 
   async function handleTestProvider(profileName: string) {
@@ -216,16 +219,16 @@ export function SettingsDrawer({
   async function handleSaveSecret() {
     if (!secretName.trim() || !secretValue.trim()) return;
     if (!isTauri) {
-      setDrawerNotice("Secret vault writes require native Tauri runtime.");
+      setDrawerNotice(t("settings.native"));
       return;
     }
     try {
       await invoke("kipivo_secret_set", { key: secretName.trim(), value: secretValue.trim() });
       setSecretValue("");
       await loadSecrets();
-      setDrawerNotice(`Saved "${secretName.trim()}" to 0600 local vault.`);
+      setDrawerNotice(t("settings.stored", { name: secretName.trim() }));
     } catch (err) {
-      setDrawerNotice(err instanceof Error ? err.message : "Failed to save secret");
+      setDrawerNotice(err instanceof Error ? err.message : t("settings.saveError"));
     }
   }
 
@@ -233,13 +236,13 @@ export function SettingsDrawer({
     if (!isTauri) return;
     await invoke("kipivo_secret_delete", { key }).catch(() => {});
     await loadSecrets();
-    setDrawerNotice(`Deleted "${key}" from local vault.`);
+    setDrawerNotice(t("settings.deleted", { name: key }));
   }
 
   async function handleRegisterMcp() {
     if (!mcpId.trim() || !mcpEndpoint.trim()) return;
     if (!connected) {
-      setDrawerNotice("Connect to Local Core daemon first to register MCP servers.");
+      setDrawerNotice(t("settings.connectMcp"));
       return;
     }
     try {
@@ -253,9 +256,9 @@ export function SettingsDrawer({
       setMcpId("");
       setMcpEndpoint("");
       await loadMcp();
-      setDrawerNotice(`Registered MCP server "${res.serverId}".`);
+      setDrawerNotice(t("settings.registered", { server: res.serverId }));
     } catch (err) {
-      setDrawerNotice(err instanceof Error ? err.message : "Failed to register MCP server");
+      setDrawerNotice(err instanceof Error ? err.message : t("settings.registerError"));
     }
   }
 
@@ -263,27 +266,27 @@ export function SettingsDrawer({
     if (!connected) return;
     await client.rpc.mcp.remove({ serverId }).catch(() => {});
     await loadMcp();
-    setDrawerNotice(`Removed MCP server "${serverId}".`);
+    setDrawerNotice(t("settings.removed", { server: serverId }));
   }
 
   async function handleExportDiagnostics() {
     if (!connected) {
-      setDrawerNotice("Connect to Local Core daemon to export redacted diagnostics.");
+      setDrawerNotice(t("settings.connectExport"));
       return;
     }
     const res = await client.rpc.diagnostics.export();
-    const msg = `Exported redacted diagnostics (${res.redactionCount} redactions): ${res.bundlePath}`;
+    const msg = t("settings.exported", { count: res.redactionCount, path: res.bundlePath });
     setDrawerNotice(msg);
     onStatusMessage(msg);
   }
 
   async function handleOnlineBackup() {
     if (!connected) {
-      setDrawerNotice("Connect to Local Core daemon to create an online SQLite backup.");
+      setDrawerNotice(t("settings.connectBackup"));
       return;
     }
     const res = await client.rpc.backup.create();
-    const msg = `Online SQLite backup created (${res.pagesCopied} pages): ${res.backupPath}`;
+    const msg = t("settings.created", { pages: res.pagesCopied, path: res.backupPath });
     setDrawerNotice(msg);
     onStatusMessage(msg);
   }
@@ -293,24 +296,24 @@ export function SettingsDrawer({
       <div className="flex h-full w-full max-w-lg flex-col border-l border-border bg-card shadow-2xl">
         <div className="flex items-center justify-between border-b border-border px-5 py-3.5">
           <div>
-            <h2 className="text-sm font-semibold text-foreground">
-              Settings, Secrets & Mobile Pairing
-            </h2>
-            <p className="text-xs text-muted-foreground">Host ID: {hostId}</p>
+            <h2 className="text-sm font-semibold text-foreground">{t("settings.title")}</h2>
+            <p className="text-xs text-muted-foreground">
+              {t("setup.hostId")} {hostId}
+            </p>
           </div>
           <Button size="sm" variant="ghost" onClick={onClose}>
-            Close
+            {t("settings.close")}
           </Button>
         </div>
 
         <div className="flex flex-wrap gap-1 border-b border-border px-4 py-2">
           {(
             [
-              ["models", "Models"],
-              ["keys", "Keys"],
+              ["models", t("settings.models")],
+              ["keys", t("settings.keys")],
               ["mcp", "MCP"],
-              ["pairing", "Pairing QR"],
-              ["maintenance", "Backup"],
+              ["pairing", t("settings.pairing")],
+              ["maintenance", t("settings.backup")],
             ] as const
           ).map(([id, label]) => (
             <Button
@@ -333,10 +336,7 @@ export function SettingsDrawer({
 
           {tab === "models" && (
             <div className="space-y-4">
-              <p className="text-xs text-muted-foreground">
-                Configure primary & failover LLM profiles for <code>PiHarnessAdapter</code>. Keys
-                are read from your local <code>0600</code> vault.
-              </p>
+              <p className="text-xs text-muted-foreground">{t("settings.profiles")}</p>
               <div className="space-y-2">
                 {providers.map((p) => (
                   <div
@@ -346,7 +346,7 @@ export function SettingsDrawer({
                     <div>
                       <strong>{p.name}</strong>{" "}
                       <Badge tone={p.hasApiKey ? "success" : "warning"}>
-                        {p.hasApiKey ? "Key Ready" : "No Key"}
+                        {p.hasApiKey ? t("settings.ready") : t("settings.noKey")}
                       </Badge>
                       <div className="font-mono text-[11px] text-muted-foreground">
                         {p.provider} · {p.modelId}
@@ -357,20 +357,20 @@ export function SettingsDrawer({
                       variant="secondary"
                       onClick={() => void handleTestProvider(p.name)}
                     >
-                      Test
+                      {t("settings.test")}
                     </Button>
                   </div>
                 ))}
               </div>
               <div className="space-y-2 border-t border-border pt-3">
                 <span className="text-xs font-semibold text-muted-foreground">
-                  Add Custom / OpenAI-Compatible Profile
+                  {t("settings.custom")}
                 </span>
                 <input
                   type="text"
                   value={newProfileName}
                   onChange={(e) => setNewProfileName(e.target.value)}
-                  placeholder="Profile name (e.g. openrouter-claude)"
+                  placeholder={t("settings.profile")}
                   className="w-full rounded-md border border-border bg-background px-3 py-1.5 text-xs"
                 />
                 <select
@@ -384,26 +384,24 @@ export function SettingsDrawer({
                 >
                   <option value="openai">OpenAI</option>
                   <option value="anthropic">Anthropic</option>
-                  <option value="openai-compatible">
-                    OpenAI-Compatible (Ollama/vLLM/OpenRouter)
-                  </option>
+                  <option value="openai-compatible">{t("settings.compatible")}</option>
                 </select>
                 <input
                   type="text"
                   value={newModelId}
                   onChange={(e) => setNewModelId(e.target.value)}
-                  placeholder="Model ID (e.g. gpt-5-codex or claude-sonnet-4-5)"
+                  placeholder={t("settings.model")}
                   className="w-full rounded-md border border-border bg-background px-3 py-1.5 font-mono text-xs"
                 />
                 <input
                   type="text"
                   value={newBaseUrl}
                   onChange={(e) => setNewBaseUrl(e.target.value)}
-                  placeholder="Optional Base URL (e.g. http://127.0.0.1:11434/v1)"
+                  placeholder={t("settings.url")}
                   className="w-full rounded-md border border-border bg-background px-3 py-1.5 font-mono text-xs"
                 />
                 <Button size="sm" variant="primary" onClick={() => void handleAddProviderProfile()}>
-                  Add Model Profile
+                  {t("settings.add")}
                 </Button>
               </div>
             </div>
@@ -412,8 +410,7 @@ export function SettingsDrawer({
           {tab === "keys" && (
             <div className="space-y-4">
               <p className="text-xs text-muted-foreground">
-                API keys are stored exclusively in your local <code>0600</code> vault (
-                <code>~/.kipivo/secrets.vault.json</code>) and never synced to Kipivo Cloud.
+                {t.rich("settings.vault", { code: (children) => <code>{children}</code> })}
               </p>
               <div className="space-y-2">
                 <input
@@ -427,19 +424,19 @@ export function SettingsDrawer({
                   type="password"
                   value={secretValue}
                   onChange={(e) => setSecretValue(e.target.value)}
-                  placeholder="Paste API key (stored write-only in UI)"
+                  placeholder={t("settings.key")}
                   className="w-full rounded-md border border-border bg-background px-3 py-1.5 font-mono text-xs"
                 />
                 <Button size="sm" variant="primary" onClick={() => void handleSaveSecret()}>
-                  Save to Local 0600 Vault
+                  {t("settings.save")}
                 </Button>
               </div>
               <div className="space-y-1.5 border-t border-border pt-3">
                 <span className="text-xs font-semibold text-muted-foreground">
-                  Stored Keys ({secretKeys.length})
+                  {t("settings.keyCount", { count: secretKeys.length })}
                 </span>
                 {secretKeys.length === 0 ? (
-                  <p className="text-xs text-muted-foreground">No secrets saved yet.</p>
+                  <p className="text-xs text-muted-foreground">{t("settings.empty")}</p>
                 ) : (
                   secretKeys.map((key) => (
                     <div
@@ -452,7 +449,7 @@ export function SettingsDrawer({
                         variant="ghost"
                         onClick={() => void handleDeleteSecret(key)}
                       >
-                        Remove
+                        {t("settings.remove")}
                       </Button>
                     </div>
                   ))
@@ -463,16 +460,13 @@ export function SettingsDrawer({
 
           {tab === "mcp" && (
             <div className="space-y-4">
-              <p className="text-xs text-muted-foreground">
-                Every MCP tool call is routed through Core PolicyEngine and deterministic SHA-256
-                Approval(digest).
-              </p>
+              <p className="text-xs text-muted-foreground">{t("settings.policy")}</p>
               <div className="space-y-2">
                 <input
                   type="text"
                   value={mcpId}
                   onChange={(e) => setMcpId(e.target.value)}
-                  placeholder="Server ID (e.g. linear, github)"
+                  placeholder={t("settings.server")}
                   className="w-full rounded-md border border-border bg-background px-3 py-1.5 text-xs"
                 />
                 <select
@@ -481,22 +475,25 @@ export function SettingsDrawer({
                   className="w-full rounded-md border border-border bg-background px-3 py-1.5 text-xs"
                 >
                   <option value="http_sse">HTTP / SSE JSON-RPC 2.0</option>
-                  <option value="runner_stdio">Isolated Stdio Process</option>
+                  <option value="runner_stdio">{t("settings.stdio")}</option>
                 </select>
                 <input
                   type="text"
                   value={mcpEndpoint}
                   onChange={(e) => setMcpEndpoint(e.target.value)}
-                  placeholder="https://mcp.example.com/sse or command path"
+                  placeholder={t("settings.endpoint")}
                   className="w-full rounded-md border border-border bg-background px-3 py-1.5 font-mono text-xs"
                 />
                 <Button size="sm" variant="primary" onClick={() => void handleRegisterMcp()}>
-                  Register MCP Server
+                  {t("settings.register")}
                 </Button>
               </div>
               <div className="space-y-2 border-t border-border pt-3">
                 <span className="text-xs font-semibold text-muted-foreground">
-                  Registered Servers ({mcpData.servers.length}) · Tools ({mcpData.tools.length})
+                  {t("settings.servers", {
+                    servers: mcpData.servers.length,
+                    tools: mcpData.tools.length,
+                  })}
                 </span>
                 {mcpData.servers.map((srv) => (
                   <div
@@ -514,7 +511,7 @@ export function SettingsDrawer({
                       variant="ghost"
                       onClick={() => void handleRemoveMcp(srv.serverId)}
                     >
-                      Remove
+                      {t("settings.remove")}
                     </Button>
                   </div>
                 ))}
@@ -524,19 +521,16 @@ export function SettingsDrawer({
 
           {tab === "pairing" && (
             <div className="space-y-4">
-              <p className="text-xs text-muted-foreground">
-                Scan or paste this short-lived Noise XX pairing URI in Kipivo Mobile to establish an
-                end-to-end encrypted link to this host.
-              </p>
+              <p className="text-xs text-muted-foreground">{t("settings.scan")}</p>
               <div className="flex items-center gap-4">
                 <PairingMatrixSvg value={ticket.uri} />
                 <div className="space-y-2 text-xs">
                   <div>
-                    <span className="text-muted-foreground">Pairing Code:</span>{" "}
+                    <span className="text-muted-foreground">{t("settings.code")}</span>{" "}
                     <strong className="font-mono text-sm">{ticket.code}</strong>
                   </div>
                   <div className="text-muted-foreground">
-                    Expires: {new Date(ticket.expiresAt).toLocaleTimeString()}
+                    {t("settings.expires", { time: new Date(ticket.expiresAt) })}
                   </div>
                   <div className="flex flex-wrap gap-2 pt-1">
                     <Button
@@ -544,17 +538,17 @@ export function SettingsDrawer({
                       variant="secondary"
                       onClick={() => {
                         void navigator.clipboard?.writeText(ticket.uri);
-                        setDrawerNotice("Copied pairing URI to clipboard.");
+                        setDrawerNotice(t("settings.copied"));
                       }}
                     >
-                      Copy URI
+                      {t("settings.copy")}
                     </Button>
                     <Button
                       size="sm"
                       variant="ghost"
                       onClick={() => setTicket(buildPairingUri(hostId))}
                     >
-                      Rotate Ticket
+                      {t("settings.rotate")}
                     </Button>
                   </div>
                 </div>
@@ -567,21 +561,17 @@ export function SettingsDrawer({
 
           {tab === "maintenance" && (
             <div className="space-y-3">
-              <p className="text-xs text-muted-foreground">
-                Create consistent online SQLite backups via Node 24{" "}
-                <code>DatabaseSync.backup()</code> or export a secret-redacted diagnostic bundle for
-                troubleshooting.
-              </p>
+              <p className="text-xs text-muted-foreground">{t("settings.maintenance")}</p>
               <div className="flex flex-wrap gap-2">
                 <Button size="sm" variant="primary" onClick={() => void handleOnlineBackup()}>
-                  Create Online SQLite Backup
+                  {t("settings.createBackup")}
                 </Button>
                 <Button
                   size="sm"
                   variant="secondary"
                   onClick={() => void handleExportDiagnostics()}
                 >
-                  Export Redacted Diagnostics
+                  {t("settings.export")}
                 </Button>
               </div>
             </div>

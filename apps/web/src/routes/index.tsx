@@ -1,3 +1,4 @@
+import { useTranslations } from "@kipivo/i18n/web";
 import { AUTH_ROUTES } from "@kipivo/auth";
 import { FeatureBento, HeroSection } from "@kipivo/ui/web";
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
@@ -7,59 +8,56 @@ export const Route = createFileRoute("/")({
 });
 
 function LandingPage() {
+  const t = useTranslations();
   const navigate = useNavigate();
 
   return (
     <div className="flex flex-col gap-12">
       <HeroSection
-        badge="Local-first · Zero Cloud Source Storage"
-        title="Your machine is the authority. Agents run locally, you steer from anywhere."
-        description="Kipivo runs Core, Node 24 SQLite + FTS5, persistent PTYs, isolated Git worktrees, and pi-powered agents directly on your laptop or 64-core host."
+        badge={t("home.badge")}
+        title={t("home.title")}
+        description={t("home.description")}
         installCommand="curl -fsSL https://kipivo.com/install.sh | sh"
-        primaryLabel="Create Account"
-        secondaryLabel="Sign In"
+        primaryLabel={t("common.signUp")}
+        secondaryLabel={t("common.signIn")}
         onPrimaryClick={() => void navigate({ to: AUTH_ROUTES.signUp })}
         onSecondaryClick={() => void navigate({ to: AUTH_ROUTES.signIn })}
       />
 
       <FeatureBento
-        eyebrow="Architecture"
-        title="Built for offline authority and native-key security"
-        subtitle="The web portal handles marketing, account sign-in, native PKCE callbacks, and lost-device revocation—never touching your E2EE keys or workspace files."
+        eyebrow={t("home.architecture")}
+        title={t("home.heading")}
+        subtitle={t("home.subtitle")}
         items={[
           {
             id: "local-authority",
             eyebrow: "SQLite WAL + FTS5",
-            title: "Offline Local Core",
-            description:
-              "Single-writer local SQLite with CQRS-Lite transactions, built-in full-text search, and online backups.",
+            title: t("home.local"),
+            description: t("home.localText"),
             span: "wide",
             metric: "0 ms",
-            metricLabel: "Cloud dependency for local loops",
+            metricLabel: t("home.cloud"),
           },
           {
             id: "native-keys",
             eyebrow: "Noise XX / IK",
-            title: "Native Keystore Only",
-            description:
-              "All E2EE private keys stay in macOS Keychain, Windows Credential Manager, iOS Keychain, and Android Keystore.",
+            title: t("home.keys"),
+            description: t("home.keysText"),
           },
           {
             id: "digest-approvals",
             eyebrow: "PolicyEngine",
-            title: "Digest-Bound Approvals",
-            description:
-              "Risky shell commands, L3 kernel edits, and skill scripts pause for SHA-256 digest verification.",
+            title: t("home.approvals"),
+            description: t("home.approvalsText"),
           },
           {
             id: "runner-pty",
             eyebrow: "Rust kipivod",
-            title: "Worktrees + Persistent PTY",
-            description:
-              "base_sha .kipivo.toml verification, headless VT screen snapshots, and up to 64 parallel bare-metal slots.",
+            title: t("home.worktrees"),
+            description: t("home.worktreesText"),
             span: "wide",
             metric: "1..64",
-            metricLabel: "Concurrent worktree slots",
+            metricLabel: t("home.slots"),
           },
         ]}
       />

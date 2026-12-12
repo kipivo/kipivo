@@ -36,9 +36,12 @@ catalogs:
     '@voidmix/drizzle':
       specifier: 0.3.2
       version: 0.3.2
+    '@voidmix/intl':
+      specifier: 1.0.0
+      version: 1.0.0
     '@voidmix/ui':
-      specifier: 0.1.2
-      version: 0.1.2
+      specifier: 0.1.4
+      version: 0.1.4
     better-auth:
       specifier: 1.7.30
       version: 1.7.30
@@ -221,6 +224,9 @@ importers:
       '@kipivo/features':
         specifier: 'workspace:'
         version: link:../../packages/features
+      '@kipivo/i18n':
+        specifier: 'workspace:'
+        version: link:../../packages/i18n
       '@kipivo/protocol':
         specifier: 'workspace:'
         version: link:../../packages/protocol
@@ -238,7 +244,7 @@ importers:
         version: 2.13.0
       '@voidmix/ui':
         specifier: 'catalog:'
-        version: 0.1.2(@tanstack/react-router@1.171.0(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(tailwindcss@4.3.5)(vite@8.4.2(@types/node@24.10.0)(jiti@2.7.0))
+        version: 0.1.4(@tanstack/react-router@1.171.0(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(tailwindcss@4.3.5)(vite@8.4.2(@types/node@24.10.0)(jiti@2.7.0))
       react:
         specifier: 'catalog:'
         version: 19.3.1
@@ -282,6 +288,9 @@ importers:
       '@kipivo/features':
         specifier: 'workspace:'
         version: link:../../packages/features
+      '@kipivo/i18n':
+        specifier: 'workspace:'
+        version: link:../../packages/i18n
       '@kipivo/protocol':
         specifier: 'workspace:'
         version: link:../../packages/protocol
@@ -304,6 +313,9 @@ importers:
       '@kipivo/contract':
         specifier: 'workspace:'
         version: link:../../packages/contract
+      '@kipivo/i18n':
+        specifier: 'workspace:'
+        version: link:../../packages/i18n
       '@kipivo/protocol':
         specifier: 'workspace:'
         version: link:../../packages/protocol
@@ -318,7 +330,7 @@ importers:
         version: 1.170.1(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(rolldown@1.4.0)(vite@8.4.2(@types/node@24.10.0)(jiti@2.7.0))
       '@voidmix/ui':
         specifier: 'catalog:'
-        version: 0.1.2(@tanstack/react-router@1.171.0(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(tailwindcss@4.3.5)(vite@8.4.2(@types/node@24.10.0)(jiti@2.7.0))
+        version: 0.1.4(@tanstack/react-router@1.171.0(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(tailwindcss@4.3.5)(vite@8.4.2(@types/node@24.10.0)(jiti@2.7.0))
       react:
         specifier: 'catalog:'
         version: 19.3.1
@@ -492,6 +504,9 @@ importers:
       '@kipivo/client':
         specifier: 'workspace:'
         version: link:../client
+      '@kipivo/i18n':
+        specifier: 'workspace:'
+        version: link:../i18n
       '@kipivo/protocol':
         specifier: 'workspace:'
         version: link:../protocol
@@ -508,6 +523,28 @@ importers:
       react:
         specifier: 'catalog:'
         version: 19.3.1
+
+  packages/i18n:
+    dependencies:
+      '@voidmix/intl':
+        specifier: 'catalog:'
+        version: 1.0.0(@babel/parser@7.29.18)(react@19.3.1)
+    devDependencies:
+      '@types/node':
+        specifier: catalog:dev
+        version: 24.10.0
+      '@types/react':
+        specifier: catalog:dev
+        version: 19.3.3
+      '@types/react-dom':
+        specifier: catalog:dev
+        version: 19.2.3(@types/react@19.3.3)
+      react:
+        specifier: 'catalog:'
+        version: 19.3.1
+      react-dom:
+        specifier: 'catalog:'
+        version: 19.3.1(react@19.3.1)
 
   packages/link:
     dependencies:
@@ -559,7 +596,7 @@ importers:
         version: 1.9.0(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
       '@voidmix/ui':
         specifier: 'catalog:'
-        version: 0.1.2(@tanstack/react-router@1.171.0(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(tailwindcss@4.3.5)(vite@8.4.2(@types/node@24.10.0)(jiti@2.7.0))
+        version: 0.1.4(@tanstack/react-router@1.171.0(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(tailwindcss@4.3.5)(vite@8.4.2(@types/node@24.10.0)(jiti@2.7.0))
     devDependencies:
       '@types/node':
         specifier: catalog:dev
@@ -915,6 +952,15 @@ packages:
 
   '@floating-ui/utils@0.2.12':
     resolution: {integrity: sha512-HpCo8tmWzLVad5s2d19EhAz5zqrrQ6s69qd6moPMQvkOuSwDT1YgRfWSVuc4ennqrgv3OHppiOGMQ7oC13yIww==}
+
+  '@formatjs/fast-memoize@3.1.8':
+    resolution: {integrity: sha512-Y9YFFfeBDkAWmLWD3LVNHbHlyELsP2lYRNoY6+QhtPh1/ujCiX5QYBzAqe0cWdkCxKVezHLt0qjWz1veEUV7UA==}
+
+  '@formatjs/icu-messageformat-parser@3.5.23':
+    resolution: {integrity: sha512-iB1fYfhtSGd8uH9A8b1m01Ujcv6QtQnJasefP3jPApmz72L/zNipzf3BdoinTMd1xuviVChjUJWL60iTwjUQ+w==}
+
+  '@formatjs/icu-skeleton-parser@2.1.13':
+    resolution: {integrity: sha512-IdAJ9NrHn7AF0zqncD9UpxQozTYyJtbwwrZnJMEKVxTcOOXtVkUb2XYTpNOGTAv58NCsk0rjRB9G+i2SvBmGAQ==}
 
   '@google/genai@3.6.1':
     resolution: {integrity: sha512-DQIkZkl+VoZc+RUSaJ41vRuywjQDpP0t/oUf5/ddQhNW6JsPjVULW2EgHmuJ1mrr6ACtrmUdPlqtNXF1yfKySg==}
@@ -1371,6 +1417,9 @@ packages:
   '@rolldown/pluginutils@1.1.2':
     resolution: {integrity: sha512-9r1cDtD0TxNBF9lVoW3Xj29xy+K+6581w4SN++wpqCDp+PG7i6hL1iU6H3pxy0ULkApALahn4s8uvN/AsKAIWA==}
 
+  '@schummar/icu-type-parser@1.29.0':
+    resolution: {integrity: sha512-hwRC+vDdvN3Kcr0TTKS6acGSgJgFY4R1Hqgg2F3JKNarXi3ndO6CRBELX4COdlGs2pqS5N2sHKcAmz4QkWDoKw==}
+
   '@smithy/core@3.42.0':
     resolution: {integrity: sha512-qyh3zXvxCWOLWa6cyQEsyEDDIwUoBExz6cp5Aj2LOwbO3mgrFB8POL0wggbCXRrUt7gRDkgmVH3w2TP/UBiuFA==}
     engines: {node: '>=18.0.0'}
@@ -1737,8 +1786,21 @@ packages:
       postgres:
         optional: true
 
-  '@voidmix/themes@0.1.2':
-    resolution: {integrity: sha512-DODjstivhA8oynev1CvkixBtBpmsM9pbAxesf6YKpZaJbr7UiliPMZyxRcE+Pei7cvE9hl6ExID37cfOCY10+Q==}
+  '@voidmix/intl@1.0.0':
+    resolution: {integrity: sha512-VvsnsSy6Kr4cpHfB+09WsXV30apB68hxDWk/OH4G/gfodydw4YyPcykFjIGQyGLbwnOihcTXIEIbHpHw2iyjYw==}
+    engines: {node: '>=20'}
+    hasBin: true
+    peerDependencies:
+      '@babel/parser': ^7.28.0
+      react: '>=18.0.0'
+    peerDependenciesMeta:
+      '@babel/parser':
+        optional: true
+      react:
+        optional: true
+
+  '@voidmix/themes@0.2.1':
+    resolution: {integrity: sha512-2bV2ASDb8IPVZ8a8rh9leanqZ2BMzVoCxMqvFGLRW0P2aHsBI6EY6lIPQC6RfOMfoBIROZiNLBRyjD9CafU15w==}
     engines: {node: '>=20'}
     peerDependencies:
       '@tanstack/react-router': ^1.0.0
@@ -1750,8 +1812,8 @@ packages:
       react-dom:
         optional: true
 
-  '@voidmix/ui@0.1.2':
-    resolution: {integrity: sha512-ztZ3O9tS5/tXnFppWzB+sznF78Kf2o2B/tOXvIWsc+Mxa2ThB5DVbwQ66Du+pzwGV29QZT14MFXXSvhB4y7s/A==}
+  '@voidmix/ui@0.1.4':
+    resolution: {integrity: sha512-zBKDuft4lIGnw4n0v8zQKAvMlP23WGqQvsx1qhKELBKf6W/c3je1L0J8Mr3tMPiO323IOT4s1PnMo4/byOHxng==}
     peerDependencies:
       react: ^19.0.0
       react-dom: ^19.0.0
@@ -2211,6 +2273,9 @@ packages:
   https-proxy-agent@9.1.0:
     resolution: {integrity: sha512-ag87y7cJJ9/3+GxFr8Oy4O5faDsGRGnBGsJj/YjOSsSx/5eadKLYTMPlzuR6obgoCDDm0abAAZitXXQkMOPSpA==}
     engines: {node: '>= 20'}
+
+  intl-messageformat@12.2.1:
+    resolution: {integrity: sha512-GvlBHj5Blu0ro39QT/QEbX3I23GAYvDh9/B+l33NnXjmYe/UoqFgZjNZoqPa6QdWwAliP/i27y5JeKjFkqlbRA==}
 
   isbot@5.2.5:
     resolution: {integrity: sha512-gspMa/NLiRYqjwiqbvtnUdqNTkeERrELY3L8ZmVmpqiX0k28zyu9mrMYNNQACbhUhIVaD4kVlTmoCIb0/9FUFA==}
@@ -3197,6 +3262,14 @@ snapshots:
 
   '@floating-ui/utils@0.2.12': {}
 
+  '@formatjs/fast-memoize@3.1.8': {}
+
+  '@formatjs/icu-messageformat-parser@3.5.23':
+    dependencies:
+      '@formatjs/icu-skeleton-parser': 2.1.13
+
+  '@formatjs/icu-skeleton-parser@2.1.13': {}
+
   '@google/genai@3.6.1':
     dependencies:
       google-auth-library: 10.9.1
@@ -3474,6 +3547,8 @@ snapshots:
     optional: true
 
   '@rolldown/pluginutils@1.1.2': {}
+
+  '@schummar/icu-type-parser@1.29.0': {}
 
   '@smithy/core@3.42.0':
     dependencies:
@@ -3884,20 +3959,28 @@ snapshots:
       drizzle-kit: 1.0.0-rc.6(drizzle-orm@1.0.0-rc.6(@electric-sql/pglite@0.6.3)(postgres@4.3.0)(zod@4.6.7))
       postgres: 4.3.0
 
-  '@voidmix/themes@0.1.2(@tanstack/react-router@1.171.0(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(react-dom@19.3.1(react@19.3.1))(react@19.3.1)':
+  '@voidmix/intl@1.0.0(@babel/parser@7.29.18)(react@19.3.1)':
+    dependencies:
+      '@schummar/icu-type-parser': 1.29.0
+      intl-messageformat: 12.2.1
+    optionalDependencies:
+      '@babel/parser': 7.29.18
+      react: 19.3.1
+
+  '@voidmix/themes@0.2.1(@tanstack/react-router@1.171.0(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(react-dom@19.3.1(react@19.3.1))(react@19.3.1)':
     dependencies:
       react: 19.3.1
     optionalDependencies:
       '@tanstack/react-router': 1.171.0(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
       react-dom: 19.3.1(react@19.3.1)
 
-  '@voidmix/ui@0.1.2(@tanstack/react-router@1.171.0(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(tailwindcss@4.3.5)(vite@8.4.2(@types/node@24.10.0)(jiti@2.7.0))':
+  '@voidmix/ui@0.1.4(@tanstack/react-router@1.171.0(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(tailwindcss@4.3.5)(vite@8.4.2(@types/node@24.10.0)(jiti@2.7.0))':
     dependencies:
       '@animate-ui/react': 2.4.6(@base-ui/react@1.9.0(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(motion@14.14.0(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
       '@base-ui/react': 1.9.0(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
       '@hugeicons/core-free-icons': 4.4.0
       '@hugeicons/react': 1.1.10(react@19.3.1)
-      '@voidmix/themes': 0.1.2(@tanstack/react-router@1.171.0(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
+      '@voidmix/themes': 0.2.1(@tanstack/react-router@1.171.0(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
       base-cmdk: 1.0.0(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
       class-variance-authority: 0.7.1
       clsx: 2.1.1
@@ -4169,6 +4252,11 @@ snapshots:
     transitivePeerDependencies:
       - kerberos
       - supports-color
+
+  intl-messageformat@12.2.1:
+    dependencies:
+      '@formatjs/fast-memoize': 3.1.8
+      '@formatjs/icu-messageformat-parser': 3.5.23
 
   isbot@5.2.5: {}
 

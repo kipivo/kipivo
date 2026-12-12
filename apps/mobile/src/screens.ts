@@ -1,6 +1,6 @@
 import type { ParsedDiffFile } from "@kipivo/features/diff";
 import type { Approval } from "@kipivo/protocol/domain";
-import { createTranslator, type Locale } from "@kipivo/ui/i18n";
+import { createTranslator, type Locale } from "@kipivo/i18n";
 import { tokens, type DesignTokens } from "@kipivo/ui/tokens";
 import type { PairedHostProfile } from "./pairing.js";
 import type { MobilePtyViewState } from "./pty.js";
@@ -119,7 +119,7 @@ export function buildTerminalScreenProps(
   return {
     ptyId: snapshot.ptyId,
     readOnly: snapshot.readOnly,
-    statusLabel: snapshot.readOnly ? "Read-only (pty:read)" : "Interactive (pty:write)",
+    statusLabel: snapshot.readOnly ? t("mobile.readOnly") : t("mobile.interactive"),
     lines: snapshot.lines,
     cursor: { row: snapshot.cursorRow, col: snapshot.cursorCol },
     theme: tokens,

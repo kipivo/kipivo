@@ -28,6 +28,7 @@
   },
   "dependencies": {
     "@kipivo/client": "workspace:",
+    "@kipivo/i18n": "workspace:",
     "@kipivo/protocol": "workspace:",
     "@kipivo/ui": "workspace:"
   },

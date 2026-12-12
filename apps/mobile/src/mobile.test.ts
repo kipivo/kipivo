@@ -13,6 +13,7 @@ import {
   buildTerminalScreenProps,
   buildVoiceTaskDraft,
   createMobileShellState,
+  MobileCompanionShell,
   MobilePtyController,
   MobileReviewController,
   parseContentFreePushPayload,
@@ -345,4 +346,19 @@ test("Voice task draft redacts secrets and requires confirmation; screen view-mo
   );
   assert.equal(hostsVm.statusLabel, "已连接");
   assert.equal(hostsVm.hosts[0]?.sasCode, "123-456");
+});
+
+test("changing language updates the current mobile screens without resetting navigation", () => {
+  const shell = new MobileCompanionShell();
+  shell.selectTab("terminal");
+  assert.equal(shell.snapshot().terminal.statusLabel, "Read-only (pty:read)");
+  shell.setLocale("zh-CN");
+  const next = shell.snapshot();
+  assert.equal(next.shell.activeTab, "terminal");
+  assert.equal(next.terminal.statusLabel, "只读 (pty:read)");
+  assert.equal(next.inbox.denyLabel, "拒绝");
+  assert.equal(next.hosts.statusLabel, "离线");
+  assert.equal(buildMobileTabs(next.shell, 0)[2]?.label, "终端");
+  shell.setLocale("en");
+  assert.equal(shell.snapshot().hosts.statusLabel, "Offline");
 });

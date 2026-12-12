@@ -41,8 +41,12 @@
       }
     },
     {
-      "files": ["packages/client/src/**/*.ts", "packages/ui/src/{tokens,i18n}/**/*.ts"],
-      "excludeFiles": ["**/*.test.ts"],
+      "files": [
+        "packages/client/src/**/*.ts",
+        "packages/ui/src/tokens/**/*.ts",
+        "packages/i18n/src/**/*.{ts,tsx}"
+      ],
+      "excludeFiles": ["**/*.test.{ts,tsx}"],
       "plugins": ["eslint", "import"],
       "rules": {
         "import/no-nodejs-modules": "error",
