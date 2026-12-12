@@ -25,6 +25,9 @@ export const zh = defineLocale<typeof en>()({
   },
   cockpit: {
     initializing: "正在初始化 Kipivo 桌面端…",
+    refreshError: "工作区刷新失败，请确认当前状态后再重试。",
+    sendUnavailable: "请先连接本地 Core 并打开项目，再发送任务。",
+    sendError: "无法确认任务是否送达，请先检查运行列表再重试。",
     reviewError: "无法加载所选运行的评审内容。",
     interrupted: "实时输出中断，正在重新连接… 部分终端或模型输出可能缺失。",
     reconnected: "已重新连接，部分实时输出可能缺失。",

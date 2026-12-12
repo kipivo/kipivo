@@ -1,4 +1,5 @@
-import { LocaleProvider, getClientLocale, useTranslations } from "@kipivo/i18n/desktop";
+import { LocaleProvider, getClientLocale, useLocale, useTranslations } from "@kipivo/i18n/desktop";
+import { VoidmixProvider } from "@kipivo/ui/web";
 import { createIsomorphicFn } from "@tanstack/react-start";
 import { getRequest, setResponseHeader } from "@tanstack/react-start/server";
 import { resolveLocale } from "@kipivo/i18n/server";
@@ -45,11 +46,12 @@ function RootDocument({ children }: { children: ReactNode }) {
 }
 
 function DesktopLayout() {
+  const { locale } = useLocale();
   const t = useTranslations();
   return (
-    <>
+    <VoidmixProvider locale={locale}>
       <title>{t("cockpit.title")}</title>
       <Outlet />
-    </>
+    </VoidmixProvider>
   );
 }

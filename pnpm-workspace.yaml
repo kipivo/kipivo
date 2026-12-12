@@ -18,7 +18,7 @@ catalog:
   "@voidmix/drizzle": "0.3.2"
   "@voidmix/env": "0.1.0"
   "@voidmix/intl": "1.0.0"
-  "@voidmix/ui": "0.1.4"
+  "@voidmix/ui": "0.2.0"
   better-auth: "1.7.30"
   better-call: "1.4.6"
   drizzle-orm: "1.0.0-rc.6"

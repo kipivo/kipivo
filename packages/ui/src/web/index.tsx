@@ -3,6 +3,7 @@ import { Card, CardContent, CardHeader } from "@voidmix/ui/components/card";
 import type { ComponentProps, ReactNode } from "react";
 
 // Re-export curated Voidmix UI primitives & AI Agent blocks (https://ui.voidmix.com/)
+export { VoidmixProvider, type VoidmixProviderProps } from "@voidmix/ui/ui/voidmix-provider";
 export {
   AuthCard,
   type AuthCardProps,

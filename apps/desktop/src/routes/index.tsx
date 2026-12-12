@@ -621,24 +621,37 @@ function LocalCockpit({
     setSearchSummary(t("cockpit.found", { count: hits.length, query: searchQuery }));
   }
 
-  async function handleSendPrompt(message: string, model: string) {
+  // A refresh failure must not turn an accepted command into a retryable submission.
+  function refreshAfterCommand(workspaceId: string) {
+    void syncWorkspaceState(workspaceId).catch(() => setStatusBanner(t("cockpit.refreshError")));
+  }
+
+  async function handleSendPrompt(message: string, { model }: { model: string }) {
     const mode = modelSelectionMode;
-    setPromptInput("");
-    if (!connected || !activeWorkspaceId || !projects[0]) {
+    if (!isTauriRuntime()) {
       appendRunMessage(activeRunId, `[${model} · ${mode}] ${message}`);
-      return;
+      return true;
     }
-    const taskRes = await client.sendCommand({
-      workspaceId: activeWorkspaceId,
-      body: {
-        type: "task.create",
-        projectId: projects[0].id,
-        prompt: message,
-        modelProfile: model,
-        modelSelectionMode: mode,
-      },
-    });
-    if (taskRes.ok) {
+    if (!connected || !activeWorkspaceId || !projects[0]) {
+      setStatusBanner(t("cockpit.sendUnavailable"));
+      return false;
+    }
+
+    try {
+      const taskRes = await client.sendCommand({
+        workspaceId: activeWorkspaceId,
+        body: {
+          type: "task.create",
+          projectId: projects[0].id,
+          prompt: message,
+          modelProfile: model,
+          modelSelectionMode: mode,
+        },
+      });
+      if (!taskRes.ok) {
+        setStatusBanner(taskRes.message);
+        return false;
+      }
       const runRes = await client.sendCommand({
         workspaceId: activeWorkspaceId,
         body: {
@@ -648,19 +661,19 @@ function LocalCockpit({
           modelSelectionMode: mode,
         },
       });
-      if (runRes.ok) {
-        const runId = String(runRes.data.runId);
-        setActiveRunId(runId);
-        appendRunMessage(runId, `[${model} · ${mode}] ${message}`);
-        setStatusBanner(t("cockpit.dispatched", { run: runId, model, mode }));
-        await syncWorkspaceState(activeWorkspaceId);
-      } else {
+      if (!runRes.ok) {
         setStatusBanner(runRes.message);
-        setPromptInput(message);
+        return false;
       }
-    } else {
-      setStatusBanner(taskRes.message);
-      setPromptInput(message);
+      const runId = String(runRes.data.runId);
+      setActiveRunId(runId);
+      appendRunMessage(runId, `[${model} · ${mode}] ${message}`);
+      setStatusBanner(t("cockpit.dispatched", { run: runId, model, mode }));
+      refreshAfterCommand(activeWorkspaceId);
+      return true;
+    } catch {
+      setStatusBanner(t("cockpit.sendError"));
+      return false;
     }
   }
 
@@ -699,8 +712,8 @@ function LocalCockpit({
     decision: "allow" | "deny",
     always?: boolean,
   ) {
-    if (!activeWorkspaceId) return;
-    await client.sendCommand({
+    if (!activeWorkspaceId) throw new Error("No active workspace");
+    const result = await client.sendCommand({
       workspaceId: activeWorkspaceId,
       expectedVersion: approval.version,
       body: {
@@ -711,7 +724,8 @@ function LocalCockpit({
         scopeGrant: always ? "run" : "once",
       },
     });
-    await syncWorkspaceState(activeWorkspaceId);
+    refreshAfterCommand(activeWorkspaceId);
+    if (!result.ok) throw new Error(result.code);
   }
 
   async function handleSubmitReviewComment(submission: DiffReviewCommentSubmission) {
@@ -939,11 +953,7 @@ function LocalCockpit({
       {inbox.pending.length > 0 && (
         <div className="flex flex-col gap-2 px-4 pt-2">
           {inbox.pending.map((apr) => (
-            <ApprovalBanner
-              key={apr.id}
-              approval={apr}
-              onRespond={(a, d, always) => void handleApprovalRespond(a, d, always)}
-            />
+            <ApprovalBanner key={apr.id} approval={apr} onRespond={handleApprovalRespond} />
           ))}
         </div>
       )}
@@ -1264,7 +1274,7 @@ function LocalCockpit({
                     value={promptInput}
                     onValueChange={setPromptInput}
                     placeholder={t("cockpit.prompt")}
-                    onSend={(message, { model }) => void handleSendPrompt(message, model)}
+                    onSend={handleSendPrompt}
                   />
                 </div>
               );

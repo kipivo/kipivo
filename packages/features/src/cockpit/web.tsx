@@ -107,7 +107,7 @@ export function ApprovalBanner({
   onRespond,
 }: {
   approval: Approval;
-  onRespond: (approval: Approval, decision: "allow" | "deny", always?: boolean) => void;
+  onRespond: (approval: Approval, decision: "allow" | "deny", always?: boolean) => Promise<void>;
 }) {
   const t = useTranslations();
   return (

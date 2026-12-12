@@ -43,8 +43,8 @@ catalogs:
       specifier: 1.0.0
       version: 1.0.0
     '@voidmix/ui':
-      specifier: 0.1.4
-      version: 0.1.4
+      specifier: 0.2.0
+      version: 0.2.0
     better-auth:
       specifier: 1.7.30
       version: 1.7.30
@@ -256,7 +256,7 @@ importers:
         version: 2.13.0
       '@voidmix/ui':
         specifier: 'catalog:'
-        version: 0.1.4(@tanstack/react-router@1.171.0(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(tailwindcss@4.3.5)(vite@8.4.2(@types/node@24.10.0)(jiti@2.7.0))
+        version: 0.2.0(@tanstack/react-router@1.171.0(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(tailwindcss@4.3.5)(vite@8.4.2(@types/node@24.10.0)(jiti@2.7.0))
       react:
         specifier: 'catalog:'
         version: 19.3.1
@@ -345,7 +345,7 @@ importers:
         version: 0.1.0(zod@4.6.7)
       '@voidmix/ui':
         specifier: 'catalog:'
-        version: 0.1.4(@tanstack/react-router@1.171.0(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(tailwindcss@4.3.5)(vite@8.4.2(@types/node@24.10.0)(jiti@2.7.0))
+        version: 0.2.0(@tanstack/react-router@1.171.0(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(tailwindcss@4.3.5)(vite@8.4.2(@types/node@24.10.0)(jiti@2.7.0))
       react:
         specifier: 'catalog:'
         version: 19.3.1
@@ -623,7 +623,7 @@ importers:
         version: 1.9.0(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
       '@voidmix/ui':
         specifier: 'catalog:'
-        version: 0.1.4(@tanstack/react-router@1.171.0(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(tailwindcss@4.3.5)(vite@8.4.2(@types/node@24.10.0)(jiti@2.7.0))
+        version: 0.2.0(@tanstack/react-router@1.171.0(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(tailwindcss@4.3.5)(vite@8.4.2(@types/node@24.10.0)(jiti@2.7.0))
     devDependencies:
       '@types/node':
         specifier: catalog:dev
@@ -1848,8 +1848,8 @@ packages:
       react-dom:
         optional: true
 
-  '@voidmix/ui@0.1.4':
-    resolution: {integrity: sha512-zBKDuft4lIGnw4n0v8zQKAvMlP23WGqQvsx1qhKELBKf6W/c3je1L0J8Mr3tMPiO323IOT4s1PnMo4/byOHxng==}
+  '@voidmix/ui@0.2.0':
+    resolution: {integrity: sha512-qYosyL4eeS2DbdxpfIgF48rtn2PstbxBlDAKe0GzWMPxRy2fp3XGv96qrfhjM6xw2PRd2g/AIIEgUCOXMdsv2A==}
     peerDependencies:
       react: ^19.0.0
       react-dom: ^19.0.0
@@ -4016,7 +4016,7 @@ snapshots:
       '@tanstack/react-router': 1.171.0(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
       react-dom: 19.3.1(react@19.3.1)
 
-  '@voidmix/ui@0.1.4(@tanstack/react-router@1.171.0(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(tailwindcss@4.3.5)(vite@8.4.2(@types/node@24.10.0)(jiti@2.7.0))':
+  '@voidmix/ui@0.2.0(@tanstack/react-router@1.171.0(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(tailwindcss@4.3.5)(vite@8.4.2(@types/node@24.10.0)(jiti@2.7.0))':
     dependencies:
       '@animate-ui/react': 2.4.6(@base-ui/react@1.9.0(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(motion@14.14.0(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
       '@base-ui/react': 1.9.0(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)

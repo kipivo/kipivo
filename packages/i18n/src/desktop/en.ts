@@ -24,6 +24,9 @@ export const en = defineMessages({
   },
   cockpit: {
     initializing: "Initializing Kipivo Desktop...",
+    refreshError: "Could not refresh the workspace. Check its current state before retrying.",
+    sendUnavailable: "Connect to Local Core and open a project to send this task.",
+    sendError: "Could not confirm delivery. Check the run list before retrying.",
     reviewError: "Could not load the selected run for review.",
     interrupted:
       "Live output interrupted. Reconnecting… Some terminal or model output may be missing.",

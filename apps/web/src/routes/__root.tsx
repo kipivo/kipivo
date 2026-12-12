@@ -1,11 +1,17 @@
 import { createIsomorphicFn } from "@tanstack/react-start";
 import { getRequest, setResponseHeader } from "@tanstack/react-start/server";
 import { resolveLocale } from "@kipivo/i18n/server";
-import { useTranslations, LanguageSelect, LocaleProvider, getClientLocale } from "@kipivo/i18n/web";
+import {
+  useLocale,
+  useTranslations,
+  LanguageSelect,
+  LocaleProvider,
+  getClientLocale,
+} from "@kipivo/i18n/web";
 import { AUTH_ROUTES, type AuthSession } from "@kipivo/auth";
 import { createAuthClient } from "@kipivo/auth/client";
 import { apiContract } from "@kipivo/contract/api";
-import { Badge, Button, Input } from "@kipivo/ui/web";
+import { Badge, Button, Input, VoidmixProvider } from "@kipivo/ui/web";
 import { createRootRoute, HeadContent, Link, Outlet, Scripts } from "@tanstack/react-router";
 import { type ReactNode, useCallback, useEffect, useMemo, useState } from "react";
 import appCss from "../app.css?url";
@@ -51,6 +57,15 @@ function RootDocument({ children }: { children: ReactNode }) {
 }
 
 function RootLayout() {
+  const { locale } = useLocale();
+  return (
+    <VoidmixProvider locale={locale}>
+      <SiteLayout />
+    </VoidmixProvider>
+  );
+}
+
+function SiteLayout() {
   const t = useTranslations();
   const authClient = useMemo(() => createAuthClient({ apiBaseUrl: "" }), []);
   const [session, setSession] = useState<AuthSession | null>(null);
