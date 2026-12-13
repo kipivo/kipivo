@@ -112,7 +112,7 @@ test("GA Gate 1 (Crash & Idempotency): duplicate commandId replays across daemon
     if (!replayed.ok) return;
     assert.equal(replayed.replayed, true);
     assert.equal(replayed.workspaceSeq, first.workspaceSeq);
-    assert.equal(daemon.storage.listTasks(ws.id).length, 1);
+    assert.equal(daemon.storage.tasks.list(ws.id).length, 1);
 
     // Reusing same (deviceId, nonce) with a brand new commandId must be rejected
     const replayAttack = daemon.engine.executeCommand({
@@ -181,7 +181,7 @@ test("GA Gate 2 (Three-State Exit & Reconciliation): hot restart recovers runnin
       worktreePath: stateDir,
       acceptedAt: new Date().toISOString(),
     });
-    assert.equal(daemon.storage.getRun(runId)?.status, "running");
+    assert.equal(daemon.storage.runs.get(runId)?.status, "running");
 
     // 1. Core hot restart while Runner still holds execution -> reconciles back to running
     const socketPath1 = daemon.info.socketPath;
@@ -196,7 +196,7 @@ test("GA Gate 2 (Three-State Exit & Reconciliation): hot restart recovers runnin
       hostId: "host_gate2",
       resetOnSchemaMismatch: false,
     });
-    assert.equal(daemon.storage.getRun(runId)?.status, "running");
+    assert.equal(daemon.storage.runs.get(runId)?.status, "running");
 
     // 2. Power-loss restart where Runner reports execution as unknown -> run transitions to unknown
     await daemon.stop("power loss");
@@ -208,7 +208,7 @@ test("GA Gate 2 (Three-State Exit & Reconciliation): hot restart recovers runnin
       hostId: "host_gate2",
       resetOnSchemaMismatch: false,
     });
-    assert.equal(daemon.storage.getRun(runId)?.status, "unknown");
+    assert.equal(daemon.storage.runs.get(runId)?.status, "unknown");
   } finally {
     const finalSocket = daemon.info.socketPath;
     await daemon.stop("explicit shutdown");
@@ -263,7 +263,7 @@ test("GA Gate 3 (Multi-Client Concurrency): approval race yields single winner +
       sha256Hex: (input: string) => createHash("sha256").update(input).digest("hex"),
     };
     const digest = computeApprovalDigest(hashPort, "bash", { cmd: "git status" });
-    daemon.storage.insertApproval({
+    daemon.storage.approvals.insert({
       id: "apr_race_1",
       workspaceId: ws.id,
       runId,
@@ -637,13 +637,13 @@ test("GA Gate 6 (Backup, Cross-Machine Export/Import Rebinding & FTS5): online b
     assert.equal(imported.downgradedRunIds.includes(runId), true);
     assert.equal(imported.remappedProjectIds.includes(proj.id), true);
 
-    const importedProjects = daemonB.storage.listProjects(ws.id);
+    const importedProjects = daemonB.storage.projects.list(ws.id);
     assert.equal(importedProjects[0]?.rootPath, "/home/bob/work/payments");
-    const importedRun = daemonB.storage.getRun(runId);
+    const importedRun = daemonB.storage.runs.get(runId);
     assert.equal(importedRun?.status, "interrupted");
 
     // 3. Offline FTS5 search works immediately on Machine B
-    const hits = daemonB.storage.searchWorkspace(ws.id, "stripe webhook");
+    const hits = daemonB.storage.search.query({ workspaceId: ws.id, query: "stripe webhook" });
     assert.equal(hits.length > 0, true);
   } finally {
     await daemonA.stop("cleanup a");

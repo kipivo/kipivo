@@ -1,7 +1,10 @@
 import type { HarnessRunContext } from "@kipivo/core";
-import type { SqliteStorage } from "@kipivo/storage";
+import type { AssistantStorageSlice, ContextStorageSlice } from "@kipivo/storage";
 import { goalContext, recall } from "../shared/context-recall.js";
 import type { ProactiveOrchestrator } from "./proactive.js";
+
+type Storage = ContextStorageSlice &
+  Pick<AssistantStorageSlice, "bots" | "botStudio" | "botAutomations">;
 
 /**
  * Assistant context orchestrator for coding-agent Harness runs.
@@ -9,7 +12,7 @@ import type { ProactiveOrchestrator } from "./proactive.js";
  * reviewed assistant insights, automation trigger metadata, and approved guides.
  */
 export function compileHarnessRunPrompt(
-  storage: SqliteStorage,
+  storage: Storage,
   proactive: Pick<ProactiveOrchestrator, "compileTurn">,
   ctx: HarnessRunContext,
 ): string {
@@ -19,7 +22,7 @@ export function compileHarnessRunPrompt(
     purpose: "task",
     userMessage: ctx.task.prompt,
   });
-  const bot = storage.getWorkspaceBot(ctx.run.workspaceId);
+  const bot = storage.bots.forWorkspace(ctx.run.workspaceId);
   if (!bot) return compiled.instruction;
   const turn = storage.bots.find(bot, "run_id", ctx.run.id);
   return (
@@ -28,8 +31,8 @@ export function compileHarnessRunPrompt(
       name: bot.name,
       instructions: bot.instructions,
       memory: bot.memory,
-      goalContext: goalContext(storage, bot, turn?.threadId, turn?.id),
-      ...recall(storage, bot, [ctx.run.projectId], ctx.task.prompt),
+      goalContext: goalContext(storage, bot, { threadId: turn?.threadId, turnId: turn?.id }),
+      ...recall(storage, bot, { projects: [ctx.run.projectId], query: ctx.task.prompt }),
       trigger: storage.botAutomations.triggerForRun(
         ctx.run.workspaceId,
         bot.id,

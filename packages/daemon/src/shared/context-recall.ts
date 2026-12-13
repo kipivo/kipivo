@@ -1,10 +1,11 @@
 import { redactSecrets } from "@kipivo/core";
 import type { Bot, Insight } from "@kipivo/protocol/domain";
-import type { SqliteStorage } from "@kipivo/storage";
+import type { ContextStorageSlice } from "@kipivo/storage";
 
+type RecallStorage = Pick<ContextStorageSlice, "assistant" | "bots" | "botLibrary">;
 const normalize = (s: string) => s.normalize("NFKC").trim().toLowerCase();
 
-export function knowledge(db: SqliteStorage, b: Bot, now: number) {
+export function knowledge(db: Pick<RecallStorage, "assistant">, b: Bot, now: number) {
   const entries = db.assistant.list(b, "insight", 1000);
   for (const entry of entries) {
     if (entry.expiresAt && Date.parse(entry.expiresAt) <= now && entry.state !== "expired") {
@@ -16,7 +17,11 @@ export function knowledge(db: SqliteStorage, b: Bot, now: number) {
   return entries.filter((e) => !e.projectId || b.folders.some((f) => f.id === e.projectId));
 }
 
-export function visibleKnowledge(db: SqliteStorage, b: Bot, now: number) {
+export function visibleKnowledge(
+  db: Pick<RecallStorage, "assistant" | "bots">,
+  b: Bot,
+  now: number,
+) {
   return [
     ...knowledge(db, b, now),
     ...db.bots
@@ -29,18 +34,20 @@ export function visibleKnowledge(db: SqliteStorage, b: Bot, now: number) {
 }
 
 export function recall(
-  db: SqliteStorage,
+  db: RecallStorage,
   bot: Bot,
-  projects: string[],
-  query: string,
-  track = true,
+  { projects, query, track = true }: { projects: string[]; query: string; track?: boolean },
 ) {
-  const { context, markUsed } = prepareRecall(db, bot, projects, query);
+  const { context, markUsed } = prepareRecall(db, bot, { projects, query });
   if (track) markUsed();
   return context;
 }
 
-export function prepareRecall(db: SqliteStorage, bot: Bot, projects: string[], query: string) {
+export function prepareRecall(
+  db: RecallStorage,
+  bot: Bot,
+  { projects, query }: { projects: string[]; query: string },
+) {
   const now = Date.now();
   const all = db.bots
     .list()
@@ -89,11 +96,11 @@ export function prepareRecall(db: SqliteStorage, bot: Bot, projects: string[], q
   };
 }
 
-export function goals(db: SqliteStorage, bot: Bot) {
+export function goals(db: ContextStorageSlice, bot: Bot) {
   const jobs = new Map(db.botJobs.list(bot.workspaceId, bot.id).map((j) => [j.id, j]));
-  return db.listGoals(bot.workspaceId).map((g) => {
+  return db.goals.list(bot.workspaceId).map((g) => {
     const job = jobs.get(g.goalId);
-    const tasks = db.listGoalTasks(g.goalId);
+    const tasks = db.goals.listTasks(g.goalId);
     const done = job
       ? job.steps.filter((s) => ["accepted", "succeeded"].includes(s.status)).length
       : tasks.filter((t) => t.state === "done").length;
@@ -114,7 +121,9 @@ export function goals(db: SqliteStorage, bot: Bot) {
               dueAt: t.dueAt,
             })),
       doneWhen: g.doneWhen.map((line) => redactSecrets(line)),
-      progress: db.listGoalProgress(g.goalId, 4).map((p) => redactSecrets(p.summary).slice(0, 200)),
+      progress: db.goals
+        .listProgress(g.goalId, 4)
+        .map((p) => redactSecrets(p.summary).slice(0, 200)),
       done,
       open: job
         ? job.steps.length - done
@@ -125,7 +134,11 @@ export function goals(db: SqliteStorage, bot: Bot) {
   });
 }
 
-export function goalContext(db: SqliteStorage, bot: Bot, threadId?: string, turnId?: string) {
+export function goalContext(
+  db: ContextStorageSlice,
+  bot: Bot,
+  { threadId, turnId }: { threadId?: string; turnId?: string },
+) {
   if (!threadId) return;
   // Only the owning Bot can see the job. Delegates receive the explicit step prompt alone.
   const job = db.botJobs
@@ -138,8 +151,8 @@ export function goalContext(db: SqliteStorage, bot: Bot, threadId?: string, turn
           ((s.turnId === turnId && turnId) || s.threadId === threadId),
       ),
     );
-  const goal = db
-    .listGoals(bot.workspaceId)
+  const goal = db.goals
+    .list(bot.workspaceId)
     .find(
       (g) => g.goalId === job?.id || db.assistant.get(bot, "goal", g.goalId)?.threadId === threadId,
     );
@@ -147,8 +160,8 @@ export function goalContext(db: SqliteStorage, bot: Bot, threadId?: string, turn
   const steps = db.botJobs
     .get(goal.goalId)
     ?.steps.map((s) => ({ id: s.id, status: s.status, dependsOn: s.dependsOn }));
-  const tasks = db
-    .listGoalTasks(goal.goalId)
+  const tasks = db.goals
+    .listTasks(goal.goalId)
     .filter((t) => !["done", "cancelled"].includes(t.state))
     .slice(0, 12)
     .map((t) => ({ title: t.title.slice(0, 140), state: t.state, dueAt: t.dueAt }));
@@ -160,7 +173,7 @@ export function goalContext(db: SqliteStorage, bot: Bot, threadId?: string, turn
       doneWhen: goal.doneWhen,
       steps,
       tasks,
-      progress: db.listGoalProgress(goal.goalId, 5).map((p) => p.summary.slice(0, 200)),
+      progress: db.goals.listProgress(goal.goalId, 5).map((p) => p.summary.slice(0, 200)),
     }),
   ).slice(0, 4000);
 }

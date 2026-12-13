@@ -9,9 +9,21 @@ import type {
   BotGuideSave,
   BotGuide,
 } from "@kipivo/protocol/domain";
-import type { SqliteStorage } from "@kipivo/storage";
+import type { BotStorageSlice } from "@kipivo/storage";
 import { profileIdentity, type ProviderRegistry } from "../adapters/provider-config.js";
 import { reviewBot, sensitiveNote, lessonText } from "./bot-review.js";
+
+type Storage = Pick<
+  BotStorageSlice,
+  | "botAutomations"
+  | "botLibrary"
+  | "botJobs"
+  | "botStudio"
+  | "bots"
+  | "runs"
+  | "approvals"
+  | "runInTransaction"
+>;
 
 type Scope = { workspaceId: string; botId: string };
 type Stats = { input?: number; output?: number; cacheRead?: number; cacheWrite?: number };
@@ -34,7 +46,7 @@ function valid(ok: unknown): asserts ok {
 export class BotStudio {
   private active = new Map<string, number>();
   constructor(
-    readonly db: SqliteStorage,
+    readonly db: Storage,
     readonly providers: Profiles,
     private now = () => new Date(),
   ) {}
@@ -129,9 +141,7 @@ export class BotStudio {
   start(
     bot: Bot,
     profile: ModelProviderProfile,
-    projectId: string | null,
-    kind: "chat" | "run",
-    chars: number,
+    { projectId, kind, chars }: { projectId: string | null; kind: "chat" | "run"; chars: number },
   ) {
     const today = day(this.now());
     const { policy, identities } = this.db.botStudio.policy(bot);
@@ -218,13 +228,14 @@ export class BotStudio {
   }
   guideDraft(input: Scope & { projectId: string; runId: string }) {
     const bot = this.bot(input);
-    const group = reviewBot(this.db, bot, [], input.projectId).report.repeats.find(
-      (g) => g.runs[0]?.runId === input.runId,
-    );
+    const group = reviewBot(this.db, bot, {
+      skills: [],
+      projectId: input.projectId,
+    }).report.repeats.find((g) => g.runs[0]?.runId === input.runId);
     valid(group && group.successful === group.runs.length && group.automation !== "restricted");
     const texts = group.runs
       .slice(0, 4)
-      .map((r) => lessonText(this.db.getRun(r.runId)?.summary ?? ""))
+      .map((r) => lessonText(this.db.runs.get(r.runId)?.summary ?? ""))
       .filter(Boolean);
     return [...new Set(texts)].join("\n").slice(0, 1024);
   }
@@ -245,7 +256,7 @@ export class BotStudio {
             old.sourceRunId === input.sourceRunId,
         );
       else {
-        const report = reviewBot(this.db, bot, [], input.projectId).report;
+        const report = reviewBot(this.db, bot, { skills: [], projectId: input.projectId }).report;
         valid(
           report.repeats.some(
             (g) =>
@@ -288,15 +299,15 @@ export class BotStudio {
           (j.status === "blocked" || Date.parse(j.updatedAt) < now - 3 * 86400000),
       )
       .map((j) => ({ kind: "goal" as const, id: j.id, updatedAt: j.updatedAt }));
-    const checks = reviewBot(this.db, bot, [])
+    const checks = reviewBot(this.db, bot, { skills: [] })
       .report.issues.filter((i) => i.reason === "check_failed" && i.runs.length >= 2)
       .map((i) => ({
         kind: "check" as const,
         id: i.runs[0]!.runId,
         updatedAt: i.runs[0]!.updatedAt,
       }));
-    const approvals = this.db
-      .listApprovals(bot.workspaceId)
+    const approvals = this.db.approvals
+      .list(bot.workspaceId)
       .filter((a) => a.status === "pending" && Date.parse(a.expiresAt) > now)
       .map((a) => ({ kind: "approval" as const, id: a.runId, updatedAt: a.createdAt }));
     return [...approvals, ...goals, ...checks].slice(0, 10);

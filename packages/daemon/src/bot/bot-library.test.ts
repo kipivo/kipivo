@@ -37,10 +37,10 @@ function fixture(t: TestContext) {
     environment: "local",
   };
   const dates = { createdAt: now, updatedAt: now, version: 1 };
-  storage.insertWorkspace({ id: bot.workspaceId, name: "Owned", ...dates });
-  storage.insertWorkspace({ id: "other", name: "Not owned", ...dates });
+  storage.workspaces.insert({ id: bot.workspaceId, name: "Owned", ...dates });
+  storage.workspaces.insert({ id: "other", name: "Not owned", ...dates });
   storage.bots.insert(bot);
-  storage.insertProject({
+  storage.projects.insert({
     id: "p",
     workspaceId: bot.workspaceId,
     kind: "directory",
@@ -194,7 +194,7 @@ test("disable and delete reject busy Bots, leave linked directories intact and p
   const copy = service.copy({ ...scope, name: "Copy" });
   assert.equal(copy.memory, "");
   assert.deepEqual(copy.folders, []);
-  storage.insertWorkspace({
+  storage.workspaces.insert({
     id: copy.workspaceId,
     name: copy.name,
     createdAt: now,
@@ -222,7 +222,7 @@ test("disable and delete reject busy Bots, leave linked directories intact and p
   assert.equal(getBot(), undefined);
   assert.equal(storage.bots.listTurns(scope.workspaceId).length, 0);
   assert.equal(storage.botPlans.get(p.id), undefined);
-  assert.equal(storage.getWorkspace("other")?.name, "Not owned");
+  assert.equal(storage.workspaces.get("other")?.name, "Not owned");
   assert.equal(fs.readFileSync(file, "utf8"), "keep");
 });
 
@@ -253,7 +253,7 @@ test("workspace export restores thread metadata and memory choices with remapped
       ),
     /Invalid Bot memory source/,
   );
-  assert.equal(storage.getWorkspace("bad"), null);
+  assert.equal(storage.workspaces.get("bad"), null);
   const restored = importWorkspaceBundle(storage, fsStorage, bundle, {
     targetHostId: "target",
     targetWorkspaceId: "new-ws",
@@ -336,8 +336,8 @@ test("a keyed suggestion must replace the exact reviewed version, keeping the de
 
 test("context scopes same-key preferences by folder and suppresses the conflicting global", (t) => {
   const { service, storage, getBot, rootPath } = fixture(t);
-  storage.insertProject({
-    ...storage.getProject("p")!,
+  storage.projects.insert({
+    ...storage.projects.get("p")!,
     id: "q",
     name: "Other",
     rootPath: path.join(rootPath, "q"),
@@ -394,7 +394,7 @@ function lessonFixture(t: TestContext) {
     projectId: "p",
     prompt: "private task prompt",
   };
-  storage.insertTask(task);
+  storage.tasks.insert(task);
   function add(
     id: string,
     projectIds = ["p"],
@@ -403,8 +403,8 @@ function lessonFixture(t: TestContext) {
   ) {
     const turn = insert(id, "private question", projectIds, initiatedBy);
     const taskId = prompt ? "task-" + id : task.id;
-    if (prompt) storage.insertTask({ ...task, id: taskId, prompt });
-    storage.insertRun({
+    if (prompt) storage.tasks.insert({ ...task, id: taskId, prompt });
+    storage.runs.insert({
       ...dates,
       id,
       workspaceId: task.workspaceId,
@@ -431,7 +431,7 @@ test("lesson review is local, versioned, bound to a single folder and revoked on
   add("ambiguous", ["p", "another"]);
   add("unscoped", []);
   add("denied");
-  storage.insertApproval({
+  storage.approvals.insert({
     workspaceId: scope.workspaceId,
     id: "approval",
     runId: "denied",
@@ -445,10 +445,14 @@ test("lesson review is local, versioned, bound to a single folder and revoked on
     version: 1,
   });
   add("failed");
-  storage.updateRunState("failed", 1, {
-    status: "succeeded",
-    lastCheck: { status: "failed", checkId: "check", digest: "a".repeat(64) },
-    updatedAt: now,
+  storage.runs.updateState({
+    id: "failed",
+    expectedVersion: 1,
+    patch: {
+      status: "succeeded",
+      lastCheck: { status: "failed", checkId: "check", digest: "a".repeat(64) },
+      updatedAt: now,
+    },
   });
   assert.deepEqual(
     service.lessonRuns(scope).map((r) => r.runId),
@@ -471,7 +475,11 @@ test("lesson review is local, versioned, bound to a single folder and revoked on
     () => service.saveLesson({ ...save, text: "Use password abc" }),
     /BOT_LESSON_SENSITIVE/,
   );
-  storage.updateRunState("good", 1, { status: "merged", updatedAt: now });
+  storage.runs.updateState({
+    id: "good",
+    expectedVersion: 1,
+    patch: { status: "merged", updatedAt: now },
+  });
   assert.throws(() => service.saveLesson(save), /BOT_LESSON_STALE/);
   const fresh = { ...save, digest: service.lessonDraft(request).digest };
   service.editThread({ ...scope, threadId: turn.threadId, archived: true });
@@ -540,7 +548,7 @@ test("workspace import remaps lesson provenance and rejects a forged run referen
   const bot = storage.bots.list(restored.workspaceId)[0]!;
   const note = storage.botLibrary.memories(bot)[0]!;
   assert.notEqual(note.sourceRunId, "good");
-  assert.equal(storage.getRun(note.sourceRunId!)?.projectId, bot.folders[0]!.id);
+  assert.equal(storage.runs.get(note.sourceRunId!)?.projectId, bot.folders[0]!.id);
   assert.equal(storage.botLibrary.context(bot, [bot.folders[0]!.id])[0]?.text, draft.text);
 });
 
@@ -555,10 +563,14 @@ test("task review groups distinct manual tasks, suggests skills and rechecks sco
   add("case", ["p"], prompt + "!");
   add("retry1");
   add("retry2");
-  storage.updateRunState("first", 1, {
-    status: "merged",
-    updatedAt: now,
-    lastCheck: { status: "passed", digest: "a".repeat(40), checkId: "ok" },
+  storage.runs.updateState({
+    id: "first",
+    expectedVersion: 1,
+    patch: {
+      status: "merged",
+      updatedAt: now,
+      lastCheck: { status: "passed", digest: "a".repeat(40), checkId: "ok" },
+    },
   });
   const report = service.review(scope);
   assert.equal(report.total, 7);
@@ -614,7 +626,7 @@ test("task review separates failed checks, denial, expiration and model errors w
   ])
     add(id, ["p"], prompt);
   for (const status of ["denied", "expired"] as const)
-    storage.insertApproval({
+    storage.approvals.insert({
       id: status,
       workspaceId: scope.workspaceId,
       runId: status,
@@ -628,20 +640,32 @@ test("task review separates failed checks, denial, expiration and model errors w
       version: 1,
     });
   for (const status of ["cancelled", "interrupted", "failed"] as const)
-    storage.updateRunState(status, 1, { status, summary: "private error", updatedAt: now });
-  storage.updateRunState("missing_key", 1, {
-    status: "failed",
-    summary: "Missing API key. Save it in Settings → Provider Keys.",
-    updatedAt: now,
+    storage.runs.updateState({
+      id: status,
+      expectedVersion: 1,
+      patch: { status, summary: "private error", updatedAt: now },
+    });
+  storage.runs.updateState({
+    id: "missing_key",
+    expectedVersion: 1,
+    patch: {
+      status: "failed",
+      summary: "Missing API key. Save it in Settings → Provider Keys.",
+      updatedAt: now,
+    },
   });
   for (const id of ["check_failed", "checking"])
-    storage.updateRunState(id, 1, {
-      status: "succeeded",
-      updatedAt: now,
-      lastCheck: {
-        status: id === "checking" ? "running" : "failed",
-        digest: "a".repeat(40),
-        checkId: "check",
+    storage.runs.updateState({
+      id,
+      expectedVersion: 1,
+      patch: {
+        status: "succeeded",
+        updatedAt: now,
+        lastCheck: {
+          status: id === "checking" ? "running" : "failed",
+          digest: "a".repeat(40),
+          checkId: "check",
+        },
       },
     });
   const report = service.review(scope);
@@ -734,7 +758,7 @@ test("routing checks the confirmed provider and per-Bot budgets meter concurrent
   assert.deepEqual(studio.usage(scope).staleProfiles, ["light"]);
   assert.throws(() => studio.configure({ ...save, policy: { ...policy, revision: 1 } }));
   assert.throws(() => studio.route(bot, "hello", true), /BOT_ROUTE_STALE/);
-  const start = () => studio.start(bot, main, "p", "run", 30);
+  const start = () => studio.start(bot, main, { projectId: "p", kind: "run", chars: 30 });
   const done = start();
   assert.throws(start, /BOT_BUDGET/);
   done({ input: 5, cacheRead: 2, cacheWrite: 1, output: 2 });

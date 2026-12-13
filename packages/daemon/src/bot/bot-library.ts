@@ -27,11 +27,24 @@ import {
   type BotMemoryDecision,
   type BotMemoryPreview,
 } from "@kipivo/protocol/domain";
-import type { SqliteStorage } from "@kipivo/storage";
+import type { BotStorageSlice } from "@kipivo/storage";
+
+type Storage = Pick<
+  BotStorageSlice,
+  | "assistant"
+  | "botAutomations"
+  | "botJobs"
+  | "botKnowledge"
+  | "botLibrary"
+  | "botPlans"
+  | "bots"
+  | "runs"
+  | "runInTransaction"
+>;
 
 type Scope = Pick<BotThreadEdit, "workspaceId" | "botId">;
 type Options = {
-  storage: SqliteStorage;
+  storage: Storage;
   skills: Pick<SkillRegistry, "listSummaries">;
   botService: Pick<BotService, "create" | "isBotBusy" | "isBusy">;
   clock: Pick<ClockPort, "nowIso">;
@@ -76,7 +89,7 @@ export function botTemplates(language: "en" | "zh" = "en"): BotTemplate[] {
 }
 
 export class BotLibraryService {
-  private readonly store: SqliteStorage["botLibrary"];
+  private readonly store: Storage["botLibrary"];
   constructor(private readonly options: Options) {
     this.store = options.storage.botLibrary;
   }
@@ -183,16 +196,17 @@ export class BotLibraryService {
     const bot = this.bot(input);
     if (input.projectId && !bot.folders.some((f) => f.id === input.projectId))
       throw new ORPCError("NOT_FOUND");
-    return reviewBot(
-      this.options.storage,
-      bot,
-      this.options.skills.listSummaries(),
-      input.projectId,
-    ).report;
+    return reviewBot(this.options.storage, bot, {
+      skills: this.options.skills.listSummaries(),
+      projectId: input.projectId,
+    }).report;
   }
   repeatDraft(input: Scope & { projectId: string; runId: string }) {
     const bot = this.bot(input);
-    const draft = reviewBot(this.options.storage, bot, [], input.projectId).drafts.get(input.runId);
+    const draft = reviewBot(this.options.storage, bot, {
+      skills: [],
+      projectId: input.projectId,
+    }).drafts.get(input.runId);
     if (!draft) throw new ORPCError("PRECONDITION_FAILED", { message: "BOT_REPEAT_STALE" });
     return draft;
   }
@@ -203,7 +217,7 @@ export class BotLibraryService {
     const bot = this.bot(input);
     const source = this.store.lessonRuns(bot, undefined, input.runId)[0];
     if (!source) throw new ORPCError("NOT_FOUND", { message: "BOT_LESSON_UNAVAILABLE" });
-    const run = this.options.storage.getRun(source.runId)!;
+    const run = this.options.storage.runs.get(source.runId)!;
     const text = lessonText(run.summary ?? "");
     const digest = createHash("sha256")
       .update(JSON.stringify([bot.workspaceId, bot.id, source, run.version, run.executionId, text]))
@@ -225,8 +239,7 @@ export class BotLibraryService {
           key: input.key,
           text: input.text,
         },
-        undefined,
-        draft.runId,
+        { sourceRunId: draft.runId },
       );
     });
   }
@@ -295,7 +308,11 @@ export class BotLibraryService {
     return this.options.storage.runInTransaction(() => this.writeMemory(this.bot(input), input));
   }
 
-  private writeMemory(bot: Bot, input: BotMemorySave, sourceTurnId?: string, sourceRunId?: string) {
+  private writeMemory(
+    bot: Bot,
+    input: BotMemorySave,
+    { sourceTurnId, sourceRunId }: { sourceTurnId?: string; sourceRunId?: string } = {},
+  ) {
     const { projectId, id, replace } = input;
     if (projectId !== null && !bot.folders.some((f) => f.id === projectId))
       throw new ORPCError("NOT_FOUND");
@@ -374,7 +391,7 @@ export class BotLibraryService {
         this.writeMemory(
           bot,
           { ...item, key: item.key ?? undefined, replace: input.replace },
-          item.turnId,
+          { sourceTurnId: item.turnId },
         );
       this.store.decide(input.turnId, input.accept);
       this.options.storage.assistant.discardCandidate(bot, input.turnId);

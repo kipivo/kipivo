@@ -10,7 +10,7 @@ import type {
   KnowledgePartner,
   KnowledgeShare,
 } from "@kipivo/protocol/domain";
-import type { SqliteStorage } from "@kipivo/storage";
+import type { BotStorageSlice } from "@kipivo/storage";
 import { validateKnowledge } from "./bot-knowledge-scan.js";
 
 type Scope = { workspaceId: string; botId: string };
@@ -23,7 +23,10 @@ const max = 64;
 
 export class KnowledgeLinks {
   constructor(
-    private readonly storage: SqliteStorage,
+    private readonly storage: Pick<
+      BotStorageSlice,
+      "botJobs" | "botKnowledge" | "bots" | "runInTransaction"
+    >,
     private readonly bot: (scope: Scope) => Bot,
     private readonly index: (target: Target) => {
       project: BotFolder;

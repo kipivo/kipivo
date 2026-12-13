@@ -54,10 +54,10 @@ function fixture(t: TestContext) {
       environment: "local",
       createdAt: dates.createdAt,
     };
-    storage.insertWorkspace({ id: workspaceId, name: id, ...dates });
+    storage.workspaces.insert({ id: workspaceId, name: id, ...dates });
     storage.bots.insert(bot);
     fs.mkdirSync(path.join(dir, id));
-    storage.insertProject({
+    storage.projects.insert({
       id: "p-" + id,
       workspaceId,
       kind: "directory",
@@ -107,8 +107,8 @@ function fixture(t: TestContext) {
           if (abandon) return new Promise<never>(() => {});
           const taskId = randomUUID(),
             runId = randomUUID();
-          storage.insertTask({ id: taskId, workspaceId, projectId, prompt, ...dates });
-          storage.insertRun({
+          storage.tasks.insert({ id: taskId, workspaceId, projectId, prompt, ...dates });
+          storage.runs.insert({
             id: runId,
             workspaceId,
             projectId,
@@ -146,11 +146,15 @@ function fixture(t: TestContext) {
   }
   async function finish(job: BotJob, index: number, status: Run["status"], retryBlocked = false) {
     const runId = api.get(job).steps[index]!.runId!;
-    const run = storage.getRun(runId)!;
-    storage.updateRunState(runId, run.version, {
-      updatedAt: dates.updatedAt,
-      status,
-      retryBlocked,
+    const run = storage.runs.get(runId)!;
+    storage.runs.updateState({
+      id: runId,
+      expectedVersion: run.version,
+      patch: {
+        updatedAt: dates.updatedAt,
+        status,
+        retryBlocked,
+      },
     });
     listener?.({
       entityType: "run",
@@ -223,11 +227,11 @@ test("independent Bots run concurrently and dependencies wake from committed eve
   assert.deepEqual(f.launched, ["task one", "task two", "task three"]);
   await f.finish(job, 2, "succeeded");
   assert.equal(f.api.get(job).status, "verifying");
-  assert.equal(f.storage.getGoal(job.id)?.state, "active");
+  assert.equal(f.storage.goals.get(job.id)?.state, "active");
   assert.equal(f.api.get(job).events.filter((e) => e.state === "review_due").length, 1);
   f.act(f.api.get(job), "complete");
-  assert.equal(f.storage.getGoal(job.id)?.state, "completed");
-  assert.ok(f.storage.listGoalProgress(job.id).length >= 4);
+  assert.equal(f.storage.goals.get(job.id)?.state, "completed");
+  assert.ok(f.storage.goals.listProgress(job.id).length >= 4);
 });
 test("expired login and pause prevent new dispatch, cancellation uses Core", async (t) => {
   const f = fixture(t);
@@ -290,7 +294,7 @@ test("archiving a participant pauses all related goals and never auto-resumes", 
   await f.finish(job, 0, "succeeded");
   f.restart();
   assert.equal(f.api.get(job).status, "paused");
-  assert.equal(f.storage.getGoal(job.id)?.state, "paused");
+  assert.equal(f.storage.goals.get(job.id)?.state, "paused");
   assert.equal(f.launched.length, 1);
 });
 

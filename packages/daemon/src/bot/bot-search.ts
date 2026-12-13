@@ -37,7 +37,10 @@ export const sourceExtensions = [
 export const excludedSourcePath =
   /(^|\/)(\.|(?:node_modules|dist|build|out|target|coverage|vendor)(?:\/|$))|secret|credentials?|private[-_]?key|password|\.env\b/i;
 
-function hit(project: Project, file: string, line: number, revision: string, text: string): Hit {
+function hit(
+  project: Project,
+  { file, line, revision, text }: { file: string; line: number; revision: string; text: string },
+): Hit {
   return {
     projectId: project.id,
     projectName: project.name,
@@ -90,7 +93,7 @@ async function searchDirectory(project: Project, query: string | string[], signa
               : !query.some((term) => text.toLowerCase().includes(term))
           )
             continue;
-          hits.push(hit(project, file, index + 1, localRevision(buffer), text));
+          hits.push(hit(project, { file, line: index + 1, revision: localRevision(buffer), text }));
           if (hits.length === 6) return hits;
         }
       } finally {
@@ -134,7 +137,7 @@ export async function findSources(
   for (const entry of output.split("\n")) {
     const match = /^[a-f0-9]+:([^:]+):(\d+):(.*)$/.exec(entry);
     if (!match || excludedSourcePath.test(match[1]!)) continue;
-    hits.push(hit(project, match[1]!, Number(match[2]), revision, match[3]!));
+    hits.push(hit(project, { file: match[1]!, line: Number(match[2]), revision, text: match[3]! }));
     if (hits.length === 6) break;
   }
   return hits;

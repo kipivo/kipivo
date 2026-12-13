@@ -7,7 +7,7 @@ import {
   type Workflow,
   type WorkflowInput,
 } from "@kipivo/protocol/domain";
-import type { SqliteStorage } from "@kipivo/storage";
+import type { AssistantStorageSlice } from "@kipivo/storage";
 import { ensure, digest, owner } from "./assistant-memory.js";
 import type { ProviderRegistry } from "../adapters/provider-config.js";
 import { folderIdentity } from "../shared/folder-identity.js";
@@ -15,7 +15,17 @@ import { choices } from "./assistant-decision.js";
 import type { AssistantJobsPort } from "./ports.js";
 
 type Options = {
-  db: SqliteStorage;
+  db: Pick<
+    AssistantStorageSlice,
+    | "assistant"
+    | "botJobs"
+    | "bots"
+    | "runs"
+    | "tasks"
+    | "approvals"
+    | "checkpoints"
+    | "runInTransaction"
+  >;
   service: BotService;
   jobs: AssistantJobsPort;
   registry: ProviderRegistry;
@@ -77,9 +87,15 @@ export class AssistantOperations {
   draft(bot: Bot, target: { id: string; version: number; requestId: string }) {
     const flow = this.current(bot, target);
     ensure(flow.enabled);
-    return this.create(bot, flow, digest(flow.id, flow.version, "manual", target.requestId));
+    return this.create(bot, flow, {
+      key: digest(flow.id, flow.version, "manual", target.requestId),
+    });
   }
-  private create(bot: Bot, flow: Workflow, key: string, event?: AssistantEvent) {
+  private create(
+    bot: Bot,
+    flow: Workflow,
+    { key, event }: { key: string; event?: AssistantEvent },
+  ) {
     return this.db.runInTransaction(() => {
       const job = this.o.jobs.workflowDraft(jobInput(flow), key);
       this.db.assistant.put(bot, "workflow", flow.id, {
@@ -96,7 +112,7 @@ export class AssistantOperations {
     for (const flow of this.db.assistant.workflowsBefore(bot, event.id)) {
       if (!assistantPolicy.matchesWorkflow(flow, event)) continue;
       try {
-        this.create(bot, flow, digest(flow.id, "event", event.id), event);
+        this.create(bot, flow, { key: digest(flow.id, "event", event.id), event });
       } catch {
         // An unavailable worker must not block the rest of the inbox.
         this.db.assistant.put(bot, "workflow", flow.id, {
@@ -124,7 +140,7 @@ export class AssistantOperations {
         return [];
       if (s.kind === "review")
         return [{ id: s.id, summary: redactSecrets(turn.answer).slice(0, 1600) }];
-      const run = s.runId && this.db.getRun(s.runId);
+      const run = s.runId && this.db.runs.get(s.runId);
       if (
         !run ||
         run.workspaceId !== target.workspaceId ||
@@ -138,9 +154,9 @@ export class AssistantOperations {
   }
   recovery(bot: Bot) {
     const ws = bot.workspaceId;
-    const latest = new Map(this.db.listRuns(ws).map((r) => [r.taskId, r]));
-    const approvals = this.db.listApprovals(ws);
-    const checkpoints = this.db.listCheckpoints(ws);
+    const latest = new Map(this.db.runs.list(ws).map((r) => [r.taskId, r]));
+    const approvals = this.db.approvals.list(ws);
+    const checkpoints = this.db.checkpoints.list(ws);
     const profile = choices(this.o.registry).find((p) => p.name === bot.modelProfile);
     const valid = new Map<string, string | undefined>();
     for (const folder of bot.folders) {
@@ -159,7 +175,7 @@ export class AssistantOperations {
       if (!["failed", "interrupted"].includes(run.status) || !valid.has(run.projectId)) return [];
       const turn = this.db.bots.find(bot, "run_id", run.id);
       if (!turn) return [];
-      const task = this.db.getTask(run.taskId);
+      const task = this.db.tasks.get(run.taskId);
       const decisions = approvals.filter((a) => a.runId === run.id);
       const points = checkpoints
         .filter((c) => c.runId === run.id)

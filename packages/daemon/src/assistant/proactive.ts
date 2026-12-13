@@ -21,7 +21,7 @@ import type {
   GoalRecord,
   GoalTaskRecord,
   RoutineRecord,
-  SqliteStorage,
+  ProactiveStorageSlice,
   StoredMemoryEntryRecord,
 } from "@kipivo/storage";
 
@@ -65,13 +65,22 @@ export interface DecisionProvider {
   >;
 }
 
+export interface RoutineTriggerResult {
+  routineId: string;
+  workspaceId: string;
+  shouldWakeCodingAgent: boolean;
+  nextRunAt: string;
+}
+
 export interface ProactiveOrchestratorOptions {
-  storage: SqliteStorage;
+  storage: ProactiveStorageSlice;
   skills: SkillRegistry;
   stateDir: string;
   assistantName?: string;
   nowMs?: () => number;
   decisionProvider?: DecisionProvider;
+  // Runs synchronously inside the transaction advancing the occurrence.
+  recordRoutine: (routine: RoutineRecord, nextRunAt: string) => undefined;
   notificationPolicy?: NotificationPolicyConfig;
 }
 
@@ -110,11 +119,12 @@ const DEFAULT_DECISION_PROVIDER: DecisionProvider = {
 };
 
 export class ProactiveOrchestrator {
-  readonly #storage: SqliteStorage;
+  readonly #storage: ProactiveStorageSlice;
   readonly #skills: SkillRegistry;
   readonly #stateDir: string;
   readonly #assistantName: string;
   readonly #nowMs: () => number;
+  readonly #recordRoutine: ProactiveOrchestratorOptions["recordRoutine"];
   readonly #decisionProvider: DecisionProvider;
   readonly #notificationPolicy: Required<NotificationPolicyConfig>;
   readonly #baselines = new Map<string, ContextBaseline>();
@@ -126,6 +136,7 @@ export class ProactiveOrchestrator {
     this.#stateDir = options.stateDir;
     this.#assistantName = options.assistantName ?? "Kipivo";
     this.#nowMs = options.nowMs ?? (() => Date.now());
+    this.#recordRoutine = options.recordRoutine;
     this.#decisionProvider = options.decisionProvider ?? DEFAULT_DECISION_PROVIDER;
     this.#notificationPolicy = {
       quietHoursStartUtc: options.notificationPolicy?.quietHoursStartUtc ?? 23,
@@ -164,7 +175,7 @@ export class ProactiveOrchestrator {
       updatedAt: nowIso,
       revision: 1,
     };
-    this.#storage.insertGoal(goal);
+    this.#storage.goals.insert(goal);
     return goal;
   }
 
@@ -174,7 +185,7 @@ export class ProactiveOrchestrator {
       Pick<GoalRecord, "title" | "state" | "domain" | "description" | "rules" | "doneWhen">
     >,
   ): GoalRecord {
-    const existing = this.#storage.getGoal(goalId);
+    const existing = this.#storage.goals.get(goalId);
     if (!existing) throw new Error(`Goal not found: ${goalId}`);
     const updated: GoalRecord = {
       ...existing,
@@ -182,12 +193,12 @@ export class ProactiveOrchestrator {
       updatedAt: new Date(this.#nowMs()).toISOString(),
       revision: existing.revision + 1,
     };
-    this.#storage.updateGoal(updated);
+    this.#storage.goals.update(updated);
     return updated;
   }
 
   listGoals(workspaceId: string): GoalRecord[] {
-    return this.#storage.listGoals(workspaceId);
+    return this.#storage.goals.list(workspaceId);
   }
 
   addGoalTask(input: {
@@ -205,7 +216,7 @@ export class ProactiveOrchestrator {
   }): GoalTaskRecord {
     const nowIso = new Date(this.#nowMs()).toISOString();
     if (
-      this.#storage.getGoal(input.goalId)?.workspaceId !== input.workspaceId ||
+      this.#storage.goals.get(input.goalId)?.workspaceId !== input.workspaceId ||
       this.#storage.botJobs.get(input.goalId)
     )
       throw new Error("UNAUTHORIZED_SCOPE");
@@ -226,7 +237,7 @@ export class ProactiveOrchestrator {
       updatedAt: nowIso,
       revision: 1,
     };
-    this.#storage.insertGoalTask(task);
+    this.#storage.goals.insertTask(task);
     return task;
   }
 
@@ -237,7 +248,7 @@ export class ProactiveOrchestrator {
     content?: string;
   }): GoalProgressRecord {
     if (
-      this.#storage.getGoal(input.goalId)?.workspaceId !== input.workspaceId ||
+      this.#storage.goals.get(input.goalId)?.workspaceId !== input.workspaceId ||
       this.#storage.botJobs.get(input.goalId)
     )
       throw new Error("UNAUTHORIZED_SCOPE");
@@ -249,17 +260,17 @@ export class ProactiveOrchestrator {
       summary: input.summary,
       ...(input.content ? { content: input.content } : {}),
     };
-    this.#storage.insertGoalProgress(entry);
+    this.#storage.goals.insertProgress(entry);
     return entry;
   }
 
   getGoalContext(goalId: string): GoalContextInput | null {
-    const goal = this.#storage.getGoal(goalId);
+    const goal = this.#storage.goals.get(goalId);
     if (!goal) return null;
     return {
       goal,
-      tasks: this.#storage.listGoalTasks(goalId),
-      progress: this.#storage.listGoalProgress(goalId),
+      tasks: this.#storage.goals.listTasks(goalId),
+      progress: this.#storage.goals.listProgress(goalId),
     };
   }
 
@@ -271,7 +282,7 @@ export class ProactiveOrchestrator {
     value: string;
     sourceRef: string;
   }): StoredMemoryEntryRecord {
-    const existing = this.#storage.listMemoryEntries(input.workspaceId);
+    const existing = this.#storage.memory.list(input.workspaceId);
     const ledger = new ConflictAwareMemoryStore(existing);
     const recordedAt = new Date(this.#nowMs()).toISOString();
     const updated = ledger.record({
@@ -285,7 +296,7 @@ export class ProactiveOrchestrator {
       ...updated,
       workspaceId: input.workspaceId,
     };
-    this.#storage.upsertMemoryEntry(stored);
+    this.#storage.memory.upsert(stored);
     writeMemoryFile(this.workspaceMemoryDir(input.workspaceId), "project", ledger.renderMarkdown());
     return stored;
   }
@@ -296,7 +307,7 @@ export class ProactiveOrchestrator {
     chosenValue: string;
     sourceRef: string;
   }): StoredMemoryEntryRecord | null {
-    const existing = this.#storage.listMemoryEntries(input.workspaceId);
+    const existing = this.#storage.memory.list(input.workspaceId);
     const ledger = new ConflictAwareMemoryStore(existing);
     const resolved = ledger.resolveConflict({
       key: input.key,
@@ -309,13 +320,13 @@ export class ProactiveOrchestrator {
       ...resolved,
       workspaceId: input.workspaceId,
     };
-    this.#storage.upsertMemoryEntry(stored);
+    this.#storage.memory.upsert(stored);
     writeMemoryFile(this.workspaceMemoryDir(input.workspaceId), "project", ledger.renderMarkdown());
     return stored;
   }
 
   listMemory(workspaceId: string): StoredMemoryEntryRecord[] {
-    return this.#storage.listMemoryEntries(workspaceId);
+    return this.#storage.memory.list(workspaceId);
   }
 
   // --- Multi-Turn Context Compilation & Harness Integration ---
@@ -336,7 +347,7 @@ export class ProactiveOrchestrator {
     const userFile = readMemoryFile(memDir, "user");
     const memoryFile = readMemoryFile(memDir, "project");
 
-    const bot = this.#storage.getWorkspaceBot(input.workspaceId);
+    const bot = this.#storage.bots.forWorkspace(input.workspaceId);
     const skillEntries: ContextSkillEntry[] = this.#skills
       .listSummaries()
       .filter((s) => !bot || bot.skills.includes(s.name))
@@ -350,8 +361,8 @@ export class ProactiveOrchestrator {
 
     const activeGoalsSummary =
       input.purpose === "main"
-        ? this.#storage
-            .listGoals(input.workspaceId)
+        ? this.#storage.goals
+            .list(input.workspaceId)
             .filter((g) => g.state === "active")
             .map((g) => ({
               goalId: g.goalId,
@@ -416,12 +427,12 @@ export class ProactiveOrchestrator {
     }>;
     shouldWakeCodingAgent: boolean;
   }> {
-    const activeGoals = this.#storage
-      .listGoals(input.workspaceId)
+    const activeGoals = this.#storage.goals
+      .list(input.workspaceId)
       .filter((g) => g.state === "active");
 
     const candidateGoals = activeGoals.map((goal) => {
-      const progress = this.#storage.listGoalProgress(goal.goalId, 3);
+      const progress = this.#storage.goals.listProgress(goal.goalId, 3);
       const latest = progress.at(-1);
       return {
         goalId: goal.goalId,
@@ -456,7 +467,7 @@ export class ProactiveOrchestrator {
     const now = this.#nowMs();
     const nowIso = new Date(now).toISOString();
     const nextRunAt = new Date(now + input.intervalSeconds * 1000).toISOString();
-    if (input.goalId && this.#storage.getGoal(input.goalId)?.workspaceId !== input.workspaceId)
+    if (input.goalId && this.#storage.goals.get(input.goalId)?.workspaceId !== input.workspaceId)
       throw new Error("UNAUTHORIZED_SCOPE");
     const routine: RoutineRecord = {
       routineId: `rtn_${randomUUID().replaceAll("-", "").slice(0, 16)}`,
@@ -471,52 +482,70 @@ export class ProactiveOrchestrator {
       createdAt: nowIso,
       updatedAt: nowIso,
     };
-    this.#storage.insertRoutine(routine);
+    this.#storage.routines.insert(routine);
     return routine;
   }
 
   listRoutines(workspaceId: string): RoutineRecord[] {
-    return this.#storage.listRoutines(workspaceId);
+    return this.#storage.routines.list(workspaceId);
   }
 
-  async evaluateDueRoutines(nowMs: number = this.#nowMs()): Promise<
-    Array<{
-      routineId: string;
-      workspaceId: string;
-      shouldWakeCodingAgent: boolean;
-      nextRunAt: string;
-    }>
-  > {
+  async evaluateDueRoutines(
+    nowMs: number = this.#nowMs(),
+    options: {
+      signal?: AbortSignal;
+      onError?: (error: unknown) => void;
+    } = {},
+  ): Promise<RoutineTriggerResult[]> {
     const nowIso = new Date(nowMs).toISOString();
-    const due = this.#storage.listDueRoutines(nowIso);
-    const results: Array<{
-      routineId: string;
-      workspaceId: string;
-      shouldWakeCodingAgent: boolean;
-      nextRunAt: string;
-    }> = [];
+    const due = this.#storage.routines.listDue(nowIso);
+    const results: RoutineTriggerResult[] = [];
+    const errors: unknown[] = [];
 
     for (const routine of due) {
-      const evalRes = await this.evaluateIncomingEvent({
-        workspaceId: routine.workspaceId,
-        ...(routine.goalId ? { explicitTargetGoalId: routine.goalId } : {}),
-        event: {
-          eventId: `evt_rtn_${routine.routineId}_${nowMs}`,
-          source: "routine",
-          occurredAt: nowIso,
-          body: `Routine "${routine.name}" due: ${routine.prompt}`,
-        },
-      });
-      const nextRunAt = new Date(nowMs + routine.intervalSeconds * 1000).toISOString();
-      this.#storage.markRoutineTriggered(routine.routineId, nowIso, nextRunAt);
-      results.push({
-        routineId: routine.routineId,
-        workspaceId: routine.workspaceId,
-        shouldWakeCodingAgent: evalRes.shouldWakeCodingAgent,
-        nextRunAt,
-      });
+      if (options.signal?.aborted) break;
+      try {
+        const evalRes = await this.evaluateIncomingEvent({
+          workspaceId: routine.workspaceId,
+          ...(routine.goalId ? { explicitTargetGoalId: routine.goalId } : {}),
+          event: {
+            eventId: `evt_rtn_${routine.routineId}_${nowMs}`,
+            source: "routine",
+            occurredAt: nowIso,
+            body: `Routine "${routine.name}" due: ${routine.prompt}`,
+          },
+        });
+        const nextRunAt = new Date(nowMs + routine.intervalSeconds * 1000).toISOString();
+        if (options.signal?.aborted) break;
+        // No await between claiming this exact occurrence and writing the inbox.
+        // A stale evaluation or failed write leaves other routines independent.
+        const committed = this.#storage.runInTransaction(() => {
+          if (
+            !this.#storage.routines.markTriggered({
+              routineId: routine.routineId,
+              expectedAt: routine.nextRunAt,
+              lastRunAt: nowIso,
+              nextRunAt,
+            })
+          )
+            return false;
+          if (evalRes.shouldWakeCodingAgent) this.#recordRoutine(routine, nextRunAt);
+          return true;
+        });
+        if (!committed) continue;
+        results.push({
+          routineId: routine.routineId,
+          workspaceId: routine.workspaceId,
+          shouldWakeCodingAgent: evalRes.shouldWakeCodingAgent,
+          nextRunAt,
+        });
+      } catch (error) {
+        if (options.onError) options.onError(error);
+        else errors.push(error);
+      }
     }
 
+    if (errors.length) throw new AggregateError(errors, "Routine evaluation failed");
     return results;
   }
 

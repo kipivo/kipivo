@@ -66,9 +66,9 @@ test(
       daemon = await startDaemon(options);
       assert.equal(pid(), before);
       const { workspaceId, ptyId, taskId, runId, marker } = ids;
-      assert.equal(daemon.storage.getRun(runId).status, "unknown");
+      assert.equal(daemon.storage.runs.get(runId).status, "unknown");
       assert.equal(await daemon.engine.flushOutbox(), 0);
-      assert.equal(daemon.storage.getDiagnosticStats().outboxByStatus.dispatched, 0);
+      assert.equal(daemon.storage.diagnostics.stats().outboxByStatus.dispatched, 0);
       assert.match(
         daemon.engine.getLatestPtySnapshot(ptyId).screenText,
         new RegExp("terminal_" + marker),
@@ -91,7 +91,7 @@ test(
           ?.screenText.includes("resumed_" + marker + "_ping");
       });
       const next = await send({ type: "run.start", taskId, mode: "worktree_only" });
-      await until(() => daemon.storage.getRun(next.runId).status === "running");
+      await until(() => daemon.storage.runs.get(next.runId).status === "running");
       await daemon.stop();
       assert.throws(() => process.kill(before, 0), { code: "ESRCH" });
       await until(() => {
@@ -177,7 +177,7 @@ test(
           }),
         /link failed/,
       );
-      assert.equal(daemon.storage.listTasks(ws).length, 0);
+      assert.equal(daemon.storage.tasks.list(ws).length, 0);
       assert.deepEqual(seen, []);
       const one = command(daemon, ws, task, id);
       assert.equal(one.replayed, false);
@@ -191,7 +191,7 @@ test(
         assert.ok(res.ok);
         await daemon.engine.flushOutbox();
         return until(() => {
-          const current = daemon.storage.getRun(res.data.runId);
+          const current = daemon.storage.runs.get(res.data.runId);
           return current.status === "succeeded" && current;
         });
       };
@@ -199,7 +199,7 @@ test(
       assert.equal(seen.filter((k) => k === "checkpoint.created").length, 1);
       await daemon.stop();
       daemon = await startDaemon({ ...options, harness });
-      const points = daemon.storage.listCheckpoints(ws);
+      const points = daemon.storage.checkpoints.list(ws);
       assert.equal(points.length, 1);
       const cp = points[0];
       const read = (r) => fs.readFileSync(path.join(r.worktreePath, "marker"), "utf8");
@@ -212,8 +212,8 @@ test(
       assert.ok(restored.ok);
       await daemon.engine.flushOutbox();
       await until(() =>
-        daemon.storage
-          .listWorkspaceEventsAfter(ws, 0)
+        daemon.storage.events
+          .listAfter({ workspaceId: ws, afterSeq: 0 })
           .some((e) => e.kind === "checkpoint.restored"),
       );
       assert.equal(read(parent), "checkpoint");
@@ -303,15 +303,22 @@ test(
         return result.data.ptyId;
       };
       const old = await open();
-      assert.deepEqual(daemon.storage.listProjectTerminals(ws, projectId), [old]);
+      assert.deepEqual(daemon.storage.ptys.listProjectTerminals({ workspaceId: ws, projectId }), [
+        old,
+      ]);
       const original = pid();
       process.kill(original, "SIGKILL");
-      await until(() => !daemon.storage.getPtySession(old).active);
+      await until(() => !daemon.storage.ptys.get(old).active);
       assert.notEqual(pid(), original);
       const current = await open();
       assert.notEqual(current, old);
-      assert.deepEqual(daemon.storage.listProjectTerminals(ws, projectId), [current]);
-      assert.deepEqual(daemon.storage.listProjectTerminals("elsewhere", projectId), []);
+      assert.deepEqual(daemon.storage.ptys.listProjectTerminals({ workspaceId: ws, projectId }), [
+        current,
+      ]);
+      assert.deepEqual(
+        daemon.storage.ptys.listProjectTerminals({ workspaceId: "elsewhere", projectId }),
+        [],
+      );
     } finally {
       await daemon.stop();
     }

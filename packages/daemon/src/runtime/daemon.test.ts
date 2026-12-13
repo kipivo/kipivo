@@ -203,8 +203,8 @@ test("Phase 1 offline local closed loop: daemon + node:sqlite + SKILL.md + PiHar
     });
 
     await daemon.engine.flushOutbox();
-    await waitFor(() => daemon.storage.getRun(runId)?.status === "succeeded", 5000);
-    const harnessResult = daemon.storage.getRun(runId)!;
+    await waitFor(() => daemon.storage.runs.get(runId)?.status === "succeeded", 5000);
+    const harnessResult = daemon.storage.runs.get(runId)!;
     assert.equal(harnessResult.baseSha, baseSha);
     assert.equal(harnessResult.harnessState, "finished");
     assert.equal(harnessResult.retryBlocked, true);
@@ -224,16 +224,16 @@ test("Phase 1 offline local closed loop: daemon + node:sqlite + SKILL.md + PiHar
     });
     assert.ok(checked.ok);
     await daemon.engine.flushOutbox();
-    await waitFor(() => daemon.storage.getRun(runId)?.lastCheck?.status === "passed", 5000);
+    await waitFor(() => daemon.storage.runs.get(runId)?.lastCheck?.status === "passed", 5000);
     daemon.engine.handleRunnerMessage({
       type: "execution.event",
-      executionId: daemon.storage.getRun(runId)!.executionId,
+      executionId: daemon.storage.runs.get(runId)!.executionId,
       spoolSeq: 100,
       at: new Date().toISOString(),
       kind: "check.failed",
       payloadJson: JSON.stringify({ checkId: "older", ok: false }),
     });
-    assert.equal(daemon.storage.getRun(runId)?.lastCheck?.status, "passed");
+    assert.equal(daemon.storage.runs.get(runId)?.lastCheck?.status, "passed");
     unsubscribeApproval();
     assert.match(harnessResult.summary ?? "", /Completed edit/);
 
@@ -305,14 +305,14 @@ test("Phase 1 offline local closed loop: daemon + node:sqlite + SKILL.md + PiHar
     assert.equal(mergeRes.ok, true);
     await daemon.engine.flushOutbox();
 
-    await waitFor(() => daemon.storage.getRun(runId)?.status === "merged", 5000);
+    await waitFor(() => daemon.storage.runs.get(runId)?.status === "merged", 5000);
     assert.equal(
       fs.readFileSync(path.join(repoDir, "hello.txt"), "utf8"),
       "created-by-pi-through-runner\n",
     );
 
     // Offline FTS5 search finds our task cleanly
-    const hits = daemon.storage.searchWorkspace(ws.id, "hello.txt");
+    const hits = daemon.storage.search.query({ workspaceId: ws.id, query: "hello.txt" });
     assert.equal(hits.length > 0, true);
   } finally {
     await daemon.stop("test complete");

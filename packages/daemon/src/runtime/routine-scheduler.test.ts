@@ -4,11 +4,8 @@ import http from "node:http";
 import os from "node:os";
 import path from "node:path";
 import test from "node:test";
-import {
-  RoutineScheduler,
-  type RoutineSchedulerStep,
-  type RoutineTriggerResult,
-} from "./routine-scheduler.js";
+import { RoutineScheduler, type RoutineSchedulerStep } from "./routine-scheduler.js";
+import type { RoutineTriggerResult } from "../assistant/proactive.js";
 import { startDaemon } from "./server.js";
 
 function createDeferred<T = void>() {
@@ -370,4 +367,51 @@ test("Wave 4 RoutineScheduler ticks due routines and Daemon exposes mcp.* and ev
     await daemon.stop("wave4 test complete");
     fs.rmSync(stateDir, { recursive: true, force: true });
   }
+});
+
+test("stop cancels both queued lanes before the first microtask and allows a new generation", async () => {
+  const calls: string[] = [];
+  const scheduler = new RoutineScheduler({
+    proactive: { evaluateDueRoutines: async () => [] },
+    botKnowledge: {
+      tick: async () => {
+        calls.push("knowledge");
+      },
+    },
+    botAutomations: {
+      tick: async () => {
+        calls.push("automation");
+      },
+    },
+  });
+  const run = scheduler.tickOnce();
+  await scheduler.stop();
+  await run;
+  assert.deepEqual(calls, []);
+  scheduler.start();
+  await scheduler.tickOnce();
+  await scheduler.stop();
+  assert.deepEqual(calls, ["automation", "knowledge"]);
+});
+
+test("stop inside a decision still drains the current tick", async () => {
+  const gate = createDeferred<RoutineTriggerResult[]>();
+  let stopped = false;
+  const scheduler = new RoutineScheduler({
+    proactive: {
+      evaluateDueRoutines() {
+        void scheduler.stop().then(() => {
+          stopped = true;
+        });
+        return gate.promise;
+      },
+    },
+  });
+  const run = scheduler.tickOnce();
+  await Promise.resolve();
+  assert.equal(stopped, false);
+  gate.resolve([]);
+  await Promise.all([run, scheduler.stop()]);
+  assert.equal(stopped, true);
+  assert.equal(scheduler.stats().inFlight, false);
 });

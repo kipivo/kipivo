@@ -34,7 +34,7 @@ function fixture(t: TestContext) {
   let storage = new SqliteStorage({ dbPath });
   let now = Date.parse("2026-12-01T00:00:00Z");
   const createdAt = new Date(now).toISOString();
-  storage.insertWorkspace({
+  storage.workspaces.insert({
     id: scope.workspaceId,
     name: "Workspace",
     version: 1,

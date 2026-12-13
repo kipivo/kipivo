@@ -35,8 +35,8 @@ function fixture(t: TestContext) {
   for (const suffix of ["", "2"]) {
     const workspaceId = scope.workspaceId + suffix;
     const projectId = config.projectId + suffix;
-    storage.insertWorkspace({ id: workspaceId, name: "Demo", ...dates });
-    storage.insertProject({
+    storage.workspaces.insert({ id: workspaceId, name: "Demo", ...dates });
+    storage.projects.insert({
       id: projectId,
       workspaceId,
       name: "Demo",
@@ -75,8 +75,8 @@ function fixture(t: TestContext) {
     const taskId = "task" + suffix;
     const runId = "run" + suffix;
     const executionId = "exec" + suffix;
-    storage.insertTask({ id: taskId, projectId, workspaceId, prompt: "Test", ...dates });
-    storage.insertRun({
+    storage.tasks.insert({ id: taskId, projectId, workspaceId, prompt: "Test", ...dates });
+    storage.runs.insert({
       id: runId,
       projectId,
       workspaceId,
@@ -90,7 +90,7 @@ function fixture(t: TestContext) {
       lastCheck: { digest: "a".repeat(40), checkId: "check" + suffix, status: "failed" },
     });
     for (const id of ["pending", "timeout"])
-      storage.insertApproval({
+      storage.approvals.insert({
         id: id + suffix,
         workspaceId,
         runId,
@@ -196,7 +196,12 @@ test("offline catch-up, overlap, restart before and after delivery, scope and re
   assert.throws(() =>
     f.api.read({ workspaceId: "workspace2", botId: "bot2", receiptId: report.id }),
   );
-  f.storage.resolveApproval("pending", 1, "denied", stamp(250));
+  f.storage.approvals.resolve({
+    id: "pending",
+    expectedVersion: 1,
+    status: "denied",
+    resolvedAt: stamp(250),
+  });
   f.tick(501);
   assert.equal(f.api.history(plan)[0]?.reason, "no_change");
   assert.deepEqual(
@@ -205,7 +210,7 @@ test("offline catch-up, overlap, restart before and after delivery, scope and re
   );
   f.api.read({ ...scope, receiptId: report.id });
   assert.equal(f.api.reports({ ...scope, unreadOnly: true }).length, 0);
-  assert.equal(f.storage.listRuns(scope.workspaceId).length, 1);
+  assert.equal(f.storage.runs.list(scope.workspaceId).length, 1);
 });
 
 test("manual idempotency, quiet hours, target confirmation, optimistic edits, pause and removal", (t) => {
@@ -253,14 +258,14 @@ test("reject foreign targets, suspend inactive goals and stop on session expiry"
     updatedAt: stamp(),
     revision: 1,
   };
-  f.storage.insertGoal(goal);
+  f.storage.goals.insert(goal);
   const plan = f.api.create({ ...config, goalId: goal.goalId });
   f.api.session("desktop", stamp(59));
   f.tick(60);
   assert.equal(f.api.history(plan).length, 0);
   assert.throws(() => f.api.run({ ...plan, requestId: randomUUID() }));
   f.login();
-  f.storage.updateGoal({ ...goal, state: "completed", revision: 2 });
+  f.storage.goals.update({ ...goal, state: "completed", revision: 2 });
   f.tick(61);
   assert.equal(f.api.history(plan)[0]?.reason, "goal_inactive");
   assert.equal(f.api.list(scope)[0]?.paused, "goal_inactive");

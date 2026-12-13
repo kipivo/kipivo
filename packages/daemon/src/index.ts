@@ -23,6 +23,7 @@ export {
   type NotificationOutcome,
   type NotificationPolicyConfig,
   type ProactiveOrchestratorOptions,
+  type RoutineTriggerResult,
 } from "./assistant/proactive.js";
 export { ProviderRegistry, type ProviderProfileStatus } from "./adapters/provider-config.js";
 export {
@@ -30,7 +31,6 @@ export {
   type RoutineSchedulerOptions,
   type RoutineSchedulerStats,
   type RoutineSchedulerStep,
-  type RoutineTriggerResult,
 } from "./runtime/routine-scheduler.js";
 export { LocalRunnerClient, type LocalRunnerOptions } from "./adapters/runner-process.js";
 export {

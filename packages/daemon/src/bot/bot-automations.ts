@@ -15,7 +15,7 @@ import {
   type BotFolder,
   type Run,
 } from "@kipivo/protocol/domain";
-import type { SqliteStorage } from "@kipivo/storage";
+import type { BotStorageSlice } from "@kipivo/storage";
 import { implement, ORPCError } from "@orpc/server";
 import type { ProviderProfileStatus } from "../adapters/provider-config.js";
 import {
@@ -26,11 +26,25 @@ import {
 } from "./bot-knowledge-scan.js";
 import { botPlanOccurrence, nextBotPlanAt } from "./bot-schedule.js";
 
+type Storage = Pick<
+  BotStorageSlice,
+  | "assistant"
+  | "botLibrary"
+  | "botAutomations"
+  | "botStudio"
+  | "bots"
+  | "receipts"
+  | "projects"
+  | "runs"
+  | "approvals"
+  | "runInTransaction"
+>;
+
 type Scope = Pick<BotAutomation, "workspaceId" | "botId">;
 type Target = Scope & { id: string };
 type Options = {
   githubFetch?: typeof fetch;
-  storage: SqliteStorage;
+  storage: Storage;
   botService: Pick<BotService, "execute" | "isBusy">;
   engine: Pick<KipivoCoreEngine, "onWorkspaceEvent" | "skills">;
   validFolder: (project: BotFolder) => boolean;
@@ -129,7 +143,7 @@ export class BotAutomationService {
       bot.name,
       bot.instructions,
       bot.memory,
-      recall(this.db, bot, [folder.id], config.prompt, false),
+      recall(this.db, bot, { projects: [folder.id], query: config.prompt, track: false }),
       this.db.botStudio.guidance(bot, [folder.id]),
       bot.skills.map((name) => [name, this.options.engine.skills.get(name)]),
       settings,
@@ -159,7 +173,10 @@ export class BotAutomationService {
     if (input.fromRunId !== undefined) {
       const bot = this.db.bots.get(config.workspaceId, config.botId);
       requireState(bot && !bot.disabled);
-      const source = reviewBot(this.db, bot, [], config.projectId).drafts.get(input.fromRunId);
+      const source = reviewBot(this.db, bot, {
+        skills: [],
+        projectId: config.projectId,
+      }).drafts.get(input.fromRunId);
       if (!source || source.threadId !== config.threadId)
         throw new ORPCError("PRECONDITION_FAILED", { message: "BOT_REPEAT_STALE" });
     }
@@ -198,7 +215,7 @@ export class BotAutomationService {
     requireState(schedule.kind === "event" && schedule.event !== "check_failed");
     if ("repository" in schedule)
       return githubObservation(schedule, eventCursor, this.options.githubFetch);
-    const project = this.db.getProject(projectId);
+    const project = this.db.projects.get(projectId);
     requireState(project && project.workspaceId === record.workspaceId);
     const identity = folderIdentity(project);
     if (schedule.event === "git_commit") {
@@ -305,7 +322,7 @@ export class BotAutomationService {
     // BotService commits the run before attaching it to the conversation. Recover this
     // narrow crash window from the scoped command receipt, without invoking execution.
     if (!linked && turn && turn.threadId === receipt.threadId && turn.requestId === id) {
-      const command = this.db.getCommandReceipt(`bot_${turn.id}_run.start`);
+      const command = this.db.receipts.get(`bot_${turn.id}_run.start`);
       if (
         command &&
         command.workspaceId === receipt.workspaceId &&
@@ -315,7 +332,7 @@ export class BotAutomationService {
         const result = JSON.parse(command.resultJson);
         const known =
           result.ok === true && typeof result.data?.runId === "string"
-            ? this.db.getRun(result.data.runId)
+            ? this.db.runs.get(result.data.runId)
             : null;
         if (
           known &&
@@ -327,16 +344,14 @@ export class BotAutomationService {
         }
       }
     }
-    const run = linked ? this.db.getRun(linked) : null;
+    const run = linked ? this.db.runs.get(linked) : null;
     if (!run || run.workspaceId !== receipt.workspaceId || run.projectId !== receipt.projectId) {
-      this.finish(
-        record,
-        receipt,
+      this.finish(record, receipt, {
         now,
-        "uncertain",
-        dispatchError ? "dispatch_failed" : "unknown",
-        true,
-      );
+        status: "uncertain",
+        reason: dispatchError ? "dispatch_failed" : "unknown",
+        stop: true,
+      });
       return;
     }
     const statusChanged = receipt.runId !== run.id;
@@ -344,13 +359,18 @@ export class BotAutomationService {
     switch (run.status) {
       case "unknown":
       case "interrupted":
-        this.finish(record, receipt, now, "uncertain", "interrupted", true);
+        this.finish(record, receipt, {
+          now,
+          status: "uncertain",
+          reason: "interrupted",
+          stop: true,
+        });
         return;
       case "failed":
       case "cancelled":
       case "merged":
       case "succeeded":
-        this.terminal(record, receipt, run, now);
+        this.terminal({ record, receipt, run, now });
         return;
       default: {
         const status = run.status === "awaiting_approval" ? "awaiting_approval" : "running";
@@ -358,36 +378,51 @@ export class BotAutomationService {
       }
     }
   }
-  private terminal(record: BotAutomation, receipt: BotAutomationReceipt, run: Run, now: number) {
-    const approvals = this.db
-      .listApprovals(run.workspaceId)
+  private terminal({
+    record,
+    receipt,
+    run,
+    now,
+  }: {
+    record: BotAutomation;
+    receipt: BotAutomationReceipt;
+    run: Run;
+    now: number;
+  }) {
+    const approvals = this.db.approvals
+      .list(run.workspaceId)
       .filter((a) => a.runId === run.id && a.executionId === run.executionId);
     if (
       approvals.some(
         (a) => a.status === "denied" || a.status === "expired" || a.status === "pending",
       )
     )
-      this.finish(record, receipt, now, "failed", "rejected", true);
+      this.finish(record, receipt, { now, status: "failed", reason: "rejected", stop: true });
     else if (run.status === "cancelled")
-      this.finish(record, receipt, now, "cancelled", "cancelled", true);
+      this.finish(record, receipt, { now, status: "cancelled", reason: "cancelled", stop: true });
     else if (run.status === "failed")
-      this.finish(
-        record,
-        receipt,
+      this.finish(record, receipt, {
         now,
-        "failed",
-        "run_failed",
-        !!run.retryBlocked || approvals.length > 0,
-      );
-    else this.finish(record, receipt, now, "succeeded", null, false);
+        status: "failed",
+        reason: "run_failed",
+        stop: !!run.retryBlocked || approvals.length > 0,
+      });
+    else this.finish(record, receipt, { now, status: "succeeded", reason: null, stop: false });
   }
   private finish(
     record: BotAutomation,
     receipt: BotAutomationReceipt,
-    now: number,
-    status: "succeeded" | "cancelled" | "uncertain" | "failed",
-    reason: BotAutomationReason | null,
-    stop: boolean,
+    {
+      now,
+      status,
+      reason,
+      stop,
+    }: {
+      now: number;
+      status: "succeeded" | "cancelled" | "uncertain" | "failed";
+      reason: BotAutomationReason | null;
+      stop: boolean;
+    },
   ) {
     const at = iso(Math.max(now, Date.parse(receipt.startedAt)));
     this.store.save({ ...receipt, status, reason, completedAt: at });
@@ -547,7 +582,7 @@ export class BotAutomationService {
         // If persisting the outcome failed the next heartbeat will inspect the claim.
       });
   }
-  private async probe(record: BotAutomation, now: number) {
+  private async probe(record: BotAutomation, now: number, signal?: AbortSignal) {
     this.probing.add(record.id);
     try {
       let observation: Observation | undefined;
@@ -567,13 +602,14 @@ export class BotAutomationService {
       } catch {
         // Claim revalidates the grant and pauses on a failed or unsafe observation.
       }
-      if (!this.closed) this.launch(record, Math.max(now, this.options.nowMs()), observation);
+      if (!this.closed && !signal?.aborted)
+        this.launch(record, Math.max(now, this.options.nowMs()), observation);
     } finally {
       this.probing.delete(record.id);
     }
   }
-  async tick(now: number) {
-    if (this.closed) return;
+  async tick(now: number, signal?: AbortSignal) {
+    if (this.closed || signal?.aborted) return;
     this.reconcile(now);
     const probes: BotAutomation[] = [];
     for (const record of this.store.enabled()) {
@@ -588,10 +624,10 @@ export class BotAutomationService {
     // Bound file descriptors and Git subprocesses. Timer and check triggers
     // have already been handled without waiting for filesystem I/O.
     for (const record of probes) {
-      if (this.closed) return;
+      if (this.closed || signal?.aborted) return;
       if (this.probing.has(record.id) || this.store.get(record.id)?.version !== record.version)
         continue;
-      await this.probe(record, now);
+      await this.probe(record, now, signal);
     }
   }
 }

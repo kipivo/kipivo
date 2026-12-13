@@ -16,7 +16,7 @@ test("Daemon UDS /events/stream replays backlog and pushes live WorkspaceEvents 
 
     daemon.storage.runInTransaction(() => {
       for (let i = 0; i < 230; i++) {
-        daemon.storage.appendWorkspaceEvent({
+        daemon.storage.events.append({
           eventId: "ev_backlog_" + i,
           workspaceId: ws.id,
           at: new Date().toISOString(),
@@ -218,9 +218,9 @@ test("Daemon UDS /events/stream strictly isolates stream_chunk events across con
     const subB = await openStream(wsB.id, receivedB);
 
     for (const id of [runA, runA2, runB]) {
-      const run = daemon.storage.getRun(id)!;
+      const run = daemon.storage.runs.get(id)!;
       const ptyId = "pty_" + id;
-      daemon.storage.insertPtySession({
+      daemon.storage.ptys.insert({
         id: ptyId,
         workspaceId: run.workspaceId,
         runId: id,

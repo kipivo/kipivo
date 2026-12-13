@@ -1120,8 +1120,8 @@ test("bot plans use a private workspace, local CLI, durable notifications and no
     runId: null,
     createdAt,
   });
-  daemon.storage.insertTask({ id: "task", workspaceId, projectId, prompt: "fixture", ...dates });
-  daemon.storage.insertRun({
+  daemon.storage.tasks.insert({ id: "task", workspaceId, projectId, prompt: "fixture", ...dates });
+  daemon.storage.runs.insert({
     id: "run",
     workspaceId,
     projectId,
@@ -1212,7 +1212,7 @@ test("bot plans use a private workspace, local CLI, durable notifications and no
   assert.equal((await cli("resume", ...id)).paused, null);
   await rpc.bots.unbind({ ...scope, projectId });
   assert.equal((await rpc.botPlans.list(scope))[0].paused, "folder_missing");
-  assert.equal(daemon.storage.listRuns(workspaceId).length, 1);
+  assert.equal(daemon.storage.runs.list(workspaceId).length, 1);
   assert.equal(await cli("delete", ...id, "--confirm"), true);
   assert.deepEqual(await rpc.botPlans.list(scope), []);
 });
@@ -1365,8 +1365,8 @@ test("bot jobs require a manifest digest, isolate reviewers and gate final accep
       .status,
     "completed",
   );
-  assert.equal(daemon.storage.getGoal(draft.id).state, "completed");
-  assert.equal(daemon.storage.listRuns(reviewer.workspaceId).length, 0);
+  assert.equal(daemon.storage.goals.get(draft.id).state, "completed");
+  assert.equal(daemon.storage.runs.list(reviewer.workspaceId).length, 0);
   assert.equal(daemon.storage.bots.listTurns(owner.workspaceId).length, 0);
   const args = ["--model", "demo", "--title", "Draft plan", "--done-when", "One step"];
   await assert.rejects(() => cli("suggest", ...args));
@@ -1434,7 +1434,7 @@ test("bot jobs require a manifest digest, isolate reviewers and gate final accep
   assert.doesNotMatch(JSON.stringify(updates), /Manually revised|review.key|One step/);
   await assert.rejects(rpc.botJobs.updates({ ...scope, botId: reviewer.id, threadId }));
   assert.equal(messages.length, 3);
-  assert.equal(daemon.storage.listRuns(owner.workspaceId).length, 0);
+  assert.equal(daemon.storage.runs.list(owner.workspaceId).length, 0);
 });
 
 test(
@@ -1568,8 +1568,8 @@ test(
       }),
     );
     assert.equal(calls, 1);
-    assert.equal(daemon.storage.listRuns(scope.workspaceId).length, 0);
-    assert.equal(daemon.storage.listRuns(worker.workspaceId).length, 1);
+    assert.equal(daemon.storage.runs.list(scope.workspaceId).length, 0);
+    assert.equal(daemon.storage.runs.list(worker.workspaceId).length, 1);
     assert.equal(daemon.storage.bots.find(target, "run_id", approval.runId).initiatedBy, "job");
   },
 );

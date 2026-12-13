@@ -13,9 +13,7 @@ export interface AssistantStudioPort {
   start(
     bot: Bot,
     profile: ModelProviderProfile,
-    projectId: string | null,
-    kind: "chat" | "run",
-    chars: number,
+    input: { projectId: string | null; kind: "chat" | "run"; chars: number },
   ): (stats?: UsageMeterStats, outputChars?: number) => void;
 }
 

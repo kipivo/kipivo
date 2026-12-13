@@ -123,33 +123,33 @@ export function createRpcHandler(
           : ["task:read", "task:create", "run:cancel", "run:steer", "approval:respond", "pty:read"],
     })),
     workspaces: {
-      list: osImpl.workspaces.list.handler(() => storage.listWorkspaces(false)),
+      list: osImpl.workspaces.list.handler(() => storage.workspaces.list({ includeBots: false })),
       create: osImpl.workspaces.create.handler(({ input }) => engine.createWorkspace(input.name)),
     },
     projects: {
       list: osImpl.projects.list.handler(
         ({ input }) =>
-          storage.getWorkspaceBot(input.workspaceId)?.folders ??
-          storage.listProjects(input.workspaceId),
+          storage.bots.forWorkspace(input.workspaceId)?.folders ??
+          storage.projects.list(input.workspaceId),
       ),
       register: osImpl.projects.register.handler(({ input }) => {
-        if (storage.getWorkspaceBot(input.workspaceId))
+        if (storage.bots.forWorkspace(input.workspaceId))
           throw new ORPCError("FORBIDDEN", { message: "BOT_BIND_REQUIRED" });
         checkPath(input.rootPath, false);
         return engine.registerProject(input);
       }),
     },
     tasks: {
-      list: osImpl.tasks.list.handler(({ input }) => storage.listTasks(input.workspaceId)),
+      list: osImpl.tasks.list.handler(({ input }) => storage.tasks.list(input.workspaceId)),
     },
     runs: {
-      list: osImpl.runs.list.handler(({ input }) => storage.listRuns(input.workspaceId)),
+      list: osImpl.runs.list.handler(({ input }) => storage.runs.list(input.workspaceId)),
       diff: osImpl.runs.diff.handler(async ({ input }) => {
-        const run = storage.getRun(input.runId);
-        const bot = run && storage.getWorkspaceBot(run.workspaceId);
+        const run = storage.runs.get(input.runId);
+        const bot = run && storage.bots.forWorkspace(run.workspaceId);
         if (bot && !bot.folders.some((p) => p.id === run?.projectId && folders.valid(p)))
           throw new ORPCError("FORBIDDEN");
-        const project = run && storage.getProject(run.projectId);
+        const project = run && storage.projects.get(run.projectId);
         if (run && project?.kind === "git" && run.worktreePath && run.baseSha) {
           try {
             return await reviewRun(run, project.rootPath);
@@ -164,15 +164,15 @@ export function createRpcHandler(
       preview: osImpl.approvals.preview.handler(({ input }) =>
         engine.previewApproval(input.workspaceId, input.id, input.digest),
       ),
-      list: osImpl.approvals.list.handler(({ input }) => storage.listApprovals(input.workspaceId)),
+      list: osImpl.approvals.list.handler(({ input }) => storage.approvals.list(input.workspaceId)),
     },
     checkpoints: {
       list: osImpl.checkpoints.list.handler(({ input }) =>
-        storage.listCheckpoints(input.workspaceId),
+        storage.checkpoints.list(input.workspaceId),
       ),
     },
     reviews: {
-      list: osImpl.reviews.list.handler(({ input }) => storage.listReviewComments(input.runId)),
+      list: osImpl.reviews.list.handler(({ input }) => storage.reviews.list(input.runId)),
     },
     commands: {
       execute: osImpl.commands.execute.handler(async ({ input }) => {
@@ -211,12 +211,20 @@ export function createRpcHandler(
     },
     events: {
       list: osImpl.events.list.handler(({ input }) =>
-        storage.listWorkspaceEventsAfter(input.workspaceId, input.afterSeq, input.limit),
+        storage.events.listAfter({
+          workspaceId: input.workspaceId,
+          afterSeq: input.afterSeq,
+          limit: input.limit,
+        }),
       ),
     },
     search: {
       query: osImpl.search.query.handler(({ input }) =>
-        storage.searchWorkspace(input.workspaceId, input.query, input.limit),
+        storage.search.query({
+          workspaceId: input.workspaceId,
+          query: input.query,
+          limit: input.limit,
+        }),
       ),
     },
     skills: {
@@ -224,7 +232,10 @@ export function createRpcHandler(
     },
     pty: {
       list: osImpl.pty.list.handler(({ input }) =>
-        storage.listProjectTerminals(input.workspaceId, input.projectId),
+        storage.ptys.listProjectTerminals({
+          workspaceId: input.workspaceId,
+          projectId: input.projectId,
+        }),
       ),
       snapshot: osImpl.pty.snapshot.handler(({ input }) =>
         engine.getLatestPtySnapshot(input.ptyId),

@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { redactSecrets } from "@kipivo/core";
 import { botMemoryKey, type Bot, type Insight } from "@kipivo/protocol/domain";
-import type { SqliteStorage } from "@kipivo/storage";
+import type { AssistantStorageSlice } from "@kipivo/storage";
 import { knowledge, visibleKnowledge } from "../shared/context-recall.js";
 import { digest, ensure, memoryCandidate, sensitiveNote } from "../shared/text-safety.js";
 
@@ -31,7 +31,11 @@ type Change = {
   days?: number;
   confirm: true;
 };
-export function changeMemory(db: SqliteStorage, b: Bot, c: Change, now: number) {
+export function changeMemory(
+  db: Pick<AssistantStorageSlice, "assistant" | "bots" | "botLibrary" | "runs">,
+  b: Bot,
+  { change: c, now }: { change: Change; now: number },
+) {
   const list = visibleKnowledge(db, b, now);
   const origin = (item: Insight) =>
     db.bots.list().find((other) => db.assistant.get(other, "insight", item.id))!;
@@ -69,7 +73,7 @@ export function changeMemory(db: SqliteStorage, b: Bot, c: Change, now: number) 
     ensure(event?.kind === "plugin" && event.subject.includes(prior.evidence));
   }
   if (!manual && prior?.source === "run") {
-    const run = db.getRun(prior.sourceId),
+    const run = db.runs.get(prior.sourceId),
       turn = db.bots.find(b, "run_id", prior.sourceId);
     ensure(
       turn &&
@@ -114,17 +118,23 @@ export function changeMemory(db: SqliteStorage, b: Bot, c: Change, now: number) 
   ensure(!manual || knowledge(db, b, now).length < 999);
   db.assistant.put(b, "insight", item.id, item);
 }
+type InsightSuggestion = {
+  sourceId: string;
+  text: string;
+  evidence: string;
+  now: number;
+  confidence: number;
+  key?: string;
+} & (
+  | { source: "event"; projectId: null }
+  | { source: "run"; projectId: string }
+  | { source: "turn"; projectId: string | null }
+);
+
 export function suggest(
-  db: SqliteStorage,
+  db: Pick<AssistantStorageSlice, "assistant" | "botLibrary">,
   b: Bot,
-  source: Insight["source"],
-  sourceId: string,
-  projectId: string | null,
-  text: string,
-  evidence: string,
-  now: number,
-  confidence: number,
-  key?: string,
+  { source, sourceId, projectId, text, evidence, now, confidence, key }: InsightSuggestion,
 ) {
   if (!text || !evidence.includes(text) || text.length > 500 || !safe(evidence) || !safe(text))
     return;
@@ -157,7 +167,7 @@ export function suggest(
   if (list.some((e) => e.state === "accepted" && matches(e, item))) item.state = "conflict";
   db.assistant.put(b, "insight", id, item);
 }
-export function learningBatch(db: SqliteStorage, bot: Bot) {
+export function learningBatch(db: Pick<AssistantStorageSlice, "assistant" | "bots">, bot: Bot) {
   const after = db.assistant.get(bot, "cursor", "memory")?.seq ?? 0;
   const rows = db.assistant.turns(bot, after, 8);
   return {

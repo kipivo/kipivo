@@ -18,15 +18,28 @@ import type {
   BotDeskDetail,
   BotDeskRead,
 } from "@kipivo/protocol/domain";
-import type { LocalFsStorage, SqliteStorage } from "@kipivo/storage";
+import type { LocalFsStorage, BotStorageSlice } from "@kipivo/storage";
 import { excludedSourcePath } from "./bot-search.js";
 import { reviewRun } from "../shared/review.js";
+
+type Storage = Pick<
+  BotStorageSlice,
+  | "assistant"
+  | "botAutomations"
+  | "botJobs"
+  | "botPlans"
+  | "bots"
+  | "runs"
+  | "approvals"
+  | "artifacts"
+  | "checkpoints"
+>;
 
 const execute = promisify(execFile);
 const maxBytes = 8 * 1024 * 1024;
 const maxFiles = 200;
 type Options = {
-  storage: SqliteStorage;
+  storage: Storage;
   fsStorage: LocalFsStorage;
   folders: Pick<BotFolderPort, "valid">;
   botService: Pick<BotService, "ask">;
@@ -92,7 +105,7 @@ export class BotWorkbenchService {
           valid: folders.valid(folder),
         }));
         const valid = new Set(projects.filter((f) => f.valid).map((f) => f.id));
-        const runs = storage.listRuns(bot.workspaceId).filter((r) => valid.has(r.projectId));
+        const runs = storage.runs.list(bot.workspaceId).filter((r) => valid.has(r.projectId));
         const active = new Set([
           "queued",
           "dispatching",
@@ -103,7 +116,7 @@ export class BotWorkbenchService {
         ]);
         const runMap = new Map(runs.map((r) => [r.id, r]));
         const denied = new Set<string>();
-        for (const approval of storage.listApprovals(bot.workspaceId)) {
+        for (const approval of storage.approvals.list(bot.workspaceId)) {
           const run = runMap.get(approval.runId);
           if (approval.status === "denied" && run?.executionId === approval.executionId)
             denied.add(approval.runId);
@@ -274,7 +287,7 @@ export class BotWorkbenchService {
   private resolve(input: BotDeskResult) {
     const { storage, folders } = this.options;
     const bot = storage.bots.get(input.workspaceId, input.botId);
-    const run = storage.getRun(input.runId);
+    const run = storage.runs.get(input.runId);
     const folder = bot?.folders.find((f) => f.id === run?.projectId);
     if (
       !bot ||
@@ -289,8 +302,8 @@ export class BotWorkbenchService {
   }
   async result(input: BotDeskResult): Promise<BotDeskDetail> {
     const { run, folder } = this.resolve(input);
-    const files: BotDeskFile[] = this.options.storage
-      .listArtifacts(input.workspaceId)
+    const files: BotDeskFile[] = this.options.storage.artifacts
+      .list(input.workspaceId)
       .filter((a) => a.runId === run.id)
       .map((a) => ({
         kind: "artifact",
@@ -364,11 +377,11 @@ export class BotWorkbenchService {
     const owner = storage.bots.get(run.workspaceId, input.botId);
     if (!owner || owner.disabled) reject();
     const thread = storage.bots.find(owner, "run_id", run.id)?.threadId;
-    const approvals = storage
-      .listApprovals(run.workspaceId)
+    const approvals = storage.approvals
+      .list(run.workspaceId)
       .filter((a) => a.runId === run.id && a.executionId === run.executionId);
-    const checkpoint = storage
-      .listCheckpoints(run.workspaceId)
+    const checkpoint = storage.checkpoints
+      .list(run.workspaceId)
       .filter((c) => c.runId === run.id)
       .sort((a, b) => b.createdAt.localeCompare(a.createdAt))[0];
     return {

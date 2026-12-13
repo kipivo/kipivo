@@ -4,7 +4,7 @@ import fs from "node:fs";
 import { redactSecrets } from "@kipivo/core";
 import path from "node:path";
 import type { BotService, HarnessAdapterPort, HarnessRunContext } from "@kipivo/core";
-import type { SqliteStorage } from "@kipivo/storage";
+import type { AssistantStorageSlice } from "@kipivo/storage";
 import {
   defineAssistantPlugin,
   type Bot,
@@ -129,7 +129,7 @@ function installed(binary: string) {
 }
 export class AssistantExecutors {
   constructor(
-    private db: SqliteStorage,
+    private db: Pick<AssistantStorageSlice, "assistant" | "bots" | "runs" | "runInTransaction">,
     private dir: string,
   ) {}
   get sources() {
@@ -138,7 +138,10 @@ export class AssistantExecutors {
   private catalog() {
     return [...builtin, ...plugins(this.dir).executors];
   }
-  private binding(bot: Bot, thread: string, project: string, spec: ExecutorSpec) {
+  private binding(
+    bot: Bot,
+    { thread, project, spec }: { thread: string; project: string; spec: ExecutorSpec },
+  ) {
     return digest(owner(bot), thread, project, bot.environment, spec);
   }
   list(bot: Bot, input: Target) {
@@ -150,7 +153,7 @@ export class AssistantExecutors {
     );
     if (turn.initiatedBy) return [];
     return this.catalog().map((spec) => {
-      const key = this.binding(bot, turn.threadId, input.projectId, spec);
+      const key = this.binding(bot, { thread: turn.threadId, project: input.projectId, spec });
       const session = this.db.assistant.get(bot, "session", key);
       return {
         id: spec.id,
@@ -195,7 +198,7 @@ export class AssistantExecutors {
     ensure(
       spec && this.list(bot, input).some((c) => c.id === spec.id && c.revision === input.revision),
     );
-    const binding = this.binding(bot, turn.threadId, input.projectId, spec);
+    const binding = this.binding(bot, { thread: turn.threadId, project: input.projectId, spec });
     const session = input.resume ? store.get(bot, "session", binding)?.session : undefined;
     ensure(!prior && (!input.resume || (session && spec.resumeArgs)));
     // Preserve only a routing marker on export. Losing a native session must
@@ -262,7 +265,7 @@ export class AssistantExecutors {
         environment,
         revision,
         probe: true,
-        binding: this.binding(bot, threadId, projectId, spec),
+        binding: this.binding(bot, { thread: threadId, project: projectId, spec }),
       });
     });
     const result = await service.execute({
@@ -282,7 +285,7 @@ export class AssistantExecutors {
   }
   health(bot: Bot, id: string) {
     const turn = this.db.bots.find(bot, "run_id", id);
-    const run = this.db.getRun(id);
+    const run = this.db.runs.get(id);
     const selection = turn && this.db.assistant.get(bot, "executor", turn.id);
     ensure(
       selection?.probe &&
@@ -296,7 +299,7 @@ export class AssistantExecutors {
       name: base.name,
       steerRun: (...args) => base.steerRun?.(...args) ?? false,
       runSession: async (ctx: HarnessRunContext) => {
-        const bot = this.db.getWorkspaceBot(ctx.run.workspaceId);
+        const bot = this.db.bots.forWorkspace(ctx.run.workspaceId);
         const turn = bot && this.db.bots.find(bot, "run_id", ctx.run.id);
         if (!bot || !turn) return base.runSession(ctx);
         const store = this.db.assistant;
@@ -310,7 +313,7 @@ export class AssistantExecutors {
           projectId === ctx.run.projectId &&
             environment === ctx.run.environment &&
             this.catalog().some((s) => digest(s) === digest(spec)) &&
-            binding === this.binding(bot, turn.threadId, projectId, spec),
+            binding === this.binding(bot, { thread: turn.threadId, project: projectId, spec }),
         );
         const args = session ? spec.resumeArgs : spec.args;
         ensure(args && (!session || store.get(bot, "session", binding)?.session === session));

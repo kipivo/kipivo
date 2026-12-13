@@ -153,7 +153,10 @@ async function paths(root: string, device: bigint, budget: Budget) {
   return files.sort();
 }
 
-async function localFile(root: string, file: string, device: bigint, budget: Budget) {
+async function localFile(
+  root: string,
+  { file, device, budget }: { file: string; device: bigint; budget: Budget },
+) {
   const full = path.join(root, file);
   if ((await fs.realpath(full)) !== full) return;
   const initial = await fs.lstat(full, { bigint: true });
@@ -184,7 +187,10 @@ async function localFile(root: string, file: string, device: bigint, budget: Bud
   }
 }
 
-async function localSources(root: string, device: bigint, budget: Budget, wanted?: Set<string>) {
+async function localSources(
+  root: string,
+  { device, budget, wanted }: { device: bigint; budget: Budget; wanted?: Set<string> },
+) {
   const files = wanted ?? (await paths(root, device, budget));
   const sources: Source[] = [];
   for (const file of files) {
@@ -200,7 +206,7 @@ async function localSources(root: string, device: bigint, budget: Budget, wanted
         }
         if (!inside) continue;
       }
-      const source = await localFile(root, file, device, budget);
+      const source = await localFile(root, { file, device, budget });
       if (source) sources.push(source);
     } catch {
       budget.truncated = true;
@@ -227,7 +233,10 @@ async function localSources(root: string, device: bigint, budget: Budget, wanted
   return { revision, sources: stable };
 }
 
-function git(root: string, args: string[], budget: Budget, input?: string) {
+function git(
+  root: string,
+  { args, budget, input }: { args: string[]; budget: Budget; input?: string },
+) {
   return new Promise<Buffer>((resolve, reject) => {
     const child = execFile(
       "git",
@@ -273,7 +282,7 @@ export async function knowledgeHead(project: Project, expected: string) {
 }
 
 async function gitHead(root: string, budget: Budget) {
-  const revision = (await git(root, ["rev-parse", "--verify", "HEAD^{commit}"], budget))
+  const revision = (await git(root, { args: ["rev-parse", "--verify", "HEAD^{commit}"], budget }))
     .toString()
     .trim();
   if (!COMMIT.test(revision)) throw new Error("BOT_SEARCH_FAILED");
@@ -284,11 +293,10 @@ async function gitSources(root: string, budget: Budget, wanted?: Set<string>) {
   // On lookup, limit ls-tree to the exact candidate paths when the argument
   // vector fits comfortably on all supported systems. Disable Git pathspec magic.
   const names = wanted && Buffer.byteLength([...wanted].join("\0")) < 16 * 1024 ? [...wanted] : [];
-  const tree = await git(
-    root,
-    ["ls-tree", "-r", "-l", "-z", "--full-tree", revision, "--", ...names],
+  const tree = await git(root, {
+    args: ["ls-tree", "-r", "-l", "-z", "--full-tree", revision, "--", ...names],
     budget,
-  );
+  });
   const files: { path: string; id: string; size: number }[] = [];
   let remaining = MAX_FILES;
   for (const entry of tree.toString("utf8").split("\0")) {
@@ -313,12 +321,11 @@ async function gitSources(root: string, budget: Budget, wanted?: Set<string>) {
   }
   const sources: Source[] = [];
   if (files.length) {
-    const blobs = await git(
-      root,
-      ["cat-file", "--batch"],
+    const blobs = await git(root, {
+      args: ["cat-file", "--batch"],
       budget,
-      files.map((f) => f.id + "\n").join(""),
-    );
+      input: files.map((f) => f.id + "\n").join(""),
+    });
     let offset = 0;
     for (const file of files) {
       const header = Buffer.from(file.id + " blob " + file.size + "\n");
@@ -337,16 +344,14 @@ async function gitSources(root: string, budget: Budget, wanted?: Set<string>) {
 
 async function readProject(
   project: Project,
-  budget: Budget,
-  wanted?: Set<string>,
-  expected?: string,
+  { budget, wanted, expected }: { budget: Budget; wanted?: Set<string>; expected?: string },
 ) {
   const root = await checkRoot(project);
   if (expected && expected !== identity(root)) throw new Error("BOT_FOLDER_INVALID");
   const result =
     project.kind === "git"
       ? await gitSources(project.rootPath, budget, wanted)
-      : await localSources(project.rootPath, root.dev, budget, wanted);
+      : await localSources(project.rootPath, { device: root.dev, budget, wanted });
   const after = await checkRoot(project);
   if (root.dev !== after.dev || root.ino !== after.ino) throw new Error("BOT_SOURCE_CHANGED");
   return result;
@@ -376,9 +381,13 @@ export async function watchedFileRevision(project: Project, file: string, expect
     revision = "missing";
   }
   if (revision === "present") {
-    const source = await localFile(project.rootPath, file, root.dev, {
-      bytes: MAX_FILE,
-      truncated: false,
+    const source = await localFile(project.rootPath, {
+      file,
+      device: root.dev,
+      budget: {
+        bytes: MAX_FILE,
+        truncated: false,
+      },
     });
     if (!source) throw new Error("BOT_SOURCE_INVALID");
     revision = source.revision;
@@ -391,7 +400,7 @@ export async function scanKnowledge(project: Project, expected?: string) {
   const budget = { bytes: MAX_BYTES, truncated: false };
   const chunks: KnowledgeChunk[] = [];
   try {
-    const { revision, sources } = await readProject(project, budget, undefined, expected);
+    const { revision, sources } = await readProject(project, { budget, expected });
     // Round-robin so a long file cannot crowd out the rest of a project.
     const active = sources.map((file) => extract(file, budget));
     while (active.length) {
@@ -433,7 +442,10 @@ export async function validateKnowledge(
   if (!candidates.length) return [];
   try {
     const budget = { bytes: MAX_BYTES, truncated: false };
-    const { sources } = await readProject(project, budget, new Set(candidates.map((c) => c.path)));
+    const { sources } = await readProject(project, {
+      budget,
+      wanted: new Set(candidates.map((c) => c.path)),
+    });
     const ranges = new Map<string, Set<number>>();
     for (const candidate of candidates) {
       const lines = ranges.get(candidate.path) ?? new Set<number>();

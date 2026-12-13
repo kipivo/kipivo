@@ -1,12 +1,18 @@
-import { jobPolicy } from "@kipivo/core";
-import { recall } from "../shared/context-recall.js";
-import { createHash, randomUUID } from "node:crypto";
+import { jobPolicy, redactSecrets } from "@kipivo/core";
+import { randomUUID } from "node:crypto";
 import { z } from "zod";
 import { implement, ORPCError } from "@orpc/server";
 import { coreContract } from "@kipivo/contract/core";
-import { redactSecrets, type BotService, type KipivoCoreEngine } from "@kipivo/core";
+import {
+  BotJobState,
+  type Scope,
+  type BotJobOptions,
+  hash,
+  requireState,
+  scopeOf,
+} from "./bot-job-state.js";
+import { BotJobExecution } from "./bot-job-execution.js";
 import type {
-  BotJob,
   BotJobInput,
   BotJobPlan,
   BotJobRevision,
@@ -15,26 +21,8 @@ import type {
   BotJobStep,
   BotJobStepInput,
 } from "@kipivo/protocol/domain";
-import type { SqliteStorage } from "@kipivo/storage";
-import { folderIdentity } from "./bot-knowledge-scan.js";
-import type { ProviderProfileStatus } from "../adapters/provider-config.js";
 
-type Scope = Pick<BotJob, "workspaceId" | "botId">;
-type Options = {
-  storage: SqliteStorage;
-  botService: Pick<BotService, "execute" | "ask">;
-  engine: Pick<KipivoCoreEngine, "executeCommand" | "flushOutbox" | "onWorkspaceEvent">;
-  provider: (name: string) => ProviderProfileStatus | undefined;
-  nowMs: () => number;
-  active: (now: number) => boolean;
-  runnerCapacity?: () => number;
-};
-const hash = (input: unknown) => createHash("sha256").update(JSON.stringify(input)).digest("hex");
-const requireState = (condition: unknown) => {
-  if (!condition) throw new ORPCError("PRECONDITION_FAILED");
-};
 const { activeStep, done, failed, validateJobGraph } = jobPolicy;
-const scopeOf = (s: Scope) => ({ botId: s.botId, workspaceId: s.workspaceId });
 
 // Never accept a model-selected Bot, project, execution mode, or grant.
 export function parseJobSuggestion(answer: string, ownerId: string): BotJobStepInput[] {
@@ -85,26 +73,20 @@ export function validateBotJobGraph(steps: BotJobStepInput[]) {
 // never forwards run output, files, history, parent prompts, or review answers to another Bot.
 export class BotJobService {
   private readonly jobs;
-  private readonly inFlight = new Set<string>();
-  private closed = false;
-  private wakeQueued = false;
-  private readonly unsubscribe: () => void;
-  constructor(private readonly options: Options) {
+  private readonly state: BotJobState;
+  private readonly execution: BotJobExecution;
+
+  constructor(private readonly options: BotJobOptions) {
     this.jobs = options.storage.botJobs;
-    this.unsubscribe = options.engine.onWorkspaceEvent((event) => {
-      if (this.closed || this.wakeQueued || !["run", "approval"].includes(event.entityType)) return;
-      this.wakeQueued = true;
-      // Observe committed state, outside engine callbacks and potential nested dispatch.
-      queueMicrotask(() => {
-        this.wakeQueued = false;
-        if (this.closed) return;
-        try {
-          this.tick(options.nowMs());
-        } catch {
-          /* A durable claim can be reconciled on the next heartbeat. */
-        }
-      });
-    });
+    this.state = new BotJobState(options);
+    this.execution = new BotJobExecution(options, this.state);
+  }
+
+  tick(now: number) {
+    this.execution.tick(now);
+  }
+  close() {
+    this.execution.close();
   }
   private get db() {
     return this.options.storage;
@@ -113,118 +95,12 @@ export class BotJobService {
     return new Date(this.options.nowMs()).toISOString();
   }
   private session() {
-    if (this.closed || !this.options.active(this.options.nowMs()))
+    if (this.execution.isClosed || !this.options.active(this.options.nowMs()))
       throw new ORPCError("UNAUTHORIZED");
-  }
-  private owner(scope: Scope, threadId?: string) {
-    const bot = this.db.bots.get(scope.workspaceId, scope.botId);
-    if (!bot) throw new ORPCError("NOT_FOUND");
-    requireState(
-      !bot.disabled &&
-        (!threadId || this.db.bots.threads(bot).some((t) => t.threadId === threadId)),
-    );
-    return bot;
-  }
-  private target(config: BotJobStepInput) {
-    requireState(
-      !config.includeChecks || (config.kind === "review" && config.dependsOn.length > 0),
-    );
-    const bot = this.db.bots.list().find((b) => b.id === config.botId);
-    if (!bot || bot.disabled) throw new ORPCError("NOT_FOUND");
-    const folder = bot.folders.find(
-      (f) => f.id === config.projectId && f.workspaceId === bot.workspaceId,
-    );
-    // An unattended job never deploys a project to a remote host.
-    if (config.kind === "run")
-      requireState(folder?.access === "write" && bot.environment !== "remote");
-    else requireState(!config.projectId);
-    const profile = this.options.provider(bot.modelProfile);
-    if (!profile) throw new ORPCError("NOT_FOUND");
-    const settings = {
-      botName: bot.name,
-      workspaceId: bot.workspaceId,
-      modelProfile: bot.modelProfile,
-      provider: profile.provider,
-      modelId: profile.modelId,
-      endpoint: profile.baseUrl ? new URL(profile.baseUrl).origin : undefined,
-      environment: bot.environment,
-      folder: folder?.rootPath,
-    };
-    let identity: string | undefined;
-    if (folder) {
-      try {
-        identity = folderIdentity(folder);
-      } catch {
-        throw new ORPCError("PRECONDITION_FAILED", { message: "BOT_FOLDER_INVALID" });
-      }
-    }
-    const fingerprint = hash([
-      bot.id,
-      settings,
-      bot.instructions,
-      bot.memory,
-      recall(this.db, bot, folder ? [folder.id] : [], redactSecrets(config.prompt), false),
-      this.db.botStudio.guidance(bot, folder ? [folder.id] : []),
-      bot.skills,
-      identity,
-      folder?.access,
-      folder?.id,
-      profile.baseUrl,
-    ]);
-    return { ...settings, fingerprint };
-  }
-  private match(s: BotJobStep) {
-    return (
-      this.target(s).fingerprint === s.fingerprint &&
-      this.options.provider(s.modelProfile)?.hasApiKey
-    );
-  }
-  private sign(job: BotJob) {
-    job.digest = hash({ ...job, digest: "" });
-    return job;
-  }
-  private event(job: BotJob, state: BotJob["events"][number]["state"], stepId?: string) {
-    const at = this.now;
-    job.events.push({ state, at, stepId });
-    this.db.insertGoalProgress({
-      goalId: job.id,
-      workspaceId: job.workspaceId,
-      progressId: randomUUID(),
-      recordedAt: at,
-      summary: stepId ? `${stepId} · ${state}` : state,
-    });
-  }
-  private transition(job: BotJob, status: BotJob["status"]) {
-    if (job.status === status) return;
-    job.status = status;
-    this.event(job, status);
-  }
-  private save(job: BotJob) {
-    const goal = this.db.getGoal(job.id);
-    if (!goal || goal.workspaceId !== job.workspaceId) throw new ORPCError("NOT_FOUND");
-    const state =
-      job.status === "completed"
-        ? "completed"
-        : job.status === "cancelled"
-          ? "archived"
-          : job.status === "draft" || job.status === "paused"
-            ? "paused"
-            : "active";
-    job.version++;
-    job.updatedAt = this.now;
-    if (goal.state !== state)
-      this.db.updateGoal({ ...goal, state, revision: goal.revision + 1, updatedAt: job.updatedAt });
-    this.jobs.update(this.sign(job));
-  }
-  private lookup(scope: Scope & { id: string }) {
-    const job = this.jobs.get(scope.id);
-    if (!job || job.workspaceId !== scope.workspaceId || job.botId !== scope.botId)
-      throw new ORPCError("NOT_FOUND");
-    return job;
   }
   async suggest(input: BotJobSuggestion, executable = false): Promise<BotJobInput> {
     this.session();
-    const owner = this.owner(input);
+    const owner = this.state.owner(input);
     requireState(input.confirm && input.modelProfile === owner.modelProfile);
     const title = redactSecrets(input.title),
       doneWhen = redactSecrets(input.doneWhen);
@@ -254,7 +130,7 @@ export class BotJobService {
     return {
       ...s,
       prompt: redactSecrets(s.prompt),
-      ...this.target(s),
+      ...this.state.target(s),
       status: "queued",
       reason: null,
       attempts: [],
@@ -286,7 +162,7 @@ export class BotJobService {
       return prior;
     };
     const validate = () => {
-      const owner = this.owner(input, input.threadId);
+      const owner = this.state.owner(input, input.threadId);
       requireState(input.confirm && input.modelProfile === owner.modelProfile);
       if (input.projectId)
         requireState(
@@ -326,10 +202,10 @@ export class BotJobService {
   revise(input: BotJobRevision) {
     this.session();
     return this.db.runInTransaction(() => {
-      const job = this.lookup(input);
+      const job = this.state.lookup(input);
       if (job.version !== input.version || job.digest !== input.confirmDigest)
         throw new ORPCError("CONFLICT");
-      this.owner(job, job.threadId);
+      this.state.owner(job, job.threadId);
       requireState(
         (job.status === "draft" || job.status === "paused") && !job.steps.some(activeStep),
       );
@@ -343,16 +219,16 @@ export class BotJobService {
       job.steps = steps;
       job.parallelism = input.parallelism;
       job.reviewAt = input.reviewAt;
-      this.event(job, "replanned");
-      this.save(job);
+      this.state.event(job, "replanned");
+      this.state.save(job);
       return job;
     });
   }
   validateWorkflow(input: BotJobInput) {
     this.session();
-    this.owner(input);
+    this.state.owner(input);
     validateBotJobGraph(input.steps);
-    for (const step of input.steps) this.target(step);
+    for (const step of input.steps) this.state.target(step);
   }
   workflowDraft(input: BotJobInput, key: string) {
     this.session();
@@ -370,9 +246,9 @@ export class BotJobService {
   private saveDraft(input: BotJobInput, id: string, planningDigest?: string) {
     this.session();
     validateBotJobGraph(input.steps);
-    this.owner(input, input.threadId);
+    this.state.owner(input, input.threadId);
     const now = this.now;
-    const job = this.sign({
+    const job = this.state.sign({
       ...input,
       id,
       planningDigest,
@@ -388,7 +264,7 @@ export class BotJobService {
       steps: input.steps.map((s) => this.draftStep(s)),
     });
     this.db.runInTransaction(() => {
-      this.db.insertGoal({
+      this.db.goals.insert({
         goalId: job.id,
         workspaceId: job.workspaceId,
         title: job.title,
@@ -408,7 +284,7 @@ export class BotJobService {
   }
   updates(input: Scope & { threadId: string }) {
     this.session();
-    this.owner(input, input.threadId);
+    this.state.owner(input, input.threadId);
     return this.jobs.thread(input.workspaceId, input.botId, input.threadId).map((j) => ({
       id: j.id,
       title: j.title,
@@ -426,35 +302,37 @@ export class BotJobService {
   }
   get(target: Scope & { id: string }) {
     this.session();
-    return this.lookup(target);
+    return this.state.lookup(target);
   }
   act(input: BotJobAction) {
     this.session();
     const job = this.db.runInTransaction(() => {
-      const job = this.lookup(input);
+      const job = this.state.lookup(input);
       if (input.version !== job.version) throw new ORPCError("CONFLICT");
       if (input.action !== "refresh" && input.action !== "pause") {
         requireState(job.digest && job.digest === input.confirmDigest);
       }
       requireState(job.status !== "completed" && job.status !== "cancelled");
-      if (input.action !== "cancel" && input.action !== "pause") this.owner(job, job.threadId);
+      if (input.action !== "cancel" && input.action !== "pause")
+        this.state.owner(job, job.threadId);
       switch (input.action) {
         case "start":
         case "resume": {
           requireState(job.status === (input.action === "start" ? "draft" : "paused"));
-          for (const s of job.steps) if (s.status === "queued") requireState(this.match(s));
-          this.transition(job, "active");
+          for (const s of job.steps) if (s.status === "queued") requireState(this.state.match(s));
+          this.state.transition(job, "active");
           break;
         }
         case "refresh": {
           requireState(["paused", "blocked", "draft"].includes(job.status));
           for (const s of job.steps)
-            if (s.status === "queued" || s.status === "failed") Object.assign(s, this.target(s));
+            if (s.status === "queued" || s.status === "failed")
+              Object.assign(s, this.state.target(s));
           break;
         }
         case "pause": {
           requireState(["active", "blocked", "verifying"].includes(job.status));
-          this.transition(job, "paused");
+          this.state.transition(job, "paused");
           break;
         }
         case "cancel": {
@@ -466,10 +344,10 @@ export class BotJobService {
                 if (turn?.runId) s.runId = turn.runId;
               }
               s.status = "cancelled";
-              this.event(job, "cancelled", s.id);
+              this.state.event(job, "cancelled", s.id);
             }
           }
-          this.transition(job, "cancelled");
+          this.state.transition(job, "cancelled");
           break;
         }
         case "accept":
@@ -479,7 +357,10 @@ export class BotJobService {
           if (!s || !failed(s)) throw new ORPCError("BAD_REQUEST");
           if (input.action === "retry") {
             requireState(
-              s.status === "failed" && !s.retryBlocked && this.match(s) && s.attempts.length < 3,
+              s.status === "failed" &&
+                !s.retryBlocked &&
+                this.state.match(s) &&
+                s.attempts.length < 3,
             );
             s.attempts.push({
               at: this.now,
@@ -497,19 +378,21 @@ export class BotJobService {
             s.status = "queued";
             s.merged = false;
           } else {
-            requireState(input.note && (!s.runId || this.db.getRun(s.runId)?.status !== "unknown"));
+            requireState(
+              input.note && (!s.runId || this.db.runs.get(s.runId)?.status !== "unknown"),
+            );
             job.notes.push({ at: this.now, stepId: s.id, note: redactSecrets(input.note!) });
             s.status = "accepted";
           }
-          this.event(job, s.status, s.id);
-          this.transition(job, "active");
+          this.state.event(job, s.status, s.id);
+          this.state.transition(job, "active");
           break;
         }
         case "complete": {
           requireState(job.status === "verifying" && job.steps.every(done) && input.note);
           for (const s of job.steps)
             if (s.runId && s.status === "succeeded") {
-              const run = this.db.getRun(s.runId);
+              const run = this.db.runs.get(s.runId);
               requireState(
                 run &&
                   ["succeeded", "merged"].includes(run.status) &&
@@ -518,243 +401,16 @@ export class BotJobService {
               );
             }
           job.notes.push({ at: this.now, note: redactSecrets(input.note!) });
-          this.transition(job, "completed");
+          this.state.transition(job, "completed");
           break;
         }
       }
-      this.save(job);
+      this.state.save(job);
       return job;
     });
-    if (input.action === "cancel") this.cancelRuns(job);
+    if (input.action === "cancel") this.execution.cancelRuns(job);
     else this.tick(this.options.nowMs());
-    return this.lookup(input);
-  }
-  private cancelRuns(job: BotJob) {
-    for (const step of job.steps) {
-      if (!step.runId || step.status !== "cancelled") continue;
-      const run = this.db.getRun(step.runId);
-      if (
-        !run ||
-        run.workspaceId !== step.workspaceId ||
-        run.projectId !== step.projectId ||
-        !["running", "awaiting_approval", "queued", "dispatching"].includes(run.status)
-      )
-        continue;
-      this.options.engine.executeCommand({
-        v: 1,
-        workspaceId: step.workspaceId,
-        deviceId: step.botId,
-        clientKind: "local",
-        commandId: "cancel_job_" + run.id,
-        issuedAt: this.now,
-        expiresAt: new Date(this.options.nowMs() + 60_000).toISOString(),
-        nonce: randomUUID(),
-        expectedVersion: run.version,
-        body: { type: "run.cancel", runId: run.id },
-      });
-    }
-    void this.options.engine.flushOutbox().catch(() => {});
-  }
-  private synchronize(job: BotJob, s: BotJobStep) {
-    if (
-      !activeStep(s) &&
-      s.status !== "succeeded" &&
-      !(s.status === "failed" && s.reason === "check_failed")
-    )
-      return;
-    if (s.requestId && this.inFlight.has(s.requestId)) return;
-    const before = JSON.stringify(s);
-    const target = this.db.bots.get(s.workspaceId, s.botId);
-    const turn = target && s.requestId && this.db.bots.find(target, "request_id", s.requestId);
-    if (turn) {
-      s.turnId = turn.id;
-      s.threadId = turn.threadId;
-      if (turn.runId && s.kind === "run") s.runId = turn.runId;
-    }
-    const run = s.runId ? this.db.getRun(s.runId) : undefined;
-    if (s.kind === "review" && turn) {
-      s.status = "review_ready";
-    } else if (!run || run.workspaceId !== s.workspaceId || run.projectId !== s.projectId) {
-      s.status = "uncertain";
-      s.reason = "unknown";
-      s.retryBlocked = true;
-    } else {
-      s.check = run.lastCheck?.status;
-      s.merged = run.status === "merged";
-      const approvals = this.db
-        .listApprovals(s.workspaceId)
-        .filter((a) => a.runId === run.id && a.executionId === run.executionId);
-      const rejected = approvals.some((a) => a.status === "denied" || a.status === "expired");
-      s.retryBlocked = !!run.retryBlocked || approvals.length > 0;
-      if (rejected && ["failed", "cancelled", "succeeded", "merged"].includes(run.status)) {
-        s.status = "failed";
-        s.reason = "rejected";
-      } else if (run.status === "unknown" || run.status === "interrupted") {
-        s.status = "uncertain";
-        s.reason = "interrupted";
-        s.retryBlocked = true;
-      } else if (run.status === "failed" || run.status === "cancelled") {
-        s.status = "failed";
-        s.reason = run.status === "failed" ? "run_failed" : "run_cancelled";
-      } else if (run.status === "succeeded" || s.merged) {
-        if (s.check === "failed") {
-          s.status = "failed";
-          s.reason = "check_failed";
-          s.retryBlocked = true;
-        } else {
-          s.status = s.check === "running" ? "running" : "succeeded";
-          s.reason = null;
-        }
-      } else s.status = run.status === "awaiting_approval" ? "awaiting_approval" : "running";
-    }
-    if (before !== JSON.stringify(s)) this.event(job, s.status, s.id);
-  }
-  private monitor(id: string) {
-    return this.db.runInTransaction(() => {
-      const job = this.jobs.get(id);
-      if (!job || job.status === "completed" || job.status === "cancelled") return;
-      const before = job.events.length;
-      for (const s of job.steps) this.synchronize(job, s);
-      if (job.status !== "paused") {
-        if (
-          job.reviewAt &&
-          Date.parse(job.reviewAt) <= this.options.nowMs() &&
-          job.events.findLastIndex((e) => e.state === "review_due") <=
-            job.events.findLastIndex((e) => e.state === "replanned")
-        )
-          this.event(job, "review_due");
-        if (job.steps.every(done)) this.transition(job, "verifying");
-        else if (job.steps.some(failed)) this.transition(job, "blocked");
-        else this.transition(job, "active");
-      }
-      if (before !== job.events.length) this.save(job);
-      return job;
-    });
-  }
-  // Claim before dispatch. A restart reconciles by request/turn ID, never by resending.
-  private claim(job: BotJob, s: BotJobStep) {
-    return this.db.runInTransaction(() => {
-      try {
-        this.owner(job, job.threadId);
-        requireState(this.match(s));
-      } catch {
-        s.reason = "target_changed";
-        this.transition(job, "paused");
-        this.save(job);
-        return false;
-      }
-      s.requestId = randomUUID();
-      s.status = "dispatching";
-      s.reason = null;
-      if (s.kind === "run") {
-        s.turnId = randomUUID();
-        s.threadId = randomUUID();
-        this.db.bots.append({
-          initiatedBy: "job",
-          ...scopeOf(s),
-          id: s.turnId,
-          requestId: s.requestId,
-          threadId: s.threadId,
-          projectIds: [s.projectId!],
-          question: s.prompt,
-          answer: "User-confirmed delegated task",
-          references: [],
-          runId: null,
-          createdAt: this.now,
-        });
-      }
-      this.event(job, "dispatching", s.id);
-      this.save(job);
-      return true;
-    });
-  }
-  private reviewQuestion(id: string, s: BotJobStep) {
-    if (!s.includeChecks) return s.prompt;
-    // Only closed sets of status codes, in dependency order. No user-defined identifiers.
-    const job = this.jobs.get(id);
-    const evidence = s.dependsOn.map((key) => {
-      const step = job?.steps.find((t) => t.id === key);
-      if (!step || !done(step)) throw new Error("BOT_REQUEST_CONFLICT");
-      return { status: step.status, check: step.check ?? "unknown", merged: step.merged };
-    });
-    return s.prompt + "\nDependency status only (no file access): " + JSON.stringify(evidence);
-  }
-  private async dispatch(id: string, s: BotJobStep) {
-    const requestId = s.requestId!;
-    this.inFlight.add(requestId);
-    let error = false;
-    try {
-      if (s.kind === "run")
-        await this.options.botService.execute({
-          ...scopeOf(s),
-          projectId: s.projectId!,
-          turnId: s.turnId!,
-          prompt: s.prompt,
-          confirm: true,
-          environment: s.environment,
-          modelProfile: s.modelProfile,
-        });
-      else
-        await this.options.botService.ask({
-          ...scopeOf(s),
-          initiatedBy: "job",
-          question: this.reviewQuestion(id, s),
-          projectIds: [],
-          requestId,
-        });
-    } catch {
-      error = true;
-    } finally {
-      this.inFlight.delete(requestId);
-    }
-    if (this.closed) return;
-    this.db.runInTransaction(() => {
-      const job = this.jobs.get(id);
-      const current = job?.steps.find((item) => item.requestId === requestId);
-      if (!job || !current || current.status !== "dispatching") return;
-      const target = this.db.bots.get(s.workspaceId, s.botId);
-      const turn = target && this.db.bots.find(target, "request_id", requestId);
-      if (error && !turn?.runId) {
-        current.status = s.kind === "review" ? "failed" : "uncertain";
-        current.reason = s.kind === "review" ? "review_failed" : "dispatch_failed";
-        current.retryBlocked = s.kind === "run";
-        this.event(job, current.status, current.id);
-      } else this.synchronize(job, current);
-      this.save(job);
-    });
-    this.tick(this.options.nowMs());
-  }
-  tick(now: number) {
-    if (this.closed || !this.options.active(now)) return;
-    const jobs = this.jobs
-      .monitoring()
-      .map((job) => this.monitor(job.id))
-      .filter((j): j is BotJob => !!j);
-    const busy = new Set(jobs.flatMap((j) => j.steps.filter(activeStep).map((s) => s.botId)));
-    let available =
-      (this.options.runnerCapacity?.() ?? 4) -
-      this.db
-        .listRunsByStatuses(["dispatching", "running", "awaiting_approval", "cancelling"])
-        .filter((r) => r.harnessState !== "finished").length;
-    for (const job of jobs) {
-      if (job.status !== "active") continue;
-      for (const s of job.steps) {
-        if (busy.size >= 4) break;
-        if (!jobPolicy.readyStep(job, s, busy)) continue;
-        if (s.kind === "run" && (available <= 0 || this.db.bots.hasActiveRun(s.workspaceId)))
-          continue;
-        if (!this.claim(job, s)) break;
-        if (s.kind === "run") available--;
-        busy.add(s.botId);
-        void this.dispatch(job.id, s).catch(() => {
-          /* The next scan reconciles the durable claim. */
-        });
-      }
-    }
-  }
-  close() {
-    this.closed = true;
-    this.unsubscribe();
+    return this.state.lookup(input);
   }
 }
 

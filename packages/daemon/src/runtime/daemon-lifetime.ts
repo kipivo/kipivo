@@ -12,17 +12,26 @@ export class DaemonLifetime {
     if (this.stopped) throw new Error("Daemon is closing");
     this.#resources.push(dispose);
   }
-  readonly stop = (reason = "explicit stop"): Promise<void> =>
-    (this.#closing ??= Promise.resolve().then(async () => {
-      const errors: unknown[] = [];
-      for (const dispose of this.#resources.reverse()) {
-        try {
-          await dispose(reason);
-        } catch (error) {
-          errors.push(error);
-        }
+  readonly stop = (reason = "explicit stop"): Promise<void> => {
+    if (this.#closing) return this.#closing;
+    // Publish the shared promise before starting disposal. The first disposer
+    // cancels scheduled work synchronously, ahead of already queued microtasks.
+    const closing = Promise.withResolvers<void>();
+    this.#closing = closing.promise;
+    this.#dispose(reason).then(closing.resolve, closing.reject);
+    return closing.promise;
+  };
+
+  async #dispose(reason: string) {
+    const errors: unknown[] = [];
+    for (const dispose of this.#resources.reverse()) {
+      try {
+        await dispose(reason);
+      } catch (error) {
+        errors.push(error);
       }
-      this.#resources.length = 0;
-      if (errors.length) throw new AggregateError(errors, "Daemon shutdown failed");
-    }));
+    }
+    this.#resources.length = 0;
+    if (errors.length) throw new AggregateError(errors, "Daemon shutdown failed");
+  }
 }

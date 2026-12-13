@@ -8,7 +8,7 @@ import type {
   KnowledgeIndex,
   KnowledgeMode,
 } from "@kipivo/protocol/domain";
-import type { SqliteStorage } from "@kipivo/storage";
+import type { BotStorageSlice } from "@kipivo/storage";
 import {
   folderIdentity,
   knowledgeHead,
@@ -21,7 +21,7 @@ import { searchTerms } from "./bot-search.js";
 type Scope = { workspaceId: string; botId: string };
 type Target = Scope & { projectId: string };
 type Options = {
-  storage: SqliteStorage;
+  storage: Pick<BotStorageSlice, "botJobs" | "botKnowledge" | "bots" | "runInTransaction">;
   folders: BotFolderPort;
   nowMs: () => number;
   active: (now: number) => boolean;
@@ -97,10 +97,12 @@ export class BotKnowledgeService {
   }
   private publish(
     projectId: string,
-    identity: string,
-    snapshot: Snapshot,
-    now: number,
-    automatic: boolean,
+    {
+      identity,
+      snapshot,
+      now,
+      automatic,
+    }: { identity: string; snapshot: Snapshot; now: number; automatic: boolean },
   ) {
     const index: KnowledgeIndex = {
       projectId,
@@ -130,25 +132,29 @@ export class BotKnowledgeService {
       if (this.closed || this.identity(this.project(input)) !== identity)
         throw new ORPCError("CONFLICT");
       const state = this.store.state(project.id);
-      return this.publish(
-        project.id,
+      return this.publish(project.id, {
         identity,
         snapshot,
-        this.options.nowMs(),
-        !!state?.nextCheckAt && state.identity === identity,
-      );
+        now: this.options.nowMs(),
+        automatic: !!state?.nextCheckAt && state.identity === identity,
+      });
     } finally {
       this.building.delete(project.id);
     }
   }
-  async tick(now: number) {
-    if (this.closed || this.refreshing) return;
+  async tick(now: number, signal?: AbortSignal) {
+    if (signal?.aborted || this.closed || this.refreshing) return;
     const due = this.store.due(iso(now), 8);
     if (!due.length) return;
     this.refreshing = true;
     try {
       for (const item of due) {
-        if (this.closed || !this.options.active(Math.max(now, this.options.nowMs()))) return;
+        if (
+          signal?.aborted ||
+          this.closed ||
+          !this.options.active(Math.max(now, this.options.nowMs()))
+        )
+          return;
         const { projectId, generation } = item;
         const state = this.store.state(projectId);
         if (
@@ -167,12 +173,17 @@ export class BotKnowledgeService {
           const unchanged =
             project.kind === "git" &&
             (await knowledgeHead(project, state.identity)) === state.revision;
-          if (this.closed || !this.options.active(Math.max(now, this.options.nowMs()))) return;
+          if (
+            signal?.aborted ||
+            this.closed ||
+            !this.options.active(Math.max(now, this.options.nowMs()))
+          )
+            return;
           const pending = this.store.state(projectId);
           if (!pending?.nextCheckAt || pending.generation !== generation) continue;
           const snapshot = unchanged ? undefined : await scanKnowledge(project, state.identity);
           const at = Math.max(now, this.options.nowMs());
-          if (this.closed || !this.options.active(at)) return;
+          if (signal?.aborted || this.closed || !this.options.active(at)) return;
           const current = this.store.state(projectId);
           if (!current?.nextCheckAt || current.generation !== generation) continue;
           reason = "folder_changed";
@@ -185,10 +196,15 @@ export class BotKnowledgeService {
           ) {
             this.store.checked(projectId, generation, iso(at), iso(at + interval));
           } else {
-            this.publish(projectId, state.identity, snapshot, at, true);
+            this.publish(projectId, {
+              identity: state.identity,
+              snapshot,
+              now: at,
+              automatic: true,
+            });
           }
         } catch {
-          if (!this.closed && this.store.state(projectId)?.nextCheckAt)
+          if (!signal?.aborted && !this.closed && this.store.state(projectId)?.nextCheckAt)
             this.store.pause(projectId, generation, reason);
         } finally {
           this.building.delete(projectId);
@@ -198,7 +214,10 @@ export class BotKnowledgeService {
       this.refreshing = false;
     }
   }
-  async lookup(project: BotFolder, query: string, limit: number, mode: KnowledgeMode = "hybrid") {
+  async lookup(
+    project: BotFolder,
+    { query, limit, mode = "hybrid" }: { query: string; limit: number; mode?: KnowledgeMode },
+  ) {
     const state = this.store.state(project.id);
     if (!state) return { hits: [], stale: false };
     if (this.identity(project) !== state.identity) return { hits: [], stale: true };
@@ -247,7 +266,7 @@ export class BotKnowledgeService {
     for (const projectId of ids) {
       const project = this.project({ ...input, projectId });
       generations.set(projectId, this.store.generation(projectId));
-      const result = await this.lookup(project, query, 6, input.mode);
+      const result = await this.lookup(project, { query, limit: 6, mode: input.mode });
       if (result.stale) staleProjectIds.push(projectId);
       groups.push(result.hits);
     }

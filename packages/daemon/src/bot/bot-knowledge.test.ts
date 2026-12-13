@@ -33,9 +33,9 @@ function fixture(t: TestContext, kind: "directory" | "git" = "directory") {
     modelProfile: "default",
   };
   const dates = { createdAt: bot.createdAt, updatedAt: bot.createdAt, version: 1 };
-  storage.insertWorkspace({ ...dates, id: bot.workspaceId, name: "Workspace" });
+  storage.workspaces.insert({ ...dates, id: bot.workspaceId, name: "Workspace" });
   storage.bots.insert(bot);
-  storage.insertProject({ ...dates, id: "p", workspaceId: "w", name: "App", rootPath, kind });
+  storage.projects.insert({ ...dates, id: "p", workspaceId: "w", name: "App", rootPath, kind });
   storage.bots.bind(bot, "p", "read");
   let active = true;
   const options = {
@@ -219,8 +219,8 @@ test("semantic search matches bilingual concepts, learns local context and reche
 test("graph connects decisions, verified documents, tasks and approved lessons without copying prompts", async (t) => {
   const { service, storage, bot, write } = fixture(t);
   const dates = { createdAt: bot.createdAt, updatedAt: bot.createdAt, version: 1 };
-  storage.insertTask({ ...dates, ...target, id: "task", prompt: "private task prompt" });
-  storage.insertRun({
+  storage.tasks.insert({ ...dates, ...target, id: "task", prompt: "private task prompt" });
+  storage.runs.insert({
     ...dates,
     ...target,
     id: "run",
@@ -302,7 +302,7 @@ async function collaboration(t: TestContext) {
   const member = { workspaceId: "member-ws", botId: "member" },
     other = { workspaceId: "other-ws", botId: "other" };
   for (const { workspaceId, botId } of [member, other]) {
-    storage.insertWorkspace({ id: workspaceId, name: botId, ...dates });
+    storage.workspaces.insert({ id: workspaceId, name: botId, ...dates });
     storage.bots.insert({ ...bot, id: botId, workspaceId, name: botId });
   }
   storage.botJobs.insert({
@@ -400,4 +400,19 @@ test("revocation wins over in-flight shared reads and job or account changes inv
   storage.bots.unbind(bot, "p");
   await assert.rejects(service.sharedSearch(active));
   assert.deepEqual(api.shares(member), []);
+});
+
+test("an interrupted refresh does not publish or pause a knowledge index", async (t) => {
+  const { service, watch, index, write, search } = fixture(t);
+  await service.build(target);
+  watch();
+  const before = index();
+  write("updated");
+  const controller = new AbortController();
+  const refresh = service.tick(now + interval, controller.signal);
+  controller.abort();
+  await refresh;
+  assert.deepEqual(index(), before);
+  await service.tick(now + interval);
+  assert.equal((await search("updated")).length, 1);
 });

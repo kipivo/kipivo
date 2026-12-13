@@ -11,9 +11,11 @@ export function createDaemonHttpServer(
     engine,
     botPlans,
   }: Pick<DaemonServices, "storage" | "hash" | "engine" | "botPlans">,
-  rpcHandler: ReturnType<typeof createRpcHandler>,
-  stateDir: string,
-  token: string,
+  {
+    rpcHandler,
+    stateDir,
+    token,
+  }: { rpcHandler: ReturnType<typeof createRpcHandler>; stateDir: string; token: string },
 ) {
   return http.createServer(async (req, res) => {
     const authHeader = req.headers.authorization;
@@ -91,7 +93,7 @@ export function createDaemonHttpServer(
 
       while (!res.writableEnded) {
         const pageSize = 200;
-        const batch = storage.listWorkspaceEventsAfter(workspaceId, cursor, pageSize);
+        const batch = storage.events.listAfter({ workspaceId, afterSeq: cursor, limit: pageSize });
         if (batch.length === 0) break;
         for (const ev of batch) {
           res.write(

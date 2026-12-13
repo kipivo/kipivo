@@ -110,12 +110,12 @@ async function launch(
     fetchImpl: options.mcpFetchImpl,
     stop: lifetime.stop,
   });
-  const server = createDaemonHttpServer(services, rpcHandler, stateDir, token);
+  const server = createDaemonHttpServer(services, { rpcHandler, stateDir, token });
   async function resync() {
     engine.retireUnconfirmedDispatches();
     if (ownedRunner) {
       await ownedRunner.resume();
-      storage.confirmRunnerReceipts(ownedRunner.takeReceipts(), clock.nowIso());
+      storage.outbox.confirmReceipts({ keys: ownedRunner.takeReceipts(), at: clock.nowIso() });
     }
     await engine.requestReconcileForActiveRuns();
   }

@@ -1,7 +1,7 @@
 import { implement } from "@orpc/server";
 import { coreContract } from "@kipivo/contract/core";
 import type { BotFolderPort, BotService, ClockPort } from "@kipivo/core";
-import type { SqliteStorage } from "@kipivo/storage";
+import type { BotStorageSlice } from "@kipivo/storage";
 import type { BotConsultations } from "./bot-consult.js";
 import type { BotChatRequests } from "./bot-chat-requests.js";
 import { withBotErrors } from "../shared/bot-errors.js";
@@ -14,7 +14,7 @@ export function createBotRouter({
   comparisons,
   chatRequests,
 }: {
-  storage: SqliteStorage;
+  storage: Pick<BotStorageSlice, "bots" | "runs">;
   botService: BotService;
   clock: ClockPort;
   folders: BotFolderPort;
@@ -44,8 +44,8 @@ export function createBotRouter({
       const allowed = new Set(bot.folders.filter((f) => folders.valid(f)).map((f) => f.id));
       const observedAt = clock.nowIso();
       const since = Date.parse(input.since);
-      const runs = storage
-        .listRuns(bot.workspaceId)
+      const runs = storage.runs
+        .list(bot.workspaceId)
         .filter((r) => allowed.has(r.projectId))
         .sort(
           (a, b) => Date.parse(b.updatedAt) - Date.parse(a.updatedAt) || b.id.localeCompare(a.id),

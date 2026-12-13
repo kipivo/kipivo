@@ -301,12 +301,13 @@ test("assistant decisions, approval-free read-only follow-ups, consent and resta
       createdAt: new Date().toISOString(),
     });
   }
-  const compact = () => db.assistant.compact(bot, conversation, [], []);
+  const compactInput = { thread: conversation, projects: [], skip: [] };
+  const compact = () => db.assistant.compact(bot, compactInput);
   const notes = compact();
   assert.ok(notes.length <= 24 && notes.some((n) => n.question.startsWith("Agreed")));
   assert.deepEqual(notes, compact());
   assert.equal(notes.at(-1).question, "Question 319");
-  assert.equal(db.assistant.compact(second, conversation, [], []).length, 0);
+  assert.equal(db.assistant.compact(second, compactInput).length, 0);
   const question = {
     ...scope,
     question: "check context",
@@ -612,11 +613,11 @@ test(
       assert.equal((await respond("a".repeat(64))).ok, false);
       assert.equal((await respond(approval.digest)).ok, true);
       for (let i = 0; i < 120; i++) {
-        const r = daemon.storage.getRun(runId);
+        const r = daemon.storage.runs.get(runId);
         if (r.status === "succeeded" || r.status === "failed") break;
         await delay(30);
       }
-      assert.equal(daemon.storage.getRun(runId).status, expected);
+      assert.equal(daemon.storage.runs.get(runId).status, expected);
       assert.ok(!(await inbox()).some((e) => e.id === signal.id));
       assert.equal(
         (await rpc.assistant.report(scope)).events.some(
@@ -684,8 +685,8 @@ test(
         modelProfile: "demo",
         modelSelectionMode: "pinned",
       };
-      db.insertTask({ ...dates, id: taskId, prompt: "fixture" });
-      db.insertRun({
+      db.tasks.insert({ ...dates, id: taskId, prompt: "fixture" });
+      db.runs.insert({
         ...dates,
         taskId,
         id: runId,
@@ -703,7 +704,7 @@ test(
     const denied = await seed(true);
     const runId = await seed(false);
     const checkpointId = randomUUID();
-    db.insertCheckpoint({
+    db.checkpoints.insert({
       workspaceId,
       id: checkpointId,
       runId,
@@ -721,8 +722,8 @@ test(
     const progress = (await rpc.botWorkbench.choices({}))[0].progress;
     assert.ok(progress.failed >= 2);
     const fork = await rpc.assistant.recover(request);
-    assert.equal(db.getRun(fork.runId).parentRunId, runId);
-    assert.equal(db.getRun(fork.runId).forkFromCheckpointId, checkpointId);
+    assert.equal(db.runs.get(fork.runId).parentRunId, runId);
+    assert.equal(db.runs.get(fork.runId).forkFromCheckpointId, checkpointId);
     assert.equal(db.bots.find(bound, "run_id", fork.runId).threadId, thread);
     await assert.rejects(rpc.assistant.recover(request));
   },
@@ -820,4 +821,149 @@ test("inbox deferrals survive restart, respect quiet hours and cannot dismiss un
   assert.ok(!(await poll()).some((e) => e.id === first.id));
   await assert.rejects(a().snooze({ ...scope, id: first.id, minutes: 15 }));
   assert.equal((await a().report(scope)).calls, 0);
+});
+
+async function routineFixture(t, decide) {
+  const stateDir = fs.mkdtempSync(path.join(os.tmpdir(), "ka-routines-"));
+  let daemon, rpc;
+  t.after(async () => {
+    await daemon?.stop();
+    fs.rmSync(stateDir, { recursive: true, force: true });
+  });
+  async function launch() {
+    daemon = await startDaemon({
+      stateDir,
+      routineTickIntervalMs: 3_600_000,
+      decisionProvider: {
+        async decide(context) {
+          await decide?.();
+          return context.questions.map(({ requestId, eventId, targetGoalId }) => ({
+            requestId,
+            eventId,
+            targetGoalId,
+            action: "do",
+            reason: "Due",
+          }));
+        },
+      },
+    });
+    rpc = createLocalUdsClient(readDaemonDiscovery(stateDir));
+    await rpc.botPlans.session({
+      source: "desktop",
+      expiresAt: new Date(Date.now() + 3_600_000).toISOString(),
+    });
+  }
+  await launch();
+  await rpc.providers.save({
+    profiles: [
+      {
+        name: "demo",
+        provider: "openai-compatible",
+        modelId: "demo",
+        baseUrl: "http://localhost.invalid/v1",
+        secretKeyName: "missing",
+      },
+    ],
+  });
+  const bot = await rpc.bots.create({ name: "Helper", modelProfile: "demo" });
+  const scope = { workspaceId: bot.workspaceId, botId: bot.id };
+  const { policy } = await rpc.assistant.report(scope);
+  await rpc.assistant.configure({ ...scope, confirm: true, policy: { ...policy, enabled: true } });
+  const { goalId } = await rpc.goals.create({ ...scope, title: "Review" });
+  return {
+    get daemon() {
+      return daemon;
+    },
+    dbPath: path.join(stateDir, "core.db"),
+    create(name, intervalSeconds = 600) {
+      return daemon.proactive.createRoutine({
+        workspaceId: bot.workspaceId,
+        goalId,
+        name,
+        intervalSeconds,
+        prompt: "Review",
+      });
+    },
+    async subjects() {
+      return (await rpc.assistant.report(scope)).events
+        .filter((e) => e.kind === "routine")
+        .map((e) => e.subject)
+        .sort();
+    },
+    async restart() {
+      await daemon.stop();
+      await launch();
+    },
+  };
+}
+
+test("shutdown during a decision preserves the occurrence and restart delivers exactly once", async (t) => {
+  const started = Promise.withResolvers();
+  const resume = Promise.withResolvers();
+  const f = await routineFixture(t, () => {
+    started.resolve();
+    return resume.promise;
+  });
+  const routine = f.create("Retry");
+  const now = Date.parse(routine.nextRunAt);
+  const tick = f.daemon.scheduler.tickOnce(now);
+  await started.promise;
+  const stop = f.daemon.stop();
+  resume.resolve();
+  assert.equal(f.daemon.scheduler.stats().stopped, true);
+  assert.deepEqual(await tick, []);
+  await stop;
+  await f.restart();
+  assert.deepEqual(await f.subjects(), []);
+  assert.deepEqual(f.daemon.storage.routines.listDue(routine.nextRunAt), [routine]);
+  const results = await Promise.all([
+    f.daemon.scheduler.tickOnce(now),
+    f.daemon.proactive.evaluateDueRoutines(now + 1),
+  ]);
+  assert.equal(results.flat().length, 1);
+  await f.restart();
+  assert.deepEqual(await f.daemon.scheduler.tickOnce(now + 2), []);
+  assert.deepEqual(await f.subjects(), ["Retry"]);
+});
+
+test("one failed decision does not discard earlier reminders or block later ones", async (t) => {
+  let attempts = 0;
+  const f = await routineFixture(t, () => {
+    if (++attempts === 2) throw new Error("Temporary decision failure");
+  });
+  f.create("First", 600);
+  f.create("Second", 610);
+  const last = f.create("Third", 620);
+  const now = Date.parse(last.nextRunAt);
+  assert.equal((await f.daemon.scheduler.tickOnce(now)).length, 2);
+  assert.equal(f.daemon.scheduler.stats().errorCount, 1);
+  assert.deepEqual(await f.subjects(), ["First", "Third"]);
+  await f.restart();
+  assert.deepEqual(
+    f.daemon.storage.routines.listDue(last.nextRunAt).map((r) => r.name),
+    ["Second"],
+  );
+  assert.equal((await f.daemon.scheduler.tickOnce(now)).length, 1);
+  assert.deepEqual(await f.subjects(), ["First", "Second", "Third"]);
+});
+
+test("an inbox write failure rolls back the routine schedule in SQLite", async (t) => {
+  const f = await routineFixture(t);
+  const routine = f.create("Rollback");
+  const now = Date.parse(routine.nextRunAt);
+  const db = new DatabaseSync(f.dbPath);
+  try {
+    db.exec(`CREATE TRIGGER fail_inbox AFTER INSERT ON bot_assistant WHEN NEW.kind='event'
+      BEGIN SELECT RAISE(ABORT, 'Simulated inbox failure'); END`);
+    assert.deepEqual(await f.daemon.scheduler.tickOnce(now), []);
+    assert.equal(f.daemon.scheduler.stats().errorCount, 1);
+    db.exec("DROP TRIGGER fail_inbox");
+  } finally {
+    db.close();
+  }
+  await f.restart();
+  assert.deepEqual(await f.subjects(), []);
+  assert.deepEqual(f.daemon.storage.routines.listDue(routine.nextRunAt), [routine]);
+  await f.daemon.scheduler.tickOnce(now);
+  assert.deepEqual(await f.subjects(), ["Rollback"]);
 });

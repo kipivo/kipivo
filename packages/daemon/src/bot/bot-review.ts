@@ -1,11 +1,11 @@
 import { redactSecrets, type SkillSummary } from "@kipivo/core";
 import type { Bot, BotReview, BotReviewReason, BotRepeatDraft } from "@kipivo/protocol/domain";
-import type { SqliteStorage } from "@kipivo/storage";
+import type { BotStorageSlice } from "@kipivo/storage";
 import { sensitiveNote } from "../shared/text-safety.js";
 
 export { lessonText, sensitiveNote } from "../shared/text-safety.js";
 
-type Row = ReturnType<SqliteStorage["botLibrary"]["reviewRuns"]>[number];
+type Row = ReturnType<BotStorageSlice["botLibrary"]["reviewRuns"]>[number];
 type Skill = Pick<SkillSummary, "name" | "description">;
 
 // Only report observed outcomes. A denied tool can coexist with a successful model reply.
@@ -71,10 +71,9 @@ const key = (projectId: string, value: string) => JSON.stringify([projectId, val
 // The report contains only identifiers and counts. Keep prompts inside the daemon
 // until the user explicitly opens a single eligible draft.
 export function reviewBot(
-  storage: SqliteStorage,
+  storage: Pick<BotStorageSlice, "botAutomations" | "botLibrary">,
   bot: Bot,
-  skills: readonly Skill[],
-  projectId?: string,
+  { skills, projectId }: { skills: readonly Skill[]; projectId?: string },
 ) {
   const rows = storage.botLibrary.reviewRuns(bot, projectId);
   const report: BotReview = { total: rows.length, successful: 0, issues: [], repeats: [] };

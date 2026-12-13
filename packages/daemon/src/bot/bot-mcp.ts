@@ -10,13 +10,13 @@ import {
   type BotMcpScope,
   type BotMcpTarget,
 } from "@kipivo/protocol/domain";
-import type { SqliteStorage } from "@kipivo/storage";
+import type { BotStorageSlice } from "@kipivo/storage";
 import { implement, ORPCError } from "@orpc/server";
 import { z } from "zod";
 import { McpClientRuntime } from "../adapters/mcp-client.js";
 
 type Options = {
-  storage: SqliteStorage;
+  storage: Pick<BotStorageSlice, "botMcp" | "bots" | "runInTransaction">;
   active: (now: number) => boolean;
   nowMs: () => number;
   fetchImpl?: typeof fetch;

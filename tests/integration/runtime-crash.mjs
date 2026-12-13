@@ -49,13 +49,14 @@ for (let i = 0; i < 100 && !marker; i++) {
 }
 if (!marker) throw Error("No terminal marker");
 // Leave one accepted receipt in the "dispatched" crash window.
-const mark = daemon.storage.markOutboxStatus.bind(daemon.storage);
-daemon.storage.markOutboxStatus = (id, status, at) => {
-  if (status !== "acked") mark(id, status, at);
+const { outbox } = daemon.storage;
+const mark = outbox.markStatus.bind(outbox);
+outbox.markStatus = (input) => {
+  if (input.status !== "acked") mark(input);
 };
 execute({ type: "pty.snapshot", ptyId });
 await daemon.engine.flushOutbox();
-if (daemon.storage.getDiagnosticStats().outboxByStatus.dispatched !== 1)
+if (daemon.storage.diagnostics.stats().outboxByStatus.dispatched !== 1)
   throw Error("missing crash window");
 const { taskId } = execute({ type: "task.create", projectId: project.id, prompt: "Fixture" });
 const { runId } = execute({ type: "run.start", taskId, mode: "worktree_only" });

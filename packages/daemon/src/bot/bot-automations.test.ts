@@ -53,7 +53,7 @@ function fixture(
   const dbPath = path.join(root, "core.db");
   let db = new SqliteStorage({ dbPath });
   const dates = { createdAt: stamp(0), updatedAt: stamp(0), version: 1 };
-  db.insertWorkspace({ id: scope.workspaceId, name: "Demo", ...dates });
+  db.workspaces.insert({ id: scope.workspaceId, name: "Demo", ...dates });
   const bot: Bot = {
     id: scope.botId,
     workspaceId: scope.workspaceId,
@@ -68,7 +68,7 @@ function fixture(
     folders: [],
   };
   db.bots.insert(bot);
-  db.insertProject({
+  db.projects.insert({
     workspaceId: bot.workspaceId,
     id: input.projectId,
     kind,
@@ -134,14 +134,14 @@ function fixture(
           const runId = randomUUID(),
             taskId = randomUUID(),
             executionId = randomUUID();
-          db.insertTask({
+          db.tasks.insert({
             id: taskId,
             workspaceId: bot.workspaceId,
             projectId: input.projectId,
             prompt: args.prompt,
             ...dates,
           });
-          db.insertRun({
+          db.runs.insert({
             id: runId,
             workspaceId: bot.workspaceId,
             projectId: input.projectId,
@@ -154,7 +154,7 @@ function fixture(
             ...dates,
           });
           if (outcome === "partiallyAttached") {
-            db.insertCommandReceipt({
+            db.receipts.insert({
               workspaceId: bot.workspaceId,
               deviceId: bot.id,
               nonce: randomUUID(),
@@ -180,19 +180,23 @@ function fixture(
   function enable(config: BotAutomationInput = input) {
     return api.act(action(api.create(config), "enable"));
   }
-  async function tick(seconds: number) {
+  async function tick(seconds: number, signal?: AbortSignal) {
     now = epoch + seconds * 1000;
-    await api.tick(now);
+    await api.tick(now, signal);
     await setImmediate();
   }
   async function update(status: Run["status"], retryBlocked = false) {
-    const run = db
-      .listRuns(bot.workspaceId)
+    const run = db.runs
+      .list(bot.workspaceId)
       .find((r) => ["running", "awaiting_approval"].includes(r.status))!;
-    db.updateRunState(run.id, run.version, {
-      status,
-      retryBlocked,
-      updatedAt: new Date(now).toISOString(),
+    db.runs.updateState({
+      id: run.id,
+      expectedVersion: run.version,
+      patch: {
+        status,
+        retryBlocked,
+        updatedAt: new Date(now).toISOString(),
+      },
     });
     listener?.({
       workspaceId: bot.workspaceId,
@@ -375,8 +379,8 @@ test("denied approval always stops a schedule even if the harness reports succes
   const f = fixture(t);
   const a = await f.enable();
   await f.tick(60);
-  const run = f.db.listRuns(scope.workspaceId)[0]!;
-  f.db.insertApproval({
+  const run = f.db.runs.list(scope.workspaceId)[0]!;
+  f.db.approvals.insert({
     id: "denied",
     workspaceId: scope.workspaceId,
     runId: run.id,
@@ -470,6 +474,21 @@ const fileInput: BotAutomationInput = {
   ...input,
   schedule: { kind: "event", event: "file_changed", path: "demo.ts" },
 };
+
+test("shutdown during a file probe leaves the occurrence unclaimed for restart", async (t) => {
+  const f = fixture(t);
+  const rule = await f.enable(fileInput);
+  fs.writeFileSync(path.join(f.folder, "demo.ts"), "changed");
+  const controller = new AbortController();
+  const probing = f.tick(60, controller.signal);
+  controller.abort();
+  await probing;
+  assert.deepEqual(f.api.history(rule), []);
+  assert.equal(f.calls.length, 0);
+  f.restart();
+  await f.tick(61);
+  assert.equal(f.calls.length, 1);
+});
 
 test("watch a single path, coalesce changes, ignore own writes and resume from a new baseline", async (t) => {
   const f = fixture(t);
@@ -619,12 +638,16 @@ test("follow only new, current failed checks within the project and suppress aut
     const id = existing ?? randomUUID();
     const lastCheck = { checkId, status: "failed" as const, digest: "a".repeat(40) };
     if (existing) {
-      const run = f.db.getRun(id)!;
-      f.db.updateRunState(id, run.version, { status: run.status, lastCheck, updatedAt: stamp(1) });
+      const run = f.db.runs.get(id)!;
+      f.db.runs.updateState({
+        id,
+        expectedVersion: run.version,
+        patch: { status: run.status, lastCheck, updatedAt: stamp(1) },
+      });
     } else {
       const taskId = randomUUID();
-      f.db.insertTask({ ...dates, id: taskId, workspaceId, projectId: project, prompt: "build" });
-      f.db.insertRun({
+      f.db.tasks.insert({ ...dates, id: taskId, workspaceId, projectId: project, prompt: "build" });
+      f.db.runs.insert({
         ...dates,
         id,
         taskId,
@@ -638,7 +661,7 @@ test("follow only new, current failed checks within the project and suppress aut
         lastCheck,
       });
     }
-    f.db.appendWorkspaceEvent({
+    f.db.events.append({
       workspaceId,
       entityId: id,
       entityType: "run",
@@ -652,7 +675,7 @@ test("follow only new, current failed checks within the project and suppress aut
   }
   failure("historical");
   const rule = await f.enable({ ...input, schedule: { kind: "event", event: "check_failed" } });
-  f.db.insertProject({
+  f.db.projects.insert({
     ...dates,
     id: "elsewhere",
     workspaceId,
@@ -662,10 +685,14 @@ test("follow only new, current failed checks within the project and suppress aut
   });
   failure("wrong-project", "elsewhere");
   const resolved = failure("rechecked");
-  f.db.updateRunState(resolved, 1, {
-    status: "succeeded",
-    lastCheck: { checkId: "new", digest: "a".repeat(40), status: "passed" },
-    updatedAt: stamp(30),
+  f.db.runs.updateState({
+    id: resolved,
+    expectedVersion: 1,
+    patch: {
+      status: "succeeded",
+      lastCheck: { checkId: "new", digest: "a".repeat(40), status: "passed" },
+      updatedAt: stamp(30),
+    },
   });
   await f.tick(60);
   assert.equal(f.calls.length, 0);

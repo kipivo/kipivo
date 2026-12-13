@@ -68,10 +68,12 @@ function modelFailure(status: number, detail = "") {
 
 export async function requestBotModel(
   model: ReturnType<typeof profileToPiModel>,
-  context: Context,
-  apiKey: string,
-  signal: AbortSignal,
-  onText?: (text: string) => void,
+  {
+    context,
+    apiKey,
+    signal,
+    onText,
+  }: { context: Context; apiKey: string; signal: AbortSignal; onText?: (text: string) => void },
 ) {
   let status = 0;
   let retryBlocked = false;

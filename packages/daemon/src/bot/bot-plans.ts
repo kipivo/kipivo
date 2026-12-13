@@ -10,14 +10,14 @@ import {
   type BotPlanFinding,
   type BotPlanReceipt,
 } from "@kipivo/protocol/domain";
-import type { SqliteStorage } from "@kipivo/storage";
+import type { BotStorageSlice } from "@kipivo/storage";
 import { botPlanOccurrence, mayNotify, nextBotPlanAt } from "./bot-schedule.js";
 
 type Scope = Pick<BotPlan, "workspaceId" | "botId">;
 type Target = Scope & { id: string };
 type Edit = Target & { version: number };
 type Options = {
-  storage: SqliteStorage;
+  storage: Pick<BotStorageSlice, "botPlans" | "bots" | "goals" | "runInTransaction">;
   nowMs: () => number;
   isBusy: (botId: string, threadId: string) => boolean;
   stateDir?: string;
@@ -28,7 +28,7 @@ const keyOf = (f: BotPlanFinding) => JSON.stringify([f.runId, f.kind, f.approval
 
 // Inspects only product state. No prompt, source or model access is needed to compose a report.
 function findings(
-  storage: SqliteStorage,
+  storage: Pick<BotStorageSlice, "botPlans">,
   { workspaceId, projectId }: Pick<BotPlan, "workspaceId" | "projectId">,
   now: number,
 ) {
@@ -119,7 +119,7 @@ export class BotPlanService {
     if (!this.storage.bots.threads(bot).some((t) => t.threadId === plan.threadId))
       return "thread_missing";
     if (plan.goalId) {
-      const goal = this.storage.getGoal(plan.goalId);
+      const goal = this.storage.goals.get(plan.goalId);
       if (!goal || goal.workspaceId !== plan.workspaceId || goal.state !== "active")
         return "goal_inactive";
     }
@@ -195,7 +195,10 @@ export class BotPlanService {
   remove(input: Edit) {
     return this.edit(input, (p) => this.store.remove(p));
   }
-  private register(plan: BotPlan, key: string, now: number, scheduledFor?: string) {
+  private register(
+    plan: BotPlan,
+    { key, now, scheduledFor }: { key: string; now: number; scheduledFor?: string },
+  ) {
     const existing = this.store.findRequest(plan.id, key);
     if (existing) return existing;
     const overlap = this.store.pending(plan.id).length > 0;
@@ -226,7 +229,7 @@ export class BotPlanService {
     const receipt = this.storage.runInTransaction(() => {
       const p = this.plan(input);
       if (p.paused) throw new ORPCError("PRECONDITION_FAILED");
-      return this.register(p, "manual:" + input.requestId, now);
+      return this.register(p, { key: "manual:" + input.requestId, now });
     });
     if (receipt.status === "pending") this.consume(receipt.id, now);
     return this.store.receipt(receipt.id)!;
@@ -238,7 +241,7 @@ export class BotPlanService {
     this.storage.runInTransaction(() => {
       for (const plan of this.store.due(iso(now))) {
         const { nextAt, scheduledFor } = botPlanOccurrence(plan, now);
-        this.register(plan, "scheduled:" + scheduledFor, now, scheduledFor);
+        this.register(plan, { key: "scheduled:" + scheduledFor, now, scheduledFor });
         this.store.update({ ...plan, nextAt });
       }
     });

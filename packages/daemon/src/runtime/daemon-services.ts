@@ -102,8 +102,9 @@ export async function createDaemonServices(
     options.harness ??
     new PiHarnessAdapter({
       meter: (ctx, profile, chars) => {
-        const bot = storage.getWorkspaceBot(ctx.run.workspaceId);
-        if (bot) return studio.start(bot, profile, ctx.run.projectId, "run", chars);
+        const bot = storage.bots.forWorkspace(ctx.run.workspaceId);
+        if (bot)
+          return studio.start(bot, profile, { projectId: ctx.run.projectId, kind: "run", chars });
       },
       getProviderPool: () => providerRegistry.getPoolSnapshot(),
       resolveApiKeyForProfile: (profile) => providerRegistry.resolveApiKeyForProfile(profile),
@@ -143,7 +144,8 @@ export async function createDaemonServices(
     }),
   );
 
-  const proactive = new ProactiveOrchestrator({
+  const proactive: ProactiveOrchestrator = new ProactiveOrchestrator({
+    recordRoutine: (routine, nextRunAt) => assistant.recordRoutine(routine, nextRunAt),
     storage,
     skills: engine.skills,
     stateDir,
@@ -167,14 +169,14 @@ export async function createDaemonServices(
   });
 
   lifetime.defer(() => botKnowledge.close());
-  const botAnswer = createBotAnswer(
-    providerRegistry,
+  const botAnswer = createBotAnswer({
+    registry: providerRegistry,
     storage,
     folders,
-    engine.skills,
-    botKnowledge,
+    skills: engine.skills,
+    knowledge: botKnowledge,
     studio,
-  );
+  });
   const botService = new BotService({
     store: storage.bots,
     hash,
@@ -253,7 +255,6 @@ export async function createDaemonServices(
   lifetime.defer(() => assistant.close());
   const scheduler = new RoutineScheduler({
     assistant,
-    onTriggered: (rows) => assistant.routines(rows),
     botKnowledge,
     botAutomations,
     botJobs,
@@ -262,7 +263,12 @@ export async function createDaemonServices(
     intervalMs: options.routineTickIntervalMs ?? 60_000,
     nowMs: clock.nowMs,
   });
-  const comparisons = new BotConsultations(storage, studio, providerRegistry, folders);
+  const comparisons = new BotConsultations({
+    storage,
+    studio,
+    registry: providerRegistry,
+    folders,
+  });
   lifetime.defer(() => comparisons.close());
   const chatRequests = new BotChatRequests(botService);
   const botMcp = new BotMcpService({

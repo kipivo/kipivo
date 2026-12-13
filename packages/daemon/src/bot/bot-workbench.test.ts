@@ -50,9 +50,9 @@ test("workbench results are run-scoped, digest-bound and withdrawn when the fold
     environment: "local",
     folders: [],
   };
-  storage.insertWorkspace({ ...meta, id: "w", name: "Private" });
+  storage.workspaces.insert({ ...meta, id: "w", name: "Private" });
   storage.bots.insert(bot);
-  storage.insertProject({
+  storage.projects.insert({
     ...meta,
     id: "p",
     workspaceId: "w",
@@ -61,14 +61,14 @@ test("workbench results are run-scoped, digest-bound and withdrawn when the fold
     rootPath: repo,
   });
   storage.bots.bind(bot, "p", "write");
-  storage.insertTask({
+  storage.tasks.insert({
     ...meta,
     id: "t",
     workspaceId: "w",
     projectId: "p",
     prompt: "private prompt",
   });
-  storage.insertRun({
+  storage.runs.insert({
     ...meta,
     id: "r",
     workspaceId: "w",
@@ -84,7 +84,7 @@ test("workbench results are run-scoped, digest-bound and withdrawn when the fold
     executorMode: "api",
   });
   for (const id of ["new", "old"])
-    storage.insertApproval({
+    storage.approvals.insert({
       id,
       workspaceId: "w",
       runId: "r",
@@ -98,7 +98,7 @@ test("workbench results are run-scoped, digest-bound and withdrawn when the fold
       expiresAt: new Date(Date.now() + (id === "new" ? 1 : -1) * 60000).toISOString(),
     });
   const blob = fsStorage.storeArtifactBytes(Buffer.from("report"));
-  storage.insertArtifact({
+  storage.artifacts.insert({
     id: "a",
     workspaceId: "w",
     runId: "r",

@@ -1,4 +1,4 @@
-import type { ProactiveOrchestrator } from "../assistant/proactive.js";
+import type { ProactiveOrchestrator, RoutineTriggerResult } from "../assistant/proactive.js";
 
 export type RoutineSchedulerStep =
   | "botPlans"
@@ -8,13 +8,6 @@ export type RoutineSchedulerStep =
   | "proactive"
   | "onTriggered"
   | "assistant";
-
-export interface RoutineTriggerResult {
-  routineId: string;
-  workspaceId: string;
-  shouldWakeCodingAgent: boolean;
-  nextRunAt: string;
-}
 
 export interface RoutineSchedulerStats {
   running: boolean;
@@ -27,15 +20,20 @@ export interface RoutineSchedulerStats {
   lastTriggeredCount: number;
 }
 
+interface BackgroundService {
+  tick(nowMs: number, signal: AbortSignal): Promise<void>;
+}
+
 export interface RoutineSchedulerOptions {
   proactive: Pick<ProactiveOrchestrator, "evaluateDueRoutines">;
   assistant?: { tick(): void };
   botPlans?: { tick(nowMs: number): void };
   botJobs?: { tick(nowMs: number): void };
-  botKnowledge?: { tick(nowMs: number): Promise<void> };
-  botAutomations?: { tick(nowMs: number): Promise<void> };
+  botKnowledge?: BackgroundService;
+  botAutomations?: BackgroundService;
   intervalMs?: number;
   nowMs?: () => number;
+  /** Optional observer for committed occurrences. Inbox delivery happens in SQLite. */
   onTriggered?: (results: RoutineTriggerResult[]) => void | Promise<void>;
   onError?: (step: RoutineSchedulerStep, error: unknown) => void;
 }
@@ -59,11 +57,9 @@ export class RoutineScheduler {
   readonly #onError?: RoutineSchedulerOptions["onError"];
 
   #timer: ReturnType<typeof setInterval> | null = null;
-  #stopped = false;
-  #generation = 0;
-  #inFlightPromise: Promise<RoutineTriggerResult[]> | null = null;
-  #automationsInFlight: Promise<void> | null = null;
-  #knowledgeInFlight: Promise<void> | null = null;
+  #generation = new AbortController();
+  #tickDone: Promise<void> | null = null;
+  readonly #lanes = new Map<"botAutomations" | "botKnowledge", Promise<void>>();
   #stopPromise: Promise<void> | null = null;
   #tickCount = 0;
   #errorCount = 0;
@@ -85,8 +81,7 @@ export class RoutineScheduler {
 
   start(): void {
     if (this.#timer || this.#stopPromise) return;
-    this.#stopped = false;
-    this.#generation += 1;
+    if (this.#generation.signal.aborted) this.#generation = new AbortController();
     this.#timer = setInterval(() => {
       void this.tickOnce();
     }, this.#intervalMs);
@@ -97,18 +92,15 @@ export class RoutineScheduler {
   }
 
   stop(): Promise<void> {
-    this.#stopped = true;
-    this.#generation += 1;
+    this.#generation.abort();
     if (this.#timer) {
       clearInterval(this.#timer);
       this.#timer = null;
     }
     if (this.#stopPromise) return this.#stopPromise;
 
-    const pending: Array<Promise<unknown>> = [];
-    if (this.#inFlightPromise) pending.push(this.#inFlightPromise);
-    if (this.#automationsInFlight) pending.push(this.#automationsInFlight);
-    if (this.#knowledgeInFlight) pending.push(this.#knowledgeInFlight);
+    const pending = [...this.#lanes.values()];
+    if (this.#tickDone) pending.push(this.#tickDone);
 
     if (pending.length === 0) {
       return Promise.resolve();
@@ -126,37 +118,41 @@ export class RoutineScheduler {
   }
 
   async tickOnce(nowMs: number = this.#nowMs()): Promise<RoutineTriggerResult[]> {
-    if (this.#stopped || this.#inFlightPromise) return [];
-    const generation = this.#generation;
-    const isActive = () => !this.#stopped && this.#generation === generation;
+    const { signal } = this.#generation;
+    if (signal.aborted || this.#tickDone) return [];
 
-    const run = (async (): Promise<RoutineTriggerResult[]> => {
-      if (!isActive()) return [];
+    // A synchronous hook can request shutdown before the first await.
+    const done = Promise.withResolvers<void>();
+    this.#tickDone = done.promise;
+    try {
       this.#runSyncStep("botPlans", () => this.#botPlans?.tick(nowMs));
-      if (!isActive()) return [];
+      if (signal.aborted) return [];
       this.#runSyncStep("botJobs", () => this.#botJobs?.tick(nowMs));
-      if (!isActive()) return [];
+      if (signal.aborted) return [];
 
       // Filesystem scans and external automation probes run in independent
       // single-flight lanes so slow I/O never stalls approvals or routine ticks,
       // while still being tracked and drained on stop().
-      this.#launchAutomationsLane(nowMs);
-      this.#launchKnowledgeLane(nowMs);
+      this.#launchLane("botAutomations", this.#botAutomations, { nowMs, signal });
+      this.#launchLane("botKnowledge", this.#botKnowledge, { nowMs, signal });
 
       let results: RoutineTriggerResult[] = [];
       try {
-        results = await this.#proactive.evaluateDueRoutines(nowMs);
+        results = await this.#proactive.evaluateDueRoutines(nowMs, {
+          signal,
+          onError: (error) => this.#reportError("proactive", error),
+        });
       } catch (error) {
         this.#reportError("proactive", error);
       }
 
-      if (!isActive()) return [];
+      if (signal.aborted) return [];
 
       this.#tickCount += 1;
       this.#lastTickAt = new Date(nowMs).toISOString();
       this.#lastTriggeredCount = results.length;
 
-      if (results.length > 0 && this.#onTriggered && isActive()) {
+      if (results.length > 0 && this.#onTriggered && !signal.aborted) {
         try {
           await this.#onTriggered(results);
         } catch (error) {
@@ -164,29 +160,21 @@ export class RoutineScheduler {
         }
       }
 
-      if (!isActive()) return [];
+      if (signal.aborted) return [];
 
       this.#runSyncStep("assistant", () => this.#assistant?.tick());
       return results;
-    })();
-
-    this.#inFlightPromise = run;
-    try {
-      return await run;
     } finally {
-      if (this.#inFlightPromise === run) {
-        this.#inFlightPromise = null;
-      }
+      this.#tickDone = null;
+      done.resolve();
     }
   }
 
   stats(): RoutineSchedulerStats {
     return {
       running: this.#timer !== null,
-      stopped: this.#stopped,
-      inFlight: Boolean(
-        this.#inFlightPromise || this.#automationsInFlight || this.#knowledgeInFlight,
-      ),
+      stopped: this.#generation.signal.aborted,
+      inFlight: Boolean(this.#tickDone || this.#lanes.size),
       intervalMs: this.#intervalMs,
       tickCount: this.#tickCount,
       errorCount: this.#errorCount,
@@ -195,36 +183,19 @@ export class RoutineScheduler {
     };
   }
 
-  #launchAutomationsLane(nowMs: number): void {
-    const botAutomations = this.#botAutomations;
-    if (!botAutomations || this.#stopped || this.#automationsInFlight) return;
+  #launchLane(
+    step: "botAutomations" | "botKnowledge",
+    service: BackgroundService | undefined,
+    { nowMs, signal }: { nowMs: number; signal: AbortSignal },
+  ): void {
+    if (!service || this.#lanes.has(step)) return;
     const task = Promise.resolve()
-      .then(() => botAutomations.tick(nowMs))
-      .catch((error) => {
-        this.#reportError("botAutomations", error);
+      .then(() => {
+        if (!signal.aborted) return service.tick(nowMs, signal);
       })
-      .finally(() => {
-        if (this.#automationsInFlight === task) {
-          this.#automationsInFlight = null;
-        }
-      });
-    this.#automationsInFlight = task;
-  }
-
-  #launchKnowledgeLane(nowMs: number): void {
-    const botKnowledge = this.#botKnowledge;
-    if (!botKnowledge || this.#stopped || this.#knowledgeInFlight) return;
-    const task = Promise.resolve()
-      .then(() => botKnowledge.tick(nowMs))
-      .catch((error) => {
-        this.#reportError("botKnowledge", error);
-      })
-      .finally(() => {
-        if (this.#knowledgeInFlight === task) {
-          this.#knowledgeInFlight = null;
-        }
-      });
-    this.#knowledgeInFlight = task;
+      .catch((error) => this.#reportError(step, error))
+      .finally(() => this.#lanes.delete(step));
+    this.#lanes.set(step, task);
   }
 
   #runSyncStep(step: RoutineSchedulerStep, fn: () => void): void {
