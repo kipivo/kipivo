@@ -1,0 +1,47 @@
+apps/desktop/src/features/settings/provider-settings.tsx
+  s_e55190b31b2b4c::t_a6a44f79e3c9d3 1,95-118,124-130,159,190,193-194,227,242,248-261,263-287,331,353,361
+apps/desktop/src/features/settings/shared-model-form.tsx
+  s_e55190b31b2b4c::t_09a4bde16f5e94 7-13,100,152
+apps/desktop/src/lib/bot-request-error.ts
+  s_e55190b31b2b4c::t_90579ba69fa683 37
+apps/desktop/tests/composer/browser.mjs
+  s_e55190b31b2b4c::t_5aa5b9b1da8000 369-407
+apps/desktop/tests/composer/fixture.jsx
+  s_e55190b31b2b4c::t_28f5f7766ce3e0 174-176,180-195
+packages/contract/src/core/index.ts
+  s_e55190b31b2b4c::t_56324b2b1e161d 624,672
+packages/daemon/src/adapters/provider-config.test.ts
+  s_e55190b31b2b4c::t_63cd72b2b8ed8c 48-49,52-67,135-191
+packages/daemon/src/adapters/provider-config.ts
+  s_e55190b31b2b4c::t_464476835f84ab 132-152,312-322,329-331,333-334,357,385,389-410
+packages/daemon/src/runtime/rpc-extensions.ts
+  s_e55190b31b2b4c::t_b5cc1ebeec69e6 107,112-114
+packages/daemon/src/shared/bot-errors.ts
+  s_e55190b31b2b4c::t_046096594150dd 32
+packages/daemon/src/shared/pi-model.ts
+  s_e55190b31b2b4c::t_ecae99355b857f 57-61
+packages/i18n/src/desktop/en.ts
+  s_e55190b31b2b4c::t_ba1a6e7fa438fb 98-99,406-417
+packages/i18n/src/desktop/zh.ts
+  s_e55190b31b2b4c::t_fb1ac8750e8292 98-99,396-407
+packages/storage/src/bot/bot-store.ts
+  s_e55190b31b2b4c::t_205c0066225c95 40-45
+tests/integration/bot.test.mjs
+  s_e55190b31b2b4c::t_1071db859ef6c7 1701-1706,1796-1831
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.6.24",
+  "base_commit_sha": "52e3255790b5552c862e442c9aa65797d9726328",
+  "prompts": {},
+  "sessions": {
+    "s_e55190b31b2b4c": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a26aaa-d752-7e80-9400-c84c24230650",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "Zack <heyloyep@gmail.com>"
+    }
+  }
+}
