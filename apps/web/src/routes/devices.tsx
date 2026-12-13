@@ -1,9 +1,9 @@
 import { useTranslations } from "@kipivo/i18n/web";
-import { AUTH_ROUTES, type AuthSession, type CloudDeviceSummary } from "@kipivo/auth";
-import { createAuthClient } from "@kipivo/auth/client";
+import { AUTH_ROUTES } from "@kipivo/auth";
+import { useAccount } from "../stores/account-provider";
+import { useStore } from "zustand";
 import { Badge, Button, EmptyState, Panel } from "@kipivo/ui/web";
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
-import { useCallback, useEffect, useMemo, useState } from "react";
 
 export const Route = createFileRoute("/devices")({
   component: DevicesPage,
@@ -12,47 +12,8 @@ export const Route = createFileRoute("/devices")({
 function DevicesPage() {
   const t = useTranslations();
   const navigate = useNavigate();
-  const [session, setSession] = useState<AuthSession | null>(null);
-  const [loading, setLoading] = useState(true);
-  const [devices, setDevices] = useState<CloudDeviceSummary[]>([]);
-  const [error, setError] = useState<"devices.loadError" | "devices.revokeError" | null>(null);
-  const authClient = useMemo(() => createAuthClient({ apiBaseUrl: "" }), []);
-
-  const refreshDevices = useCallback(async () => {
-    setError(null);
-    setLoading(true);
-    try {
-      const current = await authClient.getSession();
-      setSession(current);
-      if (!current) {
-        setDevices([]);
-        return;
-      }
-      setDevices(await authClient.listDevices());
-    } catch {
-      setError("devices.loadError");
-    } finally {
-      setLoading(false);
-    }
-  }, [authClient]);
-
-  useEffect(() => {
-    void refreshDevices();
-    const refresh = () => void refreshDevices();
-    window.addEventListener("kipivo:auth-changed", refresh);
-    return () => window.removeEventListener("kipivo:auth-changed", refresh);
-  }, [refreshDevices]);
-
-  async function handleRevoke(deviceId: string) {
-    setError(null);
-    try {
-      await authClient.revokeDevice(deviceId);
-      await refreshDevices();
-    } catch {
-      setError("devices.revokeError");
-    }
-  }
-
+  const { store, refresh: refreshDevices, revoke: handleRevoke } = useAccount();
+  const { session, loading, devices, error, revoking } = useStore(store);
   return (
     <Panel
       title={t("devices.title")}
@@ -120,6 +81,7 @@ function DevicesPage() {
                 <Button
                   size="sm"
                   variant="destructive"
+                  disabled={revoking.has(dev.deviceId)}
                   onClick={() => void handleRevoke(dev.deviceId)}
                 >
                   {t("common.revoke")}

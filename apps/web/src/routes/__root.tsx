@@ -8,12 +8,13 @@ import {
   LocaleProvider,
   getClientLocale,
 } from "@kipivo/i18n/web";
-import { AUTH_ROUTES, type AuthSession } from "@kipivo/auth";
-import { createAuthClient } from "@kipivo/auth/client";
+import { AUTH_ROUTES } from "@kipivo/auth";
+import { AccountProvider, useAccount } from "../stores/account-provider";
+import { useStore } from "zustand";
 import { apiContract } from "@kipivo/contract/api";
 import { Badge, Button, Input, VoidmixProvider, AppDocument, documentHead } from "@kipivo/ui/web";
 import { createRootRoute, HeadContent, Link, Outlet, Scripts } from "@tanstack/react-router";
-import { type ReactNode, useCallback, useEffect, useMemo, useState } from "react";
+import { type ReactNode, useState } from "react";
 import appCss from "../app.css?url";
 
 void apiContract;
@@ -43,36 +44,21 @@ function RootLayout() {
   const { locale } = useLocale();
   return (
     <VoidmixProvider locale={locale}>
-      <SiteLayout />
+      <AccountProvider>
+        <SiteLayout />
+      </AccountProvider>
     </VoidmixProvider>
   );
 }
 
 function SiteLayout() {
   const t = useTranslations();
-  const authClient = useMemo(() => createAuthClient({ apiBaseUrl: "" }), []);
-  const [session, setSession] = useState<AuthSession | null>(null);
+  const account = useAccount();
+  const session = useStore(account.store, (s) => s.session);
   const [subscribedEmail, setSubscribedEmail] = useState<string | null>(null);
 
-  const loadSession = useCallback(() => {
-    void authClient
-      .getSession()
-      .then((next) => setSession(next))
-      .catch(() => setSession(null));
-  }, [authClient]);
-
-  useEffect(() => {
-    loadSession();
-    const onChanged = () => loadSession();
-    window.addEventListener("kipivo:auth-changed", onChanged);
-    return () => {
-      window.removeEventListener("kipivo:auth-changed", onChanged);
-    };
-  }, [loadSession]);
-
   async function handleSignOut() {
-    await authClient.signOut().catch(() => {});
-    setSession(null);
+    await account.client.signOut().catch(() => {});
     window.dispatchEvent(new Event("kipivo:auth-changed"));
   }
 
