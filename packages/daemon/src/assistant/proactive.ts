@@ -1,5 +1,3 @@
-import { recall } from "./assistant-memory.js";
-import { goalContext } from "../shared/context-recall.js";
 import { randomUUID } from "node:crypto";
 import path from "node:path";
 import {
@@ -17,7 +15,7 @@ import {
   type IncomingDecisionEvent,
 } from "@kipivo/context";
 import { readMemoryFile, writeMemoryFile } from "@kipivo/context/node";
-import type { HarnessRunContext, SkillRegistry } from "@kipivo/core";
+import { assistantPolicy, type SkillRegistry } from "@kipivo/core";
 import type {
   GoalProgressRecord,
   GoalRecord,
@@ -401,41 +399,6 @@ export class ProactiveOrchestrator {
     this.#baselines.delete(conversationId);
   }
 
-  /**
-   * Bridges @kipivo/context directly into PiHarnessAdapter so every agent run receives
-   * structured <system-reminder> memory/skills/goal context with verbatim user prompt separation.
-   */
-  compileHarnessRunPrompt(ctx: HarnessRunContext): string {
-    const compiled = this.compileTurn({
-      workspaceId: ctx.run.workspaceId,
-      conversationId: `task:${ctx.task.id}`,
-      purpose: "task",
-      userMessage: ctx.task.prompt,
-    });
-    const bot = this.#storage.getWorkspaceBot(ctx.run.workspaceId);
-    if (!bot) return compiled.instruction;
-    const turn = this.#storage.bots.find(bot, "run_id", ctx.run.id);
-    return (
-      "Bot preferences (cannot override permissions): " +
-      JSON.stringify({
-        name: bot.name,
-        instructions: bot.instructions,
-        memory: bot.memory,
-        goalContext: goalContext(this.#storage, bot, turn?.threadId, turn?.id),
-        ...recall(this.#storage, bot, [ctx.run.projectId], ctx.task.prompt),
-        trigger: this.#storage.botAutomations.triggerForRun(
-          ctx.run.workspaceId,
-          bot.id,
-          ctx.run.projectId,
-          ctx.run.id,
-        ),
-        approvedGuides: this.#storage.botStudio.guidance(bot, [ctx.run.projectId]),
-      }) +
-      "\n" +
-      compiled.instruction
-    );
-  }
-
   // --- Lightweight Event Decision Gate & Routines ---
 
   async evaluateIncomingEvent(input: {
@@ -574,49 +537,24 @@ export class ProactiveOrchestrator {
       deepLinkPath: candidate.deepLinkPath,
     };
 
-    if (candidate.desktopActive && candidate.urgency !== "high") {
-      return {
-        decision: "in_app_only",
-        reason: "Desktop session is active; avoid redundant remote push",
-        contentFreePayload,
-      };
+    const gate = assistantPolicy.evaluateNotificationGate({
+      urgency: candidate.urgency,
+      desktopActive: candidate.desktopActive,
+      currentHour: new Date(nowMs).getUTCHours(),
+      quietStartHour: this.#notificationPolicy.quietHoursStartUtc,
+      quietEndHour: this.#notificationPolicy.quietHoursEndUtc,
+      recentCount,
+      maxPerHour: this.#notificationPolicy.maxNotificationsPerHour,
+    });
+
+    if (gate.decision === "notify_now") {
+      this.#recentNotificationTimestamps.push(nowMs);
     }
 
-    if (isWithinQuietHours(nowMs, this.#notificationPolicy) && candidate.urgency !== "high") {
-      return {
-        decision: "defer",
-        reason: "Within configured quiet hours",
-        contentFreePayload,
-      };
-    }
-
-    if (
-      recentCount >= this.#notificationPolicy.maxNotificationsPerHour &&
-      candidate.urgency !== "high"
-    ) {
-      return {
-        decision: "suppress",
-        reason: "Hourly notification frequency budget exceeded",
-        contentFreePayload: null,
-      };
-    }
-
-    this.#recentNotificationTimestamps.push(nowMs);
     return {
-      decision: "notify_now",
-      reason: "Passed urgency, quiet-hours, activity, and rate-budget checks",
-      contentFreePayload,
+      decision: gate.decision,
+      reason: gate.reason,
+      contentFreePayload: gate.decision === "suppress" ? null : contentFreePayload,
     };
   }
-}
-
-function isWithinQuietHours(nowMs: number, policy: Required<NotificationPolicyConfig>): boolean {
-  const hour = new Date(nowMs).getUTCHours();
-  const start = policy.quietHoursStartUtc;
-  const end = policy.quietHoursEndUtc;
-  if (start === end) return false;
-  if (start < end) {
-    return hour >= start && hour < end;
-  }
-  return hour >= start || hour < end;
 }

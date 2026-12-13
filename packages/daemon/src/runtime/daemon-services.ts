@@ -30,6 +30,7 @@ import { LocalFsStorage, SqliteStorage } from "@kipivo/storage";
 import { McpClientRuntime } from "../adapters/mcp-client.js";
 import { PiHarnessAdapter } from "../adapters/pi-harness.js";
 import { ProactiveOrchestrator } from "../assistant/proactive.js";
+import { compileHarnessRunPrompt } from "../assistant/run-context-compiler.js";
 import { ProviderRegistry } from "../adapters/provider-config.js";
 import { RoutineScheduler } from "./routine-scheduler.js";
 import { LocalRunnerClient } from "../adapters/runner-process.js";
@@ -109,7 +110,7 @@ export async function createDaemonServices(
       transcriptDir: path.join(stateDir, "transcripts"),
       resolveApiKey: resolveLocalSecret,
       compileRunPrompt: (ctx) =>
-        proactiveRef ? proactiveRef.compileHarnessRunPrompt(ctx) : ctx.task.prompt,
+        proactiveRef ? compileHarnessRunPrompt(storage, proactiveRef, ctx) : ctx.task.prompt,
     });
   const harness = executors.wrap(fallbackHarness);
   const folders = createBotFolders(stateDir);

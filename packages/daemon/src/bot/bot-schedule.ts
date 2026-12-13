@@ -1,3 +1,4 @@
+import { assistantPolicy } from "@kipivo/core";
 import type { BotPlan, BotPlanSchedule } from "@kipivo/protocol/domain";
 
 const day = 86_400_000;
@@ -74,5 +75,5 @@ export function mayNotify(
   const time = (localClock(schedule.timeZone)(now) % day) / 60_000;
   const start = minutes(quietHours.start),
     end = minutes(quietHours.end);
-  return start < end ? time < start || time >= end : time >= end && time < start;
+  return !assistantPolicy.isWithinQuietWindow(time, start, end);
 }
