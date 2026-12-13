@@ -1,0 +1,65 @@
+apps/cli/src/commands/bot-library.ts
+  s_d4677f991ef9c9::t_69dd08c0e92291 88-89
+  s_d4677f991ef9c9::t_6a377f7c51dbf5 90-94
+tests/integration/bot.test.mjs
+  s_d4677f991ef9c9::t_cd85e6800adf91 662-689
+  s_d4677f991ef9c9::t_6e3249fc8b9be3 691,695-696,698
+  s_d4677f991ef9c9::t_7b36860cf0318b 499,583-603,605,607-609,611-660,1028-1031,1549
+  s_d4677f991ef9c9::t_77d3a34060289f 259-271,399-417,430,481-483
+  s_d4677f991ef9c9::t_45e6ccd2336090 1452
+  s_d4677f991ef9c9::t_ab81926d269a99 72,582,604,606,610,661
+  s_d4677f991ef9c9::t_905b71d4f963d1 690,692-694,697,699
+  s_d4677f991ef9c9::t_def8bdcae14e51 700
+apps/cli/src/commands/bot-knowledge.ts
+  s_d4677f991ef9c9::t_2c011436c4e54a 1,3-6,39,52,54,56,69,71,74,76,79,88-89
+  s_d4677f991ef9c9::t_ab0e5b9069c979 2,7-38,40-51,53,55,57-68,70,72-73,75,77-78,80-87
+apps/cli/src/commands/bot-knowledge.test.ts
+  s_d4677f991ef9c9::t_ab0e5b9069c979 3-4,6-24,26-54
+  s_d4677f991ef9c9::t_2c011436c4e54a 1-2,5,25,55
+apps/cli/src/commands/bots.ts
+  s_d4677f991ef9c9::t_93bf8db8a8ca1c 92-107,109-125,128-169,285-286,297
+  s_d4677f991ef9c9::t_69dd08c0e92291 189,195,202,206,217,229,232-233
+  s_d4677f991ef9c9::t_ff1ca417a74a08 72-76
+  s_d4677f991ef9c9::t_f33400e0a1db6f 108,126-127
+  s_d4677f991ef9c9::t_1148048e3f6cb4 170-188,190-194,196-201,203-205,207-216,218-228,230-231
+  s_d4677f991ef9c9::t_b9cb598d72588a 234
+apps/cli/src/cli-runner.ts
+  s_d4677f991ef9c9::t_a5b2b7815d885d 504
+  s_d4677f991ef9c9::t_1148048e3f6cb4 498-499
+  s_d4677f991ef9c9::t_6e517a6a2a892e 494-497,530
+  s_d4677f991ef9c9::t_ff1ca417a74a08 616-619
+  s_d4677f991ef9c9::t_69dd08c0e92291 493,500-502
+  s_d4677f991ef9c9::t_cd85e6800adf91 505-513
+  s_d4677f991ef9c9::t_9830ca3494609a 514-519,523
+apps/cli/src/commands/bot-tools.ts
+  s_d4677f991ef9c9::t_1148048e3f6cb4 149,155-156,158,178
+  s_d4677f991ef9c9::t_cf8effd5e48e4f 146-148,150-152,171-177
+  s_d4677f991ef9c9::t_2c011436c4e54a 1-2,21-32,88,116
+  s_d4677f991ef9c9::t_7b36860cf0318b 170
+  s_d4677f991ef9c9::t_21e7e5f066fd6f 92-104
+  s_d4677f991ef9c9::t_0bb977eeb85816 33-35,66-87,89-91,105-115,117,130-145,160-165
+apps/cli/src/commands/bot-relay.ts
+  s_d4677f991ef9c9::t_332f206c1e12f1 186-191
+apps/cli/src/commands/bot-mcp.ts
+  s_d4677f991ef9c9::t_ba036c0f471497 1-40
+apps/cli/src/commands/bot-sandbox.test.ts
+  s_d4677f991ef9c9::t_83d134f15ef685 1-18
+apps/cli/src/commands/bot-sandbox.ts
+  s_d4677f991ef9c9::t_b24d4941cdf900 1-55
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.6.24",
+  "base_commit_sha": "edbd152673aa8d5b04321d38a966ff74c0a956aa",
+  "prompts": {},
+  "sessions": {
+    "s_d4677f991ef9c9": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a26948-4d46-7850-be4d-bff71f744bc8",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "Zack <heyloyep@gmail.com>"
+    }
+  }
+}
