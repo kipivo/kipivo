@@ -1,0 +1,34 @@
+apps/desktop/src/features/cockpit/use-floating-chat.ts
+  s_d4677f991ef9c9::t_22186dfe84883c 1-27,29-57
+  s_d4677f991ef9c9::t_092ad631c7998e 28
+apps/desktop/src/features/cockpit/use-cockpit-panes.ts
+  s_d4677f991ef9c9::t_22186dfe84883c 1-50
+apps/desktop/src/features/cockpit/use-local-cockpit.tsx
+  s_d4677f991ef9c9::t_22186dfe84883c 7-11,13-19,48,50-60,74,86-96,105-107,116,126-128,139-140,268-273,309-310,318-319
+apps/desktop/src/features/cockpit/local-cockpit.tsx
+  s_d4677f991ef9c9::t_22186dfe84883c 26-50
+apps/desktop/src/features/cockpit/use-cockpit-models.ts
+  s_d4677f991ef9c9::t_22186dfe84883c 1-44
+apps/desktop/src/features/cockpit/run-chat.tsx
+  s_d4677f991ef9c9::t_22186dfe84883c 7-23
+apps/desktop/src/features/cockpit/use-cockpit-session.ts
+  s_d4677f991ef9c9::t_22186dfe84883c 1-89
+apps/desktop/src/features/cockpit/use-cockpit-stream.ts
+  s_d4677f991ef9c9::t_22186dfe84883c 1-42
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.6.24",
+  "base_commit_sha": "4f568c45a49ff1767bff14d84ae488493f727d68",
+  "prompts": {},
+  "sessions": {
+    "s_d4677f991ef9c9": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a26948-4d46-7850-be4d-bff71f744bc8",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "Zack <heyloyep@gmail.com>"
+    }
+  }
+}
