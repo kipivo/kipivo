@@ -1,0 +1,406 @@
+packages/daemon/src/runtime/daemon-rpc.ts
+  s_e55190b31b2b4c::t_68d4c7e16bceee 74-84
+  s_d4677f991ef9c9::t_f7ff7b4733bb11 303
+apps/web/src/components/auth-form.tsx
+  s_d4677f991ef9c9::t_e364d40d370142 3-6,9-24,26,28,78,80
+  s_d4677f991ef9c9::t_4ed2bce37b362e 1,7-8
+  s_d4677f991ef9c9::t_2bb393ae0c742a 2,25
+apps/cli/src/commands/run-ops.ts
+  s_e55190b31b2b4c::t_68d4c7e16bceee 3-160,162-199,223
+  s_d4677f991ef9c9::t_8a4627dc7112e4 1-2,161,200-222,224
+packages/daemon/src/runtime/acceptance-matrix.test.ts
+  s_d4677f991ef9c9::t_f7ff7b4733bb11 631-634
+  s_d4677f991ef9c9::t_adae11326fb73b 635-638,640
+apps/cli/src/cli.test.ts
+  s_e55190b31b2b4c::t_68d4c7e16bceee 623-650,652
+  s_d4677f991ef9c9::t_711e3c7893e4a0 621-622,653
+  s_d4677f991ef9c9::t_b9a518547ff703 651
+packages/storage/src/assistant/assistant.ts
+  s_d4677f991ef9c9::t_33f8b3a70c5204 212
+  s_d4677f991ef9c9::t_f7ff7b4733bb11 50,52,58,60,63-64,66,69,71,75,77-78,86,88,96,101-102,114,118,120,127-130,133,139,141,146-147,149,154,158,164,167,173,181-182,193,195-196,209-211,215-217,219-220,222,231-233,235
+  s_d4677f991ef9c9::t_c6a8a16b809222 65,76,100,113,125,131-132,174-175,194,234
+packages/daemon/src/bot/bot-workbench.ts
+  s_e55190b31b2b4c::t_68d4c7e16bceee 427
+  s_d4677f991ef9c9::t_28b848f1e88a1e 430
+apps/desktop/src/features/cockpit/cockpit-header.tsx
+  s_d4677f991ef9c9::t_4ed2bce37b362e 7
+  s_d4677f991ef9c9::t_cd74e031ce2658 2-5,8,58,85
+  s_e55190b31b2b4c::t_68d4c7e16bceee 1,6,9-57,59-84,86-140
+apps/desktop/src/features/assistant/assistant-goals.tsx
+  s_d4677f991ef9c9::t_1be5197b655d6d 1,9,21
+  s_d4677f991ef9c9::t_cd74e031ce2658 2-4,7,164,167
+  s_e55190b31b2b4c::t_68d4c7e16bceee 5,8,10-20,22-163,165-166,168-200
+  s_d4677f991ef9c9::t_4ed2bce37b362e 6
+apps/desktop/src/routes/__root.tsx
+  s_d4677f991ef9c9::t_b7494ddef7642d 2,5,11,17,25-27
+apps/desktop/vite.config.ts
+  s_d4677f991ef9c9::t_68657fa51a3720 9-11
+apps/desktop/src/features/bot/job-detail.tsx
+  s_d4677f991ef9c9::t_cd74e031ce2658 1,5-245
+  s_e55190b31b2b4c::t_68d4c7e16bceee 2-4
+apps/desktop/src/features/bot/bot-history.tsx
+  s_d4677f991ef9c9::t_4ed2bce37b362e 12
+packages/storage/src/bot/bot-plans.ts
+  s_d4677f991ef9c9::t_3a2e9671d32c39 208,216
+  s_d4677f991ef9c9::t_f7ff7b4733bb11 42,44,55-56,65,67-68,83,85-89,91,95,97-101,103,109,111-112,135-136,141,143-147,149,153-154,160,162-163,175,186,201,205,209-215
+  s_d4677f991ef9c9::t_70fc886c984468 66,84,90,96,102,110,142,148,161,173,184,204,206-207,217
+packages/daemon/src/bot/bot-library.test.ts
+  s_d4677f991ef9c9::t_f7ff7b4733bb11 246,256,536,545
+packages/storage/src/bot/bot-library.ts
+  s_d4677f991ef9c9::t_f7ff7b4733bb11 139,141,164,166,180-186,210-212,214,244-246,273-274,279-280,282-286,338,350,353-355,358-359,365,367-368,394-395
+  s_d4677f991ef9c9::t_3963c886a71cde 106-107,109,117,119,155-156,162,167-170,187-188,204,213,236,247-249,254,256,366,374,376
+apps/desktop/src/features/bot/bot-jobs.tsx
+  s_d4677f991ef9c9::t_cd74e031ce2658 1-3,8-12,20
+  s_e55190b31b2b4c::t_68d4c7e16bceee 4
+apps/api/src/http/auth.ts
+  s_d4677f991ef9c9::t_b7494ddef7642d 210,243
+apps/desktop/src/features/assistant/bot-operations.tsx
+  s_d4677f991ef9c9::t_cd74e031ce2658 7
+apps/desktop/src/features/bot/bot-run-card.tsx
+  s_d4677f991ef9c9::t_4ed2bce37b362e 1
+apps/api/src/services/auth.service.ts
+  s_d4677f991ef9c9::t_b7494ddef7642d 1-5,7-9,63,108,169-175,177
+  s_d4677f991ef9c9::t_2161ead1fbd9e8 6,176
+apps/desktop/src/features/cockpit/local-cockpit.tsx
+  s_e55190b31b2b4c::t_68d4c7e16bceee 22-23,25-27,29-32,34-51,55,57,59-66,68,70,72,75,78-87,90,121,282
+  s_d4677f991ef9c9::t_cd74e031ce2658 14,17-19
+  s_d4677f991ef9c9::t_4ed2bce37b362e 1-2,6,16,21,24
+packages/daemon/src/shared/context-recall.ts
+  s_d4677f991ef9c9::t_f7ff7b4733bb11 14,90-93
+  s_d4677f991ef9c9::t_32965024177dd2 94-97
+packages/daemon/src/runtime/daemon-services.ts
+  s_e55190b31b2b4c::t_68d4c7e16bceee 53,275-278,308
+  s_d4677f991ef9c9::t_c98dc6d2a2bae5 112
+apps/desktop/src/features/bot/job-planning.tsx
+  s_e55190b31b2b4c::t_68d4c7e16bceee 8-126,128-129,131-132,134-138,140-172
+  s_d4677f991ef9c9::t_cd74e031ce2658 1-5,7,127,130,133,139
+  s_d4677f991ef9c9::t_4ed2bce37b362e 6
+packages/storage/src/backup-export.test.ts
+  s_e55190b31b2b4c::t_68d4c7e16bceee 203-204,395-404,426-438,446-456
+  s_d4677f991ef9c9::t_f7ff7b4733bb11 316,332-333,335,353,355,407,440,521
+  s_d4677f991ef9c9::t_711e3c7893e4a0 405,425,439
+  s_d4677f991ef9c9::t_fc8441cf776d05 334,354,373-394
+packages/storage/src/bot/bot-studio.ts
+  s_d4677f991ef9c9::t_f7ff7b4733bb11 36,38-40,42,47,49-61,66-67,74-75,78-80,82-83,111,113-117,119,124-128,131,136-137
+  s_d4677f991ef9c9::t_3a2e9671d32c39 109,112,122,129
+  s_d4677f991ef9c9::t_b12605d9c94b01 41,76,118,130
+packages/daemon/src/adapters/pi-harness.test.ts
+  s_e55190b31b2b4c::t_68d4c7e16bceee 1,279,299-302,309-322,326
+apps/desktop/src/features/cockpit/cockpit-sidebar.tsx
+  s_e55190b31b2b4c::t_68d4c7e16bceee 1,3,6-55,57,59-60,62-63,66-67,69-72,74-107
+  s_d4677f991ef9c9::t_cd74e031ce2658 2,5,56,58,61,64-65,68,73
+  s_d4677f991ef9c9::t_4ed2bce37b362e 4
+packages/daemon/src/assistant/assistant-settings.ts
+  s_d4677f991ef9c9::t_f7ff7b4733bb11 87-89,91-94,96
+  s_d4677f991ef9c9::t_b3648d701201f6 90,95
+packages/storage/src/bot/bot-knowledge-relations.ts
+  s_d4677f991ef9c9::t_f7ff7b4733bb11 61-62,64,68,70,73-74,76,82-83,103-106,108-111,113,116,118,121-123,129-130,141-142,145-147,150,153,155,160,162
+  s_d4677f991ef9c9::t_7483b500c85e27 54,56,63,75,107,112,124-125,137-138,140,143-144,148-149
+apps/desktop/src/features/bot/use-bot-pane.ts
+  s_d4677f991ef9c9::t_9164d29e298bdb 41-44,378,394,437
+  s_d4677f991ef9c9::t_4ed2bce37b362e 1-40,45-333,335-377,379-393,395-436,438-478
+  s_d4677f991ef9c9::t_1be5197b655d6d 334
+apps/desktop/src/features/bot/use-job-form.ts
+  s_d4677f991ef9c9::t_4ed2bce37b362e 1-176
+packages/storage/src/bot/bot-mcp.ts
+  s_d4677f991ef9c9::t_f7ff7b4733bb11 32,34,39,41-42,49,51,54,56-57,62,64,83,85-89,91,95,97-98,106-110,113
+  s_d4677f991ef9c9::t_33f8b3a70c5204 104,111
+  s_d4677f991ef9c9::t_e9419c8af86ca1 40,55,84,90,96,112,120,122
+packages/daemon/src/assistant/assistant-executors.ts
+  s_d4677f991ef9c9::t_f7ff7b4733bb11 206-210,266-269,288-291,345,365-367,369
+  s_d4677f991ef9c9::t_d3f353b9486125 211-217,270-276,292-294,368
+packages/storage/src/bot/bot-knowledge.ts
+  s_d4677f991ef9c9::t_f7ff7b4733bb11 64-65,86-87,97,99,101-104,106-109,111,114,116,125,127,132-133,144-148,151,154,158-159,161-165,167-169,178,180,192-193,200-204,225
+  s_d4677f991ef9c9::t_3a2e9671d32c39 182,184,206-208,219-220
+  s_d4677f991ef9c9::t_df6e19a4d0748d 105,110,149-150,179
+apps/desktop/src/features/bot/thread-list.tsx
+  s_d4677f991ef9c9::t_cd74e031ce2658 1,3,5,7-187
+  s_e55190b31b2b4c::t_68d4c7e16bceee 2,4,6
+packages/ui/src/web/document.tsx
+  s_d4677f991ef9c9::t_b7494ddef7642d 1-8,10-15,17-20,22,24-30,32
+  s_d4677f991ef9c9::t_12b99502313b75 9,16,21,23,31
+apps/desktop/src/features/assistant/assistant-styles.ts
+  s_d4677f991ef9c9::t_cd74e031ce2658 1-3
+apps/desktop/src/features/assistant/bot-assistant.tsx
+  s_d4677f991ef9c9::t_7f90ae7131be6f 4
+  s_d4677f991ef9c9::t_cd74e031ce2658 5-8
+  s_d4677f991ef9c9::t_4ed2bce37b362e 10
+  s_e55190b31b2b4c::t_68d4c7e16bceee 11-33,80-83
+packages/daemon/src/assistant/assistant-notifications.ts
+  s_d4677f991ef9c9::t_f7ff7b4733bb11 45-46,51-52,102
+apps/web/src/components/use-auth-form.tsx
+  s_d4677f991ef9c9::t_4ed2bce37b362e 1-324
+apps/web/src/routes/__root.tsx
+  s_d4677f991ef9c9::t_b7494ddef7642d 3,14,22,28,36-38
+packages/daemon/src/bot/bot-knowledge.ts
+  s_d4677f991ef9c9::t_f7ff7b4733bb11 119,197,224-226,228
+  s_d4677f991ef9c9::t_26cff08184cc84 227
+packages/daemon/src/bot/bot-job-execution.ts
+  s_e55190b31b2b4c::t_68d4c7e16bceee 1,11-12,22,214,265,268-269,273-274
+  s_d4677f991ef9c9::t_d796a349fb4db8 275-278
+packages/daemon/src/bot/bot-knowledge-links.ts
+  s_d4677f991ef9c9::t_f7ff7b4733bb11 119-122,124,206-210,212-213
+  s_d4677f991ef9c9::t_574140aee31969 123,211
+packages/daemon/src/assistant/assistant.ts
+  s_d4677f991ef9c9::t_f7ff7b4733bb11 68,90-92,94,179,200-201,326,409
+  s_d4677f991ef9c9::t_95fdbe8573f85b 93
+packages/storage/src/bot/bot-automations.ts
+  s_d4677f991ef9c9::t_f7ff7b4733bb11 42,44,64,69,71-76,78-81,83,86-88,99,101-105,107,113-123,159,176,178-181,183,189,191-193,195
+  s_d4677f991ef9c9::t_3a2e9671d32c39 100,106
+  s_d4677f991ef9c9::t_2fd7de6f7fb13c 70,77,82,157,182,194
+apps/api/src/services/auth-adapter.ts
+  s_d4677f991ef9c9::t_b7494ddef7642d 1-76
+apps/desktop/src/features/assistant/executor-picker.tsx
+  s_d4677f991ef9c9::t_cd74e031ce2658 1-4,6-7,9-107
+  s_e55190b31b2b4c::t_68d4c7e16bceee 5,8
+tests/integration/assistant.test.mjs
+  s_d4677f991ef9c9::t_f7ff7b4733bb11 803
+apps/mobile/src/navigation.ts
+  s_e55190b31b2b4c::t_68d4c7e16bceee 39
+apps/desktop/src/features/bot/bot-task-confirmation.tsx
+  s_d4677f991ef9c9::t_cd74e031ce2658 7
+apps/cli/src/commands/approval-ops.ts
+  s_e55190b31b2b4c::t_68d4c7e16bceee 4-58
+  s_d4677f991ef9c9::t_1f3d712aafe12e 1-3,59
+apps/desktop/src/features/bot/bot-chat-footer.tsx
+  s_d4677f991ef9c9::t_cd74e031ce2658 2-3,6-11,13,121
+  s_e55190b31b2b4c::t_68d4c7e16bceee 4-5,14,16-52,54-120,122-286
+  s_d4677f991ef9c9::t_1be5197b655d6d 1,15,53
+  s_d4677f991ef9c9::t_4ed2bce37b362e 12
+packages/ui/src/web/index.tsx
+  s_d4677f991ef9c9::t_b7494ddef7642d 118-119
+apps/web/src/components/magic-link-verification.tsx
+  s_d4677f991ef9c9::t_e364d40d370142 1-2,4-15,17-63
+  s_d4677f991ef9c9::t_4ed2bce37b362e 3
+  s_d4677f991ef9c9::t_ea43ec3f6daebb 16
+packages/storage/src/bot/bot-jobs.ts
+  s_d4677f991ef9c9::t_f7ff7b4733bb11 21,23-27,29,37,39-40,45,47,62,64-68,70,107,109
+  s_d4677f991ef9c9::t_ff0941345a711a 22,28,38,69
+apps/desktop/src/features/bot/bot-sidebar.tsx
+  s_d4677f991ef9c9::t_cd74e031ce2658 2-3,5,26-27,29-30,33,57,65,72
+  s_d4677f991ef9c9::t_1be5197b655d6d 1,7,21
+  s_d4677f991ef9c9::t_4ed2bce37b362e 4
+  s_e55190b31b2b4c::t_68d4c7e16bceee 6,8-20,22-25,28,31-32,34-56,58-64,66-71,73-91
+packages/daemon/src/bot/bot-knowledge.test.ts
+  s_d4677f991ef9c9::t_f7ff7b4733bb11 101,105,163
+apps/mobile/src/mobile.test.ts
+  s_e55190b31b2b4c::t_68d4c7e16bceee 369-384
+  s_d4677f991ef9c9::t_711e3c7893e4a0 365-368,385
+apps/desktop/src/features/cockpit/use-workspace-snapshot.ts
+  s_d4677f991ef9c9::t_33f8b3a70c5204 1-96
+apps/desktop/src/features/bot/job-steps.tsx
+  s_e55190b31b2b4c::t_68d4c7e16bceee 7-51,53-90,92-105,108-112,115-184
+  s_d4677f991ef9c9::t_4ed2bce37b362e 5
+  s_d4677f991ef9c9::t_cd74e031ce2658 1-4,6,52,91,106-107,113-114
+apps/mobile/src/app-shell.ts
+  s_e55190b31b2b4c::t_68d4c7e16bceee 53,110-118,121-137
+apps/desktop/src/features/bot/bot-panel.ts
+  s_e55190b31b2b4c::t_68d4c7e16bceee 2,10-11
+  s_d4677f991ef9c9::t_cd74e031ce2658 1,3-9,12
+apps/web/src/components/native-consent.tsx
+  s_d4677f991ef9c9::t_e364d40d370142 1-2,4-11,13-34,36-43,46-47
+  s_d4677f991ef9c9::t_4ed2bce37b362e 3
+  s_d4677f991ef9c9::t_050a936e708813 12,35,44-45
+apps/desktop/src/features/bot/job-destinations.ts
+  s_e55190b31b2b4c::t_68d4c7e16bceee 1
+  s_d4677f991ef9c9::t_cd74e031ce2658 2-7
+apps/desktop/src/features/bot/bot-library.tsx
+  s_e55190b31b2b4c::t_68d4c7e16bceee 3,5,7
+packages/storage/src/core/fs-storage.ts
+  s_e55190b31b2b4c::t_68d4c7e16bceee 78-85,87-88,93,97-100,104-106,154,156-158
+  s_d4677f991ef9c9::t_c98dc6d2a2bae5 28,76-77,86,101,103,107-110,152-153,187-188
+  s_d4677f991ef9c9::t_616f30f10a14e4 11-27,29-48,89-92,94-96,102,120,125-132,137-141,155,159,164-168,176-186,189
+packages/daemon/src/bot/bot-automations.test.ts
+  s_d4677f991ef9c9::t_f7ff7b4733bb11 508-511,513,517-520,522
+  s_d4677f991ef9c9::t_f67df14795395c 512,521
+packages/storage/src/bot/bot-knowledge.test.ts
+  s_d4677f991ef9c9::t_f7ff7b4733bb11 31-33,35,39-43,48-49,64-67,70,72,77,79-80
+  s_d4677f991ef9c9::t_c430c8d5071c8e 34,68-69
+apps/web/src/components/email-credentials.tsx
+  s_d4677f991ef9c9::t_4ed2bce37b362e 5
+  s_d4677f991ef9c9::t_e364d40d370142 1-4,6-18,20-30,46-76,79-80,85-89,94-97,99-109
+  s_d4677f991ef9c9::t_6d5ddcef5c31c4 19,31-45,77-78,81-84,90-93,98
+apps/web/src/components/provider-glyph.tsx
+  s_d4677f991ef9c9::t_e364d40d370142 1-42
+packages/daemon/src/bot/bot-chat-requests.test.ts
+  s_e55190b31b2b4c::t_68d4c7e16bceee 3-33
+  s_d4677f991ef9c9::t_a5ce156bef95b5 1-2,34
+packages/link/src/smart-transport.ts
+  s_e55190b31b2b4c::t_68d4c7e16bceee 108-110,112-126,132-137
+  s_d4677f991ef9c9::t_7cbc0126b9513f 3-5,107,138
+packages/daemon/src/assistant/assistant-memory.ts
+  s_d4677f991ef9c9::t_f7ff7b4733bb11 112-115,123,172
+  s_d4677f991ef9c9::t_a6da05d027d065 116-119
+apps/desktop/src/features/cockpit/run-chat.tsx
+  s_e55190b31b2b4c::t_68d4c7e16bceee 1,3,6-189
+  s_d4677f991ef9c9::t_cd74e031ce2658 2,5
+  s_d4677f991ef9c9::t_4ed2bce37b362e 4
+apps/desktop/src/features/onboarding/workspace-setup.tsx
+  s_d4677f991ef9c9::t_cd74e031ce2658 2,4-6,23-91,93-350
+  s_e55190b31b2b4c::t_68d4c7e16bceee 1,3,7-22,92,351
+packages/daemon/src/bot/bot-chat-requests.ts
+  s_e55190b31b2b4c::t_68d4c7e16bceee 10-20,32-33,36-37
+  s_d4677f991ef9c9::t_9d74d562cc2e43 51
+packages/daemon/src/assistant/run-context-compiler.ts
+  s_d4677f991ef9c9::t_f7ff7b4733bb11 36-39
+  s_d4677f991ef9c9::t_9afe4a15d6abe0 40-41
+apps/api/src/services/oauth.service.ts
+  s_d4677f991ef9c9::t_b7494ddef7642d 1-5,7-13,15-29,31-205
+  s_d4677f991ef9c9::t_21cb899c523152 6,14,30
+apps/desktop/src/app.css
+  s_d4677f991ef9c9::t_68657fa51a3720 5
+packages/storage/src/core/workspace-id-remapper.ts
+  s_e55190b31b2b4c::t_68d4c7e16bceee 1,3-16,18-34,38-60
+  s_d4677f991ef9c9::t_c98dc6d2a2bae5 2,17,35-37,61
+packages/storage/src/backup-export.ts
+  s_d4677f991ef9c9::t_c98dc6d2a2bae5 1,596,904,906,931,944,952,963-965,968-970
+  s_d4677f991ef9c9::t_f7ff7b4733bb11 480
+  s_e55190b31b2b4c::t_68d4c7e16bceee 518-519,553-556,568-577,586,953-962,966-967,972-975
+apps/web/vite.config.ts
+  s_d4677f991ef9c9::t_68657fa51a3720 28-30
+packages/link/src/index.ts
+  s_e55190b31b2b4c::t_68d4c7e16bceee 70
+packages/auth/src/server/index.ts
+  s_d4677f991ef9c9::t_b7494ddef7642d 219-225,227,244-258,260-263,265-266,268-296,305-307,317
+  s_d4677f991ef9c9::t_c01a78629100df 259,264,267
+apps/desktop/src/features/bot/bot-pane.tsx
+  s_d4677f991ef9c9::t_cd74e031ce2658 2-3,11-16
+  s_e55190b31b2b4c::t_68d4c7e16bceee 20,22-50,52-53,56-66,69,291-292
+  s_d4677f991ef9c9::t_4ed2bce37b362e 18-19
+apps/desktop/src/features/onboarding/desktop-sign-in.tsx
+  s_d4677f991ef9c9::t_cd74e031ce2658 6,8-33,41-174,198,202-203,205,211,213,245-247,251,253,255-257,260,262,264,266,281,289,292,294,300-303,344,351
+  s_e55190b31b2b4c::t_68d4c7e16bceee 1-5,7,34-40,175-197,199-201,204,206-210,212,214-244,248-250,252,254,258-259,261,263,265,267-280,282-288,290-291,293,295-299,304-343,345-350,352-354
+apps/cli/src/commands/pty-ops.ts
+  s_e55190b31b2b4c::t_68d4c7e16bceee 2-153
+  s_d4677f991ef9c9::t_6bcbe995a90620 1,154
+apps/cli/src/commands/workspace-ops.ts
+  s_e55190b31b2b4c::t_68d4c7e16bceee 17-66,68-98,100-101,106,108-110,112
+  s_d4677f991ef9c9::t_c5756bda5ba7c0 1-5
+packages/daemon/src/assistant/assistant-inbox.ts
+  s_d4677f991ef9c9::t_f7ff7b4733bb11 79,240,249-251,253
+  s_d4677f991ef9c9::t_8c8d732b9633cd 252
+apps/desktop/src/features/assistant/assistant-review.tsx
+  s_d4677f991ef9c9::t_1be5197b655d6d 1,10,28
+  s_e55190b31b2b4c::t_68d4c7e16bceee 2,6,9,11-27,29-173,175-184,187-197,199-224
+  s_d4677f991ef9c9::t_4ed2bce37b362e 7
+  s_d4677f991ef9c9::t_cd74e031ce2658 3-5,8,174,185-186,198
+packages/storage/src/bot/bot-store.ts
+  s_d4677f991ef9c9::t_3a2e9671d32c39 43,45,61,72
+  s_d4677f991ef9c9::t_f7ff7b4733bb11 44,46-54,63-71,81,119,121-122,129,131-132,136,138-139,165,211-213
+  s_d4677f991ef9c9::t_beb2e87b3fc311 55,73,78,120,130,137,152-153,164,166-184,189,191,202-203,205,214
+packages/link/src/link.test.ts
+  s_d4677f991ef9c9::t_711e3c7893e4a0 324-325,343,345,356
+  s_e55190b31b2b4c::t_68d4c7e16bceee 21,326-342,344,346-355
+  s_d4677f991ef9c9::t_d6f6be9ab7ea9e 292
+apps/desktop/src/features/bot/bot-messages.tsx
+  s_d4677f991ef9c9::t_cd74e031ce2658 2-8,11,143
+  s_d4677f991ef9c9::t_1be5197b655d6d 1,13,53
+  s_e55190b31b2b4c::t_68d4c7e16bceee 9,12,14-52,54-142,144-189
+  s_d4677f991ef9c9::t_4ed2bce37b362e 10
+apps/desktop/src/features/assistant/use-bot-assistant.ts
+  s_d4677f991ef9c9::t_9164d29e298bdb 9-14,160,162,184,195,210
+  s_d4677f991ef9c9::t_1be5197b655d6d 142-143,182
+  s_d4677f991ef9c9::t_4ed2bce37b362e 1-8,15-141,144-159,161,163-181,183,185-194,196-207,209,211-225,228-230
+  s_d4677f991ef9c9::t_64ebdd3427f634 208,226-227
+apps/desktop/tests/stylesheet.test.mjs
+  s_d4677f991ef9c9::t_33f8b3a70c5204 1-12
+packages/daemon/src/adapters/pi-harness.ts
+  s_e55190b31b2b4c::t_68d4c7e16bceee 29,82-87,90,95-99,103-108,110,324-328,457,512
+  s_d4677f991ef9c9::t_c98dc6d2a2bae5 5,30,68-69,94,109,323,401,456,511
+  s_d4677f991ef9c9::t_a0fc424fc31973 102,293-299,302
+apps/desktop/src/features/assistant/assistant-notes.tsx
+  s_e55190b31b2b4c::t_68d4c7e16bceee 6,9,11-26,28-176
+  s_d4677f991ef9c9::t_cd74e031ce2658 2-5,8
+  s_d4677f991ef9c9::t_1be5197b655d6d 1,10,27
+  s_d4677f991ef9c9::t_4ed2bce37b362e 7
+apps/cli/src/commands/review-ops.ts
+  s_e55190b31b2b4c::t_68d4c7e16bceee 2-79
+  s_d4677f991ef9c9::t_ab3463c34d7419 1,80
+packages/daemon/src/assistant/assistant-decision.ts
+  s_d4677f991ef9c9::t_f7ff7b4733bb11 112
+apps/desktop/src/features/assistant/assistant-settings.tsx
+  s_e55190b31b2b4c::t_68d4c7e16bceee 5,8,10-16,18-145
+  s_d4677f991ef9c9::t_4ed2bce37b362e 6
+  s_d4677f991ef9c9::t_cd74e031ce2658 2-4,7
+  s_d4677f991ef9c9::t_1be5197b655d6d 1,9,17
+apps/api/src/store/postgres.ts
+  s_d4677f991ef9c9::t_b7494ddef7642d 8-10,184-188,205-207,209
+  s_d4677f991ef9c9::t_8fca12074e22fa 208
+packages/daemon/src/assistant/assistant-operations.ts
+  s_d4677f991ef9c9::t_f7ff7b4733bb11 75,101-104,122-125
+  s_d4677f991ef9c9::t_09f582be421901 105-109,126-129
+apps/desktop/src/features/bot/bot-memories.tsx
+  s_d4677f991ef9c9::t_cd74e031ce2658 4,6,8-496
+  s_e55190b31b2b4c::t_68d4c7e16bceee 1-3,5,7
+apps/desktop/src/features/bot/job-form.tsx
+  s_d4677f991ef9c9::t_cd74e031ce2658 1,3-8,42-128,131-175
+  s_e55190b31b2b4c::t_68d4c7e16bceee 10-41,129-130,176
+  s_d4677f991ef9c9::t_4ed2bce37b362e 2,9
+apps/desktop/src/features/onboarding/onboarding-gate.tsx
+  s_d4677f991ef9c9::t_cd74e031ce2658 3-6
+  s_e55190b31b2b4c::t_68d4c7e16bceee 38-42
+packages/i18n/src/server.ts
+  s_d4677f991ef9c9::t_b7494ddef7642d 7-9,11-15
+  s_d4677f991ef9c9::t_cd812eb80cbbfb 10
+apps/desktop/src/features/cockpit/use-local-cockpit.tsx
+  s_d4677f991ef9c9::t_33f8b3a70c5204 1,20,23,63-83,205,359
+  s_d4677f991ef9c9::t_4ed2bce37b362e 2-19,21-22,24-62,84-204,206-358,360-540
+.oxlintrc.json
+  s_d4677f991ef9c9::t_b7ee5b5e9bb227 16-20
+apps/desktop/src-tauri/src/sidecar.rs
+  s_d4677f991ef9c9::t_f7e7f45d8ec3eb 1-2
+apps/desktop/src-tauri/src/sidecar/launch.rs
+  s_d4677f991ef9c9::t_27074026c5507b 1-122
+crates/runner/src/main.rs
+  s_d4677f991ef9c9::t_75df78690b12eb 101-105,126-129,245-248,282-283,338-341
+crates/runner/src/runtime.rs
+  s_d4677f991ef9c9::t_b67d6b50b678ba 1-2,162,172,178,184,190,245
+crates/runner/src/runtime/executions.rs
+  s_d4677f991ef9c9::t_23f99ee9609c64 1-135
+crates/runner/src/runtime/operations.rs
+  s_d4677f991ef9c9::t_e44839d8604e36 1-156
+crates/runner/src/worktree.rs
+  s_d4677f991ef9c9::t_aaf54601e6db26 1-2,4,8
+crates/runner/src/worktree/revision.rs
+  s_d4677f991ef9c9::t_3a3649417e6516 1-122
+crates/runner/src/worktree/tools.rs
+  s_d4677f991ef9c9::t_f14ba0db3d6e0c 1-330
+docs/adr/ADR-016.md
+  s_d4677f991ef9c9::t_b9e55e9e416ecd 24-26,45
+packages/core/src/engine/command-validation.ts
+  s_d4677f991ef9c9::t_ef8a9a2226228c 1-77
+packages/core/src/engine/harness-executor.ts
+  s_d4677f991ef9c9::t_4c36a74cece9fa 340-350,427-428,461-467,486,495-513
+packages/core/src/engine/index.ts
+  s_d4677f991ef9c9::t_7f13f2b6c69a72 1,188-190
+packages/daemon/src/bot/bot-jobs.ts
+  s_d4677f991ef9c9::t_24c40b5c73903c 89,107
+tools/architecture-checks/run.mjs
+  s_d4677f991ef9c9::t_8df4f2fb624aef 118-127
+tools/architecture-checks/run.test.mjs
+  s_d4677f991ef9c9::t_1539d0fe1e9dd3 181-184,196,200
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.6.24",
+  "base_commit_sha": "e1952b4065fbb878e78ba116725972e49a8cc482",
+  "prompts": {},
+  "sessions": {
+    "s_d4677f991ef9c9": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a26948-4d46-7850-be4d-bff71f744bc8",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "Zack <heyloyep@gmail.com>"
+    },
+    "s_e55190b31b2b4c": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a26aaa-d752-7e80-9400-c84c24230650",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "Zack <heyloyep@gmail.com>"
+    }
+  }
+}
