@@ -10,7 +10,7 @@ import { BotJobsPane } from "./bot-jobs";
 
 import { BotBrowser, BotEditor, BotFolders, botField as field } from "./bot-settings";
 import { BotPlansPane } from "./bot-plans";
-import { Button, Select } from "@kipivo/ui/web";
+import { Alert, Avatar, Badge, Button, Select } from "@kipivo/ui/web";
 import { BotMemoriesPanel } from "./bot-memories";
 import { BotSidebar } from "./bot-sidebar";
 import { BotMessages } from "./bot-messages";
@@ -89,14 +89,16 @@ export function BotPane(props: BotPaneProps) {
   }
 
   return (
-    <div className="flex min-h-0 min-w-0 flex-1 overflow-hidden bg-card">
+    <div className="flex min-h-0 min-w-0 flex-1 overflow-hidden bg-background">
       <BotDraftPersistence {...persistence} />
       <BotSidebar {...sidebar} />
-      <div className="flex min-h-0 min-w-0 flex-1 flex-col">
+      <div className="flex min-h-0 min-w-0 flex-1 flex-col bg-background">
         {error && error !== "assistant.ops.stale" && (
-          <p role="alert" className="px-5 pt-3 text-xs text-destructive">
-            {t(error)}
-          </p>
+          <div className="px-5 pt-3">
+            <Alert tone="error" className="text-xs">
+              {t(error)}
+            </Alert>
+          </div>
         )}
         {creating ? (
           <BotEditor
@@ -118,26 +120,57 @@ export function BotPane(props: BotPaneProps) {
           />
         ) : bot ? (
           <>
-            <div className="shrink-0 border-b border-border px-5 py-2.5">
-              <div className="flex flex-wrap items-center gap-1">
-                <div className="mr-auto min-w-0 basis-20 flex-1 pr-2">
-                  <strong className="block truncate text-sm" title={bot.name}>
-                    {bot.avatar} {bot.name}
-                  </strong>
+            <div className="shrink-0 border-b border-border bg-card/85 px-5 py-2 backdrop-blur-xs">
+              <div className="flex flex-wrap items-center gap-2">
+                <div className="mr-auto flex min-w-0 basis-28 flex-1 items-center gap-2.5 pr-2">
+                  {bot.avatar ? (
+                    <span
+                      aria-hidden="true"
+                      className="grid size-7 shrink-0 place-items-center rounded-lg bg-muted text-sm"
+                    >
+                      {bot.avatar}
+                    </span>
+                  ) : (
+                    <Avatar
+                      aria-hidden="true"
+                      kind="agent"
+                      seed={bot.id}
+                      name={bot.name}
+                      size={24}
+                    />
+                  )}
+                  <div className="min-w-0">
+                    <strong className="block truncate text-sm font-semibold" title={bot.name}>
+                      {bot.name}
+                    </strong>
+                  </div>
+                  <Badge size="sm" tone="neutral" className="hidden sm:inline-flex">
+                    {bot.modelProfile}
+                  </Badge>
                 </div>
-                {(["chat", "folders", "knowledge", "assistant"] as const).map((item) => (
-                  <Button
-                    key={item}
-                    size="sm"
-                    variant={tab === item ? "secondary" : "ghost"}
-                    aria-pressed={tab === item}
-                    disabled={busy}
-                    onClick={() => openTab(item)}
-                  >
-                    {t(item === "assistant" ? "assistant.title" : `bot.${item}`)}
-                    {item === "folders" && ` (${bot.folders.length})`}
-                  </Button>
-                ))}
+                <div className="flex items-center gap-0.5 rounded-lg border border-border/70 bg-muted/65 p-0.5">
+                  {(["chat", "folders", "knowledge", "assistant"] as const).map((item) => {
+                    const active = tab === item;
+                    return (
+                      <Button
+                        key={item}
+                        size="sm"
+                        variant="ghost"
+                        className={
+                          active
+                            ? "h-7 bg-card px-2.5 text-foreground shadow-xs hover:bg-card"
+                            : "h-7 px-2.5 text-muted-foreground hover:text-foreground"
+                        }
+                        aria-pressed={active}
+                        disabled={busy}
+                        onClick={() => openTab(item)}
+                      >
+                        {t(item === "assistant" ? "assistant.title" : `bot.${item}`)}
+                        {item === "folders" && ` (${bot.folders.length})`}
+                      </Button>
+                    );
+                  })}
+                </div>
                 <Select
                   size="sm"
                   aria-label={t("studio.moreTools")}
@@ -154,7 +187,7 @@ export function BotPane(props: BotPaneProps) {
               </div>
             </div>
             {tab === "edit" ? (
-              <>
+              <div className="min-h-0 flex-1 overflow-auto">
                 <BotActions
                   key={bot.id}
                   bot={bot}
@@ -172,7 +205,7 @@ export function BotPane(props: BotPaneProps) {
                   onSettings={onSettings}
                   onCancel={() => setTab("chat")}
                 />
-              </>
+              </div>
             ) : tab === "usage" ? (
               <BotUsagePane userId={userId} key={bot.id} bot={bot} rpc={rpc} />
             ) : tab === "mcp" ? (
@@ -219,9 +252,9 @@ export function BotPane(props: BotPaneProps) {
             ) : tab === "folders" ? (
               <BotFolders bot={bot} rpc={rpc} busy={busy} perform={perform} onChange={updateBot} />
             ) : tab === "memory" ? (
-              <div className="mx-auto w-full max-w-xl space-y-5 overflow-auto p-6">
+              <div className="mx-auto w-full max-w-xl space-y-6 overflow-auto p-6">
                 <form
-                  className="space-y-3 text-sm"
+                  className="space-y-3 rounded-panel border border-border bg-card p-5 text-sm shadow-xs"
                   onSubmit={(event) => {
                     event.preventDefault();
                     const memory = String(new FormData(event.currentTarget).get("memory") ?? "");
@@ -231,9 +264,9 @@ export function BotPane(props: BotPaneProps) {
                     });
                   }}
                 >
-                  <h2 className="text-lg font-semibold">{t("bot.memory")}</h2>
-                  <label className="space-y-2">
-                    <span>{t("bot.remember")}</span>
+                  <h2 className="text-base font-semibold tracking-tight">{t("bot.memory")}</h2>
+                  <label className="block space-y-1.5">
+                    <span className="text-xs text-muted-foreground">{t("bot.remember")}</span>
                     <textarea
                       rows={3}
                       name="memory"
@@ -242,7 +275,7 @@ export function BotPane(props: BotPaneProps) {
                       defaultValue={bot.memory}
                     />
                   </label>
-                  <Button type="submit" disabled={busy}>
+                  <Button type="submit" size="sm" disabled={busy}>
                     {t("bot.save")}
                   </Button>
                 </form>
@@ -300,7 +333,7 @@ export function BotPane(props: BotPaneProps) {
             )}
           </>
         ) : busy ? (
-          <p role="status" className="m-auto text-sm">
+          <p role="status" className="m-auto text-sm text-muted-foreground">
             {t("bot.syncing")}
           </p>
         ) : null}

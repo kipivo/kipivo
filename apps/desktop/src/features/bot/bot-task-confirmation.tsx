@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { useTranslations } from "@kipivo/i18n/desktop";
 import type { Bot } from "@kipivo/protocol/domain";
 import type { CoreRpcClient } from "@kipivo/client";
-import { Button } from "@kipivo/ui/web";
+import { Alert, Button, Select } from "@kipivo/ui/web";
 import { taskFolder, selectedFolders } from "../../lib/bot-scope";
 import { ExecutorPicker, type Selection } from "../assistant/executor-picker";
 import { botField as field } from "./bot-settings";
@@ -65,28 +65,22 @@ export function BotTaskConfirmation({
     onStarted(proposal.turnId, runId);
   }
   return (
-    <div className="space-y-2 rounded-lg border border-border p-3 text-sm">
-      <strong>{t("bot.confirm")}</strong>
-      <label>
-        <span className="sr-only">{t("bot.target")}</span>
-        <select
-          required
-          className={field}
-          disabled={busy}
-          value={target?.id ?? ""}
-          onChange={(event) => setProposal({ ...proposal, projectId: event.target.value })}
-        >
-          <option disabled value="">
-            {t("bot.target")}
-          </option>
-          {writable.map((folder) => (
-            <option key={folder.id} value={folder.id}>
-              {folder.name} · {folder.rootPath}
-            </option>
-          ))}
-        </select>
-      </label>
-      <p className="break-all">
+    <div className="space-y-3 rounded-panel border border-border bg-card p-4 text-sm shadow-xs">
+      <strong className="block text-sm font-semibold">{t("bot.confirm")}</strong>
+      <Select
+        size="sm"
+        required
+        aria-label={t("bot.target")}
+        placeholder={t("bot.target")}
+        disabled={busy}
+        value={target?.id ?? null}
+        onChange={(value) => setProposal({ ...proposal, projectId: value })}
+        options={writable.map((folder) => ({
+          value: folder.id,
+          label: `${folder.name} · ${folder.rootPath}`,
+        }))}
+      />
+      <p className="break-all text-xs text-muted-foreground">
         {target?.rootPath} · {executor?.executor ?? bot.modelProfile} ·{" "}
         {t(`bot.${bot.environment}`)}
       </p>
@@ -104,14 +98,14 @@ export function BotTaskConfirmation({
         />
       )}
       {target?.kind === "directory" && (
-        <p role="alert" className="text-destructive">
+        <Alert tone="error" className="text-xs">
           {t("bot.directoryWarning")}
-        </p>
+        </Alert>
       )}
       {bot.environment === "remote" && (
-        <p role="alert" className="text-destructive">
+        <Alert tone="error" className="text-xs">
           {t("bot.remoteWarning")}
-        </p>
+        </Alert>
       )}
       <p className="text-xs text-muted-foreground">{t("bot.scope")}</p>
       <textarea
@@ -123,6 +117,7 @@ export function BotTaskConfirmation({
       />
       <div className="flex gap-2">
         <Button
+          size="sm"
           disabled={
             busy || !target || (!executor && !profile?.hasApiKey) || !proposal.prompt.trim()
           }
@@ -130,7 +125,7 @@ export function BotTaskConfirmation({
         >
           {t("bot.execute")}
         </Button>
-        <Button variant="ghost" disabled={busy} onClick={() => setProposal(undefined)}>
+        <Button size="sm" variant="ghost" disabled={busy} onClick={() => setProposal(undefined)}>
           {t("common.cancel")}
         </Button>
       </div>

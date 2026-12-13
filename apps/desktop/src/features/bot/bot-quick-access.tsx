@@ -1,7 +1,7 @@
 import type { CoreRpcClient } from "@kipivo/client";
 import type { BotQuickAccess } from "@kipivo/protocol/domain";
 import { useTranslations } from "@kipivo/i18n/desktop";
-import { Button } from "@kipivo/ui/web";
+import { Badge, Button, Kbd } from "@kipivo/ui/web";
 import { listen } from "@tauri-apps/api/event";
 import { useEffect, useId, useRef, useState } from "react";
 import { quickEntries, quickShortcut } from "../../lib/bot-quick-access";
@@ -44,18 +44,19 @@ export function BotQuickMenu({
   return (
     <>
       <Button
-        variant="ghost"
+        variant="secondary"
         size="sm"
+        className="h-8 gap-2 border border-border/80 bg-background/80 px-2.5 text-xs text-muted-foreground hover:text-foreground"
         aria-haspopup="dialog"
         aria-keyshortcuts="Meta+K Control+K"
         onClick={() => {
           if (signedIn()) setOpen(true);
         }}
       >
-        {t("quick.title")}{" "}
-        <kbd className="ml-1 text-xs text-muted-foreground">
+        <span>{t("quick.title")}</span>
+        <Kbd size="sm">
           {typeof navigator !== "undefined" && navigator.platform.includes("Mac") ? "⌘K" : "Ctrl K"}
-        </kbd>
+        </Kbd>
       </Button>
       {open && (
         <QuickDialog
@@ -140,7 +141,7 @@ function QuickDialog({
       ref={ref}
       aria-label={t("quick.title")}
       onCancel={onClose}
-      className="m-auto w-[min(34rem,92vw)] overflow-hidden rounded-xl border border-border bg-card p-0 text-foreground shadow-xl backdrop:bg-black/30"
+      className="m-auto w-[min(34rem,92vw)] overflow-hidden rounded-panel border border-border bg-popover p-0 text-popover-foreground shadow-float backdrop:bg-black/35"
     >
       <div className="flex items-center gap-2 border-b border-border px-4 py-3">
         <input
@@ -215,7 +216,7 @@ function QuickDialog({
               tabIndex={-1}
               type="button"
               onClick={() => choose(item)}
-              className="flex w-full items-center justify-between gap-3 rounded-md px-3 py-2 text-left text-sm hover:bg-muted aria-selected:bg-muted"
+              className="flex w-full items-center justify-between gap-3 rounded-control px-3 py-2 text-left text-sm transition-colors hover:bg-muted aria-selected:bg-accent aria-selected:text-accent-foreground"
             >
               <span className="min-w-0">
                 <strong className="block truncate font-medium">{item.botName}</strong>
@@ -227,9 +228,11 @@ function QuickDialog({
               </span>
               {item.kind === "run" ? (
                 <span className="shrink-0 text-right text-xs">
-                  {item.status === "checking" ? t("quick.checking") : t(`status.${item.status}`)}
+                  <Badge size="sm" tone={item.status === "awaiting_approval" ? "warning" : "info"}>
+                    {item.status === "checking" ? t("quick.checking") : t(`status.${item.status}`)}
+                  </Badge>
                   {item.expiresAt && (
-                    <span className="block text-muted-foreground">
+                    <span className="mt-0.5 block text-muted-foreground tabular-nums">
                       {t("quick.due")} {new Date(item.expiresAt).toLocaleTimeString()}
                     </span>
                   )}

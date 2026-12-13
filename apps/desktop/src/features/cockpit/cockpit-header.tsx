@@ -2,7 +2,7 @@ import { useStore } from "zustand";
 import { readStoredAccount } from "../../adapters/desktop-session";
 import { BotQuickMenu } from "../bot/bot-quick-access";
 import { BotPlanInbox } from "../bot/bot-plan-inbox";
-import { Button } from "@kipivo/ui/web";
+import { Avatar, BrandMark, Button, ThemeToggle } from "@kipivo/ui/web";
 import type { LocalCockpitState } from "./use-local-cockpit";
 
 export function CockpitHeader({
@@ -31,16 +31,25 @@ export function CockpitHeader({
     ui.openBot();
     openDestination(link);
   };
+  const navBtn = (active: boolean) =>
+    active
+      ? "h-7 bg-card px-3 text-foreground shadow-xs hover:bg-card"
+      : "h-7 px-3 text-muted-foreground hover:text-foreground";
+
   return (
-    <header className="flex shrink-0 items-center justify-between gap-3 border-b border-border bg-card px-4 py-2">
-      <div className="flex shrink-0 items-center gap-6">
-        <strong className="text-base font-semibold tracking-tight">Kipivo</strong>
-        <nav className="flex gap-1">
+    <header className="flex h-12 shrink-0 items-center justify-between gap-3 border-b border-sidebar-border bg-sidebar/90 px-4 backdrop-blur-sm">
+      <div className="flex shrink-0 items-center gap-4">
+        <div className="flex items-center gap-2">
+          <BrandMark />
+          <strong className="text-sm font-semibold tracking-tight text-foreground">Kipivo</strong>
+        </div>
+        <nav className="flex items-center gap-0.5 rounded-lg border border-border/70 bg-muted/65 p-0.5">
           {connected && (
             <Button
-              className="h-8 px-3"
+              size="sm"
+              className={navBtn(showingBots)}
               aria-pressed={showingBots}
-              variant={showingBots ? "secondary" : "ghost"}
+              variant="ghost"
               onClick={() => {
                 if (showingBots) return;
                 selectWorkspace();
@@ -51,15 +60,18 @@ export function CockpitHeader({
             </Button>
           )}
           <Button
-            className="h-8 px-3"
+            size="sm"
+            className={navBtn(deskOpen)}
             aria-pressed={deskOpen}
-            variant={deskOpen ? "secondary" : "ghost"}
+            variant="ghost"
             onClick={() => setDeskOpen(true)}
           >
             {t("desktop.overview")}
             {connected && activity.data && (attention > 0 || working > 0) && (
               <span
-                className="ml-1 text-xs tabular-nums"
+                className={`ml-1.5 inline-flex min-w-4 items-center justify-center rounded-full px-1 text-[11px] font-semibold tabular-nums ${
+                  attention > 0 ? "bg-accent text-accent-foreground" : "bg-info-soft text-info"
+                }`}
                 role="status"
                 title={t("desk.pulse", { active: working, count: attention })}
                 aria-label={t("desk.pulse", { active: working, count: attention })}
@@ -70,9 +82,10 @@ export function CockpitHeader({
           </Button>
           {connected && (
             <Button
-              className="h-8 px-3"
+              size="sm"
+              className={navBtn(projectsOpen)}
               aria-pressed={projectsOpen}
-              variant={projectsOpen ? "secondary" : "ghost"}
+              variant="ghost"
               onClick={() => {
                 if (selected) setBotsOpen(false);
                 else if (workspaces[0]) selectWorkspace(workspaces[0].id);
@@ -84,7 +97,7 @@ export function CockpitHeader({
           )}
         </nav>
       </div>
-      <div className="flex min-w-0 items-center justify-end gap-2">
+      <div className="flex min-w-0 items-center justify-end gap-1.5">
         {projectsOpen && (
           <input
             type="search"
@@ -95,7 +108,7 @@ export function CockpitHeader({
             }}
             aria-label={t("cockpit.search")}
             placeholder={t("cockpit.search")}
-            className="min-w-20 w-44 rounded-md border border-border bg-background px-2.5 py-1.5 text-xs placeholder:text-muted-foreground focus:ring-1 focus:ring-ring focus:outline-none"
+            className="min-w-20 w-44 rounded-control border border-input bg-background px-2.5 py-1 text-xs text-foreground placeholder:text-muted-foreground focus:border-ring focus:ring-2 focus:ring-ring/20 focus:outline-none"
           />
         )}
         {connected ? (
@@ -112,9 +125,18 @@ export function CockpitHeader({
             {t("cockpit.previewMode")}
           </Button>
         )}
+        <ThemeToggle
+          label={t("common.theme")}
+          labels={{
+            light: t("common.themeLight"),
+            dark: t("common.themeDark"),
+            system: t("common.themeSystem"),
+          }}
+        />
         <Button
           variant="ghost"
-          className="size-8 p-0"
+          size="sm"
+          className="size-8 p-0 text-muted-foreground hover:text-foreground"
           title={t("cockpit.settings")}
           aria-label={t("cockpit.settings")}
           aria-haspopup="dialog"
@@ -122,8 +144,8 @@ export function CockpitHeader({
         >
           <svg
             aria-hidden="true"
-            width="18"
-            height="18"
+            width="17"
+            height="17"
             viewBox="0 0 24 24"
             fill="none"
             stroke="currentColor"
@@ -137,16 +159,18 @@ export function CockpitHeader({
         </Button>
         <button
           type="button"
-          className="relative grid size-8 shrink-0 cursor-pointer place-items-center rounded-full bg-foreground text-sm font-semibold text-background hover:opacity-80 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+          className="relative inline-flex shrink-0 cursor-pointer items-center justify-center rounded-full transition-opacity hover:opacity-85 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
           aria-label={t("desktop.account")}
           title={t("desktop.account")}
           aria-haspopup="dialog"
           onClick={() => setPanel("account")}
         >
-          {Array.from(account.user.name.trim() || account.user.email)[0]?.toUpperCase()}
-          <span
-            title={connected ? t("cockpit.connected") : t("common.offline")}
-            className={`absolute right-0 bottom-0 size-2.5 rounded-full border-2 border-card ${connected ? "bg-emerald-500" : "bg-muted-foreground"}`}
+          <span className="sr-only">{t("desktop.account")}</span>
+          <Avatar
+            aria-hidden="true"
+            name={account.user.name.trim() || account.user.email}
+            size={32}
+            status={connected ? "online" : "away"}
           />
         </button>
       </div>

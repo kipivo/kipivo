@@ -41,6 +41,15 @@ export const en = defineMessages({
     worktreesText:
       "base_sha .kipivo.toml verification, headless VT screen snapshots, and up to 64 parallel bare-metal slots.",
     slots: "Concurrent worktree slots",
+    previewCore: "Local Core · UDS 0600",
+    previewRunner: "kipivod · 4 worktrees",
+    previewApproval: "SHA-256 Digest Verified",
+    previewSummary: "Zero cloud source storage · Node 24 SQLite + FTS5",
+    ctaTitle: "Keep your code local. Keep agents moving.",
+    ctaDescription:
+      "Install the desktop cockpit or host runtime and sign in to manage your devices from anywhere.",
+    ctaPrimary: "Download Kipivo",
+    ctaSecondary: "Create Account",
   },
   download: {
     mac: "Kipivo Desktop (macOS)",

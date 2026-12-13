@@ -8,7 +8,7 @@ import { BotWorkbench } from "../../src/features/bot/bot-workbench";
 import { SettingsDialog } from "../../src/features/settings/settings-dialog";
 import { CockpitFixture } from "./cockpit";
 import { createRoot } from "react-dom/client";
-import { VoidmixProvider } from "@kipivo/ui/web";
+import { AppThemeRoot, VoidmixProvider } from "@kipivo/ui/web";
 import { LocaleProvider } from "@kipivo/i18n/desktop";
 import { BotPane } from "../../src/features/bot/bot-pane";
 import { BotFloatChat } from "../../src/features/bot/bot-workbench-chat";
@@ -267,19 +267,21 @@ function WorkbenchFixture() {
 }
 const locale = f.has("en") ? "en" : "zh-CN";
 createRoot(document.querySelector("#app")).render(
-  <LocaleProvider locale={locale}>
-    <VoidmixProvider locale={locale}>
-      {f.has("workbench") ? (
-        <WorkbenchFixture />
-      ) : ["settings", "shell", "setup", "login"].some((key) => f.has(key)) ? (
-        <ShellFixture />
-      ) : f.has("cockpit") ? (
-        <CockpitFixture />
-      ) : f.has("float") ? (
-        <BotFloatChat {...props} />
-      ) : (
-        <BotPane {...props} />
-      )}
-    </VoidmixProvider>
-  </LocaleProvider>,
+  <AppThemeRoot>
+    <LocaleProvider locale={locale}>
+      <VoidmixProvider locale={locale}>
+        {f.has("workbench") ? (
+          <WorkbenchFixture />
+        ) : ["settings", "shell", "setup", "login"].some((key) => f.has(key)) ? (
+          <ShellFixture />
+        ) : f.has("cockpit") ? (
+          <CockpitFixture />
+        ) : f.has("float") ? (
+          <BotFloatChat {...props} />
+        ) : (
+          <BotPane {...props} />
+        )}
+      </VoidmixProvider>
+    </LocaleProvider>
+  </AppThemeRoot>,
 );

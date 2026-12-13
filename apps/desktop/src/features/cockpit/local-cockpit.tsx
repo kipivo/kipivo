@@ -85,8 +85,8 @@ export function LocalCockpit(props: Parameters<typeof useLocalCockpit>[0]) {
     <div className="flex h-screen flex-col bg-background text-foreground">
       <CockpitHeader {...header} />
       {(statusBanner || searchSummary) && (
-        <div className="flex items-center justify-between border-b border-border bg-muted/40 px-4 py-1.5 text-xs text-primary">
-          <span className="break-all">{statusBanner ?? searchSummary}</span>
+        <div className="flex items-center justify-between border-b border-border bg-accent/65 px-4 py-1.5 text-xs text-accent-foreground">
+          <span className="break-all font-medium">{statusBanner ?? searchSummary}</span>
           <Button size="sm" variant="ghost" onClick={dismissNotice}>
             {t("cockpit.dismiss")}
           </Button>

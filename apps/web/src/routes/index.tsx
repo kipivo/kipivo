@@ -1,6 +1,6 @@
 import { useTranslations } from "@kipivo/i18n/web";
 import { AUTH_ROUTES } from "@kipivo/auth";
-import { FeatureBento, HeroSection } from "@kipivo/ui/web";
+import { Badge, CtaBanner, FeatureBento, HeroSection } from "@kipivo/ui/web";
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
 
 export const Route = createFileRoute("/")({
@@ -12,7 +12,7 @@ function LandingPage() {
   const navigate = useNavigate();
 
   return (
-    <div className="flex flex-col gap-12">
+    <div className="flex flex-col gap-16">
       <HeroSection
         badge={t("home.badge")}
         title={t("home.title")}
@@ -22,6 +22,47 @@ function LandingPage() {
         secondaryLabel={t("common.signIn")}
         onPrimaryClick={() => void navigate({ to: AUTH_ROUTES.signUp })}
         onSecondaryClick={() => void navigate({ to: AUTH_ROUTES.signIn })}
+        preview={
+          <div className="overflow-hidden rounded-panel border border-border bg-card shadow-card">
+            <div className="flex items-center justify-between border-b border-border bg-sidebar px-4 py-2.5 text-xs">
+              <div className="flex items-center gap-2">
+                <Badge tone="success" dot live>
+                  {t("home.previewCore")}
+                </Badge>
+                <Badge tone="neutral">{t("home.previewRunner")}</Badge>
+              </div>
+              <Badge tone="info">{t("home.previewApproval")}</Badge>
+            </div>
+            <div className="grid gap-3 p-4 font-mono text-xs sm:grid-cols-3">
+              <div className="rounded-control border border-border bg-background p-3">
+                <div className="text-[11px] text-muted-foreground">core.db · WAL</div>
+                <div className="mt-1 font-sans text-sm font-semibold text-foreground">
+                  {t("home.local")}
+                </div>
+                <div className="mt-1.5 text-[11px] text-success">0 ms · FTS5 ready</div>
+              </div>
+              <div className="rounded-control border border-border bg-background p-3">
+                <div className="text-[11px] text-muted-foreground">kipivod · PTY</div>
+                <div className="mt-1 font-sans text-sm font-semibold text-foreground">
+                  {t("home.worktrees")}
+                </div>
+                <div className="mt-1.5 text-[11px] text-accent-foreground">
+                  base_sha · 1..64 slots
+                </div>
+              </div>
+              <div className="rounded-control border border-border bg-background p-3">
+                <div className="text-[11px] text-muted-foreground">PolicyEngine</div>
+                <div className="mt-1 font-sans text-sm font-semibold text-foreground">
+                  {t("home.approvals")}
+                </div>
+                <div className="mt-1.5 text-[11px] text-info">Noise XX / IK</div>
+              </div>
+            </div>
+            <div className="border-t border-border bg-muted/35 px-4 py-2 text-[11px] text-muted-foreground">
+              {t("home.previewSummary")}
+            </div>
+          </div>
+        }
       />
 
       <FeatureBento
@@ -60,6 +101,15 @@ function LandingPage() {
             metricLabel: t("home.slots"),
           },
         ]}
+      />
+
+      <CtaBanner
+        title={t("home.ctaTitle")}
+        description={t("home.ctaDescription")}
+        primaryLabel={t("home.ctaPrimary")}
+        secondaryLabel={t("home.ctaSecondary")}
+        onPrimaryClick={() => void navigate({ to: "/download" })}
+        onSecondaryClick={() => void navigate({ to: AUTH_ROUTES.signUp })}
       />
     </div>
   );

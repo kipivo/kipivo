@@ -2,7 +2,7 @@ import { useTranslations } from "@kipivo/i18n/web";
 import { AUTH_ROUTES } from "@kipivo/auth";
 import { useAccount } from "../stores/account-provider";
 import { useStore } from "zustand";
-import { Badge, Button, EmptyState, Panel } from "@kipivo/ui/web";
+import { Alert, Badge, Button, EmptyState, Panel } from "@kipivo/ui/web";
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
 
 export const Route = createFileRoute("/devices")({
@@ -31,7 +31,11 @@ function DevicesPage() {
         ) : null
       }
     >
-      {error && <p className="mb-3 text-xs text-rose-500">{t(error)}</p>}
+      {error && (
+        <Alert tone="error" className="mb-4 text-xs">
+          {t(error)}
+        </Alert>
+      )}
 
       {loading ? (
         <p className="py-8 text-center text-sm text-muted-foreground">{t("devices.loading")}</p>
@@ -60,23 +64,27 @@ function DevicesPage() {
           }
         />
       ) : (
-        <div className="flex flex-col gap-2">
+        <div className="flex flex-col gap-2.5">
           {devices.map((dev) => (
             <div
               key={dev.deviceId}
-              className="flex flex-wrap items-center justify-between gap-3 rounded-md border border-border px-3.5 py-2.5"
+              className="flex flex-wrap items-center justify-between gap-3 rounded-control border border-border bg-background/70 px-4 py-3 transition-colors hover:bg-muted/35"
             >
-              <div className="space-y-0.5">
+              <div className="space-y-1">
                 <div className="flex items-center gap-2 text-sm font-semibold text-foreground">
                   <span>{dev.label}</span>
-                  <Badge tone="info">{dev.surface}</Badge>
+                  <Badge tone="info" size="sm">
+                    {dev.surface}
+                  </Badge>
                 </div>
                 <div className="font-mono text-xs text-muted-foreground">
                   {dev.publicKeyFingerprint}
                 </div>
               </div>
               {dev.revokedAt ? (
-                <Badge tone="danger">{t("devices.revoked")}</Badge>
+                <Badge tone="danger" dot>
+                  {t("devices.revoked")}
+                </Badge>
               ) : (
                 <Button
                   size="sm"

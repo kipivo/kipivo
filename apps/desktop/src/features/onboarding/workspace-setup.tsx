@@ -1,6 +1,6 @@
 import { useTranslations, LanguageSelect } from "@kipivo/i18n/desktop";
 import type { ProjectKind } from "@kipivo/protocol/domain";
-import { Badge, Button, Dialog } from "@kipivo/ui/web";
+import { Alert, Badge, Button, Dialog, Input, Select, Switch } from "@kipivo/ui/web";
 import { invoke } from "@tauri-apps/api/core";
 import { useState } from "react";
 
@@ -157,19 +157,27 @@ export function WorkspaceSetup(props: SetupProps) {
       }}
     >
       <div className="space-y-6">
-        <nav className="flex flex-wrap gap-1 border-b border-border pb-3">
-          {(["stepOne", "stepTwo", "stepThree"] as const).map((item, index) => (
-            <Button
-              key={item}
-              size="sm"
-              disabled={wizardBusy}
-              variant={step === index + 1 ? "secondary" : "ghost"}
-              aria-current={step === index + 1 ? "step" : undefined}
-              onClick={() => setStep((index + 1) as 1 | 2 | 3)}
-            >
-              {index + 1}. {t(`setup.${item}`)}
-            </Button>
-          ))}
+        <nav className="grid grid-cols-3 gap-1 rounded-lg border border-border/70 bg-muted/65 p-0.5">
+          {(["stepOne", "stepTwo", "stepThree"] as const).map((item, index) => {
+            const active = step === index + 1;
+            return (
+              <Button
+                key={item}
+                size="sm"
+                disabled={wizardBusy}
+                variant="ghost"
+                className={
+                  active
+                    ? "h-7 bg-card text-foreground shadow-xs hover:bg-card"
+                    : "h-7 text-muted-foreground hover:text-foreground"
+                }
+                aria-current={active ? "step" : undefined}
+                onClick={() => setStep((index + 1) as 1 | 2 | 3)}
+              >
+                {index + 1}. {t(`setup.${item}`)}
+              </Button>
+            );
+          })}
         </nav>
         {step === 1 && <VerifyCore state={state} />}
         {step === 2 && <BindProject state={state} />}
@@ -235,7 +243,11 @@ function VerifyCore({ state }: { state: SetupState }) {
               ),
             })}
           </p>
-          {wizardError && <p className="text-rose-500">{wizardError}</p>}
+          {wizardError && (
+            <Alert tone="error" className="text-xs">
+              {wizardError}
+            </Alert>
+          )}
         </div>
       )}
       <div className="flex flex-wrap items-center justify-between gap-2 pt-2">
@@ -341,13 +353,12 @@ function BindProject({ state }: { state: SetupState }) {
         {selectedWsId === null && (
           <label className="flex flex-col gap-1">
             <span className="font-medium text-foreground">{t("setup.workspaceName")}</span>
-            <input
+            <Input
               type="text"
               value={workspaceName ?? t("setup.defaultWorkspace")}
               onChange={(e) => setWorkspaceName(e.target.value)}
               placeholder={t("setup.example")}
               required
-              className="rounded-md border border-border bg-background px-3 py-2 text-sm text-foreground focus:border-ring focus:outline-hidden"
             />
           </label>
         )}
@@ -355,39 +366,40 @@ function BindProject({ state }: { state: SetupState }) {
         <div className="grid gap-3 md:grid-cols-2">
           <label className="flex flex-col gap-1">
             <span className="font-medium text-foreground">{t("setup.projectName")}</span>
-            <input
+            <Input
               type="text"
               value={projectName}
               onChange={(e) => setProjectName(e.target.value)}
               placeholder="my-repo"
-              className="rounded-md border border-border bg-background px-3 py-2 text-sm text-foreground focus:border-ring focus:outline-hidden"
             />
           </label>
-          <label className="flex flex-col gap-1">
-            <span className="font-medium text-foreground">{t("setup.type")}</span>
-            <select
-              value={projectKind}
-              onChange={(e) => setProjectKind(e.target.value as ProjectKind)}
-              className="rounded-md border border-border bg-background px-3 py-2 text-sm text-foreground focus:border-ring focus:outline-hidden"
-            >
-              <option value="git">{t("setup.git")}</option>
-              <option value="directory">{t("setup.directory")}</option>
-            </select>
-          </label>
+          <Select
+            label={t("setup.type")}
+            value={projectKind}
+            onChange={(value) => setProjectKind(value as ProjectKind)}
+            options={[
+              { value: "git", label: t("setup.git") },
+              { value: "directory", label: t("setup.directory") },
+            ]}
+          />
         </div>
 
         <label className="flex flex-col gap-1">
           <span className="font-medium text-foreground">{t("setup.root")}</span>
-          <input
+          <Input
             type="text"
             value={projectPath}
             onChange={(e) => setProjectPath(e.target.value)}
             placeholder="/Users/you/Git/my-repo"
-            className="rounded-md border border-border bg-background px-3 py-2 font-mono text-xs text-foreground focus:border-ring focus:outline-hidden"
+            className="font-mono text-xs"
           />
         </label>
 
-        {wizardError && <p className="text-rose-500">{wizardError}</p>}
+        {wizardError && (
+          <Alert tone="error" className="text-xs">
+            {wizardError}
+          </Alert>
+        )}
 
         <div className="flex items-center justify-between pt-2">
           <Button
@@ -431,14 +443,14 @@ function SecurityPreferences({ state }: { state: SetupState }) {
           <div>{t("setup.kernelText")}</div>
         </div>
 
-        <label className="flex items-center gap-2 py-2 text-foreground">
-          <input
-            type="checkbox"
+        <div className="py-2">
+          <Switch
+            size="sm"
             checked={keepAlive}
+            label={t("setup.tray")}
             onChange={(e) => void handleToggleKeepAlive(e.target.checked)}
           />
-          <span>{t("setup.tray")}</span>
-        </label>
+        </div>
 
         <div className="flex items-center justify-between pt-2">
           <Button size="sm" variant="secondary" disabled={wizardBusy} onClick={() => setStep(2)}>

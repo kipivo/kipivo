@@ -7,7 +7,7 @@ import { BotSuggestions } from "./bot-usage";
 import { JobUpdates } from "./bot-job-board";
 
 import { BotReports } from "./bot-plans";
-import { Button, MessageList } from "@kipivo/ui/web";
+import { Avatar, Button, MessageBubble, MessageList } from "@kipivo/ui/web";
 import type { BotPaneState } from "./use-bot-pane";
 
 export function BotMessages({
@@ -89,14 +89,31 @@ export function BotMessages({
           </Button>
         )}
         {!turns.length && !pending && (
-          <div className="mx-auto my-10 max-w-md text-center">
-            <h2 className="text-xl font-semibold">{bot.name}</h2>
-            <p className="mt-3 text-sm text-muted-foreground">
+          <div className="mx-auto my-12 flex max-w-md flex-col items-center rounded-panel border border-border bg-card/70 px-6 py-8 text-center shadow-xs">
+            {bot.avatar ? (
+              <span
+                aria-hidden="true"
+                className="mb-3 grid size-11 place-items-center rounded-xl bg-muted text-xl"
+              >
+                {bot.avatar}
+              </span>
+            ) : (
+              <Avatar
+                aria-hidden="true"
+                kind="agent"
+                seed={bot.id}
+                name={bot.name}
+                size={40}
+                className="mb-3"
+              />
+            )}
+            <h2 className="text-lg font-semibold tracking-tight">{bot.name}</h2>
+            <p className="mt-2 text-sm leading-relaxed text-muted-foreground">
               {t(bot.folders.length ? "bot.empty" : "bot.emptyChat")}
             </p>
             {!bot.folders.length && (
               <Button
-                className="mt-4"
+                className="mt-5"
                 size="sm"
                 variant="secondary"
                 onClick={() => setTab("folders")}
@@ -176,9 +193,9 @@ export function BotMessages({
         />
         {pending && (
           <div className="mx-auto w-full min-w-0 max-w-3xl space-y-3 text-sm">
-            <p className="ml-auto max-h-36 w-fit max-w-[85%] overflow-auto rounded-xl bg-muted px-4 py-2 whitespace-pre-wrap [overflow-wrap:anywhere]">
+            <MessageBubble role="user" className="max-h-36 overflow-auto">
               {draft}
-            </p>
+            </MessageBubble>
             <WaitingForReply
               key={pending.requestId}
               target={pending.target ?? t("studio.route")}

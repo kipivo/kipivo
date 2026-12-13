@@ -2,7 +2,7 @@ import { MobilePairing } from "./mobile-pairing";
 import { useTranslations } from "@kipivo/i18n/desktop";
 import type { KipivoClient } from "@kipivo/client";
 
-import { Dialog, Button, UnsavedChangesDialog } from "@kipivo/ui/web";
+import { Alert, Button, Dialog, UnsavedChangesDialog } from "@kipivo/ui/web";
 import { useEffect, useState } from "react";
 import { ProviderSettings, useProviderSettings } from "./provider-settings";
 import { SecretSettings, useSecretSettings } from "./secret-settings";
@@ -105,10 +105,10 @@ export function SettingsDialog({
       title={t("desktop.preferences")}
       closeLabel={t("settings.close")}
     >
-      <div className="flex h-[min(30rem,70dvh)] min-h-0 flex-col gap-4 sm:flex-row sm:gap-6">
+      <div className="flex h-[min(32rem,72dvh)] min-h-0 flex-col gap-4 sm:flex-row sm:gap-6">
         <nav
           aria-label={t("desktop.preferences")}
-          className="flex shrink-0 flex-wrap content-start gap-1 border-b border-border pb-3 sm:w-36 sm:flex-col sm:flex-nowrap sm:border-r sm:border-b-0 sm:pr-4"
+          className="flex shrink-0 flex-wrap content-start gap-1 border-b border-border pb-3 sm:w-40 sm:flex-col sm:flex-nowrap sm:border-r sm:border-b-0 sm:pr-4"
         >
           {(
             [
@@ -119,18 +119,25 @@ export function SettingsDialog({
               ["pairing", t("settings.pairing")],
               ["maintenance", t("settings.backup")],
             ] as const
-          ).map(([id, label]) => (
-            <Button
-              key={id}
-              size="sm"
-              className="justify-start sm:h-9 sm:w-full sm:text-sm"
-              variant={tab === id ? "secondary" : "ghost"}
-              aria-pressed={tab === id}
-              onClick={() => go({ tab: id })}
-            >
-              {label}
-            </Button>
-          ))}
+          ).map(([id, label]) => {
+            const active = tab === id;
+            return (
+              <Button
+                key={id}
+                size="sm"
+                className={`justify-start sm:h-9 sm:w-full sm:text-sm ${
+                  active
+                    ? "bg-accent font-medium text-accent-foreground hover:bg-accent"
+                    : "text-muted-foreground hover:text-foreground"
+                }`}
+                variant="ghost"
+                aria-pressed={active}
+                onClick={() => go({ tab: id })}
+              >
+                {label}
+              </Button>
+            );
+          })}
         </nav>
         <div key={tab} className="min-h-0 min-w-0 flex-1 space-y-4 overflow-auto px-1 pb-4 text-sm">
           {tab === "account" && (
@@ -142,12 +149,9 @@ export function SettingsDialog({
             />
           )}
           {drawerNotice && (
-            <div
-              role="status"
-              className="rounded-md border border-border bg-muted/40 px-3 py-2 text-xs text-primary"
-            >
+            <Alert tone="info" className="text-xs">
               {drawerNotice}
-            </div>
+            </Alert>
           )}
 
           {tab === "models" && (

@@ -1,7 +1,7 @@
 import { useStore } from "zustand";
 import { isTauriRuntime } from "../../adapters/desktop-session";
 
-import { Badge, Button, ChatComposer, Select } from "@kipivo/ui/web";
+import { Badge, Button, ChatComposer, Input, Select } from "@kipivo/ui/web";
 import type { LocalCockpitState } from "./use-local-cockpit";
 
 export function RunChat({
@@ -41,28 +41,39 @@ export function RunChat({
   const activeToolCards = useStore(stream, (s) => s.toolCardsByRun[activeRunId]) ?? [];
   return (
     <div className="flex h-full flex-col gap-3">
-      <div className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-border bg-muted/20 px-2.5 py-1.5 text-xs">
+      <div className="flex flex-wrap items-center justify-between gap-2 rounded-panel border border-border bg-muted/30 px-3 py-2 text-xs">
         <div className="flex items-center gap-2">
-          <span className="font-mono text-muted-foreground">{activeRunId}</span>
+          <span className="font-mono font-medium text-foreground">{activeRunId}</span>
           {activeRun?.resolvedModelId && (
-            <Badge tone="info">
+            <Badge tone="info" size="sm">
               {activeRun.resolvedProvider ?? "model"}/{activeRun.resolvedModelId}
             </Badge>
           )}
-          {activeRun && <Badge tone="neutral">{t(`status.${activeRun.status}`)}</Badge>}
+          {activeRun && (
+            <Badge tone="neutral" size="sm">
+              {t(`status.${activeRun.status}`)}
+            </Badge>
+          )}
         </div>
         <div className="flex items-center gap-1.5">
           <span className="text-[11px] text-muted-foreground">{t("cockpit.modelMode")}</span>
-          {(["pinned", "fallback", "auto"] as const).map((m) => (
-            <Button
-              key={m}
-              size="sm"
-              variant={modelSelectionMode === m ? "primary" : "ghost"}
-              onClick={() => setModelSelectionMode(m)}
-            >
-              {t(`cockpit.${m}`)}
-            </Button>
-          ))}
+          <div className="flex items-center gap-0.5 rounded-lg bg-muted/75 p-0.5">
+            {(["pinned", "fallback", "auto"] as const).map((m) => (
+              <Button
+                key={m}
+                size="sm"
+                variant="ghost"
+                className={
+                  modelSelectionMode === m
+                    ? "h-6 bg-card px-2 text-foreground shadow-xs"
+                    : "h-6 px-2 text-muted-foreground hover:text-foreground"
+                }
+                onClick={() => setModelSelectionMode(m)}
+              >
+                {t(`cockpit.${m}`)}
+              </Button>
+            ))}
+          </div>
           {activeRun &&
             ["queued", "dispatching", "running", "awaiting_approval"].includes(
               activeRun.status,
@@ -73,25 +84,33 @@ export function RunChat({
             )}
         </div>
       </div>
-      <div className="flex flex-1 flex-col gap-2 overflow-auto text-sm text-muted-foreground">
+      <div className="flex flex-1 flex-col gap-2.5 overflow-auto text-sm text-foreground">
         {activeMessages.map((line, i) => (
-          <div key={i} className="rounded-md border border-border bg-muted/20 px-3 py-2">
+          <div
+            key={i}
+            className="rounded-panel border border-border bg-background/75 px-3.5 py-2.5 leading-relaxed text-muted-foreground"
+          >
             {line}
           </div>
         ))}
-        {activeRun?.summary && <div>{activeRun.summary}</div>}
+        {activeRun?.summary && (
+          <div className="rounded-panel border border-border bg-card px-3.5 py-2.5 text-foreground">
+            {activeRun.summary}
+          </div>
+        )}
         {activeToolCards.length > 0 && (
           <div className="space-y-1.5 pt-1">
             {activeToolCards.map((card) => (
               <details
                 key={card.id}
-                className="rounded-md border border-border bg-card px-3 py-1.5 text-xs"
+                className="rounded-control border border-border bg-card px-3 py-2 text-xs shadow-xs"
               >
                 <summary className="flex cursor-pointer items-center justify-between font-mono">
                   <span>
                     {t("cockpit.tool")} {card.toolName}
                   </span>
                   <Badge
+                    size="sm"
                     tone={
                       card.status === "done"
                         ? "success"
@@ -103,7 +122,7 @@ export function RunChat({
                     {t(`status.${card.status}`)}
                   </Badge>
                 </summary>
-                <code className="mt-1.5 block break-all text-[11px] text-muted-foreground">
+                <code className="mt-2 block break-all rounded-sm bg-muted px-2 py-1.5 font-mono text-[11px] text-muted-foreground">
                   {card.argsPreview}
                 </code>
               </details>
@@ -114,9 +133,9 @@ export function RunChat({
       {steerEnabled && (
         <fieldset
           disabled={steerPending}
-          className="flex min-w-0 items-center gap-1.5 rounded-md border border-border bg-muted/20 px-2.5 py-1.5"
+          className="flex min-w-0 items-center gap-1.5 rounded-panel border border-border bg-muted/25 p-1.5"
         >
-          <input
+          <Input
             type="text"
             value={steerInput}
             onChange={(e) => {
@@ -127,7 +146,7 @@ export function RunChat({
               if (e.key === "Enter" && !e.nativeEvent.isComposing) void handleLiveSteer("queue");
             }}
             placeholder={t("cockpit.steerPrompt", { run: activeRunId })}
-            className="min-w-0 flex-1 bg-transparent text-xs text-foreground placeholder:text-muted-foreground focus:outline-none"
+            className="h-8 min-w-0 flex-1 border-transparent bg-transparent py-1 text-xs focus:border-ring"
           />
           <Button size="sm" variant="ghost" onClick={() => void handleLiveSteer("queue")}>
             {t("cockpit.queue")}

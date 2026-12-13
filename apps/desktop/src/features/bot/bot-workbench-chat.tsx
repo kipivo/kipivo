@@ -11,7 +11,7 @@ import { chatTarget } from "../../lib/bot-chat-model";
 import { botRequestError } from "../../lib/bot-request-error";
 import type { CoreRpcClient } from "@kipivo/client";
 import { useTranslations } from "@kipivo/i18n/desktop";
-import { Button, Select, MessageList, MessageBubble } from "@kipivo/ui/web";
+import { Alert, Badge, Button, Select, MessageList, MessageBubble } from "@kipivo/ui/web";
 import { invoke } from "@tauri-apps/api/core";
 import { useEffect, useState, useRef } from "react";
 
@@ -193,7 +193,7 @@ export function BotFloatChat({ rpc, userId }: { rpc: CoreRpcClient; userId: stri
       {active && (
         <button
           type="button"
-          className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground hover:text-foreground"
+          className="flex flex-wrap items-center gap-1.5 rounded-control border border-border/70 bg-card/70 px-2.5 py-1.5 text-xs text-muted-foreground transition-colors hover:border-border hover:text-foreground"
           title={t("assistant.ops.main")}
           onClick={() =>
             void invoke("kipivo_open_main", {
@@ -204,11 +204,22 @@ export function BotFloatChat({ rpc, userId }: { rpc: CoreRpcClient; userId: stri
             }).catch(() => setError("desk.failed"))
           }
         >
-          {(["active", "approvals", "failed", "unread"] as const).map((k) => (
-            <span key={k} className={active.progress[k] ? "font-medium text-foreground" : ""}>
-              {t(`assistant.ops.float.${k}`)} {active.progress[k]}
-            </span>
-          ))}
+          {(["active", "approvals", "failed", "unread"] as const).map((k) => {
+            const count = active.progress[k];
+            const tone =
+              count === 0
+                ? "neutral"
+                : k === "failed"
+                  ? "danger"
+                  : k === "approvals"
+                    ? "warning"
+                    : "info";
+            return (
+              <Badge key={k} size="sm" tone={tone}>
+                {t(`assistant.ops.float.${k}`)} {count}
+              </Badge>
+            );
+          })}
           <span className="ml-auto">↗</span>
         </button>
       )}
@@ -273,9 +284,9 @@ export function BotFloatChat({ rpc, userId }: { rpc: CoreRpcClient; userId: stri
           />
         )}
         {active && !chat.model && !chat.stale && (
-          <p role="alert" className="text-xs">
+          <Alert tone="error" className="text-xs">
             {t("bot.configureModel")}
-          </p>
+          </Alert>
         )}
         {chat.input.modelProfile && (
           <p className="text-xs text-muted-foreground">{t("studio.shareHistory")}</p>

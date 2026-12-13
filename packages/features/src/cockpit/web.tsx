@@ -11,7 +11,9 @@ import {
   ApprovalCard,
   Badge,
   Button,
+  Checkbox,
   EmptyState,
+  Input,
   Panel,
   TerminalLog,
   type TerminalLogLine,
@@ -74,24 +76,41 @@ export function CockpitLayoutView({
 
   return (
     <Panel
-      className={`min-h-0 min-w-0 flex-1 ${isFocused ? "ring-1 ring-primary" : ""}`}
+      className={`min-h-0 min-w-0 flex-1 transition-colors ${isFocused ? "border-ring/45 shadow-xs" : ""}`}
       title={activeTab ? title(activeTab) : t("panes.empty")}
       actions={
-        <div className="flex items-center gap-1">
-          {node.tabs.map((tab) => (
-            <Button
-              key={tab.id}
-              size="sm"
-              variant={tab.id === activeTab?.id ? "primary" : "ghost"}
-              onClick={() => onSelectTab(node.id, tab.id)}
-            >
-              {title(tab)}
-            </Button>
-          ))}
+        <div className="flex flex-wrap items-center gap-1.5">
+          <div className="flex items-center gap-0.5 rounded-lg bg-muted/70 p-0.5">
+            {node.tabs.map((tab) => {
+              const active = tab.id === activeTab?.id;
+              return (
+                <Button
+                  key={tab.id}
+                  size="sm"
+                  variant={active ? "secondary" : "ghost"}
+                  aria-pressed={active}
+                  className={
+                    active
+                      ? "h-7 bg-card text-foreground shadow-xs"
+                      : "h-7 text-muted-foreground hover:text-foreground"
+                  }
+                  onClick={() => onSelectTab(node.id, tab.id)}
+                >
+                  {title(tab)}
+                </Button>
+              );
+            })}
+          </div>
           <Button size="sm" variant="ghost" onClick={() => onSplitPane(node.id, "horizontal")}>
             {t("panes.split")}
           </Button>
-          <Button size="sm" variant="ghost" onClick={() => onClosePane(node.id)}>
+          <Button
+            size="sm"
+            variant="ghost"
+            className="size-7 p-0 text-muted-foreground hover:text-foreground"
+            aria-label={t("common.cancel")}
+            onClick={() => onClosePane(node.id)}
+          >
             ×
           </Button>
         </div>
@@ -227,7 +246,7 @@ export function PtyTerminalPane({
 
       {onSendCommand && (
         <div className="flex items-center gap-2">
-          <input
+          <Input
             type="text"
             value={inputCmd}
             onChange={(e) => setInputCmd(e.target.value)}
@@ -239,7 +258,7 @@ export function PtyTerminalPane({
             }}
             placeholder={owner === "human" ? t("panes.command") : t("panes.switch")}
             disabled={owner !== "human"}
-            className="flex-1 rounded-md border border-border bg-background px-2.5 py-1.5 font-mono text-xs text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-1 focus:ring-primary disabled:opacity-50"
+            className="flex-1 py-1.5 font-mono text-xs disabled:opacity-50"
           />
           <Button
             size="sm"
@@ -321,24 +340,21 @@ export function DiffReviewPane({
   return (
     <div className="flex flex-col gap-3">
       {draftTarget && onSubmitComment && (
-        <div className="flex flex-col gap-2 rounded-md border border-primary/50 bg-card p-3">
+        <div className="flex flex-col gap-2.5 rounded-panel border border-ring/45 bg-card p-3 shadow-xs">
           <div className="flex items-center justify-between text-xs">
-            <span className="font-mono text-foreground">
+            <span className="font-mono font-medium text-foreground">
               {t("panes.inline")} {draftTarget.file}:L{draftTarget.line}
             </span>
             {canSteer && (
-              <label className="flex items-center gap-1.5 text-muted-foreground">
-                <input
-                  type="checkbox"
-                  checked={steerRun}
-                  onChange={(e) => setSteerRun(e.target.checked)}
-                />
-                {t("panes.steer")}
-              </label>
+              <Checkbox
+                checked={steerRun}
+                onChange={(e) => setSteerRun(e.target.checked)}
+                label={t("panes.steer")}
+              />
             )}
           </div>
           <div className="flex gap-2">
-            <input
+            <Input
               type="text"
               value={draftBody}
               onChange={(e) => setDraftBody(e.target.value)}
@@ -349,7 +365,7 @@ export function DiffReviewPane({
                 }
               }}
               placeholder={t("panes.commentPrompt")}
-              className="flex-1 rounded-md border border-border bg-background px-2.5 py-1.5 text-xs text-foreground focus:outline-none focus:ring-1 focus:ring-primary"
+              className="flex-1 py-1.5 text-xs"
             />
             <Button size="sm" variant="primary" onClick={submitDraft}>
               {t("panes.comment")}
@@ -365,32 +381,35 @@ export function DiffReviewPane({
         const filePath = file.newPath || file.oldPath;
         const fileComments = comments.filter((c) => c.file === filePath);
         return (
-          <div key={filePath} className="overflow-hidden rounded-md border border-border bg-card">
-            <div className="flex items-center justify-between border-b border-border bg-muted/40 px-3 py-1.5 font-mono text-xs text-foreground">
-              <span>{filePath}</span>
-              <span className="flex gap-2">
-                <span className="text-emerald-500">+{file.additions}</span>
-                <span className="text-rose-500">-{file.deletions}</span>
+          <div
+            key={filePath}
+            className="overflow-hidden rounded-panel border border-border bg-card shadow-xs"
+          >
+            <div className="flex items-center justify-between border-b border-border bg-muted/45 px-3 py-2 font-mono text-xs text-foreground">
+              <span className="truncate font-medium">{filePath}</span>
+              <span className="flex shrink-0 gap-2 tabular-nums">
+                <span className="text-success">+{file.additions}</span>
+                <span className="text-destructive">-{file.deletions}</span>
               </span>
             </div>
             {file.hunks.map((hunk) => (
               <div key={hunk.header} className="font-mono text-xs">
-                <div className="bg-muted/20 px-3 py-1 text-muted-foreground">{hunk.header}</div>
+                <div className="bg-muted/25 px-3 py-1 text-muted-foreground">{hunk.header}</div>
                 {hunk.lines.map((line, idx) => {
                   const lineNo = line.newLine ?? line.oldLine ?? 1;
                   return (
                     <div
                       key={`${hunk.header}-${idx}`}
                       onClick={() => handleLineClick(filePath, lineNo, hunk.header)}
-                      className={`whitespace-pre-wrap px-3 py-0.5 ${onAddComment || onSubmitComment ? "cursor-pointer hover:bg-primary/10" : ""} ${
+                      className={`whitespace-pre-wrap px-3 py-0.5 ${onAddComment || onSubmitComment ? "cursor-pointer hover:bg-accent/55" : ""} ${
                         line.kind === "add"
-                          ? "bg-emerald-500/15 text-foreground"
+                          ? "bg-success-soft/75 text-foreground"
                           : line.kind === "del"
-                            ? "bg-rose-500/15 text-foreground"
+                            ? "bg-destructive-soft/75 text-foreground"
                             : "text-muted-foreground"
                       }`}
                     >
-                      <span className="mr-2 inline-block w-7 select-none text-right opacity-50">
+                      <span className="mr-2 inline-block w-7 select-none text-right tabular-nums opacity-50">
                         {lineNo}
                       </span>
                       {line.kind === "add" ? "+" : line.kind === "del" ? "-" : " "} {line.text}
@@ -400,11 +419,11 @@ export function DiffReviewPane({
               </div>
             ))}
             {fileComments.length > 0 && (
-              <div className="flex flex-col gap-1.5 border-t border-border bg-muted/15 p-2.5">
+              <div className="flex flex-col gap-1.5 border-t border-border bg-muted/20 p-2.5">
                 {fileComments.map((c) => (
                   <div
                     key={c.id}
-                    className="flex items-center justify-between gap-2 rounded border border-border bg-background px-2.5 py-1.5 text-xs"
+                    className="flex items-center justify-between gap-2 rounded-control border border-border bg-background px-2.5 py-1.5 text-xs"
                   >
                     <div className="min-w-0 flex-1">
                       <span className="font-mono text-muted-foreground">
@@ -449,7 +468,7 @@ export function CheckpointTimelinePane({
   return (
     <div className="flex flex-col gap-3">
       {onMerge && (
-        <div className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-border bg-muted/20 p-2.5">
+        <div className="flex flex-wrap items-center justify-between gap-2 rounded-panel border border-border bg-muted/35 p-3">
           <span className="text-xs font-medium text-foreground">{t("panes.strategy")}</span>
           <div className="flex items-center gap-1.5">
             {(["squash", "ff", "rebase", "keep_branch"] as const).map((strategy) => (
@@ -473,11 +492,11 @@ export function CheckpointTimelinePane({
           {checkpoints.map((cp) => (
             <div
               key={cp.id}
-              className="flex items-center justify-between gap-2 rounded-md border border-border bg-card px-3 py-2 text-xs"
+              className="flex items-center justify-between gap-2 rounded-panel border border-border bg-card px-3.5 py-2.5 text-xs shadow-xs"
             >
               <div>
                 <div className="font-semibold text-foreground">{cp.label}</div>
-                <div className="font-mono text-muted-foreground">
+                <div className="font-mono text-muted-foreground tabular-nums">
                   {cp.commitSha.slice(0, 12)} · {cp.createdAt}
                 </div>
               </div>
@@ -541,12 +560,12 @@ export function GoalsMemoryPane({
         </div>
         {onCreateGoal && (
           <div className="flex gap-2">
-            <input
+            <Input
               type="text"
               value={newGoalTitle}
               onChange={(e) => setNewGoalTitle(e.target.value)}
               placeholder={t("panes.goalPrompt")}
-              className="flex-1 rounded-md border border-border bg-background px-2.5 py-1.5 text-xs text-foreground focus:outline-none focus:ring-1 focus:ring-primary"
+              className="flex-1 py-1.5 text-xs"
             />
             <Button
               size="sm"

@@ -12,7 +12,18 @@ import { AUTH_ROUTES } from "@kipivo/auth";
 import { AccountProvider, useAccount } from "../stores/account-provider";
 import { useStore } from "zustand";
 import { apiContract } from "@kipivo/contract/api";
-import { Badge, Button, Input, VoidmixProvider, AppDocument, documentHead } from "@kipivo/ui/web";
+import {
+  AppDocument,
+  AppThemeRoot,
+  Avatar,
+  Badge,
+  BrandMark,
+  Button,
+  Input,
+  ThemeToggle,
+  VoidmixProvider,
+  documentHead,
+} from "@kipivo/ui/web";
 import { createRootRoute, HeadContent, Link, Outlet, Scripts } from "@tanstack/react-router";
 import { type ReactNode, useState } from "react";
 import appCss from "../app.css?url";
@@ -43,13 +54,19 @@ function RootDocument({ children }: { children: ReactNode }) {
 function RootLayout() {
   const { locale } = useLocale();
   return (
-    <VoidmixProvider locale={locale}>
-      <AccountProvider>
-        <SiteLayout />
-      </AccountProvider>
-    </VoidmixProvider>
+    <AppThemeRoot>
+      <VoidmixProvider locale={locale}>
+        <AccountProvider>
+          <SiteLayout />
+        </AccountProvider>
+      </VoidmixProvider>
+    </AppThemeRoot>
   );
 }
+
+const navLinkClass =
+  "rounded-control px-2.5 py-1.5 text-muted-foreground no-underline transition-colors hover:bg-muted hover:text-foreground";
+const navActiveClass = "bg-accent text-accent-foreground font-medium";
 
 function SiteLayout() {
   const t = useTranslations();
@@ -63,77 +80,103 @@ function SiteLayout() {
   }
 
   return (
-    <div className="flex min-h-screen flex-col">
+    <div className="flex min-h-screen flex-col bg-background text-foreground">
       <title>{t("site.title")}</title>
-      <header className="sticky top-0 z-20 flex flex-wrap gap-2 items-center justify-between border-b border-border bg-background/90 px-4 py-3 sm:px-6 backdrop-blur">
-        <div className="flex flex-1 items-center gap-3">
-          <Link to="/" className="text-base font-bold tracking-tight text-foreground no-underline">
-            Kipivo
-          </Link>
-          <Badge tone="info" dot>
-            {t("site.badge")}
-          </Badge>
+      <header className="sticky top-0 z-20 border-b border-border bg-background/90 backdrop-blur-md">
+        <div className="mx-auto flex w-full max-w-5xl flex-wrap items-center justify-between gap-2 px-4 py-2.5 sm:px-6">
+          <div className="flex items-center gap-2.5">
+            <Link
+              to="/"
+              className="flex items-center gap-2 text-base font-semibold tracking-tight text-foreground no-underline"
+            >
+              <BrandMark />
+              <span>Kipivo</span>
+            </Link>
+            <Badge tone="neutral" size="sm" dot>
+              {t("site.badge")}
+            </Badge>
+          </div>
+          <nav className="order-last flex w-full flex-wrap items-center gap-1 text-xs font-medium sm:order-none sm:w-auto sm:text-sm">
+            <Link
+              to="/"
+              activeOptions={{ exact: true }}
+              className={navLinkClass}
+              activeProps={{ className: navActiveClass }}
+            >
+              {t("site.overview")}
+            </Link>
+            <Link
+              to="/download"
+              className={navLinkClass}
+              activeProps={{ className: navActiveClass }}
+            >
+              {t("site.download")}
+            </Link>
+            <Link
+              to="/devices"
+              className={navLinkClass}
+              activeProps={{ className: navActiveClass }}
+            >
+              {t("site.devices")}
+            </Link>
+          </nav>
+          <div className="flex items-center gap-1.5">
+            <ThemeToggle
+              label={t("common.theme")}
+              labels={{
+                light: t("common.themeLight"),
+                dark: t("common.themeDark"),
+                system: t("common.themeSystem"),
+              }}
+            />
+            <LanguageSelect />
+            {session ? (
+              <div className="ml-1 flex items-center gap-2">
+                <span
+                  className="hidden items-center gap-1.5 rounded-full border border-border bg-card py-0.5 pr-2.5 pl-1 text-xs text-foreground sm:inline-flex"
+                  title={session.user.email}
+                >
+                  <Avatar
+                    name={session.user.name || session.user.email}
+                    size={20}
+                    status="online"
+                  />
+                  <span className="max-w-36 truncate">{session.user.email}</span>
+                </span>
+                <Button variant="ghost" size="sm" onClick={() => void handleSignOut()}>
+                  {t("common.signOut")}
+                </Button>
+              </div>
+            ) : (
+              <div className="ml-1 flex items-center gap-1.5 text-xs font-medium sm:text-sm">
+                <Link to={AUTH_ROUTES.signIn} className={navLinkClass}>
+                  {t("common.signIn")}
+                </Link>
+                <Link
+                  to={AUTH_ROUTES.signUp}
+                  className="rounded-control bg-primary px-3 py-1.5 text-primary-foreground no-underline shadow-xs transition-opacity hover:opacity-90"
+                >
+                  {t("common.signUp")}
+                </Link>
+              </div>
+            )}
+          </div>
         </div>
-        <div className="sm:order-last sm:ml-2">
-          <LanguageSelect />
-        </div>
-        <nav className="flex w-full flex-wrap items-center justify-between gap-0.5 text-xs font-medium sm:w-auto sm:gap-1.5 sm:text-sm">
-          <Link
-            to="/"
-            className="rounded-md px-1.5 sm:px-3 py-1.5 text-muted-foreground no-underline transition-colors hover:bg-muted hover:text-foreground"
-          >
-            {t("site.overview")}
-          </Link>
-          <Link
-            to="/download"
-            className="rounded-md px-1.5 sm:px-3 py-1.5 text-muted-foreground no-underline transition-colors hover:bg-muted hover:text-foreground"
-          >
-            {t("site.download")}
-          </Link>
-          <Link
-            to="/devices"
-            className="rounded-md px-1.5 sm:px-3 py-1.5 text-muted-foreground no-underline transition-colors hover:bg-muted hover:text-foreground"
-          >
-            {t("site.devices")}
-          </Link>
-          {session ? (
-            <div className="flex items-center gap-2 pl-2">
-              <Badge tone="success" dot className="max-w-40 truncate">
-                {session.user.email}
-              </Badge>
-              <Button variant="ghost" size="sm" onClick={() => void handleSignOut()}>
-                {t("common.signOut")}
-              </Button>
-            </div>
-          ) : (
-            <>
-              <Link
-                to={AUTH_ROUTES.signIn}
-                className="rounded-md px-1.5 sm:px-3 py-1.5 text-muted-foreground no-underline transition-colors hover:bg-muted hover:text-foreground"
-              >
-                {t("common.signIn")}
-              </Link>
-              <Link
-                to={AUTH_ROUTES.signUp}
-                className="rounded-md bg-primary px-2 sm:px-3 py-1.5 text-primary-foreground no-underline transition-opacity hover:opacity-90"
-              >
-                {t("common.signUp")}
-              </Link>
-            </>
-          )}
-        </nav>
       </header>
 
-      <main className="mx-auto w-full max-w-5xl flex-1 px-4 py-6 sm:px-6 sm:py-10">
+      <main className="mx-auto w-full max-w-5xl flex-1 px-4 py-8 sm:px-6 sm:py-12">
         <Outlet />
       </main>
 
-      <footer className="border-t border-border text-xs text-muted-foreground">
-        <div className="mx-auto grid max-w-5xl grid-cols-2 gap-6 px-6 py-8 sm:grid-cols-[2fr_1fr_1fr]">
+      <footer className="border-t border-border bg-sidebar/65 text-xs text-muted-foreground">
+        <div className="mx-auto grid max-w-5xl grid-cols-2 gap-6 px-4 py-10 sm:grid-cols-[2fr_1fr_1fr] sm:px-6">
           <div className="col-span-2 space-y-3 sm:col-span-1">
-            <strong className="text-base text-foreground">Kipivo</strong>
-            <p>{t("site.tagline")}</p>
-            <Badge tone="success" dot>
+            <div className="flex items-center gap-2 text-sm font-semibold text-foreground">
+              <BrandMark className="size-4" />
+              <span>Kipivo</span>
+            </div>
+            <p className="max-w-xs leading-relaxed">{t("site.tagline")}</p>
+            <Badge tone="success" dot live>
               {t("site.live")}
             </Badge>
           </div>
@@ -155,40 +198,49 @@ function SiteLayout() {
               ],
             },
           ].map((column) => (
-            <div className="grid content-start gap-2" key={column.heading}>
+            <div className="grid content-start gap-2.5" key={column.heading}>
               <h3 className="font-semibold text-foreground">{column.heading}</h3>
               {column.links.map((link) => (
-                <a className="hover:text-foreground" key={link.href} href={link.href}>
+                <a
+                  className="transition-colors hover:text-foreground"
+                  key={link.href}
+                  href={link.href}
+                >
                   {link.label}
                 </a>
               ))}
             </div>
           ))}
         </div>
-        <div className="flex flex-wrap items-center justify-between gap-3 border-t border-border bg-muted/25 px-6 py-4">
-          <span>© 2026 Kipivo</span>
-          {subscribedEmail ? (
-            <p role="status">{t("site.subscribed", { email: subscribedEmail })}</p>
-          ) : (
-            <form
-              className="flex items-center gap-2"
-              onSubmit={(event) => {
-                event.preventDefault();
-                setSubscribedEmail(String(new FormData(event.currentTarget).get("email")).trim());
-              }}
-            >
-              <Input
-                type="email"
-                name="email"
-                required
-                placeholder={t("site.subscribe")}
-                aria-label={t("site.subscribe")}
-              />
-              <Button type="submit" size="sm">
-                {t("site.submit")}
-              </Button>
-            </form>
-          )}
+        <div className="border-t border-border bg-muted/35">
+          <div className="mx-auto flex max-w-5xl flex-wrap items-center justify-between gap-3 px-4 py-4 sm:px-6">
+            <span>© 2026 Kipivo</span>
+            {subscribedEmail ? (
+              <p role="status" className="text-foreground">
+                {t("site.subscribed", { email: subscribedEmail })}
+              </p>
+            ) : (
+              <form
+                className="flex items-center gap-2"
+                onSubmit={(event) => {
+                  event.preventDefault();
+                  setSubscribedEmail(String(new FormData(event.currentTarget).get("email")).trim());
+                }}
+              >
+                <Input
+                  type="email"
+                  name="email"
+                  required
+                  className="h-8 w-52 text-xs"
+                  placeholder={t("site.subscribe")}
+                  aria-label={t("site.subscribe")}
+                />
+                <Button type="submit" size="sm" variant="secondary">
+                  {t("site.submit")}
+                </Button>
+              </form>
+            )}
+          </div>
         </div>
       </footer>
     </div>

@@ -76,35 +76,44 @@ function DownloadPage() {
             key={item.id}
             title={item.title}
             description={item.description}
-            actions={<Badge tone="info">{item.badge}</Badge>}
+            actions={<Badge tone={item.command ? "info" : "neutral"}>{item.badge}</Badge>}
           >
             {item.id === "desktop-macos" &&
               releases.map((r) => (
-                <section className="space-y-2 pb-4" key={r.file}>
-                  <a href={"/releases/" + r.file} download className="font-semibold underline">
+                <section
+                  className="mb-4 space-y-1.5 rounded-control border border-border bg-accent/40 p-3"
+                  key={r.file}
+                >
+                  <a
+                    href={"/releases/" + r.file}
+                    download
+                    className="font-semibold text-accent-foreground underline-offset-4 hover:underline"
+                  >
                     {t("site.download")} · {r.file}
                   </a>
-                  <code className="block break-all text-xs text-muted-foreground">
+                  <code className="block break-all font-mono text-[11px] text-muted-foreground">
                     SHA-256 {r.sha256}
                   </code>
                 </section>
               ))}
             {item.command ? (
-              <div className="relative rounded-md border border-border bg-muted/40 p-3 pr-20">
+              <div className="relative rounded-control border border-border bg-sidebar p-3.5 pr-20">
                 <pre className="whitespace-pre-wrap break-all font-mono text-xs leading-relaxed text-foreground">
                   {item.command}
                 </pre>
                 <Button
                   size="sm"
-                  variant="secondary"
-                  className="absolute top-2 right-2"
+                  variant={copiedId === item.id ? "primary" : "secondary"}
+                  className="absolute top-2.5 right-2.5"
                   onClick={() => item.command && handleCopy(item.id, item.command)}
                 >
                   {copiedId === item.id ? t("download.copied") : t("download.copy")}
                 </Button>
               </div>
             ) : (
-              <p className="text-sm text-muted-foreground">{t("download.pending")}</p>
+              <p className="rounded-control border border-dashed border-border px-3 py-2.5 text-sm text-muted-foreground">
+                {t("download.pending")}
+              </p>
             )}
           </Panel>
         ))}

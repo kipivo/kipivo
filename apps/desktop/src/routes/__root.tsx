@@ -1,5 +1,5 @@
 import { LocaleProvider, getClientLocale, useLocale, useTranslations } from "@kipivo/i18n/desktop";
-import { VoidmixProvider, AppDocument, documentHead } from "@kipivo/ui/web";
+import { AppDocument, AppThemeRoot, VoidmixProvider, documentHead } from "@kipivo/ui/web";
 import { createIsomorphicFn } from "@tanstack/react-start";
 import { getRequest, setResponseHeader } from "@tanstack/react-start/server";
 import { loadRequestLocale } from "@kipivo/i18n/server";
@@ -32,9 +32,11 @@ function DesktopLayout() {
   const { locale } = useLocale();
   const t = useTranslations();
   return (
-    <VoidmixProvider locale={locale} timeZone={Intl.DateTimeFormat().resolvedOptions().timeZone}>
-      <title>{t("cockpit.title")}</title>
-      <Outlet />
-    </VoidmixProvider>
+    <AppThemeRoot>
+      <VoidmixProvider locale={locale} timeZone={Intl.DateTimeFormat().resolvedOptions().timeZone}>
+        <title>{t("cockpit.title")}</title>
+        <Outlet />
+      </VoidmixProvider>
+    </AppThemeRoot>
   );
 }

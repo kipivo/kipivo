@@ -2,13 +2,13 @@ import { BotTemplatePicker } from "./bot-library";
 import type { CoreRpcClient } from "@kipivo/client";
 import { useTranslations } from "@kipivo/i18n/desktop";
 import type { Bot, BotConfig } from "@kipivo/protocol/domain";
-import { Button, ModelPicker, PathPicker } from "@kipivo/ui/web";
+import { Button, Checkbox, Input, ModelPicker, PathPicker, Select } from "@kipivo/ui/web";
 import { invoke } from "@tauri-apps/api/core";
 import { useEffect, useState } from "react";
 
 export const botField =
-  "block w-full rounded-md border border-border bg-background px-3 py-2 text-sm placeholder:text-muted-foreground";
-const panel = "mx-auto flex w-full max-w-xl flex-col gap-4 overflow-auto p-6 text-sm";
+  "block w-full rounded-control border border-input bg-background px-3 py-2 text-sm text-foreground transition-colors outline-none placeholder:text-muted-foreground focus:border-ring focus:ring-2 focus:ring-ring/20";
+const panel = "mx-auto flex w-full max-w-2xl flex-col gap-5 overflow-auto p-6 text-sm";
 type Profiles = Awaited<ReturnType<CoreRpcClient["providers"]["list"]>>;
 type Skill = Awaited<ReturnType<CoreRpcClient["skills"]["list"]>>[number];
 
@@ -126,23 +126,20 @@ export function BotEditor({
           defaultValue={bot?.instructions}
         />
       </label>
-      <label className="space-y-1">
-        <span>{t("bot.environment")}</span>
-        <select
-          className={botField}
+      <div className="space-y-1">
+        <Select
+          label={t("bot.environment")}
           value={environment}
-          onChange={(event) => setEnvironment(event.target.value as Bot["environment"])}
-        >
-          {(["local", "container", "remote"] as const).map((kind) => (
-            <option value={kind} key={kind}>
-              {t(`bot.${kind}`)}
-            </option>
-          ))}
-        </select>
+          onChange={(value) => setEnvironment(value as Bot["environment"])}
+          options={(["local", "container", "remote"] as const).map((kind) => ({
+            value: kind,
+            label: t(`bot.${kind}`),
+          }))}
+        />
         {environment === "remote" && (
-          <p className="text-sm text-destructive">{t("bot.remoteWarning")}</p>
+          <p className="text-xs text-destructive">{t("bot.remoteWarning")}</p>
         )}
-      </label>
+      </div>
       <fieldset className="space-y-2">
         <legend className="mb-1">{t("bot.skills")}</legend>
         {!skills?.length && (
@@ -240,23 +237,19 @@ export function BotFolders({
           pickLabel={t("bot.pick")}
           onPick={() => invoke<string | null>("kipivo_pick_folder")}
         />
-        <input
+        <Input
           aria-label={t("bot.folderName")}
-          className={botField}
           value={name}
           maxLength={72}
           onChange={(e) => setName(e.target.value)}
           placeholder={t("bot.folderName")}
         />
         <div className="flex items-center justify-between gap-2">
-          <label className="flex items-center gap-2">
-            <input
-              type="checkbox"
-              checked={writable}
-              onChange={(e) => setWritable(e.target.checked)}
-            />
-            {t("bot.grant")}
-          </label>
+          <Checkbox
+            checked={writable}
+            label={t("bot.grant")}
+            onChange={(e) => setWritable(e.target.checked)}
+          />
           <Button type="submit" disabled={busy || !path.trim() || bot.folders.length >= 32}>
             {t("bot.bind")}
           </Button>
@@ -295,21 +288,23 @@ export function BotFolders({
               </>
             ) : (
               <>
-                <select
-                  className="rounded-md border border-border bg-background p-2 text-xs"
+                <Select
+                  size="sm"
+                  className="w-36"
                   aria-label={t("bot.permission", { name: folder.name })}
                   disabled={busy}
                   value={folder.access}
-                  onChange={(event) => {
-                    const access = event.target.value === "write" ? "write" : "read";
+                  onChange={(value) => {
+                    const access = value === "write" ? "write" : "read";
                     void perform(async () =>
                       onChange(await rpc.bots.access({ ...scope, projectId: folder.id, access })),
                     );
                   }}
-                >
-                  <option value="read">{t("bot.read")}</option>
-                  <option value="write">{t("bot.write")}</option>
-                </select>
+                  options={[
+                    { value: "read", label: t("bot.read") },
+                    { value: "write", label: t("bot.write") },
+                  ]}
+                />
                 <Button
                   size="sm"
                   variant="ghost"

@@ -3,7 +3,7 @@ import type { BotDestination } from "../../lib/bot-types";
 import { sessionValid, type CoreRpcClient } from "@kipivo/client";
 import { useTranslations } from "@kipivo/i18n/desktop";
 import { getCurrentWindow } from "@tauri-apps/api/window";
-import { Button } from "@kipivo/ui/web";
+import { Badge, Button } from "@kipivo/ui/web";
 import { useEffect, useRef, useState } from "react";
 
 type SignalLink = BotDestination & {
@@ -200,15 +200,19 @@ export function BotPlanInbox({
       <Button
         size="sm"
         variant="secondary"
+        className="h-8 gap-1.5 border border-border/80 bg-background/80"
         aria-expanded={expanded}
         onClick={() => setExpanded(!expanded)}
       >
-        {t("plans.unread")} · {items.length + signals.length}
+        <span>{t("plans.unread")}</span>
+        <Badge size="sm" tone="warning">
+          {items.length + signals.length}
+        </Badge>
       </Button>
       {expanded && (
         <section
           aria-label={t("plans.unread")}
-          className="absolute right-0 top-full z-50 mt-2 max-h-80 w-80 max-w-[90vw] space-y-1 overflow-auto rounded-lg border border-border bg-card p-2 text-sm shadow-md"
+          className="absolute right-0 top-full z-50 mt-2 max-h-80 w-80 max-w-[90vw] space-y-1 overflow-auto rounded-panel border border-border bg-popover p-2 text-sm text-popover-foreground shadow-float"
         >
           {error && <p role="alert">{t("plans.error")}</p>}
           {signals.map((link) => (

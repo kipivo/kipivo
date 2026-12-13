@@ -1,10 +1,11 @@
 import { useTranslations } from "@kipivo/i18n/desktop";
-import { Button } from "@kipivo/ui/web";
+import { Alert, Button, Select } from "@kipivo/ui/web";
 import { useWorkbenchEvents, type WorkbenchProps } from "./use-workbench-events";
 import { Health } from "./workbench-health";
 import { TaskCenter, Today, Results } from "./workbench-feeds";
 import { WorkbenchWatch } from "./workbench-watch";
-const field = "max-w-52 rounded-md border border-border bg-background px-2 py-1.5 text-sm";
+
+const ALL_BOTS = "__all__";
 
 export function BotWorkbench(props: WorkbenchProps) {
   const { activity, rpc, userId, onOpen, onChat, onSettings, onRun, onReconnect } = props;
@@ -18,41 +19,49 @@ export function BotWorkbench(props: WorkbenchProps) {
     attention: brief.attention.length,
     finished: brief.finished.length,
   });
+  const botOptions = [
+    { value: ALL_BOTS, label: t("desk.all") },
+    ...(data?.bots.map((b) => ({ value: b.botId, label: b.name })) ?? []),
+  ];
+
   return (
-    <section className="min-w-0 flex-1 overflow-y-auto bg-card px-6 py-4 text-sm">
-      <div className="mx-auto max-w-6xl space-y-5">
-        <header className="flex flex-wrap items-center justify-between gap-2 border-b border-border pb-3">
-          <nav className="flex flex-wrap gap-1">
-            {(["today", "center", "results", "health"] as const).map((key) => (
-              <Button
-                key={key}
-                variant={tab === key ? "secondary" : "ghost"}
-                size="sm"
-                aria-pressed={tab === key}
-                onClick={() => switchTab(key)}
-              >
-                {t(`desk.${key}`)}
-              </Button>
-            ))}
+    <section className="min-w-0 flex-1 overflow-y-auto bg-background px-6 py-5 text-sm">
+      <div className="mx-auto max-w-6xl space-y-6">
+        <header className="flex flex-wrap items-center justify-between gap-3 border-b border-border pb-4">
+          <nav className="flex flex-wrap items-center gap-0.5 rounded-lg border border-border/70 bg-muted/65 p-0.5">
+            {(["today", "center", "results", "health"] as const).map((key) => {
+              const active = tab === key;
+              return (
+                <Button
+                  key={key}
+                  variant="ghost"
+                  size="sm"
+                  className={
+                    active
+                      ? "h-7 bg-card px-3 text-foreground shadow-xs hover:bg-card"
+                      : "h-7 px-3 text-muted-foreground hover:text-foreground"
+                  }
+                  aria-pressed={active}
+                  onClick={() => switchTab(key)}
+                >
+                  {t(`desk.${key}`)}
+                </Button>
+              );
+            })}
           </nav>
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
             {tab !== "health" && (
-              <select
+              <Select
+                size="sm"
+                className="w-44"
                 aria-label={t("desk.choose")}
-                value={selected?.botId ?? ""}
-                className={field}
-                onChange={(e) => setBot(e.target.value)}
-              >
-                <option value="">{t("desk.all")}</option>
-                {data?.bots.map((b) => (
-                  <option key={b.botId} value={b.botId}>
-                    {b.name}
-                  </option>
-                ))}
-              </select>
+                value={selected?.botId ?? ALL_BOTS}
+                options={botOptions}
+                onChange={(value) => setBot(value === ALL_BOTS ? "" : value)}
+              />
             )}
             <Button
-              variant="ghost"
+              variant="secondary"
               size="sm"
               onClick={() => {
                 reload();
@@ -61,22 +70,26 @@ export function BotWorkbench(props: WorkbenchProps) {
             >
               {t("desk.refresh")}
             </Button>
-            <Button size="sm" onClick={onChat}>
+            <Button size="sm" variant="primary" onClick={onChat}>
               {t("desk.chat")}
             </Button>
           </div>
         </header>
-        {error ? <p role="alert">{t("desk.failed")}</p> : !data ? <p>{t("bot.wait")}</p> : null}
+        {error ? (
+          <Alert tone="error">{t("desk.failed")}</Alert>
+        ) : !data ? (
+          <p className="py-8 text-center text-sm text-muted-foreground">{t("bot.wait")}</p>
+        ) : null}
         {tab === "center" && data && (
           <>
-            <p role="status" className="text-sm text-muted-foreground">
+            <p role="status" className="text-xs text-muted-foreground">
               {summary}
             </p>
             <TaskCenter events={events.center} />
           </>
         )}
         {tab === "today" && data && (
-          <Today events={events.today} onOpen={onOpen} summary={summary} />
+          <Today events={events.today} brief={brief} onOpen={onOpen} summary={summary} />
         )}
         {data && (tab === "today" || tab === "center") && (
           <WorkbenchWatch activity={activity} bot={bot} bots={data.bots} onOpen={onOpen} />

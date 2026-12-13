@@ -2,7 +2,7 @@ import { PasswordResetConfirmInputSchema } from "@kipivo/auth";
 import { authErrorKey, type AuthErrorKey } from "@kipivo/i18n";
 import { useTranslations } from "@kipivo/i18n/web";
 import { createAuthClient } from "@kipivo/auth/client";
-import { Badge, Button } from "@kipivo/ui/web";
+import { Alert, Badge, Button, Input } from "@kipivo/ui/web";
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { useMemo, useState } from "react";
 
@@ -41,37 +41,32 @@ function ResetPasswordPage() {
   }
 
   return (
-    <div className="mx-auto max-w-md space-y-5 rounded-xl border border-border bg-card p-6">
-      <div className="space-y-1">
+    <div className="mx-auto max-w-md space-y-5 rounded-panel border border-border bg-card p-6 shadow-card">
+      <div className="space-y-1.5">
         <Badge tone="info">{t("reset.password")}</Badge>
-        <h1 className="text-xl font-semibold text-foreground">{t("reset.title")}</h1>
+        <h1 className="text-xl font-semibold tracking-tight text-foreground">{t("reset.title")}</h1>
       </div>
       <div className="space-y-3">
-        <input
+        <Input
           type="text"
           value={token}
           onChange={(e) => setToken(e.target.value)}
           placeholder={t("reset.token")}
-          className="w-full rounded-md border border-border bg-background px-3 py-2 font-mono text-xs"
+          className="font-mono text-xs"
         />
-        <input
+        <Input
           type="password"
           autoComplete="new-password"
           maxLength={128}
           value={newPassword}
           onChange={(e) => setNewPassword(e.target.value)}
           placeholder={t("reset.placeholder")}
-          className="w-full rounded-md border border-border bg-background px-3 py-2 text-sm"
         />
         <Button variant="primary" className="w-full" onClick={() => void handleConfirm()}>
           {t("reset.update")}
         </Button>
       </div>
-      {status && (
-        <p className="text-sm text-amber-500" role="status">
-          {t(status)}
-        </p>
-      )}
+      {status && <Alert tone={status === "reset.success" ? "info" : "error"}>{t(status)}</Alert>}
     </div>
   );
 }

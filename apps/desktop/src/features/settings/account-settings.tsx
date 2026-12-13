@@ -1,5 +1,5 @@
 import { LanguageSelect, useLocale, useTranslations } from "@kipivo/i18n/desktop";
-import { Badge, Button } from "@kipivo/ui/web";
+import { Avatar, Badge, Button, ThemeSegmented } from "@kipivo/ui/web";
 import { useState } from "react";
 import type { CoreHealthSnapshot, DesktopAuthAccount } from "../../lib/desktop-account";
 
@@ -51,26 +51,37 @@ export function AccountSettings({
   return (
     <div className="divide-y divide-border">
       <div className="flex items-center gap-4 pb-5">
-        <span
+        <Avatar
           aria-hidden="true"
-          className="grid size-12 shrink-0 place-items-center rounded-full bg-muted text-lg font-semibold"
-        >
-          {Array.from(user.name.trim() || user.email)[0]?.toUpperCase()}
-        </span>
+          name={user.name.trim() || user.email}
+          size={40}
+          status={health ? "online" : "away"}
+        />
         <div className="min-w-0 break-words">
-          <h2 className="text-base font-semibold">{user.name}</h2>
-          <p className="text-muted-foreground">{user.email}</p>
+          <h2 className="text-base font-semibold tracking-tight text-foreground">{user.name}</h2>
+          <p className="text-xs text-muted-foreground">{user.email}</p>
         </div>
+      </div>
+      <div className="flex flex-wrap items-center justify-between gap-2 py-4">
+        <span>{t("common.theme")}</span>
+        <ThemeSegmented
+          label={t("common.theme")}
+          labels={{
+            light: t("common.themeLight"),
+            dark: t("common.themeDark"),
+            system: t("common.themeSystem"),
+          }}
+        />
+      </div>
+      <div className="flex items-center justify-between gap-2 py-4">
+        <span>{t("common.language")}</span>
+        <LanguageSelect />
       </div>
       <div className="flex flex-wrap items-center justify-between gap-2 py-4">
         <span>{t("desktop.expires")}</span>
         <time className="text-muted-foreground tabular-nums" dateTime={expiresAt}>
           {new Date(expiresAt).toLocaleString(locale, { dateStyle: "medium", timeStyle: "short" })}
         </time>
-      </div>
-      <div className="flex items-center justify-between gap-2 py-4">
-        <span>{t("common.language")}</span>
-        <LanguageSelect />
       </div>
       <div className="flex items-start justify-between gap-3 py-4">
         <details className="min-w-0">
@@ -81,7 +92,7 @@ export function AccountSettings({
             </Badge>
           </summary>
           {health && (
-            <div className="mt-2 space-y-1 break-all text-xs text-muted-foreground">
+            <div className="mt-2 space-y-1 break-all font-mono text-xs text-muted-foreground">
               <p>{t("setup.host", { id: health.hostId })}</p>
               <p>
                 {t("setup.version")} {health.version}

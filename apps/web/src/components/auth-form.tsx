@@ -1,4 +1,4 @@
-import { Badge } from "@kipivo/ui/web";
+import { Badge, BrandMark } from "@kipivo/ui/web";
 
 import { NativeConsent } from "./native-consent";
 import { EmailCredentials } from "./email-credentials";
@@ -43,15 +43,7 @@ export function AuthForm(props: AuthFormProps) {
         className="rounded-panel border border-border bg-card p-5 shadow-card sm:p-7"
       >
         <div className="flex items-center gap-2 text-sm font-semibold tracking-tight">
-          <span
-            aria-hidden="true"
-            className="grid size-5 grid-cols-2 gap-0.5 rounded bg-foreground p-1 text-background"
-          >
-            <span className="rounded-[1px] bg-current" />
-            <span className="rounded-[1px] bg-current opacity-40" />
-            <span className="rounded-[1px] bg-current opacity-40" />
-            <span className="rounded-[1px] bg-current" />
-          </span>
+          <BrandMark />
           Kipivo
         </div>
         <div

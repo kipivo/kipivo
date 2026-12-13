@@ -345,7 +345,8 @@ for (const engine of [chromium, webkit]) {
         await click("后台任务");
         const title = (text) => page.getByText(text, { exact: true });
         await title("Review changes").waitFor();
-        await page.getByRole("combobox").selectOption("bot1");
+        await activate(page.getByRole("combobox", { name: "选择 Bot" }));
+        await activate(page.getByRole("option", { name: "Local Bot", exact: true }));
         await title("Review changes").waitFor({ state: "detached" });
         await title("Validate docs").waitFor();
         const search = page.getByRole("searchbox");
@@ -395,15 +396,19 @@ for (const engine of [chromium, webkit]) {
     await t.test(
       "history can start a task only after a writable target and confirmation",
       async (t) => {
-        const { page, click, button } = await open(t);
+        const { page, click, button, activate } = await open(t);
+        const pickDoc = async () => {
+          await activate(page.getByRole("combobox", { name: "选择一个可写的目标文件夹" }));
+          await activate(page.getByRole("option", { name: /Docs/ }));
+        };
         await click("转为任务");
         assert.equal(await button("确认执行").isDisabled(), true);
-        await page.getByRole("combobox", { name: "选择一个可写的目标文件夹" }).selectOption("doc");
+        await pickDoc();
         await click("取消");
         assert.equal(await page.evaluate(() => window.reqs.length), 0);
         await click("转为任务");
         assert.equal(await button("确认执行").isDisabled(), true);
-        await page.getByRole("combobox", { name: "选择一个可写的目标文件夹" }).selectOption("doc");
+        await pickDoc();
         await click("确认执行");
         await page.getByTitle("run-accepted").waitFor();
         assert.deepEqual(await page.evaluate(() => window.reqs), [

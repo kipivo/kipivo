@@ -7,6 +7,10 @@ export const storageKey = "kipivo.locale";
 
 const en = defineMessages({
   language: "Language",
+  theme: "Appearance",
+  themeLight: "Light",
+  themeDark: "Dark",
+  themeSystem: "System",
   signIn: "Sign In",
   signUp: "Create Account",
   signOut: "Sign Out",
@@ -36,6 +40,10 @@ const en = defineMessages({
 });
 const zh = defineLocale<typeof en>()({
   language: "语言",
+  theme: "外观主题",
+  themeLight: "浅色",
+  themeDark: "深色",
+  themeSystem: "跟随系统",
   signIn: "登录",
   signUp: "创建账号",
   signOut: "退出登录",

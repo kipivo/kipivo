@@ -40,6 +40,14 @@ export const zh = defineLocale<typeof en>()({
     worktreesText:
       "基于 base_sha 校验 .kipivo.toml，支持无头 VT 屏幕快照和最多 64 个裸机并发槽位。",
     slots: "并发工作树槽位",
+    previewCore: "本地 Core · UDS 0600",
+    previewRunner: "kipivod · 4 个并发工作树",
+    previewApproval: "SHA-256 摘要已验证",
+    previewSummary: "源码不上传云端 · Node 24 内置 SQLite + FTS5",
+    ctaTitle: "源码留在本地，智能体随时待命。",
+    ctaDescription: "安装 Kipivo 桌面控制台或主机运行时，登录后即可跨设备管理配对与撤销。",
+    ctaPrimary: "下载 Kipivo",
+    ctaSecondary: "创建账号",
   },
   download: {
     mac: "Kipivo 桌面端（macOS）",

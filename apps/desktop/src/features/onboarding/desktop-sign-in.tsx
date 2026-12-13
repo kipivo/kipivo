@@ -2,7 +2,7 @@ import { allowLocal, localApi, productionApi } from "../../lib/auth-endpoint";
 import { useTranslations, LanguageSelect } from "@kipivo/i18n/desktop";
 import { authErrorKey, type AuthErrorKey } from "@kipivo/i18n";
 import { createAuthClient, startNativeBrowserAuth } from "@kipivo/auth/client";
-import { Button, Dialog } from "@kipivo/ui/web";
+import { Alert, BrandMark, Button, Dialog, Input } from "@kipivo/ui/web";
 import { invoke } from "@tauri-apps/api/core";
 import { useEffect, useMemo, useRef, useState } from "react";
 
@@ -33,7 +33,7 @@ export function DesktopSignIn(props: DesktopOnboardingGateProps) {
   const t = useTranslations();
   const [open, setOpen] = useState(true);
   return (
-    <main className="grid w-full min-h-dvh place-items-center bg-muted/40 text-foreground">
+    <main className="grid w-full min-h-dvh place-items-center bg-background text-foreground">
       {open ? (
         <SignInDialog
           isTauri={props.isTauri}
@@ -41,9 +41,12 @@ export function DesktopSignIn(props: DesktopOnboardingGateProps) {
           close={() => setOpen(false)}
         />
       ) : (
-        <div className="flex flex-col items-center gap-5">
-          <h1 className="text-3xl font-semibold tracking-tight">Kipivo</h1>
-          <Button className="min-w-40" aria-haspopup="dialog" onClick={() => setOpen(true)}>
+        <div className="flex flex-col items-center gap-5 rounded-panel border border-border bg-card px-10 py-8 shadow-card">
+          <div className="flex items-center gap-2.5">
+            <BrandMark className="size-7" />
+            <h1 className="text-2xl font-semibold tracking-tight">Kipivo</h1>
+          </div>
+          <Button className="min-w-44" aria-haspopup="dialog" onClick={() => setOpen(true)}>
             {t("common.signIn")}
           </Button>
           <LanguageSelect />
@@ -259,20 +262,19 @@ function SignInDialog({
             {authMode === "sign-up" && (
               <label className="flex flex-col gap-1 text-xs">
                 <span className="font-medium text-foreground">{t("common.fullName")}</span>
-                <input
+                <Input
                   type="text"
                   value={name}
                   onChange={(e) => setName(e.target.value)}
                   autoComplete="name"
                   maxLength={80}
                   required
-                  className="rounded-md border border-border bg-background px-3 py-2 text-sm text-foreground focus:border-ring focus:outline-hidden placeholder:text-muted-foreground"
                 />
               </label>
             )}
             <label className="flex flex-col gap-1 text-xs">
               <span className="font-medium text-foreground">{t("common.email")}</span>
-              <input
+              <Input
                 ref={emailInput}
                 type="email"
                 value={email}
@@ -280,12 +282,11 @@ function SignInDialog({
                 placeholder="you@company.com"
                 autoComplete="email"
                 required
-                className="rounded-md border border-border bg-background px-3 py-2 text-sm text-foreground focus:border-ring focus:outline-hidden placeholder:text-muted-foreground"
               />
             </label>
             <label className="flex flex-col gap-1 text-xs">
               <span className="font-medium text-foreground">{t("common.password")}</span>
-              <input
+              <Input
                 type="password"
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
@@ -294,14 +295,13 @@ function SignInDialog({
                 maxLength={128}
                 minLength={authMode === "sign-up" ? 10 : 1}
                 required
-                className="rounded-md border border-border bg-background px-3 py-2 text-sm text-foreground focus:border-ring focus:outline-hidden placeholder:text-muted-foreground"
               />
             </label>
 
             {authError && (
-              <p role="alert" className="text-xs text-destructive">
+              <Alert tone="error" className="text-xs">
                 {t(authError)}
-              </p>
+              </Alert>
             )}
             <Button type="submit" className="mt-1 h-9" disabled={authBusy}>
               {busy === "email" || busy === "saving"
