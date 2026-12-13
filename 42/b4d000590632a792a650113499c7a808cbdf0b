@@ -1,0 +1,21 @@
+packages/daemon/src/adapters/pi-harness.ts
+  s_d4677f991ef9c9::t_fb751804afbe14 6,23-24,272-273,300-301,332,341-346,360-365,369,374-384,389,399,402,411,430-474,482,492-493,497,500,503,517-518,521,530,537,553
+packages/daemon/src/adapters/pi-tools.ts
+  s_d4677f991ef9c9::t_acbac11d93d990 1-240
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.6.24",
+  "base_commit_sha": "42b4d000590632a792a650113499c7a808cbdf0b",
+  "prompts": {},
+  "sessions": {
+    "s_d4677f991ef9c9": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a26948-4d46-7850-be4d-bff71f744bc8",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "Zack <heyloyep@gmail.com>"
+    }
+  }
+}
