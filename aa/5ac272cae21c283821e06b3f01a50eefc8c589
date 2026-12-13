@@ -1,0 +1,43 @@
+packages/protocol/src/domain/bot-automations.ts
+  s_d4677f991ef9c9::t_26b7c83cbab055 15
+  s_d4677f991ef9c9::t_922624d86aaca1 18-23,25,41
+packages/client/src/index.ts
+  s_d4677f991ef9c9::t_922624d86aaca1 251
+packages/client/src/bot-automation-template.test.ts
+  s_d4677f991ef9c9::t_922624d86aaca1 1-34
+packages/daemon/src/bot-automations-github.ts
+  s_d4677f991ef9c9::t_20bc3d25dac599 1-55
+packages/daemon/src/routine-scheduler.test.ts
+  s_d4677f991ef9c9::t_52f9fb9ed8977b 94
+packages/daemon/src/bot-automations.ts
+  s_d4677f991ef9c9::t_7b36860cf0318b 154,158-163
+  s_d4677f991ef9c9::t_cf8effd5e48e4f 2,157,164,501
+  s_d4677f991ef9c9::t_a585f55c89c001 131
+  s_d4677f991ef9c9::t_20bc3d25dac599 1,31,43-45,47-49,198-199,425-429
+packages/contract/src/core/bot-automations.ts
+  s_d4677f991ef9c9::t_7b36860cf0318b 14-16
+packages/client/src/bot-plan-template.ts
+  s_d4677f991ef9c9::t_922624d86aaca1 82-114
+packages/daemon/src/bot-automations.test.ts
+  s_d4677f991ef9c9::t_20bc3d25dac599 106,444,683-736
+  s_d4677f991ef9c9::t_ce4a7c481648ff 45-49,737
+docs/operations/bot-automations.md
+  s_d4677f991ef9c9::t_97bcad752ac2a7 5-6
+  s_d4677f991ef9c9::t_26b7c83cbab055 7-20,32,103-116
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.6.24",
+  "base_commit_sha": "aa5ac272cae21c283821e06b3f01a50eefc8c589",
+  "prompts": {},
+  "sessions": {
+    "s_d4677f991ef9c9": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a26948-4d46-7850-be4d-bff71f744bc8",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "Zack <heyloyep@gmail.com>"
+    }
+  }
+}
