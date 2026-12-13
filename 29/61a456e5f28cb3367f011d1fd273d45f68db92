@@ -1,0 +1,117 @@
+apps/desktop/src/adapters/desktop-session.ts
+  s_d4677f991ef9c9::t_d98c9b41428934 5
+apps/desktop/src/features/bot/bot-actions.tsx
+  s_d4677f991ef9c9::t_98c2eaec2c72d0 10
+apps/desktop/src/features/bot/bot-chat-controls.tsx
+  s_d4677f991ef9c9::t_e05e59c4b42c0f 1,4,9,18,33,56,112
+apps/desktop/src/features/bot/bot-chat-footer.tsx
+  s_d4677f991ef9c9::t_317e81c3fe1e9d 1-3,18,40-41,46-58,60-96,269-270
+apps/desktop/src/features/bot/bot-consult.tsx
+  s_d4677f991ef9c9::t_805eb35b1b31b6 7
+apps/desktop/src/features/bot/bot-history.tsx
+  s_d4677f991ef9c9::t_72118fe9757c3b 11,20,46,147
+apps/desktop/src/features/bot/bot-memories.tsx
+  s_d4677f991ef9c9::t_7a55e1793c93c4 121,233-285,311-373,375-407,410-416,418-419,421,426-459,461,463-467,469-481,483-492,529-551,601
+apps/desktop/src/features/bot/bot-messages.tsx
+  s_d4677f991ef9c9::t_b219a1996c75d7 1,14,27,40,44-56,58,116,165,168,195-202
+apps/desktop/src/features/bot/bot-pane.tsx
+  s_d4677f991ef9c9::t_73401e8f0b7c9b 1,46-48,60-72,75,259,283
+apps/desktop/src/features/bot/bot-plan-inbox.tsx
+  s_d4677f991ef9c9::t_caa376012b6eae 2
+apps/desktop/src/features/bot/bot-quick-access.tsx
+  s_d4677f991ef9c9::t_509c9e047b6b19 9
+apps/desktop/src/features/bot/bot-run-card.tsx
+  s_d4677f991ef9c9::t_753af0a1f368a3 4-5,14,30,36
+apps/desktop/src/features/bot/bot-sidebar.tsx
+  s_d4677f991ef9c9::t_dd784b81fd3c32 7,19-20
+apps/desktop/src/features/bot/bot-task-confirmation.tsx
+  s_d4677f991ef9c9::t_086ffa3ee1a863 10
+apps/desktop/src/features/bot/bot-workbench-chat.tsx
+  s_d4677f991ef9c9::t_9cd85977f85ce5 1,7,33-35,235
+apps/desktop/src/features/bot/use-bot-activity.ts
+  s_d4677f991ef9c9::t_84fa6ca0312b15 4-6,9-48,52-53,69,78,81,90,103-104,108
+apps/desktop/src/features/bot/use-bot-conversation.ts
+  s_d4677f991ef9c9::t_d917340b81efdd 2-4,21-24,50-56,59,86,96,98
+apps/desktop/src/features/bot/use-bot-delivery.ts
+  s_d4677f991ef9c9::t_5dc15c8252a80d 1,4-6,25,29-38,50,59-66,68-72,74-77,80-81,90,94-97,99,103,106,108,112
+apps/desktop/src/features/bot/use-bot-draft.ts
+  s_d4677f991ef9c9::t_b6547ba8989049 1,3-4,9-23,29,34-35,58-60,64,71-91
+apps/desktop/src/features/bot/use-bot-management.ts
+  s_d4677f991ef9c9::t_655178be815fe8 1-146
+apps/desktop/src/features/bot/use-bot-pane.ts
+  s_d4677f991ef9c9::t_1e8dceda0b4d47 1-5,10-12,15-16,26,49,60-85,88,105-107,111-114,126-132,134-135,151-167,174,185-201,226,234-235,237,251,253,259,265,271,280-281
+apps/desktop/src/features/bot/use-reply-stop.ts
+  s_d4677f991ef9c9::t_87bb9c8096a67b 1-25
+apps/desktop/src/features/bot/use-workbench-events.ts
+  s_d4677f991ef9c9::t_0d035fd1cffaf9 5,8-28,48-50,83,109
+apps/desktop/src/features/cockpit/cockpit-header.tsx
+  s_d4677f991ef9c9::t_2d045a126d8fdf 1,26,30,97,107,117,119
+apps/desktop/src/features/cockpit/local-cockpit.tsx
+  s_d4677f991ef9c9::t_d4f05f9672cc95 1-3,36,51,55,91,136,184,253-254,263-264,292-308
+apps/desktop/src/features/cockpit/run-chat.tsx
+  s_d4677f991ef9c9::t_a881b5e2899a0b 1,25,36,38-42,188
+apps/desktop/src/features/cockpit/use-cockpit-models.ts
+  s_d4677f991ef9c9::t_5ba29d3f43782d 2-4,7-19,21-23,25-26,30,34,37,42
+apps/desktop/src/features/cockpit/use-cockpit-panes.ts
+  s_d4677f991ef9c9::t_f6391eda0ba66e 3,5-6,14,17,20-21
+apps/desktop/src/features/cockpit/use-cockpit-session.ts
+  s_d4677f991ef9c9::t_15c73d23af4515 6,8-10,12,25,28-31,35,39,45-46,50-51,54,56,88
+apps/desktop/src/features/cockpit/use-cockpit-stream.ts
+  s_d4677f991ef9c9::t_cb1132062150ad 1,3,5,7-9
+apps/desktop/src/features/cockpit/use-floating-chat.ts
+  s_d4677f991ef9c9::t_cd13cd7d7645d5 1
+apps/desktop/src/features/cockpit/use-local-cockpit.tsx
+  s_d4677f991ef9c9::t_a3f616a4a23764 1-2,6,21-22,47-52,54-69,76,80,84-85,90,106,117,124,127,138,186,194,211,224,233,250,298,316,329
+apps/desktop/src/features/cockpit/use-workspace-snapshot.ts
+  s_d4677f991ef9c9::t_997e4afeec89ad 1,3-6,12-44,49,51,53-78,81-90,92-93
+apps/desktop/src/features/cockpit/workspace-terminal.tsx
+  s_d4677f991ef9c9::t_df7acaaf8f963e 1-2,22,24,33-36,136
+apps/desktop/src/features/onboarding/onboarding-gate.tsx
+  s_d4677f991ef9c9::t_758cfd73f982d5 1
+apps/desktop/src/features/onboarding/workspace-setup.tsx
+  s_d4677f991ef9c9::t_041b5827c61bd3 7-8,10-12,24,95-131,174-233,235-272,274-324,326-338,340-362,364-373,375,377-388,390-410,412-419,421-432,434
+apps/desktop/src/hooks/use-workspace-events.ts
+  s_d4677f991ef9c9::t_b458555dcd5b2b 1,5-6,10,16-17,24-26,53-55,66,91,95-97,100,122,124,172
+apps/desktop/src/lib/bot-types.ts
+  s_d4677f991ef9c9::t_6ce2fdd267269a 1-14
+apps/desktop/src/lib/desktop-account.ts
+  s_d4677f991ef9c9::t_c4420bf846cdfc 1-15
+apps/desktop/src/lib/workspace-sync.ts
+  s_d4677f991ef9c9::t_6d87eed2126810 1-119
+apps/desktop/src/routes/index.tsx
+  s_d4677f991ef9c9::t_8f5c1b624019e4 10-11,17,59-60,65,71,152-154
+apps/desktop/src/stores/bot-pane-store.ts
+  s_d4677f991ef9c9::t_e7c734f6ffee3d 1-150
+apps/desktop/src/stores/cockpit-store.ts
+  s_d4677f991ef9c9::t_d6f7979afe0aec 1-67
+apps/desktop/src/stores/navigation-store.ts
+  s_d4677f991ef9c9::t_005e5e615e0577 1-27
+apps/desktop/src/stores/stream-store.ts
+  s_d4677f991ef9c9::t_c145db9cbf0b00 1-77
+apps/desktop/src/stores/workspace-store.ts
+  s_d4677f991ef9c9::t_20778943a03850 1-56
+apps/desktop/tests/composer/browser.mjs
+  s_d4677f991ef9c9::t_956b59b19c1c02 59-69,231,247-250,255-256
+apps/desktop/tests/composer/fixture.jsx
+  s_d4677f991ef9c9::t_b7c4fd51e4846c 1,63-67,130
+apps/desktop/tests/stores.test.mjs
+  s_d4677f991ef9c9::t_e75cd23d8f78dc 1-119
+apps/desktop/tests/workspace-sync.test.mjs
+  s_d4677f991ef9c9::t_e30d345e154117 1-102
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.6.24",
+  "base_commit_sha": "2961a456e5f28cb3367f011d1fd273d45f68db92",
+  "prompts": {},
+  "sessions": {
+    "s_d4677f991ef9c9": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a26948-4d46-7850-be4d-bff71f744bc8",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "Zack <heyloyep@gmail.com>"
+    }
+  }
+}
