@@ -1,0 +1,21 @@
+apps/desktop/tests/composer/browser.mjs
+  s_d4677f991ef9c9::t_067938ed65af4b 55,59-82
+apps/desktop/tests/composer/fixture.jsx
+  s_d4677f991ef9c9::t_a80a67b1670688 1,133-160,164-166
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.6.24",
+  "base_commit_sha": "7dcc2da3aa2c206eeafa54d03eecd6685ef663d9",
+  "prompts": {},
+  "sessions": {
+    "s_d4677f991ef9c9": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a26948-4d46-7850-be4d-bff71f744bc8",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "Zack <heyloyep@gmail.com>"
+    }
+  }
+}
