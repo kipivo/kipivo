@@ -32,29 +32,20 @@ export function createBindings<const Base extends MessageTree>(
     );
   }
 
-  function LanguageSelect() {
+  function useLanguageSelect() {
     const { locale, setLocale } = useLocale();
-    return (
-      <select
-        aria-label={common[locale].language}
-        className="rounded-md border border-border bg-background px-2 py-1 text-xs text-foreground"
-        value={locale}
-        onChange={(event) => {
-          const next = event.currentTarget.value;
-          if (i18n.isLocale(next)) void setLocale(next);
-        }}
-      >
-        {locales.map((item) => (
-          <option key={item} value={item} lang={item}>
-            {labels[item]}
-          </option>
-        ))}
-      </select>
-    );
+    return {
+      "aria-label": common[locale].language,
+      value: locale,
+      options: locales.map((item) => ({ value: item, label: labels[item] })),
+      onChange(next: string) {
+        if (i18n.isLocale(next)) void setLocale(next);
+      },
+    };
   }
   return {
     LocaleProvider,
-    LanguageSelect,
+    useLanguageSelect,
     useTranslations,
     useLocale,
     getClientLocale: () => detectClientLocale(i18n, { storageKey }),

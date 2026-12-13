@@ -2,7 +2,7 @@ import { BotReviewPanel } from "./bot-review";
 import type { CoreRpcClient } from "@kipivo/client";
 import { useTranslations } from "@kipivo/i18n/desktop";
 import type { Bot, BotLessonDraft, BotLessonRun, BotMemory } from "@kipivo/protocol/domain";
-import { Button } from "@kipivo/ui/web";
+import { Select, Button } from "@kipivo/ui/web";
 import { useEffect, useState } from "react";
 import { botField as field } from "./bot-settings";
 
@@ -295,23 +295,24 @@ export function BotSkillsPane(props: Props) {
           ) : (
             <>
               <div className="flex gap-2">
-                <select
-                  className={field}
+                <Select
+                  size="sm"
+                  className="w-full"
                   aria-label={t("library.memoryFilter")}
                   disabled={busy}
                   value={project}
-                  onChange={(e) => {
-                    setProject(e.target.value);
+                  onChange={(nextValue) => {
+                    setProject(nextValue);
                     setNotice(false);
                   }}
-                >
-                  <option value="">{t("library.everyScope")}</option>
-                  {bot.folders.map((f) => (
-                    <option key={f.id} value={f.id}>
-                      {f.name} · {f.rootPath}
-                    </option>
-                  ))}
-                </select>
+                  options={[
+                    { value: "", label: t("library.everyScope") },
+                    ...bot.folders.map((f) => ({
+                      value: f.id,
+                      label: `${f.name} · ${f.rootPath}`,
+                    })),
+                  ]}
+                />
                 <Button
                   size="sm"
                   variant="secondary"

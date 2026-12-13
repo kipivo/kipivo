@@ -1,7 +1,7 @@
 import type { CoreRpcClient } from "@kipivo/client";
 import { useTranslations } from "@kipivo/i18n/desktop";
 import type { Bot, BotReview, BotRepeatDraft, BotThread } from "@kipivo/protocol/domain";
-import { Button } from "@kipivo/ui/web";
+import { Select, Button } from "@kipivo/ui/web";
 import { useEffect, useState } from "react";
 import { BotGuides } from "./bot-guides";
 import { BotAutomationDraft } from "./bot-automations";
@@ -109,20 +109,18 @@ export function BotReviewPanel({
   return (
     <section className="space-y-4">
       <div className="flex items-center gap-2">
-        <select
-          className={botField}
+        <Select
+          size="sm"
+          className="w-full"
           aria-label={t("library.memoryFilter")}
           value={project}
           disabled={busy}
-          onChange={(e) => setProject(e.target.value)}
-        >
-          <option value="">{t("library.everyScope")}</option>
-          {bot.folders.map((f) => (
-            <option key={f.id} value={f.id}>
-              {folder(f.id)}
-            </option>
-          ))}
-        </select>
+          onChange={setProject}
+          options={[
+            { value: "", label: t("library.everyScope") },
+            ...bot.folders.map((f) => ({ value: f.id, label: folder(f.id) })),
+          ]}
+        />
         <Button
           size="sm"
           variant="secondary"

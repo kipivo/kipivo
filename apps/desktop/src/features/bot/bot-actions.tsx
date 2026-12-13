@@ -1,7 +1,7 @@
 import type { CoreRpcClient } from "@kipivo/client";
 import type { Bot, Run } from "@kipivo/protocol/domain";
 import { useTranslations } from "@kipivo/i18n/desktop";
-import { Button } from "@kipivo/ui/web";
+import { Select, Button } from "@kipivo/ui/web";
 import { invoke } from "@tauri-apps/api/core";
 import { useRef, useState } from "react";
 import { reviewRequest, reviewableLinks } from "../../lib/bot-handoff";
@@ -160,24 +160,20 @@ export function ReplyActions({
     return (
       <div className="flex flex-wrap gap-3 text-xs text-muted-foreground">
         {links.length > 0 && (
-          <select
+          <Select
+            size="sm"
             aria-label={t("assist.reviewLink")}
-            className="max-w-60 truncate bg-background"
+            className="max-w-60"
             value=""
             disabled={busy}
-            onChange={(e) => {
-              if (links.includes(e.target.value)) onLink(e.target.value);
+            onChange={(nextValue) => {
+              if (links.includes(nextValue)) onLink(nextValue);
             }}
-          >
-            <option value="" disabled>
-              {t("assist.reviewLink")}
-            </option>
-            {links.map((link) => (
-              <option key={link} value={link}>
-                {link}
-              </option>
-            ))}
-          </select>
+            options={[
+              { value: "", label: t("assist.reviewLink"), disabled: true },
+              ...links.map((link) => ({ value: link, label: link })),
+            ]}
+          />
         )}
         {choices.length > 0 && (
           <button
@@ -235,19 +231,20 @@ export function ReplyActions({
         <fieldset className="space-y-2" disabled={pending || busy}>
           {panel === "review" && (
             <>
-              <select
-                className={field}
+              <Select
+                size="sm"
+                className="w-full"
                 aria-label={t("assist.choose")}
                 value={targetId}
-                onChange={(e) => setTargetId(e.target.value)}
-              >
-                <option value="">{t("assist.choose")}</option>
-                {choices.map((b) => (
-                  <option key={b.id} value={b.id}>
-                    {b.name} · {b.id.slice(-6)} · {b.modelProfile}
-                  </option>
-                ))}
-              </select>
+                onChange={setTargetId}
+                options={[
+                  { value: "", label: t("assist.choose") },
+                  ...choices.map((b) => ({
+                    value: b.id,
+                    label: [b.name, "·", b.id.slice(-6), "·", b.modelProfile].join(" "),
+                  })),
+                ]}
+              />
               {target && (
                 <p className="break-all">
                   {model

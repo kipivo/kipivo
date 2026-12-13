@@ -6,5 +6,5 @@ import { zh } from "./desktop/zh.js";
 
 const messages = { en, "zh-CN": zh };
 export const i18n = createI18n({ locales, defaultLocale, messages, fallbackLoading: "eager" });
-export const { LocaleProvider, LanguageSelect, useTranslations, useLocale, getClientLocale } =
+export const { LocaleProvider, useLanguageSelect, useTranslations, useLocale, getClientLocale } =
   createBindings(i18n, messages);

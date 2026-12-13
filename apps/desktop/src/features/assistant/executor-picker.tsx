@@ -1,9 +1,9 @@
+import { Select } from "@kipivo/ui/web";
 import { ExecutorTest } from "../bot/bot-context-preview";
 import type { CoreRpcClient } from "@kipivo/client";
 import type { Bot } from "@kipivo/protocol/domain";
 import { useTranslations } from "@kipivo/i18n/desktop";
 import { useEffect, useState } from "react";
-import { botField as field } from "../bot/bot-settings";
 
 import { muted, row } from "./assistant-styles";
 
@@ -51,33 +51,38 @@ export function ExecutorPicker({
   const choice = choices.find((c) => c.id === value?.executor);
   return (
     <div className="space-y-1">
-      <label>
-        {t("assistant.executor")}
-        <select
-          className={field}
-          value={value?.executor ?? "pi"}
-          onChange={(e) => {
-            const selected = choices.find((c) => c.id === e.target.value);
-            onChange(
-              selected
-                ? {
-                    key: JSON.stringify([bot.id, turnId, projectId, bot.environment]),
-                    executor: selected.id,
-                    revision: selected.revision,
-                    resume: false,
-                  }
-                : undefined,
-            );
-          }}
-        >
-          <option value="pi">Pi · {bot.modelProfile}</option>
-          {choices.map((c) => (
-            <option key={c.id} value={c.id}>
-              {c.label} · {c.binary} · {t(c.available ? "assistant.detected" : "assistant.unknown")}
-            </option>
-          ))}
-        </select>
-      </label>
+      <Select
+        label={t("assistant.executor")}
+        size="sm"
+        className="w-full"
+        value={value?.executor ?? "pi"}
+        onChange={(nextValue) => {
+          const selected = choices.find((c) => c.id === nextValue);
+          onChange(
+            selected
+              ? {
+                  key: JSON.stringify([bot.id, turnId, projectId, bot.environment]),
+                  executor: selected.id,
+                  revision: selected.revision,
+                  resume: false,
+                }
+              : undefined,
+          );
+        }}
+        options={[
+          { value: "pi", label: ["Pi ·", bot.modelProfile].join(" ") },
+          ...choices.map((c) => ({
+            value: c.id,
+            label: [
+              c.label,
+              "·",
+              c.binary,
+              "·",
+              t(c.available ? "assistant.detected" : "assistant.unknown"),
+            ].join(" "),
+          })),
+        ]}
+      />
       {error && <p role="alert">{t("assistant.error")}</p>}
       {(!value || choice) && (
         <ExecutorTest

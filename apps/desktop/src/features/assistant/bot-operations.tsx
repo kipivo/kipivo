@@ -1,9 +1,8 @@
 import type { CoreRpcClient } from "@kipivo/client";
 import type { Bot, Workflow, WorkflowInput } from "@kipivo/protocol/domain";
 import { useTranslations } from "@kipivo/i18n/desktop";
-import { Button } from "@kipivo/ui/web";
+import { Select, Button } from "@kipivo/ui/web";
 import { useEffect, useState } from "react";
-import { botField as field } from "../bot/bot-settings";
 import { JobForm } from "../bot/job-form";
 
 type Props = {
@@ -93,22 +92,22 @@ export function BotOperations({ rpc, bot, job, run, report, enabled }: Props) {
         <section className={panel}>
           <p className="font-medium">{t("assistant.ops.stages")}</p>
           <p className={muted}>{t("assistant.ops.help")}</p>
-          <label>
-            {t("assistant.ops.trigger")}
-            <select
-              className={field}
-              value={editing.trigger}
-              onChange={(e) =>
-                update({
-                  trigger: e.target.value as WorkflowInput["trigger"],
-                  projectId: undefined,
-                  decision: undefined,
-                  source: undefined,
-                })
-              }
-            >
-              <option value="manual">{t("assistant.ops.manual")}</option>
-              {(
+          <Select
+            label={t("assistant.ops.trigger")}
+            size="sm"
+            className="w-full"
+            value={editing.trigger}
+            onChange={(nextValue) =>
+              update({
+                trigger: nextValue as WorkflowInput["trigger"],
+                projectId: undefined,
+                decision: undefined,
+                source: undefined,
+              })
+            }
+            options={[
+              { value: "manual", label: t("assistant.ops.manual") },
+              ...(
                 [
                   "failure",
                   "approval",
@@ -119,61 +118,56 @@ export function BotOperations({ rpc, bot, job, run, report, enabled }: Props) {
                   "check",
                   "inactive",
                 ] as const
-              ).map((k) => (
-                <option value={k} key={k}>
-                  {t(`assistant.kinds.${k}`)}
-                </option>
-              ))}
-            </select>
-          </label>
+              ).map((k) => ({ value: k, label: t(`assistant.kinds.${k}`) })),
+            ]}
+          />
           {editing.trigger !== "manual" && (
             <>
               {!enabled && <p>{t("assistant.ops.disabled")}</p>}
               <div className="grid gap-2 sm:grid-cols-2">
                 {editing.trigger === "plugin" ? (
-                  <select
+                  <Select
+                    size="sm"
                     aria-label={t("assistant.ops.source")}
-                    className={field}
+                    className="w-full"
                     value={editing.source ?? ""}
-                    onChange={(e) => update({ source: e.target.value || undefined })}
-                  >
-                    <option value="">{t("assistant.ops.source")}</option>
-                    {sources.map((s) => (
-                      <option key={s}>{s}</option>
-                    ))}
-                  </select>
+                    onChange={(nextValue) => update({ source: nextValue || undefined })}
+                    options={[
+                      { value: "", label: t("assistant.ops.source") },
+                      ...sources.map((s) => ({ value: s, label: s })),
+                    ]}
+                  />
                 ) : (
                   ["failure", "check", "approval", "completed"].includes(editing.trigger) && (
-                    <select
+                    <Select
+                      size="sm"
                       aria-label={t("assistant.ops.all")}
-                      className={field}
+                      className="w-full"
                       value={editing.projectId ?? ""}
-                      onChange={(e) => update({ projectId: e.target.value || undefined })}
-                    >
-                      <option value="">{t("assistant.ops.all")}</option>
-                      {bot.folders.map((f) => (
-                        <option key={f.id} value={f.id}>
-                          {f.name}
-                        </option>
-                      ))}
-                    </select>
+                      onChange={(nextValue) => update({ projectId: nextValue || undefined })}
+                      options={[
+                        { value: "", label: t("assistant.ops.all") },
+                        ...bot.folders.map((f) => ({ value: f.id, label: f.name })),
+                      ]}
+                    />
                   )
                 )}
-                <select
+                <Select
+                  size="sm"
                   aria-label={t("assistant.ops.any")}
-                  className={field}
+                  className="w-full"
                   value={editing.decision ?? ""}
-                  onChange={(e) =>
-                    update({ decision: (e.target.value as WorkflowInput["decision"]) || undefined })
+                  onChange={(nextValue) =>
+                    update({ decision: (nextValue as WorkflowInput["decision"]) || undefined })
                   }
-                >
-                  <option value="">{t("assistant.ops.any")}</option>
-                  {(["do", "wait", "ask_human", "record"] as const).map((k) => (
-                    <option key={k} value={k}>
-                      {t(`assistant.ops.decision.${k}`)}
-                    </option>
-                  ))}
-                </select>
+                  options={[
+                    { value: "", label: t("assistant.ops.any") },
+                    ...(["do", "wait", "ask_human", "record"] as const).map((k) => ({
+                      value: k,
+                      label: t(`assistant.ops.decision.${k}`),
+                    })),
+                  ]}
+                />
               </div>
             </>
           )}
@@ -319,17 +313,17 @@ export function BotOperations({ rpc, bot, job, run, report, enabled }: Props) {
                     }}
                   >
                     {r.checkpoints.length > 0 && (
-                      <select
+                      <Select
+                        size="sm"
                         name="checkpoint"
                         aria-label={t("assistant.ops.fork")}
-                        className={field}
-                      >
-                        {r.checkpoints.map((c) => (
-                          <option key={c.id} value={c.id}>
-                            {c.label} · {c.sha.slice(0, 10)}
-                          </option>
-                        ))}
-                      </select>
+                        className="w-full"
+                        defaultValue={r.checkpoints[0]?.id}
+                        options={r.checkpoints.map((c) => ({
+                          value: c.id,
+                          label: [c.label, "·", c.sha.slice(0, 10)].join(" "),
+                        }))}
+                      />
                     )}
                     <p className={muted}>{t("assistant.ops.warning")}</p>
                     <label className={row}>

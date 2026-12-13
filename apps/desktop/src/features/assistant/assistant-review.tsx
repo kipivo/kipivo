@@ -1,6 +1,6 @@
 import { useTranslations } from "@kipivo/i18n/desktop";
 import { assistantTarget, assistantViews, reminderOptions } from "../../lib/assistant-inbox";
-import { Button } from "@kipivo/ui/web";
+import { Select, Button } from "@kipivo/ui/web";
 import { botField as field } from "../bot/bot-settings";
 
 import { panel, muted, row } from "./assistant-styles";
@@ -174,31 +174,29 @@ export function AssistantReview({
                   </Button>
                 ) : (
                   options.length > 0 && (
-                    <select
+                    <Select
+                      size="sm"
                       value=""
-                      className="rounded border border-border bg-background p-1 text-xs"
                       aria-label={t("assistant.snooze")}
-                      onChange={(event) => {
-                        const minutes = options.find((n) => String(n) === event.target.value);
+                      onChange={(nextValue) => {
+                        const minutes = options.find((n) => String(n) === nextValue);
                         if (minutes)
                           void perform(() => api.snooze({ ...scope, id: e.id, minutes }));
                       }}
-                    >
-                      <option value="" disabled>
-                        {t("assistant.snooze")}
-                      </option>
-                      {options.map((m) => (
-                        <option key={m} value={m}>
-                          {t(
+                      options={[
+                        { value: "", label: t("assistant.snooze"), disabled: true },
+                        ...options.map((m) => ({
+                          value: String(m),
+                          label: t(
                             m === 15
                               ? "assistant.soon"
                               : m === 60
                                 ? "assistant.hour"
                                 : "assistant.hours",
-                          )}
-                        </option>
-                      ))}
-                    </select>
+                          ),
+                        })),
+                      ]}
+                    />
                   )
                 ))}
               {!e.read && (

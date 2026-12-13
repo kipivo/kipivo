@@ -1,6 +1,6 @@
 import { useTranslations } from "@kipivo/i18n/desktop";
 import type { Insight } from "@kipivo/protocol/domain";
-import { Button } from "@kipivo/ui/web";
+import { Select, Button } from "@kipivo/ui/web";
 import { botField as field } from "../bot/bot-settings";
 
 import { panel, muted } from "./assistant-styles";
@@ -39,28 +39,29 @@ export function AssistantNotes({
             onChange={(e) => setDays(Number(e.target.value))}
           />
         </label>
-        <select
-          className={field}
+        <Select
+          size="sm"
+          className="w-full"
+          aria-label={t("library.scope")}
           value={visibility}
-          onChange={(e) => setVisibility(e.target.value as Insight["scope"])}
-        >
-          {(["bot", "project", "account"] as const).map((k) => (
-            <option value={k} key={k}>
-              {t(`assistant.${k}`)}
-            </option>
-          ))}
-        </select>
+          onChange={(nextValue) => setVisibility(nextValue as Insight["scope"])}
+          options={(["bot", "project", "account"] as const).map((k) => ({
+            value: k,
+            label: t(`assistant.${k}`),
+          }))}
+        />
         {visibility === "project" && (
-          <select className={field} value={folder} onChange={(e) => setFolder(e.target.value)}>
-            <option value="" disabled>
-              {t("assistant.project")}
-            </option>
-            {bot.folders.map((f) => (
-              <option key={f.id} value={f.id}>
-                {f.name}
-              </option>
-            ))}
-          </select>
+          <Select
+            size="sm"
+            className="w-full"
+            aria-label={t("assistant.project")}
+            value={folder}
+            onChange={setFolder}
+            options={[
+              { value: "", label: t("assistant.project"), disabled: true },
+              ...bot.folders.map((f) => ({ value: f.id, label: f.name })),
+            ]}
+          />
         )}
         <input
           className={field}

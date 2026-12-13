@@ -3,7 +3,7 @@ import { Select, Button } from "@kipivo/ui/web";
 import { useStore } from "zustand";
 import { createStore } from "zustand/vanilla";
 import { useMemo } from "react";
-import type { ChatModel } from "../../lib/bot-chat-model";
+import { modelLabel, type ChatModel } from "../../lib/bot-chat-model";
 
 // Consent is for this draft only. A changed destination, a new thread, or
 // a different primary must never inherit a previous fallback selection.
@@ -50,7 +50,8 @@ export function FallbackPicker({
           { value: "off", label: t("studio.fallbackOff") },
           ...value.choices.map((m) => ({
             value: m.modelRevision,
-            label: [m.name, m.modelId, m.origin].join(" · "),
+            label: modelLabel(m),
+            description: m.origin,
           })),
         ]}
         placeholder={t("studio.fallbackOff")}

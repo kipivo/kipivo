@@ -11,7 +11,7 @@ import type {
   BotAutomationAction,
   BotAutomationReason,
 } from "@kipivo/protocol/domain";
-import { Button, CronEditor } from "@kipivo/ui/web";
+import { Select, Button, CronEditor } from "@kipivo/ui/web";
 import { useEffect, useMemo, useState } from "react";
 import { botField } from "./bot-settings";
 
@@ -169,40 +169,31 @@ export function BotAutomationDraft({
           onChange={(e) => setName(e.target.value)}
         />
       </label>
-      <label className="block">
-        {t("tools.thread")}
-        <select
-          disabled={!!source}
-          className={botField}
-          value={thread}
-          onChange={(e) => setThread(e.target.value)}
-        >
-          {choices.map((p) => (
-            <option key={p.threadId} value={p.threadId}>
-              {p.title} · {p.threadId}
-            </option>
-          ))}
-        </select>
-      </label>
-      <label className="block">
-        {t("tools.folder")}
-        <select
-          className={botField}
-          disabled={!!source}
-          value={folder}
-          onChange={(e) => {
-            setFolder(e.target.value);
-            setTrigger("timed");
-            setFile("");
-          }}
-        >
-          {folders.map((p) => (
-            <option key={p.id} value={p.id}>
-              {p.rootPath}
-            </option>
-          ))}
-        </select>
-      </label>
+      <Select
+        label={t("tools.thread")}
+        size="sm"
+        disabled={!!source}
+        className="w-full"
+        value={thread}
+        onChange={setThread}
+        options={choices.map((p) => ({
+          value: p.threadId,
+          label: `${p.title} · ${p.threadId}`,
+        }))}
+      />
+      <Select
+        label={t("tools.folder")}
+        size="sm"
+        className="w-full"
+        disabled={!!source}
+        value={folder}
+        onChange={(nextValue) => {
+          setFolder(nextValue);
+          setTrigger("timed");
+          setFile("");
+        }}
+        options={folders.map((p) => ({ value: p.id, label: p.rootPath }))}
+      />
       <label className="block">
         {t("tools.task")}
         <textarea
@@ -214,22 +205,22 @@ export function BotAutomationDraft({
           onChange={(e) => setPrompt(e.target.value)}
         />
       </label>
-      <label className="block">
-        {t("tools.trigger")}
-        <select
-          className={botField}
-          value={trigger}
-          onChange={(e) => setTrigger(e.target.value as typeof trigger)}
-        >
-          <option value="timed">{t("tools.timed")}</option>
-          {git && <option value="git_commit">{t("tools.git_commit")}</option>}
-          <option value="file_changed">{t("tools.file_changed")}</option>
-          <option value="github_issue">{t("tools.github_issue")}</option>
-          <option value="github_pr">{t("tools.github_pr")}</option>
-          <option value="github_ci_failed">{t("tools.github_ci_failed")}</option>
-          <option value="check_failed">{t("tools.check_failed")}</option>
-        </select>
-      </label>
+      <Select
+        label={t("tools.trigger")}
+        size="sm"
+        className="w-full"
+        value={trigger}
+        onChange={(nextValue) => setTrigger(nextValue as typeof trigger)}
+        options={[
+          { value: "timed", label: t("tools.timed") },
+          ...(git ? [{ value: "git_commit", label: t("tools.git_commit") }] : []),
+          { value: "file_changed", label: t("tools.file_changed") },
+          { value: "github_issue", label: t("tools.github_issue") },
+          { value: "github_pr", label: t("tools.github_pr") },
+          { value: "github_ci_failed", label: t("tools.github_ci_failed") },
+          { value: "check_failed", label: t("tools.check_failed") },
+        ]}
+      />
       {github && (
         <label className="block">
           {t("tools.repository")}

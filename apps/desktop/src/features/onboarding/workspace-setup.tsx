@@ -1,4 +1,4 @@
-import { useTranslations, LanguageSelect } from "@kipivo/i18n/desktop";
+import { useTranslations, useLanguageSelect } from "@kipivo/i18n/desktop";
 import type { ProjectKind } from "@kipivo/protocol/domain";
 import { Alert, Badge, Button, Dialog, Input, Select, Switch } from "@kipivo/ui/web";
 import { invoke } from "@tauri-apps/api/core";
@@ -128,6 +128,7 @@ function useWorkspaceSetup({
 
 type SetupState = ReturnType<typeof useWorkspaceSetup>;
 export function WorkspaceSetup(props: SetupProps) {
+  const language = useLanguageSelect();
   const state = useWorkspaceSetup(props);
   const { account, onSignOut, t, step, setStep, wizardBusy } = state;
   const [open, setOpen] = useState(true);
@@ -190,7 +191,7 @@ export function WorkspaceSetup(props: SetupProps) {
             >
               {account.user.email}
             </span>
-            <LanguageSelect />
+            <Select size="sm" {...language} />
             <SignOutAction onSignOut={onSignOut} />
           </div>
         )}
@@ -375,8 +376,9 @@ function BindProject({ state }: { state: SetupState }) {
           </label>
           <Select
             label={t("setup.type")}
+            size="sm"
             value={projectKind}
-            onChange={(value) => setProjectKind(value as ProjectKind)}
+            onChange={(nextValue) => setProjectKind(nextValue as ProjectKind)}
             options={[
               { value: "git", label: t("setup.git") },
               { value: "directory", label: t("setup.directory") },

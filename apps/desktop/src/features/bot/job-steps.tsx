@@ -1,4 +1,4 @@
-import { Button } from "@kipivo/ui/web";
+import { Select, Button } from "@kipivo/ui/web";
 import { botField } from "./bot-settings";
 
 import { destinations } from "./job-destinations";
@@ -52,40 +52,41 @@ export function JobSteps({
           >
             <legend className="px-1 font-medium">{step.id}</legend>
             <div className="flex flex-wrap items-center gap-2">
-              <select
+              <Select
+                size="sm"
                 aria-label={t("jobs.target")}
-                className={botField + " min-w-0 flex-1"}
+                className="min-w-0 flex-1"
                 required
                 value={step.botId}
-                onChange={(e) => {
-                  const next = bots.find((b) => b.id === e.target.value);
+                onChange={(nextValue) => {
+                  const next = bots.find((b) => b.id === nextValue);
                   patch(step.id, {
-                    botId: e.target.value,
+                    botId: nextValue,
                     projectId: step.kind === "run" ? destinations(next)[0]?.id : undefined,
                   });
                 }}
-              >
-                {bots.map((b) => (
-                  <option key={b.id} value={b.id}>
-                    {b.name} · {b.modelProfile} · {b.id.slice(-6)}
-                  </option>
-                ))}
-              </select>
-              <select
-                className={botField + " min-w-0 flex-1"}
+                options={bots.map((b) => ({
+                  value: b.id,
+                  label: [b.name, "·", b.modelProfile, "·", b.id.slice(-6)].join(" "),
+                }))}
+              />
+              <Select
+                size="sm"
+                className="min-w-0 flex-1"
                 aria-label={t("jobs.instruction")}
                 value={step.kind}
-                onChange={(e) =>
+                onChange={(nextValue) =>
                   patch(step.id, {
                     includeChecks: undefined,
-                    kind: e.target.value === "review" ? "review" : "run",
-                    projectId: e.target.value === "run" ? folders[0]?.id : undefined,
+                    kind: nextValue === "review" ? "review" : "run",
+                    projectId: nextValue === "run" ? folders[0]?.id : undefined,
                   })
                 }
-              >
-                <option value="run">{t("jobs.run")}</option>
-                <option value="review">{t("jobs.review")}</option>
-              </select>
+                options={[
+                  { value: "run", label: t("jobs.run") },
+                  { value: "review", label: t("jobs.review") },
+                ]}
+              />
               <Button
                 size="sm"
                 type="button"
@@ -109,22 +110,18 @@ export function JobSteps({
               </Button>
             </div>
             {step.kind === "run" ? (
-              <select
-                className={botField}
+              <Select
+                size="sm"
+                className="w-full"
                 required
                 aria-label={t("jobs.project")}
                 value={step.projectId ?? ""}
-                onChange={(e) => patch(step.id, { projectId: e.target.value })}
-              >
-                <option value="">
-                  {folders.length ? t("jobs.project") : t("jobs.unavailable")}
-                </option>
-                {folders.map((f) => (
-                  <option key={f.id} value={f.id}>
-                    {f.rootPath}
-                  </option>
-                ))}
-              </select>
+                onChange={(nextValue) => patch(step.id, { projectId: nextValue })}
+                options={[
+                  { value: "", label: folders.length ? t("jobs.project") : t("jobs.unavailable") },
+                  ...folders.map((f) => ({ value: f.id, label: f.rootPath })),
+                ]}
+              />
             ) : (
               <p className="text-xs text-muted-foreground">{t("jobs.reviewHelp")}</p>
             )}

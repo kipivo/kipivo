@@ -1,3 +1,4 @@
+import { modelLabel } from "../../lib/bot-chat-model";
 import { ResponseStats } from "./bot-timings";
 import type { CoreRpcClient } from "@kipivo/client";
 import type {
@@ -95,6 +96,7 @@ export function BotUsagePane({ bot, rpc, userId }: Props & { userId: string }) {
           <div className="grid gap-2 sm:grid-cols-2">
             <Select
               size="sm"
+              className="w-full"
               aria-label={t("studio.period")}
               value={span}
               onChange={setSpan}
@@ -105,13 +107,17 @@ export function BotUsagePane({ bot, rpc, userId }: Props & { userId: string }) {
             />
             <Select
               size="sm"
+              className="w-full"
               aria-label={t("library.memoryFilter")}
-              value={filter || "__all__"}
-              onChange={(v) => setFilter(v === "__all__" ? "" : v)}
+              value={filter}
+              onChange={setFilter}
               options={[
-                { value: "__all__", label: t("library.everyScope") },
+                { value: "", label: t("library.everyScope") },
                 { value: "multi", label: t("studio.multi") },
-                ...bot.folders.map((f) => ({ value: f.id, label: `${f.name} · ${f.rootPath}` })),
+                ...bot.folders.map((f) => ({
+                  value: f.id,
+                  label: `${f.name} · ${f.rootPath}`,
+                })),
               ]}
             />
           </div>
@@ -260,21 +266,22 @@ export function BotUsagePane({ bot, rpc, userId }: Props & { userId: string }) {
                     />
                   </label>
                 </div>
-                <label className="block space-y-1 text-xs">
-                  <span className="font-medium text-foreground">{t("studio.light")}</span>
-                  <select
-                    className={botField}
-                    name="light"
-                    defaultValue={policy.lightProfile ?? ""}
-                  >
-                    <option value="">{t("studio.never")}</option>
-                    {profiles.map((p) => (
-                      <option key={p.name} disabled={!p.hasApiKey} value={p.name}>
-                        {p.name} · {p.modelId} · {p.baseUrl ?? p.provider}
-                      </option>
-                    ))}
-                  </select>
-                </label>
+                <Select
+                  label={t("studio.light")}
+                  size="sm"
+                  className="w-full"
+                  name="light"
+                  defaultValue={policy.lightProfile ?? ""}
+                  options={[
+                    { value: "", label: t("studio.never") },
+                    ...profiles.map((p) => ({
+                      value: p.name,
+                      label: modelLabel(p),
+                      description: p.baseUrl ?? p.provider,
+                      disabled: !p.hasApiKey,
+                    })),
+                  ]}
+                />
                 <p className="text-xs text-muted-foreground">{t("studio.routeHelp")}</p>
                 <p className="text-xs font-medium text-foreground">{t("studio.rates")}</p>
                 {profiles.map((p, i) => {

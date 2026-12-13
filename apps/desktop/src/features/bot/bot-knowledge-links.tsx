@@ -9,7 +9,7 @@ import type {
   KnowledgePartner,
 } from "@kipivo/protocol/domain";
 import { useTranslations } from "@kipivo/i18n/desktop";
-import { Button } from "@kipivo/ui/web";
+import { Select, Button } from "@kipivo/ui/web";
 import { useEffect, useState } from "react";
 import { botField } from "./bot-settings";
 
@@ -24,18 +24,17 @@ export function Mode({
 }) {
   const t = useTranslations();
   return (
-    <select
-      className={botField + " w-auto"}
+    <Select
+      size="sm"
+      className="w-auto"
       aria-label={t("knowledge.mode")}
       value={mode}
-      onChange={(e) => onChange(e.target.value as KnowledgeMode)}
-    >
-      {(["hybrid", "keyword", "semantic"] as const).map((value) => (
-        <option key={value} value={value}>
-          {t(`knowledge.${value}`)}
-        </option>
-      ))}
-    </select>
+      onChange={(nextValue) => onChange(nextValue as KnowledgeMode)}
+      options={(["hybrid", "keyword", "semantic"] as const).map((value) => ({
+        value: value,
+        label: t(`knowledge.${value}`),
+      }))}
+    />
   );
 }
 function Folder({
@@ -51,17 +50,21 @@ function Folder({
 }) {
   const t = useTranslations();
   return (
-    <label>
-      {t("knowledge.choose")}
-      <select className={botField} value={value} onChange={(e) => change(e.target.value)}>
-        {indexes.map((index) => (
-          <option key={index.projectId} value={index.projectId}>
-            {bot.folders.find((f) => f.id === index.projectId)?.rootPath} ·{" "}
-            {index.revision.slice(-10)}
-          </option>
-        ))}
-      </select>
-    </label>
+    <Select
+      label={t("knowledge.choose")}
+      size="sm"
+      className="w-full"
+      value={value}
+      onChange={change}
+      options={indexes.map((index) => ({
+        value: index.projectId,
+        label: [
+          bot.folders.find((f) => f.id === index.projectId)?.rootPath,
+          "·",
+          index.revision.slice(-10),
+        ].join(" "),
+      }))}
+    />
   );
 }
 type GraphNode = KnowledgeGraph["nodes"][number];
@@ -235,45 +238,43 @@ function Graph({ bot, api, projectId }: { bot: Bot; api: Props["api"]; projectId
           >
             <h3 className="font-semibold">{t("knowledge.record")}</h3>
             <div className="grid grid-cols-3 gap-2">
-              <select
-                className={botField}
+              <Select
+                size="sm"
+                className="w-full"
                 aria-label={t("knowledge.noteType")}
                 value={kind}
-                onChange={(e) => setKind(e.target.value as KnowledgeNoteInput["kind"])}
-              >
-                <option value="decision">{t("knowledge.decision")}</option>
-                <option value="experience">{t("knowledge.experience")}</option>
-              </select>
-              <select
-                className={botField}
+                onChange={(nextValue) => setKind(nextValue as KnowledgeNoteInput["kind"])}
+                options={[
+                  { value: "decision", label: t("knowledge.decision") },
+                  { value: "experience", label: t("knowledge.experience") },
+                ]}
+              />
+              <Select
+                size="sm"
+                className="w-full"
                 aria-label={t("knowledge.document")}
                 value={doc}
-                onChange={(e) => setDoc(e.target.value)}
-              >
-                <option value="">{t("knowledge.noDoc")}</option>
-                {graph.nodes
-                  .filter((n) => n.document)
-                  .map((n) => (
-                    <option key={n.id} value={n.id}>
-                      {n.label}
-                    </option>
-                  ))}
-              </select>
-              <select
-                className={botField}
+                onChange={setDoc}
+                options={[
+                  { value: "", label: t("knowledge.noDoc") },
+                  ...graph.nodes
+                    .filter((n) => n.document)
+                    .map((n) => ({ value: n.id, label: n.label })),
+                ]}
+              />
+              <Select
+                size="sm"
+                className="w-full"
                 aria-label={t("knowledge.task")}
                 value={task}
-                onChange={(e) => setTask(e.target.value)}
-              >
-                <option value="">{t("knowledge.noTask")}</option>
-                {graph.nodes
-                  .filter((n) => n.taskId)
-                  .map((n) => (
-                    <option key={n.id} value={n.taskId}>
-                      {n.label}
-                    </option>
-                  ))}
-              </select>
+                onChange={setTask}
+                options={[
+                  { value: "", label: t("knowledge.noTask") },
+                  ...graph.nodes
+                    .filter((n) => n.taskId)
+                    .map((n) => ({ value: n.taskId!, label: n.label })),
+                ]}
+              />
             </div>
             <textarea
               className={botField}
@@ -473,24 +474,23 @@ function Sharing({
                 setPending("");
               }}
             />
-            <label className="block">
-              {t("knowledge.partners")}
-              <select
-                className={botField}
-                value={partner ? selected : ""}
-                onChange={(e) => {
-                  setSelected(e.target.value);
-                  setPending("");
-                }}
-              >
-                <option value="">{t("knowledge.choosePartner")}</option>
-                {partners.map((p) => (
-                  <option key={partnerKey(p)} value={partnerKey(p)}>
-                    {p.jobTitle} → {p.recipientName} · {p.recipientId.slice(-8)}
-                  </option>
-                ))}
-              </select>
-            </label>
+            <Select
+              label={t("knowledge.partners")}
+              size="sm"
+              className="w-full"
+              value={partner ? selected : ""}
+              onChange={(nextValue) => {
+                setSelected(nextValue);
+                setPending("");
+              }}
+              options={[
+                { value: "", label: t("knowledge.choosePartner") },
+                ...partners.map((p) => ({
+                  value: partnerKey(p),
+                  label: [p.jobTitle, "→", p.recipientName, "·", p.recipientId.slice(-8)].join(" "),
+                })),
+              ]}
+            />
             <div className="flex gap-2">
               <Button
                 size="sm"

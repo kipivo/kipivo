@@ -4,7 +4,6 @@ import { useWorkbenchEvents, type WorkbenchProps } from "./use-workbench-events"
 import { Health } from "./workbench-health";
 import { TaskCenter, Today, Results } from "./workbench-feeds";
 import { WorkbenchWatch } from "./workbench-watch";
-
 const ALL_BOTS = "__all__";
 
 export function BotWorkbench(props: WorkbenchProps) {

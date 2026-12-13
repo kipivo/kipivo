@@ -1,8 +1,8 @@
 import { allowLocal, localApi, productionApi } from "../../lib/auth-endpoint";
-import { useTranslations, LanguageSelect } from "@kipivo/i18n/desktop";
+import { useTranslations, useLanguageSelect } from "@kipivo/i18n/desktop";
 import { authErrorKey, type AuthErrorKey } from "@kipivo/i18n";
 import { createAuthClient, startNativeBrowserAuth } from "@kipivo/auth/client";
-import { Alert, BrandMark, Button, Dialog, Input } from "@kipivo/ui/web";
+import { Alert, BrandMark, Button, Dialog, Input, Select } from "@kipivo/ui/web";
 import { invoke } from "@tauri-apps/api/core";
 import { useEffect, useMemo, useRef, useState } from "react";
 
@@ -31,6 +31,7 @@ const CLOUD_ENVIRONMENTS = {
 
 export function DesktopSignIn(props: DesktopOnboardingGateProps) {
   const t = useTranslations();
+  const language = useLanguageSelect();
   const [open, setOpen] = useState(true);
   return (
     <main className="grid w-full min-h-dvh place-items-center bg-background text-foreground">
@@ -49,7 +50,7 @@ export function DesktopSignIn(props: DesktopOnboardingGateProps) {
           <Button className="min-w-44" aria-haspopup="dialog" onClick={() => setOpen(true)}>
             {t("common.signIn")}
           </Button>
-          <LanguageSelect />
+          <Select size="sm" {...language} />
         </div>
       )}
     </main>
@@ -62,6 +63,7 @@ function SignInDialog({
   close,
 }: Pick<DesktopOnboardingGateProps, "isTauri" | "onAuthenticated"> & { close: () => void }) {
   const t = useTranslations();
+  const language = useLanguageSelect();
   const [cloudEnv, setCloudEnv] = useState<"production" | "local">(
     import.meta.env.VITE_KIPIVO_LOCAL === "1" ? "local" : "production",
   );
@@ -240,22 +242,24 @@ function SignInDialog({
     >
       <div className="flex flex-col gap-4">
         {allowLocal && (
-          <label className="flex items-center justify-between gap-3 text-xs">
-            {t("setup.endpoint")}
-            <select
-              className="rounded-md border border-border bg-background px-2 py-1"
+          <div className="flex items-center justify-between gap-3 text-xs">
+            <span>{t("setup.endpoint")}</span>
+            <Select
+              aria-label={t("setup.endpoint")}
+              size="sm"
               disabled={authBusy}
               value={cloudEnv}
-              onChange={(e) => {
+              onChange={(nextValue) => {
                 reset();
                 setPassword("");
-                setCloudEnv(e.target.value === "local" ? "local" : "production");
+                setCloudEnv(nextValue === "local" ? "local" : "production");
               }}
-            >
-              <option value="production">{t("setup.production")}</option>
-              <option value="local">{t("setup.development")}</option>
-            </select>
-          </label>
+              options={[
+                { value: "production", label: t("setup.production") },
+                { value: "local", label: t("setup.development") },
+              ]}
+            />
+          </div>
         )}
         <form onSubmit={handleEmailSubmit}>
           <fieldset disabled={authBusy} className="flex min-w-0 flex-col gap-3">
@@ -357,7 +361,7 @@ function SignInDialog({
               {register ? t("common.signIn") : t("setup.signUp")}
             </Button>
           </div>
-          <LanguageSelect />
+          <Select size="sm" {...language} />
         </div>
       </div>
     </Dialog>

@@ -1,5 +1,5 @@
 import { useTranslations } from "@kipivo/i18n/desktop";
-import { Button } from "@kipivo/ui/web";
+import { Select, Button } from "@kipivo/ui/web";
 import { botField as field } from "../bot/bot-settings";
 
 import { panel, muted, row } from "./assistant-styles";
@@ -33,58 +33,72 @@ export function AssistantSettings({
           {t(`assistant.${k}`)}
         </label>
       ))}
-      <label className="block">
+      <div className="block">
         {p.notify && !permission && (
           <span className="block text-muted-foreground">{t("plans.unavailable")}</span>
         )}
-        {t("assistant.model")} · {t("assistant.calls")} {report.calls}
-        <select
-          className={field}
+        <Select
+          label={
+            <>
+              {t("assistant.model")} · {t("assistant.calls")} {report.calls}
+            </>
+          }
+          size="sm"
+          className="w-full"
           value={p.revision ?? ""}
-          onChange={(e) => {
-            const m = report.profiles.find((m) => m.revision === e.target.value);
+          onChange={(nextValue) => {
+            const m = report.profiles.find((m) => m.revision === nextValue);
             setPolicy({ ...p, profile: m?.name ?? null, revision: m?.revision ?? null });
           }}
-        >
-          <option value="">{t("assistant.rules")}</option>
-          {p.profile && !report.profiles.some((m) => m.revision === p.revision) && (
-            <option value={p.revision ?? ""} disabled>
-              {p.profile} · {t("assistant.unavailable")}
-            </option>
-          )}
-          {report.profiles.map((m) => (
-            <option key={m.name} disabled={!m.ready} value={m.revision}>
-              {m.name} · {m.endpoint} {m.local ? t("assistant.local") : ""}
-            </option>
-          ))}
-        </select>
-      </label>
-      <label className="block">
-        {t("assistant.reviewer")}
-        <select
-          className={field}
-          value={p.reviewer?.revision ?? ""}
-          onChange={(e) => {
-            const m = report.profiles.find((m) => m.revision === e.target.value);
-            setPolicy({
-              ...p,
-              reviewer: m ? { name: m.name, revision: m.revision } : null,
-            });
-          }}
-        >
-          <option value="">{t("assistant.rules")}</option>
-          {p.reviewer && !report.profiles.some((m) => m.revision === p.reviewer?.revision) && (
-            <option value={p.reviewer.revision} disabled>
-              {p.reviewer.name} · {t("assistant.unavailable")}
-            </option>
-          )}
-          {report.profiles.map((m) => (
-            <option key={m.name} disabled={!m.ready} value={m.revision}>
-              {m.name} · {m.endpoint}
-            </option>
-          ))}
-        </select>
-      </label>
+          options={[
+            { value: "", label: t("assistant.rules") },
+            ...(p.profile && !report.profiles.some((m) => m.revision === p.revision)
+              ? [
+                  {
+                    value: p.revision ?? "",
+                    label: [p.profile, "·", t("assistant.unavailable")].join(" "),
+                    disabled: true,
+                  },
+                ]
+              : []),
+            ...report.profiles.map((m) => ({
+              value: m.revision,
+              label: [m.name, "·", m.endpoint, m.local ? t("assistant.local") : ""].join(" "),
+              disabled: !m.ready,
+            })),
+          ]}
+        />
+      </div>
+      <Select
+        label={t("assistant.reviewer")}
+        size="sm"
+        className="w-full"
+        value={p.reviewer?.revision ?? ""}
+        onChange={(nextValue) => {
+          const m = report.profiles.find((m) => m.revision === nextValue);
+          setPolicy({
+            ...p,
+            reviewer: m ? { name: m.name, revision: m.revision } : null,
+          });
+        }}
+        options={[
+          { value: "", label: t("assistant.rules") },
+          ...(p.reviewer && !report.profiles.some((m) => m.revision === p.reviewer?.revision)
+            ? [
+                {
+                  value: p.reviewer.revision,
+                  label: [p.reviewer.name, "·", t("assistant.unavailable")].join(" "),
+                  disabled: true,
+                },
+              ]
+            : []),
+          ...report.profiles.map((m) => ({
+            value: m.revision,
+            label: `${m.name} · ${m.endpoint}`,
+            disabled: !m.ready,
+          })),
+        ]}
+      />
       <p className={muted}>{t("assistant.privacy")}</p>
       <div className="grid grid-cols-2 gap-2">
         {(["limit", "hourly", "quietFrom", "quietUntil"] as const).map((k) => (

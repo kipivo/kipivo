@@ -37,19 +37,26 @@ test("headless translators can be used synchronously in both locales", () => {
 test("SSR uses the requested catalog without sharing locale across renders", () => {
   function Heading() {
     const t = web.useTranslations();
-    return <h1>{t("site.overview")}</h1>;
+    const language = web.useLanguageSelect();
+    return (
+      <>
+        <h1>{t("site.overview")}</h1>
+        <div aria-label={language["aria-label"]}>
+          {language.options.find((option) => option.value === language.value)?.label}
+        </div>
+      </>
+    );
   }
   function render(locale: Locale) {
     return renderToStaticMarkup(
       <web.LocaleProvider locale={locale}>
         <Heading />
-        <web.LanguageSelect />
       </web.LocaleProvider>,
     );
   }
   const first = render("zh-CN");
   assert.match(first, /<h1>概览<\/h1>/);
-  assert.match(first, /aria-label="语言"/);
+  assert.match(first, /aria-label="语言">简体中文/);
   assert.match(render("en"), /<h1>Overview<\/h1>/);
   assert.equal(render("zh-CN"), first);
 });

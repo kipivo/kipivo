@@ -4,7 +4,7 @@ import { loadRequestLocale } from "@kipivo/i18n/server";
 import {
   useLocale,
   useTranslations,
-  LanguageSelect,
+  useLanguageSelect,
   LocaleProvider,
   getClientLocale,
 } from "@kipivo/i18n/web";
@@ -20,6 +20,7 @@ import {
   BrandMark,
   Button,
   Input,
+  Select,
   ThemeToggle,
   VoidmixProvider,
   documentHead,
@@ -70,6 +71,7 @@ const navActiveClass = "bg-accent text-accent-foreground font-medium";
 
 function SiteLayout() {
   const t = useTranslations();
+  const language = useLanguageSelect();
   const account = useAccount();
   const session = useStore(account.store, (s) => s.session);
   const [subscribedEmail, setSubscribedEmail] = useState<string | null>(null);
@@ -129,7 +131,7 @@ function SiteLayout() {
                 system: t("common.themeSystem"),
               }}
             />
-            <LanguageSelect />
+            <Select size="sm" {...language} />
             {session ? (
               <div className="ml-1 flex items-center gap-2">
                 <span

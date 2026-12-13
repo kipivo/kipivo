@@ -1,6 +1,6 @@
 import { ModelPicker } from "@kipivo/ui/web";
 import { useTranslations } from "@kipivo/i18n/desktop";
-import { chatTarget, type ChatModel } from "../../lib/bot-chat-model";
+import { chatTarget, modelLabel, type ChatModel } from "../../lib/bot-chat-model";
 
 export function BotChatModel({
   primary,
@@ -33,14 +33,18 @@ export function BotChatModel({
       options={[
         {
           value: "",
-          label: [t("studio.defaultModel"), primary, main?.modelId].filter(Boolean).join(" · "),
+          label: [t("studio.defaultModel"), main ? modelLabel(main) : primary]
+            .filter(Boolean)
+            .join(" · "),
+          description: main?.origin,
         },
         ...(smart ? [{ value: "auto", label: t("studio.route") }] : []),
         ...models
           .filter((m) => m.name !== primary || m.modelRevision === value)
           .map((m) => ({
             value: m.modelRevision,
-            label: [m.name, m.modelId, m.origin].join(" · "),
+            label: modelLabel(m),
+            description: m.origin,
           })),
       ]}
     />

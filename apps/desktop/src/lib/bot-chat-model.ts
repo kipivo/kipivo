@@ -5,6 +5,10 @@ export type ChatModel = {
   origin: string;
 };
 
+export function modelLabel({ name, modelId }: Pick<ChatModel, "name" | "modelId">) {
+  return name === modelId ? name : `${name} · ${modelId}`;
+}
+
 // The revision identifies a configured destination, including its profile name.
 // A stale selection must never silently move the conversation to another provider.
 export function chatTarget(models: ChatModel[], primary: string, selection: string) {

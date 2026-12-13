@@ -5,7 +5,7 @@ import { useTranslations } from "@kipivo/i18n/desktop";
 import { Button, MessageBubble, ModelPicker } from "@kipivo/ui/web";
 import type { Bot, BotHistoryEntry } from "@kipivo/protocol/domain";
 import { selectedFolders } from "../../lib/bot-scope";
-import type { ChatModel } from "../../lib/bot-chat-model";
+import { modelLabel, type ChatModel } from "../../lib/bot-chat-model";
 import { BotSource } from "./bot-source";
 import { BotRunCard } from "./bot-run-card";
 import { BotReply } from "./bot-reply";
@@ -146,7 +146,8 @@ export function BotHistory({
                   .filter((m) => m.name !== turn.answeredBy)
                   .map((m) => ({
                     value: m.modelRevision,
-                    label: [m.name, m.modelId, m.origin].join(" · "),
+                    label: modelLabel(m),
+                    description: m.origin,
                   }))}
 
                 onChange={(revision) => onReask(turn, revision)}

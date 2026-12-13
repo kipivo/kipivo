@@ -36,7 +36,9 @@ for (const engine of [chromium, webkit]) {
       const ctx = await browser.newContext();
       ctx.setDefaultTimeout(10000);
       const errors = [];
-      ctx.on("weberror", (event) => errors.push(event.error().name));
+      ctx.on("weberror", (event) =>
+        errors.push(event.error().name || event.error().message || "Unknown browser error"),
+      );
       t.after(async () => {
         await ctx.close();
         assert.deepEqual(errors, []);
@@ -59,7 +61,7 @@ for (const engine of [chromium, webkit]) {
     await t.test(
       "sign-in stays gated and dismissing registration clears credentials",
       async (t) => {
-        const { page, click, button } = await open(t, "?login");
+        const { page, click, button, activate } = await open(t, "?login");
         await page.setViewportSize({ width: 960, height: 640 });
         const dialog = page.getByRole("dialog");
         await dialog.getByRole("heading", { name: "登录 Kipivo" }).waitFor();
@@ -74,7 +76,8 @@ for (const engine of [chromium, webkit]) {
         await button("在浏览器中登录").waitFor();
         assert.equal(await dialog.getByLabel("邮箱", { exact: true }).inputValue(), "");
         assert.equal(await dialog.getByLabel("密码", { exact: true }).inputValue(), "");
-        await dialog.getByLabel("语言").selectOption("en");
+        await activate(dialog.getByRole("combobox", { name: "语言" }));
+        await activate(page.getByRole("option", { name: "English" }));
         await dialog.getByRole("heading", { name: "Sign in to Kipivo" }).waitFor();
         assert.ok(await dialog.evaluate((el) => el.scrollHeight <= el.clientHeight));
       },
@@ -302,6 +305,24 @@ for (const engine of [chromium, webkit]) {
         },
       );
     }
+    await t.test("model names appear once and endpoints stay out of the trigger", async (t) => {
+      const { page, picker, activate } = await open(t, "?sameModelName");
+      assert.equal((await picker.innerText()).trim(), "默认 · Alpha");
+      await activate(picker);
+      const beta = page.getByRole("option", { name: /Beta/ });
+      await beta.waitFor();
+      assert.match(await beta.innerText(), /fixture/);
+      await activate(beta);
+      // Base UI keeps the closing listbox in the trigger during the exit animation.
+      await beta.waitFor({ state: "detached" });
+      await page.waitForFunction(
+        (trigger) => trigger.innerText.trim() === "Beta",
+        await picker.elementHandle(),
+      );
+      const hint = await picker.getAttribute("aria-describedby");
+      assert.equal(await page.locator(`[id="${hint}"]`).innerText(), "fixture");
+      assert.equal((await picker.innerText()).trim(), "Beta");
+    });
     await t.test("fallback can be cleared and cannot change a reviewed destination", async (t) => {
       const { page, activate, area, click } = await open(t);
       const picker = page.getByRole("combobox", { name: "备用模型", exact: true });

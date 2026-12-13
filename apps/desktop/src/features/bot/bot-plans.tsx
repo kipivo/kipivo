@@ -7,7 +7,7 @@ import type {
   BotPlanReceipt,
   BotThread,
 } from "@kipivo/protocol/domain";
-import { Button, Dialog } from "@kipivo/ui/web";
+import { Select, Button, Dialog } from "@kipivo/ui/web";
 import { useEffect, useMemo, useState } from "react";
 import { botField } from "./bot-settings";
 
@@ -284,38 +284,33 @@ function PlanForm({
         />
       </label>
       <div className="grid gap-3 sm:grid-cols-2">
-        <label className="min-w-0">
-          {t("plans.project")}
-          <select
-            required
-            className={botField}
-            value={draft.projectId}
-            onChange={(e) => patch({ projectId: e.target.value })}
-          >
-            <option value="" />
-            {bot.folders.map((f) => (
-              <option key={f.id} value={f.id}>
-                {f.name} · {f.rootPath}
-              </option>
-            ))}
-          </select>
-        </label>
-        <label className="min-w-0">
-          {t("plans.thread")}
-          <select
-            required
-            className={botField}
-            value={draft.threadId}
-            onChange={(e) => patch({ threadId: e.target.value })}
-          >
-            <option value="" />
-            {threads.map((f) => (
-              <option key={f.threadId} value={f.threadId}>
-                {f.title}
-              </option>
-            ))}
-          </select>
-        </label>
+        <Select
+          label={t("plans.project")}
+          size="sm"
+          required
+          className="w-full"
+          value={draft.projectId}
+          onChange={(nextValue) => patch({ projectId: nextValue })}
+          options={[
+            { value: "", label: t("plans.project"), disabled: true },
+            ...bot.folders.map((f) => ({
+              value: f.id,
+              label: `${f.name} · ${f.rootPath}`,
+            })),
+          ]}
+        />
+        <Select
+          label={t("plans.thread")}
+          size="sm"
+          required
+          className="w-full"
+          value={draft.threadId}
+          onChange={(nextValue) => patch({ threadId: nextValue })}
+          options={[
+            { value: "", label: t("plans.thread"), disabled: true },
+            ...threads.map((f) => ({ value: f.threadId, label: f.title })),
+          ]}
+        />
       </div>
       {changed && (
         <label className="block" key={draft.projectId + draft.threadId}>
@@ -323,21 +318,21 @@ function PlanForm({
         </label>
       )}
       {(goals.length > 0 || draft.goalId) && (
-        <label className="block">
-          {t("plans.goal")}
-          <select
-            className={botField}
-            value={draft.goalId ?? ""}
-            onChange={(e) => patch({ goalId: e.target.value || null })}
-          >
-            <option value="">{t("plans.noGoal")}</option>
-            {goals.map((g) => (
-              <option key={g.goalId} disabled={g.state !== "active"} value={g.goalId}>
-                {g.title}
-              </option>
-            ))}
-          </select>
-        </label>
+        <Select
+          label={t("plans.goal")}
+          size="sm"
+          className="w-full"
+          value={draft.goalId ?? ""}
+          onChange={(nextValue) => patch({ goalId: nextValue || null })}
+          options={[
+            { value: "", label: t("plans.noGoal") },
+            ...goals.map((g) => ({
+              value: g.goalId,
+              label: g.title,
+              disabled: g.state !== "active",
+            })),
+          ]}
+        />
       )}
       <div className="flex items-end gap-2">
         <label className="min-w-0 flex-1">
@@ -379,28 +374,30 @@ function PlanForm({
         </p>
       )}
       <div className="grid grid-cols-2 items-end gap-2">
-        <select
-          className={botField}
+        <Select
+          size="sm"
+          className="w-full"
           aria-label={t("plans.title")}
           value={schedule.kind === "daily" && schedule.weekdaysOnly ? "weekdays" : schedule.kind}
-          onChange={(e) =>
+          onChange={(nextValue) =>
             patch({
               schedule:
-                e.target.value !== "interval"
+                nextValue !== "interval"
                   ? {
                       kind: "daily",
                       time: schedule.kind === "daily" ? schedule.time : "09:00",
                       timeZone,
-                      weekdaysOnly: e.target.value === "weekdays",
+                      weekdaysOnly: nextValue === "weekdays",
                     }
                   : { kind: "interval", intervalSeconds: 3600, timeZone },
             })
           }
-        >
-          <option value="daily">{t("plans.daily")}</option>
-          <option value="weekdays">{t("plans.weekdays")}</option>
-          <option value="interval">{t("plans.interval")}</option>
-        </select>
+          options={[
+            { value: "daily", label: t("plans.daily") },
+            { value: "weekdays", label: t("plans.weekdays") },
+            { value: "interval", label: t("plans.interval") },
+          ]}
+        />
         {schedule.kind === "daily" ? (
           <input
             className={botField}

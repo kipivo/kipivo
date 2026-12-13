@@ -16,7 +16,7 @@ import "../../src/app.css";
 const f = new URLSearchParams(location.search);
 const profiles = ["Alpha", "Beta"].map((name, i) => ({
   name,
-  modelId: "model-" + i,
+  modelId: f.has("sameModelName") ? name : "model-" + i,
   modelRevision: (i ? "b" : "a").repeat(64),
   origin: "fixture",
   provider: "fixture",

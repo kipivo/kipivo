@@ -1,7 +1,7 @@
 import { botMemoryKey, type BotMemorySave, type BotMemorySource } from "@kipivo/protocol/domain";
 import { useLocale, useTranslations } from "@kipivo/i18n/desktop";
 import type { BotMemories, BotMemory } from "@kipivo/protocol/domain";
-import { Button } from "@kipivo/ui/web";
+import { Select, Button } from "@kipivo/ui/web";
 import { useEffect, useRef, useState } from "react";
 
 import { type BotPanelProps as Base, field, scopeOf } from "./bot-panel";
@@ -365,20 +365,18 @@ function MemoryEditor({ state }: { state: MemoriesState }) {
         aria-label={t("library.text")}
         placeholder={t("library.text")}
       />
-      <select
-        className={field}
+      <Select
+        size="sm"
+        className="w-full"
         aria-label={t("library.scope")}
         name="project"
         defaultValue={editing?.projectId ?? ""}
         disabled={!!editing?.sourceTurnId || !!editing?.sourceRunId}
-      >
-        <option value="">{t("library.all")}</option>
-        {bot.folders.map((f) => (
-          <option key={f.id} value={f.id}>
-            {f.name} · {f.rootPath}
-          </option>
-        ))}
-      </select>
+        options={[
+          { value: "", label: t("library.all") },
+          ...bot.folders.map((f) => ({ value: f.id, label: `${f.name} · ${f.rootPath}` })),
+        ]}
+      />
       <Button disabled={busy || !data} size="sm" type="submit">
         {t(editing ? "bot.update" : "library.add")}
       </Button>
@@ -405,35 +403,38 @@ function MemoryFilters({ state }: { state: MemoriesState }) {
         onChange={(e) => setQuery(e.target.value)}
       />
       <div className="flex gap-2">
-        <select
-          className={field}
+        <Select
+          size="sm"
+          className="w-full"
           aria-label={t("library.memoryFilter")}
           value={filter}
           disabled={busy}
-          onChange={(e) => {
-            setFilter(e.target.value);
+          onChange={(nextValue) => {
+            setFilter(nextValue);
             setPreview(undefined);
           }}
-        >
-          <option value="all">{t("library.everyScope")}</option>
-          <option value="global">{t("library.all")}</option>
-          {bot.folders.map((f) => (
-            <option key={f.id} value={`p:${f.id}`}>
-              {f.name} · {f.rootPath}
-            </option>
-          ))}
-        </select>
-        <select
-          className={field}
+          options={[
+            { value: "all", label: t("library.everyScope") },
+            { value: "global", label: t("library.all") },
+            ...bot.folders.map((f) => ({
+              value: `p:${f.id}`,
+              label: `${f.name} · ${f.rootPath}`,
+            })),
+          ]}
+        />
+        <Select
+          size="sm"
+          className="w-full"
           aria-label={t("library.memoryOrigin")}
           value={origin}
-          onChange={(e) => setOrigin(e.target.value)}
-        >
-          <option value="all">{t("library.everySource")}</option>
-          <option value="manual">{t("library.manual")}</option>
-          <option value="run">{t("learning.fromRun")}</option>
-          <option value="chat">{t("library.chat")}</option>
-        </select>
+          onChange={setOrigin}
+          options={[
+            { value: "all", label: t("library.everySource") },
+            { value: "manual", label: t("library.manual") },
+            { value: "run", label: t("learning.fromRun") },
+            { value: "chat", label: t("library.chat") },
+          ]}
+        />
       </div>
     </div>
   );

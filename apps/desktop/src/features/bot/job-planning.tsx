@@ -1,4 +1,4 @@
-import { Button } from "@kipivo/ui/web";
+import { Select, Button } from "@kipivo/ui/web";
 import { botField } from "./bot-settings";
 
 import { scopeOf as scope } from "./bot-panel";
@@ -78,20 +78,17 @@ export function JobPlanning({
               {w.name}
             </label>
           ))}
-          <label>
-            {t("assistant.ops.reviewer")}
-            <select
-              className={botField}
-              value={reviewer}
-              onChange={(e) => setReviewer(e.target.value)}
-            >
-              {bots.map((b) => (
-                <option key={b.id} value={b.id}>
-                  {b.name} · {b.modelProfile}
-                </option>
-              ))}
-            </select>
-          </label>
+          <Select
+            label={t("assistant.ops.reviewer")}
+            size="sm"
+            className="w-full"
+            value={reviewer}
+            onChange={setReviewer}
+            options={bots.map((b) => ({
+              value: b.id,
+              label: `${b.name} · ${b.modelProfile}`,
+            }))}
+          />
           <Button type="button" disabled={!assigned.length} onClick={() => setSteps(assigned)}>
             {t("assistant.ops.assign")}
           </Button>
@@ -124,21 +121,20 @@ export function JobPlanning({
             {t(confirm === "plan" ? "jobs.planInfo" : "jobs.send")} · {bot.modelProfile}
           </p>
           {confirm === "plan" && (
-            <label className="block">
-              {t("jobs.planTarget")}
-              <select
-                className={botField}
-                value={planFolder}
-                onChange={(e) => setPlanFolder(e.target.value)}
-              >
-                <option value="">{t("jobs.review")}</option>
-                {destinations(bot).map((p) => (
-                  <option value={p.id} key={p.id}>
-                    {t("jobs.run")} · {p.rootPath}
-                  </option>
-                ))}
-              </select>
-            </label>
+            <Select
+              label={t("jobs.planTarget")}
+              size="sm"
+              className="w-full"
+              value={planFolder}
+              onChange={setPlanFolder}
+              options={[
+                { value: "", label: t("jobs.review") },
+                ...destinations(bot).map((p) => ({
+                  value: p.id,
+                  label: [t("jobs.run"), "·", p.rootPath].join(" "),
+                })),
+              ]}
+            />
           )}
           <Button
             type="button"

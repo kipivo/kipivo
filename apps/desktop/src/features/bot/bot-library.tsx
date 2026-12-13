@@ -1,14 +1,15 @@
 import type { CoreRpcClient } from "@kipivo/client";
 import { useLocale, useTranslations } from "@kipivo/i18n/desktop";
 import type { Bot, BotTemplate } from "@kipivo/protocol/domain";
-import { Button } from "@kipivo/ui/web";
-import { useEffect, useState } from "react";
+import { Select, Button } from "@kipivo/ui/web";
+import { useEffect, useRef, useState } from "react";
 
 import { type BotPanelProps as Base, field, scopeOf } from "./bot-panel";
 
 export function BotTemplatePicker({ rpc }: { rpc: CoreRpcClient }) {
   const t = useTranslations();
   const { locale } = useLocale();
+  const picker = useRef<HTMLButtonElement>(null);
   const [templates, setTemplates] = useState<BotTemplate[]>([]);
   useEffect(() => {
     let stale = false;
@@ -26,28 +27,26 @@ export function BotTemplatePicker({ rpc }: { rpc: CoreRpcClient }) {
   }, [rpc, locale]);
   if (!templates.length) return null;
   return (
-    <label className="space-y-1">
-      <span>{t("library.template")}</span>
-      <select
-        className={field}
-        onChange={(e) => {
-          const template = templates.find((item) => item.id === e.currentTarget.value);
-          const form = e.currentTarget.form;
-          for (const key of ["name", "avatar", "instructions"] as const) {
-            const input = form?.elements.namedItem(key);
-            if (input instanceof HTMLInputElement || input instanceof HTMLTextAreaElement)
-              input.value = template?.[key] ?? "";
-          }
-        }}
-      >
-        <option value="">{t("library.blank")}</option>
-        {templates.map((item) => (
-          <option key={item.id} value={item.id}>
-            {item.name}
-          </option>
-        ))}
-      </select>
-    </label>
+    <Select
+      label={t("library.template")}
+      size="sm"
+      className="w-full"
+      onChange={(nextValue) => {
+        const template = templates.find((item) => item.id === nextValue);
+        const form = picker.current?.form;
+        for (const key of ["name", "avatar", "instructions"] as const) {
+          const input = form?.elements.namedItem(key);
+          if (input instanceof HTMLInputElement || input instanceof HTMLTextAreaElement)
+            input.value = template?.[key] ?? "";
+        }
+      }}
+      ref={picker}
+      defaultValue=""
+      options={[
+        { value: "", label: t("library.blank") },
+        ...templates.map((item) => ({ value: item.id, label: item.name })),
+      ]}
+    />
   );
 }
 

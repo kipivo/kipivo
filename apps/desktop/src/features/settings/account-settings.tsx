@@ -1,5 +1,5 @@
-import { LanguageSelect, useLocale, useTranslations } from "@kipivo/i18n/desktop";
-import { Avatar, Badge, Button, ThemeSegmented } from "@kipivo/ui/web";
+import { useLanguageSelect, useLocale, useTranslations } from "@kipivo/i18n/desktop";
+import { Avatar, Badge, Button, Select, ThemeSegmented } from "@kipivo/ui/web";
 import { useState } from "react";
 import type { CoreHealthSnapshot, DesktopAuthAccount } from "../../lib/desktop-account";
 
@@ -46,6 +46,7 @@ export function AccountSettings({
   onSetup: () => void;
 }) {
   const t = useTranslations();
+  const language = useLanguageSelect();
   const { locale } = useLocale();
   const { user, expiresAt } = account;
   return (
@@ -75,7 +76,7 @@ export function AccountSettings({
       </div>
       <div className="flex items-center justify-between gap-2 py-4">
         <span>{t("common.language")}</span>
-        <LanguageSelect />
+        <Select size="sm" {...language} />
       </div>
       <div className="flex flex-wrap items-center justify-between gap-2 py-4">
         <span>{t("desktop.expires")}</span>

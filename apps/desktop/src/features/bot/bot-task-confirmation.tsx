@@ -70,11 +70,12 @@ export function BotTaskConfirmation({
       <Select
         size="sm"
         required
+        className="w-full"
         aria-label={t("bot.target")}
         placeholder={t("bot.target")}
         disabled={busy}
         value={target?.id ?? null}
-        onChange={(value) => setProposal({ ...proposal, projectId: value })}
+        onChange={(nextValue) => setProposal({ ...proposal, projectId: nextValue })}
         options={writable.map((folder) => ({
           value: folder.id,
           label: `${folder.name} · ${folder.rootPath}`,

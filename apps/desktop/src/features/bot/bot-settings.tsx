@@ -1,3 +1,4 @@
+import { modelLabel } from "../../lib/bot-chat-model";
 import { BotTemplatePicker } from "./bot-library";
 import type { CoreRpcClient } from "@kipivo/client";
 import { useTranslations } from "@kipivo/i18n/desktop";
@@ -107,7 +108,7 @@ export function BotEditor({
         placeholder={t("bot.chooseModel")}
         options={enabled.map((p) => ({
           value: p.name,
-          label: p.name + " · " + p.modelId,
+          label: modelLabel(p),
           description: p.baseUrl ?? p.provider,
         }))}
       />
@@ -129,8 +130,10 @@ export function BotEditor({
       <div className="space-y-1">
         <Select
           label={t("bot.environment")}
+          size="sm"
+          className="w-full"
           value={environment}
-          onChange={(value) => setEnvironment(value as Bot["environment"])}
+          onChange={(nextValue) => setEnvironment(nextValue as Bot["environment"])}
           options={(["local", "container", "remote"] as const).map((kind) => ({
             value: kind,
             label: t(`bot.${kind}`),
@@ -294,8 +297,8 @@ export function BotFolders({
                   aria-label={t("bot.permission", { name: folder.name })}
                   disabled={busy}
                   value={folder.access}
-                  onChange={(value) => {
-                    const access = value === "write" ? "write" : "read";
+                  onChange={(nextValue) => {
+                    const access = nextValue === "write" ? "write" : "read";
                     void perform(async () =>
                       onChange(await rpc.bots.access({ ...scope, projectId: folder.id, access })),
                     );
