@@ -147,3 +147,54 @@ test("keeps apps/desktop/src/lib pure without React, Tauri, or feature layer imp
     fs.rmSync(dir, { recursive: true, force: true });
   }
 });
+
+test("daemon uses domain storage slices outside runtime and test fixtures", () => {
+  const dir = createTempRepo({
+    "packages/daemon/package.json": JSON.stringify({ name: "@kipivo/daemon" }),
+    "packages/daemon/src/runtime/services.ts": 'import { SqliteStorage } from "@kipivo/storage";',
+    "packages/daemon/src/bot/service.test.ts": 'import { SqliteStorage } from "@kipivo/storage";',
+    "packages/daemon/src/bot/service.ts": 'import type { BotStorageSlice } from "@kipivo/storage";',
+    "packages/daemon/src/assistant/bad.ts":
+      'import type { SqliteStorage as DB } from "@kipivo/storage";',
+  });
+  try {
+    const errors = checkWorkspaceArchitecture(dir);
+    assert.equal(errors.length, 1);
+    assert.match(errors[0], /assistant\/bad\.ts.*SqliteStorage/);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("guards storage composition, object inputs and named SQL bindings", () => {
+  const dir = createTempRepo({
+    "packages/storage/package.json": JSON.stringify({ name: "@kipivo/storage" }),
+    "packages/core/package.json": JSON.stringify({ name: "@kipivo/core" }),
+    "packages/storage/src/sqlite-storage.ts": `export class SqliteStorage {
+  runInTransaction<T>(fn: () => T) { return fn(); }
+  getRun(id: string) { return this.runs.get(id); }
+}`,
+    "packages/storage/src/slices.ts": 'import type { SqliteStorage } from "./sqlite-storage.js";',
+    "packages/core/src/ports/storage.ts": `interface RunRepository {
+  update(id: string, version: number, patch: Patch): void;
+}`,
+    "packages/storage/src/core/run-store.ts": `export class RunStore {
+  update({ id, version, patch }: UpdateInput) {
+    this.db.prepare("UPDATE runs SET status = :status WHERE id = :id");
+  }
+  find(workspaceId: string, runId: string) {
+    return this.db.prepare("SELECT * FROM runs WHERE workspace_id = ? AND id = ?");
+  }
+}`,
+  });
+  try {
+    const errors = checkWorkspaceArchitecture(dir);
+    assert.equal(errors.length, 4, errors.join("\n"));
+    assert.ok(errors.some((e) => e.includes("Move getRun")));
+    assert.ok(errors.some((e) => e.includes("named input for update")));
+    assert.ok(errors.some((e) => e.includes("named input for find")));
+    assert.ok(errors.some((e) => e.includes("named SQLite parameters")));
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});

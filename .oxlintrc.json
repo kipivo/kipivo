@@ -13,6 +13,11 @@
   ],
   "overrides": [
     {
+      "files": ["packages/daemon/src/**/*.ts", "packages/core/src/**/*.ts"],
+      "excludeFiles": ["**/*.test.ts", "**/test-support/**"],
+      "rules": { "max-params": ["error", { "max": 3 }] }
+    },
+    {
       "files": ["packages/protocol/src/**/*.ts"],
       "excludeFiles": ["**/*.test.ts"],
       "plugins": ["eslint", "import"],

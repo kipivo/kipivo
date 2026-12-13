@@ -14,22 +14,29 @@ function record(name, ok, detail) {
 // 1. Architecture boundary enforcement
 const archErrors = checkWorkspaceArchitecture(REPO_ROOT);
 record(
-  "Architecture boundaries (ADR-004/006/007/008/015)",
+  "Architecture boundaries (ADR-004/006/007/008/015/016)",
   archErrors.length === 0,
   archErrors.length === 0 ? "0 violations" : archErrors.join("; "),
 );
 
-// 2. All 15 ADRs present
+// 2. Enforce the accepted baseline and any later ADRs added to the index or disk.
+const adrDir = path.join(REPO_ROOT, "docs", "adr");
+const index = fs.readFileSync(path.join(adrDir, "README.md"), "utf8");
+const indexed = new Set(Array.from(index.matchAll(/\((ADR-\d{3}\.md)\)/g), (m) => m[1]));
+const files = new Set(fs.readdirSync(adrDir).filter((name) => /^ADR-\d{3}\.md$/.test(name)));
+const last = Math.max(16, ...[...files, ...indexed].map((name) => Number(name.slice(4, 7))));
 const missingAdrs = [];
-for (let i = 1; i <= 15; i += 1) {
-  const num = String(i).padStart(3, "0");
-  const filePath = path.join(REPO_ROOT, "docs", "adr", `ADR-${num}.md`);
-  if (!fs.existsSync(filePath)) missingAdrs.push(`ADR-${num}.md`);
+for (let i = 1; i <= last; i += 1) {
+  const name = `ADR-${String(i).padStart(3, "0")}.md`;
+  if (!files.has(name)) missingAdrs.push(name);
+  if (!indexed.has(name)) missingAdrs.push(`README.md link to ${name}`);
 }
 record(
-  "ADR documentation completeness (ADR-001..ADR-015)",
+  `ADR documentation completeness (ADR-001..ADR-${String(last).padStart(3, "0")})`,
   missingAdrs.length === 0,
-  missingAdrs.length === 0 ? "15/15 present" : `Missing: ${missingAdrs.join(", ")}`,
+  missingAdrs.length === 0
+    ? `${last}/${last} present and indexed`
+    : `Missing: ${missingAdrs.join(", ")}`,
 );
 
 // 3. Cross-language Runner Golden Fixtures present

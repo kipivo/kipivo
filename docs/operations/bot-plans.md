@@ -56,7 +56,7 @@ kipivo bot plans resume --bot "$B" --plan "$PLAN"
 在项目根目录执行 `pnpm build` 和 `pnpm --filter api exec tsc -p tsconfig.test.json` 后，可以运行以下测试。调度测试使用可控时钟和临时 SQLite，集成测试使用隔离目录及本机 UDS，无需模型密钥。
 
 ```sh
-node --test packages/daemon/dist/bot-plans.test.js packages/storage/dist/backup-export.test.js
+node --test packages/daemon/dist/bot/bot-plans.test.js packages/storage/dist/backup-export.test.js
 node --test apps/desktop/tests/bot-plan-template.test.mjs
 node --test --test-name-pattern='bot plans use' tests/integration/bot.test.mjs
 ```

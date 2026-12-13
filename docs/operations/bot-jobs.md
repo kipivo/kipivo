@@ -136,7 +136,7 @@ kipivo bot jobs show --bot "$OWNER" --job "$JOB"
 
 ```sh
 pnpm --filter api exec tsc -p tsconfig.test.json
-node --test packages/daemon/dist/bot-jobs.test.js apps/desktop/tests/bot-job-draft.test.mjs
+node --test packages/daemon/dist/bot/bot-jobs.test.js apps/desktop/tests/bot-job-draft.test.mjs
 cargo build --bin kipivod
 node --test --test-name-pattern='bot jobs require|delegated jobs use' tests/integration/bot.test.mjs
 ```

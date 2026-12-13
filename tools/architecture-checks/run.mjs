@@ -96,8 +96,47 @@ const STORAGE_ROOT_FILES = new Set([
   "index.ts",
   "schema.ts",
   "sqlite-storage.ts",
+  "slices.ts",
   "backup-export.ts",
 ]);
+
+// The SQLite composition root owns the connection, not a second copy of each repository API.
+const STORAGE_LIFECYCLE = new Set(["constructor", "close", "backupTo", "runInTransaction"]);
+function checkStorageShape(unit, file, source, errors) {
+  const label = `[${unit}/${file}]`;
+  if (unit === "packages/storage" && file === "src/sqlite-storage.ts") {
+    for (const [, method] of source.matchAll(
+      /^  (?:public )?(?:async )?(\w+)(?:<[^>]+>)?\s*\(/gm,
+    )) {
+      if (!STORAGE_LIFECYCLE.has(method))
+        errors.push(`${label} Move ${method} into its repository (ADR-016).`);
+    }
+  }
+  const repository =
+    unit === "packages/storage" && /^src\/(core|assistant)\/[\w-]+-store\.ts$/.test(file);
+  const port = unit === "packages/core" && file === "src/ports/storage.ts";
+  if (!repository && !port) return;
+  // Match typed positional parameters, ignoring commas in a destructured input.
+  for (const [, method, params] of source.matchAll(
+    /^  (?:public )?(?:async )?(\w+)\s*\(([^()]*)\)/gm,
+  )) {
+    if (method === "constructor" || params.trimStart().startsWith("{")) continue;
+    const positions = [...params.matchAll(/(?:^|,)\s*\w+\??\s*:\s*([\w.]+)/g)];
+    if (
+      positions.length >= 3 ||
+      (positions.length === 2 && positions.every(([, type]) => type === "string"))
+    )
+      errors.push(`${label} Use a named input for ${method} (ADR-016).`);
+  }
+  if (repository) {
+    for (const [, sql] of source.matchAll(/\.prepare\(\s*[`"']([\s\S]*?)[`"']\s*,?\s*\)/g)) {
+      if (sql.split("?").length > 2) {
+        errors.push(`${label} Use named SQLite parameters for multi-value statements (ADR-016).`);
+        break;
+      }
+    }
+  }
+}
 
 const SOURCE_EXTENSIONS = new Set([".ts", ".tsx", ".js", ".jsx", ".mjs", ".cjs"]);
 
@@ -201,6 +240,18 @@ export function checkWorkspaceArchitecture(rootDir) {
       const relFile = path.relative(unit.dir, filePath).replaceAll(path.sep, "/");
       const content = fs.readFileSync(filePath, "utf8");
       const specifiers = extractImportSpecifiers(content);
+      checkStorageShape(unit.key, relFile, content, errors);
+      if (
+        unit.key === "packages/daemon" &&
+        !relFile.startsWith("src/runtime/") &&
+        !relFile.endsWith(".test.ts") &&
+        specifiers.includes("@kipivo/storage") &&
+        /\bSqliteStorage\b/.test(content)
+      ) {
+        errors.push(
+          `[${unit.key}/${relFile}] Only runtime may depend on SqliteStorage. Use a domain storage slice (ADR-016).`,
+        );
+      }
 
       for (const spec of specifiers) {
         if (spec.includes("/apps/") || spec.startsWith("../apps/")) {

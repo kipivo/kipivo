@@ -180,7 +180,7 @@ Forbidden:
 
 ## 6. Architecture Decision Records
 
-See [docs/adr/README.md](docs/adr/README.md) for ADR-001 through ADR-015.
+See [docs/adr/README.md](docs/adr/README.md) for ADR-001 through ADR-016.
 
 ---
 

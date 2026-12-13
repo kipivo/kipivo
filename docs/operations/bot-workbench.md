@@ -55,7 +55,7 @@ pnpm --filter desktop build:bundle --debug --no-sign
 ```sh
 pnpm --filter desktop build
 pnpm --filter desktop test
-node --test packages/daemon/dist/bot-workbench.test.js
+node --test packages/daemon/dist/bot/bot-workbench.test.js
 pnpm check:tauri
 ```
 
