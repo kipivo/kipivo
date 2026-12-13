@@ -108,7 +108,7 @@ function diagnose(app, browser) {
     ?.contexts()
     .flatMap((ctx) => ctx.pages().map((page) => new URL(page.url()).origin));
   console.log("WebView2 origins", origins);
-  const probe = `
+  const probe = String.raw`
     $p=Get-Process -Id ${app.child.pid} -ErrorAction SilentlyContinue
     if($p) { "Main window handle: $($p.MainWindowHandle), responding: $($p.Responding)" }
     "WebView2 child count: $(@(Get-CimInstance Win32_Process -Filter 'ParentProcessId=${app.child.pid}' | Where-Object Name -eq 'msedgewebview2.exe').Count)"
