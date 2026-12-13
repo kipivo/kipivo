@@ -1,5 +1,6 @@
 import { BotMcpService, createBotMcpRouter } from "./bot-mcp.js";
 import { BotMcpEndpointSchema } from "@kipivo/protocol/domain";
+import { createBotWorkbenchRouter } from "./bot-workbench.js";
 import { createBotFolders, outsideProfiles } from "./bot-folders.js";
 import { createBotLibraryRouter } from "./bot-library.js";
 import { BotAutomationService, createBotAutomationRouter } from "./bot-automations.js";
@@ -359,6 +360,13 @@ export async function startDaemon(options: StartDaemonOptions = {}): Promise<Run
   const router = osImpl.router({
     botMcp: createBotMcpRouter(botMcp),
     botLibrary: createBotLibraryRouter({ storage, botService, clock, ids }),
+    botWorkbench: createBotWorkbenchRouter({
+      storage,
+      fsStorage,
+      folders,
+      botService,
+      active: () => botPlans.active(clock.nowMs()),
+    }),
     botKnowledge: createBotKnowledgeRouter(botKnowledge),
     botAutomations: createBotAutomationRouter(botAutomations),
     botJobs: createBotJobRouter(botJobs),

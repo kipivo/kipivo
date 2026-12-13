@@ -1,0 +1,314 @@
+import { execFile } from "node:child_process";
+import { realpath, lstat } from "node:fs/promises";
+import { join } from "node:path";
+import { createHash } from "node:crypto";
+import { promisify } from "node:util";
+import { ORPCError, implement } from "@orpc/server";
+import { coreContract } from "@kipivo/contract/core";
+import { redactSecrets, type BotFolderPort, type BotService } from "@kipivo/core";
+import type {
+  Bot,
+  BotDesk,
+  BotDeskEvent,
+  BotDeskResult,
+  BotDeskFile,
+  BotDeskDetail,
+  BotDeskRead,
+} from "@kipivo/protocol/domain";
+import type { LocalFsStorage, SqliteStorage } from "@kipivo/storage";
+import { excludedSourcePath } from "./bot-search.js";
+import { reviewRun } from "./review.js";
+
+const execute = promisify(execFile);
+const maxBytes = 8 * 1024 * 1024;
+const maxFiles = 200;
+type Options = {
+  storage: SqliteStorage;
+  fsStorage: LocalFsStorage;
+  folders: Pick<BotFolderPort, "valid">;
+  botService: Pick<BotService, "ask">;
+  active: () => boolean;
+};
+function choice(bot: Bot) {
+  return {
+    botId: bot.id,
+    workspaceId: bot.workspaceId,
+    name: bot.name,
+    modelProfile: bot.modelProfile,
+  };
+}
+function reject(): never {
+  throw new ORPCError("NOT_FOUND", { message: "RESULT_UNAVAILABLE" });
+}
+async function git(cwd: string, args: string[]) {
+  const { stdout } = await execute(
+    "git",
+    ["-c", "core.fsmonitor=false", "-c", "core.hooksPath=", ...args],
+    {
+      cwd,
+      encoding: "buffer",
+      maxBuffer: maxBytes,
+      timeout: 10000,
+    },
+  );
+  return stdout;
+}
+
+export class BotWorkbenchService {
+  constructor(private readonly options: Options) {}
+  choices() {
+    return this.options.storage.bots
+      .list()
+      .filter((bot) => !bot.disabled)
+      .map(choice);
+  }
+  snapshot(now = Date.now()): BotDesk {
+    const { storage, folders } = this.options;
+    const events: BotDeskEvent[] = [];
+    const bots = storage.bots
+      .list()
+      .filter((bot) => !bot.disabled)
+      .map((bot) => {
+        const scope = { botId: bot.id, workspaceId: bot.workspaceId };
+        const projects = bot.folders.map((folder) => ({
+          id: folder.id,
+          name: folder.name,
+          valid: folders.valid(folder),
+        }));
+        const valid = new Set(projects.filter((f) => f.valid).map((f) => f.id));
+        const runs = storage.listRuns(bot.workspaceId).filter((r) => valid.has(r.projectId));
+        const active = new Set([
+          "queued",
+          "dispatching",
+          "running",
+          "awaiting_approval",
+          "cancelling",
+          "unknown",
+        ]);
+        const runMap = new Map(runs.map((r) => [r.id, r]));
+        for (const approval of storage.listApprovals(bot.workspaceId)) {
+          const run = runMap.get(approval.runId);
+          if (
+            !run ||
+            approval.status !== "pending" ||
+            Date.parse(approval.expiresAt) <= now ||
+            run.executionId !== approval.executionId
+          )
+            continue;
+          events.push({
+            ...scope,
+            id: approval.id,
+            title: redactSecrets(approval.summary).slice(0, 160),
+            kind: "approval",
+            runId: run.id,
+            projectId: run.projectId,
+            at: approval.expiresAt,
+          });
+        }
+        for (const run of runs) {
+          events.push({
+            ...scope,
+            id: run.id,
+            runId: run.id,
+            projectId: run.projectId,
+            kind: "run",
+            title: redactSecrets(run.summary || "").slice(0, 160),
+            state: run.status,
+            check: run.lastCheck?.status,
+            active: active.has(run.status) || run.lastCheck?.status === "running",
+            at: run.updatedAt,
+          });
+        }
+        for (const plan of storage.botPlans.list(scope)) {
+          if (!plan.paused && valid.has(plan.projectId))
+            events.push({
+              ...scope,
+              id: plan.id,
+              title: plan.name,
+              projectId: plan.projectId,
+              threadId: plan.threadId,
+              kind: "plans",
+              at: plan.nextAt,
+            });
+        }
+        for (const job of storage.botJobs.list(bot.workspaceId, bot.id)) {
+          if (["completed", "cancelled", "paused"].includes(job.status)) continue;
+          events.push({
+            ...scope,
+            id: job.id,
+            title: redactSecrets(job.title),
+            threadId: job.threadId,
+            kind: "jobs",
+            state: job.status,
+            at: job.reviewAt ?? job.updatedAt,
+          });
+        }
+        for (const auto of storage.botAutomations.list(bot.workspaceId, bot.id)) {
+          if (
+            auto.status === "enabled" &&
+            auto.schedule.kind !== "event" &&
+            valid.has(auto.projectId)
+          )
+            events.push({
+              ...scope,
+              id: auto.id,
+              title: auto.name,
+              threadId: auto.threadId,
+              projectId: auto.projectId,
+              kind: "automations",
+              at: auto.nextAt,
+            });
+        }
+        for (const report of storage.botPlans.reports(scope)) {
+          if (valid.has(report.projectId))
+            events.push({
+              ...scope,
+              id: report.id,
+              title: report.name,
+              projectId: report.projectId,
+              threadId: report.threadId,
+              kind: "report",
+              at: report.completedAt ?? report.startedAt,
+            });
+        }
+        return { ...choice(bot), folders: projects };
+      });
+    return { bots, events, background: this.options.active() };
+  }
+  private resolve(input: BotDeskResult) {
+    const { storage, folders } = this.options;
+    const bot = storage.bots.get(input.workspaceId, input.botId);
+    const run = storage.getRun(input.runId);
+    const folder = bot?.folders.find((f) => f.id === run?.projectId);
+    if (
+      !bot ||
+      bot.disabled ||
+      !run ||
+      run.workspaceId !== bot.workspaceId ||
+      !folder ||
+      !folders.valid(folder)
+    )
+      reject();
+    return { run, folder };
+  }
+  async result(input: BotDeskResult): Promise<BotDeskDetail> {
+    const { run, folder } = this.resolve(input);
+    const files: BotDeskFile[] = this.options.storage
+      .listArtifacts(input.workspaceId)
+      .filter((a) => a.runId === run.id)
+      .map((a) => ({
+        kind: "artifact",
+        id: a.id,
+        name: a.id,
+        digest: a.sha256,
+        type: a.mimeType,
+        size: a.byteSize,
+      }));
+    let diff: string | null = null,
+      digest: string | null = null;
+    if (folder.kind === "git" && run.baseSha && run.worktreePath) {
+      try {
+        // The registered worktree can have disappeared or been replaced since the run.
+        // Never take an output snapshot from the user's checkout or another repository.
+        if (
+          !/^(?:[a-f0-9]{40}|[a-f0-9]{64})$/.test(run.baseSha) ||
+          !(await lstat(join(run.worktreePath, ".git"))).isFile() ||
+          (await lstat(run.worktreePath)).isSymbolicLink()
+        )
+          reject();
+        const commonDir = (
+          await git(run.worktreePath, ["rev-parse", "--path-format=absolute", "--git-common-dir"])
+        )
+          .toString()
+          .trim();
+        if ((await realpath(commonDir)) !== join(folder.rootPath, ".git")) reject();
+        const review = await reviewRun(run, folder.rootPath);
+        const raw = await git(run.worktreePath, [
+          "diff-tree",
+          "-r",
+          "--raw",
+          "-z",
+          "--no-abbrev",
+          "--no-renames",
+          "--diff-filter=AMT",
+          run.baseSha,
+          review.digest,
+          "--",
+        ]);
+        const parts = raw.toString("utf8").split("\0");
+        for (let i = 0; i + 1 < parts.length; i += 2) {
+          const [, mode, , oid] = parts[i]!.split(" ");
+          const name = parts[i + 1]!;
+          if (
+            !oid ||
+            !/^100(644|755)$/.test(mode ?? "") ||
+            !/^[a-f0-9]{40,64}$/.test(oid) ||
+            excludedSourcePath.test(name) ||
+            /[\0\r\n]/.test(name)
+          )
+            continue;
+          files.push({
+            kind: "file",
+            id: oid,
+            digest: review.digest,
+            name,
+            type: "git",
+            size: null,
+          });
+        }
+        diff = review.diff;
+        digest = review.digest;
+      } catch {
+        /* Keep summary and recorded artifacts available if the worktree has gone away. */
+      }
+    }
+    this.resolve(input);
+    return {
+      files: files.slice(0, maxFiles),
+      truncated: files.length > maxFiles,
+      summary: redactSecrets(run.summary ?? "").slice(0, 65536),
+      diff,
+      digest,
+    };
+  }
+  async read(input: BotDeskRead) {
+    const detail = await this.result(input);
+    const file = detail.files.find(
+      (f) => f.kind === input.kind && f.id === input.id && f.digest === input.digest,
+    );
+    if (!file || (file.size ?? 0) > maxBytes) reject();
+    const { run } = this.resolve(input);
+    const body =
+      file.kind === "file" && run.worktreePath
+        ? await git(run.worktreePath, ["cat-file", "blob", file.id]).catch(reject)
+        : this.options.fsStorage.readArtifactBytes(file.digest);
+    if (
+      !body ||
+      body.length > maxBytes ||
+      (file.kind === "artifact" &&
+        (body.length !== file.size ||
+          createHash("sha256").update(body).digest("hex") !== file.digest))
+    )
+      reject();
+    this.resolve(input);
+    return { base64: body.toString("base64") };
+  }
+}
+export function createBotWorkbenchRouter(options: Options) {
+  const api = implement(coreContract.botWorkbench);
+  const service = new BotWorkbenchService(options);
+  return api.router({
+    snapshot: api.snapshot.handler(() => service.snapshot()),
+    choices: api.choices.handler(() => service.choices()),
+    result: api.result.handler(({ input }) => service.result(input)),
+    read: api.read.handler(({ input }) => service.read(input)),
+    chat: api.chat.handler(async ({ input }) => {
+      const { answer, threadId } = await options.botService.ask({
+        ...input,
+        projectIds: [],
+        smartSearch: false,
+      });
+      return { answer, threadId };
+    }),
+  });
+}

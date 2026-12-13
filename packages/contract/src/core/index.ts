@@ -1,4 +1,5 @@
 import { botMcpContract } from "./bot-mcp.js";
+import { botWorkbenchContract } from "./bot-workbench.js";
 import { botAutomationsContract } from "./bot-automations.js";
 import { botKnowledgeContract } from "./bot-knowledge.js";
 import { botLibraryContract } from "./bot-library.js";
@@ -212,6 +213,7 @@ export const RoutineOutputSchema = z.object({
 export const coreContract = {
   botPlans: botPlansContract,
   botLibrary: botLibraryContract,
+  botWorkbench: botWorkbenchContract,
   botJobs: botJobsContract,
   botAutomations: botAutomationsContract,
   botMcp: botMcpContract,
