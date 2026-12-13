@@ -1,0 +1,18 @@
+packages/daemon/src/index.ts
+  h_f0766e80fd3864 32-33
+packages/daemon/src/routine-scheduler.test.ts
+  h_f0766e80fd3864 7-11,14-23,37,65-267
+packages/daemon/src/routine-scheduler.ts
+  h_f0766e80fd3864 3-18,21-22,25,31,39-40,44-47,55,59-60,62-67,69,83,87-89,93,99-101,106,108-122,124-154,158-164,166-169,171-175,177-179,186-189,192,197-245
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.6.24",
+  "base_commit_sha": "af9c1dde5d4fb9fd9768364a43da6a1c6eacd2e7",
+  "prompts": {},
+  "humans": {
+    "h_f0766e80fd3864": {
+      "author": "Zack <heyloyep@gmail.com>"
+    }
+  }
+}
