@@ -1,3 +1,4 @@
+import type { useBotActivity } from "./use-bot-activity";
 import { useEffect, useState, type ReactNode } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import type { CoreRpcClient } from "@kipivo/client";
@@ -5,10 +6,11 @@ import { useLocale, useTranslations } from "@kipivo/i18n/desktop";
 import type { BotDesk, BotDeskEvent, RunStatus, BotJob } from "@kipivo/protocol/domain";
 import { Button, Badge } from "@kipivo/ui/web";
 import type { BotDestination } from "./bot-quick-access";
-import { sections } from "../lib/bot-workbench";
+import { sections, taskBrief } from "../lib/bot-workbench";
 import { TaskResult } from "./bot-workbench-result";
 
 type Props = {
+  activity: ReturnType<typeof useBotActivity>;
   rpc: CoreRpcClient;
   userId: string;
   onOpen: (link: BotDestination) => void;
@@ -23,6 +25,7 @@ type Profile = Awaited<ReturnType<CoreRpcClient["providers"]["list"]>>[number];
 const field = "max-w-52 rounded-md border border-border bg-background px-2 py-1.5 text-sm";
 
 export function BotWorkbench({
+  activity,
   rpc,
   userId,
   onOpen,
@@ -34,39 +37,21 @@ export function BotWorkbench({
 }: Props) {
   const t = useTranslations();
   const { locale } = useLocale();
-  const [data, setData] = useState<BotDesk>();
-  const [error, setError] = useState(false);
-  const [refresh, setRefresh] = useState(0);
-  const [tab, setTab] = useState<"today" | "results" | "health">("today");
+  const { data, error, refresh, reload } = activity;
+  const [tab, setTab] = useState<"today" | "results" | "health" | "center">("today");
   const [bot, setBot] = useState("");
   const [query, setQuery] = useState("");
   const [selection, setSelection] = useState<string>();
-  useEffect(() => {
-    let live = true;
-    let timer: ReturnType<typeof setTimeout>;
-    async function update() {
-      try {
-        const next = await rpc.botWorkbench.snapshot({});
-        if (!live) return;
-        setData(next);
-        setError(false);
-      } catch {
-        if (live) {
-          setError(true);
-          setData(undefined);
-        }
-      }
-      if (live) timer = setTimeout(() => void update(), 20000);
-    }
-    void update();
-    return () => {
-      live = false;
-      clearTimeout(timer);
-    };
-  }, [rpc, refresh]);
   const selected = data?.bots.find((b) => b.botId === bot);
   const focus = selected ?? (data?.bots.length === 1 ? data.bots[0] : undefined);
-  const rows = sections(data?.events.filter((e) => !selected || selected.botId === e.botId) ?? []);
+  const filtered = data?.events.filter((e) => !bot || e.botId === bot) ?? [];
+  const rows = sections(filtered);
+  const brief = taskBrief(filtered);
+  const summary = t("desk.brief", {
+    working: brief.working.length,
+    attention: brief.attention.length,
+    finished: brief.finished.length,
+  });
   const label = (item: BotDeskEvent) => {
     const owner = data?.bots.find((b) => b.botId === item.botId);
     return [owner?.name, owner?.folders.find((f) => f.id === item.projectId)?.name]
@@ -112,6 +97,7 @@ export function BotWorkbench({
       botId: item.botId,
       projectId: item.projectId,
       threadId: item.threadId,
+      goalId: item.kind === "jobs" ? item.id : undefined,
       tab:
         item.kind === "report"
           ? "plans"
@@ -167,14 +153,17 @@ export function BotWorkbench({
     <section className="min-w-0 flex-1 overflow-y-auto rounded-lg border border-border bg-card px-5 py-4 text-sm">
       <div className="mx-auto max-w-6xl space-y-5">
         <header className="flex flex-wrap items-center justify-between gap-2 border-b border-border pb-3">
-          <nav className="flex gap-1">
-            {(["today", "results", "health"] as const).map((key) => (
+          <nav className="flex flex-wrap gap-1">
+            {(["today", "center", "results", "health"] as const).map((key) => (
               <Button
                 key={key}
                 variant={tab === key ? "secondary" : "ghost"}
                 size="sm"
                 aria-pressed={tab === key}
-                onClick={() => setTab(key)}
+                onClick={() => {
+                  setQuery("");
+                  setTab(key);
+                }}
               >
                 {t(`desk.${key}`)}
               </Button>
@@ -200,7 +189,7 @@ export function BotWorkbench({
               variant="ghost"
               size="sm"
               onClick={() => {
-                setRefresh((n) => n + 1);
+                reload();
                 if (error) onReconnect();
               }}
             >
@@ -212,6 +201,103 @@ export function BotWorkbench({
           </div>
         </header>
         {error ? <p role="alert">{t("desk.failed")}</p> : !data ? <p>{t("bot.wait")}</p> : null}
+        {data && (tab === "today" || tab === "center") && (
+          <button
+            type="button"
+            className="flex w-full items-center justify-between gap-3 rounded-lg border border-border bg-muted/25 px-4 py-3 text-left hover:bg-muted"
+            onClick={() => setTab("center")}
+          >
+            <span role="status" className="text-sm font-medium">
+              {summary}
+            </span>
+            <span className="shrink-0 text-xs text-muted-foreground">
+              {tab === "today" ? t("desk.center") + " →" : t("desk.localBrief")}
+            </span>
+          </button>
+        )}
+        {data && (tab === "today" || tab === "center") && (
+          <section className="space-y-2">
+            <label className="flex items-center gap-2 text-sm">
+              <input
+                type="checkbox"
+                checked={activity.watch}
+                onChange={(e) => activity.setWatch(e.target.checked)}
+              />
+              {t("desk.watch")}
+            </label>
+            {activity.watch && (
+              <p className="text-xs text-muted-foreground">{t("desk.watchHelp")}</p>
+            )}
+            {activity.watch &&
+              activity.projects
+                .filter((item) => !bot || item.botId === bot)
+                .map((item) => (
+                  <div
+                    key={item.key}
+                    className="flex items-center gap-2 rounded-md bg-muted/40 px-3 py-2"
+                  >
+                    <span className="min-w-0 flex-1 truncate">
+                      {item.name} ·{" "}
+                      {item.revision
+                        ? t(item.source === "git" ? "desk.headChanged" : "desk.folderChanged")
+                        : t("desk.unreadable")}
+                    </span>
+                    {item.revision && (
+                      <Button
+                        size="sm"
+                        variant="secondary"
+                        onClick={() => activity.ack(item.key, item.revision!)}
+                      >
+                        {t("desk.ack")}
+                      </Button>
+                    )}
+                    <Button
+                      size="sm"
+                      variant="ghost"
+                      onClick={() =>
+                        onOpen({
+                          id: crypto.randomUUID(),
+                          workspaceId: item.workspaceId,
+                          botId: item.botId,
+                          projectId: item.id,
+                          tab: "folders",
+                        })
+                      }
+                    >
+                      {t("bot.folders")}
+                    </Button>
+                  </div>
+                ))}
+          </section>
+        )}
+        {tab === "center" && data && (
+          <>
+            <input
+              type="search"
+              value={query}
+              placeholder={t("desk.search")}
+              aria-label={t("desk.search")}
+              className={field + " w-full max-w-sm"}
+              onChange={(e) => setQuery(e.target.value)}
+            />
+            <div className="grid gap-6 lg:grid-cols-3">
+              {(["attention", "working", "finished"] as const).map((key) => {
+                const items = brief[key].filter((item) =>
+                  [item.id, item.title, status(item), label(item)]
+                    .join(" ")
+                    .toLowerCase()
+                    .includes(query.trim().toLowerCase()),
+                );
+                return (
+                  <div key={key} className="min-w-0">
+                    <Feed title={t(`desk.${key}`)} empty={t("desk.empty")} items={items.map(row)} />
+                  </div>
+                );
+              })}
+            </div>
+            <p className="text-xs text-muted-foreground">{t("desk.briefHelp")}</p>
+          </>
+        )}
         {tab === "today" && data && (
           <>
             <div className="flex items-center justify-between gap-2">

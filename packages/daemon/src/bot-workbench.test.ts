@@ -118,6 +118,11 @@ test("workbench results are run-scoped, digest-bound and withdrawn when the fold
   assert.doesNotMatch(JSON.stringify(api.choices()), /private|system prompt/);
   const snapshot = api.snapshot();
   assert.equal(snapshot.bots[0]?.folders[0]?.valid, true);
+  assert.equal(snapshot.bots[0]?.folders[0]?.revision, undefined);
+  const watched = (await api.watchedSnapshot()).bots[0]?.folders[0];
+  assert.equal(watched?.revision, baseSha);
+  assert.equal(watched?.source, "git");
+  assert.doesNotMatch(JSON.stringify(watched), /rootPath|prompt/);
   assert.deepEqual(
     snapshot.events.map((e) => e.id),
     ["new", "r"],

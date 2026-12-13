@@ -33,6 +33,8 @@ export const BotDeskEventSchema = BotDeskScopeSchema.extend({
   title: z.string(),
   projectId: id.optional(),
   runId: id.optional(),
+  taskId: id.optional(),
+  reviewAt: id.optional(),
   threadId: id.optional(),
   at: id,
   kind: z.enum(["jobs", "plans", "automations", "approval", "report", "run"]),
@@ -44,7 +46,15 @@ export type BotDeskEvent = z.infer<typeof BotDeskEventSchema>;
 export const BotDeskSchema = z.object({
   bots: z.array(
     BotDeskChoiceSchema.extend({
-      folders: z.array(z.object({ id, name: id, valid: z.boolean() })),
+      folders: z.array(
+        z.object({
+          id,
+          name: id,
+          valid: z.boolean(),
+          revision: z.string().optional(),
+          source: z.enum(["git", "directory"]).optional(),
+        }),
+      ),
     }),
   ),
   events: z.array(BotDeskEventSchema),

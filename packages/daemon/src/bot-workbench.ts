@@ -127,6 +127,7 @@ export class BotWorkbenchService {
             runId: run.id,
             projectId: run.projectId,
             kind: "run",
+            taskId: run.taskId,
             title: redactSecrets(run.summary || "").slice(0, 160),
             state:
               denied.has(run.id) && ["succeeded", "failed"].includes(run.status)
@@ -158,6 +159,7 @@ export class BotWorkbenchService {
             threadId: job.threadId,
             kind: "jobs",
             state: job.status,
+            reviewAt: job.reviewAt ?? undefined,
             at: job.reviewAt ?? job.updatedAt,
           });
         }
@@ -192,6 +194,78 @@ export class BotWorkbenchService {
         return { ...choice(bot), folders: projects };
       });
     return { bots, events, background: this.options.active() };
+  }
+  // Only compare local commit IDs and directory metadata. Never traverse
+  // untracked files, invoke hooks, fetch missing objects or read file bodies.
+  async watchedSnapshot() {
+    const { storage, folders } = this.options;
+    const tasks = storage.bots
+      .list()
+      .filter((bot) => !bot.disabled)
+      .flatMap((bot) => bot.folders.map((folder) => ({ bot, folder })));
+    const revisions = new Map<string, { source: "git" | "directory"; revision?: string }>();
+    const key = (workspaceId: string, botId: string, folderId: string) =>
+      JSON.stringify([workspaceId, botId, folderId]);
+    async function scan() {
+      for (let item = tasks.pop(); item; item = tasks.pop()) {
+        const { bot, folder } = item;
+        const owner = storage.bots.get(bot.workspaceId, bot.id);
+        const project = owner?.folders.find(
+          (f) => f.id === folder.id && f.rootPath === folder.rootPath,
+        );
+        if (!owner || owner.disabled || !project || !folders.valid(project)) continue;
+        const id = key(bot.workspaceId, bot.id, folder.id);
+        revisions.set(id, { source: project.kind });
+        try {
+          const revision =
+            project.kind === "directory"
+              ? String((await lstat(project.rootPath)).mtimeMs)
+              : (
+                  await execute(
+                    "git",
+                    [
+                      "-c",
+                      "core.fsmonitor=false",
+                      "-c",
+                      "core.hooksPath=",
+                      "rev-parse",
+                      "--verify",
+                      "HEAD",
+                    ],
+                    {
+                      cwd: project.rootPath,
+                      timeout: 2500,
+                      maxBuffer: 512,
+                      encoding: "utf8",
+                      env: {
+                        PATH: process.env.PATH,
+                        GIT_NO_LAZY_FETCH: "1",
+                        GIT_ALLOW_PROTOCOL: "",
+                        GIT_TERMINAL_PROMPT: "0",
+                        GIT_CONFIG_NOSYSTEM: "1",
+                        GIT_CONFIG_GLOBAL: process.platform === "win32" ? "NUL" : "/dev/null",
+                      },
+                    },
+                  )
+                ).stdout.trim();
+          if (project.kind === "git" && !/^(?:[a-f0-9]{40}|[a-f0-9]{64})$/.test(revision)) continue;
+          revisions.set(id, { source: project.kind, revision });
+        } catch {
+          /* A missing HEAD or unreadable directory has no trustworthy baseline. */
+        }
+      }
+    }
+    await Promise.all(Array.from({ length: Math.min(4, tasks.length) }, scan));
+    // Re-evaluate grants after all asynchronous reads, including the first
+    // folder scanned if it was unbound while another worker was still busy.
+    const snapshot = this.snapshot();
+    for (const bot of snapshot.bots) {
+      for (const folder of bot.folders) {
+        if (folder.valid)
+          Object.assign(folder, revisions.get(key(bot.workspaceId, bot.botId, folder.id)));
+      }
+    }
+    return snapshot;
   }
   private resolve(input: BotDeskResult) {
     const { storage, folders } = this.options;
@@ -316,7 +390,9 @@ export function createBotWorkbenchRouter(options: Options) {
   const api = implement(coreContract.botWorkbench);
   const service = new BotWorkbenchService(options);
   return api.router({
-    snapshot: api.snapshot.handler(() => service.snapshot()),
+    snapshot: api.snapshot.handler(({ input }) =>
+      input.watchProjects ? service.watchedSnapshot() : service.snapshot(),
+    ),
     choices: api.choices.handler(() => service.choices()),
     result: api.result.handler(({ input }) => service.result(input)),
     read: api.read.handler(({ input }) => service.read(input)),

@@ -1,3 +1,4 @@
+import { useBotActivity } from "../components/use-bot-activity";
 import { BotFloatChat } from "../components/bot-workbench-chat";
 import { BotWorkbench } from "../components/bot-workbench";
 import { getCurrentWindow } from "@tauri-apps/api/window";
@@ -421,6 +422,7 @@ function LocalCockpit({
 
   const userId = account?.user.id;
   const client = useMemo(() => desktopClient(userId), [userId]);
+  const activity = useBotActivity(client.rpc, connected && !!account, userId);
 
   useEffect(() => {
     if (!connected || settingsOpen) return;
@@ -1130,6 +1132,17 @@ function LocalCockpit({
               }}
             >
               {t("desk.nav")}
+              {connected &&
+                activity.data &&
+                (activity.brief.attention.length + activity.projects.length > 0 ||
+                  activity.brief.working.length > 0) && (
+                  <span className="ml-1.5 text-xs tabular-nums" role="status">
+                    {t("desk.pulse", {
+                      active: activity.brief.working.length,
+                      count: activity.brief.attention.length + activity.projects.length,
+                    })}
+                  </span>
+                )}
             </Button>
             {connected && (
               <>
@@ -1346,6 +1359,7 @@ function LocalCockpit({
         <section className="flex min-h-0 min-w-0 flex-1">
           {deskOpen ? (
             <BotWorkbench
+              activity={activity}
               rpc={client.rpc}
               userId={account.user.id}
               onSettings={() => setSettingsOpen(true)}

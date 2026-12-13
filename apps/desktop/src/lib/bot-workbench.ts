@@ -48,3 +48,66 @@ export function decodePreview(base64: string) {
     return null;
   }
 }
+
+// Only the latest attempt of a task can raise a failure reminder. Keep all
+// attempts in the dashboard for inspection, including runs still being checked.
+export function taskBrief(events: BotDeskEvent[], now = Date.now()) {
+  const recent = [...events].sort((a, b) => Date.parse(b.at) - Date.parse(a.at));
+  const latest = new Set<string>();
+  const attention: BotDeskEvent[] = [];
+  const working: BotDeskEvent[] = [];
+  const finished: BotDeskEvent[] = [];
+  const today = new Date(now);
+  today.setHours(0, 0, 0, 0);
+  for (const item of recent) {
+    if (item.kind === "approval" && Date.parse(item.at) > now) attention.push(item);
+    if (item.kind === "jobs") {
+      if (
+        item.state === "blocked" ||
+        item.state === "verifying" ||
+        (item.reviewAt && Date.parse(item.reviewAt) <= now)
+      )
+        attention.push(item);
+      else if (item.state === "active") working.push(item);
+    }
+    if (item.kind !== "run") continue;
+    const key = JSON.stringify([item.workspaceId, item.botId, item.taskId ?? item.id]);
+    if (item.active) working.push(item);
+    else {
+      if (
+        !latest.has(key) &&
+        (item.check === "failed" || ["failed", "denied", "interrupted"].includes(item.state ?? ""))
+      )
+        attention.push(item);
+      if (Date.parse(item.at) >= today.getTime()) finished.push(item);
+    }
+    latest.add(key);
+  }
+  return { attention, working, finished };
+}
+
+export function projectChanges(
+  bots: import("@kipivo/protocol/domain").BotDesk["bots"],
+  baseline: Record<string, string>,
+) {
+  const projects = bots.flatMap((bot) =>
+    bot.folders
+      .filter((f) => f.valid && f.source)
+      .map((folder) => ({
+        ...folder,
+        name: bot.name + " / " + folder.name,
+        key: JSON.stringify([bot.workspaceId, bot.botId, folder.id]),
+        workspaceId: bot.workspaceId,
+        botId: bot.botId,
+      })),
+  );
+  const next: Record<string, string> = {};
+  for (const item of projects) {
+    const initial = baseline[item.key] ?? item.revision;
+    if (initial) next[item.key] = initial;
+  }
+  return {
+    next,
+    changes: projects.filter((item) => !item.revision || next[item.key] !== item.revision),
+  };
+}

@@ -279,6 +279,7 @@ export function BotPane({
       }
       await load(targetBot, destination.threadId);
       if (destination.tab) setTab(destination.tab);
+      if (destination.tab === "jobs") setGoalId(destination.goalId);
       return;
     }
     const id = bot?.id ?? readSelection(selectionKey);

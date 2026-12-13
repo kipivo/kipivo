@@ -1,6 +1,22 @@
 export const botWorkbenchEn = {
   desk: {
     nav: "Home",
+    center: "Task center",
+    working: "In progress",
+    attention: "Needs attention",
+    finished: "Finished today",
+    pulse: "{active} active · {count} pending",
+    brief: "{working} active · {attention} need attention · {finished} finished today",
+    localBrief: "Local · 20s",
+    briefHelp:
+      "Includes active runs, checks, pending approvals, latest failed attempts and goals due for review. Open a row to inspect the details.",
+    watch: "Watch changes in linked projects on this device",
+    watchHelp:
+      "All enabled Bots. Checks local Git HEAD or top-level directory metadata every 20 seconds while connected. No file contents or network requests.",
+    headChanged: "Local commit changed",
+    folderChanged: "Directory entries changed",
+    unreadable: "Cannot read project status",
+    ack: "Mark seen",
     today: "Today",
     results: "Task results",
     health: "System health",
@@ -83,6 +99,21 @@ export const botWorkbenchEn = {
 export const botWorkbenchZh = {
   desk: {
     nav: "个人工作台",
+    center: "后台任务",
+    working: "进行中",
+    attention: "待处理",
+    finished: "今日已结束",
+    pulse: "{active} 运行 · {count} 待看",
+    brief: "进行中 {working} · 待处理 {attention} · 今日已结束 {finished}",
+    localBrief: "本机 · 每 20 秒更新",
+    briefHelp: "汇总运行、检查、待审批项、最近一次尝试失败的任务和到期目标。点击条目可查看详情。",
+    watch: "在本机关注所有 Bot 的项目变化",
+    watchHelp:
+      "连接期间每 20 秒检查已启用 Bot 的本地 Git 提交或普通目录顶层变动，不读取文件内容，不联网。",
+    headChanged: "本地提交已变化",
+    folderChanged: "目录顶层已变化",
+    unreadable: "无法读取项目状态",
+    ack: "标为已看",
     today: "今天",
     results: "任务成果",
     health: "运行检查",

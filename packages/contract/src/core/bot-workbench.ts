@@ -9,7 +9,7 @@ import {
   BotQuestionSchema,
 } from "@kipivo/protocol/domain";
 export const botWorkbenchContract = {
-  snapshot: oc.input(z.object({})).output(BotDeskSchema),
+  snapshot: oc.input(z.object({ watchProjects: z.boolean().optional() })).output(BotDeskSchema),
   result: oc.input(BotDeskResultSchema).output(BotDeskDetailSchema),
   read: oc.input(BotDeskReadSchema).output(z.object({ base64: z.string() })),
   choices: oc.input(z.object({})).output(

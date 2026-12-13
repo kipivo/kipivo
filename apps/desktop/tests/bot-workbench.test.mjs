@@ -1,6 +1,13 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { sections, decodePreview, encodeText, exportName } from "../src/lib/bot-workbench.ts";
+import {
+  taskBrief,
+  projectChanges,
+  sections,
+  decodePreview,
+  encodeText,
+  exportName,
+} from "../src/lib/bot-workbench.ts";
 
 test("today includes overdue work, live tasks, fresh approvals and due schedules by local midnight", () => {
   const now = new Date(2026, 3, 5, 18);
@@ -46,4 +53,51 @@ test("preview does not render binary content and exports unicode without a paren
   assert.equal(decodePreview("/w=="), null);
   assert.equal(exportName("../../tmp\\总结.md"), "总结.md");
   assert.equal(exportName(".."), "output.bin");
+});
+
+test("task center groups by account workspace and ignores superseded errors, expired approvals and future reviews", () => {
+  const now = Date.parse("2026-08-01T12:00:00Z");
+  const event = (id, kind, state, offset = 0) => ({
+    id,
+    kind,
+    state,
+    at: new Date(now + offset).toISOString(),
+    workspaceId: "ws",
+    botId: "a",
+    taskId: "task",
+  });
+  const brief = taskBrief(
+    [
+      event("older", "run", "failed", -1),
+      event("ok", "run", "succeeded"),
+      { ...event("other", "run", "failed"), workspaceId: "another" },
+      { ...event("live", "run", "running"), active: true, taskId: "second" },
+      event("approval", "approval", "pending", 1),
+      event("expired", "approval", "pending", -1),
+      { ...event("due", "jobs", "active"), reviewAt: new Date(now).toISOString() },
+      { ...event("later", "jobs", "active"), reviewAt: new Date(now + 1).toISOString() },
+    ],
+    now,
+  );
+  assert.deepEqual(brief.attention.map((e) => e.id).sort(), ["approval", "due", "other"]);
+  assert.deepEqual(brief.working.map((e) => e.id).sort(), ["later", "live"]);
+  assert.equal(brief.finished.length, 3);
+});
+test("project reminders compare the acknowledged revision and forget removed bindings", () => {
+  const items = (revision) => [
+    {
+      botId: "b",
+      workspaceId: "w",
+      name: "Bot",
+      folders: [{ id: "p", valid: true, name: "p", source: "git", revision }],
+    },
+  ];
+  const initial = projectChanges(items("a"), {});
+  assert.equal(initial.changes.length, 0);
+  const changed = projectChanges(items("b"), initial.next);
+  assert.equal(changed.changes.length, 1);
+  assert.deepEqual(changed.next, initial.next);
+  assert.deepEqual(projectChanges(items(undefined), initial.next).next, initial.next);
+  assert.deepEqual(projectChanges([], changed.next).next, {});
+  assert.equal(projectChanges(items("b"), { [changed.changes[0].key]: "b" }).changes.length, 0);
 });
