@@ -1,6 +1,6 @@
 import { splitPane } from "@kipivo/features/cockpit";
 
-import { Badge, Button } from "@kipivo/ui/web";
+import { Button } from "@kipivo/ui/web";
 import type { LocalCockpitState } from "./use-local-cockpit";
 
 export function CockpitSidebar({
@@ -10,6 +10,7 @@ export function CockpitSidebar({
   selectWorkspace,
   runs,
   activeRunId,
+  setPanel,
   setBotsOpen,
   setActiveRunId,
   inspectingBotRun,
@@ -19,12 +20,12 @@ export function CockpitSidebar({
 }: NonNullable<LocalCockpitState["sidebar"]>) {
   return (
     <aside className="flex w-56 shrink-0 flex-col gap-2 overflow-auto rounded-lg border border-border bg-card p-3">
-      <span className="text-[11px] font-semibold tracking-wider text-muted-foreground uppercase">
-        {t("cockpit.hosts")}
-      </span>
-      <Badge tone="info" dot>
-        {t("cockpit.thisComputer")}
-      </Badge>
+      <div className="flex items-center justify-between">
+        <strong className="text-xs text-muted-foreground">{t("desktop.projects")}</strong>
+        <Button variant="ghost" size="sm" aria-haspopup="dialog" onClick={() => setPanel("setup")}>
+          {t("cockpit.setup")}
+        </Button>
+      </div>
       {workspaces.length === 0 ? (
         <span className="text-xs text-muted-foreground">{t("cockpit.noWorkspace")}</span>
       ) : (
@@ -32,8 +33,9 @@ export function CockpitSidebar({
           <Button
             key={ws.id}
             size="sm"
-            variant={ws.id === activeWorkspaceId ? "primary" : "ghost"}
-            className="justify-start"
+            variant={ws.id === activeWorkspaceId ? "secondary" : "ghost"}
+            className="h-8 justify-start"
+            aria-pressed={ws.id === activeWorkspaceId}
             onClick={() => {
               if (ws.id !== activeWorkspaceId) selectWorkspace(ws.id);
             }}
@@ -56,14 +58,15 @@ export function CockpitSidebar({
                 <Button
                   key={r.id}
                   size="sm"
-                  variant={r.id === activeRunId ? "primary" : "ghost"}
-                  className="justify-between font-mono text-[11px]"
+                  variant={r.id === activeRunId ? "secondary" : "ghost"}
+                  aria-pressed={r.id === activeRunId}
+                  className="h-8 justify-start text-xs [&_[data-slot=button-label]]:flex [&_[data-slot=button-label]]:w-full [&_[data-slot=button-label]]:justify-between"
                   onClick={() => {
                     setBotsOpen(false);
                     setActiveRunId(r.id);
                   }}
                 >
-                  <span className="truncate">{r.id.slice(0, 12)}</span>
+                  <span className="truncate font-mono">{r.id.slice(0, 12)}</span>
                   <span className="opacity-75">{t(`status.${r.status}`)}</span>
                 </Button>
               ))}

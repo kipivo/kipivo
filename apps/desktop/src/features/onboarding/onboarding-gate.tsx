@@ -17,7 +17,8 @@ export interface DesktopOnboardingGateProps {
   activeWorkspaceId: string | null;
   onWorkspaceCreated: (workspace: Workspace) => void;
   onCompleteOnboarding: (selectedWorkspaceId: string | null, projectId?: string) => void;
-  onSignOut: () => void;
+  onSignOut: () => Promise<void>;
+  onDismiss?: () => void;
 }
 
 export function DesktopOnboardingGate(props: DesktopOnboardingGateProps) {

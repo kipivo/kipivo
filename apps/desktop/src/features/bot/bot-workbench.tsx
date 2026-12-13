@@ -7,9 +7,9 @@ import { WorkbenchWatch } from "./workbench-watch";
 const field = "max-w-52 rounded-md border border-border bg-background px-2 py-1.5 text-sm";
 
 export function BotWorkbench(props: WorkbenchProps) {
-  const { activity, rpc, userId, onOpen, onChat, onSettings, onBots, onRun, onReconnect } = props;
+  const { activity, rpc, userId, onOpen, onChat, onSettings, onRun, onReconnect } = props;
   const events = useWorkbenchEvents(props);
-  const { tab, showCenter, switchTab, bot, setBot, selected } = events.navigation;
+  const { tab, switchTab, bot, setBot, selected } = events.navigation;
   const { brief } = events.center;
   const t = useTranslations();
   const { data, error, refresh, reload } = activity;
@@ -19,7 +19,7 @@ export function BotWorkbench(props: WorkbenchProps) {
     finished: brief.finished.length,
   });
   return (
-    <section className="min-w-0 flex-1 overflow-y-auto rounded-lg border border-border bg-card px-5 py-4 text-sm">
+    <section className="min-w-0 flex-1 overflow-y-auto bg-card px-6 py-4 text-sm">
       <div className="mx-auto max-w-6xl space-y-5">
         <header className="flex flex-wrap items-center justify-between gap-2 border-b border-border pb-3">
           <nav className="flex flex-wrap gap-1">
@@ -67,28 +67,21 @@ export function BotWorkbench(props: WorkbenchProps) {
           </div>
         </header>
         {error ? <p role="alert">{t("desk.failed")}</p> : !data ? <p>{t("bot.wait")}</p> : null}
-        {data && (tab === "today" || tab === "center") && (
-          <button
-            type="button"
-            className="flex w-full items-center justify-between gap-3 rounded-lg border border-border bg-muted/25 px-4 py-3 text-left hover:bg-muted"
-            onClick={showCenter}
-          >
-            <span role="status" className="text-sm font-medium">
+        {tab === "center" && data && (
+          <>
+            <p role="status" className="text-sm text-muted-foreground">
               {summary}
-            </span>
-            <span className="shrink-0 text-xs text-muted-foreground">
-              {tab === "today" ? t("desk.center") + " →" : t("desk.localBrief")}
-            </span>
-          </button>
+            </p>
+            <TaskCenter events={events.center} />
+          </>
+        )}
+        {tab === "today" && data && (
+          <Today events={events.today} onOpen={onOpen} summary={summary} />
         )}
         {data && (tab === "today" || tab === "center") && (
           <WorkbenchWatch activity={activity} bot={bot} bots={data.bots} onOpen={onOpen} />
         )}
 
-        {tab === "center" && data && <TaskCenter events={events.center} />}
-        {tab === "today" && data && (
-          <Today events={events.today} onOpen={onOpen} onSettings={onSettings} onBots={onBots} />
-        )}
         {tab === "results" && data && (
           <Results
             events={events.results}

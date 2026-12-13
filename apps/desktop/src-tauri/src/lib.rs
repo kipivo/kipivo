@@ -59,6 +59,11 @@ fn kipivo_begin_oauth_loopback(
 }
 
 #[tauri::command]
+fn kipivo_cancel_oauth_loopback(callback_id: String, manager: State<'_, OAuthLoopbackManager>) {
+    manager.cancel(&callback_id);
+}
+
+#[tauri::command]
 fn kipivo_poll_oauth_callback(
     callback_id: String,
     manager: State<'_, OAuthLoopbackManager>,
@@ -260,6 +265,7 @@ fn cockpit_commands() -> impl Fn(tauri::ipc::Invoke<tauri::Wry>) -> bool + Send 
         workbench::kipivo_edit_reply,
         kipivo_open_external_url,
         kipivo_begin_oauth_loopback,
+        kipivo_cancel_oauth_loopback,
         kipivo_poll_oauth_callback,
         kipivo_daemon_status,
         kipivo_select_account,

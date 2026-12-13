@@ -1,9 +1,10 @@
 import { useTranslations, LanguageSelect } from "@kipivo/i18n/desktop";
 import type { ProjectKind } from "@kipivo/protocol/domain";
-import { Badge, Button, Panel } from "@kipivo/ui/web";
+import { Badge, Button, Dialog } from "@kipivo/ui/web";
 import { invoke } from "@tauri-apps/api/core";
 import { useState } from "react";
 
+import { SignOutAction } from "../settings/account-settings";
 import type { DesktopAuthAccount } from "../../lib/desktop-account";
 import type { DesktopOnboardingGateProps } from "./onboarding-gate";
 
@@ -128,54 +129,65 @@ function useWorkspaceSetup({
 type SetupState = ReturnType<typeof useWorkspaceSetup>;
 export function WorkspaceSetup(props: SetupProps) {
   const state = useWorkspaceSetup(props);
-  const { account, onSignOut, t, step, setStep } = state;
+  const { account, onSignOut, t, step, setStep, wizardBusy } = state;
+  const [open, setOpen] = useState(true);
+  if (!open)
+    return (
+      <main className="grid w-full min-h-dvh place-items-center bg-muted/40">
+        <Button onClick={() => setOpen(true)} aria-haspopup="dialog">
+          {t("desktop.resume")}
+        </Button>
+      </main>
+    );
   return (
-    <div className="flex min-h-screen items-center justify-center bg-background p-6 text-foreground">
-      <div className="flex w-full max-w-2xl flex-col gap-5">
-        <div className="flex items-center justify-between">
-          <div>
-            <div className="flex items-center gap-2">
-              <strong className="text-lg font-bold">
-                {t("setup.welcome", { name: account.user.name })}
-              </strong>
-              <Badge tone="info">{t("setup.step", { step })}</Badge>
-            </div>
-            <p className="mt-0.5 text-xs text-muted-foreground">{account.user.email}</p>
-          </div>
-          <LanguageSelect />
-          <Button size="sm" variant="ghost" onClick={onSignOut}>
-            {t("common.signOut")}
-          </Button>
-        </div>
-
-        <div className="grid grid-cols-3 gap-2">
-          {[
-            { num: 1 as const, label: t("setup.stepOne") },
-            { num: 2 as const, label: t("setup.stepTwo") },
-            { num: 3 as const, label: t("setup.stepThree") },
-          ].map((item) => (
-            <button
-              key={item.num}
-              type="button"
-              onClick={() => setStep(item.num)}
-              className={`rounded-lg border px-3 py-2 text-left text-xs font-medium transition-colors ${
-                step === item.num
-                  ? "border-primary bg-primary/10 text-foreground"
-                  : step > item.num
-                    ? "border-emerald-500/40 bg-emerald-500/10 text-foreground"
-                    : "border-border bg-card text-muted-foreground"
-              }`}
+    <Dialog
+      open
+      data-entry={props.onDismiss ? undefined : ""}
+      title={t("cockpit.setup")}
+      width="36rem"
+      className="max-h-[94dvh]"
+      closeLabel={t("desktop.close")}
+      closeButton={!wizardBusy}
+      closeOnBackdrop={false}
+      onOpenChange={(next) => {
+        if (!next && !wizardBusy) {
+          if (props.onDismiss) props.onDismiss();
+          else setOpen(false);
+        }
+      }}
+    >
+      <div className="space-y-6">
+        <nav className="flex flex-wrap gap-1 border-b border-border pb-3">
+          {(["stepOne", "stepTwo", "stepThree"] as const).map((item, index) => (
+            <Button
+              key={item}
+              size="sm"
+              disabled={wizardBusy}
+              variant={step === index + 1 ? "secondary" : "ghost"}
+              aria-current={step === index + 1 ? "step" : undefined}
+              onClick={() => setStep((index + 1) as 1 | 2 | 3)}
             >
-              {item.label}
-            </button>
+              {index + 1}. {t(`setup.${item}`)}
+            </Button>
           ))}
-        </div>
-
+        </nav>
         {step === 1 && <VerifyCore state={state} />}
         {step === 2 && <BindProject state={state} />}
         {step === 3 && <SecurityPreferences state={state} />}
+        {!props.onDismiss && (
+          <div className="flex flex-wrap items-center justify-between gap-2 border-t border-border pt-4">
+            <span
+              className="min-w-0 truncate text-xs text-muted-foreground"
+              title={account.user.email}
+            >
+              {account.user.email}
+            </span>
+            <LanguageSelect />
+            <SignOutAction onSignOut={onSignOut} />
+          </div>
+        )}
       </div>
-    </div>
+    </Dialog>
   );
 }
 
@@ -195,79 +207,81 @@ function VerifyCore({ state }: { state: SetupState }) {
     setWizardError,
   } = state;
   return (
-    <Panel
-      title={t("setup.verify")}
-      description={t("setup.verifyText")}
-      actions={
-        <Badge tone={connected ? "success" : "warning"} dot live={connected}>
+    <div className="flex flex-col gap-4 text-sm">
+      <div className="flex items-center justify-between gap-4">
+        <h2 className="font-semibold">{t("desktop.device")}</h2>
+        <Badge tone={connected ? "success" : "warning"} dot>
           {connected ? t("common.connected") : t("common.offline")}
         </Badge>
-      }
-    >
-      <div className="flex flex-col gap-4 text-xs">
-        <div className="grid gap-2 rounded-lg border border-border bg-muted/25 p-3 font-mono">
-          <div>
-            {t("setup.coreStatus")} {connected ? t("setup.online") : t("setup.notDetected")}
-          </div>
-          <div>
-            {t("setup.hostId")} {health?.hostId ?? "—"}
-          </div>
-          <div>
-            {t("setup.version")} {health?.version ?? "—"}
-          </div>
-          <div>
-            {t("setup.runner")}{" "}
-            {health?.runnerConnected ? t("setup.connected") : t("setup.standby")}
-          </div>
+      </div>
+      {connected && <p className="text-muted-foreground">{t("desktop.ready")}</p>}
+      {health && (
+        <details className="text-xs text-muted-foreground">
+          <summary className="cursor-pointer">
+            {t("setup.version")} {health.version}
+          </summary>
+          <p className="mt-2 break-all">{t("setup.host", { id: health.hostId })}</p>
+          <p className="mt-1">
+            {t("setup.runner")} {health.runnerConnected ? t("setup.connected") : t("setup.standby")}
+          </p>
+        </details>
+      )}
+      {!connected && (
+        <div className="flex flex-col gap-2">
+          <p className="text-muted-foreground">
+            {t.rich("setup.launch", {
+              code: (children) => (
+                <code className="rounded bg-muted px-1 py-0.5 font-mono">{children}</code>
+              ),
+            })}
+          </p>
+          {wizardError && <p className="text-rose-500">{wizardError}</p>}
         </div>
-        {!connected && (
-          <div className="flex flex-col gap-2">
-            <p className="text-muted-foreground">
-              {t.rich("setup.launch", {
-                code: (children) => (
-                  <code className="rounded bg-muted px-1 py-0.5 font-mono">{children}</code>
-                ),
-              })}
-            </p>
-            {wizardError && <p className="text-rose-500">{wizardError}</p>}
-          </div>
-        )}
-        <div className="flex flex-wrap items-center justify-between gap-2 pt-2">
-          <div className="flex items-center gap-2">
-            {isTauri && !connected && (
-              <Button
-                size="sm"
-                variant="primary"
-                disabled={wizardBusy}
-                onClick={() => {
-                  setWizardBusy(true);
-                  setWizardError(null);
-                  void invoke("kipivo_auto_start_daemon", { userId: account?.user.id })
-                    .then(() => onRefreshCore())
-                    .catch((err) => {
-                      setWizardError(err instanceof Error ? err.message : t("setup.startError"));
-                    })
-                    .finally(() => setWizardBusy(false));
-                }}
-              >
-                {wizardBusy ? t("setup.starting") : t("setup.start")}
-              </Button>
-            )}
-            <Button size="sm" variant="secondary" onClick={() => void onRefreshCore()}>
-              {t("setup.retry")}
+      )}
+      <div className="flex flex-wrap items-center justify-between gap-2 pt-2">
+        <div className="flex items-center gap-2">
+          {isTauri && !connected && (
+            <Button
+              size="sm"
+              variant="primary"
+              disabled={wizardBusy}
+              onClick={() => {
+                setWizardBusy(true);
+                setWizardError(null);
+                void invoke("kipivo_auto_start_daemon", { userId: account?.user.id })
+                  .then(() => onRefreshCore())
+                  .catch((err) => {
+                    setWizardError(err instanceof Error ? err.message : t("setup.startError"));
+                  })
+                  .finally(() => setWizardBusy(false));
+              }}
+            >
+              {wizardBusy ? t("setup.starting") : t("setup.start")}
             </Button>
-          </div>
-          <div className="flex gap-2">
-            <Button size="sm" variant="ghost" onClick={() => setStep(2)}>
-              {t("setup.continue")}
-            </Button>
-            <Button size="sm" disabled={!connected} onClick={() => onCompleteOnboarding(null)}>
-              {t("bot.start")}
-            </Button>
-          </div>
+          )}
+          <Button
+            size="sm"
+            variant="ghost"
+            disabled={wizardBusy}
+            onClick={() => void onRefreshCore()}
+          >
+            {t("setup.retry")}
+          </Button>
+        </div>
+        <div className="flex gap-2">
+          <Button size="sm" variant="secondary" disabled={wizardBusy} onClick={() => setStep(2)}>
+            {t("setup.continue")}
+          </Button>
+          <Button
+            size="sm"
+            disabled={wizardBusy || !connected}
+            onClick={() => onCompleteOnboarding(null)}
+          >
+            {t("bot.start")}
+          </Button>
         </div>
       </div>
-    </Panel>
+    </div>
   );
 }
 
@@ -291,7 +305,8 @@ function BindProject({ state }: { state: SetupState }) {
     handleCreateWorkspaceAndProject,
   } = state;
   return (
-    <Panel title={t("setup.bind")} description={t("setup.bindText")}>
+    <>
+      <p className="text-sm text-muted-foreground">{t("desktop.workspace")}</p>
       <form
         onSubmit={(e) => void handleCreateWorkspaceAndProject(e)}
         className="flex flex-col gap-3.5 text-xs"
@@ -332,7 +347,7 @@ function BindProject({ state }: { state: SetupState }) {
               onChange={(e) => setWorkspaceName(e.target.value)}
               placeholder={t("setup.example")}
               required
-              className="rounded-md border border-border bg-background px-3 py-2 text-sm text-foreground focus:outline-none focus:ring-1 focus:ring-primary"
+              className="rounded-md border border-border bg-background px-3 py-2 text-sm text-foreground focus:border-ring focus:outline-hidden"
             />
           </label>
         )}
@@ -345,7 +360,7 @@ function BindProject({ state }: { state: SetupState }) {
               value={projectName}
               onChange={(e) => setProjectName(e.target.value)}
               placeholder="my-repo"
-              className="rounded-md border border-border bg-background px-3 py-2 text-sm text-foreground focus:outline-none focus:ring-1 focus:ring-primary"
+              className="rounded-md border border-border bg-background px-3 py-2 text-sm text-foreground focus:border-ring focus:outline-hidden"
             />
           </label>
           <label className="flex flex-col gap-1">
@@ -353,7 +368,7 @@ function BindProject({ state }: { state: SetupState }) {
             <select
               value={projectKind}
               onChange={(e) => setProjectKind(e.target.value as ProjectKind)}
-              className="rounded-md border border-border bg-background px-3 py-2 text-sm text-foreground focus:outline-none focus:ring-1 focus:ring-primary"
+              className="rounded-md border border-border bg-background px-3 py-2 text-sm text-foreground focus:border-ring focus:outline-hidden"
             >
               <option value="git">{t("setup.git")}</option>
               <option value="directory">{t("setup.directory")}</option>
@@ -368,14 +383,20 @@ function BindProject({ state }: { state: SetupState }) {
             value={projectPath}
             onChange={(e) => setProjectPath(e.target.value)}
             placeholder="/Users/you/Git/my-repo"
-            className="rounded-md border border-border bg-background px-3 py-2 font-mono text-xs text-foreground focus:outline-none focus:ring-1 focus:ring-primary"
+            className="rounded-md border border-border bg-background px-3 py-2 font-mono text-xs text-foreground focus:border-ring focus:outline-hidden"
           />
         </label>
 
         {wizardError && <p className="text-rose-500">{wizardError}</p>}
 
         <div className="flex items-center justify-between pt-2">
-          <Button type="button" size="sm" variant="ghost" onClick={() => setStep(1)}>
+          <Button
+            type="button"
+            size="sm"
+            variant="ghost"
+            disabled={wizardBusy}
+            onClick={() => setStep(1)}
+          >
             {t("setup.back")}
           </Button>
           <Button type="submit" size="sm" variant="primary" disabled={wizardBusy}>
@@ -383,7 +404,7 @@ function BindProject({ state }: { state: SetupState }) {
           </Button>
         </div>
       </form>
-    </Panel>
+    </>
   );
 }
 
@@ -391,6 +412,7 @@ function SecurityPreferences({ state }: { state: SetupState }) {
   const {
     onCompleteOnboarding,
     t,
+    wizardBusy,
     setStep,
     selectedWsId,
     registeredProjectId,
@@ -398,18 +420,18 @@ function SecurityPreferences({ state }: { state: SetupState }) {
     handleToggleKeepAlive,
   } = state;
   return (
-    <Panel title={t("setup.security")} description={t("setup.securityText")}>
+    <>
       <div className="flex flex-col gap-3 text-xs text-muted-foreground">
-        <div className="rounded-lg border border-border bg-muted/25 p-3">
+        <div className="space-y-1 text-sm leading-relaxed">
           <div className="font-semibold text-foreground">{t("setup.policy")}</div>
           <div>{t("setup.policyText")}</div>
         </div>
-        <div className="rounded-lg border border-border bg-muted/25 p-3">
+        <div className="space-y-1 text-sm leading-relaxed">
           <div className="font-semibold text-foreground">{t("setup.kernel")}</div>
           <div>{t("setup.kernelText")}</div>
         </div>
 
-        <label className="flex items-center gap-2 rounded-lg border border-border bg-card p-3 text-foreground">
+        <label className="flex items-center gap-2 py-2 text-foreground">
           <input
             type="checkbox"
             checked={keepAlive}
@@ -419,7 +441,7 @@ function SecurityPreferences({ state }: { state: SetupState }) {
         </label>
 
         <div className="flex items-center justify-between pt-2">
-          <Button size="sm" variant="ghost" onClick={() => setStep(2)}>
+          <Button size="sm" variant="secondary" disabled={wizardBusy} onClick={() => setStep(2)}>
             {t("setup.back")}
           </Button>
           <Button
@@ -431,6 +453,6 @@ function SecurityPreferences({ state }: { state: SetupState }) {
           </Button>
         </div>
       </div>
-    </Panel>
+    </>
   );
 }

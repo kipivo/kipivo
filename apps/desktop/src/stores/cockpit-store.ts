@@ -18,12 +18,13 @@ function initialLayout() {
 }
 
 type Profiles = Awaited<ReturnType<KipivoClient["rpc"]["providers"]["list"]>>;
+export type SettingsTab = "account" | "models" | "keys" | "mcp" | "pairing" | "maintenance";
 type InitialView = { onboardingDone: boolean; botsOpen: boolean; projectId?: string };
 
 export function createCockpitStore(initial: InitialView) {
   const store = createStore(() => ({
     ...initial,
-    settingsOpen: false,
+    panel: null as SettingsTab | "setup" | null,
     health: null as CoreHealthSnapshot | null,
     workspaces: [] as Workspace[],
     profiles: null as Profiles | null,
@@ -52,7 +53,7 @@ export function createCockpitStore(initial: InitialView) {
     setOnboardingDone: (onboardingDone: boolean) => set({ onboardingDone }),
     setBotsOpen: (botsOpen: boolean) => set({ botsOpen }),
     setProjectId: (projectId: string | undefined) => set({ projectId }),
-    setSettingsOpen: (settingsOpen: boolean) => set({ settingsOpen }),
+    setPanel: (panel: SettingsTab | "setup" | null) => set({ panel }),
     setStatusBanner: (statusBanner: string | null) => set({ statusBanner }),
     setSearchSummary: (searchSummary: string | null) => set({ searchSummary }),
     setSearchQuery: (searchQuery: string) => set({ searchQuery }),
@@ -60,7 +61,7 @@ export function createCockpitStore(initial: InitialView) {
     setInlineRunIds: (inlineRunIds: ReadonlySet<string>) => set({ inlineRunIds }),
     setPinnedModel: (pinnedModel: string) => set({ pinnedModel }),
     setModelSelectionMode: (modelSelectionMode: ModelSelectionMode) => set({ modelSelectionMode }),
-    openBot: () => set({ botsOpen: true, settingsOpen: false }),
+    openBot: () => set({ botsOpen: true }),
     dismissNotice: () => set({ statusBanner: null, searchSummary: null }),
   };
 }

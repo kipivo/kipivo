@@ -66,6 +66,13 @@ impl OAuthLoopbackManager {
         thread::spawn(move || {
             let deadline = Instant::now() + timeout;
             loop {
+                if !entries
+                    .lock()
+                    .expect("oauth loopback lock poisoned")
+                    .contains_key(&id_clone)
+                {
+                    return;
+                }
                 match listener.accept() {
                     Ok((mut stream, _)) => {
                         let _ = stream.set_nonblocking(false);
@@ -81,6 +88,14 @@ impl OAuthLoopbackManager {
                                 .and_then(|line| line.split_whitespace().nth(1))
                             {
                                 let full_url = format!("http://127.0.0.1:{port}{path_and_query}");
+                                // A dialog can be dismissed while the listener is reading.
+                                let mut guard =
+                                    entries.lock().expect("oauth loopback lock poisoned");
+                                let Some(entry) = guard.get_mut(&id_clone) else {
+                                    return;
+                                };
+                                *entry = CallbackEntry::Received(full_url);
+                                drop(guard);
                                 let html = concat!(
                                     "<!doctype html><html><head><meta charset='utf-8'>",
                                     "<title>Kipivo Desktop Authorized</title></head>",
@@ -101,9 +116,6 @@ impl OAuthLoopbackManager {
                                 let _ = stream.write_all(response.as_bytes());
                                 let _ = stream.flush();
 
-                                let mut guard =
-                                    entries.lock().expect("oauth loopback lock poisoned");
-                                guard.insert(id_clone, CallbackEntry::Received(full_url));
                                 return;
                             }
                         }
@@ -111,14 +123,18 @@ impl OAuthLoopbackManager {
                     Err(err) if err.kind() == std::io::ErrorKind::WouldBlock => {
                         if Instant::now() >= deadline {
                             let mut guard = entries.lock().expect("oauth loopback lock poisoned");
-                            guard.insert(id_clone, CallbackEntry::TimedOut);
+                            if let Some(entry) = guard.get_mut(&id_clone) {
+                                *entry = CallbackEntry::TimedOut;
+                            }
                             return;
                         }
                         thread::sleep(Duration::from_millis(50));
                     }
                     Err(_) => {
                         let mut guard = entries.lock().expect("oauth loopback lock poisoned");
-                        guard.insert(id_clone, CallbackEntry::TimedOut);
+                        if let Some(entry) = guard.get_mut(&id_clone) {
+                            *entry = CallbackEntry::TimedOut;
+                        }
                         return;
                     }
                 }
@@ -129,6 +145,13 @@ impl OAuthLoopbackManager {
             callback_id,
             redirect_uri,
         })
+    }
+
+    pub fn cancel(&self, callback_id: &str) {
+        self.entries
+            .lock()
+            .expect("oauth loopback lock poisoned")
+            .remove(callback_id);
     }
 
     pub fn poll(&self, callback_id: &str) -> LoopbackAuthPoll {
@@ -202,6 +225,29 @@ mod tests {
         assert!(validate_external_http_url("https://kipivo.dev/sign-in").is_ok());
         assert!(validate_external_http_url("file:///etc/passwd").is_err());
         assert!(validate_external_http_url("javascript:alert(1)").is_err());
+    }
+
+    #[test]
+    fn dismissing_login_releases_only_its_own_loopback_listener() {
+        let mgr = OAuthLoopbackManager::default();
+        let first = mgr.begin(Duration::from_secs(5)).unwrap();
+        let next = mgr.begin(Duration::from_secs(5)).unwrap();
+        mgr.cancel(&first.callback_id);
+        mgr.cancel(&first.callback_id);
+        let addr = first
+            .redirect_uri
+            .trim_start_matches("http://")
+            .split('/')
+            .next()
+            .unwrap();
+        let deadline = Instant::now() + Duration::from_secs(2);
+        while TcpListener::bind(addr).is_err() {
+            assert!(Instant::now() < deadline, "cancelled listener stayed open");
+            thread::sleep(Duration::from_millis(20));
+        }
+        assert_eq!(mgr.poll(&first.callback_id).status, "unknown");
+        assert_eq!(mgr.poll(&next.callback_id).status, "pending");
+        mgr.cancel(&next.callback_id);
     }
 
     #[test]

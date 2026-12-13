@@ -15,7 +15,7 @@ import {
 } from "@kipivo/features/cockpit/web";
 
 import { Button } from "@kipivo/ui/web";
-import { SettingsDrawer } from "../settings/settings-drawer";
+import { SettingsDialog } from "../settings/settings-dialog";
 import { canSteerRun } from "../../lib/task-target";
 import { CockpitHeader } from "./cockpit-header";
 import { CockpitSidebar } from "./cockpit-sidebar";
@@ -61,14 +61,13 @@ export function LocalCockpit(props: Parameters<typeof useLocalCockpit>[0]) {
     showingBots,
     activity,
     account,
-    setSettingsOpen,
+    setPanel,
     setBotsOpen,
     openDestination,
     setDeskOpen,
     activateBot,
     openChat,
     refreshLocalCore,
-    selectWorkspace,
     destination,
     connected,
     setInlineRunIds,
@@ -76,7 +75,7 @@ export function LocalCockpit(props: Parameters<typeof useLocalCockpit>[0]) {
     taskProject,
     handleCreateGoal,
     handleResolveMemoryConflict,
-    settingsOpen,
+    settingsTab,
     health,
     header,
     sidebar,
@@ -107,7 +106,11 @@ export function LocalCockpit(props: Parameters<typeof useLocalCockpit>[0]) {
           ))}
         </div>
       )}
-      <div className="flex min-h-0 flex-1 gap-2.5 p-2.5">
+      <div
+        className={
+          showingBots || deskOpen ? "flex min-h-0 flex-1" : "flex min-h-0 flex-1 gap-2.5 p-2.5"
+        }
+      >
         {!showingBots && !deskOpen && <CockpitSidebar {...sidebar} />}
         <section className="flex min-h-0 min-w-0 flex-1">
           {deskOpen ? (
@@ -115,7 +118,7 @@ export function LocalCockpit(props: Parameters<typeof useLocalCockpit>[0]) {
               activity={activity}
               rpc={client.rpc}
               userId={account.user.id}
-              onSettings={() => setSettingsOpen(true)}
+              onSettings={() => setPanel("models")}
               onOpen={(link) => {
                 setBotsOpen(true);
                 openDestination(link);
@@ -126,10 +129,6 @@ export function LocalCockpit(props: Parameters<typeof useLocalCockpit>[0]) {
               }}
               onChat={openChat}
               onReconnect={() => void refreshLocalCore()}
-              onBots={() => {
-                selectWorkspace();
-                setBotsOpen(true);
-              }}
             />
           ) : showingBots ? (
             <BotPane
@@ -158,7 +157,7 @@ export function LocalCockpit(props: Parameters<typeof useLocalCockpit>[0]) {
                 if (activeWorkspaceId) refreshAfterCommand(activeWorkspaceId);
               }}
               profiles={profiles ?? []}
-              onSettings={() => setSettingsOpen(true)}
+              onSettings={() => setPanel("models")}
               onRun={(runId) => {
                 setBotsOpen(false);
                 setActiveRunId(runId);
@@ -273,18 +272,16 @@ export function LocalCockpit(props: Parameters<typeof useLocalCockpit>[0]) {
           )}
         </section>
       </div>
-      <SettingsDrawer
-        userId={account.user.id}
-        open={settingsOpen}
+      {state.onboarding}
+      <SettingsDialog
+        account={account}
+        tab={settingsTab}
         isTauri={isTauriRuntime()}
-        connected={connected}
-        hostId={health?.hostId ?? "host-local-desktop"}
-        key={account.user.id}
-        apiBaseUrl={account.apiBaseUrl}
-        accessToken={account.accessToken}
+        health={health}
         client={client}
-        onClose={() => setSettingsOpen(false)}
-        onStatusMessage={(msg) => setStatusBanner(msg)}
+        onNavigate={setPanel}
+        onSignOut={state.handleSignOut}
+        onStatusMessage={setStatusBanner}
       />
     </div>
   );

@@ -20,7 +20,6 @@ function createWorkbenchStore() {
   return {
     store,
     switchTab: (tab: WorkbenchTab) => set({ tab, query: "" }),
-    showCenter: () => set({ tab: "center" }),
     openResult: (selection: string) => set({ tab: "results", query: "", selection }),
     setBot: (bot: string) => set({ bot }),
     setQuery: (query: string) => set({ query }),
@@ -35,7 +34,6 @@ export type WorkbenchProps = {
   onRun: (workspaceId: string, runId: string) => void;
   onChat: () => void;
   onSettings: () => void;
-  onBots: () => void;
   onReconnect: () => void;
 };
 
@@ -45,8 +43,7 @@ export function useWorkbenchEvents({
   onRun,
 }: Pick<WorkbenchProps, "activity" | "onOpen" | "onRun">) {
   const t = useTranslations();
-  const [{ store, switchTab, showCenter, openResult, setBot, setQuery }] =
-    useState(createWorkbenchStore);
+  const [{ store, switchTab, openResult, setBot, setQuery }] = useState(createWorkbenchStore);
   const { tab, bot, query, selection } = useStore(store);
   const selected = data?.bots.find((b) => b.botId === bot);
   const focus = selected ?? (data?.bots.length === 1 ? data.bots[0] : undefined);
@@ -106,7 +103,7 @@ export function useWorkbenchEvents({
   const view = { tab, active, open, label, status };
   const search = { query, setQuery };
   return {
-    navigation: { tab, switchTab, showCenter, bot, setBot, selected },
+    navigation: { tab, switchTab, bot, setBot, selected },
     today: { view, focus, rows, switchTab },
     center: { view, search, brief, matches },
     results: { view, search, results },

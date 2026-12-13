@@ -118,88 +118,6 @@ export function BotChatFooter({
         />
       ) : (
         <>
-          {!pending && bot.folders.length > 0 && (
-            <details className="space-y-2 text-xs">
-              <summary className="cursor-pointer truncate py-1 text-muted-foreground hover:text-foreground">
-                <span className="inline-flex max-w-[95%] gap-1 align-bottom">
-                  <span className="truncate">
-                    {t("bot.searchScope")} ·{" "}
-                    {projectIds === undefined
-                      ? t("bot.all")
-                      : included.map((folder) => folder.name).join(", ") || t("bot.none")}
-                  </span>
-                  {included.length > 0 && (search.trim() || smart) && (
-                    <span className="max-w-[50%] shrink-0 truncate">
-                      · {search.trim() || t("library.smart")}
-                    </span>
-                  )}
-                </span>
-              </summary>
-              <div className="max-h-36 space-y-2 overflow-auto py-2">
-                <div className="flex gap-2">
-                  <Button
-                    size="sm"
-                    variant="secondary"
-                    disabled={busy}
-                    onClick={() => setProjectIds(undefined)}
-                  >
-                    {t("bot.all")}
-                  </Button>
-                  <Button
-                    size="sm"
-                    variant="ghost"
-                    disabled={busy}
-                    onClick={() => setProjectIds([])}
-                  >
-                    {t("bot.none")}
-                  </Button>
-                </div>
-                {bot.folders.map((folder) => (
-                  <label key={folder.id} className="flex items-center gap-2">
-                    <input
-                      type="checkbox"
-                      checked={included.some((item) => item.id === folder.id)}
-                      disabled={busy}
-                      onChange={(event) => {
-                        const ids = included.map((item) => item.id);
-                        setProjectIds(
-                          event.target.checked
-                            ? [...ids, folder.id]
-                            : ids.filter((id) => id !== folder.id),
-                        );
-                      }}
-                    />
-                    <span className="truncate">
-                      {folder.name} · {folder.rootPath}
-                    </span>
-                  </label>
-                ))}
-              </div>
-              <input
-                className={field}
-                disabled={busy || !included.length}
-                maxLength={100}
-                aria-label={t("bot.search")}
-                placeholder={t("bot.search")}
-                value={included.length ? search : ""}
-                onChange={(e) => {
-                  setSearch(e.target.value);
-                  setSmart(false);
-                }}
-              />
-              <label className="flex items-center gap-2 text-xs">
-                <input
-                  type="checkbox"
-                  aria-label={t("library.smart")}
-                  checked={smart && included.length > 0}
-                  disabled={busy || !included.length || !!search.trim()}
-                  onChange={(e) => setSmart(e.target.checked)}
-                />
-                {t("library.smart")}
-                <span className="text-muted-foreground">{t("library.smartText")}</span>
-              </label>
-            </details>
-          )}
           {!pending && (
             <div className="flex flex-wrap items-start gap-2">
               <BotAttachments
@@ -220,37 +138,130 @@ export function BotChatFooter({
                   composer.current?.focus();
                 }}
               />
-              <FallbackPicker value={backup} disabled={busy} />
-              <BotConsult
-                scope={scope}
-                question={draft}
-                projectIds={included.map((f) => f.id)}
-                rpc={rpc}
-                threadId={thread}
-                models={models}
-                primary={chat.model}
-                disabled={busy || !!attachments.length || !!search.trim() || smart}
-                onDraft={(text) => {
-                  backup.choose("");
-                  setDraft(text);
-                  delivery.discard(bot.id, thread);
-                  composer.current?.focus();
-                }}
-              />
-              {thread && !busy && (
-                <BotThreadSummary
-                  key={JSON.stringify([thread, turns.at(-1)?.id, included.map((p) => p.id)])}
-                  bot={bot}
-                  rpc={rpc}
-                  projectIds={included.map((p) => p.id)}
-                  threadId={thread}
-                  onRun={onRun}
-                  resume={(q) => {
-                    setDraft((d) => (d ? d + " " + q : q).slice(0, 8000));
-                    composer.current?.focus();
-                  }}
-                />
+              {bot.folders.length > 0 && (
+                <details className="min-w-0 flex-1 space-y-2 text-xs open:basis-full">
+                  <summary className="cursor-pointer truncate py-2 text-muted-foreground hover:text-foreground">
+                    <span className="inline-flex max-w-[95%] gap-1 align-bottom">
+                      <span className="truncate">
+                        {t("bot.searchScope")} ·{" "}
+                        {projectIds === undefined
+                          ? t("bot.all")
+                          : included.map((folder) => folder.name).join(", ") || t("bot.none")}
+                      </span>
+                      {included.length > 0 && (search.trim() || smart) && (
+                        <span className="max-w-[50%] shrink-0 truncate">
+                          · {search.trim() || t("library.smart")}
+                        </span>
+                      )}
+                    </span>
+                  </summary>
+                  <div className="max-h-36 space-y-2 overflow-auto py-2">
+                    <div className="flex gap-2">
+                      <Button
+                        size="sm"
+                        variant="secondary"
+                        disabled={busy}
+                        onClick={() => setProjectIds(undefined)}
+                      >
+                        {t("bot.all")}
+                      </Button>
+                      <Button
+                        size="sm"
+                        variant="ghost"
+                        disabled={busy}
+                        onClick={() => setProjectIds([])}
+                      >
+                        {t("bot.none")}
+                      </Button>
+                    </div>
+                    {bot.folders.map((folder) => (
+                      <label key={folder.id} className="flex items-center gap-2">
+                        <input
+                          type="checkbox"
+                          checked={included.some((item) => item.id === folder.id)}
+                          disabled={busy}
+                          onChange={(event) => {
+                            const ids = included.map((item) => item.id);
+                            setProjectIds(
+                              event.target.checked
+                                ? [...ids, folder.id]
+                                : ids.filter((id) => id !== folder.id),
+                            );
+                          }}
+                        />
+                        <span className="truncate">
+                          {folder.name} · {folder.rootPath}
+                        </span>
+                      </label>
+                    ))}
+                  </div>
+                  <input
+                    className={field}
+                    disabled={busy || !included.length}
+                    maxLength={100}
+                    aria-label={t("bot.search")}
+                    placeholder={t("bot.search")}
+                    value={included.length ? search : ""}
+                    onChange={(e) => {
+                      setSearch(e.target.value);
+                      setSmart(false);
+                    }}
+                  />
+                  <label className="flex items-center gap-2 text-xs">
+                    <input
+                      type="checkbox"
+                      aria-label={t("library.smart")}
+                      checked={smart && included.length > 0}
+                      disabled={busy || !included.length || !!search.trim()}
+                      onChange={(e) => setSmart(e.target.checked)}
+                    />
+                    {t("library.smart")}
+                    <span className="text-muted-foreground">{t("library.smartText")}</span>
+                  </label>
+                </details>
               )}
+              <details
+                key={draftKey}
+                open={backup.stale || undefined}
+                className="ml-auto shrink-0 text-xs open:basis-full"
+              >
+                <summary className="ml-auto w-fit cursor-pointer rounded-md px-2 py-2 text-muted-foreground hover:bg-muted hover:text-foreground">
+                  {t("desktop.options")}
+                </summary>
+                <div className="flex flex-wrap items-center gap-3 border-t border-border py-2">
+                  <FallbackPicker value={backup} disabled={busy} />
+                  <BotConsult
+                    scope={scope}
+                    question={draft}
+                    projectIds={included.map((f) => f.id)}
+                    rpc={rpc}
+                    threadId={thread}
+                    models={models}
+                    primary={chat.model}
+                    disabled={busy || !!attachments.length || !!search.trim() || smart}
+                    onDraft={(text) => {
+                      backup.choose("");
+                      setDraft(text);
+                      delivery.discard(bot.id, thread);
+                      composer.current?.focus();
+                    }}
+                  />
+                  {thread && !busy && (
+                    <BotThreadSummary
+                      key={JSON.stringify([thread, turns.at(-1)?.id, included.map((p) => p.id)])}
+                      bot={bot}
+                      rpc={rpc}
+                      projectIds={included.map((p) => p.id)}
+                      threadId={thread}
+                      onRun={onRun}
+                      resume={(q) => {
+                        setDraft((d) => (d ? d + " " + q : q).slice(0, 8000));
+                        composer.current?.focus();
+                      }}
+                    />
+                  )}
+                </div>
+              </details>
             </div>
           )}
           {!pending && backup.backup && <FallbackNotice backup={backup.backup} />}

@@ -126,32 +126,45 @@ export function BotHistory({
 
         onOpen={onOpen}
       />
-      {turn.id === last?.id &&
-        !!turn.answeredBy &&
-        !turn.attachmentDigest &&
-        !confirming &&
-        !turn.initiatedBy &&
-        models.some((m) => m.name !== turn.answeredBy) &&
-        turn.projectIds?.every((id) => bot.folders.some((f) => f.id === id)) && (
-          <ModelPicker
-            className="max-w-64"
-            size="sm"
-            aria-label={t("studio.askAnother")}
-            hint={t("studio.askAnotherHelp")}
-            placeholder={t("studio.askAnother")}
-            value={null}
-            disabled={busy || !canReask}
-            options={models
-              .filter((m) => m.name !== turn.answeredBy)
-              .map((m) => ({
-                value: m.modelRevision,
-                label: [m.name, m.modelId, m.origin].join(" · "),
-              }))}
+      <div className="flex flex-wrap items-center gap-2 empty:hidden">
+        {turn.id === last?.id &&
+          !!turn.answeredBy &&
+          !turn.attachmentDigest &&
+          !confirming &&
+          !turn.initiatedBy &&
+          models.some((m) => m.name !== turn.answeredBy) &&
+          turn.projectIds?.every((id) => bot.folders.some((f) => f.id === id)) && (
+            <div title={t("studio.askAnotherHelp")}>
+              <ModelPicker
+                className="w-48"
+                size="sm"
+                aria-label={t("studio.askAnother")}
+                placeholder={t("studio.askAnother")}
+                value={null}
+                disabled={busy || !canReask}
+                options={models
+                  .filter((m) => m.name !== turn.answeredBy)
+                  .map((m) => ({
+                    value: m.modelRevision,
+                    label: [m.name, m.modelId, m.origin].join(" · "),
+                  }))}
 
-            onChange={(revision) => onReask(turn, revision)}
-          />
+                onChange={(revision) => onReask(turn, revision)}
+              />
+            </div>
+          )}
+        {!turn.runId && writable && (
+          <Button
+            size="sm"
+            variant="ghost"
+            disabled={busy || !hasKey}
+            onClick={() => onPropose({ turnId: turn.id, prompt: turn.question, projectId: "" })}
+          >
+            {t("bot.convert")}
+          </Button>
         )}
-      {turn.runId ? (
+      </div>
+      {turn.runId && (
         <BotRunCard
           rpc={rpc}
           runId={turn.runId}
@@ -166,17 +179,6 @@ export function BotHistory({
           onRefresh={onRefresh}
           onRespond={onRespond}
         />
-      ) : (
-        writable && (
-          <Button
-            size="sm"
-            variant="secondary"
-            disabled={busy || !hasKey}
-            onClick={() => onPropose({ turnId: turn.id, prompt: turn.question, projectId: "" })}
-          >
-            {t("bot.convert")}
-          </Button>
-        )
       )}
     </div>
   ));

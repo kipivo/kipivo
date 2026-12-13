@@ -1,6 +1,11 @@
+import { useStore } from "zustand";
+import { createCockpitStore } from "../../src/stores/cockpit-store";
+import { CockpitHeader } from "../../src/features/cockpit/cockpit-header";
+import { DesktopOnboardingGate } from "../../src/features/onboarding/onboarding-gate";
+import { useTranslations } from "@kipivo/i18n/desktop";
 import { createStreamStore } from "../../src/stores/stream-store";
 import { BotWorkbench } from "../../src/features/bot/bot-workbench";
-import { SettingsDrawer } from "../../src/features/settings/settings-drawer";
+import { SettingsDialog } from "../../src/features/settings/settings-dialog";
 import { CockpitFixture } from "./cockpit";
 import { createRoot } from "react-dom/client";
 import { VoidmixProvider } from "@kipivo/ui/web";
@@ -83,6 +88,7 @@ const rpc = {
     progress: preview("main"),
   },
   botPlans: {
+    inbox: empty,
     reports: async () => [
       {
         id: "plan",
@@ -109,6 +115,7 @@ const rpc = {
     }),
   },
   assistant: {
+    notices: empty,
     executors: empty,
     context: async () => ({
       profile: "Alpha",
@@ -156,32 +163,73 @@ const props = {
   onRun: noop,
   onSettings: noop,
 };
-function SettingsFixture() {
-  const client = {
-    rpc: {
-      providers: { list: async () => [{ ...profiles[0], secretKeyName: "fixture.key" }] },
-      mcp: { list: async () => ({ servers: [], tools: [] }) },
-      backup: {
-        create: async () => ({ backupPath: "fixture.db", pagesCopied: 7 }),
-        verify: async ({ backupDbPath }) => ({
-          ok: backupDbPath === "fixture.db",
-          compatibleWithCurrentSchema: true,
-        }),
-      },
+const ui = createCockpitStore({ onboardingDone: true, botsOpen: true });
+if (f.has("settings")) ui.setPanel("models");
+const account = {
+  user: { id: "demo", name: "Morgan", email: "morgan@example.test" },
+  expiresAt: new Date(Date.now() + 86400000).toISOString(),
+  apiBaseUrl: "",
+};
+const health = { version: "1.0", hostId: "fixture", runnerConnected: true };
+const client = {
+  rpc: {
+    ...rpc,
+    providers: { list: async () => [{ ...profiles[0], secretKeyName: "fixture.key" }] },
+    mcp: { list: async () => ({ servers: [], tools: [] }) },
+    backup: {
+      create: async () => ({ backupPath: "fixture.db", pagesCopied: 7 }),
+      verify: async ({ backupDbPath }) => ({
+        ok: backupDbPath === "fixture.db",
+        compatibleWithCurrentSchema: true,
+      }),
     },
-  };
-  return (
-    <SettingsDrawer
-      userId="demo"
-      open
-      isTauri={false}
+  },
+};
+function ShellFixture() {
+  const t = useTranslations();
+  const panel = useStore(ui.store, (s) => s.panel);
+  const onSignOut = async () => reqs.push("signOut");
+  const gate = (
+    <DesktopOnboardingGate
+      account={f.has("login") ? null : account}
+      isTauri={f.has("native")}
       connected
-      hostId="fixture"
-      apiBaseUrl=""
+      health={health}
       client={client}
-      onClose={noop}
-      onStatusMessage={noop}
+      workspaces={[]}
+      onSignOut={onSignOut}
+      onRefreshCore={noop}
+      onCompleteOnboarding={() => ui.setPanel(null)}
+      onDismiss={f.has("setup") ? undefined : () => ui.setPanel(null)}
     />
+  );
+  if (f.has("login") || f.has("setup")) return gate;
+  return (
+    <div style={{ width: "100%", height: "100dvh", display: "flex", flexDirection: "column" }}>
+      <CockpitHeader
+        t={t}
+        ui={ui}
+        connected
+        showingBots
+        setPanel={ui.setPanel}
+        workspaces={[]}
+        activity={{ brief: { attention: [], working: [] }, projects: [] }}
+        client={client}
+        account={account}
+      />
+      <BotPane {...props} />
+      {panel === "setup" && gate}
+      <SettingsDialog
+        account={account}
+        tab={panel === "setup" ? null : panel}
+        isTauri={false}
+        health={health}
+        client={client}
+        onNavigate={ui.setPanel}
+        onSignOut={onSignOut}
+        onStatusMessage={noop}
+      />
+    </div>
   );
 }
 function WorkbenchFixture() {
@@ -213,18 +261,18 @@ function WorkbenchFixture() {
       onRun={noop}
       onSettings={noop}
       onReconnect={noop}
-      onBots={noop}
       onChat={noop}
     />
   );
 }
+const locale = f.has("en") ? "en" : "zh-CN";
 createRoot(document.querySelector("#app")).render(
-  <LocaleProvider locale="zh-CN">
-    <VoidmixProvider locale="zh-CN">
+  <LocaleProvider locale={locale}>
+    <VoidmixProvider locale={locale}>
       {f.has("workbench") ? (
         <WorkbenchFixture />
-      ) : f.has("settings") ? (
-        <SettingsFixture />
+      ) : ["settings", "shell", "setup", "login"].some((key) => f.has(key)) ? (
+        <ShellFixture />
       ) : f.has("cockpit") ? (
         <CockpitFixture />
       ) : f.has("float") ? (

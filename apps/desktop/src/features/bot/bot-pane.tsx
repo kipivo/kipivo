@@ -31,7 +31,6 @@ export function BotPane(props: BotPaneProps) {
     onSettings,
     bot,
     changed,
-    profile,
     tab,
     updateBot,
     onRun,
@@ -71,6 +70,7 @@ export function BotPane(props: BotPaneProps) {
   } = pane;
 
   const tools = [
+    { value: "edit", label: t("bot.edit") },
     { value: "plans", label: t("bot.plans") },
     { value: "automations", label: t("bot.automations") },
     { value: "jobs", label: t("library.jobs") },
@@ -89,7 +89,7 @@ export function BotPane(props: BotPaneProps) {
   }
 
   return (
-    <div className="flex min-h-0 min-w-0 flex-1 overflow-hidden rounded-lg border border-border bg-card">
+    <div className="flex min-h-0 min-w-0 flex-1 overflow-hidden bg-card">
       <BotDraftPersistence {...persistence} />
       <BotSidebar {...sidebar} />
       <div className="flex min-h-0 min-w-0 flex-1 flex-col">
@@ -118,20 +118,14 @@ export function BotPane(props: BotPaneProps) {
           />
         ) : bot ? (
           <>
-            <div className="@container shrink-0 border-b border-border px-4 py-2">
+            <div className="shrink-0 border-b border-border px-5 py-2.5">
               <div className="flex flex-wrap items-center gap-1">
                 <div className="mr-auto min-w-0 basis-20 flex-1 pr-2">
                   <strong className="block truncate text-sm" title={bot.name}>
                     {bot.avatar} {bot.name}
                   </strong>
-                  <span
-                    className="hidden truncate text-xs text-muted-foreground @3xl:block"
-                    title={profile?.baseUrl ?? profile?.provider}
-                  >
-                    {t("studio.defaultModel")} · {bot.modelProfile}
-                  </span>
                 </div>
-                {(["chat", "folders", "knowledge", "assistant", "edit"] as const).map((item) => (
+                {(["chat", "folders", "knowledge", "assistant"] as const).map((item) => (
                   <Button
                     key={item}
                     size="sm"

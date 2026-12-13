@@ -73,11 +73,15 @@ test("desktop navigation resets the other destination and each cockpit owns its 
   const previous = createCockpitStore(seed);
   previous.setPromptInput("unsent");
   previous.setPinnedModel("A");
-  previous.setSettingsOpen(true);
+  previous.setPanel("account");
+  previous.setPanel("setup");
+  assert.equal(previous.store.getState().onboardingDone, true);
+  previous.setPanel(null);
+  assert.equal(previous.store.getState().promptInput, "unsent");
   const other = createCockpitStore(seed).store.getState();
   assert.equal(other.promptInput, "");
   assert.equal(other.pinnedModel, undefined);
-  assert.equal(other.settingsOpen, false);
+  assert.equal(other.panel, null);
 });
 
 test("thread changes publish draft, model and scope together and clear the previous task", () => {

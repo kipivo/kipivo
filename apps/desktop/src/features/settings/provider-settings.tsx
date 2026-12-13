@@ -225,7 +225,10 @@ export function ProviderSettings({
         ))}
       </div>
 
-      <NewProviderForm state={state} />
+      <details className="border-t border-border pt-4">
+        <summary className="cursor-pointer text-sm font-medium">{t("settings.custom")}</summary>
+        <NewProviderForm state={state} />
+      </details>
     </div>
   );
 }
@@ -246,8 +249,7 @@ function NewProviderForm({ state }: { state: State }) {
     handleAddProviderProfile,
   } = state;
   return (
-    <div className="space-y-2 border-t border-border pt-3">
-      <span className="text-xs font-semibold text-muted-foreground">{t("settings.custom")}</span>
+    <div className="space-y-3 pt-3">
       <TextField
         type="text"
         disabled={savingProfile}

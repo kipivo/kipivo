@@ -57,7 +57,8 @@ export function useLocalCockpit({
   const searchSummary = useStore(ui.store, (s) => s.searchSummary);
   const inlineRunIds = useStore(ui.store, (s) => s.inlineRunIds);
   const botsOpen = useStore(ui.store, (s) => s.botsOpen);
-  const settingsOpen = useStore(ui.store, (s) => s.settingsOpen);
+  const panel = useStore(ui.store, (s) => s.panel);
+  const settingsTab = panel === "setup" ? null : panel;
   const {
     setOnboardingDone,
     setProjectId,
@@ -65,7 +66,7 @@ export function useLocalCockpit({
     setSearchSummary,
     setInlineRunIds,
     setBotsOpen,
-    setSettingsOpen,
+    setPanel,
   } = ui;
   const {
     connected,
@@ -114,7 +115,12 @@ export function useLocalCockpit({
   );
   const activity = useBotActivity(client.rpc, connected && !!account, userId);
 
-  const selection = useCockpitModels({ client, connected, settingsOpen, ui });
+  const selection = useCockpitModels({
+    client,
+    connected,
+    settingsOpen: !!settingsTab && settingsTab !== "account",
+    ui,
+  });
   const { profiles, models, modelSelectionMode } = selection;
   const stream = useCockpitStream({
     activeWorkspaceId,
@@ -159,37 +165,35 @@ export function useLocalCockpit({
     if (!selectedWorkspaceId) {
       selectWorkspace();
       setBotsOpen(true);
-    } else if (selectedWorkspaceId !== activeWorkspaceId) {
+    } else if (selectedWorkspaceId !== selected) {
       selectWorkspace(selectedWorkspaceId, registeredProjectId);
     } else if (connected && selectedWorkspaceId) {
       if (registeredProjectId) setProjectId(registeredProjectId);
       refreshAfterCommand(selectedWorkspaceId);
     }
+    setPanel(null);
     setOnboardingDone(true);
   }
 
-  // Strict Gate: Unauthenticated OR First-Run Onboarding incomplete -> block main Cockpit
-  if (!account || !onboardingDone) {
-    return {
-      ready: false as const,
-      onboarding: (
-        <DesktopOnboardingGate
-          isTauri={isTauriRuntime()}
-          connected={connected}
-          health={health}
-          workspaces={workspaces}
-          account={account}
-          client={client}
-          onAuthenticated={onLogin}
-          onRefreshCore={refreshLocalCore}
-          activeWorkspaceId={selected ? activeWorkspaceId : null}
-          onWorkspaceCreated={addWorkspace}
-          onCompleteOnboarding={handleCompleteOnboarding}
-          onSignOut={() => void handleSignOut()}
-        />
-      ),
-    };
-  }
+  const onboarding =
+    !account || !onboardingDone || panel === "setup" ? (
+      <DesktopOnboardingGate
+        isTauri={isTauriRuntime()}
+        connected={connected}
+        health={health}
+        workspaces={workspaces}
+        account={account}
+        client={client}
+        onAuthenticated={onLogin}
+        onRefreshCore={refreshLocalCore}
+        activeWorkspaceId={selected ? activeWorkspaceId : null}
+        onWorkspaceCreated={addWorkspace}
+        onCompleteOnboarding={handleCompleteOnboarding}
+        onSignOut={handleSignOut}
+        onDismiss={onboardingDone ? () => setPanel(null) : undefined}
+      />
+    ) : null;
+  if (!account || !onboardingDone) return { ready: false as const, onboarding };
 
   async function handleSearch(searchQuery: string) {
     if (!searchQuery.trim()) return;
@@ -256,14 +260,13 @@ export function useLocalCockpit({
     showingBots,
     activity,
     account,
-    setSettingsOpen,
+    setPanel,
     setBotsOpen,
     openDestination,
     setDeskOpen,
     activateBot,
     openChat,
     refreshLocalCore,
-    selectWorkspace,
     destination,
     connected,
     setInlineRunIds,
@@ -277,30 +280,31 @@ export function useLocalCockpit({
     reviewState,
     handleCreateGoal,
     handleResolveMemoryConflict,
-    settingsOpen,
+    settingsTab,
+    onboarding,
+    handleSignOut,
     health,
     header: {
       t,
       deskOpen,
       selectWorkspace,
       setDeskOpen,
-      setSettingsOpen,
+      setPanel,
       connected,
       activity,
       showingBots,
       setBotsOpen,
       selected,
       workspaces,
-      setOnboardingDone,
       client,
       account,
       openDestination,
       ui,
       handleSearch,
-      handleSignOut,
     },
     sidebar: {
       t,
+      setPanel,
       workspaces,
       activeWorkspaceId,
       selectWorkspace,
@@ -324,8 +328,7 @@ export function useLocalCockpit({
       projects,
       taskProject,
       setProjectId,
-      setOnboardingDone,
-      setSettingsOpen,
+      setPanel,
       ui,
     },
   };

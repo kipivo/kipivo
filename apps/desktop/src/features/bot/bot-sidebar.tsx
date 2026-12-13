@@ -20,39 +20,53 @@ export function BotSidebar({
 
   const t = useTranslations();
   return (
-    <aside className="flex w-56 shrink-0 flex-col gap-2 overflow-auto border-r border-border bg-muted/20 p-3">
+    <aside className="flex w-56 shrink-0 flex-col gap-2 overflow-auto border-r border-border bg-muted/30 p-3 xl:w-64">
       <div className="flex items-center justify-between">
-        <strong className="text-sm">{t("bot.title")}</strong>
+        <strong className="mr-auto text-xs text-muted-foreground">{t("bot.title")}</strong>
         <Button
           size="sm"
           variant="ghost"
+          aria-label={t("common.refresh")}
+          title={t("common.refresh")}
           disabled={busy}
           onClick={() => {
             onRefresh();
             void perform(refresh);
           }}
         >
-          {t("common.refresh")}
+          <svg
+            aria-hidden="true"
+            viewBox="0 0 24 24"
+            width="15"
+            height="15"
+            stroke="currentColor"
+            strokeWidth="1.8"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+            fill="none"
+          >
+            <path d="M20 11a8 8 0 1 0-2.3 6.7M20 5v6h-6" />
+          </svg>
+        </Button>
+        <Button
+          size="sm"
+          variant="ghost"
+          disabled={busy}
+          onClick={() => {
+            setCreating(true);
+            setError(undefined);
+          }}
+        >
+          {t("bot.add")}
         </Button>
       </div>
-      <Button
-        size="sm"
-        variant="secondary"
-        disabled={busy}
-        onClick={() => {
-          setCreating(true);
-          setError(undefined);
-        }}
-      >
-        {t("bot.add")}
-      </Button>
       {bots.map((b) => (
         <Button
           key={b.id}
           size="sm"
           title={b.name}
           aria-pressed={!creating && b.id === bot?.id}
-          className="w-full min-w-0 justify-start aria-pressed:bg-muted aria-pressed:text-foreground"
+          className="h-9 w-full min-w-0 gap-2 text-sm justify-start aria-pressed:bg-muted aria-pressed:text-foreground"
           variant="ghost"
           disabled={busy}
           onClick={() => void perform(() => load(b))}
@@ -72,7 +86,24 @@ export function BotSidebar({
       {bot && !bot.disabled && !creating && (
         <>
           <hr className="my-1 border-border" />
-          <Button size="sm" disabled={busy} onClick={() => switchTo(bot, threads)}>
+          <Button
+            icon={
+              <svg
+                aria-hidden="true"
+                width="16"
+                height="16"
+                viewBox="0 0 16 16"
+                stroke="currentColor"
+                strokeWidth="1.6"
+                strokeLinecap="round"
+              >
+                <path d="M8 3v10M3 8h10" />
+              </svg>
+            }
+            className="h-9"
+            disabled={busy}
+            onClick={() => switchTo(bot, threads)}
+          >
             {t("bot.new")}
           </Button>
           <ThreadList

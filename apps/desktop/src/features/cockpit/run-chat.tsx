@@ -31,8 +31,7 @@ export function RunChat({
   projects,
   taskProject,
   setProjectId,
-  setOnboardingDone,
-  setSettingsOpen,
+  setPanel,
   ui,
 }: NonNullable<LocalCockpitState["runChat"]>) {
   const promptInput = useStore(ui.store, (s) => s.promptInput);
@@ -158,7 +157,7 @@ export function RunChat({
             <button
               type="button"
               className="text-primary underline"
-              onClick={() => setOnboardingDone(false)}
+              onClick={() => setPanel("setup")}
             >
               {t("cockpit.addProject")}
             </button>
@@ -167,7 +166,7 @@ export function RunChat({
             <button
               type="button"
               className="text-primary underline"
-              onClick={() => setSettingsOpen(true)}
+              onClick={() => setPanel("models")}
             >
               {t(modelsFailed ? "cockpit.modelsError" : "cockpit.addKey")}
             </button>

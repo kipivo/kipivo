@@ -16,8 +16,8 @@ export function WorkbenchWatch({
 }) {
   const t = useTranslations();
   return (
-    <section className="space-y-2">
-      <details className="rounded-lg border border-border p-3 text-xs">
+    <section className="space-y-3 border-t border-border pt-4">
+      <details className="text-sm">
         <summary className="cursor-pointer font-medium">
           {t("preview.daily")} · {activity.daily.time || t("preview.off")}
         </summary>

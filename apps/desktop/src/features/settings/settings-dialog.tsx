@@ -2,42 +2,48 @@ import { MobilePairing } from "./mobile-pairing";
 import { useTranslations } from "@kipivo/i18n/desktop";
 import type { KipivoClient } from "@kipivo/client";
 
-import { Drawer, SettingsLayout, Button, UnsavedChangesDialog } from "@kipivo/ui/web";
+import { Dialog, Button, UnsavedChangesDialog } from "@kipivo/ui/web";
 import { useEffect, useState } from "react";
 import { ProviderSettings, useProviderSettings } from "./provider-settings";
 import { SecretSettings, useSecretSettings } from "./secret-settings";
 import { McpSettings, useMcpSettings } from "./mcp-settings";
 import { MaintenanceSettings, useMaintenanceSettings } from "./maintenance-settings";
-export interface SettingsDrawerProps {
-  userId: string;
-  open: boolean;
+import type { CoreHealthSnapshot, DesktopAuthAccount } from "../../lib/desktop-account";
+import type { SettingsTab } from "../../stores/cockpit-store";
+import { AccountSettings } from "./account-settings";
+
+interface SettingsDialogProps {
+  account: DesktopAuthAccount;
+  tab: SettingsTab | null;
   isTauri: boolean;
-  connected: boolean;
-  hostId: string;
-  apiBaseUrl: string;
-  accessToken?: string;
+  health: CoreHealthSnapshot | null;
   client: KipivoClient;
-  onClose: () => void;
+  onNavigate: (tab: SettingsTab | "setup" | null) => void;
+  onSignOut: () => Promise<void>;
   onStatusMessage: (msg: string) => void;
 }
 
-type DrawerTab = "models" | "keys" | "mcp" | "pairing" | "maintenance";
-export function SettingsDrawer({
-  userId,
-  open,
+export function SettingsDialog({
+  account,
+  tab,
   isTauri,
-  connected,
-  hostId,
-  apiBaseUrl,
-  accessToken,
+  health,
   client,
-  onClose,
+  onNavigate,
+  onSignOut,
   onStatusMessage,
-}: SettingsDrawerProps) {
+}: SettingsDialogProps) {
+  const {
+    user: { id: userId },
+    apiBaseUrl,
+    accessToken,
+  } = account;
+  const connected = !!health;
+  const open = tab !== null;
+  const loadTools = open && tab !== "account";
   const t = useTranslations();
-  const [tab, setTab] = useState<DrawerTab>("models");
   const [leaving, setLeaving] = useState<{
-    tab: DrawerTab | "close";
+    tab: SettingsTab | "close" | "setup";
     keyName?: string;
     profile?: string;
   }>();
@@ -53,13 +59,13 @@ export function SettingsDrawer({
   const { loadMcp } = mcp;
   const maintenance = useMaintenanceSettings({ ...connection, onStatusMessage });
   useEffect(() => {
-    if (!open) return;
+    if (!loadTools) return;
     setDrawerNotice(null);
     setSharing(undefined);
     void loadProviders();
     void loadSecrets();
     void loadMcp();
-  }, [open, loadProviders, loadSecrets, loadMcp]);
+  }, [loadTools, loadProviders, loadSecrets, loadMcp]);
 
   function clear() {
     models.clear();
@@ -79,31 +85,34 @@ export function SettingsDrawer({
     }
     clear();
     if (next.tab === "close") {
-      onClose();
+      onNavigate(null);
       return;
     }
     if (next.keyName && next.profile) {
       setSecretName(next.keyName);
       setDrawerNotice(t("settings.keyFor", { profile: next.profile }));
     }
-    setTab(next.tab);
+    onNavigate(next.tab);
   }
   return (
-    <Drawer
+    <Dialog
       open={open}
       onOpenChange={(value) => {
         if (!value) go({ tab: "close" });
       }}
-      side="right"
-      title={t("settings.title")}
+      width="min(50rem, 94vw)"
+      className="flex max-h-[92dvh] flex-col overflow-hidden [&>div:last-child]:min-h-0"
+      title={t("desktop.preferences")}
       closeLabel={t("settings.close")}
-      description={t("setup.hostId") + " " + hostId}
-      className="max-w-xl"
     >
-      <SettingsLayout>
-        <div className="flex flex-wrap gap-1 border-b border-border px-4 py-2">
+      <div className="flex h-[min(30rem,70dvh)] min-h-0 flex-col gap-4 sm:flex-row sm:gap-6">
+        <nav
+          aria-label={t("desktop.preferences")}
+          className="flex shrink-0 flex-wrap content-start gap-1 border-b border-border pb-3 sm:w-36 sm:flex-col sm:flex-nowrap sm:border-r sm:border-b-0 sm:pr-4"
+        >
           {(
             [
+              ["account", t("desktop.account")],
               ["models", t("settings.models")],
               ["keys", t("settings.keys")],
               ["mcp", "MCP"],
@@ -114,16 +123,24 @@ export function SettingsDrawer({
             <Button
               key={id}
               size="sm"
-              variant={tab === id ? "primary" : "ghost"}
+              className="justify-start sm:h-9 sm:w-full sm:text-sm"
+              variant={tab === id ? "secondary" : "ghost"}
               aria-pressed={tab === id}
               onClick={() => go({ tab: id })}
             >
               {label}
             </Button>
           ))}
-        </div>
-
-        <div className="min-w-0 space-y-4 text-sm">
+        </nav>
+        <div key={tab} className="min-h-0 min-w-0 flex-1 space-y-4 overflow-auto px-1 pb-4 text-sm">
+          {tab === "account" && (
+            <AccountSettings
+              account={account}
+              health={health}
+              onSignOut={onSignOut}
+              onSetup={() => go({ tab: "setup" })}
+            />
+          )}
           {drawerNotice && (
             <div
               role="status"
@@ -147,7 +164,7 @@ export function SettingsDrawer({
 
           {tab === "maintenance" && <MaintenanceSettings state={maintenance} />}
         </div>
-      </SettingsLayout>
+      </div>
       <UnsavedChangesDialog
         open={!!leaving}
         onStay={() => setLeaving(undefined)}
@@ -155,6 +172,6 @@ export function SettingsDrawer({
           if (leaving) go(leaving, true);
         }}
       />
-    </Drawer>
+    </Dialog>
   );
 }

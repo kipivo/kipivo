@@ -52,9 +52,115 @@ for (const engine of [chromium, webkit]) {
         await activate(page.locator("summary").filter({ hasText: "目录范围" }));
         await click("全部文件夹");
       };
-      if (!["?settings", "?workbench"].includes(query)) await area.waitFor();
+      if (!/^\?(settings|workbench|setup|login)/.test(query)) await area.waitFor();
       return { page, ctx, area, picker, button, activate, click, allFolders };
     }
+
+    await t.test(
+      "sign-in stays gated and dismissing registration clears credentials",
+      async (t) => {
+        const { page, click, button } = await open(t, "?login");
+        await page.setViewportSize({ width: 960, height: 640 });
+        const dialog = page.getByRole("dialog");
+        await dialog.getByRole("heading", { name: "登录 Kipivo" }).waitFor();
+        await page.getByLabel("邮箱", { exact: true }).fill("local@example.test");
+        await click("注册");
+        await dialog.getByLabel("姓名").fill("Local");
+        await dialog.getByLabel("密码", { exact: true }).fill("discard-on-close");
+        await page.keyboard.press("Escape");
+        await dialog.waitFor({ state: "hidden" });
+        assert.equal(await page.locator("textarea").count(), 0);
+        await click("登录");
+        await button("在浏览器中登录").waitFor();
+        assert.equal(await dialog.getByLabel("邮箱", { exact: true }).inputValue(), "");
+        assert.equal(await dialog.getByLabel("密码", { exact: true }).inputValue(), "");
+        await dialog.getByLabel("语言").selectOption("en");
+        await dialog.getByRole("heading", { name: "Sign in to Kipivo" }).waitFor();
+        assert.ok(await dialog.evaluate((el) => el.scrollHeight <= el.clientHeight));
+      },
+    );
+
+    await t.test(
+      "closing browser sign-in cancels the native callback, including a late start",
+      async (t) => {
+        const { page, click } = await open(t, "?login&native");
+        await page.evaluate(() => {
+          window.__TAURI_INTERNALS__ = {
+            invoke: async (command, args) => {
+              if (command === "kipivo_begin_oauth_loopback") {
+                return new Promise((resolve) => {
+                  window.started = () =>
+                    resolve({
+                      callbackId: "first",
+                      redirectUri: "http://127.0.0.1:49200/auth/callback",
+                    });
+                });
+              }
+              if (command === "kipivo_cancel_oauth_loopback") window.reqs.push(args.callbackId);
+              else window.reqs.push(command);
+            },
+          };
+        });
+        await click("在浏览器中登录");
+        await page.waitForFunction(() => !!window.started);
+        await page.keyboard.press("Escape");
+        await page.getByRole("dialog").waitFor({ state: "hidden" });
+        await page.evaluate(() => window.started());
+        await page.waitForFunction(() => window.reqs.length > 0);
+        assert.deepEqual(await page.evaluate(() => window.reqs), ["first"]);
+      },
+    );
+
+    await t.test("first-run dismissal never exposes the workspace", async (t) => {
+      const { page, click } = await open(t, "?setup");
+      const dialog = page.getByRole("dialog");
+      await dialog.getByRole("heading", { name: "设置向导" }).waitFor();
+      await click("设置工作区");
+      await dialog.getByLabel("工作区名称").fill("local workspace");
+      await page.keyboard.press("Escape");
+      await dialog.waitFor({ state: "hidden" });
+      assert.equal(await page.locator("textarea").count(), 0);
+      await click("继续设置");
+      assert.equal(await dialog.getByLabel("工作区名称").inputValue(), "local workspace");
+    });
+
+    await t.test(
+      "account, pairing and setup preserve the current chat and confirm sign-out",
+      async (t) => {
+        const { page, click, area, button, activate } = await open(t, "?shell");
+        await page.setViewportSize({ width: 960, height: 640 });
+        const header = page.locator("header").first();
+        assert.doesNotMatch(await header.innerText(), /Morgan|morgan@|退出登录|设置向导/);
+        assert.ok(
+          await header.evaluate((el) => el.offsetHeight <= 56 && el.scrollWidth <= el.clientWidth),
+        );
+        await area.fill("unsent");
+        const dialog = page.getByRole("dialog");
+        const action = (name) => activate(dialog.getByRole("button", { name, exact: true }));
+        await click("账户");
+        await dialog.getByText("morgan@example.test").waitFor();
+        await action("退出登录");
+        await action("取消");
+        assert.equal(await page.evaluate(() => window.reqs.length), 0);
+        await action("配对码");
+        await action("账户");
+        await action("设置向导");
+        await dialog.getByRole("heading", { name: "设置向导" }).waitFor();
+        await page.keyboard.press("Escape");
+        await dialog.waitFor({ state: "hidden" });
+        assert.equal(await area.inputValue(), "unsent");
+        await click("设置与配对");
+        await dialog.getByText("密钥已就绪").waitFor();
+        await page.keyboard.press("Escape");
+        await dialog.waitFor({ state: "hidden" });
+        await button("账户").waitFor();
+        assert.equal(await area.inputValue(), "unsent");
+        await click("账户");
+        await action("退出登录");
+        await action("确认退出");
+        assert.deepEqual(await page.evaluate(() => window.reqs), ["signOut"]);
+      },
+    );
 
     for (const floating of [false, true]) {
       await t.test(`live reply before completion in ${floating ? "float" : "main"}`, async (t) => {
@@ -159,6 +265,7 @@ for (const engine of [chromium, webkit]) {
           );
           const backup = page.getByRole("combobox", { name: "备用模型", exact: true });
           await area.fill("keep this question");
+          if (!floating) await activate(page.locator("summary").filter({ hasText: "对话选项" }));
           await activate(backup);
           await activate(page.getByRole("option", { name: /Beta/ }));
           await page.getByText(/两次调用都可能计费/).waitFor();
@@ -181,6 +288,7 @@ for (const engine of [chromium, webkit]) {
             .waitFor();
           await button("发送").waitFor();
           assert.equal(await area.inputValue(), "");
+          if (!floating) await activate(page.locator("summary").filter({ hasText: "对话选项" }));
           assert.match(await backup.innerText(), /不使用备用模型/);
           assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
           if (!floating) {
@@ -202,6 +310,7 @@ for (const engine of [chromium, webkit]) {
         await activate(page.getByRole("option", { name }));
       };
       await area.fill("reviewed message");
+      await activate(page.locator("summary").filter({ hasText: "对话选项" }));
       await choose(/Beta/);
       await choose("不使用备用模型");
       await page.getByText(/两次调用都可能计费/).waitFor({ state: "detached" });
@@ -259,7 +368,9 @@ for (const engine of [chromium, webkit]) {
     await t.test(
       "settings protect drafts, target the selected key and verify online backups",
       async (t) => {
-        const { page, click } = await open(t, "?settings");
+        const { page, click, activate } = await open(t, "?settings");
+        const custom = page.locator("summary").filter({ hasText: "添加自定义" });
+        await activate(custom);
         const profile = page.getByLabel(/配置名称/);
         await profile.fill("fixture drafts");
         await click("设置密钥");
@@ -277,6 +388,7 @@ for (const engine of [chromium, webkit]) {
         await click("创建 SQLite 在线备份");
         await page.getByText(/已备份并验证 7 页.*fixture.db/).waitFor();
         await click("模型");
+        await activate(custom);
         assert.equal(await profile.inputValue(), "");
       },
     );
@@ -390,7 +502,7 @@ for (const engine of [chromium, webkit]) {
     await t.test(
       "plan draft replacement requires consent and cannot overwrite pending messages",
       async (t) => {
-        const { page, area, click, button, allFolders } = await open(t);
+        const { page, area, click, button, allFolders, activate } = await open(t);
         await area.fill("original");
         await allFolders();
         const search = page.getByRole("textbox", { name: /精确文本/ });
@@ -406,15 +518,19 @@ for (const engine of [chromium, webkit]) {
         const note = page.getByText(/note[.]txt/).first();
         await note.waitFor();
         await click("起草任务");
-        // Keyboard activation can race the dialog's initial focus in WebKit.
         const dialog = page.getByRole("dialog");
-        await dialog.getByRole("button", { name: "取消", exact: true }).click();
+        const choose = async (name) => {
+          // Let the dialog take initial focus before sending keyboard input in WebKit.
+          await page.waitForFunction(() => !!document.activeElement?.closest('[role="dialog"]'));
+          await activate(dialog.getByRole("button", { name, exact: true }));
+        };
+        await choose("取消");
         await dialog.waitFor({ state: "hidden" });
         assert.equal(await area.inputValue(), "original");
         assert.equal(await search.inputValue(), "fixture");
         await note.waitFor();
         await click("起草任务");
-        await dialog.getByRole("button", { name: "替换草稿", exact: true }).click();
+        await choose("替换草稿");
         await dialog.waitFor({ state: "hidden" });
         assert.match(await area.inputValue(), /r1/);
         assert.equal(await search.inputValue(), "");
@@ -469,7 +585,7 @@ for (const engine of [chromium, webkit]) {
     await t.test(
       "empty scope survives lost preferences and config changes preserve a new draft",
       async (t) => {
-        const { page, area, picker, click, button, allFolders } = await open(t);
+        const { page, area, picker, click, button, allFolders, activate } = await open(t);
         await page.evaluate(() => localStorage.clear());
         await page.reload();
         await area.fill("scope");
@@ -480,7 +596,8 @@ for (const engine of [chromium, webkit]) {
         await button("发送").waitFor();
         await allFolders();
         await area.fill("keep model and scope");
-        await click("编辑 Bot");
+        await activate(page.getByRole("combobox", { name: "更多工具" }));
+        await activate(page.getByRole("option", { name: "编辑 Bot" }));
         await click("保存更改");
         await button("发送").waitFor();
         assert.match(await picker.innerText(), /Alpha/);

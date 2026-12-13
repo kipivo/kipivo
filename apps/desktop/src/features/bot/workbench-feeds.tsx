@@ -110,9 +110,9 @@ export function TaskCenter({ events }: { events: WorkbenchEvents["center"] }) {
 export function Today({
   events,
   onOpen,
-  onSettings,
-  onBots,
-}: Pick<WorkbenchProps, "onOpen" | "onSettings" | "onBots"> & {
+  summary,
+}: Pick<WorkbenchProps, "onOpen"> & {
+  summary: string;
   events: WorkbenchEvents["today"];
 }) {
   const { focus, rows, switchTab } = events;
@@ -122,13 +122,22 @@ export function Today({
   return (
     <>
       <div className="flex items-center justify-between gap-2">
-        <h1 className="text-xl font-semibold tracking-tight">
-          {new Date().toLocaleDateString(locale, {
-            weekday: "long",
-            month: "long",
-            day: "numeric",
-          })}
-        </h1>
+        <div>
+          <h1 className="text-xl font-semibold tracking-tight">
+            {new Date().toLocaleDateString(locale, {
+              weekday: "long",
+              month: "long",
+              day: "numeric",
+            })}
+          </h1>
+          <button
+            type="button"
+            className="mt-1 cursor-pointer text-left text-sm text-muted-foreground hover:text-foreground hover:underline"
+            onClick={() => switchTab("center")}
+          >
+            <span role="status">{summary}</span>
+          </button>
+        </div>
         <div className="flex items-center gap-1" role="group" aria-label={t("desk.actions")}>
           {focus &&
             (["jobs", "plans", "automations"] as const).map((key) => (
@@ -148,12 +157,6 @@ export function Today({
                 {t(`desk.${key}`)}
               </Button>
             ))}
-          <Button variant="secondary" size="sm" onClick={onBots}>
-            {t("bot.title")}
-          </Button>
-          <Button variant="ghost" size="sm" onClick={onSettings}>
-            {t("cockpit.settings")}
-          </Button>
         </div>
       </div>
       <div className="grid gap-7 md:grid-cols-2">

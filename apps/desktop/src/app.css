@@ -7,6 +7,17 @@
 @source "../../../packages/features/src/cockpit";
 @source "../../../packages/i18n/src/react.tsx";
 
+/* Keep fields legible while the dialog fades in, including on first paint in WebKit. */
+dialog[data-slot="dialog"] {
+  filter: none !important;
+  transform: none !important;
+}
+
+/* The signed-out window has no workspace to dim behind the entry dialog. */
+[role="presentation"]:has(~ dialog[data-entry]) {
+  background: color-mix(in oklab, var(--foreground) 5%, var(--background));
+}
+
 .bot-markdown {
   overflow-wrap: anywhere;
   white-space: normal;
