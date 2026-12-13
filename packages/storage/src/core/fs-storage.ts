@@ -35,6 +35,38 @@ export class LocalFsStorage {
     fs.appendFileSync(filePath, `${JSON.stringify(entry)}\n`, { encoding: "utf8", mode: 0o600 });
   }
 
+  // Publish one directory on the same filesystem while the SQLite transaction is open.
+  // Never merge into or remove a pre-existing workspace's transcripts.
+  stageTranscripts(workspaceId: string, entries: Map<string, Record<string, unknown>[]>) {
+    const target = path.join(this.#transcriptsDir, sanitizeSegment(workspaceId));
+    const staging = fs.mkdtempSync(path.join(this.#stagingDir, "restore-"));
+    let published = false;
+    const rollback = () =>
+      fs.rmSync(published ? target : staging, { recursive: true, force: true });
+    try {
+      for (const [runId, lines] of entries) {
+        const file = path.join(staging, sanitizeSegment(runId) + ".jsonl");
+        const fd = fs.openSync(file, "wx", 0o600);
+        try {
+          for (const line of lines) fs.writeFileSync(fd, JSON.stringify(line) + "\n");
+        } finally {
+          fs.closeSync(fd);
+        }
+      }
+    } catch (error) {
+      rollback();
+      throw error;
+    }
+    return {
+      publish() {
+        if (fs.existsSync(target)) throw new Error("Workspace transcript directory already exists");
+        fs.renameSync(staging, target);
+        published = true;
+      },
+      rollback,
+    };
+  }
+
   readTranscriptLines(workspaceId: string, runId: string): Record<string, unknown>[] {
     const filePath = path.join(
       this.#transcriptsDir,

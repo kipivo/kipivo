@@ -346,19 +346,19 @@ export function exportWorkspaceBundle(
     nowIso?: () => string;
   },
 ): WorkspaceExportBundle {
-  const workspace = storage.getWorkspace(options.workspaceId);
+  const workspace = storage.workspaces.get(options.workspaceId);
   if (!workspace) {
     throw new Error(`Workspace not found: ${options.workspaceId}`);
   }
 
   const bots = storage.bots.list(workspace.id).reverse();
-  const projects = storage.listProjects(workspace.id);
-  const tasks = storage.listTasks(workspace.id);
-  const runs = storage.listRuns(workspace.id);
-  const approvals = storage.listApprovals(workspace.id);
-  const checkpoints = storage.listCheckpoints(workspace.id);
-  const artifacts = storage.listArtifacts(workspace.id);
-  const events = storage.listAllWorkspaceEvents(workspace.id);
+  const projects = storage.projects.list(workspace.id);
+  const tasks = storage.tasks.list(workspace.id);
+  const runs = storage.runs.list(workspace.id);
+  const approvals = storage.approvals.list(workspace.id);
+  const checkpoints = storage.checkpoints.list(workspace.id);
+  const artifacts = storage.artifacts.list(workspace.id);
+  const events = storage.events.list(workspace.id);
 
   const transcripts: Record<string, Record<string, unknown>[]> = {};
   for (const run of runs) {
@@ -492,67 +492,145 @@ export function importWorkspaceBundle(
     );
   }
 
-  const targetWorkspaceId = options.targetWorkspaceId ?? bundle.workspace.id;
-  if (storage.getWorkspace(targetWorkspaceId)) {
-    throw new Error(
-      `Workspace ${targetWorkspaceId} already exists on target host; pass targetWorkspaceId to import as a separate workspace`,
-    );
+  return new WorkspaceImporter(storage, bundle, options).restore(fsStorage);
+}
+
+class WorkspaceImporter {
+  private readonly targetWorkspaceId: string;
+  private readonly restoredAt: string;
+  private readonly pathMap;
+  private readonly restoredBots = new Map<string, Bot>();
+  private readonly threadIds = new Map<string, string>();
+  private readonly turnIds = new Map<string, string>();
+  private readonly projectRef = (id: string) => {
+    const mapped = this.projectIdMap.get(id);
+    if (!mapped) throw new Error("Invalid Bot project reference");
+    return mapped;
+  };
+  private readonly makeId = (prefix: string, originalId: string): string =>
+    this.targetWorkspaceId !== this.bundle.workspace.id
+      ? `${prefix}_${randomUUID().replaceAll("-", "").slice(0, 16)}`
+      : originalId;
+  private readonly projectIdMap = new Map<string, string>();
+  private readonly taskIdMap = new Map<string, string>();
+  private readonly runIdMap = new Map<string, string>();
+  private readonly execIdMap = new Map<string, string>();
+  private readonly checkpointIdMap = new Map<string, string>();
+
+  private readonly changes = {
+    downgradedRunIds: [] as string[],
+    expiredApprovalIds: [] as string[],
+    remappedProjectIds: [] as string[],
+    unmappedProjectIds: [] as string[],
+  };
+
+  constructor(
+    private readonly storage: SqliteStorage,
+    private readonly bundle: WorkspaceExportBundle,
+    private readonly options: ImportWorkspaceOptions,
+  ) {
+    this.targetWorkspaceId = options.targetWorkspaceId ?? bundle.workspace.id;
+    if (storage.workspaces.get(this.targetWorkspaceId)) {
+      throw new Error(
+        `Workspace ${this.targetWorkspaceId} already exists on target host; pass targetWorkspaceId to import as a separate workspace`,
+      );
+    }
+    this.restoredAt = (options.nowIso ?? (() => new Date().toISOString()))();
+    this.pathMap = options.projectPathMap ?? {};
+    const { projectIdMap, taskIdMap, runIdMap, execIdMap, checkpointIdMap, makeId } = this;
+    for (const project of bundle.projects) {
+      projectIdMap.set(project.id, makeId("proj", project.id));
+    }
+    for (const task of bundle.tasks) {
+      taskIdMap.set(task.id, makeId("tsk", task.id));
+    }
+    for (const run of bundle.runs) {
+      runIdMap.set(run.id, makeId("run", run.id));
+      execIdMap.set(run.executionId, makeId("exec", run.executionId));
+    }
+    for (const checkpoint of bundle.checkpoints) {
+      checkpointIdMap.set(checkpoint.id, makeId("chk", checkpoint.id));
+    }
   }
 
-  const rekeyEntities = targetWorkspaceId !== bundle.workspace.id;
-  const restoredAt = (options.nowIso ?? (() => new Date().toISOString()))();
-  const pathMap = options.projectPathMap ?? {};
-
-  // Stage and verify all artifact blobs BEFORE mutating SQLite.
-  for (const blob of bundle.artifactBlobs) {
-    const bytes = Buffer.from(blob.dataBase64, "base64");
-    fsStorage.storeArtifactBytes(bytes, blob.sha256);
+  restore(fsStorage: LocalFsStorage): ImportWorkspaceResult {
+    const { bundle, storage, targetWorkspaceId, options } = this;
+    const transcripts = new Map<string, Record<string, unknown>[]>();
+    for (const [id, lines] of Object.entries(bundle.transcripts)) {
+      const runId = this.runIdMap.get(id);
+      if (!runId || !Array.isArray(lines)) throw new Error("Invalid workspace transcript");
+      transcripts.set(runId, lines);
+    }
+    for (const blob of bundle.artifactBlobs) {
+      fsStorage.storeArtifactBytes(Buffer.from(blob.dataBase64, "base64"), blob.sha256);
+    }
+    const staged = fsStorage.stageTranscripts(targetWorkspaceId, transcripts);
+    try {
+      storage.runInTransaction(
+        () => {
+          this.restoreRecords();
+          staged.publish();
+        },
+        { requireTopLevel: true },
+      );
+    } catch (error) {
+      staged.rollback();
+      throw error;
+    }
+    return {
+      workspaceId: targetWorkspaceId,
+      sourceHostId: bundle.sourceHostId,
+      targetHostId: options.targetHostId,
+      ...this.changes,
+      counts: summarizeExportBundle(bundle),
+    };
   }
 
-  const makeId = (prefix: string, originalId: string): string =>
-    rekeyEntities ? `${prefix}_${randomUUID().replaceAll("-", "").slice(0, 16)}` : originalId;
-
-  const projectIdMap = new Map<string, string>();
-  const taskIdMap = new Map<string, string>();
-  const runIdMap = new Map<string, string>();
-  const execIdMap = new Map<string, string>();
-  const checkpointIdMap = new Map<string, string>();
-
-  for (const project of bundle.projects) {
-    projectIdMap.set(project.id, makeId("proj", project.id));
-  }
-  for (const task of bundle.tasks) {
-    taskIdMap.set(task.id, makeId("tsk", task.id));
-  }
-  for (const run of bundle.runs) {
-    runIdMap.set(run.id, makeId("run", run.id));
-    execIdMap.set(run.executionId, makeId("exec", run.executionId));
-  }
-  for (const checkpoint of bundle.checkpoints) {
-    checkpointIdMap.set(checkpoint.id, makeId("chk", checkpoint.id));
-  }
-
-  const downgradedRunIds: string[] = [];
-  const expiredApprovalIds: string[] = [];
-  const remappedProjectIds: string[] = [];
-  const unmappedProjectIds: string[] = [];
-
-  storage.runInTransaction(() => {
+  private restoreRecords() {
+    const { bundle, storage, targetWorkspaceId, options, restoredAt } = this;
     const restoredWorkspace: Workspace = {
       ...bundle.workspace,
       id: targetWorkspaceId,
       updatedAt: restoredAt,
       version: bundle.workspace.version + 1,
     };
-    storage.insertWorkspace(restoredWorkspace);
+    storage.workspaces.insert(restoredWorkspace);
 
+    this.restoreProjects();
+    this.restoreRuns();
+    this.restoreBots();
+    this.restoreTurns();
+    this.restoreMemories();
+    this.restorePlans();
+    this.restoreApprovals();
+    this.restoreCheckpointsAndArtifacts();
+    this.restoreEvents();
+    storage.events.append({
+      eventId: `evt_${randomUUID().replaceAll("-", "").slice(0, 16)}`,
+      workspaceId: targetWorkspaceId,
+      at: restoredAt,
+      entityType: "workspace",
+      entityId: targetWorkspaceId,
+      kind: "workspace.restored",
+      version: restoredWorkspace.version,
+      payload: {
+        sourceHostId: bundle.sourceHostId,
+        targetHostId: options.targetHostId,
+        ...this.changes,
+      },
+    });
+  }
+
+  private restoreProjects() {
+    const { storage, bundle, targetWorkspaceId, restoredAt, pathMap, projectIdMap, taskIdMap } =
+      this;
     for (const project of bundle.projects) {
       const nextProjectId = projectIdMap.get(project.id) ?? project.id;
       const remappedPath = pathMap[project.id] ?? pathMap[project.rootPath];
       if (remappedPath) {
-        remappedProjectIds.push(nextProjectId);
+        this.changes.remappedProjectIds.push(nextProjectId);
       } else {
-        unmappedProjectIds.push(nextProjectId);
+        this.changes.unmappedProjectIds.push(nextProjectId);
       }
 
       const restoredProject: Project = {
@@ -562,14 +640,7 @@ export function importWorkspaceBundle(
         rootPath: remappedPath ?? project.rootPath,
         updatedAt: restoredAt,
       };
-      storage.insertProject(restoredProject);
-      storage.upsertSearchDocument(
-        "project",
-        restoredProject.id,
-        targetWorkspaceId,
-        restoredProject.name,
-        `${restoredProject.name} ${restoredProject.rootPath}`,
-      );
+      storage.projects.insert(restoredProject);
     }
 
     for (const task of bundle.tasks) {
@@ -579,23 +650,29 @@ export function importWorkspaceBundle(
         workspaceId: targetWorkspaceId,
         projectId: projectIdMap.get(task.projectId) ?? task.projectId,
       };
-      storage.insertTask(restoredTask);
-      storage.upsertSearchDocument(
-        "task",
-        restoredTask.id,
-        targetWorkspaceId,
-        restoredTask.prompt.slice(0, 80),
-        restoredTask.prompt,
-      );
+      storage.tasks.insert(restoredTask);
     }
+  }
 
+  private restoreRuns() {
+    const {
+      storage,
+      bundle,
+      targetWorkspaceId,
+      restoredAt,
+      projectIdMap,
+      taskIdMap,
+      runIdMap,
+      execIdMap,
+      checkpointIdMap,
+    } = this;
     // Insert runs ordered so parent runs precede forked children if present.
     const orderedRuns = sortRunsParentsFirst(bundle.runs);
     for (const run of orderedRuns) {
       const nextRunId = runIdMap.get(run.id) ?? run.id;
       const isActiveOnSource = NON_TERMINAL_RUN_STATUSES.has(run.status);
       if (isActiveOnSource) {
-        downgradedRunIds.push(nextRunId);
+        this.changes.downgradedRunIds.push(nextRunId);
       }
 
       // Cross-machine restore never assumes Machine A's worktreePath exists or that active runs can resume.
@@ -628,16 +705,12 @@ export function importWorkspaceBundle(
         updatedAt: isActiveOnSource ? restoredAt : run.updatedAt,
         version: isActiveOnSource ? run.version + 1 : run.version,
       };
-      storage.insertRun(restoredRun);
+      storage.runs.insert(restoredRun);
     }
+  }
 
-    const restoredBots = new Map<string, Bot>();
-    const threadIds = new Map<string, string>();
-    const projectRef = (id: string) => {
-      const mapped = projectIdMap.get(id);
-      if (!mapped) throw new Error("Invalid Bot project reference");
-      return mapped;
-    };
+  private restoreBots() {
+    const { storage, bundle, targetWorkspaceId, makeId, restoredBots, projectRef } = this;
     for (const record of bundle.bots) {
       const bot = BotSchema.parse(record);
       if (bot.workspaceId !== bundle.workspace.id || restoredBots.has(bot.id))
@@ -653,11 +726,25 @@ export function importWorkspaceBundle(
         const mapped = projectRef(folder.id);
         if (folder.workspaceId !== bot.workspaceId) throw new Error("Invalid Bot folder");
         // Paths from another host never authorize access to this host.
-        if (remappedProjectIds.includes(mapped)) storage.bots.bind(restored, mapped, "read");
+        if (this.changes.remappedProjectIds.includes(mapped))
+          storage.bots.bind(restored, mapped, "read");
       }
       restoredBots.set(bot.id, restored);
     }
-    const turnIds = new Map<string, string>();
+  }
+
+  private restoreTurns() {
+    const {
+      storage,
+      bundle,
+      targetWorkspaceId,
+      makeId,
+      runIdMap,
+      restoredBots,
+      threadIds,
+      turnIds,
+      projectRef,
+    } = this;
     for (const record of bundle.botTurns) {
       const turn = BotTurnSchema.parse(record);
       const bot = restoredBots.get(turn.botId);
@@ -698,6 +785,19 @@ export function importWorkspaceBundle(
         botId: bot.id,
       });
     }
+  }
+
+  private restoreMemories() {
+    const {
+      storage,
+      bundle,
+      targetWorkspaceId,
+      makeId,
+      runIdMap,
+      restoredBots,
+      turnIds,
+      projectRef,
+    } = this;
     const accepted = new Set(
       bundle.botMemoryDecisions.filter((item) => item.accepted === true).map((item) => item.turnId),
     );
@@ -722,7 +822,7 @@ export function importWorkspaceBundle(
           !projectId ||
           turn.projectIds?.length !== 1 ||
           turn.projectIds[0] !== projectId ||
-          storage.getRun(sourceRunId)?.projectId !== projectId
+          storage.runs.get(sourceRunId)?.projectId !== projectId
         )
           throw new Error("Invalid Bot lesson source");
       }
@@ -757,6 +857,11 @@ export function importWorkspaceBundle(
         throw new Error("Invalid Bot memory decision");
       storage.botLibrary.decide(id, decision.accepted);
     }
+  }
+
+  private restorePlans() {
+    const { storage, bundle, targetWorkspaceId, makeId, restoredBots, threadIds, projectRef } =
+      this;
     for (const record of bundle.botPlans) {
       const plan = BotPlanSchema.parse(record);
       const bot = restoredBots.get(plan.botId);
@@ -776,12 +881,15 @@ export function importWorkspaceBundle(
         version: plan.version + 1,
       });
     }
+  }
 
+  private restoreApprovals() {
+    const { storage, bundle, targetWorkspaceId, restoredAt, makeId, runIdMap, execIdMap } = this;
     for (const approval of bundle.approvals) {
       const nextApprovalId = makeId("apr", approval.id);
       const wasPending = approval.status === "pending";
       if (wasPending) {
-        expiredApprovalIds.push(nextApprovalId);
+        this.changes.expiredApprovalIds.push(nextApprovalId);
       }
 
       const restoredApproval: Approval = {
@@ -798,11 +906,14 @@ export function importWorkspaceBundle(
             : {}),
         version: wasPending ? approval.version + 1 : approval.version,
       };
-      storage.insertApproval(restoredApproval);
+      storage.approvals.insert(restoredApproval);
     }
+  }
 
+  private restoreCheckpointsAndArtifacts() {
+    const { storage, bundle, targetWorkspaceId, makeId, runIdMap, checkpointIdMap } = this;
     for (const checkpoint of bundle.checkpoints) {
-      storage.insertCheckpoint({
+      storage.checkpoints.insert({
         ...checkpoint,
         id: checkpointIdMap.get(checkpoint.id) ?? checkpoint.id,
         workspaceId: targetWorkspaceId,
@@ -811,14 +922,17 @@ export function importWorkspaceBundle(
     }
 
     for (const artifact of bundle.artifacts) {
-      storage.insertArtifact({
+      storage.artifacts.insert({
         ...artifact,
         id: makeId("art", artifact.id),
         workspaceId: targetWorkspaceId,
         ...(artifact.runId ? { runId: runIdMap.get(artifact.runId) ?? artifact.runId } : {}),
       });
     }
+  }
 
+  private restoreEvents() {
+    const { storage, bundle, targetWorkspaceId, makeId, projectIdMap, taskIdMap, runIdMap } = this;
     for (const event of bundle.events) {
       const mappedEntityId =
         event.entityType === "workspace"
@@ -830,51 +944,14 @@ export function importWorkspaceBundle(
               : event.entityType === "run"
                 ? (runIdMap.get(event.entityId) ?? event.entityId)
                 : event.entityId;
-      storage.insertWorkspaceEventRaw({
+      storage.events.restore({
         ...event,
         eventId: makeId("evt", event.eventId),
         workspaceId: targetWorkspaceId,
         entityId: mappedEntityId,
       });
     }
-
-    storage.appendWorkspaceEvent({
-      eventId: `evt_${randomUUID().replaceAll("-", "").slice(0, 16)}`,
-      workspaceId: targetWorkspaceId,
-      at: restoredAt,
-      entityType: "workspace",
-      entityId: targetWorkspaceId,
-      kind: "workspace.restored",
-      version: restoredWorkspace.version,
-      payload: {
-        sourceHostId: bundle.sourceHostId,
-        targetHostId: options.targetHostId,
-        downgradedRunIds,
-        expiredApprovalIds,
-        remappedProjectIds,
-        unmappedProjectIds,
-      },
-    });
-  });
-
-  // Restore run transcripts to target LocalFsStorage.
-  for (const [runId, lines] of Object.entries(bundle.transcripts)) {
-    const nextRunId = runIdMap.get(runId) ?? runId;
-    for (const line of lines) {
-      fsStorage.appendTranscriptLine(targetWorkspaceId, nextRunId, line);
-    }
   }
-
-  return {
-    workspaceId: targetWorkspaceId,
-    sourceHostId: bundle.sourceHostId,
-    targetHostId: options.targetHostId,
-    downgradedRunIds,
-    expiredApprovalIds,
-    remappedProjectIds,
-    unmappedProjectIds,
-    counts: summarizeExportBundle(bundle),
-  };
 }
 
 function sortRunsParentsFirst(runs: readonly Run[]): Run[] {
@@ -984,19 +1061,19 @@ export function createDiagnosticBundle(
 ): RedactedDiagnosticBundle {
   const counter = { count: 0 };
   const maxEvents = options.maxEventsPerWorkspace ?? 100;
-  const stats = storage.getDiagnosticStats();
-  const workspaces = storage.listWorkspaces();
+  const stats = storage.diagnostics.stats();
+  const workspaces = storage.workspaces.list();
 
   const workspaceSummaries: DiagnosticWorkspaceSummary[] = workspaces.map((ws) => {
-    const projects = storage.listProjects(ws.id);
-    const tasks = storage.listTasks(ws.id);
-    const runs = storage.listRuns(ws.id);
+    const projects = storage.projects.list(ws.id);
+    const tasks = storage.tasks.list(ws.id);
+    const runs = storage.runs.list(ws.id);
     const runStatusCounts: Record<string, number> = {};
     for (const run of runs) {
       runStatusCounts[run.status] = (runStatusCounts[run.status] ?? 0) + 1;
     }
 
-    const allEvents = storage.listAllWorkspaceEvents(ws.id);
+    const allEvents = storage.events.list(ws.id);
     const recentEvents: DiagnosticEventEntry[] = allEvents.slice(-maxEvents).map((evt) => {
       const sanitized = sanitizeDiagnosticPayload(evt.payload, counter);
       return {

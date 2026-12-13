@@ -23,7 +23,7 @@ test("Phase 3: online sqlite.backup() creates verifiable snapshot and rejects in
     const dbPath = path.join(tmpDir, "core.db");
     const storage = new SqliteStorage({ dbPath });
     const now = "2026-12-11T10:00:00.000Z";
-    storage.insertWorkspace({
+    storage.workspaces.insert({
       id: "ws_backup_01",
       name: "Primary Workspace",
       createdAt: now,
@@ -58,7 +58,7 @@ test("Phase 3: online sqlite.backup() creates verifiable snapshot and rejects in
     copy.prepare("UPDATE workspaces SET name=? WHERE id=?").run("Changed", "ws_backup_01");
     copy.close();
     assert.match(verifyBackupSnapshot(result.backupPath).reason ?? "", /manifest/);
-    assert.equal(storage.getWorkspace("ws_backup_01")?.name, "Primary Workspace");
+    assert.equal(storage.workspaces.get("ws_backup_01")?.name, "Primary Workspace");
     // Simulate a future incompatible schema hash — older app must reject opening/verifying it
     const futureDbPath = path.join(tmpDir, "future.db");
     fs.copyFileSync(result.backupPath, futureDbPath);
@@ -79,7 +79,7 @@ test("Phase 3: online sqlite.backup() creates verifiable snapshot and rejects in
   }
 });
 
-test("Phase 3: Machine A -> Machine B export/import rebinds paths, downgrades in-flight runs, expires pending approvals, and restores blobs/FTS", async () => {
+test("Phase 3: Machine A -> Machine B export/import rebinds paths, downgrades in-flight runs, expires pending approvals, and restores blobs/FTS", async (t) => {
   const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "kipivo-p3-restore-"));
   try {
     // --- Machine A ---
@@ -87,14 +87,14 @@ test("Phase 3: Machine A -> Machine B export/import rebinds paths, downgrades in
     const fsA = new LocalFsStorage(path.join(tmpDir, "machine-a", "fs"));
     const t0 = "2026-12-11T10:00:00.000Z";
 
-    storageA.insertWorkspace({
+    storageA.workspaces.insert({
       id: "ws_alpha",
       name: "Kipivo Core Workspace",
       createdAt: t0,
       updatedAt: t0,
       version: 1,
     });
-    storageA.insertProject({
+    storageA.projects.insert({
       id: "proj_main",
       workspaceId: "ws_alpha",
       name: "kipivo",
@@ -105,7 +105,7 @@ test("Phase 3: Machine A -> Machine B export/import rebinds paths, downgrades in
       updatedAt: t0,
       version: 1,
     });
-    storageA.insertProject({
+    storageA.projects.insert({
       id: "proj_notes",
       workspaceId: "ws_alpha",
       name: "notes",
@@ -115,18 +115,20 @@ test("Phase 3: Machine A -> Machine B export/import rebinds paths, downgrades in
       updatedAt: t0,
       version: 1,
     });
-    storageA.insertTask({
+    storageA.tasks.insert({
       id: "tsk_01",
       workspaceId: "ws_alpha",
       projectId: "proj_main",
       prompt: "Implement Noise E2EE framing and verify cross-machine backup",
+      modelProfile: "portable",
+      modelSelectionMode: "pinned",
       createdAt: t0,
       updatedAt: t0,
       version: 1,
     });
 
     // Completed run + In-flight running run (must downgrade to interrupted on Machine B)
-    storageA.insertRun({
+    storageA.runs.insert({
       id: "run_done",
       summary: "Completed test task",
       workspaceId: "ws_alpha",
@@ -143,7 +145,7 @@ test("Phase 3: Machine A -> Machine B export/import rebinds paths, downgrades in
       updatedAt: t0,
       version: 2,
     });
-    storageA.insertRun({
+    storageA.runs.insert({
       id: "run_live",
       workspaceId: "ws_alpha",
       taskId: "tsk_01",
@@ -161,7 +163,7 @@ test("Phase 3: Machine A -> Machine B export/import rebinds paths, downgrades in
     });
 
     // Pending approval on Machine A (must expire on Machine B)
-    storageA.insertApproval({
+    storageA.approvals.insert({
       id: "apr_pending",
       workspaceId: "ws_alpha",
       runId: "run_live",
@@ -175,7 +177,7 @@ test("Phase 3: Machine A -> Machine B export/import rebinds paths, downgrades in
       version: 1,
     });
 
-    storageA.insertCheckpoint({
+    storageA.checkpoints.insert({
       id: "chk_01",
       workspaceId: "ws_alpha",
       runId: "run_done",
@@ -186,7 +188,7 @@ test("Phase 3: Machine A -> Machine B export/import rebinds paths, downgrades in
 
     const blobBytes = Buffer.from("diff --git a/a.ts b/a.ts\n+console.log('ok');\n", "utf8");
     const storedBlob = fsA.storeArtifactBytes(blobBytes);
-    storageA.insertArtifact({
+    storageA.artifacts.insert({
       id: "art_diff",
       workspaceId: "ws_alpha",
       runId: "run_done",
@@ -203,7 +205,7 @@ test("Phase 3: Machine A -> Machine B export/import rebinds paths, downgrades in
     });
 
     // Local host receipts, outbox, and PTY sessions MUST NOT cross over to Machine B
-    storageA.insertCommandReceipt({
+    storageA.receipts.insert({
       commandId: "cmd_secret_01",
       workspaceId: "ws_alpha",
       deviceId: "dev_machine_a_phone",
@@ -212,8 +214,13 @@ test("Phase 3: Machine A -> Machine B export/import rebinds paths, downgrades in
       resultJson: JSON.stringify({ ok: true }),
       createdAt: t0,
     });
-    storageA.enqueueOutbox("dedupe_01", "runner.dispatch", { runId: "run_live" }, t0);
-    storageA.insertPtySession({
+    storageA.outbox.enqueue({
+      dedupeKey: "dedupe_01",
+      kind: "runner.send",
+      payload: { type: "execution.cancel", executionId: "exec_1" },
+      nowIso: t0,
+    });
+    storageA.ptys.insert({
       id: "pty_local_a",
       workspaceId: "ws_alpha",
       runId: "run_live",
@@ -225,7 +232,7 @@ test("Phase 3: Machine A -> Machine B export/import rebinds paths, downgrades in
       createdAt: t0,
     });
 
-    storageA.appendWorkspaceEvent({
+    storageA.events.append({
       eventId: "evt_01",
       workspaceId: "ws_alpha",
       at: t0,
@@ -303,6 +310,60 @@ test("Phase 3: Machine A -> Machine B export/import rebinds paths, downgrades in
     const fsB = new LocalFsStorage(path.join(tmpDir, "machine-b", "fs"));
 
     const loadedBundle = readWorkspaceExportFile(exportPath);
+    const restore = () =>
+      importWorkspaceBundle(storageB, fsB, loadedBundle, {
+        targetHostId: "host_machine_b",
+      });
+    function assertRolledBack() {
+      assert.equal(storageB.workspaces.get("ws_alpha"), null);
+      assert.deepEqual(fsB.readTranscriptLines("ws_alpha", "run_done"), []);
+      assert.equal(fsB.gcOrphanedStaging(), 0);
+    }
+
+    await t.test("a transcript write failure cleans staging before retry", (t) => {
+      // Remove artifact writes so the failure occurs during the JSONL write.
+      const input = { ...loadedBundle, artifacts: [], artifactBlobs: [] };
+      const write = t.mock.method(fs, "writeFileSync", () => {
+        throw new Error("ENOSPC");
+      });
+      assert.throws(
+        () => importWorkspaceBundle(storageB, fsB, input, { targetHostId: "host_machine_b" }),
+        /ENOSPC/,
+      );
+      write.mock.restore();
+      assertRolledBack();
+    });
+    await t.test("a failed publish rolls back rows and preserves existing files", () => {
+      fsB.appendTranscriptLine("ws_alpha", "existing", { keep: true });
+      assert.throws(restore, /already exists/);
+      assert.deepEqual(fsB.readTranscriptLines("ws_alpha", "existing"), [{ keep: true }]);
+      assertRolledBack();
+      fs.rmSync(path.join(fsB.rootDir, "transcripts", "ws_alpha"), { recursive: true });
+    });
+    await t.test("nested transactions and unknown transcript runs cannot publish", () => {
+      assert.throws(() => storageB.runInTransaction(restore), /top-level transaction/);
+      const badTranscript = { ...loadedBundle, transcripts: { unknown: [{}] } };
+      assert.throws(
+        () =>
+          importWorkspaceBundle(storageB, fsB, badTranscript, { targetHostId: "host_machine_b" }),
+        /Invalid workspace transcript/,
+      );
+      assertRolledBack();
+    });
+    await t.test("a failure after publication rolls back both files and rows", (t) => {
+      const transact = storageB.runInTransaction.bind(storageB);
+      t.mock.method(storageB, "runInTransaction", (fn: () => void) =>
+        transact(() => {
+          fn();
+          assert.equal(fsB.readTranscriptLines("ws_alpha", "run_done").length, 1);
+          throw new Error("simulated commit failure");
+        }),
+      );
+      assert.throws(restore, /simulated commit failure/);
+      assertRolledBack();
+    });
+
+    const upsert = t.mock.method(storageB.search, "upsert");
     const restored = importWorkspaceBundle(storageB, fsB, loadedBundle, {
       targetHostId: "host_machine_b",
       projectPathMap: {
@@ -311,7 +372,14 @@ test("Phase 3: Machine A -> Machine B export/import rebinds paths, downgrades in
       nowIso: () => "2026-12-11T10:10:00.000Z",
     });
 
+    const writes = upsert.mock.calls.map((call) => call.arguments[0].entityId);
+    upsert.mock.restore();
+    for (const entity of [...loadedBundle.projects, ...loadedBundle.tasks]) {
+      assert.equal(writes.filter((id) => id === entity.id).length, 1);
+    }
     assert.equal(restored.workspaceId, "ws_alpha");
+    assert.equal(storageB.tasks.get("tsk_01")?.modelProfile, "portable");
+    assert.equal(storageB.tasks.get("tsk_01")?.modelSelectionMode, "pinned");
     assert.equal(storageB.bots.list("ws_alpha")[0]?.memory, "Concise");
     assert.equal(storageB.bots.listTurns("ws_alpha")[0]?.runId, "run_done");
     importWorkspaceBundle(storageB, fsB, loadedBundle, {
@@ -330,7 +398,7 @@ test("Phase 3: Machine A -> Machine B export/import rebinds paths, downgrades in
     assert.equal(copiedPlan.threadId, copiedTurn.threadId);
     assert.equal(copiedPlan.botId, copy.id);
     assert.equal(copiedPlan.projectId, copiedTurn.references[0]?.projectId);
-    assert.equal(storageB.getRun(copiedTurn.runId!)?.projectId, copiedTurn.projectIds?.[0]);
+    assert.equal(storageB.runs.get(copiedTurn.runId!)?.projectId, copiedTurn.projectIds?.[0]);
     assert.notEqual(copiedTurn.threadId, "thread_demo");
     assert.deepEqual(restored.remappedProjectIds, ["proj_main"]);
     assert.deepEqual(restored.unmappedProjectIds, ["proj_notes"]);
@@ -338,18 +406,18 @@ test("Phase 3: Machine A -> Machine B export/import rebinds paths, downgrades in
     assert.deepEqual(restored.expiredApprovalIds, ["apr_pending"]);
 
     // Verify remapped project path
-    assert.equal(storageB.getProject("proj_main")?.rootPath, "/Users/bob/Code/kipivo");
-    assert.equal(storageB.getProject("proj_notes")?.rootPath, "/Users/alice/Notes");
+    assert.equal(storageB.projects.get("proj_main")?.rootPath, "/Users/bob/Code/kipivo");
+    assert.equal(storageB.projects.get("proj_notes")?.rootPath, "/Users/alice/Notes");
 
     // Verify run statuses and cleared stale worktreePath
-    assert.equal(storageB.getRun("run_done")?.status, "succeeded");
-    assert.equal(storageB.getRun("run_done")?.summary, "Completed test task");
-    assert.equal(storageB.getRun("run_done")?.worktreePath, undefined);
-    assert.equal(storageB.getRun("run_live")?.status, "interrupted");
-    assert.equal(storageB.getRun("run_live")?.worktreePath, undefined);
+    assert.equal(storageB.runs.get("run_done")?.status, "succeeded");
+    assert.equal(storageB.runs.get("run_done")?.summary, "Completed test task");
+    assert.equal(storageB.runs.get("run_done")?.worktreePath, undefined);
+    assert.equal(storageB.runs.get("run_live")?.status, "interrupted");
+    assert.equal(storageB.runs.get("run_live")?.worktreePath, undefined);
 
     // Verify pending approval expired
-    assert.equal(storageB.getApproval("apr_pending")?.status, "expired");
+    assert.equal(storageB.approvals.get("apr_pending")?.status, "expired");
 
     // Verify artifact bytes & transcript restored
     const restoredBytes = fsB.readArtifactBytes(storedBlob.sha256);
@@ -357,17 +425,24 @@ test("Phase 3: Machine A -> Machine B export/import rebinds paths, downgrades in
     assert.equal(fsB.readTranscriptLines("ws_alpha", "run_done").length, 1);
 
     // Verify FTS5 search rebuilt on Machine B
-    const hits = storageB.searchWorkspace("ws_alpha", "Noise E2EE");
+    const hits = storageB.search.query({ workspaceId: "ws_alpha", query: "Noise E2EE" });
     assert.equal(hits.length, 1);
     assert.equal(hits[0]?.entityId, "tsk_01");
 
+    for (const query of ["Noise E2EE", "directory", "tsk_01"]) {
+      const request = { workspaceId: "ws_alpha", query };
+      const original = storageA.search.query(request);
+      assert.ok(original.length > 0);
+      assert.deepEqual(storageB.search.query(request), original);
+    }
+
     // Verify Machine A receipts / outbox / PTY were NOT copied
-    assert.equal(storageB.getCommandReceipt("cmd_secret_01"), null);
-    assert.equal(storageB.listPendingOutbox().length, 0);
-    assert.equal(storageB.getPtySession("pty_local_a"), null);
+    assert.equal(storageB.receipts.get("cmd_secret_01"), null);
+    assert.equal(storageB.outbox.listPending().length, 0);
+    assert.equal(storageB.ptys.get("pty_local_a"), null);
 
     // Verify workspace.restored audit event was appended at seq=2
-    const eventsB = storageB.listAllWorkspaceEvents("ws_alpha");
+    const eventsB = storageB.events.list("ws_alpha");
     assert.equal(eventsB.length, 2);
     assert.equal(eventsB[1]?.kind, "workspace.restored");
     assert.equal(eventsB[1]?.workspaceSeq, 2);
@@ -383,7 +458,7 @@ test("Phase 3: Machine A -> Machine B export/import rebinds paths, downgrades in
         }),
       /Artifact digest mismatch/,
     );
-    assert.equal(storageB.getWorkspace("ws_tampered"), null);
+    assert.equal(storageB.workspaces.get("ws_tampered"), null);
 
     storageA.close();
     storageB.close();
@@ -397,14 +472,14 @@ test("Phase 3: diagnostic bundle strips prompts/content and redacts secrets", ()
   try {
     const storage = new SqliteStorage({ dbPath: path.join(tmpDir, "core.db") });
     const now = "2026-12-11T10:00:00.000Z";
-    storage.insertWorkspace({
+    storage.workspaces.insert({
       id: "ws_diag",
       name: "Diag WS token=supersecret123",
       createdAt: now,
       updatedAt: now,
       version: 1,
     });
-    storage.appendWorkspaceEvent({
+    storage.events.append({
       eventId: "evt_diag_01",
       workspaceId: "ws_diag",
       at: now,
