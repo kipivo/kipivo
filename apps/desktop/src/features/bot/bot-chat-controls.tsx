@@ -1,22 +1,13 @@
+import type { ReplyStop } from "./use-reply-stop";
 import { useTranslations } from "@kipivo/i18n/desktop";
 import { AgentComposer, Button } from "@kipivo/ui/web";
-import { useEffect, useRef, useState, type ComponentProps } from "react";
+import { useEffect, useRef, type ComponentProps } from "react";
 import type { FollowUp, FollowUpChange } from "../../lib/bot-follow-up";
 
 // AgentComposer disables its built-in stop button when the editor is locked.
 // A queued follow-up and the floating window must still allow cancellation.
-function StopReply({ stop }: { stop: () => Promise<boolean> }) {
+function StopReply({ status: state, stop }: ReplyStop) {
   const t = useTranslations();
-  const [state, setState] = useState<"stopping" | "unconfirmed">();
-  async function request() {
-    setState("stopping");
-    try {
-      // The ask response decides whether a completed answer or a cancellation wins.
-      if (!(await stop())) setState("unconfirmed");
-    } catch {
-      setState("unconfirmed");
-    }
-  }
   return (
     <div className="flex shrink-0 flex-col items-end gap-1">
       <Button
@@ -24,7 +15,7 @@ function StopReply({ stop }: { stop: () => Promise<boolean> }) {
         variant="secondary"
         size="sm"
         disabled={state === "stopping"}
-        onClick={() => void request()}
+        onClick={() => void stop()}
       >
         {t(state === "stopping" ? "studio.stopping" : "studio.stop")}
       </Button>
@@ -39,7 +30,7 @@ function StopReply({ stop }: { stop: () => Promise<boolean> }) {
 
 type Delivery = {
   requestId: string;
-  stop: () => Promise<boolean>;
+  cancellation: ReplyStop;
 };
 
 type BotComposerProps = Pick<
@@ -62,7 +53,7 @@ export function BotComposer({ pending, actions, ...props }: BotComposerProps) {
       actions={
         <>
           {actions}
-          {pending && <StopReply key={pending.requestId} stop={pending.stop} />}
+          {pending && <StopReply key={pending.requestId} {...pending.cancellation} />}
         </>
       }
     />
@@ -118,7 +109,7 @@ export function FollowUpEditor({
                 {t("studio.discardNext")}
               </Button>
             ) : null}
-            {pending && <StopReply key={pending.requestId} stop={pending.stop} />}
+            {pending && <StopReply key={pending.requestId} {...pending.cancellation} />}
           </>
         }
       />

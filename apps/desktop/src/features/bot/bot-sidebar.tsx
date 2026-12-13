@@ -4,10 +4,9 @@ import { ThreadList } from "./thread-list";
 import type { BotPaneState } from "./use-bot-pane";
 
 export function BotSidebar({
+  pane,
   controls: { perform, busy, rpc, onRefresh },
   refresh,
-  setCreating,
-  setError,
   bots,
   creating,
   bot,
@@ -16,8 +15,9 @@ export function BotSidebar({
   threads,
   thread,
   openThread,
-  setThreads,
 }: NonNullable<BotPaneState["sidebar"]>) {
+  const { setCreating, setError, setThreads } = pane;
+
   const t = useTranslations();
   return (
     <aside className="flex w-56 shrink-0 flex-col gap-2 overflow-auto border-r border-border bg-muted/20 p-3">

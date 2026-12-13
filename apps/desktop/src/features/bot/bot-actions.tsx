@@ -7,7 +7,7 @@ import { useRef, useState } from "react";
 import { reviewRequest, reviewableLinks } from "../../lib/bot-handoff";
 import { saveFloatingThread } from "../../lib/bot-drafts";
 import type { ChatModel } from "../../lib/bot-chat-model";
-import { botRequestError } from "./bot-request-error";
+import { botRequestError } from "../../lib/bot-request-error";
 
 export type SendDirective = (
   run: Run,

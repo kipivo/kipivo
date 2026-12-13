@@ -1,3 +1,4 @@
+import { useStore } from "zustand";
 import { isTauriRuntime } from "../../adapters/desktop-session";
 
 import { Badge, Button, ChatComposer, Select } from "@kipivo/ui/web";
@@ -21,10 +22,9 @@ export function RunChat({
     handleLiveSteer,
     handleSendPrompt,
   },
-  messagesByRun,
+  stream,
   activeRunId,
   t,
-  toolCardsByRun,
   activeRun,
   connected,
   inspectingBotRun,
@@ -33,11 +33,13 @@ export function RunChat({
   setProjectId,
   setOnboardingDone,
   setSettingsOpen,
-  promptInput,
-  setPromptInput,
+  ui,
 }: NonNullable<LocalCockpitState["runChat"]>) {
-  const activeMessages = messagesByRun[activeRunId] ?? [t("cockpit.ready")];
-  const activeToolCards = toolCardsByRun[activeRunId] ?? [];
+  const promptInput = useStore(ui.store, (s) => s.promptInput);
+  const activeMessages = useStore(stream, (s) => s.messagesByRun[activeRunId]) ?? [
+    t("cockpit.ready"),
+  ];
+  const activeToolCards = useStore(stream, (s) => s.toolCardsByRun[activeRunId]) ?? [];
   return (
     <div className="flex h-full flex-col gap-3">
       <div className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-border bg-muted/20 px-2.5 py-1.5 text-xs">
@@ -183,7 +185,7 @@ export function RunChat({
           }
           sendDisabled={isTauriRuntime() && (!connected || !taskProject || !models?.length)}
           value={promptInput}
-          onValueChange={setPromptInput}
+          onValueChange={ui.setPromptInput}
           placeholder={t("cockpit.prompt")}
           onSend={handleSendPrompt}
         />

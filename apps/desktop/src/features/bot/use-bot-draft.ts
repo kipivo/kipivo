@@ -1,43 +1,38 @@
+import { useStore } from "zustand";
 import type { Bot } from "@kipivo/protocol/domain";
-import { useEffect, useState } from "react";
+import type { BotPaneStore, BotPaneData } from "../../stores/bot-pane-store";
+import { useEffect } from "react";
 import { chatTarget, type ChatModel } from "../../lib/bot-chat-model";
 import { saveChatDraft } from "../../lib/bot-drafts";
 import { selectedFolders } from "../../lib/bot-scope";
 
-export function useBotDraft(
-  userKey: string,
-  bot: Bot | undefined,
-  thread: string | undefined,
-  models: ChatModel[],
-) {
+export function useBotDraft({
+  userKey,
+  bot,
+  thread,
+  models,
+  hasDraft,
+  choice,
+  projectIds,
+  pane,
+}: Pick<BotPaneData, "bot" | "thread" | "choice" | "projectIds"> & {
+  hasDraft: boolean;
+  userKey: string;
+  models: ChatModel[];
+  pane: BotPaneStore;
+}) {
   const draftKey = `${userKey}.${bot?.id}.${thread ?? ""}`;
-  const [draft, setDraft] = useState("");
-  const [projectIds, setProjectIds] = useState<string[]>();
-  const [choice, choose] = useState({ selection: "", pinned: "" });
   const primary = bot?.modelProfile ?? "";
   const revision = models.find((model) => model.name === primary)?.modelRevision ?? "";
   // Pin the default only for the lifetime of this draft. An explicit choice,
   // including smart routing, belongs to the conversation.
-  const pinned = draft && !choice.selection ? choice.pinned || revision : "";
+  const pinned = hasDraft && !choice.selection ? choice.pinned || revision : "";
   const model = choice.selection || pinned;
   const chat = chatTarget(models, primary, model);
   const selection = pinned && pinned === revision ? "" : model;
-  function setSelection(selection: string) {
-    choose({ selection, pinned: "" });
-  }
   useEffect(() => {
-    if (pinned !== choice.pinned) choose({ selection: choice.selection, pinned });
-  }, [pinned, choice]);
-  useEffect(() => {
-    if (!bot || bot.disabled) return;
-    try {
-      saveChatDraft(localStorage, draftKey, thread, draft, model);
-    } catch {
-      // Drafts are best-effort when WebView storage is disabled.
-    }
-  }, [bot?.id, bot?.disabled, draftKey, thread, draft, model]);
-
-  const hasDraft = !!draft;
+    if (pinned !== choice.pinned) pane.pinRevision(choice, pinned);
+  }, [pinned, choice, pane]);
   useEffect(() => {
     if (!bot) return;
     try {
@@ -60,19 +55,37 @@ export function useBotDraft(
   function rebindFolders(saved: Bot) {
     // Binding a project mid-draft must not implicitly include it in the request.
     const ids =
-      projectIds ?? (bot && (thread || draft) ? selectedFolders(bot).map((f) => f.id) : undefined);
-    if (ids) setProjectIds(selectedFolders(saved, ids).map((folder) => folder.id));
+      projectIds ??
+      (bot && (thread || hasDraft) ? selectedFolders(bot).map((f) => f.id) : undefined);
+    if (ids) pane.setProjectIds(selectedFolders(saved, ids).map((folder) => folder.id));
   }
 
   return {
+    persistence: { pane, bot, thread, draftKey, model },
     draftKey,
-    draft,
-    setDraft,
-    projectIds,
-    setProjectIds,
     rebindFolders,
     selection,
-    setSelection,
     chat,
   };
+}
+
+// Subscribe separately so editing a draft does not render the conversation.
+export function BotDraftPersistence({
+  pane,
+  bot,
+  thread,
+  draftKey,
+  model,
+}: ReturnType<typeof useBotDraft>["persistence"]) {
+  const draft = useStore(pane.store, (s) => s.draft);
+  useEffect(() => {
+    if (!bot || bot.disabled) return;
+    try {
+      saveChatDraft(localStorage, draftKey, thread, draft, model);
+    } catch {
+      // Drafts are best-effort when WebView storage is disabled.
+    }
+  }, [bot?.id, bot?.disabled, draftKey, thread, draft, model]);
+
+  return null;
 }

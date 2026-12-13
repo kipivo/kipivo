@@ -1,27 +1,56 @@
 import { useDaily } from "../../hooks/use-daily";
 import type { CoreRpcClient } from "@kipivo/client";
 import type { BotDesk } from "@kipivo/protocol/domain";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo } from "react";
+import { createStore } from "zustand/vanilla";
+import { useStore } from "zustand";
 import { projectChanges, taskBrief } from "../../lib/bot-workbench";
+
+function readWatch(key: string) {
+  try {
+    return localStorage.getItem(key) === "1";
+  } catch {
+    return false;
+  }
+}
+function readBaseline(key: string): Record<string, string> {
+  try {
+    const value = JSON.parse(localStorage.getItem(key + ".seen") ?? "{}");
+    return value && typeof value === "object" && !Array.isArray(value) ? value : {};
+  } catch {
+    return {};
+  }
+}
+function createActivityStore(key: string) {
+  const store = createStore(() => ({
+    watch: readWatch(key),
+    baseline: readBaseline(key),
+    data: undefined as BotDesk | undefined,
+    error: false,
+    refresh: 0,
+  }));
+  const set = store.setState;
+  return {
+    store,
+    setWatch: (watch: boolean) => set({ watch, baseline: {} }),
+    ack: (id: string, rev: string) =>
+      set(({ baseline }) => ({ baseline: { ...baseline, [id]: rev } })),
+    reload: () => set((s) => ({ refresh: s.refresh + 1 })),
+    clear: (error: boolean) => set({ data: undefined, error }),
+    received: (data: BotDesk) =>
+      set(({ watch, baseline }) => ({
+        error: false,
+        data,
+        baseline: watch ? projectChanges(data.bots, baseline).next : baseline,
+      })),
+  };
+}
 
 // One account-scoped poll serves the global status and the task center.
 export function useBotActivity(rpc: CoreRpcClient, connected: boolean, userId?: string) {
   const key = "kipivo.watch." + JSON.stringify(userId);
-  const [watch, setWatch] = useState(() => {
-    try {
-      return localStorage.getItem(key) === "1";
-    } catch {
-      return false;
-    }
-  });
-  const [baseline, setBaseline] = useState<Record<string, string>>(() => {
-    try {
-      const value = JSON.parse(localStorage.getItem(key + ".seen") ?? "{}");
-      return value && typeof value === "object" && !Array.isArray(value) ? value : {};
-    } catch {
-      return {};
-    }
-  });
+  const activity = useMemo(() => createActivityStore(key), [key]);
+  const { watch, baseline, data, error, refresh } = useStore(activity.store);
   useEffect(() => {
     try {
       if (watch) {
@@ -35,12 +64,9 @@ export function useBotActivity(rpc: CoreRpcClient, connected: boolean, userId?: 
       /* Private webviews may keep preferences in memory only. */
     }
   }, [key, watch, baseline]);
-  const [data, setData] = useState<BotDesk>();
-  const [error, setError] = useState(false);
-  const [refresh, setRefresh] = useState(0);
   useEffect(() => {
     if (!connected) {
-      setData(undefined);
+      activity.clear(false);
       return;
     }
     let live = true;
@@ -49,13 +75,10 @@ export function useBotActivity(rpc: CoreRpcClient, connected: boolean, userId?: 
       try {
         const next = await rpc.botWorkbench.snapshot({ watchProjects: watch });
         if (!live) return;
-        setError(false);
-        setData(next);
-        if (watch) setBaseline((b) => projectChanges(next.bots, b).next);
+        activity.received(next);
       } catch {
         if (!live) return;
-        setError(true);
-        setData(undefined);
+        activity.clear(true);
       }
       timer = setTimeout(() => void update(), 20000);
     }
@@ -64,7 +87,7 @@ export function useBotActivity(rpc: CoreRpcClient, connected: boolean, userId?: 
       live = false;
       clearTimeout(timer);
     };
-  }, [rpc, connected, refresh, watch]);
+  }, [rpc, connected, refresh, watch, activity]);
   const brief = useMemo(() => taskBrief(data?.events ?? []), [data]);
   const projects = watch && data ? projectChanges(data.bots, baseline).changes : [];
   const daily = useDaily(
@@ -77,15 +100,12 @@ export function useBotActivity(rpc: CoreRpcClient, connected: boolean, userId?: 
     daily,
     projects,
     watch,
-    setWatch: (v: boolean) => {
-      setWatch(v);
-      setBaseline({});
-    },
-    ack: (id: string, rev: string) => setBaseline((b) => ({ ...b, [id]: rev })),
+    setWatch: activity.setWatch,
+    ack: activity.ack,
     data,
     error,
     refresh,
-    reload: () => setRefresh((v) => v + 1),
+    reload: activity.reload,
     brief,
   };
 }

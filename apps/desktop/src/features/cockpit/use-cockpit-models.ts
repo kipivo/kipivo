@@ -1,36 +1,45 @@
 import type { KipivoClient } from "@kipivo/client";
-import type { ModelSelectionMode } from "@kipivo/protocol/domain";
-import { useState, useMemo, useEffect } from "react";
+import { useStore } from "zustand";
+import type { CockpitStore } from "../../stores/cockpit-store";
+import { useMemo, useEffect } from "react";
 import { composerModels } from "../../lib/task-target";
 
-export function useCockpitModels(client: KipivoClient, connected: boolean, settingsOpen: boolean) {
-  const [profiles, setProfiles] = useState<Awaited<
-    ReturnType<KipivoClient["rpc"]["providers"]["list"]>
-  > | null>(null);
+export function useCockpitModels({
+  client,
+  connected,
+  settingsOpen,
+  ui,
+}: {
+  client: KipivoClient;
+  connected: boolean;
+  settingsOpen: boolean;
+  ui: CockpitStore;
+}) {
+  const profiles = useStore(ui.store, (s) => s.profiles);
+  const modelsFailed = useStore(ui.store, (s) => s.modelsFailed);
   const models = useMemo(() => profiles && composerModels(profiles), [profiles]);
-  const [modelsFailed, setModelsFailed] = useState(false);
-  const [pinnedModel, setPinnedModel] = useState<string>();
+  const pinnedModel = useStore(ui.store, (s) => s.pinnedModel);
+  const modelSelectionMode = useStore(ui.store, (s) => s.modelSelectionMode);
+  const { setPinnedModel, setModelSelectionMode } = ui;
   useEffect(() => {
-    if (models?.length) setPinnedModel((current) => current ?? models[0]?.id);
-  }, [models]);
-  const [modelSelectionMode, setModelSelectionMode] = useState<ModelSelectionMode>("pinned");
+    if (models?.[0] && ui.store.getState().pinnedModel === undefined) setPinnedModel(models[0].id);
+  }, [models, ui, setPinnedModel]);
   useEffect(() => {
     if (!connected || settingsOpen) return;
     let stale = false;
-    setModelsFailed(false);
-    setProfiles(null);
+    ui.startModels();
     void client.rpc.providers
       .list()
       .then((profiles) => {
-        if (!stale) setProfiles(profiles);
+        if (!stale) ui.loadedModels(profiles);
       })
       .catch(() => {
-        if (!stale) setModelsFailed(true);
+        if (!stale) ui.failModels();
       });
     return () => {
       stale = true;
     };
-  }, [client, connected, settingsOpen]);
+  }, [client, connected, settingsOpen, ui]);
 
   return {
     profiles,

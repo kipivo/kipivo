@@ -118,7 +118,7 @@ function MemoryOrigin({
   );
 }
 
-export function BotMemoriesPanel({ rpc, bot, busy, perform }: Base) {
+function useBotMemories({ rpc, bot, busy, perform }: Base) {
   const t = useTranslations();
   const { locale } = useLocale();
   const scope = scopeOf(bot);
@@ -230,6 +230,59 @@ export function BotMemoriesPanel({ rpc, bot, busy, perform }: Base) {
       });
     else change(() => write(), fromForm);
   }
+  return {
+    rpc,
+    bot,
+    busy,
+    perform,
+    locale,
+    t,
+    api,
+    data,
+    failed,
+    editing,
+    setEditing,
+    conflict,
+    setConflict,
+    notice,
+    setNotice,
+    filter,
+    setFilter,
+    origin,
+    setOrigin,
+    query,
+    setQuery,
+    preview,
+    setPreview,
+    formVersion,
+    scope,
+    isDetached,
+    keyLabel,
+    projectId,
+    notes,
+    suggestions,
+    reset,
+    change,
+    review,
+  };
+}
+
+type MemoriesState = ReturnType<typeof useBotMemories>;
+export function BotMemoriesPanel(props: Base) {
+  const state = useBotMemories(props);
+  const {
+    busy,
+    t,
+    data,
+    failed,
+    conflict,
+    setConflict,
+    notice,
+    keyLabel,
+    notes,
+    suggestions,
+    change,
+  } = state;
   return (
     <section className="space-y-3 border-t border-border pt-5 text-sm">
       <h2 className="text-lg font-semibold">{t("library.longMemory")}</h2>
@@ -255,157 +308,188 @@ export function BotMemoriesPanel({ rpc, bot, busy, perform }: Base) {
           }
         />
       )}
-      <form
-        className="space-y-2"
-        key={editing?.id ?? formVersion}
-        onSubmit={(event) => {
-          event.preventDefault();
-          const values = new FormData(event.currentTarget);
-          const input = {
-            ...scope,
-            id: editing?.id,
-            version: editing?.version,
-            key: String(values.get("key") ?? "").trim() || undefined,
-            text: String(values.get("text") ?? "").trim(),
-            projectId:
-              editing?.sourceTurnId || editing?.sourceRunId
-                ? editing.projectId
-                : String(values.get("project") ?? "") || null,
-          };
-          review(input, (replace) => api.saveMemory({ ...input, replace }), true);
-        }}
-      >
-        <input
-          name="key"
-          className={field}
-          maxLength={64}
-          placeholder={t("library.memoryKey")}
-          aria-label={t("library.memoryKey")}
-          defaultValue={editing?.key ?? ""}
-        />
-        <textarea
-          className={field}
-          name="text"
-          required
-          maxLength={512}
-          defaultValue={editing?.text}
-          aria-label={t("library.text")}
-          placeholder={t("library.text")}
-        />
-        <select
-          className={field}
-          aria-label={t("library.scope")}
-          name="project"
-          defaultValue={editing?.projectId ?? ""}
-          disabled={!!editing?.sourceTurnId || !!editing?.sourceRunId}
-        >
-          <option value="">{t("library.all")}</option>
-          {bot.folders.map((f) => (
-            <option key={f.id} value={f.id}>
-              {f.name} · {f.rootPath}
-            </option>
-          ))}
-        </select>
-        <Button disabled={busy || !data} size="sm" type="submit">
-          {t(editing ? "bot.update" : "library.add")}
-        </Button>
-        {editing && (
-          <Button type="button" size="sm" disabled={busy} variant="ghost" onClick={reset}>
-            {t("common.cancel")}
-          </Button>
-        )}
-      </form>
+      <MemoryEditor state={state} />{" "}
       {notice && (
         <p role="status" className="text-sm text-muted-foreground">
           {t(notice)}
         </p>
       )}
-      <div className="space-y-2 border-t border-border pt-3">
-        <input
-          className={field}
-          type="search"
-          placeholder={t("library.memoryQuery")}
-          aria-label={t("library.memoryQuery")}
-          value={query}
-          maxLength={160}
-          onChange={(e) => setQuery(e.target.value)}
-        />
-        <div className="flex gap-2">
-          <select
-            className={field}
-            aria-label={t("library.memoryFilter")}
-            value={filter}
-            disabled={busy}
-            onChange={(e) => {
-              setFilter(e.target.value);
-              setPreview(undefined);
-            }}
-          >
-            <option value="all">{t("library.everyScope")}</option>
-            <option value="global">{t("library.all")}</option>
-            {bot.folders.map((f) => (
-              <option key={f.id} value={`p:${f.id}`}>
-                {f.name} · {f.rootPath}
-              </option>
-            ))}
-          </select>
-          <select
-            className={field}
-            aria-label={t("library.memoryOrigin")}
-            value={origin}
-            onChange={(e) => setOrigin(e.target.value)}
-          >
-            <option value="all">{t("library.everySource")}</option>
-            <option value="manual">{t("library.manual")}</option>
-            <option value="run">{t("learning.fromRun")}</option>
-            <option value="chat">{t("library.chat")}</option>
-          </select>
-        </div>
-      </div>
-      <details className="space-y-2">
-        <summary className="cursor-pointer font-medium">{t("library.preview")}</summary>
-        <p className="text-xs text-muted-foreground">{t("library.previewHelp")}</p>
-        <form
-          className="flex items-center gap-2"
-          onSubmit={(e) => {
-            e.preventDefault();
-            const query = String(new FormData(e.currentTarget).get("query") ?? "");
-            const projectIds =
-              projectId === undefined ? bot.folders.map((f) => f.id) : projectId ? [projectId] : [];
-            void perform(async () =>
-              setPreview(await api.memoryPreview({ ...scope, query, projectIds })),
-            );
-          }}
-        >
-          <input
-            name="query"
-            className={field}
-            maxLength={8000}
-            disabled={busy}
-            onChange={() => setPreview(undefined)}
-            placeholder={t("library.previewQuery")}
-            aria-label={t("library.previewQuery")}
-          />
-          <Button size="sm" disabled={busy} type="submit">
-            {t("library.previewRun")}
-          </Button>
-        </form>
-        {preview &&
-          (!preview.length ? (
-            <p>{t("library.memoryEmpty")}</p>
-          ) : (
-            <ol className="list-decimal space-y-1 pl-5">
-              {preview.map((item) => (
-                <li className="break-words" key={item.id}>
-                  <strong>{keyLabel(item)}</strong> · {item.text}
-                </li>
-              ))}
-            </ol>
-          ))}
-      </details>
+      <MemoryFilters state={state} />
+      <MemoryPreview state={state} />
       {data && !notes.length && !suggestions.length && (
         <p className="text-muted-foreground">{t("library.memoryEmpty")}</p>
       )}
+      <MemorySuggestions state={state} />
+      <MemoryNotes state={state} />
+    </section>
+  );
+}
+
+function MemoryEditor({ state }: { state: MemoriesState }) {
+  const { bot, busy, t, api, data, editing, formVersion, scope, reset, review } = state;
+  return (
+    <form
+      className="space-y-2"
+      key={editing?.id ?? formVersion}
+      onSubmit={(event) => {
+        event.preventDefault();
+        const values = new FormData(event.currentTarget);
+        const input = {
+          ...scope,
+          id: editing?.id,
+          version: editing?.version,
+          key: String(values.get("key") ?? "").trim() || undefined,
+          text: String(values.get("text") ?? "").trim(),
+          projectId:
+            editing?.sourceTurnId || editing?.sourceRunId
+              ? editing.projectId
+              : String(values.get("project") ?? "") || null,
+        };
+        review(input, (replace) => api.saveMemory({ ...input, replace }), true);
+      }}
+    >
+      <input
+        name="key"
+        className={field}
+        maxLength={64}
+        placeholder={t("library.memoryKey")}
+        aria-label={t("library.memoryKey")}
+        defaultValue={editing?.key ?? ""}
+      />
+      <textarea
+        className={field}
+        name="text"
+        required
+        maxLength={512}
+        defaultValue={editing?.text}
+        aria-label={t("library.text")}
+        placeholder={t("library.text")}
+      />
+      <select
+        className={field}
+        aria-label={t("library.scope")}
+        name="project"
+        defaultValue={editing?.projectId ?? ""}
+        disabled={!!editing?.sourceTurnId || !!editing?.sourceRunId}
+      >
+        <option value="">{t("library.all")}</option>
+        {bot.folders.map((f) => (
+          <option key={f.id} value={f.id}>
+            {f.name} · {f.rootPath}
+          </option>
+        ))}
+      </select>
+      <Button disabled={busy || !data} size="sm" type="submit">
+        {t(editing ? "bot.update" : "library.add")}
+      </Button>
+      {editing && (
+        <Button type="button" size="sm" disabled={busy} variant="ghost" onClick={reset}>
+          {t("common.cancel")}
+        </Button>
+      )}
+    </form>
+  );
+}
+
+function MemoryFilters({ state }: { state: MemoriesState }) {
+  const { bot, busy, t, filter, setFilter, origin, setOrigin, query, setQuery, setPreview } = state;
+  return (
+    <div className="space-y-2 border-t border-border pt-3">
+      <input
+        className={field}
+        type="search"
+        placeholder={t("library.memoryQuery")}
+        aria-label={t("library.memoryQuery")}
+        value={query}
+        maxLength={160}
+        onChange={(e) => setQuery(e.target.value)}
+      />
+      <div className="flex gap-2">
+        <select
+          className={field}
+          aria-label={t("library.memoryFilter")}
+          value={filter}
+          disabled={busy}
+          onChange={(e) => {
+            setFilter(e.target.value);
+            setPreview(undefined);
+          }}
+        >
+          <option value="all">{t("library.everyScope")}</option>
+          <option value="global">{t("library.all")}</option>
+          {bot.folders.map((f) => (
+            <option key={f.id} value={`p:${f.id}`}>
+              {f.name} · {f.rootPath}
+            </option>
+          ))}
+        </select>
+        <select
+          className={field}
+          aria-label={t("library.memoryOrigin")}
+          value={origin}
+          onChange={(e) => setOrigin(e.target.value)}
+        >
+          <option value="all">{t("library.everySource")}</option>
+          <option value="manual">{t("library.manual")}</option>
+          <option value="run">{t("learning.fromRun")}</option>
+          <option value="chat">{t("library.chat")}</option>
+        </select>
+      </div>
+    </div>
+  );
+}
+
+function MemoryPreview({ state }: { state: MemoriesState }) {
+  const { bot, busy, perform, t, api, scope, preview, setPreview, keyLabel, projectId } = state;
+  return (
+    <details className="space-y-2">
+      <summary className="cursor-pointer font-medium">{t("library.preview")}</summary>
+      <p className="text-xs text-muted-foreground">{t("library.previewHelp")}</p>
+      <form
+        className="flex items-center gap-2"
+        onSubmit={(e) => {
+          e.preventDefault();
+          const query = String(new FormData(e.currentTarget).get("query") ?? "");
+          const projectIds =
+            projectId === undefined ? bot.folders.map((f) => f.id) : projectId ? [projectId] : [];
+          void perform(async () =>
+            setPreview(await api.memoryPreview({ ...scope, query, projectIds })),
+          );
+        }}
+      >
+        <input
+          name="query"
+          className={field}
+          maxLength={8000}
+          disabled={busy}
+          onChange={() => setPreview(undefined)}
+          placeholder={t("library.previewQuery")}
+          aria-label={t("library.previewQuery")}
+        />
+        <Button size="sm" disabled={busy} type="submit">
+          {t("library.previewRun")}
+        </Button>
+      </form>
+      {preview &&
+        (!preview.length ? (
+          <p>{t("library.memoryEmpty")}</p>
+        ) : (
+          <ol className="list-decimal space-y-1 pl-5">
+            {preview.map((item) => (
+              <li className="break-words" key={item.id}>
+                <strong>{keyLabel(item)}</strong> · {item.text}
+              </li>
+            ))}
+          </ol>
+        ))}
+    </details>
+  );
+}
+
+function MemorySuggestions({ state }: { state: MemoriesState }) {
+  const { busy, t, api, keyLabel, scope, suggestions, change, review } = state;
+  return (
+    <>
       {!!suggestions.length && <h3 className="font-semibold">{t("library.suggestions")}</h3>}
       {suggestions.map((item) => (
         <div key={item.turnId} className="space-y-1 border-b border-border pb-3">
@@ -442,6 +526,29 @@ export function BotMemoriesPanel({ rpc, bot, busy, perform }: Base) {
           </Button>
         </div>
       ))}
+    </>
+  );
+}
+
+function MemoryNotes({ state }: { state: MemoriesState }) {
+  const {
+    rpc,
+    busy,
+    perform,
+    locale,
+    t,
+    api,
+    editing,
+    setEditing,
+    setNotice,
+    isDetached,
+    keyLabel,
+    notes,
+    change,
+    scope,
+  } = state;
+  return (
+    <>
       {notes.map((item) => (
         <div key={item.id} className="space-y-1 border-t border-border pt-2">
           <div className="flex items-center gap-2">
@@ -491,6 +598,6 @@ export function BotMemoriesPanel({ rpc, bot, busy, perform }: Base) {
           )}
         </div>
       ))}
-    </section>
+    </>
   );
 }

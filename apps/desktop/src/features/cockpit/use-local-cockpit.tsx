@@ -1,7 +1,9 @@
+import { createCockpitStore } from "../../stores/cockpit-store";
+import { useStore } from "zustand";
 import { useRunCommands } from "./use-run-commands";
 import { useRunReview } from "./use-run-review";
 import { useBotActivity } from "../bot/use-bot-activity";
-import { type BotDestination } from "../bot/bot-quick-access";
+import { type BotDestination } from "../../lib/bot-types";
 import { useTranslations } from "@kipivo/i18n/desktop";
 
 import { useCockpitModels } from "./use-cockpit-models";
@@ -16,7 +18,8 @@ import {
 } from "../../adapters/desktop-session";
 import { resolveProject } from "../../lib/task-target";
 import { useState } from "react";
-import { DesktopOnboardingGate, type DesktopAuthAccount } from "../onboarding/onboarding-gate";
+import type { DesktopAuthAccount } from "../../lib/desktop-account";
+import { DesktopOnboardingGate } from "../onboarding/onboarding-gate";
 export function useLocalCockpit({
   deskOpen,
   setDeskOpen,
@@ -41,48 +44,58 @@ export function useLocalCockpit({
   onLogout: () => void;
 }) {
   const t = useTranslations();
-  const [onboardingDone, setOnboardingDone] = useState(
-    () => !!account && readOnboardingDone(account.user.id),
+  const [ui] = useState(() =>
+    createCockpitStore({
+      onboardingDone: !!account && readOnboardingDone(account.user.id),
+      botsOpen: !selected,
+      projectId: initialProjectId,
+    }),
   );
-
-  const [statusBanner, setStatusBanner] = useState<string | null>(null);
-
+  const onboardingDone = useStore(ui.store, (s) => s.onboardingDone);
+  const projectId = useStore(ui.store, (s) => s.projectId);
+  const statusBanner = useStore(ui.store, (s) => s.statusBanner);
+  const searchSummary = useStore(ui.store, (s) => s.searchSummary);
+  const inlineRunIds = useStore(ui.store, (s) => s.inlineRunIds);
+  const botsOpen = useStore(ui.store, (s) => s.botsOpen);
+  const settingsOpen = useStore(ui.store, (s) => s.settingsOpen);
+  const {
+    setOnboardingDone,
+    setProjectId,
+    setStatusBanner,
+    setSearchSummary,
+    setInlineRunIds,
+    setBotsOpen,
+    setSettingsOpen,
+  } = ui;
   const {
     connected,
     client,
     userId,
     health,
     workspaces,
-    setWorkspaces,
+    addWorkspace,
     snapshot,
     refreshLocalCore,
     handleSignOut,
-  } = useCockpitSession({ account, selected, setStatusBanner, selectWorkspace, onLogout });
+  } = useCockpitSession({ account, selected, setStatusBanner, selectWorkspace, onLogout, ui });
   const {
     projects,
     runs,
-    setGoals,
-    setMemory,
+    addPreviewGoal,
+    resolvePreviewConflict,
     activeWorkspaceId,
     activeRunId,
     setActiveRunId,
     inbox,
-    setInbox,
+    coordinator,
     syncWorkspace,
     syncWorkspaceState,
     changeWorkspace,
   } = snapshot;
-  const [projectId, setProjectId] = useState(initialProjectId);
   const taskProject = resolveProject(projects, activeWorkspaceId, projectId);
-  const [promptInput, setPromptInput] = useState("");
-  const [searchQuery, setSearchQuery] = useState("");
-  const [searchSummary, setSearchSummary] = useState<string | null>(null);
   const activeRun = runs.find((r) => r.id === activeRunId);
-  const [inlineRunIds, setInlineRunIds] = useState<ReadonlySet<string>>(new Set());
-  const [botsOpen, setBotsOpen] = useState(!selected);
   const showingBots = connected && botsOpen && !deskOpen;
   const inspectingBotRun = connected && !selected && !botsOpen;
-  const [settingsOpen, setSettingsOpen] = useState(false);
 
   const openChat = useFloatingChat({
     userId,
@@ -90,8 +103,7 @@ export function useLocalCockpit({
     onboardingDone,
     onError: setStatusBanner,
     onOpen(link) {
-      setSettingsOpen(false);
-      setBotsOpen(true);
+      ui.openBot();
       openDestination(link);
     },
   });
@@ -102,18 +114,17 @@ export function useLocalCockpit({
   );
   const activity = useBotActivity(client.rpc, connected && !!account, userId);
 
-  const selection = useCockpitModels(client, connected, settingsOpen);
+  const selection = useCockpitModels({ client, connected, settingsOpen, ui });
   const { profiles, models, modelSelectionMode } = selection;
   const stream = useCockpitStream({
     activeWorkspaceId,
     connected,
     userId,
     client,
-    syncWorkspaceState,
-    setInbox,
+    coordinator,
     setStatusBanner,
   });
-  const { messagesByRun, toolCardsByRun, appendRunMessage } = stream;
+  const { appendRunMessage } = stream;
   const commands = {
     client,
     connected,
@@ -124,7 +135,7 @@ export function useLocalCockpit({
     syncWorkspaceState,
   };
 
-  const panes = useCockpitPanes({ ...commands, taskProject });
+  const panes = useCockpitPanes({ ...commands, taskProject, ui });
   const runCommands = useRunCommands({
     ...commands,
     activeRun,
@@ -172,7 +183,7 @@ export function useLocalCockpit({
           onAuthenticated={onLogin}
           onRefreshCore={refreshLocalCore}
           activeWorkspaceId={selected ? activeWorkspaceId : null}
-          onWorkspaceCreated={(created) => setWorkspaces((prev) => [...prev, created])}
+          onWorkspaceCreated={addWorkspace}
           onCompleteOnboarding={handleCompleteOnboarding}
           onSignOut={() => void handleSignOut()}
         />
@@ -180,7 +191,7 @@ export function useLocalCockpit({
     };
   }
 
-  async function handleSearch() {
+  async function handleSearch(searchQuery: string) {
     if (!searchQuery.trim()) return;
     if (!connected || !activeWorkspaceId) {
       setSearchSummary(t("cockpit.preview", { query: searchQuery }));
@@ -197,7 +208,7 @@ export function useLocalCockpit({
   function activateBot(workspaceId: string, runId?: string) {
     if (runId) {
       setBotsOpen(false);
-      setActiveRunId(runId);
+      if (activeWorkspaceId === workspaceId) setActiveRunId(runId);
     }
     if (activeWorkspaceId === workspaceId) {
       if (runId) refreshAfterCommand(workspaceId);
@@ -210,10 +221,7 @@ export function useLocalCockpit({
 
   async function handleCreateGoal(title: string) {
     if (!connected || !activeWorkspaceId) {
-      setGoals((prev) => [
-        ...prev,
-        { goalId: `goal_${Date.now()}`, title, kind: "outcome", state: "active" },
-      ]);
+      addPreviewGoal({ goalId: `goal_${Date.now()}`, title, kind: "outcome", state: "active" });
       return;
     }
     await client.rpc.goals.create({ workspaceId: activeWorkspaceId, title });
@@ -222,11 +230,7 @@ export function useLocalCockpit({
 
   async function handleResolveMemoryConflict(key: string, chosenValue: string) {
     if (!connected || !activeWorkspaceId) {
-      setMemory((prev) =>
-        prev.map((m) =>
-          m.key === key ? { ...m, value: chosenValue, conflict: false, conflictingValues: [] } : m,
-        ),
-      );
+      resolvePreviewConflict(key, chosenValue);
       return;
     }
     await client.rpc.memory.resolveConflict({
@@ -243,7 +247,7 @@ export function useLocalCockpit({
     statusBanner,
     searchSummary,
     setStatusBanner,
-    setSearchSummary,
+    dismissNotice: ui.dismissNotice,
     t,
     deskOpen,
     otherApprovals,
@@ -291,8 +295,7 @@ export function useLocalCockpit({
       client,
       account,
       openDestination,
-      searchQuery,
-      setSearchQuery,
+      ui,
       handleSearch,
       handleSignOut,
     },
@@ -310,10 +313,9 @@ export function useLocalCockpit({
       ...panes,
     },
     runChat: {
-      messagesByRun,
+      stream: stream.store,
       activeRunId,
       t,
-      toolCardsByRun,
       activeRun,
       selection,
       runCommands,
@@ -324,8 +326,7 @@ export function useLocalCockpit({
       setProjectId,
       setOnboardingDone,
       setSettingsOpen,
-      promptInput,
-      setPromptInput,
+      ui,
     },
   };
 }

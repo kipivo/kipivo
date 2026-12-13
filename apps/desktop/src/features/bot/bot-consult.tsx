@@ -4,7 +4,7 @@ import { useTranslations } from "@kipivo/i18n/desktop";
 import { Button } from "@kipivo/ui/web";
 import { useEffect, useRef, useState } from "react";
 import type { ChatModel } from "../../lib/bot-chat-model";
-import { botRequestError } from "./bot-request-error";
+import { botRequestError } from "../../lib/bot-request-error";
 type Scope = { workspaceId: string; botId: string };
 type Base = { rpc: CoreRpcClient; scope: Scope };
 type Props = Base & {

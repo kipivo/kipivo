@@ -1,24 +1,9 @@
-import type { AuthUser } from "@kipivo/auth";
+import type { DesktopAuthAccount, CoreHealthSnapshot } from "../../lib/desktop-account";
 import type { KipivoClient } from "@kipivo/client";
 import type { Workspace } from "@kipivo/protocol/domain";
 
 import { WorkspaceSetup } from "./workspace-setup";
 import { DesktopSignIn } from "./desktop-sign-in";
-
-export interface DesktopAuthAccount {
-  user: AuthUser;
-  apiBaseUrl: string;
-  verifiedAt?: number;
-  accessToken?: string;
-  expiresAt: string;
-}
-
-export interface CoreHealthSnapshot {
-  status: "ok";
-  version: string;
-  hostId: string;
-  runnerConnected: boolean;
-}
 
 export interface DesktopOnboardingGateProps {
   isTauri: boolean;

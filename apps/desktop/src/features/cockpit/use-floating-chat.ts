@@ -1,4 +1,4 @@
-import { type BotDestination } from "../bot/bot-quick-access";
+import { type BotDestination } from "../../lib/bot-types";
 import { useTranslations } from "@kipivo/i18n/desktop";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";

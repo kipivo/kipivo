@@ -56,6 +56,17 @@ for (const engine of [chromium, webkit]) {
       return { page, ctx, area, picker, button, activate, click, allFolders };
     }
 
+    await t.test("a failed or unconfirmed stop can be retried for the same request", async (t) => {
+      const { page, click, area } = await open(t);
+      await area.fill("pending request");
+      await area.press("Enter");
+      for (const count of [1, 2, 3]) {
+        await click("停止回答");
+        await page.waitForFunction((n) => window.stopAttempts === n, count);
+      }
+      await page.evaluate(() => window.reply());
+      await page.getByRole("button", { name: "发送", exact: true }).waitFor();
+    });
     await t.test(
       "workbench filters by Bot, searches jobs and opens the scoped destination",
       async (t) => {
@@ -217,7 +228,7 @@ for (const engine of [chromium, webkit]) {
     await t.test(
       "plan draft replacement requires consent and cannot overwrite pending messages",
       async (t) => {
-        const { page, area, click, button, allFolders, activate } = await open(t);
+        const { page, area, click, button, allFolders } = await open(t);
         await area.fill("original");
         await allFolders();
         const search = page.getByRole("textbox", { name: /精确文本/ });
@@ -233,12 +244,16 @@ for (const engine of [chromium, webkit]) {
         const note = page.getByText(/note[.]txt/).first();
         await note.waitFor();
         await click("起草任务");
-        await activate(page.getByRole("dialog").getByText("取消", { exact: true }));
+        // Keyboard activation can race the dialog's initial focus in WebKit.
+        const dialog = page.getByRole("dialog");
+        await dialog.getByRole("button", { name: "取消", exact: true }).click();
+        await dialog.waitFor({ state: "hidden" });
         assert.equal(await area.inputValue(), "original");
         assert.equal(await search.inputValue(), "fixture");
         await note.waitFor();
         await click("起草任务");
-        await click("替换草稿");
+        await dialog.getByRole("button", { name: "替换草稿", exact: true }).click();
+        await dialog.waitFor({ state: "hidden" });
         assert.match(await area.inputValue(), /r1/);
         assert.equal(await search.inputValue(), "");
         await note.waitFor({ state: "hidden" });

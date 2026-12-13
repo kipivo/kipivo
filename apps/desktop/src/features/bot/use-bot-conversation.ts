@@ -1,6 +1,7 @@
 import type { CoreRpcClient } from "@kipivo/client";
-import type { Bot, BotHistoryEntry, BotThread, BotTurn } from "@kipivo/protocol/domain";
-import { useState, useRef } from "react";
+import type { Bot, BotHistoryEntry, BotThread } from "@kipivo/protocol/domain";
+import type { BotPaneStore } from "../../stores/bot-pane-store";
+import { useRef } from "react";
 import { assistantFolders } from "../../lib/assistant-inbox";
 import { resumeFolderSelection, restoreFolderSelection } from "../../lib/bot-scope";
 
@@ -12,19 +13,16 @@ export function readSelection(key: string) {
   }
 }
 
-type RestoredDraft = { text: string; selection: string; projectIds?: string[]; focus: boolean };
 type AssistantDraft = { draft?: string; projectId?: string };
 
 export function useBotConversation(
   rpc: CoreRpcClient,
   selectionKey: string,
-  onSwitch: (bot: Bot | undefined, draft: RestoredDraft) => void,
+  {
+    pane,
+    onSwitch,
+  }: { pane: BotPaneStore; onSwitch: (bot: Bot | undefined, focus: boolean) => void },
 ) {
-  const [threads, setThreads] = useState<BotThread[]>([]);
-  const [thread, setThread] = useState<string>();
-  const [turns, setTurns] = useState<BotHistoryEntry[]>([]);
-  const [more, setMore] = useState(false);
-
   // A newer navigation supersedes any older history or pagination response.
   const navigation = useRef(0);
   function switchTo(
@@ -49,17 +47,16 @@ export function useBotConversation(
         );
       else if (!encoded && !saved) projectIds = [];
     }
-    setThreads(list);
-    setThread(id);
-    setTurns(items);
-    setMore(items.length === 12);
-
-    onSwitch(next, {
-      text: assistant?.draft || saved || "",
-      selection: key ? (readSelection(key + ".model") ?? "") : "",
+    pane.restore({
+      bot: next,
+      threads: list,
+      thread: id,
+      turns: items,
+      draft: assistant?.draft || saved || "",
+      choice: { selection: key ? (readSelection(key + ".model") ?? "") : "", pinned: "" },
       projectIds,
-      focus: !!assistant?.draft,
     });
+    onSwitch(next, !!assistant?.draft);
   }
   async function load(next?: Bot, selected?: string, assistant?: AssistantDraft) {
     const request = ++navigation.current;
@@ -86,6 +83,7 @@ export function useBotConversation(
     if (request === navigation.current) switchTo(next, list, id, items, assistant);
   }
   async function older(bot: Bot) {
+    const { thread, more, turns } = pane.store.getState();
     if (!thread || !more) return;
     const request = navigation.current;
     const page = await rpc.bots.history({
@@ -95,28 +93,7 @@ export function useBotConversation(
       before: turns[0]?.id,
     });
     if (request !== navigation.current) return;
-    setTurns((prev) => [...page, ...prev]);
-    setMore(page.length === 12);
+    pane.prepend(page);
   }
-  function append(turn: BotTurn) {
-    setThread(turn.threadId);
-    setTurns((prev) => (prev.some((item) => item.id === turn.id) ? prev : [...prev, turn]));
-    setThreads((prev) => {
-      const entry: BotThread = prev.find((item) => item.threadId === turn.threadId) ?? {
-        workspaceId: turn.workspaceId,
-        botId: turn.botId,
-        threadId: turn.threadId,
-        title: turn.question.slice(0, 60),
-        updatedAt: turn.createdAt,
-      };
-      return [
-        { ...entry, updatedAt: turn.createdAt },
-        ...prev.filter((item) => item.threadId !== turn.threadId),
-      ].sort((a, b) => Number(!!b.pinned) - Number(!!a.pinned));
-    });
-  }
-  function attachRun(turnId: string, runId: string) {
-    setTurns((prev) => prev.map((item) => (item.id === turnId ? { ...item, runId } : item)));
-  }
-  return { threads, setThreads, thread, turns, more, switchTo, load, older, append, attachRun };
+  return { switchTo, load, older };
 }

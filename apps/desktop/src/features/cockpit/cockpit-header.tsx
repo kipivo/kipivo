@@ -1,3 +1,4 @@
+import { useStore } from "zustand";
 import { readStoredAccount } from "../../adapters/desktop-session";
 import { BotQuickMenu } from "../bot/bot-quick-access";
 import { BotPlanInbox } from "../bot/bot-plan-inbox";
@@ -22,11 +23,11 @@ export function CockpitHeader({
   client,
   account,
   openDestination,
-  searchQuery,
-  setSearchQuery,
+  ui,
   handleSearch,
   handleSignOut,
 }: NonNullable<LocalCockpitState["header"]>) {
+  const searchQuery = useStore(ui.store, (s) => s.searchQuery);
   return (
     <header className="flex flex-wrap items-center justify-between gap-3 border-b border-border bg-card px-4 py-2.5">
       <div className="flex items-center gap-3">
@@ -37,7 +38,6 @@ export function CockpitHeader({
             aria-pressed={deskOpen}
             variant={deskOpen ? "primary" : "ghost"}
             onClick={() => {
-              selectWorkspace();
               setDeskOpen(true);
               setSettingsOpen(false);
             }}
@@ -94,8 +94,7 @@ export function CockpitHeader({
             rpc={client.rpc}
             signedIn={() => readStoredAccount()?.user.id === account.user.id}
             onOpen={(link) => {
-              setSettingsOpen(false);
-              setBotsOpen(true);
+              ui.openBot();
               openDestination(link);
             }}
           />
@@ -105,8 +104,7 @@ export function CockpitHeader({
             rpc={client.rpc}
             expiresAt={account.expiresAt}
             onOpen={(link) => {
-              setBotsOpen(true);
-              setSettingsOpen(false);
+              ui.openBot();
               openDestination(link);
             }}
           />
@@ -116,9 +114,9 @@ export function CockpitHeader({
           <input
             type="search"
             value={searchQuery}
-            onChange={(e) => setSearchQuery(e.target.value)}
+            onChange={(e) => ui.setSearchQuery(e.target.value)}
             onKeyDown={(e) => {
-              if (e.key === "Enter") void handleSearch();
+              if (e.key === "Enter") void handleSearch(searchQuery);
             }}
             placeholder={t("cockpit.search")}
             className="w-48 rounded-md border border-border bg-background px-2.5 py-1 text-xs text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-1 focus:ring-primary"

@@ -1,9 +1,10 @@
+import { useReplyStop } from "./use-reply-stop";
 import { BotComposer } from "./bot-chat-controls";
 import { CopyReply, ReplyText, WaitingForReply } from "./bot-reply";
 import { BotChatModel } from "./bot-chat-model";
 import { saveFloatingThread } from "../../lib/bot-drafts";
 import { chatTarget } from "../../lib/bot-chat-model";
-import { botRequestError } from "./bot-request-error";
+import { botRequestError } from "../../lib/bot-request-error";
 import type { CoreRpcClient } from "@kipivo/client";
 import { useTranslations } from "@kipivo/i18n/desktop";
 import { Button, Select, MessageList, MessageBubble } from "@kipivo/ui/web";
@@ -29,6 +30,9 @@ export function BotFloatChat({ rpc, userId }: { rpc: CoreRpcClient; userId: stri
     botId: string;
     workspaceId: string;
   }>();
+  const cancellation = useReplyStop(pending, ({ workspaceId, botId, requestId }) =>
+    rpc.botWorkbench.stop({ workspaceId, botId, requestId }),
+  );
   const busy = !!pending;
   const [error, setError] = useState<
     ReturnType<typeof botRequestError> | "desk.failed" | "desk.failedChat"
@@ -228,12 +232,7 @@ export function BotFloatChat({ rpc, userId }: { rpc: CoreRpcClient; userId: stri
           pending={
             pending && {
               requestId: pending.requestId,
-              stop: () =>
-                rpc.botWorkbench.stop({
-                  workspaceId: pending.workspaceId,
-                  botId: pending.botId,
-                  requestId: pending.requestId,
-                }),
+              cancellation,
             }
           }
           actions={

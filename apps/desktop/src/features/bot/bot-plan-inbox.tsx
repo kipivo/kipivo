@@ -1,5 +1,5 @@
 import { assistantUpdates } from "../../lib/assistant-inbox";
-import type { BotDestination } from "./bot-quick-access";
+import type { BotDestination } from "../../lib/bot-types";
 import { sessionValid, type CoreRpcClient } from "@kipivo/client";
 import { useTranslations } from "@kipivo/i18n/desktop";
 import { getCurrentWindow } from "@tauri-apps/api/window";

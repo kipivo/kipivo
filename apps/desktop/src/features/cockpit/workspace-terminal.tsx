@@ -1,3 +1,5 @@
+import { useStore } from "zustand";
+import type { StreamStore } from "../../stores/stream-store";
 import { useEffect, useState } from "react";
 import type { KipivoClient } from "@kipivo/client";
 import { PtyTerminalPane } from "@kipivo/features/cockpit/web";
@@ -17,10 +19,9 @@ type Props = {
   client: KipivoClient;
   project: Project;
   preferred?: string;
-  screens: Record<string, string>;
-  snapshot: (id: string, text: string) => void;
+  stream: StreamStore;
 };
-export function WorkspaceTerminal({ client, project, preferred, screens, snapshot }: Props) {
+export function WorkspaceTerminal({ client, project, preferred, stream }: Props) {
   const t = useTranslations();
   const [selected, select] = useState(preferred);
   const [sessions, setSessions] = useState<string[]>([]);
@@ -29,6 +30,10 @@ export function WorkspaceTerminal({ client, project, preferred, screens, snapsho
   const [error, failed] = useState(false);
   const { workspaceId, id: projectId } = project;
   const current = selected && sessions.includes(selected) ? selected : sessions[0];
+  const screenText = useStore(stream, (state) =>
+    current ? state.ptyScreensById[current] : undefined,
+  );
+  const snapshot = stream.getState().setPtySnapshot;
   useEffect(() => {
     let disposed = false;
     void client.rpc.pty
@@ -128,7 +133,7 @@ export function WorkspaceTerminal({ client, project, preferred, screens, snapsho
           <PtyTerminalPane
             key={current}
             ptyId={current}
-            screenText={screens[current] ?? ""}
+            screenText={screenText ?? ""}
             owner="human"
             onSendCommand={(cmd) =>
               void perform(async () => {

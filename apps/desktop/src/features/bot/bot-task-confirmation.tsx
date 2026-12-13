@@ -7,7 +7,7 @@ import { taskFolder, selectedFolders } from "../../lib/bot-scope";
 import { ExecutorPicker, type Selection } from "../assistant/executor-picker";
 import { botField as field } from "./bot-settings";
 
-export type TaskProposal = { turnId: string; prompt: string; projectId: string };
+import type { TaskProposal } from "../../lib/bot-types";
 type Props = {
   bot: Bot;
   proposal: TaskProposal;

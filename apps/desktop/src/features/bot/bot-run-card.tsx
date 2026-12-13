@@ -1,7 +1,8 @@
 import type { BotPaneProps } from "./use-bot-pane";
 import { SteerTask } from "./bot-actions";
 import { canSteerRun } from "../../lib/task-target";
-import type { ToolCallCard } from "@kipivo/features/stream";
+import { useStore } from "zustand";
+import type { StreamStore } from "../../stores/stream-store";
 import type { CoreRpcClient } from "@kipivo/client";
 import { useTranslations } from "@kipivo/i18n/desktop";
 import { DesktopApproval } from "../cockpit/desktop-approval";
@@ -10,7 +11,7 @@ import { Button, Badge } from "@kipivo/ui/web";
 import { useEffect, useState } from "react";
 export function BotRunCard({
   rpc,
-  cards,
+  stream,
   runId,
   bot,
   snapshot,
@@ -26,12 +27,13 @@ export function BotRunCard({
   "rpc" | "approvals" | "onRun" | "onSteer" | "onCancelRun" | "onRespond" | "onRefresh"
 > & {
   runId: string;
-  cards: ToolCallCard[];
+  stream: StreamStore;
   bot: Bot;
   snapshot: BotHistoryEntry["run"];
   live: Run | undefined;
 }) {
   const t = useTranslations();
+  const cards = useStore(stream, (s) => s.toolCardsByRun[runId]) ?? [];
   const [cancelling, setCancelling] = useState(false);
   const run = live && (!snapshot || live.version >= snapshot.version) ? live : snapshot;
   const label =

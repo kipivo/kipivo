@@ -1,3 +1,4 @@
+import { createStreamStore } from "../../src/stores/stream-store";
 import { BotWorkbench } from "../../src/features/bot/bot-workbench";
 import { SettingsDrawer } from "../../src/features/settings/settings-drawer";
 import { CockpitFixture } from "./cockpit";
@@ -59,6 +60,11 @@ const rpc = {
     threads: async () => [{ threadId, title: "example", updatedAt: now }],
     history: async () => [origin],
     ask: request,
+    stop: async () => {
+      window.stopAttempts = (window.stopAttempts ?? 0) + 1;
+      if (window.stopAttempts === 1) throw Error("interrupted");
+      return window.stopAttempts > 2;
+    },
     execute: async (input) => {
       window.reqs.push(input);
       return { runId: "run-accepted" };
@@ -121,7 +127,7 @@ const props = {
   userId: "demo",
   onActivate: noop,
   runs: [],
-  toolCardsByRun: {},
+  stream: createStreamStore(),
   approvals: [],
   onRespond: noop,
   onSteer: noop,

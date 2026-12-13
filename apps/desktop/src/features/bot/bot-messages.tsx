@@ -1,3 +1,4 @@
+import { useStore } from "zustand";
 import { useTranslations } from "@kipivo/i18n/desktop";
 import { BotHistory } from "./bot-history";
 import { PendingMemories } from "./bot-run-card";
@@ -10,11 +11,10 @@ import { Button, MessageList } from "@kipivo/ui/web";
 import type { BotPaneState } from "./use-bot-pane";
 
 export function BotMessages({
+  pane,
   controls: { perform, busy, rpc, onRefresh },
   last,
   bot,
-  setTab,
-  setGoalId,
   onRun,
   thread,
   more,
@@ -24,7 +24,7 @@ export function BotMessages({
   userId,
   runs,
   approvals,
-  toolCardsByRun,
+  stream,
   onSteer,
   onCancelRun,
   onRespond,
@@ -32,25 +32,30 @@ export function BotMessages({
   models,
   profile,
   proposal,
-  draft,
   attachments,
   search,
   smart,
-  setDraft,
   composer,
-  setBrowserUrl,
   load,
-  setProjectIds,
-  setSelection,
-  setSearch,
-  setSmart,
-  setError,
-  setProposal,
-  partial,
+  progress,
   draftKey,
   reportActions,
 }: NonNullable<BotPaneState["conversation"]>) {
+  const {
+    setTab,
+    setGoalId,
+    setDraft,
+    setBrowserUrl,
+    setProjectIds,
+    setSelection,
+    setSearch,
+    setSmart,
+    setError,
+    setProposal,
+  } = pane;
+
   const t = useTranslations();
+  const draft = useStore(pane.store, (s) => (pending ? s.draft : !!s.draft));
   return (
     <>
       {" "}
@@ -108,7 +113,7 @@ export function BotMessages({
           userId={userId}
           runs={runs}
           approvals={approvals}
-          toolCardsByRun={toolCardsByRun}
+          stream={stream}
           onRun={onRun}
           onSteer={onSteer}
           onCancelRun={onCancelRun}
@@ -157,10 +162,10 @@ export function BotMessages({
             <p className="ml-auto max-h-36 w-fit max-w-[85%] overflow-auto rounded-xl bg-muted px-4 py-2 whitespace-pre-wrap [overflow-wrap:anywhere]">
               {draft}
             </p>
-            <WaitingForReply
+            <ReplyProgress
               key={pending.requestId}
               target={pending.target ?? t("studio.route")}
-              partial={partial}
+              progress={progress}
             />
           </div>
         )}
@@ -186,4 +191,12 @@ export function BotMessages({
       </MessageList>
     </>
   );
+}
+
+function ReplyProgress({
+  progress,
+  target,
+}: Pick<NonNullable<BotPaneState["conversation"]>, "progress"> & { target: string }) {
+  const partial = useStore(progress, (s) => s.partial);
+  return <WaitingForReply target={target} partial={partial} />;
 }

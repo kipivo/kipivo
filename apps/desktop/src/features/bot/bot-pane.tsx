@@ -1,3 +1,4 @@
+import { BotDraftPersistence } from "./use-bot-draft";
 import { BotAssistantPane } from "../assistant/bot-assistant";
 import { BotActions } from "./bot-library";
 import { BotUsagePane } from "./bot-usage";
@@ -29,15 +30,9 @@ export function BotPane(props: BotPaneProps) {
     save,
     onSettings,
     bot,
-    setCreating,
     changed,
     profile,
     tab,
-    setGoalId,
-    setBrowserUrl,
-    setAssistantEvent,
-    setTab,
-    setError,
     updateBot,
     onRun,
     threads,
@@ -48,13 +43,11 @@ export function BotPane(props: BotPaneProps) {
     scope,
     userId,
     browserUrl,
-    draft,
+    hasDraft,
+    persistence,
+    pane,
     attachments,
     proposal,
-    setDraft,
-    setProjectIds,
-    setSearch,
-    setSmart,
     destination,
     assistantEvent,
     follow,
@@ -64,8 +57,22 @@ export function BotPane(props: BotPaneProps) {
     conversation,
     composer,
   } = state;
+  const {
+    setCreating,
+    setGoalId,
+    setBrowserUrl,
+    setAssistantEvent,
+    setTab,
+    setError,
+    setDraft,
+    setProjectIds,
+    setSearch,
+    setSmart,
+  } = pane;
+
   return (
     <div className="flex min-h-0 min-w-0 flex-1 overflow-hidden rounded-lg border border-border bg-card">
+      <BotDraftPersistence {...persistence} />
       <BotSidebar {...sidebar} />
       <div className="flex min-h-0 min-w-0 flex-1 flex-col">
         {error && error !== "assistant.ops.stale" && (
@@ -249,7 +256,7 @@ export function BotPane(props: BotPaneProps) {
                 botId={bot.id}
                 initialUrl={browserUrl}
                 onExcerpt={
-                  !draft && !attachments.length && !proposal
+                  !hasDraft && !attachments.length && !proposal
                     ? (text) => {
                         setDraft(t("preview.fromBrowser") + "\n" + text);
                         setProjectIds([]);
@@ -273,7 +280,7 @@ export function BotPane(props: BotPaneProps) {
                   setTab("jobs");
                 }}
                 draft={
-                  !busy && !draft && !follow.text && !attachments.length && !proposal
+                  !busy && !hasDraft && !follow.text && !attachments.length && !proposal
                     ? (value, threadId, projectId) =>
                         void perform(() => load(bot, threadId, { draft: value, projectId }))
                     : undefined

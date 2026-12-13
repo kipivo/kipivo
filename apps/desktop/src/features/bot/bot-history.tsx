@@ -8,7 +8,7 @@ import { BotSource } from "./bot-source";
 import { BotRunCard } from "./bot-run-card";
 import { BotReply } from "./bot-reply";
 import { ReplyActions } from "./bot-actions";
-import type { TaskProposal } from "./bot-task-confirmation";
+import type { TaskProposal } from "../../lib/bot-types";
 import type { BotPaneProps } from "./use-bot-pane";
 
 type Props = Pick<
@@ -17,7 +17,7 @@ type Props = Pick<
   | "userId"
   | "runs"
   | "approvals"
-  | "toolCardsByRun"
+  | "stream"
   | "onRun"
   | "onSteer"
   | "onCancelRun"
@@ -43,7 +43,7 @@ export function BotHistory({
   userId,
   runs,
   approvals,
-  toolCardsByRun,
+  stream,
   onRun,
   onSteer,
   onCancelRun,
@@ -144,7 +144,7 @@ export function BotHistory({
         <BotRunCard
           rpc={rpc}
           runId={turn.runId}
-          cards={toolCardsByRun[turn.runId] ?? []}
+          stream={stream}
           bot={bot}
           snapshot={turn.run}
           live={liveRuns.get(turn.runId)}

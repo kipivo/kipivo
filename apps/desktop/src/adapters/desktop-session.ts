@@ -2,7 +2,7 @@ import { allowedEndpoint, allowLocal } from "../lib/auth-endpoint";
 import { sessionValid } from "@kipivo/client";
 import { createTauriBridgeFetch, KipivoClient, type TauriBridgeInvoke } from "@kipivo/client";
 import { invoke } from "@tauri-apps/api/core";
-import { type DesktopAuthAccount } from "../features/onboarding/onboarding-gate";
+import { type DesktopAuthAccount } from "../lib/desktop-account";
 export const AUTH_STORAGE_KEY = "kipivo.desktop.auth.v2";
 export const ONBOARDING_STORAGE_KEY = "kipivo.desktop.onboarded.v1";
 

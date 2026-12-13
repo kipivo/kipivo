@@ -1,3 +1,6 @@
+import { useStore } from "zustand";
+import type { ComponentProps } from "react";
+import type { createWorkspaceStore } from "../../stores/workspace-store";
 import { WorkspaceTerminal } from "./workspace-terminal";
 import { isTauriRuntime } from "../../adapters/desktop-session";
 import { BotWorkbench } from "../bot/bot-workbench";
@@ -30,9 +33,7 @@ export function LocalCockpit(props: Parameters<typeof useLocalCockpit>[0]) {
       activeWorkspaceId,
       setActiveRunId,
       activeRunId,
-      checkpoints,
-      goals,
-      memory,
+      store: workspace,
     },
     runCommands: { handleApprovalRespond, handleCancelRun, refreshAfterCommand, steerEnabled },
     reviewState: {
@@ -47,11 +48,11 @@ export function LocalCockpit(props: Parameters<typeof useLocalCockpit>[0]) {
       handleCheckpointRestore,
     },
     panes: { cockpit, setCockpit, splitTerminal },
-    stream: { toolCardsByRun, terminalEpoch, ptyScreensById, setPtySnapshot },
+    stream: { store: stream, terminalEpoch },
     statusBanner,
     searchSummary,
     setStatusBanner,
-    setSearchSummary,
+    dismissNotice,
     t,
     deskOpen,
     otherApprovals,
@@ -87,14 +88,7 @@ export function LocalCockpit(props: Parameters<typeof useLocalCockpit>[0]) {
       {(statusBanner || searchSummary) && (
         <div className="flex items-center justify-between border-b border-border bg-muted/40 px-4 py-1.5 text-xs text-primary">
           <span className="break-all">{statusBanner ?? searchSummary}</span>
-          <Button
-            size="sm"
-            variant="ghost"
-            onClick={() => {
-              setStatusBanner(null);
-              setSearchSummary(null);
-            }}
-          >
+          <Button size="sm" variant="ghost" onClick={dismissNotice}>
             {t("cockpit.dismiss")}
           </Button>
         </div>
@@ -139,7 +133,7 @@ export function LocalCockpit(props: Parameters<typeof useLocalCockpit>[0]) {
             />
           ) : showingBots ? (
             <BotPane
-              toolCardsByRun={toolCardsByRun}
+              stream={stream}
               key={JSON.stringify([account.user.id, destination?.id])}
               destination={destination}
               userId={account.user.id}
@@ -187,8 +181,7 @@ export function LocalCockpit(props: Parameters<typeof useLocalCockpit>[0]) {
                       project={taskProject}
                       client={client}
                       preferred={tab.resourceId}
-                      screens={ptyScreensById}
-                      snapshot={setPtySnapshot}
+                      stream={stream}
                     />
                   );
                 }
@@ -257,8 +250,8 @@ export function LocalCockpit(props: Parameters<typeof useLocalCockpit>[0]) {
                 }
                 if (tab.kind === "checkpoints") {
                   return (
-                    <CheckpointTimelinePane
-                      checkpoints={checkpoints}
+                    <WorkspaceTimeline
+                      store={workspace}
                       onFork={(cp) => void handleCheckpointFork(cp)}
                       onRestore={(cp) => void handleCheckpointRestore(cp)}
                       onMerge={(strategy) => void reviewAction(strategy)}
@@ -267,9 +260,8 @@ export function LocalCockpit(props: Parameters<typeof useLocalCockpit>[0]) {
                 }
                 if (tab.kind === "goals") {
                   return (
-                    <GoalsMemoryPane
-                      goals={goals}
-                      memory={memory}
+                    <WorkspaceGoals
+                      store={workspace}
                       onCreateGoal={(title) => void handleCreateGoal(title)}
                       onResolveMemoryConflict={(k, v) => void handleResolveMemoryConflict(k, v)}
                     />
@@ -296,4 +288,21 @@ export function LocalCockpit(props: Parameters<typeof useLocalCockpit>[0]) {
       />
     </div>
   );
+}
+
+type WorkspaceSource = { store: ReturnType<typeof createWorkspaceStore>["store"] };
+function WorkspaceTimeline({
+  store,
+  ...actions
+}: WorkspaceSource & Omit<ComponentProps<typeof CheckpointTimelinePane>, "checkpoints">) {
+  const checkpoints = useStore(store, (s) => s.checkpoints);
+  return <CheckpointTimelinePane checkpoints={checkpoints} {...actions} />;
+}
+function WorkspaceGoals({
+  store,
+  ...actions
+}: WorkspaceSource & Omit<ComponentProps<typeof GoalsMemoryPane>, "goals" | "memory">) {
+  const goals = useStore(store, (s) => s.goals);
+  const memory = useStore(store, (s) => s.memory);
+  return <GoalsMemoryPane goals={goals} memory={memory} {...actions} />;
 }

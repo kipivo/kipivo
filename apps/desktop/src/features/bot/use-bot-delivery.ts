@@ -1,6 +1,9 @@
+import { useReplyStop } from "./use-reply-stop";
 import type { CoreRpcClient } from "@kipivo/client";
 import type { BotQuestion, BotTurn } from "@kipivo/protocol/domain";
-import { useRef, useState } from "react";
+import { useState } from "react";
+import { createStore } from "zustand/vanilla";
+import { useStore } from "zustand";
 import { createBotDelivery } from "../../lib/bot-delivery";
 import type { ChatModel } from "../../lib/bot-chat-model";
 import {
@@ -19,22 +22,22 @@ function createWindowDelivery() {
   }
 }
 
-type Pending = { requestId: string; target?: string; stopping?: boolean };
+type Pending = Pick<BotQuestion, "requestId" | "workspaceId" | "botId"> & { target?: string };
 
 export function useBotDelivery(rpc: CoreRpcClient, userKey: string) {
   const [delivery] = useState(createWindowDelivery);
-  const [pending, setPending] = useState<Pending>();
-  const [retry, setRetry] = useState<string>();
-  const [partial, setPartial] = useState("");
-  const [follow, setFollow] = useState<FollowUp>({ text: "" });
-  const followRef = useRef(follow);
+  const [store] = useState(() =>
+    createStore<{ pending?: Pending; retry?: string; partial: string; follow: FollowUp }>()(() => ({
+      partial: "",
+      follow: { text: "" },
+    })),
+  );
+  const pending = useStore(store, (s) => s.pending);
+  const retry = useStore(store, (s) => s.retry);
+  const follow = useStore(store, (s) => s.follow);
+  const set = store.setState;
   const key = (botId: string, threadId?: string) =>
     `${userKey}.${botId}.${threadId ?? ""}.delivery`;
-  function updateFollow(next: FollowUp) {
-    followRef.current = next;
-    setFollow(next);
-  }
-
   async function send(
     initial: Omit<BotQuestion, "requestId">,
     model: ChatModel,
@@ -44,7 +47,7 @@ export function useBotDelivery(rpc: CoreRpcClient, userKey: string) {
   ) {
     const { workspaceId, botId } = initial;
     const target = initial.autoRoute ? undefined : model.name + " · " + model.modelId;
-    setRetry(undefined);
+    set({ retry: undefined });
     let question = initial;
     try {
       while (mounted.current) {
@@ -53,27 +56,29 @@ export function useBotDelivery(rpc: CoreRpcClient, userKey: string) {
         if (!mounted.current) return false;
         if (!request) throw new Error("BOT_PREVIEW_STALE");
         const { requestId } = request;
-        setPending({ requestId, target });
-        const turn = await askWithProgress(rpc, request, setPartial).catch((error) => {
-          if (error instanceof Error) {
-            if (
-              /^(BOT_MODEL_(BUSY|TIMEOUT|AUTH|QUOTA|FAILED|CHANGED)|BOT_BUDGET)$/.test(
-                error.message,
+        set({ pending: { requestId, target, workspaceId, botId }, partial: "" });
+        const turn = await askWithProgress(rpc, request, (partial) => set({ partial })).catch(
+          (error) => {
+            if (error instanceof Error) {
+              if (
+                /^(BOT_MODEL_(BUSY|TIMEOUT|AUTH|QUOTA|FAILED|CHANGED)|BOT_BUDGET)$/.test(
+                  error.message,
+                )
               )
-            )
-              setRetry(requestId);
-            if (request.contextDigest && error.message === "BOT_REQUEST_CONFLICT") {
-              delivery.stale(scope, requestId);
-              throw new Error("BOT_PREVIEW_STALE");
+                set({ retry: requestId });
+              if (request.contextDigest && error.message === "BOT_REQUEST_CONFLICT") {
+                delivery.stale(scope, requestId);
+                throw new Error("BOT_PREVIEW_STALE");
+              }
             }
-          }
-          if (question !== initial && request.modelRevision) pinForRetry(request.modelRevision);
-          throw error;
-        });
+            if (question !== initial && request.modelRevision) pinForRetry(request.modelRevision);
+            throw error;
+          },
+        );
         if (!mounted.current) return false;
         delivery.clear(scope, requestId);
-        const next = followRef.current;
-        updateFollow({ text: "" });
+        const next = store.getState().follow;
+        set({ follow: { text: "" } });
         onTurn(turn, next.text, !request.threadId);
         const queued =
           target && queuedQuestion(next, requestId, model, initial.projectIds ?? [], turn.threadId);
@@ -82,33 +87,29 @@ export function useBotDelivery(rpc: CoreRpcClient, userKey: string) {
       }
       return false;
     } finally {
-      if (followRef.current.after) updateFollow({ text: followRef.current.text });
-      setPending(undefined);
-      setPartial("");
+      set(({ follow }) => ({ pending: undefined, partial: "", follow: { text: follow.text } }));
     }
   }
 
+  const cancellation = useReplyStop(pending, async ({ workspaceId, botId, requestId }) => {
+    set(({ follow }) => ({ follow: { text: follow.text } }));
+    return rpc.bots.stop({ workspaceId, botId, requestId });
+  });
   return {
+    cancellation,
     send,
     pending,
     retry,
-    partial,
+    progress: store,
     follow,
     changeFollow: (change: FollowUpChange) =>
-      updateFollow(changeFollowUp(followRef.current, change)),
-    stop(scope: Pick<BotQuestion, "workspaceId" | "botId">) {
-      if (!pending) return Promise.resolve(false);
-      setPending({ ...pending, stopping: true });
-      updateFollow({ text: followRef.current.text });
-      return rpc.bots.stop({ ...scope, requestId: pending.requestId });
-    },
+      set(({ follow }) => ({ follow: changeFollowUp(follow, change) })),
     reset() {
-      setRetry(undefined);
-      updateFollow({ text: "" });
+      set({ retry: undefined, follow: { text: "" }, partial: "" });
     },
     discard(botId: string, threadId?: string) {
       delivery.clear(key(botId, threadId));
-      setRetry(undefined);
+      set({ retry: undefined });
     },
   };
 }

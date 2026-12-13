@@ -1,3 +1,6 @@
+import { useStore } from "zustand";
+import { saveChatDraft } from "../../lib/bot-drafts";
+import type { BotQuestion } from "@kipivo/protocol/domain";
 import { useTranslations } from "@kipivo/i18n/desktop";
 import { BotTaskConfirmation } from "./bot-task-confirmation";
 import { ContextPreview } from "./bot-context-preview";
@@ -12,45 +15,85 @@ import { Button } from "@kipivo/ui/web";
 import type { BotPaneState } from "./use-bot-pane";
 
 export function BotChatFooter({
+  pane,
   controls: { perform, busy, rpc, onRefresh },
   proposal,
   bot,
-  setProposal,
   profile,
   onRun,
-  attachRun,
   projectIds,
   included,
-  setProjectIds,
   search,
-  setSearch,
-  setSmart,
   smart,
   attachments,
-  setAttachments,
   models,
   selection,
-  setSelection,
-  setError,
   composer,
   scope,
-  draft,
   thread,
   chat,
-  setDraft,
   delivery,
   turns,
   retry,
   pending,
-  setTab,
   follow,
-  compose,
-  ask,
+  mounted,
+  focusOnOpen,
   draftKey,
   error,
   onSettings,
 }: NonNullable<BotPaneState["composer"]>) {
+  const {
+    setProposal,
+    attachRun,
+    setProjectIds,
+    setSearch,
+    setSmart,
+    setAttachments,
+    setSelection,
+    setError,
+    setDraft,
+    setTab,
+  } = pane;
+
   const t = useTranslations();
+  const draft = useStore(pane.store, (s) => s.draft);
+  function compose(): Omit<BotQuestion, "requestId"> {
+    const folders = included.map((item) => item.id);
+    return {
+      ...scope,
+      smartSearch: smart && !search.trim() && folders.length > 0,
+      attachments: attachments.length ? attachments : undefined,
+      ...chat.input,
+      threadId: thread,
+      question: draft.trim(),
+      search: folders.length ? search.trim() || undefined : undefined,
+      projectIds: folders,
+    };
+  }
+  async function ask(contextDigest?: string) {
+    if (!bot || !chat.model || !draft.trim() || busy) return false;
+    focusOnOpen.current = true;
+    return delivery.send(
+      { ...compose(), contextDigest },
+      chat.model,
+      mounted,
+      (turn, nextDraft, startedThread) => {
+        // The first turn moves to a new storage key. Subsequent turns are
+        // already covered by the active thread's draft effect.
+        if (startedThread) {
+          try {
+            saveChatDraft(localStorage, draftKey, thread, "", selection);
+          } catch {
+            /* optional */
+          }
+        }
+        pane.append(turn, nextDraft);
+      },
+      setSelection,
+    );
+  }
+
   return (
     <div className="mx-auto max-h-[66%] w-full max-w-3xl space-y-2 overflow-auto p-4 pt-2">
       {proposal ? (
@@ -223,8 +266,8 @@ export function BotChatFooter({
               pending={
                 pending && {
                   requestId: pending.requestId,
-                  model: pending.stopping ? undefined : pending.target,
-                  stop: () => delivery.stop(scope),
+                  model: delivery.cancellation.status === "stopping" ? undefined : pending.target,
+                  cancellation: delivery.cancellation,
                 }
               }
             />
@@ -233,7 +276,6 @@ export function BotChatFooter({
             <ContextPreview
               key={JSON.stringify([
                 thread,
-                draft,
                 search,
                 smart,
                 selection,

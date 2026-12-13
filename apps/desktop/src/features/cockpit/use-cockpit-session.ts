@@ -3,11 +3,13 @@ import { useTranslations } from "@kipivo/i18n/desktop";
 import { createAuthClient } from "@kipivo/auth/client";
 import { invoke } from "@tauri-apps/api/core";
 
-import { useCallback, useState, useEffect, useMemo } from "react";
+import { useCallback, useRef, useEffect, useMemo } from "react";
 import { desktopClient, isTauriRuntime } from "../../adapters/desktop-session";
-import type { CoreHealthSnapshot, DesktopAuthAccount } from "../onboarding/onboarding-gate";
-import type { Workspace } from "@kipivo/protocol/domain";
+import type { DesktopAuthAccount } from "../../lib/desktop-account";
+import { useStore } from "zustand";
+import type { CockpitStore } from "../../stores/cockpit-store";
 type SessionOptions = {
+  ui: CockpitStore;
   account: DesktopAuthAccount | null;
   selected?: string;
   setStatusBanner: (message: string) => void;
@@ -20,36 +22,38 @@ export function useCockpitSession({
   setStatusBanner,
   selectWorkspace,
   onLogout,
+  ui,
 }: SessionOptions) {
   const t = useTranslations();
-  const [connected, setConnected] = useState(false);
-  const [health, setHealth] = useState<CoreHealthSnapshot | null>(null);
-  const [workspaces, setWorkspaces] = useState<Workspace[]>([]);
+  const health = useStore(ui.store, (s) => s.health);
+  const workspaces = useStore(ui.store, (s) => s.workspaces);
+  const connected = health !== null;
+  const generation = useRef(0);
   const userId = account?.user.id;
   const client = useMemo(() => desktopClient(userId), [userId]);
 
-  const snapshot = useWorkspaceSnapshot(client, userId, selected);
+  const snapshot = useWorkspaceSnapshot(client, userId, selected, setStatusBanner);
   const { syncWorkspace, syncWorkspaceState, setActiveWorkspaceId } = snapshot;
   const refreshLocalCore = useCallback(async () => {
     if (!isTauriRuntime()) return;
+    const request = ++generation.current;
     try {
       await invoke("kipivo_auto_start_daemon", { userId });
       await client.connect();
       const healthSnap = await client.rpc.health();
-      setHealth(healthSnap);
       const list = await client.rpc.workspaces.list();
-      setWorkspaces(list);
-      setConnected(true);
+      if (request !== generation.current) return;
+      ui.connected(healthSnap, list);
       const target = list.find((ws) => ws.id === selected);
       if (target && syncWorkspace.current === target.id) {
         setActiveWorkspaceId(target.id);
-        await syncWorkspaceState(target.id);
+        // A projection failure is reported and retried by the coordinator.
+        await syncWorkspaceState(target.id).catch(() => {});
       }
     } catch {
-      setConnected(false);
-      setHealth(null);
+      if (request === generation.current) ui.disconnected();
     }
-  }, [client, selected, syncWorkspaceState, userId, syncWorkspace, setActiveWorkspaceId]);
+  }, [client, selected, syncWorkspaceState, userId, syncWorkspace, setActiveWorkspaceId, ui]);
 
   useEffect(() => {
     if (account) void refreshLocalCore();
@@ -81,7 +85,7 @@ export function useCockpitSession({
     userId,
     health,
     workspaces,
-    setWorkspaces,
+    addWorkspace: ui.addWorkspace,
     snapshot,
     refreshLocalCore,
     handleSignOut,

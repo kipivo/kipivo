@@ -1,8 +1,9 @@
 import { openTerminal } from "./workspace-terminal";
 import { useTranslations } from "@kipivo/i18n/desktop";
-import { createCockpitState, splitPane, type CockpitState } from "@kipivo/features/cockpit";
+import { splitPane } from "@kipivo/features/cockpit";
 
-import { useState } from "react";
+import { useStore } from "zustand";
+import type { CockpitStore } from "../../stores/cockpit-store";
 import type { Project } from "@kipivo/protocol/domain";
 import type { CockpitCommandContext } from "./use-run-commands";
 export function useCockpitPanes({
@@ -10,22 +11,14 @@ export function useCockpitPanes({
   connected,
   setStatusBanner,
   taskProject,
+  ui,
 }: Pick<CockpitCommandContext, "client" | "connected" | "setStatusBanner"> & {
   taskProject?: Project;
+  ui: CockpitStore;
 }) {
   const t = useTranslations();
-  const [cockpit, setCockpit] = useState<CockpitState>(() => {
-    const base = createCockpitState([
-      { id: "tab_chat", kind: "chat", resourceId: "run_active" },
-      { id: "tab_pty", kind: "pty", resourceId: "pty_active" },
-      { id: "tab_goals", kind: "goals", resourceId: "ws_goals" },
-    ]);
-    return splitPane(base, "pane_root", "horizontal", "pane_diff", {
-      id: "tab_diff",
-      kind: "diff",
-      resourceId: "run_active",
-    });
-  });
+  const cockpit = useStore(ui.store, (s) => s.cockpit);
+  const { setCockpit } = ui;
   async function splitTerminal(pane: string, direction: "horizontal" | "vertical") {
     if (!taskProject || !connected) {
       setStatusBanner(t("cockpit.terminalUnavailable"));

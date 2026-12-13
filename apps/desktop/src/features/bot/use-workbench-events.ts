@@ -2,9 +2,30 @@ import type { useBotActivity } from "./use-bot-activity";
 import type { CoreRpcClient } from "@kipivo/client";
 import { useTranslations } from "@kipivo/i18n/desktop";
 import type { BotDeskEvent, RunStatus, BotJob } from "@kipivo/protocol/domain";
-import type { BotDestination } from "./bot-quick-access";
+import type { BotDestination } from "../../lib/bot-types";
 import { sections, taskBrief } from "../../lib/bot-workbench";
 import { useState } from "react";
+import { useStore } from "zustand";
+import { createStore } from "zustand/vanilla";
+
+type WorkbenchTab = "today" | "results" | "health" | "center";
+function createWorkbenchStore() {
+  const store = createStore<{
+    tab: WorkbenchTab;
+    bot: string;
+    query: string;
+    selection?: string;
+  }>()(() => ({ tab: "today", bot: "", query: "" }));
+  const set = store.setState;
+  return {
+    store,
+    switchTab: (tab: WorkbenchTab) => set({ tab, query: "" }),
+    showCenter: () => set({ tab: "center" }),
+    openResult: (selection: string) => set({ tab: "results", query: "", selection }),
+    setBot: (bot: string) => set({ bot }),
+    setQuery: (query: string) => set({ query }),
+  };
+}
 
 export type WorkbenchProps = {
   activity: ReturnType<typeof useBotActivity>;
@@ -24,10 +45,9 @@ export function useWorkbenchEvents({
   onRun,
 }: Pick<WorkbenchProps, "activity" | "onOpen" | "onRun">) {
   const t = useTranslations();
-  const [tab, setTab] = useState<"today" | "results" | "health" | "center">("today");
-  const [bot, setBot] = useState("");
-  const [query, setQuery] = useState("");
-  const [selection, setSelection] = useState<string>();
+  const [{ store, switchTab, showCenter, openResult, setBot, setQuery }] =
+    useState(createWorkbenchStore);
+  const { tab, bot, query, selection } = useStore(store);
   const selected = data?.bots.find((b) => b.botId === bot);
   const focus = selected ?? (data?.bots.length === 1 ? data.bots[0] : undefined);
   const filtered = data?.events.filter((e) => !bot || e.botId === bot) ?? [];
@@ -60,8 +80,7 @@ export function useWorkbenchEvents({
   const active = results.find((e) => e.id === selection) ?? results[0];
   const open = (item: BotDeskEvent) => {
     if (item.kind === "run" && !item.active) {
-      switchTab("results");
-      setSelection(item.id);
+      openResult(item.id);
       return;
     }
     if (item.runId) {
@@ -84,14 +103,10 @@ export function useWorkbenchEvents({
     });
   };
 
-  function switchTab(next: typeof tab) {
-    setQuery("");
-    setTab(next);
-  }
   const view = { tab, active, open, label, status };
   const search = { query, setQuery };
   return {
-    navigation: { tab, switchTab, showCenter: () => setTab("center"), bot, setBot, selected },
+    navigation: { tab, switchTab, showCenter, bot, setBot, selected },
     today: { view, focus, rows, switchTab },
     center: { view, search, brief, matches },
     results: { view, search, results },

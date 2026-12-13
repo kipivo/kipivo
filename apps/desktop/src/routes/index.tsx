@@ -7,13 +7,14 @@ import {
 } from "../adapters/desktop-session";
 import { BotFloatChat } from "../features/bot/bot-workbench-chat";
 import { getCurrentWindow } from "@tauri-apps/api/window";
-import { type BotDestination } from "../features/bot/bot-quick-access";
+import { createNavigationStore } from "../stores/navigation-store";
+import { useStore } from "zustand";
 import { getClientLocale, useLocale, useTranslations } from "@kipivo/i18n/desktop";
 import { sessionValid, refreshLocalSession } from "@kipivo/client";
 import { createFileRoute } from "@tanstack/react-router";
 import { invoke } from "@tauri-apps/api/core";
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { type DesktopAuthAccount } from "../features/onboarding/onboarding-gate";
+import { type DesktopAuthAccount } from "../lib/desktop-account";
 export const Route = createFileRoute("/")({
   component: DesktopCockpitPage,
 });
@@ -55,21 +56,19 @@ function FloatingPage() {
   return userId ? <BotFloatChat key={userId} rpc={client.rpc} userId={userId} /> : null;
 }
 function MainCockpitPage() {
-  const [deskOpen, setDeskOpen] = useState(false);
+  const [navigation] = useState(createNavigationStore);
+  const { deskOpen, destination, selected } = useStore(navigation.store);
   const t = useTranslations();
   const [authHydrated, setAuthHydrated] = useState(false);
-  const [destination, setDestination] = useState<BotDestination>();
   const [account, setAccount] = useState<DesktopAuthAccount | null>(null);
   const signOut = useCallback(() => {
-    setDeskOpen(false);
-    setSelected(undefined);
-    setDestination(undefined);
+    navigation.selectWorkspace();
     window.localStorage.removeItem(AUTH_STORAGE_KEY);
     if (isTauriRuntime()) {
       void invoke("kipivo_select_account", { userId: null }).catch(() => {});
     }
     setAccount(null);
-  }, []);
+  }, [navigation]);
   useEffect(() => {
     let disposed = false;
     void (async () => {
@@ -142,7 +141,6 @@ function MainCockpitPage() {
     );
     setAccount(updated);
   }
-  const [selected, setSelected] = useState<{ workspaceId: string; projectId?: string }>();
   if (!authHydrated) return <div>{t("cockpit.initializing")}</div>;
   return (
     <LocalCockpit
@@ -151,17 +149,9 @@ function MainCockpitPage() {
       initialProjectId={selected?.projectId}
       destination={destination}
       deskOpen={deskOpen}
-      setDeskOpen={setDeskOpen}
-      openDestination={(link) => {
-        setDeskOpen(false);
-        setSelected(undefined);
-        setDestination(link);
-      }}
-      selectWorkspace={(workspaceId, projectId) => {
-        setDeskOpen(false);
-        setDestination(undefined);
-        setSelected(workspaceId ? { workspaceId, projectId } : undefined);
-      }}
+      setDeskOpen={navigation.setDeskOpen}
+      openDestination={navigation.openDestination}
+      selectWorkspace={navigation.selectWorkspace}
       account={account}
       onLogin={saveAccount}
       onLogout={signOut}
