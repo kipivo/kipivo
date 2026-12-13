@@ -490,19 +490,44 @@ async function dispatchCli(argv: readonly string[], io: CliIo, stateDir: string)
         "  bot templates | create --template <id> | copy --bot <id> --name <name> | disable|enable|delete --bot <id> [--confirm]",
         "  bot threads --bot <id> [--search <query>] [--archived]",
         "  bot thread --bot <id> --thread <id> [--title <title>|--pin|--unpin|--archive|--restore]",
+        "  bot skills list|enable|disable --bot <id> [--name <skill>]",
+        "  bot usage [configure --tokens <n|off> --usd <n|off> --light <profile|off> --profile <name> --input-rate <n> --output-rate <n> --confirm] --bot <id>",
+        "  bot summary --bot <id> --thread <id> [--project <id> ...] [--search <query>]",
+        "  bot follow-ups --bot <id>",
+        "  bot guides list|draft|save|remove --bot <id> [--project <id> --run <id>] [--title <title> --text <text> --enabled] [--id <id> --version <n>] [--confirm]",
+        "  bot review --bot <id> [--project <id>]",
+        "  bot automations create --bot <id> --project <id> --from-run <id> --name <name> --daily <HH:mm> --timezone <zone> --max-runs <n> --failure-limit <n>",
+        "  bot lessons list --bot <id> [--project <id>]",
+        "  bot lessons preview --bot <id> --run <id>",
+        "  bot lessons save --bot <id> --run <id> --digest <digest> --text <reviewed-text> [--key <key>] --confirm",
         "  bot memory list|preview|source|save|accept|reject|delete --bot <id> [--id <id>] [--turn <id>] [--project <id>|--global] [--text <text>]",
-        "    [--key K] [--search Q] [--source chat|manual] [--replace ID --version N --confirm]",
-        "  bot knowledge list|build|watch|unwatch|clear|search --bot <id> [--project <id>] [--query <text>] [--confirm]",
+        "    [--key K] [--search Q] [--source chat|manual|run] [--replace ID --version N --confirm]",
+        "  bot knowledge list|build|watch|unwatch|clear|search --bot <id> [--project <id>] [--query <text>] [--mode hybrid|keyword|semantic] [--confirm]",
+        "  bot knowledge graph|note|forget --bot <id> --project <id> [--kind decision|experience --text <text>] [--id <id>] [--confirm]",
+        "  bot knowledge partners|shares --bot <id>",
+        "  bot knowledge share --bot <id> --project <id> --revision <revision> --job <id> --recipient <id> --confirm",
+        "  bot knowledge accept|revoke --bot <id> --id <share> --confirm",
+        "  bot knowledge shared-search --bot <id> --id <share> --query <text> [--mode hybrid|keyword|semantic]",
+        "  bot sandbox check|probe <local|container|remote>",
+        "  bot sandbox prepare <container|remote> --confirm",
+        "  bot sandbox preview --root <directory> [--paths]",
+        "  bot mcp list|history --bot <id> [--before <call-id>]",
+        "  bot mcp install --bot <id> --server <name> --endpoint http://127.0.0.1:8000/mcp [--version <n>] --confirm",
+        "  bot mcp permissions|remove --bot <id> --server <name> --version <n> [--allow name1,name2|none] --confirm",
+        "  bot mcp preview|invoke --bot <id> --server <name> --version <n> --tool <name> [--args <JSON>] [--id <call-id> --digest <digest> --confirm]",
+        "  bot mcp cancel --bot <id> --id <call-id> --digest <digest>",
+        "  bot automations preview|create --bot <id> --instruction 'every day at 9 am check CI' [--timezone <zone>] [--thread <id> --project <id>]",
         "  bot automations list|create|get|history|enable|pause|refresh|remove --bot <id> [--id <id>] [--digest <digest> --confirm]",
         "    create --thread <id> --project <id> --name <name> --prompt <text> --max-runs <n> --failure-limit <n>",
         "    choose (--describe <time>|--daily HH:mm|--weekdays HH:mm|--interval <seconds>) [--timezone <zone>]",
+        "    or --on github_issue|github_pr|github_ci_failed --repo owner/repo",
         "    or --on git_commit | --on file_changed --file <relative-path> | --on check_failed",
         "  bot jobs board|report|plan|revise (see bot jobs --help)",
         "  bot list [--workspace <id>]",
         "  bot create|update [--bot <id>] [--name <name>] [--model <profile>] [--avatar <text>] [--instructions <text>] [--skills a,b] [--environment local|container|remote]",
         "  bot bind --bot <id> --root <path> [--access read|write] [--name <name>]",
         "  bot access|unbind --bot <id> --project <id> [--access read|write]",
-        "  bot ask --bot <id> --message <text> [--project <id> ... | --no-projects] [--thread <id>] [--search <literal>|--smart-search] [--request-id <uuid>]",
+        "  bot ask --bot <id> --message <text> [--auto-route] [--project <id> ... | --no-projects] [--thread <id>] [--search <literal>|--smart-search] [--request-id <uuid>]",
         "  bot threads|history|remember --bot <id> [--thread <id>] [--before <turn>] [--memory <text>]",
         "  bot run --bot <id> --project <id> --turn <id> --prompt <task> [--environment local|container|remote] --confirm",
         "  bot plans preview --describe <time> [--timezone <zone>] (use --confirm for create/edit)",
@@ -588,7 +613,10 @@ async function dispatchCli(argv: readonly string[], io: CliIo, stateDir: string)
         const { runBots } = await import("./commands/bots.js");
         if (
           clientKind === "local" &&
-          (rest[0] === "plans" || rest[0] === "jobs" || rest[0] === "automations")
+          (rest[0] === "knowledge" ||
+            rest[0] === "plans" ||
+            rest[0] === "jobs" ||
+            rest[0] === "automations")
         ) {
           const session = readStoredCliAuth(stateDir);
           if (session)

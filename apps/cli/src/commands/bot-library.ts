@@ -85,8 +85,13 @@ export async function runBotLibrary(
         switch (args[1]) {
           case "list": {
             const source = flag("source");
-            if (source !== undefined && source !== "manual" && source !== "chat")
-              throw new Error("Use --source manual or --source chat");
+            if (
+              source !== undefined &&
+              source !== "manual" &&
+              source !== "chat" &&
+              source !== "run"
+            )
+              throw new Error("Use --source manual, chat or run");
             return print(await library.memories({ ...scope, projectId, query, source }));
           }
           case "preview":

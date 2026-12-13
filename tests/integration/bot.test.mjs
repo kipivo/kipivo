@@ -69,7 +69,7 @@ test(
           );
         }
         const content = task
-          ? sessions.length === 1
+          ? sessions.at(-1) === "local task"
             ? "written"
             : "declined"
           : "fixture-answer-" + requests.length;
@@ -256,6 +256,19 @@ test(
     );
     const project = bound.folders[0];
     const scope = [...ws, "--bot", bot.id];
+    const skills = (...args) => cli(stateDir, "bot", "skills", ...args, ...scope);
+    assert.ok((await skills("list")).available.some((s) => s.name === "demo-guide"));
+    assert.deepEqual((await skills("disable", "--name", "demo-guide")).selected, []);
+    await assert.rejects(
+      rpc.bots.update({
+        workspaceId,
+        botId: bot.id,
+        skills: ["demo-guide"],
+        expectedSkills: ["demo-guide"],
+      }),
+      /BOT_SKILLS_STALE/,
+    );
+    assert.deepEqual((await skills("enable", "--name", "demo-guide")).selected, ["demo-guide"]);
     await cli(stateDir, "bot", "remember", ...scope, "--memory", "Use short sentences");
     const ask = [
       "bot",
@@ -383,6 +396,25 @@ test(
     assert.equal(completed.id, localRun.runId);
     assert.equal(completed.status, "succeeded");
     assert.equal(completed.summary, "written");
+    const lessons = (op, ...args) => cli(stateDir, "bot", "lessons", op, ...scope, ...args);
+    assert.equal((await lessons("list", "--project", project.id)).runId, completed.id);
+    const lessonSource = ["--run", completed.id];
+    const lessonDraft = await lessons("preview", ...lessonSource);
+    assert.equal(lessonDraft.text, "written");
+    const review = [
+      ...lessonSource,
+      "--digest",
+      lessonDraft.digest,
+      "--text",
+      "Review the generated fixture before merging",
+    ];
+    await assert.rejects(lessons("save", ...review), /confirm/);
+    const runNotes = () => cli(stateDir, "bot", "memory", "list", ...scope, "--source", "run");
+    assert.equal((await runNotes()).memories.length, 0);
+    const note = await lessons("save", ...review, "--confirm");
+    assert.equal(note.sourceRunId, completed.id);
+    assert.equal(note.projectId, project.id);
+    assert.equal(requests.length, 1);
     assert.deepEqual((await rpc.botLibrary.quickAccess({})).runs, []);
     assert.equal("worktreePath" in completed, false);
     assert.equal(fs.existsSync(path.join(repo, "result.txt")), false);
@@ -395,6 +427,7 @@ test(
       (await cli(stateDir, "bot", "history", ...scope, ...thread)).run.summary,
       "written",
     );
+    assert.deepEqual((await runNotes()).memories, [note]);
     const host = await cli(stateDir, "host", "identity"),
       peer = await cli(peerDir, "host", "identity");
     assert.deepEqual(await cli(peerDir, "host", "identity"), peer);
@@ -445,6 +478,9 @@ test(
     );
     assert.equal(second.threadId, first.threadId);
     assert.match(JSON.stringify(requests[1]), /fixture-answer-1/);
+    assert.match(JSON.stringify(requests[1]), /Review the generated fixture before merging/);
+    await cli(stateDir, "bot", "memory", "delete", ...scope, "--id", note.id);
+    assert.equal((await runNotes()).memories.length, 0);
     const context = JSON.parse(requests[1].messages.at(-1).content.split("\n\n")[0]);
     assert.equal(context.conversationRuns[0].id, localRun.runId);
     assert.equal(context.conversationRuns[0].summary, "written");
@@ -460,6 +496,7 @@ test(
       remote("bot", "ask", ...scope, "--smart-search", "--message", "check demo"),
       /forbidden/i,
     );
+    await assert.rejects(remote("bot", "review", ...scope), /host/i);
     const run = [
       "bot",
       "run",
@@ -541,6 +578,125 @@ test(
     assert.deepEqual(sessions, ["local task", "reviewed task"]);
     await stop();
     stop = undefined;
+
+    // A separate, approved task can suggest a draft. Analysis does not run the model or authorize future work.
+    const repeatTurn = await cli(
+      stateDir,
+      "bot",
+      "ask",
+      ...scope,
+      "--message",
+      "Check the fixture again",
+    );
+    const repeatRun = await cli(
+      stateDir,
+      "bot",
+      "run",
+      ...scope,
+      "--turn",
+      repeatTurn.id,
+      "--project",
+      project.id,
+      "--prompt",
+      "local task",
+      "--confirm",
+    );
+    let repeatApproval;
+    for (let i = 0; i < 100 && !repeatApproval; i++) {
+      await delay(40);
+      repeatApproval = (await rpc.approvals.list({ workspaceId })).find(
+        (a) => a.runId === repeatRun.runId,
+      );
+    }
+    assert.equal(repeatApproval.status, "pending");
+    await cli(
+      stateDir,
+      "approval",
+      "respond",
+      ...ws,
+      "--approval",
+      repeatApproval.id,
+      "--digest",
+      repeatApproval.digest,
+      "--decision",
+      "allow",
+    );
+    const reviewRuns = () => cli(stateDir, "bot", "review", ...scope, "--project", project.id);
+    for (let i = 0; i < 100 && !(await reviewRuns()).repeats.length; i++) await delay(40);
+    const count = requests.length;
+    const report = await reviewRuns();
+    assert.equal(report.total, 3);
+    assert.equal(report.issues[0].reason, "denied");
+    assert.equal(report.repeats[0].automation, "ready");
+    assert.doesNotMatch(JSON.stringify(report), /local task|written|reviewed task/);
+    const fromRun = [
+      "bot",
+      "automations",
+      "create",
+      ...scope,
+      "--project",
+      project.id,
+      "--from-run",
+      repeatRun.runId,
+      "--name",
+      "Fixture",
+      "--daily",
+      "09:00",
+      "--timezone",
+      "UTC",
+      "--max-runs",
+      "2",
+      "--failure-limit",
+      "1",
+    ];
+    await assert.rejects(cli(stateDir, ...fromRun, "--prompt", "change"), /without --prompt/);
+    const suggestion = await cli(stateDir, ...fromRun);
+    assert.equal(suggestion.threadId, repeatTurn.threadId);
+    assert.equal(suggestion.status, "draft");
+    assert.equal("prompt" in suggestion, false);
+    assert.equal((await reviewRuns()).repeats[0].automation, "existing");
+    await assert.rejects(cli(stateDir, ...fromRun), /BOT_REPEAT_STALE/);
+    assert.equal(requests.length, count);
+    assert.equal(sessions.length, 3);
+
+    const usage = await cli(stateDir, "bot", "usage", ...scope);
+    assert(usage.rows.some((row) => row.kind === "run" && row.input > 0));
+    assert(usage.rows.some((row) => row.kind === "chat" && row.output > 0));
+    const attached = {
+      botId: bot.id,
+      workspaceId,
+      projectIds: [],
+      question: "Describe the document",
+      requestId: randomUUID(),
+      attachments: [{ kind: "document", name: "example.txt", text: "onlyInTransit" }],
+    };
+    const sent = await rpc.bots.ask(attached);
+    assert.match(JSON.stringify(requests.at(-1)), /onlyInTransit/);
+    assert(sent.attachmentDigest);
+    assert.doesNotMatch(JSON.stringify(sent), /example.txt|onlyInTransit/);
+    assert.equal((await rpc.bots.ask(attached)).id, sent.id);
+    await assert.rejects(
+      rpc.bots.ask({ ...attached, attachments: [{ ...attached.attachments[0], text: "changed" }] }),
+    );
+    const summary = await rpc.botStudio.summary({
+      workspaceId,
+      botId: bot.id,
+      threadId: sent.threadId,
+      projectIds: [],
+    });
+    assert.equal(summary.notes[0].turnId, sent.id);
+    assert.doesNotMatch(JSON.stringify(summary), /onlyInTransit/);
+
+    const usageLimit = (tokens) =>
+      cli(stateDir, "bot", "usage", "configure", ...scope, "--tokens", tokens, "--confirm");
+    const beforeLimit = requests.length;
+    await usageLimit("1");
+    await assert.rejects(
+      cli(stateDir, "bot", "ask", ...scope, "--message", "Over budget", "--no-projects"),
+      /BOT_BUDGET/,
+    );
+    assert.equal(requests.length, beforeLimit);
+    await usageLimit("off");
 
     // A Bot starts with no folder, independently of any open workbench.
     const other = await cli(
@@ -869,6 +1025,10 @@ test(
     );
     for (let i = 0; i < 100 && !(await receipts())[0]?.completedAt; i++) await delay(50);
     assert.equal((await receipts())[0].reason, "rejected");
+    assert.equal(
+      daemon.storage.bots.find(other, "run_id", records[0].runId).initiatedBy,
+      "automation",
+    );
     assert.equal((await auto("get", "--id", scheduled.id)).status, "paused");
     fs.renameSync(plain, plain + "-old");
     fs.symlinkSync(repo, plain);
@@ -1289,7 +1449,7 @@ test(
     });
     t.after(async () => {
       await daemon.stop();
-      fs.rmSync(root, { recursive: true, force: true });
+      fs.rmSync(root, { recursive: true, force: true, maxRetries: 3 });
     });
     const rpc = createLocalUdsClient(readDaemonDiscovery(stateDir));
     await rpc.botPlans.session({
@@ -1386,6 +1546,7 @@ test(
     assert.equal(calls, 1);
     assert.equal(daemon.storage.listRuns(scope.workspaceId).length, 0);
     assert.equal(daemon.storage.listRuns(worker.workspaceId).length, 1);
+    assert.equal(daemon.storage.bots.find(target, "run_id", approval.runId).initiatedBy, "job");
   },
 );
 

@@ -1,3 +1,5 @@
+import { runKnowledge } from "./bot-knowledge.js";
+import { automationTemplate } from "@kipivo/client";
 import type { CoreRpcClient } from "@kipivo/client";
 import { BotAutomationInputSchema } from "@kipivo/protocol/domain";
 import { botSchedule } from "./bot-plans.js";
@@ -16,33 +18,21 @@ export async function runBotTools(
   function confirm() {
     if (!args.includes("--confirm")) throw new Error("Review the operation and pass --confirm");
   }
-  if (tool === "knowledge") {
-    const api = client.botKnowledge;
-    if (command === "list") return print(await api.list(scope));
-    if (command === "search")
-      return print(
-        await api.search({
-          ...scope,
-          query: need("query"),
-          projectIds: projects.length ? projects : undefined,
-        }),
-      );
-    if (command === "watch" || command === "unwatch") {
-      confirm();
-      return print(
-        await api.autoRefresh({
-          ...scope,
-          projectId: target(),
-          enabled: command === "watch",
-          confirm: true,
-        }),
-      );
-    }
-    if (command === "build" || command === "clear") {
-      confirm();
-      return print(await api[command]({ ...scope, projectId: target(), confirm: true }));
-    }
-    throw new Error("Expected knowledge list, build, watch, unwatch, clear or search");
+  if (tool === "knowledge")
+    return runKnowledge(
+      client.botKnowledge,
+      scope,
+      command,
+      projects,
+      target,
+      flag,
+      need,
+      confirm,
+      print,
+    );
+  if (tool === "mcp") {
+    const { runBotMcp } = await import("./bot-mcp.js");
+    return runBotMcp(client.botMcp, scope, command, flag, need, confirm, print);
   }
   const api = client.botAutomations;
   if (command === "list")
@@ -73,6 +63,58 @@ export async function runBotTools(
         }),
       ),
     );
+  const instruction = flag("instruction");
+  if (command === "preview" || instruction) {
+    if (
+      (command !== "preview" && command !== "create") ||
+      !instruction ||
+      args.filter((a) => a === "--instruction").length !== 1 ||
+      [
+        "on",
+        "file",
+        "repo",
+        "daily",
+        "weekdays",
+        "interval",
+        "from-run",
+        "prompt",
+        "describe",
+      ].some((arg) => flag(arg) !== undefined)
+    )
+      throw new Error("Give a single --instruction with time and task");
+    const parsed = automationTemplate(
+      instruction,
+      flag("timezone") ?? Intl.DateTimeFormat().resolvedOptions().timeZone,
+    );
+    if (!parsed)
+      throw new Error("Use one schedule followed by a task, e.g. 'every weekday at 9 am check CI'");
+    const { schedule, prompt } = parsed;
+    const preview = BotAutomationInputSchema.pick({
+      name: true,
+      prompt: true,
+      schedule: true,
+      maxRuns: true,
+      failureLimit: true,
+    }).parse({
+      schedule,
+      prompt,
+      name: flag("name") ?? parsed.name,
+      maxRuns: Number(flag("max-runs") ?? 3),
+      failureLimit: Number(flag("failure-limit") ?? 1),
+    });
+    if (command === "preview")
+      return print({ ...preview, ...(await client.botPlans.preview({ schedule })) });
+    return print(
+      await api.create(
+        BotAutomationInputSchema.parse({
+          ...preview,
+          ...scope,
+          threadId: need("thread"),
+          projectId: target(),
+        }),
+      ),
+    );
+  }
   if (command === "create") {
     const event = flag("on");
     const file = flag("file");
@@ -85,21 +127,55 @@ export async function runBotTools(
     )
       throw new Error("Choose one --on event or a time schedule");
     if (file && event !== "file_changed") throw new Error("--file requires --on file_changed");
-    if (event && !["git_commit", "file_changed", "check_failed"].includes(event))
-      throw new Error("Choose --on git_commit, file_changed or check_failed");
+    const github = event?.startsWith("github_");
+    if (flag("repo") && !github) throw new Error("--repo requires a GitHub event");
+    if (
+      event &&
+      ![
+        "git_commit",
+        "file_changed",
+        "check_failed",
+        "github_issue",
+        "github_pr",
+        "github_ci_failed",
+      ].includes(event)
+    )
+      throw new Error(
+        "Choose --on git_commit, file_changed, check_failed, github_issue, github_pr or github_ci_failed",
+      );
+    const projectId = target();
+    const runId = flag("from-run");
+    if (runId && (flag("prompt") !== undefined || flag("thread") !== undefined))
+      throw new Error("Use --from-run without --prompt or --thread");
+    const source = runId
+      ? await client.botLibrary.repeatDraft({ ...scope, projectId, runId })
+      : undefined;
     const draft = BotAutomationInputSchema.parse({
       ...scope,
-      projectId: target(),
-      threadId: need("thread"),
+      projectId,
+      threadId: source?.threadId ?? need("thread"),
       name: need("name"),
-      prompt: need("prompt"),
+      prompt: source?.prompt ?? need("prompt"),
       schedule: event
-        ? { kind: "event", event, ...(event === "file_changed" ? { path: need("file") } : {}) }
+        ? {
+            kind: "event",
+            event,
+            ...(event === "file_changed" ? { path: need("file") } : {}),
+            ...(github ? { repository: need("repo") } : {}),
+          }
         : botSchedule(flag),
       maxRuns: Number(need("max-runs")),
       failureLimit: Number(need("failure-limit")),
     });
-    return print(await api.create(draft));
+    const saved = await api.create(runId ? { ...draft, fromRunId: runId } : draft);
+    if (source)
+      return print({
+        id: saved.id,
+        status: saved.status,
+        projectId: saved.projectId,
+        threadId: saved.threadId,
+      });
+    return print(saved);
   }
   const ref = { ...scope, id: need("id") };
   if (command === "get") return print(await api.get(ref));
