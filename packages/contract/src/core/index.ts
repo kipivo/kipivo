@@ -1,3 +1,4 @@
+import { botMcpContract } from "./bot-mcp.js";
 import { botAutomationsContract } from "./bot-automations.js";
 import { botKnowledgeContract } from "./bot-knowledge.js";
 import { botLibraryContract } from "./bot-library.js";
@@ -213,6 +214,7 @@ export const coreContract = {
   botLibrary: botLibraryContract,
   botJobs: botJobsContract,
   botAutomations: botAutomationsContract,
+  botMcp: botMcpContract,
   botKnowledge: botKnowledgeContract,
   health: oc.output(
     z.object({

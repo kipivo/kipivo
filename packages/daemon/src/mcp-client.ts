@@ -1,3 +1,7 @@
+import { readBotResponse } from "./bot-tools-http.js";
+import { BotMcpToolSchema, type BotMcpServer } from "@kipivo/protocol/domain";
+import { redactSecrets } from "@kipivo/core";
+import { z } from "zod";
 import { spawn, type ChildProcessWithoutNullStreams } from "node:child_process";
 import {
   McpToolBridge,
@@ -127,6 +131,61 @@ export class McpClientRuntime {
   readonly #fetchImpl: typeof fetch;
   #nextHttpId = 1;
 
+  async discoverManaged(serverId: string, endpoint: string): Promise<BotMcpServer["tools"]> {
+    const config: McpRuntimeServerConfig = {
+      serverId,
+      endpoint,
+      transport: "http_sse",
+      readOnlyByDefault: false,
+      headers: {},
+    };
+    this.registerServer(config);
+    const init = await this.#rpc(serverId, "initialize", {
+      protocolVersion: "2025-06-18",
+      capabilities: {},
+      clientInfo: { name: "kipivo", version: "1" },
+    });
+    const { protocolVersion } = z
+      .object({ protocolVersion: z.enum(["2025-03-26", "2025-06-18", "2025-11-25"]) })
+      .parse(init);
+    config.headers!["MCP-Protocol-Version"] = protocolVersion;
+    await this.#rpc(serverId, "notifications/initialized", {});
+    const { tools } = z
+      .object({
+        tools: z
+          .array(
+            z.object({
+              name: z.string(),
+              description: z.string().optional(),
+              inputSchema: z.record(z.string(), z.unknown()),
+              annotations: z.object({ readOnlyHint: z.boolean().optional() }).optional(),
+            }),
+          )
+          .max(64),
+        nextCursor: z.never().optional(),
+      })
+      .parse(await this.#rpc(serverId, "tools/list", {}));
+    if (new Set(tools.map((t) => t.name)).size !== tools.length)
+      throw new Error("MCP_DUPLICATE_TOOL");
+    return tools
+      .map((t) => {
+        const tool = BotMcpToolSchema.parse({
+          name: t.name,
+          description: redactSecrets(t.description ?? "").slice(0, 400),
+          inputSchema: redactSecrets(JSON.stringify(t.inputSchema)),
+          readOnly: t.annotations?.readOnlyHint === true,
+        });
+        this.bridge.registerTool({
+          serverId,
+          toolName: tool.name,
+          description: tool.description,
+          readOnly: tool.readOnly,
+        });
+        return tool;
+      })
+      .sort((a, b) => a.name.localeCompare(b.name));
+  }
+
   constructor(options: { fetchImpl?: typeof fetch } = {}) {
     this.#fetchImpl = options.fetchImpl ?? globalThis.fetch;
   }
@@ -157,7 +216,7 @@ export class McpClientRuntime {
   }
 
   listTools(): McpToolDescriptor[] {
-    return this.bridge.listTools();
+    return this.bridge.listTools().filter((t) => this.#configs.has(t.serverId));
   }
 
   async discoverTools(serverId: string): Promise<McpToolDescriptor[]> {
@@ -230,29 +289,39 @@ export class McpClientRuntime {
 
     if (config.transport === "http_sse") {
       const id = this.#nextHttpId++;
+      const notification = method.startsWith("notifications/");
       const res = await this.#fetchImpl(config.endpoint, {
+        redirect: "error",
+        credentials: "omit",
+        signal: AbortSignal.timeout(12_000),
         method: "POST",
         headers: {
           "content-type": "application/json",
           accept: "application/json, text/event-stream",
           ...config.headers,
         },
-        body: JSON.stringify({ jsonrpc: "2.0", id, method, params }),
+        body: JSON.stringify({ jsonrpc: "2.0", ...(notification ? {} : { id }), method, params }),
       });
       if (!res.ok) {
+        void res.body?.cancel().catch(() => {});
         throw new Error(`MCP HTTP server "${serverId}" returned HTTP ${res.status}`);
       }
-      const contentType = res.headers.get("content-type") ?? "";
-      const text = await res.text();
-      let payloadText = text.trim();
-      if (contentType.includes("text/event-stream")) {
-        const dataLines = text
-          .split(/\r?\n/)
-          .filter((l) => l.startsWith("data:"))
-          .map((l) => l.slice(5).trim());
-        payloadText = dataLines[dataLines.length - 1] ?? "{}";
+      if (notification) {
+        void res.body?.cancel().catch(() => {});
+        return;
       }
-      const rpcRes = JSON.parse(payloadText) as JsonRpcResponse;
+      if (method === "initialize" && config.headers) {
+        const session = res.headers.get("Mcp-Session-Id");
+        if (session) {
+          if (!/^[!-~]{1,256}$/.test(session)) throw new Error("MCP_SESSION");
+          config.headers["Mcp-Session-Id"] = session;
+        }
+      }
+      const contentType = res.headers.get("content-type") ?? "";
+      const rpcRes: JsonRpcResponse = contentType.includes("text/event-stream")
+        ? await readMcpEvent(res, id)
+        : JSON.parse(await readBotResponse(res, 512 * 1024));
+      if (rpcRes.jsonrpc !== "2.0" || rpcRes.id !== id) throw new Error("MCP_BAD_RESPONSE");
       if (rpcRes.error) {
         throw new Error(`MCP JSON-RPC error ${rpcRes.error.code}: ${rpcRes.error.message}`);
       }
@@ -272,5 +341,37 @@ export class McpClientRuntime {
       conn.stop();
     }
     this.#stdioConns.clear();
+  }
+}
+
+// A stream can contain progress notifications or remain open after our response.
+async function readMcpEvent(res: Response, id: number): Promise<JsonRpcResponse> {
+  const reader = res.body?.getReader();
+  if (!reader) throw new Error("MCP_EMPTY_EVENT");
+  let buffer = "",
+    size = 0;
+  const decoder = new TextDecoder();
+  try {
+    for (;;) {
+      const { value, done } = await reader.read();
+      size += value?.length ?? 0;
+      if (size > 512 * 1024) throw new Error("MCP_EVENT_TOO_LARGE");
+      buffer += decoder.decode(value, { stream: !done });
+      const messages = buffer.split(/\r?\n\r?\n/);
+      buffer = done ? "" : messages.pop()!;
+      for (const event of messages) {
+        const text = event
+          .split(/\r?\n/)
+          .filter((line) => line.startsWith("data:"))
+          .map((line) => line.slice(5).trim())
+          .join("\n");
+        if (!text) continue;
+        const payload = JSON.parse(text);
+        if (payload.id === id) return payload;
+      }
+      if (done) throw new Error("MCP_NO_RESPONSE");
+    }
+  } finally {
+    void reader.cancel().catch(() => {});
   }
 }

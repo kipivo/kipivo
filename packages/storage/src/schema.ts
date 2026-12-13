@@ -1,3 +1,4 @@
+import { BOT_MCP_SQL } from "./bot-mcp.js";
 import { BOT_AUTOMATIONS_SQL } from "./bot-automations.js";
 import { BOT_KNOWLEDGE_SQL } from "./bot-knowledge.js";
 import { BOT_LIBRARY_SQL } from "./bot-library.js";
@@ -79,6 +80,7 @@ smart_search INTEGER NOT NULL DEFAULT 0,
 CREATE INDEX IF NOT EXISTS idx_bot_history ON bot_turns(bot_id,thread_id,seq);
 ${BOT_LIBRARY_SQL}
 ${BOT_JOBS_SQL}
+${BOT_MCP_SQL}
 ${BOT_AUTOMATIONS_SQL}
 ${BOT_KNOWLEDGE_SQL}
 

@@ -305,3 +305,4 @@ export const BotThreadSchema = BotScopeSchema.extend({
 export type BotThread = z.infer<typeof BotThreadSchema>;
 
 export * from "./bot-plans.js";
+export * from "./bot-mcp.js";

@@ -1,3 +1,5 @@
+import { BotMcpService, createBotMcpRouter } from "./bot-mcp.js";
+import { BotMcpEndpointSchema } from "@kipivo/protocol/domain";
 import { createBotFolders, outsideProfiles } from "./bot-folders.js";
 import { createBotLibraryRouter } from "./bot-library.js";
 import { BotAutomationService, createBotAutomationRouter } from "./bot-automations.js";
@@ -348,7 +350,14 @@ export async function startDaemon(options: StartDaemonOptions = {}): Promise<Run
   const partials = new Map<string, string>();
   const progressKey = (scope: { botId: string; workspaceId: string; requestId: string }) =>
     JSON.stringify([scope.workspaceId, scope.botId, scope.requestId]);
+  const botMcp = new BotMcpService({
+    storage,
+    active: (now) => botPlans.active(now),
+    nowMs: clock.nowMs,
+    ...(options.mcpFetchImpl ? { fetchImpl: options.mcpFetchImpl } : {}),
+  });
   const router = osImpl.router({
+    botMcp: createBotMcpRouter(botMcp),
     botLibrary: createBotLibraryRouter({ storage, botService, clock, ids }),
     botKnowledge: createBotKnowledgeRouter(botKnowledge),
     botAutomations: createBotAutomationRouter(botAutomations),
@@ -644,11 +653,17 @@ export async function startDaemon(options: StartDaemonOptions = {}): Promise<Run
         tools: mcpRuntime.listTools(),
       })),
       register: osImpl.mcp.register.handler(async ({ input }) => {
+        if (
+          input.transport !== "http_sse" ||
+          input.args ||
+          !BotMcpEndpointSchema.safeParse(input.endpoint).success
+        )
+          throw new ORPCError("BAD_REQUEST");
         mcpRuntime.registerServer({
           serverId: input.serverId,
           transport: input.transport,
           endpoint: input.endpoint,
-          ...(input.args ? { args: input.args } : {}),
+
           ...(input.readOnlyByDefault !== undefined
             ? { readOnlyByDefault: input.readOnlyByDefault }
             : {}),
@@ -877,6 +892,7 @@ export async function startDaemon(options: StartDaemonOptions = {}): Promise<Run
     botKnowledge.close();
     botAutomations.close();
     botJobs.close();
+    botMcp.close();
     mcpRuntime.stop();
     await new Promise<void>((resolve) => {
       server.close(() => resolve());
