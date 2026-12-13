@@ -1,0 +1,19 @@
+apps/desktop/tests/windows/installed.mjs
+  s_d4677f991ef9c9::t_bec5af897b4064 12,30,62-63,72,76-82,85-118,178,181-190,199
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.6.24",
+  "base_commit_sha": "17c0655a14d85e0e0c9f5fff767d29dba27eb77d",
+  "prompts": {},
+  "sessions": {
+    "s_d4677f991ef9c9": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a26948-4d46-7850-be4d-bff71f744bc8",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "Zack <heyloyep@gmail.com>"
+    }
+  }
+}
