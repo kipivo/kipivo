@@ -1,0 +1,85 @@
+apps/desktop/src/features/assistant/assistant-notes.tsx
+  s_e55190b31b2b4c::t_d9a037ac52bbee 3,42-45,47-52,54-64
+apps/desktop/src/features/assistant/assistant-review.tsx
+  s_e55190b31b2b4c::t_3c9eb258d5a4f7 3,177-178,181-182,186-190,196-199
+apps/desktop/src/features/assistant/assistant-settings.tsx
+  s_e55190b31b2b4c::t_a1decbefa5bbb1 2,36,40-47,49-50,53-101
+apps/desktop/src/features/assistant/bot-operations.tsx
+  s_e55190b31b2b4c::t_297e59423f3cc3 4,95-110,121-123,129-130,132,134-139,142-143,145,147-152,155-156,158,160-161,163-170,316-317,320-326
+apps/desktop/src/features/assistant/executor-picker.tsx
+  s_e55190b31b2b4c::t_745877c0300cde 1,54-85
+apps/desktop/src/features/bot/bot-actions.tsx
+  s_e55190b31b2b4c::t_dc299c62ac03f7 4,163-164,166,169-170,172-176,234-236,239-247
+apps/desktop/src/features/bot/bot-automations.tsx
+  s_e55190b31b2b4c::t_af0fca652cbe86 14,172-196,208-223
+apps/desktop/src/features/bot/bot-chat-model.tsx
+  s_e55190b31b2b4c::t_7c3142ae07f6af 3,36-39,46-47
+apps/desktop/src/features/bot/bot-fallback.tsx
+  s_e55190b31b2b4c::t_6f27a3f9664531 6,53-54
+apps/desktop/src/features/bot/bot-history.tsx
+  s_e55190b31b2b4c::t_fcbb3e3aa01754 8,149-150
+apps/desktop/src/features/bot/bot-knowledge-links.tsx
+  s_e55190b31b2b4c::t_84e6ec067dcc9c 12,27-29,32-37,53-67,241-243,246-254,257-267,270-277,477-493
+apps/desktop/src/features/bot/bot-library.tsx
+  s_e55190b31b2b4c::t_3d591aa962971c 4-5,12,30-49
+apps/desktop/src/features/bot/bot-memories.tsx
+  s_e55190b31b2b4c::t_06b4e7bc47a232 4,368-370,375-379,406-408,412-413,416-427,430-437
+apps/desktop/src/features/bot/bot-plans.tsx
+  s_e55190b31b2b4c::t_16ea4b5a615546 10,287-313,321-335,377-379,382,385,390,395-400
+apps/desktop/src/features/bot/bot-review.tsx
+  s_e55190b31b2b4c::t_7bea89f93794fc 4,112-114,118-123
+apps/desktop/src/features/bot/bot-settings.tsx
+  s_e55190b31b2b4c::t_5eb35d24940aae 1,6,111,130-134,136-141,145,298-299,303-304,309-313
+apps/desktop/src/features/bot/bot-skills.tsx
+  s_e55190b31b2b4c::t_d2aba3e2da8dc5 5,298-300,304-305,308-315
+apps/desktop/src/features/bot/bot-task-confirmation.tsx
+  s_e55190b31b2b4c::t_f6964d446d324c 5,70-85
+apps/desktop/src/features/bot/bot-usage.tsx
+  s_e55190b31b2b4c::t_9392276288720f 1,12,91-93,96-104,107-116,244-259
+apps/desktop/src/features/bot/bot-workbench.tsx
+  s_e55190b31b2b4c::t_f2a340e369c203 2,39-40,43-49
+apps/desktop/src/features/bot/job-planning.tsx
+  s_e55190b31b2b4c::t_26af7fe5994560 1,81-91,124-137
+apps/desktop/src/features/bot/job-steps.tsx
+  s_e55190b31b2b4c::t_bce07de8266f7d 1,55-56,58,61-62,64,68-75,78,81-82,85-89,113-115,119-124
+apps/desktop/src/features/cockpit/workspace-terminal.tsx
+  s_e55190b31b2b4c::t_cc9684030a3681 6,95-96,99-101
+apps/desktop/src/features/onboarding/desktop-sign-in.tsx
+  s_e55190b31b2b4c::t_1cbc3cfca75616 2,5,34,50,63,242-246,249,252,254-259,364
+apps/desktop/src/features/onboarding/workspace-setup.tsx
+  s_e55190b31b2b4c::t_43a037b8ab2508 1,3,131,186,367-376
+apps/desktop/src/features/settings/account-settings.tsx
+  s_e55190b31b2b4c::t_5d847ec7d8041f 1-2,49,74
+apps/desktop/src/lib/bot-chat-model.ts
+  s_e55190b31b2b4c::t_eec383b350f116 8-11
+apps/desktop/tests/composer/browser.mjs
+  s_e55190b31b2b4c::t_60d5dcf116ff57 39-41,64,79-80,308-325,369-370,459,462-463,468-469
+apps/desktop/tests/composer/fixture.jsx
+  s_e55190b31b2b4c::t_76cb2dafd33650 19
+apps/web/src/routes/__root.tsx
+  s_e55190b31b2b4c::t_ffc79c7504f917 7,15-23,64,87
+packages/i18n/src/desktop.ts
+  s_e55190b31b2b4c::t_b152688ed3e7b2 9
+packages/i18n/src/i18n.test.tsx
+  s_e55190b31b2b4c::t_df2555e83452f0 40-48,59
+packages/i18n/src/react.tsx
+  s_e55190b31b2b4c::t_ba9e1968953446 35,37-44,48
+packages/i18n/src/web.ts
+  s_e55190b31b2b4c::t_1866aed0f6fbc4 9
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.6.24",
+  "base_commit_sha": "0efad97f628ce83fdfcaa3781c057dcd7ca4a629",
+  "prompts": {},
+  "sessions": {
+    "s_e55190b31b2b4c": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a26aaa-d752-7e80-9400-c84c24230650",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "Zack <heyloyep@gmail.com>"
+    }
+  }
+}
