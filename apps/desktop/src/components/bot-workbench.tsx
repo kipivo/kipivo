@@ -217,6 +217,48 @@ export function BotWorkbench({
         )}
         {data && (tab === "today" || tab === "center") && (
           <section className="space-y-2">
+            <details className="rounded-lg border border-border p-3 text-xs">
+              <summary className="cursor-pointer font-medium">
+                {t("preview.daily")} · {activity.daily.time || t("preview.off")}
+              </summary>
+              <p className="my-2">{activity.daily.brief}</p>
+              <p className="my-2 text-muted-foreground">{t("preview.dailyHelp")}</p>
+              <label className="inline-flex items-center gap-2">
+                <input
+                  type="checkbox"
+                  checked={!!activity.daily.time}
+                  onChange={(e) => void activity.daily.enable(e.target.checked ? "18:00" : "")}
+                />
+                {t("preview.notify")}
+              </label>
+              {activity.daily.time && (
+                <input
+                  type="time"
+                  className="ml-2 border border-border rounded p-1"
+                  aria-label={t("preview.daily")}
+                  value={activity.daily.time}
+                  onChange={(e) => {
+                    if (e.target.value) void activity.daily.enable(e.target.value);
+                  }}
+                />
+              )}
+              {activity.daily.failed && <p role="alert">{t("preview.noticeError")}</p>}
+              <p className="my-2 font-medium">{t("preview.muted")}</p>
+              {data.bots.flatMap((b) =>
+                b.folders
+                  .filter((f) => f.valid)
+                  .map((f) => (
+                    <label className="flex items-center gap-2 py-1" key={f.id}>
+                      <input
+                        type="checkbox"
+                        checked={activity.daily.muted.includes(f.id)}
+                        onChange={() => activity.daily.toggle(f.id)}
+                      />
+                      {b.name} / {f.name}
+                    </label>
+                  )),
+              )}
+            </details>
             <label className="flex items-center gap-2 text-sm">
               <input
                 type="checkbox"
@@ -384,6 +426,16 @@ export function BotWorkbench({
               <TaskResult
                 key={JSON.stringify([active.id, active.at, refresh])}
                 event={active}
+                onFollow={(threadId) =>
+                  onOpen({
+                    id: crypto.randomUUID(),
+                    botId: active.botId,
+                    workspaceId: active.workspaceId,
+                    projectId: active.projectId,
+                    threadId,
+                    followRun: active.id,
+                  })
+                }
                 caption={label(active) + " · " + status(active)}
                 rpc={rpc}
                 userId={userId}
@@ -445,11 +497,28 @@ function Health({
   const t = useTranslations();
   const [service, setService] = useState<NativeStatus>();
   const [runner, setRunner] = useState(false);
+  const [login, setLogin] = useState<string>();
+  const [applying, setApplying] = useState(false);
+  const [loginError, setLoginError] = useState(false);
+  async function setLoginItem(enabled?: boolean) {
+    setApplying(true);
+    setLoginError(false);
+    try {
+      const status = await invoke<string>("kipivo_login_item", { enabled: enabled ?? null });
+      setLogin(status);
+      if (enabled !== undefined && status === "unavailable") setLoginError(true);
+    } catch {
+      setLoginError(true);
+    } finally {
+      setApplying(false);
+    }
+  }
   const [shortcut, setShortcut] = useState(false);
   const [profiles, setProfiles] = useState<Profile[]>();
   const [tests, setTests] = useState<Record<string, "pass" | "bad" | "testing">>({});
   const [notice, setNotice] = useState<boolean>();
   useEffect(() => {
+    void setLoginItem();
     void invoke<NativeStatus>("kipivo_daemon_status")
       .then(setService)
       .catch(() => {});
@@ -507,6 +576,25 @@ function Health({
         {line(t("desk.service"), !!data && !!service?.running)}
         {line(t("desk.runner"), runner)}
         {line(t("desk.background"), !!data?.background)}
+        {login &&
+          login !== "unsupported" &&
+          line(
+            t("preview.autostart"),
+            login === "enabled",
+            <input
+              aria-label={t("preview.autostart")}
+              type="checkbox"
+              checked={login === "enabled" || login === "approval"}
+              disabled={applying}
+              onChange={(e) => void setLoginItem(e.target.checked)}
+            />,
+            login === "approval"
+              ? t("preview.loginApproval")
+              : login === "off"
+                ? t("preview.off")
+                : t("preview.loginUnavailable"),
+          )}
+        {loginError && <p role="alert">{t("preview.loginError")}</p>}
         {line(
           t("desk.keep"),
           !!service?.keepRunningOnWindowClose,

@@ -1,3 +1,4 @@
+import { previewZh } from "./bot-preview.js";
 import { actionsZh } from "./bot-actions.js";
 import { knowledgeZh } from "./bot-knowledge.js";
 import { botWorkbenchZh } from "./bot-workbench.js";
@@ -11,6 +12,7 @@ import { common } from "../common.js";
 import type { en } from "./en.js";
 
 export const zh = defineLocale<typeof en>()({
+  preview: previewZh,
   ...actionsZh,
   ...botWorkbenchZh,
   ...knowledgeZh,

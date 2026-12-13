@@ -1,3 +1,4 @@
+import { BotConsult, UsageLine } from "./bot-consult";
 import { ReplyActions, SteerTask, type SendDirective } from "./bot-actions";
 import { canSteerRun } from "../lib/task-target";
 import { FollowUpEditor, StopReply } from "./bot-chat-controls";
@@ -119,6 +120,7 @@ export function BotPane({
     followRef.current = next;
     setFollow(next);
   }
+  const [retry, setRetry] = useState<string>();
   const [partial, setPartial] = useState("");
   const [attachments, setAttachments] = useState<BotAttachment[]>([]);
   const [selection, setSelection] = useState("");
@@ -229,6 +231,7 @@ export function BotPane({
     id: string | undefined,
     items: BotHistoryEntry[],
   ) {
+    setRetry(undefined);
     setGoalId(undefined);
     setBrowserUrl("");
     setBot(next);
@@ -302,6 +305,23 @@ export function BotPane({
         return;
       }
       await load(targetBot, destination.threadId);
+      if (destination.followRun && destination.projectId && destination.threadId) {
+        const entry = await rpc.botWorkbench.result({
+          workspaceId: targetBot.workspaceId,
+          botId: targetBot.id,
+          runId: destination.followRun,
+        });
+        if (entry.recovery.threadId !== destination.threadId) throw Error("BOT_REQUEST_CONFLICT");
+        const projectId = destination.projectId;
+        const runId = destination.followRun;
+        const existing = readSelection(
+          `${selectionKey}.${targetBot.id}.${destination.threadId}.draft`,
+        );
+        if (!existing) {
+          setDraft(t("preview.resume", { run: runId }));
+          setProjectIds([projectId]);
+        }
+      }
       if (destination.tab) setTab(destination.tab);
       if (destination.tab === "jobs") setGoalId(destination.goalId);
       return;
@@ -370,6 +390,7 @@ export function BotPane({
   const reportActions = { rpc, threadId: thread, onThread: openThread, onTask: suggest, onRun };
   async function ask() {
     if (!bot || !chat.model || !draft.trim() || busy) return;
+    setRetry(undefined);
     const folders = included.map((item) => item.id);
     const target = selection === "auto" ? undefined : chat.model.name + " · " + chat.model.modelId;
     let question: Omit<BotQuestion, "requestId"> = {
@@ -400,6 +421,11 @@ export function BotPane({
       setPending({ requestId, target });
       const turn = await askWithProgress(rpc, { ...question, requestId }, setPartial).catch(
         (error) => {
+          if (
+            error instanceof Error &&
+            /^(BOT_MODEL_(BUSY|TIMEOUT|AUTH|QUOTA|FAILED|CHANGED)|BOT_BUDGET)$/.test(error.message)
+          )
+            setRetry(requestId);
           // Retrying a failed queued turn must use the same reviewed destination.
           if (question.modelRevision && !selection) setSelection(question.modelRevision);
           throw error;
@@ -695,7 +721,23 @@ export function BotPane({
                 <BotMemoriesPanel key={bot.id} rpc={rpc} bot={bot} busy={busy} perform={perform} />
               </div>
             ) : tab === "browser" ? (
-              <BotBrowser key={bot.id} userId={userId} botId={bot.id} initialUrl={browserUrl} />
+              <BotBrowser
+                key={bot.id}
+                userId={userId}
+                botId={bot.id}
+                initialUrl={browserUrl}
+                onExcerpt={
+                  !draft && !attachments.length && !proposal
+                    ? (text) => {
+                        setDraft(t("preview.fromBrowser") + "\n" + text);
+                        setProjectIds([]);
+                        setSearch("");
+                        setSmart(false);
+                        setTab("chat");
+                      }
+                    : undefined
+                }
+              />
             ) : tab === "plans" ? (
               <BotPlansPane
                 key={bot.id}
@@ -794,6 +836,14 @@ export function BotPane({
                         </div>
                       )}
                       <ReplyActions
+                        onAdopt={
+                          !draft && !attachments.length && !proposal
+                            ? (answer) => {
+                                setDraft(answer.slice(0, 8000));
+                                composer.current?.focus();
+                              }
+                            : undefined
+                        }
                         onLink={(url) => {
                           setBrowserUrl(url);
                           setTab("browser");
@@ -1071,6 +1121,21 @@ export function BotPane({
                             composer.current?.focus();
                           }}
                         />
+                        <BotConsult
+                          scope={scope}
+                          question={draft}
+                          projectIds={included.map((f) => f.id)}
+                          rpc={rpc}
+                          threadId={thread}
+                          models={models}
+                          primary={chat.model}
+                          disabled={busy || !!attachments.length || !!search.trim() || smart}
+                          onDraft={(text) => {
+                            setDraft(text);
+                            setRetry(undefined);
+                            composer.current?.focus();
+                          }}
+                        />
                         {thread && !busy && (
                           <BotThreadSummary
                             key={JSON.stringify([
@@ -1090,6 +1155,31 @@ export function BotPane({
                           />
                         )}
                       </div>
+                      {retry && !pending && (
+                        <div
+                          className="space-y-1 rounded-lg border border-border p-3 text-xs"
+                          role="status"
+                        >
+                          <p>
+                            {t("preview.retry", {
+                              name:
+                                selection === "auto"
+                                  ? t("studio.routeHelp")
+                                  : chat.model
+                                    ? [chat.model.name, chat.model.modelId, chat.model.origin].join(
+                                        " · ",
+                                      )
+                                    : "—",
+                              files: attachments.length,
+                              folders: included.length,
+                            })}
+                          </p>
+                          <UsageLine key={retry} scope={scope} rpc={rpc} />
+                          <Button size="sm" variant="ghost" onClick={() => setTab("usage")}>
+                            {t("preview.budget")}
+                          </Button>
+                        </div>
+                      )}
                       {(pending || follow.text) && (
                         <FollowUpEditor
                           value={follow}
@@ -1140,7 +1230,7 @@ export function BotPane({
                             className="shrink-0"
                             onClick={() => void perform(ask)}
                           >
-                            {t(busy ? "bot.wait" : "bot.send")}
+                            {t(busy ? "bot.wait" : retry ? "preview.retrySend" : "bot.send")}
                           </Button>
                         )}
                       </div>

@@ -62,10 +62,12 @@ export function BotBrowser({
   userId,
   botId,
   initialUrl = "",
+  onExcerpt,
 }: {
   userId: string;
   botId: string;
   initialUrl?: string;
+  onExcerpt?: (text: string) => void;
 }) {
   const t = useTranslations();
   const [busy, setBusy] = useState(false);
@@ -74,10 +76,12 @@ export function BotBrowser({
   const [selector, setSelector] = useState("");
   const [value, setValue] = useState("");
   const [result, setResult] = useState<Result>();
+  const [excerpt, setExcerpt] = useState("");
   const preview = result?.preview;
   async function run(action: Action, approved?: Preview) {
     setBusy(true);
     setError(false);
+    setExcerpt("");
     setResult(undefined);
     const request = {
       userId,
@@ -238,9 +242,35 @@ export function BotBrowser({
             </div>
           )}
           {result?.text && (
-            <pre className="whitespace-pre-wrap break-all rounded-md border border-border p-3 text-xs">
-              {result.text}
-            </pre>
+            <section className="space-y-2">
+              <pre className="whitespace-pre-wrap break-all rounded-md border border-border p-3 text-xs">
+                {result.text}
+              </pre>
+              {onExcerpt &&
+                (excerpt ? (
+                  <>
+                    <textarea
+                      aria-label={t("preview.excerpt")}
+                      className={field}
+                      rows={5}
+                      maxLength={7000}
+                      value={excerpt}
+                      onChange={(e) => setExcerpt(e.target.value)}
+                    />
+                    <p>{t("preview.excerptHelp")}</p>
+                    <Button disabled={!excerpt.trim()} onClick={() => onExcerpt(excerpt)}>
+                      {t("preview.toDraft")}
+                    </Button>
+                  </>
+                ) : (
+                  <Button
+                    variant="secondary"
+                    onClick={() => setExcerpt(result.text!.slice(0, 7000))}
+                  >
+                    {t("preview.excerpt")}
+                  </Button>
+                ))}
+            </section>
           )}
           {result?.screenshotBase64 && (
             <Capture bytes={result.screenshotBase64} label={t("bot.browserScreenshot")} />

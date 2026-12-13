@@ -11,6 +11,7 @@ export function TaskResult({
   userId,
   event,
   caption,
+  onFollow,
   onRun,
 }: {
   rpc: CoreRpcClient;
@@ -18,6 +19,7 @@ export function TaskResult({
   event: BotDeskEvent;
   caption: string;
   onRun: () => void;
+  onFollow: (threadId: string) => void;
 }) {
   const t = useTranslations();
   const [detail, setDetail] = useState<BotDeskDetail>();
@@ -114,6 +116,29 @@ export function TaskResult({
       </header>
       {detail && (
         <>
+          <section className="space-y-2 rounded-lg border border-border p-3 text-xs">
+            <strong>{t("preview.recovery")}</strong>
+            <p>
+              {[
+                detail.recovery.model,
+                detail.recovery.checkpoint &&
+                  t("preview.checkpoint", { sha: detail.recovery.checkpoint }),
+                t("preview.decisions", detail.recovery),
+              ]
+                .filter(Boolean)
+                .join(" · ")}
+            </p>
+            <p>{detail.recovery.guarded ? t("preview.guarded") : t("preview.followHelp")}</p>
+            {detail.recovery.threadId && event.projectId && (
+              <Button
+                size="sm"
+                variant="secondary"
+                onClick={() => onFollow(detail.recovery.threadId!)}
+              >
+                {t("preview.follow")}
+              </Button>
+            )}
+          </section>
           <div className="flex flex-wrap items-center gap-1 border-b border-border pb-2">
             {(["summary", "files", "diff"] as const).map((key) => (
               <Button

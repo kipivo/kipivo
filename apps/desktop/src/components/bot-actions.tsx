@@ -62,9 +62,9 @@ export function SteerTask({ run, send }: { run: Run; send: SendDirective }) {
           ))}
         </div>
         {state === "error" ? (
-          <p role="alert">{t("cockpit.steerError")}</p>
+          <p role="alert">{t("preview.unconfirmed")}</p>
         ) : (
-          state && state !== "busy" && <p role="status">{t("assist.submitted")}</p>
+          state && state !== "busy" && <p role="status">{t("preview.received")}</p>
         )}
       </div>
     </details>
@@ -81,6 +81,7 @@ export function ReplyActions({
   summary,
   busy,
   onOpen,
+  onAdopt,
   onLink,
 }: {
   rpc: CoreRpcClient;
@@ -92,6 +93,7 @@ export function ReplyActions({
   summary?: string;
   busy: boolean;
   onOpen: (bot: Bot, thread: string) => void;
+  onAdopt?: (text: string) => void;
   onLink: (url: string) => void;
 }) {
   const t = useTranslations();
@@ -215,6 +217,19 @@ export function ReplyActions({
           <Button size="sm" disabled={busy} onClick={() => onOpen(result.bot, result.thread)}>
             {t("assist.openReview", { name: result.bot.name })}
           </Button>
+          {onAdopt && (
+            <Button
+              size="sm"
+              variant="secondary"
+              disabled={busy}
+              onClick={() => {
+                onAdopt(result.answer);
+                setPanel(undefined);
+              }}
+            >
+              {t("preview.adopt")}
+            </Button>
+          )}
         </>
       ) : (
         <fieldset className="space-y-2" disabled={pending || busy}>

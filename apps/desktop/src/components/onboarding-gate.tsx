@@ -1,3 +1,4 @@
+import { allowLocal, localApi, productionApi } from "../lib/auth-endpoint";
 import { useTranslations, LanguageSelect } from "@kipivo/i18n/desktop";
 import { authErrorKey, type AuthErrorKey } from "@kipivo/i18n";
 import type { AuthUser } from "@kipivo/auth";
@@ -52,12 +53,12 @@ const CLOUD_ENVIRONMENTS = {
   production: {
     label: "setup.production",
     webOrigin: "https://kipivo.com",
-    apiBaseUrl: "https://api.kipivo.com",
+    apiBaseUrl: productionApi,
   },
   local: {
     label: "setup.development",
     webOrigin: "http://127.0.0.1:3000",
-    apiBaseUrl: "",
+    apiBaseUrl: import.meta.env.DEV ? "" : localApi,
   },
 } as const;
 
@@ -76,7 +77,9 @@ export function DesktopOnboardingGate({
   onSignOut,
 }: DesktopOnboardingGateProps) {
   const t = useTranslations();
-  const [cloudEnv, setCloudEnv] = useState<"production" | "local">("production");
+  const [cloudEnv, setCloudEnv] = useState<"production" | "local">(
+    import.meta.env.VITE_KIPIVO_LOCAL === "1" ? "local" : "production",
+  );
   const activeCloud = CLOUD_ENVIRONMENTS[cloudEnv];
   const authClient = useMemo(
     () => createAuthClient({ apiBaseUrl: activeCloud.apiBaseUrl }),
@@ -352,18 +355,22 @@ export function DesktopOnboardingGate({
                 <div className="flex gap-1">
                   <Button
                     size="sm"
+                    disabled={authBusy}
                     variant={cloudEnv === "production" ? "primary" : "ghost"}
                     onClick={() => setCloudEnv("production")}
                   >
                     kipivo.com
                   </Button>
-                  <Button
-                    size="sm"
-                    variant={cloudEnv === "local" ? "primary" : "ghost"}
-                    onClick={() => setCloudEnv("local")}
-                  >
-                    {t("setup.local")}
-                  </Button>
+                  {allowLocal && (
+                    <Button
+                      size="sm"
+                      disabled={authBusy}
+                      variant={cloudEnv === "local" ? "primary" : "ghost"}
+                      onClick={() => setCloudEnv("local")}
+                    >
+                      {t("setup.local")}
+                    </Button>
+                  )}
                 </div>
               </div>
 

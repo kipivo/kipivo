@@ -268,3 +268,32 @@ mod tests {
         fs::remove_dir_all(base).unwrap();
     }
 }
+
+// Only the current application is eligible. No command or path is accepted.
+#[tauri::command]
+pub fn kipivo_login_item(enabled: Option<bool>) -> Result<&'static str, String> {
+    #[cfg(target_os = "macos")]
+    {
+        use smappservice_rs::{AppService, ServiceStatus, ServiceType};
+        let service = AppService::new(ServiceType::MainApp);
+        if let Some(on) = enabled {
+            if on {
+                service.register()
+            } else {
+                service.unregister()
+            }
+            .map_err(|_| "Login item update failed".to_string())?;
+        }
+        Ok(match service.status() {
+            ServiceStatus::NotRegistered => "off",
+            ServiceStatus::Enabled => "enabled",
+            ServiceStatus::RequiresApproval => "approval",
+            ServiceStatus::NotFound => "unavailable",
+        })
+    }
+    #[cfg(not(target_os = "macos"))]
+    {
+        let _ = enabled;
+        Ok("unsupported")
+    }
+}

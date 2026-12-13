@@ -1,3 +1,4 @@
+import { useDaily } from "./use-daily";
 import type { CoreRpcClient } from "@kipivo/client";
 import type { BotDesk } from "@kipivo/protocol/domain";
 import { useEffect, useMemo, useState } from "react";
@@ -66,7 +67,13 @@ export function useBotActivity(rpc: CoreRpcClient, connected: boolean, userId?: 
   }, [rpc, connected, refresh, watch]);
   const brief = useMemo(() => taskBrief(data?.events ?? []), [data]);
   const projects = watch && data ? projectChanges(data.bots, baseline).changes : [];
+  const daily = useDaily(
+    data,
+    userId,
+    projects.map((p) => p.id),
+  );
   return {
+    daily,
     projects,
     watch,
     setWatch: (v: boolean) => {

@@ -8,6 +8,7 @@ import { quickEntries, quickShortcut } from "../lib/bot-quick-access";
 
 export type BotDestination = {
   goalId?: string;
+  followRun?: string;
   tab?: "jobs" | "plans" | "automations" | "folders" | "usage";
   id: string;
   workspaceId: string;

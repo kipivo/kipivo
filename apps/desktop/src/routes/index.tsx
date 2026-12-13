@@ -1,3 +1,4 @@
+import { allowedEndpoint, allowLocal } from "../lib/auth-endpoint";
 import { useBotActivity } from "../components/use-bot-activity";
 import { BotFloatChat } from "../components/bot-workbench-chat";
 import { BotWorkbench } from "../components/bot-workbench";
@@ -83,10 +84,7 @@ function readStoredAccount(): (DesktopAuthAccount & { nativeToken?: boolean }) |
     if (!raw) return null;
     const parsed = JSON.parse(raw) as DesktopAuthAccount & { nativeToken?: boolean };
     if (!parsed?.user?.id || !parsed.expiresAt) return null;
-    if (
-      !sessionValid(parsed.expiresAt) ||
-      !["", "https://api.kipivo.com"].includes(parsed.apiBaseUrl)
-    ) {
+    if (!sessionValid(parsed.expiresAt) || !allowedEndpoint(parsed.apiBaseUrl, allowLocal)) {
       window.localStorage.removeItem(AUTH_STORAGE_KEY);
       return null;
     }
@@ -905,10 +903,15 @@ function LocalCockpit({
     try {
       const result = await client.sendCommand({
         workspaceId: activeWorkspaceId,
+        expectedVersion: activeRun?.version,
         body: { type: "run.steer", runId: activeRunId, message: directive, mode },
       });
       if (!result.ok) {
         setStatusBanner(result.message);
+        return;
+      }
+      if (result.data.directiveReceived !== true) {
+        setStatusBanner(t("preview.unconfirmed"));
         return;
       }
       setSteerDrafts((prev) => ({ ...prev, [activeRunId]: "" }));
@@ -1397,7 +1400,7 @@ function LocalCockpit({
                   expectedVersion: run.version,
                   body: { type: "run.steer", runId: run.id, message, mode },
                 });
-                return result.ok;
+                return result.ok && result.data.directiveReceived === true;
               }}
               onCancelRun={handleCancelRun}
               onVisibleRuns={setInlineRunIds}

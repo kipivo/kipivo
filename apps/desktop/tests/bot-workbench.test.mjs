@@ -101,3 +101,41 @@ test("project reminders compare the acknowledged revision and forget removed bin
   assert.deepEqual(projectChanges([], changed.next).next, {});
   assert.equal(projectChanges(items("b"), { [changed.changes[0].key]: "b" }).changes.length, 0);
 });
+
+test("daily digest uses local time, catches up once, and excludes muted projects", async () => {
+  const { deliveryDay, dailyBrief } = await import("../src/lib/bot-workbench.ts");
+  const now = new Date(2026, 11, 13, 18, 14);
+  assert.equal(deliveryDay(now, "18:15", null), undefined);
+  assert.equal(deliveryDay(now, "25:00", null), undefined);
+  const day = deliveryDay(now, "18:00", null);
+  assert.ok(day);
+  assert.equal(deliveryDay(now, "18:00", day), undefined);
+  const event = {
+    at: now.toISOString(),
+    workspaceId: "w",
+    botId: "b",
+    kind: "run",
+    state: "failed",
+  };
+  assert.deepEqual(
+    dailyBrief(
+      [
+        { ...event, id: "x", projectId: "p" },
+        { ...event, id: "y", projectId: "q" },
+        { ...event, id: "z", kind: "report", projectId: "q" },
+      ],
+      ["p"],
+      now,
+    ),
+    { attention: 1, working: 0, finished: 1, reports: 1 },
+  );
+});
+test("release account restoration rejects development endpoints", async () => {
+  const { allowedEndpoint } = await import("../src/lib/auth-endpoint.ts");
+  assert.equal(allowedEndpoint("https://api.kipivo.com", false), true);
+  for (const url of ["", "http://127.0.0.1:3001"]) {
+    assert.equal(allowedEndpoint(url, false), false);
+    assert.equal(allowedEndpoint(url, true), true);
+  }
+  assert.equal(allowedEndpoint("https://api.kipivo.com.example.org", true), false);
+});

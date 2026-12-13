@@ -254,6 +254,7 @@ fn cockpit_commands() -> impl Fn(tauri::ipc::Invoke<tauri::Wry>) -> bool + Send 
         workbench::kipivo_open_main,
         workbench::kipivo_open_chat,
         workbench::kipivo_shortcut_available,
+        workbench::kipivo_login_item,
         workbench::kipivo_export_result,
         workbench::kipivo_edit_reply,
         kipivo_open_external_url,

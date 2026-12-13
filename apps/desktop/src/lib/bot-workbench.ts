@@ -111,3 +111,24 @@ export function projectChanges(
     changes: projects.filter((item) => !item.revision || next[item.key] !== item.revision),
   };
 }
+
+export function dailyBrief(events: BotDeskEvent[], muted: string[], now = new Date()) {
+  const visible = events.filter((e) => !e.projectId || !muted.includes(e.projectId));
+  const { attention, working, finished } = taskBrief(visible, now.getTime());
+  const start = new Date(now);
+  start.setHours(0, 0, 0, 0);
+  const reports = visible.filter((e) => e.kind === "report" && Date.parse(e.at) >= start.getTime());
+  return {
+    attention: attention.length,
+    working: working.length,
+    finished: finished.length,
+    reports: reports.length,
+  };
+}
+export function deliveryDay(now: Date, at: string, previous: string | null) {
+  if (!/^([01]\d|2[0-3]):[0-5]\d$/.test(at)) return;
+  const [h, m] = at.split(":").map(Number);
+  if (now.getHours() * 60 + now.getMinutes() < h! * 60 + m!) return;
+  const day = [now.getFullYear(), now.getMonth() + 1, now.getDate()].join("-");
+  return day === previous ? undefined : day;
+}

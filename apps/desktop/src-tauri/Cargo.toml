@@ -28,3 +28,4 @@ tauri-plugin-notification = "2"
 
 [target.'cfg(target_os = "macos")'.dependencies]
 objc2 = "0.6"
+smappservice-rs = "0.1.3"
