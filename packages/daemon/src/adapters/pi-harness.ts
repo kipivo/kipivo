@@ -3,12 +3,7 @@ import { profileToPiModel } from "../shared/pi-model.js";
 
 export { profileToPiModel } from "../shared/pi-model.js";
 import type { LocalFsStorage } from "@kipivo/storage";
-import {
-  Agent,
-  type AgentTool,
-  type AgentToolResult,
-  type StreamFn,
-} from "@earendil-works/pi-agent-core";
+import { Agent, type StreamFn } from "@earendil-works/pi-agent-core";
 import type { Model } from "@earendil-works/pi-ai";
 import { streamSimple as streamAnthropic } from "@earendil-works/pi-ai/api/anthropic-messages";
 import { streamSimple as streamOpenAi } from "@earendil-works/pi-ai/api/openai-completions";
@@ -25,6 +20,8 @@ import {
   type McpToolDescriptor,
   type ModelProviderProfile,
 } from "@kipivo/core";
+import { createRunnerBridgedTools } from "./pi-tools.js";
+type Charge = NonNullable<ReturnType<NonNullable<PiHarnessAdapterOptions["meter"]>>>;
 
 type TranscriptStore = Pick<LocalFsStorage, "readTranscriptLines" | "appendTranscriptLine">;
 
@@ -272,20 +269,8 @@ export class PiHarnessAdapter implements HarnessAdapterPort {
     throw lastError instanceof Error ? lastError : new Error("All provider profiles failed");
   }
 
-  async #runWithProfile(
-    ctx: HarnessRunContext,
-    profile: ModelProviderProfile,
-  ): Promise<HarnessRunResult> {
-    ctx.reportModel?.(profile.name, profile.provider, profile.modelId);
-    const model = profileToPiModel(profile);
-    const resolvedKey =
-      this.#options.resolveApiKeyForProfile?.(profile) ??
-      (profile.secretKeyName ? this.#options.resolveApiKey?.(profile.secretKeyName) : undefined) ??
-      this.#options.apiKey;
-
-    if (!resolvedKey && !this.#options.streamFn)
-      throw new Error("Missing API key. Save it in Settings → Provider Keys.");
-    const tools = createRunnerBridgedTools(
+  #tools(ctx: HarnessRunContext) {
+    return createRunnerBridgedTools(
       {
         ...ctx,
         executeTool: async (input) => {
@@ -312,6 +297,8 @@ export class PiHarnessAdapter implements HarnessAdapterPort {
       },
       this.#options.mcpTools ?? [],
     );
+  }
+  #systemPrompt(ctx: HarnessRunContext, profile: ModelProviderProfile) {
     const skillIndex = ctx.run.environment
       ? botSkillGuidance(ctx.skills)
       : ctx.skills.length > 0
@@ -342,7 +329,7 @@ export class PiHarnessAdapter implements HarnessAdapterPort {
       }
     }
 
-    const systemPrompt = [
+    return [
       "You are Kipivo's local-first engineering agent.",
       `Workspace: ${ctx.run.workspaceId} | Project: ${ctx.project.name} (${ctx.project.kind}) | ModelProfile: ${profile.name}`,
       "All file, search, diff, checkpoint, and shell tools execute inside Kipivo Runner's isolated workspace boundary.",
@@ -351,7 +338,12 @@ export class PiHarnessAdapter implements HarnessAdapterPort {
     ]
       .filter(Boolean)
       .join("\n");
-
+  }
+  #modelStream(
+    ctx: HarnessRunContext,
+    profile: ModelProviderProfile,
+    resolvedKey: string | undefined,
+  ) {
     const baseStream: StreamFn =
       this.#options.streamFn ??
       ((m, context, options) => {
@@ -365,14 +357,95 @@ export class PiHarnessAdapter implements HarnessAdapterPort {
         return streamOpenAi(m as Model<"openai-completions">, context, mergedOptions);
       });
 
-    let charge: ReturnType<NonNullable<PiHarnessAdapterOptions["meter"]>>;
+    let charge: Charge | undefined;
+    function settle(...args: Parameters<Charge>) {
+      const pending = charge;
+      charge = undefined;
+      pending?.(...args);
+    }
     const streamFn: StreamFn = (m, context, options) => {
       // Pi can request a final round after a tool abort. Stop before metering or dispatch.
       if (ctx.signal.aborted || options?.signal?.aborted) throw new Error("Run cancelled");
-      charge?.();
+      settle();
       charge = this.#options.meter?.(ctx, profile, JSON.stringify(context).length);
       return baseStream(m, context, options);
     };
+
+    return { streamFn, settle };
+  }
+  #observe(ctx: HarnessRunContext, agent: Agent, settle: Charge) {
+    const state: {
+      lastAssistantText: string;
+      budgetExceededReason: string | null;
+      streamErrorReason: string | null;
+    } = {
+      lastAssistantText: "",
+      budgetExceededReason: null,
+      streamErrorReason: null,
+    };
+    const unsubscribe = agent.subscribe((event) => {
+      if (event.type === "message_update" && event.assistantMessageEvent.type === "text_delta") {
+        const delta = event.assistantMessageEvent.delta;
+        state.lastAssistantText += delta;
+        ctx.emitStreamChunk("token.delta", { delta });
+      } else if (event.type === "message_end") {
+        const msg = event.message as {
+          role?: string;
+          stopReason?: string;
+          errorMessage?: string;
+          usage?: { input?: number; output?: number; cost?: { total?: number } };
+        };
+        if (msg.role === "assistant") {
+          settle(msg.usage, JSON.stringify(event.message).length);
+        }
+        if (msg.role === "assistant" && msg.stopReason === "error") {
+          state.streamErrorReason = msg.errorMessage ?? "Provider stream error";
+        }
+        if (this.#options.budget && msg.role === "assistant" && msg.usage) {
+          const snap = this.#options.budget.record({
+            inputTokens: msg.usage.input ?? 0,
+            outputTokens: msg.usage.output ?? 0,
+            costUsd: msg.usage.cost?.total ?? 0,
+          });
+          if (snap.exceeded) {
+            state.budgetExceededReason = snap.reason ?? "Run budget exceeded";
+            agent.abort();
+          }
+        }
+      } else if (event.type === "tool_execution_start") {
+        ctx.emitStreamChunk("tool.call", {
+          toolCallId: event.toolCallId,
+          toolName: event.toolName,
+          ...(ctx.run.environment ? {} : { args: event.args }),
+        });
+      } else if (event.type === "tool_execution_end") {
+        ctx.emitStreamChunk("tool.result", {
+          toolCallId: event.toolCallId,
+          toolName: event.toolName,
+          isError: event.isError,
+        });
+      }
+    });
+
+    return { state, unsubscribe };
+  }
+  async #runWithProfile(
+    ctx: HarnessRunContext,
+    profile: ModelProviderProfile,
+  ): Promise<HarnessRunResult> {
+    ctx.reportModel?.(profile.name, profile.provider, profile.modelId);
+    const model = profileToPiModel(profile);
+    const resolvedKey =
+      this.#options.resolveApiKeyForProfile?.(profile) ??
+      (profile.secretKeyName ? this.#options.resolveApiKey?.(profile.secretKeyName) : undefined) ??
+      this.#options.apiKey;
+
+    if (!resolvedKey && !this.#options.streamFn)
+      throw new Error("Missing API key. Save it in Settings → Provider Keys.");
+
+    const tools = this.#tools(ctx);
+    const systemPrompt = this.#systemPrompt(ctx, profile);
+    const { streamFn, settle } = this.#modelStream(ctx, profile, resolvedKey);
     const agent = new Agent({
       initialState: {
         systemPrompt,
@@ -394,56 +467,10 @@ export class PiHarnessAdapter implements HarnessAdapterPort {
     };
     ctx.signal.addEventListener("abort", onRunAbort, { once: true });
 
-    let lastAssistantText = "";
-    let budgetExceededReason: string | null = null;
-    let streamErrorReason: string | null = null;
     // Bot conversation state lives in Core. Keep compiled preferences and source out of logs.
     const transcripts = ctx.run.environment ? undefined : this.#options.transcripts;
 
-    const unsubscribe = agent.subscribe((event) => {
-      if (event.type === "message_update" && event.assistantMessageEvent.type === "text_delta") {
-        const delta = event.assistantMessageEvent.delta;
-        lastAssistantText += delta;
-        ctx.emitStreamChunk("token.delta", { delta });
-      } else if (event.type === "message_end") {
-        const msg = event.message as {
-          role?: string;
-          stopReason?: string;
-          errorMessage?: string;
-          usage?: { input?: number; output?: number; cost?: { total?: number } };
-        };
-        if (msg.role === "assistant") {
-          charge?.(msg.usage, JSON.stringify(event.message).length);
-          charge = undefined;
-        }
-        if (msg.role === "assistant" && msg.stopReason === "error") {
-          streamErrorReason = msg.errorMessage ?? "Provider stream error";
-        }
-        if (this.#options.budget && msg.role === "assistant" && msg.usage) {
-          const snap = this.#options.budget.record({
-            inputTokens: msg.usage.input ?? 0,
-            outputTokens: msg.usage.output ?? 0,
-            costUsd: msg.usage.cost?.total ?? 0,
-          });
-          if (snap.exceeded) {
-            budgetExceededReason = snap.reason ?? "Run budget exceeded";
-            agent.abort();
-          }
-        }
-      } else if (event.type === "tool_execution_start") {
-        ctx.emitStreamChunk("tool.call", {
-          toolCallId: event.toolCallId,
-          toolName: event.toolName,
-          ...(ctx.run.environment ? {} : { args: event.args }),
-        });
-      } else if (event.type === "tool_execution_end") {
-        ctx.emitStreamChunk("tool.result", {
-          toolCallId: event.toolCallId,
-          toolName: event.toolName,
-          isError: event.isError,
-        });
-      }
-    });
+    const { state, unsubscribe } = this.#observe(ctx, agent, settle);
 
     try {
       const promptInput = this.#options.compileRunPrompt
@@ -452,7 +479,7 @@ export class PiHarnessAdapter implements HarnessAdapterPort {
 
       let directive = promptInput;
       for (;;) {
-        if (ctx.signal.aborted || budgetExceededReason) break;
+        if (ctx.signal.aborted || state.budgetExceededReason) break;
         if (transcripts) {
           appendTranscriptRecord(transcripts, ctx.run.workspaceId, {
             runId: ctx.run.id,
@@ -462,18 +489,18 @@ export class PiHarnessAdapter implements HarnessAdapterPort {
           });
         }
 
-        streamErrorReason = null;
-        lastAssistantText = "";
+        state.streamErrorReason = null;
+        state.lastAssistantText = "";
         try {
           await agent.prompt(directive);
         } catch (err) {
-          if (handle.interruptSteers.length === 0 || budgetExceededReason) throw err;
+          if (handle.interruptSteers.length === 0 || state.budgetExceededReason) throw err;
         }
         const stateError =
-          streamErrorReason ??
+          state.streamErrorReason ??
           (agent.state as { errorMessage?: string; error?: string }).errorMessage ??
           (agent.state as { error?: string }).error;
-        if (stateError && handle.interruptSteers.length === 0 && !budgetExceededReason) {
+        if (stateError && handle.interruptSteers.length === 0 && !state.budgetExceededReason) {
           throw new ProviderStreamError(`Provider stream error (${profile.name}): ${stateError}`);
         }
 
@@ -487,11 +514,11 @@ export class PiHarnessAdapter implements HarnessAdapterPort {
         throw new Error("Run cancelled");
       }
 
-      if (budgetExceededReason) {
-        throw new Error(`BudgetGuard aborted run: ${budgetExceededReason}`);
+      if (state.budgetExceededReason) {
+        throw new Error(`BudgetGuard aborted run: ${state.budgetExceededReason}`);
       }
 
-      if (!lastAssistantText) {
+      if (!state.lastAssistantText) {
         const messages = agent.state.messages;
         for (let i = messages.length - 1; i >= 0; i -= 1) {
           const msg = messages[i];
@@ -500,14 +527,14 @@ export class PiHarnessAdapter implements HarnessAdapterPort {
               .filter((part): part is { type: "text"; text: string } => part.type === "text")
               .map((part) => part.text);
             if (texts.length > 0) {
-              lastAssistantText = texts.join("\n");
+              state.lastAssistantText = texts.join("\n");
               break;
             }
           }
         }
       }
 
-      const summary = lastAssistantText || "Session completed";
+      const summary = state.lastAssistantText || "Session completed";
       if (transcripts) {
         appendTranscriptRecord(transcripts, ctx.run.workspaceId, {
           runId: ctx.run.id,
@@ -523,232 +550,10 @@ export class PiHarnessAdapter implements HarnessAdapterPort {
         resolvedModelId: profile.modelId,
       };
     } finally {
-      charge?.();
+      settle();
       ctx.signal.removeEventListener("abort", onRunAbort);
       unsubscribe();
       this.#activeSessions.delete(ctx.run.id);
     }
   }
-}
-
-function createRunnerBridgedTools(
-  ctx: HarnessRunContext,
-  mcpTools: readonly McpToolDescriptor[],
-): AgentTool[] {
-  const wrapResult = (outputJson: string, ok: boolean): AgentToolResult<{ ok: boolean }> => ({
-    content: [{ type: "text", text: outputJson }],
-    details: { ok },
-  });
-
-  const readTool: AgentTool = {
-    name: "read",
-    label: "Read File",
-    description: "Read a file inside the isolated project worktree",
-    parameters: {
-      type: "object",
-      properties: { path: { type: "string" } },
-      required: ["path"],
-      additionalProperties: false,
-    },
-    execute: async (_id, params) => {
-      const p = params as { path: string };
-      const res = await ctx.executeTool({
-        toolName: "read",
-        targetPath: p.path,
-        arguments: { path: p.path },
-      });
-      return wrapResult(res.outputJson, res.ok);
-    },
-  };
-
-  const writeTool: AgentTool = {
-    name: "write",
-    label: "Write File",
-    description: "Write a file inside the isolated project worktree",
-    parameters: {
-      type: "object",
-      properties: {
-        path: { type: "string" },
-        content: { type: "string" },
-      },
-      required: ["path", "content"],
-      additionalProperties: false,
-    },
-    execute: async (_id, params) => {
-      const p = params as { path: string; content: string };
-      const res = await ctx.executeTool({
-        toolName: "write",
-        targetPath: p.path,
-        arguments: { path: p.path, content: p.content },
-      });
-      return wrapResult(res.outputJson, res.ok);
-    },
-  };
-
-  const editTool: AgentTool = {
-    name: "edit",
-    label: "Edit File",
-    description: "Replace an exact target snippet in a file inside the isolated project worktree",
-    parameters: {
-      type: "object",
-      properties: {
-        path: { type: "string" },
-        target: { type: "string" },
-        replacement: { type: "string" },
-      },
-      required: ["path", "target", "replacement"],
-      additionalProperties: false,
-    },
-    execute: async (_id, params) => {
-      const p = params as { path: string; target: string; replacement: string };
-      const res = await ctx.executeTool({
-        toolName: "edit",
-        targetPath: p.path,
-        arguments: { path: p.path, target: p.target, replacement: p.replacement },
-      });
-      return wrapResult(res.outputJson, res.ok);
-    },
-  };
-
-  const listTool: AgentTool = {
-    name: "list",
-    label: "List Directory",
-    description: "List files and directories inside the isolated project worktree",
-    parameters: {
-      type: "object",
-      properties: { path: { type: "string" } },
-      additionalProperties: false,
-    },
-    execute: async (_id, params) => {
-      const p = (params ?? {}) as { path?: string };
-      const res = await ctx.executeTool({
-        toolName: "list",
-        ...(p.path ? { targetPath: p.path } : {}),
-        arguments: { path: p.path ?? "." },
-      });
-      return wrapResult(res.outputJson, res.ok);
-    },
-  };
-
-  const grepTool: AgentTool = {
-    name: "grep",
-    label: "Search Worktree",
-    description: "Search for a text pattern inside the isolated project worktree",
-    parameters: {
-      type: "object",
-      properties: {
-        pattern: { type: "string" },
-        path: { type: "string" },
-        maxMatches: { type: "number" },
-      },
-      required: ["pattern"],
-      additionalProperties: false,
-    },
-    execute: async (_id, params) => {
-      const p = params as { pattern: string; path?: string; maxMatches?: number };
-      const res = await ctx.executeTool({
-        toolName: "grep",
-        ...(p.path ? { targetPath: p.path } : {}),
-        arguments: {
-          pattern: p.pattern,
-          ...(p.path ? { path: p.path } : {}),
-          ...(p.maxMatches !== undefined ? { maxMatches: p.maxMatches } : {}),
-        },
-      });
-      return wrapResult(res.outputJson, res.ok);
-    },
-  };
-
-  const gitDiffTool: AgentTool = {
-    name: "git_diff",
-    label: "Worktree Git Diff",
-    description: "Inspect the unified git diff of changes in the isolated worktree",
-    parameters: {
-      type: "object",
-      properties: { baseRef: { type: "string" } },
-      additionalProperties: false,
-    },
-    execute: async (_id, params) => {
-      const p = (params ?? {}) as { baseRef?: string };
-      const res = await ctx.executeTool({
-        toolName: "git_diff",
-        arguments: p.baseRef ? { baseRef: p.baseRef } : {},
-      });
-      return wrapResult(res.outputJson, res.ok);
-    },
-  };
-
-  const checkpointTool: AgentTool = {
-    name: "checkpoint_create",
-    label: "Create Checkpoint",
-    description: "Commit a snapshot checkpoint inside the isolated worktree branch",
-    parameters: {
-      type: "object",
-      properties: { message: { type: "string" } },
-      additionalProperties: false,
-    },
-    execute: async (_id, params) => {
-      const p = (params ?? {}) as { message?: string };
-      const res = await ctx.executeTool({
-        toolName: "checkpoint_create",
-        arguments: p.message ? { message: p.message } : {},
-      });
-      return wrapResult(res.outputJson, res.ok);
-    },
-  };
-
-  const bashTool: AgentTool = {
-    name: "bash",
-    label: "Run Shell Command",
-    description: "Execute a shell command inside the isolated project worktree (approval-gated)",
-    parameters: {
-      type: "object",
-      properties: { cmd: { type: "string" } },
-      required: ["cmd"],
-      additionalProperties: false,
-    },
-    execute: async (_id, params) => {
-      const p = params as { cmd: string };
-      const res = await ctx.executeTool({
-        toolName: "bash",
-        arguments: { cmd: p.cmd },
-      });
-      return wrapResult(res.outputJson, res.ok);
-    },
-  };
-
-  const bridgedMcpTools: AgentTool[] = mcpTools.map((tool) => {
-    const actionName = `mcp.${tool.serverId}.${tool.toolName}`;
-    return {
-      name: actionName,
-      label: `${tool.serverId}:${tool.toolName}`,
-      description: `${tool.description} (PolicyEngine & Approval gated)`,
-      parameters: {
-        type: "object",
-        properties: {},
-        additionalProperties: true,
-      },
-      execute: async (_id, params) => {
-        const args =
-          params && typeof params === "object" ? (params as Record<string, unknown>) : {};
-        const res = await ctx.executeTool({
-          toolName: actionName,
-          arguments: args,
-        });
-        return wrapResult(res.outputJson, res.ok);
-      },
-    };
-  });
-
-  return [
-    readTool,
-    writeTool,
-    editTool,
-    listTool,
-    grepTool,
-    gitDiffTool,
-    checkpointTool,
-    bashTool,
-    ...bridgedMcpTools,
-  ];
 }
