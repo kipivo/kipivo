@@ -1,0 +1,19 @@
+apps/web/src/routes/oauth.consent.tsx
+  s_e55190b31b2b4c::t_749d0b43140a23 2,56,63,69-70,84
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.6.24",
+  "base_commit_sha": "8f27c9bcd35eb8b7ab1ec8f15dfb8540e821c5fc",
+  "prompts": {},
+  "sessions": {
+    "s_e55190b31b2b4c": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a26aaa-d752-7e80-9400-c84c24230650",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "Zack <heyloyep@gmail.com>"
+    }
+  }
+}
