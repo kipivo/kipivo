@@ -14,7 +14,7 @@
 
 ## 配置容器
 
-默认镜像为 `node:24-slim`。Runner 不自动下载镜像。主机管理员可以在启动 Core 之前设置以下变量。生产环境建议固定可信镜像摘要。镜像需要提供 `/bin/sh`、`/bin/sleep` 和 `/bin/tar`。
+默认镜像为 `node:24-slim`。执行任务时 Runner 不自动下载镜像。主机管理员可以在启动 Core 之前设置以下变量。生产环境建议固定可信镜像摘要。镜像需要提供 `/bin/sh`、`/bin/sleep` 和 `/bin/tar`。
 
 ```sh
 export KIPIVO_BOT_IMAGE=node:24-slim
@@ -29,6 +29,32 @@ export KIPIVO_BOT_REMOTE_HOST=ssh://runner@trusted-host
 ```sh
 docker ps -a --filter label=io.kipivo.bot-sandbox=true
 ```
+
+## 在发送项目之前检查
+
+在主机上使用登录后的 `kipivo bot sandbox`。也可以在同一主机直接用 `kipivod sandbox`，无需启动 Core。两者都读取**当前终端**的环境和 Docker 配置，使用与任务相同的 Runner 检查逻辑。请让常驻服务使用相同的镜像、SSH 配置、Runner 二进制和环境变量，修改后重新启动服务。预检不会配置账号或替用户接受 SSH 主机指纹。
+
+```sh
+kipivo bot sandbox preview --root "$PROJECT"
+kipivo bot sandbox preview --root "$PROJECT" --paths
+kipivo bot sandbox check local
+kipivo bot sandbox check remote
+kipivo bot sandbox probe remote
+```
+
+- `preview` 只在本机读取指定目录，使用任务实际的快照过滤与限额，默认返回文件数、目录数和字节数。加 `--paths` 显示会发送的相对路径，包括目录，不显示文件内容。它不会连接 Docker 或 SSH。请保护输出中的路径信息。Git 应预览实际工作树，直接预览仓库会包含当前磁盘上符合条件的未提交文件。此次预览不锁定后续发送内容，每次执行前 Runner 都会重新采集快照。
+- `check` 检查本机隔离能力，或检查 Docker 端点连接及已安装镜像的系统、架构和镜像 ID。容器要求 Linux 镜像，不支持声明额外数据卷。返回的资源限制为 Runner 的配置值。每次创建容器前再次检查镜像，并按检查出的镜像 ID 创建。
+- `probe` 还会用临时测试文件运行一次实际沙箱，检查传入、过滤和回写。容器探测还检查用户身份、工作目录、网络接口等。不会传入项目、用户命令或模型密钥。若失败，检查 SSH 认证、Docker 权限、镜像工具和资源限制。本机容器可将 `remote` 替换为 `container`。
+
+### 在已有 Docker 主机上准备镜像
+
+```sh
+export KIPIVO_BOT_REMOTE_HOST=ssh://runner@trusted-host
+export KIPIVO_BOT_IMAGE=node:24-slim
+kipivo bot sandbox prepare remote --confirm
+```
+
+仅在显式确认后，`prepare` 才会尝试为目标 Docker 主机安装缺少的镜像，然后执行上述探测。它不会安装 Docker、配置 SSH、替换已有镜像或部署 Core。拉取仅支持匿名访问，私有镜像请由管理员事先安装。输出 `pulled` 表示是否拉取，`probe` 表示探测通过，`projectUploaded` 固定为 `false`。拉取的镜像由管理员维护，不会随容器销毁。正式使用推荐将 `KIPIVO_BOT_IMAGE` 配置成带仓库摘要的不可变引用。
 
 ## 文件和执行限制
 
@@ -45,4 +71,11 @@ docker ps -a --filter label=io.kipivo.bot-sandbox=true
 ```sh
 cargo test --bin kipivod local_docker_only_updates_selected_tree -- --ignored
 cargo test --test bot remote_docker_over_loopback -- --ignored
+```
+
+要验收真实 SSH，请准备专用 Docker 主机和预装镜像，先完成 SSH 主机指纹验证和非交互认证。以下用例只向指定主机发送临时测试文件和固定命令，验证真实 Runner 的读写、失败回滚和隔离，并在 cgroup v2 上核对 CPU、内存和进程配额。连接使用 Docker CLI 的 SSH 配置，可用 SSH 主机别名。测试不自动拉取镜像，不改变系统 SSH 配置。测试变量与正式配置分开，普通 `cargo test` 不运行此用例。
+
+```sh
+KIPIVO_TEST_BOT_REMOTE_HOST=ssh://runner@test-host \
+  cargo test --test bot remote_docker_over_ssh -- --ignored
 ```

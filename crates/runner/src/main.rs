@@ -84,6 +84,17 @@ fn now_iso_approx() -> String {
 }
 
 fn main() {
+    // Local, explicit diagnostics run before spool creation and never start IPC.
+    if env::args().nth(1).as_deref() == Some("sandbox") {
+        match sandbox::diagnose(&env::args().skip(2).collect::<Vec<_>>()) {
+            Ok(output) => println!("{output}"),
+            Err(error) => {
+                eprintln!("{error}");
+                std::process::exit(1);
+            }
+        }
+        return;
+    }
     let cfg = parse_args();
     let mut spool = SpoolStore::new(&cfg.state_dir).expect("initialize spool store");
     let mut pool = ConcurrencyPool::new(cfg.max_concurrency);

@@ -1,8 +1,10 @@
 //! The Core supplies a trusted target and environment after policy/approval.
 //! Untrusted commands run only in a disposable snapshot, never in that target.
+mod diagnostics;
 mod docker;
 mod snapshot;
 
+pub use diagnostics::diagnose;
 use kipivo_wire::BotEnvironment;
 use snapshot::Snapshot;
 use std::io::{Read, Write};

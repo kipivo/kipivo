@@ -84,20 +84,107 @@ fn settings(environment: BotEnvironment, budget: &Budget<'_>) -> Result<(String,
         endpoint
     };
     let image = env::var("KIPIVO_BOT_IMAGE").unwrap_or_else(|_| "node:24-slim".into());
+    if image.is_empty()
+        || image.len() > 512
+        || image.starts_with('-')
+        || !image
+            .bytes()
+            .all(|c| c.is_ascii_alphanumeric() || b"@.-_/:".contains(&c))
+    {
+        return Err("Invalid KIPIVO_BOT_IMAGE reference".into());
+    }
     Ok((host, image))
 }
 
-pub(super) fn validate(environment: BotEnvironment) -> Result<(), String> {
+struct Image {
+    id: String,
+    arch: String,
+}
+
+fn inspect(host: &str, image: &str, budget: &Budget<'_>) -> Result<Image, String> {
+    let output = budget.execute(
+        docker(host).args([
+            "image",
+            "inspect",
+            "--format",
+            r#"{{.Os}} {{.Architecture}} {{.Id}} {{json (index .Config "Volumes")}}"#,
+            "--",
+            image,
+        ]),
+        None,
+    )?;
+    if !output.status.success() {
+        return Err("Cannot inspect sandbox image. Check Docker access, SSH authentication and image installation".into());
+    }
+    let info = String::from_utf8_lossy(&output.stdout);
+    let fields = info.split_whitespace().collect::<Vec<_>>();
+    // A VOLUME directive could make parts of the container writable outside tmpfs.
+    let ["linux", arch, id, "null" | "{}"] = fields.as_slice() else {
+        return Err("Sandbox requires a Linux image without declared volumes".into());
+    };
+    if !id
+        .strip_prefix("sha256:")
+        .is_some_and(|v| v.len() == 64 && v.bytes().all(|c| c.is_ascii_hexdigit()))
+        || !arch.bytes().all(|c| c.is_ascii_alphanumeric() || c == b'_')
+    {
+        return Err("Invalid Docker image identity".into());
+    }
+    Ok(Image {
+        id: id.to_string(),
+        arch: arch.to_string(),
+    })
+}
+
+pub(super) fn preflight(
+    environment: BotEnvironment,
+    prepare: bool,
+) -> Result<serde_json::Value, String> {
     let budget = Budget {
-        deadline: Instant::now() + Duration::from_secs(5),
+        deadline: Instant::now() + Duration::from_secs(if prepare { 300 } else { 12 }),
         cancelled: &AtomicBool::new(false),
     };
     let (host, image) = settings(environment, &budget)?;
-    checked(budget.execute(
-        docker(&host).args(["image", "inspect", "--format", "{{.Id}}", "--", &image]),
-        None,
-    )?)
-    .map(|_| ())
+    let mut pulled = false;
+    if prepare {
+        // Anonymous public pulls only. Never forward host registry credentials to
+        // the SSH endpoint. Retain a preinstalled (possibly private) image unchanged.
+        let status = budget.execute(
+            docker(&host).args(["image", "inspect", "--format", "{{.Id}}", "--", &image]),
+            None,
+        )?;
+        if !status.status.success() {
+            let config = tempfile::tempdir().map_err(|e| e.to_string())?;
+            // An empty config can cause Docker to discover a default OS
+            // credential helper. An unused, empty auth entry disables discovery.
+            std::fs::write(
+                config.path().join("config.json"),
+                r#"{"auths":{"kipivo.invalid":{}}}"#,
+            )
+            .map_err(|_| "Cannot prepare anonymous Docker config")?;
+            let pull = budget.execute(
+                docker(&host)
+                    .env("DOCKER_CONFIG", config.path())
+                    .env_remove("DOCKER_AUTH_CONFIG")
+                    .args(["image", "pull", "--quiet", "--", &image]),
+                None,
+            )?;
+            if !pull.status.success() {
+                return Err("Cannot install sandbox image. Check Docker, SSH and registry access or install a trusted image manually".into());
+            }
+            pulled = true;
+        }
+    }
+    let verified = inspect(&host, &image, &budget)?;
+    Ok(serde_json::json!({
+        "transport":if environment==BotEnvironment::Remote {"ssh"} else {"unix"},
+        "imageId":verified.id,"architecture":verified.arch,"pulled":pulled,
+        "network":"none","cpu":1,"memoryMiB":512,"pids":128,
+        "workMiB":128,"tmpMiB":32,"uid":65534,
+    }))
+}
+
+pub(super) fn validate(environment: BotEnvironment) -> Result<(), String> {
+    preflight(environment, false).map(|_| ())
 }
 
 pub(super) fn run(
@@ -107,6 +194,8 @@ pub(super) fn run(
     budget: &Budget<'_>,
 ) -> Result<(Output, Snapshot), String> {
     let (host, image) = settings(environment, budget)?;
+    // Pin each create to the exact image inspected for this command.
+    let image = inspect(&host, &image, budget)?.id;
     let id = checked(
         budget.execute(
             docker(&host).args([

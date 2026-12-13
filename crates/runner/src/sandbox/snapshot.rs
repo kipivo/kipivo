@@ -90,6 +90,23 @@ impl Snapshot {
         Ok(())
     }
 
+    pub(super) fn preview(&self, paths: bool) -> serde_json::Value {
+        let files = self
+            .entries
+            .values()
+            .filter(|e| matches!(e, Entry::File { .. }))
+            .count();
+        let mut result = serde_json::json!({
+            "files":files,"directories":self.entries.len() - files,"bytes":self.size,
+            "maxEntries":MAX_ENTRIES, "maxBytes":MAX_BYTES, "maxDepth":MAX_DEPTH,
+            "uploaded":false
+        });
+        if paths {
+            result["paths"] = serde_json::json!(self.entries.keys().collect::<Vec<_>>());
+        }
+        result
+    }
+
     pub(super) fn archive(&self) -> io::Result<Vec<u8>> {
         let mut tar = tar::Builder::new(Vec::new());
         for (path, entry) in &self.entries {
