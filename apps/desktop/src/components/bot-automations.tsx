@@ -11,7 +11,7 @@ import type {
   BotAutomationAction,
   BotAutomationReason,
 } from "@kipivo/protocol/domain";
-import { Button } from "@kipivo/ui/web";
+import { Button, CronEditor } from "@kipivo/ui/web";
 import { useEffect, useMemo, useState } from "react";
 import { botField } from "./bot-settings";
 
@@ -263,30 +263,25 @@ export function BotAutomationDraft({
             t(file && !eventSchedule ? "tools.invalidFile" : "tools.eventFileHint")}
         </p>
       ) : (
-        <>
-          <div className="grid grid-cols-2 gap-3">
-            <label>
-              {t("tools.time")}
-              <input
-                className={botField}
-                maxLength={120}
-                value={time}
-                onChange={(e) => setTime(e.target.value)}
-              />
-            </label>
-            <label>
-              {t("tools.timezone")}
-              <input className={botField} value={zone} onChange={(e) => setZone(e.target.value)} />
-            </label>
-          </div>
-          <p className="text-xs text-muted-foreground">
-            {next
+        <CronEditor
+          label={t("tools.time")}
+          zoneLabel={t("tools.timezone")}
+          value={time}
+          onChange={setTime}
+          zone={zone}
+          onZoneChange={setZone}
+          validate={(v) => !!planTemplate(v, zone)}
+          presets={[t("settings.hourly"), t("settings.daily"), t("settings.weekdays")].map(
+            (value) => ({ value, label: value }),
+          )}
+          preview={
+            next
               ? `${t("plans.next")} · ${date(next, zone)}`
               : !schedule || preview?.schedule === schedule
                 ? t("tools.invalid")
-                : t("tools.busy")}
-          </p>
-        </>
+                : t("tools.busy")
+          }
+        />
       )}
       <div className="grid grid-cols-2 gap-3">
         <label>

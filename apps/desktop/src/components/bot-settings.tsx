@@ -2,7 +2,7 @@ import { BotTemplatePicker } from "./bot-library";
 import type { CoreRpcClient } from "@kipivo/client";
 import { useTranslations } from "@kipivo/i18n/desktop";
 import type { Bot, BotConfig } from "@kipivo/protocol/domain";
-import { Button } from "@kipivo/ui/web";
+import { Button, ModelPicker, PathPicker } from "@kipivo/ui/web";
 import { invoke } from "@tauri-apps/api/core";
 import { useEffect, useState } from "react";
 
@@ -31,6 +31,8 @@ export function BotEditor({
 }) {
   const t = useTranslations();
   const enabled = profiles.filter((profile) => profile.hasApiKey);
+  const [model, chooseModel] = useState(bot?.modelProfile);
+  const selectedModel = model ?? enabled[0]?.name;
   const [skills, setSkills] = useState<Skill[]>();
   const [skillsError, setSkillsError] = useState(false);
   const [environment, setEnvironment] = useState<Bot["environment"]>(bot?.environment ?? "local");
@@ -56,11 +58,12 @@ export function BotEditor({
         event.preventDefault();
         const data = new FormData(event.currentTarget);
         const value = (key: string) => String(data.get(key) ?? "").trim();
+        if (!enabled.some((p) => p.name === selectedModel)) return;
         onSave({
           name: value("name"),
           avatar: value("avatar"),
           instructions: value("instructions"),
-          modelProfile: value("model") || undefined,
+          modelProfile: selectedModel,
           environment,
           skills: data.getAll("skills").map(String),
         });
@@ -94,29 +97,20 @@ export function BotEditor({
           />
         </label>
       </div>
-      <label className="space-y-1">
-        <span>{t("bot.model")}</span>
-        <select
-          name="model"
-          required
-          disabled={!enabled.length}
-          key={enabled.map((p) => p.name).join("\n")}
-          className={botField}
-          defaultValue={bot?.modelProfile ?? enabled[0]?.name}
-        >
-          {(!enabled.length ||
-            (bot && !enabled.some((profile) => profile.name === bot.modelProfile))) && (
-            <option disabled value={bot?.modelProfile ?? ""}>
-              {bot?.modelProfile ?? t("bot.chooseModel")}
-            </option>
-          )}
-          {enabled.map((p) => (
-            <option key={p.name} value={p.name}>
-              {p.name} · {p.modelId} · {p.baseUrl ?? p.provider}
-            </option>
-          ))}
-        </select>
-      </label>
+      <ModelPicker
+        name="model"
+        label={t("bot.model")}
+        required
+        value={selectedModel ?? null}
+        onChange={chooseModel}
+        disabled={!enabled.length}
+        placeholder={t("bot.chooseModel")}
+        options={enabled.map((p) => ({
+          value: p.name,
+          label: p.name + " · " + p.modelId,
+          description: p.baseUrl ?? p.provider,
+        }))}
+      />
       {!enabled.length && (
         <Button type="button" variant="secondary" onClick={onSettings}>
           {t("cockpit.addKey")}
@@ -236,30 +230,16 @@ export function BotFolders({
           });
         }}
       >
-        <div className="flex items-center gap-2">
-          <input
-            aria-label={t("bot.rootPath")}
-            className={botField}
-            value={path}
-            required
-            maxLength={4096}
-            onChange={(e) => setPath(e.target.value)}
-            placeholder={t("bot.rootPath")}
-          />
-          <Button
-            type="button"
-            disabled={busy}
-            variant="secondary"
-            onClick={() =>
-              void perform(async () => {
-                const picked = await invoke<string | null>("kipivo_pick_folder");
-                if (picked) setPath(picked);
-              })
-            }
-          >
-            {t("bot.pick")}
-          </Button>
-        </div>
+        <PathPicker
+          disabled={busy}
+          required
+          label={t("bot.rootPath")}
+          value={path}
+          maxLength={4096}
+          onChange={setPath}
+          pickLabel={t("bot.pick")}
+          onPick={() => invoke<string | null>("kipivo_pick_folder")}
+        />
         <input
           aria-label={t("bot.folderName")}
           className={botField}

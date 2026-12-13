@@ -6,7 +6,7 @@ import { chatTarget } from "../lib/bot-chat-model";
 import { botRequestError } from "./bot-request-error";
 import type { CoreRpcClient } from "@kipivo/client";
 import { useTranslations } from "@kipivo/i18n/desktop";
-import { Button } from "@kipivo/ui/web";
+import { Button, Select, ComposerInput, MessageList, MessageBubble } from "@kipivo/ui/web";
 import { invoke } from "@tauri-apps/api/core";
 import { useEffect, useState, useRef } from "react";
 
@@ -35,7 +35,7 @@ export function BotFloatChat({ rpc, userId }: { rpc: CoreRpcClient; userId: stri
   >();
   const [attempt, retry] = useState(0);
   const area = useRef<HTMLTextAreaElement>(null);
-  const bottom = useRef<HTMLDivElement>(null);
+
   const active = bots?.find((bot) => bot.botId === current);
   const chat = chatTarget(active?.models ?? [], active?.modelProfile ?? "", selection);
   const clear = () => {
@@ -74,8 +74,7 @@ export function BotFloatChat({ rpc, userId }: { rpc: CoreRpcClient; userId: stri
   }, [current, rpc, attempt]);
   useEffect(() => {
     if (!busy) area.current?.focus();
-    bottom.current?.scrollIntoView();
-  }, [busy, turns, current]);
+  }, [busy, current]);
   async function ask() {
     if (!active || !chat.model || busy || !text.trim()) return;
     const { workspaceId, botId } = active;
@@ -119,28 +118,24 @@ export function BotFloatChat({ rpc, userId }: { rpc: CoreRpcClient; userId: stri
   return (
     <main className="flex h-screen flex-col gap-3 bg-background p-4 text-sm text-foreground">
       <div className="flex items-center gap-2 border-b border-border pb-3">
-        <select
-          value={current}
+        <Select
+          className="min-w-0 flex-1"
+          size="sm"
           aria-label={t("desk.choose")}
-          className="min-w-0 flex-1 truncate rounded border border-border bg-background p-1.5"
-          disabled={busy}
-          onChange={(e) => {
+          value={current || null}
+          disabled={busy || !bots?.length}
+          onChange={(id) => {
             clear();
-            setCurrent(e.target.value);
+            setCurrent(id);
           }}
-        >
-          {bots?.map((item) => (
-            <option value={item.botId} key={item.botId}>
-              {item.name}
-            </option>
-          ))}
-        </select>
+          options={(bots ?? []).map((item) => ({ value: item.botId, label: item.name }))}
+        />
         <Button variant="ghost" size="sm" disabled={busy} onClick={clear}>
           {t("bot.new")}
         </Button>
       </div>
-      <div
-        role="log"
+      <MessageList
+        key={current}
         className="min-h-0 flex-1 space-y-3 overflow-y-auto break-words whitespace-pre-wrap"
       >
         {!turns.length && !busy && (
@@ -150,9 +145,7 @@ export function BotFloatChat({ rpc, userId }: { rpc: CoreRpcClient; userId: stri
         )}
         {turns.map((item, index) => (
           <div key={index} className="space-y-2">
-            <p className="ml-auto w-fit max-w-[88%] rounded-lg bg-muted px-3 py-2">
-              {item.question}
-            </p>
+            <MessageBubble role="user">{item.question}</MessageBubble>
             <div className="flex items-center justify-between gap-2">
               <span className="truncate text-xs text-muted-foreground">{item.answeredBy}</span>
               <CopyReply text={item.answer} />
@@ -162,8 +155,7 @@ export function BotFloatChat({ rpc, userId }: { rpc: CoreRpcClient; userId: stri
         ))}
         {pending && <WaitingForReply target={pending.target} />}
         {error && <p role="alert">{t(error)}</p>}
-        <div ref={bottom} />
-      </div>
+      </MessageList>
       <form
         className="space-y-1 rounded-lg border border-border p-2 focus-within:border-primary"
         onSubmit={(e) => {
@@ -192,7 +184,7 @@ export function BotFloatChat({ rpc, userId }: { rpc: CoreRpcClient; userId: stri
         {chat.input.modelProfile && (
           <p className="text-xs text-muted-foreground">{t("studio.shareHistory")}</p>
         )}
-        <textarea
+        <ComposerInput
           className="w-full resize-none bg-transparent p-1 outline-none"
           maxLength={8000}
           ref={area}
@@ -202,12 +194,7 @@ export function BotFloatChat({ rpc, userId }: { rpc: CoreRpcClient; userId: stri
           aria-label={t("bot.prompt")}
           disabled={busy || !active}
           onChange={(e) => setText(e.target.value)}
-          onKeyDown={(e) => {
-            if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {
-              e.preventDefault();
-              void ask();
-            }
-          }}
+          onSubmitText={() => void ask()}
         />
         <div className="flex items-center justify-between">
           {active ? (

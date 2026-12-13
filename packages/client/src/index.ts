@@ -250,3 +250,5 @@ export { sessionValid, refreshLocalSession } from "./session.js";
 
 export { automationTemplate, planTemplate } from "./bot-plan-template.js";
 export { jobBoard, jobReport, canReviseJob, editableJobStep } from "./bot-job-board.js";
+
+export { verifyMobilePairing, type MobileTicket } from "./mobile-pairing.js";

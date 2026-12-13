@@ -1,3 +1,4 @@
+import { createTaskDispatcher } from "../lib/task-dispatch";
 import { allowedEndpoint, allowLocal } from "../lib/auth-endpoint";
 import { useBotActivity } from "../components/use-bot-activity";
 import { BotFloatChat } from "../components/bot-workbench-chat";
@@ -42,7 +43,7 @@ import type {
   Run,
   Workspace,
 } from "@kipivo/protocol/domain";
-import { Badge, Button, ChatComposer } from "@kipivo/ui/web";
+import { Badge, Button, ChatComposer, Select } from "@kipivo/ui/web";
 import { createFileRoute } from "@tanstack/react-router";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
@@ -318,6 +319,10 @@ function LocalCockpit({
   const [activePtyId, setActivePtyId] = useState<string>("pty_active");
   const [ptyOwner, setPtyOwner] = useState<PtyOwner>("human");
   const [promptInput, setPromptInput] = useState("");
+  const [pinnedModel, setPinnedModel] = useState<string>();
+  useEffect(() => {
+    if (models?.length) setPinnedModel((current) => current ?? models[0]?.id);
+  }, [models]);
   const [modelSelectionMode, setModelSelectionMode] = useState<ModelSelectionMode>("pinned");
   const [searchQuery, setSearchQuery] = useState("");
   const [searchSummary, setSearchSummary] = useState<string | null>(null);
@@ -420,6 +425,7 @@ function LocalCockpit({
 
   const userId = account?.user.id;
   const client = useMemo(() => desktopClient(userId), [userId]);
+  const dispatchTask = useMemo(() => createTaskDispatcher(client), [client]);
   const activity = useBotActivity(client.rpc, connected && !!account, userId);
 
   useEffect(() => {
@@ -838,27 +844,13 @@ function LocalCockpit({
     }
     const modelLabel = selection.modelProfile ?? t("cockpit.auto");
     try {
-      const taskRes = await client.sendCommand({
+      const runRes = await dispatchTask({
         workspaceId: activeWorkspaceId,
-        body: {
-          type: "task.create",
-          projectId: taskProject.id,
-          prompt: message,
-          ...selection,
-        },
+        projectId: taskProject.id,
+        prompt: message,
+        ...selection,
       });
-      if (!taskRes.ok) {
-        setStatusBanner(taskRes.message);
-        return false;
-      }
-      const runRes = await client.sendCommand({
-        workspaceId: activeWorkspaceId,
-        body: {
-          type: "run.start",
-          taskId: String(taskRes.data.taskId),
-          ...selection,
-        },
-      });
+      if (syncWorkspace.current !== activeWorkspaceId) return runRes.ok;
       if (!runRes.ok) {
         setStatusBanner(runRes.message);
         return false;
@@ -931,6 +923,10 @@ function LocalCockpit({
   ) {
     if (!connected || !activeWorkspaceId || approval.workspaceId !== activeWorkspaceId)
       throw new Error("Approval workspace changed");
+    if (!(Date.now() < Date.parse(approval.expiresAt))) {
+      refreshAfterCommand(activeWorkspaceId);
+      throw new Error("Approval expired");
+    }
     const result = await client.sendCommand({
       workspaceId: activeWorkspaceId,
       expectedVersion: approval.version,
@@ -1251,6 +1247,7 @@ function LocalCockpit({
             <DesktopApproval
               rpc={client.rpc}
               key={apr.id}
+              onRefresh={() => syncWorkspaceState(apr.workspaceId)}
               allowAlways={selected ? undefined : false}
               approval={apr}
               onRespond={handleApprovalRespond}
@@ -1651,25 +1648,19 @@ function LocalCockpit({
                     {connected && !inspectingBotRun && (
                       <div className="flex flex-wrap items-center gap-2 text-xs">
                         {projects.length > 0 ? (
-                          <label className="flex min-w-0 max-w-full items-center gap-2">
-                            <span className="shrink-0">{t("cockpit.project")}</span>
-                            <select
-                              className="min-w-0 truncate rounded-md border border-border bg-background px-2 py-1"
-                              value={taskProject?.id ?? ""}
-                              onChange={(e) => setProjectId(e.target.value)}
-                            >
-                              {!taskProject && (
-                                <option value="" disabled>
-                                  {t("cockpit.chooseProject")}
-                                </option>
-                              )}
-                              {projects.map((project) => (
-                                <option key={project.id} value={project.id}>
-                                  {project.name} · {project.rootPath}
-                                </option>
-                              ))}
-                            </select>
-                          </label>
+                          <Select
+                            aria-label={t("cockpit.project")}
+                            className="min-w-0 max-w-full"
+                            size="sm"
+                            value={taskProject?.id ?? null}
+                            placeholder={t("cockpit.chooseProject")}
+                            options={projects.map((p) => ({
+                              value: p.id,
+                              label: p.name,
+                              description: p.rootPath,
+                            }))}
+                            onChange={setProjectId}
+                          />
                         ) : (
                           <button
                             type="button"
@@ -1693,6 +1684,13 @@ function LocalCockpit({
                     {!inspectingBotRun && (
                       <ChatComposer
                         tray={false}
+                        tools={null}
+                        model={
+                          isTauriRuntime() && modelSelectionMode !== "auto"
+                            ? pinnedModel
+                            : undefined
+                        }
+                        onModelChange={(item) => setPinnedModel(item.id)}
                         models={
                           isTauriRuntime()
                             ? modelSelectionMode === "auto"
@@ -1723,6 +1721,9 @@ function LocalCockpit({
         isTauri={isTauriRuntime()}
         connected={connected}
         hostId={health?.hostId ?? "host-local-desktop"}
+        key={account.user.id}
+        apiBaseUrl={account.apiBaseUrl}
+        accessToken={account.accessToken}
         client={client}
         onClose={() => setSettingsOpen(false)}
         onStatusMessage={(msg) => setStatusBanner(msg)}

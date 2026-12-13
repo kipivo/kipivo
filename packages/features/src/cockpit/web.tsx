@@ -105,17 +105,22 @@ export function CockpitLayoutView({
 export function ApprovalBanner({
   approval,
   onRespond,
+  onRefresh,
   allowAlways = true,
   preview,
 }: {
   approval: Approval;
   allowAlways?: boolean;
+  onRefresh?: () => Promise<unknown> | void;
   preview?: ReactNode;
   onRespond: (approval: Approval, decision: "allow" | "deny", always?: boolean) => Promise<void>;
 }) {
   const t = useTranslations();
   return (
     <ApprovalCard
+      key={approval.id + ":" + approval.digest}
+      expiresAt={Date.parse(approval.expiresAt)}
+      onRefresh={onRefresh}
       title={t("panes.approval", { action: approval.actionKind })}
       description={
         allowAlways ? (

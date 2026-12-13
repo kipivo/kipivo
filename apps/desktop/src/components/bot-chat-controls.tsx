@@ -1,5 +1,5 @@
 import { useTranslations } from "@kipivo/i18n/desktop";
-import { Button } from "@kipivo/ui/web";
+import { Button, ComposerInput } from "@kipivo/ui/web";
 import { useState } from "react";
 import type { FollowUp } from "../lib/bot-follow-up";
 
@@ -51,7 +51,11 @@ export function FollowUpEditor({
   return (
     <div className="space-y-1.5">
       <div className="flex items-center gap-2">
-        <textarea
+        <ComposerInput
+          onSubmitText={() => {
+            if (requestId && model && value.text.trim() && !queued)
+              onChange({ text: value.text, after: requestId });
+          }}
           autoFocus={!!requestId}
           rows={2}
           maxLength={8000}

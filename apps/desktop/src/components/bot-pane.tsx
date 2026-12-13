@@ -36,7 +36,14 @@ import type {
   BotAttachment,
   Run,
 } from "@kipivo/protocol/domain";
-import { Button, Badge } from "@kipivo/ui/web";
+import {
+  Button,
+  Badge,
+  ModelPicker,
+  ComposerInput,
+  MessageList,
+  MessageBubble,
+} from "@kipivo/ui/web";
 import { useEffect, useMemo, useRef, useState } from "react";
 
 type Props = {
@@ -144,7 +151,7 @@ export function BotPane({
       composer.current.focus();
     }
   }, [busy, bot?.id]);
-  const bottom = useRef<HTMLDivElement>(null);
+
   const lastQuestion = useRef<{ key: string; id: string } | null>(null);
   const workspaceId = bot?.workspaceId ?? "";
   const writable = bot ? selectedFolders(bot).filter((item) => item.access === "write") : [];
@@ -206,10 +213,6 @@ export function BotPane({
       // Restoring the selection is optional when local storage is unavailable.
     }
   }, [selectionKey, bot?.id, thread, projectIds]);
-
-  useEffect(() => {
-    bottom.current?.scrollIntoView({ block: "nearest" });
-  }, [last?.id, last?.runId, proposal?.turnId, tab, partial, pending?.requestId]);
 
   async function perform(action: () => Promise<void>) {
     setBusy(true);
@@ -767,7 +770,7 @@ export function BotPane({
                   }}
                   onRun={onRun}
                 />
-                <div className="min-h-0 flex-1 overflow-auto px-5 py-4" aria-live="polite">
+                <MessageList key={thread ?? bot.id} className="min-h-0 flex-1 px-5 py-4">
                   {more && thread && (
                     <Button
                       size="sm"
@@ -809,16 +812,16 @@ export function BotPane({
                   {turns.map((turn, index) => (
                     <div
                       key={turn.id}
-                      className="mx-auto mb-5 max-w-3xl space-y-3 text-sm leading-6"
+                      className="mx-auto w-full max-w-3xl space-y-3 text-sm leading-6"
                     >
-                      <div className="ml-auto w-fit max-w-[85%] rounded-xl bg-muted px-4 py-2 break-words whitespace-pre-wrap">
+                      <MessageBubble role="user">
                         {turn.question}
                         {turn.attachmentDigest && (
                           <span className="block text-xs text-muted-foreground">
                             {t("studio.hadFile")}
                           </span>
                         )}
-                      </div>
+                      </MessageBubble>
                       <BotReply botName={bot.name} turn={turn} previous={turns[index - 1]} />
                       {(turn.search || turn.smartSearch || turn.references.length > 0) && (
                         <div className="space-y-1 text-xs text-muted-foreground">
@@ -874,15 +877,22 @@ export function BotPane({
                         !turn.initiatedBy &&
                         models.some((m) => m.name !== turn.answeredBy) &&
                         turn.projectIds?.every((id) => bot.folders.some((f) => f.id === id)) && (
-                          <select
-                            className="mr-2 max-w-56 truncate rounded-md border border-border bg-background px-2 py-1 text-xs text-muted-foreground"
+                          <ModelPicker
+                            className="max-w-64"
+                            size="sm"
                             aria-label={t("studio.askAnother")}
-                            title={t("studio.askAnotherHelp")}
-                            value=""
+                            hint={t("studio.askAnotherHelp")}
+                            placeholder={t("studio.askAnother")}
+                            value={null}
                             disabled={busy || !!draft || !!attachments.length || !!search || smart}
-                            onChange={(e) => {
-                              if (!e.target.value) return;
-                              setSelection(e.target.value);
+                            options={models
+                              .filter((m) => m.name !== turn.answeredBy)
+                              .map((m) => ({
+                                value: m.modelRevision,
+                                label: [m.name, m.modelId, m.origin].join(" · "),
+                              }))}
+                            onChange={(revision) => {
+                              setSelection(revision);
                               setDraft(turn.question);
                               setProjectIds(turn.projectIds ?? []);
                               setSearch(turn.search ?? "");
@@ -890,18 +900,7 @@ export function BotPane({
                               setError(undefined);
                               composer.current?.focus();
                             }}
-                          >
-                            <option value="" disabled>
-                              {t("studio.askAnother")}
-                            </option>
-                            {models
-                              .filter((m) => m.name !== turn.answeredBy)
-                              .map((m) => (
-                                <option key={m.modelRevision} value={m.modelRevision}>
-                                  {m.name} · {m.modelId} · {m.origin}
-                                </option>
-                              ))}
-                          </select>
+                          />
                         )}
                       {turn.runId ? (
                         <BotRunCard
@@ -915,6 +914,7 @@ export function BotPane({
                           onRun={onRun}
                           onSteer={onSteer}
                           onCancelRun={onCancelRun}
+                          onRefresh={onRefresh}
                           onRespond={onRespond}
                         />
                       ) : (
@@ -959,8 +959,7 @@ export function BotPane({
                     />
                   )}
                   <BotReports key={bot.id} {...reportActions} bot={bot} />
-                  <div ref={bottom} />
-                </div>
+                </MessageList>
                 <div className="mx-auto max-h-[66%] w-full max-w-3xl space-y-2 overflow-auto p-4 pt-2">
                   {proposal ? (
                     <div className="space-y-2 rounded-lg border border-border p-3 text-sm">
@@ -1188,7 +1187,7 @@ export function BotPane({
                           model={pending?.stopping ? undefined : pending?.target}
                         />
                       )}
-                      <textarea
+                      <ComposerInput
                         hidden={!!pending}
                         ref={composer}
                         rows={2}
@@ -1198,11 +1197,8 @@ export function BotPane({
                         value={draft}
                         placeholder={t("bot.prompt")}
                         onChange={(e) => setDraft(e.target.value)}
-                        onKeyDown={(e) => {
-                          if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {
-                            e.preventDefault();
-                            if (chat.model) void perform(ask);
-                          }
+                        onSubmitText={() => {
+                          if (chat.model) void perform(ask);
                         }}
                       />
                       <div className="flex items-center justify-between gap-3">
@@ -1262,7 +1258,11 @@ function BotRunCard({
   onSteer,
   onCancelRun,
   onRespond,
-}: Pick<Props, "rpc" | "approvals" | "onRun" | "onSteer" | "onCancelRun" | "onRespond"> & {
+  onRefresh,
+}: Pick<
+  Props,
+  "rpc" | "approvals" | "onRun" | "onSteer" | "onCancelRun" | "onRespond" | "onRefresh"
+> & {
   runId: string;
   cards: ToolCallCard[];
   bot: Bot;
@@ -1355,6 +1355,7 @@ function BotRunCard({
           rpc={rpc}
           approval={a}
           allowAlways={false}
+          onRefresh={onRefresh}
           onRespond={onRespond}
         />
       ))}

@@ -89,3 +89,29 @@ export function StatusDot({ active }: { active: boolean }) {
     />
   );
 }
+
+export {
+  AgentWorkspace,
+  AgentComposer,
+  ComposerInput,
+  MessageList,
+  MessageBubble,
+  MessageActions,
+  MessageAttribution,
+  ThinkingIndicator,
+  ResponseComparison,
+  ApprovalPreview,
+} from "@voidmix/ui/agent/workspace";
+export {
+  ModelPicker,
+  SecretField,
+  PathPicker,
+  KeyValueEditor,
+  CronEditor,
+  UnsavedChangesDialog,
+} from "@voidmix/ui/settings-fields";
+export { Select } from "@voidmix/ui/components/select";
+export { Dialog } from "@voidmix/ui/components/dialog";
+export { Drawer } from "@voidmix/ui/components/drawer";
+export { TextField } from "@voidmix/ui/components/text-field";
+export { SettingsLayout } from "@voidmix/ui/settings";

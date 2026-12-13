@@ -2,11 +2,14 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
-import Markdown from "react-markdown";
+import { Markdown, StreamingMarkdown } from "@voidmix/ui/integrations/markdown";
 import { replyMarkdown } from "../src/lib/bot-markdown.ts";
 
 function render(text) {
-  return renderToStaticMarkup(createElement(Markdown, replyMarkdown, text));
+  const reply = renderToStaticMarkup(createElement(Markdown, replyMarkdown, text));
+  const partial = renderToStaticMarkup(createElement(StreamingMarkdown, replyMarkdown, text));
+  assert.equal(partial, reply);
+  return reply;
 }
 
 test("reply formatting handles Chinese emphasis, code, lists and scrollable GFM tables", () => {

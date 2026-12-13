@@ -51,3 +51,11 @@ test("only active harness sessions can receive live directives", () => {
     assert.equal(canSteerRun({ status, harnessState: "running" }), true);
   }
 });
+
+test("pinning a task model rejects a replacement under an unchanged profile name", () => {
+  const current = composerModels([
+    { name: "profile", hasApiKey: true, provider: "local", modelId: "new", modelRevision: "r2" },
+  ]);
+  assert.equal(resolveModel("pinned", "r1", current), null);
+  assert.equal(resolveModel("pinned", "r2", current).modelProfile, "profile");
+});

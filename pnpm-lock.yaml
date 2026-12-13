@@ -247,8 +247,8 @@ catalogs:
       specifier: 1.0.0
       version: 1.0.0
     '@voidmix/ui':
-      specifier: 0.2.0
-      version: 0.2.0
+      specifier: 0.4.1
+      version: 0.4.1
     better-auth:
       specifier: 1.7.30
       version: 1.7.30
@@ -469,13 +469,16 @@ importers:
         version: 2.13.0
       '@voidmix/ui':
         specifier: 'catalog:'
-        version: 0.2.0(@tanstack/react-router@1.171.0(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(tailwindcss@4.3.5)(vite@8.4.2(@types/node@24.19.5)(jiti@2.7.0))
+        version: 0.4.1(@tanstack/react-router@1.171.0(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react-markdown@10.1.0(@types/react@19.3.3)(react@19.3.1))(react@19.3.1)(tailwindcss@4.3.5)(vite@8.4.2(@types/node@24.19.5)(jiti@2.7.0))
       fflate:
         specifier: ^0.8.4
         version: 0.8.4
       pdfjs-dist:
         specifier: ^6.5.438
         version: 6.5.438
+      qrcode.react:
+        specifier: 4.2.0
+        version: 4.2.0(react@19.3.1)
       react:
         specifier: 'catalog:'
         version: 19.3.1
@@ -570,7 +573,7 @@ importers:
         version: 0.1.0(zod@4.6.7)
       '@voidmix/ui':
         specifier: 'catalog:'
-        version: 0.2.0(@tanstack/react-router@1.171.0(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(tailwindcss@4.3.5)(vite@8.4.2(@types/node@24.19.5)(jiti@2.7.0))
+        version: 0.4.1(@tanstack/react-router@1.171.0(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react-markdown@10.1.0(@types/react@19.3.3)(react@19.3.1))(react@19.3.1)(tailwindcss@4.3.5)(vite@8.4.2(@types/node@24.19.5)(jiti@2.7.0))
       react:
         specifier: 'catalog:'
         version: 19.3.1
@@ -848,7 +851,7 @@ importers:
         version: 1.9.0(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
       '@voidmix/ui':
         specifier: 'catalog:'
-        version: 0.2.0(@tanstack/react-router@1.171.0(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(tailwindcss@4.3.5)(vite@8.4.2(@types/node@24.19.5)(jiti@2.7.0))
+        version: 0.4.1(@tanstack/react-router@1.171.0(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react-markdown@10.1.0(@types/react@19.3.3)(react@19.3.1))(react@19.3.1)(tailwindcss@4.3.5)(vite@8.4.2(@types/node@24.19.5)(jiti@2.7.0))
     devDependencies:
       '@types/node':
         specifier: catalog:dev
@@ -2301,14 +2304,38 @@ packages:
       react-dom:
         optional: true
 
-  '@voidmix/ui@0.2.0':
-    resolution: {integrity: sha512-qYosyL4eeS2DbdxpfIgF48rtn2PstbxBlDAKe0GzWMPxRy2fp3XGv96qrfhjM6xw2PRd2g/AIIEgUCOXMdsv2A==}
+  '@voidmix/ui@0.4.1':
+    resolution: {integrity: sha512-MgwJlKTNt54IiRS4m1R1z95PQqobohnDI/phAtIJSfJzmQarpL+SKdaQ/6O3pqVU0pBR+x4Op2CShAzotAUisg==}
     peerDependencies:
+      '@codemirror/lang-javascript': '6'
+      '@tanstack/react-form': ^1.33.6
+      '@tanstack/react-table': ^8.21.3
+      '@tanstack/react-virtual': ^3.14.34
+      '@tiptap/react': '3'
+      '@tiptap/starter-kit': '3'
+      '@uiw/react-codemirror': '4'
       react: ^19.0.0
       react-dom: ^19.0.0
+      react-markdown: '10'
       tailwindcss: ^4.0.0
       vite: '>=6.0.0'
     peerDependenciesMeta:
+      '@codemirror/lang-javascript':
+        optional: true
+      '@tanstack/react-form':
+        optional: true
+      '@tanstack/react-table':
+        optional: true
+      '@tanstack/react-virtual':
+        optional: true
+      '@tiptap/react':
+        optional: true
+      '@tiptap/starter-kit':
+        optional: true
+      '@uiw/react-codemirror':
+        optional: true
+      react-markdown:
+        optional: true
       vite:
         optional: true
 
@@ -3279,6 +3306,11 @@ packages:
     peerDependenciesMeta:
       kerberos:
         optional: true
+
+  qrcode.react@4.2.0:
+    resolution: {integrity: sha512-QpgqWi8rD9DsS9EP3z7BT+5lY5SFhsqGjpgW5DY/i3mK4M9DTBNz3ErMi8BWYEfI3L0d8GIbGmcdFAS1uIRGjA==}
+    peerDependencies:
+      react: ^16.8.0 || ^17.0.0 || ^18.0.0 || ^19.0.0
 
   react-dom@19.3.1:
     resolution: {integrity: sha512-Y0bARz53lhEC1NMCASs0/j+faB/zqt3R8hpvg1e8+61ZVJ4UL0UdC4cBbXfZMcIuhrfgeILTLe+ZeBCavQPtKQ==}
@@ -4894,7 +4926,7 @@ snapshots:
       '@tanstack/react-router': 1.171.0(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
       react-dom: 19.3.1(react@19.3.1)
 
-  '@voidmix/ui@0.2.0(@tanstack/react-router@1.171.0(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(tailwindcss@4.3.5)(vite@8.4.2(@types/node@24.19.5)(jiti@2.7.0))':
+  '@voidmix/ui@0.4.1(@tanstack/react-router@1.171.0(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react-markdown@10.1.0(@types/react@19.3.3)(react@19.3.1))(react@19.3.1)(tailwindcss@4.3.5)(vite@8.4.2(@types/node@24.19.5)(jiti@2.7.0))':
     dependencies:
       '@animate-ui/react': 2.4.6(@base-ui/react@1.9.0(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(motion@14.14.0(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
       '@base-ui/react': 1.9.0(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
@@ -4911,6 +4943,7 @@ snapshots:
       tailwindcss: 4.3.5
       tw-animate-css: 1.4.0
     optionalDependencies:
+      react-markdown: 10.1.0(@types/react@19.3.3)(react@19.3.1)
       vite: 8.4.2(@types/node@24.19.5)(jiti@2.7.0)
     transitivePeerDependencies:
       - '@date-fns/tz'
@@ -5869,6 +5902,10 @@ snapshots:
       long: 5.3.2
 
   proxy-agent-negotiate@1.1.0: {}
+
+  qrcode.react@4.2.0(react@19.3.1):
+    dependencies:
+      react: 19.3.1
 
   react-dom@19.3.1(react@19.3.1):
     dependencies:

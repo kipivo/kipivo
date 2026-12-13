@@ -49,7 +49,7 @@ function DesktopLayout() {
   const { locale } = useLocale();
   const t = useTranslations();
   return (
-    <VoidmixProvider locale={locale}>
+    <VoidmixProvider locale={locale} timeZone={Intl.DateTimeFormat().resolvedOptions().timeZone}>
       <title>{t("cockpit.title")}</title>
       <Outlet />
     </VoidmixProvider>

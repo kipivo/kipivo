@@ -7,13 +7,6 @@
 @source "../../../packages/features/src/cockpit";
 @source "../../../packages/i18n/src/react.tsx";
 
-/* These composer demos have no local command. Approval decisions use ApprovalBanner. */
-[data-slot="chat-composer-attach"],
-[data-slot="chat-composer-approval"],
-[data-slot="chat-composer-mic"] {
-  display: none;
-}
-
 .bot-markdown {
   overflow-wrap: anywhere;
   white-space: normal;

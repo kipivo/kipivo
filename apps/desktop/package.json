@@ -27,6 +27,7 @@
     "@voidmix/ui": "catalog:",
     "fflate": "^0.8.4",
     "pdfjs-dist": "^6.5.438",
+    "qrcode.react": "4.2.0",
     "react": "catalog:",
     "react-dom": "catalog:",
     "react-markdown": "catalog:",
