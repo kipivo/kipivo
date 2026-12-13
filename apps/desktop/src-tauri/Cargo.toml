@@ -16,6 +16,11 @@ custom-protocol = ["tauri/custom-protocol"]
 tauri-build = { version = "2", features = [] }
 
 [dependencies]
+http-body-util = "0.1"
+hyper = { version = "1", features = ["client", "http1"] }
+hyper-util = { version = "0.1", features = ["tokio"] }
+tokio = { version = "1", features = ["net", "macros", "time", "io-util", "rt", "sync"] }
+url = "2"
 base64 = "0.23"
 rfd = { version = "0.18", default-features = false, features = ["gtk3"] }
 serde = { version = "1.0", features = ["derive"] }

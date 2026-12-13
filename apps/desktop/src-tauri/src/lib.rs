@@ -219,6 +219,7 @@ async fn kipivo_pick_folder() -> Result<Option<String>, String> {
 
 #[tauri::command]
 fn kipivo_subscribe_events(
+    subscription_id: String,
     user_id: String,
     manager: State<'_, DaemonSidecarManager>,
     workspace_id: String,
@@ -227,6 +228,7 @@ fn kipivo_subscribe_events(
     sse: State<'_, SseBridgeManager>,
 ) -> Result<(), String> {
     sse.subscribe(
+        subscription_id.clone(),
         workspace_id,
         after_seq.unwrap_or(0),
         Some(manager.authorize_user(&user_id)?),
@@ -234,16 +236,15 @@ fn kipivo_subscribe_events(
             let _ = app.emit_to(
                 "main",
                 "kipivo://sse-event",
-                serde_json::json!({"userId":user_id,"frame":frame}),
+                serde_json::json!({"userId":user_id,"subscriptionId":subscription_id,"frame":frame}),
             );
         },
     )
 }
 
 #[tauri::command]
-fn kipivo_unsubscribe_events(sse: State<'_, SseBridgeManager>) -> bool {
-    sse.stop_active();
-    true
+fn kipivo_unsubscribe_events(subscription_id: String, sse: State<'_, SseBridgeManager>) -> bool {
+    sse.unsubscribe(&subscription_id)
 }
 
 fn cockpit_commands() -> impl Fn(tauri::ipc::Invoke<tauri::Wry>) -> bool + Send + Sync + 'static {

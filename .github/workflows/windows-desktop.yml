@@ -1,0 +1,49 @@
+name: Windows Desktop
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [canary, main, "ci/windows-*"]
+    paths:
+      - "apps/desktop/src-tauri/**"
+      - ".github/workflows/windows-desktop.yml"
+  pull_request:
+    branches: [canary, main]
+    paths:
+      - "apps/desktop/src-tauri/**"
+      - ".github/workflows/windows-desktop.yml"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: windows-desktop-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  native:
+    name: Tauri build and native tests
+    runs-on: windows-latest
+    timeout-minutes: 35
+    defaults:
+      run:
+        working-directory: apps/desktop/src-tauri
+    env:
+      CARGO_PROFILE_DEV_DEBUG: "0"
+      CARGO_PROFILE_TEST_DEBUG: "0"
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "24"
+          package-manager-cache: false
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: apps/desktop/src-tauri -> target
+      - name: Build the Windows desktop executable
+        run: cargo build --locked --bin kipivo-desktop
+      - name: Test named pipes, SSE and desktop services
+        run: cargo test --locked --lib
