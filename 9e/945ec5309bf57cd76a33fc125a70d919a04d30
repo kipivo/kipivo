@@ -1,0 +1,92 @@
+apps/desktop/src/adapters/desktop-session.ts
+  h_f0766e80fd3864 5
+apps/desktop/src/adapters/workspace-seq-storage.ts
+  h_f0766e80fd3864 1-23
+apps/desktop/src/features/assistant/bot-assistant.tsx
+  h_f0766e80fd3864 1,10,16
+apps/desktop/src/features/assistant/bot-operations.tsx
+  h_f0766e80fd3864 6-7
+apps/desktop/src/features/bot/bot-actions.tsx
+  h_f0766e80fd3864 7-9
+apps/desktop/src/features/bot/bot-attachments.tsx
+  h_f0766e80fd3864 5
+apps/desktop/src/features/bot/bot-chat-controls.tsx
+  h_f0766e80fd3864 4
+apps/desktop/src/features/bot/bot-chat-model.tsx
+  h_f0766e80fd3864 3
+apps/desktop/src/features/bot/bot-consult.tsx
+  h_f0766e80fd3864 6
+apps/desktop/src/features/bot/bot-history.tsx
+  h_f0766e80fd3864 5-6
+apps/desktop/src/features/bot/bot-jobs.tsx
+  h_f0766e80fd3864 15
+apps/desktop/src/features/bot/bot-pane.tsx
+  h_f0766e80fd3864 6,25-26,32
+apps/desktop/src/features/bot/bot-plan-inbox.tsx
+  h_f0766e80fd3864 1
+apps/desktop/src/features/bot/bot-quick-access.tsx
+  h_f0766e80fd3864 7
+apps/desktop/src/features/bot/bot-reply.tsx
+  h_f0766e80fd3864 12-13
+apps/desktop/src/features/bot/bot-run-card.tsx
+  h_f0766e80fd3864 3-4,7
+apps/desktop/src/features/bot/bot-task-confirmation.tsx
+  h_f0766e80fd3864 6-7
+apps/desktop/src/features/bot/bot-workbench-chat.tsx
+  h_f0766e80fd3864 4-5
+apps/desktop/src/features/bot/bot-workbench-result.tsx
+  h_f0766e80fd3864 7
+apps/desktop/src/features/bot/bot-workbench.tsx
+  h_f0766e80fd3864 9
+apps/desktop/src/features/bot/use-bot-activity.ts
+  h_f0766e80fd3864 1,5
+apps/desktop/src/features/bot/use-bot-conversation.ts
+  h_f0766e80fd3864 4-5
+apps/desktop/src/features/bot/use-bot-delivery.ts
+  h_f0766e80fd3864 4-5,11
+apps/desktop/src/features/bot/use-bot-draft.ts
+  h_f0766e80fd3864 3-5
+apps/desktop/src/features/cockpit/local-cockpit.tsx
+  h_f0766e80fd3864 4,11-17,53-55,59-60
+apps/desktop/src/features/cockpit/use-run-commands.ts
+  h_f0766e80fd3864 5-7
+apps/desktop/src/features/onboarding/onboarding-gate.tsx
+  h_f0766e80fd3864 1
+apps/desktop/src/features/settings/mobile-pairing.tsx
+  h_f0766e80fd3864 6
+apps/desktop/src/features/settings/settings-drawer.tsx
+  h_f0766e80fd3864 2
+apps/desktop/src/hooks/use-workspace-events.ts
+  h_f0766e80fd3864 1,16-20
+apps/desktop/src/routes/index.tsx
+  h_f0766e80fd3864 1,7-8,10,16
+apps/desktop/tests/bot-markdown.test.mjs
+  h_f0766e80fd3864 6
+apps/desktop/tests/composer/cockpit.jsx
+  h_f0766e80fd3864 1-2
+apps/desktop/tests/composer/fixture.jsx
+  h_f0766e80fd3864 5-6
+apps/mobile/src/pty.ts
+  h_f0766e80fd3864 2,57
+packages/features/package.json
+  h_f0766e80fd3864 22-25,31
+packages/features/src/stream/index.ts
+  h_f0766e80fd3864 14,27-34,74
+packages/features/src/stream/stream.test.ts
+  h_f0766e80fd3864 1-49
+tools/architecture-checks/run.mjs
+  h_f0766e80fd3864 313-334
+tools/architecture-checks/run.test.mjs
+  h_f0766e80fd3864 131-149
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.6.24",
+  "base_commit_sha": "9e945ec5309bf57cd76a33fc125a70d919a04d30",
+  "prompts": {},
+  "humans": {
+    "h_f0766e80fd3864": {
+      "author": "Zack <heyloyep@gmail.com>"
+    }
+  }
+}
