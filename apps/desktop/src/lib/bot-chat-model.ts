@@ -22,3 +22,38 @@ export function chatTarget(models: ChatModel[], primary: string, selection: stri
           : {},
   };
 }
+
+type ComparisonTurn = Pick<
+  import("@kipivo/protocol/domain").BotHistoryEntry,
+  | "threadId"
+  | "question"
+  | "projectIds"
+  | "search"
+  | "smartSearch"
+  | "answeredBy"
+  | "attachmentDigest"
+  | "initiatedBy"
+>;
+
+// Compare existing replies only. Matching text alone is insufficient if the
+// scope, search or attachments changed between questions.
+export function canCompare(a: ComparisonTurn | undefined, b: ComparisonTurn) {
+  return (
+    !!a &&
+    !!a.answeredBy &&
+    !!b.answeredBy &&
+    a.answeredBy !== b.answeredBy &&
+    a.threadId === b.threadId &&
+    a.question === b.question &&
+    !a.attachmentDigest &&
+    !b.attachmentDigest &&
+    !a.initiatedBy &&
+    !b.initiatedBy &&
+    a.search === b.search &&
+    !!a.smartSearch === !!b.smartSearch &&
+    !!a.projectIds &&
+    !!b.projectIds &&
+    a.projectIds.length === b.projectIds.length &&
+    a.projectIds.every((id, i) => id === b.projectIds?.[i])
+  );
+}

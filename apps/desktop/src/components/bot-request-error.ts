@@ -1,4 +1,5 @@
 const requestErrors = {
+  BOT_CHAT_STOPPED: "studio.stopped",
   BOT_DISABLED: "library.blocked",
   THREAD_ARCHIVED: "bot.stale",
   BOT_REQUEST_CONFLICT: "bot.stale",

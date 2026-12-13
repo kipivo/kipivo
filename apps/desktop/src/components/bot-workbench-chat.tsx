@@ -1,3 +1,5 @@
+import { StopReply } from "./bot-chat-controls";
+import { CopyReply, ReplyText, WaitingForReply } from "./bot-reply";
 import { BotChatModel } from "./bot-chat-model";
 import { saveFloatingThread } from "../lib/bot-drafts";
 import { chatTarget } from "../lib/bot-chat-model";
@@ -21,7 +23,13 @@ export function BotFloatChat({ rpc, userId }: { rpc: CoreRpcClient; userId: stri
   const lastRequest = useRef<{ key: string; id: string } | null>(null);
   const [threadId, setThreadId] = useState<string>();
   const [text, setText] = useState("");
-  const [busy, setBusy] = useState(false);
+  const [pending, setPending] = useState<{
+    target: string;
+    requestId: string;
+    botId: string;
+    workspaceId: string;
+  }>();
+  const busy = !!pending;
   const [error, setError] = useState<
     ReturnType<typeof botRequestError> | "desk.failed" | "desk.failedChat"
   >();
@@ -71,11 +79,17 @@ export function BotFloatChat({ rpc, userId }: { rpc: CoreRpcClient; userId: stri
   async function ask() {
     if (!active || !chat.model || busy || !text.trim()) return;
     const { workspaceId, botId } = active;
-    setBusy(true);
+
     setError(undefined);
     try {
       const key = JSON.stringify([botId, threadId, text.trim(), selection]);
       if (lastRequest.current?.key !== key) lastRequest.current = { key, id: crypto.randomUUID() };
+      setPending({
+        botId,
+        workspaceId,
+        requestId: lastRequest.current.id,
+        target: chat.model.name + " · " + chat.model.modelId,
+      });
       const result = await rpc.botWorkbench.chat({
         ...chat.input,
         workspaceId,
@@ -99,7 +113,7 @@ export function BotFloatChat({ rpc, userId }: { rpc: CoreRpcClient; userId: stri
     } catch (cause) {
       setError(botRequestError(cause) ?? "desk.failedChat");
     } finally {
-      setBusy(false);
+      setPending(undefined);
     }
   }
   return (
@@ -129,7 +143,7 @@ export function BotFloatChat({ rpc, userId }: { rpc: CoreRpcClient; userId: stri
         role="log"
         className="min-h-0 flex-1 space-y-3 overflow-y-auto break-words whitespace-pre-wrap"
       >
-        {!turns.length && (
+        {!turns.length && !busy && (
           <p className="text-xs leading-relaxed text-muted-foreground">
             {bots?.length === 0 ? t("desk.noBots") : t("desk.intro")}
           </p>
@@ -139,11 +153,14 @@ export function BotFloatChat({ rpc, userId }: { rpc: CoreRpcClient; userId: stri
             <p className="ml-auto w-fit max-w-[88%] rounded-lg bg-muted px-3 py-2">
               {item.question}
             </p>
-            {item.answeredBy && <p className="text-xs text-muted-foreground">{item.answeredBy}</p>}
-            <p className="leading-relaxed">{item.answer}</p>
+            <div className="flex items-center justify-between gap-2">
+              <span className="truncate text-xs text-muted-foreground">{item.answeredBy}</span>
+              <CopyReply text={item.answer} />
+            </div>
+            <ReplyText text={item.answer} />
           </div>
         ))}
-        {busy && <p>{t("bot.wait")}</p>}
+        {pending && <WaitingForReply target={pending.target} />}
         {error && <p role="alert">{t(error)}</p>}
         <div ref={bottom} />
       </div>
@@ -215,9 +232,26 @@ export function BotFloatChat({ rpc, userId }: { rpc: CoreRpcClient; userId: stri
               {t("desk.refresh")}
             </Button>
           )}
-          <Button type="submit" disabled={!active || !chat.model || busy || !text.trim()} size="sm">
-            {t("bot.send")}
-          </Button>
+          {pending ? (
+            <StopReply
+              key={pending.requestId}
+              stop={() =>
+                rpc.botWorkbench.stop({
+                  workspaceId: pending.workspaceId,
+                  botId: pending.botId,
+                  requestId: pending.requestId,
+                })
+              }
+            />
+          ) : (
+            <Button
+              type="submit"
+              disabled={!active || !chat.model || busy || !text.trim()}
+              size="sm"
+            >
+              {t("bot.send")}
+            </Button>
+          )}
         </div>
       </form>
     </main>

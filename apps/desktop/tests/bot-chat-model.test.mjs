@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { chatTarget } from "../src/lib/bot-chat-model.ts";
+import { canCompare, chatTarget } from "../src/lib/bot-chat-model.ts";
 
 const models = ["auto", "second"].map((name, i) => ({
   name,
@@ -23,4 +23,27 @@ test("a missing default does not prevent explicit chat and a replaced profile ca
   const changed = chatTarget(models, "second", "f".repeat(64));
   assert.equal(changed.stale, true);
   assert.equal(changed.model, undefined);
+});
+
+test("compare only equivalent consecutive manual questions answered by different profiles", () => {
+  const a = { threadId: "thread", question: "Why?", projectIds: ["p"], answeredBy: "first" };
+  const b = { ...a, smartSearch: false, answeredBy: "second" };
+  assert.equal(canCompare(a, b), true);
+  assert.equal(canCompare(undefined, b), false);
+  for (const change of [
+    { threadId: "other" },
+    { question: "Why??" },
+    { projectIds: [] },
+    { projectIds: ["q"] },
+    { projectIds: undefined },
+    { search: "why" },
+    { smartSearch: true },
+    { attachmentDigest: "file" },
+    { initiatedBy: "job" },
+    { answeredBy: undefined },
+  ]) {
+    assert.equal(canCompare({ ...a, ...change }, b), false);
+    assert.equal(canCompare(a, { ...b, ...change }), false);
+  }
+  assert.equal(canCompare(a, a), false);
 });

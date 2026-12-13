@@ -29,3 +29,17 @@ export function saveFloatingThread(
   if (store.getItem(key + ".folders") === null) store.setItem(key + ".folders", "[]");
   saveChatSelection(store, key, selection);
 }
+
+// Until the first successful send there is no thread ID. Retain its model
+// only while there is text to restore. A fresh composer starts on the default.
+export function saveChatDraft(
+  store: Storage,
+  key: string,
+  thread: string | undefined,
+  draft: string,
+  selection: string,
+) {
+  if (draft) store.setItem(key + ".draft", draft);
+  else store.removeItem(key + ".draft");
+  saveChatSelection(store, key, thread || draft ? selection : "");
+}

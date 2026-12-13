@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import {
   botSelectionKey,
   forgetBotPreferences,
+  saveChatDraft,
   saveFloatingThread,
 } from "../src/lib/bot-drafts.ts";
 
@@ -46,4 +47,20 @@ test("floating chat remembers the selected profile per account and preserves a r
   assert.equal(values.get(key + ".folders"), '["project"]');
   assert.equal(values.has(key + ".model"), false);
   assert.equal(values.get(botSelectionKey("b") + ".bot.thread.model"), "other");
+});
+
+test("an unsent first draft remembers its model until cleared and never seeds another new conversation", () => {
+  const values = new Map();
+  const store = { setItem: (k, v) => values.set(k, v), removeItem: (k) => values.delete(k) };
+  const key = botSelectionKey("a") + ".bot.";
+  saveChatDraft(store, key, undefined, "draft", "revision");
+  assert.equal(values.get(key + ".model"), "revision");
+  assert.equal(values.get(key + ".draft"), "draft");
+  saveChatDraft(store, key, undefined, "draft", "auto");
+  assert.equal(values.get(key + ".model"), "auto");
+  saveChatDraft(store, key, undefined, "", "auto");
+  assert.equal(values.size, 0);
+  saveChatDraft(store, key + "thread", "thread", "", "revision");
+  assert.equal(values.get(key + "thread.model"), "revision");
+  assert.equal(values.has(key + ".model"), false);
 });

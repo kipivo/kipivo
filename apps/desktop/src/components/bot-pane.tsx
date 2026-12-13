@@ -1,3 +1,8 @@
+import { ReplyActions, SteerTask, type SendDirective } from "./bot-actions";
+import { canSteerRun } from "../lib/task-target";
+import { FollowUpEditor, StopReply } from "./bot-chat-controls";
+import { queuedQuestion, type FollowUp } from "../lib/bot-follow-up";
+import { BotReply, WaitingForReply } from "./bot-reply";
 import { BotChatModel } from "./bot-chat-model";
 import { chatTarget } from "../lib/bot-chat-model";
 import { botRequestError } from "./bot-request-error";
@@ -11,7 +16,7 @@ import { BotAutomationsPane } from "./bot-automations";
 import { JobUpdates } from "./bot-job-board";
 import { BotJobsPane } from "./bot-jobs";
 import { BotSource, askWithProgress } from "./bot-source";
-import { botSelectionKey, forgetBotPreferences, saveChatSelection } from "../lib/bot-drafts";
+import { botSelectionKey, forgetBotPreferences, saveChatDraft } from "../lib/bot-drafts";
 import type { ToolCallCard } from "../lib/stream-store";
 import type { BotDestination } from "./bot-quick-access";
 import type { CoreRpcClient } from "@kipivo/client";
@@ -24,6 +29,7 @@ import type {
   Approval,
   Bot,
   BotThread,
+  BotQuestion,
   BotHistoryEntry,
   BotConfig,
   BotAttachment,
@@ -42,6 +48,7 @@ type Props = {
   toolCardsByRun: Record<string, ToolCallCard[]>;
   approvals: Approval[];
   onRespond: (approval: Approval, decision: "allow" | "deny") => Promise<void>;
+  onSteer: SendDirective;
   onCancelRun: (run: Pick<Run, "id" | "version">) => Promise<void>;
   onVisibleRuns: (ids: ReadonlySet<string>) => void;
   onRefresh: () => void;
@@ -82,6 +89,7 @@ export function BotPane({
   approvals,
   onRespond,
   onCancelRun,
+  onSteer,
   onVisibleRuns,
   onRefresh,
   onRun,
@@ -97,8 +105,20 @@ export function BotPane({
   const [goalId, setGoalId] = useState<string>();
   const [tab, setTab] = useState<Tab>("chat");
   const [projectIds, setProjectIds] = useState<string[]>();
+  const [browserUrl, setBrowserUrl] = useState("");
   const [draft, setDraft] = useState("");
   const [search, setSearch] = useState("");
+  const [pending, setPending] = useState<{
+    requestId: string;
+    target?: string;
+    stopping?: boolean;
+  }>();
+  const [follow, setFollow] = useState<FollowUp>({ text: "" });
+  const followRef = useRef(follow);
+  function updateFollow(next: FollowUp) {
+    followRef.current = next;
+    setFollow(next);
+  }
   const [partial, setPartial] = useState("");
   const [attachments, setAttachments] = useState<BotAttachment[]>([]);
   const [selection, setSelection] = useState("");
@@ -141,16 +161,15 @@ export function BotPane({
   const scope = { workspaceId, botId: bot?.id ?? "" };
   const last = turns.at(-1);
   const selectionKey = botSelectionKey(userId);
-  const draftKey = `${selectionKey}.${bot?.id}.${thread ?? ""}.draft`;
+  const draftKey = `${selectionKey}.${bot?.id}.${thread ?? ""}`;
   useEffect(() => {
     if (!bot || bot.disabled) return;
     try {
-      if (draft) localStorage.setItem(draftKey, draft);
-      else localStorage.removeItem(draftKey);
+      saveChatDraft(localStorage, draftKey, thread, draft, selection);
     } catch {
       /* Drafts are best-effort when WebView storage is disabled. */
     }
-  }, [bot?.id, bot?.disabled, draftKey, draft]);
+  }, [bot?.id, bot?.disabled, draftKey, thread, draft, selection]);
   const liveRuns = useMemo(
     () =>
       new Map(runs.filter((run) => run.workspaceId === workspaceId).map((run) => [run.id, run])),
@@ -163,7 +182,7 @@ export function BotPane({
       ),
     [turns, creating, tab],
   );
-  const pending = approvals.filter(
+  const pendingApprovals = approvals.filter(
     (a) => a.workspaceId === workspaceId && linked.has(a.runId) && a.status === "pending",
   );
 
@@ -178,20 +197,17 @@ export function BotPane({
       localStorage.setItem(selectionKey, bot.id);
       if (bot.disabled) return;
       localStorage.setItem(`${selectionKey}.${bot.id}`, thread ?? "");
-      if (thread) {
-        saveChatSelection(localStorage, `${selectionKey}.${bot.id}.${thread}`, selection);
-      }
       const key = `${selectionKey}.${bot.id}.${thread ?? ""}.folders`;
       if (projectIds) localStorage.setItem(key, JSON.stringify(projectIds));
       else localStorage.removeItem(key);
     } catch {
       // Restoring the selection is optional when local storage is unavailable.
     }
-  }, [selectionKey, bot?.id, thread, projectIds, selection]);
+  }, [selectionKey, bot?.id, thread, projectIds]);
 
   useEffect(() => {
     bottom.current?.scrollIntoView({ block: "nearest" });
-  }, [last?.id, last?.runId, proposal?.turnId, tab, partial]);
+  }, [last?.id, last?.runId, proposal?.turnId, tab, partial, pending?.requestId]);
 
   async function perform(action: () => Promise<void>) {
     setBusy(true);
@@ -201,6 +217,8 @@ export function BotPane({
     } catch (cause) {
       setError(t(botRequestError(cause) ?? "bot.error"));
     } finally {
+      if (followRef.current.after) updateFollow({ text: followRef.current.text });
+      setPending(undefined);
       setPartial("");
       setBusy(false);
     }
@@ -212,9 +230,15 @@ export function BotPane({
     items: BotHistoryEntry[],
   ) {
     setGoalId(undefined);
+    setBrowserUrl("");
     setBot(next);
+    updateFollow({ text: "" });
     setAttachments([]);
-    setSelection(next && id ? (readSelection(`${selectionKey}.${next.id}.${id}.model`) ?? "") : "");
+    setSelection(
+      next && !next.disabled
+        ? (readSelection(`${selectionKey}.${next.id}.${id ?? ""}.model`) ?? "")
+        : "",
+    );
     if (next && mounted.current) onActivate(next.workspaceId);
     setThreads(list);
     setThread(id);
@@ -346,58 +370,76 @@ export function BotPane({
   const reportActions = { rpc, threadId: thread, onThread: openThread, onTask: suggest, onRun };
   async function ask() {
     if (!bot || !chat.model || !draft.trim() || busy) return;
-    const smartSearch = smart && !search.trim() && included.length > 0;
-    const key = JSON.stringify([
-      bot.id,
-      thread,
-      draft,
-      search,
-      projectIds,
-      smartSearch,
-      selection,
-      attachments,
-    ]);
-    if (lastQuestion.current?.key !== key) lastQuestion.current = { key, id: crypto.randomUUID() };
-    const turn = await askWithProgress(
-      rpc,
-      {
-        ...scope,
-        smartSearch,
-        attachments: attachments.length ? attachments : undefined,
-        ...chat.input,
-        threadId: thread,
-        question: draft.trim(),
-        search: included.length ? search.trim() || undefined : undefined,
-        // Never expand a reviewed selection to folders attached concurrently by a second client.
-        projectIds: included.map((item) => item.id),
-        requestId: lastQuestion.current.id,
-      },
-      setPartial,
-    );
-    lastQuestion.current = null;
-    try {
-      localStorage.removeItem(draftKey);
-    } catch {
-      /* optional */
-    }
-    setSmart(false);
-    setAttachments([]);
-    setDraft("");
-    setSearch("");
-    setThread(turn.threadId);
-    setTurns((prev) => [...prev, turn]);
-    const entry: BotThread = threads.find((item) => item.threadId === turn.threadId) ?? {
+    const folders = included.map((item) => item.id);
+    const target = selection === "auto" ? undefined : chat.model.name + " · " + chat.model.modelId;
+    let question: Omit<BotQuestion, "requestId"> = {
       ...scope,
-      threadId: turn.threadId,
-      title: turn.question.slice(0, 60),
-      updatedAt: turn.createdAt,
+      smartSearch: smart && !search.trim() && folders.length > 0,
+      attachments: attachments.length ? attachments : undefined,
+      ...chat.input,
+      threadId: thread,
+      question: draft.trim(),
+      search: folders.length ? search.trim() || undefined : undefined,
+      projectIds: folders,
     };
-    setThreads(
-      [
-        { ...entry, updatedAt: turn.createdAt },
-        ...threads.filter((item) => item.threadId !== turn.threadId),
-      ].sort((a, b) => Number(!!b.pinned) - Number(!!a.pinned)),
-    );
+    focusOnOpen.current = true;
+    while (mounted.current) {
+      const key = JSON.stringify([
+        question.botId,
+        question.threadId,
+        question.question,
+        question.search,
+        question.projectIds,
+        !!question.smartSearch,
+        question.modelRevision ?? selection,
+        question.attachments,
+      ]);
+      if (lastQuestion.current?.key !== key)
+        lastQuestion.current = { key, id: crypto.randomUUID() };
+      const requestId = lastQuestion.current.id;
+      setPending({ requestId, target });
+      const turn = await askWithProgress(rpc, { ...question, requestId }, setPartial).catch(
+        (error) => {
+          // Retrying a failed queued turn must use the same reviewed destination.
+          if (question.modelRevision && !selection) setSelection(question.modelRevision);
+          throw error;
+        },
+      );
+      lastQuestion.current = null;
+      if (!mounted.current) return;
+      // The first turn moves to a new storage key. Subsequent turns are
+      // already covered by the active thread's draft effect.
+      if (!question.threadId) {
+        try {
+          saveChatDraft(localStorage, draftKey, thread, "", selection);
+        } catch {
+          /* optional */
+        }
+      }
+      setSmart(false);
+      setAttachments([]);
+      setSearch("");
+      setThread(turn.threadId);
+      setTurns((prev) => [...prev, turn]);
+      setThreads((prev) => {
+        const entry: BotThread = prev.find((item) => item.threadId === turn.threadId) ?? {
+          ...scope,
+          threadId: turn.threadId,
+          title: turn.question.slice(0, 60),
+          updatedAt: turn.createdAt,
+        };
+        return [
+          { ...entry, updatedAt: turn.createdAt },
+          ...prev.filter((item) => item.threadId !== turn.threadId),
+        ].sort((a, b) => Number(!!b.pinned) - Number(!!a.pinned));
+      });
+      const next = followRef.current;
+      updateFollow({ text: "" });
+      setDraft(next.text);
+      const queued = target && queuedQuestion(next, requestId, chat.model, folders, turn.threadId);
+      if (!queued) return;
+      question = { ...scope, ...queued };
+    }
   }
   async function execute() {
     if (!bot || !proposal || !target || !profile?.hasApiKey) return;
@@ -545,6 +587,7 @@ export function BotPane({
                   disabled={busy}
                   onClick={() => {
                     setGoalId(undefined);
+                    setBrowserUrl("");
                     setTab(item);
                     setError(undefined);
                   }}
@@ -652,7 +695,7 @@ export function BotPane({
                 <BotMemoriesPanel key={bot.id} rpc={rpc} bot={bot} busy={busy} perform={perform} />
               </div>
             ) : tab === "browser" ? (
-              <BotBrowser key={bot.id} userId={userId} botId={bot.id} />
+              <BotBrowser key={bot.id} userId={userId} botId={bot.id} initialUrl={browserUrl} />
             ) : tab === "plans" ? (
               <BotPlansPane
                 key={bot.id}
@@ -662,6 +705,16 @@ export function BotPane({
               />
             ) : (
               <>
+                {last && (
+                  <PendingMemories
+                    key={last.id}
+                    rpc={rpc}
+                    bot={bot}
+                    thread={last.threadId}
+                    disabled={busy}
+                    open={() => setTab("memory")}
+                  />
+                )}
                 <BotSuggestions
                   key={bot.id}
                   rpc={rpc}
@@ -693,7 +746,7 @@ export function BotPane({
                       {t("bot.older")}
                     </Button>
                   )}
-                  {!turns.length && !partial && (
+                  {!turns.length && !pending && (
                     <div className="mx-auto my-10 max-w-md text-center">
                       <h2 className="text-xl font-semibold">{bot.name}</h2>
                       <p className="mt-3 text-sm text-muted-foreground">
@@ -711,7 +764,7 @@ export function BotPane({
                       )}
                     </div>
                   )}
-                  {turns.map((turn) => (
+                  {turns.map((turn, index) => (
                     <div
                       key={turn.id}
                       className="mx-auto mb-5 max-w-3xl space-y-3 text-sm leading-6"
@@ -724,13 +777,7 @@ export function BotPane({
                           </span>
                         )}
                       </div>
-                      <strong>{bot.name}</strong>
-                      {turn.answeredBy && (
-                        <span className="ml-2 text-xs text-muted-foreground">
-                          {turn.answeredBy}
-                        </span>
-                      )}
-                      <div className="break-words whitespace-pre-wrap">{turn.answer}</div>
+                      <BotReply botName={bot.name} turn={turn} previous={turns[index - 1]} />
                       {(turn.search || turn.smartSearch || turn.references.length > 0) && (
                         <div className="space-y-1 text-xs text-muted-foreground">
                           {!turn.references.length && t("bot.noHits")}
@@ -746,6 +793,30 @@ export function BotPane({
                           ))}
                         </div>
                       )}
+                      <ReplyActions
+                        onLink={(url) => {
+                          setBrowserUrl(url);
+                          setTab("browser");
+                        }}
+                        rpc={rpc}
+                        userId={userId}
+                        botId={bot.id}
+                        bots={bots}
+                        models={models}
+                        text={turn.answer}
+                        summary={
+                          turn.runId
+                            ? (liveRuns.get(turn.runId)?.summary ?? turn.run?.summary)
+                            : undefined
+                        }
+                        busy={busy}
+                        onOpen={(dest, id) =>
+                          void perform(async () => {
+                            await load(dest, id);
+                            setProjectIds([]);
+                          })
+                        }
+                      />
                       {turn.id === last?.id &&
                         !!turn.answeredBy &&
                         !turn.attachmentDigest &&
@@ -790,8 +861,9 @@ export function BotPane({
                           bot={bot}
                           snapshot={turn.run}
                           live={liveRuns.get(turn.runId)}
-                          approvals={pending.filter((a) => a.runId === turn.runId)}
+                          approvals={pendingApprovals.filter((a) => a.runId === turn.runId)}
                           onRun={onRun}
+                          onSteer={onSteer}
                           onCancelRun={onCancelRun}
                           onRespond={onRespond}
                         />
@@ -811,10 +883,16 @@ export function BotPane({
                       )}
                     </div>
                   ))}
-                  {partial && (
-                    <div className="mx-auto mb-5 max-w-3xl space-y-3 text-sm leading-6">
-                      <strong>{bot.name}</strong>
-                      <p className="break-words whitespace-pre-wrap">{partial}</p>
+                  {pending && (
+                    <div className="mx-auto max-w-3xl space-y-3 text-sm">
+                      <p className="ml-auto max-h-36 w-fit max-w-[85%] overflow-auto rounded-xl bg-muted px-4 py-2 whitespace-pre-wrap [overflow-wrap:anywhere]">
+                        {draft}
+                      </p>
+                      <WaitingForReply
+                        key={pending.requestId}
+                        target={pending.target ?? t("studio.route")}
+                        partial={partial}
+                      />
                     </div>
                   )}
                   {thread && (
@@ -993,7 +1071,7 @@ export function BotPane({
                             composer.current?.focus();
                           }}
                         />
-                        {thread && (
+                        {thread && !busy && (
                           <BotThreadSummary
                             key={JSON.stringify([
                               thread,
@@ -1012,7 +1090,16 @@ export function BotPane({
                           />
                         )}
                       </div>
+                      {(pending || follow.text) && (
+                        <FollowUpEditor
+                          value={follow}
+                          onChange={updateFollow}
+                          requestId={pending?.requestId}
+                          model={pending?.stopping ? undefined : pending?.target}
+                        />
+                      )}
                       <textarea
+                        hidden={!!pending}
                         ref={composer}
                         rows={2}
                         maxLength={8000}
@@ -1034,7 +1121,16 @@ export function BotPane({
                           {chat.input.modelProfile &&
                             " " + t("studio.taskModel", { name: bot.modelProfile })}
                         </span>
-                        {!chat.model && !chat.stale ? (
+                        {pending ? (
+                          <StopReply
+                            key={pending.requestId}
+                            stop={() => {
+                              setPending({ ...pending, stopping: true });
+                              updateFollow({ text: followRef.current.text });
+                              return rpc.bots.stop({ ...scope, requestId: pending.requestId });
+                            }}
+                          />
+                        ) : !chat.model && !chat.stale ? (
                           <Button size="sm" className="shrink-0" onClick={onSettings}>
                             {t("cockpit.addKey")}
                           </Button>
@@ -1073,9 +1169,10 @@ function BotRunCard({
   live,
   approvals,
   onRun,
+  onSteer,
   onCancelRun,
   onRespond,
-}: Pick<Props, "rpc" | "approvals" | "onRun" | "onCancelRun" | "onRespond"> & {
+}: Pick<Props, "rpc" | "approvals" | "onRun" | "onSteer" | "onCancelRun" | "onRespond"> & {
   runId: string;
   cards: ToolCallCard[];
   bot: Bot;
@@ -1138,6 +1235,9 @@ function BotRunCard({
           </Button>
         </div>
       </div>
+      {live && run === live && canSteerRun(live) && (
+        <SteerTask key={live.executionId ?? live.id} run={live} send={onSteer} />
+      )}
       {cards.length > 0 && (
         <details className="text-xs">
           <summary className="cursor-pointer">
@@ -1170,4 +1270,47 @@ function BotRunCard({
       ))}
     </section>
   );
+}
+
+function PendingMemories({
+  bot,
+  thread,
+  rpc,
+  disabled,
+  open,
+}: {
+  bot: Bot;
+  thread: string;
+  rpc: CoreRpcClient;
+  disabled: boolean;
+  open: () => void;
+}) {
+  const t = useTranslations();
+  const [count, setCount] = useState(0);
+  useEffect(() => {
+    let live = true;
+    void rpc.botLibrary
+      .memories({ workspaceId: bot.workspaceId, botId: bot.id, source: "chat" })
+      .then(
+        (result) => {
+          if (live) setCount(result.suggestions.filter((s) => s.threadId === thread).length);
+        },
+        () => {
+          if (live) setCount(0);
+        },
+      );
+    return () => {
+      live = false;
+    };
+  }, [rpc, bot.id, bot.workspaceId, thread]);
+  return count ? (
+    <button
+      type="button"
+      className="self-start mx-5 mt-2 text-xs font-medium text-primary hover:underline"
+      disabled={disabled}
+      onClick={open}
+    >
+      {t("assist.memoryReview", { count })} →
+    </button>
+  ) : null;
 }

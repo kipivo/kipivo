@@ -93,7 +93,11 @@ pub fn kipivo_open_main(
     Ok(())
 }
 pub fn allow_float_rpc(method: &str, path: &str) -> bool {
-    method == "POST" && matches!(path, "/rpc/botWorkbench/choices" | "/rpc/botWorkbench/chat")
+    method == "POST"
+        && matches!(
+            path,
+            "/rpc/botWorkbench/choices" | "/rpc/botWorkbench/chat" | "/rpc/botWorkbench/stop"
+        )
 }
 fn write_export(
     path: &std::path::Path,
@@ -151,13 +155,93 @@ pub async fn kipivo_export_result(
     write_export(dest.path(), std::path::Path::new(&state), &data)?;
     Ok(true)
 }
+// The renderer supplies only inert text. A native save dialog supplies the
+// path, and the editor and arguments are fixed by the host.
+fn editor_target(path: &std::path::Path) -> bool {
+    path.is_absolute()
+        && path
+            .extension()
+            .is_some_and(|e| e.eq_ignore_ascii_case("txt"))
+        && path
+            .file_name()
+            .and_then(|n| n.to_str())
+            .is_some_and(|n| !n.starts_with('.') && !n.contains([':', '\r', '\n']))
+}
+
+#[tauri::command]
+pub async fn kipivo_edit_reply(
+    user_id: String,
+    manager: State<'_, DaemonSidecarManager>,
+    text: String,
+) -> Result<&'static str, String> {
+    manager.authorize_user(&user_id)?;
+    if text.trim().is_empty() || text.contains('\0') || text.encode_utf16().count() > 12_000 {
+        return Err("Invalid text".into());
+    }
+    let Some(dest) = rfd::AsyncFileDialog::new()
+        .set_file_name("Kipivo.txt")
+        .add_filter("Text", &["txt"])
+        .save_file()
+        .await
+    else {
+        return Ok("cancelled");
+    };
+    let path = dest.path();
+    if !editor_target(path) {
+        return Err("Choose a text file".into());
+    }
+    let state = manager.authorize_user(&user_id)?;
+    write_export(path, std::path::Path::new(&state), text.as_bytes())?;
+    #[cfg(target_os = "macos")]
+    let mut editor = {
+        let mut cmd = std::process::Command::new("/usr/bin/open");
+        cmd.arg("-e");
+        cmd
+    };
+    #[cfg(target_os = "windows")]
+    let mut editor = std::process::Command::new(r"C:\Windows\System32\notepad.exe");
+    #[cfg(not(any(target_os = "windows", target_os = "macos")))]
+    let mut editor = std::process::Command::new("/usr/bin/gedit");
+    if let Ok(mut child) = editor
+        .arg(path)
+        .stdin(std::process::Stdio::null())
+        .stdout(std::process::Stdio::null())
+        .stderr(std::process::Stdio::null())
+        .spawn()
+    {
+        std::thread::spawn(move || {
+            let _ = child.wait();
+        });
+        Ok("opened")
+    } else {
+        Ok("saved")
+    }
+}
+
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn edit_reply_is_limited_to_new_plain_text_targets() {
+        let dir = std::env::temp_dir();
+        assert!(editor_target(&dir.join("reply.txt")));
+        for name in [
+            "test.txt.command",
+            "test.md",
+            ".secret.txt",
+            "stream:bad.txt",
+            "reply.txt.app",
+        ] {
+            assert!(!editor_target(&dir.join(name)));
+        }
+        assert!(!editor_target(std::path::Path::new("relative.txt")));
+    }
     use super::*;
     #[test]
-    fn chat_window_only_accepts_two_rpc_calls() {
+    fn chat_window_only_accepts_scoped_chat_calls() {
         assert!(allow_float_rpc("POST", "/rpc/botWorkbench/chat"));
+        assert!(allow_float_rpc("POST", "/rpc/botWorkbench/stop"));
         for path in [
+            "/rpc/bots/stop",
             "/rpc/bots/execute",
             "/rpc/botWorkbench/read",
             "/rpc/approvals/respond",

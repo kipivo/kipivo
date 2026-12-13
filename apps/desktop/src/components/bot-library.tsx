@@ -575,6 +575,7 @@ export function BotMemoriesPanel({ rpc, bot, busy, perform }: Base) {
   return (
     <section className="space-y-3 border-t border-border pt-5 text-sm">
       <h2 className="text-lg font-semibold">{t("library.longMemory")}</h2>
+      <p className="text-xs text-muted-foreground">{t("assist.memoryHelp")}</p>
       <p className="text-muted-foreground">{t("library.help")}</p>
       {failed && <p role="alert">{t("bot.error")}</p>}
       {conflict && (

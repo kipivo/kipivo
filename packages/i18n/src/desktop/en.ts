@@ -1,3 +1,4 @@
+import { actionsEn } from "./bot-actions.js";
 import { knowledgeEn } from "./bot-knowledge.js";
 import { botWorkbenchEn } from "./bot-workbench.js";
 import { botToolsEn } from "./bot-tools.js";
@@ -9,6 +10,7 @@ import { defineMessages } from "@voidmix/intl/core";
 import { common } from "../common.js";
 
 export const en = defineMessages({
+  ...actionsEn,
   ...botWorkbenchEn,
   ...knowledgeEn,
   ...botToolsEn,

@@ -58,11 +58,19 @@ function Capture({ bytes, label }: { bytes: string; label: string }) {
   );
 }
 
-export function BotBrowser({ userId, botId }: { userId: string; botId: string }) {
+export function BotBrowser({
+  userId,
+  botId,
+  initialUrl = "",
+}: {
+  userId: string;
+  botId: string;
+  initialUrl?: string;
+}) {
   const t = useTranslations();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState(false);
-  const [url, setUrl] = useState("");
+  const [url, setUrl] = useState(initialUrl);
   const [selector, setSelector] = useState("");
   const [value, setValue] = useState("");
   const [result, setResult] = useState<Result>();

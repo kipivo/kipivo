@@ -1,5 +1,27 @@
 export const studioEn = {
   studio: {
+    stop: "Stop reply",
+    stopping: "Stopping…",
+    stopPending: "Stop unconfirmed. Waiting for the current request.",
+    stopped: "Stopped. Your draft is still here. The provider may charge for work already done.",
+    nextQuestion: "Write a follow-up while you wait…",
+    queue: "Queue follow-up",
+    unqueue: "Undo queue",
+    discardNext: "Discard follow-up",
+    notQueued: "Not sent. This follow-up stays here until you leave the conversation.",
+    queueNote:
+      "Queue to send to {name} after a successful reply, with the same folders and no attachments or search. Otherwise it stays a draft.",
+    queued:
+      "Queued for {name} after this reply. Stopping, failure or leaving this conversation cancels the queue.",
+    waiting: "Waiting for a reply",
+    writing: "Replying",
+    elapsed: "{seconds}s",
+    compare: "Compare replies",
+    compareNote:
+      "These replies are from the same conversation. The later model may have seen the earlier reply.",
+    copyAnswer: "Copy reply",
+    copied: "Copied",
+    copyFailed: "Select the text to copy it manually",
     askAnother: "Ask another model",
     askAnotherHelp:
       "Copy the question and its folder scope to the composer. Review before sending.",
@@ -72,6 +94,26 @@ export const studioEn = {
 } as const;
 export const studioZh = {
   studio: {
+    stop: "停止回答",
+    stopping: "正在停止…",
+    stopPending: "尚未确认停止，正在等待请求结果。",
+    stopped: "已停止回答，原问题已保留。服务商可能对已处理的部分计费。",
+    nextQuestion: "等待时可以先写下一条问题…",
+    queue: "排队追问",
+    unqueue: "撤回排队",
+    discardNext: "清除追问",
+    notQueued: "这条追问没有发送，仅在当前对话页面保留。",
+    queueNote:
+      "点击排队后，本轮成功时会用 {name} 和相同目录追问，不重复发送附件或检索。未排队的文字会留作草稿。",
+    queued: "已排队，本轮完成后用 {name} 追问。停止、失败或离开当前对话会取消排队。",
+    waiting: "等待回复",
+    writing: "正在回答",
+    elapsed: "{seconds} 秒",
+    compare: "对比回答",
+    compareNote: "两条回答来自同一会话，后一个模型可能看过前一条回答。",
+    copyAnswer: "复制回答",
+    copied: "已复制",
+    copyFailed: "请选中文字手动复制",
     askAnother: "换模型再问",
     askAnotherHelp: "把原问题和目录范围带回输入框，核对后再发送。",
     chatModel: "对话模型",

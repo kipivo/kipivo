@@ -1381,7 +1381,7 @@ function LocalCockpit({
           ) : showingBots ? (
             <BotPane
               toolCardsByRun={toolCardsByRun}
-              key={destination?.id}
+              key={JSON.stringify([account.user.id, destination?.id])}
               destination={destination}
               userId={account.user.id}
               onActivate={activateBot}
@@ -1389,6 +1389,16 @@ function LocalCockpit({
               runs={runs}
               approvals={inbox.pending}
               onRespond={handleApprovalRespond}
+              onSteer={async (run, message, mode) => {
+                if (!connected || run.workspaceId !== activeWorkspaceId || !canSteerRun(run))
+                  return false;
+                const result = await client.sendCommand({
+                  workspaceId: run.workspaceId,
+                  expectedVersion: run.version,
+                  body: { type: "run.steer", runId: run.id, message, mode },
+                });
+                return result.ok;
+              }}
               onCancelRun={handleCancelRun}
               onVisibleRuns={setInlineRunIds}
               onRefresh={() => {
