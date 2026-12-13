@@ -1,0 +1,23 @@
+apps/desktop/src/features/bot/bot-workbench.tsx
+  s_d4677f991ef9c9::t_6e096867c0ff11 12-13,74,88,90,94
+apps/desktop/src/features/bot/use-workbench-events.ts
+  s_d4677f991ef9c9::t_1e348bd311f101 63,91-92,94-97
+apps/desktop/src/features/bot/workbench-feeds.tsx
+  s_d4677f991ef9c9::t_2f6a586cb0466a 9,75-76,89,91,95,116,119,193,196-200,205
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.6.24",
+  "base_commit_sha": "5304172bc09f27010299389644323f4307e0f176",
+  "prompts": {},
+  "sessions": {
+    "s_d4677f991ef9c9": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a26948-4d46-7850-be4d-bff71f744bc8",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "Zack <heyloyep@gmail.com>"
+    }
+  }
+}
