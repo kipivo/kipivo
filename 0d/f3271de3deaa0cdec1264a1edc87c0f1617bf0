@@ -1,0 +1,46 @@
+packages/daemon/src/bot-mcp.ts
+  s_d4677f991ef9c9::t_26b7c83cbab055 154
+  s_d4677f991ef9c9::t_71a7d5e8dfe95e 1-153,155-280
+packages/daemon/src/server.ts
+  s_d4677f991ef9c9::t_71a7d5e8dfe95e 1-2,353-358,360,656-659
+  s_d4677f991ef9c9::t_3d68181dc2654e 660-661,666,895
+packages/daemon/src/bot-tools-http.ts
+  s_d4677f991ef9c9::t_20bc3d25dac599 1-19
+packages/daemon/src/mcp-client.ts
+  s_d4677f991ef9c9::t_52f9fb9ed8977b 1-4,134-188,219,292,294-296,303,306,309-318,320-324,346-376
+  s_d4677f991ef9c9::t_6616e9580a7a29 377
+docs/operations/bot-mcp.md
+  s_d4677f991ef9c9::t_26b7c83cbab055 1-23
+packages/contract/src/core/bot-mcp.ts
+  s_d4677f991ef9c9::t_5b750543383d11 1-31
+packages/contract/src/core/index.ts
+  s_d4677f991ef9c9::t_83273f6f35c2ef 1,217
+packages/daemon/src/bot-mcp.test.ts
+  s_d4677f991ef9c9::t_81b2a6160c1bba 1-234
+packages/protocol/src/domain/bot-mcp.ts
+  s_d4677f991ef9c9::t_cb7226aa31d6f8 1-69
+packages/protocol/src/domain/index.ts
+  s_d4677f991ef9c9::t_8f449052d4c1ec 308
+packages/storage/src/bot-mcp.ts
+  s_d4677f991ef9c9::t_d7b7a442e54852 1-112
+packages/storage/src/schema.ts
+  s_d4677f991ef9c9::t_3359bea1724c76 1,83
+packages/storage/src/sqlite-storage.ts
+  s_d4677f991ef9c9::t_f31acf9879ec4c 1,135,156
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.6.24",
+  "base_commit_sha": "0df3271de3deaa0cdec1264a1edc87c0f1617bf0",
+  "prompts": {},
+  "sessions": {
+    "s_d4677f991ef9c9": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a26948-4d46-7850-be4d-bff71f744bc8",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "Zack <heyloyep@gmail.com>"
+    }
+  }
+}
