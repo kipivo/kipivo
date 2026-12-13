@@ -1,0 +1,109 @@
+apps/desktop/src/lib/assistant-inbox.ts
+  s_d4677f991ef9c9::t_e9abc951e5a772 1-55
+apps/desktop/src/components/bot-workbench-chat.tsx
+  s_d4677f991ef9c9::t_ac51a99f3b3fe0 51,53-54,59,66-67,75-76
+  s_d4677f991ef9c9::t_fbfec1787f5f3e 77,81,147-168
+apps/desktop/src/components/bot-quick-access.tsx
+  s_d4677f991ef9c9::t_e9abc951e5a772 10
+  s_e55190b31b2b4c::t_be122cc8265a98 13
+packages/i18n/src/desktop/assistant.ts
+  s_d4677f991ef9c9::t_10f216ae76e112 2-21,26-105,116,219,221-240,245-315,326
+  s_e55190b31b2b4c::t_0267a739b17eb9 1,203,220,428
+  s_d4677f991ef9c9::t_0e1499f228ab7a 22-25,241-244
+  s_d4677f991ef9c9::t_eb395cb701c630 106-115,117-202,204-218,316-325,327-427,429
+apps/desktop/src/components/bot-review.tsx
+  s_d4677f991ef9c9::t_ac51a99f3b3fe0 168
+  s_d4677f991ef9c9::t_ef0aac17012cb9 169-175,260-309
+apps/desktop/src/components/bot-assistant.tsx
+  s_d4677f991ef9c9::t_0e1499f228ab7a 1-2,27-28,36-37,95-106,139-141,252,284-293
+  s_d4677f991ef9c9::t_06970511bb08cc 57,181
+  s_e55190b31b2b4c::t_8e2adba0ed0ede 190-213
+  s_d4677f991ef9c9::t_21885437d42a33 11-26,29-35,38-56,58-94,107-138,142-180,182-189,214-251,253-283,295-971
+  s_d4677f991ef9c9::t_4eda0a80f7f702 3-10,294
+apps/desktop/tests/assistant-inbox.test.mjs
+  s_e55190b31b2b4c::t_d919804430ae51 1-59
+packages/i18n/src/desktop/zh.ts
+  s_e55190b31b2b4c::t_ce8cd860237de1 1,16
+  s_d4677f991ef9c9::t_ab171ca91198c6 190-197,445
+apps/desktop/src/components/bot-context-preview.tsx
+  s_d4677f991ef9c9::t_0e1499f228ab7a 107,113,177
+  s_d4677f991ef9c9::t_734b4e9665f0e8 8,99-100,212
+  s_e55190b31b2b4c::t_4c2aedf95e7890 121
+  s_d4677f991ef9c9::t_525d2ed8688067 1-7,9-98,101-106,108-112,114-120,122-176,178-211
+  s_d4677f991ef9c9::t_3654a9642e0e29 213-216
+apps/desktop/src/components/bot-operations.tsx
+  s_d4677f991ef9c9::t_cdd0be0e2189d9 8,21,347
+  s_d4677f991ef9c9::t_0e1499f228ab7a 14,22-23,36,49,275
+  s_d4677f991ef9c9::t_1452cc5ac1593e 288
+  s_d4677f991ef9c9::t_2bd780e29cccd2 1-7,9-13,15-20,24-35,37-48,50-274,276-287,289-346
+  s_d4677f991ef9c9::t_f783e8bcd21e52 348-351
+apps/desktop/tests/bot-job-draft.test.mjs
+  s_d4677f991ef9c9::t_8f439a03c37433 3,29-43
+  s_d4677f991ef9c9::t_a358ced85ca624 44
+apps/desktop/src/components/bot-jobs.tsx
+  s_d4677f991ef9c9::t_fdcc9211b861c0 15,33,51,102,346,897
+  s_d4677f991ef9c9::t_0e1499f228ab7a 9,34,50,58-59,66-68,98,101,109-110,113-130,140,185-198,252-285,288-289,291,293-305,367-391,396-400,428,448-450,489-498,512-515,553,563,578,585-591,646,675,916-948
+  s_d4677f991ef9c9::t_722121cfd3a33b 949
+docs/operations/bot-assistant.md
+  s_d4677f991ef9c9::t_0e1499f228ab7a 64
+  s_d4677f991ef9c9::t_2bd780e29cccd2 1-63,65-81
+apps/desktop/src/components/bot-pane.tsx
+  s_d4677f991ef9c9::t_0e1499f228ab7a 434-435
+  s_d4677f991ef9c9::t_e9abc951e5a772 3-4,6,41,43,67,100,109,155-160,269-273
+  s_d4677f991ef9c9::t_00c6750f16d05f 1-2,292-313,422,424,436-440,451,465-472,478,515-532,651,672,678-684,803-821,1067-1068,1070-1082,1104-1107,1285-1300
+apps/desktop/src/components/bot-plan-inbox.tsx
+  s_d4677f991ef9c9::t_e9abc951e5a772 9-14,24,27-28,30,35,75-116,122-153,157-160,181-184,188,192,196-197,206,211,214-230
+  s_e55190b31b2b4c::t_4348880bf67ffe 1-2,231-232
+packages/i18n/src/desktop/en.ts
+  s_e55190b31b2b4c::t_ce8cd860237de1 1,15
+  s_d4677f991ef9c9::t_d813aae87b1b61 197-204,459
+apps/desktop/src/lib/bot-job-draft.ts
+  s_d4677f991ef9c9::t_734b4e9665f0e8 21-30
+  s_d4677f991ef9c9::t_ce37e5289a7954 31-46
+apps/cli/src/cli-runner.ts
+  s_d4677f991ef9c9::t_e49027489c1bd4 527-528
+apps/cli/src/commands/bots.ts
+  s_e55190b31b2b4c::t_83dc436825339a 82-99
+apps/desktop/src/components/bot-run-card.tsx
+  s_d4677f991ef9c9::t_271ef2446ac7c8 1-169
+apps/desktop/src/components/local-cockpit.tsx
+  s_d4677f991ef9c9::t_eb7c70e0cab1a4 1-1311
+apps/desktop/src/components/use-bot-activity.ts
+  s_d4677f991ef9c9::t_4b664515a106ae 71
+apps/desktop/src/components/use-daily.ts
+  s_d4677f991ef9c9::t_81d1fa698e0a7f 1,8-13,58-77,79-81,85
+apps/desktop/src/components/use-workspace-events.ts
+  s_d4677f991ef9c9::t_30e643fc403080 1-268
+apps/desktop/src/components/workspace-terminal.tsx
+  s_d4677f991ef9c9::t_1fc7ffba866a21 1-159
+apps/desktop/src/lib/desktop-session.ts
+  s_d4677f991ef9c9::t_bcce8a718f2917 1-53
+apps/desktop/src/routes/index.tsx
+  s_d4677f991ef9c9::t_a9e74dc926fda6 1-7,10-11,15-16
+docs/bot-roadmap.md
+  s_d4677f991ef9c9::t_29bf37a9988017 41,71-83
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.6.24",
+  "base_commit_sha": "00f7ff71a5ddf6d9d74036c57a8e7d7d0eb12b14",
+  "prompts": {},
+  "sessions": {
+    "s_d4677f991ef9c9": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a26948-4d46-7850-be4d-bff71f744bc8",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "Zack <heyloyep@gmail.com>"
+    },
+    "s_e55190b31b2b4c": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a26aaa-d752-7e80-9400-c84c24230650",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "Zack <heyloyep@gmail.com>"
+    }
+  }
+}
