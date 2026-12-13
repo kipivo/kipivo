@@ -264,9 +264,9 @@ export function ProviderSettings({
               <div
                 role="group"
                 aria-label={t("settings.removeProfile", { name: p.name })}
-                className="mt-2 flex flex-wrap items-center gap-2 border-t border-border pt-2"
+                className="mt-2.5 flex flex-wrap items-center gap-2 rounded-control border border-destructive/30 bg-destructive-soft/45 p-2.5"
               >
-                <p className="min-w-0 flex-1 basis-48 break-words" role="alert">
+                <p className="min-w-0 flex-1 basis-48 break-words text-foreground" role="alert">
                   {t("settings.confirmRemoveProfile", { name: p.name, model: p.modelId })}
                 </p>
                 <Button variant="secondary" size="sm" onClick={() => setConfirming(undefined)}>
@@ -325,8 +325,28 @@ function NewProviderForm({ state }: { state: State }) {
     setNewBaseUrl,
     handleAddProviderProfile,
   } = state;
+  const canAdd =
+    providers.length > 0 &&
+    !savingProfile &&
+    !sharing &&
+    Boolean(newProfileName.trim()) &&
+    Boolean(newModelId.trim()) &&
+    (newProviderKind !== "openai-compatible" || Boolean(newBaseUrl.trim()));
   return (
-    <div className="space-y-3 pt-3">
+    <div
+      className="space-y-3 pt-3"
+      onKeyDown={(event) => {
+        if (
+          event.key === "Enter" &&
+          !event.nativeEvent.isComposing &&
+          event.target instanceof HTMLInputElement &&
+          canAdd
+        ) {
+          event.preventDefault();
+          void handleAddProviderProfile();
+        }
+      }}
+    >
       <TextField
         {...modelInputProps}
         type="text"
@@ -368,14 +388,8 @@ function NewProviderForm({ state }: { state: State }) {
       <Button
         size="sm"
         variant="primary"
-        disabled={
-          !providers.length ||
-          savingProfile ||
-          !!sharing ||
-          !newProfileName.trim() ||
-          !newModelId.trim() ||
-          (newProviderKind === "openai-compatible" && !newBaseUrl.trim())
-        }
+        loading={savingProfile}
+        disabled={!canAdd}
         onClick={() => void handleAddProviderProfile()}
       >
         {t("settings.add")}

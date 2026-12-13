@@ -2,7 +2,7 @@ import { JobBoard } from "./bot-job-board";
 import { type CoreRpcClient } from "@kipivo/client";
 import { useTranslations } from "@kipivo/i18n/desktop";
 import type { Bot, BotJob } from "@kipivo/protocol/domain";
-import { Button } from "@kipivo/ui/web";
+import { Alert, Button } from "@kipivo/ui/web";
 import { useEffect, useState } from "react";
 
 import { scopeOf as scope } from "./bot-panel";
@@ -99,11 +99,17 @@ export function BotJobsPane({ rpc, bot, threadId, onRun, onOpen, initialJobId }:
           </Button>
         )}
       </div>
-      <p className="text-muted-foreground">{t("jobs.intro")}</p>
-      {error && <p role="alert">{t("jobs.error")}</p>}
+      <p className="text-xs leading-relaxed text-muted-foreground">{t("jobs.intro")}</p>
+      {error && (
+        <Alert tone="error" className="text-xs">
+          {t("jobs.error")}
+        </Alert>
+      )}
       {creating ? (
         editing && editing.version !== job?.version ? (
-          <p role="alert">{t("jobs.stale")}</p>
+          <Alert tone="error" className="text-xs">
+            {t("jobs.stale")}
+          </Alert>
         ) : (
           <JobForm
             editing={editing}

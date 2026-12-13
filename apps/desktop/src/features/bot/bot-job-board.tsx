@@ -2,9 +2,8 @@ import type { CoreRpcClient } from "@kipivo/client";
 import { jobBoard, jobReport } from "@kipivo/client";
 import { useLocale, useTranslations } from "@kipivo/i18n/desktop";
 import type { BotJob } from "@kipivo/protocol/domain";
-import { Button } from "@kipivo/ui/web";
+import { Badge, Button, Checkbox, Input } from "@kipivo/ui/web";
 import { useState, useEffect } from "react";
-import { botField } from "./bot-settings";
 
 type Report = ReturnType<typeof jobReport>;
 function Progress({ item }: { item: Pick<Report, "completed" | "total" | "percent"> }) {
@@ -43,18 +42,19 @@ export function JobBoard({ jobs, open }: { jobs: BotJob[]; open: (id: string) =>
   return (
     <div className="space-y-4">
       <div className="flex flex-wrap items-center gap-3">
-        <input
+        <Input
           type="search"
-          className={botField + " min-w-40 flex-1"}
+          className="h-9 min-w-40 flex-1 text-sm"
           aria-label={t("jobs.search")}
           placeholder={t("jobs.search")}
           value={query}
           onChange={(e) => setQuery(e.target.value)}
         />
-        <label className="flex items-center gap-2 text-xs">
-          <input type="checkbox" checked={closed} onChange={(e) => setClosed(e.target.checked)} />
-          {t("jobs.showClosed")} ({lanes.find((l) => l.lane === "finished")?.jobs.length})
-        </label>
+        <Checkbox
+          checked={closed}
+          label={`${t("jobs.showClosed")} (${lanes.find((l) => l.lane === "finished")?.jobs.length})`}
+          onChange={(e) => setClosed(e.target.checked)}
+        />
       </div>
       <div
         className="grid items-start gap-3"
@@ -63,16 +63,19 @@ export function JobBoard({ jobs, open }: { jobs: BotJob[]; open: (id: string) =>
         {lanes
           .filter((l) => l.lane !== "finished" || closed || needle)
           .map(({ lane, jobs: items }) => (
-            <section key={lane} className="min-w-0 space-y-3 rounded-xl bg-muted/50 p-3">
+            <section
+              key={lane}
+              className="min-w-0 space-y-3 rounded-panel border border-border/70 bg-muted/40 p-3"
+            >
               <h3 className="flex items-center gap-2 text-sm font-semibold">
                 <span
                   aria-hidden
-                  className={`h-2 w-2 rounded-full ${lane === "attention" ? "bg-amber-500" : lane === "working" ? "bg-blue-500" : lane === "finished" ? "bg-emerald-500" : "bg-muted-foreground"}`}
+                  className={`size-2 rounded-full ${lane === "attention" ? "bg-warning" : lane === "working" ? "bg-info" : lane === "finished" ? "bg-success" : "bg-muted-foreground"}`}
                 />
                 {t(`jobs.lanes.${lane}`)}
-                <span className="ml-auto text-xs tabular-nums text-muted-foreground">
+                <Badge size="sm" tone="neutral" className="ml-auto">
                   {items.length}
-                </span>
+                </Badge>
               </h3>
               {!items.length && (
                 <p className="p-3 text-center text-xs text-muted-foreground">{t("jobs.empty")}</p>
@@ -82,13 +85,13 @@ export function JobBoard({ jobs, open }: { jobs: BotJob[]; open: (id: string) =>
                   type="button"
                   key={item.id}
                   onClick={() => open(item.id)}
-                  className="block w-full space-y-3 rounded-lg border border-border bg-card p-3 text-left shadow-sm [overflow-wrap:anywhere] hover:border-primary"
+                  className="block w-full cursor-pointer space-y-3 rounded-panel border border-border bg-card p-3.5 text-left shadow-xs transition-colors [overflow-wrap:anywhere] hover:border-ring/50"
                 >
                   <div>
                     <div className="mb-1 text-xs text-muted-foreground">
                       {t(`jobs.status.${item.status}`)}
                     </div>
-                    <strong>{item.title}</strong>
+                    <strong className="text-foreground">{item.title}</strong>
                   </div>
                   <Progress item={item} />
                   <div className="text-xs text-muted-foreground">{item.assignees.join(" · ")}</div>
@@ -96,7 +99,7 @@ export function JobBoard({ jobs, open }: { jobs: BotJob[]; open: (id: string) =>
                     <div
                       className={
                         item.due
-                          ? "text-xs font-medium text-amber-700 dark:text-amber-400"
+                          ? "text-xs font-medium text-warning"
                           : "text-xs text-muted-foreground"
                       }
                     >
@@ -108,7 +111,7 @@ export function JobBoard({ jobs, open }: { jobs: BotJob[]; open: (id: string) =>
                     </div>
                   )}
                   {lane !== "finished" && (
-                    <div className="border-t border-border pt-2 text-xs font-medium">
+                    <div className="border-t border-border/70 pt-2 text-xs font-medium text-foreground">
                       {t(`jobs.next.${item.next}`)}
                       {item.focus && ` · ${item.focus}`}
                     </div>
@@ -126,13 +129,13 @@ export function JobReport({ job }: { job: BotJob }) {
   const t = useTranslations();
   const report = jobReport(job, Date.now());
   return (
-    <div className="space-y-3 rounded-lg border border-border bg-muted/30 p-4">
+    <div className="space-y-3 rounded-panel border border-border bg-card p-4 shadow-xs">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <strong>{t("jobs.report")}</strong>
         {report.due && (
-          <span className="text-xs font-medium text-amber-700 dark:text-amber-400">
+          <Badge size="sm" tone="warning">
             {t("jobs.status.review_due")}
-          </span>
+          </Badge>
         )}
       </div>
       <Progress item={report} />

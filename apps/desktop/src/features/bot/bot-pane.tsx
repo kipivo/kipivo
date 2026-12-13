@@ -76,7 +76,7 @@ export function BotPane(props: BotPaneProps) {
       if (event.isComposing || event.altKey || !(event.metaKey || event.ctrlKey)) return;
       if (document.querySelector("dialog[open]")) return;
       const key = event.key.toLowerCase();
-      if (key === "b" && !event.shiftKey) {
+      if (key === "b" && !event.shiftKey && bot && !bot.disabled && !creating) {
         event.preventDefault();
         setSidebarOpen((open) => !open);
       } else if (
@@ -115,10 +115,11 @@ export function BotPane(props: BotPaneProps) {
     setError(undefined);
   }
 
+  const showSidebar = sidebarOpen || creating || !bot || bot.disabled;
   return (
     <div className="flex min-h-0 min-w-0 flex-1 overflow-hidden bg-background">
       <BotDraftPersistence {...persistence} />
-      {sidebarOpen && <BotSidebar {...sidebar} />}
+      {showSidebar && <BotSidebar {...sidebar} />}
       <div className="flex min-h-0 min-w-0 flex-1 flex-col bg-background">
         {error && error !== "assistant.ops.stale" && (
           <div className="px-5 pt-3">

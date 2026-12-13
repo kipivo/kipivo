@@ -106,7 +106,7 @@ export function BotAutomationDraft({
     return <p>{t("tools.need")}</p>;
   return (
     <form
-      className="space-y-3 rounded-lg border border-border p-4"
+      className="space-y-3 rounded-panel border border-border bg-card p-4 shadow-xs"
       onSubmit={(e) => {
         e.preventDefault();
         if (!instruction && selectedSchedule && name.trim() && prompt.trim() && !busy)

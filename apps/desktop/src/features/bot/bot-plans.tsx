@@ -7,7 +7,7 @@ import type {
   BotPlanReceipt,
   BotThread,
 } from "@kipivo/protocol/domain";
-import { Select, Button, Dialog } from "@kipivo/ui/web";
+import { Alert, Button, Dialog, Select } from "@kipivo/ui/web";
 import { useEffect, useMemo, useState } from "react";
 import { botField } from "./bot-settings";
 
@@ -118,11 +118,18 @@ function Reports(props: Props & { inbox: boolean }) {
           {t("plans.unread")} · {records.length}
         </h3>
       )}
-      {error && <p role="alert">{t("plans.error")}</p>}
+      {error && (
+        <Alert tone="error" className="text-xs">
+          {t("plans.error")}
+        </Alert>
+      )}
       {records
         .filter((r) => inbox || r.threadId === threadId)
         .map((r) => (
-          <article key={r.id} className="space-y-2 rounded-lg border border-border bg-muted/30 p-3">
+          <article
+            key={r.id}
+            className="space-y-2 rounded-panel border border-border bg-card p-3.5 shadow-xs"
+          >
             <div className="flex flex-wrap items-center gap-2">
               <strong>
                 {t("plans.report")} · {r.name}
