@@ -1,3 +1,4 @@
+import { botRequestError } from "./bot-request-error";
 import { BotActions, ThreadList, BotMemoriesPanel } from "./bot-library";
 import { BotUsagePane, BotThreadSummary, BotSuggestions } from "./bot-usage";
 import { BotAttachments } from "./bot-attachments";
@@ -45,36 +46,6 @@ type Props = {
   onRun: (runId: string) => void;
   onSettings: () => void;
 };
-const requestErrors = {
-  BOT_DISABLED: "library.blocked",
-  THREAD_ARCHIVED: "bot.stale",
-  BOT_REQUEST_CONFLICT: "bot.stale",
-  PROJECT_NOT_FOUND: "bot.stale",
-  BOT_REMOTE_CONFIRMATION_REQUIRED: "bot.stale",
-  BOT_SEARCH_FAILED: "bot.searchFailed",
-  BOT_BUDGET: "studio.blocked",
-  BOT_ROUTE_STALE: "studio.error",
-  BOT_ATTACHMENT: "studio.badFile",
-  BOT_STUDIO_STALE: "studio.error",
-  BOT_REPEAT_STALE: "bot.stale",
-  BOT_SKILLS_STALE: "learning.staleSkills",
-  BOT_LESSON_UNAVAILABLE: "learning.stale",
-  BOT_LESSON_STALE: "learning.stale",
-  BOT_LESSON_SENSITIVE: "learning.sensitive",
-  BOT_MEMORY_DUPLICATE: "library.unchanged",
-  BOT_MEMORY_CONFLICT: "library.keyInUse",
-  BOT_SKILL_NOT_FOUND: "bot.skillMissing",
-  BOT_FOLDER_OVERLAP: "bot.overlap",
-  BOT_FOLDER_INVALID: "bot.invalidFolder",
-  BOT_FOLDER_LIMIT: "bot.limit",
-  BOT_GIT_ROOT_REQUIRED: "bot.gitRoot",
-  BOT_FOLDER_READ_ONLY: "bot.readOnly",
-  BOT_BUSY: "bot.busy",
-  HOST_OFFLINE: "bot.hostOffline",
-  BOT_PROFILE_NOT_FOUND: "bot.configureModel",
-  BOT_KEY_REQUIRED: "bot.configureModel",
-} as const;
-
 type Tab =
   | "chat"
   | "folders"
@@ -214,11 +185,7 @@ export function BotPane({
     try {
       await action();
     } catch (cause) {
-      const key =
-        cause instanceof Error && Object.hasOwn(requestErrors, cause.message)
-          ? requestErrors[cause.message as keyof typeof requestErrors]
-          : undefined;
-      setError(t(key ?? "bot.error"));
+      setError(t(botRequestError(cause) ?? "bot.error"));
     } finally {
       setPartial("");
       setBusy(false);

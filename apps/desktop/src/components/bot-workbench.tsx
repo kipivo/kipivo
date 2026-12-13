@@ -75,7 +75,9 @@ export function BotWorkbench({
   };
   const status = (item: BotDeskEvent) =>
     item.kind === "run"
-      ? t(`status.${item.state as RunStatus}`)
+      ? item.state === "denied"
+        ? t("desk.denied")
+        : t(`status.${item.state as RunStatus}`)
       : item.kind === "jobs"
         ? t(`jobs.status.${item.state as BotJob["status"]}`)
         : t(`desk.${item.kind}`);
@@ -121,6 +123,7 @@ export function BotWorkbench({
   function row(item: BotDeskEvent) {
     const warning =
       item.kind === "approval" ||
+      item.state === "denied" ||
       item.state === "failed" ||
       item.state === "blocked" ||
       item.check === "failed";

@@ -530,6 +530,11 @@ test(
     assert.deepEqual(unrelated.conversationRuns, []);
     assert.equal(unrelated.recentRuns[0].id, localRun.runId);
     await assert.rejects(remote(...run), /confirm/);
+    const runRequests = async () =>
+      (await rpc.botStudio.usage({ workspaceId, botId: bot.id })).rows
+        .filter((r) => r.kind === "run")
+        .reduce((total, r) => total + r.requests, 0);
+    const initialRequests = await runRequests();
     const result = await remote(...run, "--confirm");
     assert.equal((await remote(...run, "--confirm")).runId, result.runId);
     assert.equal((await rpc.runs.list({ workspaceId })).length, 2);
@@ -575,6 +580,14 @@ test(
       (await rpc.approvals.list({ workspaceId })).find((item) => item.id === approval.id).status,
       "denied",
     );
+    const deniedRun = async () =>
+      (await rpc.runs.list({ workspaceId })).find((r) => r.id === result.runId);
+    for (let i = 0; i < 100 && (await deniedRun()).status !== "failed"; i++) await delay(30);
+    assert.equal((await deniedRun()).status, "failed");
+    assert.equal((await deniedRun()).summary, "Action denied by human approval");
+    const deskSnapshot = await rpc.botWorkbench.snapshot({});
+    assert.equal(deskSnapshot.events.find((e) => e.id === result.runId).state, "denied");
+    assert.equal(await runRequests(), initialRequests + 1);
     assert.deepEqual(sessions, ["local task", "reviewed task"]);
     await stop();
     stop = undefined;
@@ -1646,4 +1659,113 @@ test("switching accounts selects an independent daemon, Bot, workspace and crede
     assert.equal(workspaces.length, 1);
     assert.equal(workspaces[0].name, id);
   }
+});
+
+test("Bot chat meters bounded retries and only falls back from opt-in lightweight routing", async (t) => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), "kb-retry-"));
+  const stateDir = profile(root, "test");
+  const models = [];
+  const responses = [];
+  const server = http.createServer(async (req, res) => {
+    const chunks = [];
+    for await (const chunk of req) chunks.push(chunk);
+    const { model } = JSON.parse(Buffer.concat(chunks));
+    models.push(model);
+    const mode = responses.shift();
+    const error = { message: "Service unavailable due to capacity (private diagnostic)" };
+    if (typeof mode === "number") {
+      res.writeHead(mode, {
+        "content-type": "application/json",
+        ...(mode === 429 ? { "retry-after": "60" } : {}),
+        ...(mode === 504 ? { "x-should-retry": "false" } : {}),
+      });
+      return res.end(JSON.stringify({ error }));
+    }
+    res.writeHead(200, { "content-type": "text/event-stream" });
+    const send = (obj) => res.write("data: " + JSON.stringify(obj) + "\n\n");
+    if (mode === "ok" || mode === "partial")
+      send({
+        id: "test",
+        model,
+        choices: [
+          {
+            index: 0,
+            delta: { role: "assistant", content: "reply" },
+            finish_reason: mode === "ok" ? "stop" : null,
+          },
+        ],
+      });
+    if (mode !== "ok") send({ error });
+    res.end("data: [DONE]\n\n");
+  });
+  await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
+  let daemon;
+  t.after(async () => {
+    await daemon?.stop();
+    server.closeAllConnections();
+    server.close();
+    fs.rmSync(root, { recursive: true, force: true });
+  });
+  fs.writeFileSync(
+    path.join(stateDir, "secrets.vault.json"),
+    JSON.stringify({ "test.key": "example" }),
+    { mode: 0o600 },
+  );
+  daemon = await startDaemon({ stateDir });
+  const rpc = createLocalUdsClient(readDaemonDiscovery(stateDir));
+  await rpc.providers.save({
+    profiles: ["main", "light"].map((name) => ({
+      name,
+      modelId: name,
+      provider: "openai-compatible",
+      baseUrl: "http://127.0.0.1:" + server.address().port + "/v1",
+      secretKeyName: "test.key",
+    })),
+  });
+  const bot = await rpc.bots.create({ name: "Test", modelProfile: "main" });
+  const scope = { workspaceId: bot.workspaceId, botId: bot.id };
+  const input = () => ({ ...scope, requestId: randomUUID(), question: "Hello" });
+  const usage = () => rpc.botStudio.usage(scope);
+  const configure = async (dailyTokens) => {
+    const u = await usage();
+    await rpc.botStudio.configure({
+      ...scope,
+      profileRevision: u.profileRevision,
+      policy: { ...u.policy, lightProfile: "light", dailyTokens },
+      confirm: true,
+    });
+  };
+  await configure(null);
+  const errorIs = (message) => (e) => e.code === "BAD_REQUEST" && e.message === message;
+  responses.push(401, 402, 429, "partial", 504);
+  await assert.rejects(rpc.botWorkbench.chat(input()), errorIs("BOT_MODEL_AUTH"));
+  await assert.rejects(rpc.bots.ask(input()), errorIs("BOT_MODEL_QUOTA"));
+  await assert.rejects(rpc.botWorkbench.chat(input()), errorIs("BOT_MODEL_BUSY"));
+  await assert.rejects(rpc.bots.ask(input()), errorIs("BOT_MODEL_BUSY"));
+  await assert.rejects(rpc.bots.ask(input()), errorIs("BOT_MODEL_TIMEOUT"));
+  assert.deepEqual(models.splice(0), Array(5).fill("main"));
+  responses.push("busy", "busy");
+  await assert.rejects(rpc.botWorkbench.chat(input()), errorIs("BOT_MODEL_BUSY"));
+  assert.deepEqual(models.splice(0), ["main", "main"]);
+  assert.deepEqual(await rpc.bots.threads(scope), []);
+  responses.push("busy", "ok");
+  const question = input();
+  const sent = await rpc.botWorkbench.chat(question);
+  assert.equal(sent.answer, "reply");
+  assert.deepEqual(await rpc.botWorkbench.chat(question), sent);
+  assert.equal((await rpc.bots.history({ ...scope, threadId: sent.threadId })).length, 1);
+  assert.deepEqual(models.splice(0), ["main", "main"]);
+  responses.push(503, "ok");
+  const reply = await rpc.bots.ask({ ...input(), autoRoute: true });
+  assert.equal(reply.answeredBy, "main");
+  assert.deepEqual(models.splice(0), ["light", "main"]);
+  const { rows } = await usage();
+  assert.equal(
+    rows.reduce((n, r) => n + r.requests, 0),
+    11,
+  );
+  await configure(rows.reduce((n, r) => n + r.input + r.output, 0) + 1);
+  responses.push(503);
+  await assert.rejects(rpc.botWorkbench.chat(input()), errorIs("BOT_BUDGET"));
+  assert.deepEqual(models, ["main"]);
 });

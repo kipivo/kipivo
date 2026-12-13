@@ -1,3 +1,4 @@
+import { withBotErrors } from "./bot-errors.js";
 import { BotMcpService, createBotMcpRouter } from "./bot-mcp.js";
 import { BotMcpEndpointSchema } from "@kipivo/protocol/domain";
 import { createBotWorkbenchRouter } from "./bot-workbench.js";
@@ -319,46 +320,7 @@ export async function startDaemon(options: StartDaemonOptions = {}): Promise<Run
   scheduler.start();
 
   const osImpl = implement(coreContract);
-  const botRoutes = osImpl.bots.use(async ({ next }) => {
-    try {
-      return await next();
-    } catch (error) {
-      const code = error instanceof Error ? error.message : "";
-      if (
-        ["BOT_NOT_FOUND", "PROJECT_NOT_FOUND", "THREAD_NOT_FOUND", "TURN_NOT_FOUND"].includes(code)
-      )
-        throw new ORPCError("NOT_FOUND", { message: code });
-      if (code === "BOT_BUSY" || code === "BOT_REQUEST_CONFLICT")
-        throw new ORPCError("CONFLICT", { message: code });
-      if (
-        [
-          "BOT_DISABLED",
-          "THREAD_ARCHIVED",
-          "BOT_SOURCE_CHANGED",
-          "BOT_PROFILE_NOT_FOUND",
-          "BOT_KEY_REQUIRED",
-          "BOT_FOLDER_INVALID",
-          "BOT_FOLDER_OVERLAP",
-          "BOT_FOLDER_READ_ONLY",
-          "BOT_FOLDER_LIMIT",
-          "BOT_FOLDER_REQUIRED",
-          "BOT_REMOTE_CONFIRMATION_REQUIRED",
-          "BOT_SKILL_NOT_FOUND",
-          "BOT_SKILLS_STALE",
-          "UNAUTHORIZED_SCOPE",
-          "BOT_GIT_ROOT_REQUIRED",
-          "BOT_SEARCH_FAILED",
-          "BOT_MODEL_FAILED",
-          "BOT_BUDGET",
-          "BOT_ROUTE_STALE",
-          "BOT_ATTACHMENT",
-          "HOST_OFFLINE",
-        ].includes(code)
-      )
-        throw new ORPCError("BAD_REQUEST", { message: code });
-      throw error;
-    }
-  });
+  const botRoutes = osImpl.bots.use(({ next }) => withBotErrors(next));
   const partials = new Map<string, string>();
   const progressKey = (scope: { botId: string; workspaceId: string; requestId: string }) =>
     JSON.stringify([scope.workspaceId, scope.botId, scope.requestId]);

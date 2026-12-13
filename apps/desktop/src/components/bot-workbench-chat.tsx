@@ -1,3 +1,4 @@
+import { botRequestError } from "./bot-request-error";
 import type { CoreRpcClient } from "@kipivo/client";
 import { useTranslations } from "@kipivo/i18n/desktop";
 import { Button } from "@kipivo/ui/web";
@@ -14,7 +15,9 @@ export function BotFloatChat({ rpc, userId }: { rpc: CoreRpcClient; userId: stri
   const [threadId, setThreadId] = useState<string>();
   const [text, setText] = useState("");
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState(false);
+  const [error, setError] = useState<
+    ReturnType<typeof botRequestError> | "desk.failed" | "desk.failedChat"
+  >();
   const [attempt, retry] = useState(0);
   const area = useRef<HTMLTextAreaElement>(null);
   const bottom = useRef<HTMLDivElement>(null);
@@ -23,7 +26,7 @@ export function BotFloatChat({ rpc, userId }: { rpc: CoreRpcClient; userId: stri
     setTurns([]);
     setText("");
     setThreadId(undefined);
-    setError(false);
+    setError(undefined);
   };
   useEffect(() => {
     let live = true;
@@ -37,7 +40,7 @@ export function BotFloatChat({ rpc, userId }: { rpc: CoreRpcClient; userId: stri
           clear();
         }
       } catch {
-        if (live) setError(true);
+        if (live) setError("desk.failed");
       }
     };
     void refresh();
@@ -59,7 +62,7 @@ export function BotFloatChat({ rpc, userId }: { rpc: CoreRpcClient; userId: stri
     if (!active || busy || !text.trim()) return;
     const { workspaceId, botId } = active;
     setBusy(true);
-    setError(false);
+    setError(undefined);
     try {
       const result = await rpc.botWorkbench.chat({
         workspaceId,
@@ -71,8 +74,8 @@ export function BotFloatChat({ rpc, userId }: { rpc: CoreRpcClient; userId: stri
       setTurns((prev) => [...prev, { question: text, answer: result.answer }]);
       setThreadId(result.threadId);
       setText("");
-    } catch {
-      setError(true);
+    } catch (cause) {
+      setError(botRequestError(cause) ?? "desk.failedChat");
     } finally {
       setBusy(false);
     }
@@ -118,7 +121,7 @@ export function BotFloatChat({ rpc, userId }: { rpc: CoreRpcClient; userId: stri
           </div>
         ))}
         {busy && <p>{t("bot.wait")}</p>}
-        {error && <p role="alert">{t("desk.failedChat")}</p>}
+        {error && <p role="alert">{t(error)}</p>}
         <div ref={bottom} />
       </div>
       <form
@@ -158,7 +161,7 @@ export function BotFloatChat({ rpc, userId }: { rpc: CoreRpcClient; userId: stri
                   workspaceId: active.workspaceId,
                   botId: active.botId,
                   threadId,
-                }).catch(() => setError(true))
+                }).catch(() => setError("desk.failed"))
               }
             >
               {t("desk.open")}

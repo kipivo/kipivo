@@ -35,7 +35,7 @@ export const studioEn = {
     never: "Always use the primary model",
     route: "Smart routing",
     routeHelp:
-      "When selected in chat, short questions can send conversation context to this profile. Complex requests, multi-folder queries, search, attachments and task execution stay on the primary model.",
+      "When selected in chat, short questions can send conversation context to this profile. If temporarily unavailable before any output, the primary model can answer instead. Complex requests, multi-folder queries, search, attachments and task execution stay on the primary model.",
     rates: "USD per million tokens for future calls",
     save: "Confirm settings",
     saved: "Saved",
@@ -96,7 +96,7 @@ export const studioZh = {
     never: "始终使用主模型",
     route: "智能路由",
     routeHelp:
-      "在聊天中勾选后，简短问题和历史上下文可能发给此模型。复杂问题、多目录查询、检索、附件和执行任务仍使用主模型。",
+      "在聊天中勾选后，简短问题和历史上下文可能发给此模型。如果它在输出前暂时不可用，会改用主模型。复杂问题、多目录查询、检索、附件和执行任务仍使用主模型。",
     rates: "每百万 Token 单价（美元），仅用于后续请求",
     save: "确认保存设置",
     saved: "已保存",

@@ -372,6 +372,8 @@ export class PiHarnessAdapter implements HarnessAdapterPort {
 
     let charge: ReturnType<NonNullable<PiHarnessAdapterOptions["meter"]>>;
     const streamFn: StreamFn = (m, context, options) => {
+      // Pi can request a final round after a tool abort. Stop before metering or dispatch.
+      if (ctx.signal.aborted || options?.signal?.aborted) throw new Error("Run cancelled");
       charge?.();
       charge = this.#options.meter?.(ctx, profile, JSON.stringify(context).length);
       return baseStream(m, context, options);

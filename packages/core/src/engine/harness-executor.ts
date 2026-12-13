@@ -367,6 +367,13 @@ export class HarnessExecutor {
         },
         filePreview,
       );
+      // A denied Bot handoff ends here, even if the agent could return a normal final message.
+      if (approvalDecision === "deny" && !signal.aborted && run.environment !== undefined) {
+        const reason = "Action denied by human approval";
+        this.cancelRun(run.id, reason);
+        this.#finish(run.id, "failed", reason);
+        return { ok: false, outputJson: JSON.stringify({ error: reason }) };
+      }
       if (approvalDecision === "deny" || signal.aborted) {
         return {
           ok: false,

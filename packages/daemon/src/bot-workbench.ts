@@ -1,3 +1,4 @@
+import { withBotErrors } from "./bot-errors.js";
 import { execFile } from "node:child_process";
 import { realpath, lstat } from "node:fs/promises";
 import { join } from "node:path";
@@ -86,8 +87,11 @@ export class BotWorkbenchService {
           "unknown",
         ]);
         const runMap = new Map(runs.map((r) => [r.id, r]));
+        const denied = new Set<string>();
         for (const approval of storage.listApprovals(bot.workspaceId)) {
           const run = runMap.get(approval.runId);
+          if (approval.status === "denied" && run?.executionId === approval.executionId)
+            denied.add(approval.runId);
           if (
             !run ||
             approval.status !== "pending" ||
@@ -113,7 +117,10 @@ export class BotWorkbenchService {
             projectId: run.projectId,
             kind: "run",
             title: redactSecrets(run.summary || "").slice(0, 160),
-            state: run.status,
+            state:
+              denied.has(run.id) && ["succeeded", "failed"].includes(run.status)
+                ? "denied"
+                : run.status,
             check: run.lastCheck?.status,
             active: active.has(run.status) || run.lastCheck?.status === "running",
             at: run.updatedAt,
@@ -302,13 +309,15 @@ export function createBotWorkbenchRouter(options: Options) {
     choices: api.choices.handler(() => service.choices()),
     result: api.result.handler(({ input }) => service.result(input)),
     read: api.read.handler(({ input }) => service.read(input)),
-    chat: api.chat.handler(async ({ input }) => {
-      const { answer, threadId } = await options.botService.ask({
-        ...input,
-        projectIds: [],
-        smartSearch: false,
-      });
-      return { answer, threadId };
-    }),
+    chat: api.chat
+      .use(({ next }) => withBotErrors(next))
+      .handler(async ({ input }) => {
+        const { answer, threadId } = await options.botService.ask({
+          ...input,
+          projectIds: [],
+          smartSearch: false,
+        });
+        return { answer, threadId };
+      }),
   });
 }
