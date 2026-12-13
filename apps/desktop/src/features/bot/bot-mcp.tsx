@@ -8,7 +8,7 @@ import {
   type BotMcpServer,
   type BotMcpInvocation,
 } from "@kipivo/protocol/domain";
-import { Button } from "@kipivo/ui/web";
+import { Alert, Button } from "@kipivo/ui/web";
 import { useEffect, useMemo, useState } from "react";
 import { botField } from "./bot-settings";
 
@@ -84,10 +84,14 @@ export function BotMcpPane({ bot, rpc }: { bot: Bot; rpc: CoreRpcClient }) {
           {t("tools.reload")}
         </Button>
       </div>
-      <p className="text-muted-foreground">{t("tools.mcpHow")}</p>
-      {error && <p role="alert">{t("tools.mcpError")}</p>}
+      <p className="text-xs leading-relaxed text-muted-foreground">{t("tools.mcpHow")}</p>
+      {error && (
+        <Alert tone="error" className="text-xs">
+          {t("tools.mcpError")}
+        </Alert>
+      )}
       <form
-        className="space-y-3 rounded-lg border border-border p-4"
+        className="space-y-3 rounded-panel border border-border bg-card p-4 shadow-xs"
         onSubmit={(e) => {
           e.preventDefault();
           if (!busy)

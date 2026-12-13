@@ -149,7 +149,7 @@ export function SecretSettings({ state }: { state: ReturnType<typeof useSecretSe
           secretKeys.map((key) => (
             <div
               key={key}
-              className="flex items-center justify-between rounded-md border border-border px-2.5 py-1.5 text-xs"
+              className="flex items-center justify-between rounded-control border border-border bg-background/70 px-3 py-2 text-xs"
             >
               <div className="min-w-0 break-all">
                 <code className="font-mono">{key}</code>

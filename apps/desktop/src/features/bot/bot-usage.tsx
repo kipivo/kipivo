@@ -8,7 +8,7 @@ import type {
   BotSummary,
 } from "@kipivo/protocol/domain";
 import { useTranslations } from "@kipivo/i18n/desktop";
-import { Button } from "@kipivo/ui/web";
+import { Alert, Button, Card, CardContent, CardHeader, Select, StatCard } from "@kipivo/ui/web";
 import { useEffect, useState } from "react";
 import { botField } from "./bot-settings";
 
@@ -66,9 +66,9 @@ export function BotUsagePane({ bot, rpc, userId }: Props & { userId: string }) {
     ((policy.dailyTokens !== null && daily.input + daily.output >= policy.dailyTokens) ||
       (policy.dailyUsd !== null && (daily.usd >= policy.dailyUsd || daily.unpriced > 0)));
   return (
-    <div className="mx-auto w-full max-w-3xl space-y-4 overflow-auto p-5 text-sm">
+    <div className="mx-auto w-full max-w-3xl space-y-5 overflow-auto p-6 text-sm">
       <div className="flex flex-wrap items-center gap-2">
-        <h2 className="mr-auto font-semibold">
+        <h2 className="mr-auto text-base font-semibold tracking-tight">
           {bot.name} · {t("bot.usage")}
         </h2>
         <Button
@@ -80,209 +80,244 @@ export function BotUsagePane({ bot, rpc, userId }: Props & { userId: string }) {
           {t("learning.refresh")}
         </Button>
       </div>
-      {error && <p role="alert">{t("studio.error")}</p>}
+      {error && (
+        <Alert tone="error" className="text-xs">
+          {t("studio.error")}
+        </Alert>
+      )}
       {!!state?.staleProfiles.length && (
-        <p role="alert">{t("studio.stale", { names: state.staleProfiles.join(", ") })}</p>
+        <Alert tone="error" className="text-xs">
+          {t("studio.stale", { names: state.staleProfiles.join(", ") })}
+        </Alert>
       )}
       {state && policy && (
         <>
-          <div className="flex gap-2">
-            <select
-              className={botField}
+          <div className="grid gap-2 sm:grid-cols-2">
+            <Select
+              size="sm"
               aria-label={t("studio.period")}
               value={span}
-              onChange={(e) => setSpan(e.target.value)}
-            >
-              <option value="today">{state.today}</option>
-              <option value="month">{t("studio.month")}</option>
-            </select>
-            <select
-              className={botField}
+              onChange={setSpan}
+              options={[
+                { value: "today", label: state.today },
+                { value: "month", label: t("studio.month") },
+              ]}
+            />
+            <Select
+              size="sm"
               aria-label={t("library.memoryFilter")}
-              value={filter}
-              onChange={(e) => setFilter(e.target.value)}
-            >
-              <option value="">{t("library.everyScope")}</option>
-              <option value="multi">{t("studio.multi")}</option>
-              {bot.folders.map((f) => (
-                <option value={f.id} key={f.id}>
-                  {f.name} · {f.rootPath}
-                </option>
-              ))}
-            </select>
+              value={filter || "__all__"}
+              onChange={(v) => setFilter(v === "__all__" ? "" : v)}
+              options={[
+                { value: "__all__", label: t("library.everyScope") },
+                { value: "multi", label: t("studio.multi") },
+                ...bot.folders.map((f) => ({ value: f.id, label: `${f.name} · ${f.rootPath}` })),
+              ]}
+            />
           </div>
-          <dl className="grid grid-cols-2 gap-3 rounded-lg bg-muted p-4 sm:grid-cols-4">
-            {(
-              [
-                ["requests", sum.requests],
-                ["input", sum.input],
-                ["output", sum.output],
-                ["usd", sum.unpriced ? t("studio.unknown") : "$" + sum.usd.toFixed(5)],
-              ] as const
-            ).map(([label, value]) => (
-              <div key={label}>
-                <dt className="text-xs text-muted-foreground">{t(`studio.${label}`)}</dt>
-                <dd className="text-lg font-semibold tabular-nums">{value.toLocaleString()}</dd>
-              </div>
-            ))}
-          </dl>
+          <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+            <StatCard
+              label={t("studio.requests")}
+              value={sum.requests}
+              format={(n) => Math.round(n).toLocaleString()}
+            />
+            <StatCard
+              label={t("studio.input")}
+              value={sum.input}
+              format={(n) => Math.round(n).toLocaleString()}
+            />
+            <StatCard
+              label={t("studio.output")}
+              value={sum.output}
+              format={(n) => Math.round(n).toLocaleString()}
+            />
+            <StatCard
+              label={t("studio.usd")}
+              value={sum.unpriced ? t("studio.unknown") : "$" + sum.usd.toFixed(5)}
+            />
+          </div>
           <p className="text-xs text-muted-foreground">
             {t("studio.estimates", { count: sum.estimated, unknown: sum.unpriced })}
           </p>
-          {blocked && <p role="alert">{t("studio.blocked")}</p>}
-          <div className="max-h-64 overflow-auto">
-            <table className="w-full text-left text-xs tabular-nums">
-              <thead className="sticky top-0 bg-background">
-                <tr>
-                  {(["date", "model", "folder", "requests", "input", "output", "usd"] as const).map(
-                    (label) => (
-                      <th className="p-2" key={label}>
+          {blocked && (
+            <Alert tone="error" className="text-xs">
+              {t("studio.blocked")}
+            </Alert>
+          )}
+          <Card>
+            <CardContent className="max-h-64 overflow-auto p-0">
+              <table className="w-full text-left text-xs tabular-nums">
+                <thead className="sticky top-0 border-b border-border bg-muted/60 text-muted-foreground">
+                  <tr>
+                    {(
+                      ["date", "model", "folder", "requests", "input", "output", "usd"] as const
+                    ).map((label) => (
+                      <th className="px-3 py-2 font-medium" key={label}>
                         {t(`studio.${label}`)}
                       </th>
-                    ),
-                  )}
-                </tr>
-              </thead>
-              <tbody>
-                {rows.map((r, i) => (
-                  <tr key={i} className="border-t border-border">
-                    <td className="p-2">{r.day}</td>
-                    <td className="max-w-40 break-words p-2">
-                      {r.profile} · {r.model} · {t(`studio.${r.kind}`)}
-                    </td>
-                    <td className="p-2">
-                      {r.projectId
-                        ? (bot.folders.find((f) => f.id === r.projectId)?.name ??
-                          t("library.detached"))
-                        : t("studio.multi")}
-                    </td>
-                    <td className="p-2">{r.requests}</td>
-                    <td className="p-2">{r.input}</td>
-                    <td className="p-2">{r.output}</td>
-                    <td className="p-2">{r.unpriced ? "—" : r.usd.toFixed(6)}</td>
+                    ))}
                   </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
+                </thead>
+                <tbody>
+                  {rows.map((r, i) => (
+                    <tr key={i} className="border-t border-border/60 hover:bg-muted/30">
+                      <td className="px-3 py-2">{r.day}</td>
+                      <td className="max-w-40 break-words px-3 py-2">
+                        {r.profile} · {r.model} · {t(`studio.${r.kind}`)}
+                      </td>
+                      <td className="px-3 py-2">
+                        {r.projectId
+                          ? (bot.folders.find((f) => f.id === r.projectId)?.name ??
+                            t("library.detached"))
+                          : t("studio.multi")}
+                      </td>
+                      <td className="px-3 py-2">{r.requests}</td>
+                      <td className="px-3 py-2">{r.input}</td>
+                      <td className="px-3 py-2">{r.output}</td>
+                      <td className="px-3 py-2">{r.unpriced ? "—" : r.usd.toFixed(6)}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </CardContent>
+          </Card>
           <ResponseStats userId={userId} botId={bot.id} />
-          <form
-            key={policy.revision + state.profileRevision}
-            className="space-y-3 border-t border-border pt-4"
-            onSubmit={(e) => {
-              e.preventDefault();
-              const data = new FormData(e.currentTarget);
-              const value = (k: string) => String(data.get(k) ?? "").trim();
-              const rates = profiles.flatMap((p, i) => {
-                const a = value("i" + i),
-                  b = value("o" + i);
-                return a || b
-                  ? [{ profile: p.name, input: a ? Number(a) : NaN, output: b ? Number(b) : NaN }]
-                  : [];
-              });
-              if (rates.some((r) => !Number.isFinite(r.input + r.output))) {
-                setError(true);
-                return;
-              }
-              const next: BotUsagePolicy = {
-                revision: policy.revision,
-                dailyTokens: value("tokens") ? Number(value("tokens")) : null,
-                dailyUsd: value("usd") ? Number(value("usd")) : null,
-                lightProfile: value("light") || null,
-                rates,
-              };
-              setSaving(true);
-              setSaved(false);
-              setError(false);
-              void rpc.botStudio
-                .configure({
-                  ...scope,
-                  profileRevision: state.profileRevision,
-                  policy: next,
-                  confirm: true,
-                })
-                .then(
-                  (v) => {
-                    setState(v);
-                    setSaved(true);
-                  },
-                  () => setError(true),
-                )
-                .finally(() => setSaving(false));
-            }}
-          >
-            <h3 className="font-semibold">{t("studio.budget")}</h3>
-            <p className="text-xs text-muted-foreground">{t("studio.limitHelp")}</p>
-            <div className="grid grid-cols-2 gap-2">
-              <label>
-                {t("studio.dailyTokens")}
-                <input
-                  className={botField}
-                  type="number"
-                  min="1"
-                  max="1000000000"
-                  name="tokens"
-                  defaultValue={policy.dailyTokens ?? ""}
-                />
-              </label>
-              <label>
-                {t("studio.dailyUsd")}
-                <input
-                  className={botField}
-                  type="number"
-                  step="any"
-                  min="0.000001"
-                  name="usd"
-                  defaultValue={policy.dailyUsd ?? ""}
-                />
-              </label>
-            </div>
-            <label className="block">
-              {t("studio.light")}
-              <select className={botField} name="light" defaultValue={policy.lightProfile ?? ""}>
-                <option value="">{t("studio.never")}</option>
-                {profiles.map((p) => (
-                  <option key={p.name} disabled={!p.hasApiKey} value={p.name}>
-                    {p.name} · {p.modelId} · {p.baseUrl ?? p.provider}
-                  </option>
-                ))}
-              </select>
-            </label>
-            <p className="text-xs text-muted-foreground">{t("studio.routeHelp")}</p>
-            <p>{t("studio.rates")}</p>
-            {profiles.map((p, i) => {
-              const rate = policy.rates.find((r) => r.profile === p.name);
-              return (
-                <div key={p.name} className="grid grid-cols-3 items-center gap-2">
-                  <span className="break-all">{p.name}</span>
-                  <input
-                    className={botField}
-                    type="number"
-                    min="0"
-                    step="any"
-                    aria-label={p.name + " " + t("studio.input")}
-                    placeholder={t("studio.input")}
-                    name={"i" + i}
-                    defaultValue={rate?.input ?? ""}
-                  />
-                  <input
-                    className={botField}
-                    type="number"
-                    min="0"
-                    step="any"
-                    aria-label={p.name + " " + t("studio.output")}
-                    placeholder={t("studio.output")}
-                    name={"o" + i}
-                    defaultValue={rate?.output ?? ""}
-                  />
+          <Card>
+            <CardHeader title={t("studio.budget")} description={t("studio.limitHelp")} />
+            <CardContent>
+              <form
+                key={policy.revision + state.profileRevision}
+                className="space-y-3"
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  const data = new FormData(e.currentTarget);
+                  const value = (k: string) => String(data.get(k) ?? "").trim();
+                  const rates = profiles.flatMap((p, i) => {
+                    const a = value("i" + i),
+                      b = value("o" + i);
+                    return a || b
+                      ? [
+                          {
+                            profile: p.name,
+                            input: a ? Number(a) : NaN,
+                            output: b ? Number(b) : NaN,
+                          },
+                        ]
+                      : [];
+                  });
+                  if (rates.some((r) => !Number.isFinite(r.input + r.output))) {
+                    setError(true);
+                    return;
+                  }
+                  const next: BotUsagePolicy = {
+                    revision: policy.revision,
+                    dailyTokens: value("tokens") ? Number(value("tokens")) : null,
+                    dailyUsd: value("usd") ? Number(value("usd")) : null,
+                    lightProfile: value("light") || null,
+                    rates,
+                  };
+                  setSaving(true);
+                  setSaved(false);
+                  setError(false);
+                  void rpc.botStudio
+                    .configure({
+                      ...scope,
+                      profileRevision: state.profileRevision,
+                      policy: next,
+                      confirm: true,
+                    })
+                    .then(
+                      (v) => {
+                        setState(v);
+                        setSaved(true);
+                      },
+                      () => setError(true),
+                    )
+                    .finally(() => setSaving(false));
+                }}
+              >
+                <div className="grid grid-cols-2 gap-3">
+                  <label className="space-y-1 text-xs">
+                    <span className="font-medium text-foreground">{t("studio.dailyTokens")}</span>
+                    <input
+                      className={botField}
+                      type="number"
+                      min="1"
+                      max="1000000000"
+                      name="tokens"
+                      defaultValue={policy.dailyTokens ?? ""}
+                    />
+                  </label>
+                  <label className="space-y-1 text-xs">
+                    <span className="font-medium text-foreground">{t("studio.dailyUsd")}</span>
+                    <input
+                      className={botField}
+                      type="number"
+                      step="any"
+                      min="0.000001"
+                      name="usd"
+                      defaultValue={policy.dailyUsd ?? ""}
+                    />
+                  </label>
                 </div>
-              );
-            })}
-            <Button size="sm" disabled={saving} type="submit">
-              {t("studio.save")}
-            </Button>
-            {saved && <p role="status">{t("studio.saved")}</p>}
-          </form>
+                <label className="block space-y-1 text-xs">
+                  <span className="font-medium text-foreground">{t("studio.light")}</span>
+                  <select
+                    className={botField}
+                    name="light"
+                    defaultValue={policy.lightProfile ?? ""}
+                  >
+                    <option value="">{t("studio.never")}</option>
+                    {profiles.map((p) => (
+                      <option key={p.name} disabled={!p.hasApiKey} value={p.name}>
+                        {p.name} · {p.modelId} · {p.baseUrl ?? p.provider}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+                <p className="text-xs text-muted-foreground">{t("studio.routeHelp")}</p>
+                <p className="text-xs font-medium text-foreground">{t("studio.rates")}</p>
+                {profiles.map((p, i) => {
+                  const rate = policy.rates.find((r) => r.profile === p.name);
+                  return (
+                    <div key={p.name} className="grid grid-cols-3 items-center gap-2">
+                      <span className="break-all text-xs font-medium">{p.name}</span>
+                      <input
+                        className={botField}
+                        type="number"
+                        min="0"
+                        step="any"
+                        aria-label={p.name + " " + t("studio.input")}
+                        placeholder={t("studio.input")}
+                        name={"i" + i}
+                        defaultValue={rate?.input ?? ""}
+                      />
+                      <input
+                        className={botField}
+                        type="number"
+                        min="0"
+                        step="any"
+                        aria-label={p.name + " " + t("studio.output")}
+                        placeholder={t("studio.output")}
+                        name={"o" + i}
+                        defaultValue={rate?.output ?? ""}
+                      />
+                    </div>
+                  );
+                })}
+                <div className="flex items-center gap-3 pt-1">
+                  <Button size="sm" loading={saving} disabled={saving} type="submit">
+                    {t("studio.save")}
+                  </Button>
+                  {saved && (
+                    <span role="status" className="text-xs text-success">
+                      {t("studio.saved")}
+                    </span>
+                  )}
+                </div>
+              </form>
+            </CardContent>
+          </Card>
         </>
       )}
     </div>

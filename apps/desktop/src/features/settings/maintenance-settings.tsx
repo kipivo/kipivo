@@ -58,21 +58,24 @@ export function MaintenanceSettings({
   const t = useTranslations();
   const { checking, handleOnlineBackup, handleExportDiagnostics } = state;
   return (
-    <div className="space-y-3">
-      <p className="text-xs text-muted-foreground">{t("settings.maintenance")}</p>
-      <p className="text-xs">{t("preview.backupHelp")}</p>
-      <div className="flex flex-wrap gap-2">
-        <Button
-          size="sm"
-          disabled={checking}
-          variant="primary"
-          onClick={() => void handleOnlineBackup()}
-        >
-          {t("settings.createBackup")}
-        </Button>
-        <Button size="sm" variant="secondary" onClick={() => void handleExportDiagnostics()}>
-          {t("settings.export")}
-        </Button>
+    <div className="space-y-4">
+      <div className="space-y-2.5 rounded-panel border border-border bg-background/70 p-4">
+        <p className="text-xs leading-relaxed text-muted-foreground">{t("settings.maintenance")}</p>
+        <p className="text-xs leading-relaxed text-foreground">{t("preview.backupHelp")}</p>
+        <div className="flex flex-wrap gap-2 pt-1">
+          <Button
+            size="sm"
+            loading={checking}
+            disabled={checking}
+            variant="primary"
+            onClick={() => void handleOnlineBackup()}
+          >
+            {t("settings.createBackup")}
+          </Button>
+          <Button size="sm" variant="secondary" onClick={() => void handleExportDiagnostics()}>
+            {t("settings.export")}
+          </Button>
+        </div>
       </div>
     </div>
   );

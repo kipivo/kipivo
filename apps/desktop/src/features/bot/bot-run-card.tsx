@@ -52,7 +52,7 @@ export function BotRunCard({
           : "neutral";
   return (
     <section
-      className="space-y-2 rounded-lg border border-border bg-muted/20 px-3 py-2"
+      className="space-y-2.5 rounded-panel border border-border bg-card px-3.5 py-3 shadow-xs"
       aria-label={label}
     >
       <div className="flex flex-wrap items-center gap-2">

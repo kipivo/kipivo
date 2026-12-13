@@ -106,25 +106,35 @@ export function BotKnowledgePane({ bot, rpc }: { bot: Bot; rpc: CoreRpcClient })
   }
   const folder = (id: string) => bot.folders.find((p) => p.id === id);
   return (
-    <div className="mx-auto w-full max-w-2xl space-y-4 overflow-auto p-6 text-sm">
-      <h2 className="font-semibold">{t("bot.knowledge")}</h2>
-      <div className="flex flex-wrap gap-2">
-        {(["library", "graph", "sharing"] as const).map((tab) => (
-          <Button
-            key={tab}
-            size="sm"
-            variant={view === tab ? undefined : "ghost"}
-            aria-pressed={view === tab}
-            disabled={busy}
-            onClick={() => {
-              setView(tab);
-              setPending(undefined);
-              setResult(undefined);
-            }}
-          >
-            {t(`knowledge.${tab}`)}
-          </Button>
-        ))}
+    <div className="mx-auto w-full max-w-2xl space-y-5 overflow-auto p-6 text-sm">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <h2 className="text-base font-semibold tracking-tight">{t("bot.knowledge")}</h2>
+        <div className="flex flex-wrap items-center gap-0.5 rounded-lg border border-border/70 bg-muted/65 p-0.5">
+          {(["library", "graph", "sharing"] as const).map((tab) => {
+            const active = view === tab;
+            return (
+              <Button
+                key={tab}
+                size="sm"
+                variant="ghost"
+                className={
+                  active
+                    ? "h-7 bg-card px-2.5 text-foreground shadow-xs hover:bg-card"
+                    : "h-7 px-2.5 text-muted-foreground hover:text-foreground"
+                }
+                aria-pressed={active}
+                disabled={busy}
+                onClick={() => {
+                  setView(tab);
+                  setPending(undefined);
+                  setResult(undefined);
+                }}
+              >
+                {t(`knowledge.${tab}`)}
+              </Button>
+            );
+          })}
+        </div>
       </div>
       {view !== "library" ? (
         <KnowledgeLinksPane bot={bot} api={api} indexes={indexes} view={view} />

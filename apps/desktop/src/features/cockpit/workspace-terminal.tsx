@@ -3,7 +3,7 @@ import type { StreamStore } from "../../stores/stream-store";
 import { useEffect, useState } from "react";
 import type { KipivoClient } from "@kipivo/client";
 import { PtyTerminalPane } from "@kipivo/features/cockpit/web";
-import { Button } from "@kipivo/ui/web";
+import { Alert, Button, Select } from "@kipivo/ui/web";
 import { useTranslations } from "@kipivo/i18n/desktop";
 import type { Project } from "@kipivo/protocol/domain";
 
@@ -89,45 +89,48 @@ export function WorkspaceTerminal({ client, project, preferred, stream }: Props)
     });
   return (
     <div className="flex h-full min-h-0 flex-col gap-2">
-      <div className="flex items-center gap-2">
-        <span className="truncate">{project.name}</span>
+      <div className="flex flex-wrap items-center gap-2 rounded-control border border-border bg-muted/30 px-2.5 py-1.5 text-xs">
+        <span className="truncate font-medium text-foreground">{project.name}</span>
         {sessions.length > 1 && (
-          <select
-            aria-label={t("cockpit.terminal")}
-            value={current}
-            onChange={(e) => select(e.target.value)}
-          >
-            {sessions.map((id) => (
-              <option key={id} value={id}>
-                {id.slice(-8)}
-              </option>
-            ))}
-          </select>
-        )}
-        <Button size="sm" disabled={busy} onClick={() => void launch()}>
-          {t("cockpit.newTerminal")}
-        </Button>
-        {current && (
-          <Button
-            variant="ghost"
+          <Select
             size="sm"
-            disabled={busy}
-            onClick={() =>
-              void perform(async () => {
-                const res = await client.sendCommand({
-                  workspaceId,
-                  body: { type: "pty.close", ptyId: current },
-                });
-                if (!res.ok) throw Error(res.code);
-                reload((n) => n + 1);
-              })
-            }
-          >
-            {t("cockpit.endTerminal")}
-          </Button>
+            className="w-32"
+            aria-label={t("cockpit.terminal")}
+            value={current ?? null}
+            onChange={select}
+            options={sessions.map((id) => ({ value: id, label: id.slice(-8) }))}
+          />
         )}
+        <div className="ml-auto flex items-center gap-1.5">
+          <Button size="sm" variant="secondary" disabled={busy} onClick={() => void launch()}>
+            {t("cockpit.newTerminal")}
+          </Button>
+          {current && (
+            <Button
+              variant="ghost"
+              size="sm"
+              disabled={busy}
+              onClick={() =>
+                void perform(async () => {
+                  const res = await client.sendCommand({
+                    workspaceId,
+                    body: { type: "pty.close", ptyId: current },
+                  });
+                  if (!res.ok) throw Error(res.code);
+                  reload((n) => n + 1);
+                })
+              }
+            >
+              {t("cockpit.endTerminal")}
+            </Button>
+          )}
+        </div>
       </div>
-      {error && <p role="alert">{t("cockpit.terminalError")}</p>}
+      {error && (
+        <Alert tone="error" className="text-xs">
+          {t("cockpit.terminalError")}
+        </Alert>
+      )}
       {current && (
         <div className="min-h-0 flex-1">
           <PtyTerminalPane

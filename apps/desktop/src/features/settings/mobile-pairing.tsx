@@ -1,6 +1,6 @@
 import { verifyMobilePairing, type MobileTicket } from "@kipivo/client";
 import { useTranslations } from "@kipivo/i18n/desktop";
-import { Button } from "@kipivo/ui/web";
+import { Alert, Badge, Button } from "@kipivo/ui/web";
 import { QRCodeSVG } from "qrcode.react";
 import { useEffect, useRef, useState } from "react";
 import { allowedEndpoint, allowLocal } from "../../lib/auth-endpoint";
@@ -76,36 +76,51 @@ export function MobilePairing({
   }
   return (
     <div className="space-y-4">
-      <p className="text-sm text-muted-foreground">
+      <p className="text-xs leading-relaxed text-muted-foreground">
         {t(available ? "settings.scan" : "settings.pairLogin")}
       </p>
       {ticket && (
-        <div className="space-y-3">
-          <QRCodeSVG
-            size={320}
-            marginSize={4}
-            value={ticket.uri}
-            level="M"
-            className="h-auto max-w-full"
-            role="img"
-            title={t("settings.qr")}
-          />
-          <p>{t("settings.expires", { time: new Date(ticket.expiresAt) })}</p>
-          <Button size="sm" variant="secondary" onClick={() => void copy(ticket)}>
-            {t("settings.copy")}
-          </Button>
+        <div className="flex flex-col items-start gap-3 rounded-panel border border-border bg-background/70 p-4">
+          <div className="inline-block rounded-lg border border-border bg-white p-3 shadow-xs">
+            <QRCodeSVG
+              size={220}
+              marginSize={2}
+              value={ticket.uri}
+              level="M"
+              className="block h-auto max-w-full"
+              role="img"
+              title={t("settings.qr")}
+            />
+          </div>
+          <div className="flex flex-wrap items-center gap-2">
+            <Badge size="sm" tone="neutral">
+              {t("settings.expires", { time: new Date(ticket.expiresAt) })}
+            </Badge>
+            <Button size="sm" variant="secondary" onClick={() => void copy(ticket)}>
+              {t("settings.copy")}
+            </Button>
+          </div>
         </div>
       )}
       {sas && (
-        <div role="status">
-          <p>{t("settings.pairCompare")}</p>
-          <strong className="font-mono text-lg tracking-wide break-words">{sas}</strong>
+        <div
+          role="status"
+          className="space-y-1.5 rounded-panel border border-ring/40 bg-accent/40 p-4"
+        >
+          <p className="text-xs text-muted-foreground">{t("settings.pairCompare")}</p>
+          <strong className="block font-mono text-lg tracking-wide text-foreground break-words">
+            {sas}
+          </strong>
         </div>
       )}
       <Button size="sm" disabled={!available} loading={pending} onClick={() => void start()}>
         {t(ticket || sas ? "settings.rotate" : "settings.createPair")}
       </Button>
-      {notice && <p role={notice === "copied" ? "status" : "alert"}>{t(`settings.${notice}`)}</p>}
+      {notice && (
+        <Alert tone={notice === "copied" ? "info" : "error"} className="text-xs">
+          {t(`settings.${notice}`)}
+        </Alert>
+      )}
     </div>
   );
 }

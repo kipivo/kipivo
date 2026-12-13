@@ -11,6 +11,7 @@ import { BotJobsPane } from "./bot-jobs";
 import { BotBrowser, BotEditor, BotFolders, botField as field } from "./bot-settings";
 import { BotPlansPane } from "./bot-plans";
 import { Alert, Avatar, Badge, Button, Select } from "@kipivo/ui/web";
+import { useEffect, useState } from "react";
 import { BotMemoriesPanel } from "./bot-memories";
 import { BotSidebar } from "./bot-sidebar";
 import { BotMessages } from "./bot-messages";
@@ -69,6 +70,32 @@ export function BotPane(props: BotPaneProps) {
     setSmart,
   } = pane;
 
+  const [sidebarOpen, setSidebarOpen] = useState(true);
+  useEffect(() => {
+    function onKeyDown(event: KeyboardEvent) {
+      if (event.isComposing || event.altKey || !(event.metaKey || event.ctrlKey)) return;
+      if (document.querySelector("dialog[open]")) return;
+      const key = event.key.toLowerCase();
+      if (key === "b" && !event.shiftKey) {
+        event.preventDefault();
+        setSidebarOpen((open) => !open);
+      } else if (
+        key === "n" &&
+        !event.shiftKey &&
+        !busy &&
+        bot &&
+        !bot.disabled &&
+        !creating &&
+        sidebar
+      ) {
+        event.preventDefault();
+        sidebar.switchTo(bot, threads);
+      }
+    }
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [busy, bot, creating, sidebar, threads]);
+
   const tools = [
     { value: "edit", label: t("bot.edit") },
     { value: "plans", label: t("bot.plans") },
@@ -91,7 +118,7 @@ export function BotPane(props: BotPaneProps) {
   return (
     <div className="flex min-h-0 min-w-0 flex-1 overflow-hidden bg-background">
       <BotDraftPersistence {...persistence} />
-      <BotSidebar {...sidebar} />
+      {sidebarOpen && <BotSidebar {...sidebar} />}
       <div className="flex min-h-0 min-w-0 flex-1 flex-col bg-background">
         {error && error !== "assistant.ops.stale" && (
           <div className="px-5 pt-3">
@@ -120,8 +147,32 @@ export function BotPane(props: BotPaneProps) {
           />
         ) : bot ? (
           <>
-            <div className="shrink-0 border-b border-border bg-card/85 px-5 py-2 backdrop-blur-xs">
+            <div className="shrink-0 border-b border-border bg-card/85 px-4 py-2 backdrop-blur-xs">
               <div className="flex flex-wrap items-center gap-2">
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  className="size-7 shrink-0 p-0 text-muted-foreground hover:text-foreground"
+                  aria-label={t("desktop.toggleSidebar")}
+                  aria-expanded={sidebarOpen}
+                  title={`${t("desktop.toggleSidebar")} (${typeof navigator !== "undefined" && navigator.platform.includes("Mac") ? "⌘B" : "Ctrl+B"})`}
+                  onClick={() => setSidebarOpen((open) => !open)}
+                >
+                  <svg
+                    aria-hidden="true"
+                    width="16"
+                    height="16"
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    strokeWidth="1.8"
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                  >
+                    <rect x="3" y="4" width="18" height="16" rx="2" />
+                    <path d="M9 4v16" />
+                  </svg>
+                </Button>
                 <div className="mr-auto flex min-w-0 basis-28 flex-1 items-center gap-2.5 pr-2">
                   {bot.avatar ? (
                     <span

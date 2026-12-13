@@ -1,5 +1,5 @@
 import { BotOperations } from "./bot-operations";
-import { Button } from "@kipivo/ui/web";
+import { Alert, Badge, Button } from "@kipivo/ui/web";
 
 import { row } from "./assistant-styles";
 import { AssistantReview } from "./assistant-review";
@@ -32,24 +32,38 @@ export function BotAssistantPane(props: Parameters<typeof useBotAssistantPane>[0
     notes,
   } = state;
   return (
-    <div className="min-h-0 flex-1 overflow-y-auto p-4 text-sm">
-      <fieldset className="mx-auto min-w-0 max-w-3xl space-y-4" disabled={busy}>
+    <div className="min-h-0 flex-1 overflow-y-auto bg-background p-5 text-sm">
+      <fieldset className="mx-auto min-w-0 max-w-3xl space-y-5" disabled={busy}>
         <div className={row}>
-          {(["review", "goals", "notes", "operations", "settings"] as const).map((k) => (
-            <Button
-              key={k}
-              size="sm"
-              variant={tab === k ? "secondary" : "ghost"}
-              onClick={() => setTab(k)}
-            >
-              {t(`assistant.${k}`)}
-              {k === "review" && unread ? " · " + unread : ""}
-            </Button>
-          ))}
+          <div className="flex flex-wrap items-center gap-0.5 rounded-lg border border-border/70 bg-muted/65 p-0.5">
+            {(["review", "goals", "notes", "operations", "settings"] as const).map((k) => {
+              const active = tab === k;
+              return (
+                <Button
+                  key={k}
+                  size="sm"
+                  variant="ghost"
+                  className={
+                    active
+                      ? "h-7 bg-card px-2.5 text-foreground shadow-xs hover:bg-card"
+                      : "h-7 px-2.5 text-muted-foreground hover:text-foreground"
+                  }
+                  onClick={() => setTab(k)}
+                >
+                  <span>{t(`assistant.${k}`)}</span>
+                  {k === "review" && unread ? (
+                    <Badge size="sm" tone="warning" className="ml-1.5">
+                      {unread}
+                    </Badge>
+                  ) : null}
+                </Button>
+              );
+            })}
+          </div>
           <Button
             size="sm"
             className="ml-auto"
-            variant="ghost"
+            variant="secondary"
             onClick={() => void perform(() => api.report(scope))}
           >
             {t("assistant.refresh")}
@@ -61,9 +75,9 @@ export function BotAssistantPane(props: Parameters<typeof useBotAssistantPane>[0
           )}
         </div>
         {error && (
-          <p role="alert" className="text-destructive">
+          <Alert tone="error" className="text-xs">
             {t("assistant.error")}
-          </p>
+          </Alert>
         )}
         {report && p && (
           <>

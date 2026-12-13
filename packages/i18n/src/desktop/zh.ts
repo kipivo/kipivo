@@ -43,6 +43,7 @@ export const zh = defineLocale<typeof en>()({
     workspace: "选择或新建工作区，稍后也可以添加项目。",
     ready: "可以直接开始对话，也可以先为项目设置工作区。",
     browser: "在浏览器中登录",
+    toggleSidebar: "切换侧边栏",
   },
   quick: {
     title: "快捷入口",

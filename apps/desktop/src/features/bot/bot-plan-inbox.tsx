@@ -30,7 +30,23 @@ export function BotPlanInbox({
   const [signals, setSignals] = useState<SignalLink[]>([]);
   const [expanded, setExpanded] = useState(false);
   const [error, setError] = useState(false);
+  const containerRef = useRef<HTMLDivElement>(null);
   const navigate = useRef(onOpen);
+  useEffect(() => {
+    if (!expanded) return;
+    function onPointerDown(event: PointerEvent) {
+      if (!containerRef.current?.contains(event.target as Node)) setExpanded(false);
+    }
+    function onKeyDown(event: KeyboardEvent) {
+      if (event.key === "Escape") setExpanded(false);
+    }
+    window.addEventListener("pointerdown", onPointerDown);
+    window.addEventListener("keydown", onKeyDown);
+    return () => {
+      window.removeEventListener("pointerdown", onPointerDown);
+      window.removeEventListener("keydown", onKeyDown);
+    };
+  }, [expanded]);
   navigate.current = onOpen;
   const visitSignal = useRef<(link: SignalLink) => void>(() => {});
   const open = useRef<(link: BotReportLink) => void>(() => {});
@@ -196,7 +212,7 @@ export function BotPlanInbox({
   }, [rpc, expiresAt, title, assistantTitle]);
   if (!items.length && !signals.length && !error) return null;
   return (
-    <div className="relative">
+    <div ref={containerRef} className="relative">
       <Button
         size="sm"
         variant="secondary"

@@ -42,6 +42,7 @@ export const en = defineMessages({
     workspace: "Choose or create a workspace. You can add a project later.",
     ready: "Start chatting now or set up a workspace for your project.",
     browser: "Sign in with your browser",
+    toggleSidebar: "Toggle sidebar",
   },
   quick: {
     title: "Quick access",

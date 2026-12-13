@@ -1,4 +1,5 @@
 import { useTranslations } from "@kipivo/i18n/desktop";
+import { Badge, Card, CardContent, CardHeader } from "@kipivo/ui/web";
 import { botSelectionKey } from "../../lib/bot-drafts";
 import { replySamples, summarizeReplies, type ReplySample } from "../../lib/bot-timings";
 
@@ -10,9 +11,11 @@ export function ReplyTiming({ sample }: { sample?: ReplySample }) {
   const t = useTranslations();
   if (!sample || sample.failed) return null;
   return (
-    <span className="text-xs tabular-nums text-muted-foreground">
+    <span className="inline-flex flex-wrap items-center gap-1.5 text-xs tabular-nums text-muted-foreground">
       {sample.switched && (
-        <strong className="mr-2 text-foreground">{t("studio.usedFallback")}</strong>
+        <Badge size="sm" tone="warning">
+          {t("studio.usedFallback")}
+        </Badge>
       )}
       {t("studio.replyTime", { first: seconds(sample.firstMs), total: seconds(sample.totalMs) })}
     </span>
@@ -23,17 +26,16 @@ export function ResponseStats({ userId, botId }: { userId: string; botId: string
   const t = useTranslations();
   const stats = summarizeReplies(replySamples(botSelectionKey(userId), botId));
   return (
-    <section className="space-y-2 border-t border-border pt-4">
-      <h3 className="font-medium">{t("studio.responseStats")}</h3>
-      <p className="text-xs text-muted-foreground">{t("studio.statsHint")}</p>
-      {stats.length ? (
-        <div className="overflow-auto">
+    <Card>
+      <CardHeader title={t("studio.responseStats")} description={t("studio.statsHint")} />
+      <CardContent className={stats.length ? "overflow-auto p-0" : "py-4"}>
+        {stats.length ? (
           <table className="w-full text-left text-xs tabular-nums">
-            <thead>
+            <thead className="border-b border-border bg-muted/60 text-muted-foreground">
               <tr>
                 {(["model", "okCount", "failCount", "medianFirst", "medianTotal"] as const).map(
                   (label) => (
-                    <th className="whitespace-nowrap p-2" key={label}>
+                    <th className="whitespace-nowrap px-3 py-2 font-medium" key={label}>
                       {t(`studio.${label}`)}
                     </th>
                   ),
@@ -42,20 +44,20 @@ export function ResponseStats({ userId, botId }: { userId: string; botId: string
             </thead>
             <tbody>
               {stats.map((row) => (
-                <tr key={row.model} className="border-t border-border">
-                  <td className="max-w-48 break-words p-2">{row.model}</td>
-                  <td className="p-2">{row.count}</td>
-                  <td className="p-2">{row.failures}</td>
-                  <td className="p-2">{seconds(row.first)}</td>
-                  <td className="p-2">{seconds(row.total)}</td>
+                <tr key={row.model} className="border-t border-border/60 hover:bg-muted/30">
+                  <td className="max-w-48 break-words px-3 py-2 font-medium">{row.model}</td>
+                  <td className="px-3 py-2">{row.count}</td>
+                  <td className="px-3 py-2">{row.failures}</td>
+                  <td className="px-3 py-2">{seconds(row.first)}</td>
+                  <td className="px-3 py-2">{seconds(row.total)}</td>
                 </tr>
               ))}
             </tbody>
           </table>
-        </div>
-      ) : (
-        <p className="text-xs text-muted-foreground">{t("studio.noSamples")}</p>
-      )}
-    </section>
+        ) : (
+          <p className="text-xs text-muted-foreground">{t("studio.noSamples")}</p>
+        )}
+      </CardContent>
+    </Card>
   );
 }

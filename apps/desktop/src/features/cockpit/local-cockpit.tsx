@@ -1,5 +1,5 @@
 import { useStore } from "zustand";
-import type { ComponentProps } from "react";
+import { useEffect, type ComponentProps } from "react";
 import type { createWorkspaceStore } from "../../stores/workspace-store";
 import { WorkspaceTerminal } from "./workspace-terminal";
 import { isTauriRuntime } from "../../adapters/desktop-session";
@@ -24,6 +24,36 @@ import { RunChat } from "./run-chat";
 import { useLocalCockpit } from "./use-local-cockpit";
 export function LocalCockpit(props: Parameters<typeof useLocalCockpit>[0]) {
   const state = useLocalCockpit(props);
+  useEffect(() => {
+    if (!state.ready) return;
+    const ready = state;
+    function onKeyDown(event: KeyboardEvent) {
+      if (event.isComposing || event.altKey || !(event.metaKey || event.ctrlKey)) return;
+      if (document.querySelector("dialog[open]")) return;
+      if (event.key === ",") {
+        event.preventDefault();
+        ready.setPanel("models");
+        return;
+      }
+      if (event.shiftKey) return;
+      if (event.key === "1" && ready.connected) {
+        event.preventDefault();
+        ready.header.selectWorkspace();
+        ready.setBotsOpen(true);
+      } else if (event.key === "2") {
+        event.preventDefault();
+        ready.setDeskOpen(true);
+      } else if (event.key === "3" && ready.connected) {
+        event.preventDefault();
+        if (ready.selected) ready.setBotsOpen(false);
+        else if (ready.header.workspaces[0])
+          ready.header.selectWorkspace(ready.header.workspaces[0].id);
+        else ready.setPanel("setup");
+      }
+    }
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [state]);
   if (!state.ready) return state.onboarding;
   const {
     snapshot: {

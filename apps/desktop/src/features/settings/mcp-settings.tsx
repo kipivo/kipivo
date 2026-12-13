@@ -2,7 +2,7 @@ import { useCallback, useState } from "react";
 import { useTranslations } from "@kipivo/i18n/desktop";
 import { removeServer } from "../../lib/mcp-server";
 import type { KipivoClient } from "@kipivo/client";
-import { Badge, Button, TextField } from "@kipivo/ui/web";
+import { Alert, Badge, Button, TextField } from "@kipivo/ui/web";
 type McpSummary = Awaited<ReturnType<KipivoClient["rpc"]["mcp"]["list"]>>;
 export function useMcpSettings({
   client,
@@ -113,16 +113,27 @@ export function McpSettings({ state }: { state: ReturnType<typeof useMcpSettings
   const t = useTranslations();
   return (
     <div className="space-y-4">
-      <p className="text-xs text-muted-foreground">{t("settings.policy")}</p>
+      <p className="text-xs leading-relaxed text-muted-foreground">{t("settings.policy")}</p>
       {mcpFailed && (
-        <div role="alert">
-          {t("settings.mcpLoadFailed")}{" "}
+        <Alert tone="error" className="flex items-center justify-between gap-2 text-xs">
+          <span>{t("settings.mcpLoadFailed")}</span>
           <Button variant="ghost" size="sm" onClick={() => void loadMcp()}>
             {t("common.refresh")}
           </Button>
-        </div>
+        </Alert>
       )}
-      <div className="space-y-2">
+      <form
+        className="space-y-3 rounded-panel border border-border bg-background/70 p-4"
+        onSubmit={(event) => {
+          event.preventDefault();
+          void handleRegisterMcp();
+        }}
+      >
+        <div className="flex items-center justify-between gap-2">
+          <Badge size="sm" tone="neutral">
+            HTTP / SSE JSON-RPC 2.0
+          </Badge>
+        </div>
         <TextField
           type="text"
           disabled={registering}
@@ -130,7 +141,6 @@ export function McpSettings({ state }: { state: ReturnType<typeof useMcpSettings
           onChange={(e) => setMcpId(e.target.value)}
           label={t("settings.server")}
         />
-        <span>HTTP / SSE JSON-RPC 2.0</span>
         <TextField
           type="text"
           disabled={registering}
@@ -140,15 +150,15 @@ export function McpSettings({ state }: { state: ReturnType<typeof useMcpSettings
           placeholder="http://127.0.0.1:8000/mcp"
         />
         <Button
+          type="submit"
           size="sm"
           variant="primary"
           loading={registering}
           disabled={!mcpId.trim() || !mcpEndpoint.trim()}
-          onClick={() => void handleRegisterMcp()}
         >
           {t("settings.register")}
         </Button>
-      </div>
+      </form>
       <div className="space-y-2 border-t border-border pt-3">
         <span className="text-xs font-semibold text-muted-foreground">
           {t("settings.servers", {
@@ -159,11 +169,18 @@ export function McpSettings({ state }: { state: ReturnType<typeof useMcpSettings
         {mcpData.servers.map((srv) => (
           <div
             key={srv.serverId}
-            className="flex items-center justify-between rounded-md border border-border px-2.5 py-2 text-xs"
+            className="flex items-center justify-between gap-2 rounded-control border border-border bg-background/70 px-3 py-2 text-xs"
           >
-            <div>
-              <strong>{srv.serverId}</strong> <Badge tone="info">{srv.transport}</Badge>
-              <div className="font-mono text-[11px] text-muted-foreground">{srv.endpoint}</div>
+            <div className="min-w-0">
+              <div className="flex items-center gap-1.5">
+                <strong className="truncate">{srv.serverId}</strong>
+                <Badge size="sm" tone="info">
+                  {srv.transport}
+                </Badge>
+              </div>
+              <div className="mt-0.5 truncate font-mono text-[11px] text-muted-foreground">
+                {srv.endpoint}
+              </div>
             </div>
             <Button
               size="sm"
