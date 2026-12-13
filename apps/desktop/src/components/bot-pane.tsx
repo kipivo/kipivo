@@ -1,4 +1,8 @@
 import { BotActions, ThreadList, BotMemoriesPanel } from "./bot-library";
+import { BotUsagePane, BotThreadSummary, BotSuggestions } from "./bot-usage";
+import { BotAttachments } from "./bot-attachments";
+import { BotMcpPane } from "./bot-mcp";
+import { BotSkillsPane } from "./bot-skills";
 import { BotKnowledgePane } from "./bot-knowledge";
 import { BotAutomationsPane } from "./bot-automations";
 import { JobUpdates } from "./bot-job-board";
@@ -19,6 +23,7 @@ import type {
   BotThread,
   BotHistoryEntry,
   BotConfig,
+  BotAttachment,
   Run,
 } from "@kipivo/protocol/domain";
 import { Button, Badge } from "@kipivo/ui/web";
@@ -47,6 +52,17 @@ const requestErrors = {
   PROJECT_NOT_FOUND: "bot.stale",
   BOT_REMOTE_CONFIRMATION_REQUIRED: "bot.stale",
   BOT_SEARCH_FAILED: "bot.searchFailed",
+  BOT_BUDGET: "studio.blocked",
+  BOT_ROUTE_STALE: "studio.error",
+  BOT_ATTACHMENT: "studio.badFile",
+  BOT_STUDIO_STALE: "studio.error",
+  BOT_REPEAT_STALE: "bot.stale",
+  BOT_SKILLS_STALE: "learning.staleSkills",
+  BOT_LESSON_UNAVAILABLE: "learning.stale",
+  BOT_LESSON_STALE: "learning.stale",
+  BOT_LESSON_SENSITIVE: "learning.sensitive",
+  BOT_MEMORY_DUPLICATE: "library.unchanged",
+  BOT_MEMORY_CONFLICT: "library.keyInUse",
   BOT_SKILL_NOT_FOUND: "bot.skillMissing",
   BOT_FOLDER_OVERLAP: "bot.overlap",
   BOT_FOLDER_INVALID: "bot.invalidFolder",
@@ -62,6 +78,9 @@ const requestErrors = {
 type Tab =
   | "chat"
   | "folders"
+  | "usage"
+  | "mcp"
+  | "skillCenter"
   | "knowledge"
   | "plans"
   | "automations"
@@ -108,6 +127,8 @@ export function BotPane({
   const [draft, setDraft] = useState("");
   const [search, setSearch] = useState("");
   const [partial, setPartial] = useState("");
+  const [attachments, setAttachments] = useState<BotAttachment[]>([]);
+  const [autoRoute, setAutoRoute] = useState(false);
   const [smart, setSmart] = useState(false);
   const [proposal, setProposal] = useState<{ turnId: string; prompt: string; projectId: string }>();
   const [busy, setBusy] = useState(true);
@@ -211,6 +232,8 @@ export function BotPane({
   ) {
     setGoalId(undefined);
     setBot(next);
+    setAttachments([]);
+    setAutoRoute(false);
     if (next && mounted.current) onActivate(next.workspaceId);
     setThreads(list);
     setThread(id);
@@ -274,6 +297,7 @@ export function BotPane({
         return;
       }
       await load(targetBot, destination.threadId);
+      if (destination.tab) setTab(destination.tab);
       return;
     }
     const id = bot?.id ?? readSelection(selectionKey);
@@ -305,7 +329,7 @@ export function BotPane({
       setBots((prev) => [next, ...prev]);
       switchTo(next, [], undefined, []);
     } else {
-      updateBot(await rpc.bots.update({ ...scope, ...config }));
+      updateBot(await rpc.bots.update({ ...scope, ...config, expectedSkills: bot?.skills }));
       setTab("chat");
     }
   }
@@ -341,13 +365,24 @@ export function BotPane({
   async function ask() {
     if (!bot || !profile?.hasApiKey || !draft.trim() || busy) return;
     const smartSearch = smart && !search.trim() && included.length > 0;
-    const key = JSON.stringify([bot.id, thread, draft, search, projectIds, smartSearch]);
+    const key = JSON.stringify([
+      bot.id,
+      thread,
+      draft,
+      search,
+      projectIds,
+      smartSearch,
+      autoRoute,
+      attachments,
+    ]);
     if (lastQuestion.current?.key !== key) lastQuestion.current = { key, id: crypto.randomUUID() };
     const turn = await askWithProgress(
       rpc,
       {
         ...scope,
         smartSearch,
+        attachments: attachments.length ? attachments : undefined,
+        autoRoute,
         threadId: thread,
         question: draft.trim(),
         search: included.length ? search.trim() || undefined : undefined,
@@ -364,6 +399,7 @@ export function BotPane({
       /* optional */
     }
     setSmart(false);
+    setAttachments([]);
     setDraft("");
     setSearch("");
     setThread(turn.threadId);
@@ -512,6 +548,9 @@ export function BotPane({
                   "automations",
                   "jobs",
                   "browser",
+                  "skillCenter",
+                  "usage",
+                  "mcp",
                   "memory",
                   "edit",
                 ] as const
@@ -528,7 +567,9 @@ export function BotPane({
                     setError(undefined);
                   }}
                 >
-                  {t(item === "jobs" ? "library.jobs" : `bot.${item}`)}
+                  {t(
+                    item === "jobs" ? "library.jobs" : item === "mcp" ? "tools.mcp" : `bot.${item}`,
+                  )}
                   {item === "folders" && ` (${bot.folders.length})`}
                 </Button>
               ))}
@@ -553,6 +594,22 @@ export function BotPane({
                   onCancel={() => setTab("chat")}
                 />
               </>
+            ) : tab === "usage" ? (
+              <BotUsagePane key={bot.id} bot={bot} rpc={rpc} />
+            ) : tab === "mcp" ? (
+              <BotMcpPane key={bot.id} bot={bot} rpc={rpc} />
+            ) : tab === "skillCenter" ? (
+              <BotSkillsPane
+                key={bot.id}
+                rpc={rpc}
+                bot={bot}
+                busy={busy}
+                perform={perform}
+                onChange={updateBot}
+                onRun={onRun}
+                onMemory={() => setTab("memory")}
+                onAutomations={() => setTab("automations")}
+              />
             ) : tab === "knowledge" ? (
               <BotKnowledgePane bot={bot} rpc={rpc} key={bot.id} />
             ) : tab === "automations" ? (
@@ -623,6 +680,16 @@ export function BotPane({
               />
             ) : (
               <>
+                <BotSuggestions
+                  key={bot.id}
+                  rpc={rpc}
+                  bot={bot}
+                  open={(id) => {
+                    setGoalId(id);
+                    setTab("jobs");
+                  }}
+                  onRun={onRun}
+                />
                 <div className="min-h-0 flex-1 overflow-auto px-5 py-4" aria-live="polite">
                   {more && thread && (
                     <Button
@@ -669,8 +736,18 @@ export function BotPane({
                     >
                       <div className="ml-auto w-fit max-w-[85%] rounded-xl bg-muted px-4 py-2 break-words whitespace-pre-wrap">
                         {turn.question}
+                        {turn.attachmentDigest && (
+                          <span className="block text-xs text-muted-foreground">
+                            {t("studio.hadFile")}
+                          </span>
+                        )}
                       </div>
                       <strong>{bot.name}</strong>
+                      {turn.answeredBy && (
+                        <span className="ml-2 text-xs text-muted-foreground">
+                          {turn.answeredBy}
+                        </span>
+                      )}
                       <div className="break-words whitespace-pre-wrap">{turn.answer}</div>
                       {(turn.search || turn.smartSearch || turn.references.length > 0) && (
                         <div className="space-y-1 text-xs text-muted-foreground">
@@ -879,6 +956,44 @@ export function BotPane({
                           </label>
                         </>
                       )}
+                      <div className="flex flex-wrap items-start gap-3">
+                        <BotAttachments
+                          items={attachments}
+                          set={setAttachments}
+                          busy={busy}
+                          perform={perform}
+                        />
+                        <label
+                          className="flex items-center gap-1 py-1 text-xs"
+                          title={t("studio.routeHelp")}
+                        >
+                          <input
+                            type="checkbox"
+                            disabled={busy}
+                            checked={autoRoute}
+                            onChange={(e) => setAutoRoute(e.target.checked)}
+                          />
+                          {t("studio.route")}
+                        </label>
+                        {thread && (
+                          <BotThreadSummary
+                            key={JSON.stringify([
+                              thread,
+                              turns.at(-1)?.id,
+                              included.map((p) => p.id),
+                            ])}
+                            bot={bot}
+                            rpc={rpc}
+                            projectIds={included.map((p) => p.id)}
+                            threadId={thread}
+                            onRun={onRun}
+                            resume={(q) => {
+                              setDraft((d) => (d ? d + " " + q : q).slice(0, 8000));
+                              composer.current?.focus();
+                            }}
+                          />
+                        )}
+                      </div>
                       <textarea
                         ref={composer}
                         rows={2}

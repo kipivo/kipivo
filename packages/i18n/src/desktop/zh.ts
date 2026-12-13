@@ -1,5 +1,8 @@
+import { knowledgeZh } from "./bot-knowledge.js";
+import { botWorkbenchZh } from "./bot-workbench.js";
 import { botToolsZh } from "./bot-tools.js";
 import { botJobsZh } from "./bot-jobs.js";
+import { studioZh } from "./bot-studio.js";
 import { botLibraryZh } from "./bot-library.js";
 import { botPlansZh } from "./bot-plans.js";
 import { defineLocale } from "@voidmix/intl/core";
@@ -7,7 +10,10 @@ import { common } from "../common.js";
 import type { en } from "./en.js";
 
 export const zh = defineLocale<typeof en>()({
+  ...botWorkbenchZh,
+  ...knowledgeZh,
   ...botToolsZh,
+  ...studioZh,
   ...botLibraryZh,
   ...botJobsZh,
   ...botPlansZh,
@@ -68,6 +74,8 @@ export const zh = defineLocale<typeof en>()({
     avatar: "头像",
     edit: "编辑 Bot",
     update: "保存更改",
+    usage: "用量",
+    skillCenter: "技能中心",
     skills: "技能",
     noSkills: "尚未安装技能。",
     skillsError: "技能加载失败，请重新打开此页面重试。",

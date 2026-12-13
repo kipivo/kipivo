@@ -1,9 +1,10 @@
-import { planTemplate, type CoreRpcClient } from "@kipivo/client";
+import { automationTemplate, planTemplate, type CoreRpcClient } from "@kipivo/client";
 import { useTranslations } from "@kipivo/i18n/desktop";
 import { BotEventScheduleSchema, type BotEventSchedule } from "@kipivo/protocol/domain";
 import type {
   Bot,
   BotThread,
+  BotRepeatDraft,
   BotAutomation,
   BotAutomationReceipt,
   BotAutomationInput,
@@ -25,7 +26,8 @@ const scope = (bot: Bot) => ({ workspaceId: bot.workspaceId, botId: bot.id });
 function date(value: string, timeZone?: string) {
   return new Date(value).toLocaleString(undefined, { timeZone });
 }
-function Draft({
+export function BotAutomationDraft({
+  source,
   bot,
   rpc,
   threads,
@@ -33,19 +35,30 @@ function Draft({
   busy,
   save,
   cancel,
-}: Props & { busy: boolean; save: (input: BotAutomationInput) => void; cancel: () => void }) {
+}: Pick<Props, "bot" | "rpc" | "threads" | "threadId"> & {
+  source?: BotRepeatDraft;
+  busy: boolean;
+  save: (input: BotAutomationInput) => void;
+  cancel: () => void;
+}) {
   const t = useTranslations();
   const folders = bot.folders.filter(
     (p) => p.access === "write" && p.workspaceId === bot.workspaceId,
   );
   const choices = threads.filter((thread) => !thread.archived);
   const [thread, setThread] = useState(
-    choices.find((p) => p.threadId === threadId)?.threadId ?? choices[0]?.threadId ?? "",
+    source?.threadId ??
+      choices.find((p) => p.threadId === threadId)?.threadId ??
+      choices[0]?.threadId ??
+      "",
   );
-  const [folder, setFolder] = useState(folders[0]?.id ?? "");
+  const [folder, setFolder] = useState(source?.projectId ?? folders[0]?.id ?? "");
   const [name, setName] = useState("");
-  const [prompt, setPrompt] = useState("");
+  const [prompt, setPrompt] = useState(source?.prompt ?? "");
   const [trigger, setTrigger] = useState<"timed" | BotEventSchedule["event"]>("timed");
+  const [repository, setRepository] = useState("");
+  const github = trigger.startsWith("github_");
+  const [instruction, setInstruction] = useState("");
   const [file, setFile] = useState("");
   const git = folders.find((p) => p.id === folder)?.kind === "git";
   const eventSchedule =
@@ -55,11 +68,13 @@ function Draft({
           kind: "event",
           event: trigger,
           ...(trigger === "file_changed" ? { path: file } : {}),
+          ...(github ? { repository } : {}),
         }).data;
   const [time, setTime] = useState(t("tools.example"));
   const [zone, setZone] = useState(Intl.DateTimeFormat().resolvedOptions().timeZone);
   const [runs, setRuns] = useState("3");
   const [failures, setFailures] = useState("1");
+  const parsed = useMemo(() => automationTemplate(instruction, zone), [instruction, zone]);
   const schedule = useMemo(() => planTemplate(time, zone), [time, zone]);
   const [preview, setPreview] = useState<{ schedule: typeof schedule; nextAt?: string }>();
   useEffect(() => {
@@ -82,6 +97,11 @@ function Draft({
   }, [rpc, schedule, trigger]);
   const next = preview?.schedule === schedule ? preview?.nextAt : undefined;
   const selectedSchedule = trigger === "timed" ? (next ? schedule : undefined) : eventSchedule;
+  if (
+    source &&
+    (!folders.some((f) => f.id === folder) || !choices.some((c) => c.threadId === thread))
+  )
+    return <p>{t("bot.stale")}</p>;
   if (!folders.length || !choices.length || bot.environment === "remote")
     return <p>{t("tools.need")}</p>;
   return (
@@ -89,7 +109,7 @@ function Draft({
       className="space-y-3 rounded-lg border border-border p-4"
       onSubmit={(e) => {
         e.preventDefault();
-        if (selectedSchedule && name.trim() && prompt.trim() && !busy)
+        if (!instruction && selectedSchedule && name.trim() && prompt.trim() && !busy)
           save({
             ...scope(bot),
             name,
@@ -102,6 +122,43 @@ function Draft({
           });
       }}
     >
+      {!source && (
+        <div className="space-y-2 rounded-md bg-muted/50 p-3">
+          <label className="block">
+            {t("tools.natural")}
+            <textarea
+              rows={2}
+              className={botField}
+              value={instruction}
+              maxLength={7150}
+              onChange={(e) => setInstruction(e.target.value)}
+              placeholder={t("tools.naturalExample")}
+            />
+          </label>
+          {instruction && (
+            <p role="status" className="text-xs whitespace-pre-wrap">
+              {parsed ? `${parsed.time} · ${zone} · ${parsed.prompt}` : t("tools.naturalInvalid")}
+            </p>
+          )}
+          <Button
+            size="sm"
+            type="button"
+            variant="secondary"
+            disabled={busy || !parsed}
+            onClick={() => {
+              if (parsed) {
+                setTrigger("timed");
+                setTime(parsed.time);
+                setName(parsed.name);
+                setPrompt(parsed.prompt);
+                setInstruction("");
+              }
+            }}
+          >
+            {t("tools.apply")}
+          </Button>
+        </div>
+      )}
       <label className="block">
         {t("plans.name")}
         <input
@@ -114,7 +171,12 @@ function Draft({
       </label>
       <label className="block">
         {t("tools.thread")}
-        <select className={botField} value={thread} onChange={(e) => setThread(e.target.value)}>
+        <select
+          disabled={!!source}
+          className={botField}
+          value={thread}
+          onChange={(e) => setThread(e.target.value)}
+        >
           {choices.map((p) => (
             <option key={p.threadId} value={p.threadId}>
               {p.title} · {p.threadId}
@@ -126,6 +188,7 @@ function Draft({
         {t("tools.folder")}
         <select
           className={botField}
+          disabled={!!source}
           value={folder}
           onChange={(e) => {
             setFolder(e.target.value);
@@ -161,9 +224,25 @@ function Draft({
           <option value="timed">{t("tools.timed")}</option>
           {git && <option value="git_commit">{t("tools.git_commit")}</option>}
           <option value="file_changed">{t("tools.file_changed")}</option>
+          <option value="github_issue">{t("tools.github_issue")}</option>
+          <option value="github_pr">{t("tools.github_pr")}</option>
+          <option value="github_ci_failed">{t("tools.github_ci_failed")}</option>
           <option value="check_failed">{t("tools.check_failed")}</option>
         </select>
       </label>
+      {github && (
+        <label className="block">
+          {t("tools.repository")}
+          <input
+            className={botField}
+            maxLength={140}
+            value={repository}
+            placeholder="owner/repo"
+            onChange={(e) => setRepository(e.target.value)}
+            required
+          />
+        </label>
+      )}
       {trigger === "file_changed" && (
         <label className="block">
           {t("tools.file")}
@@ -179,7 +258,7 @@ function Draft({
       )}
       {trigger !== "timed" ? (
         <p className="text-xs text-muted-foreground">
-          {t("tools.eventHint")}{" "}
+          {t(github ? "tools.githubHint" : "tools.eventHint")}{" "}
           {trigger === "file_changed" &&
             t(file && !eventSchedule ? "tools.invalidFile" : "tools.eventFileHint")}
         </p>
@@ -235,7 +314,10 @@ function Draft({
           />
         </label>
       </div>
-      <Button type="submit" disabled={!selectedSchedule || busy || !name.trim() || !prompt.trim()}>
+      <Button
+        type="submit"
+        disabled={!!instruction || !selectedSchedule || busy || !name.trim() || !prompt.trim()}
+      >
         {t("tools.save")}
       </Button>
       <Button type="button" variant="ghost" disabled={busy} onClick={cancel}>
@@ -368,7 +450,7 @@ export function BotAutomationsPane(props: Props) {
       <p className="text-muted-foreground">{t("tools.how")}</p>
       {error && <p role="alert">{t("tools.error")}</p>}
       {adding && (
-        <Draft
+        <BotAutomationDraft
           {...props}
           busy={busy}
           cancel={() => setAdding(false)}
@@ -414,6 +496,11 @@ export function BotAutomationsPane(props: Props) {
                 {s.kind === "event" ? (
                   <>
                     {t(`tools.${s.event}`)} {s.event === "file_changed" && <code>{s.path}</code>}
+                    {"repository" in s && (
+                      <>
+                        <code>{s.repository}</code> · {t("tools.githubHint")}
+                      </>
+                    )}
                   </>
                 ) : (
                   <>
@@ -510,7 +597,9 @@ export function BotAutomationsPane(props: Props) {
                             ? r.trigger.head.slice(0, 12)
                             : r.trigger.event === "file_changed"
                               ? `${r.trigger.path} · ${t(`tools.${r.trigger.change}`)}`
-                              : r.trigger.checkId}
+                              : r.trigger.event === "check_failed"
+                                ? r.trigger.checkId
+                                : `${r.trigger.repository} #${r.trigger.number}`}
                         </>
                       )}
                     </span>

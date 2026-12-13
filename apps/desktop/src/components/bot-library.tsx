@@ -517,7 +517,9 @@ export function BotMemoriesPanel({ rpc, bot, busy, perform }: Base) {
     );
   };
   const notes =
-    data?.memories.filter((item) => matches(item, item.sourceTurnId ? "chat" : "manual")) ?? [];
+    data?.memories.filter((item) =>
+      matches(item, item.sourceRunId ? "run" : item.sourceTurnId ? "chat" : "manual"),
+    ) ?? [];
   const suggestions = data?.suggestions.filter((item) => matches(item, "chat")) ?? [];
   const reset = () => {
     setEditing(undefined);
@@ -606,9 +608,10 @@ export function BotMemoriesPanel({ rpc, bot, busy, perform }: Base) {
             version: editing?.version,
             key: String(values.get("key") ?? "").trim() || undefined,
             text: String(values.get("text") ?? "").trim(),
-            projectId: editing?.sourceTurnId
-              ? editing.projectId
-              : String(values.get("project") ?? "") || null,
+            projectId:
+              editing?.sourceTurnId || editing?.sourceRunId
+                ? editing.projectId
+                : String(values.get("project") ?? "") || null,
           };
           review(input, (replace) => api.saveMemory({ ...input, replace }), true);
         }}
@@ -635,7 +638,7 @@ export function BotMemoriesPanel({ rpc, bot, busy, perform }: Base) {
           aria-label={t("library.scope")}
           name="project"
           defaultValue={editing?.projectId ?? ""}
-          disabled={!!editing?.sourceTurnId}
+          disabled={!!editing?.sourceTurnId || !!editing?.sourceRunId}
         >
           <option value="">{t("library.all")}</option>
           {bot.folders.map((f) => (
@@ -695,6 +698,7 @@ export function BotMemoriesPanel({ rpc, bot, busy, perform }: Base) {
           >
             <option value="all">{t("library.everySource")}</option>
             <option value="manual">{t("library.manual")}</option>
+            <option value="run">{t("learning.fromRun")}</option>
             <option value="chat">{t("library.chat")}</option>
           </select>
         </div>
@@ -784,7 +788,14 @@ export function BotMemoriesPanel({ rpc, bot, busy, perform }: Base) {
           <div className="flex items-center gap-2">
             <div className="min-w-0 flex-1 break-words">
               <p className="text-xs text-muted-foreground">
-                {keyLabel(item)} · {t(item.sourceTurnId ? "library.chat" : "library.manual")}
+                {keyLabel(item)} ·{" "}
+                {t(
+                  item.sourceRunId
+                    ? "learning.fromRun"
+                    : item.sourceTurnId
+                      ? "library.chat"
+                      : "library.manual",
+                )}
               </p>
               <p className="whitespace-pre-wrap">{item.text}</p>
               <p className="text-xs text-muted-foreground">
@@ -816,7 +827,7 @@ export function BotMemoriesPanel({ rpc, bot, busy, perform }: Base) {
               {t("library.delete")}
             </Button>
           </div>
-          {item.sourceTurnId && !isDetached(item.projectId) && (
+          {(item.sourceTurnId || item.sourceRunId) && !isDetached(item.projectId) && (
             <MemoryOrigin key={item.version} item={item} rpc={rpc} busy={busy} perform={perform} />
           )}
         </div>

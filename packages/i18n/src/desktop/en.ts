@@ -1,12 +1,18 @@
+import { knowledgeEn } from "./bot-knowledge.js";
+import { botWorkbenchEn } from "./bot-workbench.js";
 import { botToolsEn } from "./bot-tools.js";
 import { botJobsEn } from "./bot-jobs.js";
+import { studioEn } from "./bot-studio.js";
 import { botLibraryEn } from "./bot-library.js";
 import { botPlansEn } from "./bot-plans.js";
 import { defineMessages } from "@voidmix/intl/core";
 import { common } from "../common.js";
 
 export const en = defineMessages({
+  ...botWorkbenchEn,
+  ...knowledgeEn,
   ...botToolsEn,
+  ...studioEn,
   ...botLibraryEn,
   ...botJobsEn,
   ...botPlansEn,
@@ -68,6 +74,8 @@ export const en = defineMessages({
     avatar: "Avatar",
     edit: "Edit Bot",
     update: "Save changes",
+    usage: "Usage",
+    skillCenter: "Skill center",
     skills: "Skills",
     noSkills: "No skills installed.",
     skillsError: "Could not load skills. Reopen this panel to retry.",

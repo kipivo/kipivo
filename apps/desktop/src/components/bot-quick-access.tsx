@@ -7,6 +7,7 @@ import { useEffect, useId, useRef, useState } from "react";
 import { quickEntries, quickShortcut } from "../lib/bot-quick-access";
 
 export type BotDestination = {
+  tab?: "jobs" | "plans" | "automations" | "folders" | "usage";
   id: string;
   workspaceId: string;
   botId: string;

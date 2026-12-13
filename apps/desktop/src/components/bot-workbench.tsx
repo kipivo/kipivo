@@ -1,0 +1,525 @@
+import { useEffect, useState, type ReactNode } from "react";
+import { invoke } from "@tauri-apps/api/core";
+import type { CoreRpcClient } from "@kipivo/client";
+import { useLocale, useTranslations } from "@kipivo/i18n/desktop";
+import type { BotDesk, BotDeskEvent, RunStatus, BotJob } from "@kipivo/protocol/domain";
+import { Button, Badge } from "@kipivo/ui/web";
+import type { BotDestination } from "./bot-quick-access";
+import { sections } from "../lib/bot-workbench";
+import { TaskResult } from "./bot-workbench-result";
+
+type Props = {
+  rpc: CoreRpcClient;
+  userId: string;
+  onOpen: (link: BotDestination) => void;
+  onRun: (workspaceId: string, runId: string) => void;
+  onChat: () => void;
+  onSettings: () => void;
+  onBots: () => void;
+  onReconnect: () => void;
+};
+type NativeStatus = { running: boolean; keepRunningOnWindowClose: boolean };
+type Profile = Awaited<ReturnType<CoreRpcClient["providers"]["list"]>>[number];
+const field = "max-w-52 rounded-md border border-border bg-background px-2 py-1.5 text-sm";
+
+export function BotWorkbench({
+  rpc,
+  userId,
+  onOpen,
+  onChat,
+  onSettings,
+  onBots,
+  onRun,
+  onReconnect,
+}: Props) {
+  const t = useTranslations();
+  const { locale } = useLocale();
+  const [data, setData] = useState<BotDesk>();
+  const [error, setError] = useState(false);
+  const [refresh, setRefresh] = useState(0);
+  const [tab, setTab] = useState<"today" | "results" | "health">("today");
+  const [bot, setBot] = useState("");
+  const [query, setQuery] = useState("");
+  const [selection, setSelection] = useState<string>();
+  useEffect(() => {
+    let live = true;
+    let timer: ReturnType<typeof setTimeout>;
+    async function update() {
+      try {
+        const next = await rpc.botWorkbench.snapshot({});
+        if (!live) return;
+        setData(next);
+        setError(false);
+      } catch {
+        if (live) {
+          setError(true);
+          setData(undefined);
+        }
+      }
+      if (live) timer = setTimeout(() => void update(), 20000);
+    }
+    void update();
+    return () => {
+      live = false;
+      clearTimeout(timer);
+    };
+  }, [rpc, refresh]);
+  const selected = data?.bots.find((b) => b.botId === bot);
+  const focus = selected ?? (data?.bots.length === 1 ? data.bots[0] : undefined);
+  const rows = sections(data?.events.filter((e) => !selected || selected.botId === e.botId) ?? []);
+  const label = (item: BotDeskEvent) => {
+    const owner = data?.bots.find((b) => b.botId === item.botId);
+    return [owner?.name, owner?.folders.find((f) => f.id === item.projectId)?.name]
+      .filter(Boolean)
+      .join(" / ");
+  };
+  const status = (item: BotDeskEvent) =>
+    item.kind === "run"
+      ? t(`status.${item.state as RunStatus}`)
+      : item.kind === "jobs"
+        ? t(`jobs.status.${item.state as BotJob["status"]}`)
+        : t(`desk.${item.kind}`);
+  const when = (iso: string) =>
+    new Date(iso).toLocaleString(locale, {
+      month: "short",
+      day: "numeric",
+      hour: "2-digit",
+      minute: "2-digit",
+    });
+  const results = rows.results.filter((e) =>
+    [e.title, e.id, label(e), status(e)]
+      .join(" ")
+      .toLowerCase()
+      .includes(query.trim().toLowerCase()),
+  );
+  const active = results.find((e) => e.id === selection) ?? results[0];
+  const open = (item: BotDeskEvent) => {
+    if (item.kind === "run" && !item.active) {
+      setTab("results");
+      setQuery("");
+      setSelection(item.id);
+      return;
+    }
+    if (item.runId) {
+      onRun(item.workspaceId, item.runId);
+      return;
+    }
+    onOpen({
+      id: crypto.randomUUID(),
+      workspaceId: item.workspaceId,
+      botId: item.botId,
+      projectId: item.projectId,
+      threadId: item.threadId,
+      tab:
+        item.kind === "report"
+          ? "plans"
+          : item.kind === "run" || item.kind === "approval"
+            ? undefined
+            : item.kind,
+    });
+  };
+  function row(item: BotDeskEvent) {
+    const warning =
+      item.kind === "approval" ||
+      item.state === "failed" ||
+      item.state === "blocked" ||
+      item.check === "failed";
+    return (
+      <button
+        className="flex w-full items-start gap-2 border-b border-border/70 px-2 py-3 text-left last:border-b-0 hover:bg-muted/60 focus-visible:outline-primary aria-current:bg-muted"
+        type="button"
+        aria-current={tab === "results" && item.id === active?.id}
+        key={item.kind + item.id}
+        onClick={() => open(item)}
+      >
+        <span
+          className={`mt-1.5 size-2 shrink-0 rounded-full ${warning ? "bg-amber-500" : item.active ? "bg-blue-500" : item.state === "succeeded" || item.state === "merged" ? "bg-emerald-600" : "bg-muted-foreground/50"}`}
+        />
+        <span className="min-w-0 flex-1">
+          <span className="block truncate font-medium">{item.title || label(item) || item.id}</span>
+          <span className="mt-1 block truncate text-xs text-muted-foreground">
+            {item.title ? label(item) + " · " : ""}
+            {status(item)}
+            {item.check && item.check !== "unconfigured"
+              ? " · " +
+                t("desk.checkLabel") +
+                " " +
+                t(`status.${item.check as "passed" | "failed" | "running"}`)
+              : ""}
+          </span>
+          {tab === "results" && (
+            <span className="text-xs text-muted-foreground">{when(item.at)}</span>
+          )}
+        </span>
+        {tab !== "results" && (
+          <time className="text-xs text-muted-foreground" dateTime={item.at}>
+            {item.kind === "approval" && t("desk.due") + " "}
+            {when(item.at)}
+          </time>
+        )}
+      </button>
+    );
+  }
+  return (
+    <section className="min-w-0 flex-1 overflow-y-auto rounded-lg border border-border bg-card px-5 py-4 text-sm">
+      <div className="mx-auto max-w-6xl space-y-5">
+        <header className="flex flex-wrap items-center justify-between gap-2 border-b border-border pb-3">
+          <nav className="flex gap-1">
+            {(["today", "results", "health"] as const).map((key) => (
+              <Button
+                key={key}
+                variant={tab === key ? "secondary" : "ghost"}
+                size="sm"
+                aria-pressed={tab === key}
+                onClick={() => setTab(key)}
+              >
+                {t(`desk.${key}`)}
+              </Button>
+            ))}
+          </nav>
+          <div className="flex items-center gap-2">
+            {tab !== "health" && (
+              <select
+                aria-label={t("desk.choose")}
+                value={selected?.botId ?? ""}
+                className={field}
+                onChange={(e) => setBot(e.target.value)}
+              >
+                <option value="">{t("desk.all")}</option>
+                {data?.bots.map((b) => (
+                  <option key={b.botId} value={b.botId}>
+                    {b.name}
+                  </option>
+                ))}
+              </select>
+            )}
+            <Button
+              variant="ghost"
+              size="sm"
+              onClick={() => {
+                setRefresh((n) => n + 1);
+                if (error) onReconnect();
+              }}
+            >
+              {t("desk.refresh")}
+            </Button>
+            <Button size="sm" onClick={onChat}>
+              {t("desk.chat")}
+            </Button>
+          </div>
+        </header>
+        {error ? <p role="alert">{t("desk.failed")}</p> : !data ? <p>{t("bot.wait")}</p> : null}
+        {tab === "today" && data && (
+          <>
+            <div className="flex items-center justify-between gap-2">
+              <h1 className="text-xl font-semibold tracking-tight">
+                {new Date().toLocaleDateString(locale, {
+                  weekday: "long",
+                  month: "long",
+                  day: "numeric",
+                })}
+              </h1>
+              <div className="flex items-center gap-1" role="group" aria-label={t("desk.actions")}>
+                {focus &&
+                  (["jobs", "plans", "automations"] as const).map((key) => (
+                    <Button
+                      size="sm"
+                      variant="ghost"
+                      key={key}
+                      onClick={() =>
+                        onOpen({
+                          id: crypto.randomUUID(),
+                          workspaceId: focus.workspaceId,
+                          botId: focus.botId,
+                          tab: key,
+                        })
+                      }
+                    >
+                      {t(`desk.${key}`)}
+                    </Button>
+                  ))}
+                <Button variant="secondary" size="sm" onClick={onBots}>
+                  {t("bot.title")}
+                </Button>
+                <Button variant="ghost" size="sm" onClick={onSettings}>
+                  {t("cockpit.settings")}
+                </Button>
+              </div>
+            </div>
+            <div className="grid gap-7 md:grid-cols-2">
+              <Feed
+                title={t("desk.approval")}
+                empty={t("desk.noApprovals")}
+                items={rows.approvals.map(row)}
+              />
+              <Feed title={t("desk.todos")} empty={t("desk.noTodos")} items={rows.todos.map(row)} />
+              <Feed
+                title={t("desk.recent")}
+                empty={t("desk.noRuns")}
+                items={rows.results.slice(0, 5).map(row)}
+                extra={
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    onClick={() => {
+                      setQuery("");
+                      setTab("results");
+                    }}
+                  >
+                    {t("desk.viewAll")} →
+                  </Button>
+                }
+              />
+              <Feed
+                title={t("desk.activity")}
+                empty={t("desk.noActivity")}
+                items={rows.activity.map(row)}
+              />
+            </div>
+          </>
+        )}
+        {tab === "results" && data && (
+          <div className="grid gap-6 md:grid-cols-[minmax(14rem,28%)_1fr]">
+            <aside className="min-w-0 space-y-2 border-r border-border pr-4">
+              <input
+                className={field + " w-full max-w-none"}
+                type="search"
+                placeholder={t("desk.search")}
+                aria-label={t("desk.search")}
+                value={query}
+                onChange={(e) => setQuery(e.target.value)}
+              />
+              <div className="max-h-[65vh] overflow-y-auto">{results.map(row)}</div>
+            </aside>
+            {active ? (
+              <TaskResult
+                key={JSON.stringify([active.id, active.at, refresh])}
+                event={active}
+                caption={label(active) + " · " + status(active)}
+                rpc={rpc}
+                userId={userId}
+                onRun={() => onRun(active.workspaceId, active.id)}
+              />
+            ) : (
+              <p>{t("desk.empty")}</p>
+            )}
+          </div>
+        )}
+        {tab === "health" && (
+          <Health key={refresh} data={data} rpc={rpc} onSettings={onSettings} onOpen={onOpen} />
+        )}
+      </div>
+    </section>
+  );
+}
+function Feed({
+  title,
+  items,
+  empty,
+  extra,
+}: {
+  title: string;
+  items: ReactNode[];
+  empty: string;
+  extra?: ReactNode;
+}) {
+  const [count, setCount] = useState(5);
+  const t = useTranslations();
+  return (
+    <section className="min-w-0">
+      <div className="flex min-h-9 items-center gap-2 border-b border-border pb-2">
+        <h2 className="flex-1 font-semibold">
+          {title}
+          {!extra && (
+            <span className="ml-2 font-normal tabular-nums text-muted-foreground">
+              {items.length}
+            </span>
+          )}
+        </h2>
+        {extra}
+      </div>
+      {items.length ? items.slice(0, count) : <p className="py-5 text-muted-foreground">{empty}</p>}
+      {items.length > count && (
+        <Button variant="ghost" size="sm" onClick={() => setCount(count + 10)}>
+          {t("desk.more")}
+        </Button>
+      )}
+    </section>
+  );
+}
+function Health({
+  data,
+  rpc,
+  onSettings,
+  onOpen,
+}: Pick<Props, "rpc" | "onOpen" | "onSettings"> & { data?: BotDesk }) {
+  const t = useTranslations();
+  const [service, setService] = useState<NativeStatus>();
+  const [runner, setRunner] = useState(false);
+  const [shortcut, setShortcut] = useState(false);
+  const [profiles, setProfiles] = useState<Profile[]>();
+  const [tests, setTests] = useState<Record<string, "pass" | "bad" | "testing">>({});
+  const [notice, setNotice] = useState<boolean>();
+  useEffect(() => {
+    void invoke<NativeStatus>("kipivo_daemon_status")
+      .then(setService)
+      .catch(() => {});
+    void invoke<boolean>("kipivo_shortcut_available")
+      .then(setShortcut)
+      .catch(() => {});
+    void rpc
+      .health()
+      .then((r) => setRunner(r.runnerConnected))
+      .catch(() => {});
+    void rpc.providers
+      .list()
+      .then(setProfiles)
+      .catch(() => setProfiles([]));
+  }, [rpc]);
+  function line(label: string, ok: boolean, other?: ReactNode, reason?: string) {
+    return (
+      <div className="flex min-h-11 flex-wrap items-center gap-2 border-b border-border/60 py-2">
+        <span className="min-w-0 flex-1 break-words">{label}</span>
+        <Badge tone={ok ? "success" : "neutral"} dot>
+          {ok ? t("desk.ready") : (reason ?? t("desk.issue"))}
+        </Badge>
+        {other}
+      </div>
+    );
+  }
+  async function test(name: string) {
+    setTests((prev) => ({ ...prev, [name]: "testing" }));
+    const ok = await rpc.providers
+      .test({ profileName: name })
+      .then((v) => v.ok)
+      .catch(() => false);
+    setTests((prev) => ({ ...prev, [name]: ok ? "pass" : "bad" }));
+  }
+  async function notify() {
+    try {
+      if (
+        typeof Notification === "undefined" ||
+        (await Notification.requestPermission()) !== "granted"
+      )
+        throw Error();
+      if ("__TAURI_INTERNALS__" in window)
+        await invoke("plugin:notification|notify", { options: { title: t("desk.notice") } });
+      else new Notification(t("desk.notice"));
+      setNotice(true);
+    } catch {
+      setNotice(false);
+    }
+  }
+  const shortcutLabel = navigator.platform.includes("Mac") ? "⌘ ⇧ Space" : "Ctrl Shift Space";
+  return (
+    <div className="space-y-6">
+      <section>
+        <h2 className="font-semibold">{t("desk.health")}</h2>
+        {line(t("desk.service"), !!data && !!service?.running)}
+        {line(t("desk.runner"), runner)}
+        {line(t("desk.background"), !!data?.background)}
+        {line(
+          t("desk.keep"),
+          !!service?.keepRunningOnWindowClose,
+          <input
+            type="checkbox"
+            aria-label={t("desk.keep")}
+            checked={!!service?.keepRunningOnWindowClose}
+            disabled={!service}
+            onChange={(e) => {
+              const keepAlive = e.target.checked;
+              void invoke("kipivo_set_keep_alive", { keepAlive })
+                .then(() =>
+                  setService((prev) => prev && { ...prev, keepRunningOnWindowClose: keepAlive }),
+                )
+                .catch(() => {});
+            }}
+          />,
+        )}
+        {line(
+          t("desk.shortcut") + " · " + shortcutLabel,
+          shortcut,
+          undefined,
+          t("desk.shortcutMissing"),
+        )}
+        {line(
+          t("desk.notices"),
+          notice ?? (typeof Notification !== "undefined" && Notification.permission === "granted"),
+          <Button size="sm" variant="secondary" onClick={() => void notify()}>
+            {t("desk.testNotice")}
+          </Button>,
+        )}
+      </section>
+      <section>
+        <div className="flex justify-between gap-2">
+          <h2 className="font-semibold">{t("desk.models")}</h2>
+          <Button variant="secondary" size="sm" onClick={onSettings}>
+            {t("cockpit.settings")}
+          </Button>
+        </div>
+        <p className="pb-2 text-xs text-muted-foreground">{t("desk.testHint")}</p>
+        {!profiles && <p>{t("bot.wait")}</p>}
+        {profiles?.map((p) => (
+          <div key={p.name}>
+            {line(
+              p.name + " · " + p.provider + " / " + p.modelId,
+              p.hasApiKey,
+              <>
+                {tests[p.name] && <span role="status">{t(`desk.${tests[p.name]!}`)}</span>}
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  disabled={!p.hasApiKey || tests[p.name] === "testing"}
+                  onClick={() => void test(p.name)}
+                >
+                  {t("desk.check")}
+                </Button>
+              </>,
+              t("desk.keyMissing"),
+            )}
+          </div>
+        ))}
+        {profiles &&
+          data?.bots
+            .filter((b) => !profiles.some((p) => b.modelProfile === p.name))
+            .map((b) => (
+              <div key={b.botId}>
+                {line(b.name + " · " + b.modelProfile, false, undefined, t("desk.modelMissing"))}
+              </div>
+            ))}
+      </section>
+      <section>
+        <h2 className="font-semibold">{t("desk.folder")}</h2>
+        {!data?.bots.some((b) => b.folders.length > 0) && (
+          <p className="py-3 text-muted-foreground">{t("desk.emptyFolders")}</p>
+        )}
+        {data?.bots.flatMap((b) =>
+          b.folders.map((f) => (
+            <div key={b.botId + f.id}>
+              {line(
+                b.name + " / " + f.name,
+                f.valid,
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  onClick={() =>
+                    onOpen({
+                      id: crypto.randomUUID(),
+                      botId: b.botId,
+                      workspaceId: b.workspaceId,
+                      projectId: f.id,
+                      tab: "folders",
+                    })
+                  }
+                >
+                  {t("desk.fix")}
+                </Button>,
+                t("desk.folderMissing"),
+              )}
+            </div>
+          )),
+        )}
+      </section>
+    </div>
+  );
+}

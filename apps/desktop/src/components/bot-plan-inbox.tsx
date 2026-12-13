@@ -39,7 +39,7 @@ export function BotPlanInbox({
         if (!signedIn()) return;
         setItems((list) => list.filter((item) => item.id !== link.id));
         setExpanded(false);
-        notices.get(link.id)?.close();
+        notices.get(link.id)?.close?.();
         if (
           current.threadId !== link.threadId ||
           current.projectId !== link.projectId ||
@@ -72,7 +72,11 @@ export function BotPlanInbox({
         setItems(links);
         setError(false);
         const unread = new Set(links.map((item) => item.id));
-        for (const [id, n] of notices) if (!unread.has(id)) n.close();
+        for (const [id, n] of notices)
+          if (!unread.has(id)) {
+            n.close?.();
+            notices.delete(id);
+          }
         for (const link of links) {
           if (!link.claimed) continue;
           // Never expose a Bot name, folder, conversation title or task text on a lock screen.
@@ -80,7 +84,7 @@ export function BotPlanInbox({
           notices.set(link.id, notice);
           notice.onclose = () => notices.delete(link.id);
           notice.onclick = () => {
-            notice.close();
+            notice.close?.();
             void visit(link);
           };
         }
@@ -95,7 +99,7 @@ export function BotPlanInbox({
     return () => {
       live = false;
       clearInterval(timer);
-      for (const n of notices.values()) n.close();
+      for (const n of notices.values()) n.close?.();
     };
   }, [rpc, expiresAt, title]);
   if (!items.length && !error) return null;

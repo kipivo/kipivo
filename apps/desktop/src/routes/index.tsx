@@ -1,8 +1,11 @@
+import { BotFloatChat } from "../components/bot-workbench-chat";
+import { BotWorkbench } from "../components/bot-workbench";
+import { getCurrentWindow } from "@tauri-apps/api/window";
 import { DesktopApproval } from "../components/desktop-approval";
 import { BotQuickMenu, type BotDestination } from "../components/bot-quick-access";
 import { BotPlanInbox } from "../components/bot-plan-inbox";
 import { BotPane } from "../components/bot-pane";
-import { useTranslations, LanguageSelect } from "@kipivo/i18n/desktop";
+import { getClientLocale, useLocale, useTranslations, LanguageSelect } from "@kipivo/i18n/desktop";
 import { sessionValid, refreshLocalSession } from "@kipivo/client";
 import { createAuthClient } from "@kipivo/auth/client";
 import { createTauriBridgeFetch, KipivoClient, type TauriBridgeInvoke } from "@kipivo/client";
@@ -101,12 +104,65 @@ function readOnboardingDone(userId: string): boolean {
   }
 }
 
+function desktopClient(userId?: string) {
+  const bridgeInvoke: TauriBridgeInvoke = (command, args) => invoke(command, { ...args, userId });
+  const fetchImpl = isTauriRuntime() ? createTauriBridgeFetch(bridgeInvoke) : globalThis.fetch;
+  return new KipivoClient({
+    fetchImpl: (input, init) => {
+      if (!userId || readStoredAccount()?.user.id !== userId)
+        throw new Error("Sign in to access this workspace");
+      return fetchImpl(input, init);
+    },
+    clientKind: "local",
+    clientName: "kipivo-desktop",
+    clientVersion: "0.0.1-canary.0",
+    deviceId: "host-local-desktop",
+  });
+}
 function DesktopCockpitPage() {
+  const { setLocale } = useLocale();
+  const [floating, setFloating] = useState<boolean>();
+  useEffect(() => {
+    // The packaged desktop ships one pre-rendered entry point for all languages.
+    function update() {
+      void setLocale(getClientLocale());
+    }
+    update();
+    window.addEventListener("focus", update);
+    return () => window.removeEventListener("focus", update);
+  }, [setLocale]);
+  useEffect(() => {
+    setFloating(isTauriRuntime() && getCurrentWindow().label === "bot-float");
+  }, []);
+  if (floating === undefined) return null;
+  return floating ? <FloatingPage /> : <MainCockpitPage />;
+}
+function FloatingPage() {
+  const [userId, setUserId] = useState(() => readStoredAccount()?.user.id);
+  const client = useMemo(() => desktopClient(userId), [userId]);
+  useEffect(() => {
+    const check = () => {
+      if (readStoredAccount()?.user.id !== userId) setUserId(undefined);
+    };
+    window.addEventListener("storage", check);
+    window.addEventListener("focus", check);
+    const interval = setInterval(check, 1000);
+    return () => {
+      window.removeEventListener("storage", check);
+      window.removeEventListener("focus", check);
+      clearInterval(interval);
+    };
+  }, [userId]);
+  return userId ? <BotFloatChat key={userId} rpc={client.rpc} userId={userId} /> : null;
+}
+function MainCockpitPage() {
+  const [deskOpen, setDeskOpen] = useState(false);
   const t = useTranslations();
   const [authHydrated, setAuthHydrated] = useState(false);
   const [destination, setDestination] = useState<BotDestination>();
   const [account, setAccount] = useState<DesktopAuthAccount | null>(null);
   const signOut = useCallback(() => {
+    setDeskOpen(false);
     setSelected(undefined);
     setDestination(undefined);
     window.localStorage.removeItem(AUTH_STORAGE_KEY);
@@ -195,11 +251,15 @@ function DesktopCockpitPage() {
       selected={selected?.workspaceId}
       initialProjectId={selected?.projectId}
       destination={destination}
+      deskOpen={deskOpen}
+      setDeskOpen={setDeskOpen}
       openDestination={(link) => {
+        setDeskOpen(false);
         setSelected(undefined);
         setDestination(link);
       }}
       selectWorkspace={(workspaceId, projectId) => {
+        setDeskOpen(false);
         setDestination(undefined);
         setSelected(workspaceId ? { workspaceId, projectId } : undefined);
       }}
@@ -211,6 +271,8 @@ function DesktopCockpitPage() {
 }
 
 function LocalCockpit({
+  deskOpen,
+  setDeskOpen,
   destination,
   openDestination,
   selected,
@@ -220,6 +282,8 @@ function LocalCockpit({
   onLogin,
   onLogout,
 }: {
+  deskOpen: boolean;
+  setDeskOpen: (open: boolean) => void;
   destination?: BotDestination;
   openDestination: (link: BotDestination) => void;
   selected?: string;
@@ -295,10 +359,43 @@ function LocalCockpit({
   const [reviewFailed, setReviewFailed] = useState(false);
   const [inlineRunIds, setInlineRunIds] = useState<ReadonlySet<string>>(new Set());
   const [botsOpen, setBotsOpen] = useState(!selected);
-  const showingBots = connected && botsOpen;
+  const showingBots = connected && botsOpen && !deskOpen;
   const inspectingBotRun = connected && !selected && !botsOpen;
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [statusBanner, setStatusBanner] = useState<string | null>(null);
+  function openChat() {
+    if (!account || readStoredAccount()?.user.id !== account.user.id) return;
+    void invoke("kipivo_open_chat", { userId: account.user.id }).catch(() =>
+      setStatusBanner(t("desk.chatError")),
+    );
+  }
+  const handleFloating = useEffectEvent((link?: BotDestination & { userId: string }) => {
+    if (!account || readStoredAccount()?.user.id !== account.user.id) return;
+    if (!link) {
+      openChat();
+      return;
+    }
+    if (link.userId !== account.user.id) return;
+    setSettingsOpen(false);
+    setBotsOpen(true);
+    openDestination({ ...link, id: crypto.randomUUID(), threadId: link.threadId ?? undefined });
+  });
+  useEffect(() => {
+    if (!account || !onboardingDone || !connected || !isTauriRuntime()) return;
+    let live = true;
+    const events = [
+      listen("kipivo://floating-chat", () => {
+        if (live) handleFloating();
+      }),
+      listen<BotDestination & { userId: string }>("kipivo://floating-open", (event) => {
+        if (live) handleFloating(event.payload);
+      }),
+    ];
+    return () => {
+      live = false;
+      for (const event of events) void event.then((remove) => remove()).catch(() => {});
+    };
+  }, [account?.user.id, connected, onboardingDone]);
   const showStreamNotice = useEffectEvent(
     (key: "cockpit.interrupted" | "cockpit.reconnected" | "cockpit.mergeError") =>
       setStatusBanner(t(key)),
@@ -323,21 +420,7 @@ function LocalCockpit({
   });
 
   const userId = account?.user.id;
-  const client = useMemo(() => {
-    const bridgeInvoke: TauriBridgeInvoke = (command, args) => invoke(command, { ...args, userId });
-    const fetchImpl = isTauriRuntime() ? createTauriBridgeFetch(bridgeInvoke) : globalThis.fetch;
-    return new KipivoClient({
-      fetchImpl: (input, init) => {
-        if (!userId || readStoredAccount()?.user.id !== userId)
-          throw new Error("Sign in to access this workspace");
-        return fetchImpl(input, init);
-      },
-      clientKind: "local",
-      clientName: "kipivo-desktop",
-      clientVersion: "0.0.1-canary.0",
-      deviceId: "host-local-desktop",
-    });
-  }, [userId]);
+  const client = useMemo(() => desktopClient(userId), [userId]);
 
   useEffect(() => {
     if (!connected || settingsOpen) return;
@@ -1035,34 +1118,48 @@ function LocalCockpit({
       <header className="flex flex-wrap items-center justify-between gap-3 border-b border-border bg-card px-4 py-2.5">
         <div className="flex items-center gap-3">
           <strong className="text-sm font-semibold">{t("cockpit.title")}</strong>
-          {connected && (
-            <nav className="flex gap-1">
-              <Button
-                size="sm"
-                aria-pressed={showingBots}
-                variant={showingBots ? "primary" : "ghost"}
-                onClick={() => {
-                  selectWorkspace();
-                  setBotsOpen(true);
-                }}
-              >
-                {t("bot.title")}
-              </Button>
-              <Button
-                size="sm"
-                aria-pressed={!showingBots}
-                variant={showingBots ? "ghost" : "primary"}
-                onClick={() => {
-                  if (!selected) {
-                    if (workspaces[0]) selectWorkspace(workspaces[0].id);
-                    else setOnboardingDone(false);
-                  }
-                }}
-              >
-                {t("bot.workbench")}
-              </Button>
-            </nav>
-          )}
+          <nav className="flex gap-1">
+            <Button
+              size="sm"
+              aria-pressed={deskOpen}
+              variant={deskOpen ? "primary" : "ghost"}
+              onClick={() => {
+                selectWorkspace();
+                setDeskOpen(true);
+                setSettingsOpen(false);
+              }}
+            >
+              {t("desk.nav")}
+            </Button>
+            {connected && (
+              <>
+                <Button
+                  size="sm"
+                  aria-pressed={showingBots}
+                  variant={showingBots ? "primary" : "ghost"}
+                  onClick={() => {
+                    selectWorkspace();
+                    setBotsOpen(true);
+                  }}
+                >
+                  {t("bot.title")}
+                </Button>
+                <Button
+                  size="sm"
+                  aria-pressed={!showingBots && !deskOpen}
+                  variant={showingBots || deskOpen ? "ghost" : "primary"}
+                  onClick={() => {
+                    if (!selected) {
+                      if (workspaces[0]) selectWorkspace(workspaces[0].id);
+                      else setOnboardingDone(false);
+                    }
+                  }}
+                >
+                  {t("bot.workbench")}
+                </Button>
+              </>
+            )}
+          </nav>
           <Badge tone={connected ? "success" : "neutral"} dot live={connected}>
             {connected ? t("cockpit.connected") : t("cockpit.previewMode")}
           </Badge>
@@ -1091,7 +1188,7 @@ function LocalCockpit({
             />
           )}
           <LanguageSelect />
-          {!showingBots && (
+          {!showingBots && !deskOpen && (
             <input
               type="search"
               value={searchQuery}
@@ -1132,7 +1229,7 @@ function LocalCockpit({
         </div>
       )}
 
-      {otherApprovals.length > 0 && (
+      {!deskOpen && otherApprovals.length > 0 && (
         <div className="flex max-h-[40vh] shrink-0 flex-col gap-2 overflow-auto px-4 pt-2">
           {otherApprovals.map((apr) => (
             <DesktopApproval
@@ -1147,7 +1244,7 @@ function LocalCockpit({
       )}
 
       <div className="flex min-h-0 flex-1 gap-2.5 p-2.5">
-        {!showingBots && (
+        {!showingBots && !deskOpen && (
           <aside className="flex w-56 shrink-0 flex-col gap-2 overflow-auto rounded-lg border border-border bg-card p-3">
             <span className="text-[11px] font-semibold tracking-wider text-muted-foreground uppercase">
               {t("cockpit.hosts")}
@@ -1247,7 +1344,27 @@ function LocalCockpit({
         )}
 
         <section className="flex min-h-0 min-w-0 flex-1">
-          {showingBots ? (
+          {deskOpen ? (
+            <BotWorkbench
+              rpc={client.rpc}
+              userId={account.user.id}
+              onSettings={() => setSettingsOpen(true)}
+              onOpen={(link) => {
+                setBotsOpen(true);
+                openDestination(link);
+              }}
+              onRun={(ws, run) => {
+                setDeskOpen(false);
+                activateBot(ws, run);
+              }}
+              onChat={openChat}
+              onReconnect={() => void refreshLocalCore()}
+              onBots={() => {
+                selectWorkspace();
+                setBotsOpen(true);
+              }}
+            />
+          ) : showingBots ? (
             <BotPane
               toolCardsByRun={toolCardsByRun}
               key={destination?.id}

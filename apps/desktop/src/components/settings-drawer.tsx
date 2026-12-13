@@ -142,7 +142,7 @@ export function SettingsDrawer({
   // MCP state
   const [mcpData, setMcpData] = useState<McpSummary>({ servers: [], tools: [] });
   const [mcpId, setMcpId] = useState("");
-  const [mcpTransport, setMcpTransport] = useState<"http_sse" | "runner_stdio">("http_sse");
+
   const [mcpEndpoint, setMcpEndpoint] = useState("");
 
   // Pairing ticket
@@ -281,7 +281,7 @@ export function SettingsDrawer({
     try {
       const res = await client.rpc.mcp.register({
         serverId: mcpId.trim(),
-        transport: mcpTransport,
+        transport: "http_sse",
         endpoint: mcpEndpoint.trim(),
         readOnlyByDefault: true,
         discover: false,
@@ -525,19 +525,12 @@ export function SettingsDrawer({
                   placeholder={t("settings.server")}
                   className="w-full rounded-md border border-border bg-background px-3 py-1.5 text-xs"
                 />
-                <select
-                  value={mcpTransport}
-                  onChange={(e) => setMcpTransport(e.target.value as "http_sse" | "runner_stdio")}
-                  className="w-full rounded-md border border-border bg-background px-3 py-1.5 text-xs"
-                >
-                  <option value="http_sse">HTTP / SSE JSON-RPC 2.0</option>
-                  <option value="runner_stdio">{t("settings.stdio")}</option>
-                </select>
+                <span>HTTP / SSE JSON-RPC 2.0</span>
                 <input
                   type="text"
                   value={mcpEndpoint}
                   onChange={(e) => setMcpEndpoint(e.target.value)}
-                  placeholder={t("settings.endpoint")}
+                  placeholder="http://127.0.0.1:8000/mcp"
                   className="w-full rounded-md border border-border bg-background px-3 py-1.5 font-mono text-xs"
                 />
                 <Button size="sm" variant="primary" onClick={() => void handleRegisterMcp()}>
