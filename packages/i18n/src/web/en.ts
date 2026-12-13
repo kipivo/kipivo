@@ -46,21 +46,21 @@ export const en = defineMessages({
     mac: "Kipivo Desktop (macOS)",
     runtime: "Tauri 2 · Hardened Runtime",
     macText:
-      "Bundled Node 24 Core + Rust kipivod sidecar over local UDS (0600, zero TCP) with tray keep-alive and recursive split-pane Cockpit.",
+      "Build a local unsigned debug app with Node 24, pnpm, Rust and Xcode command line tools.",
+    pending: "Public installer pending.",
     windows: "Kipivo Desktop (Windows)",
     pipe: "Tauri 2 · Named Pipe",
     windowsText:
       "Uses user-DACL Windows Named Pipe IPC and Job Object process-group cleanup on explicit shutdown.",
     host: "Bare-Metal Host Runtime (macOS / Linux)",
     concurrent: "1..64 Concurrent Worktrees",
-    hostText:
-      "Installs kipivo CLI + Rust kipivod + systemd --user / launchd service unit for high-concurrency remote worktree execution.",
+    hostText: "Check services and quotas on Linux. This command runs diagnostics only.",
     mobile: "Kipivo Mobile Companion (iOS / Android)",
     push: "Noise XX/IK · Zero-Content Push",
     mobileText:
       "QR pairing, digest-bound approval inbox, line-level diff review steer, read-only PTY snapshots, and iOS Live Activities.",
     title: "Download Kipivo",
-    text: "Run Kipivo Core locally on macOS, Windows, or 64-core Linux servers with zero cloud dependency.",
+    text: "Developer preview. Run the commands in a Kipivo source checkout. Sign in to use your local workspace.",
     copied: "Copied ✓",
     copy: "Copy",
   },

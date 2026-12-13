@@ -9,34 +9,46 @@ export const Route = createFileRoute("/download")({
 
 function DownloadPage() {
   const t = useTranslations();
+  const releases = Object.entries(
+    import.meta.glob<{ default: { file: string; sha256: string } }>("../releases/*.json", {
+      eager: true,
+    }),
+  )
+    .map(([, m]) => m.default)
+    .filter(
+      (r) =>
+        /^Kipivo-[0-9a-f]{12,40}-(arm64|x86_64)\.zip$/.test(r.file) &&
+        /^[0-9a-f]{64}$/.test(r.sha256),
+    );
   const deliverables = [
     {
       id: "desktop-macos",
       title: t("download.mac"),
       badge: t("download.runtime"),
       description: t("download.macText"),
-      command: "brew install --cask kipivo\n# Or build from source:\npnpm --filter desktop build",
+      command:
+        "pnpm install --frozen-lockfile\npnpm --filter desktop build:bundle --debug --no-sign",
     },
     {
       id: "desktop-windows",
       title: t("download.windows"),
       badge: t("download.pipe"),
       description: t("download.windowsText"),
-      command: "winget install Kipivo.Desktop",
+      command: null,
     },
     {
       id: "host-runtime",
       title: t("download.host"),
       badge: t("download.concurrent"),
       description: t("download.hostText"),
-      command: "curl -fsSL https://kipivo.com/install.sh | sh && kipivo daemon install",
+      command: "node tools/hosting/bot-host.mjs doctor --login --linger",
     },
     {
       id: "mobile",
       title: t("download.mobile"),
       badge: t("download.push"),
       description: t("download.mobileText"),
-      command: "kipivo host pair   # Scan the generated kipivo://pair?... QR from Kipivo Mobile",
+      command: null,
     },
   ] as const;
 
@@ -66,19 +78,34 @@ function DownloadPage() {
             description={item.description}
             actions={<Badge tone="info">{item.badge}</Badge>}
           >
-            <div className="relative rounded-md border border-border bg-muted/40 p-3 pr-20">
-              <pre className="whitespace-pre-wrap break-all font-mono text-xs leading-relaxed text-foreground">
-                {item.command}
-              </pre>
-              <Button
-                size="sm"
-                variant="secondary"
-                className="absolute top-2 right-2"
-                onClick={() => handleCopy(item.id, item.command)}
-              >
-                {copiedId === item.id ? t("download.copied") : t("download.copy")}
-              </Button>
-            </div>
+            {item.id === "desktop-macos" &&
+              releases.map((r) => (
+                <section className="space-y-2 pb-4" key={r.file}>
+                  <a href={"/releases/" + r.file} download className="font-semibold underline">
+                    {t("site.download")} · {r.file}
+                  </a>
+                  <code className="block break-all text-xs text-muted-foreground">
+                    SHA-256 {r.sha256}
+                  </code>
+                </section>
+              ))}
+            {item.command ? (
+              <div className="relative rounded-md border border-border bg-muted/40 p-3 pr-20">
+                <pre className="whitespace-pre-wrap break-all font-mono text-xs leading-relaxed text-foreground">
+                  {item.command}
+                </pre>
+                <Button
+                  size="sm"
+                  variant="secondary"
+                  className="absolute top-2 right-2"
+                  onClick={() => item.command && handleCopy(item.id, item.command)}
+                >
+                  {copiedId === item.id ? t("download.copied") : t("download.copy")}
+                </Button>
+              </div>
+            ) : (
+              <p className="text-sm text-muted-foreground">{t("download.pending")}</p>
+            )}
           </Panel>
         ))}
       </div>

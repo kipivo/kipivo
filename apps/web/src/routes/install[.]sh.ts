@@ -33,8 +33,14 @@ if [ ! -d "$SRC_DIR/.git" ]; then
   git clone --depth 1 --branch "$BRANCH" "$REPO_URL" "$SRC_DIR"
 else
   echo "[kipivo] Updating Kipivo ($BRANCH) in $SRC_DIR..."
-  git -C "$SRC_DIR" fetch --depth 1 origin "$BRANCH"
-  git -C "$SRC_DIR" reset --hard "origin/$BRANCH"
+  if [ "$(git -C "$SRC_DIR" remote get-url origin)" != "$REPO_URL" ] ||
+     [ -n "$(git -C "$SRC_DIR" status --porcelain)" ] ||
+     [ "$(git -C "$SRC_DIR" branch --show-current)" != "$BRANCH" ]; then
+    echo "Source checkout has changed. Update it manually or choose a new KIPIVO_SRC_DIR." >&2
+    exit 1
+  fi
+  git -C "$SRC_DIR" fetch origin "refs/heads/$BRANCH"
+  git -C "$SRC_DIR" merge --ff-only FETCH_HEAD
 fi
 
 echo "[kipivo] Installing dependencies & building CLI..."
