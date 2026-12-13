@@ -4,7 +4,22 @@ import http from "node:http";
 import os from "node:os";
 import path from "node:path";
 import test from "node:test";
+import {
+  RoutineScheduler,
+  type RoutineSchedulerStep,
+  type RoutineTriggerResult,
+} from "./routine-scheduler.js";
 import { startDaemon } from "./server.js";
+
+function createDeferred<T = void>() {
+  let resolve!: (value: T | PromiseLike<T>) => void;
+  let reject!: (reason?: unknown) => void;
+  const promise = new Promise<T>((res, rej) => {
+    resolve = res;
+    reject = rej;
+  });
+  return { promise, resolve, reject };
+}
 
 async function callUdsRpc<T>(
   socketPath: string,
@@ -19,6 +34,7 @@ async function callUdsRpc<T>(
         socketPath,
         path: `/rpc/${procedurePath}`,
         method: "POST",
+        agent: false,
         headers: {
           authorization: `Bearer ${token}`,
           "content-type": "application/json",
@@ -45,6 +61,209 @@ async function callUdsRpc<T>(
   const parsed = JSON.parse(raw) as { json: T };
   return parsed.json;
 }
+
+test("RoutineScheduler.stop() suppresses post-stop callbacks and awaits in-flight routine evaluation", async () => {
+  const evalGate = createDeferred<RoutineTriggerResult[]>();
+  let onTriggeredCalls = 0;
+  let assistantTicks = 0;
+
+  const scheduler = new RoutineScheduler({
+    proactive: {
+      evaluateDueRoutines: () => evalGate.promise,
+    },
+    onTriggered: () => {
+      onTriggeredCalls += 1;
+    },
+    assistant: {
+      tick: () => {
+        assistantTicks += 1;
+      },
+    },
+  });
+
+  const tickPromise = scheduler.tickOnce(1_000);
+  assert.equal(scheduler.stats().inFlight, true);
+
+  let stopResolved = false;
+  const stopPromise = scheduler.stop().then(() => {
+    stopResolved = true;
+  });
+
+  // Yield a microtask: stop() must remain pending until the in-flight tick finishes.
+  await Promise.resolve();
+  assert.equal(stopResolved, false);
+  assert.equal(scheduler.stats().stopped, true);
+
+  evalGate.resolve([
+    {
+      routineId: "rtn_1",
+      workspaceId: "ws_1",
+      shouldWakeCodingAgent: true,
+      nextRunAt: new Date(2_000).toISOString(),
+    },
+  ]);
+
+  const results = await tickPromise;
+  await stopPromise;
+
+  assert.equal(stopResolved, true);
+  assert.deepEqual(results, []);
+  assert.equal(onTriggeredCalls, 0);
+  assert.equal(assistantTicks, 0);
+  assert.equal(scheduler.stats().inFlight, false);
+  assert.equal(scheduler.stats().tickCount, 0);
+
+  // Subsequent manual ticks stay blocked while stopped.
+  assert.deepEqual(await scheduler.tickOnce(3_000), []);
+});
+
+test("RoutineScheduler.stop() suppresses assistant.tick() if stopped during onTriggered and drains background lanes", async () => {
+  const triggeredGate = createDeferred<void>();
+  const automationsGate = createDeferred<void>();
+  const knowledgeGate = createDeferred<void>();
+  let assistantTicks = 0;
+  let automationCalls = 0;
+  let knowledgeCalls = 0;
+
+  const scheduler = new RoutineScheduler({
+    proactive: {
+      evaluateDueRoutines: async () => [
+        {
+          routineId: "rtn_2",
+          workspaceId: "ws_1",
+          shouldWakeCodingAgent: false,
+          nextRunAt: new Date(5_000).toISOString(),
+        },
+      ],
+    },
+    botAutomations: {
+      tick: async () => {
+        automationCalls += 1;
+        await automationsGate.promise;
+      },
+    },
+    botKnowledge: {
+      tick: async () => {
+        knowledgeCalls += 1;
+        await knowledgeGate.promise;
+      },
+    },
+    onTriggered: async () => {
+      await triggeredGate.promise;
+    },
+    assistant: {
+      tick: () => {
+        assistantTicks += 1;
+      },
+    },
+  });
+
+  const tickPromise = scheduler.tickOnce(1_000);
+  // Wait until evaluateDueRoutines settles and onTriggered is awaiting triggeredGate.
+  await new Promise((r) => setTimeout(r, 10));
+
+  let stopResolved = false;
+  const stopA = scheduler.stop().then(() => {
+    stopResolved = true;
+  });
+  const stopB = scheduler.stop();
+
+  triggeredGate.resolve();
+  await tickPromise;
+  await new Promise((r) => setTimeout(r, 10));
+
+  // Still draining background lanes.
+  assert.equal(stopResolved, false);
+  assert.equal(assistantTicks, 0);
+
+  automationsGate.resolve();
+  await new Promise((r) => setTimeout(r, 10));
+  assert.equal(stopResolved, false);
+
+  knowledgeGate.resolve();
+  await Promise.all([stopA, stopB]);
+
+  assert.equal(stopResolved, true);
+  assert.equal(automationCalls, 1);
+  assert.equal(knowledgeCalls, 1);
+  assert.equal(assistantTicks, 0);
+  assert.equal(scheduler.stats().inFlight, false);
+});
+
+test("RoutineScheduler enforces single-flight on slow background lanes and isolates step errors", async () => {
+  const automationsGate = createDeferred<void>();
+  const knowledgeGate = createDeferred<void>();
+  let automationCalls = 0;
+  let knowledgeCalls = 0;
+  let assistantTicks = 0;
+  const errors: Array<{ step: RoutineSchedulerStep; message: string }> = [];
+
+  const scheduler = new RoutineScheduler({
+    proactive: {
+      evaluateDueRoutines: async () => [],
+    },
+    botPlans: {
+      tick: () => {
+        throw new Error("plans boom");
+      },
+    },
+    botJobs: {
+      tick: () => {
+        throw new Error("jobs boom");
+      },
+    },
+    botAutomations: {
+      tick: async () => {
+        automationCalls += 1;
+        await automationsGate.promise;
+        throw new Error("automations boom");
+      },
+    },
+    botKnowledge: {
+      tick: async () => {
+        knowledgeCalls += 1;
+        await knowledgeGate.promise;
+      },
+    },
+    assistant: {
+      tick: () => {
+        assistantTicks += 1;
+      },
+    },
+    onError: (step, err) => {
+      errors.push({ step, message: err instanceof Error ? err.message : String(err) });
+    },
+  });
+
+  // First tick: botPlans and botJobs throw, yet assistant still ticks and background lanes launch once.
+  await scheduler.tickOnce(1_000);
+  assert.equal(assistantTicks, 1);
+  assert.equal(automationCalls, 1);
+  assert.equal(knowledgeCalls, 1);
+
+  // Second tick while background lanes are still running: must NOT overlap background lanes.
+  await scheduler.tickOnce(2_000);
+  assert.equal(assistantTicks, 2);
+  assert.equal(automationCalls, 1);
+  assert.equal(knowledgeCalls, 1);
+
+  automationsGate.resolve();
+  knowledgeGate.resolve();
+  await scheduler.stop();
+
+  assert.equal(scheduler.stats().errorCount, 5); // 2 plans + 2 jobs + 1 automations
+  assert.deepEqual(
+    errors.map((e) => e.step),
+    ["botPlans", "botJobs", "botPlans", "botJobs", "botAutomations"],
+  );
+
+  // Can restart cleanly after stop() drains.
+  scheduler.start();
+  assert.equal(scheduler.stats().running, true);
+  assert.equal(scheduler.stats().stopped, false);
+  await scheduler.stop();
+  assert.equal(scheduler.stats().running, false);
+});
 
 test("Wave 4 RoutineScheduler ticks due routines and Daemon exposes mcp.* and evolution.bestOfN oRPC", async () => {
   const stateDir = fs.mkdtempSync(path.join(os.tmpdir(), "kipivo-wave4-daemon-"));

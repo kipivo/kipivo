@@ -29,6 +29,8 @@ export {
   RoutineScheduler,
   type RoutineSchedulerOptions,
   type RoutineSchedulerStats,
+  type RoutineSchedulerStep,
+  type RoutineTriggerResult,
 } from "./routine-scheduler.js";
 export { LocalRunnerClient, type LocalRunnerOptions } from "./runner-process.js";
 export {
