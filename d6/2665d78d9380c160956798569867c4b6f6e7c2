@@ -1,0 +1,29 @@
+docs/operations/bot-library.md
+  s_d4677f991ef9c9::t_be4dcafc509b44 28-29
+packages/core/src/bots.ts
+  s_d4677f991ef9c9::t_832571fd9c2357 177,196
+packages/daemon/src/bot-jobs.ts
+  s_d4677f991ef9c9::t_6b12d4cb08cc7f 242,682
+packages/daemon/src/bot-library.test.ts
+  s_d4677f991ef9c9::t_81335c4ead0950 793-810
+packages/daemon/src/bot-library.ts
+  s_d4677f991ef9c9::t_a54222147edf01 76,83-89,94-95,186-187
+packages/storage/src/bot-library.ts
+  s_d4677f991ef9c9::t_546de723dc5be1 371
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.6.24",
+  "base_commit_sha": "d62665d78d9380c160956798569867c4b6f6e7c2",
+  "prompts": {},
+  "sessions": {
+    "s_d4677f991ef9c9": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a26948-4d46-7850-be4d-bff71f744bc8",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "Zack <heyloyep@gmail.com>"
+    }
+  }
+}
