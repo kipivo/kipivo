@@ -364,6 +364,7 @@ test("a draft cannot start after the approved folder is replaced or project memo
       key: "checks",
       version: 1,
       sourceTurnId: null,
+      sourceRunId: null,
       createdAt: goal.createdAt,
       updatedAt: goal.createdAt,
     },

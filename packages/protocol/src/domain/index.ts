@@ -1,3 +1,5 @@
+import { BotAttachmentSchema } from "./bot-studio.js";
+export * from "./bot-studio.js";
 import { z } from "zod";
 
 export const IsoTimestampSchema = z.string().min(1);
@@ -251,6 +253,8 @@ export type Bot = z.infer<typeof BotSchema>;
 
 export const BotScopeSchema = z.object({ workspaceId: EntityIdSchema, botId: EntityIdSchema });
 export const BotQuestionSchema = BotScopeSchema.extend({
+  attachments: z.array(BotAttachmentSchema).min(1).max(3).optional(),
+  autoRoute: z.boolean().optional(),
   smartSearch: z.boolean().optional(),
   projectIds: z.array(EntityIdSchema).max(32).optional(),
   requestId: z.string().uuid(),
@@ -265,7 +269,10 @@ export const BotQuestionSchema = BotScopeSchema.extend({
     .optional(),
 });
 export type BotQuestion = z.infer<typeof BotQuestionSchema>;
-export const BotTurnSchema = BotQuestionSchema.extend({
+export const BotTurnSchema = BotQuestionSchema.omit({ attachments: true }).extend({
+  attachmentDigest: Sha256HexSchema.optional(),
+  answeredBy: z.string().optional(),
+  initiatedBy: z.enum(["automation", "job"]).optional(),
   id: EntityIdSchema,
   threadId: EntityIdSchema,
   answer: z.string().min(1),

@@ -2,6 +2,7 @@ import { BotMcpService, createBotMcpRouter } from "./bot-mcp.js";
 import { BotMcpEndpointSchema } from "@kipivo/protocol/domain";
 import { createBotWorkbenchRouter } from "./bot-workbench.js";
 import { createBotFolders, outsideProfiles } from "./bot-folders.js";
+import { BotStudio, studioRouter } from "./bot-studio.js";
 import { createBotLibraryRouter } from "./bot-library.js";
 import { BotAutomationService, createBotAutomationRouter } from "./bot-automations.js";
 import { BotKnowledgeService, createBotKnowledgeRouter } from "./bot-knowledge.js";
@@ -174,9 +175,14 @@ export async function startDaemon(options: StartDaemonOptions = {}): Promise<Run
     }
   };
   const providerRegistry = new ProviderRegistry(stateDir, resolveLocalSecret);
+  const studio = new BotStudio(storage, providerRegistry);
   const harness =
     options.harness ??
     new PiHarnessAdapter({
+      meter: (ctx, profile, chars) => {
+        const bot = storage.getWorkspaceBot(ctx.run.workspaceId);
+        if (bot) return studio.start(bot, profile, ctx.run.projectId, "run", chars);
+      },
       getProviderPool: () => providerRegistry.getPoolSnapshot(),
       resolveApiKeyForProfile: (profile) => providerRegistry.resolveApiKeyForProfile(profile),
       transcriptDir: path.join(stateDir, "transcripts"),
@@ -257,6 +263,7 @@ export async function startDaemon(options: StartDaemonOptions = {}): Promise<Run
   });
   const botService = new BotService({
     store: storage.bots,
+    hash,
     storage,
     engine,
     clock,
@@ -274,7 +281,7 @@ export async function startDaemon(options: StartDaemonOptions = {}): Promise<Run
       if (!chosen) throw new Error("BOT_PROFILE_NOT_FOUND");
       return chosen.name;
     },
-    model: createBotAnswer(providerRegistry, storage, folders, engine.skills, botKnowledge),
+    model: createBotAnswer(providerRegistry, storage, folders, engine.skills, botKnowledge, studio),
     runnerAvailable: () => Boolean(ownedRunner?.connected || options.runner),
   });
   const botPlans = new BotPlanService({
@@ -337,10 +344,14 @@ export async function startDaemon(options: StartDaemonOptions = {}): Promise<Run
           "BOT_FOLDER_REQUIRED",
           "BOT_REMOTE_CONFIRMATION_REQUIRED",
           "BOT_SKILL_NOT_FOUND",
+          "BOT_SKILLS_STALE",
           "UNAUTHORIZED_SCOPE",
           "BOT_GIT_ROOT_REQUIRED",
           "BOT_SEARCH_FAILED",
           "BOT_MODEL_FAILED",
+          "BOT_BUDGET",
+          "BOT_ROUTE_STALE",
+          "BOT_ATTACHMENT",
           "HOST_OFFLINE",
         ].includes(code)
       )
@@ -359,7 +370,7 @@ export async function startDaemon(options: StartDaemonOptions = {}): Promise<Run
   });
   const router = osImpl.router({
     botMcp: createBotMcpRouter(botMcp),
-    botLibrary: createBotLibraryRouter({ storage, botService, clock, ids }),
+    botStudio: studioRouter(studio),
     botWorkbench: createBotWorkbenchRouter({
       storage,
       fsStorage,
@@ -367,6 +378,7 @@ export async function startDaemon(options: StartDaemonOptions = {}): Promise<Run
       botService,
       active: () => botPlans.active(clock.nowMs()),
     }),
+    botLibrary: createBotLibraryRouter({ storage, botService, clock, ids, skills: engine.skills }),
     botKnowledge: createBotKnowledgeRouter(botKnowledge),
     botAutomations: createBotAutomationRouter(botAutomations),
     botJobs: createBotJobRouter(botJobs),

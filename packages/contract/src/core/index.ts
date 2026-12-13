@@ -5,6 +5,7 @@ import { botKnowledgeContract } from "./bot-knowledge.js";
 import { botLibraryContract } from "./bot-library.js";
 import { botJobsContract } from "./bot-jobs.js";
 import { botPlansContract } from "./bot-plans.js";
+import { botStudioContract } from "./bot-studio.js";
 import { oc } from "@orpc/contract";
 import {
   CommandEnvelopeSchema,
@@ -213,6 +214,7 @@ export const RoutineOutputSchema = z.object({
 export const coreContract = {
   botPlans: botPlansContract,
   botLibrary: botLibraryContract,
+  botStudio: botStudioContract,
   botWorkbench: botWorkbenchContract,
   botJobs: botJobsContract,
   botAutomations: botAutomationsContract,
@@ -230,7 +232,14 @@ export const coreContract = {
   bots: {
     list: oc.input(z.object({ workspaceId: EntityIdSchema.optional() })).output(z.array(BotSchema)),
     create: oc.input(BotConfigSchema).output(BotSchema),
-    update: oc.input(BotScopeSchema.extend(BotConfigSchema.partial().shape)).output(BotSchema),
+    update: oc
+      .input(
+        BotScopeSchema.extend({
+          ...BotConfigSchema.partial().shape,
+          expectedSkills: BotConfigSchema.shape.skills,
+        }),
+      )
+      .output(BotSchema),
     bindFolder: oc
       .input(
         BotScopeSchema.extend({

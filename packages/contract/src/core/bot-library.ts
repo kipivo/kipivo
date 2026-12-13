@@ -5,6 +5,11 @@ import {
   BotScopeSchema,
   BotThreadSchema,
   BotThreadEditSchema,
+  BotReviewSchema,
+  BotRepeatDraftSchema,
+  BotLessonRunSchema,
+  BotLessonDraftSchema,
+  BotLessonSaveSchema,
   BotMemoriesSchema,
   BotMemorySchema,
   BotMemorySourceSchema,
@@ -37,6 +42,19 @@ export const botLibraryContract = {
     )
     .output(z.array(BotThreadSchema)),
   editThread: oc.input(BotThreadEditSchema).output(BotThreadSchema),
+  review: oc
+    .input(BotScopeSchema.extend({ projectId: EntityIdSchema.optional() }))
+    .output(BotReviewSchema),
+  repeatDraft: oc
+    .input(BotScopeSchema.extend({ projectId: EntityIdSchema, runId: EntityIdSchema }))
+    .output(BotRepeatDraftSchema),
+  lessonRuns: oc
+    .input(BotScopeSchema.extend({ projectId: EntityIdSchema.optional() }))
+    .output(z.array(BotLessonRunSchema)),
+  lessonDraft: oc
+    .input(BotScopeSchema.extend({ runId: EntityIdSchema }))
+    .output(BotLessonDraftSchema),
+  saveLesson: oc.input(BotLessonSaveSchema).output(BotMemorySchema),
   memories: oc.input(BotMemoryFilterSchema).output(BotMemoriesSchema),
   memorySource: oc.input(entry).output(BotMemorySourceSchema.nullable()),
   memoryPreview: oc.input(BotMemoryPreviewSchema).output(z.array(BotMemorySchema)),

@@ -1,6 +1,14 @@
+import { lessonText, reviewBot, sensitiveNote } from "./bot-review.js";
+import { createHash } from "node:crypto";
 import { implement, ORPCError } from "@orpc/server";
 import { coreContract } from "@kipivo/contract/core";
-import { redactSecrets, type BotService, type IdGeneratorPort, type ClockPort } from "@kipivo/core";
+import {
+  redactSecrets,
+  type SkillRegistry,
+  type BotService,
+  type IdGeneratorPort,
+  type ClockPort,
+} from "@kipivo/core";
 import type {
   Bot,
   BotMemory,
@@ -10,6 +18,7 @@ import type {
 } from "@kipivo/protocol/domain";
 import {
   botMemoryKey,
+  type BotLessonSave,
   type BotMemoryFilter,
   type BotMemorySave,
   type BotMemoryDecision,
@@ -20,6 +29,7 @@ import type { SqliteStorage } from "@kipivo/storage";
 type Scope = Pick<BotThreadEdit, "workspaceId" | "botId">;
 type Options = {
   storage: SqliteStorage;
+  skills: Pick<SkillRegistry, "listSummaries">;
   botService: Pick<BotService, "create" | "isBotBusy" | "isBusy">;
   clock: Pick<ClockPort, "nowIso">;
   ids: IdGeneratorPort;
@@ -188,6 +198,57 @@ export class BotLibraryService {
     }
     return result;
   }
+  review(input: Scope & { projectId?: string }) {
+    const bot = this.bot(input);
+    if (input.projectId && !bot.folders.some((f) => f.id === input.projectId))
+      throw new ORPCError("NOT_FOUND");
+    return reviewBot(
+      this.options.storage,
+      bot,
+      this.options.skills.listSummaries(),
+      input.projectId,
+    ).report;
+  }
+  repeatDraft(input: Scope & { projectId: string; runId: string }) {
+    const bot = this.bot(input);
+    const draft = reviewBot(this.options.storage, bot, [], input.projectId).drafts.get(input.runId);
+    if (!draft) throw new ORPCError("PRECONDITION_FAILED", { message: "BOT_REPEAT_STALE" });
+    return draft;
+  }
+  lessonRuns(input: Scope & { projectId?: string }) {
+    return this.store.lessonRuns(this.bot(input), input.projectId);
+  }
+  lessonDraft(input: Scope & { runId: string }) {
+    const bot = this.bot(input);
+    const source = this.store.lessonRuns(bot, undefined, input.runId)[0];
+    if (!source) throw new ORPCError("NOT_FOUND", { message: "BOT_LESSON_UNAVAILABLE" });
+    const run = this.options.storage.getRun(source.runId)!;
+    const text = lessonText(run.summary ?? "");
+    const digest = createHash("sha256")
+      .update(JSON.stringify([bot.workspaceId, bot.id, source, run.version, run.executionId, text]))
+      .digest("hex");
+    return { ...source, text, digest };
+  }
+  saveLesson(input: BotLessonSave) {
+    return this.options.storage.runInTransaction(() => {
+      const draft = this.lessonDraft(input);
+      if (input.confirm !== true || draft.digest !== input.digest)
+        throw new ORPCError("PRECONDITION_FAILED", { message: "BOT_LESSON_STALE" });
+      const bot = this.bot(input);
+      return this.writeMemory(
+        bot,
+        {
+          workspaceId: bot.workspaceId,
+          botId: bot.id,
+          projectId: draft.projectId,
+          key: input.key,
+          text: input.text,
+        },
+        undefined,
+        draft.runId,
+      );
+    });
+  }
   memories(input: BotMemoryFilter) {
     const bot = this.bot(input);
     const query = input.query?.normalize("NFKC").toLowerCase();
@@ -202,10 +263,11 @@ export class BotLibraryService {
     const memories = notes.filter(
       (item) =>
         matches(item) &&
-        (!input.source || input.source === (item.sourceTurnId ? "chat" : "manual")),
+        (!input.source ||
+          input.source === (item.sourceRunId ? "run" : item.sourceTurnId ? "chat" : "manual")),
     );
     const suggestions =
-      input.source === "manual"
+      input.source && input.source !== "chat"
         ? []
         : this.suggestions(bot).filter(
             (item) => matches(item) && !existing.has(JSON.stringify([item.projectId, item.text])),
@@ -224,8 +286,9 @@ export class BotLibraryService {
     const bot = this.bot(input);
     const note = this.store.memories(bot).find((item) => item.id === input.id);
     if (!note) throw new ORPCError("NOT_FOUND");
-    if (!note.sourceTurnId) return null;
-    const turn = this.options.storage.bots.find(bot, "id", note.sourceTurnId);
+    const source = note.sourceRunId ?? note.sourceTurnId;
+    if (!source) return null;
+    const turn = this.options.storage.bots.find(bot, note.sourceRunId ? "run_id" : "id", source);
     const projects = turn?.projectIds ?? [];
     if (
       !turn ||
@@ -251,7 +314,7 @@ export class BotLibraryService {
     return this.options.storage.runInTransaction(() => this.writeMemory(this.bot(input), input));
   }
 
-  private writeMemory(bot: Bot, input: BotMemorySave, sourceTurnId?: string) {
+  private writeMemory(bot: Bot, input: BotMemorySave, sourceTurnId?: string, sourceRunId?: string) {
     const { projectId, id, replace } = input;
     if (projectId !== null && !bot.folders.some((f) => f.id === projectId))
       throw new ORPCError("NOT_FOUND");
@@ -263,17 +326,24 @@ export class BotLibraryService {
         (edited.projectId !== null && !bot.folders.some((f) => f.id === edited.projectId)))
     )
       throw new ORPCError("NOT_FOUND");
-    if (edited?.sourceTurnId && edited.projectId !== projectId)
+    if ((edited?.sourceTurnId || edited?.sourceRunId) && edited.projectId !== projectId)
       throw new ORPCError("BAD_REQUEST", { message: "BOT_MEMORY_SOURCE_SCOPE" });
     const stale = () => new ORPCError("CONFLICT", { message: "BOT_MEMORY_STALE" });
     if (input.version !== undefined && input.version !== edited?.version) throw stale();
     const text = redactSecrets(input.text.trim());
+    if (
+      (sourceRunId || edited?.sourceRunId) &&
+      (text !== input.text.trim() ||
+        sensitiveNote.test(text) ||
+        sensitiveNote.test(input.key ?? ""))
+    )
+      throw new ORPCError("BAD_REQUEST", { message: "BOT_LESSON_SENSITIVE" });
     const key = botMemoryKey(text, input.key ?? edited?.key ?? undefined);
     if (!text || text.length > 512 || (input.key && (!key || redactSecrets(key) !== key)))
       throw new ORPCError("BAD_REQUEST");
     const scoped = notes.filter((item) => item.projectId === projectId);
     const same = scoped.find((item) => item.text === text);
-    if (same && id && same.id !== id)
+    if (same && (sourceRunId || (id && same.id !== id)))
       throw new ORPCError("CONFLICT", { message: "BOT_MEMORY_DUPLICATE" });
     if (same && (!id || same.key === key)) {
       if (replace) throw stale();
@@ -302,6 +372,7 @@ export class BotLibraryService {
       key,
       text,
       sourceTurnId: sourceTurnId ?? edited?.sourceTurnId ?? null,
+      sourceRunId: sourceRunId ?? edited?.sourceRunId ?? null,
       version: (target?.version ?? 0) + 1,
       createdAt: target?.createdAt ?? now,
       updatedAt: now,
@@ -345,6 +416,11 @@ export function createBotLibraryRouter(options: Options) {
     editThread: api.editThread.handler(({ input }) => service.editThread(input)),
     memoryPreview: api.memoryPreview.handler(({ input }) => service.memoryPreview(input)),
     memorySource: api.memorySource.handler(({ input }) => service.memorySource(input)),
+    review: api.review.handler(({ input }) => service.review(input)),
+    repeatDraft: api.repeatDraft.handler(({ input }) => service.repeatDraft(input)),
+    lessonRuns: api.lessonRuns.handler(({ input }) => service.lessonRuns(input)),
+    lessonDraft: api.lessonDraft.handler(({ input }) => service.lessonDraft(input)),
+    saveLesson: api.saveLesson.handler(({ input }) => service.saveLesson(input)),
     memories: api.memories.handler(({ input }) => service.memories(input)),
     saveMemory: api.saveMemory.handler(({ input }) => service.saveMemory(input)),
     removeMemory: api.removeMemory.handler(({ input }) => service.removeMemory(input)),

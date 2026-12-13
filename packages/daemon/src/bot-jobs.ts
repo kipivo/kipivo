@@ -172,6 +172,7 @@ export class BotJobService {
       settings,
       bot.instructions,
       bot.memory,
+      this.db.botStudio.guidance(bot, folder ? [folder.id] : []),
       this.db.botLibrary.context(bot, folder ? [folder.id] : [], redactSecrets(config.prompt)),
       bot.skills,
       identity,
@@ -641,6 +642,7 @@ export class BotJobService {
         s.turnId = randomUUID();
         s.threadId = randomUUID();
         this.db.bots.append({
+          initiatedBy: "job",
           ...scopeOf(s),
           id: s.turnId,
           requestId: s.requestId,

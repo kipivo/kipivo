@@ -1,4 +1,11 @@
-import type { Bot, BotFolder, BotHistoryEntry, BotTurn, Project } from "@kipivo/protocol/domain";
+import type {
+  BotAttachment,
+  Bot,
+  BotFolder,
+  BotHistoryEntry,
+  BotTurn,
+  Project,
+} from "@kipivo/protocol/domain";
 
 export interface BotRepository {
   archived(bot: Bot, threadId: string): boolean;
@@ -24,8 +31,11 @@ export interface BotAnswerPort {
     projects: BotFolder[];
     history: BotHistoryEntry[];
     question: string;
+    attachments?: BotAttachment[];
+    autoRoute?: boolean;
+    threadId?: string;
     search?: string;
     smartSearch?: boolean;
     onText?: (partial: string) => void;
-  }): Promise<Pick<BotTurn, "answer" | "references">>;
+  }): Promise<Pick<BotTurn, "answer" | "references" | "answeredBy">>;
 }

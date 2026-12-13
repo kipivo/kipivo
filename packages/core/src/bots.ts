@@ -8,7 +8,7 @@ import type {
 } from "@kipivo/protocol/domain";
 import type { CommandBody } from "@kipivo/protocol/client";
 import type { BotAnswerPort, BotFolderPort, BotRepository } from "./ports/bot.js";
-import type { ClockPort, IdGeneratorPort, StoragePort } from "./ports/index.js";
+import type { HashPort, ClockPort, IdGeneratorPort, StoragePort } from "./ports/index.js";
 import type { KipivoCoreEngine } from "./engine/index.js";
 import { redactSecrets } from "./policy/index.js";
 
@@ -24,6 +24,7 @@ interface BotDependencies {
   engine: Pick<KipivoCoreEngine, "executeCommand" | "flushOutbox" | "skills">;
   model: BotAnswerPort;
   clock: ClockPort;
+  hash: HashPort;
   ids: IdGeneratorPort;
   runnerAvailable: () => boolean;
 }
@@ -93,8 +94,10 @@ export class BotService {
     });
     return bot;
   }
-  update(input: Scope & Partial<BotConfig>) {
+  update(input: Scope & Partial<BotConfig> & { expectedSkills?: string[] }) {
     const bot = this.resolve(input);
+    if (input.expectedSkills && JSON.stringify(bot.skills) !== JSON.stringify(input.expectedSkills))
+      throw new Error("BOT_SKILLS_STALE");
     this.#requireIdle(bot);
     const updated = {
       ...bot,
@@ -174,6 +177,10 @@ export class BotService {
   async ask(input: BotQuestion, onText?: (partial: string) => void): Promise<BotTurn> {
     const bot = this.resolve(input);
     const { store, model, ids, clock } = this.#deps;
+    const { attachments, ...record } = input;
+    const attachmentDigest = attachments
+      ? this.#deps.hash.sha256Hex(JSON.stringify(attachments))
+      : undefined;
     const question = redactSecrets(input.question);
     const search = input.search && redactSecrets(input.search);
     const projectIds = [...new Set(input.projectIds ?? bot.folders.map((p) => p.id))].sort();
@@ -185,6 +192,8 @@ export class BotService {
       if (
         JSON.stringify(previous.projectIds) !== JSON.stringify(projectIds) ||
         previous.question !== question ||
+        previous.attachmentDigest !== attachmentDigest ||
+        Boolean(previous.autoRoute) !== Boolean(input.autoRoute) ||
         previous.search !== search ||
         Boolean(previous.smartSearch) !== Boolean(input.smartSearch) ||
         (input.threadId && previous.threadId !== input.threadId)
@@ -211,6 +220,9 @@ export class BotService {
         bot,
         projects,
         history: scoped,
+        threadId: input.threadId,
+        attachments,
+        autoRoute: input.autoRoute,
         question,
         search,
         smartSearch: input.smartSearch,
@@ -219,7 +231,9 @@ export class BotService {
       const current = this.resolve(input);
       for (const id of projectIds) this.#folder(current, id);
       const turn: BotTurn = {
-        ...input,
+        ...record,
+        ...(attachmentDigest ? { attachmentDigest } : {}),
+        ...(reply.answeredBy ? { answeredBy: reply.answeredBy } : {}),
         projectIds,
         question,
         search,

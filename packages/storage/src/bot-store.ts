@@ -6,11 +6,25 @@ import type { Bot, BotFolder, BotThread, BotTurn } from "@kipivo/protocol/domain
 const botFields = `EXISTS(SELECT 1 FROM bot_disabled d WHERE d.bot_id=bots.id) AS disabled, id, workspace_id AS workspaceId, avatar, skills_json AS skillNames, environment, name, instructions,
 model_profile AS modelProfile, memory, created_at AS createdAt`;
 const turnFields = `id, workspace_id AS workspaceId, bot_id AS botId, thread_id AS threadId,
-request_id AS requestId, question, search, smart_search AS smartSearch, answer, project_ids_json AS projects, references_json AS refs, created_at AS createdAt, run_id AS runId`;
+request_id AS requestId, attachment_digest AS attachmentDigest,answered_by AS answeredBy,auto_route AS autoRoute,initiated_by AS initiatedBy, question, search, smart_search AS smartSearch, answer, project_ids_json AS projects, references_json AS refs, created_at AS createdAt, run_id AS runId`;
 function turn(row: Record<string, unknown>): BotTurn {
-  const { refs, projects, search, smartSearch, ...fields } = row;
+  const {
+    attachmentDigest,
+    answeredBy,
+    autoRoute,
+    refs,
+    projects,
+    search,
+    smartSearch,
+    initiatedBy,
+    ...fields
+  } = row;
   return {
     ...fields,
+    ...(attachmentDigest ? { attachmentDigest } : {}),
+    ...(answeredBy ? { answeredBy } : {}),
+    ...(autoRoute ? { autoRoute: true } : {}),
+    ...(initiatedBy ? { initiatedBy } : {}),
     ...(search ? { search } : {}),
     ...(smartSearch ? { smartSearch: true } : {}),
     projectIds: JSON.parse(String(projects)),
@@ -122,8 +136,8 @@ export class BotStore {
   }
   append(t: BotTurn) {
     this.#db
-      .prepare(`INSERT INTO bot_turns(id,workspace_id,bot_id,thread_id,request_id,question,search,smart_search,answer,project_ids_json,references_json,created_at,run_id)
-    VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)`)
+      .prepare(`INSERT INTO bot_turns(id,workspace_id,bot_id,thread_id,request_id,question,search,smart_search,answer,project_ids_json,references_json,created_at,run_id,initiated_by,attachment_digest,answered_by,auto_route)
+    VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`)
       .run(
         t.id,
         t.workspaceId,
@@ -138,9 +152,13 @@ export class BotStore {
         JSON.stringify(t.references),
         t.createdAt,
         t.runId,
+        t.initiatedBy ?? null,
+        t.attachmentDigest ?? null,
+        t.answeredBy ?? null,
+        Number(t.autoRoute ?? false),
       );
   }
-  find(bot: Bot, field: "id" | "request_id", value: string) {
+  find(bot: Bot, field: "id" | "request_id" | "run_id", value: string) {
     const row = this.#db
       .prepare(
         `SELECT ${turnFields} FROM bot_turns WHERE workspace_id=? AND bot_id=? AND ${field}=?`,

@@ -33,7 +33,7 @@ import { BotJobStore } from "./bot-jobs.js";
 import { BotPlanStore } from "./bot-plans.js";
 import type { SqliteStorage } from "./sqlite-storage.js";
 
-export const WORKSPACE_EXPORT_FORMAT_VERSION = 5 as const;
+export const WORKSPACE_EXPORT_FORMAT_VERSION = 6 as const;
 export const BACKUP_MANIFEST_FORMAT_VERSION = 1 as const;
 export const DIAGNOSTIC_BUNDLE_FORMAT_VERSION = 1 as const;
 
@@ -690,6 +690,20 @@ export function importWorkspaceBundle(
         throw new Error("Invalid Bot memory");
       const projectId = memory.projectId === null ? null : projectRef(memory.projectId);
       const sourceTurnId = memory.sourceTurnId && turnIds.get(memory.sourceTurnId);
+      const sourceRunId = memory.sourceRunId && runIdMap.get(memory.sourceRunId);
+      if (memory.sourceRunId) {
+        const turn = sourceRunId && storage.bots.find(bot, "run_id", sourceRunId);
+        if (
+          !sourceRunId ||
+          !turn ||
+          memory.sourceTurnId ||
+          !projectId ||
+          turn.projectIds?.length !== 1 ||
+          turn.projectIds[0] !== projectId ||
+          storage.getRun(sourceRunId)?.projectId !== projectId
+        )
+          throw new Error("Invalid Bot lesson source");
+      }
       if (memory.sourceTurnId) {
         const turn = sourceTurnId && storage.bots.find(bot, "id", sourceTurnId);
         const projects = turn ? (turn.projectIds ?? []) : [];
@@ -710,6 +724,7 @@ export function importWorkspaceBundle(
           botId: bot.id,
           projectId,
           sourceTurnId: sourceTurnId ?? null,
+          sourceRunId: sourceRunId ?? null,
         },
         false,
       );

@@ -414,6 +414,7 @@ export class ProactiveOrchestrator {
           ctx.run.projectId,
           ctx.run.id,
         ),
+        approvedGuides: this.#storage.botStudio.guidance(bot, [ctx.run.projectId]),
         approvedMemories: this.#storage.botLibrary.context(
           bot,
           [ctx.run.projectId],

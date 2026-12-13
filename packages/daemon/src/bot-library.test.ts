@@ -11,6 +11,7 @@ import {
 } from "@kipivo/storage";
 import type { Bot, BotTurn } from "@kipivo/protocol/domain";
 import { BotLibraryService, botTemplates, memoryCandidate } from "./bot-library.js";
+import { BotStudio } from "./bot-studio.js";
 import { BotPlanService } from "./bot-plans.js";
 
 const now = "2026-12-12T00:00:00.000Z";
@@ -50,6 +51,16 @@ function fixture(t: TestContext) {
   storage.bots.bind(bot, "p", "write");
   let busy = false;
   const service = new BotLibraryService({
+    skills: {
+      listSummaries: () => [
+        {
+          name: "review-code",
+          description: "审查变更并检查代码",
+          scope: "global",
+          sourcePath: "/private/skill",
+        },
+      ],
+    },
     storage,
     clock: { nowIso: () => now },
     ids: { next: (prefix) => prefix + crypto.randomUUID() },
@@ -63,10 +74,16 @@ function fixture(t: TestContext) {
       },
     },
   });
-  const insert = (threadId: string, question: string, projectIds: string[] = []) => {
+  const insert = (
+    threadId: string,
+    question: string,
+    projectIds: string[] = [],
+    initiatedBy?: BotTurn["initiatedBy"],
+  ) => {
     const turn: BotTurn = {
       ...scope,
       threadId,
+      ...(initiatedBy ? { initiatedBy } : {}),
       id: crypto.randomUUID(),
       requestId: crypto.randomUUID(),
       question,
@@ -222,7 +239,7 @@ test("workspace export restores thread metadata and memory choices with remapped
     workspaceId: scope.workspaceId,
     sourceHostId: "source",
   });
-  assert.equal(bundle.formatVersion, 5);
+  assert.equal(bundle.formatVersion, 6);
   assert.throws(
     () =>
       importWorkspaceBundle(
@@ -364,4 +381,412 @@ test("preview matches bounded injection with escaped text and query-weighted Chi
     selected("代码规范").map((x) => x.text),
   );
   assert.ok(JSON.stringify(injection).length <= 4096);
+});
+
+function lessonFixture(t: TestContext) {
+  const ctx = fixture(t);
+  const { storage, insert } = ctx;
+  const dates = { createdAt: now, updatedAt: now, version: 1 };
+  const task = {
+    ...dates,
+    id: "task",
+    workspaceId: scope.workspaceId,
+    projectId: "p",
+    prompt: "private task prompt",
+  };
+  storage.insertTask(task);
+  function add(
+    id: string,
+    projectIds = ["p"],
+    prompt?: string,
+    initiatedBy?: BotTurn["initiatedBy"],
+  ) {
+    const turn = insert(id, "private question", projectIds, initiatedBy);
+    const taskId = prompt ? "task-" + id : task.id;
+    if (prompt) storage.insertTask({ ...task, id: taskId, prompt });
+    storage.insertRun({
+      ...dates,
+      id,
+      workspaceId: task.workspaceId,
+      projectId: "p",
+      taskId,
+      executionId: "exec-" + id,
+      status: "succeeded",
+      executorMode: "api",
+      parentRunId: null,
+      forkFromCheckpointId: null,
+      summary:
+        "Finished.\nUse the test fixture before merging.\n```ts\nAlways copy source\n```\nAvoid this TOKEN=demo123456\nNever send https://example.org",
+    });
+    storage.bots.attachRun(turn, id);
+    return turn;
+  }
+  return { ...ctx, add };
+}
+
+test("lesson review is local, versioned, bound to a single folder and revoked on unlink", (t) => {
+  const { storage, service, add, getBot } = lessonFixture(t);
+  const bot = getBot();
+  const turn = add("good");
+  add("ambiguous", ["p", "another"]);
+  add("unscoped", []);
+  add("denied");
+  storage.insertApproval({
+    workspaceId: scope.workspaceId,
+    id: "approval",
+    runId: "denied",
+    executionId: "exec-denied",
+    actionKind: "shell",
+    summary: "denied",
+    digest: "a".repeat(64),
+    status: "denied",
+    createdAt: now,
+    expiresAt: now,
+    version: 1,
+  });
+  add("failed");
+  storage.updateRunState("failed", 1, {
+    status: "succeeded",
+    lastCheck: { status: "failed", checkId: "check", digest: "a".repeat(64) },
+    updatedAt: now,
+  });
+  assert.deepEqual(
+    service.lessonRuns(scope).map((r) => r.runId),
+    ["good"],
+  );
+  const request = { ...scope, runId: "good" };
+  const draft = service.lessonDraft(request);
+  assert.equal(draft.text, "Use the test fixture before merging.");
+  assert.equal(draft.check, "unknown");
+  assert.deepEqual(storage.botLibrary.context(bot, ["p"]), []);
+  assert.throws(() => service.lessonDraft({ ...request, workspaceId: "other" }));
+  assert.throws(() => service.lessonDraft({ ...request, runId: "ambiguous" }));
+  const save = {
+    ...request,
+    digest: draft.digest,
+    confirm: true as const,
+    text: "Review the test fixture",
+  };
+  assert.throws(
+    () => service.saveLesson({ ...save, text: "Use password abc" }),
+    /BOT_LESSON_SENSITIVE/,
+  );
+  storage.updateRunState("good", 1, { status: "merged", updatedAt: now });
+  assert.throws(() => service.saveLesson(save), /BOT_LESSON_STALE/);
+  const fresh = { ...save, digest: service.lessonDraft(request).digest };
+  service.editThread({ ...scope, threadId: turn.threadId, archived: true });
+  assert.throws(() => service.saveLesson(fresh), /BOT_LESSON_UNAVAILABLE/);
+  service.editThread({ ...scope, threadId: turn.threadId, archived: false });
+  const note = service.saveLesson(fresh);
+  assert.equal(note.sourceRunId, "good");
+  assert.equal(service.memorySource({ ...scope, id: note.id })?.turnId, turn.id);
+  assert.throws(() => service.saveLesson(fresh));
+  assert.deepEqual(service.lessonRuns(scope), []);
+  assert.deepEqual(service.memories({ ...scope, source: "chat" }).memories, []);
+  assert.deepEqual(
+    service.memories({ ...scope, source: "run" }).memories.map((row) => row.id),
+    [note.id],
+  );
+  assert.throws(
+    () => service.saveMemory({ ...scope, id: note.id, projectId: null, text: "promote" }),
+    /BOT_MEMORY_SOURCE_SCOPE/,
+  );
+  const edited = service.saveMemory({
+    ...scope,
+    id: note.id,
+    projectId: "p",
+    version: 1,
+    text: "Edited guidance",
+  });
+  assert.equal(edited.sourceRunId, "good");
+  assert.deepEqual(storage.botLibrary.context(bot, ["another"]), []);
+  assert.equal(storage.botLibrary.context(bot, ["p"])[0]?.text, edited.text);
+  storage.bots.unbind(bot, "p");
+  assert.deepEqual(storage.botLibrary.context(bot, ["p"]), []);
+  assert.throws(() => service.memorySource({ ...scope, id: note.id }));
+  service.removeMemory({ ...scope, id: note.id });
+  assert.throws(() => service.saveLesson(fresh), /BOT_LESSON_UNAVAILABLE/);
+});
+
+test("workspace import remaps lesson provenance and rejects a forged run reference", (t) => {
+  const { storage, service, add, rootPath } = lessonFixture(t);
+  add("good");
+  const draft = service.lessonDraft({ ...scope, runId: "good" });
+  service.saveLesson({ ...scope, ...draft, confirm: true });
+  const files = new LocalFsStorage(path.join(rootPath, "bundle"));
+  const bundle = exportWorkspaceBundle(storage, files, {
+    workspaceId: scope.workspaceId,
+    sourceHostId: "source",
+  });
+  const options = {
+    targetWorkspaceId: "copy",
+    targetHostId: "target",
+    projectPathMap: { p: rootPath },
+  };
+  assert.throws(
+    () =>
+      importWorkspaceBundle(
+        storage,
+        files,
+        {
+          ...bundle,
+          botMemories: bundle.botMemories.map((note) => ({ ...note, sourceRunId: "missing" })),
+        },
+        options,
+      ),
+    /Invalid Bot lesson source/,
+  );
+  const restored = importWorkspaceBundle(storage, files, bundle, options);
+  const bot = storage.bots.list(restored.workspaceId)[0]!;
+  const note = storage.botLibrary.memories(bot)[0]!;
+  assert.notEqual(note.sourceRunId, "good");
+  assert.equal(storage.getRun(note.sourceRunId!)?.projectId, bot.folders[0]!.id);
+  assert.equal(storage.botLibrary.context(bot, [bot.folders[0]!.id])[0]?.text, draft.text);
+});
+
+test("task review groups distinct manual tasks, suggests skills and rechecks scope before drafting", (t) => {
+  const { storage, service, add, getBot } = lessonFixture(t);
+  const prompt = "审查变更并检查代码规范";
+  add("first", ["p"], prompt);
+  const last = add("last", ["p"], prompt);
+  add("scheduled", ["p"], prompt, "automation");
+  add("delegated", ["p"], prompt, "job");
+  add("multi", ["p", "q"], prompt);
+  add("case", ["p"], prompt + "!");
+  add("retry1");
+  add("retry2");
+  storage.updateRunState("first", 1, {
+    status: "merged",
+    updatedAt: now,
+    lastCheck: { status: "passed", digest: "a".repeat(40), checkId: "ok" },
+  });
+  const report = service.review(scope);
+  assert.equal(report.total, 7);
+  assert.equal(report.successful, 7);
+  assert.deepEqual(report.issues, []);
+  assert.equal(report.repeats.length, 1);
+  const group = report.repeats[0]!;
+  assert.equal(group.automation, "ready");
+  assert.equal(group.checksPassed, 1);
+  assert.deepEqual(group.skills, ["review-code"]);
+  assert.deepEqual(
+    group.runs.map((r) => r.runId),
+    ["last", "first"],
+  );
+  assert.doesNotMatch(JSON.stringify(report), /审查|private|fixture|TOKEN/);
+  const target = { ...scope, projectId: "p", runId: "last" };
+  assert.deepEqual(service.repeatDraft(target), {
+    prompt,
+    threadId: last.threadId,
+    projectId: "p",
+  });
+  assert.equal(storage.botAutomations.list(scope.workspaceId, scope.botId).length, 0);
+  assert.throws(() => service.repeatDraft({ ...target, projectId: "other" }));
+  assert.throws(() => service.repeatDraft({ ...target, runId: "scheduled" }));
+  assert.throws(() => service.review({ ...scope, botId: "other" }));
+  service.editThread({ ...scope, threadId: last.threadId, archived: true });
+  assert.deepEqual(service.review(scope).repeats, []);
+  assert.throws(() => service.repeatDraft(target));
+  service.editThread({ ...scope, threadId: last.threadId, archived: false });
+  storage.bots.update({ ...getBot(), skills: ["review-code"] });
+  storage.bots.access(getBot(), "p", "read");
+  assert.equal(service.review(scope).repeats[0]?.automation, "unavailable");
+  assert.deepEqual(service.review(scope).repeats[0]?.skills, []);
+  assert.throws(() => service.repeatDraft(target));
+  storage.bots.unbind(getBot(), "p");
+  assert.equal(service.review(scope).total, 0);
+  assert.throws(() => service.review({ ...scope, projectId: "p" }));
+});
+
+test("task review separates failed checks, denial, expiration and model errors without leaking inputs", (t) => {
+  const { storage, service, add } = lessonFixture(t);
+  const prompt = "Review the private schema";
+  for (const id of [
+    "denied",
+    "expired",
+    "check_failed",
+    "missing_key",
+    "failed",
+    "cancelled",
+    "interrupted",
+    "good",
+    "checking",
+  ])
+    add(id, ["p"], prompt);
+  for (const status of ["denied", "expired"] as const)
+    storage.insertApproval({
+      id: status,
+      workspaceId: scope.workspaceId,
+      runId: status,
+      executionId: "exec-" + status,
+      actionKind: "shell",
+      summary: "private command",
+      digest: "a".repeat(64),
+      status,
+      createdAt: now,
+      expiresAt: now,
+      version: 1,
+    });
+  for (const status of ["cancelled", "interrupted", "failed"] as const)
+    storage.updateRunState(status, 1, { status, summary: "private error", updatedAt: now });
+  storage.updateRunState("missing_key", 1, {
+    status: "failed",
+    summary: "Missing API key. Save it in Settings → Provider Keys.",
+    updatedAt: now,
+  });
+  for (const id of ["check_failed", "checking"])
+    storage.updateRunState(id, 1, {
+      status: "succeeded",
+      updatedAt: now,
+      lastCheck: {
+        status: id === "checking" ? "running" : "failed",
+        digest: "a".repeat(40),
+        checkId: "check",
+      },
+    });
+  const report = service.review(scope);
+  assert.equal(report.total, 8);
+  assert.equal(report.successful, 1);
+  assert.deepEqual(report.issues.map((i) => i.reason).sort(), [
+    "cancelled",
+    "check_failed",
+    "denied",
+    "expired",
+    "failed",
+    "interrupted",
+    "missing_key",
+  ]);
+  assert.doesNotMatch(JSON.stringify(report), /private|API key|command/);
+  assert.equal(report.repeats[0]?.automation, "attention");
+  assert.equal(report.repeats[0]?.checksFailed, 1);
+  assert.throws(() => service.repeatDraft({ ...scope, projectId: "p", runId: "good" }));
+});
+
+test("task review is bounded, does not recommend copying sensitive instructions and fails closed for disabled Bots", (t) => {
+  const { service, add } = lessonFixture(t);
+  for (let i = 0; i < 101; i++) add("run" + i, ["p"], "Review API_KEY=exampleValue");
+  const report = service.review(scope);
+  assert.equal(report.total, 100);
+  assert.equal(report.repeats[0]?.automation, "restricted");
+  assert.deepEqual(report.repeats[0]?.skills, []);
+  assert.doesNotMatch(JSON.stringify(report), /exampleValue/);
+  assert.throws(() => service.repeatDraft({ ...scope, projectId: "p", runId: "run100" }));
+  service.disable({ ...scope, confirm: true });
+  assert.throws(() => service.review(scope), /BOT_DISABLED/);
+});
+
+test("conversation highlights filter both folder selection and linked runs before taking a window", (t) => {
+  const { storage, insert, add } = lessonFixture(t);
+  const studio = new BotStudio(storage, { listWithStatus: () => [] });
+  const input = { ...scope, threadId: "t", projectIds: ["p"] };
+  const first = insert("t", "agreed to ship", ["p"]);
+  insert("t", "private", ["p", "q"]);
+  insert("other", "unrelated", ["p"]);
+  const last = insert("t", "recent");
+  assert.deepEqual(
+    studio.summary(input).notes.map((n) => n.turnId),
+    [first.id, last.id],
+  );
+  assert.equal(studio.summary({ ...input, query: "AGREED" }).count, 2);
+  assert.deepEqual(
+    studio.summary(input, [last.id]).notes.map((n) => n.turnId),
+    [first.id],
+  );
+  add("linked", []);
+  assert.equal(studio.summary({ ...input, threadId: "linked", projectIds: [] }).count, 0);
+  assert.equal(studio.summary({ ...input, threadId: "linked" }).count, 1);
+  assert.throws(() => studio.summary({ ...input, projectIds: ["q"] }));
+  for (let i = 0; i < 205; i++) insert("t", "extra", ["p"]);
+  assert.equal(studio.summary(input).count, 200);
+  assert.equal(studio.summary(input).notes.length, 10);
+});
+
+test("routing checks the confirmed provider and per-Bot budgets meter concurrent and cached calls", (t) => {
+  const { storage, getBot } = fixture(t);
+  const bot = getBot();
+  const main = { name: "model", modelId: "full", provider: "openai" as const, hasApiKey: true };
+  const light = { ...main, name: "light", modelId: "small" };
+  let clock = new Date(now);
+  const studio = new BotStudio(
+    storage,
+    { listWithStatus: () => [main, light] },
+    () => new Date(clock),
+  );
+  const policy = {
+    ...studio.usage(scope).policy,
+    dailyTokens: 10,
+    lightProfile: "light",
+    rates: [{ profile: "model", input: 2, output: 4 }],
+  };
+  const save = {
+    ...scope,
+    profileRevision: studio.usage(scope).profileRevision,
+    confirm: true as const,
+    policy,
+  };
+  assert.throws(() => studio.configure({ ...save, policy: { ...policy, dailyUsd: 1 } }));
+  studio.configure(save);
+  assert.throws(() => studio.configure(save));
+  assert.equal(studio.route(bot, "hello", false), "model");
+  assert.equal(studio.route(bot, "hello", true), "light");
+  assert.equal(studio.route(bot, "分析一下", true), "model");
+  light.modelId = "replacement";
+  assert.deepEqual(studio.usage(scope).staleProfiles, ["light"]);
+  assert.throws(() => studio.configure({ ...save, policy: { ...policy, revision: 1 } }));
+  assert.throws(() => studio.route(bot, "hello", true), /BOT_ROUTE_STALE/);
+  const start = () => studio.start(bot, main, "p", "run", 30);
+  const done = start();
+  assert.throws(start, /BOT_BUDGET/);
+  done({ input: 5, cacheRead: 2, cacheWrite: 1, output: 2 });
+  done();
+  const row = studio.usage(scope).rows[0]!;
+  assert.equal(row.requests, 1);
+  assert.equal(row.input, 8);
+  assert.equal(row.usd, 24 / 1e6);
+  assert.equal(row.estimated, 0);
+  assert.throws(start, /BOT_BUDGET/);
+  clock = new Date(clock.getTime() + 86400000);
+  studio.configure({
+    ...save,
+    profileRevision: studio.usage(scope).profileRevision,
+    policy: { ...policy, revision: 1, lightProfile: null, dailyTokens: null, dailyUsd: 20 / 1e6 },
+  });
+  start()(undefined, 9);
+  assert.equal(studio.usage(scope).rows[0]?.estimated, 1);
+  assert.throws(start, /BOT_BUDGET/);
+  clock = new Date(clock.getTime() + 86400000);
+  main.modelId = "different";
+  assert.equal(studio.usage(scope).policy.rates.length, 0);
+  assert.throws(start, /BOT_BUDGET/);
+});
+
+test("drafts require repeated successes and project skills stay scoped, versioned and revocable", (t) => {
+  const { storage, add, getBot } = lessonFixture(t);
+  const studio = new BotStudio(storage, { listWithStatus: () => [] });
+  add("first", ["p"], "review tasks");
+  const input = { ...scope, projectId: "p", runId: "first" };
+  assert.throws(() => studio.guideDraft(input));
+  add("last", ["p"], "review tasks");
+  const body = studio.guideDraft({ ...input, runId: "last" });
+  assert.equal(body, "Use the test fixture before merging.");
+  const data = {
+    ...scope,
+    projectId: "p",
+    sourceRunId: "last",
+    title: "Checks",
+    body,
+    enabled: false,
+    confirm: true as const,
+  };
+  const saved = studio.saveGuide(data);
+  const bot = getBot();
+  assert.deepEqual(storage.botStudio.guidance(bot, ["p"]), []);
+  const updated = { ...data, edit: { id: saved.id, version: 1 }, enabled: true };
+  studio.saveGuide(updated);
+  assert.throws(() => studio.saveGuide(updated));
+  assert.deepEqual(storage.botStudio.guidance(bot, []), []);
+  assert.equal(storage.botStudio.guidance(bot, ["p"])[0]?.body, body);
+  assert.equal(storage.botStudio.removeGuide(bot, saved.id, 1), false);
+  storage.bots.unbind(bot, "p");
+  assert.deepEqual(storage.botStudio.guides(bot), []);
 });

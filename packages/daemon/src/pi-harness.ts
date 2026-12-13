@@ -33,6 +33,16 @@ export interface TranscriptRecord {
 }
 
 export interface PiHarnessAdapterOptions {
+  meter?: (
+    ctx: HarnessRunContext,
+    profile: ModelProviderProfile,
+    chars: number,
+  ) =>
+    | ((
+        stats?: { input?: number; output?: number; cacheRead?: number; cacheWrite?: number },
+        outputChars?: number,
+      ) => void)
+    | undefined;
   provider?: "openai" | "anthropic";
   modelId?: string;
   baseUrl?: string;
@@ -347,7 +357,7 @@ export class PiHarnessAdapter implements HarnessAdapterPort {
       .filter(Boolean)
       .join("\n");
 
-    const streamFn: StreamFn =
+    const baseStream: StreamFn =
       this.#options.streamFn ??
       ((m, context, options) => {
         const mergedOptions = {
@@ -360,6 +370,12 @@ export class PiHarnessAdapter implements HarnessAdapterPort {
         return streamOpenAi(m as Model<"openai-completions">, context, mergedOptions);
       });
 
+    let charge: ReturnType<NonNullable<PiHarnessAdapterOptions["meter"]>>;
+    const streamFn: StreamFn = (m, context, options) => {
+      charge?.();
+      charge = this.#options.meter?.(ctx, profile, JSON.stringify(context).length);
+      return baseStream(m, context, options);
+    };
     const agent = new Agent({
       initialState: {
         systemPrompt,
@@ -399,6 +415,10 @@ export class PiHarnessAdapter implements HarnessAdapterPort {
           errorMessage?: string;
           usage?: { input?: number; output?: number; cost?: { total?: number } };
         };
+        if (msg.role === "assistant") {
+          charge?.(msg.usage, JSON.stringify(event.message).length);
+          charge = undefined;
+        }
         if (msg.role === "assistant" && msg.stopReason === "error") {
           streamErrorReason = msg.errorMessage ?? "Provider stream error";
         }
@@ -519,6 +539,7 @@ export class PiHarnessAdapter implements HarnessAdapterPort {
         resolvedModelId: profile.modelId,
       };
     } finally {
+      charge?.();
       ctx.signal.removeEventListener("abort", onRunAbort);
       unsubscribe();
       this.#activeSessions.delete(ctx.run.id);

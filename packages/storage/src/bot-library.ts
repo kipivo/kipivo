@@ -3,6 +3,7 @@ import type {
   BotQuickAccess,
   Bot,
   BotMemory,
+  BotLessonRun,
   BotThread,
   BotThreadEdit,
 } from "@kipivo/protocol/domain";
@@ -21,8 +22,10 @@ CREATE TABLE IF NOT EXISTS bot_thread_settings (
 CREATE TABLE IF NOT EXISTS bot_memories (
   id TEXT PRIMARY KEY, workspace_id TEXT NOT NULL, bot_id TEXT NOT NULL,
   project_id TEXT, text TEXT NOT NULL, memory_key TEXT, version INTEGER NOT NULL CHECK(version>0),
-  source_turn_id TEXT REFERENCES bot_turns(id) ON DELETE CASCADE, created_at TEXT NOT NULL, updated_at TEXT NOT NULL,
+  source_turn_id TEXT REFERENCES bot_turns(id) ON DELETE CASCADE,
+  source_run_id TEXT UNIQUE REFERENCES runs(id) ON DELETE CASCADE, created_at TEXT NOT NULL, updated_at TEXT NOT NULL,
   FOREIGN KEY(workspace_id,bot_id) REFERENCES bots(workspace_id,id) ON DELETE CASCADE,
+  CHECK(source_run_id IS NULL OR (source_turn_id IS NULL AND project_id IS NOT NULL)),
   FOREIGN KEY(workspace_id,project_id) REFERENCES projects(workspace_id,id) ON DELETE CASCADE
 );
 CREATE UNIQUE INDEX IF NOT EXISTS bot_memory_text ON bot_memories(bot_id,coalesce(project_id,''),text);
@@ -36,7 +39,7 @@ CREATE TABLE IF NOT EXISTS bot_memory_decisions (
 
 type Owner = Pick<Bot, "id" | "workspaceId">;
 const memoryColumns =
-  "id,workspace_id AS workspaceId,bot_id AS botId,project_id AS projectId,text,memory_key AS key,version,source_turn_id AS sourceTurnId,created_at AS createdAt,updated_at AS updatedAt";
+  "id,workspace_id AS workspaceId,bot_id AS botId,project_id AS projectId,text,memory_key AS key,version,source_turn_id AS sourceTurnId,source_run_id AS sourceRunId,created_at AS createdAt,updated_at AS updatedAt";
 
 function terms(value: string) {
   const words =
@@ -190,6 +193,64 @@ export class BotLibraryStore {
       );
     return this.threads(bot, { threadId: input.threadId })[0];
   }
+  // Only paired Bot handoffs in a live, unambiguous project scope are eligible.
+  reviewRuns(bot: Owner, projectId?: string) {
+    return this.db
+      .prepare(`SELECT r.id AS runId,r.task_id AS taskId,r.project_id AS projectId,r.status,
+      r.updated_at AS updatedAt,t.thread_id AS threadId,t.initiated_by AS initiatedBy,
+      k.prompt,json_extract(r.last_check_json,'$.status') AS checkStatus,
+      CASE WHEN r.status='failed' THEN substr(r.summary,1,100) END AS failure,
+      (SELECT a.status FROM approvals a WHERE a.run_id=r.id AND a.workspace_id=r.workspace_id
+        AND a.execution_id=r.execution_id AND a.status!='allowed'
+        ORDER BY a.status='denied' DESC,a.status='expired' DESC LIMIT 1) AS approval
+      FROM bot_turns t JOIN runs r ON r.id=t.run_id AND r.workspace_id=t.workspace_id
+      JOIN tasks k ON k.id=r.task_id AND k.workspace_id=r.workspace_id AND k.project_id=r.project_id
+      JOIN bot_folders f ON f.bot_id=t.bot_id AND f.workspace_id=t.workspace_id AND f.project_id=r.project_id
+      WHERE t.workspace_id=? AND t.bot_id=? AND (? IS NULL OR r.project_id=?)
+        AND json_array_length(t.project_ids_json)=1 AND json_extract(t.project_ids_json,'$[0]')=r.project_id
+        AND r.mode='agent' AND r.status IN ('succeeded','merged','failed','interrupted','cancelled')
+        AND coalesce(json_extract(r.last_check_json,'$.status'),'')!='running'
+        AND NOT EXISTS (SELECT 1 FROM bot_thread_settings s WHERE s.bot_id=t.bot_id AND s.thread_id=t.thread_id AND s.archived=1)
+      ORDER BY r.updated_at DESC,t.seq DESC LIMIT 100`)
+      .all(bot.workspaceId, bot.id, projectId ?? null, projectId ?? null) as unknown as {
+      runId: string;
+      taskId: string;
+      projectId: string;
+      status: string;
+      updatedAt: string;
+      threadId: string;
+      initiatedBy: string | null;
+      prompt: string;
+      checkStatus: string | null;
+      failure: string | null;
+      approval: string | null;
+    }[];
+  }
+
+  // Keep summaries out of the picker. A direct preview must pass the same live scope checks.
+  lessonRuns(bot: Owner, projectId?: string, runId?: string) {
+    return this.db
+      .prepare(`SELECT r.id AS runId,r.project_id AS projectId,r.status,r.updated_at AS updatedAt,
+        coalesce(json_extract(r.last_check_json,'$.status'),'unknown') AS "check"
+      FROM bot_turns t JOIN runs r ON r.id=t.run_id AND r.workspace_id=t.workspace_id
+      JOIN bot_folders f ON f.bot_id=t.bot_id AND f.workspace_id=t.workspace_id AND f.project_id=r.project_id
+      WHERE t.workspace_id=? AND t.bot_id=? AND (? IS NULL OR r.project_id=?) AND (? IS NULL OR r.id=?)
+        AND json_array_length(t.project_ids_json)=1 AND json_extract(t.project_ids_json,'$[0]')=r.project_id
+        AND r.status IN ('succeeded','merged') AND r.mode='agent'
+        AND (r.last_check_json IS NULL OR json_extract(r.last_check_json,'$.status') IN ('passed','unconfigured'))
+        AND NOT EXISTS (SELECT 1 FROM approvals a WHERE a.run_id=r.id AND a.status!='allowed')
+        AND NOT EXISTS (SELECT 1 FROM bot_thread_settings s WHERE s.bot_id=t.bot_id AND s.thread_id=t.thread_id AND s.archived=1)
+        AND NOT EXISTS (SELECT 1 FROM bot_memories m WHERE m.source_run_id=r.id)
+      ORDER BY r.updated_at DESC,r.id LIMIT 100`)
+      .all(
+        bot.workspaceId,
+        bot.id,
+        projectId ?? null,
+        projectId ?? null,
+        runId ?? null,
+        runId ?? null,
+      ) as unknown as BotLessonRun[];
+  }
   memories(bot: Owner) {
     return this.db
       .prepare(
@@ -268,6 +329,7 @@ export class BotLibraryStore {
       key,
       version,
       sourceTurnId,
+      sourceRunId,
       projectId,
       createdAt,
       updatedAt,
@@ -278,6 +340,7 @@ export class BotLibraryStore {
       key,
       version,
       sourceTurnId,
+      sourceRunId,
       createdAt,
       updatedAt,
       workspaceId,
@@ -286,12 +349,12 @@ export class BotLibraryStore {
     ];
     const result = edit
       ? this.db
-          .prepare(`UPDATE bot_memories SET project_id=?,text=?,memory_key=?,version=?,source_turn_id=?,created_at=?,updated_at=?
+          .prepare(`UPDATE bot_memories SET project_id=?,text=?,memory_key=?,version=?,source_turn_id=?,source_run_id=?,created_at=?,updated_at=?
        WHERE workspace_id=? AND bot_id=? AND id=? AND version=?`)
           .run(...params, version - 1)
       : this.db
-          .prepare(`INSERT INTO bot_memories(project_id,text,memory_key,version,source_turn_id,created_at,updated_at,workspace_id,bot_id,id)
-        VALUES(?,?,?,?,?,?,?,?,?,?)`)
+          .prepare(`INSERT INTO bot_memories(project_id,text,memory_key,version,source_turn_id,source_run_id,created_at,updated_at,workspace_id,bot_id,id)
+        VALUES(?,?,?,?,?,?,?,?,?,?,?)`)
           .run(...params);
     return result.changes === 1;
   }

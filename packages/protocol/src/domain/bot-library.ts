@@ -60,6 +60,7 @@ export const BotMemorySchema = preference.extend({
   id,
   version,
   sourceTurnId: id.nullable(),
+  sourceRunId: id.nullable(),
   createdAt: timestamp,
   updatedAt: timestamp,
 });
@@ -94,7 +95,7 @@ export type BotMemoryDecision = z.infer<typeof BotMemoryDecisionSchema>;
 export const BotMemoryFilterSchema = scope.extend({
   query: z.string().trim().max(160).optional(),
   projectId: id.nullable().optional(),
-  source: z.enum(["manual", "chat"]).optional(),
+  source: z.enum(["manual", "chat", "run"]).optional(),
 });
 export type BotMemoryFilter = z.infer<typeof BotMemoryFilterSchema>;
 export const BotMemorySourceSchema = z.object({
@@ -110,6 +111,65 @@ export const BotMemoryPreviewSchema = scope.extend({
   projectIds: z.array(id).max(32),
 });
 export type BotMemoryPreview = z.infer<typeof BotMemoryPreviewSchema>;
+
+const reviewRun = z.object({ runId: id, updatedAt: timestamp });
+const reason = z.enum([
+  "pending",
+  "denied",
+  "expired",
+  "check_failed",
+  "interrupted",
+  "cancelled",
+  "missing_key",
+  "unauthorized",
+  "failed",
+]);
+export type BotReviewReason = z.infer<typeof reason>;
+export const BotReviewSchema = z.object({
+  total: z.number().int().nonnegative(),
+  successful: z.number().int().nonnegative(),
+  issues: z.array(z.object({ projectId: id, reason, runs: z.array(reviewRun) })),
+  repeats: z.array(
+    z.object({
+      projectId: id,
+      runs: z.array(reviewRun),
+      successful: z.number().int().nonnegative(),
+      checksPassed: z.number().int().nonnegative(),
+      checksFailed: z.number().int().nonnegative(),
+      skills: z.array(id).max(3),
+      automation: z.enum(["ready", "existing", "attention", "unavailable", "restricted"]),
+    }),
+  ),
+});
+export type BotReview = z.infer<typeof BotReviewSchema>;
+export const BotRepeatDraftSchema = z.object({
+  projectId: id,
+  threadId: id,
+  prompt: z.string().min(1).max(7000),
+});
+export type BotRepeatDraft = z.infer<typeof BotRepeatDraftSchema>;
+
+export const BotLessonRunSchema = z.object({
+  runId: id,
+  projectId: id,
+  status: z.enum(["succeeded", "merged"]),
+  check: z.enum(["passed", "unconfigured", "unknown"]),
+  updatedAt: timestamp,
+});
+export type BotLessonRun = z.infer<typeof BotLessonRunSchema>;
+export const BotLessonDraftSchema = BotLessonRunSchema.extend({
+  text: z.string().max(512),
+  digest: z.string().regex(/^[a-f0-9]{64}$/),
+});
+export type BotLessonDraft = z.infer<typeof BotLessonDraftSchema>;
+export const BotLessonSaveSchema = scope.extend({
+  runId: id,
+  digest: BotLessonDraftSchema.shape.digest,
+  confirm: z.literal(true),
+  text: preference.shape.text,
+  key: memoryKey.optional(),
+});
+export type BotLessonSave = z.infer<typeof BotLessonSaveSchema>;
 
 // Only infer a key from an explicit label. Keep free-form preferences unkeyed.
 export function botMemoryKey(text: string, explicit?: string) {

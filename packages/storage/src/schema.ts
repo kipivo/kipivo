@@ -1,6 +1,7 @@
 import { BOT_MCP_SQL } from "./bot-mcp.js";
 import { BOT_AUTOMATIONS_SQL } from "./bot-automations.js";
 import { BOT_KNOWLEDGE_SQL } from "./bot-knowledge.js";
+import { BOT_STUDIO_SQL } from "./bot-studio.js";
 import { BOT_LIBRARY_SQL } from "./bot-library.js";
 import { BOT_JOBS_SQL } from "./bot-jobs.js";
 import { BOT_PLANS_SQL } from "./bot-plans.js";
@@ -67,6 +68,8 @@ smart_search INTEGER NOT NULL DEFAULT 0,
   bot_id TEXT NOT NULL,
   thread_id TEXT NOT NULL,
   request_id TEXT NOT NULL,
+  attachment_digest TEXT, answered_by TEXT, auto_route INTEGER,
+  initiated_by TEXT CHECK(initiated_by IN ('automation','job')),
   question TEXT NOT NULL,
   search TEXT,
   answer TEXT NOT NULL,
@@ -79,6 +82,7 @@ smart_search INTEGER NOT NULL DEFAULT 0,
 );
 CREATE INDEX IF NOT EXISTS idx_bot_history ON bot_turns(bot_id,thread_id,seq);
 ${BOT_LIBRARY_SQL}
+${BOT_STUDIO_SQL}
 ${BOT_JOBS_SQL}
 ${BOT_MCP_SQL}
 ${BOT_AUTOMATIONS_SQL}

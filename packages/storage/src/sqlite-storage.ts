@@ -1,6 +1,7 @@
 import { BotMcpStore } from "./bot-mcp.js";
 import { BotAutomationStore } from "./bot-automations.js";
 import { BotKnowledgeStore } from "./bot-knowledge.js";
+import { BotStudioStore } from "./bot-studio.js";
 import { BotLibraryStore } from "./bot-library.js";
 import { BotJobStore } from "./bot-jobs.js";
 import { BotPlanStore } from "./bot-plans.js";
@@ -136,6 +137,7 @@ export class SqliteStorage {
   readonly botAutomations: BotAutomationStore;
   readonly botKnowledge: BotKnowledgeStore;
   readonly botJobs: BotJobStore;
+  readonly botStudio: BotStudioStore;
   readonly botLibrary: BotLibraryStore;
   readonly botPlans: BotPlanStore;
   getWorkspaceBot(workspaceId: string) {
@@ -152,6 +154,7 @@ export class SqliteStorage {
     }
     this.#db = this.#openAndInitialize(Boolean(options.resetOnSchemaMismatch));
     this.bots = new BotStore(this.#db);
+    this.botStudio = new BotStudioStore(this.#db);
     this.botLibrary = new BotLibraryStore(this.#db);
     this.botMcp = new BotMcpStore(this.#db);
     this.botAutomations = new BotAutomationStore(this.#db);
