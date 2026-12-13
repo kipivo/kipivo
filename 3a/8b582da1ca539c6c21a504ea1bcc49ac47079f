@@ -1,0 +1,41 @@
+apps/desktop/src-tauri/src/lib.rs
+  s_d4677f991ef9c9::t_5148336b0b54c3 10,24,32-40,85,94,131,254-257,280-281,287,300,307-311
+apps/desktop/src-tauri/src/workbench.rs
+  s_d4677f991ef9c9::t_5148336b0b54c3 1-186
+apps/desktop/package.json
+  s_d4677f991ef9c9::t_dc62ceb1965aa9 10-11,28-29
+apps/desktop/src-tauri/Cargo.lock
+  s_d4677f991ef9c9::t_7983a7b2ddce4a 50-61,74-180,270-282,450-460,846-872,890-899,1042-1054,1193-1202,1224,1306-1323,1404-1409,1911-1921,1944-1945,2008-2013,2035-2048,2122,2171-2184,2347,2442-2451,2569-2579,2612-2625,2710-2726,2877-2889,2912,3157-3166,3537-3587,3687-3710,3936,3940-3950,3996-4006,4475-4484,4511-4533,4560-4565,4572-4577,4584-4595,4602-4607,4614-4619,4626-4631,4638-4643,4739-4761,4785-4906,4972-5035
+apps/desktop/src-tauri/Cargo.toml
+  s_d4677f991ef9c9::t_39b5c8879a062e 12-14,26-27
+apps/desktop/src-tauri/capabilities/default.json
+  s_d4677f991ef9c9::t_2dbc2f5bd77972 6-13
+apps/desktop/src-tauri/capabilities/floating.json
+  s_d4677f991ef9c9::t_7dc642556bc787 1-6
+apps/desktop/src-tauri/src/sidecar.rs
+  s_d4677f991ef9c9::t_1fdac6f2f2fcb3 274-304,306-311
+apps/desktop/src-tauri/tauri.conf.json
+  s_d4677f991ef9c9::t_439f52307750e6 37
+apps/desktop/vite.config.ts
+  s_d4677f991ef9c9::t_328a6c1d315f43 16
+tools/packaging/desktop-bundle.mjs
+  s_d4677f991ef9c9::t_42eb7caf0976e9 1-57
+tools/packaging/stage-sidecars.mjs
+  s_d4677f991ef9c9::t_51bd2385f5ccb9 49-50
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.6.24",
+  "base_commit_sha": "3a8b582da1ca539c6c21a504ea1bcc49ac47079f",
+  "prompts": {},
+  "sessions": {
+    "s_d4677f991ef9c9": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a26948-4d46-7850-be4d-bff71f744bc8",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "Zack <heyloyep@gmail.com>"
+    }
+  }
+}
