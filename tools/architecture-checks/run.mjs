@@ -363,6 +363,32 @@ export function checkWorkspaceArchitecture(rootDir) {
           }
         }
 
+        if (
+          ["apps/desktop", "apps/web"].includes(unit.key) &&
+          relFile.startsWith("src/stores/") &&
+          relFile.endsWith(".ts")
+        ) {
+          const target = spec.startsWith(".")
+            ? path
+                .relative(srcDir, path.resolve(path.dirname(filePath), spec))
+                .replaceAll(path.sep, "/")
+            : "";
+          if (
+            (target &&
+              (!/^(stores|lib)\//.test(target) ||
+                target.endsWith(".tsx") ||
+                fs.existsSync(path.resolve(path.dirname(filePath), spec + ".tsx")))) ||
+            (/^(react|react-dom|zustand)(\/|$)/.test(spec) && spec !== "zustand/vanilla") ||
+            spec.startsWith("@tauri-apps/") ||
+            spec === "@kipivo/ui" ||
+            spec.startsWith("@kipivo/ui/")
+          ) {
+            errors.push(
+              `[${unit.key}/${relFile}] Vanilla stores cannot depend on views or adapters: "${spec}".`,
+            );
+          }
+        }
+
         if (unit.key === "apps/desktop" && relFile.startsWith("src/lib/")) {
           if (
             spec === "react" ||

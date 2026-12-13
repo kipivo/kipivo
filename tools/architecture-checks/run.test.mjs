@@ -202,3 +202,23 @@ test("guards storage composition, object inputs and named SQL bindings", () => {
     fs.rmSync(dir, { recursive: true, force: true });
   }
 });
+
+test("vanilla stores cannot import React, adapters or component types", () => {
+  const dir = createTempRepo({
+    "apps/desktop/package.json": JSON.stringify({ name: "desktop" }),
+    "apps/web/package.json": JSON.stringify({ name: "web" }),
+    "apps/desktop/src/stores/valid.ts":
+      'import {createStore} from "zustand/vanilla"; import type {Data} from "../lib/types";',
+    "apps/desktop/src/stores/bad.ts":
+      'import type {View} from "../features/bot/view"; import {invoke} from "@tauri-apps/api/core";',
+    "apps/web/src/stores/bad.ts":
+      'import {useStore} from "zustand"; import {useState} from "react";',
+  });
+  try {
+    const errors = checkWorkspaceArchitecture(dir);
+    assert.equal(errors.length, 4, errors.join("\n"));
+    assert.ok(errors.every((e) => e.includes("Vanilla stores")));
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
