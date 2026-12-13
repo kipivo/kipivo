@@ -79,3 +79,36 @@ export function planTemplate(text: string, timeZone: string): BotPlanSchedule | 
   } else candidate = daily(value, timeZone);
   return BotPlanScheduleSchema.safeParse(candidate).data;
 }
+
+// Only a leading, complete time expression is interpreted. Keep instructions verbatim, including case.
+export function automationTemplate(text: string, timeZone: string) {
+  if (text.length > 7150) return;
+  const input = text
+    .trim()
+    .replace(
+      /^(?:(?:请)?(?:帮我)?(?:创建|设置)(?:一个)?(?:自动化任务|定时任务|自动化)|(?:create|schedule) (?:an? )?(?:automation|task))[\s,:：，]*/iu,
+      "",
+    );
+  const prefix =
+    /^(?:每(?:隔)?\s*(?:半|[\d零一二两三四五六七八九十]{1,5})?\s*(?:分钟|小时)(?:一次)?|(?:每天|每个工作日|工作日|周一到周五|周一至周五)\s*(?:上午|早上|中午|下午|晚上)?\s*(?:[\d零一二两三四五六七八九十]{1,3}[点时](?:半|[\d零一二三四五六七八九十]{1,3}分)?|\d{1,2}[:：]\d\d)|every (?:\d{1,5} )?(?:minutes?|hours?)(?=[\s,:])|(?:daily|every day|weekdays|every weekday|monday to friday)(?: at)? \d{1,2}(?::\d\d)?(?:\s*(?:am|pm))?(?=[\s,:]))/iu.exec(
+      input,
+    )?.[0];
+  if (!prefix) return;
+  const rest = input.slice(prefix.length);
+  if (/^(?:\d|[:：]\d|[\d零一二三四五六七八九十]+分)/u.test(rest)) return;
+  const prompt = rest.replace(/^[\s，,：:]+/u, "").trim();
+  if (
+    !prompt ||
+    prompt.length > 7000 ||
+    /^(?:或|和每|每隔|每天|每个工作日|or\b|and every\b|every\b|weekdays\b|daily\b)/iu.test(prompt)
+  )
+    return;
+  const schedule = planTemplate(prefix, timeZone);
+  if (schedule)
+    return {
+      prompt,
+      name: Array.from(prompt.replace(/\s+/gu, " ")).slice(0, 40).join(""),
+      time: prefix,
+      schedule,
+    };
+}

@@ -1,3 +1,5 @@
+import { githubObservation } from "./bot-automations-github.js";
+import { reviewBot } from "./bot-review.js";
 import { createHash, randomUUID } from "node:crypto";
 import { lstatSync } from "node:fs";
 import { coreContract } from "@kipivo/contract/core";
@@ -26,6 +28,7 @@ import { botPlanOccurrence, nextBotPlanAt } from "./bot-schedule.js";
 type Scope = Pick<BotAutomation, "workspaceId" | "botId">;
 type Target = Scope & { id: string };
 type Options = {
+  githubFetch?: typeof fetch;
   storage: SqliteStorage;
   botService: Pick<BotService, "execute" | "isBusy">;
   engine: Pick<KipivoCoreEngine, "onWorkspaceEvent" | "skills">;
@@ -37,8 +40,13 @@ type Options = {
 type Observation = { cursor: string; trigger?: BotAutomationReceipt["trigger"] };
 const iso = (now: number) => new Date(now).toISOString();
 const hash = (value: unknown) => createHash("sha256").update(JSON.stringify(value)).digest("hex");
+function pollInterval(schedule: BotAutomationInput["schedule"]) {
+  return "repository" in schedule ? 300_000 : 60_000;
+}
 function nextAtFor(schedule: BotAutomationInput["schedule"], now: number) {
-  return schedule.kind === "event" ? iso(now + 60_000) : nextBotPlanAt(schedule, now);
+  return schedule.kind === "event"
+    ? iso(now + pollInterval(schedule))
+    : nextBotPlanAt(schedule, now);
 }
 function requireState(ok: unknown): asserts ok {
   if (!ok) throw new ORPCError("PRECONDITION_FAILED");
@@ -120,6 +128,7 @@ export class BotAutomationService {
       bot.name,
       bot.instructions,
       bot.memory,
+      this.db.botStudio.guidance(bot, [folder.id]),
       this.db.botLibrary.context(bot, [folder.id], config.prompt),
       bot.skills.map((name) => [name, this.options.engine.skills.get(name)]),
       settings,
@@ -142,9 +151,17 @@ export class BotAutomationService {
       throw new ORPCError("NOT_FOUND");
     return record;
   }
-  create(input: BotAutomationInput) {
+  create(input: BotAutomationInput & { fromRunId?: string }) {
     const now = this.session();
     const config = BotAutomationInputSchema.parse(input);
+    // Revalidate the suggestion at save time, even if the client kept a draft open.
+    if (input.fromRunId !== undefined) {
+      const bot = this.db.bots.get(config.workspaceId, config.botId);
+      requireState(bot && !bot.disabled);
+      const source = reviewBot(this.db, bot, [], config.projectId).drafts.get(input.fromRunId);
+      if (!source || source.threadId !== config.threadId)
+        throw new ORPCError("PRECONDITION_FAILED", { message: "BOT_REPEAT_STALE" });
+    }
     config.prompt = redactSecrets(config.prompt);
     const target = this.target(config, false);
     return this.store.insert({
@@ -178,6 +195,8 @@ export class BotAutomationService {
   private async sample(record: BotAutomation): Promise<Observation> {
     const { schedule, projectId, eventCursor } = record;
     requireState(schedule.kind === "event" && schedule.event !== "check_failed");
+    if ("repository" in schedule)
+      return githubObservation(schedule, eventCursor, this.options.githubFetch);
     const project = this.db.getProject(projectId);
     requireState(project && project.workspaceId === record.workspaceId);
     const identity = folderIdentity(project);
@@ -403,7 +422,11 @@ export class BotAutomationService {
     const { schedule } = record;
     const nextAt =
       schedule.kind === "event"
-        ? iso(now - ((now - Date.parse(record.nextAt)) % 60_000) + 60_000)
+        ? iso(
+            now -
+              ((now - Date.parse(record.nextAt)) % pollInterval(schedule)) +
+              pollInterval(schedule),
+          )
         : botPlanOccurrence({ schedule, nextAt: record.nextAt }, now).nextAt;
     if (!reason && schedule.kind === "event") {
       if (schedule.event === "check_failed") {
@@ -475,6 +498,7 @@ export class BotAutomationService {
     // A trace in the original conversation is the handoff anchor. Do not ask a model to
     // generate a second reply, or copy project history into a scheduled instruction.
     this.db.bots.append({
+      initiatedBy: "automation",
       id: receipt.turnId!,
       requestId: receipt.id,
       workspaceId: record.workspaceId,

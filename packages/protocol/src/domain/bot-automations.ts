@@ -12,10 +12,17 @@ const file = z
   .max(512)
   .refine(
     (path) =>
-      !/[\x00-\x1f\\:]/u.test(path) &&
+      !/[\p{Cc}\\:]/u.test(path) &&
       path.split("/").every((part) => part.length > 0 && !part.startsWith(".")),
   );
+const repository = z
+  .string()
+  .max(140)
+  .regex(/^[A-Za-z0-9][A-Za-z0-9-]{0,38}\/[A-Za-z0-9_.-]{1,100}$/)
+  .refine((value) => !value.endsWith("/.") && !value.endsWith("/.."));
+const githubEvent = z.enum(["github_issue", "github_pr", "github_ci_failed"]);
 export const BotEventScheduleSchema = z.discriminatedUnion("event", [
+  z.object({ kind: z.literal("event"), event: githubEvent, repository }).strict(),
   z.object({ kind: z.literal("event"), event: z.literal("git_commit") }).strict(),
   z.object({ kind: z.literal("event"), event: z.literal("file_changed"), path: file }).strict(),
   z.object({ kind: z.literal("event"), event: z.literal("check_failed") }).strict(),
@@ -31,6 +38,7 @@ const trigger = z.discriminatedUnion("event", [
     path: file,
     change: z.enum(["created", "modified", "deleted"]),
   }),
+  z.object({ event: githubEvent, repository, number: z.number().int().positive() }),
   z.object({ event: z.literal("check_failed"), sourceRunId: id, checkId: id }),
 ]);
 export const BotAutomationInputSchema = scope.extend({

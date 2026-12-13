@@ -91,7 +91,7 @@ test("Wave 4 RoutineScheduler ticks due routines and Daemon exposes mcp.* and ev
     const reg = await rpc<{ serverId: string; discoveredToolCount: number }>("mcp/register", {
       serverId: "linear",
       transport: "http_sse",
-      endpoint: "http://mcp.local/linear",
+      endpoint: "http://127.0.0.1:8888/linear",
       readOnlyByDefault: true,
       discover: true,
     });

@@ -2,6 +2,22 @@
 
 主动任务可以按时间或项目事件触发。两种方式都会按用户预先确认的说明发起真实任务，可能调用模型并产生费用。只想获知已有失败或审批时，请使用[本机检查计划](bot-plans.md)。需要拆解任务、指定多个 Bot 和人工验收时，可使用[协作目标](bot-jobs.md)。
 
+也可以从[任务复盘](bot-library.md#任务复盘)中选择重复任务，沿用原项目和对话起草自动化。保存草稿后仍需确认启用。
+
+## 一句话起草
+
+在「主动任务 → 新建主动任务」中输入“每个工作日上午九点，检查构建并汇总失败原因”或 “Every 30 minutes check CI”。点击「填入草稿」，核对提取的任务、时区、下次执行时间和文件夹，再保存草稿并单独确认启用。只解析句首的一个每日、工作日或固定间隔时间，不调用模型。无法识别的时间可手动填写。
+
+```sh
+kipivo bot automations preview --bot "$BOT" --instruction '每天9点检查构建' --timezone Asia/Shanghai
+kipivo bot automations create --bot "$BOT" --thread "$THREAD" --project "$PROJECT" \
+  --instruction '每天9点检查构建' --timezone Asia/Shanghai --max-runs 3 --failure-limit 1
+kipivo bot automations get --bot "$BOT" --id "$ID"
+kipivo bot automations enable --bot "$BOT" --id "$ID" --digest "$DIGEST" --confirm
+```
+
+预览不会创建记录。使用 `--instruction` 起草时默认最多 3 次、失败 1 次暂停。只有启用才会授权未来执行。单次、手动调用本机服务可使用 [MCP 工具](bot-mcp.md)。
+
 ## 授权范围
 
 每条定时任务属于当前本机账户下的一个 Bot，固定使用一条已有对话、一个已授权的可写文件夹和一个模型配置。运行环境仅支持本地和本地容器。不会自动向 SSH 主机发送项目。
@@ -13,7 +29,7 @@
 
 ## 事件触发
 
-在「我的 Bot → 主动任务 → 新建主动任务」中选择「触发条件」。启用时记录基线，此前的变化不会发起任务。重新启用也会重新记录基线。Core 在线且账号登录时，默认每分钟检查一次，无需建立知识索引。未检测到新事件时不会使用模型，也不会消耗任务次数。
+在「我的 Bot → 主动任务 → 新建主动任务」中选择「触发条件」。启用时记录基线，此前的变化不会发起任务。重新启用也会重新记录基线。Core 在线且账号登录时，本机事件默认每分钟检查一次，无需建立知识索引。未检测到新事件时不会使用模型，也不会消耗任务次数。
 
 | 触发条件        | 检查的内容                                                                                                      | 执行记录                    |
 | --------------- | --------------------------------------------------------------------------------------------------------------- | --------------------------- |
@@ -84,3 +100,17 @@ kipivo bot automations create --bot "$B" --thread "$T" --project "$P" \
 ```
 
 定时触发也可用 `--daily HH:mm`、`--weekdays HH:mm` 或 `--interval 秒数` 代替 `--describe`。历史按时间倒序每页最多 50 条，使用 `--before 记录ID` 查看更早记录。用 `refresh` 更新草稿。用 `remove` 移除时需要重新获取当前版本，核对后传 `--digest` 和 `--confirm`。避免把敏感信息写进命令行参数。
+
+## GitHub 公开仓库
+
+在新建主动任务时选择 GitHub 新建 Issue、新建 PR 或 GitHub Actions 工作流失败，填写公开仓库 `owner/repo`。也可用以下命令起草，然后按上文核对并启用。
+
+```sh
+kipivo bot automations create --bot "$BOT" --project "$PROJECT" --thread "$THREAD" \
+  --name 'Review CI' --prompt '检查本机项目中可能导致 CI 失败的原因' \
+  --on github_ci_failed --repo owner/repo --failure-limit 1 --max-runs 3
+```
+
+- `github_issue` 和 `github_pr` 从 [GitHub Issues API](https://docs.github.com/en/rest/issues/issues#list-repository-issues) 区分 Issue 与 PR，以编号判断新增。`github_ci_failed` 从 [Actions API](https://docs.github.com/en/rest/actions/workflow-runs#list-workflow-runs-for-a-repository) 获取失败的工作流，按更新时间和运行 ID 去重。
+- 启用时匿名请求一次 `api.github.com`，记录基线。此后每五分钟检查一次，不读取本机 Git 凭据，不跟随重定向。GitHub 会收到仓库名和主机网络信息。仅仓库名、事件类型和编号进入任务上下文，不转发外部标题、正文或日志，也不检出外部代码。
+- 每轮只检查接口返回的前 50 项，多条新事件合并为最新的一条。高频仓库可能漏报。匿名配额耗尽、仓库私有或接口不可用时，无法启用或自动暂停。恢复后需重新确认并记录基线。检查期间任务繁忙或错过时间窗口沿用现有跳过规则。

@@ -11,7 +11,9 @@ import {
 
 const target = BotScopeSchema.extend({ id: EntityIdSchema });
 export const botAutomationsContract = {
-  create: oc.input(BotAutomationInputSchema).output(BotAutomationSchema),
+  create: oc
+    .input(BotAutomationInputSchema.extend({ fromRunId: EntityIdSchema.optional() }))
+    .output(BotAutomationSchema),
   list: oc.input(BotScopeSchema).output(z.array(BotAutomationSchema)),
   get: oc.input(target).output(BotAutomationSchema),
   act: oc.input(BotAutomationActionSchema).output(BotAutomationSchema),

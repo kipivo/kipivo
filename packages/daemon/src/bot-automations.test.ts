@@ -42,7 +42,11 @@ const action = (a: BotAutomation, kind: BotAutomationAction["action"]): BotAutom
   action: kind,
 });
 
-function fixture(t: TestContext, kind: "directory" | "git" = "directory") {
+function fixture(
+  t: TestContext,
+  kind: "directory" | "git" = "directory",
+  githubFetch?: typeof fetch,
+) {
   const root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "auto-")));
   const folder = path.join(root, "repo");
   fs.mkdirSync(folder);
@@ -99,6 +103,7 @@ function fixture(t: TestContext, kind: "directory" | "git" = "directory") {
   };
   function start() {
     return new BotAutomationService({
+      ...(githubFetch ? { githubFetch } : {}),
       storage: db,
       active: () => active,
       nowMs: () => now,
@@ -436,6 +441,7 @@ test("authorization binds the same prompt-scoped memory as the task harness", as
       text: "Reply in French",
       projectId: input.projectId,
       sourceTurnId: null,
+      sourceRunId: null,
       version: 1,
       createdAt: stamp(0),
       updatedAt: stamp(0),
@@ -673,4 +679,59 @@ test("follow only new, current failed checks within the project and suppress aut
   f.restart();
   await f.tick(180);
   assert.equal(f.calls.length, 1);
+});
+
+test("public GitHub triggers baseline only after consent, isolate issue, PR and workflow data, and retain a high water mark", async (t) => {
+  for (const event of ["github_issue", "github_pr", "github_ci_failed"] as const) {
+    let number = 3;
+    const urls: string[] = [];
+    const f = fixture(t, "directory", async (url, init) => {
+      urls.push(String(url));
+      assert.equal(init?.redirect, "error");
+      assert.equal(init?.credentials, "omit");
+      if (number === 0) return new Response("", { status: 403 });
+      const pr = { pull_request: { url: "private" } };
+      return Response.json(
+        event === "github_ci_failed"
+          ? {
+              workflow_runs: [
+                { id: number, conclusion: "failure", updated_at: stamp(number), name: "untrusted" },
+              ],
+            }
+          : [
+              { number: 100, ...(event === "github_issue" ? pr : {}) },
+              { number, ...(event === "github_pr" ? pr : {}), body: "untrusted" },
+            ],
+      );
+    });
+    const schedule = { kind: "event", event, repository: "owner/repo" } as const;
+    const draft = f.api.create({ ...input, schedule });
+    await assert.rejects(f.api.act({ ...action(draft, "enable"), confirmDigest: "invalid" }));
+    assert.equal(urls.length, 0);
+    const rule = await f.api.act(action(draft, "enable"));
+    await f.tick(60);
+    assert.equal(urls.length, 1);
+    assert.ok(urls[0]?.startsWith("https://api.github.com/repos/owner/repo/"));
+    await f.tick(300);
+    assert.equal(f.calls.length, 0);
+    number = 5;
+    await f.tick(600);
+    assert.deepEqual(f.api.history(rule)[0]?.trigger, { event, repository: "owner/repo", number });
+    await f.update("succeeded");
+    f.restart();
+    number = 3;
+    await f.tick(900);
+    number = 5;
+    await f.tick(1200);
+    assert.equal(f.calls.length, 1);
+    number = 0;
+    await f.tick(1500);
+    assert.equal(f.api.get(rule).reason, "event_unavailable");
+    for (const repository of ["../x", "host/..", "owner/name?query=1", "https://url/r", "a/b/c"])
+      assert.equal(
+        BotAutomationInputSchema.safeParse({ ...input, schedule: { ...schedule, repository } })
+          .success,
+        false,
+      );
+  }
 });
