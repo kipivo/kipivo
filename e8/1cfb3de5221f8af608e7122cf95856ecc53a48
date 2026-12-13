@@ -1,0 +1,28 @@
+packages/storage/src/backup-export.test.ts
+  h_f0766e80fd3864 17
+packages/storage/src/backup-export.ts
+  h_f0766e80fd3864 29,31-33
+packages/storage/src/index.ts
+  h_f0766e80fd3864 28,30-37,44-45
+packages/storage/src/schema.ts
+  h_f0766e80fd3864 1-8
+packages/storage/src/sqlite-storage.ts
+  h_f0766e80fd3864 1-2,10-11,16-25,51-97
+tools/architecture-checks/run.mjs
+  h_f0766e80fd3864 90-101,312-333
+tools/architecture-checks/run.test.mjs
+  h_f0766e80fd3864 107-130
+tools/ga-freeze/verify-readiness.mjs
+  h_f0766e80fd3864 108-115,119
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.6.24",
+  "base_commit_sha": "e81cfb3de5221f8af608e7122cf95856ecc53a48",
+  "prompts": {},
+  "humans": {
+    "h_f0766e80fd3864": {
+      "author": "Zack <heyloyep@gmail.com>"
+    }
+  }
+}
