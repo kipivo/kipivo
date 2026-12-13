@@ -1,3 +1,5 @@
+import { ExecutionLedger } from "./execution-ledger.js";
+import { AssistantStore } from "./assistant.js";
 import { BotMcpStore } from "./bot-mcp.js";
 import { BotAutomationStore } from "./bot-automations.js";
 import { BotKnowledgeStore } from "./bot-knowledge.js";
@@ -132,6 +134,7 @@ export interface SqliteStorageOptions {
 }
 
 export class SqliteStorage {
+  readonly assistant: AssistantStore;
   readonly bots: BotStore;
   readonly botMcp: BotMcpStore;
   readonly botAutomations: BotAutomationStore;
@@ -143,9 +146,10 @@ export class SqliteStorage {
   getWorkspaceBot(workspaceId: string) {
     return this.bots.list(workspaceId)[0];
   }
+  readonly #ledger: ExecutionLedger;
   readonly #dbPath: string;
   #db: DatabaseSync;
-  #inTx = false;
+  #depth = 0;
 
   constructor(options: SqliteStorageOptions) {
     this.#dbPath = options.dbPath;
@@ -153,6 +157,8 @@ export class SqliteStorage {
       fs.mkdirSync(path.dirname(options.dbPath), { recursive: true, mode: 0o700 });
     }
     this.#db = this.#openAndInitialize(Boolean(options.resetOnSchemaMismatch));
+    this.#ledger = new ExecutionLedger(this.#db);
+    this.assistant = new AssistantStore(this.#db);
     this.bots = new BotStore(this.#db);
     this.botStudio = new BotStudioStore(this.#db);
     this.botLibrary = new BotLibraryStore(this.#db);
@@ -216,20 +222,21 @@ export class SqliteStorage {
   }
 
   runInTransaction<T>(fn: () => T): T {
-    if (this.#inTx) {
-      return fn();
-    }
-    this.#inTx = true;
-    this.#db.exec("BEGIN IMMEDIATE");
+    // A failed nested draft can be handled by its caller without committing half a job.
+    const name = "nested_" + this.#depth;
+    const nested = this.#depth > 0;
+    this.#db.exec(nested ? "SAVEPOINT " + name : "BEGIN IMMEDIATE");
+    this.#depth++;
     try {
       const result = fn();
-      this.#db.exec("COMMIT");
+      if (result instanceof Promise) throw new Error("SQLite transactions must be synchronous");
+      this.#db.exec(nested ? "RELEASE " + name : "COMMIT");
       return result;
     } catch (error) {
-      this.#db.exec("ROLLBACK");
+      this.#db.exec(nested ? "ROLLBACK TO " + name + "; RELEASE " + name : "ROLLBACK");
       throw error;
     } finally {
-      this.#inTx = false;
+      this.#depth--;
     }
   }
 
@@ -691,6 +698,23 @@ export class SqliteStorage {
       );
   }
 
+  listActivePtyIds() {
+    return this.#db
+      .prepare("SELECT id FROM pty_sessions WHERE active=1")
+      .all()
+      .map((row) => String(row.id));
+  }
+
+  hasWorkspaceEvent(workspaceId: string, eventId: string, entityId: string) {
+    return (
+      this.#db
+        .prepare(
+          "SELECT 1 FROM workspace_events WHERE workspace_id=? AND event_id=? AND entity_id=?",
+        )
+        .get(workspaceId, eventId, entityId) !== undefined
+    );
+  }
+
   getPtySession(id: string): PtySession | null {
     const row = this.#db
       .prepare(
@@ -740,171 +764,39 @@ export class SqliteStorage {
       );
   }
 
-  // --- Idempotency Receipts, Workspace Events & Outbox ---
-
   getCommandReceipt(commandId: string): CommandReceiptRecord | null {
-    const row = this.#db
-      .prepare(
-        "SELECT command_id, workspace_id, device_id, nonce, command_type, result_json, created_at FROM command_receipts WHERE command_id = ?",
-      )
-      .get(commandId) as
-      | {
-          command_id: string;
-          workspace_id: string;
-          device_id: string;
-          nonce: string;
-          command_type: string;
-          result_json: string;
-          created_at: string;
-        }
-      | undefined;
-    if (!row) return null;
-    return {
-      commandId: row.command_id,
-      workspaceId: row.workspace_id,
-      deviceId: row.device_id,
-      nonce: row.nonce,
-      commandType: row.command_type,
-      resultJson: row.result_json,
-      createdAt: row.created_at,
-    };
+    return this.#ledger.getCommandReceipt(commandId);
   }
-
   hasDeviceNonce(deviceId: string, nonce: string): boolean {
-    const row = this.#db
-      .prepare("SELECT 1 FROM command_receipts WHERE device_id = ? AND nonce = ?")
-      .get(deviceId, nonce);
-    return row !== undefined;
+    return this.#ledger.hasDeviceNonce(deviceId, nonce);
   }
-
   insertCommandReceipt(receipt: CommandReceiptRecord): void {
-    this.#db
-      .prepare(
-        "INSERT INTO command_receipts (command_id, workspace_id, device_id, nonce, command_type, result_json, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)",
-      )
-      .run(
-        receipt.commandId,
-        receipt.workspaceId,
-        receipt.deviceId,
-        receipt.nonce,
-        receipt.commandType,
-        receipt.resultJson,
-        receipt.createdAt,
-      );
+    return this.#ledger.insertCommandReceipt(receipt);
   }
-
   appendWorkspaceEvent(event: Omit<WorkspaceEvent, "workspaceSeq">): WorkspaceEvent {
-    this.#db
-      .prepare(
-        `INSERT INTO workspace_seq_counters (workspace_id, last_seq) VALUES (?, 1)
-         ON CONFLICT(workspace_id) DO UPDATE SET last_seq = last_seq + 1`,
-      )
-      .run(event.workspaceId);
-
-    const counter = this.#db
-      .prepare("SELECT last_seq FROM workspace_seq_counters WHERE workspace_id = ?")
-      .get(event.workspaceId) as { last_seq: number };
-
-    const workspaceSeq = counter.last_seq;
-    this.#db
-      .prepare(
-        `INSERT INTO workspace_events (
-          event_id, workspace_id, workspace_seq, at, entity_type, entity_id, kind, version, payload_json
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-      )
-      .run(
-        event.eventId,
-        event.workspaceId,
-        workspaceSeq,
-        event.at,
-        event.entityType,
-        event.entityId,
-        event.kind,
-        event.version,
-        JSON.stringify(event.payload),
-      );
-
-    return { ...event, workspaceSeq };
+    return this.#ledger.appendWorkspaceEvent(event);
   }
-
   listWorkspaceEventsAfter(workspaceId: string, afterSeq: number, limit = 200): WorkspaceEvent[] {
-    const rows = this.#db
-      .prepare(
-        `SELECT event_id, workspace_id, workspace_seq, at, entity_type, entity_id, kind, version, payload_json
-         FROM workspace_events
-         WHERE workspace_id = ? AND workspace_seq > ?
-         ORDER BY workspace_seq ASC
-         LIMIT ?`,
-      )
-      .all(workspaceId, afterSeq, limit) as Array<{
-      event_id: string;
-      workspace_id: string;
-      workspace_seq: number;
-      at: string;
-      entity_type: WorkspaceEntityType;
-      entity_id: string;
-      kind: string;
-      version: number;
-      payload_json: string;
-    }>;
-
-    return rows.map((row) => ({
-      eventId: row.event_id,
-      workspaceId: row.workspace_id,
-      workspaceSeq: row.workspace_seq,
-      at: row.at,
-      entityType: row.entity_type,
-      entityId: row.entity_id,
-      kind: row.kind,
-      version: row.version,
-      payload: JSON.parse(row.payload_json) as unknown,
-    }));
+    return this.#ledger.listWorkspaceEventsAfter(workspaceId, afterSeq, limit);
   }
-
   enqueueOutbox(dedupeKey: string, kind: string, payload: unknown, nowIso: string): void {
-    this.#db
-      .prepare(
-        `INSERT OR IGNORE INTO outbox (dedupe_key, kind, payload_json, status, attempts, created_at, updated_at)
-         VALUES (?, ?, ?, 'pending', 0, ?, ?)`,
-      )
-      .run(dedupeKey, kind, JSON.stringify(payload), nowIso, nowIso);
+    return this.#ledger.enqueueOutbox(dedupeKey, kind, payload, nowIso);
   }
-
   listPendingOutbox(limit = 50): OutboxRecord[] {
-    const rows = this.#db
-      .prepare(
-        `SELECT id, dedupe_key, kind, payload_json, status, attempts, created_at, updated_at
-         FROM outbox
-         WHERE status = 'pending'
-         ORDER BY id ASC
-         LIMIT ?`,
-      )
-      .all(limit) as Array<{
-      id: number;
-      dedupe_key: string;
-      kind: string;
-      payload_json: string;
-      status: OutboxRecord["status"];
-      attempts: number;
-      created_at: string;
-      updated_at: string;
-    }>;
-    return rows.map((row) => ({
-      id: row.id,
-      dedupeKey: row.dedupe_key,
-      kind: row.kind,
-      payloadJson: row.payload_json,
-      status: row.status,
-      attempts: row.attempts,
-      createdAt: row.created_at,
-      updatedAt: row.updated_at,
-    }));
+    return this.#ledger.listPendingOutbox(limit);
   }
-
+  confirmRunnerReceipts(keys: string[], at: string) {
+    if (keys.length) this.runInTransaction(() => this.#ledger.confirmReceipts(keys, at));
+  }
+  listProjectTerminals(workspaceId: string, projectId: string) {
+    return this.#db
+      .prepare(`SELECT t.id FROM pty_sessions t JOIN projects p ON p.workspace_id=t.workspace_id AND p.root_path=t.cwd
+       WHERE p.id=? AND t.workspace_id=? AND t.active=1 AND t.owner='human' AND t.run_id IS NULL ORDER BY t.created_at DESC`)
+      .all(projectId, workspaceId)
+      .map((row) => String(row.id));
+  }
   markOutboxStatus(id: number, status: OutboxRecord["status"], nowIso: string): void {
-    this.#db
-      .prepare("UPDATE outbox SET status = ?, attempts = attempts + 1, updated_at = ? WHERE id = ?")
-      .run(status, nowIso, id);
+    return this.#ledger.markOutboxStatus(id, status, nowIso);
   }
 
   // --- Offline FTS5 Search ---
@@ -1298,7 +1190,7 @@ export class SqliteStorage {
         `SELECT id, workspace_id, goal_id, recorded_at, summary, content
          FROM goal_progress
          WHERE goal_id = ?
-         ORDER BY recorded_at ASC, id ASC
+         ORDER BY recorded_at DESC, rowid DESC
          LIMIT ?`,
       )
       .all(goalId, limit) as Array<{
@@ -1309,7 +1201,7 @@ export class SqliteStorage {
       summary: string;
       content: string | null;
     }>;
-    return rows.map((row) => ({
+    return rows.reverse().map((row) => ({
       progressId: row.id,
       workspaceId: row.workspace_id,
       goalId: row.goal_id,

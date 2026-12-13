@@ -21,6 +21,7 @@ type Options = {
   nowMs: () => number;
   isBusy: (botId: string, threadId: string) => boolean;
   stateDir?: string;
+  gate?: (receipt: BotPlanReceipt, active: boolean) => boolean;
 };
 const iso = (time: number) => new Date(time).toISOString();
 const keyOf = (f: BotPlanFinding) => JSON.stringify([f.runId, f.kind, f.approvalId, f.checkId]);
@@ -323,11 +324,15 @@ export class BotPlanService {
       return this.projectReports(records).filter((r) => !input.unreadOnly || !r.readAt);
     });
   }
-  private claim(r: BotPlanReceipt, now: number) {
+  private claim(r: BotPlanReceipt, now: number, active = false) {
     if (!r.notify || !r.completedAt || Date.parse(r.completedAt) < now - 300_000) return false;
     const plan = this.store.get(r.planId);
     return (
-      !!plan && !plan.paused && mayNotify(plan, now) && this.store.claimNotification(r.id, iso(now))
+      !!plan &&
+      !plan.paused &&
+      mayNotify(plan, now) &&
+      (this.options.gate?.(r, active) ?? true) &&
+      this.store.claimNotification(r.id, iso(now))
     );
   }
   notifications(input: Scope) {
@@ -337,7 +342,7 @@ export class BotPlanService {
       this.reports({ ...input, unreadOnly: true }).filter((r) => this.claim(r, now)),
     );
   }
-  inbox(claim: boolean) {
+  inbox(claim: boolean, active = false) {
     const now = this.now;
     // A CLI lease alone does not authorize the desktop's cross-Bot inbox.
     if (this.leases.desktop <= now) return [];
@@ -352,7 +357,7 @@ export class BotPlanService {
           projectId: r.projectId,
           botName: bot.name,
           count: r.findings.filter((f) => !f.resolved).length,
-          claimed: claim && this.claim(r, now),
+          claimed: claim && this.claim(r, now, active),
         }));
       }),
     );
@@ -390,7 +395,7 @@ export function createBotPlanRouter(service: BotPlanService) {
     run: api.run.handler(({ input }) => service.run(input)),
     history: api.history.handler(({ input }) => service.history(input)),
     reports: api.reports.handler(({ input }) => service.reports(input)),
-    inbox: api.inbox.handler(({ input }) => service.inbox(input.claim)),
+    inbox: api.inbox.handler(({ input }) => service.inbox(input.claim, input.active)),
     notifications: api.notifications.handler(({ input }) => service.notifications(input)),
     read: api.read.handler(({ input }) => service.read(input)),
   });

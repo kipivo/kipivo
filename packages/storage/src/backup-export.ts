@@ -208,6 +208,12 @@ export async function createOnlineBackup(
     snapshot.exec("BEGIN IMMEDIATE");
     new BotJobStore(snapshot).pauseAll();
     new BotAutomationStore(snapshot).pauseAll();
+    // A backup carries no authority to contact a model or reuse a machine-local CLI session.
+    snapshot.exec(`
+      UPDATE bot_assistant SET body=json_set(body,'$.enabled',json('false'),'$.version',json_extract(body,'$.version')+1) WHERE kind='workflow';
+      DELETE FROM bot_assistant WHERE kind IN ('policy','executor','session','notice','compact','probe');
+      UPDATE bot_assistant SET body=json_set(body,'$.read',json('true'),'$.delivery','suppressed') WHERE kind='event';
+    `);
     // Derived, machine-local indexes are rebuilt only on request.
     const indexed = snapshot.prepare("SELECT 1 FROM bot_knowledge LIMIT 1").get();
     snapshot.exec(

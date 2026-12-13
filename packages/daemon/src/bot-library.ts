@@ -405,6 +405,7 @@ export class BotLibraryService {
           item.turnId,
         );
       this.store.decide(input.turnId, input.accept);
+      this.options.storage.assistant.discardCandidate(bot, input.turnId);
       return true;
     });
   }

@@ -44,7 +44,7 @@ export const botPlansContract = {
       }),
     )
     .output(z.array(BotPlanReceiptSchema)),
-  inbox: oc.input(z.object({ claim: z.boolean() })).output(
+  inbox: oc.input(z.object({ claim: z.boolean(), active: z.boolean().optional() })).output(
     z.array(
       BotPlanReceiptSchema.pick({
         id: true,

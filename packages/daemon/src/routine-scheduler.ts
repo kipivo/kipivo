@@ -10,6 +10,7 @@ export interface RoutineSchedulerStats {
 
 export interface RoutineSchedulerOptions {
   proactive: ProactiveOrchestrator;
+  assistant?: { tick(): void };
   botPlans?: { tick(nowMs: number): void };
   botJobs?: { tick(nowMs: number): void };
   botKnowledge?: { tick(nowMs: number): Promise<void> };
@@ -35,6 +36,7 @@ export class RoutineScheduler {
   readonly #botKnowledge?: RoutineSchedulerOptions["botKnowledge"];
   readonly #botAutomations?: RoutineSchedulerOptions["botAutomations"];
   readonly #botJobs?: RoutineSchedulerOptions["botJobs"];
+  readonly #assistant?: RoutineSchedulerOptions["assistant"];
   readonly #botPlans?: RoutineSchedulerOptions["botPlans"];
   readonly #proactive: ProactiveOrchestrator;
   readonly #intervalMs: number;
@@ -48,6 +50,7 @@ export class RoutineScheduler {
 
   constructor(options: RoutineSchedulerOptions) {
     this.#proactive = options.proactive;
+    this.#assistant = options.assistant;
     this.#botPlans = options.botPlans;
     this.#botJobs = options.botJobs;
     this.#botKnowledge = options.botKnowledge;
@@ -102,6 +105,7 @@ export class RoutineScheduler {
       if (results.length > 0 && this.#onTriggered) {
         await this.#onTriggered(results);
       }
+      this.#assistant?.tick();
       return results;
     } finally {
       this.#inFlight = false;

@@ -17,7 +17,7 @@ export interface BotRepository {
   access(bot: Bot, projectId: string, access: BotFolder["access"]): void;
   unbind(bot: Bot, projectId: string): void;
   append(turn: BotTurn): void;
-  find(bot: Bot, field: "id" | "request_id", value: string): BotTurn | undefined;
+  find(bot: Bot, field: "id" | "request_id" | "run_id", value: string): BotTurn | undefined;
   history(bot: Bot, threadId: string, before?: string): BotTurn[];
   attachRun(turn: BotTurn, runId: string): void;
 }
@@ -35,6 +35,7 @@ export interface BotAnswerPort {
     autoRoute?: boolean;
     modelProfile?: string;
     modelRevision?: string;
+    contextDigest?: string;
     threadId?: string;
     search?: string;
     smartSearch?: boolean;

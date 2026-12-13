@@ -15,6 +15,12 @@ export const botWorkbenchContract = {
   choices: oc.input(z.object({})).output(
     z.array(
       BotDeskChoiceSchema.extend({
+        progress: z.object({
+          active: z.number(),
+          approvals: z.number(),
+          failed: z.number(),
+          unread: z.number(),
+        }),
         models: z.array(
           z.object({
             name: z.string(),

@@ -1,3 +1,4 @@
+import { recall } from "./assistant-memory.js";
 import { githubObservation } from "./bot-automations-github.js";
 import { reviewBot } from "./bot-review.js";
 import { createHash, randomUUID } from "node:crypto";
@@ -128,8 +129,8 @@ export class BotAutomationService {
       bot.name,
       bot.instructions,
       bot.memory,
+      recall(this.db, bot, [folder.id], config.prompt, false),
       this.db.botStudio.guidance(bot, [folder.id]),
-      this.db.botLibrary.context(bot, [folder.id], config.prompt),
       bot.skills.map((name) => [name, this.options.engine.skills.get(name)]),
       settings,
       folder.id,

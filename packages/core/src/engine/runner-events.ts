@@ -39,7 +39,7 @@ export class RunnerEventCoordinator {
     return this.#pendingFlush;
   }
   async #flush(): Promise<number> {
-    const pending = this.#ctx.storage.listPendingOutbox();
+    const pending = this.#ctx.storage.listPendingOutbox(-1);
     let dispatched = 0;
     for (const item of pending) {
       if (item.kind === "runner.send") {
@@ -52,9 +52,16 @@ export class RunnerEventCoordinator {
         ) {
           const run = this.#ctx.storage.getRunByExecutionId(msg.executionId);
           if (
-            run &&
-            (!authorizedRun(this.#ctx, run) ||
-              (msg.type === "execution.start" && msg.environment !== run.environment))
+            !run ||
+            (msg.type === "execution.start" && run.status !== "dispatching") ||
+            (msg.type === "merge.execute" && run.status !== "succeeded")
+          ) {
+            this.#ctx.storage.markOutboxStatus(item.id, "failed", this.#ctx.clock.nowIso());
+            continue;
+          }
+          if (
+            !authorizedRun(this.#ctx, run) ||
+            (msg.type === "execution.start" && msg.environment !== run.environment)
           ) {
             this.#ctx.storage.markOutboxStatus(item.id, "failed", this.#ctx.clock.nowIso());
             if (msg.type === "execution.start")
@@ -70,8 +77,10 @@ export class RunnerEventCoordinator {
             continue;
           }
         }
-        await this.#ctx.runner.send(msg);
+        // Claim before I/O. A disconnect leaves an uncertain dispatch, never a retryable write.
         this.#ctx.storage.markOutboxStatus(item.id, "dispatched", this.#ctx.clock.nowIso());
+        await this.#ctx.runner.send(msg, item.dedupeKey);
+        this.#ctx.storage.markOutboxStatus(item.id, "acked", this.#ctx.clock.nowIso());
         dispatched += 1;
       }
     }
@@ -117,8 +126,8 @@ export class RunnerEventCoordinator {
     ]);
     const executionIds = active.map((run) => run.executionId);
     // Core alone decides which worktrees are still reviewable after a Runner restart.
-    const reviewable = this.#ctx.storage.listRunsByStatuses(["succeeded"]);
-    this.interruptChecks(reviewable);
+    const reviewable = this.#ctx.storage.listRunsByStatuses(["succeeded", "failed", "interrupted"]);
+    const ptyIds = this.#ctx.storage.listActivePtyIds();
     const workspaces = [...active, ...reviewable].flatMap((run) => {
       if (!run.worktreePath) return [];
       if (!authorizedRun(this.#ctx, run)) return [];
@@ -135,8 +144,14 @@ export class RunnerEventCoordinator {
         },
       ];
     });
-    if (executionIds.length || workspaces.length) {
-      await this.#ctx.runner.send({ type: "execution.reconcile", executionIds, workspaces });
+    await this.#ctx.runner.send({
+      type: "execution.reconcile",
+      executionIds,
+      workspaces,
+      inventory: { ptyIds },
+    });
+    for (const ptyId of ptyIds) {
+      await this.#ctx.runner.send({ type: "pty.snapshot.request", ptyId });
     }
     return executionIds;
   }
@@ -173,6 +188,12 @@ export class RunnerEventCoordinator {
         if (event) {
           this.#dispatcher.emitWorkspaceEvent(event);
           this.#harnessExecutor.claim(event.entityId);
+        } else {
+          const run = this.#ctx.storage.getRunByExecutionId(msg.executionId);
+          if (!run || !["running", "awaiting_approval", "cancelling"].includes(run.status))
+            void this.#ctx.runner
+              .send({ type: "execution.release", executionId: msg.executionId })
+              .catch(() => {});
         }
         return;
       }
@@ -211,6 +232,66 @@ export class RunnerEventCoordinator {
           },
           run.id,
         );
+        return;
+      }
+
+      case "checkpoint.created":
+      case "checkpoint.restored": {
+        const storage = this.#ctx.storage;
+        const event = storage.runInTransaction(() => {
+          const run = storage.getRunByExecutionId(msg.executionId);
+          if (!run) return null;
+          const workspaceId = run.workspaceId;
+          if (msg.type === "checkpoint.created") {
+            const id = "cp_" + msg.callId;
+            if (
+              storage.getCheckpoint(id) ||
+              !storage.hasWorkspaceEvent(workspaceId, "checkpoint.intent." + msg.callId, run.id)
+            )
+              return null;
+            const checkpoint = {
+              id,
+              workspaceId,
+              runId: run.id,
+              commitSha: msg.commitSha,
+              label: "Checkpoint " + msg.commitSha.slice(0, 8),
+              createdAt: nowIso,
+            };
+            storage.insertCheckpoint(checkpoint);
+            return storage.appendWorkspaceEvent({
+              eventId: this.#ctx.ids.next("ev"),
+              workspaceId,
+              entityType: "checkpoint",
+              entityId: id,
+              version: 1,
+              at: nowIso,
+              kind: "checkpoint.created",
+              payload: checkpoint,
+            });
+          }
+          const eventId = "restore.result." + msg.restoreId;
+          if (
+            storage.getCheckpoint(msg.checkpointId)?.runId !== run.id ||
+            !storage.hasWorkspaceEvent(
+              workspaceId,
+              "restore.intent." + msg.restoreId,
+              msg.checkpointId,
+            ) ||
+            storage.hasWorkspaceEvent(workspaceId, eventId, msg.checkpointId)
+          )
+            return null;
+          return storage.appendWorkspaceEvent({
+            eventId,
+            workspaceId,
+            entityType: "checkpoint",
+            entityId: msg.checkpointId,
+            version: 1,
+            at: nowIso,
+            kind: msg.ok ? "checkpoint.restored" : "checkpoint.restore.failed",
+            payload: { runId: run.id, checkpointId: msg.checkpointId, restoreId: msg.restoreId },
+          });
+        });
+        if (event) this.#dispatcher.emitWorkspaceEvent(event);
         return;
       }
 
@@ -307,6 +388,14 @@ export class RunnerEventCoordinator {
       }
 
       case "execution.reconcile.result": {
+        if (msg.activeCheckIds) {
+          const active = new Set(msg.activeCheckIds);
+          this.interruptChecks(
+            this.#ctx.storage
+              .listRunsByStatuses(["succeeded"])
+              .filter((r) => r.lastCheck && !active.has(r.lastCheck.checkId)),
+          );
+        }
         for (const entry of msg.entries) {
           const run = this.#ctx.storage.getRunByExecutionId(entry.executionId);
           if (!run || !this.#ctx.onRunClaimed || this.#harnessExecutor.isActive(run.id)) continue;
@@ -391,8 +480,9 @@ export class RunnerEventCoordinator {
       }
 
       case "pty.exited": {
+        this.#ptySnapshots.delete(msg.ptyId);
         const pty = this.#ctx.storage.getPtySession(msg.ptyId);
-        if (!pty) return;
+        if (!pty?.active) return;
         const event = this.#ctx.storage.runInTransaction(() => {
           this.#ctx.storage.updatePtySession(msg.ptyId, { active: false });
           return this.#ctx.storage.appendWorkspaceEvent({

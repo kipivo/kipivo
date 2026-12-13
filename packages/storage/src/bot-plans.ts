@@ -36,7 +36,7 @@ export class BotPlanStore {
   snapshot(workspaceId: string, projectId: string) {
     // Project only the fields used by the local monitor. Summaries, prompts and approval payloads stay in SQLite.
     const runs = this.db
-      .prepare(`SELECT id,task_id AS taskId,status,
+      .prepare(`SELECT id,task_id AS taskId,status,updated_at AS updatedAt,
       json_extract(last_check_json,'$.status') AS checkStatus,
       json_extract(last_check_json,'$.checkId') AS checkId
       FROM runs WHERE workspace_id=? AND project_id=?
@@ -45,6 +45,7 @@ export class BotPlanStore {
       id: string;
       taskId: string;
       status: string;
+      updatedAt: string;
       checkStatus: string | null;
       checkId: string | null;
     }>;

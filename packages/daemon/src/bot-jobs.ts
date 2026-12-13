@@ -1,3 +1,5 @@
+import { jobPolicy } from "@kipivo/core";
+import { recall } from "./assistant-memory.js";
 import { createHash, randomUUID } from "node:crypto";
 import { z } from "zod";
 import { implement, ORPCError } from "@orpc/server";
@@ -25,16 +27,13 @@ type Options = {
   provider: (name: string) => ProviderProfileStatus | undefined;
   nowMs: () => number;
   active: (now: number) => boolean;
+  runnerCapacity?: () => number;
 };
 const hash = (input: unknown) => createHash("sha256").update(JSON.stringify(input)).digest("hex");
 const requireState = (condition: unknown) => {
   if (!condition) throw new ORPCError("PRECONDITION_FAILED");
 };
-const activeStep = (s: BotJobStep) =>
-  ["dispatching", "running", "awaiting_approval"].includes(s.status);
-const done = (s: BotJobStep) => s.status === "succeeded" || s.status === "accepted";
-const failed = (s: BotJobStep) =>
-  s.status === "failed" || s.status === "uncertain" || s.status === "review_ready";
+const { activeStep, done, failed, validateJobGraph } = jobPolicy;
 const scopeOf = (s: Scope) => ({ botId: s.botId, workspaceId: s.workspaceId });
 
 // Never accept a model-selected Bot, project, execution mode, or grant.
@@ -76,24 +75,13 @@ export function parseJobSuggestion(answer: string, ownerId: string): BotJobStepI
 }
 
 export function validateBotJobGraph(steps: BotJobStepInput[]) {
-  const known = new Map(steps.map((s) => [s.id, s]));
-  const complete = new Set<string>(),
-    visiting = new Set<string>();
-  function visit(id: string) {
-    if (complete.has(id)) return;
-    const step = known.get(id);
-    if (!step || visiting.has(id) || new Set(step.dependsOn).size !== step.dependsOn.length)
-      throw new ORPCError("BAD_REQUEST");
-    visiting.add(id);
-    step.dependsOn.forEach(visit);
-    visiting.delete(id);
-    complete.add(id);
+  try {
+    validateJobGraph(steps);
+  } catch {
+    throw new ORPCError("BAD_REQUEST");
   }
-  if (known.size !== steps.length) throw new ORPCError("BAD_REQUEST");
-  steps.forEach((s) => visit(s.id));
 }
-
-// One local owner. Only explicitly written step instructions cross a Bot boundary. A job
+// Only explicit instructions and optional dependency status codes cross Bot boundaries. A job
 // never forwards run output, files, history, parent prompts, or review answers to another Bot.
 export class BotJobService {
   private readonly jobs;
@@ -138,6 +126,9 @@ export class BotJobService {
     return bot;
   }
   private target(config: BotJobStepInput) {
+    requireState(
+      !config.includeChecks || (config.kind === "review" && config.dependsOn.length > 0),
+    );
     const bot = this.db.bots.list().find((b) => b.id === config.botId);
     if (!bot || bot.disabled) throw new ORPCError("NOT_FOUND");
     const folder = bot.folders.find(
@@ -172,8 +163,8 @@ export class BotJobService {
       settings,
       bot.instructions,
       bot.memory,
+      recall(this.db, bot, folder ? [folder.id] : [], redactSecrets(config.prompt), false),
       this.db.botStudio.guidance(bot, folder ? [folder.id] : []),
-      this.db.botLibrary.context(bot, folder ? [folder.id] : [], redactSecrets(config.prompt)),
       bot.skills,
       identity,
       folder?.access,
@@ -356,6 +347,22 @@ export class BotJobService {
       this.save(job);
       return job;
     });
+  }
+  validateWorkflow(input: BotJobInput) {
+    this.session();
+    this.owner(input);
+    validateBotJobGraph(input.steps);
+    for (const step of input.steps) this.target(step);
+  }
+  workflowDraft(input: BotJobInput, key: string) {
+    this.session();
+    const id = "flow_" + hash([input.workspaceId, input.botId, key]);
+    const prior = this.jobs.get(id);
+    if (prior) {
+      requireState(prior.workspaceId === input.workspaceId && prior.botId === input.botId);
+      return prior;
+    }
+    return this.saveDraft(input, id);
   }
   create(input: BotJobInput) {
     return this.saveDraft(input, randomUUID());
@@ -661,6 +668,17 @@ export class BotJobService {
       return true;
     });
   }
+  private reviewQuestion(id: string, s: BotJobStep) {
+    if (!s.includeChecks) return s.prompt;
+    // Only closed sets of status codes, in dependency order. No user-defined identifiers.
+    const job = this.jobs.get(id);
+    const evidence = s.dependsOn.map((key) => {
+      const step = job?.steps.find((t) => t.id === key);
+      if (!step || !done(step)) throw new Error("BOT_REQUEST_CONFLICT");
+      return { status: step.status, check: step.check ?? "unknown", merged: step.merged };
+    });
+    return s.prompt + "\nDependency status only (no file access): " + JSON.stringify(evidence);
+  }
   private async dispatch(id: string, s: BotJobStep) {
     const requestId = s.requestId!;
     this.inFlight.add(requestId);
@@ -680,7 +698,7 @@ export class BotJobService {
         await this.options.botService.ask({
           ...scopeOf(s),
           initiatedBy: "job",
-          question: s.prompt,
+          question: this.reviewQuestion(id, s),
           projectIds: [],
           requestId,
         });
@@ -713,18 +731,20 @@ export class BotJobService {
       .map((job) => this.monitor(job.id))
       .filter((j): j is BotJob => !!j);
     const busy = new Set(jobs.flatMap((j) => j.steps.filter(activeStep).map((s) => s.botId)));
+    let available =
+      (this.options.runnerCapacity?.() ?? 4) -
+      this.db
+        .listRunsByStatuses(["dispatching", "running", "awaiting_approval", "cancelling"])
+        .filter((r) => r.harnessState !== "finished").length;
     for (const job of jobs) {
       if (job.status !== "active") continue;
       for (const s of job.steps) {
-        if (job.steps.filter(activeStep).length >= job.parallelism || busy.size >= 4) break;
-        if (
-          s.status !== "queued" ||
-          busy.has(s.botId) ||
-          (s.kind === "run" && this.db.bots.hasActiveRun(s.workspaceId)) ||
-          !s.dependsOn.every((id) => job.steps.some((step) => step.id === id && done(step)))
-        )
+        if (busy.size >= 4) break;
+        if (!jobPolicy.readyStep(job, s, busy)) continue;
+        if (s.kind === "run" && (available <= 0 || this.db.bots.hasActiveRun(s.workspaceId)))
           continue;
         if (!this.claim(job, s)) break;
+        if (s.kind === "run") available--;
         busy.add(s.botId);
         void this.dispatch(job.id, s).catch(() => {
           /* The next scan reconciles the durable claim. */

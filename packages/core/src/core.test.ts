@@ -143,6 +143,14 @@ class InMemoryStorage implements StoragePort {
   insertPtySession(pty: PtySession): void {
     this.ptys.set(pty.id, pty);
   }
+  listActivePtyIds() {
+    return [];
+  }
+  hasWorkspaceEvent(ws: string, id: string, entity: string) {
+    return this.events.some(
+      (e) => e.workspaceId === ws && e.eventId === id && e.entityId === entity,
+    );
+  }
   getPtySession(id: string): PtySession | null {
     return this.ptys.get(id) ?? null;
   }
@@ -245,6 +253,10 @@ class FakeRunner implements RunnerPort {
 function createDeps(harness?: HarnessAdapterPort) {
   let now = Date.parse("2026-12-11T08:00:00.000Z");
   const clock: ClockPort = {
+    schedule: (ms, fn) => {
+      const timer = setTimeout(fn, ms);
+      return () => clearTimeout(timer);
+    },
     nowMs: () => now,
     nowIso: () => new Date(now).toISOString(),
   };

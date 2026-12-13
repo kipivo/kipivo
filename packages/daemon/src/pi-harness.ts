@@ -141,6 +141,7 @@ export function readTranscriptRecords(
       // Skip malformed line
     }
   }
+  if (stopAtCheckpointId && out.at(-1)?.checkpointId !== stopAtCheckpointId) return [];
   return out;
 }
 
@@ -316,7 +317,28 @@ export class PiHarnessAdapter implements HarnessAdapterPort {
 
     if (!resolvedKey && !this.#options.streamFn)
       throw new Error("Missing API key. Save it in Settings → Provider Keys.");
-    const tools = createRunnerBridgedTools(ctx, this.#options.mcpTools ?? []);
+    const tools = createRunnerBridgedTools(
+      {
+        ...ctx,
+        executeTool: async (input) => {
+          const result = await ctx.executeTool(input);
+          const dir = this.#options.transcriptDir;
+          if (!ctx.run.environment && dir && result.ok && input.toolName === "checkpoint_create") {
+            const { checkpointId } = JSON.parse(result.outputJson);
+            if (typeof checkpointId === "string")
+              appendTranscriptRecord(dir, {
+                runId: ctx.run.id,
+                role: "tool",
+                content: "Checkpoint",
+                checkpointId,
+                timestamp: new Date().toISOString(),
+              });
+          }
+          return result;
+        },
+      },
+      this.#options.mcpTools ?? [],
+    );
     const skillIndex = ctx.run.environment
       ? botSkillGuidance(ctx.skills)
       : ctx.skills.length > 0

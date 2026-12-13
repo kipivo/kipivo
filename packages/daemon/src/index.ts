@@ -30,7 +30,7 @@ export {
   type RoutineSchedulerOptions,
   type RoutineSchedulerStats,
 } from "./routine-scheduler.js";
-export { StdioRunnerClient, type StdioRunnerClientOptions } from "./runner-process.js";
+export { LocalRunnerClient, type LocalRunnerOptions } from "./runner-process.js";
 export {
   startDaemon,
   type DaemonRuntimeInfo,

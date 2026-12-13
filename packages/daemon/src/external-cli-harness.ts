@@ -8,7 +8,7 @@ export interface ExternalCliAdapterOptions {
   extraArgs?: readonly string[];
 }
 
-function shellEscape(value: string): string {
+export function shellEscape(value: string): string {
   return `'${value.replaceAll("'", "'\\''")}'`;
 }
 
@@ -51,7 +51,6 @@ export class ExternalCliAdapter implements HarnessAdapterPort {
     ctx.emitStreamChunk("tool.call", {
       toolName: "bash",
       adapter: this.name,
-      cmd,
     });
 
     const response = await ctx.executeTool({
@@ -66,11 +65,11 @@ export class ExternalCliAdapter implements HarnessAdapterPort {
     });
 
     if (!response.ok) {
-      throw new Error(`External CLI harness (${this.name}) failed: ${response.outputJson}`);
+      throw new Error(`External CLI harness (${this.name}) failed`);
     }
 
     return {
-      summary: `${this.name} completed: ${response.outputJson}`,
+      summary: `${this.name} completed`,
     };
   }
 }

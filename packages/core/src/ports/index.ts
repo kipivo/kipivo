@@ -17,7 +17,7 @@ import type { CoreToRunnerMessage, RunnerToCoreMessage } from "@kipivo/protocol/
 import type { SkillDocument } from "../skills/index.js";
 
 export interface ClockPort {
-  schedule?(delayMs: number, callback: () => void): () => void;
+  schedule(delayMs: number, callback: () => void): () => void;
   nowMs(): number;
   nowIso(): string;
 }
@@ -96,6 +96,8 @@ export interface StoragePort {
   insertCheckpoint(checkpoint: Checkpoint): void;
   getCheckpoint(id: string): Checkpoint | null;
   insertPtySession(pty: PtySession): void;
+  listActivePtyIds(): string[];
+  hasWorkspaceEvent(workspaceId: string, eventId: string, entityId: string): boolean;
   getPtySession(id: string): PtySession | null;
   updatePtySession(id: string, patch: { cols?: number; rows?: number; active?: boolean }): void;
   insertReviewComment(comment: ReviewComment): void;
@@ -117,7 +119,7 @@ export interface StoragePort {
 }
 
 export interface RunnerPort {
-  send(message: CoreToRunnerMessage): Promise<void>;
+  send(message: CoreToRunnerMessage, operationId?: string): Promise<void>;
   onMessage(handler: (message: RunnerToCoreMessage) => void): () => void;
   onDisconnect?(handler: (reason: string) => void): () => void;
 }

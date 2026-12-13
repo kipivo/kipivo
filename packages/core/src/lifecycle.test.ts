@@ -136,6 +136,14 @@ class InMemoryStorage implements StoragePort {
   insertPtySession(pty: PtySession) {
     this.ptys.set(pty.id, pty);
   }
+  listActivePtyIds() {
+    return [];
+  }
+  hasWorkspaceEvent(ws: string, id: string, entity: string) {
+    return this.events.some(
+      (e) => e.workspaceId === ws && e.eventId === id && e.entityId === entity,
+    );
+  }
   getPtySession(id: string) {
     return this.ptys.get(id) ?? null;
   }
@@ -239,7 +247,14 @@ function makeEngine(harness: HarnessAdapterPort, toolTimeoutMs = 5000) {
   const engine = new KipivoCoreEngine({
     storage,
     runner,
-    clock: { nowMs: () => Date.now(), nowIso: () => new Date().toISOString() },
+    clock: {
+      schedule: (ms, fn) => {
+        const timer = setTimeout(fn, ms);
+        return () => clearTimeout(timer);
+      },
+      nowMs: () => Date.now(),
+      nowIso: () => new Date().toISOString(),
+    },
     ids: { next: (prefix) => `${prefix}_${++idCounter}` },
     hash: { sha256Hex: (input) => createHash("sha256").update(input).digest("hex") },
     harness,

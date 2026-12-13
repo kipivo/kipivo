@@ -507,7 +507,16 @@ export function executeCommandBody(params: {
     case "checkpoint.restore": {
       const run = ctx.storage.getRun(body.runId);
       const checkpoint = ctx.storage.getCheckpoint(body.checkpointId);
-      if (!run || !checkpoint || checkpoint.runId !== run.id) {
+      if (
+        envelope.clientKind !== "local" ||
+        !run ||
+        !checkpoint ||
+        checkpoint.workspaceId !== run.workspaceId ||
+        checkpoint.runId !== run.id ||
+        !run.worktreePath ||
+        run.lastCheck?.status === "running" ||
+        !["succeeded", "failed", "interrupted"].includes(run.status)
+      ) {
         return {
           ok: false,
           commandId: envelope.commandId,
@@ -516,17 +525,18 @@ export function executeCommandBody(params: {
         };
       }
       txOut.emittedEvent = ctx.storage.appendWorkspaceEvent({
-        eventId: ctx.ids.next("ev"),
+        eventId: "restore.intent." + envelope.commandId,
         workspaceId: envelope.workspaceId,
         at: nowIso,
         entityType: "checkpoint",
         entityId: checkpoint.id,
         kind: "checkpoint.restore.requested",
         version: 1,
-        payload: { runId: run.id, checkpointId: checkpoint.id },
+        payload: { runId: run.id, checkpointId: checkpoint.id, restoreId: envelope.commandId },
       });
       const restoreMsg: CoreToRunnerMessage = {
         type: "checkpoint.restore",
+        restoreId: envelope.commandId,
         executionId: run.executionId,
         checkpointId: checkpoint.id,
         commitSha: checkpoint.commitSha,
@@ -615,7 +625,7 @@ export function executeCommandBody(params: {
     case "pty.snapshot":
     case "pty.close": {
       const pty = ctx.storage.getPtySession(body.ptyId);
-      if (!pty || pty.workspaceId !== envelope.workspaceId) {
+      if (!pty?.active || pty.workspaceId !== envelope.workspaceId) {
         return {
           ok: false,
           commandId: envelope.commandId,

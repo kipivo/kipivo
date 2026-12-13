@@ -21,7 +21,7 @@ interface BotDependencies {
   folders: BotFolderPort;
   pauseFolder: (workspaceId: string, botId: string, projectId: string) => void;
   modelProfile: (name?: string) => string;
-  engine: Pick<KipivoCoreEngine, "executeCommand" | "flushOutbox" | "skills">;
+  engine: Pick<KipivoCoreEngine, "commitCommands" | "flushOutbox" | "skills">;
   model: BotAnswerPort;
   clock: ClockPort;
   hash: HashPort;
@@ -173,26 +173,54 @@ export class BotService {
     });
   }
 
-  // A chat turn has no execution tools. Commit both messages together, after the model completes.
-  async ask(
-    input: BotQuestion & { initiatedBy?: "job" },
-    onText?: (partial: string) => void,
-    signal?: AbortSignal,
-  ): Promise<BotTurn> {
+  prepare(input: BotQuestion) {
     const bot = this.resolve(input);
-    const { store, model, ids, clock } = this.#deps;
-    const { attachments, modelProfile, modelRevision, ...record } = input;
+    const { store } = this.#deps;
+    const { modelProfile, modelRevision } = input;
     if ((modelProfile && input.autoRoute) || (modelRevision && !modelProfile))
       throw new Error("BOT_ROUTE_CONFLICT");
-    const attachmentDigest = attachments
-      ? this.#deps.hash.sha256Hex(JSON.stringify(attachments))
-      : undefined;
     const question = redactSecrets(input.question);
     const search = input.search && redactSecrets(input.search);
     const projectIds = [...new Set(input.projectIds ?? bot.folders.map((p) => p.id))].sort();
     const projects = projectIds.map((id) => this.#folder(bot, id));
     if (input.threadId && store.archived(bot, input.threadId)) throw new Error("THREAD_ARCHIVED");
     if ((search || input.smartSearch) && !projects.length) throw new Error("BOT_FOLDER_REQUIRED");
+    const history = input.threadId ? this.history({ ...input, threadId: input.threadId }) : [];
+    if (input.threadId && !history.length) throw new Error("THREAD_NOT_FOUND");
+    const scoped = history.filter(
+      (t) =>
+        t.projectIds?.every((id) => projectIds.includes(id)) &&
+        (!t.run || projectIds.includes(t.run.projectId)),
+    );
+    return {
+      bot,
+      projects,
+      history: scoped,
+      threadId: input.threadId,
+      attachments: input.attachments,
+      autoRoute: input.autoRoute,
+      modelProfile,
+      modelRevision,
+      question,
+      search,
+      smartSearch: input.smartSearch,
+    };
+  }
+
+  // A chat turn has no execution tools. Commit both messages together, after the model completes.
+  async ask(
+    input: BotQuestion & { initiatedBy?: "job" },
+    onText?: (partial: string) => void,
+    signal?: AbortSignal,
+  ): Promise<BotTurn> {
+    const { store, model, ids, clock } = this.#deps;
+    const { attachments, modelProfile, modelRevision: _revision, contextDigest, ...record } = input;
+    const prepared = this.prepare(input);
+    const { bot, question, search } = prepared;
+    const projectIds = prepared.projects.map((p) => p.id);
+    const attachmentDigest = attachments
+      ? this.#deps.hash.sha256Hex(JSON.stringify(attachments))
+      : undefined;
     const previous = store.find(bot, "request_id", input.requestId);
     if (previous) {
       if (
@@ -211,8 +239,6 @@ export class BotService {
         throw new Error("BOT_REQUEST_CONFLICT");
       return previous;
     }
-    const history = input.threadId ? this.history({ ...input, threadId: input.threadId }) : [];
-    if (input.threadId && !history.length) throw new Error("THREAD_NOT_FOUND");
     const threadId = input.threadId ?? ids.next("thread");
     const lock = JSON.stringify([bot.id, input.threadId ?? input.requestId]);
     const request = JSON.stringify([bot.id, "request", input.requestId]);
@@ -221,27 +247,7 @@ export class BotService {
     this.#busy.add(request);
     try {
       signal?.throwIfAborted();
-      // Do not send answers or linked run summaries from a broader scope on narrower follow-ups.
-      const scoped = history.filter(
-        (t) =>
-          t.projectIds?.every((id) => projectIds.includes(id)) &&
-          (!t.run || projectIds.includes(t.run.projectId)),
-      );
-      const reply = await model.answer({
-        bot,
-        projects,
-        history: scoped,
-        threadId: input.threadId,
-        attachments,
-        autoRoute: input.autoRoute,
-        modelProfile,
-        modelRevision,
-        question,
-        search,
-        smartSearch: input.smartSearch,
-        onText,
-        signal,
-      });
+      const reply = await model.answer({ ...prepared, contextDigest, onText, signal });
       signal?.throwIfAborted();
       const current = this.resolve(input);
       for (const id of projectIds) this.#folder(current, id);
@@ -311,42 +317,108 @@ export class BotService {
       throw new Error("BOT_REQUEST_CONFLICT");
     if (!this.#deps.folders.valid(project)) throw new Error("BOT_FOLDER_INVALID");
     if (!runnerAvailable()) throw new Error("HOST_OFFLINE");
-    const invoke = (body: CommandBody) => {
-      const result = engine.executeCommand({
-        v: 1,
-        commandId: `bot_${turn.id}_${body.type}`,
-        nonce: ids.next("nonce"),
-        deviceId: input.remoteDeviceId ?? bot.id,
-        clientKind: input.remoteDeviceId ? "remote" : "local",
-        workspaceId: bot.workspaceId,
-        issuedAt: clock.nowIso(),
-        expiresAt: new Date(clock.nowMs() + 60_000).toISOString(),
-        body,
-      });
-      if (!result.ok) throw new Error(result.code);
-      return result.data;
-    };
-    const taskId = String(
-      invoke({
-        type: "task.create",
-        projectId: project.id,
-        prompt,
-        modelProfile: bot.modelProfile,
-        modelSelectionMode: "pinned",
-      }).taskId,
-    );
-    const task = storage.getTask(taskId);
+    const runId = engine.commitCommands((execute) => {
+      const invoke = (body: CommandBody) => {
+        const result = execute({
+          v: 1,
+          commandId: `bot_${turn.id}_${body.type}`,
+          nonce: ids.next("nonce"),
+          deviceId: input.remoteDeviceId ?? bot.id,
+          clientKind: input.remoteDeviceId ? "remote" : "local",
+          workspaceId: bot.workspaceId,
+          issuedAt: clock.nowIso(),
+          expiresAt: new Date(clock.nowMs() + 60_000).toISOString(),
+          body,
+        });
+        if (!result.ok) throw new Error(result.code);
+        return result.data;
+      };
+      const taskId = String(
+        invoke({
+          type: "task.create",
+          projectId: project.id,
+          prompt,
+          modelProfile: bot.modelProfile,
+          modelSelectionMode: "pinned",
+        }).taskId,
+      );
+      const task = storage.getTask(taskId);
+      if (
+        !task ||
+        task.workspaceId !== bot.workspaceId ||
+        task.projectId !== project.id ||
+        task.prompt !== prompt ||
+        task.modelProfile !== bot.modelProfile
+      )
+        throw new Error("BOT_REQUEST_CONFLICT");
+      const runId = String(invoke({ type: "run.start", taskId }).runId);
+      if (storage.getRun(runId)?.taskId !== taskId) throw new Error("BOT_REQUEST_CONFLICT");
+      store.attachRun(turn, runId);
+      return runId;
+    });
+    await engine.flushOutbox();
+    return { runId };
+  }
+
+  async recover(bot: Bot, input: { parentId: string; threadId: string; checkpointId?: string }) {
+    const { store, storage, engine, clock, ids, runnerAvailable } = this.#deps;
+    const parent = storage.getRun(input.parentId);
+    const turn = store.find(bot, "run_id", input.parentId);
     if (
-      !task ||
-      task.workspaceId !== bot.workspaceId ||
-      task.projectId !== project.id ||
-      task.prompt !== prompt ||
-      task.modelProfile !== bot.modelProfile
+      !parent ||
+      !turn ||
+      turn.threadId !== input.threadId ||
+      parent.workspaceId !== bot.workspaceId ||
+      parent.retryBlocked ||
+      parent.environment !== bot.environment ||
+      !runnerAvailable() ||
+      store.archived(bot, turn.threadId) ||
+      store.hasActiveRun(bot.workspaceId, parent.projectId)
     )
       throw new Error("BOT_REQUEST_CONFLICT");
-    const runId = String(invoke({ type: "run.start", taskId }).runId);
-    if (storage.getRun(runId)?.taskId !== taskId) throw new Error("BOT_REQUEST_CONFLICT");
-    store.attachRun(turn, runId);
+    const runId = engine.commitCommands((execute) => {
+      const now = clock.nowIso();
+      const result = execute({
+        v: 1,
+        commandId: "recover_" + parent.id,
+        deviceId: bot.id,
+        clientKind: "local",
+        nonce: ids.next("nonce"),
+        workspaceId: bot.workspaceId,
+        issuedAt: now,
+        expiresAt: new Date(clock.nowMs() + 60000).toISOString(),
+        body: input.checkpointId
+          ? { type: "run.fork", parentRunId: parent.id, checkpointId: input.checkpointId }
+          : { type: "run.start", taskId: parent.taskId },
+      });
+      if (!result.ok) throw new Error(result.code);
+      const runId = String(result.data.runId);
+      const next = storage.getRun(runId);
+      if (
+        !next ||
+        next.workspaceId !== bot.workspaceId ||
+        next.taskId !== parent.taskId ||
+        next.projectId !== parent.projectId
+      )
+        throw new Error("BOT_REQUEST_CONFLICT");
+      if (!result.replayed)
+        store.append({
+          workspaceId: bot.workspaceId,
+          botId: bot.id,
+          id: ids.next("turn"),
+          requestId: ids.next("request"),
+          threadId: turn.threadId,
+          projectIds: [parent.projectId],
+          question: "Recover task " + parent.id,
+          answer: input.checkpointId
+            ? "Forked checkpoint " + input.checkpointId
+            : "Started a new attempt",
+          createdAt: now,
+          references: [],
+          runId,
+        });
+      return runId;
+    });
     await engine.flushOutbox();
     return { runId };
   }

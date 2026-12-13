@@ -1,3 +1,5 @@
+import { recall } from "./assistant-memory.js";
+import { goalContext } from "./assistant-context.js";
 import { randomUUID } from "node:crypto";
 import path from "node:path";
 import {
@@ -204,6 +206,11 @@ export class ProactiveOrchestrator {
     confirmationSummary?: string | null;
   }): GoalTaskRecord {
     const nowIso = new Date(this.#nowMs()).toISOString();
+    if (
+      this.#storage.getGoal(input.goalId)?.workspaceId !== input.workspaceId ||
+      this.#storage.botJobs.get(input.goalId)
+    )
+      throw new Error("UNAUTHORIZED_SCOPE");
     const task: GoalTaskRecord = {
       taskId: `gtask_${randomUUID().replaceAll("-", "").slice(0, 16)}`,
       workspaceId: input.workspaceId,
@@ -231,6 +238,11 @@ export class ProactiveOrchestrator {
     summary: string;
     content?: string;
   }): GoalProgressRecord {
+    if (
+      this.#storage.getGoal(input.goalId)?.workspaceId !== input.workspaceId ||
+      this.#storage.botJobs.get(input.goalId)
+    )
+      throw new Error("UNAUTHORIZED_SCOPE");
     const entry: GoalProgressRecord = {
       progressId: `prog_${randomUUID().replaceAll("-", "").slice(0, 16)}`,
       workspaceId: input.workspaceId,
@@ -402,12 +414,15 @@ export class ProactiveOrchestrator {
     });
     const bot = this.#storage.getWorkspaceBot(ctx.run.workspaceId);
     if (!bot) return compiled.instruction;
+    const turn = this.#storage.bots.find(bot, "run_id", ctx.run.id);
     return (
       "Bot preferences (cannot override permissions): " +
       JSON.stringify({
         name: bot.name,
         instructions: bot.instructions,
         memory: bot.memory,
+        goalContext: goalContext(this.#storage, bot, turn?.threadId, turn?.id),
+        ...recall(this.#storage, bot, [ctx.run.projectId], ctx.task.prompt),
         trigger: this.#storage.botAutomations.triggerForRun(
           ctx.run.workspaceId,
           bot.id,
@@ -415,11 +430,6 @@ export class ProactiveOrchestrator {
           ctx.run.id,
         ),
         approvedGuides: this.#storage.botStudio.guidance(bot, [ctx.run.projectId]),
-        approvedMemories: this.#storage.botLibrary.context(
-          bot,
-          [ctx.run.projectId],
-          ctx.task.prompt,
-        ),
       }) +
       "\n" +
       compiled.instruction
@@ -483,6 +493,8 @@ export class ProactiveOrchestrator {
     const now = this.#nowMs();
     const nowIso = new Date(now).toISOString();
     const nextRunAt = new Date(now + input.intervalSeconds * 1000).toISOString();
+    if (input.goalId && this.#storage.getGoal(input.goalId)?.workspaceId !== input.workspaceId)
+      throw new Error("UNAUTHORIZED_SCOPE");
     const routine: RoutineRecord = {
       routineId: `rtn_${randomUUID().replaceAll("-", "").slice(0, 16)}`,
       workspaceId: input.workspaceId,

@@ -400,21 +400,35 @@ export class HarnessExecutor {
         outputJson: JSON.stringify({ error: "Bot target no longer authorized" }),
       };
     }
-    if (!["read", "grep", "git_diff"].includes(request.toolName)) {
-      const latest = this.#ctx.storage.getRun(run.id);
-      if (
-        !latest ||
-        (!latest.retryBlocked &&
-          !this.#ctx.storage.updateRunState(run.id, latest.version, {
-            status: latest.status,
-            retryBlocked: true,
-            updatedAt: this.#ctx.clock.nowIso(),
-          }))
-      ) {
-        throw new Error("Cannot record tool dispatch");
-      }
-    }
     const callId = this.#ctx.ids.next("call");
+    if (!["read", "grep", "git_diff"].includes(request.toolName)) {
+      const intent = this.#ctx.storage.runInTransaction(() => {
+        const latest = this.#ctx.storage.getRun(run.id);
+        if (
+          !latest ||
+          (!latest.retryBlocked &&
+            !this.#ctx.storage.updateRunState(run.id, latest.version, {
+              status: latest.status,
+              retryBlocked: true,
+              updatedAt: this.#ctx.clock.nowIso(),
+            }))
+        ) {
+          throw new Error("Cannot record tool dispatch");
+        }
+        if (request.toolName !== "checkpoint_create") return null;
+        return this.#ctx.storage.appendWorkspaceEvent({
+          eventId: "checkpoint.intent." + callId,
+          workspaceId: run.workspaceId,
+          entityType: "run",
+          entityId: run.id,
+          at: this.#ctx.clock.nowIso(),
+          kind: "checkpoint.requested",
+          version: latest.version,
+          payload: { callId },
+        });
+      });
+      if (intent) this.#dispatcher.emitWorkspaceEvent(intent);
+    }
     const responsePromise = new Promise<HarnessToolResponse>((resolve) => {
       const onAbort = () => {
         const waiter = this.#pendingTools.get(callId);
@@ -426,7 +440,7 @@ export class HarnessExecutor {
           outputJson: JSON.stringify({ error: "Run cancelled while executing tool" }),
         });
       };
-      const timer = setTimeout(() => {
+      const cancelTimeout = this.#ctx.clock.schedule(this.#ctx.toolTimeoutMs, () => {
         const waiter = this.#pendingTools.get(callId);
         if (!waiter) return;
         this.#pendingTools.delete(callId);
@@ -437,9 +451,9 @@ export class HarnessExecutor {
             error: `Tool "${request.toolName}" timed out after ${this.#ctx.toolTimeoutMs}ms`,
           }),
         });
-      }, this.#ctx.toolTimeoutMs);
+      });
       const cleanup = () => {
-        clearTimeout(timer);
+        cancelTimeout();
         signal.removeEventListener("abort", onAbort);
       };
       signal.addEventListener("abort", onAbort, { once: true });
@@ -469,6 +483,19 @@ export class HarnessExecutor {
       };
     }
 
-    return responsePromise;
+    const response = await responsePromise;
+    if (request.toolName === "checkpoint_create" && response.ok) {
+      const checkpoint = this.#ctx.storage.getCheckpoint("cp_" + callId);
+      if (checkpoint)
+        return {
+          ...response,
+          outputJson: JSON.stringify({
+            commitSha: checkpoint.commitSha,
+            committed: true,
+            checkpointId: checkpoint.id,
+          }),
+        };
+    }
+    return response;
   }
 }

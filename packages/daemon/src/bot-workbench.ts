@@ -73,7 +73,10 @@ export class BotWorkbenchService {
     return this.options.storage.bots
       .list()
       .filter((bot) => !bot.disabled)
-      .map((bot) => ({ ...choice(bot), models }));
+      .map((bot) => {
+        const progress = this.options.storage.assistant.progress(bot, new Date().toISOString());
+        return { ...choice(bot), models, progress };
+      });
   }
   snapshot(now = Date.now()): BotDesk {
     const { storage, folders } = this.options;

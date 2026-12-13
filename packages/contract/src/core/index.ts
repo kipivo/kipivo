@@ -5,6 +5,7 @@ import { botKnowledgeContract } from "./bot-knowledge.js";
 import { botLibraryContract } from "./bot-library.js";
 import { botJobsContract } from "./bot-jobs.js";
 import { botPlansContract } from "./bot-plans.js";
+import { assistantContract } from "./assistant.js";
 import { botStudioContract } from "./bot-studio.js";
 import { oc } from "@orpc/contract";
 import {
@@ -28,6 +29,7 @@ import {
   BotThreadSchema,
   CheckpointSchema,
   CommandErrorCodeSchema,
+  PtyDimensionSchema,
   EntityIdSchema,
   ProjectKindSchema,
   ProjectSchema,
@@ -72,8 +74,8 @@ export const SkillSummarySchema = z.object({
 export const PtySnapshotOutputSchema = z
   .object({
     ptyId: EntityIdSchema,
-    cols: z.number().int().positive(),
-    rows: z.number().int().positive(),
+    cols: PtyDimensionSchema,
+    rows: PtyDimensionSchema,
     cursorRow: z.number().int().nonnegative(),
     cursorCol: z.number().int().nonnegative(),
     screenText: z.string(),
@@ -224,6 +226,7 @@ const modelSource = z
 export const coreContract = {
   botPlans: botPlansContract,
   botLibrary: botLibraryContract,
+  assistant: assistantContract,
   botStudio: botStudioContract,
   botWorkbench: botWorkbenchContract,
   botJobs: botJobsContract,
@@ -406,6 +409,9 @@ export const coreContract = {
     list: oc.output(z.array(SkillSummarySchema)),
   },
   pty: {
+    list: oc
+      .input(z.object({ workspaceId: EntityIdSchema, projectId: EntityIdSchema }))
+      .output(z.array(EntityIdSchema)),
     snapshot: oc.input(z.object({ ptyId: EntityIdSchema })).output(PtySnapshotOutputSchema),
   },
   backup: {

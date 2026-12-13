@@ -285,13 +285,13 @@ export class ApprovalCoordinator {
     });
 
     const decisionPromise = new Promise<"allow" | "deny">((resolve) => {
-      const clear = this.#ctx.clock.schedule?.(this.#ctx.approvalTtlMs, () => {
+      const clear = this.#ctx.clock.schedule(this.#ctx.approvalTtlMs, () => {
         if (!this.#pendingApprovals.has(approval.id)) return;
         this.#expire(approval.id);
         onTimeout();
       });
       const onAbort = () => {
-        clear?.();
+        clear();
         this.#expire(approval.id);
         if (this.#pendingApprovals.delete(approval.id)) {
           resolve("deny");
@@ -300,7 +300,7 @@ export class ApprovalCoordinator {
       signal.addEventListener("abort", onAbort, { once: true });
       this.#pendingApprovals.set(approval.id, {
         resolve: (decision) => {
-          clear?.();
+          clear();
           signal.removeEventListener("abort", onAbort);
           resolve(decision);
         },

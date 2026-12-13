@@ -164,14 +164,55 @@ export class KipivoCoreEngine {
     return project;
   }
 
+  // Compose Bot task creation, run registration and conversation linking in one commit.
+  // Synchronous listeners must never observe a partial or rolled-back handoff.
+  commitCommands<T>(apply: (execute: (input: CommandEnvelope) => CommandResult) => T): T {
+    const publish: (() => void)[] = [];
+    const result = this.#ctx.storage.runInTransaction(() =>
+      apply((input) => this.#executeCommand(input, publish)),
+    );
+    for (const notify of publish) notify();
+    return result;
+  }
+
   executeCommand(rawEnvelope: CommandEnvelope): CommandResult {
+    return this.#executeCommand(rawEnvelope);
+  }
+  #executeCommand(rawEnvelope: CommandEnvelope, afterCommit?: (() => void)[]): CommandResult {
     const envelope = CommandEnvelopeSchema.parse(rawEnvelope);
     const nowMs = this.#ctx.clock.nowMs();
     const nowIso = this.#ctx.clock.nowIso();
 
+    const digest = this.#ctx.hash.sha256Hex(
+      JSON.stringify(
+        [
+          envelope.workspaceId,
+          envelope.deviceId,
+          envelope.clientKind,
+          envelope.expectedVersion,
+          envelope.body,
+        ],
+        (_key, value: unknown) =>
+          value && typeof value === "object" && !Array.isArray(value)
+            ? Object.fromEntries(
+                Object.entries(value).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)),
+              )
+            : value,
+      ),
+    );
     const existingReceipt = this.#ctx.storage.getCommandReceipt(envelope.commandId);
     if (existingReceipt) {
-      const parsed = JSON.parse(existingReceipt.resultJson) as CommandResult;
+      const { digest: recorded, result: parsed } = JSON.parse(existingReceipt.resultJson) as {
+        digest: string;
+        result: CommandResult;
+      };
+      if (digest !== recorded)
+        return {
+          ok: false,
+          commandId: envelope.commandId,
+          code: "REPLAY_DETECTED",
+          message: "Command ID already bound to a different request",
+        };
       return parsed.ok ? { ...parsed, replayed: true } : parsed;
     }
 
@@ -222,7 +263,7 @@ export class KipivoCoreEngine {
             deviceId: envelope.deviceId,
             nonce: envelope.nonce,
             commandType: envelope.body.type,
-            resultJson: JSON.stringify(res),
+            resultJson: JSON.stringify({ digest, result: res }),
             createdAt: nowIso,
           });
         }
@@ -260,19 +301,33 @@ export class KipivoCoreEngine {
       }
       this.#dispatcher.emitWorkspaceEvent(event);
     };
-    if (txOut.emittedEvent) publish(txOut.emittedEvent);
-    for (const extra of txOut.extraEmittedEvents) publish(extra);
-    if (txOut.resolvedApprovalSignal) {
-      this.#approvals.resolvePendingWaiter(txOut.resolvedApprovalSignal);
-    }
-    if (txOut.cancelledRunId) {
-      this.#harnessExecutor.cancelRun(
-        txOut.cancelledRunId,
-        txOut.cancelledReason ?? "Run cancelled",
-      );
-    }
-
+    const deliver = () => {
+      if (txOut.emittedEvent) publish(txOut.emittedEvent);
+      for (const extra of txOut.extraEmittedEvents) publish(extra);
+      if (txOut.resolvedApprovalSignal) {
+        this.#approvals.resolvePendingWaiter(txOut.resolvedApprovalSignal);
+      }
+      if (txOut.cancelledRunId) {
+        this.#harnessExecutor.cancelRun(
+          txOut.cancelledRunId,
+          txOut.cancelledReason ?? "Run cancelled",
+        );
+      }
+    };
+    if (afterCommit) afterCommit.push(deliver);
+    else deliver();
     return result;
+  }
+
+  retireUnconfirmedDispatches() {
+    // Pending messages from a previous host epoch must never fire on an unrelated RPC.
+    // Recover executions by identity; other side effects require fresh user intent.
+    const { storage, clock } = this.#ctx;
+    storage.runInTransaction(() => {
+      for (const row of storage.listPendingOutbox(-1)) {
+        if (row.kind === "runner.send") storage.markOutboxStatus(row.id, "failed", clock.nowIso());
+      }
+    });
   }
 
   flushOutbox(): Promise<number> {

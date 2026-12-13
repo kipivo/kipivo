@@ -1,17 +1,20 @@
+import { acquireHostLease } from "./host-lease.js";
 import { BotConsultations } from "./bot-consult.js";
 import { BotChatRequests } from "./bot-chat-requests.js";
-import { withBotErrors } from "./bot-errors.js";
+import { createBotRouter } from "./bot-router.js";
 import { BotMcpService, createBotMcpRouter } from "./bot-mcp.js";
 import { BotMcpEndpointSchema } from "@kipivo/protocol/domain";
 import { createBotWorkbenchRouter } from "./bot-workbench.js";
 import { createBotFolders, outsideProfiles } from "./bot-folders.js";
+import { AssistantOperations } from "./assistant-operations.js";
+import { Assistant } from "./assistant.js";
+import { AssistantExecutors } from "./assistant-executors.js";
 import { BotStudio, studioRouter } from "./bot-studio.js";
 import { createBotLibraryRouter } from "./bot-library.js";
 import { BotAutomationService, createBotAutomationRouter } from "./bot-automations.js";
 import { BotKnowledgeService, createBotKnowledgeRouter } from "./bot-knowledge.js";
 import { BotJobService, createBotJobRouter } from "./bot-jobs.js";
 import { BotPlanService, createBotPlanRouter } from "./bot-plans.js";
-import { readSource } from "./bot-search.js";
 import { createBotAnswer } from "./bot-answer.js";
 import { reviewRun } from "./review.js";
 import { createHash, randomBytes, randomUUID } from "node:crypto";
@@ -55,7 +58,7 @@ import {
 } from "./proactive.js";
 import { profileIdentity, ProviderRegistry } from "./provider-config.js";
 import { RoutineScheduler } from "./routine-scheduler.js";
-import { StdioRunnerClient } from "./runner-process.js";
+import { LocalRunnerClient } from "./runner-process.js";
 import { defaultSkillDiscoveryRoots, discoverSkillsIntoRegistry } from "./skills-loader.js";
 
 export interface DaemonRuntimeInfo {
@@ -98,7 +101,30 @@ export interface RunningDaemon {
 const DAEMON_VERSION = "0.0.1-canary.0";
 
 export async function startDaemon(options: StartDaemonOptions = {}): Promise<RunningDaemon> {
-  const stateDir = options.stateDir ?? path.join(os.homedir(), ".kipivo");
+  const stateDir = path.resolve(options.stateDir ?? path.join(os.homedir(), ".kipivo"));
+  const release = acquireHostLease(stateDir);
+  const cleanup: (() => void | Promise<void>)[] = [];
+  try {
+    return await launch(options, fs.realpathSync(stateDir), release, cleanup);
+  } catch (error) {
+    for (const undo of cleanup.reverse()) {
+      try {
+        await undo();
+      } catch {
+        /* Preserve the original startup error. */
+      }
+    }
+    release();
+    throw error;
+  }
+}
+
+async function launch(
+  options: StartDaemonOptions,
+  stateDir: string,
+  release: () => void,
+  cleanup: (() => void | Promise<void>)[],
+): Promise<RunningDaemon> {
   const runDir = path.join(stateDir, "run");
   fs.mkdirSync(runDir, { recursive: true, mode: 0o700 });
 
@@ -109,6 +135,7 @@ export async function startDaemon(options: StartDaemonOptions = {}): Promise<Run
     Buffer.byteLength(path.join(runDir, "core.sock")) >= 103
       ? fs.mkdtempSync("/tmp/kipivo-")
       : undefined;
+  if (socketDir) cleanup.push(() => fs.rmSync(socketDir, { recursive: true, force: true }));
   const socketPath =
     options.socketPath ??
     (process.platform === "win32"
@@ -123,6 +150,7 @@ export async function startDaemon(options: StartDaemonOptions = {}): Promise<Run
     dbPath: path.join(stateDir, "core.db"),
     resetOnSchemaMismatch: options.resetOnSchemaMismatch ?? false,
   });
+  cleanup.push(() => storage.close());
   function checkPath(candidate: string, allowOwn = true) {
     if (!outsideProfiles(stateDir, candidate, allowOwn))
       throw new ORPCError("FORBIDDEN", { message: "Protected account data" });
@@ -130,22 +158,18 @@ export async function startDaemon(options: StartDaemonOptions = {}): Promise<Run
   const fsStorage = new LocalFsStorage(path.join(stateDir, "fs"));
   fsStorage.gcOrphanedStaging();
 
-  let ownedRunner: StdioRunnerClient | null = null;
+  let ownedRunner: LocalRunnerClient | null = null;
   let runnerPort: RunnerPort;
   if (options.runner) {
     runnerPort = options.runner;
   } else if (options.runnerBinaryPath) {
-    ownedRunner = new StdioRunnerClient({
+    ownedRunner = new LocalRunnerClient({
       binaryPath: options.runnerBinaryPath,
       ...(options.maxConcurrency ? { maxConcurrency: options.maxConcurrency } : {}),
       stateDir: path.join(stateDir, "runner"),
     });
-    try {
-      await ownedRunner.start();
-    } catch (err) {
-      storage.close();
-      throw err;
-    }
+    await ownedRunner.start();
+    cleanup.push(() => ownedRunner?.shutdown());
     runnerPort = ownedRunner;
   } else {
     runnerPort = createNoopRunnerPort();
@@ -179,7 +203,8 @@ export async function startDaemon(options: StartDaemonOptions = {}): Promise<Run
   };
   const providerRegistry = new ProviderRegistry(stateDir, resolveLocalSecret);
   const studio = new BotStudio(storage, providerRegistry);
-  const harness =
+  const executors = new AssistantExecutors(storage, stateDir);
+  const fallbackHarness =
     options.harness ??
     new PiHarnessAdapter({
       meter: (ctx, profile, chars) => {
@@ -193,6 +218,7 @@ export async function startDaemon(options: StartDaemonOptions = {}): Promise<Run
       compileRunPrompt: (ctx) =>
         proactiveRef ? proactiveRef.compileHarnessRunPrompt(ctx) : ctx.task.prompt,
     });
+  const harness = executors.wrap(fallbackHarness);
   let stopped = false;
   const folders = createBotFolders(stateDir);
   const engine: KipivoCoreEngine = new KipivoCoreEngine({
@@ -250,6 +276,14 @@ export async function startDaemon(options: StartDaemonOptions = {}): Promise<Run
     nowMs: clock.nowMs,
     active: (now) => botPlans.active(now),
   });
+  const botAnswer = createBotAnswer(
+    providerRegistry,
+    storage,
+    folders,
+    engine.skills,
+    botKnowledge,
+    studio,
+  );
   const botService = new BotService({
     store: storage.bots,
     hash,
@@ -259,6 +293,7 @@ export async function startDaemon(options: StartDaemonOptions = {}): Promise<Run
     ids,
     folders,
     pauseFolder: (ws, id, project) => {
+      storage.assistant.unbind(ws, id, project);
       storage.botPlans.pauseFolder(ws, id, project);
       storage.botAutomations.pauseFolder(ws, id, project);
     },
@@ -270,16 +305,18 @@ export async function startDaemon(options: StartDaemonOptions = {}): Promise<Run
       if (!chosen) throw new Error("BOT_PROFILE_NOT_FOUND");
       return chosen.name;
     },
-    model: createBotAnswer(providerRegistry, storage, folders, engine.skills, botKnowledge, studio),
+    model: botAnswer,
     runnerAvailable: () => Boolean(ownedRunner?.connected || options.runner),
   });
-  const botPlans = new BotPlanService({
+  const botPlans: BotPlanService = new BotPlanService({
+    gate: (receipt, focused) => assistant.plan(receipt, focused),
     stateDir,
     storage,
     nowMs: clock.nowMs,
     isBusy: (id, thread) => botService.isBusy(id, thread),
   });
   const botJobs = new BotJobService({
+    runnerCapacity: () => ownedRunner?.maxConcurrency ?? options.maxConcurrency ?? 4,
     storage,
     botService,
     engine,
@@ -296,7 +333,30 @@ export async function startDaemon(options: StartDaemonOptions = {}): Promise<Run
     provider: (name) => providerRegistry.listWithStatus().find((p) => p.name === name),
     validFolder: (folder) => folders.valid(folder),
   });
+  const assistant = new Assistant({
+    preview: botAnswer.preview,
+    operations: new AssistantOperations({
+      db: storage,
+      service: botService,
+      jobs: botJobs,
+      registry: providerRegistry,
+      folders,
+      now: clock.nowMs,
+      online: () => Boolean(ownedRunner?.connected || options.runner),
+    }),
+    db: storage,
+    studio,
+    registry: providerRegistry,
+    service: botService,
+    executors,
+    proactive,
+    now: clock.nowMs,
+    active: () => botPlans.active(clock.nowMs()),
+    desktop: () => botPlans.desktopActive(),
+  });
   const scheduler = new RoutineScheduler({
+    assistant,
+    onTriggered: (rows) => assistant.routines(rows),
     botKnowledge,
     botAutomations,
     botJobs,
@@ -305,10 +365,9 @@ export async function startDaemon(options: StartDaemonOptions = {}): Promise<Run
     intervalMs: options.routineTickIntervalMs ?? 60_000,
     nowMs: clock.nowMs,
   });
-  scheduler.start();
+  cleanup.push(() => engine.dispose());
 
   const osImpl = implement(coreContract);
-  const botRoutes = osImpl.bots.use(({ next }) => withBotErrors(next));
   const comparisons = new BotConsultations(storage, studio, providerRegistry, folders);
   const chatRequests = new BotChatRequests(botService);
   const botMcp = new BotMcpService({
@@ -318,6 +377,7 @@ export async function startDaemon(options: StartDaemonOptions = {}): Promise<Run
     ...(options.mcpFetchImpl ? { fetchImpl: options.mcpFetchImpl } : {}),
   });
   const router = osImpl.router({
+    assistant: assistant.router(),
     botMcp: createBotMcpRouter(botMcp),
     botStudio: studioRouter(studio),
     botWorkbench: createBotWorkbenchRouter({
@@ -343,90 +403,7 @@ export async function startDaemon(options: StartDaemonOptions = {}): Promise<Run
     botAutomations: createBotAutomationRouter(botAutomations),
     botJobs: createBotJobRouter(botJobs),
     botPlans: createBotPlanRouter(botPlans),
-    bots: {
-      list: botRoutes.list.handler(({ input }) => storage.bots.list(input.workspaceId)),
-      create: botRoutes.create.handler(({ input }) => botService.create(input)),
-      update: botRoutes.update.handler(({ input }) => botService.update(input)),
-      bindFolder: botRoutes.bindFolder.handler(({ input }) => botService.bind(input)),
-      access: botRoutes.access.handler(({ input }) => botService.access(input)),
-      unbind: botRoutes.unbind.handler(({ input }) => botService.unbind(input)),
-      remember: botRoutes.remember.handler(({ input }) => botService.remember(input)),
-      threads: botRoutes.threads.handler(({ input }) =>
-        storage.bots.threads(botService.resolve(input)),
-      ),
-      history: botRoutes.history.handler(({ input }) => botService.history(input)),
-      progress: botRoutes.progress.handler(({ input }) => {
-        botService.resolve(input);
-        return chatRequests.progress(input);
-      }),
-      stop: botRoutes.stop.handler(({ input }) => chatRequests.stop(input)),
-      brief: botRoutes.brief.handler(({ input }) => {
-        const bot = botService.resolve(input);
-        const allowed = new Set(bot.folders.filter((f) => folders.valid(f)).map((f) => f.id));
-        const observedAt = clock.nowIso();
-        const since = Date.parse(input.since);
-        const runs = storage
-          .listRuns(bot.workspaceId)
-          .filter((r) => allowed.has(r.projectId))
-          .sort(
-            (a, b) => Date.parse(b.updatedAt) - Date.parse(a.updatedAt) || b.id.localeCompare(a.id),
-          );
-        const active = (r: (typeof runs)[number]) =>
-          [
-            "queued",
-            "dispatching",
-            "running",
-            "awaiting_approval",
-            "cancelling",
-            "unknown",
-          ].includes(r.status) || r.lastCheck?.status === "running";
-        const changed = runs.filter((r) => Date.parse(r.updatedAt) >= since);
-        const index = input.before ? changed.findIndex((r) => r.id === input.before) + 1 : 0;
-        if (input.before && !index) throw Error("BOT_REQUEST_CONFLICT");
-        const page = changed.slice(index, index + 50);
-        return {
-          observedAt,
-          active: runs.filter(active).length,
-          attention: runs.filter(
-            (r) =>
-              r.status === "awaiting_approval" ||
-              r.status === "unknown" ||
-              (Date.parse(r.updatedAt) >= since &&
-                (["failed", "interrupted"].includes(r.status) || r.lastCheck?.status === "failed")),
-          ).length,
-          completed: changed.filter((r) => !active(r)).length,
-          next: changed.length > index + page.length ? page.at(-1)!.id : null,
-          changes: page.map((r) => ({
-            runId: r.id,
-            projectId: r.projectId,
-            updatedAt: r.updatedAt,
-            status: r.status,
-            check: r.lastCheck?.status,
-            guarded: !!r.retryBlocked,
-          })),
-        };
-      }),
-      consultPreview: botRoutes.consultPreview.handler(({ input }) => comparisons.preview(input)),
-      consult: botRoutes.consult.handler(({ input }) => comparisons.compare(input)),
-      stopConsult: botRoutes.stopConsult.handler(({ input }) => comparisons.stop(input)),
-      ask: botRoutes.ask.handler(({ input }) => chatRequests.ask(input, true)),
-      source: botRoutes.source.handler(async ({ input }) => {
-        const bot = botService.resolve(input);
-        const ref = storage.bots.find(bot, "id", input.turnId)?.references[input.index];
-        const project = bot.folders.find((p) => p.id === ref?.projectId);
-        if (!ref || !project || !folders.valid(project)) throw new Error("BOT_SOURCE_CHANGED");
-        const result = await readSource(project, ref).catch(() => {
-          throw new Error("BOT_SOURCE_CHANGED");
-        });
-        if (
-          !botService.resolve(input).folders.some((p) => p.id === project.id) ||
-          !folders.valid(project)
-        )
-          throw new Error("BOT_SOURCE_CHANGED");
-        return result;
-      }),
-      execute: botRoutes.execute.handler(({ input }) => botService.execute(input)),
-    },
+    bots: createBotRouter({ storage, botService, clock, folders, comparisons, chatRequests }),
     health: osImpl.health.handler(() => ({
       status: "ok" as const,
       version: DAEMON_VERSION,
@@ -523,7 +500,10 @@ export async function startDaemon(options: StartDaemonOptions = {}): Promise<Run
         if (
           !ownedRunner?.connected &&
           !options.runner &&
-          ["run.start", "run.fork", "check.run", "merge.execute"].includes(input.body.type)
+          (input.body.type.startsWith("pty.") ||
+            ["run.start", "run.fork", "check.run", "merge.execute", "checkpoint.restore"].includes(
+              input.body.type,
+            ))
         ) {
           return {
             ok: false as const,
@@ -553,6 +533,9 @@ export async function startDaemon(options: StartDaemonOptions = {}): Promise<Run
       list: osImpl.skills.list.handler(() => engine.skills.listSummaries()),
     },
     pty: {
+      list: osImpl.pty.list.handler(({ input }) =>
+        storage.listProjectTerminals(input.workspaceId, input.projectId),
+      ),
       snapshot: osImpl.pty.snapshot.handler(({ input }) =>
         engine.getLatestPtySnapshot(input.ptyId),
       ),
@@ -889,7 +872,16 @@ export async function startDaemon(options: StartDaemonOptions = {}): Promise<Run
     }
   });
 
-  await engine.requestReconcileForActiveRuns();
+  async function resync() {
+    engine.retireUnconfirmedDispatches();
+    if (ownedRunner) {
+      await ownedRunner.resume();
+      storage.confirmRunnerReceipts(ownedRunner.takeReceipts(), clock.nowIso());
+    }
+    await engine.requestReconcileForActiveRuns();
+  }
+  await resync();
+  ownedRunner?.watch(resync);
   await new Promise<void>((resolve, reject) => {
     server.once("error", reject);
     server.listen(socketPath, () => {
@@ -910,29 +902,46 @@ export async function startDaemon(options: StartDaemonOptions = {}): Promise<Run
   };
 
   const infoPath = path.join(runDir, "core.json");
-  fs.writeFileSync(infoPath, JSON.stringify(info, null, 2), { mode: 0o600 });
+  cleanup.push(() => {
+    server.close();
+  });
+  const staging = path.join(runDir, randomUUID());
+  fs.writeFileSync(staging, JSON.stringify(info, null, 2), { mode: 0o600, flag: "wx" });
+  fs.renameSync(staging, infoPath);
+  scheduler.start();
 
   stopFn = async (reason = "explicit stop") => {
     if (stopped) return;
     stopped = true;
-    scheduler.stop();
-    await comparisons.close();
-    botKnowledge.close();
-    botAutomations.close();
-    botJobs.close();
-    botMcp.close();
-    mcpRuntime.stop();
-    await new Promise<void>((resolve) => {
-      server.close(() => resolve());
-      server.closeAllConnections();
-    });
-    engine.dispose();
-    if (ownedRunner) await ownedRunner.shutdown(reason);
-    storage.close();
-    fs.rmSync(infoPath, { force: true });
-    if (socketDir) fs.rmSync(socketDir, { recursive: true, force: true });
-    if (process.platform !== "win32") {
-      fs.rmSync(socketPath, { force: true });
+    try {
+      scheduler.stop();
+      await assistant.close();
+      await comparisons.close();
+      botKnowledge.close();
+      botAutomations.close();
+      botJobs.close();
+      botMcp.close();
+      mcpRuntime.stop();
+      await new Promise<void>((resolve) => {
+        server.close(() => resolve());
+        server.closeAllConnections();
+      });
+    } finally {
+      engine.dispose();
+      try {
+        if (ownedRunner) await ownedRunner.shutdown(reason);
+      } finally {
+        try {
+          storage.close();
+          fs.rmSync(infoPath, { force: true });
+          if (socketDir) fs.rmSync(socketDir, { recursive: true, force: true });
+          if (process.platform !== "win32") {
+            fs.rmSync(socketPath, { force: true });
+          }
+        } finally {
+          release();
+        }
+      }
     }
   };
 
