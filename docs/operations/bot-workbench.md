@@ -50,7 +50,7 @@ macOS 使用 `⌘ Shift Space`，Windows 和 Linux 使用 `Ctrl Shift Space`。�
 pnpm --filter desktop build:bundle --debug --no-sign
 ```
 
-脚本按当前架构构建 Runner 和 CLI，准备独立的生产依赖、Node 与静态入口页，再调用固定版本的 Tauri CLI。输出位于 `apps/desktop/src-tauri/target/debug/bundle/macos/Kipivo.app`。该命令生成的应用用于本机验证，没有进行发布签名或公证。正式打包请移除 `--debug --no-sign` 并按发布流程配置签名。应用优先使用包内的 CLI、Node 和 Runner。开发模式仍可通过项目源码目录或本地安装的 CLI 启动。
+脚本按当前架构构建 Runner 和 CLI，准备独立的生产依赖、Node 与静态入口页，再调用固定版本的 Tauri CLI。输出位于 `apps/desktop/src-tauri/target/debug/bundle/macos/Kipivo.app`。该命令生成的应用用于本机验证，没有进行发布签名或公证。正式分发请使用下文的签名脚本。应用优先使用包内的 CLI、Node 和 Runner。开发模式仍可通过项目源码目录或本地安装的 CLI 启动。
 
 ```sh
 pnpm --filter desktop build
@@ -60,3 +60,24 @@ pnpm check:tauri
 ```
 
 上述测试依赖已构建的本地包。桌面浏览器隔离和人工接管流程见[浏览器操作说明](bot-browser.md)。
+
+## 任务恢复和每日简报
+
+在后台任务详情核对模型、最近检查点、审批结果和变更。出现副作用提示时先查看差异。「回到对话继续」保留原有草稿，空草稿会预填复盘问题。需要继续执行时请单独确认，旧操作不会自动重放。
+
+在「个人工作台」展开「每日简报」，选择本机时间。默认关闭。启用需要允许系统通知，按登录账号在本机记录设置和当天的通知状态。主窗口保持连接、后台调度会话有效时，每天最多尝试通知一次。唤醒后可补当天的简报。锁屏仅显示计数。排除项目只影响简报，独立检查计划仍按自己的配置投递。项目变化统计需开启项目关注。
+
+在「运行检查」可选择关闭窗口后保持运行，以及登录 macOS 时打开应用。系统要求批准时，在系统设置的登录项中核对。完全退出应用会暂停本机简报。
+
+## macOS 分发和升级
+
+使用干净的检出目录和 Node 24。配置 `APPLE_SIGNING_IDENTITY` 为 Developer ID Application 身份，`KIPIVO_NOTARY_PROFILE` 为本机钥匙串里的公证配置名。运行 `tools/packaging/release-macos.sh` 会执行检查、构建当前架构、签名、向 Apple 提交公证并验证解压后的应用。ZIP 和 SHA-256 校验文件位于 `apps/desktop/src-tauri/target/distribution/`。需要本地构建带下载链接的官网时，给脚本加 `--stage-web`。生产部署另行完成。发行包只允许正式登录服务。本地测试包可显式使用 `VITE_KIPIVO_LOCAL=1` 构建，不用于分发。
+
+升级前，在设置中创建并验证数据库快照，保留同目录的 `backup-manifest.json`。快照含私人对话，单独保存密钥、项目文件和工作树。退出应用及本地服务，核对发行方 Team ID 和 ZIP 校验值，解压到独立路径。在有 Node 24、Apple 命令行工具和应用目录写权限的机器执行预检。
+
+```sh
+node tools/packaging/update-macos.mjs --app "$CANDIDATE/Kipivo.app" \
+  --team "$TEAM_ID" --backup "$SNAPSHOT/core.db"
+```
+
+工具只针对已安装的正式版 `/Applications/Kipivo.app`。预检会核对签名、公证、命令行入口和快照兼容性。加 `--apply` 才替换应用。替换后签名检查失败会尝试回退。成功时保留旧应用，回退可用输出的旧应用路径作为 `--app` 再次预检。工具不会回写在用数据库。需要恢复工作区时先保留原数据，按[迁移说明](bot-host.md#迁移到另一台主机)在副本上核对路径、模型和暂停的计划。

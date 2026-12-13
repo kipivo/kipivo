@@ -111,6 +111,16 @@ kipivo bot ask --workspace "$W" --bot "$B" --thread "$T" --message "继续上次
 
 每台主机同时发布一个工作区给一台设备，同一设备的命令依次运行。中继不缓存离线消息。停止 `host publish`、退出登录或在账户中撤销设备可关闭访问，已启动的 Run 需单独处理。会话过期需重新登录。中继或服务断开后重新启动发布命令。长期运行可用服务管理器分别托管 Core 和发布进程。
 
+## 补看离线期间的任务变化
+
+```sh
+kipivo bot brief --bot "$B"
+kipivo bot brief --bot "$B" --workspace "$W" --since "$LAST_SEEN_ISO" \
+  --host "$RELAY" --host-id "$HOST_ID" --host-pubkey "$HOST_KEY"
+```
+
+默认查询最近 24 小时。远端沿用已配对设备和工作区权限。结果中有当前活跃数、需要关注的数量、时间范围内已结束数和最近变化。每页最多 50 条，翻页时沿用同一 `--since`，把返回的 `next` 作为 `--before`。全部查完后可用第一页的 `observedAt` 开始下一次查询，按运行 ID 和更新时间去重。只统计仍有关联权限的项目，不返回问题、回答或文件路径，不触发模型和任务。
+
 ## 迁移到另一台主机
 
 ```sh
