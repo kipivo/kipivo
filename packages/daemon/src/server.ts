@@ -213,20 +213,6 @@ export async function startDaemon(options: StartDaemonOptions = {}): Promise<Run
     harness,
   });
 
-  // Forward live `run.steered` workspace events directly into active PiHarnessAdapter sessions
-  engine.onWorkspaceEvent((ev) => {
-    if (ev.kind === "run.steered" && harness instanceof PiHarnessAdapter) {
-      const payload = ev.payload as {
-        runId?: string;
-        message?: string;
-        mode?: "queue" | "interrupt";
-      };
-      if (payload.runId && payload.message) {
-        harness.steerRun(payload.runId, payload.message, payload.mode ?? "queue");
-      }
-    }
-  });
-
   discoverSkillsIntoRegistry(
     engine.skills,
     defaultSkillDiscoveryRoots({

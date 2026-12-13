@@ -368,11 +368,16 @@ test("Core executeHarnessRun clears run grants in try/finally on throw, prevents
 });
 
 test("Core run.cancel aborts Harness signal and Runner disconnect releases pending tool Promises immediately", async () => {
+  let deliveries = 0;
   let observedAborted = false;
   const chunks: StreamChunk[] = [];
 
   const harness: HarnessAdapterPort = {
     name: "disconnect-and-cancel",
+    steerRun() {
+      deliveries++;
+      return deliveries === 1;
+    },
     async runSession(ctx) {
       ctx.emitStreamChunk("token.delta", { delta: "working" });
       if (ctx.task.prompt === "disconnect-case") {
@@ -492,7 +497,13 @@ test("Core run.cancel aborts Harness signal and Runner disconnect releases pendi
       body: { type: "run.steer", runId: cancelRunId, message: "Review first", mode: "queue" },
     });
   }
-  assert.equal(steer("live").ok, true);
+  const accepted = steer("live");
+  assert.ok(accepted.ok && accepted.data.directiveReceived === true);
+  const replay = steer("live");
+  assert.ok(replay.ok && replay.replayed && replay.data.directiveReceived === undefined);
+  const missed = steer("closed");
+  assert.ok(missed.ok && missed.data.directiveReceived === false);
+  assert.equal(deliveries, 2);
   assert.equal(steer("changed", 9999).ok, false);
   const cancelCmd = engine.executeCommand({
     v: 1,

@@ -355,8 +355,29 @@ export class BotWorkbenchService {
         /* Keep summary and recorded artifacts available if the worktree has gone away. */
       }
     }
-    this.resolve(input);
+    const { run: latest } = this.resolve(input);
+    if (latest.version !== run.version) reject();
+    const { storage } = this.options;
+    const owner = storage.bots.get(run.workspaceId, input.botId);
+    if (!owner || owner.disabled) reject();
+    const thread = storage.bots.find(owner, "run_id", run.id)?.threadId;
+    const approvals = storage
+      .listApprovals(run.workspaceId)
+      .filter((a) => a.runId === run.id && a.executionId === run.executionId);
+    const checkpoint = storage
+      .listCheckpoints(run.workspaceId)
+      .filter((c) => c.runId === run.id)
+      .sort((a, b) => b.createdAt.localeCompare(a.createdAt))[0];
     return {
+      recovery: {
+        guarded: !!run.retryBlocked,
+        model: run.resolvedProfileName ?? run.modelProfile,
+        threadId: thread && !storage.bots.archived(owner, thread) ? thread : undefined,
+        checkpoint: checkpoint?.commitSha.slice(0, 12),
+        approvals: approvals.filter((a) => a.status === "allowed").length,
+        denied: approvals.filter((a) => a.status === "denied").length,
+        expired: approvals.filter((a) => a.status === "expired").length,
+      },
       files: files.slice(0, maxFiles),
       truncated: files.length > maxFiles,
       summary: redactSecrets(run.summary ?? "").slice(0, 65536),

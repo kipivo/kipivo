@@ -20,6 +20,15 @@ export const BotDeskFileSchema = z.object({
 });
 export type BotDeskFile = z.infer<typeof BotDeskFileSchema>;
 export const BotDeskDetailSchema = z.object({
+  recovery: z.object({
+    threadId: id.optional(),
+    guarded: z.boolean(),
+    model: id.optional(),
+    checkpoint: z.string().optional(),
+    approvals: z.number().int().nonnegative(),
+    denied: z.number().int().nonnegative(),
+    expired: z.number().int().nonnegative(),
+  }),
   files: z.array(BotDeskFileSchema),
   diff: z.string().nullable(),
   digest: z.string().nullable(),

@@ -240,12 +240,28 @@ export class KipivoCoreEngine {
       });
     });
 
-    if (txOut.emittedEvent) {
-      this.#dispatcher.emitWorkspaceEvent(txOut.emittedEvent);
-    }
-    for (const extra of txOut.extraEmittedEvents) {
-      this.#dispatcher.emitWorkspaceEvent(extra);
-    }
+    // Deliver only after commit. Replayed receipts deliberately have no live acknowledgement.
+    const publish = (event: WorkspaceEvent) => {
+      if (event.kind === "run.steered" && result.ok) {
+        const { runId, message, mode } = event.payload as Record<string, unknown>;
+        let received = false;
+        if (
+          typeof runId === "string" &&
+          typeof message === "string" &&
+          (mode === "queue" || mode === "interrupt")
+        ) {
+          try {
+            received = this.#ctx.harness?.steerRun?.(runId, message, mode) === true;
+          } catch {
+            /* A missing acknowledgement must never trigger automatic replay. */
+          }
+        }
+        result.data.directiveReceived = received;
+      }
+      this.#dispatcher.emitWorkspaceEvent(event);
+    };
+    if (txOut.emittedEvent) publish(txOut.emittedEvent);
+    for (const extra of txOut.extraEmittedEvents) publish(extra);
     if (txOut.resolvedApprovalSignal) {
       this.#approvals.resolvePendingWaiter(txOut.resolvedApprovalSignal);
     }

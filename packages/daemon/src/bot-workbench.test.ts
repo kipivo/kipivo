@@ -130,6 +130,10 @@ test("workbench results are run-scoped, digest-bound and withdrawn when the fold
   assert.doesNotMatch(JSON.stringify(snapshot), /prompt/);
   await assert.rejects(api.result({ ...scope, workspaceId: "other" }));
   const detail = await api.result(scope);
+  assert.equal(detail.recovery.guarded, false);
+  assert.equal(detail.recovery.approvals, 0);
+  assert.equal(detail.recovery.threadId, undefined);
+  assert.doesNotMatch(JSON.stringify(detail.recovery), /prompt|rootPath/);
   assert.match(detail.diff!, /\+output/);
   assert.deepEqual(
     detail.files.map((f) => f.name),

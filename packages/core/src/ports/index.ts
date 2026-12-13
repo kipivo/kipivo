@@ -156,6 +156,7 @@ export interface HarnessRunResult {
 }
 
 export interface HarnessAdapterPort {
+  steerRun?(runId: string, message: string, mode: "queue" | "interrupt"): boolean;
   readonly name: string;
   runSession(ctx: HarnessRunContext): Promise<HarnessRunResult>;
 }
