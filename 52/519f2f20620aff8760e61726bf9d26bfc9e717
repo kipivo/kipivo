@@ -1,0 +1,29 @@
+apps/desktop/src/features/settings/settings-drawer.tsx
+  s_d4677f991ef9c9::t_20a741d63038c7 5-10,46-54,65-67,75-76,137-140,142-143,147-148
+apps/desktop/src/features/settings/maintenance-settings.tsx
+  s_d4677f991ef9c9::t_20a741d63038c7 1-79
+apps/desktop/src/features/settings/provider-settings.tsx
+  s_d4677f991ef9c9::t_20a741d63038c7 1-234,236-303
+  s_d4677f991ef9c9::t_33e9e993325c6e 235
+apps/desktop/src/features/settings/mcp-settings.tsx
+  s_d4677f991ef9c9::t_20a741d63038c7 1-4,6-182
+  s_d4677f991ef9c9::t_01bc236834634a 5
+apps/desktop/src/features/settings/secret-settings.tsx
+  s_d4677f991ef9c9::t_20a741d63038c7 1-167
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.6.24",
+  "base_commit_sha": "52519f2f20620aff8760e61726bf9d26bfc9e717",
+  "prompts": {},
+  "sessions": {
+    "s_d4677f991ef9c9": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a26948-4d46-7850-be4d-bff71f744bc8",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "Zack <heyloyep@gmail.com>"
+    }
+  }
+}
