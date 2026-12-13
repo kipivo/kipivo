@@ -174,7 +174,7 @@ export class BotService {
   }
 
   // A chat turn has no execution tools. Commit both messages together, after the model completes.
-  async ask(input: BotQuestion, onText?: (partial: string) => void): Promise<BotTurn> {
+  async ask(input: BotQuestion & { initiatedBy?: "job" }, onText?: (partial: string) => void): Promise<BotTurn> {
     const bot = this.resolve(input);
     const { store, model, ids, clock } = this.#deps;
     const { attachments, modelProfile, modelRevision, ...record } = input;
@@ -193,6 +193,7 @@ export class BotService {
     if (previous) {
       if (
         JSON.stringify(previous.projectIds) !== JSON.stringify(projectIds) ||
+        previous.initiatedBy !== input.initiatedBy ||
         previous.question !== question ||
         previous.attachmentDigest !== attachmentDigest ||
         Boolean(previous.autoRoute) !== Boolean(input.autoRoute) ||

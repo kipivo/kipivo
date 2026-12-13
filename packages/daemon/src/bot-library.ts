@@ -73,17 +73,26 @@ export function botTemplates(language: "en" | "zh" = "en"): BotTemplate[] {
 }
 
 // Only infer preferences from the user's own explicit statements. Never mine model answers or files.
-export function memoryCandidate(question: string) {
+export function memoryCandidate(question: string, projectScoped = false) {
   const text = question.trim();
   if (
     text.length > 512 ||
     /[\r\n?？]|(?:password|token|secret|api[-_ ]?key|密码|密钥|令牌|\[redacted\])/iu.test(text)
   )
     return;
+  // Explicit project decisions require exactly one folder. Keep the subject
+  // (e.g. "Testing") available as the conflict key instead of "Decision".
+  const decision = text.match(
+    /^(?:项目决策|项目约定|项目决定|project (?:decision|convention))\s*[:：]\s*(.+)$/iu,
+  );
+  if (decision && !projectScoped) return;
+  const habit = text.match(/^(?:工作习惯|工作流程|my workflow|my working style)\s*[:：]\s*(.+)$/iu);
   const match = text.match(
     /^(?:(?:请)?(?:记住|记下)(?:这点|以下偏好)?[，,：:\s]*|(?:please\s+)?remember(?:\s+that)?[,: ]+)(.+)$/iu,
   );
   const candidate =
+    decision?.[1] ??
+    habit?.[1] ??
     match?.[1] ??
     (/^(?:我(?:更)?(?:偏好|习惯|喜欢)|(?:以后|今后)(?:都|请)|I (?:prefer|always use) |always (?:use|reply|respond) )/iu.test(
       text,
@@ -173,9 +182,9 @@ export class BotLibraryService {
     const result: BotMemorySuggestion[] = [];
     const seen = new Set<string>();
     for (const row of this.store.candidates(bot, turnId)) {
-      const text = memoryCandidate(row.question);
-      if (!text || this.store.archived(bot, row.threadId)) continue;
       const projects: string[] = JSON.parse(row.projects);
+      const text = memoryCandidate(row.question, projects.length === 1);
+      if (!text || this.store.archived(bot, row.threadId)) continue;
       // Ambiguous multi-folder statements never become global suggestions.
       if (
         projects.length > 1 ||

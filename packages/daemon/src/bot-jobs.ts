@@ -239,6 +239,7 @@ export class BotJobService {
       doneWhen = redactSecrets(input.doneWhen);
     const result = await this.options.botService.ask({
       ...scopeOf(input),
+      initiatedBy: "job",
       requestId: input.requestId,
       projectIds: [],
       question:
@@ -678,6 +679,7 @@ export class BotJobService {
       else
         await this.options.botService.ask({
           ...scopeOf(s),
+          initiatedBy: "job",
           question: s.prompt,
           projectIds: [],
           requestId,

@@ -368,7 +368,7 @@ export class BotLibraryStore {
   candidates(bot: Owner, turnId?: string) {
     return this.db
       .prepare(`SELECT id AS turnId,thread_id AS threadId,question,project_ids_json AS projects,created_at AS updatedAt FROM bot_turns t
-      WHERE workspace_id=? AND bot_id=? AND (? IS NULL OR id=?) AND NOT EXISTS (SELECT 1 FROM bot_memory_decisions d WHERE d.turn_id=t.id)
+      WHERE workspace_id=? AND bot_id=? AND initiated_by IS NULL AND (? IS NULL OR id=?) AND NOT EXISTS (SELECT 1 FROM bot_memory_decisions d WHERE d.turn_id=t.id)
       ORDER BY seq DESC LIMIT 100`)
       .all(bot.workspaceId, bot.id, turnId ?? null, turnId ?? null) as unknown as {
       turnId: string;

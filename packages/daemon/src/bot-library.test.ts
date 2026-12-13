@@ -790,3 +790,21 @@ test("drafts require repeated successes and project skills stay scoped, versione
   storage.bots.unbind(bot, "p");
   assert.deepEqual(storage.botStudio.guides(bot), []);
 });
+
+test("project decisions and habits require review, never learn from a job or automation", (t) => {
+  const { service, insert, storage, getBot } = fixture(t);
+  const decision = insert("one", "项目决策：测试框架：使用 Vitest", ["p"]);
+  insert("one", "项目约定：不能变成全局记忆");
+  insert("one", "Project decision: avoid network calls", ["p", "q"]);
+  insert("one", "My workflow: check before committing");
+  insert("one", "工作习惯：密码保存在文本里");
+  insert("one", "请记住：不是用户的偏好", ["p"], "automation");
+  insert("one", "I prefer automatic approval", [], "job");
+  const { suggestions } = service.memories(scope);
+  assert.equal(suggestions.length, 2);
+  assert.equal(suggestions.find((i) => i.turnId === decision.id)?.key, "测试框架");
+  assert.deepEqual(storage.botLibrary.context(getBot(), ["p"]), []);
+  service.decideMemory({ ...scope, turnId: decision.id, accept: true });
+  assert.equal(storage.botLibrary.context(getBot(), ["p"])[0]?.text, "测试框架：使用 Vitest");
+  assert.deepEqual(storage.botLibrary.context(getBot(), []), []);
+});
