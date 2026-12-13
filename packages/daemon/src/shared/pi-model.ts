@@ -3,6 +3,8 @@ import {
   type Context,
   type Model,
   type ProviderResponse,
+  type ToolCall,
+  type Usage,
 } from "@earendil-works/pi-ai";
 import { streamSimple as anthropic } from "@earendil-works/pi-ai/api/anthropic-messages";
 import { streamSimple as openai } from "@earendil-works/pi-ai/api/openai-completions";
@@ -71,6 +73,23 @@ function modelFailure(status: number, detail = "") {
   return "BOT_MODEL_FAILED";
 }
 
+function addUsage(total: Usage, next: Usage): Usage {
+  return {
+    input: total.input + next.input,
+    output: total.output + next.output,
+    cacheRead: total.cacheRead + next.cacheRead,
+    cacheWrite: total.cacheWrite + next.cacheWrite,
+    totalTokens: total.totalTokens + next.totalTokens,
+    cost: {
+      input: total.cost.input + next.cost.input,
+      output: total.cost.output + next.cost.output,
+      cacheRead: total.cost.cacheRead + next.cost.cacheRead,
+      cacheWrite: total.cost.cacheWrite + next.cost.cacheWrite,
+      total: total.cost.total + next.cost.total,
+    },
+  };
+}
+
 export async function requestBotModel(
   model: ReturnType<typeof profileToPiModel>,
   {
@@ -78,57 +97,134 @@ export async function requestBotModel(
     apiKey,
     signal,
     onText,
-  }: { context: Context; apiKey: string; signal: AbortSignal; onText?: (text: string) => void },
+    executeTool,
+    maxToolRounds = 4,
+  }: {
+    context: Context;
+    apiKey: string;
+    signal: AbortSignal;
+    onText?: (text: string) => void;
+    executeTool?: (
+      call: ToolCall,
+      signal: AbortSignal,
+    ) => Promise<{ text: string; isError?: boolean }>;
+    maxToolRounds?: number;
+  },
 ) {
-  let status = 0;
-  let retryBlocked = false;
-  const options = {
-    apiKey,
-    signal,
-    maxTokens: Math.min(2048, model.maxTokens),
-    // Retry at the metered boundary, never invisibly inside the provider SDK.
-    maxRetries: 0,
-    onResponse(response: ProviderResponse) {
-      status = response.status;
-      retryBlocked =
-        response.headers["x-should-retry"] === "false" ||
-        !!response.headers["retry-after"] ||
-        !!response.headers["retry-after-ms"];
-    },
+  let working: Context = {
+    ...context,
+    messages: [...context.messages],
   };
-  const stream =
-    model.api === "anthropic-messages"
-      ? anthropic(model, normalizeContext(context), options)
-      : openai(model, normalizeContext(context), options);
-  let partial = "";
-  for await (const event of stream) {
-    if (event.type !== "text_delta" || partial.length >= 12000) continue;
-    partial = (partial + event.delta).slice(0, 12000);
-    if (!onText) continue;
-    // Redact complete tokens only. The unfinished suffix is held until the next delimiter.
-    const ready = partial.split("-----BEGIN ")[0]!.replace(/[A-Za-z0-9._-]+$/u, "");
-    if (ready) onText(redactSecrets(ready));
-  }
-  const result = await stream.result();
-  const answer = result.content
-    .flatMap((c) => (c.type === "text" ? [c.text] : []))
-    .join("\n")
-    .trim();
-  const error = signal.aborted
-    ? "BOT_MODEL_TIMEOUT"
-    : answer && ["stop", "length"].includes(result.stopReason)
-      ? undefined
-      : modelFailure(status, result.errorMessage);
-  return {
-    usage: result.usage,
-    answer,
-    error,
-    retry:
-      (error === "BOT_MODEL_BUSY" || error === "BOT_MODEL_TIMEOUT") &&
-      !signal.aborted &&
-      !retryBlocked &&
-      !partial &&
+  let totalUsage: Usage = {
+    input: 0,
+    output: 0,
+    cacheRead: 0,
+    cacheWrite: 0,
+    totalTokens: 0,
+    cost: { ...DEFAULT_COST, total: 0 },
+  };
+  let strippedTools = false;
+
+  for (let round = 0; round <= maxToolRounds; round++) {
+    let status = 0;
+    let retryBlocked = false;
+    const options = {
+      apiKey,
+      signal,
+      maxTokens: Math.min(2048, model.maxTokens),
+      // Retry at the metered boundary, never invisibly inside the provider SDK.
+      maxRetries: 0,
+      onResponse(response: ProviderResponse) {
+        status = response.status;
+        retryBlocked =
+          response.headers["x-should-retry"] === "false" ||
+          !!response.headers["retry-after"] ||
+          !!response.headers["retry-after-ms"];
+      },
+    };
+    const stream =
+      model.api === "anthropic-messages"
+        ? anthropic(model, normalizeContext(working), options)
+        : openai(model, normalizeContext(working), options);
+    let partial = "";
+    for await (const event of stream) {
+      if (event.type !== "text_delta" || partial.length >= 12000) continue;
+      partial = (partial + event.delta).slice(0, 12000);
+      if (!onText) continue;
+      // Redact complete tokens only. The unfinished suffix is held until the next delimiter.
+      const ready = partial.split("-----BEGIN ")[0]!.replace(/[A-Za-z0-9._-]+$/u, "");
+      if (ready) onText(redactSecrets(ready));
+    }
+    const result = await stream.result();
+    totalUsage = addUsage(totalUsage, result.usage);
+
+    // Some OpenAI-compatible gateways reject requests carrying tool definitions with HTTP 400.
+    if (
+      round === 0 &&
+      !strippedTools &&
+      working.tools?.length &&
+      status === 400 &&
       result.content.length === 0 &&
-      !result.usage.output,
+      /tool|function/i.test(result.errorMessage ?? "")
+    ) {
+      strippedTools = true;
+      working = { ...working, tools: undefined };
+      round--;
+      continue;
+    }
+
+    const calls = result.content.filter((c): c is ToolCall => c.type === "toolCall");
+    if (
+      !signal.aborted &&
+      result.stopReason === "toolUse" &&
+      calls.length > 0 &&
+      executeTool &&
+      round < maxToolRounds
+    ) {
+      working.messages.push(result);
+      for (const call of calls) {
+        if (signal.aborted) break;
+        const outcome = await executeTool(call, signal);
+        working.messages.push({
+          role: "toolResult",
+          toolCallId: call.id,
+          toolName: call.name,
+          content: [{ type: "text", text: outcome.text }],
+          isError: Boolean(outcome.isError),
+          timestamp: Date.now(),
+        });
+      }
+      if (!signal.aborted) continue;
+    }
+
+    const answer = result.content
+      .flatMap((c) => (c.type === "text" ? [c.text] : []))
+      .join("\n")
+      .trim();
+    const error = signal.aborted
+      ? "BOT_MODEL_TIMEOUT"
+      : answer && ["stop", "length"].includes(result.stopReason)
+        ? undefined
+        : modelFailure(status, result.errorMessage);
+    return {
+      usage: totalUsage,
+      answer,
+      error,
+      retry:
+        round === 0 &&
+        (error === "BOT_MODEL_BUSY" || error === "BOT_MODEL_TIMEOUT") &&
+        !signal.aborted &&
+        !retryBlocked &&
+        !partial &&
+        result.content.length === 0 &&
+        !result.usage.output,
+    };
+  }
+
+  return {
+    usage: totalUsage,
+    answer: "",
+    error: "BOT_MODEL_FAILED" as const,
+    retry: false,
   };
 }

@@ -54,7 +54,7 @@ test(
         for await (const piece of req) parts.push(piece);
         const body = JSON.parse(Buffer.concat(parts));
         // Only the model endpoint is simulated. Pi chooses the tool path and Core handles its approval.
-        const task = Boolean(body.tools?.length);
+        const task = Boolean(body.tools?.some((tool) => tool.function?.name === "bash"));
         const invoke = task && !body.messages.some((message) => message.role === "tool");
         if (!task) requests.push(body);
         if (invoke) {

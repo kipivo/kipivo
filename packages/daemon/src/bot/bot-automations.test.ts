@@ -24,10 +24,11 @@ import type { ProviderProfileStatus } from "../adapters/provider-config.js";
 const epoch = Date.parse("2026-12-12T00:00:00Z");
 const stamp = (seconds: number) => new Date(epoch + seconds * 1000).toISOString();
 const scope = { workspaceId: "workspace", botId: "bot" };
-const input: BotAutomationInput = {
+const projectId = "project";
+const input: BotAutomationInput & { projectId: string } = {
   ...scope,
   threadId: "thread",
-  projectId: "project",
+  projectId,
   name: "Monitor",
   prompt: "Check the build",
   schedule: { kind: "interval", intervalSeconds: 60, timeZone: "UTC" },
@@ -70,13 +71,13 @@ function fixture(
   db.bots.insert(bot);
   db.projects.insert({
     workspaceId: bot.workspaceId,
-    id: input.projectId,
+    id: projectId,
     kind,
     rootPath: folder,
     name: "repo",
     ...dates,
   });
-  db.bots.bind(bot, input.projectId, "write");
+  db.bots.bind(bot, projectId, "write");
   db.bots.append({
     ...scope,
     threadId: input.threadId,
@@ -120,12 +121,32 @@ function fixture(
       },
       botService: {
         isBusy: () => busy,
+        async ask(args) {
+          calls.push(args.requestId);
+          if (outcome === "reject") throw new Error("MODEL_OFFLINE");
+          const turn = {
+            id: randomUUID(),
+            workspaceId: args.workspaceId,
+            botId: args.botId,
+            threadId: args.threadId ?? input.threadId,
+            requestId: args.requestId,
+            question: args.question,
+            answer: "Beijing is sunny, 2°C.",
+            projectIds: [],
+            references: [],
+            createdAt: stamp(0),
+            runId: null,
+            initiatedBy: args.initiatedBy,
+          };
+          db.bots.append(turn);
+          return turn;
+        },
         async execute(args) {
           assert.equal(args.confirm, true);
           assert.equal(args.prompt, input.prompt);
           assert.equal(args.botId, bot.id);
           assert.equal(args.workspaceId, bot.workspaceId);
-          assert.equal(args.projectId, input.projectId);
+          assert.equal(args.projectId, projectId);
           assert.equal(args.environment, bot.environment);
           assert.equal(args.modelProfile, bot.modelProfile);
           calls.push(args.turnId);
@@ -137,14 +158,14 @@ function fixture(
           db.tasks.insert({
             id: taskId,
             workspaceId: bot.workspaceId,
-            projectId: input.projectId,
+            projectId,
             prompt: args.prompt,
             ...dates,
           });
           db.runs.insert({
             id: runId,
             workspaceId: bot.workspaceId,
-            projectId: input.projectId,
+            projectId,
             taskId,
             executionId,
             parentRunId: null,
@@ -766,4 +787,34 @@ test("public GitHub triggers baseline only after consent, isolate issue, PR and 
         false,
       );
   }
+});
+
+test("folderless chat automations run scheduled questions via botService.ask", async (t) => {
+  const f = fixture(t);
+  f.db.bots.unbind(f.db.bots.get(scope.workspaceId, scope.botId)!, projectId);
+  const draft = f.api.create({
+    ...scope,
+    threadId: input.threadId,
+    mode: "chat",
+    name: "Morning Weather",
+    prompt: "Check Beijing weather",
+    schedule: { kind: "interval", intervalSeconds: 60, timeZone: "UTC" },
+    maxRuns: 3,
+    failureLimit: 2,
+  });
+  assert.equal(draft.mode, "chat");
+  assert.equal(draft.projectId, undefined);
+  assert.equal(draft.folder, undefined);
+  const enabled = await f.api.act(action(draft, "enable"));
+  assert.equal(enabled.status, "enabled");
+
+  await f.tick(60);
+  assert.equal(f.calls.length, 1);
+  const receipts = f.api.history(enabled);
+  assert.equal(receipts[0]?.status, "succeeded");
+  assert.ok(receipts[0]?.turnId);
+  const turns = f.db.bots.history(f.db.bots.get(scope.workspaceId, scope.botId)!, input.threadId);
+  assert.ok(
+    turns.some((turn) => turn.id === receipts[0]?.turnId && turn.answer.includes("Beijing")),
+  );
 });

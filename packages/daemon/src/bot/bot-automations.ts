@@ -45,7 +45,7 @@ type Target = Scope & { id: string };
 type Options = {
   githubFetch?: typeof fetch;
   storage: Storage;
-  botService: Pick<BotService, "execute" | "isBusy">;
+  botService: Pick<BotService, "execute" | "isBusy"> & Partial<Pick<BotService, "ask">>;
   engine: Pick<KipivoCoreEngine, "onWorkspaceEvent" | "skills">;
   validFolder: (project: BotFolder) => boolean;
   active: (now: number) => boolean;
@@ -109,10 +109,46 @@ export class BotAutomationService {
     if (this.closed || !this.options.active(now)) throw new ORPCError("UNAUTHORIZED");
     return now;
   }
-  private target(config: BotAutomationInput, requireKey: boolean) {
+  private target(
+    config: BotAutomationInput,
+    requireKey: boolean,
+    options?: { allowPendingThread?: boolean },
+  ) {
     const bot = this.db.bots.get(config.workspaceId, config.botId);
-    requireState(bot && !bot.disabled && bot.environment !== "remote");
-    requireState(this.db.bots.threads(bot).some((t) => t.threadId === config.threadId));
+    const isChat = config.mode === "chat";
+    requireState(bot && !bot.disabled && (isChat || bot.environment !== "remote"));
+    if (!options?.allowPendingThread) {
+      requireState(this.db.bots.threads(bot).some((t) => t.threadId === config.threadId));
+    }
+    const profile = this.options.provider(bot.modelProfile);
+    requireState(
+      profile && profile.name === bot.modelProfile && (!requireKey || profile.hasApiKey),
+    );
+    if (isChat) {
+      requireState(!config.projectId && config.schedule.kind !== "event");
+      const settings = {
+        modelProfile: bot.modelProfile,
+        provider: profile.provider,
+        modelId: profile.modelId,
+        endpoint: profile.baseUrl ? new URL(profile.baseUrl).origin : undefined,
+      } as const;
+      const fingerprint = hash([
+        "chat",
+        bot.id,
+        bot.workspaceId,
+        bot.name,
+        bot.instructions,
+        bot.memory,
+        bot.skills.map((name) => [name, this.options.engine.skills.get(name)]),
+        settings,
+        profile.baseUrl,
+        profile.secretKeyName,
+        profile.maxTokens,
+        profile.contextWindow,
+      ]);
+      return { ...settings, fingerprint };
+    }
+    requireState(config.projectId);
     const folder = bot.folders.find(
       (f) => f.workspaceId === bot.workspaceId && f.id === config.projectId,
     );
@@ -124,11 +160,8 @@ export class BotAutomationService {
     }
     const identity = lstatSync(folder.rootPath, { bigint: true, throwIfNoEntry: false });
     requireState(identity && identity.isDirectory());
-    const profile = this.options.provider(bot.modelProfile);
-    requireState(
-      profile && profile.name === bot.modelProfile && (!requireKey || profile.hasApiKey),
-    );
     const environment = bot.environment;
+    requireState(environment !== "remote");
     const settings = {
       modelProfile: bot.modelProfile,
       environment,
@@ -166,13 +199,16 @@ export class BotAutomationService {
       throw new ORPCError("NOT_FOUND");
     return record;
   }
-  create(input: BotAutomationInput & { fromRunId?: string }) {
+  create(
+    input: BotAutomationInput & { fromRunId?: string },
+    options?: { allowPendingThread?: boolean },
+  ) {
     const now = this.session();
     const config = BotAutomationInputSchema.parse(input);
     // Revalidate the suggestion at save time, even if the client kept a draft open.
     if (input.fromRunId !== undefined) {
       const bot = this.db.bots.get(config.workspaceId, config.botId);
-      requireState(bot && !bot.disabled);
+      requireState(bot && !bot.disabled && config.mode !== "chat" && config.projectId);
       const source = reviewBot(this.db, bot, {
         skills: [],
         projectId: config.projectId,
@@ -181,7 +217,7 @@ export class BotAutomationService {
         throw new ORPCError("PRECONDITION_FAILED", { message: "BOT_REPEAT_STALE" });
     }
     config.prompt = redactSecrets(config.prompt);
-    const target = this.target(config, false);
+    const target = this.target(config, false, options);
     return this.store.insert({
       ...config,
       name: redactSecrets(config.name),
@@ -215,6 +251,7 @@ export class BotAutomationService {
     requireState(schedule.kind === "event" && schedule.event !== "check_failed");
     if ("repository" in schedule)
       return githubObservation(schedule, eventCursor, this.options.githubFetch);
+    requireState(projectId);
     const project = this.db.projects.get(projectId);
     requireState(project && project.workspaceId === record.workspaceId);
     const identity = folderIdentity(project);
@@ -317,6 +354,24 @@ export class BotAutomationService {
     const record = this.store.get(receipt.automationId);
     if (!record) return;
     const bot = this.db.bots.get(receipt.workspaceId, receipt.botId);
+    if (record.mode === "chat") {
+      const recorded = bot && this.db.bots.findRequest(bot, id)?.turn;
+      if (recorded && recorded.threadId === receipt.threadId) {
+        this.finish(
+          record,
+          { ...receipt, turnId: recorded.id },
+          { now, status: "succeeded", reason: null, stop: false },
+        );
+      } else {
+        this.finish(record, receipt, {
+          now,
+          status: dispatchError ? "failed" : "uncertain",
+          reason: dispatchError ? "dispatch_failed" : "unknown",
+          stop: !dispatchError,
+        });
+      }
+      return;
+    }
     const turn = bot && receipt.turnId && this.db.bots.find(bot, "id", receipt.turnId);
     let linked = turn && turn.threadId === receipt.threadId && turn.requestId === id && turn.runId;
     // BotService commits the run before attaching it to the conversation. Recover this
@@ -467,7 +522,7 @@ export class BotAutomationService {
     if (!reason && schedule.kind === "event") {
       if (schedule.event === "check_failed") {
         const cursor = Number(record.eventCursor);
-        if (Number.isSafeInteger(cursor) && cursor >= 0) {
+        if (record.projectId && Number.isSafeInteger(cursor) && cursor >= 0) {
           const failure = this.store.latestFailure(record.workspaceId, record.projectId, cursor);
           observation = {
             cursor: String(this.store.workspaceCursor(record.workspaceId)),
@@ -485,10 +540,11 @@ export class BotAutomationService {
       }
     }
     if (!reason && now - Date.parse(record.nextAt) > 90_000) reason = "missed";
+    const isChat = record.mode === "chat";
     if (
       !reason &&
       (this.options.botService.isBusy(record.botId, record.threadId) ||
-        this.db.bots.hasActiveRun(record.workspaceId) ||
+        (!isChat && this.db.bots.hasActiveRun(record.workspaceId)) ||
         this.store.pending().some((r) => r.botId === record.botId))
     )
       reason = "busy";
@@ -497,14 +553,14 @@ export class BotAutomationService {
       automationId: id,
       workspaceId: record.workspaceId,
       botId: record.botId,
-      projectId: record.projectId,
+      ...(record.projectId ? { projectId: record.projectId } : {}),
       threadId: record.threadId,
       startedAt: at,
       scheduledFor: record.nextAt,
       status: reason ? "skipped" : "dispatching",
       reason,
       completedAt: reason ? at : null,
-      turnId: reason ? undefined : randomUUID(),
+      turnId: reason || isChat ? undefined : randomUUID(),
       trigger: observation?.trigger,
     };
     if (!this.store.register(receipt)) {
@@ -531,38 +587,54 @@ export class BotAutomationService {
       },
       at,
     );
-    // A trace in the original conversation is the handoff anchor. Do not ask a model to
-    // generate a second reply, or copy project history into a scheduled instruction.
-    this.db.bots.append({
-      initiatedBy: "automation",
-      id: receipt.turnId!,
-      requestId: receipt.id,
-      workspaceId: record.workspaceId,
-      botId: record.botId,
-      threadId: record.threadId,
-      projectIds: [record.projectId],
-      question: (observation?.trigger ? "⚡ " : "⏱ ") + record.name,
-      answer: observation?.trigger ? JSON.stringify(observation.trigger) : record.nextAt,
-      references: [],
-      createdAt: at,
-      runId: null,
-    });
+    if (!isChat) {
+      // A trace in the original conversation is the handoff anchor. Do not ask a model to
+      // generate a second reply, or copy project history into a scheduled instruction.
+      this.db.bots.append({
+        initiatedBy: "automation",
+        id: receipt.turnId!,
+        requestId: receipt.id,
+        workspaceId: record.workspaceId,
+        botId: record.botId,
+        threadId: record.threadId,
+        projectIds: record.projectId ? [record.projectId] : [],
+        question: (observation?.trigger ? "⚡ " : "⏱ ") + record.name,
+        answer: observation?.trigger ? JSON.stringify(observation.trigger) : record.nextAt,
+        references: [],
+        createdAt: at,
+        runId: null,
+      });
+    }
     return { record, receipt };
   }
   private async dispatch(record: BotAutomation, receipt: BotAutomationReceipt) {
     this.inFlight.add(receipt.id);
     let failed = false;
     try {
-      await this.options.botService.execute({
-        workspaceId: record.workspaceId,
-        botId: record.botId,
-        projectId: record.projectId,
-        turnId: receipt.turnId!,
-        modelProfile: record.modelProfile,
-        environment: record.environment,
-        prompt: record.prompt,
-        confirm: true,
-      });
+      if (record.mode === "chat") {
+        if (!this.options.botService.ask) throw new Error("BOT_CHAT_UNAVAILABLE");
+        await this.options.botService.ask({
+          workspaceId: record.workspaceId,
+          botId: record.botId,
+          threadId: record.threadId,
+          requestId: receipt.id,
+          question: `⏱ ${record.name}\n${record.prompt}`,
+          projectIds: [],
+          modelProfile: record.modelProfile,
+          initiatedBy: "automation",
+        });
+      } else {
+        await this.options.botService.execute({
+          workspaceId: record.workspaceId,
+          botId: record.botId,
+          projectId: record.projectId!,
+          turnId: receipt.turnId!,
+          modelProfile: record.modelProfile,
+          environment: record.environment,
+          prompt: record.prompt,
+          confirm: true,
+        });
+      }
     } catch {
       failed = true;
     } finally {

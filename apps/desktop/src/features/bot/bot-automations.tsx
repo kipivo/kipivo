@@ -11,7 +11,7 @@ import type {
   BotAutomationAction,
   BotAutomationReason,
 } from "@kipivo/protocol/domain";
-import { Select, Button, CronEditor } from "@kipivo/ui/web";
+import { Alert, Badge, Button, CronEditor, Select } from "@kipivo/ui/web";
 import { useEffect, useMemo, useState } from "react";
 import { botField } from "./bot-settings";
 
@@ -45,7 +45,10 @@ export function BotAutomationDraft({
   const folders = bot.folders.filter(
     (p) => p.access === "write" && p.workspaceId === bot.workspaceId,
   );
+  const canTask = folders.length > 0 && bot.environment !== "remote";
   const choices = threads.filter((thread) => !thread.archived);
+  const [mode, setMode] = useState<"chat" | "task">(source || canTask ? "task" : "chat");
+  const isChat = !source && mode === "chat";
   const [thread, setThread] = useState(
     source?.threadId ??
       choices.find((p) => p.threadId === threadId)?.threadId ??
@@ -57,17 +60,18 @@ export function BotAutomationDraft({
   const [prompt, setPrompt] = useState(source?.prompt ?? "");
   const [trigger, setTrigger] = useState<"timed" | BotEventSchedule["event"]>("timed");
   const [repository, setRepository] = useState("");
-  const github = trigger.startsWith("github_");
+  const github = !isChat && trigger.startsWith("github_");
   const [instruction, setInstruction] = useState("");
   const [file, setFile] = useState("");
-  const git = folders.find((p) => p.id === folder)?.kind === "git";
+  const git = !isChat && folders.find((p) => p.id === folder)?.kind === "git";
+  const effectiveTrigger = isChat ? "timed" : trigger;
   const eventSchedule =
-    trigger === "timed"
+    effectiveTrigger === "timed"
       ? undefined
       : BotEventScheduleSchema.safeParse({
           kind: "event",
-          event: trigger,
-          ...(trigger === "file_changed" ? { path: file } : {}),
+          event: effectiveTrigger,
+          ...(effectiveTrigger === "file_changed" ? { path: file } : {}),
           ...(github ? { repository } : {}),
         }).data;
   const [time, setTime] = useState(t("tools.example"));
@@ -78,7 +82,7 @@ export function BotAutomationDraft({
   const schedule = useMemo(() => planTemplate(time, zone), [time, zone]);
   const [preview, setPreview] = useState<{ schedule: typeof schedule; nextAt?: string }>();
   useEffect(() => {
-    if (!schedule || trigger !== "timed") return;
+    if (!schedule || effectiveTrigger !== "timed") return;
     let live = true;
     const handle = setTimeout(() => {
       rpc.botPlans
@@ -94,16 +98,17 @@ export function BotAutomationDraft({
       live = false;
       clearTimeout(handle);
     };
-  }, [rpc, schedule, trigger]);
+  }, [rpc, schedule, effectiveTrigger]);
   const next = preview?.schedule === schedule ? preview?.nextAt : undefined;
-  const selectedSchedule = trigger === "timed" ? (next ? schedule : undefined) : eventSchedule;
+  const selectedSchedule =
+    effectiveTrigger === "timed" ? (next ? schedule : undefined) : eventSchedule;
   if (
     source &&
     (!folders.some((f) => f.id === folder) || !choices.some((c) => c.threadId === thread))
   )
     return <p>{t("bot.stale")}</p>;
-  if (!folders.length || !choices.length || bot.environment === "remote")
-    return <p>{t("tools.need")}</p>;
+  if (!choices.length) return <p>{t("tools.needChat")}</p>;
+  if (!isChat && !canTask) return <p>{t("tools.need")}</p>;
   return (
     <form
       className="space-y-3 rounded-panel border border-border bg-card p-4 shadow-xs"
@@ -112,9 +117,10 @@ export function BotAutomationDraft({
         if (!instruction && selectedSchedule && name.trim() && prompt.trim() && !busy)
           save({
             ...scope(bot),
+            mode: isChat ? "chat" : "task",
             name,
             prompt,
-            projectId: folder,
+            ...(isChat ? {} : { projectId: folder }),
             threadId: thread,
             schedule: selectedSchedule,
             maxRuns: Number(runs),
@@ -122,6 +128,23 @@ export function BotAutomationDraft({
           });
       }}
     >
+      {!source && (
+        <Select
+          label={t("tools.mode")}
+          size="sm"
+          className="w-full"
+          value={mode}
+          onChange={(nextValue) => {
+            const nextMode = nextValue === "task" ? "task" : "chat";
+            setMode(nextMode);
+            if (nextMode === "chat") setTrigger("timed");
+          }}
+          options={[
+            { value: "chat", label: t("tools.modeChat") },
+            ...(canTask ? [{ value: "task", label: t("tools.modeTask") }] : []),
+          ]}
+        />
+      )}
       {!source && (
         <div className="space-y-2 rounded-md bg-muted/50 p-3">
           <label className="block">
@@ -181,19 +204,21 @@ export function BotAutomationDraft({
           label: `${p.title} · ${p.threadId}`,
         }))}
       />
-      <Select
-        label={t("tools.folder")}
-        size="sm"
-        className="w-full"
-        disabled={!!source}
-        value={folder}
-        onChange={(nextValue) => {
-          setFolder(nextValue);
-          setTrigger("timed");
-          setFile("");
-        }}
-        options={folders.map((p) => ({ value: p.id, label: p.rootPath }))}
-      />
+      {!isChat && (
+        <Select
+          label={t("tools.folder")}
+          size="sm"
+          className="w-full"
+          disabled={!!source}
+          value={folder}
+          onChange={(nextValue) => {
+            setFolder(nextValue);
+            setTrigger("timed");
+            setFile("");
+          }}
+          options={folders.map((p) => ({ value: p.id, label: p.rootPath }))}
+        />
+      )}
       <label className="block">
         {t("tools.task")}
         <textarea
@@ -205,22 +230,24 @@ export function BotAutomationDraft({
           onChange={(e) => setPrompt(e.target.value)}
         />
       </label>
-      <Select
-        label={t("tools.trigger")}
-        size="sm"
-        className="w-full"
-        value={trigger}
-        onChange={(nextValue) => setTrigger(nextValue as typeof trigger)}
-        options={[
-          { value: "timed", label: t("tools.timed") },
-          ...(git ? [{ value: "git_commit", label: t("tools.git_commit") }] : []),
-          { value: "file_changed", label: t("tools.file_changed") },
-          { value: "github_issue", label: t("tools.github_issue") },
-          { value: "github_pr", label: t("tools.github_pr") },
-          { value: "github_ci_failed", label: t("tools.github_ci_failed") },
-          { value: "check_failed", label: t("tools.check_failed") },
-        ]}
-      />
+      {!isChat && (
+        <Select
+          label={t("tools.trigger")}
+          size="sm"
+          className="w-full"
+          value={trigger}
+          onChange={(nextValue) => setTrigger(nextValue as typeof trigger)}
+          options={[
+            { value: "timed", label: t("tools.timed") },
+            ...(git ? [{ value: "git_commit", label: t("tools.git_commit") }] : []),
+            { value: "file_changed", label: t("tools.file_changed") },
+            { value: "github_issue", label: t("tools.github_issue") },
+            { value: "github_pr", label: t("tools.github_pr") },
+            { value: "github_ci_failed", label: t("tools.github_ci_failed") },
+            { value: "check_failed", label: t("tools.check_failed") },
+          ]}
+        />
+      )}
       {github && (
         <label className="block">
           {t("tools.repository")}
@@ -234,7 +261,7 @@ export function BotAutomationDraft({
           />
         </label>
       )}
-      {trigger === "file_changed" && (
+      {effectiveTrigger === "file_changed" && (
         <label className="block">
           {t("tools.file")}
           <input
@@ -247,10 +274,10 @@ export function BotAutomationDraft({
           />
         </label>
       )}
-      {trigger !== "timed" ? (
+      {effectiveTrigger !== "timed" ? (
         <p className="text-xs text-muted-foreground">
           {t(github ? "tools.githubHint" : "tools.eventHint")}{" "}
-          {trigger === "file_changed" &&
+          {effectiveTrigger === "file_changed" &&
             t(file && !eventSchedule ? "tools.invalidFile" : "tools.eventFileHint")}
         </p>
       ) : (
@@ -434,7 +461,11 @@ export function BotAutomationsPane(props: Props) {
         </Button>
       </div>
       <p className="text-muted-foreground">{t("tools.how")}</p>
-      {error && <p role="alert">{t("tools.error")}</p>}
+      {error && (
+        <Alert tone="error" className="text-xs">
+          {t("tools.error")}
+        </Alert>
+      )}
       {adding && (
         <BotAutomationDraft
           {...props}
@@ -457,11 +488,16 @@ export function BotAutomationsPane(props: Props) {
         return (
           <section
             key={id}
-            className="space-y-2 rounded-lg border border-border p-4 [overflow-wrap:anywhere]"
+            className="space-y-2 rounded-panel border border-border bg-card p-4 shadow-xs [overflow-wrap:anywhere]"
           >
-            <div className="flex items-baseline justify-between gap-2">
-              <strong>{item.name}</strong>
-              <span className="text-xs">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex flex-wrap items-center gap-2">
+                <strong>{item.name}</strong>
+                <Badge tone={item.mode === "chat" ? "info" : "neutral"}>
+                  {t(item.mode === "chat" ? "tools.modeChat" : "tools.modeTask")}
+                </Badge>
+              </div>
+              <span className="text-xs text-muted-foreground">
                 {t(`tools.${item.status}`)}
                 {reason(item.reason)}
               </span>
@@ -472,9 +508,11 @@ export function BotAutomationsPane(props: Props) {
                 {t("tools.thread")} · {threads.find((p) => p.threadId === item.threadId)?.title} ·{" "}
                 {item.threadId}
               </p>
-              <p>
-                {t(`tools.${item.environment}`)} · {item.folder}
-              </p>
+              {item.environment && item.folder && (
+                <p>
+                  {t(`tools.${item.environment}`)} · {item.folder}
+                </p>
+              )}
               <p>
                 {item.modelProfile} · {item.provider} / {item.modelId} {item.endpoint}
               </p>
@@ -508,7 +546,11 @@ export function BotAutomationsPane(props: Props) {
                 {item.consecutiveFailures}/{item.failureLimit}
               </p>
             </div>
-            {pending && <p role="status">{t("tools.warning")}</p>}
+            {pending && (
+              <p role="status" className="text-xs text-muted-foreground">
+                {t(item.mode === "chat" ? "tools.chatWarning" : "tools.warning")}
+              </p>
+            )}
             <div className="flex flex-wrap gap-2">
               {pending ? (
                 <>

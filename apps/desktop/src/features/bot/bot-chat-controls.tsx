@@ -45,7 +45,7 @@ export function BotComposer(props: BotComposerProps) {
   return (
     <AgentComposer
       {...props}
-      className="p-2 text-sm"
+      className="p-3 text-sm"
       placeholder={t("bot.prompt")}
       maxLength={8000}
     />
@@ -72,7 +72,7 @@ export function FollowUpEditor({
   return (
     <div className="space-y-1.5">
       <AgentComposer
-        className="p-2 text-sm"
+        className="p-3 text-sm"
         loading
         inputRef={input}
         maxLength={8000}

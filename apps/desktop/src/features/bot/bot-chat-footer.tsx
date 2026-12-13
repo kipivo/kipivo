@@ -140,7 +140,7 @@ export function BotChatFooter({
                 />
                 {bot.folders.length > 0 && (
                   <details className="min-w-0 flex-1 space-y-2 text-xs open:basis-full">
-                    <summary className="inline-flex max-w-full cursor-pointer list-none items-center gap-1 rounded-control border border-border/80 bg-background px-2.5 py-1.5 text-muted-foreground transition-colors hover:bg-muted/60 hover:text-foreground [&::-webkit-details-marker]:hidden">
+                    <summary className="inline-flex h-8 max-w-full cursor-pointer list-none items-center gap-1 rounded-control border border-border/80 bg-background px-2.5 text-muted-foreground transition-colors hover:bg-muted/60 hover:text-foreground [&::-webkit-details-marker]:hidden">
                       <span className="inline-flex max-w-full gap-1 align-bottom">
                         <span className="truncate">
                           {t("bot.searchScope")} ·{" "}
@@ -220,7 +220,7 @@ export function BotChatFooter({
                   open={backup.stale || undefined}
                   className="ml-auto shrink-0 text-xs open:basis-full"
                 >
-                  <summary className="ml-auto w-fit cursor-pointer list-none rounded-control border border-border/80 bg-background px-2.5 py-1.5 text-muted-foreground transition-colors hover:bg-muted/60 hover:text-foreground [&::-webkit-details-marker]:hidden">
+                  <summary className="ml-auto inline-flex h-8 w-fit cursor-pointer list-none items-center rounded-control border border-border/80 bg-background px-2.5 text-muted-foreground transition-colors hover:bg-muted/60 hover:text-foreground [&::-webkit-details-marker]:hidden">
                     {t("desktop.options")}
                   </summary>
                   <div className="mt-2 flex flex-wrap items-center gap-3 rounded-panel border border-border bg-background p-3 shadow-xs">

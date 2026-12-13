@@ -2,7 +2,7 @@ import { z } from "zod";
 import { BotPlanScheduleSchema } from "./bot-plans.js";
 
 const id = z.string().min(1).max(160);
-const scope = z.object({ workspaceId: id, botId: id, projectId: id, threadId: id });
+const scope = z.object({ workspaceId: id, botId: id, projectId: id.optional(), threadId: id });
 const digest = z.string().regex(/^[0-9a-f]{64}$/);
 const timestamp = z.string().datetime({ offset: true });
 const file = z
@@ -42,6 +42,7 @@ const trigger = z.discriminatedUnion("event", [
   z.object({ event: z.literal("check_failed"), sourceRunId: id, checkId: id }),
 ]);
 export const BotAutomationInputSchema = scope.extend({
+  mode: z.enum(["task", "chat"]).optional(),
   name: z.string().trim().min(1).max(96),
   prompt: z.string().trim().min(1).max(7000),
   schedule: z.union([BotPlanScheduleSchema, BotEventScheduleSchema]),
@@ -82,12 +83,12 @@ export const BotAutomationSchema = BotAutomationInputSchema.extend({
   reason: BotAutomationReasonSchema.nullable(),
   attempts: z.number().int().nonnegative(),
   consecutiveFailures: z.number().int().nonnegative(),
-  folder: z.string(),
+  folder: z.string().optional(),
   modelProfile: id,
   provider: z.string(),
   modelId: z.string(),
   endpoint: z.string().optional(),
-  environment: z.enum(["local", "container"]),
+  environment: z.enum(["local", "container"]).optional(),
   fingerprint: digest,
 });
 export type BotAutomation = z.infer<typeof BotAutomationSchema>;

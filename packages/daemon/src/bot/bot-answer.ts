@@ -9,8 +9,20 @@ import {
   type AnswerSources,
   type AnswerInput,
 } from "./bot-answer-context.js";
+import {
+  botChatTools,
+  executeBotChatTool,
+  type BotChatAutomationPort,
+  type BotChatToolContext,
+} from "./bot-chat-tools.js";
 
-type AnswerOptions = AnswerSources & { registry: ProviderRegistry; studio: BotStudio };
+type AnswerOptions = AnswerSources & {
+  registry: ProviderRegistry;
+  studio: BotStudio;
+  automations?: () => BotChatAutomationPort | undefined;
+  fetchImpl?: typeof fetch;
+  nowMs?: () => number;
+};
 
 function selectModel(
   { registry, studio }: AnswerOptions,
@@ -56,17 +68,44 @@ function selectModel(
   return { chosen, pool, resolve, initial };
 }
 
-async function prepare(options: AnswerOptions, input: AnswerInput) {
+function toolContext(
+  options: AnswerOptions,
+  input: AnswerInput,
+  forPreview = false,
+): BotChatToolContext {
+  const targetThreadId = input.targetThreadId ?? input.threadId;
+  return {
+    workspaceId: input.bot.workspaceId,
+    botId: input.bot.id,
+    threadId: forPreview ? (input.threadId ?? "__pending__") : targetThreadId,
+    allowPendingThread: !input.threadId,
+    allowScheduleCreate: !input.initiatedBy,
+    automations: options.automations?.(),
+    fetchImpl: options.fetchImpl,
+    nowMs: options.nowMs,
+  };
+}
+
+async function prepare(options: AnswerOptions, input: AnswerInput, forPreview = false) {
   const { registry } = options;
   const { contextDigest, bot, signal: stop, threadId } = input;
   const selection = selectModel(options, input);
   const { chosen, pool, initial } = selection;
   const { model } = initial;
   const { terms, hits } = await collectSources(options, input);
+  const allowTools =
+    input.initiatedBy !== "job" &&
+    !input.search &&
+    !input.smartSearch &&
+    hits.length === 0 &&
+    !input.attachments?.length;
+  const chatTools = toolContext(options, input, forPreview);
+  const tools = allowTools ? botChatTools(chatTools) : [];
   const { context, scope, hasImages, markUsed, preview } = buildAnswerContext(options, input, {
     model,
     terms,
     hits,
+    tools,
   });
   // Search can yield while the user edits a profile in another window.
   if (registry.getPoolSnapshot() !== pool) throw new Error("BOT_MODEL_CHANGED");
@@ -94,6 +133,7 @@ async function prepare(options: AnswerOptions, input: AnswerInput) {
   return {
     selection,
     context,
+    chatTools,
     chars,
     references,
     hasImages,
@@ -119,6 +159,7 @@ async function send(
   const {
     selection: { pool, resolve, initial },
     context,
+    chatTools,
     chars,
     references,
     hasImages,
@@ -157,6 +198,7 @@ async function send(
         apiKey: target.apiKey,
         signal,
         onText,
+        executeTool: (call, toolSignal) => executeBotChatTool(call, chatTools, toolSignal),
       });
       charge(result.usage, result.answer.length);
       if (result.error) {
@@ -177,10 +219,10 @@ async function send(
 export function createBotAnswer(options: AnswerOptions) {
   return {
     async preview(input: AnswerInput) {
-      return (await prepare(options, input)).preview();
+      return (await prepare(options, input, true)).preview();
     },
     async answer(input: AnswerInput) {
-      return send(options, input, await prepare(options, input));
+      return send(options, input, await prepare(options, input, false));
     },
   };
 }

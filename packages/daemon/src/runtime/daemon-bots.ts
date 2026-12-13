@@ -33,6 +33,7 @@ export function startBots(
   });
 
   lifetime.defer(() => botKnowledge.close());
+  let botAutomationsRef: BotAutomationService | undefined;
   const botAnswer = createBotAnswer({
     registry: providerRegistry,
     storage,
@@ -40,6 +41,8 @@ export function startBots(
     skills: engine.skills,
     knowledge: botKnowledge,
     studio,
+    automations: () => botAutomationsRef,
+    nowMs: clock.nowMs,
   });
   const botService = new BotService({
     store: storage.bots,
@@ -87,6 +90,7 @@ export function startBots(
     ...shared,
     validFolder: (folder) => folders.valid(folder),
   });
+  botAutomationsRef = botAutomations;
   lifetime.defer(() => botAutomations.close());
   return { botService, botPlans, botJobs, botAutomations, botKnowledge, botAnswer };
 }

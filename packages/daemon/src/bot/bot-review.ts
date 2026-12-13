@@ -111,8 +111,8 @@ export function reviewBot(
   const existing = new Set(
     storage.botAutomations
       .list(bot.workspaceId, bot.id)
-      .filter((item) => item.status !== "exhausted")
-      .map((item) => key(item.projectId, item.prompt.trim())),
+      .filter((item) => item.status !== "exhausted" && Boolean(item.projectId))
+      .map((item) => key(item.projectId!, item.prompt.trim())),
   );
   for (const [id, group] of groups) {
     if (new Set(group.map((row) => row.taskId)).size < 2) continue;

@@ -184,7 +184,7 @@ export class BotWorkbenchService {
           if (
             auto.status === "enabled" &&
             auto.schedule.kind !== "event" &&
-            valid.has(auto.projectId)
+            (!auto.projectId || valid.has(auto.projectId))
           )
             events.push({
               ...scope,

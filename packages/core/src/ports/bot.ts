@@ -40,6 +40,8 @@ export interface BotAnswerPort {
     fallback?: BotQuestion["fallback"];
     contextDigest?: string;
     threadId?: string;
+    targetThreadId?: string;
+    initiatedBy?: "job" | "automation";
     search?: string;
     smartSearch?: boolean;
     signal?: AbortSignal;

@@ -223,7 +223,7 @@ export class BotService {
 
   // A chat turn has no execution tools. Commit both messages together, after the model completes.
   async ask(
-    input: BotQuestion & { initiatedBy?: "job" },
+    input: BotQuestion & { initiatedBy?: "job" | "automation" },
     onText?: (partial: string) => void,
     signal?: AbortSignal,
   ): Promise<BotTurn> {
@@ -269,7 +269,14 @@ export class BotService {
     this.#busy.add(request);
     try {
       signal?.throwIfAborted();
-      const reply = await model.answer({ ...prepared, contextDigest, onText, signal });
+      const reply = await model.answer({
+        ...prepared,
+        targetThreadId: threadId,
+        initiatedBy: input.initiatedBy,
+        contextDigest,
+        onText,
+        signal,
+      });
       signal?.throwIfAborted();
       const current = this.resolve(input);
       for (const id of projectIds) this.#folder(current, id);
