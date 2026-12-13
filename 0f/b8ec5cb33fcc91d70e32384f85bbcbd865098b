@@ -1,0 +1,25 @@
+apps/desktop/package.json
+  s_d4677f991ef9c9::t_a0b2aaae5a6e68 35-36
+apps/web/package.json
+  s_d4677f991ef9c9::t_f28350939101a8 12,26-27
+pnpm-lock.yaml
+  s_d4677f991ef9c9::t_122a7aedd97885 282-284,500-502,598-600,3645-3662,6246-6251
+pnpm-workspace.yaml
+  s_d4677f991ef9c9::t_cfb2679c21cd16 32
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.6.24",
+  "base_commit_sha": "0fb8ec5cb33fcc91d70e32384f85bbcbd865098b",
+  "prompts": {},
+  "sessions": {
+    "s_d4677f991ef9c9": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a26948-4d46-7850-be4d-bff71f744bc8",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "Zack <heyloyep@gmail.com>"
+    }
+  }
+}
