@@ -1,0 +1,72 @@
+apps/desktop/src/components/bot-quick-access.tsx
+  s_d4677f991ef9c9::t_123dff1fc4a0a6 11
+apps/desktop/src/components/bot-pane.tsx
+  s_d4677f991ef9c9::t_123dff1fc4a0a6 308-316,324,839-846
+  s_d4677f991ef9c9::t_4f40cc02be2e45 1,123,234,393,424-428,1159-1182,1233
+  s_d4677f991ef9c9::t_4cadcd96cb9fd3 321-323
+  s_d4677f991ef9c9::t_0d47ed18376cfc 317-320
+  s_d4677f991ef9c9::t_ef61168e3ebe38 724-740,1124-1138,1158
+apps/desktop/src/components/bot-workbench.tsx
+  s_d4677f991ef9c9::t_2d16e1713d7503 220-261
+  s_d4677f991ef9c9::t_123dff1fc4a0a6 429-438
+  s_d4677f991ef9c9::t_cc7a92d03d250f 507-515,521,579-595
+  s_d4677f991ef9c9::t_014491fb711ece 500-506,596-597
+apps/desktop/src/components/bot-workbench-result.tsx
+  s_d4677f991ef9c9::t_123dff1fc4a0a6 14,22,119-141
+packages/i18n/src/desktop/bot-preview.ts
+  s_d4677f991ef9c9::t_cc7a92d03d250f 47-106
+  s_d4677f991ef9c9::t_2c1b53bb1185ab 1-46,107-113
+apps/desktop/src/components/bot-consult.tsx
+  s_d4677f991ef9c9::t_4f40cc02be2e45 1-300
+apps/desktop/src/components/onboarding-gate.tsx
+  s_d4677f991ef9c9::t_824b9f63dd7837 1,56,61,80-82,358,364-372
+  s_d4677f991ef9c9::t_14aaba99e09377 373
+apps/desktop/src/routes/index.tsx
+  s_d4677f991ef9c9::t_824b9f63dd7837 1,87
+  s_d4677f991ef9c9::t_123dff1fc4a0a6 906,913-916,1403
+apps/desktop/src/components/use-bot-activity.ts
+  s_d4677f991ef9c9::t_2d16e1713d7503 1,70-74,76
+apps/desktop/src/components/bot-actions.tsx
+  s_d4677f991ef9c9::t_123dff1fc4a0a6 65,67,84,96,220-231
+  s_d4677f991ef9c9::t_ecfb67adec9e97 232
+apps/desktop/src/components/use-daily.ts
+  s_d4677f991ef9c9::t_0d47ed18376cfc 18
+  s_d4677f991ef9c9::t_2d16e1713d7503 2-17,19-53,55,61-95
+  s_d4677f991ef9c9::t_cc7a92d03d250f 1,54,56-60
+apps/desktop/src/lib/bot-workbench.ts
+  s_d4677f991ef9c9::t_2d16e1713d7503 114-134
+apps/desktop/src/lib/auth-endpoint.ts
+  s_d4677f991ef9c9::t_824b9f63dd7837 1-7
+apps/desktop/src-tauri/Cargo.lock
+  s_d4677f991ef9c9::t_878fc5d33ccbd6 1942,2376-2399,3216-3227
+apps/desktop/src-tauri/Cargo.toml
+  s_d4677f991ef9c9::t_7f129fe925bdf0 31
+apps/desktop/src-tauri/src/lib.rs
+  s_d4677f991ef9c9::t_736030d4f6c072 257
+apps/desktop/src-tauri/src/workbench.rs
+  s_d4677f991ef9c9::t_2165a3e1c9d1a2 271-299
+apps/desktop/src/components/bot-browser.tsx
+  s_d4677f991ef9c9::t_86db969de13ae9 65,70,79,84,245-273
+apps/desktop/tests/bot-workbench.test.mjs
+  s_d4677f991ef9c9::t_1195e21c49ac7e 104-141
+packages/i18n/src/desktop/en.ts
+  s_d4677f991ef9c9::t_43430956242a4e 1,14
+packages/i18n/src/desktop/zh.ts
+  s_d4677f991ef9c9::t_891277cb084ce9 1,15
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.6.24",
+  "base_commit_sha": "08cf0b49b6f5206c2c925f3212a5590e7b8314b6",
+  "prompts": {},
+  "sessions": {
+    "s_d4677f991ef9c9": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a26948-4d46-7850-be4d-bff71f744bc8",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "Zack <heyloyep@gmail.com>"
+    }
+  }
+}
