@@ -1,0 +1,44 @@
+packages/protocol/src/domain/bot-workflows.ts
+  s_d4677f991ef9c9::t_c46c49acbb68ca 1-22
+  s_d4677f991ef9c9::t_a3933901159752 23-25
+packages/protocol/src/domain/bot-jobs.ts
+  s_d4677f991ef9c9::t_b522530feca6aa 13
+packages/protocol/src/domain/assistant.ts
+  s_d4677f991ef9c9::t_525d2ed8688067 166-167
+  s_d4677f991ef9c9::t_c46c49acbb68ca 1-159,161-165
+  s_e55190b31b2b4c::t_4c2aedf95e7890 160
+packages/core/src/assistant-policy.ts
+  s_d4677f991ef9c9::t_b1f58f1c0f0fb9 1-60
+  s_d4677f991ef9c9::t_ba29d49e87c635 61
+packages/protocol/src/domain/index.ts
+  s_d4677f991ef9c9::t_c46c49acbb68ca 325
+  s_d4677f991ef9c9::t_7e5d75444a3ebd 258,279,326-327
+packages/core/src/index.ts
+  s_d4677f991ef9c9::t_bddd68d77eada2 1-2
+packages/core/src/job-policy.ts
+  s_d4677f991ef9c9::t_27f2dfb5d3fcb7 1-32
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.6.24",
+  "base_commit_sha": "fec586a5bb875932fd13e63a32e46c6814a5a33e",
+  "prompts": {},
+  "sessions": {
+    "s_d4677f991ef9c9": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a26948-4d46-7850-be4d-bff71f744bc8",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "Zack <heyloyep@gmail.com>"
+    },
+    "s_e55190b31b2b4c": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a26aaa-d752-7e80-9400-c84c24230650",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "Zack <heyloyep@gmail.com>"
+    }
+  }
+}
