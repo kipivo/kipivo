@@ -247,8 +247,8 @@ catalogs:
       specifier: 1.0.0
       version: 1.0.0
     '@voidmix/ui':
-      specifier: 0.4.1
-      version: 0.4.1
+      specifier: 0.4.2
+      version: 0.4.2
     better-auth:
       specifier: 1.7.30
       version: 1.7.30
@@ -469,7 +469,7 @@ importers:
         version: 2.13.0
       '@voidmix/ui':
         specifier: 'catalog:'
-        version: 0.4.1(@tanstack/react-router@1.171.0(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react-markdown@10.1.0(@types/react@19.3.3)(react@19.3.1))(react@19.3.1)(tailwindcss@4.3.5)(vite@8.4.2(@types/node@24.19.5)(jiti@2.7.0))
+        version: 0.4.2(@tanstack/react-router@1.171.0(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react-markdown@10.1.0(@types/react@19.3.3)(react@19.3.1))(react@19.3.1)(tailwindcss@4.3.5)(vite@8.4.2(@types/node@24.19.5)(jiti@2.7.0))
       fflate:
         specifier: ^0.8.4
         version: 0.8.4
@@ -573,7 +573,7 @@ importers:
         version: 0.1.0(zod@4.6.7)
       '@voidmix/ui':
         specifier: 'catalog:'
-        version: 0.4.1(@tanstack/react-router@1.171.0(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react-markdown@10.1.0(@types/react@19.3.3)(react@19.3.1))(react@19.3.1)(tailwindcss@4.3.5)(vite@8.4.2(@types/node@24.19.5)(jiti@2.7.0))
+        version: 0.4.2(@tanstack/react-router@1.171.0(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react-markdown@10.1.0(@types/react@19.3.3)(react@19.3.1))(react@19.3.1)(tailwindcss@4.3.5)(vite@8.4.2(@types/node@24.19.5)(jiti@2.7.0))
       react:
         specifier: 'catalog:'
         version: 19.3.1
@@ -851,7 +851,7 @@ importers:
         version: 1.9.0(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
       '@voidmix/ui':
         specifier: 'catalog:'
-        version: 0.4.1(@tanstack/react-router@1.171.0(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react-markdown@10.1.0(@types/react@19.3.3)(react@19.3.1))(react@19.3.1)(tailwindcss@4.3.5)(vite@8.4.2(@types/node@24.19.5)(jiti@2.7.0))
+        version: 0.4.2(@tanstack/react-router@1.171.0(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react-markdown@10.1.0(@types/react@19.3.3)(react@19.3.1))(react@19.3.1)(tailwindcss@4.3.5)(vite@8.4.2(@types/node@24.19.5)(jiti@2.7.0))
     devDependencies:
       '@types/node':
         specifier: catalog:dev
@@ -2304,8 +2304,8 @@ packages:
       react-dom:
         optional: true
 
-  '@voidmix/ui@0.4.1':
-    resolution: {integrity: sha512-MgwJlKTNt54IiRS4m1R1z95PQqobohnDI/phAtIJSfJzmQarpL+SKdaQ/6O3pqVU0pBR+x4Op2CShAzotAUisg==}
+  '@voidmix/ui@0.4.2':
+    resolution: {integrity: sha512-uQ2YUdOBPMwUWvU0Av3wLZfrf6FyHELQnkTNqp1RroNQVs99MkAra7opdBiYkWWBFqLC5E8HjuS6peMojnmh7w==}
     peerDependencies:
       '@codemirror/lang-javascript': '6'
       '@tanstack/react-form': ^1.33.6
@@ -4926,7 +4926,7 @@ snapshots:
       '@tanstack/react-router': 1.171.0(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
       react-dom: 19.3.1(react@19.3.1)
 
-  '@voidmix/ui@0.4.1(@tanstack/react-router@1.171.0(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react-markdown@10.1.0(@types/react@19.3.3)(react@19.3.1))(react@19.3.1)(tailwindcss@4.3.5)(vite@8.4.2(@types/node@24.19.5)(jiti@2.7.0))':
+  '@voidmix/ui@0.4.2(@tanstack/react-router@1.171.0(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react-markdown@10.1.0(@types/react@19.3.3)(react@19.3.1))(react@19.3.1)(tailwindcss@4.3.5)(vite@8.4.2(@types/node@24.19.5)(jiti@2.7.0))':
     dependencies:
       '@animate-ui/react': 2.4.6(@base-ui/react@1.9.0(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(motion@14.14.0(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
       '@base-ui/react': 1.9.0(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
