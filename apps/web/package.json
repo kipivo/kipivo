@@ -9,7 +9,7 @@
     "build:cf": "NITRO_PRESET=cloudflare-module vite build",
     "start": "node ./.output/server/index.mjs",
     "typecheck": "tsc -p tsconfig.json --noEmit",
-    "test": "node --test ssr.test.mjs"
+    "test": "node --test *.test.mjs"
   },
   "dependencies": {
     "@kipivo/auth": "workspace:",
@@ -23,7 +23,8 @@
     "@voidmix/ui": "catalog:",
     "react": "catalog:",
     "react-dom": "catalog:",
-    "zod": "catalog:"
+    "zod": "catalog:",
+    "zustand": "catalog:"
   },
   "devDependencies": {
     "@tailwindcss/vite": "catalog:dev",
