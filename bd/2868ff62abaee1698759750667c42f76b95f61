@@ -1,0 +1,31 @@
+apps/web/account-store.test.mjs
+  s_d4677f991ef9c9::t_e1a9ab92578de2 1-175
+apps/web/src/components/use-auth-form.tsx
+  s_d4677f991ef9c9::t_8ef4d1de9be412 2-3,11-12,14,22,24,44-49,51-60,90,95,101,108,116-231,239-241,245,255,266,273
+apps/web/src/routes/__root.tsx
+  s_d4677f991ef9c9::t_1e6a293aa2981a 11-13,17,47-49,56-57,61
+apps/web/src/routes/devices.tsx
+  s_d4677f991ef9c9::t_447291a87a2e43 2-4,15-16,84
+apps/web/src/stores/account-provider.tsx
+  s_d4677f991ef9c9::t_2c9ec7bc4f65c1 1-41
+apps/web/src/stores/account-store.ts
+  s_d4677f991ef9c9::t_a09d4e6db6fa08 1-125
+apps/web/src/stores/auth-flow-store.ts
+  s_d4677f991ef9c9::t_28c16c8a3ad6c0 1-43
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.6.24",
+  "base_commit_sha": "bd2868ff62abaee1698759750667c42f76b95f61",
+  "prompts": {},
+  "sessions": {
+    "s_d4677f991ef9c9": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a26948-4d46-7850-be4d-bff71f744bc8",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "Zack <heyloyep@gmail.com>"
+    }
+  }
+}
