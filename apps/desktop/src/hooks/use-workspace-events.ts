@@ -58,6 +58,7 @@ export function useWorkspaceEvents({
   useEffect(() => {
     if (!isTauriRuntime() || !connected || !activeWorkspaceId) return;
     let cancelled = false;
+    const subscriptionId = crypto.randomUUID();
     const decoders = new Map<string, TextDecoder>();
     let retry: ReturnType<typeof setTimeout> | undefined;
     const reconnect = () => {
@@ -109,6 +110,7 @@ export function useWorkspaceEvents({
         client.cursors.reset(activeWorkspaceId, resumeAfterSeq);
 
         unlisten = await listen<{
+          subscriptionId: string;
           userId: string;
           frame: {
             workspaceId: string;
@@ -116,7 +118,8 @@ export function useWorkspaceEvents({
             dataJson: string;
           };
         }>("kipivo://sse-event", (event) => {
-          if (event.payload.userId !== userId) return;
+          if (event.payload.userId !== userId || event.payload.subscriptionId !== subscriptionId)
+            return;
           if (cancelled || event.payload.frame.workspaceId !== activeWorkspaceId) return;
           try {
             const parsed = JSON.parse(event.payload.frame.dataJson) as Record<string, unknown>;
@@ -249,6 +252,7 @@ export function useWorkspaceEvents({
           return;
         }
         await invoke("kipivo_subscribe_events", {
+          subscriptionId,
           userId,
           workspaceId: activeWorkspaceId,
           afterSeq: resumeAfterSeq,
@@ -263,7 +267,7 @@ export function useWorkspaceEvents({
       clearTimeout(retry);
       batcher.dispose();
       unlisten?.();
-      void invoke("kipivo_unsubscribe_events").catch(() => {});
+      void invoke("kipivo_unsubscribe_events", { subscriptionId }).catch(() => {});
     };
   }, [activeWorkspaceId, client, connected, syncWorkspaceState, subscriptionAttempt]);
   return terminalEpoch;
