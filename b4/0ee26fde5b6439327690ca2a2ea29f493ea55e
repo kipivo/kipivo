@@ -1,0 +1,19 @@
+docs/adr/ADR-016.md
+  s_d4677f991ef9c9::t_7bae3b261914d4 21-22,26,38-39,44
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.6.24",
+  "base_commit_sha": "b40ee26fde5b6439327690ca2a2ea29f493ea55e",
+  "prompts": {},
+  "sessions": {
+    "s_d4677f991ef9c9": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a26948-4d46-7850-be4d-bff71f744bc8",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "Zack <heyloyep@gmail.com>"
+    }
+  }
+}
