@@ -1,0 +1,94 @@
+packages/i18n/src/desktop/zh.ts
+  s_e55190b31b2b4c::t_3255bf057ab06a 345-346
+  s_e55190b31b2b4c::t_ce8cd860237de1 380-384
+  s_e55190b31b2b4c::t_78985902ddb4d4 379,385-393
+apps/desktop/src/routes/index.tsx
+  s_e55190b31b2b4c::t_ce8cd860237de1 926-929
+  s_e55190b31b2b4c::t_580b554e219c62 46,322-323,325,1250,1651-1656,1658-1659,1661-1663,1687-1692,1724-1726
+  s_e55190b31b2b4c::t_3255bf057ab06a 1,428,847,849-850,853
+  s_e55190b31b2b4c::t_4cc32a57d65fa1 324,851,1657,1660,1693
+apps/desktop/src/components/desktop-approval.tsx
+  s_e55190b31b2b4c::t_ce8cd860237de1 20,34-43,53-55,65-72
+  s_e55190b31b2b4c::t_580b554e219c62 4,83-87
+packages/features/src/cockpit/web.tsx
+  s_e55190b31b2b4c::t_580b554e219c62 108,114,121-123
+apps/desktop/src/lib/task-dispatch.ts
+  s_e55190b31b2b4c::t_3255bf057ab06a 1-8,10-22,24-30,32-43,45-50
+  s_e55190b31b2b4c::t_9e6bef19826482 9,23,31,44
+apps/desktop/tests/bot-markdown.test.mjs
+  s_e55190b31b2b4c::t_d8a75658acfe88 5,9-12
+apps/desktop/src/components/settings-drawer.tsx
+  s_e55190b31b2b4c::t_ce8cd860237de1 2,6-15,17,25-26,55-56,67,82,113,116,140-182,223,236-245,254-255,265-268,295-296,309-310,459-460,486,488,491,493-495,497-501,503-511,513,516,518,520,523,532-539,554,556,559,567-569,573-579,616-623,625,627,630,633,635,638
+  s_e55190b31b2b4c::t_3255bf057ab06a 84,311,317-322,324-327,329,672-673
+  s_e55190b31b2b4c::t_e8cd72f76b4a4d 1,89-96,312,323,328,366-377,392-393,400,402-405,449-451,641-647,684-685,711-719
+apps/desktop/src/components/bot-pane.tsx
+  s_e55190b31b2b4c::t_580b554e219c62 39-44,46,154,773,815,817,824,880-882,884-886,888-895,903,917,962,1190
+  s_e55190b31b2b4c::t_a5f4dc2bb4333a 45,1200-1201,1261-1265,1358
+packages/ui/src/web/index.tsx
+  s_e55190b31b2b4c::t_580b554e219c62 92-102,104-110,112-117
+  s_e55190b31b2b4c::t_078744f831fd28 103,111
+apps/desktop/src/lib/bot-markdown.ts
+  s_e55190b31b2b4c::t_d8a75658acfe88 2,5,7-11
+apps/desktop/tests/task-dispatch.test.mjs
+  s_e55190b31b2b4c::t_ce8cd860237de1 3-4
+  s_e55190b31b2b4c::t_3255bf057ab06a 1-2,5-11,14-19,22-24,26-31,34-39,41-44,46-48,51-54
+  s_e55190b31b2b4c::t_408c719b3c941b 12-13,20-21,25,32-33,40,45,49-50,55
+apps/desktop/src/routes/__root.tsx
+  s_e55190b31b2b4c::t_580b554e219c62 52
+packages/i18n/src/desktop/en.ts
+  s_e55190b31b2b4c::t_ce8cd860237de1 390-394
+  s_e55190b31b2b4c::t_3255bf057ab06a 354-355
+  s_e55190b31b2b4c::t_3f81f960ca5133 389,395-404
+apps/desktop/src/components/bot-chat-model.tsx
+  s_e55190b31b2b4c::t_580b554e219c62 1,24-35,37-39,42,45-46
+  s_e55190b31b2b4c::t_d73ddf2dd76ae6 36,41,43-44
+apps/desktop/src/components/bot-reply.tsx
+  s_e55190b31b2b4c::t_d8a75658acfe88 32,72
+  s_e55190b31b2b4c::t_580b554e219c62 3-7,9-11,69,71,73,82,84-88,90-97,113,120,134,138-143,151,154
+  s_e55190b31b2b4c::t_c88a95c977c831 8,70,74,89
+apps/desktop/src/lib/mcp-server.ts
+  s_e55190b31b2b4c::t_ce8cd860237de1 1-8
+apps/desktop/src/components/bot-workbench-chat.tsx
+  s_e55190b31b2b4c::t_580b554e219c62 38,77,121-123,125-127,129,131-132,137-138,148,158,187,197
+  s_e55190b31b2b4c::t_bc71aa5f424214 9
+pnpm-workspace.yaml
+  s_e55190b31b2b4c::t_93f419fb5c3bb9 21,59
+apps/desktop/package.json
+  s_e55190b31b2b4c::t_deba4aad08b8a8 30
+apps/desktop/src/components/bot-automations.tsx
+  s_e55190b31b2b4c::t_d88feacdce1bac 14,266-278,282-284
+apps/desktop/src/components/bot-chat-controls.tsx
+  s_e55190b31b2b4c::t_206587749d9de8 2,54-58
+apps/desktop/src/components/bot-settings.tsx
+  s_e55190b31b2b4c::t_c9b81e8933ae24 5,34-35,61,66,100-113,233-242
+apps/desktop/src/components/mobile-pairing.tsx
+  s_e55190b31b2b4c::t_d6f3d965c99244 1-111
+apps/desktop/src/lib/task-target.ts
+  s_e55190b31b2b4c::t_0193a77bf23cfe 6,14-15,37,41-43
+apps/desktop/tests/task-target.test.mjs
+  s_e55190b31b2b4c::t_daa0e14ee30318 54-61
+apps/mobile/src/pairing-desktop.test.ts
+  s_e55190b31b2b4c::t_7278f29dfa21f1 1-105
+packages/client/src/index.ts
+  s_e55190b31b2b4c::t_a3074445b96fc6 253-254
+packages/client/src/mobile-pairing.ts
+  s_e55190b31b2b4c::t_c0114c29afa5e2 1-158
+pnpm-lock.yaml
+  s_e55190b31b2b4c::t_4a0f8209348c31 250-251,472,479-481,576,854,2307-2308,2310-2316,2319,2323-2338,3310-3314,4929,4946,5906-5909
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.6.24",
+  "base_commit_sha": "633546beab23385c52afc9ceb6342981dc77d2c8",
+  "prompts": {},
+  "sessions": {
+    "s_e55190b31b2b4c": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a26aaa-d752-7e80-9400-c84c24230650",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "Zack <heyloyep@gmail.com>"
+    }
+  }
+}
