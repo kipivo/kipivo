@@ -1,0 +1,39 @@
+apps/desktop/src/features/bot/bot-automations.tsx
+  s_e55190b31b2b4c::t_dc30a863f0abd2 14,48,50-51,63,66-67,69,73-74,85,101,103-104,110-111,120,123,131-147,207-221,233-250,264,277,280,464-468,491,493-500,511-515,549-553
+apps/desktop/src/features/bot/bot-chat-controls.tsx
+  s_e55190b31b2b4c::t_ffb4af0f7f0a7d 48,75
+apps/desktop/src/features/bot/bot-chat-footer.tsx
+  s_e55190b31b2b4c::t_ab6536142484a4 143,223
+packages/core/src/bot/service.ts
+  s_e55190b31b2b4c::t_0cba09b2a2377b 226,272-279
+packages/core/src/ports/bot.ts
+  s_e55190b31b2b4c::t_ebcded4068db36 43-44
+packages/daemon/src/bot/bot-answer-context.ts
+  s_e55190b31b2b4c::t_e4756a2ab3e557 1,167-171,194,210
+packages/daemon/src/bot/bot-automations.ts
+  s_e55190b31b2b4c::t_f83975a86e5764 48,112-116,118-151,164,202-205,211,220,254,357-374,525,543,547,556,563,590-607,614-637
+packages/daemon/src/bot/bot-workbench.ts
+  s_e55190b31b2b4c::t_dd11af2790c01e 187
+packages/daemon/src/runtime/daemon-bots.ts
+  s_e55190b31b2b4c::t_15c25480a86e1b 36,44-45,93
+packages/i18n/src/desktop/bot-tools.ts
+  s_e55190b31b2b4c::t_e8d6f448e92a68 33,35-40,177,179-183
+packages/protocol/src/domain/bot-automations.ts
+  s_e55190b31b2b4c::t_2b8fc0e23c3bc4 5,45,86,91
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.6.24",
+  "base_commit_sha": "d4d57243a3cc6c3ceba69533c8d2ed786d4a2138",
+  "prompts": {},
+  "sessions": {
+    "s_e55190b31b2b4c": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a26aaa-d752-7e80-9400-c84c24230650",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "Zack <heyloyep@gmail.com>"
+    }
+  }
+}
