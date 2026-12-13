@@ -102,3 +102,59 @@ test(
     assert.equal(read()[3].stop, "core");
   },
 );
+
+test("host checks use real quota files, restrict vault permissions and never print secrets", async (t) => {
+  const { providerCheck, quotasMatch, checkHost } = await import("./bot-host-check.mjs");
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), "host-doctor-"));
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  const dir = path.join(root, "users", "fixture");
+  fs.mkdirSync(dir, { recursive: true });
+  const write = (file, data) => fs.writeFileSync(path.join(dir, file), data, { mode: 0o600 });
+  write("cpu.max", "200000 100000");
+  write("pids.max", "256");
+  write("memory.max", String(2048 * 1024 ** 2));
+  assert.equal(quotasMatch(dir, limits({})), true);
+  assert.equal(quotasMatch(dir, limits({ cpu: 100 })), false);
+  write("pids.max", "max");
+  assert.equal(quotasMatch(dir, limits({})), false);
+  assert.equal(providerCheck(dir), "missing");
+  write("providers.json", JSON.stringify([{ secretKeyName: "test.provider" }]));
+  write("secrets.vault.json", JSON.stringify({ "test.provider": "do-not-print-fixture" }));
+  write("auth.json", "auth-not-for-display");
+  if (process.platform !== "win32") {
+    assert.equal(providerCheck(dir), "present");
+    fs.chmodSync(path.join(dir, "secrets.vault.json"), 0o644);
+    assert.equal(providerCheck(dir), "unsafe");
+  }
+  const result = await checkHost({
+    base: root,
+    service: "kipivo-fixture.service",
+    repo: root,
+    cli: path.join(root, "missing"),
+    runner: path.join(root, "missing"),
+    owner: "fixture",
+    quota: limits({}),
+    values: { "skip-build": true },
+    verify: true,
+  });
+  assert.equal(result.ok, false);
+  assert.ok(result.checks.some((c) => c.name === "core-runner" && c.status === "error"));
+  assert.ok(result.checks.every((c) => c.status === "ok" || c.fix.length > 0));
+  assert.doesNotMatch(JSON.stringify(result), /do-not-print|auth-not-for-display|test.provider/);
+});
+
+test("new host doctor reports a missing account as an error without creating state", async (t) => {
+  const { spawnSync } = await import("node:child_process");
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), "host-dry-"));
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  const base = path.join(root, "fresh");
+  const result = spawnSync(
+    process.execPath,
+    ["tools/hosting/bot-host.mjs", "doctor", "--state-dir", base, "--skip-build", "--json"],
+    { encoding: "utf8" },
+  );
+  assert.equal(result.status, 1);
+  const report = JSON.parse(result.stdout);
+  assert.equal(report.checks.find((c) => c.name === "account").status, "error");
+  assert.equal(fs.existsSync(base), false);
+});

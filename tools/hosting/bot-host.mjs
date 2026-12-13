@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 // Linux host installer + supervisor. The relay reuses the CLI's Noise IK,
 // peer pinning and scoped RPC allowlist. No daemon socket is exposed publicly.
+import { checkHost, reportHost } from "./bot-host-check.mjs";
 import { spawn, spawnSync } from "node:child_process";
 import { randomUUID, createHash } from "node:crypto";
 import fs from "node:fs";
@@ -144,7 +145,8 @@ export function account(base) {
     const auth = read(path.join(base, "users", id, "auth.json"));
     if (
       typeof auth.user?.id === "string" &&
-      auth.accessToken &&
+      typeof auth.accessToken === "string" &&
+      auth.accessToken.trim() &&
       Date.parse(auth.expiresAt) > Date.now() &&
       createHash("sha256").update(auth.user.id).digest("hex") === id
     )
@@ -304,6 +306,8 @@ export async function main(args) {
         "login",
         "linger",
         "dry-run",
+        "json",
+        "require-model",
       ].map((k) => [k, { type: "boolean" }]),
     ]),
   });
@@ -316,6 +320,32 @@ export async function main(args) {
   const system = (...args) => run("systemctl", ["--user", ...args]);
   if (action === "deploy" && values["dry-run"]) {
     process.stdout.write(unit(base, values));
+    return;
+  }
+  async function inspect(verify, options = values) {
+    let config;
+    try {
+      config = pinned(base);
+    } catch {
+      /* Report an unconfigured or mismatched account. */
+    }
+    return checkHost({
+      base,
+      service,
+      repo,
+      cli,
+      runner,
+      owner: account(base),
+      config,
+      quota: limits(verify && config ? config : options),
+      values: options,
+      verify,
+    });
+  }
+  if (action === "doctor" || action === "verify") {
+    const result = await inspect(action === "verify");
+    reportHost(result, values.json);
+    if (!result.ok) process.exitCode = 1;
     return;
   }
   ensure(
@@ -331,6 +361,14 @@ export async function main(args) {
   }
   if (action === "deploy") {
     const content = unit(base, values);
+    const checkReady = async (opts) => {
+      const result = await inspect(false, opts);
+      if (!result.ok) {
+        reportHost(result, values.json);
+        fail("Host preflight failed. Resolve each error before deploying.");
+      }
+    };
+    await checkReady(values);
     if (!values["skip-build"]) {
       run("pnpm", ["install", "--frozen-lockfile"]);
       run("pnpm", ["exec", "turbo", "run", "build", "--filter=cli..."]);
@@ -340,6 +378,8 @@ export async function main(args) {
     fs.accessSync(runner, fs.constants.X_OK);
     if (values.login)
       run(process.execPath, [cli, "auth", "login", "--no-browser", "--state-dir", base]);
+    if (!values["skip-build"] || values.login)
+      await checkReady({ ...values, "skip-build": true, login: false });
     const owner = account(base);
     ensure(owner, "Use deploy --login or sign in with kipivo auth login first");
     const existing = fs.existsSync(ownerFile(base)) ? pinned(base) : {};
@@ -371,12 +411,12 @@ export async function main(args) {
     }
     fail("Core did not become ready. Check systemctl --user status " + service);
   }
-  const config = pinned(base);
-  const owner = config.account;
   if (action === "stop") {
     system("disable", "--now", service);
     return;
   }
+  const config = pinned(base);
+  const owner = config.account;
   if (action === "status") {
     system(
       "show",
@@ -410,10 +450,12 @@ export async function main(args) {
     console.log(JSON.stringify({ configured: !!config.grant, service, verify: "status" }));
     return;
   }
-  fail("Expected deploy, identity, publish, unpublish, status, stop, start or restart");
+  fail(
+    "Expected doctor, verify, deploy, identity, publish, unpublish, status, stop, start or restart",
+  );
 }
 
-if (import.meta.main) {
+if (import.meta.main ?? (process.argv[1] && path.resolve(process.argv[1]) === entry)) {
   main(process.argv.slice(2)).catch((error) => {
     console.error(error.message);
     process.exitCode = 1;
