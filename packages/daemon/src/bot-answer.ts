@@ -33,6 +33,7 @@ export function createBotAnswer(
       search,
       smartSearch,
       onText,
+      signal: stop,
       attachments,
       autoRoute,
       modelProfile,
@@ -64,6 +65,7 @@ export function createBotAnswer(
         const started = Date.now();
         const quota = Math.max(1, Math.floor(12 / projects.length));
         for (const project of projects) {
+          stop?.throwIfAborted();
           if (!folders.valid(project)) throw new Error("BOT_FOLDER_INVALID");
           if (Date.now() - started > 15000) throw new Error("BOT_SEARCH_FAILED");
           try {
@@ -71,7 +73,8 @@ export function createBotAnswer(
               smartSearch && !search && Array.isArray(terms)
                 ? (await knowledge.lookup(project, terms.join(" "), Math.min(quota, 6))).hits
                 : [];
-            const found = indexed.length ? indexed : await findSources(project, terms);
+            stop?.throwIfAborted();
+            const found = indexed.length ? indexed : await findSources(project, terms, stop);
             hits.push(...found.slice(0, quota));
           } catch {
             throw new Error("BOT_SEARCH_FAILED");
@@ -214,12 +217,14 @@ export function createBotAnswer(
       });
       // Search can yield while the user edits a profile in another window.
       if (registry.getPoolSnapshot() !== pool) throw new Error("BOT_MODEL_CHANGED");
-      const signal = AbortSignal.timeout(90000);
+      stop?.throwIfAborted();
+      const timeout = AbortSignal.timeout(90000);
+      const signal = stop ? AbortSignal.any([stop, timeout]) : timeout;
       const chars = JSON.stringify(context).length;
       // Only a smart-routed light chat can change profiles. Never send pinned content to another provider.
       for (let attempt = 0; ; attempt++) {
         if (attempt) {
-          await delay(800);
+          await delay(800, undefined, { signal: stop });
           if (signal.aborted) throw new Error("BOT_MODEL_TIMEOUT");
           const current = studio.bot({ workspaceId: bot.workspaceId, botId: bot.id });
           if (registry.getPoolSnapshot() !== pool || current.modelProfile !== bot.modelProfile)

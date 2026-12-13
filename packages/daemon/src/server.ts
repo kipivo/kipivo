@@ -1,3 +1,4 @@
+import { BotChatRequests } from "./bot-chat-requests.js";
 import { withBotErrors } from "./bot-errors.js";
 import { BotMcpService, createBotMcpRouter } from "./bot-mcp.js";
 import { BotMcpEndpointSchema } from "@kipivo/protocol/domain";
@@ -321,9 +322,7 @@ export async function startDaemon(options: StartDaemonOptions = {}): Promise<Run
 
   const osImpl = implement(coreContract);
   const botRoutes = osImpl.bots.use(({ next }) => withBotErrors(next));
-  const partials = new Map<string, string>();
-  const progressKey = (scope: { botId: string; workspaceId: string; requestId: string }) =>
-    JSON.stringify([scope.workspaceId, scope.botId, scope.requestId]);
+  const chatRequests = new BotChatRequests(botService);
   const botMcp = new BotMcpService({
     storage,
     active: (now) => botPlans.active(now),
@@ -360,18 +359,10 @@ export async function startDaemon(options: StartDaemonOptions = {}): Promise<Run
       history: botRoutes.history.handler(({ input }) => botService.history(input)),
       progress: botRoutes.progress.handler(({ input }) => {
         botService.resolve(input);
-        return partials.get(progressKey(input)) ?? null;
+        return chatRequests.progress(input);
       }),
-      ask: botRoutes.ask.handler(async ({ input }) => {
-        const key = progressKey(input);
-        if (partials.has(key)) throw new ORPCError("CONFLICT", { message: "BOT_BUSY" });
-        partials.set(key, "");
-        try {
-          return await botService.ask(input, (text) => partials.set(key, text));
-        } finally {
-          partials.delete(key);
-        }
-      }),
+      stop: botRoutes.stop.handler(({ input }) => chatRequests.stop(input)),
+      ask: botRoutes.ask.handler(({ input }) => chatRequests.ask(input, true)),
       source: botRoutes.source.handler(async ({ input }) => {
         const bot = botService.resolve(input);
         const ref = storage.bots.find(bot, "id", input.turnId)?.references[input.index];

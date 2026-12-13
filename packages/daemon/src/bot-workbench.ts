@@ -1,4 +1,5 @@
 import { profileIdentity, type ProviderProfileStatus } from "./provider-config.js";
+import { BotChatRequests } from "./bot-chat-requests.js";
 import { withBotErrors } from "./bot-errors.js";
 import { execFile } from "node:child_process";
 import { realpath, lstat } from "node:fs/promises";
@@ -389,6 +390,7 @@ export class BotWorkbenchService {
 export function createBotWorkbenchRouter(options: Options) {
   const api = implement(coreContract.botWorkbench);
   const service = new BotWorkbenchService(options);
+  const requests = new BotChatRequests(options.botService);
   return api.router({
     snapshot: api.snapshot.handler(({ input }) =>
       input.watchProjects ? service.watchedSnapshot() : service.snapshot(),
@@ -396,10 +398,11 @@ export function createBotWorkbenchRouter(options: Options) {
     choices: api.choices.handler(() => service.choices()),
     result: api.result.handler(({ input }) => service.result(input)),
     read: api.read.handler(({ input }) => service.read(input)),
+    stop: api.stop.handler(({ input }) => requests.stop(input)),
     chat: api.chat
       .use(({ next }) => withBotErrors(next))
       .handler(async ({ input }) => {
-        const { answer, threadId, answeredBy } = await options.botService.ask({
+        const { answer, threadId, answeredBy } = await requests.ask({
           ...input,
           projectIds: [],
           smartSearch: false,

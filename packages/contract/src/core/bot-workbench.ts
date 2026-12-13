@@ -26,6 +26,9 @@ export const botWorkbenchContract = {
       }),
     ),
   ),
+  stop: oc
+    .input(BotQuestionSchema.pick({ workspaceId: true, botId: true, requestId: true }))
+    .output(z.boolean()),
   chat: oc
     .input(
       BotQuestionSchema.pick({

@@ -12,6 +12,7 @@ export async function withBotErrors<T>(next: () => Promise<T>): Promise<T> {
       throw new ORPCError("CONFLICT", { message: code });
     if (
       [
+        "BOT_CHAT_STOPPED",
         "BOT_DISABLED",
         "THREAD_ARCHIVED",
         "BOT_SOURCE_CHANGED",

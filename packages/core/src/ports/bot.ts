@@ -38,6 +38,7 @@ export interface BotAnswerPort {
     threadId?: string;
     search?: string;
     smartSearch?: boolean;
+    signal?: AbortSignal;
     onText?: (partial: string) => void;
   }): Promise<Pick<BotTurn, "answer" | "references" | "answeredBy">>;
 }

@@ -174,7 +174,11 @@ export class BotService {
   }
 
   // A chat turn has no execution tools. Commit both messages together, after the model completes.
-  async ask(input: BotQuestion & { initiatedBy?: "job" }, onText?: (partial: string) => void): Promise<BotTurn> {
+  async ask(
+    input: BotQuestion & { initiatedBy?: "job" },
+    onText?: (partial: string) => void,
+    signal?: AbortSignal,
+  ): Promise<BotTurn> {
     const bot = this.resolve(input);
     const { store, model, ids, clock } = this.#deps;
     const { attachments, modelProfile, modelRevision, ...record } = input;
@@ -216,6 +220,7 @@ export class BotService {
     this.#busy.add(lock);
     this.#busy.add(request);
     try {
+      signal?.throwIfAborted();
       // Do not send answers or linked run summaries from a broader scope on narrower follow-ups.
       const scoped = history.filter(
         (t) =>
@@ -235,7 +240,9 @@ export class BotService {
         search,
         smartSearch: input.smartSearch,
         onText,
+        signal,
       });
+      signal?.throwIfAborted();
       const current = this.resolve(input);
       for (const id of projectIds) this.#folder(current, id);
       const turn: BotTurn = {
@@ -254,6 +261,9 @@ export class BotService {
       };
       store.append(turn);
       return turn;
+    } catch (error) {
+      if (signal?.aborted) throw new Error("BOT_CHAT_STOPPED");
+      throw error;
     } finally {
       this.#busy.delete(lock);
       this.#busy.delete(request);

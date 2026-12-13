@@ -49,7 +49,7 @@ function hit(project: Project, file: string, line: number, revision: string, tex
 }
 
 // Plain folders have no commit boundary. Read only small, single-link text files under the grant.
-async function searchDirectory(project: Project, query: string | string[]) {
+async function searchDirectory(project: Project, query: string | string[], signal?: AbortSignal) {
   const hits: Hit[] = [];
   const pending = [""];
   let remaining = 1500,
@@ -60,6 +60,7 @@ async function searchDirectory(project: Project, query: string | string[]) {
     if ((await fs.realpath(absolute)) !== absolute) continue;
     const dir = await fs.opendir(absolute);
     for await (const entry of dir) {
+      signal?.throwIfAborted();
       if (--remaining < 0 || bytes <= 0) break;
       const file = directory + entry.name;
       if (excludedSourcePath.test(file) || entry.isSymbolicLink()) continue;
@@ -100,9 +101,13 @@ async function searchDirectory(project: Project, query: string | string[]) {
   return hits;
 }
 
-export async function findSources(project: Project, query: string | string[]) {
-  if (project.kind === "directory") return searchDirectory(project, query);
-  const git = gitReader(project);
+export async function findSources(
+  project: Project,
+  query: string | string[],
+  signal?: AbortSignal,
+) {
+  if (project.kind === "directory") return searchDirectory(project, query, signal);
+  const git = gitReader(project, signal);
   if ((await git(["rev-parse", "--show-prefix"])).trim()) throw new Error("BOT_GIT_ROOT_REQUIRED");
   const revision = (await git(["rev-parse", "--verify", "HEAD^{commit}"])).trim();
   const hits: Hit[] = [];
@@ -135,11 +140,12 @@ export async function findSources(project: Project, query: string | string[]) {
   return hits;
 }
 
-function gitReader(project: Project) {
+function gitReader(project: Project, signal?: AbortSignal) {
   const git = async (args: string[]) =>
     (
       await execute("git", ["-c", "core.quotePath=false", "-c", "core.fsmonitor=false", ...args], {
         cwd: project.rootPath,
+        signal,
         timeout: 5000,
         maxBuffer: 512 * 1024,
         encoding: "utf8",

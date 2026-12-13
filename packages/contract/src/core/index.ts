@@ -267,6 +267,9 @@ export const coreContract = {
     history: oc
       .input(BotScopeSchema.extend({ threadId: EntityIdSchema, before: EntityIdSchema.optional() }))
       .output(z.array(BotHistoryEntrySchema)),
+    stop: oc
+      .input(BotQuestionSchema.pick({ workspaceId: true, botId: true, requestId: true }))
+      .output(z.boolean()),
     progress: oc
       .input(BotScopeSchema.extend({ requestId: z.string().uuid() }))
       .output(z.string().nullable()),

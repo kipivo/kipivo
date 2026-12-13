@@ -1670,6 +1670,7 @@ async function chatFixture(t) {
   const stateDir = profile(root, "test");
   const models = [];
   const responses = [];
+  const disconnected = [];
   const history = [];
   const server = http.createServer(async (req, res) => {
     const chunks = [];
@@ -1690,18 +1691,22 @@ async function chatFixture(t) {
     }
     res.writeHead(200, { "content-type": "text/event-stream" });
     const send = (obj) => res.write("data: " + JSON.stringify(obj) + "\n\n");
-    if (mode === "ok" || mode === "partial")
+    if (mode === "ok" || mode === "partial" || mode === "hold")
       send({
         id: "test",
         model,
         choices: [
           {
             index: 0,
-            delta: { role: "assistant", content: "reply" },
+            delta: { role: "assistant", content: mode === "hold" ? "partial reply " : "reply" },
             finish_reason: mode === "ok" ? "stop" : null,
           },
         ],
       });
+    if (mode === "hold") {
+      res.once("close", () => disconnected.push(model));
+      return;
+    }
     if (mode !== "ok") send({ error });
     res.end("data: [DONE]\n\n");
   });
@@ -1750,7 +1755,7 @@ async function chatFixture(t) {
     rpc = createLocalUdsClient(readDaemonDiscovery(stateDir));
     return rpc;
   };
-  return { root, models, responses, history, rpc, scope, input, usage, restart };
+  return { root, models, responses, history, rpc, scope, input, usage, restart, disconnected };
 }
 
 test("one thread can switch profiles across CLI, main and floating chat without changing the Bot", async (t) => {
@@ -1932,3 +1937,43 @@ test("Bot chat meters bounded retries and only falls back from opt-in lightweigh
   await assert.rejects(rpc.botWorkbench.chat(input()), errorIs("BOT_BUDGET"));
   assert.deepEqual(models, ["main"]);
 });
+
+test(
+  "stopping a streamed answer is scoped, cancels upstream and leaves no partial turn",
+  { timeout: 12000 },
+  async (t) => {
+    const { rpc, scope, input, usage, models, responses, disconnected } = await chatFixture(t);
+    for (const floating of [false, true]) {
+      const q = input();
+      const stop = { ...scope, requestId: q.requestId };
+      responses.push("hold");
+      const home = floating ? rpc.botWorkbench : rpc.bots;
+      const other = floating ? rpc.bots : rpc.botWorkbench;
+      const pending = assert.rejects(floating ? home.chat(q) : home.ask(q), /BOT_CHAT_STOPPED/);
+      for (
+        let n = 0;
+        n < 150 && (floating ? models.length < 2 : !(await rpc.bots.progress(stop)));
+        n++
+      )
+        await delay(10);
+      assert.equal(await rpc.bots.progress(stop), floating ? null : "partial reply ");
+      assert.equal(await other.stop(stop), false);
+      assert.equal(await home.stop({ ...stop, requestId: randomUUID() }), false);
+      assert.equal(await home.stop({ ...stop, workspaceId: "ws_other" }), false);
+      assert.equal(await home.stop(stop), true);
+      await pending;
+      assert.equal(await home.stop(stop), false);
+      assert.equal(await rpc.bots.progress(stop), null);
+      assert.deepEqual(await rpc.bots.threads(scope), []);
+    }
+    assert.deepEqual(models, ["main", "main"]);
+    for (let i = 0; i < 100 && disconnected.length < 2; i++) await delay(10);
+    assert.deepEqual(disconnected, models);
+    assert.equal((await usage()).rows[0].requests, 2);
+    responses.push("ok");
+    const end = await rpc.bots.ask(input());
+    assert.equal(end.answer, "reply");
+    assert.equal(await rpc.bots.stop({ ...scope, requestId: end.requestId }), false);
+    assert.equal((await rpc.bots.history({ ...scope, threadId: end.threadId })).length, 1);
+  },
+);
