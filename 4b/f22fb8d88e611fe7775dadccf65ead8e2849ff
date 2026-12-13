@@ -1,0 +1,24 @@
+apps/desktop/src/features/bot/bot-automations.tsx
+  h_f0766e80fd3864 109
+apps/desktop/src/features/bot/bot-job-board.tsx
+  h_f0766e80fd3864 5,45,47,53-57,66-69,73,76,78,88,94,102,114,132,136,138
+apps/desktop/src/features/bot/bot-jobs.tsx
+  h_f0766e80fd3864 5,102-107,110-112
+apps/desktop/src/features/bot/bot-pane.tsx
+  h_f0766e80fd3864 79,118,122
+apps/desktop/src/features/bot/bot-plans.tsx
+  h_f0766e80fd3864 10,121-125,129-132
+apps/desktop/src/features/settings/provider-settings.tsx
+  h_f0766e80fd3864 267,269,328-334,336-349,391-392
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.6.24",
+  "base_commit_sha": "4bf22fb8d88e611fe7775dadccf65ead8e2849ff",
+  "prompts": {},
+  "humans": {
+    "h_f0766e80fd3864": {
+      "author": "Zack <heyloyep@gmail.com>"
+    }
+  }
+}
