@@ -1,0 +1,21 @@
+pnpm-lock.yaml
+  s_e55190b31b2b4c::t_06ed2b2640b531 250-251,472,576,854,2307-2308,4929
+pnpm-workspace.yaml
+  s_e55190b31b2b4c::t_ad6fee1d9d1ea9 21,59
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.6.24",
+  "base_commit_sha": "a3d5d84e70ed307670a72d50b5c82b58a232d2b9",
+  "prompts": {},
+  "sessions": {
+    "s_e55190b31b2b4c": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a26aaa-d752-7e80-9400-c84c24230650",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "Zack <heyloyep@gmail.com>"
+    }
+  }
+}
