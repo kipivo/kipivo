@@ -1,0 +1,27 @@
+tools/hosting/bot-host.mjs
+  s_d4677f991ef9c9::t_72a0f0f5df2622 4,148-149,309-310,325-350,364-371,381-382,418-419,453-455
+  s_d4677f991ef9c9::t_13a2395fcf9f82 458
+tools/hosting/bot-host-check.mjs
+  s_d4677f991ef9c9::t_d4b2e392f6e320 2-6,14-15,25,27,36,61,75,103-106,118,121-122,145,192,298,355,357-358,362,365-366
+  s_d4677f991ef9c9::t_72a0f0f5df2622 1,7-13,16-24,26,28-35,37-60,62-74,76-102,107-117,119-120,123-144,146-191,193-297,299-354,356,359-361,363-364
+docs/operations/bot-hosting.md
+  s_d4677f991ef9c9::t_21e7e5f066fd6f 5-26,44-55,99
+tools/hosting/bot-host.test.mjs
+  s_d4677f991ef9c9::t_b3f72e02322888 105-160
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.6.24",
+  "base_commit_sha": "94c1f4cf9417a9431de25596c446bf209bb9c05d",
+  "prompts": {},
+  "sessions": {
+    "s_d4677f991ef9c9": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a26948-4d46-7850-be4d-bff71f744bc8",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "Zack <heyloyep@gmail.com>"
+    }
+  }
+}
