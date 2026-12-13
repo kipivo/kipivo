@@ -10,6 +10,7 @@ export const BotJobStepInputSchema = z.object({
   projectId: id.optional(),
   prompt,
   dependsOn: z.array(stepKey).max(24),
+  includeChecks: z.boolean().optional(),
 });
 export type BotJobStepInput = z.infer<typeof BotJobStepInputSchema>;
 export const BotJobInputSchema = z.object({

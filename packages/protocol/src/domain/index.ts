@@ -255,6 +255,7 @@ export const BotScopeSchema = z.object({ workspaceId: EntityIdSchema, botId: Ent
 export const BotQuestionSchema = BotScopeSchema.extend({
   modelProfile: BotSettingsSchema.shape.modelProfile.optional(),
   modelRevision: Sha256HexSchema.optional(),
+  contextDigest: Sha256HexSchema.optional(),
   attachments: z.array(BotAttachmentSchema).min(1).max(3).optional(),
   autoRoute: z.boolean().optional(),
   smartSearch: z.boolean().optional(),
@@ -275,6 +276,7 @@ export const BotTurnSchema = BotQuestionSchema.omit({
   attachments: true,
   modelProfile: true,
   modelRevision: true,
+  contextDigest: true,
 }).extend({
   attachmentDigest: Sha256HexSchema.optional(),
   answeredBy: z.string().optional(),
@@ -320,3 +322,6 @@ export type BotThread = z.infer<typeof BotThreadSchema>;
 
 export * from "./bot-plans.js";
 export * from "./bot-mcp.js";
+
+export * from "./assistant.js";
+export * from "./bot-workflows.js";
