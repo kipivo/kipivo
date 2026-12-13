@@ -178,7 +178,18 @@ export class BotService {
   prepare(input: BotQuestion) {
     const bot = this.resolve(input);
     const { store } = this.#deps;
-    const { modelProfile, modelRevision } = input;
+    const { modelProfile, modelRevision, fallback } = input;
+    // A reviewed context authorizes exactly one provider. Switching requires
+    // an explicit pair of distinct, revision-pinned targets.
+    if (
+      fallback &&
+      (!modelProfile ||
+        !modelRevision ||
+        input.contextDigest ||
+        fallback.modelProfile === modelProfile ||
+        fallback.modelRevision === modelRevision)
+    )
+      throw new Error("BOT_ROUTE_CONFLICT");
     if ((modelProfile && input.autoRoute) || (modelRevision && !modelProfile))
       throw new Error("BOT_ROUTE_CONFLICT");
     const question = redactSecrets(input.question);
@@ -203,6 +214,7 @@ export class BotService {
       autoRoute: input.autoRoute,
       modelProfile,
       modelRevision,
+      fallback,
       question,
       search,
       smartSearch: input.smartSearch,
@@ -216,7 +228,8 @@ export class BotService {
     signal?: AbortSignal,
   ): Promise<BotTurn> {
     const { store, model, ids, clock } = this.#deps;
-    const { attachments, modelProfile, modelRevision, contextDigest, ...record } = input;
+    const { attachments, modelProfile, modelRevision, fallback, contextDigest, ...record } = input;
+    if (fallback && input.initiatedBy) throw new Error("BOT_ROUTE_CONFLICT");
     const prepared = this.prepare(input);
     const { bot, question, search } = prepared;
     const projectIds = prepared.projects.map((p) => p.id);
@@ -239,6 +252,7 @@ export class BotService {
         autoRoute: !!input.autoRoute,
         modelProfile: modelProfile ?? bot.modelProfile,
         modelRevision,
+        fallback,
         contextDigest,
       }),
     );

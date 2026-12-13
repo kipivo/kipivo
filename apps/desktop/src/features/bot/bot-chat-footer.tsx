@@ -1,3 +1,4 @@
+import { useFallback, FallbackPicker, FallbackNotice, RetryReply } from "./bot-fallback";
 import { useStore } from "zustand";
 import { saveChatDraft } from "../../lib/bot-drafts";
 import type { BotQuestion } from "@kipivo/protocol/domain";
@@ -58,6 +59,8 @@ export function BotChatFooter({
 
   const t = useTranslations();
   const draft = useStore(pane.store, (s) => s.draft);
+  const backup = useFallback(draftKey, selection === "auto" ? undefined : chat.model, models);
+  const retryable = error === "bot.modelBusy" || error === "bot.modelTimeout";
   function compose(): Omit<BotQuestion, "requestId"> {
     const folders = included.map((item) => item.id);
     return {
@@ -72,10 +75,11 @@ export function BotChatFooter({
     };
   }
   async function ask(contextDigest?: string) {
-    if (!bot || !chat.model || !draft.trim() || busy) return false;
+    if (!bot || !chat.model || !draft.trim() || busy || backup.stale) return false;
+    if (contextDigest) backup.choose("");
     focusOnOpen.current = true;
     return delivery.send(
-      { ...compose(), contextDigest },
+      { ...compose(), ...(contextDigest ? {} : backup.input), contextDigest },
       chat.model,
       mounted,
       (turn, nextDraft, startedThread) => {
@@ -88,6 +92,7 @@ export function BotChatFooter({
             /* optional */
           }
         }
+        backup.choose("");
         pane.append(turn, nextDraft);
       },
       setSelection,
@@ -215,6 +220,7 @@ export function BotChatFooter({
                   composer.current?.focus();
                 }}
               />
+              <FallbackPicker value={backup} disabled={busy} />
               <BotConsult
                 scope={scope}
                 question={draft}
@@ -225,6 +231,7 @@ export function BotChatFooter({
                 primary={chat.model}
                 disabled={busy || !!attachments.length || !!search.trim() || smart}
                 onDraft={(text) => {
+                  backup.choose("");
                   setDraft(text);
                   delivery.discard(bot.id, thread);
                   composer.current?.focus();
@@ -246,8 +253,9 @@ export function BotChatFooter({
               )}
             </div>
           )}
+          {!pending && backup.backup && <FallbackNotice backup={backup.backup} />}
           {retry && !pending && (
-            <div className="space-y-1 rounded-lg border border-border p-3 text-xs" role="status">
+            <div className="space-y-1 rounded-lg border border-border p-2 text-xs" role="status">
               <strong>{t("preview.retrySend")}</strong>
               <p>
                 {t("preview.retry", {
@@ -261,10 +269,18 @@ export function BotChatFooter({
                   folders: included.length,
                 })}
               </p>
-              <UsageLine key={retry} scope={scope} rpc={rpc} />
-              <Button size="sm" variant="ghost" onClick={() => setTab("usage")}>
-                {t("preview.budget")}
-              </Button>
+              <div className="flex flex-wrap items-center gap-2">
+                {retryable && (
+                  <RetryReply
+                    disabled={busy || !chat.model || !draft.trim() || backup.stale}
+                    onRetry={() => void perform(ask)}
+                  />
+                )}
+                <UsageLine key={retry} scope={scope} rpc={rpc} />
+                <Button size="sm" variant="ghost" onClick={() => setTab("usage")}>
+                  {t("preview.budget")}
+                </Button>
+              </div>
             </div>
           )}
           {(pending || follow.text) && (
@@ -275,13 +291,16 @@ export function BotChatFooter({
               pending={
                 pending && {
                   requestId: pending.requestId,
-                  model: delivery.cancellation.status === "stopping" ? undefined : pending.target,
+                  model:
+                    delivery.cancellation.status === "stopping" || !pending.target || !chat.model
+                      ? undefined
+                      : chat.model.name + " · " + chat.model.modelId,
                   cancellation: delivery.cancellation,
                 }
               }
             />
           )}
-          {!busy && chat.model && draft.trim() && (
+          {!busy && !backup.stale && chat.model && draft.trim() && (
             <ContextPreview
               key={JSON.stringify([
                 thread,
@@ -303,11 +322,12 @@ export function BotChatFooter({
               inputRef={composer}
               disabled={busy}
               error={error === "assistant.ops.stale" ? t(error) : undefined}
-              sendDisabled={!chat.model}
+              sendDisabled={!chat.model || backup.stale}
               value={draft}
               onValueChange={(value) => {
                 if (!value) {
                   delivery.discard(bot.id, thread);
+                  backup.choose("");
                   setError(undefined);
                 }
                 setDraft(value);

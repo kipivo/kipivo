@@ -53,6 +53,7 @@ export const botWorkbenchContract = {
         question: true,
         modelProfile: true,
         modelRevision: true,
+        fallback: true,
         requestId: true,
         threadId: true,
       }),

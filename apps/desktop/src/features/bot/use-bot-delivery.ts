@@ -1,3 +1,4 @@
+import { startReplyTimer } from "../../lib/bot-timings";
 import { useReplyStop } from "./use-reply-stop";
 import type { CoreRpcClient } from "@kipivo/client";
 import type { BotQuestion, BotTurn } from "@kipivo/protocol/domain";
@@ -21,7 +22,10 @@ function createWindowDelivery() {
   }
 }
 
-type Pending = Pick<BotQuestion, "requestId" | "workspaceId" | "botId"> & { target?: string };
+type Pending = Pick<BotQuestion, "requestId" | "workspaceId" | "botId"> & {
+  target?: string;
+  onFirst: () => void;
+};
 
 export function useBotDelivery(rpc: CoreRpcClient, userKey: string) {
   const [delivery] = useState(createWindowDelivery);
@@ -54,8 +58,17 @@ export function useBotDelivery(rpc: CoreRpcClient, userKey: string) {
         if (!mounted.current) return false;
         if (!request) throw new Error("BOT_PREVIEW_STALE");
         const { requestId } = request;
-        set({ pending: { requestId, target, workspaceId, botId } });
+        const timer = startReplyTimer(
+          userKey,
+          botId,
+          requestId,
+          request.autoRoute ? "auto" : model.name,
+          request.fallback?.modelProfile,
+        );
+        const route = request.fallback ? target + " → " + request.fallback.modelProfile : target;
+        set({ pending: { requestId, target: route, workspaceId, botId, onFirst: timer.onFirst } });
         const turn = await rpc.bots.ask(request).catch((error) => {
+          timer.failure(error);
           if (error instanceof Error) {
             if (
               /^(BOT_MODEL_(BUSY|TIMEOUT|AUTH|QUOTA|FAILED|CHANGED)|BOT_BUDGET)$/.test(
@@ -71,6 +84,7 @@ export function useBotDelivery(rpc: CoreRpcClient, userKey: string) {
           if (question !== initial && request.modelRevision) pinForRetry(request.modelRevision);
           throw error;
         });
+        timer.success(turn.answeredBy);
         if (!mounted.current) return false;
         delivery.clear(scope, requestId);
         const next = store.getState().follow;

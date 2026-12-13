@@ -180,7 +180,7 @@ export function BotPane(props: BotPaneProps) {
                 />
               </>
             ) : tab === "usage" ? (
-              <BotUsagePane key={bot.id} bot={bot} rpc={rpc} />
+              <BotUsagePane userId={userId} key={bot.id} bot={bot} rpc={rpc} />
             ) : tab === "mcp" ? (
               <BotMcpPane key={bot.id} bot={bot} rpc={rpc} />
             ) : tab === "skillCenter" ? (

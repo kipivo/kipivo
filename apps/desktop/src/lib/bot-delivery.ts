@@ -22,6 +22,7 @@ async function fingerprint(question: Outgoing) {
     !!question.autoRoute,
     question.modelProfile,
     question.modelRevision,
+    question.fallback,
     question.attachments,
   ]);
   const hash = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(body));

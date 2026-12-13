@@ -3,6 +3,7 @@ import type {
   Bot,
   BotFolder,
   BotHistoryEntry,
+  BotQuestion,
   BotTurn,
   Project,
 } from "@kipivo/protocol/domain";
@@ -36,6 +37,7 @@ export interface BotAnswerPort {
     autoRoute?: boolean;
     modelProfile?: string;
     modelRevision?: string;
+    fallback?: BotQuestion["fallback"];
     contextDigest?: string;
     threadId?: string;
     search?: string;

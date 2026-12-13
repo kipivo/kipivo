@@ -44,8 +44,10 @@ const origin = {
 function request(input) {
   reqs.push(input);
   return new Promise((ok, fail) => {
-    window.reply = (err) =>
-      err ? fail(new Error(err)) : ok({ ...origin, ...input, threadId, id: "turn" + reqs.length });
+    window.reply = (err, answeredBy = origin.answeredBy) =>
+      err
+        ? fail(new Error(err))
+        : ok({ ...origin, ...input, answeredBy, threadId, id: "turn" + reqs.length });
   });
 }
 function preview(surface) {

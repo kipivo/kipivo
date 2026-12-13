@@ -146,6 +146,78 @@ for (const engine of [chromium, webkit]) {
         assert.equal(await page.evaluate(() => window.reqs.length), 1);
       });
     }
+    for (const floating of [false, true]) {
+      await t.test(
+        `retry, opt-in backup and timing in ${floating ? "float" : "main"}`,
+        async (t) => {
+          const { page, area, activate, button } = await open(
+            t,
+            floating ? "?float&stream" : "?stream",
+          );
+          await page.setViewportSize(
+            floating ? { width: 448, height: 552 } : { width: 960, height: 640 },
+          );
+          const backup = page.getByRole("combobox", { name: "备用模型", exact: true });
+          await area.fill("keep this question");
+          await activate(backup);
+          await activate(page.getByRole("option", { name: /Beta/ }));
+          await page.getByText(/两次调用都可能计费/).waitFor();
+          await area.press("Enter");
+          await page.waitForFunction(() => window.reqs.length === 1);
+          const first = await page.evaluate(() => window.reqs[0]);
+          assert.equal(first.modelProfile, "Alpha");
+          assert.deepEqual(first.fallback, { modelProfile: "Beta", modelRevision: "b".repeat(64) });
+          await page.evaluate(() => window.reply("BOT_MODEL_BUSY"));
+          await button("重试本条消息").waitFor();
+          assert.equal(await area.inputValue(), "keep this question");
+          await activate(button("重试本条消息"));
+          await page.waitForFunction(() => window.reqs.length === 2);
+          assert.deepEqual(await page.evaluate(() => window.reqs[1]), first);
+          await page.evaluate(() => window.reply(null, "Beta"));
+          await page.getByText("备用模型已接替", { exact: true }).waitFor();
+          await page
+            .getByText(/首字 .*总计/)
+            .first()
+            .waitFor();
+          await button("发送").waitFor();
+          assert.equal(await area.inputValue(), "");
+          assert.match(await backup.innerText(), /不使用备用模型/);
+          assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+          if (!floating) {
+            await activate(page.getByRole("combobox", { name: "更多工具" }));
+            await activate(page.getByRole("option", { name: "用量", exact: true }));
+            await page.getByRole("heading", { name: "模型响应耗时" }).waitFor();
+            const table = page.getByRole("table").filter({ hasText: "首字" });
+            assert.match(await table.innerText(), /Beta\s+1\s+0/);
+            assert.match(await table.innerText(), /Alpha → Beta\s+0\s+1/);
+          }
+        },
+      );
+    }
+    await t.test("fallback can be cleared and cannot change a reviewed destination", async (t) => {
+      const { page, activate, area, click } = await open(t);
+      const picker = page.getByRole("combobox", { name: "备用模型", exact: true });
+      const choose = async (name) => {
+        await activate(picker);
+        await activate(page.getByRole("option", { name }));
+      };
+      await area.fill("reviewed message");
+      await choose(/Beta/);
+      await choose("不使用备用模型");
+      await page.getByText(/两次调用都可能计费/).waitFor({ state: "detached" });
+      await choose(/Beta/);
+      await click("预览发送内容");
+      await click("按预览发送");
+      await page.waitForFunction(() => window.reqs.length === 1);
+      const sent = await page.evaluate(() => window.reqs[0]);
+      assert.equal(sent.contextDigest, "c".repeat(64));
+      assert.equal(sent.fallback, undefined);
+      await page.evaluate(() => window.reply("BOT_MODEL_TIMEOUT"));
+      await click("重试本条消息");
+      await page.waitForFunction(() => window.reqs.length === 2);
+      assert.deepEqual(await page.evaluate(() => window.reqs[1]), sent);
+      await page.evaluate(() => window.reply());
+    });
     await t.test("a failed or unconfirmed stop can be retried for the same request", async (t) => {
       const { page, click, area } = await open(t);
       await area.fill("pending request");

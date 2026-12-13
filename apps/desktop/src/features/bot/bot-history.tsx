@@ -1,3 +1,5 @@
+import { replySamples } from "../../lib/bot-timings";
+import { botSelectionKey } from "../../lib/bot-drafts";
 import { useMemo } from "react";
 import { useTranslations } from "@kipivo/i18n/desktop";
 import { Button, MessageBubble, ModelPicker } from "@kipivo/ui/web";
@@ -71,6 +73,10 @@ export function BotHistory({
     (a) => a.workspaceId === workspaceId && a.status === "pending",
   );
   const last = turns.at(-1);
+  const samples = useMemo(() => {
+    if (!turns.length) return new Map<string, never>();
+    return new Map(replySamples(botSelectionKey(userId), bot.id).map((s) => [s.requestId, s]));
+  }, [turns, userId, bot.id]);
   const liveRuns = useMemo(
     () =>
       new Map(runs.filter((run) => run.workspaceId === workspaceId).map((run) => [run.id, run])),
@@ -85,7 +91,12 @@ export function BotHistory({
           <span className="block text-xs text-muted-foreground">{t("studio.hadFile")}</span>
         )}
       </MessageBubble>
-      <BotReply botName={bot.name} turn={turn} previous={turns[index - 1]} />
+      <BotReply
+        sample={samples.get(turn.requestId)}
+        botName={bot.name}
+        turn={turn}
+        previous={turns[index - 1]}
+      />
       {(turn.search || turn.smartSearch || turn.references.length > 0) && (
         <div className="space-y-1 text-xs text-muted-foreground">
           {!turn.references.length && t("bot.noHits")}

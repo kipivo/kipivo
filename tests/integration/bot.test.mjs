@@ -2087,3 +2087,62 @@ test("isolated comparisons pin destinations and memory versions, meter each answ
   assert.ok((await pending).every((r) => r.error === "BOT_CHAT_STOPPED"));
   assert.equal(models.length, 6);
 });
+
+test("one pinned backup can replace the retry, never a reviewed, partial or blocked send", async (t) => {
+  const { rpc, input, models, responses, usage, scope } = await chatFixture(t);
+  const [choice] = await rpc.botWorkbench.choices({});
+  const pin = (name) => ({
+    modelProfile: name,
+    modelRevision: choice.models.find((p) => p.name === name).modelRevision,
+  });
+  const ask = () => ({ ...input(), ...pin("main"), fallback: pin("light") });
+  for (const invalid of [
+    { ...ask(), autoRoute: true },
+    { ...ask(), modelRevision: undefined },
+    { ...ask(), fallback: pin("main") },
+    { ...ask(), contextDigest: "f".repeat(64) },
+  ])
+    await assert.rejects(rpc.bots.ask(invalid), /BOT_ROUTE_CONFLICT/);
+  await assert.rejects(
+    rpc.botWorkbench.chat({
+      ...ask(),
+      fallback: { ...pin("light"), modelRevision: "0".repeat(64) },
+    }),
+    /BOT_MODEL_CHANGED/,
+  );
+  assert.equal(models.length, 0);
+  responses.push(503, "ok");
+  const q = ask();
+  const turn = await rpc.bots.ask(q);
+  assert.equal(turn.answeredBy, "light");
+  assert.equal("fallback" in turn, false);
+  assert.deepEqual(await rpc.bots.ask(q), turn);
+  await assert.rejects(rpc.bots.ask({ ...q, fallback: undefined }), /BOT_REQUEST_CONFLICT/);
+  assert.deepEqual(models.splice(0), ["main", "light"]);
+  assert.equal((await rpc.bots.history({ ...scope, threadId: turn.threadId })).length, 1);
+  responses.push(503, 503);
+  await assert.rejects(rpc.botWorkbench.chat(ask()), /BOT_MODEL_BUSY/);
+  assert.deepEqual(models.splice(0), ["main", "light"]);
+  responses.push(401, 402, 429, "partial", 504);
+  for (const error of ["AUTH", "QUOTA", "BUSY", "BUSY", "TIMEOUT"]) {
+    await assert.rejects(rpc.bots.ask(ask()), new RegExp("BOT_MODEL_" + error));
+  }
+  assert.deepEqual(models.splice(0), Array(5).fill("main"));
+  const stats = await usage();
+  assert.equal(
+    stats.rows.reduce((sum, row) => sum + row.requests, 0),
+    9,
+  );
+  await rpc.botStudio.configure({
+    ...scope,
+    profileRevision: stats.profileRevision,
+    confirm: true,
+    policy: {
+      ...stats.policy,
+      dailyTokens: stats.rows.reduce((sum, row) => sum + row.input + row.output, 0) + 1,
+    },
+  });
+  responses.push(503);
+  await assert.rejects(rpc.botWorkbench.chat(ask()), /BOT_BUDGET/);
+  assert.deepEqual(models, ["main"]);
+});

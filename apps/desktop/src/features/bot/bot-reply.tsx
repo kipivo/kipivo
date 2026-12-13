@@ -1,3 +1,5 @@
+import { ReplyTiming } from "./bot-timings";
+import type { ReplySample } from "../../lib/bot-timings";
 import type { CoreRpcClient } from "@kipivo/client";
 import { useStore } from "zustand";
 import { createReplyProgress, type ReplyRequest } from "../../lib/bot-reply-progress";
@@ -112,7 +114,7 @@ export function WaitingForReply({
   floating = false,
 }: {
   target: string;
-  request: ReplyRequest;
+  request: ReplyRequest & { onFirst: () => void };
   rpc: CoreRpcClient;
   floating?: boolean;
 }) {
@@ -122,8 +124,10 @@ export function WaitingForReply({
   const { partial, slow } = useStore(progress.store);
   useEffect(
     () =>
-      progress.watch(request, (input) =>
-        floating ? rpc.botWorkbench.progress(input) : rpc.bots.progress(input),
+      progress.watch(
+        request,
+        (input) => (floating ? rpc.botWorkbench.progress(input) : rpc.bots.progress(input)),
+        request.onFirst,
       ),
     [progress, rpc, request, floating],
   );
@@ -171,7 +175,9 @@ export function BotReply({
   botName,
   turn,
   previous,
+  sample,
 }: {
+  sample?: ReplySample;
   botName: string;
   turn: BotHistoryEntry;
   previous?: BotHistoryEntry;
@@ -185,6 +191,7 @@ export function BotReply({
       <div className="flex flex-wrap items-center gap-2">
         <strong className="max-w-full truncate">{botName}</strong>
         <Attribution turn={turn} />
+        <ReplyTiming sample={sample} />
         <MessageActions>
           {compare && (
             <button

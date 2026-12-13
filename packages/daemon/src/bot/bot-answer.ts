@@ -17,6 +17,7 @@ function selectModel(
   {
     modelProfile,
     modelRevision,
+    fallback,
     bot,
     question,
     autoRoute,
@@ -34,9 +35,13 @@ function selectModel(
       !!autoRoute && !search && !smartSearch && !attachments && projects.length <= 1,
     );
   const pool = registry.getPoolSnapshot();
-  const resolve = (name: string) => {
+  const lookup = (name: string) => {
     const profile = pool.listProfiles().find((p) => p.name === name);
     if (!profile) throw new Error("BOT_PROFILE_NOT_FOUND");
+    return profile;
+  };
+  const resolve = (name: string) => {
+    const profile = lookup(name);
     const apiKey = registry.resolveApiKeyForProfile(profile);
     if (!apiKey) throw new Error("BOT_KEY_REQUIRED");
     return { profile, apiKey, model: profileToPiModel(profile) };
@@ -45,6 +50,9 @@ function selectModel(
   if (modelRevision && profileIdentity(initial.profile) !== modelRevision)
     throw new Error("BOT_MODEL_CHANGED");
 
+  // Verify consent before the first call, but fetch the backup credential only if needed.
+  if (fallback && profileIdentity(lookup(fallback.modelProfile)) !== fallback.modelRevision)
+    throw new Error("BOT_MODEL_CHANGED");
   return { chosen, pool, resolve, initial };
 }
 
@@ -121,7 +129,8 @@ async function send(
   const timeout = AbortSignal.timeout(90000);
   const signal = stop ? AbortSignal.any([stop, timeout]) : timeout;
 
-  // Only a smart-routed light chat can change profiles. Never send pinned content to another provider.
+  // Share the existing single retry and deadline. An explicit fallback
+  // replaces the retry target and never adds a third provider call.
   for (let attempt = 0; ; attempt++) {
     if (attempt) {
       await delay(800, undefined, { signal: stop });
@@ -132,7 +141,9 @@ async function send(
       if (projects.some((p) => !current.folders.some((f) => f.id === p.id) || !folders.valid(p)))
         throw new Error("PROJECT_NOT_FOUND");
     }
-    const target = attempt ? resolve(modelProfile ?? bot.modelProfile) : initial;
+    const target = attempt
+      ? resolve(input.fallback?.modelProfile ?? modelProfile ?? bot.modelProfile)
+      : initial;
     if (hasImages) target.model.input = ["text", "image"];
     const charge = studio.start(bot, target.profile, {
       projectId: projects.length === 1 ? projects[0]!.id : null,

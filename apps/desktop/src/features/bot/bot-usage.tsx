@@ -1,3 +1,4 @@
+import { ResponseStats } from "./bot-timings";
 import type { CoreRpcClient } from "@kipivo/client";
 import type {
   Bot,
@@ -25,7 +26,7 @@ function totals(rows: BotUsageRow[]) {
     { requests: 0, input: 0, output: 0, usd: 0, unpriced: 0, estimated: 0 },
   );
 }
-export function BotUsagePane({ bot, rpc }: Props) {
+export function BotUsagePane({ bot, rpc, userId }: Props & { userId: string }) {
   const t = useTranslations();
   const scope = { workspaceId: bot.workspaceId, botId: bot.id };
   const [state, setState] = useState<BotUsage>();
@@ -164,6 +165,7 @@ export function BotUsagePane({ bot, rpc }: Props) {
               </tbody>
             </table>
           </div>
+          <ResponseStats userId={userId} botId={bot.id} />
           <form
             key={policy.revision + state.profileRevision}
             className="space-y-3 border-t border-border pt-4"

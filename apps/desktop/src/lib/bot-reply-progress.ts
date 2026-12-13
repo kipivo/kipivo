@@ -8,7 +8,11 @@ type ReadProgress = (scope: ReplyRequest & { afterLength: number }) => Promise<s
 // the actual send, which owns completion, retries and the final stored turn.
 export function createReplyProgress() {
   const store = createStore(() => ({ partial: "", slow: false }));
-  function watch({ workspaceId, botId, requestId }: ReplyRequest, read: ReadProgress) {
+  function watch(
+    { workspaceId, botId, requestId }: ReplyRequest,
+    read: ReadProgress,
+    onFirst?: () => void,
+  ) {
     let active = true;
     let registrationDelay = 40;
     let timer: ReturnType<typeof setTimeout>;
@@ -21,6 +25,7 @@ export function createReplyProgress() {
         const text = await read({ workspaceId, botId, requestId, afterLength: partial.length });
         if (!active) return;
         if (text && text !== partial) {
+          if (!partial.trim() && text.trim()) onFirst?.();
           clearTimeout(idle);
           idle = setTimeout(markSlow, 8000);
           store.setState({ partial: text, slow: false });

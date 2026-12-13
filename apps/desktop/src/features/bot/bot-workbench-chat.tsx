@@ -1,3 +1,7 @@
+import { useFallback, FallbackPicker, FallbackNotice, RetryReply } from "./bot-fallback";
+import { startReplyTimer, type ReplySample } from "../../lib/bot-timings";
+import { botSelectionKey } from "../../lib/bot-drafts";
+import { ReplyTiming } from "./bot-timings";
 import { useReplyStop } from "./use-reply-stop";
 import { BotComposer, StopReply } from "./bot-chat-controls";
 import { CopyReply, ReplyText, WaitingForReply } from "./bot-reply";
@@ -18,14 +22,15 @@ export function BotFloatChat({ rpc, userId }: { rpc: CoreRpcClient; userId: stri
   const [bots, setBots] = useState<Choices>();
   const [current, setCurrent] = useState("");
   const [selection, setSelection] = useState("");
-  const [turns, setTurns] = useState<{ question: string; answer: string; answeredBy?: string }[]>(
-    [],
-  );
+  const [turns, setTurns] = useState<
+    { question: string; answer: string; answeredBy?: string; sample?: ReplySample }[]
+  >([]);
   const lastRequest = useRef<{ key: string; id: string } | null>(null);
   const [threadId, setThreadId] = useState<string>();
   const [text, setText] = useState("");
   const [pending, setPending] = useState<{
     target: string;
+    onFirst: () => void;
     requestId: string;
     botId: string;
     workspaceId: string;
@@ -45,6 +50,11 @@ export function BotFloatChat({ rpc, userId }: { rpc: CoreRpcClient; userId: stri
 
   const active = bots?.find((bot) => bot.botId === current);
   const chat = chatTarget(active?.models ?? [], active?.modelProfile ?? "", selection);
+  const backup = useFallback(
+    JSON.stringify([userId, current, conversation, threadId]),
+    chat.model,
+    active?.models ?? [],
+  );
   const clear = () => {
     newConversation((n) => n + 1);
     setSelection("");
@@ -94,34 +104,57 @@ export function BotFloatChat({ rpc, userId }: { rpc: CoreRpcClient; userId: stri
     if (!busy) area.current?.focus();
   }, [busy, current, conversation, selection]);
   async function ask() {
-    if (!active || !chat.model || busy || !text.trim()) return false;
+    if (!active || !chat.model || busy || !text.trim() || backup.stale) return false;
     const { workspaceId, botId } = active;
 
     setError(undefined);
-    const key = JSON.stringify([workspaceId, botId, threadId, text.trim(), selection]);
+    const key = JSON.stringify([
+      workspaceId,
+      botId,
+      threadId,
+      text.trim(),
+      chat.model.modelRevision,
+      backup.selected,
+    ]);
     if (lastRequest.current?.key !== key) lastRequest.current = { key, id: crypto.randomUUID() };
     const request = lastRequest.current;
+    const timer = startReplyTimer(
+      botSelectionKey(userId),
+      botId,
+      request.id,
+      chat.model.name,
+      backup.backup?.name,
+    );
     try {
       setPending({
         botId,
         workspaceId,
         requestId: request.id,
-        target: chat.model.name + " · " + chat.model.modelId,
+        onFirst: timer.onFirst,
+        target:
+          chat.model.name +
+          " · " +
+          chat.model.modelId +
+          (backup.backup ? " → " + backup.backup.name : ""),
       });
       const result = await rpc.botWorkbench.chat({
         ...chat.input,
+        ...backup.input,
         workspaceId,
         botId,
         threadId,
         requestId: request.id,
         question: text.trim(),
       });
+      const sample = timer.success(result.answeredBy);
       // A choices refresh may have removed the Bot while awaiting its reply.
       if (lastRequest.current !== request) return false;
       lastRequest.current = null;
+      backup.choose("");
+      setText("");
       setTurns((prev) => [
         ...prev,
-        { question: text, answer: result.answer, answeredBy: result.answeredBy },
+        { question: text, answer: result.answer, answeredBy: result.answeredBy, sample },
       ]);
       try {
         saveFloatingThread(localStorage, userId, botId, result.threadId, selection);
@@ -131,6 +164,7 @@ export function BotFloatChat({ rpc, userId }: { rpc: CoreRpcClient; userId: stri
       setThreadId(result.threadId);
       return true;
     } catch (cause) {
+      timer.failure(cause);
       if (lastRequest.current === request) setError(botRequestError(cause) ?? "desk.failedChat");
       return false;
     } finally {
@@ -195,6 +229,7 @@ export function BotFloatChat({ rpc, userId }: { rpc: CoreRpcClient; userId: stri
               <span className="truncate text-xs text-muted-foreground">{item.answeredBy}</span>
               <CopyReply text={item.answer} />
             </div>
+            <ReplyTiming sample={item.sample} />
             <ReplyText text={item.answer} />
           </div>
         ))}
@@ -214,17 +249,27 @@ export function BotFloatChat({ rpc, userId }: { rpc: CoreRpcClient; userId: stri
         )}
       </MessageList>
       {pending && <StopReply key={pending.requestId} {...cancellation} />}
-      <div hidden={busy} className="min-w-0 space-y-1">
+      <div hidden={busy} className="min-w-0 max-h-[62%] space-y-1 overflow-y-auto">
         {active && (
-          <BotChatModel
-            primary={active.modelProfile}
-            models={active.models}
-            value={selection}
-            onChange={(v) => {
-              setSelection(v);
-              setError(undefined);
-            }}
-            disabled={busy}
+          <div className="grid grid-cols-[minmax(0,1fr)_auto] items-start gap-1">
+            <BotChatModel
+              primary={active.modelProfile}
+              models={active.models}
+              value={selection}
+              onChange={(v) => {
+                setSelection(v);
+                setError(undefined);
+              }}
+              disabled={busy}
+            />
+            <FallbackPicker value={backup} disabled={busy} />
+          </div>
+        )}
+        {backup.backup && <FallbackNotice backup={backup.backup} />}
+        {(error === "bot.modelBusy" || error === "bot.modelTimeout") && (
+          <RetryReply
+            disabled={busy || !text.trim() || !chat.model || backup.stale}
+            onRetry={() => void ask()}
           />
         )}
         {active && !chat.model && !chat.stale && (
@@ -236,13 +281,16 @@ export function BotFloatChat({ rpc, userId }: { rpc: CoreRpcClient; userId: stri
           <p className="text-xs text-muted-foreground">{t("studio.shareHistory")}</p>
         )}
         <BotComposer
-          key={JSON.stringify([conversation, selection])}
+          key={JSON.stringify([conversation, selection, busy])}
           inputRef={area}
           value={text}
-          onValueChange={setText}
+          onValueChange={(v) => {
+            setText(v);
+            if (!v) backup.choose("");
+          }}
           onSend={ask}
           disabled={busy || !active}
-          sendDisabled={!chat.model}
+          sendDisabled={!chat.model || backup.stale}
           error={error && t(error)}
           actions={
             active ? (

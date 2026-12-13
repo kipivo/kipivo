@@ -256,6 +256,12 @@ export const BotScopeSchema = z.object({ workspaceId: EntityIdSchema, botId: Ent
 export const BotQuestionSchema = BotScopeSchema.extend({
   modelProfile: BotSettingsSchema.shape.modelProfile.optional(),
   modelRevision: Sha256HexSchema.optional(),
+  fallback: z
+    .object({
+      modelProfile: BotSettingsSchema.shape.modelProfile,
+      modelRevision: Sha256HexSchema,
+    })
+    .optional(),
   contextDigest: Sha256HexSchema.optional(),
   attachments: z.array(BotAttachmentSchema).min(1).max(3).optional(),
   autoRoute: z.boolean().optional(),
@@ -278,6 +284,7 @@ export const BotTurnSchema = BotQuestionSchema.omit({
   modelProfile: true,
   modelRevision: true,
   contextDigest: true,
+  fallback: true,
 }).extend({
   attachmentDigest: Sha256HexSchema.optional(),
   answeredBy: z.string().optional(),
