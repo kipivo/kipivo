@@ -158,6 +158,7 @@ Forbidden:
 - `apps/mobile` importing `*/web`, `react-dom`, or `link/node`.
 - `packages/ui` depending on `features | client | core | storage | daemon`.
 - `packages/core` importing `node:sqlite`, `node:fs`, `node:child_process`, `node:net`, or third-party Harness SDKs directly (must go through `ports/`).
+- Cross-domain cycles inside `packages/daemon/src/{runtime,adapters,bot,assistant,shared}` or `packages/storage/src/{core,bot,assistant}`, or UI/Tauri imports inside `apps/desktop/src/lib/` (see [ADR-016](docs/adr/ADR-016.md)).
 
 ---
 

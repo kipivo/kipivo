@@ -12,7 +12,10 @@ use std::process::{Child, ChildStdout, Command, Stdio};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{LazyLock, Mutex};
 
-const HELPER: &str = concat!(include_str!("bot-browser.mjs"), "\nawait serve();");
+const HELPER: &str = concat!(
+    include_str!("../scripts/bot-browser.mjs"),
+    "\nawait serve();"
+);
 const ERROR: &str = "Browser operation denied or unavailable";
 static EPOCH: AtomicU64 = AtomicU64::new(0);
 static BROWSERS: LazyLock<Mutex<HashMap<PathBuf, Browser>>> =

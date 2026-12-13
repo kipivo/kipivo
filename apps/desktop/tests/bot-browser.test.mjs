@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { mkdtempSync, rmSync, existsSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { controller, website, publicAddress } from "../src-tauri/src/bot-browser.mjs";
+import { controller, website, publicAddress } from "../src-tauri/scripts/bot-browser.mjs";
 
 test("browser approval binds exact request, profile, one use and HTTPS destination", async (t) => {
   assert.ok(publicAddress("93.184.216.34"));
