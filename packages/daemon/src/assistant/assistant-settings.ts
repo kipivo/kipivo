@@ -84,8 +84,16 @@ export class AssistantSettings {
       p.enabled &&
       (!(before.enabled && before.learn) || before.revision !== p.revision)
     )
-      db.assistant.put(bot, "cursor", "memory", { seq: db.assistant.latestSequence(bot) });
-    db.assistant.put(bot, "policy", "settings", { ...p, version: p.version + 1 });
+      db.assistant.put(bot, {
+        kind: "cursor",
+        id: "memory",
+        body: { seq: db.assistant.latestSequence(bot) },
+      });
+    db.assistant.put(bot, {
+      kind: "policy",
+      id: "settings",
+      body: { ...p, version: p.version + 1 },
+    });
     return this.report(input);
   }
 }

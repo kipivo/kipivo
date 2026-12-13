@@ -1,3 +1,12 @@
+import {
+  type InternalBetterAuthAdapter,
+  type ServiceResult,
+  ONE_TIME_TOKEN_TTL_MS,
+  mapBetterAuthError,
+  extractSetCookies,
+} from "./auth-adapter.js";
+import { OAuthService } from "./oauth.service.js";
+export type { ServiceResult } from "./auth-adapter.js";
 import type {
   AuthSession,
   AuthUser,
@@ -14,14 +23,11 @@ import {
   type NativeAuthCodeStore,
 } from "@kipivo/auth/server";
 import { betterAuthSchema, type CloudDatabase } from "@kipivo/db";
-import { APIError } from "better-auth";
-import { serializeSignedCookie } from "better-call";
 import { DevOutboxEmailDelivery, type EmailDeliveryPort } from "../lib/email.js";
 import { sha256Hex } from "../lib/crypto.js";
 
 export const SESSION_TTL_MS = 7 * 24 * 60 * 60_000;
 export const SESSION_TTL_SECONDS = Math.floor(SESSION_TTL_MS / 1000);
-export const ONE_TIME_TOKEN_TTL_MS = 15 * 60_000;
 
 export interface ResolvedSession {
   tokenHash: string;
@@ -46,81 +52,6 @@ export interface OAuthProviderConfig {
   clientSecret?: string;
 }
 
-export type ServiceResult<T> =
-  | { ok: true; data: T }
-  | { ok: false; status: 400 | 401 | 403 | 404 | 409 | 503; code: string; message: string };
-
-interface InternalBetterAuthAdapter {
-  createSession(
-    userId: string,
-    dontRememberMe?: boolean,
-  ): Promise<{ id: string; token: string; expiresAt: Date; userId: string }>;
-  findUserById(userId: string): Promise<{
-    id: string;
-    email: string;
-    name: string;
-    emailVerified: boolean;
-    createdAt: Date;
-  } | null>;
-  findUserByEmail(email: string): Promise<{
-    user: {
-      id: string;
-      email: string;
-      name: string;
-      emailVerified: boolean;
-      createdAt: Date;
-    };
-  } | null>;
-  createUser(user: { email: string; name: string; emailVerified: boolean }): Promise<{
-    id: string;
-    email: string;
-    name: string;
-    emailVerified: boolean;
-    createdAt: Date;
-  }>;
-}
-
-function normalizeStatus(code: number): 400 | 401 | 403 | 404 | 409 | 503 {
-  if (code === 401 || code === 403 || code === 404 || code === 409 || code === 503) {
-    return code;
-  }
-  if (code === 422) return 409;
-  return 400;
-}
-
-function mapBetterAuthError(
-  err: unknown,
-  fallback: { status: 400 | 401 | 403 | 404 | 409 | 503; code: string; message: string },
-): { ok: false; status: 400 | 401 | 403 | 404 | 409 | 503; code: string; message: string } {
-  if (err instanceof APIError) {
-    const body = err.body as { code?: string; message?: string } | undefined;
-    const rawCode = body?.code ?? fallback.code;
-    const rawMsg = body?.message ?? err.message ?? fallback.message;
-    if (rawCode === "USER_ALREADY_EXISTS" || rawCode === "USER_ALREADY_EXISTS_USE_ANOTHER_EMAIL") {
-      return { ok: false, status: 409, code: "EMAIL_EXISTS", message: rawMsg };
-    }
-    if (rawCode === "INVALID_EMAIL_OR_PASSWORD") {
-      return { ok: false, status: 401, code: "INVALID_CREDENTIALS", message: rawMsg };
-    }
-    return {
-      ok: false,
-      status: normalizeStatus(err.statusCode),
-      code: rawCode,
-      message: rawMsg,
-    };
-  }
-  return { ok: false, ...fallback };
-}
-
-function extractSetCookies(headers: Headers | undefined): string[] {
-  if (!headers) return [];
-  if (typeof headers.getSetCookie === "function") {
-    return headers.getSetCookie();
-  }
-  const single = headers.get("set-cookie");
-  return single ? [single] : [];
-}
-
 /**
  * Kipivo Cloud Auth Service powered by Better Auth (`user`, `session`, `account`, `verification`).
  */
@@ -129,16 +60,11 @@ export class AuthService {
   readonly #authCodes: NativeAuthCodeStore;
   readonly #nowMs: () => number;
   readonly #allowDevTokenPreview: boolean;
-  readonly #oauthConfigs: Partial<Record<OAuthProvider, BetterAuthOAuthProviderConfig>>;
+  readonly oauth: OAuthService;
   readonly #emailDelivery: EmailDeliveryPort | null;
   readonly #appWebOrigin: string;
-  readonly #oauthOrigins: ReadonlySet<string>;
   readonly #lastDevMagicTokens = new Map<string, string>();
   readonly #lastDevResetTokens = new Map<string, string>();
-  readonly #devOAuthStates = new Map<
-    string,
-    { provider: OAuthProvider; redirectTo: string; expiresAtMs: number }
-  >();
 
   constructor(deps: {
     authCodes: NativeAuthCodeStore;
@@ -177,10 +103,9 @@ export class AuthService {
         clientSecret: deps.oauthConfigs.google.clientSecret,
       };
     }
-    this.#oauthConfigs = socialProviders;
 
     const baseURL = (deps.baseURL ?? "http://cloud.local").replace(/\/+$/, "");
-    this.#oauthOrigins = new Set([baseURL, this.#appWebOrigin, ...(deps.trustedOrigins ?? [])]);
+    const oauthOrigins = new Set([baseURL, this.#appWebOrigin, ...(deps.trustedOrigins ?? [])]);
     const trustedOrigins = Array.from(
       new Set([
         ...(deps.trustedOrigins ?? []),
@@ -240,6 +165,15 @@ export class AuthService {
           html: `<p>Reset your Kipivo password within 15 minutes:</p><p><a href="${resetLink}">${resetLink}</a></p>`,
         });
       },
+    });
+
+    this.oauth = new OAuthService({
+      auth: this.#auth,
+      oauthOrigins,
+      oauthConfigs: socialProviders,
+      allowDevTokenPreview: this.#allowDevTokenPreview,
+      nowMs: this.#nowMs,
+      internalAdapter: () => this.#internalAdapter(),
     });
   }
 
@@ -536,180 +470,6 @@ export class AuthService {
         message: "Password reset token is invalid or expired",
       });
     }
-  }
-
-  async startOAuth(input: {
-    provider: OAuthProvider;
-    redirectTo: string;
-    callbackBaseUrl: string;
-  }): Promise<
-    ServiceResult<{
-      authorizationUrl: string;
-      state: string;
-      mode: "provider" | "dev_preview";
-      setCookies: string[];
-    }>
-  > {
-    const target = URL.parse(input.redirectTo);
-    if (
-      !target ||
-      !["http:", "https:"].includes(target.protocol) ||
-      target.username ||
-      target.password ||
-      !this.#oauthOrigins.has(target.origin) ||
-      !this.#oauthOrigins.has(input.callbackBaseUrl)
-    ) {
-      return { ok: false, status: 400, code: "INVALID_INPUT", message: "Invalid OAuth redirect" };
-    }
-    const configured = this.#oauthConfigs[input.provider];
-    if (configured) {
-      try {
-        const { response, headers } = await this.#auth.api.signInSocial({
-          body: {
-            provider: input.provider,
-            callbackURL: input.redirectTo,
-            disableRedirect: true,
-          },
-          headers: new Headers(),
-          returnHeaders: true,
-        });
-        const authUrl = response?.url;
-        if (!authUrl) {
-          return {
-            ok: false,
-            status: 400,
-            code: "OAUTH_START_FAILED",
-            message: "Better Auth did not return an authorization URL",
-          };
-        }
-        const parsed = new URL(authUrl);
-        return {
-          ok: true,
-          data: {
-            authorizationUrl: authUrl,
-            state: parsed.searchParams.get("state") ?? "",
-            mode: "provider",
-            setCookies: extractSetCookies(headers),
-          },
-        };
-      } catch (err) {
-        return mapBetterAuthError(err, {
-          status: 400,
-          code: "OAUTH_START_FAILED",
-          message: `Failed to start ${input.provider} OAuth`,
-        });
-      }
-    }
-
-    if (!this.#allowDevTokenPreview) {
-      return {
-        ok: false,
-        status: 503,
-        code: "OAUTH_NOT_CONFIGURED",
-        message: `OAuth provider "${input.provider}" is not configured`,
-      };
-    }
-
-    const state = crypto.randomUUID().replaceAll("-", "");
-    this.#devOAuthStates.set(state, {
-      provider: input.provider,
-      redirectTo: input.redirectTo,
-      expiresAtMs: this.#nowMs() + ONE_TIME_TOKEN_TTL_MS,
-    });
-    const callbackUrl = new URL(
-      `${input.callbackBaseUrl.replace(/\/+$/, "")}/api/auth/oauth/${input.provider}/callback`,
-    );
-    callbackUrl.searchParams.set("state", state);
-    callbackUrl.searchParams.set("code", `dev_${input.provider}_code`);
-
-    return {
-      ok: true,
-      data: {
-        authorizationUrl: callbackUrl.toString(),
-        state,
-        mode: "dev_preview",
-        setCookies: [],
-      },
-    };
-  }
-
-  async completeDevOAuthCallback(input: {
-    provider: OAuthProvider;
-    state: string;
-    code: string;
-  }): Promise<ServiceResult<{ issued: IssuedSession; redirectTo: string }>> {
-    if (!this.#allowDevTokenPreview) {
-      return {
-        ok: false,
-        status: 503,
-        code: "OAUTH_NOT_CONFIGURED",
-        message: `OAuth provider "${input.provider}" is not configured`,
-      };
-    }
-
-    const record = this.#devOAuthStates.get(input.state);
-    this.#devOAuthStates.delete(input.state);
-    if (!record || record.provider !== input.provider || record.expiresAtMs < this.#nowMs()) {
-      return {
-        ok: false,
-        status: 401,
-        code: "INVALID_OAUTH_STATE",
-        message: "OAuth state is invalid or expired",
-      };
-    }
-    if (input.code !== `dev_${input.provider}_code`) {
-      return {
-        ok: false,
-        status: 400,
-        code: "MISSING_OAUTH_CODE",
-        message: "Missing authorization code",
-      };
-    }
-
-    const email = `${input.provider}.dev@kipivo.dev`;
-    const name = input.provider === "github" ? "GitHub Developer" : "Google Developer";
-
-    const internal = await this.#internalAdapter();
-    const existing = await internal.findUserByEmail(email);
-    const user =
-      existing?.user ??
-      (await internal.createUser({
-        email,
-        name,
-        emailVerified: true,
-      }));
-    const createdSession = await internal.createSession(user.id);
-    const session = toKipivoAuthSession({ session: createdSession, user });
-    if (!session) {
-      return {
-        ok: false,
-        status: 401,
-        code: "SESSION_ISSUE_FAILED",
-        message: "Failed to issue dev preview session",
-      };
-    }
-
-    // The preview adapter creates a session outside Better Auth's HTTP endpoints.
-    // Use the same cookie settings and signing function as those endpoints.
-    const { authCookies, secret } = await this.#auth.$context;
-    const { name: cookieName, attributes } = authCookies.sessionToken;
-    const cookie = await serializeSignedCookie(
-      cookieName,
-      createdSession.token,
-      secret,
-      attributes,
-    );
-    return {
-      ok: true,
-      data: {
-        issued: {
-          rawToken: createdSession.token,
-          session,
-          setCookies: [cookie],
-        },
-        redirectTo: record.redirectTo,
-      },
-    };
   }
 
   async #internalAdapter(): Promise<InternalBetterAuthAdapter> {

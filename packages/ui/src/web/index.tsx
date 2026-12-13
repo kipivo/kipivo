@@ -115,3 +115,5 @@ export { Dialog } from "@voidmix/ui/components/dialog";
 export { Drawer } from "@voidmix/ui/components/drawer";
 export { TextField } from "@voidmix/ui/components/text-field";
 export { SettingsLayout } from "@voidmix/ui/settings";
+
+export { AppDocument, documentHead } from "./document.js";

@@ -200,6 +200,8 @@ test("Phase 3: Machine A -> Machine B export/import rebinds paths, downgrades in
 
     fsA.appendTranscriptLine("ws_alpha", "run_done", {
       seq: 1,
+      runId: "run_done",
+      checkpointId: "chk_01",
       role: "assistant",
       text: "Checks passed",
     });
@@ -311,7 +313,7 @@ test("Phase 3: Machine A -> Machine B export/import rebinds paths, downgrades in
 
     const loadedBundle = readWorkspaceExportFile(exportPath);
     const restore = () =>
-      importWorkspaceBundle(storageB, fsB, loadedBundle, {
+      importWorkspaceBundle({ storage: storageB, fsStorage: fsB }, loadedBundle, {
         targetHostId: "host_machine_b",
       });
     function assertRolledBack() {
@@ -327,7 +329,10 @@ test("Phase 3: Machine A -> Machine B export/import rebinds paths, downgrades in
         throw new Error("ENOSPC");
       });
       assert.throws(
-        () => importWorkspaceBundle(storageB, fsB, input, { targetHostId: "host_machine_b" }),
+        () =>
+          importWorkspaceBundle({ storage: storageB, fsStorage: fsB }, input, {
+            targetHostId: "host_machine_b",
+          }),
         /ENOSPC/,
       );
       write.mock.restore();
@@ -345,7 +350,9 @@ test("Phase 3: Machine A -> Machine B export/import rebinds paths, downgrades in
       const badTranscript = { ...loadedBundle, transcripts: { unknown: [{}] } };
       assert.throws(
         () =>
-          importWorkspaceBundle(storageB, fsB, badTranscript, { targetHostId: "host_machine_b" }),
+          importWorkspaceBundle({ storage: storageB, fsStorage: fsB }, badTranscript, {
+            targetHostId: "host_machine_b",
+          }),
         /Invalid workspace transcript/,
       );
       assertRolledBack();
@@ -363,8 +370,41 @@ test("Phase 3: Machine A -> Machine B export/import rebinds paths, downgrades in
       assertRolledBack();
     });
 
+    await t.test("recovery preserves committed, modified and unrelated transcript files", () => {
+      const files = new LocalFsStorage(path.join(tmpDir, "recovery"));
+      for (const id of ["committed", "modified", "extra"]) {
+        files.stageTranscripts(id, new Map([["run", [{ seq: 1 }]]])).publish();
+      }
+      files.appendTranscriptLine("modified", "run", { seq: 2 });
+      files.appendTranscriptLine("extra", "other", { seq: 3 });
+      files.appendTranscriptLine("foreign", "run", { seq: 4 });
+      fs.writeFileSync(
+        path.join(files.rootDir, "transcripts", "foreign", ".kipivo-restore"),
+        "foreign",
+      );
+      files.recoverImports((id) => id === "committed");
+      assert.deepEqual(files.readTranscriptLines("committed", "run"), [{ seq: 1 }]);
+      assert.equal(
+        fs.existsSync(path.join(files.rootDir, "transcripts", "committed", ".kipivo-restore")),
+        false,
+      );
+      assert.deepEqual(files.readTranscriptLines("modified", "run"), [{ seq: 1 }, { seq: 2 }]);
+      assert.deepEqual(files.readTranscriptLines("extra", "other"), [{ seq: 3 }]);
+      assert.deepEqual(files.readTranscriptLines("foreign", "run"), [{ seq: 4 }]);
+    });
+    await t.test(
+      "restart recovers an interrupted publication without deleting a committed workspace",
+      () => {
+        const stage = fsB.stageTranscripts("ws_alpha", new Map([["run_done", [{ seq: 1 }]]]));
+        stage.publish();
+        const restarted = new LocalFsStorage(fsB.rootDir);
+        restarted.recoverImports((id) => !!storageB.workspaces.get(id));
+        assertRolledBack();
+      },
+    );
+
     const upsert = t.mock.method(storageB.search, "upsert");
-    const restored = importWorkspaceBundle(storageB, fsB, loadedBundle, {
+    const restored = importWorkspaceBundle({ storage: storageB, fsStorage: fsB }, loadedBundle, {
       targetHostId: "host_machine_b",
       projectPathMap: {
         "/Users/alice/Git/kipivo": "/Users/bob/Code/kipivo",
@@ -382,12 +422,38 @@ test("Phase 3: Machine A -> Machine B export/import rebinds paths, downgrades in
     assert.equal(storageB.tasks.get("tsk_01")?.modelSelectionMode, "pinned");
     assert.equal(storageB.bots.list("ws_alpha")[0]?.memory, "Concise");
     assert.equal(storageB.bots.listTurns("ws_alpha")[0]?.runId, "run_done");
-    importWorkspaceBundle(storageB, fsB, loadedBundle, {
+    const copyBundle = structuredClone(loadedBundle);
+    for (const [entityType, entity] of [
+      ["approval", copyBundle.approvals[0]!],
+      ["checkpoint", copyBundle.checkpoints[0]!],
+    ] as const) {
+      copyBundle.events.push({
+        ...copyBundle.events[0]!,
+        eventId: "evt_" + entityType,
+        workspaceSeq: copyBundle.events.length + 1,
+        entityType,
+        entityId: entity.id,
+        kind: entityType === "approval" ? "approval.requested" : "checkpoint.created",
+        payload: entityType === "approval" ? { approval: entity } : entity,
+      });
+    }
+    importWorkspaceBundle({ storage: storageB, fsStorage: fsB }, copyBundle, {
       targetHostId: "host_machine_b",
       targetWorkspaceId: "ws_copy",
     });
     const copy = storageB.bots.list("ws_copy")[0]!;
     const copiedTurn = storageB.bots.listTurns("ws_copy")[0]!;
+    const [taskEvent, approvalEvent, checkpointEvent] = storageB.events.list("ws_copy");
+    assert.deepEqual(taskEvent!.payload, { taskId: taskEvent!.entityId });
+    const approval = storageB.approvals.get(approvalEvent!.entityId)!;
+    assert.equal(approval.workspaceId, "ws_copy");
+    assert.equal((approvalEvent!.payload as { approval: { id: string } }).approval.id, approval.id);
+    const checkpoint = storageB.checkpoints.get(checkpointEvent!.entityId)!;
+    assert.equal(checkpoint.workspaceId, "ws_copy");
+    assert.equal((checkpointEvent!.payload as { id: string }).id, checkpoint.id);
+    const [line] = fsB.readTranscriptLines("ws_copy", checkpoint.runId);
+    assert.equal(line!.checkpointId, checkpoint.id);
+    assert.equal(line!.runId, checkpoint.runId);
     assert.notEqual(copy.id, "bot_demo");
     assert.equal(copiedTurn.botId, copy.id);
     assert.equal(storageB.bots.list("ws_alpha")[0]?.folders[0]?.access, "read");
@@ -452,7 +518,7 @@ test("Phase 3: Machine A -> Machine B export/import rebinds paths, downgrades in
     tamperedBundle.artifactBlobs[0]!.dataBase64 = Buffer.from("tampered").toString("base64");
     assert.throws(
       () =>
-        importWorkspaceBundle(storageB, fsB, tamperedBundle, {
+        importWorkspaceBundle({ storage: storageB, fsStorage: fsB }, tamperedBundle, {
           targetHostId: "host_machine_b",
           targetWorkspaceId: "ws_tampered",
         }),

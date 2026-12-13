@@ -1,3 +1,4 @@
+import { WorkspaceIdRemapper } from "./core/workspace-id-remapper.js";
 import { createHash, randomUUID } from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
@@ -476,8 +477,7 @@ export function summarizeExportBundle(bundle: WorkspaceExportBundle): WorkspaceE
 // --- 3. Cross-Machine Restore & Rebinding ---
 
 export function importWorkspaceBundle(
-  storage: SqliteStorage,
-  fsStorage: LocalFsStorage,
+  { storage, fsStorage }: { storage: SqliteStorage; fsStorage: LocalFsStorage },
   bundle: WorkspaceExportBundle,
   options: ImportWorkspaceOptions,
 ): ImportWorkspaceResult {
@@ -515,6 +515,8 @@ class WorkspaceImporter {
   private readonly taskIdMap = new Map<string, string>();
   private readonly runIdMap = new Map<string, string>();
   private readonly execIdMap = new Map<string, string>();
+  private readonly approvalIdMap = new Map<string, string>();
+  private readonly artifactIdMap = new Map<string, string>();
   private readonly checkpointIdMap = new Map<string, string>();
 
   private readonly changes = {
@@ -548,6 +550,10 @@ class WorkspaceImporter {
       runIdMap.set(run.id, makeId("run", run.id));
       execIdMap.set(run.executionId, makeId("exec", run.executionId));
     }
+    for (const approval of bundle.approvals)
+      this.approvalIdMap.set(approval.id, makeId("apr", approval.id));
+    for (const artifact of bundle.artifacts)
+      this.artifactIdMap.set(artifact.id, makeId("art", artifact.id));
     for (const checkpoint of bundle.checkpoints) {
       checkpointIdMap.set(checkpoint.id, makeId("chk", checkpoint.id));
     }
@@ -559,7 +565,16 @@ class WorkspaceImporter {
     for (const [id, lines] of Object.entries(bundle.transcripts)) {
       const runId = this.runIdMap.get(id);
       if (!runId || !Array.isArray(lines)) throw new Error("Invalid workspace transcript");
-      transcripts.set(runId, lines);
+      transcripts.set(
+        runId,
+        lines.map((line) => ({
+          ...line,
+          ...("runId" in line ? { runId } : {}),
+          ...(typeof line.checkpointId === "string"
+            ? { checkpointId: this.checkpointIdMap.get(line.checkpointId) ?? line.checkpointId }
+            : {}),
+        })),
+      );
     }
     for (const blob of bundle.artifactBlobs) {
       fsStorage.storeArtifactBytes(Buffer.from(blob.dataBase64, "base64"), blob.sha256);
@@ -568,6 +583,7 @@ class WorkspaceImporter {
     try {
       storage.runInTransaction(
         () => {
+          fsStorage.recoverImports((id) => !!storage.workspaces.get(id), targetWorkspaceId);
           this.restoreRecords();
           staged.publish();
         },
@@ -577,6 +593,7 @@ class WorkspaceImporter {
       staged.rollback();
       throw error;
     }
+    staged.finish();
     return {
       workspaceId: targetWorkspaceId,
       sourceHostId: bundle.sourceHostId,
@@ -884,9 +901,9 @@ class WorkspaceImporter {
   }
 
   private restoreApprovals() {
-    const { storage, bundle, targetWorkspaceId, restoredAt, makeId, runIdMap, execIdMap } = this;
+    const { storage, bundle, targetWorkspaceId, restoredAt, runIdMap, execIdMap } = this;
     for (const approval of bundle.approvals) {
-      const nextApprovalId = makeId("apr", approval.id);
+      const nextApprovalId = this.approvalIdMap.get(approval.id)!;
       const wasPending = approval.status === "pending";
       if (wasPending) {
         this.changes.expiredApprovalIds.push(nextApprovalId);
@@ -911,7 +928,7 @@ class WorkspaceImporter {
   }
 
   private restoreCheckpointsAndArtifacts() {
-    const { storage, bundle, targetWorkspaceId, makeId, runIdMap, checkpointIdMap } = this;
+    const { storage, bundle, targetWorkspaceId, runIdMap, checkpointIdMap } = this;
     for (const checkpoint of bundle.checkpoints) {
       storage.checkpoints.insert({
         ...checkpoint,
@@ -924,7 +941,7 @@ class WorkspaceImporter {
     for (const artifact of bundle.artifacts) {
       storage.artifacts.insert({
         ...artifact,
-        id: makeId("art", artifact.id),
+        id: this.artifactIdMap.get(artifact.id)!,
         workspaceId: targetWorkspaceId,
         ...(artifact.runId ? { runId: runIdMap.get(artifact.runId) ?? artifact.runId } : {}),
       });
@@ -932,23 +949,30 @@ class WorkspaceImporter {
   }
 
   private restoreEvents() {
-    const { storage, bundle, targetWorkspaceId, makeId, projectIdMap, taskIdMap, runIdMap } = this;
-    for (const event of bundle.events) {
-      const mappedEntityId =
-        event.entityType === "workspace"
-          ? targetWorkspaceId
-          : event.entityType === "project"
-            ? (projectIdMap.get(event.entityId) ?? event.entityId)
-            : event.entityType === "task"
-              ? (taskIdMap.get(event.entityId) ?? event.entityId)
-              : event.entityType === "run"
-                ? (runIdMap.get(event.entityId) ?? event.entityId)
-                : event.entityId;
-      storage.events.restore({
+    const ids = new WorkspaceIdRemapper({
+      workspace: new Map([[this.bundle.workspace.id, this.targetWorkspaceId]]),
+      project: this.projectIdMap,
+      task: this.taskIdMap,
+      run: this.runIdMap,
+      approval: this.approvalIdMap,
+      checkpoint: this.checkpointIdMap,
+      artifact: this.artifactIdMap,
+      execution: this.execIdMap,
+      pty: new Map(),
+      review_comment: new Map(),
+    });
+    // Local-only entities have no restored rows, but their historical IDs must stay consistent.
+    for (const event of this.bundle.events) {
+      if (event.entityType === "pty" || event.entityType === "review_comment")
+        ids.register(event, this.makeId(event.entityType, event.entityId));
+    }
+    for (const event of this.bundle.events) {
+      this.storage.events.restore({
         ...event,
-        eventId: makeId("evt", event.eventId),
-        workspaceId: targetWorkspaceId,
-        entityId: mappedEntityId,
+        eventId: this.makeId("evt", event.eventId),
+        workspaceId: this.targetWorkspaceId,
+        entityId: ids.lookup(event.entityType, event.entityId),
+        payload: ids.payload(event.payload, event.entityType),
       });
     }
   }

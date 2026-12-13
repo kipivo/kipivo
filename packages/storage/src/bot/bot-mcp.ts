@@ -29,35 +29,39 @@ export class BotMcpStore {
   list(scope: BotMcpScope) {
     return this.db
       .prepare(
-        "SELECT body FROM bot_mcp_servers WHERE workspace_id=? AND bot_id=? ORDER BY server_id",
+        "SELECT body FROM bot_mcp_servers WHERE workspace_id=:workspaceId AND bot_id=:botId ORDER BY server_id",
       )
-      .all(scope.workspaceId, scope.botId)
+      .all({ workspaceId: scope.workspaceId, botId: scope.botId })
       .map(decode<BotMcpServer>);
   }
   get(target: BotMcpTarget) {
     const row = this.db
-      .prepare("SELECT body FROM bot_mcp_servers WHERE workspace_id=? AND bot_id=? AND server_id=?")
-      .get(target.workspaceId, target.botId, target.serverId);
+      .prepare(
+        "SELECT body FROM bot_mcp_servers WHERE workspace_id=:workspaceId AND bot_id=:botId AND server_id=:serverId",
+      )
+      .get({ workspaceId: target.workspaceId, botId: target.botId, serverId: target.serverId });
     return row && decode<BotMcpServer>(row);
   }
   replace(target: BotMcpTarget, server?: BotMcpServer) {
     const { workspaceId, botId, serverId } = target;
     this.db
       .prepare(
-        "UPDATE bot_mcp_calls SET body=json_set(body,'$.status','cancelled') WHERE workspace_id=? AND bot_id=? AND status='pending' AND json_extract(body,'$.serverId')=?",
+        "UPDATE bot_mcp_calls SET body=json_set(body,'$.status','cancelled') WHERE workspace_id=:workspaceId AND bot_id=:botId AND status='pending' AND json_extract(body,'$.serverId')=:serverId",
       )
-      .run(workspaceId, botId, serverId);
+      .run({ workspaceId, botId, serverId });
     if (!server) {
       this.db
-        .prepare("DELETE FROM bot_mcp_servers WHERE workspace_id=? AND bot_id=? AND server_id=?")
-        .run(workspaceId, botId, serverId);
+        .prepare(
+          "DELETE FROM bot_mcp_servers WHERE workspace_id=:workspaceId AND bot_id=:botId AND server_id=:serverId",
+        )
+        .run({ workspaceId, botId, serverId });
       return;
     }
     this.db
       .prepare(
-        "INSERT INTO bot_mcp_servers(workspace_id,bot_id,server_id,body) VALUES (?,?,?,?) ON CONFLICT(workspace_id,bot_id,server_id) DO UPDATE SET body=excluded.body",
+        "INSERT INTO bot_mcp_servers(workspace_id,bot_id,server_id,body) VALUES (:workspaceId,:botId,:serverId,:server) ON CONFLICT(workspace_id,bot_id,server_id) DO UPDATE SET body=excluded.body",
       )
-      .run(workspaceId, botId, serverId, JSON.stringify(server));
+      .run({ workspaceId, botId, serverId, server: JSON.stringify(server) });
   }
   // Interrupted calls are never retried. A preview cannot survive a Core restart.
   recover() {
@@ -76,37 +80,46 @@ export class BotMcpStore {
   }
   insert(call: BotMcpCall) {
     this.db
-      .prepare("INSERT INTO bot_mcp_calls(workspace_id,bot_id,id,body) VALUES (?,?,?,?)")
-      .run(call.workspaceId, call.botId, call.id, JSON.stringify(call));
+      .prepare(
+        "INSERT INTO bot_mcp_calls(workspace_id,bot_id,id,body) VALUES (:workspaceId,:botId,:callId,:call)",
+      )
+      .run({
+        workspaceId: call.workspaceId,
+        botId: call.botId,
+        callId: call.id,
+        call: JSON.stringify(call),
+      });
   }
   call(scope: BotMcpScope, id: string) {
     const row = this.db
-      .prepare("SELECT body FROM bot_mcp_calls WHERE workspace_id=? AND bot_id=? AND id=?")
-      .get(scope.workspaceId, scope.botId, id);
+      .prepare(
+        "SELECT body FROM bot_mcp_calls WHERE workspace_id=:workspaceId AND bot_id=:botId AND id=:id",
+      )
+      .get({ workspaceId: scope.workspaceId, botId: scope.botId, id });
     return row && decode<BotMcpCall>(row);
   }
   transition(call: BotMcpCall, status: BotMcpCall["status"]) {
     const result = this.db
       .prepare(
-        "UPDATE bot_mcp_calls SET body=json_set(body,'$.status',?) WHERE workspace_id=? AND bot_id=? AND id=? AND status=? AND json_extract(body,'$.digest')=?",
+        "UPDATE bot_mcp_calls SET body=json_set(body,'$.status',:status) WHERE workspace_id=:workspaceId AND bot_id=:botId AND id=:callId AND status=:expectedStatus AND json_extract(body,'$.digest')=:digest",
       )
-      .run(status, call.workspaceId, call.botId, call.id, call.status, call.digest);
+      .run({
+        status,
+        workspaceId: call.workspaceId,
+        botId: call.botId,
+        callId: call.id,
+        expectedStatus: call.status,
+        digest: call.digest,
+      });
     if (result.changes !== 1) throw new Error("MCP_CALL_CONFLICT");
     return { ...call, status };
   }
   history(scope: BotMcpScope, before?: string) {
     return this.db
       .prepare(
-        "SELECT body FROM bot_mcp_calls WHERE workspace_id=? AND bot_id=? AND (? IS NULL OR seq<(SELECT seq FROM bot_mcp_calls WHERE id=? AND workspace_id=? AND bot_id=?)) ORDER BY seq DESC LIMIT 50",
+        "SELECT body FROM bot_mcp_calls WHERE workspace_id=:workspaceId AND bot_id=:botId AND (:before IS NULL OR seq<(SELECT seq FROM bot_mcp_calls WHERE id=:before AND workspace_id=:workspaceId AND bot_id=:botId)) ORDER BY seq DESC LIMIT 50",
       )
-      .all(
-        scope.workspaceId,
-        scope.botId,
-        before ?? null,
-        before ?? null,
-        scope.workspaceId,
-        scope.botId,
-      )
+      .all({ workspaceId: scope.workspaceId, botId: scope.botId, before: before ?? null })
       .map(decode<BotMcpCall>);
   }
 }

@@ -11,7 +11,7 @@ export function knowledge(db: Pick<RecallStorage, "assistant">, b: Bot, now: num
     if (entry.expiresAt && Date.parse(entry.expiresAt) <= now && entry.state !== "expired") {
       entry.state = "expired";
       entry.version++;
-      db.assistant.put(b, "insight", entry.id, entry);
+      db.assistant.put(b, { kind: "insight", id: entry.id, body: entry });
     }
   }
   return entries.filter((e) => !e.projectId || b.folders.some((f) => f.id === e.projectId));
@@ -87,10 +87,14 @@ export function prepareRecall(
     context: { approvedMemories: existing, reviewedPreferences },
     markUsed() {
       for (const { b, e } of selected)
-        db.assistant.put(b, "insight", e.id, {
-          ...e,
-          uses: e.uses + 1,
-          lastUsed: new Date(now).toISOString(),
+        db.assistant.put(b, {
+          kind: "insight",
+          id: e.id,
+          body: {
+            ...e,
+            uses: e.uses + 1,
+            lastUsed: new Date(now).toISOString(),
+          },
         });
     },
   };

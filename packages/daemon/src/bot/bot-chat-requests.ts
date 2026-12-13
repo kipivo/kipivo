@@ -7,7 +7,17 @@ const key = (input: Request) => JSON.stringify([input.workspaceId, input.botId, 
 // Each RPC surface has its own registry. A floating window cannot read or
 // interrupt a main-window request, background job or task execution.
 export class BotChatRequests {
-  readonly #pending = new Map<string, { controller: AbortController; text: string }>();
+  readonly #pending = new Map<
+    string,
+    { controller: AbortController; text: string; done: Promise<void> }
+  >();
+  #closed = false;
+  async close() {
+    this.#closed = true;
+    const requests = [...this.#pending.values()];
+    for (const request of requests) request.controller.abort();
+    await Promise.all(requests.map((request) => request.done));
+  }
   constructor(private readonly service: Pick<BotService, "ask">) {}
 
   progress(input: Request) {
@@ -19,10 +29,12 @@ export class BotChatRequests {
     current.controller.abort();
     return true;
   }
-  async ask(input: BotQuestion, preview = false) {
+  async ask(input: Parameters<BotService["ask"]>[0], preview = false) {
+    if (this.#closed) throw new Error("BOT_CHAT_STOPPED");
     const id = key(input);
     if (this.#pending.has(id)) throw new Error("BOT_BUSY");
-    const current = { controller: new AbortController(), text: "" };
+    const done = Promise.withResolvers<void>();
+    const current = { controller: new AbortController(), text: "", done: done.promise };
     this.#pending.set(id, current);
     try {
       return await this.service.ask(
@@ -36,6 +48,7 @@ export class BotChatRequests {
       );
     } finally {
       this.#pending.delete(id);
+      done.resolve();
     }
   }
 }

@@ -618,3 +618,36 @@ test("desktop sidecar accepts only the selected, unexpired native session", (t) 
     assert.equal(validDesktopProfile(other), false);
   }
 });
+
+test("run rejects unknown subcommands before creating a task", async () => {
+  const { handleWorkspaceOpsCommand } = await import("./commands/workspace-ops.js");
+  const sent: string[] = [];
+  const ctx = {
+    client: {
+      commands: {
+        execute: async ({ body }: { body: { type: string } }) => {
+          sent.push(body.type);
+          return { ok: true, data: { taskId: "tsk_test" } };
+        },
+      },
+    },
+    print: () => {},
+  } as unknown as Parameters<typeof handleWorkspaceOpsCommand>[2];
+  const flags = ["--workspace", "ws_test", "--project", "proj_test", "--prompt", "fixture"];
+  await assert.rejects(handleWorkspaceOpsCommand("run", ["strat", ...flags], ctx), /Unknown run/);
+  await assert.rejects(
+    handleWorkspaceOpsCommand("run", ["--json", "strat", ...flags], ctx),
+    /Unknown run/,
+  );
+  await assert.rejects(
+    handleWorkspaceOpsCommand("run", [...flags, "--worktre-only"], ctx),
+    /Unknown run/,
+  );
+  await assert.rejects(
+    handleWorkspaceOpsCommand("run", [...flags, "--model", "--json"], ctx),
+    /Missing value/,
+  );
+  assert.deepEqual(sent, []);
+  await handleWorkspaceOpsCommand("run", [...flags, "--json", "--worktree-only"], ctx);
+  assert.deepEqual(sent, ["task.create", "run.start"]);
+});

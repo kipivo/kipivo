@@ -243,8 +243,7 @@ test("workspace export restores thread metadata and memory choices with remapped
   assert.throws(
     () =>
       importWorkspaceBundle(
-        storage,
-        fsStorage,
+        { storage, fsStorage },
         {
           ...bundle,
           botMemories: bundle.botMemories.map((note) => ({ ...note, sourceTurnId: denied.id })),
@@ -254,7 +253,7 @@ test("workspace export restores thread metadata and memory choices with remapped
     /Invalid Bot memory source/,
   );
   assert.equal(storage.workspaces.get("bad"), null);
-  const restored = importWorkspaceBundle(storage, fsStorage, bundle, {
+  const restored = importWorkspaceBundle({ storage, fsStorage }, bundle, {
     targetHostId: "target",
     targetWorkspaceId: "new-ws",
     projectPathMap: { p: rootPath },
@@ -534,8 +533,7 @@ test("workspace import remaps lesson provenance and rejects a forged run referen
   assert.throws(
     () =>
       importWorkspaceBundle(
-        storage,
-        files,
+        { storage, fsStorage: files },
         {
           ...bundle,
           botMemories: bundle.botMemories.map((note) => ({ ...note, sourceRunId: "missing" })),
@@ -544,7 +542,7 @@ test("workspace import remaps lesson provenance and rejects a forged run referen
       ),
     /Invalid Bot lesson source/,
   );
-  const restored = importWorkspaceBundle(storage, files, bundle, options);
+  const restored = importWorkspaceBundle({ storage, fsStorage: files }, bundle, options);
   const bot = storage.bots.list(restored.workspaceId)[0]!;
   const note = storage.botLibrary.memories(bot)[0]!;
   assert.notEqual(note.sourceRunId, "good");

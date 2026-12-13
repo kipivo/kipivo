@@ -1,3 +1,4 @@
+import { commandDigest, validateCommand } from "./command-validation.js";
 import {
   CommandEnvelopeSchema,
   type CommandEnvelope,
@@ -184,74 +185,9 @@ export class KipivoCoreEngine {
     const nowMs = this.#ctx.clock.nowMs();
     const nowIso = this.#ctx.clock.nowIso();
 
-    const digest = this.#ctx.hash.sha256Hex(
-      JSON.stringify(
-        [
-          envelope.workspaceId,
-          envelope.deviceId,
-          envelope.clientKind,
-          envelope.expectedVersion,
-          envelope.body,
-        ],
-        (_key, value: unknown) =>
-          value && typeof value === "object" && !Array.isArray(value)
-            ? Object.fromEntries(
-                Object.entries(value).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)),
-              )
-            : value,
-      ),
-    );
-    const existingReceipt = this.#ctx.storage.receipts.get(envelope.commandId);
-    if (existingReceipt) {
-      const { digest: recorded, result: parsed } = JSON.parse(existingReceipt.resultJson) as {
-        digest: string;
-        result: CommandResult;
-      };
-      if (digest !== recorded)
-        return {
-          ok: false,
-          commandId: envelope.commandId,
-          code: "REPLAY_DETECTED",
-          message: "Command ID already bound to a different request",
-        };
-      return parsed.ok ? { ...parsed, replayed: true } : parsed;
-    }
-
-    if (Date.parse(envelope.expiresAt) < nowMs) {
-      return {
-        ok: false,
-        commandId: envelope.commandId,
-        code: "COMMAND_EXPIRED",
-        message: "Command has expired before acceptance",
-      };
-    }
-
-    if (
-      this.#ctx.storage.receipts.hasDeviceNonce({
-        deviceId: envelope.deviceId,
-        nonce: envelope.nonce,
-      })
-    ) {
-      return {
-        ok: false,
-        commandId: envelope.commandId,
-        code: "REPLAY_DETECTED",
-        message: "Duplicate nonce for device",
-      };
-    }
-
-    if (
-      envelope.clientKind === "remote" &&
-      (envelope.body.type === "pty.write" || envelope.body.type === "pty.signal")
-    ) {
-      return {
-        ok: false,
-        commandId: envelope.commandId,
-        code: "UNAUTHORIZED_SCOPE",
-        message: "Remote clients require explicit pty:write grant for interactive PTY input",
-      };
-    }
-
+    const digest = commandDigest(this.#ctx, envelope);
+    const previous = validateCommand(this.#ctx, envelope, { digest, nowMs });
+    if (previous) return previous;
     const txOut: TxSideEffects = {
       emittedEvent: null,
       extraEmittedEvents: [],

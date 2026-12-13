@@ -71,14 +71,17 @@ export function createRpcHandler(
     assistant: assistant.router(),
     botMcp: createBotMcpRouter(botMcp),
     botStudio: studioRouter(studio),
-    botWorkbench: createBotWorkbenchRouter({
-      storage,
-      fsStorage,
-      folders,
-      botService,
-      profiles: () => providerRegistry.listWithStatus(),
-      active: () => botPlans.active(clock.nowMs()),
-    }),
+    botWorkbench: createBotWorkbenchRouter(
+      {
+        storage,
+        fsStorage,
+        folders,
+        botService,
+        profiles: () => providerRegistry.listWithStatus(),
+        active: () => botPlans.active(clock.nowMs()),
+      },
+      services.workbenchRequests,
+    ),
     botLibrary: createBotLibraryRouter({
       storage,
       botService: {
@@ -297,7 +300,7 @@ export function createRpcHandler(
             input.projectPathMap?.[p.id] ?? input.projectPathMap?.[p.rootPath] ?? p.rootPath,
             false,
           );
-        return importWorkspaceBundle(storage, fsStorage, bundle, {
+        return importWorkspaceBundle({ storage, fsStorage }, bundle, {
           targetHostId: hostId,
           ...(input.projectPathMap ? { projectPathMap: input.projectPathMap } : {}),
           ...(input.targetWorkspaceId ? { targetWorkspaceId: input.targetWorkspaceId } : {}),

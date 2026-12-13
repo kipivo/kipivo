@@ -628,12 +628,16 @@ test("GA Gate 6 (Backup, Cross-Machine Export/Import Rebinding & FTS5): online b
       workspaceId: ws.id,
       sourceHostId: "host_machine_a",
     });
-    const imported = importWorkspaceBundle(daemonB.storage, daemonB.fsStorage, bundle, {
-      targetHostId: "host_machine_b",
-      projectPathMap: {
-        "/Users/alice/src/payments": "/home/bob/work/payments",
+    const imported = importWorkspaceBundle(
+      { storage: daemonB.storage, fsStorage: daemonB.fsStorage },
+      bundle,
+      {
+        targetHostId: "host_machine_b",
+        projectPathMap: {
+          "/Users/alice/src/payments": "/home/bob/work/payments",
+        },
       },
-    });
+    );
     assert.equal(imported.downgradedRunIds.includes(runId), true);
     assert.equal(imported.remappedProjectIds.includes(proj.id), true);
 

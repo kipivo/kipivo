@@ -1,6 +1,6 @@
 import { createIsomorphicFn } from "@tanstack/react-start";
 import { getRequest, setResponseHeader } from "@tanstack/react-start/server";
-import { resolveLocale } from "@kipivo/i18n/server";
+import { loadRequestLocale } from "@kipivo/i18n/server";
 import {
   useLocale,
   useTranslations,
@@ -11,7 +11,7 @@ import {
 import { AUTH_ROUTES, type AuthSession } from "@kipivo/auth";
 import { createAuthClient } from "@kipivo/auth/client";
 import { apiContract } from "@kipivo/contract/api";
-import { Badge, Button, Input, VoidmixProvider } from "@kipivo/ui/web";
+import { Badge, Button, Input, VoidmixProvider, AppDocument, documentHead } from "@kipivo/ui/web";
 import { createRootRoute, HeadContent, Link, Outlet, Scripts } from "@tanstack/react-router";
 import { type ReactNode, useCallback, useEffect, useMemo, useState } from "react";
 import appCss from "../app.css?url";
@@ -19,24 +19,13 @@ import appCss from "../app.css?url";
 void apiContract;
 
 const loadLocale = createIsomorphicFn()
-  .server(() => {
-    const { locale, vary } = resolveLocale(getRequest());
-    if (vary) setResponseHeader("Vary", vary);
-    return locale;
-  })
+  .server(() => loadRequestLocale(getRequest(), setResponseHeader))
   .client(() => getClientLocale());
 
 export const Route = createRootRoute({
   loader: () => loadLocale(),
   staleTime: Infinity,
-  head: () => ({
-    meta: [
-      { charSet: "utf-8" },
-      { name: "viewport", content: "width=device-width, initial-scale=1" },
-      { name: "color-scheme", content: "light dark" },
-    ],
-    links: [{ rel: "stylesheet", href: appCss }],
-  }),
+  head: () => documentHead(appCss),
   component: RootLayout,
   shellComponent: RootDocument,
 });
@@ -44,15 +33,9 @@ export const Route = createRootRoute({
 function RootDocument({ children }: { children: ReactNode }) {
   const locale = Route.useLoaderData();
   return (
-    <html lang={locale} dir="ltr">
-      <head>
-        <HeadContent />
-      </head>
-      <body className="min-h-screen bg-background text-foreground antialiased">
-        <LocaleProvider locale={locale}>{children}</LocaleProvider>
-        <Scripts />
-      </body>
-    </html>
+    <AppDocument locale={locale} head={<HeadContent />} scripts={<Scripts />}>
+      <LocaleProvider locale={locale}>{children}</LocaleProvider>
+    </AppDocument>
   );
 }
 

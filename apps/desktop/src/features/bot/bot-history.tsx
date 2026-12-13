@@ -9,7 +9,7 @@ import { BotRunCard } from "./bot-run-card";
 import { BotReply } from "./bot-reply";
 import { ReplyActions } from "./bot-actions";
 import type { TaskProposal } from "./bot-task-confirmation";
-import type { BotPaneProps } from "./bot-pane";
+import type { BotPaneProps } from "./use-bot-pane";
 
 type Props = Pick<
   BotPaneProps,

@@ -103,10 +103,10 @@ export class BotLibraryStore {
     this.db
       .prepare(
         disabled
-          ? "INSERT OR IGNORE INTO bot_disabled(workspace_id,bot_id) VALUES(?,?)"
-          : "DELETE FROM bot_disabled WHERE workspace_id=? AND bot_id=?",
+          ? "INSERT OR IGNORE INTO bot_disabled(workspace_id,bot_id) VALUES(:workspaceId,:botId)"
+          : "DELETE FROM bot_disabled WHERE workspace_id=:workspaceId AND bot_id=:botId",
       )
-      .run(bot.workspaceId, bot.id);
+      .run({ workspaceId: bot.workspaceId, botId: bot.id });
   }
 
   remove(bot: Owner) {
@@ -114,9 +114,9 @@ export class BotLibraryStore {
     const ws = bot.workspaceId;
     const result = this.db
       .prepare(
-        "DELETE FROM workspaces WHERE id=? AND EXISTS(SELECT 1 FROM bots WHERE workspace_id=? AND id=?)",
+        "DELETE FROM workspaces WHERE id=:ws AND EXISTS(SELECT 1 FROM bots WHERE workspace_id=:ws AND id=:botId)",
       )
-      .run(ws, ws, bot.id);
+      .run({ ws, botId: bot.id });
     if (!result.changes) return false;
     for (const table of [
       "command_receipts",
@@ -136,9 +136,9 @@ export class BotLibraryStore {
     return Boolean(
       this.db
         .prepare(
-          "SELECT 1 FROM bot_thread_settings WHERE workspace_id=? AND bot_id=? AND thread_id=? AND archived=1",
+          "SELECT 1 FROM bot_thread_settings WHERE workspace_id=:workspaceId AND bot_id=:botId AND thread_id=:threadId AND archived=1",
         )
-        .get(bot.workspaceId, bot.id, threadId),
+        .get({ workspaceId: bot.workspaceId, botId: bot.id, threadId }),
     );
   }
   threads(
@@ -152,27 +152,22 @@ export class BotLibraryStore {
     const rows = this.db
       .prepare(`WITH grouped AS (
       SELECT thread_id, min(seq) AS first_seq,max(seq) AS last_seq,
-      max(CASE WHEN ?='' OR instr(lower(question),lower(?)) OR instr(lower(answer),lower(?)) THEN 1 ELSE 0 END) AS matches
-      FROM bot_turns WHERE workspace_id=? AND bot_id=? AND (? IS NULL OR thread_id=?) GROUP BY thread_id
+      max(CASE WHEN :query='' OR instr(lower(question),lower(:query)) OR instr(lower(answer),lower(:query)) THEN 1 ELSE 0 END) AS matches
+      FROM bot_turns WHERE workspace_id=:workspaceId AND bot_id=:botId AND (:threadId IS NULL OR thread_id=:threadId) GROUP BY thread_id
     ) SELECT b.workspace_id AS workspaceId,b.bot_id AS botId,b.thread_id AS threadId,
       coalesce(s.title,substr(b.question,1,60)) AS title,last.created_at AS updatedAt,
       coalesce(s.pinned,0) AS pinned,coalesce(s.archived,0) AS archived
       FROM grouped t JOIN bot_turns b ON b.seq=t.first_seq JOIN bot_turns last ON last.seq=t.last_seq
       LEFT JOIN bot_thread_settings s ON s.bot_id=b.bot_id AND s.thread_id=b.thread_id
-      WHERE (? IS NOT NULL OR coalesce(s.archived,0)=?) AND (matches OR instr(lower(s.title),lower(?)))
+      WHERE (:threadId IS NOT NULL OR coalesce(s.archived,0)=:archived) AND (matches OR instr(lower(s.title),lower(:query)))
       ORDER BY pinned DESC,last.seq DESC`)
-      .all(
+      .all({
         query,
-        query,
-        query,
-        bot.workspaceId,
-        bot.id,
-        threadId ?? null,
-        threadId ?? null,
-        threadId ?? null,
-        Number(archived),
-        query,
-      );
+        workspaceId: bot.workspaceId,
+        botId: bot.id,
+        threadId: threadId ?? null,
+        archived: Number(archived),
+      });
     return rows.map(
       (row) => ({ ...row, pinned: !!row.pinned, archived: !!row.archived }) as BotThread,
     );
@@ -182,15 +177,15 @@ export class BotLibraryStore {
     if (!previous) return undefined;
     this.db
       .prepare(`INSERT INTO bot_thread_settings(workspace_id,bot_id,thread_id,title,pinned,archived)
-      VALUES(?,?,?,?,?,?) ON CONFLICT(bot_id,thread_id) DO UPDATE SET title=excluded.title,pinned=excluded.pinned,archived=excluded.archived`)
-      .run(
-        bot.workspaceId,
-        bot.id,
-        input.threadId,
-        input.title ?? previous.title,
-        Number(input.pinned ?? previous.pinned),
-        Number(input.archived ?? previous.archived),
-      );
+      VALUES(:workspaceId,:botId,:threadId,:title,:pinned,:archived) ON CONFLICT(bot_id,thread_id) DO UPDATE SET title=excluded.title,pinned=excluded.pinned,archived=excluded.archived`)
+      .run({
+        workspaceId: bot.workspaceId,
+        botId: bot.id,
+        threadId: input.threadId,
+        title: input.title ?? previous.title,
+        pinned: Number(input.pinned ?? previous.pinned),
+        archived: Number(input.archived ?? previous.archived),
+      });
     return this.threads(bot, { threadId: input.threadId })[0];
   }
   // Only paired Bot handoffs in a live, unambiguous project scope are eligible.
@@ -206,13 +201,17 @@ export class BotLibraryStore {
       FROM bot_turns t JOIN runs r ON r.id=t.run_id AND r.workspace_id=t.workspace_id
       JOIN tasks k ON k.id=r.task_id AND k.workspace_id=r.workspace_id AND k.project_id=r.project_id
       JOIN bot_folders f ON f.bot_id=t.bot_id AND f.workspace_id=t.workspace_id AND f.project_id=r.project_id
-      WHERE t.workspace_id=? AND t.bot_id=? AND (? IS NULL OR r.project_id=?)
+      WHERE t.workspace_id=:workspaceId AND t.bot_id=:botId AND (:projectId IS NULL OR r.project_id=:projectId)
         AND json_array_length(t.project_ids_json)=1 AND json_extract(t.project_ids_json,'$[0]')=r.project_id
         AND r.mode='agent' AND r.status IN ('succeeded','merged','failed','interrupted','cancelled')
         AND coalesce(json_extract(r.last_check_json,'$.status'),'')!='running'
         AND NOT EXISTS (SELECT 1 FROM bot_thread_settings s WHERE s.bot_id=t.bot_id AND s.thread_id=t.thread_id AND s.archived=1)
       ORDER BY r.updated_at DESC,t.seq DESC LIMIT 100`)
-      .all(bot.workspaceId, bot.id, projectId ?? null, projectId ?? null) as unknown as {
+      .all({
+        workspaceId: bot.workspaceId,
+        botId: bot.id,
+        projectId: projectId ?? null,
+      }) as unknown as {
       runId: string;
       taskId: string;
       projectId: string;
@@ -234,7 +233,7 @@ export class BotLibraryStore {
         coalesce(json_extract(r.last_check_json,'$.status'),'unknown') AS "check"
       FROM bot_turns t JOIN runs r ON r.id=t.run_id AND r.workspace_id=t.workspace_id
       JOIN bot_folders f ON f.bot_id=t.bot_id AND f.workspace_id=t.workspace_id AND f.project_id=r.project_id
-      WHERE t.workspace_id=? AND t.bot_id=? AND (? IS NULL OR r.project_id=?) AND (? IS NULL OR r.id=?)
+      WHERE t.workspace_id=:workspaceId AND t.bot_id=:botId AND (:projectId IS NULL OR r.project_id=:projectId) AND (:runId IS NULL OR r.id=:runId)
         AND json_array_length(t.project_ids_json)=1 AND json_extract(t.project_ids_json,'$[0]')=r.project_id
         AND r.status IN ('succeeded','merged') AND r.mode='agent'
         AND (r.last_check_json IS NULL OR json_extract(r.last_check_json,'$.status') IN ('passed','unconfigured'))
@@ -242,21 +241,19 @@ export class BotLibraryStore {
         AND NOT EXISTS (SELECT 1 FROM bot_thread_settings s WHERE s.bot_id=t.bot_id AND s.thread_id=t.thread_id AND s.archived=1)
         AND NOT EXISTS (SELECT 1 FROM bot_memories m WHERE m.source_run_id=r.id)
       ORDER BY r.updated_at DESC,r.id LIMIT 100`)
-      .all(
-        bot.workspaceId,
-        bot.id,
-        projectId ?? null,
-        projectId ?? null,
-        runId ?? null,
-        runId ?? null,
-      ) as unknown as BotLessonRun[];
+      .all({
+        workspaceId: bot.workspaceId,
+        botId: bot.id,
+        projectId: projectId ?? null,
+        runId: runId ?? null,
+      }) as unknown as BotLessonRun[];
   }
   memories(bot: Owner) {
     return this.db
       .prepare(
-        `SELECT ${memoryColumns} FROM bot_memories WHERE workspace_id=? AND bot_id=? ORDER BY updated_at DESC,rowid DESC`,
+        `SELECT ${memoryColumns} FROM bot_memories WHERE workspace_id=:workspaceId AND bot_id=:botId ORDER BY updated_at DESC,rowid DESC`,
       )
-      .all(bot.workspaceId, bot.id) as unknown as BotMemory[];
+      .all({ workspaceId: bot.workspaceId, botId: bot.id }) as unknown as BotMemory[];
   }
   private selectContext(bot: Bot, projectIds: readonly string[], query: string) {
     if (bot.disabled || this.db.prepare("SELECT 1 FROM bot_disabled WHERE bot_id=?").get(bot.id))
@@ -273,16 +270,20 @@ export class BotLibraryStore {
       this.db
         .prepare(`SELECT f.project_id AS id,p.name FROM bot_folders f
       JOIN projects p ON p.workspace_id=f.workspace_id AND p.id=f.project_id
-      WHERE f.workspace_id=? AND f.bot_id=?`)
-        .all(bot.workspaceId, bot.id)
+      WHERE f.workspace_id=:workspaceId AND f.bot_id=:botId`)
+        .all({ workspaceId: bot.workspaceId, botId: bot.id })
         .filter((row) => requested.has(String(row.id)))
         .map((row) => [String(row.id), String(row.name)]),
     );
     const rows = this.db
-      .prepare(`SELECT ${memoryColumns} FROM bot_memories WHERE workspace_id=? AND bot_id=?
-      AND (project_id IS NULL OR project_id IN (SELECT value FROM json_each(?)))
+      .prepare(`SELECT ${memoryColumns} FROM bot_memories WHERE workspace_id=:workspaceId AND bot_id=:botId
+      AND (project_id IS NULL OR project_id IN (SELECT value FROM json_each(:projectIds)))
       ORDER BY updated_at DESC,rowid DESC`)
-      .all(bot.workspaceId, bot.id, JSON.stringify([...names.keys()])) as unknown as BotMemory[];
+      .all({
+        workspaceId: bot.workspaceId,
+        botId: bot.id,
+        projectIds: JSON.stringify([...names.keys()]),
+      }) as unknown as BotMemory[];
     const localKeys = new Set(
       rows.filter((row) => row.projectId !== null && row.key).map((row) => row.key),
     );
@@ -334,7 +335,7 @@ export class BotLibraryStore {
       createdAt,
       updatedAt,
     } = memory;
-    const params = [
+    const params = {
       projectId,
       text,
       key,
@@ -346,31 +347,33 @@ export class BotLibraryStore {
       workspaceId,
       botId,
       id,
-    ];
+    };
     const result = edit
       ? this.db
-          .prepare(`UPDATE bot_memories SET project_id=?,text=?,memory_key=?,version=?,source_turn_id=?,source_run_id=?,created_at=?,updated_at=?
-       WHERE workspace_id=? AND bot_id=? AND id=? AND version=?`)
-          .run(...params, version - 1)
+          .prepare(`UPDATE bot_memories SET project_id=:projectId,text=:text,memory_key=:key,version=:version,source_turn_id=:sourceTurnId,source_run_id=:sourceRunId,created_at=:createdAt,updated_at=:updatedAt
+       WHERE workspace_id=:workspaceId AND bot_id=:botId AND id=:id AND version=:previousVersion`)
+          .run({ ...params, previousVersion: version - 1 })
       : this.db
           .prepare(`INSERT INTO bot_memories(project_id,text,memory_key,version,source_turn_id,source_run_id,created_at,updated_at,workspace_id,bot_id,id)
-        VALUES(?,?,?,?,?,?,?,?,?,?,?)`)
-          .run(...params);
+        VALUES(:projectId,:text,:key,:version,:sourceTurnId,:sourceRunId,:createdAt,:updatedAt,:workspaceId,:botId,:id)`)
+          .run(params);
     return result.changes === 1;
   }
   removeMemory(bot: Owner, id: string) {
     return (
       this.db
-        .prepare("DELETE FROM bot_memories WHERE workspace_id=? AND bot_id=? AND id=?")
-        .run(bot.workspaceId, bot.id, id).changes === 1
+        .prepare(
+          "DELETE FROM bot_memories WHERE workspace_id=:workspaceId AND bot_id=:botId AND id=:id",
+        )
+        .run({ workspaceId: bot.workspaceId, botId: bot.id, id }).changes === 1
     );
   }
   candidates(bot: Owner, turnId?: string) {
     return this.db
       .prepare(`SELECT id AS turnId,thread_id AS threadId,question,project_ids_json AS projects,created_at AS updatedAt FROM bot_turns t
-      WHERE workspace_id=? AND bot_id=? AND initiated_by IS NULL AND (? IS NULL OR id=?) AND NOT EXISTS (SELECT 1 FROM bot_memory_decisions d WHERE d.turn_id=t.id)
+      WHERE workspace_id=:workspaceId AND bot_id=:botId AND initiated_by IS NULL AND (:turnId IS NULL OR id=:turnId) AND NOT EXISTS (SELECT 1 FROM bot_memory_decisions d WHERE d.turn_id=t.id)
       ORDER BY seq DESC LIMIT 100`)
-      .all(bot.workspaceId, bot.id, turnId ?? null, turnId ?? null) as unknown as {
+      .all({ workspaceId: bot.workspaceId, botId: bot.id, turnId: turnId ?? null }) as unknown as {
       turnId: string;
       threadId: string;
       question: string;
@@ -388,7 +391,7 @@ export class BotLibraryStore {
   }
   decide(turnId: string, accept: boolean) {
     this.db
-      .prepare("INSERT INTO bot_memory_decisions(turn_id,accepted) VALUES(?,?)")
-      .run(turnId, Number(accept));
+      .prepare("INSERT INTO bot_memory_decisions(turn_id,accepted) VALUES(:turnId,:accept)")
+      .run({ turnId, accept: Number(accept) });
   }
 }

@@ -76,7 +76,7 @@ export class AssistantInbox {
       via: "pending",
       delivery: "pending",
     };
-    store.put(bot, "event", id, event);
+    store.put(bot, { kind: "event", id, body: event });
     return event;
   }
   post(input: AssistantSignal) {
@@ -237,7 +237,7 @@ export class AssistantInbox {
         e.read = true;
         e.delivery = "suppressed";
         delete e.remindAt;
-        this.db.assistant.put(bot, "event", e.id, e);
+        this.db.assistant.put(bot, { kind: "event", id: e.id, body: e });
       }
     }
     return events;
@@ -246,7 +246,11 @@ export class AssistantInbox {
     const store = this.db.assistant,
       e = store.get(bot, "event", id);
     if (!e) return false;
-    store.put(bot, "event", id, { ...e, read: true, delivery: "suppressed", remindAt: undefined });
+    store.put(bot, {
+      kind: "event",
+      id,
+      body: { ...e, read: true, delivery: "suppressed", remindAt: undefined },
+    });
     return true;
   }
 }

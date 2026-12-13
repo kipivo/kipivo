@@ -178,6 +178,10 @@ test("guards storage composition, object inputs and named SQL bindings", () => {
     "packages/core/src/ports/storage.ts": `interface RunRepository {
   update(id: string, version: number, patch: Patch): void;
 }`,
+    "packages/storage/src/bot/bot-library.ts":
+      'db.prepare("DELETE FROM bot_memories WHERE bot_id=? AND id=?");',
+    "packages/storage/src/assistant/assistant.ts":
+      'db.prepare("DELETE FROM bot_assistant WHERE bot_id=:bot AND id=:id");',
     "packages/storage/src/core/run-store.ts": `export class RunStore {
   update({ id, version, patch }: UpdateInput) {
     this.db.prepare("UPDATE runs SET status = :status WHERE id = :id");
@@ -189,11 +193,11 @@ test("guards storage composition, object inputs and named SQL bindings", () => {
   });
   try {
     const errors = checkWorkspaceArchitecture(dir);
-    assert.equal(errors.length, 4, errors.join("\n"));
+    assert.equal(errors.length, 5, errors.join("\n"));
     assert.ok(errors.some((e) => e.includes("Move getRun")));
     assert.ok(errors.some((e) => e.includes("named input for update")));
     assert.ok(errors.some((e) => e.includes("named input for find")));
-    assert.ok(errors.some((e) => e.includes("named SQLite parameters")));
+    assert.equal(errors.filter((e) => e.includes("named SQLite parameters")).length, 2);
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
   }

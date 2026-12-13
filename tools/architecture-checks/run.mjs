@@ -115,6 +115,16 @@ function checkStorageShape(unit, file, source, errors) {
   const repository =
     unit === "packages/storage" && /^src\/(core|assistant)\/[\w-]+-store\.ts$/.test(file);
   const port = unit === "packages/core" && file === "src/ports/storage.ts";
+  const sqlRepository =
+    unit === "packages/storage" && /^src\/(core|assistant|bot)\/[\w-]+\.ts$/.test(file);
+  if (sqlRepository) {
+    for (const [, , sql] of source.matchAll(/\.prepare\(\s*([`"'])([\s\S]*?)\1\s*,?\s*\)/g)) {
+      if (sql.split("?").length > 2) {
+        errors.push(`${label} Use named SQLite parameters for multi-value statements (ADR-016).`);
+        break;
+      }
+    }
+  }
   if (!repository && !port) return;
   // Match typed positional parameters, ignoring commas in a destructured input.
   for (const [, method, params] of source.matchAll(
@@ -127,14 +137,6 @@ function checkStorageShape(unit, file, source, errors) {
       (positions.length === 2 && positions.every(([, type]) => type === "string"))
     )
       errors.push(`${label} Use a named input for ${method} (ADR-016).`);
-  }
-  if (repository) {
-    for (const [, sql] of source.matchAll(/\.prepare\(\s*[`"']([\s\S]*?)[`"']\s*,?\s*\)/g)) {
-      if (sql.split("?").length > 2) {
-        errors.push(`${label} Use named SQLite parameters for multi-value statements (ADR-016).`);
-        break;
-      }
-    }
   }
 }
 

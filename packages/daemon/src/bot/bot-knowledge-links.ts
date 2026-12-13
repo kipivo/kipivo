@@ -116,7 +116,12 @@ export class KnowledgeLinks {
     if (note.taskId && !this.data.tasks(scope).some((t) => t.id === note.taskId))
       throw new ORPCError("FORBIDDEN");
     const id = randomUUID();
-    this.data.addNote(project.id, id, { ...note, text: clean(note.text) }, citation);
+    this.data.addNote({
+      projectId: project.id,
+      id,
+      note: { ...note, text: clean(note.text) },
+      document: citation,
+    });
     return id;
   }
   forgetNote(scope: Target & { id: string }) {
@@ -198,7 +203,14 @@ export class KnowledgeLinks {
       throw new ORPCError("FORBIDDEN");
     const id = randomUUID();
     return this.storage.runInTransaction(() => {
-      if (!this.data.share(id, scope.projectId, scope.jobId, scope.recipientId))
+      if (
+        !this.data.share({
+          id,
+          projectId: scope.projectId,
+          jobId: scope.jobId,
+          recipientId: scope.recipientId,
+        })
+      )
         throw new ORPCError("CONFLICT");
       return this.resolve(this.visible(scope).find((g) => g.id === id)!).share;
     });

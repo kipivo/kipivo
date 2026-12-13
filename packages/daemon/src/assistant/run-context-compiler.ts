@@ -33,12 +33,12 @@ export function compileHarnessRunPrompt(
       memory: bot.memory,
       goalContext: goalContext(storage, bot, { threadId: turn?.threadId, turnId: turn?.id }),
       ...recall(storage, bot, { projects: [ctx.run.projectId], query: ctx.task.prompt }),
-      trigger: storage.botAutomations.triggerForRun(
-        ctx.run.workspaceId,
-        bot.id,
-        ctx.run.projectId,
-        ctx.run.id,
-      ),
+      trigger: storage.botAutomations.triggerForRun({
+        workspaceId: ctx.run.workspaceId,
+        botId: bot.id,
+        projectId: ctx.run.projectId,
+        runId: ctx.run.id,
+      }),
       approvedGuides: storage.botStudio.guidance(bot, [ctx.run.projectId]),
     }) +
     "\n" +

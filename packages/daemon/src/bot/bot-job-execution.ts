@@ -1,3 +1,4 @@
+import { BotChatRequests } from "./bot-chat-requests.js";
 import { randomUUID } from "node:crypto";
 import { jobPolicy } from "@kipivo/core";
 import type { BotJob, BotJobStep } from "@kipivo/protocol/domain";
@@ -7,6 +8,8 @@ const { activeStep, done, failed } = jobPolicy;
 
 export class BotJobExecution {
   private readonly jobs;
+  readonly requests: BotChatRequests;
+  private readonly dispatches = new Set<Promise<void>>();
   private readonly inFlight = new Set<string>();
   private closed = false;
   private wakeQueued = false;
@@ -16,6 +19,7 @@ export class BotJobExecution {
     private readonly state: BotJobState,
   ) {
     this.jobs = options.storage.botJobs;
+    this.requests = new BotChatRequests(options.botService);
     this.unsubscribe = options.engine.onWorkspaceEvent((event) => {
       if (this.closed || this.wakeQueued || !["run", "approval"].includes(event.entityType)) return;
       this.wakeQueued = true;
@@ -207,7 +211,7 @@ export class BotJobExecution {
           modelProfile: s.modelProfile,
         });
       else
-        await this.options.botService.ask({
+        await this.requests.ask({
           ...scopeOf(s),
           initiatedBy: "job",
           question: this.reviewQuestion(id, s),
@@ -258,14 +262,19 @@ export class BotJobExecution {
         if (!this.claim(job, s)) break;
         if (s.kind === "run") available--;
         busy.add(s.botId);
-        void this.dispatch(job.id, s).catch(() => {
+        const task = this.dispatch(job.id, s).catch(() => {
           /* The next scan reconciles the durable claim. */
         });
+        this.dispatches.add(task);
+        void task.then(() => this.dispatches.delete(task));
       }
     }
   }
-  close() {
-    this.closed = true;
-    this.unsubscribe();
+  async close() {
+    if (!this.closed) {
+      this.closed = true;
+      this.unsubscribe();
+    }
+    await Promise.all([this.requests.close(), ...this.dispatches]);
   }
 }

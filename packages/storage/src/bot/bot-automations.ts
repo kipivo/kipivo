@@ -39,9 +39,9 @@ export class BotAutomationStore {
   list(workspaceId: string, botId: string) {
     return this.db
       .prepare(
-        "SELECT body FROM bot_automations WHERE workspace_id=? AND bot_id=? AND status!='removed' ORDER BY rowid DESC",
+        "SELECT body FROM bot_automations WHERE workspace_id=:workspaceId AND bot_id=:botId AND status!='removed' ORDER BY rowid DESC",
       )
-      .all(workspaceId, botId)
+      .all({ workspaceId, botId })
       .map(decode<BotAutomation>);
   }
   get(id: string) {
@@ -61,19 +61,31 @@ export class BotAutomationStore {
     return this.db
       .prepare(`SELECT r.id AS sourceRunId,json_extract(r.last_check_json,'$.checkId') AS checkId
       FROM workspace_events e JOIN runs r ON r.id=e.entity_id AND r.workspace_id=e.workspace_id
-      WHERE e.workspace_id=? AND e.workspace_seq>? AND r.project_id=? AND e.entity_type='run' AND e.kind='check.failed'
+      WHERE e.workspace_id=:workspaceId AND e.workspace_seq>:after AND r.project_id=:projectId AND e.entity_type='run' AND e.kind='check.failed'
       AND r.status!='merged' AND json_extract(r.last_check_json,'$.status')='failed'
       AND json_extract(r.last_check_json,'$.checkId')=json_extract(e.payload_json,'$.checkId')
       AND NOT EXISTS(SELECT 1 FROM bot_automation_receipts a WHERE json_extract(a.body,'$.runId')=r.id)
       ORDER BY e.workspace_seq DESC LIMIT 1`)
-      .get(workspaceId, after, projectId) as { sourceRunId: string; checkId: string } | undefined;
+      .get({ workspaceId, after, projectId }) as
+      | { sourceRunId: string; checkId: string }
+      | undefined;
   }
-  triggerForRun(workspaceId: string, botId: string, projectId: string, runId: string) {
+  triggerForRun({
+    workspaceId,
+    botId,
+    projectId,
+    runId,
+  }: {
+    workspaceId: string;
+    botId: string;
+    projectId: string;
+    runId: string;
+  }) {
     const receipt = this.db
       .prepare(`SELECT a.body FROM bot_turns t JOIN bot_automation_receipts a ON a.id=t.request_id
-      WHERE t.workspace_id=? AND t.bot_id=? AND t.run_id=? AND json_extract(a.body,'$.turnId')=t.id
-      AND json_extract(a.body,'$.projectId')=?`)
-      .get(workspaceId, botId, runId, projectId);
+      WHERE t.workspace_id=:workspaceId AND t.bot_id=:botId AND t.run_id=:runId AND json_extract(a.body,'$.turnId')=t.id
+      AND json_extract(a.body,'$.projectId')=:projectId`)
+      .get({ workspaceId, botId, runId, projectId });
     return receipt ? decode<BotAutomationReceipt>(receipt).trigger : undefined;
   }
   private sign(record: BotAutomation) {
@@ -84,24 +96,31 @@ export class BotAutomationStore {
   }
   insert(record: BotAutomation) {
     this.db
-      .prepare("INSERT INTO bot_automations(id,workspace_id,bot_id,body) VALUES (?,?,?,?)")
-      .run(record.id, record.workspaceId, record.botId, JSON.stringify(this.sign(record)));
+      .prepare(
+        "INSERT INTO bot_automations(id,workspace_id,bot_id,body) VALUES (:recordId,:workspaceId,:botId,:signedBody)",
+      )
+      .run({
+        recordId: record.id,
+        workspaceId: record.workspaceId,
+        botId: record.botId,
+        signedBody: JSON.stringify(this.sign(record)),
+      });
     return record;
   }
   update(record: BotAutomation, at: string, grant?: string) {
     const next = this.sign({ ...record, version: record.version + 1, updatedAt: at });
     const { changes } = this.db
-      .prepare(`UPDATE bot_automations SET body=?,grant_digest=CASE WHEN ?='enabled' THEN COALESCE(?,grant_digest) ELSE NULL END
-     WHERE id=? AND workspace_id=? AND bot_id=? AND json_extract(body,'$.version')=?`)
-      .run(
-        JSON.stringify(next),
-        next.status,
-        grant ?? null,
-        next.id,
-        next.workspaceId,
-        next.botId,
-        record.version,
-      );
+      .prepare(`UPDATE bot_automations SET body=:next,grant_digest=CASE WHEN :status='enabled' THEN COALESCE(:grant,grant_digest) ELSE NULL END
+     WHERE id=:nextId AND workspace_id=:workspaceId AND bot_id=:botId AND json_extract(body,'$.version')=:version`)
+      .run({
+        next: JSON.stringify(next),
+        status: next.status,
+        grant: grant ?? null,
+        nextId: next.id,
+        workspaceId: next.workspaceId,
+        botId: next.botId,
+        version: record.version,
+      });
     if (changes !== 1) throw new Error("BOT_AUTOMATION_CONFLICT");
     return next;
   }
@@ -135,9 +154,9 @@ export class BotAutomationStore {
   history(automationId: string, before?: string) {
     return this.db
       .prepare(
-        `SELECT body FROM bot_automation_receipts WHERE automation_id=? AND (? IS NULL OR seq<(SELECT seq FROM bot_automation_receipts WHERE id=? AND automation_id=?)) ORDER BY seq DESC LIMIT 50`,
+        `SELECT body FROM bot_automation_receipts WHERE automation_id=:automationId AND (:before IS NULL OR seq<(SELECT seq FROM bot_automation_receipts WHERE id=:before AND automation_id=:automationId)) ORDER BY seq DESC LIMIT 50`,
       )
-      .all(automationId, before ?? null, before ?? null, automationId)
+      .all({ automationId, before: before ?? null })
       .map(decode<BotAutomationReceipt>);
   }
   pending() {
@@ -154,17 +173,25 @@ export class BotAutomationStore {
     return (
       this.db
         .prepare(
-          "INSERT INTO bot_automation_receipts(id,automation_id,scheduled_for,body) VALUES(?,?,?,?) ON CONFLICT(automation_id,scheduled_for) DO NOTHING",
+          "INSERT INTO bot_automation_receipts(id,automation_id,scheduled_for,body) VALUES(:receiptId,:automationId,:scheduledFor,:receipt) ON CONFLICT(automation_id,scheduled_for) DO NOTHING",
         )
-        .run(receipt.id, receipt.automationId, receipt.scheduledFor, JSON.stringify(receipt))
-        .changes === 1
+        .run({
+          receiptId: receipt.id,
+          automationId: receipt.automationId,
+          scheduledFor: receipt.scheduledFor,
+          receipt: JSON.stringify(receipt),
+        }).changes === 1
     );
   }
   save(receipt: BotAutomationReceipt) {
     this.db
       .prepare(
-        "UPDATE bot_automation_receipts SET body=? WHERE id=? AND automation_id=? AND completed_at IS NULL",
+        "UPDATE bot_automation_receipts SET body=:receipt WHERE id=:receiptId AND automation_id=:automationId AND completed_at IS NULL",
       )
-      .run(JSON.stringify(receipt), receipt.id, receipt.automationId);
+      .run({
+        receipt: JSON.stringify(receipt),
+        receiptId: receipt.id,
+        automationId: receipt.automationId,
+      });
   }
 }

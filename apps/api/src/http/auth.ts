@@ -207,7 +207,7 @@ export function createAuthRoutes(deps: {
         ? `${forwardedProto}://${forwardedHost}`
         : `${reqUrl.protocol}//${reqUrl.host}`;
     const redirectTo = reqUrl.searchParams.get("redirect_to") ?? `${callbackBaseUrl}/devices`;
-    const started = await authService.startOAuth({
+    const started = await authService.oauth.startOAuth({
       provider: parsed.data,
       redirectTo,
       callbackBaseUrl,
@@ -240,7 +240,7 @@ export function createAuthRoutes(deps: {
     const state = reqUrl.searchParams.get("state") ?? "";
     const code = reqUrl.searchParams.get("code") ?? "";
 
-    const result = await authService.completeDevOAuthCallback({
+    const result = await authService.oauth.completeDevOAuthCallback({
       provider: parsed.data,
       state,
       code,

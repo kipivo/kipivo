@@ -61,8 +61,8 @@ export class BotKnowledgeStore {
       .prepare(`SELECT k.project_id AS projectId,indexed_at AS indexedAt,revision,files,chunks,truncated,
     checked_at AS checkedAt,next_check_at AS nextCheckAt,paused_reason AS pausedReason
     FROM bot_knowledge k JOIN bot_folders f ON k.project_id=f.project_id
-    WHERE f.workspace_id=? AND f.bot_id=? ORDER BY f.rowid`)
-      .all(bot.workspaceId, bot.id)
+    WHERE f.workspace_id=:workspaceId AND f.bot_id=:botId ORDER BY f.rowid`)
+      .all({ workspaceId: bot.workspaceId, botId: bot.id })
       .map((row) => ({ ...row, truncated: !!row.truncated })) as KnowledgeIndex[];
   }
   state(projectId: string) {
@@ -83,8 +83,8 @@ export class BotKnowledgeStore {
     return this.db
       .prepare(`SELECT k.project_id AS projectId, f.workspace_id AS workspaceId,f.bot_id AS botId,k.generation
       FROM bot_knowledge k JOIN bot_folders f ON f.project_id=k.project_id
-      WHERE k.next_check_at<=? ORDER BY k.next_check_at,k.project_id LIMIT ?`)
-      .all(now, limit) as {
+      WHERE k.next_check_at<=:now ORDER BY k.next_check_at,k.project_id LIMIT :limit`)
+      .all({ now, limit }) as {
       projectId: string;
       workspaceId: string;
       botId: string;
@@ -94,16 +94,26 @@ export class BotKnowledgeStore {
   configure(projectId: string, generation: string, next: string | null) {
     this.db
       .prepare(
-        "UPDATE bot_knowledge SET generation=?,next_check_at=?,paused_reason=NULL WHERE project_id=?",
+        "UPDATE bot_knowledge SET generation=:generation,next_check_at=:next,paused_reason=NULL WHERE project_id=:projectId",
       )
-      .run(generation, next, projectId);
+      .run({ generation, next, projectId });
   }
-  checked(projectId: string, generation: string, at: string, next: string) {
+  checked({
+    projectId,
+    generation,
+    at,
+    next,
+  }: {
+    projectId: string;
+    generation: string;
+    at: string;
+    next: string;
+  }) {
     this.db
       .prepare(
-        "UPDATE bot_knowledge SET checked_at=?,next_check_at=? WHERE project_id=? AND generation=?",
+        "UPDATE bot_knowledge SET checked_at=:at,next_check_at=:next WHERE project_id=:projectId AND generation=:generation",
       )
-      .run(at, next, projectId, generation);
+      .run({ at, next, projectId, generation });
   }
   pause(
     projectId: string,
@@ -112,15 +122,15 @@ export class BotKnowledgeStore {
   ) {
     this.db
       .prepare(
-        "UPDATE bot_knowledge SET paused_reason=?,next_check_at=NULL WHERE project_id=? AND generation=?",
+        "UPDATE bot_knowledge SET paused_reason=:reason,next_check_at=NULL WHERE project_id=:projectId AND generation=:generation",
       )
-      .run(reason, projectId, generation);
+      .run({ reason, projectId, generation });
   }
   pauseBot(bot: { workspaceId: string; id: string }) {
     this.db
       .prepare(`UPDATE bot_knowledge SET paused_reason='bot_disabled',next_check_at=NULL
-      WHERE next_check_at IS NOT NULL AND project_id IN (SELECT project_id FROM bot_folders WHERE workspace_id=? AND bot_id=?)`)
-      .run(bot.workspaceId, bot.id);
+      WHERE next_check_at IS NOT NULL AND project_id IN (SELECT project_id FROM bot_folders WHERE workspace_id=:workspaceId AND bot_id=:botId)`)
+      .run({ workspaceId: bot.workspaceId, botId: bot.id });
   }
   generation(projectId: string) {
     return this.db.prepare("SELECT generation FROM bot_knowledge WHERE project_id=?").get(projectId)
@@ -131,25 +141,32 @@ export class BotKnowledgeStore {
   }
   // Keep unchanged postings. A new Git commit can change every citation's revision
   // without changing its path, line or text. The caller owns the transaction.
-  replace(index: KnowledgeIndex, generation: string, identity: string, chunks: readonly Chunk[]) {
+  replace(
+    index: KnowledgeIndex,
+    {
+      generation,
+      identity,
+      chunks,
+    }: { generation: string; identity: string; chunks: readonly Chunk[] },
+  ) {
     this.db
       .prepare(`INSERT INTO bot_knowledge(project_id,generation,indexed_at,revision,files,chunks,truncated,folder_identity,checked_at,next_check_at,paused_reason)
-       VALUES(?,?,?,?,?,?,?,?,?,?,NULL) ON CONFLICT(project_id) DO UPDATE SET generation=excluded.generation,
+       VALUES(:projectId,:generation,:indexedAt,:revision,:files,:chunks,:truncated,:identity,:checkedAt,:nextCheckAt,NULL) ON CONFLICT(project_id) DO UPDATE SET generation=excluded.generation,
        indexed_at=excluded.indexed_at,revision=excluded.revision,files=excluded.files,chunks=excluded.chunks,
        truncated=excluded.truncated,folder_identity=excluded.folder_identity,checked_at=excluded.checked_at,
        next_check_at=excluded.next_check_at,paused_reason=NULL`)
-      .run(
-        index.projectId,
+      .run({
+        projectId: index.projectId,
         generation,
-        index.indexedAt,
-        index.revision,
-        index.files,
-        index.chunks,
-        Number(index.truncated),
+        indexedAt: index.indexedAt,
+        revision: index.revision,
+        files: index.files,
+        chunks: index.chunks,
+        truncated: Number(index.truncated),
         identity,
-        index.checkedAt,
-        index.nextCheckAt,
-      );
+        checkedAt: index.checkedAt,
+        nextCheckAt: index.nextCheckAt,
+      });
     const old = this.db
       .prepare(
         "SELECT id,path,line,text_hash,revision FROM bot_knowledge_chunks WHERE project_id=?",
@@ -158,11 +175,13 @@ export class BotKnowledgeStore {
     const key = (path: string, line: number) => JSON.stringify([path, line]);
     const existing = new Map(old.map((row) => [key(String(row.path), Number(row.line)), row]));
     const remove = this.db.prepare("DELETE FROM bot_knowledge_chunks WHERE id=?");
-    const update = this.db.prepare("UPDATE bot_knowledge_chunks SET revision=? WHERE id=?");
-    const insert = this.db.prepare(
-      "INSERT INTO bot_knowledge_chunks(project_id,path,line,revision,text_hash,vector) VALUES(?,?,?,?,?,?)",
+    const update = this.db.prepare(
+      "UPDATE bot_knowledge_chunks SET revision=:revision WHERE id=:priorId",
     );
-    const post = this.db.prepare("INSERT INTO bot_knowledge_fts(rowid,terms) VALUES(?,?)");
+    const insert = this.db.prepare(
+      "INSERT INTO bot_knowledge_chunks(project_id,path,line,revision,text_hash,vector) VALUES(:projectId,:path,:line,:revision,:digest,:vector)",
+    );
+    const post = this.db.prepare("INSERT INTO bot_knowledge_fts(rowid,terms) VALUES(:id,:terms)");
     for (const chunk of chunks) {
       const ref = key(chunk.path, chunk.line);
       const prior = existing.get(ref);
@@ -170,22 +189,23 @@ export class BotKnowledgeStore {
       if (prior) {
         existing.delete(ref);
         if (prior.text_hash === digest) {
-          if (prior.revision !== chunk.revision) update.run(chunk.revision, prior.id!);
+          if (prior.revision !== chunk.revision)
+            update.run({ revision: chunk.revision, priorId: prior.id! });
           continue;
         }
         remove.run(prior.id!);
       }
       const value = chunk.text + " " + chunk.path;
       const terms = tokens(value, 160, "index");
-      const id = insert.run(
-        index.projectId,
-        chunk.path,
-        chunk.line,
-        chunk.revision,
+      const id = insert.run({
+        projectId: index.projectId,
+        path: chunk.path,
+        line: chunk.line,
+        revision: chunk.revision,
         digest,
-        encodeVector(value, terms),
-      ).lastInsertRowid;
-      post.run(id, terms.join(" "));
+        vector: encodeVector(value, terms),
+      }).lastInsertRowid;
+      post.run({ id, terms: terms.join(" ") });
     }
     for (const row of existing.values()) remove.run(row.id!);
   }
@@ -196,15 +216,13 @@ export class BotKnowledgeStore {
     return this.db
       .prepare(`SELECT c.path,c.line,c.revision,c.text_hash AS textHash FROM bot_knowledge_fts
    JOIN bot_knowledge_chunks c ON c.id=bot_knowledge_fts.rowid
-   WHERE bot_knowledge_fts MATCH ? AND c.project_id=? ORDER BY rank,c.id LIMIT ?`)
-      .all(terms.join(" OR "), projectId, limit) as Candidate[];
+   WHERE bot_knowledge_fts MATCH :terms AND c.project_id=:projectId ORDER BY rank,c.id LIMIT :limit`)
+      .all({ terms: terms.join(" OR "), projectId, limit }) as Candidate[];
   }
 
   candidates(
     projectId: string,
-    query: string,
-    limit: number,
-    mode: KnowledgeMode = "keyword",
+    { query, limit, mode = "keyword" }: { query: string; limit: number; mode?: KnowledgeMode },
   ): Candidate[] {
     if (mode === "keyword") return this.keywords(projectId, query, limit);
     const rows = this.db

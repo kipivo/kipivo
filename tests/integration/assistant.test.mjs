@@ -800,7 +800,7 @@ test("inbox deferrals survive restart, respect quiet hours and cannot dismiss un
   );
   const store = daemon.storage.assistant;
   const change = (id, fields) =>
-    store.put(bot, "event", id, { ...store.get(bot, "event", id), ...fields });
+    store.put(bot, { kind: "event", id, body: { ...store.get(bot, "event", id), ...fields } });
   const hour = new Date().getHours();
   const quiet = await a().configure({
     ...scope,

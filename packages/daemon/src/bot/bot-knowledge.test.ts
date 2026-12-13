@@ -98,11 +98,11 @@ test("auto-refresh is per grant, opt-in, rate limited, and detects added, edited
   assert.equal(index().files, 2);
   assert.equal((await search("changed")).length, 1);
   assert.equal((await search("added")).length, 1);
-  assert.equal(storage.botKnowledge.candidates("p", "original", 3).length, 0);
+  assert.equal(storage.botKnowledge.candidates("p", { query: "original", limit: 3 }).length, 0);
   fs.unlinkSync(path.join(rootPath, "app.ts"));
   await service.tick(now + interval * 3);
   assert.equal(index().files, 1);
-  assert.equal(storage.botKnowledge.candidates("p", "changed", 3).length, 0);
+  assert.equal(storage.botKnowledge.candidates("p", { query: "changed", limit: 3 }).length, 0);
   watch(false);
   await service.tick(now + interval * 4);
   assert.equal(index().nextCheckAt, null);
@@ -160,7 +160,7 @@ test("folder replacement and disabling the Bot require new consent", async (t) =
   assert.equal(index().pausedReason, "folder_changed");
   assert.equal(index().nextCheckAt, null);
   assert.throws(() => watch());
-  assert.equal(storage.botKnowledge.candidates("p", "replaced", 3).length, 0);
+  assert.equal(storage.botKnowledge.candidates("p", { query: "replaced", limit: 3 }).length, 0);
   await service.build(target);
   assert.equal(index().nextCheckAt, null);
   assert.equal(index().pausedReason, null);

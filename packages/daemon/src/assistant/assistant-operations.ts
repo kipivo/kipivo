@@ -72,7 +72,7 @@ export class AssistantOperations {
     };
     this.db.runInTransaction(() => {
       if (previous) this.db.assistant.remove(bot, "workflow", config.id);
-      this.db.assistant.put(bot, "workflow", config.id, flow);
+      this.db.assistant.put(bot, { kind: "workflow", id: config.id, body: flow });
     });
     return flow;
   }
@@ -98,11 +98,15 @@ export class AssistantOperations {
   ) {
     return this.db.runInTransaction(() => {
       const job = this.o.jobs.workflowDraft(jobInput(flow), key);
-      this.db.assistant.put(bot, "workflow", flow.id, {
-        ...flow,
-        lastJobId: job.id,
-        lastEventId: event?.id,
-        blocked: false,
+      this.db.assistant.put(bot, {
+        kind: "workflow",
+        id: flow.id,
+        body: {
+          ...flow,
+          lastJobId: job.id,
+          lastEventId: event?.id,
+          blocked: false,
+        },
       });
       return { jobId: job.id };
     });
@@ -115,10 +119,14 @@ export class AssistantOperations {
         this.create(bot, flow, { key: digest(flow.id, "event", event.id), event });
       } catch {
         // An unavailable worker must not block the rest of the inbox.
-        this.db.assistant.put(bot, "workflow", flow.id, {
-          ...flow,
-          blocked: true,
-          lastEventId: event.id,
+        this.db.assistant.put(bot, {
+          kind: "workflow",
+          id: flow.id,
+          body: {
+            ...flow,
+            blocked: true,
+            lastEventId: event.id,
+          },
         });
       }
     }

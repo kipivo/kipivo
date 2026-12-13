@@ -50,7 +50,7 @@ export class MobileCompanionShell {
   #approvals: Approval[] = [];
   #diffRunId = "run_active";
   #diffFiles: ParsedDiffFile[] = [];
-  #ptyState: MobilePtyViewState = {
+  #ptyState: MobilePtyViewState | null = {
     ptyId: "pty_active",
     readOnly: true,
     lines: [],
@@ -107,23 +107,34 @@ export class MobileCompanionShell {
   handleIncomingPush(rawPayload: unknown): { handled: boolean; activeTab: MobileTabId } {
     const parsed = parseContentFreePushPayload(rawPayload);
     const route = routeFromPushPayload(parsed);
+    const workspaceChanged = this.#shell.activeWorkspaceId !== parsed.workspaceId;
+    if (workspaceChanged) {
+      this.#approvals = [];
+      this.#ptyState = null;
+    }
+    if (workspaceChanged || (parsed.runId && parsed.runId !== this.#diffRunId)) {
+      this.#diffRunId = parsed.runId ?? "run_active";
+      this.#diffFiles = [];
+    }
     this.#shell = applyMobileDeepLink(this.#shell, route);
     const activeHost = this.#hosts.find((h) => h.hostId === this.#activeHostId);
-    this.#liveActivity = buildLiveActivityProjection({
-      hostLabel: activeHost?.hostLabel ?? "Kipivo Host",
-      workspaceId: parsed.workspaceId,
-      runId: parsed.runId ?? this.#diffRunId,
-      runStatus:
-        parsed.kind === "approval.requested"
-          ? "awaiting_approval"
-          : parsed.kind === "run.failed"
-            ? "failed"
-            : parsed.kind === "run.completed"
-              ? "succeeded"
-              : "running",
-      pendingApprovalCount: this.#approvals.length,
-      startedAtMs: Date.parse(parsed.sentAt) || Date.now(),
-    });
+    this.#liveActivity = parsed.runId
+      ? buildLiveActivityProjection({
+          hostLabel: activeHost?.hostLabel ?? "Kipivo Host",
+          workspaceId: parsed.workspaceId,
+          runId: parsed.runId,
+          runStatus:
+            parsed.kind === "approval.requested"
+              ? "awaiting_approval"
+              : parsed.kind === "run.failed"
+                ? "failed"
+                : parsed.kind === "run.completed"
+                  ? "succeeded"
+                  : "running",
+          pendingApprovalCount: this.#approvals.length,
+          startedAtMs: Date.parse(parsed.sentAt) || Date.now(),
+        })
+      : null;
     return { handled: true, activeTab: this.#shell.activeTab };
   }
 

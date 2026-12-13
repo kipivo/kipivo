@@ -8,6 +8,44 @@ export interface StoredArtifactBlob {
   objectPath: string;
 }
 
+const markerName = ".kipivo-restore";
+type Publication = { workspaceId: string; files: Record<string, string> };
+
+function readPublication(marker: string): Publication | undefined {
+  if (!fs.lstatSync(marker, { throwIfNoEntry: false })?.isFile()) return;
+  const text = fs.readFileSync(marker, "utf8");
+  try {
+    const value = JSON.parse(text);
+    if (
+      typeof value?.workspaceId === "string" &&
+      value.files &&
+      typeof value.files === "object" &&
+      !Array.isArray(value.files)
+    )
+      return value;
+  } catch {
+    // An invalid marker is never authority to remove files.
+  }
+}
+
+function unchanged(dir: string, files: Publication["files"]) {
+  const entries = fs
+    .readdirSync(dir, { withFileTypes: true })
+    .filter((entry) => entry.name !== markerName);
+  return (
+    entries.length === Object.keys(files).length &&
+    entries.every(
+      (entry) =>
+        entry.isFile() &&
+        entry.name.endsWith(".jsonl") &&
+        Object.hasOwn(files, entry.name) &&
+        createHash("sha256")
+          .update(fs.readFileSync(path.join(dir, entry.name)))
+          .digest("hex") === files[entry.name],
+    )
+  );
+}
+
 export class LocalFsStorage {
   readonly #rootDir: string;
   readonly #transcriptsDir: string;
@@ -35,6 +73,41 @@ export class LocalFsStorage {
     fs.appendFileSync(filePath, `${JSON.stringify(entry)}\n`, { encoding: "utf8", mode: 0o600 });
   }
 
+  // Only a directory bearing our own publication marker can be reclaimed.
+  // Run under the daemon lease on startup, or under BEGIN IMMEDIATE on retry.
+  recoverImports(committed: (id: string) => boolean, only?: string) {
+    const names =
+      only === undefined
+        ? fs
+            .readdirSync(this.#transcriptsDir, { withFileTypes: true })
+            .filter((e) => e.isDirectory())
+            .map((e) => e.name)
+        : [sanitizeSegment(only)];
+    for (const name of names) {
+      const dir = path.join(this.#transcriptsDir, name);
+      if (!fs.lstatSync(dir, { throwIfNoEntry: false })?.isDirectory()) continue;
+      const marker = path.join(dir, markerName);
+      const publication = readPublication(marker);
+      if (!publication) continue;
+      const id = publication.workspaceId;
+      if (
+        !id ||
+        id === "." ||
+        id === ".." ||
+        sanitizeSegment(id) !== name ||
+        (only !== undefined && only !== id)
+      )
+        continue;
+      if (committed(id)) fs.unlinkSync(marker);
+      else if (unchanged(dir, publication.files)) {
+        // Move the entire orphan out of the publication path before cleanup.
+        const orphan = path.join(this.#stagingDir, "orphan-" + randomUUID());
+        fs.renameSync(dir, orphan);
+        fs.rmSync(orphan, { recursive: true, force: true });
+      }
+    }
+  }
+
   // Publish one directory on the same filesystem while the SQLite transaction is open.
   // Never merge into or remove a pre-existing workspace's transcripts.
   stageTranscripts(workspaceId: string, entries: Map<string, Record<string, unknown>[]>) {
@@ -44,15 +117,28 @@ export class LocalFsStorage {
     const rollback = () =>
       fs.rmSync(published ? target : staging, { recursive: true, force: true });
     try {
+      const files: Publication["files"] = {};
       for (const [runId, lines] of entries) {
         const file = path.join(staging, sanitizeSegment(runId) + ".jsonl");
         const fd = fs.openSync(file, "wx", 0o600);
         try {
-          for (const line of lines) fs.writeFileSync(fd, JSON.stringify(line) + "\n");
+          const digest = createHash("sha256");
+          for (const line of lines) {
+            const json = JSON.stringify(line) + "\n";
+            fs.writeFileSync(fd, json);
+            digest.update(json);
+          }
+          fs.fsyncSync(fd);
+          files[path.basename(file)] = digest.digest("hex");
         } finally {
           fs.closeSync(fd);
         }
       }
+      fs.writeFileSync(path.join(staging, markerName), JSON.stringify({ workspaceId, files }), {
+        flag: "wx",
+        mode: 0o600,
+        flush: true,
+      });
     } catch (error) {
       rollback();
       throw error;
@@ -63,11 +149,23 @@ export class LocalFsStorage {
         fs.renameSync(staging, target);
         published = true;
       },
+      finish() {
+        // Commit has succeeded. Startup recovery will finish removal if interrupted.
+        try {
+          fs.unlinkSync(path.join(target, markerName));
+        } catch {
+          /* retry on startup */
+        }
+      },
       rollback,
     };
   }
 
-  readTranscriptLines(workspaceId: string, runId: string): Record<string, unknown>[] {
+  readTranscriptLines(
+    workspaceId: string,
+    runId: string,
+    options?: { skipMalformed?: boolean },
+  ): Record<string, unknown>[] {
     const filePath = path.join(
       this.#transcriptsDir,
       sanitizeSegment(workspaceId),
@@ -75,10 +173,20 @@ export class LocalFsStorage {
     );
     if (!fs.existsSync(filePath)) return [];
     const content = fs.readFileSync(filePath, "utf8");
-    return content
-      .split("\n")
-      .filter((line) => line.trim().length > 0)
-      .map((line) => JSON.parse(line) as Record<string, unknown>);
+    const records: Record<string, unknown>[] = [];
+    for (const line of content.split("\n")) {
+      if (!line.trim()) continue;
+      try {
+        const record = JSON.parse(line);
+        if (!record || typeof record !== "object" || Array.isArray(record))
+          throw new Error("Invalid transcript record");
+        records.push(record);
+      } catch (error) {
+        // Fork context is best effort. Backups must still report corruption.
+        if (!options?.skipMalformed) throw error;
+      }
+    }
+    return records;
   }
 
   storeArtifactBytes(data: Uint8Array, expectedSha256?: string): StoredArtifactBlob {

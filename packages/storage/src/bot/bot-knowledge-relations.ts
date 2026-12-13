@@ -51,31 +51,36 @@ export class KnowledgeRelations {
   documents(projectId: string) {
     return this.db
       .prepare(`SELECT path,line,revision,text_hash AS textHash FROM bot_knowledge_chunks
-    WHERE project_id=? AND id IN (SELECT MIN(id) FROM bot_knowledge_chunks WHERE project_id=? GROUP BY path)
+    WHERE project_id=:projectId AND id IN (SELECT MIN(id) FROM bot_knowledge_chunks WHERE project_id=:projectId GROUP BY path)
     ORDER BY path`)
-      .all(projectId, projectId) as Citation[];
+      .all({ projectId }) as Citation[];
   }
   citation(projectId: string, doc: Document) {
     return this.db
       .prepare(`SELECT path,line,revision,text_hash AS textHash FROM bot_knowledge_chunks
-    WHERE project_id=? AND path=? AND line=? AND revision=?`)
-      .get(projectId, doc.path, doc.line, doc.revision) as Citation | undefined;
+    WHERE project_id=:projectId AND path=:path AND line=:line AND revision=:revision`)
+      .get({ projectId, path: doc.path, line: doc.line, revision: doc.revision }) as
+      | Citation
+      | undefined;
   }
   tasks(scope: Scope) {
     return this.db
-      .prepare(`SELECT t.id,t.created_at AS at FROM tasks t WHERE t.workspace_id=? AND t.project_id=?
+      .prepare(`SELECT t.id,t.created_at AS at FROM tasks t WHERE t.workspace_id=:workspaceId AND t.project_id=:projectId
    AND EXISTS(SELECT 1 FROM bot_turns b JOIN runs r ON r.id=b.run_id AND r.workspace_id=b.workspace_id
-   WHERE b.workspace_id=t.workspace_id AND b.bot_id=? AND r.project_id=t.project_id AND r.task_id=t.id)
+   WHERE b.workspace_id=t.workspace_id AND b.bot_id=:botId AND r.project_id=t.project_id AND r.task_id=t.id)
    ORDER BY t.id IN (SELECT task_id FROM bot_knowledge_notes WHERE project_id=t.project_id AND task_id IS NOT NULL) DESC,
    t.created_at DESC, t.id LIMIT 65`)
-      .all(scope.workspaceId, scope.projectId, scope.botId) as { id: string; at: string }[];
+      .all({ workspaceId: scope.workspaceId, projectId: scope.projectId, botId: scope.botId }) as {
+      id: string;
+      at: string;
+    }[];
   }
   lessons(scope: Scope) {
     return this.db
       .prepare(`SELECT m.id,m.text,r.task_id AS taskId FROM bot_memories m
    JOIN runs r ON r.id=m.source_run_id AND r.workspace_id=m.workspace_id AND r.project_id=m.project_id
-   WHERE m.workspace_id=? AND m.bot_id=? AND m.project_id=? ORDER BY m.updated_at DESC,m.id LIMIT 65`)
-      .all(scope.workspaceId, scope.botId, scope.projectId) as {
+   WHERE m.workspace_id=:workspaceId AND m.bot_id=:botId AND m.project_id=:projectId ORDER BY m.updated_at DESC,m.id LIMIT 65`)
+      .all({ workspaceId: scope.workspaceId, botId: scope.botId, projectId: scope.projectId }) as {
       id: string;
       text: string;
       taskId: string;
@@ -95,46 +100,66 @@ export class KnowledgeRelations {
         document: row.document ? (JSON.parse(String(row.document)) as Citation) : null,
       }));
   }
-  addNote(projectId: string, id: string, note: KnowledgeNoteInput, document: Citation | undefined) {
+  addNote({
+    projectId,
+    id,
+    note,
+    document,
+  }: {
+    projectId: string;
+    id: string;
+    note: KnowledgeNoteInput;
+    document: Citation | undefined;
+  }) {
     this.db
       .prepare(
-        "INSERT INTO bot_knowledge_notes(id,project_id,task_id,kind,text,document) VALUES(?,?,?,?,?,?)",
+        "INSERT INTO bot_knowledge_notes(id,project_id,task_id,kind,text,document) VALUES(:id,:projectId,:taskId,:kind,:text,:document)",
       )
-      .run(
+      .run({
         id,
         projectId,
-        note.taskId ?? null,
-        note.kind,
-        note.text,
-        document ? JSON.stringify(document) : null,
-      );
+        taskId: note.taskId ?? null,
+        kind: note.kind,
+        text: note.text,
+        document: document ? JSON.stringify(document) : null,
+      });
   }
   forgetNote(projectId: string, id: string) {
     return !!this.db
-      .prepare("DELETE FROM bot_knowledge_notes WHERE project_id=? AND id=?")
-      .run(projectId, id).changes;
+      .prepare("DELETE FROM bot_knowledge_notes WHERE project_id=:projectId AND id=:id")
+      .run({ projectId, id }).changes;
   }
   shares(botId: string) {
     return this.db
       .prepare(`SELECT g.id,g.job_id AS jobId,g.recipient_id AS recipientId,g.project_id AS projectId,
    f.workspace_id AS workspaceId, f.bot_id AS ownerId, g.accepted
    FROM bot_knowledge_shares g JOIN bot_folders f ON g.project_id=f.project_id
-   WHERE f.bot_id=? OR g.recipient_id=? ORDER BY g.rowid DESC`)
-      .all(botId, botId) as Grant[];
+   WHERE f.bot_id=:botId OR g.recipient_id=:botId ORDER BY g.rowid DESC`)
+      .all({ botId }) as Grant[];
   }
-  share(id: string, projectId: string, jobId: string, recipientId: string) {
+  share({
+    id,
+    projectId,
+    jobId,
+    recipientId,
+  }: {
+    id: string;
+    projectId: string;
+    jobId: string;
+    recipientId: string;
+  }) {
     return !!this.db
       .prepare(
-        "INSERT OR IGNORE INTO bot_knowledge_shares(id,project_id,job_id,recipient_id) VALUES(?,?,?,?)",
+        "INSERT OR IGNORE INTO bot_knowledge_shares(id,project_id,job_id,recipient_id) VALUES(:id,:projectId,:jobId,:recipientId)",
       )
-      .run(id, projectId, jobId, recipientId).changes;
+      .run({ id, projectId, jobId, recipientId }).changes;
   }
   accept(id: string, recipientId: string) {
     return !!this.db
       .prepare(
-        "UPDATE bot_knowledge_shares SET accepted=1 WHERE id=? AND recipient_id=? AND accepted=0",
+        "UPDATE bot_knowledge_shares SET accepted=1 WHERE id=:id AND recipient_id=:recipientId AND accepted=0",
       )
-      .run(id, recipientId).changes;
+      .run({ id, recipientId }).changes;
   }
   revoke(id: string) {
     return !!this.db.prepare("DELETE FROM bot_knowledge_shares WHERE id=?").run(id).changes;

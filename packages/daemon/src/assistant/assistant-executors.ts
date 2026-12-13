@@ -203,14 +203,18 @@ export class AssistantExecutors {
     ensure(!prior && (!input.resume || (session && spec.resumeArgs)));
     // Preserve only a routing marker on export. Losing a native session must
     // never cause recovery to run the original instructions with Pi.
-    store.put(bot, "external", turn.id, { selected: true });
-    store.put(bot, "executor", turn.id, {
-      binding,
-      spec,
-      revision: input.revision,
-      session,
-      projectId: input.projectId,
-      environment: input.environment,
+    store.put(bot, { kind: "external", id: turn.id, body: { selected: true } });
+    store.put(bot, {
+      kind: "executor",
+      id: turn.id,
+      body: {
+        binding,
+        spec,
+        revision: input.revision,
+        session,
+        projectId: input.projectId,
+        environment: input.environment,
+      },
     });
     try {
       return await execute();
@@ -259,13 +263,17 @@ export class AssistantExecutors {
         runId: null,
         createdAt: new Date().toISOString(),
       });
-      this.db.assistant.put(bot, "executor", turnId, {
-        spec,
-        projectId,
-        environment,
-        revision,
-        probe: true,
-        binding: this.binding(bot, { thread: threadId, project: projectId, spec }),
+      this.db.assistant.put(bot, {
+        kind: "executor",
+        id: turnId,
+        body: {
+          spec,
+          projectId,
+          environment,
+          revision,
+          probe: true,
+          binding: this.binding(bot, { thread: threadId, project: projectId, spec }),
+        },
       });
     });
     const result = await service.execute({
@@ -277,9 +285,13 @@ export class AssistantExecutors {
       confirm: true,
     });
     if (this.db.assistant.get(bot, "executor", turnId)?.probe)
-      this.db.assistant.put(bot, "probe", digest(projectId, environment, spec), {
-        projectId,
-        runId: result.runId,
+      this.db.assistant.put(bot, {
+        kind: "probe",
+        id: digest(projectId, environment, spec),
+        body: {
+          projectId,
+          runId: result.runId,
+        },
       });
     return result;
   }
@@ -330,7 +342,7 @@ export class AssistantExecutors {
         if (selection.probe) {
           const result = response.ok ? diagnosis(response.outputJson) : "failed";
           if (store.get(bot, "executor", turn.id)?.probe)
-            store.put(bot, "executor", turn.id, { ...selection, result });
+            store.put(bot, { kind: "executor", id: turn.id, body: { ...selection, result } });
           if (result !== "ready") throw new Error("EXECUTOR_PROBE_FAILED");
           return { summary: spec.label + " ready" };
         }
@@ -350,7 +362,11 @@ export class AssistantExecutors {
           !this.db.bots.archived(fresh, turn.threadId)
         ) {
           if (handle && spec.resumeArgs)
-            store.put(bot, "session", binding, { session: handle, revision: digest(spec) });
+            store.put(bot, {
+              kind: "session",
+              id: binding,
+              body: { session: handle, revision: digest(spec) },
+            });
           else if (!session) store.remove(bot, "session", binding);
         }
         return { summary: spec.label + " completed" };

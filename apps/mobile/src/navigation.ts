@@ -36,6 +36,7 @@ export function applyMobileDeepLink(
   state: MobileShellState,
   route: MobileDeepLinkRoute,
 ): MobileShellState {
+  state = { ...state, focusedRunId: null, focusedApprovalId: null };
   switch (route.screen) {
     case "approval":
       return {

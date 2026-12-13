@@ -67,6 +67,7 @@ export {
 export {
   ROUTE_PRIORITY_ORDER,
   SmartHostTransport,
+  UnsentFrameError,
   type HostRouteCandidate,
   type HostRouteKind,
   type RouteAttemptRecord,

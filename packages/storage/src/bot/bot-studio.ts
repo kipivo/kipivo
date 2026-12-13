@@ -33,51 +33,54 @@ export class BotStudioStore {
   configure(bot: Bot, config: BotUsagePolicy, identities: string[]) {
     this.db
       .prepare(
-        `INSERT INTO bot_usage_policy(bot_id,body,identities) VALUES(?,?,?) ON CONFLICT(bot_id) DO UPDATE SET body=excluded.body,identities=excluded.identities`,
+        `INSERT INTO bot_usage_policy(bot_id,body,identities) VALUES(:botId,:config,:identities) ON CONFLICT(bot_id) DO UPDATE SET body=excluded.body,identities=excluded.identities`,
       )
-      .run(bot.id, JSON.stringify(config), JSON.stringify(identities));
+      .run({
+        botId: bot.id,
+        config: JSON.stringify(config),
+        identities: JSON.stringify(identities),
+      });
   }
   record(bot: Bot, row: Omit<BotUsageRow, "requests">) {
     this.db
       .prepare(`INSERT INTO bot_usage(bot_id,day,profile,model,project_id,kind,requests,input,output,estimated,unpriced,usd)
-   VALUES(?,?,?,?,?,?,1,?,?,?,?,?) ON CONFLICT DO UPDATE SET requests=requests+1,input=input+excluded.input,output=output+excluded.output,
+   VALUES(:botId,:day,:profile,:model,:projectId,:kind,1,:input,:output,:estimated,:unpriced,:usd) ON CONFLICT DO UPDATE SET requests=requests+1,input=input+excluded.input,output=output+excluded.output,
    estimated=estimated+excluded.estimated,unpriced=unpriced+excluded.unpriced,usd=usd+excluded.usd`)
-      .run(
-        bot.id,
-        row.day,
-        row.profile,
-        row.model,
-        row.projectId ?? "",
-        row.kind,
-        row.input,
-        row.output,
-        row.estimated,
-        row.unpriced,
-        row.usd,
-      );
+      .run({
+        botId: bot.id,
+        day: row.day,
+        profile: row.profile,
+        model: row.model,
+        projectId: row.projectId ?? "",
+        kind: row.kind,
+        input: row.input,
+        output: row.output,
+        estimated: row.estimated,
+        unpriced: row.unpriced,
+        usd: row.usd,
+      });
   }
   usage(bot: Bot, from: string) {
     return this.db
       .prepare(`SELECT day,profile,model,nullif(project_id,'') AS projectId,kind,requests,input,output,estimated,unpriced,usd
-     FROM bot_usage WHERE bot_id=? AND day>=? ORDER BY day DESC,requests DESC`)
-      .all(bot.id, from) as unknown as BotUsageRow[];
+     FROM bot_usage WHERE bot_id=:botId AND day>=:from ORDER BY day DESC,requests DESC`)
+      .all({ botId: bot.id, from }) as unknown as BotUsageRow[];
   }
   // Scope before truncation. Both the turn and its linked execution must belong to the selected folders.
   recall(bot: Bot, thread: string, projects: string[]) {
     return this.db
       .prepare(`SELECT t.id AS turnId,substr(t.question,1,512) AS question,substr(t.answer,1,1024) AS answer,t.run_id AS runId
    FROM bot_turns t LEFT JOIN runs r ON r.id=t.run_id AND r.workspace_id=t.workspace_id
-   WHERE t.workspace_id=? AND t.bot_id=? AND t.thread_id=?
-   AND NOT EXISTS(SELECT 1 FROM json_each(t.project_ids_json) p WHERE p.value NOT IN (SELECT value FROM json_each(?)))
-   AND (t.run_id IS NULL OR r.project_id IN (SELECT value FROM json_each(?)))
+   WHERE t.workspace_id=:workspaceId AND t.bot_id=:botId AND t.thread_id=:thread
+   AND NOT EXISTS(SELECT 1 FROM json_each(t.project_ids_json) p WHERE p.value NOT IN (SELECT value FROM json_each(:projects)))
+   AND (t.run_id IS NULL OR r.project_id IN (SELECT value FROM json_each(:projects)))
    ORDER BY t.seq DESC LIMIT 200`)
-      .all(
-        bot.workspaceId,
-        bot.id,
+      .all({
+        workspaceId: bot.workspaceId,
+        botId: bot.id,
         thread,
-        JSON.stringify(projects),
-        JSON.stringify(projects),
-      ) as unknown as { turnId: string; question: string; answer: string; runId: string | null }[];
+        projects: JSON.stringify(projects),
+      }) as unknown as { turnId: string; question: string; answer: string; runId: string | null }[];
   }
   guidance(bot: Bot, projectIds: string[]) {
     if (bot.disabled) return [];
@@ -103,21 +106,35 @@ export class BotStudioStore {
     return g.version === 1
       ? this.db
           .prepare(
-            "INSERT INTO bot_guides(id,bot_id,project_id,source_run_id,version,title,body,enabled) VALUES(?,?,?,?,1,?,?,?)",
+            "INSERT INTO bot_guides(id,bot_id,project_id,source_run_id,version,title,body,enabled) VALUES(:guideId,:botId,:projectId,:sourceRunId,1,:title,:body,:enabled)",
           )
-          .run(g.id, bot.id, g.projectId, g.sourceRunId, g.title, g.body, Number(g.enabled))
-          .changes === 1
+          .run({
+            guideId: g.id,
+            botId: bot.id,
+            projectId: g.projectId,
+            sourceRunId: g.sourceRunId,
+            title: g.title,
+            body: g.body,
+            enabled: Number(g.enabled),
+          }).changes === 1
       : this.db
           .prepare(
-            "UPDATE bot_guides SET title=?,body=?,enabled=?,version=version+1 WHERE bot_id=? AND id=? AND version=?",
+            "UPDATE bot_guides SET title=:title,body=:body,enabled=:enabled,version=version+1 WHERE bot_id=:botId AND id=:guideId AND version=:version",
           )
-          .run(g.title, g.body, Number(g.enabled), bot.id, g.id, g.version - 1).changes === 1;
+          .run({
+            title: g.title,
+            body: g.body,
+            enabled: Number(g.enabled),
+            botId: bot.id,
+            guideId: g.id,
+            version: g.version - 1,
+          }).changes === 1;
   }
   removeGuide(bot: Bot, id: string, version: number) {
     return (
       this.db
-        .prepare("DELETE FROM bot_guides WHERE bot_id=? AND id=? AND version=?")
-        .run(bot.id, id, version).changes === 1
+        .prepare("DELETE FROM bot_guides WHERE bot_id=:botId AND id=:id AND version=:version")
+        .run({ botId: bot.id, id, version }).changes === 1
     );
   }
 }

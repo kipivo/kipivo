@@ -1,13 +1,13 @@
-import { randomBytes } from "node:crypto";
 import {
   NativeAuthExchangeInputSchema,
-  toBase64Url,
   type AuthClientSurface,
   type CloudDeviceSummary,
   type NativeAuthExchangeInput,
 } from "@kipivo/auth";
 import {
-  verifyPkceS256,
+  createNativeCode,
+  validateClaimedNativeCode,
+  type NativeCodeRequest,
   type IssuedNativeAuthCode,
   type NativeAuthCodeStore,
 } from "@kipivo/auth/server";
@@ -181,32 +181,11 @@ export class PgNativeAuthCodeStore implements NativeAuthCodeStore {
     this.#nowMs = nowMs;
   }
 
-  async issue(input: {
-    userId: string;
-    surface: "desktop" | "mobile" | "cli";
-    codeChallenge: string;
-    redirectUri: string;
-    ttlMs?: number;
-  }): Promise<IssuedNativeAuthCode> {
-    const code = toBase64Url(randomBytes(24));
-    const expiresAtMs = this.#nowMs() + (input.ttlMs ?? 5 * 60_000);
-    await this.#codes.insert({
-      code,
-      userId: input.userId,
-      surface: input.surface,
-      codeChallenge: input.codeChallenge,
-      redirectUri: input.redirectUri,
-      expiresAt: new Date(expiresAtMs),
-      consumedAt: null,
-    });
-    return {
-      code,
-      userId: input.userId,
-      surface: input.surface,
-      codeChallenge: input.codeChallenge,
-      redirectUri: input.redirectUri,
-      expiresAtMs,
-    };
+  async issue(input: NativeCodeRequest): Promise<IssuedNativeAuthCode> {
+    const record = createNativeCode(input, this.#nowMs());
+    const { expiresAtMs, ...fields } = record;
+    await this.#codes.insert({ ...fields, expiresAt: new Date(expiresAtMs), consumedAt: null });
+    return record;
   }
 
   async consume(
@@ -223,34 +202,10 @@ export class PgNativeAuthCodeStore implements NativeAuthCodeStore {
     });
 
     const record = claimed[0];
-    if (!record) {
-      return {
-        ok: false,
-        code: "INVALID_CODE",
-        message: "Authorization code not found or already used",
-      };
-    }
-
-    if (record.expiresAt.getTime() < now) {
-      return { ok: false, code: "CODE_EXPIRED", message: "Authorization code has expired" };
-    }
-    if (record.surface !== input.surface || record.redirectUri !== input.redirectUri) {
-      return {
-        ok: false,
-        code: "REDIRECT_MISMATCH",
-        message: "Client surface or redirectUri mismatch",
-      };
-    }
-
-    const pkceValid = await verifyPkceS256(input.codeVerifier, record.codeChallenge);
-    if (!pkceValid) {
-      return {
-        ok: false,
-        code: "PKCE_MISMATCH",
-        message: "PKCE code_verifier verification failed",
-      };
-    }
-
-    return { ok: true, userId: record.userId };
+    return validateClaimedNativeCode(
+      input,
+      record && { ...record, expiresAtMs: record.expiresAt.getTime() },
+      now,
+    );
   }
 }

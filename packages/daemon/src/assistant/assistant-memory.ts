@@ -109,14 +109,18 @@ export function changeMemory(
         conflict.id === c.replaceId &&
         conflict.version === c.replaceVersion,
     );
-    db.assistant.put(origin(conflict), "insight", conflict.id, {
-      ...conflict,
-      state: "replaced",
-      version: conflict.version + 1,
+    db.assistant.put(origin(conflict), {
+      kind: "insight",
+      id: conflict.id,
+      body: {
+        ...conflict,
+        state: "replaced",
+        version: conflict.version + 1,
+      },
     });
   } else ensure(c.action !== "replace" && !c.replaceId);
   ensure(!manual || knowledge(db, b, now).length < 999);
-  db.assistant.put(b, "insight", item.id, item);
+  db.assistant.put(b, { kind: "insight", id: item.id, body: item });
 }
 type InsightSuggestion = {
   sourceId: string;
@@ -165,7 +169,7 @@ export function suggest(
     version: 1,
   };
   if (list.some((e) => e.state === "accepted" && matches(e, item))) item.state = "conflict";
-  db.assistant.put(b, "insight", id, item);
+  db.assistant.put(b, { kind: "insight", id, body: item });
 }
 export function learningBatch(db: Pick<AssistantStorageSlice, "assistant" | "bots">, bot: Bot) {
   const after = db.assistant.get(bot, "cursor", "memory")?.seq ?? 0;

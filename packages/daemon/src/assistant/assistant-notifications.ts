@@ -42,12 +42,14 @@ export class AssistantNotifications {
     if (preview || delivery === "deferred") return delivery;
     if (delivery === "in_app") {
       for (const id of keys)
-        if (!store.get(bot, "notice", id)) store.put(bot, "notice", id, { at: now });
+        if (!store.get(bot, "notice", id))
+          store.put(bot, { kind: "notice", id, body: { at: now } });
       return delivery;
     }
     const batch = randomUUID();
     for (const id of keys)
-      if (!store.get(bot, "notice", id)) store.put(bot, "notice", id, { at: now, batch });
+      if (!store.get(bot, "notice", id))
+        store.put(bot, { kind: "notice", id, body: { at: now, batch } });
     return "sent";
   }
   plan(receipt: BotPlanReceipt, focused: boolean) {
@@ -97,7 +99,7 @@ export class AssistantNotifications {
               const key = e.remindAt ? digest(e.id, e.remindAt) : e.id;
               e.delivery = this.gate(bot, { keys: [key], focused });
               claimed = e.delivery === "sent";
-              this.db.assistant.put(bot, "event", e.id, e);
+              this.db.assistant.put(bot, { kind: "event", id: e.id, body: e });
             }
             if (claim && !claimed && !includeUnclaimed) return [];
             return [

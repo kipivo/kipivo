@@ -116,7 +116,7 @@ export class BotKnowledgeService {
       pausedReason: null,
     };
     this.options.storage.runInTransaction(() =>
-      this.store.replace(index, randomUUID(), identity, snapshot.chunks),
+      this.store.replace(index, { generation: randomUUID(), identity, chunks: snapshot.chunks }),
     );
     return index;
   }
@@ -194,7 +194,7 @@ export class BotKnowledgeService {
             !snapshot ||
             (snapshot.revision === state.revision && snapshot.truncated === !!state.truncated)
           ) {
-            this.store.checked(projectId, generation, iso(at), iso(at + interval));
+            this.store.checked({ projectId, generation, at: iso(at), next: iso(at + interval) });
           } else {
             this.publish(projectId, {
               identity: state.identity,
@@ -221,7 +221,11 @@ export class BotKnowledgeService {
     const state = this.store.state(project.id);
     if (!state) return { hits: [], stale: false };
     if (this.identity(project) !== state.identity) return { hits: [], stale: true };
-    const candidates = this.store.candidates(project.id, query, Math.min(32, limit * 3), mode);
+    const candidates = this.store.candidates(project.id, {
+      query,
+      limit: Math.min(32, limit * 3),
+      mode,
+    });
     if (!candidates.length) return { hits: [], stale: false };
     const fresh = await validateKnowledge(project, candidates);
     if (

@@ -362,3 +362,24 @@ test("changing language updates the current mobile screens without resetting nav
   shell.setLocale("en");
   assert.equal(shell.snapshot().hosts.statusLabel, "Offline");
 });
+
+test("push navigation drops unrelated focus and never fabricates a run link", () => {
+  const phone = new MobileCompanionShell();
+  const sentAt = new Date().toISOString();
+  phone.handleIncomingPush({ kind: "run.completed", workspaceId: "ws_A", runId: "run_A", sentAt });
+  phone.setDiffContext("run_A", [
+    { oldPath: "a", newPath: "a", additions: 1, deletions: 0, hunks: [] },
+  ]);
+  phone.handleIncomingPush({
+    kind: "approval.requested",
+    workspaceId: "ws_B",
+    approvalId: "apr_B",
+    sentAt,
+  });
+  const next = phone.snapshot();
+  assert.equal(next.shell.focusedRunId, null);
+  assert.deepEqual(next.review.files, []);
+  assert.equal(next.liveActivity, null);
+  phone.handleIncomingPush({ kind: "run.completed", workspaceId: "ws_B", runId: "run_B", sentAt });
+  assert.equal(phone.snapshot().shell.focusedApprovalId, null);
+});

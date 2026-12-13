@@ -505,16 +505,21 @@ test("watch a single path, coalesce changes, ignore own writes and resume from a
   const first = f.api.history(rule)[0]!;
   assert.deepEqual(first.trigger, { event: "file_changed", change: "created", path: "demo.ts" });
   assert.deepEqual(
-    f.db.botAutomations.triggerForRun(
-      scope.workspaceId,
-      scope.botId,
-      input.projectId,
-      first.runId!,
-    ),
+    f.db.botAutomations.triggerForRun({
+      workspaceId: scope.workspaceId,
+      botId: scope.botId,
+      projectId: input.projectId,
+      runId: first.runId!,
+    }),
     first.trigger,
   );
   assert.equal(
-    f.db.botAutomations.triggerForRun(scope.workspaceId, scope.botId, "different", first.runId!),
+    f.db.botAutomations.triggerForRun({
+      workspaceId: scope.workspaceId,
+      botId: scope.botId,
+      projectId: "different",
+      runId: first.runId!,
+    }),
     undefined,
   );
   write("own change");

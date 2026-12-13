@@ -1,5 +1,8 @@
 import type { EncryptedTransportEndpoint } from "./rpc-tunnel.js";
 
+/** Only throw when the endpoint knows that no bytes were delivered. */
+export class UnsentFrameError extends Error {}
+
 export type HostRouteKind = "lan_direct" | "tailscale_mesh" | "cloud_relay";
 
 export const ROUTE_PRIORITY_ORDER: readonly HostRouteKind[] = [
@@ -101,28 +104,38 @@ export class SmartHostTransport implements EncryptedTransportEndpoint {
     throw new Error("HOST_OFFLINE: No reachable E2EE route (LAN, Tailscale Mesh, or Cloud Relay)");
   }
 
-  async sendCiphertext(ciphertext: Uint8Array): Promise<void> {
-    if (!this.#activeEndpoint) {
-      await this.connect(0);
-    }
+  #disconnect() {
+    this.#activeEndpoint = null;
+    this.#activeIndex = -1;
+  }
 
-    try {
-      await this.#activeEndpoint!.sendCiphertext(ciphertext);
-    } catch {
-      const nextIndex = this.#activeIndex + 1;
-      if (nextIndex >= this.#candidates.length) {
-        throw new Error("HOST_OFFLINE: Active E2EE route failed with no fallback routes left");
+  async sendCiphertext(ciphertext: Uint8Array): Promise<void> {
+    if (!this.#activeEndpoint) await this.connect();
+    for (;;) {
+      const next = this.#activeIndex + 1;
+      try {
+        await this.#activeEndpoint!.sendCiphertext(ciphertext);
+        return;
+      } catch (error) {
+        this.#disconnect();
+        // An ambiguous write may have reached Core. Never replay it on another path.
+        if (!(error instanceof UnsentFrameError)) throw error;
+        if (next >= this.#candidates.length)
+          throw new Error("HOST_OFFLINE: No fallback routes left", { cause: error });
+        await this.connect(next);
+        this.#failoverCount++;
       }
-      this.#failoverCount += 1;
-      await this.connect(nextIndex);
-      await this.#activeEndpoint!.sendCiphertext(ciphertext);
     }
   }
 
   async receiveCiphertext(): Promise<Uint8Array> {
-    if (!this.#activeEndpoint) {
-      throw new Error("SmartHostTransport is not connected");
+    if (!this.#activeEndpoint) throw new Error("SmartHostTransport is not connected");
+    const endpoint = this.#activeEndpoint;
+    try {
+      return await endpoint.receiveCiphertext();
+    } catch (error) {
+      if (this.#activeEndpoint === endpoint) this.#disconnect();
+      throw error;
     }
-    return this.#activeEndpoint.receiveCiphertext();
   }
 }

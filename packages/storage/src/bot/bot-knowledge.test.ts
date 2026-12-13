@@ -28,23 +28,25 @@ test("knowledge stores only hashed terms and removes the postings on rebuild or 
         checkedAt: "2026-12-12T00:00:00Z",
         pausedReason: null,
       },
-      "generation",
-      "identity",
-      [{ path: "demo.ts", line: 1, revision: "rev", text: value }],
+      {
+        generation: "generation",
+        identity: "identity",
+        chunks: [{ path: "demo.ts", line: 1, revision: "rev", text: value }],
+      },
     );
   build("a", "function validateSession() {} // 登录校验");
   build("b", "function refreshSession() {}");
-  assert.equal(store.candidates("a", "Session", 2).length, 1);
-  assert.equal(store.candidates("b", "validate", 2).length, 0);
-  assert.equal(store.candidates("a", "validateSession", 2).length, 1);
-  assert.equal(store.candidates("b", "validateSession", 2).length, 0);
-  assert.equal(store.candidates("a", "demoWatchTest", 2).length, 0);
+  assert.equal(store.candidates("a", { query: "Session", limit: 2 }).length, 1);
+  assert.equal(store.candidates("b", { query: "validate", limit: 2 }).length, 0);
+  assert.equal(store.candidates("a", { query: "validateSession", limit: 2 }).length, 1);
+  assert.equal(store.candidates("b", { query: "validateSession", limit: 2 }).length, 0);
+  assert.equal(store.candidates("a", { query: "demoWatchTest", limit: 2 }).length, 0);
   assert.deepEqual(
     store.list({ workspaceId: "w", id: "one" }).map((i) => i.projectId),
     ["a"],
   );
-  assert.equal(store.candidates("a", "登录", 2).length, 1);
-  assert.equal(store.candidates("a", '") OR * (', 2).length, 0);
+  assert.equal(store.candidates("a", { query: "登录", limit: 2 }).length, 1);
+  assert.equal(store.candidates("a", { query: '") OR * (', limit: 2 }).length, 0);
   assert.ok(
     db
       .prepare("SELECT terms FROM bot_knowledge_fts")
@@ -59,19 +61,23 @@ test("knowledge stores only hashed terms and removes the postings on rebuild or 
     WHEN old.project_id='b' BEGIN SELECT RAISE(ABORT,'stable posting removed'); END;`);
   store.replace(
     { ...store.list({ workspaceId: "v", id: "two" })[0]!, revision: "updated" },
-    "new-generation",
-    "identity",
-    [{ path: "demo.ts", line: 1, text: "function refreshSession() {}", revision: "updated" }],
+    {
+      generation: "new-generation",
+      identity: "identity",
+      chunks: [
+        { path: "demo.ts", line: 1, text: "function refreshSession() {}", revision: "updated" },
+      ],
+    },
   );
-  assert.equal(store.candidates("b", "refresh", 1)[0]?.revision, "updated");
+  assert.equal(store.candidates("b", { query: "refresh", limit: 1 })[0]?.revision, "updated");
   db.exec("DROP TRIGGER protect_stable");
   db.exec("BEGIN");
   build("a", "unrelated");
   db.exec("ROLLBACK");
-  assert.equal(store.candidates("a", "登录", 2).length, 1);
+  assert.equal(store.candidates("a", { query: "登录", limit: 2 }).length, 1);
   build("a", "unrelated");
-  assert.equal(store.candidates("a", "登录", 2).length, 0);
-  assert.equal(store.candidates("b", "session", 2).length, 1);
+  assert.equal(store.candidates("a", { query: "登录", limit: 2 }).length, 0);
+  assert.equal(store.candidates("b", { query: "session", limit: 2 }).length, 1);
   db.exec("DELETE FROM bot_folders");
   assert.equal(db.prepare("SELECT count(*) AS count FROM vocab").get()?.count, 0);
   assert.equal(store.generation("a"), undefined);

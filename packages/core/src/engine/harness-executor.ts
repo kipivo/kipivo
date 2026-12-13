@@ -337,6 +337,17 @@ export class HarnessExecutor {
 
     // The adapter must not be able to mutate an operation while it awaits approval.
     request = structuredClone(request);
+    const blocked = await this.#authorizeTool(run, request, signal);
+    if (blocked) return blocked;
+    if (signal.aborted)
+      return { ok: false, outputJson: JSON.stringify({ error: "Run cancelled" }) };
+    return this.#dispatchTool(run, request, signal);
+  }
+  async #authorizeTool(
+    run: Run,
+    request: HarnessToolRequest,
+    signal: AbortSignal,
+  ): Promise<HarnessToolResponse | undefined> {
     const decision = this.#ctx.policy.evaluate({
       bot: run.environment !== undefined,
       runId: run.id,
@@ -413,14 +424,8 @@ export class HarnessExecutor {
           };
       }
     }
-
-    if (run.environment && !authorizedRun(this.#ctx, run)) {
-      return {
-        ok: false,
-        outputJson: JSON.stringify({ error: "Bot target no longer authorized" }),
-      };
-    }
-    const callId = this.#ctx.ids.next("call");
+  }
+  #recordToolIntent(run: Run, request: HarnessToolRequest, callId: string) {
     if (!["read", "grep", "git_diff"].includes(request.toolName)) {
       const intent = this.#ctx.storage.runInTransaction(() => {
         const latest = this.#ctx.storage.runs.get(run.id);
@@ -453,7 +458,13 @@ export class HarnessExecutor {
       });
       if (intent) this.#dispatcher.emitWorkspaceEvent(intent);
     }
-    const responsePromise = new Promise<HarnessToolResponse>((resolve) => {
+  }
+  #waitForTool(
+    runId: string,
+    callId: string,
+    { signal, toolName }: { signal: AbortSignal; toolName: string },
+  ) {
+    return new Promise<HarnessToolResponse>((resolve) => {
       const onAbort = () => {
         const waiter = this.#pendingTools.get(callId);
         if (!waiter) return;
@@ -472,7 +483,7 @@ export class HarnessExecutor {
         resolve({
           ok: false,
           outputJson: JSON.stringify({
-            error: `Tool "${request.toolName}" timed out after ${this.#ctx.toolTimeoutMs}ms`,
+            error: `Tool "${toolName}" timed out after ${this.#ctx.toolTimeoutMs}ms`,
           }),
         });
       });
@@ -481,7 +492,25 @@ export class HarnessExecutor {
         signal.removeEventListener("abort", onAbort);
       };
       signal.addEventListener("abort", onAbort, { once: true });
-      this.#pendingTools.set(callId, { runId: run.id, resolve, cleanup });
+      this.#pendingTools.set(callId, { runId, resolve, cleanup });
+    });
+  }
+  async #dispatchTool(
+    run: Run,
+    request: HarnessToolRequest,
+    signal: AbortSignal,
+  ): Promise<HarnessToolResponse> {
+    if (run.environment && !authorizedRun(this.#ctx, run)) {
+      return {
+        ok: false,
+        outputJson: JSON.stringify({ error: "Bot target no longer authorized" }),
+      };
+    }
+    const callId = this.#ctx.ids.next("call");
+    this.#recordToolIntent(run, request, callId);
+    const responsePromise = this.#waitForTool(run.id, callId, {
+      signal,
+      toolName: request.toolName,
     });
 
     try {

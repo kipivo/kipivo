@@ -4,7 +4,7 @@ import type { Bot } from "@kipivo/protocol/domain";
 import type { CoreRpcClient } from "@kipivo/client";
 import { Button } from "@kipivo/ui/web";
 import { taskFolder, selectedFolders } from "../../lib/bot-scope";
-import { ExecutorPicker, type Selection } from "../assistant/bot-assistant";
+import { ExecutorPicker, type Selection } from "../assistant/executor-picker";
 import { botField as field } from "./bot-settings";
 
 export type TaskProposal = { turnId: string; prompt: string; projectId: string };

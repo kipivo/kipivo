@@ -98,19 +98,12 @@ mod tests {
     use std::fs;
     use std::process::Command;
     use std::time::Duration;
-    use std::{
-        path::PathBuf,
-        time::{Instant, SystemTime, UNIX_EPOCH},
-    };
-
-    fn temp_dir(name: &str) -> PathBuf {
-        let nanos = SystemTime::now()
-            .duration_since(UNIX_EPOCH)
+    use std::time::Instant;
+    fn temp_dir(name: &str) -> tempfile::TempDir {
+        tempfile::Builder::new()
+            .prefix(&format!("kipivo-runner-{name}-"))
+            .tempdir()
             .unwrap()
-            .as_nanos();
-        let dir = env::temp_dir().join(format!("kipivo-runner-{name}-{nanos}"));
-        fs::create_dir_all(&dir).unwrap();
-        dir
     }
 
     fn git(cwd: &PathBuf, args: &[&str]) -> String {
@@ -130,8 +123,10 @@ mod tests {
 
     #[test]
     fn worktree_enforces_base_sha_checks_path_confinement_and_squash_merge() {
-        let root = temp_dir("git");
-        let state = temp_dir("state");
+        let root_guard = temp_dir("git");
+        let root = root_guard.path().to_path_buf();
+        let state_guard = temp_dir("state");
+        let state = state_guard.path().to_path_buf();
         git(&root, &["init", "-b", "main"]);
         fs::write(
             root.join(".kipivo.toml"),
@@ -243,15 +238,14 @@ mod tests {
             fs::read_to_string(root.join("feature.txt")).unwrap(),
             "built-in-worktree\n"
         );
-
-        let _ = fs::remove_dir_all(&root);
-        let _ = fs::remove_dir_all(&state);
     }
 
     #[test]
     fn rebase_requires_review_if_it_changes_the_checked_tree() {
-        let root = temp_dir("rebase");
-        let state = temp_dir("state");
+        let root_guard = temp_dir("rebase");
+        let root = root_guard.path().to_path_buf();
+        let state_guard = temp_dir("state");
+        let state = state_guard.path().to_path_buf();
         git(&root, &["init", "-b", "main"]);
         git(&root, &["config", "user.name", "Test"]);
         git(&root, &["config", "user.email", "test@kipivo.local"]);
@@ -281,13 +275,12 @@ mod tests {
         assert_ne!(fresh, digest);
         merge(&fresh).unwrap();
         assert_eq!(git(&root, &["rev-parse", "HEAD^{tree}"]), fresh);
-        let _ = fs::remove_dir_all(&root);
-        let _ = fs::remove_dir_all(&state);
     }
 
     #[test]
     fn pty_manager_produces_headless_vt_snapshot() {
-        let dir = temp_dir("pty");
+        let dir_guard = temp_dir("pty");
+        let dir = dir_guard.path().to_path_buf();
         let (tx, rx) = crossbeam_channel::bounded(128);
         let mut mgr = PtyManager::new(tx.clone(), tx);
 
@@ -338,13 +331,14 @@ mod tests {
         }
         assert!(saw_ready, "expected headless VT snapshot to contain marker");
         mgr.shutdown_all();
-        let _ = fs::remove_dir_all(&dir);
     }
 
     #[test]
     fn bare_metal_concurrency_pool_enforces_limits_and_releases_on_cancel_and_shutdown() {
-        let state = temp_dir("pool-state");
-        let work_dir = temp_dir("pool-work");
+        let state_guard = temp_dir("pool-state");
+        let state = state_guard.path().to_path_buf();
+        let work_dir_guard = temp_dir("pool-work");
+        let work_dir = work_dir_guard.path().to_path_buf();
         let cfg = RunnerConfig {
             runner_id: "runner_factory".to_string(),
             state_dir: state.clone(),
@@ -424,8 +418,5 @@ mod tests {
         });
 
         assert_eq!(runtime.pool.active_count(), 0);
-
-        let _ = fs::remove_dir_all(&state);
-        let _ = fs::remove_dir_all(&work_dir);
     }
 }

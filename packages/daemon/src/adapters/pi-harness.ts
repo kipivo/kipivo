@@ -2,8 +2,7 @@ import { botSkillGuidance } from "../shared/skill-guidance.js";
 import { profileToPiModel } from "../shared/pi-model.js";
 
 export { profileToPiModel } from "../shared/pi-model.js";
-import fs from "node:fs";
-import path from "node:path";
+import type { LocalFsStorage } from "@kipivo/storage";
 import {
   Agent,
   type AgentTool,
@@ -26,6 +25,8 @@ import {
   type McpToolDescriptor,
   type ModelProviderProfile,
 } from "@kipivo/core";
+
+type TranscriptStore = Pick<LocalFsStorage, "readTranscriptLines" | "appendTranscriptLine">;
 
 export interface TranscriptRecord {
   runId: string;
@@ -64,8 +65,8 @@ export interface PiHarnessAdapterOptions {
   /** Optional context compactor + mandatory SOUL/AGENTS/Goal re-injection anchors. */
   compactor?: ContextCompactor;
   compactionAnchors?: CompactionAnchors;
-  /** Optional directory where redacted Session Tree JSONL transcripts are persisted. */
-  transcriptDir?: string;
+  /** Workspace-scoped JSONL store shared with export and restore. */
+  transcripts?: TranscriptStore;
   /** Optional MCP tools exposed to pi and strictly bridged through PolicyEngine + RunnerPort. */
   mcpTools?: readonly McpToolDescriptor[];
   /** Optional @kipivo/context compiler hook that wraps task prompt with host <system-reminder>. */
@@ -78,38 +79,35 @@ interface ActiveSessionHandle {
   interruptSteers: string[];
 }
 
-function appendTranscriptRecord(transcriptDir: string, record: TranscriptRecord): void {
-  fs.mkdirSync(transcriptDir, { recursive: true, mode: 0o700 });
-  const filePath = path.join(transcriptDir, `${record.runId}.jsonl`);
-  const sanitized: TranscriptRecord = {
+function appendTranscriptRecord(
+  store: TranscriptStore,
+  workspaceId: string,
+  record: TranscriptRecord,
+) {
+  store.appendTranscriptLine(workspaceId, record.runId, {
     ...record,
     content: redactSecrets(record.content),
-  };
-  fs.appendFileSync(filePath, `${JSON.stringify(sanitized)}\n`, { encoding: "utf8", mode: 0o600 });
+  });
 }
 
 export function readTranscriptRecords(
-  transcriptDir: string,
-  runId: string,
-  stopAtCheckpointId?: string | null,
+  store: TranscriptStore,
+  {
+    workspaceId,
+    runId,
+    stopAtCheckpointId,
+  }: { workspaceId: string; runId: string; stopAtCheckpointId?: string | null },
 ): TranscriptRecord[] {
-  const filePath = path.join(transcriptDir, `${runId}.jsonl`);
-  if (!fs.existsSync(filePath)) return [];
-  const lines = fs
-    .readFileSync(filePath, "utf8")
-    .split("\n")
-    .filter((line) => line.trim().length > 0);
   const out: TranscriptRecord[] = [];
-  for (const line of lines) {
-    try {
-      const parsed = JSON.parse(line) as TranscriptRecord;
-      out.push(parsed);
-      if (stopAtCheckpointId && parsed.checkpointId === stopAtCheckpointId) {
-        break;
-      }
-    } catch {
-      // Skip malformed line
-    }
+  for (const line of store.readTranscriptLines(workspaceId, runId, { skipMalformed: true })) {
+    if (
+      line.runId !== runId ||
+      typeof line.content !== "string" ||
+      !["system", "user", "assistant", "tool"].includes(String(line.role))
+    )
+      continue;
+    out.push(line as unknown as TranscriptRecord);
+    if (stopAtCheckpointId && line.checkpointId === stopAtCheckpointId) break;
   }
   if (stopAtCheckpointId && out.at(-1)?.checkpointId !== stopAtCheckpointId) return [];
   return out;
@@ -292,11 +290,16 @@ export class PiHarnessAdapter implements HarnessAdapterPort {
         ...ctx,
         executeTool: async (input) => {
           const result = await ctx.executeTool(input);
-          const dir = this.#options.transcriptDir;
-          if (!ctx.run.environment && dir && result.ok && input.toolName === "checkpoint_create") {
+          const transcripts = this.#options.transcripts;
+          if (
+            !ctx.run.environment &&
+            transcripts &&
+            result.ok &&
+            input.toolName === "checkpoint_create"
+          ) {
             const { checkpointId } = JSON.parse(result.outputJson);
             if (typeof checkpointId === "string")
-              appendTranscriptRecord(dir, {
+              appendTranscriptRecord(transcripts, ctx.run.workspaceId, {
                 runId: ctx.run.id,
                 role: "tool",
                 content: "Checkpoint",
@@ -317,12 +320,12 @@ export class PiHarnessAdapter implements HarnessAdapterPort {
 
     // Restore forked parent transcript history if this run was forked from a parent/checkpoint
     let forkHistoryBlock = "";
-    if (this.#options.transcriptDir && ctx.run.parentRunId) {
-      const parentRecords = readTranscriptRecords(
-        this.#options.transcriptDir,
-        ctx.run.parentRunId,
-        ctx.run.forkFromCheckpointId,
-      );
+    if (!ctx.run.environment && this.#options.transcripts && ctx.run.parentRunId) {
+      const parentRecords = readTranscriptRecords(this.#options.transcripts, {
+        workspaceId: ctx.run.workspaceId,
+        runId: ctx.run.parentRunId,
+        stopAtCheckpointId: ctx.run.forkFromCheckpointId,
+      });
       if (parentRecords.length > 0) {
         const compactor = this.#options.compactor ?? new ContextCompactor();
         const turns: CompactableTurn[] = parentRecords.map((r) => ({
@@ -395,7 +398,7 @@ export class PiHarnessAdapter implements HarnessAdapterPort {
     let budgetExceededReason: string | null = null;
     let streamErrorReason: string | null = null;
     // Bot conversation state lives in Core. Keep compiled preferences and source out of logs.
-    const transcriptDir = ctx.run.environment ? undefined : this.#options.transcriptDir;
+    const transcripts = ctx.run.environment ? undefined : this.#options.transcripts;
 
     const unsubscribe = agent.subscribe((event) => {
       if (event.type === "message_update" && event.assistantMessageEvent.type === "text_delta") {
@@ -450,8 +453,8 @@ export class PiHarnessAdapter implements HarnessAdapterPort {
       let directive = promptInput;
       for (;;) {
         if (ctx.signal.aborted || budgetExceededReason) break;
-        if (transcriptDir) {
-          appendTranscriptRecord(transcriptDir, {
+        if (transcripts) {
+          appendTranscriptRecord(transcripts, ctx.run.workspaceId, {
             runId: ctx.run.id,
             role: "user",
             content: directive,
@@ -505,8 +508,8 @@ export class PiHarnessAdapter implements HarnessAdapterPort {
       }
 
       const summary = lastAssistantText || "Session completed";
-      if (transcriptDir) {
-        appendTranscriptRecord(transcriptDir, {
+      if (transcripts) {
+        appendTranscriptRecord(transcripts, ctx.run.workspaceId, {
           runId: ctx.run.id,
           role: "assistant",
           content: summary,

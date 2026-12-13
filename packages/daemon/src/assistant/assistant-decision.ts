@@ -109,7 +109,7 @@ export class AssistantDecision {
       chars: JSON.stringify(context).length,
     });
     try {
-      store.put(bot, "calls", key, { count: calls + 1 });
+      store.put(bot, { kind: "calls", id: key, body: { count: calls + 1 } });
       const result = await requestBotModel(profileToPiModel(profile), {
         context,
         apiKey: secret,

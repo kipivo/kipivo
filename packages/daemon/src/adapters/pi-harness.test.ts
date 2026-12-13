@@ -1,3 +1,4 @@
+import { LocalFsStorage } from "@kipivo/storage";
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import os from "node:os";
@@ -275,7 +276,7 @@ test("Wave 3 PiHarnessAdapter supports ProviderPool failover, edit/grep/git_diff
     const adapter = new PiHarnessAdapter({
       providerPool: pool,
       streamFn,
-      transcriptDir,
+      transcripts: new LocalFsStorage(transcriptDir),
     });
     activeAdapter = adapter;
 
@@ -295,17 +296,34 @@ test("Wave 3 PiHarnessAdapter supports ProviderPool failover, edit/grep/git_diff
     assert.match(seenPrompts[4]!, /Correction 4/);
 
     // Verify JSONL transcript was written and secrets were redacted
-    const records = readTranscriptRecords(transcriptDir, "run_pi_1");
+    const records = readTranscriptRecords(new LocalFsStorage(transcriptDir), {
+      workspaceId: "ws_1",
+      runId: "run_pi_1",
+    });
     assert.equal(records.length >= 3, true);
     assert.equal(
       records.some((r) => r.content.includes("sk-1234567890")),
       false,
     );
 
+    const store = new LocalFsStorage(transcriptDir);
+    assert.deepEqual(
+      readTranscriptRecords(store, { workspaceId: "ws_other", runId: "run_pi_1" }),
+      [],
+    );
+    fs.appendFileSync(
+      path.join(transcriptDir, "transcripts", "ws_1", "run_pi_1.jsonl"),
+      '{"incomplete":',
+    );
+    assert.throws(() => store.readTranscriptLines("ws_1", "run_pi_1"));
+    assert.deepEqual(
+      readTranscriptRecords(store, { workspaceId: "ws_1", runId: "run_pi_1" }),
+      records,
+    );
     // Forked child run automatically receives parent transcript history in systemPrompt
     let forkSystemPrompt = "";
     const forkAdapter = new PiHarnessAdapter({
-      transcriptDir,
+      transcripts: new LocalFsStorage(transcriptDir),
       streamFn: (model, context) => {
         forkSystemPrompt = JSON.stringify(context);
         const stream = createAssistantMessageEventStream();

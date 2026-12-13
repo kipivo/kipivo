@@ -25,6 +25,9 @@ const privateDocument = {
 };
 
 export default defineConfig(({ command }) => ({
+  // A running dev server can regenerate Voidmix scan.js during an SSR build.
+  // Both production passes must read the same set of Tailwind candidates.
+  cacheDir: command === "build" ? "node_modules/.vite-build" : "node_modules/.vite",
   plugins: [
     voidmix(),
     tailwind(),

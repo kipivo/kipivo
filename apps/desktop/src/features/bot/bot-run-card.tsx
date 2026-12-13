@@ -1,4 +1,4 @@
-import type { BotPaneProps } from "./bot-pane";
+import type { BotPaneProps } from "./use-bot-pane";
 import { SteerTask } from "./bot-actions";
 import { canSteerRun } from "../../lib/task-target";
 import type { ToolCallCard } from "@kipivo/features/stream";

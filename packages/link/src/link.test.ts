@@ -18,6 +18,7 @@ import {
   PeerAuthorizationRegistry,
   PriorityMuxScheduler,
   SmartHostTransport,
+  UnsentFrameError,
 } from "./index.js";
 
 test("Noise XX pairing produces matching SAS codes, mutual fingerprints, and rejects MITM tampering", async () => {
@@ -288,7 +289,7 @@ test("SmartHostTransport prefers LAN -> Tailscale Mesh -> Cloud Relay, rejects p
       connect: async () => ({
         async sendCiphertext(ct) {
           if (lanShouldFailOnSend) {
-            throw new Error("LAN link dropped");
+            throw new UnsentFrameError("LAN link dropped");
           }
           receivedFrames.push({ route: "lan_direct", bytes: ct });
         },
@@ -319,4 +320,37 @@ test("SmartHostTransport prefers LAN -> Tailscale Mesh -> Cloud Relay, rejects p
     ),
     true,
   );
+});
+
+test("failover traverses all unsent routes but never replays an uncertain delivery", async () => {
+  const attempts: string[] = [];
+  let unknown = false;
+  const routes = (["lan_direct", "tailscale_mesh", "cloud_relay"] as const).map((kind) => ({
+    kind,
+    endpointUrl: kind,
+    e2eeProtected: true,
+    probe: async () => ({ reachable: true }),
+    connect: async () => ({
+      async sendCiphertext() {
+        attempts.push(kind);
+        if (unknown) throw new Error("unknown delivery");
+        if (kind !== "cloud_relay") throw new UnsentFrameError("offline");
+      },
+      async receiveCiphertext() {
+        return new Uint8Array();
+      },
+    }),
+  }));
+  const transport = new SmartHostTransport(routes);
+  await transport.sendCiphertext(new Uint8Array([4]));
+  assert.deepEqual(
+    attempts,
+    routes.map((r) => r.kind),
+  );
+  assert.equal(transport.telemetry.failoverCount, 2);
+  unknown = true;
+  const uncertain = new SmartHostTransport(routes);
+  await assert.rejects(uncertain.sendCiphertext(new Uint8Array([5])), /unknown delivery/);
+  assert.equal(attempts.length, 4);
+  assert.equal(uncertain.telemetry.activeRoute, null);
 });

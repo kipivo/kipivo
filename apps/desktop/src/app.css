@@ -2,7 +2,7 @@
 @import "@kipivo/ui/theme.css";
 
 @source "./routes";
-@source "./components";
+@source "./features";
 @source "../../../packages/ui/src/web";
 @source "../../../packages/features/src/cockpit";
 @source "../../../packages/i18n/src/react.tsx";

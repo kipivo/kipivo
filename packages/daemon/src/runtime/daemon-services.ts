@@ -50,6 +50,7 @@ export async function createDaemonServices(
   });
   lifetime.defer(() => storage.close());
   const fsStorage = new LocalFsStorage(path.join(stateDir, "fs"));
+  fsStorage.recoverImports((id) => !!storage.workspaces.get(id));
   fsStorage.gcOrphanedStaging();
 
   let ownedRunner: LocalRunnerClient | null = null;
@@ -108,7 +109,7 @@ export async function createDaemonServices(
       },
       getProviderPool: () => providerRegistry.getPoolSnapshot(),
       resolveApiKeyForProfile: (profile) => providerRegistry.resolveApiKeyForProfile(profile),
-      transcriptDir: path.join(stateDir, "transcripts"),
+      transcripts: fsStorage,
       resolveApiKey: resolveLocalSecret,
       compileRunPrompt: (ctx) =>
         proactiveRef ? compileHarnessRunPrompt(storage, proactiveRef, ctx) : ctx.task.prompt,
@@ -271,6 +272,10 @@ export async function createDaemonServices(
   });
   lifetime.defer(() => comparisons.close());
   const chatRequests = new BotChatRequests(botService);
+  const workbenchRequests = new BotChatRequests(botService);
+  lifetime.defer(async () => {
+    await Promise.all([chatRequests.close(), workbenchRequests.close()]);
+  });
   const botMcp = new BotMcpService({
     storage,
     active: (now) => botPlans.active(now),
@@ -300,6 +305,7 @@ export async function createDaemonServices(
     assistant,
     comparisons,
     chatRequests,
+    workbenchRequests,
     botMcp,
     hash,
     ownedRunner,

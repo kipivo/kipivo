@@ -86,7 +86,7 @@ export class BotJobService {
     this.execution.tick(now);
   }
   close() {
-    this.execution.close();
+    return this.execution.close();
   }
   private get db() {
     return this.options.storage;
@@ -104,7 +104,7 @@ export class BotJobService {
     requireState(input.confirm && input.modelProfile === owner.modelProfile);
     const title = redactSecrets(input.title),
       doneWhen = redactSecrets(input.doneWhen);
-    const result = await this.options.botService.ask({
+    const result = await this.execution.requests.ask({
       ...scopeOf(input),
       initiatedBy: "job",
       requestId: input.requestId,

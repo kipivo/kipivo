@@ -18,8 +18,15 @@ export class BotJobStore {
   constructor(private readonly db: DatabaseSync) {}
   insert(job: BotJob) {
     this.db
-      .prepare("INSERT INTO bot_jobs(id,workspace_id,bot_id,body) VALUES(?,?,?,?)")
-      .run(job.id, job.workspaceId, job.botId, JSON.stringify(job));
+      .prepare(
+        "INSERT INTO bot_jobs(id,workspace_id,bot_id,body) VALUES(:jobId,:workspaceId,:botId,:job)",
+      )
+      .run({
+        jobId: job.id,
+        workspaceId: job.workspaceId,
+        botId: job.botId,
+        job: JSON.stringify(job),
+      });
   }
   get(id: string) {
     const row = this.db.prepare("SELECT body FROM bot_jobs WHERE id=?").get(id);
@@ -27,15 +34,17 @@ export class BotJobStore {
   }
   list(workspaceId: string, botId: string) {
     return this.db
-      .prepare("SELECT body FROM bot_jobs WHERE workspace_id=? AND bot_id=? ORDER BY rowid DESC")
-      .all(workspaceId, botId)
+      .prepare(
+        "SELECT body FROM bot_jobs WHERE workspace_id=:workspaceId AND bot_id=:botId ORDER BY rowid DESC",
+      )
+      .all({ workspaceId, botId })
       .map(decode);
   }
   thread(workspaceId: string, botId: string, threadId: string) {
     return this.db
-      .prepare(`SELECT body FROM bot_jobs WHERE workspace_id=? AND bot_id=? AND json_extract(body,'$.threadId')=?
+      .prepare(`SELECT body FROM bot_jobs WHERE workspace_id=:workspaceId AND bot_id=:botId AND json_extract(body,'$.threadId')=:threadId
     AND status!='cancelled' ORDER BY status='completed',json_extract(body,'$.updatedAt') DESC,rowid DESC LIMIT 5`)
-      .all(workspaceId, botId, threadId)
+      .all({ workspaceId, botId, threadId })
       .map(decode);
   }
   monitoring() {
@@ -50,9 +59,15 @@ export class BotJobStore {
     if (
       this.db
         .prepare(
-          "UPDATE bot_jobs SET body=? WHERE id=? AND workspace_id=? AND bot_id=? AND json_extract(body,'$.version')=?",
+          "UPDATE bot_jobs SET body=:job WHERE id=:jobId AND workspace_id=:workspaceId AND bot_id=:botId AND json_extract(body,'$.version')=:version",
         )
-        .run(JSON.stringify(job), job.id, job.workspaceId, job.botId, job.version - 1).changes !== 1
+        .run({
+          job: JSON.stringify(job),
+          jobId: job.id,
+          workspaceId: job.workspaceId,
+          botId: job.botId,
+          version: job.version - 1,
+        }).changes !== 1
     )
       throw new Error("BOT_JOB_CONFLICT");
   }
@@ -89,8 +104,8 @@ export class BotJobStore {
     this.update(paused);
     this.db
       .prepare(
-        "UPDATE goals SET state='paused',updated_at=?,revision=revision+1 WHERE workspace_id=? AND id=?",
+        "UPDATE goals SET state='paused',updated_at=:now,revision=revision+1 WHERE workspace_id=:workspaceId AND id=:jobId",
       )
-      .run(now, job.workspaceId, job.id);
+      .run({ now, workspaceId: job.workspaceId, jobId: job.id });
   }
 }

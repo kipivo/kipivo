@@ -65,7 +65,7 @@ export class Assistant {
       runId: null,
       createdAt: at,
     });
-    db.assistant.put(bot, "goal", id, { threadId });
+    db.assistant.put(bot, { kind: "goal", id, body: { threadId } });
     if (progress)
       db.goals.insertProgress({
         goalId: id,
@@ -87,7 +87,11 @@ export class Assistant {
         !this.inbox.valid(bot, { event, policy: p, live }) ||
         Date.parse(event.at) < now - stale
       ) {
-        store.put(bot, "event", event.id, { ...event, read: true, delivery: "suppressed" });
+        store.put(bot, {
+          kind: "event",
+          id: event.id,
+          body: { ...event, read: true, delivery: "suppressed" },
+        });
         continue;
       }
       if (event.via !== "pending" || remaining-- <= 0) continue;
@@ -172,7 +176,7 @@ export class Assistant {
       db.runInTransaction(() => {
         if (e.decision === "do" && e.goalId && e.suggestion)
           e.threadId = this.append(bot, { id: e.goalId, answer: e.suggestion, progress: true });
-        store.put(bot, "event", e.id, e);
+        store.put(bot, { kind: "event", id: e.id, body: e });
         this.o.operations.match(bot, e);
       });
     }
@@ -193,7 +197,8 @@ export class Assistant {
       await this.decision.learn(bot, p, this.stop.signal).catch(() => {
         /* Rule extraction remains available offline. */
       });
-    if (this.inbox.current(bot, p) && seq) store.put(bot, "cursor", "memory", { seq });
+    if (this.inbox.current(bot, p) && seq)
+      store.put(bot, { kind: "cursor", id: "memory", body: { seq } });
   }
   private scan(bot: Bot) {
     const p = policyFor(this.db, bot);
@@ -318,7 +323,7 @@ export class Assistant {
           input.minutes && p.notify && e.review !== "hold" && e.review !== "unavailable"
             ? "deferred"
             : "in_app";
-        this.db.assistant.put(bot, "event", e.id, e);
+        this.db.assistant.put(bot, { kind: "event", id: e.id, body: e });
         return this.settings.report(input);
       }),
       task: api.task.handler(({ input }) => {
@@ -401,7 +406,7 @@ export class Assistant {
               summary: result.answer.slice(0, 400),
               recordedAt: result.createdAt,
             });
-            this.db.assistant.put(b, "cursor", result.id, { seq: 1 });
+            this.db.assistant.put(b, { kind: "cursor", id: result.id, body: { seq: 1 } });
           });
         }
         return { threadId };

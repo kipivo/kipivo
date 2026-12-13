@@ -1,3 +1,5 @@
+mod executions;
+mod operations;
 use crate::{
     RunnerConfig, now_iso_approx,
     pool::ConcurrencyPool,
@@ -157,71 +159,7 @@ impl Runtime {
                 root_path,
                 base_sha,
                 ..
-            } => {
-                let root = PathBuf::from(root_path);
-                let git = project_kind == ProjectKind::Git;
-                if let Some(rec) = self.spool.get(&id) {
-                    if rec.environment == environment
-                        && rec.root_path == root
-                        && rec.is_git == git
-                        && rec.state == ReconcileExecutionState::Running
-                        && rec.valid_target()
-                    {
-                        self.accept(rec)
-                    } else {
-                        self.emit(failure(id, "Cannot change or reopen an execution".into()))
-                    }
-                    return;
-                }
-                let target = if git {
-                    self.dir.join("worktrees").join(&id)
-                } else {
-                    root.clone()
-                };
-                if !self.workers.available(&id, &target) {
-                    self.emit(failure(id, "Execution worker busy".into()));
-                    return;
-                }
-                if let Err(e) = self.pool.try_acquire(&id) {
-                    self.emit(failure(id, e));
-                    return;
-                }
-                let dir = self.dir.clone();
-                self.workers.submit(id.clone(), target, None, move |_| {
-                    let prepare = || {
-                        if let Some(env) = environment {
-                            if root.canonicalize().as_ref().ok() != Some(&root)
-                                || root.join(".git").is_symlink()
-                                || root.join(".git").is_dir() != git
-                            {
-                                return Err("Unsafe Bot target".into());
-                            }
-                            sandbox::validate(env)?;
-                        }
-                        prepare_execution_workspace(
-                            &dir,
-                            &id,
-                            project_kind,
-                            &root,
-                            base_sha.as_deref(),
-                        )
-                    };
-                    match prepare() {
-                        Ok(p) => Output::Prepared(ExecutionRecord {
-                            execution_id: id,
-                            root_path: root,
-                            worktree_path: p.worktree_path,
-                            branch_name: p.branch_name,
-                            base_sha: p.base_sha,
-                            is_git: git,
-                            environment,
-                            state: ReconcileExecutionState::Running,
-                            last_spool_seq: 0,
-                        }),
-                        Err(e) => Output::Message(failure(id, e)),
-                    }
-                });
-            }
+            } => self.start_execution(id, project_kind, environment, root_path, base_sha),
             In::ExecutionRelease { execution_id } => self.release(execution_id, false),
             In::ExecutionCancel { execution_id, .. } => self.release(execution_id, true),
             In::ApprovalResolved { .. } => {}
@@ -231,155 +169,25 @@ impl Runtime {
                 tool_name,
                 arguments_json,
                 timeout_ms,
-            } => {
-                let started = Instant::now();
-                let Some(rec) = self
-                    .available(&id)
-                    .filter(|r| r.state == ReconcileExecutionState::Running)
-                else {
-                    self.emit(tool_result(
-                        id,
-                        call_id,
-                        started,
-                        Err("Inactive, invalid or busy execution".into()),
-                    ));
-                    return;
-                };
-                self.workers.submit(
-                    id.clone(),
-                    rec.worktree_path.clone(),
-                    timeout_ms,
-                    move |stop| {
-                        let result = if !rec.is_git
-                            && matches!(tool_name.as_str(), "git_diff" | "checkpoint_create")
-                        {
-                            Err("Git tools require a managed worktree".into())
-                        } else if let Some(env) = rec.environment
-                            && matches!(tool_name.as_str(), "bash" | "shell")
-                        {
-                            execute_bot_shell(
-                                &rec.worktree_path,
-                                &arguments_json,
-                                env,
-                                timeout_ms,
-                                stop,
-                            )
-                        } else {
-                            execute_scoped_tool(
-                                &rec.worktree_path,
-                                &tool_name,
-                                &arguments_json,
-                                rec.environment.is_some(),
-                            )
-                        };
-                        if tool_name == "checkpoint_create"
-                            && let Ok(raw) = &result
-                            && let Ok(v) = serde_json::from_str::<serde_json::Value>(raw)
-                            && v["committed"] == true
-                            && let Some(sha) = v["commitSha"].as_str()
-                        {
-                            return Output::Checkpoint(
-                                call_id.clone(),
-                                sha.to_owned(),
-                                tool_result(id, call_id, started, result),
-                            );
-                        }
-                        Output::Message(tool_result(id, call_id, started, result))
-                    },
-                );
-            }
+            } => self.execute_tool(id, call_id, tool_name, arguments_json, timeout_ms),
             In::CheckRun {
                 execution_id: id,
                 check_id,
                 digest,
                 base_sha,
-            } => {
-                let Some(rec) = self.available(&id) else {
-                    self.event(id, "check.failed", json!({"checkId":check_id,"ok":false}));
-                    return;
-                };
-                self.checks.insert(id.clone(), check_id.clone());
-                self.workers.submit(id,rec.worktree_path.clone(),None,move|stop|{
-                    let outcome=(|| -> Result<bool,String> {
-                        if !rec.is_git || base_sha!=rec.base_sha || review_tree(&rec.worktree_path)?!=digest {
-                            return Err("Review changed".into());
-                        }
-                        let results=run_trusted_checks(&rec.root_path,&rec.worktree_path,true,rec.base_sha.as_deref(),rec.environment,stop)?;
-                        if review_tree(&rec.worktree_path)?!=digest {
-                            return Err("Files changed during checks".into());
-                        }
-                        Ok(results.is_empty())
-                    })();
-                    let kind=if outcome.is_ok(){"check.completed"}else{"check.failed"};
-                    let payload=json!({"checkId":check_id,"ok":outcome.is_ok(),"unconfigured":outcome==Ok(true)});
-                    Output::Event(kind,payload)
-                });
-            }
+            } => self.run_checks(id, check_id, digest, base_sha),
             In::MergeExecute {
                 execution_id: id,
                 strategy,
                 expected_head_sha,
                 digest,
-            } => {
-                let Some(rec) = self
-                    .available(&id)
-                    .filter(|r| self.workers.available(&id, &r.root_path))
-                else {
-                    self.emit(failure(id, "Unsafe or busy worktree".into()));
-                    return;
-                };
-                self.workers
-                    .submit(id.clone(), rec.root_path.clone(), None, move |_| {
-                        let merged = rec
-                            .branch_name
-                            .as_deref()
-                            .ok_or_else(|| "merge requires git worktree execution".to_string())
-                            .and_then(|branch| {
-                                merge_worktree_branch(
-                                    &rec.root_path,
-                                    &rec.worktree_path,
-                                    branch,
-                                    strategy,
-                                    &expected_head_sha,
-                                    &digest,
-                                )
-                            });
-                        Output::Message(match merged {
-                            Ok(sha) => Out::ExecutionCompleted {
-                                execution_id: id,
-                                outcome: RunnerExecutionOutcome::Succeeded,
-                                head_sha: Some(sha),
-                                error_message: None,
-                                completed_at: now_iso_approx(),
-                            },
-                            Err(e) => failure(id, e),
-                        })
-                    });
-            }
+            } => self.merge(id, strategy, expected_head_sha, digest),
             In::CheckpointRestore {
                 execution_id: id,
                 checkpoint_id,
                 restore_id,
                 commit_sha,
-            } => {
-                let key = id.clone();
-                let response = move |ok| Out::CheckpointRestored {
-                    execution_id: id,
-                    checkpoint_id,
-                    restore_id,
-                    ok,
-                };
-                let Some(rec) = self.available(&key).filter(|r| r.is_git) else {
-                    self.emit(response(false));
-                    return;
-                };
-                self.workers
-                    .submit(key, rec.worktree_path.clone(), None, move |_| {
-                        Output::Message(response(
-                            restore_checkpoint(&rec.worktree_path, &commit_sha).is_ok(),
-                        ))
-                    });
-            }
+            } => self.restore(id, checkpoint_id, restore_id, commit_sha),
             In::PtyOpen {
                 pty_id,
                 execution_id,
@@ -434,67 +242,7 @@ impl Runtime {
                 execution_ids,
                 workspaces,
                 inventory,
-            } => {
-                let active_check_ids = inventory.map(|current| {
-                    self.ptys.retain(&current.pty_ids);
-                    for id in self.pool.unclaimed(&execution_ids) {
-                        self.release(id, false);
-                    }
-                    self.checks.values().cloned().collect()
-                });
-                // Reattach existing worktrees only. Never recreate files or restart tools here.
-                for workspace in workspaces {
-                    let id = workspace.execution_id;
-                    let root_path = PathBuf::from(workspace.root_path);
-                    let worktree_path = PathBuf::from(workspace.worktree_path);
-                    let is_git = workspace.base_sha.is_some();
-                    let expected = if is_git {
-                        self.dir.join("worktrees").join(&id)
-                    } else {
-                        root_path.clone()
-                    };
-                    if self.spool.get(&id).is_some()
-                        || worktree_path != expected
-                        || !worktree_path.is_dir()
-                        || worktree_path.is_symlink()
-                        || root_path.is_symlink()
-                        || id.is_empty()
-                        || !id
-                            .bytes()
-                            .all(|b| b.is_ascii_alphanumeric() || b"_-".contains(&b))
-                        || (workspace.resume
-                            && workspace
-                                .environment
-                                .is_some_and(|env| sandbox::validate(env).is_err()))
-                    {
-                        continue;
-                    }
-                    let state = if workspace.resume {
-                        if self.pool.try_acquire(&id).is_err() {
-                            continue;
-                        }
-                        ReconcileExecutionState::Running
-                    } else {
-                        ReconcileExecutionState::Completed
-                    };
-                    self.spool.register_execution(ExecutionRecord {
-                        branch_name: is_git.then(|| format!("kipivo/{id}")),
-                        execution_id: id,
-                        root_path,
-                        worktree_path,
-                        base_sha: workspace.base_sha,
-                        is_git,
-                        environment: workspace.environment,
-                        state,
-                        last_spool_seq: 0,
-                    });
-                }
-                let entries = self.spool.reconcile(&execution_ids);
-                self.emit(Out::ExecutionReconcileResult {
-                    entries,
-                    active_check_ids,
-                });
-            }
+            } => self.reconcile(execution_ids, workspaces, inventory),
             In::RunnerShutdown { .. } => self.shutdown(),
         }
     }

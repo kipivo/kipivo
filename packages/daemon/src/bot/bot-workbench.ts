@@ -424,10 +424,10 @@ export class BotWorkbenchService {
     return { base64: body.toString("base64") };
   }
 }
-export function createBotWorkbenchRouter(options: Options) {
+export function createBotWorkbenchRouter(options: Options, requests: BotChatRequests) {
   const api = implement(coreContract.botWorkbench);
   const service = new BotWorkbenchService(options);
-  const requests = new BotChatRequests(options.botService);
+
   return api.router({
     snapshot: api.snapshot.handler(({ input }) =>
       input.watchProjects ? service.watchedSnapshot() : service.snapshot(),

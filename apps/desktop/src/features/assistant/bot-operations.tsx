@@ -4,7 +4,7 @@ import { useTranslations } from "@kipivo/i18n/desktop";
 import { Button } from "@kipivo/ui/web";
 import { useEffect, useState } from "react";
 import { botField as field } from "../bot/bot-settings";
-import { JobForm } from "../bot/bot-jobs";
+import { JobForm } from "../bot/job-form";
 
 type Props = {
   rpc: CoreRpcClient;
