@@ -211,6 +211,13 @@ export const RoutineOutputSchema = z.object({
   updatedAt: z.string().min(1),
 });
 
+const modelSource = z
+  .object({
+    profileName: z.string().trim().min(1).max(120),
+    modelRevision: z.string().regex(/^[0-9a-f]{64}$/),
+  })
+  .strict();
+
 export const coreContract = {
   botPlans: botPlansContract,
   botLibrary: botLibraryContract,
@@ -568,6 +575,15 @@ export const coreContract = {
       ),
   },
   providers: {
+    availableModels: oc.input(modelSource).output(z.array(z.string())),
+    addModel: oc
+      .input(
+        modelSource.extend({
+          name: z.string().trim().min(1).max(120),
+          modelId: z.string().trim().min(1).max(200),
+        }),
+      )
+      .output(z.enum(["added", "duplicate", "stale"])),
     list: oc.output(
       z.array(
         z.object({

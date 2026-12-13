@@ -10,7 +10,7 @@ import type {
   BotGuide,
 } from "@kipivo/protocol/domain";
 import type { SqliteStorage } from "@kipivo/storage";
-import type { ProviderRegistry } from "./provider-config.js";
+import { profileIdentity, type ProviderRegistry } from "./provider-config.js";
 import { reviewBot, sensitiveNote, lessonText } from "./bot-review.js";
 
 type Scope = { workspaceId: string; botId: string };
@@ -22,19 +22,6 @@ function day(date: Date) {
     String(date.getMonth() + 1).padStart(2, "0"),
     String(date.getDate()).padStart(2, "0"),
   ].join("-");
-}
-export function profileIdentity(profile: ModelProviderProfile) {
-  return createHash("sha256")
-    .update(
-      JSON.stringify([
-        profile.name,
-        profile.provider,
-        profile.modelId,
-        profile.baseUrl,
-        profile.secretKeyName,
-      ]),
-    )
-    .digest("hex");
 }
 function revision(profiles: ModelProviderProfile[]) {
   return createHash("sha256")

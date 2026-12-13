@@ -1,4 +1,4 @@
-import { profileIdentity, type BotStudio } from "./bot-studio.js";
+import type { BotStudio } from "./bot-studio.js";
 import { botSkillGuidance } from "./bot-skills.js";
 import type { BotKnowledgeService } from "./bot-knowledge.js";
 import { findSources, searchTerms, type Hit } from "./bot-search.js";
@@ -14,7 +14,7 @@ import {
 import type { Run } from "@kipivo/protocol/domain";
 import type { SqliteStorage } from "@kipivo/storage";
 import { profileToPiModel } from "./pi-harness.js";
-import type { ProviderRegistry } from "./provider-config.js";
+import { profileIdentity, type ProviderRegistry } from "./provider-config.js";
 
 export function createBotAnswer(
   registry: ProviderRegistry,

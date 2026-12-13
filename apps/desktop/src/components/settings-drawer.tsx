@@ -1,3 +1,4 @@
+import { SharedModelForm } from "./shared-model-form";
 import { useTranslations } from "@kipivo/i18n/desktop";
 import type { KipivoClient } from "@kipivo/client";
 import { Badge, Button } from "@kipivo/ui/web";
@@ -17,15 +18,7 @@ export interface SettingsDrawerProps {
 
 type DrawerTab = "models" | "keys" | "mcp" | "pairing" | "maintenance";
 
-interface ProviderStatusItem {
-  name: string;
-  provider: "openai" | "anthropic" | "openai-compatible";
-  modelId: string;
-  baseUrl?: string;
-  secretKeyName?: string;
-  priority?: number;
-  hasApiKey: boolean;
-}
+type ProviderStatusItem = Awaited<ReturnType<KipivoClient["rpc"]["providers"]["list"]>>[number];
 
 interface McpSummary {
   servers: Array<{
@@ -126,6 +119,7 @@ export function SettingsDrawer({
 
   // Models / ProviderPool state
   const [providers, setProviders] = useState<ProviderStatusItem[]>([]);
+  const [sharing, setSharing] = useState<string>();
   const [savingProfile, setSavingProfile] = useState(false);
   const [newProfileName, setNewProfileName] = useState("");
   const [newProviderKind, setNewProviderKind] = useState<
@@ -157,7 +151,7 @@ export function SettingsDrawer({
     } catch {
       setSecretKeys([]);
     }
-  }, [isTauri]);
+  }, [isTauri, userId]);
 
   const loadMcp = useCallback(async () => {
     if (!connected) return;
@@ -183,12 +177,18 @@ export function SettingsDrawer({
   useEffect(() => {
     if (!open) return;
     setDrawerNotice(null);
+    setSharing(undefined);
     void loadProviders();
     void loadSecrets();
     void loadMcp();
   }, [open, loadProviders, loadSecrets, loadMcp]);
 
   if (!open) return null;
+
+  function keyUsers(key: string) {
+    return providers.filter((p) => p.secretKeyName === key).map((p) => p.name);
+  }
+  const affected = keyUsers(secretName.trim());
 
   async function handleAddProviderProfile() {
     if (!connected || savingProfile || !providers.length) return;
@@ -212,7 +212,7 @@ export function SettingsDrawer({
         ? `provider.custom.${crypto.randomUUID()}`
         : `provider.${newProviderKind}.api_key`;
       const nextProfiles = [
-        ...providers.map(({ hasApiKey: _has, ...rest }) => rest),
+        ...providers.map(({ hasApiKey: _has, modelRevision: _revision, ...rest }) => rest),
         {
           name,
           provider: newProviderKind,
@@ -263,6 +263,12 @@ export function SettingsDrawer({
 
   async function handleDeleteSecret(key: string) {
     if (!isTauri) return;
+    const users = keyUsers(key);
+    if (
+      users.length > 1 &&
+      !window.confirm(t("settings.confirmSharedDelete", { names: users.join(", ") }))
+    )
+      return;
     try {
       await invoke("kipivo_secret_delete", { userId, key });
       await Promise.all([loadSecrets(), loadProviders()]);
@@ -372,40 +378,71 @@ export function SettingsDrawer({
               <p className="text-xs text-muted-foreground">{t("settings.profiles")}</p>
               <div className="space-y-2">
                 {providers.map((p) => (
-                  <div
-                    key={p.name}
-                    className="flex items-center justify-between rounded-md border border-border px-3 py-2 text-xs"
-                  >
-                    <div>
-                      <strong>{p.name}</strong>{" "}
-                      <Badge tone={p.hasApiKey ? "success" : "warning"}>
-                        {p.hasApiKey ? t("settings.ready") : t("settings.noKey")}
-                      </Badge>
-                      <div className="font-mono text-[11px] text-muted-foreground">
-                        {p.provider} · {p.modelId}
+                  <div key={p.name} className="rounded-md border border-border px-3 py-2 text-xs">
+                    <div className="flex flex-wrap items-center justify-between gap-1">
+                      <div className="min-w-0 flex-1 basis-36 break-words">
+                        <strong>{p.name}</strong>{" "}
+                        <Badge tone={p.hasApiKey ? "success" : "warning"}>
+                          {p.hasApiKey ? t("settings.ready") : t("settings.noKey")}
+                        </Badge>
+                        <div className="font-mono text-[11px] text-muted-foreground">
+                          {p.provider} · {p.modelId}
+                        </div>
+                        {p.secretKeyName && keyUsers(p.secretKeyName).length > 1 && (
+                          <span className="text-xs text-muted-foreground">
+                            {t("settings.keyShared", { count: keyUsers(p.secretKeyName).length })}
+                          </span>
+                        )}
                       </div>
-                    </div>
-                    {p.secretKeyName && (
+                      {p.secretKeyName && p.hasApiKey && (
+                        <Button
+                          size="sm"
+                          variant="secondary"
+                          disabled={!connected || savingProfile}
+                          aria-expanded={sharing === p.modelRevision}
+                          onClick={() => {
+                            setDrawerNotice(null);
+                            setSharing(sharing === p.modelRevision ? undefined : p.modelRevision);
+                          }}
+                        >
+                          {t("settings.addModel")}
+                        </Button>
+                      )}
+                      {p.secretKeyName && (
+                        <Button
+                          size="sm"
+                          variant="ghost"
+                          onClick={() => {
+                            setSecretValue("");
+                            setSecretName(p.secretKeyName!);
+                            setDrawerNotice(t("settings.keyFor", { profile: p.name }));
+                            setTab("keys");
+                          }}
+                        >
+                          {t("settings.setKey")}
+                        </Button>
+                      )}
                       <Button
                         size="sm"
-                        variant="ghost"
-                        onClick={() => {
-                          setSecretValue("");
-                          setSecretName(p.secretKeyName!);
-                          setDrawerNotice(t("settings.keyFor", { profile: p.name }));
-                          setTab("keys");
-                        }}
+                        variant="secondary"
+                        onClick={() => void handleTestProvider(p.name)}
                       >
-                        {t("settings.setKey")}
+                        {t("settings.test")}
                       </Button>
+                    </div>
+                    {sharing === p.modelRevision && connected && (
+                      <SharedModelForm
+                        source={p}
+                        providers={providers}
+                        rpc={client.rpc}
+                        onClose={() => setSharing(undefined)}
+                        onAdded={async () => {
+                          setSharing(undefined);
+                          setDrawerNotice(t("settings.saved"));
+                          await loadProviders();
+                        }}
+                      />
                     )}
-                    <Button
-                      size="sm"
-                      variant="secondary"
-                      onClick={() => void handleTestProvider(p.name)}
-                    >
-                      {t("settings.test")}
-                    </Button>
                   </div>
                 ))}
               </div>
@@ -454,7 +491,7 @@ export function SettingsDrawer({
                 <Button
                   size="sm"
                   variant="primary"
-                  disabled={!providers.length || savingProfile}
+                  disabled={!providers.length || savingProfile || !!sharing}
                   onClick={() => void handleAddProviderProfile()}
                 >
                   {t("settings.add")}
@@ -476,6 +513,11 @@ export function SettingsDrawer({
                   placeholder="provider.openai.api_key"
                   className="w-full rounded-md border border-border bg-background px-3 py-1.5 font-mono text-xs"
                 />
+                {affected.length > 1 && (
+                  <p className="break-words text-xs text-muted-foreground">
+                    {t("settings.sharedWarning", { names: affected.join(", ") })}
+                  </p>
+                )}
                 <input
                   type="password"
                   value={secretValue}
@@ -499,7 +541,10 @@ export function SettingsDrawer({
                       key={key}
                       className="flex items-center justify-between rounded-md border border-border px-2.5 py-1.5 text-xs"
                     >
-                      <code className="font-mono">{key}</code>
+                      <div className="min-w-0 break-all">
+                        <code className="font-mono">{key}</code>
+                        <p className="text-muted-foreground">{keyUsers(key).join(" · ")}</p>
+                      </div>
                       <Button
                         size="sm"
                         variant="ghost"

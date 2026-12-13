@@ -3,7 +3,7 @@ import { BotMcpService, createBotMcpRouter } from "./bot-mcp.js";
 import { BotMcpEndpointSchema } from "@kipivo/protocol/domain";
 import { createBotWorkbenchRouter } from "./bot-workbench.js";
 import { createBotFolders, outsideProfiles } from "./bot-folders.js";
-import { BotStudio, profileIdentity, studioRouter } from "./bot-studio.js";
+import { BotStudio, studioRouter } from "./bot-studio.js";
 import { createBotLibraryRouter } from "./bot-library.js";
 import { BotAutomationService, createBotAutomationRouter } from "./bot-automations.js";
 import { BotKnowledgeService, createBotKnowledgeRouter } from "./bot-knowledge.js";
@@ -51,7 +51,7 @@ import {
   type DecisionProvider,
   type NotificationPolicyConfig,
 } from "./proactive.js";
-import { ProviderRegistry } from "./provider-config.js";
+import { profileIdentity, ProviderRegistry } from "./provider-config.js";
 import { RoutineScheduler } from "./routine-scheduler.js";
 import { StdioRunnerClient } from "./runner-process.js";
 import { defaultSkillDiscoveryRoots, discoverSkillsIntoRegistry } from "./skills-loader.js";
@@ -691,6 +691,10 @@ export async function startDaemon(options: StartDaemonOptions = {}): Promise<Run
       }),
     },
     providers: {
+      availableModels: osImpl.providers.availableModels.handler(({ input }) =>
+        providerRegistry.availableModels(input, options.mcpFetchImpl),
+      ),
+      addModel: osImpl.providers.addModel.handler(({ input }) => providerRegistry.addModel(input)),
       list: osImpl.providers.list.handler(() =>
         providerRegistry.listWithStatus().map((p) => ({ ...p, modelRevision: profileIdentity(p) })),
       ),

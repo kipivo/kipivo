@@ -321,6 +321,19 @@ export const en = defineMessages({
       "Click Start Local Core below to launch the local UDS daemon and Rust Runner, or run <code>kipivo serve</code> in a terminal.",
   },
   settings: {
+    addModel: "Add model",
+    reuse: "Use the same key and endpoint as {name} ({host}).",
+    enterModel: "Enter or search model IDs",
+    profileLabel: "Profile name",
+    nameHint: "Defaults to model ID",
+    loadingModels: "Loading…",
+    getModels: "List models",
+    listUnavailable: "Unable to load the catalog. Enter a model ID manually.",
+    noMatches: "No other matches. You can enter a model ID manually.",
+    duplicateModel: "This model is already configured for this key or the profile name is taken.",
+    keyShared: "Key shared by {count} profiles",
+    sharedWarning: "Updating this key affects {names}.",
+    confirmSharedDelete: "Removing this key disconnects {names}. Remove it?",
     invalidProfile: "Enter a unique profile name and a model ID.",
     invalidUrl: "Enter a valid HTTP or HTTPS base URL.",
     profileError: "Could not save the model profile. Check the settings and try again.",
@@ -375,7 +388,7 @@ export const en = defineMessages({
     createBackup: "Create Online SQLite Backup",
     export: "Export Redacted Diagnostics",
     profiles:
-      "Configure primary and failover LLM profiles for PiHarnessAdapter. Keys are read from your local 0600 vault.",
+      "Models on the same service can share a key. Select Add model on a configured profile.",
     vault:
       "API keys stay in your local 0600 vault (<code>~/.kipivo/secrets.vault.json</code>) and never sync to Kipivo Cloud.",
     maintenance:

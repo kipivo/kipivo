@@ -1,5 +1,4 @@
-import { profileIdentity } from "./bot-studio.js";
-import type { ProviderProfileStatus } from "./provider-config.js";
+import { profileIdentity, type ProviderProfileStatus } from "./provider-config.js";
 import { withBotErrors } from "./bot-errors.js";
 import { execFile } from "node:child_process";
 import { realpath, lstat } from "node:fs/promises";

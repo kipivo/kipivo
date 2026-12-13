@@ -1,4 +1,4 @@
-import { randomBytes } from "node:crypto";
+import { createHash, randomBytes } from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import { ProviderPool, type ModelProviderProfile } from "@kipivo/core";
@@ -91,6 +91,41 @@ function normalizeProfile(raw: z.infer<typeof ProviderProfileInputSchema>): Mode
     ...(raw.priority !== undefined ? { priority: raw.priority } : {}),
     ...(raw.contextWindow !== undefined ? { contextWindow: raw.contextWindow } : {}),
     ...(raw.maxTokens !== undefined ? { maxTokens: raw.maxTokens } : {}),
+  };
+}
+
+export function profileIdentity(profile: ModelProviderProfile) {
+  return createHash("sha256")
+    .update(
+      JSON.stringify([
+        profile.name,
+        profile.provider,
+        profile.modelId,
+        profile.baseUrl,
+        profile.secretKeyName,
+      ]),
+    )
+    .digest("hex");
+}
+type ModelSource = { profileName: string; modelRevision: string };
+
+function modelRequest(profile: ModelProviderProfile, apiKey: string) {
+  const anthropic = profile.provider === "anthropic";
+  const base = (
+    profile.baseUrl ?? (anthropic ? "https://api.anthropic.com" : "https://api.openai.com/v1")
+  ).replace(/\/+$/, "");
+  const url = anthropic && !base.endsWith("/v1") ? base + "/v1/models" : base + "/models";
+  const headers: Record<string, string> = anthropic
+    ? { "x-api-key": apiKey, "anthropic-version": "2023-06-01" }
+    : { authorization: `Bearer ${apiKey}` };
+  return {
+    url,
+    init: {
+      method: "GET",
+      headers,
+      signal: AbortSignal.timeout(12000),
+      redirect: "error" as const,
+    },
   };
 }
 
@@ -213,6 +248,83 @@ export class ProviderRegistry {
     return { pool: new ProviderPool(prioritized), keyed };
   }
 
+  // Resolve the destination on the host. A shared key cannot be redirected by the form.
+  #source(profiles: ModelProviderProfile[], input: ModelSource) {
+    const source = profiles.find((p) => p.name === input.profileName);
+    if (!source?.secretKeyName || profileIdentity(source) !== input.modelRevision) return;
+    const apiKey = this.#resolveSecret(source.secretKeyName)?.trim();
+    if (apiKey) return { source, apiKey };
+  }
+
+  addModel(input: ModelSource & { name: string; modelId: string }) {
+    const profiles = this.loadProfiles();
+    const { source } = this.#source(profiles, input) ?? {};
+    if (!source) return "stale" as const;
+    const name = input.name.trim(),
+      modelId = input.modelId.trim();
+    if (
+      profiles.some(
+        (p) =>
+          p.name === name ||
+          (p.modelId === modelId &&
+            p.provider === source.provider &&
+            p.baseUrl === source.baseUrl &&
+            p.secretKeyName === source.secretKeyName),
+      )
+    )
+      return "duplicate" as const;
+    this.saveProfiles([
+      ...profiles,
+      {
+        name,
+        modelId,
+        provider: source.provider,
+        baseUrl: source.baseUrl,
+        secretKeyName: source.secretKeyName,
+        // Append without displacing any existing automatic selection.
+        priority: 10000,
+      },
+    ]);
+    return "added" as const;
+  }
+
+  async availableModels(input: ModelSource, fetchImpl: typeof fetch = globalThis.fetch) {
+    const resolved = this.#source(this.loadProfiles(), input);
+    if (!resolved) return [];
+    const { url, init } = modelRequest(resolved.source, resolved.apiKey);
+    try {
+      const res = await fetchImpl(url, init);
+      if (!res.ok || !res.body) return [];
+      const reader = res.body.getReader();
+      const chunks: Buffer[] = [];
+      let total = 0;
+      while (true) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        total += value.byteLength;
+        if (total > 4 * 1024 * 1024) {
+          await reader.cancel();
+          return [];
+        }
+        chunks.push(Buffer.from(value));
+      }
+      const data = z
+        .object({ data: z.array(z.object({ id: z.string() })) })
+        .parse(JSON.parse(Buffer.concat(chunks).toString("utf8"))).data;
+      const ids = data
+        .map((row) => row.id.trim())
+        .filter(
+          (id) =>
+            id.length <= 200 &&
+            /^[A-Za-z0-9][A-Za-z0-9._:/@+-]*$/.test(id) &&
+            !id.includes(resolved.apiKey),
+        );
+      return [...new Set(ids)].sort().slice(0, 2000);
+    } catch {
+      return [];
+    }
+  }
+
   async testProfile(
     profileName: string,
     fetchImpl: typeof fetch = globalThis.fetch,
@@ -245,34 +357,24 @@ export class ProviderRegistry {
       };
     }
 
-    const base = (
-      profile.baseUrl ??
-      (profile.provider === "anthropic" ? "https://api.anthropic.com" : "https://api.openai.com/v1")
-    ).replace(/\/+$/, "");
-
     try {
-      const url = profile.provider === "anthropic" ? `${base}/v1/models` : `${base}/models`;
-      const headers: Record<string, string> =
-        profile.provider === "anthropic"
-          ? { "x-api-key": apiKey, "anthropic-version": "2023-06-01" }
-          : { authorization: `Bearer ${apiKey}` };
-      const res = await fetchImpl(url, { method: "GET", headers });
+      const { url, init } = modelRequest(profile, apiKey);
+      const res = await fetchImpl(url, init);
+      await res.body?.cancel();
       return {
         ok: res.ok,
         profileName: profile.name,
         provider: profile.provider,
         modelId: profile.modelId,
-        detail: res.ok
-          ? `Connected (${url}, HTTP ${res.status})`
-          : `Provider returned HTTP ${res.status}`,
+        detail: res.ok ? `Connected (HTTP ${res.status})` : `Provider returned HTTP ${res.status}`,
       };
-    } catch (err) {
+    } catch {
       return {
         ok: false,
         profileName: profile.name,
         provider: profile.provider,
         modelId: profile.modelId,
-        detail: err instanceof Error ? err.message : "Network error",
+        detail: "Network error",
       };
     }
   }
