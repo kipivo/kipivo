@@ -1,0 +1,303 @@
+import { SharedModelForm } from "./shared-model-form";
+import { useCallback, useState } from "react";
+import { useTranslations } from "@kipivo/i18n/desktop";
+import type { KipivoClient } from "@kipivo/client";
+import { Badge, Button, TextField, Select } from "@kipivo/ui/web";
+type ProviderStatusItem = Awaited<ReturnType<KipivoClient["rpc"]["providers"]["list"]>>[number];
+
+export function useProviderSettings({
+  connected,
+  client,
+  setDrawerNotice,
+}: {
+  connected: boolean;
+  client: KipivoClient;
+  setDrawerNotice: (message: string | null) => void;
+}) {
+  const t = useTranslations();
+  const [providers, setProviders] = useState<ProviderStatusItem[]>([]);
+  const [sharing, setSharing] = useState<string>();
+  const [testing, setTesting] = useState<string>();
+  const [savingProfile, setSavingProfile] = useState(false);
+  const [newProfileName, setNewProfileName] = useState("");
+  const [newProviderKind, setNewProviderKind] = useState<
+    "openai" | "anthropic" | "openai-compatible"
+  >("openai-compatible");
+  const [newModelId, setNewModelId] = useState("");
+  const [newBaseUrl, setNewBaseUrl] = useState("");
+  const loadProviders = useCallback(async () => {
+    if (!connected) return;
+    try {
+      const list = await client.rpc.providers.list();
+      setProviders(list);
+    } catch {
+      setProviders([]);
+      setDrawerNotice(t("cockpit.modelsError"));
+    }
+  }, [client, connected, t]);
+  function keyUsers(key: string) {
+    return providers.filter((p) => p.secretKeyName === key).map((p) => p.name);
+  }
+
+  function clearProfile() {
+    setNewProfileName("");
+    setNewProviderKind("openai-compatible");
+    setNewModelId("");
+    setNewBaseUrl("");
+  }
+  function clear() {
+    clearProfile();
+    setSharing(undefined);
+  }
+  async function handleAddProviderProfile() {
+    if (!connected || savingProfile || !providers.length) return;
+    const name = newProfileName.trim();
+    const modelId = newModelId.trim();
+    const baseUrl = newBaseUrl.trim();
+    if (!name || !modelId || providers.some((p) => p.name === name)) {
+      setDrawerNotice(t("settings.invalidProfile"));
+      return;
+    }
+    if (
+      (newProviderKind === "openai-compatible" && !baseUrl) ||
+      (baseUrl && (!URL.canParse(baseUrl) || !/^https?:\/\//.test(baseUrl)))
+    ) {
+      setDrawerNotice(t("settings.invalidUrl"));
+      return;
+    }
+    setSavingProfile(true);
+    try {
+      const secretKeyName = baseUrl
+        ? `provider.custom.${crypto.randomUUID()}`
+        : `provider.${newProviderKind}.api_key`;
+      const nextProfiles = [
+        ...providers.map(({ hasApiKey: _has, modelRevision: _revision, ...rest }) => rest),
+        {
+          name,
+          provider: newProviderKind,
+          modelId,
+          ...(baseUrl ? { baseUrl } : {}),
+          secretKeyName,
+          priority: 30,
+        },
+      ];
+      await client.rpc.providers.save({ profiles: nextProfiles });
+      clearProfile();
+      setDrawerNotice(t("settings.saved"));
+      await loadProviders();
+    } catch {
+      setDrawerNotice(t("settings.profileError"));
+    } finally {
+      setSavingProfile(false);
+    }
+  }
+
+  async function handleTestProvider(profileName: string) {
+    if (!connected || testing) return;
+    setTesting(profileName);
+    try {
+      const res = await client.rpc.providers.test({ profileName });
+      setDrawerNotice(`${res.ok ? "✓" : "✕"} ${res.profileName} (${res.modelId}): ${res.detail}`);
+    } catch {
+      setDrawerNotice(t("settings.testFailed"));
+    } finally {
+      setTesting(undefined);
+    }
+  }
+
+  return {
+    connected,
+    client,
+    providers,
+    sharing,
+    setSharing,
+    testing,
+    savingProfile,
+    newProfileName,
+    setNewProfileName,
+    newProviderKind,
+    setNewProviderKind,
+    newModelId,
+    setNewModelId,
+    newBaseUrl,
+    setNewBaseUrl,
+    loadProviders,
+    clear,
+    keyUsers,
+    handleAddProviderProfile,
+    handleTestProvider,
+    setDrawerNotice,
+    dirty: Boolean(
+      newProfileName ||
+      newModelId ||
+      newBaseUrl ||
+      newProviderKind !== "openai-compatible" ||
+      sharing,
+    ),
+  };
+}
+type State = ReturnType<typeof useProviderSettings>;
+export function ProviderSettings({
+  state,
+  onKey,
+}: {
+  state: State;
+  onKey: (keyName: string, profile: string) => void;
+}) {
+  const t = useTranslations();
+  const {
+    connected,
+    client,
+    providers,
+    sharing,
+    setSharing,
+    testing,
+    savingProfile,
+    loadProviders,
+    keyUsers,
+    handleTestProvider,
+    setDrawerNotice,
+  } = state;
+  return (
+    <div className="space-y-4">
+      <p className="text-xs text-muted-foreground">{t("settings.profiles")}</p>
+      <div className="space-y-2">
+        {providers.map((p) => (
+          <div key={p.name} className="rounded-md border border-border px-3 py-2 text-xs">
+            <div className="flex flex-wrap items-center justify-between gap-1">
+              <div className="min-w-0 flex-1 basis-36 break-words">
+                <strong>{p.name}</strong>{" "}
+                <Badge tone={p.hasApiKey ? "success" : "warning"}>
+                  {p.hasApiKey ? t("settings.ready") : t("settings.noKey")}
+                </Badge>
+                <div className="font-mono text-[11px] text-muted-foreground">
+                  {p.provider} · {p.modelId}
+                </div>
+                {p.secretKeyName && keyUsers(p.secretKeyName).length > 1 && (
+                  <span className="text-xs text-muted-foreground">
+                    {t("settings.keyShared", { count: keyUsers(p.secretKeyName).length })}
+                  </span>
+                )}
+              </div>
+              {p.secretKeyName && p.hasApiKey && (
+                <Button
+                  size="sm"
+                  variant="secondary"
+                  disabled={!connected || savingProfile}
+                  aria-expanded={sharing === p.modelRevision}
+                  onClick={() => {
+                    setDrawerNotice(null);
+                    setSharing(sharing === p.modelRevision ? undefined : p.modelRevision);
+                  }}
+                >
+                  {t("settings.addModel")}
+                </Button>
+              )}
+              {p.secretKeyName && (
+                <Button size="sm" variant="ghost" onClick={() => onKey(p.secretKeyName!, p.name)}>
+                  {t("settings.setKey")}
+                </Button>
+              )}
+              <Button
+                size="sm"
+                variant="secondary"
+                disabled={!connected || !!testing}
+                loading={testing === p.name}
+                onClick={() => void handleTestProvider(p.name)}
+              >
+                {t("settings.test")}
+              </Button>
+            </div>
+            {sharing === p.modelRevision && connected && (
+              <SharedModelForm
+                source={p}
+                providers={providers}
+                rpc={client.rpc}
+                onClose={() => setSharing(undefined)}
+                onAdded={async () => {
+                  setSharing(undefined);
+                  setDrawerNotice(t("settings.saved"));
+                  await loadProviders();
+                }}
+              />
+            )}
+          </div>
+        ))}
+      </div>
+
+      <NewProviderForm state={state} />
+    </div>
+  );
+}
+function NewProviderForm({ state }: { state: State }) {
+  const t = useTranslations();
+  const {
+    sharing,
+    providers,
+    savingProfile,
+    newProfileName,
+    setNewProfileName,
+    newProviderKind,
+    setNewProviderKind,
+    newModelId,
+    setNewModelId,
+    newBaseUrl,
+    setNewBaseUrl,
+    handleAddProviderProfile,
+  } = state;
+  return (
+    <div className="space-y-2 border-t border-border pt-3">
+      <span className="text-xs font-semibold text-muted-foreground">{t("settings.custom")}</span>
+      <TextField
+        type="text"
+        disabled={savingProfile}
+        value={newProfileName}
+        onChange={(e) => setNewProfileName(e.target.value)}
+        label={t("settings.profile")}
+      />
+      <Select
+        label={t("settings.providerType")}
+        disabled={savingProfile}
+        value={newProviderKind}
+        onChange={(value) => {
+          if (value === "openai" || value === "anthropic" || value === "openai-compatible")
+            setNewProviderKind(value);
+        }}
+        options={[
+          { value: "openai", label: "OpenAI" },
+          { value: "anthropic", label: "Anthropic" },
+          { value: "openai-compatible", label: t("settings.compatible") },
+        ]}
+      />
+      <TextField
+        type="text"
+        disabled={savingProfile}
+        value={newModelId}
+        onChange={(e) => setNewModelId(e.target.value)}
+        label={t("settings.model")}
+      />
+      <TextField
+        type="text"
+        disabled={savingProfile}
+        value={newBaseUrl}
+        onChange={(e) => setNewBaseUrl(e.target.value)}
+        label={t(newProviderKind === "openai-compatible" ? "settings.requiredUrl" : "settings.url")}
+      />
+      <Button
+        size="sm"
+        variant="primary"
+        disabled={
+          !providers.length ||
+          savingProfile ||
+          !!sharing ||
+          !newProfileName.trim() ||
+          !newModelId.trim() ||
+          (newProviderKind === "openai-compatible" && !newBaseUrl.trim())
+        }
+        onClick={() => void handleAddProviderProfile()}
+      >
+        {t("settings.add")}
+      </Button>
+    </div>
+  );
+}
