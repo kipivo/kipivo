@@ -1,0 +1,40 @@
+packages/daemon/src/server.ts
+  s_d4677f991ef9c9::t_2d16e1713d7503 363-408
+  s_d4677f991ef9c9::t_e24c0bd4750992 919
+  s_d4677f991ef9c9::t_0d47ed18376cfc 331-341
+  s_d4677f991ef9c9::t_f4173a822f37d7 1,312,409-411
+apps/cli/src/cli-runner.ts
+  s_d4677f991ef9c9::t_2d16e1713d7503 527
+apps/cli/src/commands/bots.ts
+  s_d4677f991ef9c9::t_2d16e1713d7503 82-90
+packages/contract/src/core/index.ts
+  s_d4677f991ef9c9::t_2d16e1713d7503 284-306,310,315
+  s_d4677f991ef9c9::t_48461e9547d0c0 24-26,307-309,311-314,316-319
+packages/daemon/src/bot-consult.ts
+  s_d4677f991ef9c9::t_e24c0bd4750992 20,24,64-70,156-158
+  s_d4677f991ef9c9::t_0d47ed18376cfc 16-19,21-23,25-33,60,92-130,159,161
+  s_d4677f991ef9c9::t_49beef66b25241 1-15,34-59,61-63,71-91,131-155,160,162
+apps/cli/src/commands/bot-relay.ts
+  s_d4677f991ef9c9::t_2d16e1713d7503 185-188
+tests/integration/bot.test.mjs
+  s_d4677f991ef9c9::t_0d47ed18376cfc 2046
+  s_d4677f991ef9c9::t_c96b1c1f351550 552-558,1680,1687-1696,1776-1788,2010-2045,2047-2086
+packages/protocol/src/domain/bot-studio.ts
+  s_d4677f991ef9c9::t_bdfb8499b665e7 101-127
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.6.24",
+  "base_commit_sha": "fcb5065e5d8edfb95bcf9875794aa01b2d8ef1d4",
+  "prompts": {},
+  "sessions": {
+    "s_d4677f991ef9c9": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a26948-4d46-7850-be4d-bff71f744bc8",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "Zack <heyloyep@gmail.com>"
+    }
+  }
+}
