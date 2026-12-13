@@ -1,0 +1,208 @@
+packages/daemon/src/assistant/run-context-compiler.ts
+  s_d4677f991ef9c9::t_10de802c5455ec 2,6
+  s_d4677f991ef9c9::t_60e2d776cef474 7
+  s_d4677f991ef9c9::t_cd1d51b75e4e26 25
+  s_d4677f991ef9c9::t_8d2bb96de45a6b 34-35
+  s_d4677f991ef9c9::t_a40dbb13d131f4 8,15
+packages/daemon/src/assistant/assistant-decision.ts
+  s_d4677f991ef9c9::t_cd1d51b75e4e26 157,162
+  s_d4677f991ef9c9::t_221b7295be93d4 11
+  s_d4677f991ef9c9::t_52a7da0600849c 65-71,82,85-95,102-104,122-124,139,156,161,183,209-210,227-228,231-239
+  s_d4677f991ef9c9::t_8d2bb96de45a6b 75-80,106-110,113,115-117,131-138,141-144,146,168,173-180,192-196,205,214-218,220
+  s_d4677f991ef9c9::t_636606cfb4cb80 3
+packages/daemon/src/bot/bot-library.ts
+  s_d4677f991ef9c9::t_60e2d776cef474 32-43
+  s_d4677f991ef9c9::t_cd1d51b75e4e26 220
+  s_d4677f991ef9c9::t_8d2bb96de45a6b 199-202,206-209,242,311-315,394
+  s_d4677f991ef9c9::t_73201b063fd433 30-31,47,92
+packages/daemon/src/bot/bot-router.ts
+  s_d4677f991ef9c9::t_60e2d776cef474 17
+  s_d4677f991ef9c9::t_cd1d51b75e4e26 47-48
+  s_d4677f991ef9c9::t_2d4f1f29d97cd0 4
+packages/daemon/src/assistant/proactive.ts
+  s_d4677f991ef9c9::t_d0b3042ea3bcc4 82,127,139,493-497,506-523,530-542,545
+  s_d4677f991ef9c9::t_cd1d51b75e4e26 178,188,196,201,219,240,251,263,268,272-273,285,299,310,323,329,350,364-365,430-431,435,470,485,490,501,524-529
+  s_d4677f991ef9c9::t_221b7295be93d4 68-74,83,499,502-503,543-544,548
+  s_d4677f991ef9c9::t_a80e6a01505ee5 24,76,122,498
+packages/daemon/src/bot/bot-job-execution.ts
+  s_d4677f991ef9c9::t_95c4f814018d3b 1-271
+packages/daemon/src/bot/bot-job-state.ts
+  s_d4677f991ef9c9::t_95c4f814018d3b 1-95,101-164
+  s_d4677f991ef9c9::t_8d2bb96de45a6b 96-100
+packages/daemon/src/runtime/daemon-rpc.ts
+  s_d4677f991ef9c9::t_be61f93522ed42 126
+  s_d4677f991ef9c9::t_cd1d51b75e4e26 132-133,136,143,146,148-149,152,167,171,175,214-218,223-227,235-238
+packages/daemon/src/assistant/ports.ts
+  s_d4677f991ef9c9::t_8d2bb96de45a6b 16
+packages/daemon/src/assistant/assistant-operations.ts
+  s_d4677f991ef9c9::t_cd1d51b75e4e26 143,157-159,178
+  s_d4677f991ef9c9::t_8d2bb96de45a6b 90-92,94-98,115
+  s_d4677f991ef9c9::t_60e2d776cef474 18-28
+  s_d4677f991ef9c9::t_b03cfce0998a56 10
+packages/daemon/src/bot/bot-studio.ts
+  s_d4677f991ef9c9::t_60e2d776cef474 16-26
+  s_d4677f991ef9c9::t_8d2bb96de45a6b 144,231-234,259,302
+  s_d4677f991ef9c9::t_cd1d51b75e4e26 238,309-310
+  s_d4677f991ef9c9::t_90dade35dec30e 12,27,49
+packages/daemon/src/runtime/daemon-services.ts
+  s_d4677f991ef9c9::t_cd1d51b75e4e26 105
+  s_d4677f991ef9c9::t_8d2bb96de45a6b 106-107,266-270
+  s_d4677f991ef9c9::t_d0b3042ea3bcc4 147-148
+  s_d4677f991ef9c9::t_5833b8a4e6dfd9 172-173,176-177,179,271
+packages/daemon/src/bot/bot-automations.test.ts
+  s_d4677f991ef9c9::t_10de802c5455ec 183,185,478-491
+  s_d4677f991ef9c9::t_cd1d51b75e4e26 56,71,137,144,157,189-190,192-199,382-383,641-646,649-650,664,678,688-691
+  s_d4677f991ef9c9::t_258d022e19c802 492,692-695
+packages/daemon/src/assistant/assistant-inbox.ts
+  s_d4677f991ef9c9::t_9ea8eec777a99e 1
+  s_d4677f991ef9c9::t_52a7da0600849c 2-208,217-235,237-252
+  s_d4677f991ef9c9::t_8d2bb96de45a6b 209-216,236
+packages/daemon/src/bot/bot-search.ts
+  s_d4677f991ef9c9::t_8d2bb96de45a6b 40-43,96,140
+packages/daemon/src/assistant/assistant-options.ts
+  s_d4677f991ef9c9::t_52a7da0600849c 2,4-21
+  s_d4677f991ef9c9::t_9ea8eec777a99e 1,3
+packages/daemon/src/bot/bot-plans.ts
+  s_d4677f991ef9c9::t_8d2bb96de45a6b 198-201,232,244
+  s_d4677f991ef9c9::t_cd1d51b75e4e26 122
+  s_d4677f991ef9c9::t_10de802c5455ec 31
+  s_d4677f991ef9c9::t_60e2d776cef474 20
+  s_d4677f991ef9c9::t_5a0ab2eaf30305 13
+packages/daemon/src/runtime/routine-scheduler.ts
+  s_d4677f991ef9c9::t_221b7295be93d4 1,23-26,32-33,61,102-103,122,124-127,168-169,177,188
+  s_d4677f991ef9c9::t_d0b3042ea3bcc4 36,60,62,84,95,121,129,131,141-144,149,155,163,176,186-187,190-191,193-194,196-198
+  s_d4677f991ef9c9::t_8d2bb96de45a6b 136-137,189
+packages/daemon/src/runtime/daemon-http.ts
+  s_d4677f991ef9c9::t_8d2bb96de45a6b 14-18
+  s_d4677f991ef9c9::t_cd1d51b75e4e26 96
+packages/daemon/src/runtime/daemon-lifetime.ts
+  s_d4677f991ef9c9::t_d0b3042ea3bcc4 15-31,33-36
+packages/daemon/src/bot/bot-knowledge-scan.ts
+  s_d4677f991ef9c9::t_8d2bb96de45a6b 156-159,190-193,209,236-239,285,296-297,299,324-325,327-328,347,354,384-390,403,445-448
+tests/integration/assistant.test.mjs
+  s_d4677f991ef9c9::t_291ab42a9217fd 825-917,919-942,945-965,967-969
+  s_d4677f991ef9c9::t_cd1d51b75e4e26 616,620,688-689,707,725-726,918,943,966
+  s_d4677f991ef9c9::t_e7cf60234a561a 304-305,310
+  s_d4677f991ef9c9::t_163334a930f48f 944
+packages/daemon/src/bot/bot-automations.ts
+  s_d4677f991ef9c9::t_d0b3042ea3bcc4 585,605-606,611-612,627,630
+  s_d4677f991ef9c9::t_8d2bb96de45a6b 146,176-179,349,351-354,362-367,373,381-391,400,402,404,406-410,415-425
+  s_d4677f991ef9c9::t_60e2d776cef474 29-41
+  s_d4677f991ef9c9::t_cd1d51b75e4e26 218,325,335,347,392-393
+  s_d4677f991ef9c9::t_7ef3e373896735 18,42,47
+packages/daemon/src/bot/bot-knowledge.ts
+  s_d4677f991ef9c9::t_d0b3042ea3bcc4 145-146,152-157,176-181,186,207
+  s_d4677f991ef9c9::t_8d2bb96de45a6b 100-105,135,138-140,199-204,217-220,269
+  s_d4677f991ef9c9::t_10de802c5455ec 24
+  s_d4677f991ef9c9::t_20dcc18e10ff4e 11
+packages/daemon/src/bot/bot-jobs.ts
+  s_d4677f991ef9c9::t_cd1d51b75e4e26 267,381-383,395
+  s_d4677f991ef9c9::t_95c4f814018d3b 1-2,6-14,76-79,81-89,98,103,133,165,205,208,222-223,229,231,249,251,287,305,310,316-317,322-323,329-330,335,347,350,360-363,387-388,404,408,411,413
+tests/integration/runtime.test.mjs
+  s_d4677f991ef9c9::t_cd1d51b75e4e26 69,71,94,180,194,202,215-216,306-308,311,315-321
+packages/daemon/src/bot/bot-workbench.test.ts
+  s_d4677f991ef9c9::t_cd1d51b75e4e26 53,55,64,71,87,101
+packages/daemon/src/bot/bot-consult.ts
+  s_d4677f991ef9c9::t_8d2bb96de45a6b 35-40,45,49,53,55,84-85,102,106-107,115-119,121,123-125
+  s_d4677f991ef9c9::t_04aeca7831e644 4
+packages/daemon/src/bot/bot-answer-context.ts
+  s_d4677f991ef9c9::t_c62850074d79d3 128-157,203
+  s_d4677f991ef9c9::t_5833b8a4e6dfd9 1-39,46-127,158-176,178-180,182-202,204-235
+  s_d4677f991ef9c9::t_8d2bb96de45a6b 40-45,177,181
+packages/daemon/src/bot/bot-mcp.test.ts
+  s_d4677f991ef9c9::t_cd1d51b75e4e26 37
+packages/daemon/src/bot/bot-workbench.ts
+  s_d4677f991ef9c9::t_60e2d776cef474 25-36
+  s_d4677f991ef9c9::t_cd1d51b75e4e26 108,119,290,305-306,380-381,383-384
+  s_d4677f991ef9c9::t_322e7263564264 21,37,42
+tests/integration/runtime-crash.mjs
+  s_d4677f991ef9c9::t_cd1d51b75e4e26 59
+  s_d4677f991ef9c9::t_3facedf279a777 52-55
+packages/daemon/src/runtime/acceptance-matrix.test.ts
+  s_d4677f991ef9c9::t_cd1d51b75e4e26 115,184,199,211,266,640,642,646
+packages/daemon/src/bot/bot-knowledge.test.ts
+  s_d4677f991ef9c9::t_291ab42a9217fd 404-417
+  s_d4677f991ef9c9::t_cd1d51b75e4e26 36,38,222-223,305
+  s_d4677f991ef9c9::t_812e67ff05e1c9 418
+packages/daemon/src/shared/context-recall.ts
+  s_d4677f991ef9c9::t_8d2bb96de45a6b 39,41,46-50,137-141
+  s_d4677f991ef9c9::t_10de802c5455ec 5,8,20-24,37
+  s_d4677f991ef9c9::t_cd1d51b75e4e26 101,103,124-126,154-155,163-164,176
+  s_d4677f991ef9c9::t_7e0b299980e8fc 3,99
+packages/daemon/src/bot/bot-knowledge-links.ts
+  s_d4677f991ef9c9::t_60e2d776cef474 26-29
+  s_d4677f991ef9c9::t_d80d0382247929 13
+packages/daemon/src/shared/pi-model.ts
+  s_d4677f991ef9c9::t_8d2bb96de45a6b 71-76
+packages/daemon/src/assistant/assistant-notifications.ts
+  s_d4677f991ef9c9::t_9ea8eec777a99e 1,8,37,39-41
+  s_d4677f991ef9c9::t_52a7da0600849c 2-7,9-36,38,42-119
+packages/daemon/src/bot/bot-answer.ts
+  s_d4677f991ef9c9::t_8d2bb96de45a6b 53,137-139,141,144-149
+  s_d4677f991ef9c9::t_5833b8a4e6dfd9 1-3,7-11,13-19,22,26-52,54-94,101-103,105-136,140,142-143,150-162,164-166,168-169,171-172
+packages/daemon/src/runtime/sse-stream.test.ts
+  s_d4677f991ef9c9::t_cd1d51b75e4e26 19,221,223
+packages/daemon/src/assistant/assistant-settings.ts
+  s_d4677f991ef9c9::t_9ea8eec777a99e 1
+  s_d4677f991ef9c9::t_52a7da0600849c 2-91
+packages/daemon/src/assistant/assistant.ts
+  s_d4677f991ef9c9::t_8d2bb96de45a6b 86-89,122-126,139,143-147,159-166,245-249,251,253-255,411
+  s_d4677f991ef9c9::t_c62850074d79d3 18
+  s_d4677f991ef9c9::t_cd1d51b75e4e26 50,70,101-102,326,332,340,357,365,393,397
+  s_d4677f991ef9c9::t_9ea8eec777a99e 1,171
+  s_d4677f991ef9c9::t_52a7da0600849c 5-10,13-15,24-30,32,39-40,42-43,45-47,83,137,154,174,179,183-191,196,200,280-281,284,286,288-289,302,305,310-311,322,352,361,377-381,413,416,419
+  s_d4677f991ef9c9::t_29c18ef9134fe6 23
+packages/daemon/src/assistant/assistant-executors.ts
+  s_d4677f991ef9c9::t_cd1d51b75e4e26 288,302
+  s_d4677f991ef9c9::t_60e2d776cef474 132
+  s_d4677f991ef9c9::t_8d2bb96de45a6b 141-144,156,201,268,316
+  s_d4677f991ef9c9::t_734dcb54ac5917 7
+packages/daemon/src/runtime/daemon.test.ts
+  s_d4677f991ef9c9::t_cd1d51b75e4e26 206-207,227,230,236,308,315
+packages/daemon/src/bot/bot-review.ts
+  s_d4677f991ef9c9::t_8d2bb96de45a6b 76
+  s_d4677f991ef9c9::t_f23577a532cd30 3,8,74
+packages/daemon/src/runtime/server.ts
+  s_d4677f991ef9c9::t_cd1d51b75e4e26 118
+  s_d4677f991ef9c9::t_8d2bb96de45a6b 113
+packages/daemon/src/assistant/assistant-memory.ts
+  s_d4677f991ef9c9::t_221b7295be93d4 34,36,38,135,170
+  s_d4677f991ef9c9::t_8d2bb96de45a6b 37
+  s_d4677f991ef9c9::t_52a7da0600849c 121-133,137
+  s_d4677f991ef9c9::t_cd1d51b75e4e26 76
+  s_d4677f991ef9c9::t_60e2d776cef474 35
+  s_d4677f991ef9c9::t_a0d45465c9dfa1 4
+packages/daemon/src/bot/bot-library.test.ts
+  s_d4677f991ef9c9::t_cd1d51b75e4e26 40-41,43,197,225,256,339-340,397,406-407,434,448-455,478-482,551,566-573,629,643-651,658,660
+  s_d4677f991ef9c9::t_8d2bb96de45a6b 761
+  s_d4677f991ef9c9::t_753aff951e6e08 652-655,659,661-668
+packages/daemon/src/bot/bot-jobs.test.ts
+  s_d4677f991ef9c9::t_cd1d51b75e4e26 57,60,110-111,149-157,230,233-234,297
+packages/daemon/src/runtime/routine-scheduler.test.ts
+  s_d4677f991ef9c9::t_10de802c5455ec 371-394
+  s_d4677f991ef9c9::t_221b7295be93d4 7-8,395-417
+packages/daemon/src/index.ts
+  s_d4677f991ef9c9::t_221b7295be93d4 26
+packages/daemon/src/bot/bot-plans.test.ts
+  s_d4677f991ef9c9::t_cd1d51b75e4e26 38-39,78-79,93,199-204,213,261,268
+tests/integration/bot.test.mjs
+  s_d4677f991ef9c9::t_cd1d51b75e4e26 1123-1124,1215,1368-1369,1437,1571-1572
+packages/daemon/src/bot/bot-mcp.ts
+  s_d4677f991ef9c9::t_dbfe1410f48a4d 13,19
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.6.24",
+  "base_commit_sha": "1c7cc8e419a7792f85e8747d2b73b7e4c4b6ab51",
+  "prompts": {},
+  "sessions": {
+    "s_d4677f991ef9c9": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a26948-4d46-7850-be4d-bff71f744bc8",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "Zack <heyloyep@gmail.com>"
+    }
+  }
+}
