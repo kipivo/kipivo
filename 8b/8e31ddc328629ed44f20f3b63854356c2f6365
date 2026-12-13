@@ -1,0 +1,46 @@
+apps/desktop/src/features/assistant/bot-assistant.tsx
+  h_f0766e80fd3864 2,35-36,38-62,66,78,80
+apps/desktop/src/features/bot/bot-knowledge.tsx
+  h_f0766e80fd3864 109-137
+apps/desktop/src/features/bot/bot-mcp.tsx
+  h_f0766e80fd3864 11,87-92,94
+apps/desktop/src/features/bot/bot-pane.tsx
+  h_f0766e80fd3864 14,73-98,121,150,152-175
+apps/desktop/src/features/bot/bot-plan-inbox.tsx
+  h_f0766e80fd3864 33,35-49,215
+apps/desktop/src/features/bot/bot-run-card.tsx
+  h_f0766e80fd3864 55
+apps/desktop/src/features/bot/bot-timings.tsx
+  h_f0766e80fd3864 2,14,16-18,29-32,34,38,47-52,57-61
+apps/desktop/src/features/bot/bot-usage.tsx
+  h_f0766e80fd3864 11,69,71,83-87,89-91,95-97,100-107,109-137,142-155,158,160-183,185-265,267-316,318-320
+apps/desktop/src/features/cockpit/local-cockpit.tsx
+  h_f0766e80fd3864 2,27-56
+apps/desktop/src/features/cockpit/workspace-terminal.tsx
+  h_f0766e80fd3864 6,92-93,95-97,99-102,104-106,108-127,129-133
+apps/desktop/src/features/settings/maintenance-settings.tsx
+  h_f0766e80fd3864 61-78
+apps/desktop/src/features/settings/mcp-settings.tsx
+  h_f0766e80fd3864 5,116,118-119,123,125-136,153,161,172,174-183
+apps/desktop/src/features/settings/mobile-pairing.tsx
+  h_f0766e80fd3864 3,79,83-102,106-113,119-123
+apps/desktop/src/features/settings/provider-settings.tsx
+  h_f0766e80fd3864 166-169
+apps/desktop/src/features/settings/secret-settings.tsx
+  h_f0766e80fd3864 152
+packages/i18n/src/desktop/en.ts
+  h_f0766e80fd3864 45
+packages/i18n/src/desktop/zh.ts
+  h_f0766e80fd3864 46
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.6.24",
+  "base_commit_sha": "8b8e31ddc328629ed44f20f3b63854356c2f6365",
+  "prompts": {},
+  "humans": {
+    "h_f0766e80fd3864": {
+      "author": "Zack <heyloyep@gmail.com>"
+    }
+  }
+}
