@@ -56,6 +56,96 @@ for (const engine of [chromium, webkit]) {
       return { page, ctx, area, picker, button, activate, click, allFolders };
     }
 
+    for (const floating of [false, true]) {
+      await t.test(`live reply before completion in ${floating ? "float" : "main"}`, async (t) => {
+        const { page, area, button, activate } = await open(
+          t,
+          floating ? "?float&stream" : "?stream",
+        );
+        await page.setViewportSize(
+          floating ? { width: 448, height: 552 } : { width: 960, height: 640 },
+        );
+        if (!floating) {
+          const tools = page.getByRole("combobox", { name: "更多工具" });
+          await activate(tools);
+          await activate(page.getByRole("option", { name: "用量", exact: true }));
+          await page.getByRole("heading", { name: "Local Bot · 用量" }).waitFor();
+          await activate(button("对话"));
+          await area.waitFor();
+        }
+        await page.clock.install();
+        await area.fill("stream fixture");
+        await area.press("Enter");
+        await page.waitForFunction(() => window.emitText && window.reqs.length);
+        const { requestId, surface, afterLength } = await page.evaluate(() => window.progressRead);
+        assert.equal(requestId, await page.evaluate(() => window.reqs[0].requestId));
+        assert.equal(surface, floating ? "float" : "main");
+        assert.equal(afterLength, 0);
+        await page.getByText("等待回复", { exact: true }).waitFor();
+        if (floating) assert.ok(await area.isHidden());
+        await page.clock.fastForward(8100);
+        const slow = page.getByText(/还在等待首段回复/);
+        await slow.waitFor();
+        await page.evaluate(() => window.emitText("第一段"));
+        await page.getByText("第一段", { exact: true }).waitFor();
+        await slow.waitFor({ state: "detached" });
+        await page.waitForFunction(() => window.progressRead.afterLength === 3);
+        await page.evaluate(() => window.emitText("第一段和第二段"));
+        const partial = page.getByText("第一段和第二段", { exact: true });
+        await partial.waitFor();
+        const atBottom = () =>
+          page.waitForFunction(() => {
+            const log = document.querySelector('[role="log"]');
+            return log.scrollHeight - log.scrollTop - log.clientHeight < 3;
+          });
+        await atBottom();
+        await page.getByText("正在回答", { exact: true }).waitFor();
+        await page.waitForFunction(() => window.progressRead.afterLength === 7);
+        await page.evaluate(() =>
+          window.emitText("第一段和第二段\n\n" + "更多内容。\n\n".repeat(25)),
+        );
+        await page.getByText("更多内容。", { exact: true }).last().waitFor();
+        await atBottom();
+        await page.clock.fastForward(8100);
+        const stalled = page.getByText(/没有新内容/);
+        await stalled.waitFor();
+        await atBottom();
+        assert.ok(
+          await stalled.evaluate((hint) => {
+            const bounds = hint.closest('[role="log"]').getBoundingClientRect();
+            const rect = hint.getBoundingClientRect();
+            return rect.top >= bounds.top && rect.bottom <= bounds.bottom + 1;
+          }),
+        );
+        const log = page.getByRole("log");
+        await log.evaluate(
+          (node) =>
+            new Promise((resolve) => {
+              node.addEventListener("scroll", () => resolve(), { once: true });
+              node.scrollTop = 0;
+            }),
+        );
+        await page.waitForFunction(() => window.progressRead.afterLength > 7);
+        await page.evaluate(() =>
+          window.emitText("第一段和第二段\n\n" + "更多内容。\n\n".repeat(25) + "恢复输出"),
+        );
+        await page.getByText("恢复输出", { exact: true }).waitFor();
+        await stalled.waitFor({ state: "detached" });
+        await log.evaluate(
+          () =>
+            new Promise((resolve) =>
+              requestAnimationFrame(() => requestAnimationFrame(() => resolve())),
+            ),
+        );
+        assert.equal(await log.evaluate((node) => node.scrollTop), 0);
+        assert.ok(await button("停止回答").isEnabled());
+        assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+        await page.evaluate(() => window.reply());
+        await area.waitFor();
+        await button("发送").waitFor();
+        assert.equal(await page.evaluate(() => window.reqs.length), 1);
+      });
+    }
     await t.test("a failed or unconfirmed stop can be retried for the same request", async (t) => {
       const { page, click, area } = await open(t);
       await area.fill("pending request");

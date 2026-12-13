@@ -32,3 +32,31 @@ test("close aborts pending requests and waits for their cleanup", async () => {
   await Promise.all([close, pending]);
   assert.equal(registry.progress(request), null);
 });
+
+test("preview reads wake on changed content, time out, and end with their own request", async (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  const finish = Promise.withResolvers<never>();
+  let publish!: (text: string) => void;
+  const registry = new BotChatRequests({
+    ask: async (_input, progress) => {
+      publish = progress!;
+      return finish.promise;
+    },
+  });
+  const request = { workspaceId: "ws", botId: "bot", requestId: "req", question: "test" };
+  const asking = assert.rejects(registry.ask(request, true), /done/);
+  const first = registry.progress({ ...request, afterLength: 0 });
+  assert.ok(first instanceof Promise);
+  publish("一");
+  assert.equal(await first, "一");
+  assert.equal(registry.progress({ ...request, afterLength: 0 }), "一");
+  const cursor = { ...request, afterLength: 1 };
+  const stalled = registry.progress(cursor);
+  publish("一");
+  t.mock.timers.tick(2000);
+  assert.equal(await stalled, "一");
+  const last = registry.progress(cursor);
+  finish.reject(new Error("done"));
+  await asking;
+  assert.equal(await last, null);
+});

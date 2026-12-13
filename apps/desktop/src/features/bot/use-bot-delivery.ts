@@ -12,7 +12,6 @@ import {
   type FollowUp,
   type FollowUpChange,
 } from "../../lib/bot-follow-up";
-import { askWithProgress } from "./bot-source";
 
 function createWindowDelivery() {
   try {
@@ -27,8 +26,7 @@ type Pending = Pick<BotQuestion, "requestId" | "workspaceId" | "botId"> & { targ
 export function useBotDelivery(rpc: CoreRpcClient, userKey: string) {
   const [delivery] = useState(createWindowDelivery);
   const [store] = useState(() =>
-    createStore<{ pending?: Pending; retry?: string; partial: string; follow: FollowUp }>()(() => ({
-      partial: "",
+    createStore<{ pending?: Pending; retry?: string; follow: FollowUp }>()(() => ({
       follow: { text: "" },
     })),
   );
@@ -56,25 +54,23 @@ export function useBotDelivery(rpc: CoreRpcClient, userKey: string) {
         if (!mounted.current) return false;
         if (!request) throw new Error("BOT_PREVIEW_STALE");
         const { requestId } = request;
-        set({ pending: { requestId, target, workspaceId, botId }, partial: "" });
-        const turn = await askWithProgress(rpc, request, (partial) => set({ partial })).catch(
-          (error) => {
-            if (error instanceof Error) {
-              if (
-                /^(BOT_MODEL_(BUSY|TIMEOUT|AUTH|QUOTA|FAILED|CHANGED)|BOT_BUDGET)$/.test(
-                  error.message,
-                )
+        set({ pending: { requestId, target, workspaceId, botId } });
+        const turn = await rpc.bots.ask(request).catch((error) => {
+          if (error instanceof Error) {
+            if (
+              /^(BOT_MODEL_(BUSY|TIMEOUT|AUTH|QUOTA|FAILED|CHANGED)|BOT_BUDGET)$/.test(
+                error.message,
               )
-                set({ retry: requestId });
-              if (request.contextDigest && error.message === "BOT_REQUEST_CONFLICT") {
-                delivery.stale(scope, requestId);
-                throw new Error("BOT_PREVIEW_STALE");
-              }
+            )
+              set({ retry: requestId });
+            if (request.contextDigest && error.message === "BOT_REQUEST_CONFLICT") {
+              delivery.stale(scope, requestId);
+              throw new Error("BOT_PREVIEW_STALE");
             }
-            if (question !== initial && request.modelRevision) pinForRetry(request.modelRevision);
-            throw error;
-          },
-        );
+          }
+          if (question !== initial && request.modelRevision) pinForRetry(request.modelRevision);
+          throw error;
+        });
         if (!mounted.current) return false;
         delivery.clear(scope, requestId);
         const next = store.getState().follow;
@@ -87,7 +83,7 @@ export function useBotDelivery(rpc: CoreRpcClient, userKey: string) {
       }
       return false;
     } finally {
-      set(({ follow }) => ({ pending: undefined, partial: "", follow: { text: follow.text } }));
+      set(({ follow }) => ({ pending: undefined, follow: { text: follow.text } }));
     }
   }
 
@@ -100,12 +96,11 @@ export function useBotDelivery(rpc: CoreRpcClient, userKey: string) {
     send,
     pending,
     retry,
-    progress: store,
     follow,
     changeFollow: (change: FollowUpChange) =>
       set(({ follow }) => ({ follow: changeFollowUp(follow, change) })),
     reset() {
-      set({ retry: undefined, follow: { text: "" }, partial: "" });
+      set({ retry: undefined, follow: { text: "" } });
     },
     discard(botId: string, threadId?: string) {
       delivery.clear(key(botId, threadId));

@@ -10,7 +10,7 @@ import { BotJobsPane } from "./bot-jobs";
 
 import { BotBrowser, BotEditor, BotFolders, botField as field } from "./bot-settings";
 import { BotPlansPane } from "./bot-plans";
-import { Button } from "@kipivo/ui/web";
+import { Button, Select } from "@kipivo/ui/web";
 import { BotMemoriesPanel } from "./bot-memories";
 import { BotSidebar } from "./bot-sidebar";
 import { BotMessages } from "./bot-messages";
@@ -70,6 +70,24 @@ export function BotPane(props: BotPaneProps) {
     setSmart,
   } = pane;
 
+  const tools = [
+    { value: "plans", label: t("bot.plans") },
+    { value: "automations", label: t("bot.automations") },
+    { value: "jobs", label: t("library.jobs") },
+    { value: "browser", label: t("bot.browser") },
+    { value: "skillCenter", label: t("bot.skillCenter") },
+    { value: "usage", label: t("bot.usage") },
+    { value: "mcp", label: t("tools.mcp") },
+    { value: "memory", label: t("bot.memory") },
+  ] as const;
+  function openTab(item: typeof tab) {
+    setGoalId(undefined);
+    setBrowserUrl("");
+    setAssistantEvent(undefined);
+    setTab(item);
+    setError(undefined);
+  }
+
   return (
     <div className="flex min-h-0 min-w-0 flex-1 overflow-hidden rounded-lg border border-border bg-card">
       <BotDraftPersistence {...persistence} />
@@ -100,59 +118,46 @@ export function BotPane(props: BotPaneProps) {
           />
         ) : bot ? (
           <>
-            <div className="flex flex-wrap items-center gap-2 border-b border-border px-4 py-3 text-xs">
-              <strong className="max-w-48 truncate text-sm">
-                {bot.avatar} {bot.name}
-              </strong>
-              <span
-                className="mr-auto max-w-44 truncate text-muted-foreground"
-                title={profile?.baseUrl ?? profile?.provider}
-              >
-                {t("studio.defaultModel")} · {bot.modelProfile}
-              </span>
-              {(
-                [
-                  "chat",
-                  "folders",
-                  "knowledge",
-                  "assistant",
-                  "plans",
-                  "automations",
-                  "jobs",
-                  "browser",
-                  "skillCenter",
-                  "usage",
-                  "mcp",
-                  "memory",
-                  "edit",
-                ] as const
-              ).map((item) => (
-                <Button
-                  key={item}
+            <div className="@container shrink-0 border-b border-border px-4 py-2">
+              <div className="flex flex-wrap items-center gap-1">
+                <div className="mr-auto min-w-0 basis-20 flex-1 pr-2">
+                  <strong className="block truncate text-sm" title={bot.name}>
+                    {bot.avatar} {bot.name}
+                  </strong>
+                  <span
+                    className="hidden truncate text-xs text-muted-foreground @3xl:block"
+                    title={profile?.baseUrl ?? profile?.provider}
+                  >
+                    {t("studio.defaultModel")} · {bot.modelProfile}
+                  </span>
+                </div>
+                {(["chat", "folders", "knowledge", "assistant", "edit"] as const).map((item) => (
+                  <Button
+                    key={item}
+                    size="sm"
+                    variant={tab === item ? "secondary" : "ghost"}
+                    aria-pressed={tab === item}
+                    disabled={busy}
+                    onClick={() => openTab(item)}
+                  >
+                    {t(item === "assistant" ? "assistant.title" : `bot.${item}`)}
+                    {item === "folders" && ` (${bot.folders.length})`}
+                  </Button>
+                ))}
+                <Select
                   size="sm"
-                  variant={tab === item ? "secondary" : "ghost"}
-                  aria-pressed={tab === item}
+                  aria-label={t("studio.moreTools")}
+                  placeholder={t("studio.moreTools")}
+                  className="w-32"
                   disabled={busy}
-                  onClick={() => {
-                    setGoalId(undefined);
-                    setBrowserUrl("");
-                    setAssistantEvent(undefined);
-                    setTab(item);
-                    setError(undefined);
+                  options={[...tools]}
+                  value={tools.find((item) => item.value === tab)?.value ?? null}
+                  onChange={(value) => {
+                    const item = tools.find((tool) => tool.value === value);
+                    if (item) openTab(item.value);
                   }}
-                >
-                  {t(
-                    item === "assistant"
-                      ? "assistant.title"
-                      : item === "jobs"
-                        ? "library.jobs"
-                        : item === "mcp"
-                          ? "tools.mcp"
-                          : `bot.${item}`,
-                  )}
-                  {item === "folders" && ` (${bot.folders.length})`}
-                </Button>
-              ))}
+                />
+              </div>
             </div>
             {tab === "edit" ? (
               <>

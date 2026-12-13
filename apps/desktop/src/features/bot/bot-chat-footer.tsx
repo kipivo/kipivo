@@ -113,56 +113,63 @@ export function BotChatFooter({
         />
       ) : (
         <>
-          {bot.folders.length > 0 && (
-            <>
-              <details className="text-xs">
-                <summary className="cursor-pointer py-1">
-                  {t("bot.searchScope")} ·{" "}
-                  {projectIds === undefined
-                    ? t("bot.all")
-                    : included.map((folder) => folder.name).join(", ") || t("bot.none")}
-                </summary>
-                <div className="max-h-36 space-y-2 overflow-auto py-2">
-                  <div className="flex gap-2">
-                    <Button
-                      size="sm"
-                      variant="secondary"
-                      disabled={busy}
-                      onClick={() => setProjectIds(undefined)}
-                    >
-                      {t("bot.all")}
-                    </Button>
-                    <Button
-                      size="sm"
-                      variant="ghost"
-                      disabled={busy}
-                      onClick={() => setProjectIds([])}
-                    >
-                      {t("bot.none")}
-                    </Button>
-                  </div>
-                  {bot.folders.map((folder) => (
-                    <label key={folder.id} className="flex items-center gap-2">
-                      <input
-                        type="checkbox"
-                        checked={included.some((item) => item.id === folder.id)}
-                        disabled={busy}
-                        onChange={(event) => {
-                          const ids = included.map((item) => item.id);
-                          setProjectIds(
-                            event.target.checked
-                              ? [...ids, folder.id]
-                              : ids.filter((id) => id !== folder.id),
-                          );
-                        }}
-                      />
-                      <span className="truncate">
-                        {folder.name} · {folder.rootPath}
-                      </span>
-                    </label>
-                  ))}
+          {!pending && bot.folders.length > 0 && (
+            <details className="space-y-2 text-xs">
+              <summary className="cursor-pointer truncate py-1 text-muted-foreground hover:text-foreground">
+                <span className="inline-flex max-w-[95%] gap-1 align-bottom">
+                  <span className="truncate">
+                    {t("bot.searchScope")} ·{" "}
+                    {projectIds === undefined
+                      ? t("bot.all")
+                      : included.map((folder) => folder.name).join(", ") || t("bot.none")}
+                  </span>
+                  {included.length > 0 && (search.trim() || smart) && (
+                    <span className="max-w-[50%] shrink-0 truncate">
+                      · {search.trim() || t("library.smart")}
+                    </span>
+                  )}
+                </span>
+              </summary>
+              <div className="max-h-36 space-y-2 overflow-auto py-2">
+                <div className="flex gap-2">
+                  <Button
+                    size="sm"
+                    variant="secondary"
+                    disabled={busy}
+                    onClick={() => setProjectIds(undefined)}
+                  >
+                    {t("bot.all")}
+                  </Button>
+                  <Button
+                    size="sm"
+                    variant="ghost"
+                    disabled={busy}
+                    onClick={() => setProjectIds([])}
+                  >
+                    {t("bot.none")}
+                  </Button>
                 </div>
-              </details>
+                {bot.folders.map((folder) => (
+                  <label key={folder.id} className="flex items-center gap-2">
+                    <input
+                      type="checkbox"
+                      checked={included.some((item) => item.id === folder.id)}
+                      disabled={busy}
+                      onChange={(event) => {
+                        const ids = included.map((item) => item.id);
+                        setProjectIds(
+                          event.target.checked
+                            ? [...ids, folder.id]
+                            : ids.filter((id) => id !== folder.id),
+                        );
+                      }}
+                    />
+                    <span className="truncate">
+                      {folder.name} · {folder.rootPath}
+                    </span>
+                  </label>
+                ))}
+              </div>
               <input
                 className={field}
                 disabled={busy || !included.length}
@@ -186,57 +193,59 @@ export function BotChatFooter({
                 {t("library.smart")}
                 <span className="text-muted-foreground">{t("library.smartText")}</span>
               </label>
-            </>
+            </details>
           )}
-          <div className="flex flex-wrap items-start gap-3">
-            <BotAttachments
-              items={attachments}
-              set={setAttachments}
-              busy={busy}
-              perform={perform}
-            />
-            <BotChatModel
-              smart
-              primary={bot.modelProfile}
-              models={models}
-              disabled={busy}
-              value={selection}
-              onChange={(v) => {
-                setSelection(v);
-                setError(undefined);
-                composer.current?.focus();
-              }}
-            />
-            <BotConsult
-              scope={scope}
-              question={draft}
-              projectIds={included.map((f) => f.id)}
-              rpc={rpc}
-              threadId={thread}
-              models={models}
-              primary={chat.model}
-              disabled={busy || !!attachments.length || !!search.trim() || smart}
-              onDraft={(text) => {
-                setDraft(text);
-                delivery.discard(bot.id, thread);
-                composer.current?.focus();
-              }}
-            />
-            {thread && !busy && (
-              <BotThreadSummary
-                key={JSON.stringify([thread, turns.at(-1)?.id, included.map((p) => p.id)])}
-                bot={bot}
-                rpc={rpc}
-                projectIds={included.map((p) => p.id)}
-                threadId={thread}
-                onRun={onRun}
-                resume={(q) => {
-                  setDraft((d) => (d ? d + " " + q : q).slice(0, 8000));
+          {!pending && (
+            <div className="flex flex-wrap items-start gap-2">
+              <BotAttachments
+                items={attachments}
+                set={setAttachments}
+                busy={busy}
+                perform={perform}
+              />
+              <BotChatModel
+                smart
+                primary={bot.modelProfile}
+                models={models}
+                disabled={busy}
+                value={selection}
+                onChange={(v) => {
+                  setSelection(v);
+                  setError(undefined);
                   composer.current?.focus();
                 }}
               />
-            )}
-          </div>
+              <BotConsult
+                scope={scope}
+                question={draft}
+                projectIds={included.map((f) => f.id)}
+                rpc={rpc}
+                threadId={thread}
+                models={models}
+                primary={chat.model}
+                disabled={busy || !!attachments.length || !!search.trim() || smart}
+                onDraft={(text) => {
+                  setDraft(text);
+                  delivery.discard(bot.id, thread);
+                  composer.current?.focus();
+                }}
+              />
+              {thread && !busy && (
+                <BotThreadSummary
+                  key={JSON.stringify([thread, turns.at(-1)?.id, included.map((p) => p.id)])}
+                  bot={bot}
+                  rpc={rpc}
+                  projectIds={included.map((p) => p.id)}
+                  threadId={thread}
+                  onRun={onRun}
+                  resume={(q) => {
+                    setDraft((d) => (d ? d + " " + q : q).slice(0, 8000));
+                    composer.current?.focus();
+                  }}
+                />
+              )}
+            </div>
+          )}
           {retry && !pending && (
             <div className="space-y-1 rounded-lg border border-border p-3 text-xs" role="status">
               <strong>{t("preview.retrySend")}</strong>

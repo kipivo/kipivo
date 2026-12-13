@@ -435,15 +435,19 @@ export function createBotWorkbenchRouter(options: Options, requests: BotChatRequ
     choices: api.choices.handler(() => service.choices()),
     result: api.result.handler(({ input }) => service.result(input)),
     read: api.read.handler(({ input }) => service.read(input)),
+    progress: api.progress.handler(({ input }) => requests.progress(input)),
     stop: api.stop.handler(({ input }) => requests.stop(input)),
     chat: api.chat
       .use(({ next }) => withBotErrors(next))
       .handler(async ({ input }) => {
-        const { answer, threadId, answeredBy } = await requests.ask({
-          ...input,
-          projectIds: [],
-          smartSearch: false,
-        });
+        const { answer, threadId, answeredBy } = await requests.ask(
+          {
+            ...input,
+            projectIds: [],
+            smartSearch: false,
+          },
+          true,
+        );
         return { answer, threadId, answeredBy };
       }),
   });

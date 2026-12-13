@@ -50,11 +50,16 @@ export function BotSidebar({
         <Button
           key={b.id}
           size="sm"
-          className="justify-start"
-          variant={!creating && b.id === bot?.id ? "primary" : "ghost"}
+          title={b.name}
+          aria-pressed={!creating && b.id === bot?.id}
+          className="w-full min-w-0 justify-start aria-pressed:bg-muted aria-pressed:text-foreground"
+          variant="ghost"
           disabled={busy}
           onClick={() => void perform(() => load(b))}
         >
+          {!creating && b.id === bot?.id && (
+            <span aria-hidden="true" className="size-1.5 shrink-0 rounded-full bg-foreground" />
+          )}
           {b.avatar && (
             <span aria-hidden="true" className="mr-1.5 max-w-12 truncate">
               {b.avatar}

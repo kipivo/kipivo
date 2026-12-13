@@ -1980,18 +1980,21 @@ test(
       const home = floating ? rpc.botWorkbench : rpc.bots;
       const other = floating ? rpc.bots : rpc.botWorkbench;
       const pending = assert.rejects(floating ? home.chat(q) : home.ask(q), /BOT_CHAT_STOPPED/);
-      for (
-        let n = 0;
-        n < 150 && (floating ? models.length < 2 : !(await rpc.bots.progress(stop)));
-        n++
-      )
-        await delay(10);
-      assert.equal(await rpc.bots.progress(stop), floating ? null : "partial reply ");
+      let preview;
+      for (let n = 0; n < 150 && !preview; n++) {
+        preview = await home.progress({ ...stop, afterLength: 0 });
+        if (preview === null) await delay(10);
+      }
+      assert.equal(preview, "partial reply ");
+      assert.equal(await other.progress(stop), null);
+      const waiting = home.progress({ ...stop, afterLength: preview.length });
       assert.equal(await other.stop(stop), false);
       assert.equal(await home.stop({ ...stop, requestId: randomUUID() }), false);
       assert.equal(await home.stop({ ...stop, workspaceId: "ws_other" }), false);
       assert.equal(await home.stop(stop), true);
       await pending;
+      assert.equal(await waiting, null);
+      assert.equal(await home.progress(stop), null);
       assert.equal(await home.stop(stop), false);
       assert.equal(await rpc.bots.progress(stop), null);
       assert.deepEqual(await rpc.bots.threads(scope), []);

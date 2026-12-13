@@ -96,7 +96,10 @@ pub fn allow_float_rpc(method: &str, path: &str) -> bool {
     method == "POST"
         && matches!(
             path,
-            "/rpc/botWorkbench/choices" | "/rpc/botWorkbench/chat" | "/rpc/botWorkbench/stop"
+            "/rpc/botWorkbench/choices"
+                | "/rpc/botWorkbench/chat"
+                | "/rpc/botWorkbench/stop"
+                | "/rpc/botWorkbench/progress"
         )
 }
 fn write_export(
@@ -240,6 +243,8 @@ mod tests {
     fn chat_window_only_accepts_scoped_chat_calls() {
         assert!(allow_float_rpc("POST", "/rpc/botWorkbench/chat"));
         assert!(allow_float_rpc("POST", "/rpc/botWorkbench/stop"));
+        assert!(allow_float_rpc("POST", "/rpc/botWorkbench/progress"));
+        assert!(!allow_float_rpc("POST", "/rpc/bots/progress"));
         for path in [
             "/rpc/bots/stop",
             "/rpc/bots/execute",

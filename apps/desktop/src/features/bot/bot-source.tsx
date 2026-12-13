@@ -3,34 +3,6 @@ import type { BotQuestion, BotTurn } from "@kipivo/protocol/domain";
 import { useTranslations } from "@kipivo/i18n/desktop";
 import { useState } from "react";
 
-// UDS RPC buffers each response. Read a transient snapshot while the authoritative ask is pending.
-export async function askWithProgress(
-  rpc: CoreRpcClient,
-  input: BotQuestion,
-  onText: (text: string) => void,
-) {
-  let live = true;
-  const { workspaceId, botId, requestId } = input;
-  let timer: ReturnType<typeof setTimeout>;
-  async function poll() {
-    try {
-      const text = await rpc.bots.progress({ workspaceId, botId, requestId });
-      if (live && text) onText(text);
-    } catch {
-      /* A failed preview never retries the model request. */
-    }
-    if (live) timer = setTimeout(() => void poll(), 240);
-  }
-  timer = setTimeout(() => void poll(), 240);
-  try {
-    return await rpc.bots.ask(input);
-  } finally {
-    live = false;
-    clearTimeout(timer);
-    onText("");
-  }
-}
-
 export function BotSource({
   rpc,
   turnId,

@@ -1,3 +1,6 @@
+import type { CoreRpcClient } from "@kipivo/client";
+import { useStore } from "zustand";
+import { createReplyProgress, type ReplyRequest } from "../../lib/bot-reply-progress";
 import { useTranslations } from "@kipivo/i18n/desktop";
 import type { BotHistoryEntry } from "@kipivo/protocol/domain";
 import {
@@ -7,7 +10,15 @@ import {
   ResponseComparison,
   ThinkingIndicator,
 } from "@kipivo/ui/web";
-import { Component, memo, useEffect, useState, type ReactNode } from "react";
+import {
+  Component,
+  memo,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type ReactNode,
+} from "react";
 import { Markdown, StreamingMarkdown } from "@voidmix/ui/integrations/markdown";
 import { replyMarkdown } from "./bot-markdown";
 import { canCompare } from "../../lib/bot-chat-model";
@@ -62,15 +73,72 @@ export function CopyReply({ text }: { text: string }) {
   );
 }
 
-export function WaitingForReply({ target, partial }: { target: string; partial?: string }) {
+function useReplyScroll() {
+  const bubble = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    const node = bubble.current;
+    const log = node?.closest<HTMLElement>('[role="log"]');
+    if (!node || !log) return;
+    let pinned = true;
+    let top = log.scrollTop;
+    const scroll = () => {
+      // A previous automatic scroll event may arrive after the next chunk
+      // has already increased scrollHeight. Only upward movement unpins.
+      if (log.scrollHeight - log.scrollTop - log.clientHeight < 32) pinned = true;
+      else if (log.scrollTop < top) pinned = false;
+      top = log.scrollTop;
+    };
+    const observer = new ResizeObserver(() => {
+      if (pinned) {
+        log.scrollTop = log.scrollHeight;
+        top = log.scrollTop;
+      }
+    });
+    log.addEventListener("scroll", scroll);
+    observer.observe(node);
+    observer.observe(log);
+    return () => {
+      log.removeEventListener("scroll", scroll);
+      observer.disconnect();
+    };
+  }, []);
+  return bubble;
+}
+
+export function WaitingForReply({
+  target,
+  request,
+  rpc,
+  floating = false,
+}: {
+  target: string;
+  request: ReplyRequest;
+  rpc: CoreRpcClient;
+  floating?: boolean;
+}) {
   const t = useTranslations();
+  const bubble = useReplyScroll();
+  const [progress] = useState(createReplyProgress);
+  const { partial, slow } = useStore(progress.store);
+  useEffect(
+    () =>
+      progress.watch(request, (input) =>
+        floating ? rpc.botWorkbench.progress(input) : rpc.bots.progress(input),
+      ),
+    [progress, rpc, request, floating],
+  );
   return (
-    <div className="mx-auto w-full max-w-3xl space-y-2 text-sm">
+    <div ref={bubble} className="mx-auto w-full max-w-3xl space-y-2 text-sm">
       <ThinkingIndicator target={target} label={t(partial ? "studio.writing" : "studio.waiting")} />
       {partial && (
         <ReplyBoundary text={partial}>
           <StreamingMarkdown {...replyMarkdown}>{partial}</StreamingMarkdown>
         </ReplyBoundary>
+      )}
+      {slow && (
+        <p role="status" className="text-xs leading-relaxed text-muted-foreground">
+          {t(partial ? "studio.pausedStream" : "studio.slowReply")}
+        </p>
       )}
     </div>
   );

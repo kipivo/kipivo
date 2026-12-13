@@ -1,5 +1,5 @@
 import { botMcpContract } from "./bot-mcp.js";
-import { botWorkbenchContract } from "./bot-workbench.js";
+import { botWorkbenchContract, replyProgress } from "./bot-workbench.js";
 import { botAutomationsContract } from "./bot-automations.js";
 import { botKnowledgeContract } from "./bot-knowledge.js";
 import { botLibraryContract } from "./bot-library.js";
@@ -276,9 +276,7 @@ export const coreContract = {
     stop: oc
       .input(BotQuestionSchema.pick({ workspaceId: true, botId: true, requestId: true }))
       .output(z.boolean()),
-    progress: oc
-      .input(BotScopeSchema.extend({ requestId: z.string().uuid() }))
-      .output(z.string().nullable()),
+    progress: replyProgress,
     source: oc
       .input(
         BotScopeSchema.extend({ turnId: EntityIdSchema, index: z.number().int().min(0).max(31) }),

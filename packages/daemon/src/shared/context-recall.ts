@@ -62,9 +62,10 @@ export function prepareRecall(
         )
         .map((e) => ({ b, e })),
     );
+  const normalizedQuery = normalize(query);
   const points = (e: Insight) =>
     (e.projectId ? 4 : e.scope === "bot" ? 2 : 0) +
-    Number(normalize(query).includes(normalize(e.key)));
+    Number(normalizedQuery.includes(normalize(e.key)));
   // The manually curated library takes precedence if both surfaces contain the same topic.
   const existing = db.botLibrary.context(bot, projects, query);
   const keys = new Set(existing.flatMap((m) => (m.key ? [normalize(m.key)] : [])));

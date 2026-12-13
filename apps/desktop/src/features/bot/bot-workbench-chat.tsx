@@ -1,5 +1,5 @@
 import { useReplyStop } from "./use-reply-stop";
-import { BotComposer } from "./bot-chat-controls";
+import { BotComposer, StopReply } from "./bot-chat-controls";
 import { CopyReply, ReplyText, WaitingForReply } from "./bot-reply";
 import { BotChatModel } from "./bot-chat-model";
 import { saveFloatingThread } from "../../lib/bot-drafts";
@@ -138,7 +138,7 @@ export function BotFloatChat({ rpc, userId }: { rpc: CoreRpcClient; userId: stri
     }
   }
   return (
-    <main className="flex h-screen flex-col gap-3 bg-background p-4 text-sm text-foreground">
+    <main className="flex h-screen w-full min-w-0 flex-col gap-3 bg-background p-4 text-sm text-foreground">
       <div className="flex items-center gap-2 border-b border-border pb-3">
         <Select
           className="min-w-0 flex-1"
@@ -180,6 +180,7 @@ export function BotFloatChat({ rpc, userId }: { rpc: CoreRpcClient; userId: stri
       )}
       <MessageList
         key={current}
+        follow={!pending}
         className="min-h-0 flex-1 space-y-3 overflow-y-auto break-words whitespace-pre-wrap"
       >
         {!turns.length && !busy && (
@@ -197,9 +198,23 @@ export function BotFloatChat({ rpc, userId }: { rpc: CoreRpcClient; userId: stri
             <ReplyText text={item.answer} />
           </div>
         ))}
-        {pending && <WaitingForReply target={pending.target} />}
+        {pending && (
+          <div className="min-w-0 space-y-2">
+            <MessageBubble role="user" className="max-h-28 overflow-auto">
+              {text}
+            </MessageBubble>
+            <WaitingForReply
+              key={pending.requestId}
+              request={pending}
+              rpc={rpc}
+              target={pending.target}
+              floating
+            />
+          </div>
+        )}
       </MessageList>
-      <div className="min-w-0 space-y-1">
+      {pending && <StopReply key={pending.requestId} {...cancellation} />}
+      <div hidden={busy} className="min-w-0 space-y-1">
         {active && (
           <BotChatModel
             primary={active.modelProfile}
@@ -229,12 +244,6 @@ export function BotFloatChat({ rpc, userId }: { rpc: CoreRpcClient; userId: stri
           disabled={busy || !active}
           sendDisabled={!chat.model}
           error={error && t(error)}
-          pending={
-            pending && {
-              requestId: pending.requestId,
-              cancellation,
-            }
-          }
           actions={
             active ? (
               <Button

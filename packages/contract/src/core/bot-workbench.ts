@@ -8,7 +8,17 @@ import {
   BotDeskResultSchema,
   BotQuestionSchema,
 } from "@kipivo/protocol/domain";
+// Omit the cursor for an immediate snapshot. A matching cursor waits for a change.
+export const replyProgress = oc
+  .input(
+    BotQuestionSchema.pick({ workspaceId: true, botId: true, requestId: true }).extend({
+      afterLength: z.number().int().nonnegative().optional(),
+    }),
+  )
+  .output(z.string().nullable());
+
 export const botWorkbenchContract = {
+  progress: replyProgress,
   snapshot: oc.input(z.object({ watchProjects: z.boolean().optional() })).output(BotDeskSchema),
   result: oc.input(BotDeskResultSchema).output(BotDeskDetailSchema),
   read: oc.input(BotDeskReadSchema).output(z.object({ base64: z.string() })),

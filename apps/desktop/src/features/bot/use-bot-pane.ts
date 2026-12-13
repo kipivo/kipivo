@@ -85,7 +85,7 @@ export function useBotPane({
   );
   const selectionKey = botSelectionKey(userId);
   const delivery = useBotDelivery(rpc, selectionKey);
-  const { pending, follow, progress, retry } = delivery;
+  const { pending, follow, retry } = delivery;
   const composer = useRef<HTMLTextAreaElement>(null);
   const focusOnOpen = useRef(!!destination && !destination.runId && !destination.threadId);
   const mounted = useRef(false);
@@ -262,7 +262,6 @@ export function useBotPane({
           onRespond,
           bots,
           load,
-          progress,
           reportActions,
         }
       : null,

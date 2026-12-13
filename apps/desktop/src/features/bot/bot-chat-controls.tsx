@@ -6,7 +6,7 @@ import type { FollowUp, FollowUpChange } from "../../lib/bot-follow-up";
 
 // AgentComposer disables its built-in stop button when the editor is locked.
 // A queued follow-up and the floating window must still allow cancellation.
-function StopReply({ status: state, stop }: ReplyStop) {
+export function StopReply({ status: state, stop }: ReplyStop) {
   const t = useTranslations();
   return (
     <div className="flex shrink-0 flex-col items-end gap-1">
@@ -38,10 +38,9 @@ type BotComposerProps = Pick<
   "inputRef" | "value" | "onValueChange" | "disabled" | "sendDisabled" | "actions" | "error"
 > & {
   onSend: () => Promise<boolean>;
-  pending?: Delivery;
 };
 
-export function BotComposer({ pending, actions, ...props }: BotComposerProps) {
+export function BotComposer(props: BotComposerProps) {
   const t = useTranslations();
   return (
     <AgentComposer
@@ -49,13 +48,6 @@ export function BotComposer({ pending, actions, ...props }: BotComposerProps) {
       className="p-2 text-sm"
       placeholder={t("bot.prompt")}
       maxLength={8000}
-      loading={!!pending}
-      actions={
-        <>
-          {actions}
-          {pending && <StopReply key={pending.requestId} {...pending.cancellation} />}
-        </>
-      }
     />
   );
 }
@@ -113,11 +105,13 @@ export function FollowUpEditor({
           </>
         }
       />
-      <p role="status" className="text-xs text-muted-foreground">
-        {model
-          ? t(queued ? "studio.queued" : "studio.queueNote", { name: model })
-          : t("studio.notQueued")}
-      </p>
+      {value.text && (
+        <p role="status" className="text-xs text-muted-foreground">
+          {model
+            ? t(queued ? "studio.queued" : "studio.queueNote", { name: model })
+            : t("studio.notQueued")}
+        </p>
+      )}
     </div>
   );
 }

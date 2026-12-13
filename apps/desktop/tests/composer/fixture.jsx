@@ -48,6 +48,15 @@ function request(input) {
       err ? fail(new Error(err)) : ok({ ...origin, ...input, threadId, id: "turn" + reqs.length });
   });
 }
+function preview(surface) {
+  return (input) => {
+    if (!f.has("stream")) return Promise.resolve("");
+    window.progressRead = { surface, ...input };
+    return new Promise((resolve) => {
+      window.emitText = resolve;
+    });
+  };
+}
 const rpc = {
   skills: { list: empty },
   bots: {
@@ -69,7 +78,7 @@ const rpc = {
       window.reqs.push(input);
       return { runId: "run-accepted" };
     },
-    progress: async () => "",
+    progress: preview("main"),
   },
   botPlans: {
     reports: async () => [
@@ -88,7 +97,14 @@ const rpc = {
   botJobs: { updates: empty },
   botStudio: {
     followUps: empty,
-    usage: async () => ({ rows: [], policy: { dailyTokens: null, dailyUsd: null } }),
+    usage: async () => ({
+      today: now.slice(0, 10),
+      rows: [],
+      profiles,
+      staleProfiles: [],
+      profileRevision: "d".repeat(64),
+      policy: { revision: 0, rates: [], lightProfile: null, dailyTokens: null, dailyUsd: null },
+    }),
   },
   assistant: {
     executors: empty,
@@ -119,6 +135,7 @@ const rpc = {
       },
     ],
     chat: request,
+    progress: preview("float"),
   },
 };
 const props = {

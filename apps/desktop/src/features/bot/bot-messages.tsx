@@ -37,7 +37,6 @@ export function BotMessages({
   smart,
   composer,
   load,
-  progress,
   draftKey,
   reportActions,
 }: NonNullable<BotPaneState["conversation"]>) {
@@ -58,7 +57,6 @@ export function BotMessages({
   const draft = useStore(pane.store, (s) => (pending ? s.draft : !!s.draft));
   return (
     <>
-      {" "}
       {last && (
         <PendingMemories
           key={last.id}
@@ -79,7 +77,7 @@ export function BotMessages({
         }}
         onRun={onRun}
       />
-      <MessageList key={thread ?? bot.id} className="min-h-0 flex-1 px-5 py-4">
+      <MessageList key={thread ?? bot.id} follow={!pending} className="min-h-0 flex-1 px-5 py-4">
         {more && thread && (
           <Button
             size="sm"
@@ -157,18 +155,6 @@ export function BotMessages({
           }}
           onPropose={setProposal}
         />
-        {pending && (
-          <div className="mx-auto max-w-3xl space-y-3 text-sm">
-            <p className="ml-auto max-h-36 w-fit max-w-[85%] overflow-auto rounded-xl bg-muted px-4 py-2 whitespace-pre-wrap [overflow-wrap:anywhere]">
-              {draft}
-            </p>
-            <ReplyProgress
-              key={pending.requestId}
-              target={pending.target ?? t("studio.route")}
-              progress={progress}
-            />
-          </div>
-        )}
         {thread && (
           <JobUpdates
             key={JSON.stringify([bot.id, thread])}
@@ -188,15 +174,20 @@ export function BotMessages({
           {...reportActions}
           bot={bot}
         />
+        {pending && (
+          <div className="mx-auto w-full min-w-0 max-w-3xl space-y-3 text-sm">
+            <p className="ml-auto max-h-36 w-fit max-w-[85%] overflow-auto rounded-xl bg-muted px-4 py-2 whitespace-pre-wrap [overflow-wrap:anywhere]">
+              {draft}
+            </p>
+            <WaitingForReply
+              key={pending.requestId}
+              target={pending.target ?? t("studio.route")}
+              rpc={rpc}
+              request={pending}
+            />
+          </div>
+        )}
       </MessageList>
     </>
   );
-}
-
-function ReplyProgress({
-  progress,
-  target,
-}: Pick<NonNullable<BotPaneState["conversation"]>, "progress"> & { target: string }) {
-  const partial = useStore(progress, (s) => s.partial);
-  return <WaitingForReply target={target} partial={partial} />;
 }
