@@ -14,14 +14,12 @@ test("knowledge commands require confirmation, unambiguous citations and explici
   } as unknown as CoreRpcClient;
   const run = async (action: string, ...args: string[]) => {
     let result: unknown;
-    await runBots(
-      client,
-      ["knowledge", action, "--workspace", "w", "--bot", "b", ...args],
-      false,
-      (value) => {
+    await runBots(client, ["knowledge", action, "--workspace", "w", "--bot", "b", ...args], {
+      remote: false,
+      print: (value) => {
         result = value;
       },
-    );
+    });
     return result;
   };
   const params = ["--project", "p", "--job", "j", "--recipient", "member"];

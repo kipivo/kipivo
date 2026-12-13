@@ -10,7 +10,12 @@ function fixture() {
     return value;
   };
   const client = {
-    bots: { list: () => [{ id: "bot", workspaceId: "ws" }], create: invoke, ask: invoke },
+    bots: {
+      list: () => [{ id: "bot", workspaceId: "ws" }],
+      create: invoke,
+      ask: invoke,
+      remember: invoke,
+    },
     botLibrary: {
       templates: () => [
         { id: "reviewer", name: "Reviewer", avatar: "R", instructions: "Check tests" },
@@ -26,7 +31,7 @@ function fixture() {
     },
   } as unknown as CoreRpcClient;
   const command = (args: string[], remote = false) =>
-    runBots(client, [...args, "--bot", "bot"], remote, () => {});
+    runBots(client, [...args, "--bot", "bot"], { remote, print: () => {} });
   return { calls, command, client };
 }
 
@@ -50,7 +55,7 @@ test("CLI library commands require host authority and explicit destructive confi
 
 test("CLI Bot templates and smart search require explicit selection", async () => {
   const { calls, command, client } = fixture();
-  await runBots(client, ["create", "--template", "reviewer"], false, () => {});
+  await runBots(client, ["create", "--template", "reviewer"], { remote: false, print: () => {} });
   assert.equal((calls[0] as { instructions: string }).instructions, "Check tests");
   await command(["ask", "--message", "hello"]);
   await command(["ask", "--message", "hello", "--smart-search"]);
@@ -95,4 +100,14 @@ test("CLI validates scoped memory operations and requires an explicit versioned 
     { ...scope, projectIds: ["p", "q"], query: "manager" },
     { ...scope, id: "memo" },
   ]);
+});
+
+test("Bot argument parsing distinguishes an empty memory from an absent value and keeps remote scope explicit", async () => {
+  const { calls, command } = fixture();
+  await assert.rejects(command(["remember", "--memory"]), /Missing value/);
+  await assert.rejects(command(["remember", "--memory", ""], true), /workspace/);
+  await assert.rejects(command(["plans", "list", "--workspace", ""]), /Missing value/);
+  await assert.rejects(command(["jobs", "list", "--workspace", ""]), /Missing value/);
+  await command(["remember", "--memory", ""]);
+  assert.deepEqual(calls, [{ workspaceId: "ws", botId: "bot", memory: "" }]);
 });

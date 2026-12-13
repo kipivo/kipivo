@@ -1,3 +1,4 @@
+import { botFlags, resolveBotScope } from "./bot-command.js";
 import { randomUUID } from "node:crypto";
 import { planTemplate, type CoreRpcClient } from "@kipivo/client";
 import { BotPlanConfigSchema, BotPlanScheduleSchema, type BotPlan } from "@kipivo/protocol/domain";
@@ -9,18 +10,7 @@ export async function runBotPlans(
 ) {
   const [command] = args;
   const api = client.botPlans;
-  function flag(name: string) {
-    const index = args.indexOf("--" + name);
-    if (index < 0) return;
-    const value = args[index + 1];
-    if (!value || value.startsWith("--")) throw new Error("Missing value for --" + name);
-    return value;
-  }
-  function need(name: string) {
-    const value = flag(name);
-    if (!value) throw new Error("Missing --" + name);
-    return value;
-  }
+  const { flag, required: need } = botFlags(args);
   const description = flag("describe");
   if (description) {
     if (!["preview", "create", "edit", "update"].includes(command ?? ""))
@@ -38,11 +28,7 @@ export async function runBotPlans(
     const preview = await api.preview({ schedule: value });
     return print({ ...preview, schedule: value });
   }
-  const botId = need("bot");
-  const workspaceId =
-    flag("workspace") ?? (await client.bots.list({})).find((b) => b.id === botId)?.workspaceId;
-  if (!workspaceId) throw new Error("Unknown Bot");
-  const scope = { workspaceId, botId };
+  const scope = await resolveBotScope(client, need("bot"), flag("workspace"));
   if (command === "list") return print(await api.list(scope));
   if (command === "reports")
     return print(

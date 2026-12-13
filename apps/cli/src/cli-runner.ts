@@ -195,7 +195,7 @@ async function dispatchCli(argv: readonly string[], io: CliIo, stateDir: string)
         const session = readStoredCliAuth(stateDir);
         if (session) await client.botPlans.session({ source: "cli", expiresAt: session.expiresAt });
       }
-      await runBots(client, rest, clientKind === "remote", print);
+      await runBots(client, rest, { remote: clientKind === "remote", print });
       return;
     }
     if (command === "skills") {

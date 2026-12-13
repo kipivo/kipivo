@@ -1,13 +1,8 @@
 import type { CoreRpcClient } from "@kipivo/client";
-import type { BotMcpScope } from "@kipivo/protocol/domain";
+import type { BotToolCommand } from "./bot-command.js";
 export async function runBotMcp(
   api: CoreRpcClient["botMcp"],
-  scope: BotMcpScope,
-  command: string,
-  flag: (name: string) => string | undefined,
-  need: (name: string) => string,
-  confirm: () => void,
-  print: (value: unknown) => void,
+  { scope, command, flag, required: need, confirm, print }: BotToolCommand,
 ) {
   if (command === "list") return print(await api.list(scope));
   if (command === "history") return print(await api.history({ ...scope, before: flag("before") }));

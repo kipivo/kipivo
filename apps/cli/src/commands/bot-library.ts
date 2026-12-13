@@ -1,11 +1,8 @@
 import type { CoreRpcClient } from "@kipivo/client";
+import type { BotCommand } from "./bot-command.js";
 export async function runBotLibrary(
   client: CoreRpcClient,
-  scope: { workspaceId: string; botId: string },
-  args: readonly string[],
-  flag: (key: string) => string | undefined,
-  required: (key: string) => string,
-  print: (value: unknown) => void,
+  { scope, args, flag, required, print }: BotCommand,
 ) {
   const library = client.botLibrary;
   const confirmed = () => {

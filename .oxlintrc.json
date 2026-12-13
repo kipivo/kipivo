@@ -14,6 +14,7 @@
   "overrides": [
     {
       "files": [
+        "apps/cli/src/**/*.ts",
         "packages/daemon/src/**/*.ts",
         "packages/core/src/**/*.ts",
         "packages/storage/src/**/*.ts"

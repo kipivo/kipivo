@@ -258,8 +258,10 @@ export async function handleLocalAdminCommand(ctx: LocalAdminContext): Promise<b
           allowRun: hasFlag(rest, "--allow-run"),
           allowApproval: hasFlag(rest, "--allow-approval"),
         },
-        io.signal ?? new AbortController().signal,
-        () => io.stdout(formatOutput({ status: "online", workspaceId }, ndjson)),
+        {
+          signal: io.signal ?? new AbortController().signal,
+          ready: () => io.stdout(formatOutput({ status: "online", workspaceId }, ndjson)),
+        },
       );
       return true;
     }

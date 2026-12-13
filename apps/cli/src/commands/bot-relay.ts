@@ -124,8 +124,7 @@ async function* events(body: ReadableStream<Uint8Array>, deviceId: string) {
 async function send(
   auth: StoredCliAuth,
   envelope: RelayEnvelope,
-  signal: AbortSignal,
-  isReply = false,
+  { signal, isReply = false }: { signal: AbortSignal; isReply?: boolean },
 ) {
   const response = await fetch(base(auth) + "/send", {
     method: "POST",
@@ -231,8 +230,7 @@ function limitedRouter(local: CoreRpcClient, grant: Grant, signal: AbortSignal) 
 export async function publishBots(
   dir: string | undefined,
   grant: Grant,
-  signal: AbortSignal,
-  ready: () => void,
+  { signal, ready }: { signal: AbortSignal; ready: () => void },
 ) {
   const auth = await requireCliSession(dir);
   const { keys, deviceId } = await readIdentity(auth, dir);
@@ -294,7 +292,7 @@ export async function publishBots(
       } catch {
         continue;
       }
-      if (reply && !signal.aborted) await send(auth, reply, signal, true);
+      if (reply && !signal.aborted) await send(auth, reply, { signal, isReply: true });
     }
   } catch (error) {
     if (!signal.aborted) throw error;
@@ -337,7 +335,7 @@ export async function connectRemote(options: {
           ciphertextBase64: toBase64(bytes),
           sentAt: new Date().toISOString(),
         },
-        signal,
+        { signal },
       );
       while (true) {
         const next = await inbox.next();

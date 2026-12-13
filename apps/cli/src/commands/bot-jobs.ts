@@ -1,3 +1,4 @@
+import { botFlags, resolveBotScope } from "./bot-command.js";
 import { randomUUID } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { jobBoard, jobReport, type CoreRpcClient } from "@kipivo/client";
@@ -31,23 +32,8 @@ export async function runBotJobs(
       "bot jobs complete --bot ID --job ID --note TEXT --confirm DIGEST",
       "Inspect bot jobs show before confirming. See docs/operations/bot-jobs.md for the manifest format.",
     ]);
-  const flag = (name: string) => {
-    const index = args.indexOf("--" + name);
-    if (index < 0) return;
-    const value = args[index + 1];
-    if (!value || value.startsWith("--")) throw new Error("Missing value for --" + name);
-    return value;
-  };
-  const need = (name: string) => {
-    const value = flag(name);
-    if (!value) throw new Error("Missing --" + name);
-    return value;
-  };
-  const botId = need("bot");
-  const workspaceId =
-    flag("workspace") ?? (await client.bots.list({})).find((bot) => bot.id === botId)?.workspaceId;
-  if (!workspaceId) throw new Error("Unknown Bot");
-  const scope = { botId, workspaceId };
+  const { flag, required: need } = botFlags(args);
+  const scope = await resolveBotScope(client, need("bot"), flag("workspace"));
   const api = client.botJobs;
   const summary = (job: BotJob) => ({
     id: job.id,

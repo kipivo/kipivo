@@ -1,16 +1,9 @@
 import type { CoreRpcClient } from "@kipivo/client";
 import { KnowledgeModeSchema, KnowledgeNoteInputSchema } from "@kipivo/protocol/domain";
-
+import type { BotToolCommand } from "./bot-command.js";
 export async function runKnowledge(
   api: CoreRpcClient["botKnowledge"],
-  scope: { workspaceId: string; botId: string },
-  command: string,
-  projects: string[],
-  target: () => string,
-  flag: (name: string) => string | undefined,
-  need: (name: string) => string,
-  confirm: () => void,
-  print: (result: unknown) => void,
+  { scope, command, projects, target, flag, required: need, confirm, print }: BotToolCommand,
 ) {
   const selection = () => ({ ...scope, projectId: target() });
   const search = () => ({
