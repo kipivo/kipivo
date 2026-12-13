@@ -1,0 +1,45 @@
+apps/desktop/tests/bot-workbench.test.mjs
+  s_d4677f991ef9c9::t_179d86274dfda5 3-10,57-103
+apps/desktop/src/routes/index.tsx
+  s_d4677f991ef9c9::t_7cb45e2f2354a4 1,425,1135-1145,1362
+apps/desktop/src/components/bot-workbench.tsx
+  s_d4677f991ef9c9::t_7cb45e2f2354a4 1,9,13,28,40-41,47-54,100,156-157,163-166,192,204-300
+apps/desktop/src/components/use-bot-activity.ts
+  s_d4677f991ef9c9::t_7cb45e2f2354a4 1-83
+packages/daemon/src/bot-workbench.ts
+  s_d4677f991ef9c9::t_be4dcafc509b44 202-267
+  s_d4677f991ef9c9::t_9142a032d4575d 130,162,198-201,268-269,393-395
+docs/operations/bot-workbench.md
+  s_d4677f991ef9c9::t_be4dcafc509b44 12-17
+apps/desktop/src/lib/bot-workbench.ts
+  s_d4677f991ef9c9::t_7cb45e2f2354a4 51-87,108,113
+  s_d4677f991ef9c9::t_0c05ca7ec13e72 88-107,109-112
+apps/desktop/src/components/bot-pane.tsx
+  s_d4677f991ef9c9::t_d112cc122d757f 282
+apps/desktop/src/components/bot-quick-access.tsx
+  s_d4677f991ef9c9::t_e4e6080ccf1834 10
+packages/contract/src/core/bot-workbench.ts
+  s_d4677f991ef9c9::t_9b57639524d6e4 12
+packages/daemon/src/bot-workbench.test.ts
+  s_d4677f991ef9c9::t_f1bbedd29e8b96 121-125
+packages/i18n/src/desktop/bot-workbench.ts
+  s_d4677f991ef9c9::t_37052a9c337f5c 4-19,102-116
+packages/protocol/src/domain/bot-workbench.ts
+  s_d4677f991ef9c9::t_2ef1e57a8f7198 36-37,49-57
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.6.24",
+  "base_commit_sha": "0c714516b5629c8622c1bf80b62d90f35a648f0c",
+  "prompts": {},
+  "sessions": {
+    "s_d4677f991ef9c9": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a26948-4d46-7850-be4d-bff71f744bc8",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "Zack <heyloyep@gmail.com>"
+    }
+  }
+}
