@@ -1,0 +1,25 @@
+packages/daemon/src/runtime/daemon-bots.ts
+  s_d4677f991ef9c9::t_b3d916a0cace1f 1-92
+packages/daemon/src/runtime/daemon-engine.ts
+  s_d4677f991ef9c9::t_3fce586a5bb246 1-101
+packages/daemon/src/runtime/daemon-host.ts
+  s_d4677f991ef9c9::t_bccb862b7de349 1-80
+packages/daemon/src/runtime/daemon-services.ts
+  s_d4677f991ef9c9::t_4cd22ed0da19a3 8-11,19-24,26,34-39,48
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.6.24",
+  "base_commit_sha": "c78f16b56a3520b69e9f24846c99402a39570a3a",
+  "prompts": {},
+  "sessions": {
+    "s_d4677f991ef9c9": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a26948-4d46-7850-be4d-bff71f744bc8",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "Zack <heyloyep@gmail.com>"
+    }
+  }
+}
