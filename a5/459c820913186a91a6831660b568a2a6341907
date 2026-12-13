@@ -1,0 +1,31 @@
+crates/runner/src/main.rs
+  s_d4677f991ef9c9::t_aec31060c9f088 87-97
+crates/runner/src/sandbox/diagnostics.rs
+  s_d4677f991ef9c9::t_0df47ccca1f76f 1-104
+crates/runner/src/sandbox/docker.rs
+  s_d4677f991ef9c9::t_c98a79325d5282 87-95,99-141,143,147-187,197-198
+crates/runner/src/sandbox/mod.rs
+  s_d4677f991ef9c9::t_4c194f0d1171ce 3,7
+crates/runner/src/sandbox/snapshot.rs
+  s_d4677f991ef9c9::t_745938d3ed4b7d 93-109
+crates/runner/tests/bot.rs
+  s_d4677f991ef9c9::t_f4b7462a55eaad 235-413
+docs/operations/bot-sandbox.md
+  s_d4677f991ef9c9::t_3845bfce0836be 17,33-58,75-81
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.6.24",
+  "base_commit_sha": "a5459c820913186a91a6831660b568a2a6341907",
+  "prompts": {},
+  "sessions": {
+    "s_d4677f991ef9c9": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a26948-4d46-7850-be4d-bff71f744bc8",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "Zack <heyloyep@gmail.com>"
+    }
+  }
+}
