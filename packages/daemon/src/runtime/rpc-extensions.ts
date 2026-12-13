@@ -104,11 +104,14 @@ export function evolutionRoutes(api: RpcContract, { bestOfN }: Pick<DaemonServic
 }
 export function providerRoutes(
   api: RpcContract,
-  { providerRegistry }: Pick<DaemonServices, "providerRegistry">,
+  { providerRegistry, storage }: Pick<DaemonServices, "providerRegistry" | "storage">,
   fetchImpl?: typeof fetch,
 ) {
   return {
     providers: {
+      remove: api.providers.remove.handler(({ input }) =>
+        providerRegistry.removeModel(input, (name) => storage.bots.usesModelProfile(name)),
+      ),
       availableModels: api.providers.availableModels.handler(({ input }) =>
         providerRegistry.availableModels(input, fetchImpl),
       ),

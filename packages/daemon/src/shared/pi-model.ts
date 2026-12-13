@@ -54,6 +54,11 @@ function modelFailure(status: number, detail = "") {
     return "BOT_MODEL_QUOTA";
   if (/invalid[_ ]api[_ ]key|authentication_error|unauthorized/i.test(detail))
     return "BOT_MODEL_AUTH";
+  if (
+    status === 404 ||
+    /model[_ ]not[_ ]found|unknown model|invalid model id|model .*does not exist/i.test(detail)
+  )
+    return "BOT_MODEL_ENDPOINT";
   if (status === 408 || status === 504 || /timed? ?out|timeout/i.test(detail))
     return "BOT_MODEL_TIMEOUT";
   if (

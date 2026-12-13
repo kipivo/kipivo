@@ -367,6 +367,45 @@ for (const engine of [chromium, webkit]) {
     );
 
     await t.test(
+      "model profiles keep literal input, require confirmation and keep shared keys",
+      async (t) => {
+        const { page, click, button, activate } = await open(t, "?settings&profiles");
+        const literalInputs = async (fields, count) => {
+          assert.equal(await fields.count(), count);
+          for (const field of await fields.all()) {
+            assert.equal(await field.getAttribute("autocorrect"), "off");
+            assert.equal(await field.getAttribute("autocapitalize"), "none");
+            assert.equal(await field.getAttribute("spellcheck"), "false");
+          }
+        };
+        await activate(button("核对模型").first());
+        await page.getByText(/服务返回的列表中没有此模型/).waitFor();
+        await activate(button("添加模型").first());
+        await page.getByLabel("输入或搜索模型 ID").waitFor();
+        await literalInputs(page.locator("form input"), 2);
+        await activate(button("添加模型").first());
+        await activate(page.locator("summary").filter({ hasText: "添加自定义" }));
+        await literalInputs(page.locator('details input[type="text"]'), 3);
+        const name = page.getByLabel(/配置名称/);
+        await name.fill("deepseek-v4-flash");
+        await click("移除配置 Beta");
+        await page.getByText(/移除“Beta”.*model-1.*密钥和其他配置都会保留/).waitFor();
+        await click("取消");
+        assert.equal(await button("确认移除").count(), 0);
+        assert.equal(await page.getByText("2 个配置共用密钥").count(), 2);
+        await click("移除配置 Alpha");
+        await click("确认移除");
+        await page.getByText(/有 Bot 正在使用/).waitFor();
+        await click("移除配置 Beta");
+        await click("确认移除");
+        await button("移除配置 Beta").waitFor({ state: "detached" });
+        await page.getByText(/已移除配置“Beta”/).waitFor();
+        assert.equal(await page.getByText("2 个配置共用密钥").count(), 0);
+        assert.equal(await page.getByText("密钥已就绪").count(), 1);
+        assert.equal(await name.inputValue(), "deepseek-v4-flash");
+      },
+    );
+    await t.test(
       "settings protect drafts, target the selected key and verify online backups",
       async (t) => {
         const { page, click, activate } = await open(t, "?settings");

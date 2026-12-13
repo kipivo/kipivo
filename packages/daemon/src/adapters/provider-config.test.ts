@@ -45,9 +45,26 @@ test("compatible providers require a URL and pick up key changes between runs", 
   const result = await registry.testProfile("two", async (url, init) => {
     assert.equal(url, baseUrl + "/models");
     assert.equal(new Headers(init?.headers).get("authorization"), "Bearer two");
-    return new Response("{}");
+    assert.equal(init?.method, "GET");
+    return Response.json({ data: [{ id: "local" }] });
   });
   assert.equal(result.ok, true);
+  assert.equal(result.catalog, "listed");
+  for (const body of ["{}", "<html>login</html>", "x".repeat(4194305)]) {
+    const invalid = await registry.testProfile("two", async () => new Response(body));
+    assert.equal(invalid.ok, false);
+    assert.equal(invalid.catalog, "invalid");
+  }
+  const missing = await registry.testProfile("two", async () =>
+    Response.json({ data: [{ id: "local-v2" }] }),
+  );
+  assert.equal(missing.ok, false);
+  assert.equal(missing.catalog, "missing");
+  const error = await registry.testProfile(
+    "two",
+    async () => new Response("private response", { status: 403 }),
+  );
+  assert.equal(error.detail, "Provider returned HTTP 403");
 });
 
 test("an extra model follows the same endpoint and vault entry without copying the secret or changing the default", async (t) => {
@@ -114,4 +131,61 @@ test("an extra model follows the same endpoint and vault entry without copying t
   );
   assert.equal(called, false);
   assert.equal(registry.loadProfiles().length, 1);
+});
+
+test("removal only changes the selected profile and preserves the shared vault reference", (t) => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "kipivo-remove-"));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const shared = {
+    provider: "openai-compatible" as const,
+    baseUrl: "https://example.test/v1",
+    secretKeyName: "vault.shared",
+  };
+  const first = {
+    ...shared,
+    name: "One",
+    modelId: "one",
+    priority: 1,
+    contextWindow: 8192,
+    maxTokens: 1024,
+  };
+  const second = { ...shared, name: "Two", modelId: "two" };
+  const registry = new ProviderRegistry(dir, () => "fixture-secret");
+  registry.saveProfiles([first, second]);
+  const target = { profileName: second.name, modelRevision: profileIdentity(second) };
+  const snapshot = registry.getPoolSnapshot();
+  assert.equal(
+    registry.removeModel({ ...target, modelRevision: profileIdentity(first) }, () => false),
+    "stale",
+  );
+  assert.equal(
+    registry.removeModel(target, (name) => name === second.name),
+    "in-use",
+  );
+  assert.equal(registry.getPoolSnapshot(), snapshot);
+  assert.equal(
+    registry.removeModel(target, () => false),
+    "removed",
+  );
+  assert.equal(
+    registry.removeModel(target, () => false),
+    "stale",
+  );
+  assert.deepEqual(registry.listWithStatus(), [{ ...first, hasApiKey: true }]);
+  assert.equal(registry.getPoolSnapshot().listProfiles().length, 1);
+  assert.equal(snapshot.listProfiles().length, 2);
+  const reopened = new ProviderRegistry(dir, () => undefined);
+  assert.deepEqual(reopened.loadProfiles(), [first]);
+  assert.equal(
+    reopened.removeModel(
+      { profileName: first.name, modelRevision: profileIdentity(first) },
+      () => false,
+    ),
+    "last",
+  );
+  reopened.saveProfiles([first, second]);
+  assert.equal(
+    reopened.removeModel(target, () => false),
+    "removed",
+  );
 });

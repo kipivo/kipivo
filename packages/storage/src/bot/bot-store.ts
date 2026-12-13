@@ -37,6 +37,12 @@ export class BotStore {
   constructor(db: DatabaseSync) {
     this.#db = db;
   }
+  usesModelProfile(name: string) {
+    return Boolean(
+      this.#db.prepare("SELECT 1 FROM bots WHERE model_profile = ? LIMIT 1").get(name),
+    );
+  }
+
   insert(b: Bot) {
     this.#db
       .prepare(`INSERT INTO bots(id,workspace_id,name,avatar,instructions,model_profile,skills_json,environment,memory,created_at)

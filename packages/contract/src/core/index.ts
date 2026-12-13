@@ -621,6 +621,7 @@ export const coreContract = {
       ),
   },
   providers: {
+    remove: oc.input(modelSource).output(z.enum(["removed", "stale", "last", "in-use"])),
     availableModels: oc.input(modelSource).output(z.array(z.string())),
     addModel: oc
       .input(
@@ -668,6 +669,7 @@ export const coreContract = {
         profileName: z.string(),
         provider: z.string(),
         modelId: z.string(),
+        catalog: z.enum(["listed", "missing", "invalid"]).optional(),
         detail: z.string(),
       }),
     ),

@@ -34,6 +34,7 @@ const requestErrors = {
   BOT_MODEL_TIMEOUT: "bot.modelTimeout",
   BOT_MODEL_AUTH: "bot.modelAuth",
   BOT_MODEL_QUOTA: "bot.modelQuota",
+  BOT_MODEL_ENDPOINT: "bot.modelEndpoint",
   BOT_MODEL_FAILED: "bot.modelFailed",
   BOT_KEY_REQUIRED: "bot.configureModel",
 } as const;

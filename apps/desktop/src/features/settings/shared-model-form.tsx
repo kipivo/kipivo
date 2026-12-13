@@ -4,6 +4,13 @@ import { Button } from "@kipivo/ui/web";
 import { useState } from "react";
 
 type Profile = Awaited<ReturnType<CoreRpcClient["providers"]["list"]>>[number];
+export const modelInputProps = {
+  autoCorrect: "off",
+  autoCapitalize: "none",
+  spellCheck: false,
+  autoComplete: "off",
+} as const;
+
 const field = "min-w-0 w-full rounded-md border border-border bg-background px-2.5 py-1.5 text-xs";
 
 export function SharedModelForm({
@@ -90,6 +97,7 @@ export function SharedModelForm({
       </p>
       <div className="flex items-center gap-2">
         <input
+          {...modelInputProps}
           type="text"
           autoFocus
           required
@@ -141,6 +149,7 @@ export function SharedModelForm({
       <label className="flex items-center gap-2">
         <span className="shrink-0">{t("settings.profileLabel")}</span>
         <input
+          {...modelInputProps}
           className={field}
           value={name}
           maxLength={120}

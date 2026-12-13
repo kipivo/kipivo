@@ -129,6 +129,27 @@ function modelRequest(profile: ModelProviderProfile, apiKey: string) {
   };
 }
 
+async function readModelCatalog(res: Response) {
+  if (!res.body) return undefined;
+  const reader = res.body.getReader();
+  const chunks: Buffer[] = [];
+  let total = 0;
+  while (true) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    total += value.byteLength;
+    if (total > 4 * 1024 * 1024) {
+      await reader.cancel();
+      return undefined;
+    }
+    chunks.push(Buffer.from(value));
+  }
+  const data = z
+    .object({ data: z.array(z.object({ id: z.string() })) })
+    .parse(JSON.parse(Buffer.concat(chunks).toString("utf8"))).data;
+  return data;
+}
+
 export class ProviderRegistry {
   readonly #stateDir: string;
   readonly #resolveSecret: (secretKeyName: string) => string | undefined;
@@ -288,29 +309,29 @@ export class ProviderRegistry {
     return "added" as const;
   }
 
+  removeModel(input: ModelSource, inUse: (name: string) => boolean) {
+    const profiles = this.loadProfiles();
+    const target = profiles.find((p) => p.name === input.profileName);
+    if (!target || profileIdentity(target) !== input.modelRevision) return "stale" as const;
+    if (profiles.length === 1) return "last" as const;
+    if (inUse(target.name)) return "in-use" as const;
+    // A vault entry may still be shared. Only modify the provider registry.
+    this.saveProfiles(profiles.filter((p) => p !== target));
+    return "removed" as const;
+  }
+
   async availableModels(input: ModelSource, fetchImpl: typeof fetch = globalThis.fetch) {
     const resolved = this.#source(this.loadProfiles(), input);
     if (!resolved) return [];
     const { url, init } = modelRequest(resolved.source, resolved.apiKey);
     try {
       const res = await fetchImpl(url, init);
-      if (!res.ok || !res.body) return [];
-      const reader = res.body.getReader();
-      const chunks: Buffer[] = [];
-      let total = 0;
-      while (true) {
-        const { done, value } = await reader.read();
-        if (done) break;
-        total += value.byteLength;
-        if (total > 4 * 1024 * 1024) {
-          await reader.cancel();
-          return [];
-        }
-        chunks.push(Buffer.from(value));
+      if (!res.ok) {
+        await res.body?.cancel();
+        return [];
       }
-      const data = z
-        .object({ data: z.array(z.object({ id: z.string() })) })
-        .parse(JSON.parse(Buffer.concat(chunks).toString("utf8"))).data;
+      const data = await readModelCatalog(res);
+      if (!data) return [];
       const ids = data
         .map((row) => row.id.trim())
         .filter(
@@ -333,6 +354,7 @@ export class ProviderRegistry {
     profileName: string;
     provider: string;
     modelId: string;
+    catalog?: "listed" | "missing" | "invalid";
     detail: string;
   }> {
     const profile = this.loadProfiles().find((p) => p.name === profileName);
@@ -360,13 +382,32 @@ export class ProviderRegistry {
     try {
       const { url, init } = modelRequest(profile, apiKey);
       const res = await fetchImpl(url, init);
-      await res.body?.cancel();
-      return {
-        ok: res.ok,
+      const info = {
         profileName: profile.name,
         provider: profile.provider,
         modelId: profile.modelId,
-        detail: res.ok ? `Connected (HTTP ${res.status})` : `Provider returned HTTP ${res.status}`,
+      };
+      if (!res.ok) {
+        await res.body?.cancel();
+        return { ...info, ok: false, detail: `Provider returned HTTP ${res.status}` };
+      }
+      const models = await readModelCatalog(res).catch(() => undefined);
+      if (!models) {
+        return {
+          ...info,
+          ok: false,
+          catalog: "invalid",
+          detail: "Invalid model catalog. Check the base URL.",
+        };
+      }
+      const listed = models.some(({ id }) => id.trim() === profile.modelId);
+      return {
+        ...info,
+        ok: listed,
+        catalog: listed ? "listed" : "missing",
+        detail: listed
+          ? "Model listed. Chat generation was not tested."
+          : "Model not listed. Verify the model ID and base URL.",
       };
     } catch {
       return {

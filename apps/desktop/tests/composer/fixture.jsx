@@ -171,10 +171,28 @@ const account = {
   apiBaseUrl: "",
 };
 const health = { version: "1.0", hostId: "fixture", runnerConnected: true };
+let settingsProfiles = profiles
+  .slice(0, f.has("profiles") ? 2 : 1)
+  .map((p) => ({ ...p, secretKeyName: "fixture.key" }));
 const client = {
   rpc: {
     ...rpc,
-    providers: { list: async () => [{ ...profiles[0], secretKeyName: "fixture.key" }] },
+    providers: {
+      list: async () => settingsProfiles,
+      test: async ({ profileName }) => ({
+        profileName,
+        modelId: "model-0",
+        ok: false,
+        catalog: "missing",
+      }),
+      remove: async ({ profileName, modelRevision }) => {
+        const target = settingsProfiles.find((p) => p.name === profileName);
+        if (!target || target.modelRevision !== modelRevision) return "stale";
+        if (target.name === "Alpha") return "in-use";
+        settingsProfiles = settingsProfiles.filter((p) => p !== target);
+        return "removed";
+      },
+    },
     mcp: { list: async () => ({ servers: [], tools: [] }) },
     backup: {
       create: async () => ({ backupPath: "fixture.db", pagesCopied: 7 }),

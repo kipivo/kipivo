@@ -1698,7 +1698,12 @@ async function chatFixture(t) {
     assert.equal(req.url, "/" + model + "/v1/chat/completions");
     models.push(model);
     const mode = responses.shift();
-    const error = { message: "Service unavailable due to capacity (private diagnostic)" };
+    const error = {
+      message:
+        mode === "unknown-model"
+          ? "model_not_found (private diagnostic)"
+          : "Service unavailable due to capacity (private diagnostic)",
+    };
     if (typeof mode === "number") {
       res.writeHead(mode, {
         "content-type": "application/json",
@@ -1787,6 +1792,42 @@ async function chatFixture(t) {
     comparisonInputs,
   };
 }
+
+test("removing a profile protects Bot defaults and leaves its shared key usable after restart", async (t) => {
+  const { rpc, restart } = await chatFixture(t);
+  const main = (await rpc.providers.list()).find((p) => p.name === "main");
+  const source = { profileName: main.name, modelRevision: main.modelRevision };
+  assert.equal(await rpc.providers.remove(source), "in-use");
+  assert.equal(
+    await rpc.providers.addModel({ ...source, name: "extra", modelId: "extra" }),
+    "added",
+  );
+  const extra = (await rpc.providers.list()).find((p) => p.name === "extra");
+  assert.equal(
+    await rpc.providers.remove({ profileName: extra.name, modelRevision: extra.modelRevision }),
+    "removed",
+  );
+  const reopened = await restart();
+  assert.deepEqual(
+    (await reopened.providers.list()).map((p) => [p.name, p.hasApiKey]),
+    [
+      ["main", true],
+      ["light", true],
+    ],
+  );
+});
+
+test("an unknown chat endpoint or model reports configuration trouble without retrying or exposing details", async (t) => {
+  const { rpc, responses, input, models } = await chatFixture(t);
+  responses.push(404, "unknown-model");
+  for (const request of [rpc.botWorkbench.chat, rpc.bots.ask]) {
+    await assert.rejects(
+      request(input()),
+      (e) => e.code === "BAD_REQUEST" && e.message === "BOT_MODEL_ENDPOINT",
+    );
+  }
+  assert.deepEqual(models, ["main", "main"]);
+});
 
 test("one thread can switch profiles across CLI, main and floating chat without changing the Bot", async (t) => {
   const { root, models, responses, history, rpc, scope, input, usage, restart } =

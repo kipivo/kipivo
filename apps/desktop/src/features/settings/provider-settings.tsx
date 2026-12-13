@@ -1,4 +1,4 @@
-import { SharedModelForm } from "./shared-model-form";
+import { modelInputProps, SharedModelForm } from "./shared-model-form";
 import { useCallback, useState } from "react";
 import { useTranslations } from "@kipivo/i18n/desktop";
 import type { KipivoClient } from "@kipivo/client";
@@ -92,12 +92,42 @@ export function useProviderSettings({
     }
   }
 
+  async function handleRemoveProvider(profile: ProviderStatusItem) {
+    if (!connected || savingProfile || testing || sharing) return;
+    setSavingProfile(true);
+    setDrawerNotice(null);
+    try {
+      const result = await client.rpc.providers.remove({
+        profileName: profile.name,
+        modelRevision: profile.modelRevision,
+      });
+      const messages = {
+        removed: t("settings.profileRemoved", { name: profile.name }),
+        stale: t("settings.profileChanged"),
+        last: t("settings.lastProfile"),
+        "in-use": t("settings.profileInUse", { name: profile.name }),
+      };
+      setDrawerNotice(messages[result]);
+      if (result === "removed" || result === "stale") await loadProviders();
+    } catch {
+      setDrawerNotice(t("settings.removeProfileError"));
+    } finally {
+      setSavingProfile(false);
+    }
+  }
+
   async function handleTestProvider(profileName: string) {
     if (!connected || testing) return;
     setTesting(profileName);
     try {
       const res = await client.rpc.providers.test({ profileName });
-      setDrawerNotice(`${res.ok ? "✓" : "✕"} ${res.profileName} (${res.modelId}): ${res.detail}`);
+      const messages = {
+        listed: t("settings.modelListed"),
+        missing: t("settings.modelMissing"),
+        invalid: t("settings.invalidCatalog"),
+      };
+      const detail = res.catalog ? messages[res.catalog] : res.detail;
+      setDrawerNotice(`${res.ok ? "✓" : "✕"} ${res.profileName} (${res.modelId}): ${detail}`);
     } catch {
       setDrawerNotice(t("settings.testFailed"));
     } finally {
@@ -126,6 +156,7 @@ export function useProviderSettings({
     keyUsers,
     handleAddProviderProfile,
     handleTestProvider,
+    handleRemoveProvider,
     setDrawerNotice,
     dirty: Boolean(
       newProfileName ||
@@ -156,8 +187,11 @@ export function ProviderSettings({
     loadProviders,
     keyUsers,
     handleTestProvider,
+    handleRemoveProvider,
     setDrawerNotice,
   } = state;
+  const [confirming, setConfirming] = useState<string>();
+  const removeDisabled = !connected || savingProfile || !!testing || !!sharing;
   return (
     <div className="space-y-4">
       <p className="text-xs text-muted-foreground">{t("settings.profiles")}</p>
@@ -190,6 +224,7 @@ export function ProviderSettings({
                   aria-expanded={sharing === p.modelRevision}
                   onClick={() => {
                     setDrawerNotice(null);
+                    setConfirming(undefined);
                     setSharing(sharing === p.modelRevision ? undefined : p.modelRevision);
                   }}
                 >
@@ -204,13 +239,52 @@ export function ProviderSettings({
               <Button
                 size="sm"
                 variant="secondary"
-                disabled={!connected || !!testing}
+                disabled={!connected || !!testing || savingProfile}
                 loading={testing === p.name}
                 onClick={() => void handleTestProvider(p.name)}
               >
                 {t("settings.test")}
               </Button>
+              <Button
+                size="sm"
+                variant="ghost"
+                className="text-destructive"
+                aria-label={t("settings.removeProfile", { name: p.name })}
+                aria-expanded={confirming === p.modelRevision}
+                disabled={removeDisabled}
+                onClick={() => {
+                  setDrawerNotice(null);
+                  setConfirming(confirming === p.modelRevision ? undefined : p.modelRevision);
+                }}
+              >
+                {t("settings.remove")}
+              </Button>
             </div>
+            {confirming === p.modelRevision && connected && (
+              <div
+                role="group"
+                aria-label={t("settings.removeProfile", { name: p.name })}
+                className="mt-2 flex flex-wrap items-center gap-2 border-t border-border pt-2"
+              >
+                <p className="min-w-0 flex-1 basis-48 break-words" role="alert">
+                  {t("settings.confirmRemoveProfile", { name: p.name, model: p.modelId })}
+                </p>
+                <Button variant="secondary" size="sm" onClick={() => setConfirming(undefined)}>
+                  {t("common.cancel")}
+                </Button>
+                <Button
+                  variant="destructive"
+                  size="sm"
+                  disabled={removeDisabled}
+                  onClick={() => {
+                    setConfirming(undefined);
+                    void handleRemoveProvider(p);
+                  }}
+                >
+                  {t("settings.confirmRemove")}
+                </Button>
+              </div>
+            )}
             {sharing === p.modelRevision && connected && (
               <SharedModelForm
                 source={p}
@@ -254,6 +328,7 @@ function NewProviderForm({ state }: { state: State }) {
   return (
     <div className="space-y-3 pt-3">
       <TextField
+        {...modelInputProps}
         type="text"
         disabled={savingProfile}
         value={newProfileName}
@@ -275,6 +350,7 @@ function NewProviderForm({ state }: { state: State }) {
         ]}
       />
       <TextField
+        {...modelInputProps}
         type="text"
         disabled={savingProfile}
         value={newModelId}
@@ -282,6 +358,7 @@ function NewProviderForm({ state }: { state: State }) {
         label={t("settings.model")}
       />
       <TextField
+        {...modelInputProps}
         type="text"
         disabled={savingProfile}
         value={newBaseUrl}
