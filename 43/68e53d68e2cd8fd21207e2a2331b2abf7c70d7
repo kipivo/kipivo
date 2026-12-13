@@ -1,0 +1,23 @@
+docs/adr/ADR-016.md
+  s_d4677f991ef9c9::t_082ccec5620706 38-41
+tools/architecture-checks/run.mjs
+  s_d4677f991ef9c9::t_2845d8b581be40 366-391
+tools/architecture-checks/run.test.mjs
+  s_d4677f991ef9c9::t_3092b765c57112 205-224
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.6.24",
+  "base_commit_sha": "4368e53d68e2cd8fd21207e2a2331b2abf7c70d7",
+  "prompts": {},
+  "sessions": {
+    "s_d4677f991ef9c9": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a26948-4d46-7850-be4d-bff71f744bc8",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "Zack <heyloyep@gmail.com>"
+    }
+  }
+}
