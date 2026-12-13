@@ -18,7 +18,7 @@ catalog:
   "@voidmix/drizzle": "0.5.1"
   "@voidmix/env": "0.1.0"
   "@voidmix/intl": "1.0.0"
-  "@voidmix/ui": "0.4.2"
+  "@voidmix/ui": "0.6.0"
   better-auth: "1.7.30"
   better-call: "1.4.9"
   drizzle-orm: "1.0.0-rc.6"
@@ -58,5 +58,5 @@ minimumReleaseAgeExclude:
   - "@voidmix/env@0.1.0"
   - "@voidmix/intl@1.0.0"
   - "@voidmix/themes@0.2.1"
-  - "@voidmix/ui@0.4.2"
+  - "@voidmix/ui@0.6.0"
   - nitro@3.0.261211-rc
