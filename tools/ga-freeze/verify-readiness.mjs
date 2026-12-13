@@ -105,11 +105,18 @@ record(
 );
 
 // 7. GA 6-Gate Acceptance Matrix test suite present
-const matrixPath = path.join(REPO_ROOT, "packages", "daemon", "src", "acceptance-matrix.test.ts");
+const matrixPath = path.join(
+  REPO_ROOT,
+  "packages",
+  "daemon",
+  "src",
+  "runtime",
+  "acceptance-matrix.test.ts",
+);
 record(
   "GA 6-gate minimum acceptance matrix suite",
   fs.existsSync(matrixPath),
-  fs.existsSync(matrixPath) ? "packages/daemon/src/acceptance-matrix.test.ts" : "Missing",
+  fs.existsSync(matrixPath) ? "packages/daemon/src/runtime/acceptance-matrix.test.ts" : "Missing",
 );
 
 // 8. CI workflow + Host Runtime installer + Sidecar stager present

@@ -104,3 +104,27 @@ test("enforces packages/daemon internal layer DAG and blocks cross-domain cycles
     fs.rmSync(dir, { recursive: true, force: true });
   }
 });
+
+test("enforces packages/storage internal layer isolation across core, bot, and assistant", () => {
+  const dir = createTempRepo({
+    "packages/storage/package.json": JSON.stringify({ name: "@kipivo/storage", dependencies: {} }),
+    "packages/storage/src/core/run-store.ts": "export const r = 1;\n",
+    "packages/storage/src/bot/bad.ts":
+      'import { r } from "../core/run-store.js";\nexport const b = r;\n',
+    "packages/storage/src/assistant/bad.ts":
+      'import { b } from "../bot/bad.js";\nexport const a = b;\n',
+    "packages/storage/src/sqlite-storage.ts":
+      'import { r } from "./core/run-store.js";\nexport const s = r;\n',
+  });
+
+  try {
+    const errors = checkWorkspaceArchitecture(dir);
+    assert.equal(errors.length, 2, `Expected 2 errors, got: ${errors.join("\n")}`);
+    assert.ok(errors.some((e) => e.includes("bot/bad.ts") && e.includes('"bot" -> "core"')));
+    assert.ok(
+      errors.some((e) => e.includes("assistant/bad.ts") && e.includes('"assistant" -> "bot"')),
+    );
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});

@@ -1,5 +1,5 @@
-import { SearchStore, type SearchHit } from "./search-store.js";
-import { RunStore } from "./run-store.js";
+import { SearchStore, type SearchHit } from "./core/search-store.js";
+import { RunStore } from "./core/run-store.js";
 import {
   ProactiveStore,
   type GoalRecord,
@@ -7,22 +7,22 @@ import {
   type GoalProgressRecord,
   type RoutineRecord,
   type StoredMemoryEntryRecord,
-} from "./proactive-store.js";
-import { ReviewStore } from "./review-store.js";
+} from "./assistant/proactive-store.js";
+import { ReviewStore } from "./core/review-store.js";
 import {
   ExecutionLedger,
   type CommandReceiptRecord,
   type OutboxRecord,
-} from "./execution-ledger.js";
-import { AssistantStore } from "./assistant.js";
-import { BotMcpStore } from "./bot-mcp.js";
-import { BotAutomationStore } from "./bot-automations.js";
-import { BotKnowledgeStore } from "./bot-knowledge.js";
-import { BotStudioStore } from "./bot-studio.js";
-import { BotLibraryStore } from "./bot-library.js";
-import { BotJobStore } from "./bot-jobs.js";
-import { BotPlanStore } from "./bot-plans.js";
-import { BotStore } from "./bot-store.js";
+} from "./core/execution-ledger.js";
+import { AssistantStore } from "./assistant/assistant.js";
+import { BotMcpStore } from "./bot/bot-mcp.js";
+import { BotAutomationStore } from "./bot/bot-automations.js";
+import { BotKnowledgeStore } from "./bot/bot-knowledge.js";
+import { BotStudioStore } from "./bot/bot-studio.js";
+import { BotLibraryStore } from "./bot/bot-library.js";
+import { BotJobStore } from "./bot/bot-jobs.js";
+import { BotPlanStore } from "./bot/bot-plans.js";
+import { BotStore } from "./bot/bot-store.js";
 import fs from "node:fs";
 import path from "node:path";
 import { backup, DatabaseSync } from "node:sqlite";
@@ -47,6 +47,53 @@ export interface SqliteStorageOptions {
   dbPath: string;
   resetOnSchemaMismatch?: boolean;
 }
+
+export type BotStorageSlice = Pick<
+  SqliteStorage,
+  | "bots"
+  | "botMcp"
+  | "botAutomations"
+  | "botKnowledge"
+  | "botJobs"
+  | "botStudio"
+  | "botLibrary"
+  | "botPlans"
+  | "getWorkspaceBot"
+  | "runInTransaction"
+>;
+
+export type AssistantStorageSlice = Pick<
+  SqliteStorage,
+  | "assistant"
+  | "bots"
+  | "botLibrary"
+  | "botJobs"
+  | "listGoals"
+  | "getGoal"
+  | "listGoalTasks"
+  | "listGoalProgress"
+  | "runInTransaction"
+>;
+
+export type ProactiveStorageSlice = Pick<
+  SqliteStorage,
+  | "insertGoal"
+  | "getGoal"
+  | "listGoals"
+  | "updateGoal"
+  | "insertGoalTask"
+  | "listGoalTasks"
+  | "updateGoalTask"
+  | "insertGoalProgress"
+  | "listGoalProgress"
+  | "insertRoutine"
+  | "listRoutines"
+  | "listDueRoutines"
+  | "markRoutineTriggered"
+  | "upsertMemoryEntry"
+  | "listMemoryEntries"
+  | "runInTransaction"
+>;
 
 export class SqliteStorage {
   readonly assistant: AssistantStore;

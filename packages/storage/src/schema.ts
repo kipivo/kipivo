@@ -1,11 +1,11 @@
-import { ASSISTANT_SQL } from "./assistant.js";
-import { BOT_MCP_SQL } from "./bot-mcp.js";
-import { BOT_AUTOMATIONS_SQL } from "./bot-automations.js";
-import { BOT_KNOWLEDGE_SQL } from "./bot-knowledge.js";
-import { BOT_STUDIO_SQL } from "./bot-studio.js";
-import { BOT_LIBRARY_SQL } from "./bot-library.js";
-import { BOT_JOBS_SQL } from "./bot-jobs.js";
-import { BOT_PLANS_SQL } from "./bot-plans.js";
+import { ASSISTANT_SQL } from "./assistant/assistant.js";
+import { BOT_MCP_SQL } from "./bot/bot-mcp.js";
+import { BOT_AUTOMATIONS_SQL } from "./bot/bot-automations.js";
+import { BOT_KNOWLEDGE_SQL } from "./bot/bot-knowledge.js";
+import { BOT_STUDIO_SQL } from "./bot/bot-studio.js";
+import { BOT_LIBRARY_SQL } from "./bot/bot-library.js";
+import { BOT_JOBS_SQL } from "./bot/bot-jobs.js";
+import { BOT_PLANS_SQL } from "./bot/bot-plans.js";
 import { createHash } from "node:crypto";
 
 export const SCHEMA_EPOCH = "canary-v1";

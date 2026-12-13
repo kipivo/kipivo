@@ -14,7 +14,7 @@ import {
   writeDiagnosticBundleFile,
   writeWorkspaceExportFile,
 } from "./backup-export.js";
-import { LocalFsStorage } from "./fs-storage.js";
+import { LocalFsStorage } from "./core/fs-storage.js";
 import { SqliteStorage } from "./sqlite-storage.js";
 
 test("Phase 3: online sqlite.backup() creates verifiable snapshot and rejects incompatible schema", async () => {

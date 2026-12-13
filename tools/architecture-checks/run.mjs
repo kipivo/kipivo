@@ -87,6 +87,18 @@ const DAEMON_LAYER_DEPS = {
   runtime: new Set(["runtime", "bot", "assistant", "adapters", "shared"]),
 };
 
+const STORAGE_LAYER_DEPS = {
+  core: new Set(["core"]),
+  bot: new Set(["bot"]),
+  assistant: new Set(["assistant"]),
+};
+const STORAGE_ROOT_FILES = new Set([
+  "index.ts",
+  "schema.ts",
+  "sqlite-storage.ts",
+  "backup-export.ts",
+]);
+
 const SOURCE_EXTENSIONS = new Set([".ts", ".tsx", ".js", ".jsx", ".mjs", ".cjs"]);
 
 function listWorkspaceUnits(rootDir) {
@@ -292,6 +304,28 @@ export function checkWorkspaceArchitecture(rootDir) {
               } else if (!allowedLayers.has(targetLayer)) {
                 errors.push(
                   `[${unit.key}/${relFile}] Illegal daemon layer dependency "${sourceLayer}" -> "${targetLayer}" via "${spec}". Allowed: [${[...allowedLayers].join(", ")}].`,
+                );
+              }
+            }
+          }
+        }
+
+        if (unit.key === "packages/storage" && spec.startsWith(".")) {
+          const srcRel = relFile.replace(/^src\//, "");
+          if (!STORAGE_ROOT_FILES.has(srcRel)) {
+            const sourceLayer = srcRel.split("/")[0];
+            const allowedLayers = STORAGE_LAYER_DEPS[sourceLayer];
+            if (!allowedLayers) {
+              errors.push(
+                `[${unit.key}/${relFile}] Source files in packages/storage/src must live under one of [${Object.keys(STORAGE_LAYER_DEPS).join(", ")}] (except root facade files).`,
+              );
+            } else {
+              const targetAbs = path.resolve(path.dirname(filePath), spec);
+              const targetRel = path.relative(srcDir, targetAbs).replaceAll(path.sep, "/");
+              const targetLayer = targetRel.split("/")[0];
+              if (!allowedLayers.has(targetLayer)) {
+                errors.push(
+                  `[${unit.key}/${relFile}] Illegal storage layer dependency "${sourceLayer}" -> "${targetLayer}" via "${spec}". Allowed: [${[...allowedLayers].join(", ")}].`,
                 );
               }
             }

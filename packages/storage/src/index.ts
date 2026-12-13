@@ -25,15 +25,21 @@ export {
   type WorkspaceExportBundle,
   type WorkspaceExportCounts,
 } from "./backup-export.js";
-export { LocalFsStorage, type StoredArtifactBlob } from "./fs-storage.js";
+export { LocalFsStorage, type StoredArtifactBlob } from "./core/fs-storage.js";
 export { BASELINE_SCHEMA_HASH, BASELINE_SCHEMA_SQL, SCHEMA_EPOCH } from "./schema.js";
-export { SqliteStorage, type SqliteStorageOptions } from "./sqlite-storage.js";
-export type { CommandReceiptRecord, OutboxRecord } from "./execution-ledger.js";
+export {
+  SqliteStorage,
+  type AssistantStorageSlice,
+  type BotStorageSlice,
+  type ProactiveStorageSlice,
+  type SqliteStorageOptions,
+} from "./sqlite-storage.js";
+export type { CommandReceiptRecord, OutboxRecord } from "./core/execution-ledger.js";
 export type {
   GoalRecord,
   GoalTaskRecord,
   GoalProgressRecord,
   RoutineRecord,
   StoredMemoryEntryRecord,
-} from "./proactive-store.js";
-export type { SearchHit } from "./search-store.js";
+} from "./assistant/proactive-store.js";
+export type { SearchHit } from "./core/search-store.js";

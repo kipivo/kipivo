@@ -26,11 +26,11 @@ import type {
   Task,
   Workspace,
 } from "@kipivo/protocol/domain";
-import type { LocalFsStorage } from "./fs-storage.js";
+import type { LocalFsStorage } from "./core/fs-storage.js";
 import { BASELINE_SCHEMA_HASH, SCHEMA_EPOCH } from "./schema.js";
-import { BotAutomationStore } from "./bot-automations.js";
-import { BotJobStore } from "./bot-jobs.js";
-import { BotPlanStore } from "./bot-plans.js";
+import { BotAutomationStore } from "./bot/bot-automations.js";
+import { BotJobStore } from "./bot/bot-jobs.js";
+import { BotPlanStore } from "./bot/bot-plans.js";
 import type { SqliteStorage } from "./sqlite-storage.js";
 
 export const WORKSPACE_EXPORT_FORMAT_VERSION = 6 as const;
