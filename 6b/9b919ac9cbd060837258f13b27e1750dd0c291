@@ -1,0 +1,27 @@
+apps/cli/src/commands/admin-account.ts
+  s_d4677f991ef9c9::t_827c4ff3a8469f 1-87
+apps/cli/src/commands/admin-host.ts
+  s_d4677f991ef9c9::t_5e8036ca42af7e 1-117
+apps/cli/src/commands/admin-mcp.ts
+  s_d4677f991ef9c9::t_4d86de70c3cf41 1-58
+apps/cli/src/commands/cli-help.ts
+  s_d4677f991ef9c9::t_467761e644cfeb 1-85
+apps/cli/src/commands/host-admin.ts
+  s_d4677f991ef9c9::t_cd237476da4a2b 1,4,6,8-10,26-33,41-75
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.6.24",
+  "base_commit_sha": "6b9b919ac9cbd060837258f13b27e1750dd0c291",
+  "prompts": {},
+  "sessions": {
+    "s_d4677f991ef9c9": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a26948-4d46-7850-be4d-bff71f744bc8",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "Zack <heyloyep@gmail.com>"
+    }
+  }
+}
