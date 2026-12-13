@@ -1,0 +1,32 @@
+ARCHITECTURE.md
+  h_f0766e80fd3864 161
+apps/cli/src/cli-args.ts
+  h_f0766e80fd3864 1-104
+apps/cli/src/cli-runner.ts
+  h_f0766e80fd3864 4-11,16-17,19-24,26,117-127,170-180,182-196,198-203,205-217
+apps/cli/src/commands/host-admin.ts
+  h_f0766e80fd3864 1-396
+apps/cli/src/commands/proactive-ops.ts
+  h_f0766e80fd3864 1-242
+apps/cli/src/commands/workspace-ops.ts
+  h_f0766e80fd3864 1-546
+apps/desktop/src-tauri/src/bot_browser.rs
+  h_f0766e80fd3864 15-18
+apps/desktop/tests/bot-browser.test.mjs
+  h_f0766e80fd3864 6
+docs/adr/ADR-016.md
+  h_f0766e80fd3864 1-41
+docs/adr/README.md
+  h_f0766e80fd3864 3-20
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.6.24",
+  "base_commit_sha": "7864481fd13fe5f2a4fae8ba54a824582dc82881",
+  "prompts": {},
+  "humans": {
+    "h_f0766e80fd3864": {
+      "author": "Zack <heyloyep@gmail.com>"
+    }
+  }
+}
