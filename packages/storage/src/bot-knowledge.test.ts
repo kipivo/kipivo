@@ -7,6 +7,10 @@ test("knowledge stores only hashed terms and removes the postings on rebuild or 
   const db = new DatabaseSync(":memory:");
   t.after(() => db.close());
   db.exec(`CREATE TABLE bot_folders(project_id TEXT PRIMARY KEY,workspace_id TEXT,bot_id TEXT);
+   CREATE TABLE bots(id TEXT PRIMARY KEY,workspace_id TEXT);
+   CREATE TABLE tasks(id TEXT PRIMARY KEY);
+   CREATE TABLE bot_jobs(id TEXT PRIMARY KEY,body TEXT,status TEXT);
+   CREATE TABLE bot_disabled(bot_id TEXT);
    INSERT INTO bot_folders VALUES ('a','w','one'),('b','v','two');
    ${BOT_KNOWLEDGE_SQL}
    CREATE VIRTUAL TABLE vocab USING fts5vocab(bot_knowledge_fts,'row');`);

@@ -1,5 +1,7 @@
 import type { DatabaseSync } from "node:sqlite";
-import type { KnowledgeIndex } from "@kipivo/protocol/domain";
+import { encodeVector, semanticRank } from "./bot-knowledge-vector.js";
+import { BOT_KNOWLEDGE_RELATIONS_SQL, KnowledgeRelations } from "./bot-knowledge-relations.js";
+import type { KnowledgeIndex, KnowledgeMode } from "@kipivo/protocol/domain";
 import { createHash } from "node:crypto";
 
 export const BOT_KNOWLEDGE_SQL = `
@@ -13,12 +15,13 @@ CREATE INDEX IF NOT EXISTS bot_knowledge_due ON bot_knowledge(next_check_at) WHE
 CREATE TABLE IF NOT EXISTS bot_knowledge_chunks(
  id INTEGER PRIMARY KEY,
  project_id TEXT NOT NULL REFERENCES bot_knowledge(project_id) ON DELETE CASCADE,
- path TEXT NOT NULL, line INTEGER NOT NULL, revision TEXT NOT NULL, text_hash TEXT NOT NULL
+ path TEXT NOT NULL, line INTEGER NOT NULL, revision TEXT NOT NULL, text_hash TEXT NOT NULL, vector BLOB NOT NULL
 );
 CREATE INDEX IF NOT EXISTS bot_knowledge_project ON bot_knowledge_chunks(project_id);
 CREATE VIRTUAL TABLE IF NOT EXISTS bot_knowledge_fts USING fts5(terms,content='',contentless_delete=1);
 CREATE TRIGGER IF NOT EXISTS bot_knowledge_delete AFTER DELETE ON bot_knowledge_chunks
  BEGIN DELETE FROM bot_knowledge_fts WHERE rowid=old.id; END;
+${BOT_KNOWLEDGE_RELATIONS_SQL}
 `;
 
 type Chunk = { path: string; line: number; revision: string; text: string };
@@ -49,7 +52,10 @@ function tokens(value: string, limit: number, mode: "index" | "query") {
 }
 
 export class BotKnowledgeStore {
-  constructor(private readonly db: DatabaseSync) {}
+  readonly relations: KnowledgeRelations;
+  constructor(private readonly db: DatabaseSync) {
+    this.relations = new KnowledgeRelations(db);
+  }
   list(bot: { workspaceId: string; id: string }): KnowledgeIndex[] {
     return this.db
       .prepare(`SELECT k.project_id AS projectId,indexed_at AS indexedAt,revision,files,chunks,truncated,
@@ -154,7 +160,7 @@ export class BotKnowledgeStore {
     const remove = this.db.prepare("DELETE FROM bot_knowledge_chunks WHERE id=?");
     const update = this.db.prepare("UPDATE bot_knowledge_chunks SET revision=? WHERE id=?");
     const insert = this.db.prepare(
-      "INSERT INTO bot_knowledge_chunks(project_id,path,line,revision,text_hash) VALUES(?,?,?,?,?)",
+      "INSERT INTO bot_knowledge_chunks(project_id,path,line,revision,text_hash,vector) VALUES(?,?,?,?,?,?)",
     );
     const post = this.db.prepare("INSERT INTO bot_knowledge_fts(rowid,terms) VALUES(?,?)");
     for (const chunk of chunks) {
@@ -169,18 +175,21 @@ export class BotKnowledgeStore {
         }
         remove.run(prior.id!);
       }
+      const value = chunk.text + " " + chunk.path;
+      const terms = tokens(value, 160, "index");
       const id = insert.run(
         index.projectId,
         chunk.path,
         chunk.line,
         chunk.revision,
         digest,
+        encodeVector(value, terms),
       ).lastInsertRowid;
-      post.run(id, tokens(chunk.text + " " + chunk.path, 160, "index").join(" "));
+      post.run(id, terms.join(" "));
     }
     for (const row of existing.values()) remove.run(row.id!);
   }
-  candidates(projectId: string, query: string, limit: number) {
+  private keywords(projectId: string, query: string, limit: number) {
     const terms = tokens(query, 24, "query");
     if (!terms.length) return [];
     // Only generated hex tokens can reach the FTS grammar.
@@ -189,5 +198,36 @@ export class BotKnowledgeStore {
    JOIN bot_knowledge_chunks c ON c.id=bot_knowledge_fts.rowid
    WHERE bot_knowledge_fts MATCH ? AND c.project_id=? ORDER BY rank,c.id LIMIT ?`)
       .all(terms.join(" OR "), projectId, limit) as Candidate[];
+  }
+
+  candidates(
+    projectId: string,
+    query: string,
+    limit: number,
+    mode: KnowledgeMode = "keyword",
+  ): Candidate[] {
+    if (mode === "keyword") return this.keywords(projectId, query, limit);
+    const rows = this.db
+      .prepare(
+        "SELECT path,line,revision,text_hash AS textHash,vector FROM bot_knowledge_chunks WHERE project_id=? ORDER BY id LIMIT 1200",
+      )
+      .all(projectId) as (Candidate & { vector: Uint8Array })[];
+    const ranked = semanticRank(encodeVector(query, tokens(query, 24, "query")), rows)
+      .slice(0, limit)
+      .map(({ path, line, revision, textHash }) => ({ path, line, revision, textHash }));
+    if (mode === "semantic") return ranked;
+    // Reciprocal rank fusion keeps exact hits competitive without comparing
+    // raw FTS5 BM25 scores with cosine similarities.
+    const merged = new Map<string, { item: Candidate; score: number }>();
+    for (const list of [this.keywords(projectId, query, limit), ranked]) {
+      list.forEach((item, i) => {
+        const key = JSON.stringify([item.path, item.line]);
+        merged.set(key, { item, score: (merged.get(key)?.score ?? 0) + 1 / (10 + i) });
+      });
+    }
+    return [...merged.values()]
+      .sort((a, b) => b.score - a.score)
+      .slice(0, limit)
+      .map(({ item }) => item);
   }
 }

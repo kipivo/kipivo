@@ -2,7 +2,12 @@ import { randomUUID } from "node:crypto";
 import { ORPCError, implement } from "@orpc/server";
 import { coreContract } from "@kipivo/contract/core";
 import { redactSecrets, type BotFolderPort } from "@kipivo/core";
-import type { BotFolder, KnowledgeHit, KnowledgeIndex } from "@kipivo/protocol/domain";
+import type {
+  BotFolder,
+  KnowledgeHit,
+  KnowledgeIndex,
+  KnowledgeMode,
+} from "@kipivo/protocol/domain";
 import type { SqliteStorage } from "@kipivo/storage";
 import {
   folderIdentity,
@@ -10,6 +15,7 @@ import {
   scanKnowledge,
   validateKnowledge,
 } from "./bot-knowledge-scan.js";
+import { KnowledgeLinks } from "./bot-knowledge-links.js";
 import { searchTerms } from "./bot-search.js";
 
 type Scope = { workspaceId: string; botId: string };
@@ -31,7 +37,21 @@ export class BotKnowledgeService {
     this.closed = true;
   }
   private readonly building = new Set<string>();
-  constructor(private readonly options: Options) {}
+  readonly links: KnowledgeLinks;
+  constructor(private readonly options: Options) {
+    this.links = new KnowledgeLinks(
+      options.storage,
+      (scope) => this.bot(scope),
+      (scope) => {
+        if (this.closed || !this.options.active(this.options.nowMs()))
+          throw new ORPCError("UNAUTHORIZED");
+        const project = this.project(scope);
+        const state = this.store.state(project.id);
+        if (!state || this.identity(project) !== state.identity) throw new ORPCError("FORBIDDEN");
+        return { project, generation: state.generation, revision: state.revision };
+      },
+    );
+  }
   private get store() {
     return this.options.storage.botKnowledge;
   }
@@ -178,11 +198,11 @@ export class BotKnowledgeService {
       this.refreshing = false;
     }
   }
-  async lookup(project: BotFolder, query: string, limit: number) {
+  async lookup(project: BotFolder, query: string, limit: number, mode: KnowledgeMode = "hybrid") {
     const state = this.store.state(project.id);
     if (!state) return { hits: [], stale: false };
     if (this.identity(project) !== state.identity) return { hits: [], stale: true };
-    const candidates = this.store.candidates(project.id, query, Math.min(32, limit * 3));
+    const candidates = this.store.candidates(project.id, query, Math.min(32, limit * 3), mode);
     if (!candidates.length) return { hits: [], stale: false };
     const fresh = await validateKnowledge(project, candidates);
     if (
@@ -200,17 +220,34 @@ export class BotKnowledgeService {
     }));
     return { hits, stale: fresh.length !== candidates.length };
   }
-  async search(input: Scope & { query: string; projectIds?: string[] }) {
+  async sharedSearch(input: Scope & { id: string; query: string; mode?: KnowledgeMode }) {
+    const { source, generation, share } = this.links.access(input);
+    const result = await this.search({
+      ...source,
+      projectIds: [source.projectId],
+      query: input.query,
+      mode: input.mode,
+    });
+    if (this.links.access(input).generation !== generation) throw new ORPCError("CONFLICT");
+    return {
+      ...result,
+      hits: result.hits.map((hit) => ({ ...hit, projectName: share.projectName })),
+    };
+  }
+  async search(input: Scope & { query: string; projectIds?: string[]; mode?: KnowledgeMode }) {
     const bot = this.bot(input);
     const ids = [...new Set(input.projectIds ?? bot.folders.map((p) => p.id))];
-    const query = [input.query, ...searchTerms(input.query)].join(" ");
+    const query =
+      input.mode === "keyword" || input.mode === "semantic"
+        ? input.query
+        : [input.query, ...searchTerms(input.query)].join(" ");
     const staleProjectIds: string[] = [];
     const groups: KnowledgeHit[][] = [];
     const generations = new Map<string, unknown>();
     for (const projectId of ids) {
       const project = this.project({ ...input, projectId });
       generations.set(projectId, this.store.generation(projectId));
-      const result = await this.lookup(project, query, 6);
+      const result = await this.lookup(project, query, 6, input.mode);
       if (result.stale) staleProjectIds.push(projectId);
       groups.push(result.hits);
     }
@@ -236,6 +273,15 @@ export function createBotKnowledgeRouter(service: BotKnowledgeService) {
     autoRefresh: api.autoRefresh.handler(({ input }) => service.autoRefresh(input)),
     build: api.build.handler(({ input }) => service.build(input)),
     clear: api.clear.handler(({ input }) => service.clear(input)),
+    graph: api.graph.handler(({ input }) => service.links.graph(input)),
+    addNote: api.addNote.handler(({ input }) => service.links.addNote(input)),
+    forgetNote: api.forgetNote.handler(({ input }) => service.links.forgetNote(input)),
+    partners: api.partners.handler(({ input }) => service.links.partners(input)),
+    shares: api.shares.handler(({ input }) => service.links.shares(input)),
+    share: api.share.handler(({ input }) => service.links.share(input)),
+    accept: api.accept.handler(({ input }) => service.links.accept(input)),
+    revoke: api.revoke.handler(({ input }) => service.links.revoke(input)),
+    sharedSearch: api.sharedSearch.handler(({ input }) => service.sharedSearch(input)),
     search: api.search.handler(({ input }) => service.search(input)),
   });
 }

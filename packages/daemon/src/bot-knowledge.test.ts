@@ -189,3 +189,215 @@ test("Git skips an unchanged HEAD, advances citations on commit and pauses on sc
   assert.equal(index().nextCheckAt, null);
   assert.equal(index().pausedReason, "scan_failed");
 });
+
+test("semantic search matches bilingual concepts, learns local context and rechecks the source", async (t) => {
+  const { service, write, rootPath } = fixture(t);
+  write("authenticate(account)");
+  fs.writeFileSync(path.join(rootPath, "database.ts"), "save rows");
+  await service.build(target);
+  const run = (mode: "semantic" | "hybrid" | "keyword") =>
+    service.search({ ...target, query: "登录", mode });
+  assert.deepEqual((await run("keyword")).hits, []);
+  for (const mode of ["semantic", "hybrid"] as const)
+    assert.deepEqual(
+      (await run(mode)).hits.map((h) => h.path),
+      ["app.ts"],
+    );
+  write("changed");
+  assert.deepEqual(await run("semantic"), { hits: [], staleProjectIds: ["p"] });
+  write("neptune cerulean");
+  fs.writeFileSync(path.join(rootPath, "sibling.ts"), "cerulean");
+  fs.writeFileSync(path.join(rootPath, "other.md"), "other");
+  await service.build(target);
+  const local = await service.search({ ...target, query: "neptune", mode: "semantic" });
+  assert.deepEqual(
+    local.hits.map((h) => h.path),
+    ["app.ts", "sibling.ts"],
+  );
+});
+
+test("graph connects decisions, verified documents, tasks and approved lessons without copying prompts", async (t) => {
+  const { service, storage, bot, write } = fixture(t);
+  const dates = { createdAt: bot.createdAt, updatedAt: bot.createdAt, version: 1 };
+  storage.insertTask({ ...dates, ...target, id: "task", prompt: "private task prompt" });
+  storage.insertRun({
+    ...dates,
+    ...target,
+    id: "run",
+    taskId: "task",
+    executionId: "exec",
+    status: "succeeded",
+    executorMode: "api",
+    parentRunId: null,
+    forkFromCheckpointId: null,
+  });
+  const turn = {
+    ...target,
+    id: "turn",
+    threadId: "thread",
+    requestId: "req",
+    question: "private question",
+    answer: "private answer",
+    runId: null,
+    projectIds: ["p"],
+    createdAt: bot.createdAt,
+    references: [],
+  };
+  storage.bots.append(turn);
+  storage.bots.attachRun(turn, "run");
+  storage.botLibrary.save(
+    {
+      ...dates,
+      ...target,
+      id: "lesson",
+      sourceTurnId: null,
+      sourceRunId: "run",
+      text: "Use fixtures",
+      key: null,
+    },
+    false,
+  );
+  await service.build(target);
+  const api = service.links;
+  const doc = (await api.graph(target)).nodes.find((n) => n.kind === "document")!.document!;
+  const note = {
+    kind: "decision" as const,
+    text: "Enable auto-update",
+    document: doc,
+    taskId: "task",
+  };
+  await assert.rejects(api.addNote({ ...target, note: { ...note, taskId: "other" } }));
+  await assert.rejects(
+    api.addNote({ ...target, note: { ...note, document: { ...doc, path: "../app.ts" } } }),
+  );
+  const id = await api.addNote({ ...target, note });
+  const graph = await api.graph(target);
+  assert.deepEqual(
+    graph.nodes.map((n) => n.kind),
+    ["project", "document", "task", "experience", "decision"],
+  );
+  assert.doesNotMatch(JSON.stringify(graph), /private|original/);
+  assert.equal(graph.edges.filter((e) => e.from === "note:" + id).length, 3);
+  assert.ok(graph.edges.some((e) => e.from === "lesson:lesson" && e.to === "task:task"));
+  write("updated");
+  await assert.rejects(api.addNote({ ...target, note }));
+  const stale = await api.graph(target);
+  assert.ok(!stale.nodes.some((n) => n.kind === "document"));
+  assert.ok(stale.nodes.find((n) => n.noteId === id)?.stale);
+  assert.ok(api.forgetNote({ ...target, id }));
+  assert.equal(api.forgetNote({ ...target, id }), false);
+  const second = await api.addNote({
+    ...target,
+    note: { kind: "experience", text: "New experience" },
+  });
+  service.clear(target);
+  await service.build(target);
+  assert.ok(!(await api.graph(target)).nodes.some((n) => n.noteId === second));
+});
+
+async function collaboration(t: TestContext) {
+  const ctx = fixture(t);
+  const { service, bot, storage } = ctx;
+  const dates = { createdAt: bot.createdAt, updatedAt: bot.createdAt, version: 1 };
+  const member = { workspaceId: "member-ws", botId: "member" },
+    other = { workspaceId: "other-ws", botId: "other" };
+  for (const { workspaceId, botId } of [member, other]) {
+    storage.insertWorkspace({ id: workspaceId, name: botId, ...dates });
+    storage.bots.insert({ ...bot, id: botId, workspaceId, name: botId });
+  }
+  storage.botJobs.insert({
+    ...target,
+    ...dates,
+    id: "job",
+    status: "active",
+    title: "Release",
+    doneWhen: "Ready",
+    reviewAt: null,
+    parallelism: 1,
+    notes: [],
+    events: [],
+    digest: "digest",
+    steps: [
+      {
+        ...member,
+        id: "step",
+        kind: "review",
+        prompt: "private prompt",
+        dependsOn: [],
+        botName: "member",
+        environment: "local",
+        modelProfile: "demo",
+        provider: "demo",
+        modelId: "demo",
+        fingerprint: "fp",
+        status: "queued",
+        reason: null,
+        retryBlocked: false,
+        attempts: [],
+        merged: false,
+      },
+    ],
+  });
+  const { revision } = await service.build(target);
+  const options = { ...target, jobId: "job", recipientId: "member", revision };
+  const invite = () => service.links.share(options);
+  const accept = () => service.links.accept({ ...member, id: invite().id });
+  return { ...ctx, api: service.links, member, other, invite, accept, options };
+}
+test("collaboration requires separate approval from both Bots and explicit read-only retrieval", async (t) => {
+  const { service, api, member, other, invite, options, write, rootPath } = await collaboration(t);
+  assert.deepEqual(
+    api.partners(target).map((p) => p.recipientId),
+    ["member"],
+  );
+  assert.throws(() => api.share({ ...options, recipientId: other.botId }));
+  assert.throws(() => api.share({ ...options, revision: "older" }));
+  const share = invite();
+  const request = { ...member, id: share.id, query: "original" };
+  assert.deepEqual(api.shares(other), []);
+  assert.throws(() => api.accept({ ...other, id: share.id }));
+  assert.throws(() => api.accept({ ...target, id: share.id }));
+  await assert.rejects(service.sharedSearch(request));
+  assert.ok(api.accept(request).accepted);
+  assert.throws(() => api.revoke({ ...other, id: share.id }));
+  await assert.rejects(service.sharedSearch({ ...request, ...other }));
+  await assert.rejects(service.search({ ...request, projectIds: ["p"] }));
+  await assert.rejects(api.graph({ ...target, ...member }));
+  assert.deepEqual((await service.search(request)).hits, []);
+  assert.equal((await service.sharedSearch(request)).hits[0]?.excerpt, "original");
+  assert.ok(!JSON.stringify(api.shares(member)).includes(rootPath));
+  write("new");
+  assert.deepEqual((await service.sharedSearch(request)).hits, []);
+  await service.build(target);
+  assert.deepEqual(api.shares(member), []);
+  await assert.rejects(service.sharedSearch({ ...request, query: "new" }));
+});
+
+test("revocation wins over in-flight shared reads and job or account changes invalidate consent", async (t) => {
+  const { api, service, storage, member, accept, signIn, bot } = await collaboration(t);
+  const query = () => ({ ...member, id: accept().id, query: "original" });
+  const request = query();
+  const pending = service.sharedSearch(request);
+  assert.ok(api.revoke({ ...target, id: request.id }));
+  await assert.rejects(pending);
+  assert.ok(api.revoke(query()));
+  const authenticated = query();
+  const reading = service.sharedSearch(authenticated);
+  signIn(false);
+  await assert.rejects(reading);
+  signIn(true);
+  const user = storage.bots.get(member.workspaceId, member.botId)!;
+  storage.botLibrary.setDisabled(user, true);
+  storage.botLibrary.setDisabled(user, false);
+  await assert.rejects(service.sharedSearch(authenticated));
+  const previous = query();
+  const job = storage.botJobs.get("job")!;
+  storage.botJobs.update({ ...job, status: "paused", version: 2 });
+  assert.deepEqual(api.partners(target), []);
+  storage.botJobs.update({ ...job, version: 3 });
+  await assert.rejects(service.sharedSearch(previous));
+  const active = query();
+  storage.bots.unbind(bot, "p");
+  await assert.rejects(service.sharedSearch(active));
+  assert.deepEqual(api.shares(member), []);
+});
