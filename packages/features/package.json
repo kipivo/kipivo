@@ -19,12 +19,16 @@
     "./cockpit/web": {
       "types": "./dist/cockpit/web.d.ts",
       "default": "./dist/cockpit/web.js"
+    },
+    "./stream": {
+      "types": "./dist/stream/index.d.ts",
+      "default": "./dist/stream/index.js"
     }
   },
   "scripts": {
     "build": "tsc -p tsconfig.json",
     "typecheck": "tsc -p tsconfig.json --noEmit",
-    "test": "node --test dist/**/*.test.js"
+    "test": "node --test 'dist/**/*.test.js'"
   },
   "dependencies": {
     "@kipivo/client": "workspace:",

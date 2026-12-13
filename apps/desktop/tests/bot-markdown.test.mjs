@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { Markdown, StreamingMarkdown } from "@voidmix/ui/integrations/markdown";
-import { replyMarkdown } from "../src/lib/bot-markdown.ts";
+import { replyMarkdown } from "../src/features/bot/bot-markdown.ts";
 
 function render(text) {
   const reply = renderToStaticMarkup(createElement(Markdown, replyMarkdown, text));

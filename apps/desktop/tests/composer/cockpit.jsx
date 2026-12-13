@@ -1,5 +1,5 @@
-import { useRunCommands } from "../../src/components/use-run-commands";
-import { useRunReview } from "../../src/components/use-run-review";
+import { useRunCommands } from "../../src/features/cockpit/use-run-commands";
+import { useRunReview } from "../../src/features/cockpit/use-run-review";
 
 const run = { id: "run1", version: 7, status: "running", harnessState: "running" };
 const runs = [run];

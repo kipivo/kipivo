@@ -1,19 +1,19 @@
-import { LocalCockpit } from "../components/local-cockpit";
+import { LocalCockpit } from "../features/cockpit/local-cockpit";
 import {
   AUTH_STORAGE_KEY,
   isTauriRuntime,
   readStoredAccount,
   desktopClient,
-} from "../lib/desktop-session";
-import { BotFloatChat } from "../components/bot-workbench-chat";
+} from "../adapters/desktop-session";
+import { BotFloatChat } from "../features/bot/bot-workbench-chat";
 import { getCurrentWindow } from "@tauri-apps/api/window";
-import { type BotDestination } from "../components/bot-quick-access";
+import { type BotDestination } from "../features/bot/bot-quick-access";
 import { getClientLocale, useLocale, useTranslations } from "@kipivo/i18n/desktop";
 import { sessionValid, refreshLocalSession } from "@kipivo/client";
 import { createFileRoute } from "@tanstack/react-router";
 import { invoke } from "@tauri-apps/api/core";
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { type DesktopAuthAccount } from "../components/onboarding-gate";
+import { type DesktopAuthAccount } from "../features/onboarding/onboarding-gate";
 export const Route = createFileRoute("/")({
   component: DesktopCockpitPage,
 });

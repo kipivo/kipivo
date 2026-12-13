@@ -310,6 +310,28 @@ export function checkWorkspaceArchitecture(rootDir) {
           }
         }
 
+        if (unit.key === "apps/desktop" && relFile.startsWith("src/lib/")) {
+          if (
+            spec === "react" ||
+            spec.startsWith("react/") ||
+            spec === "react-dom" ||
+            spec.startsWith("react-dom/") ||
+            spec.startsWith("@tauri-apps/")
+          ) {
+            errors.push(
+              `[${unit.key}/${relFile}] apps/desktop/src/lib must stay pure TS (no React/DOM/Tauri): "${spec}".`,
+            );
+          } else if (spec.startsWith(".")) {
+            const targetAbs = path.resolve(path.dirname(filePath), spec);
+            const targetRel = path.relative(srcDir, targetAbs).replaceAll(path.sep, "/");
+            if (!targetRel.startsWith("lib/")) {
+              errors.push(
+                `[${unit.key}/${relFile}] apps/desktop/src/lib cannot depend on outer UI/adapter layers: "${spec}".`,
+              );
+            }
+          }
+        }
+
         if (unit.key === "packages/storage" && spec.startsWith(".")) {
           const srcRel = relFile.replace(/^src\//, "");
           if (!STORAGE_ROOT_FILES.has(srcRel)) {

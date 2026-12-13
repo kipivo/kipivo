@@ -128,3 +128,22 @@ test("enforces packages/storage internal layer isolation across core, bot, and a
     fs.rmSync(dir, { recursive: true, force: true });
   }
 });
+
+test("keeps apps/desktop/src/lib pure without React, Tauri, or feature layer imports", () => {
+  const dir = createTempRepo({
+    "apps/desktop/package.json": JSON.stringify({ name: "desktop", dependencies: {} }),
+    "apps/desktop/src/lib/ok.ts": "export const ok = 1;\n",
+    "apps/desktop/src/lib/bad.ts":
+      'import { useState } from "react";\nimport { invoke } from "@tauri-apps/api/core";\nimport { X } from "../features/bot/x";\nexport const bad = [useState, invoke, X];\n',
+  });
+
+  try {
+    const errors = checkWorkspaceArchitecture(dir);
+    assert.equal(errors.length, 3, `Expected 3 errors, got: ${errors.join("\n")}`);
+    assert.ok(errors.some((e) => e.includes("bad.ts") && e.includes('"react"')));
+    assert.ok(errors.some((e) => e.includes("bad.ts") && e.includes('"@tauri-apps/api/core"')));
+    assert.ok(errors.some((e) => e.includes("bad.ts") && e.includes("../features/bot/x")));
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});

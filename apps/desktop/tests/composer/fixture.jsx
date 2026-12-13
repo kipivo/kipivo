@@ -2,8 +2,8 @@ import { CockpitFixture } from "./cockpit";
 import { createRoot } from "react-dom/client";
 import { VoidmixProvider } from "@kipivo/ui/web";
 import { LocaleProvider } from "@kipivo/i18n/desktop";
-import { BotPane } from "../../src/components/bot-pane";
-import { BotFloatChat } from "../../src/components/bot-workbench-chat";
+import { BotPane } from "../../src/features/bot/bot-pane";
+import { BotFloatChat } from "../../src/features/bot/bot-workbench-chat";
 import "../../src/app.css";
 const f = new URLSearchParams(location.search);
 const profiles = ["Alpha", "Beta"].map((name, i) => ({

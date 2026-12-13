@@ -1,4 +1,5 @@
 import { toBase64, type KipivoClient } from "@kipivo/client";
+import { formatPtyScreenLines } from "@kipivo/features/stream";
 import type { PtySignal } from "@kipivo/protocol/domain";
 
 export interface MobilePtyViewState {
@@ -53,8 +54,7 @@ export class MobilePtyController {
   async fetchSnapshot(ptyId: string, maxLines = 40): Promise<MobilePtyViewState | null> {
     const snap = await this.#client.rpc.pty.snapshot({ ptyId });
     if (!snap) return null;
-    const rawLines = snap.screenText.split(/\r?\n/);
-    const lines = rawLines.length > maxLines ? rawLines.slice(-maxLines) : rawLines;
+    const lines = formatPtyScreenLines(snap.screenText, maxLines);
     return {
       ptyId: snap.ptyId,
       cols: snap.cols,
