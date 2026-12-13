@@ -1,0 +1,25 @@
+docs/bot-roadmap.md
+  s_d4677f991ef9c9::t_212bf82a95d159 13-20,24,26-28,67
+docs/operations/bot-host.md
+  s_d4677f991ef9c9::t_212bf82a95d159 114-123
+docs/operations/bot-workbench.md
+  s_d4677f991ef9c9::t_212bf82a95d159 53,63-83
+docs/operations/bot-studio.md
+  s_d4677f991ef9c9::t_212bf82a95d159 50,105-114
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.6.24",
+  "base_commit_sha": "1eb6b684f1bced45d54029d3c2293e19265146b3",
+  "prompts": {},
+  "sessions": {
+    "s_d4677f991ef9c9": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a26948-4d46-7850-be4d-bff71f744bc8",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "Zack <heyloyep@gmail.com>"
+    }
+  }
+}
