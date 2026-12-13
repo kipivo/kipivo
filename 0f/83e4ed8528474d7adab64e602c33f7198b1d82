@@ -1,0 +1,83 @@
+packages/core/src/engine/runner-events.ts
+  s_d4677f991ef9c9::t_cd1d51b75e4e26 44,55,61-65,72-76,84,86-90,95-99,101-105,117-124,127,142,147,155-160,164,488-491
+  s_d4677f991ef9c9::t_9ea8eec777a99e 292-296,301-302,529-535,544-550
+  s_d4677f991ef9c9::t_c9b686a74ff233 10-11,196-197,199-200,203-204,211-279,282-291,297-300,303,305-339,342-365,367-378,381-407,409-423,425-458,460-479,481-487,492-494,496-513,515-526,528,536-543,551-570
+packages/core/src/engine/stream-dispatcher.ts
+  s_d4677f991ef9c9::t_9ea8eec777a99e 34-39
+  s_d4677f991ef9c9::t_c62850074d79d3 40
+packages/core/src/engine/bot-access.ts
+  s_d4677f991ef9c9::t_cd1d51b75e4e26 15
+packages/core/src/engine/commands/run-control.ts
+  s_d4677f991ef9c9::t_c9b686a74ff233 1-2,4-128
+  s_d4677f991ef9c9::t_52a7da0600849c 3
+packages/core/src/core.test.ts
+  s_d4677f991ef9c9::t_cd1d51b75e4e26 102,127,138,202,411,417,516,543
+  s_d4677f991ef9c9::t_60e2d776cef474 18,99,260
+packages/core/src/assistant/policy.test.ts
+  s_d4677f991ef9c9::t_10de802c5455ec 3,65-67
+  s_d4677f991ef9c9::t_9ea8eec777a99e 68-75
+  s_d4677f991ef9c9::t_702e5a2a89f882 76
+packages/core/src/engine/commands/task.ts
+  s_d4677f991ef9c9::t_c9b686a74ff233 1-49
+packages/core/src/engine/index.ts
+  s_d4677f991ef9c9::t_cd1d51b75e4e26 114-115,137-138,152-153,204,229-234,266,333-335,361
+packages/core/src/assistant/policy.ts
+  s_d4677f991ef9c9::t_10de802c5455ec 108,111-123
+  s_d4677f991ef9c9::t_9ea8eec777a99e 82,109
+packages/core/src/engine/commands/merge.ts
+  s_d4677f991ef9c9::t_c9b686a74ff233 1-66
+packages/core/src/engine/harness-executor.ts
+  s_d4677f991ef9c9::t_cd1d51b75e4e26 35,38-45,75,82-90,93,123,128,130,135,143-150,172,175,178,209,211-222,225,426,430-437,443,512
+  s_d4677f991ef9c9::t_9ea8eec777a99e 194-200,381-382,384,389
+packages/core/src/bot/service.ts
+  s_d4677f991ef9c9::t_be61f93522ed42 17-22
+  s_d4677f991ef9c9::t_cd1d51b75e4e26 88,135,168,309,314,353,363,373,404
+packages/core/src/engine/commands/pty.ts
+  s_d4677f991ef9c9::t_c9b686a74ff233 1-131
+packages/core/src/lifecycle.test.ts
+  s_d4677f991ef9c9::t_cd1d51b75e4e26 116,160,168-174,293
+  s_d4677f991ef9c9::t_60e2d776cef474 13,295
+packages/core/src/engine/commands/run.ts
+  s_d4677f991ef9c9::t_c9b686a74ff233 1-133
+packages/core/src/engine/commands/context.ts
+  s_d4677f991ef9c9::t_c9b686a74ff233 1-22
+packages/core/src/engine/task-commands.ts
+  s_d4677f991ef9c9::t_cd1d51b75e4e26 19,33
+  s_d4677f991ef9c9::t_9ea8eec777a99e 17,51
+  s_d4677f991ef9c9::t_c9b686a74ff233 1-11,16,38,40-49,52-59,64-69
+packages/core/src/engine/commands/checkpoint.ts
+  s_d4677f991ef9c9::t_c9b686a74ff233 1-59
+packages/core/src/engine/commands/review.ts
+  s_d4677f991ef9c9::t_c9b686a74ff233 1-2,4-141
+  s_d4677f991ef9c9::t_52a7da0600849c 3
+packages/core/src/engine/approval-coordinator.ts
+  s_d4677f991ef9c9::t_9ea8eec777a99e 1,58-65,249-254
+  s_d4677f991ef9c9::t_cd1d51b75e4e26 33,67,76,118-123,133,135-141,145,168-171,173,206,208-213,215,229,231,280,282-288,291-292
+packages/core/src/ports/index.ts
+  s_d4677f991ef9c9::t_be61f93522ed42 6
+  s_d4677f991ef9c9::t_f6c005b5e8bfaa 1-2,7
+packages/core/src/engine/commands/check.ts
+  s_d4677f991ef9c9::t_c9b686a74ff233 1-70
+packages/core/src/index.ts
+  s_d4677f991ef9c9::t_1d84c823e394ac 67-68
+packages/core/src/ports/storage.ts
+  s_d4677f991ef9c9::t_26293a8bfb8d58 1-99
+packages/core/src/test-support/in-memory-storage.ts
+  s_d4677f991ef9c9::t_39edd0b3ee2c3c 1-155
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.6.24",
+  "base_commit_sha": "0f83e4ed8528474d7adab64e602c33f7198b1d82",
+  "prompts": {},
+  "sessions": {
+    "s_d4677f991ef9c9": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a26948-4d46-7850-be4d-bff71f744bc8",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "Zack <heyloyep@gmail.com>"
+    }
+  }
+}
