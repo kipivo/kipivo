@@ -1,0 +1,24 @@
+packages/core/src/assistant/policy.test.ts
+  h_f0766e80fd3864 1-64
+packages/core/src/assistant/policy.ts
+  h_f0766e80fd3864 3-61,115
+packages/daemon/src/assistant/proactive.ts
+  h_f0766e80fd3864 18,540-548,550-551,555-557
+packages/daemon/src/assistant/run-context-compiler.ts
+  h_f0766e80fd3864 1-44
+packages/daemon/src/bot/bot-schedule.ts
+  h_f0766e80fd3864 1,78
+packages/daemon/src/runtime/daemon-services.ts
+  h_f0766e80fd3864 33,113
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.6.24",
+  "base_commit_sha": "ed672d524f6b298695b5f1eac3c06a49389794a6",
+  "prompts": {},
+  "humans": {
+    "h_f0766e80fd3864": {
+      "author": "Zack <heyloyep@gmail.com>"
+    }
+  }
+}
