@@ -1,3 +1,4 @@
+import { BotWorkbench } from "../../src/features/bot/bot-workbench";
 import { SettingsDrawer } from "../../src/features/settings/settings-drawer";
 import { CockpitFixture } from "./cockpit";
 import { createRoot } from "react-dom/client";
@@ -158,10 +159,46 @@ function SettingsFixture() {
     />
   );
 }
+function WorkbenchFixture() {
+  const job = {
+    kind: "jobs",
+    state: "active",
+    botId: bot.id,
+    workspaceId: bot.workspaceId,
+    projectId: "doc",
+    at: now,
+  };
+  const data = {
+    bots: [
+      { ...bot, botId: bot.id },
+      { ...bot, botId: "bot2", name: "Second Bot" },
+    ],
+    events: [
+      { ...job, id: "j1", title: "Build index" },
+      { ...job, id: "j2", title: "Validate docs" },
+      { ...job, botId: "bot2", id: "j3", title: "Review changes" },
+    ],
+  };
+  return (
+    <BotWorkbench
+      rpc={rpc}
+      userId="fixture"
+      activity={{ data, daily: { time: "", muted: [] }, watch: false, projects: [], reload: noop }}
+      onOpen={(link) => reqs.push(link)}
+      onRun={noop}
+      onSettings={noop}
+      onReconnect={noop}
+      onBots={noop}
+      onChat={noop}
+    />
+  );
+}
 createRoot(document.querySelector("#app")).render(
   <LocaleProvider locale="zh-CN">
     <VoidmixProvider locale="zh-CN">
-      {f.has("settings") ? (
+      {f.has("workbench") ? (
+        <WorkbenchFixture />
+      ) : f.has("settings") ? (
         <SettingsFixture />
       ) : f.has("cockpit") ? (
         <CockpitFixture />

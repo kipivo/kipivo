@@ -52,9 +52,36 @@ for (const engine of [chromium, webkit]) {
         await activate(page.locator("summary").filter({ hasText: "目录范围" }));
         await click("全部文件夹");
       };
-      if (query !== "?settings") await area.waitFor();
+      if (!["?settings", "?workbench"].includes(query)) await area.waitFor();
       return { page, ctx, area, picker, button, activate, click, allFolders };
     }
+
+    await t.test(
+      "workbench filters by Bot, searches jobs and opens the scoped destination",
+      async (t) => {
+        const { page, click, activate } = await open(t, "?workbench");
+        await click("后台任务");
+        const title = (text) => page.getByText(text, { exact: true });
+        await title("Review changes").waitFor();
+        await page.getByRole("combobox").selectOption("bot1");
+        await title("Review changes").waitFor({ state: "detached" });
+        await title("Validate docs").waitFor();
+        const search = page.getByRole("searchbox");
+        await search.fill("  INDEX ");
+        await title("Validate docs").waitFor({ state: "detached" });
+        await activate(page.getByRole("button").filter({ hasText: "Build index" }));
+        const { tab, botId, projectId, goalId } = await page.evaluate(() => window.reqs[0]);
+        assert.deepEqual(
+          { tab, botId, projectId, goalId },
+          { tab: "jobs", botId: "bot1", projectId: "doc", goalId: "j1" },
+        );
+        await click("今天");
+        await click("后台任务");
+        assert.equal(await search.inputValue(), "");
+        await title("Validate docs").waitFor();
+        assert.equal(await title("Review changes").count(), 0);
+      },
+    );
 
     await t.test(
       "settings protect drafts, target the selected key and verify online backups",
