@@ -1,6 +1,9 @@
+import { BotRunCard, PendingMemories } from "./bot-run-card";
+import { ContextPreview } from "./bot-context-preview";
+import { assistantFolders } from "../lib/assistant-inbox";
+import { BotAssistantPane, ExecutorPicker, type Selection } from "./bot-assistant";
 import { BotConsult, UsageLine } from "./bot-consult";
-import { ReplyActions, SteerTask, type SendDirective } from "./bot-actions";
-import { canSteerRun } from "../lib/task-target";
+import { ReplyActions, type SendDirective } from "./bot-actions";
 import { FollowUpEditor, StopReply } from "./bot-chat-controls";
 import { queuedQuestion, type FollowUp } from "../lib/bot-follow-up";
 import { BotReply, WaitingForReply } from "./bot-reply";
@@ -25,7 +28,6 @@ import { useTranslations } from "@kipivo/i18n/desktop";
 import { BotBrowser, BotEditor, BotFolders, botField as field } from "./bot-settings";
 import { BotPlansPane, BotReports } from "./bot-plans";
 import { restoreFolderSelection, selectedFolders, taskFolder } from "../lib/bot-scope";
-import { DesktopApproval } from "./desktop-approval";
 import type {
   Approval,
   Bot,
@@ -36,17 +38,9 @@ import type {
   BotAttachment,
   Run,
 } from "@kipivo/protocol/domain";
-import {
-  Button,
-  Badge,
-  ModelPicker,
-  ComposerInput,
-  MessageList,
-  MessageBubble,
-} from "@kipivo/ui/web";
+import { Button, ModelPicker, ComposerInput, MessageList, MessageBubble } from "@kipivo/ui/web";
 import { useEffect, useMemo, useRef, useState } from "react";
-
-type Props = {
+export type BotPaneProps = {
   rpc: CoreRpcClient;
   destination?: BotDestination;
   userId: string;
@@ -70,6 +64,7 @@ type Tab =
   | "mcp"
   | "skillCenter"
   | "knowledge"
+  | "assistant"
   | "plans"
   | "automations"
   | "jobs"
@@ -102,7 +97,7 @@ export function BotPane({
   onRefresh,
   onRun,
   onSettings,
-}: Props) {
+}: BotPaneProps) {
   const t = useTranslations();
   const [bots, setBots] = useState<Bot[]>([]);
   const [bot, setBot] = useState<Bot>();
@@ -111,6 +106,7 @@ export function BotPane({
   const [turns, setTurns] = useState<BotHistoryEntry[]>([]);
   const [creating, setCreating] = useState(false);
   const [goalId, setGoalId] = useState<string>();
+  const [assistantEvent, setAssistantEvent] = useState(destination?.assistantEventId);
   const [tab, setTab] = useState<Tab>("chat");
   const [projectIds, setProjectIds] = useState<string[]>();
   const [browserUrl, setBrowserUrl] = useState("");
@@ -156,6 +152,12 @@ export function BotPane({
   const workspaceId = bot?.workspaceId ?? "";
   const writable = bot ? selectedFolders(bot).filter((item) => item.access === "write") : [];
   const target = bot && proposal ? taskFolder(bot, proposal.projectId) : undefined;
+  const [selectedExecutor, selectExecutor] = useState<Selection>();
+  const executorKey = JSON.stringify([bot?.id, proposal?.turnId, target?.id, bot?.environment]);
+  const executor = selectedExecutor?.key === executorKey ? selectedExecutor : undefined;
+  useEffect(() => {
+    selectExecutor(undefined);
+  }, [executorKey]);
   const included = bot ? selectedFolders(bot, projectIds) : [];
   const profile = profiles.find((p) => p.name === bot?.modelProfile);
   const models = profiles
@@ -264,7 +266,11 @@ export function BotPane({
     setProposal(undefined);
     setCreating(!next);
   }
-  async function load(next?: Bot, selected?: string) {
+  async function load(
+    next?: Bot,
+    selected?: string,
+    assistant?: { draft?: string; projectId?: string },
+  ) {
     if (next?.disabled) {
       switchTo(next, [], undefined, []);
       return;
@@ -283,6 +289,28 @@ export function BotPane({
       next && id
         ? await rpc.bots.history({ workspaceId: next.workspaceId, botId: next.id, threadId: id })
         : [];
+    if (!mounted.current) return;
+    if (assistant && next) {
+      const key = selectionKey + "." + next.id + "." + (id ?? "");
+      const saved = readSelection(key + ".draft");
+      if (assistant.draft && saved) {
+        setError(t("assistant.draftBusy"));
+        return;
+      }
+      const encoded = readSelection(key + ".folders");
+      switchTo(next, list, id, items);
+      if (assistant.draft) {
+        setDraft(assistant.draft);
+        setProjectIds(
+          assistantFolders(
+            assistant.projectId,
+            encoded ? restoreFolderSelection(next, encoded) : undefined,
+          ),
+        );
+        focusOnOpen.current = true;
+      } else if (!encoded && !saved) setProjectIds([]);
+      return;
+    }
     switchTo(next, list, id, items);
   }
   async function refresh() {
@@ -391,12 +419,9 @@ export function BotPane({
     setProposal(undefined);
   }
   const reportActions = { rpc, threadId: thread, onThread: openThread, onTask: suggest, onRun };
-  async function ask() {
-    if (!bot || !chat.model || !draft.trim() || busy) return;
-    setRetry(undefined);
+  function compose(): Omit<BotQuestion, "requestId"> {
     const folders = included.map((item) => item.id);
-    const target = selection === "auto" ? undefined : chat.model.name + " · " + chat.model.modelId;
-    let question: Omit<BotQuestion, "requestId"> = {
+    return {
       ...scope,
       smartSearch: smart && !search.trim() && folders.length > 0,
       attachments: attachments.length ? attachments : undefined,
@@ -406,6 +431,13 @@ export function BotPane({
       search: folders.length ? search.trim() || undefined : undefined,
       projectIds: folders,
     };
+  }
+  async function ask(contextDigest?: string) {
+    if (!bot || !chat.model || !draft.trim() || busy) return;
+    setRetry(undefined);
+    const folders = included.map((item) => item.id);
+    const target = selection === "auto" ? undefined : chat.model.name + " · " + chat.model.modelId;
+    let question: Omit<BotQuestion, "requestId"> = { ...compose(), contextDigest };
     focusOnOpen.current = true;
     while (mounted.current) {
       const key = JSON.stringify([
@@ -416,6 +448,7 @@ export function BotPane({
         question.projectIds,
         !!question.smartSearch,
         question.modelRevision ?? selection,
+        question.contextDigest,
         question.attachments,
       ]);
       if (lastQuestion.current?.key !== key)
@@ -429,13 +462,21 @@ export function BotPane({
             /^(BOT_MODEL_(BUSY|TIMEOUT|AUTH|QUOTA|FAILED|CHANGED)|BOT_BUDGET)$/.test(error.message)
           )
             setRetry(requestId);
+          if (
+            question.contextDigest &&
+            error instanceof Error &&
+            error.message === "BOT_REQUEST_CONFLICT"
+          ) {
+            setError(t("assistant.ops.stale"));
+            return;
+          }
           // Retrying a failed queued turn must use the same reviewed destination.
           if (question.modelRevision && !selection) setSelection(question.modelRevision);
           throw error;
         },
       );
+      if (!turn || !mounted.current) return;
       lastQuestion.current = null;
-      if (!mounted.current) return;
       // The first turn moves to a new storage key. Subsequent turns are
       // already covered by the active thread's draft effect.
       if (!question.threadId) {
@@ -471,14 +512,24 @@ export function BotPane({
     }
   }
   async function execute() {
-    if (!bot || !proposal || !target || !profile?.hasApiKey) return;
-    const { runId } = await rpc.bots.execute({
-      ...scope,
-      ...proposal,
-      modelProfile: bot.modelProfile,
-      environment: bot.environment,
-      confirm: true,
-    });
+    if (!bot || !proposal || !target || (!executor && !profile?.hasApiKey)) return;
+    const { runId } = executor
+      ? await rpc.assistant.execute({
+          ...scope,
+          ...proposal,
+          executor: executor.executor,
+          revision: executor.revision,
+          resume: executor.resume,
+          environment: bot.environment,
+          confirm: true,
+        })
+      : await rpc.bots.execute({
+          ...scope,
+          ...proposal,
+          modelProfile: bot.modelProfile,
+          environment: bot.environment,
+          confirm: true,
+        });
     setTurns((prev) =>
       prev.map((item) => (item.id === proposal.turnId ? { ...item, runId } : item)),
     );
@@ -597,6 +648,7 @@ export function BotPane({
                   "chat",
                   "folders",
                   "knowledge",
+                  "assistant",
                   "plans",
                   "automations",
                   "jobs",
@@ -617,12 +669,19 @@ export function BotPane({
                   onClick={() => {
                     setGoalId(undefined);
                     setBrowserUrl("");
+                    setAssistantEvent(undefined);
                     setTab(item);
                     setError(undefined);
                   }}
                 >
                   {t(
-                    item === "jobs" ? "library.jobs" : item === "mcp" ? "tools.mcp" : `bot.${item}`,
+                    item === "assistant"
+                      ? "assistant.title"
+                      : item === "jobs"
+                        ? "library.jobs"
+                        : item === "mcp"
+                          ? "tools.mcp"
+                          : `bot.${item}`,
                   )}
                   {item === "folders" && ` (${bot.folders.length})`}
                 </Button>
@@ -738,6 +797,25 @@ export function BotPane({
                         setSmart(false);
                         setTab("chat");
                       }
+                    : undefined
+                }
+              />
+            ) : tab === "assistant" ? (
+              <BotAssistantPane
+                key={bot.id}
+                bot={bot}
+                rpc={rpc}
+                focus={destination?.botId === bot.id ? assistantEvent : undefined}
+                run={onRun}
+                open={(id) => void perform(() => load(bot, id, {}))}
+                job={(id) => {
+                  setGoalId(id);
+                  setTab("jobs");
+                }}
+                draft={
+                  !busy && !draft && !follow.text && !attachments.length && !proposal
+                    ? (value, threadId, projectId) =>
+                        void perform(() => load(bot, threadId, { draft: value, projectId }))
                     : undefined
                 }
               />
@@ -986,8 +1064,22 @@ export function BotPane({
                         </select>
                       </label>
                       <p className="break-all">
-                        {target?.rootPath} · {bot.modelProfile} · {t(`bot.${bot.environment}`)}
+                        {target?.rootPath} · {executor?.executor ?? bot.modelProfile} ·{" "}
+                        {t(`bot.${bot.environment}`)}
                       </p>
+                      {target && (
+                        <ExecutorPicker
+                          run={onRun}
+                          key={executorKey}
+                          modelRevision={profile?.modelRevision}
+                          rpc={rpc}
+                          bot={bot}
+                          projectId={target.id}
+                          turnId={proposal.turnId}
+                          value={executor}
+                          onChange={selectExecutor}
+                        />
+                      )}
                       {target?.kind === "directory" && (
                         <p role="alert" className="text-destructive">
                           {t("bot.directoryWarning")}
@@ -1009,7 +1101,10 @@ export function BotPane({
                       <div className="flex gap-2">
                         <Button
                           disabled={
-                            busy || !target || !profile?.hasApiKey || !proposal.prompt.trim()
+                            busy ||
+                            !target ||
+                            (!executor && !profile?.hasApiKey) ||
+                            !proposal.prompt.trim()
                           }
                           onClick={() => void perform(execute)}
                         >
@@ -1187,6 +1282,22 @@ export function BotPane({
                           model={pending?.stopping ? undefined : pending?.target}
                         />
                       )}
+                      {!busy && chat.model && draft.trim() && (
+                        <ContextPreview
+                          key={JSON.stringify([
+                            thread,
+                            draft,
+                            search,
+                            smart,
+                            selection,
+                            projectIds,
+                            attachments.map((a) => a.name),
+                          ])}
+                          rpc={rpc}
+                          question={compose()}
+                          send={(digest) => void perform(() => ask(digest))}
+                        />
+                      )}
                       <ComposerInput
                         hidden={!!pending}
                         ref={composer}
@@ -1244,164 +1355,4 @@ export function BotPane({
       </div>
     </div>
   );
-}
-
-function BotRunCard({
-  rpc,
-  cards,
-  runId,
-  bot,
-  snapshot,
-  live,
-  approvals,
-  onRun,
-  onSteer,
-  onCancelRun,
-  onRespond,
-  onRefresh,
-}: Pick<
-  Props,
-  "rpc" | "approvals" | "onRun" | "onSteer" | "onCancelRun" | "onRespond" | "onRefresh"
-> & {
-  runId: string;
-  cards: ToolCallCard[];
-  bot: Bot;
-  snapshot: BotHistoryEntry["run"];
-  live: Run | undefined;
-}) {
-  const t = useTranslations();
-  const [cancelling, setCancelling] = useState(false);
-  const run = live && (!snapshot || live.version >= snapshot.version) ? live : snapshot;
-  const label =
-    run?.environment === "container" || run?.environment === "remote"
-      ? t(`bot.${run.environment}`)
-      : t("bot.task");
-  const active =
-    run && ["queued", "dispatching", "running", "awaiting_approval"].includes(run.status);
-  const tone =
-    run?.status === "succeeded" || run?.status === "merged"
-      ? "success"
-      : run && ["failed", "interrupted", "awaiting_approval"].includes(run.status)
-        ? "warning"
-        : active
-          ? "info"
-          : "neutral";
-  return (
-    <section
-      className="space-y-2 rounded-lg border border-border bg-muted/20 px-3 py-2"
-      aria-label={label}
-    >
-      <div className="flex flex-wrap items-center gap-2">
-        <strong className="text-xs">{label}</strong>
-        <Badge tone={tone} dot live={run?.status === "running"}>
-          {run ? t(`status.${run.status}`) : t("bot.syncing")}
-        </Badge>
-        <span className="text-xs">
-          {bot.folders.find((folder) => folder.id === run?.projectId)?.name}
-        </span>
-        <span className="font-mono text-xs text-muted-foreground" title={runId}>
-          {runId.slice(0, 12)}
-        </span>
-        <div className="ml-auto flex items-center gap-2">
-          {active && run && (
-            <Button
-              size="sm"
-              variant="ghost"
-              disabled={cancelling}
-              onClick={async () => {
-                setCancelling(true);
-                try {
-                  await onCancelRun(run);
-                } finally {
-                  setCancelling(false);
-                }
-              }}
-            >
-              {t("bot.cancelRun")}
-            </Button>
-          )}
-          <Button size="sm" variant="secondary" onClick={() => onRun(runId)}>
-            {t("bot.openRun")}
-          </Button>
-        </div>
-      </div>
-      {live && run === live && canSteerRun(live) && (
-        <SteerTask key={live.executionId ?? live.id} run={live} send={onSteer} />
-      )}
-      {cards.length > 0 && (
-        <details className="text-xs">
-          <summary className="cursor-pointer">
-            {t("library.tools")} ({cards.length})
-          </summary>
-          <ul className="mt-2 space-y-1">
-            {cards.map((card) => (
-              <li key={card.id} className="flex justify-between gap-2">
-                <span className="truncate">{card.toolName}</span>
-                <span>{t(`status.${card.status}`)}</span>
-              </li>
-            ))}
-          </ul>
-        </details>
-      )}
-      {run?.summary && <div className="whitespace-pre-wrap break-words">{run.summary}</div>}
-      {run?.lastCheck && (
-        <p className="text-xs text-muted-foreground">
-          {t("bot.checks", { status: t(`status.${run.lastCheck.status}`) })}
-        </p>
-      )}
-      {approvals.map((a) => (
-        <DesktopApproval
-          key={a.id}
-          rpc={rpc}
-          approval={a}
-          allowAlways={false}
-          onRefresh={onRefresh}
-          onRespond={onRespond}
-        />
-      ))}
-    </section>
-  );
-}
-
-function PendingMemories({
-  bot,
-  thread,
-  rpc,
-  disabled,
-  open,
-}: {
-  bot: Bot;
-  thread: string;
-  rpc: CoreRpcClient;
-  disabled: boolean;
-  open: () => void;
-}) {
-  const t = useTranslations();
-  const [count, setCount] = useState(0);
-  useEffect(() => {
-    let live = true;
-    void rpc.botLibrary
-      .memories({ workspaceId: bot.workspaceId, botId: bot.id, source: "chat" })
-      .then(
-        (result) => {
-          if (live) setCount(result.suggestions.filter((s) => s.threadId === thread).length);
-        },
-        () => {
-          if (live) setCount(0);
-        },
-      );
-    return () => {
-      live = false;
-    };
-  }, [rpc, bot.id, bot.workspaceId, thread]);
-  return count ? (
-    <button
-      type="button"
-      className="self-start mx-5 mt-2 text-xs font-medium text-primary hover:underline"
-      disabled={disabled}
-      onClick={open}
-    >
-      {t("assist.memoryReview", { count })} →
-    </button>
-  ) : null;
 }

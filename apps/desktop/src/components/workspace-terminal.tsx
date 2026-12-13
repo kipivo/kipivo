@@ -1,0 +1,159 @@
+import { useEffect, useState } from "react";
+import type { KipivoClient } from "@kipivo/client";
+import { PtyTerminalPane } from "@kipivo/features/cockpit/web";
+import { Button } from "@kipivo/ui/web";
+import { useTranslations } from "@kipivo/i18n/desktop";
+import type { Project } from "@kipivo/protocol/domain";
+
+export async function openTerminal(client: KipivoClient, project: Project) {
+  const result = await client.sendCommand({
+    workspaceId: project.workspaceId,
+    body: { type: "pty.open", projectId: project.id, owner: "human", cols: 100, rows: 30 },
+  });
+  if (!result.ok) throw Error(result.code);
+  return String(result.data.ptyId);
+}
+type Props = {
+  client: KipivoClient;
+  project: Project;
+  preferred?: string;
+  screens: Record<string, string>;
+  snapshot: (id: string, text: string) => void;
+};
+export function WorkspaceTerminal({ client, project, preferred, screens, snapshot }: Props) {
+  const t = useTranslations();
+  const [selected, select] = useState(preferred);
+  const [sessions, setSessions] = useState<string[]>([]);
+  const [refresh, reload] = useState(0);
+  const [busy, setBusy] = useState(false);
+  const [error, failed] = useState(false);
+  const { workspaceId, id: projectId } = project;
+  const current = selected && sessions.includes(selected) ? selected : sessions[0];
+  useEffect(() => {
+    let disposed = false;
+    void client.rpc.pty
+      .list({ workspaceId, projectId })
+      .then((ids) => {
+        if (!disposed) {
+          setSessions(ids);
+          failed(false);
+        }
+      })
+      .catch(() => {
+        if (!disposed) failed(true);
+      });
+    return () => {
+      disposed = true;
+    };
+  }, [client, workspaceId, projectId, refresh]);
+  useEffect(() => {
+    if (!current) return;
+    let disposed = false;
+    void (async () => {
+      const res = await client.sendCommand({
+        workspaceId,
+        body: { type: "pty.snapshot", ptyId: current },
+      });
+      if (!res.ok) throw Error(res.code);
+      const screen = await client.rpc.pty.snapshot({ ptyId: current });
+      if (!disposed && screen) snapshot(current, screen.screenText);
+    })().catch(() => {
+      if (!disposed) failed(true);
+    });
+    return () => {
+      disposed = true;
+    };
+  }, [client, workspaceId, current, refresh, snapshot]);
+  async function perform(action: () => Promise<void>) {
+    if (busy) return;
+    failed(false);
+    setBusy(true);
+    try {
+      await action();
+    } catch {
+      failed(true);
+    } finally {
+      setBusy(false);
+    }
+  }
+  const launch = () =>
+    perform(async () => {
+      const id = await openTerminal(client, project);
+      select(id);
+      reload((n) => n + 1);
+    });
+  return (
+    <div className="flex h-full min-h-0 flex-col gap-2">
+      <div className="flex items-center gap-2">
+        <span className="truncate">{project.name}</span>
+        {sessions.length > 1 && (
+          <select
+            aria-label={t("cockpit.terminal")}
+            value={current}
+            onChange={(e) => select(e.target.value)}
+          >
+            {sessions.map((id) => (
+              <option key={id} value={id}>
+                {id.slice(-8)}
+              </option>
+            ))}
+          </select>
+        )}
+        <Button size="sm" disabled={busy} onClick={() => void launch()}>
+          {t("cockpit.newTerminal")}
+        </Button>
+        {current && (
+          <Button
+            variant="ghost"
+            size="sm"
+            disabled={busy}
+            onClick={() =>
+              void perform(async () => {
+                const res = await client.sendCommand({
+                  workspaceId,
+                  body: { type: "pty.close", ptyId: current },
+                });
+                if (!res.ok) throw Error(res.code);
+                reload((n) => n + 1);
+              })
+            }
+          >
+            {t("cockpit.endTerminal")}
+          </Button>
+        )}
+      </div>
+      {error && <p role="alert">{t("cockpit.terminalError")}</p>}
+      {current && (
+        <div className="min-h-0 flex-1">
+          <PtyTerminalPane
+            key={current}
+            ptyId={current}
+            screenText={screens[current] ?? ""}
+            owner="human"
+            onSendCommand={(cmd) =>
+              void perform(async () => {
+                const bytes = new TextEncoder().encode(cmd);
+                const dataBase64 = btoa(Array.from(bytes, (b) => String.fromCharCode(b)).join(""));
+                const res = await client.sendCommand({
+                  workspaceId,
+                  body: { type: "pty.write", ptyId: current, dataBase64 },
+                });
+                if (!res.ok) throw Error(res.code);
+              })
+            }
+            onSendSignal={(signal) =>
+              void perform(async () => {
+                const res = await client.sendCommand({
+                  workspaceId,
+                  body: { type: "pty.signal", ptyId: current, signal },
+                });
+                if (!res.ok) throw Error(res.code);
+              })
+            }
+            onRefreshSnapshot={() => reload((n) => n + 1)}
+          />
+        </div>
+      )}
+    </div>
+  );
+}

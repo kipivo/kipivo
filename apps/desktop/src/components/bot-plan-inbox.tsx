@@ -1,9 +1,17 @@
+import { assistantUpdates } from "../lib/assistant-inbox";
+import type { BotDestination } from "./bot-quick-access";
 import { sessionValid, type CoreRpcClient } from "@kipivo/client";
 import { useTranslations } from "@kipivo/i18n/desktop";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { Button } from "@kipivo/ui/web";
 import { useEffect, useRef, useState } from "react";
 
+type SignalLink = BotDestination & {
+  botName: string;
+  subject: string;
+  assistantEventId: string;
+  kind: Awaited<ReturnType<CoreRpcClient["assistant"]["notices"]>>[number]["kind"];
+};
 export type BotReportLink = Awaited<ReturnType<CoreRpcClient["botPlans"]["inbox"]>>[number];
 
 export function BotPlanInbox({
@@ -13,15 +21,18 @@ export function BotPlanInbox({
 }: {
   rpc: CoreRpcClient;
   expiresAt: string;
-  onOpen: (link: BotReportLink) => void;
+  onOpen: (link: BotDestination) => void;
 }) {
   const t = useTranslations();
-  const title = t("plans.notification");
+  const title = t("plans.notification"),
+    assistantTitle = t("assistant.notification");
   const [items, setItems] = useState<BotReportLink[]>([]);
+  const [signals, setSignals] = useState<SignalLink[]>([]);
   const [expanded, setExpanded] = useState(false);
   const [error, setError] = useState(false);
   const navigate = useRef(onOpen);
   navigate.current = onOpen;
+  const visitSignal = useRef<(link: SignalLink) => void>(() => {});
   const open = useRef<(link: BotReportLink) => void>(() => {});
   useEffect(() => {
     let live = true;
@@ -61,17 +72,92 @@ export function BotPlanInbox({
     open.current = (link) => {
       void visit(link);
     };
-    let loading = false;
+    async function visitAssistant(link: SignalLink) {
+      if (!signedIn()) return;
+      try {
+        const pending = await rpc.assistant.notices({ active: true, claim: false });
+        if (
+          !signedIn() ||
+          !pending.some(
+            (e) =>
+              e.workspaceId === link.workspaceId &&
+              e.botId === link.botId &&
+              e.id === link.assistantEventId,
+          )
+        )
+          return;
+        if ("__TAURI_INTERNALS__" in window) {
+          const main = getCurrentWindow();
+          if (main.label !== "main") return;
+          await main.show();
+          await main.setFocus();
+        } else window.focus();
+        if (signedIn()) {
+          setExpanded(false);
+          navigate.current({
+            workspaceId: link.workspaceId,
+            botId: link.botId,
+            tab: "assistant",
+            id: crypto.randomUUID(),
+            assistantEventId: link.assistantEventId,
+          });
+        }
+      } catch {
+        if (signedIn()) setError(true);
+      }
+    }
+    visitSignal.current = (link) => void visitAssistant(link);
+    let loading = false,
+      again = false,
+      signature = "";
+    function refresh() {
+      if (loading) again = true;
+      else void poll();
+    }
     async function poll() {
       if (loading || !signedIn()) return;
       loading = true;
       try {
         const claim = typeof Notification !== "undefined" && Notification.permission === "granted";
-        const links = await api.inbox({ claim });
+        const active = document.hasFocus() && document.visibilityState === "visible";
+        const links = await api.inbox({ claim, active });
+        if (!signedIn()) return;
+        const pending = await rpc.assistant.notices({ active, claim, includeUnclaimed: true });
+        if (!signedIn()) return;
+        const signals: SignalLink[] = pending.map((e) => ({
+          assistantEventId: e.id,
+          botName: e.botName,
+          subject: e.subject,
+          kind: e.kind,
+          id: e.id,
+          botId: e.botId,
+          workspaceId: e.workspaceId,
+          tab: "assistant",
+        }));
+        setSignals(signals);
+        const next = JSON.stringify(signals.map((e) => [e.botId, e.id]));
+        if (next !== signature) {
+          signature = next;
+          assistantUpdates.dispatchEvent(new Event("changed"));
+        }
+        for (const [index, link] of signals.entries()) {
+          if (!pending[index]?.claimed) continue;
+          const notice = new Notification(assistantTitle);
+          const key = link.botId + link.id;
+          notices.set(key, notice);
+          notice.onclose = () => notices.delete(key);
+          notice.onclick = () => {
+            notice.close();
+            void visitAssistant(link);
+          };
+        }
         if (!signedIn()) return;
         setItems(links);
         setError(false);
-        const unread = new Set(links.map((item) => item.id));
+        const unread = new Set([
+          ...links.map((item) => item.id),
+          ...signals.map((e) => e.botId + e.id),
+        ]);
         for (const [id, n] of notices)
           if (!unread.has(id)) {
             n.close?.();
@@ -92,17 +178,23 @@ export function BotPlanInbox({
         if (signedIn()) setError(true);
       } finally {
         loading = false;
+        if (again && signedIn()) {
+          again = false;
+          void poll();
+        }
       }
     }
     void poll();
+    assistantUpdates.addEventListener("refresh", refresh);
     const timer = setInterval(() => void poll(), 15_000);
     return () => {
       live = false;
+      assistantUpdates.removeEventListener("refresh", refresh);
       clearInterval(timer);
       for (const n of notices.values()) n.close?.();
     };
-  }, [rpc, expiresAt, title]);
-  if (!items.length && !error) return null;
+  }, [rpc, expiresAt, title, assistantTitle]);
+  if (!items.length && !signals.length && !error) return null;
   return (
     <div className="relative">
       <Button
@@ -111,14 +203,33 @@ export function BotPlanInbox({
         aria-expanded={expanded}
         onClick={() => setExpanded(!expanded)}
       >
-        {t("plans.unread")} · {items.length}
+        {t("plans.unread")} · {items.length + signals.length}
       </Button>
       {expanded && (
         <section
           aria-label={t("plans.unread")}
-          className="absolute right-0 top-full z-50 mt-2 max-h-80 w-64 space-y-1 overflow-auto rounded-lg border border-border bg-card p-2 text-sm shadow-md"
+          className="absolute right-0 top-full z-50 mt-2 max-h-80 w-80 max-w-[90vw] space-y-1 overflow-auto rounded-lg border border-border bg-card p-2 text-sm shadow-md"
         >
           {error && <p role="alert">{t("plans.error")}</p>}
+          {signals.map((link) => (
+            <Button
+              key={link.botId + link.id}
+              variant="ghost"
+              size="sm"
+              className="h-auto w-full justify-start py-2 text-left"
+              onClick={() => visitSignal.current(link)}
+            >
+              <span className="min-w-0 flex-1">
+                <span className="flex gap-2">
+                  <span className="truncate">{link.botName}</span>
+                  <span className="ml-auto shrink-0 text-muted-foreground">
+                    {t(`assistant.kinds.${link.kind}`)}
+                  </span>
+                </span>
+                <span className="block truncate text-xs text-muted-foreground">{link.subject}</span>
+              </span>
+            </Button>
+          ))}
           {items.map((link) => (
             <Button
               key={link.id}

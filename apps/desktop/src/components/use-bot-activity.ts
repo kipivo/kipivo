@@ -68,6 +68,7 @@ export function useBotActivity(rpc: CoreRpcClient, connected: boolean, userId?: 
   const brief = useMemo(() => taskBrief(data?.events ?? []), [data]);
   const projects = watch && data ? projectChanges(data.bots, baseline).changes : [];
   const daily = useDaily(
+    rpc,
     data,
     userId,
     projects.map((p) => p.id),

@@ -79,6 +79,24 @@ export async function runBots(
     workspaceId ?? (await client.bots.list({})).find((bot) => bot.id === botId)?.workspaceId;
   if (!ws) throw new Error("Unknown Bot");
   const scope = { workspaceId: ws, botId };
+  if (sub === "assistant" || sub === "signal") {
+    if (remote) throw new Error("Manage assistant on the host");
+    if (sub === "signal")
+      return print(
+        await client.assistant.post({
+          ...scope,
+          source: required("source"),
+          nonce: required("nonce"),
+          summary: required("summary"),
+          goalId: flag("goal"),
+        }),
+      );
+    return print(
+      await (args.includes("--scan")
+        ? client.assistant.scan(scope)
+        : client.assistant.report(scope)),
+    );
+  }
   if (sub === "brief") {
     const since = flag("since");
     if (since && !Number.isFinite(Date.parse(since))) throw Error("Invalid --since timestamp");

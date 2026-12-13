@@ -6,12 +6,13 @@ import type {
   BotJob,
   BotJobAction,
   BotJobInput,
+  WorkflowInput,
   BotJobPlan,
   BotJobStepInput,
 } from "@kipivo/protocol/domain";
 import { Button } from "@kipivo/ui/web";
 import { useEffect, useState } from "react";
-import { splitJobDraft } from "../lib/bot-job-draft";
+import { assignWorkers, splitJobDraft } from "../lib/bot-job-draft";
 import { botField } from "./bot-settings";
 
 type Props = {
@@ -29,7 +30,8 @@ function destinations(bot?: Bot) {
     ? bot.folders.filter((f) => f.workspaceId === bot.workspaceId && f.access === "write")
     : [];
 }
-function JobForm({
+export function JobForm({
+  template,
   rpc,
   bot,
   bots,
@@ -45,22 +47,25 @@ function JobForm({
   bots: Bot[];
   threadId?: string;
   save: (draft: BotJobInput) => void;
-  plan: (request: BotJobPlan) => void;
+  template?: WorkflowInput;
+  plan?: (request: BotJobPlan) => void;
   editing?: BotJob;
   busy: boolean;
   cancel: () => void;
 }) {
   const t = useTranslations();
   const locked = editing?.steps.filter((s) => !editableJobStep(s)) ?? [];
-  const [title, setTitle] = useState(editing?.title ?? "");
-  const [doneWhen, setDone] = useState(editing?.doneWhen ?? "");
+  const [title, setTitle] = useState(editing?.title ?? template?.title ?? "");
+  const [doneWhen, setDone] = useState(editing?.doneWhen ?? template?.doneWhen ?? "");
   const [reviewChanged, setReviewChanged] = useState(false);
   const [review, setReview] = useState(() => {
     if (!editing?.reviewAt) return "";
     const d = new Date(editing.reviewAt);
     return new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 16);
   });
-  const [parallelism, setParallelism] = useState(editing?.parallelism ?? 2);
+  const [parallelism, setParallelism] = useState(
+    editing?.parallelism ?? template?.parallelism ?? 2,
+  );
   const [planFolder, setPlanFolder] = useState("");
   const [reviewing, setReviewing] = useState(false);
   const [lines, setLines] = useState("");
@@ -90,18 +95,39 @@ function JobForm({
   const [serial, setSerial] = useState(true);
   const [steps, setSteps] = useState<BotJobStepInput[]>(
     () =>
+      template?.steps ??
       editing?.steps
         .filter(editableJobStep)
-        .map(({ id, kind, botId, projectId, prompt, dependsOn }) => ({
+        .map(({ id, kind, botId, projectId, prompt, dependsOn, includeChecks }) => ({
+          includeChecks,
           id,
           kind,
           botId,
           projectId,
           prompt,
           dependsOn,
-        })) ?? [],
+        })) ??
+      [],
   );
   const preview = splitJobDraft(lines, bot, serial);
+  const [workerIds, workers] = useState<string[]>([]);
+  const [reviewer, setReviewer] = useState(bot.id);
+  const targets = bots.flatMap((b) =>
+    destinations(b).map((f) => ({
+      key: JSON.stringify([b.id, f.id]),
+      name: b.name + " · " + f.rootPath,
+      botId: b.id,
+      projectId: f.id,
+    })),
+  );
+  const assigned = assignWorkers(
+    lines,
+    targets
+      .filter((t) => workerIds.includes(t.key))
+      .map(({ botId, projectId }) => ({ botId, projectId })),
+    reviewer,
+    t("assistant.ops.reviewPrompt"),
+  );
   function patch(id: string, fields: Partial<BotJobStepInput>) {
     setSteps((prev) => prev.map((step) => (step.id === id ? { ...step, ...fields } : step)));
   }
@@ -111,7 +137,7 @@ function JobForm({
       onSubmit={(event) => {
         event.preventDefault();
         if (!steps.length || busy || suggesting) return;
-        if (editing && !reviewing) {
+        if ((editing || template) && !reviewing) {
           setReviewing(true);
           return;
         }
@@ -156,18 +182,20 @@ function JobForm({
           />
         </label>
         <div className="grid gap-2 sm:grid-cols-2">
-          <label>
-            {t("jobs.reviewAt")}
-            <input
-              className={botField}
-              type="datetime-local"
-              value={review}
-              onChange={(e) => {
-                setReview(e.target.value);
-                setReviewChanged(true);
-              }}
-            />
-          </label>
+          {!template && (
+            <label>
+              {t("jobs.reviewAt")}
+              <input
+                className={botField}
+                type="datetime-local"
+                value={review}
+                onChange={(e) => {
+                  setReview(e.target.value);
+                  setReviewChanged(true);
+                }}
+              />
+            </label>
+          )}
           <label>
             {t("jobs.parallelism")}
             <input
@@ -221,15 +249,60 @@ function JobForm({
                 {t("jobs.split")} ({preview.length}/24)
               </Button>
             </div>
-            {!lines.trim() && (
-              <div className="flex flex-wrap gap-2">
+            {!!targets.length && (
+              <details className="space-y-2 rounded-lg border border-border p-3">
+                <summary className="cursor-pointer">{t("assistant.ops.assign")}</summary>
+                <p className="text-xs text-muted-foreground">{t("assistant.ops.assignHelp")}</p>
+                {targets.map((w) => (
+                  <label className="block break-all" key={w.key}>
+                    <input
+                      type="checkbox"
+                      checked={workerIds.includes(w.key)}
+                      onChange={(e) =>
+                        workers(
+                          e.target.checked
+                            ? [...workerIds, w.key]
+                            : workerIds.filter((k) => k !== w.key),
+                        )
+                      }
+                    />{" "}
+                    {w.name}
+                  </label>
+                ))}
+                <label>
+                  {t("assistant.ops.reviewer")}
+                  <select
+                    className={botField}
+                    value={reviewer}
+                    onChange={(e) => setReviewer(e.target.value)}
+                  >
+                    {bots.map((b) => (
+                      <option key={b.id} value={b.id}>
+                        {b.name} · {b.modelProfile}
+                      </option>
+                    ))}
+                  </select>
+                </label>
                 <Button
                   type="button"
-                  disabled={!title.trim() || !doneWhen.trim()}
-                  onClick={() => setConfirm(confirm === "plan" ? undefined : "plan")}
+                  disabled={!assigned.length}
+                  onClick={() => setSteps(assigned)}
                 >
-                  {t("jobs.plan")}
+                  {t("assistant.ops.assign")}
                 </Button>
+              </details>
+            )}
+            {!lines.trim() && (
+              <div className="flex flex-wrap gap-2">
+                {plan && (
+                  <Button
+                    type="button"
+                    disabled={!title.trim() || !doneWhen.trim()}
+                    onClick={() => setConfirm(confirm === "plan" ? undefined : "plan")}
+                  >
+                    {t("jobs.plan")}
+                  </Button>
+                )}
                 <Button
                   type="button"
                   disabled={!title.trim() || !doneWhen.trim()}
@@ -270,7 +343,7 @@ function JobForm({
                     if (!e.currentTarget.form?.reportValidity()) return;
                     if (confirm === "suggest") void suggest();
                     else
-                      plan({
+                      plan?.({
                         ...scope(bot),
                         threadId,
                         title,
@@ -291,11 +364,40 @@ function JobForm({
             {suggestError && <p role="alert">{t("jobs.error")}</p>}
           </>
         )}
+        {!!steps.length && (
+          <nav
+            className="flex flex-wrap items-center gap-2 text-xs"
+            aria-label={t("assistant.ops.stages")}
+          >
+            {steps.map((s) => (
+              <button
+                key={s.id}
+                type="button"
+                className="rounded-md border border-border bg-card p-2 text-left"
+                onClick={(e) =>
+                  e.currentTarget.form
+                    ?.querySelector<HTMLElement>('[data-step="' + s.id + '"] textarea')
+                    ?.focus()
+                }
+              >
+                <span className="block text-muted-foreground">
+                  {s.dependsOn.join(" + ") || t("assistant.ops.start")} → {s.id}
+                </span>
+                {bots.find((b) => b.id === s.botId)?.name} · {t(`jobs.${s.kind}`)}
+              </button>
+            ))}
+            <span>→ {t("assistant.ops.accept")}</span>
+          </nav>
+        )}
         {steps.map((step, index) => {
           const target = bots.find((b) => b.id === step.botId);
           const folders = destinations(target);
           return (
-            <fieldset className="space-y-2 rounded-lg border border-border p-3" key={step.id}>
+            <fieldset
+              data-step={step.id}
+              className="space-y-2 rounded-lg border border-border p-3"
+              key={step.id}
+            >
               <legend className="px-1 font-medium">{step.id}</legend>
               <div className="flex flex-wrap items-center gap-2">
                 <select
@@ -323,6 +425,7 @@ function JobForm({
                   value={step.kind}
                   onChange={(e) =>
                     patch(step.id, {
+                      includeChecks: undefined,
                       kind: e.target.value === "review" ? "review" : "run",
                       projectId: e.target.value === "run" ? folders[0]?.id : undefined,
                     })
@@ -342,6 +445,9 @@ function JobForm({
                         .filter((s) => s.id !== step.id)
                         .map((s) => ({
                           ...s,
+                          includeChecks: s.dependsOn.some((id) => id !== step.id)
+                            ? s.includeChecks
+                            : undefined,
                           dependsOn: s.dependsOn.filter((id) => id !== step.id),
                         })),
                     )
@@ -380,6 +486,16 @@ function JobForm({
                 value={step.prompt}
                 onChange={(e) => patch(step.id, { prompt: e.target.value })}
               />
+              {step.kind === "review" && !!step.dependsOn.length && (
+                <label className="block text-xs">
+                  <input
+                    type="checkbox"
+                    checked={!!step.includeChecks}
+                    onChange={(e) => patch(step.id, { includeChecks: e.target.checked })}
+                  />{" "}
+                  {t("assistant.ops.share")}
+                </label>
+              )}
               {(index > 0 || locked.length > 0 || (editing && steps.length > 1)) && (
                 <div className="flex flex-wrap gap-2">
                   {t("jobs.dependencies")}
@@ -393,6 +509,10 @@ function JobForm({
                         checked={step.dependsOn.includes(other.id)}
                         onChange={(e) =>
                           patch(step.id, {
+                            includeChecks:
+                              !e.target.checked && step.dependsOn.length === 1
+                                ? undefined
+                                : step.includeChecks,
                             dependsOn: e.target.checked
                               ? [...step.dependsOn, other.id]
                               : step.dependsOn.filter((id) => id !== other.id),
@@ -430,7 +550,7 @@ function JobForm({
             {t("jobs.add")}
           </Button>
           <Button disabled={!steps.length || busy} type="submit">
-            {t(editing ? "jobs.saveRevision" : "jobs.preview")}
+            {t(template ? "assistant.ops.save" : editing ? "jobs.saveRevision" : "jobs.preview")}
           </Button>
           <Button type="button" variant="ghost" disabled={busy} onClick={cancel}>
             {t("jobs.dismiss")}
@@ -440,7 +560,7 @@ function JobForm({
       {reviewing && (
         <div className="sticky bottom-0 space-y-2 rounded-lg border border-border bg-card p-3">
           <p>
-            {t("jobs.reviewChanges")} · {steps.length}
+            {t(template ? "assistant.ops.confirmTemplate" : "jobs.reviewChanges")} · {steps.length}
           </p>
           <Button type="submit" disabled={busy}>
             {t("jobs.confirm")}
@@ -455,16 +575,20 @@ function JobForm({
 }
 
 function JobDetail({
+  rpc,
   job,
   edit,
   submit,
   onRun,
   onOpen,
   busy,
-}: { job: BotJob; edit: () => void; submit: (input: BotJobAction) => void; busy: boolean } & Pick<
-  Props,
-  "onRun" | "onOpen"
->) {
+}: {
+  rpc: CoreRpcClient;
+  job: BotJob;
+  edit: () => void;
+  submit: (input: BotJobAction) => void;
+  busy: boolean;
+} & Pick<Props, "onRun" | "onOpen">) {
   const t = useTranslations();
   const { locale } = useLocale();
   const [pending, setPending] = useState<{ action: Action; stepId?: string; version: number }>();
@@ -519,6 +643,7 @@ function JobDetail({
         {job.reviewAt && ` · ${t("jobs.reviewAt")} · ${date(job.reviewAt)}`}
       </p>
       <JobReport job={job} />
+      <Results rpc={rpc} job={job} key={job.version} />
       {canReviseJob(job) && (
         <Button size="sm" variant="secondary" disabled={busy} onClick={edit}>
           {t("jobs.revise")}
@@ -547,6 +672,7 @@ function JobDetail({
             </p>
           )}
           <p className="whitespace-pre-wrap break-words">{s.prompt}</p>
+          {s.includeChecks && <p className="text-xs">{t("assistant.ops.share")}</p>}
           {s.reason && <p>{t(`jobs.reason.${s.reason}`)}</p>}
           {s.kind === "review" && s.status === "review_ready" && <p>{t("jobs.pendingReview")}</p>}
           {s.retryBlocked && (s.status === "failed" || s.status === "uncertain") && (
@@ -768,6 +894,7 @@ export function BotJobsPane({ rpc, bot, threadId, onRun, onOpen, initialJobId }:
         )
       ) : job ? (
         <JobDetail
+          rpc={rpc}
           key={job.id}
           job={job}
           edit={() => {
@@ -784,5 +911,39 @@ export function BotJobsPane({ rpc, bot, threadId, onRun, onOpen, initialJobId }:
         <JobBoard jobs={jobs} open={setSelected} />
       )}
     </section>
+  );
+}
+
+function Results({ rpc, job }: { rpc: CoreRpcClient; job: BotJob }) {
+  const t = useTranslations();
+  const [rows, setRows] = useState<Awaited<ReturnType<CoreRpcClient["assistant"]["results"]>>>();
+  const [failed, fail] = useState(false);
+  if (!job.steps.some((s) => s.turnId)) return null;
+  return (
+    <details
+      className="space-y-2 rounded-lg border border-border p-3"
+      onToggle={(e) => {
+        if (!e.currentTarget.open) return;
+        fail(false);
+        void rpc.assistant
+          .results({ workspaceId: job.workspaceId, botId: job.botId, id: job.id })
+          .then(setRows, () => fail(true));
+      }}
+    >
+      <summary className="cursor-pointer">{t("assistant.ops.results")}</summary>
+      <p className="text-xs text-muted-foreground">{t("assistant.ops.local")}</p>
+      {failed && <p role="alert">{t("assistant.error")}</p>}
+      {rows &&
+        job.steps.map((s) => (
+          <div key={s.id}>
+            <strong>
+              {s.id} · {s.botName} · {t(`jobs.status.${s.status}`)}
+            </strong>
+            <p className="whitespace-pre-wrap break-words">
+              {rows.find((r) => r.id === s.id)?.summary || "—"}
+            </p>
+          </div>
+        ))}
+    </details>
   );
 }

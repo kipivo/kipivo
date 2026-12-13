@@ -48,17 +48,23 @@ export function BotFloatChat({ rpc, userId }: { rpc: CoreRpcClient; userId: stri
   };
   useEffect(() => {
     let live = true;
+    let loading = false;
     const refresh = async () => {
+      if (loading) return;
+      loading = true;
       try {
         const rows = await rpc.botWorkbench.choices({});
         if (!live) return;
         setBots(rows);
+        setError((prev) => (prev === "desk.failed" ? undefined : prev));
         if (!rows.some((b) => b.botId === current)) {
           setCurrent(rows[0]?.botId ?? "");
           clear();
         }
       } catch {
         if (live) setError("desk.failed");
+      } finally {
+        loading = false;
       }
     };
     void refresh();
@@ -66,9 +72,13 @@ export function BotFloatChat({ rpc, userId }: { rpc: CoreRpcClient; userId: stri
       void refresh();
       area.current?.focus();
     };
+    const timer = setInterval(() => {
+      if (document.visibilityState === "visible") void refresh();
+    }, 8000);
     window.addEventListener("focus", focus);
     return () => {
       live = false;
+      clearInterval(timer);
       window.removeEventListener("focus", focus);
     };
   }, [current, rpc, attempt]);
@@ -134,6 +144,28 @@ export function BotFloatChat({ rpc, userId }: { rpc: CoreRpcClient; userId: stri
           {t("bot.new")}
         </Button>
       </div>
+      {active && (
+        <button
+          type="button"
+          className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground hover:text-foreground"
+          title={t("assistant.ops.main")}
+          onClick={() =>
+            void invoke("kipivo_open_main", {
+              userId,
+              workspaceId: active.workspaceId,
+              botId: active.botId,
+              threadId,
+            }).catch(() => setError("desk.failed"))
+          }
+        >
+          {(["active", "approvals", "failed", "unread"] as const).map((k) => (
+            <span key={k} className={active.progress[k] ? "font-medium text-foreground" : ""}>
+              {t(`assistant.ops.float.${k}`)} {active.progress[k]}
+            </span>
+          ))}
+          <span className="ml-auto">↗</span>
+        </button>
+      )}
       <MessageList
         key={current}
         className="min-h-0 flex-1 space-y-3 overflow-y-auto break-words whitespace-pre-wrap"

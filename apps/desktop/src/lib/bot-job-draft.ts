@@ -18,3 +18,29 @@ export function splitJobDraft(text: string, bot: Bot, serial: boolean): BotJobSt
       dependsOn: serial && index ? ["s" + index] : [],
     }));
 }
+
+// Balance tasks only across explicitly selected, writable destinations.
+export function assignWorkers(
+  lines: string,
+  workers: { botId: string; projectId: string }[],
+  reviewer: string,
+  prompt: string,
+): BotJobStepInput[] {
+  if (!workers.length) return [];
+  const steps = lines
+    .split(/\r?\n/)
+    .map((s) => s.trim())
+    .filter(Boolean)
+    .map((prompt, index) => ({
+      ...workers[index % workers.length]!,
+      id: "s" + (index + 1),
+      kind: "run" as const,
+      prompt,
+      dependsOn: [] as string[],
+    }));
+  if (!steps.length || steps.length > 23) return [];
+  return [
+    ...steps,
+    { id: "review", kind: "review", botId: reviewer, prompt, dependsOn: steps.map((s) => s.id) },
+  ];
+}

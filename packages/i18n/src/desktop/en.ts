@@ -1,3 +1,4 @@
+import { assistantEn } from "./assistant.js";
 import { previewEn } from "./bot-preview.js";
 import { actionsEn } from "./bot-actions.js";
 import { knowledgeEn } from "./bot-knowledge.js";
@@ -11,6 +12,7 @@ import { defineMessages } from "@voidmix/intl/core";
 import { common } from "../common.js";
 
 export const en = defineMessages({
+  assistant: assistantEn,
   preview: previewEn,
   ...actionsEn,
   ...botWorkbenchEn,
@@ -192,6 +194,14 @@ export const en = defineMessages({
     interrupted:
       "Live output interrupted. Reconnecting… Some terminal or model output may be missing.",
     reconnected: "Reconnected. Some live output may be missing.",
+    terminal: "Terminal",
+    newTerminal: "New terminal",
+    endTerminal: "End terminal",
+    terminalError: "Could not connect to the terminal. Refresh or open a new one.",
+    terminalUnavailable: "Connect to the local service and select a project to open a terminal.",
+    restoring: "Restoring checkpoint…",
+    restoreDone: "Worktree restored to the selected checkpoint.",
+    restoreError: "Could not restore checkpoint. Check the run status.",
     mergeError: "Merge failed. Refresh the review before retrying.",
     preview: 'Preview search "{query}" (connect Local Core for live FTS5).',
     found: 'FTS5 found {count, plural, one {# match} other {# matches}} for "{query}".',
@@ -446,7 +456,7 @@ export const en = defineMessages({
     strategy: "Worktree Merge Strategy",
     noCheckpoint: "No Git checkpoints yet",
     checkpointText:
-      "Kipivo records immutable Git checkpoints before risky tool calls so you can restore or fork a new Run DAG branch at any time.",
+      "When files change, create a checkpoint to save the worktree for restoring or starting a new run.",
     fork: "Fork Run",
     restore: "Restore",
     goals: "Persistent Goals",

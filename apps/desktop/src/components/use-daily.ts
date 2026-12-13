@@ -1,10 +1,16 @@
+import type { CoreRpcClient } from "@kipivo/client";
 import { invoke } from "@tauri-apps/api/core";
 import { useEffect, useState } from "react";
 import { useTranslations } from "@kipivo/i18n/desktop";
 import type { BotDesk } from "@kipivo/protocol/domain";
 import { dailyBrief, deliveryDay } from "../lib/bot-workbench";
 
-export function useDaily(data: BotDesk | undefined, userId: string | undefined, changed: string[]) {
+export function useDaily(
+  rpc: CoreRpcClient,
+  data: BotDesk | undefined,
+  userId: string | undefined,
+  changed: string[],
+) {
   const t = useTranslations();
   const key = "kipivo.daily." + JSON.stringify(userId);
   const [settings, save] = useState<{ time: string; muted: string[] }>(() => {
@@ -49,19 +55,34 @@ export function useDaily(data: BotDesk | undefined, userId: string | undefined, 
         fail(true);
         return;
       }
-      // No user data on the lock screen. The full report stays in the dashboard.
-      localStorage.setItem(key + ".delivered", today);
-      const title = t("preview.digestTitle");
-      fail(false);
-      if ("__TAURI_INTERNALS__" in window) {
-        void invoke("plugin:notification|notify", { options: { title, body: brief } }).catch(() => {
-          fail(true);
+      let live = true;
+      void rpc.assistant
+        .digest({ active: document.hasFocus() && document.visibilityState === "visible" })
+        .then((result) => {
+          if (!live || result === "defer") return;
+          // No user data on the lock screen. The full report stays in the dashboard.
+          localStorage.setItem(key + ".delivered", today);
+          if (result === "skip") return;
+          const title = t("preview.digestTitle");
+          fail(false);
+          if ("__TAURI_INTERNALS__" in window) {
+            void invoke("plugin:notification|notify", { options: { title, body: brief } }).catch(
+              () => {
+                fail(true);
+              },
+            );
+          } else new Notification(title, { body: brief });
+        })
+        .catch(() => {
+          if (live) fail(true);
         });
-      } else new Notification(title, { body: brief });
+      return () => {
+        live = false;
+      };
     } catch {
       fail(true);
     }
-  }, [key, data, brief, settings.time, userId, t]);
+  }, [rpc, key, data, brief, settings.time, userId, t]);
   return {
     brief,
     failed,

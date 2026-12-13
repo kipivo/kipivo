@@ -1,3 +1,4 @@
+import { assistantZh } from "./assistant.js";
 import { previewZh } from "./bot-preview.js";
 import { actionsZh } from "./bot-actions.js";
 import { knowledgeZh } from "./bot-knowledge.js";
@@ -12,6 +13,7 @@ import { common } from "../common.js";
 import type { en } from "./en.js";
 
 export const zh = defineLocale<typeof en>()({
+  assistant: assistantZh,
   preview: previewZh,
   ...actionsZh,
   ...botWorkbenchZh,
@@ -185,6 +187,14 @@ export const zh = defineLocale<typeof en>()({
     reviewError: "无法加载所选运行的评审内容。",
     interrupted: "实时输出中断，正在重新连接… 部分终端或模型输出可能缺失。",
     reconnected: "已重新连接，部分实时输出可能缺失。",
+    terminal: "终端",
+    newTerminal: "新建终端",
+    endTerminal: "结束终端",
+    terminalError: "无法连接终端，请刷新或新建终端。",
+    terminalUnavailable: "连接本机服务并选择项目后即可打开终端。",
+    restoring: "正在恢复检查点…",
+    restoreDone: "已恢复至所选检查点。",
+    restoreError: "恢复检查点失败，请检查任务状态。",
     mergeError: "合并失败。请刷新评审内容后重试。",
     preview: "预览搜索“{query}”。连接本地 Core 即可使用 FTS5 实时搜索。",
     found: "FTS5 找到 {count, plural, other {#}} 条与“{query}”匹配的结果。",
@@ -432,8 +442,7 @@ export const zh = defineLocale<typeof en>()({
     resolve: "标为已解决",
     strategy: "工作树合并策略",
     noCheckpoint: "暂无 Git 检查点",
-    checkpointText:
-      "Kipivo 会在高风险工具调用前记录不可变的 Git 检查点，方便你随时恢复或派生新的运行分支。",
+    checkpointText: "有文件变更时，创建检查点会保存当前工作树快照，可用于恢复或派生新任务。",
     fork: "派生运行",
     restore: "恢复",
     goals: "长期目标",

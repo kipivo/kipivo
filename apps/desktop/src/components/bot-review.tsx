@@ -165,6 +165,14 @@ export function BotReviewPanel({
               </strong>
               <p>{t(`recap.fix_${item.reason}`)}</p>
               {evidence(item.runs)}
+              <Lesson
+                key={item.reason}
+                item={item}
+                rpc={rpc}
+                bot={bot}
+                busy={busy}
+                perform={perform}
+              />
             </article>
           ))}
           <h2 className="font-semibold">{t("recap.patterns")}</h2>
@@ -247,5 +255,55 @@ export function BotReviewPanel({
         </>
       )}
     </section>
+  );
+}
+
+function Lesson({
+  item,
+  rpc,
+  bot,
+  busy,
+  perform,
+}: Pick<Props, "rpc" | "bot" | "busy" | "perform"> & { item: BotReview["issues"][number] }) {
+  const t = useTranslations();
+  const [saved, setSaved] = useState(false);
+  const [text, setText] = useState(t(`assistant.ops.lessons.${item.reason}`));
+  return (
+    <details className="space-y-2">
+      <summary className="cursor-pointer text-sm font-medium">
+        {t("assistant.ops.improve", { count: item.runs.length })}
+      </summary>
+      <p className="text-xs text-muted-foreground">{t("assistant.ops.lessonHelp")}</p>
+      <textarea
+        className={botField}
+        rows={2}
+        maxLength={500}
+        value={text}
+        disabled={saved || busy}
+        onChange={(e) => setText(e.target.value)}
+      />
+      <Button
+        size="sm"
+        disabled={saved || busy || !text.trim()}
+        onClick={() =>
+          void perform(async () => {
+            await rpc.assistant.learn({
+              workspaceId: bot.workspaceId,
+              botId: bot.id,
+              action: "save",
+              scope: "project",
+              projectId: item.projectId,
+              key: "review-" + item.reason,
+              text,
+              days: 90,
+              confirm: true,
+            });
+            setSaved(true);
+          })
+        }
+      >
+        {t(saved ? "assistant.ops.saved" : "assistant.ops.remember")}
+      </Button>
+    </details>
   );
 }
