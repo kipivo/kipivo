@@ -52,10 +52,34 @@ for (const engine of [chromium, webkit]) {
         await activate(page.locator("summary").filter({ hasText: "目录范围" }));
         await click("全部文件夹");
       };
-      await area.waitFor();
+      if (query !== "?settings") await area.waitFor();
       return { page, ctx, area, picker, button, activate, click, allFolders };
     }
 
+    await t.test(
+      "settings protect drafts, target the selected key and verify online backups",
+      async (t) => {
+        const { page, click } = await open(t, "?settings");
+        const profile = page.getByLabel(/配置名称/);
+        await profile.fill("fixture drafts");
+        await click("设置密钥");
+        await click("继续编辑");
+        assert.equal(await profile.inputValue(), "fixture drafts");
+        await click("设置密钥");
+        await click("放弃更改");
+        const key = page.getByPlaceholder("provider.openai.api_key");
+        await key.waitFor();
+        assert.equal(await key.inputValue(), "fixture.key");
+        await click("MCP");
+        await page.getByPlaceholder("http://127.0.0.1:8000/mcp").fill("http://localhost:8001/mcp");
+        await click("备份");
+        await click("放弃更改");
+        await click("创建 SQLite 在线备份");
+        await page.getByText(/已备份并验证 7 页.*fixture.db/).waitFor();
+        await click("模型");
+        assert.equal(await profile.inputValue(), "");
+      },
+    );
     await t.test(
       "history can start a task only after a writable target and confirmation",
       async (t) => {

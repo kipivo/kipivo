@@ -1,3 +1,4 @@
+import { SettingsDrawer } from "../../src/features/settings/settings-drawer";
 import { CockpitFixture } from "./cockpit";
 import { createRoot } from "react-dom/client";
 import { VoidmixProvider } from "@kipivo/ui/web";
@@ -129,10 +130,40 @@ const props = {
   onRun: noop,
   onSettings: noop,
 };
+function SettingsFixture() {
+  const client = {
+    rpc: {
+      providers: { list: async () => [{ ...profiles[0], secretKeyName: "fixture.key" }] },
+      mcp: { list: async () => ({ servers: [], tools: [] }) },
+      backup: {
+        create: async () => ({ backupPath: "fixture.db", pagesCopied: 7 }),
+        verify: async ({ backupDbPath }) => ({
+          ok: backupDbPath === "fixture.db",
+          compatibleWithCurrentSchema: true,
+        }),
+      },
+    },
+  };
+  return (
+    <SettingsDrawer
+      userId="demo"
+      open
+      isTauri={false}
+      connected
+      hostId="fixture"
+      apiBaseUrl=""
+      client={client}
+      onClose={noop}
+      onStatusMessage={noop}
+    />
+  );
+}
 createRoot(document.querySelector("#app")).render(
   <LocaleProvider locale="zh-CN">
     <VoidmixProvider locale="zh-CN">
-      {f.has("cockpit") ? (
+      {f.has("settings") ? (
+        <SettingsFixture />
+      ) : f.has("cockpit") ? (
         <CockpitFixture />
       ) : f.has("float") ? (
         <BotFloatChat {...props} />
