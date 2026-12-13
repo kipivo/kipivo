@@ -1,14 +1,9 @@
+use kipivo_wire::{BotEnvironment, ReconcileEntry, ReconcileExecutionState};
+use serde_json::Value;
 use std::collections::HashMap;
 use std::fs::{self, OpenOptions};
 use std::io::Write;
 use std::path::{Path, PathBuf};
-use std::sync::{
-    Arc,
-    atomic::{AtomicBool, Ordering},
-};
-
-use kipivo_wire::{BotEnvironment, ReconcileEntry, ReconcileExecutionState};
-use serde_json::Value;
 
 #[derive(Debug, Clone)]
 pub struct ExecutionRecord {
@@ -19,8 +14,6 @@ pub struct ExecutionRecord {
     pub base_sha: Option<String>,
     pub is_git: bool,
     pub environment: Option<BotEnvironment>,
-    pub cancelled: Arc<AtomicBool>,
-    pub busy: Arc<AtomicBool>,
     pub state: ReconcileExecutionState,
     pub last_spool_seq: u64,
 }
@@ -56,7 +49,6 @@ impl ExecutionRecord {
     }
 
     pub fn finish(&mut self) {
-        self.cancelled.store(true, Ordering::Release);
         self.state = ReconcileExecutionState::Completed;
     }
 }

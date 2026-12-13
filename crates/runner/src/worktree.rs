@@ -1,3 +1,4 @@
+use crate::process::ManagedOutput;
 use std::fs;
 use std::path::{Component, Path, PathBuf};
 use std::process::Command;
@@ -113,10 +114,10 @@ pub fn load_trusted_config(
             return Ok(KipivoConfig::default());
         }
         let spec = format!("{sha}:.kipivo.toml");
-        let output = git_command()
-            .args(["show", &spec])
-            .current_dir(root_path)
-            .output()
+        let mut child = git_command();
+        child.args(["show", &spec]).current_dir(root_path);
+        let output = child
+            .managed_output()
             .map_err(|err| format!("failed to run git show: {err}"))?;
         if !output.status.success() {
             return Err("failed to read trusted check configuration".into());
@@ -140,12 +141,13 @@ pub fn run_trusted_checks(
     is_git: bool,
     base_sha: Option<&str>,
     environment: Option<BotEnvironment>,
+    cancelled: &AtomicBool,
 ) -> Result<Vec<Value>, String> {
     let config = load_trusted_config(root_path, is_git, base_sha)?;
     let mut results = Vec::new();
     for cmd in config.checks.commands {
         let output = match environment {
-            Some(env) => sandbox::run(worktree_path, &cmd, env, None, &AtomicBool::new(false))?,
+            Some(env) => sandbox::run(worktree_path, &cmd, env, None, cancelled)?,
             None => run_shell_command(worktree_path, &cmd)?,
         };
         let ok = output.status.success();
@@ -355,20 +357,18 @@ pub fn execute_scoped_tool(
                 "--",
             ]);
             if bot {
-                let names = git_command()
-                    .current_dir(worktree_path)
-                    .args([
-                        "diff",
-                        "--no-ext-diff",
-                        "--no-textconv",
-                        "--no-renames",
-                        "--name-only",
-                        "-z",
-                        base,
-                        "--",
-                    ])
-                    .output()
-                    .map_err(|e| e.to_string())?;
+                let mut paths = git_command();
+                paths.current_dir(worktree_path).args([
+                    "diff",
+                    "--no-ext-diff",
+                    "--no-textconv",
+                    "--no-renames",
+                    "--name-only",
+                    "-z",
+                    base,
+                    "--",
+                ]);
+                let names = paths.managed_output().map_err(|e| e.to_string())?;
                 if !names.status.success() {
                     return Err("Unable to inspect Git diff".into());
                 }
@@ -387,9 +387,9 @@ pub fn execute_scoped_tool(
                 }
                 cmd.args(visible);
             }
+            cmd.current_dir(worktree_path);
             let output = cmd
-                .current_dir(worktree_path)
-                .output()
+                .managed_output()
                 .map_err(|err| format!("failed to run git diff: {err}"))?;
             if !output.status.success() {
                 return Err(format!(
@@ -456,12 +456,12 @@ pub fn review_tree(worktree: &Path) -> Result<String, String> {
     let temp = index.with_extension(format!("review-{}", std::process::id()));
     fs::copy(&index, &temp).map_err(|e| e.to_string())?;
     let git = |args: &[&str]| -> Result<String, String> {
-        let output = git_command()
+        let mut child = git_command();
+        child
             .current_dir(worktree)
             .env("GIT_INDEX_FILE", &temp)
-            .args(args)
-            .output()
-            .map_err(|e| e.to_string())?;
+            .args(args);
+        let output = child.managed_output().map_err(|e| e.to_string())?;
         if !output.status.success() {
             return Err("unable to snapshot worktree".into());
         }
@@ -637,10 +637,10 @@ fn git_command() -> Command {
 }
 
 fn git_stdout(cwd: &Path, args: &[&str]) -> Result<String, String> {
-    let output = git_command()
-        .args(args)
-        .current_dir(cwd)
-        .output()
+    let mut child = git_command();
+    child.args(args).current_dir(cwd);
+    let output = child
+        .managed_output()
         .map_err(|err| format!("failed to spawn git {:?}: {err}", args))?;
     if !output.status.success() {
         return Err(format!(
@@ -654,16 +654,12 @@ fn git_stdout(cwd: &Path, args: &[&str]) -> Result<String, String> {
 
 fn run_shell_command(cwd: &Path, cmd: &str) -> Result<std::process::Output, String> {
     #[cfg(windows)]
-    let output = Command::new("cmd")
-        .args(["/C", cmd])
-        .current_dir(cwd)
-        .output();
-
+    let (program, flag) = ("cmd", "/C");
     #[cfg(not(windows))]
-    let output = Command::new("sh")
-        .args(["-c", cmd])
-        .current_dir(cwd)
-        .output();
-
-    output.map_err(|err| format!("failed to execute shell command: {err}"))
+    let (program, flag) = ("sh", "-c");
+    let mut command = Command::new(program);
+    command.args([flag, cmd]).current_dir(cwd);
+    command
+        .managed_output()
+        .map_err(|err| format!("failed to execute shell command: {err}"))
 }

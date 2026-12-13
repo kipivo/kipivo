@@ -36,13 +36,18 @@ pub fn validate(environment: BotEnvironment) -> Result<(), String> {
 }
 
 fn local_run(workspace: &Path, script: &str, budget: &Budget<'_>) -> Result<Output, String> {
-    let mut child = local(workspace)?;
-    child
+    budget.execute(&mut local(workspace)?, Some(script))
+}
+
+#[cfg(any(target_os = "macos", target_os = "linux"))]
+fn local_command(program: &str, workspace: &Path) -> Command {
+    let mut command = Command::new(program);
+    command
         .env_clear()
         .env("PATH", "/usr/bin:/bin")
         .env("HOME", "/nonexistent")
         .current_dir(workspace);
-    budget.execute(&mut child, Some(script))
+    command
 }
 
 pub fn run(
@@ -81,6 +86,25 @@ pub fn run(
 
 #[cfg(target_os = "macos")]
 fn local(workspace: &Path) -> Result<Command, String> {
+    let node = std::env::current_exe()
+        .ok()
+        .and_then(|exe| bundled_node(&exe));
+    mac_shell(workspace, node.as_deref())
+}
+
+#[cfg(target_os = "macos")]
+fn bundled_node(exe: &Path) -> Option<std::path::PathBuf> {
+    let bin = exe.parent()?;
+    if !bin.ends_with("Contents/MacOS") || bin.parent()?.parent()?.extension()? != "app" {
+        return None;
+    }
+    let node = bin.join("node");
+    // Never discover a runtime from the project, host PATH or a symlink.
+    (node.symlink_metadata().ok()?.is_file() && !bin.to_str()?.contains(':')).then_some(node)
+}
+
+#[cfg(target_os = "macos")]
+fn mac_shell(workspace: &Path, node: Option<&Path>) -> Result<Command, String> {
     // The path is a profile parameter, never interpolated in SBPL.
     const PROFILE: &str = r#"
         (version 1)
@@ -95,17 +119,34 @@ fn local(workspace: &Path) -> Result<Command, String> {
             (subpath (param "WORK")))
         (allow file-write* (subpath (param "WORK")) (literal "/dev/null"))
     "#;
-    let mut command = Command::new("/usr/bin/sandbox-exec");
+    let mut command = local_command("/usr/bin/sandbox-exec", workspace);
+    let mut profile = PROFILE.to_string();
     command
         .arg("-D")
-        .arg(format!("WORK={}", workspace.display()))
-        .args(["-p", PROFILE, "/bin/sh", "-s"]);
+        .arg(format!("WORK={}", workspace.display()));
+    if let Some(node) = node {
+        let bin = node.parent().ok_or("Invalid runtime path")?;
+        command.env("PATH", format!("/usr/bin:/bin:{}", bin.display()));
+        command.arg("-D").arg(format!("NODE={}", node.display()));
+        profile.push_str(
+            r#"(allow process-exec file-read* file-map-executable (literal (param "NODE")))"#,
+        );
+        // Node resolves the entry point with lstat on each ancestor. Grant only
+        // metadata on those directories, never their contents or siblings.
+        for (i, dir) in workspace.ancestors().skip(1).enumerate() {
+            command.arg("-D").arg(format!("P{i}={}", dir.display()));
+            profile.push_str(&format!(
+                r#"(allow file-read-metadata (literal (param "P{i}")))"#
+            ));
+        }
+    }
+    command.args(["-p", &profile, "/bin/sh", "-s"]);
     Ok(command)
 }
 
 #[cfg(target_os = "linux")]
 fn local(workspace: &Path) -> Result<Command, String> {
-    let mut command = Command::new("/usr/bin/bwrap");
+    let mut command = local_command("/usr/bin/bwrap", workspace);
     command.args([
         "--unshare-all",
         "--die-with-parent",
@@ -307,6 +348,51 @@ mod tests {
             fs::read(target.path().join(".git")).unwrap(),
             b"gitdir: example"
         );
+    }
+
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn bundled_node_can_run_tests_without_opening_adjacent_files() {
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path().canonicalize().unwrap();
+        let bin = root.join("Test App.app/Contents/MacOS");
+        let work = root.join("work");
+        fs::create_dir_all(&bin).unwrap();
+        fs::create_dir(&work).unwrap();
+        let exe = bin.join("kipivod");
+        let node = bin.join("node");
+        let installed = Command::new("node")
+            .args(["-p", "process.execPath"])
+            .output()
+            .unwrap();
+        assert!(installed.status.success());
+        let path = String::from_utf8(installed.stdout).unwrap();
+        symlink(path.trim(), &node).unwrap();
+        assert!(bundled_node(&exe).is_none());
+        fs::remove_file(&node).unwrap();
+        fs::copy(path.trim(), &node).unwrap();
+        assert_eq!(bundled_node(&exe), Some(node.clone()));
+        fs::write(&exe, "private").unwrap();
+        fs::write(root.join("private"), "private").unwrap();
+        fs::write(
+            work.join("test.mjs"),
+            r#"
+            import { readFileSync } from "node:fs";
+            import assert from "node:assert/strict";
+            for (const file of ["../private", "../Test App.app/Contents/MacOS/kipivod"])
+                assert.throws(() => readFileSync(file), {code: "EPERM"});
+            assert.equal(19 + 23, 42);
+        "#,
+        )
+        .unwrap();
+        let mut cmd = mac_shell(&work, Some(&node)).unwrap();
+        let result = Budget {
+            deadline: Instant::now() + Duration::from_secs(15),
+            cancelled: &AtomicBool::new(false),
+        }
+        .execute(&mut cmd, Some("node --test test.mjs"))
+        .unwrap();
+        assert!(result.status.success(), "{result:?}");
     }
 
     #[test]

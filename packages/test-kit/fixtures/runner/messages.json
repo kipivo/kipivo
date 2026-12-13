@@ -54,7 +54,8 @@
       "type": "checkpoint.restore",
       "executionId": "exec_0001",
       "checkpointId": "ckpt_0001",
-      "commitSha": "9f86d081884c7d659a2feaa0c55ad015a3bf4f1b"
+      "commitSha": "9f86d081884c7d659a2feaa0c55ad015a3bf4f1b",
+      "restoreId": "restore_1"
     },
     {
       "type": "pty.open",
@@ -102,7 +103,10 @@
           "environment": "container",
           "resume": true
         }
-      ]
+      ],
+      "inventory": {
+        "ptyIds": ["pty_0001"]
+      }
     },
     {
       "type": "runner.shutdown",
@@ -180,7 +184,8 @@
           "state": "unknown",
           "lastSpoolSeq": 0
         }
-      ]
+      ],
+      "activeCheckIds": ["chk_0001"]
     },
     {
       "type": "pty.snapshot",
@@ -202,6 +207,77 @@
       "type": "pty.exited",
       "ptyId": "pty_0001",
       "exitCode": 0
+    },
+    {
+      "type": "checkpoint.created",
+      "executionId": "exec_0001",
+      "callId": "call_0001",
+      "commitSha": "1111111111111111111111111111111111111111"
+    },
+    {
+      "type": "checkpoint.restored",
+      "executionId": "exec_0001",
+      "restoreId": "restore_1",
+      "checkpointId": "ckpt_0001",
+      "ok": true
+    }
+  ],
+  "requests": [
+    {
+      "frame": "request",
+      "requestId": "r1",
+      "message": {
+        "type": "execution.start",
+        "executionId": "exec_0001",
+        "workspaceId": "ws_0001",
+        "runId": "run_0001",
+        "projectKind": "git",
+        "rootPath": "/Users/dev/repos/kipivo",
+        "baseSha": "9f86d081884c7d659a2feaa0c55ad015a3bf4f1b",
+        "environment": "container",
+        "executorMode": "api"
+      }
+    },
+    {
+      "frame": "confirm",
+      "seq": 1
+    }
+  ],
+  "frames": [
+    {
+      "frame": "received",
+      "requestId": "r1"
+    },
+    {
+      "frame": "event",
+      "seq": 1,
+      "message": {
+        "type": "checkpoint.restored",
+        "executionId": "exec_0001",
+        "restoreId": "restore_1",
+        "checkpointId": "ckpt_0001",
+        "ok": true
+      }
+    }
+  ],
+  "invalidCoreToRunner": [
+    {
+      "type": "pty.resize",
+      "ptyId": "pty_test",
+      "cols": 0,
+      "rows": 24
+    },
+    {
+      "type": "pty.resize",
+      "ptyId": "pty_test",
+      "cols": 4097,
+      "rows": 24
+    },
+    {
+      "type": "pty.resize",
+      "ptyId": "pty_test",
+      "cols": 65536,
+      "rows": 24
     }
   ]
 }

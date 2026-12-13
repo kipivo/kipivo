@@ -2,6 +2,7 @@ import { BotAttachmentSchema } from "./bot-studio.js";
 export * from "./bot-studio.js";
 import { z } from "zod";
 
+export const PtyDimensionSchema = z.number().int().min(1).max(4096);
 export const IsoTimestampSchema = z.string().min(1);
 export const EntityIdSchema = z.string().min(1);
 export const Sha256HexSchema = z.string().regex(/^[0-9a-f]{64}$/);
@@ -182,8 +183,8 @@ export const PtySessionSchema = z.object({
   workspaceId: EntityIdSchema,
   runId: EntityIdSchema.optional(),
   owner: PtyOwnerSchema,
-  cols: z.number().int().positive(),
-  rows: z.number().int().positive(),
+  cols: PtyDimensionSchema,
+  rows: PtyDimensionSchema,
   cwd: z.string().min(1),
   active: z.boolean(),
   createdAt: IsoTimestampSchema,

@@ -1,8 +1,8 @@
+use crossbeam_channel::Sender;
 use std::collections::HashMap;
 use std::io::{Read, Write};
 use std::num::NonZeroU16;
 use std::path::Path;
-use std::sync::mpsc::Sender;
 use std::sync::{Arc, Mutex};
 use std::thread;
 
@@ -26,19 +26,24 @@ struct VtState {
 pub struct PtyManager {
     sessions: HashMap<String, ManagedPty>,
     tx: Sender<RunnerToCoreMessage>,
+    control: Sender<RunnerToCoreMessage>,
 }
 
 fn dimensions(rows: u16, cols: u16) -> Result<(NonZeroU16, NonZeroU16), String> {
+    if rows > 4096 || cols > 4096 {
+        return Err("PTY dimensions exceed limit".into());
+    }
     let rows = NonZeroU16::new(rows).ok_or("PTY rows must be positive")?;
     let cols = NonZeroU16::new(cols).ok_or("PTY columns must be positive")?;
     Ok((rows, cols))
 }
 
 impl PtyManager {
-    pub fn new(tx: Sender<RunnerToCoreMessage>) -> Self {
+    pub fn new(tx: Sender<RunnerToCoreMessage>, control: Sender<RunnerToCoreMessage>) -> Self {
         Self {
             sessions: HashMap::new(),
             tx,
+            control,
         }
     }
 
@@ -101,6 +106,7 @@ impl PtyManager {
 
         let vt_reader = Arc::clone(&vt);
         let tx = self.tx.clone();
+        let control = self.control.clone();
         let pty_id_clone = pty_id.clone();
 
         thread::spawn(move || {
@@ -118,7 +124,7 @@ impl PtyManager {
                             guard.seq += 1;
                             guard.seq
                         };
-                        let _ = tx.send(RunnerToCoreMessage::PtyData {
+                        let _ = tx.try_send(RunnerToCoreMessage::PtyData {
                             pty_id: pty_id_clone.clone(),
                             seq,
                             data_base64: BASE64.encode(chunk),
@@ -127,7 +133,7 @@ impl PtyManager {
                     Err(_) => break,
                 }
             }
-            let _ = tx.send(RunnerToCoreMessage::PtyExited {
+            let _ = control.send(RunnerToCoreMessage::PtyExited {
                 pty_id: pty_id_clone,
                 exit_code: Some(0),
                 signal: None,
@@ -236,9 +242,40 @@ impl PtyManager {
 
     pub fn close(&mut self, pty_id: &str) {
         if let Some(mut session) = self.sessions.remove(pty_id) {
+            #[cfg(unix)]
+            {
+                use nix::{
+                    sys::signal::{Signal, killpg},
+                    unistd::Pid,
+                };
+                // portable-pty starts a new session. Stop foreground jobs as well as the shell.
+                if let Some(group) = session
+                    .master
+                    .process_group_leader()
+                    .filter(|g| *g > 1 && *g != nix::unistd::getpgrp().as_raw())
+                {
+                    let _ = killpg(Pid::from_raw(group), Signal::SIGKILL);
+                }
+            }
             let _ = session.child.kill();
             let _ = session.child.wait();
         }
+    }
+
+    pub fn retain(&mut self, ids: &[String]) {
+        let orphaned: Vec<_> = self
+            .sessions
+            .keys()
+            .filter(|id| !ids.contains(id))
+            .cloned()
+            .collect();
+        for id in orphaned {
+            self.close(&id);
+        }
+    }
+
+    pub fn has_sessions(&self) -> bool {
+        !self.sessions.is_empty()
     }
 
     pub fn shutdown_all(&mut self) {

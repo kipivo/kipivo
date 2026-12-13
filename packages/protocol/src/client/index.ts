@@ -4,6 +4,7 @@ import {
   ReviewDigestSchema,
   ApprovalDecisionSchema,
   ApprovalScopeGrantSchema,
+  PtyDimensionSchema,
   EntityIdSchema,
   ExecutorModeSchema,
   IsoTimestampSchema,
@@ -116,8 +117,8 @@ export const CommandBodySchema = z.discriminatedUnion("type", [
     runId: EntityIdSchema.optional(),
     projectId: EntityIdSchema,
     owner: PtyOwnerSchema,
-    cols: z.number().int().positive(),
-    rows: z.number().int().positive(),
+    cols: PtyDimensionSchema,
+    rows: PtyDimensionSchema,
     command: z.array(z.string().min(1)).optional(),
   }),
   z.object({
@@ -128,8 +129,8 @@ export const CommandBodySchema = z.discriminatedUnion("type", [
   z.object({
     type: z.literal("pty.resize"),
     ptyId: EntityIdSchema,
-    cols: z.number().int().positive(),
-    rows: z.number().int().positive(),
+    cols: PtyDimensionSchema,
+    rows: PtyDimensionSchema,
   }),
   z.object({
     type: z.literal("pty.signal"),

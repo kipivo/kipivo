@@ -15,6 +15,7 @@ impl ConcurrencyPool {
         }
     }
 
+    #[cfg(test)]
     pub fn max_concurrency(&self) -> u16 {
         u16::try_from(self.max_concurrency).unwrap_or(64)
     }
@@ -41,6 +42,14 @@ impl ConcurrencyPool {
 
     pub fn release(&mut self, execution_id: &str) -> bool {
         self.active.remove(execution_id)
+    }
+
+    pub fn unclaimed(&self, claimed: &[String]) -> Vec<String> {
+        self.active
+            .iter()
+            .filter(|id| !claimed.contains(id))
+            .cloned()
+            .collect()
     }
 
     pub fn drain_all(&mut self) -> Vec<String> {

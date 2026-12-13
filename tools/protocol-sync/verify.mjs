@@ -14,6 +14,8 @@ if (!fs.existsSync(runnerDistPath)) {
 const {
   CORE_TO_RUNNER_TYPES,
   CoreToRunnerMessageSchema,
+  RunnerFrameSchema,
+  RunnerRequestSchema,
   exportRunnerJsonSchemas,
   RUNNER_PROTOCOL_VERSION,
   RUNNER_TO_CORE_TYPES,
@@ -29,6 +31,10 @@ assert.equal(
   "Fixture protocolVersion must match RUNNER_PROTOCOL_VERSION",
 );
 
+for (const msg of fixtures.requests) assert.deepEqual(RunnerRequestSchema.parse(msg), msg);
+for (const msg of fixtures.frames) assert.deepEqual(RunnerFrameSchema.parse(msg), msg);
+for (const msg of fixtures.invalidCoreToRunner)
+  assert.equal(CoreToRunnerMessageSchema.safeParse(msg).success, false);
 const seenCoreTypes = new Set();
 for (const msg of fixtures.coreToRunner) {
   const parsed = CoreToRunnerMessageSchema.parse(msg);

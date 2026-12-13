@@ -3,6 +3,20 @@
 use serde::{Deserialize, Serialize};
 
 pub const RUNNER_PROTOCOL_VERSION: u32 = 1;
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ControllerInventory {
+    pub pty_ids: Vec<String>,
+}
+
+fn dimension<'de, D: serde::Deserializer<'de>>(d: D) -> Result<u16, D::Error> {
+    let n = u16::deserialize(d)?;
+    if (1..=4096).contains(&n) {
+        Ok(n)
+    } else {
+        Err(serde::de::Error::custom("invalid PTY dimension"))
+    }
+}
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -170,6 +184,7 @@ pub enum CoreToRunnerMessage {
     },
     #[serde(rename = "checkpoint.restore", rename_all = "camelCase")]
     CheckpointRestore {
+        restore_id: String,
         execution_id: String,
         checkpoint_id: String,
         commit_sha: String,
@@ -181,7 +196,9 @@ pub enum CoreToRunnerMessage {
         execution_id: Option<String>,
         owner: PtyOwner,
         cwd: String,
+        #[serde(deserialize_with = "dimension")]
         cols: u16,
+        #[serde(deserialize_with = "dimension")]
         rows: u16,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         command: Option<Vec<String>>,
@@ -191,7 +208,9 @@ pub enum CoreToRunnerMessage {
     #[serde(rename = "pty.resize", rename_all = "camelCase")]
     PtyResize {
         pty_id: String,
+        #[serde(deserialize_with = "dimension")]
         cols: u16,
+        #[serde(deserialize_with = "dimension")]
         rows: u16,
     },
     #[serde(rename = "pty.signal", rename_all = "camelCase")]
@@ -203,6 +222,8 @@ pub enum CoreToRunnerMessage {
     #[serde(rename = "execution.reconcile", rename_all = "camelCase")]
     ExecutionReconcile {
         execution_ids: Vec<String>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        inventory: Option<ControllerInventory>,
         #[serde(default, skip_serializing_if = "Vec::is_empty")]
         workspaces: Vec<ReconcileWorkspace>,
     },
@@ -241,6 +262,19 @@ pub enum RunnerToCoreMessage {
         kind: String,
         payload_json: String,
     },
+    #[serde(rename = "checkpoint.created", rename_all = "camelCase")]
+    CheckpointCreated {
+        execution_id: String,
+        call_id: String,
+        commit_sha: String,
+    },
+    #[serde(rename = "checkpoint.restored", rename_all = "camelCase")]
+    CheckpointRestored {
+        execution_id: String,
+        restore_id: String,
+        checkpoint_id: String,
+        ok: bool,
+    },
     #[serde(rename = "tool.result", rename_all = "camelCase")]
     ToolResult {
         execution_id: String,
@@ -268,11 +302,17 @@ pub enum RunnerToCoreMessage {
         completed_at: String,
     },
     #[serde(rename = "execution.reconcile.result", rename_all = "camelCase")]
-    ExecutionReconcileResult { entries: Vec<ReconcileEntry> },
+    ExecutionReconcileResult {
+        entries: Vec<ReconcileEntry>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        active_check_ids: Option<Vec<String>>,
+    },
     #[serde(rename = "pty.snapshot", rename_all = "camelCase")]
     PtySnapshot {
         pty_id: String,
+        #[serde(deserialize_with = "dimension")]
         cols: u16,
+        #[serde(deserialize_with = "dimension")]
         rows: u16,
         cursor_row: u16,
         cursor_col: u16,
@@ -294,6 +334,37 @@ pub enum RunnerToCoreMessage {
     },
 }
 
+#[derive(Debug, Serialize, Deserialize)]
+#[serde(
+    tag = "frame",
+    rename_all = "camelCase",
+    rename_all_fields = "camelCase"
+)]
+pub enum RunnerRequest {
+    Request {
+        request_id: String,
+        message: CoreToRunnerMessage,
+    },
+    Confirm {
+        seq: u64,
+    },
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(
+    tag = "frame",
+    rename_all = "camelCase",
+    rename_all_fields = "camelCase"
+)]
+pub enum RunnerFrame {
+    Received {
+        request_id: String,
+    },
+    Event {
+        seq: u64,
+        message: RunnerToCoreMessage,
+    },
+}
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -304,7 +375,10 @@ mod tests {
     #[serde(rename_all = "camelCase")]
     struct GoldenFixtures {
         protocol_version: u32,
+        requests: Vec<serde_json::Value>,
+        frames: Vec<serde_json::Value>,
         core_to_runner: Vec<Value>,
+        invalid_core_to_runner: Vec<Value>,
         runner_to_core: Vec<Value>,
     }
 
@@ -323,6 +397,17 @@ mod tests {
         assert!(!fixtures.core_to_runner.is_empty());
         assert!(!fixtures.runner_to_core.is_empty());
 
+        for raw in fixtures.invalid_core_to_runner {
+            assert!(serde_json::from_value::<CoreToRunnerMessage>(raw).is_err());
+        }
+        for raw in fixtures.requests {
+            let msg: RunnerRequest = serde_json::from_value(raw.clone()).unwrap();
+            assert_eq!(serde_json::to_value(msg).unwrap(), raw);
+        }
+        for raw in fixtures.frames {
+            let msg: RunnerFrame = serde_json::from_value(raw.clone()).unwrap();
+            assert_eq!(serde_json::to_value(msg).unwrap(), raw);
+        }
         for raw_msg in &fixtures.core_to_runner {
             let parsed: CoreToRunnerMessage = serde_json::from_value(raw_msg.clone())
                 .unwrap_or_else(|err| panic!("failed to parse coreToRunner {raw_msg}: {err}"));

@@ -3,6 +3,7 @@ import {
   BotEnvironmentSchema,
   ReviewDigestSchema,
   ApprovalDecisionSchema,
+  PtyDimensionSchema,
   EntityIdSchema,
   ExecutorModeSchema,
   IsoTimestampSchema,
@@ -80,6 +81,7 @@ export const CoreToRunnerMessageSchema = z.discriminatedUnion("type", [
   }),
   z.object({
     type: z.literal("checkpoint.restore"),
+    restoreId: EntityIdSchema,
     executionId: EntityIdSchema,
     checkpointId: EntityIdSchema,
     commitSha: z.string().min(1),
@@ -90,8 +92,8 @@ export const CoreToRunnerMessageSchema = z.discriminatedUnion("type", [
     executionId: EntityIdSchema.optional(),
     owner: PtyOwnerSchema,
     cwd: z.string().min(1),
-    cols: z.number().int().positive(),
-    rows: z.number().int().positive(),
+    cols: PtyDimensionSchema,
+    rows: PtyDimensionSchema,
     command: z.array(z.string().min(1)).optional(),
   }),
   z.object({
@@ -102,8 +104,8 @@ export const CoreToRunnerMessageSchema = z.discriminatedUnion("type", [
   z.object({
     type: z.literal("pty.resize"),
     ptyId: EntityIdSchema,
-    cols: z.number().int().positive(),
-    rows: z.number().int().positive(),
+    cols: PtyDimensionSchema,
+    rows: PtyDimensionSchema,
   }),
   z.object({
     type: z.literal("pty.signal"),
@@ -121,6 +123,8 @@ export const CoreToRunnerMessageSchema = z.discriminatedUnion("type", [
   z.object({
     type: z.literal("execution.reconcile"),
     executionIds: z.array(EntityIdSchema),
+    // Present only on the new controller's authoritative inventory.
+    inventory: z.object({ ptyIds: z.array(EntityIdSchema) }).optional(),
     workspaces: z
       .array(
         z.object({
@@ -179,6 +183,19 @@ export const RunnerToCoreMessageSchema = z.discriminatedUnion("type", [
     payloadJson: z.string(),
   }),
   z.object({
+    type: z.literal("checkpoint.created"),
+    executionId: EntityIdSchema,
+    callId: EntityIdSchema,
+    commitSha: z.string().regex(/^[0-9a-f]{40}(?:[0-9a-f]{24})?$/),
+  }),
+  z.object({
+    type: z.literal("checkpoint.restored"),
+    executionId: EntityIdSchema,
+    restoreId: EntityIdSchema,
+    checkpointId: EntityIdSchema,
+    ok: z.boolean(),
+  }),
+  z.object({
     type: z.literal("tool.result"),
     executionId: EntityIdSchema,
     callId: EntityIdSchema,
@@ -204,6 +221,7 @@ export const RunnerToCoreMessageSchema = z.discriminatedUnion("type", [
   }),
   z.object({
     type: z.literal("execution.reconcile.result"),
+    activeCheckIds: z.array(EntityIdSchema).optional(),
     entries: z.array(
       z.object({
         executionId: EntityIdSchema,
@@ -215,8 +233,8 @@ export const RunnerToCoreMessageSchema = z.discriminatedUnion("type", [
   z.object({
     type: z.literal("pty.snapshot"),
     ptyId: EntityIdSchema,
-    cols: z.number().int().positive(),
-    rows: z.number().int().positive(),
+    cols: PtyDimensionSchema,
+    rows: PtyDimensionSchema,
     cursorRow: z.number().int().nonnegative(),
     cursorCol: z.number().int().nonnegative(),
     screenText: z.string(),
@@ -245,12 +263,29 @@ export const RUNNER_TO_CORE_TYPES = RunnerToCoreMessageSchema.options.map(
   (opt) => opt.shape.type.value,
 );
 
-export function exportRunnerJsonSchemas(): {
-  coreToRunner: Record<string, unknown>;
-  runnerToCore: Record<string, unknown>;
-} {
+// Local socket framing. Direct diagnostic stdio uses the inner messages only.
+export const RunnerRequestSchema = z.discriminatedUnion("frame", [
+  z.object({
+    frame: z.literal("request"),
+    requestId: EntityIdSchema,
+    message: CoreToRunnerMessageSchema,
+  }),
+  z.object({ frame: z.literal("confirm"), seq: z.number().int().positive() }),
+]);
+export const RunnerFrameSchema = z.discriminatedUnion("frame", [
+  z.object({ frame: z.literal("received"), requestId: EntityIdSchema }),
+  z.object({
+    frame: z.literal("event"),
+    seq: z.number().int().nonnegative(),
+    message: RunnerToCoreMessageSchema,
+  }),
+]);
+export type RunnerRequest = z.infer<typeof RunnerRequestSchema>;
+export function exportRunnerJsonSchemas() {
   return {
-    coreToRunner: z.toJSONSchema(CoreToRunnerMessageSchema) as Record<string, unknown>,
-    runnerToCore: z.toJSONSchema(RunnerToCoreMessageSchema) as Record<string, unknown>,
+    coreToRunner: z.toJSONSchema(CoreToRunnerMessageSchema),
+    runnerToCore: z.toJSONSchema(RunnerToCoreMessageSchema),
+    request: z.toJSONSchema(RunnerRequestSchema),
+    frame: z.toJSONSchema(RunnerFrameSchema),
   };
 }

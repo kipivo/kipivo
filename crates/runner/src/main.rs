@@ -7,26 +7,15 @@ mod sandbox;
 mod spool;
 mod worktree;
 
-use std::env;
-use std::io::{self, BufRead, Write};
-use std::path::PathBuf;
-use std::sync::{atomic::Ordering, mpsc};
-use std::thread;
-use std::time::{Instant, SystemTime, UNIX_EPOCH};
-
-use kipivo_wire::{
-    CoreToRunnerMessage, ProjectKind, RUNNER_PROTOCOL_VERSION, ReconcileExecutionState,
-    RunnerCapability, RunnerExecutionOutcome, RunnerToCoreMessage,
+mod process;
+mod runtime;
+mod transport;
+mod workers;
+use std::{
+    env,
+    path::PathBuf,
+    time::{SystemTime, UNIX_EPOCH},
 };
-use pool::ConcurrencyPool;
-use pty::PtyManager;
-use serde_json::json;
-use spool::{ExecutionRecord, SpoolStore};
-use worktree::{
-    execute_scoped_tool, merge_worktree_branch, prepare_execution_workspace, restore_checkpoint,
-    run_trusted_checks,
-};
-
 struct RunnerConfig {
     runner_id: String,
     state_dir: PathBuf,
@@ -95,505 +84,24 @@ fn main() {
         }
         return;
     }
-    let cfg = parse_args();
-    let mut spool = SpoolStore::new(&cfg.state_dir).expect("initialize spool store");
-    let mut pool = ConcurrencyPool::new(cfg.max_concurrency);
-    let (tx, rx) = mpsc::channel::<RunnerToCoreMessage>();
-    let mut ptys = PtyManager::new(tx.clone());
-
-    let writer_handle = thread::spawn(move || {
-        let stdout = io::stdout();
-        let mut handle = stdout.lock();
-        while let Ok(msg) = rx.recv() {
-            if let Ok(line) = serde_json::to_string(&msg) {
-                let _ = writeln!(handle, "{line}");
-                let _ = handle.flush();
-            }
-        }
-    });
-
-    let _ = tx.send(RunnerToCoreMessage::RunnerHello {
-        protocol_version: RUNNER_PROTOCOL_VERSION,
-        min_supported_version: 1,
-        runner_id: cfg.runner_id.clone(),
-        runner_version: env!("CARGO_PKG_VERSION").to_string(),
-        max_concurrency: pool.max_concurrency(),
-        capabilities: vec![
-            RunnerCapability::Worktree,
-            RunnerCapability::Directory,
-            RunnerCapability::Checks,
-            RunnerCapability::Merge,
-            RunnerCapability::Checkpoint,
-            RunnerCapability::Pty,
-            RunnerCapability::BotSandbox,
-        ],
-    });
-
-    let stdin = io::stdin();
-    for line_res in stdin.lock().lines() {
-        let Ok(line) = line_res else { break };
-        if line.trim().is_empty() {
-            continue;
-        }
-        let Ok(msg) = serde_json::from_str::<CoreToRunnerMessage>(&line) else {
-            continue;
-        };
-
-        let should_exit = handle_message(&cfg, &mut spool, &mut pool, &mut ptys, &tx, msg);
-        if should_exit {
-            break;
-        }
-    }
-
-    for id in pool.drain_all() {
-        if let Some(rec) = spool.get_mut(&id) {
-            rec.finish();
-        }
-    }
-    ptys.shutdown_all();
-    drop(ptys);
-    drop(tx);
-    let _ = writer_handle.join();
-}
-
-fn tool_result(
-    tx: &mpsc::Sender<RunnerToCoreMessage>,
-    execution_id: String,
-    call_id: String,
-    started: Instant,
-    result: Result<String, String>,
-) {
-    let _ = tx.send(RunnerToCoreMessage::ToolResult {
-        execution_id,
-        call_id,
-        ok: result.is_ok(),
-        output_json: result.unwrap_or_else(|err| json!({ "error": err }).to_string()),
-        duration_ms: u64::try_from(started.elapsed().as_millis()).unwrap_or(0),
-    });
-}
-
-fn handle_message(
-    cfg: &RunnerConfig,
-    spool: &mut SpoolStore,
-    pool: &mut ConcurrencyPool,
-    ptys: &mut PtyManager,
-    tx: &mpsc::Sender<RunnerToCoreMessage>,
-    msg: CoreToRunnerMessage,
-) -> bool {
-    match msg {
-        CoreToRunnerMessage::ExecutionStart {
-            execution_id,
-            project_kind,
-            environment,
-            root_path,
-            base_sha,
-            ..
-        } => {
-            let validation = if let Some(rec) = spool.get(&execution_id) {
-                if rec.environment != environment
-                    || rec.root_path != std::path::Path::new(&root_path)
-                    || rec.is_git != (project_kind == ProjectKind::Git)
-                {
-                    Err("Cannot change an existing execution target".into())
-                } else if rec.state == ReconcileExecutionState::Running && rec.valid_target() {
-                    let _ = tx.send(RunnerToCoreMessage::ExecutionAccepted {
-                        execution_id,
-                        worktree_path: rec.worktree_path.to_string_lossy().to_string(),
-                        base_sha: rec.base_sha.clone(),
-                        accepted_at: now_iso_approx(),
-                    });
-                    return false;
-                } else {
-                    Err("Cannot reopen a finished or invalid execution".into())
-                }
-            } else {
-                environment.map_or(Ok(()), |env| {
-                    let root = std::path::Path::new(&root_path);
-                    if root.canonicalize().ok().as_deref() != Some(root)
-                        || root.join(".git").is_symlink()
-                        || root.join(".git").is_dir() != (project_kind == ProjectKind::Git)
-                    {
-                        return Err("Unsafe Bot target".into());
-                    }
-                    sandbox::validate(env)
-                })
-            };
-            if let Err(err) = validation.and_then(|_| pool.try_acquire(&execution_id)) {
-                let _ = tx.send(RunnerToCoreMessage::ExecutionCompleted {
-                    execution_id,
-                    outcome: RunnerExecutionOutcome::Failed,
-                    head_sha: None,
-                    error_message: Some(err),
-                    completed_at: now_iso_approx(),
-                });
-                return false;
-            }
-            let root = PathBuf::from(&root_path);
-            match prepare_execution_workspace(
-                &cfg.state_dir,
-                &execution_id,
-                project_kind,
-                &root,
-                base_sha.as_deref(),
-            ) {
-                Ok(prepared) => {
-                    let wt_str = prepared.worktree_path.to_string_lossy().to_string();
-                    spool.register_execution(ExecutionRecord {
-                        execution_id: execution_id.clone(),
-                        root_path: root,
-                        worktree_path: prepared.worktree_path,
-                        branch_name: prepared.branch_name,
-                        base_sha: prepared.base_sha.clone(),
-                        is_git: project_kind == ProjectKind::Git,
-                        environment,
-                        busy: Default::default(),
-                        cancelled: Default::default(),
-                        state: ReconcileExecutionState::Running,
-                        last_spool_seq: 0,
-                    });
-                    let _ = tx.send(RunnerToCoreMessage::ExecutionAccepted {
-                        execution_id,
-                        worktree_path: wt_str,
-                        base_sha: prepared.base_sha,
-                        accepted_at: now_iso_approx(),
-                    });
-                }
-                Err(err) => {
-                    pool.release(&execution_id);
-                    let _ = tx.send(RunnerToCoreMessage::ExecutionCompleted {
-                        execution_id,
-                        outcome: RunnerExecutionOutcome::Failed,
-                        head_sha: None,
-                        error_message: Some(err),
-                        completed_at: now_iso_approx(),
-                    });
-                }
-            }
-            false
-        }
-        CoreToRunnerMessage::ExecutionRelease { execution_id } => {
-            pool.release(&execution_id);
-            if let Some(rec) = spool.get_mut(&execution_id) {
-                rec.finish();
-            }
-            false
-        }
-        CoreToRunnerMessage::ExecutionCancel { execution_id, .. } => {
-            pool.release(&execution_id);
-            if let Some(rec) = spool.get_mut(&execution_id) {
-                rec.finish();
-            }
-            let _ = tx.send(RunnerToCoreMessage::ExecutionCompleted {
-                execution_id,
-                outcome: RunnerExecutionOutcome::Cancelled,
-                head_sha: None,
-                error_message: None,
-                completed_at: now_iso_approx(),
-            });
-            false
-        }
-        CoreToRunnerMessage::ApprovalResolved { .. } => false,
-        CoreToRunnerMessage::ToolExec {
-            execution_id,
-            call_id,
-            tool_name,
-            arguments_json,
-            timeout_ms,
-        } => {
-            let started = Instant::now();
-            let result = match spool.get(&execution_id) {
-                None => Err(format!("unknown execution: {execution_id}")),
-                Some(rec)
-                    if rec.environment.is_some()
-                        && rec.state != ReconcileExecutionState::Running =>
-                {
-                    Err("Sandbox execution is no longer active".into())
-                }
-                Some(rec) if rec.busy.load(Ordering::Acquire) => {
-                    Err("A sandbox command is already running".into())
-                }
-                Some(rec) if !rec.valid_target() => Err("Unsafe execution root".into()),
-                Some(rec)
-                    if !rec.is_git
-                        && matches!(tool_name.as_str(), "git_diff" | "checkpoint_create") =>
-                {
-                    Err("Git tools require a managed worktree".into())
-                }
-                Some(rec) => {
-                    if let Some(env) = rec.environment
-                        && matches!(tool_name.as_str(), "bash" | "shell")
-                    {
-                        // Keep the message loop responsive to cancellation and other executions.
-                        let tx = tx.clone();
-                        let target = rec.worktree_path.clone();
-                        let cancelled = rec.cancelled.clone();
-                        let busy = rec.busy.clone();
-                        busy.store(true, Ordering::Release);
-                        thread::spawn(move || {
-                            let result = worktree::execute_bot_shell(
-                                &target,
-                                &arguments_json,
-                                env,
-                                timeout_ms,
-                                &cancelled,
-                            );
-                            busy.store(false, Ordering::Release);
-                            tool_result(&tx, execution_id, call_id, started, result);
-                        });
-                        return false;
-                    }
-                    execute_scoped_tool(
-                        &rec.worktree_path,
-                        &tool_name,
-                        &arguments_json,
-                        rec.environment.is_some(),
-                    )
-                }
-            };
-            tool_result(tx, execution_id, call_id, started, result);
-            false
-        }
-        CoreToRunnerMessage::CheckRun {
-            execution_id,
-            check_id,
-            digest,
-            base_sha,
-        } => {
-            let outcome = (|| -> Result<bool, String> {
-                let rec = spool.get(&execution_id).ok_or("Unknown execution")?;
-                if !rec.is_git
-                    || !rec.valid_target()
-                    || rec.busy.load(Ordering::Acquire)
-                    || base_sha != rec.base_sha
-                    || worktree::review_tree(&rec.worktree_path)? != digest
-                {
-                    return Err("Review changed".into());
-                }
-                let results = run_trusted_checks(
-                    &rec.root_path,
-                    &rec.worktree_path,
-                    true,
-                    rec.base_sha.as_deref(),
-                    rec.environment,
-                )?;
-                if worktree::review_tree(&rec.worktree_path)? != digest {
-                    return Err("Files changed during checks".into());
-                }
-                Ok(results.is_empty())
-            })();
-            // Never spool shell output, which may contain source or credentials.
-            let kind = if outcome.is_ok() {
-                "check.completed"
-            } else {
-                "check.failed"
-            };
-            let payload =
-                json!({"checkId":check_id,"ok":outcome.is_ok(),"unconfigured":outcome==Ok(true)});
-            let seq = spool
-                .append_event(&execution_id, kind, &payload)
-                .unwrap_or(1);
-            let _ = tx.send(RunnerToCoreMessage::ExecutionEvent {
-                execution_id,
-                spool_seq: seq,
-                at: now_iso_approx(),
-                kind: kind.to_string(),
-                payload_json: payload.to_string(),
-            });
-            false
-        }
-        CoreToRunnerMessage::MergeExecute {
-            execution_id,
-            strategy,
-            expected_head_sha,
-            digest,
-        } => {
-            let merged = match spool.get(&execution_id) {
-                Some(rec) if !rec.valid_target() || rec.busy.load(Ordering::Acquire) => {
-                    Err("Unsafe or busy worktree".into())
-                }
-                Some(rec) => match &rec.branch_name {
-                    Some(branch) => merge_worktree_branch(
-                        &rec.root_path,
-                        &rec.worktree_path,
-                        branch,
-                        strategy,
-                        &expected_head_sha,
-                        &digest,
-                    ),
-                    None => Err("merge requires git worktree execution".to_string()),
-                },
-                None => Err(format!("unknown execution: {execution_id}")),
-            };
-            match merged {
-                Ok(head_sha) => {
-                    pool.release(&execution_id);
-                    if let Some(rec) = spool.get_mut(&execution_id) {
-                        rec.finish();
-                    }
-                    let _ = tx.send(RunnerToCoreMessage::ExecutionCompleted {
-                        execution_id,
-                        outcome: RunnerExecutionOutcome::Succeeded,
-                        head_sha: Some(head_sha),
-                        error_message: None,
-                        completed_at: now_iso_approx(),
-                    });
-                }
-                Err(err) => {
-                    let _ = tx.send(RunnerToCoreMessage::ExecutionCompleted {
-                        execution_id,
-                        outcome: RunnerExecutionOutcome::Failed,
-                        head_sha: None,
-                        error_message: Some(err),
-                        completed_at: now_iso_approx(),
-                    });
-                }
-            }
-            false
-        }
-        CoreToRunnerMessage::CheckpointRestore {
-            execution_id,
-            commit_sha,
-            ..
-        } => {
-            let restored = match spool.get(&execution_id) {
-                Some(rec) if !rec.is_git => Err("Checkpoint requires managed Git worktree".into()),
-                Some(rec) => restore_checkpoint(&rec.worktree_path, &commit_sha),
-                None => Err(format!("unknown execution: {execution_id}")),
-            };
-            let payload = match restored {
-                Ok(()) => json!({ "ok": true, "commitSha": commit_sha }),
-                Err(err) => json!({ "ok": false, "error": err }),
-            };
-            let seq = spool
-                .append_event(&execution_id, "checkpoint.restored", &payload)
-                .unwrap_or(1);
-            let _ = tx.send(RunnerToCoreMessage::ExecutionEvent {
-                execution_id,
-                spool_seq: seq,
-                at: now_iso_approx(),
-                kind: "checkpoint.restored".to_string(),
-                payload_json: payload.to_string(),
-            });
-            false
-        }
-        CoreToRunnerMessage::PtyOpen {
-            pty_id,
-            execution_id,
-            cwd,
-            cols,
-            rows,
-            command,
-            ..
-        } => {
-            if execution_id
-                .as_deref()
-                .is_some_and(|id| spool.get(id).is_none_or(|rec| rec.environment.is_some()))
-            {
-                return false;
-            }
-            let _ = ptys.open(pty_id, &PathBuf::from(cwd), cols, rows, command);
-            false
-        }
-        CoreToRunnerMessage::PtyWrite {
-            pty_id,
-            data_base64,
-        } => {
-            let _ = ptys.write(&pty_id, &data_base64);
-            false
-        }
-        CoreToRunnerMessage::PtyResize { pty_id, cols, rows } => {
-            let _ = ptys.resize(&pty_id, cols, rows);
-            false
-        }
-        CoreToRunnerMessage::PtySignal { pty_id, signal } => {
-            let _ = ptys.signal(&pty_id, signal);
-            false
-        }
-        CoreToRunnerMessage::PtySnapshotRequest { pty_id } => {
-            if let Ok(snapshot) = ptys.snapshot(&pty_id) {
-                let _ = tx.send(snapshot);
-            }
-            false
-        }
-        CoreToRunnerMessage::PtyClose { pty_id } => {
-            ptys.close(&pty_id);
-            false
-        }
-        CoreToRunnerMessage::ExecutionReconcile {
-            execution_ids,
-            workspaces,
-        } => {
-            // Reattach existing worktrees only. Never recreate files or restart tools here.
-            for workspace in workspaces {
-                let id = workspace.execution_id;
-                let root_path = PathBuf::from(workspace.root_path);
-                let worktree_path = PathBuf::from(workspace.worktree_path);
-                let is_git = workspace.base_sha.is_some();
-                let expected = if is_git {
-                    cfg.state_dir.join("worktrees").join(&id)
-                } else {
-                    root_path.clone()
-                };
-                if spool.get(&id).is_some()
-                    || worktree_path != expected
-                    || !worktree_path.is_dir()
-                    || worktree_path.is_symlink()
-                    || root_path.is_symlink()
-                    || id.is_empty()
-                    || !id
-                        .bytes()
-                        .all(|b| b.is_ascii_alphanumeric() || b"_-".contains(&b))
-                    || (workspace.resume
-                        && workspace
-                            .environment
-                            .is_some_and(|env| sandbox::validate(env).is_err()))
-                {
-                    continue;
-                }
-                let state = if workspace.resume {
-                    if pool.try_acquire(&id).is_err() {
-                        continue;
-                    }
-                    ReconcileExecutionState::Running
-                } else {
-                    ReconcileExecutionState::Completed
-                };
-                spool.register_execution(ExecutionRecord {
-                    branch_name: is_git.then(|| format!("kipivo/{id}")),
-                    execution_id: id,
-                    root_path,
-                    worktree_path,
-                    base_sha: workspace.base_sha,
-                    is_git,
-                    environment: workspace.environment,
-                    busy: Default::default(),
-                    cancelled: Default::default(),
-                    state,
-                    last_spool_seq: 0,
-                });
-            }
-            let entries = spool.reconcile(&execution_ids);
-            let _ = tx.send(RunnerToCoreMessage::ExecutionReconcileResult { entries });
-            false
-        }
-        CoreToRunnerMessage::RunnerShutdown { .. } => {
-            for exec_id in pool.drain_all() {
-                if let Some(rec) = spool.get_mut(&exec_id) {
-                    rec.finish();
-                }
-            }
-            ptys.shutdown_all();
-            true
-        }
-    }
+    transport::run(parse_args());
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::{pty::PtyManager, runtime::Runtime, worktree::*};
+    use kipivo_wire::{
+        CoreToRunnerMessage, ProjectKind, RunnerExecutionOutcome, RunnerToCoreMessage,
+    };
+    use serde_json::json;
     use std::fs;
     use std::process::Command;
     use std::time::Duration;
+    use std::{
+        path::PathBuf,
+        time::{Instant, SystemTime, UNIX_EPOCH},
+    };
 
     fn temp_dir(name: &str) -> PathBuf {
         let nanos = SystemTime::now()
@@ -657,9 +165,15 @@ mod tests {
         )
         .unwrap();
 
-        let checks =
-            run_trusted_checks(&root, &prepared.worktree_path, true, Some(&base_sha), None)
-                .unwrap();
+        let checks = run_trusted_checks(
+            &root,
+            &prepared.worktree_path,
+            true,
+            Some(&base_sha),
+            None,
+            &std::sync::atomic::AtomicBool::new(false),
+        )
+        .unwrap();
         assert_eq!(checks.len(), 1);
         assert_eq!(checks[0]["ok"], json!(true));
 
@@ -774,8 +288,8 @@ mod tests {
     #[test]
     fn pty_manager_produces_headless_vt_snapshot() {
         let dir = temp_dir("pty");
-        let (tx, rx) = mpsc::channel();
-        let mut mgr = PtyManager::new(tx);
+        let (tx, rx) = crossbeam_channel::bounded(128);
+        let mut mgr = PtyManager::new(tx.clone(), tx);
 
         #[cfg(not(windows))]
         let cmd = Some(vec![
@@ -836,59 +350,47 @@ mod tests {
             state_dir: state.clone(),
             max_concurrency: 2,
         };
-        let mut spool = SpoolStore::new(&state).unwrap();
-        let mut pool = ConcurrencyPool::new(cfg.max_concurrency);
-        let (tx, rx) = mpsc::channel();
-        let mut ptys = PtyManager::new(tx.clone());
-
-        assert_eq!(pool.max_concurrency(), 2);
+        let (tx, rx) = crossbeam_channel::bounded(128);
+        let mut runtime = Runtime::new(&cfg, tx.clone(), tx);
+        assert_eq!(runtime.pool.max_concurrency(), 2);
 
         for i in 1..=2 {
-            let should_exit = handle_message(
-                &cfg,
-                &mut spool,
-                &mut pool,
-                &mut ptys,
-                &tx,
-                CoreToRunnerMessage::ExecutionStart {
-                    execution_id: format!("exec_{i}"),
-                    workspace_id: "ws_1".to_string(),
-                    run_id: format!("run_{i}"),
-                    project_kind: ProjectKind::Directory,
-                    root_path: work_dir.to_string_lossy().to_string(),
-                    base_sha: None,
-                    environment: None,
-                    executor_mode: kipivo_wire::ExecutorMode::Api,
-                    command: None,
-                },
-            );
-            assert!(!should_exit);
-            assert!(matches!(
-                rx.try_recv().unwrap(),
-                RunnerToCoreMessage::ExecutionAccepted { .. }
-            ));
-        }
-        assert_eq!(pool.active_count(), 2);
-
-        // 3rd concurrent execution hits bounded backpressure cleanly
-        let _ = handle_message(
-            &cfg,
-            &mut spool,
-            &mut pool,
-            &mut ptys,
-            &tx,
-            CoreToRunnerMessage::ExecutionStart {
-                execution_id: "exec_3".to_string(),
+            runtime.handle(CoreToRunnerMessage::ExecutionStart {
+                execution_id: format!("exec_{i}"),
                 workspace_id: "ws_1".to_string(),
-                run_id: "run_3".to_string(),
+                run_id: format!("run_{i}"),
                 project_kind: ProjectKind::Directory,
                 root_path: work_dir.to_string_lossy().to_string(),
                 base_sha: None,
                 environment: None,
                 executor_mode: kipivo_wire::ExecutorMode::Api,
                 command: None,
-            },
-        );
+            });
+            let done = runtime
+                .workers
+                .done
+                .recv_timeout(Duration::from_secs(5))
+                .unwrap();
+            runtime.complete(done);
+            assert!(matches!(
+                rx.try_recv().unwrap(),
+                RunnerToCoreMessage::ExecutionAccepted { .. }
+            ));
+        }
+        assert_eq!(runtime.pool.active_count(), 2);
+
+        // 3rd concurrent execution hits bounded backpressure cleanly
+        runtime.handle(CoreToRunnerMessage::ExecutionStart {
+            execution_id: "exec_3".to_string(),
+            workspace_id: "ws_1".to_string(),
+            run_id: "run_3".to_string(),
+            project_kind: ProjectKind::Directory,
+            root_path: work_dir.to_string_lossy().to_string(),
+            base_sha: None,
+            environment: None,
+            executor_mode: kipivo_wire::ExecutorMode::Api,
+            command: None,
+        });
         match rx.try_recv().unwrap() {
             RunnerToCoreMessage::ExecutionCompleted {
                 execution_id,
@@ -908,34 +410,20 @@ mod tests {
         }
 
         // Cancelling exec_1 frees a slot
-        let _ = handle_message(
-            &cfg,
-            &mut spool,
-            &mut pool,
-            &mut ptys,
-            &tx,
-            CoreToRunnerMessage::ExecutionCancel {
-                execution_id: "exec_1".to_string(),
-                reason: Some("slot free".to_string()),
-            },
-        );
+        runtime.handle(CoreToRunnerMessage::ExecutionCancel {
+            execution_id: "exec_1".to_string(),
+            reason: Some("slot free".to_string()),
+        });
         let _ = rx.try_recv().unwrap();
-        assert_eq!(pool.active_count(), 1);
+        assert_eq!(runtime.pool.active_count(), 1);
 
         // Explicit RunnerShutdown drains all remaining slots cleanly
-        let exited = handle_message(
-            &cfg,
-            &mut spool,
-            &mut pool,
-            &mut ptys,
-            &tx,
-            CoreToRunnerMessage::RunnerShutdown {
-                reason: "test shutdown".to_string(),
-                grace_period_ms: 1000,
-            },
-        );
-        assert!(exited);
-        assert_eq!(pool.active_count(), 0);
+        runtime.handle(CoreToRunnerMessage::RunnerShutdown {
+            reason: "test shutdown".to_string(),
+            grace_period_ms: 1000,
+        });
+
+        assert_eq!(runtime.pool.active_count(), 0);
 
         let _ = fs::remove_dir_all(&state);
         let _ = fs::remove_dir_all(&work_dir);
