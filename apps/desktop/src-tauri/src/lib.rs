@@ -7,6 +7,7 @@ mod sidecar;
 mod sse_bridge;
 mod tray;
 mod uds_bridge;
+mod workbench;
 
 use std::collections::HashMap;
 use std::time::Duration;
@@ -20,6 +21,7 @@ use uds_bridge::{RpcBridgeResponse, proxy_rpc_over_uds};
 
 #[tauri::command]
 async fn kipivo_rpc(
+    window: tauri::WebviewWindow,
     user_id: String,
     manager: State<'_, DaemonSidecarManager>,
     method: String,
@@ -27,6 +29,15 @@ async fn kipivo_rpc(
     headers: HashMap<String, String>,
     body_base64: Option<String>,
 ) -> Result<RpcBridgeResponse, String> {
+    let floating = window.label() == workbench::FLOAT;
+    if floating && !workbench::allow_float_rpc(&method, &path) {
+        return Err("Not allowed".into());
+    }
+    let headers = if floating {
+        HashMap::from([("content-type".into(), "application/json".into())])
+    } else {
+        headers
+    };
     let dir = manager.authorize_user(&user_id)?;
     tauri::async_runtime::spawn_blocking(move || {
         proxy_rpc_over_uds(&method, &path, headers, body_base64, Some(&dir))
@@ -71,6 +82,7 @@ struct DesktopLogin {
 
 #[tauri::command]
 fn kipivo_select_account(
+    app: AppHandle,
     user_id: Option<String>,
     expires_at_ms: Option<u64>,
     access_token: Option<String>,
@@ -79,6 +91,7 @@ fn kipivo_select_account(
     sse: State<'_, SseBridgeManager>,
 ) -> Result<Option<String>, String> {
     let Some(id) = user_id else {
+        workbench::close(&app);
         sse.stop_active();
         bot_browser::kipivo_close_bot_browsers();
         manager.clear_login();
@@ -115,6 +128,7 @@ fn kipivo_select_account(
         )?;
     }
     if !refresh {
+        workbench::close(&app);
         sse.stop_active();
         bot_browser::kipivo_close_bot_browsers();
         manager.select_account(Some(&id))?;
@@ -237,6 +251,10 @@ fn cockpit_commands() -> impl Fn(tauri::ipc::Invoke<tauri::Wry>) -> bool + Send 
         bot_browser::kipivo_close_bot_browsers,
         bot_browser::kipivo_bot_browser,
         kipivo_rpc,
+        workbench::kipivo_open_main,
+        workbench::kipivo_open_chat,
+        workbench::kipivo_shortcut_available,
+        workbench::kipivo_export_result,
         kipivo_open_external_url,
         kipivo_begin_oauth_loopback,
         kipivo_poll_oauth_callback,
@@ -259,11 +277,14 @@ fn cockpit_commands() -> impl Fn(tauri::ipc::Invoke<tauri::Wry>) -> bool + Send 
 pub fn run() {
     let commands = cockpit_commands();
     let app = tauri::Builder::default()
+        .plugin(tauri_plugin_notification::init())
+        .plugin(tauri_plugin_global_shortcut::Builder::new().build())
         .manage(DaemonSidecarManager::default())
         .manage(OAuthLoopbackManager::default())
         .manage(SseBridgeManager::default())
         .setup(|app| {
             tray::setup_tray(app)?;
+            workbench::register(app.handle());
             Ok(())
         })
         .on_window_event(|window, event| {
@@ -276,13 +297,18 @@ pub fn run() {
                     api.prevent_close();
                     let _ = window.hide();
                 } else {
+                    workbench::close(window.app_handle());
                     manager.shutdown_graceful(Duration::from_secs(3));
                 }
             }
         })
         .invoke_handler(move |invoke| {
             // Never dispatch custom commands from external browser windows.
-            invoke.message.webview_ref().label() == "main" && commands(invoke)
+            let label = invoke.message.webview_ref().label();
+            (label == "main"
+                || (label == workbench::FLOAT
+                    && matches!(invoke.message.command(), "kipivo_rpc" | "kipivo_open_main")))
+                && commands(invoke)
         })
         .build(tauri::generate_context!())
         .expect("error while building Kipivo Desktop");

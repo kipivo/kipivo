@@ -46,7 +46,8 @@ function main() {
   // 2. Locate compiled kipivod binary (release preferred, debug fallback)
   const releaseBin = path.join(repoRoot, "target/release", `kipivod${ext}`);
   const debugBin = path.join(repoRoot, "target/debug", `kipivod${ext}`);
-  const sourceRunner = fs.existsSync(releaseBin) ? releaseBin : debugBin;
+  const sourceRunner =
+    !process.argv.includes("--debug") && fs.existsSync(releaseBin) ? releaseBin : debugBin;
   if (!fs.existsSync(sourceRunner)) {
     throw new Error(
       `kipivod binary not found at ${releaseBin} or ${debugBin}. Run \`cargo build --bin kipivod\` first.`,

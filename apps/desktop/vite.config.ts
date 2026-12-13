@@ -13,6 +13,7 @@ export default defineConfig(({ command }) => ({
     command === "build" &&
       nitro({
         preset: "node-server",
+        prerender: { routes: ["/"], failOnError: true },
       }),
     react(),
   ],

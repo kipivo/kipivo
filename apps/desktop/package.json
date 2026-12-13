@@ -7,7 +7,8 @@
     "dev": "vite",
     "build": "vite build",
     "tauri:dev": "cargo run --manifest-path src-tauri/Cargo.toml",
-    "tauri:build": "cargo build --release --manifest-path src-tauri/Cargo.toml",
+    "tauri:build": "pnpm build && cargo build --release --features custom-protocol --manifest-path src-tauri/Cargo.toml",
+    "build:bundle": "node ../../tools/packaging/desktop-bundle.mjs",
     "start": "node ./.output/server/index.mjs",
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "test": "node --test tests/*.test.mjs && node -e \"import('node:fs').then(fs => { if (!fs.existsSync('.output/server/index.mjs')) process.exit(1); console.log('desktop Nitro SSR bundle verified'); })\""
@@ -24,6 +25,8 @@
     "@tanstack/react-start": "catalog:",
     "@tauri-apps/api": "catalog:",
     "@voidmix/ui": "catalog:",
+    "fflate": "^0.8.4",
+    "pdfjs-dist": "^6.5.438",
     "react": "catalog:",
     "react-dom": "catalog:"
   },

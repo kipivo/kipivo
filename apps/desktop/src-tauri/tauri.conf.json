@@ -34,7 +34,7 @@
       }
     ],
     "security": {
-      "csp": "default-src 'self'; style-src 'self' 'unsafe-inline'; connect-src 'self' https://api.kipivo.dev http://localhost:3001 http://127.0.0.1:3001 http://127.0.0.1:1420 ws://127.0.0.1:1420"
+      "csp": "default-src 'self'; worker-src 'self' blob:; style-src 'self' 'unsafe-inline'; connect-src 'self' https://api.kipivo.dev https://api.kipivo.com http://localhost:3001 http://127.0.0.1:3001 http://127.0.0.1:1420 ws://127.0.0.1:1420"
     }
   }
 }

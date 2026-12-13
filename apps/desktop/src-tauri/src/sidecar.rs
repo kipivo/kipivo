@@ -271,7 +271,44 @@ impl Drop for DaemonSidecarManager {
     }
 }
 
+fn bundled_spec(bin: &std::path::Path, state_dir: Option<String>) -> Option<DaemonSpawnSpec> {
+    let node = bin.join(if cfg!(windows) { "node.exe" } else { "node" });
+    let runner = bin.join(if cfg!(windows) {
+        "kipivod.exe"
+    } else {
+        "kipivod"
+    });
+    let entry = if cfg!(target_os = "macos") {
+        bin.parent()?.join("Resources/cli/dist/index.js")
+    } else {
+        bin.join("cli/dist/index.js")
+    };
+    if !node.is_file() || !runner.is_file() || !entry.is_file() {
+        return None;
+    }
+    let mut args = vec![
+        entry.to_str()?.to_string(),
+        "serve".into(),
+        "--runner-bin".into(),
+        runner.to_str()?.to_string(),
+    ];
+    if let Some(dir) = &state_dir {
+        args.extend(["--state-dir".into(), dir.clone()]);
+    }
+    Some(DaemonSpawnSpec {
+        program: node.to_str()?.to_string(),
+        args,
+        state_dir,
+    })
+}
+
 fn build_daemon_spec(state_dir: Option<String>) -> Result<DaemonSpawnSpec, String> {
+    if let Some(spec) = std::env::current_exe()
+        .ok()
+        .and_then(|exe| bundled_spec(exe.parent()?, state_dir.clone()))
+    {
+        return Ok(spec);
+    }
     let home = std::env::var("HOME")
         .or_else(|_| std::env::var("USERPROFILE"))
         .unwrap_or_else(|_| ".".to_string());

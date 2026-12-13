@@ -1,0 +1,6 @@
+{
+  "identifier": "floating",
+  "description": "Allow notification plugin initialization in the local chat window.",
+  "windows": ["bot-float"],
+  "permissions": ["notification:allow-is-permission-granted"]
+}
