@@ -1,5 +1,5 @@
 import { useTranslations } from "@kipivo/i18n/web";
-import { Badge, Button, Panel } from "@kipivo/ui/web";
+import { Alert, Badge, Button, Panel } from "@kipivo/ui/web";
 import { createFileRoute, useRouterState } from "@tanstack/react-router";
 import { useState } from "react";
 
@@ -53,21 +53,21 @@ function OAuthConsentPage() {
   }
 
   return (
-    <div className="mx-auto max-w-lg">
+    <div className="mx-auto max-w-lg py-6">
       <Panel
         title={t("consent.title")}
         description={t("consent.description")}
         actions={<Badge tone="info">PKCE · {surface}</Badge>}
       >
         <div className="flex flex-col gap-3 text-xs text-muted-foreground">
-          <div className="rounded-md border border-border bg-muted/30 p-3 font-mono">
+          <div className="rounded-xl border border-border bg-muted/40 p-3 font-mono">
             <div>surface: {surface}</div>
             <div className="truncate">redirect_uri: {redirectUri || t("consent.missing")}</div>
             <div className="truncate">code_challenge: {codeChallenge || t("consent.missing")}</div>
           </div>
           <p>{t("consent.pairing")}</p>
-          {error && <p className="text-rose-500">{error}</p>}
-          {status && <p className="text-emerald-500">{status}</p>}
+          {error && <Alert tone="error">{error}</Alert>}
+          {status && <Alert tone="info">{status}</Alert>}
           <div className="flex items-center justify-end gap-2 pt-2">
             <Button
               size="sm"
@@ -81,7 +81,7 @@ function OAuthConsentPage() {
             <Button
               size="sm"
               variant="primary"
-              disabled={submitting}
+              loading={submitting}
               onClick={() => void handleAuthorize()}
             >
               {submitting
