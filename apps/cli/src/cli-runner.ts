@@ -524,6 +524,7 @@ async function dispatchCli(argv: readonly string[], io: CliIo, stateDir: string)
         "    or --on git_commit | --on file_changed --file <relative-path> | --on check_failed",
         "  bot jobs board|report|plan|revise (see bot jobs --help)",
         "  bot list [--workspace <id>]",
+        "  bot brief --bot <id> [--since <ISO>] [--before <run-id>]",
         "  bot create|update [--bot <id>] [--name <name>] [--model <profile>] [--avatar <text>] [--instructions <text>] [--skills a,b] [--environment local|container|remote]",
         "  bot bind --bot <id> --root <path> [--access read|write] [--name <name>]",
         "  bot access|unbind --bot <id> --project <id> [--access read|write]",

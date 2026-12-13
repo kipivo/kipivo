@@ -21,6 +21,9 @@ import {
   BotScopeSchema,
   BotSchema,
   BotQuestionSchema,
+  BotConsultSchema,
+  BotConsultPreviewSchema,
+  BotConsultContextSchema,
   BotTurnSchema,
   BotThreadSchema,
   CheckpointSchema,
@@ -278,6 +281,42 @@ export const coreContract = {
         BotScopeSchema.extend({ turnId: EntityIdSchema, index: z.number().int().min(0).max(31) }),
       )
       .output(z.object({ startLine: z.number().int().positive(), lines: z.array(z.string()) })),
+    brief: oc
+      .input(
+        BotScopeSchema.extend({ since: z.string().datetime(), before: EntityIdSchema.optional() }),
+      )
+      .output(
+        z.object({
+          observedAt: z.string(),
+          active: z.number(),
+          attention: z.number(),
+          completed: z.number(),
+          next: z.string().nullable(),
+          changes: z.array(
+            z.object({
+              runId: EntityIdSchema,
+              projectId: EntityIdSchema,
+              updatedAt: z.string(),
+              status: z.string(),
+              check: z.string().optional(),
+              guarded: z.boolean(),
+            }),
+          ),
+        }),
+      ),
+    consultPreview: oc.input(BotConsultPreviewSchema).output(BotConsultContextSchema),
+    consult: oc.input(BotConsultSchema).output(
+      z.array(
+        z.object({
+          name: z.string(),
+          answer: z.string().optional(),
+          error: z.string().optional(),
+        }),
+      ),
+    ),
+    stopConsult: oc
+      .input(BotConsultSchema.pick({ botId: true, workspaceId: true, requestId: true }))
+      .output(z.boolean()),
     ask: oc.input(BotQuestionSchema).output(BotTurnSchema),
     execute: oc
       .input(

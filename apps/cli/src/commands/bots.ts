@@ -79,6 +79,15 @@ export async function runBots(
     workspaceId ?? (await client.bots.list({})).find((bot) => bot.id === botId)?.workspaceId;
   if (!ws) throw new Error("Unknown Bot");
   const scope = { workspaceId: ws, botId };
+  if (sub === "brief") {
+    const since = flag("since");
+    if (since && !Number.isFinite(Date.parse(since))) throw Error("Invalid --since timestamp");
+    const from = since ? Date.parse(since) : Date.now() - 86400000;
+    const before = flag("before");
+    return print(
+      await client.bots.brief({ ...scope, since: new Date(from).toISOString(), before }),
+    );
+  }
   const projects = args.flatMap((arg, i) => {
     if (arg !== "--project") return [];
     const value = args[i + 1];

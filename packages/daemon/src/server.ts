@@ -1,3 +1,4 @@
+import { BotConsultations } from "./bot-consult.js";
 import { BotChatRequests } from "./bot-chat-requests.js";
 import { withBotErrors } from "./bot-errors.js";
 import { BotMcpService, createBotMcpRouter } from "./bot-mcp.js";
@@ -308,6 +309,7 @@ export async function startDaemon(options: StartDaemonOptions = {}): Promise<Run
 
   const osImpl = implement(coreContract);
   const botRoutes = osImpl.bots.use(({ next }) => withBotErrors(next));
+  const comparisons = new BotConsultations(storage, studio, providerRegistry, folders);
   const chatRequests = new BotChatRequests(botService);
   const botMcp = new BotMcpService({
     storage,
@@ -326,7 +328,17 @@ export async function startDaemon(options: StartDaemonOptions = {}): Promise<Run
       profiles: () => providerRegistry.listWithStatus(),
       active: () => botPlans.active(clock.nowMs()),
     }),
-    botLibrary: createBotLibraryRouter({ storage, botService, clock, ids, skills: engine.skills }),
+    botLibrary: createBotLibraryRouter({
+      storage,
+      botService: {
+        create: (input) => botService.create(input),
+        isBusy: (id, thread) => botService.isBusy(id, thread) || comparisons.busy(id),
+        isBotBusy: (id) => botService.isBotBusy(id) || comparisons.busy(id),
+      },
+      clock,
+      ids,
+      skills: engine.skills,
+    }),
     botKnowledge: createBotKnowledgeRouter(botKnowledge),
     botAutomations: createBotAutomationRouter(botAutomations),
     botJobs: createBotJobRouter(botJobs),
@@ -348,6 +360,55 @@ export async function startDaemon(options: StartDaemonOptions = {}): Promise<Run
         return chatRequests.progress(input);
       }),
       stop: botRoutes.stop.handler(({ input }) => chatRequests.stop(input)),
+      brief: botRoutes.brief.handler(({ input }) => {
+        const bot = botService.resolve(input);
+        const allowed = new Set(bot.folders.filter((f) => folders.valid(f)).map((f) => f.id));
+        const observedAt = clock.nowIso();
+        const since = Date.parse(input.since);
+        const runs = storage
+          .listRuns(bot.workspaceId)
+          .filter((r) => allowed.has(r.projectId))
+          .sort(
+            (a, b) => Date.parse(b.updatedAt) - Date.parse(a.updatedAt) || b.id.localeCompare(a.id),
+          );
+        const active = (r: (typeof runs)[number]) =>
+          [
+            "queued",
+            "dispatching",
+            "running",
+            "awaiting_approval",
+            "cancelling",
+            "unknown",
+          ].includes(r.status) || r.lastCheck?.status === "running";
+        const changed = runs.filter((r) => Date.parse(r.updatedAt) >= since);
+        const index = input.before ? changed.findIndex((r) => r.id === input.before) + 1 : 0;
+        if (input.before && !index) throw Error("BOT_REQUEST_CONFLICT");
+        const page = changed.slice(index, index + 50);
+        return {
+          observedAt,
+          active: runs.filter(active).length,
+          attention: runs.filter(
+            (r) =>
+              r.status === "awaiting_approval" ||
+              r.status === "unknown" ||
+              (Date.parse(r.updatedAt) >= since &&
+                (["failed", "interrupted"].includes(r.status) || r.lastCheck?.status === "failed")),
+          ).length,
+          completed: changed.filter((r) => !active(r)).length,
+          next: changed.length > index + page.length ? page.at(-1)!.id : null,
+          changes: page.map((r) => ({
+            runId: r.id,
+            projectId: r.projectId,
+            updatedAt: r.updatedAt,
+            status: r.status,
+            check: r.lastCheck?.status,
+            guarded: !!r.retryBlocked,
+          })),
+        };
+      }),
+      consultPreview: botRoutes.consultPreview.handler(({ input }) => comparisons.preview(input)),
+      consult: botRoutes.consult.handler(({ input }) => comparisons.compare(input)),
+      stopConsult: botRoutes.stopConsult.handler(({ input }) => comparisons.stop(input)),
       ask: botRoutes.ask.handler(({ input }) => chatRequests.ask(input, true)),
       source: botRoutes.source.handler(async ({ input }) => {
         const bot = botService.resolve(input);
@@ -855,6 +916,7 @@ export async function startDaemon(options: StartDaemonOptions = {}): Promise<Run
     if (stopped) return;
     stopped = true;
     scheduler.stop();
+    await comparisons.close();
     botKnowledge.close();
     botAutomations.close();
     botJobs.close();

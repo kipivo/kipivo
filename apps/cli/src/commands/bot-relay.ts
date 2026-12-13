@@ -182,6 +182,10 @@ function limitedRouter(local: CoreRpcClient, grant: Grant, signal: AbortSignal) 
         }
         return page.slice(first);
       }),
+      brief: o.bots.brief.handler(({ input }) => {
+        verify(input);
+        return local.bots.brief(input);
+      }),
       ask: o.bots.ask.handler(({ input }) => {
         verify(
           input,

@@ -549,6 +549,13 @@ test(
       i++
     )
       await delay(50);
+    const brief = await remote("bot", "brief", ...scope);
+    assert.ok(brief.changes.some((r) => r.runId === result.runId));
+    assert.doesNotMatch(JSON.stringify(brief), /prompt|rootPath|summary|worktreePath/);
+    await assert.rejects(
+      remote("bot", "brief", "--bot", bot.id, "--workspace", "ws_other"),
+      /forbidden/i,
+    );
     const approval = (await remote("approval", "list", ...ws)).find(
       (item) => item.runId === result.runId,
     );
@@ -1670,12 +1677,23 @@ async function chatFixture(t) {
   const stateDir = profile(root, "test");
   const models = [];
   const responses = [];
+  const comparisonInputs = [];
   const disconnected = [];
   const history = [];
   const server = http.createServer(async (req, res) => {
     const chunks = [];
     for await (const chunk of req) chunks.push(chunk);
     const { model, messages } = JSON.parse(Buffer.concat(chunks));
+    if (
+      messages.some(
+        (m) =>
+          typeof m.content === "string" &&
+          m.content.startsWith("Answer the question in the user's language."),
+      )
+    ) {
+      const data = JSON.parse(messages.find((m) => m.role === "user").content);
+      comparisonInputs.push({ count: data.history.length, memories: data.memories.length });
+    }
     history.push(messages.filter((m) => m.role === "assistant").map((m) => m.content));
     assert.equal(req.url, "/" + model + "/v1/chat/completions");
     models.push(model);
@@ -1755,7 +1773,19 @@ async function chatFixture(t) {
     rpc = createLocalUdsClient(readDaemonDiscovery(stateDir));
     return rpc;
   };
-  return { root, models, responses, history, rpc, scope, input, usage, restart, disconnected };
+  return {
+    root,
+    models,
+    responses,
+    history,
+    rpc,
+    scope,
+    input,
+    usage,
+    restart,
+    disconnected,
+    comparisonInputs,
+  };
 }
 
 test("one thread can switch profiles across CLI, main and floating chat without changing the Bot", async (t) => {
@@ -1977,3 +2007,80 @@ test(
     assert.equal((await rpc.bots.history({ ...scope, threadId: end.threadId })).length, 1);
   },
 );
+
+test("isolated comparisons pin destinations and memory versions, meter each answer and do not extend chat", async (t) => {
+  const { rpc, scope, models, input, responses, history, usage, comparisonInputs } =
+    await chatFixture(t);
+  responses.push("ok");
+  const { threadId } = await rpc.bots.ask(input());
+  const q = { ...scope, projectIds: [], threadId, question: "Check this" };
+  const { digest: prior } = await rpc.bots.consultPreview(q);
+  await rpc.botLibrary.saveMemory({ ...scope, text: "Test preference", projectId: null });
+  const context = await rpc.bots.consultPreview(q);
+  assert.equal(context.memories.length, 1);
+  const selected = (await rpc.botWorkbench.choices({}))[0].models.map(
+    ({ name, modelRevision }) => ({ profileName: name, modelRevision }),
+  );
+  const request = {
+    ...q,
+    digest: context.digest,
+    models: selected,
+    requestId: randomUUID(),
+    confirm: true,
+    summary: false,
+    memoryIds: [],
+  };
+  await assert.rejects(rpc.bots.consult({ ...request, digest: prior }), /BOT_REQUEST_CONFLICT/);
+  await assert.rejects(
+    rpc.bots.consult({ ...request, memoryIds: ["absent"] }),
+    /BOT_REQUEST_CONFLICT/,
+  );
+  await assert.rejects(
+    rpc.bots.consult({ ...request, models: [{ ...selected[0], modelRevision: "0".repeat(64) }] }),
+    /BOT_MODEL_CHANGED/,
+  );
+  assert.equal(models.length, 1);
+  responses.push("ok", "ok");
+  const replies = await rpc.bots.consult(request);
+  assert.equal(replies.length, 2);
+  await assert.rejects(rpc.bots.consult(request), /BOT_REQUEST_CONFLICT/);
+  assert.ok(replies.every((r) => r.answer === "reply"));
+  assert.deepEqual(history.slice(-2), [[], []]);
+  assert.deepEqual(comparisonInputs, [
+    { count: 0, memories: 0 },
+    { count: 0, memories: 0 },
+  ]);
+  const policy = await usage();
+  assert.equal(
+    policy.rows.reduce((n, r) => n + r.requests, 0),
+    3,
+  );
+  await rpc.botStudio.configure({
+    ...scope,
+    profileRevision: policy.profileRevision,
+    policy: { ...policy.policy, dailyTokens: 1000000 },
+    confirm: true,
+  });
+  responses.push("ok", 429);
+  const result = await rpc.bots.consult({
+    ...request,
+    requestId: randomUUID(),
+    summary: true,
+    memoryIds: [context.memories[0].id],
+  });
+  assert.equal(result[0].answer, "reply");
+  assert.equal(result[1].error, "BOT_MODEL_BUSY");
+  assert.deepEqual(comparisonInputs.slice(-2), [
+    { count: 1, memories: 1 },
+    { count: 1, memories: 1 },
+  ]);
+  assert.equal((await rpc.bots.history({ ...scope, threadId })).length, 1);
+  const canceled = { ...request, requestId: randomUUID() };
+  responses.push("hold");
+  const pending = rpc.bots.consult(canceled);
+  for (let i = 0; i < 100 && models.length < 6; i++) await delay(10);
+  assert.equal(await rpc.bots.stopConsult({ ...scope, requestId: randomUUID() }), false);
+  assert.equal(await rpc.bots.stopConsult({ ...scope, requestId: canceled.requestId }), true);
+  assert.ok((await pending).every((r) => r.error === "BOT_CHAT_STOPPED"));
+  assert.equal(models.length, 6);
+});

@@ -98,3 +98,30 @@ export const BotFollowUpSchema = z.object({
   id,
   updatedAt: z.string(),
 });
+
+export const BotConsultPreviewSchema = scope.extend({
+  threadId: id.optional(),
+  projectIds: z.array(id).max(32),
+  question: z.string().trim().min(1).max(8000),
+});
+export const BotConsultContextSchema = z.object({
+  digest: z.string().length(64),
+  question: z.string(),
+  summary: BotSummarySchema,
+  memories: z.array(
+    z.object({ id, version: positive, text: z.string(), projectId: id.nullable() }),
+  ),
+});
+export type BotConsultContext = z.infer<typeof BotConsultContextSchema>;
+export const BotConsultSchema = BotConsultPreviewSchema.extend({
+  digest: z.string().regex(/^[a-f0-9]{64}$/),
+  requestId: z.string().uuid(),
+  summary: z.boolean(),
+  memoryIds: z.array(id).max(16),
+  models: z
+    .array(z.object({ profileName: id, modelRevision: z.string().regex(/^[a-f0-9]{64}$/) }))
+    .min(1)
+    .max(3),
+  confirm: z.literal(true),
+});
+export type BotConsult = z.infer<typeof BotConsultSchema>;
