@@ -134,10 +134,24 @@ export class BotStore {
       .all(workspaceId)
       .map(turn);
   }
-  append(t: BotTurn) {
+  // Imported history and task handoffs are not replayable chat requests.
+  // Keep receipts private to this host, outside history and workspace exports.
+  findRequest(bot: Bot, requestId: string) {
+    const row = this.#db
+      .prepare(`SELECT ${turnFields}, request_digest FROM bot_turns
+      WHERE workspace_id=? AND bot_id=? AND request_id=?`)
+      .get(bot.workspaceId, bot.id, requestId);
+    if (!row) return;
+    const { request_digest, ...fields } = row;
+    return {
+      turn: turn(fields),
+      digest: typeof request_digest === "string" ? request_digest : null,
+    };
+  }
+  append(t: BotTurn, requestDigest?: string) {
     this.#db
-      .prepare(`INSERT INTO bot_turns(id,workspace_id,bot_id,thread_id,request_id,question,search,smart_search,answer,project_ids_json,references_json,created_at,run_id,initiated_by,attachment_digest,answered_by,auto_route)
-    VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`)
+      .prepare(`INSERT INTO bot_turns(id,workspace_id,bot_id,thread_id,request_id,question,search,smart_search,answer,project_ids_json,references_json,created_at,run_id,initiated_by,attachment_digest,answered_by,auto_route,request_digest)
+    VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`)
       .run(
         t.id,
         t.workspaceId,
@@ -156,6 +170,7 @@ export class BotStore {
         t.attachmentDigest ?? null,
         t.answeredBy ?? null,
         Number(t.autoRoute ?? false),
+        requestDigest ?? null,
       );
   }
   find(bot: Bot, field: "id" | "request_id" | "run_id", value: string) {

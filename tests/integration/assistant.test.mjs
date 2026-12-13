@@ -310,6 +310,8 @@ test("assistant decisions, approval-free read-only follow-ups, consent and resta
   const question = {
     ...scope,
     question: "check context",
+    modelProfile: "chat",
+    modelRevision: initial.profiles.find((p) => p.name === "chat").revision,
     threadId: conversation,
     requestId: randomUUID(),
     projectIds: [],
@@ -340,6 +342,24 @@ test("assistant decisions, approval-free read-only follow-ups, consent and resta
   assert.equal(models.length, calls);
   const sent = await rpc.bots.ask({ ...question, contextDigest: preview.digest });
   assert.equal(sent.answeredBy, "chat");
+  // The first response may be lost after the turn was committed.
+  const deliveredCalls = models.length;
+  const replay = await rpc.bots.ask({ ...question, contextDigest: preview.digest });
+  assert.equal(replay.id, sent.id);
+  assert.ok(!("request_digest" in replay || "requestDigest" in replay));
+  const reviewedQuestion = { ...question, contextDigest: preview.digest };
+  for (const change of [
+    { contextDigest: "0".repeat(64) },
+    { contextDigest: undefined },
+    { modelRevision: "0".repeat(64) },
+    { modelRevision: undefined },
+    { threadId: undefined },
+    { attachments: undefined },
+  ]) {
+    await assert.rejects(rpc.bots.ask({ ...reviewedQuestion, ...change }), /BOT_REQUEST_CONFLICT/);
+  }
+  assert.equal((await rpc.bots.ask({ ...reviewedQuestion, smartSearch: false })).id, sent.id);
+  assert.equal(models.length, deliveredCalls);
   await assert.rejects(
     rpc.bots.ask({ ...question, requestId: randomUUID(), contextDigest: preview.digest }),
     /BOT_REQUEST_CONFLICT/,
@@ -444,6 +464,15 @@ test("assistant decisions, approval-free read-only follow-ups, consent and resta
   const stale = await api.report(scope);
   await api.configure({ ...scope, confirm: true, policy: { ...stale.policy, enabled: false } });
   await assert.rejects(api.post({ ...signal, nonce: "disabled" }));
+  await daemon.stop();
+  await launch();
+  const beforeReplay = models.length;
+  assert.equal((await rpc.bots.ask(reviewedQuestion)).id, sent.id);
+  await assert.rejects(
+    rpc.bots.ask({ ...reviewedQuestion, contextDigest: undefined }),
+    /BOT_REQUEST_CONFLICT/,
+  );
+  assert.equal(models.length, beforeReplay);
 });
 
 test(

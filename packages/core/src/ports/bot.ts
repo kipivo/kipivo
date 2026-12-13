@@ -16,8 +16,9 @@ export interface BotRepository {
   bind(bot: Bot, projectId: string, access: BotFolder["access"]): void;
   access(bot: Bot, projectId: string, access: BotFolder["access"]): void;
   unbind(bot: Bot, projectId: string): void;
-  append(turn: BotTurn): void;
-  find(bot: Bot, field: "id" | "request_id" | "run_id", value: string): BotTurn | undefined;
+  append(turn: BotTurn, requestDigest?: string): void;
+  findRequest(bot: Bot, requestId: string): { turn: BotTurn; digest: string | null } | undefined;
+  find(bot: Bot, field: "id" | "run_id", value: string): BotTurn | undefined;
   history(bot: Bot, threadId: string, before?: string): BotTurn[];
   attachRun(turn: BotTurn, runId: string): void;
 }

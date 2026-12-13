@@ -3,7 +3,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import test from "node:test";
-import { LocalFsStorage, SqliteStorage } from "./index.js";
+import { LocalFsStorage, SqliteStorage, type GoalRecord } from "./index.js";
 
 test("SqliteStorage persists CQRS-Lite transactions, FTS5 search, and online backup", async () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "kipivo-storage-test-"));
@@ -126,4 +126,74 @@ test("LocalFsStorage handles JSONL transcripts, content-addressed artifacts, and
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
   }
+});
+
+test("nested saves and rollback share one transaction across repositories and the FTS index", (t) => {
+  const db = new SqliteStorage({ dbPath: ":memory:" });
+  t.after(() => db.close());
+  const at = "2026-12-11T08:00:00.000Z";
+  db.insertWorkspace({ id: "ws", name: "workspace", createdAt: at, updatedAt: at, version: 1 });
+  db.insertProject({
+    id: "project",
+    workspaceId: "ws",
+    name: "Example",
+    kind: "directory",
+    rootPath: "/tmp/project",
+    createdAt: at,
+    updatedAt: at,
+    version: 1,
+  });
+  const task = {
+    workspaceId: "ws",
+    projectId: "project",
+    prompt: "rollbacktoken",
+    createdAt: at,
+    updatedAt: at,
+    version: 1,
+  };
+  const goal: GoalRecord = {
+    goalId: "goal",
+    workspaceId: "ws",
+    title: "test",
+    kind: "outcome",
+    state: "active",
+    domain: null,
+    description: null,
+    rules: [],
+    doneWhen: [],
+    createdAt: at,
+    updatedAt: at,
+    revision: 1,
+  };
+  assert.throws(
+    () =>
+      db.runInTransaction(() => {
+        db.insertTask({ ...task, id: "task" });
+        db.runInTransaction(() => {
+          db.insertGoal(goal);
+          db.enqueueOutbox("send", "runner.dispatch", {}, at);
+        });
+        assert.ok(db.getGoal("goal"));
+        assert.equal(db.searchWorkspace("ws", "rollbacktoken").length, 1);
+        throw Error("roll back outer");
+      }),
+    /roll back outer/,
+  );
+  assert.equal(db.getTask("task"), null);
+  assert.equal(db.getGoal("goal"), null);
+  assert.deepEqual(db.listPendingOutbox(), []);
+  assert.deepEqual(db.searchWorkspace("ws", "rollbacktoken"), []);
+  db.runInTransaction(() => {
+    db.insertTask({ ...task, id: "kept" });
+    assert.throws(
+      () =>
+        db.runInTransaction(() => {
+          db.insertGoal(goal);
+          throw Error("roll back savepoint");
+        }),
+      /roll back savepoint/,
+    );
+  });
+  assert.ok(db.getTask("kept"));
+  assert.equal(db.getGoal("goal"), null);
 });

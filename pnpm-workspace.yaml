@@ -42,6 +42,7 @@ catalogs:
     nitro: "3.0.261211-rc"
     oxfmt: "0.82.0"
     oxlint: "1.97.0"
+    playwright: "1.65.1"
     tailwindcss: "4.3.5"
     turbo: "2.11.14"
     typescript: "7.0.2"

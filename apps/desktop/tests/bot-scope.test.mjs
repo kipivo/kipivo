@@ -1,6 +1,11 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { selectedFolders, taskFolder, restoreFolderSelection } from "../src/lib/bot-scope.ts";
+import {
+  selectedFolders,
+  taskFolder,
+  resumeFolderSelection,
+  restoreFolderSelection,
+} from "../src/lib/bot-scope.ts";
 
 const workspaceId = "ws_bot";
 const bot = {
@@ -41,4 +46,24 @@ test("restoring conversation context cannot expand detached or invalid selection
   for (const bad of ["null", "[]", '["removed"]', '["app",1]', "not JSON"]) {
     assert.deepEqual(restoreFolderSelection(bot, bad), []);
   }
+});
+
+test("only a fresh conversation can default to every folder when preferences are missing", () => {
+  const last = { threadId: "thread", projectIds: ["app", "tools", "removed"] };
+  const resume = (turn, encoded = null) =>
+    resumeFolderSelection(bot, encoded, "thread", turn, false);
+  assert.deepEqual(resume(last), ["app"]);
+  assert.deepEqual(resume(last, '["docs"]'), ["docs"]);
+  assert.deepEqual(resume(last, "invalid"), []);
+  for (const turn of [
+    undefined,
+    { ...last, threadId: "other" },
+    { ...last, initiatedBy: "plan" },
+    { ...last, projectIds: undefined },
+    { ...last, projectIds: [] },
+  ])
+    assert.deepEqual(resume(turn), []);
+  assert.deepEqual(resumeFolderSelection(bot, null, "thread", last, true), []);
+  assert.deepEqual(resumeFolderSelection(bot, null, undefined, undefined, true), []);
+  assert.equal(resumeFolderSelection(bot, null, undefined, undefined, false), undefined);
 });

@@ -1,7 +1,9 @@
 const requestErrors = {
+  BOT_DRAFT_BUSY: "assistant.draftBusy",
   BOT_CHAT_STOPPED: "studio.stopped",
   BOT_DISABLED: "library.blocked",
   THREAD_ARCHIVED: "bot.stale",
+  BOT_PREVIEW_STALE: "assistant.ops.stale",
   BOT_REQUEST_CONFLICT: "bot.stale",
   PROJECT_NOT_FOUND: "bot.stale",
   BOT_REMOTE_CONFIRMATION_REQUIRED: "bot.stale",

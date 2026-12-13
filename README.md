@@ -60,6 +60,17 @@ pnpm check
 pnpm check:ga
 ```
 
+CI also runs desktop conversation and cockpit regressions in Chromium and WebKit.
+After the workspace build, run them locally with these commands.
+
+```bash
+pnpm --filter desktop exec playwright install chromium webkit
+pnpm --filter desktop test:composer
+```
+
+The browser tests use isolated profiles and simulated RPC responses. The integration
+tests in `pnpm check` exercise the local daemon and SQLite with temporary state.
+
 ### Language and account access
 
 Web and Desktop support English and Simplified Chinese. The first render uses the

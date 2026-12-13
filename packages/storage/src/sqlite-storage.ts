@@ -1,4 +1,19 @@
-import { ExecutionLedger } from "./execution-ledger.js";
+import { SearchStore, type SearchHit } from "./search-store.js";
+import { RunStore } from "./run-store.js";
+import {
+  ProactiveStore,
+  type GoalRecord,
+  type GoalTaskRecord,
+  type GoalProgressRecord,
+  type RoutineRecord,
+  type StoredMemoryEntryRecord,
+} from "./proactive-store.js";
+import { ReviewStore } from "./review-store.js";
+import {
+  ExecutionLedger,
+  type CommandReceiptRecord,
+  type OutboxRecord,
+} from "./execution-ledger.js";
 import { AssistantStore } from "./assistant.js";
 import { BotMcpStore } from "./bot-mcp.js";
 import { BotAutomationStore } from "./bot-automations.js";
@@ -11,122 +26,22 @@ import { BotStore } from "./bot-store.js";
 import fs from "node:fs";
 import path from "node:path";
 import { backup, DatabaseSync } from "node:sqlite";
-import type { WorkspaceEntityType, WorkspaceEvent } from "@kipivo/protocol/client";
+import type { WorkspaceEvent } from "@kipivo/protocol/client";
 import type {
   Approval,
   ApprovalStatus,
   Artifact,
   Checkpoint,
-  ExecutorMode,
-  ModelSelectionMode,
   Project,
   ProjectKind,
-  PtyOwner,
   PtySession,
   ReviewComment,
-  ReviewCommentStatus,
   Run,
   RunStatus,
   Task,
   Workspace,
 } from "@kipivo/protocol/domain";
 import { BASELINE_SCHEMA_HASH, BASELINE_SCHEMA_SQL, SCHEMA_EPOCH } from "./schema.js";
-
-export interface CommandReceiptRecord {
-  commandId: string;
-  workspaceId: string;
-  deviceId: string;
-  nonce: string;
-  commandType: string;
-  resultJson: string;
-  createdAt: string;
-}
-
-export interface OutboxRecord {
-  id: number;
-  dedupeKey: string;
-  kind: string;
-  payloadJson: string;
-  status: "pending" | "dispatched" | "acked" | "failed";
-  attempts: number;
-  createdAt: string;
-  updatedAt: string;
-}
-
-export interface SearchHit {
-  entityType: string;
-  entityId: string;
-  workspaceId: string;
-  title: string;
-  snippet: string;
-}
-
-export interface GoalRecord {
-  goalId: string;
-  workspaceId: string;
-  title: string;
-  kind: "outcome" | "ongoing";
-  state: "active" | "paused" | "completed" | "archived";
-  domain: string | null;
-  description: string | null;
-  rules: string[];
-  doneWhen: string[];
-  createdAt: string;
-  updatedAt: string;
-  revision: number;
-}
-
-export interface GoalTaskRecord {
-  taskId: string;
-  workspaceId: string;
-  goalId: string;
-  worker: "human" | "agent";
-  state: "open" | "in_progress" | "awaiting_confirmation" | "done" | "cancelled";
-  title: string;
-  description?: string;
-  doneWhen: string[];
-  blockedBy: string[];
-  checkAt: string | null;
-  dueAt: string | null;
-  confirmationSummary?: string | null;
-  createdAt: string;
-  updatedAt: string;
-  revision: number;
-}
-
-export interface GoalProgressRecord {
-  progressId: string;
-  workspaceId: string;
-  goalId: string;
-  recordedAt: string;
-  summary: string;
-  content?: string;
-}
-
-export interface RoutineRecord {
-  routineId: string;
-  workspaceId: string;
-  goalId: string | null;
-  name: string;
-  intervalSeconds: number;
-  prompt: string;
-  enabled: boolean;
-  lastRunAt: string | null;
-  nextRunAt: string;
-  createdAt: string;
-  updatedAt: string;
-}
-
-export interface StoredMemoryEntryRecord {
-  id: string;
-  workspaceId: string;
-  key: string;
-  value: string;
-  sourceRef: string;
-  recordedAt: string;
-  conflict: boolean;
-  conflictingValues: string[];
-}
 
 export interface SqliteStorageOptions {
   dbPath: string;
@@ -146,6 +61,10 @@ export class SqliteStorage {
   getWorkspaceBot(workspaceId: string) {
     return this.bots.list(workspaceId)[0];
   }
+  readonly #search: SearchStore;
+  readonly #runs: RunStore;
+  readonly #proactive: ProactiveStore;
+  readonly #reviews: ReviewStore;
   readonly #ledger: ExecutionLedger;
   readonly #dbPath: string;
   #db: DatabaseSync;
@@ -157,6 +76,10 @@ export class SqliteStorage {
       fs.mkdirSync(path.dirname(options.dbPath), { recursive: true, mode: 0o700 });
     }
     this.#db = this.#openAndInitialize(Boolean(options.resetOnSchemaMismatch));
+    this.#search = new SearchStore(this.#db);
+    this.#runs = new RunStore(this.#db, this.#search);
+    this.#proactive = new ProactiveStore(this.#db);
+    this.#reviews = new ReviewStore(this.#db, this.#search);
     this.#ledger = new ExecutionLedger(this.#db);
     this.assistant = new AssistantStore(this.#db);
     this.bots = new BotStore(this.#db);
@@ -374,136 +297,24 @@ export class SqliteStorage {
     }));
   }
 
-  // --- Tasks & Runs ---
-
   insertTask(task: Task): void {
-    this.#db
-      .prepare(
-        "INSERT INTO tasks (id, workspace_id, project_id, prompt, model_profile, model_selection_mode, created_at, updated_at, version) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
-      )
-      .run(
-        task.id,
-        task.workspaceId,
-        task.projectId,
-        task.prompt,
-        task.modelProfile ?? null,
-        task.modelSelectionMode ?? null,
-        task.createdAt,
-        task.updatedAt,
-        task.version,
-      );
-    this.upsertSearchDocument("task", task.id, task.workspaceId, task.id, task.prompt);
+    return this.#runs.insertTask(task);
   }
-
   getTask(id: string): Task | null {
-    const row = this.#db
-      .prepare(
-        "SELECT id, workspace_id, project_id, prompt, model_profile, model_selection_mode, created_at, updated_at, version FROM tasks WHERE id = ?",
-      )
-      .get(id) as
-      | {
-          id: string;
-          workspace_id: string;
-          project_id: string;
-          prompt: string;
-          model_profile: string | null;
-          model_selection_mode: ModelSelectionMode | null;
-          created_at: string;
-          updated_at: string;
-          version: number;
-        }
-      | undefined;
-    if (!row) return null;
-    return {
-      id: row.id,
-      workspaceId: row.workspace_id,
-      projectId: row.project_id,
-      prompt: row.prompt,
-      ...(row.model_profile ? { modelProfile: row.model_profile } : {}),
-      ...(row.model_selection_mode ? { modelSelectionMode: row.model_selection_mode } : {}),
-      createdAt: row.created_at,
-      updatedAt: row.updated_at,
-      version: row.version,
-    };
+    return this.#runs.getTask(id);
   }
-
   insertRun(run: Run): void {
-    this.#db
-      .prepare(
-        `INSERT INTO runs (
-          id, workspace_id, task_id, project_id, execution_id, environment, status, executor_mode, mode,harness_state,retry_blocked,last_check_json,head_sha,summary,
-          model_profile, model_selection_mode, resolved_profile_name, resolved_provider, resolved_model_id,
-          parent_run_id, fork_from_checkpoint_id, base_sha, worktree_path, created_at, updated_at, version
-        ) VALUES (?,?,?,?,?,?,?,?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-      )
-      .run(
-        run.id,
-        run.workspaceId,
-        run.taskId,
-        run.projectId,
-        run.executionId,
-        run.environment ?? null,
-        run.status,
-        run.executorMode,
-        run.mode ?? "agent",
-        run.harnessState ?? "idle",
-        Number(run.retryBlocked ?? false),
-        run.lastCheck ? JSON.stringify(run.lastCheck) : null,
-        run.headSha ?? null,
-        run.summary ?? null,
-        run.modelProfile ?? null,
-        run.modelSelectionMode ?? null,
-        run.resolvedProfileName ?? null,
-        run.resolvedProvider ?? null,
-        run.resolvedModelId ?? null,
-        run.parentRunId,
-        run.forkFromCheckpointId,
-        run.baseSha ?? null,
-        run.worktreePath ?? null,
-        run.createdAt,
-        run.updatedAt,
-        run.version,
-      );
+    return this.#runs.insertRun(run);
   }
-
   getRun(id: string): Run | null {
-    const row = this.#db
-      .prepare(
-        `SELECT id, workspace_id, task_id, project_id, execution_id, environment, status, executor_mode, mode,harness_state,retry_blocked,last_check_json,head_sha,summary,
-                model_profile, model_selection_mode, resolved_profile_name, resolved_provider, resolved_model_id,
-                parent_run_id, fork_from_checkpoint_id, base_sha, worktree_path, created_at, updated_at, version
-         FROM runs WHERE id = ?`,
-      )
-      .get(id) as RunRow | undefined;
-    return row ? mapRunRow(row) : null;
+    return this.#runs.getRun(id);
   }
-
   getRunByExecutionId(executionId: string): Run | null {
-    const row = this.#db
-      .prepare(
-        `SELECT id, workspace_id, task_id, project_id, execution_id, environment, status, executor_mode, mode,harness_state,retry_blocked,last_check_json,head_sha,summary,
-                model_profile, model_selection_mode, resolved_profile_name, resolved_provider, resolved_model_id,
-                parent_run_id, fork_from_checkpoint_id, base_sha, worktree_path, created_at, updated_at, version
-         FROM runs WHERE execution_id = ?`,
-      )
-      .get(executionId) as RunRow | undefined;
-    return row ? mapRunRow(row) : null;
+    return this.#runs.getRunByExecutionId(executionId);
   }
-
   listRunsByStatuses(statuses: readonly RunStatus[]): Run[] {
-    if (statuses.length === 0) return [];
-    const placeholders = statuses.map(() => "?").join(", ");
-    const rows = this.#db
-      .prepare(
-        `SELECT id, workspace_id, task_id, project_id, execution_id, environment, status, executor_mode, mode,harness_state,retry_blocked,last_check_json,head_sha,summary,
-                model_profile, model_selection_mode, resolved_profile_name, resolved_provider, resolved_model_id,
-                parent_run_id, fork_from_checkpoint_id, base_sha, worktree_path, created_at, updated_at, version
-         FROM runs WHERE status IN (${placeholders}) ORDER BY created_at ASC`,
-      )
-      .all(...statuses) as unknown as RunRow[];
-    return rows.map(mapRunRow);
+    return this.#runs.listRunsByStatuses(statuses);
   }
-
   updateRunState(
     id: string,
     expectedVersion: number,
@@ -522,248 +333,46 @@ export class SqliteStorage {
       updatedAt: string;
     },
   ): Run | null {
-    const result = this.#db
-      .prepare(
-        `UPDATE runs
-         SET status = ?,
-             harness_state=COALESCE(?,harness_state),
-             retry_blocked=COALESCE(?,retry_blocked),
-             last_check_json=COALESCE(?,last_check_json),
-             head_sha=COALESCE(?,head_sha),
-             summary=COALESCE(?,summary),
-             worktree_path = COALESCE(?, worktree_path),
-             base_sha = COALESCE(?, base_sha),
-             resolved_profile_name = COALESCE(?, resolved_profile_name),
-             resolved_provider = COALESCE(?, resolved_provider),
-             resolved_model_id = COALESCE(?, resolved_model_id),
-             updated_at = ?,
-             version = version + 1
-         WHERE id = ? AND version = ?`,
-      )
-      .run(
-        patch.status,
-        patch.harnessState ?? null,
-        patch.retryBlocked === undefined ? null : Number(patch.retryBlocked),
-        patch.lastCheck ? JSON.stringify(patch.lastCheck) : null,
-        patch.headSha ?? null,
-        patch.summary ?? null,
-        patch.worktreePath ?? null,
-        patch.baseSha ?? null,
-        patch.resolvedProfileName ?? null,
-        patch.resolvedProvider ?? null,
-        patch.resolvedModelId ?? null,
-        patch.updatedAt,
-        id,
-        expectedVersion,
-      );
-    if (result.changes === 0) return null;
-    return this.getRun(id);
+    return this.#runs.updateRunState(id, expectedVersion, patch);
   }
-
-  // --- Approvals ---
-
   insertApproval(approval: Approval): void {
-    this.#db
-      .prepare(
-        `INSERT INTO approvals (
-          id, workspace_id, run_id, execution_id, action_kind, summary, digest, status,
-          expires_at, created_at, resolved_at, version
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-      )
-      .run(
-        approval.id,
-        approval.workspaceId,
-        approval.runId,
-        approval.executionId,
-        approval.actionKind,
-        approval.summary,
-        approval.digest,
-        approval.status,
-        approval.expiresAt,
-        approval.createdAt,
-        approval.resolvedAt ?? null,
-        approval.version,
-      );
-    this.upsertSearchDocument(
-      "approval",
-      approval.id,
-      approval.workspaceId,
-      approval.actionKind,
-      approval.summary,
-    );
+    return this.#runs.insertApproval(approval);
   }
-
   getApproval(id: string): Approval | null {
-    const row = this.#db
-      .prepare(
-        `SELECT id, workspace_id, run_id, execution_id, action_kind, summary, digest, status,
-                expires_at, created_at, resolved_at, version
-         FROM approvals WHERE id = ?`,
-      )
-      .get(id) as ApprovalRow | undefined;
-    return row ? mapApprovalRow(row) : null;
+    return this.#runs.getApproval(id);
   }
-
   resolveApproval(
     id: string,
     expectedVersion: number,
     status: ApprovalStatus,
     resolvedAt: string,
   ): Approval | null {
-    const result = this.#db
-      .prepare(
-        `UPDATE approvals
-         SET status = ?, resolved_at = ?, version = version + 1
-         WHERE id = ? AND version = ? AND status = 'pending'`,
-      )
-      .run(status, resolvedAt, id, expectedVersion);
-    if (result.changes === 0) return null;
-    return this.getApproval(id);
+    return this.#runs.resolveApproval(id, expectedVersion, status, resolvedAt);
   }
-
-  // --- Checkpoints, Artifacts & PTY Sessions ---
-
   insertCheckpoint(checkpoint: Checkpoint): void {
-    this.#db
-      .prepare(
-        "INSERT INTO checkpoints (id, workspace_id, run_id, commit_sha, label, created_at) VALUES (?, ?, ?, ?, ?, ?)",
-      )
-      .run(
-        checkpoint.id,
-        checkpoint.workspaceId,
-        checkpoint.runId,
-        checkpoint.commitSha,
-        checkpoint.label,
-        checkpoint.createdAt,
-      );
+    return this.#runs.insertCheckpoint(checkpoint);
   }
-
   getCheckpoint(id: string): Checkpoint | null {
-    const row = this.#db
-      .prepare(
-        "SELECT id, workspace_id, run_id, commit_sha, label, created_at FROM checkpoints WHERE id = ?",
-      )
-      .get(id) as
-      | {
-          id: string;
-          workspace_id: string;
-          run_id: string;
-          commit_sha: string;
-          label: string;
-          created_at: string;
-        }
-      | undefined;
-    if (!row) return null;
-    return {
-      id: row.id,
-      workspaceId: row.workspace_id,
-      runId: row.run_id,
-      commitSha: row.commit_sha,
-      label: row.label,
-      createdAt: row.created_at,
-    };
+    return this.#runs.getCheckpoint(id);
   }
-
   insertArtifact(artifact: Artifact): void {
-    this.#db
-      .prepare(
-        "INSERT INTO artifacts (id, workspace_id, run_id, mime_type, byte_size, sha256, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)",
-      )
-      .run(
-        artifact.id,
-        artifact.workspaceId,
-        artifact.runId ?? null,
-        artifact.mimeType,
-        artifact.byteSize,
-        artifact.sha256,
-        artifact.createdAt,
-      );
+    return this.#runs.insertArtifact(artifact);
   }
-
   insertPtySession(pty: PtySession): void {
-    this.#db
-      .prepare(
-        "INSERT INTO pty_sessions (id, workspace_id, run_id, owner, cols, rows, cwd, active, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
-      )
-      .run(
-        pty.id,
-        pty.workspaceId,
-        pty.runId ?? null,
-        pty.owner,
-        pty.cols,
-        pty.rows,
-        pty.cwd,
-        pty.active ? 1 : 0,
-        pty.createdAt,
-      );
+    return this.#runs.insertPtySession(pty);
   }
-
   listActivePtyIds() {
-    return this.#db
-      .prepare("SELECT id FROM pty_sessions WHERE active=1")
-      .all()
-      .map((row) => String(row.id));
+    return this.#runs.listActivePtyIds();
   }
-
   hasWorkspaceEvent(workspaceId: string, eventId: string, entityId: string) {
-    return (
-      this.#db
-        .prepare(
-          "SELECT 1 FROM workspace_events WHERE workspace_id=? AND event_id=? AND entity_id=?",
-        )
-        .get(workspaceId, eventId, entityId) !== undefined
-    );
+    return this.#ledger.hasWorkspaceEvent(workspaceId, eventId, entityId);
   }
-
   getPtySession(id: string): PtySession | null {
-    const row = this.#db
-      .prepare(
-        "SELECT id, workspace_id, run_id, owner, cols, rows, cwd, active, created_at FROM pty_sessions WHERE id = ?",
-      )
-      .get(id) as
-      | {
-          id: string;
-          workspace_id: string;
-          run_id: string | null;
-          owner: PtyOwner;
-          cols: number;
-          rows: number;
-          cwd: string;
-          active: number;
-          created_at: string;
-        }
-      | undefined;
-    if (!row) return null;
-    return {
-      id: row.id,
-      workspaceId: row.workspace_id,
-      ...(row.run_id ? { runId: row.run_id } : {}),
-      owner: row.owner,
-      cols: row.cols,
-      rows: row.rows,
-      cwd: row.cwd,
-      active: row.active === 1,
-      createdAt: row.created_at,
-    };
+    return this.#runs.getPtySession(id);
   }
-
   updatePtySession(id: string, patch: { cols?: number; rows?: number; active?: boolean }): void {
-    this.#db
-      .prepare(
-        `UPDATE pty_sessions
-         SET cols = COALESCE(?, cols),
-             rows = COALESCE(?, rows),
-             active = COALESCE(?, active)
-         WHERE id = ?`,
-      )
-      .run(
-        patch.cols ?? null,
-        patch.rows ?? null,
-        patch.active === undefined ? null : patch.active ? 1 : 0,
-        id,
-      );
+    return this.#runs.updatePtySession(id, patch);
   }
-
   getCommandReceipt(commandId: string): CommandReceiptRecord | null {
     return this.#ledger.getCommandReceipt(commandId);
   }
@@ -789,17 +398,11 @@ export class SqliteStorage {
     if (keys.length) this.runInTransaction(() => this.#ledger.confirmReceipts(keys, at));
   }
   listProjectTerminals(workspaceId: string, projectId: string) {
-    return this.#db
-      .prepare(`SELECT t.id FROM pty_sessions t JOIN projects p ON p.workspace_id=t.workspace_id AND p.root_path=t.cwd
-       WHERE p.id=? AND t.workspace_id=? AND t.active=1 AND t.owner='human' AND t.run_id IS NULL ORDER BY t.created_at DESC`)
-      .all(projectId, workspaceId)
-      .map((row) => String(row.id));
+    return this.#runs.listProjectTerminals(workspaceId, projectId);
   }
   markOutboxStatus(id: number, status: OutboxRecord["status"], nowIso: string): void {
     return this.#ledger.markOutboxStatus(id, status, nowIso);
   }
-
-  // --- Offline FTS5 Search ---
 
   upsertSearchDocument(
     entityType: string,
@@ -807,199 +410,37 @@ export class SqliteStorage {
     workspaceId: string,
     title: string,
     body: string,
-  ): void {
-    this.#db
-      .prepare("DELETE FROM search_fts WHERE entity_type = ? AND entity_id = ?")
-      .run(entityType, entityId);
-    this.#db
-      .prepare(
-        "INSERT INTO search_fts (entity_type, entity_id, workspace_id, title, body) VALUES (?, ?, ?, ?, ?)",
-      )
-      .run(entityType, entityId, workspaceId, title, body);
+  ) {
+    this.#search.upsertSearchDocument(entityType, entityId, workspaceId, title, body);
   }
 
   searchWorkspace(workspaceId: string, query: string, limit = 20): SearchHit[] {
-    const trimmed = query.trim();
-    if (!trimmed) return [];
-    const safeQuery = trimmed
-      .split(/\s+/)
-      .map((term) => `"${term.replaceAll('"', '""')}"`)
-      .join(" ");
-
-    const rows = this.#db
-      .prepare(
-        `SELECT entity_type, entity_id, workspace_id, title,
-                snippet(search_fts, 4, '[', ']', '...', 16) AS snippet
-         FROM search_fts
-         WHERE workspace_id = ? AND search_fts MATCH ?
-         LIMIT ?`,
-      )
-      .all(workspaceId, safeQuery, limit) as Array<{
-      entity_type: string;
-      entity_id: string;
-      workspace_id: string;
-      title: string;
-      snippet: string;
-    }>;
-
-    return rows.map((row) => ({
-      entityType: row.entity_type,
-      entityId: row.entity_id,
-      workspaceId: row.workspace_id,
-      title: row.title,
-      snippet: row.snippet,
-    }));
+    return this.#search.searchWorkspace(workspaceId, query, limit);
   }
 
   // --- Workspace Export, Restore & Diagnostics Queries ---
 
   listTasks(workspaceId: string): Task[] {
-    const rows = this.#db
-      .prepare(
-        "SELECT id, workspace_id, project_id, prompt, created_at, updated_at, version FROM tasks WHERE workspace_id = ? ORDER BY created_at ASC, id ASC",
-      )
-      .all(workspaceId) as Array<{
-      id: string;
-      workspace_id: string;
-      project_id: string;
-      prompt: string;
-      created_at: string;
-      updated_at: string;
-      version: number;
-    }>;
-    return rows.map((row) => ({
-      id: row.id,
-      workspaceId: row.workspace_id,
-      projectId: row.project_id,
-      prompt: row.prompt,
-      createdAt: row.created_at,
-      updatedAt: row.updated_at,
-      version: row.version,
-    }));
+    return this.#runs.listTasks(workspaceId);
   }
-
   listRuns(workspaceId: string): Run[] {
-    const rows = this.#db
-      .prepare("SELECT * FROM runs WHERE workspace_id = ? ORDER BY created_at ASC, id ASC")
-      .all(workspaceId) as unknown as RunRow[];
-    return rows.map(mapRunRow);
+    return this.#runs.listRuns(workspaceId);
   }
-
   listApprovals(workspaceId: string): Approval[] {
-    const rows = this.#db
-      .prepare("SELECT * FROM approvals WHERE workspace_id = ? ORDER BY created_at ASC, id ASC")
-      .all(workspaceId) as unknown as ApprovalRow[];
-    return rows.map(mapApprovalRow);
+    return this.#runs.listApprovals(workspaceId);
   }
-
   listCheckpoints(workspaceId: string): Checkpoint[] {
-    const rows = this.#db
-      .prepare(
-        "SELECT id, workspace_id, run_id, commit_sha, label, created_at FROM checkpoints WHERE workspace_id = ? ORDER BY created_at ASC, id ASC",
-      )
-      .all(workspaceId) as Array<{
-      id: string;
-      workspace_id: string;
-      run_id: string;
-      commit_sha: string;
-      label: string;
-      created_at: string;
-    }>;
-    return rows.map((row) => ({
-      id: row.id,
-      workspaceId: row.workspace_id,
-      runId: row.run_id,
-      commitSha: row.commit_sha,
-      label: row.label,
-      createdAt: row.created_at,
-    }));
+    return this.#runs.listCheckpoints(workspaceId);
   }
-
   listArtifacts(workspaceId: string): Artifact[] {
-    const rows = this.#db
-      .prepare(
-        "SELECT id, workspace_id, run_id, mime_type, byte_size, sha256, created_at FROM artifacts WHERE workspace_id = ? ORDER BY created_at ASC, id ASC",
-      )
-      .all(workspaceId) as Array<{
-      id: string;
-      workspace_id: string;
-      run_id: string | null;
-      mime_type: string;
-      byte_size: number;
-      sha256: string;
-      created_at: string;
-    }>;
-    return rows.map((row) => ({
-      id: row.id,
-      workspaceId: row.workspace_id,
-      ...(row.run_id ? { runId: row.run_id } : {}),
-      mimeType: row.mime_type,
-      byteSize: row.byte_size,
-      sha256: row.sha256,
-      createdAt: row.created_at,
-    }));
+    return this.#runs.listArtifacts(workspaceId);
   }
-
   listAllWorkspaceEvents(workspaceId: string): WorkspaceEvent[] {
-    const rows = this.#db
-      .prepare(
-        `SELECT event_id, workspace_id, workspace_seq, at, entity_type, entity_id, kind, version, payload_json
-         FROM workspace_events
-         WHERE workspace_id = ?
-         ORDER BY workspace_seq ASC`,
-      )
-      .all(workspaceId) as Array<{
-      event_id: string;
-      workspace_id: string;
-      workspace_seq: number;
-      at: string;
-      entity_type: WorkspaceEntityType;
-      entity_id: string;
-      kind: string;
-      version: number;
-      payload_json: string;
-    }>;
-
-    return rows.map((row) => ({
-      eventId: row.event_id,
-      workspaceId: row.workspace_id,
-      workspaceSeq: row.workspace_seq,
-      at: row.at,
-      entityType: row.entity_type,
-      entityId: row.entity_id,
-      kind: row.kind,
-      version: row.version,
-      payload: JSON.parse(row.payload_json) as unknown,
-    }));
+    return this.#ledger.listAllWorkspaceEvents(workspaceId);
   }
-
   insertWorkspaceEventRaw(event: WorkspaceEvent): void {
-    this.#db
-      .prepare(
-        `INSERT INTO workspace_events (
-          event_id, workspace_id, workspace_seq, at, entity_type, entity_id, kind, version, payload_json
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-      )
-      .run(
-        event.eventId,
-        event.workspaceId,
-        event.workspaceSeq,
-        event.at,
-        event.entityType,
-        event.entityId,
-        event.kind,
-        event.version,
-        JSON.stringify(event.payload),
-      );
-
-    this.#db
-      .prepare(
-        `INSERT INTO workspace_seq_counters (workspace_id, last_seq) VALUES (?, ?)
-         ON CONFLICT(workspace_id) DO UPDATE SET last_seq = MAX(last_seq, excluded.last_seq)`,
-      )
-      .run(event.workspaceId, event.workspaceSeq);
+    return this.#ledger.insertWorkspaceEventRaw(event);
   }
-
   getDiagnosticStats(): {
     tableCounts: Record<string, number>;
     outboxByStatus: Record<string, number>;
@@ -1048,556 +489,65 @@ export class SqliteStorage {
     return { tableCounts, outboxByStatus };
   }
 
-  // --- Phase 6: Proactive Harness (Goals, Goal Tasks, Progress, Routines, Memory) ---
-
   insertGoal(goal: GoalRecord): void {
-    this.#db
-      .prepare(
-        `INSERT INTO goals (
-          id, workspace_id, title, kind, state, domain, description, rules_json, done_when_json, created_at, updated_at, revision
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-      )
-      .run(
-        goal.goalId,
-        goal.workspaceId,
-        goal.title,
-        goal.kind,
-        goal.state,
-        goal.domain,
-        goal.description,
-        JSON.stringify(goal.rules),
-        JSON.stringify(goal.doneWhen),
-        goal.createdAt,
-        goal.updatedAt,
-        goal.revision,
-      );
+    return this.#proactive.insertGoal(goal);
   }
-
   getGoal(goalId: string): GoalRecord | null {
-    const row = this.#db.prepare("SELECT * FROM goals WHERE id = ?").get(goalId) as
-      | GoalRow
-      | undefined;
-    return row ? mapGoalRow(row) : null;
+    return this.#proactive.getGoal(goalId);
   }
-
   listGoals(workspaceId: string): GoalRecord[] {
-    const rows = this.#db
-      .prepare("SELECT * FROM goals WHERE workspace_id = ? ORDER BY created_at ASC, id ASC")
-      .all(workspaceId) as unknown as GoalRow[];
-    return rows.map(mapGoalRow);
+    return this.#proactive.listGoals(workspaceId);
   }
-
   updateGoal(goal: GoalRecord): void {
-    this.#db
-      .prepare(
-        `UPDATE goals
-         SET title = ?, kind = ?, state = ?, domain = ?, description = ?,
-             rules_json = ?, done_when_json = ?, updated_at = ?, revision = ?
-         WHERE id = ?`,
-      )
-      .run(
-        goal.title,
-        goal.kind,
-        goal.state,
-        goal.domain,
-        goal.description,
-        JSON.stringify(goal.rules),
-        JSON.stringify(goal.doneWhen),
-        goal.updatedAt,
-        goal.revision,
-        goal.goalId,
-      );
+    return this.#proactive.updateGoal(goal);
   }
-
   insertGoalTask(task: GoalTaskRecord): void {
-    this.#db
-      .prepare(
-        `INSERT INTO goal_tasks (
-          id, workspace_id, goal_id, worker, state, title, description, done_when_json,
-          blocked_by_json, check_at, due_at, confirmation_summary, created_at, updated_at, revision
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-      )
-      .run(
-        task.taskId,
-        task.workspaceId,
-        task.goalId,
-        task.worker,
-        task.state,
-        task.title,
-        task.description ?? null,
-        JSON.stringify(task.doneWhen),
-        JSON.stringify(task.blockedBy),
-        task.checkAt,
-        task.dueAt,
-        task.confirmationSummary ?? null,
-        task.createdAt,
-        task.updatedAt,
-        task.revision,
-      );
+    return this.#proactive.insertGoalTask(task);
   }
-
   listGoalTasks(goalId: string): GoalTaskRecord[] {
-    const rows = this.#db
-      .prepare("SELECT * FROM goal_tasks WHERE goal_id = ? ORDER BY created_at ASC, id ASC")
-      .all(goalId) as unknown as GoalTaskRow[];
-    return rows.map(mapGoalTaskRow);
+    return this.#proactive.listGoalTasks(goalId);
   }
-
   updateGoalTask(task: GoalTaskRecord): void {
-    this.#db
-      .prepare(
-        `UPDATE goal_tasks
-         SET worker = ?, state = ?, title = ?, description = ?, done_when_json = ?,
-             blocked_by_json = ?, check_at = ?, due_at = ?, confirmation_summary = ?,
-             updated_at = ?, revision = ?
-         WHERE id = ?`,
-      )
-      .run(
-        task.worker,
-        task.state,
-        task.title,
-        task.description ?? null,
-        JSON.stringify(task.doneWhen),
-        JSON.stringify(task.blockedBy),
-        task.checkAt,
-        task.dueAt,
-        task.confirmationSummary ?? null,
-        task.updatedAt,
-        task.revision,
-        task.taskId,
-      );
+    return this.#proactive.updateGoalTask(task);
   }
-
   insertGoalProgress(entry: GoalProgressRecord): void {
-    this.#db
-      .prepare(
-        `INSERT INTO goal_progress (id, workspace_id, goal_id, recorded_at, summary, content)
-         VALUES (?, ?, ?, ?, ?, ?)`,
-      )
-      .run(
-        entry.progressId,
-        entry.workspaceId,
-        entry.goalId,
-        entry.recordedAt,
-        entry.summary,
-        entry.content ?? null,
-      );
+    return this.#proactive.insertGoalProgress(entry);
   }
-
   listGoalProgress(goalId: string, limit = 50): GoalProgressRecord[] {
-    const rows = this.#db
-      .prepare(
-        `SELECT id, workspace_id, goal_id, recorded_at, summary, content
-         FROM goal_progress
-         WHERE goal_id = ?
-         ORDER BY recorded_at DESC, rowid DESC
-         LIMIT ?`,
-      )
-      .all(goalId, limit) as Array<{
-      id: string;
-      workspace_id: string;
-      goal_id: string;
-      recorded_at: string;
-      summary: string;
-      content: string | null;
-    }>;
-    return rows.reverse().map((row) => ({
-      progressId: row.id,
-      workspaceId: row.workspace_id,
-      goalId: row.goal_id,
-      recordedAt: row.recorded_at,
-      summary: row.summary,
-      ...(row.content ? { content: row.content } : {}),
-    }));
+    return this.#proactive.listGoalProgress(goalId, limit);
   }
-
   insertRoutine(routine: RoutineRecord): void {
-    this.#db
-      .prepare(
-        `INSERT INTO routines (
-          id, workspace_id, goal_id, name, interval_seconds, prompt, enabled,
-          last_run_at, next_run_at, created_at, updated_at
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-      )
-      .run(
-        routine.routineId,
-        routine.workspaceId,
-        routine.goalId,
-        routine.name,
-        routine.intervalSeconds,
-        routine.prompt,
-        routine.enabled ? 1 : 0,
-        routine.lastRunAt,
-        routine.nextRunAt,
-        routine.createdAt,
-        routine.updatedAt,
-      );
+    return this.#proactive.insertRoutine(routine);
   }
-
   listRoutines(workspaceId: string): RoutineRecord[] {
-    const rows = this.#db
-      .prepare("SELECT * FROM routines WHERE workspace_id = ? ORDER BY created_at ASC, id ASC")
-      .all(workspaceId) as unknown as RoutineRow[];
-    return rows.map(mapRoutineRow);
+    return this.#proactive.listRoutines(workspaceId);
   }
-
   listDueRoutines(nowIso: string): RoutineRecord[] {
-    const rows = this.#db
-      .prepare(
-        "SELECT * FROM routines WHERE enabled = 1 AND next_run_at <= ? ORDER BY next_run_at ASC",
-      )
-      .all(nowIso) as unknown as RoutineRow[];
-    return rows.map(mapRoutineRow);
+    return this.#proactive.listDueRoutines(nowIso);
   }
-
   markRoutineTriggered(routineId: string, lastRunAt: string, nextRunAt: string): void {
-    this.#db
-      .prepare("UPDATE routines SET last_run_at = ?, next_run_at = ?, updated_at = ? WHERE id = ?")
-      .run(lastRunAt, nextRunAt, lastRunAt, routineId);
+    return this.#proactive.markRoutineTriggered(routineId, lastRunAt, nextRunAt);
   }
-
   upsertMemoryEntry(entry: StoredMemoryEntryRecord): void {
-    this.#db
-      .prepare(
-        `INSERT INTO memory_entries (
-          id, workspace_id, mem_key, value, source_ref, recorded_at, conflict, conflicting_values_json
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
-        ON CONFLICT(workspace_id, mem_key) DO UPDATE SET
-          value = excluded.value,
-          source_ref = excluded.source_ref,
-          recorded_at = excluded.recorded_at,
-          conflict = excluded.conflict,
-          conflicting_values_json = excluded.conflicting_values_json`,
-      )
-      .run(
-        entry.id,
-        entry.workspaceId,
-        entry.key,
-        entry.value,
-        entry.sourceRef,
-        entry.recordedAt,
-        entry.conflict ? 1 : 0,
-        JSON.stringify(entry.conflictingValues),
-      );
+    return this.#proactive.upsertMemoryEntry(entry);
   }
-
   listMemoryEntries(workspaceId: string): StoredMemoryEntryRecord[] {
-    const rows = this.#db
-      .prepare(
-        `SELECT id, workspace_id, mem_key, value, source_ref, recorded_at, conflict, conflicting_values_json
-         FROM memory_entries
-         WHERE workspace_id = ?
-         ORDER BY recorded_at ASC, mem_key ASC`,
-      )
-      .all(workspaceId) as Array<{
-      id: string;
-      workspace_id: string;
-      mem_key: string;
-      value: string;
-      source_ref: string;
-      recorded_at: string;
-      conflict: number;
-      conflicting_values_json: string;
-    }>;
-    return rows.map((row) => ({
-      id: row.id,
-      workspaceId: row.workspace_id,
-      key: row.mem_key,
-      value: row.value,
-      sourceRef: row.source_ref,
-      recordedAt: row.recorded_at,
-      conflict: row.conflict === 1,
-      conflictingValues: JSON.parse(row.conflicting_values_json) as string[],
-    }));
+    return this.#proactive.listMemoryEntries(workspaceId);
   }
-
-  // --- Line-Level Diff Review Comments ---
-
   insertReviewComment(comment: ReviewComment): void {
-    this.#db
-      .prepare(
-        `INSERT INTO review_comments (
-          id, workspace_id, run_id, file, line_start, line_end, hunk_hash, body, status,
-          author_device_id, created_at, resolved_at, version
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-      )
-      .run(
-        comment.id,
-        comment.workspaceId,
-        comment.runId,
-        comment.file,
-        comment.lineStart,
-        comment.lineEnd,
-        comment.hunkHash,
-        comment.body,
-        comment.status,
-        comment.authorDeviceId,
-        comment.createdAt,
-        comment.resolvedAt ?? null,
-        comment.version,
-      );
-    this.upsertSearchDocument(
-      "review_comment",
-      comment.id,
-      comment.workspaceId,
-      `${comment.file}:${comment.lineStart}-${comment.lineEnd}`,
-      comment.body,
-    );
+    return this.#reviews.insertReviewComment(comment);
   }
-
   getReviewComment(id: string): ReviewComment | null {
-    const row = this.#db.prepare("SELECT * FROM review_comments WHERE id = ?").get(id) as
-      | ReviewCommentRow
-      | undefined;
-    return row ? mapReviewCommentRow(row) : null;
+    return this.#reviews.getReviewComment(id);
   }
-
   listReviewComments(runId: string): ReviewComment[] {
-    const rows = this.#db
-      .prepare("SELECT * FROM review_comments WHERE run_id = ? ORDER BY created_at ASC, id ASC")
-      .all(runId) as unknown as ReviewCommentRow[];
-    return rows.map(mapReviewCommentRow);
+    return this.#reviews.listReviewComments(runId);
   }
-
   resolveReviewComment(
     id: string,
     expectedVersion: number,
     resolvedAt: string,
   ): ReviewComment | null {
-    const result = this.#db
-      .prepare(
-        `UPDATE review_comments
-         SET status = 'resolved', resolved_at = ?, version = version + 1
-         WHERE id = ? AND version = ? AND status = 'open'`,
-      )
-      .run(resolvedAt, id, expectedVersion);
-    if (result.changes === 0) return null;
-    return this.getReviewComment(id);
+    return this.#reviews.resolveReviewComment(id, expectedVersion, resolvedAt);
   }
-}
-
-interface ReviewCommentRow {
-  id: string;
-  workspace_id: string;
-  run_id: string;
-  file: string;
-  line_start: number;
-  line_end: number;
-  hunk_hash: string;
-  body: string;
-  status: ReviewCommentStatus;
-  author_device_id: string;
-  created_at: string;
-  resolved_at: string | null;
-  version: number;
-}
-
-function mapReviewCommentRow(row: ReviewCommentRow): ReviewComment {
-  return {
-    id: row.id,
-    workspaceId: row.workspace_id,
-    runId: row.run_id,
-    file: row.file,
-    lineStart: row.line_start,
-    lineEnd: row.line_end,
-    hunkHash: row.hunk_hash,
-    body: row.body,
-    status: row.status,
-    authorDeviceId: row.author_device_id,
-    createdAt: row.created_at,
-    ...(row.resolved_at ? { resolvedAt: row.resolved_at } : {}),
-    version: row.version,
-  };
-}
-
-interface GoalRow {
-  id: string;
-  workspace_id: string;
-  title: string;
-  kind: "outcome" | "ongoing";
-  state: "active" | "paused" | "completed" | "archived";
-  domain: string | null;
-  description: string | null;
-  rules_json: string;
-  done_when_json: string;
-  created_at: string;
-  updated_at: string;
-  revision: number;
-}
-
-function mapGoalRow(row: GoalRow): GoalRecord {
-  return {
-    goalId: row.id,
-    workspaceId: row.workspace_id,
-    title: row.title,
-    kind: row.kind,
-    state: row.state,
-    domain: row.domain,
-    description: row.description,
-    rules: JSON.parse(row.rules_json) as string[],
-    doneWhen: JSON.parse(row.done_when_json) as string[],
-    createdAt: row.created_at,
-    updatedAt: row.updated_at,
-    revision: row.revision,
-  };
-}
-
-interface GoalTaskRow {
-  id: string;
-  workspace_id: string;
-  goal_id: string;
-  worker: "human" | "agent";
-  state: "open" | "in_progress" | "awaiting_confirmation" | "done" | "cancelled";
-  title: string;
-  description: string | null;
-  done_when_json: string;
-  blocked_by_json: string;
-  check_at: string | null;
-  due_at: string | null;
-  confirmation_summary: string | null;
-  created_at: string;
-  updated_at: string;
-  revision: number;
-}
-
-function mapGoalTaskRow(row: GoalTaskRow): GoalTaskRecord {
-  return {
-    taskId: row.id,
-    workspaceId: row.workspace_id,
-    goalId: row.goal_id,
-    worker: row.worker,
-    state: row.state,
-    title: row.title,
-    ...(row.description ? { description: row.description } : {}),
-    doneWhen: JSON.parse(row.done_when_json) as string[],
-    blockedBy: JSON.parse(row.blocked_by_json) as string[],
-    checkAt: row.check_at,
-    dueAt: row.due_at,
-    confirmationSummary: row.confirmation_summary,
-    createdAt: row.created_at,
-    updatedAt: row.updated_at,
-    revision: row.revision,
-  };
-}
-
-interface RoutineRow {
-  id: string;
-  workspace_id: string;
-  goal_id: string | null;
-  name: string;
-  interval_seconds: number;
-  prompt: string;
-  enabled: number;
-  last_run_at: string | null;
-  next_run_at: string;
-  created_at: string;
-  updated_at: string;
-}
-
-function mapRoutineRow(row: RoutineRow): RoutineRecord {
-  return {
-    routineId: row.id,
-    workspaceId: row.workspace_id,
-    goalId: row.goal_id,
-    name: row.name,
-    intervalSeconds: row.interval_seconds,
-    prompt: row.prompt,
-    enabled: row.enabled === 1,
-    lastRunAt: row.last_run_at,
-    nextRunAt: row.next_run_at,
-    createdAt: row.created_at,
-    updatedAt: row.updated_at,
-  };
-}
-
-interface RunRow {
-  environment: Run["environment"] | null;
-  id: string;
-  workspace_id: string;
-  task_id: string;
-  project_id: string;
-  execution_id: string;
-  status: RunStatus;
-  executor_mode: ExecutorMode;
-  mode: NonNullable<Run["mode"]>;
-  harness_state: NonNullable<Run["harnessState"]>;
-  retry_blocked: number;
-  last_check_json: string | null;
-  head_sha: string | null;
-  summary: string | null;
-  model_profile: string | null;
-  model_selection_mode: ModelSelectionMode | null;
-  resolved_profile_name: string | null;
-  resolved_provider: string | null;
-  resolved_model_id: string | null;
-  parent_run_id: string | null;
-  fork_from_checkpoint_id: string | null;
-  base_sha: string | null;
-  worktree_path: string | null;
-  created_at: string;
-  updated_at: string;
-  version: number;
-}
-
-function mapRunRow(row: RunRow): Run {
-  return {
-    ...(row.environment ? { environment: row.environment } : {}),
-    id: row.id,
-    workspaceId: row.workspace_id,
-    taskId: row.task_id,
-    projectId: row.project_id,
-    executionId: row.execution_id,
-    status: row.status,
-    executorMode: row.executor_mode,
-    mode: row.mode,
-    harnessState: row.harness_state,
-    retryBlocked: Boolean(row.retry_blocked),
-    ...(row.last_check_json ? { lastCheck: JSON.parse(row.last_check_json) } : {}),
-    ...(row.head_sha ? { headSha: row.head_sha } : {}),
-    ...(row.summary ? { summary: row.summary } : {}),
-    ...(row.model_profile ? { modelProfile: row.model_profile } : {}),
-    ...(row.model_selection_mode ? { modelSelectionMode: row.model_selection_mode } : {}),
-    ...(row.resolved_profile_name ? { resolvedProfileName: row.resolved_profile_name } : {}),
-    ...(row.resolved_provider ? { resolvedProvider: row.resolved_provider } : {}),
-    ...(row.resolved_model_id ? { resolvedModelId: row.resolved_model_id } : {}),
-    parentRunId: row.parent_run_id,
-    forkFromCheckpointId: row.fork_from_checkpoint_id,
-    ...(row.base_sha ? { baseSha: row.base_sha } : {}),
-    ...(row.worktree_path ? { worktreePath: row.worktree_path } : {}),
-    createdAt: row.created_at,
-    updatedAt: row.updated_at,
-    version: row.version,
-  };
-}
-
-interface ApprovalRow {
-  id: string;
-  workspace_id: string;
-  run_id: string;
-  execution_id: string;
-  action_kind: string;
-  summary: string;
-  digest: string;
-  status: ApprovalStatus;
-  expires_at: string;
-  created_at: string;
-  resolved_at: string | null;
-  version: number;
-}
-
-function mapApprovalRow(row: ApprovalRow): Approval {
-  return {
-    id: row.id,
-    workspaceId: row.workspace_id,
-    runId: row.run_id,
-    executionId: row.execution_id,
-    actionKind: row.action_kind,
-    summary: row.summary,
-    digest: row.digest,
-    status: row.status,
-    expiresAt: row.expires_at,
-    createdAt: row.created_at,
-    ...(row.resolved_at ? { resolvedAt: row.resolved_at } : {}),
-    version: row.version,
-  };
 }

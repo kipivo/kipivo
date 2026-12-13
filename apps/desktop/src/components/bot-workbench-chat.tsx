@@ -1,4 +1,4 @@
-import { StopReply } from "./bot-chat-controls";
+import { BotComposer } from "./bot-chat-controls";
 import { CopyReply, ReplyText, WaitingForReply } from "./bot-reply";
 import { BotChatModel } from "./bot-chat-model";
 import { saveFloatingThread } from "../lib/bot-drafts";
@@ -6,7 +6,7 @@ import { chatTarget } from "../lib/bot-chat-model";
 import { botRequestError } from "./bot-request-error";
 import type { CoreRpcClient } from "@kipivo/client";
 import { useTranslations } from "@kipivo/i18n/desktop";
-import { Button, Select, ComposerInput, MessageList, MessageBubble } from "@kipivo/ui/web";
+import { Button, Select, MessageList, MessageBubble } from "@kipivo/ui/web";
 import { invoke } from "@tauri-apps/api/core";
 import { useEffect, useState, useRef } from "react";
 
@@ -35,10 +35,14 @@ export function BotFloatChat({ rpc, userId }: { rpc: CoreRpcClient; userId: stri
   >();
   const [attempt, retry] = useState(0);
   const area = useRef<HTMLTextAreaElement>(null);
+  // A new conversation may have the same Bot and no thread ID yet. Reset
+  // AgentComposer's internal retry state even when both values are unchanged.
+  const [conversation, newConversation] = useState(0);
 
   const active = bots?.find((bot) => bot.botId === current);
   const chat = chatTarget(active?.models ?? [], active?.modelProfile ?? "", selection);
   const clear = () => {
+    newConversation((n) => n + 1);
     setSelection("");
     lastRequest.current = null;
     setTurns([]);
@@ -84,19 +88,20 @@ export function BotFloatChat({ rpc, userId }: { rpc: CoreRpcClient; userId: stri
   }, [current, rpc, attempt]);
   useEffect(() => {
     if (!busy) area.current?.focus();
-  }, [busy, current]);
+  }, [busy, current, conversation, selection]);
   async function ask() {
-    if (!active || !chat.model || busy || !text.trim()) return;
+    if (!active || !chat.model || busy || !text.trim()) return false;
     const { workspaceId, botId } = active;
 
     setError(undefined);
+    const key = JSON.stringify([workspaceId, botId, threadId, text.trim(), selection]);
+    if (lastRequest.current?.key !== key) lastRequest.current = { key, id: crypto.randomUUID() };
+    const request = lastRequest.current;
     try {
-      const key = JSON.stringify([botId, threadId, text.trim(), selection]);
-      if (lastRequest.current?.key !== key) lastRequest.current = { key, id: crypto.randomUUID() };
       setPending({
         botId,
         workspaceId,
-        requestId: lastRequest.current.id,
+        requestId: request.id,
         target: chat.model.name + " · " + chat.model.modelId,
       });
       const result = await rpc.botWorkbench.chat({
@@ -104,9 +109,11 @@ export function BotFloatChat({ rpc, userId }: { rpc: CoreRpcClient; userId: stri
         workspaceId,
         botId,
         threadId,
-        requestId: lastRequest.current.id,
+        requestId: request.id,
         question: text.trim(),
       });
+      // A choices refresh may have removed the Bot while awaiting its reply.
+      if (lastRequest.current !== request) return false;
       lastRequest.current = null;
       setTurns((prev) => [
         ...prev,
@@ -118,9 +125,10 @@ export function BotFloatChat({ rpc, userId }: { rpc: CoreRpcClient; userId: stri
         // Keep the successful answer even when webview storage is unavailable.
       }
       setThreadId(result.threadId);
-      setText("");
+      return true;
     } catch (cause) {
-      setError(botRequestError(cause) ?? "desk.failedChat");
+      if (lastRequest.current === request) setError(botRequestError(cause) ?? "desk.failedChat");
+      return false;
     } finally {
       setPending(undefined);
     }
@@ -186,15 +194,8 @@ export function BotFloatChat({ rpc, userId }: { rpc: CoreRpcClient; userId: stri
           </div>
         ))}
         {pending && <WaitingForReply target={pending.target} />}
-        {error && <p role="alert">{t(error)}</p>}
       </MessageList>
-      <form
-        className="space-y-1 rounded-lg border border-border p-2 focus-within:border-primary"
-        onSubmit={(e) => {
-          e.preventDefault();
-          void ask();
-        }}
-      >
+      <div className="min-w-0 space-y-1">
         {active && (
           <BotChatModel
             primary={active.modelProfile}
@@ -203,7 +204,6 @@ export function BotFloatChat({ rpc, userId }: { rpc: CoreRpcClient; userId: stri
             onChange={(v) => {
               setSelection(v);
               setError(undefined);
-              area.current?.focus();
             }}
             disabled={busy}
           />
@@ -216,63 +216,52 @@ export function BotFloatChat({ rpc, userId }: { rpc: CoreRpcClient; userId: stri
         {chat.input.modelProfile && (
           <p className="text-xs text-muted-foreground">{t("studio.shareHistory")}</p>
         )}
-        <ComposerInput
-          className="w-full resize-none bg-transparent p-1 outline-none"
-          maxLength={8000}
-          ref={area}
-          rows={3}
+        <BotComposer
+          key={JSON.stringify([conversation, selection])}
+          inputRef={area}
           value={text}
-          placeholder={t("bot.prompt")}
-          aria-label={t("bot.prompt")}
+          onValueChange={setText}
+          onSend={ask}
           disabled={busy || !active}
-          onChange={(e) => setText(e.target.value)}
-          onSubmitText={() => void ask()}
-        />
-        <div className="flex items-center justify-between">
-          {active ? (
-            <Button
-              type="button"
-              size="sm"
-              variant="ghost"
-              disabled={busy}
-              onClick={() =>
-                void invoke("kipivo_open_main", {
-                  userId,
-                  workspaceId: active.workspaceId,
-                  botId: active.botId,
-                  threadId,
-                }).catch(() => setError("desk.failed"))
-              }
-            >
-              {t("desk.open")}
-            </Button>
-          ) : (
-            <Button size="sm" type="button" onClick={() => retry((n) => n + 1)}>
-              {t("desk.refresh")}
-            </Button>
-          )}
-          {pending ? (
-            <StopReply
-              key={pending.requestId}
-              stop={() =>
+          sendDisabled={!chat.model}
+          error={error && t(error)}
+          pending={
+            pending && {
+              requestId: pending.requestId,
+              stop: () =>
                 rpc.botWorkbench.stop({
                   workspaceId: pending.workspaceId,
                   botId: pending.botId,
                   requestId: pending.requestId,
-                })
-              }
-            />
-          ) : (
-            <Button
-              type="submit"
-              disabled={!active || !chat.model || busy || !text.trim()}
-              size="sm"
-            >
-              {t("bot.send")}
-            </Button>
-          )}
-        </div>
-      </form>
+                }),
+            }
+          }
+          actions={
+            active ? (
+              <Button
+                type="button"
+                size="sm"
+                variant="ghost"
+                disabled={busy}
+                onClick={() =>
+                  void invoke("kipivo_open_main", {
+                    userId,
+                    workspaceId: active.workspaceId,
+                    botId: active.botId,
+                    threadId,
+                  }).catch(() => setError("desk.failed"))
+                }
+              >
+                {t("desk.open")}
+              </Button>
+            ) : (
+              <Button size="sm" type="button" onClick={() => retry((n) => n + 1)}>
+                {t("desk.refresh")}
+              </Button>
+            )
+          }
+        />
+      </div>
     </main>
   );
 }

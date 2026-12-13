@@ -1,6 +1,25 @@
 import type { DatabaseSync } from "node:sqlite";
 import type { WorkspaceEntityType, WorkspaceEvent } from "@kipivo/protocol/client";
-import type { CommandReceiptRecord, OutboxRecord } from "./sqlite-storage.js";
+export interface CommandReceiptRecord {
+  commandId: string;
+  workspaceId: string;
+  deviceId: string;
+  nonce: string;
+  commandType: string;
+  resultJson: string;
+  createdAt: string;
+}
+
+export interface OutboxRecord {
+  id: number;
+  dedupeKey: string;
+  kind: string;
+  payloadJson: string;
+  status: "pending" | "dispatched" | "acked" | "failed";
+  attempts: number;
+  createdAt: string;
+  updatedAt: string;
+}
 
 export class ExecutionLedger {
   readonly #db: DatabaseSync;
@@ -181,5 +200,74 @@ export class ExecutionLedger {
         "UPDATE outbox SET status = ?, attempts = attempts + (status='pending'), updated_at = ? WHERE id = ?",
       )
       .run(status, nowIso, id);
+  }
+  hasWorkspaceEvent(workspaceId: string, eventId: string, entityId: string) {
+    return (
+      this.#db
+        .prepare(
+          "SELECT 1 FROM workspace_events WHERE workspace_id=? AND event_id=? AND entity_id=?",
+        )
+        .get(workspaceId, eventId, entityId) !== undefined
+    );
+  }
+
+  listAllWorkspaceEvents(workspaceId: string): WorkspaceEvent[] {
+    const rows = this.#db
+      .prepare(
+        `SELECT event_id, workspace_id, workspace_seq, at, entity_type, entity_id, kind, version, payload_json
+         FROM workspace_events
+         WHERE workspace_id = ?
+         ORDER BY workspace_seq ASC`,
+      )
+      .all(workspaceId) as Array<{
+      event_id: string;
+      workspace_id: string;
+      workspace_seq: number;
+      at: string;
+      entity_type: WorkspaceEntityType;
+      entity_id: string;
+      kind: string;
+      version: number;
+      payload_json: string;
+    }>;
+
+    return rows.map((row) => ({
+      eventId: row.event_id,
+      workspaceId: row.workspace_id,
+      workspaceSeq: row.workspace_seq,
+      at: row.at,
+      entityType: row.entity_type,
+      entityId: row.entity_id,
+      kind: row.kind,
+      version: row.version,
+      payload: JSON.parse(row.payload_json) as unknown,
+    }));
+  }
+
+  insertWorkspaceEventRaw(event: WorkspaceEvent): void {
+    this.#db
+      .prepare(
+        `INSERT INTO workspace_events (
+          event_id, workspace_id, workspace_seq, at, entity_type, entity_id, kind, version, payload_json
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      )
+      .run(
+        event.eventId,
+        event.workspaceId,
+        event.workspaceSeq,
+        event.at,
+        event.entityType,
+        event.entityId,
+        event.kind,
+        event.version,
+        JSON.stringify(event.payload),
+      );
+
+    this.#db
+      .prepare(
+        `INSERT INTO workspace_seq_counters (workspace_id, last_seq) VALUES (?, ?)
+         ON CONFLICT(workspace_id) DO UPDATE SET last_seq = MAX(last_seq, excluded.last_seq)`,
+      )
+      .run(event.workspaceId, event.workspaceSeq);
   }
 }

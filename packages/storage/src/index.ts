@@ -27,15 +27,13 @@ export {
 } from "./backup-export.js";
 export { LocalFsStorage, type StoredArtifactBlob } from "./fs-storage.js";
 export { BASELINE_SCHEMA_HASH, BASELINE_SCHEMA_SQL, SCHEMA_EPOCH } from "./schema.js";
-export {
-  SqliteStorage,
-  type CommandReceiptRecord,
-  type GoalProgressRecord,
-  type GoalRecord,
-  type GoalTaskRecord,
-  type OutboxRecord,
-  type RoutineRecord,
-  type SearchHit,
-  type SqliteStorageOptions,
-  type StoredMemoryEntryRecord,
-} from "./sqlite-storage.js";
+export { SqliteStorage, type SqliteStorageOptions } from "./sqlite-storage.js";
+export type { CommandReceiptRecord, OutboxRecord } from "./execution-ledger.js";
+export type {
+  GoalRecord,
+  GoalTaskRecord,
+  GoalProgressRecord,
+  RoutineRecord,
+  StoredMemoryEntryRecord,
+} from "./proactive-store.js";
+export type { SearchHit } from "./search-store.js";

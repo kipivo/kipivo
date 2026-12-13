@@ -11,6 +11,7 @@
     "build:bundle": "node ../../tools/packaging/desktop-bundle.mjs",
     "start": "node ./.output/server/index.mjs",
     "typecheck": "tsc -p tsconfig.json --noEmit",
+    "test:composer": "node --test tests/composer/browser.mjs",
     "test": "node --test tests/*.test.mjs && node -e \"import('node:fs').then(fs => { if (!fs.existsSync('.output/server/index.mjs')) process.exit(1); console.log('desktop Nitro SSR bundle verified'); })\""
   },
   "dependencies": {
@@ -39,6 +40,7 @@
     "@types/react-dom": "catalog:dev",
     "@vitejs/plugin-react": "catalog:dev",
     "nitro": "catalog:dev",
+    "playwright": "catalog:dev",
     "tailwindcss": "catalog:dev",
     "vite": "catalog:dev"
   }

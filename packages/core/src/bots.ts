@@ -214,30 +214,36 @@ export class BotService {
     signal?: AbortSignal,
   ): Promise<BotTurn> {
     const { store, model, ids, clock } = this.#deps;
-    const { attachments, modelProfile, modelRevision: _revision, contextDigest, ...record } = input;
+    const { attachments, modelProfile, modelRevision, contextDigest, ...record } = input;
     const prepared = this.prepare(input);
     const { bot, question, search } = prepared;
     const projectIds = prepared.projects.map((p) => p.id);
     const attachmentDigest = attachments
       ? this.#deps.hash.sha256Hex(JSON.stringify(attachments))
       : undefined;
-    const previous = store.find(bot, "request_id", input.requestId);
+    // Bind the caller's normalized intent, not the generated thread ID, live
+    // history or routed answer. Replaying a committed turn never calls the model.
+    const requestDigest = this.#deps.hash.sha256Hex(
+      JSON.stringify({
+        workspaceId: bot.workspaceId,
+        botId: bot.id,
+        threadId: input.threadId,
+        initiatedBy: input.initiatedBy,
+        question: input.question.trim(),
+        search: input.search?.trim() || undefined,
+        smartSearch: !!input.smartSearch,
+        projectIds,
+        attachmentDigest,
+        autoRoute: !!input.autoRoute,
+        modelProfile: modelProfile ?? bot.modelProfile,
+        modelRevision,
+        contextDigest,
+      }),
+    );
+    const previous = store.findRequest(bot, input.requestId);
     if (previous) {
-      if (
-        JSON.stringify(previous.projectIds) !== JSON.stringify(projectIds) ||
-        previous.initiatedBy !== input.initiatedBy ||
-        previous.question !== question ||
-        previous.attachmentDigest !== attachmentDigest ||
-        Boolean(previous.autoRoute) !== Boolean(input.autoRoute) ||
-        (!input.autoRoute &&
-          previous.answeredBy !== undefined &&
-          previous.answeredBy !== (modelProfile ?? bot.modelProfile)) ||
-        previous.search !== search ||
-        Boolean(previous.smartSearch) !== Boolean(input.smartSearch) ||
-        (input.threadId && previous.threadId !== input.threadId)
-      )
-        throw new Error("BOT_REQUEST_CONFLICT");
-      return previous;
+      if (previous.digest !== requestDigest) throw new Error("BOT_REQUEST_CONFLICT");
+      return previous.turn;
     }
     const threadId = input.threadId ?? ids.next("thread");
     const lock = JSON.stringify([bot.id, input.threadId ?? input.requestId]);
@@ -265,7 +271,7 @@ export class BotService {
         createdAt: clock.nowIso(),
         runId: null,
       };
-      store.append(turn);
+      store.append(turn, requestDigest);
       return turn;
     } catch (error) {
       if (signal?.aborted) throw new Error("BOT_CHAT_STOPPED");

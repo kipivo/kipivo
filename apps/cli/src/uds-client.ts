@@ -54,12 +54,16 @@ export function createLocalUdsClient(options: {
       return await new Promise<Response>((resolve, reject) => {
         const httpReq = http.request(
           {
+            // A restarted daemon can bind the same path while its old socket is still pooled.
+            agent: false,
             socketPath: options.socketPath,
             path: `${url.pathname}${url.search}`,
             method: req.method,
             headers,
           },
           (res) => {
+            // A restart can also interrupt a response after headers arrived.
+            res.on("error", reject);
             const chunks: Buffer[] = [];
             res.on("data", (chunk: Buffer) => chunks.push(chunk));
             res.on("end", () => {
@@ -114,6 +118,7 @@ export async function streamLocalUdsEvents(options: StreamUdsEventsOptions): Pro
   await new Promise<void>((resolve, reject) => {
     const req = http.request(
       {
+        agent: false,
         socketPath: options.socketPath,
         path: `/events/stream?${qs.toString()}`,
         method: "GET",
@@ -181,7 +186,9 @@ export async function streamLocalUdsEvents(options: StreamUdsEventsOptions): Pro
         onAbort();
         return;
       }
-      options.signal.addEventListener("abort", onAbort, { once: true });
+      const signal = options.signal;
+      signal.addEventListener("abort", onAbort, { once: true });
+      req.once("close", () => signal.removeEventListener("abort", onAbort));
     }
 
     req.on("error", (err) => {

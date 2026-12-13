@@ -1,9 +1,11 @@
 import { useTranslations } from "@kipivo/i18n/desktop";
-import { Button, ComposerInput } from "@kipivo/ui/web";
-import { useState } from "react";
-import type { FollowUp } from "../lib/bot-follow-up";
+import { AgentComposer, Button } from "@kipivo/ui/web";
+import { useEffect, useRef, useState, type ComponentProps } from "react";
+import type { FollowUp, FollowUpChange } from "../lib/bot-follow-up";
 
-export function StopReply({ stop }: { stop: () => Promise<boolean> }) {
+// AgentComposer disables its built-in stop button when the editor is locked.
+// A queued follow-up and the floating window must still allow cancellation.
+function StopReply({ stop }: { stop: () => Promise<boolean> }) {
   const t = useTranslations();
   const [state, setState] = useState<"stopping" | "unconfirmed">();
   async function request() {
@@ -35,55 +37,93 @@ export function StopReply({ stop }: { stop: () => Promise<boolean> }) {
   );
 }
 
+type Delivery = {
+  requestId: string;
+  stop: () => Promise<boolean>;
+};
+
+type BotComposerProps = Pick<
+  ComponentProps<typeof AgentComposer>,
+  "inputRef" | "value" | "onValueChange" | "disabled" | "sendDisabled" | "actions" | "error"
+> & {
+  onSend: () => Promise<boolean>;
+  pending?: Delivery;
+};
+
+export function BotComposer({ pending, actions, ...props }: BotComposerProps) {
+  const t = useTranslations();
+  return (
+    <AgentComposer
+      {...props}
+      className="p-2 text-sm"
+      placeholder={t("bot.prompt")}
+      maxLength={8000}
+      loading={!!pending}
+      actions={
+        <>
+          {actions}
+          {pending && <StopReply key={pending.requestId} stop={pending.stop} />}
+        </>
+      }
+    />
+  );
+}
+
 export function FollowUpEditor({
   value,
   onChange,
-  requestId,
-  model,
+  pending,
 }: {
   value: FollowUp;
-  onChange: (next: FollowUp) => void;
-  requestId?: string;
-  model?: string;
+  onChange: (change: FollowUpChange) => void;
+  pending?: Delivery & { model?: string };
 }) {
   const t = useTranslations();
+  const input = useRef<HTMLTextAreaElement>(null);
   const queued = !!value.after;
+  const model = pending?.model;
+  const requestId = pending?.requestId;
+  useEffect(() => {
+    if (requestId && !queued) input.current?.focus();
+  }, [requestId, queued]);
   return (
     <div className="space-y-1.5">
-      <div className="flex items-center gap-2">
-        <ComposerInput
-          onSubmitText={() => {
-            if (requestId && model && value.text.trim() && !queued)
-              onChange({ text: value.text, after: requestId });
-          }}
-          autoFocus={!!requestId}
-          rows={2}
-          maxLength={8000}
-          aria-label={t("studio.nextQuestion")}
-          placeholder={t("studio.nextQuestion")}
-          value={value.text}
-          readOnly={queued}
-          className="min-w-0 flex-1 resize-none rounded-md border border-border bg-background px-3 py-2 text-sm read-only:bg-muted"
-          onChange={(e) => onChange({ text: e.target.value })}
-        />
-        {requestId && model ? (
-          <Button
-            type="button"
-            size="sm"
-            disabled={!value.text.trim()}
-            variant="secondary"
-            onClick={() => onChange({ text: value.text, after: queued ? undefined : requestId })}
-          >
-            {t(queued ? "studio.unqueue" : "studio.queue")}
-          </Button>
-        ) : (
-          <Button type="button" size="sm" variant="ghost" onClick={() => onChange({ text: "" })}>
-            {t("studio.discardNext")}
-          </Button>
-        )}
-      </div>
+      <AgentComposer
+        className="p-2 text-sm"
+        loading
+        inputRef={input}
+        maxLength={8000}
+        placeholder={t("studio.nextQuestion")}
+        value={value.text}
+        disabled={queued}
+        onValueChange={(text) => onChange({ type: "edit", text })}
+        onSend={() => false}
+        onQueue={
+          pending && model && !queued
+            ? () => onChange({ type: "queue", requestId: pending.requestId })
+            : undefined
+        }
+        actions={
+          <>
+            {queued ? (
+              <Button size="sm" variant="secondary" onClick={() => onChange({ type: "unqueue" })}>
+                {t("studio.unqueue")}
+              </Button>
+            ) : !model ? (
+              <Button
+                size="sm"
+                variant="ghost"
+                onClick={() => onChange({ type: "edit", text: "" })}
+              >
+                {t("studio.discardNext")}
+              </Button>
+            ) : null}
+            {pending && <StopReply key={pending.requestId} stop={pending.stop} />}
+          </>
+        }
+      />
       <p role="status" className="text-xs text-muted-foreground">
-        {requestId && model
+        {model
           ? t(queued ? "studio.queued" : "studio.queueNote", { name: model })
           : t("studio.notQueued")}
       </p>

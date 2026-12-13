@@ -7,7 +7,7 @@ import type {
   BotPlanReceipt,
   BotThread,
 } from "@kipivo/protocol/domain";
-import { Button } from "@kipivo/ui/web";
+import { Button, Dialog } from "@kipivo/ui/web";
 import { useEffect, useMemo, useState } from "react";
 import { botField } from "./bot-settings";
 
@@ -18,7 +18,8 @@ type Props = {
   projectId?: string;
   onThread: (id: string) => void;
   onRun: (id: string) => void;
-  onTask: (prompt: string, projectId: string) => void;
+  hasDraft?: boolean;
+  onTask?: (prompt: string, projectId: string) => void;
 };
 type Goal = Awaited<ReturnType<CoreRpcClient["goals"]["list"]>>[number];
 function scope(bot: Bot) {
@@ -37,6 +38,7 @@ function useDate() {
 function Reports(props: Props & { inbox: boolean }) {
   const { rpc, bot, threadId, inbox, onThread, onRun, onTask } = props;
   const api = useMemo(() => rpc.botPlans, [rpc]);
+  const [replacement, setReplacement] = useState<{ prompt: string; projectId: string }>();
   const [records, setRecords] = useState<BotPlanReceipt[]>([]);
   const [error, setError] = useState(false);
   const [refresh, setRefresh] = useState(0);
@@ -84,6 +86,33 @@ function Reports(props: Props & { inbox: boolean }) {
   if (!records.length && !error) return null;
   return (
     <section className="space-y-2 py-2 text-sm">
+      {replacement && (
+        <Dialog
+          open
+          onOpenChange={(open) => {
+            if (!open) setReplacement(undefined);
+          }}
+          title={t("plans.task")}
+          closeLabel={t("settings.close")}
+          width="min(28rem,94vw)"
+        >
+          <p>{t("plans.replaceDraft")}</p>
+          <div className="mt-4 flex justify-end gap-2">
+            <Button variant="secondary" onClick={() => setReplacement(undefined)}>
+              {t("plans.cancel")}
+            </Button>
+            <Button
+              disabled={!onTask}
+              onClick={() => {
+                onTask?.(replacement.prompt, replacement.projectId);
+                setReplacement(undefined);
+              }}
+            >
+              {t("plans.replace")}
+            </Button>
+          </div>
+        </Dialog>
+      )}
       {inbox && (
         <h3 className="font-semibold">
           {t("plans.unread")} · {records.length}
@@ -121,12 +150,12 @@ function Reports(props: Props & { inbox: boolean }) {
                   <Button
                     variant="ghost"
                     size="sm"
-                    onClick={() =>
-                      onTask(
-                        `${t("plans.draft")} · ${t(`plans.${f.kind}`)} · ${f.runId}`,
-                        r.projectId,
-                      )
-                    }
+                    disabled={!onTask}
+                    onClick={() => {
+                      const prompt = `${t("plans.draft")} · ${t(`plans.${f.kind}`)} · ${f.runId}`;
+                      if (props.hasDraft) setReplacement({ prompt, projectId: r.projectId });
+                      else onTask?.(prompt, r.projectId);
+                    }}
                   >
                     {t("plans.task")}
                   </Button>

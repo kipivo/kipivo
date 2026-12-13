@@ -40,5 +40,10 @@ jobs:
       - name: Run full Kipivo check gate
         run: pnpm check
 
+      - name: Verify desktop Bot conversations in Chromium and WebKit
+        run: |
+          pnpm --filter desktop exec playwright install --with-deps chromium webkit
+          pnpm --filter desktop test:composer
+
       - name: Verify GA freeze readiness
         run: pnpm check:ga

@@ -321,16 +321,21 @@ export class AuthService {
   }
 
   async readSession(req: Request) {
-    const { response, headers } = await this.#auth.api.getSession({
-      headers: req.headers,
-      returnHeaders: true,
-    });
-    const session = toKipivoAuthSession(response);
-    return {
-      resolved:
-        session && response ? { session, tokenHash: sha256Hex(response.session.token) } : null,
-      setCookies: extractSetCookies(headers),
-    };
+    try {
+      const { response, headers } = await this.#auth.api.getSession({
+        headers: req.headers,
+        returnHeaders: true,
+      });
+      const session = toKipivoAuthSession(response);
+      return {
+        resolved:
+          session && response ? { session, tokenHash: sha256Hex(response.session.token) } : null,
+        setCookies: extractSetCookies(headers),
+      };
+    } catch {
+      // Deny this request without clearing a potentially valid browser session.
+      return { resolved: null, setCookies: [] };
+    }
   }
   async resolveSessionFromRequest(req: Request): Promise<ResolvedSession | null> {
     return (await this.readSession(req)).resolved;

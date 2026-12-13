@@ -1,0 +1,144 @@
+import { CockpitFixture } from "./cockpit";
+import { createRoot } from "react-dom/client";
+import { VoidmixProvider } from "@kipivo/ui/web";
+import { LocaleProvider } from "@kipivo/i18n/desktop";
+import { BotPane } from "../../src/components/bot-pane";
+import { BotFloatChat } from "../../src/components/bot-workbench-chat";
+import "../../src/app.css";
+const f = new URLSearchParams(location.search);
+const profiles = ["Alpha", "Beta"].map((name, i) => ({
+  name,
+  modelId: "model-" + i,
+  modelRevision: (i ? "b" : "a").repeat(64),
+  origin: "fixture",
+  provider: "fixture",
+  hasApiKey: true,
+}));
+const bot = {
+  id: "bot1",
+  workspaceId: "ws1",
+  name: "Local Bot",
+  modelProfile: "Alpha",
+  environment: "local",
+  folders: [{ id: "doc", name: "Docs", rootPath: "/fixture", workspaceId: "ws1", access: "write" }],
+  skills: [],
+};
+const reqs = (window.reqs = []),
+  empty = async () => [],
+  noop = () => {};
+const now = new Date().toISOString(),
+  threadId = "thread";
+const origin = {
+  id: "turn0",
+  threadId,
+  question: "fixture Q",
+  answer: "fixture A",
+  references: [],
+  answeredBy: "Alpha",
+  createdAt: now,
+  projectIds: [],
+};
+function request(input) {
+  reqs.push(input);
+  return new Promise((ok, fail) => {
+    window.reply = (err) =>
+      err ? fail(new Error(err)) : ok({ ...origin, ...input, threadId, id: "turn" + reqs.length });
+  });
+}
+const rpc = {
+  skills: { list: empty },
+  bots: {
+    update: async () => ({
+      ...bot,
+      modelProfile: "Beta",
+      folders: [...bot.folders, { ...bot.folders[0], id: "added", name: "New folder" }],
+    }),
+    list: async () => [bot],
+    threads: async () => [{ threadId, title: "example", updatedAt: now }],
+    history: async () => [origin],
+    ask: request,
+    execute: async (input) => {
+      window.reqs.push(input);
+      return { runId: "run-accepted" };
+    },
+    progress: async () => "",
+  },
+  botPlans: {
+    reports: async () => [
+      {
+        id: "plan",
+        threadId,
+        name: "QA",
+        projectId: "doc",
+        startedAt: now,
+        readAt: now,
+        findings: [{ kind: "run_failed", resolved: false, runId: "r1" }],
+      },
+    ],
+  },
+  botLibrary: { memories: async () => ({ suggestions: [] }) },
+  botJobs: { updates: empty },
+  botStudio: {
+    followUps: empty,
+    usage: async () => ({ rows: [], policy: { dailyTokens: null, dailyUsd: null } }),
+  },
+  assistant: {
+    executors: empty,
+    context: async () => ({
+      profile: "Alpha",
+      model: "model-0",
+      origin: "fixture",
+      digest: "c".repeat(64),
+      projects: ["Docs"],
+      attachments: [],
+      history: 1,
+      chars: 10,
+      older: 0,
+      skills: [],
+      guides: [],
+      memories: [],
+      references: [],
+      runs: [],
+    }),
+  },
+  botWorkbench: {
+    choices: async () => [
+      {
+        ...bot,
+        botId: bot.id,
+        models: profiles,
+        progress: { active: 0, approvals: 0, failed: 0, unread: 0 },
+      },
+    ],
+    chat: request,
+  },
+};
+const props = {
+  profiles,
+  rpc,
+  userId: "demo",
+  onActivate: noop,
+  runs: [],
+  toolCardsByRun: {},
+  approvals: [],
+  onRespond: noop,
+  onSteer: noop,
+  onCancelRun: noop,
+  onVisibleRuns: noop,
+  onRefresh: noop,
+  onRun: noop,
+  onSettings: noop,
+};
+createRoot(document.querySelector("#app")).render(
+  <LocaleProvider locale="zh-CN">
+    <VoidmixProvider locale="zh-CN">
+      {f.has("cockpit") ? (
+        <CockpitFixture />
+      ) : f.has("float") ? (
+        <BotFloatChat {...props} />
+      ) : (
+        <BotPane {...props} />
+      )}
+    </VoidmixProvider>
+  </LocaleProvider>,
+);

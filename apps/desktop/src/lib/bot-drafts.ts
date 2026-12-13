@@ -26,6 +26,8 @@ export function saveFloatingThread(
   selection: string,
 ) {
   const key = `${botSelectionKey(userId)}.${botId}.${thread}`;
+  // The main window owns the destination and folder selection of its draft.
+  if (store.getItem(key + ".draft") !== null) return;
   if (store.getItem(key + ".folders") === null) store.setItem(key + ".folders", "[]");
   saveChatSelection(store, key, selection);
 }

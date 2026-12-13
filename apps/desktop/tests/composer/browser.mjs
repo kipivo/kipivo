@@ -1,0 +1,268 @@
+import assert from "node:assert/strict";
+import { after, before, test } from "node:test";
+import { mkdtemp, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import tailwind from "@tailwindcss/vite";
+import react from "@vitejs/plugin-react";
+import { voidmix } from "@voidmix/ui/vite";
+import { chromium, webkit } from "playwright";
+import { build, preview } from "vite";
+
+let server, directory;
+before(async () => {
+  directory = await mkdtemp(join(tmpdir(), "kipivo-composer-"));
+  const config = {
+    configFile: false,
+    root: import.meta.dirname,
+    cacheDir: join(directory, "cache"),
+    build: { outDir: join(directory, "dist") },
+    logLevel: "error",
+  };
+  await build({ ...config, plugins: [voidmix(), tailwind(), react()] });
+  server = await preview({ ...config, preview: { host: "127.0.0.1", port: 0 } });
+});
+after(async () => {
+  await server?.close();
+  if (directory) await rm(directory, { recursive: true, force: true });
+});
+
+for (const engine of [chromium, webkit]) {
+  test(engine.name(), async (t) => {
+    const browser = await engine.launch();
+    t.after(() => browser.close());
+    const url = server.resolvedUrls.local[0];
+    async function open(t, query = "") {
+      const ctx = await browser.newContext();
+      ctx.setDefaultTimeout(10000);
+      const errors = [];
+      ctx.on("weberror", (event) => errors.push(event.error().name));
+      t.after(async () => {
+        await ctx.close();
+        assert.deepEqual(errors, []);
+      });
+      const page = await ctx.newPage();
+      await page.goto(url + query);
+      const area = page.locator("textarea").last();
+      const picker = page.getByRole("combobox", { name: "对话模型" });
+      const button = (name) => page.getByRole("button", { name, exact: true });
+      const activate = (locator) => (engine === webkit ? locator.press("Enter") : locator.click());
+      const click = (name) => activate(button(name));
+      const allFolders = async () => {
+        await activate(page.locator("summary").filter({ hasText: "目录范围" }));
+        await click("全部文件夹");
+      };
+      await area.waitFor();
+      return { page, ctx, area, picker, button, activate, click, allFolders };
+    }
+
+    await t.test(
+      "history can start a task only after a writable target and confirmation",
+      async (t) => {
+        const { page, click, button } = await open(t);
+        await click("转为任务");
+        assert.equal(await button("确认执行").isDisabled(), true);
+        await page.getByRole("combobox", { name: "选择一个可写的目标文件夹" }).selectOption("doc");
+        await click("取消");
+        assert.equal(await page.evaluate(() => window.reqs.length), 0);
+        await click("转为任务");
+        assert.equal(await button("确认执行").isDisabled(), true);
+        await page.getByRole("combobox", { name: "选择一个可写的目标文件夹" }).selectOption("doc");
+        await click("确认执行");
+        await page.getByTitle("run-accepted").waitFor();
+        assert.deepEqual(await page.evaluate(() => window.reqs), [
+          {
+            workspaceId: "ws1",
+            botId: "bot1",
+            turnId: "turn0",
+            prompt: "fixture Q",
+            projectId: "doc",
+            modelProfile: "Alpha",
+            environment: "local",
+            confirm: true,
+          },
+        ]);
+      },
+    );
+    await t.test(
+      "cockpit steering, approval, checks and merge retain their reviewed targets",
+      async (t) => {
+        const { page, click, area } = await open(t, "?cockpit");
+        await area.fill("continue");
+        await click("Steer");
+        await page.waitForFunction(() => document.querySelector("textarea").value === "");
+        await click("Approve");
+        await click("Check");
+        await click("Merge");
+        assert.deepEqual(await page.evaluate(() => window.reqs), [
+          {
+            workspaceId: "ws1",
+            expectedVersion: 7,
+            body: { type: "run.steer", runId: "run1", message: "continue", mode: "queue" },
+          },
+          {
+            workspaceId: "ws1",
+            expectedVersion: 3,
+            body: {
+              type: "approval.respond",
+              approvalId: "approval",
+              decision: "allow",
+              digest: "approval-digest",
+              scopeGrant: "once",
+            },
+          },
+          {
+            workspaceId: "ws1",
+            body: { type: "check.run", runId: "run1", digest: "review-digest" },
+          },
+          {
+            workspaceId: "ws1",
+            body: {
+              type: "merge.execute",
+              runId: "run1",
+              strategy: "squash",
+              digest: "review-digest",
+              expectedHeadSha: "head",
+            },
+          },
+        ]);
+      },
+    );
+    await t.test(
+      "reviewed retries survive timeout and reload, conflicts require a fresh preview",
+      async (t) => {
+        const { page, area, button, click } = await open(t);
+        await area.fill("question");
+        await click("预览发送内容");
+        await click("按预览发送");
+        await page.waitForFunction(() => window.reqs.length === 1);
+        const id = await page.evaluate(() => window.reqs[0].requestId);
+        await page.evaluate(() => window.reply("BOT_MODEL_TIMEOUT"));
+        await page.getByText("确认重新发送", { exact: true }).waitFor();
+        await page.reload();
+        await page.waitForFunction(() => document.querySelector("textarea")?.value === "question");
+        await area.press("Enter");
+        await page.waitForFunction(() => window.reqs.length === 1);
+        assert.deepEqual(
+          await page.evaluate(() => [window.reqs[0].requestId, window.reqs[0].contextDigest]),
+          [id, "c".repeat(64)],
+        );
+        await page.evaluate(() => window.reply("BOT_REQUEST_CONFLICT"));
+        const stale = page.getByText(/预览内容已变化/).first();
+        await stale.waitFor();
+        await area.fill("changed");
+        await area.press("Enter");
+        await button("重试").waitFor();
+        await stale.waitFor();
+        assert.equal(await page.evaluate(() => window.reqs.length), 1);
+        await click("预览发送内容");
+        await click("按预览发送");
+        await page.waitForFunction(() => window.reqs.length === 2);
+        assert.notEqual(await page.evaluate(() => window.reqs[1].requestId), id);
+        await page.evaluate(() => window.reply());
+        await button("发送").waitFor();
+      },
+    );
+    await t.test(
+      "plan draft replacement requires consent and cannot overwrite pending messages",
+      async (t) => {
+        const { page, area, click, button, allFolders, activate } = await open(t);
+        await area.fill("original");
+        await allFolders();
+        const search = page.getByRole("textbox", { name: /精确文本/ });
+        await search.fill("fixture");
+        await page
+          .locator("input[type=file]")
+          .first()
+          .setInputFiles({
+            name: "note.txt",
+            mimeType: "text/plain",
+            buffer: Buffer.from("fixture"),
+          });
+        const note = page.getByText(/note[.]txt/).first();
+        await note.waitFor();
+        await click("起草任务");
+        await activate(page.getByRole("dialog").getByText("取消", { exact: true }));
+        assert.equal(await area.inputValue(), "original");
+        assert.equal(await search.inputValue(), "fixture");
+        await note.waitFor();
+        await click("起草任务");
+        await click("替换草稿");
+        assert.match(await area.inputValue(), /r1/);
+        assert.equal(await search.inputValue(), "");
+        await note.waitFor({ state: "hidden" });
+        await area.press("Enter");
+        await page.waitForFunction(() => window.reqs.length === 1);
+        assert.equal(
+          await page.evaluate(() => {
+            const [input] = window.reqs;
+            return (
+              !input.attachments &&
+              !input.search &&
+              !input.smartSearch &&
+              input.projectIds.join() === "doc"
+            );
+          }),
+          true,
+        );
+        assert.equal(await button("起草任务").isDisabled(), true);
+        await page.evaluate(() => window.reply("BOT_MODEL_TIMEOUT"));
+        await button("发送").waitFor();
+        assert.match(await area.inputValue(), /r1/);
+      },
+    );
+    await t.test("a floating reply leaves a main-window draft on its reviewed model", async (t) => {
+      const { page, ctx, picker, area, activate } = await open(t);
+      const floating = await ctx.newPage();
+      await floating.goto(url + "?float");
+      const input = floating.locator("textarea");
+      async function send(n) {
+        await input.fill("fixture");
+        await input.press("Enter");
+        await floating.waitForFunction((count) => window.reqs.length === count, n);
+        await floating.evaluate(() => window.reply());
+        await floating.waitForFunction(() => document.querySelector("textarea").value === "");
+      }
+      await send(1);
+      await page.reload();
+      await activate(picker);
+      await activate(page.getByRole("option", { name: /Beta/ }));
+      await area.fill("unsent");
+      await page.waitForFunction(() =>
+        Object.entries(localStorage).some(
+          ([key, v]) => key.endsWith("thread.draft") && v === "unsent",
+        ),
+      );
+      await send(2);
+      await page.reload();
+      await page.waitForFunction(() => document.querySelector("textarea")?.value === "unsent");
+      assert.match(await picker.innerText(), /Beta/);
+    });
+    await t.test(
+      "empty scope survives lost preferences and config changes preserve a new draft",
+      async (t) => {
+        const { page, area, picker, click, button, allFolders } = await open(t);
+        await page.evaluate(() => localStorage.clear());
+        await page.reload();
+        await area.fill("scope");
+        await area.press("Enter");
+        await page.waitForFunction(() => window.reqs.length === 1);
+        assert.deepEqual(await page.evaluate(() => window.reqs[0].projectIds), []);
+        await page.evaluate(() => window.reply());
+        await button("发送").waitFor();
+        await allFolders();
+        await area.fill("keep model and scope");
+        await click("编辑 Bot");
+        await click("保存更改");
+        await button("发送").waitFor();
+        assert.match(await picker.innerText(), /Alpha/);
+        await area.press("Enter");
+        await page.waitForFunction(() => window.reqs.length === 2);
+        assert.deepEqual(
+          await page.evaluate(() => [window.reqs[1].modelProfile, window.reqs[1].projectIds]),
+          ["Alpha", ["doc"]],
+        );
+      },
+    );
+  });
+}

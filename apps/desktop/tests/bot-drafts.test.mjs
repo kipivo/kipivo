@@ -64,3 +64,23 @@ test("an unsent first draft remembers its model until cleared and never seeds an
   assert.equal(values.get(key + "thread.model"), "revision");
   assert.equal(values.has(key + ".model"), false);
 });
+
+test("a floating reply never redirects an unsent main-window draft", () => {
+  const values = new Map();
+  const store = {
+    getItem: (k) => values.get(k) ?? null,
+    setItem: (k, v) => values.set(k, v),
+    removeItem: (k) => values.delete(k),
+  };
+  const key = botSelectionKey("a") + ".bot.thread";
+  for (const model of ["revision", "auto", ""]) {
+    saveChatDraft(store, key, "thread", "unsent", model);
+    saveFloatingThread(store, "a", "bot", "thread", "other");
+    assert.equal(values.get(key + ".model"), model || undefined);
+    assert.equal(values.get(key + ".draft"), "unsent");
+    assert.equal(values.has(key + ".folders"), false);
+  }
+  saveChatDraft(store, key, "thread", "", "");
+  saveFloatingThread(store, "a", "bot", "thread", "other");
+  assert.equal(values.get(key + ".model"), "other");
+});

@@ -40,6 +40,9 @@ export const botPlansEn = {
     read: "Mark as read",
     open: "Open conversation",
     task: "Draft a task",
+    replace: "Replace draft",
+    replaceDraft:
+      "Replace your draft with this task? This clears the current attachments and search, and selects only the report folder.",
     draft: "Investigate this run and propose a fix",
     report: "Project report",
     notification: "Project updates",
@@ -109,6 +112,9 @@ export const botPlansZh = {
     read: "标为已读",
     open: "打开原对话",
     task: "起草任务",
+    replace: "替换草稿",
+    replaceDraft:
+      "要用报告中的任务替换当前草稿吗？替换后将清除附件和检索条件，只选择报告对应的文件夹。",
     draft: "请分析这次运行并提出修复方案",
     report: "项目报告",
     notification: "项目更新",
