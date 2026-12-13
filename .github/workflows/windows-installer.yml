@@ -1,0 +1,69 @@
+name: Windows Installer
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [canary, main, "ci/windows-*"]
+    paths:
+      - ".github/workflows/windows-installer.yml"
+      - "apps/desktop/**"
+      - "apps/cli/**"
+      - "packages/**"
+      - "crates/**"
+      - "tools/packaging/**"
+      - "Cargo.*"
+      - "pnpm-*.yaml"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: windows-installer-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  installer:
+    name: Package, install and verify WebView2
+    runs-on: windows-latest
+    timeout-minutes: 50
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "24"
+          cache: pnpm
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          shared-key: windows-installer-x64
+          cache-on-failure: true
+          workspaces: |
+            . -> target
+            apps/desktop/src-tauri -> target
+      - run: pnpm install --frozen-lockfile
+      - name: Build unsigned NSIS installer with Node, CLI and Runner
+        run: pnpm --filter desktop build:bundle --no-sign
+      - name: Install and test the packaged desktop
+        timeout-minutes: 8
+        run: node apps/desktop/tests/windows/installed.mjs
+      - name: Upload GUI evidence
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: windows-gui-${{ github.sha }}
+          path: windows-results/
+          if-no-files-found: warn
+          retention-days: 14
+      - name: Upload verified installer
+        uses: actions/upload-artifact@v7
+        with:
+          name: Kipivo-windows-x64-unsigned-${{ github.sha }}
+          path: |
+            apps/desktop/src-tauri/target/release/bundle/nsis/*-setup.exe
+            apps/desktop/src-tauri/target/release/bundle/nsis/*.sha256
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 14
