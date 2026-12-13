@@ -1,0 +1,42 @@
+tools/architecture-checks/run.mjs
+  s_d4677f991ef9c9::t_a994139fa86921 99,103-140,243,254
+  s_d4677f991ef9c9::t_ca20cec1607313 244-253
+tools/architecture-checks/run.test.mjs
+  s_d4677f991ef9c9::t_a994139fa86921 152,159-161,164-200
+  s_d4677f991ef9c9::t_5a96744c052eaa 150-151,153-158,162-163
+.oxlintrc.json
+  s_d4677f991ef9c9::t_9ea8eec777a99e 16-19
+  s_d4677f991ef9c9::t_7ece403ce4f480 15
+docs/adr/ADR-016.md
+  s_d4677f991ef9c9::t_be61f93522ed42 23-24
+  s_d4677f991ef9c9::t_9ea8eec777a99e 25-26,28-31
+  s_d4677f991ef9c9::t_4aae6581f12176 17,22,33
+ARCHITECTURE.md
+  s_d4677f991ef9c9::t_44e4eb7fd56e8f 183
+docs/bot-roadmap.md
+  s_d4677f991ef9c9::t_5ac4ad44427e47 16,22,102
+docs/operations/bot-jobs.md
+  s_d4677f991ef9c9::t_66deb274e4daed 139
+docs/operations/bot-plans.md
+  s_d4677f991ef9c9::t_a4b5fbaf171159 59
+docs/operations/bot-workbench.md
+  s_d4677f991ef9c9::t_d1e17c52e3addf 58
+tools/ga-freeze/verify-readiness.mjs
+  s_d4677f991ef9c9::t_ba4fec9d1a70e3 17,22-27,29-32,35,37-39
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.6.24",
+  "base_commit_sha": "34ce40507c519f1fddf4005b68d8ce4126c77f11",
+  "prompts": {},
+  "sessions": {
+    "s_d4677f991ef9c9": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a26948-4d46-7850-be4d-bff71f744bc8",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "Zack <heyloyep@gmail.com>"
+    }
+  }
+}
