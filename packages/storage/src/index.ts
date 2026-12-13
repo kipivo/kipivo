@@ -27,19 +27,17 @@ export {
 } from "./backup-export.js";
 export { LocalFsStorage, type StoredArtifactBlob } from "./core/fs-storage.js";
 export { BASELINE_SCHEMA_HASH, BASELINE_SCHEMA_SQL, SCHEMA_EPOCH } from "./schema.js";
-export {
-  SqliteStorage,
-  type AssistantStorageSlice,
-  type BotStorageSlice,
-  type ProactiveStorageSlice,
-  type SqliteStorageOptions,
-} from "./sqlite-storage.js";
-export type { CommandReceiptRecord, OutboxRecord } from "./core/execution-ledger.js";
+export { SqliteStorage, type SqliteStorageOptions } from "./sqlite-storage.js";
 export type {
-  GoalRecord,
-  GoalTaskRecord,
-  GoalProgressRecord,
-  RoutineRecord,
-  StoredMemoryEntryRecord,
-} from "./assistant/proactive-store.js";
-export type { SearchHit } from "./core/search-store.js";
+  AssistantStorageSlice,
+  BotStorageSlice,
+  ContextStorageSlice,
+  ProactiveStorageSlice,
+} from "./slices.js";
+export type { GoalRecord, GoalTaskRecord, GoalProgressRecord } from "./assistant/goal-store.js";
+export type { RoutineRecord, MarkRoutineTriggeredInput } from "./assistant/routine-store.js";
+export type { StoredMemoryEntryRecord } from "./assistant/memory-store.js";
+export type { SearchHit, SearchDocumentInput, SearchWorkspaceQuery } from "./core/search-store.js";
+export type { ProjectTerminalQuery } from "./core/pty-store.js";
+export type { ConfirmReceiptsInput } from "./core/outbox-store.js";
+export type { CommandReceiptRecord, OutboxRecord } from "@kipivo/protocol/domain";

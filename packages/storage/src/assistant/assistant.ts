@@ -190,7 +190,10 @@ export class AssistantStore {
     );
   }
   // Persist source IDs only. Fresh joins recheck the scope when a turn later gains a Run.
-  compact(bot: Bot, thread: string, projects: string[], skip: string[]) {
+  compact(
+    bot: Bot,
+    { thread, projects, skip }: { thread: string; projects: string[]; skip: string[] },
+  ) {
     const key = JSON.stringify([thread, [...projects].sort()]);
     const previous = this.get(bot, "compact", key) ?? { seq: 0, ids: [] };
     const query = this.db

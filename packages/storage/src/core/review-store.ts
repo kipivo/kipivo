@@ -1,77 +1,80 @@
 import type { DatabaseSync } from "node:sqlite";
-import type { ReviewComment, ReviewCommentStatus } from "@kipivo/protocol/domain";
+import type {
+  ReviewComment,
+  ReviewCommentStatus,
+  ResolveReviewCommentInput,
+} from "@kipivo/protocol/domain";
 import type { SearchStore } from "./search-store.js";
 
 export class ReviewStore {
   constructor(
     private readonly db: DatabaseSync,
-    private readonly search: Pick<SearchStore, "upsertSearchDocument">,
+    private readonly search: Pick<SearchStore, "upsert">,
   ) {}
-  // --- Line-Level Diff Review Comments ---
 
-  insertReviewComment(comment: ReviewComment): void {
+  insert(comment: ReviewComment): void {
     this.db
       .prepare(
         `INSERT INTO review_comments (
-          id, workspace_id, run_id, file, line_start, line_end, hunk_hash, body, status,
-          author_device_id, created_at, resolved_at, version
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+          id, workspace_id, run_id, file, line_start,
+          line_end, hunk_hash, body, status, author_device_id,
+          created_at, resolved_at, version
+        ) VALUES (
+          :id, :workspaceId, :runId, :file, :lineStart,
+          :lineEnd, :hunkHash, :body, :status, :authorDeviceId,
+          :createdAt, :resolvedAt, :version
+        )`,
       )
-      .run(
-        comment.id,
-        comment.workspaceId,
-        comment.runId,
-        comment.file,
-        comment.lineStart,
-        comment.lineEnd,
-        comment.hunkHash,
-        comment.body,
-        comment.status,
-        comment.authorDeviceId,
-        comment.createdAt,
-        comment.resolvedAt ?? null,
-        comment.version,
-      );
-    this.search.upsertSearchDocument(
-      "review_comment",
-      comment.id,
-      comment.workspaceId,
-      `${comment.file}:${comment.lineStart}-${comment.lineEnd}`,
-      comment.body,
-    );
+      .run({
+        id: comment.id,
+        workspaceId: comment.workspaceId,
+        runId: comment.runId,
+        file: comment.file,
+        lineStart: comment.lineStart,
+        lineEnd: comment.lineEnd,
+        hunkHash: comment.hunkHash,
+        body: comment.body,
+        status: comment.status,
+        authorDeviceId: comment.authorDeviceId,
+        createdAt: comment.createdAt,
+        resolvedAt: comment.resolvedAt ?? null,
+        version: comment.version,
+      });
+    this.search.upsert({
+      entityType: "review_comment",
+      entityId: comment.id,
+      workspaceId: comment.workspaceId,
+      title: `${comment.file}:${comment.lineStart}-${comment.lineEnd}`,
+      body: comment.body,
+    });
   }
 
-  getReviewComment(id: string): ReviewComment | null {
+  get(id: string): ReviewComment | null {
     const row = this.db.prepare("SELECT * FROM review_comments WHERE id = ?").get(id) as
       | ReviewCommentRow
       | undefined;
     return row ? mapReviewCommentRow(row) : null;
   }
 
-  listReviewComments(runId: string): ReviewComment[] {
+  list(runId: string): ReviewComment[] {
     const rows = this.db
       .prepare("SELECT * FROM review_comments WHERE run_id = ? ORDER BY created_at ASC, id ASC")
       .all(runId) as unknown as ReviewCommentRow[];
     return rows.map(mapReviewCommentRow);
   }
 
-  resolveReviewComment(
-    id: string,
-    expectedVersion: number,
-    resolvedAt: string,
-  ): ReviewComment | null {
+  resolve({ id, expectedVersion, resolvedAt }: ResolveReviewCommentInput): ReviewComment | null {
     const result = this.db
       .prepare(
         `UPDATE review_comments
-         SET status = 'resolved', resolved_at = ?, version = version + 1
-         WHERE id = ? AND version = ? AND status = 'open'`,
+         SET status = 'resolved', resolved_at = :resolvedAt, version = version + 1
+         WHERE id = :id AND version = :expectedVersion AND status = 'open'`,
       )
-      .run(resolvedAt, id, expectedVersion);
+      .run({ resolvedAt, id, expectedVersion });
     if (result.changes === 0) return null;
-    return this.getReviewComment(id);
+    return this.get(id);
   }
 }
-
 interface ReviewCommentRow {
   id: string;
   workspace_id: string;

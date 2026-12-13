@@ -84,6 +84,10 @@ export class BotStore {
   ownsWorkspace(workspaceId: string) {
     return Boolean(this.#db.prepare("SELECT 1 FROM bots WHERE workspace_id=?").get(workspaceId));
   }
+  forWorkspace(workspaceId: string): Bot | undefined {
+    return this.list(workspaceId)[0];
+  }
+
   list(workspaceId?: string): Bot[] {
     const rows =
       workspaceId === undefined
