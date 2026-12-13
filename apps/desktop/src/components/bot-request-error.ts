@@ -25,6 +25,8 @@ const requestErrors = {
   BOT_BUSY: "bot.busy",
   HOST_OFFLINE: "bot.hostOffline",
   BOT_PROFILE_NOT_FOUND: "bot.configureModel",
+  BOT_MODEL_CHANGED: "studio.reselect",
+  BOT_ROUTE_CONFLICT: "studio.reselect",
   BOT_MODEL_BUSY: "bot.modelBusy",
   BOT_MODEL_TIMEOUT: "bot.modelTimeout",
   BOT_MODEL_AUTH: "bot.modelAuth",

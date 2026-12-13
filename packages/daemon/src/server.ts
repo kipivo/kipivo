@@ -3,7 +3,7 @@ import { BotMcpService, createBotMcpRouter } from "./bot-mcp.js";
 import { BotMcpEndpointSchema } from "@kipivo/protocol/domain";
 import { createBotWorkbenchRouter } from "./bot-workbench.js";
 import { createBotFolders, outsideProfiles } from "./bot-folders.js";
-import { BotStudio, studioRouter } from "./bot-studio.js";
+import { BotStudio, profileIdentity, studioRouter } from "./bot-studio.js";
 import { createBotLibraryRouter } from "./bot-library.js";
 import { BotAutomationService, createBotAutomationRouter } from "./bot-automations.js";
 import { BotKnowledgeService, createBotKnowledgeRouter } from "./bot-knowledge.js";
@@ -338,6 +338,7 @@ export async function startDaemon(options: StartDaemonOptions = {}): Promise<Run
       fsStorage,
       folders,
       botService,
+      profiles: () => providerRegistry.listWithStatus(),
       active: () => botPlans.active(clock.nowMs()),
     }),
     botLibrary: createBotLibraryRouter({ storage, botService, clock, ids, skills: engine.skills }),
@@ -690,7 +691,9 @@ export async function startDaemon(options: StartDaemonOptions = {}): Promise<Run
       }),
     },
     providers: {
-      list: osImpl.providers.list.handler(() => providerRegistry.listWithStatus()),
+      list: osImpl.providers.list.handler(() =>
+        providerRegistry.listWithStatus().map((p) => ({ ...p, modelRevision: profileIdentity(p) })),
+      ),
       save: osImpl.providers.save.handler(({ input }) => ({
         ok: true as const,
         count: providerRegistry.saveProfiles(

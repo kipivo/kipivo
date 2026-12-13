@@ -112,6 +112,7 @@ test("workbench results are run-scoped, digest-bound and withdrawn when the fold
     fsStorage,
     folders: createBotFolders(fsStorage.rootDir),
     botService: { ask: async () => assert.fail() },
+    profiles: () => [],
     active: () => true,
   });
   assert.doesNotMatch(JSON.stringify(api.choices()), /private|system prompt/);

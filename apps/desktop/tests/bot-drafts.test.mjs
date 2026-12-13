@@ -1,6 +1,10 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { botSelectionKey, forgetBotPreferences } from "../src/lib/bot-drafts.ts";
+import {
+  botSelectionKey,
+  forgetBotPreferences,
+  saveFloatingThread,
+} from "../src/lib/bot-drafts.ts";
 
 test("deleting a Bot removes only its own locally cached drafts and selection", () => {
   const a = botSelectionKey("alice"),
@@ -23,4 +27,23 @@ test("deleting a Bot removes only its own locally cached drafts and selection", 
   };
   forgetBotPreferences(store, a, "bot");
   assert.deepEqual([...map.values()], ["other", "second"]);
+});
+
+test("floating chat remembers the selected profile per account and preserves a reviewed folder scope", () => {
+  const values = new Map();
+  const store = {
+    getItem: (k) => values.get(k) ?? null,
+    setItem: (k, v) => values.set(k, v),
+    removeItem: (k) => values.delete(k),
+  };
+  const key = botSelectionKey("a") + ".bot.thread";
+  saveFloatingThread(store, "a", "bot", "thread", "revision");
+  assert.equal(values.get(key + ".folders"), "[]");
+  assert.equal(values.get(key + ".model"), "revision");
+  values.set(key + ".folders", '["project"]');
+  saveFloatingThread(store, "b", "bot", "thread", "other");
+  saveFloatingThread(store, "a", "bot", "thread", "");
+  assert.equal(values.get(key + ".folders"), '["project"]');
+  assert.equal(values.has(key + ".model"), false);
+  assert.equal(values.get(botSelectionKey("b") + ".bot.thread.model"), "other");
 });

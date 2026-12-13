@@ -578,6 +578,7 @@ export const coreContract = {
           secretKeyName: z.string().optional(),
           priority: z.number().int().optional(),
           hasApiKey: z.boolean(),
+          modelRevision: z.string(),
         }),
       ),
     ),

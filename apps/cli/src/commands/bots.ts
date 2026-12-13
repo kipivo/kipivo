@@ -283,7 +283,9 @@ export async function runBots(
     }
     case "ask": {
       const autoRoute = args.includes("--auto-route");
-      if (autoRoute && remote) throw new Error("Configure routing on the host");
+      const modelProfile = flag("model");
+      if ((autoRoute || modelProfile) && remote) throw new Error("Configure routing on the host");
+      if (autoRoute && modelProfile) throw new Error("Choose --model or --auto-route");
       const none = args.includes("--no-projects");
       const smartSearch = args.includes("--smart-search");
       if (smartSearch && (args.includes("--no-smart-search") || none || flag("search")))
@@ -295,6 +297,7 @@ export async function runBots(
           threadId: flag("thread"),
           question: required("message"),
           autoRoute,
+          modelProfile,
           search: flag("search"),
           smartSearch,
           projectIds: none || projects.length ? projects : undefined,

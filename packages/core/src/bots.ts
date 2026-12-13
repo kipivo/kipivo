@@ -177,7 +177,9 @@ export class BotService {
   async ask(input: BotQuestion, onText?: (partial: string) => void): Promise<BotTurn> {
     const bot = this.resolve(input);
     const { store, model, ids, clock } = this.#deps;
-    const { attachments, ...record } = input;
+    const { attachments, modelProfile, modelRevision, ...record } = input;
+    if ((modelProfile && input.autoRoute) || (modelRevision && !modelProfile))
+      throw new Error("BOT_ROUTE_CONFLICT");
     const attachmentDigest = attachments
       ? this.#deps.hash.sha256Hex(JSON.stringify(attachments))
       : undefined;
@@ -194,6 +196,9 @@ export class BotService {
         previous.question !== question ||
         previous.attachmentDigest !== attachmentDigest ||
         Boolean(previous.autoRoute) !== Boolean(input.autoRoute) ||
+        (!input.autoRoute &&
+          previous.answeredBy !== undefined &&
+          previous.answeredBy !== (modelProfile ?? bot.modelProfile)) ||
         previous.search !== search ||
         Boolean(previous.smartSearch) !== Boolean(input.smartSearch) ||
         (input.threadId && previous.threadId !== input.threadId)
@@ -223,6 +228,8 @@ export class BotService {
         threadId: input.threadId,
         attachments,
         autoRoute: input.autoRoute,
+        modelProfile,
+        modelRevision,
         question,
         search,
         smartSearch: input.smartSearch,

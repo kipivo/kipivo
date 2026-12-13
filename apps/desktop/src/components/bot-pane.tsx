@@ -1,3 +1,5 @@
+import { BotChatModel } from "./bot-chat-model";
+import { chatTarget } from "../lib/bot-chat-model";
 import { botRequestError } from "./bot-request-error";
 import { BotActions, ThreadList, BotMemoriesPanel } from "./bot-library";
 import { BotUsagePane, BotThreadSummary, BotSuggestions } from "./bot-usage";
@@ -9,7 +11,7 @@ import { BotAutomationsPane } from "./bot-automations";
 import { JobUpdates } from "./bot-job-board";
 import { BotJobsPane } from "./bot-jobs";
 import { BotSource, askWithProgress } from "./bot-source";
-import { botSelectionKey, forgetBotPreferences } from "../lib/bot-drafts";
+import { botSelectionKey, forgetBotPreferences, saveChatSelection } from "../lib/bot-drafts";
 import type { ToolCallCard } from "../lib/stream-store";
 import type { BotDestination } from "./bot-quick-access";
 import type { CoreRpcClient } from "@kipivo/client";
@@ -99,7 +101,7 @@ export function BotPane({
   const [search, setSearch] = useState("");
   const [partial, setPartial] = useState("");
   const [attachments, setAttachments] = useState<BotAttachment[]>([]);
-  const [autoRoute, setAutoRoute] = useState(false);
+  const [selection, setSelection] = useState("");
   const [smart, setSmart] = useState(false);
   const [proposal, setProposal] = useState<{ turnId: string; prompt: string; projectId: string }>();
   const [busy, setBusy] = useState(true);
@@ -127,6 +129,15 @@ export function BotPane({
   const target = bot && proposal ? taskFolder(bot, proposal.projectId) : undefined;
   const included = bot ? selectedFolders(bot, projectIds) : [];
   const profile = profiles.find((p) => p.name === bot?.modelProfile);
+  const models = profiles
+    .filter((p) => p.hasApiKey)
+    .map((p) => ({
+      name: p.name,
+      modelId: p.modelId,
+      modelRevision: p.modelRevision,
+      origin: p.baseUrl ? new URL(p.baseUrl).origin : p.provider,
+    }));
+  const chat = chatTarget(models, bot?.modelProfile ?? "", selection);
   const scope = { workspaceId, botId: bot?.id ?? "" };
   const last = turns.at(-1);
   const selectionKey = botSelectionKey(userId);
@@ -167,13 +178,16 @@ export function BotPane({
       localStorage.setItem(selectionKey, bot.id);
       if (bot.disabled) return;
       localStorage.setItem(`${selectionKey}.${bot.id}`, thread ?? "");
+      if (thread) {
+        saveChatSelection(localStorage, `${selectionKey}.${bot.id}.${thread}`, selection);
+      }
       const key = `${selectionKey}.${bot.id}.${thread ?? ""}.folders`;
       if (projectIds) localStorage.setItem(key, JSON.stringify(projectIds));
       else localStorage.removeItem(key);
     } catch {
       // Restoring the selection is optional when local storage is unavailable.
     }
-  }, [selectionKey, bot?.id, thread, projectIds]);
+  }, [selectionKey, bot?.id, thread, projectIds, selection]);
 
   useEffect(() => {
     bottom.current?.scrollIntoView({ block: "nearest" });
@@ -200,7 +214,7 @@ export function BotPane({
     setGoalId(undefined);
     setBot(next);
     setAttachments([]);
-    setAutoRoute(false);
+    setSelection(next && id ? (readSelection(`${selectionKey}.${next.id}.${id}.model`) ?? "") : "");
     if (next && mounted.current) onActivate(next.workspaceId);
     setThreads(list);
     setThread(id);
@@ -330,7 +344,7 @@ export function BotPane({
   }
   const reportActions = { rpc, threadId: thread, onThread: openThread, onTask: suggest, onRun };
   async function ask() {
-    if (!bot || !profile?.hasApiKey || !draft.trim() || busy) return;
+    if (!bot || !chat.model || !draft.trim() || busy) return;
     const smartSearch = smart && !search.trim() && included.length > 0;
     const key = JSON.stringify([
       bot.id,
@@ -339,7 +353,7 @@ export function BotPane({
       search,
       projectIds,
       smartSearch,
-      autoRoute,
+      selection,
       attachments,
     ]);
     if (lastQuestion.current?.key !== key) lastQuestion.current = { key, id: crypto.randomUUID() };
@@ -349,7 +363,7 @@ export function BotPane({
         ...scope,
         smartSearch,
         attachments: attachments.length ? attachments : undefined,
-        autoRoute,
+        ...chat.input,
         threadId: thread,
         question: draft.trim(),
         search: included.length ? search.trim() || undefined : undefined,
@@ -504,7 +518,7 @@ export function BotPane({
                 className="mr-auto max-w-44 truncate text-muted-foreground"
                 title={profile?.baseUrl ?? profile?.provider}
               >
-                {bot.modelProfile}
+                {t("studio.defaultModel")} · {bot.modelProfile}
               </span>
               {(
                 [
@@ -731,6 +745,42 @@ export function BotPane({
                           ))}
                         </div>
                       )}
+                      {turn.id === last?.id &&
+                        !!turn.answeredBy &&
+                        !turn.attachmentDigest &&
+                        !proposal &&
+                        !turn.initiatedBy &&
+                        models.some((m) => m.name !== turn.answeredBy) &&
+                        turn.projectIds?.every((id) => bot.folders.some((f) => f.id === id)) && (
+                          <select
+                            className="mr-2 max-w-56 truncate rounded-md border border-border bg-background px-2 py-1 text-xs text-muted-foreground"
+                            aria-label={t("studio.askAnother")}
+                            title={t("studio.askAnotherHelp")}
+                            value=""
+                            disabled={busy || !!draft || !!attachments.length || !!search || smart}
+                            onChange={(e) => {
+                              if (!e.target.value) return;
+                              setSelection(e.target.value);
+                              setDraft(turn.question);
+                              setProjectIds(turn.projectIds ?? []);
+                              setSearch(turn.search ?? "");
+                              setSmart(!!turn.smartSearch);
+                              setError(undefined);
+                              composer.current?.focus();
+                            }}
+                          >
+                            <option value="" disabled>
+                              {t("studio.askAnother")}
+                            </option>
+                            {models
+                              .filter((m) => m.name !== turn.answeredBy)
+                              .map((m) => (
+                                <option key={m.modelRevision} value={m.modelRevision}>
+                                  {m.name} · {m.modelId} · {m.origin}
+                                </option>
+                              ))}
+                          </select>
+                        )}
                       {turn.runId ? (
                         <BotRunCard
                           rpc={rpc}
@@ -930,18 +980,18 @@ export function BotPane({
                           busy={busy}
                           perform={perform}
                         />
-                        <label
-                          className="flex items-center gap-1 py-1 text-xs"
-                          title={t("studio.routeHelp")}
-                        >
-                          <input
-                            type="checkbox"
-                            disabled={busy}
-                            checked={autoRoute}
-                            onChange={(e) => setAutoRoute(e.target.checked)}
-                          />
-                          {t("studio.route")}
-                        </label>
+                        <BotChatModel
+                          smart
+                          primary={bot.modelProfile}
+                          models={models}
+                          disabled={busy}
+                          value={selection}
+                          onChange={(v) => {
+                            setSelection(v);
+                            setError(undefined);
+                            composer.current?.focus();
+                          }}
+                        />
                         {thread && (
                           <BotThreadSummary
                             key={JSON.stringify([
@@ -973,19 +1023,23 @@ export function BotPane({
                         onKeyDown={(e) => {
                           if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {
                             e.preventDefault();
-                            if (profile?.hasApiKey) void perform(ask);
+                            if (chat.model) void perform(ask);
                           }
                         }}
                       />
                       <div className="flex items-center justify-between gap-3">
-                        <span className="text-xs text-muted-foreground">{t("bot.privacy")}</span>
-                        {!profile?.hasApiKey ? (
+                        <span className="text-xs text-muted-foreground">
+                          {selection === "auto" ? t("studio.routeHelp") : t("bot.privacy")}
+                          {chat.input.modelProfile &&
+                            " " + t("studio.taskModel", { name: bot.modelProfile })}
+                        </span>
+                        {!chat.model && !chat.stale ? (
                           <Button size="sm" className="shrink-0" onClick={onSettings}>
                             {t("cockpit.addKey")}
                           </Button>
                         ) : (
                           <Button
-                            disabled={busy || !draft.trim()}
+                            disabled={busy || !chat.model || !draft.trim()}
                             className="shrink-0"
                             onClick={() => void perform(ask)}
                           >

@@ -187,6 +187,8 @@ function limitedRouter(local: CoreRpcClient, grant: Grant, signal: AbortSignal) 
           input,
           !input.attachments &&
             !input.autoRoute &&
+            !input.modelProfile &&
+            !input.modelRevision &&
             (!(input.search || input.smartSearch) || grant.allowSource),
         );
         return local.bots.ask(input);

@@ -527,7 +527,7 @@ async function dispatchCli(argv: readonly string[], io: CliIo, stateDir: string)
         "  bot create|update [--bot <id>] [--name <name>] [--model <profile>] [--avatar <text>] [--instructions <text>] [--skills a,b] [--environment local|container|remote]",
         "  bot bind --bot <id> --root <path> [--access read|write] [--name <name>]",
         "  bot access|unbind --bot <id> --project <id> [--access read|write]",
-        "  bot ask --bot <id> --message <text> [--auto-route] [--project <id> ... | --no-projects] [--thread <id>] [--search <literal>|--smart-search] [--request-id <uuid>]",
+        "  bot ask --bot <id> --message <text> [--model <profile> | --auto-route] [--project <id> ... | --no-projects] [--thread <id>] [--search <literal>|--smart-search] [--request-id <uuid>]",
         "  bot threads|history|remember --bot <id> [--thread <id>] [--before <turn>] [--memory <text>]",
         "  bot run --bot <id> --project <id> --turn <id> --prompt <task> [--environment local|container|remote] --confirm",
         "  bot plans preview --describe <time> [--timezone <zone>] (use --confirm for create/edit)",

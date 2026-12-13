@@ -1,3 +1,5 @@
+import { profileIdentity } from "./bot-studio.js";
+import type { ProviderProfileStatus } from "./provider-config.js";
 import { withBotErrors } from "./bot-errors.js";
 import { execFile } from "node:child_process";
 import { realpath, lstat } from "node:fs/promises";
@@ -28,6 +30,7 @@ type Options = {
   fsStorage: LocalFsStorage;
   folders: Pick<BotFolderPort, "valid">;
   botService: Pick<BotService, "ask">;
+  profiles: () => ProviderProfileStatus[];
   active: () => boolean;
 };
 function choice(bot: Bot) {
@@ -58,10 +61,19 @@ async function git(cwd: string, args: string[]) {
 export class BotWorkbenchService {
   constructor(private readonly options: Options) {}
   choices() {
+    const models = this.options
+      .profiles()
+      .filter((p) => p.hasApiKey)
+      .map((p) => ({
+        name: p.name,
+        modelId: p.modelId,
+        modelRevision: profileIdentity(p),
+        origin: p.baseUrl ? new URL(p.baseUrl).origin : p.provider,
+      }));
     return this.options.storage.bots
       .list()
       .filter((bot) => !bot.disabled)
-      .map(choice);
+      .map((bot) => ({ ...choice(bot), models }));
   }
   snapshot(now = Date.now()): BotDesk {
     const { storage, folders } = this.options;
@@ -312,12 +324,12 @@ export function createBotWorkbenchRouter(options: Options) {
     chat: api.chat
       .use(({ next }) => withBotErrors(next))
       .handler(async ({ input }) => {
-        const { answer, threadId } = await options.botService.ask({
+        const { answer, threadId, answeredBy } = await options.botService.ask({
           ...input,
           projectIds: [],
           smartSearch: false,
         });
-        return { answer, threadId };
+        return { answer, threadId, answeredBy };
       }),
   });
 }

@@ -33,6 +33,8 @@ export interface BotAnswerPort {
     question: string;
     attachments?: BotAttachment[];
     autoRoute?: boolean;
+    modelProfile?: string;
+    modelRevision?: string;
     threadId?: string;
     search?: string;
     smartSearch?: boolean;

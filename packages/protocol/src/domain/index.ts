@@ -253,6 +253,8 @@ export type Bot = z.infer<typeof BotSchema>;
 
 export const BotScopeSchema = z.object({ workspaceId: EntityIdSchema, botId: EntityIdSchema });
 export const BotQuestionSchema = BotScopeSchema.extend({
+  modelProfile: BotSettingsSchema.shape.modelProfile.optional(),
+  modelRevision: Sha256HexSchema.optional(),
   attachments: z.array(BotAttachmentSchema).min(1).max(3).optional(),
   autoRoute: z.boolean().optional(),
   smartSearch: z.boolean().optional(),
@@ -269,7 +271,11 @@ export const BotQuestionSchema = BotScopeSchema.extend({
     .optional(),
 });
 export type BotQuestion = z.infer<typeof BotQuestionSchema>;
-export const BotTurnSchema = BotQuestionSchema.omit({ attachments: true }).extend({
+export const BotTurnSchema = BotQuestionSchema.omit({
+  attachments: true,
+  modelProfile: true,
+  modelRevision: true,
+}).extend({
   attachmentDigest: Sha256HexSchema.optional(),
   answeredBy: z.string().optional(),
   initiatedBy: z.enum(["automation", "job"]).optional(),

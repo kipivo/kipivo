@@ -10,3 +10,22 @@ export function forgetBotPreferences(store: Storage, userKey: string, id: string
     if (item === key || item?.startsWith(key + ".")) store.removeItem(item);
   }
 }
+
+export function saveChatSelection(store: Storage, key: string, selection: string) {
+  if (selection) store.setItem(key + ".model", selection);
+  else store.removeItem(key + ".model");
+}
+
+// A thread started in the floating window has no attached folders. Opening it
+// in the main window must not implicitly add every project to the next turn.
+export function saveFloatingThread(
+  store: Storage,
+  userId: string,
+  botId: string,
+  thread: string,
+  selection: string,
+) {
+  const key = `${botSelectionKey(userId)}.${botId}.${thread}`;
+  if (store.getItem(key + ".folders") === null) store.setItem(key + ".folders", "[]");
+  saveChatSelection(store, key, selection);
+}

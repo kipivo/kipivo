@@ -496,6 +496,10 @@ test(
       remote("bot", "ask", ...scope, "--smart-search", "--message", "check demo"),
       /forbidden/i,
     );
+    await assert.rejects(
+      remote("bot", "ask", ...scope, "--model", "demo", "--message", "test"),
+      /host/i,
+    );
     await assert.rejects(remote("bot", "review", ...scope), /host/i);
     const run = [
       "bot",
@@ -1661,15 +1665,18 @@ test("switching accounts selects an independent daemon, Bot, workspace and crede
   }
 });
 
-test("Bot chat meters bounded retries and only falls back from opt-in lightweight routing", async (t) => {
+async function chatFixture(t) {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), "kb-retry-"));
   const stateDir = profile(root, "test");
   const models = [];
   const responses = [];
+  const history = [];
   const server = http.createServer(async (req, res) => {
     const chunks = [];
     for await (const chunk of req) chunks.push(chunk);
-    const { model } = JSON.parse(Buffer.concat(chunks));
+    const { model, messages } = JSON.parse(Buffer.concat(chunks));
+    history.push(messages.filter((m) => m.role === "assistant").map((m) => m.content));
+    assert.equal(req.url, "/" + model + "/v1/chat/completions");
     models.push(model);
     const mode = responses.shift();
     const error = { message: "Service unavailable due to capacity (private diagnostic)" };
@@ -1707,18 +1714,29 @@ test("Bot chat meters bounded retries and only falls back from opt-in lightweigh
     fs.rmSync(root, { recursive: true, force: true });
   });
   fs.writeFileSync(
+    path.join(stateDir, "auth.json"),
+    JSON.stringify({
+      apiUrl: "http://localhost.invalid",
+      accessToken: randomUUID(),
+      user: { id: "test" },
+      verifiedAt: Date.now(),
+      expiresAt: new Date(Date.now() + 3600_000).toISOString(),
+    }),
+    { mode: 0o600 },
+  );
+  fs.writeFileSync(
     path.join(stateDir, "secrets.vault.json"),
     JSON.stringify({ "test.key": "example" }),
     { mode: 0o600 },
   );
   daemon = await startDaemon({ stateDir });
-  const rpc = createLocalUdsClient(readDaemonDiscovery(stateDir));
+  let rpc = createLocalUdsClient(readDaemonDiscovery(stateDir));
   await rpc.providers.save({
     profiles: ["main", "light"].map((name) => ({
       name,
       modelId: name,
       provider: "openai-compatible",
-      baseUrl: "http://127.0.0.1:" + server.address().port + "/v1",
+      baseUrl: "http://127.0.0.1:" + server.address().port + "/" + name + "/v1",
       secretKeyName: "test.key",
     })),
   });
@@ -1726,6 +1744,151 @@ test("Bot chat meters bounded retries and only falls back from opt-in lightweigh
   const scope = { workspaceId: bot.workspaceId, botId: bot.id };
   const input = () => ({ ...scope, requestId: randomUUID(), question: "Hello" });
   const usage = () => rpc.botStudio.usage(scope);
+  const restart = async () => {
+    await daemon.stop();
+    daemon = await startDaemon({ stateDir });
+    rpc = createLocalUdsClient(readDaemonDiscovery(stateDir));
+    return rpc;
+  };
+  return { root, models, responses, history, rpc, scope, input, usage, restart };
+}
+
+test("one thread can switch profiles across CLI, main and floating chat without changing the Bot", async (t) => {
+  const { root, models, responses, history, rpc, scope, input, usage, restart } =
+    await chatFixture(t);
+  const [choice] = await rpc.botWorkbench.choices({});
+  const light = choice.models.find((p) => p.name === "light");
+  assert.equal(
+    light.modelRevision,
+    (await rpc.providers.list()).find((p) => p.name === "light").modelRevision,
+  );
+  assert.doesNotMatch(JSON.stringify(choice), /secretKeyName|test.key|apiKey|hasApiKey/);
+  responses.push("ok", 503, "ok", "ok", "ok");
+  const first = await rpc.bots.ask(input());
+  const { threadId } = first;
+  const second = {
+    ...input(),
+    threadId,
+    modelProfile: "light",
+    modelRevision: light.modelRevision,
+  };
+  const answer = await rpc.botWorkbench.chat(second);
+  assert.equal(answer.answeredBy, "light");
+  assert.equal(answer.threadId, threadId);
+  assert.deepEqual(history[1], ["reply"]);
+  assert.deepEqual(history[2], ["reply"]);
+  assert.deepEqual(await rpc.botWorkbench.chat(second), answer);
+  await assert.rejects(rpc.bots.ask({ ...second, modelProfile: "main" }), /BOT_REQUEST_CONFLICT/);
+  await assert.rejects(
+    rpc.bots.ask({ ...second, modelProfile: undefined, modelRevision: undefined }),
+    /BOT_REQUEST_CONFLICT/,
+  );
+  await assert.rejects(
+    rpc.bots.ask({ ...input(), modelProfile: "light", autoRoute: true }),
+    /BOT_ROUTE_CONFLICT/,
+  );
+  await assert.rejects(
+    rpc.bots.ask({ ...input(), modelProfile: "unknown" }),
+    /BOT_PROFILE_NOT_FOUND/,
+  );
+  await assert.rejects(
+    rpc.botWorkbench.chat({ ...input(), modelProfile: "light", modelRevision: "0".repeat(64) }),
+    /BOT_MODEL_CHANGED/,
+  );
+  const cliArgs = [
+    "bot",
+    "ask",
+    "--bot",
+    scope.botId,
+    "--model",
+    "light",
+    "--thread",
+    threadId,
+    "--message",
+    "Continue",
+    "--json",
+    "--state-dir",
+    root,
+  ];
+  let out = "";
+  const cli = async (...args) =>
+    runCli([...cliArgs, ...args], {
+      stdout: (s) => (out += s),
+      stderr: () => {},
+      signal: AbortSignal.timeout(6000),
+    });
+  await assert.rejects(cli("--auto-route"), /Choose --model/);
+  await cli();
+  assert.equal(JSON.parse(out).answeredBy, "light");
+  const last = await rpc.bots.ask({ ...input(), threadId });
+  assert.equal(last.answeredBy, "main");
+  assert.deepEqual(models, ["main", "light", "light", "light", "main"]);
+  assert.deepEqual(history.at(-1), ["reply", "reply", "reply"]);
+  assert.equal((await usage()).rows.find((r) => r.profile === "light").requests, 3);
+  const fresh = await restart();
+  assert.equal((await fresh.bots.list({}))[0].modelProfile, "main");
+  assert.deepEqual(
+    (await fresh.bots.history({ ...scope, threadId })).map((r) => r.answeredBy),
+    ["main", "light", "light", "main"],
+  );
+  assert.deepEqual(await fresh.botWorkbench.chat(second), answer);
+  assert.equal(models.length, 5);
+});
+
+test("switching models respects scope, profile revisions and the same Bot budget", async (t) => {
+  const { models, responses, history, rpc, scope, input, usage } = await chatFixture(t);
+  const repo = fs.mkdtempSync(path.join(os.tmpdir(), "kb-model-project-"));
+  t.after(() => fs.rmSync(repo, { recursive: true, force: true }));
+  const bot = await rpc.bots.bindFolder({ ...scope, rootPath: repo, access: "read" });
+  const firstUsage = await usage();
+  await rpc.botStudio.configure({
+    ...scope,
+    confirm: true,
+    profileRevision: firstUsage.profileRevision,
+    policy: {
+      ...firstUsage.policy,
+      dailyUsd: 1,
+      rates: [{ profile: "main", input: 1, output: 1 }],
+    },
+  });
+  responses.push("ok");
+  const first = await rpc.bots.ask({ ...input(), projectIds: [bot.folders[0].id] });
+  const follow = { ...input(), modelProfile: "light", threadId: first.threadId };
+  await assert.rejects(rpc.botWorkbench.chat(follow), /BOT_BUDGET/);
+  assert.deepEqual(models, ["main"]);
+  const u = await usage();
+  await rpc.botStudio.configure({
+    ...scope,
+    confirm: true,
+    profileRevision: u.profileRevision,
+    policy: { ...u.policy, dailyUsd: null },
+  });
+  responses.push("ok");
+  const answer = await rpc.botWorkbench.chat(follow);
+  assert.equal(answer.answeredBy, "light");
+  assert.deepEqual(history.at(-1), []);
+  const profiles = await rpc.providers.list();
+  const old = profiles.find((p) => p.name === "light");
+  await rpc.providers.save({
+    profiles: profiles.map((p) => (p === old ? { ...p, modelId: "changed" } : p)),
+  });
+  await assert.rejects(
+    rpc.bots.ask({ ...input(), modelProfile: "light", modelRevision: old.modelRevision }),
+    /BOT_MODEL_CHANGED/,
+  );
+  await rpc.providers.save({
+    profiles: profiles.map((p) => (p === old ? { ...p, secretKeyName: "missing.key" } : p)),
+  });
+  await assert.rejects(rpc.bots.ask({ ...input(), modelProfile: "light" }), /BOT_KEY_REQUIRED/);
+  assert.deepEqual(
+    (await rpc.botWorkbench.choices({}))[0].models.map((p) => p.name),
+    ["main"],
+  );
+  assert.deepEqual(models, ["main", "light"]);
+});
+
+test("Bot chat meters bounded retries and only falls back from opt-in lightweight routing", async (t) => {
+  const { models, responses, rpc, scope, input, usage } = await chatFixture(t);
   const configure = async (dailyTokens) => {
     const u = await usage();
     await rpc.botStudio.configure({

@@ -1,9 +1,18 @@
 export const studioEn = {
   studio: {
+    askAnother: "Ask another model",
+    askAnotherHelp:
+      "Copy the question and its folder scope to the composer. Review before sending.",
+    chatModel: "Chat model",
+    defaultModel: "Default",
+    unavailable: "Unavailable",
+    reselect: "Model settings changed. Refresh and choose a model again.",
+    taskModel: "Tasks still use {name}.",
+    shareHistory: "This model will receive the conversation history and Bot preferences.",
     attach: "Attach files",
     remove: "Remove",
     fileHint:
-      "Review before sending. Up to three files, 10 MB each. Images and the first 24,000 characters of each document (up to 60 PDF pages) go to the primary model for this message only. Replies can quote them.",
+      "Review before sending. Up to three files, 10 MB each. Images and the first 24,000 characters of each document (up to 60 PDF pages) go to the selected model for this message only. Replies can quote them.",
     badFile:
       "Check the file size and format. Supported files include PNG, JPEG, WebP, text PDFs, DOCX, XLSX, PPTX, TXT, MD, CSV and JSON.",
     hadFile: "Attachment sent · Original not retained",
@@ -63,10 +72,18 @@ export const studioEn = {
 } as const;
 export const studioZh = {
   studio: {
+    askAnother: "换模型再问",
+    askAnotherHelp: "把原问题和目录范围带回输入框，核对后再发送。",
+    chatModel: "对话模型",
+    defaultModel: "默认",
+    unavailable: "模型不可用",
+    reselect: "模型配置有变，请刷新并重新选择。",
+    taskModel: "执行任务仍使用 {name}。",
+    shareHistory: "所选模型会收到对话历史和 Bot 偏好。",
     attach: "添加附件",
     remove: "移除",
     fileHint:
-      "请展开核对。最多 3 个文件，每个 10 MB。图片和文档前 24,000 字（PDF 最多 60 页）仅随本次请求发送给主模型。回复可能引用附件内容。",
+      "请展开核对。最多 3 个文件，每个 10 MB。图片和文档前 24,000 字（PDF 最多 60 页）仅随本次请求发送给所选模型。回复可能引用附件内容。",
     badFile:
       "请检查大小和格式。支持 PNG、JPEG、WebP、文本 PDF、DOCX、XLSX、PPTX、TXT、MD、CSV、JSON。",
     hadFile: "已发送附件 · 未保留原件",
@@ -96,7 +113,7 @@ export const studioZh = {
     never: "始终使用主模型",
     route: "智能路由",
     routeHelp:
-      "在聊天中勾选后，简短问题和历史上下文可能发给此模型。如果它在输出前暂时不可用，会改用主模型。复杂问题、多目录查询、检索、附件和执行任务仍使用主模型。",
+      "选择智能路由后，简短问题和历史上下文可能发给此模型。如果它在输出前暂时不可用，会改用主模型。复杂问题、多目录查询、检索、附件和执行任务仍使用主模型。",
     rates: "每百万 Token 单价（美元），仅用于后续请求",
     save: "确认保存设置",
     saved: "已保存",

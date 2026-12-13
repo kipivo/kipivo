@@ -1,4 +1,4 @@
-import type { BotStudio } from "./bot-studio.js";
+import { profileIdentity, type BotStudio } from "./bot-studio.js";
 import { botSkillGuidance } from "./bot-skills.js";
 import type { BotKnowledgeService } from "./bot-knowledge.js";
 import { findSources, searchTerms, type Hit } from "./bot-search.js";
@@ -35,13 +35,17 @@ export function createBotAnswer(
       onText,
       attachments,
       autoRoute,
+      modelProfile,
+      modelRevision,
       threadId,
     }) {
-      const chosen = studio.route(
-        bot,
-        question,
-        !!autoRoute && !search && !smartSearch && !attachments && projects.length <= 1,
-      );
+      const chosen =
+        modelProfile ??
+        studio.route(
+          bot,
+          question,
+          !!autoRoute && !search && !smartSearch && !attachments && projects.length <= 1,
+        );
       const pool = registry.getPoolSnapshot();
       const resolve = (name: string) => {
         const profile = pool.listProfiles().find((p) => p.name === name);
@@ -51,6 +55,8 @@ export function createBotAnswer(
         return { profile, apiKey, model: profileToPiModel(profile) };
       };
       const initial = resolve(chosen);
+      if (modelRevision && profileIdentity(initial.profile) !== modelRevision)
+        throw new Error("BOT_MODEL_CHANGED");
       const { model } = initial;
       const hits: Hit[] = [];
       const terms = search || (smartSearch ? searchTerms(question) : []);
@@ -206,6 +212,8 @@ export function createBotAnswer(
         timestamp: Date.now(),
         content: images.length ? [{ type: "text", text }, ...images] : text,
       });
+      // Search can yield while the user edits a profile in another window.
+      if (registry.getPoolSnapshot() !== pool) throw new Error("BOT_MODEL_CHANGED");
       const signal = AbortSignal.timeout(90000);
       const chars = JSON.stringify(context).length;
       // Only a smart-routed light chat can change profiles. Never send pinned content to another provider.
@@ -221,7 +229,7 @@ export function createBotAnswer(
           )
             throw new Error("PROJECT_NOT_FOUND");
         }
-        const target = attempt ? resolve(bot.modelProfile) : initial;
+        const target = attempt ? resolve(modelProfile ?? bot.modelProfile) : initial;
         if (images.length) target.model.input = ["text", "image"];
         const charge = studio.start(
           bot,

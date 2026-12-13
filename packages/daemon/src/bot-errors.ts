@@ -29,6 +29,8 @@ export async function withBotErrors<T>(next: () => Promise<T>): Promise<T> {
         "BOT_GIT_ROOT_REQUIRED",
         "BOT_SEARCH_FAILED",
         "BOT_MODEL_FAILED",
+        "BOT_ROUTE_CONFLICT",
+        "BOT_MODEL_CHANGED",
         "BOT_MODEL_BUSY",
         "BOT_MODEL_AUTH",
         "BOT_MODEL_TIMEOUT",

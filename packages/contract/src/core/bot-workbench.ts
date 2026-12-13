@@ -12,16 +12,33 @@ export const botWorkbenchContract = {
   snapshot: oc.input(z.object({})).output(BotDeskSchema),
   result: oc.input(BotDeskResultSchema).output(BotDeskDetailSchema),
   read: oc.input(BotDeskReadSchema).output(z.object({ base64: z.string() })),
-  choices: oc.input(z.object({})).output(z.array(BotDeskChoiceSchema)),
+  choices: oc.input(z.object({})).output(
+    z.array(
+      BotDeskChoiceSchema.extend({
+        models: z.array(
+          z.object({
+            name: z.string(),
+            modelId: z.string(),
+            modelRevision: z.string(),
+            origin: z.string(),
+          }),
+        ),
+      }),
+    ),
+  ),
   chat: oc
     .input(
       BotQuestionSchema.pick({
         workspaceId: true,
         botId: true,
         question: true,
+        modelProfile: true,
+        modelRevision: true,
         requestId: true,
         threadId: true,
       }),
     )
-    .output(z.object({ answer: z.string(), threadId: z.string() })),
+    .output(
+      z.object({ answer: z.string(), threadId: z.string(), answeredBy: z.string().optional() }),
+    ),
 };

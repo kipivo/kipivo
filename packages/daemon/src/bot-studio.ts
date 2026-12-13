@@ -23,7 +23,7 @@ function day(date: Date) {
     String(date.getDate()).padStart(2, "0"),
   ].join("-");
 }
-function identity(profile: ModelProviderProfile) {
+export function profileIdentity(profile: ModelProviderProfile) {
   return createHash("sha256")
     .update(
       JSON.stringify([
@@ -38,7 +38,7 @@ function identity(profile: ModelProviderProfile) {
 }
 function revision(profiles: ModelProviderProfile[]) {
   return createHash("sha256")
-    .update(JSON.stringify(profiles.map(identity)))
+    .update(JSON.stringify(profiles.map(profileIdentity)))
     .digest("hex");
 }
 function valid(ok: unknown): asserts ok {
@@ -61,7 +61,7 @@ export class BotStudio {
     const profiles = this.providers.listWithStatus();
     const { policy, identities } = this.db.botStudio.policy(bot);
     const confirmed = new Set(
-      profiles.filter((p) => identities.has(identity(p))).map((p) => p.name),
+      profiles.filter((p) => identities.has(profileIdentity(p))).map((p) => p.name),
     );
     const staleProfiles = [
       ...new Set([
@@ -116,7 +116,7 @@ export class BotStudio {
         { ...p, revision: p.revision + 1 },
         profiles
           .filter((f) => f === light || p.rates.some((r) => r.profile === f.name))
-          .map(identity),
+          .map(profileIdentity),
       );
     });
     return this.usage(input);
@@ -134,7 +134,7 @@ export class BotStudio {
     const { policy, identities } = this.db.botStudio.policy(bot);
     if (!policy.lightProfile) return bot.modelProfile;
     const profile = this.providers.listWithStatus().find((f) => f.name === policy.lightProfile);
-    if (!profile?.hasApiKey || !identities.has(identity(profile)))
+    if (!profile?.hasApiKey || !identities.has(profileIdentity(profile)))
       throw new Error("BOT_ROUTE_STALE");
     return profile.name;
   }
@@ -148,7 +148,7 @@ export class BotStudio {
   ) {
     const today = day(this.now());
     const { policy, identities } = this.db.botStudio.policy(bot);
-    const rate = identities.has(identity(profile))
+    const rate = identities.has(profileIdentity(profile))
       ? policy.rates.find((r) => r.profile === profile.name)
       : undefined;
     const active = this.active.get(bot.id) ?? 0;

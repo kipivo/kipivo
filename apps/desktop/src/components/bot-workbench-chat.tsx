@@ -1,3 +1,6 @@
+import { BotChatModel } from "./bot-chat-model";
+import { saveFloatingThread } from "../lib/bot-drafts";
+import { chatTarget } from "../lib/bot-chat-model";
 import { botRequestError } from "./bot-request-error";
 import type { CoreRpcClient } from "@kipivo/client";
 import { useTranslations } from "@kipivo/i18n/desktop";
@@ -11,7 +14,11 @@ export function BotFloatChat({ rpc, userId }: { rpc: CoreRpcClient; userId: stri
   const t = useTranslations();
   const [bots, setBots] = useState<Choices>();
   const [current, setCurrent] = useState("");
-  const [turns, setTurns] = useState<{ question: string; answer: string }[]>([]);
+  const [selection, setSelection] = useState("");
+  const [turns, setTurns] = useState<{ question: string; answer: string; answeredBy?: string }[]>(
+    [],
+  );
+  const lastRequest = useRef<{ key: string; id: string } | null>(null);
   const [threadId, setThreadId] = useState<string>();
   const [text, setText] = useState("");
   const [busy, setBusy] = useState(false);
@@ -22,7 +29,10 @@ export function BotFloatChat({ rpc, userId }: { rpc: CoreRpcClient; userId: stri
   const area = useRef<HTMLTextAreaElement>(null);
   const bottom = useRef<HTMLDivElement>(null);
   const active = bots?.find((bot) => bot.botId === current);
+  const chat = chatTarget(active?.models ?? [], active?.modelProfile ?? "", selection);
   const clear = () => {
+    setSelection("");
+    lastRequest.current = null;
     setTurns([]);
     setText("");
     setThreadId(undefined);
@@ -59,19 +69,31 @@ export function BotFloatChat({ rpc, userId }: { rpc: CoreRpcClient; userId: stri
     bottom.current?.scrollIntoView();
   }, [busy, turns, current]);
   async function ask() {
-    if (!active || busy || !text.trim()) return;
+    if (!active || !chat.model || busy || !text.trim()) return;
     const { workspaceId, botId } = active;
     setBusy(true);
     setError(undefined);
     try {
+      const key = JSON.stringify([botId, threadId, text.trim(), selection]);
+      if (lastRequest.current?.key !== key) lastRequest.current = { key, id: crypto.randomUUID() };
       const result = await rpc.botWorkbench.chat({
+        ...chat.input,
         workspaceId,
         botId,
         threadId,
-        requestId: crypto.randomUUID(),
+        requestId: lastRequest.current.id,
         question: text.trim(),
       });
-      setTurns((prev) => [...prev, { question: text, answer: result.answer }]);
+      lastRequest.current = null;
+      setTurns((prev) => [
+        ...prev,
+        { question: text, answer: result.answer, answeredBy: result.answeredBy },
+      ]);
+      try {
+        saveFloatingThread(localStorage, userId, botId, result.threadId, selection);
+      } catch {
+        // Keep the successful answer even when webview storage is unavailable.
+      }
       setThreadId(result.threadId);
       setText("");
     } catch (cause) {
@@ -95,7 +117,7 @@ export function BotFloatChat({ rpc, userId }: { rpc: CoreRpcClient; userId: stri
         >
           {bots?.map((item) => (
             <option value={item.botId} key={item.botId}>
-              {item.name} · {item.modelProfile}
+              {item.name}
             </option>
           ))}
         </select>
@@ -117,6 +139,7 @@ export function BotFloatChat({ rpc, userId }: { rpc: CoreRpcClient; userId: stri
             <p className="ml-auto w-fit max-w-[88%] rounded-lg bg-muted px-3 py-2">
               {item.question}
             </p>
+            {item.answeredBy && <p className="text-xs text-muted-foreground">{item.answeredBy}</p>}
             <p className="leading-relaxed">{item.answer}</p>
           </div>
         ))}
@@ -131,6 +154,27 @@ export function BotFloatChat({ rpc, userId }: { rpc: CoreRpcClient; userId: stri
           void ask();
         }}
       >
+        {active && (
+          <BotChatModel
+            primary={active.modelProfile}
+            models={active.models}
+            value={selection}
+            onChange={(v) => {
+              setSelection(v);
+              setError(undefined);
+              area.current?.focus();
+            }}
+            disabled={busy}
+          />
+        )}
+        {active && !chat.model && !chat.stale && (
+          <p role="alert" className="text-xs">
+            {t("bot.configureModel")}
+          </p>
+        )}
+        {chat.input.modelProfile && (
+          <p className="text-xs text-muted-foreground">{t("studio.shareHistory")}</p>
+        )}
         <textarea
           className="w-full resize-none bg-transparent p-1 outline-none"
           maxLength={8000}
@@ -171,7 +215,7 @@ export function BotFloatChat({ rpc, userId }: { rpc: CoreRpcClient; userId: stri
               {t("desk.refresh")}
             </Button>
           )}
-          <Button type="submit" disabled={!active || busy || !text.trim()} size="sm">
+          <Button type="submit" disabled={!active || !chat.model || busy || !text.trim()} size="sm">
             {t("bot.send")}
           </Button>
         </div>
