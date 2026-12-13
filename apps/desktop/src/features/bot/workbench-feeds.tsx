@@ -6,7 +6,7 @@ import { useState, type ReactNode } from "react";
 import type { BotDeskEvent } from "@kipivo/protocol/domain";
 const field = "max-w-52 rounded-md border border-border bg-background px-2 py-1.5 text-sm";
 
-type EventView = Pick<WorkbenchEvents, "tab" | "active" | "open" | "label" | "status">;
+type EventView = WorkbenchEvents["today"]["view"];
 function eventColor(item: BotDeskEvent) {
   const warning =
     item.kind === "approval" ||
@@ -72,8 +72,8 @@ function renderRow(events: EventView) {
     <WorkbenchRow key={item.kind + item.id} item={item} events={events} />
   );
 }
-type Search = Pick<WorkbenchEvents, "query" | "setQuery">;
-function TaskSearch({ events: { query, setQuery }, width }: { events: Search; width: string }) {
+type Search = WorkbenchEvents["center"]["search"];
+function TaskSearch({ search: { query, setQuery }, width }: { search: Search; width: string }) {
   const t = useTranslations();
   return (
     <input
@@ -86,17 +86,13 @@ function TaskSearch({ events: { query, setQuery }, width }: { events: Search; wi
     />
   );
 }
-export function TaskCenter({
-  events,
-}: {
-  events: EventView & Search & Pick<WorkbenchEvents, "brief" | "matches">;
-}) {
+export function TaskCenter({ events }: { events: WorkbenchEvents["center"] }) {
   const { brief, matches } = events;
-  const row = renderRow(events);
+  const row = renderRow(events.view);
   const t = useTranslations();
   return (
     <>
-      <TaskSearch events={events} width="max-w-sm" />{" "}
+      <TaskSearch search={events.search} width="max-w-sm" />
       <div className="grid gap-6 lg:grid-cols-3">
         {(["attention", "working", "finished"] as const).map((key) => {
           const items = brief[key].filter(matches);
@@ -117,10 +113,10 @@ export function Today({
   onSettings,
   onBots,
 }: Pick<WorkbenchProps, "onOpen" | "onSettings" | "onBots"> & {
-  events: EventView & Pick<WorkbenchEvents, "focus" | "rows" | "switchTab">;
+  events: WorkbenchEvents["today"];
 }) {
   const { focus, rows, switchTab } = events;
-  const row = renderRow(events);
+  const row = renderRow(events.view);
   const t = useTranslations();
   const { locale } = useLocale();
   return (
@@ -194,16 +190,19 @@ export function Results({
   rpc,
   userId,
 }: Pick<WorkbenchProps, "onOpen" | "onRun" | "rpc" | "userId"> & {
-  events: EventView & Search & Pick<WorkbenchEvents, "results">;
+  events: WorkbenchEvents["results"];
   refresh: WorkbenchProps["activity"]["refresh"];
 }) {
-  const { results, active, label, status } = events;
-  const row = renderRow(events);
+  const {
+    results,
+    view: { active, label, status },
+  } = events;
+  const row = renderRow(events.view);
   const t = useTranslations();
   return (
     <div className="grid gap-6 md:grid-cols-[minmax(14rem,28%)_1fr]">
       <aside className="min-w-0 space-y-2 border-r border-border pr-4">
-        <TaskSearch events={events} width="max-w-none" />{" "}
+        <TaskSearch search={events.search} width="max-w-none" />
         <div className="max-h-[65vh] overflow-y-auto">{results.map(row)}</div>
       </aside>
       {active ? (

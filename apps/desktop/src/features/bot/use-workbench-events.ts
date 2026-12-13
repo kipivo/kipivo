@@ -60,8 +60,7 @@ export function useWorkbenchEvents({
   const active = results.find((e) => e.id === selection) ?? results[0];
   const open = (item: BotDeskEvent) => {
     if (item.kind === "run" && !item.active) {
-      setTab("results");
-      setQuery("");
+      switchTab("results");
       setSelection(item.id);
       return;
     }
@@ -89,24 +88,13 @@ export function useWorkbenchEvents({
     setQuery("");
     setTab(next);
   }
+  const view = { tab, active, open, label, status };
+  const search = { query, setQuery };
   return {
-    tab,
-    setTab,
-    switchTab,
-    bot,
-    setBot,
-    selected,
-    focus,
-    query,
-    setQuery,
-    brief,
-    rows,
-    label,
-    status,
-    matches,
-    results,
-    active,
-    open,
+    navigation: { tab, switchTab, showCenter: () => setTab("center"), bot, setBot, selected },
+    today: { view, focus, rows, switchTab },
+    center: { view, search, brief, matches },
+    results: { view, search, results },
   };
 }
 export type WorkbenchEvents = ReturnType<typeof useWorkbenchEvents>;

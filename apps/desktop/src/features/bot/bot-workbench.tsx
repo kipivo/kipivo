@@ -9,7 +9,8 @@ const field = "max-w-52 rounded-md border border-border bg-background px-2 py-1.
 export function BotWorkbench(props: WorkbenchProps) {
   const { activity, rpc, userId, onOpen, onChat, onSettings, onBots, onRun, onReconnect } = props;
   const events = useWorkbenchEvents(props);
-  const { tab, setTab, switchTab, bot, setBot, selected, brief } = events;
+  const { tab, showCenter, switchTab, bot, setBot, selected } = events.navigation;
+  const { brief } = events.center;
   const t = useTranslations();
   const { data, error, refresh, reload } = activity;
   const summary = t("desk.brief", {
@@ -70,7 +71,7 @@ export function BotWorkbench(props: WorkbenchProps) {
           <button
             type="button"
             className="flex w-full items-center justify-between gap-3 rounded-lg border border-border bg-muted/25 px-4 py-3 text-left hover:bg-muted"
-            onClick={() => setTab("center")}
+            onClick={showCenter}
           >
             <span role="status" className="text-sm font-medium">
               {summary}
@@ -84,13 +85,13 @@ export function BotWorkbench(props: WorkbenchProps) {
           <WorkbenchWatch activity={activity} bot={bot} bots={data.bots} onOpen={onOpen} />
         )}
 
-        {tab === "center" && data && <TaskCenter events={events} />}
+        {tab === "center" && data && <TaskCenter events={events.center} />}
         {tab === "today" && data && (
-          <Today events={events} onOpen={onOpen} onSettings={onSettings} onBots={onBots} />
+          <Today events={events.today} onOpen={onOpen} onSettings={onSettings} onBots={onBots} />
         )}
         {tab === "results" && data && (
           <Results
-            events={events}
+            events={events.results}
             onOpen={onOpen}
             onRun={onRun}
             refresh={refresh}
