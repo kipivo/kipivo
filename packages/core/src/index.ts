@@ -1,5 +1,5 @@
-export * as assistantPolicy from "./assistant-policy.js";
-export * as jobPolicy from "./job-policy.js";
+export * as assistantPolicy from "./assistant/policy.js";
+export * as jobPolicy from "./bot/job-policy.js";
 export {
   BudgetGuard,
   ContextCompactor,
@@ -65,5 +65,5 @@ export {
   type SkillScope,
   type SkillSummary,
 } from "./skills/index.js";
-export { BotService } from "./bots.js";
+export { BotService } from "./bot/service.js";
 export type { BotAnswerPort, BotFolderPort, BotRepository } from "./ports/bot.js";

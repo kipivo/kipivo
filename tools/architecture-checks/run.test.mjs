@@ -72,3 +72,35 @@ test("allows apps/cli/src/commands/serve.ts to dynamically import @kipivo/daemon
     fs.rmSync(dir, { recursive: true, force: true });
   }
 });
+
+test("enforces packages/daemon internal layer DAG and blocks cross-domain cycles", () => {
+  const dir = createTempRepo({
+    "packages/daemon/package.json": JSON.stringify({ name: "@kipivo/daemon", dependencies: {} }),
+    "packages/daemon/src/shared/ok.ts": "export const ok = 1;\n",
+    "packages/daemon/src/adapters/ok.ts":
+      'import { ok } from "../shared/ok.js";\nexport const a = ok;\n',
+    "packages/daemon/src/adapters/bad.ts":
+      'import { b } from "../bot/b.js";\nexport const x = b;\n',
+    "packages/daemon/src/bot/b.ts": 'import { c } from "../assistant/c.js";\nexport const b = c;\n',
+    "packages/daemon/src/assistant/c.ts": 'import { b } from "../bot/b.js";\nexport const c = b;\n',
+    "packages/daemon/src/shared/bad.ts":
+      'import { a } from "../adapters/ok.js";\nexport const s = a;\n',
+  });
+
+  try {
+    const errors = checkWorkspaceArchitecture(dir);
+    assert.equal(errors.length, 4, `Expected 4 errors, got: ${errors.join("\n")}`);
+    assert.ok(
+      errors.some((e) => e.includes("adapters/bad.ts") && e.includes('"adapters" -> "bot"')),
+    );
+    assert.ok(errors.some((e) => e.includes("bot/b.ts") && e.includes('"bot" -> "assistant"')));
+    assert.ok(
+      errors.some((e) => e.includes("assistant/c.ts") && e.includes('"assistant" -> "bot"')),
+    );
+    assert.ok(
+      errors.some((e) => e.includes("shared/bad.ts") && e.includes('"shared" -> "adapters"')),
+    );
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});

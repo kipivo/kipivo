@@ -2,19 +2,19 @@ export {
   ExternalCliAdapter,
   type ExternalCliAdapterOptions,
   type ExternalCliFlavor,
-} from "./external-cli-harness.js";
+} from "./adapters/external-cli-harness.js";
 export { HostLinkConnector, type HostLinkConnectorOptions } from "@kipivo/link";
 export {
   McpClientRuntime,
   type McpCallOutcome,
   type McpRuntimeServerConfig,
-} from "./mcp-client.js";
+} from "./adapters/mcp-client.js";
 export {
   PiHarnessAdapter,
   readTranscriptRecords,
   type PiHarnessAdapterOptions,
   type TranscriptRecord,
-} from "./pi-harness.js";
+} from "./adapters/pi-harness.js";
 export {
   ProactiveOrchestrator,
   type DecisionProvider,
@@ -23,22 +23,22 @@ export {
   type NotificationOutcome,
   type NotificationPolicyConfig,
   type ProactiveOrchestratorOptions,
-} from "./proactive.js";
-export { ProviderRegistry, type ProviderProfileStatus } from "./provider-config.js";
+} from "./assistant/proactive.js";
+export { ProviderRegistry, type ProviderProfileStatus } from "./adapters/provider-config.js";
 export {
   RoutineScheduler,
   type RoutineSchedulerOptions,
   type RoutineSchedulerStats,
   type RoutineSchedulerStep,
   type RoutineTriggerResult,
-} from "./routine-scheduler.js";
-export { LocalRunnerClient, type LocalRunnerOptions } from "./runner-process.js";
+} from "./runtime/routine-scheduler.js";
+export { LocalRunnerClient, type LocalRunnerOptions } from "./adapters/runner-process.js";
 export {
   startDaemon,
   type DaemonRuntimeInfo,
   type RunningDaemon,
   type StartDaemonOptions,
-} from "./server.js";
+} from "./runtime/server.js";
 export {
   installDaemonServiceFile,
   renderDaemonServiceSpec,
@@ -46,9 +46,9 @@ export {
   type DaemonServiceSpec,
   type RenderDaemonServiceOptions,
   type ServicePlatform,
-} from "./service-installer.js";
+} from "./runtime/service-installer.js";
 export {
   defaultSkillDiscoveryRoots,
   discoverSkillsIntoRegistry,
   type SkillDiscoveryRoot,
-} from "./skills-loader.js";
+} from "./adapters/skills-loader.js";

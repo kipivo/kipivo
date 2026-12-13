@@ -79,6 +79,14 @@ const ALLOWED_WORKSPACE_DEPS = {
   ]),
 };
 
+const DAEMON_LAYER_DEPS = {
+  shared: new Set(["shared"]),
+  adapters: new Set(["adapters", "shared"]),
+  bot: new Set(["bot", "adapters", "shared"]),
+  assistant: new Set(["assistant", "adapters", "shared"]),
+  runtime: new Set(["runtime", "bot", "assistant", "adapters", "shared"]),
+};
+
 const SOURCE_EXTENSIONS = new Set([".ts", ".tsx", ".js", ".jsx", ".mjs", ".cjs"]);
 
 function listWorkspaceUnits(rootDir) {
@@ -261,6 +269,32 @@ export function checkWorkspaceArchitecture(rootDir) {
             errors.push(
               `[${unit.key}/${relFile}] packages/context core compiler must stay runtime-agnostic (put fs I/O in src/node.ts): "${spec}".`,
             );
+          }
+        }
+
+        if (unit.key === "packages/daemon" && spec.startsWith(".")) {
+          const srcRel = relFile.replace(/^src\//, "");
+          if (srcRel !== "index.ts") {
+            const sourceLayer = srcRel.split("/")[0];
+            const allowedLayers = DAEMON_LAYER_DEPS[sourceLayer];
+            if (!allowedLayers) {
+              errors.push(
+                `[${unit.key}/${relFile}] Source files in packages/daemon/src must live under one of [${Object.keys(DAEMON_LAYER_DEPS).join(", ")}] (except src/index.ts).`,
+              );
+            } else {
+              const targetAbs = path.resolve(path.dirname(filePath), spec);
+              const targetRel = path.relative(srcDir, targetAbs).replaceAll(path.sep, "/");
+              const targetLayer = targetRel.split("/")[0];
+              if (targetRel === "index.js" || targetRel === "index.ts") {
+                errors.push(
+                  `[${unit.key}/${relFile}] Internal daemon modules must not import the root barrel "${spec}".`,
+                );
+              } else if (!allowedLayers.has(targetLayer)) {
+                errors.push(
+                  `[${unit.key}/${relFile}] Illegal daemon layer dependency "${sourceLayer}" -> "${targetLayer}" via "${spec}". Allowed: [${[...allowedLayers].join(", ")}].`,
+                );
+              }
+            }
           }
         }
       }
