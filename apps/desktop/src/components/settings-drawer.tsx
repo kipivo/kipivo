@@ -319,15 +319,27 @@ export function SettingsDrawer({
     onStatusMessage(msg);
   }
 
+  const [checking, setChecking] = useState(false);
   async function handleOnlineBackup() {
     if (!connected) {
       setDrawerNotice(t("settings.connectBackup"));
       return;
     }
-    const res = await client.rpc.backup.create();
-    const msg = t("settings.created", { pages: res.pagesCopied, path: res.backupPath });
-    setDrawerNotice(msg);
-    onStatusMessage(msg);
+    setChecking(true);
+    try {
+      const res = await client.rpc.backup.create();
+      const verified = await client.rpc.backup.verify({ backupDbPath: res.backupPath });
+      const msg =
+        verified.ok && verified.compatibleWithCurrentSchema
+          ? t("preview.verified", { pages: res.pagesCopied, path: res.backupPath })
+          : t("preview.backupFailed");
+      setDrawerNotice(msg);
+      onStatusMessage(msg);
+    } catch {
+      setDrawerNotice(t("preview.backupFailed"));
+    } finally {
+      setChecking(false);
+    }
   }
 
   return (
@@ -656,8 +668,14 @@ export function SettingsDrawer({
           {tab === "maintenance" && (
             <div className="space-y-3">
               <p className="text-xs text-muted-foreground">{t("settings.maintenance")}</p>
+              <p className="text-xs">{t("preview.backupHelp")}</p>
               <div className="flex flex-wrap gap-2">
-                <Button size="sm" variant="primary" onClick={() => void handleOnlineBackup()}>
+                <Button
+                  size="sm"
+                  disabled={checking}
+                  variant="primary"
+                  onClick={() => void handleOnlineBackup()}
+                >
                   {t("settings.createBackup")}
                 </Button>
                 <Button

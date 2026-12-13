@@ -46,6 +46,19 @@ test("Phase 3: online sqlite.backup() creates verifiable snapshot and rejects in
     assert.equal(verified.integrityCheck, "ok");
     assert.equal(verified.compatibleWithCurrentSchema, true);
 
+    await assert.rejects(
+      createOnlineBackup(storage, {
+        outputDir: path.dirname(path.dirname(result.backupPath)),
+        hostId: "host_machine_a",
+        nowIso: () => now,
+      }),
+      /EEXIST/,
+    );
+    const copy = new DatabaseSync(result.backupPath);
+    copy.prepare("UPDATE workspaces SET name=? WHERE id=?").run("Changed", "ws_backup_01");
+    copy.close();
+    assert.match(verifyBackupSnapshot(result.backupPath).reason ?? "", /manifest/);
+    assert.equal(storage.getWorkspace("ws_backup_01")?.name, "Primary Workspace");
     // Simulate a future incompatible schema hash — older app must reject opening/verifying it
     const futureDbPath = path.join(tmpDir, "future.db");
     fs.copyFileSync(result.backupPath, futureDbPath);

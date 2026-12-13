@@ -192,7 +192,9 @@ export async function createOnlineBackup(
   const createdAt = (options.nowIso ?? (() => new Date().toISOString()))();
   const stamp = createdAt.replaceAll(":", "-").replaceAll(".", "-");
   const snapshotDir = path.join(options.outputDir, `backup-${stamp}`);
-  fs.mkdirSync(snapshotDir, { recursive: true, mode: 0o700 });
+  fs.mkdirSync(options.outputDir, { recursive: true, mode: 0o700 });
+  // A second backup in the same millisecond must never replace the first.
+  fs.mkdirSync(snapshotDir, { mode: 0o700 });
 
   const backupFileName = "core.db";
   const backupPath = path.join(snapshotDir, backupFileName);
@@ -259,6 +261,20 @@ export function verifyBackupSnapshot(backupDbPath: string): BackupVerificationRe
 
   let db: DatabaseSync | null = null;
   try {
+    const manifestPath = path.join(path.dirname(backupDbPath), "backup-manifest.json");
+    if (fs.existsSync(manifestPath)) {
+      const manifest = JSON.parse(fs.readFileSync(manifestPath, "utf8")) as OnlineBackupManifest;
+      const stat = fs.lstatSync(backupDbPath);
+      if (
+        !stat.isFile() ||
+        manifest.formatVersion !== BACKUP_MANIFEST_FORMAT_VERSION ||
+        manifest.backupFileName !== path.basename(backupDbPath) ||
+        manifest.dbByteSize !== stat.size ||
+        manifest.dbSha256 !==
+          createHash("sha256").update(fs.readFileSync(backupDbPath)).digest("hex")
+      )
+        throw Error("Snapshot does not match backup manifest");
+    }
     db = new DatabaseSync(backupDbPath, { readOnly: true });
     const integrityRow = db.prepare("PRAGMA integrity_check;").get() as
       | { integrity_check: string }
