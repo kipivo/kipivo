@@ -1,0 +1,21 @@
+packages/i18n/src/web/en.ts
+  s_e55190b31b2b4c::t_9d82033f520726 44-52
+packages/i18n/src/web/zh.ts
+  s_e55190b31b2b4c::t_21567202e648a4 43-50
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.6.24",
+  "base_commit_sha": "ea0c7b5d7ce02f9d13b2fe090c552de6092af6fa",
+  "prompts": {},
+  "sessions": {
+    "s_e55190b31b2b4c": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a26aaa-d752-7e80-9400-c84c24230650",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "Zack <heyloyep@gmail.com>"
+    }
+  }
+}
