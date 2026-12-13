@@ -405,7 +405,7 @@ test("Core run.cancel aborts Harness signal and Runner disconnect releases pendi
     },
   };
 
-  const { engine, runner, ws, proj } = makeEngine(harness, 5000);
+  const { engine, storage, runner, ws, proj } = makeEngine(harness, 5000);
   engine.onStreamChunk((c) => chunks.push(c));
 
   const nowIso = new Date().toISOString();
@@ -472,8 +472,28 @@ test("Core run.cancel aborts Harness signal and Runner disconnect releases pendi
     body: { type: "run.start", taskId: String(tCancel.ok ? tCancel.data.taskId : "") },
   });
   const cancelRunId = String(rCancel.ok ? rCancel.data.runId : "");
+  // This fixture has no daemon claim callback. Simulate the claimed session.
+  const pending = storage.getRun(cancelRunId)!;
+  assert.equal(steer("before-claim").ok, false);
+  storage.runs.set(cancelRunId, { ...pending, status: "running", harnessState: "running" });
   const cancelPromise = engine.executeHarnessRun(cancelRunId);
   await new Promise((r) => setTimeout(r, 20));
+  function steer(id: string, expectedVersion?: number) {
+    return engine.executeCommand({
+      v: 1,
+      commandId: id,
+      clientKind: "local",
+      deviceId: "d1",
+      workspaceId: ws.id,
+      issuedAt: nowIso,
+      expiresAt: expIso,
+      nonce: "nonce_steer_" + id,
+      expectedVersion,
+      body: { type: "run.steer", runId: cancelRunId, message: "Review first", mode: "queue" },
+    });
+  }
+  assert.equal(steer("live").ok, true);
+  assert.equal(steer("changed", 9999).ok, false);
   const cancelCmd = engine.executeCommand({
     v: 1,
     commandId: "c_cancel",
@@ -486,6 +506,7 @@ test("Core run.cancel aborts Harness signal and Runner disconnect releases pendi
     body: { type: "run.cancel", runId: cancelRunId, reason: "user abort" },
   });
   assert.equal(cancelCmd.ok, true);
+  assert.equal(steer("cancelled").ok, false);
   await cancelPromise;
   assert.equal(observedAborted, true);
 });

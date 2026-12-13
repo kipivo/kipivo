@@ -455,50 +455,37 @@ export class PiHarnessAdapter implements HarnessAdapterPort {
         ? this.#options.compileRunPrompt(ctx)
         : ctx.task.prompt;
 
-      if (transcriptDir) {
-        appendTranscriptRecord(transcriptDir, {
-          runId: ctx.run.id,
-          role: "user",
-          content: promptInput,
-          timestamp: new Date().toISOString(),
-        });
-      }
-
-      try {
-        await agent.prompt(promptInput);
-      } catch (err) {
-        // If aborted due to live interrupt steer, continue cleanly to execute the interrupt prompt
-        if (handle.interruptSteers.length === 0 || budgetExceededReason) {
-          throw err;
-        }
-      }
-
-      const stateError =
-        streamErrorReason ??
-        (agent.state as { errorMessage?: string; error?: string }).errorMessage ??
-        (agent.state as { error?: string }).error;
-      if (stateError && handle.interruptSteers.length === 0 && !budgetExceededReason) {
-        throw new ProviderStreamError(`Provider stream error (${profile.name}): ${stateError}`);
-      }
-
-      // Drain any live interrupt or queued steering messages injected while running
-      while (
-        !ctx.signal.aborted &&
-        !budgetExceededReason &&
-        (handle.interruptSteers.length > 0 || handle.queuedSteers.length > 0)
-      ) {
-        const nextSteer = handle.interruptSteers.shift() ?? handle.queuedSteers.shift();
-        if (!nextSteer) break;
-        const steerDirective = `[Live Human Steering Directive]: ${nextSteer}`;
+      let directive = promptInput;
+      for (;;) {
+        if (ctx.signal.aborted || budgetExceededReason) break;
         if (transcriptDir) {
           appendTranscriptRecord(transcriptDir, {
             runId: ctx.run.id,
             role: "user",
-            content: steerDirective,
+            content: directive,
             timestamp: new Date().toISOString(),
           });
         }
-        await agent.prompt(steerDirective);
+
+        streamErrorReason = null;
+        lastAssistantText = "";
+        try {
+          await agent.prompt(directive);
+        } catch (err) {
+          if (handle.interruptSteers.length === 0 || budgetExceededReason) throw err;
+        }
+        const stateError =
+          streamErrorReason ??
+          (agent.state as { errorMessage?: string; error?: string }).errorMessage ??
+          (agent.state as { error?: string }).error;
+        if (stateError && handle.interruptSteers.length === 0 && !budgetExceededReason) {
+          throw new ProviderStreamError(`Provider stream error (${profile.name}): ${stateError}`);
+        }
+
+        // A follow-up can itself be interrupted. Apply the same checks on every turn.
+        const next = handle.interruptSteers.shift() ?? handle.queuedSteers.shift();
+        if (!next) break;
+        directive = `[Live Human Steering Directive]: ${next}`;
       }
 
       if (ctx.signal.aborted) {

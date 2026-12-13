@@ -240,6 +240,12 @@ test("Wave 3 PiHarnessAdapter supports ProviderPool failover, edit/grep/git_diff
           return;
         }
 
+        if (callIdx === 3 || callIdx === 4) {
+          assert.equal(
+            activeAdapter?.steerRun("run_pi_1", `Correction ${callIdx}`, "interrupt"),
+            true,
+          );
+        }
         const replyText =
           callIdx === 2
             ? "Inspected diff with secret sk-1234567890abcdefghij123456."
@@ -285,6 +291,8 @@ test("Wave 3 PiHarnessAdapter supports ProviderPool failover, edit/grep/git_diff
     assert.equal(seenTools.includes("grep"), true);
     assert.equal(seenTools.includes("git_diff"), true);
     assert.match(result.summary, /live steering directive/);
+    assert.match(seenPrompts[3]!, /Correction 3/);
+    assert.match(seenPrompts[4]!, /Correction 4/);
 
     // Verify JSONL transcript was written and secrets were redacted
     const records = readTranscriptRecords(transcriptDir, "run_pi_1");

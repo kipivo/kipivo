@@ -346,6 +346,20 @@ export function executeCommandBody(params: {
           message: `Run ${body.runId} not found`,
         };
       }
+      if (envelope.expectedVersion !== undefined && run.version !== envelope.expectedVersion)
+        return {
+          ok: false,
+          commandId: envelope.commandId,
+          code: "STALE_VERSION",
+          message: "Run changed before steering",
+        };
+      if (run.harnessState !== "running" || !["running", "awaiting_approval"].includes(run.status))
+        return {
+          ok: false,
+          commandId: envelope.commandId,
+          code: "ALREADY_DECIDED",
+          message: "Run cannot receive instructions",
+        };
       txOut.emittedEvent = ctx.storage.appendWorkspaceEvent({
         eventId: ctx.ids.next("ev"),
         workspaceId: envelope.workspaceId,
