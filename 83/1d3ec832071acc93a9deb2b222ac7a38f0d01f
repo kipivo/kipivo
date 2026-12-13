@@ -1,0 +1,25 @@
+packages/storage/src/backup-export.ts
+  s_d4677f991ef9c9::t_4cadcd96cb9fd3 196,276-277
+  s_d4677f991ef9c9::t_0d47ed18376cfc 195,197,264-275
+apps/desktop/src/components/settings-drawer.tsx
+  s_d4677f991ef9c9::t_824b9f63dd7837 322,328-342,671,673-678
+packages/storage/src/backup-export.test.ts
+  s_d4677f991ef9c9::t_0d47ed18376cfc 49-58,60-61
+  s_d4677f991ef9c9::t_4cadcd96cb9fd3 59
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.6.24",
+  "base_commit_sha": "831d3ec832071acc93a9deb2b222ac7a38f0d01f",
+  "prompts": {},
+  "sessions": {
+    "s_d4677f991ef9c9": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a26948-4d46-7850-be4d-bff71f744bc8",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "Zack <heyloyep@gmail.com>"
+    }
+  }
+}
