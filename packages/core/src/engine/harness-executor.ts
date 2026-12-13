@@ -32,13 +32,17 @@ export class HarnessExecutor {
     const { storage, onRunClaimed, clock } = this.#ctx;
     if (!onRunClaimed || this.#disposed) return;
     const claimed = storage.runInTransaction(() => {
-      const run = storage.getRun(id);
+      const run = storage.runs.get(id);
       if (!run || run.status !== "running" || run.harnessState !== "idle" || !run.worktreePath)
         return null;
-      return storage.updateRunState(id, run.version, {
-        status: "running",
-        harnessState: run.mode === "worktree_only" ? "finished" : "claimed",
-        updatedAt: clock.nowIso(),
+      return storage.runs.updateState({
+        id,
+        expectedVersion: run.version,
+        patch: {
+          status: "running",
+          harnessState: run.mode === "worktree_only" ? "finished" : "claimed",
+          updatedAt: clock.nowIso(),
+        },
       });
     });
     if (claimed?.mode === "worktree_only") this.#release(claimed);
@@ -68,21 +72,25 @@ export class HarnessExecutor {
     const { storage, clock, ids } = this.#ctx;
     const at = clock.nowIso();
     const outcome = storage.runInTransaction(() => {
-      const run = storage.getRun(id);
+      const run = storage.runs.get(id);
       if (
         !run ||
         !["dispatching", "running", "awaiting_approval", "cancelling"].includes(run.status)
       )
         return null;
       const result = run.status === "cancelling" ? "cancelled" : status;
-      const updated = storage.updateRunState(id, run.version, {
-        status: result,
-        harnessState: "finished",
-        summary: redactSecrets(summary),
-        updatedAt: at,
+      const updated = storage.runs.updateState({
+        id,
+        expectedVersion: run.version,
+        patch: {
+          status: result,
+          harnessState: "finished",
+          summary: redactSecrets(summary),
+          updatedAt: at,
+        },
       });
       if (!updated) return null;
-      const ev = storage.appendWorkspaceEvent({
+      const ev = storage.events.append({
         eventId: ids.next("ev"),
         workspaceId: updated.workspaceId,
         at,
@@ -112,19 +120,19 @@ export class HarnessExecutor {
     if (this.#activeHarnessRuns.has(runId)) {
       throw new Error(`Run ${runId} is already executing`);
     }
-    const run = this.#ctx.storage.getRun(runId);
+    const run = this.#ctx.storage.runs.get(runId);
     if (!run) throw new Error(`Run not found: ${runId}`);
     if (!EXECUTABLE_RUN_STATUSES.has(run.status)) {
       throw new Error(`Run ${runId} cannot execute in status "${run.status}"`);
     }
-    const task = this.#ctx.storage.getTask(run.taskId);
+    const task = this.#ctx.storage.tasks.get(run.taskId);
     if (!task) throw new Error(`Task not found: ${run.taskId}`);
-    const bot = this.#ctx.storage.getWorkspaceBot(run.workspaceId);
+    const bot = this.#ctx.storage.bots.forWorkspace(run.workspaceId);
     if (!authorizedRun(this.#ctx, run, bot)) {
       this.#finish(run.id, "failed", "Bot target no longer authorized");
       throw new Error("UNAUTHORIZED_SCOPE");
     }
-    const project = this.#ctx.storage.getProject(run.projectId);
+    const project = this.#ctx.storage.projects.get(run.projectId);
     if (!project) throw new Error(`Project not found: ${run.projectId}`);
 
     if (run.mode === "worktree_only" || this.#disposed) throw new Error("Run is not executable");
@@ -132,10 +140,14 @@ export class HarnessExecutor {
       this.#ctx.onRunClaimed &&
       (run.harnessState !== "claimed" ||
         run.status !== "running" ||
-        !this.#ctx.storage.updateRunState(run.id, run.version, {
-          status: "running",
-          harnessState: "running",
-          updatedAt: this.#ctx.clock.nowIso(),
+        !this.#ctx.storage.runs.updateState({
+          id: run.id,
+          expectedVersion: run.version,
+          patch: {
+            status: "running",
+            harnessState: "running",
+            updatedAt: this.#ctx.clock.nowIso(),
+          },
         }))
     ) {
       throw new Error("Run has no pending claim");
@@ -157,13 +169,13 @@ export class HarnessExecutor {
         skills: this.#ctx.skills.listAll().filter((s) => !bot || bot.skills.includes(s.name)),
         signal: controller.signal,
         canRetry: () =>
-          !controller.signal.aborted && !this.#ctx.storage.getRun(run.id)?.retryBlocked,
+          !controller.signal.aborted && !this.#ctx.storage.runs.get(run.id)?.retryBlocked,
         reportModel: (profile, provider, modelId) => {
           if (controller.signal.aborted) return;
-          const latest = this.#ctx.storage.getRun(run.id);
+          const latest = this.#ctx.storage.runs.get(run.id);
           if (!latest) return;
           const at = this.#ctx.clock.nowIso();
-          const event = this.#ctx.storage.appendWorkspaceEvent({
+          const event = this.#ctx.storage.events.append({
             eventId: this.#ctx.ids.next("ev"),
             workspaceId: run.workspaceId,
             at,
@@ -179,7 +191,13 @@ export class HarnessExecutor {
         modelSelectionMode: effectiveModelSelectionMode,
         executeTool: async (request) => this.#executeBridgedTool(run, request, controller.signal),
         emitStreamChunk: (kind, payload) => {
-          this.#dispatcher.emitStream(run.workspaceId, `run:${run.id}`, kind, payload, run.id);
+          this.#dispatcher.emitStream({
+            workspaceId: run.workspaceId,
+            streamId: `run:${run.id}`,
+            kind,
+            payload,
+            runId: run.id,
+          });
         },
       });
 
@@ -188,19 +206,23 @@ export class HarnessExecutor {
       if (result.resolvedProvider || result.resolvedModelId || result.resolvedProfileName) {
         const nowIso = this.#ctx.clock.nowIso();
         const event = this.#ctx.storage.runInTransaction(() => {
-          const latest = this.#ctx.storage.getRun(run.id);
+          const latest = this.#ctx.storage.runs.get(run.id);
           if (!latest) return null;
-          const updated = this.#ctx.storage.updateRunState(latest.id, latest.version, {
-            status: latest.status,
-            ...(result.resolvedProfileName
-              ? { resolvedProfileName: result.resolvedProfileName }
-              : {}),
-            ...(result.resolvedProvider ? { resolvedProvider: result.resolvedProvider } : {}),
-            ...(result.resolvedModelId ? { resolvedModelId: result.resolvedModelId } : {}),
-            updatedAt: nowIso,
+          const updated = this.#ctx.storage.runs.updateState({
+            id: latest.id,
+            expectedVersion: latest.version,
+            patch: {
+              status: latest.status,
+              ...(result.resolvedProfileName
+                ? { resolvedProfileName: result.resolvedProfileName }
+                : {}),
+              ...(result.resolvedProvider ? { resolvedProvider: result.resolvedProvider } : {}),
+              ...(result.resolvedModelId ? { resolvedModelId: result.resolvedModelId } : {}),
+              updatedAt: nowIso,
+            },
           });
           if (!updated) return null;
-          return this.#ctx.storage.appendWorkspaceEvent({
+          return this.#ctx.storage.events.append({
             eventId: this.#ctx.ids.next("ev"),
             workspaceId: updated.workspaceId,
             at: nowIso,
@@ -356,17 +378,15 @@ export class HarnessExecutor {
           };
         filePreview = { digest: fingerprint(before), diff };
       }
-      const approvalDecision = await this.#approvals.awaitApprovalForTool(
-        run,
-        request,
-        decision.reason,
+      const approvalDecision = await this.#approvals.awaitApprovalForTool(run, request, {
+        reason: decision.reason,
         signal,
-        () => {
+        onTimeout: () => {
           this.cancelRun(run.id, "Approval timed out");
           this.#finish(run.id, "failed", "Approval timed out");
         },
         filePreview,
-      );
+      });
       // A denied Bot handoff ends here, even if the agent could return a normal final message.
       if (approvalDecision === "deny" && !signal.aborted && run.environment !== undefined) {
         const reason = "Action denied by human approval";
@@ -403,20 +423,24 @@ export class HarnessExecutor {
     const callId = this.#ctx.ids.next("call");
     if (!["read", "grep", "git_diff"].includes(request.toolName)) {
       const intent = this.#ctx.storage.runInTransaction(() => {
-        const latest = this.#ctx.storage.getRun(run.id);
+        const latest = this.#ctx.storage.runs.get(run.id);
         if (
           !latest ||
           (!latest.retryBlocked &&
-            !this.#ctx.storage.updateRunState(run.id, latest.version, {
-              status: latest.status,
-              retryBlocked: true,
-              updatedAt: this.#ctx.clock.nowIso(),
+            !this.#ctx.storage.runs.updateState({
+              id: run.id,
+              expectedVersion: latest.version,
+              patch: {
+                status: latest.status,
+                retryBlocked: true,
+                updatedAt: this.#ctx.clock.nowIso(),
+              },
             }))
         ) {
           throw new Error("Cannot record tool dispatch");
         }
         if (request.toolName !== "checkpoint_create") return null;
-        return this.#ctx.storage.appendWorkspaceEvent({
+        return this.#ctx.storage.events.append({
           eventId: "checkpoint.intent." + callId,
           workspaceId: run.workspaceId,
           entityType: "run",
@@ -485,7 +509,7 @@ export class HarnessExecutor {
 
     const response = await responsePromise;
     if (request.toolName === "checkpoint_create" && response.ok) {
-      const checkpoint = this.#ctx.storage.getCheckpoint("cp_" + callId);
+      const checkpoint = this.#ctx.storage.checkpoints.get("cp_" + callId);
       if (checkpoint)
         return {
           ...response,

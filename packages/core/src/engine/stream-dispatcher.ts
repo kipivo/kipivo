@@ -31,13 +31,13 @@ export class StreamDispatcher {
     }
   }
 
-  emitStream(
-    workspaceId: string,
-    streamId: string,
-    kind: StreamChunk["kind"],
-    payload: unknown,
-    runId?: string,
-  ): void {
+  emitStream({
+    workspaceId,
+    streamId,
+    kind,
+    payload,
+    runId,
+  }: Omit<StreamChunk, "at" | "streamSeq">): void {
     const seq = (this.#streamSeq.get(streamId) ?? 0) + 1;
     this.#streamSeq.set(streamId, seq);
     const chunk: StreamChunk = {

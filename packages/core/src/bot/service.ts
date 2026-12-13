@@ -14,10 +14,12 @@ import { redactSecrets } from "../policy/index.js";
 
 interface BotDependencies {
   store: BotRepository;
-  storage: Pick<
-    StoragePort,
-    "insertWorkspace" | "insertProject" | "runInTransaction" | "getRun" | "getTask"
-  >;
+  storage: Pick<StoragePort, "runInTransaction"> & {
+    readonly workspaces: Pick<StoragePort["workspaces"], "insert">;
+    readonly projects: Pick<StoragePort["projects"], "insert">;
+    readonly runs: Pick<StoragePort["runs"], "get">;
+    readonly tasks: Pick<StoragePort["tasks"], "get">;
+  };
   folders: BotFolderPort;
   pauseFolder: (workspaceId: string, botId: string, projectId: string) => void;
   modelProfile: (name?: string) => string;
@@ -83,7 +85,7 @@ export class BotService {
       folders: [],
     };
     storage.runInTransaction(() => {
-      storage.insertWorkspace({
+      storage.workspaces.insert({
         id: bot.workspaceId,
         name: bot.name,
         createdAt: bot.createdAt,
@@ -130,7 +132,7 @@ export class BotService {
         updatedAt: now,
         version: 1,
       };
-      storage.insertProject(project);
+      storage.projects.insert(project);
       store.bind(bot, project.id, input.access);
       return this.resolve(input);
     });
@@ -163,7 +165,7 @@ export class BotService {
     const bot = this.resolve(input);
     return this.#deps.store.history(bot, input.threadId, input.before).map((turn) => {
       if (!turn.runId) return turn;
-      const run = this.#deps.storage.getRun(turn.runId);
+      const run = this.#deps.storage.runs.get(turn.runId);
       if (!run || run.workspaceId !== bot.workspaceId) return turn;
       const { id, projectId, environment, status, version, updatedAt, summary, lastCheck } = run;
       return {
@@ -304,12 +306,12 @@ export class BotService {
     const project = this.#folder(bot, input.projectId);
     if (project.access !== "write") throw new Error("BOT_FOLDER_READ_ONLY");
     if (turn.runId) {
-      const run = storage.getRun(turn.runId);
+      const run = storage.runs.get(turn.runId);
       if (
         !run ||
         run.workspaceId !== bot.workspaceId ||
         run.projectId !== project.id ||
-        storage.getTask(run.taskId)?.prompt !== prompt
+        storage.tasks.get(run.taskId)?.prompt !== prompt
       )
         throw new Error("BOT_REQUEST_CONFLICT");
       return { runId: turn.runId };
@@ -348,7 +350,7 @@ export class BotService {
           modelSelectionMode: "pinned",
         }).taskId,
       );
-      const task = storage.getTask(taskId);
+      const task = storage.tasks.get(taskId);
       if (
         !task ||
         task.workspaceId !== bot.workspaceId ||
@@ -358,7 +360,7 @@ export class BotService {
       )
         throw new Error("BOT_REQUEST_CONFLICT");
       const runId = String(invoke({ type: "run.start", taskId }).runId);
-      if (storage.getRun(runId)?.taskId !== taskId) throw new Error("BOT_REQUEST_CONFLICT");
+      if (storage.runs.get(runId)?.taskId !== taskId) throw new Error("BOT_REQUEST_CONFLICT");
       store.attachRun(turn, runId);
       return runId;
     });
@@ -368,7 +370,7 @@ export class BotService {
 
   async recover(bot: Bot, input: { parentId: string; threadId: string; checkpointId?: string }) {
     const { store, storage, engine, clock, ids, runnerAvailable } = this.#deps;
-    const parent = storage.getRun(input.parentId);
+    const parent = storage.runs.get(input.parentId);
     const turn = store.find(bot, "run_id", input.parentId);
     if (
       !parent ||
@@ -399,7 +401,7 @@ export class BotService {
       });
       if (!result.ok) throw new Error(result.code);
       const runId = String(result.data.runId);
-      const next = storage.getRun(runId);
+      const next = storage.runs.get(runId);
       if (
         !next ||
         next.workspaceId !== bot.workspaceId ||

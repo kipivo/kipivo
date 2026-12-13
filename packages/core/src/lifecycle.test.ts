@@ -2,222 +2,15 @@ import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import test from "node:test";
 import type { StreamChunk } from "@kipivo/protocol/client";
-import type {
-  Approval,
-  ApprovalStatus,
-  Checkpoint,
-  Project,
-  PtySession,
-  ReviewComment,
-  Run,
-  RunStatus,
-  Task,
-  Workspace,
-} from "@kipivo/protocol/domain";
 import type { CoreToRunnerMessage, RunnerToCoreMessage } from "@kipivo/protocol/runner";
 import {
   buildRunGrantKey,
   KipivoCoreEngine,
-  type CommandReceiptPortRecord,
   type HarnessAdapterPort,
-  type OutboxPortRecord,
   type RunnerPort,
-  type StoragePort,
 } from "./index.js";
 
-class InMemoryStorage implements StoragePort {
-  getWorkspaceBot() {
-    return undefined;
-  }
-  readonly workspaces = new Map<string, Workspace>();
-  readonly projects = new Map<string, Project>();
-  readonly tasks = new Map<string, Task>();
-  readonly runs = new Map<string, Run>();
-  readonly approvals = new Map<string, Approval>();
-  readonly checkpoints = new Map<string, Checkpoint>();
-  readonly ptys = new Map<string, PtySession>();
-  readonly reviews = new Map<string, ReviewComment>();
-  readonly receipts = new Map<string, CommandReceiptPortRecord>();
-  readonly nonces = new Set<string>();
-  readonly events: Array<import("@kipivo/protocol/client").WorkspaceEvent> = [];
-  readonly outbox: OutboxPortRecord[] = [];
-  #seq = 0;
-
-  runInTransaction<T>(fn: () => T): T {
-    return fn();
-  }
-  insertWorkspace(ws: Workspace) {
-    this.workspaces.set(ws.id, ws);
-  }
-  getWorkspace(id: string) {
-    return this.workspaces.get(id) ?? null;
-  }
-  listWorkspaces() {
-    return [...this.workspaces.values()];
-  }
-  insertProject(project: Project) {
-    this.projects.set(project.id, project);
-  }
-  getProject(id: string) {
-    return this.projects.get(id) ?? null;
-  }
-  listProjects(workspaceId: string) {
-    return [...this.projects.values()].filter((p) => p.workspaceId === workspaceId);
-  }
-  insertTask(task: Task) {
-    this.tasks.set(task.id, task);
-  }
-  getTask(id: string) {
-    return this.tasks.get(id) ?? null;
-  }
-  insertRun(run: Run) {
-    this.runs.set(run.id, run);
-  }
-  getRun(id: string) {
-    return this.runs.get(id) ?? null;
-  }
-  getRunByExecutionId(executionId: string) {
-    return [...this.runs.values()].find((r) => r.executionId === executionId) ?? null;
-  }
-  listRunsByStatuses(statuses: readonly RunStatus[]) {
-    return [...this.runs.values()].filter((r) => statuses.includes(r.status));
-  }
-  updateRunState(
-    id: string,
-    expectedVersion: number,
-    patch: {
-      status: RunStatus;
-      worktreePath?: string;
-      baseSha?: string;
-      resolvedProfileName?: string;
-      resolvedProvider?: string;
-      resolvedModelId?: string;
-      updatedAt: string;
-    },
-  ): Run | null {
-    const existing = this.runs.get(id);
-    if (!existing || existing.version !== expectedVersion) return null;
-    const updated: Run = {
-      ...existing,
-      status: patch.status,
-      ...(patch.worktreePath ? { worktreePath: patch.worktreePath } : {}),
-      ...(patch.baseSha ? { baseSha: patch.baseSha } : {}),
-      ...(patch.resolvedProfileName ? { resolvedProfileName: patch.resolvedProfileName } : {}),
-      ...(patch.resolvedProvider ? { resolvedProvider: patch.resolvedProvider } : {}),
-      ...(patch.resolvedModelId ? { resolvedModelId: patch.resolvedModelId } : {}),
-      updatedAt: patch.updatedAt,
-      version: existing.version + 1,
-    };
-    this.runs.set(id, updated);
-    return updated;
-  }
-  insertApproval(approval: Approval) {
-    this.approvals.set(approval.id, approval);
-  }
-  listApprovals(workspaceId: string) {
-    return [...this.approvals.values()].filter((a) => a.workspaceId === workspaceId);
-  }
-  getApproval(id: string) {
-    return this.approvals.get(id) ?? null;
-  }
-  resolveApproval(id: string, expectedVersion: number, status: ApprovalStatus, resolvedAt: string) {
-    const existing = this.approvals.get(id);
-    if (!existing || existing.version !== expectedVersion) return null;
-    const updated = { ...existing, status, resolvedAt, version: existing.version + 1 };
-    this.approvals.set(id, updated);
-    return updated;
-  }
-  insertCheckpoint(cp: Checkpoint) {
-    this.checkpoints.set(cp.id, cp);
-  }
-  getCheckpoint(id: string) {
-    return this.checkpoints.get(id) ?? null;
-  }
-  insertPtySession(pty: PtySession) {
-    this.ptys.set(pty.id, pty);
-  }
-  listActivePtyIds() {
-    return [];
-  }
-  hasWorkspaceEvent(ws: string, id: string, entity: string) {
-    return this.events.some(
-      (e) => e.workspaceId === ws && e.eventId === id && e.entityId === entity,
-    );
-  }
-  getPtySession(id: string) {
-    return this.ptys.get(id) ?? null;
-  }
-  updatePtySession(id: string, patch: { cols?: number; rows?: number; active?: boolean }) {
-    const existing = this.ptys.get(id);
-    if (existing) this.ptys.set(id, { ...existing, ...patch });
-  }
-  insertReviewComment(comment: ReviewComment) {
-    this.reviews.set(comment.id, comment);
-  }
-  getReviewComment(id: string) {
-    return this.reviews.get(id) ?? null;
-  }
-  listReviewComments(runId: string) {
-    return [...this.reviews.values()].filter((r) => r.runId === runId);
-  }
-  resolveReviewComment(id: string, expectedVersion: number, resolvedAt: string) {
-    const existing = this.reviews.get(id);
-    if (!existing || existing.version !== expectedVersion) return null;
-    const updated: ReviewComment = {
-      ...existing,
-      status: "resolved",
-      resolvedAt,
-      version: existing.version + 1,
-    };
-    this.reviews.set(id, updated);
-    return updated;
-  }
-  getCommandReceipt(commandId: string) {
-    return this.receipts.get(commandId) ?? null;
-  }
-  hasDeviceNonce(deviceId: string, nonce: string) {
-    return this.nonces.has(`${deviceId}:${nonce}`);
-  }
-  insertCommandReceipt(receipt: CommandReceiptPortRecord) {
-    this.receipts.set(receipt.commandId, receipt);
-    this.nonces.add(`${receipt.deviceId}:${receipt.nonce}`);
-  }
-  appendWorkspaceEvent(
-    event: Omit<import("@kipivo/protocol/client").WorkspaceEvent, "workspaceSeq">,
-  ) {
-    this.#seq += 1;
-    const full = { ...event, workspaceSeq: this.#seq };
-    this.events.push(full);
-    return full;
-  }
-  listWorkspaceEventsAfter(workspaceId: string, afterSeq: number, limit = 200) {
-    return this.events
-      .filter((e) => e.workspaceId === workspaceId && e.workspaceSeq > afterSeq)
-      .slice(0, limit);
-  }
-  enqueueOutbox(dedupeKey: string, kind: string, payload: unknown, nowIso: string) {
-    this.outbox.push({
-      id: this.outbox.length + 1,
-      dedupeKey,
-      kind,
-      payloadJson: JSON.stringify(payload),
-      status: "pending",
-      attempts: 0,
-      createdAt: nowIso,
-      updatedAt: nowIso,
-    });
-  }
-  listPendingOutbox() {
-    return this.outbox.filter((o) => o.status === "pending");
-  }
-  markOutboxStatus(id: number, status: OutboxPortRecord["status"], nowIso: string) {
-    const item = this.outbox.find((o) => o.id === id);
-    if (item) {
-      item.status = status;
-      item.updatedAt = nowIso;
-    }
-  }
-}
+import { InMemoryStorage } from "./test-support/in-memory-storage.js";
 
 class MockRunner implements RunnerPort {
   readonly sent: CoreToRunnerMessage[] = [];
@@ -320,7 +113,7 @@ test("Core executeHarnessRun clears run grants in try/finally on throw, prevents
   });
   assert.equal(t1.ok, true);
   const taskId = String(t1.ok ? t1.data.taskId : "");
-  const task = storage.getTask(taskId);
+  const task = storage.tasks.get(taskId);
   assert.equal(task?.modelProfile, "anthropic-fallback");
   assert.equal(task?.modelSelectionMode, "pinned");
 
@@ -364,7 +157,7 @@ test("Core executeHarnessRun clears run grants in try/finally on throw, prevents
   const res = await inflight;
   assert.equal(res.resolvedProvider, "anthropic");
   assert.equal(res.resolvedModelId, "claude-sonnet-4-5");
-  const updatedRun = storage.getRun(runId);
+  const updatedRun = storage.runs.get(runId);
   assert.equal(updatedRun?.resolvedProfileName, "anthropic-fallback");
   assert.equal(updatedRun?.resolvedProvider, "anthropic");
   assert.equal(updatedRun?.resolvedModelId, "claude-sonnet-4-5");
@@ -372,9 +165,13 @@ test("Core executeHarnessRun clears run grants in try/finally on throw, prevents
   assert.equal(seenModelRequests[0]?.mode, "pinned");
 
   // Terminal run status cannot be executed
-  storage.updateRunState(runId, updatedRun!.version, {
-    status: "cancelled",
-    updatedAt: new Date().toISOString(),
+  storage.runs.updateState({
+    id: runId,
+    expectedVersion: updatedRun!.version,
+    patch: {
+      status: "cancelled",
+      updatedAt: new Date().toISOString(),
+    },
   });
   await assert.rejects(
     () => engine.executeHarnessRun(runId),
@@ -493,9 +290,9 @@ test("Core run.cancel aborts Harness signal and Runner disconnect releases pendi
   });
   const cancelRunId = String(rCancel.ok ? rCancel.data.runId : "");
   // This fixture has no daemon claim callback. Simulate the claimed session.
-  const pending = storage.getRun(cancelRunId)!;
+  const pending = storage.runs.get(cancelRunId)!;
   assert.equal(steer("before-claim").ok, false);
-  storage.runs.set(cancelRunId, { ...pending, status: "running", harnessState: "running" });
+  storage.runRows.set(cancelRunId, { ...pending, status: "running", harnessState: "running" });
   const cancelPromise = engine.executeHarnessRun(cancelRunId);
   await new Promise((r) => setTimeout(r, 20));
   function steer(id: string, expectedVersion?: number) {

@@ -1,19 +1,6 @@
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import test from "node:test";
-import type { WorkspaceEvent } from "@kipivo/protocol/client";
-import type {
-  Approval,
-  ApprovalStatus,
-  Checkpoint,
-  Project,
-  PtySession,
-  ReviewComment,
-  Run,
-  RunStatus,
-  Task,
-  Workspace,
-} from "@kipivo/protocol/domain";
 import type { CoreToRunnerMessage, RunnerToCoreMessage } from "@kipivo/protocol/runner";
 import {
   KipivoCoreEngine,
@@ -22,217 +9,13 @@ import {
   redactSecrets,
   SkillRegistry,
   type ClockPort,
-  type CommandReceiptPortRecord,
   type HarnessAdapterPort,
   type HashPort,
   type IdGeneratorPort,
-  type OutboxPortRecord,
   type RunnerPort,
-  type StoragePort,
 } from "./index.js";
 
-class InMemoryStorage implements StoragePort {
-  getWorkspaceBot() {
-    return undefined;
-  }
-  workspaces = new Map<string, Workspace>();
-  projects = new Map<string, Project>();
-  tasks = new Map<string, Task>();
-  runs = new Map<string, Run>();
-  approvals = new Map<string, Approval>();
-  checkpoints = new Map<string, Checkpoint>();
-  ptys = new Map<string, PtySession>();
-  reviewComments = new Map<string, ReviewComment>();
-  receipts = new Map<string, CommandReceiptPortRecord>();
-  events: WorkspaceEvent[] = [];
-  seqByWorkspace = new Map<string, number>();
-  outbox: OutboxPortRecord[] = [];
-  outboxId = 0;
-
-  runInTransaction<T>(fn: () => T): T {
-    return fn();
-  }
-  insertWorkspace(ws: Workspace): void {
-    this.workspaces.set(ws.id, ws);
-  }
-  getWorkspace(id: string): Workspace | null {
-    return this.workspaces.get(id) ?? null;
-  }
-  listWorkspaces(): Workspace[] {
-    return [...this.workspaces.values()];
-  }
-  insertProject(project: Project): void {
-    this.projects.set(project.id, project);
-  }
-  getProject(id: string): Project | null {
-    return this.projects.get(id) ?? null;
-  }
-  listProjects(workspaceId: string): Project[] {
-    return [...this.projects.values()].filter((p) => p.workspaceId === workspaceId);
-  }
-  insertTask(task: Task): void {
-    this.tasks.set(task.id, task);
-  }
-  getTask(id: string): Task | null {
-    return this.tasks.get(id) ?? null;
-  }
-  insertRun(run: Run): void {
-    this.runs.set(run.id, run);
-  }
-  getRun(id: string): Run | null {
-    return this.runs.get(id) ?? null;
-  }
-  getRunByExecutionId(executionId: string): Run | null {
-    return [...this.runs.values()].find((r) => r.executionId === executionId) ?? null;
-  }
-  listRunsByStatuses(statuses: readonly RunStatus[]): Run[] {
-    return [...this.runs.values()].filter((r) => statuses.includes(r.status));
-  }
-  updateRunState(
-    id: string,
-    expectedVersion: number,
-    patch: { status: RunStatus; worktreePath?: string; baseSha?: string; updatedAt: string },
-  ): Run | null {
-    const existing = this.runs.get(id);
-    if (!existing || existing.version !== expectedVersion) return null;
-    const updated: Run = {
-      ...existing,
-      status: patch.status,
-      ...(patch.worktreePath ? { worktreePath: patch.worktreePath } : {}),
-      ...(patch.baseSha ? { baseSha: patch.baseSha } : {}),
-      updatedAt: patch.updatedAt,
-      version: existing.version + 1,
-    };
-    this.runs.set(id, updated);
-    return updated;
-  }
-  insertApproval(approval: Approval): void {
-    this.approvals.set(approval.id, approval);
-  }
-  listApprovals(workspaceId: string) {
-    return [...this.approvals.values()].filter((a) => a.workspaceId === workspaceId);
-  }
-  getApproval(id: string): Approval | null {
-    return this.approvals.get(id) ?? null;
-  }
-  resolveApproval(
-    id: string,
-    expectedVersion: number,
-    status: ApprovalStatus,
-    resolvedAt: string,
-  ): Approval | null {
-    const existing = this.approvals.get(id);
-    if (!existing || existing.version !== expectedVersion || existing.status !== "pending") {
-      return null;
-    }
-    const updated: Approval = {
-      ...existing,
-      status,
-      resolvedAt,
-      version: existing.version + 1,
-    };
-    this.approvals.set(id, updated);
-    return updated;
-  }
-  insertCheckpoint(checkpoint: Checkpoint): void {
-    this.checkpoints.set(checkpoint.id, checkpoint);
-  }
-  getCheckpoint(id: string): Checkpoint | null {
-    return this.checkpoints.get(id) ?? null;
-  }
-  insertPtySession(pty: PtySession): void {
-    this.ptys.set(pty.id, pty);
-  }
-  listActivePtyIds() {
-    return [];
-  }
-  hasWorkspaceEvent(ws: string, id: string, entity: string) {
-    return this.events.some(
-      (e) => e.workspaceId === ws && e.eventId === id && e.entityId === entity,
-    );
-  }
-  getPtySession(id: string): PtySession | null {
-    return this.ptys.get(id) ?? null;
-  }
-  updatePtySession(id: string, patch: { cols?: number; rows?: number; active?: boolean }): void {
-    const existing = this.ptys.get(id);
-    if (!existing) return;
-    this.ptys.set(id, { ...existing, ...patch });
-  }
-  insertReviewComment(comment: ReviewComment): void {
-    this.reviewComments.set(comment.id, comment);
-  }
-  getReviewComment(id: string): ReviewComment | null {
-    return this.reviewComments.get(id) ?? null;
-  }
-  listReviewComments(runId: string): ReviewComment[] {
-    return [...this.reviewComments.values()].filter((c) => c.runId === runId);
-  }
-  resolveReviewComment(
-    id: string,
-    expectedVersion: number,
-    resolvedAt: string,
-  ): ReviewComment | null {
-    const existing = this.reviewComments.get(id);
-    if (!existing || existing.version !== expectedVersion || existing.status !== "open") {
-      return null;
-    }
-    const updated: ReviewComment = {
-      ...existing,
-      status: "resolved",
-      resolvedAt,
-      version: existing.version + 1,
-    };
-    this.reviewComments.set(id, updated);
-    return updated;
-  }
-  getCommandReceipt(commandId: string): CommandReceiptPortRecord | null {
-    return this.receipts.get(commandId) ?? null;
-  }
-  hasDeviceNonce(deviceId: string, nonce: string): boolean {
-    return [...this.receipts.values()].some((r) => r.deviceId === deviceId && r.nonce === nonce);
-  }
-  insertCommandReceipt(receipt: CommandReceiptPortRecord): void {
-    this.receipts.set(receipt.commandId, receipt);
-  }
-  appendWorkspaceEvent(event: Omit<WorkspaceEvent, "workspaceSeq">): WorkspaceEvent {
-    const nextSeq = (this.seqByWorkspace.get(event.workspaceId) ?? 0) + 1;
-    this.seqByWorkspace.set(event.workspaceId, nextSeq);
-    const full: WorkspaceEvent = { ...event, workspaceSeq: nextSeq };
-    this.events.push(full);
-    return full;
-  }
-  listWorkspaceEventsAfter(workspaceId: string, afterSeq: number, limit = 200): WorkspaceEvent[] {
-    return this.events
-      .filter((e) => e.workspaceId === workspaceId && e.workspaceSeq > afterSeq)
-      .slice(0, limit);
-  }
-  enqueueOutbox(dedupeKey: string, kind: string, payload: unknown, nowIso: string): void {
-    if (this.outbox.some((o) => o.dedupeKey === dedupeKey)) return;
-    this.outboxId += 1;
-    this.outbox.push({
-      id: this.outboxId,
-      dedupeKey,
-      kind,
-      payloadJson: JSON.stringify(payload),
-      status: "pending",
-      attempts: 0,
-      createdAt: nowIso,
-      updatedAt: nowIso,
-    });
-  }
-  listPendingOutbox(): OutboxPortRecord[] {
-    return this.outbox.filter((o) => o.status === "pending");
-  }
-  markOutboxStatus(id: number, status: OutboxPortRecord["status"], nowIso: string): void {
-    const item = this.outbox.find((o) => o.id === id);
-    if (item) {
-      item.status = status;
-      item.attempts += 1;
-      item.updatedAt = nowIso;
-    }
-  }
-}
+import { InMemoryStorage } from "./test-support/in-memory-storage.js";
 
 class FakeRunner implements RunnerPort {
   sent: CoreToRunnerMessage[] = [];
@@ -313,10 +96,10 @@ test("idempotent commandId, optimistic concurrency, digest checks, and reconcili
   const duplicate = engine.executeCommand(taskCmd);
   assert.equal(duplicate.ok, true);
   assert.equal(duplicate.replayed, true);
-  assert.equal(storage.tasks.size, 1);
+  assert.equal(storage.taskRows.size, 1);
 
   const taskId = String(first.data.taskId);
-  assert.equal(storage.getTask(taskId)?.prompt.includes("[REDACTED]"), true);
+  assert.equal(storage.tasks.get(taskId)?.prompt.includes("[REDACTED]"), true);
 
   const startRes = engine.executeCommand({
     v: 1,
@@ -341,7 +124,7 @@ test("idempotent commandId, optimistic concurrency, digest checks, and reconcili
     worktreePath: "/tmp/wt/1",
     acceptedAt: "2026-12-11T08:00:01.000Z",
   });
-  assert.equal(storage.getRun(runId)?.status, "running");
+  assert.equal(storage.runs.get(runId)?.status, "running");
 
   const digest = "b".repeat(64);
   runner.emit({
@@ -352,7 +135,7 @@ test("idempotent commandId, optimistic concurrency, digest checks, and reconcili
     summary: "Run tests",
     digest,
   });
-  assert.equal(storage.getRun(runId)?.status, "awaiting_approval");
+  assert.equal(storage.runs.get(runId)?.status, "awaiting_approval");
 
   const wrongDigest = engine.executeCommand({
     v: 1,
@@ -416,7 +199,7 @@ test("idempotent commandId, optimistic concurrency, digest checks, and reconcili
     type: "execution.reconcile.result",
     entries: [{ executionId, state: "unknown", lastSpoolSeq: 3 }],
   });
-  assert.equal(storage.getRun(runId)?.status, "unknown");
+  assert.equal(storage.runs.get(runId)?.status, "unknown");
 });
 
 test("HarnessAdapter tool calls pass through PolicyEngine -> Approval(digest) -> RunnerPort", async () => {
@@ -474,7 +257,7 @@ test("HarnessAdapter tool calls pass through PolicyEngine -> Approval(digest) ->
 
   const harnessPromise = engine.executeHarnessRun(runId);
 
-  const pendingApprovals = [...storage.approvals.values()];
+  const pendingApprovals = [...storage.approvalRows.values()];
   assert.equal(pendingApprovals.length, 1);
   const apr = pendingApprovals[0]!;
 
@@ -625,13 +408,13 @@ test("review.comment.add persists line-range annotation, optionally steers run, 
   assert.equal(addRes.data.steered, true);
   const commentId = String(addRes.data.commentId);
 
-  const comments = storage.listReviewComments(runId);
+  const comments = storage.reviews.list(runId);
   assert.equal(comments.length, 1);
   assert.equal(comments[0]?.lineStart, 42);
   assert.equal(comments[0]?.lineEnd, 45);
   assert.equal(comments[0]?.body.includes("supersecretvalue999"), false);
 
-  const events = storage.listWorkspaceEventsAfter(ws.id, 0);
+  const events = storage.events.listAfter({ workspaceId: ws.id, afterSeq: 0 });
   const steerEv = events.find((e) => e.kind === "run.steered");
   assert.ok(steerEv);
   assert.equal(
@@ -730,7 +513,7 @@ test("run.fork creates child run in Run DAG pinned to checkpoint commitSha", () 
   if (!parentRes.ok) return;
   const parentRunId = String(parentRes.data.runId);
 
-  storage.insertCheckpoint({
+  storage.checkpoints.insert({
     id: "cp_branch_point",
     workspaceId: ws.id,
     runId: parentRunId,
@@ -757,7 +540,7 @@ test("run.fork creates child run in Run DAG pinned to checkpoint commitSha", () 
   });
   assert.equal(forkRes.ok, true);
   if (!forkRes.ok) return;
-  const child = storage.getRun(String(forkRes.data.runId));
+  const child = storage.runs.get(String(forkRes.data.runId));
   assert.ok(child);
   assert.equal(child.parentRunId, parentRunId);
   assert.equal(child.forkFromCheckpointId, "cp_branch_point");

@@ -79,8 +79,7 @@ export function initialDecision(event: AssistantEvent, policy: AssistantPolicy) 
 export function finalizeDecision(
   event: AssistantEvent,
   policy: AssistantPolicy,
-  notify: boolean,
-  busy: boolean,
+  { notify, busy }: { notify: boolean; busy: boolean },
 ) {
   const decision =
     event.kind === "approval"
@@ -106,12 +105,20 @@ export function matchesWorkflow(flow: Workflow, event: AssistantEvent) {
 }
 
 export function noticeDelivery(
-  policy: AssistantPolicy,
-  focused: boolean,
-  localHour: number,
-  recent: number,
+  policy: Pick<AssistantPolicy, "notify" | "quietFrom" | "quietUntil" | "hourly">,
+  { focused, localHour, recent }: { focused: boolean; localHour: number; recent: number },
 ) {
-  if (!policy.notify || focused) return "in_app";
-  const quiet = isWithinQuietWindow(localHour, policy.quietFrom, policy.quietUntil);
-  return quiet || recent >= policy.hourly ? "deferred" : "sent";
+  if (!policy.notify) return "in_app";
+  const { decision } = evaluateNotificationGate({
+    urgency: "normal",
+    desktopActive: focused,
+    currentHour: localHour,
+    quietStartHour: policy.quietFrom,
+    quietEndHour: policy.quietUntil,
+    recentCount: recent,
+    maxPerHour: policy.hourly,
+  });
+  // The inbox retains over-budget items for the next window.
+  if (decision === "in_app_only") return "in_app";
+  return decision === "notify_now" ? "sent" : "deferred";
 }

@@ -1,4 +1,4 @@
-import type { CommandBody, CommandEnvelope } from "@kipivo/protocol/client";
+import type { Body, CommandParams } from "./commands/context.js";
 import { canTransitionRun, type Approval, type Run } from "@kipivo/protocol/domain";
 import type { CoreToRunnerMessage } from "@kipivo/protocol/runner";
 import { buildRunGrantKey, computeApprovalDigest, redactSecrets } from "../policy/index.js";
@@ -30,7 +30,7 @@ export class ApprovalCoordinator {
   preview(workspaceId: string, id: string, digest: string): string | null {
     const waiter = this.#pendingApprovals.get(id);
     if (!waiter) return null;
-    const approval = this.#ctx.storage.getApproval(id);
+    const approval = this.#ctx.storage.approvals.get(id);
     if (
       !approval ||
       approval.workspaceId !== workspaceId ||
@@ -55,14 +55,16 @@ export class ApprovalCoordinator {
   }
 
   handleRespondCommand(
-    envelope: CommandEnvelope,
-    body: Extract<CommandBody, { type: "approval.respond" }>,
-    nowMs: number,
-    nowIso: string,
-    txOut: TxSideEffects,
-    saveReceipt: (res: CommandResult) => CommandResult,
+    {
+      envelope,
+      nowMs,
+      nowIso,
+      txOut,
+      saveReceipt,
+    }: Pick<CommandParams, "envelope" | "nowMs" | "nowIso" | "txOut" | "saveReceipt">,
+    body: Body<"approval.respond">,
   ): CommandResult {
-    const approval = this.#ctx.storage.getApproval(body.approvalId);
+    const approval = this.#ctx.storage.approvals.get(body.approvalId);
     if (!approval || approval.workspaceId !== envelope.workspaceId) {
       return {
         ok: false,
@@ -71,7 +73,7 @@ export class ApprovalCoordinator {
         message: `Approval ${body.approvalId} not found`,
       };
     }
-    if (body.scopeGrant === "run" && this.#ctx.storage.getWorkspaceBot(envelope.workspaceId)) {
+    if (body.scopeGrant === "run" && this.#ctx.storage.bots.forWorkspace(envelope.workspaceId)) {
       return {
         ok: false,
         commandId: envelope.commandId,
@@ -113,12 +115,12 @@ export class ApprovalCoordinator {
     }
 
     const nextStatus = body.decision === "allow" ? "allowed" : "denied";
-    const resolved = this.#ctx.storage.resolveApproval(
-      approval.id,
-      approval.version,
-      nextStatus,
-      nowIso,
-    );
+    const resolved = this.#ctx.storage.approvals.resolve({
+      id: approval.id,
+      expectedVersion: approval.version,
+      status: nextStatus,
+      resolvedAt: nowIso,
+    });
     if (!resolved) {
       return {
         ok: false,
@@ -128,15 +130,19 @@ export class ApprovalCoordinator {
       };
     }
 
-    const run = this.#ctx.storage.getRun(approval.runId);
+    const run = this.#ctx.storage.runs.get(approval.runId);
     if (run && run.status === "awaiting_approval") {
-      this.#ctx.storage.updateRunState(run.id, run.version, {
-        status: "running",
-        updatedAt: nowIso,
+      this.#ctx.storage.runs.updateState({
+        id: run.id,
+        expectedVersion: run.version,
+        patch: {
+          status: "running",
+          updatedAt: nowIso,
+        },
       });
     }
 
-    txOut.emittedEvent = this.#ctx.storage.appendWorkspaceEvent({
+    txOut.emittedEvent = this.#ctx.storage.events.append({
       eventId: this.#ctx.ids.next("ev"),
       workspaceId: envelope.workspaceId,
       at: nowIso,
@@ -159,12 +165,12 @@ export class ApprovalCoordinator {
       decision: body.decision,
       digest: resolved.digest,
     };
-    this.#ctx.storage.enqueueOutbox(
-      `approval.resolved:${resolved.id}`,
-      "runner.send",
-      runnerMsg,
+    this.#ctx.storage.outbox.enqueue({
+      dedupeKey: `approval.resolved:${resolved.id}`,
+      kind: "runner.send",
+      payload: runnerMsg,
       nowIso,
-    );
+    });
 
     txOut.resolvedApprovalSignal = {
       approvalId: resolved.id,
@@ -197,11 +203,16 @@ export class ApprovalCoordinator {
   #expire(id: string) {
     const at = this.#ctx.clock.nowIso();
     const event = this.#ctx.storage.runInTransaction(() => {
-      const a = this.#ctx.storage.getApproval(id);
+      const a = this.#ctx.storage.approvals.get(id);
       if (!a || a.status !== "pending") return;
-      const updated = this.#ctx.storage.resolveApproval(id, a.version, "expired", at);
+      const updated = this.#ctx.storage.approvals.resolve({
+        id,
+        expectedVersion: a.version,
+        status: "expired",
+        resolvedAt: at,
+      });
       if (updated)
-        return this.#ctx.storage.appendWorkspaceEvent({
+        return this.#ctx.storage.events.append({
           eventId: this.#ctx.ids.next("ev"),
           workspaceId: a.workspaceId,
           at,
@@ -215,9 +226,9 @@ export class ApprovalCoordinator {
     if (event) this.#dispatcher.emitWorkspaceEvent(event);
   }
   expireOrphans(runId: string): void {
-    const run = this.#ctx.storage.getRun(runId);
+    const run = this.#ctx.storage.runs.get(runId);
     if (!run) return;
-    for (const approval of this.#ctx.storage.listApprovals(run.workspaceId)) {
+    for (const approval of this.#ctx.storage.approvals.list(run.workspaceId)) {
       if (approval.runId === runId && approval.status === "pending") this.#expire(approval.id);
     }
   }
@@ -235,10 +246,12 @@ export class ApprovalCoordinator {
   async awaitApprovalForTool(
     run: Run,
     request: HarnessToolRequest,
-    reason: string,
-    signal: AbortSignal,
-    onTimeout: () => void,
-    filePreview?: FilePreview,
+    {
+      reason,
+      signal,
+      onTimeout,
+      filePreview,
+    }: { reason: string; signal: AbortSignal; onTimeout: () => void; filePreview?: FilePreview },
   ): Promise<"allow" | "deny"> {
     if (signal.aborted) return "deny";
     const nowIso = this.#ctx.clock.nowIso();
@@ -264,15 +277,19 @@ export class ApprovalCoordinator {
     };
 
     const event = this.#ctx.storage.runInTransaction(() => {
-      const latestRun = this.#ctx.storage.getRun(run.id);
+      const latestRun = this.#ctx.storage.runs.get(run.id);
       if (latestRun && canTransitionRun(latestRun.status, "awaiting_approval")) {
-        this.#ctx.storage.updateRunState(latestRun.id, latestRun.version, {
-          status: "awaiting_approval",
-          updatedAt: nowIso,
+        this.#ctx.storage.runs.updateState({
+          id: latestRun.id,
+          expectedVersion: latestRun.version,
+          patch: {
+            status: "awaiting_approval",
+            updatedAt: nowIso,
+          },
         });
       }
-      this.#ctx.storage.insertApproval(approval);
-      return this.#ctx.storage.appendWorkspaceEvent({
+      this.#ctx.storage.approvals.insert(approval);
+      return this.#ctx.storage.events.append({
         eventId: this.#ctx.ids.next("ev"),
         workspaceId: run.workspaceId,
         at: nowIso,

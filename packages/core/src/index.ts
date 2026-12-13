@@ -46,7 +46,6 @@ export {
 } from "./policy/index.js";
 export type {
   ClockPort,
-  CommandReceiptPortRecord,
   HarnessAdapterPort,
   HarnessRunContext,
   HarnessRunResult,
@@ -54,9 +53,7 @@ export type {
   HarnessToolResponse,
   HashPort,
   IdGeneratorPort,
-  OutboxPortRecord,
   RunnerPort,
-  StoragePort,
 } from "./ports/index.js";
 export {
   parseSkillDocument,
@@ -67,3 +64,5 @@ export {
 } from "./skills/index.js";
 export { BotService } from "./bot/service.js";
 export type { BotAnswerPort, BotFolderPort, BotRepository } from "./ports/bot.js";
+
+export type * from "./ports/storage.js";

@@ -12,7 +12,7 @@ export function writableTarget(ctx: EngineContext, bot: Bot | undefined, project
 export function authorizedRun(
   ctx: EngineContext,
   run: Run,
-  bot = ctx.storage.getWorkspaceBot(run.workspaceId),
+  bot = ctx.storage.bots.forWorkspace(run.workspaceId),
 ) {
   return run.environment === bot?.environment && writableTarget(ctx, bot, run.projectId);
 }

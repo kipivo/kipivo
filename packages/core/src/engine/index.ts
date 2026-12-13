@@ -111,8 +111,8 @@ export class KipivoCoreEngine {
       version: 1,
     };
     const event = this.#ctx.storage.runInTransaction(() => {
-      this.#ctx.storage.insertWorkspace(ws);
-      return this.#ctx.storage.appendWorkspaceEvent({
+      this.#ctx.storage.workspaces.insert(ws);
+      return this.#ctx.storage.events.append({
         eventId: this.#ctx.ids.next("ev"),
         workspaceId: ws.id,
         at: now,
@@ -134,7 +134,8 @@ export class KipivoCoreEngine {
     rootPath: string;
     defaultBranch?: string;
   }): Project {
-    if (this.#ctx.storage.getWorkspaceBot(input.workspaceId)) throw new Error("BOT_BIND_REQUIRED");
+    if (this.#ctx.storage.bots.forWorkspace(input.workspaceId))
+      throw new Error("BOT_BIND_REQUIRED");
     const now = this.#ctx.clock.nowIso();
     const project: Project = {
       id: this.#ctx.ids.next("proj"),
@@ -148,8 +149,8 @@ export class KipivoCoreEngine {
       version: 1,
     };
     const event = this.#ctx.storage.runInTransaction(() => {
-      this.#ctx.storage.insertProject(project);
-      return this.#ctx.storage.appendWorkspaceEvent({
+      this.#ctx.storage.projects.insert(project);
+      return this.#ctx.storage.events.append({
         eventId: this.#ctx.ids.next("ev"),
         workspaceId: project.workspaceId,
         at: now,
@@ -200,7 +201,7 @@ export class KipivoCoreEngine {
             : value,
       ),
     );
-    const existingReceipt = this.#ctx.storage.getCommandReceipt(envelope.commandId);
+    const existingReceipt = this.#ctx.storage.receipts.get(envelope.commandId);
     if (existingReceipt) {
       const { digest: recorded, result: parsed } = JSON.parse(existingReceipt.resultJson) as {
         digest: string;
@@ -225,7 +226,12 @@ export class KipivoCoreEngine {
       };
     }
 
-    if (this.#ctx.storage.hasDeviceNonce(envelope.deviceId, envelope.nonce)) {
+    if (
+      this.#ctx.storage.receipts.hasDeviceNonce({
+        deviceId: envelope.deviceId,
+        nonce: envelope.nonce,
+      })
+    ) {
       return {
         ok: false,
         commandId: envelope.commandId,
@@ -257,7 +263,7 @@ export class KipivoCoreEngine {
     const result = this.#ctx.storage.runInTransaction<CommandResult>(() => {
       const saveReceipt = (res: CommandResult): CommandResult => {
         if (res.ok) {
-          this.#ctx.storage.insertCommandReceipt({
+          this.#ctx.storage.receipts.insert({
             commandId: envelope.commandId,
             workspaceId: envelope.workspaceId,
             deviceId: envelope.deviceId,
@@ -324,8 +330,9 @@ export class KipivoCoreEngine {
     // Recover executions by identity; other side effects require fresh user intent.
     const { storage, clock } = this.#ctx;
     storage.runInTransaction(() => {
-      for (const row of storage.listPendingOutbox(-1)) {
-        if (row.kind === "runner.send") storage.markOutboxStatus(row.id, "failed", clock.nowIso());
+      for (const row of storage.outbox.listPending(-1)) {
+        if (row.kind === "runner.send")
+          storage.outbox.markStatus({ id: row.id, status: "failed", nowIso: clock.nowIso() });
       }
     });
   }
@@ -351,7 +358,7 @@ export class KipivoCoreEngine {
     const count = this.#harnessExecutor.handleRunnerDisconnect(reason);
     this.#runnerEvents.interruptChecks();
     if (this.#ctx.onRunClaimed) {
-      for (const run of this.#ctx.storage.listRunsByStatuses([
+      for (const run of this.#ctx.storage.runs.listByStatuses([
         "dispatching",
         "running",
         "awaiting_approval",
