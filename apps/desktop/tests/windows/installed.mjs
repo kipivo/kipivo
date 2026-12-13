@@ -9,6 +9,7 @@ import {
   mkdirSync,
   mkdtempSync,
   readdirSync,
+  rmSync,
   writeFileSync,
 } from "node:fs";
 import { createServer } from "node:net";
@@ -26,6 +27,7 @@ const installer = join(bundle, files[0]);
 const home = join(process.env.LOCALAPPDATA, "Kipivo");
 assert.ok(!existsSync(home), "Use a clean runner without a prior Kipivo installation");
 const temp = mkdtempSync(join(process.env.RUNNER_TEMP, "kipivo-"));
+const profile = mkdtempSync(join(process.env.LOCALAPPDATA, "KipivoWebViewTest-"));
 const output = resolve("windows-results");
 mkdirSync(output, { recursive: true });
 const steps = [];
@@ -57,8 +59,8 @@ async function openDesktop(exe) {
     env: {
       ...process.env,
       KIPIVO_STATE_DIR: join(temp, "state"),
-      WEBVIEW2_USER_DATA_FOLDER: join(temp, "webview"),
-      WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS: `--remote-debugging-port=${port} --remote-debugging-address=127.0.0.1`,
+      WEBVIEW2_USER_DATA_FOLDER: profile,
+      WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS: `--remote-debugging-port=${port}`,
     },
   });
   await once(child, "spawn");
@@ -67,18 +69,53 @@ async function openDesktop(exe) {
 
 async function attach({ child, endpoint }) {
   const deadline = Date.now() + 60000;
+  let lastError;
   while (Date.now() < deadline) {
     if (child.exitCode !== null)
       throw Error("Kipivo exited before WebView2 initialized: " + child.exitCode);
-    const targets = await fetch(endpoint + "/json/list", { signal: AbortSignal.timeout(1500) })
-      .then((r) => r.json())
-      .catch(() => []);
-    if (targets.some((t) => t.type === "page" && /^https?:\/\/tauri\.localhost\//.test(t.url))) {
-      return chromium.connectOverCDP(endpoint, { timeout: 15000 });
+    try {
+      const browser = await chromium.connectOverCDP(endpoint, { timeout: 5000 });
+      record("WebView2 connected");
+      return browser;
+    } catch (error) {
+      lastError = error;
+      await delay(500);
     }
-    await delay(300);
   }
-  throw Error("Packaged tauri.localhost page did not start in WebView2");
+  throw lastError;
+}
+
+async function mainWindow(browser) {
+  const context = browser.contexts()[0];
+  assert.ok(context, "WebView2 has no browser context");
+  const main = context.pages()[0] ?? (await context.waitForEvent("page", { timeout: 20000 }));
+  main.on("pageerror", (e) => console.error("WebView2 page error:", e.name));
+  main.on("requestfailed", (r) =>
+    console.error("WebView2 failed request:", r.resourceType(), r.failure()?.errorText),
+  );
+  await main.waitForURL(
+    (url) =>
+      url.hostname === "tauri.localhost" ||
+      (url.protocol === "tauri:" && url.hostname === "localhost"),
+    { timeout: 20000, waitUntil: "domcontentloaded" },
+  );
+  return main;
+}
+
+function diagnose(app, browser) {
+  if (!app) return;
+  const origins = browser
+    ?.contexts()
+    .flatMap((ctx) => ctx.pages().map((page) => new URL(page.url()).origin));
+  console.log("WebView2 origins", origins);
+  const probe = `
+    $p=Get-Process -Id ${app.child.pid} -ErrorAction SilentlyContinue
+    if($p) { "Main window handle: $($p.MainWindowHandle), responding: $($p.Responding)" }
+    "WebView2 child count: $(@(Get-CimInstance Win32_Process -Filter 'ParentProcessId=${app.child.pid}' | Where-Object Name -eq 'msedgewebview2.exe').Count)"
+    "Runtime versions:"
+    Get-ChildItem -Directory "${process.env["ProgramFiles(x86)"]}\Microsoft\EdgeWebView\Application" -ErrorAction SilentlyContinue | Select-Object -ExpandProperty Name
+    exit 0`;
+  console.log(execute("powershell.exe", ["-NoProfile", "-NonInteractive", "-Command", probe]));
 }
 
 async function verifyWindow(page) {
@@ -138,15 +175,19 @@ try {
   record("NSIS silent install and bundled Node, CLI and Runner");
   app = await openDesktop(exe);
   browser = await attach(app);
-  page = browser
-    .contexts()
-    .flatMap((ctx) => ctx.pages())
-    .find((p) => /^https?:\/\/tauri\.localhost\//.test(p.url()));
-  assert.ok(page, "Missing packaged WebView2 page");
+  page = await mainWindow(browser);
   await verifyWindow(page);
 } catch (error) {
-  if (page)
-    await page.screenshot({ path: join(output, "failure.png"), timeout: 5000 }).catch(() => {});
+  try {
+    diagnose(app, browser);
+  } catch {
+    console.warn("Process diagnostics unavailable");
+  }
+  const failedPage = page ?? browser?.contexts()[0]?.pages()[0];
+  if (failedPage)
+    await failedPage
+      .screenshot({ path: join(output, "failure.png"), timeout: 5000 })
+      .catch(() => {});
   throw error;
 } finally {
   await browser?.close().catch(() => {});
@@ -155,6 +196,7 @@ try {
     app.child.kill();
     await exited;
   }
+  rmSync(profile, { recursive: true, force: true, maxRetries: 10, retryDelay: 250 });
   const uninstall = join(home, "uninstall.exe");
   if (existsSync(uninstall)) {
     execute(uninstall, ["/S"]);
