@@ -1,0 +1,147 @@
+apps/desktop/src/lib/bot-delivery.ts
+  s_d4677f991ef9c9::t_e6110ffe8e21a6 1-35,38-39,41-83
+  s_d4677f991ef9c9::t_d7867e93461797 36-37,40
+apps/desktop/src/lib/bot-drafts.ts
+  s_d4677f991ef9c9::t_e6110ffe8e21a6 29-30
+apps/desktop/src/lib/bot-follow-up.ts
+  s_d4677f991ef9c9::t_3609e2ae7c0b64 5-24
+apps/desktop/src/components/bot-chat-controls.tsx
+  s_d4677f991ef9c9::t_aa6cc87fac3a77 2,6-8,40-44,49-50,54-56,58-71,75,79,82,84,86,91-98,100-102,104-108,110-112,118-124,126
+  s_d4677f991ef9c9::t_3609e2ae7c0b64 3-4,45-48,51-53,57,78,85,87-88,99,103,109,113-117
+apps/desktop/src/lib/bot-scope.ts
+  s_d4677f991ef9c9::t_e6110ffe8e21a6 1,27-41
+  s_d4677f991ef9c9::t_69a9bd096e11d2 42
+apps/desktop/src/components/bot-pane.tsx
+  s_d4677f991ef9c9::t_3609e2ae7c0b64 944
+  s_d4677f991ef9c9::t_aa6cc87fac3a77 9,41,182,186,324,712,972-979,987-992,994-1004
+  s_d4677f991ef9c9::t_9d9bd0cbd5a0d0 10,102-104,292-296,301,303-307,309,326-329,344-345,892,945-952,980,982-986
+  s_d4677f991ef9c9::t_776a46f5220715 13,156-167,248,963,993
+  s_d4677f991ef9c9::t_66d49a0c78efba 1-4,6,8,11,24,32,107,109,126-145,188,264,281,308,330-337,340-343,346,398,411,419,421,665,688-711,713-736,762-767,771-784,920,981
+apps/cli/src/uds-client.test.ts
+  s_d4677f991ef9c9::t_b9a8cd14024dd3 9-55
+  s_d4677f991ef9c9::t_de16c3fd4b73a9 1-8
+apps/desktop/src/components/bot-workbench-chat.tsx
+  s_d4677f991ef9c9::t_aa6cc87fac3a77 1,9,38-40,45,91,93,97-99,104,112,115-116,128,130-131,198,219,221,224,226-227,230,263-264
+  s_d4677f991ef9c9::t_3609e2ae7c0b64 223,228-229,231,236-262
+  s_d4677f991ef9c9::t_7798cffd0bcec4 220
+apps/desktop/tests/bot-follow-up.test.mjs
+  s_d4677f991ef9c9::t_3609e2ae7c0b64 3,34-47
+  s_d4677f991ef9c9::t_377d4b91f4b035 48
+apps/desktop/src/components/bot-plans.tsx
+  s_d4677f991ef9c9::t_9d9bd0cbd5a0d0 22,41,89-115,153
+  s_d4677f991ef9c9::t_7b4ed6018c71ae 10,21,154-158
+apps/desktop/tests/bot-drafts.test.mjs
+  s_d4677f991ef9c9::t_2623afa7c80b7a 67-86
+apps/desktop/tests/bot-delivery.test.mjs
+  s_d4677f991ef9c9::t_2623afa7c80b7a 1-7,9,11-20,22-34,36-57,59-76,78-79
+  s_d4677f991ef9c9::t_f3f0c22f6ad78e 8,10,21,35,58,77
+apps/desktop/src/components/bot-request-error.ts
+  s_d4677f991ef9c9::t_9d9bd0cbd5a0d0 6
+  s_d4677f991ef9c9::t_cefb1eb2a7dac8 2
+apps/desktop/src/components/use-bot-delivery.ts
+  s_d4677f991ef9c9::t_9d9bd0cbd5a0d0 1-9,11-41,43-60,62-76,78-114
+  s_d4677f991ef9c9::t_8a267e729c3014 10,42,61,77
+packages/i18n/src/desktop/bot-plans.ts
+  s_d4677f991ef9c9::t_9d9bd0cbd5a0d0 44-45,115-117
+  s_d4677f991ef9c9::t_21c7575f213b48 43
+apps/api/src/services/auth.service.ts
+  s_d4677f991ef9c9::t_b9a8cd14024dd3 325-334
+  s_d4677f991ef9c9::t_8e427682ee4839 324,335-338
+apps/api/src/auth-session.test.ts
+  s_d4677f991ef9c9::t_b9a8cd14024dd3 3-32
+  s_d4677f991ef9c9::t_39c48a96021b34 1-2,33
+apps/desktop/src/components/use-bot-draft.ts
+  s_d4677f991ef9c9::t_776a46f5220715 1-78
+apps/desktop/tests/bot-scope.test.mjs
+  s_d4677f991ef9c9::t_2623afa7c80b7a 3-6,8,50-62,64-68
+  s_d4677f991ef9c9::t_43943ca18d8e42 7,63,69
+tests/integration/assistant.test.mjs
+  s_d4677f991ef9c9::t_2623afa7c80b7a 345-362
+  s_d4677f991ef9c9::t_3051f9387982db 313-314,467-475
+.github/workflows/ci.yml
+  s_d4677f991ef9c9::t_f63fb03d73d196 43-47
+README.md
+  s_d4677f991ef9c9::t_e5e88958579973 63-73
+apps/cli/src/uds-client.ts
+  s_d4677f991ef9c9::t_5dcd371af2ead4 57-58,65-66,121,189-191
+apps/desktop/package.json
+  s_d4677f991ef9c9::t_80820c4a17e4e9 14,43
+apps/desktop/src/components/bot-history.tsx
+  s_d4677f991ef9c9::t_011311f73569c2 1-172
+apps/desktop/src/components/bot-task-confirmation.tsx
+  s_d4677f991ef9c9::t_533a04d4a06964 1-139
+apps/desktop/src/components/local-cockpit.tsx
+  s_d4677f991ef9c9::t_a045abfa28ea3c 1-2,37,62,301-341,966
+apps/desktop/src/components/use-bot-conversation.ts
+  s_d4677f991ef9c9::t_ea6191884ed3ee 1-122
+apps/desktop/src/components/use-run-commands.ts
+  s_d4677f991ef9c9::t_a812ce8bc4b1e7 1-186
+apps/desktop/src/components/use-run-review.ts
+  s_d4677f991ef9c9::t_9299cd25b7ac80 1-175
+apps/desktop/tests/composer/browser.mjs
+  s_d4677f991ef9c9::t_5ea666c252fef8 1-268
+apps/desktop/tests/composer/cockpit.jsx
+  s_d4677f991ef9c9::t_0051279a50cef9 1-71
+apps/desktop/tests/composer/fixture.jsx
+  s_d4677f991ef9c9::t_6c1dc3913623d2 1-144
+apps/desktop/tests/composer/index.html
+  s_d4677f991ef9c9::t_4d4e1a54d46e7c 1-8
+docs/operations/bot-library.md
+  s_d4677f991ef9c9::t_cc2b7121b135ea 20-23
+packages/core/src/bots.ts
+  s_d4677f991ef9c9::t_ecabace443d25d 217,224-243,245-246,274
+packages/core/src/ports/bot.ts
+  s_d4677f991ef9c9::t_a912fd2e7eb1d6 19-21
+packages/daemon/src/daemon-http.ts
+  s_d4677f991ef9c9::t_3f1a51046f9694 1-141
+packages/daemon/src/daemon-lifetime.test.ts
+  s_d4677f991ef9c9::t_359b3193d221a3 1-45
+packages/daemon/src/daemon-lifetime.ts
+  s_d4677f991ef9c9::t_0a4d6847043f00 1-28
+packages/daemon/src/daemon-rpc.ts
+  s_d4677f991ef9c9::t_54bba47a751e89 1-440
+packages/daemon/src/daemon-services.ts
+  s_d4677f991ef9c9::t_689b1c90efbf67 1-309
+packages/daemon/src/server.ts
+  s_d4677f991ef9c9::t_55f2116f73292d 1-4,6,10-13,15-16,18,62-63,65,67-69,76,88,99-101,106-107,109-111,113,124-130,134,138-141,154-162,171
+packages/storage/src/bot-store.ts
+  s_d4677f991ef9c9::t_34420d7913d279 137-151,153-154,173
+packages/storage/src/execution-ledger.ts
+  s_d4677f991ef9c9::t_4256bb58fec648 3-22,204-272
+packages/storage/src/index.ts
+  s_d4677f991ef9c9::t_aac01c9896e6f2 30-39
+packages/storage/src/proactive-store.ts
+  s_d4677f991ef9c9::t_6b1323f5f0c14c 1-433
+packages/storage/src/review-store.ts
+  s_d4677f991ef9c9::t_bc42355205aac3 1-107
+packages/storage/src/run-store.ts
+  s_d4677f991ef9c9::t_2ff8719100f930 1-587
+packages/storage/src/schema.ts
+  s_d4677f991ef9c9::t_22b551793ddee7 72
+packages/storage/src/search-store.ts
+  s_d4677f991ef9c9::t_56fde8ec251f09 1-63
+packages/storage/src/sqlite-storage.ts
+  s_d4677f991ef9c9::t_3351e056d9a203 1-16,29,64-67,79-82,301,304,307,310,313,316,336,339,342,350,353,356,359,362,365,368,371,374,401,413-414,418,424,427,430,433,436,439,442,493,496,499,502,505,508,511,514,517,520,523,526,529,532,535,538,541,544,551
+packages/storage/src/storage.test.ts
+  s_d4677f991ef9c9::t_05720257f3b4bf 6,130-199
+pnpm-lock.yaml
+  s_d4677f991ef9c9::t_a9b132b82e59a5 313-315,513-515,3287-3296,5894-5899
+pnpm-workspace.yaml
+  s_d4677f991ef9c9::t_6acdbe9d44b2a4 45
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.6.24",
+  "base_commit_sha": "dd49ddf4206616ce5de94578937118e4ccf9f576",
+  "prompts": {},
+  "sessions": {
+    "s_d4677f991ef9c9": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a26948-4d46-7850-be4d-bff71f744bc8",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "Zack <heyloyep@gmail.com>"
+    }
+  }
+}
