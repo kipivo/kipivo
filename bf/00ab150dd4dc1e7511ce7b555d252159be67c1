@@ -1,0 +1,35 @@
+apps/mobile/app.json
+  s_3dcbf66d763c93::t_54c2771426fbbe 7,17-21
+apps/desktop/src-tauri/src/lib.rs
+  s_3dcbf66d763c93::t_54c2771426fbbe 288,295-305
+apps/desktop/src-tauri/tauri.conf.json
+  s_3dcbf66d763c93::t_54c2771426fbbe 15-22,37
+apps/web/public/favicon.svg
+  s_3dcbf66d763c93::t_882764d15bb185 1-9
+apps/desktop/src/features/onboarding/desktop-sign-in.tsx
+  s_3dcbf66d763c93::t_54c2771426fbbe 228-233
+apps/desktop/src/routes/index.tsx
+  s_3dcbf66d763c93::t_54c2771426fbbe 14,23-36,52,158
+packages/ui/src/web/index.tsx
+  s_3dcbf66d763c93::t_882764d15bb185 126-134
+apps/web/src/routes/__root.tsx
+  s_3dcbf66d763c93::t_54c2771426fbbe 66-76
+apps/desktop/tests/stylesheet.test.mjs
+  s_3dcbf66d763c93::t_7dbd7aea92aca2 5-10
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.6.24",
+  "base_commit_sha": "bf00ab150dd4dc1e7511ce7b555d252159be67c1",
+  "prompts": {},
+  "sessions": {
+    "s_3dcbf66d763c93": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a273af-0154-7a22-b00b-ab2cbe8f1840",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "Zack <heyloyep@gmail.com>"
+    }
+  }
+}
