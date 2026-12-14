@@ -1,0 +1,55 @@
+apps/desktop/src/features/bot/bot-automations.tsx
+  s_e55190b31b2b4c::t_f5c741821706d8 516-522,535-539,557-563
+apps/desktop/src/features/bot/bot-chat-reminders.tsx
+  s_e55190b31b2b4c::t_0c1c469cb434e5 1-125
+apps/desktop/src/features/bot/bot-history.tsx
+  s_e55190b31b2b4c::t_1a5b5bca821bfd 88-99
+apps/desktop/src/features/bot/bot-messages.tsx
+  s_e55190b31b2b4c::t_ab3af784581d41 3,176-187
+apps/desktop/src/stores/bot-pane-store.ts
+  s_e55190b31b2b4c::t_2bb4942d209e23 134-164
+apps/desktop/tests/composer/browser.mjs
+  s_e55190b31b2b4c::t_085ce3aadf2420 117-146
+apps/desktop/tests/composer/fixture.jsx
+  s_e55190b31b2b4c::t_35c904572f2ec9 39-50,52-53,91-103,116-129
+apps/desktop/tests/stores.test.mjs
+  s_e55190b31b2b4c::t_72ef13f74ffe5d 124-162
+docs/operations/bot-workbench.md
+  s_e55190b31b2b4c::t_82991279cc8a43 36-41
+packages/daemon/src/bot/bot-answer.ts
+  s_e55190b31b2b4c::t_2e469dccf13813 1,174-178
+packages/daemon/src/bot/bot-automations.test.ts
+  s_e55190b31b2b4c::t_f08ade7ae25a21 248-251,825-891
+packages/daemon/src/bot/bot-automations.ts
+  s_e55190b31b2b4c::t_758f49518f7596 82,100-126,130,148-150,157-159,332,376-377,587-588,609-612,631-651
+packages/daemon/src/bot/bot-chat-shortcuts.ts
+  s_e55190b31b2b4c::t_e13332f699c214 1-184
+packages/daemon/src/bot/bot-chat-tools.test.ts
+  s_e55190b31b2b4c::t_2d20fc5497d2ea 2,104-126
+packages/daemon/src/bot/bot-chat-tools.ts
+  s_e55190b31b2b4c::t_5fb92f8d687ca6 208-213,318-322,332,356,360,453-455,469-470
+packages/daemon/src/shared/pi-model.ts
+  s_e55190b31b2b4c::t_a564c430cdac50 187-189
+packages/i18n/src/desktop/bot-tools.ts
+  s_e55190b31b2b4c::t_bca9820675b0f4 38-42,187-190
+packages/protocol/src/domain/bot-automations.ts
+  s_e55190b31b2b4c::t_bf1bbbc1ec2f1e 46
+tests/integration/bot.test.mjs
+  s_e55190b31b2b4c::t_7331c57976879d 2190-2231
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.6.24",
+  "base_commit_sha": "d9c61c795f2ac394ce0f78c49df844731487d57e",
+  "prompts": {},
+  "sessions": {
+    "s_e55190b31b2b4c": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a26aaa-d752-7e80-9400-c84c24230650",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "Zack <heyloyep@gmail.com>"
+    }
+  }
+}
