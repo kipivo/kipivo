@@ -82,6 +82,12 @@ test("ordinary language, quoted, negated and multi-location queries never perfor
     "检查项目里的天气代码",
     "你能解释天气 API 吗",
     "现在几点了？ 不要联网",
+    "/weather Madrid do not use the internet",
+    "/weather 北京 不要联网",
+    "/weather New York and Paris",
+    "不联网查道县的天气",
+    "No busques el tiempo en Madrid.",
+    "لا تبحث عن طقس القاهرة",
     "翻译 /weather 北京",
     "/weather 北京\n不要联网",
     "‘/weather Madrid’",
@@ -168,9 +174,14 @@ test("ambiguous places require a choice before a forecast, a region can resolve 
   assert.equal(forecasts, 1);
 });
 
-test("lookup failures return control to the model while cancellation propagates", async () => {
-  const { ask } = testTools({ fetchImpl: async () => new Response(null, { status: 503 }) });
-  assert.equal(await ask("/weather 北京"), undefined);
+test("service failures are distinct from missing locations and cancellation propagates", async () => {
+  const { ask, answerShortcut } = testTools({
+    locale: "zh-CN",
+    fetchImpl: async () => new Response(null, { status: 503 }),
+  });
+  const outcome = await answerShortcut("/weather 北京", AbortSignal.timeout(2000));
+  assert.equal(outcome.kind, "service_error");
+  assert.match("answer" in outcome ? outcome.answer : "", /服务暂时不可用/);
   await assert.rejects(ask("/weather 北京", AbortSignal.abort()), { name: "AbortError" });
 });
 
@@ -181,8 +192,39 @@ test("malformed forecast fields do not enter the local or model answer", async (
         ? Response.json({ results: [{ name: "Madrid", latitude: 40.41, longitude: -3.7 }] })
         : Response.json({ current: { temperature_2m: 15, time: "untrusted text" } }),
   });
-  assert.equal(await ask("/weather Madrid"), undefined);
+  assert.match((await ask("/weather Madrid")) ?? "", /unavailable/);
   const result = await invoke("get_weather", { location: "Madrid" });
   assert.equal(result.isError, true);
   assert.doesNotMatch(result.text, /untrusted text/);
+});
+
+test("preserve the original script and administrative qualifiers when matching names", async () => {
+  const requested: string[] = [];
+  const { invoke } = testTools({
+    fetchImpl: async (input) => {
+      const url = new URL(String(input));
+      if (url.hostname === "geocoding-api.open-meteo.com") {
+        requested.push(url.searchParams.get("name")!);
+        return Response.json({
+          results: [
+            { name: "道县", admin1: "湖南省", admin2: "永州市", latitude: 25.47, longitude: 111.6 },
+            {
+              name: "朝阳区",
+              admin1: "吉林省",
+              admin2: "长春市",
+              latitude: 43.8,
+              longitude: 125.3,
+            },
+          ],
+        });
+      }
+      if (url.hostname === "photon.komoot.io") return Response.json({ features: [] });
+      return Response.json({ current: { temperature_2m: 12 } });
+    },
+  });
+  const read = async (location: string) =>
+    JSON.parse((await invoke("get_weather", { location })).text);
+  assert.equal((await read("湖南省永州市道縣")).location.admin2, "永州市");
+  assert.equal((await read("吉林市朝阳区")).status, "not_found");
+  assert.deepEqual(requested, ["道縣", "朝阳区"]);
 });

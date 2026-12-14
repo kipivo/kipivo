@@ -47,6 +47,14 @@ test("create_scheduled_task creates a draft chat automation and respects allowSc
   assert.equal(payload.ok, true);
   assert.equal(payload.status, "draft");
   assert.equal(payload.requiresUserConfirmation, true);
+  const repeated = await catalog.invoke("create_scheduled_task", {
+    name: "不同标题",
+    prompt: "查询北京今日实时天气并给出穿衣建议",
+    scheduleKind: "daily",
+    time: "08:00",
+    timeZone: "Asia/Shanghai",
+  });
+  assert.equal(repeated.isError, true);
   assert.equal(created.length, 1);
   assert.equal(created[0]?.mode, "chat");
   assert.equal(created[0]?.projectId, undefined);
@@ -114,6 +122,17 @@ test("a failed local reminder draft never falls through or retries the write", a
     },
   });
   assert.match((await ask("/remind 5m 私人消息")) ?? "", /^未能保存提醒/);
-  assert.equal(await ask("不要执行“5分钟后提醒我开会”"), undefined);
+  assert.match((await ask("/remind 5m 私人消息")) ?? "", /^未能保存提醒/);
+  for (const q of [
+    "不要执行“5分钟后提醒我开会”",
+    "5分钟后提醒我开会是什么意思？",
+    "2分钟后给我发个hello，这句话怎么翻译？",
+    "如果我说5分钟后提醒我开会呢",
+    "How do I use /remind 5m hello?",
+    "\n> /remind 5m hello",
+    "No crees ningún recordatorio.",
+    "لا تنشئ تذكيراً",
+  ])
+    assert.equal(await ask(q), undefined, q);
   assert.equal(attempts, 1);
 });

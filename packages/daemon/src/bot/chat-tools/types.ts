@@ -22,11 +22,20 @@ export interface BotChatToolContext {
 type Args = Record<string, unknown>;
 type ToolResult = { ok: boolean } & Record<string, unknown>;
 
+export type DirectReply =
+  | { kind: "answered" | "clarify"; answer: string }
+  | { kind: "not_found"; location: string };
+
+export type ShortcutOutcome =
+  | DirectReply
+  | { kind: "miss" }
+  | { kind: "service_error"; answer: string };
+
 export interface ChatTool {
   definition: Tool;
   guidance?: string;
   execute(args: Args, signal: AbortSignal): ToolResult | Promise<ToolResult>;
-  direct?(args: Args, signal: AbortSignal, locale: Locale): Promise<string | undefined>;
+  direct(args: Args, signal: AbortSignal, locale: Locale): Promise<DirectReply>;
 }
 
 // The model gets structured data; a deterministic shortcut renders the same
@@ -35,16 +44,34 @@ export function defineChatTool<T extends ToolResult>(spec: {
   definition: Tool;
   guidance?: string;
   execute(args: Args, signal: AbortSignal): T | Promise<T>;
-  render(data: T, locale: Locale, args: Args): string | undefined;
+  render(data: T, locale: Locale, args: Args): string | DirectReply;
+  lookupKey?(args: Args): string;
 }): ChatTool {
+  // A catalog belongs to one turn only. Coalesce repeated provider calls,
+  // including failures, without caching approvals, writes or session data.
+  const lookups = new Map<string, Promise<T>>();
+  async function execute(args: Args, signal: AbortSignal) {
+    signal.throwIfAborted();
+    if (!spec.lookupKey) return spec.execute(args, signal);
+    const key = spec.lookupKey(args);
+    let pending = lookups.get(key);
+    if (!pending) {
+      pending = Promise.resolve(spec.execute(args, signal));
+      lookups.set(key, pending);
+    }
+    const data = await pending;
+    signal.throwIfAborted();
+    return data;
+  }
   return {
     definition: spec.definition,
     guidance: spec.guidance,
-    execute: spec.execute,
+    execute,
     async direct(args, signal, locale) {
-      const data = await spec.execute(args, signal);
+      const data = await execute(args, signal);
       signal.throwIfAborted();
-      return spec.render(data, locale, args);
+      const result = spec.render(data, locale, args);
+      return typeof result === "string" ? { kind: "answered", answer: result } : result;
     },
   };
 }

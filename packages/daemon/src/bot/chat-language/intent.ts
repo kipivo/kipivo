@@ -47,7 +47,9 @@ export function shortcutCall(question: string, locale: Locale) {
       .replace(/[?？؟。]$/u, ""),
   );
   if (literal) return call(literal);
-  const weather = /^\/weather +([\p{L}][\p{L}\p{M} .’'-]{0,78}[\p{L}\p{M}])$/iu.exec(text);
+  // One bare argument only. Multi-word locations, extra instructions and
+  // punctuation must be interpreted in the context of the whole message.
+  const weather = /^\/weather +([\p{L}][\p{L}\p{M}’'-]{0,78}[\p{L}\p{M}])$/iu.exec(text);
   if (weather) return call("get_weather", { location: weather[1]!, days: 3 });
 
   const pair = /^(?:(\d{1,12}(?:\.\d{1,6})?) +)?([a-z]{3})(?: *\/ *| +to +)([a-z]{3})$/i.exec(text);
@@ -57,14 +59,14 @@ export function shortcutCall(question: string, locale: Locale) {
     if (base && quote && base !== quote)
       return call("get_exchange_rate", { base, quote, amount: Number(pair[1] ?? 1) });
   }
-  // Preserve the existing exact one-shot syntax. The message stays local;
-  // creating a draft still requires the same session capability and confirmation.
-  const once = /^(?:\/remind +(\d{1,5})m +|(\d{1,5})分钟后(?:给我发个|提醒我)[:： ]*)(.+)$/u.exec(
-    text,
-  );
+  // Only /remind takes a free-form payload. Keep the documented compact
+  // "2分钟后给我发个hello" form, never capture a sentence as a draft.
+  const once =
+    /^\/remind +(\d{1,5})m +(.+)$/u.exec(text) ??
+    /^(\d{1,5})分钟后给我发个([A-Za-z0-9_-]+)$/u.exec(text);
   if (once) {
-    const intervalMinutes = Number(once[1] ?? once[2]);
-    const prompt = once[3]!.trim();
+    const intervalMinutes = Number(once[1]);
+    const prompt = once[2]!.trim();
     if (intervalMinutes >= 1 && intervalMinutes <= 44640 && prompt && prompt.length <= 2000)
       return call("create_scheduled_task", {
         scheduleKind: "once",

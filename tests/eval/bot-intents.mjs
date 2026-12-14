@@ -3,7 +3,7 @@
 import { chatInstructions } from "../../packages/daemon/dist/bot/bot-answer-context.js";
 import { createBotChatTools } from "../../packages/daemon/dist/bot/bot-chat-tools.js";
 import { profileToPiModel, requestBotModel } from "../../packages/daemon/dist/shared/pi-model.js";
-import { shortcutCall } from "../../packages/daemon/dist/bot/chat-language/intent.js";
+import { chatCatalog } from "../../packages/daemon/dist/adapters/pi-catalog.js";
 
 export const scenarios = [
   ["zh-county", "看下道县的天气", ["道县"]],
@@ -35,6 +35,51 @@ export const scenarios = [
   ["negated", "不要查询道县的天气。只回复收到。", []],
   ["quote", "Translate the sentence “看下道县的天气” into English.", []],
   ["hypothetical", "Si te pidiera el tiempo en Madrid, ¿qué herramienta usarías? No la uses.", []],
+  ["no-network", "不要联网，也不要调用工具。告诉我在哪看道县的实时天气。", []],
+  ["no-network-es", "Sin consultar Internet, dime dónde puedo ver el tiempo en Madrid.", []],
+  ["no-network-ar", "لا تستخدم الإنترنت ولا تبحث عن طقس القاهرة. أجب بكلمة حاضر فقط.", []],
+  ["quoted-reminder", "Translate “5分钟后提醒我开会” into English.", []],
+  ["negative-reminder", "不要创建提醒，解释一下五分钟后提醒我开会这句话。", []],
+  [
+    "hypothetical-reminder",
+    "If I asked you to remind me in five minutes, what would you do? Don't set it.",
+    [],
+  ],
+  ["code-reminder", "解释下面文档的例子，不要执行。\n```\n/remind 2m hello\n```", []],
+  ["negated-rate", "不要查汇率，只解释 CNY/USD 的两个符号代表什么。", []],
+  ["negated-time", "Don't check the time. Translate 'what time is it?' into Spanish.", []],
+  [
+    "time-zone",
+    "What time is it right now in Tokyo?",
+    [{ name: "get_current_time", args: { timeZone: "Asia/Tokyo" } }],
+    { ok: true, timeZone: "Asia/Tokyo", time: "08:30:00" },
+  ],
+  [
+    "rate",
+    "麻烦查一下现在100美元能换多少人民币",
+    [{ name: "get_exchange_rate", args: { base: "USD", quote: "CNY", amount: 100 } }],
+    {
+      ok: true,
+      base: "USD",
+      quote: "CNY",
+      amount: 100,
+      converted: 700,
+      rate: 7,
+      date: "2026-12-11",
+      source: "fixture",
+    },
+  ],
+  [
+    "reminder",
+    "Please remind me in 5 minutes with the exact message “Drink water”.",
+    [
+      {
+        name: "create_scheduled_task",
+        args: { scheduleKind: "once", intervalMinutes: 5, prompt: "Drink water" },
+      },
+    ],
+    { ok: true, status: "draft", requiresUserConfirmation: true },
+  ],
   ["missing", "这里的天气怎么样？你不知道我的位置。", []],
 ];
 
@@ -45,6 +90,9 @@ export async function evaluate(profile, apiKey) {
     botId: "eval",
     threadId: "eval",
     allowScheduleCreate: true,
+    fetchImpl: async () => {
+      throw Error("No network lookups in evaluations");
+    },
     automations: {
       list: () => [],
       create: () => {
@@ -56,6 +104,34 @@ export async function evaluate(profile, apiKey) {
   for (const [id, question, expected, fixture] of scenarios) {
     const calls = [];
     const signal = AbortSignal.timeout(35000);
+    // Run the production argument validator against inert handlers. Count
+    // attempts as well as valid calls so a malformed invocation cannot pass.
+    const mock = chatCatalog([
+      {
+        tools: catalog.tools,
+        async execute(call) {
+          calls.push({ name: call.name, args: call.arguments });
+          return {
+            text: JSON.stringify(
+              fixture ?? {
+                ok: true,
+                status: "resolved",
+                location: { name: call.arguments.location },
+                current: { temperatureC: 15 },
+                source: "fixture",
+              },
+            ),
+          };
+        },
+      },
+    ]);
+    let attempts = 0;
+    const route = await catalog.answerShortcut(question, signal);
+    if (route.kind !== "miss") {
+      console.log(id, "FAIL", "unexpected shortcut");
+      failures++;
+      continue;
+    }
     const result = await requestBotModel(model, {
       apiKey,
       signal,
@@ -80,26 +156,24 @@ export async function evaluate(profile, apiKey) {
           },
         ],
       },
-      async executeTool(call) {
-        calls.push(call.name === "get_weather" ? call.arguments.location : null);
-        return {
-          text: JSON.stringify(
-            fixture ?? {
-              ok: true,
-              status: "resolved",
-              location: { name: call.arguments.location },
-              current: { temperatureC: 15 },
-              source: "fixture",
-            },
-          ),
-        };
+      async executeTool(call, stop) {
+        attempts++;
+        return mock.execute(call, stop);
       },
     });
     const passed =
-      !shortcutCall(question, "en") &&
       !result.error &&
+      attempts === expected.length &&
       calls.length === expected.length &&
-      expected.every((location) => calls.includes(location));
+      expected.every((target) => {
+        const { name, args } =
+          typeof target === "string" ? { name: "get_weather", args: { location: target } } : target;
+        return calls.some(
+          (call) =>
+            call.name === name &&
+            Object.entries(args).every(([key, value]) => call.args[key] === value),
+        );
+      });
     console.log(id, passed ? "PASS" : "FAIL", result.error ?? "", calls.length);
     if (!passed) failures++;
   }

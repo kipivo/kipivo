@@ -68,6 +68,7 @@ function parseSchedule(args: Record<string, unknown>) {
 function runCreateScheduledTask(
   args: Record<string, unknown>,
   ctx: BotChatToolContext & Required<Pick<BotChatToolContext, "threadId" | "automations">>,
+  attempted: Set<string>,
 ) {
   const name = typeof args.name === "string" ? args.name.trim() : "";
   const prompt = typeof args.prompt === "string" ? args.prompt.trim() : "";
@@ -78,6 +79,11 @@ function runCreateScheduledTask(
   const once = args.scheduleKind === "once";
   const rawMaxRuns = typeof args.maxRuns === "number" ? Math.round(args.maxRuns) : 30;
   const maxRuns = Math.min(100, Math.max(1, Number.isFinite(rawMaxRuns) ? rawMaxRuns : 30));
+  // A model can repeat a write in a single response or a later tool round.
+  // Do not retry an uncertain write, even with a different display title.
+  const key = JSON.stringify([schedule, once, prompt, once ? 1 : maxRuns]);
+  if (attempted.has(key)) throw new Error("Draft already attempted this turn. Do not retry.");
+  attempted.add(key);
   const created = ctx.automations.create(
     {
       workspaceId: ctx.workspaceId,
@@ -129,8 +135,9 @@ export function scheduledTools(ctx: BotChatToolContext): ChatTool[] {
   ];
   if (!threadId || !ctx.allowScheduleCreate) return tools;
 
+  const attempted = new Set<string>();
   const create = (args: Record<string, unknown>) =>
-    runCreateScheduledTask(args, { ...ctx, threadId, automations });
+    runCreateScheduledTask(args, { ...ctx, threadId, automations }, attempted);
   tools.push(
     defineChatTool({
       definition: {

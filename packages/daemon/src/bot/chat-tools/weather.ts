@@ -3,7 +3,12 @@ import { messages, translate } from "../chat-language/messages.js";
 import type { Locale } from "../chat-language/input.js";
 import { z } from "zod";
 import { geocode, type Place } from "./geocode.js";
-import { defineChatTool, type BotChatToolContext, type ChatTool } from "./types.js";
+import {
+  defineChatTool,
+  type BotChatToolContext,
+  type ChatTool,
+  type DirectReply,
+} from "./types.js";
 
 const values = z.array(z.number().nullable()).max(5).optional();
 const forecastSchema = z.object({
@@ -126,10 +131,16 @@ function weatherReport(forecast: ForecastResponse, place: Place, days: number) {
   };
 }
 
-function formatWeather(data: Awaited<ReturnType<typeof runGetWeather>>, locale: Locale) {
-  if (data.status === "not_found") return;
+function formatWeather(
+  data: Awaited<ReturnType<typeof runGetWeather>>,
+  locale: Locale,
+): DirectReply | string {
+  if (data.status === "not_found") return { kind: "not_found", location: data.location };
   if (data.status === "ambiguous")
-    return messages[locale].ambiguous + "\n\n" + data.candidates.map((c) => "- " + c).join("\n");
+    return {
+      kind: "clarify",
+      answer: messages[locale].ambiguous + "\n\n" + data.candidates.map((c) => "- " + c).join("\n"),
+    };
   const { location, current } = data;
   const place =
     location.geocoder === "Photon" && location.admin1
@@ -204,7 +215,9 @@ export function weatherTool(ctx: BotChatToolContext): ChatTool {
       },
     },
     guidance:
-      "Use get_weather for actual weather requests in any language. Pass only the locality, preserving the original script, complete name (including initial characters) and region. Use an exact substring, never translate a name (keep Dao County in English). Respect place boundaries: 看下道县 names 道县, but 看下花园区 names 下花园区. Keep every supplied administrative level together. Never pass verbs or guess coordinates. For tomorrow request at least 2 days. Compare multiple places with separate calls. For ambiguous results list candidates and ask the user to choose. For not_found ask for a region, never substitute a similar name. Cite the data sources including OpenStreetMap for Photon.",
+      "Use get_weather for actual weather requests in any language unless the user forbids network access. For an explicit but unfamiliar name, look it up once and let the geocoder determine whether it exists. Never repeat a failed lookup. Pass only the locality, preserving the original script, complete name (including initial characters) and region. Use an exact substring, never translate a name (keep Dao County in English). Respect place boundaries: 看下道县 names 道县, but 看下花园区 names 下花园区. Keep every supplied administrative level together. Never pass verbs or guess coordinates. For tomorrow request at least 2 days. Compare multiple places with separate calls. For ambiguous results list candidates and ask the user to choose. For not_found ask for a region, never substitute a similar name. Cite the data sources including OpenStreetMap for Photon.",
+    lookupKey: ({ location, days }) =>
+      JSON.stringify([String(location).trim().normalize("NFC").toLowerCase(), days ?? 3]),
     execute: (args, signal) => runGetWeather(args, ctx.fetchImpl ?? fetch, signal),
     render: formatWeather,
   });

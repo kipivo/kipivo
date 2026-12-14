@@ -2227,7 +2227,9 @@ test("natural weather uses the normal model tool round and failed lookups can fa
     if (String(url).startsWith("http://127.0.0.1:")) return originalFetch(url, options);
     const u = new URL(String(url));
     requests.push(u);
+    if (u.hostname === "photon.komoot.io") return Response.json({ features: [] });
     if (u.hostname === "geocoding-api.open-meteo.com") {
+      if (u.searchParams.get("name") === "看下道县") return Response.json({ results: [] });
       if (u.searchParams.get("name") !== "道县") return new Response(null, { status: 503 });
       return Response.json({
         results: [{ name: "道县", admin1: "湖南省", latitude: 25.47, longitude: 111.6 }],
@@ -2242,12 +2244,26 @@ test("natural weather uses the normal model tool round and failed lookups can fa
   assert.equal(requests.length, 2);
   assert.equal(requests[0].searchParams.get("name"), "道县");
   assert.equal(requests[1].searchParams.get("forecast_days"), "1");
-  responses.push("ok");
-  const fallback = await rpc.bots.ask({ ...input(), question: "/weather Madrid" });
+  const unavailable = await rpc.bots.ask({
+    ...input(),
+    question: "/weather Madrid",
+    uiLocale: "en",
+  });
+  assert.match(unavailable.answer, /unavailable/);
   assert.equal(requests[2].searchParams.get("name"), "Madrid");
+  assert.equal(requests.length, 3);
+  assert.deepEqual(models, ["main", "main"]);
+  responses.push("weather-tool", "ok");
+  const fallback = await rpc.bots.ask({ ...input(), question: "/weather 看下道县" });
   assert.equal(fallback.answeredBy, "main");
   assert.equal(fallback.answer, "reply");
-  assert.deepEqual(models, ["main", "main", "main"]);
+  assert.deepEqual(
+    requests
+      .slice(3)
+      .map((u) => u.searchParams.get("name") ?? u.searchParams.get("q") ?? u.pathname),
+    ["看下道县", "看下道县", "道县", "/v1/forecast"],
+  );
+  assert.deepEqual(models, ["main", "main", "main", "main"]);
 });
 
 test("a direct exchange query stores a dated answer once without invoking a chat model", async (t) => {

@@ -8,7 +8,7 @@ import { currentTimeTool } from "./chat-tools/current-time.js";
 import { exchangeRateTool } from "./chat-tools/exchange-rate.js";
 import { scheduledTools } from "./chat-tools/scheduled-tasks.js";
 import { weatherTool } from "./chat-tools/weather.js";
-import type { BotChatToolContext, ChatTool } from "./chat-tools/types.js";
+import type { BotChatToolContext, ChatTool, ShortcutOutcome } from "./chat-tools/types.js";
 
 function builtins(ctx: BotChatToolContext): ChatTool[] {
   return [currentTimeTool(ctx), weatherTool(ctx), exchangeRateTool(ctx), ...scheduledTools(ctx)];
@@ -41,24 +41,27 @@ export function createBotChatTools(ctx?: BotChatToolContext, extensions?: PiGrou
   return {
     ...chatCatalog(groups),
     guidance: active.flatMap((tool) => (tool.guidance ? [tool.guidance] : [])),
-    async answerShortcut(question: string, signal: AbortSignal) {
+    async answerShortcut(question: string, signal: AbortSignal): Promise<ShortcutOutcome> {
       signal.throwIfAborted();
-      if (!active.length) return;
+      if (!active.length) return { kind: "miss" };
       const locale = ctx?.locale ?? replyLocale(question, []);
       const call = shortcutCall(question, locale);
-      if (!call) return;
+      if (!call) return { kind: "miss" };
       const tool = active.find((item) => item.definition.name === call.name);
-      if (!tool?.direct) return;
+      if (!tool) return { kind: "miss" };
       try {
         const args = validateToolArguments(tool.definition, call);
-        const text = await tool.direct(args, signal, locale);
-        return text && redactSecrets(text);
+        const result = await tool.direct(args, signal, locale);
+        return "answer" in result ? { ...result, answer: redactSecrets(result.answer) } : result;
       } catch {
         signal.throwIfAborted();
-        // Never retry a write or submit its private payload to a model after
-        // a potentially successful draft creation.
-        if (call.name === "create_scheduled_task") return messages[locale].failed;
-        return undefined;
+        // Provider failure cannot be fixed by reinterpreting an explicit command.
+        // Never retry a write or send a potentially saved draft to the model.
+        const copy = messages[locale];
+        return {
+          kind: "service_error",
+          answer: call.name === "create_scheduled_task" ? copy.failed : copy.unavailable,
+        };
       }
     },
   };

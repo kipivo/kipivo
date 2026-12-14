@@ -86,7 +86,10 @@ test("get_exchange_rate validates currency codes, converted amounts and the prov
     Response.json({ ...valid, rate: "1.2" }),
   ]) {
     const catalog = testTools({ fetchImpl: async () => response.clone() });
-    assert.equal(await catalog.ask("USD/JPY"), undefined);
+    assert.equal(
+      (await catalog.answerShortcut("USD/JPY", AbortSignal.timeout(2000))).kind,
+      "service_error",
+    );
     assert.equal(
       (await catalog.invoke("get_exchange_rate", { base: "USD", quote: "JPY" })).isError,
       true,

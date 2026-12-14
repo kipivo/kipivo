@@ -109,6 +109,8 @@ export function exchangeRateTool(ctx: BotChatToolContext): ChatTool {
     definition,
     guidance:
       "Use get_exchange_rate for current currency conversions. Include the actual reference date and source. Never invent a quote or present a reference rate as a bank or trading price.",
+    lookupKey: ({ base, quote, amount }) =>
+      JSON.stringify([currency(base), currency(quote), amount ?? 1]),
     execute: lookup,
     render: formatExchangeRate,
   });

@@ -22,8 +22,10 @@ export function testTools(overrides: Partial<BotChatToolContext> = {}) {
   const catalog = createBotChatTools(baseContext(overrides));
   return {
     ...catalog,
-    ask: (question: string, signal = AbortSignal.timeout(2000)) =>
-      catalog.answerShortcut(question, signal),
+    ask: async (question: string, signal = AbortSignal.timeout(2000)) => {
+      const outcome = await catalog.answerShortcut(question, signal);
+      return "answer" in outcome ? outcome.answer : undefined;
+    },
     invoke: (name: string, args: ToolCall["arguments"] = {}) =>
       catalog.execute(call(name, args), AbortSignal.timeout(2000)),
   };

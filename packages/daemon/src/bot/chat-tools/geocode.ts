@@ -67,13 +67,27 @@ function canonical(name: string) {
 // Never strip words such as 下 at the start of 下花园区.
 function parts(location: string) {
   const [place, ...regions] = location.split(/[,，]/u).map((s) => s.trim());
-  const name = place!.replaceAll("臺", "台").replaceAll("縣", "县").replaceAll("區", "区");
+  const name = place!;
   const qualified =
-    /^(?:(\p{Script=Han}{2,3}省))?(?:(\p{Script=Han}{2,5}市))?(\p{Script=Han}{1,7}[县区])$/u.exec(
+    /^(?:(\p{Script=Han}{2,3}省))?(?:(\p{Script=Han}{2,5}市))?(\p{Script=Han}{1,7}[县区縣區])$/u.exec(
       name,
     );
   if (qualified) regions.push(qualified[1] ?? "", qualified[2] ?? "");
   return { name: qualified?.[3] ?? name, regions: regions.filter(Boolean) };
+}
+
+// A correction can remove stray request wording, but never remove a
+// structured region or repeat the same place under a normalized spelling.
+export function isLocationCorrection(original: string, value: string) {
+  const source = original.normalize("NFC");
+  const next = value.trim().normalize("NFC");
+  if (next.length < 2 || next.length >= source.length || !source.includes(next)) return false;
+  const before = parts(source),
+    after = parts(next);
+  return (
+    !sameName(before.name, after.name) &&
+    before.regions.every((region) => after.regions.includes(region))
+  );
 }
 
 function distinctPlaces(places: Place[]) {
@@ -97,11 +111,15 @@ function distinctPlaces(places: Place[]) {
   return result;
 }
 
+function sameName(a: string, b: string) {
+  // A province and a city can share their stem, e.g. 吉林省 and 吉林市.
+  if (/[省市都]$/u.test(a) && /[省市都]$/u.test(b) && a.at(-1) !== b.at(-1)) return false;
+  return canonical(a) === canonical(b);
+}
+
 function matchesRegion(place: Place, regions: string[]) {
   return regions.every((region) =>
-    [place.admin1, place.admin2, place.country].some(
-      (s) => s && canonical(s) === canonical(region),
-    ),
+    [place.admin1, place.admin2, place.country].some((s) => s && sameName(s, region)),
   );
 }
 
@@ -139,7 +157,7 @@ export async function geocode(
     .parse(await res.json());
   const matches = results.flatMap((row): Place[] => {
     const parsed = primary.safeParse(row);
-    if (!parsed.success || canonical(parsed.data.name) !== canonical(name)) return [];
+    if (!parsed.success || !sameName(parsed.data.name, name)) return [];
     const place: Place = { ...parsed.data, geocoder: "Open-Meteo" };
     return matchesRegion(place, regions) ? [place] : [];
   });
@@ -160,7 +178,7 @@ export async function geocode(
     const result = secondary.safeParse(feature);
     if (!result.success) return [];
     const { properties: p, geometry } = result.data;
-    if (canonical(p.name) !== canonical(name)) return [];
+    if (!sameName(p.name, name)) return [];
     const [longitude, latitude] = geometry.coordinates;
     const place: Place = {
       name: p.name,

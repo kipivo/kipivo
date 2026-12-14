@@ -12,6 +12,7 @@ import {
 import { replyLocale } from "./chat-language/input.js";
 import { createBotChatTools } from "./bot-chat-tools.js";
 import type { BotChatToolContext, BotChatAutomationPort } from "./chat-tools/types.js";
+import { weatherRecovery } from "./chat-tools/weather-recovery.js";
 import type { BotPi } from "./bot-pi.js";
 
 type AnswerOptions = AnswerSources & {
@@ -189,10 +190,15 @@ async function send(
   const timeout = AbortSignal.timeout(90000);
   const signal = stop ? AbortSignal.any([stop, timeout]) : timeout;
 
-  if (!input.initiatedBy && context.tools?.length) {
-    const answer = await prepared.catalog.answerShortcut(input.question, signal);
-    if (answer) return { answer, references: [] };
-  }
+  const shortcut =
+    !input.initiatedBy && context.tools?.length
+      ? await prepared.catalog.answerShortcut(input.question, signal)
+      : undefined;
+  if (shortcut && "answer" in shortcut) return { answer: shortcut.answer, references: [] };
+  const route =
+    shortcut?.kind === "not_found"
+      ? weatherRecovery(context, prepared.catalog.execute, shortcut.location)
+      : { context, executeTool: prepared.catalog.execute };
 
   // Share the existing single retry and deadline. An explicit fallback
   // replaces the retry target and never adds a third provider call.
@@ -218,11 +224,10 @@ async function send(
     try {
       if (!attempt) markUsed();
       const result = await requestBotModel(target.model, {
-        context,
+        ...route,
         apiKey: target.apiKey,
         signal,
         onText,
-        executeTool: prepared.catalog.execute,
       });
       charge(result.usage, result.answer.length);
       if (result.error) {
