@@ -1,0 +1,689 @@
+docs/adr/0005-provider-contract.md
+  s_3dcbf66d763c93::t_6c5ed408148d80 1-21
+.agents/skills/vercel-react-best-practices/rules/js-cache-storage.md
+  s_3dcbf66d763c93::t_894f02276ec534 1-70
+.github/workflows/ci.yml
+  s_3dcbf66d763c93::t_5e71f7b08c1538 1-17,49,51,53-72,74,76-79,83,85-87,102-103,106-113,115-119,121,127-132
+  s_3dcbf66d763c93::t_0b4dbc6e4e1418 31
+  s_3dcbf66d763c93::t_b190891f5b08d3 18-30,32-48,50,52,73,75,80-82,89-94,98,100,104-105,114,120,123-126
+  s_3dcbf66d763c93::t_62efde8a69f734 88,99,101,122
+  s_3dcbf66d763c93::t_ae403fd0326f8a 84
+  s_3dcbf66d763c93::t_264b499b490b5c 95-97
+docs/adr/0004-message-branches.md
+  s_3dcbf66d763c93::t_296cf2efc3531a 1-21
+.agents/skills/vercel-react-best-practices/rules/rendering-animate-svg-wrapper.md
+  s_3dcbf66d763c93::t_894f02276ec534 1-47
+.agents/skills/kipivo-api/agents/openai.yaml
+  s_3dcbf66d763c93::t_979f83cc30cb2f 2-4
+  s_3dcbf66d763c93::t_e14bafbe047dd3 1
+docs/review-2026-12-14.md
+  s_3dcbf66d763c93::t_c8d00f13395ac2 1-2,4-6,12-16,24-35
+  s_3dcbf66d763c93::t_7d1fa925cfddbe 3,36-53
+  s_3dcbf66d763c93::t_f34aeb749939dc 7-11,17-23
+.agents/skills/vercel-react-best-practices/rules/rerender-use-deferred-value.md
+  s_3dcbf66d763c93::t_894f02276ec534 1-59
+.agents/skills/kipivo-desktop/SKILL.md
+  s_3dcbf66d763c93::t_e14bafbe047dd3 1-2,4-5,7
+  s_3dcbf66d763c93::t_979f83cc30cb2f 3,6,8,10,12,14-16,18,20-23
+  s_3dcbf66d763c93::t_f225f32dd742a0 9,11,13,17,19
+apps/desktop/src/router.tsx
+  s_3dcbf66d763c93::t_c75d5fe441c10b 1-12
+docs/e2e.md
+  s_3dcbf66d763c93::t_5eba965a75956a 17-20,22,30-35
+  s_3dcbf66d763c93::t_7d1fa925cfddbe 36,44-52,66-67
+  s_3dcbf66d763c93::t_2f78aa89c5baa9 1-16,21,23-29,37-43,53,55-56,61-63,65,69-70
+  s_3dcbf66d763c93::t_1f1c7f299b368f 54,57-60,64,68
+  s_3dcbf66d763c93::t_6eadc0e276e38a 71-97
+README.md
+  s_3dcbf66d763c93::t_0b4dbc6e4e1418 17,114-119
+  s_3dcbf66d763c93::t_3dbf6ee96a35fb 9
+  s_3dcbf66d763c93::t_4053866016803c 7,27,110
+  s_3dcbf66d763c93::t_979f83cc30cb2f 31-35,37
+  s_3dcbf66d763c93::t_5a43c00fc1e74b 43-48,53-58
+  s_3dcbf66d763c93::t_47cfa50ecfd211 49-51,75
+  s_3dcbf66d763c93::t_bd4100a3d14f45 88-89
+  s_3dcbf66d763c93::t_264b499b490b5c 94-97
+  s_3dcbf66d763c93::t_62efde8a69f734 52,70
+  s_3dcbf66d763c93::t_3519e17828984e 92
+  s_3dcbf66d763c93::t_bcba219d399a0c 90
+  s_3dcbf66d763c93::t_7653ae743357f3 3,15,25,29,36,39-41,60,62-65,67-69,77,79,81-82,87,98,100,102,112,121,123-126,129,131,134,137,140-144
+  s_3dcbf66d763c93::t_2e35ced853d279 19,21,23,111,113,120,122,127-128,130,132-133,135-136,138
+  s_3dcbf66d763c93::t_a8997d521c5744 12
+  s_3dcbf66d763c93::t_1523e992f79c9f 59,61,66,71-72,74
+  s_3dcbf66d763c93::t_6b65a9b2761b1d 11
+  s_3dcbf66d763c93::t_d96f374ba2561c 42,76,78,80,83-86,91,93,99,101,103-109
+  s_3dcbf66d763c93::t_3be26da76482d0 5-6,8,10,13-14,73
+  s_3dcbf66d763c93::t_fc25c0e7b4c229 1-2
+  s_3dcbf66d763c93::t_1ed924982e014c 4
+  s_3dcbf66d763c93::t_8486db11b8b546 16
+  s_3dcbf66d763c93::t_84f79c2439cda1 18
+  s_3dcbf66d763c93::t_131613d188e75b 20
+  s_3dcbf66d763c93::t_9f8c02ad4bb785 22
+  s_3dcbf66d763c93::t_617f430638b419 24
+  s_3dcbf66d763c93::t_9b7160c0634e2a 26
+  s_3dcbf66d763c93::t_e05271bf1bbfd4 28
+  s_3dcbf66d763c93::t_742d9ae3a0e2e3 30
+  s_3dcbf66d763c93::t_c8ba370caff8f9 38
+  s_3dcbf66d763c93::t_d0e67c128b22c2 139
+docs/adr/0001-local-first.md
+  s_3dcbf66d763c93::t_f353552a9b0f8b 1-21
+.agents/skills/vercel-react-best-practices/rules/bundle-defer-third-party.md
+  s_3dcbf66d763c93::t_894f02276ec534 1-49
+AGENTS.md
+  s_3dcbf66d763c93::t_62efde8a69f734 51
+  s_3dcbf66d763c93::t_36d95912c9bf0e 1,3,5,7,9-10,12,14-17,19,21,23,25-28,30,32-37,39,47,49,53,55
+  s_3dcbf66d763c93::t_d96f374ba2561c 48
+  s_3dcbf66d763c93::t_f521b79d510f18 13,18,20
+  s_3dcbf66d763c93::t_1523e992f79c9f 6,8,11,22
+  s_3dcbf66d763c93::t_0b4dbc6e4e1418 57
+  s_3dcbf66d763c93::t_fba1c5a4a27728 2,4,24,29,31,38,40,46,50,52,54,56
+  s_3dcbf66d763c93::t_979f83cc30cb2f 41-45
+commitlint.config.mjs
+  s_3dcbf66d763c93::t_3d2b12d2878843 1-11
+apps/desktop/main.go
+  s_3dcbf66d763c93::t_c75d5fe441c10b 1-44
+packages/auth/src/server.ts
+  s_3dcbf66d763c93::t_3c19f11d042d68 1-5,7-9,19-24,26-34,38-40
+  s_3dcbf66d763c93::t_8ec373d9441047 10-18,35
+  s_3dcbf66d763c93::t_b4b5ba81419d4e 6,25
+  s_3dcbf66d763c93::t_ac55678c786596 36-37
+docs/security.md
+  s_3dcbf66d763c93::t_7d1fa925cfddbe 3,9-10,31
+  s_3dcbf66d763c93::t_f34aeb749939dc 7-8,11-16
+  s_3dcbf66d763c93::t_3d678c9a0de7c4 1-2,4-6,17-30
+docs/permissions.md
+  s_3dcbf66d763c93::t_f34aeb749939dc 30-35
+  s_3dcbf66d763c93::t_edddf373bc9cb7 26-29,36-40,89
+  s_3dcbf66d763c93::t_365956bb351c5f 1-8,14-16,23-25,41-50,66-69,78,80-88
+  s_3dcbf66d763c93::t_7d1fa925cfddbe 51-63,65,79
+  s_3dcbf66d763c93::t_52729de8e77e08 64
+  s_3dcbf66d763c93::t_1de3b068ea0547 9-13,17-22,70-77
+.agents/skills/vercel-react-best-practices/rules/client-event-listeners.md
+  s_3dcbf66d763c93::t_894f02276ec534 1-74
+.agents/skills/vercel-react-best-practices/rules/advanced-use-latest.md
+  s_3dcbf66d763c93::t_894f02276ec534 1-39
+.agents/skills/vercel-react-best-practices/rules/async-dependencies.md
+  s_3dcbf66d763c93::t_894f02276ec534 1-51
+tools/vite-port.ts
+  s_3dcbf66d763c93::t_ffc6494bbf6828 1-18
+apps/desktop/package.json
+  s_3dcbf66d763c93::t_4531d7a208e735 24-28
+  s_3dcbf66d763c93::t_e789ee9ca822a1 1-23,29-32
+.agents/skills/vercel-react-best-practices/rules/_sections.md
+  s_3dcbf66d763c93::t_894f02276ec534 1-46
+.agents/skills/vercel-react-best-practices/rules/rerender-use-ref-transient-values.md
+  s_3dcbf66d763c93::t_894f02276ec534 1-73
+packages/db/tsconfig.json
+  s_3dcbf66d763c93::t_8ec373d9441047 3-4
+  s_3dcbf66d763c93::t_b93523107a95b9 1-2,5
+apps/desktop/main_test.go
+  s_3dcbf66d763c93::t_c75d5fe441c10b 1-17
+apps/api/src/index.ts
+  s_3dcbf66d763c93::t_b5275c921fbc08 1,6-7,9-11,13-14,16-18,20-21
+  s_3dcbf66d763c93::t_3c19f11d042d68 2,5,12,15
+  s_3dcbf66d763c93::t_54288dcfb0edbb 4,8,19
+  s_3dcbf66d763c93::t_a5eaad8d02cad5 3
+packages/db/drizzle/20261214112046_auth/migration.sql
+  s_3dcbf66d763c93::t_47b8ecacbe8563 1-54
+.agents/skills/vercel-react-best-practices/rules/js-index-maps.md
+  s_3dcbf66d763c93::t_894f02276ec534 1-37
+.agents/skills/vercel-react-best-practices/rules/rerender-defer-reads.md
+  s_3dcbf66d763c93::t_894f02276ec534 1-39
+docs/adr/0002-local-store.md
+  s_3dcbf66d763c93::t_31fa777ef652b6 1-21
+docs/desktop.md
+  s_3dcbf66d763c93::t_c30e3fb70c8b0b 13
+  s_3dcbf66d763c93::t_cea484b80bceea 17-18
+  s_3dcbf66d763c93::t_f34aeb749939dc 23-34
+  s_3dcbf66d763c93::t_30027e646a9425 15-16,38,43-44
+  s_3dcbf66d763c93::t_09a8e3637d6aeb 1-6,12,14,19-22,35-37,39-42,45-52
+  s_3dcbf66d763c93::t_1de3b068ea0547 7-11
+  s_3dcbf66d763c93::t_50d5b0c2517a2c 53-55
+.agents/skills/turborepo/SKILL.md
+  s_3dcbf66d763c93::t_3fdad55f06a1c2 1-26
+.agents/skills/vercel-react-best-practices/rules/rerender-memo-with-default-value.md
+  s_3dcbf66d763c93::t_894f02276ec534 1-38
+docs/README.md
+  s_3dcbf66d763c93::t_e31f1ebb04b03d 3-31
+  s_3dcbf66d763c93::t_b65b3c99e42508 36,39
+  s_3dcbf66d763c93::t_cb096a4982f789 1-2,32-35,37-38,40-44,46-47
+  s_3dcbf66d763c93::t_332043c9695f93 45
+  s_a0bacfbb3f7e11::t_83a70d9331925a 48
+vitest.config.ts
+  s_3dcbf66d763c93::t_23ffcc6929bba0 1-7
+.agents/skills/vercel-react-best-practices/rules/rendering-conditional-render.md
+  s_3dcbf66d763c93::t_894f02276ec534 1-40
+.agents/skills/vercel-react-best-practices/rules/client-localstorage-schema.md
+  s_3dcbf66d763c93::t_894f02276ec534 1-71
+.agents/skills/vercel-react-best-practices/rules/async-cheap-condition-before-await.md
+  s_3dcbf66d763c93::t_894f02276ec534 1-37
+.agents/skills/vercel-react-best-practices/rules/rerender-move-effect-to-event.md
+  s_3dcbf66d763c93::t_894f02276ec534 1-45
+apps/api/src/database.ts
+  s_3dcbf66d763c93::t_54288dcfb0edbb 3-5
+  s_3dcbf66d763c93::t_5d88e910f28248 1-2,6-9
+.agents/skills/vercel-react-best-practices/rules/client-passive-event-listeners.md
+  s_3dcbf66d763c93::t_894f02276ec534 1-48
+apps/desktop/go.mod
+  s_3dcbf66d763c93::t_84bcdc297e75b8 1-6,9-16,19-21
+  s_3dcbf66d763c93::t_c75d5fe441c10b 7-8,17-18
+packages/db/src/testing.ts
+  s_3dcbf66d763c93::t_bd4100a3d14f45 2-3,5-16
+  s_3dcbf66d763c93::t_47b8ecacbe8563 1,4,17-20
+docs/runtime.md
+  s_3dcbf66d763c93::t_d885529f50a808 1-14,16-17,19-34,45-47,56-64,66-77,80-93,95-102
+  s_3dcbf66d763c93::t_d399e2eefef959 15,18,48-55,65,78-79,94
+  s_3dcbf66d763c93::t_f34aeb749939dc 35-44
+  s_a0bacfbb3f7e11::t_8f449b8a8dd811 103-108
+apps/desktop/mygo.json
+  s_3dcbf66d763c93::t_c75d5fe441c10b 1-11
+docs/design-system.md
+  s_3dcbf66d763c93::t_2c37d4a2c84e7a 1-12,25-26,33-35,38-46
+  s_3dcbf66d763c93::t_f34aeb749939dc 27-32
+  s_3dcbf66d763c93::t_113d59b0392c1a 13-16,22-24
+  s_3dcbf66d763c93::t_bdda6498f40983 36-37
+  s_3dcbf66d763c93::t_7d1fa925cfddbe 17-21
+  s_a0bacfbb3f7e11::t_429772cf213538 47-48
+docs/api.md
+  s_3dcbf66d763c93::t_21f065360ba2d9 42-45,47-48,50-53,66
+  s_3dcbf66d763c93::t_3ef59afd017c9a 11,22-25,31,33-41,46,68-72,78-79
+  s_3dcbf66d763c93::t_7d1fa925cfddbe 7-10,12-14,26-30,73-77
+  s_3dcbf66d763c93::t_4596d250b78348 18,32,49
+  s_3dcbf66d763c93::t_3c7aeef9d1927e 21
+  s_3dcbf66d763c93::t_8153bf8023d2ab 17
+  s_3dcbf66d763c93::t_b6bf8692cc8ecd 1-6,15-16,19,54-65,67,80-91
+  s_3dcbf66d763c93::t_69be50b0dfbc5a 20
+apps/desktop/src/mygo.gen.ts
+  s_3dcbf66d763c93::t_c75d5fe441c10b 1-19
+packages/ui/src/index.tsx
+  s_3dcbf66d763c93::t_5f448f47831c6b 1-24,26-27,29,31,33-45,50-78,80-81
+  s_3dcbf66d763c93::t_c855d653faa197 25,28,30,32,46-49,79
+docs/interactions.md
+  s_3dcbf66d763c93::t_7d1fa925cfddbe 9-17,39-47,53-61
+  s_3dcbf66d763c93::t_5eba965a75956a 23-33,67-75
+  s_3dcbf66d763c93::t_53f358b7d9a679 1-6,18-22,34-38,48-52,62-66,76-82
+  s_3dcbf66d763c93::t_80b76d02e1ab9e 7-8
+.agents/skills/vercel-react-best-practices/rules/rendering-hoist-jsx.md
+  s_3dcbf66d763c93::t_894f02276ec534 1-46
+apps/api/bunfig.toml
+  s_3dcbf66d763c93::t_29e2208860a9f3 1-2
+skills-lock.json
+  s_3dcbf66d763c93::t_3fdad55f06a1c2 9-16
+  s_3dcbf66d763c93::t_894f02276ec534 1-2,8,17-26
+  s_3dcbf66d763c93::t_bfd41d36aceeb8 3-7
+apps/api/src/app.ts
+  s_3dcbf66d763c93::t_3c19f11d042d68 1-2,6,10,25
+  s_3dcbf66d763c93::t_b4b5ba81419d4e 9
+  s_3dcbf66d763c93::t_b5275c921fbc08 3-5,7-8,11-24
+.agents/skills/vercel-react-best-practices/rules/rerender-dependencies.md
+  s_3dcbf66d763c93::t_894f02276ec534 1-45
+.agents/skills/vercel-react-best-practices/SKILL.md
+  s_3dcbf66d763c93::t_894f02276ec534 1-149
+.agents/skills/vercel-react-best-practices/rules/rerender-lazy-state-init.md
+  s_3dcbf66d763c93::t_894f02276ec534 1-58
+docs/verification.md
+  s_3dcbf66d763c93::t_0b818dbd314c71 41,44,46,50-52,67-69
+  s_3dcbf66d763c93::t_7d1fa925cfddbe 53-64,80-92
+  s_3dcbf66d763c93::t_1acd0ad88b30a4 3-6,8
+  s_3dcbf66d763c93::t_1de3b068ea0547 13-20,99-109
+  s_3dcbf66d763c93::t_dac23ca14d288e 1-2,9-12,21-25,47-49,77-79,93-98,110-115
+  s_3dcbf66d763c93::t_14d14206f95a65 30,32-35,37-40
+  s_3dcbf66d763c93::t_f34aeb749939dc 70-76
+  s_3dcbf66d763c93::t_0b527419d34141 7,26-29,31,36,42-43,45,65-66
+  s_a0bacfbb3f7e11::t_3b46d529c9c771 116-124
+.agents/skills/vercel-react-best-practices/rules/js-batch-dom-css.md
+  s_3dcbf66d763c93::t_894f02276ec534 1-107
+docs/e2e/local-chat.md
+  s_3dcbf66d763c93::t_04b6cee0a8aa70 1-56
+.agents/skills/vercel-react-best-practices/REFERENCE.md
+  s_3dcbf66d763c93::t_894f02276ec534 1-3810
+.agents/skills/vercel-react-best-practices/rules/rendering-hydration-suppress-warning.md
+  s_3dcbf66d763c93::t_894f02276ec534 1-30
+.agents/skills/vercel-react-best-practices/rules/server-parallel-fetching.md
+  s_3dcbf66d763c93::t_894f02276ec534 1-83
+.githooks/pre-commit
+  s_3dcbf66d763c93::t_291d3b0c4af634 1-3
+.agents/skills/kipivo-api/SKILL.md
+  s_3dcbf66d763c93::t_264b499b490b5c 13
+  s_3dcbf66d763c93::t_e14bafbe047dd3 1-2,4-5,7
+  s_3dcbf66d763c93::t_979f83cc30cb2f 3,6,10,14-16,18,20-22
+  s_3dcbf66d763c93::t_62efde8a69f734 8
+  s_3dcbf66d763c93::t_f225f32dd742a0 9,11,17,19
+  s_3dcbf66d763c93::t_877b008aabe917 12
+docs/storage.md
+  s_3dcbf66d763c93::t_f34aeb749939dc 15-28,42-50
+  s_3dcbf66d763c93::t_df223d693fed17 32-39,67
+  s_3dcbf66d763c93::t_47301806cc2325 1-14,29-31,40-41,51-66
+  s_a0bacfbb3f7e11::t_ec275f2501bc25 68-69
+docs/context.md
+  s_3dcbf66d763c93::t_9eb9f1a8ae68c7 1-23,28-43
+  s_3dcbf66d763c93::t_f34aeb749939dc 24-27
+.agents/skills/vercel-react-best-practices/rules/js-set-map-lookups.md
+  s_3dcbf66d763c93::t_894f02276ec534 1-24
+apps/desktop/src/routes/__root.tsx
+  s_3dcbf66d763c93::t_5f448f47831c6b 21-27
+  s_3dcbf66d763c93::t_c75d5fe441c10b 1-20,28-30
+apps/api/package.json
+  s_3dcbf66d763c93::t_7134b378fe50dd 14,23
+  s_3dcbf66d763c93::t_57cfb0a1d3121a 1-5,9-13,19-20,22,27-28
+  s_3dcbf66d763c93::t_5f3f0cc38f4911 15,21
+  s_3dcbf66d763c93::t_b5275c921fbc08 8
+  s_3dcbf66d763c93::t_0a1824d8072298 16-18
+  s_3dcbf66d763c93::t_a8a3f64ed9694d 25-26
+  s_3dcbf66d763c93::t_ce1e505fd2abfe 24
+  s_3dcbf66d763c93::t_29e2208860a9f3 7
+  s_3dcbf66d763c93::t_5b50b154bcf535 6
+.agents/skills/vercel-react-best-practices/rules/server-cache-react.md
+  s_3dcbf66d763c93::t_894f02276ec534 1-76
+.agents/skills/vercel-react-best-practices/rules/js-length-check-first.md
+  s_3dcbf66d763c93::t_894f02276ec534 1-49
+apps/api/tsconfig.json
+  s_3dcbf66d763c93::t_b93523107a95b9 1-2,5
+  s_3dcbf66d763c93::t_8ec373d9441047 3-4
+.agents/skills/vercel-react-best-practices/rules/bundle-preload.md
+  s_3dcbf66d763c93::t_894f02276ec534 1-50
+docs/errors.md
+  s_3dcbf66d763c93::t_f34aeb749939dc 9-25
+  s_3dcbf66d763c93::t_638f2dabccdf8d 1-8,26-33
+.agents/skills/vercel-react-best-practices/rules/rendering-script-defer-async.md
+  s_3dcbf66d763c93::t_894f02276ec534 1-68
+.agents/skills/vercel-react-best-practices/rules/advanced-effect-event-deps.md
+  s_3dcbf66d763c93::t_894f02276ec534 1-56
+.agents/skills/vercel-react-best-practices/rules/rerender-memo.md
+  s_3dcbf66d763c93::t_894f02276ec534 1-44
+packages/ui/src/assets.d.ts
+  s_3dcbf66d763c93::t_5f448f47831c6b 1-4
+apps/desktop/src/routes/index.tsx
+  s_3dcbf66d763c93::t_5f448f47831c6b 2-10,13-26,37,39-41,45-50,56-59
+  s_3dcbf66d763c93::t_c855d653faa197 1,11-12,27-36,38,42-44,51-55
+packages/db/drizzle.config.ts
+  s_3dcbf66d763c93::t_8ec373d9441047 3,8-10
+  s_3dcbf66d763c93::t_47b8ecacbe8563 1-2,4-7
+docs/providers.md
+  s_3dcbf66d763c93::t_56f5cb351a602b 1-10,21-33
+  s_3dcbf66d763c93::t_f34aeb749939dc 11-20
+.agents/skills/vercel-react-best-practices/rules/rerender-functional-setstate.md
+  s_3dcbf66d763c93::t_894f02276ec534 1-74
+.agents/skills/vercel-react-best-practices/rules/js-cache-function-results.md
+  s_3dcbf66d763c93::t_894f02276ec534 1-80
+.agents/skills/vercel-react-best-practices/rules/advanced-event-handler-refs.md
+  s_3dcbf66d763c93::t_894f02276ec534 1-55
+.env.example
+  s_3dcbf66d763c93::t_8ec373d9441047 1-5
+packages/ui/src/theme.css
+  s_3dcbf66d763c93::t_5f448f47831c6b 2-45
+  s_3dcbf66d763c93::t_3dc66947a86548 1
+.oxlintrc.json
+  s_3dcbf66d763c93::t_5f448f47831c6b 2-5,7-13
+  s_3dcbf66d763c93::t_3d7553063a672c 6
+  s_3dcbf66d763c93::t_24f1c636baf032 1
+  s_3dcbf66d763c93::t_4de88bc5672942 14
+.agents/skills/vercel-react-best-practices/rules/rerender-derived-state.md
+  s_3dcbf66d763c93::t_894f02276ec534 1-29
+turbo.json
+  s_3dcbf66d763c93::t_ffc6494bbf6828 3
+  s_3dcbf66d763c93::t_5f448f47831c6b 2,4-8,10,12-13
+  s_3dcbf66d763c93::t_3d99ce36f90b0a 9,11
+  s_3dcbf66d763c93::t_01397a0bfec44f 1
+  s_3dcbf66d763c93::t_dde0e0e34f5499 14-15
+packages/ui/package.json
+  s_3dcbf66d763c93::t_5f448f47831c6b 5-18
+  s_3dcbf66d763c93::t_d1ec9d56795880 1-4,19-20
+.agents/skills/vercel-react-best-practices/rules/server-auth-actions.md
+  s_3dcbf66d763c93::t_894f02276ec534 1-96
+apps/desktop/vite.config.ts
+  s_3dcbf66d763c93::t_a7b335b4f7b49d 5
+  s_3dcbf66d763c93::t_08b5907d75d34a 10
+  s_3dcbf66d763c93::t_e7f426abad9e33 8,25
+  s_3dcbf66d763c93::t_c75d5fe441c10b 1-4,7,9,14-24
+  s_3dcbf66d763c93::t_dd5efef308a0ad 11-12
+  s_3dcbf66d763c93::t_000b442523d3a1 6
+  s_3dcbf66d763c93::t_db2bbdf22f0927 13
+.agents/skills/vercel-react-best-practices/rules/server-dedup-props.md
+  s_3dcbf66d763c93::t_894f02276ec534 1-65
+.agents/skills/vercel-react-best-practices/rules/js-tosorted-immutable.md
+  s_3dcbf66d763c93::t_894f02276ec534 1-57
+.agents/skills/vercel-react-best-practices/rules/server-after-nonblocking.md
+  s_3dcbf66d763c93::t_894f02276ec534 1-73
+.agents/skills/vercel-react-best-practices/rules/server-serialization.md
+  s_3dcbf66d763c93::t_894f02276ec534 1-38
+.agents/skills/vercel-react-best-practices/rules/rerender-split-combined-hooks.md
+  s_3dcbf66d763c93::t_894f02276ec534 1-64
+docs/plans/local-chat.md
+  s_3dcbf66d763c93::t_e72d9d239df218 1-57
+  s_3dcbf66d763c93::t_124f7024b22a93 58-60
+.agents/skills/vercel-react-best-practices/rules/rendering-usetransition-loading.md
+  s_3dcbf66d763c93::t_894f02276ec534 1-75
+.agents/skills/vercel-react-best-practices/rules/rendering-hydration-no-flicker.md
+  s_3dcbf66d763c93::t_894f02276ec534 1-82
+apps/api/src/port.ts
+  s_3dcbf66d763c93::t_ffc6494bbf6828 3
+  s_3dcbf66d763c93::t_770ab9c1ee0af1 1-2,4-11
+.agents/skills/vercel-react-best-practices/rules/rerender-derived-state-no-effect.md
+  s_3dcbf66d763c93::t_894f02276ec534 1-40
+.agents/skills/vercel-react-best-practices/rules/rerender-transitions.md
+  s_3dcbf66d763c93::t_894f02276ec534 1-40
+.agents/skills/vercel-react-best-practices/rules/async-suspense-boundaries.md
+  s_3dcbf66d763c93::t_894f02276ec534 1-99
+.agents/skills/vercel-react-best-practices/rules/rerender-no-inline-components.md
+  s_3dcbf66d763c93::t_894f02276ec534 1-82
+tools/tsconfig.json
+  s_3dcbf66d763c93::t_3d99ce36f90b0a 4
+  s_3dcbf66d763c93::t_21ddfc68e97874 1-3,5
+docs/conversations.md
+  s_3dcbf66d763c93::t_f34aeb749939dc 22-28
+  s_3dcbf66d763c93::t_11c5aae4318cde 1-21,29-38
+  s_a0bacfbb3f7e11::t_b0e1370b8dafbb 39-42
+.agents/skills/vercel-react-best-practices/rules/bundle-analyzable-paths.md
+  s_3dcbf66d763c93::t_894f02276ec534 1-63
+ROADMAP.md
+  s_3dcbf66d763c93::t_b8a6f03de2d5e7 11-13,52
+  s_3dcbf66d763c93::t_5eba965a75956a 24-32
+  s_3dcbf66d763c93::t_77d246325edc80 43,50-51,53-59,81
+  s_3dcbf66d763c93::t_12dee6e19d8eb3 20-23,33
+  s_3dcbf66d763c93::t_c873b94a095522 1-2,4-6,17-19,34-41,60-61,63,67,69-70,73,76,78-80,82-103
+  s_3dcbf66d763c93::t_7d1fa925cfddbe 3,7-10,14-16,42,45
+  s_3dcbf66d763c93::t_09e5d2d1cc9a5c 44,46-49,62,64-66,68,71-72,74-75,77
+  s_a0bacfbb3f7e11::t_90db3140e570e3 104-113
+apps/api/src/env.test.ts
+  s_3dcbf66d763c93::t_bd4100a3d14f45 1-11,14-17,19,22,24-25,35-55
+  s_3dcbf66d763c93::t_ffc6494bbf6828 12-13,18,20-21,23,26-34
+packages/auth/src/client.ts
+  s_3dcbf66d763c93::t_3c19f11d042d68 1-5
+.agents/skills/vercel-react-best-practices/rules/rendering-resource-hints.md
+  s_3dcbf66d763c93::t_894f02276ec534 1-85
+apps/desktop/src/styles.css
+  s_3dcbf66d763c93::t_5f448f47831c6b 2-36,38-42
+  s_3dcbf66d763c93::t_c855d653faa197 37
+  s_3dcbf66d763c93::t_477ca93477ba51 1
+packages/db/src/schema.ts
+  s_3dcbf66d763c93::t_47b8ecacbe8563 1-73
+apps/api/src/rpc.ts
+  s_3dcbf66d763c93::t_b5275c921fbc08 1-15
+apps/api/vitest.config.ts
+  s_3dcbf66d763c93::t_3d99ce36f90b0a 5
+  s_3dcbf66d763c93::t_6afe81c46373c6 1-4,6-9
+apps/api/src/env.ts
+  s_3dcbf66d763c93::t_ffc6494bbf6828 2
+  s_3dcbf66d763c93::t_54288dcfb0edbb 1,4-7,9-12
+  s_3dcbf66d763c93::t_770ab9c1ee0af1 3,8
+lefthook.yml
+  s_3dcbf66d763c93::t_291d3b0c4af634 1-7,12-23
+  s_3dcbf66d763c93::t_d251e8d5f097b2 8-11
+.agents/skills/vercel-react-best-practices/rules/bundle-dynamic-imports.md
+  s_3dcbf66d763c93::t_894f02276ec534 1-35
+.agents/skills/vercel-react-best-practices/rules/js-cache-property-access.md
+  s_3dcbf66d763c93::t_894f02276ec534 1-28
+.agents/skills/vercel-react-best-practices/rules/bundle-conditional.md
+  s_3dcbf66d763c93::t_894f02276ec534 1-31
+.agents/skills/vercel-react-best-practices/rules/js-request-idle-callback.md
+  s_3dcbf66d763c93::t_894f02276ec534 1-105
+packages/db/src/index.ts
+  s_3dcbf66d763c93::t_6cf325ac5a05be 1,6
+  s_3dcbf66d763c93::t_54288dcfb0edbb 3,9-10,13
+  s_3dcbf66d763c93::t_47b8ecacbe8563 2,4-5,7-8,11-12,14
+packages/db/src/env.ts
+  s_3dcbf66d763c93::t_54288dcfb0edbb 1-10
+.agents/skills/vercel-react-best-practices/rules/advanced-init-once.md
+  s_3dcbf66d763c93::t_894f02276ec534 1-42
+packages/auth/package.json
+  s_3dcbf66d763c93::t_57cfb0a1d3121a 1-15,20
+  s_3dcbf66d763c93::t_8ec373d9441047 16-19
+package.json
+  s_3dcbf66d763c93::t_291d3b0c4af634 26,40
+  s_3dcbf66d763c93::t_5f448f47831c6b 4-7,35,47
+  s_3dcbf66d763c93::t_8b0ec6a053b25d 37-38
+  s_3dcbf66d763c93::t_f225f32dd742a0 39
+  s_3dcbf66d763c93::t_0b4dbc6e4e1418 48-49
+  s_3dcbf66d763c93::t_47b8ecacbe8563 27-28,32-34
+  s_3dcbf66d763c93::t_a8a3f64ed9694d 44
+  s_3dcbf66d763c93::t_21ddfc68e97874 23
+  s_3dcbf66d763c93::t_3d99ce36f90b0a 18-22,24
+  s_3dcbf66d763c93::t_264b499b490b5c 31
+  s_3dcbf66d763c93::t_932bf9baa72548 45-46
+  s_3dcbf66d763c93::t_62efde8a69f734 29
+  s_3dcbf66d763c93::t_d139e36cf0a3ca 1-3,8-17,25,30,36,41-43,50
+.githooks/commit-msg
+  s_3dcbf66d763c93::t_291d3b0c4af634 3
+  s_3dcbf66d763c93::t_3d2b12d2878843 1-2
+packages/db/src/migrate.ts
+  s_3dcbf66d763c93::t_54288dcfb0edbb 1-2,5-6
+  s_3dcbf66d763c93::t_47b8ecacbe8563 3-4,7-12
+apps/desktop/src/routeTree.gen.ts
+  s_3dcbf66d763c93::t_c855d653faa197 60-68
+  s_3dcbf66d763c93::t_5f448f47831c6b 1-59
+.agents/skills/vercel-react-best-practices/rules/js-min-max-loop.md
+  s_3dcbf66d763c93::t_894f02276ec534 1-82
+tools/agent-check.ts
+  s_3dcbf66d763c93::t_eb4268262ec055 37
+  s_3dcbf66d763c93::t_21ddfc68e97874 1-36,38,40-64
+  s_3dcbf66d763c93::t_62efde8a69f734 39
+docs/e2e/later.md
+  s_3dcbf66d763c93::t_2f6689bd04757b 1-40
+tools/agent-check.test.ts
+  s_3dcbf66d763c93::t_21ddfc68e97874 4-24,26,28-33,36-37,39-41,43-47
+  s_3dcbf66d763c93::t_62efde8a69f734 25,27
+  s_3dcbf66d763c93::t_47cfa50ecfd211 1-3,35,38,42
+  s_3dcbf66d763c93::t_e4058e8dbceae6 34
+.agents/skills/vercel-react-best-practices/rules/server-parallel-nested-fetching.md
+  s_3dcbf66d763c93::t_894f02276ec534 1-34
+.agents/skills/vercel-react-best-practices/rules/rendering-svg-precision.md
+  s_3dcbf66d763c93::t_894f02276ec534 1-28
+.agents/skills/kipivo-desktop/agents/openai.yaml
+  s_3dcbf66d763c93::t_979f83cc30cb2f 2-4
+  s_3dcbf66d763c93::t_e14bafbe047dd3 1
+packages/db/drizzle/20261214112046_auth/snapshot.json
+  s_3dcbf66d763c93::t_47b8ecacbe8563 1-923
+.agents/skills/vercel-react-best-practices/rules/rerender-simple-expression-in-memo.md
+  s_3dcbf66d763c93::t_894f02276ec534 1-35
+.agents/skills/vercel-react-best-practices/rules/js-flatmap-filter.md
+  s_3dcbf66d763c93::t_894f02276ec534 1-60
+.agents/skills/vercel-react-best-practices/rules/rendering-activity.md
+  s_3dcbf66d763c93::t_894f02276ec534 1-26
+docs/adr/0003-run-ownership.md
+  s_3dcbf66d763c93::t_beac7fe101ea2f 1-21
+tools/vite-port.test.ts
+  s_3dcbf66d763c93::t_770ab9c1ee0af1 1-17
+.agents/skills/vercel-react-best-practices/rules/client-swr-dedup.md
+  s_3dcbf66d763c93::t_894f02276ec534 1-56
+.agents/skills/vercel-react-best-practices/rules/async-api-routes.md
+  s_3dcbf66d763c93::t_894f02276ec534 1-38
+.agents/skills/vercel-react-best-practices/rules/rendering-content-visibility.md
+  s_3dcbf66d763c93::t_894f02276ec534 1-38
+.oxfmtrc.json
+  s_3dcbf66d763c93::t_3d7553063a672c 13
+  s_3dcbf66d763c93::t_47b8ecacbe8563 12
+  s_3dcbf66d763c93::t_5f448f47831c6b 2-11,14-15
+  s_3dcbf66d763c93::t_1a97b6dd2c7965 1
+  s_3dcbf66d763c93::t_e96bf7a6c1b396 16
+.agents/skills/vercel-react-best-practices/rules/bundle-barrel-imports.md
+  s_3dcbf66d763c93::t_894f02276ec534 1-60
+docs/adr/README.md
+  s_3dcbf66d763c93::t_9e8fb7865af755 1-4,12-13
+  s_3dcbf66d763c93::t_f34aeb749939dc 5-11
+docs/e2e/research.md
+  s_3dcbf66d763c93::t_adb50919e56760 1-47
+.agents/skills/vercel-react-best-practices/rules/_template.md
+  s_3dcbf66d763c93::t_894f02276ec534 1-28
+.agents/skills/vercel-react-best-practices/rules/server-cache-lru.md
+  s_3dcbf66d763c93::t_894f02276ec534 1-41
+docs/plans/foundation.md
+  s_3dcbf66d763c93::t_397eecdee39f0a 1-63
+  s_a0bacfbb3f7e11::t_5d263c472cd22b 64-76
+.agents/skills/vercel-react-best-practices/rules/server-hoist-static-io.md
+  s_3dcbf66d763c93::t_894f02276ec534 1-149
+apps/api/vite.config.ts
+  s_3dcbf66d763c93::t_fc13b651ce223d 23,25-30
+  s_3dcbf66d763c93::t_a7b335b4f7b49d 4-5,15-19
+  s_3dcbf66d763c93::t_94deb232d85b83 33
+  s_3dcbf66d763c93::t_5c10aa468694bf 11-12,14
+  s_3dcbf66d763c93::t_ffc6494bbf6828 24
+  s_3dcbf66d763c93::t_ce1e505fd2abfe 2,6,31-32,34-36
+  s_3dcbf66d763c93::t_770ab9c1ee0af1 13
+  s_3dcbf66d763c93::t_6444d6080ee3aa 1
+  s_3dcbf66d763c93::t_e9b747ac462536 3
+  s_3dcbf66d763c93::t_7ba98a7034ab41 7-10
+  s_3dcbf66d763c93::t_4ffa5ddff3c969 20-22
+.agents/skills/vercel-react-best-practices/rules/async-parallel.md
+  s_3dcbf66d763c93::t_894f02276ec534 1-28
+.agents/skills/vercel-react-best-practices/rules/js-hoist-regexp.md
+  s_3dcbf66d763c93::t_894f02276ec534 1-45
+.agents/skills/vercel-react-best-practices/rules/async-defer-await.md
+  s_3dcbf66d763c93::t_894f02276ec534 1-82
+.agents/skills/vercel-react-best-practices/rules/server-no-shared-module-state.md
+  s_3dcbf66d763c93::t_894f02276ec534 1-50
+apps/api/src/app.test.ts
+  s_3dcbf66d763c93::t_1c28f706545a14 2,6,8-9,11-20,28-29,47,52,72-74,77-85,89-96,100-101,104-106,108
+  s_3dcbf66d763c93::t_3cd339cca79152 4-5,7,30-31,34,36-39,53-57,64-69,71,97-99
+  s_3dcbf66d763c93::t_53b1494d772ec9 40-46,70,107
+  s_3dcbf66d763c93::t_264b499b490b5c 58-63
+  s_3dcbf66d763c93::t_8ec373d9441047 21-27,48-51
+  s_3dcbf66d763c93::t_3519e17828984e 32-33,35
+  s_3dcbf66d763c93::t_b4b5ba81419d4e 75-76,86-88,102-103
+  s_3dcbf66d763c93::t_bd4100a3d14f45 3,10
+  s_3dcbf66d763c93::t_1701691b91fbb3 1
+packages/auth/tsconfig.json
+  s_3dcbf66d763c93::t_8ec373d9441047 3-4
+  s_3dcbf66d763c93::t_b93523107a95b9 1-2,5
+packages/db/package.json
+  s_3dcbf66d763c93::t_54288dcfb0edbb 7
+  s_3dcbf66d763c93::t_0a1824d8072298 19,21-22
+  s_3dcbf66d763c93::t_8ec373d9441047 15
+  s_3dcbf66d763c93::t_57cfb0a1d3121a 1-6,8-14,16-18,20,23-30
+ARCHITECTURE.md
+  s_3dcbf66d763c93::t_1de3b068ea0547 22-29,66-73
+  s_3dcbf66d763c93::t_7e5222073dc606 32,45-48,76-84,91
+  s_3dcbf66d763c93::t_69c72104c20488 31
+  s_3dcbf66d763c93::t_d2c01c62d0e125 1-21,30,33-44,49-65,74-75,85-90,92-105
+tsconfig.base.json
+  s_3dcbf66d763c93::t_5f448f47831c6b 3-6,8-14
+  s_3dcbf66d763c93::t_000b442523d3a1 7
+  s_3dcbf66d763c93::t_61e0773d7f68f3 1-2
+  s_3dcbf66d763c93::t_1eda0b749dcbe3 15-16
+.agents/skills/vercel-react-best-practices/rules/js-combine-iterations.md
+  s_3dcbf66d763c93::t_894f02276ec534 1-32
+packages/ui/tsconfig.json
+  s_3dcbf66d763c93::t_5f448f47831c6b 1
+.agents/skills/vercel-react-best-practices/rules/js-early-exit.md
+  s_3dcbf66d763c93::t_894f02276ec534 1-50
+docs/observability.md
+  s_3dcbf66d763c93::t_f34aeb749939dc 7-16
+  s_3dcbf66d763c93::t_b3bf470a154e14 1-6,17-32
+.agents/skills/vercel-react-best-practices/README.md
+  s_3dcbf66d763c93::t_894f02276ec534 1-123
+apps/desktop/tsconfig.json
+  s_3dcbf66d763c93::t_5f448f47831c6b 2-4
+  s_3dcbf66d763c93::t_2fe5a2ee8f2302 1,5
+.agents/skills/supabase-postgres-best-practices/CHANGELOG.md
+  s_3dcbf66d763c93::t_7ea6ef2c798606 1-73
+.agents/skills/supabase-postgres-best-practices/SKILL.md
+  s_3dcbf66d763c93::t_f5a13d35a17b08 1-64
+.agents/skills/supabase-postgres-best-practices/references/_contributing.md
+  s_3dcbf66d763c93::t_0d473bef66a9fc 1-170
+.agents/skills/supabase-postgres-best-practices/references/_sections.md
+  s_3dcbf66d763c93::t_72feb872f7114f 1-39
+.agents/skills/supabase-postgres-best-practices/references/_template.md
+  s_3dcbf66d763c93::t_53d3f87542c355 1-34
+.agents/skills/supabase-postgres-best-practices/references/advanced-full-text-search.md
+  s_3dcbf66d763c93::t_c8b458d3286c49 1-55
+.agents/skills/supabase-postgres-best-practices/references/advanced-jsonb-indexing.md
+  s_3dcbf66d763c93::t_a51f0a263ea5d6 1-49
+.agents/skills/supabase-postgres-best-practices/references/conn-idle-timeout.md
+  s_3dcbf66d763c93::t_9a540a8788ee86 1-46
+.agents/skills/supabase-postgres-best-practices/references/conn-limits.md
+  s_3dcbf66d763c93::t_381339e25d6ee0 1-44
+.agents/skills/supabase-postgres-best-practices/references/conn-pooling.md
+  s_3dcbf66d763c93::t_78e080a266f72a 1-41
+.agents/skills/supabase-postgres-best-practices/references/conn-prepared-statements.md
+  s_3dcbf66d763c93::t_cf0511b29b915b 1-46
+.agents/skills/supabase-postgres-best-practices/references/data-batch-inserts.md
+  s_3dcbf66d763c93::t_bd734903f68186 1-54
+.agents/skills/supabase-postgres-best-practices/references/data-n-plus-one.md
+  s_3dcbf66d763c93::t_37163d19cbeddc 1-53
+.agents/skills/supabase-postgres-best-practices/references/data-pagination.md
+  s_3dcbf66d763c93::t_64a350fd6b1057 1-50
+.agents/skills/supabase-postgres-best-practices/references/data-upsert.md
+  s_3dcbf66d763c93::t_d205d7fe371d02 1-50
+.agents/skills/supabase-postgres-best-practices/references/lock-advisory.md
+  s_3dcbf66d763c93::t_90d17626113f77 1-56
+.agents/skills/supabase-postgres-best-practices/references/lock-deadlock-prevention.md
+  s_3dcbf66d763c93::t_6ba240900c24e6 1-68
+.agents/skills/supabase-postgres-best-practices/references/lock-short-transactions.md
+  s_3dcbf66d763c93::t_db73170d751abe 1-50
+.agents/skills/supabase-postgres-best-practices/references/lock-skip-locked.md
+  s_3dcbf66d763c93::t_cbb9645ea946f8 1-54
+.agents/skills/supabase-postgres-best-practices/references/monitor-explain-analyze.md
+  s_3dcbf66d763c93::t_105774f9a54e6f 1-45
+.agents/skills/supabase-postgres-best-practices/references/monitor-pg-stat-statements.md
+  s_3dcbf66d763c93::t_1cd618cffd5f7e 1-55
+.agents/skills/supabase-postgres-best-practices/references/monitor-vacuum-analyze.md
+  s_3dcbf66d763c93::t_886df7eabe12ef 1-55
+.agents/skills/supabase-postgres-best-practices/references/query-composite-indexes.md
+  s_3dcbf66d763c93::t_bd556a7196431a 1-44
+.agents/skills/supabase-postgres-best-practices/references/query-covering-indexes.md
+  s_3dcbf66d763c93::t_258dcc199c03c0 1-40
+.agents/skills/supabase-postgres-best-practices/references/query-index-types.md
+  s_3dcbf66d763c93::t_e20bd9311a4a3f 1-48
+.agents/skills/supabase-postgres-best-practices/references/query-missing-indexes.md
+  s_3dcbf66d763c93::t_ab2b79988f040e 1-43
+.agents/skills/supabase-postgres-best-practices/references/query-partial-indexes.md
+  s_3dcbf66d763c93::t_0cc01af370a7a6 1-45
+.agents/skills/supabase-postgres-best-practices/references/schema-constraints.md
+  s_3dcbf66d763c93::t_c4340c1c37a750 1-80
+.agents/skills/supabase-postgres-best-practices/references/schema-data-types.md
+  s_3dcbf66d763c93::t_b94930f329fb9d 1-46
+.agents/skills/supabase-postgres-best-practices/references/schema-foreign-key-indexes.md
+  s_3dcbf66d763c93::t_bb7bdb8b6ac87d 1-59
+.agents/skills/supabase-postgres-best-practices/references/schema-lowercase-identifiers.md
+  s_3dcbf66d763c93::t_2c7f5b18ed850e 1-55
+.agents/skills/supabase-postgres-best-practices/references/schema-partitioning.md
+  s_3dcbf66d763c93::t_d024ec82ab04f6 1-55
+.agents/skills/supabase-postgres-best-practices/references/schema-primary-keys.md
+  s_3dcbf66d763c93::t_4b3d6ebe9c2c86 1-61
+.agents/skills/supabase-postgres-best-practices/references/security-privileges.md
+  s_3dcbf66d763c93::t_cb71c515bf0709 1-54
+.agents/skills/supabase-postgres-best-practices/references/security-rls-basics.md
+  s_3dcbf66d763c93::t_287ebeeb6fd392 1-50
+.agents/skills/supabase-postgres-best-practices/references/security-rls-performance.md
+  s_3dcbf66d763c93::t_90cc577f85cffa 1-63
+.gitignore
+  s_3dcbf66d763c93::t_c07defd174971a 1-14
+apps/desktop/go.sum
+  s_3dcbf66d763c93::t_c46dbf313c5ad3 1-34
+bun.lock
+  s_3dcbf66d763c93::t_76a02820a0a20e 1-867
+bunfig.toml
+  s_3dcbf66d763c93::t_71c797cc57a67a 1-3
+docs/e2e/foundation.md
+  s_a0bacfbb3f7e11::t_949bfc8ef8657f 1-77
+docs/plans/contracts.md
+  s_a0bacfbb3f7e11::t_90b190350f3155 1-53
+docs/plans/research.md
+  s_3dcbf66d763c93::t_a16594a1ebd1e0 1-46
+docs/verification/postgres.md
+  s_a0bacfbb3f7e11::t_3d9fd0101e4e2b 1-71
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.6.24",
+  "base_commit_sha": "269cd7eb9c093778622c3ee046cb5780c4f6a970",
+  "prompts": {},
+  "sessions": {
+    "s_3dcbf66d763c93": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a273af-0154-7a22-b00b-ab2cbe8f1840",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "Zack <heyloyep@gmail.com>"
+    },
+    "s_a0bacfbb3f7e11": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a25fbf-21c8-7952-a489-81bedc432324",
+        "model": "gpt-6.2-sol"
+      },
+      "human_author": "Zack <heyloyep@gmail.com>"
+    }
+  }
+}
