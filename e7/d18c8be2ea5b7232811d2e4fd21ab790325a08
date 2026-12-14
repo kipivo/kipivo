@@ -1,0 +1,54 @@
+packages/daemon/src/bot/bot-chat-tools.ts
+  s_d4677f991ef9c9::t_e0a96473b4fd04 51
+  s_d4677f991ef9c9::t_c6114493476f1e 63
+packages/daemon/src/bot/chat-tools/types.ts
+  s_d4677f991ef9c9::t_e0a96473b4fd04 38,47,66,71-78
+packages/daemon/src/bot/bot-automations.ts
+  s_d4677f991ef9c9::t_c6114493476f1e 59-61,106,110,119,381,593,614
+docs/operations/bot-workbench.md
+  s_d4677f991ef9c9::t_7ef158f3142866 42-43
+packages/daemon/src/bot/chat-tools/scheduled-tasks.test.ts
+  s_d4677f991ef9c9::t_0e8092a48f05d3 67-86,92,123-129
+packages/daemon/src/bot/chat-tools/scheduled-tasks.ts
+  s_d4677f991ef9c9::t_e0a96473b4fd04 11
+  s_d4677f991ef9c9::t_c6114493476f1e 25-26,72,94,110,113-116,143-150,154,156,160-162,164-165,168-176,178-193,196-197,199,205,215,224-225,234
+  s_d4677f991ef9c9::t_f883064892db08 70-71,86-87,142,232
+  s_d4677f991ef9c9::t_60c4af523dae78 166,177
+packages/daemon/src/bot/chat-language/intent.ts
+  s_d4677f991ef9c9::t_c6114493476f1e 71,74
+packages/daemon/src/bot/chat-tools/current-time.ts
+  s_d4677f991ef9c9::t_c6114493476f1e 37
+packages/daemon/src/bot/bot-answer-context.ts
+  s_d4677f991ef9c9::t_c6114493476f1e 210-211,213-214
+  s_d4677f991ef9c9::t_b89b52829a978d 212
+apps/desktop/src/features/bot/bot-automations.tsx
+  s_d4677f991ef9c9::t_b59d436400b7e8 535-538
+apps/desktop/src/features/bot/bot-chat-reminders.tsx
+  s_d4677f991ef9c9::t_2114ffae746736 47-57,99-102,110-114,116-118,128
+apps/desktop/tests/composer/browser.mjs
+  s_d4677f991ef9c9::t_f3f560dfd3a2c0 166-176
+apps/desktop/tests/composer/fixture.jsx
+  s_d4677f991ef9c9::t_3aa2037f2d19c6 44-46,48
+packages/daemon/src/bot/bot-automations.test.ts
+  s_d4677f991ef9c9::t_9973d52e0ce927 21,827-892
+packages/i18n/src/desktop/bot-tools.ts
+  s_d4677f991ef9c9::t_88d48499b6e133 38-40,206-207
+tests/eval/bot-intents.mjs
+  s_d4677f991ef9c9::t_d50fb4f632b8f1 77-78,83-99
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.6.24",
+  "base_commit_sha": "e7d18c8be2ea5b7232811d2e4fd21ab790325a08",
+  "prompts": {},
+  "sessions": {
+    "s_d4677f991ef9c9": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a26948-4d46-7850-be4d-bff71f744bc8",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "Zack <heyloyep@gmail.com>"
+    }
+  }
+}
