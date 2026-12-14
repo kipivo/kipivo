@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { answerChatShortcut } from "./bot-chat-shortcuts.js";
 import test from "node:test";
 import type { ToolCall } from "@earendil-works/pi-ai";
 import type { BotAutomation, BotAutomationInput } from "@kipivo/protocol/domain";
@@ -100,6 +101,29 @@ test("get_weather resolves city geocoding and forecast via Open-Meteo", async ()
   assert.equal(data.current.temperatureC, -1.5);
   assert.equal(data.daily.length, 2);
   assert.equal(data.daily[1].conditionZh, "局部多云");
+  for (const question of [
+    "查询北京的天气",
+    "查下北京今天的天气",
+    "查下今天的北京的天气",
+    "北京天气怎么样？",
+  ]) {
+    const answer = await answerChatShortcut(question, ctx, AbortSignal.timeout(2000));
+    assert.match(answer ?? "", /北京天气/);
+    assert.match(answer ?? "", /-1.5 °C/);
+    assert.match(answer ?? "", /Open-Meteo/);
+    assert.equal(new URL(urls.at(-2)!).searchParams.get("name"), "北京");
+  }
+  const count = urls.length;
+  for (const text of ["检查项目里的天气代码", "你能解释天气 API 吗", "现在几点了？ 不要联网"]) {
+    assert.equal(await answerChatShortcut(text, ctx, AbortSignal.timeout(2000)), undefined);
+  }
+  assert.equal(urls.length, count);
+  const failed = await answerChatShortcut(
+    "北京天气",
+    baseContext({ fetchImpl: async () => new Response(null, { status: 503 }) }),
+    AbortSignal.timeout(2000),
+  );
+  assert.match(failed ?? "", /稍后重试/);
 });
 
 test("create_scheduled_task creates a draft chat automation and respects allowScheduleCreate", async () => {

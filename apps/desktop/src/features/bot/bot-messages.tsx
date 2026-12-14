@@ -1,5 +1,6 @@
 import { useStore } from "zustand";
 import { useTranslations } from "@kipivo/i18n/desktop";
+import { BotChatReminders } from "./bot-chat-reminders";
 import { BotHistory } from "./bot-history";
 import { PendingMemories } from "./bot-run-card";
 import { WaitingForReply } from "./bot-reply";
@@ -172,6 +173,18 @@ export function BotMessages({
           }}
           onPropose={setProposal}
         />
+        {thread && !pending && (
+          <BotChatReminders
+            key={JSON.stringify(["reminder", bot.id, thread])}
+            botId={bot.id}
+            workspaceId={bot.workspaceId}
+            threadId={thread}
+            lastId={last?.id}
+            pane={pane}
+            rpc={rpc}
+            busy={busy}
+          />
+        )}
         {thread && (
           <JobUpdates
             key={JSON.stringify([bot.id, thread])}

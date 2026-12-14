@@ -205,6 +205,12 @@ async function runGetWeather(
     };
   }
   const forecast = (await forecastRes.json()) as ForecastResponse;
+  if (!Number.isFinite(forecast.current?.temperature_2m) && !forecast.daily?.time?.length) {
+    return {
+      text: JSON.stringify({ ok: false, error: "No weather observations returned." }),
+      isError: true,
+    };
+  }
   const current = forecast.current;
   const dailyTimes = forecast.daily?.time ?? [];
   const daily = dailyTimes.slice(0, days).map((date, idx) => {
@@ -309,8 +315,11 @@ function runCreateScheduledTask(
       timeZone: tz,
       ...(typeof args.weekdaysOnly === "boolean" ? { weekdaysOnly: args.weekdaysOnly } : {}),
     };
-  } else if (kind === "interval") {
-    const mins = typeof args.intervalMinutes === "number" ? Math.round(args.intervalMinutes) : NaN;
+  } else if (kind === "interval" || kind === "once") {
+    const mins =
+      typeof args.intervalMinutes === "number" && Number.isInteger(args.intervalMinutes)
+        ? args.intervalMinutes
+        : NaN;
     rawSchedule = {
       kind: "interval",
       intervalSeconds: mins * 60,
@@ -320,7 +329,7 @@ function runCreateScheduledTask(
     return {
       text: JSON.stringify({
         ok: false,
-        error: 'scheduleKind must be "daily" or "interval".',
+        error: 'scheduleKind must be "once", "daily" or "interval".',
       }),
       isError: true,
     };
@@ -344,10 +353,11 @@ function runCreateScheduledTask(
       botId: ctx.botId,
       threadId: ctx.threadId,
       mode: "chat",
+      ...(kind === "once" ? { delivery: "message" as const } : {}),
       name,
       prompt,
       schedule: parsedSchedule.data,
-      maxRuns,
+      maxRuns: kind === "once" ? 1 : maxRuns,
       failureLimit: 2,
     },
     { allowPendingThread: ctx.allowPendingThread },
@@ -440,8 +450,9 @@ export function botChatTools(ctx: BotChatToolContext): Tool[] {
             },
             scheduleKind: {
               type: "string",
-              enum: ["daily", "interval"],
-              description: "Use 'daily' for fixed clock time or 'interval' for repeating minutes.",
+              enum: ["once", "daily", "interval"],
+              description:
+                "Use 'once' for a single delayed message (prompt is the exact message), 'daily' for a fixed clock time or 'interval' for repeating minutes.",
             },
             time: {
               type: "string",
@@ -455,7 +466,8 @@ export function botChatTools(ctx: BotChatToolContext): Tool[] {
               type: "integer",
               minimum: 1,
               maximum: 44640,
-              description: "Repeat interval in minutes when scheduleKind is 'interval'.",
+              description:
+                "Minutes after confirmation for 'once', or repeat interval for 'interval'.",
             },
             timeZone: {
               type: "string",

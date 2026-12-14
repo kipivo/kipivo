@@ -85,12 +85,18 @@ export function BotHistory({
 
   return turns.map((turn, index) => (
     <div key={turn.id} className="mx-auto w-full max-w-3xl space-y-3 text-sm leading-6">
-      <MessageBubble role="user">
-        {turn.question}
-        {turn.attachmentDigest && (
-          <span className="block text-xs text-muted-foreground">{t("studio.hadFile")}</span>
-        )}
-      </MessageBubble>
+      {turn.initiatedBy === "automation" ? (
+        <p className="text-xs text-muted-foreground">
+          {t("tools.scheduledReply")} · {turn.question}
+        </p>
+      ) : (
+        <MessageBubble role="user">
+          {turn.question}
+          {turn.attachmentDigest && (
+            <span className="block text-xs text-muted-foreground">{t("studio.hadFile")}</span>
+          )}
+        </MessageBubble>
+      )}
       <BotReply
         sample={samples.get(turn.requestId)}
         botName={bot.name}

@@ -114,6 +114,36 @@ for (const engine of [chromium, webkit]) {
       },
     );
 
+    await t.test(
+      "single reminders show the approved text and arrive without clearing a draft",
+      async (t) => {
+        const { page, click, area } = await open(t, "?reminder");
+        await page.getByText("确认后 2 分钟发送一次").waitFor();
+        await area.fill("draft stays");
+        assert.deepEqual(await page.evaluate(() => window.reqs), []);
+        await click("确认启用");
+        await page
+          .getByRole("button", { name: "确认启用", exact: true })
+          .waitFor({ state: "hidden" });
+        assert.deepEqual(await page.evaluate(() => window.reqs), [
+          {
+            workspaceId: "ws1",
+            botId: "bot1",
+            id: "single",
+            version: 3,
+            action: "enable",
+            confirmDigest: "d".repeat(64),
+          },
+        ]);
+        await page.evaluate(() => {
+          window.reminderDelivered = true;
+          window.dispatchEvent(new Event("focus"));
+        });
+        await page.getByText("定时消息 · ⏱ Single reminder").waitFor();
+        assert.equal(await page.getByText("hello", { exact: true }).count(), 1);
+        assert.equal(await area.inputValue(), "draft stays");
+      },
+    );
     await t.test("first-run dismissal never exposes the workspace", async (t) => {
       const { page, click } = await open(t, "?setup");
       const dialog = page.getByRole("dialog");

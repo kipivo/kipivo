@@ -245,6 +245,10 @@ function fixture(
     folder,
     enable,
     tick,
+    advanceClock(seconds: number) {
+      now += seconds * 1000;
+      t.mock.timers.tick(seconds * 1000);
+    },
     update,
     login(value: boolean) {
       active = value;
@@ -817,4 +821,71 @@ test("folderless chat automations run scheduled questions via botService.ask", a
   assert.ok(
     turns.some((turn) => turn.id === receipts[0]?.turnId && turn.answer.includes("Beijing")),
   );
+});
+
+test("one-shot messages wait for confirmation, survive restart and post once without a model", async (t) => {
+  const f = fixture(t);
+  const draft = f.api.create({
+    ...scope,
+    threadId: input.threadId,
+    mode: "chat",
+    delivery: "message",
+    name: "Reminder",
+    prompt: "hello",
+    schedule: { kind: "interval", intervalSeconds: 120, timeZone: "UTC" },
+    maxRuns: 1,
+    failureLimit: 1,
+  });
+  await f.tick(130);
+  assert.deepEqual(f.api.history(draft), []);
+  await assert.rejects(f.api.act({ ...action(draft, "enable"), confirmDigest: "a".repeat(64) }));
+  const enabled = await f.api.act(action(draft, "enable"));
+  assert.equal(enabled.nextAt, stamp(250));
+  f.restart();
+  await f.tick(249);
+  assert.deepEqual(f.api.history(enabled), []);
+  f.busy(true);
+  await f.tick(250);
+  assert.deepEqual(f.api.history(enabled), []);
+  f.busy(false);
+  await Promise.all([f.tick(251), f.tick(251)]);
+  f.restart();
+  await f.tick(500);
+  const receipts = f.api.history(enabled);
+  assert.equal(receipts.length, 1);
+  assert.equal(receipts[0]?.status, "succeeded");
+  assert.equal(f.api.get(enabled).status, "exhausted");
+  const messages = f.db.bots
+    .history(f.bot, input.threadId)
+    .filter((turn) => turn.initiatedBy === "automation");
+  assert.equal(messages.length, 1);
+  assert.equal(messages[0]?.answer, "hello");
+  assert.equal(messages[0]?.id, receipts[0]?.turnId);
+  assert.deepEqual(f.calls, []);
+  assert.throws(() => f.api.create({ ...input, delivery: "message" }));
+  assert.throws(() => f.api.create({ ...draft, maxRuns: 2 }));
+});
+
+test("literal reminders wake at the deadline between heartbeats and honor a pause", async (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  const f = fixture(t);
+  const config = {
+    ...scope,
+    threadId: input.threadId,
+    mode: "chat",
+    delivery: "message",
+    name: "Reminder",
+    prompt: "hello",
+    schedule: { kind: "interval", intervalSeconds: 120, timeZone: "UTC" },
+    maxRuns: 1,
+    failureLimit: 1,
+  } satisfies BotAutomationInput;
+  const paused = await f.enable(config);
+  const enabled = await f.enable(config);
+  await f.api.act(action(paused, "pause"));
+  f.advanceClock(119);
+  assert.equal(f.api.history(enabled).length, 0);
+  f.advanceClock(1);
+  assert.equal(f.api.history(enabled)[0]?.status, "succeeded");
+  assert.equal(f.api.history(paused).length, 0);
 });

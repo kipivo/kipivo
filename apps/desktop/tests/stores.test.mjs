@@ -121,3 +121,42 @@ test("thread changes publish draft, model and scope together and clear the previ
   assert.equal(pane.store.getState().draft, "next");
   assert.equal(createBotPaneStore().store.getState().draft, "");
 });
+
+test("incoming scheduled replies preserve drafts and ignore duplicate or stale history", () => {
+  const pane = createBotPaneStore();
+  const first = {
+    id: "first",
+    workspaceId: "ws",
+    botId: "b",
+    threadId: "t",
+    question: "first",
+    createdAt: "2026-12-14T01:00:00Z",
+  };
+  const reply = {
+    ...first,
+    id: "reply",
+    initiatedBy: "automation",
+    answer: "hello",
+    createdAt: "2026-12-14T01:02:00Z",
+  };
+  pane.restore({
+    bot: { workspaceId: "ws", id: "b" },
+    thread: "t",
+    threads: [],
+    turns: [first],
+    draft: "still typing",
+    choice: { selection: "deepseek", pinned: "version" },
+  });
+  pane.end();
+  pane.setAttachments([{ name: "notes" }]);
+  pane.mergeHistory([first, reply]);
+  pane.mergeHistory([first, reply]);
+  pane.mergeHistory([first]);
+  pane.mergeHistory([{ ...reply, id: "another", threadId: "other" }]);
+  pane.mergeHistory([{ ...reply, id: "another", botId: "other" }]);
+  const state = pane.store.getState();
+  assert.deepEqual(state.turns, [first, reply]);
+  assert.equal(state.draft, "still typing");
+  assert.equal(state.choice.selection, "deepseek");
+  assert.equal(state.attachments[0].name, "notes");
+});

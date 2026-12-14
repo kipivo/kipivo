@@ -35,6 +35,11 @@ export const botToolsEn = {
     needChat: "Start a chat first so scheduled replies have a conversation to post into.",
     mode: "Automation type",
     modeChat: "Scheduled chat / reminder (no folder needed)",
+    once: "Send once in {minutes} min after confirmation",
+    literal:
+      "Send this text to this conversation once, without a model call. Keep Kipivo running and signed in.",
+    reminderFailed: "Could not enable. Review the current draft in Automations.",
+    scheduledReply: "Scheduled message",
     modeTask: "Project coding task (writable folder)",
     chatWarning:
       "Confirm future scheduled chat replies for this prompt and model. Replies are posted into the selected conversation.",
@@ -179,6 +184,10 @@ export const botToolsZh = {
     needChat: "请先发起一次对话，定时回复将自动发送到所选对话中。",
     mode: "任务类型",
     modeChat: "定时对话 / 提醒（无需文件夹，支持查天气等）",
+    once: "确认后 {minutes} 分钟发送一次",
+    literal: "原文只发送到本对话，不调用模型。请保持 Kipivo 运行并登录。",
+    reminderFailed: "未能启用，请前往「主动任务」核对最新草稿。",
+    scheduledReply: "定时消息",
     modeTask: "项目代码任务（需可写文件夹）",
     chatWarning: "请确认允许按此计划和模型自动发送定时对话回复，结果会直接出现在所选对话中。",
     thread: "对话",

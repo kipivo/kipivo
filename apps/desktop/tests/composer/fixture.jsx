@@ -36,7 +36,21 @@ const reqs = (window.reqs = []),
   noop = () => {};
 const now = new Date().toISOString(),
   threadId = "thread";
+const reminder = {
+  id: "single",
+  threadId,
+  mode: "chat",
+  delivery: "message",
+  schedule: { kind: "interval", intervalSeconds: 120 },
+  prompt: "hello",
+  status: "draft",
+  version: 3,
+  digest: "d".repeat(64),
+  attempts: 0,
+};
 const origin = {
+  workspaceId: bot.workspaceId,
+  botId: bot.id,
   id: "turn0",
   threadId,
   question: "fixture Q",
@@ -74,7 +88,19 @@ const rpc = {
     }),
     list: async () => [bot],
     threads: async () => [{ threadId, title: "example", updatedAt: now }],
-    history: async () => [origin],
+    history: async () =>
+      window.reminderDelivered
+        ? [
+            origin,
+            {
+              ...origin,
+              id: "delivered",
+              initiatedBy: "automation",
+              answer: "hello",
+              question: "⏱ Single reminder",
+            },
+          ]
+        : [origin],
     ask: request,
     stop: async () => {
       window.stopAttempts = (window.stopAttempts ?? 0) + 1;
@@ -86,6 +112,20 @@ const rpc = {
       return { runId: "run-accepted" };
     },
     progress: preview("main"),
+  },
+  botAutomations: {
+    list: async () =>
+      f.has("reminder")
+        ? [window.reminderDelivered ? { ...reminder, status: "exhausted", attempts: 1 } : reminder]
+        : [],
+    act: async (request) => {
+      reqs.push(request);
+      Object.assign(reminder, {
+        status: "enabled",
+        nextAt: new Date(Date.now() + 120000).toISOString(),
+      });
+      return reminder;
+    },
   },
   botPlans: {
     inbox: empty,

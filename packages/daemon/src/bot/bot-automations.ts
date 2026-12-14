@@ -79,6 +79,7 @@ export class BotAutomationService {
   private readonly inFlight = new Set<string>();
   private readonly unsubscribe: () => void;
   private closed = false;
+  private reminderTimer?: NodeJS.Timeout;
   private reconciling = false;
   constructor(private readonly options: Options) {
     this.store = options.storage.botAutomations;
@@ -96,9 +97,37 @@ export class BotAutomationService {
         }
       });
     });
+    this.scheduleReminder();
+  }
+  // The routine heartbeat can be a minute apart. Wake just the literal
+  // message lane at its next deadline, using the same transactional claim.
+  private scheduleReminder() {
+    clearTimeout(this.reminderTimer);
+    if (this.closed) return;
+    const next = this.store.enabled().find((item) => item.delivery === "message");
+    if (!next) return;
+    const wait = Date.parse(next.nextAt) - this.options.nowMs();
+    this.reminderTimer = setTimeout(
+      () => {
+        if (this.closed) return;
+        try {
+          const now = this.options.nowMs();
+          for (const item of this.store.enabled()) {
+            if (item.delivery === "message" && Date.parse(item.nextAt) <= now)
+              this.launch(item, now);
+          }
+          this.scheduleReminder();
+        } catch {
+          // The normal heartbeat recovers durable reminders after a failed wake.
+        }
+      },
+      Math.min(2_147_483_647, wait <= 0 ? 1000 : wait),
+    );
+    this.reminderTimer.unref();
   }
   close() {
     this.closed = true;
+    clearTimeout(this.reminderTimer);
     this.unsubscribe();
   }
   private get db() {
@@ -116,13 +145,18 @@ export class BotAutomationService {
   ) {
     const bot = this.db.bots.get(config.workspaceId, config.botId);
     const isChat = config.mode === "chat";
+    if (config.delivery === "message") {
+      requireState(isChat && config.schedule.kind === "interval" && config.maxRuns === 1);
+    }
     requireState(bot && !bot.disabled && (isChat || bot.environment !== "remote"));
     if (!options?.allowPendingThread) {
       requireState(this.db.bots.threads(bot).some((t) => t.threadId === config.threadId));
     }
     const profile = this.options.provider(bot.modelProfile);
     requireState(
-      profile && profile.name === bot.modelProfile && (!requireKey || profile.hasApiKey),
+      profile &&
+        profile.name === bot.modelProfile &&
+        (!requireKey || config.delivery === "message" || profile.hasApiKey),
     );
     if (isChat) {
       requireState(!config.projectId && config.schedule.kind !== "event");
@@ -295,7 +329,7 @@ export class BotAutomationService {
       }
     }
     const now = this.session();
-    return this.db.runInTransaction(() => {
+    const updated = this.db.runInTransaction(() => {
       const record = this.lookup(input);
       if (record.version !== input.version) throw new ORPCError("CONFLICT");
       requireState(record.status !== "removed");
@@ -339,6 +373,8 @@ export class BotAutomationService {
         grant(record),
       );
     });
+    if (updated.delivery === "message") this.scheduleReminder();
+    return updated;
   }
   private reconcile(now: number) {
     for (const receipt of this.store.pending()) {
@@ -548,6 +584,8 @@ export class BotAutomationService {
         this.store.pending().some((r) => r.botId === record.botId))
     )
       reason = "busy";
+    // A busy thread must not turn a one-shot reminder into a repeating timer.
+    if (record.delivery === "message" && reason === "busy") return;
     const receipt: BotAutomationReceipt = {
       id: randomUUID(),
       automationId: id,
@@ -568,7 +606,10 @@ export class BotAutomationService {
       return;
     }
     if (reason) {
-      if (reason === "busy" || reason === "missed") this.store.update({ ...record, nextAt }, at);
+      if (record.delivery === "message" && reason === "missed")
+        this.store.pause(record, reason, at);
+      else if (reason === "busy" || reason === "missed")
+        this.store.update({ ...record, nextAt }, at);
       else this.store.pause(record, reason, at);
       return;
     }
@@ -587,6 +628,27 @@ export class BotAutomationService {
       },
       at,
     );
+    if (record.delivery === "message") {
+      // Commit the approved text and receipt with the claim. Never send a literal
+      // reminder to a provider or interpret its contents as another instruction.
+      const turnId = randomUUID();
+      this.db.bots.append({
+        initiatedBy: "automation",
+        id: turnId,
+        requestId: receipt.id,
+        workspaceId: record.workspaceId,
+        botId: record.botId,
+        threadId: record.threadId,
+        projectIds: [],
+        question: "⏱ " + record.name,
+        answer: record.prompt,
+        references: [],
+        createdAt: at,
+        runId: null,
+      });
+      this.store.save({ ...receipt, turnId, status: "succeeded", completedAt: at });
+      return;
+    }
     if (!isChat) {
       // A trace in the original conversation is the handoff anchor. Do not ask a model to
       // generate a second reply, or copy project history into a scheduled instruction.

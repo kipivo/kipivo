@@ -131,6 +131,37 @@ export function createBotPaneStore(assistantEvent?: string) {
       }),
     prepend: (page: BotHistoryEntry[]) =>
       set((s) => ({ turns: [...page, ...s.turns], more: page.length === 12 })),
+    mergeHistory: (page: BotHistoryEntry[]) =>
+      set((s) => {
+        const last = page.at(-1);
+        if (
+          !last ||
+          s.busy ||
+          !s.thread ||
+          !s.bot ||
+          page.some(
+            (item) =>
+              item.workspaceId !== s.bot?.workspaceId ||
+              item.botId !== s.bot?.id ||
+              item.threadId !== s.thread,
+          )
+        )
+          return s;
+        const anchor = s.turns.at(-1);
+        const index = page.findIndex((item) => item.id === anchor?.id);
+        if (
+          index === page.length - 1 ||
+          (index < 0 && anchor && last.createdAt <= anchor.createdAt)
+        )
+          return s;
+        // If the entire newest page arrived while away, page back from it instead
+        // of presenting a discontinuous timeline.
+        return {
+          turns: index < 0 ? page : [...s.turns, ...page.slice(index + 1)],
+          more: index < 0 ? page.length === 12 : s.more,
+          threads: updatedThreads(s.threads, last),
+        };
+      }),
     append: (turn: BotTurn, draft: string) =>
       set((s) => ({
         draft,

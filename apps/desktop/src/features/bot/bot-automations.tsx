@@ -513,9 +513,13 @@ export function BotAutomationsPane(props: Props) {
                   {t(`tools.${item.environment}`)} · {item.folder}
                 </p>
               )}
-              <p>
-                {item.modelProfile} · {item.provider} / {item.modelId} {item.endpoint}
-              </p>
+              {item.delivery === "message" ? (
+                <p>{t("tools.literal")}</p>
+              ) : (
+                <p>
+                  {item.modelProfile} · {item.provider} / {item.modelId} {item.endpoint}
+                </p>
+              )}
               <p>
                 {s.kind === "event" ? (
                   <>
@@ -528,9 +532,11 @@ export function BotAutomationsPane(props: Props) {
                   </>
                 ) : (
                   <>
-                    {s.kind === "daily"
-                      ? `${t(s.weekdaysOnly ? "tools.weekdays" : "tools.daily")} ${s.time}`
-                      : `${t("tools.interval")} ${s.intervalSeconds}`}{" "}
+                    {s.kind === "interval" && item.delivery === "message"
+                      ? t("tools.once", { minutes: s.intervalSeconds / 60 })
+                      : s.kind === "daily"
+                        ? `${t(s.weekdaysOnly ? "tools.weekdays" : "tools.daily")} ${s.time}`
+                        : `${t("tools.interval")} ${s.intervalSeconds}`}{" "}
                     · {s.timeZone}
                   </>
                 )}
@@ -548,7 +554,13 @@ export function BotAutomationsPane(props: Props) {
             </div>
             {pending && (
               <p role="status" className="text-xs text-muted-foreground">
-                {t(item.mode === "chat" ? "tools.chatWarning" : "tools.warning")}
+                {t(
+                  item.delivery === "message"
+                    ? "tools.literal"
+                    : item.mode === "chat"
+                      ? "tools.chatWarning"
+                      : "tools.warning",
+                )}
               </p>
             )}
             <div className="flex flex-wrap gap-2">

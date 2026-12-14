@@ -1,3 +1,4 @@
+import { answerChatShortcut } from "./bot-chat-shortcuts.js";
 import { setTimeout as delay } from "node:timers/promises";
 import { profileIdentity, type ProviderRegistry } from "../adapters/provider-config.js";
 import { profileToPiModel, requestBotModel } from "../shared/pi-model.js";
@@ -169,6 +170,11 @@ async function send(
   stop?.throwIfAborted();
   const timeout = AbortSignal.timeout(90000);
   const signal = stop ? AbortSignal.any([stop, timeout]) : timeout;
+
+  if (!input.initiatedBy && context.tools?.length) {
+    const answer = await answerChatShortcut(input.question, chatTools, signal);
+    if (answer) return { answer, references: [] };
+  }
 
   // Share the existing single retry and deadline. An explicit fallback
   // replaces the retry target and never adds a third provider call.

@@ -2187,3 +2187,45 @@ test("one pinned backup can replace the retry, never a reviewed, partial or bloc
   await assert.rejects(rpc.botWorkbench.chat(ask()), /BOT_BUDGET/);
   assert.deepEqual(models, ["main"]);
 });
+
+test("chat shortcuts work on the first turn, use the current Bot and never send reminders to the model", async (t) => {
+  const { rpc, scope, input, models } = await chatFixture(t);
+  const q = { ...input(), question: "2分钟后给我发个hello" };
+  const turn = await rpc.bots.ask(q);
+  assert.match(turn.answer, /确认/);
+  assert.deepEqual(await rpc.bots.ask(q), turn);
+  const drafts = await rpc.botAutomations.list(scope);
+  assert.equal(drafts.length, 1);
+  const draft = drafts[0];
+  assert.equal(draft.threadId, turn.threadId);
+  assert.equal(draft.delivery, "message");
+  assert.equal(draft.prompt, "hello");
+  assert.equal(draft.maxRuns, 1);
+  assert.equal(draft.schedule.intervalSeconds, 120);
+  assert.equal(draft.status, "draft");
+  const other = await rpc.bots.create({ name: "Other", modelProfile: "light" });
+  const second = { workspaceId: other.workspaceId, botId: other.id };
+  assert.deepEqual(await rpc.botAutomations.list(second), []);
+  const list = await rpc.bots.ask({ ...input(), ...second, question: "我的提醒" });
+  assert.match(list.answer, /暂无/);
+  const time = await rpc.bots.ask({ ...input(), ...second, question: "现在几点了？" });
+  assert.match(time.answer, /\d+:\d+/);
+  await assert.rejects(
+    rpc.botAutomations.act({
+      ...second,
+      id: draft.id,
+      version: draft.version,
+      confirmDigest: draft.digest,
+      action: "enable",
+    }),
+  );
+  const enabled = await rpc.botAutomations.act({
+    ...scope,
+    id: draft.id,
+    version: draft.version,
+    confirmDigest: draft.digest,
+    action: "enable",
+  });
+  assert.equal(enabled.status, "enabled");
+  assert.deepEqual(models, []);
+});

@@ -43,6 +43,7 @@ const trigger = z.discriminatedUnion("event", [
 ]);
 export const BotAutomationInputSchema = scope.extend({
   mode: z.enum(["task", "chat"]).optional(),
+  delivery: z.literal("message").optional(),
   name: z.string().trim().min(1).max(96),
   prompt: z.string().trim().min(1).max(7000),
   schedule: z.union([BotPlanScheduleSchema, BotEventScheduleSchema]),

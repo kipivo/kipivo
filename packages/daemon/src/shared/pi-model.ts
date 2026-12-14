@@ -184,7 +184,9 @@ export async function requestBotModel(
       working.messages.push(result);
       for (const call of calls) {
         if (signal.aborted) break;
-        const outcome = await executeTool(call, signal);
+        const outcome = working.tools?.some((tool) => tool.name === call.name)
+          ? await executeTool(call, signal)
+          : { text: "Tool unavailable for this request.", isError: true };
         working.messages.push({
           role: "toolResult",
           toolCallId: call.id,
