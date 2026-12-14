@@ -104,7 +104,7 @@ export function BotPane(props: BotPaneProps) {
     { value: "browser", label: t("bot.browser") },
     { value: "skillCenter", label: t("bot.skillCenter") },
     { value: "usage", label: t("bot.usage") },
-    { value: "mcp", label: t("tools.mcp") },
+    { value: "mcp", label: t("tools.piTitle") },
     { value: "memory", label: t("bot.memory") },
   ] as const;
   function openTab(item: typeof tab) {

@@ -443,6 +443,8 @@ export function createBotWorkbenchRouter(options: Options, requests: BotChatRequ
         const { answer, threadId, answeredBy } = await requests.ask(
           {
             ...input,
+            // The floating surface cannot approve scoped tool requests.
+            disableExtensions: true,
             projectIds: [],
             smartSearch: false,
           },

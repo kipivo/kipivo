@@ -43,6 +43,7 @@ type Storage = Pick<
 type Scope = Pick<BotAutomation, "workspaceId" | "botId">;
 type Target = Scope & { id: string };
 type Options = {
+  scheduledTools?: (scope: Scope) => unknown[];
   githubFetch?: typeof fetch;
   storage: Storage;
   botService: Pick<BotService, "execute" | "isBusy"> & Partial<Pick<BotService, "ask">>;
@@ -168,6 +169,9 @@ export class BotAutomationService {
       } as const;
       const fingerprint = hash([
         "chat",
+        ...(config.delivery === "message"
+          ? []
+          : (this.options.scheduledTools?.({ workspaceId: bot.workspaceId, botId: bot.id }) ?? [])),
         bot.id,
         bot.workspaceId,
         bot.name,

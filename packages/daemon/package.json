@@ -10,6 +10,7 @@
     }
   },
   "scripts": {
+    "pi": "node dist/adapters/pi-install.js",
     "build": "tsc -p tsconfig.json",
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "test": "node --test 'dist/**/*.test.js'"
@@ -17,6 +18,8 @@
   "dependencies": {
     "@earendil-works/pi-agent-core": "catalog:",
     "@earendil-works/pi-ai": "catalog:",
+    "@earendil-works/pi-coding-agent": "catalog:",
+    "@earendil-works/pi-mcp": "catalog:",
     "@kipivo/context": "workspace:",
     "@kipivo/contract": "workspace:",
     "@kipivo/core": "workspace:",
@@ -25,6 +28,7 @@
     "@kipivo/storage": "workspace:",
     "@orpc/server": "catalog:",
     "@voidmix/env": "catalog:",
+    "pi-web-access": "catalog:",
     "zod": "catalog:"
   },
   "devDependencies": {

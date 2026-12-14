@@ -232,3 +232,109 @@ test("restart retains configuration and audit, cancels pending and never replays
   assert.deepEqual(replacement.allowed, []);
   assert.equal(f.methods.filter((method) => method === "tools/call").length, 1);
 });
+
+test("Pi discovers only granted services, checks one-time approval and reuses managed MCP policy", async (t) => {
+  const f = fixture(t);
+  const { pi } = f.api;
+  await f.allow();
+  const item = pi.catalog(scope).find((s) => s.kind === "http")!;
+  assert.deepEqual(pi.group(scope, "id").tools, []);
+  pi.configure({
+    ...scope,
+    key: item.key,
+    revision: item.revision,
+    allowed: ["search"],
+    skills: [],
+    scheduled: false,
+    confirm: true,
+  });
+  const group = pi.group(scope, "id");
+  const stop = new AbortController();
+  const call = {
+    type: "toolCall",
+    name: "call_tool",
+    id: "test",
+    arguments: { source: item.key, name: "search", kind: "tool", args: request(1).args },
+  } as const;
+  const result = group.execute(call, stop.signal);
+  assert.equal(pi.activity(scope)[0]?.review, undefined);
+  const pending = pi.activity({ ...scope, requestId: "id" })[0]!;
+  assert.equal(pending.status, "pending");
+  assert.equal(pending.review, request(1).args);
+  const decision = { ...scope, id: pending.id, digest: pending.digest, approve: true };
+  assert.throws(() => pi.decide({ ...decision, digest: "0".repeat(64) }));
+  pi.decide(decision);
+  assert.throws(() => pi.decide(decision));
+  const outcome = await result;
+  assert.match(outcome.text, /private-result/);
+  assert.doesNotMatch(outcome.text, /123456789/);
+  assert.equal(pi.activity(scope)[0]!.status, "succeeded");
+  assert.ok(!JSON.stringify(pi.activity(scope)).includes("private-text"));
+  const second = group.execute(call, stop.signal);
+  pi.configure({
+    ...scope,
+    key: item.key,
+    revision: item.revision,
+    allowed: [],
+    skills: [],
+    scheduled: false,
+    confirm: true,
+  });
+  assert.ok((await second).isError);
+  assert.equal(pi.activity(scope)[0]!.status, "cancelled");
+  assert.equal(f.methods.filter((m) => m === "tools/call").length, 1);
+});
+test("Web access rejects private destinations and schedules cannot send unrelated data", async (t) => {
+  const f = fixture(t);
+  const { pi } = f.api;
+  const web = pi.catalog(scope)[0]!;
+  const grant = {
+    ...scope,
+    key: web.key,
+    revision: web.revision,
+    allowed: ["web_search", "fetch_content"],
+    skills: [] as string[],
+    scheduled: false,
+    confirm: true,
+  } as const;
+  pi.configure({ ...grant, allowed: [...grant.allowed] });
+  assert.equal(pi.group(scope, "id", "a").tools.length, 0);
+  const group = pi.group(scope, "id");
+  const stop = new AbortController();
+  for (const url of [
+    "file:///a",
+    "https://localhost",
+    "https://127.0.0.1/",
+    "https://[::1]/",
+    "https://a:b@example.com",
+    "https://example.org/?token=secret",
+  ]) {
+    assert.ok(
+      (
+        await group.execute(
+          { type: "toolCall", id: "id", name: "fetch_content", arguments: { url } },
+          stop.signal,
+        )
+      ).isError,
+    );
+  }
+  const pending = group.execute(
+    { type: "toolCall", id: "id", name: "web_search", arguments: { query: "private-text" } },
+    stop.signal,
+  );
+  stop.abort();
+  assert.ok((await pending).isError);
+  assert.equal(pi.activity(scope)[0]?.status, "cancelled");
+  pi.configure({ ...grant, allowed: [...grant.allowed], scheduled: true });
+  const scheduled = pi.group(scope, "id", "public docs");
+  assert.deepEqual(
+    scheduled.tools.map((t) => t.name),
+    ["web_search"],
+  );
+  await assert.rejects(
+    scheduled.execute(
+      { type: "toolCall", id: "id", name: "web_search", arguments: { query: "private-text" } },
+      new AbortController().signal,
+    ),
+  );
+});

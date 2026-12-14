@@ -20,6 +20,7 @@ import {
   type McpToolDescriptor,
   type ModelProviderProfile,
 } from "@kipivo/core";
+import { runnerCatalog } from "./pi-catalog.js";
 import { createRunnerBridgedTools } from "./pi-tools.js";
 type Charge = NonNullable<ReturnType<NonNullable<PiHarnessAdapterOptions["meter"]>>>;
 
@@ -270,32 +271,34 @@ export class PiHarnessAdapter implements HarnessAdapterPort {
   }
 
   #tools(ctx: HarnessRunContext) {
-    return createRunnerBridgedTools(
-      {
-        ...ctx,
-        executeTool: async (input) => {
-          const result = await ctx.executeTool(input);
-          const transcripts = this.#options.transcripts;
-          if (
-            !ctx.run.environment &&
-            transcripts &&
-            result.ok &&
-            input.toolName === "checkpoint_create"
-          ) {
-            const { checkpointId } = JSON.parse(result.outputJson);
-            if (typeof checkpointId === "string")
-              appendTranscriptRecord(transcripts, ctx.run.workspaceId, {
-                runId: ctx.run.id,
-                role: "tool",
-                content: "Checkpoint",
-                checkpointId,
-                timestamp: new Date().toISOString(),
-              });
-          }
-          return result;
+    return runnerCatalog(
+      createRunnerBridgedTools(
+        {
+          ...ctx,
+          executeTool: async (input) => {
+            const result = await ctx.executeTool(input);
+            const transcripts = this.#options.transcripts;
+            if (
+              !ctx.run.environment &&
+              transcripts &&
+              result.ok &&
+              input.toolName === "checkpoint_create"
+            ) {
+              const { checkpointId } = JSON.parse(result.outputJson);
+              if (typeof checkpointId === "string")
+                appendTranscriptRecord(transcripts, ctx.run.workspaceId, {
+                  runId: ctx.run.id,
+                  role: "tool",
+                  content: "Checkpoint",
+                  checkpointId,
+                  timestamp: new Date().toISOString(),
+                });
+            }
+            return result;
+          },
         },
-      },
-      this.#options.mcpTools ?? [],
+        this.#options.mcpTools ?? [],
+      ),
     );
   }
   #systemPrompt(ctx: HarnessRunContext, profile: ModelProviderProfile) {

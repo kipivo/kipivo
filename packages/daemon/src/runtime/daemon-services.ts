@@ -2,7 +2,7 @@ import type { StartDaemonOptions } from "./server.js";
 import type { DaemonLifetime } from "./daemon-lifetime.js";
 import { BotConsultations } from "../bot/bot-consult.js";
 import { BotChatRequests } from "../bot/bot-chat-requests.js";
-import { BotMcpService } from "../bot/bot-mcp.js";
+
 import { AssistantOperations } from "../assistant/assistant-operations.js";
 import { Assistant } from "../assistant/assistant.js";
 import { BestOfNCoordinator } from "@kipivo/core";
@@ -31,11 +31,8 @@ export async function createDaemonServices(
   lifetime.defer(() => mcpRuntime.stop());
   const bestOfN = new BestOfNCoordinator();
 
-  const { botService, botPlans, botJobs, botAutomations, botKnowledge, botAnswer } = startBots(
-    config,
-    { ...host, ...core },
-    (receipt, focused) => assistant.plan(receipt, focused),
-  );
+  const { botService, botPlans, botJobs, botAutomations, botKnowledge, botAnswer, botMcp } =
+    startBots(config, { ...host, ...core }, (receipt, focused) => assistant.plan(receipt, focused));
   const assistant: Assistant = new Assistant({
     preview: botAnswer.preview,
     operations: new AssistantOperations({
@@ -81,14 +78,7 @@ export async function createDaemonServices(
   lifetime.defer(async () => {
     await Promise.all([chatRequests.close(), workbenchRequests.close()]);
   });
-  const botMcp = new BotMcpService({
-    storage,
-    active: (now) => botPlans.active(now),
-    nowMs: clock.nowMs,
-    ...(options.mcpFetchImpl ? { fetchImpl: options.mcpFetchImpl } : {}),
-  });
 
-  lifetime.defer(() => botMcp.close());
   return {
     storage,
     fsStorage,

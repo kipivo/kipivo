@@ -1,3 +1,4 @@
+import { BotMcpService } from "../bot/bot-mcp.js";
 import type { DaemonHost, HostConfig } from "./daemon-host.js";
 import type { EngineServices } from "./daemon-engine.js";
 import type { Assistant } from "../assistant/assistant.js";
@@ -9,7 +10,7 @@ import { BotPlanService } from "../bot/bot-plans.js";
 import { createBotAnswer } from "../bot/bot-answer.js";
 
 export function startBots(
-  { stateDir, lifetime }: HostConfig,
+  { stateDir, lifetime, options }: HostConfig,
   services: DaemonHost & EngineServices,
   gate: Assistant["plan"],
 ) {
@@ -34,7 +35,17 @@ export function startBots(
 
   lifetime.defer(() => botKnowledge.close());
   let botAutomationsRef: BotAutomationService | undefined;
+  const botMcp = new BotMcpService({
+    storage,
+    stateDir,
+    active: (now) => botPlans.active(now),
+    nowMs: clock.nowMs,
+    ...(options.mcpFetchImpl ? { fetchImpl: options.mcpFetchImpl } : {}),
+  });
+
+  lifetime.defer(() => botMcp.close());
   const botAnswer = createBotAnswer({
+    pi: botMcp.pi,
     registry: providerRegistry,
     storage,
     folders,
@@ -87,10 +98,11 @@ export function startBots(
   const botJobs = new BotJobService({ ...shared, runnerCapacity });
   lifetime.defer(() => botJobs.close());
   const botAutomations = new BotAutomationService({
+    scheduledTools: (scope) => botMcp.pi.scheduled(scope),
     ...shared,
     validFolder: (folder) => folders.valid(folder),
   });
   botAutomationsRef = botAutomations;
   lifetime.defer(() => botAutomations.close());
-  return { botService, botPlans, botJobs, botAutomations, botKnowledge, botAnswer };
+  return { botService, botPlans, botJobs, botAutomations, botKnowledge, botAnswer, botMcp };
 }

@@ -41,6 +41,8 @@ export interface BotAnswerPort {
     contextDigest?: string;
     threadId?: string;
     targetThreadId?: string;
+    disableExtensions?: boolean;
+    requestId?: string;
     initiatedBy?: "job" | "automation";
     search?: string;
     smartSearch?: boolean;

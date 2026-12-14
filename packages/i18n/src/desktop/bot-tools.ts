@@ -57,9 +57,25 @@ export const botToolsEn = {
     repository: "Public GitHub repository (owner/repo)",
     githubHint:
       "After confirmation, query api.github.com every 5 minutes without credentials. Only the latest new event is passed to the task as a repository and number. No issue text or logs.",
+    piTitle: "Bot extensions",
+    piOn: "Enabled",
+    piOff: "Disabled",
+    piTest: "Test connection",
+    piSave: "Save permissions",
+    piWeb: "Search sends a short query to Exa. Fetch reads one public HTTPS page.",
+    piTrust: "Only enable trusted Pi packages. Their code can access the network.",
+    piSchedule:
+      "Allow scheduled chat tasks to search without a prompt, using exact text from the reviewed task. Reconfirm existing schedules after changing access.",
+    piHow:
+      "Choose the tools and skills this Bot can use. Review each interactive call before sharing its parameters. Results go to the chat model.",
+    piHistory: "Recent tool calls",
+    piReview: "Share these parameters with the tool and return the result to the model? Expires at",
+    piApprove: "Allow once",
+    piReject: "Decline",
+    piRetry: "Copy question to draft",
     mcp: "MCP tools",
     mcpHow:
-      "Connect a trusted local MCP server. Only manually selected read-only tools are available. Nothing is sent to the model. Each call requires a separate confirmation.",
+      "Connect a trusted local MCP server. Only manually selected read-only tools are available. Manual test results stay local. Enable chat access separately above. Each call requires a separate confirmation.",
     mcpId: "Server name",
     mcpEndpoint: "Local Streamable HTTP endpoint",
     mcpInstall: "Connect and discover",
@@ -203,8 +219,25 @@ export const botToolsZh = {
     repository: "GitHub 公开仓库（owner/repo）",
     githubHint:
       "确认后每 5 分钟匿名访问 api.github.com。每次只把最新事件的仓库名和编号传给任务，不传正文或日志。",
+    piTitle: "Bot 扩展",
+    piOn: "已启用",
+    piOff: "未启用",
+    piTest: "测试连接",
+    piSave: "保存权限",
+    piWeb: "搜索会将关键词发送给 Exa。网页读取仅支持公开的 HTTPS 页面。",
+    piTrust: "只启用可信的 Pi 扩展包，扩展代码可以访问网络。",
+    piSchedule:
+      "允许定时对话免确认搜索，仅可使用已审核任务中的原文。变更后需要重新确认已有定时对话。",
+    piHow:
+      "选择当前 Bot 可用的工具和技能。对话中每次调用外部工具前需核对参数，结果会发给对话模型。",
+    piHistory: "最近的工具调用",
+    piReview: "允许向工具发送这些参数，并将结果返回给模型吗？确认截止时间",
+    piApprove: "仅允许这次",
+    piReject: "拒绝",
+    piRetry: "将问题复制到草稿",
     mcp: "MCP 工具",
-    mcpHow: "连接可信的本机 MCP 服务。仅限手动选择的只读工具，每次调用单独确认，结果不发送给模型。",
+    mcpHow:
+      "连接可信的本机 MCP 服务。仅限手动选择的只读工具，每次调用单独确认。手动测试结果仅在本机展示，对话权限需在上方单独开启。",
     mcpId: "服务名称",
     mcpEndpoint: "本机 Streamable HTTP 地址",
     mcpInstall: "连接并发现工具",

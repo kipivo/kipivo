@@ -221,14 +221,22 @@ export class BotService {
     };
   }
 
-  // A chat turn has no execution tools. Commit both messages together, after the model completes.
+  // Commit both messages together after the model and any reviewed chat tools complete.
   async ask(
-    input: BotQuestion & { initiatedBy?: "job" | "automation" },
+    input: BotQuestion & { initiatedBy?: "job" | "automation"; disableExtensions?: boolean },
     onText?: (partial: string) => void,
     signal?: AbortSignal,
   ): Promise<BotTurn> {
     const { store, model, ids, clock } = this.#deps;
-    const { attachments, modelProfile, modelRevision, fallback, contextDigest, ...record } = input;
+    const {
+      attachments,
+      modelProfile,
+      modelRevision,
+      fallback,
+      contextDigest,
+      disableExtensions,
+      ...record
+    } = input;
     if (fallback && input.initiatedBy) throw new Error("BOT_ROUTE_CONFLICT");
     const prepared = this.prepare(input);
     const { bot, question, search } = prepared;
@@ -272,6 +280,8 @@ export class BotService {
       const reply = await model.answer({
         ...prepared,
         targetThreadId: threadId,
+        disableExtensions,
+        requestId: input.requestId,
         initiatedBy: input.initiatedBy,
         contextDigest,
         onText,

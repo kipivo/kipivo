@@ -15,7 +15,9 @@ import { implement, ORPCError } from "@orpc/server";
 import { z } from "zod";
 import { McpClientRuntime } from "../adapters/mcp-client.js";
 
+import { BotPi } from "./bot-pi.js";
 type Options = {
+  stateDir?: string;
   storage: Pick<BotStorageSlice, "botMcp" | "bots" | "runInTransaction">;
   active: (now: number) => boolean;
   nowMs: () => number;
@@ -42,14 +44,20 @@ function parseArgs(raw: string) {
   }
 }
 export class BotMcpService {
+  readonly pi: BotPi;
   private store;
   private closed = false;
   constructor(private readonly opts: Options) {
     this.store = opts.storage.botMcp;
     this.store.recover();
+    this.pi = new BotPi(this.store, this, {
+      stateDir: opts.stateDir ?? ":memory:",
+      now: opts.nowMs,
+    });
   }
   close() {
     this.closed = true;
+    this.pi.close();
   }
   private session(scope: BotMcpScope) {
     const now = this.opts.nowMs();
@@ -72,6 +80,18 @@ export class BotMcpService {
   history(scope: BotMcpScope & { before?: string }) {
     this.session(scope);
     return this.store.history(scope, scope.before);
+  }
+  async probe(scope: BotMcpScope, id: string) {
+    const server = this.list(scope).find((s) => s.serverId === id);
+    check(server);
+    const client = new McpClientRuntime(this.opts);
+    try {
+      const tools = await client.discoverManaged(id, server.endpoint);
+      check(JSON.stringify(tools) === JSON.stringify(server.tools));
+      return server.allowed;
+    } finally {
+      client.stop();
+    }
   }
   async install(input: BotMcpTarget & { endpoint: string; confirm: true }) {
     this.current(input);
@@ -217,7 +237,11 @@ export class BotMcpService {
   cancel(input: Decision) {
     return this.store.transition(this.pending(input), "cancelled");
   }
-  async invoke(input: BotMcpInvocation & Decision & { confirm: true }) {
+  async invoke(
+    input: BotMcpInvocation & Decision & { confirm: true },
+    signal?: AbortSignal,
+    expiresAt?: string,
+  ) {
     check(input.confirm === true);
     const call = this.pending(input);
     const approved = this.assess(input, input.id, call.expiresAt);
@@ -237,6 +261,8 @@ export class BotMcpService {
         call.expiresAt,
       );
       check(!blocked && digest === call.digest);
+      signal?.throwIfAborted();
+      if (expiresAt) check(this.opts.nowMs() < Date.parse(expiresAt));
       running = this.store.transition(this.pending(input), "running");
       const response = await client.callTool({ ...invocation, approvedDigest: decision.digest });
       if (response.ok) {
@@ -268,6 +294,11 @@ export class BotMcpService {
 export function createBotMcpRouter(service: BotMcpService) {
   const api = implement(coreContract.botMcp);
   return api.router({
+    catalog: api.catalog.handler(({ input }) => service.pi.catalog(input)),
+    configure: api.configure.handler(({ input }) => service.pi.configure(input)),
+    probe: api.probe.handler(({ input }) => service.pi.probe(input)),
+    activity: api.activity.handler(({ input }) => service.pi.activity(input)),
+    decide: api.decide.handler(({ input }) => service.pi.decide(input)),
     list: api.list.handler(({ input }) => service.list(input)),
     install: api.install.handler(({ input }) => service.install(input)),
     permissions: api.permissions.handler(({ input }) => service.permissions(input)),

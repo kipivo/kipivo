@@ -1,5 +1,6 @@
 import { useStore } from "zustand";
 import { useTranslations } from "@kipivo/i18n/desktop";
+import { ToolActivity } from "./bot-extensions";
 import { BotChatReminders } from "./bot-chat-reminders";
 import { BotHistory } from "./bot-history";
 import { PendingMemories } from "./bot-run-card";
@@ -204,11 +205,32 @@ export function BotMessages({
           {...reportActions}
           bot={bot}
         />
+        {!pending && last && (
+          <ToolActivity
+            rpc={rpc}
+            key={last.requestId}
+            scope={{ workspaceId: bot.workspaceId, botId: bot.id }}
+            requestId={last.requestId}
+            live={false}
+            retry={
+              !busy && !draft && !attachments.length && !proposal && !last.initiatedBy
+                ? () => setDraft(last.question)
+                : undefined
+            }
+          />
+        )}
         {pending && (
           <div className="mx-auto w-full min-w-0 max-w-3xl space-y-3 text-sm">
             <MessageBubble role="user" className="max-h-36 overflow-auto">
               {draft}
             </MessageBubble>
+            <ToolActivity
+              rpc={rpc}
+              key={pending.requestId}
+              scope={pending}
+              requestId={pending.requestId}
+              live
+            />
             <WaitingForReply
               key={pending.requestId}
               target={pending.target ?? t("studio.route")}

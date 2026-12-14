@@ -125,7 +125,7 @@ Open **My Bots** or run `kipivo bot create --name Guide`. Each Bot gets a privat
 workspace. Chat without a folder, or link several folders for source search.
 Folders start read-only by default. Choose one writable target for each task and
 approve changes as they occur. See [setup and the CLI](docs/operations/bot-host.md),
-[local indexes](docs/operations/bot-knowledge.md), [scheduled reports](docs/operations/bot-plans.md),
+[Pi tools and web access](docs/operations/bot-extensions.md), [local indexes](docs/operations/bot-knowledge.md), [scheduled reports](docs/operations/bot-plans.md),
 [scheduled and event-driven tasks](docs/operations/bot-automations.md), [execution environments](docs/operations/bot-sandbox.md),
 [conversations and memory](docs/operations/bot-library.md), [multi-Bot goals](docs/operations/bot-jobs.md),
 [browser controls](docs/operations/bot-browser.md), [Linux hosting](docs/operations/bot-hosting.md)

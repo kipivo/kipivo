@@ -67,3 +67,34 @@ export function botMcpEligible(tool: Pick<BotMcpServer["tools"][number], "name" 
     )
   );
 }
+
+export const PiSourceSchema = z.object({
+  key,
+  version: id,
+  revision: digest,
+  kind: z.enum(["web", "stdio", "extension", "http"]),
+  tools: z.array(BotMcpToolSchema).max(64),
+  skills: z.array(z.object({ name: key, description: z.string().max(400) })).max(32),
+});
+export const PiGrantSchema = BotMcpScopeSchema.extend({
+  key,
+  revision: digest,
+  allowed: z.array(key).max(64),
+  skills: z.array(key).max(32),
+  scheduled: z.boolean(),
+});
+export const PiActivitySchema = BotMcpScopeSchema.extend({
+  id,
+  requestId: id,
+  key,
+  tool: key,
+  digest,
+  status: BotMcpCallSchema.shape.status,
+  createdAt: z.string().datetime(),
+  expiresAt: z.string().datetime(),
+  sources: z.array(z.string().max(512)).max(6),
+  review: z.string().max(8192).optional(),
+});
+export type PiSource = z.infer<typeof PiSourceSchema>;
+export type PiGrant = z.infer<typeof PiGrantSchema>;
+export type PiActivity = z.infer<typeof PiActivitySchema>;

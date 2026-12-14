@@ -2,6 +2,9 @@ import { oc } from "@orpc/contract";
 import { z } from "zod";
 import {
   BotMcpScopeSchema,
+  PiSourceSchema,
+  PiGrantSchema,
+  PiActivitySchema,
   BotMcpTargetSchema,
   BotMcpServerSchema,
   BotMcpCallSchema,
@@ -12,6 +15,19 @@ import {
 const confirm = z.literal(true);
 const decision = BotMcpCallSchema.pick({ id: true, digest: true });
 export const botMcpContract = {
+  catalog: oc
+    .input(BotMcpScopeSchema)
+    .output(z.array(PiSourceSchema.extend({ grant: PiGrantSchema.optional() }))),
+  configure: oc.input(PiGrantSchema.extend({ confirm }).strict()).output(z.literal(true)),
+  probe: oc
+    .input(BotMcpScopeSchema.extend(PiSourceSchema.pick({ key: true, revision: true }).shape))
+    .output(z.array(z.string())),
+  activity: oc
+    .input(BotMcpScopeSchema.extend({ requestId: z.string().optional() }))
+    .output(z.array(PiActivitySchema)),
+  decide: oc
+    .input(BotMcpScopeSchema.extend({ ...decision.shape, approve: z.boolean() }))
+    .output(z.literal(true)),
   list: oc.input(BotMcpScopeSchema).output(z.array(BotMcpServerSchema)),
   install: oc
     .input(BotMcpTargetSchema.extend({ endpoint: BotMcpEndpointSchema, confirm }).strict())

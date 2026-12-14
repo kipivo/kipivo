@@ -54,10 +54,29 @@ for (const engine of [chromium, webkit]) {
         await activate(page.locator("summary").filter({ hasText: "目录范围" }));
         await click("全部文件夹");
       };
-      if (!/^\?(settings|workbench|setup|login)/.test(query)) await area.waitFor();
+      if (!/^\?(extensions|settings|workbench|setup|login)/.test(query)) await area.waitFor();
       return { page, ctx, area, picker, button, activate, click, allFolders };
     }
 
+    await t.test(
+      "Bot extension grants and one-shot approval show the submitted arguments and sources",
+      async (t) => {
+        const { page, click } = await open(t, "?extensions&en");
+        await page.getByRole("checkbox", { name: /web_search/ }).check();
+        await page.getByRole("checkbox", { name: /scheduled chat/ }).check();
+        await click("Save permissions");
+        await page.getByText(/Enabled/).waitFor();
+        await page.getByText(/pi docs/).waitFor();
+        await click("Allow once");
+        await page.getByText("https://example.com/guide").waitFor();
+        const [grant, decision] = await page.evaluate(() => window.reqs);
+        assert.deepEqual(grant.allowed, ["web_search"]);
+        assert.equal(grant.scheduled, true);
+        assert.equal(decision.approve, true);
+        assert.equal(decision.digest, "a".repeat(64));
+        assert.equal(await page.getByText(/pi docs/).count(), 0);
+      },
+    );
     await t.test(
       "sign-in stays gated and dismissing registration clears credentials",
       async (t) => {

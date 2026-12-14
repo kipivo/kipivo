@@ -1714,6 +1714,33 @@ async function chatFixture(t) {
     }
     res.writeHead(200, { "content-type": "text/event-stream" });
     const send = (obj) => res.write("data: " + JSON.stringify(obj) + "\n\n");
+    if (mode === "web-tool") {
+      send({
+        id: "test",
+        model,
+        choices: [
+          {
+            index: 0,
+            delta: {
+              role: "assistant",
+              tool_calls: [
+                {
+                  index: 0,
+                  id: "web_call",
+                  type: "function",
+                  function: {
+                    name: "web_search",
+                    arguments: JSON.stringify({ query: "public docs" }),
+                  },
+                },
+              ],
+            },
+            finish_reason: "tool_calls",
+          },
+        ],
+      });
+      return res.end("data: [DONE]\n\n");
+    }
     if (mode === "ok" || mode === "partial" || mode === "hold")
       send({
         id: "test",
@@ -2228,4 +2255,37 @@ test("chat shortcuts work on the first turn, use the current Bot and never send 
   });
   assert.equal(enabled.status, "enabled");
   assert.deepEqual(models, []);
+});
+
+test("Pi chat requests scoped approval via RPC and keeps a declined query out of persisted history", async (t) => {
+  const { rpc, scope, input, responses, restart } = await chatFixture(t);
+  const web = (await rpc.botMcp.catalog(scope)).find((s) => s.kind === "web");
+  assert.ok(web && !web.grant);
+  await rpc.botMcp.configure({
+    ...scope,
+    key: web.key,
+    revision: web.revision,
+    allowed: ["web_search"],
+    skills: [],
+    scheduled: false,
+    confirm: true,
+  });
+  responses.push("web-tool", "ok");
+  const request = { ...input(), question: "Search the web for public docs" };
+  const answer = rpc.bots.ask(request);
+  const activity = { ...scope, requestId: request.requestId };
+  let pending;
+  for (let i = 0; i < 100 && !pending; i++) {
+    await delay(50);
+    [pending] = await rpc.botMcp.activity(activity);
+  }
+  assert.equal(pending?.status, "pending");
+  assert.equal(pending.review, '{"query":"public docs"}');
+  await rpc.botMcp.decide({ ...scope, id: pending.id, digest: pending.digest, approve: false });
+  assert.equal((await answer).answer, "reply");
+  const next = await restart();
+  const [event] = await next.botMcp.activity(activity);
+  assert.equal(event.status, "denied");
+  assert.equal(event.review, undefined);
+  assert.ok(!JSON.stringify(event).includes("public docs"));
 });

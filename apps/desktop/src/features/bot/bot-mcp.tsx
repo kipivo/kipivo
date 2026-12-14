@@ -12,6 +12,7 @@ import { Alert, Button } from "@kipivo/ui/web";
 import { useEffect, useMemo, useState } from "react";
 import { botField } from "./bot-settings";
 
+import { ExtensionCenter } from "./bot-extensions";
 const blank = { serverId: "", endpoint: "", version: 0 };
 export function BotMcpPane({ bot, rpc }: { bot: Bot; rpc: CoreRpcClient }) {
   const t = useTranslations();
@@ -78,6 +79,11 @@ export function BotMcpPane({ bot, rpc }: { bot: Bot; rpc: CoreRpcClient }) {
   }
   return (
     <div className="mx-auto w-full max-w-2xl space-y-4 overflow-auto p-6 text-sm [overflow-wrap:anywhere]">
+      <ExtensionCenter
+        key={JSON.stringify([scope, servers.map((s) => s.version)])}
+        scope={scope}
+        rpc={rpc}
+      />
       <div className="flex items-center justify-between">
         <h2 className="font-semibold">{t("tools.mcp")}</h2>
         <Button size="sm" variant="secondary" disabled={busy} onClick={() => void perform()}>

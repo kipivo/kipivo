@@ -10,6 +10,7 @@ import { CockpitFixture } from "./cockpit";
 import { createRoot } from "react-dom/client";
 import { AppThemeRoot, VoidmixProvider } from "@kipivo/ui/web";
 import { LocaleProvider } from "@kipivo/i18n/desktop";
+import { ExtensionCenter, ToolActivity } from "../../src/features/bot/bot-extensions";
 import { BotPane } from "../../src/features/bot/bot-pane";
 import { BotFloatChat } from "../../src/features/bot/bot-workbench-chat";
 import "../../src/app.css";
@@ -323,12 +324,54 @@ function WorkbenchFixture() {
     />
   );
 }
+const piScope = { workspaceId: "test", botId: "chat" };
+const web = {
+  key: "web",
+  kind: "web",
+  version: "0.48.0",
+  revision: "1".repeat(64),
+  skills: [],
+  tools: [{ name: "web_search", description: "Search the web" }],
+};
+const piRpc = {
+  botMcp: {
+    catalog: async () => [web],
+    configure: async (grant) => {
+      web.grant = grant;
+      reqs.push(grant);
+    },
+    probe: async () => ["web_search"],
+    activity: async () => [
+      {
+        ...piScope,
+        id: "test",
+        key: "web",
+        tool: "web_search",
+        status: window.approved ? "succeeded" : "pending",
+        review: window.approved ? undefined : '{"query":"pi docs"}',
+        digest: "a".repeat(64),
+        createdAt: new Date().toISOString(),
+        expiresAt: new Date(Date.now() + 45000).toISOString(),
+        sources: window.approved ? ["https://example.com/guide"] : [],
+      },
+    ],
+    decide: async (input) => {
+      window.approved = input.approve;
+      reqs.push(input);
+    },
+  },
+};
 const locale = f.has("en") ? "en" : "zh-CN";
 createRoot(document.querySelector("#app")).render(
   <AppThemeRoot>
     <LocaleProvider locale={locale}>
       <VoidmixProvider locale={locale}>
-        {f.has("workbench") ? (
+        {f.has("extensions") ? (
+          <>
+            <ExtensionCenter rpc={piRpc} scope={piScope} />
+            <ToolActivity rpc={piRpc} scope={piScope} requestId="req" live />
+          </>
+        ) : f.has("workbench") ? (
           <WorkbenchFixture />
         ) : ["settings", "shell", "setup", "login"].some((key) => f.has(key)) ? (
           <ShellFixture />

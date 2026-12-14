@@ -17,7 +17,10 @@ import {
   type BotChatToolContext,
 } from "./bot-chat-tools.js";
 
+import type { BotPi } from "./bot-pi.js";
+import { chatCatalog } from "../adapters/pi-catalog.js";
 type AnswerOptions = AnswerSources & {
+  pi?: BotPi;
   registry: ProviderRegistry;
   studio: BotStudio;
   automations?: () => BotChatAutomationPort | undefined;
@@ -101,7 +104,26 @@ async function prepare(options: AnswerOptions, input: AnswerInput, forPreview = 
     hits.length === 0 &&
     !input.attachments?.length;
   const chatTools = toolContext(options, input, forPreview);
-  const tools = allowTools ? botChatTools(chatTools) : [];
+  const extensions =
+    allowTools && !input.disableExtensions && (forPreview || input.requestId) && options.pi
+      ? options.pi.group(
+          { workspaceId: bot.workspaceId, botId: bot.id },
+          input.requestId ?? "preview",
+          input.initiatedBy === "automation" ? input.question : undefined,
+        )
+      : undefined;
+  const catalog = chatCatalog(
+    allowTools
+      ? [
+          {
+            tools: botChatTools(chatTools),
+            execute: (call, signal) => executeBotChatTool(call, chatTools, signal),
+          },
+          ...(extensions ? [extensions] : []),
+        ]
+      : [],
+  );
+  const tools = catalog.tools;
   const { context, scope, hasImages, markUsed, preview } = buildAnswerContext(options, input, {
     model,
     terms,
@@ -119,6 +141,14 @@ async function prepare(options: AnswerOptions, input: AnswerInput, forPreview = 
       threadId,
       profileIdentity(initial.profile),
       scope,
+      ...(extensions?.tools.length
+        ? [
+            extensions.tools,
+            options.pi
+              ?.catalog({ workspaceId: bot.workspaceId, botId: bot.id })
+              .map((s) => s.grant),
+          ]
+        : []),
       context.systemPrompt,
       context.messages.map((m) => [m.role, m.content]),
     );
@@ -133,6 +163,7 @@ async function prepare(options: AnswerOptions, input: AnswerInput, forPreview = 
 
   return {
     selection,
+    catalog,
     context,
     chatTools,
     chars,
@@ -204,7 +235,7 @@ async function send(
         apiKey: target.apiKey,
         signal,
         onText,
-        executeTool: (call, toolSignal) => executeBotChatTool(call, chatTools, toolSignal),
+        executeTool: prepared.catalog.execute,
       });
       charge(result.usage, result.answer.length);
       if (result.error) {
