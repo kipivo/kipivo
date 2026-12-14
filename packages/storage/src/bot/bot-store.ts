@@ -39,7 +39,14 @@ export class BotStore {
   }
   usesModelProfile(name: string) {
     return Boolean(
-      this.#db.prepare("SELECT 1 FROM bots WHERE model_profile = ? LIMIT 1").get(name),
+      this.#db
+        .prepare(`SELECT 1 FROM bots WHERE model_profile = :name
+        UNION ALL SELECT 1 FROM bot_automations
+        WHERE status IN ('draft','enabled','paused')
+          AND json_extract(body,'$.modelSource')='conversation'
+          AND json_extract(body,'$.modelProfile')=:name
+        LIMIT 1`)
+        .get({ name }),
     );
   }
 

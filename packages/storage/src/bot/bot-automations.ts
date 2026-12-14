@@ -3,6 +3,7 @@ import type { DatabaseSync } from "node:sqlite";
 import type {
   Bot,
   BotAutomation,
+  BotAutomationListItem,
   BotAutomationReason,
   BotAutomationReceipt,
 } from "@kipivo/protocol/domain";
@@ -43,6 +44,25 @@ export class BotAutomationStore {
       )
       .all({ workspaceId, botId })
       .map(decode<BotAutomation>);
+  }
+  listWithLatestRun(workspaceId: string, botId: string): BotAutomationListItem[] {
+    return this.db
+      .prepare(`
+      SELECT a.body, (
+        SELECT r.body FROM bot_automation_receipts r
+        WHERE r.automation_id=a.id ORDER BY r.seq DESC LIMIT 1
+      ) AS receipt
+      FROM bot_automations a
+      WHERE a.workspace_id=:workspaceId AND a.bot_id=:botId AND a.status!='removed'
+      ORDER BY a.rowid DESC
+    `)
+      .all({ workspaceId, botId })
+      .map((row) => {
+        const item = decode<BotAutomation>(row);
+        if (!row.receipt) return item;
+        const { status, reason } = JSON.parse(String(row.receipt)) as BotAutomationReceipt;
+        return { ...item, latestRun: { status, reason } };
+      });
   }
   get(id: string) {
     const row = this.db.prepare("SELECT body FROM bot_automations WHERE id=?").get(id);

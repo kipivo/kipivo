@@ -2,6 +2,7 @@ import { oc } from "@orpc/contract";
 import { z } from "zod";
 import {
   BotAutomationSchema,
+  BotAutomationListItemSchema,
   BotAutomationReceiptSchema,
   BotAutomationActionSchema,
   BotAutomationInputSchema,
@@ -14,7 +15,7 @@ export const botAutomationsContract = {
   create: oc
     .input(BotAutomationInputSchema.extend({ fromRunId: EntityIdSchema.optional() }))
     .output(BotAutomationSchema),
-  list: oc.input(BotScopeSchema).output(z.array(BotAutomationSchema)),
+  list: oc.input(BotScopeSchema).output(z.array(BotAutomationListItemSchema)),
   get: oc.input(target).output(BotAutomationSchema),
   act: oc.input(BotAutomationActionSchema).output(BotAutomationSchema),
   history: oc

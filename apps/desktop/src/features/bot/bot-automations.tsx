@@ -6,6 +6,7 @@ import type {
   BotThread,
   BotRepeatDraft,
   BotAutomation,
+  BotAutomationListItem,
   BotAutomationReceipt,
   BotAutomationInput,
   BotAutomationAction,
@@ -344,7 +345,7 @@ export function BotAutomationsPane(props: Props) {
   const { bot, rpc, onRun, threads } = props;
   const t = useTranslations();
   const api = rpc.botAutomations;
-  const [items, setItems] = useState<BotAutomation[]>([]);
+  const [items, setItems] = useState<BotAutomationListItem[]>([]);
   const [adding, setAdding] = useState(false);
   const [review, setReview] = useState<{ digest: string; action: "enable" | "remove" }>();
   const [history, setHistory] = useState<{ id: string; rows: BotAutomationReceipt[] }>();
@@ -371,7 +372,13 @@ export function BotAutomationsPane(props: Props) {
   // A scheduled dispatch changes the version outside this pane. Keep the list fresh
   // without ever replacing a draft while the user is reviewing its digest.
   useEffect(() => {
-    if (busy || review || error || !items.some((row) => row.status === "enabled")) return;
+    if (
+      busy ||
+      review ||
+      error ||
+      !items.some((row) => row.status === "enabled" || row.latestRun?.status === "dispatching")
+    )
+      return;
     let live = true;
     const timer = setTimeout(async () => {
       try {
@@ -483,6 +490,10 @@ export function BotAutomationsPane(props: Props) {
         const { schedule: s, id } = item;
         const timeZone = s.kind === "event" ? undefined : s.timeZone;
         const pending = review?.digest === item.digest ? review.action : undefined;
+        const outcome =
+          item.status === "exhausted" && item.mode === "chat" && item.maxRuns === 1
+            ? item.latestRun
+            : undefined;
         const editable = item.status === "draft" || item.status === "paused";
         const rows = history?.id === id ? history.rows : undefined;
         return (
@@ -498,8 +509,8 @@ export function BotAutomationsPane(props: Props) {
                 </Badge>
               </div>
               <span className="text-xs text-muted-foreground">
-                {t(`tools.${item.status}`)}
-                {reason(item.reason)}
+                {t(`tools.${outcome?.status ?? item.status}`)}
+                {reason(outcome ? outcome.reason : item.reason)}
               </span>
             </div>
             <p className="whitespace-pre-wrap">{item.prompt}</p>

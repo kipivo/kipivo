@@ -1714,7 +1714,21 @@ async function chatFixture(t) {
     }
     res.writeHead(200, { "content-type": "text/event-stream" });
     const send = (obj) => res.write("data: " + JSON.stringify(obj) + "\n\n");
-    if (mode === "web-tool" || mode === "weather-tool") {
+    if (mode === "web-tool" || mode === "weather-tool" || mode === "schedule-tool") {
+      const [name, args] =
+        mode === "schedule-tool"
+          ? [
+              "create_scheduled_task",
+              {
+                name: "Rate",
+                prompt: "Convert 200 JPY to CNY",
+                scheduleKind: "once",
+                intervalMinutes: 2,
+              },
+            ]
+          : mode === "weather-tool"
+            ? ["get_weather", { location: "道县", days: 1 }]
+            : ["web_search", { query: "public docs" }];
       send({
         id: "test",
         model,
@@ -1728,14 +1742,7 @@ async function chatFixture(t) {
                   index: 0,
                   id: "web_call",
                   type: "function",
-                  function: {
-                    name: mode === "weather-tool" ? "get_weather" : "web_search",
-                    arguments: JSON.stringify(
-                      mode === "weather-tool"
-                        ? { location: "道县", days: 1 }
-                        : { query: "public docs" },
-                    ),
-                  },
+                  function: { name, arguments: JSON.stringify(args) },
                 },
               ],
             },
@@ -1821,6 +1828,7 @@ async function chatFixture(t) {
     restart,
     disconnected,
     comparisonInputs,
+    tick: (at) => daemon.scheduler.tickOnce(at),
   };
 }
 
@@ -2286,6 +2294,57 @@ test("a direct exchange query stores a dated answer once without invoking a chat
   assert.equal(history[0].answer, turn.answer);
   assert.deepEqual(requests, ["https://api.frankfurter.dev/v2/rate/CNY/USD"]);
   assert.deepEqual(models, []);
+});
+
+test("delayed lookups remember the model that drafted them and surface delivery failures", async (t) => {
+  const { rpc, input, scope, responses, models, tick, restart } = await chatFixture(t);
+  const [choice] = await rpc.botWorkbench.choices({});
+  const pin = (name) => ({
+    modelProfile: name,
+    modelRevision: choice.models.find((p) => p.name === name).modelRevision,
+  });
+  const q = { ...input(), question: "2分钟后给我查下200JPY是多少CNY发我", ...pin("light") };
+  responses.push("schedule-tool", "ok");
+  const turn = await rpc.bots.ask(q);
+  const [draft] = await rpc.botAutomations.list(scope);
+  assert.equal(draft.modelSource, "conversation");
+  assert.equal(draft.modelProfile, "light");
+  assert.equal(draft.threadId, turn.threadId);
+  assert.equal(draft.latestRun, undefined);
+  assert.equal(
+    await rpc.providers.remove({ profileName: "light", modelRevision: pin("light").modelRevision }),
+    "in-use",
+  );
+  const target = { ...scope, id: draft.id };
+  const enabled = await rpc.botAutomations.act({
+    ...target,
+    version: draft.version,
+    confirmDigest: draft.digest,
+    action: "enable",
+  });
+  await rpc.bots.update({ ...scope, modelProfile: "light" });
+  const client = await restart();
+  await client.bots.update({ ...scope, modelProfile: "main" });
+  responses.push(401);
+  await tick(Date.parse(enabled.nextAt));
+  const latest = async () =>
+    (await client.botAutomations.list(scope)).find((row) => row.id === draft.id).latestRun;
+  for (let i = 0; i < 100 && (await latest())?.status === "dispatching"; i++) await delay(20);
+  assert.deepEqual(await latest(), { status: "failed", reason: "dispatch_failed" });
+  assert.deepEqual(models, ["light", "light", "light"]);
+  await tick(Date.parse(enabled.nextAt) + 120000);
+  assert.equal((await client.botAutomations.history(target)).length, 1);
+  assert.equal((await client.bots.history({ ...scope, threadId: turn.threadId })).length, 1);
+  responses.push(503, "schedule-tool", "ok");
+  const fallback = await client.bots.ask({
+    ...input(),
+    question: q.question,
+    ...pin("main"),
+    fallback: pin("light"),
+  });
+  const [second] = await client.botAutomations.list(scope);
+  assert.equal(second.threadId, fallback.threadId);
+  assert.equal(second.modelProfile, "light");
 });
 
 test("chat shortcuts work on the first turn, use the current Bot and never send reminders to the model", async (t) => {

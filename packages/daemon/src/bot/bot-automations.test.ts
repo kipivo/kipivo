@@ -867,6 +867,32 @@ test("delayed lookups run the reviewed instruction once at the deadline, even af
   assert.equal(f.api.get(enabled).status, "exhausted");
 });
 
+test("a conversation-bound draft still pauses if its own provider changes", async (t) => {
+  const f = fixture(t);
+  const draft = f.api.create(
+    {
+      ...scope,
+      threadId: input.threadId,
+      mode: "chat",
+      name: "Rate",
+      prompt: "Get exchange rate",
+      schedule: input.schedule,
+      maxRuns: 1,
+      failureLimit: 1,
+    },
+    { chatModelProfile: f.profile.name },
+  );
+  const enabled = await f.api.act(action(draft, "enable"));
+  f.profile.baseUrl = "https://changed.example.org";
+  await f.tick(60);
+  const [paused] = f.api.list(scope);
+  assert.equal(paused?.status, "paused");
+  assert.deepEqual(paused?.latestRun, { status: "skipped", reason: "target_changed" });
+  assert.equal(f.api.get(enabled).attempts, 0);
+  assert.equal(f.calls.length, 0);
+  await assert.rejects(f.api.act(action(paused!, "enable")));
+});
+
 test("late one-shot queries pause instead of repeating or sending the instruction", async (t) => {
   const f = fixture(t);
   const enabled = await f.enable({

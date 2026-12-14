@@ -1,7 +1,7 @@
 import type { Locale } from "../chat-language/input.js";
 import { messages, translate } from "../chat-language/messages.js";
 import { defineChatTool, type BotChatToolContext, type ChatTool } from "./types.js";
-import { BotPlanScheduleSchema, type BotAutomation } from "@kipivo/protocol/domain";
+import { BotPlanScheduleSchema, type BotAutomationListItem } from "@kipivo/protocol/domain";
 import { resolveTimeZone } from "./time-zone.js";
 
 function formatSchedule({ tasks: items }: ReturnType<typeof listResult>, locale: Locale) {
@@ -14,13 +14,14 @@ function formatSchedule({ tasks: items }: ReturnType<typeof listResult>, locale:
     .join("\n");
 }
 
-function listResult(items: BotAutomation[]) {
+function listResult(items: BotAutomationListItem[]) {
   const tasks = items.map((item) => ({
     id: item.id,
     name: item.name,
     mode: item.mode ?? "task",
     status: item.status,
     reason: item.reason,
+    latestRun: item.latestRun,
     schedule: item.schedule,
     delivery: item.delivery ?? (item.mode === "chat" ? "agent" : "task"),
     nextAt: item.status === "enabled" ? item.nextAt : undefined,
@@ -98,7 +99,10 @@ function runCreateScheduledTask(
       maxRuns: once ? 1 : maxRuns,
       failureLimit: 2,
     },
-    { allowPendingThread: ctx.allowPendingThread },
+    {
+      allowPendingThread: ctx.allowPendingThread,
+      chatModelProfile: delivery === "agent" ? ctx.activeProfile?.() : undefined,
+    },
   );
   return {
     ok: true,
@@ -108,6 +112,7 @@ function runCreateScheduledTask(
     status: created.status,
     schedule: created.schedule,
     delivery,
+    modelProfile: delivery === "agent" ? created.modelProfile : undefined,
     maxRuns: created.maxRuns,
     requiresUserConfirmation: true,
     note:

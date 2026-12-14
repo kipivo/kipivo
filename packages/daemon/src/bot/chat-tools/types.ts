@@ -1,10 +1,19 @@
 import type { Locale } from "../chat-language/input.js";
 import type { Tool } from "@earendil-works/pi-ai";
-import type { BotAutomation, BotAutomationInput } from "@kipivo/protocol/domain";
+import type {
+  BotAutomation,
+  BotAutomationListItem,
+  BotAutomationInput,
+} from "@kipivo/protocol/domain";
+
+export interface DraftOptions {
+  allowPendingThread?: boolean;
+  chatModelProfile?: string;
+}
 
 export interface BotChatAutomationPort {
-  list(scope: { workspaceId: string; botId: string }): BotAutomation[];
-  create(input: BotAutomationInput, options?: { allowPendingThread?: boolean }): BotAutomation;
+  list(scope: { workspaceId: string; botId: string }): BotAutomationListItem[];
+  create(input: BotAutomationInput, options?: DraftOptions): BotAutomation;
 }
 
 export interface BotChatToolContext {
@@ -15,6 +24,7 @@ export interface BotChatToolContext {
   allowPendingThread?: boolean;
   allowScheduleCreate: boolean;
   automations?: BotChatAutomationPort;
+  activeProfile?: () => string;
   fetchImpl?: typeof fetch;
   nowMs?: () => number;
 }

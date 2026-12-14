@@ -41,6 +41,8 @@ export const botToolsEn = {
     once: "Send once in {minutes} min after confirmation",
     literal:
       "Send this text to this conversation once, without a model call. Keep Kipivo running and signed in.",
+    reviewPaused: "Open Automations to refresh the draft and review it before enabling again.",
+    reviewFailed: "No reply was delivered. Check run history in Automations before trying again.",
     reminderFailed: "Could not enable. Review the current draft in Automations.",
     scheduledReply: "Scheduled message",
     modeTask: "Project coding task (writable folder)",
@@ -207,6 +209,8 @@ export const botToolsZh = {
     runHint: "到时由 {model} 执行任务，结果会发到本对话。可能产生模型费用。",
     once: "确认后 {minutes} 分钟发送一次",
     literal: "原文只发送到本对话，不调用模型。请保持 Kipivo 运行并登录。",
+    reviewPaused: "请在「主动任务」中更新草稿，核对后重新启用。",
+    reviewFailed: "没有收到回复，请在「主动任务」中查看执行记录再决定是否重试。",
     reminderFailed: "未能启用，请前往「主动任务」核对最新草稿。",
     scheduledReply: "定时消息",
     modeTask: "项目代码任务（需可写文件夹）",

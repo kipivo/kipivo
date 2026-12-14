@@ -108,8 +108,12 @@ async function prepare(options: AnswerOptions, input: AnswerInput, forPreview = 
           input.initiatedBy === "automation" ? input.question : undefined,
         )
       : undefined;
+  // A fallback can draft a task. Bind it to the profile making the tool call.
+  const routeProfile = { name: chosen };
   const catalog = createBotChatTools(
-    allowTools ? toolContext(options, input, forPreview) : undefined,
+    allowTools
+      ? { ...toolContext(options, input, forPreview), activeProfile: () => routeProfile.name }
+      : undefined,
     extensions,
   );
   const { context, scope, hasImages, markUsed, preview } = buildAnswerContext(options, input, {
@@ -153,6 +157,7 @@ async function prepare(options: AnswerOptions, input: AnswerInput, forPreview = 
 
   return {
     selection,
+    routeProfile,
     catalog,
     context,
     chars,
@@ -215,6 +220,7 @@ async function send(
     const target = attempt
       ? resolve(input.fallback?.modelProfile ?? modelProfile ?? bot.modelProfile)
       : initial;
+    prepared.routeProfile.name = target.profile.name;
     if (hasImages) target.model.input = ["text", "image"];
     const charge = studio.start(bot, target.profile, {
       projectId: projects.length === 1 ? projects[0]!.id : null,

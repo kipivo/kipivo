@@ -1,3 +1,4 @@
+import type { DraftOptions } from "./chat-tools/types.js";
 import { recall } from "../shared/context-recall.js";
 import { githubObservation } from "./bot-automations-github.js";
 import { reviewBot } from "./bot-review.js";
@@ -141,7 +142,7 @@ export class BotAutomationService {
     return now;
   }
   private target(
-    config: BotAutomationInput,
+    config: BotAutomationInput & Partial<Pick<BotAutomation, "modelSource" | "modelProfile">>,
     requireKey: boolean,
     options?: { allowPendingThread?: boolean },
   ) {
@@ -154,16 +155,22 @@ export class BotAutomationService {
     if (!options?.allowPendingThread) {
       requireState(this.db.bots.threads(bot).some((t) => t.threadId === config.threadId));
     }
-    const profile = this.options.provider(bot.modelProfile);
+    // Revalidate the exact approved profile. A change of the Bot default is
+    // unrelated to an explicit conversation selection. Never silently reroute.
+    const pinned = config.modelSource === "conversation";
+    if (pinned) requireState(isChat && !config.delivery && config.modelProfile);
+    const modelProfile = pinned ? config.modelProfile! : bot.modelProfile;
+    const profile = this.options.provider(modelProfile);
     requireState(
       profile &&
-        profile.name === bot.modelProfile &&
+        profile.name === modelProfile &&
         (!requireKey || config.delivery === "message" || profile.hasApiKey),
     );
     if (isChat) {
       requireState(!config.projectId && config.schedule.kind !== "event");
       const settings = {
-        modelProfile: bot.modelProfile,
+        modelProfile,
+        ...(pinned ? { modelSource: "conversation" as const } : {}),
         provider: profile.provider,
         modelId: profile.modelId,
         endpoint: profile.baseUrl ? new URL(profile.baseUrl).origin : undefined,
@@ -238,10 +245,7 @@ export class BotAutomationService {
       throw new ORPCError("NOT_FOUND");
     return record;
   }
-  create(
-    input: BotAutomationInput & { fromRunId?: string },
-    options?: { allowPendingThread?: boolean },
-  ) {
+  create(input: BotAutomationInput & { fromRunId?: string }, options?: DraftOptions) {
     const now = this.session();
     const config = BotAutomationInputSchema.parse(input);
     // Revalidate the suggestion at save time, even if the client kept a draft open.
@@ -256,7 +260,14 @@ export class BotAutomationService {
         throw new ORPCError("PRECONDITION_FAILED", { message: "BOT_REPEAT_STALE" });
     }
     config.prompt = redactSecrets(config.prompt);
-    const target = this.target(config, false, options);
+    // Only the trusted chat runtime supplies the profile, never tool arguments.
+    const target = this.target(
+      options?.chatModelProfile
+        ? { ...config, modelSource: "conversation", modelProfile: options.chatModelProfile }
+        : config,
+      false,
+      options,
+    );
     return this.store.insert({
       ...config,
       name: redactSecrets(config.name),
@@ -279,7 +290,7 @@ export class BotAutomationService {
   }
   list(input: Scope) {
     this.session();
-    return this.store.list(input.workspaceId, input.botId);
+    return this.store.listWithLatestRun(input.workspaceId, input.botId);
   }
   history(input: Target & { before?: string }) {
     this.session();

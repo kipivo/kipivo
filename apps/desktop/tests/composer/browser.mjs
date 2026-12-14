@@ -174,6 +174,33 @@ for (const engine of [chromium, webkit]) {
         assert.deepEqual(await page.evaluate(() => window.reqs), []);
       },
     );
+    await t.test(
+      "a skipped query explains the pause without silently requesting approval",
+      async (t) => {
+        const { page } = await open(t, "?reminder&query&paused");
+        const alert = page.getByRole("alert").filter({ hasText: "目标或配置已变更" });
+        await alert.waitFor();
+        assert.match(await alert.innerText(), /汇率查询 · Beta · 已暂停/);
+        assert.match(await alert.innerText(), /更新草稿/);
+        assert.deepEqual(await page.evaluate(() => window.reqs), []);
+      },
+    );
+    await t.test("a claimed query remains visible until a result or failure arrives", async (t) => {
+      const { page } = await open(t, "?reminder&query&running");
+      await page.getByText(/运行中 · 汇率查询 · Beta/).waitFor();
+      await page.evaluate(() => {
+        window.queryFailed = true;
+        window.dispatchEvent(new Event("focus"));
+      });
+      await page.getByText(/没有收到回复/).waitFor();
+      assert.equal(await page.getByText(/运行中 · 汇率查询/).count(), 0);
+      await page.evaluate(() => {
+        window.reminderDelivered = true;
+        window.dispatchEvent(new Event("focus"));
+      });
+      await page.getByText("定时消息 · ⏱ Single reminder").waitFor();
+      assert.equal(await page.getByText(/没有收到回复/).count(), 0);
+    });
     await t.test("first-run dismissal never exposes the workspace", async (t) => {
       const { page, click } = await open(t, "?setup");
       const dialog = page.getByRole("dialog");

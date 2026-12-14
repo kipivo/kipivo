@@ -39,6 +39,8 @@ const now = new Date().toISOString(),
   threadId = "thread";
 const reminder = {
   id: "single",
+  name: "汇率查询",
+  modelProfile: "Beta",
   threadId,
   mode: "chat",
   delivery: f.has("query") ? undefined : "message",
@@ -117,10 +119,31 @@ const rpc = {
     progress: preview("main"),
   },
   botAutomations: {
-    list: async () =>
-      f.has("reminder")
-        ? [window.reminderDelivered ? { ...reminder, status: "exhausted", attempts: 1 } : reminder]
-        : [],
+    list: async () => {
+      if (!f.has("reminder")) return [];
+      if (window.reminderDelivered)
+        return [
+          {
+            ...reminder,
+            status: "exhausted",
+            attempts: 1,
+            latestRun: { status: "succeeded", reason: null },
+          },
+        ];
+      if (f.has("paused")) return [{ ...reminder, status: "paused", reason: "target_changed" }];
+      if (f.has("running"))
+        return [
+          {
+            ...reminder,
+            status: "exhausted",
+            attempts: 1,
+            latestRun: window.queryFailed
+              ? { status: "failed", reason: "dispatch_failed" }
+              : { status: "dispatching", reason: null },
+          },
+        ];
+      return [reminder];
+    },
     act: async (request) => {
       reqs.push(request);
       Object.assign(reminder, {

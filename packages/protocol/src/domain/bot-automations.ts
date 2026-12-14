@@ -86,6 +86,7 @@ export const BotAutomationSchema = BotAutomationInputSchema.extend({
   consecutiveFailures: z.number().int().nonnegative(),
   folder: z.string().optional(),
   modelProfile: id,
+  modelSource: z.literal("conversation").optional(),
   provider: z.string(),
   modelId: z.string(),
   endpoint: z.string().optional(),
@@ -116,6 +117,12 @@ export const BotAutomationReceiptSchema = scope.extend({
   trigger: trigger.optional(),
 });
 export type BotAutomationReceipt = z.infer<typeof BotAutomationReceiptSchema>;
+
+// Execution progress is a read projection, never part of the approved draft.
+export const BotAutomationListItemSchema = BotAutomationSchema.extend({
+  latestRun: BotAutomationReceiptSchema.pick({ status: true, reason: true }).optional(),
+});
+export type BotAutomationListItem = z.infer<typeof BotAutomationListItemSchema>;
 
 export const BotAutomationActionSchema = z.object({
   workspaceId: id,
