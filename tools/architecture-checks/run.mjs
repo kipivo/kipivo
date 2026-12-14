@@ -92,6 +92,13 @@ const STORAGE_LAYER_DEPS = {
   bot: new Set(["bot"]),
   assistant: new Set(["assistant"]),
 };
+const BOT_QUERY_IMPORTS = new Map([
+  [
+    "src/bot/bot-store.ts",
+    new Set(["@voidmix/drizzle/sqlite/query", "drizzle-orm", "drizzle-orm/node-sqlite"]),
+  ],
+  ["src/bot/bot-tables.ts", new Set(["drizzle-orm/sqlite-core"])],
+]);
 const STORAGE_ROOT_FILES = new Set([
   "index.ts",
   "schema.ts",
@@ -256,6 +263,18 @@ export function checkWorkspaceArchitecture(rootDir) {
       }
 
       for (const spec of specifiers) {
+        if (
+          unit.key === "packages/storage" &&
+          /^(?:@voidmix\/drizzle|drizzle-orm|drizzle-kit|better-sqlite3|sqlite3)(?:\/|$)/.test(
+            spec,
+          ) &&
+          !BOT_QUERY_IMPORTS.get(relFile)?.has(spec)
+        ) {
+          errors.push(
+            `[${unit.key}/${relFile}] Forbidden storage adapter "${spec}". Only BotStore may use SQLite query helpers (ADR-002).`,
+          );
+        }
+
         if (spec.includes("/apps/") || spec.startsWith("../apps/")) {
           errors.push(
             `[${unit.key}/${relFile}] Relative import into apps/* is forbidden: "${spec}"`,

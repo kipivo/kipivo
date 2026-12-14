@@ -143,7 +143,7 @@ features         -> i18n, ui, client, protocol
 client           -> contract, protocol (+ optional link plugin)
 auth             -> protocol
 core             -> protocol
-storage          -> protocol
+storage          -> protocol (+ BotStore SQLite query helpers on the same connection, ADR-002)
 db               -> protocol
 link             -> protocol
 ```

@@ -15,7 +15,9 @@
     "test": "node --test 'dist/**/*.test.js'"
   },
   "dependencies": {
-    "@kipivo/protocol": "workspace:*"
+    "@kipivo/protocol": "workspace:*",
+    "@voidmix/drizzle": "catalog:",
+    "drizzle-orm": "catalog:"
   },
   "devDependencies": {
     "@types/node": "catalog:dev"

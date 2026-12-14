@@ -89,7 +89,7 @@ export class SqliteStorage {
     this.memory = new MemoryStore(this.#db);
     this.diagnostics = new DiagnosticStore(this.#db);
     this.assistant = new AssistantStore(this.#db);
-    this.bots = new BotStore(this.#db);
+    this.bots = new BotStore(this.#db, (fn) => this.runInTransaction(fn));
     this.botStudio = new BotStudioStore(this.#db);
     this.botLibrary = new BotLibraryStore(this.#db);
     this.botMcp = new BotMcpStore(this.#db);

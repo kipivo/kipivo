@@ -61,22 +61,27 @@ record(
   `${coreCount} core->runner + ${runnerCount} runner->core fixtures`,
 );
 
-// 4. Local SQLite declarative baseline (node:sqlite, zero Drizzle/better-sqlite3 in storage)
+// 4. Local SQLite baseline and driver. The architecture check restricts BotStore query imports.
 const storagePkg = JSON.parse(
   fs.readFileSync(path.join(REPO_ROOT, "packages", "storage", "package.json"), "utf8"),
 );
 const storageDeps = Object.keys({
   ...storagePkg.dependencies,
   ...storagePkg.devDependencies,
+  ...storagePkg.optionalDependencies,
+  ...storagePkg.peerDependencies,
 });
+const storageSrc = path.join(REPO_ROOT, "packages", "storage", "src");
 const storageClean =
-  !storageDeps.includes("drizzle-orm") &&
-  !storageDeps.includes("better-sqlite3") &&
-  fs.existsSync(path.join(REPO_ROOT, "packages", "storage", "src", "schema.ts"));
+  !storageDeps.some((name) => ["better-sqlite3", "sqlite3", "drizzle-kit"].includes(name)) &&
+  fs.existsSync(path.join(storageSrc, "schema.ts")) &&
+  fs.readFileSync(path.join(storageSrc, "sqlite-storage.ts"), "utf8").includes("node:sqlite");
 record(
   "Local storage uses built-in node:sqlite (ADR-002)",
   storageClean,
-  storageClean ? "node:sqlite baseline verified" : "Forbidden storage driver detected",
+  storageClean
+    ? "node:sqlite baseline verified"
+    : "Check the SQLite baseline, driver and migration dependencies",
 );
 
 // 5. Cloud PostgreSQL Drizzle migrations present (supports Drizzle Kit v1 folder layout)

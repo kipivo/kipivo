@@ -18,7 +18,7 @@ See [ARCHITECTURE.md](ARCHITECTURE.md) and [docs/adr/README.md](docs/adr/README.
 4. **Web Portal Isolation**: `apps/web` is strictly for marketing/landing, auth/OAuth callbacks, and account device revocation. It must never import `features`, `client`, `link`, or `@kipivo/contract/core`.
 5. **Cross-Language Protocol SSOT**: `@kipivo/protocol/runner` is the single source of truth for Core ↔ Runner messages. Any change must update Golden Fixtures in `packages/test-kit/fixtures/runner/` and Rust types in `crates/wire` so `pnpm check:protocol` and `pnpm check:rust` both pass.
 6. **No Empty Placeholder Packages**: Only create packages/apps required by the current roadmap phase.
-7. **Node 24 Built-in SQLite**: `packages/storage` uses Node 24's built-in `node:sqlite` (`DatabaseSync`, FTS5, `backup()`) with typed SQL repositories—do not add `better-sqlite3` or Drizzle to `packages/storage`. Cloud `packages/db` uses PostgreSQL + Drizzle.
+7. **Node 24 Built-in SQLite**: `packages/storage` uses Node 24's built-in `node:sqlite` (`DatabaseSync`, FTS5, `backup()`) with typed SQL repositories. Only BotStore may use `@voidmix/drizzle/sqlite/query` with `drizzle-orm/node-sqlite` on the existing connection and transaction manager. Keep the SQL baseline authoritative. No separate local client, migrations or native SQLite addons. Cloud `packages/db` uses PostgreSQL + Drizzle.
 8. **Security Baselines**: Never bypass `PolicyEngine` or `Approval(digest)` gates in Harness/Skill adapters. Never log tokens, secrets, or full prompts/source files.
 
 ## Toolchain Commands

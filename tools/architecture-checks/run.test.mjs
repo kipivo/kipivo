@@ -222,3 +222,33 @@ test("vanilla stores cannot import React, adapters or component types", () => {
     fs.rmSync(dir, { recursive: true, force: true });
   }
 });
+
+test("limits local Drizzle to BotStore query helpers on node:sqlite", () => {
+  const dir = createTempRepo({
+    "packages/storage/package.json": JSON.stringify({ name: "@kipivo/storage" }),
+    "packages/storage/src/bot/bot-store.ts": `
+      import { enhanceSqlite } from "@voidmix/drizzle/sqlite/query";
+      import { drizzle } from "drizzle-orm/node-sqlite";
+      import { eq } from "drizzle-orm";
+      import { createSqliteClient } from "@voidmix/drizzle/sqlite";
+      import { createPgRepository } from "@voidmix/drizzle/pg/query";
+    `,
+    "packages/storage/src/bot/bot-tables.ts": 'import { text } from "drizzle-orm/sqlite-core";',
+    "packages/storage/src/core/run-store.ts": 'import { drizzle } from "drizzle-orm/node-sqlite";',
+    "packages/storage/src/sqlite-storage.ts": 'import Database from "better-sqlite3";',
+  });
+  try {
+    const errors = checkWorkspaceArchitecture(dir);
+    assert.equal(errors.length, 4, errors.join("\n"));
+    for (const adapter of [
+      "@voidmix/drizzle/sqlite",
+      "@voidmix/drizzle/pg/query",
+      "drizzle-orm/node-sqlite",
+      "better-sqlite3",
+    ]) {
+      assert.ok(errors.some((error) => error.includes(`Forbidden storage adapter "${adapter}"`)));
+    }
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
