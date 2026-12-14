@@ -1,0 +1,79 @@
+apps/desktop/src-tauri/tauri.conf.json
+  s_d4677f991ef9c9::t_1e42c07fcfa933 19
+packages/i18n/src/web/zh.ts
+  s_d4677f991ef9c9::t_1e42c07fcfa933 99-104,107,112-113,115-116,118,122,126-129,131,134,140,144-149
+  s_d4677f991ef9c9::t_9aa46343a63020 183
+apps/web/src/routes/oauth.consent.tsx
+  s_d4677f991ef9c9::t_9aa46343a63020 123,139-178
+  s_d4677f991ef9c9::t_fe976939d9670d 120-122
+  s_d4677f991ef9c9::t_68aa4f74f8d740 124-126,136-138
+  s_d4677f991ef9c9::t_aa58e1eff0f2b0 179-181
+apps/desktop/src/features/settings/settings-dialog.tsx
+  s_d4677f991ef9c9::t_9aa46343a63020 149-156
+  s_d4677f991ef9c9::t_9f4775238c5f25 15-19,55,98,147,157,160-171,173-183,185-186
+packages/i18n/src/web/en.ts
+  s_d4677f991ef9c9::t_9aa46343a63020 192
+  s_d4677f991ef9c9::t_1e42c07fcfa933 105-110,113,118-119,121-122,124,128,132-135,137,140-141,143-144,146,148,152-157
+docs/operations/bot-workbench.md
+  s_d4677f991ef9c9::t_1e42c07fcfa933 65
+apps/web/src/routes/devices.tsx
+  s_d4677f991ef9c9::t_9aa46343a63020 77
+  s_d4677f991ef9c9::t_f4408378662888 74-76
+  s_d4677f991ef9c9::t_ebf0e3d363faea 78-80
+apps/desktop/src/features/cockpit/cockpit-header.tsx
+  s_d4677f991ef9c9::t_37363d0b5b7f7f 55,90,92-95
+apps/desktop/src/features/cockpit/cockpit-sidebar.tsx
+  s_d4677f991ef9c9::t_a950a9ca106beb 1,24,120-123,127-178,190-198
+apps/desktop/src/features/cockpit/local-cockpit.tsx
+  s_d4677f991ef9c9::t_fbbdd3563da4fa 17,41,48,50,52-53,86-88,122-156,166
+apps/desktop/src/features/cockpit/use-cockpit-session.ts
+  s_d4677f991ef9c9::t_0068e8fe358a7e 47-48,57
+apps/desktop/src/features/cockpit/use-local-cockpit.tsx
+  s_d4677f991ef9c9::t_22d1950b18b210 1-2,21,59,68,72,102-120,220-221,223,226-272,285,316-318,382
+apps/desktop/src/features/settings/maintenance-settings.tsx
+  s_d4677f991ef9c9::t_6dbb4b478b7a6b 5,15,19,21,23,26-36,41,48-52,55,61,69,79,85-91
+apps/desktop/src/features/settings/mcp-settings.tsx
+  s_d4677f991ef9c9::t_a4dc693d7809b0 6,15,43,58-61,63,75-78,80
+apps/desktop/src/features/settings/provider-settings.tsx
+  s_d4677f991ef9c9::t_640bd56877f92f 6,16,21,37,39,53,61,68,89,92,113-116,119,136-139,141,153,176,195,305,308
+apps/desktop/src/features/settings/secret-settings.tsx
+  s_d4677f991ef9c9::t_83673c09bbbc3f 5,16,37,50,52,69,71
+apps/desktop/src/features/settings/shared-model-form.tsx
+  s_d4677f991ef9c9::t_c87c501515ab7c 4,22,29,37-41
+apps/desktop/src/routes/index.tsx
+  s_d4677f991ef9c9::t_febb810dbc0048 147
+apps/desktop/src/stores/cockpit-store.ts
+  s_d4677f991ef9c9::t_22ce755e87d1b0 21,35,55,62-63,70
+apps/desktop/src/stores/navigation-store.ts
+  s_d4677f991ef9c9::t_adb19e2483e31f 15-18,21,24
+apps/desktop/tests/stores.test.mjs
+  s_d4677f991ef9c9::t_26a62fd70ba9f3 60,66,70-74,77
+apps/web/src/stores/account-store.ts
+  s_d4677f991ef9c9::t_a4a0c306912dba 42,101,104,108,112,116
+packages/features/src/cockpit/index.ts
+  s_d4677f991ef9c9::t_893d5395e50cb6 124-146
+packages/features/src/cockpit/web.tsx
+  s_d4677f991ef9c9::t_17ca935ad9dcb3 32,42,58,69,80,112-122,261,369,407-434,438,440
+packages/features/src/features.test.ts
+  s_d4677f991ef9c9::t_4b9f3e44bcd3d0 4-10,59-65
+packages/i18n/src/desktop/en.ts
+  s_d4677f991ef9c9::t_3fc4e515de5e82 258-262,461,522-523
+packages/i18n/src/desktop/zh.ts
+  s_d4677f991ef9c9::t_8fab9a26c3a311 250-254,449,507-508
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.6.24",
+  "base_commit_sha": "73afd8054d2d0650e1807f8cea3dc0efa6ff867e",
+  "prompts": {},
+  "sessions": {
+    "s_d4677f991ef9c9": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a26948-4d46-7850-be4d-bff71f744bc8",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "Zack <heyloyep@gmail.com>"
+    }
+  }
+}
