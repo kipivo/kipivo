@@ -1,0 +1,34 @@
+apps/desktop/tests/composer/fixture.jsx
+  s_3dcbf66d763c93::t_d5259379dee9f2 18,63-65
+apps/desktop/src/features/bot/bot-actions.tsx
+  s_3dcbf66d763c93::t_54d17c89122633 160-191,316-321
+  s_3dcbf66d763c93::t_46bd7ce96bef3c 4
+apps/desktop/tests/composer/browser.mjs
+  s_3dcbf66d763c93::t_d5259379dee9f2 61-78,80-84,87-88,104-108,110-114,117-123,125-126
+  s_3dcbf66d763c93::t_54d17c89122633 89-103,115-116
+  s_3dcbf66d763c93::t_fe87c1407cb679 79,85-86,109,124
+apps/desktop/src/features/bot/bot-history.tsx
+  s_3dcbf66d763c93::t_c123c2e26d670f 5,11-12,104,120-140,149-161,163,165-167,170
+apps/desktop/src/features/bot/bot-reply-action.tsx
+  s_3dcbf66d763c93::t_3f3a7726094cd2 1-53
+apps/desktop/src/features/bot/bot-reply.tsx
+  s_3dcbf66d763c93::t_14f1fa6f94c2cf 1,53,69-87,95,218-256
+packages/i18n/src/desktop/bot-actions.ts
+  s_3dcbf66d763c93::t_0423a28f5676a9 3,39
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.6.24",
+  "base_commit_sha": "6180c18dc6e2c0dfd62dbf7fba89d19289046cad",
+  "prompts": {},
+  "sessions": {
+    "s_3dcbf66d763c93": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a273af-0154-7a22-b00b-ab2cbe8f1840",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "Zack <heyloyep@gmail.com>"
+    }
+  }
+}
