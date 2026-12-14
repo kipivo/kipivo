@@ -91,7 +91,7 @@ export function BotHistory({
         </p>
       ) : (
         <MessageBubble role="user">
-          {turn.question}
+          <span dir="auto">{turn.question}</span>
           {turn.attachmentDigest && (
             <span className="block text-xs text-muted-foreground">{t("studio.hadFile")}</span>
           )}

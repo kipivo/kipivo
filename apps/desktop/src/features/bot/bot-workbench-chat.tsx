@@ -10,7 +10,7 @@ import { saveFloatingThread } from "../../lib/bot-drafts";
 import { chatTarget } from "../../lib/bot-chat-model";
 import { botRequestError } from "../../lib/bot-request-error";
 import type { CoreRpcClient } from "@kipivo/client";
-import { useTranslations } from "@kipivo/i18n/desktop";
+import { useLocale, useTranslations } from "@kipivo/i18n/desktop";
 import { Alert, Badge, Button, Select, MessageList, MessageBubble } from "@kipivo/ui/web";
 import { invoke } from "@tauri-apps/api/core";
 import { useEffect, useState, useRef } from "react";
@@ -19,6 +19,7 @@ type Choices = Awaited<ReturnType<CoreRpcClient["botWorkbench"]["choices"]>>;
 
 export function BotFloatChat({ rpc, userId }: { rpc: CoreRpcClient; userId: string }) {
   const t = useTranslations();
+  const { locale } = useLocale();
   const [bots, setBots] = useState<Choices>();
   const [current, setCurrent] = useState("");
   const [selection, setSelection] = useState("");
@@ -113,6 +114,7 @@ export function BotFloatChat({ rpc, userId }: { rpc: CoreRpcClient; userId: stri
       botId,
       threadId,
       text.trim(),
+      locale,
       chat.model.modelRevision,
       backup.selected,
     ]);
@@ -145,6 +147,7 @@ export function BotFloatChat({ rpc, userId }: { rpc: CoreRpcClient; userId: stri
         threadId,
         requestId: request.id,
         question: text.trim(),
+        uiLocale: locale,
       });
       const sample = timer.success(result.answeredBy);
       // A choices refresh may have removed the Bot while awaiting its reply.
@@ -235,7 +238,9 @@ export function BotFloatChat({ rpc, userId }: { rpc: CoreRpcClient; userId: stri
         )}
         {turns.map((item, index) => (
           <div key={index} className="space-y-2">
-            <MessageBubble role="user">{item.question}</MessageBubble>
+            <MessageBubble role="user">
+              <span dir="auto">{item.question}</span>
+            </MessageBubble>
             <div className="flex items-center justify-between gap-2">
               <span className="truncate text-xs text-muted-foreground">{item.answeredBy}</span>
               <CopyReply text={item.answer} />
@@ -247,7 +252,7 @@ export function BotFloatChat({ rpc, userId }: { rpc: CoreRpcClient; userId: stri
         {pending && (
           <div className="min-w-0 space-y-2">
             <MessageBubble role="user" className="max-h-28 overflow-auto">
-              {text}
+              <span dir="auto">{text}</span>
             </MessageBubble>
             <WaitingForReply
               key={pending.requestId}

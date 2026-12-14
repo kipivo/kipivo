@@ -222,7 +222,7 @@ export function BotMessages({
         {pending && (
           <div className="mx-auto w-full min-w-0 max-w-3xl space-y-3 text-sm">
             <MessageBubble role="user" className="max-h-36 overflow-auto">
-              {draft}
+              <span dir="auto">{draft}</span>
             </MessageBubble>
             <ToolActivity
               rpc={rpc}

@@ -28,6 +28,7 @@
     "@kipivo/storage": "workspace:",
     "@orpc/server": "catalog:",
     "@voidmix/env": "catalog:",
+    "@voidmix/intl": "catalog:",
     "pi-web-access": "catalog:",
     "zod": "catalog:"
   },

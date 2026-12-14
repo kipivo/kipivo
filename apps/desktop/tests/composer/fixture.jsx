@@ -64,10 +64,10 @@ const origin = {
 function request(input) {
   reqs.push(input);
   return new Promise((ok, fail) => {
-    window.reply = (err, answeredBy = origin.answeredBy) =>
+    window.reply = (err, answeredBy = origin.answeredBy, answer = origin.answer) =>
       err
         ? fail(new Error(err))
-        : ok({ ...origin, ...input, answeredBy, threadId, id: "turn" + reqs.length });
+        : ok({ ...origin, ...input, answeredBy, answer, threadId, id: "turn" + reqs.length });
   });
 }
 function preview(surface) {

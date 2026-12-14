@@ -51,6 +51,7 @@ export const botWorkbenchContract = {
         workspaceId: true,
         botId: true,
         question: true,
+        uiLocale: true,
         modelProfile: true,
         modelRevision: true,
         fallback: true,

@@ -253,7 +253,10 @@ export const BotSchema = BotSettingsSchema.extend({
 export type Bot = z.infer<typeof BotSchema>;
 
 export const BotScopeSchema = z.object({ workspaceId: EntityIdSchema, botId: EntityIdSchema });
+export const BotChatLocaleSchema = z.enum(["en", "zh-CN", "zh-TW", "es", "ar", "ja", "ko"]);
+export type BotChatLocale = z.infer<typeof BotChatLocaleSchema>;
 export const BotQuestionSchema = BotScopeSchema.extend({
+  uiLocale: BotChatLocaleSchema.optional(),
   modelProfile: BotSettingsSchema.shape.modelProfile.optional(),
   modelRevision: Sha256HexSchema.optional(),
   fallback: z
@@ -280,6 +283,7 @@ export const BotQuestionSchema = BotScopeSchema.extend({
 });
 export type BotQuestion = z.infer<typeof BotQuestionSchema>;
 export const BotTurnSchema = BotQuestionSchema.omit({
+  uiLocale: true,
   attachments: true,
   modelProfile: true,
   modelRevision: true,

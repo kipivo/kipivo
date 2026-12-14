@@ -1,4 +1,3 @@
-import { answerChatShortcut } from "./bot-chat-shortcuts.js";
 import { setTimeout as delay } from "node:timers/promises";
 import { profileIdentity, type ProviderRegistry } from "../adapters/provider-config.js";
 import { profileToPiModel, requestBotModel } from "../shared/pi-model.js";
@@ -10,15 +9,11 @@ import {
   type AnswerSources,
   type AnswerInput,
 } from "./bot-answer-context.js";
-import {
-  botChatTools,
-  executeBotChatTool,
-  type BotChatAutomationPort,
-  type BotChatToolContext,
-} from "./bot-chat-tools.js";
-
+import { replyLocale } from "./chat-language/input.js";
+import { createBotChatTools } from "./bot-chat-tools.js";
+import type { BotChatToolContext, BotChatAutomationPort } from "./chat-tools/types.js";
 import type { BotPi } from "./bot-pi.js";
-import { chatCatalog } from "../adapters/pi-catalog.js";
+
 type AnswerOptions = AnswerSources & {
   pi?: BotPi;
   registry: ProviderRegistry;
@@ -80,6 +75,7 @@ function toolContext(
   const targetThreadId = input.targetThreadId ?? input.threadId;
   return {
     workspaceId: input.bot.workspaceId,
+    locale: replyLocale(input.question, input.history, input.uiLocale),
     botId: input.bot.id,
     threadId: forPreview ? (input.threadId ?? "__pending__") : targetThreadId,
     allowPendingThread: !input.threadId,
@@ -103,7 +99,6 @@ async function prepare(options: AnswerOptions, input: AnswerInput, forPreview = 
     !input.smartSearch &&
     hits.length === 0 &&
     !input.attachments?.length;
-  const chatTools = toolContext(options, input, forPreview);
   const extensions =
     allowTools && !input.disableExtensions && (forPreview || input.requestId) && options.pi
       ? options.pi.group(
@@ -112,23 +107,16 @@ async function prepare(options: AnswerOptions, input: AnswerInput, forPreview = 
           input.initiatedBy === "automation" ? input.question : undefined,
         )
       : undefined;
-  const catalog = chatCatalog(
-    allowTools
-      ? [
-          {
-            tools: botChatTools(chatTools),
-            execute: (call, signal) => executeBotChatTool(call, chatTools, signal),
-          },
-          ...(extensions ? [extensions] : []),
-        ]
-      : [],
+  const catalog = createBotChatTools(
+    allowTools ? toolContext(options, input, forPreview) : undefined,
+    extensions,
   );
-  const tools = catalog.tools;
   const { context, scope, hasImages, markUsed, preview } = buildAnswerContext(options, input, {
     model,
     terms,
     hits,
-    tools,
+    tools: catalog.tools,
+    toolGuidance: catalog.guidance,
   });
   // Search can yield while the user edits a profile in another window.
   if (registry.getPoolSnapshot() !== pool) throw new Error("BOT_MODEL_CHANGED");
@@ -140,6 +128,7 @@ async function prepare(options: AnswerOptions, input: AnswerInput, forPreview = 
       bot.id,
       threadId,
       profileIdentity(initial.profile),
+      input.uiLocale,
       scope,
       ...(extensions?.tools.length
         ? [
@@ -165,7 +154,6 @@ async function prepare(options: AnswerOptions, input: AnswerInput, forPreview = 
     selection,
     catalog,
     context,
-    chatTools,
     chars,
     references,
     hasImages,
@@ -191,7 +179,6 @@ async function send(
   const {
     selection: { pool, resolve, initial },
     context,
-    chatTools,
     chars,
     references,
     hasImages,
@@ -203,7 +190,7 @@ async function send(
   const signal = stop ? AbortSignal.any([stop, timeout]) : timeout;
 
   if (!input.initiatedBy && context.tools?.length) {
-    const answer = await answerChatShortcut(input.question, chatTools, signal);
+    const answer = await prepared.catalog.answerShortcut(input.question, signal);
     if (answer) return { answer, references: [] };
   }
 

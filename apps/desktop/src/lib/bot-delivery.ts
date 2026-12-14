@@ -16,6 +16,7 @@ async function fingerprint(question: Outgoing) {
     question.botId,
     question.threadId,
     question.question.trim(),
+    question.uiLocale,
     question.search,
     !!question.smartSearch,
     question.projectIds?.slice().sort(),

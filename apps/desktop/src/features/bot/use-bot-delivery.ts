@@ -93,7 +93,7 @@ export function useBotDelivery(rpc: CoreRpcClient, userKey: string) {
         const queued =
           target && queuedQuestion(next, requestId, model, initial.projectIds ?? [], turn.threadId);
         if (!queued) return true;
-        question = { workspaceId, botId, ...queued };
+        question = { workspaceId, botId, uiLocale: initial.uiLocale, ...queued };
       }
       return false;
     } finally {

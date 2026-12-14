@@ -2,7 +2,7 @@ import { useFallback, FallbackPicker, FallbackNotice, RetryReply } from "./bot-f
 import { useStore } from "zustand";
 import { saveChatDraft } from "../../lib/bot-drafts";
 import type { BotQuestion } from "@kipivo/protocol/domain";
-import { useTranslations } from "@kipivo/i18n/desktop";
+import { useLocale, useTranslations } from "@kipivo/i18n/desktop";
 import { BotTaskConfirmation } from "./bot-task-confirmation";
 import { ContextPreview } from "./bot-context-preview";
 import { BotConsult, UsageLine } from "./bot-consult";
@@ -57,6 +57,7 @@ export function BotChatFooter({
   } = pane;
 
   const t = useTranslations();
+  const { locale } = useLocale();
   const draft = useStore(pane.store, (s) => s.draft);
   const backup = useFallback(draftKey, selection === "auto" ? undefined : chat.model, models);
   const retryable = error === "bot.modelBusy" || error === "bot.modelTimeout";
@@ -69,6 +70,7 @@ export function BotChatFooter({
       ...chat.input,
       threadId: thread,
       question: draft.trim(),
+      uiLocale: locale,
       search: folders.length ? search.trim() || undefined : undefined,
       projectIds: folders,
     };

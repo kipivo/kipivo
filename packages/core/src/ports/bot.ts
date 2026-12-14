@@ -33,6 +33,7 @@ export interface BotAnswerPort {
     projects: BotFolder[];
     history: BotHistoryEntry[];
     question: string;
+    uiLocale?: BotQuestion["uiLocale"];
     attachments?: BotAttachment[];
     autoRoute?: boolean;
     modelProfile?: string;

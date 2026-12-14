@@ -215,6 +215,16 @@ for (const engine of [chromium, webkit]) {
     );
 
     for (const floating of [false, true]) {
+      await t.test(`RTL reply in ${floating ? "float" : "main"}`, async (t) => {
+        const { page, area } = await open(t, floating ? "?float" : "");
+        await area.fill("كيف هو الطقس في القاهرة؟");
+        await area.press("Enter");
+        await page.waitForFunction(() => window.reqs.length > 0);
+        await page.evaluate(() => window.reply(null, "Alpha", "الطقس في القاهرة"));
+        const reply = page.getByText("الطقس في القاهرة", { exact: true }).last();
+        await reply.waitFor();
+        assert.equal(await reply.evaluate((el) => getComputedStyle(el).direction), "rtl");
+      });
       await t.test(`live reply before completion in ${floating ? "float" : "main"}`, async (t) => {
         const { page, area, button, activate } = await open(
           t,
@@ -237,6 +247,7 @@ for (const engine of [chromium, webkit]) {
         await page.waitForFunction(() => window.emitText && window.reqs.length);
         const { requestId, surface, afterLength } = await page.evaluate(() => window.progressRead);
         assert.equal(requestId, await page.evaluate(() => window.reqs[0].requestId));
+        assert.equal(await page.evaluate(() => window.reqs[0].uiLocale), "zh-CN");
         assert.equal(surface, floating ? "float" : "main");
         assert.equal(afterLength, 0);
         await page.getByText("等待回复", { exact: true }).waitFor();

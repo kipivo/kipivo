@@ -41,9 +41,11 @@ class ReplyBoundary extends Component<{ text: string; children: ReactNode }> {
 
 export const ReplyText = memo(function ReplyText({ text }: { text: string }) {
   return (
-    <ReplyBoundary text={text}>
-      <Markdown {...replyMarkdown}>{text}</Markdown>
-    </ReplyBoundary>
+    <div dir="auto" className="min-w-0 [&_pre]:[direction:ltr]">
+      <ReplyBoundary text={text}>
+        <Markdown {...replyMarkdown}>{text}</Markdown>
+      </ReplyBoundary>
+    </div>
   );
 });
 
@@ -135,9 +137,11 @@ export function WaitingForReply({
     <div ref={bubble} className="mx-auto w-full max-w-3xl space-y-2 text-sm">
       <ThinkingIndicator target={target} label={t(partial ? "studio.writing" : "studio.waiting")} />
       {partial && (
-        <ReplyBoundary text={partial}>
-          <StreamingMarkdown {...replyMarkdown}>{partial}</StreamingMarkdown>
-        </ReplyBoundary>
+        <div dir="auto" className="min-w-0 [&_pre]:[direction:ltr]">
+          <ReplyBoundary text={partial}>
+            <StreamingMarkdown {...replyMarkdown}>{partial}</StreamingMarkdown>
+          </ReplyBoundary>
+        </div>
       )}
       {slow && (
         <p role="status" className="text-xs leading-relaxed text-muted-foreground">

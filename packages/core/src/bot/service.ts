@@ -216,6 +216,7 @@ export class BotService {
       modelRevision,
       fallback,
       question,
+      uiLocale: input.uiLocale,
       search,
       smartSearch: input.smartSearch,
     };
@@ -235,6 +236,7 @@ export class BotService {
       fallback,
       contextDigest,
       disableExtensions,
+      uiLocale,
       ...record
     } = input;
     if (fallback && input.initiatedBy) throw new Error("BOT_ROUTE_CONFLICT");
@@ -253,6 +255,7 @@ export class BotService {
         threadId: input.threadId,
         initiatedBy: input.initiatedBy,
         question: input.question.trim(),
+        uiLocale,
         search: input.search?.trim() || undefined,
         smartSearch: !!input.smartSearch,
         projectIds,

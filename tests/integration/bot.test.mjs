@@ -1714,7 +1714,7 @@ async function chatFixture(t) {
     }
     res.writeHead(200, { "content-type": "text/event-stream" });
     const send = (obj) => res.write("data: " + JSON.stringify(obj) + "\n\n");
-    if (mode === "web-tool") {
+    if (mode === "web-tool" || mode === "weather-tool") {
       send({
         id: "test",
         model,
@@ -1729,8 +1729,12 @@ async function chatFixture(t) {
                   id: "web_call",
                   type: "function",
                   function: {
-                    name: "web_search",
-                    arguments: JSON.stringify({ query: "public docs" }),
+                    name: mode === "weather-tool" ? "get_weather" : "web_search",
+                    arguments: JSON.stringify(
+                      mode === "weather-tool"
+                        ? { location: "道县", days: 1 }
+                        : { query: "public docs" },
+                    ),
                   },
                 },
               ],
@@ -2215,6 +2219,37 @@ test("one pinned backup can replace the retry, never a reviewed, partial or bloc
   assert.deepEqual(models, ["main"]);
 });
 
+test("natural weather uses the normal model tool round and failed lookups can fall through", async (t) => {
+  const { rpc, input, models, responses } = await chatFixture(t);
+  const requests = [];
+  const originalFetch = globalThis.fetch;
+  t.mock.method(globalThis, "fetch", async (url, options) => {
+    if (String(url).startsWith("http://127.0.0.1:")) return originalFetch(url, options);
+    const u = new URL(String(url));
+    requests.push(u);
+    if (u.hostname === "geocoding-api.open-meteo.com") {
+      if (u.searchParams.get("name") !== "道县") return new Response(null, { status: 503 });
+      return Response.json({
+        results: [{ name: "道县", admin1: "湖南省", latitude: 25.47, longitude: 111.6 }],
+      });
+    }
+    return Response.json({ current: { temperature_2m: 12, weather_code: 1 } });
+  });
+  responses.push("weather-tool", "ok");
+  const turn = await rpc.bots.ask({ ...input(), question: "看下道县的天气" });
+  assert.equal(turn.answeredBy, "main");
+  assert.deepEqual(models, ["main", "main"]);
+  assert.equal(requests.length, 2);
+  assert.equal(requests[0].searchParams.get("name"), "道县");
+  assert.equal(requests[1].searchParams.get("forecast_days"), "1");
+  responses.push("ok");
+  const fallback = await rpc.bots.ask({ ...input(), question: "/weather Madrid" });
+  assert.equal(requests[2].searchParams.get("name"), "Madrid");
+  assert.equal(fallback.answeredBy, "main");
+  assert.equal(fallback.answer, "reply");
+  assert.deepEqual(models, ["main", "main", "main"]);
+});
+
 test("a direct exchange query stores a dated answer once without invoking a chat model", async (t) => {
   const { rpc, scope, input, models } = await chatFixture(t);
   const requests = [];
@@ -2224,10 +2259,11 @@ test("a direct exchange query stores a dated answer once without invoking a chat
     requests.push(String(url));
     return Response.json({ date: "2026-12-11", base: "CNY", quote: "USD", rate: 0.14 });
   });
-  const question = { ...input(), question: "看下 今天CNY对USD的汇率" };
+  const question = { ...input(), question: "CNY/USD", uiLocale: "zh-CN" };
   const turn = await rpc.bots.ask(question);
   assert.match(turn.answer, /1 CNY ≈ 0.14 USD/);
   assert.match(turn.answer, /2026-12-11 参考汇率/);
+  await assert.rejects(rpc.bots.ask({ ...question, uiLocale: "es" }), /BOT_REQUEST_CONFLICT/);
   assert.deepEqual(await rpc.bots.ask(question), turn);
   const history = await rpc.bots.history({ ...scope, threadId: turn.threadId });
   assert.equal(history.length, 1);
