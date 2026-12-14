@@ -62,7 +62,7 @@ macOS 使用 `⌘ Shift Space`，Windows 和 Linux 使用 `Ctrl Shift Space`。�
 
 ## macOS 本地打包
 
-使用 Node 24、仓库指定的 pnpm 和 Rust 工具链，在项目根目录运行以下命令。
+Kipivo 桌面端要求 macOS 14.2（Sonoma）或更高版本。使用 Node 24、仓库指定的 pnpm 和 Rust 工具链，在项目根目录运行以下命令。
 
 ```sh
 pnpm --filter desktop build:bundle --debug --no-sign

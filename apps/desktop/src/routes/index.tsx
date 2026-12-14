@@ -144,7 +144,7 @@ function MainCockpitPage() {
   if (!authHydrated) return <div>{t("cockpit.initializing")}</div>;
   return (
     <LocalCockpit
-      key={JSON.stringify([account?.user.id, selected?.workspaceId])}
+      key={account?.user.id ?? "signed-out"}
       selected={selected?.workspaceId}
       initialProjectId={selected?.projectId}
       destination={destination}

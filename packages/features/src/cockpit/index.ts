@@ -121,3 +121,26 @@ export function closePane(state: CockpitState, targetPaneId: string): CockpitSta
 function findFirstLeafId(node: CockpitLayoutNode): string {
   return node.type === "leaf" ? node.id : findFirstLeafId(node.first);
 }
+
+function findTabByKind(
+  node: CockpitLayoutNode,
+  kind: CockpitTabKind,
+): { paneId: string; tabId: string } | null {
+  if (node.type === "leaf") {
+    const match = node.tabs.find((tab) => tab.kind === kind);
+    return match ? { paneId: node.id, tabId: match.id } : null;
+  }
+  return findTabByKind(node.first, kind) ?? findTabByKind(node.second, kind);
+}
+
+export function openOrFocusPane(
+  state: CockpitState,
+  tab: CockpitTab,
+  direction: "horizontal" | "vertical" = "horizontal",
+): CockpitState {
+  const existing = findTabByKind(state.root, tab.kind);
+  if (existing) {
+    return selectTab(state, existing.paneId, existing.tabId);
+  }
+  return splitPane(state, state.focusedPaneId, direction, `pane_${tab.kind}_${tab.id}`, tab);
+}

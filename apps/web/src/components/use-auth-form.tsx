@@ -19,6 +19,8 @@ export interface AuthFormProps {
   apiBaseUrl?: string;
 }
 
+export type AuthErrorField = "name" | "email" | "password" | null;
+
 function useAuthMethods() {
   const t = useTranslations();
   return {
@@ -48,12 +50,26 @@ function notifyAuthChanged() {
   }
 }
 
+function safeInternalRedirect(): string | null {
+  if (typeof window === "undefined") return null;
+  const raw = new URLSearchParams(window.location.search).get("redirect_to");
+  if (!raw || !raw.startsWith("/") || raw.startsWith("//")) return null;
+  return raw;
+}
+
+function hasNativePkceParams(): boolean {
+  if (typeof window === "undefined") return true;
+  const params = new URLSearchParams(window.location.search);
+  return Boolean(params.get("code_challenge") && params.get("state") && params.get("redirect_uri"));
+}
+
 function useSignInActions(
   account: ReturnType<typeof useAccount>,
   flow: ReturnType<typeof createAuthFlowStore>,
   nativeSurface: AuthFormProps["nativeSurface"],
   apiBaseUrl: string,
   busy: boolean,
+  setSwitching: (value: boolean) => void,
 ) {
   const { setError } = flow;
   const authClient = account.client;
@@ -61,6 +77,11 @@ function useSignInActions(
   async function finishSignIn() {
     notifyAuthChanged();
     if (!nativeSurface) {
+      const next = safeInternalRedirect();
+      if (next) {
+        window.location.assign(next);
+        return;
+      }
       await navigate({ to: "/devices" });
       return;
     }
@@ -103,6 +124,7 @@ function useSignInActions(
   }
 
   async function handleSwitchAccount() {
+    setSwitching(true);
     try {
       await authClient.signOut();
       account.clear();
@@ -110,17 +132,20 @@ function useSignInActions(
       setError(null);
     } catch (err) {
       setError(authErrorKey(err));
+    } finally {
+      setSwitching(false);
     }
   }
 
   async function handleProviderSelect(provider: OAuthProvider) {
     if (busy) return;
     flow.provider(provider);
+    const internalRedirect = safeInternalRedirect();
     const params = new URLSearchParams({
       format: "json",
       redirect_to: nativeSurface
         ? window.location.href
-        : new URL("/devices", window.location.origin).href,
+        : new URL(internalRedirect ?? "/devices", window.location.origin).href,
     });
     try {
       const response = await fetch(`${apiBaseUrl}/api/auth/oauth/${provider}/start?${params}`, {
@@ -145,6 +170,7 @@ function readCredentials(
   form: HTMLFormElement,
   method: AuthMethod,
   setError: ReturnType<typeof createAuthFlowStore>["setError"],
+  setErrorField: (field: AuthErrorField) => void,
 ) {
   const schema = {
     magic: MagicLinkRequestInputSchema,
@@ -160,8 +186,12 @@ function readCredentials(
   const result = schema.safeParse(method === "magic" ? { email: input.email } : input);
   if (!result.success) {
     const field = result.error.issues[0]?.path[0];
-    if (typeof field === "string")
+    if (field === "email" || field === "name" || field === "password") {
+      setErrorField(field);
       form.querySelector<HTMLInputElement>(`input[name="${field}"]`)?.focus();
+    } else {
+      setErrorField(null);
+    }
     setError(
       field === "email"
         ? "common.authErrors.invalidEmail"
@@ -173,6 +203,7 @@ function readCredentials(
     );
     return;
   }
+  setErrorField(null);
   return input;
 }
 export function useAuthForm({ mode, nativeSurface, apiBaseUrl = "" }: AuthFormProps) {
@@ -190,8 +221,16 @@ export function useAuthForm({ mode, nativeSurface, apiBaseUrl = "" }: AuthFormPr
   } = useStore(flow.store);
   const { setError } = flow;
   const [showPassword, setShowPassword] = useState(false);
+  const [switching, setSwitching] = useState(false);
+  const [errorField, setErrorField] = useState<AuthErrorField>(null);
+  const [resetSuccess, setResetSuccess] = useState(false);
+  const [missingPkce, setMissingPkce] = useState(false);
+  const [magicPrefilled, setMagicPrefilled] = useState(false);
+  const [resendCooldown, setResendCooldown] = useState(0);
   const surface = nativeSurface ? t(`auth.${nativeSurface}`) : "";
   const passwordId = useId();
+  const passwordHintId = useId();
+  const feedbackId = useId();
   const tokenId = useId();
   const busy = submitting || activeProvider !== null;
   const account = useAccount(apiBaseUrl);
@@ -202,10 +241,10 @@ export function useAuthForm({ mode, nativeSurface, apiBaseUrl = "" }: AuthFormPr
   const [magicTokenInput, setMagicTokenInput] = useState("");
   const methods = useAuthMethods();
   const { finishSignIn, handleOneClickApprove, handleSwitchAccount, handleProviderSelect } =
-    useSignInActions(account, flow, nativeSurface, apiBaseUrl, busy);
+    useSignInActions(account, flow, nativeSurface, apiBaseUrl, busy, setSwitching);
   const { heading, subtitle, submit } = methods[method];
   const feedback = error ? (
-    <p role="alert" className="text-xs text-destructive">
+    <p id={feedbackId} role="alert" className="text-xs text-destructive">
       {t(error)}
     </p>
   ) : redirecting ? (
@@ -221,22 +260,46 @@ export function useAuthForm({ mode, nativeSurface, apiBaseUrl = "" }: AuthFormPr
       if (tokenFromUrl) {
         flow.verifyMagic("", false);
         setMagicTokenInput(tokenFromUrl);
+        setMagicPrefilled(true);
+      }
+      if (params.get("reset") === "1") {
+        setResetSuccess(true);
+      }
+      if (nativeSurface) {
+        setMissingPkce(!hasNativePkceParams());
       }
     }
 
     void account.refresh();
-  }, [account, flow]);
+  }, [account, flow, nativeSurface]);
+
+  useEffect(() => {
+    if (resendCooldown <= 0) return;
+    const timer = setTimeout(() => setResendCooldown((prev) => Math.max(0, prev - 1)), 1000);
+    return () => clearTimeout(timer);
+  }, [resendCooldown]);
 
   function changeMethod(next: AuthMethod) {
     flow.changeMethod(next);
+    setErrorField(null);
     setMagicTokenInput("");
+    setMagicPrefilled(false);
+    setResendCooldown(0);
     setShowPassword(false);
+  }
+
+  function clearFieldError(field?: AuthErrorField) {
+    if (!error) return;
+    if (!field || errorField === field) {
+      setError(null);
+      setErrorField(null);
+    }
   }
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (busy) return;
-    const input = readCredentials(event.currentTarget, method, setError);
+    const input = readCredentials(event.currentTarget, method, setError, setErrorField);
     if (!input) return;
     flow.submit();
     try {
@@ -244,11 +307,31 @@ export function useAuthForm({ mode, nativeSurface, apiBaseUrl = "" }: AuthFormPr
         const result = await authClient.requestMagicLink({ email: input.email });
         flow.verifyMagic(input.email, Boolean(result.devToken));
         setMagicTokenInput(result.devToken ?? "");
+        setMagicPrefilled(Boolean(result.devToken));
+        setResendCooldown(60);
         return;
       }
       if (method === "signup") await authClient.signUpWithEmail(input);
       else await authClient.signInWithEmail({ email: input.email, password: input.password });
       await finishSignIn();
+    } catch (err) {
+      setError(authErrorKey(err));
+    } finally {
+      flow.finish();
+    }
+  }
+
+  async function handleResendMagicLink() {
+    if (busy || resendCooldown > 0 || !magicPendingEmail) return;
+    flow.submit();
+    try {
+      const result = await authClient.requestMagicLink({ email: magicPendingEmail });
+      flow.verifyMagic(magicPendingEmail, Boolean(result.devToken));
+      if (result.devToken) {
+        setMagicTokenInput(result.devToken);
+        setMagicPrefilled(true);
+      }
+      setResendCooldown(60);
     } catch (err) {
       setError(authErrorKey(err));
     } finally {
@@ -278,6 +361,10 @@ export function useAuthForm({ mode, nativeSurface, apiBaseUrl = "" }: AuthFormPr
     checkingSession,
     existingSession,
     nativeSurface,
+    missingPkce,
+    resetSuccess,
+    switching,
+    handleSwitchAccount,
     t,
     surface,
     method,
@@ -294,6 +381,8 @@ export function useAuthForm({ mode, nativeSurface, apiBaseUrl = "" }: AuthFormPr
             surface,
             existingSession,
             approving,
+            switching,
+            missingPkce,
             handleOneClickApprove,
             handleSwitchAccount,
             feedback,
@@ -307,14 +396,22 @@ export function useAuthForm({ mode, nativeSurface, apiBaseUrl = "" }: AuthFormPr
       handleSubmit,
       method,
       passwordId,
+      passwordHintId,
+      feedbackId,
+      errorField,
+      clearFieldError,
       showPassword,
       setShowPassword,
       feedback,
       submitting,
       submit,
+      missingPkce,
     },
     verification: {
       handleVerifyMagicLink,
+      handleResendMagicLink,
+      resendCooldown,
+      magicPrefilled,
       tokenId,
       t,
       preview,

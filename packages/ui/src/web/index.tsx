@@ -106,7 +106,7 @@ export function Panel({ title, description, actions, className, children, ...res
 export function Input({ className, ...rest }: ComponentProps<"input">) {
   return (
     <BaseInput
-      className={`w-full rounded-control border border-input bg-background px-3 py-2 text-sm text-foreground transition-colors outline-none placeholder:text-muted-foreground focus:border-ring focus:ring-2 focus:ring-ring/25 ${className ?? ""}`.trim()}
+      className={`w-full rounded-control border border-input bg-background px-3 py-2 text-sm text-foreground transition-colors outline-none placeholder:text-muted-foreground focus:border-ring focus:ring-2 focus:ring-ring/25 focus-visible:outline-2 focus-visible:outline-ring/60 ${className ?? ""}`.trim()}
       {...rest}
     />
   );
@@ -246,12 +246,20 @@ export function ThemeSegmented({
   );
 }
 
-export function AppThemeRoot({ children }: { children: ReactNode }) {
+export function AppThemeRoot({
+  children,
+  initialTheme,
+}: {
+  children: ReactNode;
+  initialTheme?: string;
+}) {
   return (
     <ThemeProvider
       attribute="data-theme"
       defaultTheme="system"
+      initialTheme={initialTheme}
       enableSystem
+      storage="both"
       storageKey="kipivo.theme"
       disableTransitionOnChange
     >

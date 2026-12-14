@@ -12,6 +12,11 @@ import type { CoreHealthSnapshot, DesktopAuthAccount } from "../../lib/desktop-a
 import type { SettingsTab } from "../../stores/cockpit-store";
 import { AccountSettings } from "./account-settings";
 
+export type DrawerNotice = {
+  tone: "info" | "success" | "error";
+  text: string;
+} | null;
+
 interface SettingsDialogProps {
   account: DesktopAuthAccount;
   tab: SettingsTab | null;
@@ -47,7 +52,7 @@ export function SettingsDialog({
     keyName?: string;
     profile?: string;
   }>();
-  const [drawerNotice, setDrawerNotice] = useState<string | null>(null);
+  const [drawerNotice, setDrawerNotice] = useState<DrawerNotice>(null);
 
   // Keep drafts and in-flight operations alive while the selected tab changes.
   const connection = { client, connected, setDrawerNotice };
@@ -90,7 +95,7 @@ export function SettingsDialog({
     }
     if (next.keyName && next.profile) {
       setSecretName(next.keyName);
-      setDrawerNotice(t("settings.keyFor", { profile: next.profile }));
+      setDrawerNotice({ tone: "info", text: t("settings.keyFor", { profile: next.profile }) });
     }
     onNavigate(next.tab);
   }
@@ -139,34 +144,46 @@ export function SettingsDialog({
             );
           })}
         </nav>
-        <div key={tab} className="min-h-0 min-w-0 flex-1 space-y-4 overflow-auto px-1 pb-4 text-sm">
-          {tab === "account" && (
-            <AccountSettings
-              account={account}
-              health={health}
-              onSignOut={onSignOut}
-              onSetup={() => go({ tab: "setup" })}
-            />
-          )}
+        <div className="flex min-h-0 min-w-0 flex-1 flex-col gap-3">
           {drawerNotice && (
-            <Alert tone="info" className="text-xs">
-              {drawerNotice}
+            <Alert
+              tone={drawerNotice.tone === "error" ? "error" : "info"}
+              className={
+                drawerNotice.tone === "success"
+                  ? "shrink-0 border-success/35 bg-success-soft/60 text-xs text-foreground"
+                  : "shrink-0 text-xs"
+              }
+            >
+              {drawerNotice.text}
             </Alert>
           )}
+          <div
+            key={tab}
+            className="min-h-0 min-w-0 flex-1 space-y-4 overflow-auto px-1 pb-4 text-sm"
+          >
+            {tab === "account" && (
+              <AccountSettings
+                account={account}
+                health={health}
+                onSignOut={onSignOut}
+                onSetup={() => go({ tab: "setup" })}
+              />
+            )}
 
-          {tab === "models" && (
-            <ProviderSettings
-              state={models}
-              onKey={(keyName, profile) => go({ tab: "keys", keyName, profile })}
-            />
-          )}
-          {tab === "keys" && <SecretSettings state={secrets} />}
-          {tab === "mcp" && <McpSettings state={mcp} />}
-          {open && tab === "pairing" && (
-            <MobilePairing apiBaseUrl={apiBaseUrl} accessToken={accessToken} />
-          )}
+            {tab === "models" && (
+              <ProviderSettings
+                state={models}
+                onKey={(keyName, profile) => go({ tab: "keys", keyName, profile })}
+              />
+            )}
+            {tab === "keys" && <SecretSettings state={secrets} />}
+            {tab === "mcp" && <McpSettings state={mcp} />}
+            {open && tab === "pairing" && (
+              <MobilePairing apiBaseUrl={apiBaseUrl} accessToken={accessToken} />
+            )}
 
-          {tab === "maintenance" && <MaintenanceSettings state={maintenance} />}
+            {tab === "maintenance" && <MaintenanceSettings state={maintenance} />}
+          </div>
         </div>
       </div>
       <UnsavedChangesDialog

@@ -52,7 +52,7 @@ export function CockpitHeader({
               variant="ghost"
               onClick={() => {
                 if (showingBots) return;
-                selectWorkspace();
+                setDeskOpen(false);
                 setBotsOpen(true);
               }}
             >
@@ -87,9 +87,12 @@ export function CockpitHeader({
               aria-pressed={projectsOpen}
               variant="ghost"
               onClick={() => {
+                setDeskOpen(false);
                 if (selected) setBotsOpen(false);
-                else if (workspaces[0]) selectWorkspace(workspaces[0].id);
-                else setPanel("setup");
+                else if (workspaces[0]) {
+                  selectWorkspace(workspaces[0].id);
+                  setBotsOpen(false);
+                } else setPanel("setup");
               }}
             >
               {t("desktop.projects")}

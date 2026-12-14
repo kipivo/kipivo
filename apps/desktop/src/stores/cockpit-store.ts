@@ -18,6 +18,7 @@ function initialLayout() {
 }
 
 type Profiles = Awaited<ReturnType<KipivoClient["rpc"]["providers"]["list"]>>;
+export type SearchHitItem = Awaited<ReturnType<KipivoClient["rpc"]["search"]["query"]>>[number];
 export type SettingsTab = "account" | "models" | "keys" | "mcp" | "pairing" | "maintenance";
 type InitialView = { onboardingDone: boolean; botsOpen: boolean; projectId?: string };
 
@@ -31,6 +32,7 @@ export function createCockpitStore(initial: InitialView) {
     modelsFailed: false,
     statusBanner: null as string | null,
     searchSummary: null as string | null,
+    searchHits: [] as SearchHitItem[],
     searchQuery: "",
     promptInput: "",
     inlineRunIds: new Set<string>() as ReadonlySet<string>,
@@ -50,19 +52,22 @@ export function createCockpitStore(initial: InitialView) {
     failModels: () => set({ modelsFailed: true }),
     setCockpit: (reduce: (state: CockpitState) => CockpitState) =>
       set((s) => ({ cockpit: reduce(s.cockpit) })),
+    resetCockpit: () => set({ cockpit: initialLayout() }),
     setOnboardingDone: (onboardingDone: boolean) => set({ onboardingDone }),
     setBotsOpen: (botsOpen: boolean) => set({ botsOpen }),
     setProjectId: (projectId: string | undefined) => set({ projectId }),
     setPanel: (panel: SettingsTab | "setup" | null) => set({ panel }),
     setStatusBanner: (statusBanner: string | null) => set({ statusBanner }),
     setSearchSummary: (searchSummary: string | null) => set({ searchSummary }),
+    setSearchResults: (searchSummary: string | null, searchHits: SearchHitItem[]) =>
+      set({ searchSummary, searchHits }),
     setSearchQuery: (searchQuery: string) => set({ searchQuery }),
     setPromptInput: (promptInput: string) => set({ promptInput }),
     setInlineRunIds: (inlineRunIds: ReadonlySet<string>) => set({ inlineRunIds }),
     setPinnedModel: (pinnedModel: string) => set({ pinnedModel }),
     setModelSelectionMode: (modelSelectionMode: ModelSelectionMode) => set({ modelSelectionMode }),
     openBot: () => set({ botsOpen: true }),
-    dismissNotice: () => set({ statusBanner: null, searchSummary: null }),
+    dismissNotice: () => set({ statusBanner: null, searchSummary: null, searchHits: [] }),
   };
 }
 export type CockpitStore = ReturnType<typeof createCockpitStore>;

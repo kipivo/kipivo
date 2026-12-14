@@ -255,6 +255,11 @@ export const en = defineMessages({
     quick: "Quick Panes",
     checkpoints: "+ Checkpoints & Merge",
     splitPty: "+ Split Persistent PTY",
+    resetLayout: "Reset default layout",
+    openPane: "+ {pane}",
+    searchResults: "Search results",
+    searchNoResults: 'No matches found for "{query}".',
+    searchError: "Search failed. Check Local Core status and try again.",
     checks: "Run checks",
     merge: "Squash merge",
     unavailable: "Worktree unavailable",
@@ -453,6 +458,7 @@ export const en = defineMessages({
     rotate: "Rotate Ticket",
     createBackup: "Create Online SQLite Backup",
     export: "Export Redacted Diagnostics",
+    exportError: "Failed to export diagnostics. Check Local Core status and try again.",
     profiles:
       "Models on the same service can share a key. Select Add model on a configured profile.",
     vault:
@@ -513,5 +519,7 @@ export const en = defineMessages({
     ff: "ff",
     rebase: "rebase",
     keep_branch: "keep_branch",
+    closePane: "Close pane",
+    commentLine: "Comment on {file} line {line}",
   },
 });

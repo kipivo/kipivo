@@ -3,6 +3,7 @@ import { useTranslations } from "@kipivo/i18n/desktop";
 import { removeServer } from "../../lib/mcp-server";
 import type { KipivoClient } from "@kipivo/client";
 import { Alert, Badge, Button, TextField } from "@kipivo/ui/web";
+import type { DrawerNotice } from "./settings-dialog";
 type McpSummary = Awaited<ReturnType<KipivoClient["rpc"]["mcp"]["list"]>>;
 export function useMcpSettings({
   client,
@@ -11,7 +12,7 @@ export function useMcpSettings({
 }: {
   connected: boolean;
   client: KipivoClient;
-  setDrawerNotice: (message: string | null) => void;
+  setDrawerNotice: (notice: DrawerNotice) => void;
 }) {
   const t = useTranslations();
   const [mcpFailed, setMcpFailed] = useState(false);
@@ -39,7 +40,7 @@ export function useMcpSettings({
   async function handleRegisterMcp() {
     if (!mcpId.trim() || !mcpEndpoint.trim()) return;
     if (!connected) {
-      setDrawerNotice(t("settings.connectMcp"));
+      setDrawerNotice({ tone: "error", text: t("settings.connectMcp") });
       return;
     }
     if (registering) return;
@@ -54,9 +55,12 @@ export function useMcpSettings({
       });
       clear();
       await loadMcp();
-      setDrawerNotice(t("settings.registered", { server: res.serverId }));
+      setDrawerNotice({
+        tone: "success",
+        text: t("settings.registered", { server: res.serverId }),
+      });
     } catch {
-      setDrawerNotice(t("settings.registerError"));
+      setDrawerNotice({ tone: "error", text: t("settings.registerError") });
     } finally {
       setRegistering(false);
     }
@@ -68,11 +72,12 @@ export function useMcpSettings({
     setDrawerNotice(null);
     try {
       const removed = await removeServer(() => client.rpc.mcp.remove({ serverId }), loadMcp);
-      setDrawerNotice(
-        removed ? t("settings.removed", { server: serverId }) : t("settings.missingServer"),
-      );
+      setDrawerNotice({
+        tone: removed ? "success" : "info",
+        text: removed ? t("settings.removed", { server: serverId }) : t("settings.missingServer"),
+      });
     } catch {
-      setDrawerNotice(t("settings.removeFailed"));
+      setDrawerNotice({ tone: "error", text: t("settings.removeFailed") });
     } finally {
       setRemoving(undefined);
     }

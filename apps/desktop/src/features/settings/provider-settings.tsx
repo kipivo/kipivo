@@ -3,6 +3,7 @@ import { useCallback, useState } from "react";
 import { useTranslations } from "@kipivo/i18n/desktop";
 import type { KipivoClient } from "@kipivo/client";
 import { Badge, Button, TextField, Select } from "@kipivo/ui/web";
+import type { DrawerNotice } from "./settings-dialog";
 type ProviderStatusItem = Awaited<ReturnType<KipivoClient["rpc"]["providers"]["list"]>>[number];
 
 export function useProviderSettings({
@@ -12,11 +13,12 @@ export function useProviderSettings({
 }: {
   connected: boolean;
   client: KipivoClient;
-  setDrawerNotice: (message: string | null) => void;
+  setDrawerNotice: (notice: DrawerNotice) => void;
 }) {
   const t = useTranslations();
   const [providers, setProviders] = useState<ProviderStatusItem[]>([]);
   const [sharing, setSharing] = useState<string>();
+  const [sharingDirty, setSharingDirty] = useState(false);
   const [testing, setTesting] = useState<string>();
   const [savingProfile, setSavingProfile] = useState(false);
   const [newProfileName, setNewProfileName] = useState("");
@@ -32,9 +34,9 @@ export function useProviderSettings({
       setProviders(list);
     } catch {
       setProviders([]);
-      setDrawerNotice(t("cockpit.modelsError"));
+      setDrawerNotice({ tone: "error", text: t("cockpit.modelsError") });
     }
-  }, [client, connected, t]);
+  }, [client, connected, setDrawerNotice, t]);
   function keyUsers(key: string) {
     return providers.filter((p) => p.secretKeyName === key).map((p) => p.name);
   }
@@ -48,6 +50,7 @@ export function useProviderSettings({
   function clear() {
     clearProfile();
     setSharing(undefined);
+    setSharingDirty(false);
   }
   async function handleAddProviderProfile() {
     if (!connected || savingProfile || !providers.length) return;
@@ -55,14 +58,14 @@ export function useProviderSettings({
     const modelId = newModelId.trim();
     const baseUrl = newBaseUrl.trim();
     if (!name || !modelId || providers.some((p) => p.name === name)) {
-      setDrawerNotice(t("settings.invalidProfile"));
+      setDrawerNotice({ tone: "error", text: t("settings.invalidProfile") });
       return;
     }
     if (
       (newProviderKind === "openai-compatible" && !baseUrl) ||
       (baseUrl && (!URL.canParse(baseUrl) || !/^https?:\/\//.test(baseUrl)))
     ) {
-      setDrawerNotice(t("settings.invalidUrl"));
+      setDrawerNotice({ tone: "error", text: t("settings.invalidUrl") });
       return;
     }
     setSavingProfile(true);
@@ -83,10 +86,10 @@ export function useProviderSettings({
       ];
       await client.rpc.providers.save({ profiles: nextProfiles });
       clearProfile();
-      setDrawerNotice(t("settings.saved"));
+      setDrawerNotice({ tone: "success", text: t("settings.saved") });
       await loadProviders();
     } catch {
-      setDrawerNotice(t("settings.profileError"));
+      setDrawerNotice({ tone: "error", text: t("settings.profileError") });
     } finally {
       setSavingProfile(false);
     }
@@ -107,10 +110,13 @@ export function useProviderSettings({
         last: t("settings.lastProfile"),
         "in-use": t("settings.profileInUse", { name: profile.name }),
       };
-      setDrawerNotice(messages[result]);
+      setDrawerNotice({
+        tone: result === "removed" ? "success" : "error",
+        text: messages[result],
+      });
       if (result === "removed" || result === "stale") await loadProviders();
     } catch {
-      setDrawerNotice(t("settings.removeProfileError"));
+      setDrawerNotice({ tone: "error", text: t("settings.removeProfileError") });
     } finally {
       setSavingProfile(false);
     }
@@ -127,9 +133,12 @@ export function useProviderSettings({
         invalid: t("settings.invalidCatalog"),
       };
       const detail = res.catalog ? messages[res.catalog] : res.detail;
-      setDrawerNotice(`${res.ok ? "✓" : "✕"} ${res.profileName} (${res.modelId}): ${detail}`);
+      setDrawerNotice({
+        tone: res.ok ? "success" : "error",
+        text: `${res.ok ? "✓" : "✕"} ${res.profileName} (${res.modelId}): ${detail}`,
+      });
     } catch {
-      setDrawerNotice(t("settings.testFailed"));
+      setDrawerNotice({ tone: "error", text: t("settings.testFailed") });
     } finally {
       setTesting(undefined);
     }
@@ -141,6 +150,7 @@ export function useProviderSettings({
     providers,
     sharing,
     setSharing,
+    setSharingDirty,
     testing,
     savingProfile,
     newProfileName,
@@ -163,7 +173,7 @@ export function useProviderSettings({
       newModelId ||
       newBaseUrl ||
       newProviderKind !== "openai-compatible" ||
-      sharing,
+      sharingDirty,
     ),
   };
 }
@@ -182,6 +192,7 @@ export function ProviderSettings({
     providers,
     sharing,
     setSharing,
+    setSharingDirty,
     testing,
     savingProfile,
     loadProviders,
@@ -291,9 +302,10 @@ export function ProviderSettings({
                 providers={providers}
                 rpc={client.rpc}
                 onClose={() => setSharing(undefined)}
+                onDirtyChange={setSharingDirty}
                 onAdded={async () => {
                   setSharing(undefined);
-                  setDrawerNotice(t("settings.saved"));
+                  setDrawerNotice({ tone: "success", text: t("settings.saved") });
                   await loadProviders();
                 }}
               />

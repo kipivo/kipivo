@@ -1,4 +1,5 @@
-import { createCockpitStore } from "../../stores/cockpit-store";
+import { createCockpitStore, type SearchHitItem } from "../../stores/cockpit-store";
+import { openOrFocusPane } from "@kipivo/features/cockpit";
 import { useStore } from "zustand";
 import { useRunCommands } from "./use-run-commands";
 import { useRunReview } from "./use-run-review";
@@ -17,7 +18,7 @@ import {
   readOnboardingDone,
 } from "../../adapters/desktop-session";
 import { resolveProject } from "../../lib/task-target";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import type { DesktopAuthAccount } from "../../lib/desktop-account";
 import { DesktopOnboardingGate } from "../onboarding/onboarding-gate";
 export function useLocalCockpit({
@@ -55,6 +56,7 @@ export function useLocalCockpit({
   const projectId = useStore(ui.store, (s) => s.projectId);
   const statusBanner = useStore(ui.store, (s) => s.statusBanner);
   const searchSummary = useStore(ui.store, (s) => s.searchSummary);
+  const searchHits = useStore(ui.store, (s) => s.searchHits);
   const inlineRunIds = useStore(ui.store, (s) => s.inlineRunIds);
   const botsOpen = useStore(ui.store, (s) => s.botsOpen);
   const panel = useStore(ui.store, (s) => s.panel);
@@ -63,10 +65,11 @@ export function useLocalCockpit({
     setOnboardingDone,
     setProjectId,
     setStatusBanner,
-    setSearchSummary,
+    setSearchResults,
     setInlineRunIds,
     setBotsOpen,
     setPanel,
+    resetCockpit,
   } = ui;
   const {
     connected,
@@ -96,7 +99,25 @@ export function useLocalCockpit({
   const taskProject = resolveProject(projects, activeWorkspaceId, projectId);
   const activeRun = runs.find((r) => r.id === activeRunId);
   const showingBots = connected && botsOpen && !deskOpen;
-  const inspectingBotRun = connected && !selected && !botsOpen;
+  const inspectingBotRun = connected && !botsOpen && (!selected || activeWorkspaceId !== selected);
+
+  useEffect(() => {
+    if (!selected) return;
+    if (initialProjectId) setProjectId(initialProjectId);
+    if (selected === activeWorkspaceId) return;
+    changeWorkspace(selected);
+    setSearchResults(null, []);
+    if (connected) void syncWorkspaceState(selected).catch(() => {});
+  }, [
+    selected,
+    initialProjectId,
+    activeWorkspaceId,
+    connected,
+    changeWorkspace,
+    setProjectId,
+    setSearchResults,
+    syncWorkspaceState,
+  ]);
 
   const openChat = useFloatingChat({
     userId,
@@ -196,17 +217,59 @@ export function useLocalCockpit({
   if (!account || !onboardingDone) return { ready: false as const, onboarding };
 
   async function handleSearch(searchQuery: string) {
-    if (!searchQuery.trim()) return;
+    const query = searchQuery.trim();
+    if (!query) return;
     if (!connected || !activeWorkspaceId) {
-      setSearchSummary(t("cockpit.preview", { query: searchQuery }));
+      setSearchResults(t("cockpit.preview", { query }), []);
       return;
     }
-    const hits = await client.rpc.search.query({
-      workspaceId: activeWorkspaceId,
-      query: searchQuery,
-      limit: 10,
-    });
-    setSearchSummary(t("cockpit.found", { count: hits.length, query: searchQuery }));
+    try {
+      const hits = await client.rpc.search.query({
+        workspaceId: activeWorkspaceId,
+        query,
+        limit: 10,
+      });
+      setSearchResults(
+        hits.length > 0
+          ? t("cockpit.found", { count: hits.length, query })
+          : t("cockpit.searchNoResults", { query }),
+        hits,
+      );
+    } catch {
+      setStatusBanner(t("cockpit.searchError"));
+    }
+  }
+
+  function handleSelectSearchHit(hit: SearchHitItem) {
+    const kind = hit.entityType.toLowerCase();
+    const matchedRun = runs.find((r) => r.id === hit.entityId);
+    if (matchedRun) {
+      setActiveRunId(matchedRun.id);
+      panes.setCockpit((s) =>
+        openOrFocusPane(s, { id: "tab_chat", kind: "chat", resourceId: matchedRun.id }),
+      );
+    } else if (kind.includes("goal") || kind.includes("memory")) {
+      panes.setCockpit((s) =>
+        openOrFocusPane(s, { id: "tab_goals", kind: "goals", resourceId: "ws_goals" }),
+      );
+    } else if (kind.includes("checkpoint")) {
+      panes.setCockpit((s) =>
+        openOrFocusPane(s, {
+          id: "tab_cp_search",
+          kind: "checkpoints",
+          resourceId: activeRunId,
+        }),
+      );
+    } else if (kind.includes("review") || kind.includes("diff")) {
+      panes.setCockpit((s) =>
+        openOrFocusPane(s, { id: "tab_diff", kind: "diff", resourceId: activeRunId }),
+      );
+    } else {
+      panes.setCockpit((s) =>
+        openOrFocusPane(s, { id: "tab_chat", kind: "chat", resourceId: activeRunId }),
+      );
+    }
+    setSearchResults(null, []);
   }
 
   function activateBot(workspaceId: string, runId?: string) {
@@ -219,7 +282,7 @@ export function useLocalCockpit({
       return;
     }
     changeWorkspace(workspaceId, runId);
-    setSearchSummary(null);
+    setSearchResults(null, []);
     refreshAfterCommand(workspaceId);
   }
 
@@ -250,6 +313,9 @@ export function useLocalCockpit({
     ready: true as const,
     statusBanner,
     searchSummary,
+    searchHits,
+    handleSelectSearchHit,
+    inspectingBotRun,
     setStatusBanner,
     dismissNotice: ui.dismissNotice,
     t,
@@ -313,6 +379,7 @@ export function useLocalCockpit({
       setBotsOpen,
       setActiveRunId,
       inspectingBotRun,
+      resetCockpit,
 
       ...panes,
     },

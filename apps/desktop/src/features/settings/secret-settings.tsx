@@ -2,6 +2,7 @@ import { useCallback, useState } from "react";
 import { useTranslations } from "@kipivo/i18n/desktop";
 import { invoke } from "@tauri-apps/api/core";
 import { Button, SecretField, TextField } from "@kipivo/ui/web";
+import type { DrawerNotice } from "./settings-dialog";
 const defaultKeyName = "provider.openai.api_key";
 export function useSecretSettings({
   userId,
@@ -12,7 +13,7 @@ export function useSecretSettings({
 }: {
   userId: string;
   isTauri: boolean;
-  setDrawerNotice: (message: string | null) => void;
+  setDrawerNotice: (notice: DrawerNotice) => void;
   keyUsers: (name: string) => string[];
   loadProviders: () => Promise<void>;
 }) {
@@ -33,7 +34,7 @@ export function useSecretSettings({
   async function handleSaveSecret() {
     if (!secretName.trim() || !secretValue.trim()) return;
     if (!isTauri) {
-      setDrawerNotice(t("settings.native"));
+      setDrawerNotice({ tone: "error", text: t("settings.native") });
       return;
     }
     if (savingSecret) return;
@@ -46,9 +47,9 @@ export function useSecretSettings({
       });
       setSecretValue("");
       await Promise.all([loadSecrets(), loadProviders()]);
-      setDrawerNotice(t("settings.stored", { name: secretName.trim() }));
+      setDrawerNotice({ tone: "success", text: t("settings.stored", { name: secretName.trim() }) });
     } catch {
-      setDrawerNotice(t("settings.saveError"));
+      setDrawerNotice({ tone: "error", text: t("settings.saveError") });
     } finally {
       setSavingSecret(false);
     }
@@ -65,9 +66,9 @@ export function useSecretSettings({
     try {
       await invoke("kipivo_secret_delete", { userId, key });
       await Promise.all([loadSecrets(), loadProviders()]);
-      setDrawerNotice(t("settings.deleted", { name: key }));
+      setDrawerNotice({ tone: "success", text: t("settings.deleted", { name: key }) });
     } catch {
-      setDrawerNotice(t("settings.deleteError"));
+      setDrawerNotice({ tone: "error", text: t("settings.deleteError") });
     }
   }
 

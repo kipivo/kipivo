@@ -29,6 +29,7 @@ export interface CockpitLayoutViewProps {
   onSplitPane: (paneId: string, direction: "horizontal" | "vertical") => void;
   onClosePane: (paneId: string) => void;
   renderTabContent: (tab: CockpitTab) => ReactNode;
+  canClose?: boolean;
 }
 
 export function CockpitLayoutView({
@@ -38,6 +39,7 @@ export function CockpitLayoutView({
   onSplitPane,
   onClosePane,
   renderTabContent,
+  canClose,
 }: CockpitLayoutViewProps) {
   const t = useTranslations();
   if (node.type === "split") {
@@ -53,6 +55,7 @@ export function CockpitLayoutView({
             onSplitPane={onSplitPane}
             onClosePane={onClosePane}
             renderTabContent={renderTabContent}
+            canClose
           />
         </div>
         <div className="flex min-h-0 min-w-0" style={{ flex: 1 - node.ratio }}>
@@ -63,6 +66,7 @@ export function CockpitLayoutView({
             onSplitPane={onSplitPane}
             onClosePane={onClosePane}
             renderTabContent={renderTabContent}
+            canClose
           />
         </div>
       </div>
@@ -73,6 +77,7 @@ export function CockpitLayoutView({
     tab.title ?? t(tab.kind === "goals" ? "panes.goalTab" : `panes.${tab.kind}`);
   const activeTab = node.tabs.find((t) => t.id === node.activeTabId) ?? node.tabs[0] ?? null;
   const isFocused = node.id === focusedPaneId;
+  const closable = canClose ?? false;
 
   return (
     <Panel
@@ -104,15 +109,17 @@ export function CockpitLayoutView({
           <Button size="sm" variant="ghost" onClick={() => onSplitPane(node.id, "horizontal")}>
             {t("panes.split")}
           </Button>
-          <Button
-            size="sm"
-            variant="ghost"
-            className="size-7 p-0 text-muted-foreground hover:text-foreground"
-            aria-label={t("common.cancel")}
-            onClick={() => onClosePane(node.id)}
-          >
-            ×
-          </Button>
+          {closable && (
+            <Button
+              size="sm"
+              variant="ghost"
+              className="size-7 p-0 text-muted-foreground hover:text-foreground"
+              aria-label={t("panes.closePane")}
+              onClick={() => onClosePane(node.id)}
+            >
+              ×
+            </Button>
+          )}
         </div>
       }
     >
@@ -251,7 +258,7 @@ export function PtyTerminalPane({
             value={inputCmd}
             onChange={(e) => setInputCmd(e.target.value)}
             onKeyDown={(e) => {
-              if (e.key === "Enter") {
+              if (e.key === "Enter" && !e.nativeEvent.isComposing) {
                 e.preventDefault();
                 submitCommand();
               }
@@ -359,7 +366,7 @@ export function DiffReviewPane({
               value={draftBody}
               onChange={(e) => setDraftBody(e.target.value)}
               onKeyDown={(e) => {
-                if (e.key === "Enter") {
+                if (e.key === "Enter" && !e.nativeEvent.isComposing) {
                   e.preventDefault();
                   submitDraft();
                 }
@@ -397,22 +404,40 @@ export function DiffReviewPane({
                 <div className="bg-muted/25 px-3 py-1 text-muted-foreground">{hunk.header}</div>
                 {hunk.lines.map((line, idx) => {
                   const lineNo = line.newLine ?? line.oldLine ?? 1;
-                  return (
-                    <div
-                      key={`${hunk.header}-${idx}`}
-                      onClick={() => handleLineClick(filePath, lineNo, hunk.header)}
-                      className={`whitespace-pre-wrap px-3 py-0.5 ${onAddComment || onSubmitComment ? "cursor-pointer hover:bg-accent/55" : ""} ${
-                        line.kind === "add"
-                          ? "bg-success-soft/75 text-foreground"
-                          : line.kind === "del"
-                            ? "bg-destructive-soft/75 text-foreground"
-                            : "text-muted-foreground"
-                      }`}
-                    >
-                      <span className="mr-2 inline-block w-7 select-none text-right tabular-nums opacity-50">
+                  const interactive = Boolean(onAddComment || onSubmitComment);
+                  const toneClass =
+                    line.kind === "add"
+                      ? "bg-success-soft/75 text-foreground"
+                      : line.kind === "del"
+                        ? "bg-destructive-soft/75 text-foreground"
+                        : "text-muted-foreground";
+                  const content = (
+                    <>
+                      <span className="mr-2 inline-block w-7 select-none text-right tabular-nums opacity-60">
                         {lineNo}
                       </span>
                       {line.kind === "add" ? "+" : line.kind === "del" ? "-" : " "} {line.text}
+                    </>
+                  );
+                  if (interactive) {
+                    return (
+                      <button
+                        key={`${hunk.header}-${idx}`}
+                        type="button"
+                        aria-label={t("panes.commentLine", { file: filePath, line: lineNo })}
+                        onClick={() => handleLineClick(filePath, lineNo, hunk.header)}
+                        className={`block w-full cursor-pointer whitespace-pre-wrap px-3 py-0.5 text-left hover:bg-accent/55 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring ${toneClass}`}
+                      >
+                        {content}
+                      </button>
+                    );
+                  }
+                  return (
+                    <div
+                      key={`${hunk.header}-${idx}`}
+                      className={`whitespace-pre-wrap px-3 py-0.5 ${toneClass}`}
+                    >
+                      {content}
                     </div>
                   );
                 })}

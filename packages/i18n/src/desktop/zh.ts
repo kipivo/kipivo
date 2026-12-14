@@ -247,6 +247,11 @@ export const zh = defineLocale<typeof en>()({
     quick: "快捷面板",
     checkpoints: "+ 检查点与合并",
     splitPty: "+ 拆分持久终端",
+    resetLayout: "重置默认布局",
+    openPane: "+ {pane}",
+    searchResults: "搜索结果",
+    searchNoResults: "未找到与“{query}”匹配的结果。",
+    searchError: "搜索失败，请检查本地服务状态后重试。",
     checks: "运行检查",
     merge: "压缩合并",
     unavailable: "工作树不可用",
@@ -441,6 +446,7 @@ export const zh = defineLocale<typeof en>()({
     rotate: "重新生成凭证",
     createBackup: "创建 SQLite 在线备份",
     export: "导出脱敏诊断信息",
+    exportError: "导出诊断信息失败，请检查本地服务状态后重试。",
     profiles: "同一服务的多个模型可以共用一把密钥。在已有配置旁点击「添加模型」即可。",
     vault:
       "API 密钥仅保存在本地密钥库（权限 0600，<code>~/.kipivo/secrets.vault.json</code>），不会同步到 Kipivo Cloud。",
@@ -498,5 +504,7 @@ export const zh = defineLocale<typeof en>()({
     ff: "快进合并",
     rebase: "变基",
     keep_branch: "保留分支",
+    closePane: "关闭面板",
+    commentLine: "在 {file} 第 {line} 行添加评审意见",
   },
 });

@@ -57,18 +57,24 @@ test("stream flush is atomic and keeps unrelated selectors stable", () => {
   assert.deepEqual(other.getState().toolCardsByRun, {});
 });
 
-test("desktop navigation resets the other destination and each cockpit owns its UI", () => {
+test("desktop navigation preserves workspace and bot context across desk toggles and each cockpit owns its UI", () => {
   const nav = createNavigationStore();
   nav.openDestination({ botId: "bot1" });
   nav.selectWorkspace("ws", "p");
   assert.deepEqual(nav.store.getState(), {
     deskOpen: false,
+    destination: { botId: "bot1" },
     selected: { workspaceId: "ws", projectId: "p" },
   });
   nav.setDeskOpen(true);
-  assert.deepEqual(nav.store.getState(), { deskOpen: true });
+  assert.deepEqual(nav.store.getState(), {
+    deskOpen: true,
+    destination: { botId: "bot1" },
+    selected: { workspaceId: "ws", projectId: "p" },
+  });
   nav.selectWorkspace();
   assert.equal(nav.store.getState().deskOpen, false);
+  assert.equal(nav.store.getState().selected, undefined);
   const seed = { onboardingDone: true, botsOpen: false };
   const previous = createCockpitStore(seed);
   previous.setPromptInput("unsent");

@@ -44,7 +44,8 @@ export function useCockpitSession({
       const list = await client.rpc.workspaces.list();
       if (request !== generation.current) return;
       ui.connected(healthSnap, list);
-      const target = list.find((ws) => ws.id === selected);
+      const currentSelected = syncWorkspace.current;
+      const target = list.find((ws) => ws.id === currentSelected);
       if (target && syncWorkspace.current === target.id) {
         setActiveWorkspaceId(target.id);
         // A projection failure is reported and retried by the coordinator.
@@ -53,7 +54,7 @@ export function useCockpitSession({
     } catch {
       if (request === generation.current) ui.disconnected();
     }
-  }, [client, selected, syncWorkspaceState, userId, syncWorkspace, setActiveWorkspaceId, ui]);
+  }, [client, syncWorkspaceState, userId, syncWorkspace, setActiveWorkspaceId, ui]);
 
   useEffect(() => {
     if (account) void refreshLocalCore();

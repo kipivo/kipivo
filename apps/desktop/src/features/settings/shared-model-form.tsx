@@ -1,7 +1,7 @@
 import type { CoreRpcClient } from "@kipivo/client";
 import { useTranslations } from "@kipivo/i18n/desktop";
 import { Button } from "@kipivo/ui/web";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 
 type Profile = Awaited<ReturnType<CoreRpcClient["providers"]["list"]>>[number];
 export const modelInputProps = {
@@ -19,12 +19,14 @@ export function SharedModelForm({
   rpc,
   onClose,
   onAdded,
+  onDirtyChange,
 }: {
   source: Profile;
   providers: Profile[];
   rpc: CoreRpcClient;
   onClose: () => void;
   onAdded: () => Promise<void>;
+  onDirtyChange?: (dirty: boolean) => void;
 }) {
   const t = useTranslations();
   const [modelId, setModelId] = useState("");
@@ -32,6 +34,11 @@ export function SharedModelForm({
   const [options, setOptions] = useState<string[]>();
   const [busy, setBusy] = useState<"list" | "save">();
   const [error, setError] = useState<string>();
+  const formDirty = Boolean(modelId.trim() || name.trim());
+  useEffect(() => {
+    onDirtyChange?.(formDirty);
+    return () => onDirtyChange?.(false);
+  }, [formDirty, onDirtyChange]);
   const ref = { profileName: source.name, modelRevision: source.modelRevision };
   const selected = modelId.trim();
   const used = new Set(

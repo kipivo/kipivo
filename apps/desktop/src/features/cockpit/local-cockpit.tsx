@@ -14,7 +14,7 @@ import {
   GoalsMemoryPane,
 } from "@kipivo/features/cockpit/web";
 
-import { Button } from "@kipivo/ui/web";
+import { Badge, Button } from "@kipivo/ui/web";
 import { SettingsDialog } from "../settings/settings-dialog";
 import { canSteerRun } from "../../lib/task-target";
 import { CockpitHeader } from "./cockpit-header";
@@ -38,17 +38,19 @@ export function LocalCockpit(props: Parameters<typeof useLocalCockpit>[0]) {
       if (event.shiftKey) return;
       if (event.key === "1" && ready.connected) {
         event.preventDefault();
-        ready.header.selectWorkspace();
+        ready.setDeskOpen(false);
         ready.setBotsOpen(true);
       } else if (event.key === "2") {
         event.preventDefault();
         ready.setDeskOpen(true);
       } else if (event.key === "3" && ready.connected) {
         event.preventDefault();
+        ready.setDeskOpen(false);
         if (ready.selected) ready.setBotsOpen(false);
-        else if (ready.header.workspaces[0])
+        else if (ready.header.workspaces[0]) {
           ready.header.selectWorkspace(ready.header.workspaces[0].id);
-        else ready.setPanel("setup");
+          ready.setBotsOpen(false);
+        } else ready.setPanel("setup");
       }
     }
     window.addEventListener("keydown", onKeyDown);
@@ -81,13 +83,15 @@ export function LocalCockpit(props: Parameters<typeof useLocalCockpit>[0]) {
     stream: { store: stream, terminalEpoch },
     statusBanner,
     searchSummary,
+    searchHits,
+    handleSelectSearchHit,
+    inspectingBotRun,
     setStatusBanner,
     dismissNotice,
     t,
     deskOpen,
     otherApprovals,
     client,
-    selected,
     showingBots,
     activity,
     account,
@@ -115,11 +119,41 @@ export function LocalCockpit(props: Parameters<typeof useLocalCockpit>[0]) {
     <div className="flex h-screen flex-col bg-background text-foreground">
       <CockpitHeader {...header} />
       {(statusBanner || searchSummary) && (
-        <div className="flex items-center justify-between border-b border-border bg-accent/65 px-4 py-1.5 text-xs text-accent-foreground">
-          <span className="break-all font-medium">{statusBanner ?? searchSummary}</span>
-          <Button size="sm" variant="ghost" onClick={dismissNotice}>
-            {t("cockpit.dismiss")}
-          </Button>
+        <div className="border-b border-border bg-accent/65 px-4 py-1.5 text-xs text-accent-foreground">
+          <div className="flex items-center justify-between gap-2">
+            <span className="break-words font-medium">{statusBanner ?? searchSummary}</span>
+            <Button size="sm" variant="ghost" onClick={dismissNotice}>
+              {t("cockpit.dismiss")}
+            </Button>
+          </div>
+          {!statusBanner && searchHits.length > 0 && (
+            <div
+              role="region"
+              aria-label={t("cockpit.searchResults")}
+              className="mt-2 max-h-56 space-y-1 overflow-auto rounded-control border border-border bg-card p-1.5 text-foreground shadow-xs"
+            >
+              {searchHits.map((hit) => (
+                <button
+                  key={`${hit.entityType}:${hit.entityId}`}
+                  type="button"
+                  onClick={() => handleSelectSearchHit(hit)}
+                  className="flex w-full flex-col gap-0.5 rounded-control px-2.5 py-1.5 text-left transition-colors hover:bg-muted/70 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring"
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="truncate font-medium text-foreground">{hit.title}</span>
+                    <Badge tone="neutral" size="sm">
+                      {hit.entityType}
+                    </Badge>
+                  </div>
+                  {hit.snippet && (
+                    <span className="line-clamp-2 break-words text-[11px] text-muted-foreground">
+                      {hit.snippet}
+                    </span>
+                  )}
+                </button>
+              ))}
+            </div>
+          )}
         </div>
       )}
       {!deskOpen && otherApprovals.length > 0 && (
@@ -129,7 +163,7 @@ export function LocalCockpit(props: Parameters<typeof useLocalCockpit>[0]) {
               rpc={client.rpc}
               key={apr.id}
               onRefresh={() => syncWorkspaceState(apr.workspaceId)}
-              allowAlways={selected ? undefined : false}
+              allowAlways={inspectingBotRun ? false : undefined}
               approval={apr}
               onRespond={handleApprovalRespond}
             />

@@ -1,7 +1,13 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { applyApprovalEvent, createApprovalInbox } from "./approvals/index.js";
-import { closePane, createCockpitState, selectTab, splitPane } from "./cockpit/index.js";
+import {
+  closePane,
+  createCockpitState,
+  openOrFocusPane,
+  selectTab,
+  splitPane,
+} from "./cockpit/index.js";
 import { formatReviewCommentsForSteer, parseUnifiedDiff } from "./diff/index.js";
 
 test("parseUnifiedDiff parses files, line numbers, additions, deletions, and formats inline review steer", () => {
@@ -50,6 +56,13 @@ test("Cockpit layout splits, focuses, and prunes panes while preserving existing
   const s3 = closePane(s2, "pane_diff");
   assert.equal(s3.root.type, "leaf");
   assert.equal(s3.root.id, "pane_root");
+
+  const s4 = openOrFocusPane(s3, { id: "t_diff_2", kind: "diff", resourceId: "run_1" });
+  assert.equal(s4.root.type, "split");
+  assert.equal(s4.focusedPaneId, "pane_diff_t_diff_2");
+
+  const s5 = openOrFocusPane(s4, { id: "t_chat_2", kind: "chat", resourceId: "run_1" });
+  assert.equal(s5.focusedPaneId, "pane_root");
 });
 
 test("ApprovalInbox tracks pending approvals and removes resolved decisions", () => {

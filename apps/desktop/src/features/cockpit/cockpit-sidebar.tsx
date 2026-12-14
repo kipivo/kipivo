@@ -1,4 +1,4 @@
-import { splitPane } from "@kipivo/features/cockpit";
+import { openOrFocusPane } from "@kipivo/features/cockpit";
 import { Badge, Button, Separator } from "@kipivo/ui/web";
 import type { LocalCockpitState } from "./use-local-cockpit";
 
@@ -21,6 +21,7 @@ export function CockpitSidebar({
   setBotsOpen,
   setActiveRunId,
   inspectingBotRun,
+  resetCockpit,
   setCockpit,
   splitTerminal,
   cockpit,
@@ -116,11 +117,63 @@ export function CockpitSidebar({
             className="h-8 justify-start text-xs text-muted-foreground hover:text-foreground"
             onClick={() =>
               setCockpit((s) =>
-                splitPane(s, s.focusedPaneId, "vertical", `pane_cp_${Date.now()}`, {
-                  id: `tab_cp_${Date.now()}`,
-                  kind: "checkpoints",
-                  resourceId: activeRunId,
+                openOrFocusPane(s, {
+                  id: `tab_chat_${Date.now()}`,
+                  kind: "chat",
+                  resourceId: activeRunId || "run_active",
                 }),
+              )
+            }
+          >
+            {t("cockpit.openPane", { pane: t("panes.chat") })}
+          </Button>
+          <Button
+            size="sm"
+            variant="ghost"
+            className="h-8 justify-start text-xs text-muted-foreground hover:text-foreground"
+            onClick={() =>
+              setCockpit((s) =>
+                openOrFocusPane(s, {
+                  id: `tab_diff_${Date.now()}`,
+                  kind: "diff",
+                  resourceId: activeRunId || "run_active",
+                }),
+              )
+            }
+          >
+            {t("cockpit.openPane", { pane: t("panes.diff") })}
+          </Button>
+          <Button
+            size="sm"
+            variant="ghost"
+            className="h-8 justify-start text-xs text-muted-foreground hover:text-foreground"
+            onClick={() =>
+              setCockpit((s) =>
+                openOrFocusPane(s, {
+                  id: `tab_goals_${Date.now()}`,
+                  kind: "goals",
+                  resourceId: "ws_goals",
+                }),
+              )
+            }
+          >
+            {t("cockpit.openPane", { pane: t("panes.goalTab") })}
+          </Button>
+          <Button
+            size="sm"
+            variant="ghost"
+            className="h-8 justify-start text-xs text-muted-foreground hover:text-foreground"
+            onClick={() =>
+              setCockpit((s) =>
+                openOrFocusPane(
+                  s,
+                  {
+                    id: `tab_cp_${Date.now()}`,
+                    kind: "checkpoints",
+                    resourceId: activeRunId,
+                  },
+                  "vertical",
+                ),
               )
             }
           >
@@ -133,6 +186,15 @@ export function CockpitSidebar({
             onClick={() => void splitTerminal(cockpit.focusedPaneId, "vertical")}
           >
             {t("cockpit.splitPty")}
+          </Button>
+          <Separator className="my-1" />
+          <Button
+            size="sm"
+            variant="ghost"
+            className="h-8 justify-start text-xs text-muted-foreground hover:text-foreground"
+            onClick={resetCockpit}
+          >
+            {t("cockpit.resetLayout")}
           </Button>
         </div>
       </div>

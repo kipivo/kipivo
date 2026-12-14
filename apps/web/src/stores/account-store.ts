@@ -39,8 +39,7 @@ export function createAccountStore(client: AuthClient) {
     store.setState({
       session,
       checking: false,
-      devices: [],
-      ...(changed ? { revoking: new Set<string>() } : {}),
+      ...(changed ? { devices: [], revoking: new Set<string>() } : {}),
     });
   }
   let pending: Promise<void> | undefined;
@@ -99,20 +98,22 @@ export function createAccountStore(client: AuthClient) {
       store.setState({ devices: [], error: null, loading: store.getState().checking });
     };
   }
-  async function revoke(id: string) {
+  async function revoke(id: string): Promise<boolean> {
     const current = sessionEpoch;
     const { session, loading, revoking } = store.getState();
-    if (!session || loading || revoking.has(id)) return;
+    if (!session || loading || revoking.has(id)) return false;
     store.setState({ revoking: new Set(revoking).add(id), error: null });
     try {
       await client.revokeDevice(id);
-      if (current !== sessionEpoch || !watchingDevices) return;
+      if (current !== sessionEpoch || !watchingDevices) return true;
       // An in-flight list may have been read before the revocation committed.
       pending = undefined;
       await refresh();
+      return true;
     } catch {
       if (current === sessionEpoch && watchingDevices)
         store.setState({ error: "devices.revokeError" });
+      return false;
     } finally {
       if (current === sessionEpoch) {
         const next = new Set(store.getState().revoking);

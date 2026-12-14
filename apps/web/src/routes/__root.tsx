@@ -19,24 +19,49 @@ import {
   Badge,
   BrandMark,
   Button,
-  Input,
   Select,
   ThemeToggle,
   VoidmixProvider,
   documentHead,
 } from "@kipivo/ui/web";
-import { createRootRoute, HeadContent, Link, Outlet, Scripts } from "@tanstack/react-router";
-import { type ReactNode, useState } from "react";
+import {
+  createRootRoute,
+  HeadContent,
+  Link,
+  Outlet,
+  Scripts,
+  useRouterState,
+} from "@tanstack/react-router";
+import type { ReactNode } from "react";
 import appCss from "../app.css?url";
 
 void apiContract;
 
-const loadLocale = createIsomorphicFn()
-  .server(() => loadRequestLocale(getRequest(), setResponseHeader))
-  .client(() => getClientLocale());
+function readThemeCookie(cookieHeader: string | null): "light" | "dark" | "system" | undefined {
+  if (!cookieHeader) return undefined;
+  for (const part of cookieHeader.split(";")) {
+    const [rawName, ...rest] = part.trim().split("=");
+    if (rawName !== "kipivo.theme") continue;
+    const value = decodeURIComponent(rest.join("="));
+    if (value === "light" || value === "dark" || value === "system") return value;
+  }
+  return undefined;
+}
+
+const loadRootContext = createIsomorphicFn()
+  .server(() => {
+    const request = getRequest();
+    const locale = loadRequestLocale(request, setResponseHeader);
+    const theme = readThemeCookie(request.headers.get("cookie"));
+    return { locale, theme };
+  })
+  .client(() => ({
+    locale: getClientLocale(),
+    theme: typeof document !== "undefined" ? readThemeCookie(document.cookie) : undefined,
+  }));
 
 export const Route = createRootRoute({
-  loader: () => loadLocale(),
+  loader: () => loadRootContext(),
   staleTime: Infinity,
   head: () => documentHead(appCss),
   component: RootLayout,
@@ -44,18 +69,19 @@ export const Route = createRootRoute({
 });
 
 function RootDocument({ children }: { children: ReactNode }) {
-  const locale = Route.useLoaderData();
+  const { locale, theme } = Route.useLoaderData();
   return (
-    <AppDocument locale={locale} head={<HeadContent />} scripts={<Scripts />}>
+    <AppDocument locale={locale} theme={theme} head={<HeadContent />} scripts={<Scripts />}>
       <LocaleProvider locale={locale}>{children}</LocaleProvider>
     </AppDocument>
   );
 }
 
 function RootLayout() {
+  const { theme } = Route.useLoaderData();
   const { locale } = useLocale();
   return (
-    <AppThemeRoot>
+    <AppThemeRoot initialTheme={theme}>
       <VoidmixProvider locale={locale}>
         <AccountProvider>
           <SiteLayout />
@@ -65,8 +91,9 @@ function RootLayout() {
   );
 }
 
-const navLinkClass =
-  "rounded-control px-2.5 py-1.5 text-muted-foreground no-underline transition-colors hover:bg-muted hover:text-foreground";
+const focusRing =
+  "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring";
+const navLinkClass = `rounded-control px-2.5 py-1.5 text-muted-foreground no-underline transition-colors hover:bg-muted hover:text-foreground ${focusRing}`;
 const navActiveClass = "bg-accent text-accent-foreground font-medium";
 
 function SiteLayout() {
@@ -74,7 +101,26 @@ function SiteLayout() {
   const language = useLanguageSelect();
   const account = useAccount();
   const session = useStore(account.store, (s) => s.session);
-  const [subscribedEmail, setSubscribedEmail] = useState<string | null>(null);
+  const pathname = useRouterState({ select: (s) => s.location.pathname });
+
+  const pageTitle = (() => {
+    if (pathname === "/download") return t("site.pageTitle", { page: t("site.download") });
+    if (pathname === "/devices") return t("site.pageTitle", { page: t("site.devices") });
+    if (pathname === AUTH_ROUTES.signIn) return t("site.pageTitle", { page: t("common.signIn") });
+    if (pathname === AUTH_ROUTES.signUp) return t("site.pageTitle", { page: t("common.signUp") });
+    if (pathname === "/forgot-password" || pathname === "/reset-password") {
+      return t("site.pageTitle", { page: t("site.reset") });
+    }
+    if (
+      pathname === "/oauth/consent" ||
+      pathname === "/desktop-sign-in" ||
+      pathname === "/mobile-sign-in" ||
+      pathname === "/cli-sign-in"
+    ) {
+      return t("site.pageTitle", { page: t("consent.title") });
+    }
+    return t("site.title");
+  })();
 
   async function handleSignOut() {
     await account.client.signOut().catch(() => {});
@@ -82,23 +128,33 @@ function SiteLayout() {
   }
 
   return (
-    <div className="flex min-h-screen flex-col bg-background text-foreground">
-      <title>{t("site.title")}</title>
+    <div className="flex min-h-dvh flex-col bg-background text-foreground">
+      <title>{pageTitle}</title>
+      <a
+        href="#main-content"
+        className={`sr-only focus:not-sr-only focus:fixed focus:top-3 focus:left-3 focus:z-50 focus:rounded-control focus:bg-primary focus:px-3 focus:py-2 focus:text-xs focus:font-medium focus:text-primary-foreground focus:shadow-md ${focusRing}`}
+      >
+        {t("site.skipToMain")}
+      </a>
+
       <header className="sticky top-0 z-20 border-b border-border bg-background/90 backdrop-blur-md">
         <div className="mx-auto flex w-full max-w-5xl flex-wrap items-center justify-between gap-2 px-4 py-2.5 sm:px-6">
           <div className="flex items-center gap-2.5">
             <Link
               to="/"
-              className="flex items-center gap-2 text-base font-semibold tracking-tight text-foreground no-underline"
+              className={`flex items-center gap-2 rounded-control text-base font-semibold tracking-tight text-foreground no-underline ${focusRing}`}
             >
               <BrandMark />
               <span>Kipivo</span>
             </Link>
-            <Badge tone="neutral" size="sm" dot>
+            <Badge tone="neutral" size="sm" dot className="hidden sm:inline-flex">
               {t("site.badge")}
             </Badge>
           </div>
-          <nav className="order-last flex w-full flex-wrap items-center gap-1 text-xs font-medium sm:order-none sm:w-auto sm:text-sm">
+          <nav
+            aria-label={t("site.mainNav")}
+            className="order-last flex w-full flex-wrap items-center gap-1 border-t border-border/60 pt-2 text-xs font-medium sm:order-none sm:w-auto sm:border-t-0 sm:pt-0 sm:text-sm"
+          >
             <Link
               to="/"
               activeOptions={{ exact: true }}
@@ -131,7 +187,24 @@ function SiteLayout() {
                 system: t("common.themeSystem"),
               }}
             />
-            <Select size="sm" {...language} />
+            <div className="flex items-center gap-1">
+              <svg
+                aria-hidden="true"
+                width="14"
+                height="14"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="1.8"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                className="hidden text-muted-foreground sm:block"
+              >
+                <circle cx="12" cy="12" r="10" />
+                <path d="M2 12h20M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10Z" />
+              </svg>
+              <Select size="sm" {...language} />
+            </div>
             {session ? (
               <div className="ml-1 flex items-center gap-2">
                 <span
@@ -156,7 +229,7 @@ function SiteLayout() {
                 </Link>
                 <Link
                   to={AUTH_ROUTES.signUp}
-                  className="rounded-control bg-primary px-3 py-1.5 text-primary-foreground no-underline shadow-xs transition-opacity hover:opacity-90"
+                  className={`rounded-control bg-primary px-3 py-1.5 text-primary-foreground no-underline shadow-xs transition-opacity hover:opacity-90 ${focusRing}`}
                 >
                   {t("common.signUp")}
                 </Link>
@@ -166,7 +239,11 @@ function SiteLayout() {
         </div>
       </header>
 
-      <main className="mx-auto w-full max-w-5xl flex-1 px-4 py-8 sm:px-6 sm:py-12">
+      <main
+        id="main-content"
+        tabIndex={-1}
+        className="mx-auto w-full max-w-5xl flex-1 px-4 py-8 outline-none sm:px-6 sm:py-12"
+      >
         <Outlet />
       </main>
 
@@ -178,7 +255,7 @@ function SiteLayout() {
               <span>Kipivo</span>
             </div>
             <p className="max-w-xs leading-relaxed">{t("site.tagline")}</p>
-            <Badge tone="success" dot live>
+            <Badge tone="success" dot>
               {t("site.live")}
             </Badge>
           </div>
@@ -186,9 +263,9 @@ function SiteLayout() {
             {
               heading: t("site.product"),
               links: [
-                { label: t("site.overview"), href: "/" },
-                { label: t("site.download"), href: "/download" },
-                { label: t("site.devices"), href: "/devices" },
+                { label: t("site.overview"), href: "/" as const },
+                { label: t("site.download"), href: "/download" as const },
+                { label: t("site.devices"), href: "/devices" as const },
               ],
             },
             {
@@ -196,52 +273,28 @@ function SiteLayout() {
               links: [
                 { label: t("common.signIn"), href: AUTH_ROUTES.signIn },
                 { label: t("common.signUp"), href: AUTH_ROUTES.signUp },
-                { label: t("site.reset"), href: "/forgot-password" },
+                { label: t("site.reset"), href: "/forgot-password" as const },
               ],
             },
           ].map((column) => (
             <div className="grid content-start gap-2.5" key={column.heading}>
-              <h3 className="font-semibold text-foreground">{column.heading}</h3>
+              <h2 className="text-xs font-semibold text-foreground">{column.heading}</h2>
               {column.links.map((link) => (
-                <a
-                  className="transition-colors hover:text-foreground"
+                <Link
+                  className={`w-fit rounded-control transition-colors hover:text-foreground ${focusRing}`}
                   key={link.href}
-                  href={link.href}
+                  to={link.href}
                 >
                   {link.label}
-                </a>
+                </Link>
               ))}
             </div>
           ))}
         </div>
         <div className="border-t border-border bg-muted/35">
           <div className="mx-auto flex max-w-5xl flex-wrap items-center justify-between gap-3 px-4 py-4 sm:px-6">
-            <span>© 2026 Kipivo</span>
-            {subscribedEmail ? (
-              <p role="status" className="text-foreground">
-                {t("site.subscribed", { email: subscribedEmail })}
-              </p>
-            ) : (
-              <form
-                className="flex items-center gap-2"
-                onSubmit={(event) => {
-                  event.preventDefault();
-                  setSubscribedEmail(String(new FormData(event.currentTarget).get("email")).trim());
-                }}
-              >
-                <Input
-                  type="email"
-                  name="email"
-                  required
-                  className="h-8 w-52 text-xs"
-                  placeholder={t("site.subscribe")}
-                  aria-label={t("site.subscribe")}
-                />
-                <Button type="submit" size="sm" variant="secondary">
-                  {t("site.submit")}
-                </Button>
-              </form>
-            )}
+            <span>© {new Date().getFullYear()} Kipivo</span>
+            <span>{t("site.badge")}</span>
           </div>
         </div>
       </footer>

@@ -11,17 +11,26 @@ export function documentHead(appCss: string) {
 }
 export function AppDocument({
   locale,
+  theme,
   head,
   children,
   scripts,
 }: {
   locale: string;
+  theme?: string;
   head: ReactNode;
   children: ReactNode;
   scripts: ReactNode;
 }) {
+  const concrete = theme === "light" || theme === "dark" ? theme : undefined;
   return (
-    <html lang={locale} dir="ltr" suppressHydrationWarning>
+    <html
+      lang={locale}
+      dir="ltr"
+      data-theme={concrete}
+      style={concrete ? { colorScheme: concrete } : undefined}
+      suppressHydrationWarning
+    >
       <head>{head}</head>
       <body className="min-h-screen bg-background text-foreground antialiased selection:bg-accent selection:text-accent-foreground">
         {children}

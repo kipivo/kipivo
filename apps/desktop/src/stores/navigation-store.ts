@@ -12,16 +12,16 @@ export function createNavigationStore() {
   return {
     store,
     selectWorkspace(workspaceId?: string, projectId?: string) {
-      store.setState(
-        { deskOpen: false, selected: workspaceId ? { workspaceId, projectId } : undefined },
-        true,
-      );
+      store.setState({
+        deskOpen: false,
+        selected: workspaceId ? { workspaceId, projectId } : undefined,
+      });
     },
     openDestination(destination: BotDestination) {
-      store.setState({ deskOpen: false, destination }, true);
+      store.setState({ deskOpen: false, destination });
     },
     setDeskOpen(deskOpen: boolean) {
-      store.setState({ deskOpen }, true);
+      store.setState({ deskOpen });
     },
   };
 }

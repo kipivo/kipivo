@@ -12,22 +12,33 @@ export function EmailCredentials({
   handleSubmit,
   method,
   passwordId,
+  passwordHintId,
+  feedbackId,
+  errorField,
+  clearFieldError,
   showPassword,
   setShowPassword,
   feedback,
   submitting,
   submit,
+  missingPkce,
 }: NonNullable<AuthFormState["credentials"]>) {
+  const passwordDescribedBy =
+    [method === "signup" ? passwordHintId : null, errorField === "password" ? feedbackId : null]
+      .filter(Boolean)
+      .join(" ") || undefined;
+
   return (
     <>
-      <div className="mt-5 grid grid-cols-2 gap-2">
+      <div className="mt-5 grid grid-cols-1 gap-2 sm:grid-cols-2">
         {(["github", "google"] as const).map((provider) => (
           <Button
             key={provider}
             icon={<ProviderGlyph id={provider} />}
             className="h-9"
             variant="secondary"
-            disabled={busy}
+            loading={activeProvider === provider}
+            disabled={busy || missingPkce}
             onClick={() => void handleProviderSelect(provider)}
           >
             {activeProvider === provider
@@ -52,7 +63,16 @@ export function EmailCredentials({
         {method === "signup" && (
           <label className="grid gap-1.5">
             {t("common.fullName")}
-            <Input name="name" autoComplete="name" maxLength={80} required />
+            <Input
+              name="name"
+              autoComplete="name"
+              maxLength={80}
+              required
+              disabled={busy}
+              aria-invalid={errorField === "name"}
+              aria-describedby={errorField === "name" ? feedbackId : undefined}
+              onChange={() => clearFieldError("name")}
+            />
           </label>
         )}
         <label className="grid gap-1.5">
@@ -61,8 +81,12 @@ export function EmailCredentials({
             name="email"
             type="email"
             autoComplete="email"
-            placeholder="you@company.com"
+            placeholder="you@example.com"
             required
+            disabled={busy}
+            aria-invalid={errorField === "email"}
+            aria-describedby={errorField === "email" ? feedbackId : undefined}
+            onChange={() => clearFieldError("email")}
           />
         </label>
         {method !== "magic" && (
@@ -72,7 +96,7 @@ export function EmailCredentials({
               {method === "signin" && (
                 <Link
                   to="/forgot-password"
-                  className="text-[11px] text-muted-foreground hover:text-foreground"
+                  className="rounded text-[11px] text-muted-foreground hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring"
                 >
                   {t("auth.forgot")}
                 </Link>
@@ -82,25 +106,39 @@ export function EmailCredentials({
               <Input
                 id={passwordId}
                 name="password"
-                className="pr-28"
+                className="pr-24"
                 type={showPassword ? "text" : "password"}
                 autoComplete={method === "signup" ? "new-password" : "current-password"}
                 maxLength={128}
                 required
-                placeholder={method === "signup" ? t("auth.passwordHint") : undefined}
+                disabled={busy}
+                aria-invalid={errorField === "password"}
+                aria-describedby={passwordDescribedBy}
+                onChange={() => clearFieldError("password")}
               />
               <button
                 type="button"
-                className="absolute top-1/2 right-2 -translate-y-1/2 cursor-pointer rounded px-1.5 py-1 text-[11px] text-muted-foreground hover:text-foreground"
+                aria-pressed={showPassword}
+                className="absolute top-1/2 right-2 -translate-y-1/2 cursor-pointer rounded px-2 py-1 text-xs text-muted-foreground hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring"
                 onClick={() => setShowPassword(!showPassword)}
               >
                 {showPassword ? t("auth.hide") : t("auth.show")}
               </button>
             </div>
+            {method === "signup" && (
+              <p id={passwordHintId} className="text-[11px] font-normal text-muted-foreground">
+                {t("auth.passwordHint")}
+              </p>
+            )}
           </div>
         )}
         {feedback}
-        <Button type="submit" disabled={busy} className="mt-1 h-9 w-full">
+        <Button
+          type="submit"
+          loading={submitting}
+          disabled={busy || missingPkce}
+          className="mt-1 h-9 w-full"
+        >
           {submitting ? t("auth.busy") : submit}
         </Button>
       </form>
