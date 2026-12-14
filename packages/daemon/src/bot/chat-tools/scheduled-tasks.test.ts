@@ -64,11 +64,32 @@ test("create_scheduled_task creates a draft chat automation and respects allowSc
     timeZone: "Asia/Shanghai",
   });
 
+  // The content of a literal message must never be interpreted as a task.
+  const message = "查询当前时间并发送给我";
+  const reminder = await catalog.invoke("create_reminder", {
+    name: "原话",
+    message,
+    intervalMinutes: 2,
+  });
+  assert.equal(JSON.parse(reminder.text).delivery, "message");
+  assert.equal(created[1]?.prompt, message);
+  assert.equal(created[1]?.delivery, "message");
+  assert.equal(created[1]?.maxRuns, 1);
+  const retry = await catalog.invoke("create_scheduled_task", {
+    name: "Retry",
+    prompt: message,
+    scheduleKind: "once",
+    intervalMinutes: 2,
+  });
+  assert.equal(retry.isError, true);
+  assert.equal(created.length, 2);
+
   // Inside an automation run, create_scheduled_task is not exposed and cannot execute.
   const restricted = testTools({ automations, allowScheduleCreate: false });
   const available = restricted.tools.map((t) => t.name);
   assert.ok(available.includes("list_scheduled_tasks"));
   assert.ok(!available.includes("create_scheduled_task"));
+  assert.ok(!available.includes("create_reminder"));
   assert.deepEqual(JSON.parse((await restricted.invoke("list_scheduled_tasks")).text), {
     ok: true,
     count: 0,
@@ -99,6 +120,13 @@ test("hidden scheduling tools cannot be called through either entry point", asyn
       false,
     );
     assert.equal(await catalog.ask("5分钟后提醒我开会"), undefined);
+    assert.equal(await catalog.ask("/remind 5m hello"), undefined);
+    const reminder = await catalog.invoke("create_reminder", {
+      name: "Meeting",
+      message: "Meeting",
+      intervalMinutes: 5,
+    });
+    assert.equal(reminder.isError, true);
     const blocked = await catalog.invoke("create_scheduled_task", {
       name: "Meeting",
       prompt: "Meeting",

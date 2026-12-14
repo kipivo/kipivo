@@ -56,6 +56,9 @@ type Options = {
 type Observation = { cursor: string; trigger?: BotAutomationReceipt["trigger"] };
 const iso = (now: number) => new Date(now).toISOString();
 const hash = (value: unknown) => createHash("sha256").update(JSON.stringify(value)).digest("hex");
+function isOneShotChat(item: BotAutomation) {
+  return item.mode === "chat" && item.schedule.kind === "interval" && item.maxRuns === 1;
+}
 function pollInterval(schedule: BotAutomationInput["schedule"]) {
   return "repository" in schedule ? 300_000 : 60_000;
 }
@@ -100,12 +103,11 @@ export class BotAutomationService {
     });
     this.scheduleReminder();
   }
-  // The routine heartbeat can be a minute apart. Wake just the literal
-  // message lane at its next deadline, using the same transactional claim.
+  // Wake one-shot chats at their deadline, using the same transactional claim as the heartbeat.
   private scheduleReminder() {
     clearTimeout(this.reminderTimer);
     if (this.closed) return;
-    const next = this.store.enabled().find((item) => item.delivery === "message");
+    const next = this.store.enabled().find(isOneShotChat);
     if (!next) return;
     const wait = Date.parse(next.nextAt) - this.options.nowMs();
     this.reminderTimer = setTimeout(
@@ -114,8 +116,7 @@ export class BotAutomationService {
         try {
           const now = this.options.nowMs();
           for (const item of this.store.enabled()) {
-            if (item.delivery === "message" && Date.parse(item.nextAt) <= now)
-              this.launch(item, now);
+            if (isOneShotChat(item) && Date.parse(item.nextAt) <= now) this.launch(item, now);
           }
           this.scheduleReminder();
         } catch {
@@ -377,7 +378,7 @@ export class BotAutomationService {
         grant(record),
       );
     });
-    if (updated.delivery === "message") this.scheduleReminder();
+    if (isOneShotChat(updated)) this.scheduleReminder();
     return updated;
   }
   private reconcile(now: number) {
@@ -589,7 +590,7 @@ export class BotAutomationService {
     )
       reason = "busy";
     // A busy thread must not turn a one-shot reminder into a repeating timer.
-    if (record.delivery === "message" && reason === "busy") return;
+    if (isOneShotChat(record) && reason === "busy") return;
     const receipt: BotAutomationReceipt = {
       id: randomUUID(),
       automationId: id,
@@ -610,8 +611,7 @@ export class BotAutomationService {
       return;
     }
     if (reason) {
-      if (record.delivery === "message" && reason === "missed")
-        this.store.pause(record, reason, at);
+      if (isOneShotChat(record) && reason === "missed") this.store.pause(record, reason, at);
       else if (reason === "busy" || reason === "missed")
         this.store.update({ ...record, nextAt }, at);
       else this.store.pause(record, reason, at);

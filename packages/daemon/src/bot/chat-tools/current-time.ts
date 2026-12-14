@@ -34,7 +34,7 @@ export function currentTimeTool(ctx: BotChatToolContext): ChatTool {
     definition: {
       name: "get_current_time",
       description:
-        "Get the current date, time, weekday, and time zone. Use when the user asks for the current time/date or when computing relative schedules.",
+        "Get the current date, time, weekday, and time zone. Use for a live time or date lookup. A relative delay needs no clock lookup. For a delayed query, wait for the scheduled run.",
       parameters: {
         type: "object",
         properties: {

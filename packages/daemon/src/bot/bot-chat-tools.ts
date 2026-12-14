@@ -48,7 +48,7 @@ export function createBotChatTools(ctx?: BotChatToolContext, extensions?: PiGrou
       const call = shortcutCall(question, locale);
       if (!call) return { kind: "miss" };
       const tool = active.find((item) => item.definition.name === call.name);
-      if (!tool) return { kind: "miss" };
+      if (!tool?.direct) return { kind: "miss" };
       try {
         const args = validateToolArguments(tool.definition, call);
         const result = await tool.direct(args, signal, locale);
@@ -60,7 +60,7 @@ export function createBotChatTools(ctx?: BotChatToolContext, extensions?: PiGrou
         const copy = messages[locale];
         return {
           kind: "service_error",
-          answer: call.name === "create_scheduled_task" ? copy.failed : copy.unavailable,
+          answer: call.name === "create_reminder" ? copy.failed : copy.unavailable,
         };
       }
     },

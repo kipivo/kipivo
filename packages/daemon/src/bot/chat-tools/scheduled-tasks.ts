@@ -8,8 +8,7 @@ function formatSchedule({ tasks: items }: ReturnType<typeof listResult>, locale:
   if (!items.length) return messages[locale].empty;
   return items
     .map((item) => {
-      const at =
-        item.status === "enabled" ? " · " + new Date(item.nextAt).toLocaleString(locale) : "";
+      const at = item.nextAt ? " · " + new Date(item.nextAt).toLocaleString(locale) : "";
       return "- " + item.name + " · " + messages[locale].status[item.status] + at;
     })
     .join("\n");
@@ -23,7 +22,8 @@ function listResult(items: BotAutomation[]) {
     status: item.status,
     reason: item.reason,
     schedule: item.schedule,
-    nextAt: item.nextAt,
+    delivery: item.delivery ?? (item.mode === "chat" ? "agent" : "task"),
+    nextAt: item.status === "enabled" ? item.nextAt : undefined,
     attempts: item.attempts,
     maxRuns: item.maxRuns,
     prompt: item.prompt.slice(0, 200),
@@ -67,8 +67,9 @@ function parseSchedule(args: Record<string, unknown>) {
 
 function runCreateScheduledTask(
   args: Record<string, unknown>,
-  ctx: BotChatToolContext & Required<Pick<BotChatToolContext, "threadId" | "automations">>,
-  attempted: Set<string>,
+  ctx: BotChatToolContext &
+    Required<Pick<BotChatToolContext, "threadId" | "automations">> & { attempted: Set<string> },
+  delivery: "message" | "agent",
 ) {
   const name = typeof args.name === "string" ? args.name.trim() : "";
   const prompt = typeof args.prompt === "string" ? args.prompt.trim() : "";
@@ -82,15 +83,15 @@ function runCreateScheduledTask(
   // A model can repeat a write in a single response or a later tool round.
   // Do not retry an uncertain write, even with a different display title.
   const key = JSON.stringify([schedule, once, prompt, once ? 1 : maxRuns]);
-  if (attempted.has(key)) throw new Error("Draft already attempted this turn. Do not retry.");
-  attempted.add(key);
+  if (ctx.attempted.has(key)) throw new Error("Draft already attempted this turn. Do not retry.");
+  ctx.attempted.add(key);
   const created = ctx.automations.create(
     {
       workspaceId: ctx.workspaceId,
       botId: ctx.botId,
       threadId: ctx.threadId,
       mode: "chat",
-      ...(once ? { delivery: "message" as const } : {}),
+      ...(delivery === "message" ? { delivery } : {}),
       name,
       prompt,
       schedule,
@@ -106,10 +107,13 @@ function runCreateScheduledTask(
     mode: "chat",
     status: created.status,
     schedule: created.schedule,
-    nextAt: created.nextAt,
+    delivery,
     maxRuns: created.maxRuns,
     requiresUserConfirmation: true,
-    note: "Saved as a draft scheduled chat task. Tell the user to open the Bot's Automations panel and click Review & enable to activate it.",
+    note:
+      delivery === "message"
+        ? "After confirmation the exact message will appear here. No model will run."
+        : "After confirmation the Bot will execute the instruction when due and post its result here. No lookup is needed now.",
   };
 }
 
@@ -135,32 +139,70 @@ export function scheduledTools(ctx: BotChatToolContext): ChatTool[] {
   ];
   if (!threadId || !ctx.allowScheduleCreate) return tools;
 
-  const attempted = new Set<string>();
-  const create = (args: Record<string, unknown>) =>
-    runCreateScheduledTask(args, { ...ctx, threadId, automations }, attempted);
+  const target = { ...ctx, threadId, automations, attempted: new Set<string>() };
+  const name = { type: "string", minLength: 1, maxLength: 96, description: "Short display title." };
+  const intervalMinutes = {
+    type: "integer",
+    minimum: 1,
+    maximum: 44640,
+    description:
+      "Minutes from confirmation until delivery or execution. For intervals, minutes between runs.",
+  };
   tools.push(
+    defineChatTool({
+      definition: {
+        name: "create_reminder",
+        description:
+          "Draft a one-time literal message or reminder for the user. Only sends fixed text. Cannot perform a lookup or an action.",
+        parameters: {
+          type: "object",
+          properties: {
+            name,
+            intervalMinutes,
+            message: {
+              type: "string",
+              minLength: 1,
+              maxLength: 2000,
+              description: "Final text to show verbatim. Preserve exact wording when supplied.",
+            },
+          },
+          required: ["name", "message", "intervalMinutes"],
+          additionalProperties: false,
+        },
+      },
+      execute: ({ name, message, intervalMinutes }) =>
+        runCreateScheduledTask(
+          { name, prompt: message, scheduleKind: "once", intervalMinutes },
+          target,
+          "message",
+        ),
+      render: (_created, locale, args) =>
+        translate(locale, "saved", {
+          minutes: Number(args.intervalMinutes),
+          message: String(args.message),
+        }),
+    }),
     defineChatTool({
       definition: {
         name: "create_scheduled_task",
         description:
-          "Create a draft scheduled chat task (e.g., daily weather report, periodic reminder, or recurring check-in) for this Bot. Does not require a code folder. Saved as a draft so the user can review and enable it in the Automations panel.",
+          "Draft an instruction for the Bot to execute when due and send the result to this chat, including one-time delayed lookups.",
         parameters: {
           type: "object",
           properties: {
-            name: {
-              type: "string",
-              description: "Short display name for the scheduled task (1-96 characters).",
-            },
+            name,
             prompt: {
               type: "string",
+              minLength: 1,
+              maxLength: 2000,
               description:
-                "Instruction executed by the Bot each time the schedule fires (e.g. '查询北京今日实时天气并给出穿衣建议').",
+                "Self-contained instruction to execute NOW at trigger time, in the user's language. Preserve location, timezone and constraints. Omit scheduling instructions and precomputed answers.",
             },
             scheduleKind: {
               type: "string",
               enum: ["once", "daily", "interval"],
               description:
-                "Use 'once' for a single delayed message (prompt is the exact message), 'daily' for a fixed clock time or 'interval' for repeating minutes.",
+                "Use 'once' to execute after a delay, 'daily' for a fixed clock time or 'interval' for repeating minutes.",
             },
             time: {
               type: "string",
@@ -170,13 +212,7 @@ export function scheduledTools(ctx: BotChatToolContext): ChatTool[] {
               type: "boolean",
               description: "When scheduleKind is 'daily', run Monday-Friday only if true.",
             },
-            intervalMinutes: {
-              type: "integer",
-              minimum: 1,
-              maximum: 44640,
-              description:
-                "Minutes after confirmation for 'once', or repeat interval for 'interval'.",
-            },
+            intervalMinutes,
             timeZone: {
               type: "string",
               description: "Optional IANA time zone (defaults to host local time zone).",
@@ -185,21 +221,17 @@ export function scheduledTools(ctx: BotChatToolContext): ChatTool[] {
               type: "integer",
               minimum: 1,
               maximum: 100,
-              description: "Maximum runs before auto-stopping (default 30).",
+              description:
+                "Repeating schedules only (default 30). A one-time task always runs once.",
             },
           },
           required: ["name", "prompt", "scheduleKind"],
           additionalProperties: false,
         },
       },
-      execute: create,
+      execute: (args) => runCreateScheduledTask(args, target, "agent"),
       guidance:
-        "Create a reminder draft only for an explicit user request. Never schedule hypothetical, quoted, negated or example text. For a one-time reminder copy the exact message, and explain the user must confirm the draft before delivery.",
-      render: (_created, locale, args) =>
-        translate(locale, "saved", {
-          minutes: Number(args.intervalMinutes),
-          message: String(args.prompt),
-        }),
+        "Only draft schedules for explicit requests, never quoted, negated, hypothetical or example requests. In any language distinguish who acts. For 'remind me to check the time' or a fixed message use create_reminder. For 'check the time in two minutes and tell me', weather or other future results use only create_scheduled_task with scheduleKind once for a single delay. Defer the lookup itself until execution. Never put a Bot instruction in a literal reminder. If unclear, ask. Briefly state what will happen and that the user must review and enable the draft in Automations. Delays start at confirmation. Do not predict an exact trigger time.",
     }),
   );
   return tools;

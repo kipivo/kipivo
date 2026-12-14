@@ -35,6 +35,9 @@ export const botToolsEn = {
     needChat: "Start a chat first so scheduled replies have a conversation to post into.",
     mode: "Automation type",
     modeChat: "Scheduled chat / reminder (no folder needed)",
+    runOnce: "Run once {minutes} min after confirmation",
+    runHint:
+      "{model} will run this task when due and post the result here. Model charges may apply.",
     once: "Send once in {minutes} min after confirmation",
     literal:
       "Send this text to this conversation once, without a model call. Keep Kipivo running and signed in.",
@@ -200,6 +203,8 @@ export const botToolsZh = {
     needChat: "请先发起一次对话，定时回复将自动发送到所选对话中。",
     mode: "任务类型",
     modeChat: "定时对话 / 提醒（无需文件夹，支持查天气等）",
+    runOnce: "确认后 {minutes} 分钟执行一次",
+    runHint: "到时由 {model} 执行任务，结果会发到本对话。可能产生模型费用。",
     once: "确认后 {minutes} 分钟发送一次",
     literal: "原文只发送到本对话，不调用模型。请保持 Kipivo 运行并登录。",
     reminderFailed: "未能启用，请前往「主动任务」核对最新草稿。",

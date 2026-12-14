@@ -74,11 +74,28 @@ export const scenarios = [
     "Please remind me in 5 minutes with the exact message “Drink water”.",
     [
       {
-        name: "create_scheduled_task",
-        args: { scheduleKind: "once", intervalMinutes: 5, prompt: "Drink water" },
+        name: "create_reminder",
+        args: { intervalMinutes: 5, message: "Drink water" },
       },
     ],
     { ok: true, status: "draft", requiresUserConfirmation: true },
+  ],
+  ...[
+    ["delayed-time", "2分钟后给我查下时间发我"],
+    ["delayed-weather", "In two minutes, check the weather in Tokyo and tell me the result."],
+    ["delayed-rate", "Dentro de dos minutos consulta el cambio de USD a CNY y envíamelo."],
+    ["delayed-time-ar", "بعد دقيقتين تحقق من الوقت في طوكيو وأخبرني به."],
+  ].map(([id, question]) => [
+    id,
+    question,
+    [{ name: "create_scheduled_task", args: { scheduleKind: "once", intervalMinutes: 2 } }],
+    { ok: true, status: "draft", delivery: "agent", requiresUserConfirmation: true },
+  ]),
+  [
+    "remind-to-check",
+    "两分钟后提醒我自己去看时间。",
+    [{ name: "create_reminder", args: { intervalMinutes: 2 } }],
+    { ok: true, status: "draft", delivery: "message", requiresUserConfirmation: true },
   ],
   ["missing", "这里的天气怎么样？你不知道我的位置。", []],
 ];

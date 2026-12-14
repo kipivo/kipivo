@@ -68,11 +68,10 @@ export function shortcutCall(question: string, locale: Locale) {
     const intervalMinutes = Number(once[1]);
     const prompt = once[2]!.trim();
     if (intervalMinutes >= 1 && intervalMinutes <= 44640 && prompt && prompt.length <= 2000)
-      return call("create_scheduled_task", {
-        scheduleKind: "once",
+      return call("create_reminder", {
         intervalMinutes,
         name: messages[locale].once,
-        prompt,
+        message: prompt,
       });
   }
 }

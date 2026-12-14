@@ -18,6 +18,7 @@ import {
   type Run,
 } from "@kipivo/protocol/domain";
 import { SqliteStorage } from "@kipivo/storage";
+import { testTools } from "./chat-tools/test-helpers.js";
 import { BotAutomationService } from "./bot-automations.js";
 import type { ProviderProfileStatus } from "../adapters/provider-config.js";
 
@@ -821,6 +822,72 @@ test("folderless chat automations run scheduled questions via botService.ask", a
   assert.ok(
     turns.some((turn) => turn.id === receipts[0]?.turnId && turn.answer.includes("Beijing")),
   );
+});
+
+test("delayed lookups run the reviewed instruction once at the deadline, even after restart", async (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  const f = fixture(t);
+  const tools = testTools({ ...scope, threadId: input.threadId, automations: f.api });
+  assert.equal(await tools.ask("2分钟后给我查下时间发我"), undefined);
+  const args = {
+    name: "天气",
+    prompt: "Check Beijing weather",
+    scheduleKind: "once",
+    intervalMinutes: 2,
+  };
+  const created = JSON.parse((await tools.invoke("create_scheduled_task", args)).text);
+  assert.equal(created.delivery, "agent");
+  assert.equal(created.status, "draft");
+  assert.equal(created.nextAt, undefined);
+  assert.equal(created.maxRuns, 1);
+  assert.equal((await tools.invoke("create_scheduled_task", args)).isError, true);
+  const [draft] = f.api.list(scope);
+  assert.ok(draft);
+  assert.equal(draft.delivery, undefined);
+  await f.tick(10);
+  assert.equal(f.calls.length, 0);
+  const enabled = await f.api.act(action(draft, "enable"));
+  assert.equal(enabled.nextAt, stamp(130));
+  f.restart();
+  f.advanceClock(119);
+  assert.equal(f.calls.length, 0);
+  f.advanceClock(1);
+  assert.equal(f.calls.length, 1);
+  await f.tick(130);
+  await f.tick(250);
+  assert.equal(f.calls.length, 1);
+  const [receipt] = f.api.history(enabled);
+  assert.equal(receipt?.status, "succeeded");
+  const turns = f.db.bots
+    .history(f.bot, input.threadId)
+    .filter((t) => t.initiatedBy === "automation");
+  assert.equal(turns.length, 1);
+  assert.equal(turns[0]?.id, receipt.turnId);
+  assert.equal(turns[0]?.answer, "Beijing is sunny, 2°C.");
+  assert.equal(f.api.get(enabled).status, "exhausted");
+});
+
+test("late one-shot queries pause instead of repeating or sending the instruction", async (t) => {
+  const f = fixture(t);
+  const enabled = await f.enable({
+    ...scope,
+    threadId: input.threadId,
+    mode: "chat",
+    name: "Time",
+    prompt: "Check time",
+    schedule: input.schedule,
+    maxRuns: 1,
+    failureLimit: 1,
+  });
+  f.busy(true);
+  await f.tick(60);
+  assert.deepEqual(f.api.history(enabled), []);
+  f.busy(false);
+  await f.tick(151);
+  await f.tick(240);
+  assert.equal(f.api.get(enabled).reason, "missed");
+  assert.equal(f.api.get(enabled).status, "paused");
+  assert.equal(f.calls.length, 0);
 });
 
 test("one-shot messages wait for confirmation, survive restart and post once without a model", async (t) => {

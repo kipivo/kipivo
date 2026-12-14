@@ -44,7 +44,17 @@ export function BotChatReminders({ workspaceId, botId, threadId, lastId, pane, r
         }
         if (chats.some((row) => row.attempts > 0)) {
           const page = await rpc.bots.history({ ...scope, threadId });
-          if (live) pane.mergeHistory(page);
+          if (!live) return;
+          pane.mergeHistory(page);
+          // The claim exhausts a one-shot task before its model reply arrives.
+          const pending = chats.some(
+            (row) =>
+              row.status === "exhausted" &&
+              !row.delivery &&
+              row.maxRuns === 1 &&
+              now - Date.parse(row.updatedAt) < 15000,
+          );
+          if (pending) delay = 3000;
         }
       } catch {
         // Transient disconnects must not reset the current draft or navigation.
@@ -86,7 +96,10 @@ export function BotChatReminders({ workspaceId, botId, threadId, lastId, pane, r
   }
 
   if (!items.length && !failed) return null;
-  const draft = items.find((row) => row.delivery === "message" && row.status === "draft");
+  const draft = items.find(
+    (row) => row.status === "draft" && row.schedule.kind === "interval" && row.maxRuns === 1,
+  );
+  const literal = draft?.delivery === "message";
   const next = items
     .filter((row) => row.status === "enabled")
     .sort((a, b) => a.nextAt.localeCompare(b.nextAt))[0];
@@ -94,9 +107,15 @@ export function BotChatReminders({ workspaceId, botId, threadId, lastId, pane, r
     <div className="mx-auto w-full max-w-3xl space-y-2 rounded-panel border border-border bg-card px-4 py-3 text-sm">
       {draft && draft.schedule.kind === "interval" && (
         <>
-          <strong>{t("tools.once", { minutes: draft.schedule.intervalSeconds / 60 })}</strong>
+          <strong>
+            {t(literal ? "tools.once" : "tools.runOnce", {
+              minutes: draft.schedule.intervalSeconds / 60,
+            })}
+          </strong>
           <p className="whitespace-pre-wrap [overflow-wrap:anywhere]">{draft.prompt}</p>
-          <p className="text-xs text-muted-foreground">{t("tools.literal")}</p>
+          <p className="text-xs text-muted-foreground">
+            {literal ? t("tools.literal") : t("tools.runHint", { model: draft.modelId })}
+          </p>
         </>
       )}
       {next && (
@@ -106,7 +125,7 @@ export function BotChatReminders({ workspaceId, botId, threadId, lastId, pane, r
       )}
       {failed && <p role="alert">{t("tools.reminderFailed")}</p>}
       <div className="flex flex-wrap gap-2">
-        {draft && (
+        {draft && literal && (
           <Button size="sm" disabled={busy || saving} onClick={() => void enable(draft)}>
             {t("tools.enable")}
           </Button>

@@ -163,6 +163,17 @@ for (const engine of [chromium, webkit]) {
         assert.equal(await area.inputValue(), "draft stays");
       },
     );
+    await t.test(
+      "delayed queries show execution details and require automation review",
+      async (t) => {
+        const { page } = await open(t, "?reminder&query");
+        await page.getByText("确认后 2 分钟执行一次").waitFor();
+        await page.getByText("查询当前时间", { exact: true }).waitFor();
+        await page.getByText(/到时由 test-model 执行任务/).waitFor();
+        assert.equal(await page.getByRole("button", { name: "确认启用", exact: true }).count(), 0);
+        assert.deepEqual(await page.evaluate(() => window.reqs), []);
+      },
+    );
     await t.test("first-run dismissal never exposes the workspace", async (t) => {
       const { page, click } = await open(t, "?setup");
       const dialog = page.getByRole("dialog");

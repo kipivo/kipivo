@@ -35,7 +35,7 @@ export interface ChatTool {
   definition: Tool;
   guidance?: string;
   execute(args: Args, signal: AbortSignal): ToolResult | Promise<ToolResult>;
-  direct(args: Args, signal: AbortSignal, locale: Locale): Promise<DirectReply>;
+  direct?(args: Args, signal: AbortSignal, locale: Locale): Promise<DirectReply>;
 }
 
 // The model gets structured data; a deterministic shortcut renders the same
@@ -44,7 +44,7 @@ export function defineChatTool<T extends ToolResult>(spec: {
   definition: Tool;
   guidance?: string;
   execute(args: Args, signal: AbortSignal): T | Promise<T>;
-  render(data: T, locale: Locale, args: Args): string | DirectReply;
+  render?(data: T, locale: Locale, args: Args): string | DirectReply;
   lookupKey?(args: Args): string;
 }): ChatTool {
   // A catalog belongs to one turn only. Coalesce repeated provider calls,
@@ -63,15 +63,18 @@ export function defineChatTool<T extends ToolResult>(spec: {
     signal.throwIfAborted();
     return data;
   }
+  const { render } = spec;
   return {
     definition: spec.definition,
     guidance: spec.guidance,
     execute,
-    async direct(args, signal, locale) {
-      const data = await execute(args, signal);
-      signal.throwIfAborted();
-      const result = spec.render(data, locale, args);
-      return typeof result === "string" ? { kind: "answered", answer: result } : result;
-    },
+    direct: render
+      ? async (args, signal, locale) => {
+          const data = await execute(args, signal);
+          signal.throwIfAborted();
+          const result = render(data, locale, args);
+          return typeof result === "string" ? { kind: "answered", answer: result } : result;
+        }
+      : undefined,
   };
 }

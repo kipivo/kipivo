@@ -532,8 +532,10 @@ export function BotAutomationsPane(props: Props) {
                   </>
                 ) : (
                   <>
-                    {s.kind === "interval" && item.delivery === "message"
-                      ? t("tools.once", { minutes: s.intervalSeconds / 60 })
+                    {s.kind === "interval" && item.mode === "chat" && item.maxRuns === 1
+                      ? t(item.delivery === "message" ? "tools.once" : "tools.runOnce", {
+                          minutes: s.intervalSeconds / 60,
+                        })
                       : s.kind === "daily"
                         ? `${t(s.weekdaysOnly ? "tools.weekdays" : "tools.daily")} ${s.time}`
                         : `${t("tools.interval")} ${s.intervalSeconds}`}{" "}
