@@ -1,0 +1,144 @@
+# Kipivo Next
+
+Kipivo Next is a standalone desktop app. Its home screen shows the app version, operating system, and CPU architecture reported by Go. Choose a light or dark theme, or follow the system setting. The app uses the identifier `dev.kipivo.next` so it can run alongside Canary.
+
+## Project direction
+
+The next product milestone is a local conversation that survives a restart. [Phase 0.1](./ROADMAP.md#phase-01--foundation-fixes) splits ten findings from the [December reviews](./docs/review-2026-12-14.md) into two parallel tracks: **Track 0.1a** (desktop startup, candidate build, preview binding and first-paint theme) gates local chat, while **Track 0.1b** (PostgreSQL test isolation, registration rollback, session renewal, database deadlines and API preview) runs independently for the separate account API. Chat, model providers, tool approvals and sync are planned. The desktop app can start without the API.
+
+- [Roadmap](./ROADMAP.md) tracks milestone status. [Delivery plans](./docs/README.md#delivery-plans) break down foundation fixes, local chat and web research.
+- [Architecture](./ARCHITECTURE.md) maps the current code and proposed ownership boundaries.
+- [Engineering guides](./docs/README.md) cover desktop behavior, the API, message branches, context, providers, storage, security, diagnostics and verification.
+- [E2E acceptance](./docs/e2e.md) defines release evidence for each surface. [Feature interactions](./docs/interactions.md) maps controls to visible outcomes, recovery and journey IDs.
+- [Decision records](./docs/adr/README.md) explain the trade-offs and when to reconsider them.
+
+## Local development
+
+Use Bun 1.4.5 and Go 1.27.3. Run these commands from the repository root. If you already use custom Git hooks, see [Commit conventions](#commit-conventions) before enabling the project hooks.
+
+```sh
+bun install --frozen-lockfile
+bun run hooks:install
+bun run dev
+```
+
+The Go module pins the MyGo CLI. The first build downloads the Go dependencies, and `go tool mygo` runs the CLI without a global installation.
+
+MyGo starts Vite at `http://127.0.0.1:5173`. For a browser-only preview, run `bun run dev:web`. In a browser, the home screen shows a preview label and skips calls to the native bridge. Both commands use the fixed Web port from [MyGo](./apps/desktop/mygo.json). Stop the running server before switching modes. The [Vite port guard](./tools/vite-port.ts) rejects conflicting `--port` values for development and preview. Vite exits on a busy port. Until the [native launcher fix](./docs/desktop.md#development-launcher) lands, check that 5173 is free before running `bun run dev`. MyGo can mistake an existing HTTP server for this project's frontend.
+
+## Workspaces
+
+| Path            | Responsibility                                                                                                                                                     |
+| --------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `apps/desktop`  | MyGo window, Go services, and a React and TypeScript frontend. TanStack Start uses file-based routes in `src/routes`.                                              |
+| `apps/api`      | Hono routes Better Auth and oRPC requests. Vite uses the Nitro plugin to build the standalone Bun server.                                                          |
+| `packages/db`   | PostgreSQL connections, migrations, and in-memory PGlite tests through `@voidmix/drizzle`. See the [schema](./packages/db/src/schema.ts).                          |
+| `packages/auth` | Better Auth and its Drizzle adapter. Server code imports `@kipivo/auth/server`. Browser code imports `createKipivoAuthClient(baseURL)` from `@kipivo/auth/client`. |
+| `packages/ui`   | Shared React components and the Tailwind CSS theme, available through `@kipivo/ui` and `@kipivo/ui/theme.css`.                                                     |
+
+Bun manages workspaces and dependencies. Turborepo coordinates development, checks, and builds. The desktop Go module records its dependencies in `apps/desktop/go.mod` and `apps/desktop/go.sum`.
+
+## Common commands
+
+| Command              | Purpose                                                                                 |
+| -------------------- | --------------------------------------------------------------------------------------- |
+| `bun run generate`   | Regenerate the TypeScript client from Go bindings.                                      |
+| `bun run lint`       | Check code with Oxlint.                                                                 |
+| `bun run format`     | Format files with Oxfmt.                                                                |
+| `bun run typecheck`  | Check TypeScript types across workspaces.                                               |
+| `bun run test`       | Run Vitest for the API and tools, plus Go tests and `go vet`, through Turbo.            |
+| `bun run test:tools` | Run Vitest for tooling and skill metadata.                                              |
+| `bun run test:watch` | Watch the API and tools with Vitest. Add `--project api` or `--project tools` to focus. |
+| `bun run check`      | Check the workspace, run tests, and build the frontend and API without packaging MyGo.  |
+| `bun run build:web`  | Build the TanStack Start frontend and prerender the home page.                          |
+| `bun run dev:api`    | Start the Vite development server with the Nitro plugin.                                |
+| `bun run test:api`   | Run the authentication and oRPC tests with PGlite or an explicit test database.         |
+| `bun run build:api`  | Check, test, and build the Bun API with Vite and Nitro.                                 |
+| `bun run start:api`  | Run the built API with Bun.                                                             |
+| `bun run build`      | Check types, run tests, build the API, and package the desktop app.                     |
+
+MyGo generates `apps/desktop/src/mygo.gen.ts`. TanStack Start generates `apps/desktop/src/routeTree.gen.ts` during development or a build. Commit both files so a fresh checkout can run type checks immediately. Regenerate them when you change bindings or routes.
+
+## Agent-assisted development
+
+Use `$kipivo-desktop` for desktop and shared UI work, and `$kipivo-api` for the server, authentication, and database. The repository includes both skills. See [Choosing a skill](./AGENTS.md#choosing-a-skill).
+
+```sh
+bun run agent:check --plan   # Preview the scope and commands
+bun run agent:check          # Select checks from pending Git changes
+bun run agent:check desktop  # Check the desktop and UI, run Go tests, and build the frontend
+bun run agent:check api      # Check migrations and types, run in-memory tests, and build the API
+```
+
+Automatic selection considers staged, unstaged, and untracked files. Changes confined to root Markdown files, Markdown under `docs/`, or project skills run lint, formatting, and agent checks. Changes across both application areas, unknown paths, or a clean worktree trigger the full check. Choose a scope explicitly to focus on one area during development.
+
+Run `bun run check` before handing off work. To check just the tooling types, scope selection, and skill metadata, use `bun run check:agent`.
+
+## Database and authentication
+
+Desktop development and `bun run check` work without a running PostgreSQL server. The desktop home screen works offline and does not yet include a sign-in screen.
+
+To develop the API, create an empty PostgreSQL database named `kipivo_next`. Copy [.env.example](./.env.example) to `.env` in the repository root and set `DATABASE_URL` for your local database account. Generate a unique `BETTER_AUTH_SECRET` with `openssl rand -hex 32`. Store it in `.env` or a server-side secret manager.
+
+```sh
+bun run db:migrate
+bun run dev:api
+```
+
+The API validates its server settings with `@voidmix/env` at startup. Vite loads the root `.env` during development, and Bun loads it for `start:api` and `db:migrate`. Shell variables take precedence. Migrations require only `DATABASE_URL`. Builds and in-memory tests need no credentials.
+
+API development and the built Bun server both use [port 3001](./apps/api/src/port.ts). They listen on `127.0.0.1` by default. Stop one before starting the other. Omit `PORT` and `NITRO_PORT` or set them to `3001`. Conflicting values and `NITRO_UNIX_SOCKET` prevent startup. A request to `http://127.0.0.1:3001/api/auth/get-session` returns `null` when signed out. Keep `BETTER_AUTH_URL` aligned with the caller's origin, including when a reverse proxy serves a different public port.
+
+Hono serves `GET /api/health` and routes `/api/auth/*` to Better Auth. Use the [ApiClient type](./apps/api/src/rpc.ts) with an oRPC v2 fetch link. Set `url` to `/api/rpc` and pass the server origin separately in `origin`. Keep `@orpc/client` and `@orpc/server` on the same beta version. The `me()` procedure returns the signed-in user's ID, name, and email. It returns HTTP 401 for missing or revoked sessions.
+
+Run `bun run build:api` and then `bun run start:api` to test the production server locally. Deploy the entire `apps/api/.output` directory and run `bun .output/server/index.mjs` with the database and authentication environment variables set at runtime.
+
+For a public deployment, forward `/api/auth/*` and `/api/rpc/*` through a same-origin HTTPS reverse proxy. Set `BETTER_AUTH_URL` to the public origin without a path. Email delivery, email verification, and third-party sign-in are not configured.
+
+After changing the schema, run `bun run db:generate --name <name>`. Review and commit the generated SQL and snapshot together. Run `bun run db:check` to validate the migration history. Only `bun run db:migrate` applies migrations to the target database.
+
+## Continuous integration
+
+[GitHub Actions](./.github/workflows/ci.yml) runs on pushes and pull requests targeting `next` or `main`, and on manual dispatch.
+
+The two Ubuntu jobs run in parallel. CI reads the Bun version from `package.json` and the Go version from `apps/desktop/go.mod`.
+
+- **Workspace checks** run Oxlint, Oxfmt, TypeScript, Vitest with PGlite, and the frontend build. They verify the prerendered home page and generated routes. Pull requests also run Commitlint.
+- **PostgreSQL** checks for missing migrations, applies migrations twice to a disposable PostgreSQL 17 database, and runs the authentication and oRPC tests. It starts the built Nitro server with Bun and checks the health endpoint and HTTP 401 for anonymous `me()` calls.
+- **macOS** starts after the workspace checks pass. It runs Go tests and `go vet`, regenerates MyGo bindings, builds the desktop app, and checks generated files and the app signature. GitHub retains the DMG for seven days.
+
+Use `bun run test` for the full suite or `bun run test:api` for the API alone. Vitest applies the same SQL migrations in memory by default. To test against PostgreSQL, first apply the migrations to an empty, dedicated `kipivo_test` database. Use a test-only role and verify the destination independently. Pass a URL without query parameters as `TEST_DATABASE_URL` to `bun run test:api`. The current path check alone cannot guarantee isolation. Use this direct command when PostgreSQL coverage matters. The current root `bun run test` filters that variable and can silently run the API suite in memory. See [test database selection](./docs/verification.md#database-selection). Use a disposable database because the tests create accounts with randomly generated credentials.
+
+## Commit conventions
+
+Run `bun run hooks:install` once per worktree after installing dependencies. This validates [lefthook.yml](./lefthook.yml) and points the current worktree's `core.hooksPath` at the tracked `.githooks` scripts. If you use custom hooks, keep your hook path and call the corresponding project scripts from your hooks instead.
+
+- `pre-commit` runs Oxlint and Oxfmt in parallel on files selected from the staging area. It skips skills, generated bindings, routes, and migration snapshots. Checks read the working copy and leave the index untouched.
+- `commit-msg` checks the message with Commitlint.
+
+Bun dependency install scripts are disabled through `trustedDependencies` so Lefthook cannot install hooks into the shared Git directory during dependency installation. Use `bun run lefthook validate` to check the configuration.
+
+Use `type(scope): subject` for commit headers. The scope is optional. See the [Commitlint configuration](./commitlint.config.mjs).
+
+- Use one of the lowercase types `feat`, `fix`, `docs`, `style`, `refactor`, `perf`, `test`, `build`, `ci`, `chore`, or `revert`.
+- Use kebab-case for scopes, such as `desktop`, `ui`, or `build-tools`.
+- Put one space after the colon. Write the subject in English or Chinese and preserve the capitalization of names such as MyGo. Limit the header to 100 characters and omit the trailing period.
+- Leave a blank line before the body and before the footer. Mark breaking changes with `!` before the colon or a `BREAKING CHANGE:` footer.
+
+```text
+feat(desktop): add a system theme option
+fix(ui): prevent a flash when restoring dark mode
+docs: expand the MyGo development guide
+```
+
+Check a message before committing with the following command.
+
+```sh
+echo 'feat(desktop): add a system theme option' | bun run commitlint
+```
+
+## Desktop releases
+
+MyGo embeds only `apps/desktop/dist/client`. The production window loads prerendered HTML and static assets from `mygo://localhost/`. It runs without Bun, Node.js, or a local HTTP server. Expose native capabilities through Go bindings and avoid dependencies on TanStack Start endpoints that require a persistent server.
+
+Builds go to `apps/desktop/build/<platform>-<architecture>/`. On Apple Silicon, the build produces `Kipivo Next.app` and a DMG. Local builds use ad hoc signing and have no Apple notarization.

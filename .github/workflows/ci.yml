@@ -1,0 +1,132 @@
+name: CI
+
+on:
+  push:
+    branches: [next, main]
+  pull_request:
+    branches: [next, main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  checks:
+    name: TypeScript, Vitest and frontend
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version-file: package.json
+      - run: bun install --frozen-lockfile
+      - run: bun run lefthook validate
+      - name: Check pull request commits
+        if: github.event_name == 'pull_request'
+        env:
+          BASE: ${{ github.event.pull_request.base.sha }}
+          HEAD: ${{ github.event.pull_request.head.sha }}
+        run: bun run commitlint --from "$BASE" --to "$HEAD"
+      - run: bun run lint
+      - run: bun run format:check
+      - run: bun run typecheck
+      - name: Test tools and API with Vitest and PGlite
+        run: bun run turbo run test:tools api#test
+      - run: bun run build:web
+      - name: Check prerendered home page and generated routes
+        run: |
+          test -s apps/desktop/dist/client/index.html
+          git diff --exit-code -- apps/desktop/src/routeTree.gen.ts
+
+  postgres:
+    name: PostgreSQL, Better Auth and oRPC
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_DB: kipivo_test
+          POSTGRES_USER: kipivo
+          POSTGRES_PASSWORD: test
+        ports:
+          - 5432/tcp
+        options: >-
+          --health-cmd "pg_isready -U kipivo -d kipivo_test"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version-file: package.json
+      - run: bun install --frozen-lockfile
+      - name: Check migration history and schema drift
+        run: |
+          bun run db:check
+          bun run db:generate
+          test -z "$(git status --porcelain -- packages/db/drizzle)"
+      - name: Build the Nitro server for Bun
+        run: bun run --cwd apps/api build
+      - name: Apply migrations twice and test against PostgreSQL
+        env:
+          DATABASE_URL: postgres://kipivo:test@127.0.0.1:${{ job.services.postgres.ports['5432'] }}/kipivo_test
+        run: |
+          bun run db:migrate
+          bun run db:migrate
+          TEST_DATABASE_URL="$DATABASE_URL" bun run test:api
+      - name: Check health and authentication on the built server
+        env:
+          DATABASE_URL: postgres://kipivo:test@127.0.0.1:${{ job.services.postgres.ports['5432'] }}/kipivo_test
+          BETTER_AUTH_URL: http://127.0.0.1:3001
+        run: |
+          BETTER_AUTH_SECRET="$(openssl rand -hex 32)" bun apps/api/.output/server/index.mjs &
+          server_pid=$!
+          trap 'kill "$server_pid" 2>/dev/null || true' EXIT
+          curl --fail --silent --show-error --retry 5 --retry-connrefused --retry-delay 1 \
+            "$BETTER_AUTH_URL/api/health" | grep -q '"ok":true'
+          status=$(curl --silent --show-error --output /dev/null --write-out '%{http_code}' \
+            --request POST "$BETTER_AUTH_URL/api/rpc/me")
+          test "$status" = 401
+
+  desktop:
+    name: Go, MyGo and macOS DMG
+    needs: checks
+    runs-on: macos-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version-file: package.json
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: apps/desktop/go.mod
+          cache-dependency-path: apps/desktop/go.sum
+      - run: bun install --frozen-lockfile
+      - run: bun run --cwd apps/desktop test
+      - run: bun run generate
+      - run: bun run --cwd apps/desktop build
+      - name: Check generated bindings, routes and app signature
+        run: |
+          git diff --exit-code -- apps/desktop/src/mygo.gen.ts apps/desktop/src/routeTree.gen.ts
+          codesign --verify --deep --strict apps/desktop/build/darwin-*/*.app
+      - uses: actions/upload-artifact@v7
+        with:
+          name: kipivo-next-macos
+          path: apps/desktop/build/darwin-*/*.dmg
+          if-no-files-found: error
+          retention-days: 7

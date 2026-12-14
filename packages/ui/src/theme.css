@@ -1,0 +1,45 @@
+@source "./";
+
+@theme {
+  --font-sans: -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif;
+  --color-canvas: #faf9f7;
+  --color-ink: #232220;
+  --color-secondary: #716d68;
+  --color-line: #221d171c;
+  --color-surface: #fff;
+  --color-hover: #2119100a;
+  --color-accent: #c4421d;
+  --color-glow: #ff804b0d;
+  --shadow-picker: 0 1px 4px #0e08041c;
+}
+
+@custom-variant dark {
+  &:where([data-theme="dark"], [data-theme="dark"] *) {
+    @slot;
+  }
+  @media (prefers-color-scheme: dark) {
+    &:where(:root:not([data-theme="light"]), :root:not([data-theme="light"]) *) {
+      @slot;
+    }
+  }
+}
+
+@layer base {
+  :root {
+    @apply bg-canvas font-sans text-ink antialiased;
+    color-scheme: light;
+    line-height: normal;
+
+    @variant dark {
+      color-scheme: dark;
+      --color-canvas: #171615;
+      --color-ink: #f7f5f2;
+      --color-secondary: #aaa7a3;
+      --color-line: #ffffff21;
+      --color-surface: #343332;
+      --color-hover: #fff1;
+      --color-accent: #ff8864;
+      --color-glow: #ff804b09;
+    }
+  }
+}

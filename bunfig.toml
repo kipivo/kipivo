@@ -1,0 +1,3 @@
+[run]
+# Run JS-based CLIs with Bun even when their entrypoint has a Node shebang.
+bun = true

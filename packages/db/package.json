@@ -1,0 +1,30 @@
+{
+  "name": "@kipivo/db",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts",
+    "./env": "./src/env.ts",
+    "./schema": "./src/schema.ts",
+    "./testing": "./src/testing.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "db:generate": "drizzle-kit generate",
+    "db:check": "drizzle-kit check",
+    "db:migrate": "bun --env-file=../../.env src/migrate.ts"
+  },
+  "dependencies": {
+    "@voidmix/drizzle": "0.5.1",
+    "@voidmix/env": "0.1.0",
+    "drizzle-orm": "1.0.0-rc.6",
+    "postgres": "4.3.0",
+    "zod": "4.6.7"
+  },
+  "devDependencies": {
+    "@electric-sql/pglite": "0.6.3",
+    "@types/bun": "1.4.5",
+    "drizzle-kit": "1.0.0-rc.6",
+    "typescript": "7.0.2"
+  }
+}

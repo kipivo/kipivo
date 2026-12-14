@@ -1,0 +1,14 @@
+node_modules/
+.turbo/
+.tanstack/
+.mygo/
+.vite/
+dist/
+build/
+.output/
+coverage/
+*.tsbuildinfo
+.DS_Store
+.env
+.env.*
+!.env.example

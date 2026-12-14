@@ -1,0 +1,42 @@
+@import "tailwindcss" source("./");
+@import "@kipivo/ui/theme.css";
+
+main {
+  position: relative;
+  display: grid;
+  place-items: center;
+  min-height: 100dvh;
+  padding: 80px 24px;
+  background: radial-gradient(ellipse 450px 320px at 50% 42%, var(--color-glow), transparent);
+}
+aside {
+  position: absolute;
+  top: 20px;
+  right: 22px;
+}
+.identity {
+  text-align: center;
+  transform: translateY(-10px);
+}
+.identity img {
+  display: block;
+  margin: auto;
+  filter: drop-shadow(0 10px 14px #3916061a);
+}
+h1 {
+  margin: 22px 0 8px;
+  font-size: 36px;
+  line-height: 1.12;
+  font-weight: 680;
+  letter-spacing: -0.05em;
+}
+h1 span {
+  font-weight: 420;
+  color: var(--color-secondary);
+}
+output {
+  margin: 0;
+  color: var(--color-secondary);
+  font-size: 14px;
+  line-height: 1.65;
+}

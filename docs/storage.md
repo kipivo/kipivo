@@ -1,0 +1,69 @@
+# Local storage
+
+**Proposed.** The repository currently defines only the [PostgreSQL identity schema](../packages/db/src/schema.ts). This guide describes an independent desktop SQLite store. The cloud migration commands apply only to PostgreSQL.
+
+## Location and ownership
+
+Use an OS application-data directory scoped to `dev.kipivo.next`. Resolve it in Go. Keep the database, managed attachment directory, and recoverable backups outside the app bundle. Never inspect a Canary data directory. Tests use temporary directories and a fake credential store.
+
+One desktop process coordinates writes. Multiple windows use the same services. Establish exclusive writer ownership before recovery so another instance cannot mark live work interrupted. If ownership cannot be acquired, show a clear error or route to the running instance.
+
+## Logical records
+
+This is a model for migrations as each feature lands. Physical names, driver, and indexes are open until the first storage change.
+
+| Record                     | Essential data and invariant                                                                                                                                                                              | First phase |
+| -------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------- |
+| Default Bot                | Stable profile-scoped ID, revision, instructions and default model reference. Initialize once.                                                                                                            | 1           |
+| Conversation               | ID, required Bot ID, title, active leaf message ID, selection revision, last activity and next timeline position                                                                                          | 1           |
+| Message                    | ID, conversation ID, immutable parent message ID or root, role, position, optional producing run ID, completion state, optional `lastSelectedChildId` hint and optional `localEdit` overlay               | 1           |
+| Message part               | Message ID, ordinal, kind and content or a managed reference. Unique per message and ordinal.                                                                                                             | 1           |
+| Provider                   | ID, model endpoint, display metadata, credential reference. No raw key.                                                                                                                                   | 1           |
+| Run                        | ID, input message, client request ID and request fingerprint, Bot revision, trigger, model and capability revisions, settings, status, timing, usage, error code, last sequence and optional previous run | 1           |
+| Run event                  | Unique pair of run ID and sequence, kind and minimal update data                                                                                                                                          | 1           |
+| Tool call                  | ID, run ID, initial position, tool identity, argument digest, outcome, bounded result and sources                                                                                                         | 2           |
+| Approval                   | ID, immutable proposal reference and argument digest, deadline, policy revision, decision and resolution time                                                                                             | 2           |
+| Grant                      | Profile, Bot, trigger, capability, constraints, scope and scope ID, policy revision, expiry and revocation                                                                                                | 2           |
+| Named Bots and attachments | Additional Bot profiles, versioned settings, managed file metadata, owners and references                                                                                                                 | 3           |
+| Schedule and occurrence    | Policy reference, time zone, due instant, unique occurrence key and linked run                                                                                                                            | 4           |
+
+Use distinct identifiers for three ordering problems. Conversation positions order visible items across runs. Run sequences order updates inside one execution. Part ordinals order blocks within one message. Assign positions when items are created. Update the same tool row on completion. Wall-clock times are useful for display, but concurrent operations can finish in any order.
+
+## Branch and Bot invariants
+
+Initialize a single default Bot for each local profile. Opening the same profile again reuses its ID. Resolve an omitted Bot ID on creation to that record. Named Bots added later have independent IDs and grants.
+
+Validate parent links and the selected endpoint against the same conversation. Traverse parents for [model context](context.md). A conversation position orders display items only. Keep a stored path reconstructible even when events are compacted. Scope summaries to the covered path and invalidate them when source data is deleted.
+
+Tie [grants](permissions.md#grant-identity) to a non-null trigger from the start. Snapshot model settings without secret material. Revocation and policy changes remain live checks throughout the run.
+
+## Transaction boundaries
+
+| Operation           | Commit together                                                                                                                                                                                                                                         |
+| ------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Send                | Validate the selection revision. Commit the deduplication key, user message with parent, parts, new selected endpoint, parent `lastSelectedChildId` hint, new revision, queued run, first event and conversation activity.                              |
+| Select version      | Check the expected revision, resolve the target leaf (following `lastSelectedChildId` when switching a sibling branch, or using the explicit ancestor endpoint), update hints and persist `activeLeafMessageId` with a new revision. No run is created. |
+| Save local edit     | Validate the target is an assistant message in the conversation and persist or clear its `localEdit` overlay without altering generated parts or selection revision.                                                                                    |
+| Regenerate          | New run referencing the existing input and previous run, chosen model settings and first event. Preserve previous answers and keep `activeLeafMessageId` unchanged until the first answer part commits.                                                 |
+| Stream              | Commit appended content, event and cursor advancement. The first part creates the answer under the input, selects it and updates the input's `lastSelectedChildId`. A terminal write includes final buffered text.                                      |
+| Approve             | Consume a pending decision once, record its scope and update the waiting state. Check the current policy again before external dispatch.                                                                                                                |
+| Finish              | Final run state, outstanding decision invalidation, run-grant expiry and terminal event. Keep zero-chunk failed/cancelled runs queryable by `inputMessageId` so recovery UI survives reload.                                                            |
+| Delete conversation | Reject or cancel any active run first. Remove the conversation, all branches, runs, events, approvals, conversation-scoped and narrower grants, derived summaries and unreferenced managed files.                                                       |
+| Recover             | Mark abandoned active runs interrupted, expire their pending decisions and flag uncertain external outcomes                                                                                                                                             |
+
+Enforce request uniqueness within the local profile and at most one active run per conversation. Serialize each claim using the database. A transaction cannot make an external network request atomic with SQLite. Persist intent before an external effect and record the confirmed outcome afterwards. An unanswered intent needs reconciliation.
+
+Materialized messages serve history even after old events are removed. Compact only once a complete snapshot exists. A stale subscriber uses the [snapshot fallback](runtime.md#delivery-and-recovery).
+
+## Migration and recovery
+
+- Track schema versions in the local store. Test both an empty installation and upgrades from every supported version. Refuse to write a newer unknown schema.
+- Before a destructive upgrade, create a consistent SQLite backup with the writer coordinated. Verify it can be opened. Apply the migration transactionally where supported.
+- On failure, keep the original and backup available. Explain recovery to the user. Never silently replace the store with an empty file. Restore into a separate location and verify it before switching.
+- Treat backups as sensitive user data. Define retention, user-initiated deletion, and encryption requirements before shipping the first release with real history. OS credential storage alone does not encrypt chat content.
+
+## Data lifecycle
+
+A removed provider key must disappear from the credential store. Previous messages keep the model label and remain readable. Copy selected attachments into managed storage only with permission. Delete a managed copy once no live item references it. Leave the original user file untouched.
+
+Before deleting a conversation, resolve active work and confirm the scope. Remove every branch, its runs, messages, derived summaries, events, approvals, conversation-scoped and narrower grants, search entries and orphaned managed files. Keep unrelated Bot grants intact. Document any backup retention separately. Cloud deletion requires a distinct propagation policy before sync can ship. Never silently upload local history during sign-in.

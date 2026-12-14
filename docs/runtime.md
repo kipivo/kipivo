@@ -1,0 +1,108 @@
+# Run lifecycle and IPC
+
+**Proposed for phases 1 and 2.** The [generated client](../apps/desktop/src/mygo.gen.ts) currently exposes build information only. The names below describe the intended behavior. Generate the actual TypeScript API from Go when implementing it.
+
+## One turn, one owner
+
+The Go run manager owns a cancellable context for each active run. A view owns a separate context for its subscription. MyGo closes a [Channel](https://github.com/egoist/mygo/blob/v1.0.0-beta.13/channel.go) when its caller navigates away. Pass the channel's context only to the subscription. Otherwise refreshing the window could cancel a model request that the user wanted to keep running.
+
+```mermaid
+sequenceDiagram
+    participant UI as Desktop view
+    participant Go as Go run manager
+    participant DB as SQLite
+    participant P as Provider
+    UI->>Go: StartRun(requestId, conversationId, revision, intent)
+    Go->>DB: Commit input and queued run together
+    Go-->>UI: runId
+    Go->>Go: Select ancestry and budget for this model
+    Go->>P: Start generation
+    UI->>Go: WatchRun(runId, afterSeq)
+    Go-->>UI: Replay committed updates, then follow
+    P-->>Go: Text chunks
+    Go->>DB: Commit a batch and advance seq
+    Go-->>UI: Text update with seq
+    Note over UI,Go: A reload detaches the subscriber
+    UI->>Go: GetConversation(conversationId)
+    Go-->>UI: Consistent snapshot and cursor
+    UI->>Go: WatchRun(runId, cursor)
+    Go->>DB: Commit last text and final state
+    Go-->>UI: Remaining updates and terminal event
+```
+
+## Proposed bridge
+
+The table below covers the core conversation and run commands. Companion Phase 1 bindings under `internal/chat` and `internal/provider` cover provider configuration, credential status/removal and model capability queries.
+
+| Operation             | Input                                                                                                  | Result and behavior                                                                                                                                        |
+| --------------------- | ------------------------------------------------------------------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `CreateConversation`  | Optional Bot ID and title                                                                              | Resolve the profile's default Bot if omitted. Return a stable conversation ID after commit.                                                                |
+| `ListConversations`   | Opaque cursor and bounded limit                                                                        | Summaries ordered by last activity with an ID tie-breaker                                                                                                  |
+| `GetConversation`     | Conversation ID                                                                                        | Selected path, version references, selection revision, active run, unattached zero-chunk terminal runs on the selected path, pending decisions and cursors |
+| `SelectBranch`        | Conversation ID, target message ID, mode (`restore_subtree` or `exact_endpoint`) and expected revision | Persist a valid selection (walking `lastSelectedChildId` in `restore_subtree` mode) and return its updated snapshot. No provider request.                  |
+| `SaveLocalAnswerEdit` | Conversation ID, assistant message ID and optional edited content (`null` to revert)                   | Persist or clear the local overlay on an assistant message without mutating generated parts or starting a run.                                             |
+| `DeleteConversation`  | Conversation ID                                                                                        | Require no active run (or explicit stop first) and cascade deletion under [data lifecycle rules](storage.md#data-lifecycle).                               |
+| `StartRun`            | Client request ID, conversation ID, selection revision, send, edit or regeneration intent and model    | Return a durable run ID promptly. Resolve the exact input branch in Go.                                                                                    |
+| `WatchRun`            | Run ID, exclusive `afterSeq` and typed MyGo channel                                                    | Missing committed events, then live updates until terminal state or detach                                                                                 |
+| `CancelRun`           | Run ID                                                                                                 | Current state. Repeating a stop on a terminal run has no effect.                                                                                           |
+| `ResolveApproval`     | Approval ID, decision and requested scope                                                              | Accepted or stale. Go retrieves the original call and validates the scope.                                                                                 |
+
+Use a new request ID for a new user intent. Retry a lost response with the same ID and identical input. The service checks for the existing request **before** checking for a busy conversation. Changing the input under the same key returns a conflict. Enforce one active run per conversation initially, including time spent waiting for approval.
+
+Deduplicate before checking the selection revision so a retry can succeed after the first write advanced it. For a new request, reject a stale revision with `STALE_SELECTION`. The [branch contract](conversations.md) defines immutable parents and regeneration. The caller cannot supply a trusted trigger. The interactive bridge and scheduler set it independently.
+
+## Requests within a run
+
+Capture the Bot revision, model, [capabilities](providers.md) and input path at acceptance. Build [bounded context](context.md) for each provider request. A complete tool proposal goes through [policy](permissions.md#grant-identity). Only a permitted result or a structured denial can feed the next iteration. Check cancellation, time, step and size budgets before any new dispatch.
+
+Record [per-request usage and run timings](observability.md) independently from UI subscriptions. A restored stream cannot start provider traffic. Preserve the [error code](errors.md) on failure without exposing the upstream response.
+
+## State transitions
+
+```mermaid
+stateDiagram-v2
+    [*] --> Queued
+    Queued --> Running
+    Queued --> Failed
+    Queued --> Cancelled
+    Queued --> Interrupted
+    Running --> WaitingApproval
+    Running --> Blocked
+    WaitingApproval --> Running
+    WaitingApproval --> Failed
+    WaitingApproval --> Cancelled
+    WaitingApproval --> Interrupted
+    Running --> Completed
+    Running --> Failed
+    Running --> Cancelled
+    Running --> Interrupted
+```
+
+- **Queued** means the user intent is durable. Start provider traffic only after the worker claims the run. If pre-dispatch revalidation fails (for example, a removed credential, `CONTEXT_OVERFLOW` or `STORAGE_UNAVAILABLE`) before external dispatch begins, transition directly from **Queued** to **Failed** so `run.started` and provider latency metrics are not polluted.
+- **Running** covers model streaming and permitted tool execution. A tool proposal passes through [policy](permissions.md) before dispatch.
+- **WaitingApproval** applies whenever at least one tool call in the current batch awaits a user decision. Track per-call states (`Proposed`, `WaitingApproval`, `Running`, `Completed`, `Denied`, `Expired`, `Uncertain`) independently so parallel proposals never lose individual status. While the run is in **WaitingApproval**, suspend all **new** tool dispatch and follow-up model requests; any already-dispatched in-flight call may finish or be cancelled. Transition back to **Running** once every pending approval in the batch is resolved, or to **Failed** on an unrecoverable storage error while persisting a decision. A refusal or timeout becomes a structured tool result the model can handle. Repeated proposals still consume the step budget.
+- **Blocked** is a terminal scheduled outcome for an operation without a dedicated grant. Record the reason and occurrence. A later policy change cannot replay it automatically.
+- **Completed**, **failed**, **cancelled**, and **interrupted** are also terminal. Serialize transitions per run and commit each with its event. A late provider callback cannot overwrite a terminal state.
+- A process restart marks any previously active work interrupted after the new process has exclusive ownership. Offer a new linked run. Never infer that an operation with an unknown external outcome failed safely.
+
+## Delivery and recovery
+
+A durable update carries `runId`, a monotonic `seq` scoped to that run, a kind and a typed payload. Examples include `run.started`, `message.appended`, `tool.requested`, `approval.required`, `tool.finished` and `run.completed`. A message update can reference a saved part and its new byte range. Keep raw prompts and credentials out of event metadata.
+
+1. Batch text by bounded time or size. In one transaction update the materialized state, save the event and advance the sequence. Flush remaining text on termination.
+2. Register a notification listener before reading the backlog. Read committed events after the cursor in order. Treat notifications as wake-ups to drain the store again. This closes the gap between replay and live updates.
+3. The view applies each sequence once. Drop duplicates. On a gap, retry from the last applied cursor. If the cursor is outside retained history, fetch a fresh snapshot atomically with its cursor.
+4. Bound each subscription's buffer. Detach a stalled subscriber and let it resubscribe. Keep slow WebView writes outside database transactions and execution locks.
+5. On a terminal event, close the stream. If it disconnects unexpectedly, refresh the snapshot before deciding whether to reconnect.
+
+### Worked reconnect
+
+The restored snapshot includes text through sequence 12. The run manager commits updates 13 and 14 before the view attaches. The view asks for updates after 12, applies 13 and 14 once, ignores a duplicate 14, then applies 15. If 16 is missing and 17 arrives, it requests the gap before rendering 17. Only a new intent starts another run. The existing run may still need multiple model calls.
+
+## Cancellation and failure
+
+Stop scheduling work as soon as cancellation wins the transition. Invalidate pending approvals, signal in-flight adapters, persist available text and record whether an external result is unknown. Cancellation cannot undo a completed external action. If completion committed first, return that final state to the caller.
+
+Expose stable error categories such as busy, unavailable provider, invalid credentials, timeout, storage failure, and stale approval. Keep partial content visible. A failure to persist a transition stops further dispatch. Surface a storage error and recover from the last committed state on reopen. Avoid automatic retries after ambiguous provider acceptance or any externally visible action.
+
+See [storage transactions](storage.md#transaction-boundaries) and [verification scenarios](verification.md#planned-acceptance-tests).

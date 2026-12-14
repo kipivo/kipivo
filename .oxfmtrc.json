@@ -1,0 +1,16 @@
+{
+  "$schema": "./node_modules/oxfmt/configuration_schema.json",
+  "ignorePatterns": [
+    "**/node_modules/**",
+    "**/.turbo/**",
+    "**/.mygo/**",
+    "**/.tanstack/**",
+    "**/dist/**",
+    "**/build/**",
+    "**/routeTree.gen.ts",
+    "**/mygo.gen.ts",
+    "packages/db/drizzle/**",
+    ".agents/skills/**",
+    "bun.lock"
+  ]
+}

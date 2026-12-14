@@ -1,0 +1,15 @@
+{
+  "$schema": "https://turborepo.com/schema.json",
+  "globalDependencies": ["tsconfig.base.json", "bunfig.toml", "tools/vite-port.ts"],
+  "tasks": {
+    "dev": { "persistent": true, "cache": false },
+    "dev:web": { "persistent": true, "cache": false },
+    "generate": { "cache": false },
+    "typecheck": { "dependsOn": ["^typecheck"] },
+    "//#typecheck:tools": { "inputs": ["tools/**", "vitest.config.ts", "package.json"] },
+    "test": { "cache": false },
+    "//#test:tools": { "cache": false },
+    "build:web": { "dependsOn": ["^typecheck"], "outputs": ["dist/**"] },
+    "build": { "dependsOn": ["typecheck", "test"], "cache": false }
+  }
+}

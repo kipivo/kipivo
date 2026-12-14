@@ -1,0 +1,32 @@
+{
+  "name": "desktop",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "go tool mygo dev",
+    "dev:web": "vite",
+    "generate": "go tool mygo generate",
+    "typecheck": "tsc --noEmit",
+    "build:web": "vite build",
+    "build": "go tool mygo build",
+    "test": "go test ./... && go vet ./..."
+  },
+  "dependencies": {
+    "@kipivo/ui": "workspace:*",
+    "@tanstack/react-router": "1.171.0",
+    "@tanstack/react-start": "1.170.1",
+    "mygo-runtime": "1.0.0-beta.13",
+    "react": "19.3.1",
+    "react-dom": "19.3.1"
+  },
+  "devDependencies": {
+    "@tailwindcss/vite": "4.3.5",
+    "@types/react": "19.3.3",
+    "@types/react-dom": "19.3.0",
+    "@vitejs/plugin-react": "6.3.1",
+    "tailwindcss": "4.3.5",
+    "typescript": "7.0.2",
+    "vite": "8.4.3"
+  }
+}

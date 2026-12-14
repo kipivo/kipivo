@@ -1,0 +1,21 @@
+# 0002 — Local history under one Go writer
+
+**Proposed for phase 1.** See the [storage model](../storage.md).
+
+## Context
+
+A user needs to reopen conversations offline and recover a partial answer after a crash. Several windows may show the same work. The API database currently stores account state only.
+
+## Decision
+
+Store local conversations, run checkpoints and decisions in a Next-specific SQLite database behind Go repositories. Use the system credential store for provider keys. Keep materialized history and a bounded stream of committed updates for reconnection. Preserve order with explicit positions and per-run sequences.
+
+## Alternatives and consequences
+
+WebView storage is convenient for themes and drafts, but a background task would depend on page state. Putting conversation history directly in PostgreSQL makes offline use depend on a second local copy. Rebuilding the entire view from a permanent event log makes retention and upgrades more complex.
+
+A single local writer keeps transactions and crash recovery together. The application inherits responsibility for schema upgrades, consistent backups, disk errors, key removal and data deletion. Select a driver only after comparing `mattn/go-sqlite3` (CGO), `modernc.org/sqlite` (pure Go) and `ncruces/go-sqlite3` (WASM) on cross-platform CI complexity, FTS5 availability, encryption path, packaging size, startup latency and transactional migration behavior.
+
+## Revisit when
+
+A separately supervised worker needs write access or multi-device edits become a primary workflow. Define a single writer or a versioned replication protocol before adding another process that can change history.

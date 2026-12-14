@@ -1,0 +1,23 @@
+# Git invokes the tracked .githooks scripts for this worktree.
+no_auto_install: true
+glob_matcher: doublestar
+
+pre-commit:
+  parallel: true
+  exclude:
+    - ".agents/skills/**"
+    - "**/mygo.gen.ts"
+    - "**/routeTree.gen.ts"
+    - "packages/db/drizzle/**"
+  jobs:
+    - name: oxlint
+      glob: "**/*.{js,jsx,mjs,cjs,ts,tsx,mts,cts}"
+      run: bun run oxlint --no-error-on-unmatched-pattern -- {staged_files}
+    - name: oxfmt
+      glob: "**/*.{js,jsx,mjs,cjs,ts,tsx,mts,cts,json,jsonc,css,html,md,mdx,yml,yaml,toml}"
+      run: bun run oxfmt --check --no-error-on-unmatched-pattern -- {staged_files}
+
+commit-msg:
+  jobs:
+    - name: commitlint
+      run: bun run commitlint --edit "{1}"

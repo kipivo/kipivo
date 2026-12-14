@@ -1,0 +1,48 @@
+# Kipivo Next engineering guides
+
+[Run Kipivo](../README.md#local-development) · [Architecture](../ARCHITECTURE.md) · [Roadmap](../ROADMAP.md) · [Decisions](adr/README.md)
+
+The packaged desktop currently displays build information and appearance controls. A separate API handles accounts. The next product milestone is one local conversation that reopens offline.
+
+## Delivery plans
+
+Pick the change, then follow its checks to the user-facing journey. The [roadmap](../ROADMAP.md) owns delivery status. The individual plans describe dependencies, implementation boundaries and evidence.
+
+| Scope                       | Implementation                                                                | Verification                                                                                                          | User journeys                                          |
+| --------------------------- | ----------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------ |
+| Foundation · 0.1a (Desktop) | [Desktop and build gate](plans/foundation.md#track-01a--desktop-and-build)    | [R3, R6, R7, R10](verification.md#phase-01--regression-checks)                                                        | [E01–E04, E07 desktop](e2e/foundation.md)              |
+| Foundation · 0.1b (API)     | [API and PostgreSQL track](plans/foundation.md#track-01b--api-and-postgresql) | [R1, R2, R4, R5, R8, R9](verification.md#phase-01--regression-checks) · [PostgreSQL faults](verification/postgres.md) | [E05–E06, E07 API](e2e/foundation.md#e05-http-routing) |
+| Pre-schema review (0.2)     | [Walk through one conversation](plans/contracts.md)                           | [D1–D5](verification.md#phase-02--design-checks)                                                                      | Design review only                                     |
+| Local chat (Phase 1)        | [Store, send, recover and branch](plans/local-chat.md)                        | [C1–C11](verification.md#phase-1--local-conversation)                                                                 | [E08–E12](e2e/local-chat.md)                           |
+| Web research (Phase 2)      | [Authorize, dispatch and cite](plans/research.md)                             | [T1–T7](verification.md#phase-2--tools)                                                                               | [E13–E16](e2e/research.md)                             |
+| Later phases (Phases 3–5)   | [Bots, automation and accounts](../ROADMAP.md#phase-3--personal-workspaces)   | [Bot, schedule and account cases](verification.md#phases-3-through-5)                                                 | [E17–E20](e2e/later.md)                                |
+
+## Design by responsibility
+
+| Question                                                    | Guides                                                                                                                                |
+| ----------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------- |
+| What appears on screen and how does it respond?             | [Desktop](desktop.md) · [Design system](design-system.md) · [Feature interactions](interactions.md)                                   |
+| Which messages survive a restart or enter the next request? | [Storage](storage.md) · [Conversation versions](conversations.md) · [Context](context.md)                                             |
+| What owns an active response?                               | [Run lifecycle and IPC](runtime.md) · [Providers](providers.md) · [Recovery](errors.md)                                               |
+| What can leave the device?                                  | [Security](security.md) · [Tool permissions](permissions.md) · [Account API](api.md)                                                  |
+| What counts as evidence?                                    | [Verification](verification.md) · [E2E standard](e2e.md) · [Measurements](observability.md) · [December review](review-2026-12-14.md) |
+
+## Follow a change
+
+For a change to **Allow once**, start with the [visible decision](interactions.md#research-and-approvals). Check how the [grant matches one call](permissions.md#grant-identity), then use [T2](verification.md#phase-2--tools) for duplicates and expiry. In [E14](e2e/research.md#e14-single-call-consent), prove that the second search waits. Compare with [E13](e2e/research.md#e13-one-research-turn), where the turn grant permits all five matching calls. [Record the result](e2e.md#result-record) for each surface.
+
+## Vocabulary
+
+- A **conversation** holds the user-visible history. A Better Auth **session** authenticates an account.
+- A **branch** is the ancestry of a selected message. Answer versions share an input and belong to different runs.
+- A **run** starts with one send or regeneration. It can include several model requests and tool calls. A new user turn creates a new run.
+- A **Bot** groups instructions, model defaults, and enabled capabilities. A **provider** connects to a model service.
+- A **provider request** is one outbound model operation within a run. The **context** is the bounded content selected for that operation.
+- A **tool call** is one proposed operation. An **approval** records a decision on that operation. A **grant** allows matching operations within a defined scope.
+- A **subscription** streams updates to one view. A run can outlive every subscription while the application process is alive.
+
+## Keeping the plan accurate
+
+The [roadmap](../ROADMAP.md) owns delivery status. Update it with the change that satisfies a milestone and link to tests or a reproducible manual check. For a new interaction, link the control to a journey and record what must remain unchanged on cancellation or failure. Keep the actual interface in generated bindings or server types. When the interface changes, update the corresponding guide and failure cases. A proposed operation in a guide is never proof that a client can call it today.
+
+Use the [contributor guide](../AGENTS.md) for workspace conventions and the [root commands](../README.md#common-commands) for local checks.

@@ -1,0 +1,4 @@
+interface:
+  display_name: "Kipivo Desktop Development"
+  short_description: "Build and test MyGo features and React UI for Kipivo Next"
+  default_prompt: "Use $kipivo-desktop to add a Kipivo Next desktop feature and verify it in the native window and browser preview."

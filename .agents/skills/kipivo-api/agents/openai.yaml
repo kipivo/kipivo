@@ -1,0 +1,4 @@
+interface:
+  display_name: "Kipivo API Development"
+  short_description: "Build and test Bun APIs, authentication, and database migrations"
+  default_prompt: "Use $kipivo-api to update the Kipivo Next authentication flow and add integration tests."

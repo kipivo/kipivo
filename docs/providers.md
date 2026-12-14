@@ -1,0 +1,33 @@
+# Model providers
+
+**Proposed · D2.** Build one deterministic fixture adapter and one real streaming adapter first. [ADR 0005](adr/0005-provider-contract.md) records the boundary. Provider support remains unimplemented.
+
+## Responsibilities
+
+A **provider** stores a configured endpoint, display name and credential reference. A **model** identifies a specific offering on that endpoint. Resolve capabilities per provider and model. Store a revision with the run so later catalog changes do not reinterpret historical answers.
+
+The Go adapter describes capabilities, estimates serialized input cost, translates requests, consumes provider streams and maps outcomes to [stable errors](errors.md). The run manager owns deadlines, persistence, retries, cancellation and tool dispatch. Credentials are resolved in Go immediately before use.
+
+| Capability                | UI behavior                        | Adapter requirement                                                                                      |
+| ------------------------- | ---------------------------------- | -------------------------------------------------------------------------------------------------------- |
+| Streaming                 | Show partial text when supported   | Deliver ordered text changes. A supported non-streaming model may return one final text block.           |
+| Tool calls                | Offer eligible tools               | Assemble fragments by call ID. Emit a complete proposal for validation. Never execute it in the adapter. |
+| Vision                    | Enable supported image input       | Check accepted media types, count and size before upload                                                 |
+| Reasoning controls        | Offer only supported settings      | Translate allowed values. Keep hidden reasoning out of messages and diagnostics.                         |
+| Structured output         | Enable compatible formats          | Validate the requested format and returned structure                                                     |
+| Context and output limits | Show available capacity            | Provide positive limits and a counting method to the [context builder](context.md)                       |
+| Usage reporting           | Label reported or estimated totals | Keep unknown values absent. Deduplicate cumulative usage events.                                         |
+| Cancellation              | Keep Stop available                | Honor local cancellation and disclose whether remote cancellation was confirmed                          |
+
+Treat unknown optional capabilities as unavailable. Reject incompatible input with `UNSUPPORTED_CAPABILITY` before sending. Never silently remove an attachment, drop a requested tool, switch endpoints or change the model. The frontend uses the same capability snapshot for controls. Go validates again at dispatch.
+
+## One provider request
+
+1. Accept a bounded request with an opaque request ID, exact model, turn history, eligible tool schemas and generation settings. A run can make several such requests.
+2. Normalize provider fragments to text deltas, complete tool proposals, usage updates and one request outcome. Treat an incomplete stream as an error unless the adapter can establish successful completion.
+3. The engine decides whether a tool result needs another model call. A provider stop reason can end one request without ending the run. Only the manager commits run events and assigns durable sequence numbers.
+4. Respect cancellation even when the upstream cannot confirm it. Discard late callbacks and preserve the last committed text. An unknown external outcome requires explicit review before replay.
+
+## Adapter qualification
+
+Use a local fixture to split text across frames, interleave two tool calls, repeat cumulative usage, omit usage, delay a response, close mid-stream and send a late chunk after cancellation. Confirm one terminal outcome per request, no tool execution from partial arguments, stable [timings](observability.md) and redacted errors. Compare package size and latency before adding an SDK or optional worker.
