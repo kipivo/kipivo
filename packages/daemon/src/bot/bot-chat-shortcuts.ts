@@ -1,4 +1,5 @@
 import { executeBotChatTool, type BotChatToolContext } from "./bot-chat-tools.js";
+import { exchangeRequest, formatExchangeRate, lookupExchangeRate } from "./bot-exchange-rate.js";
 
 // Match only standalone requests. Never inspect history, files, model output or
 // tool results to decide which locations or messages the user asked for.
@@ -118,6 +119,20 @@ export async function answerChatShortcut(
         return "- " + item.name + " · " + (zh ? status[item.status] : item.status) + at;
       })
       .join("\n");
+  }
+  const exchange = exchangeRequest(text);
+  if (exchange) {
+    const zh = /\p{Script=Han}/u.test(text);
+    try {
+      const rate = await lookupExchangeRate(exchange, ctx.fetchImpl ?? fetch, signal);
+      return formatExchangeRate(rate, zh);
+    } catch {
+      signal.throwIfAborted();
+      const pair = exchange.base + "/" + exchange.quote;
+      return zh
+        ? "暂时查不到 " + pair + " 的参考汇率，请稍后重试。"
+        : "Could not get the " + pair + " reference rate. Please try again later.";
+    }
   }
   const city = weatherCity(text);
   if (!city) return;

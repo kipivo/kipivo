@@ -126,6 +126,116 @@ test("get_weather resolves city geocoding and forecast via Open-Meteo", async ()
   assert.match(failed ?? "", /稍后重试/);
 });
 
+test("exchange shortcuts preserve the requested direction and quote date, sending only currencies", async () => {
+  const urls: string[] = [];
+  const ctx = baseContext({
+    fetchImpl: async (input, init) => {
+      urls.push(String(input));
+      assert.equal(init?.redirect, "error");
+      assert.equal(init?.body, undefined);
+      assert.ok(init?.signal);
+      const [base, quote] = String(input).split("/").slice(-2);
+      return Response.json({ base, quote, date: "2026-12-11", rate: base === "USD" ? 7 : 0.14 });
+    },
+  });
+  const ask = (q: string) => answerChatShortcut(q, ctx, AbortSignal.timeout(2000));
+  for (const q of [
+    "看下 今天CNY对USD的汇率",
+    "人民币兑美元汇率是多少？",
+    "RMB/USD",
+    "What's the exchange rate for cny to usd today?",
+  ]) {
+    const result = await ask(q);
+    assert.match(result ?? "", /1 CNY ≈ 0.14 USD/);
+    assert.match(result ?? "", /1 USD ≈ 7.1429 CNY/);
+    assert.match(result ?? "", /2026-12-11 .*Frankfurter/);
+    assert.doesNotMatch(result ?? "", /今天|today|2026-12-14/i);
+    assert.equal(urls.at(-1), "https://api.frankfurter.dev/v2/rate/CNY/USD");
+  }
+  assert.match((await ask("100 美元能换多少人民币")) ?? "", /100 USD ≈ 700 CNY/);
+  assert.equal(urls.at(-1), "https://api.frankfurter.dev/v2/rate/USD/CNY");
+  assert.match((await ask("Convert 1,000.50 USD to CNY")) ?? "", /1,000.5 USD ≈ 7,003.5 CNY/);
+  assert.equal(urls.at(-1), "https://api.frankfurter.dev/v2/rate/USD/CNY");
+  const count = urls.length;
+  for (const text of [
+    "昨天CNY对USD的汇率",
+    "解释代码里的 CNY/USD",
+    "不要联网查美元兑人民币",
+    "中国银行美元兑人民币现钞买入价",
+    "CNY/USD trend",
+    "abc/def",
+    "5,00 USD to CNY",
+    "USD/CNY/EUR",
+    "美元兑人民币，提醒我",
+  ]) {
+    assert.equal(await ask(text), undefined, text);
+  }
+  assert.equal(urls.length, count);
+});
+
+test("get_exchange_rate validates currency codes, converted amounts and the provider response", async () => {
+  const valid = { base: "USD", quote: "JPY", date: "2026-12-14", rate: 155.123 };
+  const signal = AbortSignal.timeout(2000);
+  let calls = 0;
+  const ctx = baseContext({
+    fetchImpl: async () => {
+      calls++;
+      return Response.json({ ...valid, extra: "ignore" });
+    },
+  });
+  const tool = (args: ToolCall["arguments"]) =>
+    executeBotChatTool(call("get_exchange_rate", args), ctx, signal);
+  for (const data of [
+    { base: "../", quote: "USD", amount: 1 },
+    { base: "USD", quote: "USD", amount: 1 },
+    { base: "USD", quote: "JPY", amount: -1 },
+    { base: "USD", quote: "JPY", amount: Infinity },
+  ]) {
+    assert.equal((await tool(data)).isError, true);
+  }
+  assert.equal(calls, 0);
+  const outcome = await tool({ base: "usd", quote: "jpy", amount: 2 });
+  assert.deepEqual(JSON.parse(outcome.text), {
+    ok: true,
+    ...valid,
+    amount: 2,
+    converted: 310.246,
+    source: "Frankfurter",
+    url: "https://api.frankfurter.dev/v2/rate/USD/JPY",
+  });
+  for (const response of [
+    new Response(null, { status: 503 }),
+    new Response("not JSON"),
+    Response.json({ ...valid, base: "CNY" }),
+    Response.json({ ...valid, quote: "CNY" }),
+    Response.json({ ...valid, date: "2026-02-31" }),
+    Response.json({ ...valid, rate: 0 }),
+    Response.json({ ...valid, rate: "1.2" }),
+  ]) {
+    const failed = await answerChatShortcut(
+      "查下美元对日元的汇率",
+      baseContext({ fetchImpl: async () => response }),
+      signal,
+    );
+    assert.match(failed ?? "", /暂时查不到 USD\/JPY/);
+    assert.doesNotMatch(failed ?? "", /155|≈/);
+  }
+  const stop = new AbortController();
+  await assert.rejects(
+    answerChatShortcut(
+      "CNY/USD",
+      baseContext({
+        fetchImpl: async () => {
+          stop.abort();
+          return Response.json(valid);
+        },
+      }),
+      stop.signal,
+    ),
+    { name: "AbortError" },
+  );
+});
+
 test("create_scheduled_task creates a draft chat automation and respects allowScheduleCreate", async () => {
   const created: BotAutomationInput[] = [];
   const automations: BotChatAutomationPort = {
@@ -157,6 +267,7 @@ test("create_scheduled_task creates a draft chat automation and respects allowSc
   assert.deepEqual(names, [
     "get_current_time",
     "get_weather",
+    "get_exchange_rate",
     "list_scheduled_tasks",
     "create_scheduled_task",
   ]);
@@ -190,7 +301,7 @@ test("create_scheduled_task creates a draft chat automation and respects allowSc
   const restricted = baseContext({ automations, allowScheduleCreate: false });
   assert.deepEqual(
     botChatTools(restricted).map((t) => t.name),
-    ["get_current_time", "get_weather", "list_scheduled_tasks"],
+    ["get_current_time", "get_weather", "get_exchange_rate", "list_scheduled_tasks"],
   );
   const blocked = await executeBotChatTool(
     call("create_scheduled_task", {

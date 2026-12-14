@@ -2215,6 +2215,27 @@ test("one pinned backup can replace the retry, never a reviewed, partial or bloc
   assert.deepEqual(models, ["main"]);
 });
 
+test("a direct exchange query stores a dated answer once without invoking a chat model", async (t) => {
+  const { rpc, scope, input, models } = await chatFixture(t);
+  const requests = [];
+  const originalFetch = globalThis.fetch;
+  t.mock.method(globalThis, "fetch", async (url, options) => {
+    if (String(url).startsWith("http://127.0.0.1:")) return originalFetch(url, options);
+    requests.push(String(url));
+    return Response.json({ date: "2026-12-11", base: "CNY", quote: "USD", rate: 0.14 });
+  });
+  const question = { ...input(), question: "看下 今天CNY对USD的汇率" };
+  const turn = await rpc.bots.ask(question);
+  assert.match(turn.answer, /1 CNY ≈ 0.14 USD/);
+  assert.match(turn.answer, /2026-12-11 参考汇率/);
+  assert.deepEqual(await rpc.bots.ask(question), turn);
+  const history = await rpc.bots.history({ ...scope, threadId: turn.threadId });
+  assert.equal(history.length, 1);
+  assert.equal(history[0].answer, turn.answer);
+  assert.deepEqual(requests, ["https://api.frankfurter.dev/v2/rate/CNY/USD"]);
+  assert.deepEqual(models, []);
+});
+
 test("chat shortcuts work on the first turn, use the current Bot and never send reminders to the model", async (t) => {
   const { rpc, scope, input, models } = await chatFixture(t);
   const q = { ...input(), question: "2分钟后给我发个hello" };

@@ -1,5 +1,6 @@
 import type { Tool, ToolCall } from "@earendil-works/pi-ai";
 import { redactSecrets } from "@kipivo/core";
+import { exchangeRateTool, lookupExchangeRate } from "./bot-exchange-rate.js";
 import {
   BotPlanScheduleSchema,
   type BotAutomation,
@@ -419,6 +420,7 @@ export function botChatTools(ctx: BotChatToolContext): Tool[] {
         additionalProperties: false,
       },
     },
+    exchangeRateTool,
   ];
   if (ctx.automations) {
     tools.push({
@@ -509,6 +511,11 @@ export async function executeBotChatTool(
         break;
       case "get_weather":
         outcome = await runGetWeather(args, ctx.fetchImpl ?? fetch, signal);
+        break;
+      case "get_exchange_rate":
+        outcome = {
+          text: JSON.stringify(await lookupExchangeRate(args, ctx.fetchImpl ?? fetch, signal)),
+        };
         break;
       case "list_scheduled_tasks":
         outcome = runListScheduledTasks(ctx);
