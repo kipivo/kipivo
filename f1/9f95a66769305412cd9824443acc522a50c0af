@@ -1,0 +1,16 @@
+apps/desktop/main.go
+  h_f0766e80fd3864 154
+apps/desktop/src/routes/(app)/_layout/route.tsx
+  h_f0766e80fd3864 2,8-10,37-38
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.6.24",
+  "base_commit_sha": "f19f95a66769305412cd9824443acc522a50c0af",
+  "prompts": {},
+  "humans": {
+    "h_f0766e80fd3864": {
+      "author": "Zack <heyloyep@gmail.com>"
+    }
+  }
+}
