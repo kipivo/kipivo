@@ -35,7 +35,10 @@ type workspaceHost struct {
 
 // Account.mu serializes identity changes. Never acquire it from a workspace
 // call, scheduler callback or run event while holding the gate.
-func (a *Account) activate(owner string) error {
+func (a *Account) activate(window context.Context, owner string) error {
+	if err := window.Err(); err != nil {
+		return err
+	}
 	if a.stopped || owner == "" {
 		return apperr.New(apperr.CodeStorageUnavailable, "workspace.unavailable")
 	}
@@ -96,7 +99,16 @@ func (a *Account) activate(owner string) error {
 			log.Print("preference queue unavailable")
 		}
 		h.owner = owner
+		if err := window.Err(); err != nil {
+			a.closeLocked()
+			return err
+		}
 		sched.Start(ctx)
+	}
+	a.window.mu.Lock()
+	defer a.window.mu.Unlock()
+	if err := window.Err(); err != nil {
+		return err
 	}
 	a.active.Store(&owner)
 	return nil
@@ -139,14 +151,6 @@ func (a *Account) shutdown() {
 	defer a.mu.Unlock()
 	a.stopped = true
 	a.deactivate()
-}
-
-// Closing the window locks the UI, but is not a sign-out on macOS.
-func (a *Account) lockWindow() {
-	a.mu.Lock()
-	a.cancelSocialLocked()
-	defer a.mu.Unlock()
-	a.active.Store(nil)
 }
 
 func (a *Account) selectNotification(raw string) bool {

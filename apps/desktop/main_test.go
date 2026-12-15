@@ -169,3 +169,26 @@ func TestProvidersBridgeSaveListAndDeleteWithMemoryCredentials(t *testing.T) {
 		t.Fatal("expected credential deleted from credential store")
 	}
 }
+
+func TestPackagedAccountOrigin(t *testing.T) {
+	original := packagedAccountURL
+	t.Cleanup(func() { packagedAccountURL = original })
+	t.Setenv("KIPIVO_ACCOUNT_URL", "")
+	check := func(want string) {
+		t.Helper()
+		a := &Account{baseURL: accountServiceURL()}
+		if got, err := a.ServiceURL(); err != nil || got != want {
+			t.Fatal("unexpected account service", err)
+		}
+	}
+	packagedAccountURL = ""
+	check("http://127.0.0.1:3001")
+	packagedAccountURL = "https://api.example.invalid"
+	check(packagedAccountURL)
+	t.Setenv("KIPIVO_ACCOUNT_URL", "https://override.example.invalid/")
+	check("https://override.example.invalid")
+	t.Setenv("KIPIVO_ACCOUNT_URL", "http://public.example.invalid")
+	if _, err := (&Account{baseURL: accountServiceURL()}).ServiceURL(); err == nil {
+		t.Fatal("insecure override accepted")
+	}
+}

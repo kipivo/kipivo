@@ -70,9 +70,10 @@ func (a *Account) SocialLogin(provider, owner string) (account.User, error) {
 	if err != nil {
 		return account.User{}, err
 	}
+	window := a.windowContext()
 	link := owner != ""
 	valid := func() bool {
-		if a.stopped {
+		if a.stopped || window.Err() != nil {
 			return false
 		}
 		if link {
@@ -85,7 +86,7 @@ func (a *Account) SocialLogin(provider, owner string) (account.User, error) {
 		a.mu.Unlock()
 		return account.User{}, apperr.New(apperr.CodeInvalidCredentials, "account.oauth_busy")
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Minute)
+	ctx, cancel := context.WithTimeout(window, 5*time.Minute)
 	defer cancel()
 	flow, err := a.client.NewBrowserFlow(ctx, origin, provider, owner)
 	if err != nil {
@@ -117,5 +118,5 @@ func (a *Account) SocialLogin(provider, owner string) (account.User, error) {
 	if link || err != nil {
 		return account.User{}, err
 	}
-	return a.finishLogin(origin, user, nil)
+	return a.finishLogin(window, origin, user, nil)
 }

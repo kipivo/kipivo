@@ -16,6 +16,8 @@ import (
 // pick up a different user's cookie between the session check and dispatch.
 type Account struct {
 	mu          sync.Mutex
+	window      windowSession
+	emailBusy   atomic.Bool
 	gate        sync.RWMutex
 	host        *workspaceHost
 	stopped     bool
@@ -60,17 +62,25 @@ func (a *Account) owns(owner string) bool {
 }
 
 func (a *Account) Session(baseURL string) (*account.User, error) {
+	ctx := a.windowContext()
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	if err := a.checkOrigin(baseURL); err != nil {
 		return nil, err
 	}
-	return a.restore(baseURL, "")
+	return a.restore(ctx, baseURL, "")
 }
 
-func (a *Account) restore(baseURL, expectedID string) (*account.User, error) {
-	user, err := a.client.Session(context.Background(), baseURL)
+func (a *Account) restore(ctx context.Context, baseURL, expectedID string) (*account.User, error) {
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
+	user, err := a.client.Session(ctx, baseURL)
 	if err != nil {
+		// Cancelling an in-flight Keychain read on close isn't a storage failure.
+		if ctx.Err() != nil {
+			return nil, ctx.Err()
+		}
 		var failure *apperr.Error
 		if errors.As(err, &failure) && failure.Code == apperr.CodeStorageUnavailable {
 			a.deactivate()
@@ -86,7 +96,7 @@ func (a *Account) restore(baseURL, expectedID string) (*account.User, error) {
 		a.deactivate()
 		return nil, nil
 	}
-	if err := a.activate(owner); err != nil {
+	if err := a.activate(ctx, owner); err != nil {
 		return nil, err
 	}
 	user.WorkspaceID = owner
@@ -95,12 +105,12 @@ func (a *Account) restore(baseURL, expectedID string) (*account.User, error) {
 
 // Require the stored cookie to resolve to the same user before unlocking.
 // Registration alone may not establish a session.
-func (a *Account) finishLogin(baseURL string, user account.User, err error) (account.User, error) {
+func (a *Account) finishLogin(ctx context.Context, baseURL string, user account.User, err error) (account.User, error) {
 	if err != nil {
 		return account.User{}, err
 	}
 	if user.ID != "" {
-		verified, err := a.restore(baseURL, user.ID)
+		verified, err := a.restore(ctx, baseURL, user.ID)
 		if err != nil {
 			return account.User{}, err
 		}
@@ -112,25 +122,33 @@ func (a *Account) finishLogin(baseURL string, user account.User, err error) (acc
 }
 
 func (a *Account) SignIn(in account.SignInInput) (account.User, error) {
+	ctx := a.windowContext()
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	if err := a.checkOrigin(in.BaseURL); err != nil {
 		return account.User{}, err
 	}
+	if err := ctx.Err(); err != nil {
+		return account.User{}, err
+	}
 	a.deactivate()
-	user, err := a.client.SignIn(context.Background(), in)
-	return a.finishLogin(in.BaseURL, user, err)
+	user, err := a.client.SignIn(ctx, in)
+	return a.finishLogin(ctx, in.BaseURL, user, err)
 }
 
 func (a *Account) SignUp(in account.SignUpInput) (account.User, error) {
+	ctx := a.windowContext()
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	if err := a.checkOrigin(in.BaseURL); err != nil {
 		return account.User{}, err
 	}
+	if err := ctx.Err(); err != nil {
+		return account.User{}, err
+	}
 	a.deactivate()
-	user, err := a.client.SignUp(context.Background(), in)
-	return a.finishLogin(in.BaseURL, user, err)
+	user, err := a.client.SignUp(ctx, in)
+	return a.finishLogin(ctx, in.BaseURL, user, err)
 }
 
 func (a *Account) SignOut(baseURL string) (account.SignOutResult, error) {
@@ -184,6 +202,9 @@ type PreferenceResult struct {
 func (a *Account) SyncPreferences(in PreferenceCommand) (PreferenceResult, error) {
 	a.mu.Lock()
 	defer a.mu.Unlock()
+	if err := a.checkOrigin(in.BaseURL); err != nil {
+		return PreferenceResult{}, err
+	}
 	var out PreferenceResult
 	ctx := context.Background()
 	owner := preferenceOwner(in.BaseURL, in.AccountID)
@@ -288,6 +309,9 @@ func (a *Account) SyncPreferences(in PreferenceCommand) (PreferenceResult, error
 func (a *Account) LoginSessions(baseURL, owner, revokeID string) ([]account.LoginSession, error) {
 	a.mu.Lock()
 	defer a.mu.Unlock()
+	if err := a.checkOrigin(baseURL); err != nil {
+		return nil, err
+	}
 	if !a.owns(preferenceOwner(baseURL, owner)) {
 		return nil, apperr.New(apperr.CodeInvalidCredentials, "account.session_changed")
 	}
@@ -299,5 +323,9 @@ func (a *Account) EmailCode(in account.EmailCodeInput) error {
 	if err != nil {
 		return err
 	}
-	return a.client.EmailCode(context.Background(), origin, in)
+	if !a.emailBusy.CompareAndSwap(false, true) {
+		return apperr.New(apperr.CodeRateLimited, "account.code_rate_limit")
+	}
+	defer a.emailBusy.Store(false)
+	return a.client.EmailCode(a.windowContext(), origin, in)
 }

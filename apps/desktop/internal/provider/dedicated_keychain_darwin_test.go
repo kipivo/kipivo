@@ -104,6 +104,24 @@ func TestDedicatedKeychainRoundTrip(t *testing.T) {
 	}
 	other := factory(service + ".other")
 	ctx := t.Context()
+	// Use separate handles so an instance mutex cannot mask an insert race.
+	start := make(chan struct{})
+	writes := make(chan error, 8)
+	for range cap(writes) {
+		go func() {
+			<-start
+			writes <- factory(service).Put(ctx, "concurrent", rand.Text())
+		}()
+	}
+	close(start)
+	for range cap(writes) {
+		if err := <-writes; err != nil {
+			t.Error(err)
+		}
+	}
+	if _, err := store.Get(ctx, "concurrent"); err != nil {
+		t.Fatal(err)
+	}
 	ref := "provider/测试 1"
 	for i := 0; i < 2; i++ {
 		value := rand.Text() + " 🧪"

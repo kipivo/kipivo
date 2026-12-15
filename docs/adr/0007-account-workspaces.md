@@ -14,4 +14,4 @@ A verified refresh for the same identity reuses the current services. Sign-out, 
 
 ## Consequences
 
-Closing the window alone keeps local scheduling active until the process exits. A temporary service outage after verification preserves the open workspace. Appearance remains local to the OS profile. The digest separates application state and provides no protection against direct access by the same OS user. Revisit this choice if the product needs workspace sharing or encrypted storage.
+Closing the window locks page access immediately. The native process keeps local scheduling active and checks the mounted account once a minute while the page is locked. Confirmed revocation, a different owner or a credential storage failure stops scheduling and closes the workspace. A temporary service outage leaves the workspace mounted. Only a new foreground verification can unlock the page. Appearance remains local to the OS profile. The digest separates application state and provides no protection against direct access by the same OS user. Revisit this choice if the product needs workspace sharing or encrypted storage.

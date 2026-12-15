@@ -101,7 +101,8 @@ jobs:
           curl --fail --silent --show-error --retry 5 --retry-connrefused --retry-delay 1 \
             "$BETTER_AUTH_URL/api/health" | grep -q '"ok":true'
           status=$(curl --silent --show-error --output /dev/null --write-out '%{http_code}' \
-            --request POST "$BETTER_AUTH_URL/api/rpc/me")
+            --header "Origin: $BETTER_AUTH_URL" --header 'Content-Type: application/json' \
+            --data '{"json":null}' "$BETTER_AUTH_URL/api/rpc/me")
           test "$status" = 401
 
   desktop:

@@ -6,7 +6,8 @@ export type Provider = "google" | "github";
 export const names = { google: "Google", github: "GitHub" };
 
 export function useAuthCapabilities(native: boolean, enabled: boolean) {
-  const [features, setFeatures] = useState<AuthCapabilities>();
+  const [features, setFeatures] = useState<AuthCapabilities | null>();
+  const [revision, setRevision] = useState(0);
   useEffect(() => {
     if (!enabled) return;
     let active = true;
@@ -17,17 +18,22 @@ export function useAuthCapabilities(native: boolean, enabled: boolean) {
           .then((r) => r.data);
     void request.then(
       (value) => {
-        if (active) setFeatures(value ?? undefined);
+        if (active) setFeatures(value ?? null);
       },
       () => {
-        if (active) setFeatures(undefined);
+        if (active) setFeatures(null);
       },
     );
     return () => {
       active = false;
     };
-  }, [native, enabled]);
+  }, [native, enabled, revision]);
   return {
+    failed: enabled && features === null,
+    retryCapabilities() {
+      setFeatures(undefined);
+      setRevision((n) => n + 1);
+    },
     emailCodes: enabled && features?.emailCodes === true,
     providers: (["google", "github"] as const).filter(
       (key) => enabled && features?.providers?.includes(key),
@@ -66,6 +72,8 @@ export async function startWebOAuth(provider: Provider, link: boolean) {
     errorCallbackURL: window.location.origin + "/login?oauth=failed",
   };
   const result = link ? await client.linkSocial(options) : await client.signIn.social(options);
+  if (link && (result.error?.status === 401 || result.error?.status === 403))
+    throw Error("reauthenticate");
   if (result.error || !result.data?.url) throw Error("oauth_failed");
 }
 

@@ -219,14 +219,17 @@ func TestE2EAccountBuiltAPI(t *testing.T) {
 	if revoke == "" {
 		t.Fatal("no second session")
 	}
+	b.lockWindow(b.windowContext())
 	if _, err := a.LoginSessions(origin, user.ID, revoke); err != nil {
 		t.Fatal(err)
 	}
+	b.checkBackgroundSession(t.Context())
+	if b.host.store != nil || a.host.store == nil {
+		t.Fatal("background revocation did not release only the target workspace")
+	}
+	b.openWindow()
 	if got, err := b.Session(origin); err != nil || got != nil {
 		t.Fatal("remote session still valid")
-	}
-	if b.host.store != nil || a.host.store == nil {
-		t.Fatal("revocation did not release only the target workspace")
 	}
 	if _, err := b.SignIn(account.SignInInput{BaseURL: origin, Email: email, Password: password}); err != nil {
 		t.Fatal(err)

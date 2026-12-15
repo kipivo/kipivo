@@ -1,4 +1,9 @@
-import { createAuth, type SendCode, type SocialProviders } from "@kipivo/auth/server";
+import {
+  allowedOrigins,
+  createAuth,
+  type SendCode,
+  type SocialProviders,
+} from "@kipivo/auth/server";
 import {
   deleteUserPreference,
   getUserPreference,
@@ -6,7 +11,7 @@ import {
   type Database,
 } from "@kipivo/db";
 import { RPCHandler } from "@orpc/server/fetch";
-import { Hono } from "hono";
+import { Hono, type MiddlewareHandler } from "hono";
 import { z } from "zod";
 import { authRoutes } from "./routes/auth";
 import { router } from "./rpc";
@@ -33,6 +38,24 @@ export function createApi(
   const rpc = new RPCHandler(router);
   const app = new Hono();
 
+  const origins = new Set(allowedOrigins(baseURL));
+  const requireJsonWrite: MiddlewareHandler = async (c, next) => {
+    if (["GET", "HEAD", "OPTIONS"].includes(c.req.method)) return next();
+    if (!origins.has(c.req.header("origin") ?? "")) return c.json({ error: "INVALID_ORIGIN" }, 403);
+    const type = c.req.header("content-type")?.split(";", 1)[0]?.trim().toLowerCase();
+    // oRPC omits Content-Type for me(), which takes no input.
+    if (
+      c.req.method === "POST" &&
+      c.req.path === `${rpcPrefix}/me` &&
+      type === undefined &&
+      c.req.raw.body === null
+    )
+      return next();
+    if (type !== "application/json") return c.json({ error: "UNSUPPORTED_MEDIA_TYPE" }, 415);
+    return next();
+  };
+  app.use("/api/sync/*", requireJsonWrite);
+  app.use(`${rpcPrefix}/*`, requireJsonWrite);
   app.get("/api/health", (c) => c.json({ ok: true }));
   app.route(
     "/api/auth",

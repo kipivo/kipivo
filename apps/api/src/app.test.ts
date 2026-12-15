@@ -36,7 +36,7 @@ function rpcClient(
   const link = new RPCLink({
     origin,
     url: "/api/rpc",
-    headers: cookie ? { cookie } : {},
+    headers: { origin, ...(cookie ? { cookie } : {}) },
     fetch: async (url, init) => {
       const response = await handler(new Request(url, init));
       onResponse?.(response);
@@ -70,13 +70,26 @@ test("Hono serves health and keeps unknown routes out of auth and RPC", async ()
     "/api/rpc-other/me",
     "/api/auth-other/get-session",
   ]) {
-    const response = await api(new Request(origin + path, { method: "POST" }));
+    const response = await api(
+      new Request(origin + path, {
+        method: "POST",
+        headers: { origin, "content-type": "application/json" },
+      }),
+    );
     expect(response.status).toBe(404);
   }
 });
 
 test("RPC requires a valid Better Auth session", async () => {
   await expectUnauthorized(rpcClient());
+  const response = await api(
+    new Request(`${origin}/api/rpc/me`, {
+      method: "POST",
+      headers: { origin, "content-type": "application/json" },
+      body: JSON.stringify({ json: null }),
+    }),
+  );
+  expect(response.status).toBe(401);
 });
 
 test("rejects missing credentials and insecure public origins", () => {
@@ -415,6 +428,35 @@ test("synced non-sensitive preferences require auth, detect revision conflicts, 
       }),
     );
 
+  // Rejected writes must not create a preference or refresh a session.
+  for (const [method, path] of [
+    ["PUT", "sync/preferences"],
+    ["DELETE", "sync/preferences"],
+    ["POST", "rpc/me"],
+    ["PATCH", "sync/preferences"],
+    ["POST", "rpc/future"],
+  ] as const) {
+    for (const [from, media, expected] of [
+      [undefined, "application/json", 403],
+      ["https://untrusted.example", "application/json", 403],
+      ["null", "application/json", 403],
+      [origin, "text/plain", 415],
+      [origin, undefined, 415],
+    ] as const) {
+      const headers = new Headers({ cookie: cookieA });
+      if (from) headers.set("origin", from);
+      if (media) headers.set("content-type", media);
+      const blocked = await api(
+        new Request(`${origin}/api/${path}`, {
+          method,
+          headers,
+          body: new TextEncoder().encode(JSON.stringify({ theme: "dark", expectedRevision: 0 })),
+        }),
+      );
+      expect(blocked.status).toBe(expected);
+      expect(blocked.headers.has("set-cookie")).toBe(false);
+    }
+  }
   // Initial state is unsynced.
   const initialA = await syncReq("GET", cookieA);
   expect(initialA.status).toBe(200);
@@ -425,6 +467,18 @@ test("synced non-sensitive preferences require auth, detect revision conflicts, 
     updatedAt: null,
   });
 
+  const preview = await api(
+    new Request(`${origin}/api/sync/preferences`, {
+      method: "PUT",
+      headers: {
+        cookie: cookieA,
+        origin: "http://127.0.0.1:5173",
+        "content-type": "application/json; charset=utf-8",
+      },
+      body: "{}",
+    }),
+  );
+  expect(preview.status).toBe(400);
   // First PUT creates revision 1.
   const put1 = await syncReq("PUT", cookieA, { theme: "dark", expectedRevision: 0 });
   expect(put1.status).toBe(200);
@@ -457,7 +511,7 @@ test("synced non-sensitive preferences require auth, detect revision conflicts, 
   expect((await initialB.json()) as { synced: boolean }).toMatchObject({ synced: false });
 
   // Older client deleting without expectedRevision gets 400 with current state.
-  const missingRevDel = await syncReq("DELETE", cookieA);
+  const missingRevDel = await syncReq("DELETE", cookieA, {});
   expect(missingRevDel.status).toBe(400);
 
   // G3 tombstone sequence on a fresh account:
@@ -751,6 +805,7 @@ test("desktop sign-in requires the verifier and state cookie, consumes once, and
   const results = await Promise.all([flow.redeem(), flow.redeem()]);
   expect(results.map((r) => r.status).sort()).toEqual([200, 400]);
   const signed = results.find((r) => r.ok)!;
+  expect(signed.headers.getSetCookie()).toHaveLength(1);
   const cookie = cookies(signed);
   const body = await signed.json();
   expect(Object.keys(body)).toEqual(["user"]);
@@ -769,6 +824,46 @@ test("desktop sign-in requires the verifier and state cookie, consumes once, and
   expect((await call("methods", undefined, cookie)).status).toBe(401);
   expect((await (await native("google")).redeem(undefined, "")).ok).toBe(false);
   expect((await native("google", "", true)).cancelled).toBe(true);
+});
+
+test("web and desktop linking require a fresh session even while the account remains signed in", async ({
+  onTestFinished,
+}) => {
+  onTestFinished(() => {
+    vi.unstubAllGlobals();
+  });
+  const { call, email } = socialFixture();
+  const signup = await call("sign-up/email", {
+    email,
+    name: "Example",
+    password: crypto.randomUUID(),
+  });
+  const cookie = cookies(signup);
+  const owner = (await signup.json()).user.id;
+  await client.db
+    .update(schema.session)
+    .set({ createdAt: new Date(Date.now() - 48 * 60 * 60 * 1000) })
+    .where(eq(schema.session.userId, owner));
+  expect((await call("methods", undefined, cookie)).status).toBe(200);
+  const web = await call(
+    "link-social",
+    { provider: "github", callbackURL: origin + "/login" },
+    cookie,
+  );
+  expect(web.status).toBe(403);
+  const desktop = await call(
+    "desktop/start",
+    {
+      provider: "github",
+      port: 51234,
+      challenge: randomBytes(32).toString("base64url"),
+      link: true,
+    },
+    cookie,
+  );
+  expect(desktop.status).toBe(403);
+  expect(await desktop.json()).toEqual({ error: "reauthenticate" });
+  expect((await (await call("methods", undefined, cookie)).json()).accounts).toEqual([]);
 });
 
 test("web email collisions require explicit linking and desktop link keeps the original account", async ({
@@ -868,4 +963,30 @@ test("a desktop ticket expires independently of the provider session", async ({
   expect(response.status).toBe(400);
   expect((await response.json()).error).toBe("expired");
   expect(response.headers.has("set-cookie")).toBe(false);
+});
+
+test("failed email delivery keeps the acknowledgement and logs only a safe diagnostic", async ({
+  onTestFinished,
+}) => {
+  const log = vi.spyOn(console, "error").mockImplementation(() => {});
+  onTestFinished(() => {
+    log.mockRestore();
+  });
+  const handler = createApi(client.db, origin, secret, async (email, otp) => {
+    throw Error(email + otp);
+  });
+  const response = await request(
+    "sign-up/email",
+    {
+      name: "Delivery test",
+      email: crypto.randomUUID() + "@example.invalid",
+      password: crypto.randomUUID(),
+    },
+    "",
+    origin,
+    handler,
+  );
+  expect(response.ok).toBe(true);
+  expect(cookies(response)).toBe("");
+  expect(log.mock.calls).toEqual([["Account email delivery failed", { reason: "unknown" }]]);
 });

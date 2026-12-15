@@ -66,6 +66,7 @@ test("SMTP parses the port and defaults to an unauthenticated relay on port 587"
     host: smtp.SMTP_HOST,
     from: smtp.SMTP_FROM,
     port: 587,
+    requireTLS: true,
     auth: undefined,
   });
   expect(loadEmailEnv({ ...smtp, SMTP_PORT: "465" })).toMatchObject({ port: 465 });

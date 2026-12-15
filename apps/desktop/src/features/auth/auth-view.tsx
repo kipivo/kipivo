@@ -35,7 +35,10 @@ export function AuthView({ onBack }: { onBack?: () => void } = {}) {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
 
-  const { emailCodes, providers } = useAuthCapabilities(native, !!apiUrl && !cleanup);
+  const { emailCodes, providers, failed, retryCapabilities } = useAuthCapabilities(
+    native,
+    !!apiUrl && !cleanup,
+  );
   const [recovery, setRecovery] = useState<"verify" | "sent" | "reset" | null>(null);
 
   function handleSubmit(event: FormEvent) {
@@ -74,6 +77,16 @@ export function AuthView({ onBack }: { onBack?: () => void } = {}) {
         className="rounded-2xl border border-line bg-surface p-5 text-left shadow-picker [@media(max-height:740px)]:p-3"
       >
         {notice && <output className="mb-3 block text-xs text-secondary">{notice}</output>}
+        {failed && (
+          <button
+            type="button"
+            disabled={submitting}
+            onClick={retryCapabilities}
+            className="mb-3 w-full text-center text-xs text-accent"
+          >
+            登录方式加载失败，点击重试
+          </button>
+        )}
         {cleanup && (
           <button
             type="button"
@@ -85,23 +98,17 @@ export function AuthView({ onBack }: { onBack?: () => void } = {}) {
           </button>
         )}
         {user ? (
-          <div className="space-y-4">
+          <div key={JSON.stringify([apiUrl, user.id])} className="space-y-4">
             <div>
               <p className="text-xs text-secondary">当前已登录</p>
               <p className="mt-1 text-sm font-semibold text-ink">{user.name}</p>
               <p className="text-xs text-secondary">{user.email}</p>
             </div>
             {providers.length > 0 && (
-              <LoginMethodsPanel
-                key={user.id}
-                providers={providers}
-                native={native}
-                owner={user.id}
-              />
+              <LoginMethodsPanel providers={providers} native={native} owner={user.id} />
             )}
-            {native && <SessionList key={apiUrl + user.id} baseUrl={apiUrl} owner={user.id} />}
+            {native && <SessionList baseUrl={apiUrl} owner={user.id} />}
             <PreferencePanel
-              key={JSON.stringify([apiUrl, user.id])}
               baseUrl={apiUrl.trim()}
               accountId={user.id}
               native={native}
@@ -273,7 +280,10 @@ export function AuthView({ onBack }: { onBack?: () => void } = {}) {
                 <button
                   type="button"
                   disabled={submitting}
-                  onClick={retry}
+                  onClick={() => {
+                    if (failed) retryCapabilities();
+                    retry();
+                  }}
                   className="w-full text-center text-xs text-secondary hover:text-ink"
                 >
                   重新检查登录状态

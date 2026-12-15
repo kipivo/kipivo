@@ -1069,3 +1069,64 @@ test("E19 web only offers configured providers and preserves the recovery path",
   await expect(page.getByRole("alert")).toContainText("原方式登录");
   await expect(page.getByLabel("邮箱")).toBeEnabled();
 });
+
+test("E19 login capabilities can recover independently without clearing the form", async ({
+  page,
+}) => {
+  let available = false;
+  await page.route("**/api/auth/**", async (route) => {
+    const path = new URL(route.request().url()).pathname;
+    if (path.endsWith("/capabilities"))
+      return available
+        ? route.fulfill({ json: { providers: ["github"], emailCodes: true } })
+        : route.fulfill({ status: 503, json: {} });
+    return route.fulfill({ json: null });
+  });
+  await page.goto("/login");
+  const retry = page.getByRole("button", { name: "登录方式加载失败，点击重试" });
+  await expect(retry).toBeVisible();
+  await page.getByLabel("邮箱").fill("test@example.invalid");
+  available = true;
+  await retry.click();
+  await expect(page.getByRole("button", { name: "使用 GitHub 登录" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "忘记密码？" })).toBeVisible();
+  await expect(page.getByLabel("邮箱", { exact: true })).toHaveValue("test@example.invalid");
+  await expect(retry).toHaveCount(0);
+});
+
+test("E19 retrying session verification also restores the available login methods", async ({
+  page,
+}) => {
+  let offline = true;
+  await page.route("**/api/auth/**", async (route) => {
+    if (offline) return route.fulfill({ status: 503, json: {} });
+    if (new URL(route.request().url()).pathname.endsWith("/capabilities"))
+      return route.fulfill({ json: { providers: ["google"], emailCodes: true } });
+    return route.fulfill({ json: null });
+  });
+  await page.goto("/login");
+  await expect(page.getByText("登录方式加载失败，点击重试")).toBeVisible();
+  offline = false;
+  await page.getByRole("button", { name: "重新检查登录状态" }).click();
+  await expect(page.getByRole("button", { name: "使用 Google 登录" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "忘记密码？" })).toBeVisible();
+});
+
+test("E19 stale web sessions get a reauthentication prompt when linking", async ({ page }) => {
+  const user = { id: "one", name: "Test", email: "one@example.invalid" };
+  await page.route("**/api/**", async (route) => {
+    const path = new URL(route.request().url()).pathname;
+    if (path.endsWith("/get-session"))
+      return route.fulfill({ json: { user, session: { userId: user.id } } });
+    if (path.endsWith("/capabilities"))
+      return route.fulfill({ json: { providers: ["github"], emailCodes: false } });
+    if (path.endsWith("/methods")) return route.fulfill({ json: { password: true, accounts: [] } });
+    if (path.endsWith("/link-social"))
+      return route.fulfill({ status: 403, json: { code: "SESSION_NOT_FRESH" } });
+    return route.fulfill({ json: { synced: false, theme: "system", revision: 0 } });
+  });
+  await page.goto("/login");
+  const panel = page.getByRole("region", { name: "登录方式" });
+  await panel.getByRole("button", { name: "绑定 GitHub" }).click();
+  await expect(panel.getByRole("alert")).toContainText("请重新登录");
+});

@@ -35,12 +35,12 @@ func TestAccountWorkspaces(t *testing.T) {
 		t.Fatal(err)
 	}
 	first := preferenceOwner("https://one.invalid", "alice")
-	if err := a.activate(first); err != nil {
+	if err := a.activate(a.windowContext(), first); err != nil {
 		t.Fatal(err)
 	}
 	dir := h.chat.dataDir
 	db := h.store
-	if err := a.activate(first); err != nil || h.store != db {
+	if err := a.activate(a.windowContext(), first); err != nil || h.store != db {
 		t.Fatal("refresh replaced the workspace")
 	}
 	conv, err := h.chat.CreateConversation(chat.CreateInput{})
@@ -81,7 +81,7 @@ func TestAccountWorkspaces(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, other := range []string{preferenceOwner("https://one.invalid", "bob"), preferenceOwner("https://two.invalid", "alice")} {
-		if err = a.activate(other); err != nil {
+		if err = a.activate(a.windowContext(), other); err != nil {
 			t.Fatal(err)
 		}
 		if list, err := h.bots.ListBots(); err != nil || len(list) != 1 {
@@ -110,7 +110,7 @@ func TestAccountWorkspaces(t *testing.T) {
 		}
 		a.deactivate()
 	}
-	if err = a.activate(first); err != nil {
+	if err = a.activate(a.windowContext(), first); err != nil {
 		t.Fatal(err)
 	}
 	if list, err := h.schedules.ListSchedules(); err != nil || len(list) != 1 {
@@ -139,7 +139,7 @@ func TestAccountWorkspaces(t *testing.T) {
 func TestWorkspaceGateDrainsActiveCalls(t *testing.T) {
 	a := testHost(t)
 	first := preferenceOwner("https://one.invalid", "alice")
-	if err := a.activate(first); err != nil {
+	if err := a.activate(a.windowContext(), first); err != nil {
 		t.Fatal(err)
 	}
 	entered, leave, done := make(chan struct{}), make(chan struct{}), make(chan struct{})

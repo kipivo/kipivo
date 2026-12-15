@@ -99,7 +99,10 @@ func (k *dedicatedKeychain) open(ctx context.Context) (*keychainAPI, uintptr, er
 	return api, kc, nil
 }
 
-const errSecItemNotFound = -25300
+const (
+	errSecItemNotFound  = -25300
+	errSecDuplicateItem = -25299
+)
 
 // Metadata lookups should never ask macOS to decrypt the password.
 func (k *dedicatedKeychain) withItem(ctx context.Context, ref string, action func(*keychainAPI, uintptr, uintptr) error) error {
@@ -127,17 +130,26 @@ func (k *dedicatedKeychain) Put(ctx context.Context, ref, secret string) error {
 	if ref == "" || strings.TrimSpace(secret) == "" {
 		return apperr.New(apperr.CodeInvalidCredentials, "provider.invalid_credential_ref")
 	}
-	return k.withItem(ctx, ref, func(api *keychainAPI, kc, item uintptr) error {
-		var status int32
-		if item == 0 {
-			status = api.add(kc, uint32(len(k.service)), k.service, uint32(len(ref)), ref, uint32(len(secret)), secret, nil)
-		} else {
-			status = api.modify(item, 0, uint32(len(secret)), secret)
-		}
-		if status != 0 {
-			return apperr.New(apperr.CodeStorageUnavailable, "provider.keychain_write_failed")
+	failed := apperr.New(apperr.CodeStorageUnavailable, "provider.keychain_write_failed")
+	modify := func(api *keychainAPI, _ uintptr, item uintptr) error {
+		if item == 0 || api.modify(item, 0, uint32(len(secret)), secret) != 0 {
+			return failed
 		}
 		return nil
+	}
+	return k.withItem(ctx, ref, func(api *keychainAPI, kc, item uintptr) error {
+		if item != 0 {
+			return modify(api, kc, item)
+		}
+		switch api.add(kc, uint32(len(k.service)), k.service, uint32(len(ref)), ref, uint32(len(secret)), secret, nil) {
+		case 0:
+			return nil
+		case errSecDuplicateItem:
+			// Another handle inserted the same service/ref after our lookup.
+			return k.withItem(ctx, ref, modify)
+		default:
+			return failed
+		}
 	})
 }
 

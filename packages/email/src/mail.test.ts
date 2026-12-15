@@ -1,5 +1,5 @@
 import { afterEach, expect, test, vi } from "vitest";
-import { createMailer } from "./index";
+import { createMailer, deliveryDiagnostic } from "./index";
 import { loadEmailEnv } from "./env";
 
 const settings = {
@@ -90,4 +90,49 @@ test.each([465, 587])("SMTP enforces TLS on port %i and hides relay errors", asy
     /^SMTP delivery failed$/,
   );
   expect(smtp.sendMail).toHaveBeenCalledTimes(1);
+});
+
+test("SMTP plaintext requires explicit local opt-in and never permits credentials", () => {
+  const local = { SMTP_HOST: "127.0.0.1", SMTP_FROM: settings.RESEND_FROM, SMTP_PORT: "1025" };
+  expect(loadEmailEnv(local)).toMatchObject({ requireTLS: true });
+  const optIn = { ...local, SMTP_ALLOW_PLAINTEXT_LOCAL: "true" };
+  createMailer(loadEmailEnv(optIn));
+  expect(smtp.createTransport).toHaveBeenCalledWith(
+    expect.objectContaining({ secure: false, requireTLS: false }),
+  );
+  for (const override of [
+    { SMTP_HOST: "smtp.example.invalid" },
+    { SMTP_PORT: "465" },
+    { SMTP_USER: "test", SMTP_PASSWORD: crypto.randomUUID() },
+    { SMTP_ALLOW_PLAINTEXT_LOCAL: "typo" },
+  ]) {
+    expect(() => loadEmailEnv({ ...optIn, ...override })).toThrow("SMTP_ALLOW_PLAINTEXT_LOCAL");
+  }
+});
+
+test("delivery diagnostics only include known error codes and status numbers", async () => {
+  const send = createMailer(
+    loadEmailEnv({ SMTP_HOST: "smtp.invalid", SMTP_FROM: settings.RESEND_FROM }),
+  )!;
+  const recipient = "example@example.invalid";
+  const unsafe = recipient + crypto.randomUUID();
+  smtp.sendMail.mockRejectedValueOnce({ code: "EAUTH", responseCode: 535, response: unsafe });
+  expect(await send(recipient, "123456", "forget-password").catch(deliveryDiagnostic)).toEqual({
+    provider: "SMTP",
+    reason: "EAUTH",
+    status: 535,
+  });
+  smtp.sendMail.mockRejectedValueOnce({ code: unsafe, responseCode: 123456 });
+  expect(await send(recipient, "123456", "forget-password").catch(deliveryDiagnostic)).toEqual({
+    provider: "SMTP",
+    reason: "smtp",
+  });
+  vi.stubGlobal("fetch", async () => new Response(unsafe, { status: 429 }));
+  const resend = createMailer(loadEmailEnv(settings))!;
+  expect(await resend(recipient, "123456", "forget-password").catch(deliveryDiagnostic)).toEqual({
+    provider: "Resend",
+    reason: "http",
+    status: 429,
+  });
+  expect(deliveryDiagnostic(new Error(unsafe))).toEqual({ reason: "unknown" });
 });

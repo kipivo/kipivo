@@ -11,6 +11,47 @@ export type SendCode = (
 type Deliver = (message: { to: string; subject: string; text: string }) => Promise<void>;
 const resendReceipt = z.object({ id: z.string().trim().min(1) });
 
+// Provider messages, addresses and OTPs never enter the diagnostic object.
+class DeliveryFailure extends Error {
+  constructor(
+    readonly provider: "SMTP" | "Resend",
+    readonly reason: string,
+    readonly status?: number,
+  ) {
+    super(provider + " delivery failed");
+  }
+}
+
+export function deliveryDiagnostic(error: unknown) {
+  if (!(error instanceof DeliveryFailure)) return { reason: "unknown" };
+  return { provider: error.provider, reason: error.reason, status: error.status };
+}
+
+function smtpFailure(error: unknown) {
+  const { code, responseCode } =
+    error && typeof error === "object" ? (error as { code?: unknown; responseCode?: unknown }) : {};
+  const allowed = [
+    "EAUTH",
+    "ECONNECTION",
+    "ETIMEDOUT",
+    "EENVELOPE",
+    "ETLS",
+    "EDNS",
+    "ESOCKET",
+    "EMESSAGE",
+    "ECONNREFUSED",
+  ];
+  const reason = typeof code === "string" && allowed.includes(code) ? code : "smtp";
+  const status =
+    typeof responseCode === "number" &&
+    Number.isInteger(responseCode) &&
+    responseCode >= 400 &&
+    responseCode <= 599
+      ? responseCode
+      : undefined;
+  return new DeliveryFailure("SMTP", reason, status);
+}
+
 function resendDelivery(apiKey: string, from: string): Deliver {
   return async ({ to, subject, text }) => {
     const response = await fetch("https://api.resend.com/emails", {
@@ -27,7 +68,11 @@ function resendDelivery(apiKey: string, from: string): Deliver {
     // Only a message ID confirms acceptance. Never surface the provider's response body.
     const receipt: unknown = response?.ok ? await response.json().catch(() => null) : null;
     if (!resendReceipt.safeParse(receipt).success) {
-      throw new Error("Resend delivery failed");
+      throw new DeliveryFailure(
+        "Resend",
+        !response ? "network" : response.ok ? "receipt" : "http",
+        response?.status,
+      );
     }
   };
 }
@@ -37,12 +82,13 @@ function smtpDelivery({
   port,
   from,
   auth,
+  requireTLS,
 }: Extract<EmailEnv, { provider: "smtp" }>): Deliver {
   const transport = nodemailer.createTransport({
     host,
     port,
     secure: port === 465,
-    requireTLS: true,
+    requireTLS,
     auth,
     disableFileAccess: true,
     disableUrlAccess: true,
@@ -52,9 +98,8 @@ function smtpDelivery({
   return async (message) => {
     try {
       await transport.sendMail({ from, ...message });
-    } catch {
-      // SMTP replies may echo recipient details.
-      throw new Error("SMTP delivery failed");
+    } catch (error) {
+      throw smtpFailure(error);
     }
   };
 }

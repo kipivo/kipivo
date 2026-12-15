@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"log"
 	"os"
 	"path/filepath"
@@ -15,6 +16,17 @@ import (
 )
 
 const themeFileName = "theme"
+
+// Set with -X main.packagedAccountURL during release packaging. Development
+// builds keep the loopback default when both settings are empty.
+var packagedAccountURL string
+
+func accountServiceURL() string {
+	if origin := strings.TrimSpace(os.Getenv("KIPIVO_ACCOUNT_URL")); origin != "" {
+		return origin
+	}
+	return packagedAccountURL
+}
 
 type Desktop struct {
 	dataDir    string
@@ -103,12 +115,17 @@ func main() {
 	workspace := &workspaceHost{root: dataDir, credentials: credentials}
 	accountBridge := &Account{
 		client:      account.NewProfileClient(credentials(storage.DesktopIdentifier+".account"), accountDir),
-		baseURL:     os.Getenv("KIPIVO_ACCOUNT_URL"),
+		baseURL:     accountServiceURL(),
 		host:        workspace,
 		openBrowser: mygo.Shell.OpenExternal,
 	}
 	mygo.Intercept(accountBridge.requireSession)
-	cleanup := accountBridge.shutdown
+	watchCtx, stopWatching := context.WithCancel(context.Background())
+	go accountBridge.watchBackgroundSession(watchCtx)
+	cleanup := func() {
+		stopWatching()
+		accountBridge.shutdown()
+	}
 	defer cleanup()
 
 	var (
@@ -132,6 +149,7 @@ func main() {
 			existing.Focus()
 			return
 		}
+		window := accountBridge.openWindow()
 		w := mygo.NewWindow(mygo.WindowOptions{
 			Title: "Kipivo",
 			URL:   "/",
@@ -147,11 +165,14 @@ func main() {
 		})
 		w.OnClosed(func() {
 			winMu.Lock()
-			if mainWin == w {
-				accountBridge.lockWindow()
+			closed := mainWin == w
+			if closed {
 				mainWin = nil
 			}
 			winMu.Unlock()
+			if closed {
+				accountBridge.lockWindow(window)
+			}
 		})
 		winMu.Lock()
 		mainWin = w

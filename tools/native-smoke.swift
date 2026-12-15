@@ -3,7 +3,7 @@ import AppKit
 import Foundation
 
 enum SmokeFailure: Error {
-    case otherInstance, unexpectedArtifact, windowTimeout, quitTimeout, failedExit, unexpectedWorkspace, sessionLookup
+    case unexpectedArtifact, windowTimeout, quitTimeout, failedExit, unexpectedWorkspace, sessionLookup
 }
 
 func visibleWindow(_ pid: pid_t) -> Bool {
@@ -35,17 +35,18 @@ func smoke() throws {
     let app = root.appendingPathComponent("apps/desktop/build/darwin-\(CommandLine.arguments.dropFirst().first ?? "arm64")/Kipivo.app")
     guard let bundle = Bundle(url: app), bundle.bundleIdentifier == id,
           let executable = bundle.executableURL else { throw SmokeFailure.unexpectedArtifact }
-    guard NSRunningApplication.runningApplications(withBundleIdentifier: id).isEmpty else {
-        throw SmokeFailure.otherInstance
-    }
-    let home = fileManager.temporaryDirectory.appendingPathComponent(UUID().uuidString)
-    try fileManager.createDirectory(at: home, withIntermediateDirectories: false)
+    // A short private XDG runtime directory isolates MyGo's instance socket
+    // from the installed app even when both have the same bundle identifier.
+    let home = URL(fileURLWithPath: "/private/tmp").appendingPathComponent(UUID().uuidString)
+    try fileManager.createDirectory(at: home, withIntermediateDirectories: false, attributes: [.posixPermissions: 0o700])
+    let packaged = ProcessInfo.processInfo.environment["KIPIVO_BUILD_ACCOUNT_URL"] ?? "http://127.0.0.1:3001"
     defer { try? fileManager.removeItem(at: home) }
     // HOME alone doesn't isolate the login keychain. Only acknowledge the
     // expected session lookup and simulate errSecItemNotFound.
     let stub = """
     #!/bin/sh
     [ "$1" = find-generic-password ] && [ "$2" = -s ] && [ "$3" = "\(id).account" ] || exit 1
+    [ "$4" = -a ] && [ "$5" = "account/session/$EXPECTED_ORIGIN" ] || exit 1
     : > "$HOME/session-checked"
     exit 44
     """
@@ -57,7 +58,15 @@ func smoke() throws {
         let process = Process()
         process.executableURL = URL(fileURLWithPath: "/usr/bin/sandbox-exec")
         process.arguments = ["-p", "(version 1)(allow default)(deny network-outbound (remote ip \"*:*\"))", executable.path]
-        process.environment = ["HOME": home.path, "CFFIXED_USER_HOME": home.path, "PATH": home.path]
+        let override = "https://override.example.invalid"
+        var env = ["HOME": home.path, "CFFIXED_USER_HOME": home.path, "PATH": home.path,
+                   "XDG_RUNTIME_DIR": home.path, "TMPDIR": home.path,
+                   "EXPECTED_ORIGIN": packaged.hasSuffix("/") ? String(packaged.dropLast()) : packaged]
+        if attempt == 2 {
+            env["KIPIVO_ACCOUNT_URL"] = override
+            env["EXPECTED_ORIGIN"] = override
+        }
+        process.environment = env
         let start = ProcessInfo.processInfo.systemUptime
         try process.run()
         defer { if process.isRunning { process.terminate(); process.waitUntilExit() } }

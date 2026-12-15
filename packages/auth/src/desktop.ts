@@ -6,8 +6,8 @@ type Auth = ReturnType<typeof createAuth>;
 type Start = { provider: SocialProvider; port: number; challenge: string; link: boolean };
 const digest = (value: string) => createHash("sha256").update(value).digest("base64url");
 const privateHeaders = { "Cache-Control": "no-store", "Referrer-Policy": "no-referrer" };
-const failed = (error = "oauth_failed") =>
-  Response.json({ error }, { status: 400, headers: privateHeaders });
+const failed = (error = "oauth_failed", status = 400) =>
+  Response.json({ error }, { status, headers: privateHeaders });
 
 function requestHeaders(req: Request, origin: string) {
   return new Headers({
@@ -44,7 +44,9 @@ export function desktopOAuth(auth: Auth, origin: string) {
         }),
       }),
     );
-    if (!result.ok) return failed(link ? "reauthenticate" : "oauth_failed");
+    if (link && (result.status === 401 || result.status === 403))
+      return failed("reauthenticate", result.status);
+    if (!result.ok) return failed();
     const data = (await result.json()) as { url?: string };
     const state = data.url && URL.parse(data.url)?.searchParams.get("state");
     const cookies = result.headers.getSetCookie();

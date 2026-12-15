@@ -3,6 +3,14 @@ import { readFileSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { createHash } from "node:crypto";
 
+export function accountBuildFlags(origin: string | undefined, flags = "") {
+  if (!origin) return flags;
+  const url = URL.parse(origin);
+  if (!url || url.protocol !== "https:" || (origin !== url.origin && origin !== url.origin + "/"))
+    throw Error("KIPIVO_BUILD_ACCOUNT_URL must be a canonical HTTPS origin");
+  return [flags, "-X main.packagedAccountURL=" + url.origin].filter(Boolean).join(" ");
+}
+
 export function patchNumber(version: string) {
   if (!/^0\.1\.(0|[1-9]\d*)$/.test(version)) throw Error("Expected a numeric 0.1.x version");
   const patch = Number(version.slice(4));
@@ -42,6 +50,13 @@ if (import.meta.main) {
     const identity = process.env.KIPIVO_SIGNING_IDENTITY?.trim() || "-";
     execFileSync("go", ["tool", "mygo", "build", "-sign", identity, "-skip-notarize"], {
       cwd: dir,
+      env: {
+        ...process.env,
+        MYGO_LDFLAGS: accountBuildFlags(
+          process.env.KIPIVO_BUILD_ACCOUNT_URL,
+          process.env.MYGO_LDFLAGS,
+        ),
+      },
       stdio: "inherit",
     });
     const property = (key: string) =>

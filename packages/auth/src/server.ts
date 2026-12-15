@@ -1,7 +1,8 @@
 import type { Database } from "@kipivo/db";
-import type { SendCode } from "@kipivo/email";
+import { deliveryDiagnostic, type SendCode } from "@kipivo/email";
 import * as schema from "@kipivo/db/schema";
 import { emailOTP } from "better-auth/plugins/email-otp";
+import { createAuthMiddleware, freshSessionMiddleware } from "better-auth/api";
 import { betterAuth } from "better-auth";
 import { drizzleAdapter } from "better-auth/adapters/drizzle";
 
@@ -60,6 +61,15 @@ export function createAuth(
     secret,
     database: drizzleAdapter(db, { provider: "pg", schema, transaction: true }),
     socialProviders,
+    // Desktop exchanges only the signed session token. Always consult the
+    // database so revoked sessions cannot be restored from a cached cookie.
+    session: { cookieCache: { enabled: false } },
+    hooks: {
+      before: createAuthMiddleware(async (ctx) => {
+        // Both the web client and desktop handoff enter this endpoint.
+        if (ctx.path === "/link-social") await freshSessionMiddleware(ctx);
+      }),
+    },
     account: {
       accountLinking: {
         enabled: true,
@@ -106,8 +116,8 @@ export function createAuth(
               if (type !== "email-verification" && type !== "forget-password") return;
               // Return the same acknowledgement even for unknown addresses or
               // delivery failures. Never forward provider errors to the caller or log.
-              void sendCode(email, otp, type).catch(() =>
-                console.error("Account email delivery failed"),
+              void sendCode(email, otp, type).catch((error: unknown) =>
+                console.error("Account email delivery failed", deliveryDiagnostic(error)),
               );
             },
           }),
