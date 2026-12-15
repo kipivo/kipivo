@@ -1,0 +1,167 @@
+apps/desktop/src/features/auth/session-gate.tsx
+  s_a31e19a981a790::t_33bb460488680e 15,149
+tools/linux-smoke.sh
+  s_a31e19a981a790::t_65e4578375d643 1-31
+apps/desktop/src/features/providers/provider-panel.tsx
+  s_a31e19a981a790::t_6d38c93d178d19 341-343,346
+  s_a31e19a981a790::t_697f748563a2c8 255-258,275-276,279-284,293,297-299
+  s_a31e19a981a790::t_33bb460488680e 4,60,67,121,129-131,135,148
+  s_a31e19a981a790::t_f4185cae15eddf 59,64-66,68-71,122-123,134,136-138
+  s_a31e19a981a790::t_2d597db57f70f7 54-58,63,83,271-274,277-278,285-292,294-296,300-301
+  s_a31e19a981a790::t_b4f5f2038fd3d2 80-82
+  s_a31e19a981a790::t_e1e1b8943c277a 84-86
+  s_a31e19a981a790::t_31c9884aa79cfd 132-133
+  s_a31e19a981a790::t_2551a4068e92a2 139-141,145-147
+  s_a31e19a981a790::t_8828e84a9bba60 270
+apps/desktop/account_bridge.go
+  s_a31e19a981a790::t_5f7fd34d15a605 26
+ARCHITECTURE.md
+  s_a31e19a981a790::t_1279ac2fa5cfd6 39-41
+  s_a31e19a981a790::t_697f748563a2c8 26,42
+  s_a31e19a981a790::t_65e4578375d643 43
+docs/providers.md
+  s_a31e19a981a790::t_cadb62c6bcbe8f 9-12
+turbo.json
+  s_a31e19a981a790::t_a916b4110702e2 7-20
+  s_a31e19a981a790::t_11c00433474644 6
+apps/desktop/native_linux_test.go
+  s_a31e19a981a790::t_5527576c52eafe 36,38
+  s_a31e19a981a790::t_30487c0ec3619f 37
+  s_a31e19a981a790::t_65e4578375d643 4,29,32,74,82,87-136,139,142
+  s_a31e19a981a790::t_e0ca5baec41b99 1-3,5-28,30-31,33-35,39-73,75-81,83-86,137-138,140-141,143
+apps/desktop/src/features/auth/auth-view.tsx
+  s_a31e19a981a790::t_5527576c52eafe 176
+  s_a31e19a981a790::t_33bb460488680e 5,161,172-175
+e2e/desktop.spec.ts
+  s_a31e19a981a790::t_6d38c93d178d19 153-154,363-364,1325,1329-1348
+  s_a31e19a981a790::t_2d597db57f70f7 322-332,342-349,1349,1352,1354-1355,1368-1380,1383-1384,1402
+  s_a31e19a981a790::t_fb9749c977b07f 1326-1328
+  s_a31e19a981a790::t_58c30aa582eabc 59-63,67-71,1350-1351,1353,1356-1367,1381-1382,1385-1401
+apps/desktop/window_session.go
+  s_a31e19a981a790::t_5f7fd34d15a605 6,62-71,95-100,103,110-115,121,124-137
+apps/desktop/src/features/auth/client.ts
+  s_a31e19a981a790::t_2d597db57f70f7 47-52,54,57
+  s_a31e19a981a790::t_3d25b4104f6e64 45-46
+  s_a31e19a981a790::t_33bb460488680e 2,44
+apps/desktop/desktop_config_test.go
+  s_a31e19a981a790::t_1f897258df61f5 1-24,27-34,36,38,44-47,50-52,62,67-68,78,82-84,86-94,104-171,173-214,216-224,230-254
+  s_a31e19a981a790::t_8bddef1dbd9a2c 225-229
+  s_a31e19a981a790::t_c0f2c9c64bd53c 25-26,35,37,39-43,48-49,53-61,63-66,69-77,79-81,85,95-103,172,215
+apps/desktop/model_settings.go
+  s_a31e19a981a790::t_3cd0d163d63e99 97-99
+.github/workflows/ci.yml
+  s_a31e19a981a790::t_b25ac32cc0013b 53-64,68,75-76,80
+  s_a31e19a981a790::t_65e4578375d643 65-67,69-74,77-79
+apps/desktop/desktop_config.go
+  s_a31e19a981a790::t_30487c0ec3619f 4,10-11,19-20,25-26,30-35,37-38,45,53-75,77-95,97-108
+  s_a31e19a981a790::t_97727f4b7f4ddb 1-3,5-9,12-18,21-24,27-29,36,39-44,46-52,76,96,109
+apps/desktop/main_test.go
+  s_a31e19a981a790::t_b25ac32cc0013b 335-339
+  s_a31e19a981a790::t_5f7fd34d15a605 327-334,340-366
+README.md
+  s_a31e19a981a790::t_a451c070ff2d14 33-34,36
+  s_a31e19a981a790::t_1279ac2fa5cfd6 35
+  s_a31e19a981a790::t_b25ac32cc0013b 138
+  s_a31e19a981a790::t_65e4578375d643 141
+  s_a31e19a981a790::t_697f748563a2c8 42-43,45,66
+  s_a31e19a981a790::t_e03fb40f421abd 44,46-53
+  s_a31e19a981a790::t_0e59214cb67808 27-32
+  s_a31e19a981a790::t_383b3fbe387827 37-41
+apps/desktop/src/features/providers/add-provider-form.tsx
+  s_a31e19a981a790::t_f4185cae15eddf 75,77
+  s_a31e19a981a790::t_33bb460488680e 2,76
+apps/desktop/scripts/dev.ts
+  s_a31e19a981a790::t_11c00433474644 5,30,41,47,90,95,161,164-168,203
+  s_a31e19a981a790::t_33bb460488680e 163
+  s_a31e19a981a790::t_f4185cae15eddf 200-202,204
+  s_a31e19a981a790::t_a916b4110702e2 29,32,44-46,48-49,121,124,157-158
+  s_a31e19a981a790::t_5527576c52eafe 31,37-40,42-43,91
+apps/desktop/scripts/__tests__/dev.test.ts
+  s_a31e19a981a790::t_33bb460488680e 1-4,31-38,40-44,50-51,57,61,64-85
+  s_a31e19a981a790::t_3ba693d49a26b9 39,45-49,52-56,58-60,62-63,86-87
+apps/desktop/provider_bridge.go
+  s_a31e19a981a790::t_8bddef1dbd9a2c 5-6,9,40-41,102,170-171,173-189,191,213-215,220-224,239-240
+  s_a31e19a981a790::t_7ce0111eb899f5 192-195
+  s_a31e19a981a790::t_1279ac2fa5cfd6 38,145-146,229
+  s_a31e19a981a790::t_3a214a749bfb72 99-101
+  s_a31e19a981a790::t_adc21b94c4bc92 103-104
+apps/desktop/src/lib/__tests__/app-error.test.ts
+  s_a31e19a981a790::t_cadb62c6bcbe8f 17-28
+apps/desktop/provider_bridge_test.go
+  s_a31e19a981a790::t_8bddef1dbd9a2c 210-217
+  s_a31e19a981a790::t_06db9790534f21 180,183-189,193-194,201,207,218-219,293-344
+  s_a31e19a981a790::t_6943ed6d64af66 289
+  s_a31e19a981a790::t_f56701ee72f2c6 5,192,200,221-288,290-292
+  s_a31e19a981a790::t_6a04575281dc55 175-179,181-182,190-191,195-199,202-206,208-209,220
+apps/desktop/tray.go
+  s_a31e19a981a790::t_3211f85127c696 16-17,53,57,60-62,102-103,118,120
+  s_a31e19a981a790::t_5f7fd34d15a605 106-110
+  s_a31e19a981a790::t_97727f4b7f4ddb 50
+  s_a31e19a981a790::t_a1ff5db1c17169 47-49,51
+docs/storage.md
+  s_a31e19a981a790::t_697f748563a2c8 7,13-15
+  s_a31e19a981a790::t_cadb62c6bcbe8f 17-18
+  s_a31e19a981a790::t_7a247f2977cbd4 16
+  s_a31e19a981a790::t_dd550f87211fec 19-21
+apps/desktop/src/lib/dev-storage.ts
+  s_a31e19a981a790::t_33bb460488680e 1-6
+apps/desktop/workspace.go
+  s_a31e19a981a790::t_5f7fd34d15a605 58,174,213-222,226,228,230-232,234
+  s_a31e19a981a790::t_30487c0ec3619f 27,88-95
+internal/provider/dev_sqlite.go
+  s_a31e19a981a790::t_d4edce5f039ce1 1-209
+apps/desktop/src/mygo.gen.ts
+  s_a31e19a981a790::t_4b7c8fb861bc29 283
+  s_a31e19a981a790::t_3211f85127c696 739
+  s_a31e19a981a790::t_a451c070ff2d14 615,618,636-637
+apps/desktop/window_session_test.go
+  s_a31e19a981a790::t_5f7fd34d15a605 206-274,279,284,286,299,303,307,312,317-320
+  s_a31e19a981a790::t_fb8c7c24c042d1 13,275-278,280-283,285,287-298,300-302,304-306,308-311,313-316
+apps/desktop/model_settings_test.go
+  s_a31e19a981a790::t_6943ed6d64af66 1-59
+apps/desktop/src/lib/app-error.ts
+  s_a31e19a981a790::t_6d38c93d178d19 13-14,16-17,21-22
+  s_a31e19a981a790::t_33bb460488680e 1,56
+  s_a31e19a981a790::t_697f748563a2c8 15,18-20
+  s_a31e19a981a790::t_3d25b4104f6e64 2
+docs/security.md
+  s_a31e19a981a790::t_1279ac2fa5cfd6 24
+  s_a31e19a981a790::t_0e59214cb67808 21
+  s_a31e19a981a790::t_39b49e6156fe6d 20
+kipivo.dev.yaml
+  s_a31e19a981a790::t_11c00433474644 1-3
+apps/desktop/src/features/settings/preferences-settings-content.tsx
+  s_a31e19a981a790::t_33bb460488680e 6,30,108
+  s_a31e19a981a790::t_3d25b4104f6e64 5,31-48,50-52,54
+apps/desktop/src/features/chat/model-settings-panel.tsx
+  s_a31e19a981a790::t_6d38c93d178d19 2,45-46
+internal/provider/dev_sqlite_test.go
+  s_a31e19a981a790::t_d0c38910ccef2b 1-167
+apps/desktop/main.go
+  s_a31e19a981a790::t_5527576c52eafe 157-160
+  s_a31e19a981a790::t_30487c0ec3619f 123,147,162,164-165,228-232,346-347
+  s_a31e19a981a790::t_97727f4b7f4ddb 122,140-141,146,150,161,163,166-169,258,342-345,348-349,352,355
+  s_a31e19a981a790::t_5f7fd34d15a605 179-180,216-217,220
+apps/desktop/src/lib/__tests__/dev-storage.test.ts
+  s_a31e19a981a790::t_33bb460488680e 1-27
+tools/desktop-dev-config.ts
+  s_a31e19a981a790::t_11c00433474644 1-27
+docs/desktop.md
+  s_a31e19a981a790::t_7cb2d1adde3a23 25
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.6.24",
+  "base_commit_sha": "418019a769040e8f9df21b94bf198edfd2d737a3",
+  "prompts": {},
+  "sessions": {
+    "s_a31e19a981a790": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a27a5b-34ab-7433-aab9-143627af84a8",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "Zack <heyloyep@gmail.com>"
+    }
+  }
+}
