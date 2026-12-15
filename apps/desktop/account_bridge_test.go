@@ -79,7 +79,7 @@ func TestE2EAccountOfflineRestartConflictAndSwitch(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		a := &Account{client: account.NewClient(creds, srv.Client()), queue: q}
+		a := &Account{client: account.NewClient(creds, srv.Client()), queue: q, baseURL: srv.URL}
 		if user, err := a.Session(srv.URL); err != nil || user == nil {
 			t.Fatalf("no session: %v", err)
 		}

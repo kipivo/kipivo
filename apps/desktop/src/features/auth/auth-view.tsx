@@ -1,0 +1,227 @@
+import { Link } from "@tanstack/react-router";
+import { useState, type FormEvent } from "react";
+import { KipivoIcon } from "@kipivo/ui";
+import { DesktopVersion } from "../home/desktop-version";
+import { SessionList } from "./session-list";
+import { PreferencePanel } from "./preference-panel";
+import { useSession } from "./session-gate";
+
+type AuthMode = "sign-in" | "sign-up";
+
+export function AuthView({ onBack }: { onBack?: () => void } = {}) {
+  const {
+    native,
+    user,
+    apiUrl,
+    cleanup,
+    notice,
+    submitting,
+    errorMessage,
+    setErrorMessage,
+    login,
+    signOut,
+    expire,
+    retry,
+    retryCleanup,
+  } = useSession();
+  const [mode, setMode] = useState<AuthMode>("sign-in");
+  const [name, setName] = useState("");
+  const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
+
+  function handleSubmit(event: FormEvent) {
+    event.preventDefault();
+    if (submitting || cleanup || !apiUrl) return;
+    void login({
+      name: mode === "sign-up" ? name.trim() : undefined,
+      email: email.trim(),
+      password,
+    });
+    setPassword("");
+  }
+
+  return (
+    <div className="w-full max-w-sm">
+      <div className="mb-5 text-center [@media(max-height:560px)]:mb-2 [@media(max-height:560px)]:flex [@media(max-height:560px)]:items-center [@media(max-height:560px)]:justify-center [@media(max-height:560px)]:gap-2">
+        <KipivoIcon
+          size={64}
+          className="mx-auto block [@media(max-height:560px)]:mx-0 [@media(max-height:560px)]:size-8"
+        />
+        <h1 className="mt-3 text-2xl font-[680] tracking-[-0.04em] text-ink [@media(max-height:560px)]:mt-0 [@media(max-height:560px)]:text-lg">
+          Kipivo <span className="font-[420] text-secondary">Next</span>
+        </h1>
+        {!user && (
+          <p className="mt-2 text-sm text-secondary [@media(max-height:560px)]:hidden">
+            登录后进入工作区
+          </p>
+        )}
+      </div>
+
+      <section
+        aria-label="账号认证"
+        className="rounded-2xl border border-line bg-surface p-5 text-left shadow-picker [@media(max-height:560px)]:p-3"
+      >
+        {notice && <output className="mb-3 block text-xs text-secondary">{notice}</output>}
+        {cleanup && (
+          <button
+            type="button"
+            disabled={submitting}
+            className="mb-3 text-xs text-accent"
+            onClick={() => void retryCleanup()}
+          >
+            重试清除本机凭据
+          </button>
+        )}
+        {user ? (
+          <div className="space-y-4">
+            <div>
+              <p className="text-xs text-secondary">当前已登录</p>
+              <p className="mt-1 text-sm font-semibold text-ink">{user.name}</p>
+              <p className="text-xs text-secondary">{user.email}</p>
+            </div>
+            {native && <SessionList key={apiUrl + user.id} baseUrl={apiUrl} owner={user.id} />}
+            <PreferencePanel
+              key={JSON.stringify([apiUrl, user.id])}
+              baseUrl={apiUrl.trim()}
+              accountId={user.id}
+              native={native}
+              onExpired={expire}
+            />
+            {errorMessage ? (
+              <p role="alert" className="rounded-xl bg-hover px-3 py-2 text-xs text-accent">
+                {errorMessage}
+              </p>
+            ) : null}
+            <div className="flex items-center justify-between gap-2 pt-1">
+              <Link
+                to="/"
+                onClick={onBack}
+                className="rounded-xl border border-line px-3 py-1.5 text-xs text-secondary hover:text-ink"
+              >
+                返回首页
+              </Link>
+              <button
+                type="button"
+                disabled={submitting}
+                onClick={() => void signOut()}
+                className="rounded-xl bg-ink px-3 py-1.5 text-xs font-medium text-canvas hover:opacity-90 disabled:opacity-50"
+              >
+                {submitting ? "退出中…" : "退出登录"}
+              </button>
+            </div>
+          </div>
+        ) : (
+          <form onSubmit={handleSubmit}>
+            <fieldset disabled={submitting || cleanup} className="min-w-0 space-y-3">
+              <div className="flex rounded-xl border border-line bg-hover p-0.5 text-xs">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setMode("sign-in");
+                    setErrorMessage("");
+                  }}
+                  className={`flex-1 rounded-lg py-1.5 font-medium transition-colors ${
+                    mode === "sign-in" ? "bg-surface text-ink shadow-picker" : "text-secondary"
+                  }`}
+                >
+                  登录
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setMode("sign-up");
+                    setErrorMessage("");
+                  }}
+                  className={`flex-1 rounded-lg py-1.5 font-medium transition-colors ${
+                    mode === "sign-up" ? "bg-surface text-ink shadow-picker" : "text-secondary"
+                  }`}
+                >
+                  注册
+                </button>
+              </div>
+
+              {mode === "sign-up" ? (
+                <label className="block space-y-1">
+                  <span className="text-xs text-secondary">昵称</span>
+                  <input
+                    type="text"
+                    required
+                    autoComplete="name"
+                    value={name}
+                    onChange={(event) => setName(event.target.value)}
+                    placeholder="输入昵称"
+                    className="w-full rounded-xl border border-line bg-canvas px-3 py-2 text-xs text-ink outline-none focus:border-accent"
+                  />
+                </label>
+              ) : null}
+
+              <label className="block space-y-1">
+                <span className="text-xs text-secondary">邮箱</span>
+                <input
+                  type="email"
+                  required
+                  autoComplete="email"
+                  value={email}
+                  onChange={(event) => setEmail(event.target.value)}
+                  placeholder="you@example.com"
+                  className="w-full rounded-xl border border-line bg-canvas px-3 py-2 text-xs text-ink outline-none focus:border-accent"
+                />
+              </label>
+
+              <label className="block space-y-1">
+                <span className="text-xs text-secondary">密码</span>
+                <input
+                  type="password"
+                  required
+                  minLength={8}
+                  autoComplete={mode === "sign-up" ? "new-password" : "current-password"}
+                  value={password}
+                  onChange={(event) => setPassword(event.target.value)}
+                  placeholder="至少 8 位密码"
+                  className="w-full rounded-xl border border-line bg-canvas px-3 py-2 text-xs text-ink outline-none focus:border-accent"
+                />
+              </label>
+
+              {errorMessage ? (
+                <p role="alert" className="rounded-xl bg-hover px-3 py-2 text-xs text-accent">
+                  {errorMessage}
+                </p>
+              ) : null}
+
+              <button
+                type="submit"
+                disabled={submitting || cleanup || !apiUrl}
+                className="w-full rounded-xl bg-ink py-2 text-xs font-medium text-canvas hover:opacity-90 disabled:opacity-50"
+              >
+                {submitting
+                  ? mode === "sign-up"
+                    ? "注册中…"
+                    : "登录中…"
+                  : mode === "sign-up"
+                    ? "创建账号"
+                    : "登录"}
+              </button>
+
+              {errorMessage && !cleanup && (
+                <button
+                  type="button"
+                  disabled={submitting}
+                  onClick={retry}
+                  className="w-full text-center text-xs text-secondary hover:text-ink"
+                >
+                  重新检查登录状态
+                </button>
+              )}
+            </fieldset>
+          </form>
+        )}
+      </section>
+      {!user && (
+        <div className="mt-4 space-y-1 text-center text-xs text-secondary [@media(max-height:560px)]:mt-2">
+          {native && apiUrl && <p className="wrap-anywhere">账号服务 · {apiUrl}</p>}
+          {native ? <DesktopVersion /> : <span>浏览器预览</span>}
+        </div>
+      )}
+    </div>
+  );
+}

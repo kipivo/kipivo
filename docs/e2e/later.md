@@ -27,11 +27,11 @@ Use a fake clock and a schedule with a documented time zone and missed-run polic
 
 ## E19 Account access
 
-Use a packaged test profile and a separate HTTP test service. First prove local history opens offline. Enable connectivity only to the test service for account checks.
+Use a packaged test profile and a separate HTTP test service. First prove the login shell opens offline without loading any workspace data. Enable connectivity only to the test service for account checks.
 
 1. Cancel the email/password flow before submission. If a callback-based method is available, cancel its callback separately. Check that the active profile and account remain unchanged. Sign in successfully. Verify the device identity and zero sync uploads.
-2. Exercise expiry and device revocation separately. A protected request using the former credential must fail. The UI offers reauthentication and local history remains readable.
-3. Sign out, reopen offline and recheck the same conversation. A previous account's late response cannot restore its session. Keep all credential values out of evidence.
+2. Exercise expiry and device revocation separately. A protected request using the former credential must fail. The UI returns to login. Access to saved history resumes after authentication.
+3. Sign out and reopen offline. Neither the home URL nor Back can expose the conversation. Sign in again to verify the saved copy. A previous account's late response cannot restore its session. Keep all credential values out of evidence.
 4. Repeat sign-out with the service offline and with HTTP 503. When credential removal succeeds, verify local sign-out and an unconfirmed server result. Verify that no later request reuses the old session.
 5. Independently deny credential removal with and without confirmed server revocation. Check the [sign-out matrix](../plans/0.1.7.md#sign-out) in a fresh client. Pending cleanup must prevent automatic session restoration and preference replay. Restore access, retry locally, sign in as another user and deliver a late result. That user's session and settings survive.
 

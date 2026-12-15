@@ -4,7 +4,7 @@
 
 ## Context
 
-The home screen must open offline. Development uses Bun and Vite, while a packaged installation should start without requiring a JavaScript runtime, a local server port, or an account.
+The offline shell now opens to the login screen when a session cannot be verified. [ADR 0006](0006-workspace-access.md) governs workspace entry. Development uses Bun and Vite, while a packaged installation should start without requiring a JavaScript runtime, a local server port, or an account.
 
 ## Decision
 

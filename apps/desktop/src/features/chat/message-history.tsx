@@ -1,9 +1,9 @@
 import { useLayoutEffect, useRef, useState } from "react";
-import { AnswerActions } from "./AnswerActions";
-import { RetryModel, type Selection } from "./RetryModel";
+import { AnswerActions } from "./answer-actions";
+import { RetryModel, type Selection } from "./retry-model";
 import type { ProviderView } from "../../mygo.gen";
-import { AnswerText } from "./AnswerText";
-import { ToolTimelineView } from "./ToolTimelineView";
+import { AnswerText } from "./answer-text";
+import { ToolTimelineView } from "./tool-timeline-view";
 import { usageLabel } from "./usage";
 import type { ConversationController } from "./useConversation";
 import type { ConversationSnapshot } from "./types";

@@ -1,6 +1,6 @@
 # Kipivo Next
 
-Kipivo Next is a local-first desktop chat app. The Go process manages conversations, answer branches, Bots and scheduled runs in a Next-only profile. Use a local fixture or configure an OpenAI-compatible endpoint. Opening local history works independently of the account service. The app uses `dev.kipivo.next` so it can run alongside Canary.
+Kipivo Next is a local-first desktop chat app. The Go process manages conversations, answer branches, Bots and scheduled runs in a Next-only profile. Use a local fixture or configure an OpenAI-compatible endpoint. A verified login unlocks the workspace. Local history stays on this device and remains usable during a temporary outage in an already verified session. The app uses `dev.kipivo.next` so it can run alongside Canary.
 
 ## Project direction
 
@@ -78,7 +78,9 @@ Run `bun run check` before handing off work. To check just the tooling types, sc
 
 ## Database and authentication
 
-Desktop development and `bun run check` work without a running PostgreSQL server. The desktop home screen works offline. The optional `/login` route uses the Go account bridge in MyGo and a same-origin API proxy in browser development.
+The packaged login screen, theme controls and `bun run check` work without a running PostgreSQL server. Entering the workspace requires a valid session. Start the account service before signing in or restoring a session. Signed-out visits to `/` go to `/login`.
+
+MyGo uses the Go account bridge. Its default API origin is `http://127.0.0.1:3001`. Set `KIPIVO_ACCOUNT_URL` in the desktop process environment before launch to use another trusted HTTPS or loopback HTTP origin. The browser uses its same-origin proxy. When the API origin is the loopback default, Better Auth accepts the fixed local Vite preview at `http://127.0.0.1:5173`. Other deployments retain their configured origin.
 
 To develop the API, create an empty PostgreSQL database named `kipivo_next`. Copy [.env.example](./.env.example) to `.env` in the repository root and set `DATABASE_URL` for your local database account. Generate a unique `BETTER_AUTH_SECRET` with `openssl rand -hex 32`. Store it in `.env` or a server-side secret manager.
 

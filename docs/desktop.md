@@ -2,7 +2,7 @@
 
 ## Current shell
 
-The [Go entry point](../apps/desktop/main.go) opens `/` and binds desktop, conversation, provider, Bot, permissions, schedule and account services. The [home view](../apps/desktop/src/features/home/HomeView.tsx) shows build details and conversations under MyGo. Both the browser and desktop expose the [account screen](../apps/desktop/src/features/auth/WebAuthView.tsx). The [generated client](../apps/desktop/src/mygo.gen.ts) defines native operations.
+The [Go entry point](../apps/desktop/main.go) opens `/` and binds desktop, conversation, provider, Bot, permissions, schedule and account services. The [home view](../apps/desktop/src/features/home/home-view.tsx) shows build details and conversations under MyGo. Both the browser and desktop expose the [account screen](../apps/desktop/src/features/auth/auth-view.tsx). The [generated client](../apps/desktop/src/mygo.gen.ts) defines native operations.
 
 | Surface            | How to open it from the repository root                                  | What to verify                                                                               |
 | ------------------ | ------------------------------------------------------------------------ | -------------------------------------------------------------------------------------------- |
@@ -11,6 +11,8 @@ The [Go entry point](../apps/desktop/main.go) opens `/` and binds desktop, conve
 | Packaged app       | `bun run build`, stop Vite, launch the Next app in `apps/desktop/build/` | The shell loads local HTML, scripts, styles and logo without a network connection or API.    |
 
 Run the two development modes separately. Both use the fixed Web port 5173, as does Vite preview. Vite rejects a busy port and conflicting `--port` values. The [launcher](../apps/desktop/scripts/dev.ts) starts MyGo after Vite acquires its own listener. The packaged UI uses embedded files from `dist/client`. [Vite](../apps/desktop/vite.config.ts) prerenders `/` and `/login`. Test direct opens and reloads for both routes with Vite stopped.
+
+The [session gate](../apps/desktop/src/features/auth/session-gate.tsx) checks the session before mounting the workspace. The host configures the account origin through `KIPIVO_ACCOUNT_URL`. A cold start without a verified session opens `/login`. Registration and password login must establish a session. Logout, expiry and confirmed revocation hide the workspace. Check on focus, reconnect and once per minute while visible. Settings remain available at `/login` for an already verified user. Local conversations belong to the OS profile and are shared across logins on that profile.
 
 Check the [native and document themes](design-system.md#first-paint) separately during startup.
 
@@ -38,7 +40,7 @@ Start with the static home shell. Keep the selected conversation ID in route sea
 
 | User action                   | Expected behavior                                                                                                     |
 | ----------------------------- | --------------------------------------------------------------------------------------------------------------------- |
-| Open without an account       | Show local history or a useful empty state with provider setup. No sign-in wall.                                      |
+| Open without an account       | Show the login form. Keep conversation, provider, Bot and schedule controls unavailable.                              |
 | Send                          | Preserve draft input until Go accepts it. Reuse the client request ID if the acknowledgement is lost.                 |
 | Switch conversations          | Detach the old watcher and ignore late callbacks. Show each active conversation's progress independently.             |
 | Refresh                       | Load the saved snapshot and resume watching. Preserve any pending approval with its original deadline.                |

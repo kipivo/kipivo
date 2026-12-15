@@ -1,5 +1,5 @@
 import { lazy, Suspense, memo, Component, type ReactNode } from "react";
-const MarkdownBody = lazy(() => import("./MarkdownBody"));
+const MarkdownBody = lazy(() => import("./markdown-body"));
 class TextFallback extends Component<
   { children: ReactNode; plain: ReactNode },
   { failed: boolean }

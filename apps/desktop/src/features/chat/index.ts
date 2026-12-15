@@ -5,7 +5,7 @@ export {
   type ConversationClient,
   type MyGoChatBindings,
 } from "./bridge";
-export { LocalConversationsPanel } from "./LocalConversationsPanel";
+export { LocalConversationsPanel } from "./local-conversations-panel";
 export type {
   AppError,
   AppErrorCode,

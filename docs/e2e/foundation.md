@@ -8,7 +8,7 @@ These cases exercise existing surfaces. The [regression matrix](../verification.
 
 **W** · Open the home page without MyGo or the API. Reload at 1000 × 680 and 480 × 440.
 
-A decoded logo, the Kipivo Next heading, browser preview status and three appearance choices are visible. No horizontal overflow, uncaught errors or requests to the account API.
+A decoded logo, the Kipivo Next heading, browser preview status and three appearance choices are visible. Expect a same-origin session check, a usable login form at `/login` and no workspace data. Verify no horizontal overflow or uncaught errors.
 
 Navigate through the appearance group by keyboard. Check its accessible name and focus, then reload with storage unavailable. A failed preference read still allows a choice in this window.
 
@@ -24,7 +24,7 @@ Restore the original size and check that the selected appearance persists withou
 
 **P** · Cold launch offline, quit the process completely, reopen the same artifact.
 
-Both launches display the bundled identity and native details. No login prompt, remote asset dependency or need for ports 5173 and 3001. Record the build identity.
+Both launches display the bundled identity, native details and login form. No remote assets or running servers are needed to display this screen. Check that the workspace stays hidden. Record the build identity.
 
 Verify the app identifier and launch from the build output with a test-owned profile. Use a process-level network observation to check for external asset requests. A window that works only with Vite running fails this case.
 

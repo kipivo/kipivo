@@ -4,4 +4,4 @@ export {
   resolveWebAuthOrigin,
   type AuthUser,
 } from "./client";
-export { WebAuthView } from "./WebAuthView";
+export { AuthView } from "./auth-view";

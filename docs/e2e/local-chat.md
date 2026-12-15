@@ -6,9 +6,9 @@
 
 ## E08 Local history
 
-1. Start empty with the API stopped. Create a conversation with the default Bot, send one question and complete one answer. Record the conversation, Bot and message IDs in the test harness.
+1. Sign in to an empty test profile, then stop the API. Create a conversation with the default Bot, send one question and complete one answer. Record the conversation, Bot and message IDs in the test harness.
 2. Switch to a second conversation, leave a draft there and return. Check that the selection and scroll positions belong to the correct conversation. A failed create must leave the old selection intact.
-3. Quit the process. Disable the fixture transport and reopen offline. The same Bot, question and answer appear once. The invocation count stays at one. Draft restoration after a full quit remains outside this requirement.
+3. Quit the process. Disable the fixture transport and reopen offline. Expect only the login screen. Restore access to the test account API and reauthenticate. The same Bot, question and answer appear once. The invocation count stays at one. The draft on the second thread survives.
 4. Separately open a copy of a test profile that fails its upgrade. Require recovery guidance and a readable original store. An empty replacement silently losing the conversation fails this case.
 
 Check exclusive writer recovery and invalid cross-conversation parents in C11. Use a disposable store for each destructive fault.

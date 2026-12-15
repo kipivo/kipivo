@@ -32,8 +32,9 @@ During development, preview checks with `bun run agent:check --plan` and omit `-
 Use these conventions for source files in apps, packages, tools and end-to-end tests. Run `bun run lint:names` to check names locally. Both `bun run lint` and CI run the [same check](./tools/check-file-names.ts).
 
 - Use kebab-case for directories, ordinary TypeScript modules, type files, scripts and stylesheets. Examples include `model-settings/`, `conversation-state.ts` and `theme.css`.
-- Name React component files after the component in PascalCase, such as `AppLayout.tsx`. Use camelCase starting with `use` for hooks, such as `useTheme.ts`. Use `index.ts` or `index.tsx` for a module's public exports.
-- Keep the source basename and casing in tests, such as `conversation-state.test.ts` or `useTheme.test.ts`. Keep `__tests__` directories and Playwright's `.spec.ts` suffix.
+- Use kebab-case for React component files and PascalCase for component names. For example, export `AuthView` from `auth-view.tsx` and `AppLayout` from `app-layout.tsx`.
+- Use camelCase starting with `use` for hooks, such as `useTheme.ts`. Use `index.ts` or `index.tsx` for a module's public exports.
+- Keep the source basename and casing in tests, such as `auth-view.test.tsx`, `conversation-state.test.ts` or `useTheme.test.ts`. Keep `__tests__` directories and Playwright's `.spec.ts` suffix.
 - Use snake_case for Go files, including platform and test suffixes such as `keychain_darwin.go` and `account_bridge_test.go`.
 - Preserve TanStack Start's `src/router.tsx` and file routes under `src/routes/`. Keep generated `*.gen.ts`, Drizzle migrations and upstream skills under their existing naming conventions.
 

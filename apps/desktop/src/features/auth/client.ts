@@ -36,6 +36,9 @@ export function normalizeAuthError(error: unknown): string {
       ) {
         return "无法连接账号服务，请确认 API（127.0.0.1:3001）已启动";
       }
+      if (/account\.session_unconfirmed/i.test(message)) {
+        return "未能确认登录会话，请检查系统钥匙串权限后重新登录。";
+      }
       if (/account\.invalid_credentials/i.test(message)) {
         return "邮箱或密码不正确";
       }

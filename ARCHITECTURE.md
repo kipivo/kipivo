@@ -34,7 +34,7 @@ flowchart LR
   Pref --> PG
 ```
 
-The [home view](apps/desktop/src/features/home/HomeView.tsx) mounts local chat only under MyGo. [Vite](apps/desktop/vite.config.ts) prerenders `/` and `/login`. The [account view](apps/desktop/src/features/auth/WebAuthView.tsx) uses the Go client for native requests and same-origin HTTP in the browser.
+The [session gate](apps/desktop/src/features/auth/session-gate.tsx) mounts the [home view](apps/desktop/src/features/home/home-view.tsx) only after verifying a session. MyGo also [checks workspace calls](apps/desktop/session_gate.go) in Go. See [ADR 0006](docs/adr/0006-workspace-access.md). [Vite](apps/desktop/vite.config.ts) prerenders `/` and `/login`. The [account view](apps/desktop/src/features/auth/auth-view.tsx) uses the Go client for native requests and same-origin HTTP in the browser.
 
 | Entry point                                                                                                        | Responsibility                                                          |
 | ------------------------------------------------------------------------------------------------------------------ | ----------------------------------------------------------------------- |

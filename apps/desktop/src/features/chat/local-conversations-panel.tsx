@@ -1,21 +1,21 @@
 import { useEffect, useMemo, useState } from "react";
-import { WebAuthView } from "../auth/WebAuthView";
+import { AuthView } from "../auth/auth-view";
 import { CalendarClock, Settings2, PanelLeft, ChevronDown } from "lucide-react";
 import { KipivoIcon } from "@kipivo/ui";
 import { Bots, Schedules, events, type BotView } from "../../mygo.gen";
-import { DesktopVersion } from "../home/DesktopVersion";
-import { BotPanel } from "../bots/BotPanel";
-import { SchedulePanel } from "../schedules/SchedulePanel";
-import { ProviderPanel } from "../providers/ProviderPanel";
+import { DesktopVersion } from "../home/desktop-version";
+import { BotPanel } from "../bots/bot-panel";
+import { SchedulePanel } from "../schedules/schedule-panel";
+import { ProviderPanel } from "../providers/provider-panel";
 import { useModels } from "../providers/useModels";
-import { SettingsDialog } from "../settings/SettingsDialog";
-import { ConversationSidebar } from "../conversations/ConversationSidebar";
+import { SettingsDialog } from "../settings/settings-dialog";
+import { ConversationSidebar } from "../conversations/conversation-sidebar";
 import { createMyGoConversationClient, type ConversationClient } from "./bridge";
 import { useConversation } from "./useConversation";
-import { ApprovalPicker } from "./ApprovalPicker";
-import { ContextPreview } from "./ContextPreview";
-import { MessageHistory } from "./MessageHistory";
-import { MessageComposer } from "./MessageComposer";
+import { ApprovalPicker } from "./approval-picker";
+import { ContextPreview } from "./context-preview";
+import { MessageHistory } from "./message-history";
+import { MessageComposer } from "./message-composer";
 
 export function LocalConversationsPanel({ client }: { client?: ConversationClient }) {
   const gateway = useMemo(() => client ?? createMyGoConversationClient(), [client]);
@@ -135,7 +135,7 @@ export function LocalConversationsPanel({ client }: { client?: ConversationClien
             模型
           </button>
           <button className="whitespace-nowrap hover:text-accent" onClick={() => setPanel("账号")}>
-            账号登录
+            账号设置
           </button>
         </header>
         {cleanup.count !== 0 && (
@@ -250,7 +250,7 @@ export function LocalConversationsPanel({ client }: { client?: ConversationClien
         <SettingsDialog title={panel === "对话" ? "历史对话" : panel + "设置"} close={close}>
           {panel === "账号" && (
             <div className="flex justify-center">
-              <WebAuthView onBack={close} />
+              <AuthView onBack={close} />
             </div>
           )}
           {panel === "对话" && sidebar}

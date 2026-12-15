@@ -3,6 +3,7 @@
   "globalDependencies": ["tsconfig.base.json", "bunfig.toml", "tools/vite-port.ts"],
   "tasks": {
     "dev": { "persistent": true, "cache": false },
+    "desktop#dev": { "persistent": true, "cache": false, "passThroughEnv": ["KIPIVO_ACCOUNT_URL"] },
     "dev:web": { "persistent": true, "cache": false },
     "generate": { "cache": false },
     "typecheck": { "dependsOn": ["^typecheck"] },

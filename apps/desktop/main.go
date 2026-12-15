@@ -103,7 +103,8 @@ func main() {
 	}
 
 	creds := provider.NewOSCredentialStore(sqlite.AppIdentifier)
-	accountBridge := &Account{client: account.NewProfileClient(creds, dataDir)}
+	accountBridge := &Account{client: account.NewProfileClient(creds, dataDir), baseURL: os.Getenv("KIPIVO_ACCOUNT_URL")}
+	mygo.Intercept(accountBridge.requireSession)
 	chatBridge := &Chat{}
 	providerBridge := &Providers{}
 	permissionsBridge := &Permissions{}
@@ -138,7 +139,9 @@ func main() {
 			Live:              tools.NewLiveWebExecutor(os.Getenv("KIPIVO_SEARCH_ENDPOINT"), nil),
 		})
 		runMgr.SetEventSink(func(ev storage.RunEvent) {
-			_ = ChatRunEvent.Broadcast(ev)
+			if accountBridge.active.Load() != nil {
+				_ = ChatRunEvent.Broadcast(ev)
+			}
 		})
 		if err := runMgr.RecoverInterrupted(context.Background()); err != nil {
 			log.Printf("recover interrupted runs: %v", err)
@@ -220,6 +223,7 @@ func main() {
 		w.OnClosed(func() {
 			winMu.Lock()
 			if mainWin == w {
+				accountBridge.active.Store(nil)
 				mainWin = nil
 			}
 			winMu.Unlock()

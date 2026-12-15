@@ -1,6 +1,6 @@
 import { useState, type Dispatch, type SetStateAction } from "react";
 import { Providers, type ModelSpec, type ProviderView } from "../../mygo.gen";
-import { ModelSettingsPanel } from "../chat/ModelSettingsPanel";
+import { ModelSettingsPanel } from "../chat/model-settings-panel";
 const DEFAULT_PROVIDER_ID = "fixture";
 const DEFAULT_MODEL_ID = "fixture-text";
 

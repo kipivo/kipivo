@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"sync"
+	"sync/atomic"
 
 	"kipivo.local/desktop/internal/account"
 	"kipivo.local/desktop/internal/apperr"
@@ -14,10 +15,11 @@ import (
 // Account serializes credential changes and replay so a pending write cannot
 // pick up a different user's cookie between the session check and dispatch.
 type Account struct {
-	mu     sync.Mutex
-	client *account.Client
-	queue  *account.OfflineSyncQueue
-	active string
+	mu      sync.Mutex
+	client  *account.Client
+	queue   *account.OfflineSyncQueue
+	baseURL string
+	active  atomic.Pointer[string]
 }
 
 func preferenceOwner(baseURL, userID string) string {
@@ -28,54 +30,121 @@ func preferenceOwner(baseURL, userID string) string {
 	return fmt.Sprintf("%x", sha256.Sum256([]byte(origin+"\x00"+userID)))
 }
 
+// ServiceURL is set by the desktop host. The page cannot nominate a different
+// authentication service to grant itself workspace access.
+func (a *Account) ServiceURL() (string, error) {
+	return account.ValidateBaseURL(a.baseURL)
+}
+
+func (a *Account) checkOrigin(raw string) error {
+	want, err := a.ServiceURL()
+	if err != nil {
+		return err
+	}
+	got, err := account.ValidateBaseURL(raw)
+	if err != nil || got != want {
+		return apperr.New(apperr.CodeInvalidCredentials, "account.untrusted_origin")
+	}
+	return nil
+}
+
+func (a *Account) owns(owner string) bool {
+	active := a.active.Load()
+	return active != nil && *active == owner
+}
+
 func (a *Account) Session(baseURL string) (*account.User, error) {
 	a.mu.Lock()
 	defer a.mu.Unlock()
+	if err := a.checkOrigin(baseURL); err != nil {
+		return nil, err
+	}
+	return a.restore(baseURL, "")
+}
+
+func (a *Account) restore(baseURL, expectedID string) (*account.User, error) {
 	user, err := a.client.Session(context.Background(), baseURL)
-	if err == nil {
-		a.active = ""
-		if user != nil {
-			a.active = preferenceOwner(baseURL, user.ID)
+	if err != nil {
+		return nil, err
+	}
+	if user == nil || user.ID == "" || (expectedID != "" && user.ID != expectedID) {
+		a.active.Store(nil)
+		return nil, nil
+	}
+	owner := preferenceOwner(baseURL, user.ID)
+	if active := a.active.Load(); active != nil && *active != owner {
+		a.active.Store(nil)
+		return nil, nil
+	}
+	a.active.Store(&owner)
+	return user, nil
+}
+
+// Require the stored cookie to resolve to the same user before unlocking.
+// Registration alone may not establish a session.
+func (a *Account) finishLogin(baseURL string, user account.User, err error) (account.User, error) {
+	if err != nil {
+		return account.User{}, err
+	}
+	if user.ID != "" {
+		verified, err := a.restore(baseURL, user.ID)
+		if err != nil {
+			return account.User{}, err
+		}
+		if verified != nil {
+			return *verified, nil
 		}
 	}
-	return user, err
+	return account.User{}, apperr.New(apperr.CodeInvalidCredentials, "account.session_unconfirmed")
 }
 
 func (a *Account) SignIn(in account.SignInInput) (account.User, error) {
 	a.mu.Lock()
 	defer a.mu.Unlock()
-	user, err := a.client.SignIn(context.Background(), in)
-	if err == nil {
-		a.active = preferenceOwner(in.BaseURL, user.ID)
+	if err := a.checkOrigin(in.BaseURL); err != nil {
+		return account.User{}, err
 	}
-	return user, err
+	a.active.Store(nil)
+	user, err := a.client.SignIn(context.Background(), in)
+	return a.finishLogin(in.BaseURL, user, err)
 }
 
 func (a *Account) SignUp(in account.SignUpInput) (account.User, error) {
 	a.mu.Lock()
 	defer a.mu.Unlock()
-	user, err := a.client.SignUp(context.Background(), in)
-	if err == nil {
-		a.active = preferenceOwner(in.BaseURL, user.ID)
+	if err := a.checkOrigin(in.BaseURL); err != nil {
+		return account.User{}, err
 	}
-	return user, err
+	a.active.Store(nil)
+	user, err := a.client.SignUp(context.Background(), in)
+	return a.finishLogin(in.BaseURL, user, err)
 }
 
 func (a *Account) SignOut(baseURL string) (account.SignOutResult, error) {
 	a.mu.Lock()
 	defer a.mu.Unlock()
-	a.active = ""
+	if err := a.checkOrigin(baseURL); err != nil {
+		return account.SignOutResult{}, err
+	}
+	a.active.Store(nil)
 	return a.client.SignOut(context.Background(), baseURL)
 }
 
 func (a *Account) CleanupPending(baseURL string) (bool, error) {
 	a.mu.Lock()
 	defer a.mu.Unlock()
+	if err := a.checkOrigin(baseURL); err != nil {
+		return false, err
+	}
 	return a.client.CleanupPending(baseURL)
 }
+
 func (a *Account) RetryCredentialCleanup(baseURL string) error {
 	a.mu.Lock()
 	defer a.mu.Unlock()
+	if err := a.checkOrigin(baseURL); err != nil {
+		return err
+	}
 	return a.client.RetryCleanup(context.Background(), baseURL)
 }
 
@@ -105,7 +174,7 @@ func (a *Account) SyncPreferences(in PreferenceCommand) (PreferenceResult, error
 	var out PreferenceResult
 	ctx := context.Background()
 	owner := preferenceOwner(in.BaseURL, in.AccountID)
-	if owner == "" || a.active != owner {
+	if !a.owns(owner) {
 		return PreferenceResult{SignedOut: true}, nil
 	}
 	if a.queue == nil {
@@ -159,7 +228,7 @@ func (a *Account) SyncPreferences(in PreferenceCommand) (PreferenceResult, error
 		if errors.As(err, &e) {
 			switch e.Code {
 			case apperr.CodeInvalidCredentials:
-				a.active = ""
+				a.active.Store(nil)
 				return PreferenceResult{SignedOut: true}, nil
 			case apperr.CodeProviderUnavailable, apperr.CodeProviderTimeout:
 				out.Offline = true
@@ -175,7 +244,7 @@ func (a *Account) SyncPreferences(in PreferenceCommand) (PreferenceResult, error
 			return onError(err)
 		}
 		if user == nil || user.ID != in.AccountID {
-			a.active = ""
+			a.active.Store(nil)
 			return PreferenceResult{SignedOut: true}, nil
 		}
 		var result account.FlushResult
@@ -206,7 +275,7 @@ func (a *Account) SyncPreferences(in PreferenceCommand) (PreferenceResult, error
 func (a *Account) LoginSessions(baseURL, owner, revokeID string) ([]account.LoginSession, error) {
 	a.mu.Lock()
 	defer a.mu.Unlock()
-	if a.active == "" || a.active != preferenceOwner(baseURL, owner) {
+	if !a.owns(preferenceOwner(baseURL, owner)) {
 		return nil, apperr.New(apperr.CodeInvalidCredentials, "account.session_changed")
 	}
 	return a.client.Sessions(context.Background(), baseURL, owner, revokeID)

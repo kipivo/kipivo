@@ -9,7 +9,8 @@ An **adopted** record describes a boundary in the current code. A **proposed** r
 | [0003](0003-run-ownership.md)     | Separate durable runs from view subscriptions and isolate the engine | Adopted |
 | [0004](0004-message-branches.md)  | Preserve answer versions with parent links and an active path        | Adopted |
 | [0005](0005-provider-contract.md) | Normalize capabilities and streaming at the provider boundary        | Adopted |
+| [0006](0006-workspace-access.md)  | Require a verified login before entering the workspace               | Adopted |
 
-The [0.1.0 archive](../archive/0.1.0.md) lists the code and tests for these decisions. Adoption describes the architectural boundary. Each user journey still needs its own acceptance evidence.
+The [0.1.0 archive](../archive/0.1.0.md) lists the original decisions through 0005. Adoption describes the architectural boundary. Each user journey still needs its own acceptance evidence.
 
 Add a record when changing who owns data, where code runs, or which boundary controls access. Include the motivating user need, viable alternatives, consequences and a concrete reason to revisit. Keep implementation details in the [engineering guides](../README.md).

@@ -43,13 +43,15 @@ async function installBridge(page: Page) {
         ),
       }));
     const calls: string[] = [];
-    Object.assign(window, { testCalls: calls });
+    const workspaceCalls: string[] = [];
+    Object.assign(window, { testCalls: calls, workspaceCalls });
     let pending = false;
     let saved = false;
     const account = { name: "Test", id: "one", email: "one@example.invalid" };
     const runtime = {
       on: () => () => {},
       async callWith(method: string, args: unknown[]) {
+        if (!/^(Desktop|Account)\./.test(method)) workspaceCalls.push(method);
         const first = args[0];
         switch (method) {
           case "Account.CleanupPending":
@@ -252,12 +254,25 @@ async function installBridge(page: Page) {
             if (first !== "once" || args[1] !== "run") throw Error("wrong occurrence");
             cancelled = true;
             return;
+          case "Account.ServiceURL":
+            return "http://127.0.0.1:3001";
+          case "Account.SignIn":
+          case "Account.SignUp":
+            if (localStorage.getItem("reject-login")) throw Error("account.invalid_credentials");
+            localStorage.removeItem("signed-out");
+            return account;
           case "Account.Session":
+            if (localStorage.getItem("offline")) throw Error("account.service_unavailable");
+            if (localStorage.getItem("hold-session")) {
+              await new Promise<void>((resolve) =>
+                Object.assign(window, { releaseSession: resolve }),
+              );
+            }
             return localStorage.getItem("signed-out") ? null : account;
           case "Account.SignOut":
+            localStorage.setItem("signed-out", "1");
             if (localStorage.getItem("fail-out")) {
               localStorage.setItem("blocked", "1");
-              localStorage.setItem("signed-out", "1");
               return { localRemoved: false, remoteRevoked: false, restartBlocked: true };
             }
             return { localRemoved: true, remoteRevoked: false };
@@ -294,7 +309,10 @@ async function installBridge(page: Page) {
 }
 
 test("E01/E04 browser preview persists appearance without the bridge", async ({ page }) => {
+  await page.route("**/api/auth/get-session**", (route) => route.fulfill({ json: null }));
   await page.goto("/");
+  await expect(page).toHaveURL(/\/login$/);
+  await expect(page.getByLabel("密码")).toBeVisible();
   await expect(page.getByText("浏览器预览")).toBeVisible();
   for (const [width, height] of [
     [1000, 680],
@@ -303,6 +321,7 @@ test("E01/E04 browser preview persists appearance without the bridge", async ({ 
     await page.setViewportSize({ width, height });
     await expect(page.getByRole("heading", { name: "Kipivo Next" })).toBeVisible();
     await expect(page.getByRole("radio")).toHaveCount(3);
+    await expect(page.locator('button[type="submit"]')).toBeInViewport();
     expect(
       await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth),
     ).toBe(true);
@@ -312,6 +331,93 @@ test("E01/E04 browser preview persists appearance without the bridge", async ({ 
   await page.reload();
   await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
   await expect(page.getByRole("radio", { name: "深色" })).toBeChecked();
+});
+
+test("E19 browser signs up, restores, signs out and logs back in through the local API", async ({
+  page,
+}) => {
+  test.skip(process.env.KIPIVO_E2E_TEST_API !== "1", "Requires the isolated kipivo_test API");
+  const email = crypto.randomUUID() + "@example.com";
+  const password = crypto.randomUUID();
+  await page.goto("/");
+  await expect(page).toHaveURL(/\/login$/);
+  await page.getByRole("button", { name: "注册", exact: true }).click();
+  await page.getByLabel("昵称").fill("Preview");
+  const enterCredentials = async () => {
+    await page.getByLabel("邮箱").fill(email);
+    await page.getByLabel("密码").fill(password);
+    await page.locator('button[type="submit"]').click();
+    await expect(page.getByText("账号设置", { exact: true })).toBeVisible();
+    await expect(page).toHaveURL("/");
+    await expect(page.getByLabel("本地对话")).toHaveCount(0);
+  };
+  await enterCredentials();
+  await page.reload();
+  await page.getByText("账号设置", { exact: true }).click();
+  await page.getByText("退出登录").click();
+  await expect(page.getByLabel("密码")).toBeVisible();
+  await page.reload();
+  await enterCredentials();
+});
+
+test("E19 no workspace calls before session verification and successful login", async ({
+  page,
+}) => {
+  await installBridge(page);
+  await page.addInitScript(() => {
+    localStorage.setItem("signed-out", "1");
+    localStorage.setItem("hold-session", "1");
+    localStorage.setItem("reject-login", "1");
+  });
+  await page.goto("/");
+  await page.waitForFunction(() => typeof Reflect.get(window, "releaseSession") === "function");
+  await expect(page.getByText("正在检查登录状态…")).toBeVisible();
+  await expect(page.getByLabel("本地对话")).toHaveCount(0);
+  expect(await page.evaluate(() => Reflect.get(window, "workspaceCalls"))).toEqual([]);
+  await page.evaluate(() => {
+    localStorage.removeItem("hold-session");
+    Reflect.get(window, "releaseSession")();
+  });
+  await expect(page).toHaveURL(/\/login$/);
+  await expect(page.getByText("返回首页")).toHaveCount(0);
+  if (process.env.KIPIVO_CAPTURE) await page.screenshot({ path: "test-results/login-gate.png" });
+  await page.getByLabel("邮箱").fill("test@example.invalid");
+  await page.getByLabel("密码").fill("test-secret");
+  const submit = page.locator('button[type="submit"]');
+  await submit.click();
+  await expect(page.getByRole("alert")).toContainText("邮箱或密码不正确");
+  expect(await page.evaluate(() => Reflect.get(window, "workspaceCalls"))).toEqual([]);
+  await page.evaluate(() => localStorage.removeItem("reject-login"));
+  await page.getByLabel("密码").fill("test-secret");
+  await submit.click();
+  await expect(page).toHaveURL("/");
+  await expect(page.getByText("Alpha", { exact: true })).toBeVisible();
+});
+
+test("E19 an unavailable service cannot unlock a cold start, retry restores a valid session", async ({
+  page,
+}) => {
+  await installBridge(page);
+  await page.addInitScript(() => localStorage.setItem("offline", "1"));
+  await page.goto("/");
+  await expect(page.getByRole("alert")).toContainText("暂时无法验证");
+  expect(await page.evaluate(() => Reflect.get(window, "workspaceCalls"))).toEqual([]);
+  await page.evaluate(() => localStorage.removeItem("offline"));
+  await page.getByText("重新检查登录状态").click();
+  await expect(page.getByLabel("本地对话")).toBeVisible();
+});
+
+test("E19 a revoked session closes the workspace on focus", async ({ page }) => {
+  await installBridge(page);
+  await page.goto("/");
+  await expect(page.getByText("Alpha", { exact: true })).toBeVisible();
+  await page.evaluate(() => {
+    localStorage.setItem("signed-out", "1");
+    window.dispatchEvent(new Event("focus"));
+  });
+  await expect(page).toHaveURL(/\/login$/);
+  await expect(page.getByLabel("本地对话")).toHaveCount(0);
+  await expect(page.getByRole("alert")).toContainText("登录已失效");
 });
 
 test("E08 navigate without mixing drafts", async ({ page }) => {
@@ -409,11 +515,16 @@ test("E17 remove an imported text attachment", async ({ page }) => {
 test("E19 sign out hides account-specific preferences", async ({ page }) => {
   await installBridge(page);
   await page.goto("/");
-  await page.getByText("账号登录").click();
+  await page.getByText("账号设置").click();
   await page.getByText("退出登录").click();
   await expect(page.getByLabel("云端偏好同步")).toHaveCount(0);
   await expect(page.getByText("one@example.invalid")).toHaveCount(0);
   await expect(page.locator('input[type="password"]')).toBeVisible();
+  await expect(page).toHaveURL(/\/login$/);
+  await expect(page.getByLabel("本地对话")).toHaveCount(0);
+  await page.goto("/");
+  await expect(page).toHaveURL(/\/login$/);
+  expect(await page.evaluate(() => Reflect.get(window, "workspaceCalls"))).toEqual([]);
 });
 
 test("E18 cancel the running occurrence without pausing its schedule", async ({ page }) => {
@@ -431,7 +542,7 @@ test("E20 show pending changes, resolve a conflict and explicitly apply the them
 }) => {
   await installBridge(page);
   await page.goto("/");
-  await page.getByText("账号登录").click();
+  await page.getByText("账号设置").click();
   await page.getByLabel("选择要同步的外观主题").selectOption("dark");
   await page.getByRole("button", { name: "同步", exact: true }).click();
   await expect(page.getByText("待同步", { exact: true })).toBeVisible();

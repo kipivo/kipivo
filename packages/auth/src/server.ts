@@ -26,9 +26,12 @@ export function createAuth(db: Database, baseURL: string | undefined, secret: st
   if (!secret || secret.trim().length < 32) {
     throw new Error("BETTER_AUTH_SECRET must contain at least 32 characters");
   }
+  const origin = authOrigin(baseURL);
   return betterAuth({
     appName: "Kipivo Next",
-    baseURL: authOrigin(baseURL),
+    baseURL: origin,
+    // Vite forwards the browser's original Origin header to the loopback API.
+    trustedOrigins: origin === "http://127.0.0.1:3001" ? ["http://127.0.0.1:5173"] : [],
     secret,
     database: drizzleAdapter(db, { provider: "pg", schema, transaction: true }),
     emailAndPassword: { enabled: true },

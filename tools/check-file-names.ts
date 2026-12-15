@@ -2,7 +2,6 @@ import { execFileSync } from "node:child_process";
 import { existsSync } from "node:fs";
 
 const kebab = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
-const pascal = /^[A-Z][A-Za-z0-9]*$/;
 const hook = /^use[A-Z][A-Za-z0-9]*$/;
 const snake = /^[a-z0-9]+(?:_[a-z0-9]+)*$/;
 
@@ -31,14 +30,11 @@ export function namingIssue(path: string): string | undefined {
   if (extension === "swift") return kebab.test(base) ? undefined : "use kebab-case for scripts";
 
   const name = base.replace(/\.(test|spec|config|d)$/, "");
-  if (hook.test(name)) return;
+  if (kebab.test(name) || hook.test(name)) return;
   if (extension === "tsx" || extension === "jsx") {
-    return name === "index" || pascal.test(name)
-      ? undefined
-      : "use PascalCase for React components";
+    return "use kebab-case for React component files";
   }
-  if (/\.(test|spec)$/.test(base) && pascal.test(name)) return;
-  if (!kebab.test(name)) return "use kebab-case for modules or useCamelCase for hooks";
+  return "use kebab-case for modules or useCamelCase for hooks";
 }
 
 if (import.meta.main) {

@@ -635,6 +635,11 @@ export const Account = {
   /** LoginSessions re-resolves the target against the current owner's live session list. */
   loginSessions: bind<[string, string, string], LoginSession[]>("Account.LoginSessions", (baseURL: string, owner: string, revokeID: string) => [baseURL, owner, revokeID]),
   retryCredentialCleanup: bind<[string], void>("Account.RetryCredentialCleanup", (baseURL: string) => [baseURL]),
+  /**
+   * ServiceURL is set by the desktop host. The page cannot nominate a different
+   * authentication service to grant itself workspace access.
+   */
+  serviceURL: bind<[], string>("Account.ServiceURL", () => []),
   session: bind<[string], User | null>("Account.Session", (baseURL: string) => [baseURL]),
   signIn: bind<[SignInInput], User>("Account.SignIn", (in_: SignInInput) => [in_]),
   signOut: bind<[string], SignOutResult>("Account.SignOut", (baseURL: string) => [baseURL]),

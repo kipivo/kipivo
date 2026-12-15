@@ -79,7 +79,7 @@ Choose production values from measured request and upstream deadlines. Because `
 
 ## Desktop sign-in proposal
 
-The [account screen](../apps/desktop/src/features/auth/WebAuthView.tsx) supports email and password. Browser requests use the same-origin development proxy. Native requests use the [Go account client](../apps/desktop/internal/account/client.go), which stores the session credential in the macOS Keychain. [E19](e2e/later.md#e19-account-access) covers the remaining packaged session and revocation checks. Keep origin and CSRF checks enabled.
+The [account screen](../apps/desktop/src/features/auth/auth-view.tsx) supports email and password. Browser requests use the same-origin development proxy. Native requests use the [Go account client](../apps/desktop/internal/account/client.go), which stores the session credential in the macOS Keychain. [E19](e2e/later.md#e19-account-access) covers the remaining packaged session and revocation checks. Keep origin and CSRF checks enabled.
 
 For a future OAuth flow, evaluate the system browser with Authorization Code and PKCE, a registered redirect, verified state, and single-use callback handling. Follow [RFC 8252](https://www.rfc-editor.org/rfc/rfc8252). Select the callback transport and device credential mechanism during that experiment. Today's email/password service has no third-party OAuth provider configured.
 

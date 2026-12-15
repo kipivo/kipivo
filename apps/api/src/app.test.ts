@@ -86,6 +86,27 @@ test("rejects missing credentials and insecure public origins", () => {
   expect(() => createApi(client.db, "http://example.com", secret)).toThrow("BETTER_AUTH_URL");
 });
 
+test("the local preview origin works only with its paired loopback API", async () => {
+  const preview = "http://127.0.0.1:5173";
+  const signup = await request(
+    "sign-up/email",
+    {
+      name: "Preview",
+      email: crypto.randomUUID() + "@example.com",
+      password: crypto.randomUUID(),
+    },
+    "",
+    preview,
+  );
+  expect(signup.ok).toBe(true);
+  const cookie = cookies(signup);
+  expect((await request("sign-out", {}, cookie, "http://127.0.0.1:5174")).status).toBe(403);
+  const deployed = createApi(client.db, "https://api.example.com", secret);
+  expect((await request("sign-out", {}, cookie, preview, deployed)).status).toBe(403);
+  expect((await request("get-session", undefined, cookie)).ok).toBe(true);
+  expect((await request("sign-out", {}, cookie, preview)).ok).toBe(true);
+});
+
 test("email sign-up, password sign-in and session revocation", async () => {
   const email = `${crypto.randomUUID()}@example.com`;
   const credentials = { email, password: crypto.randomUUID() };

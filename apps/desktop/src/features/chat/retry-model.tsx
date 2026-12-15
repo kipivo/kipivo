@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { SettingsDialog } from "../settings/SettingsDialog";
+import { SettingsDialog } from "../settings/settings-dialog";
 import type { ProviderView } from "../../mygo.gen";
 
 export interface Selection {
