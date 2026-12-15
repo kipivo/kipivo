@@ -1,0 +1,22 @@
+apps/desktop/src/features/chat/LocalConversationsPanel.tsx
+  h_f0766e80fd3864 1,18-25,27,50,684-685,688,691-692,698,706,1535-1555
+apps/desktop/src/features/chat/MessageComposer.tsx
+  h_f0766e80fd3864 1-95
+apps/desktop/src/features/chat/ToolTimelineView.tsx
+  h_f0766e80fd3864 1-115
+apps/desktop/src/features/chat/__tests__/conversationState.test.ts
+  h_f0766e80fd3864 1-47
+apps/desktop/src/features/chat/conversationState.ts
+  h_f0766e80fd3864 1-92
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.6.24",
+  "base_commit_sha": "081f1726577bcdebb2fea1dc9f7c092faf01e509",
+  "prompts": {},
+  "humans": {
+    "h_f0766e80fd3864": {
+      "author": "Zack <heyloyep@gmail.com>"
+    }
+  }
+}
