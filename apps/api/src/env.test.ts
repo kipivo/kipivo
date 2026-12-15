@@ -64,14 +64,19 @@ test("the server keeps one startup snapshot while package readers validate only 
   expect((await import("./runtime")).apiEnv === startup).toBe(true);
 });
 
-test("uses port 3001 with or without matching server settings", () => {
+test("uses port 3001 and loopback host by default, allowing explicit container bind hosts", () => {
+  expect(loadApiEnv().apiEnv.HOST).toBe("127.0.0.1");
   expect(loadApiEnv().apiEnv.PORT).toBe(3001);
+  vi.stubEnv("HOST", "0.0.0.0");
   vi.stubEnv("PORT", "3001");
   vi.stubEnv("NITRO_PORT", "3001");
+  expect(loadApiEnv().apiEnv.HOST).toBe("0.0.0.0");
   expect(loadApiEnv().apiEnv.PORT).toBe(3001);
 });
 
 test.each([
+  ["HOST", ""],
+  ["HOST", "example.com"],
   ["PORT", "4010"],
   ["PORT", "0"],
   ["PORT", ""],

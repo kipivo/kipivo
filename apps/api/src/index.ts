@@ -22,7 +22,7 @@ async function start() {
 }
 
 export default defineServerEntry({
-  hostname: "127.0.0.1",
+  hostname: apiEnv.HOST,
   port: apiEnv.PORT,
   fetch: await start(),
 });
