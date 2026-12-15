@@ -9,6 +9,7 @@
   --color-surface: #fff;
   --color-hover: #2119100a;
   --color-accent: #c4421d;
+  --color-brand: #ea580c;
   --color-glow: #ff804b0d;
   --shadow-picker: 0 1px 4px #0e08041c;
 }
@@ -39,6 +40,7 @@
       --color-surface: #343332;
       --color-hover: #fff1;
       --color-accent: #ff8864;
+      --color-brand: #ff7a45;
       --color-glow: #ff804b09;
     }
   }

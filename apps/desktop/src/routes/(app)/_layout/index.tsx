@@ -1,10 +1,12 @@
 import { ClientOnly, createFileRoute } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
 import { isMyGo } from "mygo-runtime";
-import { KipivoIcon, ThemePicker } from "@kipivo/ui";
-import { Desktop, type BuildInfo } from "../mygo.gen";
+import { KipivoIcon } from "@kipivo/ui";
+import { Desktop, type BuildInfo } from "../../../mygo.gen";
 
-export const Route = createFileRoute("/")({ component: Home });
+export const Route = createFileRoute("/(app)/_layout/")({
+  component: Home,
+});
 
 const systems: Record<string, string> = { darwin: "macOS", windows: "Windows", linux: "Linux" };
 
@@ -37,23 +39,14 @@ function DesktopVersion() {
 
 function Home() {
   return (
-    <main>
-      <aside>
-        <ClientOnly>
-          <ThemePicker />
-        </ClientOnly>
-      </aside>
-      <div className="identity">
-        <KipivoIcon size={108} />
-        <h1>
-          Kipivo <span>Next</span>
-        </h1>
-        <output>
-          <ClientOnly fallback="正在启动…">
-            {isMyGo() ? <DesktopVersion /> : "浏览器预览"}
-          </ClientOnly>
-        </output>
-      </div>
-    </main>
+    <div className="-translate-y-2.5 text-center">
+      <KipivoIcon size={108} className="mx-auto block" />
+      <h1 className="mt-[22px] mb-2 text-[36px] leading-[1.12] font-[680] tracking-[-0.05em]">
+        Kipivo <span className="font-[420] text-secondary">Next</span>
+      </h1>
+      <output className="m-0 text-sm leading-[1.65] text-secondary">
+        <ClientOnly fallback="正在启动…">{isMyGo() ? <DesktopVersion /> : "浏览器预览"}</ClientOnly>
+      </output>
+    </div>
   );
 }
