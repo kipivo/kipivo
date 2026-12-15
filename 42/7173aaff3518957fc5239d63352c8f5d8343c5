@@ -1,0 +1,34 @@
+apps/api/src/app.test.ts
+  h_f0766e80fd3864 362-446
+apps/api/src/app.ts
+  h_f0766e80fd3864 2-7,10,15-19,27-61
+apps/desktop/account_bridge.go
+  h_f0766e80fd3864 59-85
+apps/desktop/internal/account/client.go
+  h_f0766e80fd3864 44-58,297-379
+apps/desktop/internal/account/client_test.go
+  h_f0766e80fd3864 109-186
+apps/desktop/src/mygo.gen.ts
+  h_f0766e80fd3864 374-381,390-396,511-516
+packages/db/drizzle/20261215053353_user-preferences/migration.sql
+  h_f0766e80fd3864 1-8
+packages/db/drizzle/20261215053353_user-preferences/snapshot.json
+  h_f0766e80fd3864 1-161
+packages/db/src/index.ts
+  h_f0766e80fd3864 12-19
+packages/db/src/preferences.ts
+  h_f0766e80fd3864 1-92
+packages/db/src/schema.ts
+  h_f0766e80fd3864 1-9,82-90
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.6.24",
+  "base_commit_sha": "427173aaff3518957fc5239d63352c8f5d8343c5",
+  "prompts": {},
+  "humans": {
+    "h_f0766e80fd3864": {
+      "author": "Zack <heyloyep@gmail.com>"
+    }
+  }
+}
