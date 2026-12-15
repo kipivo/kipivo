@@ -1,0 +1,19 @@
+apps/desktop/internal/tools/live_test.go
+  s_a1e2d99bc4aee4::t_497f30df27f745 1-123
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.6.24",
+  "base_commit_sha": "917a0cad4a165288b91dd3d622f05ab0f16eaf40",
+  "prompts": {},
+  "sessions": {
+    "s_a1e2d99bc4aee4": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a27853-57d1-74c2-b204-faa26049856a",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "Zack <heyloyep@gmail.com>"
+    }
+  }
+}
