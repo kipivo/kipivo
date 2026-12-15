@@ -1,0 +1,26 @@
+apps/api/src/port.ts
+  h_f0766e80fd3864 3
+apps/api/src/rpc.ts
+  h_f0766e80fd3864 4
+apps/desktop/src/features/chat/tool-timeline.ts
+  h_f0766e80fd3864 9
+apps/desktop/src/features/chat/types.ts
+  h_f0766e80fd3864 6,23,25,27,58,99,122
+bun.lock
+  h_f0766e80fd3864 12,217-222,241-242,263-300,303-340,551-552,749-750,755-756,761-762,765-766,817-818,989-992,997-998,1005-1006,1045-1046,1061-1062,1077-1078,1099-1100,1109-1110,1143-1144
+knip.json
+  h_f0766e80fd3864 1-15
+package.json
+  h_f0766e80fd3864 18,20,48
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.6.24",
+  "base_commit_sha": "0faa27fb78b03e7ff902fab41fce4a021d728ac5",
+  "prompts": {},
+  "humans": {
+    "h_f0766e80fd3864": {
+      "author": "Zack <heyloyep@gmail.com>"
+    }
+  }
+}
