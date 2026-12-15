@@ -18,11 +18,6 @@ import (
 	"kipivo.local/kipivo/internal/storage/sqlite"
 )
 
-const (
-	profileDBFileName = "kipivo.db"
-	listPageSize      = 100
-)
-
 // Set with -X main.version during release builds.
 var version = "dev"
 
@@ -129,57 +124,18 @@ func isValidProfileID(id string) bool {
 	return !strings.ContainsAny(id, `/\`)
 }
 
-func countProfileConversations(ctx context.Context, dataDir, profileID string) (count int, retErr error) {
+func countProfileConversations(ctx context.Context, dataDir, profileID string) (int, error) {
 	profileDir := filepath.Join(dataDir, "profiles", profileID)
-	info, err := os.Stat(profileDir)
-	if err != nil {
-		if errors.Is(err, os.ErrNotExist) {
-			return 0, fmt.Errorf("profile %q does not exist", profileID)
-		}
-		return 0, fmt.Errorf("stat profile dir: %w", err)
-	}
-	if !info.IsDir() {
-		return 0, fmt.Errorf("profile %q is not a directory", profileID)
-	}
-	if _, err := os.Stat(filepath.Join(profileDir, profileDBFileName)); err != nil {
-		if errors.Is(err, os.ErrNotExist) {
-			return 0, fmt.Errorf("profile %q has no local database", profileID)
-		}
-		return 0, fmt.Errorf("stat profile database: %w", err)
-	}
-
-	store, err := sqlite.Open(ctx, profileDir)
-	if err != nil {
-		return 0, fmt.Errorf("open store: %w", err)
-	}
-	defer func() {
-		if closeErr := store.Close(); closeErr != nil && retErr == nil {
-			retErr = fmt.Errorf("close store: %w", closeErr)
-		}
-	}()
-
-	return countConversations(ctx, store.Conversations(), listPageSize)
-}
-
-func countConversations(ctx context.Context, repo storage.ConversationRepository, pageSize int) (int, error) {
-	var (
-		total  int
-		cursor string
-	)
-	for {
-		if err := ctx.Err(); err != nil {
-			return 0, err
-		}
-		items, nextCursor, err := repo.List(ctx, cursor, pageSize)
+	for _, dir := range []string{filepath.Dir(profileDir), profileDir} {
+		info, err := os.Lstat(dir)
 		if err != nil {
-			return 0, fmt.Errorf("list conversations: %w", err)
+			return 0, fmt.Errorf("stat profile directory: %w", err)
 		}
-		total += len(items)
-		if nextCursor == "" {
-			return total, nil
+		if !info.IsDir() {
+			return 0, errors.New("invalid profile directory")
 		}
-		cursor = nextCursor
 	}
+	return sqlite.CountConversationsReadOnly(ctx, profileDir)
 }
 
 func listProfiles(dataDir string) ([]string, error) {

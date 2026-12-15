@@ -3,6 +3,8 @@ package main
 import (
 	"bytes"
 	"context"
+	"database/sql"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -73,41 +75,64 @@ func TestCLIStatusValidationAndNoImplicitCreate(t *testing.T) {
 	}
 }
 
-func TestCLIStatusInspectsProfileAndPaginatesCount(t *testing.T) {
+func TestCLIStatusReadsLiveProfile(t *testing.T) {
 	ctx := context.Background()
-	dataDir := t.TempDir()
+	dataDir := filepath.Join(t.TempDir(), "status #1 %")
 	profileDir := filepath.Join(dataDir, "profiles", "alice")
 
 	store, err := sqlite.Open(ctx, profileDir)
 	if err != nil {
 		t.Fatalf("sqlite.Open: %v", err)
 	}
+	defer store.Close()
 	svc := chat.NewService(store)
-	for _, title := range []string{"One", "Two", "Three"} {
-		if _, err := svc.CreateConversation(ctx, chat.CreateInput{Title: title}); err != nil {
-			t.Fatalf("CreateConversation(%s): %v", title, err)
+	for i := range 101 {
+		if _, err := svc.CreateConversation(ctx, chat.CreateInput{Title: fmt.Sprint(i)}); err != nil {
+			t.Fatal(err)
 		}
 	}
-
-	// Exercise pagination with a small page size directly.
-	paginated, err := countConversations(ctx, store.Conversations(), 2)
-	if err != nil {
-		t.Fatalf("countConversations: %v", err)
-	}
-	if paginated != 3 {
-		t.Fatalf("countConversations = %d, want 3", paginated)
-	}
-	if err := store.Close(); err != nil {
-		t.Fatalf("store.Close: %v", err)
-	}
-
+	// Keep the desktop writer open so the CLI has to read committed WAL data.
 	var out, errOut bytes.Buffer
 	code := run(ctx, []string{"status", "--data-dir", dataDir, "--profile", "alice"}, &out, &errOut)
 	if code != 0 {
 		t.Fatalf("status exit = %d, stderr = %s", code, errOut.String())
 	}
 	got := out.String()
-	if !strings.Contains(got, "Profiles: 1") || !strings.Contains(got, "Profile alice conversations: 3") {
+	if !strings.Contains(got, "Profiles: 1") || !strings.Contains(got, "Profile alice conversations: 101") {
 		t.Fatalf("unexpected status output:\n%s", got)
+	}
+}
+
+func TestCLIStatusRejectsUnknownSchemaWithoutWriting(t *testing.T) {
+	root := t.TempDir()
+	dir := filepath.Join(root, "profiles", "example")
+	if err := os.MkdirAll(dir, 0700); err != nil {
+		t.Fatal(err)
+	}
+	path := filepath.Join(dir, "kipivo.db")
+	db, err := sql.Open("sqlite", path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.Exec("CREATE TABLE fixture (id INTEGER)"); err != nil {
+		t.Fatal(err)
+	}
+	if err := db.Close(); err != nil {
+		t.Fatal(err)
+	}
+	before, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var out, diagnostics bytes.Buffer
+	if code := run(t.Context(), []string{"status", "--data-dir", root, "--profile", "example"}, &out, &diagnostics); code != 1 || !strings.Contains(diagnostics.String(), "unsupported schema") {
+		t.Fatal("unknown schema accepted", code)
+	}
+	after, err := os.ReadFile(path)
+	if err != nil || !bytes.Equal(before, after) {
+		t.Fatal("status altered the database")
+	}
+	if _, err := os.Stat(filepath.Join(dir, "kipivo.lock")); !os.IsNotExist(err) {
+		t.Fatal("acquired writer lock")
 	}
 }
