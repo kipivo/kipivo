@@ -64,10 +64,12 @@ func TestKeychainAPIErrorMapping(t *testing.T) {
 		name     string
 		status   int32
 		wantCode apperr.Code
+		wantKey  string
 	}{
-		{"missing item", errSecItemNotFound, apperr.CodeInvalidCredentials},
-		{"access denied", -128, apperr.CodeStorageUnavailable},
-		{"other failure", -25293, apperr.CodeStorageUnavailable},
+		{"missing item", errSecItemNotFound, apperr.CodeInvalidCredentials, "provider.missing_credentials"},
+		{"access denied", -128, apperr.CodeStorageUnavailable, "provider.keychain_read_failed"},
+		{"locked keychain", errSecAuthFailed, apperr.CodeStorageUnavailable, "provider.keychain_locked"},
+		{"interaction not allowed", errSecInteractionNotAllowed, apperr.CodeStorageUnavailable, "provider.keychain_locked"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			api := &keychainAPI{
@@ -77,8 +79,8 @@ func TestKeychainAPIErrorMapping(t *testing.T) {
 			}
 			_, err := api.get(0, "com.kipivo.desktop.test", "account/session/http://127.0.0.1:3001")
 			var failure *apperr.Error
-			if !errors.As(err, &failure) || failure.Code != tc.wantCode {
-				t.Fatalf("status %d: expected %s, got %v", tc.status, tc.wantCode, err)
+			if !errors.As(err, &failure) || failure.Code != tc.wantCode || failure.DisplayKey != tc.wantKey {
+				t.Fatalf("status %d: expected %s/%s, got %v", tc.status, tc.wantCode, tc.wantKey, err)
 			}
 		})
 	}

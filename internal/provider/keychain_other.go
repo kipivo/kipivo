@@ -2,13 +2,21 @@
 
 package provider
 
-// NewOSCredentialStore falls back to an in-memory store on platforms without
-// a native Keychain backend yet (never writes raw secrets to SQLite).
+import "strings"
+
+// NewOSCredentialStore falls back to an in-memory store when no data directory
+// is provided on platforms without a native Keychain backend yet.
 func NewOSCredentialStore(_ string) CredentialStore {
 	return NewMemoryCredentialStore()
 }
 
-// CredentialStoreFactory selects the platform store for all services in a profile.
-func CredentialStoreFactory(_ string) func(string) CredentialStore {
-	return NewOSCredentialStore
+// CredentialStoreFactory selects the encrypted local file vault when a data
+// directory is available, or an in-memory store for ephemeral test contexts.
+func CredentialStoreFactory(root string) func(string) CredentialStore {
+	if strings.TrimSpace(root) == "" {
+		return NewOSCredentialStore
+	}
+	return func(service string) CredentialStore {
+		return NewFileCredentialStore(root, service)
+	}
 }

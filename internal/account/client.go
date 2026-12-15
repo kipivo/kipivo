@@ -133,7 +133,14 @@ func (c *Client) saveCookies(ctx context.Context, origin string, resp *http.Resp
 		}
 		return nil
 	}
-	if c.creds == nil || c.creds.Put(ctx, cookieRef(origin), header) != nil {
+	if c.creds == nil {
+		return apperr.New(apperr.CodeStorageUnavailable, "account.session_save_failed")
+	}
+	if err := c.creds.Put(ctx, cookieRef(origin), header); err != nil {
+		var ae *apperr.Error
+		if errors.As(err, &ae) && ae.DisplayKey == "provider.keychain_locked" {
+			return apperr.New(apperr.CodeStorageUnavailable, "account.keychain_locked")
+		}
 		return apperr.New(apperr.CodeStorageUnavailable, "account.session_save_failed")
 	}
 	return nil

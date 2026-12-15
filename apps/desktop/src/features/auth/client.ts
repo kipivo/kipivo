@@ -43,6 +43,9 @@ export function credentialHint(error: unknown): string | undefined {
   if (message.includes("account.session_read_failed")) {
     return "无法读取登录凭据，请在 macOS 中解锁钥匙串后重新检查登录状态。";
   }
+  if (message.includes("account.keychain_locked")) {
+    return "系统「登录」钥匙串已锁定，请在「钥匙串访问」解锁后重试。";
+  }
   if (message.includes("account.session_save_failed")) {
     return "无法保存登录凭据，请检查系统钥匙串权限后重新登录。";
   }

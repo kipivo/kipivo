@@ -22,7 +22,9 @@ const dedicatedFilename = "kipivo.keychain"
 func CredentialStoreFactory(root string) func(string) CredentialStore {
 	dir := filepath.Join(root, "credentials")
 	if _, err := os.Lstat(dir); root == "" || os.IsNotExist(err) {
-		return NewOSCredentialStore
+		return func(service string) CredentialStore {
+			return newOSCredentialStoreWithFallback(root, service)
+		}
 	}
 	path := filepath.Join(dir, dedicatedFilename)
 	return func(service string) CredentialStore {
@@ -100,9 +102,22 @@ func (k *dedicatedKeychain) open(ctx context.Context) (*keychainAPI, uintptr, er
 }
 
 const (
-	errSecItemNotFound  = -25300
-	errSecDuplicateItem = -25299
+	errSecItemNotFound          = -25300
+	errSecDuplicateItem         = -25299
+	errSecAuthFailed            = -25293
+	errSecInteractionNotAllowed = -25308
 )
+
+func isKeychainLockedStatus(status int32) bool {
+	return status == errSecAuthFailed || status == errSecInteractionNotAllowed
+}
+
+func keychainStatusErr(status int32, fallbackKey string) error {
+	if isKeychainLockedStatus(status) {
+		return apperr.New(apperr.CodeStorageUnavailable, "provider.keychain_locked")
+	}
+	return apperr.New(apperr.CodeStorageUnavailable, fallbackKey)
+}
 
 // Metadata lookups should never ask macOS to decrypt the password.
 func (api *keychainAPI) withItem(kc uintptr, service, ref string, action func(uintptr) error) error {
@@ -117,14 +132,16 @@ func (api *keychainAPI) withItem(kc uintptr, service, ref string, action func(ui
 			return action(item)
 		}
 	}
-	return apperr.New(apperr.CodeStorageUnavailable, "provider.keychain_check_failed")
+	return keychainStatusErr(status, "provider.keychain_check_failed")
 }
 
 func (api *keychainAPI) put(kc uintptr, service, ref, secret string) error {
-	failed := apperr.New(apperr.CodeStorageUnavailable, "provider.keychain_write_failed")
 	modify := func(item uintptr) error {
-		if item == 0 || api.modify(item, 0, uint32(len(secret)), secret) != 0 {
-			return failed
+		if item == 0 {
+			return apperr.New(apperr.CodeStorageUnavailable, "provider.keychain_write_failed")
+		}
+		if status := api.modify(item, 0, uint32(len(secret)), secret); status != 0 {
+			return keychainStatusErr(status, "provider.keychain_write_failed")
 		}
 		return nil
 	}
@@ -132,14 +149,15 @@ func (api *keychainAPI) put(kc uintptr, service, ref, secret string) error {
 		if item != 0 {
 			return modify(item)
 		}
-		switch api.add(kc, uint32(len(service)), service, uint32(len(ref)), ref, uint32(len(secret)), secret, nil) {
+		status := api.add(kc, uint32(len(service)), service, uint32(len(ref)), ref, uint32(len(secret)), secret, nil)
+		switch status {
 		case 0:
 			return nil
 		case errSecDuplicateItem:
 			// Another handle inserted the same service/ref after our lookup.
 			return api.withItem(kc, service, ref, modify)
 		default:
-			return failed
+			return keychainStatusErr(status, "provider.keychain_write_failed")
 		}
 	})
 }
@@ -153,7 +171,7 @@ func (api *keychainAPI) get(kc uintptr, service, ref string) (string, error) {
 		return "", missing
 	}
 	if status != 0 || data == nil {
-		return "", apperr.New(apperr.CodeStorageUnavailable, "provider.keychain_read_failed")
+		return "", keychainStatusErr(status, "provider.keychain_read_failed")
 	}
 	defer api.free(0, data)
 	if n == 0 {
