@@ -1,0 +1,31 @@
+.env.example
+  s_c5811be47a57dd::t_69f0e09f206410 4-6
+apps/api/src/port.ts
+  s_c5811be47a57dd::t_db7e279b14dcab 3,7,12
+apps/desktop/internal/agent/bot_context_014_test.go
+  s_2d9be4ebc2033e::t_580b476d706a58 87,89,134,136-141
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.6.24",
+  "base_commit_sha": "d277db647cd1825269e3f6ee06c049c01b1e24c8",
+  "prompts": {},
+  "sessions": {
+    "s_2d9be4ebc2033e": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a27a06-0195-74f0-ab38-bd675cfab6b3",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "Zack <heyloyep@gmail.com>"
+    },
+    "s_c5811be47a57dd": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a27a21-c0da-7791-8b64-9117e6720879",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "Zack <heyloyep@gmail.com>"
+    }
+  }
+}
