@@ -1,0 +1,30 @@
+apps/desktop/go.mod
+  h_f0766e80fd3864 7-10,15,17,19-21,29-31
+apps/desktop/go.sum
+  h_f0766e80fd3864 7-8,15-20,23-26,29-30,41-42,45-46,51-52,55-82
+apps/desktop/internal/storage/sqlite/lock_unix.go
+  h_f0766e80fd3864 1-52
+apps/desktop/internal/storage/sqlite/lock_windows.go
+  h_f0766e80fd3864 1-40
+apps/desktop/internal/storage/sqlite/repos.go
+  h_f0766e80fd3864 1-784
+apps/desktop/internal/storage/sqlite/schema.go
+  h_f0766e80fd3864 1-118
+apps/desktop/internal/storage/sqlite/store.go
+  h_f0766e80fd3864 1-281
+apps/desktop/internal/storage/sqlite/store_test.go
+  h_f0766e80fd3864 1-366
+docs/adr/0002-local-store.md
+  h_f0766e80fd3864 17-19
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.6.24",
+  "base_commit_sha": "3bbea8feadcd8ea1a9ddc0b2a2a208b75be712fc",
+  "prompts": {},
+  "humans": {
+    "h_f0766e80fd3864": {
+      "author": "Zack <heyloyep@gmail.com>"
+    }
+  }
+}
