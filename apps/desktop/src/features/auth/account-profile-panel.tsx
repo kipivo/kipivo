@@ -1,4 +1,4 @@
-import { useEffect, useState, type FormEvent } from "react";
+import { useEffect, useState, type FormEvent, type ReactNode } from "react";
 import { toast } from "@kipivo/ui/toast";
 import type { AuthUser } from "./client";
 import {
@@ -23,18 +23,38 @@ function formatAccountActionError(error: unknown, fallback: string) {
   return fallback;
 }
 
+function userInitial(user: AuthUser) {
+  const source = (user.name || user.email || "K").trim();
+  return source.slice(0, 1).toUpperCase();
+}
+
+const secondaryButton =
+  "shrink-0 rounded-lg border border-line bg-surface px-3 py-1.5 text-xs font-medium text-ink transition-colors hover:bg-hover disabled:opacity-50";
+const inputField =
+  "w-full rounded-lg border border-line bg-canvas px-3 py-1.5 text-xs text-ink outline-none transition-colors focus:border-ink/40";
+
 export function AccountProfilePanel({
   user,
   native,
   onUserUpdated,
   onPasswordChanged,
   onDeleted,
+  loginMethods,
+  sessions,
+  preferences,
+  onSignOut,
+  signingOut = false,
 }: {
   user: AuthUser;
   native: boolean;
   onUserUpdated: (next: AuthUser) => void;
   onPasswordChanged: () => void;
   onDeleted: () => void;
+  loginMethods?: ReactNode;
+  sessions?: ReactNode;
+  preferences?: ReactNode;
+  onSignOut?: () => void;
+  signingOut?: boolean;
 }) {
   const [editingName, setEditingName] = useState(false);
   const [nameInput, setNameInput] = useState(user.name);
@@ -155,215 +175,305 @@ export function AccountProfilePanel({
     }
   }
 
+  const hasSecurityRows = hasPassword !== null || !!loginMethods || !!sessions;
+
   return (
-    <div className="space-y-2.5">
-      <div className="flex items-start justify-between gap-2">
-        <div className="min-w-0">
-          <p className="text-xs text-secondary">当前已登录</p>
-          <p className="mt-1 truncate text-sm font-semibold text-ink">{user.name}</p>
-          <p className="truncate text-xs text-secondary">{user.email}</p>
-        </div>
-        <button
-          type="button"
-          className="shrink-0 rounded-lg border border-line px-2 py-1 text-xs text-secondary hover:text-ink"
-          onClick={() => {
-            setEditingName((open) => !open);
-            setNameInput(user.name);
-            setError("");
-          }}
-        >
-          {editingName ? "取消" : "改昵称"}
-        </button>
-      </div>
-
-      {editingName && (
-        <form onSubmit={(e) => void submitName(e)} className="flex gap-2">
-          <input
-            type="text"
-            required
-            maxLength={80}
-            aria-label="新昵称"
-            value={nameInput}
-            disabled={savingName}
-            onChange={(e) => setNameInput(e.target.value)}
-            placeholder="输入新昵称"
-            className="min-w-0 flex-1 rounded-xl border border-line bg-canvas px-2.5 py-1.5 text-xs text-ink outline-none focus:border-accent"
-          />
-          <button
-            type="submit"
-            disabled={savingName || !nameInput.trim() || nameInput.trim() === user.name}
-            className="shrink-0 rounded-xl bg-ink px-3 py-1.5 text-xs font-medium text-canvas disabled:opacity-50"
-          >
-            {savingName ? "保存中…" : "保存"}
-          </button>
-        </form>
-      )}
-
-      {hasPassword !== null && (
-        <div className="border-t border-line pt-2.5 text-xs">
-          <div className="flex items-center justify-between gap-2">
-            <span className="font-medium text-ink">
-              {hasPassword ? "登录密码" : "尚未设置登录密码"}
+    <div className="space-y-6">
+      <section aria-label="详细信息" className="space-y-2.5">
+        <h3 className="text-xs font-medium text-secondary">详细信息</h3>
+        <div className="divide-y divide-line rounded-xl border border-line bg-surface">
+          <div className="flex items-center justify-between gap-4 px-4 py-3">
+            <span className="text-xs font-medium text-ink">头像</span>
+            <span
+              aria-hidden="true"
+              className="flex size-8 items-center justify-center rounded-full bg-brand/15 text-xs font-semibold text-brand"
+            >
+              {userInitial(user)}
             </span>
-            <button
-              type="button"
-              className="text-accent"
-              onClick={() => {
-                setPasswordOpen((open) => !open);
-                setCurrentPassword("");
-                setNewPassword("");
-                setConfirmPassword("");
-                setError("");
-              }}
-            >
-              {passwordOpen ? "收起" : hasPassword ? "修改密码" : "设置密码"}
-            </button>
           </div>
-          {passwordOpen && (
-            <form onSubmit={(e) => void submitPassword(e)} className="mt-2 space-y-2">
-              {hasPassword && (
-                <input
-                  type="password"
-                  required
-                  autoComplete="current-password"
-                  aria-label="当前密码"
-                  value={currentPassword}
-                  disabled={savingPassword}
-                  onChange={(e) => setCurrentPassword(e.target.value)}
-                  placeholder="当前密码"
-                  className="w-full rounded-xl border border-line bg-canvas px-2.5 py-1.5 text-xs text-ink outline-none focus:border-accent"
-                />
-              )}
-              <input
-                type="password"
-                required
-                minLength={8}
-                maxLength={128}
-                autoComplete="new-password"
-                aria-label="新密码"
-                value={newPassword}
-                disabled={savingPassword}
-                onChange={(e) => setNewPassword(e.target.value)}
-                placeholder="新密码（至少 8 位）"
-                className="w-full rounded-xl border border-line bg-canvas px-2.5 py-1.5 text-xs text-ink outline-none focus:border-accent"
-              />
-              <input
-                type="password"
-                required
-                minLength={8}
-                maxLength={128}
-                autoComplete="new-password"
-                aria-label="确认新密码"
-                value={confirmPassword}
-                disabled={savingPassword}
-                onChange={(e) => setConfirmPassword(e.target.value)}
-                placeholder="再次输入新密码"
-                className="w-full rounded-xl border border-line bg-canvas px-2.5 py-1.5 text-xs text-ink outline-none focus:border-accent"
-              />
-              {hasPassword && (
-                <label className="flex items-center gap-2 text-[11px] text-secondary">
+
+          <div className="px-4 py-3">
+            <div className="flex items-center justify-between gap-4">
+              <span className="text-xs font-medium text-ink">昵称</span>
+              {!editingName ? (
+                <div className="flex min-w-0 items-center gap-2.5">
+                  <span className="truncate text-xs text-ink">{user.name}</span>
+                  <button
+                    type="button"
+                    className={secondaryButton}
+                    onClick={() => {
+                      setEditingName(true);
+                      setNameInput(user.name);
+                      setError("");
+                    }}
+                  >
+                    改昵称
+                  </button>
+                </div>
+              ) : (
+                <form
+                  onSubmit={(e) => void submitName(e)}
+                  className="flex w-full max-w-xs items-center gap-2"
+                >
                   <input
-                    type="checkbox"
-                    checked={revokeOthers}
-                    disabled={savingPassword}
-                    onChange={(e) => setRevokeOthers(e.target.checked)}
-                    className="accent-accent"
+                    type="text"
+                    required
+                    maxLength={80}
+                    aria-label="新昵称"
+                    value={nameInput}
+                    disabled={savingName}
+                    onChange={(e) => setNameInput(e.target.value)}
+                    placeholder="输入新昵称"
+                    className={inputField + " flex-1"}
                   />
-                  同时退出其他设备的登录会话
-                </label>
+                  <button
+                    type="submit"
+                    disabled={savingName || !nameInput.trim() || nameInput.trim() === user.name}
+                    className="shrink-0 rounded-lg bg-ink px-3 py-1.5 text-xs font-medium text-canvas hover:opacity-90 disabled:opacity-50"
+                  >
+                    {savingName ? "保存中…" : "保存"}
+                  </button>
+                  <button
+                    type="button"
+                    className={secondaryButton}
+                    onClick={() => {
+                      setEditingName(false);
+                      setNameInput(user.name);
+                      setError("");
+                    }}
+                  >
+                    取消
+                  </button>
+                </form>
               )}
-              <button
-                type="submit"
-                disabled={
-                  savingPassword ||
-                  (hasPassword && !currentPassword) ||
-                  newPassword.length < 8 ||
-                  !confirmPassword
-                }
-                className="w-full rounded-xl bg-ink py-1.5 text-xs font-medium text-canvas disabled:opacity-50"
-              >
-                {savingPassword ? "提交中…" : hasPassword ? "确认修改密码" : "确认设置密码"}
-              </button>
-            </form>
-          )}
+            </div>
+          </div>
+
+          <div className="flex items-center justify-between gap-4 px-4 py-3">
+            <span className="text-xs font-medium text-ink">电子邮件</span>
+            <span className="truncate text-xs text-secondary">{user.email}</span>
+          </div>
         </div>
+      </section>
+
+      {hasSecurityRows && (
+        <section aria-label="安全" className="space-y-2.5">
+          <h3 className="text-xs font-medium text-secondary">安全</h3>
+          <div className="divide-y divide-line rounded-xl border border-line bg-surface">
+            {hasPassword !== null && (
+              <div className="px-4 py-3">
+                <div className="flex items-center justify-between gap-4">
+                  <div className="min-w-0">
+                    <p className="text-xs font-medium text-ink">登录密码</p>
+                    <p className="mt-0.5 text-[11px] text-secondary">
+                      {hasPassword ? "用于邮箱登录及敏感操作验证" : "尚未设置登录密码"}
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    className={secondaryButton}
+                    onClick={() => {
+                      setPasswordOpen((open) => !open);
+                      setCurrentPassword("");
+                      setNewPassword("");
+                      setConfirmPassword("");
+                      setError("");
+                    }}
+                  >
+                    {passwordOpen ? "收起" : hasPassword ? "修改密码" : "设置密码"}
+                  </button>
+                </div>
+                {passwordOpen && (
+                  <form
+                    onSubmit={(e) => void submitPassword(e)}
+                    className="mt-3 max-w-sm space-y-2.5 border-t border-line pt-3"
+                  >
+                    {hasPassword && (
+                      <input
+                        type="password"
+                        required
+                        autoComplete="current-password"
+                        aria-label="当前密码"
+                        value={currentPassword}
+                        disabled={savingPassword}
+                        onChange={(e) => setCurrentPassword(e.target.value)}
+                        placeholder="当前密码"
+                        className={inputField}
+                      />
+                    )}
+                    <input
+                      type="password"
+                      required
+                      minLength={8}
+                      maxLength={128}
+                      autoComplete="new-password"
+                      aria-label="新密码"
+                      value={newPassword}
+                      disabled={savingPassword}
+                      onChange={(e) => setNewPassword(e.target.value)}
+                      placeholder="新密码（至少 8 位）"
+                      className={inputField}
+                    />
+                    <input
+                      type="password"
+                      required
+                      minLength={8}
+                      maxLength={128}
+                      autoComplete="new-password"
+                      aria-label="确认新密码"
+                      value={confirmPassword}
+                      disabled={savingPassword}
+                      onChange={(e) => setConfirmPassword(e.target.value)}
+                      placeholder="再次输入新密码"
+                      className={inputField}
+                    />
+                    {hasPassword && (
+                      <label className="flex items-center gap-2 text-[11px] text-secondary">
+                        <input
+                          type="checkbox"
+                          checked={revokeOthers}
+                          disabled={savingPassword}
+                          onChange={(e) => setRevokeOthers(e.target.checked)}
+                          className="accent-accent"
+                        />
+                        同时退出其他设备的登录会话
+                      </label>
+                    )}
+                    <button
+                      type="submit"
+                      disabled={
+                        savingPassword ||
+                        (hasPassword && !currentPassword) ||
+                        newPassword.length < 8 ||
+                        !confirmPassword
+                      }
+                      className="rounded-lg bg-ink px-4 py-1.5 text-xs font-medium text-canvas hover:opacity-90 disabled:opacity-50"
+                    >
+                      {savingPassword ? "提交中…" : hasPassword ? "确认修改密码" : "确认设置密码"}
+                    </button>
+                  </form>
+                )}
+              </div>
+            )}
+            {loginMethods}
+            {sessions}
+          </div>
+        </section>
       )}
 
-      {hasPassword !== null && (
-        <div className="border-t border-line pt-2.5 text-xs">
-          <div className="flex items-center justify-between gap-2">
-            <span className="font-medium text-secondary">注销账号</span>
-            <button
-              type="button"
-              className="text-accent"
-              onClick={() => {
-                setDeleteOpen((open) => !open);
-                setDeleteEmail("");
-                setDeletePassword("");
-                setError("");
-              }}
-            >
-              {deleteOpen ? "收起" : "永久注销"}
-            </button>
+      {preferences && (
+        <section aria-label="云端偏好" className="space-y-2.5">
+          <h3 className="text-xs font-medium text-secondary">云端偏好</h3>
+          {preferences}
+        </section>
+      )}
+
+      {(onSignOut || hasPassword !== null) && (
+        <section aria-label="系统" className="space-y-2.5">
+          <h3 className="text-xs font-medium text-secondary">系统</h3>
+          <div className="divide-y divide-line rounded-xl border border-line bg-surface">
+            {onSignOut && (
+              <div className="flex items-center justify-between gap-4 px-4 py-3">
+                <div className="min-w-0">
+                  <p className="text-xs font-medium text-ink">当前设备登录</p>
+                  <p className="mt-0.5 text-[11px] text-secondary">
+                    退出当前设备的账号会话，本地数据仍会保留
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  disabled={signingOut}
+                  onClick={onSignOut}
+                  className={secondaryButton}
+                >
+                  {signingOut ? "退出中…" : "退出登录"}
+                </button>
+              </div>
+            )}
+
+            {hasPassword !== null && (
+              <div className="px-4 py-3">
+                <div className="flex items-center justify-between gap-4">
+                  <div className="min-w-0">
+                    <p className="text-xs font-medium text-ink">注销账号</p>
+                    <p className="mt-0.5 text-[11px] text-secondary">
+                      永久删除云端账号、登录会话与云端偏好，且无法恢复
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    className="shrink-0 rounded-lg border border-accent/40 bg-surface px-3 py-1.5 text-xs font-medium text-accent transition-colors hover:bg-accent/10"
+                    onClick={() => {
+                      setDeleteOpen((open) => !open);
+                      setDeleteEmail("");
+                      setDeletePassword("");
+                      setError("");
+                    }}
+                  >
+                    {deleteOpen ? "收起" : "永久注销"}
+                  </button>
+                </div>
+                {deleteOpen && (
+                  <form
+                    onSubmit={(e) => void submitDelete(e)}
+                    className="mt-3 max-w-sm space-y-2.5 border-t border-line pt-3"
+                  >
+                    <input
+                      type="email"
+                      required
+                      aria-label="输入当前邮箱以确认注销"
+                      value={deleteEmail}
+                      disabled={deleting}
+                      onChange={(e) => setDeleteEmail(e.target.value)}
+                      placeholder={`输入 ${user.email} 确认`}
+                      className={inputField}
+                    />
+                    {hasPassword && (
+                      <input
+                        type="password"
+                        required
+                        autoComplete="current-password"
+                        aria-label="当前密码（确认注销）"
+                        value={deletePassword}
+                        disabled={deleting}
+                        onChange={(e) => setDeletePassword(e.target.value)}
+                        placeholder="输入当前密码确认"
+                        className={inputField}
+                      />
+                    )}
+                    {native && (
+                      <label className="flex items-center gap-2 text-[11px] text-secondary">
+                        <input
+                          type="checkbox"
+                          checked={wipeLocal}
+                          disabled={deleting}
+                          onChange={(e) => setWipeLocal(e.target.checked)}
+                          className="accent-accent"
+                        />
+                        同时清除本机该账号的本地对话、记忆、附件与密钥
+                      </label>
+                    )}
+                    <button
+                      type="submit"
+                      disabled={
+                        deleting ||
+                        deleteEmail.trim().toLowerCase() !== user.email.toLowerCase() ||
+                        (hasPassword && !deletePassword)
+                      }
+                      className="rounded-lg border border-accent bg-accent/10 px-4 py-1.5 text-xs font-medium text-accent hover:bg-accent/15 disabled:opacity-50"
+                    >
+                      {deleting ? "注销中…" : "确认永久注销账号"}
+                    </button>
+                  </form>
+                )}
+              </div>
+            )}
           </div>
-          {deleteOpen && (
-            <form onSubmit={(e) => void submitDelete(e)} className="mt-2 space-y-2">
-              <p className="text-[11px] text-secondary">
-                注销后将永久删除云端账号、登录会话与云端偏好，且无法恢复。
-              </p>
-              <input
-                type="email"
-                required
-                aria-label="输入当前邮箱以确认注销"
-                value={deleteEmail}
-                disabled={deleting}
-                onChange={(e) => setDeleteEmail(e.target.value)}
-                placeholder={`输入 ${user.email} 确认`}
-                className="w-full rounded-xl border border-line bg-canvas px-2.5 py-1.5 text-xs text-ink outline-none focus:border-accent"
-              />
-              {hasPassword && (
-                <input
-                  type="password"
-                  required
-                  autoComplete="current-password"
-                  aria-label="当前密码（确认注销）"
-                  value={deletePassword}
-                  disabled={deleting}
-                  onChange={(e) => setDeletePassword(e.target.value)}
-                  placeholder="输入当前密码确认"
-                  className="w-full rounded-xl border border-line bg-canvas px-2.5 py-1.5 text-xs text-ink outline-none focus:border-accent"
-                />
-              )}
-              {native && (
-                <label className="flex items-center gap-2 text-[11px] text-secondary">
-                  <input
-                    type="checkbox"
-                    checked={wipeLocal}
-                    disabled={deleting}
-                    onChange={(e) => setWipeLocal(e.target.checked)}
-                    className="accent-accent"
-                  />
-                  同时清除本机该账号的本地对话、记忆、附件与密钥
-                </label>
-              )}
-              <button
-                type="submit"
-                disabled={
-                  deleting ||
-                  deleteEmail.trim().toLowerCase() !== user.email.toLowerCase() ||
-                  (hasPassword && !deletePassword)
-                }
-                className="w-full rounded-xl border border-accent px-3 py-1.5 text-xs font-medium text-accent hover:bg-hover disabled:opacity-50"
-              >
-                {deleting ? "注销中…" : "确认永久注销账号"}
-              </button>
-            </form>
-          )}
-        </div>
+        </section>
       )}
 
       {error && (
-        <p role="alert" className="rounded-xl bg-hover px-3 py-2 text-xs text-accent">
+        <p role="alert" className="rounded-xl bg-hover px-3.5 py-2.5 text-xs text-accent">
           {error}
         </p>
       )}

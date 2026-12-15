@@ -7,7 +7,7 @@ type Action = "refresh" | "put" | "delete" | "server" | "local";
 type Props = { native: boolean; baseUrl: string; accountId: string; onExpired: () => void };
 const labels: Record<string, string> = { light: "浅色", dark: "深色", system: "跟随系统" };
 const button =
-  "rounded-lg border border-line bg-canvas px-2 py-1 text-xs text-ink disabled:opacity-50";
+  "rounded-lg border border-line bg-surface px-3 py-1.5 text-xs font-medium text-ink transition-colors hover:bg-hover disabled:opacity-50";
 
 // Browser previews keep same-origin cookies and submit directly. The native
 // bridge persists each choice before it tries the network.
@@ -117,11 +117,16 @@ export function PreferencePanel({ native, baseUrl, accountId, onExpired }: Props
   return (
     <section
       aria-label="云端偏好同步"
-      className="space-y-2 rounded-xl border border-line bg-hover p-3 text-xs"
+      className="divide-y divide-line rounded-xl border border-line bg-surface text-xs"
     >
-      <div className="flex items-center justify-between gap-2">
-        <span className="font-medium text-ink">云端偏好 · 仅外观主题</span>
-        <output className="text-[11px] text-secondary">
+      <div className="flex items-center justify-between gap-4 px-4 py-3">
+        <div className="min-w-0">
+          <p className="font-medium text-ink">外观主题同步</p>
+          <p className="mt-0.5 text-[11px] text-secondary">
+            仅同步界面外观主题，不影响本地对话数据
+          </p>
+        </div>
+        <output className="shrink-0 rounded-full border border-line bg-canvas px-2.5 py-0.5 text-[11px] text-secondary">
           {busy
             ? "处理中…"
             : result?.conflict
@@ -135,102 +140,120 @@ export function PreferencePanel({ native, baseUrl, accountId, onExpired }: Props
                     : "未同步"}
         </output>
       </div>
-      {pending ? (
-        <div className="space-y-2">
-          <p>
-            本机待提交 ·{" "}
-            {pending.kind === "delete" ? "清除云端" : labels[pending.theme ?? "system"]}
-          </p>
-          {result?.conflict && confirmed ? (
-            <>
-              <p>
-                云端 · {confirmed.synced ? labels[confirmed.theme] : "已清除"} · v{revision}
-              </p>
-              <div className="flex flex-wrap gap-2">
-                <button
-                  type="button"
-                  disabled={busy}
-                  className={button}
-                  onClick={() => submit("server", "system", revision, pending.operationId)}
-                >
-                  保留云端
-                </button>
-                {(pending.kind !== "delete" || confirmed.synced) && (
+
+      <div className="space-y-3 px-4 py-3">
+        {pending ? (
+          <div className="space-y-2.5">
+            <p className="text-ink">
+              本机待提交 ·{" "}
+              {pending.kind === "delete" ? "清除云端" : labels[pending.theme ?? "system"]}
+            </p>
+            {result?.conflict && confirmed ? (
+              <>
+                <p className="text-secondary">
+                  云端 · {confirmed.synced ? labels[confirmed.theme] : "已清除"} · v{revision}
+                </p>
+                <div className="flex flex-wrap gap-2">
                   <button
                     type="button"
                     disabled={busy}
                     className={button}
-                    onClick={() => submit("local", "system", revision, pending.operationId)}
+                    onClick={() => submit("server", "system", revision, pending.operationId)}
                   >
-                    使用本机更改
+                    保留云端
                   </button>
-                )}
-              </div>
-            </>
-          ) : (
-            <p className="text-secondary">已保存在本机，联网后重试。</p>
-          )}
-        </div>
-      ) : (
-        <>
-          {result?.conflict && confirmed && (
-            <output>
-              云端已更新为{confirmed.synced ? labels[confirmed.theme] : "未同步"}
-              。请选择主题后再提交，或重新载入。
-            </output>
-          )}
-          <div className="flex flex-wrap gap-2">
-            <select
-              aria-label="选择要同步的外观主题"
-              value={theme}
-              disabled={busy || !confirmed}
-              onChange={(e) => setTheme(e.target.value)}
-              className={button + " min-w-0 flex-1"}
-            >
-              <option value="system">跟随系统</option>
-              <option value="light">浅色</option>
-              <option value="dark">深色</option>
-            </select>
-            <button
-              type="button"
-              className="rounded-lg bg-ink px-2.5 py-1 text-xs font-medium text-canvas disabled:opacity-50"
-              disabled={busy || !confirmed}
-              onClick={() => submit("put", theme, revision)}
-            >
-              同步
-            </button>
-            {confirmed?.synced && (
+                  {(pending.kind !== "delete" || confirmed.synced) && (
+                    <button
+                      type="button"
+                      disabled={busy}
+                      className={button}
+                      onClick={() => submit("local", "system", revision, pending.operationId)}
+                    >
+                      使用本机更改
+                    </button>
+                  )}
+                </div>
+              </>
+            ) : (
+              <p className="text-[11px] text-secondary">已保存在本机，联网后重试。</p>
+            )}
+          </div>
+        ) : (
+          <div className="space-y-2.5">
+            {result?.conflict && confirmed && (
+              <output className="block text-[11px] text-accent">
+                云端已更新为{confirmed.synced ? labels[confirmed.theme] : "未同步"}
+                。请选择主题后再提交，或重新载入。
+              </output>
+            )}
+            <div className="flex flex-wrap items-center gap-2">
+              <select
+                aria-label="选择要同步的外观主题"
+                value={theme}
+                disabled={busy || !confirmed}
+                onChange={(e) => setTheme(e.target.value)}
+                className="min-w-36 rounded-lg border border-line bg-canvas px-3 py-1.5 text-xs text-ink outline-none focus:border-ink/40 disabled:opacity-50"
+              >
+                <option value="system">跟随系统</option>
+                <option value="light">浅色</option>
+                <option value="dark">深色</option>
+              </select>
+              <button
+                type="button"
+                className="rounded-lg bg-ink px-3 py-1.5 text-xs font-medium text-canvas hover:opacity-90 disabled:opacity-50"
+                disabled={busy || !confirmed}
+                onClick={() => submit("put", theme, revision)}
+              >
+                同步
+              </button>
+              {confirmed?.synced && (
+                <button
+                  type="button"
+                  className={button}
+                  disabled={busy}
+                  onClick={() => submit("delete", theme, revision)}
+                >
+                  清除云端
+                </button>
+              )}
+              {confirmed?.synced && (
+                <button
+                  type="button"
+                  className={button}
+                  disabled={busy}
+                  onClick={() => {
+                    selectTheme(confirmed.theme);
+                    setNotice("已在本机应用云端主题");
+                  }}
+                >
+                  应用云端主题
+                </button>
+              )}
               <button
                 type="button"
                 className={button}
                 disabled={busy}
-                onClick={() => submit("delete", theme, revision)}
+                onClick={() => submit("refresh")}
               >
-                清除云端
+                {result?.offline ? "重试同步" : "重新载入"}
               </button>
-            )}
+            </div>
           </div>
-        </>
-      )}
-      <div className="flex flex-wrap gap-2">
-        {confirmed?.synced && !pending && (
-          <button
-            type="button"
-            className={button}
-            disabled={busy}
-            onClick={() => {
-              selectTheme(confirmed.theme);
-              setNotice("已在本机应用云端主题");
-            }}
-          >
-            应用云端主题
-          </button>
         )}
-        <button type="button" className={button} disabled={busy} onClick={() => submit("refresh")}>
-          {pending || result?.offline ? "重试同步" : "重新载入"}
-        </button>
+        {pending && (
+          <div className="flex flex-wrap gap-2">
+            <button
+              type="button"
+              className={button}
+              disabled={busy}
+              onClick={() => submit("refresh")}
+            >
+              重试同步
+            </button>
+          </div>
+        )}
+        {notice && <output className="block text-[11px] text-secondary">{notice}</output>}
       </div>
-      {notice && <output className="text-[11px] text-secondary">{notice}</output>}
     </section>
   );
 }

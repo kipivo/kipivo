@@ -13,7 +13,10 @@ import { useSession } from "./session-gate";
 
 type AuthMode = "sign-in" | "sign-up";
 
-export function AuthView({ onBack }: { onBack?: () => void } = {}) {
+export function AuthView({
+  onBack,
+  embedded = false,
+}: { onBack?: () => void; embedded?: boolean } = {}) {
   const {
     native,
     user,
@@ -58,6 +61,94 @@ export function AuthView({ onBack }: { onBack?: () => void } = {}) {
     setPassword("");
   }
 
+  if (user) {
+    const accountSections = (
+      <div key={JSON.stringify([apiUrl, user.id])} className="space-y-4 text-left">
+        {notice && (
+          <output className="block rounded-xl border border-line bg-canvas px-3.5 py-2 text-xs text-secondary">
+            {notice}
+          </output>
+        )}
+        {failed && (
+          <button
+            type="button"
+            disabled={submitting}
+            onClick={retryCapabilities}
+            className="w-full rounded-xl border border-line bg-canvas px-3.5 py-2 text-center text-xs text-accent hover:bg-hover"
+          >
+            登录方式加载失败，点击重试
+          </button>
+        )}
+        {cleanup && (
+          <button
+            type="button"
+            disabled={submitting}
+            className="rounded-xl border border-line bg-canvas px-3.5 py-2 text-xs text-accent hover:bg-hover"
+            onClick={() => void retryCleanup()}
+          >
+            重试清除本机凭据
+          </button>
+        )}
+        <AccountProfilePanel
+          user={user}
+          native={native}
+          onUserUpdated={updateUser}
+          onPasswordChanged={() => setMethodsVersion((v) => v + 1)}
+          onDeleted={() => expire("")}
+          loginMethods={
+            providers.length > 0 ? (
+              <LoginMethodsPanel
+                key={user.id + ":" + methodsVersion}
+                providers={providers}
+                native={native}
+                owner={user.id}
+              />
+            ) : undefined
+          }
+          sessions={native ? <SessionList baseUrl={apiUrl} owner={user.id} /> : undefined}
+          preferences={
+            <PreferencePanel
+              baseUrl={apiUrl.trim()}
+              accountId={user.id}
+              native={native}
+              onExpired={expire}
+            />
+          }
+          onSignOut={() => void signOut()}
+          signingOut={submitting}
+        />
+        {errorMessage ? (
+          <p role="alert" className="rounded-xl bg-hover px-3.5 py-2.5 text-xs text-accent">
+            {errorMessage}
+          </p>
+        ) : null}
+      </div>
+    );
+
+    if (embedded) {
+      return <div className="w-full">{accountSections}</div>;
+    }
+
+    return (
+      <div className="w-full max-w-2xl text-left">
+        <header className="mb-5 flex items-center justify-between gap-3">
+          <div className="flex items-center gap-2.5">
+            <KipivoIcon size={28} className="block shrink-0" />
+            <h1 className="text-base font-semibold tracking-[-0.02em] text-ink">账户设置</h1>
+          </div>
+          <Link
+            to="/"
+            onClick={onBack}
+            className="rounded-lg border border-line bg-surface px-3 py-1.5 text-xs font-medium text-ink transition-colors hover:bg-hover"
+          >
+            返回首页
+          </Link>
+        </header>
+        <section aria-label="账号认证">{accountSections}</section>
+      </div>
+    );
+  }
+
   return (
     <div className="w-full max-w-sm">
       <div className="mb-5 text-center [@media(max-height:740px)]:mb-2 [@media(max-height:740px)]:flex [@media(max-height:740px)]:items-center [@media(max-height:740px)]:justify-center [@media(max-height:740px)]:gap-2">
@@ -68,11 +159,9 @@ export function AuthView({ onBack }: { onBack?: () => void } = {}) {
         <h1 className="mt-3 text-2xl font-[680] tracking-[-0.04em] text-ink [@media(max-height:740px)]:mt-0 [@media(max-height:740px)]:text-lg">
           Kipivo
         </h1>
-        {!user && (
-          <p className="mt-2 text-sm text-secondary [@media(max-height:740px)]:hidden">
-            登录后进入工作区
-          </p>
-        )}
+        <p className="mt-2 text-sm text-secondary [@media(max-height:740px)]:hidden">
+          登录后进入工作区
+        </p>
       </div>
 
       <section
@@ -100,54 +189,7 @@ export function AuthView({ onBack }: { onBack?: () => void } = {}) {
             重试清除本机凭据
           </button>
         )}
-        {user ? (
-          <div key={JSON.stringify([apiUrl, user.id])} className="space-y-4">
-            <AccountProfilePanel
-              user={user}
-              native={native}
-              onUserUpdated={updateUser}
-              onPasswordChanged={() => setMethodsVersion((v) => v + 1)}
-              onDeleted={() => expire("")}
-            />
-            {providers.length > 0 && (
-              <LoginMethodsPanel
-                key={user.id + ":" + methodsVersion}
-                providers={providers}
-                native={native}
-                owner={user.id}
-              />
-            )}
-            {native && <SessionList baseUrl={apiUrl} owner={user.id} />}
-            <PreferencePanel
-              baseUrl={apiUrl.trim()}
-              accountId={user.id}
-              native={native}
-              onExpired={expire}
-            />
-            {errorMessage ? (
-              <p role="alert" className="rounded-xl bg-hover px-3 py-2 text-xs text-accent">
-                {errorMessage}
-              </p>
-            ) : null}
-            <div className="flex items-center justify-between gap-2 pt-1">
-              <Link
-                to="/"
-                onClick={onBack}
-                className="rounded-xl border border-line px-3 py-1.5 text-xs text-secondary hover:text-ink"
-              >
-                返回首页
-              </Link>
-              <button
-                type="button"
-                disabled={submitting}
-                onClick={() => void signOut()}
-                className="rounded-xl bg-ink px-3 py-1.5 text-xs font-medium text-canvas hover:opacity-90 disabled:opacity-50"
-              >
-                {submitting ? "退出中…" : "退出登录"}
-              </button>
-            </div>
-          </div>
-        ) : recovery && !cleanup ? (
+        {recovery && !cleanup ? (
           <EmailCodeForm
             native={native}
             purpose={recovery === "reset" ? "reset" : "verify"}
@@ -303,12 +345,10 @@ export function AuthView({ onBack }: { onBack?: () => void } = {}) {
           </form>
         )}
       </section>
-      {!user && (
-        <div className="mt-4 space-y-1 text-center text-xs text-secondary [@media(max-height:740px)]:mt-2">
-          {native && apiUrl && <p className="wrap-anywhere">账号服务 · {apiUrl}</p>}
-          {native ? <DesktopVersion /> : <span>浏览器预览</span>}
-        </div>
-      )}
+      <div className="mt-4 space-y-1 text-center text-xs text-secondary [@media(max-height:740px)]:mt-2">
+        {native && apiUrl && <p className="wrap-anywhere">账号服务 · {apiUrl}</p>}
+        {native ? <DesktopVersion /> : <span>浏览器预览</span>}
+      </div>
     </div>
   );
 }

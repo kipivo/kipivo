@@ -19,6 +19,7 @@ import { SchedulePanel } from "../schedules/schedule-panel";
 import { ProviderPanel } from "../providers/provider-panel";
 import { useModels } from "../providers/useModels";
 import { SettingsDialog } from "../settings/settings-dialog";
+import { WorkspaceSettingsDialog, type SettingsTab } from "../settings/workspace-settings-dialog";
 import { ConversationSidebar } from "../conversations/conversation-sidebar";
 import { SearchDialog } from "../conversations/search-dialog";
 import { createMyGoConversationClient, type ConversationClient } from "./bridge";
@@ -42,9 +43,7 @@ export function LocalConversationsPanel({
   workspaceId: string;
 }) {
   const gateway = useMemo(() => client ?? createMyGoConversationClient(), [client]);
-  const [panel, setPanel] = useState<
-    "Bot" | "模型" | "定时" | "账号" | "对话" | "首次配置" | "搜索" | null
-  >(null);
+  const [panel, setPanel] = useState<SettingsTab | "对话" | "首次配置" | "搜索" | null>(null);
   const [exported, setExported] = useState(false);
   const exportTimerRef = useRef<number | null>(null);
   const [focusId, setFocusId] = useState("");
@@ -385,20 +384,48 @@ export function LocalConversationsPanel({
           onClose={close}
         />
       )}
-      {panel && panel !== "搜索" && (
-        <SettingsDialog
-          title={
-            panel === "对话" ? "历史对话" : panel === "首次配置" ? "配置模型服务" : panel + "设置"
+      {(panel === "账号" ||
+        panel === "偏好" ||
+        panel === "模型" ||
+        panel === "Bot" ||
+        panel === "定时" ||
+        panel === "关于") && (
+        <WorkspaceSettingsDialog
+          tab={panel}
+          onSelectTab={(next) => setPanel(next)}
+          onClose={close}
+          renderAccount={() => <AuthView embedded onBack={close} />}
+          renderProviders={() => <ProviderPanel {...model} />}
+          renderBots={() =>
+            currentBot ? (
+              <BotPanel
+                key={currentBot.id}
+                currentBot={currentBot}
+                bots={bots}
+                setBots={setBots}
+                setSelectedBotId={(id) => {
+                  if (id !== botId) {
+                    chat.leave();
+                    chooseBot(id);
+                  }
+                }}
+                model={model.selectedProviderId + ":" + model.effectiveModel}
+              />
+            ) : null
           }
-          close={close}
-        >
-          {panel === "账号" && (
-            <div className="flex justify-center">
-              <AuthView onBack={close} />
-            </div>
+          renderSchedules={() => (
+            <SchedulePanel
+              focusId={focusId}
+              selectedBotId={currentBot?.id ?? ""}
+              selectedProviderId={model.selectedProviderId}
+              modelId={model.effectiveModel}
+            />
           )}
+        />
+      )}
+      {(panel === "对话" || panel === "首次配置") && (
+        <SettingsDialog title={panel === "对话" ? "历史对话" : "配置模型服务"} close={close}>
           {panel === "对话" && sidebar}
-          {panel === "模型" && <ProviderPanel {...model} />}
           {panel === "首次配置" && (
             <ProviderPanel
               {...model}
@@ -406,29 +433,6 @@ export function LocalConversationsPanel({
                 setPanel(null);
                 void chat.handleCreate();
               }}
-            />
-          )}
-          {panel === "Bot" && currentBot && (
-            <BotPanel
-              key={currentBot.id}
-              currentBot={currentBot}
-              bots={bots}
-              setBots={setBots}
-              setSelectedBotId={(id) => {
-                if (id !== botId) {
-                  chat.leave();
-                  chooseBot(id);
-                }
-              }}
-              model={model.selectedProviderId + ":" + model.effectiveModel}
-            />
-          )}
-          {panel === "定时" && (
-            <SchedulePanel
-              focusId={focusId}
-              selectedBotId={currentBot?.id ?? ""}
-              selectedProviderId={model.selectedProviderId}
-              modelId={model.effectiveModel}
             />
           )}
         </SettingsDialog>

@@ -152,32 +152,40 @@ export function LoginMethodsPanel({
     (data?.password ? 1 : 0) +
     (data?.accounts.filter((a) => providers.some((p) => p === a.provider)).length ?? 0);
   return (
-    <section aria-label="登录方式" className="space-y-2 border-t border-line pt-3 text-xs">
-      <h2 className="font-semibold text-ink">登录方式</h2>
+    <section aria-label="登录方式" className="space-y-2.5 px-4 py-3 text-xs">
+      <div className="flex items-center justify-between gap-2">
+        <span className="font-medium text-ink">第三方登录方式</span>
+        {data && (
+          <span className="text-[11px] text-secondary">
+            邮箱密码 · {data.password ? "已设置" : "未设置"}
+          </span>
+        )}
+      </div>
       {data ? (
-        <>
-          <div className="flex items-center justify-between text-secondary">
-            <span>邮箱密码</span>
-            <span>{data.password ? "已设置" : "未设置"}</span>
-          </div>
+        <div className="space-y-2">
           {providers.map((provider) => {
             const items = data.accounts.filter((item) => item.provider === provider);
             const current = items.length ? items : [undefined];
             return current.map((item, index) => (
-              <div key={item?.id ?? provider} className="flex items-center gap-2">
-                <ProviderMark provider={provider} />
-                <span className="flex-1">
-                  {names[provider]}
-                  {items.length > 1 ? " " + (index + 1) : ""}
-                </span>
+              <div
+                key={item?.id ?? provider}
+                className="flex items-center justify-between gap-3 rounded-lg bg-canvas px-3 py-2"
+              >
+                <div className="flex min-w-0 items-center gap-2">
+                  <ProviderMark provider={provider} />
+                  <span className="truncate font-medium text-ink">
+                    {names[provider]}
+                    {items.length > 1 ? " " + (index + 1) : ""}
+                  </span>
+                </div>
                 {item && remaining <= 1 ? (
-                  <span className="text-secondary">唯一登录方式</span>
+                  <span className="text-[11px] text-secondary">唯一登录方式</span>
                 ) : (
                   <button
                     type="button"
                     disabled={!!pending || removing}
                     aria-label={(item ? "解绑 " : "绑定 ") + names[provider]}
-                    className="rounded-lg border border-line px-2.5 py-1 text-ink hover:bg-hover disabled:opacity-50"
+                    className="shrink-0 rounded-lg border border-line bg-surface px-3 py-1 text-xs font-medium text-ink hover:bg-hover disabled:opacity-50"
                     onClick={() => void change(provider, item?.id)}
                   >
                     {item ? "解绑" : "绑定"}
@@ -187,15 +195,15 @@ export function LoginMethodsPanel({
             ));
           })}
           {pending && <Pending native={native} provider={pending} />}
-        </>
+        </div>
       ) : (
-        !error && <output>正在检查登录方式…</output>
+        !error && <output className="text-[11px] text-secondary">正在检查登录方式…</output>
       )}
       {error && (
         <p className="text-accent" role="alert">
           {error}{" "}
           {!data && (
-            <button type="button" onClick={refresh}>
+            <button type="button" className="underline" onClick={refresh}>
               刷新登录方式
             </button>
           )}
