@@ -8,6 +8,7 @@
     "typecheck": { "dependsOn": ["^typecheck"] },
     "//#typecheck:tools": { "inputs": ["tools/**", "vitest.config.ts", "package.json"] },
     "test": { "cache": false },
+    "api#test": { "cache": false, "passThroughEnv": ["TEST_DATABASE_URL"] },
     "//#test:tools": { "cache": false },
     "build:web": { "dependsOn": ["^typecheck"], "outputs": ["dist/**"] },
     "build": { "dependsOn": ["typecheck", "test"], "cache": false }

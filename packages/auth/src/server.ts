@@ -30,7 +30,7 @@ export function createAuth(db: Database, baseURL: string | undefined, secret: st
     appName: "Kipivo Next",
     baseURL: authOrigin(baseURL),
     secret,
-    database: drizzleAdapter(db, { provider: "pg", schema }),
+    database: drizzleAdapter(db, { provider: "pg", schema, transaction: true }),
     emailAndPassword: { enabled: true },
     // Keep origin validation enabled even when Better Auth detects a test runner.
     advanced: { cookiePrefix: "kipivo-next", disableOriginCheck: false },

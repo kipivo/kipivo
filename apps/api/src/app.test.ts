@@ -1,24 +1,24 @@
 import { afterAll, expect, test } from "vitest";
-import { openDatabase } from "@kipivo/db";
-import { createTestDatabase, readTestDatabaseUrl } from "@kipivo/db/testing";
+import { openDatabase, type Database } from "@kipivo/db";
+import * as schema from "@kipivo/db/schema";
+import { eq, openTestDatabase } from "@kipivo/db/testing";
 import { createORPCClient } from "@orpc/client";
 import { RPCLink } from "@orpc/client/fetch";
 import { createApi } from "./app";
 import type { ApiClient } from "./rpc";
 
 const origin = "http://127.0.0.1:3001";
-const testURL = readTestDatabaseUrl();
-const client = testURL ? openDatabase(testURL) : await createTestDatabase();
+const client = await openTestDatabase();
 afterAll(() => client.close());
 
 const secret = crypto.randomUUID();
 const api = createApi(client.db, origin, secret);
 
-function request(path: string, body?: object, cookie = "", from = origin) {
+function request(path: string, body?: object, cookie = "", from = origin, handler = api) {
   const headers = new Headers({ origin: from });
   if (body) headers.set("content-type", "application/json");
   if (cookie) headers.set("cookie", cookie);
-  return api(
+  return handler(
     new Request(`${origin}/api/auth/${path}`, {
       method: body ? "POST" : "GET",
       headers,
@@ -27,12 +27,20 @@ function request(path: string, body?: object, cookie = "", from = origin) {
   );
 }
 
-function rpcClient(cookie = ""): ApiClient {
+function rpcClient(
+  cookie = "",
+  onResponse?: (response: Response) => void,
+  handler = api,
+): ApiClient {
   const link = new RPCLink({
     origin,
     url: "/api/rpc",
     headers: cookie ? { cookie } : {},
-    fetch: async (url, init) => api(new Request(url, init)),
+    fetch: async (url, init) => {
+      const response = await handler(new Request(url, init));
+      onResponse?.(response);
+      return response;
+    },
   });
   return createORPCClient(link);
 }
@@ -105,4 +113,249 @@ test("email sign-up, password sign-in and session revocation", async () => {
   const loggedOut = await request("get-session", undefined, cookie);
   expect(await loggedOut.json()).toBeNull();
   await expectUnauthorized(rpc);
+});
+
+function createFaultyDb(db: Database, getFailTable: () => unknown, onFault: () => void): Database {
+  const wrap = <T extends object>(target: T): T =>
+    new Proxy(target, {
+      get(obj, prop, receiver) {
+        if (prop === "transaction") {
+          return (cb: (tx: unknown) => Promise<unknown>, ...rest: unknown[]) =>
+            (
+              obj as unknown as { transaction: (...args: unknown[]) => Promise<unknown> }
+            ).transaction((tx: unknown) => cb(wrap(tx as object)), ...rest);
+        }
+        if (prop === "insert") {
+          return (table: unknown) => {
+            if (table === getFailTable()) {
+              onFault();
+              throw new Error("injected insert failure");
+            }
+            return (obj as unknown as { insert: (t: unknown) => unknown }).insert(table);
+          };
+        }
+        const value = Reflect.get(obj, prop, receiver);
+        return typeof value === "function" ? value.bind(obj) : value;
+      },
+    });
+  return wrap(db);
+}
+
+test.each([
+  ["account", schema.account],
+  ["session", schema.session],
+] as const)(
+  "registration rolls back completely when %s insert fails and allows retry with the same email",
+  async (_stage, targetTable) => {
+    let failTable: unknown = targetTable;
+    let faultTriggered = false;
+    const faultyApi = createApi(
+      createFaultyDb(
+        client.db,
+        () => failTable,
+        () => {
+          faultTriggered = true;
+        },
+      ),
+      origin,
+      secret,
+    );
+
+    const email = `${crypto.randomUUID()}@example.com`;
+    const credentials = { email, password: crypto.randomUUID() };
+
+    const failed = await request(
+      "sign-up/email",
+      { ...credentials, name: "Rollback" },
+      "",
+      origin,
+      faultyApi,
+    );
+    expect(faultTriggered).toBe(true);
+    expect(failed.ok).toBe(false);
+    expect(cookies(failed)).toBe("");
+
+    const usersAfterFail = await client.db
+      .select()
+      .from(schema.user)
+      .where(eq(schema.user.email, email));
+    expect(usersAfterFail).toHaveLength(0);
+
+    // Recovery: clear the fault and retry with the exact same email.
+    failTable = null;
+    const recovered = await request(
+      "sign-up/email",
+      { ...credentials, name: "Rollback" },
+      "",
+      origin,
+      faultyApi,
+    );
+    expect(recovered.ok).toBe(true);
+    const cookie = cookies(recovered);
+    expect(cookie.length).toBeGreaterThan(0);
+
+    const usersAfterRecovery = await client.db
+      .select()
+      .from(schema.user)
+      .where(eq(schema.user.email, email));
+    expect(usersAfterRecovery).toHaveLength(1);
+    const accountsAfterRecovery = await client.db
+      .select()
+      .from(schema.account)
+      .where(eq(schema.account.userId, usersAfterRecovery[0]!.id));
+    expect(accountsAfterRecovery).toHaveLength(1);
+
+    const me = await rpcClient(cookie, undefined, faultyApi).me();
+    expect(me).toEqual({ id: usersAfterRecovery[0]!.id, name: "Rollback", email });
+    expect((await request("sign-out", {}, cookie, origin, faultyApi)).ok).toBe(true);
+  },
+);
+
+test("concurrent registrations for the same email commit only one identity", async () => {
+  const email = `${crypto.randomUUID()}@example.com`;
+  const firstPassword = crypto.randomUUID();
+  const secondPassword = crypto.randomUUID();
+
+  const [first, second] = await Promise.all([
+    request("sign-up/email", { email, password: firstPassword, name: "First" }),
+    request("sign-up/email", { email, password: secondPassword, name: "Second" }),
+  ]);
+
+  const results = [
+    { response: first, password: firstPassword },
+    { response: second, password: secondPassword },
+  ];
+  const winners = results.filter((r) => r.response.ok);
+  const losers = results.filter((r) => !r.response.ok);
+  expect(winners).toHaveLength(1);
+  expect(losers).toHaveLength(1);
+  expect(cookies(losers[0]!.response)).toBe("");
+
+  const users = await client.db.select().from(schema.user).where(eq(schema.user.email, email));
+  expect(users).toHaveLength(1);
+  const accounts = await client.db
+    .select()
+    .from(schema.account)
+    .where(eq(schema.account.userId, users[0]!.id));
+  expect(accounts).toHaveLength(1);
+
+  expect((await request("sign-in/email", { email, password: winners[0]!.password })).ok).toBe(true);
+  expect((await request("sign-in/email", { email, password: losers[0]!.password })).status).toBe(
+    401,
+  );
+});
+
+async function signUpUser(name: string) {
+  const email = `${crypto.randomUUID()}@example.com`;
+  const signup = await request("sign-up/email", {
+    email,
+    password: crypto.randomUUID(),
+    name,
+  });
+  expect(signup.ok).toBe(true);
+  const cookie = cookies(signup);
+  const [userRow] = await client.db.select().from(schema.user).where(eq(schema.user.email, email));
+  expect(userRow).toBeDefined();
+  return { id: userRow!.id, email, name, cookie };
+}
+
+function parseMaxAgeSeconds(setCookieHeader: string) {
+  const match = /(?:^|;\s*)Max-Age=(\d+)/i.exec(setCookieHeader);
+  return match ? Number(match[1]) : undefined;
+}
+
+test("RPC forwards renewed Set-Cookie headers without cross-user bleed or needless rotation", async () => {
+  const [directUser, rpcUser, freshUser] = await Promise.all([
+    signUpUser("Direct Aged"),
+    signUpUser("RPC Aged"),
+    signUpUser("Fresh"),
+  ]);
+
+  // Fresh control: outside the renewal window -> 0 Set-Cookie headers, DB expiry unchanged.
+  const [freshBefore] = await client.db
+    .select()
+    .from(schema.session)
+    .where(eq(schema.session.userId, freshUser.id));
+  const freshSetCookies: string[] = [];
+  const freshMe = await rpcClient(freshUser.cookie, (res) => {
+    freshSetCookies.push(...res.headers.getSetCookie());
+  }).me();
+  expect(freshMe).toEqual({ id: freshUser.id, name: freshUser.name, email: freshUser.email });
+  expect(freshSetCookies).toHaveLength(0);
+  const [freshAfter] = await client.db
+    .select()
+    .from(schema.session)
+    .where(eq(schema.session.userId, freshUser.id));
+  expect(freshAfter!.expiresAt.getTime()).toBe(freshBefore!.expiresAt.getTime());
+
+  // Age both directUser and rpcUser sessions to 2 days remaining (inside default 7d / 1d renewal window).
+  const twoDaysMs = 2 * 24 * 60 * 60 * 1000;
+  const agedExpiry = new Date(Date.now() + twoDaysMs);
+  await client.db
+    .update(schema.session)
+    .set({ expiresAt: agedExpiry })
+    .where(eq(schema.session.userId, directUser.id));
+  await client.db
+    .update(schema.session)
+    .set({ expiresAt: agedExpiry })
+    .where(eq(schema.session.userId, rpcUser.id));
+
+  // Direct get-session renewal vs RPC me() renewal.
+  const directRes = await request("get-session", undefined, directUser.cookie);
+  expect(directRes.ok).toBe(true);
+  const directSetCookies = directRes.headers.getSetCookie();
+  expect(directSetCookies.length).toBeGreaterThan(0);
+
+  const rpcSetCookies: string[] = [];
+  const rpcMe = await rpcClient(rpcUser.cookie, (res) => {
+    rpcSetCookies.push(...res.headers.getSetCookie());
+  }).me();
+  expect(rpcMe).toEqual({ id: rpcUser.id, name: rpcUser.name, email: rpcUser.email });
+  expect(rpcSetCookies).toHaveLength(directSetCookies.length);
+
+  const [directDbAfter] = await client.db
+    .select()
+    .from(schema.session)
+    .where(eq(schema.session.userId, directUser.id));
+  const [rpcDbAfter] = await client.db
+    .select()
+    .from(schema.session)
+    .where(eq(schema.session.userId, rpcUser.id));
+
+  const fourDaysMs = 4 * 24 * 60 * 60 * 1000;
+  expect(directDbAfter!.expiresAt.getTime() - agedExpiry.getTime()).toBeGreaterThan(fourDaysMs);
+  expect(rpcDbAfter!.expiresAt.getTime() - agedExpiry.getTime()).toBeGreaterThan(fourDaysMs);
+
+  const rpcMaxAge = parseMaxAgeSeconds(rpcSetCookies[0]!);
+  if (rpcMaxAge !== undefined) {
+    expect(rpcMaxAge).toBeGreaterThan(6 * 24 * 60 * 60);
+  }
+
+  // Renewed cookie continues to authenticate, and parallel calls stay isolated per user.
+  const renewedRpcCookie = rpcSetCookies.map((c) => c.split(";", 1)[0]).join("; ");
+  const renewedDirectCookie = directSetCookies.map((c) => c.split(";", 1)[0]).join("; ");
+  await client.db
+    .update(schema.session)
+    .set({ expiresAt: agedExpiry })
+    .where(eq(schema.session.userId, directUser.id));
+  await client.db
+    .update(schema.session)
+    .set({ expiresAt: agedExpiry })
+    .where(eq(schema.session.userId, rpcUser.id));
+
+  const jarA: string[] = [];
+  const jarB: string[] = [];
+  const [meA, meB] = await Promise.all([
+    rpcClient(renewedDirectCookie, (res) => jarA.push(...res.headers.getSetCookie())).me(),
+    rpcClient(renewedRpcCookie, (res) => jarB.push(...res.headers.getSetCookie())).me(),
+  ]);
+  expect(meA.id).toBe(directUser.id);
+  expect(meB.id).toBe(rpcUser.id);
+  expect(jarA.length).toBeGreaterThan(0);
+  expect(jarB.length).toBeGreaterThan(0);
+  expect(jarA[0]).not.toBe(jarB[0]);
+
+  // Sign out and confirm replaying the renewed cookie fails with 401.
+  expect((await request("sign-out", {}, renewedRpcCookie)).ok).toBe(true);
+  await expectUnauthorized(rpcClient(renewedRpcCookie));
 });

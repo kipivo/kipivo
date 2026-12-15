@@ -14,11 +14,22 @@ export function createApi(db: Database, baseURL: string | undefined, secret: str
   app.get("/api/health", (c) => c.json({ ok: true }));
   app.all("/api/auth/*", (c) => auth.handler(c.req.raw));
   app.post(`${rpcPrefix}/*`, async (c) => {
+    const setCookies: string[] = [];
     const { matched, response } = await rpc.handle(c.req.raw, {
       prefix: rpcPrefix,
-      context: { auth, headers: c.req.raw.headers },
+      context: { auth, headers: c.req.raw.headers, setCookies },
     });
-    return matched ? response : c.notFound();
+    if (!matched) return c.notFound();
+    if (setCookies.length === 0) return response;
+    const headers = new Headers(response.headers);
+    for (const cookie of setCookies) {
+      headers.append("set-cookie", cookie);
+    }
+    return new Response(response.body, {
+      status: response.status,
+      statusText: response.statusText,
+      headers,
+    });
   });
 
   return app.fetch;

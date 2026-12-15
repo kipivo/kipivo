@@ -1,22 +1,57 @@
 import { resolve } from "node:path";
+import { postgresUrl } from "@kipivo/db/env";
+import { z } from "@voidmix/env";
 import { nitro } from "nitro/vite";
 import { defineConfig, loadEnv } from "vite";
 import { fixedPort } from "../../tools/vite-port.ts";
 import { API_PORT, listenerEnv } from "./src/port.ts";
 
-export default defineConfig(({ command, mode, isPreview }) => {
-  if (command === "serve" && !isPreview) {
-    // Nitro reads server settings from process.env before Vite loads its client environment.
-    const envDir = resolve(import.meta.dirname, "../..");
-    Object.assign(
-      process.env,
-      loadEnv(mode, envDir, [...Object.keys(listenerEnv.shape), "DATABASE_URL", "BETTER_AUTH_"]),
-    );
-    const listener = listenerEnv.safeParse(process.env);
-    if (!listener.success) {
-      const keys = listener.error.issues.map((issue) => issue.path[0]).join(", ");
-      throw new Error(`API port is fixed at ${API_PORT}. Unset ${keys}.`);
+const serverSettingsSchema = z.object({
+  DATABASE_URL: postgresUrl,
+  BETTER_AUTH_URL: z.url(),
+  BETTER_AUTH_SECRET: z.string().refine((value) => value.trim().length >= 32),
+});
+
+const allowedServerEnvKeys = new Set([
+  ...Object.keys(listenerEnv.shape),
+  "DATABASE_URL",
+  "BETTER_AUTH_URL",
+  "BETTER_AUTH_SECRET",
+]);
+
+export function loadApiServeEnv(
+  mode: string,
+  envDir: string,
+  runtimeEnv: Record<string, string | undefined> = process.env,
+) {
+  const loaded = loadEnv(mode, envDir, [...allowedServerEnvKeys]);
+  for (const [key, value] of Object.entries(loaded)) {
+    if (allowedServerEnvKeys.has(key) && runtimeEnv[key] === undefined) {
+      runtimeEnv[key] = value;
     }
+  }
+
+  const listener = listenerEnv.safeParse(runtimeEnv);
+  if (!listener.success) {
+    const keys = [...new Set(listener.error.issues.map((issue) => String(issue.path[0])))].join(
+      ", ",
+    );
+    throw new Error(`API port is fixed at ${API_PORT}. Unset ${keys}.`);
+  }
+
+  const settings = serverSettingsSchema.safeParse(runtimeEnv);
+  if (!settings.success) {
+    const keys = [...new Set(settings.error.issues.map((issue) => String(issue.path[0])))].join(
+      ", ",
+    );
+    throw new Error(`Invalid or missing API server settings: ${keys}.`);
+  }
+}
+
+export default defineConfig(({ command, mode }) => {
+  if (command === "serve" && !process.env.VITEST) {
+    // Nitro reads server settings from process.env before Vite loads its client environment.
+    loadApiServeEnv(mode, resolve(import.meta.dirname, "../.."));
   }
 
   return {
@@ -29,6 +64,10 @@ export default defineConfig(({ command, mode, isPreview }) => {
       }),
     ],
     server: {
+      host: "127.0.0.1",
+      cors: false,
+    },
+    preview: {
       host: "127.0.0.1",
       cors: false,
     },
