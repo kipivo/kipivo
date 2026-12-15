@@ -2,10 +2,11 @@ import { Link } from "@tanstack/react-router";
 import { useEffect, useState, type FormEvent } from "react";
 import { isMyGo } from "mygo-runtime";
 import { KipivoIcon } from "@kipivo/ui";
-import { Account } from "../../mygo.gen";
+import { Account, type SyncedPreferences } from "../../mygo.gen";
 import { getWebAuthClient, normalizeAuthError, type AuthUser } from "./client";
 
 type AuthMode = "sign-in" | "sign-up";
+type ThemeChoice = "system" | "light" | "dark";
 
 const DEFAULT_DESKTOP_API_URL = "http://127.0.0.1:3001";
 
@@ -20,6 +21,10 @@ export function WebAuthView() {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  const [syncPrefs, setSyncPrefs] = useState<SyncedPreferences | null>(null);
+  const [syncTheme, setSyncTheme] = useState<ThemeChoice>("system");
+  const [syncBusy, setSyncBusy] = useState(false);
+  const [syncNotice, setSyncNotice] = useState<string | null>(null);
 
   useEffect(() => {
     let active = true;
@@ -49,6 +54,106 @@ export function WebAuthView() {
       active = false;
     };
   }, [apiUrl, native]);
+
+  const userId = user?.id ?? null;
+
+  useEffect(() => {
+    if (!userId) return;
+    let active = true;
+    const fetchPrefs = async (): Promise<SyncedPreferences> => {
+      if (native) {
+        return Account.getSyncedPreferences(apiUrl.trim());
+      }
+      const res = await fetch("/api/sync/preferences", { credentials: "include" });
+      if (!res.ok) throw new Error("无法获取云端偏好");
+      return (await res.json()) as SyncedPreferences;
+    };
+    fetchPrefs().then(
+      (prefs) => {
+        if (!active) return;
+        setSyncPrefs(prefs);
+        const t: ThemeChoice =
+          prefs.theme === "light" || prefs.theme === "dark" ? prefs.theme : "system";
+        setSyncTheme(t);
+      },
+      () => {
+        if (!active) return;
+        setSyncPrefs(null);
+      },
+    );
+    return () => {
+      active = false;
+    };
+  }, [apiUrl, native, userId]);
+
+  async function handleSaveSyncedPref() {
+    setSyncBusy(true);
+    setSyncNotice(null);
+    setErrorMessage(null);
+    const expectedRevision = syncPrefs?.revision ?? 0;
+    try {
+      let updated: SyncedPreferences;
+      if (native) {
+        updated = await Account.putSyncedPreferences({
+          baseUrl: apiUrl.trim(),
+          theme: syncTheme,
+          expectedRevision,
+        });
+      } else {
+        const res = await fetch("/api/sync/preferences", {
+          method: "PUT",
+          credentials: "include",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({ theme: syncTheme, expectedRevision }),
+        });
+        if (res.status === 409) {
+          const conflict = (await res.json()) as { current?: SyncedPreferences };
+          if (conflict.current) {
+            setSyncPrefs(conflict.current);
+            const t: ThemeChoice =
+              conflict.current.theme === "light" || conflict.current.theme === "dark"
+                ? conflict.current.theme
+                : "system";
+            setSyncTheme(t);
+          }
+          setSyncNotice("检测到其他设备已更新云端偏好，已刷新为最新版本号，请再次保存。");
+          return;
+        }
+        if (!res.ok) throw new Error("同步偏好失败");
+        updated = (await res.json()) as SyncedPreferences;
+      }
+      setSyncPrefs(updated);
+      setSyncNotice(`已同步主题偏好（版本 v${updated.revision}）`);
+    } catch (error) {
+      setErrorMessage(normalizeAuthError(error));
+    } finally {
+      setSyncBusy(false);
+    }
+  }
+
+  async function handleDeleteSyncedPref() {
+    setSyncBusy(true);
+    setSyncNotice(null);
+    setErrorMessage(null);
+    try {
+      if (native) {
+        await Account.deleteSyncedPreferences(apiUrl.trim());
+      } else {
+        const res = await fetch("/api/sync/preferences", {
+          method: "DELETE",
+          credentials: "include",
+        });
+        if (!res.ok) throw new Error("删除云端偏好失败");
+      }
+      setSyncPrefs({ synced: false, theme: "system", revision: 0 });
+      setSyncTheme("system");
+      setSyncNotice("已删除云端同步数据（本地历史与设置不受影响）");
+    } catch (error) {
+      setErrorMessage(normalizeAuthError(error));
+    } finally {
+      setSyncBusy(false);
+    }
+  }
 
   async function handleSubmit(event: FormEvent) {
     event.preventDefault();
@@ -152,6 +257,46 @@ export function WebAuthView() {
               <p className="text-xs text-secondary">当前已登录</p>
               <p className="mt-1 text-sm font-semibold text-ink">{user.name}</p>
               <p className="text-xs text-secondary">{user.email}</p>
+            </div>
+            <div className="space-y-2 rounded-xl border border-line bg-hover p-3 text-xs">
+              <div className="flex items-center justify-between gap-2">
+                <span className="font-medium text-ink">云端偏好同步（仅外观主题）</span>
+                <span className="text-[11px] text-secondary">
+                  {syncPrefs?.synced ? `已同步 · v${syncPrefs.revision}` : "未同步"}
+                </span>
+              </div>
+              <div className="flex items-center gap-2">
+                <select
+                  aria-label="选择要同步的外观主题"
+                  value={syncTheme}
+                  disabled={syncBusy}
+                  onChange={(event) => setSyncTheme(event.target.value as ThemeChoice)}
+                  className="min-w-0 flex-1 rounded-lg border border-line bg-canvas px-2 py-1 text-xs text-ink outline-none focus:border-accent"
+                >
+                  <option value="system">跟随系统（system）</option>
+                  <option value="light">浅色（light）</option>
+                  <option value="dark">深色（dark）</option>
+                </select>
+                <button
+                  type="button"
+                  disabled={syncBusy}
+                  onClick={() => void handleSaveSyncedPref()}
+                  className="shrink-0 rounded-lg bg-ink px-2.5 py-1 text-xs font-medium text-canvas disabled:opacity-50"
+                >
+                  同步
+                </button>
+                {syncPrefs?.synced ? (
+                  <button
+                    type="button"
+                    disabled={syncBusy}
+                    onClick={() => void handleDeleteSyncedPref()}
+                    className="shrink-0 rounded-lg border border-line px-2 py-1 text-[11px] text-secondary hover:text-ink disabled:opacity-50"
+                  >
+                    清除云端
+                  </button>
+                ) : null}
+              </div>
+              {syncNotice ? <p className="text-[11px] text-secondary">{syncNotice}</p> : null}
             </div>
             {errorMessage ? (
               <p role="alert" className="rounded-xl bg-hover px-3 py-2 text-xs text-accent">

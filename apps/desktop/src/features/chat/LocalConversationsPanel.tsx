@@ -1,10 +1,11 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type ChangeEvent } from "react";
 import {
   Bots,
   Chat,
   Permissions,
   Providers,
   Schedules,
+  type Attachment,
   type BotMemory,
   type BotView,
   type BotWebPermissions,
@@ -83,6 +84,7 @@ export function LocalConversationsPanel({ client }: { client?: ConversationClien
   const [schedCron, setSchedCron] = useState("0 9 * * *");
   const [schedPrompt, setSchedPrompt] = useState("");
   const [schedMissedPolicy, setSchedMissedPolicy] = useState<"skip" | "run_once">("skip");
+  const [attachments, setAttachments] = useState<Attachment[]>([]);
   const [toolTimeline, setToolTimeline] = useState<ToolTimelineItem[]>([]);
   const [resolvingCallId, setResolvingCallId] = useState<string | null>(null);
   const pendingReqRef = useRef<{ content: string; id: string } | null>(null);
@@ -544,6 +546,64 @@ export function LocalConversationsPanel({ client }: { client?: ConversationClien
 
   const selectedId = selected?.id ?? null;
   const selectedCursorSeq = selected?.cursorSeq ?? 0;
+
+  useEffect(() => {
+    if (!selectedId) return;
+    let active = true;
+    Chat.listAttachments(selectedId).then(
+      (list) => {
+        if (!active) return;
+        setAttachments(list ?? []);
+      },
+      () => {
+        if (!active) return;
+        setAttachments([]);
+      },
+    );
+    return () => {
+      active = false;
+    };
+  }, [selectedId]);
+
+  async function handleAttachFile(event: ChangeEvent<HTMLInputElement>) {
+    const file = event.target.files?.[0];
+    event.target.value = "";
+    if (!file || !selected) return;
+    if (file.size === 0 || file.size > 256 * 1024) {
+      setErrorMessage("仅支持 256 KB 以内的非空文本附件");
+      return;
+    }
+    setBusy(true);
+    setErrorMessage(null);
+    try {
+      const content = await file.text();
+      const added = await Chat.addTextAttachment({
+        conversationId: selected.id,
+        name: file.name,
+        mimeType: file.type || "text/plain",
+        content,
+      });
+      setAttachments((prev) => [...prev, added]);
+    } catch (error) {
+      setErrorMessage(error instanceof Error ? error.message : "添加附件失败");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function handleDeleteAttachment(attachmentId: string) {
+    if (!selected) return;
+    setBusy(true);
+    setErrorMessage(null);
+    try {
+      await Chat.deleteAttachment(selected.id, attachmentId);
+      setAttachments((prev) => prev.filter((a) => a.id !== attachmentId));
+    } catch (error) {
+      setErrorMessage(error instanceof Error ? error.message : "删除附件失败");
+    } finally {
+      setBusy(false);
+    }
+  }
 
   useEffect(() => {
     if (!activeRunId || !selectedId) return;
@@ -1529,6 +1589,35 @@ export function LocalConversationsPanel({ client }: { client?: ConversationClien
               ))}
             </ul>
           ) : null}
+          <div className="flex flex-wrap items-center gap-1.5 pt-1">
+            <label className="cursor-pointer rounded-lg border border-line px-2 py-0.5 text-[11px] text-secondary hover:text-ink">
+              + 文本附件
+              <input
+                type="file"
+                accept=".txt,.md,.json,.csv,.ts,.tsx,.go,.py,.js"
+                disabled={busy}
+                onChange={(event) => void handleAttachFile(event)}
+                className="hidden"
+              />
+            </label>
+            {attachments.map((att) => (
+              <span
+                key={att.id}
+                className="inline-flex items-center gap-1 rounded-lg border border-line bg-hover px-2 py-0.5 text-[11px] text-ink"
+              >
+                <span className="max-w-32 truncate">{att.name}</span>
+                <button
+                  type="button"
+                  disabled={busy}
+                  aria-label={`移除附件 ${att.name}`}
+                  onClick={() => void handleDeleteAttachment(att.id)}
+                  className="text-secondary hover:text-ink"
+                >
+                  ×
+                </button>
+              </span>
+            ))}
+          </div>
           <div className="flex items-end gap-2 pt-1">
             <textarea
               rows={2}

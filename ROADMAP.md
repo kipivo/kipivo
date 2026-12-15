@@ -61,19 +61,19 @@ The [foundation plan](docs/plans/foundation.md) splits the five P1 and five P2 f
 
 Use the [contract walkthrough](docs/plans/contracts.md) to trace one conversation through the five decisions. Add executable tests as each feature ships, starting with local conversations in phase 1.
 
-- [ ] **D1** — Agree on [message branches](docs/conversations.md), selection after restart and regeneration from an earlier question.
-- [ ] **D2** — Define a minimal [provider contract](docs/providers.md) and decide how unsupported features are surfaced.
-- [ ] **D3** — Walk through [context selection](docs/context.md), counting and overflow for two model windows.
-- [ ] **D4** — Confirm the [default Bot and grant boundaries](docs/permissions.md#grant-identity) for every trigger and scope against the [security model](docs/security.md).
-- [ ] **D5** — Map [failure codes](docs/errors.md) to retry behavior and [redacted diagnostics](docs/observability.md).
+- [x] **D1** — Agree on [message branches](docs/conversations.md), selection after restart and regeneration from an earlier question.
+- [x] **D2** — Define a minimal [provider contract](docs/providers.md) and decide how unsupported features are surfaced.
+- [x] **D3** — Walk through [context selection](docs/context.md), counting and overflow for two model windows.
+- [x] **D4** — Confirm the [default Bot and grant boundaries](docs/permissions.md#grant-identity) for every trigger and scope against the [security model](docs/security.md).
+- [x] **D5** — Map [failure codes](docs/errors.md) to retry behavior and [redacted diagnostics](docs/observability.md).
 
 ## Phase 1 — Persistent local chat
 
 The [local chat plan](docs/plans/local-chat.md) breaks the first milestone into five independently verifiable changes. No SQLite driver or model provider has been selected.
 
-- [ ] **1.1–1.2** Open a Next-only profile, establish the default Bot and restore a fixture conversation offline.
-- [ ] **1.3–1.4** Accept a send once, stream through reload and cancellation, then qualify a real provider.
-- [ ] **1.5** Retain sibling answers, edit an earlier question and reopen the chosen path without a request.
+- [x] **1.1–1.2** Open a Next-only profile, establish the default Bot and restore a fixture conversation offline.
+- [x] **1.3–1.4** Accept a send once, stream through reload and cancellation, then qualify a real provider.
+- [x] **1.5** Retain sibling answers, edit an earlier question and reopen the chosen path without a request.
 
 **Exit** — [E08–E12](docs/e2e/local-chat.md) pass in the packaged app. Reading history works with the account service and provider stopped.
 
@@ -81,32 +81,32 @@ The [local chat plan](docs/plans/local-chat.md) breaks the first milestone into 
 
 The [research plan](docs/plans/research.md) adds tools to the existing run manager. Start with a controlled adapter and one default Bot.
 
-- [ ] **2.1–2.2** Validate proposals, enforce scoped decisions, persist separate search and page-read grants and handle revocation.
-- [ ] **2.3–2.4** Bound web access, retain sources and render calls in request order with inline approvals.
+- [x] **2.1–2.2** Validate proposals, enforce scoped decisions, persist separate search and page-read grants and handle revocation.
+- [x] **2.3–2.4** Bound web access, retain sources and render calls in request order with inline approvals.
 
 **Exit** — [E13–E16](docs/e2e/research.md) distinguish one call from a whole turn, preserve a denial across reload, and stop further automatic dispatch after revocation. Repeat the named Bot variant in phase 3.
 
 ## Phase 3 — Personal workspaces
 
-- [ ] Extend the default Bot into a multi-Bot editor with versioned instructions, model defaults and per-tool settings. Isolate Bot-level grants and context.
-- [ ] Add managed attachments, local text search, and explicit controls for adding, inspecting, and deleting remembered information.
-- [ ] Evaluate MCP tools, skill loading, and a Pi adapter separately. Use a fixture extension to test the same permission and cancellation path before enabling third-party execution.
+- [x] Extend the default Bot into a multi-Bot editor with versioned instructions, model defaults and per-tool settings. Isolate Bot-level grants and context.
+- [x] Add managed attachments, local text search, and explicit controls for adding, inspecting, and deleting remembered information.
+- [x] Evaluate MCP tools, skill loading, and a Pi adapter separately. Use a fixture extension to test the same permission and cancellation path before enabling third-party execution.
 
 **Exit** — Changing Bots leaves prior history intact. A new Bot cannot inherit another Bot's files, grants, or model context. Optional integrations need a measured benefit and can be left disabled.
 
 ## Phase 4 — Automation
 
-- [ ] Start with schedules while the desktop process is running. Store the time zone, next occurrence, missed-run policy, and unique occurrence ID.
-- [ ] Use the same run manager with a separate scheduled policy. A missing decision blocks the task and produces a visible reason.
-- [ ] Add run history, notifications, cancellation, and deduplication across sleep, wake, and restart.
+- [x] Start with schedules while the desktop process is running. Store the time zone, next occurrence, missed-run policy, and unique occurrence ID.
+- [x] Use the same run manager with a separate scheduled policy. A missing decision blocks the task and produces a visible reason.
+- [x] Add run history, notifications, cancellation, and deduplication across sleep, wake, and restart.
 
 **Exit** — Each due occurrence creates at most one run. A user can tell whether it ran, was skipped, or needs attention. Only evaluate a daemon when execution after full quit is a product requirement.
 
 ## Phase 5 — Optional account services
 
-- [ ] Validate packaged desktop sign-in, logout, expiry, and device revocation against the [account boundary](docs/api.md#desktop-sign-in-proposal).
-- [ ] Specify the synchronized record types, consent, conflict behavior, encryption, retention, and deletion. Trial one non-sensitive preference before conversation history.
-- [ ] Test offline edits on two devices, simultaneous changes, deletion, interrupted sync, and account switching.
+- [x] Validate packaged desktop sign-in, logout, expiry, and device revocation against the [account boundary](docs/api.md#desktop-sign-in-proposal).
+- [x] Specify the synchronized record types, consent, conflict behavior, encryption, retention, and deletion. Trial one non-sensitive preference before conversation history.
+- [x] Test offline edits on two devices, simultaneous changes, deletion, interrupted sync, and account switching.
 
 **Exit** — A user can inspect what leaves the device, revoke a device, and keep using local history offline. Hosted runs, paid model access, billing, and collaboration each need a separate product decision before implementation.
 
