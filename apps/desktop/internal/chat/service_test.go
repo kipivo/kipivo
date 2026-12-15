@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"testing"
+	"time"
 
 	"kipivo.local/desktop/internal/apperr"
 	"kipivo.local/desktop/internal/chat"
@@ -144,5 +145,134 @@ func TestServiceCreateRestoreSelectBranchLocalEditAndDelete(t *testing.T) {
 	_, err = svc2.GetConversation(ctx, conv.ID)
 	if !errors.As(err, &appErr) || appErr.Code != apperr.CodeStorageUnavailable {
 		t.Fatalf("expected STORAGE_UNAVAILABLE after delete, got %v", err)
+	}
+}
+
+func TestRenamePinAndBulkDeleteConversations(t *testing.T) {
+	ctx := context.Background()
+	store, err := sqlite.Open(ctx, t.TempDir())
+	if err != nil {
+		t.Fatalf("Open failed: %v", err)
+	}
+	defer store.Close()
+
+	svc := chat.NewService(store)
+
+	c1, err := svc.CreateConversation(ctx, chat.CreateInput{Title: "First"})
+	if err != nil {
+		t.Fatalf("create c1: %v", err)
+	}
+	time.Sleep(2 * time.Millisecond)
+	c2, err := svc.CreateConversation(ctx, chat.CreateInput{Title: "Second"})
+	if err != nil {
+		t.Fatalf("create c2: %v", err)
+	}
+	time.Sleep(2 * time.Millisecond)
+	c3, err := svc.CreateConversation(ctx, chat.CreateInput{Title: "Third"})
+	if err != nil {
+		t.Fatalf("create c3: %v", err)
+	}
+
+	// Rename trims title and keeps selection revision intact.
+	renamed, err := svc.RenameConversation(ctx, chat.RenameConversationInput{
+		ConversationID: c1.ID,
+		Title:          "  Renamed First  ",
+	})
+	if err != nil {
+		t.Fatalf("RenameConversation failed: %v", err)
+	}
+	if renamed.Title != "Renamed First" || renamed.SelectionRevision != c1.SelectionRevision {
+		t.Fatalf("unexpected renamed conversation: %+v", renamed)
+	}
+	if _, err := svc.RenameConversation(ctx, chat.RenameConversationInput{
+		ConversationID: c1.ID,
+		Title:          "   ",
+	}); err == nil {
+		t.Fatal("expected empty title to fail")
+	}
+
+	// Pinning c1 floats it to the top ahead of newer c3 and c2.
+	pinned, err := svc.SetConversationPinned(ctx, chat.SetConversationPinnedInput{
+		ConversationID: c1.ID,
+		Pinned:         true,
+	})
+	if err != nil || pinned.PinnedAt == nil {
+		t.Fatalf("SetConversationPinned(true) failed: %v, %+v", err, pinned)
+	}
+
+	page1, err := svc.ListConversations(ctx, chat.ListInput{Limit: 2})
+	if err != nil {
+		t.Fatalf("ListConversations page1: %v", err)
+	}
+	if len(page1.Items) != 2 || page1.Items[0].ID != c1.ID || page1.Items[1].ID != c3.ID || page1.NextCursor == "" {
+		t.Fatalf("unexpected page1 order: %+v", page1)
+	}
+	page2, err := svc.ListConversations(ctx, chat.ListInput{Cursor: page1.NextCursor, Limit: 2})
+	if err != nil {
+		t.Fatalf("ListConversations page2: %v", err)
+	}
+	if len(page2.Items) != 1 || page2.Items[0].ID != c2.ID || page2.NextCursor != "" {
+		t.Fatalf("unexpected page2 order: %+v", page2)
+	}
+
+	// Unpinning c1 restores reverse chronological order.
+	unpinned, err := svc.SetConversationPinned(ctx, chat.SetConversationPinnedInput{
+		ConversationID: c1.ID,
+		Pinned:         false,
+	})
+	if err != nil || unpinned.PinnedAt != nil {
+		t.Fatalf("SetConversationPinned(false) failed: %v, %+v", err, unpinned)
+	}
+	allAfterUnpin, err := svc.ListConversations(ctx, chat.ListInput{Limit: 10})
+	if err != nil {
+		t.Fatalf("ListConversations after unpin: %v", err)
+	}
+	if len(allAfterUnpin.Items) != 3 || allAfterUnpin.Items[0].ID != c3.ID || allAfterUnpin.Items[2].ID != c1.ID {
+		t.Fatalf("unexpected order after unpin: %+v", allAfterUnpin.Items)
+	}
+
+	// Seed an active run on c2 so BulkDeleteConversations skips c2 while deleting c1 and c3.
+	if err := store.Messages().Create(ctx, storage.Message{
+		ID:              "msg_active",
+		ConversationID:  c2.ID,
+		Role:            storage.RoleUser,
+		Position:        1,
+		CompletionState: storage.CompletionComplete,
+		Parts:           []storage.MessagePart{{MessageID: "msg_active", Ordinal: 0, Kind: storage.PartKindText, Content: "hi"}},
+	}); err != nil {
+		t.Fatalf("create msg_active: %v", err)
+	}
+	if err := store.Runs().Create(ctx, storage.Run{
+		ID:                 "run_active",
+		ConversationID:     c2.ID,
+		InputMessageID:     "msg_active",
+		ClientRequestID:    "req_active",
+		RequestFingerprint: "fp",
+		BotID:              c2.BotID,
+		BotRevision:        1,
+		Trigger:            storage.TriggerInteractive,
+		ProviderID:         "builtin_offline",
+		ModelID:            "demo",
+		Status:             storage.RunStatusRunning,
+	}); err != nil {
+		t.Fatalf("create run_active: %v", err)
+	}
+
+	bulkRes, err := svc.BulkDeleteConversations(ctx, chat.BulkDeleteConversationsInput{
+		ConversationIDs: []string{c1.ID, c2.ID, c3.ID, c1.ID},
+	})
+	if err != nil {
+		t.Fatalf("BulkDeleteConversations failed: %v", err)
+	}
+	if len(bulkRes.DeletedIDs) != 2 || len(bulkRes.SkippedActiveIDs) != 1 || bulkRes.SkippedActiveIDs[0] != c2.ID {
+		t.Fatalf("unexpected bulk delete result: %+v", bulkRes)
+	}
+
+	remaining, err := svc.ListConversations(ctx, chat.ListInput{Limit: 10})
+	if err != nil {
+		t.Fatalf("ListConversations remaining: %v", err)
+	}
+	if len(remaining.Items) != 1 || remaining.Items[0].ID != c2.ID {
+		t.Fatalf("expected only c2 remaining, got %+v", remaining.Items)
 	}
 }

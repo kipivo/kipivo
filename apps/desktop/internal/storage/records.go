@@ -118,14 +118,15 @@ type Bot struct {
 
 // Conversation holds metadata, selected leaf endpoint, and optimistic revision.
 type Conversation struct {
-	ID                  string    `json:"id"`
-	BotID               string    `json:"botId"`
-	Title               string    `json:"title"`
-	ActiveLeafMessageID *string   `json:"activeLeafMessageId,omitempty"`
-	SelectionRevision   int64     `json:"selectionRevision"`
-	NextPosition        int64     `json:"nextPosition"`
-	LastActivityAt      time.Time `json:"lastActivityAt"`
-	CreatedAt           time.Time `json:"createdAt"`
+	ID                  string     `json:"id"`
+	BotID               string     `json:"botId"`
+	Title               string     `json:"title"`
+	PinnedAt            *time.Time `json:"pinnedAt,omitempty"`
+	ActiveLeafMessageID *string    `json:"activeLeafMessageId,omitempty"`
+	SelectionRevision   int64      `json:"selectionRevision"`
+	NextPosition        int64      `json:"nextPosition"`
+	LastActivityAt      time.Time  `json:"lastActivityAt"`
+	CreatedAt           time.Time  `json:"createdAt"`
 }
 
 // Message represents one immutable node in a conversation message tree.

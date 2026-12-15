@@ -1,16 +1,20 @@
 import {
   Chat,
   events,
+  type BulkDeleteConversationsInput,
+  type BulkDeleteConversationsResult,
   type Conversation,
   type CreateInput,
   type ListInput,
   type ListResult,
+  type RenameConversationInput,
   type ResolveToolApprovalInput,
   type Run,
   type RunEvent as GenRunEvent,
   type RunStatus,
   type SaveLocalAnswerEditInput,
   type SelectBranchInput,
+  type SetConversationPinnedInput,
   type Snapshot,
   type StartRunInput as GenStartRunInput,
 } from "../../mygo.gen";
@@ -43,6 +47,17 @@ export interface ConversationClient {
     content: string | null;
   }): Promise<ConversationSnapshot>;
   deleteConversation(conversationId: string): Promise<void>;
+  renameConversation?(input: {
+    conversationId: string;
+    title: string;
+  }): Promise<ConversationSummary>;
+  setConversationPinned?(input: {
+    conversationId: string;
+    pinned: boolean;
+  }): Promise<ConversationSummary>;
+  bulkDeleteConversations?(input: {
+    conversationIds: string[];
+  }): Promise<BulkDeleteConversationsResult>;
   startRun(input: StartRunInput): Promise<string>;
   listRunEvents(runId: string, afterSeq: number): Promise<RunEvent[]>;
   subscribeRunEvents(runId: string, onEvent: (event: RunEvent) => void): () => void;
@@ -58,6 +73,11 @@ export interface MyGoChatBindings {
   selectBranch(input: SelectBranchInput): Promise<Snapshot>;
   saveLocalAnswerEdit(input: SaveLocalAnswerEditInput): Promise<Snapshot>;
   deleteConversation(conversationId: string): Promise<void>;
+  renameConversation?: (input: RenameConversationInput) => Promise<Conversation>;
+  setConversationPinned?: (input: SetConversationPinnedInput) => Promise<Conversation>;
+  bulkDeleteConversations?: (
+    input: BulkDeleteConversationsInput,
+  ) => Promise<BulkDeleteConversationsResult>;
   startRun(input: GenStartRunInput): Promise<string>;
   listRunEvents(runId: string, afterSeq: number): Promise<GenRunEvent[]>;
   cancelRun(runId: string): Promise<RunStatus>;
@@ -84,6 +104,7 @@ export function normalizeSnapshot(snapshot: Snapshot): ConversationSnapshot {
     id: snapshot.conversation.id,
     botId: snapshot.conversation.botId,
     title: snapshot.conversation.title,
+    pinnedAt: snapshot.conversation.pinnedAt ?? null,
     activeLeafMessageId: snapshot.conversation.activeLeafMessageId ?? null,
     selectionRevision: snapshot.conversation.selectionRevision,
     selectedPath: (snapshot.selectedPath ?? []).map((msg) => ({
@@ -146,6 +167,38 @@ export function createMyGoConversationClient(
     },
     deleteConversation(conversationId) {
       return bindings.deleteConversation(conversationId);
+    },
+    async renameConversation(input) {
+      if (!bindings.renameConversation) {
+        throw new Error("renameConversation is unavailable");
+      }
+      const updated = await bindings.renameConversation(input);
+      return {
+        id: updated.id,
+        botId: updated.botId,
+        title: updated.title,
+        pinnedAt: updated.pinnedAt ?? null,
+        lastActivityAt: updated.lastActivityAt,
+      };
+    },
+    async setConversationPinned(input) {
+      if (!bindings.setConversationPinned) {
+        throw new Error("setConversationPinned is unavailable");
+      }
+      const updated = await bindings.setConversationPinned(input);
+      return {
+        id: updated.id,
+        botId: updated.botId,
+        title: updated.title,
+        pinnedAt: updated.pinnedAt ?? null,
+        lastActivityAt: updated.lastActivityAt,
+      };
+    },
+    async bulkDeleteConversations(input) {
+      if (!bindings.bulkDeleteConversations) {
+        throw new Error("bulkDeleteConversations is unavailable");
+      }
+      return bindings.bulkDeleteConversations(input);
     },
     acceptedRun: bindings.acceptedRun,
     startRun(input) {

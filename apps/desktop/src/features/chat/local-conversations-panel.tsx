@@ -6,6 +6,8 @@ import {
   ChevronDown,
   Download,
   PanelLeft,
+  Pin,
+  PinOff,
   Search,
   Settings2,
 } from "lucide-react";
@@ -97,7 +99,7 @@ export function LocalConversationsPanel({
     (!modelReady || selectedProvider?.builtIn);
   const sidebar = (
     <ConversationSidebar
-      key={(currentBot?.id ?? "") + chat.items.length}
+      key={currentBot?.id ?? ""}
       items={chat.items}
       botId={currentBot?.id ?? ""}
       selectedId={selected?.id}
@@ -111,6 +113,9 @@ export function LocalConversationsPanel({
         void chat.handleOpen(id);
       }}
       handleDelete={chat.handleDelete}
+      handleRename={chat.handleRename}
+      handleTogglePin={chat.handleTogglePin}
+      handleBulkDelete={chat.handleBulkDelete}
     />
   );
   const close = () => {
@@ -181,6 +186,16 @@ export function LocalConversationsPanel({
           </h2>
           {selected && (
             <>
+              <button
+                type="button"
+                disabled={busy}
+                title={selected.pinnedAt ? "取消置顶" : "置顶对话"}
+                aria-label={selected.pinnedAt ? "取消置顶" : "置顶对话"}
+                onClick={() => void chat.handleTogglePin(selected.id, !selected.pinnedAt)}
+              >
+                {selected.pinnedAt ? <PinOff size={14} /> : <Pin size={14} />}
+                {selected.pinnedAt ? "取消置顶" : "置顶"}
+              </button>
               <button
                 type="button"
                 title="导出为 Markdown"

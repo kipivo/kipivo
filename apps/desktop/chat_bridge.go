@@ -124,6 +124,24 @@ func (c *Chat) SaveLocalAnswerEdit(in chat.SaveLocalAnswerEditInput) (chat.Snaps
 	return svc.SaveLocalAnswerEdit(context.Background(), in)
 }
 
+// RenameConversation updates the title of one local conversation.
+func (c *Chat) RenameConversation(in chat.RenameConversationInput) (storage.Conversation, error) {
+	svc, err := c.ready()
+	if err != nil {
+		return storage.Conversation{}, err
+	}
+	return svc.RenameConversation(context.Background(), in)
+}
+
+// SetConversationPinned pins or unpins one local conversation.
+func (c *Chat) SetConversationPinned(in chat.SetConversationPinnedInput) (storage.Conversation, error) {
+	svc, err := c.ready()
+	if err != nil {
+		return storage.Conversation{}, err
+	}
+	return svc.SetConversationPinned(context.Background(), in)
+}
+
 // DeleteConversation removes a conversation and its branches when no run is active,
 // then sweeps any unreferenced managed attachment copies recorded by the delete trigger.
 func (c *Chat) DeleteConversation(conversationID string) error {
@@ -139,6 +157,24 @@ func (c *Chat) DeleteConversation(conversationID string) error {
 		_, _, _ = sqlite.SweepPendingCleanups(ctx, c.store, c.dataDir, os.Remove)
 	}
 	return nil
+}
+
+// BulkDeleteConversations removes multiple idle conversations, skipping any with active runs,
+// then sweeps any unreferenced managed attachment copies.
+func (c *Chat) BulkDeleteConversations(in chat.BulkDeleteConversationsInput) (chat.BulkDeleteConversationsResult, error) {
+	svc, err := c.ready()
+	if err != nil {
+		return chat.BulkDeleteConversationsResult{}, err
+	}
+	ctx := context.Background()
+	res, err := svc.BulkDeleteConversations(ctx, in)
+	if err != nil {
+		return res, err
+	}
+	if len(res.DeletedIDs) > 0 && c.store != nil && c.dataDir != "" {
+		_, _, _ = sqlite.SweepPendingCleanups(ctx, c.store, c.dataDir, os.Remove)
+	}
+	return res, nil
 }
 
 // StartRun accepts an interactive send, edit-and-send, or regenerate request.

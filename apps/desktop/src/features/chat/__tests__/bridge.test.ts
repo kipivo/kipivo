@@ -181,6 +181,55 @@ describe("desktop chat bridge adapter", () => {
 
     await client.deleteConversation("conv_new");
     expect(bindings.deleteConversation).toHaveBeenCalledWith("conv_new");
+
+    const renameBinding = vi.fn(async (input) => ({
+      id: input.conversationId,
+      botId: "bot_default",
+      title: input.title,
+      pinnedAt: "2026-12-15T12:05:00Z",
+      selectionRevision: 1,
+      nextPosition: 1,
+      lastActivityAt: "2026-12-15T12:00:00Z",
+      createdAt: "2026-12-15T12:00:00Z",
+    }));
+    const pinBinding = vi.fn(async (input) => ({
+      id: input.conversationId,
+      botId: "bot_default",
+      title: "Renamed",
+      pinnedAt: input.pinned ? "2026-12-15T12:05:00Z" : undefined,
+      selectionRevision: 1,
+      nextPosition: 1,
+      lastActivityAt: "2026-12-15T12:00:00Z",
+      createdAt: "2026-12-15T12:00:00Z",
+    }));
+    const bulkDeleteBinding = vi.fn(async (input) => ({
+      deletedIds: input.conversationIds.slice(0, 1),
+      skippedActiveIds: input.conversationIds.slice(1),
+    }));
+    const extendedClient = createMyGoConversationClient({
+      ...bindings,
+      renameConversation: renameBinding,
+      setConversationPinned: pinBinding,
+      bulkDeleteConversations: bulkDeleteBinding,
+    });
+
+    const renamed = await extendedClient.renameConversation?.({
+      conversationId: "conv_new",
+      title: "Renamed",
+    });
+    expect(renamed?.title).toBe("Renamed");
+    expect(renamed?.pinnedAt).toBe("2026-12-15T12:05:00Z");
+
+    const unpinned = await extendedClient.setConversationPinned?.({
+      conversationId: "conv_new",
+      pinned: false,
+    });
+    expect(unpinned?.pinnedAt).toBeNull();
+
+    const bulkResult = await extendedClient.bulkDeleteConversations?.({
+      conversationIds: ["conv_1", "conv_2"],
+    });
+    expect(bulkResult).toEqual({ deletedIds: ["conv_1"], skippedActiveIds: ["conv_2"] });
   });
 
   test("isNotFoundError recognizes missing or deleted conversation errors", () => {

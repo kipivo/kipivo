@@ -30,28 +30,37 @@ func (r *conversationRepo) Create(ctx context.Context, conv storage.Conversation
 	if conv.LastActivityAt.IsZero() {
 		conv.LastActivityAt = conv.CreatedAt
 	}
-	_, err := r.q.ExecContext(ctx, `
-		INSERT INTO conversations (id, bot_id, title, active_leaf_message_id, selection_revision, next_position, last_activity_at, created_at)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?)
-	`, conv.ID, conv.BotID, conv.Title, nullString(conv.ActiveLeafMessageID), conv.SelectionRevision, conv.NextPosition, formatTime(conv.LastActivityAt), formatTime(conv.CreatedAt))
+	var err error
+	if conv.PinnedAt != nil {
+		_, err = r.q.ExecContext(ctx, `
+			INSERT INTO conversations (id, bot_id, title, pinned_at, active_leaf_message_id, selection_revision, next_position, last_activity_at, created_at)
+			VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+		`, conv.ID, conv.BotID, conv.Title, formatNullTime(conv.PinnedAt), nullString(conv.ActiveLeafMessageID), conv.SelectionRevision, conv.NextPosition, formatTime(conv.LastActivityAt), formatTime(conv.CreatedAt))
+	} else {
+		_, err = r.q.ExecContext(ctx, `
+			INSERT INTO conversations (id, bot_id, title, active_leaf_message_id, selection_revision, next_position, last_activity_at, created_at)
+			VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+		`, conv.ID, conv.BotID, conv.Title, nullString(conv.ActiveLeafMessageID), conv.SelectionRevision, conv.NextPosition, formatTime(conv.LastActivityAt), formatTime(conv.CreatedAt))
+	}
 	if err != nil {
 		return wrapStorageErr("storage.conversation_create_failed", err)
 	}
 	return nil
 }
 
-func (r *conversationRepo) Get(ctx context.Context, id string) (storage.Conversation, error) {
+func scanConversation(scan func(dest ...any) error) (storage.Conversation, error) {
 	var (
 		c          storage.Conversation
+		pinnedRaw  sql.NullString
 		activeLeaf sql.NullString
 		lastRaw    string
 		createdRaw string
 	)
-	err := r.q.QueryRowContext(ctx, `
-		SELECT id, bot_id, title, active_leaf_message_id, selection_revision, next_position, last_activity_at, created_at
-		FROM conversations WHERE id = ?
-	`, id).Scan(&c.ID, &c.BotID, &c.Title, &activeLeaf, &c.SelectionRevision, &c.NextPosition, &lastRaw, &createdRaw)
-	if err != nil {
+	if err := scan(&c.ID, &c.BotID, &c.Title, &pinnedRaw, &activeLeaf, &c.SelectionRevision, &c.NextPosition, &lastRaw, &createdRaw); err != nil {
+		return storage.Conversation{}, err
+	}
+	var err error
+	if c.PinnedAt, err = parseNullTime(pinnedRaw); err != nil {
 		return storage.Conversation{}, err
 	}
 	c.ActiveLeafMessageID = stringPtr(activeLeaf)
@@ -64,6 +73,14 @@ func (r *conversationRepo) Get(ctx context.Context, id string) (storage.Conversa
 	return c, nil
 }
 
+func (r *conversationRepo) Get(ctx context.Context, id string) (storage.Conversation, error) {
+	row := r.q.QueryRowContext(ctx, `
+		SELECT id, bot_id, title, pinned_at, active_leaf_message_id, selection_revision, next_position, last_activity_at, created_at
+		FROM conversations WHERE id = ?
+	`, id)
+	return scanConversation(row.Scan)
+}
+
 func (r *conversationRepo) List(ctx context.Context, cursor string, limit int) ([]storage.Conversation, string, error) {
 	if limit <= 0 {
 		limit = 50
@@ -73,22 +90,38 @@ func (r *conversationRepo) List(ctx context.Context, cursor string, limit int) (
 		err  error
 	)
 	if cursor != "" {
-		cursorActivity, cursorID, ok := strings.Cut(cursor, "|")
-		if !ok || cursorActivity == "" || cursorID == "" {
+		parts := strings.Split(cursor, "|")
+		switch {
+		case len(parts) == 4 && parts[0] == "p" && parts[1] != "" && parts[2] != "" && parts[3] != "":
+			pinnedAt, lastActivity, cursorID := parts[1], parts[2], parts[3]
+			rows, err = r.q.QueryContext(ctx, `
+				SELECT id, bot_id, title, pinned_at, active_leaf_message_id, selection_revision, next_position, last_activity_at, created_at
+				FROM conversations
+				WHERE pinned_at IS NULL
+				   OR (pinned_at < ?)
+				   OR (pinned_at = ? AND last_activity_at < ?)
+				   OR (pinned_at = ? AND last_activity_at = ? AND id < ?)
+				ORDER BY pinned_at DESC, last_activity_at DESC, id DESC
+				LIMIT ?
+			`, pinnedAt, pinnedAt, lastActivity, pinnedAt, lastActivity, cursorID, limit+1)
+		case len(parts) == 3 && parts[0] == "u" && parts[1] != "" && parts[2] != "":
+			lastActivity, cursorID := parts[1], parts[2]
+			rows, err = r.q.QueryContext(ctx, `
+				SELECT id, bot_id, title, pinned_at, active_leaf_message_id, selection_revision, next_position, last_activity_at, created_at
+				FROM conversations
+				WHERE pinned_at IS NULL
+				  AND ((last_activity_at < ?) OR (last_activity_at = ? AND id < ?))
+				ORDER BY pinned_at DESC, last_activity_at DESC, id DESC
+				LIMIT ?
+			`, lastActivity, lastActivity, cursorID, limit+1)
+		default:
 			return nil, "", apperr.New(apperr.CodeStorageUnavailable, "storage.invalid_cursor")
 		}
-		rows, err = r.q.QueryContext(ctx, `
-			SELECT id, bot_id, title, active_leaf_message_id, selection_revision, next_position, last_activity_at, created_at
-			FROM conversations
-			WHERE (last_activity_at < ?) OR (last_activity_at = ? AND id < ?)
-			ORDER BY last_activity_at DESC, id DESC
-			LIMIT ?
-		`, cursorActivity, cursorActivity, cursorID, limit+1)
 	} else {
 		rows, err = r.q.QueryContext(ctx, `
-			SELECT id, bot_id, title, active_leaf_message_id, selection_revision, next_position, last_activity_at, created_at
+			SELECT id, bot_id, title, pinned_at, active_leaf_message_id, selection_revision, next_position, last_activity_at, created_at
 			FROM conversations
-			ORDER BY last_activity_at DESC, id DESC
+			ORDER BY pinned_at DESC, last_activity_at DESC, id DESC
 			LIMIT ?
 		`, limit+1)
 	}
@@ -99,20 +132,8 @@ func (r *conversationRepo) List(ctx context.Context, cursor string, limit int) (
 
 	items := make([]storage.Conversation, 0, limit)
 	for rows.Next() {
-		var (
-			c          storage.Conversation
-			activeLeaf sql.NullString
-			lastRaw    string
-			createdRaw string
-		)
-		if err := rows.Scan(&c.ID, &c.BotID, &c.Title, &activeLeaf, &c.SelectionRevision, &c.NextPosition, &lastRaw, &createdRaw); err != nil {
-			return nil, "", err
-		}
-		c.ActiveLeafMessageID = stringPtr(activeLeaf)
-		if c.LastActivityAt, err = parseTime(lastRaw); err != nil {
-			return nil, "", err
-		}
-		if c.CreatedAt, err = parseTime(createdRaw); err != nil {
+		c, err := scanConversation(rows.Scan)
+		if err != nil {
 			return nil, "", err
 		}
 		items = append(items, c)
@@ -125,9 +146,52 @@ func (r *conversationRepo) List(ctx context.Context, cursor string, limit int) (
 	if len(items) > limit {
 		items = items[:limit]
 		last := items[len(items)-1]
-		nextCursor = formatTime(last.LastActivityAt) + "|" + last.ID
+		if last.PinnedAt != nil {
+			nextCursor = "p|" + formatTime(*last.PinnedAt) + "|" + formatTime(last.LastActivityAt) + "|" + last.ID
+		} else {
+			nextCursor = "u|" + formatTime(last.LastActivityAt) + "|" + last.ID
+		}
 	}
 	return items, nextCursor, nil
+}
+
+func (r *conversationRepo) Rename(ctx context.Context, id string, title string) (storage.Conversation, error) {
+	res, err := r.q.ExecContext(ctx, `
+		UPDATE conversations SET title = ? WHERE id = ?
+	`, title, id)
+	if err != nil {
+		return storage.Conversation{}, wrapStorageErr("storage.conversation_rename_failed", err)
+	}
+	affected, err := res.RowsAffected()
+	if err != nil {
+		return storage.Conversation{}, err
+	}
+	if affected == 0 {
+		return storage.Conversation{}, sql.ErrNoRows
+	}
+	return r.Get(ctx, id)
+}
+
+func (r *conversationRepo) SetPinned(ctx context.Context, id string, pinned bool) (storage.Conversation, error) {
+	var pinnedAt *time.Time
+	if pinned {
+		now := time.Now().UTC()
+		pinnedAt = &now
+	}
+	res, err := r.q.ExecContext(ctx, `
+		UPDATE conversations SET pinned_at = ? WHERE id = ?
+	`, formatNullTime(pinnedAt), id)
+	if err != nil {
+		return storage.Conversation{}, wrapStorageErr("storage.conversation_pin_failed", err)
+	}
+	affected, err := res.RowsAffected()
+	if err != nil {
+		return storage.Conversation{}, err
+	}
+	if affected == 0 {
+		return storage.Conversation{}, sql.ErrNoRows
+	}
+	return r.Get(ctx, id)
 }
 
 func (r *conversationRepo) UpdateSelection(ctx context.Context, id string, activeLeafID *string, expectedRevision int64) (int64, error) {

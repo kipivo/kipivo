@@ -327,6 +327,83 @@ export function useConversation(
     }
   }
 
+  async function handleRename(id: string, title: string): Promise<boolean> {
+    const trimmed = title.trim();
+    if (!trimmed || !gateway.renameConversation) return false;
+    setBusy(true);
+    setErrorMessage(null);
+    try {
+      const updated = await gateway.renameConversation({ conversationId: id, title: trimmed });
+      setSelected((prev) => (prev && prev.id === id ? { ...prev, title: updated.title } : prev));
+      await reloadList();
+      return true;
+    } catch (error) {
+      setErrorMessage(formatAppError(error, "重命名对话失败"));
+      return false;
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function handleTogglePin(id: string, pinned: boolean): Promise<void> {
+    if (!gateway.setConversationPinned) return;
+    setBusy(true);
+    setErrorMessage(null);
+    try {
+      const updated = await gateway.setConversationPinned({ conversationId: id, pinned });
+      setSelected((prev) =>
+        prev && prev.id === id ? { ...prev, pinnedAt: updated.pinnedAt ?? null } : prev,
+      );
+      await reloadList();
+    } catch (error) {
+      setErrorMessage(formatAppError(error, pinned ? "置顶对话失败" : "取消置顶失败"));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function handleBulkDelete(
+    ids: string[],
+  ): Promise<{ deletedIds: string[]; skippedActiveIds: string[] } | null> {
+    if (ids.length === 0 || !gateway.bulkDeleteConversations) return null;
+    if (
+      !window.confirm(
+        `批量删除选中的 ${ids.length} 条对话及其分支、草稿和不再使用的附件？导入的原始文件会保留，运行中的对话将自动跳过。`,
+      )
+    ) {
+      return null;
+    }
+    setBusy(true);
+    setErrorMessage(null);
+    try {
+      await drafts.flush();
+      const result = await gateway.bulkDeleteConversations({ conversationIds: ids });
+      const deletedSet = new Set(result.deletedIds ?? []);
+      for (const id of deletedSet) {
+        drafts.remove(id);
+        for (const key of positions.current.keys()) {
+          if (key.startsWith(id + ".")) positions.current.delete(key);
+        }
+        pending.current.delete(id);
+        forget(id);
+      }
+      if (selected && deletedSet.has(selected.id)) {
+        leave();
+      }
+      await cleanup.refresh();
+      await reloadList();
+      return {
+        deletedIds: result.deletedIds ?? [],
+        skippedActiveIds: result.skippedActiveIds ?? [],
+      };
+    } catch (error) {
+      setErrorMessage(formatAppError(error, "批量删除对话失败"));
+      return null;
+    } finally {
+      setBusy(false);
+    }
+  }
+
   return {
     state,
     errorMessage,
@@ -350,6 +427,9 @@ export function useConversation(
     handleCreate,
     handleOpen,
     handleDelete,
+    handleRename,
+    handleTogglePin,
+    handleBulkDelete,
     handleAttachFile,
     handleDeleteAttachment,
     handleResolveApproval,

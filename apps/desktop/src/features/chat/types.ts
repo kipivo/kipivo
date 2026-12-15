@@ -105,6 +105,7 @@ export interface ConversationSummary {
   id: string;
   botId: string;
   title: string;
+  pinnedAt?: string | null;
   lastActivityAt: string;
 }
 
@@ -118,6 +119,7 @@ export interface ConversationSnapshot {
   id: string;
   botId: string;
   title: string;
+  pinnedAt?: string | null;
   activeLeafMessageId?: string | null;
   selectionRevision: number;
   selectedPath: Message[];

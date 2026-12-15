@@ -79,6 +79,7 @@ func (s *service) ListConversations(ctx context.Context, in ListInput) (ListResu
 			ID:             c.ID,
 			BotID:          c.BotID,
 			Title:          c.Title,
+			PinnedAt:       c.PinnedAt,
 			LastActivityAt: c.LastActivityAt,
 		}
 	}
@@ -300,12 +301,76 @@ func (s *service) SaveLocalAnswerEdit(ctx context.Context, in SaveLocalAnswerEdi
 	return s.GetConversation(ctx, convID)
 }
 
+func (s *service) RenameConversation(ctx context.Context, in RenameConversationInput) (storage.Conversation, error) {
+	id := strings.TrimSpace(in.ConversationID)
+	if id == "" {
+		return storage.Conversation{}, apperr.New(apperr.CodeStorageUnavailable, "chat.conversation_not_found")
+	}
+	title := strings.TrimSpace(in.Title)
+	if title == "" {
+		return storage.Conversation{}, apperr.New(apperr.CodeRequestConflict, "chat.title_required")
+	}
+	title, _, _ = storage.TruncateUTF8(title, 240)
+	conv, err := s.store.Conversations().Rename(ctx, id, title)
+	if err != nil {
+		if errors.Is(err, sql.ErrNoRows) {
+			return storage.Conversation{}, apperr.New(apperr.CodeStorageUnavailable, "chat.conversation_not_found")
+		}
+		return storage.Conversation{}, err
+	}
+	return conv, nil
+}
+
+func (s *service) SetConversationPinned(ctx context.Context, in SetConversationPinnedInput) (storage.Conversation, error) {
+	id := strings.TrimSpace(in.ConversationID)
+	if id == "" {
+		return storage.Conversation{}, apperr.New(apperr.CodeStorageUnavailable, "chat.conversation_not_found")
+	}
+	conv, err := s.store.Conversations().SetPinned(ctx, id, in.Pinned)
+	if err != nil {
+		if errors.Is(err, sql.ErrNoRows) {
+			return storage.Conversation{}, apperr.New(apperr.CodeStorageUnavailable, "chat.conversation_not_found")
+		}
+		return storage.Conversation{}, err
+	}
+	return conv, nil
+}
+
 func (s *service) DeleteConversation(ctx context.Context, conversationID string) error {
 	id := strings.TrimSpace(conversationID)
 	if id == "" {
 		return apperr.New(apperr.CodeStorageUnavailable, "chat.conversation_not_found")
 	}
 	return s.store.Conversations().Delete(ctx, id)
+}
+
+func (s *service) BulkDeleteConversations(ctx context.Context, in BulkDeleteConversationsInput) (BulkDeleteConversationsResult, error) {
+	res := BulkDeleteConversationsResult{
+		DeletedIDs:       make([]string, 0, len(in.ConversationIDs)),
+		SkippedActiveIDs: make([]string, 0),
+	}
+	seen := make(map[string]struct{}, len(in.ConversationIDs))
+	for _, raw := range in.ConversationIDs {
+		id := strings.TrimSpace(raw)
+		if id == "" {
+			continue
+		}
+		if _, dup := seen[id]; dup {
+			continue
+		}
+		seen[id] = struct{}{}
+		err := s.store.Conversations().Delete(ctx, id)
+		if err != nil {
+			var appErr *apperr.Error
+			if errors.As(err, &appErr) && appErr.Code == apperr.CodeRunBusy {
+				res.SkippedActiveIDs = append(res.SkippedActiveIDs, id)
+				continue
+			}
+			return res, err
+		}
+		res.DeletedIDs = append(res.DeletedIDs, id)
+	}
+	return res, nil
 }
 
 func computeSiblings(all []storage.Message, path []storage.Message) []SiblingInfo {

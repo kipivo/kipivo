@@ -54,6 +54,8 @@ type ConversationRepository interface {
 	Create(ctx context.Context, conv Conversation) error
 	Get(ctx context.Context, id string) (Conversation, error)
 	List(ctx context.Context, cursor string, limit int) (items []Conversation, nextCursor string, err error)
+	Rename(ctx context.Context, id string, title string) (Conversation, error)
+	SetPinned(ctx context.Context, id string, pinned bool) (Conversation, error)
 	UpdateSelection(ctx context.Context, id string, activeLeafID *string, expectedRevision int64) (newRevision int64, err error)
 	Delete(ctx context.Context, id string) error
 }

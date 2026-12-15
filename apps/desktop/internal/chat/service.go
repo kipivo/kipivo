@@ -36,6 +36,7 @@ type Summary struct {
 	ID             string            `json:"id"`
 	BotID          string            `json:"botId"`
 	Title          string            `json:"title"`
+	PinnedAt       *time.Time        `json:"pinnedAt,omitempty"`
 	LastActivityAt time.Time         `json:"lastActivityAt"`
 }
 
@@ -79,13 +80,39 @@ type SaveLocalAnswerEditInput struct {
 	Content        *string `json:"content"`
 }
 
+// RenameConversationInput updates the user-visible title of one conversation.
+type RenameConversationInput struct {
+	ConversationID string `json:"conversationId"`
+	Title          string `json:"title"`
+}
+
+// SetConversationPinnedInput pins or unpins one conversation in the sidebar list.
+type SetConversationPinnedInput struct {
+	ConversationID string `json:"conversationId"`
+	Pinned         bool   `json:"pinned"`
+}
+
+// BulkDeleteConversationsInput deletes a set of idle conversations, skipping active ones.
+type BulkDeleteConversationsInput struct {
+	ConversationIDs []string `json:"conversationIds"`
+}
+
+// BulkDeleteConversationsResult summarizes which conversations were deleted vs skipped.
+type BulkDeleteConversationsResult struct {
+	DeletedIDs       []string `json:"deletedIds"`
+	SkippedActiveIDs []string `json:"skippedActiveIds"`
+}
+
 // Service defines the conversation command and query boundary invoked by the
 // desktop bridge (kept independent of MyGo types).
 type Service interface {
 	CreateConversation(ctx context.Context, in CreateInput) (storage.Conversation, error)
 	ListConversations(ctx context.Context, in ListInput) (ListResult, error)
 	GetConversation(ctx context.Context, conversationID string) (Snapshot, error)
+	RenameConversation(ctx context.Context, in RenameConversationInput) (storage.Conversation, error)
+	SetConversationPinned(ctx context.Context, in SetConversationPinnedInput) (storage.Conversation, error)
 	SelectBranch(ctx context.Context, in SelectBranchInput) (Snapshot, error)
 	SaveLocalAnswerEdit(ctx context.Context, in SaveLocalAnswerEditInput) (Snapshot, error)
 	DeleteConversation(ctx context.Context, conversationID string) error
+	BulkDeleteConversations(ctx context.Context, in BulkDeleteConversationsInput) (BulkDeleteConversationsResult, error)
 }

@@ -81,6 +81,17 @@ export interface BuildInfo {
   goVersion: string;
 }
 
+/** BulkDeleteConversationsInput deletes a set of idle conversations, skipping active ones. */
+export interface BulkDeleteConversationsInput {
+  conversationIds: string[];
+}
+
+/** BulkDeleteConversationsResult summarizes which conversations were deleted vs skipped. */
+export interface BulkDeleteConversationsResult {
+  deletedIds: string[];
+  skippedActiveIds: string[];
+}
+
 /**
  * Capabilities describes what one provider model supports. Unknown optional
  * capabilities default to false and are rejected before dispatch.
@@ -114,6 +125,7 @@ export interface Conversation {
   id: string;
   botId: string;
   title: string;
+  pinnedAt?: string;
   activeLeafMessageId?: string;
   selectionRevision: number;
   nextPosition: number;
@@ -281,6 +293,12 @@ export interface QueuedSyncOp {
   createdAt: string;
 }
 
+/** RenameConversationInput updates the user-visible title of one conversation. */
+export interface RenameConversationInput {
+  conversationId: string;
+  title: string;
+}
+
 /** ResolveToolApprovalInput carries the user's explicit inline approval choice for one pending call. */
 export interface ResolveToolApprovalInput {
   runId: string;
@@ -426,6 +444,12 @@ export interface SetBotWebPermissionInput {
   enabled: boolean;
 }
 
+/** SetConversationPinnedInput pins or unpins one conversation in the sidebar list. */
+export interface SetConversationPinnedInput {
+  conversationId: string;
+  pinned: boolean;
+}
+
 /** SiblingInfo describes sibling versions sharing the same parent node. */
 export interface SiblingInfo {
   messageId: string;
@@ -487,6 +511,7 @@ export interface Summary {
   id: string;
   botId: string;
   title: string;
+  pinnedAt?: string;
   lastActivityAt: string;
 }
 
@@ -535,6 +560,11 @@ export const Chat = {
   acceptedRun: bind<[string, string], string>("Chat.AcceptedRun", (conversationID: string, clientRequestID: string) => [conversationID, clientRequestID]),
   /** AddTextAttachment stores a bounded managed copy of a text file scoped to the conversation's Bot. */
   addTextAttachment: bind<[AddTextAttachmentInput], Attachment>("Chat.AddTextAttachment", (in_: AddTextAttachmentInput) => [in_]),
+  /**
+   * BulkDeleteConversations removes multiple idle conversations, skipping any with active runs,
+   * then sweeps any unreferenced managed attachment copies.
+   */
+  bulkDeleteConversations: bind<[BulkDeleteConversationsInput], BulkDeleteConversationsResult>("Chat.BulkDeleteConversations", (in_: BulkDeleteConversationsInput) => [in_]),
   /** CancelRun requests cancellation of an active run and returns its status. */
   cancelRun: bind<[string], RunStatus>("Chat.CancelRun", (runID: string) => [runID]),
   /** CreateConversation creates a new local conversation under the default or specified Bot. */
@@ -558,6 +588,8 @@ export const Chat = {
   /** PendingFileCount exposes only profile-level cleanup state. */
   pendingFileCount: bind<[], number>("Chat.PendingFileCount", () => []),
   previewContext: bind<[string, string, string, string], ContextPreview>("Chat.PreviewContext", (id: string, providerID: string, modelID: string, draft: string) => [id, providerID, modelID, draft]),
+  /** RenameConversation updates the title of one local conversation. */
+  renameConversation: bind<[RenameConversationInput], Conversation>("Chat.RenameConversation", (in_: RenameConversationInput) => [in_]),
   /** ResolveToolApproval submits the user's explicit choice for a pending tool approval. */
   resolveToolApproval: bind<[ResolveToolApprovalInput], void>("Chat.ResolveToolApproval", (in_: ResolveToolApprovalInput) => [in_]),
   /** RetryPendingFileCleanups retries unlinking any pending or previously failed managed copies. */
@@ -569,6 +601,8 @@ export const Chat = {
   searchMessages: bind<[SearchMessagesInput], SearchHit[]>("Chat.SearchMessages", (in_: SearchMessagesInput) => [in_]),
   /** SelectBranch switches the selected branch with optimistic revision checks. */
   selectBranch: bind<[SelectBranchInput], Snapshot>("Chat.SelectBranch", (in_: SelectBranchInput) => [in_]),
+  /** SetConversationPinned pins or unpins one local conversation. */
+  setConversationPinned: bind<[SetConversationPinnedInput], Conversation>("Chat.SetConversationPinned", (in_: SetConversationPinnedInput) => [in_]),
   /** StartRun accepts an interactive send, edit-and-send, or regenerate request. */
   startRun: bind<[StartRunInput], string>("Chat.StartRun", (in_: StartRunInput) => [in_]),
 } as const;
