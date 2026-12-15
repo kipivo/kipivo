@@ -6,13 +6,7 @@ export interface ToolSource {
   url: string;
 }
 
-export type ToolStatus =
-  | "requested"
-  | "waiting_approval"
-  | "completed"
-  | "denied"
-  | "failed"
-  | "blocked";
+type ToolStatus = "requested" | "waiting_approval" | "completed" | "denied" | "failed" | "blocked";
 
 export interface ToolTimelineItem {
   runId: string;

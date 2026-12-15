@@ -1,12 +1,9 @@
 /**
  * Client-side conversation & run contracts mirrored from Go internal/apperr,
  * internal/storage, internal/chat, and internal/agent.
- *
- * When Phase 1 MyGo bindings land in `src/mygo.gen.ts`, concrete adapters under
- * `features/chat/` implement `ChatGateway` using the generated client.
  */
 
-export type AppErrorCode =
+type AppErrorCode =
   | "RUN_BUSY"
   | "REQUEST_CONFLICT"
   | "STALE_SELECTION"
@@ -23,21 +20,11 @@ export type AppErrorCode =
   | "RUN_INTERRUPTED"
   | "STORAGE_UNAVAILABLE";
 
-export interface AppError {
-  code: AppErrorCode;
-  displayKey: string;
-  suggestedAction?: string;
-  runId?: string;
-  requestId?: string;
-  retryAfterMs?: number;
-  details?: Record<string, unknown>;
-}
+type MessageRole = "user" | "assistant" | "system";
 
-export type MessageRole = "user" | "assistant" | "system";
+type CompletionState = "pending" | "complete" | "cancelled" | "failed" | "interrupted";
 
-export type CompletionState = "pending" | "complete" | "cancelled" | "failed" | "interrupted";
-
-export interface MessagePart {
+interface MessagePart {
   messageId: string;
   ordinal: number;
   kind: "text";
@@ -68,7 +55,7 @@ export type RunStatus =
   | "cancelled"
   | "interrupted";
 
-export type RunEventKind =
+type RunEventKind =
   | "run.usage"
   | "run.started"
   | "message.appended"
@@ -109,7 +96,7 @@ export interface ConversationSummary {
   lastActivityAt: string;
 }
 
-export interface SiblingInfo {
+interface SiblingInfo {
   messageId: string;
   siblingIds: string[];
   index: number;
@@ -132,7 +119,7 @@ export interface ConversationSnapshot {
 
 export type BranchSelectionMode = "restore_subtree" | "exact_endpoint";
 
-export type RunIntentKind = "send" | "edit_send" | "regenerate";
+type RunIntentKind = "send" | "edit_send" | "regenerate";
 
 export interface StartRunInput {
   webScope?: "search" | "web" | "";
@@ -144,28 +131,4 @@ export interface StartRunInput {
   content?: string;
   providerId: string;
   modelId: string;
-}
-
-export interface ChatGateway {
-  createConversation(input?: { botId?: string; title?: string }): Promise<ConversationSummary>;
-  listConversations(input?: {
-    cursor?: string;
-    limit?: number;
-  }): Promise<{ items: ConversationSummary[]; nextCursor?: string }>;
-  getConversation(conversationId: string): Promise<ConversationSnapshot>;
-  selectBranch(input: {
-    conversationId: string;
-    targetMessageId: string;
-    mode: BranchSelectionMode;
-    expectedRevision: number;
-  }): Promise<ConversationSnapshot>;
-  saveLocalAnswerEdit(input: {
-    conversationId: string;
-    messageId: string;
-    content: string | null;
-  }): Promise<ConversationSnapshot>;
-  deleteConversation(conversationId: string): Promise<void>;
-  startRun(input: StartRunInput): Promise<{ runId: string }>;
-  watchRun(runId: string, afterSeq: number, onEvent: (event: RunEvent) => void): () => void;
-  cancelRun(runId: string): Promise<{ status: RunStatus }>;
 }

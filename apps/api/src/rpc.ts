@@ -1,7 +1,7 @@
 import { ORPCError, os, type RouterClient } from "@orpc/server";
 import type { createAuth } from "@kipivo/auth/server";
 
-export type RpcContext = {
+type RpcContext = {
   auth: ReturnType<typeof createAuth>;
   headers: Headers;
   setCookies: string[];

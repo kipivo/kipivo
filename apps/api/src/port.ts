@@ -1,6 +1,6 @@
 import { createEnv, definePreset, z } from "@voidmix/env";
 
-export const API_HOST = "127.0.0.1";
+const API_HOST = "127.0.0.1";
 export const API_PORT = 3001;
 
 // Nitro reads listener overrides after evaluating the Bun server entry.

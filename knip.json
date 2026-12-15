@@ -1,0 +1,15 @@
+{
+  "$schema": "https://unpkg.com/knip@6/schema.json",
+  "ignore": ["apps/desktop/src/mygo.gen.ts"],
+  "ignoreBinaries": ["go", "lipo", "hdiutil"],
+  "ignoreDependencies": ["@commitlint/config-conventional"],
+  "workspaces": {
+    ".": {
+      "entry": ["commitlint.config.mjs", "tools/*.ts"]
+    },
+    "apps/api": {
+      "entry": ["src/index.ts", "src/database.ts", "vite.config.ts"],
+      "vite": false
+    }
+  }
+}
