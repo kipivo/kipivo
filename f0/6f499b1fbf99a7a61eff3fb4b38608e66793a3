@@ -1,0 +1,22 @@
+apps/desktop/internal/agent/runner.go
+  h_f0766e80fd3864 121-122,134,147-154,157-161,560-565,568-572,584-593,600,603-618,620-622,627-634,636-692,694-704,706-709,711-721,723-737,739-751,754-755,802,804,806,808,833,843,858,870,875,878,903,910,914,928,945,951,965,970,987,1000,1002
+apps/desktop/internal/agent/tools_test.go
+  h_f0766e80fd3864 6-8,10-11,509-705
+apps/desktop/internal/provider/openai.go
+  h_f0766e80fd3864 100-102,131-145,203-225
+apps/desktop/internal/provider/provider.go
+  h_f0766e80fd3864 35-38
+apps/desktop/internal/tools/registry.go
+  h_f0766e80fd3864 9,14,45-46,74-75,109-110,146-164
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.6.24",
+  "base_commit_sha": "f06f499b1fbf99a7a61eff3fb4b38608e66793a3",
+  "prompts": {},
+  "humans": {
+    "h_f0766e80fd3864": {
+      "author": "Zack <heyloyep@gmail.com>"
+    }
+  }
+}
