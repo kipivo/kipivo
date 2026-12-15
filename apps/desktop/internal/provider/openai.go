@@ -97,6 +97,9 @@ func (a *OpenAIAdapter) EstimateTokens(_ context.Context, req Request) (int, err
 	}
 	for _, msg := range req.Messages {
 		total += estimateTextTokens(msg.Content) + 4
+		for _, tc := range msg.ToolCalls {
+			total += estimateTextTokens(tc.ToolName) + estimateTextTokens(string(tc.ArgumentsJSON)) + 6
+		}
 	}
 	for _, tool := range req.Tools {
 		total += estimateTextTokens(tool.Name) + estimateTextTokens(tool.Description) + estimateTextTokens(string(tool.SchemaJSON)) + 8
@@ -125,8 +128,21 @@ type openAIStreamOption struct {
 }
 
 type openAIMessage struct {
-	Role    string `json:"role"`
-	Content string `json:"content"`
+	Role       string              `json:"role"`
+	Content    string              `json:"content"`
+	ToolCallID string              `json:"tool_call_id,omitempty"`
+	ToolCalls  []openAIMsgToolCall `json:"tool_calls,omitempty"`
+}
+
+type openAIMsgToolCall struct {
+	ID       string                    `json:"id"`
+	Type     string                    `json:"type"`
+	Function openAIMsgToolCallFunction `json:"function"`
+}
+
+type openAIMsgToolCallFunction struct {
+	Name      string `json:"name"`
+	Arguments string `json:"arguments"`
 }
 
 type openAITool struct {
@@ -184,7 +200,29 @@ func (a *OpenAIAdapter) Stream(ctx context.Context, req Request, emit func(Strea
 		messages = append(messages, openAIMessage{Role: string(storage.RoleSystem), Content: req.Instructions})
 	}
 	for _, m := range req.Messages {
-		messages = append(messages, openAIMessage{Role: string(m.Role), Content: m.Content})
+		if m.ToolCallID != "" {
+			messages = append(messages, openAIMessage{
+				Role:       "tool",
+				ToolCallID: m.ToolCallID,
+				Content:    m.Content,
+			})
+			continue
+		}
+		om := openAIMessage{Role: string(m.Role), Content: m.Content}
+		if len(m.ToolCalls) > 0 {
+			om.ToolCalls = make([]openAIMsgToolCall, 0, len(m.ToolCalls))
+			for _, tc := range m.ToolCalls {
+				om.ToolCalls = append(om.ToolCalls, openAIMsgToolCall{
+					ID:   tc.CallID,
+					Type: "function",
+					Function: openAIMsgToolCallFunction{
+						Name:      tc.ToolName,
+						Arguments: string(tc.ArgumentsJSON),
+					},
+				})
+			}
+		}
+		messages = append(messages, om)
 	}
 
 	var tools []openAITool

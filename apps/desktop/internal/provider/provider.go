@@ -32,8 +32,10 @@ type ModelSpec struct {
 
 // TurnMessage is one normalized message in a bounded outbound model request.
 type TurnMessage struct {
-	Role    storage.MessageRole
-	Content string
+	Role       storage.MessageRole
+	Content    string
+	ToolCallID string
+	ToolCalls  []ToolProposal
 }
 
 // ToolDefinition describes one eligible tool schema exposed to a model request.

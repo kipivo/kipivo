@@ -3,7 +3,12 @@ package agent_test
 import (
 	"context"
 	"encoding/json"
+	"fmt"
+	"net/http"
+	"net/http/httptest"
 	"path/filepath"
+	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -499,5 +504,202 @@ func TestCancelWhileWaitingApprovalEndsCleanly(t *testing.T) {
 	}
 	if exec.TotalDispatches() != 0 {
 		t.Fatalf("expected 0 dispatches on cancelled approval, got %d", exec.TotalDispatches())
+	}
+}
+
+func TestOpenAIMultiStepToolLoopSendsToolsApprovesAndReturnsToolResult(t *testing.T) {
+	ctx := context.Background()
+	creds := provider.NewMemoryCredentialStore()
+	if err := creds.Put(ctx, "key:openai-e2e", "sk-test-key"); err != nil {
+		t.Fatalf("put cred: %v", err)
+	}
+
+	var (
+		mu       sync.Mutex
+		reqCount int
+		reqs     []map[string]any
+	)
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		var body map[string]any
+		_ = json.NewDecoder(r.Body).Decode(&body)
+		mu.Lock()
+		reqCount++
+		step := reqCount
+		reqs = append(reqs, body)
+		mu.Unlock()
+
+		w.Header().Set("Content-Type", "text/event-stream")
+		if step == 1 {
+			frames := []string{
+				`data: {"choices":[{"delta":{"tool_calls":[{"index":0,"id":"call_oa_1","function":{"name":"web_search","arguments":"{\"query\":"}}]}}]}`,
+				`data: {"choices":[{"delta":{"tool_calls":[{"index":0,"function":{"arguments":"\"kipivo\"}"}}]}}]}`,
+				`data: {"choices":[{"delta":{},"finish_reason":"tool_calls"}]}`,
+				`data: [DONE]`,
+			}
+			for _, f := range frames {
+				fmt.Fprintf(w, "%s\n\n", f)
+			}
+			return
+		}
+		frames := []string{
+			`data: {"choices":[{"delta":{"content":"Based on search: Kipivo Next is ready."}}]}`,
+			`data: {"choices":[{"delta":{},"finish_reason":"stop"}]}`,
+			`data: [DONE]`,
+		}
+		for _, f := range frames {
+			fmt.Fprintf(w, "%s\n\n", f)
+		}
+	}))
+	defer srv.Close()
+
+	adapter := provider.NewOpenAIAdapter(provider.OpenAIConfig{
+		ID:            "openai-e2e",
+		Endpoint:      srv.URL,
+		CredentialRef: "key:openai-e2e",
+		Credentials:   creds,
+		HTTPClient:    srv.Client(),
+		Models: []provider.ModelSpec{
+			{
+				ProviderID:         "openai-e2e",
+				ModelID:            "gpt-tools",
+				DisplayName:        "GPT Tools",
+				CapabilityRevision: "v1",
+				Capabilities: provider.Capabilities{
+					Streaming:       true,
+					ToolCalls:       true,
+					ContextWindow:   8192,
+					MaxOutputTokens: 1024,
+				},
+			},
+		},
+	})
+
+	store, svc, mgr, _, exec, conv := openToolTestEnv(t, adapter)
+	runID, err := mgr.StartRun(ctx, agent.StartRunInput{
+		ClientRequestID:  "req-openai-loop",
+		ConversationID:   conv.ID,
+		ExpectedRevision: conv.SelectionRevision,
+		Intent:           agent.IntentSend,
+		Content:          "Search Kipivo status",
+		ProviderID:       "openai-e2e",
+		ModelID:          "gpt-tools",
+	})
+	if err != nil {
+		t.Fatalf("start run: %v", err)
+	}
+	sub, err := mgr.WatchRun(ctx, runID, 0)
+	if err != nil {
+		t.Fatalf("watch run: %v", err)
+	}
+	defer sub.Close()
+
+	waitForEventKind(t, sub, storage.EventApprovalRequired)
+	if err := mgr.ResolveApproval(ctx, runID, "call_oa_1", permissions.ChoiceAllowOnce, []tools.Capability{tools.CapWebSearch}); err != nil {
+		t.Fatalf("approve call_oa_1: %v", err)
+	}
+	waitForEventKind(t, sub, storage.EventRunCompleted)
+	mgr.Wait()
+
+	if exec.DispatchCount("web_search") != 1 {
+		t.Fatalf("expected 1 web_search dispatch, got %d", exec.DispatchCount("web_search"))
+	}
+
+	mu.Lock()
+	defer mu.Unlock()
+	if reqCount != 2 {
+		t.Fatalf("expected 2 OpenAI requests (proposal + synthesis), got %d", reqCount)
+	}
+	// Step 1 must include registered tool definitions.
+	step1Tools, _ := reqs[0]["tools"].([]any)
+	if len(step1Tools) != 2 {
+		t.Fatalf("expected 2 tools advertised on step 1, got %d", len(step1Tools))
+	}
+	// Step 2 must include the assistant tool_calls message and role="tool" result message.
+	step2Raw, _ := json.Marshal(reqs[1]["messages"])
+	step2Str := string(step2Raw)
+	if !strings.Contains(step2Str, `"role":"tool"`) || !strings.Contains(step2Str, `"tool_call_id":"call_oa_1"`) {
+		t.Fatalf("expected step 2 messages to contain tool result for call_oa_1, got %s", step2Str)
+	}
+
+	snap, err := svc.GetConversation(ctx, conv.ID)
+	if err != nil {
+		t.Fatalf("get snapshot: %v", err)
+	}
+	last := snap.SelectedPath[len(snap.SelectedPath)-1]
+	if last.Role != storage.RoleAssistant || len(last.Parts) == 0 || !strings.Contains(last.Parts[0].Content, "Kipivo Next is ready") {
+		t.Fatalf("expected synthesized assistant message, got %+v", last)
+	}
+	_ = store
+}
+
+func TestToolLoopStopsAtConfiguredMaxToolSteps(t *testing.T) {
+	ctx := context.Background()
+	creds := provider.NewMemoryCredentialStore()
+	_ = creds.Put(ctx, "key:loop", "sk-loop")
+
+	var hits int
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		hits++
+		w.Header().Set("Content-Type", "text/event-stream")
+		fmt.Fprintf(w, "data: {\"choices\":[{\"delta\":{\"tool_calls\":[{\"index\":0,\"id\":\"call_%d\",\"function\":{\"name\":\"web_search\",\"arguments\":\"{\\\"query\\\":\\\"repeat\\\"}\"}}]}}]}\n\n", hits)
+		fmt.Fprint(w, "data: {\"choices\":[{\"delta\":{},\"finish_reason\":\"tool_calls\"}]}\n\n")
+		fmt.Fprint(w, "data: [DONE]\n\n")
+	}))
+	defer srv.Close()
+
+	adapter := provider.NewOpenAIAdapter(provider.OpenAIConfig{
+		ID:            "openai-loop",
+		Endpoint:      srv.URL,
+		CredentialRef: "key:loop",
+		Credentials:   creds,
+		HTTPClient:    srv.Client(),
+		Models: []provider.ModelSpec{
+			{
+				ProviderID:         "openai-loop",
+				ModelID:            "gpt-loop",
+				CapabilityRevision: "v1",
+				Capabilities: provider.Capabilities{
+					Streaming:       true,
+					ToolCalls:       true,
+					ContextWindow:   8192,
+					MaxOutputTokens: 1024,
+				},
+			},
+		},
+	})
+
+	store, _, mgr, eval, _, conv := openToolTestEnv(t, adapter)
+	mgr.SetMaxToolSteps(2)
+	bot, _ := store.Bots().EnsureDefault(ctx)
+	_ = eval.ResolveApproval(ctx, permissions.ResolveInput{
+		BotID:        bot.ID,
+		Trigger:      storage.TriggerInteractive,
+		Capabilities: []tools.Capability{tools.CapWebSearch},
+		Choice:       permissions.ChoiceAllowBot,
+	})
+
+	runID, err := mgr.StartRun(ctx, agent.StartRunInput{
+		ClientRequestID:  "req-max-steps",
+		ConversationID:   conv.ID,
+		ExpectedRevision: conv.SelectionRevision,
+		Intent:           agent.IntentSend,
+		Content:          "Loop forever",
+		ProviderID:       "openai-loop",
+		ModelID:          "gpt-loop",
+	})
+	if err != nil {
+		t.Fatalf("start run: %v", err)
+	}
+	sub, err := mgr.WatchRun(ctx, runID, 0)
+	if err != nil {
+		t.Fatalf("watch run: %v", err)
+	}
+	defer sub.Close()
+
+	waitForEventKind(t, sub, storage.EventRunCompleted)
+	mgr.Wait()
+
+	if hits != 2 {
+		t.Fatalf("expected tool loop to stop at maxToolSteps=2, got %d requests", hits)
 	}
 }

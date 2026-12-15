@@ -118,6 +118,8 @@ func (a *activeRun) finish() {
 	}
 }
 
+const defaultMaxToolSteps = 6
+
 // Manager implements RunManager backed by a local storage.Store and provider adapters.
 type Manager struct {
 	store    storage.Store
@@ -129,6 +131,7 @@ type Manager struct {
 	toolRegistry *tools.Registry
 	evaluator    *permissions.Evaluator
 	toolExecutor tools.Executor
+	maxToolSteps int
 	wg           sync.WaitGroup
 }
 
@@ -141,10 +144,21 @@ func (m *Manager) SetToolRuntime(reg *tools.Registry, eval *permissions.Evaluato
 	m.mu.Unlock()
 }
 
-func (m *Manager) getToolRuntime() (*tools.Registry, *permissions.Evaluator, tools.Executor) {
+// SetMaxToolSteps overrides the maximum number of tool-call round trips per run.
+func (m *Manager) SetMaxToolSteps(n int) {
+	m.mu.Lock()
+	m.maxToolSteps = n
+	m.mu.Unlock()
+}
+
+func (m *Manager) getToolRuntime() (*tools.Registry, *permissions.Evaluator, tools.Executor, int) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	return m.toolRegistry, m.evaluator, m.toolExecutor
+	maxSteps := m.maxToolSteps
+	if maxSteps <= 0 {
+		maxSteps = defaultMaxToolSteps
+	}
+	return m.toolRegistry, m.evaluator, m.toolExecutor, maxSteps
 }
 
 // ResolveApproval delivers an explicit user decision for a run currently waiting on approval.
@@ -543,12 +557,19 @@ func (m *Manager) executeRun(
 		return
 	}
 
+	reg, _, _, maxToolSteps := m.getToolRuntime()
+	var allowedTools []provider.ToolDefinition
+	if reg != nil && modelSpec.Capabilities.ToolCalls {
+		allowedTools = reg.Definitions()
+	}
+
 	builder := &DefaultContextBuilder{Estimate: adapter.EstimateTokens}
 	req, err := builder.Build(runCtx, ContextInput{
-		RequestID: run.ID,
-		Bot:       bot,
-		Model:     modelSpec,
-		Branch:    branch,
+		RequestID:    run.ID,
+		Bot:          bot,
+		Model:        modelSpec,
+		Branch:       branch,
+		AllowedTools: allowedTools,
 	})
 	if err != nil {
 		code := apperr.CodeStorageUnavailable
@@ -560,106 +581,178 @@ func (m *Manager) executeRun(
 		return
 	}
 
+	budget := ContextBudget{
+		ContextWindow:  modelSpec.Capabilities.ContextWindow,
+		ReservedOutput: modelSpec.Capabilities.MaxOutputTokens,
+		SafetyMargin:   defaultSafetyMarginTokens,
+	}
+	if budget.SafetyMargin >= budget.ContextWindow-budget.ReservedOutput {
+		budget.SafetyMargin = 0
+	}
+	inputCap := budget.InputCapacity()
+
 	var (
 		seq            int64 = 1
 		assistantMsgID string
 		nextPartOrd    int
 		currentStatus  = storage.RunStatusRunning
 		runBlocked     bool
+		outcome        provider.Outcome
 	)
 
-	outcome := adapter.Stream(runCtx, req, func(ev provider.StreamEvent) error {
-		switch ev.Kind {
-		case provider.StreamEventToolProposal:
-			if ev.ToolProposal == nil {
-				return nil
-			}
-			blocked, err := m.handleToolProposal(runCtx, bg, ar, run, ev.ToolProposal, &seq, &currentStatus)
-			if blocked {
-				runBlocked = true
-			}
-			return err
-		case provider.StreamEventTextDelta:
-			if ev.TextDelta == "" {
-				return nil
-			}
-		default:
-			return nil
-		}
-		seq++
-		currentSeq := seq
-		var committedEvent storage.RunEvent
-		err := m.store.WithinTx(bg, func(ctx context.Context, tx storage.Tx) error {
-			if assistantMsgID == "" {
-				allMsgs, err := tx.Messages().ListByConversation(ctx, run.ConversationID)
+	type toolExchange struct {
+		proposal provider.ToolProposal
+		content  string
+	}
+
+	for step := 1; step <= maxToolSteps; step++ {
+		var (
+			stepText      strings.Builder
+			stepExchanges []toolExchange
+		)
+
+		outcome = adapter.Stream(runCtx, req, func(ev provider.StreamEvent) error {
+			switch ev.Kind {
+			case provider.StreamEventToolProposal:
+				if ev.ToolProposal == nil {
+					return nil
+				}
+				resultText, blocked, err := m.handleToolProposal(runCtx, bg, ar, run, ev.ToolProposal, &seq, &currentStatus)
+				if blocked {
+					runBlocked = true
+				}
 				if err != nil {
 					return err
 				}
-				var maxPos int64
-				for _, existing := range allMsgs {
-					if existing.Position > maxPos {
-						maxPos = existing.Position
+				stepExchanges = append(stepExchanges, toolExchange{
+					proposal: *ev.ToolProposal,
+					content:  resultText,
+				})
+				return nil
+			case provider.StreamEventTextDelta:
+				if ev.TextDelta == "" {
+					return nil
+				}
+				stepText.WriteString(ev.TextDelta)
+			default:
+				return nil
+			}
+			seq++
+			currentSeq := seq
+			var committedEvent storage.RunEvent
+			err := m.store.WithinTx(bg, func(ctx context.Context, tx storage.Tx) error {
+				if assistantMsgID == "" {
+					allMsgs, err := tx.Messages().ListByConversation(ctx, run.ConversationID)
+					if err != nil {
+						return err
 					}
+					var maxPos int64
+					for _, existing := range allMsgs {
+						if existing.Position > maxPos {
+							maxPos = existing.Position
+						}
+					}
+					conv, err := tx.Conversations().Get(ctx, run.ConversationID)
+					if err != nil {
+						return err
+					}
+					assistantMsgID = "msg_" + uuid.NewString()
+					msg := storage.Message{
+						ID:              assistantMsgID,
+						ConversationID:  run.ConversationID,
+						ParentMessageID: &run.InputMessageID,
+						Role:            storage.RoleAssistant,
+						Position:        maxPos + 1,
+						ProducingRunID:  &run.ID,
+						CompletionState: storage.CompletionPending,
+						Parts: []storage.MessagePart{
+							{MessageID: assistantMsgID, Ordinal: 0, Kind: storage.PartKindText, Content: ev.TextDelta},
+						},
+						CreatedAt: time.Now().UTC(),
+					}
+					nextPartOrd = 1
+					if err := tx.Messages().Create(ctx, msg); err != nil {
+						return err
+					}
+					if err := tx.Messages().UpdateLastSelectedChild(ctx, run.InputMessageID, assistantMsgID); err != nil {
+						return err
+					}
+					if _, err := tx.Conversations().UpdateSelection(ctx, run.ConversationID, &assistantMsgID, conv.SelectionRevision); err != nil {
+						return err
+					}
+				} else {
+					if err := tx.Messages().AppendPart(ctx, storage.MessagePart{
+						MessageID: assistantMsgID,
+						Ordinal:   nextPartOrd,
+						Kind:      storage.PartKindText,
+						Content:   ev.TextDelta,
+					}); err != nil {
+						return err
+					}
+					nextPartOrd++
 				}
-				conv, err := tx.Conversations().Get(ctx, run.ConversationID)
-				if err != nil {
-					return err
-				}
-				assistantMsgID = "msg_" + uuid.NewString()
-				msg := storage.Message{
-					ID:              assistantMsgID,
-					ConversationID:  run.ConversationID,
-					ParentMessageID: &run.InputMessageID,
-					Role:            storage.RoleAssistant,
-					Position:        maxPos + 1,
-					ProducingRunID:  &run.ID,
-					CompletionState: storage.CompletionPending,
-					Parts: []storage.MessagePart{
-						{MessageID: assistantMsgID, Ordinal: 0, Kind: storage.PartKindText, Content: ev.TextDelta},
-					},
+
+				payload, _ := json.Marshal(map[string]any{
+					"messageId": assistantMsgID,
+					"delta":     ev.TextDelta,
+				})
+				committedEvent = storage.RunEvent{
+					RunID:     run.ID,
+					Seq:       currentSeq,
+					Kind:      storage.EventMessageAppended,
+					Payload:   payload,
 					CreatedAt: time.Now().UTC(),
 				}
-				nextPartOrd = 1
-				if err := tx.Messages().Create(ctx, msg); err != nil {
-					return err
-				}
-				if err := tx.Messages().UpdateLastSelectedChild(ctx, run.InputMessageID, assistantMsgID); err != nil {
-					return err
-				}
-				if _, err := tx.Conversations().UpdateSelection(ctx, run.ConversationID, &assistantMsgID, conv.SelectionRevision); err != nil {
-					return err
-				}
-			} else {
-				if err := tx.Messages().AppendPart(ctx, storage.MessagePart{
-					MessageID: assistantMsgID,
-					Ordinal:   nextPartOrd,
-					Kind:      storage.PartKindText,
-					Content:   ev.TextDelta,
-				}); err != nil {
-					return err
-				}
-				nextPartOrd++
-			}
-
-			payload, _ := json.Marshal(map[string]any{
-				"messageId": assistantMsgID,
-				"delta":     ev.TextDelta,
+				return tx.Runs().AppendEvent(ctx, committedEvent)
 			})
-			committedEvent = storage.RunEvent{
-				RunID:     run.ID,
-				Seq:       currentSeq,
-				Kind:      storage.EventMessageAppended,
-				Payload:   payload,
-				CreatedAt: time.Now().UTC(),
+			if err != nil {
+				return err
 			}
-			return tx.Runs().AppendEvent(ctx, committedEvent)
+			m.emitEvent(ar, committedEvent)
+			return nil
 		})
-		if err != nil {
-			return err
+
+		if runBlocked || outcome.Err != nil || outcome.StopReason != "tool_calls" || len(stepExchanges) == 0 {
+			break
 		}
-		m.emitEvent(ar, committedEvent)
-		return nil
-	})
+		if step >= maxToolSteps {
+			// Stop within the configured step budget without sending an over-budget request.
+			break
+		}
+
+		// Preserve each call and result pair for the follow-up model request.
+		proposals := make([]provider.ToolProposal, 0, len(stepExchanges))
+		for _, ex := range stepExchanges {
+			proposals = append(proposals, ex.proposal)
+		}
+		nextMessages := append([]provider.TurnMessage(nil), req.Messages...)
+		nextMessages = append(nextMessages, provider.TurnMessage{
+			Role:      storage.RoleAssistant,
+			Content:   stepText.String(),
+			ToolCalls: proposals,
+		})
+		for _, ex := range stepExchanges {
+			nextMessages = append(nextMessages, provider.TurnMessage{
+				ToolCallID: ex.proposal.CallID,
+				Content:    ex.content,
+			})
+		}
+
+		nextReq := req
+		nextReq.Messages = nextMessages
+		if inputCap > 0 {
+			tokens, estErr := adapter.EstimateTokens(runCtx, nextReq)
+			if estErr != nil {
+				outcome = provider.Outcome{Err: apperr.New(apperr.CodeContextOverflow, "context.overflow")}
+				break
+			}
+			if tokens > inputCap {
+				outcome = provider.Outcome{Err: apperr.New(apperr.CodeContextOverflow, "context.overflow")}
+				break
+			}
+		}
+		req = nextReq
+	}
 
 	nextSeq := seq + 1
 	if runBlocked {
@@ -706,13 +799,13 @@ func (m *Manager) handleToolProposal(
 	prop *provider.ToolProposal,
 	seq *int64,
 	currentStatus *storage.RunStatus,
-) (blocked bool, err error) {
+) (resultText string, blocked bool, err error) {
 	if runCtx.Err() != nil {
-		return false, apperr.New(apperr.CodeRunCancelled, "run.cancelled")
+		return "", false, apperr.New(apperr.CodeRunCancelled, "run.cancelled")
 	}
-	reg, eval, exec := m.getToolRuntime()
+	reg, eval, exec, _ := m.getToolRuntime()
 	if reg == nil || eval == nil || exec == nil {
-		return false, apperr.New(apperr.CodeUnsupportedCapability, "tools.runtime_unavailable")
+		return "", false, apperr.New(apperr.CodeUnsupportedCapability, "tools.runtime_unavailable")
 	}
 
 	callID := strings.TrimSpace(prop.CallID)
@@ -737,7 +830,7 @@ func (m *Manager) handleToolProposal(
 			"status":    "denied",
 			"errorCode": code,
 		})
-		return false, nil
+		return `{"status":"denied","errorCode":"` + string(code) + `"}`, false, nil
 	}
 
 	if err := m.appendRunEvent(bg, ar, run.ID, seq, storage.EventToolRequested, map[string]any{
@@ -747,7 +840,7 @@ func (m *Manager) handleToolProposal(
 		"displaySummary": validated.DisplaySummary,
 		"destination":    validated.Destination,
 	}); err != nil {
-		return false, err
+		return "", false, err
 	}
 
 	evalReq := permissions.EvalRequest{
@@ -762,7 +855,7 @@ func (m *Manager) handleToolProposal(
 
 	decision, err := eval.Evaluate(bg, evalReq)
 	if err != nil {
-		return false, err
+		return "", false, err
 	}
 
 	if decision.Outcome == permissions.DecisionBlocked {
@@ -774,15 +867,15 @@ func (m *Manager) handleToolProposal(
 			"status":         "blocked",
 			"errorCode":      apperr.CodeToolDenied,
 		})
-		return true, apperr.New(apperr.CodeToolDenied, "permissions.scheduled_blocked")
+		return `{"status":"blocked","errorCode":"TOOL_DENIED"}`, true, apperr.New(apperr.CodeToolDenied, "permissions.scheduled_blocked")
 	}
 
 	if decision.Outcome == permissions.DecisionAsk {
 		if !CanTransition(*currentStatus, storage.RunStatusWaitingApproval) {
-			return false, apperr.New(apperr.CodeToolDenied, "run.invalid_transition")
+			return "", false, apperr.New(apperr.CodeToolDenied, "run.invalid_transition")
 		}
 		if err := m.store.Runs().UpdateStatus(bg, run.ID, *currentStatus, storage.RunStatusWaitingApproval, nil); err != nil {
-			return false, err
+			return "", false, err
 		}
 		*currentStatus = storage.RunStatusWaitingApproval
 
@@ -807,18 +900,18 @@ func (m *Manager) handleToolProposal(
 				tools.CapFetchContent,
 			},
 		}); err != nil {
-			return false, err
+			return "", false, err
 		}
 
 		var res approvalResolution
 		select {
 		case res = <-pending.ch:
 		case <-runCtx.Done():
-			return false, apperr.New(apperr.CodeRunCancelled, "run.cancelled")
+			return "", false, apperr.New(apperr.CodeRunCancelled, "run.cancelled")
 		}
 
 		if err := m.store.Runs().UpdateStatus(bg, run.ID, *currentStatus, storage.RunStatusRunning, nil); err != nil {
-			return false, err
+			return "", false, err
 		}
 		*currentStatus = storage.RunStatusRunning
 
@@ -832,7 +925,7 @@ func (m *Manager) handleToolProposal(
 				"status":         "denied",
 				"errorCode":      apperr.CodeToolDenied,
 			})
-			return false, nil
+			return `{"status":"denied","errorCode":"TOOL_DENIED"}`, false, nil
 		}
 
 		caps := res.capabilities
@@ -849,13 +942,13 @@ func (m *Manager) handleToolProposal(
 			ArgumentDigest: validated.ArgumentDigest,
 			Choice:         res.choice,
 		}); err != nil {
-			return false, err
+			return "", false, err
 		}
 
 		// Re-evaluate live policy right before dispatch (consumes ScopeCall grant).
 		decision, err = eval.Evaluate(bg, evalReq)
 		if err != nil {
-			return false, err
+			return "", false, err
 		}
 	}
 
@@ -869,12 +962,12 @@ func (m *Manager) handleToolProposal(
 			"status":         "denied",
 			"errorCode":      apperr.CodeToolDenied,
 		})
-		return false, nil
+		return `{"status":"denied","errorCode":"TOOL_DENIED"}`, false, nil
 	}
 
 	result, execErr := exec.Execute(runCtx, validated, spec)
 	if runCtx.Err() != nil {
-		return false, apperr.New(apperr.CodeRunCancelled, "run.cancelled")
+		return "", false, apperr.New(apperr.CodeRunCancelled, "run.cancelled")
 	}
 	if execErr != nil {
 		code := apperr.CodeProviderUnavailable
@@ -891,7 +984,7 @@ func (m *Manager) handleToolProposal(
 			"status":         "failed",
 			"errorCode":      code,
 		})
-		return false, nil
+		return `{"status":"failed","errorCode":"` + string(code) + `"}`, false, nil
 	}
 
 	if err := m.appendRunEvent(bg, ar, run.ID, seq, storage.EventToolFinished, map[string]any{
@@ -904,9 +997,9 @@ func (m *Manager) handleToolProposal(
 		"content":        result.Content,
 		"sources":        result.Sources,
 	}); err != nil {
-		return false, err
+		return "", false, err
 	}
-	return false, nil
+	return result.Content, false, nil
 }
 
 func (m *Manager) finishRun(

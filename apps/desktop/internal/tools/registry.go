@@ -6,10 +6,12 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"sort"
 	"strings"
 	"time"
 
 	"kipivo.local/desktop/internal/apperr"
+	"kipivo.local/desktop/internal/provider"
 )
 
 // Capability identifies a permissioned action class checked by the policy engine.
@@ -40,6 +42,8 @@ type ValidatedCall struct {
 // ToolSpec describes a registered tool's contract, limits, and validator.
 type ToolSpec struct {
 	Name           string
+	Description    string
+	SchemaJSON     []byte
 	Capability     Capability
 	Risk           RiskLevel
 	Timeout        time.Duration
@@ -67,6 +71,8 @@ func NewDefaultRegistry(lookupIP IPLookupFunc) *Registry {
 
 	r.specs["web_search"] = ToolSpec{
 		Name:           "web_search",
+		Description:    "Search the public web for up-to-date information and return matching sources.",
+		SchemaJSON:     []byte(`{"type":"object","properties":{"query":{"type":"string","description":"Search query string"},"limit":{"type":"integer","minimum":1,"maximum":10}},"required":["query"]}`),
 		Capability:     CapWebSearch,
 		Risk:           RiskNetworkRead,
 		Timeout:        10 * time.Second,
@@ -100,6 +106,8 @@ func NewDefaultRegistry(lookupIP IPLookupFunc) *Registry {
 
 	r.specs["fetch_content"] = ToolSpec{
 		Name:           "fetch_content",
+		Description:    "Fetch and extract bounded plain text from one public HTTP(S) web page.",
+		SchemaJSON:     []byte(`{"type":"object","properties":{"url":{"type":"string","description":"Public http or https URL to fetch"}},"required":["url"]}`),
 		Capability:     CapFetchContent,
 		Risk:           RiskNetworkRead,
 		Timeout:        15 * time.Second,
@@ -133,6 +141,25 @@ func NewDefaultRegistry(lookupIP IPLookupFunc) *Registry {
 func (r *Registry) Get(name string) (ToolSpec, bool) {
 	spec, ok := r.specs[strings.TrimSpace(name)]
 	return spec, ok
+}
+
+// Definitions returns deterministic provider tool definitions for all registered tools.
+func (r *Registry) Definitions() []provider.ToolDefinition {
+	names := make([]string, 0, len(r.specs))
+	for name := range r.specs {
+		names = append(names, name)
+	}
+	sort.Strings(names)
+	defs := make([]provider.ToolDefinition, 0, len(names))
+	for _, name := range names {
+		spec := r.specs[name]
+		defs = append(defs, provider.ToolDefinition{
+			Name:        spec.Name,
+			Description: spec.Description,
+			SchemaJSON:  spec.SchemaJSON,
+		})
+	}
+	return defs
 }
 
 // ValidateProposal validates a complete tool call proposal and fails closed on
