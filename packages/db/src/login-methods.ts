@@ -37,3 +37,10 @@ export function removeLoginMethod(
     return "ok";
   });
 }
+
+export function deleteUserAccount(db: Database, owner: string) {
+  return db.transaction(async (tx) => {
+    const deleted = await tx.delete(user).where(eq(user.id, owner)).returning({ id: user.id });
+    return deleted.length > 0;
+  });
+}

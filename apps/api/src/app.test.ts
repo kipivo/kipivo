@@ -990,3 +990,120 @@ test("failed email delivery keeps the acknowledgement and logs only a safe diagn
   expect(cookies(response)).toBe("");
   expect(log.mock.calls).toEqual([["Account email delivery failed", { reason: "unknown" }]]);
 });
+
+test("OAuth-only users can set an initial password on a fresh session, change password, and update display name", async ({
+  onTestFinished,
+}) => {
+  onTestFinished(() => {
+    vi.unstubAllGlobals();
+    vi.useRealTimers();
+  });
+  const { web, call, email } = socialFixture();
+  const oauth = await web("github");
+  const cookie = cookies(oauth);
+
+  // Starts without a password credential.
+  const initialMethods = await (await call("methods", undefined, cookie)).json();
+  expect(initialMethods.password).toBe(false);
+  expect(initialMethods.accounts).toHaveLength(1);
+
+  // Origin check and validation apply to /methods/password.
+  expect(
+    (
+      await call(
+        "methods/password",
+        { newPassword: "valid-password-1" },
+        cookie,
+        "https://evil.invalid",
+      )
+    ).status,
+  ).toBe(403);
+  expect((await call("methods/password", { newPassword: "short" }, cookie)).status).toBe(400);
+
+  // Setting initial password succeeds on a fresh session and cannot be called twice.
+  const firstPassword = "Initial-Password-123!";
+  const setRes = await call("methods/password", { newPassword: firstPassword }, cookie);
+  expect(setRes.status).toBe(200);
+  expect(await setRes.json()).toEqual({ status: true });
+  expect(
+    (await call("methods/password", { newPassword: "Another-Password-123!" }, cookie)).status,
+  ).toBe(409);
+
+  // Now that password is set, unlinking the sole OAuth provider is allowed.
+  const afterSet = await (await call("methods", undefined, cookie)).json();
+  expect(afterSet.password).toBe(true);
+  expect((await call("methods/unlink", { id: afterSet.accounts[0].id }, cookie)).ok).toBe(true);
+
+  // Sign in on a second device with the new password, then change password revoking other sessions.
+  const device2 = cookies(await call("sign-in/email", { email, password: firstPassword }));
+  expect(device2).toBeTruthy();
+  const wrongCurrent = await call(
+    "change-password",
+    {
+      currentPassword: "wrong-password",
+      newPassword: "Updated-Password-456!",
+      revokeOtherSessions: true,
+    },
+    cookie,
+  );
+  expect(wrongCurrent.ok).toBe(false);
+
+  const secondPassword = "Updated-Password-456!";
+  const changed = await call(
+    "change-password",
+    { currentPassword: firstPassword, newPassword: secondPassword, revokeOtherSessions: true },
+    cookie,
+  );
+  expect(changed.ok).toBe(true);
+  const rotatedCookie = cookies(changed) || cookie;
+
+  // Other device session was revoked.
+  expect(await (await call("get-session", undefined, device2)).json()).toBeNull();
+
+  // Update display name and verify persistence.
+  const updated = await call("update-user", { name: "Kipivo Reviewer" }, rotatedCookie);
+  expect(updated.ok).toBe(true);
+  const session = await (await call("get-session", undefined, rotatedCookie)).json();
+  expect(session.user.name).toBe("Kipivo Reviewer");
+
+  // Delete account enforces origin, email confirmation, and password verification.
+  expect(
+    (
+      await call(
+        "methods/delete-account",
+        { confirmEmail: email, password: secondPassword },
+        rotatedCookie,
+        "https://evil.invalid",
+      )
+    ).status,
+  ).toBe(403);
+  expect(
+    (
+      await call(
+        "methods/delete-account",
+        { confirmEmail: "wrong@example.invalid", password: secondPassword },
+        rotatedCookie,
+      )
+    ).status,
+  ).toBe(400);
+  expect(
+    (
+      await call(
+        "methods/delete-account",
+        { confirmEmail: email, password: "wrong-password" },
+        rotatedCookie,
+      )
+    ).status,
+  ).toBe(401);
+
+  const deleted = await call(
+    "methods/delete-account",
+    { confirmEmail: email, password: secondPassword },
+    rotatedCookie,
+  );
+  expect(deleted.status).toBe(200);
+  expect(await deleted.json()).toEqual({ deleted: true });
+  expect(deleted.headers.get("set-cookie")).toContain("Max-Age=0");
+  expect(await (await call("get-session", undefined, rotatedCookie)).json()).toBeNull();
+  expect((await call("sign-in/email", { email, password: secondPassword })).ok).toBe(false);
+});

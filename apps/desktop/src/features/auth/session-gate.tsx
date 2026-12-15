@@ -93,6 +93,10 @@ function useSessionController() {
     setErrorMessage(reason);
   }, []);
 
+  const updateUser = useCallback((next: AuthUser) => {
+    setUser((prev) => (prev && prev.id === next.id ? { ...prev, ...next } : prev));
+  }, []);
+
   // A live session can keep working through a transient outage. Only a
   // verified identity can enter on launch or after a sign-out.
   useEffect(() => {
@@ -265,6 +269,7 @@ function useSessionController() {
     socialLogin,
     signOut,
     expire,
+    updateUser,
     retry,
     retryCleanup,
   };

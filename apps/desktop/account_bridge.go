@@ -5,6 +5,8 @@ import (
 	"crypto/sha256"
 	"errors"
 	"fmt"
+	"os"
+	"path/filepath"
 	"sync"
 	"sync/atomic"
 
@@ -328,4 +330,68 @@ func (a *Account) EmailCode(in account.EmailCodeInput) error {
 	}
 	defer a.emailBusy.Store(false)
 	return a.client.EmailCode(a.windowContext(), origin, in)
+}
+
+func (a *Account) UpdateProfile(owner, name string) (account.User, error) {
+	ctx := a.windowContext()
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	origin, err := a.loginMethodOriginLocked(owner)
+	if err != nil {
+		return account.User{}, err
+	}
+	user, err := a.client.UpdateProfile(ctx, origin, owner, name)
+	if err != nil {
+		return account.User{}, err
+	}
+	user.WorkspaceID = preferenceOwner(origin, user.ID)
+	return user, nil
+}
+
+func (a *Account) SetPassword(owner, newPassword string) error {
+	ctx := a.windowContext()
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	origin, err := a.loginMethodOriginLocked(owner)
+	if err != nil {
+		return err
+	}
+	return a.client.SetPassword(ctx, origin, owner, newPassword)
+}
+
+func (a *Account) ChangePassword(owner, currentPassword, newPassword string, revokeOtherSessions bool) error {
+	ctx := a.windowContext()
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	origin, err := a.loginMethodOriginLocked(owner)
+	if err != nil {
+		return err
+	}
+	return a.client.ChangePassword(ctx, origin, owner, currentPassword, newPassword, revokeOtherSessions)
+}
+
+func (a *Account) DeleteAccount(owner, confirmEmail, password string, wipeLocalWorkspace bool) error {
+	ctx := a.windowContext()
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	origin, err := a.loginMethodOriginLocked(owner)
+	if err != nil {
+		return err
+	}
+	if err := a.client.DeleteAccount(ctx, origin, owner, confirmEmail, password); err != nil {
+		return err
+	}
+	ownerHash := preferenceOwner(origin, owner)
+	if wipeLocalWorkspace && a.host != nil && a.host.store != nil && a.host.owner == ownerHash {
+		if recs, listErr := a.host.store.Providers().List(context.Background()); listErr == nil && a.host.providers.creds != nil {
+			for _, rec := range recs {
+				_ = a.host.providers.creds.Delete(context.Background(), rec.CredentialRef)
+			}
+		}
+	}
+	a.deactivate()
+	if wipeLocalWorkspace && a.host != nil && a.host.root != "" && ownerHash != "" {
+		_ = os.RemoveAll(filepath.Join(a.host.root, "profiles", ownerHash))
+	}
+	return nil
 }

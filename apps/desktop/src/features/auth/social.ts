@@ -95,3 +95,73 @@ export async function unlinkLoginMethod(native: boolean, owner: string, id: stri
     throw Error("oauth_" + error.error);
   if (data?.removed !== true) throw Error("failed");
 }
+
+export async function updateAccountProfile(native: boolean, owner: string, name: string) {
+  const trimmed = name.trim();
+  if (!trimmed || trimmed.length > 80) throw Error("account.invalid_name");
+  if (native) return Account.updateProfile(owner, trimmed);
+  const client = getWebAuthClient();
+  const result = await client.updateUser({ name: trimmed });
+  if (result.error) {
+    if (result.error.status === 401 || result.error.status === 403) throw Error("reauthenticate");
+    throw result.error;
+  }
+  const session = await client.getSession();
+  const user = session.data?.user;
+  if (!user?.id) throw Error("reauthenticate");
+  return { id: user.id, name: user.name, email: user.email };
+}
+
+export async function setInitialPassword(native: boolean, owner: string, newPassword: string) {
+  if (native) return Account.setPassword(owner, newPassword);
+  const { data, error } = await getWebAuthClient().$fetch<{ status: boolean }, { error: string }>(
+    "/methods/password",
+    { method: "POST", body: { newPassword } },
+  );
+  if (error?.status === 401 || error?.status === 403) throw Error("reauthenticate");
+  if (error?.status === 409) throw Error("password_already_set");
+  if (data?.status !== true) throw Error("invalid_password");
+}
+
+export async function changeAccountPassword(
+  native: boolean,
+  owner: string,
+  currentPassword: string,
+  newPassword: string,
+  revokeOtherSessions: boolean,
+) {
+  if (native)
+    return Account.changePassword(owner, currentPassword, newPassword, revokeOtherSessions);
+  const result = await getWebAuthClient().changePassword({
+    currentPassword,
+    newPassword,
+    revokeOtherSessions,
+  });
+  if (result.error) {
+    if (result.error.code === "INVALID_PASSWORD" || result.error.status === 401)
+      throw Error("account.invalid_credentials");
+    throw result.error;
+  }
+}
+
+export async function deleteUserAccountRequest(
+  native: boolean,
+  owner: string,
+  confirmEmail: string,
+  password: string,
+  wipeLocalWorkspace: boolean,
+) {
+  if (native) return Account.deleteAccount(owner, confirmEmail, password, wipeLocalWorkspace);
+  const { data, error } = await getWebAuthClient().$fetch<{ deleted: boolean }, { error: string }>(
+    "/methods/delete-account",
+    {
+      method: "POST",
+      body: { confirmEmail, ...(password ? { password } : {}) },
+    },
+  );
+  if (error?.status === 400) throw Error("account.invalid_email_confirmation");
+  if (error?.status === 401 && error.error === "invalid_password")
+    throw Error("account.invalid_credentials");
+  if (error?.status === 401 || error?.status === 403) throw Error("reauthenticate");
+  if (data?.deleted !== true) throw Error("delete_failed");
+}

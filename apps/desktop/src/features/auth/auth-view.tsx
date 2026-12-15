@@ -3,6 +3,7 @@ import { useState, type FormEvent } from "react";
 import { KipivoIcon } from "@kipivo/ui";
 import { toast } from "@kipivo/ui/toast";
 import { DesktopVersion } from "../home/desktop-version";
+import { AccountProfilePanel } from "./account-profile-panel";
 import { EmailCodeForm } from "./email-code-form";
 import { useAuthCapabilities } from "./social";
 import { LoginMethodsPanel, SocialButtons } from "./social-controls";
@@ -27,6 +28,7 @@ export function AuthView({ onBack }: { onBack?: () => void } = {}) {
     socialLogin,
     signOut,
     expire,
+    updateUser,
     retry,
     retryCleanup,
   } = useSession();
@@ -34,6 +36,7 @@ export function AuthView({ onBack }: { onBack?: () => void } = {}) {
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
+  const [methodsVersion, setMethodsVersion] = useState(0);
 
   const { emailCodes, providers, failed, retryCapabilities } = useAuthCapabilities(
     native,
@@ -99,13 +102,20 @@ export function AuthView({ onBack }: { onBack?: () => void } = {}) {
         )}
         {user ? (
           <div key={JSON.stringify([apiUrl, user.id])} className="space-y-4">
-            <div>
-              <p className="text-xs text-secondary">当前已登录</p>
-              <p className="mt-1 text-sm font-semibold text-ink">{user.name}</p>
-              <p className="text-xs text-secondary">{user.email}</p>
-            </div>
+            <AccountProfilePanel
+              user={user}
+              native={native}
+              onUserUpdated={updateUser}
+              onPasswordChanged={() => setMethodsVersion((v) => v + 1)}
+              onDeleted={() => expire("")}
+            />
             {providers.length > 0 && (
-              <LoginMethodsPanel providers={providers} native={native} owner={user.id} />
+              <LoginMethodsPanel
+                key={user.id + ":" + methodsVersion}
+                providers={providers}
+                native={native}
+                owner={user.id}
+              />
             )}
             {native && <SessionList baseUrl={apiUrl} owner={user.id} />}
             <PreferencePanel

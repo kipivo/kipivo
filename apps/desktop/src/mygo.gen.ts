@@ -658,7 +658,9 @@ export const Account = {
   /** AuthCapabilities reads the configured service only, never a page-supplied URL. */
   authCapabilities: bind<[], AuthCapabilities>("Account.AuthCapabilities", () => []),
   cancelSocialLogin: bind<[], void>("Account.CancelSocialLogin", () => []),
+  changePassword: bind<[string, string, string, boolean], void>("Account.ChangePassword", (owner: string, currentPassword: string, newPassword: string, revokeOtherSessions: boolean) => [owner, currentPassword, newPassword, revokeOtherSessions]),
   cleanupPending: bind<[string], boolean>("Account.CleanupPending", (baseURL: string) => [baseURL]),
+  deleteAccount: bind<[string, string, string, boolean], void>("Account.DeleteAccount", (owner: string, confirmEmail: string, password: string, wipeLocalWorkspace: boolean) => [owner, confirmEmail, password, wipeLocalWorkspace]),
   emailCode: bind<[EmailCodeInput], void>("Account.EmailCode", (in_: EmailCodeInput) => [in_]),
   loginMethods: bind<[string], LoginMethods>("Account.LoginMethods", (owner: string) => [owner]),
   /** LoginSessions re-resolves the target against the current owner's live session list. */
@@ -670,6 +672,7 @@ export const Account = {
    */
   serviceURL: bind<[], string>("Account.ServiceURL", () => []),
   session: bind<[string], User | null>("Account.Session", (baseURL: string) => [baseURL]),
+  setPassword: bind<[string, string], void>("Account.SetPassword", (owner: string, newPassword: string) => [owner, newPassword]),
   signIn: bind<[SignInInput], User>("Account.SignIn", (in_: SignInInput) => [in_]),
   signOut: bind<[string], SignOutResult>("Account.SignOut", (baseURL: string) => [baseURL]),
   signUp: bind<[SignUpInput], User>("Account.SignUp", (in_: SignUpInput) => [in_]),
@@ -684,6 +687,7 @@ export const Account = {
    */
   syncPreferences: bind<[PreferenceCommand], PreferenceResult>("Account.SyncPreferences", (in_: PreferenceCommand) => [in_]),
   unlinkLoginMethod: bind<[string, string], void>("Account.UnlinkLoginMethod", (owner: string, id: string) => [owner, id]),
+  updateProfile: bind<[string, string], User>("Account.UpdateProfile", (owner: string, name: string) => [owner, name]),
 } as const;
 
 // ---- Events ----
