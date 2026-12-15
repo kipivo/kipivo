@@ -1,0 +1,27 @@
+apps/desktop/internal/agent/runner.go
+  s_2d9be4ebc2033e::t_6fd3d0cb85332b 839-844
+apps/desktop/internal/agent/tools_test.go
+  s_2d9be4ebc2033e::t_025bed669dfe79 699,705-708
+apps/desktop/internal/provider/openai.go
+  s_2d9be4ebc2033e::t_ebf70df252a62e 192-196,351-356,359-364,375-380
+apps/desktop/internal/storage/sqlite/repos.go
+  s_2d9be4ebc2033e::t_e1a8d157541696 551-618
+apps/desktop/src/features/schedules/schedule-panel.tsx
+  s_2d9be4ebc2033e::t_585157f279efe3 2,107,120,127,134,299-303
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.6.24",
+  "base_commit_sha": "a82e32f6e0aa8a39edb1787f893a1c255f0aafce",
+  "prompts": {},
+  "sessions": {
+    "s_2d9be4ebc2033e": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a27a06-0195-74f0-ab38-bd675cfab6b3",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "Zack <heyloyep@gmail.com>"
+    }
+  }
+}
