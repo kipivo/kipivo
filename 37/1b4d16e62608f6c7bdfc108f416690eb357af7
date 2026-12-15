@@ -1,0 +1,23 @@
+.claude/skills
+  s_c5811be47a57dd::t_d7ef941a23be26 1
+.oxfmtrc.json
+  s_c5811be47a57dd::t_b841c6844e1655 14
+CLAUDE.md
+  s_c5811be47a57dd::t_0e362ee27466d9 1
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.6.24",
+  "base_commit_sha": "371b4d16e62608f6c7bdfc108f416690eb357af7",
+  "prompts": {},
+  "sessions": {
+    "s_c5811be47a57dd": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a27a21-c0da-7791-8b64-9117e6720879",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "Zack <heyloyep@gmail.com>"
+    }
+  }
+}
