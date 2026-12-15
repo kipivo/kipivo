@@ -1,11 +1,17 @@
+import { createMailer } from "@kipivo/email";
 import { defineServerEntry } from "nitro";
 import { createApi } from "./app";
 import { client } from "./database";
-import { apiEnv } from "./env";
+import { apiEnv, emailEnv } from "./env";
 
 async function start() {
   try {
-    const fetch = createApi(client.db, apiEnv.BETTER_AUTH_URL, apiEnv.BETTER_AUTH_SECRET);
+    const fetch = createApi(
+      client.db,
+      apiEnv.BETTER_AUTH_URL,
+      apiEnv.BETTER_AUTH_SECRET,
+      createMailer(emailEnv),
+    );
     await client.healthCheck();
     return fetch;
   } catch (error) {

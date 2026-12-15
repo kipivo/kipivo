@@ -2,6 +2,10 @@
 
 **Provider contract · D2.** The desktop includes a [fixture](../apps/desktop/internal/provider/fixture.go) and an [OpenAI-compatible adapter](../apps/desktop/internal/provider/openai.go). The [saved provider path](../apps/desktop/provider_bridge.go) uses conservative defaults for custom models. See [ADR 0005](adr/0005-provider-contract.md) and the [research plan](../ROADMAP.md#research) for remaining qualification work.
 
+## First launch
+
+In an empty workspace, choose **配置模型服务** to add an OpenAI-compatible endpoint or reuse an existing service. The [provider form](../apps/desktop/src/features/providers/add-provider-form.tsx) clears the key if the destination changes. Test the connection to read the model list, or enter the model ID manually. **设为默认并开始对话** saves the workspace default and opens a new conversation. Only Send starts generation. **先体验离线演示** opens a conversation with the built-in fixture.
+
 ## Model settings
 
 In the desktop model panel select a saved provider and enter its exact model ID. Expand `模型能力` to review the input window, reserved output and tool support. `从服务读取` makes an authenticated, bounded request to the configured endpoint's `/models` path. It reads `context_length` or `context_window`, `max_output_tokens` and `capabilities.tool_calls` or `supported_parameters` when advertised. Review missing fields manually. Discovery does not save settings or grant web permission.

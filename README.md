@@ -1,10 +1,10 @@
 # Kipivo Next
 
-Kipivo Next is a local-first desktop chat app. The Go process manages conversations, answer branches, Bots and scheduled runs in a Next-only profile. Use a local fixture or configure an OpenAI-compatible endpoint. A verified login unlocks the workspace. Local history stays on this device and remains usable during a temporary outage in an already verified session. The app uses `dev.kipivo.next` so it can run alongside Canary.
+Kipivo Next is a local-first desktop chat app. The Go process manages conversations, answer branches, Bots and scheduled runs in a separate local workspace for each account and service origin. Use a local fixture or configure an OpenAI-compatible endpoint. A verified login unlocks the workspace. Local history stays on this device and remains usable during a temporary outage in an already verified session. The app uses `dev.kipivo.next` so it can run alongside Canary.
 
 ## Project direction
 
-The [0.1.0 archive](./docs/archive/0.1.0.md) describes the original baseline. The [0.1.15 working tree record](./docs/verification/0.1.15.md) tracks the current fixes. Configured models can use live search and page reads after you save their [capabilities](./docs/providers.md#model-settings) and authorize tool access. Native theme updates can queue offline and reconcile on the account screen.
+The [0.1.0 archive](./docs/archive/0.1.0.md) describes the original baseline. The [0.1.18 candidate record](./docs/verification/0.1.18.md) covers account isolation, email verification and first launch. Configured models can use live search and page reads after you save their [capabilities](./docs/providers.md#model-settings) and authorize tool access. Native theme updates can queue offline and reconcile on the account screen.
 
 - [Roadmap](./ROADMAP.md) tracks upcoming `0.1.x` patches. [Delivery plans](./docs/README.md#delivery-plans) link changes to checks and user journeys.
 - [Architecture](./ARCHITECTURE.md) maps the current code and proposed ownership boundaries.
@@ -28,13 +28,14 @@ The [native launcher](./apps/desktop/scripts/dev.ts) starts Vite at `http://127.
 
 ## Workspaces
 
-| Path            | Responsibility                                                                                                                                                     |
-| --------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `apps/desktop`  | MyGo window, Go services, and a React and TypeScript frontend. TanStack Start uses file-based routes in `src/routes`.                                              |
-| `apps/api`      | Hono routes Better Auth and oRPC requests. Vite uses the Nitro plugin to build the standalone Bun server.                                                          |
-| `packages/db`   | PostgreSQL connections, migrations, and in-memory PGlite tests through `@voidmix/drizzle`. See the [schema](./packages/db/src/schema.ts).                          |
-| `packages/auth` | Better Auth and its Drizzle adapter. Server code imports `@kipivo/auth/server`. Browser code imports `createKipivoAuthClient(baseURL)` from `@kipivo/auth/client`. |
-| `packages/ui`   | Shared React components and the Tailwind CSS theme, available through `@kipivo/ui` and `@kipivo/ui/theme.css`.                                                     |
+| Path             | Responsibility                                                                                                                                                     |
+| ---------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `apps/desktop`   | MyGo window, Go services, and a React and TypeScript frontend. TanStack Start uses file-based routes in `src/routes`.                                              |
+| `apps/api`       | Hono routes Better Auth and oRPC requests. Vite uses the Nitro plugin to build the standalone Bun server.                                                          |
+| `packages/db`    | PostgreSQL connections, migrations, and in-memory PGlite tests through `@voidmix/drizzle`. See the [schema](./packages/db/src/schema.ts).                          |
+| `packages/auth`  | Better Auth and its Drizzle adapter. Server code imports `@kipivo/auth/server`. Browser code imports `createKipivoAuthClient(baseURL)` from `@kipivo/auth/client`. |
+| `packages/email` | Server-only [Resend and SMTP delivery](./packages/email/src/index.ts) and [configuration](./packages/email/src/env.ts) validated by `@voidmix/env`.                |
+| `packages/ui`    | Shared React components and the Tailwind CSS theme, available through `@kipivo/ui` and `@kipivo/ui/theme.css`.                                                     |
 
 Bun manages workspaces and dependencies. Turborepo coordinates development, checks, and builds. The desktop Go module records its dependencies in `apps/desktop/go.mod` and `apps/desktop/go.sum`.
 
@@ -47,10 +48,11 @@ Bun manages workspaces and dependencies. Turborepo coordinates development, chec
 | `bun run lint:names` | Check [file naming conventions](./AGENTS.md#file-naming) for tracked and new source files.                |
 | `bun run format`     | Format files with Oxfmt.                                                                                  |
 | `bun run typecheck`  | Check TypeScript types across workspaces.                                                                 |
-| `bun run test`       | Run Vitest for the API and tools, plus Go tests and `go vet`, through Turbo.                              |
+| `bun run test`       | Run workspace Vitest suites, Go tests and `go vet` through Turbo.                                         |
 | `bun run test:e2e`   | Run Go tests and Chromium interactions. Install Chromium once with `bun run playwright install chromium`. |
+| `bun run test:email` | Test mail settings, verification and recovery messages, and transport errors without sending email.       |
 | `bun run test:tools` | Run Vitest for tooling and skill metadata.                                                                |
-| `bun run test:watch` | Watch the API and tools with Vitest. Add `--project api` or `--project tools` to focus.                   |
+| `bun run test:watch` | Watch Vitest projects. Use `--project email` to focus on email.                                           |
 | `bun run check`      | Check the workspace, run tests, and build the frontend and API without packaging MyGo.                    |
 | `bun run build:web`  | Build the TanStack Start frontend and prerender the home page.                                            |
 | `bun run dev:api`    | Start the Vite development server with the Nitro plugin.                                                  |
@@ -82,6 +84,8 @@ The packaged login screen, theme controls and `bun run check` work without a run
 
 MyGo uses the Go account bridge. Its default API origin is `http://127.0.0.1:3001`. Set `KIPIVO_ACCOUNT_URL` in the desktop process environment before launch to use another trusted HTTPS or loopback HTTP origin. The browser uses its same-origin proxy. When the API origin is the loopback default, Better Auth accepts the fixed local Vite preview at `http://127.0.0.1:5173`. Other deployments retain their configured origin.
 
+After upgrading, sign in to a new [account workspace](./docs/adr/0007-account-workspaces.md). Previous shared history, files and provider credentials stay untouched. Choose **配置模型服务** to connect a model, or **先体验离线演示** for the local fixture. See [optional Resend and SMTP settings](./docs/api.md#email-verification-and-recovery) for verification and password recovery.
+
 To develop the API, create an empty PostgreSQL database named `kipivo_next`. Copy [.env.example](./.env.example) to `.env` in the repository root and set `DATABASE_URL` for your local database account. Generate a unique `BETTER_AUTH_SECRET` with `openssl rand -hex 32`. Store it in `.env` or a server-side secret manager.
 
 ```sh
@@ -107,7 +111,7 @@ After changing the schema, run `bun run db:generate --name <name>`. Review and c
 
 The two Ubuntu jobs run in parallel. CI reads the Bun version from `package.json` and the Go version from `apps/desktop/go.mod`.
 
-- **Workspace checks** run Oxlint, Oxfmt, TypeScript, Vitest with PGlite, Chromium interactions and the frontend build. They verify the prerendered home page and generated routes. Pull requests also run Commitlint.
+- **Workspace checks** run Oxlint, Oxfmt, TypeScript, email tests, API tests with PGlite, Chromium interactions and the frontend build. They verify the prerendered home page and generated routes. Pull requests also run Commitlint.
 - **PostgreSQL** checks for missing migrations, applies migrations twice to a disposable PostgreSQL 17 database, and runs the authentication and oRPC tests. It starts the built Nitro server with Bun and checks the health endpoint and HTTP 401 for anonymous `me()` calls.
 - **macOS** starts after the workspace checks pass. It runs Go tests with race detection and `go vet`, regenerates MyGo bindings, builds the desktop app, and checks generated files and the app signature. GitHub retains the DMG for seven days.
 

@@ -31,10 +31,12 @@ flowchart LR
   HTTP --> Auth["Better Auth and oRPC"]
   HTTP --> Pref["Theme preferences"]
   Auth --> PG[("PostgreSQL")]
+  Auth -.-> Mail["Optional account email"]
+  Mail -.-> Delivery["Resend or SMTP"]
   Pref --> PG
 ```
 
-The [session gate](apps/desktop/src/features/auth/session-gate.tsx) mounts the [home view](apps/desktop/src/features/home/home-view.tsx) only after verifying a session. MyGo also [checks workspace calls](apps/desktop/session_gate.go) in Go. See [ADR 0006](docs/adr/0006-workspace-access.md). [Vite](apps/desktop/vite.config.ts) prerenders `/` and `/login`. The [account view](apps/desktop/src/features/auth/auth-view.tsx) uses the Go client for native requests and same-origin HTTP in the browser.
+The [session gate](apps/desktop/src/features/auth/session-gate.tsx) mounts the [home view](apps/desktop/src/features/home/home-view.tsx) only after verifying a session. MyGo also [checks workspace calls](apps/desktop/session_gate.go) in Go. The [workspace host](apps/desktop/workspace.go) opens a store only after the server resolves the account. See [access control](docs/adr/0006-workspace-access.md) and [workspace ownership](docs/adr/0007-account-workspaces.md). [Vite](apps/desktop/vite.config.ts) prerenders `/` and `/login`. The [account view](apps/desktop/src/features/auth/auth-view.tsx) uses the Go client for native requests and same-origin HTTP in the browser.
 
 | Entry point                                                                                                        | Responsibility                                                          |
 | ------------------------------------------------------------------------------------------------------------------ | ----------------------------------------------------------------------- |
@@ -44,6 +46,7 @@ The [session gate](apps/desktop/src/features/auth/session-gate.tsx) mounts the [
 | [Provider settings](apps/desktop/provider_bridge.go) and [adapter](apps/desktop/internal/provider/openai.go)       | Credential references, model capabilities and streaming requests        |
 | [Shared UI](packages/ui/src/index.tsx) and [theme](packages/ui/src/theme.css)                                      | Reusable controls, brand and theme tokens                               |
 | [Hono](apps/api/src/app.ts), [oRPC](apps/api/src/rpc.ts) and [auth](packages/auth/src/server.ts)                   | Authentication, account lookup and preference endpoints                 |
+| [Email settings](packages/email/src/env.ts) and [delivery](packages/email/src/index.ts)                            | Server-only provider validation and account code delivery               |
 | [Schema](packages/db/src/schema.ts) and [preferences](packages/db/src/preferences.ts)                              | Server-owned identities and a revisioned theme record per user          |
 
 ## Target topology

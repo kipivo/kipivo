@@ -38,7 +38,7 @@ jobs:
       - run: bun run lint
       - run: bun run format:check
       - run: bun run typecheck
-      - name: Test tools and API with Vitest and PGlite
+      - name: Test tools, email and API with Vitest and PGlite
         run: bun run turbo run test:tools api#test
       - name: Check browser preview and desktop interactions
         run: |

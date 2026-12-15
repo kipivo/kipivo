@@ -1,3 +1,4 @@
+import { emailPreset } from "@kipivo/email/env";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -10,6 +11,7 @@ const database = "postgres://localhost/kipivo_test";
 
 beforeEach(() => {
   vi.resetModules();
+  for (const key of Object.keys(emailPreset.server)) vi.stubEnv(key, undefined);
   vi.stubEnv("DATABASE_URL", database);
   vi.stubEnv("BETTER_AUTH_URL", "http://127.0.0.1:3001");
   vi.stubEnv("BETTER_AUTH_SECRET", crypto.randomUUID());
@@ -186,6 +188,9 @@ test("API Vite config pins preview loopback and filters serve environment keys w
         "BETTER_AUTH_URL=http://127.0.0.1:3001",
         `BETTER_AUTH_SECRET=${secret}`,
         "BETTER_AUTH_EXTRA=ignored",
+        "SMTP_HOST=mail.example.invalid",
+        "SMTP_FROM=account@example.invalid",
+        "SMTP_EXTRA=ignored",
         `TEST_DATABASE_URL=${database}`,
       ].join("\n"),
     );
@@ -199,6 +204,8 @@ test("API Vite config pins preview loopback and filters serve environment keys w
     expect(runtimeEnv.BETTER_AUTH_SECRET).toBe(secret);
     expect(runtimeEnv.DATABASE_URL_EXTRA).toBeUndefined();
     expect(runtimeEnv.BETTER_AUTH_EXTRA).toBeUndefined();
+    expect(runtimeEnv.SMTP_HOST).toBe("mail.example.invalid");
+    expect(runtimeEnv.SMTP_EXTRA).toBeUndefined();
     expect(runtimeEnv.TEST_DATABASE_URL).toBeUndefined();
 
     expect(() =>
@@ -232,4 +239,42 @@ test("API Vite config pins preview loopback and filters serve environment keys w
     : viteConfig);
   expect(resolved.server).toEqual({ host: "127.0.0.1", cors: false });
   expect(resolved.preview).toEqual({ host: "127.0.0.1", cors: false });
+});
+
+test("only the API loads Resend settings and rejects invalid values without logging the key", async () => {
+  const key = crypto.randomUUID();
+  const from = "accounts@example.invalid";
+  const dir = mkdtempSync(join(tmpdir(), "kipivo-resend-env-"));
+  try {
+    writeFileSync(
+      join(dir, ".env"),
+      [
+        `DATABASE_URL=${database}`,
+        "BETTER_AUTH_URL=http://127.0.0.1:3001",
+        `BETTER_AUTH_SECRET=${crypto.randomUUID()}`,
+        `RESEND_API_KEY=${key}`,
+        `RESEND_FROM=${from}`,
+        "RESEND_API_KEY_EXTRA=ignored",
+      ].join("\n"),
+    );
+    const env: Record<string, string | undefined> = {};
+    loadApiServeEnv("development", dir, env);
+    expect(env.RESEND_API_KEY === key).toBe(true);
+    expect(env.RESEND_FROM).toBe(from);
+    expect(env.RESEND_API_KEY_EXTRA).toBeUndefined();
+    expect(() => loadApiServeEnv("development", dir, { RESEND_FROM: "invalid" })).toThrow(
+      "RESEND_FROM",
+    );
+    expect(() => loadApiServeEnv("development", dir, { RESEND_API_KEY: "" })).toThrow(
+      "RESEND_API_KEY",
+    );
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+  vi.stubEnv("RESEND_API_KEY", key);
+  vi.stubEnv("RESEND_FROM", from);
+  const { apiEnv, emailEnv } = await import("./env");
+  expect(emailEnv.provider === "resend" && emailEnv.apiKey === key).toBe(true);
+  expect(emailEnv.provider !== "disabled" && emailEnv.from).toBe(from);
+  expect("RESEND_API_KEY" in apiEnv).toBe(false);
 });

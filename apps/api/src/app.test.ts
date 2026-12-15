@@ -561,3 +561,45 @@ test("only the session owner can revoke another login from a trusted origin", as
   await expectUnauthorized(rpcClient(second));
   expect((await rpcClient(first).me()).id).toBeDefined();
 });
+
+test("mail is opt-in, signup verifies the address and password reset revokes old sessions", async () => {
+  expect(await (await request("capabilities")).json()).toEqual({ emailCodes: false });
+  const sent = new Map<string, string>();
+  const mailApi = createApi(client.db, origin, secret, async (email, code, kind) => {
+    sent.set(kind + email, code);
+  });
+  const email = crypto.randomUUID() + "@example.invalid";
+  const password = crypto.randomUUID();
+  const call = (path: string, body?: object, cookie = "") =>
+    request(path, body, cookie, origin, mailApi);
+  expect(await (await call("capabilities")).json()).toEqual({ emailCodes: true });
+  const signup = await call("sign-up/email", { email, name: "Mail test", password });
+  expect(signup.ok).toBe(true);
+  expect(cookies(signup)).toBe("");
+  expect((await call("sign-in/email", { email, password })).status).toBe(403);
+  const verify = sent.get("email-verification" + email);
+  expect(Boolean(verify && /^\d{6}$/.test(verify))).toBe(true);
+  expect((await call("email-otp/verify-email", { email, otp: verify })).ok).toBe(true);
+  expect((await call("email-otp/verify-email", { email, otp: verify })).ok).toBe(false);
+  const signIn = await call("sign-in/email", { email, password });
+  expect(signIn.ok).toBe(true);
+  const cookie = cookies(signIn);
+  expect(Boolean(cookie)).toBe(true);
+  const reset = "email-otp/request-password-reset";
+  expect((await request(reset, { email }, "", "https://untrusted.invalid", mailApi)).status).toBe(
+    403,
+  );
+  expect(sent.has("forget-password" + email)).toBe(false);
+  expect((await call(reset, { email: "unknown-" + email })).ok).toBe(true);
+  expect(sent.size).toBe(1);
+  expect((await call(reset, { email })).ok).toBe(true);
+  const otp = sent.get("forget-password" + email);
+  expect(Boolean(otp)).toBe(true);
+  const updated = crypto.randomUUID();
+  const input = { email, otp, password: updated };
+  expect((await call("email-otp/reset-password", input)).ok).toBe(true);
+  expect((await call("email-otp/reset-password", input)).ok).toBe(false);
+  expect((await (await call("get-session", undefined, cookie)).json()) === null).toBe(true);
+  expect((await call("sign-in/email", { email, password })).ok).toBe(false);
+  expect((await call("sign-in/email", { email, password: updated })).ok).toBe(true);
+});

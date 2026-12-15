@@ -157,11 +157,9 @@ func TestE2EAccountBuiltAPI(t *testing.T) {
 	}
 	const origin = account.DefaultBaseURL
 	profile := func() *Account {
-		q, err := account.OpenOfflineSyncQueue(t.TempDir())
-		if err != nil {
-			t.Fatal(err)
-		}
-		return &Account{client: account.NewClient(provider.NewMemoryCredentialStore(), nil), queue: q}
+		a := testHost(t)
+		a.client = account.NewClient(provider.NewMemoryCredentialStore(), nil)
+		return a
 	}
 	a, b := profile(), profile()
 	email, password := uuid.NewString()+"@example.com", uuid.NewString()
@@ -207,6 +205,9 @@ func TestE2EAccountBuiltAPI(t *testing.T) {
 	}
 	var revoke string
 	for _, session := range sessions {
+		if session.Device == "" {
+			t.Fatal("missing device label")
+		}
 		if session.Current {
 			if _, err := a.LoginSessions(origin, user.ID, session.ID); err == nil {
 				t.Fatal("could revoke current session via remote control")
@@ -223,6 +224,9 @@ func TestE2EAccountBuiltAPI(t *testing.T) {
 	}
 	if got, err := b.Session(origin); err != nil || got != nil {
 		t.Fatal("remote session still valid")
+	}
+	if b.host.store != nil || a.host.store == nil {
+		t.Fatal("revocation did not release only the target workspace")
 	}
 	if _, err := b.SignIn(account.SignInInput{BaseURL: origin, Email: email, Password: password}); err != nil {
 		t.Fatal(err)

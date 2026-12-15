@@ -17,14 +17,22 @@ import { ContextPreview } from "./context-preview";
 import { MessageHistory } from "./message-history";
 import { MessageComposer } from "./message-composer";
 
-export function LocalConversationsPanel({ client }: { client?: ConversationClient }) {
+export function LocalConversationsPanel({
+  client,
+  workspaceId,
+}: {
+  client?: ConversationClient;
+  workspaceId: string;
+}) {
   const gateway = useMemo(() => client ?? createMyGoConversationClient(), [client]);
-  const [panel, setPanel] = useState<"Bot" | "模型" | "定时" | "账号" | "对话" | null>(null);
+  const [panel, setPanel] = useState<"Bot" | "模型" | "定时" | "账号" | "对话" | "首次配置" | null>(
+    null,
+  );
   const [focusId, setFocusId] = useState("");
   const [bots, setBots] = useState<BotView[]>([]);
   const [botId, setBotId] = useState("");
   const currentBot = bots.find((b) => b.id === botId) ?? bots[0];
-  const model = useModels(currentBot?.defaultModelRef ?? "");
+  const model = useModels(currentBot?.defaultModelRef ?? "", workspaceId);
   function chooseBot(id: string) {
     if (id !== currentBot?.id) model.reset();
     setBotId(id);
@@ -65,6 +73,11 @@ export function LocalConversationsPanel({ client }: { client?: ConversationClien
       off();
     };
   }, []);
+  const guide =
+    !selected &&
+    chat.state === "ready" &&
+    !chat.items.length &&
+    (!modelReady || selectedProvider?.builtIn);
   const sidebar = (
     <ConversationSidebar
       key={(currentBot?.id ?? "") + chat.items.length}
@@ -84,6 +97,7 @@ export function LocalConversationsPanel({ client }: { client?: ConversationClien
     />
   );
   const close = () => {
+    if (panel === "首次配置") model.reset();
     setPanel(null);
     setFocusId("");
   };
@@ -169,19 +183,44 @@ export function LocalConversationsPanel({ client }: { client?: ConversationClien
             <h1 className="text-2xl font-semibold tracking-tight">
               Kipivo <span className="font-normal text-secondary">Next</span>
             </h1>
-            <p className="text-xs text-secondary">
-              {chat.state === "loading"
-                ? "读取本地对话中…"
-                : (currentBot?.name ?? "本地对话") + " · " + model.effectiveModel}
-            </p>
-            <button
-              disabled={busy}
-              type="button"
-              className="rounded-full bg-ink px-5 py-2.5 text-sm text-canvas"
-              onClick={() => void chat.handleCreate()}
-            >
-              开始新对话
-            </button>
+            {guide ? (
+              <div className="flex max-w-sm flex-col items-center gap-3 text-center">
+                <p className="text-sm text-secondary">连接你的模型服务，开始第一段对话。</p>
+                <button
+                  type="button"
+                  className="rounded-full bg-ink px-5 py-2.5 text-sm font-medium text-canvas"
+                  onClick={() => setPanel("首次配置")}
+                >
+                  配置模型服务
+                </button>
+                {selectedProvider?.builtIn && (
+                  <button
+                    type="button"
+                    disabled={busy}
+                    className="text-xs text-secondary hover:text-ink"
+                    onClick={() => void chat.handleCreate()}
+                  >
+                    先体验离线演示
+                  </button>
+                )}
+              </div>
+            ) : (
+              <>
+                <p className="text-xs text-secondary">
+                  {chat.state === "loading"
+                    ? "读取本地对话中…"
+                    : (currentBot?.name ?? "本地对话") + " · " + model.effectiveModel}
+                </p>
+                <button
+                  disabled={busy}
+                  type="button"
+                  className="rounded-full bg-ink px-5 py-2.5 text-sm text-canvas"
+                  onClick={() => void chat.handleCreate()}
+                >
+                  开始新对话
+                </button>
+              </>
+            )}
             <button className="text-xs text-secondary md:hidden" onClick={() => setPanel("对话")}>
               查看历史对话
             </button>
@@ -235,7 +274,11 @@ export function LocalConversationsPanel({ client }: { client?: ConversationClien
                       onClick={() => setPanel("模型")}
                     >
                       <span className="truncate">
-                        {modelReady ? model.effectiveModel : "请配置模型"}
+                        {modelReady
+                          ? selectedProvider?.builtIn
+                            ? "离线演示 · " + model.effectiveModel
+                            : model.effectiveModel
+                          : "请配置模型"}
                       </span>
                       <ChevronDown size={14} />
                     </button>
@@ -247,7 +290,12 @@ export function LocalConversationsPanel({ client }: { client?: ConversationClien
         )}
       </div>
       {panel && (
-        <SettingsDialog title={panel === "对话" ? "历史对话" : panel + "设置"} close={close}>
+        <SettingsDialog
+          title={
+            panel === "对话" ? "历史对话" : panel === "首次配置" ? "配置模型服务" : panel + "设置"
+          }
+          close={close}
+        >
           {panel === "账号" && (
             <div className="flex justify-center">
               <AuthView onBack={close} />
@@ -255,6 +303,15 @@ export function LocalConversationsPanel({ client }: { client?: ConversationClien
           )}
           {panel === "对话" && sidebar}
           {panel === "模型" && <ProviderPanel {...model} />}
+          {panel === "首次配置" && (
+            <ProviderPanel
+              {...model}
+              onStart={() => {
+                setPanel(null);
+                void chat.handleCreate();
+              }}
+            />
+          )}
           {panel === "Bot" && currentBot && (
             <BotPanel
               key={currentBot.id}

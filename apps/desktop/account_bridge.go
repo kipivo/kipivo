@@ -16,6 +16,9 @@ import (
 // pick up a different user's cookie between the session check and dispatch.
 type Account struct {
 	mu      sync.Mutex
+	gate    sync.RWMutex
+	host    *workspaceHost
+	stopped bool
 	client  *account.Client
 	queue   *account.OfflineSyncQueue
 	baseURL string
@@ -68,15 +71,18 @@ func (a *Account) restore(baseURL, expectedID string) (*account.User, error) {
 		return nil, err
 	}
 	if user == nil || user.ID == "" || (expectedID != "" && user.ID != expectedID) {
-		a.active.Store(nil)
+		a.deactivate()
 		return nil, nil
 	}
 	owner := preferenceOwner(baseURL, user.ID)
 	if active := a.active.Load(); active != nil && *active != owner {
-		a.active.Store(nil)
+		a.deactivate()
 		return nil, nil
 	}
-	a.active.Store(&owner)
+	if err := a.activate(owner); err != nil {
+		return nil, err
+	}
+	user.WorkspaceID = owner
 	return user, nil
 }
 
@@ -104,7 +110,7 @@ func (a *Account) SignIn(in account.SignInInput) (account.User, error) {
 	if err := a.checkOrigin(in.BaseURL); err != nil {
 		return account.User{}, err
 	}
-	a.active.Store(nil)
+	a.deactivate()
 	user, err := a.client.SignIn(context.Background(), in)
 	return a.finishLogin(in.BaseURL, user, err)
 }
@@ -115,7 +121,7 @@ func (a *Account) SignUp(in account.SignUpInput) (account.User, error) {
 	if err := a.checkOrigin(in.BaseURL); err != nil {
 		return account.User{}, err
 	}
-	a.active.Store(nil)
+	a.deactivate()
 	user, err := a.client.SignUp(context.Background(), in)
 	return a.finishLogin(in.BaseURL, user, err)
 }
@@ -126,7 +132,7 @@ func (a *Account) SignOut(baseURL string) (account.SignOutResult, error) {
 	if err := a.checkOrigin(baseURL); err != nil {
 		return account.SignOutResult{}, err
 	}
-	a.active.Store(nil)
+	a.deactivate()
 	return a.client.SignOut(context.Background(), baseURL)
 }
 
@@ -228,7 +234,7 @@ func (a *Account) SyncPreferences(in PreferenceCommand) (PreferenceResult, error
 		if errors.As(err, &e) {
 			switch e.Code {
 			case apperr.CodeInvalidCredentials:
-				a.active.Store(nil)
+				a.deactivate()
 				return PreferenceResult{SignedOut: true}, nil
 			case apperr.CodeProviderUnavailable, apperr.CodeProviderTimeout:
 				out.Offline = true
@@ -244,7 +250,7 @@ func (a *Account) SyncPreferences(in PreferenceCommand) (PreferenceResult, error
 			return onError(err)
 		}
 		if user == nil || user.ID != in.AccountID {
-			a.active.Store(nil)
+			a.deactivate()
 			return PreferenceResult{SignedOut: true}, nil
 		}
 		var result account.FlushResult
@@ -279,4 +285,21 @@ func (a *Account) LoginSessions(baseURL, owner, revokeID string) ([]account.Logi
 		return nil, apperr.New(apperr.CodeInvalidCredentials, "account.session_changed")
 	}
 	return a.client.Sessions(context.Background(), baseURL, owner, revokeID)
+}
+
+// EmailCodesEnabled reads only the host's configured account service.
+func (a *Account) EmailCodesEnabled() (bool, error) {
+	origin, err := a.ServiceURL()
+	if err != nil {
+		return false, err
+	}
+	return a.client.EmailCodesEnabled(context.Background(), origin)
+}
+
+func (a *Account) EmailCode(in account.EmailCodeInput) error {
+	origin, err := a.ServiceURL()
+	if err != nil {
+		return err
+	}
+	return a.client.EmailCode(context.Background(), origin, in)
 }

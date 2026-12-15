@@ -10,7 +10,7 @@ describe("web auth client helpers", () => {
   });
 
   test("normalizeAuthError maps network and origin failures cleanly", () => {
-    expect(normalizeAuthError(new Error("Failed to fetch"))).toContain("127.0.0.1:3001");
+    expect(normalizeAuthError(new Error("Failed to fetch"))).toContain("无法连接账号服务");
     expect(normalizeAuthError({ message: "Invalid origin" })).toContain("BETTER_AUTH_URL");
     expect(normalizeAuthError({ message: "Invalid email or password" })).toBe(
       "Invalid email or password",

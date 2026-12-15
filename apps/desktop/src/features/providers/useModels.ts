@@ -3,15 +3,15 @@ import { Providers, type ProviderView, type ModelSpec } from "../../mygo.gen";
 const DEFAULT_PROVIDER_ID = "fixture";
 const DEFAULT_MODEL_ID = "fixture-text";
 
-const defaultKey = "kipivo.next.default-model";
-function readDefault() {
+function readDefault(defaultKey: string) {
   try {
     return localStorage.getItem(defaultKey) ?? "";
   } catch {
     return "";
   }
 }
-export function useModels(botRef: string) {
+export function useModels(botRef: string, workspaceId: string) {
+  const defaultKey = "kipivo.next.default-model." + workspaceId;
   const [providers, setProviders] = useState<ProviderView[]>([
     {
       id: DEFAULT_PROVIDER_ID,
@@ -22,7 +22,7 @@ export function useModels(botRef: string) {
     },
   ]);
 
-  const [appRef, setAppRef] = useState(readDefault);
+  const [appRef, setAppRef] = useState(() => readDefault(defaultKey));
   const [choice, setChoice] = useState<{ provider: string; model: string } | null>(null);
   const [resolvedModel, setResolvedModel] = useState<ModelSpec | null>(null);
   const ref = botRef || appRef;

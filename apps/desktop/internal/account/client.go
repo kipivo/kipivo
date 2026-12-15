@@ -9,6 +9,7 @@ import (
 	"io"
 	"net/http"
 	"net/url"
+	"runtime"
 	"strings"
 	"time"
 
@@ -21,9 +22,10 @@ const DefaultBaseURL = "http://127.0.0.1:3001"
 
 // User is the public account identity returned across the desktop bridge.
 type User struct {
-	ID    string `json:"id"`
-	Name  string `json:"name"`
-	Email string `json:"email"`
+	WorkspaceID string `json:"workspaceId,omitempty"`
+	ID          string `json:"id"`
+	Name        string `json:"name"`
+	Email       string `json:"email"`
 }
 
 // SignInInput holds email/password sign-in credentials.
@@ -160,6 +162,7 @@ func (c *Client) doJSON(ctx context.Context, method, origin, path string, body a
 		return nil, nil, apperr.New(apperr.CodeProviderUnavailable, "account.request_invalid")
 	}
 	req.Header.Set("Origin", origin)
+	req.Header.Set("User-Agent", "KipivoNext/"+runtime.GOOS)
 	if body != nil {
 		req.Header.Set("Content-Type", "application/json")
 	}
@@ -242,6 +245,12 @@ func (c *Client) SignIn(ctx context.Context, in SignInInput) (User, error) {
 	if err != nil {
 		return User{}, err
 	}
+	if resp.StatusCode == http.StatusForbidden {
+		var failure struct{ Code string }
+		if json.Unmarshal(data, &failure) == nil && failure.Code == "EMAIL_NOT_VERIFIED" {
+			return User{}, apperr.New(apperr.CodeInvalidCredentials, "account.verify_email")
+		}
+	}
 	if resp.StatusCode == http.StatusUnauthorized || resp.StatusCode == http.StatusForbidden {
 		return User{}, apperr.New(apperr.CodeInvalidCredentials, "account.invalid_credentials")
 	}
@@ -287,6 +296,10 @@ func (c *Client) SignUp(ctx context.Context, in SignUpInput) (User, error) {
 		return User{}, apperr.New(apperr.CodeProviderUnavailable, "account.sign_up_failed")
 	}
 
+	var signup struct{ Token json.RawMessage }
+	if json.Unmarshal(data, &signup) == nil && string(signup.Token) == "null" {
+		return User{}, apperr.New(apperr.CodeInvalidCredentials, "account.verify_email")
+	}
 	c.saveCookies(ctx, origin, resp)
 	var env authUserEnvelope
 	if err := json.Unmarshal(data, &env); err != nil || env.User == nil {

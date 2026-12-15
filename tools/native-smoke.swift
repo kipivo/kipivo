@@ -4,7 +4,7 @@ import AppKit
 import Foundation
 
 enum SmokeFailure: Error {
-    case otherInstance, unexpectedArtifact, windowTimeout, quitTimeout, failedExit, missingDatabase
+    case otherInstance, unexpectedArtifact, windowTimeout, quitTimeout, failedExit, unexpectedWorkspace
 }
 
 func visibleWindow(_ pid: pid_t) -> Bool {
@@ -56,8 +56,10 @@ func smoke() throws {
             throw SmokeFailure.windowTimeout
         }
         let elapsed = Int((ProcessInfo.processInfo.systemUptime - start) * 1000)
-        guard fileManager.fileExists(atPath: home.appendingPathComponent("Library/Application Support/\(id)/kipivo.db").path) else {
-            throw SmokeFailure.missingDatabase
+        let data = home.appendingPathComponent("Library/Application Support/\(id)")
+        guard !fileManager.fileExists(atPath: data.appendingPathComponent("kipivo.db").path),
+              !fileManager.fileExists(atPath: data.appendingPathComponent("profiles").path) else {
+            throw SmokeFailure.unexpectedWorkspace
         }
         guard app.terminate(), waitUntil(8, { !process.isRunning }) else { throw SmokeFailure.quitTimeout }
         guard process.terminationReason == .exit && process.terminationStatus == 0 else { throw SmokeFailure.failedExit }

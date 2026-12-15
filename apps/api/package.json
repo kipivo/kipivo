@@ -12,6 +12,7 @@
   "dependencies": {
     "@kipivo/auth": "workspace:*",
     "@kipivo/db": "workspace:*",
+    "@kipivo/email": "workspace:*",
     "@orpc/server": "2.0.0-beta.55",
     "@voidmix/env": "0.1.0",
     "hono": "5.0.3",

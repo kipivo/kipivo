@@ -21,6 +21,7 @@
     "typecheck": "turbo run typecheck typecheck:tools",
     "typecheck:tools": "tsc --project tools/tsconfig.json",
     "test": "turbo run test test:tools",
+    "test:email": "bun run --cwd packages/email test",
     "test:tools": "vitest run --project tools",
     "test:e2e": "bun run --cwd apps/desktop test:e2e && bun run playwright test",
     "test:watch": "vitest watch",

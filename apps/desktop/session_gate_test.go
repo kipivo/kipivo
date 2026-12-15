@@ -92,3 +92,39 @@ func TestWorkspaceSessionGate(t *testing.T) {
 	}
 	check("Chat.ListConversations", false)
 }
+
+func TestEmailActionsAreBoundToHostAndNeverUnlock(t *testing.T) {
+	var requests atomic.Int32
+	s := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		requests.Add(1)
+		if r.Header.Get("Cookie") != "" {
+			t.Error("unexpected session cookie")
+		}
+		switch r.URL.Path {
+		case "/api/auth/capabilities":
+			fmt.Fprint(w, `{"emailCodes":true}`)
+		case "/api/auth/email-otp/verify-email":
+			fmt.Fprint(w, `{"status":true}`)
+		case "/api/auth/email-otp/request-password-reset", "/api/auth/email-otp/reset-password", "/api/auth/email-otp/send-verification-otp":
+			fmt.Fprint(w, `{"success":true}`)
+		default:
+			w.WriteHeader(404)
+		}
+	}))
+	defer s.Close()
+	a := &Account{client: account.NewClient(provider.NewMemoryCredentialStore(), s.Client()), baseURL: s.URL}
+	if enabled, err := a.EmailCodesEnabled(); !enabled || err != nil {
+		t.Fatal(err)
+	}
+	in := account.EmailCodeInput{Email: "test@example.invalid", Code: "123456", Password: "example-pass"}
+	for _, action := range []string{"request-reset", "request-verification", "verify", "reset"} {
+		in.Action = action
+		if err := a.EmailCode(in); err != nil {
+			t.Fatal(err)
+		}
+	}
+	in.Action = "sign-in"
+	if a.EmailCode(in) == nil || requests.Load() != 5 || a.active.Load() != nil {
+		t.Fatal("invalid recovery action or unintended session")
+	}
+}

@@ -23,6 +23,7 @@
       "dependencies": {
         "@kipivo/auth": "workspace:*",
         "@kipivo/db": "workspace:*",
+        "@kipivo/email": "workspace:*",
         "@orpc/server": "2.0.0-beta.55",
         "@voidmix/env": "0.1.0",
         "hono": "5.0.3",
@@ -39,7 +40,7 @@
     },
     "apps/desktop": {
       "name": "desktop",
-      "version": "0.1.15",
+      "version": "0.1.18",
       "dependencies": {
         "@kipivo/auth": "workspace:*",
         "@kipivo/ui": "workspace:*",
@@ -67,6 +68,7 @@
       "name": "@kipivo/auth",
       "dependencies": {
         "@kipivo/db": "workspace:*",
+        "@kipivo/email": "workspace:*",
         "better-auth": "1.7.30",
       },
       "devDependencies": {
@@ -88,6 +90,20 @@
         "@types/bun": "1.4.5",
         "drizzle-kit": "1.0.0-rc.6",
         "typescript": "7.0.2",
+      },
+    },
+    "packages/email": {
+      "name": "@kipivo/email",
+      "dependencies": {
+        "@voidmix/env": "0.1.0",
+        "nodemailer": "10.6.7",
+        "zod": "4.6.7",
+      },
+      "devDependencies": {
+        "@types/bun": "1.4.5",
+        "@types/nodemailer": "8.0.2",
+        "typescript": "7.0.2",
+        "vitest": "5.1.2",
       },
     },
     "packages/ui": {
@@ -207,6 +223,8 @@
     "@kipivo/auth": ["@kipivo/auth@workspace:packages/auth"],
 
     "@kipivo/db": ["@kipivo/db@workspace:packages/db"],
+
+    "@kipivo/email": ["@kipivo/email@workspace:packages/email"],
 
     "@kipivo/ui": ["@kipivo/ui@workspace:packages/ui"],
 
@@ -461,6 +479,8 @@
     "@types/ms": ["@types/ms@2.1.0", "", {}, "sha512-GsCCIZDE/p3i96vtEqx+7dBUGXrc7zeSK3wwPHIaRThS+9OhWIXRqzs4d6k1SVU8g91DrNRWxWUGhp5KXQb2VA=="],
 
     "@types/node": ["@types/node@26.6.12", "", { "dependencies": { "undici-types": "~8.9.0" } }, "sha512-h66s0eBOU3ft10iH445vz5xkINr7pxStqYUwrKDsTPlSFX8cpr95NvPL7//EXRZSWHAS5lhQMp+sRWO5a3teXg=="],
+
+    "@types/nodemailer": ["@types/nodemailer@8.0.2", "", { "dependencies": { "@types/node": "*" } }, "sha512-c7M5ox8p0nEOfbJ2E9Qcmt8/QCu/VzsiAhzBiZbvky2PhKZDHpKB3sQHBM5MEZNkCfBOaS6S9//AGPRTNB7IaA=="],
 
     "@types/react": ["@types/react@19.3.3", "", { "dependencies": { "csstype": "^3.2.2" } }, "sha512-K8uWpJc4teiuOPdiP1umjeA9rGMgVPiXuoL66fcS1QlwBT1WMqY8PORmub9FadopIs+RCW6siYEs7Lpq+vDlog=="],
 
@@ -871,6 +891,8 @@
     "nitro": ["nitro@3.0.261211-rc", "", { "dependencies": { "crossws": "^0.4.17", "env-runner": "^0.3.11", "h3": "^2.1.1", "ocache": "^0.3.2", "rou3": "^1.0.0", "srvx": "^1.0.10" }, "bin": { "nitro": "dist/cli/index.mjs" } }, "sha512-10t9Y/hRS+Cs6mb6fz8JSfF2K6fcRnQHec7vJFKv5wcVgpJghO/TA1gZkrSH4QjKsGr3ZNmuE9iUvaejPggdjg=="],
 
     "node-releases": ["node-releases@2.0.69", "", {}, "sha512-d5F42lBs2joQkGNrIMVwWvM9wfSqvU/a3Lg+1GJMbNhflgOE6riYjwjkfCyNzNpvblWPeLIUn5Z78Rx6mAGXBg=="],
+
+    "nodemailer": ["nodemailer@10.6.7", "", {}, "sha512-oM3qCUHeOdWD7Y88IymeI/zl33dbg585hKl49e1inGhb5Z9fSOGSdrXXTCkbw6389t6Dhwf369nyF1z2tGnvLQ=="],
 
     "obug": ["obug@3.0.0", "", {}, "sha512-5vvB5+W7ePv+p3uqxi+RcW1XAzLW0/hxt3/4X4Lc4qHudzOhmBiBwOY6DRob4WnanAEGvNcLjF+KNOufrUoEQw=="],
 

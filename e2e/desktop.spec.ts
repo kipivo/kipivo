@@ -54,6 +54,16 @@ async function installBridge(page: Page) {
         if (!/^(Desktop|Account)\./.test(method)) workspaceCalls.push(method);
         const first = args[0];
         switch (method) {
+          case "Account.EmailCodesEnabled":
+            return localStorage.getItem("mail") === "1";
+          case "Account.EmailCode": {
+            const action = first as { action: string; code?: string };
+            if (action.action === "reset" || action.action === "verify") {
+              if (action.code !== "123456") throw Error("invalid email code");
+            }
+            calls.push(action.action);
+            return;
+          }
           case "Account.CleanupPending":
             return localStorage.getItem("blocked") === "1";
           case "Account.RetryCredentialCleanup":
@@ -98,7 +108,11 @@ async function installBridge(page: Page) {
             return { version: "test", arch: "arm64", platform: "darwin" };
           case "Desktop.SetTheme":
             return first;
+          case "Chat.CreateConversation":
+            localStorage.removeItem("fresh");
+            return threads[0];
           case "Chat.ListConversations":
+            if (localStorage.getItem("fresh")) return { items: [] };
             return {
               items: threads.map((t) =>
                 active && t.id === "Alpha" ? { ...t, activeStatus: "waiting_approval" } : t,
@@ -202,7 +216,15 @@ async function installBridge(page: Page) {
           }
           case "Permissions.GetDefaultBotWebPermissions":
             return { botId: "bot", webSearch: false, fetchContent: false };
+          case "Providers.SaveProvider": {
+            const input = first as { displayName: string; apiKey: string };
+            if (!input.displayName || !input.apiKey) throw Error("incomplete provider");
+            localStorage.setItem("connected", "1");
+            return { id: "demo", displayName: "Demo", hasCredential: true };
+          }
           case "Providers.ListProviders":
+            if (localStorage.getItem("fresh") && !localStorage.getItem("connected"))
+              return [{ id: "fixture", displayName: "Fixture", builtIn: true }];
             return [
               { id: "fixture", displayName: "Fixture", builtIn: true },
               { id: "demo", displayName: "Demo", hasCredential: true },
@@ -258,6 +280,8 @@ async function installBridge(page: Page) {
             return "http://127.0.0.1:3001";
           case "Account.SignIn":
           case "Account.SignUp":
+            if (method === "Account.SignUp" && localStorage.getItem("mail"))
+              throw Error("account.verify_email");
             if (localStorage.getItem("reject-login")) throw Error("account.invalid_credentials");
             localStorage.removeItem("signed-out");
             return account;
@@ -268,7 +292,9 @@ async function installBridge(page: Page) {
                 Object.assign(window, { releaseSession: resolve }),
               );
             }
-            return localStorage.getItem("signed-out") ? null : account;
+            return localStorage.getItem("signed-out")
+              ? null
+              : { ...account, workspaceId: localStorage.getItem("owner") ?? "one" };
           case "Account.SignOut":
             localStorage.setItem("signed-out", "1");
             if (localStorage.getItem("fail-out")) {
@@ -309,6 +335,9 @@ async function installBridge(page: Page) {
 }
 
 test("E01/E04 browser preview persists appearance without the bridge", async ({ page }) => {
+  await page.route("**/api/auth/capabilities**", (route) =>
+    route.fulfill({ json: { emailCodes: false } }),
+  );
   await page.route("**/api/auth/get-session**", (route) => route.fulfill({ json: null }));
   await page.goto("/");
   await expect(page).toHaveURL(/\/login$/);
@@ -713,4 +742,100 @@ test("E12 dismissing a retry sends nothing and confirming uses only the chosen m
     .poll(() => page.evaluate(() => Reflect.get(window, "testCalls")))
     .toEqual(["retry:demo:custom"]);
   await expect(page.getByRole("button", { name: "fixture-text" })).toBeVisible();
+});
+
+test("E09 first launch configures a model without sending a prompt and keeps defaults per account", async ({
+  page,
+}) => {
+  await installBridge(page);
+  await page.addInitScript(() => {
+    if (!localStorage.getItem("connected")) localStorage.setItem("fresh", "1");
+  });
+  await page.goto("/");
+  await page.getByRole("button", { name: "配置模型服务" }).click();
+  await page.getByRole("button", { name: "自定义" }).click();
+  await page.getByLabel("模型服务名称").fill("Test");
+  await page.getByLabel("模型服务端点").fill("https://provider.example.invalid/v1");
+  await page.getByLabel("API 密钥").fill(crypto.randomUUID());
+  await page.getByText("保存并继续").click();
+  await page.getByText("测试连接并获取模型").click();
+  await page.getByLabel("服务模型列表").selectOption("other");
+  await page.getByText("设为默认并开始对话").click();
+  await expect(page.getByLabel("消息输入框")).toBeEnabled();
+  await expect(page.getByRole("button", { name: "other", exact: true })).toBeVisible();
+  expect(await page.evaluate(() => Reflect.get(window, "testCalls"))).toEqual([]);
+  await page.reload();
+  await expect(page.getByText("Test · other")).toBeVisible();
+  await page.evaluate(() => localStorage.setItem("owner", "two"));
+  await page.reload();
+  await expect(page.getByText("Test · fixture-text")).toBeVisible();
+});
+
+test("E19 email verification and password recovery keep the native workspace locked", async ({
+  page,
+}) => {
+  await installBridge(page);
+  await page.addInitScript(() => {
+    localStorage.setItem("mail", "1");
+    localStorage.setItem("signed-out", "1");
+  });
+  await page.goto("/");
+  await page.getByRole("button", { name: "注册", exact: true }).click();
+  await page.getByLabel("昵称").fill("Test");
+  await page.getByLabel("邮箱").fill("test@example.invalid");
+  await page.getByLabel("密码").fill(crypto.randomUUID());
+  await page.getByRole("button", { name: "创建账号" }).click();
+  await page.getByLabel("验证码", { exact: true }).fill("123456");
+  await page.getByRole("button", { name: "确认验证邮箱" }).click();
+  await expect(page.getByText("邮箱已验证，请登录。")).toBeVisible();
+  await page.getByText("忘记密码？").click();
+  await page.getByRole("button", { name: "发送验证码" }).click();
+  await page.getByLabel("验证码", { exact: true }).fill("000000");
+  await page.getByLabel("新密码").fill(crypto.randomUUID());
+  await page.getByRole("button", { name: "确认重置密码" }).click();
+  await expect(page.getByRole("alert")).toContainText("验证码无效");
+  await page.getByLabel("验证码", { exact: true }).fill("123456");
+  await page.getByRole("button", { name: "确认重置密码" }).click();
+  await expect(page.getByText("密码已更新，请使用新密码登录。")).toBeVisible();
+  expect(await page.evaluate(() => Reflect.get(window, "testCalls"))).toEqual([
+    "verify",
+    "request-reset",
+    "reset",
+  ]);
+  expect(await page.evaluate(() => Reflect.get(window, "workspaceCalls"))).toEqual([]);
+});
+
+test("E19 browser verification uses the same-origin OTP endpoints and requires a fresh login", async ({
+  page,
+}) => {
+  const paths: string[] = [];
+  await page.route("**/api/auth/**", async (route) => {
+    const path = new URL(route.request().url()).pathname.replace("/api/auth/", "");
+    if (path === "capabilities") return route.fulfill({ json: { emailCodes: true } });
+    if (path === "get-session") return route.fulfill({ json: null });
+    paths.push(path);
+    if (path === "email-otp/verify-email")
+      return route.fulfill({ json: { status: true, token: null } });
+    return route.fulfill({ json: { success: true } });
+  });
+  await page.goto("/login");
+  await page.getByRole("button", { name: "验证邮箱", exact: true }).click();
+  await page.getByLabel("邮箱", { exact: true }).fill("sample@example.invalid");
+  await page.getByRole("button", { name: "发送验证码" }).click();
+  await page.getByLabel("验证码", { exact: true }).fill("123456");
+  await page.getByRole("button", { name: "确认验证邮箱" }).click();
+  await expect(page.getByText("邮箱已验证，请登录。")).toBeVisible();
+  await page.getByText("忘记密码？").click();
+  await page.getByRole("button", { name: "发送验证码" }).click();
+  await page.getByLabel("验证码", { exact: true }).fill("123456");
+  await page.getByLabel("新密码").fill(crypto.randomUUID());
+  await page.getByRole("button", { name: "确认重置密码" }).click();
+  await expect(page.getByText("密码已更新，请使用新密码登录。")).toBeVisible();
+  await expect(page).toHaveURL(/\/login$/);
+  expect(paths).toEqual([
+    "email-otp/send-verification-otp",
+    "email-otp/verify-email",
+    "email-otp/request-password-reset",
+    "email-otp/reset-password",
+  ]);
 });

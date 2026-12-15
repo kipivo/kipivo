@@ -1,7 +1,6 @@
 package main
 
 import (
-	"context"
 	"log"
 	"os"
 	"path/filepath"
@@ -11,14 +10,8 @@ import (
 
 	"github.com/egoist/mygo"
 	"kipivo.local/desktop/internal/account"
-	"kipivo.local/desktop/internal/agent"
-	"kipivo.local/desktop/internal/chat"
-	"kipivo.local/desktop/internal/permissions"
 	"kipivo.local/desktop/internal/provider"
-	"kipivo.local/desktop/internal/scheduler"
-	"kipivo.local/desktop/internal/storage"
 	"kipivo.local/desktop/internal/storage/sqlite"
-	"kipivo.local/desktop/internal/tools"
 )
 
 const themeFileName = "theme"
@@ -102,96 +95,18 @@ func main() {
 		mygo.Theme.SetSource(loadNativeTheme(dataDir))
 	}
 
-	creds := provider.NewOSCredentialStore(sqlite.AppIdentifier)
-	accountBridge := &Account{client: account.NewProfileClient(creds, dataDir), baseURL: os.Getenv("KIPIVO_ACCOUNT_URL")}
+	accountDir := ""
+	if dataDir != "" {
+		accountDir = filepath.Join(dataDir, "account")
+	}
+	workspace := &workspaceHost{root: dataDir, credentials: provider.NewOSCredentialStore}
+	accountBridge := &Account{
+		client:  account.NewProfileClient(provider.NewOSCredentialStore(sqlite.AppIdentifier+".account"), accountDir),
+		baseURL: os.Getenv("KIPIVO_ACCOUNT_URL"),
+		host:    workspace,
+	}
 	mygo.Intercept(accountBridge.requireSession)
-	chatBridge := &Chat{}
-	providerBridge := &Providers{}
-	permissionsBridge := &Permissions{}
-	botsBridge := &Bots{}
-	schedulesBridge := &Schedules{}
-	var closeStore func() error
-	if dataDirErr != nil {
-		chatBridge.initErr = dataDirErr
-		providerBridge.initErr = dataDirErr
-		permissionsBridge.initErr = dataDirErr
-		botsBridge.initErr = dataDirErr
-		schedulesBridge.initErr = dataDirErr
-	} else if store, err := sqlite.Open(context.Background(), dataDir); err != nil {
-		chatBridge.initErr = err
-		providerBridge.initErr = err
-		permissionsBridge.initErr = err
-		botsBridge.initErr = err
-		schedulesBridge.initErr = err
-	} else {
-		queue, queueErr := account.OpenOfflineSyncQueue(dataDir)
-		if queueErr != nil {
-			log.Print("preference queue unavailable")
-		} else {
-			accountBridge.queue = queue
-		}
-		grantStore := store.GrantStore()
-		evaluator := permissions.NewEvaluator(grantStore)
-		runMgr := agent.NewManager(store, provider.NewFixtureAdapter(provider.FixtureProviderID))
-		runMgr.SetToolRuntime(tools.NewDefaultRegistry(nil), evaluator, &tools.ProviderScopedExecutor{
-			FixtureProviderID: provider.FixtureProviderID,
-			Fixture:           tools.NewFixtureWebExecutor(),
-			Live:              tools.NewLiveWebExecutor(os.Getenv("KIPIVO_SEARCH_ENDPOINT"), nil),
-		})
-		runMgr.SetEventSink(func(ev storage.RunEvent) {
-			if accountBridge.active.Load() != nil {
-				_ = ChatRunEvent.Broadcast(ev)
-			}
-		})
-		if err := runMgr.RecoverInterrupted(context.Background()); err != nil {
-			log.Printf("recover interrupted runs: %v", err)
-		}
-		if _, _, err := sqlite.SweepPendingCleanups(context.Background(), store, dataDir, os.Remove); err != nil {
-			log.Printf("sweep pending attachment cleanups: %v", err)
-		}
-		chatSvc := chat.NewService(store)
-		schedSvc := scheduler.NewService(store, chatSvc, runMgr)
-
-		chatBridge.service = chatSvc
-		chatBridge.runs = runMgr
-		chatBridge.store = store
-		chatBridge.dataDir = dataDir
-		providerBridge.store = store
-		providerBridge.creds = creds
-		providerBridge.runs = runMgr
-		permissionsBridge.store = store
-		permissionsBridge.grants = grantStore
-		permissionsBridge.evaluator = evaluator
-		botsBridge.store = store
-		botsBridge.grants = grantStore
-		botsBridge.evaluator = evaluator
-		schedulesBridge.store = store
-		schedulesBridge.service = schedSvc
-		schedSvc.OnResult = schedulesBridge.notify
-		// Load saved providers and reconcile interrupted occurrences BEFORE starting the scheduler (0.1.5 G7).
-		if err := providerBridge.loadSaved(context.Background()); err != nil {
-			log.Printf("load saved providers: %v", err)
-		}
-		if err := schedSvc.RecoverInterruptedOccurrences(context.Background()); err != nil {
-			log.Printf("recover interrupted occurrences: %v", err)
-		}
-		schedSvc.Start(context.Background())
-		closeStore = func() error {
-			if err := schedSvc.Shutdown(context.Background()); err != nil {
-				return err
-			}
-			return store.Close()
-		}
-	}
-
-	var closeOnce sync.Once
-	cleanup := func() {
-		closeOnce.Do(func() {
-			if closeStore != nil {
-				_ = closeStore()
-			}
-		})
-	}
+	cleanup := accountBridge.shutdown
 	defer cleanup()
 
 	var (
@@ -223,7 +138,7 @@ func main() {
 		w.OnClosed(func() {
 			winMu.Lock()
 			if mainWin == w {
-				accountBridge.active.Store(nil)
+				accountBridge.lockWindow()
 				mainWin = nil
 			}
 			winMu.Unlock()
@@ -235,16 +150,15 @@ func main() {
 
 	mygo.Bind(
 		Desktop{dataDir: dataDir, applyTheme: mygo.Theme.SetSource},
-		chatBridge,
-		providerBridge,
-		permissionsBridge,
-		botsBridge,
-		schedulesBridge,
+		&workspace.chat,
+		&workspace.providers,
+		&workspace.permissions,
+		&workspace.bots,
+		&workspace.schedules,
 		accountBridge,
 	)
 	mygo.App.OnNotificationClick(func(id string) {
-		if strings.HasPrefix(id, "occ_") {
-			schedulesBridge.selectOccurrence(id)
+		if accountBridge.selectNotification(id) {
 			openMainWindow()
 		}
 	})

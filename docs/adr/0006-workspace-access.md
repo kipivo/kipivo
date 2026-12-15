@@ -14,4 +14,4 @@ The [shared layout](../../apps/desktop/src/layouts/app/app-layout.tsx) waits for
 
 A cold start needs the account service to open saved conversations. After verification, a temporary network failure leaves the current workspace usable. Logout or confirmed revocation locks it again. An overlay alone would allow protected views to load data during verification.
 
-The Next profile still owns local history and scheduled work. Signing out does not delete the profile or stop already authorized background jobs. Accounts that sign in to the same OS profile share its local workspace. Revisit storage ownership before supporting separate private workspaces on a shared profile.
+[ADR 0007](0007-account-workspaces.md) replaces the original shared workspace and background job policy. This decision still governs session verification and the login shell.

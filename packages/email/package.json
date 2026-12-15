@@ -1,0 +1,24 @@
+{
+  "name": "@kipivo/email",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts",
+    "./env": "./src/env.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@voidmix/env": "0.1.0",
+    "nodemailer": "10.6.7",
+    "zod": "4.6.7"
+  },
+  "devDependencies": {
+    "@types/bun": "1.4.5",
+    "@types/nodemailer": "8.0.2",
+    "typescript": "7.0.2",
+    "vitest": "5.1.2"
+  }
+}

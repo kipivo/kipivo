@@ -10,6 +10,7 @@ test("staged, unstaged and untracked paths include shared packages and consumers
   expect(
     detectScope(" D packages/auth/src/client.ts\0?? packages/db/drizzle/new/migration.sql\0"),
   ).toBe("api");
+  expect(detectScope("?? packages/email/src/env.ts\0")).toBe("api");
   expect(detectScope(" M README.md\0 M apps/api/src/app.ts\0")).toBe("api");
   expect(detectScope("?? .agents/skills/kipivo-api/agents/openai.yaml\0")).toBe("docs");
 });

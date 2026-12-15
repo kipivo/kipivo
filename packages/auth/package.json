@@ -11,6 +11,7 @@
   },
   "dependencies": {
     "@kipivo/db": "workspace:*",
+    "@kipivo/email": "workspace:*",
     "better-auth": "1.7.30"
   },
   "devDependencies": {

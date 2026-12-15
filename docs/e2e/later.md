@@ -35,6 +35,9 @@ Use a packaged test profile and a separate HTTP test service. First prove the lo
 4. Repeat sign-out with the service offline and with HTTP 503. When credential removal succeeds, verify local sign-out and an unconfirmed server result. Verify that no later request reuses the old session.
 5. Independently deny credential removal with and without confirmed server revocation. Check the [sign-out matrix](../plans/0.1.7.md#sign-out) in a fresh client. Pending cleanup must prevent automatic session restoration and preference replay. Restore access, retry locally, sign in as another user and deliver a late result. That user's session and settings survive.
 
+6. Repeat with Resend and SMTP separately. Require verification before the first login. Use an isolated inbox to verify the code once, reject reuse and reset the password. Verify that the previous session no longer opens a workspace. Repeat without a mail provider and check that registration still creates a session.
+7. In the same OS profile, switch from A to B and then back. Only A can see its conversations, drafts, managed files, providers, grants and scheduled runs. Verify the old scheduler stops and an A notification cannot open a B record.
+
 Use an injected credential store for deterministic failures. Record the packaged OS credential check separately.
 
 ## E20 Sync isolation

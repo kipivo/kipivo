@@ -15,7 +15,10 @@ func (a *Account) requireSession(ctx context.Context, call mygo.CallInfo, next f
 	switch service {
 	case "Account", "Desktop", "mygo:window":
 	default:
-		if a.active.Load() == nil {
+		session := a.active.Load()
+		a.gate.RLock()
+		defer a.gate.RUnlock()
+		if session == nil || a.active.Load() != session {
 			return nil, apperr.New(apperr.CodeInvalidCredentials, "account.not_signed_in")
 		}
 	}

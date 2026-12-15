@@ -31,7 +31,7 @@ export function SessionList({ baseUrl, owner }: { baseUrl: string; owner: string
       {rows.map((row) => (
         <div key={row.id} className="flex items-center justify-between gap-2">
           <span>
-            {new Date(row.createdAt).toLocaleString()} · {row.id.slice(0, 6)}
+            {row.device || "其他设备"} · {new Date(row.createdAt).toLocaleString()}
             <br />
             <span className="text-secondary">
               {new Date(row.expiresAt).toLocaleDateString()} 到期

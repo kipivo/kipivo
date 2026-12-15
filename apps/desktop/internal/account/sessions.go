@@ -3,12 +3,15 @@ package account
 import (
 	"context"
 	"encoding/json"
-	"kipivo.local/desktop/internal/apperr"
 	"net/http"
+	"strings"
+
+	"kipivo.local/desktop/internal/apperr"
 )
 
 // LoginSession is the public projection. Session tokens remain in Go.
 type LoginSession struct {
+	Device    string `json:"device"`
 	ID        string `json:"id"`
 	Current   bool   `json:"current"`
 	CreatedAt string `json:"createdAt"`
@@ -16,8 +19,25 @@ type LoginSession struct {
 }
 type sessionRow struct {
 	LoginSession
-	UserID string `json:"userId"`
-	Token  string `json:"token"`
+	UserAgent string `json:"userAgent"`
+	UserID    string `json:"userId"`
+	Token     string `json:"token"`
+}
+
+// Only return a coarse device label. The raw user agent is client supplied.
+func deviceLabel(agent string) string {
+	switch agent {
+	case "KipivoNext/darwin":
+		return "Kipivo · macOS"
+	case "KipivoNext/windows":
+		return "Kipivo · Windows"
+	case "KipivoNext/linux":
+		return "Kipivo · Linux"
+	}
+	if strings.HasPrefix(agent, "Mozilla/") {
+		return "浏览器"
+	}
+	return "其他设备"
 }
 
 func (c *Client) Sessions(ctx context.Context, base, owner, revokeID string) ([]LoginSession, error) {
@@ -53,6 +73,7 @@ func (c *Client) Sessions(ctx context.Context, base, owner, revokeID string) ([]
 		if s.UserID != owner || s.ID == "" {
 			return nil, failed
 		}
+		s.Device = deviceLabel(s.UserAgent)
 		s.Current = s.ID == current.Session.ID
 		if !s.Current && s.ID == revokeID {
 			token = s.Token

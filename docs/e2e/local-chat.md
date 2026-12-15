@@ -15,6 +15,8 @@ Check exclusive writer recovery and invalid cross-conversation parents in C11. U
 
 ## E09 Model setup
 
+Start with a new account. Choose the guided flow, save a test endpoint, load its catalog, select a model and open the composer. Expect no generation calls. Reload and verify the default. Switch to another account and verify the first account's model is absent. Separately try the offline demo without entering a key.
+
 1. Configure a fixture endpoint with a rejected credential. Expect a masked error identifying the provider. Correct it and verify the configured model and capabilities. Count validation separately from generation.
 2. Prepare a draft that fits the larger window. Switch to the smaller model and try a required input that exceeds its capacity. Preserve the draft and selection. Expect zero generation requests and an explanation of how to recover.
 3. Shorten the input explicitly and send. Verify one request to the selected endpoint. Remove the credential, reopen the conversation and check that history remains readable. A new send needs setup.

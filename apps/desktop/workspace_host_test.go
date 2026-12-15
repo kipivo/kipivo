@@ -1,0 +1,170 @@
+package main
+
+import (
+	"context"
+	"os"
+	"path/filepath"
+	"testing"
+	"time"
+
+	"github.com/egoist/mygo"
+	"kipivo.local/desktop/internal/chat"
+	"kipivo.local/desktop/internal/provider"
+	"kipivo.local/desktop/internal/storage/sqlite"
+)
+
+func testHost(t *testing.T) *Account {
+	t.Helper()
+	stores := map[string]provider.CredentialStore{}
+	h := &workspaceHost{root: t.TempDir(), credentials: func(service string) provider.CredentialStore {
+		if stores[service] == nil {
+			stores[service] = provider.NewMemoryCredentialStore()
+		}
+		return stores[service]
+	}}
+	a := &Account{host: h}
+	t.Cleanup(a.shutdown)
+	return a
+}
+
+func TestAccountWorkspaces(t *testing.T) {
+	a := testHost(t)
+	h := a.host
+	legacy := filepath.Join(h.root, "kipivo.db")
+	if err := os.WriteFile(legacy, []byte("untouched"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	first := preferenceOwner("https://one.invalid", "alice")
+	if err := a.activate(first); err != nil {
+		t.Fatal(err)
+	}
+	dir := h.chat.dataDir
+	db := h.store
+	if err := a.activate(first); err != nil || h.store != db {
+		t.Fatal("refresh replaced the workspace")
+	}
+	conv, err := h.chat.CreateConversation(chat.CreateInput{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err = h.chat.SaveDraft(conv.ID, "sample"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err = h.chat.AddTextAttachment(AddTextAttachmentInput{ConversationID: conv.ID, Name: "sample.txt", Content: "sample"}); err != nil {
+		t.Fatal(err)
+	}
+	if err = h.providers.creds.Put(context.Background(), "test", "fixture"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err = h.bots.CreateBot(CreateBotInput{Name: "Private"}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err = h.permissions.SetDefaultBotWebPermission(SetBotWebPermissionInput{Capability: "web_search", Enabled: true}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err = h.schedules.CreateSchedule(CreateScheduleInput{Name: "Private", CronExpr: "0 9 * * *", Timezone: "UTC", Prompt: "sample"}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err = a.queue.EnqueuePut(first, "dark", 0); err != nil {
+		t.Fatal(err)
+	}
+	h.schedules.notifications.Store(true)
+	a.deactivate()
+	if h.store != nil || h.schedules.service != nil || a.active.Load() != nil || a.queue != nil {
+		t.Fatal("workspace still mounted")
+	}
+	unlocked, err := sqlite.Open(context.Background(), dir)
+	if err != nil {
+		t.Fatal("prior workspace is locked", err)
+	}
+	if err = unlocked.Close(); err != nil {
+		t.Fatal(err)
+	}
+	for _, other := range []string{preferenceOwner("https://one.invalid", "bob"), preferenceOwner("https://two.invalid", "alice")} {
+		if err = a.activate(other); err != nil {
+			t.Fatal(err)
+		}
+		if list, err := h.bots.ListBots(); err != nil || len(list) != 1 {
+			t.Fatal("unexpected bots", err)
+		}
+		if grant, err := h.permissions.GetDefaultBotWebPermissions(); err != nil || grant.WebSearch {
+			t.Fatal("cross-profile grant", err)
+		}
+		if list, err := h.schedules.ListSchedules(); err != nil || len(list) != 0 {
+			t.Fatal("cross-profile schedule", err)
+		}
+		if len(a.queue.Pending(first)) != 0 {
+			t.Fatal("cross-profile queue")
+		}
+		if h.chat.dataDir == dir || h.schedules.NotificationsEnabled() || a.selectNotification(first+":occ_test") {
+			t.Fatal("another profile inherited local state")
+		}
+		if list, err := h.chat.ListConversations(chat.ListInput{}); err != nil || len(list.Items) != 0 {
+			t.Fatal("another profile inherited conversations", err)
+		}
+		if _, err := h.chat.GetConversation(conv.ID); err == nil {
+			t.Fatal("cross-profile lookup")
+		}
+		if has, _ := h.providers.creds.Has(context.Background(), "test"); has {
+			t.Fatal("cross-profile credentials")
+		}
+		a.deactivate()
+	}
+	if err = a.activate(first); err != nil {
+		t.Fatal(err)
+	}
+	if list, err := h.schedules.ListSchedules(); err != nil || len(list) != 1 {
+		t.Fatal("missing original schedule", err)
+	}
+	if grant, err := h.permissions.GetDefaultBotWebPermissions(); err != nil || !grant.WebSearch {
+		t.Fatal("missing original grant", err)
+	}
+	if len(a.queue.Pending(first)) != 1 {
+		t.Fatal("missing original queue")
+	}
+	if draft, err := h.chat.LoadDraft(conv.ID); err != nil || draft != "sample" {
+		t.Fatal("missing original draft", err)
+	}
+	if rows, err := h.chat.ListAttachments(conv.ID); err != nil || len(rows) != 1 {
+		t.Fatal("missing attachment", err)
+	}
+	if has, _ := h.providers.creds.Has(context.Background(), "test"); !has {
+		t.Fatal("missing original credential")
+	}
+	if b, err := os.ReadFile(legacy); err != nil || string(b) != "untouched" {
+		t.Fatal("legacy database changed")
+	}
+}
+
+func TestWorkspaceGateDrainsActiveCalls(t *testing.T) {
+	a := testHost(t)
+	first := preferenceOwner("https://one.invalid", "alice")
+	if err := a.activate(first); err != nil {
+		t.Fatal(err)
+	}
+	entered, leave, done := make(chan struct{}), make(chan struct{}), make(chan struct{})
+	go func() {
+		_, _ = a.requireSession(context.Background(), mygo.CallInfo{Method: "Chat.ListConversations"}, func(context.Context) (any, error) {
+			close(entered)
+			<-leave
+			return a.host.chat.ListConversations(chat.ListInput{})
+		})
+	}()
+	<-entered
+	go func() { a.deactivate(); close(done) }()
+	deadline := time.Now().Add(time.Second)
+	for a.active.Load() != nil && time.Now().Before(deadline) {
+		time.Sleep(time.Millisecond)
+	}
+	select {
+	case <-done:
+		t.Error("closed store while a call was in flight")
+	default:
+	}
+	close(leave)
+	select {
+	case <-done:
+	case <-time.After(3 * time.Second):
+		t.Fatal("workspace did not close")
+	}
+}

@@ -8,7 +8,7 @@ export function detectScope(status: string): Scope {
     const file = entry.slice(3);
     if (file.startsWith("apps/desktop/") || file.startsWith("packages/ui/")) {
       scopes.add("desktop");
-    } else if (/^(apps\/api|packages\/(db|auth))\//.test(file)) {
+    } else if (/^(apps\/api|packages\/(db|auth|email))\//.test(file)) {
       scopes.add("api");
     } else if (!file.endsWith(".md") && !file.startsWith(".agents/skills/")) {
       return "full";

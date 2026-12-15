@@ -1,5 +1,11 @@
 import { useState, type Dispatch, type SetStateAction } from "react";
-import { Providers, type ModelSpec, type ProviderView } from "../../mygo.gen";
+import {
+  Providers,
+  type SaveProviderInput,
+  type ModelSpec,
+  type ProviderView,
+} from "../../mygo.gen";
+import { AddProviderForm } from "./add-provider-form";
 import { ModelSettingsPanel } from "../chat/model-settings-panel";
 const DEFAULT_PROVIDER_ID = "fixture";
 const DEFAULT_MODEL_ID = "fixture-text";
@@ -14,6 +20,7 @@ export function ProviderPanel({
   currentModel,
   setResolvedModel,
   onDefault,
+  onStart,
 }: {
   providers: ProviderView[];
   setProviders: Dispatch<SetStateAction<ProviderView[]>>;
@@ -24,32 +31,32 @@ export function ProviderPanel({
   currentModel: ModelSpec | null;
   setResolvedModel: Dispatch<SetStateAction<ModelSpec | null>>;
   onDefault: () => void;
+  onStart?: () => void;
 }) {
   const [busy, setBusy] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [notice, setNotice] = useState("");
   const providerAvailable = providers.some((p) => p.id === selectedProviderId);
   const effectiveModel = providerAvailable ? modelId.trim() : "";
-  const [provName, setProvName] = useState("");
-  const [provEndpoint, setProvEndpoint] = useState("https://api.openai.com/v1");
-  const [provApiKey, setProvApiKey] = useState("");
-  async function handleSaveProvider() {
+  const chosen = providers.find(
+    (p) => p.id === selectedProviderId && !p.builtIn && p.hasCredential,
+  );
+  const [adding, setAdding] = useState(false);
+  const configuring = !!onStart && (!chosen || adding);
+  async function handleSaveProvider(input: SaveProviderInput) {
     setBusy(true);
     setErrorMessage(null);
     try {
-      const saved = await Providers.saveProvider({
-        displayName: provName,
-        endpoint: provEndpoint,
-        apiKey: provApiKey,
-      });
-      const list = await Providers.listProviders();
-      setProviders(list);
+      const saved = await Providers.saveProvider(input);
+      setProviders((prev) => [...prev.filter((p) => p.id !== saved.id), saved]);
       setSelectedProviderId(saved.id);
-      if (modelId === DEFAULT_MODEL_ID) setModelId("gpt-4o-mini");
-      setProvName("");
-      setProvApiKey("");
-    } catch (error) {
-      setErrorMessage(error instanceof Error ? error.message : "保存模型配置失败");
+      setModelId("");
+      setAdding(false);
+      if (!saved.hasCredential) setErrorMessage("服务已保存，请先检查系统钥匙串权限。");
+      return true;
+    } catch {
+      setErrorMessage("保存失败，请检查服务地址和系统钥匙串权限。");
+      return false;
     } finally {
       setBusy(false);
     }
@@ -78,139 +85,143 @@ export function ProviderPanel({
           {errorMessage}
         </p>
       )}
-      <div className="mt-3 space-y-2 rounded-xl border border-line bg-hover p-3 text-xs">
-        <div className="flex flex-wrap items-center gap-2">
-          <select
-            aria-label="选择模型服务"
-            value={selectedProviderId}
-            onChange={(event) => {
-              const next = event.target.value;
-              setSelectedProviderId(next);
-              if (next === DEFAULT_PROVIDER_ID) {
-                setModelId(DEFAULT_MODEL_ID);
-              } else if (modelId === DEFAULT_MODEL_ID) {
-                setModelId("gpt-4o-mini");
-              }
-            }}
-            className="min-w-0 flex-1 rounded-lg border border-line bg-canvas px-2 py-1 text-xs text-ink outline-none focus:border-accent"
-          >
-            {!providerAvailable && (
-              <option value={selectedProviderId} disabled>
-                服务不可用，请重新选择
-              </option>
+      {onStart && (
+        <div className="mb-4">
+          <p className="text-xs text-secondary">
+            {configuring ? "1 / 2　添加模型服务" : "2 / 2　选择默认模型"}
+          </p>
+          <p className="mt-2 text-sm">
+            {configuring
+              ? "连接兼容 OpenAI 的服务。密钥保存在本机系统钥匙串中。"
+              : "测试连接后从列表选择，或手动输入模型名称。开始对话后，由你发送第一条消息。"}
+          </p>
+        </div>
+      )}
+      <div className="mt-3 space-y-3 rounded-xl border border-line bg-hover p-3 text-xs">
+        {(!onStart || providers.some((p) => !p.builtIn && p.hasCredential)) && (
+          <>
+            <div className="flex flex-wrap items-center gap-2">
+              <select
+                aria-label="选择模型服务"
+                value={selectedProviderId}
+                onChange={(event) => {
+                  const next = event.target.value;
+                  setSelectedProviderId(next);
+                  if (next === DEFAULT_PROVIDER_ID) {
+                    setModelId(DEFAULT_MODEL_ID);
+                  } else {
+                    setAdding(false);
+                    setModelId("");
+                  }
+                }}
+                className="min-w-0 flex-1 rounded-lg border border-line bg-canvas px-2 py-1 text-xs text-ink outline-none focus:border-accent"
+              >
+                {!providerAvailable && (
+                  <option value={selectedProviderId} disabled>
+                    服务不可用，请重新选择
+                  </option>
+                )}
+                {onStart && (
+                  <option value="fixture" disabled>
+                    选择已保存的服务
+                  </option>
+                )}
+                {providers
+                  .filter((p) => !onStart || (!p.builtIn && p.hasCredential))
+                  .map((p) => (
+                    <option key={p.id} value={p.id}>
+                      {p.displayName}
+                      {!p.builtIn && !p.hasCredential ? "（未设密钥）" : ""}
+                    </option>
+                  ))}
+              </select>
+              {!configuring && selectedProviderId !== DEFAULT_PROVIDER_ID ? (
+                <input
+                  type="text"
+                  value={modelId}
+                  onChange={(event) => setModelId(event.target.value)}
+                  placeholder="模型名，如 gpt-4o-mini"
+                  aria-label="模型名称"
+                  className="w-36 rounded-lg border border-line bg-canvas px-2 py-1 text-xs text-ink outline-none focus:border-accent"
+                />
+              ) : null}
+            </div>
+            {!configuring && providerAvailable && selectedProviderId !== DEFAULT_PROVIDER_ID && (
+              <Catalog
+                key={selectedProviderId}
+                id={selectedProviderId}
+                endpoint={providers.find((p) => p.id === selectedProviderId)?.endpoint || ""}
+                select={setModelId}
+              />
             )}
-            {providers.map((p) => (
-              <option key={p.id} value={p.id}>
-                {p.displayName}
-                {!p.builtIn && !p.hasCredential ? "（未设密钥）" : ""}
-              </option>
-            ))}
-          </select>
-          {selectedProviderId !== DEFAULT_PROVIDER_ID ? (
-            <input
-              type="text"
-              value={modelId}
-              onChange={(event) => setModelId(event.target.value)}
-              placeholder="模型名，如 gpt-4o-mini"
-              aria-label="模型名称"
-              className="w-36 rounded-lg border border-line bg-canvas px-2 py-1 text-xs text-ink outline-none focus:border-accent"
-            />
-          ) : null}
-        </div>
-        {providerAvailable && selectedProviderId !== DEFAULT_PROVIDER_ID && (
-          <Catalog
-            key={selectedProviderId}
-            id={selectedProviderId}
-            endpoint={providers.find((p) => p.id === selectedProviderId)?.endpoint || ""}
-            select={setModelId}
-          />
+            {!configuring && (
+              <button
+                type="button"
+                disabled={
+                  !effectiveModel ||
+                  !providers.some(
+                    (p) => p.id === selectedProviderId && (p.builtIn || p.hasCredential),
+                  )
+                }
+                className="text-accent"
+                onClick={() => {
+                  try {
+                    onDefault();
+                    if (onStart) onStart();
+                    else setNotice("已保存应用默认模型");
+                  } catch {
+                    setNotice("无法保存默认模型");
+                  }
+                }}
+              >
+                {onStart ? "设为默认并开始对话" : "设为应用默认"}
+              </button>
+            )}
+            {onStart && !configuring && (
+              <button className="ml-3 text-secondary" onClick={() => setAdding(true)}>
+                添加其他服务
+              </button>
+            )}
+            {notice}
+            {!onStart && currentModel && selectedProviderId !== DEFAULT_PROVIDER_ID && (
+              <ModelSettingsPanel
+                key={JSON.stringify([selectedProviderId, effectiveModel])}
+                model={currentModel}
+                onSaved={(updated) =>
+                  setResolvedModel((prev) =>
+                    prev?.providerId === updated.providerId && prev.modelId === updated.modelId
+                      ? updated
+                      : prev,
+                  )
+                }
+              />
+            )}
+            {!onStart && providers.some((p) => !p.builtIn) ? (
+              <ul className="space-y-1">
+                {providers
+                  .filter((p) => !p.builtIn)
+                  .map((p) => (
+                    <li key={p.id} className="flex items-center justify-between gap-2 text-[11px]">
+                      <span className="truncate text-secondary">
+                        {p.displayName} · {p.endpoint}
+                      </span>
+                      <button
+                        type="button"
+                        disabled={busy}
+                        onClick={() => void handleDeleteProvider(p.id)}
+                        className="shrink-0 text-secondary hover:text-ink"
+                      >
+                        移除
+                      </button>
+                    </li>
+                  ))}
+              </ul>
+            ) : null}
+          </>
         )}
-        <button
-          type="button"
-          disabled={!effectiveModel}
-          className="text-accent"
-          onClick={() => {
-            try {
-              onDefault();
-              setNotice("已保存应用默认模型");
-            } catch {
-              setNotice("无法保存默认模型");
-            }
-          }}
-        >
-          设为应用默认
-        </button>{" "}
-        {notice}
-        {currentModel && selectedProviderId !== DEFAULT_PROVIDER_ID && (
-          <ModelSettingsPanel
-            key={JSON.stringify([selectedProviderId, effectiveModel])}
-            model={currentModel}
-            onSaved={(updated) =>
-              setResolvedModel((prev) =>
-                prev?.providerId === updated.providerId && prev.modelId === updated.modelId
-                  ? updated
-                  : prev,
-              )
-            }
-          />
+        {(!onStart || configuring) && (
+          <AddProviderForm guided={!!onStart} busy={busy} save={handleSaveProvider} />
         )}
-        {providers.some((p) => !p.builtIn) ? (
-          <ul className="space-y-1">
-            {providers
-              .filter((p) => !p.builtIn)
-              .map((p) => (
-                <li key={p.id} className="flex items-center justify-between gap-2 text-[11px]">
-                  <span className="truncate text-secondary">
-                    {p.displayName} · {p.endpoint}
-                  </span>
-                  <button
-                    type="button"
-                    disabled={busy}
-                    onClick={() => void handleDeleteProvider(p.id)}
-                    className="shrink-0 text-secondary hover:text-ink"
-                  >
-                    移除
-                  </button>
-                </li>
-              ))}
-          </ul>
-        ) : null}
-        <div className="grid gap-1.5 border-t border-line pt-2">
-          <input
-            type="text"
-            value={provName}
-            onChange={(event) => setProvName(event.target.value)}
-            placeholder="名称（如 OpenAI / DeepSeek）"
-            aria-label="模型服务名称"
-            className="rounded-lg border border-line bg-canvas px-2 py-1 text-xs text-ink outline-none focus:border-accent"
-          />
-          <input
-            type="url"
-            value={provEndpoint}
-            onChange={(event) => setProvEndpoint(event.target.value)}
-            placeholder="HTTPS Endpoint（或本机回环 HTTP）"
-            aria-label="模型服务端点"
-            className="rounded-lg border border-line bg-canvas px-2 py-1 text-xs text-ink outline-none focus:border-accent"
-          />
-          <div className="flex gap-2">
-            <input
-              type="password"
-              value={provApiKey}
-              onChange={(event) => setProvApiKey(event.target.value)}
-              placeholder="API Key（写入系统钥匙串，不落库）"
-              aria-label="API 密钥"
-              className="min-w-0 flex-1 rounded-lg border border-line bg-canvas px-2 py-1 text-xs text-ink outline-none focus:border-accent"
-            />
-            <button
-              type="button"
-              disabled={busy || !provName.trim() || !provEndpoint.trim()}
-              onClick={() => void handleSaveProvider()}
-              className="shrink-0 rounded-lg bg-ink px-2.5 py-1 text-xs font-medium text-canvas disabled:opacity-50"
-            >
-              保存
-            </button>
-          </div>
-        </div>
       </div>
     </>
   );

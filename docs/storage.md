@@ -6,6 +6,8 @@
 
 Use an OS application-data directory scoped to `dev.kipivo.next`. Resolve it in Go. Keep the database, managed attachment directory, and recoverable backups outside the app bundle. Never inspect a Canary data directory. Tests use temporary directories and a fake credential store.
 
+Each verified account uses `profiles/<owner-digest>/` under the Next root. It contains `kipivo.db`, managed files, and the pending theme sync queue. Model defaults use a per-workspace storage key. The native session credential and cleanup markers are separate from the provider keys. The [ownership decision](adr/0007-account-workspaces.md) covers previous installations and the sign-out lifecycle.
+
 One desktop process coordinates writes. Multiple windows use the same services. Establish exclusive writer ownership before recovery so another instance cannot mark live work interrupted. If ownership cannot be acquired, show a clear error or route to the running instance.
 
 ## Logical records

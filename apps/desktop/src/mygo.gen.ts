@@ -141,6 +141,13 @@ export interface CreateScheduleInput {
   missedPolicy?: string;
 }
 
+export interface EmailCodeInput {
+  action: string;
+  email: string;
+  code?: string;
+  password?: string;
+}
+
 /** ListInput pages conversation summaries ordered by last activity. */
 export interface ListInput {
   cursor?: string;
@@ -155,6 +162,7 @@ export interface ListResult {
 
 /** LoginSession is the public projection. Session tokens remain in Go. */
 export interface LoginSession {
+  device: string;
   id: string;
   current: boolean;
   createdAt: string;
@@ -488,6 +496,7 @@ export interface UpdateBotInput {
 
 /** User is the public account identity returned across the desktop bridge. */
 export interface User {
+  workspaceId?: string;
   id: string;
   name: string;
   email: string;
@@ -632,6 +641,9 @@ export const Schedules = {
  */
 export const Account = {
   cleanupPending: bind<[string], boolean>("Account.CleanupPending", (baseURL: string) => [baseURL]),
+  emailCode: bind<[EmailCodeInput], void>("Account.EmailCode", (in_: EmailCodeInput) => [in_]),
+  /** EmailCodesEnabled reads only the host's configured account service. */
+  emailCodesEnabled: bind<[], boolean>("Account.EmailCodesEnabled", () => []),
   /** LoginSessions re-resolves the target against the current owner's live session list. */
   loginSessions: bind<[string, string, string], LoginSession[]>("Account.LoginSessions", (baseURL: string, owner: string, revokeID: string) => [baseURL, owner, revokeID]),
   retryCredentialCleanup: bind<[string], void>("Account.RetryCredentialCleanup", (baseURL: string) => [baseURL]),

@@ -1,6 +1,7 @@
 import { createKipivoAuthClient } from "@kipivo/auth/client";
 
 export type AuthUser = {
+  workspaceId?: string;
   id: string;
   name: string;
   email: string;
@@ -34,7 +35,7 @@ export function normalizeAuthError(error: unknown): string {
       if (
         /account\.service_unavailable|failed to fetch|networkerror|load failed|fetch/i.test(message)
       ) {
-        return "无法连接账号服务，请确认 API（127.0.0.1:3001）已启动";
+        return "无法连接账号服务，请检查网络和服务地址";
       }
       if (/account\.session_unconfirmed/i.test(message)) {
         return "未能确认登录会话，请检查系统钥匙串权限后重新登录。";

@@ -1,10 +1,13 @@
 import { Link } from "@tanstack/react-router";
 import { isMyGo } from "mygo-runtime";
 import { KipivoIcon } from "@kipivo/ui";
+import { useSession } from "../auth/session-gate";
 import { LocalConversationsPanel } from "../chat";
 
 export function HomeView() {
-  if (isMyGo()) return <LocalConversationsPanel />;
+  const { user } = useSession();
+  if (!user) return null;
+  if (isMyGo()) return <LocalConversationsPanel workspaceId={user.workspaceId ?? user.id} />;
   return (
     <div className="w-full text-center">
       <KipivoIcon size={108} className="mx-auto block" />

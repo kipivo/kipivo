@@ -2,6 +2,7 @@ import { Link } from "@tanstack/react-router";
 import { useState, type FormEvent } from "react";
 import { KipivoIcon } from "@kipivo/ui";
 import { DesktopVersion } from "../home/desktop-version";
+import { EmailCodeForm, useEmailCodes } from "./email-code-form";
 import { SessionList } from "./session-list";
 import { PreferencePanel } from "./preference-panel";
 import { useSession } from "./session-gate";
@@ -29,13 +30,20 @@ export function AuthView({ onBack }: { onBack?: () => void } = {}) {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
 
+  const emailCodes = useEmailCodes(native, !!apiUrl && !user && !cleanup);
+  const [recovery, setRecovery] = useState<"verify" | "sent" | "reset" | null>(null);
+  const [confirmation, setConfirmation] = useState("");
+
   function handleSubmit(event: FormEvent) {
     event.preventDefault();
     if (submitting || cleanup || !apiUrl) return;
+    setConfirmation("");
     void login({
       name: mode === "sign-up" ? name.trim() : undefined,
       email: email.trim(),
       password,
+    }).then((result) => {
+      if (result === "verify" || result === "sent") setRecovery(result);
     });
     setPassword("");
   }
@@ -110,6 +118,21 @@ export function AuthView({ onBack }: { onBack?: () => void } = {}) {
               </button>
             </div>
           </div>
+        ) : recovery && !cleanup ? (
+          <EmailCodeForm
+            native={native}
+            purpose={recovery === "reset" ? "reset" : "verify"}
+            initialEmail={email}
+            sentOnSignup={recovery === "sent"}
+            onBack={(value, message) => {
+              setEmail(value);
+              setMode("sign-in");
+              setRecovery(null);
+              setPassword("");
+              setErrorMessage("");
+              setConfirmation(message ?? "");
+            }}
+          />
         ) : (
           <form onSubmit={handleSubmit}>
             <fieldset disabled={submitting || cleanup} className="min-w-0 space-y-3">
@@ -140,6 +163,7 @@ export function AuthView({ onBack }: { onBack?: () => void } = {}) {
                 </button>
               </div>
 
+              {confirmation && <output className="text-xs text-secondary">{confirmation}</output>}
               {mode === "sign-up" ? (
                 <label className="block space-y-1">
                   <span className="text-xs text-secondary">昵称</span>
@@ -202,6 +226,28 @@ export function AuthView({ onBack }: { onBack?: () => void } = {}) {
                     : "登录"}
               </button>
 
+              {emailCodes && mode === "sign-in" && (
+                <div className="flex justify-between text-xs text-secondary">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setPassword("");
+                      setRecovery("verify");
+                    }}
+                  >
+                    验证邮箱
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setPassword("");
+                      setRecovery("reset");
+                    }}
+                  >
+                    忘记密码？
+                  </button>
+                </div>
+              )}
               {errorMessage && !cleanup && (
                 <button
                   type="button"

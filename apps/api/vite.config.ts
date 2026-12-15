@@ -1,5 +1,6 @@
 import { resolve } from "node:path";
 import { postgresUrl } from "@kipivo/db/env";
+import { emailPreset, loadEmailEnv } from "@kipivo/email/env";
 import { z } from "@voidmix/env";
 import { nitro } from "nitro/vite";
 import { defineConfig, loadEnv } from "vite";
@@ -14,6 +15,7 @@ const serverSettingsSchema = z.object({
 
 const allowedServerEnvKeys = new Set([
   ...Object.keys(listenerEnv.shape),
+  ...Object.keys(emailPreset.server),
   "DATABASE_URL",
   "BETTER_AUTH_URL",
   "BETTER_AUTH_SECRET",
@@ -46,6 +48,7 @@ export function loadApiServeEnv(
     );
     throw new Error(`Invalid or missing API server settings: ${keys}.`);
   }
+  loadEmailEnv(runtimeEnv);
 }
 
 export default defineConfig(({ command, mode }) => {

@@ -152,7 +152,9 @@ function useSessionController() {
           name === undefined
             ? await auth.signIn.email({ email, password })
             : await auth.signUp.email({ name, email, password });
+        if (result.error?.code === "EMAIL_NOT_VERIFIED") return "verify";
         if (result.error) throw result.error;
+        if (name !== undefined && result.data?.token === null) return "sent";
         verified = await readUser(false, apiUrl);
         if (verified?.id !== result.data?.user?.id) verified = null;
       }
@@ -163,6 +165,8 @@ function useSessionController() {
       setUser(verified);
       await navigate({ to: "/", replace: true });
     } catch (error) {
+      if (String(error).includes("account.verify_email"))
+        return name === undefined ? "verify" : "sent";
       setErrorMessage(normalizeAuthError(error));
     } finally {
       setSubmitting(false);
@@ -239,7 +243,7 @@ export function SessionGate({ login }: { login: ReactNode }) {
   return (
     <SessionContext.Provider value={session}>
       {/* The router can publish the target location before the previous outlet detaches. */}
-      {session.user ? <Outlet /> : login}
+      {session.user ? <Outlet key={session.user.workspaceId ?? session.user.id} /> : login}
     </SessionContext.Provider>
   );
 }

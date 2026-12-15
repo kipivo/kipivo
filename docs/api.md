@@ -77,7 +77,24 @@ Cover anonymous, authenticated and revoked access in the API tests. Add a second
 
 Choose production values from measured request and upstream deadlines. Because `postgres.js` `query_timeout` cancels on the client and waits up to `cancel_timeout` (default 5 seconds) before closing a stalled socket, configure a bounded `cancel_timeout` alongside `query_timeout` (and consider a server-side `statement_timeout` via connection parameters so abandoned server work terminates promptly). Record the configured limits and observed durations in [R8](verification.md#phase-01--regression-checks). Use shorter, explicit limits in the fixture. Verify each timer independently, including which one fires when both are active. Propagate a temporary service failure for unavailable storage. Avoid classifying it as an invalid login or automatically replaying an uncertain write. Record only the stage, elapsed time and error category.
 
-## Desktop sign-in proposal
+## Email verification and recovery
+
+The API imports [`@kipivo/email/env`](../packages/email/src/env.ts) to validate server settings with `@voidmix/env`. [Vite](../apps/api/vite.config.ts) uses the preset's keys to load the root `.env` during development. Both development and the [Bun server](../apps/api/src/index.ts) call `loadEmailEnv`. The API passes the validated settings to [`createMailer`](../packages/email/src/index.ts) and gives Better Auth only the resulting callback.
+
+Choose one delivery provider in the API environment and restart the API. See [.env.example](../.env.example). Leave all `RESEND_*` and `SMTP_*` settings unset to keep password registration and login without email codes. Incomplete or mixed configuration fails startup.
+
+| Provider | Required settings               | Delivery                                                                                                                                                                                                                             |
+| -------- | ------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Resend   | `RESEND_API_KEY`, `RESEND_FROM` | Use a plain sender address on a [verified domain](https://resend.com/docs/dashboard/domains/introduction). The API calls [Send Email](https://resend.com/docs/api-reference/emails/send-email) over HTTPS with a ten-second timeout. |
+| SMTP     | `SMTP_HOST`, `SMTP_FROM`        | `SMTP_PORT` defaults to 587. Port 465 uses implicit TLS. Other ports require STARTTLS. Supply `SMTP_USER` and `SMTP_PASSWORD` together for authenticated relays.                                                                     |
+
+Keep the Resend key in the API environment. The API sends the recipient address and code to the configured provider. The client receives the same capability flag for either provider. If delivery fails, the API does not automatically switch providers or send a second message. A Resend message ID confirms acceptance. Check the recipient inbox to verify delivery.
+
+`GET /api/auth/capabilities` exposes only `emailCodes`. When enabled, [Better Auth](../packages/auth/src/server.ts) requires a verified address. Sign-up sends a six-digit code. Existing unverified accounts can request a code on the login page. Enter it within five minutes, then sign in. Password recovery uses a separate code and invalidates previous sessions on success. Verify delivery with a test mailbox before enabling email codes in production. Delivery errors use a generic log entry. Keep addresses, credentials and codes out of logs.
+
+Both desktop and browser requests to auth POST endpoints must carry the configured origin or the paired Vite origin in development. The server stores hashed codes and limits verification attempts to three. Tests inject an in-memory sender.
+
+## Desktop sign-in
 
 The [account screen](../apps/desktop/src/features/auth/auth-view.tsx) supports email and password. Browser requests use the same-origin development proxy. Native requests use the [Go account client](../apps/desktop/internal/account/client.go), which stores the session credential in the macOS Keychain. [E19](e2e/later.md#e19-account-access) covers the remaining packaged session and revocation checks. Keep origin and CSRF checks enabled.
 
