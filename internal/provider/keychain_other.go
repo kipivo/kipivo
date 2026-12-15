@@ -1,22 +1,13 @@
-//go:build !darwin
+//go:build !darwin && !linux
 
 package provider
 
-import "strings"
-
-// NewOSCredentialStore falls back to an in-memory store when no data directory
-// is provided on platforms without a native Keychain backend yet.
+// Platforms without a native credential backend keep credentials in memory.
+// Do not silently create a vault alongside its own decryption key.
 func NewOSCredentialStore(_ string) CredentialStore {
 	return NewMemoryCredentialStore()
 }
 
-// CredentialStoreFactory selects the encrypted local file vault when a data
-// directory is available, or an in-memory store for ephemeral test contexts.
-func CredentialStoreFactory(root string) func(string) CredentialStore {
-	if strings.TrimSpace(root) == "" {
-		return NewOSCredentialStore
-	}
-	return func(service string) CredentialStore {
-		return NewFileCredentialStore(root, service)
-	}
+func CredentialStoreFactory(_ string) func(string) CredentialStore {
+	return NewOSCredentialStore
 }

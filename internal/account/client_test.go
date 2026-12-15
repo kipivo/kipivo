@@ -8,6 +8,7 @@ import (
 	"net/http/httptest"
 	"testing"
 
+	"kipivo.local/kipivo/internal/apperr"
 	"kipivo.local/kipivo/internal/provider"
 )
 
@@ -285,5 +286,29 @@ func TestSessionDistinguishesMissingFromDenied(t *testing.T) {
 	}
 	if result, err := c.SignOut(t.Context(), DefaultBaseURL); err != nil || !result.LocalRemoved || result.RemoteRevoked {
 		t.Fatal("local cleanup must remain available")
+	}
+}
+
+type unavailableCredentials struct {
+	provider.CredentialStore
+	err error
+}
+
+func (s unavailableCredentials) Get(context.Context, string) (string, error) { return "", s.err }
+
+func TestSessionReportsCredentialStorageFailures(t *testing.T) {
+	for _, tc := range []struct {
+		err  error
+		want string
+	}{
+		{apperr.New(apperr.CodeInvalidCredentials, "provider.credential_reentry_required"), "account.credential_reentry_required"},
+		{apperr.New(apperr.CodeStorageUnavailable, "provider.keychain_locked"), "account.keychain_locked"},
+		{apperr.New(apperr.CodeStorageUnavailable, "provider.keychain_not_ready"), "account.keychain_not_ready"},
+	} {
+		c := NewClient(unavailableCredentials{provider.NewMemoryCredentialStore(), tc.err}, nil)
+		user, err := c.Session(t.Context(), DefaultBaseURL)
+		if user != nil || err == nil || err.Error() != "STORAGE_UNAVAILABLE: "+tc.want {
+			t.Fatalf("expected %s, got %v", tc.want, err)
+		}
 	}
 }

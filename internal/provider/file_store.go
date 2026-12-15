@@ -25,9 +25,17 @@ const (
 )
 
 var (
-	vaultLocksMu sync.Mutex
-	vaultLocks   = make(map[string]*sync.Mutex)
+	errDamagedVault = errors.New("damaged credential vault")
+	vaultLocksMu    sync.Mutex
+	vaultLocks      = make(map[string]*sync.Mutex)
 )
+
+// Distinguish a lost key or invalid ciphertext from a temporary I/O error.
+func damagedVaultError() error {
+	failure := apperr.New(apperr.CodeStorageUnavailable, "provider.keychain_read_failed")
+	failure.Cause = errDamagedVault
+	return failure
+}
 
 func lockForVault(dir string) *sync.Mutex {
 	vaultLocksMu.Lock()
@@ -41,8 +49,8 @@ func lockForVault(dir string) *sync.Mutex {
 }
 
 // FileCredentialStore persists secrets in an AES-256-GCM encrypted file under
-// <root>/vault/ with 0700/0600 permissions. It serves as the persistent store
-// on headless Linux and as a locked-Keychain fallback on macOS.
+// <root>/vault/ with 0700/0600 permissions. The key lives alongside the data.
+// Used for legacy cleanup, dev SQLite migration and tests. Never an OS fallback.
 type FileCredentialStore struct {
 	dir     string
 	service string
@@ -178,6 +186,15 @@ func (f *FileCredentialStore) Delete(ctx context.Context, ref string) error {
 	if len(svc) == 0 {
 		delete(data, f.service)
 	}
+	if len(data) == 0 {
+		// Remove the last ciphertext before its key. Never strand other services.
+		for _, name := range []string{vaultDataFile, vaultKeyFile} {
+			if err := os.Remove(filepath.Join(f.dir, name)); err != nil {
+				return apperr.New(apperr.CodeStorageUnavailable, "provider.keychain_delete_failed")
+			}
+		}
+		return nil
+	}
 	return f.writeMap(key, data)
 }
 
@@ -216,12 +233,23 @@ func (f *FileCredentialStore) loadKeyIfPresent() ([]byte, bool, error) {
 	}
 	keyPath := filepath.Join(f.dir, vaultKeyFile)
 	exists, err := f.verifyRegularFile(keyPath)
-	if err != nil || !exists {
+	if err != nil {
 		return nil, false, err
 	}
+	if !exists {
+		if present, err := f.verifyRegularFile(filepath.Join(f.dir, vaultDataFile)); err != nil {
+			return nil, false, err
+		} else if present {
+			return nil, false, damagedVaultError()
+		}
+		return nil, false, nil
+	}
 	raw, err := os.ReadFile(keyPath)
-	if err != nil || len(raw) != vaultKeyBytes {
+	if err != nil {
 		return nil, false, apperr.New(apperr.CodeStorageUnavailable, "provider.keychain_read_failed")
+	}
+	if len(raw) != vaultKeyBytes {
+		return nil, false, damagedVaultError()
 	}
 	return raw, true, nil
 }
@@ -274,15 +302,15 @@ func (f *FileCredentialStore) readMap(key []byte) (map[string]map[string]string,
 		return nil, apperr.New(apperr.CodeStorageUnavailable, "provider.keychain_read_failed")
 	}
 	if len(raw) < gcm.NonceSize() {
-		return nil, apperr.New(apperr.CodeStorageUnavailable, "provider.keychain_read_failed")
+		return nil, damagedVaultError()
 	}
 	plaintext, err := gcm.Open(nil, raw[:gcm.NonceSize()], raw[gcm.NonceSize():], nil)
 	if err != nil {
-		return nil, apperr.New(apperr.CodeStorageUnavailable, "provider.keychain_read_failed")
+		return nil, damagedVaultError()
 	}
 	out := make(map[string]map[string]string)
-	if err := json.Unmarshal(plaintext, &out); err != nil {
-		return nil, apperr.New(apperr.CodeStorageUnavailable, "provider.keychain_read_failed")
+	if err := json.Unmarshal(plaintext, &out); err != nil || out == nil {
+		return nil, damagedVaultError()
 	}
 	return out, nil
 }

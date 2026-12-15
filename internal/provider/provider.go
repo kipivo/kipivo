@@ -104,7 +104,7 @@ type Adapter interface {
 	Stream(ctx context.Context, req Request, emit func(StreamEvent) error) Outcome
 }
 
-// CredentialStore isolates OS secret storage so raw API keys stay out of SQLite.
+// CredentialStore keeps raw secrets out of the chat database.
 type CredentialStore interface {
 	Put(ctx context.Context, ref string, secret string) error
 	Get(ctx context.Context, ref string) (string, error)

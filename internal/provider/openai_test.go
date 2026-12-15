@@ -233,3 +233,41 @@ func TestOpenAIAdapterCapsToolCallCountAndArgumentSize(t *testing.T) {
 		}
 	}
 }
+
+type failingCredentialRead struct {
+	CredentialStore
+	err error
+}
+
+func (s failingCredentialRead) Get(context.Context, string) (string, error) {
+	return "", s.err
+}
+
+func TestOpenAICredentialReadFailure(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) {
+		t.Error("credential failure must stop the request")
+	}))
+	defer srv.Close()
+	for _, tc := range []struct {
+		name string
+		err  error
+		code apperr.Code
+		key  string
+	}{
+		{"locked", fmt.Errorf("private diagnostic: %w", apperr.New(apperr.CodeStorageUnavailable, "provider.keychain_locked")), apperr.CodeStorageUnavailable, "provider.keychain_locked"},
+		{"not ready", apperr.New(apperr.CodeStorageUnavailable, "provider.keychain_not_ready"), apperr.CodeStorageUnavailable, "provider.keychain_not_ready"},
+		{"legacy", apperr.New(apperr.CodeInvalidCredentials, "provider.credential_reentry_required"), apperr.CodeInvalidCredentials, "provider.credential_reentry_required"},
+		{"untyped", fmt.Errorf("private diagnostic"), apperr.CodeStorageUnavailable, "provider.credential_read_failed"},
+		{"empty", nil, apperr.CodeInvalidCredentials, "provider.missing_credentials"},
+		{"cancelled", context.Canceled, apperr.CodeRunCancelled, "run.cancelled"},
+		{"timeout", context.DeadlineExceeded, apperr.CodeProviderTimeout, "provider.timeout"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			adapter := NewOpenAIAdapter(OpenAIConfig{ID: "openai", Endpoint: srv.URL, CredentialRef: "key", Credentials: failingCredentialRead{err: tc.err}})
+			out := adapter.Stream(t.Context(), Request{Model: testOpenAIModel()}, func(StreamEvent) error { return nil })
+			if out.Err == nil || out.Err.Code != tc.code || out.Err.DisplayKey != tc.key || strings.Contains(out.Err.Error(), "private") {
+				t.Fatal("wrong credential read failure")
+			}
+		})
+	}
+}

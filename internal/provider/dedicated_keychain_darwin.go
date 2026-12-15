@@ -23,7 +23,7 @@ func CredentialStoreFactory(root string) func(string) CredentialStore {
 	dir := filepath.Join(root, "credentials")
 	if _, err := os.Lstat(dir); root == "" || os.IsNotExist(err) {
 		return func(service string) CredentialStore {
-			return newOSCredentialStoreWithFallback(root, service)
+			return guardLegacyVault(root, service, NewOSCredentialStore(service))
 		}
 	}
 	path := filepath.Join(dir, dedicatedFilename)
@@ -193,7 +193,7 @@ func (api *keychainAPI) deleteItem(kc uintptr, service, ref string) error {
 	return api.withItem(kc, service, ref, func(item uintptr) error {
 		if item != 0 {
 			if status := api.remove(item); status != 0 && status != errSecItemNotFound {
-				return apperr.New(apperr.CodeStorageUnavailable, "provider.keychain_delete_failed")
+				return keychainStatusErr(status, "provider.keychain_delete_failed")
 			}
 		}
 		return nil

@@ -206,12 +206,9 @@ func (a *OpenAIAdapter) Stream(ctx context.Context, req Request, emit func(Strea
 	if len(req.Tools) > 0 && !req.Model.Capabilities.ToolCalls {
 		return Outcome{Err: apperr.New(apperr.CodeUnsupportedCapability, "provider.tools_unsupported")}
 	}
-	if a.credentials == nil || a.credentialRef == "" {
-		return Outcome{Err: apperr.New(apperr.CodeInvalidCredentials, "provider.missing_credentials")}
-	}
-	apiKey, err := a.credentials.Get(ctx, a.credentialRef)
-	if err != nil || strings.TrimSpace(apiKey) == "" {
-		return Outcome{Err: apperr.New(apperr.CodeInvalidCredentials, "provider.missing_credentials")}
+	apiKey, failure := ReadAPIKey(ctx, a.credentials, a.credentialRef)
+	if failure != nil {
+		return Outcome{Err: failure}
 	}
 
 	body, err := buildOpenAIChatRequestBody(req)

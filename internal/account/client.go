@@ -152,9 +152,18 @@ func (c *Client) loadCookies(ctx context.Context, origin string) (string, error)
 	}
 	cookie, err := c.creds.Get(ctx, cookieRef(origin))
 	if err != nil {
-		var failure *apperr.Error
-		if errors.As(err, &failure) && failure.Code == apperr.CodeInvalidCredentials {
-			return "", nil
+		if failure, ok := errors.AsType[*apperr.Error](err); ok {
+			switch failure.DisplayKey {
+			case "provider.credential_reentry_required":
+				return "", apperr.New(apperr.CodeStorageUnavailable, "account.credential_reentry_required")
+			case "provider.keychain_not_ready":
+				return "", apperr.New(apperr.CodeStorageUnavailable, "account.keychain_not_ready")
+			case "provider.keychain_locked":
+				return "", apperr.New(apperr.CodeStorageUnavailable, "account.keychain_locked")
+			}
+			if failure.Code == apperr.CodeInvalidCredentials {
+				return "", nil
+			}
 		}
 		return "", apperr.New(apperr.CodeStorageUnavailable, "account.session_read_failed")
 	}
