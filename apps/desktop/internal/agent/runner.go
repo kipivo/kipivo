@@ -78,9 +78,29 @@ type Manager struct {
 	store    storage.Store
 	adapters map[string]provider.Adapter
 
-	mu     sync.Mutex
-	active map[string]*activeRun
-	wg     sync.WaitGroup
+	mu      sync.Mutex
+	active  map[string]*activeRun
+	onEvent func(storage.RunEvent)
+	wg      sync.WaitGroup
+}
+
+// SetEventSink registers a global callback invoked after each committed run event.
+func (m *Manager) SetEventSink(fn func(storage.RunEvent)) {
+	m.mu.Lock()
+	m.onEvent = fn
+	m.mu.Unlock()
+}
+
+func (m *Manager) emitEvent(ar *activeRun, ev storage.RunEvent) {
+	if ar != nil {
+		ar.broadcast(ev)
+	}
+	m.mu.Lock()
+	sink := m.onEvent
+	m.mu.Unlock()
+	if sink != nil {
+		sink(ev)
+	}
 }
 
 var _ RunManager = (*Manager)(nil)
@@ -509,7 +529,7 @@ func (m *Manager) executeRun(
 		if err != nil {
 			return err
 		}
-		ar.broadcast(committedEvent)
+		m.emitEvent(ar, committedEvent)
 		return nil
 	})
 
@@ -582,7 +602,7 @@ func (m *Manager) finishRun(
 		return tx.Runs().AppendEvent(ctx, committedEvent)
 	})
 	if err == nil {
-		ar.broadcast(committedEvent)
+		m.emitEvent(ar, committedEvent)
 	}
 }
 

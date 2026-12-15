@@ -1,6 +1,8 @@
 import { ClientOnly, createFileRoute, Outlet } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
+import { isMyGo } from "mygo-runtime";
 import { ThemePicker, type Theme } from "@kipivo/ui";
+import { Desktop } from "../../../mygo.gen";
 import { applyDocumentTheme, readStoredTheme, writeStoredTheme } from "../../../theme";
 
 export const Route = createFileRoute("/(app)/_layout")({
@@ -18,6 +20,9 @@ function DesktopThemePicker() {
     setTheme(next);
     applyDocumentTheme(next);
     writeStoredTheme(next);
+    if (isMyGo()) {
+      void Desktop.setTheme(next).catch(() => {});
+    }
   }
 
   return <ThemePicker value={theme} onChange={handleChange} />;

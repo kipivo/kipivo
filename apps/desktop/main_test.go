@@ -21,6 +21,37 @@ func TestDesktopInfo(t *testing.T) {
 	}
 }
 
+func TestDesktopNativeThemePersistence(t *testing.T) {
+	dir := t.TempDir()
+	if got := loadNativeTheme(dir); got != mygo.ThemeSystem {
+		t.Fatalf("expected default system theme, got %q", got)
+	}
+
+	var applied []mygo.ThemeSource
+	d := Desktop{
+		dataDir: dir,
+		applyTheme: func(src mygo.ThemeSource) {
+			applied = append(applied, src)
+		},
+	}
+
+	got, err := d.SetTheme("dark")
+	if err != nil || got != "dark" {
+		t.Fatalf("SetTheme(dark) failed: got=%q err=%v", got, err)
+	}
+	if loadNativeTheme(dir) != mygo.ThemeDark {
+		t.Fatalf("expected persisted dark theme, got %q", loadNativeTheme(dir))
+	}
+
+	got, err = d.SetTheme("invalid-value")
+	if err != nil || got != "system" {
+		t.Fatalf("SetTheme(invalid) should normalize to system, got=%q err=%v", got, err)
+	}
+	if len(applied) != 2 || applied[0] != mygo.ThemeDark || applied[1] != mygo.ThemeSystem {
+		t.Fatalf("unexpected applied themes: %+v", applied)
+	}
+}
+
 func TestChatBridgeLifecycle(t *testing.T) {
 	ctx := context.Background()
 	unready := &Chat{initErr: apperr.New(apperr.CodeStorageUnavailable, "storage.writer_locked")}

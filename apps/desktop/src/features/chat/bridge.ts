@@ -1,5 +1,6 @@
 import {
   Chat,
+  events,
   type Conversation,
   type CreateInput,
   type ListInput,
@@ -42,6 +43,7 @@ export interface ConversationClient {
   deleteConversation(conversationId: string): Promise<void>;
   startRun(input: StartRunInput): Promise<string>;
   listRunEvents(runId: string, afterSeq: number): Promise<RunEvent[]>;
+  subscribeRunEvents(runId: string, onEvent: (event: RunEvent) => void): () => void;
   cancelRun(runId: string): Promise<RunStatus>;
 }
 
@@ -55,6 +57,7 @@ export interface MyGoChatBindings {
   startRun(input: GenStartRunInput): Promise<string>;
   listRunEvents(runId: string, afterSeq: number): Promise<GenRunEvent[]>;
   cancelRun(runId: string): Promise<RunStatus>;
+  onRunEvent?: (listener: (event: GenRunEvent) => void) => () => void;
 }
 
 function toRunSummary(run: Run): RunSummary {
@@ -136,14 +139,27 @@ export function createMyGoConversationClient(
       return bindings.startRun(input);
     },
     async listRunEvents(runId, afterSeq) {
-      const events = await bindings.listRunEvents(runId, afterSeq);
-      return (events ?? []).map((ev) => ({
+      const evs = await bindings.listRunEvents(runId, afterSeq);
+      return (evs ?? []).map((ev) => ({
         runId: ev.runId,
         seq: ev.seq,
         kind: ev.kind,
         payload: ev.payload,
         createdAt: ev.createdAt,
       }));
+    },
+    subscribeRunEvents(runId, onEvent) {
+      const subscribe = bindings.onRunEvent ?? ((fn) => events.chatRunEvent.on(fn));
+      return subscribe((ev) => {
+        if (ev.runId !== runId) return;
+        onEvent({
+          runId: ev.runId,
+          seq: ev.seq,
+          kind: ev.kind,
+          payload: ev.payload,
+          createdAt: ev.createdAt,
+        });
+      });
     },
     cancelRun(runId) {
       return bindings.cancelRun(runId);

@@ -101,35 +101,53 @@ export function LocalConversationsPanel({ client }: { client?: ConversationClien
     }
   }
 
-  useEffect(() => {
-    if (!activeRunId || !selected) return;
-    let active = true;
-    const convId = selected.id;
-    let cursor = selected.cursorSeq;
+  const selectedId = selected?.id ?? null;
+  const selectedCursorSeq = selected?.cursorSeq ?? 0;
 
-    const timer = window.setInterval(() => {
-      void (async () => {
-        try {
-          const events = await gateway.listRunEvents(activeRunId, cursor);
-          if (!active || events.length === 0) return;
-          cursor = events[events.length - 1]!.seq;
-          const snap = await gateway.getConversation(convId);
-          if (!active) return;
-          setSelected(snap);
-          if (events.some((ev) => isTerminalKind(ev.kind)) || !snap.activeRun) {
-            setActiveRunId(null);
-          }
-        } catch {
-          // Next poll or manual refresh will recover.
+  useEffect(() => {
+    if (!activeRunId || !selectedId) return;
+    let active = true;
+    let cursor = selectedCursorSeq;
+
+    const refresh = async (terminal: boolean) => {
+      try {
+        const snap = await gateway.getConversation(selectedId);
+        if (!active) return;
+        setSelected(snap);
+        if (terminal || !snap.activeRun) {
+          setActiveRunId(null);
         }
-      })();
-    }, 120);
+      } catch {
+        // Recoverable via next event or manual reload.
+      }
+    };
+
+    // Attach native Go -> WebView push listener BEFORE catching up committed events.
+    const unsubscribe = gateway.subscribeRunEvents(activeRunId, (ev) => {
+      if (!active || ev.seq <= cursor) return;
+      cursor = ev.seq;
+      void refresh(isTerminalKind(ev.kind));
+    });
+
+    void (async () => {
+      try {
+        const missed = await gateway.listRunEvents(activeRunId, cursor);
+        if (!active || missed.length === 0) return;
+        const latest = missed[missed.length - 1]!;
+        if (latest.seq > cursor) {
+          cursor = latest.seq;
+          await refresh(missed.some((ev) => isTerminalKind(ev.kind)));
+        }
+      } catch {
+        // Recoverable via live events or manual reload.
+      }
+    })();
 
     return () => {
       active = false;
-      window.clearInterval(timer);
+      unsubscribe();
     };
-  }, [activeRunId, gateway, selected]);
+  }, [activeRunId, gateway, selectedCursorSeq, selectedId]);
 
   async function handleSend() {
     if (!selected) return;

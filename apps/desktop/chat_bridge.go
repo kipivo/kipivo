@@ -3,11 +3,15 @@ package main
 import (
 	"context"
 
+	"github.com/egoist/mygo"
 	"kipivo.local/desktop/internal/agent"
 	"kipivo.local/desktop/internal/apperr"
 	"kipivo.local/desktop/internal/chat"
 	"kipivo.local/desktop/internal/storage"
 )
+
+// ChatRunEvent streams committed run events from Go to all attached pages.
+var ChatRunEvent = mygo.NewEvent[storage.RunEvent]("chat:run-event")
 
 // Chat exposes local conversation and run operations over the MyGo bridge.
 type Chat struct {
