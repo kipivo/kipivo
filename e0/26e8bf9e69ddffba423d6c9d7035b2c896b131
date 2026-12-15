@@ -1,0 +1,95 @@
+.agents/skills/golang-concurrency/SKILL.md
+  s_86a6026b5270c7::t_c93eaeffe2348e 1-154
+.agents/skills/golang-concurrency/evals/evals.json
+  s_86a6026b5270c7::t_c9c29b71843144 1-358
+.agents/skills/golang-concurrency/references/channels-and-select.md
+  s_86a6026b5270c7::t_53f9fee8534e00 1-170
+.agents/skills/golang-concurrency/references/pipelines.md
+  s_86a6026b5270c7::t_45011393a85fc0 1-275
+.agents/skills/golang-concurrency/references/sync-primitives.md
+  s_86a6026b5270c7::t_cff39387c84b4b 1-342
+.agents/skills/golang-error-handling/SKILL.md
+  s_86a6026b5270c7::t_02c6ebeb35fe18 1-91
+.agents/skills/golang-error-handling/evals/evals.json
+  s_86a6026b5270c7::t_2b174fa7619d04 1-242
+.agents/skills/golang-error-handling/references/error-creation.md
+  s_86a6026b5270c7::t_4a6bfbd9234503 1-157
+.agents/skills/golang-error-handling/references/error-handling.md
+  s_86a6026b5270c7::t_cb5f4be4119c5b 1-138
+.agents/skills/golang-error-handling/references/error-wrapping.md
+  s_86a6026b5270c7::t_f272da95fac42a 1-124
+.agents/skills/golang-security/SKILL.md
+  s_86a6026b5270c7::t_b79e1a91236f3a 1-191
+.agents/skills/golang-security/evals/evals.json
+  s_86a6026b5270c7::t_c7b28676213c9c 1-595
+.agents/skills/golang-security/references/architecture.md
+  s_86a6026b5270c7::t_6251f7c02d3c6b 1-279
+.agents/skills/golang-security/references/checklist.md
+  s_86a6026b5270c7::t_82513c731071b6 1-80
+.agents/skills/golang-security/references/cookies.md
+  s_86a6026b5270c7::t_5da33af942196a 1-210
+.agents/skills/golang-security/references/cryptography.md
+  s_86a6026b5270c7::t_dd507bfa53c6c1 1-446
+.agents/skills/golang-security/references/filesystem.md
+  s_86a6026b5270c7::t_d03b7272f1148b 1-297
+.agents/skills/golang-security/references/injection.md
+  s_86a6026b5270c7::t_3419cdeb8c8054 1-332
+.agents/skills/golang-security/references/logging.md
+  s_86a6026b5270c7::t_451f12f68a4a16 1-172
+.agents/skills/golang-security/references/memory-safety.md
+  s_86a6026b5270c7::t_da13927371a535 1-251
+.agents/skills/golang-security/references/network.md
+  s_86a6026b5270c7::t_4b3b83c4d0165b 1-265
+.agents/skills/golang-security/references/secrets.md
+  s_86a6026b5270c7::t_bd8aed2cf6a101 1-200
+.agents/skills/golang-security/references/third-party.md
+  s_86a6026b5270c7::t_d4077a71beddc1 1-169
+.agents/skills/golang-security/references/threat-modeling.md
+  s_86a6026b5270c7::t_e8c69e9cf0fa01 1-201
+.agents/skills/golang-testing/SKILL.md
+  s_86a6026b5270c7::t_c07480673cd2fc 1-424
+.agents/skills/golang-testing/evals/evals.json
+  s_86a6026b5270c7::t_8a5ccb86e58f8d 1-388
+.agents/skills/golang-testing/references/benchmarks.md
+  s_86a6026b5270c7::t_868118113c3246 1-52
+.agents/skills/golang-testing/references/coverage.md
+  s_86a6026b5270c7::t_b1ec628d67a6d1 1-48
+.agents/skills/golang-testing/references/examples.md
+  s_86a6026b5270c7::t_26cc7f220be7b7 1-40
+.agents/skills/golang-testing/references/helpers.md
+  s_86a6026b5270c7::t_d4918d1e8567f9 1-42
+.agents/skills/golang-testing/references/http-testing.md
+  s_86a6026b5270c7::t_a74abc0d9fbb3d 1-84
+.agents/skills/golang-testing/references/integration-testing.md
+  s_86a6026b5270c7::t_bc363a362796b0 1-195
+.agents/skills/golang-testing/references/mocking.md
+  s_86a6026b5270c7::t_9465c6656e8ece 1-213
+AGENTS.md
+  s_c5811be47a57dd::t_0418e132301f21 18
+skills-lock.json
+  s_86a6026b5270c7::t_d6dd756627c676 3-16,24-37
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.6.24",
+  "base_commit_sha": "e026e8bf9e69ddffba423d6c9d7035b2c896b131",
+  "prompts": {},
+  "sessions": {
+    "s_86a6026b5270c7": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a279ad-cc4e-7693-a12d-4a062cb6d7a5",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "Zack <heyloyep@gmail.com>"
+    },
+    "s_c5811be47a57dd": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a27a21-c0da-7791-8b64-9117e6720879",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "Zack <heyloyep@gmail.com>"
+    }
+  }
+}
