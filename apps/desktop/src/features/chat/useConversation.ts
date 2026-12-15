@@ -1,4 +1,5 @@
 import { useState, useRef, useMemo } from "react";
+import { formatAppError } from "../../lib/app-error";
 import { useAttachments } from "./useAttachments";
 import { isNotFoundError, type ConversationClient } from "./bridge";
 import { useCleanup } from "./useCleanup";
@@ -51,12 +52,14 @@ export function useConversation(
   const pending = useRef(new Map<string, StartRunInput>());
   const positions = useRef(new Map<string, ReadingPosition>());
   const lock = useRef(false);
+  const openSeq = useRef(0);
   const toolTimeline = useMemo(
     () => applyRunEventsToTimeline([], selected?.toolEvents ?? []),
     [selected?.toolEvents],
   );
   useRunSubscription(gateway, selected, setSelected, setErrorMessage);
   function leave() {
+    openSeq.current++;
     setSelected(null);
     setEditing(null);
     setWebScope("");
@@ -69,6 +72,7 @@ export function useConversation(
     void drafts.restore(snap.id);
   }
   async function handleCreate() {
+    const seq = ++openSeq.current;
     setBusy(true);
     setErrorMessage(null);
     try {
@@ -78,30 +82,32 @@ export function useConversation(
       });
       const snap = await gateway.getConversation(created.id);
       include(created);
-      openSnapshot(snap);
+      if (seq === openSeq.current) openSnapshot(snap);
     } catch (error) {
-      setErrorMessage(error instanceof Error ? error.message : "创建对话失败");
+      if (seq === openSeq.current) setErrorMessage(formatAppError(error, "创建对话失败"));
     } finally {
-      setBusy(false);
+      if (seq === openSeq.current) setBusy(false);
     }
   }
 
   async function handleOpen(id: string) {
+    const seq = ++openSeq.current;
     setBusy(true);
     setErrorMessage(null);
     try {
       const snap = await gateway.getConversation(id);
-      openSnapshot(snap);
+      if (seq === openSeq.current) openSnapshot(snap);
     } catch (error) {
+      if (seq !== openSeq.current) return;
       if (isNotFoundError(error)) {
         setSelected(null);
 
         reloadList();
         return;
       }
-      setErrorMessage(error instanceof Error ? error.message : "无法打开对话");
+      setErrorMessage(formatAppError(error, "无法打开对话"));
     } finally {
-      setBusy(false);
+      if (seq === openSeq.current) setBusy(false);
     }
   }
   async function handleResolveApproval(
@@ -120,7 +126,7 @@ export function useConversation(
         capabilities,
       });
     } catch (error) {
-      setErrorMessage(error instanceof Error ? error.message : "提交工具审批失败");
+      setErrorMessage(formatAppError(error, "提交工具审批失败"));
     } finally {
       setResolvingCallId(null);
     }
@@ -214,7 +220,7 @@ export function useConversation(
       const snap = await gateway.getConversation(selected.id);
       setSelected(snap);
     } catch (error) {
-      setErrorMessage(error instanceof Error ? error.message : "停止失败");
+      setErrorMessage(formatAppError(error, "停止失败"));
     } finally {
       setBusy(false);
     }
@@ -234,7 +240,7 @@ export function useConversation(
       setEditing(null);
       setSelected(snap);
     } catch (error) {
-      setErrorMessage(error instanceof Error ? error.message : "切换版本失败");
+      setErrorMessage(formatAppError(error, "切换版本失败"));
     } finally {
       setBusy(false);
     }
@@ -273,7 +279,7 @@ export function useConversation(
       });
       setSelected(snap);
     } catch (error) {
-      setErrorMessage(error instanceof Error ? error.message : "恢复原文失败");
+      setErrorMessage(formatAppError(error, "恢复原文失败"));
     } finally {
       setBusy(false);
     }
@@ -315,7 +321,7 @@ export function useConversation(
       forget(id);
       if (selected?.id === id) leave();
     } catch (error) {
-      setErrorMessage(error instanceof Error ? error.message : "删除对话失败");
+      setErrorMessage(formatAppError(error, "删除对话失败"));
     } finally {
       setBusy(false);
     }

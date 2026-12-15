@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { formatAppError } from "../../lib/app-error";
 import { Schedules, type Schedule, type ScheduleOccurrence } from "../../mygo.gen";
 const HISTORY_LIMIT = 5;
 const POLL_MS = 3000;
@@ -103,7 +104,7 @@ export function SchedulePanel({
       setSchedName("");
       setSchedPrompt("");
     } catch (error) {
-      setErrorMessage(error instanceof Error ? error.message : "创建定时任务失败");
+      setErrorMessage(formatAppError(error, "创建定时任务失败"));
     } finally {
       setBusy(false);
     }
@@ -116,21 +117,21 @@ export function SchedulePanel({
       const updated = await Schedules.setScheduleEnabled(id, enabled);
       setSchedules((prev) => prev.map((s) => (s.id === updated.id ? updated : s)));
     } catch (error) {
-      setErrorMessage(error instanceof Error ? error.message : "更新定时任务失败");
+      setErrorMessage(formatAppError(error, "更新定时任务失败"));
     } finally {
       setBusy(false);
     }
   }
 
   async function handleDeleteSchedule(id: string) {
+    if (!window.confirm("删除定时任务及执行记录？")) return;
     setBusy(true);
     setErrorMessage(null);
     try {
-      if (!window.confirm("删除定时任务及执行记录？")) return;
       await Schedules.deleteSchedule(id);
       setSchedules((prev) => prev.filter((s) => s.id !== id));
     } catch (error) {
-      setErrorMessage(error instanceof Error ? error.message : "删除定时任务失败");
+      setErrorMessage(formatAppError(error, "删除定时任务失败"));
     } finally {
       setBusy(false);
     }
@@ -295,7 +296,11 @@ export function SchedulePanel({
                               ["conversation_prepare_failed", "start_failed"].includes(
                                 occ.reason ?? "",
                               ) && (
-                                <button disabled={busy} onClick={() => void retry(occ)}>
+                                <button
+                                  type="button"
+                                  disabled={busy}
+                                  onClick={() => void retry(occ)}
+                                >
                                   重试本次
                                 </button>
                               )}

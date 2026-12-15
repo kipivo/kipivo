@@ -603,3 +603,50 @@ func TestSearchEscapesLikeWildcardsAndPreservesUTF8Snippets(t *testing.T) {
 		t.Fatalf("expected valid UTF-8 snippet, got %q", cjkHits[0].Snippet)
 	}
 }
+
+func TestUpdateCompletionStateConsolidatesStreamedPartsForSearch(t *testing.T) {
+	ctx := context.Background()
+	store, err := Open(ctx, t.TempDir())
+	if err != nil {
+		t.Fatalf("open sqlite: %v", err)
+	}
+	defer store.Close()
+
+	if err := store.Conversations().Create(ctx, storage.Conversation{ID: "conv_stream", BotID: DefaultBotID, Title: "Stream"}); err != nil {
+		t.Fatalf("create conv: %v", err)
+	}
+	if err := store.Messages().Create(ctx, storage.Message{
+		ID:              "msg_stream",
+		ConversationID:  "conv_stream",
+		Role:            storage.RoleAssistant,
+		Position:        1,
+		CompletionState: storage.CompletionPending,
+		Parts:           []storage.MessagePart{{Ordinal: 0, Kind: storage.PartKindText, Content: "Type"}},
+	}); err != nil {
+		t.Fatalf("create msg: %v", err)
+	}
+	for i, chunk := range []string{"Script ", "跨分", "片检索"} {
+		if err := store.Messages().AppendPart(ctx, storage.MessagePart{
+			MessageID: "msg_stream",
+			Ordinal:   i + 1,
+			Kind:      storage.PartKindText,
+			Content:   chunk,
+		}); err != nil {
+			t.Fatalf("append part %d: %v", i, err)
+		}
+	}
+	if err := store.Messages().UpdateCompletionState(ctx, "msg_stream", storage.CompletionComplete); err != nil {
+		t.Fatalf("complete msg: %v", err)
+	}
+
+	msgs, err := store.Messages().ListByConversation(ctx, "conv_stream")
+	if err != nil || len(msgs) != 1 || len(msgs[0].Parts) != 1 || msgs[0].Parts[0].Content != "TypeScript 跨分片检索" {
+		t.Fatalf("expected 1 consolidated part, got %+v err=%v", msgs, err)
+	}
+	for _, query := range []string{"TypeScript", "跨分片检索"} {
+		hits, err := store.Messages().Search(ctx, query, "", 10)
+		if err != nil || len(hits) != 1 || hits[0].MessageID != "msg_stream" {
+			t.Fatalf("expected hit for %q after consolidation, got %+v err=%v", query, hits, err)
+		}
+	}
+}

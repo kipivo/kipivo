@@ -548,6 +548,74 @@ func (r *messageRepo) UpdateCompletionState(ctx context.Context, messageID strin
 	if err != nil {
 		return wrapStorageErr("storage.message_completion_update_failed", err)
 	}
+	if state != storage.CompletionPending {
+		if err := r.consolidateTextParts(ctx, messageID); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// consolidateTextParts merges consecutive streamed text deltas into a single
+// part and refreshes messages_fts so cross-token search matches reliably.
+func (r *messageRepo) consolidateTextParts(ctx context.Context, messageID string) error {
+	rows, err := r.q.QueryContext(ctx, `
+		SELECT ordinal, kind, content
+		FROM message_parts
+		WHERE message_id = ?
+		ORDER BY ordinal ASC
+	`, messageID)
+	if err != nil {
+		return wrapStorageErr("storage.message_parts_read_failed", err)
+	}
+	var parts []storage.MessagePart
+	for rows.Next() {
+		var (
+			p    storage.MessagePart
+			kind string
+		)
+		if err := rows.Scan(&p.Ordinal, &kind, &p.Content); err != nil {
+			rows.Close()
+			return wrapStorageErr("storage.message_parts_scan_failed", err)
+		}
+		p.MessageID = messageID
+		p.Kind = storage.MessagePartKind(kind)
+		parts = append(parts, p)
+	}
+	if err := rows.Err(); err != nil {
+		rows.Close()
+		return wrapStorageErr("storage.message_parts_read_failed", err)
+	}
+	rows.Close()
+
+	if len(parts) <= 1 {
+		return nil
+	}
+
+	merged := make([]storage.MessagePart, 0, len(parts))
+	for _, p := range parts {
+		if p.Kind == storage.PartKindText && len(merged) > 0 && merged[len(merged)-1].Kind == storage.PartKindText {
+			merged[len(merged)-1].Content += p.Content
+			continue
+		}
+		p.Ordinal = len(merged)
+		merged = append(merged, p)
+	}
+	if len(merged) == len(parts) {
+		return nil
+	}
+
+	if _, err := r.q.ExecContext(ctx, `DELETE FROM messages_fts WHERE message_id = ?`, messageID); err != nil {
+		return wrapStorageErr("storage.message_fts_cleanup_failed", err)
+	}
+	if _, err := r.q.ExecContext(ctx, `DELETE FROM message_parts WHERE message_id = ?`, messageID); err != nil {
+		return wrapStorageErr("storage.message_parts_cleanup_failed", err)
+	}
+	for _, p := range merged {
+		if err := r.AppendPart(ctx, p); err != nil {
+			return err
+		}
+	}
 	return nil
 }
 

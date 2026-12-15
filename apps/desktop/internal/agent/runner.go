@@ -836,7 +836,12 @@ func (m *Manager) executeRun(
 			break
 		}
 		if step >= maxToolSteps {
-			// Stop within the configured step budget without sending an over-budget request.
+			// Stop within the configured step budget and fail explicitly rather than
+			// reporting a completed run without a final assistant answer.
+			outcome = provider.Outcome{
+				Usage: outcome.Usage,
+				Err:   apperr.New(apperr.CodeUnsupportedCapability, "run.max_tool_steps"),
+			}
 			break
 		}
 

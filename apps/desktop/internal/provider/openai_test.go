@@ -194,3 +194,42 @@ func TestOpenAIAdapterDoesNotFollowRedirects(t *testing.T) {
 		t.Fatalf("redirect target should never be contacted, got %d hits", targetHits.Load())
 	}
 }
+
+func TestOpenAIAdapterCapsToolCallCountAndArgumentSize(t *testing.T) {
+	ctx := context.Background()
+	creds := NewMemoryCredentialStore()
+	_ = creds.Put(ctx, "key:openai", "sk-test")
+
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "text/event-stream")
+		switch r.Header.Get("X-Client-Request-Id") {
+		case "too-many-tools":
+			for i := 0; i <= maxToolCallsPerStep; i++ {
+				fmt.Fprintf(w, "data: {\"choices\":[{\"delta\":{\"tool_calls\":[{\"index\":%d,\"id\":\"c%d\",\"function\":{\"name\":\"web_search\",\"arguments\":\"{}\"}}]}}]}\n\n", i, i)
+			}
+		case "oversized-args":
+			big := strings.Repeat("a", 64*1024)
+			for i := 0; i < 5; i++ {
+				fmt.Fprintf(w, "data: {\"choices\":[{\"delta\":{\"tool_calls\":[{\"index\":0,\"id\":\"c0\",\"function\":{\"name\":\"web_search\",\"arguments\":%q}}]}}]}\n\n", big)
+			}
+		}
+		fmt.Fprint(w, "data: [DONE]\n\n")
+	}))
+	defer srv.Close()
+
+	adapter := NewOpenAIAdapter(OpenAIConfig{
+		ID:            "openai",
+		Endpoint:      srv.URL,
+		CredentialRef: "key:openai",
+		Credentials:   creds,
+		Models:        []ModelSpec{testOpenAIModel()},
+		HTTPClient:    srv.Client(),
+	})
+
+	for _, reqID := range []string{"too-many-tools", "oversized-args"} {
+		out := adapter.Stream(ctx, Request{RequestID: reqID, Model: testOpenAIModel()}, func(StreamEvent) error { return nil })
+		if out.Err == nil || out.Err.DisplayKey != "provider.invalid_tool_arguments" {
+			t.Fatalf("%s: expected provider.invalid_tool_arguments, got %+v", reqID, out)
+		}
+	}
+}

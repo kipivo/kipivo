@@ -133,7 +133,7 @@ func TestRunManagerSendIdempotencyConflictBusyAndStaleSelection(t *testing.T) {
 	if err != nil {
 		t.Fatalf("GetConversation failed: %v", err)
 	}
-	if len(snap.SelectedPath) != 2 || len(snap.SelectedPath[1].Parts) != 3 {
+	if len(snap.SelectedPath) != 2 || len(snap.SelectedPath[1].Parts) != 1 || snap.SelectedPath[1].Parts[0].Content != "chunk-1 chunk-2 chunk-3" {
 		t.Fatalf("unexpected persisted path: %+v", snap.SelectedPath)
 	}
 	if snap.SelectedPath[1].CompletionState != storage.CompletionComplete {

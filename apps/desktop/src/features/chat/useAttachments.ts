@@ -1,4 +1,5 @@
-import { useState, useEffect, type ChangeEvent } from "react";
+import { useState, useEffect, useRef, type ChangeEvent } from "react";
+import { formatAppError } from "../../lib/app-error";
 import { Chat, type Attachment } from "../../mygo.gen";
 
 export function useAttachments(
@@ -11,8 +12,10 @@ export function useAttachments(
     id: null,
     files: [],
   });
+  const selectedIdRef = useRef(selectedId);
   const attachments = state.id === selectedId ? state.files : [];
   useEffect(() => {
+    selectedIdRef.current = selectedId;
     if (!selectedId) return;
     let active = true;
     Chat.listAttachments(selectedId).then(
@@ -34,7 +37,8 @@ export function useAttachments(
   async function handleAttachFile(event: ChangeEvent<HTMLInputElement>) {
     const file = event.target.files?.[0];
     event.target.value = "";
-    if (!file || !selectedId) return;
+    const targetId = selectedId;
+    if (!file || !targetId) return;
     if (file.size === 0 || file.size > 256 * 1024) {
       setErrorMessage("仅支持 256 KB 以内的非空文本附件");
       return;
@@ -44,35 +48,52 @@ export function useAttachments(
     try {
       const content = await file.text();
       const added = await Chat.addTextAttachment({
-        conversationId: selectedId,
+        conversationId: targetId,
         name: file.name,
         mimeType: file.type || "text/plain",
         content,
       });
-      setState({ id: selectedId, files: [...attachments, added] });
+      if (selectedIdRef.current === targetId) {
+        setState((prev) =>
+          prev.id === targetId
+            ? { id: targetId, files: [...prev.files, added] }
+            : { id: targetId, files: [added] },
+        );
+      }
     } catch (error) {
-      setErrorMessage(error instanceof Error ? error.message : "添加附件失败");
+      if (selectedIdRef.current === targetId) {
+        setErrorMessage(formatAppError(error, "添加附件失败"));
+      }
     } finally {
       setBusy(false);
     }
   }
 
   async function handleDeleteAttachment(attachmentId: string) {
-    if (!selectedId) return;
+    const targetId = selectedId;
+    if (!targetId) return;
+    const file = attachments.find((a) => a.id === attachmentId);
+    if (
+      !file ||
+      !window.confirm("移除附件「" + file.name + "」？不再用于后续对话，原始文件会保留。")
+    )
+      return;
     setBusy(true);
     setErrorMessage(null);
     try {
-      const file = attachments.find((a) => a.id === attachmentId);
-      if (
-        !file ||
-        !window.confirm("移除附件「" + file.name + "」？不再用于后续对话，原始文件会保留。")
-      )
-        return;
-      await Chat.deleteAttachment(selectedId, attachmentId);
+      await Chat.deleteAttachment(targetId, attachmentId);
       await refreshCleanup();
-      setState({ id: selectedId, files: attachments.filter((a) => a.id !== attachmentId) });
+      if (selectedIdRef.current === targetId) {
+        setState((prev) =>
+          prev.id === targetId
+            ? { id: targetId, files: prev.files.filter((a) => a.id !== attachmentId) }
+            : prev,
+        );
+      }
     } catch (error) {
-      setErrorMessage(error instanceof Error ? error.message : "删除附件失败");
+      if (selectedIdRef.current === targetId) {
+        setErrorMessage(formatAppError(error, "删除附件失败"));
+      }
     } finally {
       setBusy(false);
     }

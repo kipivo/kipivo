@@ -189,6 +189,11 @@ type openAIStreamChunk struct {
 	} `json:"usage"`
 }
 
+const (
+	maxToolCallsPerStep   = 32
+	maxToolArgumentsBytes = 256 * 1024
+)
+
 type pendingToolCall struct {
 	id   string
 	name string
@@ -343,8 +348,20 @@ func (a *OpenAIAdapter) Stream(ctx context.Context, req Request, emit func(Strea
 			}
 		}
 		for _, tc := range choice.Delta.ToolCalls {
+			if tc.Index < 0 {
+				return Outcome{
+					Usage: lastUsage,
+					Err:   apperr.New(apperr.CodeProviderUnavailable, "provider.invalid_tool_arguments"),
+				}
+			}
 			entry, ok := toolFragments[tc.Index]
 			if !ok {
+				if len(toolFragments) >= maxToolCallsPerStep {
+					return Outcome{
+						Usage: lastUsage,
+						Err:   apperr.New(apperr.CodeProviderUnavailable, "provider.invalid_tool_arguments"),
+					}
+				}
 				entry = &pendingToolCall{}
 				toolFragments[tc.Index] = entry
 			}
@@ -355,6 +372,12 @@ func (a *OpenAIAdapter) Stream(ctx context.Context, req Request, emit func(Strea
 				entry.name = tc.Function.Name
 			}
 			if tc.Function.Arguments != "" {
+				if entry.args.Len()+len(tc.Function.Arguments) > maxToolArgumentsBytes {
+					return Outcome{
+						Usage: lastUsage,
+						Err:   apperr.New(apperr.CodeProviderUnavailable, "provider.invalid_tool_arguments"),
+					}
+				}
 				entry.args.WriteString(tc.Function.Arguments)
 			}
 		}

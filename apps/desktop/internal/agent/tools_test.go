@@ -696,11 +696,15 @@ func TestToolLoopStopsAtConfiguredMaxToolSteps(t *testing.T) {
 	}
 	defer sub.Close()
 
-	waitForEventKind(t, sub, storage.EventRunCompleted)
+	waitForEventKind(t, sub, storage.EventRunFailed)
 	mgr.Wait()
 
 	if hits != 2 {
 		t.Fatalf("expected tool loop to stop at maxToolSteps=2, got %d requests", hits)
+	}
+	finished, err := store.Runs().Get(ctx, runID)
+	if err != nil || finished.Status != storage.RunStatusFailed {
+		t.Fatalf("expected run to fail at maxToolSteps, got %+v err=%v", finished, err)
 	}
 }
 
