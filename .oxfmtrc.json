@@ -11,6 +11,7 @@
     "**/mygo.gen.ts",
     "packages/db/drizzle/**",
     ".agents/skills/**",
+    ".claude/skills/**",
     "bun.lock"
   ]
 }

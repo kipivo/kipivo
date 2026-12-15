@@ -4,6 +4,7 @@
   "categories": { "correctness": "error" },
   "ignorePatterns": [
     ".agents/skills/**",
+    ".claude/skills/**",
     "**/dist/**",
     "**/build/**",
     "**/.mygo/**",
