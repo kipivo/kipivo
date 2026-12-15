@@ -1,0 +1,16 @@
+apps/desktop/internal/agent/bot_context_014_test.go
+  h_f0766e80fd3864 1-177
+apps/desktop/internal/agent/runner.go
+  h_f0766e80fd3864 11,675-685,687-688,690-694,696-725,727
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.6.24",
+  "base_commit_sha": "e3c6cc39c92624169f63ba48f185f1f55c923247",
+  "prompts": {},
+  "humans": {
+    "h_f0766e80fd3864": {
+      "author": "Zack <heyloyep@gmail.com>"
+    }
+  }
+}
