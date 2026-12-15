@@ -1,0 +1,141 @@
+import { describe, expect, test, vi } from "vitest";
+import type { Snapshot } from "../../../mygo.gen";
+import {
+  createMyGoConversationClient,
+  isNotFoundError,
+  normalizeSnapshot,
+  type MyGoChatBindings,
+} from "../bridge";
+
+describe("desktop chat bridge adapter", () => {
+  test("normalizeSnapshot flattens conversation metadata and defaults empty collections", () => {
+    const raw: Snapshot = {
+      conversation: {
+        id: "conv_1",
+        botId: "bot_default",
+        title: "Offline chat",
+        activeLeafMessageId: "m2",
+        selectionRevision: 3,
+        nextPosition: 3,
+        lastActivityAt: "2026-12-15T12:00:00Z",
+        createdAt: "2026-12-15T11:59:00Z",
+      },
+      selectedPath: [
+        {
+          id: "m1",
+          conversationId: "conv_1",
+          role: "user",
+          position: 1,
+          completionState: "complete",
+          parts: [{ messageId: "m1", ordinal: 0, kind: "text", content: "hi" }],
+          createdAt: "2026-12-15T11:59:10Z",
+        },
+      ],
+      siblings: [{ messageId: "m1", siblingIds: ["m1"], index: 0 }],
+      cursorSeq: 0,
+    };
+
+    const normalized = normalizeSnapshot(raw);
+    expect(normalized.id).toBe("conv_1");
+    expect(normalized.selectionRevision).toBe(3);
+    expect(normalized.activeLeafMessageId).toBe("m2");
+    expect(normalized.selectedPath).toHaveLength(1);
+    expect(normalized.activeRun).toBeNull();
+  });
+
+  test("createMyGoConversationClient delegates CRUD operations through generated bindings", async () => {
+    const bindings: MyGoChatBindings = {
+      createConversation: vi.fn(async (input) => ({
+        id: "conv_new",
+        botId: input.botId ?? "bot_default",
+        title: input.title ?? "",
+        selectionRevision: 1,
+        nextPosition: 1,
+        lastActivityAt: "2026-12-15T12:00:00Z",
+        createdAt: "2026-12-15T12:00:00Z",
+      })),
+      listConversations: vi.fn(async () => ({
+        items: [
+          {
+            id: "conv_new",
+            botId: "bot_default",
+            title: "Hello",
+            lastActivityAt: "2026-12-15T12:00:00Z",
+          },
+        ],
+      })),
+      getConversation: vi.fn(async (id) => ({
+        conversation: {
+          id,
+          botId: "bot_default",
+          title: "Hello",
+          selectionRevision: 1,
+          nextPosition: 1,
+          lastActivityAt: "2026-12-15T12:00:00Z",
+          createdAt: "2026-12-15T12:00:00Z",
+        },
+        selectedPath: [],
+        siblings: [],
+        cursorSeq: 0,
+      })),
+      selectBranch: vi.fn(async (input) => ({
+        conversation: {
+          id: input.conversationId,
+          botId: "bot_default",
+          title: "Hello",
+          activeLeafMessageId: input.targetMessageId,
+          selectionRevision: input.expectedRevision + 1,
+          nextPosition: 2,
+          lastActivityAt: "2026-12-15T12:00:00Z",
+          createdAt: "2026-12-15T12:00:00Z",
+        },
+        selectedPath: [],
+        siblings: [],
+        cursorSeq: 0,
+      })),
+      saveLocalAnswerEdit: vi.fn(async (input) => ({
+        conversation: {
+          id: input.conversationId,
+          botId: "bot_default",
+          title: "Hello",
+          selectionRevision: 1,
+          nextPosition: 2,
+          lastActivityAt: "2026-12-15T12:00:00Z",
+          createdAt: "2026-12-15T12:00:00Z",
+        },
+        selectedPath: [],
+        siblings: [],
+        cursorSeq: 0,
+      })),
+      deleteConversation: vi.fn(async () => {}),
+    };
+
+    const client = createMyGoConversationClient(bindings);
+    const created = await client.createConversation({ title: "Hello" });
+    expect(created.id).toBe("conv_new");
+
+    const listed = await client.listConversations({ limit: 20 });
+    expect(listed.items).toHaveLength(1);
+
+    const snap = await client.getConversation("conv_new");
+    expect(snap.id).toBe("conv_new");
+
+    const switched = await client.selectBranch({
+      conversationId: "conv_new",
+      targetMessageId: "m2",
+      mode: "restore_subtree",
+      expectedRevision: 1,
+    });
+    expect(switched.selectionRevision).toBe(2);
+
+    await client.deleteConversation("conv_new");
+    expect(bindings.deleteConversation).toHaveBeenCalledWith("conv_new");
+  });
+
+  test("isNotFoundError recognizes missing or deleted conversation errors", () => {
+    expect(isNotFoundError(new Error("STORAGE_UNAVAILABLE: chat.conversation_not_found"))).toBe(
+      true,
+    );
+    expect(isNotFoundError(new Error("STORAGE_UNAVAILABLE: storage.writer_locked"))).toBe(false);
+  });
+});

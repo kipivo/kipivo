@@ -1,0 +1,125 @@
+import {
+  Chat,
+  type CreateInput,
+  type ListInput,
+  type ListResult,
+  type Run,
+  type SaveLocalAnswerEditInput,
+  type SelectBranchInput,
+  type Snapshot,
+  type Conversation,
+} from "../../mygo.gen";
+import type {
+  BranchSelectionMode,
+  ConversationSnapshot,
+  ConversationSummary,
+  RunSummary,
+} from "./types";
+
+export interface ConversationClient {
+  createConversation(input?: { botId?: string; title?: string }): Promise<ConversationSummary>;
+  listConversations(input?: {
+    cursor?: string;
+    limit?: number;
+  }): Promise<{ items: ConversationSummary[]; nextCursor?: string }>;
+  getConversation(conversationId: string): Promise<ConversationSnapshot>;
+  selectBranch(input: {
+    conversationId: string;
+    targetMessageId: string;
+    mode: BranchSelectionMode;
+    expectedRevision: number;
+  }): Promise<ConversationSnapshot>;
+  saveLocalAnswerEdit(input: {
+    conversationId: string;
+    messageId: string;
+    content: string | null;
+  }): Promise<ConversationSnapshot>;
+  deleteConversation(conversationId: string): Promise<void>;
+}
+
+export interface MyGoChatBindings {
+  createConversation(input: CreateInput): Promise<Conversation>;
+  listConversations(input: ListInput): Promise<ListResult>;
+  getConversation(conversationId: string): Promise<Snapshot>;
+  selectBranch(input: SelectBranchInput): Promise<Snapshot>;
+  saveLocalAnswerEdit(input: SaveLocalAnswerEditInput): Promise<Snapshot>;
+  deleteConversation(conversationId: string): Promise<void>;
+}
+
+function toRunSummary(run: Run): RunSummary {
+  return {
+    id: run.id,
+    conversationId: run.conversationId,
+    inputMessageId: run.inputMessageId,
+    providerId: run.providerId,
+    modelId: run.modelId,
+    status: run.status,
+    errorCode: run.errorCode ?? null,
+    lastSeq: run.lastSeq,
+    previousRunId: run.previousRunId ?? null,
+  };
+}
+
+export function normalizeSnapshot(snapshot: Snapshot): ConversationSnapshot {
+  return {
+    id: snapshot.conversation.id,
+    botId: snapshot.conversation.botId,
+    title: snapshot.conversation.title,
+    activeLeafMessageId: snapshot.conversation.activeLeafMessageId ?? null,
+    selectionRevision: snapshot.conversation.selectionRevision,
+    selectedPath: (snapshot.selectedPath ?? []).map((msg) => ({
+      ...msg,
+      parts: msg.parts ?? [],
+    })),
+    siblings: snapshot.siblings ?? [],
+    activeRun: snapshot.activeRun ? toRunSummary(snapshot.activeRun) : null,
+    unattachedTerminalRuns: snapshot.unattachedTerminalRuns?.map(toRunSummary),
+    cursorSeq: snapshot.cursorSeq,
+  };
+}
+
+export function isNotFoundError(error: unknown): boolean {
+  const text = error instanceof Error ? error.message : String(error ?? "");
+  return text.includes("chat.conversation_not_found");
+}
+
+export function createMyGoConversationClient(
+  bindings: MyGoChatBindings = Chat,
+): ConversationClient {
+  return {
+    async createConversation(input = {}) {
+      const created = await bindings.createConversation({
+        botId: input.botId,
+        title: input.title,
+      });
+      return {
+        id: created.id,
+        botId: created.botId,
+        title: created.title,
+        lastActivityAt: created.lastActivityAt,
+      };
+    },
+    async listConversations(input = {}) {
+      const result = await bindings.listConversations({
+        cursor: input.cursor,
+        limit: input.limit,
+      });
+      return {
+        items: result.items ?? [],
+        nextCursor: result.nextCursor,
+      };
+    },
+    async getConversation(conversationId) {
+      return normalizeSnapshot(await bindings.getConversation(conversationId));
+    },
+    async selectBranch(input) {
+      return normalizeSnapshot(await bindings.selectBranch(input));
+    },
+    async saveLocalAnswerEdit(input) {
+      return normalizeSnapshot(await bindings.saveLocalAnswerEdit(input));
+    },
+    deleteConversation(conversationId) {
+      return bindings.deleteConversation(conversationId);
+    },
+  };
+}

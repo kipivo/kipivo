@@ -84,88 +84,88 @@ const (
 
 // Bot stores profile-scoped instructions and model defaults.
 type Bot struct {
-	ID              string
-	Revision        int64
-	Name            string
-	Instructions    string
-	DefaultModelRef string
-	IsDefault       bool
-	CreatedAt       time.Time
-	UpdatedAt       time.Time
+	ID              string    `json:"id"`
+	Revision        int64     `json:"revision"`
+	Name            string    `json:"name"`
+	Instructions    string    `json:"instructions"`
+	DefaultModelRef string    `json:"defaultModelRef"`
+	IsDefault       bool      `json:"isDefault"`
+	CreatedAt       time.Time `json:"createdAt"`
+	UpdatedAt       time.Time `json:"updatedAt"`
 }
 
 // Conversation holds metadata, selected leaf endpoint, and optimistic revision.
 type Conversation struct {
-	ID                  string
-	BotID               string
-	Title               string
-	ActiveLeafMessageID *string
-	SelectionRevision   int64
-	NextPosition        int64
-	LastActivityAt      time.Time
-	CreatedAt           time.Time
+	ID                  string    `json:"id"`
+	BotID               string    `json:"botId"`
+	Title               string    `json:"title"`
+	ActiveLeafMessageID *string   `json:"activeLeafMessageId,omitempty"`
+	SelectionRevision   int64     `json:"selectionRevision"`
+	NextPosition        int64     `json:"nextPosition"`
+	LastActivityAt      time.Time `json:"lastActivityAt"`
+	CreatedAt           time.Time `json:"createdAt"`
 }
 
 // Message represents one immutable node in a conversation message tree.
 type Message struct {
-	ID                  string
-	ConversationID      string
-	ParentMessageID     *string
-	Role                MessageRole
-	Position            int64
-	ProducingRunID      *string
-	CompletionState     CompletionState
-	LastSelectedChildID *string
-	LocalEdit           *string
-	Parts               []MessagePart
-	CreatedAt           time.Time
+	ID                  string          `json:"id"`
+	ConversationID      string          `json:"conversationId"`
+	ParentMessageID     *string         `json:"parentMessageId,omitempty"`
+	Role                MessageRole     `json:"role"`
+	Position            int64           `json:"position"`
+	ProducingRunID      *string         `json:"producingRunId,omitempty"`
+	CompletionState     CompletionState `json:"completionState"`
+	LastSelectedChildID *string         `json:"lastSelectedChildId,omitempty"`
+	LocalEdit           *string         `json:"localEdit,omitempty"`
+	Parts               []MessagePart   `json:"parts"`
+	CreatedAt           time.Time       `json:"createdAt"`
 }
 
 // MessagePart is an ordered block belonging to one Message.
 type MessagePart struct {
-	MessageID string
-	Ordinal   int
-	Kind      MessagePartKind
-	Content   string
+	MessageID string          `json:"messageId"`
+	Ordinal   int             `json:"ordinal"`
+	Kind      MessagePartKind `json:"kind"`
+	Content   string          `json:"content"`
 }
 
 // ProviderRecord stores provider endpoint metadata and an opaque credential ref.
 type ProviderRecord struct {
-	ID            string
-	DisplayName   string
-	Endpoint      string
-	CredentialRef string
-	CreatedAt     time.Time
-	UpdatedAt     time.Time
+	ID            string    `json:"id"`
+	DisplayName   string    `json:"displayName"`
+	Endpoint      string    `json:"endpoint"`
+	CredentialRef string    `json:"credentialRef"`
+	CreatedAt     time.Time `json:"createdAt"`
+	UpdatedAt     time.Time `json:"updatedAt"`
 }
 
 // Run captures one durable execution started by send, edit, or regenerate.
 type Run struct {
-	ID                 string
-	ConversationID     string
-	InputMessageID     string
-	ClientRequestID    string
-	RequestFingerprint string
-	BotID              string
-	BotRevision        int64
-	Trigger            RunTrigger
-	ProviderID         string
-	ModelID            string
-	CapabilityRevision string
-	Status             RunStatus
-	ErrorCode          *apperr.Code
-	LastSeq            int64
-	PreviousRunID      *string
-	CreatedAt          time.Time
-	StartedAt          *time.Time
-	FinishedAt         *time.Time
+	ID                 string       `json:"id"`
+	ConversationID     string       `json:"conversationId"`
+	InputMessageID     string       `json:"inputMessageId"`
+	ClientRequestID    string       `json:"clientRequestId"`
+	RequestFingerprint string       `json:"requestFingerprint"`
+	BotID              string       `json:"botId"`
+	BotRevision        int64        `json:"botRevision"`
+	Trigger            RunTrigger   `json:"trigger"`
+	ProviderID         string       `json:"providerId"`
+	ModelID            string       `json:"modelId"`
+	CapabilityRevision string       `json:"capabilityRevision"`
+	Status             RunStatus    `json:"status"`
+	ErrorCode          *apperr.Code `json:"errorCode,omitempty"`
+	LastSeq            int64        `json:"lastSeq"`
+	PreviousRunID      *string      `json:"previousRunId,omitempty"`
+	CreatedAt          time.Time    `json:"createdAt"`
+	StartedAt          *time.Time   `json:"startedAt,omitempty"`
+	FinishedAt         *time.Time   `json:"finishedAt,omitempty"`
 }
 
 // RunEvent is one durable, monotonically sequenced update scoped to a run.
 type RunEvent struct {
-	RunID     string
-	Seq       int64
-	Kind      RunEventKind
-	Payload   []byte
-	CreatedAt time.Time
+	RunID     string       `json:"runId"`
+	Seq       int64        `json:"seq"`
+	Kind      RunEventKind `json:"kind"`
+	Payload   []byte       `json:"payload"`
+	CreatedAt time.Time    `json:"createdAt"`
 }

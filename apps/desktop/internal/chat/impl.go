@@ -1,0 +1,303 @@
+package chat
+
+import (
+	"context"
+	"database/sql"
+	"errors"
+	"sort"
+	"strings"
+	"time"
+
+	"github.com/google/uuid"
+	"kipivo.local/desktop/internal/apperr"
+	"kipivo.local/desktop/internal/storage"
+)
+
+type service struct {
+	store storage.Store
+}
+
+// NewService constructs a conversation Service backed by store.
+func NewService(store storage.Store) Service {
+	return &service{store: store}
+}
+
+func (s *service) CreateConversation(ctx context.Context, in CreateInput) (storage.Conversation, error) {
+	botID := strings.TrimSpace(in.BotID)
+	if botID == "" {
+		bot, err := s.store.Bots().EnsureDefault(ctx)
+		if err != nil {
+			return storage.Conversation{}, err
+		}
+		botID = bot.ID
+	} else {
+		if _, err := s.store.Bots().Get(ctx, botID); err != nil {
+			if errors.Is(err, sql.ErrNoRows) {
+				return storage.Conversation{}, apperr.New(apperr.CodeStorageUnavailable, "chat.bot_not_found")
+			}
+			return storage.Conversation{}, err
+		}
+	}
+
+	now := time.Now().UTC()
+	conv := storage.Conversation{
+		ID:                "conv_" + uuid.NewString(),
+		BotID:             botID,
+		Title:             strings.TrimSpace(in.Title),
+		SelectionRevision: 1,
+		NextPosition:      1,
+		LastActivityAt:    now,
+		CreatedAt:         now,
+	}
+	if err := s.store.Conversations().Create(ctx, conv); err != nil {
+		return storage.Conversation{}, err
+	}
+	return conv, nil
+}
+
+func (s *service) ListConversations(ctx context.Context, in ListInput) (ListResult, error) {
+	limit := in.Limit
+	if limit <= 0 || limit > 100 {
+		limit = 50
+	}
+	items, nextCursor, err := s.store.Conversations().List(ctx, in.Cursor, limit)
+	if err != nil {
+		return ListResult{}, err
+	}
+	summaries := make([]Summary, len(items))
+	for i, c := range items {
+		summaries[i] = Summary{
+			ID:             c.ID,
+			BotID:          c.BotID,
+			Title:          c.Title,
+			LastActivityAt: c.LastActivityAt,
+		}
+	}
+	return ListResult{Items: summaries, NextCursor: nextCursor}, nil
+}
+
+func (s *service) GetConversation(ctx context.Context, conversationID string) (Snapshot, error) {
+	id := strings.TrimSpace(conversationID)
+	if id == "" {
+		return Snapshot{}, apperr.New(apperr.CodeStorageUnavailable, "chat.conversation_not_found")
+	}
+
+	conv, err := s.store.Conversations().Get(ctx, id)
+	if err != nil {
+		if errors.Is(err, sql.ErrNoRows) {
+			return Snapshot{}, apperr.New(apperr.CodeStorageUnavailable, "chat.conversation_not_found")
+		}
+		return Snapshot{}, err
+	}
+
+	msgs, err := s.store.Messages().ListByConversation(ctx, id)
+	if err != nil {
+		return Snapshot{}, err
+	}
+
+	var leafID string
+	if conv.ActiveLeafMessageID != nil {
+		leafID = *conv.ActiveLeafMessageID
+	}
+	selectedPath, err := WalkBranch(id, msgs, leafID)
+	if err != nil {
+		return Snapshot{}, err
+	}
+	if selectedPath == nil {
+		selectedPath = []storage.Message{}
+	}
+
+	siblings := computeSiblings(msgs, selectedPath)
+
+	activeRun, err := s.store.Runs().FindActiveByConversation(ctx, id)
+	if err != nil {
+		return Snapshot{}, err
+	}
+
+	pathIDs := make([]string, len(selectedPath))
+	for i, m := range selectedPath {
+		pathIDs[i] = m.ID
+	}
+	unattached, err := s.store.Runs().ListUnattachedTerminalByInput(ctx, pathIDs)
+	if err != nil {
+		return Snapshot{}, err
+	}
+
+	var cursorSeq int64
+	if activeRun != nil {
+		cursorSeq = activeRun.LastSeq
+	}
+
+	return Snapshot{
+		Conversation:           conv,
+		SelectedPath:           selectedPath,
+		Siblings:               siblings,
+		ActiveRun:              activeRun,
+		UnattachedTerminalRuns: unattached,
+		CursorSeq:              cursorSeq,
+	}, nil
+}
+
+func (s *service) SelectBranch(ctx context.Context, in SelectBranchInput) (Snapshot, error) {
+	convID := strings.TrimSpace(in.ConversationID)
+	targetID := strings.TrimSpace(in.TargetMessageID)
+	if convID == "" || targetID == "" {
+		return Snapshot{}, apperr.New(apperr.CodeStorageUnavailable, "chat.invalid_branch_target")
+	}
+
+	mode := in.Mode
+	if mode == "" {
+		mode = BranchSelectRestoreSubtree
+	}
+	if mode != BranchSelectRestoreSubtree && mode != BranchSelectExactEndpoint {
+		return Snapshot{}, apperr.New(apperr.CodeStorageUnavailable, "chat.invalid_branch_mode")
+	}
+
+	err := s.store.WithinTx(ctx, func(ctx context.Context, tx storage.Tx) error {
+		msgs, err := tx.Messages().ListByConversation(ctx, convID)
+		if err != nil {
+			return err
+		}
+
+		byID := make(map[string]storage.Message, len(msgs))
+		childrenByParent := make(map[string][]storage.Message, len(msgs))
+		for _, m := range msgs {
+			byID[m.ID] = m
+			if m.ParentMessageID != nil {
+				childrenByParent[*m.ParentMessageID] = append(childrenByParent[*m.ParentMessageID], m)
+			}
+		}
+
+		target, ok := byID[targetID]
+		if !ok {
+			return apperr.New(apperr.CodeStorageUnavailable, "chat.message_not_found")
+		}
+
+		leafID := target.ID
+		if mode == BranchSelectRestoreSubtree {
+			visited := map[string]struct{}{leafID: {}}
+			for {
+				cur := byID[leafID]
+				children := childrenByParent[leafID]
+				if len(children) == 0 {
+					break
+				}
+				nextID := ""
+				if cur.LastSelectedChildID != nil {
+					if _, exists := byID[*cur.LastSelectedChildID]; exists {
+						nextID = *cur.LastSelectedChildID
+					}
+				}
+				if nextID == "" {
+					sort.Slice(children, func(i, j int) bool {
+						if children[i].Position != children[j].Position {
+							return children[i].Position < children[j].Position
+						}
+						return children[i].ID < children[j].ID
+					})
+					nextID = children[len(children)-1].ID
+				}
+				if _, seen := visited[nextID]; seen {
+					return apperr.New(apperr.CodeStorageUnavailable, "chat.branch.cycle")
+				}
+				visited[nextID] = struct{}{}
+				leafID = nextID
+			}
+		}
+
+		// Record the selected child hint along the chosen path so future switches restore it.
+		curID := leafID
+		for {
+			cur := byID[curID]
+			if cur.ParentMessageID == nil {
+				break
+			}
+			parentID := *cur.ParentMessageID
+			if err := tx.Messages().UpdateLastSelectedChild(ctx, parentID, curID); err != nil {
+				return err
+			}
+			curID = parentID
+		}
+
+		_, err = tx.Conversations().UpdateSelection(ctx, convID, &leafID, in.ExpectedRevision)
+		if errors.Is(err, sql.ErrNoRows) {
+			return apperr.New(apperr.CodeStorageUnavailable, "chat.conversation_not_found")
+		}
+		return err
+	})
+	if err != nil {
+		return Snapshot{}, err
+	}
+
+	return s.GetConversation(ctx, convID)
+}
+
+func (s *service) SaveLocalAnswerEdit(ctx context.Context, in SaveLocalAnswerEditInput) (Snapshot, error) {
+	convID := strings.TrimSpace(in.ConversationID)
+	msgID := strings.TrimSpace(in.MessageID)
+	if convID == "" || msgID == "" {
+		return Snapshot{}, apperr.New(apperr.CodeStorageUnavailable, "chat.message_not_found")
+	}
+
+	if err := s.store.Messages().SetLocalEdit(ctx, convID, msgID, in.Content); err != nil {
+		if errors.Is(err, sql.ErrNoRows) {
+			return Snapshot{}, apperr.New(apperr.CodeStorageUnavailable, "chat.assistant_message_not_found")
+		}
+		return Snapshot{}, err
+	}
+	return s.GetConversation(ctx, convID)
+}
+
+func (s *service) DeleteConversation(ctx context.Context, conversationID string) error {
+	id := strings.TrimSpace(conversationID)
+	if id == "" {
+		return apperr.New(apperr.CodeStorageUnavailable, "chat.conversation_not_found")
+	}
+	return s.store.Conversations().Delete(ctx, id)
+}
+
+func computeSiblings(all []storage.Message, path []storage.Message) []SiblingInfo {
+	byParent := make(map[string][]storage.Message)
+	for _, m := range all {
+		parentKey := ""
+		if m.ParentMessageID != nil {
+			parentKey = *m.ParentMessageID
+		}
+		byParent[parentKey] = append(byParent[parentKey], m)
+	}
+	for k := range byParent {
+		group := byParent[k]
+		sort.Slice(group, func(i, j int) bool {
+			if group[i].Position != group[j].Position {
+				return group[i].Position < group[j].Position
+			}
+			return group[i].ID < group[j].ID
+		})
+	}
+
+	out := make([]SiblingInfo, 0)
+	for _, m := range path {
+		parentKey := ""
+		if m.ParentMessageID != nil {
+			parentKey = *m.ParentMessageID
+		}
+		group := byParent[parentKey]
+		if len(group) <= 1 {
+			continue
+		}
+		ids := make([]string, len(group))
+		idx := 0
+		for i, sib := range group {
+			ids[i] = sib.ID
+			if sib.ID == m.ID {
+				idx = i
+			}
+		}
+		out = append(out, SiblingInfo{
+			MessageID:  m.ID,
+			SiblingIDs: ids,
+			Index:      idx,
+		})
+	}
+	return out
+}

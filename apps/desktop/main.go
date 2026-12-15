@@ -1,10 +1,13 @@
 package main
 
 import (
+	"context"
 	"log"
 	"runtime"
 
 	"github.com/egoist/mygo"
+	"kipivo.local/desktop/internal/chat"
+	"kipivo.local/desktop/internal/storage/sqlite"
 )
 
 type Desktop struct{}
@@ -27,7 +30,23 @@ func (Desktop) Info() BuildInfo {
 }
 
 func main() {
-	mygo.Bind(Desktop{})
+	chatBridge := &Chat{}
+	var closeStore func() error
+	if dataDir, err := sqlite.ResolveDataDir(sqlite.AppIdentifier); err != nil {
+		chatBridge.initErr = err
+	} else if store, err := sqlite.Open(context.Background(), dataDir); err != nil {
+		chatBridge.initErr = err
+	} else {
+		chatBridge.service = chat.NewService(store)
+		closeStore = store.Close
+	}
+	defer func() {
+		if closeStore != nil {
+			_ = closeStore()
+		}
+	}()
+
+	mygo.Bind(Desktop{}, chatBridge)
 	mygo.App.WhenReady(func() {
 		mygo.NewWindow(mygo.WindowOptions{
 			Title: "Kipivo Next",

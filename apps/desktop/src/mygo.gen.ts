@@ -4,6 +4,12 @@ import { bind } from "mygo-runtime";
 
 // ---- Types ----
 
+/**
+ * BranchSelectionMode distinguishes restoring a sibling subtree from explicitly
+ * selecting an ancestor endpoint to fork under it.
+ */
+export type BranchSelectionMode = "restore_subtree" | "exact_endpoint";
+
 export interface BuildInfo {
   version: string;
   platform: string;
@@ -11,9 +17,161 @@ export interface BuildInfo {
   goVersion: string;
 }
 
+/** Code identifies a stable failure category used for UI control flow. */
+export type Code = "RUN_BUSY" | "REQUEST_CONFLICT" | "STALE_SELECTION" | "UNSUPPORTED_CAPABILITY" | "CONTEXT_OVERFLOW" | "INVALID_CREDENTIALS" | "RATE_LIMITED" | "PROVIDER_UNAVAILABLE" | "PROVIDER_TIMEOUT" | "TOOL_DENIED" | "APPROVAL_EXPIRED" | "STALE_APPROVAL" | "RUN_CANCELLED" | "RUN_INTERRUPTED" | "STORAGE_UNAVAILABLE";
+
+/** CompletionState tracks whether a message finished cleanly or stopped early. */
+export type CompletionState = "pending" | "complete" | "cancelled" | "failed" | "interrupted";
+
+/** Conversation holds metadata, selected leaf endpoint, and optimistic revision. */
+export interface Conversation {
+  id: string;
+  botId: string;
+  title: string;
+  activeLeafMessageId?: string;
+  selectionRevision: number;
+  nextPosition: number;
+  lastActivityAt: string;
+  createdAt: string;
+}
+
+/** CreateInput requests a new conversation under an explicit or default Bot. */
+export interface CreateInput {
+  botId?: string;
+  title?: string;
+}
+
+/** ListInput pages conversation summaries ordered by last activity. */
+export interface ListInput {
+  cursor?: string;
+  limit?: number;
+}
+
+/** ListResult returns a bounded page of conversation summaries. */
+export interface ListResult {
+  items: Summary[];
+  nextCursor?: string;
+}
+
+/** Message represents one immutable node in a conversation message tree. */
+export interface Message {
+  id: string;
+  conversationId: string;
+  parentMessageId?: string;
+  role: MessageRole;
+  position: number;
+  producingRunId?: string;
+  completionState: CompletionState;
+  lastSelectedChildId?: string;
+  localEdit?: string;
+  parts: MessagePart[];
+  createdAt: string;
+}
+
+/** MessagePart is an ordered block belonging to one Message. */
+export interface MessagePart {
+  messageId: string;
+  ordinal: number;
+  kind: MessagePartKind;
+  content: string;
+}
+
+/** MessagePartKind discriminates structured blocks within one message. */
+export type MessagePartKind = "text";
+
+/** MessageRole identifies the author role of a persisted message. */
+export type MessageRole = "user" | "assistant" | "system";
+
+/** Run captures one durable execution started by send, edit, or regenerate. */
+export interface Run {
+  id: string;
+  conversationId: string;
+  inputMessageId: string;
+  clientRequestId: string;
+  requestFingerprint: string;
+  botId: string;
+  botRevision: number;
+  trigger: RunTrigger;
+  providerId: string;
+  modelId: string;
+  capabilityRevision: string;
+  status: RunStatus;
+  errorCode?: Code;
+  lastSeq: number;
+  previousRunId?: string;
+  createdAt: string;
+  startedAt?: string;
+  finishedAt?: string;
+}
+
+/** RunStatus models the run lifecycle state machine (see docs/runtime.md). */
+export type RunStatus = "queued" | "running" | "waiting_approval" | "blocked" | "completed" | "failed" | "cancelled" | "interrupted";
+
+/** RunTrigger identifies what initiated a run (never trusted from UI input). */
+export type RunTrigger = "interactive" | "scheduled";
+
+/**
+ * SaveLocalAnswerEditInput sets or clears (when Content is nil) an assistant
+ * message's local display overlay without mutating generated parts.
+ */
+export interface SaveLocalAnswerEditInput {
+  conversationId: string;
+  messageId: string;
+  content: string | null;
+}
+
+/** SelectBranchInput switches the active leaf using optimistic revision checks. */
+export interface SelectBranchInput {
+  conversationId: string;
+  targetMessageId: string;
+  mode: BranchSelectionMode;
+  expectedRevision: number;
+}
+
+/** SiblingInfo describes sibling versions sharing the same parent node. */
+export interface SiblingInfo {
+  messageId: string;
+  siblingIds: string[];
+  index: number;
+}
+
+/** Snapshot is the atomic view of a conversation's selected path and active state. */
+export interface Snapshot {
+  conversation: Conversation;
+  selectedPath: Message[];
+  siblings: SiblingInfo[];
+  activeRun?: Run;
+  unattachedTerminalRuns?: Run[];
+  cursorSeq: number;
+}
+
+/** Summary is a lightweight item for conversation lists. */
+export interface Summary {
+  id: string;
+  botId: string;
+  title: string;
+  lastActivityAt: string;
+}
+
 // ---- Services ----
 
 export const Desktop = {
   /** Info exposes only the build metadata shown in the About view. */
   info: bind<[], BuildInfo>("Desktop.Info", () => []),
+} as const;
+
+/** Chat exposes local conversation operations over the MyGo bridge. */
+export const Chat = {
+  /** CreateConversation creates a new local conversation under the default or specified Bot. */
+  createConversation: bind<[CreateInput], Conversation>("Chat.CreateConversation", (in_: CreateInput) => [in_]),
+  /** DeleteConversation removes a conversation and its branches when no run is active. */
+  deleteConversation: bind<[string], void>("Chat.DeleteConversation", (conversationID: string) => [conversationID]),
+  /** GetConversation loads the selected branch snapshot and siblings for one conversation. */
+  getConversation: bind<[string], Snapshot>("Chat.GetConversation", (conversationID: string) => [conversationID]),
+  /** ListConversations returns a page of local conversation summaries ordered by recent activity. */
+  listConversations: bind<[ListInput], ListResult>("Chat.ListConversations", (in_: ListInput) => [in_]),
+  /** SaveLocalAnswerEdit sets or clears a local display overlay on an assistant message. */
+  saveLocalAnswerEdit: bind<[SaveLocalAnswerEditInput], Snapshot>("Chat.SaveLocalAnswerEdit", (in_: SaveLocalAnswerEditInput) => [in_]),
+  /** SelectBranch switches the selected branch with optimistic revision checks. */
+  selectBranch: bind<[SelectBranchInput], Snapshot>("Chat.SelectBranch", (in_: SelectBranchInput) => [in_]),
 } as const;

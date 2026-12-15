@@ -1,3 +1,11 @@
+export {
+  createMyGoConversationClient,
+  isNotFoundError,
+  normalizeSnapshot,
+  type ConversationClient,
+  type MyGoChatBindings,
+} from "./bridge";
+export { LocalConversationsPanel } from "./LocalConversationsPanel";
 export type {
   AppError,
   AppErrorCode,
