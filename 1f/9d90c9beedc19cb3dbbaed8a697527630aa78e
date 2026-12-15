@@ -1,0 +1,53 @@
+apps/desktop/chat_bridge.go
+  s_0ecf40e94a7811::t_4bb8f29bde2aad 127-144,162-179
+apps/desktop/internal/chat/impl.go
+  s_0ecf40e94a7811::t_4073cdbb6c57b1 82,304-338,347-375
+apps/desktop/internal/chat/service.go
+  s_0ecf40e94a7811::t_8c6af695d4d752 39,83-105,112-113,117
+apps/desktop/internal/chat/service_test.go
+  s_86a6026b5270c7::t_8cca89174692c7 7,150-278
+apps/desktop/internal/storage/records.go
+  s_0ecf40e94a7811::t_ba2683a34cf87a 121-129
+apps/desktop/internal/storage/sqlite/conversations.go
+  s_86a6026b5270c7::t_99ab87804857d5 33-44,51,54,59-63,76-83,93-117,122,124,135-136,149-153,158-196
+apps/desktop/internal/storage/sqlite/schema.go
+  s_2d9be4ebc2033e::t_c3d1b3a0a9ac83 5,283-287
+apps/desktop/internal/storage/store.go
+  s_2d9be4ebc2033e::t_503099d060f143 57-58
+apps/desktop/src/features/chat/useConversation.ts
+  s_86a6026b5270c7::t_f94d806b3b1b8e 330-406,430-432
+apps/desktop/src/mygo.gen.ts
+  s_2d9be4ebc2033e::t_cde8fb39a2d095 84-94,128,296-301,447-452,514,563-567,591-592,604-605
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.6.24",
+  "base_commit_sha": "1f9d90c9beedc19cb3dbbaed8a697527630aa78e",
+  "prompts": {},
+  "sessions": {
+    "s_0ecf40e94a7811": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a27a3a-d74b-7e03-95e1-d77a99379e3e",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "Zack <heyloyep@gmail.com>"
+    },
+    "s_2d9be4ebc2033e": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a27a06-0195-74f0-ab38-bd675cfab6b3",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "Zack <heyloyep@gmail.com>"
+    },
+    "s_86a6026b5270c7": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a279ad-cc4e-7693-a12d-4a062cb6d7a5",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "Zack <heyloyep@gmail.com>"
+    }
+  }
+}
