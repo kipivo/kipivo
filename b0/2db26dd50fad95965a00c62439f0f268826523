@@ -1,0 +1,19 @@
+apps/desktop/workspace.go
+  s_86a6026b5270c7::t_b3d9ef149946ab 171-180
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.6.24",
+  "base_commit_sha": "b02db26dd50fad95965a00c62439f0f268826523",
+  "prompts": {},
+  "sessions": {
+    "s_86a6026b5270c7": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a279ad-cc4e-7693-a12d-4a062cb6d7a5",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "Zack <heyloyep@gmail.com>"
+    }
+  }
+}
