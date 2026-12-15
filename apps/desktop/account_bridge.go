@@ -56,3 +56,30 @@ func (a *Account) SignOut(baseURL string) error {
 	}
 	return client.SignOut(context.Background(), baseURL)
 }
+
+// GetSyncedPreferences reads the user's optional cloud-synced non-sensitive preferences.
+func (a *Account) GetSyncedPreferences(baseURL string) (account.SyncedPreferences, error) {
+	client, err := a.ready()
+	if err != nil {
+		return account.SyncedPreferences{}, err
+	}
+	return client.GetSyncedPreferences(context.Background(), baseURL)
+}
+
+// PutSyncedPreferences updates the user's cloud-synced theme preference with revision check.
+func (a *Account) PutSyncedPreferences(in account.UpdateSyncedPreferencesInput) (account.SyncedPreferences, error) {
+	client, err := a.ready()
+	if err != nil {
+		return account.SyncedPreferences{}, err
+	}
+	return client.PutSyncedPreferences(context.Background(), in)
+}
+
+// DeleteSyncedPreferences removes the user's cloud-synced preferences from the server.
+func (a *Account) DeleteSyncedPreferences(baseURL string) error {
+	client, err := a.ready()
+	if err != nil {
+		return err
+	}
+	return client.DeleteSyncedPreferences(context.Background(), baseURL)
+}

@@ -371,12 +371,27 @@ export interface Summary {
   lastActivityAt: string;
 }
 
+/** SyncedPreferences represents the optional non-sensitive preference record stored in the cloud. */
+export interface SyncedPreferences {
+  synced: boolean;
+  theme: string;
+  revision: number;
+  updatedAt?: string;
+}
+
 /** UpdateBotInput defines parameters for editing a Bot's versioned instructions or defaults. */
 export interface UpdateBotInput {
   id: string;
   name: string;
   instructions: string;
   defaultModelRef: string;
+}
+
+/** UpdateSyncedPreferencesInput updates the synced theme preference with optimistic revision check. */
+export interface UpdateSyncedPreferencesInput {
+  baseUrl?: string;
+  theme: string;
+  expectedRevision: number;
 }
 
 /** User is the public account identity returned across the desktop bridge. */
@@ -493,6 +508,12 @@ export const Schedules = {
  * over the MyGo bridge so session cookies remain in Go and the OS credential store.
  */
 export const Account = {
+  /** DeleteSyncedPreferences removes the user's cloud-synced preferences from the server. */
+  deleteSyncedPreferences: bind<[string], void>("Account.DeleteSyncedPreferences", (baseURL: string) => [baseURL]),
+  /** GetSyncedPreferences reads the user's optional cloud-synced non-sensitive preferences. */
+  getSyncedPreferences: bind<[string], SyncedPreferences>("Account.GetSyncedPreferences", (baseURL: string) => [baseURL]),
+  /** PutSyncedPreferences updates the user's cloud-synced theme preference with revision check. */
+  putSyncedPreferences: bind<[UpdateSyncedPreferencesInput], SyncedPreferences>("Account.PutSyncedPreferences", (in_: UpdateSyncedPreferencesInput) => [in_]),
   /**
    * Session checks the active session against baseURL (defaults to local API) and
    * returns the authenticated user or null when signed out.

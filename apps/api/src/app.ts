@@ -1,10 +1,21 @@
 import { createAuth } from "@kipivo/auth/server";
-import type { Database } from "@kipivo/db";
+import {
+  deleteUserPreference,
+  getUserPreference,
+  putUserPreference,
+  type Database,
+} from "@kipivo/db";
 import { RPCHandler } from "@orpc/server/fetch";
 import { Hono } from "hono";
+import { z } from "zod";
 import { router } from "./rpc";
 
 const rpcPrefix = "/api/rpc";
+
+const putPreferenceSchema = z.object({
+  theme: z.enum(["system", "light", "dark"]),
+  expectedRevision: z.number().int().min(0),
+});
 
 export function createApi(db: Database, baseURL: string | undefined, secret: string | undefined) {
   const auth = createAuth(db, baseURL, secret);
@@ -13,6 +24,41 @@ export function createApi(db: Database, baseURL: string | undefined, secret: str
 
   app.get("/api/health", (c) => c.json({ ok: true }));
   app.all("/api/auth/*", (c) => auth.handler(c.req.raw));
+
+  app.get("/api/sync/preferences", async (c) => {
+    const session = await auth.api.getSession({ headers: c.req.raw.headers });
+    if (!session) return c.json({ error: "UNAUTHORIZED" }, 401);
+    const state = await getUserPreference(db, session.user.id);
+    return c.json(state);
+  });
+
+  app.put("/api/sync/preferences", async (c) => {
+    const session = await auth.api.getSession({ headers: c.req.raw.headers });
+    if (!session) return c.json({ error: "UNAUTHORIZED" }, 401);
+    const body = await c.req.json().catch(() => null);
+    const parsed = putPreferenceSchema.safeParse(body);
+    if (!parsed.success) {
+      return c.json({ error: "INVALID_PREFERENCE_PAYLOAD" }, 400);
+    }
+    const result = await putUserPreference(
+      db,
+      session.user.id,
+      parsed.data.theme,
+      parsed.data.expectedRevision,
+    );
+    if (!result.ok) {
+      return c.json({ error: "REVISION_CONFLICT", current: result.current }, 409);
+    }
+    return c.json(result.state);
+  });
+
+  app.delete("/api/sync/preferences", async (c) => {
+    const session = await auth.api.getSession({ headers: c.req.raw.headers });
+    if (!session) return c.json({ error: "UNAUTHORIZED" }, 401);
+    await deleteUserPreference(db, session.user.id);
+    return c.json({ synced: false, theme: "system", revision: 0, updatedAt: null });
+  });
+
   app.post(`${rpcPrefix}/*`, async (c) => {
     const setCookies: string[] = [];
     const { matched, response } = await rpc.handle(c.req.raw, {

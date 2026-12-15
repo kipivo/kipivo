@@ -359,3 +359,88 @@ test("RPC forwards renewed Set-Cookie headers without cross-user bleed or needle
   expect((await request("sign-out", {}, renewedRpcCookie)).ok).toBe(true);
   await expectUnauthorized(rpcClient(renewedRpcCookie));
 });
+
+test("synced non-sensitive preferences require auth, detect revision conflicts, isolate users and support deletion", async () => {
+  // Unauthenticated access must fail with 401.
+  const unauth = await api(new Request(`${origin}/api/sync/preferences`));
+  expect(unauth.status).toBe(401);
+
+  const emailA = `${crypto.randomUUID()}@example.com`;
+  const emailB = `${crypto.randomUUID()}@example.com`;
+  const signUpA = await request("sign-up/email", {
+    email: emailA,
+    password: crypto.randomUUID(),
+    name: "Sync A",
+  });
+  const signUpB = await request("sign-up/email", {
+    email: emailB,
+    password: crypto.randomUUID(),
+    name: "Sync B",
+  });
+  const cookieA = cookies(signUpA);
+  const cookieB = cookies(signUpB);
+
+  const syncReq = (method: string, cookie: string, body?: unknown) =>
+    api(
+      new Request(`${origin}/api/sync/preferences`, {
+        method,
+        headers: {
+          cookie,
+          origin,
+          ...(body ? { "content-type": "application/json" } : {}),
+        },
+        ...(body ? { body: JSON.stringify(body) } : {}),
+      }),
+    );
+
+  // Initial state is unsynced.
+  const initialA = await syncReq("GET", cookieA);
+  expect(initialA.status).toBe(200);
+  expect(await initialA.json()).toEqual({
+    synced: false,
+    theme: "system",
+    revision: 0,
+    updatedAt: null,
+  });
+
+  // First PUT creates revision 1.
+  const put1 = await syncReq("PUT", cookieA, { theme: "dark", expectedRevision: 0 });
+  expect(put1.status).toBe(200);
+  const state1 = (await put1.json()) as { synced: boolean; theme: string; revision: number };
+  expect(state1.synced).toBe(true);
+  expect(state1.theme).toBe("dark");
+  expect(state1.revision).toBe(1);
+
+  // Stale revision from another device returns 409 with current server state.
+  const stale = await syncReq("PUT", cookieA, { theme: "light", expectedRevision: 0 });
+  expect(stale.status).toBe(409);
+  const conflictBody = (await stale.json()) as {
+    error: string;
+    current: { theme: string; revision: number };
+  };
+  expect(conflictBody.error).toBe("REVISION_CONFLICT");
+  expect(conflictBody.current.theme).toBe("dark");
+  expect(conflictBody.current.revision).toBe(1);
+
+  // Matching revision advances to revision 2.
+  const put2 = await syncReq("PUT", cookieA, { theme: "light", expectedRevision: 1 });
+  expect(put2.status).toBe(200);
+  const state2 = (await put2.json()) as { theme: string; revision: number };
+  expect(state2.theme).toBe("light");
+  expect(state2.revision).toBe(2);
+
+  // User B does not see User A's preference.
+  const initialB = await syncReq("GET", cookieB);
+  expect(initialB.status).toBe(200);
+  expect((await initialB.json()) as { synced: boolean }).toMatchObject({ synced: false });
+
+  // Delete removes synced cloud preference for User A.
+  const delA = await syncReq("DELETE", cookieA);
+  expect(delA.status).toBe(200);
+  expect(await delA.json()).toEqual({
+    synced: false,
+    theme: "system",
+    revision: 0,
+    updatedAt: null,
+  });
+});

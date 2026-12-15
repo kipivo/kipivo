@@ -41,6 +41,21 @@ type SignUpInput struct {
 	Password string `json:"password"`
 }
 
+// SyncedPreferences represents the optional non-sensitive preference record stored in the cloud.
+type SyncedPreferences struct {
+	Synced    bool    `json:"synced"`
+	Theme     string  `json:"theme"`
+	Revision  int     `json:"revision"`
+	UpdatedAt *string `json:"updatedAt,omitempty"`
+}
+
+// UpdateSyncedPreferencesInput updates the synced theme preference with optimistic revision check.
+type UpdateSyncedPreferencesInput struct {
+	BaseURL          string `json:"baseUrl,omitempty"`
+	Theme            string `json:"theme"`
+	ExpectedRevision int    `json:"expectedRevision"`
+}
+
 // Client talks to Better Auth over HTTP while storing session cookies in
 // provider.CredentialStore rather than SQLite or WebView localStorage.
 type Client struct {
@@ -276,6 +291,89 @@ func (c *Client) SignOut(ctx context.Context, baseURL string) error {
 	}
 	if c.creds != nil {
 		_ = c.creds.Delete(ctx, cookieRef(origin))
+	}
+	return nil
+}
+
+// GetSyncedPreferences reads the authenticated user's synced non-sensitive preferences.
+func (c *Client) GetSyncedPreferences(ctx context.Context, baseURL string) (SyncedPreferences, error) {
+	origin, err := ValidateBaseURL(baseURL)
+	if err != nil {
+		return SyncedPreferences{}, err
+	}
+	cookie := c.loadCookies(ctx, origin)
+	if cookie == "" {
+		return SyncedPreferences{}, apperr.New(apperr.CodeInvalidCredentials, "account.not_signed_in")
+	}
+	resp, data, err := c.doJSON(ctx, http.MethodGet, origin, "/api/sync/preferences", nil, cookie)
+	if err != nil {
+		return SyncedPreferences{}, err
+	}
+	if resp.StatusCode == http.StatusUnauthorized {
+		return SyncedPreferences{}, apperr.New(apperr.CodeInvalidCredentials, "account.not_signed_in")
+	}
+	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
+		return SyncedPreferences{}, apperr.New(apperr.CodeProviderUnavailable, "sync.fetch_failed")
+	}
+	var out SyncedPreferences
+	if err := json.Unmarshal(data, &out); err != nil {
+		return SyncedPreferences{}, apperr.New(apperr.CodeProviderUnavailable, "account.invalid_response")
+	}
+	return out, nil
+}
+
+// PutSyncedPreferences updates the synced theme preference with optimistic conflict detection.
+func (c *Client) PutSyncedPreferences(ctx context.Context, in UpdateSyncedPreferencesInput) (SyncedPreferences, error) {
+	origin, err := ValidateBaseURL(in.BaseURL)
+	if err != nil {
+		return SyncedPreferences{}, err
+	}
+	cookie := c.loadCookies(ctx, origin)
+	if cookie == "" {
+		return SyncedPreferences{}, apperr.New(apperr.CodeInvalidCredentials, "account.not_signed_in")
+	}
+	resp, data, err := c.doJSON(ctx, http.MethodPut, origin, "/api/sync/preferences", map[string]any{
+		"theme":            in.Theme,
+		"expectedRevision": in.ExpectedRevision,
+	}, cookie)
+	if err != nil {
+		return SyncedPreferences{}, err
+	}
+	if resp.StatusCode == http.StatusUnauthorized {
+		return SyncedPreferences{}, apperr.New(apperr.CodeInvalidCredentials, "account.not_signed_in")
+	}
+	if resp.StatusCode == http.StatusConflict {
+		return SyncedPreferences{}, apperr.New(apperr.CodeStaleSelection, "sync.revision_conflict")
+	}
+	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
+		return SyncedPreferences{}, apperr.New(apperr.CodeProviderUnavailable, "sync.update_failed")
+	}
+	var out SyncedPreferences
+	if err := json.Unmarshal(data, &out); err != nil {
+		return SyncedPreferences{}, apperr.New(apperr.CodeProviderUnavailable, "account.invalid_response")
+	}
+	return out, nil
+}
+
+// DeleteSyncedPreferences removes the user's synced non-sensitive preferences from the server.
+func (c *Client) DeleteSyncedPreferences(ctx context.Context, baseURL string) error {
+	origin, err := ValidateBaseURL(baseURL)
+	if err != nil {
+		return err
+	}
+	cookie := c.loadCookies(ctx, origin)
+	if cookie == "" {
+		return apperr.New(apperr.CodeInvalidCredentials, "account.not_signed_in")
+	}
+	resp, _, err := c.doJSON(ctx, http.MethodDelete, origin, "/api/sync/preferences", nil, cookie)
+	if err != nil {
+		return err
+	}
+	if resp.StatusCode == http.StatusUnauthorized {
+		return apperr.New(apperr.CodeInvalidCredentials, "account.not_signed_in")
+	}
+	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
+		return apperr.New(apperr.CodeProviderUnavailable, "sync.delete_failed")
 	}
 	return nil
 }

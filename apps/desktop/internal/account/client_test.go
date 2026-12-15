@@ -106,3 +106,81 @@ func TestAccountClientSignUpSessionRenewalAndSignOut(t *testing.T) {
 		t.Fatalf("expected nil session after sign-out, got %+v (err=%v)", u, err)
 	}
 }
+
+func TestSyncedPreferencesConflictAndDelete(t *testing.T) {
+	ctx := context.Background()
+	creds := provider.NewMemoryCredentialStore()
+
+	var (
+		theme    = "system"
+		revision = 0
+	)
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Header.Get("Cookie") != "better-auth.session_token=sync_tok" {
+			w.WriteHeader(http.StatusUnauthorized)
+			return
+		}
+		w.Header().Set("Content-Type", "application/json")
+		switch r.Method {
+		case http.MethodGet:
+			_ = json.NewEncoder(w).Encode(map[string]any{
+				"synced":   revision > 0,
+				"theme":    theme,
+				"revision": revision,
+			})
+		case http.MethodPut:
+			var body struct {
+				Theme            string `json:"theme"`
+				ExpectedRevision int    `json:"expectedRevision"`
+			}
+			_ = json.NewDecoder(r.Body).Decode(&body)
+			if body.ExpectedRevision != revision {
+				w.WriteHeader(http.StatusConflict)
+				_ = json.NewEncoder(w).Encode(map[string]any{"error": "REVISION_CONFLICT"})
+				return
+			}
+			theme = body.Theme
+			revision++
+			_ = json.NewEncoder(w).Encode(map[string]any{
+				"synced":   true,
+				"theme":    theme,
+				"revision": revision,
+			})
+		case http.MethodDelete:
+			theme = "system"
+			revision = 0
+			_ = json.NewEncoder(w).Encode(map[string]any{"synced": false, "theme": "system", "revision": 0})
+		}
+	}))
+	defer srv.Close()
+
+	_ = creds.Put(ctx, cookieRef(srv.URL), "better-auth.session_token=sync_tok")
+	client := NewClient(creds, srv.Client())
+
+	initial, err := client.GetSyncedPreferences(ctx, srv.URL)
+	if err != nil || initial.Synced || initial.Revision != 0 {
+		t.Fatalf("unexpected initial prefs: %+v err=%v", initial, err)
+	}
+	saved, err := client.PutSyncedPreferences(ctx, UpdateSyncedPreferencesInput{
+		BaseURL:          srv.URL,
+		Theme:            "dark",
+		ExpectedRevision: 0,
+	})
+	if err != nil || !saved.Synced || saved.Theme != "dark" || saved.Revision != 1 {
+		t.Fatalf("unexpected saved prefs: %+v err=%v", saved, err)
+	}
+	if _, err := client.PutSyncedPreferences(ctx, UpdateSyncedPreferencesInput{
+		BaseURL:          srv.URL,
+		Theme:            "light",
+		ExpectedRevision: 0,
+	}); err == nil {
+		t.Fatalf("expected revision conflict error on stale revision")
+	}
+	if err := client.DeleteSyncedPreferences(ctx, srv.URL); err != nil {
+		t.Fatalf("delete synced prefs: %v", err)
+	}
+	afterDel, err := client.GetSyncedPreferences(ctx, srv.URL)
+	if err != nil || afterDel.Synced || afterDel.Revision != 0 {
+		t.Fatalf("expected unsynced after delete, got %+v err=%v", afterDel, err)
+	}
+}
