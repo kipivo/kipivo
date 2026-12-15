@@ -1,0 +1,24 @@
+apps/cli/main_test.go
+  s_a31e19a981a790::t_e216125286b414 6-7,78,80,87,89-91,94,101,105-137
+  s_a31e19a981a790::t_67355e83a89b55 138
+apps/cli/main.go
+  s_a31e19a981a790::t_e216125286b414 127,129-130,132,134-135,138
+internal/storage/sqlite/status.go
+  s_a31e19a981a790::t_e216125286b414 1-58
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.6.24",
+  "base_commit_sha": "3dc69f69710d55dd0df9faeeef5aca01e51e36e2",
+  "prompts": {},
+  "sessions": {
+    "s_a31e19a981a790": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a27a5b-34ab-7433-aab9-143627af84a8",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "Zack <heyloyep@gmail.com>"
+    }
+  }
+}
