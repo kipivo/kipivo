@@ -1,0 +1,52 @@
+ARCHITECTURE.md
+  h_f0766e80fd3864 41-50,54,88
+apps/cli/main.go
+  h_f0766e80fd3864 10,15,21-25,30-32,35,49,69,80-83,111,116,118,121-123,125-134,136-181,191,193,195
+apps/cli/main_test.go
+  h_f0766e80fd3864 6,15-42,44-58,61-72,76-77,81,86-98,105,110
+docs/adr/0002-local-store.md
+  h_f0766e80fd3864 3
+docs/adr/0003-run-ownership.md
+  h_f0766e80fd3864 3
+docs/adr/0004-message-branches.md
+  h_f0766e80fd3864 3
+docs/adr/0005-provider-contract.md
+  h_f0766e80fd3864 3
+docs/api.md
+  h_f0766e80fd3864 118,138
+docs/context.md
+  h_f0766e80fd3864 3
+docs/permissions.md
+  h_f0766e80fd3864 3
+docs/plans/0.1.1.md
+  h_f0766e80fd3864 11,21,31,49
+docs/plans/0.1.10-0.1.15.md
+  h_f0766e80fd3864 21,45
+docs/plans/0.1.7.md
+  h_f0766e80fd3864 19,21,30,38
+docs/plans/0.1.9.md
+  h_f0766e80fd3864 9,20,39
+docs/providers.md
+  h_f0766e80fd3864 3
+docs/runtime.md
+  h_f0766e80fd3864 3
+docs/storage.md
+  h_f0766e80fd3864 3,7
+docs/verification/0.1.15.md
+  h_f0766e80fd3864 11,15-17
+docs/verification/0.1.19.md
+  h_f0766e80fd3864 22,36
+docs/verification/0.1.23.md
+  h_f0766e80fd3864 7-12
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.6.24",
+  "base_commit_sha": "d573598e409cd1e3c8c27b255e650f09ad2cdb7c",
+  "prompts": {},
+  "humans": {
+    "h_f0766e80fd3864": {
+      "author": "Zack <heyloyep@gmail.com>"
+    }
+  }
+}
