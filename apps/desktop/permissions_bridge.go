@@ -41,8 +41,8 @@ func (p *Permissions) ready() (storage.Store, permissions.GrantStore, *permissio
 	return p.store, p.grants, p.evaluator, nil
 }
 
-func hasActiveBotGrant(ctx context.Context, grants permissions.GrantStore, botID string, cap tools.Capability) (bool, error) {
-	list, err := grants.ListActive(ctx, botID, storage.TriggerInteractive, cap)
+func hasActiveBotGrantForTrigger(ctx context.Context, grants permissions.GrantStore, botID string, trigger storage.RunTrigger, cap tools.Capability) (bool, error) {
+	list, err := grants.ListActive(ctx, botID, trigger, cap)
 	if err != nil {
 		return false, err
 	}
@@ -52,6 +52,10 @@ func hasActiveBotGrant(ctx context.Context, grants permissions.GrantStore, botID
 		}
 	}
 	return false, nil
+}
+
+func hasActiveBotGrant(ctx context.Context, grants permissions.GrantStore, botID string, cap tools.Capability) (bool, error) {
+	return hasActiveBotGrantForTrigger(ctx, grants, botID, storage.TriggerInteractive, cap)
 }
 
 // GetDefaultBotWebPermissions returns the default Bot's independent web_search and fetch_content grant states.

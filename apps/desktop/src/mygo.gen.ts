@@ -40,7 +40,7 @@ export interface BotMemory {
   updatedAt: string;
 }
 
-/** BotView combines a Bot profile with its independent interactive web capability grants. */
+/** BotView combines a Bot profile with its independent interactive and scheduled web grants. */
 export interface BotView {
   id: string;
   revision: number;
@@ -50,6 +50,8 @@ export interface BotView {
   isDefault: boolean;
   webSearch: boolean;
   fetchContent: boolean;
+  scheduledWebSearch: boolean;
+  scheduledFetchContent: boolean;
   createdAt: string;
   updatedAt: string;
 }
@@ -535,6 +537,8 @@ export const Bots = {
   listBots: bind<[], BotView[]>("Bots.ListBots", () => []),
   /** ListMemories returns explicit remembered notes strictly scoped to botID. */
   listMemories: bind<[string], BotMemory[]>("Bots.ListMemories", (botID: string) => [botID]),
+  /** SetBotScheduledWebPermission toggles one scheduled web capability independently of interactive chat. */
+  setBotScheduledWebPermission: bind<[SetBotScopedWebPermissionInput], BotView>("Bots.SetBotScheduledWebPermission", (in_: SetBotScopedWebPermissionInput) => [in_]),
   /** SetBotWebPermission toggles one interactive web capability strictly for the specified Bot. */
   setBotWebPermission: bind<[SetBotScopedWebPermissionInput], BotView>("Bots.SetBotWebPermission", (in_: SetBotScopedWebPermissionInput) => [in_]),
   /** UpdateBot updates a Bot's name, instructions, or default model ref and increments its revision. */
@@ -543,6 +547,8 @@ export const Bots = {
 
 /** Schedules exposes in-process local automation management over MyGo. */
 export const Schedules = {
+  /** CancelOccurrenceRun cancels an active scheduled run and updates its occurrence status. */
+  cancelOccurrenceRun: bind<[string, string], void>("Schedules.CancelOccurrenceRun", (occurrenceID: string, runID: string) => [occurrenceID, runID]),
   /** CreateSchedule validates a 5-field cron expression + timezone and creates a local schedule. */
   createSchedule: bind<[CreateScheduleInput], Schedule>("Schedules.CreateSchedule", (in_: CreateScheduleInput) => [in_]),
   /** DeleteSchedule deletes a local schedule and its occurrence history. */

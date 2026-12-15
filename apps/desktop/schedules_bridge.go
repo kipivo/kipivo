@@ -184,3 +184,12 @@ func (s *Schedules) ListOccurrences(scheduleID string, limit int) ([]storage.Sch
 	}
 	return store.Schedules().ListOccurrences(context.Background(), strings.TrimSpace(scheduleID), limit)
 }
+
+// CancelOccurrenceRun cancels an active scheduled run and updates its occurrence status.
+func (s *Schedules) CancelOccurrenceRun(occurrenceID string, runID string) error {
+	_, svc, err := s.ready()
+	if err != nil {
+		return err
+	}
+	return svc.CancelOccurrenceRun(context.Background(), strings.TrimSpace(occurrenceID), strings.TrimSpace(runID))
+}

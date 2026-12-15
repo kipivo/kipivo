@@ -413,6 +413,7 @@ export function LocalConversationsPanel({ client }: { client?: ConversationClien
     botId: string,
     capability: "web_search" | "fetch_content",
     enabled: boolean,
+    scheduled = false,
   ) {
     const previous = bots;
     setSavingPerm(capability);
@@ -421,17 +422,26 @@ export function LocalConversationsPanel({ client }: { client?: ConversationClien
       prev.map((b) =>
         b.id !== botId
           ? b
-          : {
-              ...b,
-              webSearch: capability === "web_search" ? enabled : b.webSearch,
-              fetchContent: capability === "fetch_content" ? enabled : b.fetchContent,
-            },
+          : scheduled
+            ? {
+                ...b,
+                scheduledWebSearch: capability === "web_search" ? enabled : b.scheduledWebSearch,
+                scheduledFetchContent:
+                  capability === "fetch_content" ? enabled : b.scheduledFetchContent,
+              }
+            : {
+                ...b,
+                webSearch: capability === "web_search" ? enabled : b.webSearch,
+                fetchContent: capability === "fetch_content" ? enabled : b.fetchContent,
+              },
       ),
     );
     try {
-      const updated = await Bots.setBotWebPermission({ botId, capability, enabled });
+      const updated = scheduled
+        ? await Bots.setBotScheduledWebPermission({ botId, capability, enabled })
+        : await Bots.setBotWebPermission({ botId, capability, enabled });
       setBots((prev) => prev.map((b) => (b.id === updated.id ? updated : b)));
-      if (updated.isDefault) {
+      if (!scheduled && updated.isDefault) {
         setBotWebPerms({
           botId: updated.id,
           webSearch: updated.webSearch,
@@ -1019,6 +1029,43 @@ export function LocalConversationsPanel({ client }: { client?: ConversationClien
                     currentBot.id,
                     "fetch_content",
                     event.target.checked,
+                  )
+                }
+                className="accent-accent"
+              />
+            </label>
+            <div className="pt-1 text-[11px] font-medium text-secondary">
+              {currentBot.name} 定时任务独立权限（与交互式隔离）
+            </div>
+            <label className="flex items-center justify-between gap-2 text-[11px] text-ink">
+              <span>定时任务允许网页搜索（scheduled）</span>
+              <input
+                type="checkbox"
+                checked={currentBot.scheduledWebSearch}
+                disabled={savingPerm !== null}
+                onChange={(event) =>
+                  void handleToggleScopedBotPerm(
+                    currentBot.id,
+                    "web_search",
+                    event.target.checked,
+                    true,
+                  )
+                }
+                className="accent-accent"
+              />
+            </label>
+            <label className="flex items-center justify-between gap-2 text-[11px] text-ink">
+              <span>定时任务允许读取网页（scheduled）</span>
+              <input
+                type="checkbox"
+                checked={currentBot.scheduledFetchContent}
+                disabled={savingPerm !== null}
+                onChange={(event) =>
+                  void handleToggleScopedBotPerm(
+                    currentBot.id,
+                    "fetch_content",
+                    event.target.checked,
+                    true,
                   )
                 }
                 className="accent-accent"

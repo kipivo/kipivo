@@ -142,7 +142,6 @@ func main() {
 		}
 		chatSvc := chat.NewService(store)
 		schedSvc := scheduler.NewService(store, chatSvc, runMgr)
-		schedSvc.Start(context.Background())
 
 		chatBridge.service = chatSvc
 		chatBridge.runs = runMgr
@@ -159,9 +158,14 @@ func main() {
 		botsBridge.evaluator = evaluator
 		schedulesBridge.store = store
 		schedulesBridge.service = schedSvc
+		// Load saved providers and reconcile interrupted occurrences BEFORE starting the scheduler (0.1.5 G7).
 		if err := providerBridge.loadSaved(context.Background()); err != nil {
 			log.Printf("load saved providers: %v", err)
 		}
+		if err := schedSvc.RecoverInterruptedOccurrences(context.Background()); err != nil {
+			log.Printf("recover interrupted occurrences: %v", err)
+		}
+		schedSvc.Start(context.Background())
 		closeStore = func() error {
 			schedSvc.Stop()
 			_ = runMgr.Shutdown(context.Background())

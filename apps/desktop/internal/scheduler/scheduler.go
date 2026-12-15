@@ -147,10 +147,14 @@ func (s *Service) processDue(ctx context.Context, sched storage.Schedule, now ti
 		CreatedAt:    now,
 		UpdatedAt:    now,
 	})
-	if err != nil || !created {
-		// Duplicate tick or already claimed across restart -> advance next_run_at and do not re-run.
-		_ = s.store.Schedules().UpdateRunTimes(ctx, sched.ID, nextAfter, nil, nil)
+	if err != nil {
+		// Preserve next_run_at on a failed storage claim so the due occurrence is retried (0.1.5 G7).
 		return err
+	}
+	if !created {
+		// Confirmed duplicate occurrence across tick/restart -> advance next_run_at without re-running.
+		_ = s.store.Schedules().UpdateRunTimes(ctx, sched.ID, nextAfter, nil, nil)
+		return nil
 	}
 
 	// Ensure a target conversation exists under the schedule's Bot.
@@ -237,4 +241,72 @@ func (s *Service) processDue(ctx context.Context, sched storage.Schedule, now ti
 	}()
 
 	return nil
+}
+
+// RecoverInterruptedOccurrences reconciles any occurrence left in pending/running across
+// a crash or restart to its run's final status without replaying uncertain external effects.
+func (s *Service) RecoverInterruptedOccurrences(ctx context.Context) error {
+	schedules, err := s.store.Schedules().List(ctx)
+	if err != nil {
+		return err
+	}
+	for _, sched := range schedules {
+		occs, err := s.store.Schedules().ListOccurrences(ctx, sched.ID, 50)
+		if err != nil {
+			continue
+		}
+		for _, occ := range occs {
+			if occ.Status != storage.OccurrenceRunning && occ.Status != storage.OccurrencePending {
+				continue
+			}
+			if occ.RunID == nil || *occ.RunID == "" {
+				code := apperr.CodeRunInterrupted
+				_ = s.store.Schedules().UpdateOccurrence(ctx, occ.ID, storage.OccurrenceFailed, nil, &code, "interrupted_before_run_start")
+				continue
+			}
+			run, err := s.store.Runs().Get(ctx, *occ.RunID)
+			if err != nil {
+				code := apperr.CodeRunInterrupted
+				_ = s.store.Schedules().UpdateOccurrence(ctx, occ.ID, storage.OccurrenceFailed, occ.RunID, &code, "interrupted_run_missing")
+				continue
+			}
+			if !run.Status.IsTerminal() {
+				continue
+			}
+			var (
+				status storage.OccurrenceStatus
+				reason string
+			)
+			switch run.Status {
+			case storage.RunStatusCompleted:
+				status = storage.OccurrenceCompleted
+			case storage.RunStatusBlocked:
+				status = storage.OccurrenceBlocked
+				reason = "missing_scheduled_grant"
+			case storage.RunStatusCancelled:
+				status = storage.OccurrenceCancelled
+				reason = "run_cancelled"
+			case storage.RunStatusInterrupted:
+				status = storage.OccurrenceFailed
+				reason = "interrupted_on_restart"
+			default:
+				status = storage.OccurrenceFailed
+				reason = "run_failed"
+			}
+			_ = s.store.Schedules().UpdateOccurrence(ctx, occ.ID, status, occ.RunID, run.ErrorCode, reason)
+		}
+	}
+	return nil
+}
+
+// CancelOccurrenceRun cancels an active run associated with a scheduled occurrence.
+func (s *Service) CancelOccurrenceRun(ctx context.Context, occurrenceID, runID string) error {
+	if strings.TrimSpace(runID) == "" {
+		return apperr.New(apperr.CodeStorageUnavailable, "run.not_found")
+	}
+	if _, err := s.runs.CancelRun(ctx, runID); err != nil {
+		return err
+	}
+	code := apperr.CodeRunCancelled
+	return s.store.Schedules().UpdateOccurrence(ctx, occurrenceID, storage.OccurrenceCancelled, &runID, &code, "cancelled_by_user")
 }

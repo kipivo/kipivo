@@ -14,18 +14,20 @@ import (
 	"kipivo.local/desktop/internal/tools"
 )
 
-// BotView combines a Bot profile with its independent interactive web capability grants.
+// BotView combines a Bot profile with its independent interactive and scheduled web grants.
 type BotView struct {
-	ID              string    `json:"id"`
-	Revision        int64     `json:"revision"`
-	Name            string    `json:"name"`
-	Instructions    string    `json:"instructions"`
-	DefaultModelRef string    `json:"defaultModelRef"`
-	IsDefault       bool      `json:"isDefault"`
-	WebSearch       bool      `json:"webSearch"`
-	FetchContent    bool      `json:"fetchContent"`
-	CreatedAt       time.Time `json:"createdAt"`
-	UpdatedAt       time.Time `json:"updatedAt"`
+	ID                    string    `json:"id"`
+	Revision              int64     `json:"revision"`
+	Name                  string    `json:"name"`
+	Instructions          string    `json:"instructions"`
+	DefaultModelRef       string    `json:"defaultModelRef"`
+	IsDefault             bool      `json:"isDefault"`
+	WebSearch             bool      `json:"webSearch"`
+	FetchContent          bool      `json:"fetchContent"`
+	ScheduledWebSearch    bool      `json:"scheduledWebSearch"`
+	ScheduledFetchContent bool      `json:"scheduledFetchContent"`
+	CreatedAt             time.Time `json:"createdAt"`
+	UpdatedAt             time.Time `json:"updatedAt"`
 }
 
 // CreateBotInput defines parameters for creating a named Bot workspace.
@@ -75,25 +77,35 @@ func (b *Bots) ready() (storage.Store, permissions.GrantStore, *permissions.Eval
 }
 
 func (b *Bots) toView(ctx context.Context, grants permissions.GrantStore, bot storage.Bot) (BotView, error) {
-	webSearch, err := hasActiveBotGrant(ctx, grants, bot.ID, tools.CapWebSearch)
+	webSearch, err := hasActiveBotGrantForTrigger(ctx, grants, bot.ID, storage.TriggerInteractive, tools.CapWebSearch)
 	if err != nil {
 		return BotView{}, err
 	}
-	fetchContent, err := hasActiveBotGrant(ctx, grants, bot.ID, tools.CapFetchContent)
+	fetchContent, err := hasActiveBotGrantForTrigger(ctx, grants, bot.ID, storage.TriggerInteractive, tools.CapFetchContent)
+	if err != nil {
+		return BotView{}, err
+	}
+	schedSearch, err := hasActiveBotGrantForTrigger(ctx, grants, bot.ID, storage.TriggerScheduled, tools.CapWebSearch)
+	if err != nil {
+		return BotView{}, err
+	}
+	schedFetch, err := hasActiveBotGrantForTrigger(ctx, grants, bot.ID, storage.TriggerScheduled, tools.CapFetchContent)
 	if err != nil {
 		return BotView{}, err
 	}
 	return BotView{
-		ID:              bot.ID,
-		Revision:        bot.Revision,
-		Name:            bot.Name,
-		Instructions:    bot.Instructions,
-		DefaultModelRef: bot.DefaultModelRef,
-		IsDefault:       bot.IsDefault,
-		WebSearch:       webSearch,
-		FetchContent:    fetchContent,
-		CreatedAt:       bot.CreatedAt,
-		UpdatedAt:       bot.UpdatedAt,
+		ID:                    bot.ID,
+		Revision:              bot.Revision,
+		Name:                  bot.Name,
+		Instructions:          bot.Instructions,
+		DefaultModelRef:       bot.DefaultModelRef,
+		IsDefault:             bot.IsDefault,
+		WebSearch:             webSearch,
+		FetchContent:          fetchContent,
+		ScheduledWebSearch:    schedSearch,
+		ScheduledFetchContent: schedFetch,
+		CreatedAt:             bot.CreatedAt,
+		UpdatedAt:             bot.UpdatedAt,
 	}, nil
 }
 
@@ -196,6 +208,15 @@ func (b *Bots) DeleteBot(botID string) error {
 
 // SetBotWebPermission toggles one interactive web capability strictly for the specified Bot.
 func (b *Bots) SetBotWebPermission(in SetBotScopedWebPermissionInput) (BotView, error) {
+	return b.setBotWebPermissionForTrigger(in, storage.TriggerInteractive)
+}
+
+// SetBotScheduledWebPermission toggles one scheduled web capability independently of interactive chat.
+func (b *Bots) SetBotScheduledWebPermission(in SetBotScopedWebPermissionInput) (BotView, error) {
+	return b.setBotWebPermissionForTrigger(in, storage.TriggerScheduled)
+}
+
+func (b *Bots) setBotWebPermissionForTrigger(in SetBotScopedWebPermissionInput, trigger storage.RunTrigger) (BotView, error) {
 	store, grants, eval, err := b.ready()
 	if err != nil {
 		return BotView{}, err
@@ -224,14 +245,14 @@ func (b *Bots) SetBotWebPermission(in SetBotScopedWebPermissionInput) (BotView, 
 	}
 
 	if in.Enabled {
-		active, err := hasActiveBotGrant(ctx, grants, bot.ID, cap)
+		active, err := hasActiveBotGrantForTrigger(ctx, grants, bot.ID, trigger, cap)
 		if err != nil {
 			return BotView{}, err
 		}
 		if !active {
 			if err := eval.ResolveApproval(ctx, permissions.ResolveInput{
 				BotID:        bot.ID,
-				Trigger:      storage.TriggerInteractive,
+				Trigger:      trigger,
 				Capabilities: []tools.Capability{cap},
 				Choice:       permissions.ChoiceAllowBot,
 			}); err != nil {
@@ -239,7 +260,7 @@ func (b *Bots) SetBotWebPermission(in SetBotScopedWebPermissionInput) (BotView, 
 			}
 		}
 	} else {
-		if err := eval.RevokeBotCapability(ctx, bot.ID, storage.TriggerInteractive, cap); err != nil {
+		if err := eval.RevokeBotCapability(ctx, bot.ID, trigger, cap); err != nil {
 			return BotView{}, err
 		}
 	}
