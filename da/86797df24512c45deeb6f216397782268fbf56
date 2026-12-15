@@ -1,0 +1,22 @@
+ROADMAP.md
+  h_f0766e80fd3864 64-68,74-76,84-85,91-93,99-101,107-109
+apps/desktop/internal/extensions/extensions_test.go
+  h_f0766e80fd3864 1-97
+apps/desktop/internal/extensions/registry.go
+  h_f0766e80fd3864 1-122
+apps/desktop/src/features/auth/WebAuthView.tsx
+  h_f0766e80fd3864 5,9,24-27,58-157,261-300
+apps/desktop/src/features/chat/LocalConversationsPanel.tsx
+  h_f0766e80fd3864 1,8,87,550-607,1592-1620
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.6.24",
+  "base_commit_sha": "da86797df24512c45deeb6f216397782268fbf56",
+  "prompts": {},
+  "humans": {
+    "h_f0766e80fd3864": {
+      "author": "Zack <heyloyep@gmail.com>"
+    }
+  }
+}
