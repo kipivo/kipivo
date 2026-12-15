@@ -1,0 +1,43 @@
+apps/api/package.json
+  s_86a6026b5270c7::t_d7339972b30f47 26
+apps/desktop/go.mod
+  s_86a6026b5270c7::t_e4457368a6980a 8
+apps/desktop/go.sum
+  s_86a6026b5270c7::t_f8ac7886588a0a 9-10
+apps/desktop/package.json
+  s_86a6026b5270c7::t_f8b3f13e485b5a 32,37
+bun.lock
+  s_86a6026b5270c7::t_f0432cfbf8b162 9-10,13-14,37,59,64,115,180-181,254,256,258,260,262,264,266,268,270,272,274,276,278,280,282,284,286,288,290,292,294,296,298,300,302,304,306,308,310,312,314,316,318,320,322,324,326,328,330,332,334,336,338,340,342,344,346,348,350,352,354,356,358,360,362,364,488,548,630,632,780,892,894,908,910,940,1010,1022
+package.json
+  s_2d9be4ebc2033e::t_73cff12fcf56fc 2,32,43-44,47-48
+packages/ui/package.json
+  s_86a6026b5270c7::t_3a5e6bcd2d648a 17
+tools/commitlint.test.ts
+  s_2d9be4ebc2033e::t_5c51f3747a6388 1-50
+tools/commitlint.ts
+  s_86a6026b5270c7::t_54ea0e0bf4ea29 1-78
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.6.24",
+  "base_commit_sha": "60b39018ce635b3bdeca627c0b5d423de87b260d",
+  "prompts": {},
+  "sessions": {
+    "s_2d9be4ebc2033e": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a27a06-0195-74f0-ab38-bd675cfab6b3",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "Zack <heyloyep@gmail.com>"
+    },
+    "s_86a6026b5270c7": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a279ad-cc4e-7693-a12d-4a062cb6d7a5",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "Zack <heyloyep@gmail.com>"
+    }
+  }
+}
