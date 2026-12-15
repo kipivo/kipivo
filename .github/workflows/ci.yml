@@ -119,13 +119,14 @@ jobs:
           bun-version-file: package.json
       - uses: actions/setup-go@v7
         with:
-          go-version-file: apps/desktop/go.mod
-          cache-dependency-path: apps/desktop/go.sum
+          go-version-file: go.mod
+          cache-dependency-path: go.sum
       - run: bun install --frozen-lockfile
       - run: bun run --cwd apps/desktop test
       - name: Check native runtime races
-        working-directory: apps/desktop
         run: go test -race -count=1 -timeout=120s ./...
+      - name: Check Linux headless CLI cross-compilation
+        run: CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -o /tmp/kipivo-linux-amd64 ./apps/cli
       - run: bun run generate
       - run: bun run package:mac
       - name: Check generated bindings, routes and app signature

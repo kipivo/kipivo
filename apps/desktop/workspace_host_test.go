@@ -8,9 +8,9 @@ import (
 	"time"
 
 	"github.com/egoist/mygo"
-	"kipivo.local/desktop/internal/chat"
-	"kipivo.local/desktop/internal/provider"
-	"kipivo.local/desktop/internal/storage/sqlite"
+	"kipivo.local/kipivo/internal/chat"
+	"kipivo.local/kipivo/internal/provider"
+	"kipivo.local/kipivo/internal/storage/sqlite"
 )
 
 func testHost(t *testing.T) *Account {

@@ -7,10 +7,10 @@ import (
 	"time"
 
 	"github.com/google/uuid"
-	"kipivo.local/desktop/internal/agent"
-	"kipivo.local/desktop/internal/apperr"
-	"kipivo.local/desktop/internal/provider"
-	"kipivo.local/desktop/internal/storage"
+	"kipivo.local/kipivo/internal/agent"
+	"kipivo.local/kipivo/internal/apperr"
+	"kipivo.local/kipivo/internal/provider"
+	"kipivo.local/kipivo/internal/storage"
 )
 
 // ProviderView is the redacted provider summary returned across the MyGo bridge.

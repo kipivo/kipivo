@@ -8,7 +8,8 @@ test("checks source directory and file names by role", () => {
     "apps/desktop/src/layouts/app/app-layout.tsx",
     "apps/desktop/src/hooks/useTheme.ts",
     "apps/desktop/src/hooks/__tests__/useTheme.test.ts",
-    "apps/desktop/internal/account/sync_queue_test.go",
+    "internal/account/sync_queue_test.go",
+    "apps/cli/main_test.go",
     "apps/api/vite.config.ts",
     "packages/ui/src/index.tsx",
     "packages/ui/src/theme-picker.module.css",
@@ -22,7 +23,7 @@ test("checks source directory and file names by role", () => {
     "apps/desktop/src/features/chat/__tests__/conversationState.test.ts",
     "apps/desktop/src/layouts/app/AppLayout.tsx",
     "apps/desktop/src/modelSettings/index.ts",
-    "apps/desktop/internal/account/sync-queue.go",
+    "internal/account/sync-queue.go",
     "packages/ui/src/ThemePicker.css",
     "tools/check_file_names.ts",
   ]) {

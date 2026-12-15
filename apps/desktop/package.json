@@ -11,8 +11,8 @@
     "typecheck": "tsc --noEmit",
     "build:web": "vite build",
     "build": "go tool mygo build",
-    "test:e2e": "go test -count=1 -timeout=120s ./...",
-    "test": "go test ./... && go vet ./... && vitest run --root ../.. --project desktop"
+    "test:e2e": "go test -count=1 -timeout=120s ./... ../../internal/... ../../apps/cli/...",
+    "test": "go test ./... ../../internal/... ../../apps/cli/... && go vet ./... ../../internal/... ../../apps/cli/... && vitest run --root ../.. --project desktop"
   },
   "dependencies": {
     "@kipivo/auth": "workspace:*",

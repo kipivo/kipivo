@@ -4,10 +4,10 @@ import (
 	"context"
 	"strings"
 
-	"kipivo.local/desktop/internal/apperr"
-	"kipivo.local/desktop/internal/permissions"
-	"kipivo.local/desktop/internal/storage"
-	"kipivo.local/desktop/internal/tools"
+	"kipivo.local/kipivo/internal/apperr"
+	"kipivo.local/kipivo/internal/permissions"
+	"kipivo.local/kipivo/internal/storage"
+	"kipivo.local/kipivo/internal/tools"
 )
 
 // BotWebPermissions summarizes the default Bot's persistent interactive web grants.

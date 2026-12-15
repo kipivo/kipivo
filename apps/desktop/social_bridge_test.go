@@ -15,8 +15,8 @@ import (
 	"testing"
 	"time"
 
-	"kipivo.local/desktop/internal/account"
-	"kipivo.local/desktop/internal/provider"
+	"kipivo.local/kipivo/internal/account"
+	"kipivo.local/kipivo/internal/provider"
 )
 
 func TestBrowserSignInAndLink(t *testing.T) {

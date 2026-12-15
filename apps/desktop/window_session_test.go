@@ -9,9 +9,9 @@ import (
 	"testing"
 	"time"
 
-	"kipivo.local/desktop/internal/account"
-	"kipivo.local/desktop/internal/provider"
-	"kipivo.local/desktop/internal/storage/sqlite"
+	"kipivo.local/kipivo/internal/account"
+	"kipivo.local/kipivo/internal/provider"
+	"kipivo.local/kipivo/internal/storage/sqlite"
 )
 
 func windowTestAccount(t *testing.T, handler http.HandlerFunc) *Account {

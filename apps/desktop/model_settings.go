@@ -12,9 +12,9 @@ import (
 	"strings"
 	"time"
 
-	"kipivo.local/desktop/internal/apperr"
-	"kipivo.local/desktop/internal/provider"
-	"kipivo.local/desktop/internal/storage"
+	"kipivo.local/kipivo/internal/apperr"
+	"kipivo.local/kipivo/internal/provider"
+	"kipivo.local/kipivo/internal/storage"
 )
 
 // Resolve settings for interactive and scheduled runs through the same adapter.

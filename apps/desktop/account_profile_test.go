@@ -11,8 +11,8 @@ import (
 	"sync/atomic"
 	"testing"
 
-	"kipivo.local/desktop/internal/account"
-	"kipivo.local/desktop/internal/provider"
+	"kipivo.local/kipivo/internal/account"
+	"kipivo.local/kipivo/internal/provider"
 )
 
 func TestAccountProfileAndPasswordManagement(t *testing.T) {

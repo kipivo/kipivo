@@ -13,13 +13,13 @@ import (
 
 	"github.com/egoist/mygo"
 	"github.com/google/uuid"
-	"kipivo.local/desktop/internal/agent"
-	"kipivo.local/desktop/internal/apperr"
-	"kipivo.local/desktop/internal/chat"
-	"kipivo.local/desktop/internal/permissions"
-	"kipivo.local/desktop/internal/storage"
-	"kipivo.local/desktop/internal/storage/sqlite"
-	"kipivo.local/desktop/internal/tools"
+	"kipivo.local/kipivo/internal/agent"
+	"kipivo.local/kipivo/internal/apperr"
+	"kipivo.local/kipivo/internal/chat"
+	"kipivo.local/kipivo/internal/permissions"
+	"kipivo.local/kipivo/internal/storage"
+	"kipivo.local/kipivo/internal/storage/sqlite"
+	"kipivo.local/kipivo/internal/tools"
 )
 
 const maxAttachmentBytes = 256 * 1024

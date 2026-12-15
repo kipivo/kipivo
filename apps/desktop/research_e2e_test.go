@@ -11,13 +11,13 @@ import (
 	"testing"
 	"time"
 
-	"kipivo.local/desktop/internal/agent"
-	"kipivo.local/desktop/internal/chat"
-	"kipivo.local/desktop/internal/permissions"
-	"kipivo.local/desktop/internal/provider"
-	"kipivo.local/desktop/internal/storage"
-	"kipivo.local/desktop/internal/storage/sqlite"
-	"kipivo.local/desktop/internal/tools"
+	"kipivo.local/kipivo/internal/agent"
+	"kipivo.local/kipivo/internal/chat"
+	"kipivo.local/kipivo/internal/permissions"
+	"kipivo.local/kipivo/internal/provider"
+	"kipivo.local/kipivo/internal/storage"
+	"kipivo.local/kipivo/internal/storage/sqlite"
+	"kipivo.local/kipivo/internal/tools"
 )
 
 // The default run stays local. The live variant sends only the two fixed

@@ -10,8 +10,8 @@ import (
 	"testing"
 
 	"github.com/google/uuid"
-	"kipivo.local/desktop/internal/account"
-	"kipivo.local/desktop/internal/provider"
+	"kipivo.local/kipivo/internal/account"
+	"kipivo.local/kipivo/internal/provider"
 )
 
 func TestE2EAccountOfflineRestartConflictAndSwitch(t *testing.T) {

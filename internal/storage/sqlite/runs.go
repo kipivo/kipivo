@@ -1,0 +1,253 @@
+package sqlite
+
+import (
+	"context"
+	"database/sql"
+	"errors"
+	"strings"
+	"time"
+
+	"kipivo.local/kipivo/internal/apperr"
+	"kipivo.local/kipivo/internal/storage"
+)
+
+type runRepo struct{ q querier }
+
+func (r *runRepo) Create(ctx context.Context, run storage.Run) error {
+	if run.CreatedAt.IsZero() {
+		run.CreatedAt = time.Now().UTC()
+	}
+	var errCode sql.NullString
+	if run.ErrorCode != nil {
+		errCode = sql.NullString{String: string(*run.ErrorCode), Valid: true}
+	}
+	_, err := r.q.ExecContext(ctx, `
+		INSERT INTO runs (
+			id, conversation_id, input_message_id, client_request_id, request_fingerprint,
+			bot_id, bot_revision, trigger, provider_id, model_id, capability_revision,
+			status, error_code, last_seq, previous_run_id, created_at, started_at, finished_at
+		) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+	`, run.ID, run.ConversationID, run.InputMessageID, run.ClientRequestID, run.RequestFingerprint,
+		run.BotID, run.BotRevision, string(run.Trigger), run.ProviderID, run.ModelID, run.CapabilityRevision,
+		string(run.Status), errCode, run.LastSeq, nullString(run.PreviousRunID),
+		formatTime(run.CreatedAt), formatNullTime(run.StartedAt), formatNullTime(run.FinishedAt))
+	if err != nil {
+		return wrapStorageErr("storage.run_create_failed", err)
+	}
+	return nil
+}
+
+func scanRun(scanner interface{ Scan(dest ...any) error }) (storage.Run, error) {
+	var (
+		run         storage.Run
+		trigger     string
+		status      string
+		errCode     sql.NullString
+		prevRunID   sql.NullString
+		createdRaw  string
+		startedRaw  sql.NullString
+		finishedRaw sql.NullString
+	)
+	err := scanner.Scan(
+		&run.ID, &run.ConversationID, &run.InputMessageID, &run.ClientRequestID, &run.RequestFingerprint,
+		&run.BotID, &run.BotRevision, &trigger, &run.ProviderID, &run.ModelID, &run.CapabilityRevision,
+		&status, &errCode, &run.LastSeq, &prevRunID, &createdRaw, &startedRaw, &finishedRaw,
+	)
+	if err != nil {
+		return storage.Run{}, err
+	}
+	run.Trigger = storage.RunTrigger(trigger)
+	run.Status = storage.RunStatus(status)
+	if errCode.Valid {
+		code := apperr.Code(errCode.String)
+		run.ErrorCode = &code
+	}
+	run.PreviousRunID = stringPtr(prevRunID)
+	if run.CreatedAt, err = parseTime(createdRaw); err != nil {
+		return storage.Run{}, err
+	}
+	if run.StartedAt, err = parseNullTime(startedRaw); err != nil {
+		return storage.Run{}, err
+	}
+	if run.FinishedAt, err = parseNullTime(finishedRaw); err != nil {
+		return storage.Run{}, err
+	}
+	return run, nil
+}
+
+const selectRunColumns = `
+	id, conversation_id, input_message_id, client_request_id, request_fingerprint,
+	bot_id, bot_revision, trigger, provider_id, model_id, capability_revision,
+	status, error_code, last_seq, previous_run_id, created_at, started_at, finished_at
+`
+
+func (r *runRepo) Get(ctx context.Context, id string) (storage.Run, error) {
+	return scanRun(r.q.QueryRowContext(ctx, `SELECT `+selectRunColumns+` FROM runs WHERE id = ?`, id))
+}
+
+func (r *runRepo) FindByClientRequest(ctx context.Context, clientRequestID string) (*storage.Run, error) {
+	run, err := scanRun(r.q.QueryRowContext(ctx, `SELECT `+selectRunColumns+` FROM runs WHERE client_request_id = ?`, clientRequestID))
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	return &run, nil
+}
+
+func (r *runRepo) FindActiveByConversation(ctx context.Context, conversationID string) (*storage.Run, error) {
+	run, err := scanRun(r.q.QueryRowContext(ctx, `
+		SELECT `+selectRunColumns+`
+		FROM runs
+		WHERE conversation_id = ? AND status IN ('queued', 'running', 'waiting_approval')
+		LIMIT 1
+	`, conversationID))
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	return &run, nil
+}
+
+func (r *runRepo) ListActive(ctx context.Context) ([]storage.Run, error) {
+	rows, err := r.q.QueryContext(ctx, `
+		SELECT `+selectRunColumns+`
+		FROM runs
+		WHERE status IN ('queued', 'running', 'waiting_approval')
+		ORDER BY created_at ASC, id ASC
+	`)
+	if err != nil {
+		return nil, wrapStorageErr("storage.run_list_active_failed", err)
+	}
+	defer rows.Close()
+
+	var runs []storage.Run
+	for rows.Next() {
+		run, err := scanRun(rows)
+		if err != nil {
+			return nil, err
+		}
+		runs = append(runs, run)
+	}
+	return runs, rows.Err()
+}
+
+func (r *runRepo) ListUnattachedTerminalByInput(ctx context.Context, inputMessageIDs []string) ([]storage.Run, error) {
+	if len(inputMessageIDs) == 0 {
+		return nil, nil
+	}
+	placeholders := make([]string, len(inputMessageIDs))
+	args := make([]any, len(inputMessageIDs))
+	for i, id := range inputMessageIDs {
+		placeholders[i] = "?"
+		args[i] = id
+	}
+	rows, err := r.q.QueryContext(ctx, `
+		SELECT `+selectRunColumns+`
+		FROM runs r
+		WHERE r.input_message_id IN (`+strings.Join(placeholders, ",")+`)
+		  AND r.status IN ('blocked', 'failed', 'cancelled', 'interrupted')
+		  AND NOT EXISTS (SELECT 1 FROM messages m WHERE m.producing_run_id = r.id)
+		ORDER BY r.created_at ASC, r.id ASC
+	`, args...)
+	if err != nil {
+		return nil, wrapStorageErr("storage.run_list_unattached_failed", err)
+	}
+	defer rows.Close()
+
+	var runs []storage.Run
+	for rows.Next() {
+		run, err := scanRun(rows)
+		if err != nil {
+			return nil, err
+		}
+		runs = append(runs, run)
+	}
+	return runs, rows.Err()
+}
+
+func (r *runRepo) UpdateStatus(ctx context.Context, runID string, from storage.RunStatus, to storage.RunStatus, errCode *string) error {
+	now := formatTime(time.Now().UTC())
+	var startedAt, finishedAt any
+	if to == storage.RunStatusRunning {
+		startedAt = now
+	}
+	if to.IsTerminal() {
+		finishedAt = now
+	}
+	res, err := r.q.ExecContext(ctx, `
+		UPDATE runs
+		SET status = ?,
+		    error_code = COALESCE(?, error_code),
+		    started_at = COALESCE(started_at, ?),
+		    finished_at = COALESCE(?, finished_at)
+		WHERE id = ? AND status = ?
+	`, string(to), nullString(errCode), startedAt, finishedAt, runID, string(from))
+	if err != nil {
+		return wrapStorageErr("storage.run_status_update_failed", err)
+	}
+	affected, err := res.RowsAffected()
+	if err != nil {
+		return err
+	}
+	if affected == 0 {
+		return sql.ErrNoRows
+	}
+	return nil
+}
+
+func (r *runRepo) AppendEvent(ctx context.Context, event storage.RunEvent) error {
+	if event.CreatedAt.IsZero() {
+		event.CreatedAt = time.Now().UTC()
+	}
+	payload := event.Payload
+	if payload == nil {
+		payload = []byte{}
+	}
+	if _, err := r.q.ExecContext(ctx, `
+		INSERT INTO run_events (run_id, seq, kind, payload, created_at)
+		VALUES (?, ?, ?, ?, ?)
+	`, event.RunID, event.Seq, string(event.Kind), payload, formatTime(event.CreatedAt)); err != nil {
+		return wrapStorageErr("storage.run_event_append_failed", err)
+	}
+	if _, err := r.q.ExecContext(ctx, `
+		UPDATE runs SET last_seq = MAX(last_seq, ?) WHERE id = ?
+	`, event.Seq, event.RunID); err != nil {
+		return wrapStorageErr("storage.run_seq_advance_failed", err)
+	}
+	return nil
+}
+
+func (r *runRepo) ListEventsAfter(ctx context.Context, runID string, afterSeq int64) ([]storage.RunEvent, error) {
+	rows, err := r.q.QueryContext(ctx, `
+		SELECT run_id, seq, kind, payload, created_at
+		FROM run_events
+		WHERE run_id = ? AND seq > ?
+		ORDER BY seq ASC
+	`, runID, afterSeq)
+	if err != nil {
+		return nil, wrapStorageErr("storage.run_event_list_failed", err)
+	}
+	defer rows.Close()
+
+	var events []storage.RunEvent
+	for rows.Next() {
+		var (
+			ev         storage.RunEvent
+			kind       string
+			createdRaw string
+		)
+		if err := rows.Scan(&ev.RunID, &ev.Seq, &kind, &ev.Payload, &createdRaw); err != nil {
+			return nil, err
+		}
+		ev.Kind = storage.RunEventKind(kind)
+		if ev.CreatedAt, err = parseTime(createdRaw); err != nil {
+			return nil, err
+		}
+		events = append(events, ev)
+	}
+	return events, rows.Err()
+}

@@ -1,0 +1,138 @@
+package storage
+
+import (
+	"context"
+	"time"
+
+	"kipivo.local/kipivo/internal/apperr"
+)
+
+// Store owns the local database lifecycle, exclusive writer lock, and
+// transactional boundaries. Concrete SQLite implementations live behind this
+// interface so higher layers remain testable without CGO or disk I/O.
+type Store interface {
+	Bots() BotRepository
+	Conversations() ConversationRepository
+	Messages() MessageRepository
+	Runs() RunRepository
+	Providers() ProviderRepository
+	Memories() MemoryRepository
+	Attachments() AttachmentRepository
+	Schedules() ScheduleRepository
+	// WithinTx executes fn inside a single atomic write transaction.
+	WithinTx(ctx context.Context, fn func(ctx context.Context, tx Tx) error) error
+	Close() error
+}
+
+// Tx exposes the same repository boundaries scoped to one active transaction.
+type Tx interface {
+	Bots() BotRepository
+	Conversations() ConversationRepository
+	Messages() MessageRepository
+	Runs() RunRepository
+	Providers() ProviderRepository
+	Memories() MemoryRepository
+	Attachments() AttachmentRepository
+	Schedules() ScheduleRepository
+}
+
+// BotRepository manages the profile's default Bot and later named Bots.
+type BotRepository interface {
+	EnsureDefault(ctx context.Context) (Bot, error)
+	Get(ctx context.Context, id string) (Bot, error)
+	List(ctx context.Context) ([]Bot, error)
+	Create(ctx context.Context, bot Bot) error
+	Update(ctx context.Context, bot Bot) (Bot, error)
+	Delete(ctx context.Context, id string) error
+}
+
+// ConversationRepository manages conversation headers and cascade deletion.
+type ConversationRepository interface {
+	Draft(ctx context.Context, id string) (string, error)
+	SaveDraft(ctx context.Context, id, content string) error
+	ClearAcceptedDraft(ctx context.Context, id, content string) error
+	Create(ctx context.Context, conv Conversation) error
+	Get(ctx context.Context, id string) (Conversation, error)
+	List(ctx context.Context, cursor string, limit int) (items []Conversation, nextCursor string, err error)
+	Rename(ctx context.Context, id string, title string) (Conversation, error)
+	SetPinned(ctx context.Context, id string, pinned bool) (Conversation, error)
+	UpdateSelection(ctx context.Context, id string, activeLeafID *string, expectedRevision int64) (newRevision int64, err error)
+	Delete(ctx context.Context, id string) error
+}
+
+// MessageRepository manages the immutable parent-linked message tree.
+type MessageRepository interface {
+	Create(ctx context.Context, msg Message) error
+	Get(ctx context.Context, id string) (Message, error)
+	ListByConversation(ctx context.Context, conversationID string) ([]Message, error)
+	UpdateLastSelectedChild(ctx context.Context, messageID string, childID string) error
+	SetLocalEdit(ctx context.Context, conversationID string, messageID string, content *string) error
+	UpdateCompletionState(ctx context.Context, messageID string, state CompletionState) error
+	AppendPart(ctx context.Context, part MessagePart) error
+	Search(ctx context.Context, query string, botID string, limit int) ([]SearchHit, error)
+}
+
+// MemoryRepository manages explicit Bot-scoped memory notes.
+type MemoryRepository interface {
+	ListByBot(ctx context.Context, botID string) ([]BotMemory, error)
+	Create(ctx context.Context, mem BotMemory) error
+	Delete(ctx context.Context, botID string, memoryID string) error
+}
+
+// AttachmentRepository manages Bot- and conversation-scoped managed attachments.
+type AttachmentRepository interface {
+	ListByConversation(ctx context.Context, conversationID string) ([]Attachment, error)
+	Create(ctx context.Context, att Attachment) error
+	Delete(ctx context.Context, conversationID string, attachmentID string) (Attachment, error)
+	ListPendingCleanups(ctx context.Context) ([]PendingFileCleanup, error)
+	CountByStoragePath(ctx context.Context, storagePath string) (int, error)
+	MarkCleanupDone(ctx context.Context, id string) error
+	MarkCleanupFailed(ctx context.Context, id string, errMsg string) error
+}
+
+// ScheduleRepository manages local recurring schedules and deduplicated occurrences.
+type ScheduleRepository interface {
+	LinkRetry(ctx context.Context, scheduleID, originalID, attemptID string) error
+	Create(ctx context.Context, s Schedule) error
+	Get(ctx context.Context, id string) (Schedule, error)
+	List(ctx context.Context) ([]Schedule, error)
+	ListDue(ctx context.Context, now time.Time) ([]Schedule, error)
+	SetEnabled(ctx context.Context, id string, enabled bool, nextRunAt time.Time) (Schedule, error)
+	UpdateRunTimes(ctx context.Context, id string, nextRunAt time.Time, lastRunAt *time.Time, convID *string) error
+	Delete(ctx context.Context, id string) error
+	CreateOccurrence(ctx context.Context, occ ScheduleOccurrence) (created bool, err error)
+	UpdateOccurrence(ctx context.Context, id string, status OccurrenceStatus, runID *string, errCode *apperr.Code, reason string) error
+	IsRunningOccurrence(ctx context.Context, occurrenceID, runID string) (bool, error)
+	ListOccurrences(ctx context.Context, scheduleID string, limit int) ([]ScheduleOccurrence, error)
+}
+
+// RunRepository manages durable runs, request deduplication, and event logs.
+type RunRepository interface {
+	Create(ctx context.Context, run Run) error
+	Get(ctx context.Context, id string) (Run, error)
+	FindByClientRequest(ctx context.Context, clientRequestID string) (*Run, error)
+	FindActiveByConversation(ctx context.Context, conversationID string) (*Run, error)
+	ListActive(ctx context.Context) ([]Run, error)
+	ListUnattachedTerminalByInput(ctx context.Context, inputMessageIDs []string) ([]Run, error)
+	UpdateStatus(ctx context.Context, runID string, from RunStatus, to RunStatus, errCode *string) error
+	AppendEvent(ctx context.Context, event RunEvent) error
+	ListEventsAfter(ctx context.Context, runID string, afterSeq int64) ([]RunEvent, error)
+}
+
+// ModelSettings holds explicit limits for one model on one provider.
+type ModelSettings struct {
+	ProviderID      string `json:"providerId"`
+	ModelID         string `json:"modelId"`
+	ContextWindow   int    `json:"contextWindow"`
+	MaxOutputTokens int    `json:"maxOutputTokens"`
+	ToolCalls       bool   `json:"toolCalls"`
+}
+
+type ProviderRepository interface {
+	ModelSettings(ctx context.Context, providerID, modelID string) (ModelSettings, error)
+	SaveModelSettings(ctx context.Context, m ModelSettings) error
+	Upsert(ctx context.Context, record ProviderRecord) error
+	Get(ctx context.Context, id string) (ProviderRecord, error)
+	List(ctx context.Context) ([]ProviderRecord, error)
+	Delete(ctx context.Context, id string) error
+}

@@ -6,7 +6,7 @@ const hook = /^use[A-Z][A-Za-z0-9]*$/;
 const snake = /^[a-z0-9]+(?:_[a-z0-9]+)*$/;
 
 export function namingIssue(path: string): string | undefined {
-  if (path.includes("/") && !/^(apps|packages|tools|e2e)\//.test(path)) return;
+  if (path.includes("/") && !/^(apps|packages|tools|e2e|internal)\//.test(path)) return;
   if (
     path === "apps/desktop/src/router.tsx" ||
     path.startsWith("apps/desktop/src/routes/") ||

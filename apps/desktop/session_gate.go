@@ -5,7 +5,7 @@ import (
 	"strings"
 
 	"github.com/egoist/mygo"
-	"kipivo.local/desktop/internal/apperr"
+	"kipivo.local/kipivo/internal/apperr"
 )
 
 // The account bridge checks account ownership separately. Local operations

@@ -9,8 +9,8 @@ import (
 	"testing"
 
 	"github.com/egoist/mygo"
-	"kipivo.local/desktop/internal/account"
-	"kipivo.local/desktop/internal/provider"
+	"kipivo.local/kipivo/internal/account"
+	"kipivo.local/kipivo/internal/provider"
 )
 
 func TestWorkspaceSessionGate(t *testing.T) {

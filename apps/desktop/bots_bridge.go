@@ -8,10 +8,10 @@ import (
 	"time"
 
 	"github.com/google/uuid"
-	"kipivo.local/desktop/internal/apperr"
-	"kipivo.local/desktop/internal/permissions"
-	"kipivo.local/desktop/internal/storage"
-	"kipivo.local/desktop/internal/tools"
+	"kipivo.local/kipivo/internal/apperr"
+	"kipivo.local/kipivo/internal/permissions"
+	"kipivo.local/kipivo/internal/storage"
+	"kipivo.local/kipivo/internal/tools"
 )
 
 // BotView combines a Bot profile with its independent interactive and scheduled web grants.

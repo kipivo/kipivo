@@ -26,7 +26,7 @@ During development, preview checks with `bun run agent:check --plan` and omit `-
 - Run Bun commands from the repository root. On a fresh checkout, run `bun install --frozen-lockfile`. Use Bun to install and upgrade dependencies. Keep `bun.lock` as the only JavaScript lockfile.
 - Give each application under `apps/` its directory name without an npm scope. Keep the `@kipivo/` scope for shared packages under `packages/`.
 - The [root scripts](./package.json) use [Turborepo](./turbo.json) to coordinate workspace tasks. When adding tasks, check dependency order, cache inputs, and outputs. Keep caching disabled for development servers and locally signed builds.
-- Run Go commands in `apps/desktop`. Use `go tool mygo` to run the CLI pinned in [go.mod](./apps/desktop/go.mod). After changing Go dependencies, run `go mod tidy` and review both `go.mod` and `go.sum`. Check the `mygo-runtime` version when upgrading MyGo.
+- The root [go.mod](./go.mod) defines the single Go module shared by [internal/](./internal/), `apps/desktop`, and `apps/cli`. Run `go test ./...` and `go vet ./...` from the repository root; run `go tool mygo` inside `apps/desktop`. After changing Go dependencies, run `go mod tidy` from the repository root and review both `go.mod` and `go.sum`. Check the `mygo-runtime` version when upgrading MyGo.
 
 ## File naming
 

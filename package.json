@@ -13,6 +13,7 @@
     "version:check": "bun tools/desktop-package.ts",
     "package:mac": "bun tools/desktop-package.ts --package",
     "build:web": "turbo run build:web",
+    "build:cli": "go build -o dist/kipivo ./apps/cli",
     "generate": "turbo run generate",
     "lint": "bun run lint:names && oxlint .",
     "lint:names": "bun tools/check-file-names.ts",

@@ -4,8 +4,8 @@ import (
 	"context"
 	"time"
 
-	"kipivo.local/desktop/internal/account"
-	"kipivo.local/desktop/internal/apperr"
+	"kipivo.local/kipivo/internal/account"
+	"kipivo.local/kipivo/internal/apperr"
 )
 
 type socialAttempt struct{ cancel context.CancelFunc }

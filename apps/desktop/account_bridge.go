@@ -10,8 +10,8 @@ import (
 	"sync"
 	"sync/atomic"
 
-	"kipivo.local/desktop/internal/account"
-	"kipivo.local/desktop/internal/apperr"
+	"kipivo.local/kipivo/internal/account"
+	"kipivo.local/kipivo/internal/apperr"
 )
 
 // Account serializes credential changes and replay so a pending write cannot

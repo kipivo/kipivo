@@ -5,8 +5,8 @@ import (
 	"path/filepath"
 	"testing"
 
-	"kipivo.local/desktop/internal/permissions"
-	"kipivo.local/desktop/internal/storage/sqlite"
+	"kipivo.local/kipivo/internal/permissions"
+	"kipivo.local/kipivo/internal/storage/sqlite"
 )
 
 func TestPermissionsBridgeIndependentWebTogglesPersistAcrossReopen(t *testing.T) {

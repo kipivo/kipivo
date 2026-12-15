@@ -6,7 +6,7 @@ import (
 	"sync"
 	"time"
 
-	"kipivo.local/desktop/internal/apperr"
+	"kipivo.local/kipivo/internal/apperr"
 )
 
 // Window lifetime is independent of account HTTP requests. The AppKit close
