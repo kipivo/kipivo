@@ -1,0 +1,44 @@
+apps/desktop/chat_bridge.go
+  h_f0766e80fd3864 10,12,15-22,143-164
+apps/desktop/internal/agent/manager.go
+  h_f0766e80fd3864 8,11,86
+apps/desktop/internal/agent/runner.go
+  h_f0766e80fd3864 17,20,23-35,37-41,51-79,126-172,537,542,559,567-568,572-586,665-668,670,674,681-909,917,923,934
+apps/desktop/internal/agent/tools_test.go
+  h_f0766e80fd3864 1-503
+apps/desktop/internal/storage/sqlite/grants.go
+  h_f0766e80fd3864 1-120
+apps/desktop/internal/storage/sqlite/schema.go
+  h_f0766e80fd3864 5,116-137
+apps/desktop/internal/storage/sqlite/store_test.go
+  h_f0766e80fd3864 12,14,181,369-437
+apps/desktop/internal/tools/executor.go
+  h_f0766e80fd3864 1-223
+apps/desktop/main.go
+  h_f0766e80fd3864 16,20,108,113,117,119-120,122,135-137,199
+apps/desktop/permissions_bridge.go
+  h_f0766e80fd3864 1-127
+apps/desktop/permissions_bridge_test.go
+  h_f0766e80fd3864 1-82
+apps/desktop/src/features/chat/LocalConversationsPanel.tsx
+  h_f0766e80fd3864 2,4,51-54,100-108,114-160,223,263,269-272,275,312,603-634,828-922
+apps/desktop/src/features/chat/__tests__/toolTimeline.test.ts
+  h_f0766e80fd3864 1-117
+apps/desktop/src/features/chat/bridge.ts
+  h_f0766e80fd3864 8,49,62,170-175
+apps/desktop/src/features/chat/toolTimeline.ts
+  h_f0766e80fd3864 1-162
+apps/desktop/src/mygo.gen.ts
+  h_f0766e80fd3864 7-13,101-108,181-186,275-276,301-308
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.6.24",
+  "base_commit_sha": "e43e502e5389fafa92bd0b4f71759c772265dade",
+  "prompts": {},
+  "humans": {
+    "h_f0766e80fd3864": {
+      "author": "Zack <heyloyep@gmail.com>"
+    }
+  }
+}
