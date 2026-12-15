@@ -1,0 +1,62 @@
+apps/api/src/app.test.ts
+  h_f0766e80fd3864 437-469,471-514
+apps/api/src/app.ts
+  h_f0766e80fd3864 20-23,62-74
+apps/desktop/account_bridge.go
+  h_f0766e80fd3864 78-80,83,85
+apps/desktop/chat_bridge.go
+  h_f0766e80fd3864 21,127-128,134-141,262,284,290-291,298-299,303-324
+apps/desktop/internal/account/client.go
+  h_f0766e80fd3864 59-64,364-367,369,373,375-377,379,382-385,388,390-394
+apps/desktop/internal/account/client_test.go
+  h_f0766e80fd3864 115,128,143,147,152-161,163-164,191-204,206-219
+apps/desktop/internal/agent/g1_test.go
+  h_f0766e80fd3864 1-214
+apps/desktop/internal/agent/manager.go
+  h_f0766e80fd3864 88
+apps/desktop/internal/agent/runner.go
+  h_f0766e80fd3864 10,30,35,72,79,124-127,134-144,163-225,344-350,591-595,673-676,1002-1005,1007,1012,1019-1020,1034-1040,1043-1045,1047,1056-1069,1120
+apps/desktop/internal/scheduler/scheduler.go
+  h_f0766e80fd3864 27-30,71,74,91-96
+apps/desktop/internal/storage/records.go
+  h_f0766e80fd3864 7,12-31,228-237
+apps/desktop/internal/storage/sqlite/cleanup_test.go
+  h_f0766e80fd3864 1-163
+apps/desktop/internal/storage/sqlite/schema.go
+  h_f0766e80fd3864 5,237-256
+apps/desktop/internal/storage/sqlite/workspace.go
+  h_f0766e80fd3864 6-8,293-414
+apps/desktop/internal/storage/store.go
+  h_f0766e80fd3864 82-85
+apps/desktop/internal/tools/executor.go
+  h_f0766e80fd3864 34-70
+apps/desktop/main.go
+  h_f0766e80fd3864 129-133,140-142,167
+apps/desktop/provider_bridge_test.go
+  h_f0766e80fd3864 1-121
+apps/desktop/src/features/auth/WebAuthView.tsx
+  h_f0766e80fd3864 135,140,142-145,150-151,153-160,162,164,166
+apps/desktop/src/features/chat/LocalConversationsPanel.tsx
+  h_f0766e80fd3864 1278-1282,1288,1300
+apps/desktop/src/mygo.gen.ts
+  h_f0766e80fd3864 120-125,173-182,440,442-445,453-454,459-460,534-538
+packages/db/drizzle/20261215060142_preference-tombstone/migration.sql
+  h_f0766e80fd3864 1-2
+packages/db/drizzle/20261215060142_preference-tombstone/snapshot.json
+  h_f0766e80fd3864 1-81
+packages/db/src/preferences.ts
+  h_f0766e80fd3864 19,24-25,27,40,60,63,77,79,85,96-127
+packages/db/src/schema.ts
+  h_f0766e80fd3864 87,90
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.6.24",
+  "base_commit_sha": "43ab565a4211a307e772cf9d3e626e7559624072",
+  "prompts": {},
+  "humans": {
+    "h_f0766e80fd3864": {
+      "author": "Zack <heyloyep@gmail.com>"
+    }
+  }
+}
