@@ -1,0 +1,30 @@
+apps/desktop/internal/agent/runner.go
+  h_f0766e80fd3864 94-117,184
+apps/desktop/internal/provider/keychain_darwin.go
+  h_f0766e80fd3864 1-80
+apps/desktop/internal/provider/keychain_other.go
+  h_f0766e80fd3864 1-9
+apps/desktop/internal/provider/openai.go
+  h_f0766e80fd3864 68-71,75-89
+apps/desktop/main.go
+  h_f0766e80fd3864 102,106,109,111,122-127,182
+apps/desktop/main_test.go
+  h_f0766e80fd3864 10,13,92-140
+apps/desktop/provider_bridge.go
+  h_f0766e80fd3864 1-193
+apps/desktop/src/features/chat/LocalConversationsPanel.tsx
+  h_f0766e80fd3864 2,35-49,84-139,243-244,305-306,343-344,414-421,444-540
+apps/desktop/src/mygo.gen.ts
+  h_f0766e80fd3864 85-93,147-157,240-255
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.6.24",
+  "base_commit_sha": "4bd78169e5c50774d7d3dd0e07b61cfb25875f27",
+  "prompts": {},
+  "humans": {
+    "h_f0766e80fd3864": {
+      "author": "Zack <heyloyep@gmail.com>"
+    }
+  }
+}
