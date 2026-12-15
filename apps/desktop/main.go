@@ -151,6 +151,7 @@ func main() {
 			MinWidth: 480, MinHeight: 440,
 			BackgroundColor: "light-dark(#faf9f7, #171615)",
 			StateKey:        "main",
+			TitleBarStyle:   mygo.TitleBarHiddenInset,
 			Hidden:          true,
 		})
 		w.OnReadyToShow(func() {
