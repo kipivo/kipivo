@@ -2,8 +2,17 @@ package main
 
 import (
 	"context"
+	"crypto/sha256"
+	"database/sql"
+	"encoding/hex"
+	"errors"
+	"os"
+	"path/filepath"
+	"strings"
+	"time"
 
 	"github.com/egoist/mygo"
+	"github.com/google/uuid"
 	"kipivo.local/desktop/internal/agent"
 	"kipivo.local/desktop/internal/apperr"
 	"kipivo.local/desktop/internal/chat"
@@ -11,6 +20,23 @@ import (
 	"kipivo.local/desktop/internal/storage"
 	"kipivo.local/desktop/internal/tools"
 )
+
+const maxAttachmentBytes = 256 * 1024
+
+// SearchMessagesInput queries local FTS5 message history.
+type SearchMessagesInput struct {
+	Query string `json:"query"`
+	BotID string `json:"botId,omitempty"`
+	Limit int    `json:"limit,omitempty"`
+}
+
+// AddTextAttachmentInput imports a bounded text attachment into a conversation's managed workspace.
+type AddTextAttachmentInput struct {
+	ConversationID string `json:"conversationId"`
+	Name           string `json:"name"`
+	MimeType       string `json:"mimeType,omitempty"`
+	Content        string `json:"content"`
+}
 
 // ResolveToolApprovalInput carries the user's explicit inline approval choice for one pending call.
 type ResolveToolApprovalInput struct {
@@ -28,6 +54,7 @@ type Chat struct {
 	service chat.Service
 	runs    agent.RunManager
 	store   storage.Store
+	dataDir string
 	initErr error
 }
 
@@ -161,4 +188,108 @@ func (c *Chat) ResolveToolApproval(in ResolveToolApprovalInput) error {
 		permissions.ApprovalChoice(in.Choice),
 		caps,
 	)
+}
+
+// SearchMessages performs local offline full-text search across stored messages.
+func (c *Chat) SearchMessages(in SearchMessagesInput) ([]storage.SearchHit, error) {
+	_, store, err := c.readyRuns()
+	if err != nil {
+		return nil, err
+	}
+	return store.Messages().Search(context.Background(), in.Query, in.BotID, in.Limit)
+}
+
+// ListAttachments returns managed attachments belonging to conversationID.
+func (c *Chat) ListAttachments(conversationID string) ([]storage.Attachment, error) {
+	_, store, err := c.readyRuns()
+	if err != nil {
+		return nil, err
+	}
+	return store.Attachments().ListByConversation(context.Background(), strings.TrimSpace(conversationID))
+}
+
+// AddTextAttachment stores a bounded managed copy of a text file scoped to the conversation's Bot.
+func (c *Chat) AddTextAttachment(in AddTextAttachmentInput) (storage.Attachment, error) {
+	_, store, err := c.readyRuns()
+	if err != nil {
+		return storage.Attachment{}, err
+	}
+	convID := strings.TrimSpace(in.ConversationID)
+	name := filepath.Base(strings.TrimSpace(in.Name))
+	if convID == "" || name == "" || name == "." || name == "/" || strings.Contains(name, "..") {
+		return storage.Attachment{}, apperr.New(apperr.CodeUnsupportedCapability, "attachment.invalid_name")
+	}
+	raw := []byte(in.Content)
+	if len(raw) == 0 || len(raw) > maxAttachmentBytes {
+		return storage.Attachment{}, apperr.New(apperr.CodeUnsupportedCapability, "attachment.invalid_size")
+	}
+	ctx := context.Background()
+	conv, err := store.Conversations().Get(ctx, convID)
+	if err != nil {
+		if errors.Is(err, sql.ErrNoRows) {
+			return storage.Attachment{}, apperr.New(apperr.CodeStorageUnavailable, "chat.conversation_not_found")
+		}
+		return storage.Attachment{}, err
+	}
+
+	attID := "att_" + uuid.NewString()
+	sum := sha256.Sum256(raw)
+	storagePath := ""
+	if c.dataDir != "" {
+		dir := filepath.Join(c.dataDir, "attachments", conv.BotID)
+		if err := os.MkdirAll(dir, 0o700); err != nil {
+			return storage.Attachment{}, apperr.New(apperr.CodeStorageUnavailable, "attachment.dir_failed")
+		}
+		storagePath = filepath.Join(dir, attID+".txt")
+		if err := os.WriteFile(storagePath, raw, 0o600); err != nil {
+			return storage.Attachment{}, apperr.New(apperr.CodeStorageUnavailable, "attachment.write_failed")
+		}
+	}
+
+	mimeType := strings.TrimSpace(in.MimeType)
+	if mimeType == "" {
+		mimeType = "text/plain"
+	}
+	excerpt := strings.TrimSpace(in.Content)
+	if len(excerpt) > 1024 {
+		excerpt = excerpt[:1024] + "…"
+	}
+	att := storage.Attachment{
+		ID:             attID,
+		BotID:          conv.BotID,
+		ConversationID: conv.ID,
+		Name:           name,
+		MimeType:       mimeType,
+		SizeBytes:      int64(len(raw)),
+		SHA256:         hex.EncodeToString(sum[:]),
+		StoragePath:    storagePath,
+		Excerpt:        excerpt,
+		CreatedAt:      time.Now().UTC(),
+	}
+	if err := store.Attachments().Create(ctx, att); err != nil {
+		if storagePath != "" {
+			_ = os.Remove(storagePath)
+		}
+		return storage.Attachment{}, err
+	}
+	return att, nil
+}
+
+// DeleteAttachment removes a managed attachment record and its local copy on disk.
+func (c *Chat) DeleteAttachment(conversationID string, attachmentID string) error {
+	_, store, err := c.readyRuns()
+	if err != nil {
+		return err
+	}
+	removed, err := store.Attachments().Delete(context.Background(), strings.TrimSpace(conversationID), strings.TrimSpace(attachmentID))
+	if err != nil {
+		if errors.Is(err, sql.ErrNoRows) {
+			return apperr.New(apperr.CodeStorageUnavailable, "attachment.not_found")
+		}
+		return err
+	}
+	if removed.StoragePath != "" {
+		_ = os.Remove(removed.StoragePath)
+	}
+	return nil
 }

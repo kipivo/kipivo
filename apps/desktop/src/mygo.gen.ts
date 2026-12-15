@@ -4,6 +4,42 @@ import { bind, event } from "mygo-runtime";
 
 // ---- Types ----
 
+/** AddMemoryInput adds one explicit memory note strictly scoped to one Bot. */
+export interface AddMemoryInput {
+  botId: string;
+  content: string;
+}
+
+/** AddTextAttachmentInput imports a bounded text attachment into a conversation's managed workspace. */
+export interface AddTextAttachmentInput {
+  conversationId: string;
+  name: string;
+  mimeType?: string;
+  content: string;
+}
+
+/** Attachment stores metadata for a managed local file copy isolated to one Bot & conversation. */
+export interface Attachment {
+  id: string;
+  botId: string;
+  conversationId: string;
+  name: string;
+  mimeType: string;
+  sizeBytes: number;
+  sha256: string;
+  excerpt: string;
+  createdAt: string;
+}
+
+/** BotMemory is an explicit user-managed memory note strictly isolated to one Bot. */
+export interface BotMemory {
+  id: string;
+  botId: string;
+  content: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
 /** BotView combines a Bot profile with its independent interactive web capability grants. */
 export interface BotView {
   id: string;
@@ -191,6 +227,24 @@ export interface SaveProviderInput {
   apiKey?: string;
 }
 
+/** SearchHit is one local full-text search result from SQLite FTS5. */
+export interface SearchHit {
+  messageId: string;
+  conversationId: string;
+  conversationTitle: string;
+  botId: string;
+  role: MessageRole;
+  snippet: string;
+  createdAt: string;
+}
+
+/** SearchMessagesInput queries local FTS5 message history. */
+export interface SearchMessagesInput {
+  query: string;
+  botId?: string;
+  limit?: number;
+}
+
 /** SelectBranchInput switches the active leaf using optimistic revision checks. */
 export interface SelectBranchInput {
   conversationId: string;
@@ -296,14 +350,20 @@ export const Desktop = {
 
 /** Chat exposes local conversation and run operations over the MyGo bridge. */
 export const Chat = {
+  /** AddTextAttachment stores a bounded managed copy of a text file scoped to the conversation's Bot. */
+  addTextAttachment: bind<[AddTextAttachmentInput], Attachment>("Chat.AddTextAttachment", (in_: AddTextAttachmentInput) => [in_]),
   /** CancelRun requests cancellation of an active run and returns its status. */
   cancelRun: bind<[string], RunStatus>("Chat.CancelRun", (runID: string) => [runID]),
   /** CreateConversation creates a new local conversation under the default or specified Bot. */
   createConversation: bind<[CreateInput], Conversation>("Chat.CreateConversation", (in_: CreateInput) => [in_]),
+  /** DeleteAttachment removes a managed attachment record and its local copy on disk. */
+  deleteAttachment: bind<[string, string], void>("Chat.DeleteAttachment", (conversationID: string, attachmentID: string) => [conversationID, attachmentID]),
   /** DeleteConversation removes a conversation and its branches when no run is active. */
   deleteConversation: bind<[string], void>("Chat.DeleteConversation", (conversationID: string) => [conversationID]),
   /** GetConversation loads the selected branch snapshot and siblings for one conversation. */
   getConversation: bind<[string], Snapshot>("Chat.GetConversation", (conversationID: string) => [conversationID]),
+  /** ListAttachments returns managed attachments belonging to conversationID. */
+  listAttachments: bind<[string], Attachment[]>("Chat.ListAttachments", (conversationID: string) => [conversationID]),
   /** ListConversations returns a page of local conversation summaries ordered by recent activity. */
   listConversations: bind<[ListInput], ListResult>("Chat.ListConversations", (in_: ListInput) => [in_]),
   /** ListRunEvents replays committed run events strictly after afterSeq. */
@@ -312,6 +372,8 @@ export const Chat = {
   resolveToolApproval: bind<[ResolveToolApprovalInput], void>("Chat.ResolveToolApproval", (in_: ResolveToolApprovalInput) => [in_]),
   /** SaveLocalAnswerEdit sets or clears a local display overlay on an assistant message. */
   saveLocalAnswerEdit: bind<[SaveLocalAnswerEditInput], Snapshot>("Chat.SaveLocalAnswerEdit", (in_: SaveLocalAnswerEditInput) => [in_]),
+  /** SearchMessages performs local offline full-text search across stored messages. */
+  searchMessages: bind<[SearchMessagesInput], SearchHit[]>("Chat.SearchMessages", (in_: SearchMessagesInput) => [in_]),
   /** SelectBranch switches the selected branch with optimistic revision checks. */
   selectBranch: bind<[SelectBranchInput], Snapshot>("Chat.SelectBranch", (in_: SelectBranchInput) => [in_]),
   /** StartRun accepts an interactive send, edit-and-send, or regenerate request. */
@@ -344,12 +406,18 @@ export const Permissions = {
 
 /** Bots exposes multi-Bot management and isolated per-Bot permissions over MyGo. */
 export const Bots = {
+  /** AddMemory saves one explicit memory note strictly for botID. */
+  addMemory: bind<[AddMemoryInput], BotMemory>("Bots.AddMemory", (in_: AddMemoryInput) => [in_]),
   /** CreateBot creates a new named Bot with zero inherited grants or context. */
   createBot: bind<[CreateBotInput], BotView>("Bots.CreateBot", (in_: CreateBotInput) => [in_]),
   /** DeleteBot removes a named Bot when it is not default and owns no conversations. */
   deleteBot: bind<[string], void>("Bots.DeleteBot", (botID: string) => [botID]),
+  /** DeleteMemory deletes one remembered note belonging to botID. */
+  deleteMemory: bind<[string, string], void>("Bots.DeleteMemory", (botID: string, memoryID: string) => [botID, memoryID]),
   /** ListBots returns the default Bot and all named Bots along with their isolated web grant states. */
   listBots: bind<[], BotView[]>("Bots.ListBots", () => []),
+  /** ListMemories returns explicit remembered notes strictly scoped to botID. */
+  listMemories: bind<[string], BotMemory[]>("Bots.ListMemories", (botID: string) => [botID]),
   /** SetBotWebPermission toggles one interactive web capability strictly for the specified Bot. */
   setBotWebPermission: bind<[SetBotScopedWebPermissionInput], BotView>("Bots.SetBotWebPermission", (in_: SetBotScopedWebPermissionInput) => [in_]),
   /** UpdateBot updates a Bot's name, instructions, or default model ref and increments its revision. */

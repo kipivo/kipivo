@@ -169,3 +169,37 @@ type RunEvent struct {
 	Payload   []byte       `json:"payload"`
 	CreatedAt time.Time    `json:"createdAt"`
 }
+
+// SearchHit is one local full-text search result from SQLite FTS5.
+type SearchHit struct {
+	MessageID         string      `json:"messageId"`
+	ConversationID    string      `json:"conversationId"`
+	ConversationTitle string      `json:"conversationTitle"`
+	BotID             string      `json:"botId"`
+	Role              MessageRole `json:"role"`
+	Snippet           string      `json:"snippet"`
+	CreatedAt         time.Time   `json:"createdAt"`
+}
+
+// BotMemory is an explicit user-managed memory note strictly isolated to one Bot.
+type BotMemory struct {
+	ID        string    `json:"id"`
+	BotID     string    `json:"botId"`
+	Content   string    `json:"content"`
+	CreatedAt time.Time `json:"createdAt"`
+	UpdatedAt time.Time `json:"updatedAt"`
+}
+
+// Attachment stores metadata for a managed local file copy isolated to one Bot & conversation.
+type Attachment struct {
+	ID             string    `json:"id"`
+	BotID          string    `json:"botId"`
+	ConversationID string    `json:"conversationId"`
+	Name           string    `json:"name"`
+	MimeType       string    `json:"mimeType"`
+	SizeBytes      int64     `json:"sizeBytes"`
+	SHA256         string    `json:"sha256"`
+	StoragePath    string    `json:"-"`
+	Excerpt        string    `json:"excerpt"`
+	CreatedAt      time.Time `json:"createdAt"`
+}

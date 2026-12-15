@@ -132,6 +132,7 @@ func main() {
 		chatBridge.service = chat.NewService(store)
 		chatBridge.runs = runMgr
 		chatBridge.store = store
+		chatBridge.dataDir = dataDir
 		providerBridge.store = store
 		providerBridge.creds = creds
 		providerBridge.runs = runMgr

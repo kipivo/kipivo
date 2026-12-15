@@ -1,11 +1,14 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   Bots,
+  Chat,
   Permissions,
   Providers,
+  type BotMemory,
   type BotView,
   type BotWebPermissions,
   type ProviderView,
+  type SearchHit,
 } from "../../mygo.gen";
 import { createMyGoConversationClient, isNotFoundError, type ConversationClient } from "./bridge";
 import { applyRunEventsToTimeline, type ToolTimelineItem } from "./toolTimeline";
@@ -64,6 +67,10 @@ export function LocalConversationsPanel({ client }: { client?: ConversationClien
   const [editBotInstructions, setEditBotInstructions] = useState("");
   const [newBotName, setNewBotName] = useState("");
   const [newBotInstructions, setNewBotInstructions] = useState("");
+  const [botMemories, setBotMemories] = useState<BotMemory[]>([]);
+  const [newMemoryText, setNewMemoryText] = useState("");
+  const [searchQuery, setSearchQuery] = useState("");
+  const [searchHits, setSearchHits] = useState<SearchHit[] | null>(null);
   const [toolTimeline, setToolTimeline] = useState<ToolTimelineItem[]>([]);
   const [resolvingCallId, setResolvingCallId] = useState<string | null>(null);
   const pendingReqRef = useRef<{ content: string; id: string } | null>(null);
@@ -142,6 +149,72 @@ export function LocalConversationsPanel({ client }: { client?: ConversationClien
     () => bots.find((b) => b.id === selectedBotId) ?? bots[0] ?? null,
     [bots, selectedBotId],
   );
+  const currentBotId = currentBot?.id ?? "";
+
+  useEffect(() => {
+    if (!currentBotId || !showBots) return;
+    let active = true;
+    Bots.listMemories(currentBotId).then(
+      (list) => {
+        if (!active) return;
+        setBotMemories(list ?? []);
+      },
+      () => {
+        if (!active) return;
+        setBotMemories([]);
+      },
+    );
+    return () => {
+      active = false;
+    };
+  }, [currentBotId, showBots]);
+
+  async function handleAddMemory() {
+    if (!currentBot || !newMemoryText.trim()) return;
+    setBusy(true);
+    setErrorMessage(null);
+    try {
+      const created = await Bots.addMemory({
+        botId: currentBot.id,
+        content: newMemoryText.trim(),
+      });
+      setBotMemories((prev) => [created, ...prev]);
+      setNewMemoryText("");
+    } catch (error) {
+      setErrorMessage(error instanceof Error ? error.message : "保存记忆失败");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function handleDeleteMemory(memoryId: string) {
+    if (!currentBot) return;
+    setBusy(true);
+    setErrorMessage(null);
+    try {
+      await Bots.deleteMemory(currentBot.id, memoryId);
+      setBotMemories((prev) => prev.filter((m) => m.id !== memoryId));
+    } catch (error) {
+      setErrorMessage(error instanceof Error ? error.message : "删除记忆失败");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function handleSearch() {
+    const q = searchQuery.trim();
+    if (!q) {
+      setSearchHits(null);
+      return;
+    }
+    setErrorMessage(null);
+    try {
+      const hits = await Chat.searchMessages({ query: q, limit: 15 });
+      setSearchHits(hits ?? []);
+    } catch (error) {
+      setErrorMessage(error instanceof Error ? error.message : "本地搜索失败");
+    }
+  }
 
   function handleSelectBot(botId: string) {
     setSelectedBotId(botId);
@@ -758,6 +831,52 @@ export function LocalConversationsPanel({ client }: { client?: ConversationClien
             </label>
           </div>
 
+          <div className="space-y-1.5 border-t border-line pt-2">
+            <div className="text-[11px] font-medium text-secondary">
+              {currentBot.name} 显式记忆（按 Bot 隔离）
+            </div>
+            <div className="flex gap-2">
+              <input
+                type="text"
+                value={newMemoryText}
+                onChange={(event) => setNewMemoryText(event.target.value)}
+                placeholder="添加该 Bot 需记住的偏好或背景…"
+                aria-label="添加 Bot 记忆"
+                className="min-w-0 flex-1 rounded-lg border border-line bg-canvas px-2 py-1 text-xs text-ink outline-none focus:border-accent"
+              />
+              <button
+                type="button"
+                disabled={busy || !newMemoryText.trim()}
+                onClick={() => void handleAddMemory()}
+                className="shrink-0 rounded-lg border border-line px-2 py-1 text-[11px] text-ink hover:border-accent disabled:opacity-50"
+              >
+                记住
+              </button>
+            </div>
+            {botMemories.length > 0 ? (
+              <ul className="space-y-1">
+                {botMemories.map((mem) => (
+                  <li
+                    key={mem.id}
+                    className="flex items-center justify-between gap-2 rounded-lg bg-canvas px-2 py-1 text-[11px]"
+                  >
+                    <span className="truncate text-ink">{mem.content}</span>
+                    <button
+                      type="button"
+                      disabled={busy}
+                      onClick={() => void handleDeleteMemory(mem.id)}
+                      className="shrink-0 text-secondary hover:text-ink"
+                    >
+                      删除
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            ) : (
+              <p className="text-[11px] text-secondary">暂无记忆条目。</p>
+            )}
+          </div>
+
           <div className="grid gap-1.5 border-t border-line pt-2">
             <div className="text-[11px] font-medium text-secondary">新建命名 Bot</div>
             <input
@@ -1243,28 +1362,81 @@ export function LocalConversationsPanel({ client }: { client?: ConversationClien
       ) : items.length === 0 ? (
         <p className="mt-3 text-xs text-secondary">暂无本地对话，点击“新建对话”开始。</p>
       ) : (
-        <ul className="mt-3 divide-y divide-line">
-          {items.map((item) => (
-            <li key={item.id} className="flex items-center justify-between gap-2 py-2 first:pt-0">
-              <button
-                type="button"
-                disabled={busy}
-                onClick={() => void handleOpen(item.id)}
-                className="min-w-0 flex-1 truncate text-left text-xs font-medium text-ink hover:text-accent"
-              >
-                {item.title || "未命名对话"}
-              </button>
-              <button
-                type="button"
-                disabled={busy}
-                onClick={() => void handleDelete(item.id)}
-                className="shrink-0 rounded px-1.5 py-0.5 text-[11px] text-secondary hover:bg-hover hover:text-ink"
-              >
-                删除
-              </button>
-            </li>
-          ))}
-        </ul>
+        <div className="mt-3 space-y-2">
+          <div className="flex gap-2">
+            <input
+              type="search"
+              value={searchQuery}
+              onChange={(event) => {
+                setSearchQuery(event.target.value);
+                if (!event.target.value.trim()) setSearchHits(null);
+              }}
+              onKeyDown={(event) => {
+                if (event.key === "Enter") {
+                  event.preventDefault();
+                  void handleSearch();
+                }
+              }}
+              placeholder="离线全文搜索历史消息…"
+              aria-label="搜索本地消息"
+              className="min-w-0 flex-1 rounded-lg border border-line bg-canvas px-2.5 py-1 text-xs text-ink outline-none focus:border-accent"
+            />
+            <button
+              type="button"
+              onClick={() => void handleSearch()}
+              className="shrink-0 rounded-lg border border-line px-2.5 py-1 text-xs text-secondary hover:text-ink"
+            >
+              搜索
+            </button>
+          </div>
+          {searchHits !== null ? (
+            searchHits.length === 0 ? (
+              <p className="text-xs text-secondary">未找到匹配的历史消息。</p>
+            ) : (
+              <ul className="divide-y divide-line rounded-xl border border-line bg-hover px-2.5">
+                {searchHits.map((hit) => (
+                  <li key={hit.messageId} className="py-2">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setSearchHits(null);
+                        void handleOpen(hit.conversationId);
+                      }}
+                      className="block w-full text-left"
+                    >
+                      <div className="text-[11px] font-medium text-ink">
+                        {hit.conversationTitle || "未命名对话"}
+                      </div>
+                      <p className="mt-0.5 truncate text-[11px] text-secondary">{hit.snippet}</p>
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            )
+          ) : null}
+          <ul className="divide-y divide-line">
+            {items.map((item) => (
+              <li key={item.id} className="flex items-center justify-between gap-2 py-2 first:pt-0">
+                <button
+                  type="button"
+                  disabled={busy}
+                  onClick={() => void handleOpen(item.id)}
+                  className="min-w-0 flex-1 truncate text-left text-xs font-medium text-ink hover:text-accent"
+                >
+                  {item.title || "未命名对话"}
+                </button>
+                <button
+                  type="button"
+                  disabled={busy}
+                  onClick={() => void handleDelete(item.id)}
+                  className="shrink-0 rounded px-1.5 py-0.5 text-[11px] text-secondary hover:bg-hover hover:text-ink"
+                >
+                  删除
+                </button>
+              </li>
+            ))}
+          </ul>
+        </div>
       )}
     </section>
   );

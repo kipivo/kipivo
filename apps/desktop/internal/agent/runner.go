@@ -563,10 +563,42 @@ func (m *Manager) executeRun(
 		allowedTools = reg.Definitions()
 	}
 
+	effectiveBot := bot
+	var extraSections []string
+	if strings.TrimSpace(bot.Instructions) != "" {
+		extraSections = append(extraSections, strings.TrimSpace(bot.Instructions))
+	}
+	if mems, err := m.store.Memories().ListByBot(bg, bot.ID); err == nil && len(mems) > 0 {
+		var sb strings.Builder
+		sb.WriteString("Remembered workspace notes:")
+		for _, mem := range mems {
+			sb.WriteString("\n- ")
+			sb.WriteString(mem.Content)
+		}
+		extraSections = append(extraSections, sb.String())
+	}
+	if atts, err := m.store.Attachments().ListByConversation(bg, run.ConversationID); err == nil && len(atts) > 0 {
+		var sb strings.Builder
+		sb.WriteString("Attached workspace files:")
+		for _, att := range atts {
+			if att.BotID != bot.ID {
+				continue
+			}
+			sb.WriteString("\n- ")
+			sb.WriteString(att.Name)
+			if strings.TrimSpace(att.Excerpt) != "" {
+				sb.WriteString(": ")
+				sb.WriteString(att.Excerpt)
+			}
+		}
+		extraSections = append(extraSections, sb.String())
+	}
+	effectiveBot.Instructions = strings.Join(extraSections, "\n\n")
+
 	builder := &DefaultContextBuilder{Estimate: adapter.EstimateTokens}
 	req, err := builder.Build(runCtx, ContextInput{
 		RequestID:    run.ID,
-		Bot:          bot,
+		Bot:          effectiveBot,
 		Model:        modelSpec,
 		Branch:       branch,
 		AllowedTools: allowedTools,

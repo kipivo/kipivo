@@ -435,3 +435,116 @@ func TestUpgradeV1ToV2AndPersistentBotGrants(t *testing.T) {
 		t.Fatalf("expected page read to still ask, got %+v", dFetch)
 	}
 }
+
+func TestFTS5SearchAndBotScopedMemoriesAndAttachments(t *testing.T) {
+	ctx := context.Background()
+	store, err := Open(ctx, t.TempDir())
+	if err != nil {
+		t.Fatalf("open sqlite: %v", err)
+	}
+	defer store.Close()
+
+	// Create a second named Bot.
+	botB := storage.Bot{ID: "bot_b", Revision: 1, Name: "Bot B"}
+	if err := store.Bots().Create(ctx, botB); err != nil {
+		t.Fatalf("create bot B: %v", err)
+	}
+
+	// Conversations under default Bot and Bot B.
+	if err := store.Conversations().Create(ctx, storage.Conversation{ID: "conv_a", BotID: DefaultBotID, Title: "Alpha"}); err != nil {
+		t.Fatalf("create conv_a: %v", err)
+	}
+	if err := store.Conversations().Create(ctx, storage.Conversation{ID: "conv_b", BotID: botB.ID, Title: "Beta"}); err != nil {
+		t.Fatalf("create conv_b: %v", err)
+	}
+
+	if err := store.Messages().Create(ctx, storage.Message{
+		ID:              "msg_a1",
+		ConversationID:  "conv_a",
+		Role:            storage.RoleUser,
+		Position:        1,
+		CompletionState: storage.CompletionComplete,
+		Parts: []storage.MessagePart{
+			{Ordinal: 0, Kind: storage.PartKindText, Content: "Kipivo offline sqlite architecture and 本地检索测试"},
+		},
+	}); err != nil {
+		t.Fatalf("create msg_a1: %v", err)
+	}
+	if err := store.Messages().Create(ctx, storage.Message{
+		ID:              "msg_b1",
+		ConversationID:  "conv_b",
+		Role:            storage.RoleUser,
+		Position:        1,
+		CompletionState: storage.CompletionComplete,
+		Parts: []storage.MessagePart{
+			{Ordinal: 0, Kind: storage.PartKindText, Content: "Kipivo separate workspace note"},
+		},
+	}); err != nil {
+		t.Fatalf("create msg_b1: %v", err)
+	}
+
+	// FTS5 search across all Bots.
+	hits, err := store.Messages().Search(ctx, "Kipivo", "", 10)
+	if err != nil || len(hits) != 2 {
+		t.Fatalf("expected 2 FTS5 hits for Kipivo, got %d (err=%v)", len(hits), err)
+	}
+
+	// Scoped search for Bot B only.
+	hitsB, err := store.Messages().Search(ctx, "Kipivo", botB.ID, 10)
+	if err != nil || len(hitsB) != 1 || hitsB[0].ConversationID != "conv_b" {
+		t.Fatalf("expected 1 Bot-B scoped hit, got %+v (err=%v)", hitsB, err)
+	}
+
+	// CJK search fallback works.
+	cjkHits, err := store.Messages().Search(ctx, "本地检索", "", 10)
+	if err != nil || len(cjkHits) != 1 || cjkHits[0].MessageID != "msg_a1" {
+		t.Fatalf("expected 1 CJK hit, got %+v (err=%v)", cjkHits, err)
+	}
+
+	// Deleting conv_a removes its rows from FTS5 via trigger.
+	if err := store.Conversations().Delete(ctx, "conv_a"); err != nil {
+		t.Fatalf("delete conv_a: %v", err)
+	}
+	afterDel, err := store.Messages().Search(ctx, "sqlite", "", 10)
+	if err != nil || len(afterDel) != 0 {
+		t.Fatalf("expected 0 hits after deleting conv_a, got %+v (err=%v)", afterDel, err)
+	}
+
+	// Bot-scoped memories stay strictly isolated.
+	if err := store.Memories().Create(ctx, storage.BotMemory{ID: "mem_a", BotID: DefaultBotID, Content: "Prefer concise Go code"}); err != nil {
+		t.Fatalf("create mem_a: %v", err)
+	}
+	memsB, err := store.Memories().ListByBot(ctx, botB.ID)
+	if err != nil || len(memsB) != 0 {
+		t.Fatalf("expected 0 memories for Bot B, got %+v (err=%v)", memsB, err)
+	}
+	memsA, err := store.Memories().ListByBot(ctx, DefaultBotID)
+	if err != nil || len(memsA) != 1 || memsA[0].Content != "Prefer concise Go code" {
+		t.Fatalf("expected 1 memory for default Bot, got %+v (err=%v)", memsA, err)
+	}
+	if err := store.Memories().Delete(ctx, DefaultBotID, "mem_a"); err != nil {
+		t.Fatalf("delete mem_a: %v", err)
+	}
+
+	// Managed attachment CRUD.
+	if err := store.Attachments().Create(ctx, storage.Attachment{
+		ID:             "att_1",
+		BotID:          botB.ID,
+		ConversationID: "conv_b",
+		Name:           "notes.txt",
+		MimeType:       "text/plain",
+		SizeBytes:      12,
+		SHA256:         "abc123",
+		StoragePath:    "/tmp/notes.txt",
+		Excerpt:        "hello notes",
+	}); err != nil {
+		t.Fatalf("create attachment: %v", err)
+	}
+	atts, err := store.Attachments().ListByConversation(ctx, "conv_b")
+	if err != nil || len(atts) != 1 || atts[0].Name != "notes.txt" {
+		t.Fatalf("expected 1 attachment, got %+v (err=%v)", atts, err)
+	}
+	if _, err := store.Attachments().Delete(ctx, "conv_b", "att_1"); err != nil {
+		t.Fatalf("delete attachment: %v", err)
+	}
+}

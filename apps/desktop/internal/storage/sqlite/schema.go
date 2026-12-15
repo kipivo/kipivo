@@ -2,7 +2,7 @@ package sqlite
 
 const (
 	// CurrentSchemaVersion is the highest SQLite user_version understood by this build.
-	CurrentSchemaVersion = 2
+	CurrentSchemaVersion = 3
 	// DefaultBotID is the stable profile-scoped ID for the default Bot.
 	DefaultBotID = "bot_default"
 	// DefaultBotName is the initial display name for the profile's default Bot.
@@ -135,6 +135,66 @@ CREATE TABLE grants (
 
 CREATE INDEX idx_grants_lookup ON grants(bot_id, trigger, capability);
 CREATE INDEX idx_grants_scope ON grants(scope, scope_id);
+`,
+	},
+	{
+		version: 3,
+		sql: `
+CREATE VIRTUAL TABLE messages_fts USING fts5(
+	message_id UNINDEXED,
+	conversation_id UNINDEXED,
+	bot_id UNINDEXED,
+	content,
+	tokenize = 'unicode61'
+);
+
+CREATE TRIGGER trg_message_parts_ai AFTER INSERT ON message_parts
+WHEN NEW.kind = 'text'
+BEGIN
+	INSERT INTO messages_fts (message_id, conversation_id, bot_id, content)
+	SELECT m.id, m.conversation_id, c.bot_id, NEW.content
+	FROM messages m
+	JOIN conversations c ON c.id = m.conversation_id
+	WHERE m.id = NEW.message_id;
+END;
+
+CREATE TRIGGER trg_messages_ad AFTER DELETE ON messages
+BEGIN
+	DELETE FROM messages_fts WHERE message_id = OLD.id;
+END;
+
+INSERT INTO messages_fts (message_id, conversation_id, bot_id, content)
+SELECT mp.message_id, m.conversation_id, c.bot_id, mp.content
+FROM message_parts mp
+JOIN messages m ON m.id = mp.message_id
+JOIN conversations c ON c.id = m.conversation_id
+WHERE mp.kind = 'text';
+
+CREATE TABLE bot_memories (
+	id         TEXT PRIMARY KEY,
+	bot_id     TEXT NOT NULL REFERENCES bots(id) ON DELETE CASCADE,
+	content    TEXT NOT NULL,
+	created_at TEXT NOT NULL,
+	updated_at TEXT NOT NULL
+);
+
+CREATE INDEX idx_bot_memories_bot ON bot_memories(bot_id, created_at DESC, id DESC);
+
+CREATE TABLE attachments (
+	id              TEXT PRIMARY KEY,
+	bot_id          TEXT NOT NULL REFERENCES bots(id) ON DELETE CASCADE,
+	conversation_id TEXT NOT NULL REFERENCES conversations(id) ON DELETE CASCADE,
+	name            TEXT NOT NULL,
+	mime_type       TEXT NOT NULL,
+	size_bytes      INTEGER NOT NULL CHECK (size_bytes >= 0),
+	sha256          TEXT NOT NULL,
+	storage_path    TEXT NOT NULL,
+	excerpt         TEXT NOT NULL DEFAULT '',
+	created_at      TEXT NOT NULL
+);
+
+CREATE INDEX idx_attachments_conversation ON attachments(conversation_id, created_at ASC, id ASC);
+CREATE INDEX idx_attachments_bot ON attachments(bot_id, created_at DESC, id DESC);
 `,
 	},
 }

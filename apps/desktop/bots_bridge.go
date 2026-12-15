@@ -50,6 +50,12 @@ type SetBotScopedWebPermissionInput struct {
 	Enabled    bool   `json:"enabled"`
 }
 
+// AddMemoryInput adds one explicit memory note strictly scoped to one Bot.
+type AddMemoryInput struct {
+	BotID   string `json:"botId"`
+	Content string `json:"content"`
+}
+
 // Bots exposes multi-Bot management and isolated per-Bot permissions over MyGo.
 type Bots struct {
 	store     storage.Store
@@ -238,4 +244,62 @@ func (b *Bots) SetBotWebPermission(in SetBotScopedWebPermissionInput) (BotView, 
 		}
 	}
 	return b.toView(ctx, grants, bot)
+}
+
+// ListMemories returns explicit remembered notes strictly scoped to botID.
+func (b *Bots) ListMemories(botID string) ([]storage.BotMemory, error) {
+	store, _, _, err := b.ready()
+	if err != nil {
+		return nil, err
+	}
+	id := strings.TrimSpace(botID)
+	if id == "" {
+		return []storage.BotMemory{}, nil
+	}
+	return store.Memories().ListByBot(context.Background(), id)
+}
+
+// AddMemory saves one explicit memory note strictly for botID.
+func (b *Bots) AddMemory(in AddMemoryInput) (storage.BotMemory, error) {
+	store, _, _, err := b.ready()
+	if err != nil {
+		return storage.BotMemory{}, err
+	}
+	botID := strings.TrimSpace(in.BotID)
+	content := strings.TrimSpace(in.Content)
+	if botID == "" || content == "" || len(content) > 2000 {
+		return storage.BotMemory{}, apperr.New(apperr.CodeUnsupportedCapability, "memory.invalid_input")
+	}
+	ctx := context.Background()
+	if _, err := store.Bots().Get(ctx, botID); err != nil {
+		if errors.Is(err, sql.ErrNoRows) {
+			return storage.BotMemory{}, apperr.New(apperr.CodeStorageUnavailable, "bot.not_found")
+		}
+		return storage.BotMemory{}, err
+	}
+	now := time.Now().UTC()
+	mem := storage.BotMemory{
+		ID:        "mem_" + uuid.NewString(),
+		BotID:     botID,
+		Content:   content,
+		CreatedAt: now,
+		UpdatedAt: now,
+	}
+	if err := store.Memories().Create(ctx, mem); err != nil {
+		return storage.BotMemory{}, err
+	}
+	return mem, nil
+}
+
+// DeleteMemory deletes one remembered note belonging to botID.
+func (b *Bots) DeleteMemory(botID string, memoryID string) error {
+	store, _, _, err := b.ready()
+	if err != nil {
+		return err
+	}
+	err = store.Memories().Delete(context.Background(), strings.TrimSpace(botID), strings.TrimSpace(memoryID))
+	if errors.Is(err, sql.ErrNoRows) {
+		return apperr.New(apperr.CodeStorageUnavailable, "memory.not_found")
+	}
+	return err
 }

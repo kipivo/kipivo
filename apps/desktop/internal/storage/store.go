@@ -11,6 +11,8 @@ type Store interface {
 	Messages() MessageRepository
 	Runs() RunRepository
 	Providers() ProviderRepository
+	Memories() MemoryRepository
+	Attachments() AttachmentRepository
 	// WithinTx executes fn inside a single atomic write transaction.
 	WithinTx(ctx context.Context, fn func(ctx context.Context, tx Tx) error) error
 	Close() error
@@ -23,6 +25,8 @@ type Tx interface {
 	Messages() MessageRepository
 	Runs() RunRepository
 	Providers() ProviderRepository
+	Memories() MemoryRepository
+	Attachments() AttachmentRepository
 }
 
 // BotRepository manages the profile's default Bot and later named Bots.
@@ -53,6 +57,21 @@ type MessageRepository interface {
 	SetLocalEdit(ctx context.Context, conversationID string, messageID string, content *string) error
 	UpdateCompletionState(ctx context.Context, messageID string, state CompletionState) error
 	AppendPart(ctx context.Context, part MessagePart) error
+	Search(ctx context.Context, query string, botID string, limit int) ([]SearchHit, error)
+}
+
+// MemoryRepository manages explicit Bot-scoped memory notes.
+type MemoryRepository interface {
+	ListByBot(ctx context.Context, botID string) ([]BotMemory, error)
+	Create(ctx context.Context, mem BotMemory) error
+	Delete(ctx context.Context, botID string, memoryID string) error
+}
+
+// AttachmentRepository manages Bot- and conversation-scoped managed attachments.
+type AttachmentRepository interface {
+	ListByConversation(ctx context.Context, conversationID string) ([]Attachment, error)
+	Create(ctx context.Context, att Attachment) error
+	Delete(ctx context.Context, conversationID string, attachmentID string) (Attachment, error)
 }
 
 // RunRepository manages durable runs, request deduplication, and event logs.

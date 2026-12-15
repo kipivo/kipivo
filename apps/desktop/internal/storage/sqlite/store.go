@@ -199,6 +199,12 @@ func (s *Store) Runs() storage.RunRepository { return &runRepo{q: s.db} }
 // Providers returns the Provider repository.
 func (s *Store) Providers() storage.ProviderRepository { return &providerRepo{q: s.db} }
 
+// Memories returns the Bot-scoped memory repository.
+func (s *Store) Memories() storage.MemoryRepository { return &memoryRepo{q: s.db} }
+
+// Attachments returns the managed attachment repository.
+func (s *Store) Attachments() storage.AttachmentRepository { return &attachmentRepo{q: s.db} }
+
 // WithinTx runs fn inside a single atomic SQLite transaction.
 func (s *Store) WithinTx(ctx context.Context, fn func(ctx context.Context, tx storage.Tx) error) error {
 	sqlTx, err := s.db.BeginTx(ctx, nil)
@@ -250,6 +256,8 @@ func (t *sqliteTx) Conversations() storage.ConversationRepository { return &conv
 func (t *sqliteTx) Messages() storage.MessageRepository           { return &messageRepo{q: t.tx} }
 func (t *sqliteTx) Runs() storage.RunRepository                   { return &runRepo{q: t.tx} }
 func (t *sqliteTx) Providers() storage.ProviderRepository         { return &providerRepo{q: t.tx} }
+func (t *sqliteTx) Memories() storage.MemoryRepository            { return &memoryRepo{q: t.tx} }
+func (t *sqliteTx) Attachments() storage.AttachmentRepository     { return &attachmentRepo{q: t.tx} }
 
 func formatTime(t time.Time) string {
 	if t.IsZero() {
