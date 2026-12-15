@@ -14,7 +14,9 @@ Store local conversations, run checkpoints and decisions in a Next-specific SQLi
 
 WebView storage is convenient for themes and drafts, but a background task would depend on page state. Putting conversation history directly in PostgreSQL makes offline use depend on a second local copy. Rebuilding the entire view from a permanent event log makes retention and upgrades more complex.
 
-A single local writer keeps transactions and crash recovery together. The application inherits responsibility for schema upgrades, consistent backups, disk errors, key removal and data deletion. Select a driver only after comparing `mattn/go-sqlite3` (CGO), `modernc.org/sqlite` (pure Go) and `ncruces/go-sqlite3` (WASM) on cross-platform CI complexity, FTS5 availability, encryption path, packaging size, startup latency and transactional migration behavior.
+A single local writer keeps transactions and crash recovery together. The application inherits responsibility for schema upgrades, consistent backups, disk errors, key removal and data deletion.
+
+**Driver selection (Phase 1.1).** Selected `modernc.org/sqlite` (pure Go, CGO-free) over `mattn/go-sqlite3` (CGO) and `ncruces/go-sqlite3` (WASM) to keep cross-platform Go/MyGo builds and CI free of C toolchains while providing built-in FTS5 (Phase 3), standard `database/sql` transactional migrations (`PRAGMA user_version`), WAL mode, and enforced foreign keys. Provider secrets remain in the OS credential store rather than SQLite; at-rest encryption relies on OS volume encryption (FileVault/BitLocker) unless a future release requires application-level encryption.
 
 ## Revisit when
 

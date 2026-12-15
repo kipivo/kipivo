@@ -1,0 +1,118 @@
+package sqlite
+
+const (
+	// CurrentSchemaVersion is the highest SQLite user_version understood by this build.
+	CurrentSchemaVersion = 1
+	// DefaultBotID is the stable profile-scoped ID for the default Bot.
+	DefaultBotID = "bot_default"
+	// DefaultBotName is the initial display name for the profile's default Bot.
+	DefaultBotName = "Kipivo"
+)
+
+type migration struct {
+	version int
+	sql     string
+}
+
+var defaultMigrations = []migration{
+	{
+		version: 1,
+		sql: `
+CREATE TABLE bots (
+	id                TEXT PRIMARY KEY,
+	revision          INTEGER NOT NULL DEFAULT 1,
+	name              TEXT NOT NULL,
+	instructions      TEXT NOT NULL DEFAULT '',
+	default_model_ref TEXT NOT NULL DEFAULT '',
+	is_default        INTEGER NOT NULL DEFAULT 0 CHECK (is_default IN (0, 1)),
+	created_at        TEXT NOT NULL,
+	updated_at        TEXT NOT NULL
+);
+
+CREATE UNIQUE INDEX idx_bots_single_default ON bots(is_default) WHERE is_default = 1;
+
+CREATE TABLE conversations (
+	id                     TEXT PRIMARY KEY,
+	bot_id                 TEXT NOT NULL REFERENCES bots(id),
+	title                  TEXT NOT NULL DEFAULT '',
+	active_leaf_message_id TEXT,
+	selection_revision     INTEGER NOT NULL DEFAULT 1,
+	next_position          INTEGER NOT NULL DEFAULT 1,
+	last_activity_at       TEXT NOT NULL,
+	created_at             TEXT NOT NULL
+);
+
+CREATE INDEX idx_conversations_activity ON conversations(last_activity_at DESC, id DESC);
+
+CREATE TABLE messages (
+	id                     TEXT PRIMARY KEY,
+	conversation_id        TEXT NOT NULL REFERENCES conversations(id) ON DELETE CASCADE,
+	parent_message_id      TEXT,
+	role                   TEXT NOT NULL CHECK (role IN ('user', 'assistant', 'system')),
+	position               INTEGER NOT NULL,
+	producing_run_id       TEXT,
+	completion_state       TEXT NOT NULL CHECK (completion_state IN ('pending', 'complete', 'cancelled', 'failed', 'interrupted')),
+	last_selected_child_id TEXT,
+	local_edit             TEXT,
+	created_at             TEXT NOT NULL,
+	UNIQUE (conversation_id, id),
+	FOREIGN KEY (conversation_id, parent_message_id) REFERENCES messages(conversation_id, id) ON DELETE CASCADE
+);
+
+CREATE INDEX idx_messages_conversation_pos ON messages(conversation_id, position ASC, id ASC);
+
+CREATE TABLE message_parts (
+	message_id TEXT NOT NULL REFERENCES messages(id) ON DELETE CASCADE,
+	ordinal    INTEGER NOT NULL CHECK (ordinal >= 0),
+	kind       TEXT NOT NULL,
+	content    TEXT NOT NULL,
+	PRIMARY KEY (message_id, ordinal)
+);
+
+CREATE TABLE providers (
+	id             TEXT PRIMARY KEY,
+	display_name   TEXT NOT NULL,
+	endpoint       TEXT NOT NULL,
+	credential_ref TEXT NOT NULL,
+	created_at     TEXT NOT NULL,
+	updated_at     TEXT NOT NULL
+);
+
+CREATE TABLE runs (
+	id                  TEXT PRIMARY KEY,
+	conversation_id     TEXT NOT NULL REFERENCES conversations(id) ON DELETE CASCADE,
+	input_message_id    TEXT NOT NULL REFERENCES messages(id) ON DELETE CASCADE,
+	client_request_id   TEXT NOT NULL UNIQUE,
+	request_fingerprint TEXT NOT NULL,
+	bot_id              TEXT NOT NULL REFERENCES bots(id),
+	bot_revision        INTEGER NOT NULL,
+	trigger             TEXT NOT NULL CHECK (trigger IN ('interactive', 'scheduled')),
+	provider_id         TEXT NOT NULL,
+	model_id            TEXT NOT NULL,
+	capability_revision TEXT NOT NULL DEFAULT '',
+	status              TEXT NOT NULL CHECK (status IN ('queued', 'running', 'waiting_approval', 'blocked', 'completed', 'failed', 'cancelled', 'interrupted')),
+	error_code          TEXT,
+	last_seq            INTEGER NOT NULL DEFAULT 0,
+	previous_run_id     TEXT,
+	created_at          TEXT NOT NULL,
+	started_at          TEXT,
+	finished_at         TEXT
+);
+
+CREATE UNIQUE INDEX idx_runs_one_active_per_conversation
+	ON runs(conversation_id)
+	WHERE status IN ('queued', 'running', 'waiting_approval');
+
+CREATE INDEX idx_runs_input_message ON runs(input_message_id, created_at ASC, id ASC);
+
+CREATE TABLE run_events (
+	run_id     TEXT NOT NULL REFERENCES runs(id) ON DELETE CASCADE,
+	seq        INTEGER NOT NULL CHECK (seq > 0),
+	kind       TEXT NOT NULL,
+	payload    BLOB NOT NULL,
+	created_at TEXT NOT NULL,
+	PRIMARY KEY (run_id, seq)
+);
+`,
+	},
+}
