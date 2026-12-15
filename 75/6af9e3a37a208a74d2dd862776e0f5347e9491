@@ -1,0 +1,53 @@
+apps/api/src/app.test.ts
+  s_2d9be4ebc2033e::t_db9dea53cb1416 993-1109
+apps/api/src/routes/auth/login-methods.ts
+  s_2d9be4ebc2033e::t_71b1366969fdd4 2,4-9,31-55,68-96
+apps/api/src/routes/auth/schemas.ts
+  s_2d9be4ebc2033e::t_1a7d4ea8e91f95 13-19
+apps/desktop/account_profile_test.go
+  s_34ec24946c6556::t_a851dd66982c7c 1-154
+apps/desktop/src/features/auth/account-profile-panel.tsx
+  s_34ec24946c6556::t_e9840df2dc2e2d 1-372
+apps/desktop/src/features/auth/auth-view.tsx
+  s_34ec24946c6556::t_9c5d5d2fe30fb8 6,31,39,105-111,113-118
+apps/desktop/src/features/auth/session-gate.tsx
+  s_2d9be4ebc2033e::t_de21fd1ab6d8d3 96-99,272
+apps/desktop/src/features/auth/social.ts
+  s_34ec24946c6556::t_e916b691cae1e9 98-167
+apps/desktop/src/mygo.gen.ts
+  s_86a6026b5270c7::t_cc1ca44bd8a74c 661,663,675,690
+packages/db/src/index.ts
+  s_2d9be4ebc2033e::t_98ceabfb8efa3d 9
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.6.24",
+  "base_commit_sha": "756af9e3a37a208a74d2dd862776e0f5347e9491",
+  "prompts": {},
+  "sessions": {
+    "s_2d9be4ebc2033e": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a27a06-0195-74f0-ab38-bd675cfab6b3",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "Zack <heyloyep@gmail.com>"
+    },
+    "s_34ec24946c6556": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a27a35-f38a-7f11-9e69-59828f32a5d2",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "Zack <heyloyep@gmail.com>"
+    },
+    "s_86a6026b5270c7": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a279ad-cc4e-7693-a12d-4a062cb6d7a5",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "Zack <heyloyep@gmail.com>"
+    }
+  }
+}
