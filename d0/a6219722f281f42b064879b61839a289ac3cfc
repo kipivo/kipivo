@@ -1,0 +1,218 @@
+.github/workflows/ci.yml
+  h_f0766e80fd3864 122-123,128-129
+AGENTS.md
+  h_f0766e80fd3864 29
+apps/cli/main.go
+  h_f0766e80fd3864 1-136
+apps/cli/main_test.go
+  h_f0766e80fd3864 1-55
+apps/desktop/account_bridge.go
+  h_f0766e80fd3864 13-14
+apps/desktop/account_bridge_test.go
+  h_f0766e80fd3864 13-14
+apps/desktop/account_profile_test.go
+  h_f0766e80fd3864 14-15
+apps/desktop/bots_bridge.go
+  h_f0766e80fd3864 11-14
+apps/desktop/bots_bridge_test.go
+  h_f0766e80fd3864 8-10
+apps/desktop/chat_bridge.go
+  h_f0766e80fd3864 16-22
+apps/desktop/main.go
+  h_f0766e80fd3864 13-15
+apps/desktop/main_test.go
+  h_f0766e80fd3864 13-18
+apps/desktop/model_settings.go
+  h_f0766e80fd3864 15-17
+apps/desktop/package.json
+  h_f0766e80fd3864 14-15
+apps/desktop/permissions_bridge.go
+  h_f0766e80fd3864 7-10
+apps/desktop/permissions_bridge_test.go
+  h_f0766e80fd3864 8-9
+apps/desktop/provider_bridge.go
+  h_f0766e80fd3864 10-13
+apps/desktop/provider_bridge_test.go
+  h_f0766e80fd3864 12-19
+apps/desktop/research_e2e_test.go
+  h_f0766e80fd3864 14-20
+apps/desktop/schedules_bridge.go
+  h_f0766e80fd3864 14-17
+apps/desktop/session_gate.go
+  h_f0766e80fd3864 8
+apps/desktop/session_gate_test.go
+  h_f0766e80fd3864 12-13
+apps/desktop/social_bridge.go
+  h_f0766e80fd3864 7-8
+apps/desktop/social_bridge_test.go
+  h_f0766e80fd3864 18-19
+apps/desktop/window_session.go
+  h_f0766e80fd3864 9
+apps/desktop/window_session_test.go
+  h_f0766e80fd3864 12-14
+apps/desktop/workspace.go
+  h_f0766e80fd3864 10-19
+apps/desktop/workspace_host_test.go
+  h_f0766e80fd3864 11-13
+apps/desktop/workspace_test.go
+  h_f0766e80fd3864 5-9
+go.mod
+  h_f0766e80fd3864 1
+internal/account/client.go
+  h_f0766e80fd3864 17-18
+internal/account/client_test.go
+  h_f0766e80fd3864 11
+internal/account/email.go
+  h_f0766e80fd3864 9
+internal/account/keychain_darwin_test.go
+  h_f0766e80fd3864 9-10
+internal/account/profile.go
+  h_f0766e80fd3864 10
+internal/account/sessions.go
+  h_f0766e80fd3864 9
+internal/account/sign_out.go
+  h_f0766e80fd3864 13-14
+internal/account/sign_out_test.go
+  h_f0766e80fd3864 6
+internal/account/social.go
+  h_f0766e80fd3864 11
+internal/account/sync_queue.go
+  h_f0766e80fd3864 14
+internal/account/sync_queue_test.go
+  h_f0766e80fd3864 11
+internal/agent/active_run.go
+  h_f0766e80fd3864 8-11
+internal/agent/bot_context_014_test.go
+  h_f0766e80fd3864 16-19
+internal/agent/context.go
+  h_f0766e80fd3864 7-9
+internal/agent/context_test.go
+  h_f0766e80fd3864 9-11
+internal/agent/execute.go
+  h_f0766e80fd3864 11-16
+internal/agent/g1_test.go
+  h_f0766e80fd3864 9-14
+internal/agent/lifecycle.go
+  h_f0766e80fd3864 10-11
+internal/agent/manager.go
+  h_f0766e80fd3864 8-11
+internal/agent/preview.go
+  h_f0766e80fd3864 6-9
+internal/agent/research_012_test.go
+  h_f0766e80fd3864 8-12
+internal/agent/runner.go
+  h_f0766e80fd3864 15-19
+internal/agent/runner_test.go
+  h_f0766e80fd3864 9-14
+internal/agent/state.go
+  h_f0766e80fd3864 3
+internal/agent/state_test.go
+  h_f0766e80fd3864 6
+internal/agent/tools_test.go
+  h_f0766e80fd3864 15-22
+internal/chat/branch.go
+  h_f0766e80fd3864 4-5
+internal/chat/branch_test.go
+  h_f0766e80fd3864 7-8
+internal/chat/impl.go
+  h_f0766e80fd3864 12-13
+internal/chat/service.go
+  h_f0766e80fd3864 9
+internal/chat/service_test.go
+  h_f0766e80fd3864 9-12
+internal/extensions/extensions_test.go
+  h_f0766e80fd3864 8-12
+internal/extensions/registry.go
+  h_f0766e80fd3864 10-13
+internal/permissions/evaluator.go
+  h_f0766e80fd3864 11-13
+internal/permissions/evaluator_test.go
+  h_f0766e80fd3864 7-8
+internal/provider/credentials.go
+  h_f0766e80fd3864 7
+internal/provider/dedicated_keychain_darwin.go
+  h_f0766e80fd3864 15
+internal/provider/dedicated_keychain_darwin_test.go
+  h_f0766e80fd3864 15
+internal/provider/fixture.go
+  h_f0766e80fd3864 8
+internal/provider/keychain_darwin.go
+  h_f0766e80fd3864 9-10
+internal/provider/openai.go
+  h_f0766e80fd3864 16-17
+internal/provider/openai_test.go
+  h_f0766e80fd3864 12-13
+internal/provider/provider.go
+  h_f0766e80fd3864 8-9
+internal/scheduler/cron.go
+  h_f0766e80fd3864 10
+internal/scheduler/g7_test.go
+  h_f0766e80fd3864 10-16
+internal/scheduler/scheduler.go
+  h_f0766e80fd3864 12-15
+internal/scheduler/scheduler_test.go
+  h_f0766e80fd3864 9-16
+internal/scheduler/shutdown_test.go
+  h_f0766e80fd3864 8-13
+internal/storage/location.go
+  h_f0766e80fd3864 7
+internal/storage/records.go
+  h_f0766e80fd3864 9
+internal/storage/sqlite/bots.go
+  h_f0766e80fd3864 8-9
+internal/storage/sqlite/cleanup_test.go
+  h_f0766e80fd3864 12
+internal/storage/sqlite/conversations.go
+  h_f0766e80fd3864 10-11
+internal/storage/sqlite/grants.go
+  h_f0766e80fd3864 8-10
+internal/storage/sqlite/lock_unix.go
+  h_f0766e80fd3864 11
+internal/storage/sqlite/lock_windows.go
+  h_f0766e80fd3864 9
+internal/storage/sqlite/messages.go
+  h_f0766e80fd3864 8
+internal/storage/sqlite/providers.go
+  h_f0766e80fd3864 7
+internal/storage/sqlite/runs.go
+  h_f0766e80fd3864 10-11
+internal/storage/sqlite/schedules.go
+  h_f0766e80fd3864 8-9
+internal/storage/sqlite/store.go
+  h_f0766e80fd3864 13-14
+internal/storage/sqlite/store_test.go
+  h_f0766e80fd3864 13-16
+internal/storage/sqlite/workspace.go
+  h_f0766e80fd3864 12
+internal/storage/store.go
+  h_f0766e80fd3864 7
+internal/tools/executor.go
+  h_f0766e80fd3864 13
+internal/tools/live.go
+  h_f0766e80fd3864 16-17
+internal/tools/live_test.go
+  h_f0766e80fd3864 15
+internal/tools/registry.go
+  h_f0766e80fd3864 13-14
+internal/tools/registry_test.go
+  h_f0766e80fd3864 8
+internal/tools/ssrf.go
+  h_f0766e80fd3864 12
+package.json
+  h_f0766e80fd3864 16
+tools/check-file-names.test.ts
+  h_f0766e80fd3864 11-12,26
+tools/check-file-names.ts
+  h_f0766e80fd3864 9
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.6.24",
+  "base_commit_sha": "d0a6219722f281f42b064879b61839a289ac3cfc",
+  "prompts": {},
+  "humans": {
+    "h_f0766e80fd3864": {
+      "author": "Zack <heyloyep@gmail.com>"
+    }
+  }
+}
