@@ -15,6 +15,7 @@ import (
 	"kipivo.local/desktop/internal/chat"
 	"kipivo.local/desktop/internal/permissions"
 	"kipivo.local/desktop/internal/provider"
+	"kipivo.local/desktop/internal/scheduler"
 	"kipivo.local/desktop/internal/storage"
 	"kipivo.local/desktop/internal/storage/sqlite"
 	"kipivo.local/desktop/internal/tools"
@@ -107,17 +108,20 @@ func main() {
 	providerBridge := &Providers{}
 	permissionsBridge := &Permissions{}
 	botsBridge := &Bots{}
+	schedulesBridge := &Schedules{}
 	var closeStore func() error
 	if dataDirErr != nil {
 		chatBridge.initErr = dataDirErr
 		providerBridge.initErr = dataDirErr
 		permissionsBridge.initErr = dataDirErr
 		botsBridge.initErr = dataDirErr
+		schedulesBridge.initErr = dataDirErr
 	} else if store, err := sqlite.Open(context.Background(), dataDir); err != nil {
 		chatBridge.initErr = err
 		providerBridge.initErr = err
 		permissionsBridge.initErr = err
 		botsBridge.initErr = err
+		schedulesBridge.initErr = err
 	} else {
 		grantStore := store.GrantStore()
 		evaluator := permissions.NewEvaluator(grantStore)
@@ -129,7 +133,11 @@ func main() {
 		if err := runMgr.RecoverInterrupted(context.Background()); err != nil {
 			log.Printf("recover interrupted runs: %v", err)
 		}
-		chatBridge.service = chat.NewService(store)
+		chatSvc := chat.NewService(store)
+		schedSvc := scheduler.NewService(store, chatSvc, runMgr)
+		schedSvc.Start(context.Background())
+
+		chatBridge.service = chatSvc
 		chatBridge.runs = runMgr
 		chatBridge.store = store
 		chatBridge.dataDir = dataDir
@@ -142,10 +150,13 @@ func main() {
 		botsBridge.store = store
 		botsBridge.grants = grantStore
 		botsBridge.evaluator = evaluator
+		schedulesBridge.store = store
+		schedulesBridge.service = schedSvc
 		if err := providerBridge.loadSaved(context.Background()); err != nil {
 			log.Printf("load saved providers: %v", err)
 		}
 		closeStore = func() error {
+			schedSvc.Stop()
 			runMgr.Wait()
 			return store.Close()
 		}
@@ -205,6 +216,7 @@ func main() {
 		providerBridge,
 		permissionsBridge,
 		botsBridge,
+		schedulesBridge,
 		accountBridge,
 	)
 	mygo.App.OnSecondInstance(func(_ []string, _ string) {

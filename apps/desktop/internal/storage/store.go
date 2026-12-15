@@ -1,6 +1,11 @@
 package storage
 
-import "context"
+import (
+	"context"
+	"time"
+
+	"kipivo.local/desktop/internal/apperr"
+)
 
 // Store owns the local database lifecycle, exclusive writer lock, and
 // transactional boundaries. Concrete SQLite implementations live behind this
@@ -13,6 +18,7 @@ type Store interface {
 	Providers() ProviderRepository
 	Memories() MemoryRepository
 	Attachments() AttachmentRepository
+	Schedules() ScheduleRepository
 	// WithinTx executes fn inside a single atomic write transaction.
 	WithinTx(ctx context.Context, fn func(ctx context.Context, tx Tx) error) error
 	Close() error
@@ -27,6 +33,7 @@ type Tx interface {
 	Providers() ProviderRepository
 	Memories() MemoryRepository
 	Attachments() AttachmentRepository
+	Schedules() ScheduleRepository
 }
 
 // BotRepository manages the profile's default Bot and later named Bots.
@@ -72,6 +79,20 @@ type AttachmentRepository interface {
 	ListByConversation(ctx context.Context, conversationID string) ([]Attachment, error)
 	Create(ctx context.Context, att Attachment) error
 	Delete(ctx context.Context, conversationID string, attachmentID string) (Attachment, error)
+}
+
+// ScheduleRepository manages local recurring schedules and deduplicated occurrences.
+type ScheduleRepository interface {
+	Create(ctx context.Context, s Schedule) error
+	Get(ctx context.Context, id string) (Schedule, error)
+	List(ctx context.Context) ([]Schedule, error)
+	ListDue(ctx context.Context, now time.Time) ([]Schedule, error)
+	SetEnabled(ctx context.Context, id string, enabled bool, nextRunAt time.Time) (Schedule, error)
+	UpdateRunTimes(ctx context.Context, id string, nextRunAt time.Time, lastRunAt *time.Time, convID *string) error
+	Delete(ctx context.Context, id string) error
+	CreateOccurrence(ctx context.Context, occ ScheduleOccurrence) (created bool, err error)
+	UpdateOccurrence(ctx context.Context, id string, status OccurrenceStatus, runID *string, errCode *apperr.Code, reason string) error
+	ListOccurrences(ctx context.Context, scheduleID string, limit int) ([]ScheduleOccurrence, error)
 }
 
 // RunRepository manages durable runs, request deduplication, and event logs.

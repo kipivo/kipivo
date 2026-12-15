@@ -203,3 +203,56 @@ type Attachment struct {
 	Excerpt        string    `json:"excerpt"`
 	CreatedAt      time.Time `json:"createdAt"`
 }
+
+// MissedRunPolicy controls what happens when a schedule wakes up past a due window.
+type MissedRunPolicy string
+
+const (
+	MissedSkip    MissedRunPolicy = "skip"
+	MissedRunOnce MissedRunPolicy = "run_once"
+)
+
+// OccurrenceStatus tracks the lifecycle of one scheduled occurrence.
+type OccurrenceStatus string
+
+const (
+	OccurrencePending   OccurrenceStatus = "pending"
+	OccurrenceRunning   OccurrenceStatus = "running"
+	OccurrenceCompleted OccurrenceStatus = "completed"
+	OccurrenceBlocked   OccurrenceStatus = "blocked"
+	OccurrenceFailed    OccurrenceStatus = "failed"
+	OccurrenceSkipped   OccurrenceStatus = "skipped"
+	OccurrenceCancelled OccurrenceStatus = "cancelled"
+)
+
+// Schedule defines a recurring local task executed while the desktop app is running.
+type Schedule struct {
+	ID             string          `json:"id"`
+	BotID          string          `json:"botId"`
+	ConversationID *string         `json:"conversationId,omitempty"`
+	Name           string          `json:"name"`
+	CronExpr       string          `json:"cronExpr"`
+	Timezone       string          `json:"timezone"`
+	Prompt         string          `json:"prompt"`
+	ProviderID     string          `json:"providerId"`
+	ModelID        string          `json:"modelId"`
+	MissedPolicy   MissedRunPolicy `json:"missedPolicy"`
+	Enabled        bool            `json:"enabled"`
+	NextRunAt      time.Time       `json:"nextRunAt"`
+	LastRunAt      *time.Time      `json:"lastRunAt,omitempty"`
+	CreatedAt      time.Time       `json:"createdAt"`
+	UpdatedAt      time.Time       `json:"updatedAt"`
+}
+
+// ScheduleOccurrence records one deduplicated scheduled execution attempt.
+type ScheduleOccurrence struct {
+	ID           string           `json:"id"`
+	ScheduleID   string           `json:"scheduleId"`
+	ScheduledFor time.Time        `json:"scheduledFor"`
+	Status       OccurrenceStatus `json:"status"`
+	RunID        *string          `json:"runId,omitempty"`
+	ErrorCode    *apperr.Code     `json:"errorCode,omitempty"`
+	Reason       string           `json:"reason,omitempty"`
+	CreatedAt    time.Time        `json:"createdAt"`
+	UpdatedAt    time.Time        `json:"updatedAt"`
+}

@@ -2,7 +2,7 @@ package sqlite
 
 const (
 	// CurrentSchemaVersion is the highest SQLite user_version understood by this build.
-	CurrentSchemaVersion = 3
+	CurrentSchemaVersion = 4
 	// DefaultBotID is the stable profile-scoped ID for the default Bot.
 	DefaultBotID = "bot_default"
 	// DefaultBotName is the initial display name for the profile's default Bot.
@@ -195,6 +195,45 @@ CREATE TABLE attachments (
 
 CREATE INDEX idx_attachments_conversation ON attachments(conversation_id, created_at ASC, id ASC);
 CREATE INDEX idx_attachments_bot ON attachments(bot_id, created_at DESC, id DESC);
+`,
+	},
+	{
+		version: 4,
+		sql: `
+CREATE TABLE schedules (
+	id              TEXT PRIMARY KEY,
+	bot_id          TEXT NOT NULL REFERENCES bots(id) ON DELETE CASCADE,
+	conversation_id TEXT REFERENCES conversations(id) ON DELETE SET NULL,
+	name            TEXT NOT NULL,
+	cron_expr       TEXT NOT NULL,
+	timezone        TEXT NOT NULL DEFAULT 'UTC',
+	prompt          TEXT NOT NULL,
+	provider_id     TEXT NOT NULL,
+	model_id        TEXT NOT NULL,
+	missed_policy   TEXT NOT NULL DEFAULT 'skip' CHECK (missed_policy IN ('skip', 'run_once')),
+	enabled         INTEGER NOT NULL DEFAULT 1 CHECK (enabled IN (0, 1)),
+	next_run_at     TEXT NOT NULL,
+	last_run_at     TEXT,
+	created_at      TEXT NOT NULL,
+	updated_at      TEXT NOT NULL
+);
+
+CREATE INDEX idx_schedules_due ON schedules(enabled, next_run_at ASC);
+
+CREATE TABLE schedule_occurrences (
+	id            TEXT PRIMARY KEY,
+	schedule_id   TEXT NOT NULL REFERENCES schedules(id) ON DELETE CASCADE,
+	scheduled_for TEXT NOT NULL,
+	status        TEXT NOT NULL CHECK (status IN ('pending', 'running', 'completed', 'blocked', 'failed', 'skipped', 'cancelled')),
+	run_id        TEXT,
+	error_code    TEXT,
+	reason        TEXT NOT NULL DEFAULT '',
+	created_at    TEXT NOT NULL,
+	updated_at    TEXT NOT NULL,
+	UNIQUE (schedule_id, scheduled_for)
+);
+
+CREATE INDEX idx_schedule_occurrences_history ON schedule_occurrences(schedule_id, scheduled_for DESC, id DESC);
 `,
 	},
 }

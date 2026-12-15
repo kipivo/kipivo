@@ -105,6 +105,18 @@ export interface CreateInput {
   title?: string;
 }
 
+/** CreateScheduleInput defines parameters for a local recurring desktop task. */
+export interface CreateScheduleInput {
+  botId?: string;
+  name: string;
+  cronExpr: string;
+  timezone?: string;
+  prompt: string;
+  providerId?: string;
+  modelId?: string;
+  missedPolicy?: string;
+}
+
 /** ListInput pages conversation summaries ordered by last activity. */
 export interface ListInput {
   cursor?: string;
@@ -145,6 +157,12 @@ export type MessagePartKind = "text";
 
 /** MessageRole identifies the author role of a persisted message. */
 export type MessageRole = "user" | "assistant" | "system";
+
+/** MissedRunPolicy controls what happens when a schedule wakes up past a due window. */
+export type MissedRunPolicy = "skip" | "run_once";
+
+/** OccurrenceStatus tracks the lifecycle of one scheduled occurrence. */
+export type OccurrenceStatus = "pending" | "running" | "completed" | "blocked" | "failed" | "skipped" | "cancelled";
 
 /** ProviderView is the redacted provider summary returned across the MyGo bridge. */
 export interface ProviderView {
@@ -225,6 +243,38 @@ export interface SaveProviderInput {
   displayName: string;
   endpoint: string;
   apiKey?: string;
+}
+
+/** Schedule defines a recurring local task executed while the desktop app is running. */
+export interface Schedule {
+  id: string;
+  botId: string;
+  conversationId?: string;
+  name: string;
+  cronExpr: string;
+  timezone: string;
+  prompt: string;
+  providerId: string;
+  modelId: string;
+  missedPolicy: MissedRunPolicy;
+  enabled: boolean;
+  nextRunAt: string;
+  lastRunAt?: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+/** ScheduleOccurrence records one deduplicated scheduled execution attempt. */
+export interface ScheduleOccurrence {
+  id: string;
+  scheduleId: string;
+  scheduledFor: string;
+  status: OccurrenceStatus;
+  runId?: string;
+  errorCode?: Code;
+  reason?: string;
+  createdAt: string;
+  updatedAt: string;
 }
 
 /** SearchHit is one local full-text search result from SQLite FTS5. */
@@ -422,6 +472,20 @@ export const Bots = {
   setBotWebPermission: bind<[SetBotScopedWebPermissionInput], BotView>("Bots.SetBotWebPermission", (in_: SetBotScopedWebPermissionInput) => [in_]),
   /** UpdateBot updates a Bot's name, instructions, or default model ref and increments its revision. */
   updateBot: bind<[UpdateBotInput], BotView>("Bots.UpdateBot", (in_: UpdateBotInput) => [in_]),
+} as const;
+
+/** Schedules exposes in-process local automation management over MyGo. */
+export const Schedules = {
+  /** CreateSchedule validates a 5-field cron expression + timezone and creates a local schedule. */
+  createSchedule: bind<[CreateScheduleInput], Schedule>("Schedules.CreateSchedule", (in_: CreateScheduleInput) => [in_]),
+  /** DeleteSchedule deletes a local schedule and its occurrence history. */
+  deleteSchedule: bind<[string], void>("Schedules.DeleteSchedule", (scheduleID: string) => [scheduleID]),
+  /** ListOccurrences returns recent execution history for one schedule. */
+  listOccurrences: bind<[string, number], ScheduleOccurrence[]>("Schedules.ListOccurrences", (scheduleID: string, limit: number) => [scheduleID, limit]),
+  /** ListSchedules returns all configured local recurring tasks. */
+  listSchedules: bind<[], Schedule[]>("Schedules.ListSchedules", () => []),
+  /** SetScheduleEnabled pauses or resumes a local schedule, recomputing nextRunAt when resumed. */
+  setScheduleEnabled: bind<[string, boolean], Schedule>("Schedules.SetScheduleEnabled", (scheduleID: string, enabled: boolean) => [scheduleID, enabled]),
 } as const;
 
 /**

@@ -4,10 +4,13 @@ import {
   Chat,
   Permissions,
   Providers,
+  Schedules,
   type BotMemory,
   type BotView,
   type BotWebPermissions,
   type ProviderView,
+  type Schedule,
+  type ScheduleOccurrence,
   type SearchHit,
 } from "../../mygo.gen";
 import { createMyGoConversationClient, isNotFoundError, type ConversationClient } from "./bridge";
@@ -71,6 +74,15 @@ export function LocalConversationsPanel({ client }: { client?: ConversationClien
   const [newMemoryText, setNewMemoryText] = useState("");
   const [searchQuery, setSearchQuery] = useState("");
   const [searchHits, setSearchHits] = useState<SearchHit[] | null>(null);
+  const [showSchedules, setShowSchedules] = useState(false);
+  const [schedules, setSchedules] = useState<Schedule[]>([]);
+  const [occurrencesBySched, setOccurrencesBySched] = useState<
+    Record<string, ScheduleOccurrence[]>
+  >({});
+  const [schedName, setSchedName] = useState("");
+  const [schedCron, setSchedCron] = useState("0 9 * * *");
+  const [schedPrompt, setSchedPrompt] = useState("");
+  const [schedMissedPolicy, setSchedMissedPolicy] = useState<"skip" | "run_once">("skip");
   const [toolTimeline, setToolTimeline] = useState<ToolTimelineItem[]>([]);
   const [resolvingCallId, setResolvingCallId] = useState<string | null>(null);
   const pendingReqRef = useRef<{ content: string; id: string } | null>(null);
@@ -213,6 +225,86 @@ export function LocalConversationsPanel({ client }: { client?: ConversationClien
       setSearchHits(hits ?? []);
     } catch (error) {
       setErrorMessage(error instanceof Error ? error.message : "本地搜索失败");
+    }
+  }
+
+  useEffect(() => {
+    if (!showSchedules) return;
+    let active = true;
+    Schedules.listSchedules().then(
+      (list) => {
+        if (!active) return;
+        const safe = list ?? [];
+        setSchedules(safe);
+        for (const s of safe) {
+          Schedules.listOccurrences(s.id, 5).then(
+            (occs) => {
+              if (!active) return;
+              setOccurrencesBySched((prev) => ({ ...prev, [s.id]: occs ?? [] }));
+            },
+            () => {
+              // Ignore history fetch errors per item.
+            },
+          );
+        }
+      },
+      () => {
+        // Browser preview without native bridge.
+      },
+    );
+    return () => {
+      active = false;
+    };
+  }, [showSchedules]);
+
+  async function handleCreateSchedule() {
+    if (!schedName.trim() || !schedCron.trim() || !schedPrompt.trim()) return;
+    setBusy(true);
+    setErrorMessage(null);
+    try {
+      const created = await Schedules.createSchedule({
+        botId: selectedBotId || undefined,
+        name: schedName.trim(),
+        cronExpr: schedCron.trim(),
+        timezone: Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC",
+        prompt: schedPrompt.trim(),
+        providerId: selectedProviderId,
+        modelId: selectedProviderId === DEFAULT_PROVIDER_ID ? DEFAULT_MODEL_ID : modelId.trim(),
+        missedPolicy: schedMissedPolicy,
+      });
+      setSchedules((prev) => [created, ...prev]);
+      setSchedName("");
+      setSchedPrompt("");
+    } catch (error) {
+      setErrorMessage(error instanceof Error ? error.message : "创建定时任务失败");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function handleToggleSchedule(id: string, enabled: boolean) {
+    setBusy(true);
+    setErrorMessage(null);
+    try {
+      const updated = await Schedules.setScheduleEnabled(id, enabled);
+      setSchedules((prev) => prev.map((s) => (s.id === updated.id ? updated : s)));
+    } catch (error) {
+      setErrorMessage(error instanceof Error ? error.message : "更新定时任务失败");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function handleDeleteSchedule(id: string) {
+    setBusy(true);
+    setErrorMessage(null);
+    try {
+      await Schedules.deleteSchedule(id);
+      setSchedules((prev) => prev.filter((s) => s.id !== id));
+    } catch (error) {
+      setErrorMessage(error instanceof Error ? error.message : "删除定时任务失败");
+    } finally {
+      setBusy(false);
     }
   }
 
@@ -698,8 +790,9 @@ export function LocalConversationsPanel({ client }: { client?: ConversationClien
               onClick={() => {
                 setShowBots((prev) => !prev);
                 setShowProviders(false);
+                setShowSchedules(false);
               }}
-              className="rounded-lg border border-line px-2.5 py-1 text-xs text-secondary hover:text-ink disabled:opacity-50"
+              className="rounded-lg border border-line px-2 py-1 text-xs text-secondary hover:text-ink disabled:opacity-50"
             >
               {showBots ? "收起 Bot" : `Bot${currentBot ? ` · ${currentBot.name}` : ""}`}
             </button>
@@ -708,12 +801,25 @@ export function LocalConversationsPanel({ client }: { client?: ConversationClien
             type="button"
             disabled={busy}
             onClick={() => {
-              setShowProviders((prev) => !prev);
+              setShowSchedules((prev) => !prev);
+              setShowProviders(false);
               setShowBots(false);
             }}
-            className="rounded-lg border border-line px-2.5 py-1 text-xs text-secondary hover:text-ink disabled:opacity-50"
+            className="rounded-lg border border-line px-2 py-1 text-xs text-secondary hover:text-ink disabled:opacity-50"
           >
-            {showProviders ? "收起模型" : "模型设置"}
+            {showSchedules ? "收起定时" : "定时"}
+          </button>
+          <button
+            type="button"
+            disabled={busy}
+            onClick={() => {
+              setShowProviders((prev) => !prev);
+              setShowBots(false);
+              setShowSchedules(false);
+            }}
+            className="rounded-lg border border-line px-2 py-1 text-xs text-secondary hover:text-ink disabled:opacity-50"
+          >
+            {showProviders ? "收起模型" : "模型"}
           </button>
           {selected ? (
             <button
@@ -906,6 +1012,106 @@ export function LocalConversationsPanel({ client }: { client?: ConversationClien
               </button>
             </div>
           </div>
+        </div>
+      ) : null}
+
+      {showSchedules ? (
+        <div className="mt-3 space-y-2 rounded-xl border border-line bg-hover p-3 text-xs">
+          <div className="text-[11px] font-medium text-secondary">
+            本地定时任务（应用运行时按时区去重执行，独立于交互授权）
+          </div>
+          <div className="grid gap-1.5">
+            <input
+              type="text"
+              value={schedName}
+              onChange={(event) => setSchedName(event.target.value)}
+              placeholder="任务名称（如 每日简报）"
+              aria-label="定时任务名称"
+              className="rounded-lg border border-line bg-canvas px-2 py-1 text-xs text-ink outline-none focus:border-accent"
+            />
+            <div className="flex gap-2">
+              <input
+                type="text"
+                value={schedCron}
+                onChange={(event) => setSchedCron(event.target.value)}
+                placeholder="Cron（如 0 9 * * *）"
+                aria-label="Cron 表达式"
+                className="min-w-0 flex-1 rounded-lg border border-line bg-canvas px-2 py-1 text-xs text-ink outline-none focus:border-accent"
+              />
+              <select
+                aria-label="错过窗口策略"
+                value={schedMissedPolicy}
+                onChange={(event) =>
+                  setSchedMissedPolicy(event.target.value as "skip" | "run_once")
+                }
+                className="rounded-lg border border-line bg-canvas px-2 py-1 text-xs text-ink outline-none focus:border-accent"
+              >
+                <option value="skip">错过跳过</option>
+                <option value="run_once">错过补跑一次</option>
+              </select>
+            </div>
+            <div className="flex gap-2">
+              <input
+                type="text"
+                value={schedPrompt}
+                onChange={(event) => setSchedPrompt(event.target.value)}
+                placeholder="到期执行提示词…"
+                aria-label="定时任务提示词"
+                className="min-w-0 flex-1 rounded-lg border border-line bg-canvas px-2 py-1 text-xs text-ink outline-none focus:border-accent"
+              />
+              <button
+                type="button"
+                disabled={busy || !schedName.trim() || !schedCron.trim() || !schedPrompt.trim()}
+                onClick={() => void handleCreateSchedule()}
+                className="shrink-0 rounded-lg bg-ink px-2.5 py-1 text-xs font-medium text-canvas disabled:opacity-50"
+              >
+                创建
+              </button>
+            </div>
+          </div>
+
+          {schedules.length > 0 ? (
+            <ul className="space-y-1.5 border-t border-line pt-2">
+              {schedules.map((s) => {
+                const occs = occurrencesBySched[s.id] ?? [];
+                return (
+                  <li key={s.id} className="rounded-lg bg-canvas p-2 text-[11px]">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="truncate font-medium text-ink">
+                        {s.name} · {s.cronExpr} ({s.timezone})
+                      </span>
+                      <div className="flex shrink-0 items-center gap-2">
+                        <button
+                          type="button"
+                          disabled={busy}
+                          onClick={() => void handleToggleSchedule(s.id, !s.enabled)}
+                          className="text-secondary hover:text-ink"
+                        >
+                          {s.enabled ? "暂停" : "启用"}
+                        </button>
+                        <button
+                          type="button"
+                          disabled={busy}
+                          onClick={() => void handleDeleteSchedule(s.id)}
+                          className="text-secondary hover:text-ink"
+                        >
+                          删除
+                        </button>
+                      </div>
+                    </div>
+                    {occs.length > 0 ? (
+                      <div className="mt-1 text-[10px] text-secondary">
+                        最近记录：{occs[0]!.status}
+                        {occs[0]!.reason ? `（${occs[0]!.reason}）` : ""}
+                      </div>
+                    ) : null}
+                  </li>
+                );
+              })}
+            </ul>
+          ) : (
+            <p className="text-[11px] text-secondary">暂无定时任务。</p>
+          )}
         </div>
       ) : null}
 
