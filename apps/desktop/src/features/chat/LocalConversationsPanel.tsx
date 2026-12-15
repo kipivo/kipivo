@@ -25,6 +25,12 @@ export function LocalConversationsPanel({ client }: { client?: ConversationClien
   const [draft, setDraft] = useState("");
   const [busy, setBusy] = useState(false);
   const [activeRunId, setActiveRunId] = useState<string | null>(null);
+  const [editing, setEditing] = useState<{
+    messageId: string;
+    mode: "question" | "answer";
+    text: string;
+  } | null>(null);
+  const [copiedId, setCopiedId] = useState<string | null>(null);
   const pendingReqRef = useRef<{ content: string; id: string } | null>(null);
 
   const reloadList = useCallback(async () => {
@@ -175,6 +181,122 @@ export function LocalConversationsPanel({ client }: { client?: ConversationClien
     }
   }
 
+  async function handleSwitchSibling(targetMessageId: string) {
+    if (!selected) return;
+    setBusy(true);
+    setErrorMessage(null);
+    try {
+      const snap = await gateway.selectBranch({
+        conversationId: selected.id,
+        targetMessageId,
+        mode: "restore_subtree",
+        expectedRevision: selected.selectionRevision,
+      });
+      setEditing(null);
+      setSelected(snap);
+    } catch (error) {
+      setErrorMessage(error instanceof Error ? error.message : "切换版本失败");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function handleRegenerate(targetMessageId: string) {
+    if (!selected) return;
+    setBusy(true);
+    setErrorMessage(null);
+    try {
+      const runId = await gateway.startRun({
+        clientRequestId: crypto.randomUUID(),
+        conversationId: selected.id,
+        expectedRevision: selected.selectionRevision,
+        intent: "regenerate",
+        targetMessageId,
+        providerId: DEFAULT_PROVIDER_ID,
+        modelId: DEFAULT_MODEL_ID,
+      });
+      setEditing(null);
+      setActiveRunId(runId);
+      const snap = await gateway.getConversation(selected.id);
+      setSelected(snap);
+      if (!snap.activeRun) setActiveRunId(null);
+    } catch (error) {
+      setErrorMessage(error instanceof Error ? error.message : "重新生成失败");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function handleSaveEdit() {
+    if (!selected || !editing) return;
+    const trimmed = editing.text.trim();
+    if (!trimmed) return;
+    setBusy(true);
+    setErrorMessage(null);
+    try {
+      if (editing.mode === "answer") {
+        const snap = await gateway.saveLocalAnswerEdit({
+          conversationId: selected.id,
+          messageId: editing.messageId,
+          content: trimmed,
+        });
+        setSelected(snap);
+        setEditing(null);
+      } else {
+        const runId = await gateway.startRun({
+          clientRequestId: crypto.randomUUID(),
+          conversationId: selected.id,
+          expectedRevision: selected.selectionRevision,
+          intent: "edit_send",
+          targetMessageId: editing.messageId,
+          content: trimmed,
+          providerId: DEFAULT_PROVIDER_ID,
+          modelId: DEFAULT_MODEL_ID,
+        });
+        setEditing(null);
+        setActiveRunId(runId);
+        const snap = await gateway.getConversation(selected.id);
+        setSelected(snap);
+        if (!snap.activeRun) setActiveRunId(null);
+      }
+    } catch (error) {
+      setErrorMessage(error instanceof Error ? error.message : "保存修改失败");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function handleClearLocalEdit(messageId: string) {
+    if (!selected) return;
+    setBusy(true);
+    setErrorMessage(null);
+    try {
+      const snap = await gateway.saveLocalAnswerEdit({
+        conversationId: selected.id,
+        messageId,
+        content: null,
+      });
+      setSelected(snap);
+    } catch (error) {
+      setErrorMessage(error instanceof Error ? error.message : "恢复原文失败");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function handleCopy(messageId: string, text: string) {
+    setErrorMessage(null);
+    try {
+      await navigator.clipboard.writeText(text);
+      setCopiedId(messageId);
+      window.setTimeout(() => {
+        setCopiedId((prev) => (prev === messageId ? null : prev));
+      }, 1500);
+    } catch {
+      setErrorMessage("无法写入剪贴板");
+    }
+  }
+
   async function handleDelete(id: string) {
     setBusy(true);
     setErrorMessage(null);
@@ -246,19 +368,166 @@ export function LocalConversationsPanel({ client }: { client?: ConversationClien
           ) : (
             <ul className="space-y-2">
               {selected.selectedPath.map((msg) => {
-                const body =
-                  msg.localEdit ??
-                  msg.parts
-                    .filter((part) => part.kind === "text")
-                    .map((part) => part.content)
-                    .join("");
+                const rawText = msg.parts
+                  .filter((part) => part.kind === "text")
+                  .map((part) => part.content)
+                  .join("");
+                const body = msg.localEdit ?? rawText;
+                const sibling = selected.siblings.find((s) => s.messageId === msg.id);
+                const isEditingThis = editing?.messageId === msg.id;
+                const failedRuns = (selected.unattachedTerminalRuns ?? []).filter(
+                  (run) => run.inputMessageId === msg.id,
+                );
+
                 return (
                   <li key={msg.id} className="rounded-xl border border-line bg-hover px-3 py-2">
-                    <div className="flex items-center justify-between text-[11px] text-secondary">
-                      <span>{msg.role === "user" ? "我" : "Kipivo"}</span>
-                      {msg.localEdit ? <span>本地已编辑</span> : null}
+                    <div className="flex items-center justify-between gap-2 text-[11px] text-secondary">
+                      <div className="flex items-center gap-2">
+                        <span>{msg.role === "user" ? "我" : "Kipivo"}</span>
+                        {msg.localEdit ? (
+                          <span className="rounded bg-surface px-1.5 py-0.5 text-[10px] text-ink">
+                            本地已编辑
+                          </span>
+                        ) : null}
+                      </div>
+                      {sibling && sibling.siblingIds.length > 1 ? (
+                        <div className="inline-flex items-center gap-1" aria-label="版本切换">
+                          <button
+                            type="button"
+                            disabled={busy || sibling.index <= 0}
+                            aria-label="上一版本"
+                            onClick={() =>
+                              void handleSwitchSibling(sibling.siblingIds[sibling.index - 1]!)
+                            }
+                            className="rounded px-1 hover:bg-surface hover:text-ink disabled:opacity-40"
+                          >
+                            ‹
+                          </button>
+                          <span>
+                            {sibling.index + 1}/{sibling.siblingIds.length}
+                          </span>
+                          <button
+                            type="button"
+                            disabled={busy || sibling.index >= sibling.siblingIds.length - 1}
+                            aria-label="下一版本"
+                            onClick={() =>
+                              void handleSwitchSibling(sibling.siblingIds[sibling.index + 1]!)
+                            }
+                            className="rounded px-1 hover:bg-surface hover:text-ink disabled:opacity-40"
+                          >
+                            ›
+                          </button>
+                        </div>
+                      ) : null}
                     </div>
-                    <p className="mt-1 text-xs whitespace-pre-wrap text-ink">{body}</p>
+
+                    {isEditingThis ? (
+                      <div className="mt-2 space-y-2">
+                        <textarea
+                          rows={2}
+                          value={editing.text}
+                          onChange={(event) =>
+                            setEditing((prev) =>
+                              prev ? { ...prev, text: event.target.value } : null,
+                            )
+                          }
+                          aria-label={editing.mode === "answer" ? "本地编辑回答" : "编辑问题并重发"}
+                          className="w-full resize-none rounded-lg border border-line bg-canvas px-2.5 py-1.5 text-xs text-ink outline-none focus:border-accent"
+                        />
+                        <div className="flex justify-end gap-2 text-[11px]">
+                          <button
+                            type="button"
+                            disabled={busy}
+                            onClick={() => setEditing(null)}
+                            className="rounded-md border border-line px-2 py-0.5 text-secondary hover:text-ink"
+                          >
+                            取消
+                          </button>
+                          <button
+                            type="button"
+                            disabled={busy || editing.text.trim().length === 0}
+                            onClick={() => void handleSaveEdit()}
+                            className="rounded-md bg-ink px-2 py-0.5 font-medium text-canvas disabled:opacity-50"
+                          >
+                            {editing.mode === "answer" ? "保存" : "发送分支"}
+                          </button>
+                        </div>
+                      </div>
+                    ) : (
+                      <>
+                        <p className="mt-1 text-xs whitespace-pre-wrap text-ink">{body}</p>
+                        <div className="mt-1.5 flex flex-wrap items-center gap-2 text-[11px] text-secondary">
+                          {msg.role === "assistant" ? (
+                            <>
+                              <button
+                                type="button"
+                                disabled={busy}
+                                onClick={() => void handleCopy(msg.id, body)}
+                                className="hover:text-ink disabled:opacity-50"
+                              >
+                                {copiedId === msg.id ? "已复制" : "复制"}
+                              </button>
+                              <button
+                                type="button"
+                                disabled={busy || Boolean(activeRunId)}
+                                onClick={() => void handleRegenerate(msg.id)}
+                                className="hover:text-ink disabled:opacity-50"
+                              >
+                                重试生成
+                              </button>
+                              <button
+                                type="button"
+                                disabled={busy}
+                                onClick={() =>
+                                  setEditing({ messageId: msg.id, mode: "answer", text: body })
+                                }
+                                className="hover:text-ink disabled:opacity-50"
+                              >
+                                本地编辑
+                              </button>
+                              {msg.localEdit ? (
+                                <button
+                                  type="button"
+                                  disabled={busy}
+                                  onClick={() => void handleClearLocalEdit(msg.id)}
+                                  className="hover:text-ink disabled:opacity-50"
+                                >
+                                  恢复原文
+                                </button>
+                              ) : null}
+                            </>
+                          ) : msg.role === "user" ? (
+                            <button
+                              type="button"
+                              disabled={busy || Boolean(activeRunId)}
+                              onClick={() =>
+                                setEditing({ messageId: msg.id, mode: "question", text: rawText })
+                              }
+                              className="hover:text-ink disabled:opacity-50"
+                            >
+                              编辑重发
+                            </button>
+                          ) : null}
+                        </div>
+                      </>
+                    )}
+
+                    {failedRuns.map((run) => (
+                      <div
+                        key={run.id}
+                        className="mt-2 flex items-center justify-between gap-2 rounded-lg border border-line bg-surface px-2 py-1 text-[11px] text-secondary"
+                      >
+                        <span>上次生成未完成（{run.errorCode ?? run.status}）</span>
+                        <button
+                          type="button"
+                          disabled={busy || Boolean(activeRunId)}
+                          onClick={() => void handleRegenerate(msg.id)}
+                          className="font-medium text-accent hover:underline disabled:opacity-50"
+                        >
+                          重试
+                        </button>
+                      </div>
+                    ))}
                   </li>
                 );
               })}
