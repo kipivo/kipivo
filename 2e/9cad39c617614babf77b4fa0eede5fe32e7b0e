@@ -1,0 +1,45 @@
+apps/desktop/internal/agent/active_run.go
+  s_86a6026b5270c7::t_28368ac167402d 1-112
+apps/desktop/internal/agent/execute.go
+  s_86a6026b5270c7::t_0d1e0f61276dd9 1-587
+apps/desktop/internal/agent/lifecycle.go
+  s_86a6026b5270c7::t_4e6b6f8f6a7487 1-199
+apps/desktop/internal/storage/sqlite/bots.go
+  s_2d9be4ebc2033e::t_59457b261dae90 1-151
+apps/desktop/internal/storage/sqlite/conversations.go
+  s_86a6026b5270c7::t_a13c4574aa0938 1-191
+apps/desktop/internal/storage/sqlite/providers.go
+  s_2d9be4ebc2033e::t_ff87b58c7000f1 1-110
+apps/desktop/internal/storage/sqlite/runs.go
+  s_86a6026b5270c7::t_3cb3006b4bba82 1-253
+apps/desktop/internal/storage/sqlite/store.go
+  s_86a6026b5270c7::t_1de7b9c4c29dc4 276-300
+apps/desktop/src/features/bots/bot-panel.tsx
+  s_86a6026b5270c7::t_1de7d2845e5212 2,59,67,74,102,125,132,145,185
+apps/desktop/src/features/providers/provider-panel.tsx
+  s_86a6026b5270c7::t_2be8aabd9652e5 3,68,78
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.6.24",
+  "base_commit_sha": "2e9cad39c617614babf77b4fa0eede5fe32e7b0e",
+  "prompts": {},
+  "sessions": {
+    "s_2d9be4ebc2033e": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a27a06-0195-74f0-ab38-bd675cfab6b3",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "Zack <heyloyep@gmail.com>"
+    },
+    "s_86a6026b5270c7": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a279ad-cc4e-7693-a12d-4a062cb6d7a5",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "Zack <heyloyep@gmail.com>"
+    }
+  }
+}
