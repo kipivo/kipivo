@@ -4,6 +4,13 @@ import { bind, event } from "mygo-runtime";
 
 // ---- Types ----
 
+/** BotWebPermissions summarizes the default Bot's persistent interactive web grants. */
+export interface BotWebPermissions {
+  botId: string;
+  webSearch: boolean;
+  fetchContent: boolean;
+}
+
 /**
  * BranchSelectionMode distinguishes restoring a sibling subtree from explicitly
  * selecting an ancestor endpoint to fork under it.
@@ -91,6 +98,14 @@ export interface ProviderView {
   builtIn: boolean;
 }
 
+/** ResolveToolApprovalInput carries the user's explicit inline approval choice for one pending call. */
+export interface ResolveToolApprovalInput {
+  runId: string;
+  callId: string;
+  choice: string;
+  capabilities?: string[];
+}
+
 /** Run captures one durable execution started by send, edit, or regenerate. */
 export interface Run {
   id: string;
@@ -161,6 +176,12 @@ export interface SelectBranchInput {
   targetMessageId: string;
   mode: BranchSelectionMode;
   expectedRevision: number;
+}
+
+/** SetBotWebPermissionInput toggles one persistent interactive capability on the default Bot. */
+export interface SetBotWebPermissionInput {
+  capability: string;
+  enabled: boolean;
 }
 
 /** SiblingInfo describes sibling versions sharing the same parent node. */
@@ -251,6 +272,8 @@ export const Chat = {
   listConversations: bind<[ListInput], ListResult>("Chat.ListConversations", (in_: ListInput) => [in_]),
   /** ListRunEvents replays committed run events strictly after afterSeq. */
   listRunEvents: bind<[string, number], RunEvent[]>("Chat.ListRunEvents", (runID: string, afterSeq: number) => [runID, afterSeq]),
+  /** ResolveToolApproval submits the user's explicit choice for a pending tool approval. */
+  resolveToolApproval: bind<[ResolveToolApprovalInput], void>("Chat.ResolveToolApproval", (in_: ResolveToolApprovalInput) => [in_]),
   /** SaveLocalAnswerEdit sets or clears a local display overlay on an assistant message. */
   saveLocalAnswerEdit: bind<[SaveLocalAnswerEditInput], Snapshot>("Chat.SaveLocalAnswerEdit", (in_: SaveLocalAnswerEditInput) => [in_]),
   /** SelectBranch switches the selected branch with optimistic revision checks. */
@@ -273,6 +296,14 @@ export const Providers = {
    * API key in the OS credential store rather than SQLite.
    */
   saveProvider: bind<[SaveProviderInput], ProviderView>("Providers.SaveProvider", (in_: SaveProviderInput) => [in_]),
+} as const;
+
+/** Permissions exposes scoped Bot capability settings over the MyGo bridge. */
+export const Permissions = {
+  /** GetDefaultBotWebPermissions returns the default Bot's independent web_search and fetch_content grant states. */
+  getDefaultBotWebPermissions: bind<[], BotWebPermissions>("Permissions.GetDefaultBotWebPermissions", () => []),
+  /** SetDefaultBotWebPermission enables or revokes one persistent interactive web capability for the default Bot. */
+  setDefaultBotWebPermission: bind<[SetBotWebPermissionInput], BotWebPermissions>("Permissions.SetDefaultBotWebPermission", (in_: SetBotWebPermissionInput) => [in_]),
 } as const;
 
 /**

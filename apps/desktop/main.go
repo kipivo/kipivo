@@ -13,9 +13,11 @@ import (
 	"kipivo.local/desktop/internal/account"
 	"kipivo.local/desktop/internal/agent"
 	"kipivo.local/desktop/internal/chat"
+	"kipivo.local/desktop/internal/permissions"
 	"kipivo.local/desktop/internal/provider"
 	"kipivo.local/desktop/internal/storage"
 	"kipivo.local/desktop/internal/storage/sqlite"
+	"kipivo.local/desktop/internal/tools"
 )
 
 const themeFileName = "theme"
@@ -103,15 +105,21 @@ func main() {
 	accountBridge := &Account{client: account.NewClient(creds, nil)}
 	chatBridge := &Chat{}
 	providerBridge := &Providers{}
+	permissionsBridge := &Permissions{}
 	var closeStore func() error
 	if dataDirErr != nil {
 		chatBridge.initErr = dataDirErr
 		providerBridge.initErr = dataDirErr
+		permissionsBridge.initErr = dataDirErr
 	} else if store, err := sqlite.Open(context.Background(), dataDir); err != nil {
 		chatBridge.initErr = err
 		providerBridge.initErr = err
+		permissionsBridge.initErr = err
 	} else {
+		grantStore := store.GrantStore()
+		evaluator := permissions.NewEvaluator(grantStore)
 		runMgr := agent.NewManager(store, provider.NewFixtureAdapter(provider.FixtureProviderID))
+		runMgr.SetToolRuntime(tools.NewDefaultRegistry(nil), evaluator, tools.NewFixtureWebExecutor())
 		runMgr.SetEventSink(func(ev storage.RunEvent) {
 			_ = ChatRunEvent.Broadcast(ev)
 		})
@@ -124,6 +132,9 @@ func main() {
 		providerBridge.store = store
 		providerBridge.creds = creds
 		providerBridge.runs = runMgr
+		permissionsBridge.store = store
+		permissionsBridge.grants = grantStore
+		permissionsBridge.evaluator = evaluator
 		if err := providerBridge.loadSaved(context.Background()); err != nil {
 			log.Printf("load saved providers: %v", err)
 		}
@@ -185,6 +196,7 @@ func main() {
 		Desktop{dataDir: dataDir, applyTheme: mygo.Theme.SetSource},
 		chatBridge,
 		providerBridge,
+		permissionsBridge,
 		accountBridge,
 	)
 	mygo.App.OnSecondInstance(func(_ []string, _ string) {

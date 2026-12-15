@@ -1,0 +1,162 @@
+import type { RunEvent } from "./types";
+
+export interface ToolSource {
+  id: string;
+  title: string;
+  url: string;
+}
+
+export type ToolStatus =
+  | "requested"
+  | "waiting_approval"
+  | "completed"
+  | "denied"
+  | "failed"
+  | "blocked";
+
+export interface ToolTimelineItem {
+  callId: string;
+  toolName: string;
+  capability?: string;
+  displaySummary?: string;
+  destination?: string;
+  status: ToolStatus;
+  suggestedCapabilities?: string[];
+  content?: string;
+  sources?: ToolSource[];
+  errorCode?: string;
+}
+
+function parsePayload(raw: unknown): Record<string, unknown> | null {
+  if (!raw) return null;
+  if (typeof raw === "string") {
+    try {
+      const parsed: unknown = JSON.parse(raw);
+      return parsed && typeof parsed === "object" ? (parsed as Record<string, unknown>) : null;
+    } catch {
+      return null;
+    }
+  }
+  return typeof raw === "object" ? (raw as Record<string, unknown>) : null;
+}
+
+function asString(v: unknown): string | undefined {
+  return typeof v === "string" && v.length > 0 ? v : undefined;
+}
+
+function asStringArray(v: unknown): string[] | undefined {
+  if (!Array.isArray(v)) return undefined;
+  const out = v.filter((item): item is string => typeof item === "string" && item.length > 0);
+  return out.length > 0 ? out : undefined;
+}
+
+function asSources(v: unknown): ToolSource[] | undefined {
+  if (!Array.isArray(v)) return undefined;
+  const out: ToolSource[] = [];
+  for (const item of v) {
+    if (!item || typeof item !== "object") continue;
+    const rec = item as Record<string, unknown>;
+    const url = asString(rec.url);
+    if (!url) continue;
+    out.push({
+      id: asString(rec.id) ?? url,
+      title: asString(rec.title) ?? url,
+      url,
+    });
+  }
+  return out.length > 0 ? out : undefined;
+}
+
+function asToolStatus(v: unknown): ToolStatus {
+  switch (v) {
+    case "completed":
+    case "denied":
+    case "failed":
+    case "blocked":
+    case "waiting_approval":
+      return v;
+    default:
+      return "completed";
+  }
+}
+
+/**
+ * Applies committed run events onto the chronological tool timeline while
+ * preserving each call's original request position across out-of-order finishes.
+ */
+export function applyRunEventsToTimeline(
+  prev: ToolTimelineItem[],
+  events: RunEvent[],
+): ToolTimelineItem[] {
+  let next = prev;
+  const ensureMutable = () => {
+    if (next === prev) next = [...prev];
+  };
+
+  for (const ev of events) {
+    if (
+      ev.kind !== "tool.requested" &&
+      ev.kind !== "approval.required" &&
+      ev.kind !== "tool.finished"
+    ) {
+      continue;
+    }
+    const data = parsePayload(ev.payload);
+    const callId = asString(data?.callId);
+    if (!callId) continue;
+
+    ensureMutable();
+    const idx = next.findIndex((item) => item.callId === callId);
+    const existing = idx >= 0 ? next[idx]! : null;
+
+    if (ev.kind === "tool.requested") {
+      const updated: ToolTimelineItem = {
+        callId,
+        toolName: asString(data?.toolName) ?? existing?.toolName ?? "tool",
+        capability: asString(data?.capability) ?? existing?.capability,
+        displaySummary: asString(data?.displaySummary) ?? existing?.displaySummary,
+        destination: asString(data?.destination) ?? existing?.destination,
+        status: existing?.status ?? "requested",
+        suggestedCapabilities: existing?.suggestedCapabilities,
+        content: existing?.content,
+        sources: existing?.sources,
+        errorCode: existing?.errorCode,
+      };
+      if (idx >= 0) next[idx] = updated;
+      else next.push(updated);
+    } else if (ev.kind === "approval.required") {
+      const updated: ToolTimelineItem = {
+        callId,
+        toolName: asString(data?.toolName) ?? existing?.toolName ?? "tool",
+        capability: asString(data?.capability) ?? existing?.capability,
+        displaySummary: asString(data?.displaySummary) ?? existing?.displaySummary,
+        destination: asString(data?.destination) ?? existing?.destination,
+        status: "waiting_approval",
+        suggestedCapabilities:
+          asStringArray(data?.suggestedCapabilities) ?? existing?.suggestedCapabilities,
+        content: existing?.content,
+        sources: existing?.sources,
+        errorCode: existing?.errorCode,
+      };
+      if (idx >= 0) next[idx] = updated;
+      else next.push(updated);
+    } else if (ev.kind === "tool.finished") {
+      const updated: ToolTimelineItem = {
+        callId,
+        toolName: asString(data?.toolName) ?? existing?.toolName ?? "tool",
+        capability: asString(data?.capability) ?? existing?.capability,
+        displaySummary: asString(data?.displaySummary) ?? existing?.displaySummary,
+        destination: asString(data?.destination) ?? existing?.destination,
+        status: asToolStatus(data?.status),
+        suggestedCapabilities: undefined,
+        content: asString(data?.content) ?? existing?.content,
+        sources: asSources(data?.sources) ?? existing?.sources,
+        errorCode: asString(data?.errorCode),
+      };
+      if (idx >= 0) next[idx] = updated;
+      else next.push(updated);
+    }
+  }
+
+  return next;
+}

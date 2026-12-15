@@ -2,7 +2,7 @@ package sqlite
 
 const (
 	// CurrentSchemaVersion is the highest SQLite user_version understood by this build.
-	CurrentSchemaVersion = 1
+	CurrentSchemaVersion = 2
 	// DefaultBotID is the stable profile-scoped ID for the default Bot.
 	DefaultBotID = "bot_default"
 	// DefaultBotName is the initial display name for the profile's default Bot.
@@ -113,6 +113,28 @@ CREATE TABLE run_events (
 	created_at TEXT NOT NULL,
 	PRIMARY KEY (run_id, seq)
 );
+`,
+	},
+	{
+		version: 2,
+		sql: `
+CREATE TABLE grants (
+	id              TEXT PRIMARY KEY,
+	bot_id          TEXT NOT NULL REFERENCES bots(id) ON DELETE CASCADE,
+	trigger         TEXT NOT NULL CHECK (trigger IN ('interactive', 'scheduled')),
+	capability      TEXT NOT NULL,
+	scope           TEXT NOT NULL CHECK (scope IN ('call', 'run', 'conversation', 'bot')),
+	scope_id        TEXT NOT NULL,
+	argument_digest TEXT NOT NULL DEFAULT '',
+	policy_version  INTEGER NOT NULL DEFAULT 1,
+	consumed_at     TEXT,
+	expires_at      TEXT,
+	revoked_at      TEXT,
+	created_at      TEXT NOT NULL
+);
+
+CREATE INDEX idx_grants_lookup ON grants(bot_id, trigger, capability);
+CREATE INDEX idx_grants_scope ON grants(scope, scope_id);
 `,
 	},
 }

@@ -9,7 +9,9 @@ import (
 	"time"
 
 	"kipivo.local/desktop/internal/apperr"
+	"kipivo.local/desktop/internal/permissions"
 	"kipivo.local/desktop/internal/storage"
+	"kipivo.local/desktop/internal/tools"
 )
 
 func strPtr(s string) *string { return &s }
@@ -176,7 +178,7 @@ func TestFailedMigrationRollsBackAndPreservesStore(t *testing.T) {
 
 	brokenMigrations := append([]migration{}, defaultMigrations...)
 	brokenMigrations = append(brokenMigrations, migration{
-		version: 2,
+		version: CurrentSchemaVersion + 1,
 		sql:     "CREATE TABLE temp_partial (id TEXT); THIS IS INVALID SQL;",
 	})
 	_, err = openWithOptions(ctx, dir, openOptions{migrations: brokenMigrations})
@@ -362,5 +364,74 @@ func TestConversationListPaginationAndProviderCRUD(t *testing.T) {
 	list, err := store.Providers().List(ctx)
 	if err != nil || len(list) != 0 {
 		t.Fatalf("expected empty providers, got %+v (err=%v)", list, err)
+	}
+}
+
+func TestUpgradeV1ToV2AndPersistentBotGrants(t *testing.T) {
+	ctx := context.Background()
+	dir := t.TempDir()
+
+	// Open with v1 only, seed a conversation, then close.
+	storeV1, err := openWithOptions(ctx, dir, openOptions{migrations: defaultMigrations[:1]})
+	if err != nil {
+		t.Fatalf("open v1 failed: %v", err)
+	}
+	if err := storeV1.Conversations().Create(ctx, storage.Conversation{ID: "conv_v1", Title: "From v1"}); err != nil {
+		t.Fatalf("create v1 conversation failed: %v", err)
+	}
+	if err := storeV1.Close(); err != nil {
+		t.Fatalf("close v1 failed: %v", err)
+	}
+
+	// Reopen with v2: existing conversation survives and grants persist across reopen.
+	storeV2, err := Open(ctx, dir)
+	if err != nil {
+		t.Fatalf("upgrade to v2 failed: %v", err)
+	}
+	conv, err := storeV2.Conversations().Get(ctx, "conv_v1")
+	if err != nil || conv.Title != "From v1" {
+		t.Fatalf("v1 conversation lost during upgrade: %+v (err=%v)", conv, err)
+	}
+
+	eval := permissions.NewEvaluator(storeV2.GrantStore())
+	if err := eval.ResolveApproval(ctx, permissions.ResolveInput{
+		BotID:        DefaultBotID,
+		Trigger:      storage.TriggerInteractive,
+		Capabilities: []tools.Capability{tools.CapWebSearch},
+		Choice:       permissions.ChoiceAllowBot,
+	}); err != nil {
+		t.Fatalf("persist bot grant failed: %v", err)
+	}
+	if err := storeV2.Close(); err != nil {
+		t.Fatalf("close v2 failed: %v", err)
+	}
+
+	// Reopen again and confirm search grant persists while page read still asks.
+	storeV2Reopened, err := Open(ctx, dir)
+	if err != nil {
+		t.Fatalf("reopen v2 failed: %v", err)
+	}
+	defer storeV2Reopened.Close()
+
+	eval2 := permissions.NewEvaluator(storeV2Reopened.GrantStore())
+	dSearch, err := eval2.Evaluate(ctx, permissions.EvalRequest{
+		CallID:     "c1",
+		RunID:      "r1",
+		BotID:      DefaultBotID,
+		Trigger:    storage.TriggerInteractive,
+		Capability: tools.CapWebSearch,
+	})
+	if err != nil || dSearch.Outcome != permissions.DecisionAllow {
+		t.Fatalf("expected persisted search grant to allow, got %+v (err=%v)", dSearch, err)
+	}
+	dFetch, _ := eval2.Evaluate(ctx, permissions.EvalRequest{
+		CallID:     "c2",
+		RunID:      "r1",
+		BotID:      DefaultBotID,
+		Trigger:    storage.TriggerInteractive,
+		Capability: tools.CapFetchContent,
+	})
+	if dFetch.Outcome != permissions.DecisionAsk {
+		t.Fatalf("expected page read to still ask, got %+v", dFetch)
 	}
 }

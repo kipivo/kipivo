@@ -7,8 +7,18 @@ import (
 	"kipivo.local/desktop/internal/agent"
 	"kipivo.local/desktop/internal/apperr"
 	"kipivo.local/desktop/internal/chat"
+	"kipivo.local/desktop/internal/permissions"
 	"kipivo.local/desktop/internal/storage"
+	"kipivo.local/desktop/internal/tools"
 )
+
+// ResolveToolApprovalInput carries the user's explicit inline approval choice for one pending call.
+type ResolveToolApprovalInput struct {
+	RunID        string   `json:"runId"`
+	CallID       string   `json:"callId"`
+	Choice       string   `json:"choice"`
+	Capabilities []string `json:"capabilities,omitempty"`
+}
 
 // ChatRunEvent streams committed run events from Go to all attached pages.
 var ChatRunEvent = mygo.NewEvent[storage.RunEvent]("chat:run-event")
@@ -129,4 +139,26 @@ func (c *Chat) CancelRun(runID string) (storage.RunStatus, error) {
 		return "", err
 	}
 	return runs.CancelRun(context.Background(), runID)
+}
+
+// ResolveToolApproval submits the user's explicit choice for a pending tool approval.
+func (c *Chat) ResolveToolApproval(in ResolveToolApprovalInput) error {
+	runs, _, err := c.readyRuns()
+	if err != nil {
+		return err
+	}
+	caps := make([]tools.Capability, 0, len(in.Capabilities))
+	for _, raw := range in.Capabilities {
+		switch tools.Capability(raw) {
+		case tools.CapWebSearch, tools.CapFetchContent:
+			caps = append(caps, tools.Capability(raw))
+		}
+	}
+	return runs.ResolveApproval(
+		context.Background(),
+		in.RunID,
+		in.CallID,
+		permissions.ApprovalChoice(in.Choice),
+		caps,
+	)
 }

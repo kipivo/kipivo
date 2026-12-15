@@ -1,0 +1,117 @@
+import { describe, expect, it } from "vitest";
+import { applyRunEventsToTimeline } from "../toolTimeline";
+import type { RunEvent } from "../types";
+
+describe("applyRunEventsToTimeline", () => {
+  it("preserves original request order when tools finish out of order", () => {
+    const events: RunEvent[] = [
+      {
+        runId: "run-1",
+        seq: 2,
+        kind: "tool.requested",
+        payload: {
+          callId: "c1",
+          toolName: "web_search",
+          capability: "web_search",
+          displaySummary: "first query",
+        },
+        createdAt: "2026-12-15T00:00:00Z",
+      },
+      {
+        runId: "run-1",
+        seq: 3,
+        kind: "tool.requested",
+        payload: {
+          callId: "c2",
+          toolName: "fetch_content",
+          capability: "fetch_content",
+          displaySummary: "https://example.com/b",
+          destination: "example.com",
+        },
+        createdAt: "2026-12-15T00:00:01Z",
+      },
+      {
+        runId: "run-1",
+        seq: 4,
+        kind: "tool.finished",
+        payload: {
+          callId: "c2",
+          toolName: "fetch_content",
+          status: "completed",
+          content: "excerpt B",
+          sources: [{ id: "s2", title: "Example B", url: "https://example.com/b" }],
+        },
+        createdAt: "2026-12-15T00:00:02Z",
+      },
+      {
+        runId: "run-1",
+        seq: 5,
+        kind: "approval.required",
+        payload: {
+          callId: "c1",
+          toolName: "web_search",
+          capability: "web_search",
+          displaySummary: "first query",
+          suggestedCapabilities: ["web_search", "fetch_content"],
+        },
+        createdAt: "2026-12-15T00:00:03Z",
+      },
+    ];
+
+    const timeline = applyRunEventsToTimeline([], events);
+    expect(timeline.map((item) => item.callId)).toEqual(["c1", "c2"]);
+    expect(timeline[0]).toMatchObject({
+      callId: "c1",
+      status: "waiting_approval",
+      suggestedCapabilities: ["web_search", "fetch_content"],
+    });
+    expect(timeline[1]).toMatchObject({
+      callId: "c2",
+      status: "completed",
+      sources: [{ id: "s2", title: "Example B", url: "https://example.com/b" }],
+    });
+  });
+
+  it("handles denied tool calls and clears pending approval state", () => {
+    const step1 = applyRunEventsToTimeline(
+      [],
+      [
+        {
+          runId: "run-1",
+          seq: 2,
+          kind: "approval.required",
+          payload: JSON.stringify({
+            callId: "c1",
+            toolName: "web_search",
+            capability: "web_search",
+            displaySummary: "blocked query",
+            suggestedCapabilities: ["web_search"],
+          }),
+          createdAt: "2026-12-15T00:00:00Z",
+        },
+      ],
+    );
+    expect(step1[0]?.status).toBe("waiting_approval");
+
+    const step2 = applyRunEventsToTimeline(step1, [
+      {
+        runId: "run-1",
+        seq: 3,
+        kind: "tool.finished",
+        payload: {
+          callId: "c1",
+          toolName: "web_search",
+          status: "denied",
+          errorCode: "TOOL_DENIED",
+        },
+        createdAt: "2026-12-15T00:00:01Z",
+      },
+    ]);
+    expect(step2[0]).toMatchObject({
+      callId: "c1",
+      status: "denied",
+      errorCode: "TOOL_DENIED",
+    });
+    expect(step2[0]?.suggestedCapabilities).toBeUndefined();
+  });
+});

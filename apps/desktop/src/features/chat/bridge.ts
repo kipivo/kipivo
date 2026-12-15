@@ -5,6 +5,7 @@ import {
   type CreateInput,
   type ListInput,
   type ListResult,
+  type ResolveToolApprovalInput,
   type Run,
   type RunEvent as GenRunEvent,
   type RunStatus,
@@ -45,6 +46,7 @@ export interface ConversationClient {
   listRunEvents(runId: string, afterSeq: number): Promise<RunEvent[]>;
   subscribeRunEvents(runId: string, onEvent: (event: RunEvent) => void): () => void;
   cancelRun(runId: string): Promise<RunStatus>;
+  resolveToolApproval(input: ResolveToolApprovalInput): Promise<void>;
 }
 
 export interface MyGoChatBindings {
@@ -57,6 +59,7 @@ export interface MyGoChatBindings {
   startRun(input: GenStartRunInput): Promise<string>;
   listRunEvents(runId: string, afterSeq: number): Promise<GenRunEvent[]>;
   cancelRun(runId: string): Promise<RunStatus>;
+  resolveToolApproval?: (input: ResolveToolApprovalInput) => Promise<void>;
   onRunEvent?: (listener: (event: GenRunEvent) => void) => () => void;
 }
 
@@ -163,6 +166,12 @@ export function createMyGoConversationClient(
     },
     cancelRun(runId) {
       return bindings.cancelRun(runId);
+    },
+    resolveToolApproval(input) {
+      if (!bindings.resolveToolApproval) {
+        return Promise.reject(new Error("tool approval bridge unavailable"));
+      }
+      return bindings.resolveToolApproval(input);
     },
   };
 }

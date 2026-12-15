@@ -5,8 +5,10 @@ package agent
 import (
 	"context"
 
+	"kipivo.local/desktop/internal/permissions"
 	"kipivo.local/desktop/internal/provider"
 	"kipivo.local/desktop/internal/storage"
+	"kipivo.local/desktop/internal/tools"
 )
 
 // RunIntentKind distinguishes send, edit-and-send, and regenerate requests.
@@ -81,5 +83,6 @@ type RunManager interface {
 	// updates until a terminal event or subCtx cancellation.
 	WatchRun(subCtx context.Context, runID string, afterSeq int64) (Subscription, error)
 	CancelRun(ctx context.Context, runID string) (storage.RunStatus, error)
+	ResolveApproval(ctx context.Context, runID, callID string, choice permissions.ApprovalChoice, capabilities []tools.Capability) error
 	RecoverInterrupted(ctx context.Context) error
 }

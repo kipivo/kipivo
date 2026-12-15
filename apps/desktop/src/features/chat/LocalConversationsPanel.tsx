@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Providers, type ProviderView } from "../../mygo.gen";
+import { Permissions, Providers, type BotWebPermissions, type ProviderView } from "../../mygo.gen";
 import { createMyGoConversationClient, isNotFoundError, type ConversationClient } from "./bridge";
+import { applyRunEventsToTimeline, type ToolTimelineItem } from "./toolTimeline";
 import type { ConversationSnapshot, ConversationSummary } from "./types";
 
 type LoadState = "loading" | "ready" | "error";
@@ -47,6 +48,10 @@ export function LocalConversationsPanel({ client }: { client?: ConversationClien
   const [provName, setProvName] = useState("");
   const [provEndpoint, setProvEndpoint] = useState("https://api.openai.com/v1");
   const [provApiKey, setProvApiKey] = useState("");
+  const [botWebPerms, setBotWebPerms] = useState<BotWebPermissions | null>(null);
+  const [savingPerm, setSavingPerm] = useState<"web_search" | "fetch_content" | null>(null);
+  const [toolTimeline, setToolTimeline] = useState<ToolTimelineItem[]>([]);
+  const [resolvingCallId, setResolvingCallId] = useState<string | null>(null);
   const pendingReqRef = useRef<{ content: string; id: string } | null>(null);
 
   const reloadList = useCallback(async () => {
@@ -92,10 +97,66 @@ export function LocalConversationsPanel({ client }: { client?: ConversationClien
         // Keep built-in fixture fallback if providers cannot be loaded yet.
       },
     );
+    Permissions.getDefaultBotWebPermissions().then(
+      (perms) => {
+        if (!active) return;
+        setBotWebPerms(perms);
+      },
+      () => {
+        // Browser preview without native MyGo bridge.
+      },
+    );
     return () => {
       active = false;
     };
   }, []);
+
+  async function handleToggleBotWebPerm(
+    capability: "web_search" | "fetch_content",
+    enabled: boolean,
+  ) {
+    const previous = botWebPerms;
+    setSavingPerm(capability);
+    setErrorMessage(null);
+    if (previous) {
+      setBotWebPerms({
+        ...previous,
+        webSearch: capability === "web_search" ? enabled : previous.webSearch,
+        fetchContent: capability === "fetch_content" ? enabled : previous.fetchContent,
+      });
+    }
+    try {
+      const updated = await Permissions.setDefaultBotWebPermission({ capability, enabled });
+      setBotWebPerms(updated);
+    } catch (error) {
+      setBotWebPerms(previous);
+      setErrorMessage(error instanceof Error ? error.message : "保存联网权限失败");
+    } finally {
+      setSavingPerm(null);
+    }
+  }
+
+  async function handleResolveApproval(
+    callId: string,
+    choice: "allow_once" | "allow_run" | "deny",
+    capabilities?: string[],
+  ) {
+    if (!activeRunId) return;
+    setResolvingCallId(callId);
+    setErrorMessage(null);
+    try {
+      await gateway.resolveToolApproval({
+        runId: activeRunId,
+        callId,
+        choice,
+        capabilities,
+      });
+    } catch (error) {
+      setErrorMessage(error instanceof Error ? error.message : "提交工具审批失败");
+    } finally {
+      setResolvingCallId(null);
+    }
+  }
 
   async function handleSaveProvider() {
     setBusy(true);
@@ -159,6 +220,7 @@ export function LocalConversationsPanel({ client }: { client?: ConversationClien
     try {
       const snap = await gateway.getConversation(id);
       setSelected(snap);
+      setToolTimeline([]);
       setActiveRunId(snap.activeRun?.id ?? null);
     } catch (error) {
       if (isNotFoundError(error)) {
@@ -198,17 +260,19 @@ export function LocalConversationsPanel({ client }: { client?: ConversationClien
     const unsubscribe = gateway.subscribeRunEvents(activeRunId, (ev) => {
       if (!active || ev.seq <= cursor) return;
       cursor = ev.seq;
+      setToolTimeline((prev) => applyRunEventsToTimeline(prev, [ev]));
       void refresh(isTerminalKind(ev.kind));
     });
 
     void (async () => {
       try {
-        const missed = await gateway.listRunEvents(activeRunId, cursor);
-        if (!active || missed.length === 0) return;
-        const latest = missed[missed.length - 1]!;
+        const all = await gateway.listRunEvents(activeRunId, 0);
+        if (!active || all.length === 0) return;
+        setToolTimeline((prev) => applyRunEventsToTimeline(prev, all));
+        const latest = all[all.length - 1]!;
         if (latest.seq > cursor) {
           cursor = latest.seq;
-          await refresh(missed.some((ev) => isTerminalKind(ev.kind)));
+          await refresh(all.some((ev) => isTerminalKind(ev.kind)));
         }
       } catch {
         // Recoverable via live events or manual reload.
@@ -245,6 +309,7 @@ export function LocalConversationsPanel({ client }: { client?: ConversationClien
       });
       pendingReqRef.current = null;
       setDraft("");
+      setToolTimeline([]);
       setActiveRunId(runId);
       const snap = await gateway.getConversation(selected.id);
       setSelected(snap);
@@ -535,6 +600,38 @@ export function LocalConversationsPanel({ client }: { client?: ConversationClien
               </button>
             </div>
           </div>
+
+          {botWebPerms ? (
+            <div className="space-y-1.5 border-t border-line pt-2">
+              <div className="text-[11px] font-medium text-secondary">
+                默认 Bot 联网权限（交互式）
+              </div>
+              <label className="flex items-center justify-between gap-2 text-[11px] text-ink">
+                <span>自动允许网页搜索（web_search）</span>
+                <input
+                  type="checkbox"
+                  checked={botWebPerms.webSearch}
+                  disabled={savingPerm !== null}
+                  onChange={(event) =>
+                    void handleToggleBotWebPerm("web_search", event.target.checked)
+                  }
+                  className="accent-accent"
+                />
+              </label>
+              <label className="flex items-center justify-between gap-2 text-[11px] text-ink">
+                <span>自动允许读取公开网页（fetch_content）</span>
+                <input
+                  type="checkbox"
+                  checked={botWebPerms.fetchContent}
+                  disabled={savingPerm !== null}
+                  onChange={(event) =>
+                    void handleToggleBotWebPerm("fetch_content", event.target.checked)
+                  }
+                  className="accent-accent"
+                />
+              </label>
+            </div>
+          ) : null}
         </div>
       ) : null}
 
@@ -728,6 +825,101 @@ export function LocalConversationsPanel({ client }: { client?: ConversationClien
               })}
             </ul>
           )}
+          {toolTimeline.length > 0 ? (
+            <ul className="space-y-2" aria-label="工具调用记录">
+              {toolTimeline.map((item) => (
+                <li
+                  key={item.callId}
+                  className="rounded-xl border border-line bg-surface px-3 py-2 text-xs"
+                >
+                  <div className="flex items-center justify-between gap-2 text-[11px] text-secondary">
+                    <span className="font-medium text-ink">
+                      {item.toolName === "web_search"
+                        ? "网页搜索"
+                        : item.toolName === "fetch_content"
+                          ? "读取网页"
+                          : item.toolName}
+                    </span>
+                    <span>
+                      {item.status === "waiting_approval"
+                        ? "等待确认"
+                        : item.status === "completed"
+                          ? "已完成"
+                          : item.status === "denied"
+                            ? "已拒绝"
+                            : item.status === "blocked"
+                              ? "已拦截"
+                              : item.status === "failed"
+                                ? "执行失败"
+                                : "执行中"}
+                    </span>
+                  </div>
+                  {item.displaySummary ? (
+                    <p className="mt-1 truncate text-[11px] text-secondary">
+                      {item.displaySummary}
+                      {item.destination ? ` · ${item.destination}` : ""}
+                    </p>
+                  ) : null}
+                  {item.status === "waiting_approval" ? (
+                    <div className="mt-2 flex flex-wrap items-center gap-2">
+                      <button
+                        type="button"
+                        disabled={resolvingCallId === item.callId}
+                        onClick={() =>
+                          void handleResolveApproval(
+                            item.callId,
+                            "allow_once",
+                            item.capability ? [item.capability] : undefined,
+                          )
+                        }
+                        className="rounded-lg bg-ink px-2.5 py-1 text-[11px] font-medium text-canvas disabled:opacity-50"
+                      >
+                        仅允许此次
+                      </button>
+                      <button
+                        type="button"
+                        disabled={resolvingCallId === item.callId}
+                        onClick={() =>
+                          void handleResolveApproval(
+                            item.callId,
+                            "allow_run",
+                            item.suggestedCapabilities ?? ["web_search", "fetch_content"],
+                          )
+                        }
+                        className="rounded-lg border border-line px-2.5 py-1 text-[11px] text-ink hover:border-accent disabled:opacity-50"
+                      >
+                        本轮允许
+                      </button>
+                      <button
+                        type="button"
+                        disabled={resolvingCallId === item.callId}
+                        onClick={() => void handleResolveApproval(item.callId, "deny")}
+                        className="rounded-lg border border-line px-2.5 py-1 text-[11px] text-secondary hover:text-ink disabled:opacity-50"
+                      >
+                        拒绝
+                      </button>
+                    </div>
+                  ) : null}
+                  {item.sources && item.sources.length > 0 ? (
+                    <ul className="mt-1.5 space-y-0.5 text-[11px]">
+                      {item.sources.map((src) => (
+                        <li key={src.id} className="truncate text-accent">
+                          <a
+                            href={src.url}
+                            target="_blank"
+                            rel="noreferrer noopener"
+                            className="hover:underline"
+                          >
+                            {src.title}
+                          </a>
+                        </li>
+                      ))}
+                    </ul>
+                  ) : null}
+                </li>
+              ))}
+            </ul>
+          ) : null}
           <div className="flex items-end gap-2 pt-1">
             <textarea
               rows={2}
