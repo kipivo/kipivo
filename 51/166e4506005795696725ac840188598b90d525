@@ -1,0 +1,28 @@
+apps/desktop/src/features/auth/client.ts
+  h_f0766e80fd3864 46-48
+internal/account/client.go
+  h_f0766e80fd3864 136-143
+internal/provider/dedicated_keychain_darwin.go
+  h_f0766e80fd3864 25-27,105-108,111-121,135,140-144,152-153,160,174
+internal/provider/dedicated_keychain_darwin_test.go
+  h_f0766e80fd3864 67,69-72,82-83
+internal/provider/file_store.go
+  h_f0766e80fd3864 1-331
+internal/provider/file_store_test.go
+  h_f0766e80fd3864 1-76
+internal/provider/keychain_darwin.go
+  h_f0766e80fd3864 7,16-17,19-20,27-30,34-48,71-81,93-102,114-125,137-146
+internal/provider/keychain_other.go
+  h_f0766e80fd3864 5-8,13-21
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.6.24",
+  "base_commit_sha": "51166e4506005795696725ac840188598b90d525",
+  "prompts": {},
+  "humans": {
+    "h_f0766e80fd3864": {
+      "author": "Zack <heyloyep@gmail.com>"
+    }
+  }
+}
