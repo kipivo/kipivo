@@ -64,12 +64,12 @@ func validateProviderEndpoint(raw string) (string, error) {
 }
 
 func (p *Providers) registerRecord(rec storage.ProviderRecord) {
-	p.runs.RegisterAdapter(provider.NewOpenAIAdapter(provider.OpenAIConfig{
+	p.runs.RegisterAdapter(&configuredProvider{models: p.store.Providers(), OpenAIAdapter: provider.NewOpenAIAdapter(provider.OpenAIConfig{
 		ID:            rec.ID,
 		Endpoint:      rec.Endpoint,
 		CredentialRef: rec.CredentialRef,
 		Credentials:   p.creds,
-	}))
+	})})
 }
 
 // loadSaved registers all persisted providers into the run manager on startup.
@@ -192,7 +192,7 @@ func (p *Providers) DeleteProvider(id string) error {
 	return nil
 }
 
-// ResolveModelCapabilities resolves the verified capability snapshot for providerID and modelID
+// ResolveModelCapabilities resolves the effective capability snapshot for providerID and modelID
 // so the UI can surface unsupported tools before sending.
 func (p *Providers) ResolveModelCapabilities(providerID string, modelID string) (provider.ModelSpec, error) {
 	if err := p.ready(); err != nil {

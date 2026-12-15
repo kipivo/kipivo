@@ -83,8 +83,10 @@ The [account screen](../apps/desktop/src/features/auth/WebAuthView.tsx) supports
 
 For a future OAuth flow, evaluate the system browser with Authorization Code and PKCE, a registered redirect, verified state, and single-use callback handling. Follow [RFC 8252](https://www.rfc-editor.org/rfc/rfc8252). Select the callback transport and device credential mechanism during that experiment. Today's email/password service has no third-party OAuth provider configured.
 
-## Optional sync proposal
+## Optional theme sync
 
-The [current implementation](../packages/db/src/preferences.ts) checks revisions on theme writes. Deletion removes the row and resets the visible revision to zero. The [0.1.1 plan](plans/0.1.1.md#preference-deletion-and-replay) requires durable deletion and checked retries. [Later sync work](../ROADMAP.md#accounts-and-sync) covers offline delivery, account switches and conflicts. Keep sign-in and sync consent separate.
+The [preference store](../packages/db/src/preferences.ts) checks `expectedRevision` on both writes and deletion. A deletion advances the revision and keeps a tombstone with `synced: false`. Stale requests return HTTP 409 with `current`. An explicit later write can re-enable sync against the new revision.
+
+The [native account bridge](../apps/desktop/account_bridge.go) persists one pending change per API origin and verified user before dispatch. Opening the account view retries pending work after session verification. While that view stays open, connectivity events, a 30-second timer for pending changes and manual retry can resume delivery. A conflict shows both values. Keeping the server version drops the pending change. Applying the local version resubmits against the displayed server revision. Choosing to apply a confirmed theme to this device is separate from sign-in and sync. Browser previews submit directly.
 
 Do not replicate provider credentials, local paths, approvals or task permissions by default. Review consent, data export, encryption and deletion propagation before adding messages or attachments. A remote run requesting a local capability still goes through [desktop policy](permissions.md).

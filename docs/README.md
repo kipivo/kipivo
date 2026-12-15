@@ -2,7 +2,7 @@
 
 [Run Kipivo](../README.md#local-development) · [Architecture](../ARCHITECTURE.md) · [Roadmap](../ROADMAP.md) · [Decisions](adr/README.md)
 
-Start with the [0.1.0 implementation archive](archive/0.1.0.md) for what works and the [0.1.x roadmap](../ROADMAP.md) for what remains. Source revisions, observed gaps and acceptance results have separate records.
+Start with the [current verification record](verification/0.1.x.md) for tested behavior, the [0.1.0 implementation archive](archive/0.1.0.md) for the original baseline and the [0.1.x roadmap](../ROADMAP.md) for what remains. Source revisions, observed gaps and acceptance results have separate records.
 
 ## Delivery plans
 

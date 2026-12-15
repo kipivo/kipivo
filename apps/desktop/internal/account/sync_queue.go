@@ -6,6 +6,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"slices"
 	"sync"
 	"time"
 
@@ -48,9 +49,10 @@ type FlushResult struct {
 // OfflineSyncQueue persists per-account non-sensitive preference operations on disk
 // with stable operation IDs and never stores conversations, files, keys, or tool grants.
 type OfflineSyncQueue struct {
-	mu   sync.Mutex
-	path string
-	ops  []QueuedSyncOp
+	flushMu sync.Mutex
+	mu      sync.Mutex
+	path    string
+	ops     []QueuedSyncOp
 }
 
 // OpenOfflineSyncQueue loads or initializes the profile's preference sync queue.
@@ -80,7 +82,23 @@ func (q *OfflineSyncQueue) persistLocked() error {
 	if err != nil {
 		return err
 	}
-	return os.WriteFile(q.path, data, 0o600)
+	tmp, err := os.CreateTemp(filepath.Dir(q.path), ".preferences-*")
+	if err != nil {
+		return err
+	}
+	defer os.Remove(tmp.Name())
+	if _, err := tmp.Write(data); err != nil {
+		tmp.Close()
+		return err
+	}
+	if err := tmp.Sync(); err != nil {
+		tmp.Close()
+		return err
+	}
+	if err := tmp.Close(); err != nil {
+		return err
+	}
+	return os.Rename(tmp.Name(), q.path)
 }
 
 // Pending returns a copy of queued operations for accountID.
@@ -110,6 +128,7 @@ func (q *OfflineSyncQueue) EnqueuePut(accountID, theme string, expectedRevision 
 	}
 	q.ops = append(q.ops, op)
 	if err := q.persistLocked(); err != nil {
+		q.ops = q.ops[:len(q.ops)-1]
 		return QueuedSyncOp{}, err
 	}
 	return op, nil
@@ -128,6 +147,7 @@ func (q *OfflineSyncQueue) EnqueueDelete(accountID string, expectedRevision int)
 	}
 	q.ops = append(q.ops, op)
 	if err := q.persistLocked(); err != nil {
+		q.ops = q.ops[:len(q.ops)-1]
 		return QueuedSyncOp{}, err
 	}
 	return op, nil
@@ -136,6 +156,8 @@ func (q *OfflineSyncQueue) EnqueueDelete(accountID string, expectedRevision int)
 // Flush replays queued operations strictly for accountID, stopping on conflict to present
 // both versions rather than silently overwriting either side.
 func (q *OfflineSyncQueue) Flush(ctx context.Context, client *Client, baseURL, accountID string) (FlushResult, error) {
+	q.flushMu.Lock()
+	defer q.flushMu.Unlock()
 	var res FlushResult
 	for {
 		q.mu.Lock()
@@ -180,6 +202,15 @@ func (q *OfflineSyncQueue) Flush(ctx context.Context, client *Client, baseURL, a
 				if fetchErr != nil {
 					return res, fetchErr
 				}
+				// An acknowledgment may have been lost after a committed operation.
+				if serverState.Revision == op.ExpectedRevision+1 && ((op.Kind == SyncOpDelete && !serverState.Synced) || (op.Kind == SyncOpPut && serverState.Synced && serverState.Theme == op.Theme)) {
+					if err := q.ResolveConflictKeepServer(accountID, op.OperationID); err != nil {
+						return res, err
+					}
+					res.Applied++
+					res.Confirmed = serverState
+					continue
+				}
 				res.Confirmed = serverState
 				res.Conflict = &SyncConflict{
 					LocalOp:     op,
@@ -192,10 +223,9 @@ func (q *OfflineSyncQueue) Flush(ctx context.Context, client *Client, baseURL, a
 			return res, err
 		}
 
-		q.mu.Lock()
-		q.removeByIDLocked(op.OperationID)
-		_ = q.persistLocked()
-		q.mu.Unlock()
+		if err := q.ResolveConflictKeepServer(accountID, op.OperationID); err != nil {
+			return res, err
+		}
 
 		res.Applied++
 		res.Confirmed = updated
@@ -208,8 +238,13 @@ func (q *OfflineSyncQueue) ResolveConflictKeepServer(accountID, operationID stri
 	defer q.mu.Unlock()
 	for _, op := range q.ops {
 		if op.AccountID == accountID && op.OperationID == operationID {
+			before := slices.Clone(q.ops)
 			q.removeByIDLocked(operationID)
-			return q.persistLocked()
+			if err := q.persistLocked(); err != nil {
+				q.ops = before
+				return err
+			}
+			return nil
 		}
 	}
 	return nil
@@ -220,16 +255,19 @@ func (q *OfflineSyncQueue) ResolveConflictApplyLocal(ctx context.Context, client
 	q.mu.Lock()
 	for i := range q.ops {
 		if q.ops[i].AccountID == accountID && q.ops[i].OperationID == operationID {
+			previous := q.ops[i].ExpectedRevision
 			q.ops[i].ExpectedRevision = serverRevision
-			break
+			if err := q.persistLocked(); err != nil {
+				q.ops[i].ExpectedRevision = previous
+				q.mu.Unlock()
+				return FlushResult{}, err
+			}
+			q.mu.Unlock()
+			return q.Flush(ctx, client, baseURL, accountID)
 		}
 	}
-	if err := q.persistLocked(); err != nil {
-		q.mu.Unlock()
-		return FlushResult{}, err
-	}
 	q.mu.Unlock()
-	return q.Flush(ctx, client, baseURL, accountID)
+	return FlushResult{}, apperr.New(apperr.CodeStaleSelection, "sync.unknown_operation")
 }
 
 func (q *OfflineSyncQueue) removeByIDLocked(operationID string) {

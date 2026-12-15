@@ -123,6 +123,12 @@ func main() {
 		botsBridge.initErr = err
 		schedulesBridge.initErr = err
 	} else {
+		queue, queueErr := account.OpenOfflineSyncQueue(dataDir)
+		if queueErr != nil {
+			log.Print("preference queue unavailable")
+		} else {
+			accountBridge.queue = queue
+		}
 		grantStore := store.GrantStore()
 		evaluator := permissions.NewEvaluator(grantStore)
 		runMgr := agent.NewManager(store, provider.NewFixtureAdapter(provider.FixtureProviderID))
@@ -167,8 +173,9 @@ func main() {
 		}
 		schedSvc.Start(context.Background())
 		closeStore = func() error {
-			schedSvc.Stop()
-			_ = runMgr.Shutdown(context.Background())
+			if err := schedSvc.Shutdown(context.Background()); err != nil {
+				return err
+			}
 			return store.Close()
 		}
 	}

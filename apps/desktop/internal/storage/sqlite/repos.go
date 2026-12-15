@@ -886,6 +886,21 @@ func (r *providerRepo) List(ctx context.Context) ([]storage.ProviderRecord, erro
 	return providers, rows.Err()
 }
 
+func (r *providerRepo) ModelSettings(ctx context.Context, providerID, modelID string) (storage.ModelSettings, error) {
+	m := storage.ModelSettings{ProviderID: providerID, ModelID: modelID}
+	err := r.q.QueryRowContext(ctx, `SELECT context_window,max_output_tokens,tool_calls FROM model_settings WHERE provider_id=? AND model_id=?`, providerID, modelID).Scan(&m.ContextWindow, &m.MaxOutputTokens, &m.ToolCalls)
+	return m, err
+}
+
+func (r *providerRepo) SaveModelSettings(ctx context.Context, m storage.ModelSettings) error {
+	_, err := r.q.ExecContext(ctx, `INSERT INTO model_settings (provider_id,model_id,context_window,max_output_tokens,tool_calls) VALUES (?,?,?,?,?)
+ ON CONFLICT(provider_id,model_id) DO UPDATE SET context_window=excluded.context_window,max_output_tokens=excluded.max_output_tokens,tool_calls=excluded.tool_calls`, m.ProviderID, m.ModelID, m.ContextWindow, m.MaxOutputTokens, m.ToolCalls)
+	if err != nil {
+		return wrapStorageErr("storage.model_settings_failed", err)
+	}
+	return nil
+}
+
 func (r *providerRepo) Delete(ctx context.Context, id string) error {
 	_, err := r.q.ExecContext(ctx, `DELETE FROM providers WHERE id = ?`, id)
 	if err != nil {

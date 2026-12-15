@@ -3,7 +3,12 @@ import { useEffect, useState, type CSSProperties } from "react";
 import { isMyGo } from "mygo-runtime";
 import { ThemePicker, type Theme } from "@kipivo/ui";
 import { Desktop } from "../../../mygo.gen";
-import { applyDocumentTheme, readStoredTheme, writeStoredTheme } from "../../../theme";
+import {
+  THEME_SELECTED,
+  applyDocumentTheme,
+  readStoredTheme,
+  writeStoredTheme,
+} from "../../../theme";
 
 const dragRegionStyle = { "--app-region": "drag" } as CSSProperties;
 const noDragRegionStyle = { "--app-region": "no-drag" } as CSSProperties;
@@ -27,6 +32,12 @@ function DesktopThemePicker() {
       void Desktop.setTheme(next).catch(() => {});
     }
   }
+
+  useEffect(() => {
+    const onSelect = (event: Event) => handleChange((event as CustomEvent<Theme>).detail);
+    window.addEventListener(THEME_SELECTED, onSelect);
+    return () => window.removeEventListener(THEME_SELECTED, onSelect);
+  }, []);
 
   return <ThemePicker value={theme} onChange={handleChange} />;
 }

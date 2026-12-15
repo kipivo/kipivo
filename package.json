@@ -19,6 +19,7 @@
     "typecheck:tools": "tsc --project tools/tsconfig.json",
     "test": "turbo run test test:tools",
     "test:tools": "vitest run --project tools",
+    "test:e2e": "bun run --cwd apps/desktop test:e2e && bun run playwright test",
     "test:watch": "vitest watch",
     "agent:check": "bun tools/agent-check.ts",
     "check:agent": "turbo run typecheck:tools test:tools",
@@ -36,6 +37,7 @@
   "devDependencies": {
     "@commitlint/cli": "21.3.0",
     "@commitlint/config-conventional": "21.3.0",
+    "@playwright/test": "1.65.2",
     "@types/bun": "1.4.5",
     "lefthook": "2.3.3",
     "oxfmt": "0.82.0",

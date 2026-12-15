@@ -27,6 +27,7 @@ type Service struct {
 	mu       sync.Mutex
 	cancel   context.CancelFunc
 	stopping bool
+	ticks    sync.WaitGroup
 	wg       sync.WaitGroup
 }
 
@@ -43,17 +44,17 @@ func NewService(store storage.Store, chats chat.Service, runs agent.RunManager) 
 // Start launches the in-process ticker loop while the desktop application is running.
 func (s *Service) Start(parent context.Context) {
 	s.mu.Lock()
-	if s.cancel != nil {
+	if s.stopping || s.cancel != nil {
 		s.mu.Unlock()
 		return
 	}
 	ctx, cancel := context.WithCancel(parent)
 	s.cancel = cancel
-	s.wg.Add(1)
+	s.ticks.Add(1)
 	s.mu.Unlock()
 
 	go func() {
-		defer s.wg.Done()
+		defer s.ticks.Done()
 		ticker := time.NewTicker(15 * time.Second)
 		defer ticker.Stop()
 		_ = s.Tick(ctx, time.Now().UTC())
@@ -68,7 +69,7 @@ func (s *Service) Start(parent context.Context) {
 	}()
 }
 
-// Stop halts the background ticker, stops accepting new ticks, and waits for in-flight occurrence watchers.
+// Stop waits for producers only. Observers may be waiting for a run to be cancelled.
 func (s *Service) Stop() {
 	s.mu.Lock()
 	s.stopping = true
@@ -78,7 +79,17 @@ func (s *Service) Stop() {
 	if cancel != nil {
 		cancel()
 	}
-	s.wg.Wait()
+	s.ticks.Wait()
+}
+
+// Shutdown stops dispatch before cancelling the shared runs, then drains final writes.
+func (s *Service) Shutdown(ctx context.Context) error {
+	s.Stop()
+	if err := s.runs.Shutdown(ctx); err != nil {
+		return err
+	}
+	s.Wait()
+	return nil
 }
 
 // Wait blocks until all occurrence watchers launched by Tick have settled.
@@ -89,18 +100,25 @@ func (s *Service) Wait() {
 // Tick evaluates all enabled due schedules at now, enforcing at-most-once occurrence deduplication.
 func (s *Service) Tick(ctx context.Context, now time.Time) error {
 	s.mu.Lock()
-	stopping := s.stopping
-	s.mu.Unlock()
-	if stopping || ctx.Err() != nil {
+	if s.stopping || ctx.Err() != nil {
+		s.mu.Unlock()
 		return nil
 	}
+	s.ticks.Add(1)
+	s.mu.Unlock()
+	defer s.ticks.Done()
 	now = now.UTC()
 	due, err := s.store.Schedules().ListDue(ctx, now)
 	if err != nil {
 		return err
 	}
 	for _, sched := range due {
-		if err := s.processDue(ctx, sched, now); err != nil {
+		if ctx.Err() != nil {
+			break
+		}
+		// Finish recording an admitted occurrence even if Stop cancels the ticker.
+		// Stop waits for this handoff before cancelling the run itself.
+		if err := s.processDue(context.WithoutCancel(ctx), sched, now); err != nil {
 			continue
 		}
 	}
@@ -304,9 +322,14 @@ func (s *Service) CancelOccurrenceRun(ctx context.Context, occurrenceID, runID s
 	if strings.TrimSpace(runID) == "" {
 		return apperr.New(apperr.CodeStorageUnavailable, "run.not_found")
 	}
-	if _, err := s.runs.CancelRun(ctx, runID); err != nil {
+	ok, err := s.store.Schedules().IsRunningOccurrence(ctx, occurrenceID, runID)
+	if err != nil {
 		return err
 	}
-	code := apperr.CodeRunCancelled
-	return s.store.Schedules().UpdateOccurrence(ctx, occurrenceID, storage.OccurrenceCancelled, &runID, &code, "cancelled_by_user")
+	if !ok {
+		return apperr.New(apperr.CodeStaleSelection, "schedule.occurrence_not_running")
+	}
+	// The observer owns the terminal state, including a completion racing this request.
+	_, err = s.runs.CancelRun(ctx, runID)
+	return err
 }

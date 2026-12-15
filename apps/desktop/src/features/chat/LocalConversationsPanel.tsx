@@ -9,6 +9,7 @@ import {
   type BotMemory,
   type BotView,
   type BotWebPermissions,
+  type ModelSpec,
   type ProviderView,
   type Schedule,
   type ScheduleOccurrence,
@@ -22,6 +23,7 @@ import {
   resolveSendRequestId,
   setConversationDraft,
 } from "./conversationState";
+import { ModelSettingsPanel } from "./ModelSettingsPanel";
 import { MessageComposer } from "./MessageComposer";
 import { applyRunEventsToTimeline, type ToolTimelineItem } from "./toolTimeline";
 import { ToolTimelineView } from "./ToolTimelineView";
@@ -31,6 +33,15 @@ type LoadState = "loading" | "ready" | "error";
 
 const DEFAULT_PROVIDER_ID = "fixture";
 const DEFAULT_MODEL_ID = "fixture-text";
+const occurrenceLabels: Record<ScheduleOccurrence["status"], string> = {
+  pending: "等待执行",
+  running: "执行中",
+  completed: "已完成",
+  blocked: "已拦截",
+  failed: "执行失败",
+  skipped: "已跳过",
+  cancelled: "已取消",
+};
 
 function isTerminalKind(kind: string) {
   return (
@@ -67,7 +78,14 @@ export function LocalConversationsPanel({ client }: { client?: ConversationClien
   ]);
   const [selectedProviderId, setSelectedProviderId] = useState(DEFAULT_PROVIDER_ID);
   const [modelId, setModelId] = useState(DEFAULT_MODEL_ID);
-  const [modelSupportsTools, setModelSupportsTools] = useState<boolean>(false);
+  const [resolvedModel, setResolvedModel] = useState<ModelSpec | null>(null);
+  const effectiveModel =
+    selectedProviderId === DEFAULT_PROVIDER_ID ? DEFAULT_MODEL_ID : modelId.trim();
+  const currentModel =
+    resolvedModel?.providerId === selectedProviderId && resolvedModel.modelId === effectiveModel
+      ? resolvedModel
+      : null;
+  const modelSupportsTools = currentModel?.capabilities.toolCalls ?? false;
   const [showProviders, setShowProviders] = useState(false);
   const [provName, setProvName] = useState("");
   const [provEndpoint, setProvEndpoint] = useState("https://api.openai.com/v1");
@@ -170,23 +188,22 @@ export function LocalConversationsPanel({ client }: { client?: ConversationClien
 
   useEffect(() => {
     let active = true;
-    const effectiveModel =
-      selectedProviderId === DEFAULT_PROVIDER_ID ? DEFAULT_MODEL_ID : modelId.trim();
     if (!effectiveModel) return;
-    Providers.resolveModelCapabilities(selectedProviderId, effectiveModel).then(
-      (spec) => {
-        if (!active) return;
-        setModelSupportsTools(Boolean(spec.capabilities?.toolCalls));
-      },
-      () => {
-        if (!active) return;
-        setModelSupportsTools(false);
-      },
-    );
+    const timer = window.setTimeout(() => {
+      Providers.resolveModelCapabilities(selectedProviderId, effectiveModel).then(
+        (spec) => {
+          if (active) setResolvedModel(spec);
+        },
+        () => {
+          if (active) setResolvedModel(null);
+        },
+      );
+    }, 150);
     return () => {
       active = false;
+      window.clearTimeout(timer);
     };
-  }, [modelId, selectedProviderId]);
+  }, [effectiveModel, selectedProviderId]);
 
   const currentBot = useMemo(
     () => bots.find((b) => b.id === selectedBotId) ?? bots[0] ?? null,
@@ -262,31 +279,43 @@ export function LocalConversationsPanel({ client }: { client?: ConversationClien
   useEffect(() => {
     if (!showSchedules) return;
     let active = true;
-    Schedules.listSchedules().then(
-      (list) => {
+    let timer: number | undefined;
+    async function refresh() {
+      try {
+        const list = (await Schedules.listSchedules()) ?? [];
+        const history = await Promise.all(
+          list.map(async (s) => [s.id, (await Schedules.listOccurrences(s.id, 5)) ?? []] as const),
+        );
         if (!active) return;
-        const safe = list ?? [];
-        setSchedules(safe);
-        for (const s of safe) {
-          Schedules.listOccurrences(s.id, 5).then(
-            (occs) => {
-              if (!active) return;
-              setOccurrencesBySched((prev) => ({ ...prev, [s.id]: occs ?? [] }));
-            },
-            () => {
-              // Ignore history fetch errors per item.
-            },
-          );
-        }
-      },
-      () => {
-        // Browser preview without native bridge.
-      },
-    );
+        setSchedules(list);
+        setOccurrencesBySched(Object.fromEntries(history));
+      } catch {
+        if (active) setErrorMessage("无法刷新定时任务，请稍后重试");
+      } finally {
+        if (active) timer = window.setTimeout(refresh, 3000);
+      }
+    }
+    void refresh();
     return () => {
       active = false;
+      window.clearTimeout(timer);
     };
   }, [showSchedules]);
+
+  async function handleCancelOccurrence(occ: ScheduleOccurrence) {
+    if (!occ.runId || occ.status !== "running") return;
+    setBusy(true);
+    setErrorMessage(null);
+    try {
+      await Schedules.cancelOccurrenceRun(occ.id, occ.runId);
+      const rows = await Schedules.listOccurrences(occ.scheduleId, 5);
+      setOccurrencesBySched((prev) => ({ ...prev, [occ.scheduleId]: rows ?? [] }));
+    } catch {
+      setErrorMessage("无法取消，任务可能已结束，请检查最近记录。");
+    } finally {
+      setBusy(false);
+    }
+  }
 
   async function handleCreateSchedule() {
     if (!schedName.trim() || !schedCron.trim() || !schedPrompt.trim()) return;
@@ -543,6 +572,15 @@ export function LocalConversationsPanel({ client }: { client?: ConversationClien
     }
   }
 
+  function openSnapshot(snap: ConversationSnapshot) {
+    handleSelectBot(snap.botId);
+    setEditing(null);
+    setAttachments([]);
+    setSelected(snap);
+    setToolTimeline(applyRunEventsToTimeline([], snap.toolEvents ?? []));
+    setActiveRunId(snap.activeRun?.id ?? null);
+  }
+
   async function handleCreate() {
     setBusy(true);
     setErrorMessage(null);
@@ -553,7 +591,7 @@ export function LocalConversationsPanel({ client }: { client?: ConversationClien
       });
       const snap = await gateway.getConversation(created.id);
       setItems((prev) => [created, ...prev.filter((item) => item.id !== created.id)]);
-      setSelected(snap);
+      openSnapshot(snap);
       setState("ready");
     } catch (error) {
       setErrorMessage(error instanceof Error ? error.message : "创建对话失败");
@@ -567,9 +605,7 @@ export function LocalConversationsPanel({ client }: { client?: ConversationClien
     setErrorMessage(null);
     try {
       const snap = await gateway.getConversation(id);
-      setSelected(snap);
-      setToolTimeline(applyRunEventsToTimeline([], snap.toolEvents ?? []));
-      setActiveRunId(snap.activeRun?.id ?? null);
+      openSnapshot(snap);
     } catch (error) {
       if (isNotFoundError(error)) {
         setSelected(null);
@@ -655,6 +691,7 @@ export function LocalConversationsPanel({ client }: { client?: ConversationClien
         if (!active) return;
         setSelected(snap);
         if (terminal || !snap.activeRun) {
+          setToolTimeline(applyRunEventsToTimeline([], snap.toolEvents ?? []));
           setActiveRunId(null);
         }
       } catch {
@@ -694,7 +731,7 @@ export function LocalConversationsPanel({ client }: { client?: ConversationClien
   const currentDraft = getConversationDraft(draftStore, selected?.id);
 
   async function handleSend() {
-    if (!selected) return;
+    if (!selected || busy || activeRunId) return;
     const trimmed = currentDraft.trim();
     if (!trimmed) return;
 
@@ -714,10 +751,10 @@ export function LocalConversationsPanel({ client }: { client?: ConversationClien
         modelId: selectedProviderId === DEFAULT_PROVIDER_ID ? DEFAULT_MODEL_ID : modelId.trim(),
       });
       setDraftStore((prev) => clearConversationPendingSend(prev, selected.id));
-      setToolTimeline([]);
       setActiveRunId(runId);
       const snap = await gateway.getConversation(selected.id);
       setSelected(snap);
+      setToolTimeline(applyRunEventsToTimeline([], snap.toolEvents ?? []));
       if (!snap.activeRun) setActiveRunId(null);
     } catch (error) {
       setErrorMessage(error instanceof Error ? error.message : "发送失败");
@@ -733,6 +770,7 @@ export function LocalConversationsPanel({ client }: { client?: ConversationClien
       await gateway.cancelRun(activeRunId);
       const snap = await gateway.getConversation(selected.id);
       setSelected(snap);
+      setToolTimeline(applyRunEventsToTimeline([], snap.toolEvents ?? []));
       if (!snap.activeRun) setActiveRunId(null);
     } catch (error) {
       setErrorMessage(error instanceof Error ? error.message : "停止失败");
@@ -780,6 +818,7 @@ export function LocalConversationsPanel({ client }: { client?: ConversationClien
       setActiveRunId(runId);
       const snap = await gateway.getConversation(selected.id);
       setSelected(snap);
+      setToolTimeline(applyRunEventsToTimeline([], snap.toolEvents ?? []));
       if (!snap.activeRun) setActiveRunId(null);
     } catch (error) {
       setErrorMessage(error instanceof Error ? error.message : "重新生成失败");
@@ -818,6 +857,7 @@ export function LocalConversationsPanel({ client }: { client?: ConversationClien
         setActiveRunId(runId);
         const snap = await gateway.getConversation(selected.id);
         setSelected(snap);
+        setToolTimeline(applyRunEventsToTimeline([], snap.toolEvents ?? []));
         if (!snap.activeRun) setActiveRunId(null);
       }
     } catch (error) {
@@ -1235,12 +1275,37 @@ export function LocalConversationsPanel({ client }: { client?: ConversationClien
                         </button>
                       </div>
                     </div>
-                    {occs.length > 0 ? (
-                      <div className="mt-1 text-[10px] text-secondary">
-                        最近记录：{occs[0]!.status}
-                        {occs[0]!.reason ? `（${occs[0]!.reason}）` : ""}
-                      </div>
-                    ) : null}
+                    {occs.length > 0 && (
+                      <details className="mt-1 text-[11px] text-secondary">
+                        <summary className="cursor-pointer">
+                          最近记录 · {occurrenceLabels[occs[0]!.status]}
+                        </summary>
+                        <ul>
+                          {occs.map((occ) => (
+                            <li
+                              key={occ.id}
+                              className="flex flex-wrap items-center justify-between gap-1 py-1"
+                            >
+                              <span>
+                                {new Date(occ.scheduledFor).toLocaleString()} ·{" "}
+                                {occurrenceLabels[occ.status]}{" "}
+                                {occ.reason && "（" + occ.reason + "）"}
+                              </span>
+                              {occ.status === "running" && occ.runId && (
+                                <button
+                                  type="button"
+                                  disabled={busy}
+                                  className="rounded-lg border border-line px-2 py-1 text-ink disabled:opacity-50"
+                                  onClick={() => void handleCancelOccurrence(occ)}
+                                >
+                                  取消本次执行
+                                </button>
+                              )}
+                            </li>
+                          ))}
+                        </ul>
+                      </details>
+                    )}
                   </li>
                 );
               })}
@@ -1287,6 +1352,19 @@ export function LocalConversationsPanel({ client }: { client?: ConversationClien
             ) : null}
           </div>
 
+          {currentModel && selectedProviderId !== DEFAULT_PROVIDER_ID && (
+            <ModelSettingsPanel
+              key={JSON.stringify([selectedProviderId, effectiveModel])}
+              model={currentModel}
+              onSaved={(updated) =>
+                setResolvedModel((prev) =>
+                  prev?.providerId === updated.providerId && prev.modelId === updated.modelId
+                    ? updated
+                    : prev,
+                )
+              }
+            />
+          )}
           {providers.some((p) => !p.builtIn) ? (
             <ul className="space-y-1">
               {providers
@@ -1581,6 +1659,7 @@ export function LocalConversationsPanel({ client }: { client?: ConversationClien
           )}
           <ToolTimelineView
             items={toolTimeline}
+            activeRunId={activeRunId}
             resolvingCallId={resolvingCallId}
             onResolveApproval={(callId, choice, caps) =>
               void handleResolveApproval(callId, choice, caps)

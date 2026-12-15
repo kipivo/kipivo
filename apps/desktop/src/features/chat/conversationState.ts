@@ -81,11 +81,12 @@ export function clearConversationPendingSend(
   store: ConversationDraftStore,
   conversationId: string,
 ): ConversationDraftStore {
-  const { [conversationId]: _removed, ...restPending } = store.pendingRequests;
+  const { [conversationId]: sent, ...restPending } = store.pendingRequests;
+  const current = getConversationDraft(store, conversationId);
   return {
     drafts: {
       ...store.drafts,
-      [conversationId]: "",
+      [conversationId]: sent && current.trim() !== sent.content ? current : "",
     },
     pendingRequests: restPending,
   };

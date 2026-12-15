@@ -6,7 +6,16 @@
     "dev:web": { "persistent": true, "cache": false },
     "generate": { "cache": false },
     "typecheck": { "dependsOn": ["^typecheck"] },
-    "//#typecheck:tools": { "inputs": ["tools/**", "vitest.config.ts", "package.json"] },
+    "//#typecheck:tools": {
+      "inputs": [
+        "tools/**",
+        "vitest.config.ts",
+        "playwright.config.ts",
+        "e2e/**",
+        "apps/desktop/mygo.json",
+        "package.json"
+      ]
+    },
     "test": { "cache": false },
     "api#test": { "cache": false, "passThroughEnv": ["TEST_DATABASE_URL"] },
     "//#test:tools": { "cache": false },

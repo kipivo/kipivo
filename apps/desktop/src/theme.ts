@@ -1,5 +1,11 @@
 import { resolveTheme, type Theme } from "@kipivo/ui";
 
+export const THEME_SELECTED = "kipivo:theme-selected";
+
+export function selectTheme(value: string) {
+  window.dispatchEvent(new CustomEvent(THEME_SELECTED, { detail: resolveTheme(value) }));
+}
+
 export const THEME_STORAGE_KEY = "kipivo.theme";
 
 // Runs synchronously in <head> before first paint so saved themes never flash.

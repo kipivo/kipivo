@@ -18,6 +18,19 @@ describe("conversationState (0.1.3 G6)", () => {
     expect(getConversationDraft(store, "conv-c")).toBe("");
   });
 
+  it("keeps text typed while the previous send was being accepted", () => {
+    const { nextStore } = resolveSendRequestId(
+      createConversationDraftStore(),
+      "a",
+      "first",
+      () => "req",
+    );
+    const changed = setConversationDraft(nextStore, "a", "new text");
+    const accepted = clearConversationPendingSend(changed, "a");
+    expect(getConversationDraft(accepted, "a")).toBe("new text");
+    expect(accepted.pendingRequests["a"]).toBeUndefined();
+  });
+
   it("reuses requestId for retries in the same conversation but issues distinct IDs for identical text in two conversations", () => {
     let counter = 0;
     const nextId = () => `req-${++counter}`;

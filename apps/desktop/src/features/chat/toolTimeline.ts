@@ -15,6 +15,7 @@ export type ToolStatus =
   | "blocked";
 
 export interface ToolTimelineItem {
+  runId: string;
   callId: string;
   toolName: string;
   capability?: string;
@@ -31,7 +32,13 @@ function parsePayload(raw: unknown): Record<string, unknown> | null {
   if (!raw) return null;
   if (typeof raw === "string") {
     try {
-      const parsed: unknown = JSON.parse(raw);
+      // Go marshals RunEvent.Payload ([]byte) as base64 over MyGo.
+      const json = raw.trimStart().startsWith("{")
+        ? raw
+        : new TextDecoder("utf-8", { fatal: true }).decode(
+            Uint8Array.from(atob(raw), (c) => c.charCodeAt(0)),
+          );
+      const parsed: unknown = JSON.parse(json);
       return parsed && typeof parsed === "object" ? (parsed as Record<string, unknown>) : null;
     } catch {
       return null;
@@ -106,11 +113,12 @@ export function applyRunEventsToTimeline(
     if (!callId) continue;
 
     ensureMutable();
-    const idx = next.findIndex((item) => item.callId === callId);
+    const idx = next.findIndex((item) => item.runId === ev.runId && item.callId === callId);
     const existing = idx >= 0 ? next[idx]! : null;
 
     if (ev.kind === "tool.requested") {
       const updated: ToolTimelineItem = {
+        runId: ev.runId,
         callId,
         toolName: asString(data?.toolName) ?? existing?.toolName ?? "tool",
         capability: asString(data?.capability) ?? existing?.capability,
@@ -125,7 +133,10 @@ export function applyRunEventsToTimeline(
       if (idx >= 0) next[idx] = updated;
       else next.push(updated);
     } else if (ev.kind === "approval.required") {
+      if (existing && existing.status !== "requested" && existing.status !== "waiting_approval")
+        continue;
       const updated: ToolTimelineItem = {
+        runId: ev.runId,
         callId,
         toolName: asString(data?.toolName) ?? existing?.toolName ?? "tool",
         capability: asString(data?.capability) ?? existing?.capability,
@@ -142,6 +153,7 @@ export function applyRunEventsToTimeline(
       else next.push(updated);
     } else if (ev.kind === "tool.finished") {
       const updated: ToolTimelineItem = {
+        runId: ev.runId,
         callId,
         toolName: asString(data?.toolName) ?? existing?.toolName ?? "tool",
         capability: asString(data?.capability) ?? existing?.capability,

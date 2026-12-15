@@ -32,7 +32,7 @@ Use a packaged test profile and a separate HTTP test service. First prove local 
 
 ## E20 Sync isolation
 
-Use two isolated packaged profiles and one HTTP test service. Specify the [conflict policy](../api.md#optional-sync-proposal), deletion rule and expected final state before the trial. Limit opt-in to one non-sensitive preference.
+Use two isolated packaged profiles and one HTTP test service. Specify the [conflict policy](../api.md#optional-theme-sync), deletion rule and expected final state before the trial. Limit opt-in to one non-sensitive preference.
 
 1. Edit offline on both devices. Delete the preference on one. Deliver the pending updates in reverse order, then duplicate one delivery.
 2. Compare the confirmed revisions and final values on both devices with the agreed rule. Repeated delivery cannot resurrect deleted data. A conflict requiring user choice must show both versions.

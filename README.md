@@ -4,7 +4,7 @@ Kipivo Next is a local-first desktop chat app. The Go process manages conversati
 
 ## Project direction
 
-The [0.1.0 archive](./docs/archive/0.1.0.md) records the implemented features and validation limits. Research tools still use a fixture executor, and optional cloud preferences need stronger deletion handling. The [0.1.1 plan](./docs/plans/0.1.1.md) covers these gaps, shutdown and managed files.
+The [0.1.0 archive](./docs/archive/0.1.0.md) describes the original baseline. The [working tree acceptance record](./docs/verification/0.1.x.md) tracks the current fixes. Configured models can use live search and page reads after you save their [capabilities](./docs/providers.md#model-settings) and authorize tool access. Native theme updates can queue offline and reconcile on the account screen.
 
 - [Roadmap](./ROADMAP.md) tracks upcoming `0.1.x` patches. [Delivery plans](./docs/README.md#delivery-plans) link changes to checks and user journeys.
 - [Architecture](./ARCHITECTURE.md) maps the current code and proposed ownership boundaries.
@@ -40,22 +40,23 @@ Bun manages workspaces and dependencies. Turborepo coordinates development, chec
 
 ## Common commands
 
-| Command              | Purpose                                                                                 |
-| -------------------- | --------------------------------------------------------------------------------------- |
-| `bun run generate`   | Regenerate the TypeScript client from Go bindings.                                      |
-| `bun run lint`       | Check code with Oxlint.                                                                 |
-| `bun run format`     | Format files with Oxfmt.                                                                |
-| `bun run typecheck`  | Check TypeScript types across workspaces.                                               |
-| `bun run test`       | Run Vitest for the API and tools, plus Go tests and `go vet`, through Turbo.            |
-| `bun run test:tools` | Run Vitest for tooling and skill metadata.                                              |
-| `bun run test:watch` | Watch the API and tools with Vitest. Add `--project api` or `--project tools` to focus. |
-| `bun run check`      | Check the workspace, run tests, and build the frontend and API without packaging MyGo.  |
-| `bun run build:web`  | Build the TanStack Start frontend and prerender the home page.                          |
-| `bun run dev:api`    | Start the Vite development server with the Nitro plugin.                                |
-| `bun run test:api`   | Run the authentication and oRPC tests with PGlite or an explicit test database.         |
-| `bun run build:api`  | Check, test, and build the Bun API with Vite and Nitro.                                 |
-| `bun run start:api`  | Run the built API with Bun.                                                             |
-| `bun run build`      | Check types, run tests, build the API, and package the desktop app.                     |
+| Command              | Purpose                                                                                                   |
+| -------------------- | --------------------------------------------------------------------------------------------------------- |
+| `bun run generate`   | Regenerate the TypeScript client from Go bindings.                                                        |
+| `bun run lint`       | Check code with Oxlint.                                                                                   |
+| `bun run format`     | Format files with Oxfmt.                                                                                  |
+| `bun run typecheck`  | Check TypeScript types across workspaces.                                                                 |
+| `bun run test`       | Run Vitest for the API and tools, plus Go tests and `go vet`, through Turbo.                              |
+| `bun run test:e2e`   | Run Go tests and Chromium interactions. Install Chromium once with `bun run playwright install chromium`. |
+| `bun run test:tools` | Run Vitest for tooling and skill metadata.                                                                |
+| `bun run test:watch` | Watch the API and tools with Vitest. Add `--project api` or `--project tools` to focus.                   |
+| `bun run check`      | Check the workspace, run tests, and build the frontend and API without packaging MyGo.                    |
+| `bun run build:web`  | Build the TanStack Start frontend and prerender the home page.                                            |
+| `bun run dev:api`    | Start the Vite development server with the Nitro plugin.                                                  |
+| `bun run test:api`   | Run the authentication and oRPC tests with PGlite or an explicit test database.                           |
+| `bun run build:api`  | Check, test, and build the Bun API with Vite and Nitro.                                                   |
+| `bun run start:api`  | Run the built API with Bun.                                                                               |
+| `bun run build`      | Check types, run tests, build the API, and package the desktop app.                                       |
 
 MyGo generates `apps/desktop/src/mygo.gen.ts`. TanStack Start generates `apps/desktop/src/routeTree.gen.ts` during development or a build. Commit both files so a fresh checkout can run type checks immediately. Regenerate them when you change bindings or routes.
 
@@ -103,9 +104,9 @@ After changing the schema, run `bun run db:generate --name <name>`. Review and c
 
 The two Ubuntu jobs run in parallel. CI reads the Bun version from `package.json` and the Go version from `apps/desktop/go.mod`.
 
-- **Workspace checks** run Oxlint, Oxfmt, TypeScript, Vitest with PGlite, and the frontend build. They verify the prerendered home page and generated routes. Pull requests also run Commitlint.
+- **Workspace checks** run Oxlint, Oxfmt, TypeScript, Vitest with PGlite, Chromium interactions and the frontend build. They verify the prerendered home page and generated routes. Pull requests also run Commitlint.
 - **PostgreSQL** checks for missing migrations, applies migrations twice to a disposable PostgreSQL 17 database, and runs the authentication and oRPC tests. It starts the built Nitro server with Bun and checks the health endpoint and HTTP 401 for anonymous `me()` calls.
-- **macOS** starts after the workspace checks pass. It runs Go tests and `go vet`, regenerates MyGo bindings, builds the desktop app, and checks generated files and the app signature. GitHub retains the DMG for seven days.
+- **macOS** starts after the workspace checks pass. It runs Go tests with race detection and `go vet`, regenerates MyGo bindings, builds the desktop app, and checks generated files and the app signature. GitHub retains the DMG for seven days.
 
 Use `bun run test` for the full suite or `bun run test:api` for the API alone. Vitest applies the same SQL migrations in memory by default. To test against PostgreSQL, first apply the migrations to an empty, dedicated `kipivo_test` database. Use a test-only role and verify the destination independently. Pass a URL without query parameters as `TEST_DATABASE_URL` to `bun run test:api`. The test helper rejects query parameters and fragments and verifies the connected database name. Turbo passes the selector to `api#test`. See [test database selection](./docs/verification.md#database-selection). Use a disposable database because the tests create accounts with randomly generated credentials.
 

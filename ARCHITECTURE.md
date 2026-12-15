@@ -18,8 +18,11 @@ flowchart LR
     Context --> Model["Provider adapter"]
     Runs --> Policy["Tool policy"]
     Policy --> DB
-    Policy --> Fixture["Fixture web executor"]
+    Policy --> Fixture["Fixture provider only"]
+    Policy --> Web["Public web executor"]
+    Web -.-> Internet["Search and approved pages"]
     Bridge --> Account["Account client"]
+    Account --> Queue["Per-account theme queue"]
     Account --> Keys["macOS Keychain"]
     Model --> Keys
   end
@@ -45,7 +48,7 @@ The [home view](apps/desktop/src/features/home/HomeView.tsx) mounts local chat o
 
 ## Target topology
 
-The [0.1.0 archive](docs/archive/0.1.0.md#observed-gaps) identifies where the paths above stop. [Research](ROADMAP.md#research) needs verified model capabilities and live executors behind the existing policy. [Preference sync](ROADMAP.md#accounts-and-sync) needs deletion markers and account-scoped replay. Keep both separate from offline history.
+The [acceptance record](docs/verification/0.1.x.md) tracks the tested paths. [Research](ROADMAP.md#research) requires both a model with tools enabled and a policy decision. The [preference queue](apps/desktop/internal/account/sync_queue.go) keeps pending choices separate from chat history. A server deletion preserves its revision so stale retries cannot recreate the deleted theme.
 
 ### Ownership
 

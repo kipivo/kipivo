@@ -2,6 +2,7 @@ import type { ToolTimelineItem } from "./toolTimeline";
 
 interface ToolTimelineViewProps {
   items: ToolTimelineItem[];
+  activeRunId: string | null;
   resolvingCallId: string | null;
   onResolveApproval: (
     callId: string,
@@ -12,6 +13,7 @@ interface ToolTimelineViewProps {
 
 export function ToolTimelineView({
   items,
+  activeRunId,
   resolvingCallId,
   onResolveApproval,
 }: ToolTimelineViewProps) {
@@ -21,7 +23,7 @@ export function ToolTimelineView({
     <ul className="space-y-2" aria-label="工具调用记录">
       {items.map((item) => (
         <li
-          key={item.callId}
+          key={JSON.stringify([item.runId, item.callId])}
           className="rounded-xl border border-line bg-surface px-3 py-2 text-xs"
         >
           <div className="flex items-center justify-between gap-2 text-[11px] text-secondary">
@@ -34,7 +36,9 @@ export function ToolTimelineView({
             </span>
             <span>
               {item.status === "waiting_approval"
-                ? "等待确认"
+                ? item.runId === activeRunId
+                  ? "等待确认"
+                  : "审批已结束"
                 : item.status === "completed"
                   ? "已完成"
                   : item.status === "denied"
@@ -52,7 +56,7 @@ export function ToolTimelineView({
               {item.destination ? ` · ${item.destination}` : ""}
             </p>
           ) : null}
-          {item.status === "waiting_approval" ? (
+          {item.status === "waiting_approval" && item.runId === activeRunId ? (
             <div className="mt-2 flex flex-wrap items-center gap-2">
               <button
                 type="button"

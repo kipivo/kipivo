@@ -352,12 +352,15 @@ func requestFingerprint(in StartRunInput) string {
 
 func (m *Manager) StartRun(ctx context.Context, in StartRunInput) (string, error) {
 	m.mu.Lock()
-	shuttingDown := m.shuttingDown
-	m.mu.Unlock()
-	if shuttingDown {
+	if m.shuttingDown {
+		m.mu.Unlock()
 		return "", apperr.New(apperr.CodeRunCancelled, "run.shutting_down")
 	}
 
+	// Include admitted starts until they either fail or hand off to a worker.
+	m.wg.Add(1)
+	m.mu.Unlock()
+	defer m.wg.Done()
 	reqID := strings.TrimSpace(in.ClientRequestID)
 	convID := strings.TrimSpace(in.ConversationID)
 	providerID := strings.TrimSpace(in.ProviderID)
@@ -599,9 +602,11 @@ func (m *Manager) StartRun(ctx context.Context, in StartRunInput) (string, error
 	ar := newActiveRun(cancel)
 	m.mu.Lock()
 	if m.shuttingDown {
+		// The transaction has committed. Settle the queued run instead of orphaning it.
 		m.mu.Unlock()
 		cancel()
-		return "", apperr.New(apperr.CodeRunCancelled, "run.shutting_down")
+		_, err := m.CancelRun(context.Background(), runID)
+		return runID, err
 	}
 	m.active[runID] = ar
 	m.wg.Add(1)
@@ -780,6 +785,9 @@ func (m *Manager) executeRun(
 		outcome = adapter.Stream(runCtx, req, func(ev provider.StreamEvent) error {
 			switch ev.Kind {
 			case provider.StreamEventToolProposal:
+				if !modelSpec.Capabilities.ToolCalls || len(req.Tools) == 0 {
+					return apperr.New(apperr.CodeUnsupportedCapability, "provider.tools_unsupported")
+				}
 				if ev.ToolProposal == nil {
 					return nil
 				}

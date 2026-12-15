@@ -231,6 +231,15 @@ func (r *scheduleRepo) UpdateOccurrence(ctx context.Context, id string, status s
 	return nil
 }
 
+func (r *scheduleRepo) IsRunningOccurrence(ctx context.Context, occurrenceID, runID string) (bool, error) {
+	var active bool
+	err := r.q.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM schedule_occurrences WHERE id=? AND run_id=? AND status='running')`, occurrenceID, runID).Scan(&active)
+	if err != nil {
+		return false, wrapStorageErr("storage.occurrence_get_failed", err)
+	}
+	return active, nil
+}
+
 func (r *scheduleRepo) ListOccurrences(ctx context.Context, scheduleID string, limit int) ([]storage.ScheduleOccurrence, error) {
 	if limit <= 0 || limit > 100 {
 		limit = 20

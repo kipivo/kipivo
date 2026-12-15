@@ -2,6 +2,12 @@
 
 **Provider contract · D2.** The desktop includes a [fixture](../apps/desktop/internal/provider/fixture.go) and an [OpenAI-compatible adapter](../apps/desktop/internal/provider/openai.go). The [saved provider path](../apps/desktop/provider_bridge.go) uses conservative defaults for custom models. See [ADR 0005](adr/0005-provider-contract.md) and the [research plan](../ROADMAP.md#research) for remaining qualification work.
 
+## Model settings
+
+In the desktop model panel select a saved provider and enter its exact model ID. Expand `模型能力` to review the input window, reserved output and tool support. `从服务读取` makes an authenticated, bounded request to the configured endpoint's `/models` path. It reads `context_length` or `context_window`, `max_output_tokens` and `capabilities.tool_calls` or `supported_parameters` when advertised. Review missing fields manually. Discovery does not save settings or grant web permission.
+
+`保存模型设置` stores limits per provider and model in SQLite. The [adapter](../apps/desktop/model_settings.go) uses the same settings for subsequent interactive and scheduled requests. Changing the endpoint invalidates saved settings. Unknown models default to text with a 32,768-token window and 4,096 reserved output tokens. These defaults are estimates. A name alone never enables tools.
+
 ## Responsibilities
 
 A **provider** stores a configured endpoint, display name and credential reference. A **model** identifies a specific offering on that endpoint. Resolve capabilities per provider and model. Store a revision with the run so later catalog changes do not reinterpret historical answers.

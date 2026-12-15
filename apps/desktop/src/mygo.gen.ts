@@ -133,12 +133,6 @@ export interface CreateScheduleInput {
   missedPolicy?: string;
 }
 
-/** DeleteSyncedPreferencesInput clears the synced preference while retaining a tombstone revision. */
-export interface DeleteSyncedPreferencesInput {
-  baseUrl?: string;
-  expectedRevision: number;
-}
-
 /** ListInput pages conversation summaries ordered by last activity. */
 export interface ListInput {
   cursor?: string;
@@ -183,6 +177,22 @@ export type MessageRole = "user" | "assistant" | "system";
 /** MissedRunPolicy controls what happens when a schedule wakes up past a due window. */
 export type MissedRunPolicy = "skip" | "run_once";
 
+/** ModelHints contains only fields explicitly advertised by the selected endpoint. */
+export interface ModelHints {
+  contextWindow?: number;
+  maxOutputTokens?: number;
+  toolCalls?: boolean;
+}
+
+/** ModelSettings holds explicit limits for one model on one provider. */
+export interface ModelSettings {
+  providerId: string;
+  modelId: string;
+  contextWindow: number;
+  maxOutputTokens: number;
+  toolCalls: boolean;
+}
+
 /** ModelSpec pairs a provider model identifier with its resolved capability snapshot. */
 export interface ModelSpec {
   providerId: string;
@@ -205,6 +215,24 @@ export interface PendingFileCleanup {
   updatedAt: string;
 }
 
+/** PreferenceCommand carries the account the view expects. Go verifies ownership independently. */
+export interface PreferenceCommand {
+  baseUrl: string;
+  accountId: string;
+  action: string;
+  expectedRevision: number;
+  theme?: string;
+  operationId?: string;
+}
+
+export interface PreferenceResult {
+  confirmed?: SyncedPreferences;
+  pending?: QueuedSyncOp;
+  offline: boolean;
+  conflict: boolean;
+  signedOut: boolean;
+}
+
 /** ProviderView is the redacted provider summary returned across the MyGo bridge. */
 export interface ProviderView {
   id: string;
@@ -212,6 +240,16 @@ export interface ProviderView {
   endpoint: string;
   hasCredential: boolean;
   builtIn: boolean;
+}
+
+/** QueuedSyncOp is one non-sensitive preference mutation with a stable operation ID. */
+export interface QueuedSyncOp {
+  operationId: string;
+  accountId: string;
+  kind: SyncOpKind;
+  theme?: string;
+  expectedRevision: number;
+  createdAt: string;
 }
 
 /** ResolveToolApprovalInput carries the user's explicit inline approval choice for one pending call. */
@@ -413,6 +451,9 @@ export interface Summary {
   lastActivityAt: string;
 }
 
+/** SyncOpKind distinguishes an explicit theme write from a cloud deletion tombstone. */
+export type SyncOpKind = "put" | "delete";
+
 /** SyncedPreferences represents the optional non-sensitive preference record stored in the cloud. */
 export interface SyncedPreferences {
   synced: boolean;
@@ -427,13 +468,6 @@ export interface UpdateBotInput {
   name: string;
   instructions: string;
   defaultModelRef: string;
-}
-
-/** UpdateSyncedPreferencesInput updates the synced theme preference with optimistic revision check. */
-export interface UpdateSyncedPreferencesInput {
-  baseUrl?: string;
-  theme: string;
-  expectedRevision: number;
 }
 
 /** User is the public account identity returned across the desktop bridge. */
@@ -501,13 +535,17 @@ export const Providers = {
    * its metadata while leaving historical conversations intact and readable.
    */
   deleteProvider: bind<[string], void>("Providers.DeleteProvider", (id: string) => [id]),
+  /** InspectModel reads optional metadata on demand. The user reviews it before saving. */
+  inspectModel: bind<[string, string], ModelHints>("Providers.InspectModel", (providerID: string, modelID: string) => [providerID, modelID]),
   /** ListProviders returns the built-in offline fixture plus all configured providers. */
   listProviders: bind<[], ProviderView[]>("Providers.ListProviders", () => []),
   /**
-   * ResolveModelCapabilities resolves the verified capability snapshot for providerID and modelID
+   * ResolveModelCapabilities resolves the effective capability snapshot for providerID and modelID
    * so the UI can surface unsupported tools before sending.
    */
   resolveModelCapabilities: bind<[string, string], ModelSpec>("Providers.ResolveModelCapabilities", (providerID: string, modelID: string) => [providerID, modelID]),
+  /** SaveModelSettings stores the explicit capabilities of one configured model. */
+  saveModelSettings: bind<[ModelSettings], ModelSpec>("Providers.SaveModelSettings", (m: ModelSettings) => [m]),
   /**
    * SaveProvider validates and saves an OpenAI-compatible provider, storing its
    * API key in the OS credential store rather than SQLite.
@@ -562,30 +600,19 @@ export const Schedules = {
 } as const;
 
 /**
- * Account exposes Go-managed Better Auth sign-in, sign-up, session, and sign-out
- * over the MyGo bridge so session cookies remain in Go and the OS credential store.
+ * Account serializes credential changes and replay so a pending write cannot
+ * pick up a different user's cookie between the session check and dispatch.
  */
 export const Account = {
-  /**
-   * DeleteSyncedPreferences clears the user's cloud-synced preferences with revision check
-   * and returns the tombstone state.
-   */
-  deleteSyncedPreferences: bind<[DeleteSyncedPreferencesInput], SyncedPreferences>("Account.DeleteSyncedPreferences", (in_: DeleteSyncedPreferencesInput) => [in_]),
-  /** GetSyncedPreferences reads the user's optional cloud-synced non-sensitive preferences. */
-  getSyncedPreferences: bind<[string], SyncedPreferences>("Account.GetSyncedPreferences", (baseURL: string) => [baseURL]),
-  /** PutSyncedPreferences updates the user's cloud-synced theme preference with revision check. */
-  putSyncedPreferences: bind<[UpdateSyncedPreferencesInput], SyncedPreferences>("Account.PutSyncedPreferences", (in_: UpdateSyncedPreferencesInput) => [in_]),
-  /**
-   * Session checks the active session against baseURL (defaults to local API) and
-   * returns the authenticated user or null when signed out.
-   */
   session: bind<[string], User | null>("Account.Session", (baseURL: string) => [baseURL]),
-  /** SignIn signs into the configured Kipivo API with email and password. */
   signIn: bind<[SignInInput], User>("Account.SignIn", (in_: SignInInput) => [in_]),
-  /** SignOut revokes the active session on the server and clears the local credential. */
   signOut: bind<[string], void>("Account.SignOut", (baseURL: string) => [baseURL]),
-  /** SignUp creates an account on the configured Kipivo API with name, email, and password. */
   signUp: bind<[SignUpInput], User>("Account.SignUp", (in_: SignUpInput) => [in_]),
+  /**
+   * SyncPreferences persists mutations before dispatch. A refresh also retries
+   * the signed-in profile's pending operation after a restart or reconnection.
+   */
+  syncPreferences: bind<[PreferenceCommand], PreferenceResult>("Account.SyncPreferences", (in_: PreferenceCommand) => [in_]),
 } as const;
 
 // ---- Events ----

@@ -14,6 +14,7 @@ import (
 	"kipivo.local/desktop/internal/chat"
 	"kipivo.local/desktop/internal/permissions"
 	"kipivo.local/desktop/internal/provider"
+	"kipivo.local/desktop/internal/storage"
 	"kipivo.local/desktop/internal/storage/sqlite"
 	"kipivo.local/desktop/internal/tools"
 )
@@ -76,8 +77,19 @@ func TestG4ConfiguredProviderNeverReceivesFixtureToolResults(t *testing.T) {
 	if err != nil || unverifiedSpec.Capabilities.ToolCalls {
 		t.Fatalf("expected legacy-text-only ToolCalls=false, got %+v err=%v", unverifiedSpec, err)
 	}
+	unknown, err := provBridge.ResolveModelCapabilities(saved.ID, "gpt-4o-mini")
+	if err != nil || unknown.Capabilities.ToolCalls {
+		t.Fatal("a model name alone must not enable tools")
+	}
+	_, err = provBridge.SaveModelSettings(storage.ModelSettings{ProviderID: saved.ID, ModelID: "gpt-4o-mini", ToolCalls: true, ContextWindow: 64000, MaxOutputTokens: 2048})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := provBridge.loadSaved(ctx); err != nil {
+		t.Fatal(err)
+	}
 	verifiedSpec, err := provBridge.ResolveModelCapabilities(saved.ID, "gpt-4o-mini")
-	if err != nil || !verifiedSpec.Capabilities.ToolCalls {
+	if err != nil || !verifiedSpec.Capabilities.ToolCalls || verifiedSpec.Capabilities.ContextWindow != 64000 || verifiedSpec.Capabilities.MaxOutputTokens != 2048 {
 		t.Fatalf("expected gpt-4o-mini ToolCalls=true, got %+v err=%v", verifiedSpec, err)
 	}
 

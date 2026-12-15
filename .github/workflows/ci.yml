@@ -40,6 +40,10 @@ jobs:
       - run: bun run typecheck
       - name: Test tools and API with Vitest and PGlite
         run: bun run turbo run test:tools api#test
+      - name: Check browser preview and desktop interactions
+        run: |
+          bun run playwright install --with-deps chromium
+          bun run playwright test
       - run: bun run build:web
       - name: Check prerendered home page and generated routes
         run: |
@@ -118,6 +122,9 @@ jobs:
           cache-dependency-path: apps/desktop/go.sum
       - run: bun install --frozen-lockfile
       - run: bun run --cwd apps/desktop test
+      - name: Check native runtime races
+        working-directory: apps/desktop
+        run: go test -race -count=1 -timeout=120s ./...
       - run: bun run generate
       - run: bun run --cwd apps/desktop build
       - name: Check generated bindings, routes and app signature

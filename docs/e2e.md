@@ -2,7 +2,7 @@
 
 Use this guide to decide whether a user can complete a task on a particular build. The [interaction catalog](interactions.md) defines the controls and expected feedback. The [verification matrix](verification.md#planned-acceptance-tests) supplies edge cases and lower-level checks. The [roadmap](../ROADMAP.md) determines which features are in scope.
 
-**Status** — E01–E20 are acceptance requirements. The [0.1.0 archive](archive/0.1.0.md) separates implemented behavior from observed gaps. The [patch sequence](../ROADMAP.md#patch-sequence) assigns follow-up journeys. This repository has no `test:e2e` command. Record each actual attempt separately from builds, signatures and in-process tests.
+**Status** — E01–E20 are acceptance requirements. The [0.1.0 archive](archive/0.1.0.md) separates implemented behavior from observed gaps. The [patch sequence](../ROADMAP.md#patch-sequence) assigns follow-up journeys. Run `bun run playwright install chromium` once and `bun run test:e2e` with port 5173 free. This runs the Go suite and [browser interactions](../e2e/desktop.spec.ts). The native bridge in Chromium is simulated. Follow the [verification record](verification/0.1.x.md) for real transports, package smoke and outstanding variants.
 
 ## Acceptance rules
 

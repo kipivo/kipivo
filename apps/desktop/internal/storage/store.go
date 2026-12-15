@@ -96,6 +96,7 @@ type ScheduleRepository interface {
 	Delete(ctx context.Context, id string) error
 	CreateOccurrence(ctx context.Context, occ ScheduleOccurrence) (created bool, err error)
 	UpdateOccurrence(ctx context.Context, id string, status OccurrenceStatus, runID *string, errCode *apperr.Code, reason string) error
+	IsRunningOccurrence(ctx context.Context, occurrenceID, runID string) (bool, error)
 	ListOccurrences(ctx context.Context, scheduleID string, limit int) ([]ScheduleOccurrence, error)
 }
 
@@ -112,8 +113,18 @@ type RunRepository interface {
 	ListEventsAfter(ctx context.Context, runID string, afterSeq int64) ([]RunEvent, error)
 }
 
-// ProviderRepository manages configured providers without storing raw secrets.
+// ModelSettings holds explicit limits for one model on one provider.
+type ModelSettings struct {
+	ProviderID      string `json:"providerId"`
+	ModelID         string `json:"modelId"`
+	ContextWindow   int    `json:"contextWindow"`
+	MaxOutputTokens int    `json:"maxOutputTokens"`
+	ToolCalls       bool   `json:"toolCalls"`
+}
+
 type ProviderRepository interface {
+	ModelSettings(ctx context.Context, providerID, modelID string) (ModelSettings, error)
+	SaveModelSettings(ctx context.Context, m ModelSettings) error
 	Upsert(ctx context.Context, record ProviderRecord) error
 	Get(ctx context.Context, id string) (ProviderRecord, error)
 	List(ctx context.Context) ([]ProviderRecord, error)

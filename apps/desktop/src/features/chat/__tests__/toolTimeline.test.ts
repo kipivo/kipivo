@@ -3,6 +3,43 @@ import { applyRunEventsToTimeline } from "../toolTimeline";
 import type { RunEvent } from "../types";
 
 describe("applyRunEventsToTimeline", () => {
+  it("decodes the Go byte payload and isolates call IDs across runs", () => {
+    const payload = btoa(
+      Array.from(
+        new TextEncoder().encode(
+          JSON.stringify({
+            callId: "same",
+            toolName: "web_search",
+            displaySummary: "中文",
+            status: "completed",
+          }),
+        ),
+        (b) => String.fromCharCode(b),
+      ).join(""),
+    );
+    const event: RunEvent = {
+      runId: "A",
+      seq: 1,
+      kind: "approval.required",
+      createdAt: "",
+      payload,
+    };
+    const rows = applyRunEventsToTimeline(
+      [],
+      [
+        event,
+        { ...event, seq: 2, kind: "tool.finished" },
+        event,
+        { ...event, runId: "B" },
+        { ...event, payload: "!invalid" },
+      ],
+    );
+    expect(rows.map((x) => [x.runId, x.displaySummary, x.status])).toEqual([
+      ["A", "中文", "completed"],
+      ["B", "中文", "waiting_approval"],
+    ]);
+  });
+
   it("preserves original request order when tools finish out of order", () => {
     const events: RunEvent[] = [
       {
