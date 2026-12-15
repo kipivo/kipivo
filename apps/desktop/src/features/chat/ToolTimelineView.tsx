@@ -1,0 +1,115 @@
+import type { ToolTimelineItem } from "./toolTimeline";
+
+interface ToolTimelineViewProps {
+  items: ToolTimelineItem[];
+  resolvingCallId: string | null;
+  onResolveApproval: (
+    callId: string,
+    choice: "allow_once" | "allow_run" | "deny",
+    capabilities?: string[],
+  ) => void;
+}
+
+export function ToolTimelineView({
+  items,
+  resolvingCallId,
+  onResolveApproval,
+}: ToolTimelineViewProps) {
+  if (items.length === 0) return null;
+
+  return (
+    <ul className="space-y-2" aria-label="工具调用记录">
+      {items.map((item) => (
+        <li
+          key={item.callId}
+          className="rounded-xl border border-line bg-surface px-3 py-2 text-xs"
+        >
+          <div className="flex items-center justify-between gap-2 text-[11px] text-secondary">
+            <span className="font-medium text-ink">
+              {item.toolName === "web_search"
+                ? "网页搜索"
+                : item.toolName === "fetch_content"
+                  ? "读取网页"
+                  : item.toolName}
+            </span>
+            <span>
+              {item.status === "waiting_approval"
+                ? "等待确认"
+                : item.status === "completed"
+                  ? "已完成"
+                  : item.status === "denied"
+                    ? "已拒绝"
+                    : item.status === "blocked"
+                      ? "已拦截"
+                      : item.status === "failed"
+                        ? "执行失败"
+                        : "执行中"}
+            </span>
+          </div>
+          {item.displaySummary ? (
+            <p className="mt-1 truncate text-[11px] text-secondary">
+              {item.displaySummary}
+              {item.destination ? ` · ${item.destination}` : ""}
+            </p>
+          ) : null}
+          {item.status === "waiting_approval" ? (
+            <div className="mt-2 flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                disabled={resolvingCallId === item.callId}
+                onClick={() =>
+                  onResolveApproval(
+                    item.callId,
+                    "allow_once",
+                    item.capability ? [item.capability] : undefined,
+                  )
+                }
+                className="rounded-lg bg-ink px-2.5 py-1 text-[11px] font-medium text-canvas disabled:opacity-50"
+              >
+                仅允许此次
+              </button>
+              <button
+                type="button"
+                disabled={resolvingCallId === item.callId}
+                onClick={() =>
+                  onResolveApproval(
+                    item.callId,
+                    "allow_run",
+                    item.suggestedCapabilities ?? ["web_search", "fetch_content"],
+                  )
+                }
+                className="rounded-lg border border-line px-2.5 py-1 text-[11px] text-ink hover:border-accent disabled:opacity-50"
+              >
+                本轮允许
+              </button>
+              <button
+                type="button"
+                disabled={resolvingCallId === item.callId}
+                onClick={() => onResolveApproval(item.callId, "deny")}
+                className="rounded-lg border border-line px-2.5 py-1 text-[11px] text-secondary hover:text-ink disabled:opacity-50"
+              >
+                拒绝
+              </button>
+            </div>
+          ) : null}
+          {item.sources && item.sources.length > 0 ? (
+            <ul className="mt-1.5 space-y-0.5 text-[11px]">
+              {item.sources.map((src) => (
+                <li key={src.id} className="truncate text-accent">
+                  <a
+                    href={src.url}
+                    target="_blank"
+                    rel="noreferrer noopener"
+                    className="hover:underline"
+                  >
+                    {src.title}
+                  </a>
+                </li>
+              ))}
+            </ul>
+          ) : null}
+        </li>
+      ))}
+    </ul>
+  );
+}

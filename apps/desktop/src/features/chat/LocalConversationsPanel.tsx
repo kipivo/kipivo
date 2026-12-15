@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type ChangeEvent } from "react";
+import { useCallback, useEffect, useMemo, useState, type ChangeEvent } from "react";
 import {
   Bots,
   Chat,
@@ -15,7 +15,16 @@ import {
   type SearchHit,
 } from "../../mygo.gen";
 import { createMyGoConversationClient, isNotFoundError, type ConversationClient } from "./bridge";
+import {
+  clearConversationPendingSend,
+  createConversationDraftStore,
+  getConversationDraft,
+  resolveSendRequestId,
+  setConversationDraft,
+} from "./conversationState";
+import { MessageComposer } from "./MessageComposer";
 import { applyRunEventsToTimeline, type ToolTimelineItem } from "./toolTimeline";
+import { ToolTimelineView } from "./ToolTimelineView";
 import type { ConversationSnapshot, ConversationSummary } from "./types";
 
 type LoadState = "loading" | "ready" | "error";
@@ -38,7 +47,7 @@ export function LocalConversationsPanel({ client }: { client?: ConversationClien
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [items, setItems] = useState<ConversationSummary[]>([]);
   const [selected, setSelected] = useState<ConversationSnapshot | null>(null);
-  const [draft, setDraft] = useState("");
+  const [draftStore, setDraftStore] = useState(createConversationDraftStore);
   const [busy, setBusy] = useState(false);
   const [activeRunId, setActiveRunId] = useState<string | null>(null);
   const [editing, setEditing] = useState<{
@@ -88,7 +97,6 @@ export function LocalConversationsPanel({ client }: { client?: ConversationClien
   const [attachments, setAttachments] = useState<Attachment[]>([]);
   const [toolTimeline, setToolTimeline] = useState<ToolTimelineItem[]>([]);
   const [resolvingCallId, setResolvingCallId] = useState<string | null>(null);
-  const pendingReqRef = useRef<{ content: string; id: string } | null>(null);
 
   const reloadList = useCallback(async () => {
     setState("loading");
@@ -673,21 +681,21 @@ export function LocalConversationsPanel({ client }: { client?: ConversationClien
     };
   }, [activeRunId, gateway, selectedCursorSeq, selectedId]);
 
+  const currentDraft = getConversationDraft(draftStore, selected?.id);
+
   async function handleSend() {
     if (!selected) return;
-    const trimmed = draft.trim();
+    const trimmed = currentDraft.trim();
     if (!trimmed) return;
 
-    const reqId =
-      pendingReqRef.current?.content === trimmed
-        ? pendingReqRef.current.id
-        : (pendingReqRef.current = { content: trimmed, id: crypto.randomUUID() }).id;
+    const { requestId, nextStore } = resolveSendRequestId(draftStore, selected.id, trimmed);
+    setDraftStore(nextStore);
 
     setBusy(true);
     setErrorMessage(null);
     try {
       const runId = await gateway.startRun({
-        clientRequestId: reqId,
+        clientRequestId: requestId,
         conversationId: selected.id,
         expectedRevision: selected.selectionRevision,
         intent: "send",
@@ -695,8 +703,7 @@ export function LocalConversationsPanel({ client }: { client?: ConversationClien
         providerId: selectedProviderId,
         modelId: selectedProviderId === DEFAULT_PROVIDER_ID ? DEFAULT_MODEL_ID : modelId.trim(),
       });
-      pendingReqRef.current = null;
-      setDraft("");
+      setDraftStore((prev) => clearConversationPendingSend(prev, selected.id));
       setToolTimeline([]);
       setActiveRunId(runId);
       const snap = await gateway.getConversation(selected.id);
@@ -1525,165 +1532,27 @@ export function LocalConversationsPanel({ client }: { client?: ConversationClien
               })}
             </ul>
           )}
-          {toolTimeline.length > 0 ? (
-            <ul className="space-y-2" aria-label="工具调用记录">
-              {toolTimeline.map((item) => (
-                <li
-                  key={item.callId}
-                  className="rounded-xl border border-line bg-surface px-3 py-2 text-xs"
-                >
-                  <div className="flex items-center justify-between gap-2 text-[11px] text-secondary">
-                    <span className="font-medium text-ink">
-                      {item.toolName === "web_search"
-                        ? "网页搜索"
-                        : item.toolName === "fetch_content"
-                          ? "读取网页"
-                          : item.toolName}
-                    </span>
-                    <span>
-                      {item.status === "waiting_approval"
-                        ? "等待确认"
-                        : item.status === "completed"
-                          ? "已完成"
-                          : item.status === "denied"
-                            ? "已拒绝"
-                            : item.status === "blocked"
-                              ? "已拦截"
-                              : item.status === "failed"
-                                ? "执行失败"
-                                : "执行中"}
-                    </span>
-                  </div>
-                  {item.displaySummary ? (
-                    <p className="mt-1 truncate text-[11px] text-secondary">
-                      {item.displaySummary}
-                      {item.destination ? ` · ${item.destination}` : ""}
-                    </p>
-                  ) : null}
-                  {item.status === "waiting_approval" ? (
-                    <div className="mt-2 flex flex-wrap items-center gap-2">
-                      <button
-                        type="button"
-                        disabled={resolvingCallId === item.callId}
-                        onClick={() =>
-                          void handleResolveApproval(
-                            item.callId,
-                            "allow_once",
-                            item.capability ? [item.capability] : undefined,
-                          )
-                        }
-                        className="rounded-lg bg-ink px-2.5 py-1 text-[11px] font-medium text-canvas disabled:opacity-50"
-                      >
-                        仅允许此次
-                      </button>
-                      <button
-                        type="button"
-                        disabled={resolvingCallId === item.callId}
-                        onClick={() =>
-                          void handleResolveApproval(
-                            item.callId,
-                            "allow_run",
-                            item.suggestedCapabilities ?? ["web_search", "fetch_content"],
-                          )
-                        }
-                        className="rounded-lg border border-line px-2.5 py-1 text-[11px] text-ink hover:border-accent disabled:opacity-50"
-                      >
-                        本轮允许
-                      </button>
-                      <button
-                        type="button"
-                        disabled={resolvingCallId === item.callId}
-                        onClick={() => void handleResolveApproval(item.callId, "deny")}
-                        className="rounded-lg border border-line px-2.5 py-1 text-[11px] text-secondary hover:text-ink disabled:opacity-50"
-                      >
-                        拒绝
-                      </button>
-                    </div>
-                  ) : null}
-                  {item.sources && item.sources.length > 0 ? (
-                    <ul className="mt-1.5 space-y-0.5 text-[11px]">
-                      {item.sources.map((src) => (
-                        <li key={src.id} className="truncate text-accent">
-                          <a
-                            href={src.url}
-                            target="_blank"
-                            rel="noreferrer noopener"
-                            className="hover:underline"
-                          >
-                            {src.title}
-                          </a>
-                        </li>
-                      ))}
-                    </ul>
-                  ) : null}
-                </li>
-              ))}
-            </ul>
-          ) : null}
-          <div className="flex flex-wrap items-center gap-1.5 pt-1">
-            <label className="cursor-pointer rounded-lg border border-line px-2 py-0.5 text-[11px] text-secondary hover:text-ink">
-              + 文本附件
-              <input
-                type="file"
-                accept=".txt,.md,.json,.csv,.ts,.tsx,.go,.py,.js"
-                disabled={busy}
-                onChange={(event) => void handleAttachFile(event)}
-                className="hidden"
-              />
-            </label>
-            {attachments.map((att) => (
-              <span
-                key={att.id}
-                className="inline-flex items-center gap-1 rounded-lg border border-line bg-hover px-2 py-0.5 text-[11px] text-ink"
-              >
-                <span className="max-w-32 truncate">{att.name}</span>
-                <button
-                  type="button"
-                  disabled={busy}
-                  aria-label={`移除附件 ${att.name}`}
-                  onClick={() => void handleDeleteAttachment(att.id)}
-                  className="text-secondary hover:text-ink"
-                >
-                  ×
-                </button>
-              </span>
-            ))}
-          </div>
-          <div className="flex items-end gap-2 pt-1">
-            <textarea
-              rows={2}
-              value={draft}
-              onChange={(event) => setDraft(event.target.value)}
-              onKeyDown={(event) => {
-                if (event.key === "Enter" && !event.shiftKey && !event.nativeEvent.isComposing) {
-                  event.preventDefault();
-                  void handleSend();
-                }
-              }}
-              placeholder="输入消息…（Enter 发送，Shift+Enter 换行）"
-              aria-label="消息输入框"
-              className="min-w-0 flex-1 resize-none rounded-xl border border-line bg-canvas px-3 py-2 text-xs text-ink outline-none focus:border-accent"
-            />
-            {activeRunId ? (
-              <button
-                type="button"
-                disabled={busy}
-                onClick={() => void handleCancel()}
-                className="shrink-0 rounded-xl border border-line bg-hover px-3 py-2 text-xs font-medium text-ink hover:border-accent disabled:opacity-50"
-              >
-                停止
-              </button>
-            ) : (
-              <button
-                type="button"
-                disabled={busy || draft.trim().length === 0}
-                onClick={() => void handleSend()}
-                className="shrink-0 rounded-xl bg-ink px-3 py-2 text-xs font-medium text-canvas hover:opacity-90 disabled:opacity-50"
-              >
-                发送
-              </button>
-            )}
-          </div>
+          <ToolTimelineView
+            items={toolTimeline}
+            resolvingCallId={resolvingCallId}
+            onResolveApproval={(callId, choice, caps) =>
+              void handleResolveApproval(callId, choice, caps)
+            }
+          />
+          <MessageComposer
+            draft={currentDraft}
+            busy={busy}
+            activeRunId={activeRunId}
+            attachments={attachments}
+            onDraftChange={(value) => {
+              if (!selected) return;
+              setDraftStore((prev) => setConversationDraft(prev, selected.id, value));
+            }}
+            onSend={() => void handleSend()}
+            onCancel={() => void handleCancel()}
+            onAttachFile={(event) => void handleAttachFile(event)}
+            onDeleteAttachment={(attachmentId) => void handleDeleteAttachment(attachmentId)}
+          />
         </div>
       ) : items.length === 0 ? (
         <p className="mt-3 text-xs text-secondary">暂无本地对话，点击“新建对话”开始。</p>
