@@ -74,6 +74,20 @@ export interface BuildInfo {
   goVersion: string;
 }
 
+/**
+ * Capabilities describes what one provider model supports. Unknown optional
+ * capabilities default to false and are rejected before dispatch.
+ */
+export interface Capabilities {
+  streaming: boolean;
+  toolCalls: boolean;
+  vision: boolean;
+  reasoning: boolean;
+  structuredOutput: boolean;
+  contextWindow: number;
+  maxOutputTokens: number;
+}
+
 /** Code identifies a stable failure category used for UI control flow. */
 export type Code = "RUN_BUSY" | "REQUEST_CONFLICT" | "STALE_SELECTION" | "UNSUPPORTED_CAPABILITY" | "CONTEXT_OVERFLOW" | "INVALID_CREDENTIALS" | "RATE_LIMITED" | "PROVIDER_UNAVAILABLE" | "PROVIDER_TIMEOUT" | "TOOL_DENIED" | "APPROVAL_EXPIRED" | "STALE_APPROVAL" | "RUN_CANCELLED" | "RUN_INTERRUPTED" | "STORAGE_UNAVAILABLE";
 
@@ -166,6 +180,15 @@ export type MessageRole = "user" | "assistant" | "system";
 
 /** MissedRunPolicy controls what happens when a schedule wakes up past a due window. */
 export type MissedRunPolicy = "skip" | "run_once";
+
+/** ModelSpec pairs a provider model identifier with its resolved capability snapshot. */
+export interface ModelSpec {
+  providerId: string;
+  modelId: string;
+  displayName: string;
+  capabilityRevision: string;
+  capabilities: Capabilities;
+}
 
 /** OccurrenceStatus tracks the lifecycle of one scheduled occurrence. */
 export type OccurrenceStatus = "pending" | "running" | "completed" | "blocked" | "failed" | "skipped" | "cancelled";
@@ -361,6 +384,7 @@ export interface Snapshot {
   siblings: SiblingInfo[];
   activeRun?: Run;
   unattachedTerminalRuns?: Run[];
+  toolEvents?: RunEvent[];
   cursorSeq: number;
 }
 
@@ -477,6 +501,11 @@ export const Providers = {
   deleteProvider: bind<[string], void>("Providers.DeleteProvider", (id: string) => [id]),
   /** ListProviders returns the built-in offline fixture plus all configured providers. */
   listProviders: bind<[], ProviderView[]>("Providers.ListProviders", () => []),
+  /**
+   * ResolveModelCapabilities resolves the verified capability snapshot for providerID and modelID
+   * so the UI can surface unsupported tools before sending.
+   */
+  resolveModelCapabilities: bind<[string, string], ModelSpec>("Providers.ResolveModelCapabilities", (providerID: string, modelID: string) => [providerID, modelID]),
   /**
    * SaveProvider validates and saves an OpenAI-compatible provider, storing its
    * API key in the OS credential store rather than SQLite.

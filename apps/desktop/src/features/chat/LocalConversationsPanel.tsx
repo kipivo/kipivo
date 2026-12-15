@@ -58,6 +58,7 @@ export function LocalConversationsPanel({ client }: { client?: ConversationClien
   ]);
   const [selectedProviderId, setSelectedProviderId] = useState(DEFAULT_PROVIDER_ID);
   const [modelId, setModelId] = useState(DEFAULT_MODEL_ID);
+  const [modelSupportsTools, setModelSupportsTools] = useState<boolean>(false);
   const [showProviders, setShowProviders] = useState(false);
   const [provName, setProvName] = useState("");
   const [provEndpoint, setProvEndpoint] = useState("https://api.openai.com/v1");
@@ -158,6 +159,26 @@ export function LocalConversationsPanel({ client }: { client?: ConversationClien
       active = false;
     };
   }, []);
+
+  useEffect(() => {
+    let active = true;
+    const effectiveModel =
+      selectedProviderId === DEFAULT_PROVIDER_ID ? DEFAULT_MODEL_ID : modelId.trim();
+    if (!effectiveModel) return;
+    Providers.resolveModelCapabilities(selectedProviderId, effectiveModel).then(
+      (spec) => {
+        if (!active) return;
+        setModelSupportsTools(Boolean(spec.capabilities?.toolCalls));
+      },
+      () => {
+        if (!active) return;
+        setModelSupportsTools(false);
+      },
+    );
+    return () => {
+      active = false;
+    };
+  }, [modelId, selectedProviderId]);
 
   const currentBot = useMemo(
     () => bots.find((b) => b.id === selectedBotId) ?? bots[0] ?? null,
@@ -529,7 +550,7 @@ export function LocalConversationsPanel({ client }: { client?: ConversationClien
     try {
       const snap = await gateway.getConversation(id);
       setSelected(snap);
-      setToolTimeline([]);
+      setToolTimeline(applyRunEventsToTimeline([], snap.toolEvents ?? []));
       setActiveRunId(snap.activeRun?.id ?? null);
     } catch (error) {
       if (isNotFoundError(error)) {
@@ -716,6 +737,7 @@ export function LocalConversationsPanel({ client }: { client?: ConversationClien
       });
       setEditing(null);
       setSelected(snap);
+      setToolTimeline(applyRunEventsToTimeline([], snap.toolEvents ?? []));
     } catch (error) {
       setErrorMessage(error instanceof Error ? error.message : "切换版本失败");
     } finally {
@@ -1275,9 +1297,13 @@ export function LocalConversationsPanel({ client }: { client?: ConversationClien
               <div className="text-[11px] font-medium text-secondary">
                 默认 Bot 联网权限（交互式）
               </div>
-              {selectedProviderId !== DEFAULT_PROVIDER_ID ? (
+              {!modelSupportsTools ? (
                 <p className="text-[11px] text-secondary">
-                  当前自定义模型服务尚未接入实时联网执行器，网页工具已禁用以防返回模拟结果；已保存授权与纯文本对话保持不变。
+                  当前模型（
+                  {selectedProviderId === DEFAULT_PROVIDER_ID
+                    ? DEFAULT_MODEL_ID
+                    : modelId || "未填写"}
+                  ）未声明工具调用能力，网页工具在发送前自动禁用；已保存授权与纯文本对话保持不变。
                 </p>
               ) : null}
               <label className="flex items-center justify-between gap-2 text-[11px] text-ink">
@@ -1285,7 +1311,7 @@ export function LocalConversationsPanel({ client }: { client?: ConversationClien
                 <input
                   type="checkbox"
                   checked={botWebPerms.webSearch}
-                  disabled={savingPerm !== null || selectedProviderId !== DEFAULT_PROVIDER_ID}
+                  disabled={savingPerm !== null || !modelSupportsTools}
                   onChange={(event) =>
                     void handleToggleBotWebPerm("web_search", event.target.checked)
                   }
@@ -1297,7 +1323,7 @@ export function LocalConversationsPanel({ client }: { client?: ConversationClien
                 <input
                   type="checkbox"
                   checked={botWebPerms.fetchContent}
-                  disabled={savingPerm !== null || selectedProviderId !== DEFAULT_PROVIDER_ID}
+                  disabled={savingPerm !== null || !modelSupportsTools}
                   onChange={(event) =>
                     void handleToggleBotWebPerm("fetch_content", event.target.checked)
                   }

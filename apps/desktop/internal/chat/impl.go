@@ -128,12 +128,44 @@ func (s *service) GetConversation(ctx context.Context, conversationID string) (S
 		cursorSeq = activeRun.LastSeq
 	}
 
+	// Collect persisted tool events for the selected path's producing runs (and active run)
+	// so reopening a completed turn or switching branches restores call IDs and sources offline.
+	seenRuns := make(map[string]struct{})
+	var runOrder []string
+	for _, m := range selectedPath {
+		if m.ProducingRunID != nil && *m.ProducingRunID != "" {
+			if _, ok := seenRuns[*m.ProducingRunID]; !ok {
+				seenRuns[*m.ProducingRunID] = struct{}{}
+				runOrder = append(runOrder, *m.ProducingRunID)
+			}
+		}
+	}
+	if activeRun != nil {
+		if _, ok := seenRuns[activeRun.ID]; !ok {
+			seenRuns[activeRun.ID] = struct{}{}
+			runOrder = append(runOrder, activeRun.ID)
+		}
+	}
+	var toolEvents []storage.RunEvent
+	for _, rid := range runOrder {
+		evs, evErr := s.store.Runs().ListEventsAfter(ctx, rid, 0)
+		if evErr != nil {
+			continue
+		}
+		for _, ev := range evs {
+			if ev.Kind == storage.EventToolRequested || ev.Kind == storage.EventApprovalRequired || ev.Kind == storage.EventToolFinished {
+				toolEvents = append(toolEvents, ev)
+			}
+		}
+	}
+
 	return Snapshot{
 		Conversation:           conv,
 		SelectedPath:           selectedPath,
 		Siblings:               siblings,
 		ActiveRun:              activeRun,
 		UnattachedTerminalRuns: unattached,
+		ToolEvents:             toolEvents,
 		CursorSeq:              cursorSeq,
 	}, nil
 }

@@ -129,7 +129,7 @@ func main() {
 		runMgr.SetToolRuntime(tools.NewDefaultRegistry(nil), evaluator, &tools.ProviderScopedExecutor{
 			FixtureProviderID: provider.FixtureProviderID,
 			Fixture:           tools.NewFixtureWebExecutor(),
-			Live:              nil,
+			Live:              tools.NewLiveWebExecutor(os.Getenv("KIPIVO_SEARCH_ENDPOINT"), nil),
 		})
 		runMgr.SetEventSink(func(ev storage.RunEvent) {
 			_ = ChatRunEvent.Broadcast(ev)

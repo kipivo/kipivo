@@ -91,6 +91,13 @@ export function normalizeSnapshot(snapshot: Snapshot): ConversationSnapshot {
     siblings: snapshot.siblings ?? [],
     activeRun: snapshot.activeRun ? toRunSummary(snapshot.activeRun) : null,
     unattachedTerminalRuns: snapshot.unattachedTerminalRuns?.map(toRunSummary),
+    toolEvents: (snapshot.toolEvents ?? []).map((ev) => ({
+      runId: ev.runId,
+      seq: ev.seq,
+      kind: ev.kind,
+      payload: ev.payload,
+      createdAt: ev.createdAt,
+    })),
     cursorSeq: snapshot.cursorSeq,
   };
 }

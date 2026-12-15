@@ -289,6 +289,15 @@ func (m *Manager) getAdapter(providerID string) (provider.Adapter, bool) {
 	return a, ok
 }
 
+// ResolveModelCapabilities resolves the authoritative capability snapshot for a provider/model pair.
+func (m *Manager) ResolveModelCapabilities(ctx context.Context, providerID, modelID string) (provider.ModelSpec, error) {
+	adapter, ok := m.getAdapter(strings.TrimSpace(providerID))
+	if !ok {
+		return provider.ModelSpec{}, apperr.New(apperr.CodeProviderUnavailable, "provider.not_configured")
+	}
+	return adapter.ResolveModel(ctx, strings.TrimSpace(modelID))
+}
+
 func (m *Manager) emitEvent(ar *activeRun, ev storage.RunEvent) {
 	if ar != nil {
 		ar.broadcast(ev)

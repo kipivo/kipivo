@@ -74,20 +74,45 @@ func (a *OpenAIAdapter) ResolveModel(_ context.Context, modelID string) (ModelSp
 	}
 	if len(a.models) == 0 {
 		// Conservative capability defaults when a user supplies a custom model ID on an
-		// OpenAI-compatible endpoint: optional capabilities remain disabled until verified.
+		// OpenAI-compatible endpoint: only verified tool-capable model families enable ToolCalls.
 		return ModelSpec{
 			ProviderID:         a.id,
 			ModelID:            modelID,
 			DisplayName:        modelID,
-			CapabilityRevision: "openai-compat-v1",
+			CapabilityRevision: "openai-compat-v2",
 			Capabilities: Capabilities{
 				Streaming:       true,
+				ToolCalls:       modelSupportsTools(modelID),
 				ContextWindow:   32768,
 				MaxOutputTokens: 4096,
 			},
 		}, nil
 	}
 	return ModelSpec{}, apperr.New(apperr.CodeUnsupportedCapability, "provider.model_not_found")
+}
+
+func modelSupportsTools(modelID string) bool {
+	lower := strings.ToLower(strings.TrimSpace(modelID))
+	prefixes := []string{
+		"gpt-4o",
+		"gpt-4.1",
+		"gpt-5",
+		"o3",
+		"o4",
+		"deepseek-chat",
+		"claude-3",
+		"claude-4",
+		"gemini-2",
+		"gemini-3",
+		"qwen2.5",
+		"qwen3",
+	}
+	for _, p := range prefixes {
+		if strings.HasPrefix(lower, p) {
+			return true
+		}
+	}
+	return false
 }
 
 func (a *OpenAIAdapter) EstimateTokens(_ context.Context, req Request) (int, error) {

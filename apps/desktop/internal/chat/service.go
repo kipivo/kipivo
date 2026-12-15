@@ -58,6 +58,7 @@ type Snapshot struct {
 	Siblings               []SiblingInfo        `json:"siblings"`
 	ActiveRun              *storage.Run         `json:"activeRun,omitempty"`
 	UnattachedTerminalRuns []storage.Run        `json:"unattachedTerminalRuns,omitempty"`
+	ToolEvents             []storage.RunEvent   `json:"toolEvents,omitempty"`
 	CursorSeq              int64                `json:"cursorSeq"`
 }
 

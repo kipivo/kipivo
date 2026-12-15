@@ -122,6 +122,7 @@ export interface ConversationSnapshot {
   siblings: SiblingInfo[];
   activeRun?: RunSummary | null;
   unattachedTerminalRuns?: RunSummary[];
+  toolEvents?: RunEvent[];
   cursorSeq: number;
 }
 

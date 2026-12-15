@@ -191,3 +191,12 @@ func (p *Providers) DeleteProvider(id string) error {
 	p.runs.UnregisterAdapter(id)
 	return nil
 }
+
+// ResolveModelCapabilities resolves the verified capability snapshot for providerID and modelID
+// so the UI can surface unsupported tools before sending.
+func (p *Providers) ResolveModelCapabilities(providerID string, modelID string) (provider.ModelSpec, error) {
+	if err := p.ready(); err != nil {
+		return provider.ModelSpec{}, err
+	}
+	return p.runs.ResolveModelCapabilities(context.Background(), providerID, modelID)
+}

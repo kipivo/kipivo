@@ -71,6 +71,16 @@ func TestG4ConfiguredProviderNeverReceivesFixtureToolResults(t *testing.T) {
 		t.Fatalf("create conversation: %v", err)
 	}
 
+	// Unverified model must report ToolCalls=false and omit tools from the outbound request.
+	unverifiedSpec, err := provBridge.ResolveModelCapabilities(saved.ID, "legacy-text-only")
+	if err != nil || unverifiedSpec.Capabilities.ToolCalls {
+		t.Fatalf("expected legacy-text-only ToolCalls=false, got %+v err=%v", unverifiedSpec, err)
+	}
+	verifiedSpec, err := provBridge.ResolveModelCapabilities(saved.ID, "gpt-4o-mini")
+	if err != nil || !verifiedSpec.Capabilities.ToolCalls {
+		t.Fatalf("expected gpt-4o-mini ToolCalls=true, got %+v err=%v", verifiedSpec, err)
+	}
+
 	runID, err := runMgr.StartRun(ctx, agent.StartRunInput{
 		ClientRequestID:  "req-g4-text",
 		ConversationID:   conv.ID,
@@ -78,7 +88,7 @@ func TestG4ConfiguredProviderNeverReceivesFixtureToolResults(t *testing.T) {
 		Intent:           agent.IntentSend,
 		Content:          "Hello configured provider",
 		ProviderID:       saved.ID,
-		ModelID:          "gpt-4o-mini",
+		ModelID:          "legacy-text-only",
 	})
 	if err != nil {
 		t.Fatalf("start run: %v", err)
