@@ -1,19 +1,24 @@
 import {
   Chat,
+  type Conversation,
   type CreateInput,
   type ListInput,
   type ListResult,
   type Run,
+  type RunEvent as GenRunEvent,
+  type RunStatus,
   type SaveLocalAnswerEditInput,
   type SelectBranchInput,
   type Snapshot,
-  type Conversation,
+  type StartRunInput as GenStartRunInput,
 } from "../../mygo.gen";
 import type {
   BranchSelectionMode,
   ConversationSnapshot,
   ConversationSummary,
+  RunEvent,
   RunSummary,
+  StartRunInput,
 } from "./types";
 
 export interface ConversationClient {
@@ -35,6 +40,9 @@ export interface ConversationClient {
     content: string | null;
   }): Promise<ConversationSnapshot>;
   deleteConversation(conversationId: string): Promise<void>;
+  startRun(input: StartRunInput): Promise<string>;
+  listRunEvents(runId: string, afterSeq: number): Promise<RunEvent[]>;
+  cancelRun(runId: string): Promise<RunStatus>;
 }
 
 export interface MyGoChatBindings {
@@ -44,6 +52,9 @@ export interface MyGoChatBindings {
   selectBranch(input: SelectBranchInput): Promise<Snapshot>;
   saveLocalAnswerEdit(input: SaveLocalAnswerEditInput): Promise<Snapshot>;
   deleteConversation(conversationId: string): Promise<void>;
+  startRun(input: GenStartRunInput): Promise<string>;
+  listRunEvents(runId: string, afterSeq: number): Promise<GenRunEvent[]>;
+  cancelRun(runId: string): Promise<RunStatus>;
 }
 
 function toRunSummary(run: Run): RunSummary {
@@ -120,6 +131,22 @@ export function createMyGoConversationClient(
     },
     deleteConversation(conversationId) {
       return bindings.deleteConversation(conversationId);
+    },
+    startRun(input) {
+      return bindings.startRun(input);
+    },
+    async listRunEvents(runId, afterSeq) {
+      const events = await bindings.listRunEvents(runId, afterSeq);
+      return (events ?? []).map((ev) => ({
+        runId: ev.runId,
+        seq: ev.seq,
+        kind: ev.kind,
+        payload: ev.payload,
+        createdAt: ev.createdAt,
+      }));
+    },
+    cancelRun(runId) {
+      return bindings.cancelRun(runId);
     },
   };
 }

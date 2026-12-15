@@ -3,14 +3,17 @@ package main
 import (
 	"context"
 
+	"kipivo.local/desktop/internal/agent"
 	"kipivo.local/desktop/internal/apperr"
 	"kipivo.local/desktop/internal/chat"
 	"kipivo.local/desktop/internal/storage"
 )
 
-// Chat exposes local conversation operations over the MyGo bridge.
+// Chat exposes local conversation and run operations over the MyGo bridge.
 type Chat struct {
 	service chat.Service
+	runs    agent.RunManager
+	store   storage.Store
 	initErr error
 }
 
@@ -22,6 +25,16 @@ func (c *Chat) ready() (chat.Service, error) {
 		return nil, apperr.New(apperr.CodeStorageUnavailable, "storage.not_initialized")
 	}
 	return c.service, nil
+}
+
+func (c *Chat) readyRuns() (agent.RunManager, storage.Store, error) {
+	if c == nil || c.runs == nil || c.store == nil {
+		if c != nil && c.initErr != nil {
+			return nil, nil, c.initErr
+		}
+		return nil, nil, apperr.New(apperr.CodeStorageUnavailable, "storage.not_initialized")
+	}
+	return c.runs, c.store, nil
 }
 
 // CreateConversation creates a new local conversation under the default or specified Bot.
@@ -76,4 +89,40 @@ func (c *Chat) DeleteConversation(conversationID string) error {
 		return err
 	}
 	return svc.DeleteConversation(context.Background(), conversationID)
+}
+
+// StartRun accepts an interactive send, edit-and-send, or regenerate request.
+func (c *Chat) StartRun(in agent.StartRunInput) (string, error) {
+	runs, _, err := c.readyRuns()
+	if err != nil {
+		return "", err
+	}
+	// Trigger is always owned by the Go boundary, never trusted from UI input.
+	in.Trigger = storage.TriggerInteractive
+	return runs.StartRun(context.Background(), in)
+}
+
+// ListRunEvents replays committed run events strictly after afterSeq.
+func (c *Chat) ListRunEvents(runID string, afterSeq int64) ([]storage.RunEvent, error) {
+	_, store, err := c.readyRuns()
+	if err != nil {
+		return nil, err
+	}
+	events, err := store.Runs().ListEventsAfter(context.Background(), runID, afterSeq)
+	if err != nil {
+		return nil, err
+	}
+	if events == nil {
+		return []storage.RunEvent{}, nil
+	}
+	return events, nil
+}
+
+// CancelRun requests cancellation of an active run and returns its status.
+func (c *Chat) CancelRun(runID string) (storage.RunStatus, error) {
+	runs, _, err := c.readyRuns()
+	if err != nil {
+		return "", err
+	}
+	return runs.CancelRun(context.Background(), runID)
 }

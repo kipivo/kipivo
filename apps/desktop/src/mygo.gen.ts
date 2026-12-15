@@ -104,6 +104,21 @@ export interface Run {
   finishedAt?: string;
 }
 
+/** RunEvent is one durable, monotonically sequenced update scoped to a run. */
+export interface RunEvent {
+  runId: string;
+  seq: number;
+  kind: RunEventKind;
+  payload: string;
+  createdAt: string;
+}
+
+/** RunEventKind identifies durable sequence-ordered events within a run. */
+export type RunEventKind = "run.started" | "message.appended" | "tool.requested" | "approval.required" | "tool.finished" | "run.completed" | "run.failed" | "run.cancelled" | "run.interrupted";
+
+/** RunIntentKind distinguishes send, edit-and-send, and regenerate requests. */
+export type RunIntentKind = "send" | "edit_send" | "regenerate";
+
 /** RunStatus models the run lifecycle state machine (see docs/runtime.md). */
 export type RunStatus = "queued" | "running" | "waiting_approval" | "blocked" | "completed" | "failed" | "cancelled" | "interrupted";
 
@@ -145,6 +160,21 @@ export interface Snapshot {
   cursorSeq: number;
 }
 
+/**
+ * StartRunInput captures a user-initiated run request after bridge validation.
+ * Trigger is always assigned by the caller boundary, never trusted from UI.
+ */
+export interface StartRunInput {
+  clientRequestId: string;
+  conversationId: string;
+  expectedRevision: number;
+  intent: RunIntentKind;
+  targetMessageId?: string;
+  content?: string;
+  providerId: string;
+  modelId: string;
+}
+
 /** Summary is a lightweight item for conversation lists. */
 export interface Summary {
   id: string;
@@ -160,8 +190,10 @@ export const Desktop = {
   info: bind<[], BuildInfo>("Desktop.Info", () => []),
 } as const;
 
-/** Chat exposes local conversation operations over the MyGo bridge. */
+/** Chat exposes local conversation and run operations over the MyGo bridge. */
 export const Chat = {
+  /** CancelRun requests cancellation of an active run and returns its status. */
+  cancelRun: bind<[string], RunStatus>("Chat.CancelRun", (runID: string) => [runID]),
   /** CreateConversation creates a new local conversation under the default or specified Bot. */
   createConversation: bind<[CreateInput], Conversation>("Chat.CreateConversation", (in_: CreateInput) => [in_]),
   /** DeleteConversation removes a conversation and its branches when no run is active. */
@@ -170,8 +202,12 @@ export const Chat = {
   getConversation: bind<[string], Snapshot>("Chat.GetConversation", (conversationID: string) => [conversationID]),
   /** ListConversations returns a page of local conversation summaries ordered by recent activity. */
   listConversations: bind<[ListInput], ListResult>("Chat.ListConversations", (in_: ListInput) => [in_]),
+  /** ListRunEvents replays committed run events strictly after afterSeq. */
+  listRunEvents: bind<[string, number], RunEvent[]>("Chat.ListRunEvents", (runID: string, afterSeq: number) => [runID, afterSeq]),
   /** SaveLocalAnswerEdit sets or clears a local display overlay on an assistant message. */
   saveLocalAnswerEdit: bind<[SaveLocalAnswerEditInput], Snapshot>("Chat.SaveLocalAnswerEdit", (in_: SaveLocalAnswerEditInput) => [in_]),
   /** SelectBranch switches the selected branch with optimistic revision checks. */
   selectBranch: bind<[SelectBranchInput], Snapshot>("Chat.SelectBranch", (in_: SelectBranchInput) => [in_]),
+  /** StartRun accepts an interactive send, edit-and-send, or regenerate request. */
+  startRun: bind<[StartRunInput], string>("Chat.StartRun", (in_: StartRunInput) => [in_]),
 } as const;

@@ -6,7 +6,9 @@ import (
 	"runtime"
 
 	"github.com/egoist/mygo"
+	"kipivo.local/desktop/internal/agent"
 	"kipivo.local/desktop/internal/chat"
+	"kipivo.local/desktop/internal/provider"
 	"kipivo.local/desktop/internal/storage/sqlite"
 )
 
@@ -37,8 +39,17 @@ func main() {
 	} else if store, err := sqlite.Open(context.Background(), dataDir); err != nil {
 		chatBridge.initErr = err
 	} else {
+		runMgr := agent.NewManager(store, provider.NewFixtureAdapter(provider.FixtureProviderID))
+		if err := runMgr.RecoverInterrupted(context.Background()); err != nil {
+			log.Printf("recover interrupted runs: %v", err)
+		}
 		chatBridge.service = chat.NewService(store)
-		closeStore = store.Close
+		chatBridge.runs = runMgr
+		chatBridge.store = store
+		closeStore = func() error {
+			runMgr.Wait()
+			return store.Close()
+		}
 	}
 	defer func() {
 		if closeStore != nil {

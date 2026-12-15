@@ -47,6 +47,7 @@ type MessageRepository interface {
 	ListByConversation(ctx context.Context, conversationID string) ([]Message, error)
 	UpdateLastSelectedChild(ctx context.Context, messageID string, childID string) error
 	SetLocalEdit(ctx context.Context, conversationID string, messageID string, content *string) error
+	UpdateCompletionState(ctx context.Context, messageID string, state CompletionState) error
 	AppendPart(ctx context.Context, part MessagePart) error
 }
 
@@ -56,6 +57,7 @@ type RunRepository interface {
 	Get(ctx context.Context, id string) (Run, error)
 	FindByClientRequest(ctx context.Context, clientRequestID string) (*Run, error)
 	FindActiveByConversation(ctx context.Context, conversationID string) (*Run, error)
+	ListActive(ctx context.Context) ([]Run, error)
 	ListUnattachedTerminalByInput(ctx context.Context, inputMessageIDs []string) ([]Run, error)
 	UpdateStatus(ctx context.Context, runID string, from RunStatus, to RunStatus, errCode *string) error
 	AppendEvent(ctx context.Context, event RunEvent) error

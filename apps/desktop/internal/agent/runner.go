@@ -1,0 +1,779 @@
+package agent
+
+import (
+	"context"
+	"crypto/sha256"
+	"database/sql"
+	"encoding/hex"
+	"encoding/json"
+	"errors"
+	"strings"
+	"sync"
+	"time"
+
+	"github.com/google/uuid"
+	"kipivo.local/desktop/internal/apperr"
+	"kipivo.local/desktop/internal/chat"
+	"kipivo.local/desktop/internal/provider"
+	"kipivo.local/desktop/internal/storage"
+)
+
+type activeRun struct {
+	cancel context.CancelFunc
+	mu     sync.Mutex
+	subs   map[chan storage.RunEvent]struct{}
+	closed bool
+}
+
+func newActiveRun(cancel context.CancelFunc) *activeRun {
+	return &activeRun{
+		cancel: cancel,
+		subs:   make(map[chan storage.RunEvent]struct{}),
+	}
+}
+
+func (a *activeRun) addSub(ch chan storage.RunEvent) bool {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	if a.closed {
+		return false
+	}
+	a.subs[ch] = struct{}{}
+	return true
+}
+
+func (a *activeRun) removeSub(ch chan storage.RunEvent) {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	delete(a.subs, ch)
+}
+
+func (a *activeRun) broadcast(ev storage.RunEvent) {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	for ch := range a.subs {
+		select {
+		case ch <- ev:
+		default:
+			// Slow subscribers fall back to snapshot/replay rather than blocking the run.
+		}
+	}
+}
+
+func (a *activeRun) finish() {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	if a.closed {
+		return
+	}
+	a.closed = true
+	for ch := range a.subs {
+		close(ch)
+		delete(a.subs, ch)
+	}
+}
+
+// Manager implements RunManager backed by a local storage.Store and provider adapters.
+type Manager struct {
+	store    storage.Store
+	adapters map[string]provider.Adapter
+
+	mu     sync.Mutex
+	active map[string]*activeRun
+	wg     sync.WaitGroup
+}
+
+var _ RunManager = (*Manager)(nil)
+
+// NewManager constructs a RunManager with the given store and registered provider adapters.
+func NewManager(store storage.Store, adapters ...provider.Adapter) *Manager {
+	byID := make(map[string]provider.Adapter, len(adapters))
+	for _, a := range adapters {
+		if a != nil {
+			byID[a.ID()] = a
+		}
+	}
+	return &Manager{
+		store:    store,
+		adapters: byID,
+		active:   make(map[string]*activeRun),
+	}
+}
+
+// Wait blocks until all in-flight background runs have settled (useful in tests and shutdown).
+func (m *Manager) Wait() {
+	m.wg.Wait()
+}
+
+func requestFingerprint(in StartRunInput) string {
+	h := sha256.New()
+	parts := []string{
+		strings.TrimSpace(in.ConversationID),
+		string(in.Intent),
+		strings.TrimSpace(in.TargetMessageID),
+		strings.TrimSpace(in.Content),
+		strings.TrimSpace(in.ProviderID),
+		strings.TrimSpace(in.ModelID),
+	}
+	for _, p := range parts {
+		h.Write([]byte(p))
+		h.Write([]byte{0})
+	}
+	return hex.EncodeToString(h.Sum(nil))
+}
+
+func (m *Manager) StartRun(ctx context.Context, in StartRunInput) (string, error) {
+	reqID := strings.TrimSpace(in.ClientRequestID)
+	convID := strings.TrimSpace(in.ConversationID)
+	providerID := strings.TrimSpace(in.ProviderID)
+	modelID := strings.TrimSpace(in.ModelID)
+	if reqID == "" || convID == "" || providerID == "" || modelID == "" {
+		return "", apperr.New(apperr.CodeStorageUnavailable, "chat.invalid_run_request")
+	}
+	if in.Intent == "" {
+		in.Intent = IntentSend
+	}
+	if in.Trigger == "" {
+		in.Trigger = storage.TriggerInteractive
+	}
+
+	adapter, ok := m.adapters[providerID]
+	if !ok {
+		return "", apperr.New(apperr.CodeProviderUnavailable, "provider.not_configured")
+	}
+	modelSpec, err := adapter.ResolveModel(ctx, modelID)
+	if err != nil {
+		return "", err
+	}
+
+	fp := requestFingerprint(in)
+	var (
+		runID        string
+		reused       bool
+		runRecord    storage.Run
+		botRecord    storage.Bot
+		convRevision int64
+	)
+
+	err = m.store.WithinTx(ctx, func(ctx context.Context, tx storage.Tx) error {
+		// 1. Idempotency check BEFORE busy or revision checks.
+		existing, err := tx.Runs().FindByClientRequest(ctx, reqID)
+		if err != nil {
+			return err
+		}
+		if existing != nil {
+			if existing.RequestFingerprint == fp {
+				runID = existing.ID
+				reused = true
+				return nil
+			}
+			e := apperr.New(apperr.CodeRequestConflict, "chat.request_conflict")
+			e.RequestID = reqID
+			return e
+		}
+
+		// 2. Single active run per conversation.
+		active, err := tx.Runs().FindActiveByConversation(ctx, convID)
+		if err != nil {
+			return err
+		}
+		if active != nil {
+			e := apperr.New(apperr.CodeRunBusy, "chat.run_busy")
+			e.RunID = active.ID
+			return e
+		}
+
+		// 3. Optimistic selection revision check.
+		conv, err := tx.Conversations().Get(ctx, convID)
+		if err != nil {
+			if errors.Is(err, sql.ErrNoRows) {
+				return apperr.New(apperr.CodeStorageUnavailable, "chat.conversation_not_found")
+			}
+			return err
+		}
+		if conv.SelectionRevision != in.ExpectedRevision {
+			return apperr.New(apperr.CodeStaleSelection, "chat.stale_selection")
+		}
+
+		bot, err := tx.Bots().Get(ctx, conv.BotID)
+		if err != nil {
+			return err
+		}
+		botRecord = bot
+
+		msgs, err := tx.Messages().ListByConversation(ctx, convID)
+		if err != nil {
+			return err
+		}
+		var maxPos int64
+		byID := make(map[string]storage.Message, len(msgs))
+		for _, msg := range msgs {
+			byID[msg.ID] = msg
+			if msg.Position > maxPos {
+				maxPos = msg.Position
+			}
+		}
+		nextPos := maxPos + 1
+		if conv.NextPosition > nextPos {
+			nextPos = conv.NextPosition
+		}
+
+		var (
+			inputMsgID    string
+			previousRunID *string
+		)
+		convRevision = conv.SelectionRevision
+
+		switch in.Intent {
+		case IntentSend:
+			content := strings.TrimSpace(in.Content)
+			if content == "" {
+				return apperr.New(apperr.CodeStorageUnavailable, "chat.empty_message")
+			}
+			userMsg := storage.Message{
+				ID:              "msg_" + uuid.NewString(),
+				ConversationID:  convID,
+				ParentMessageID: conv.ActiveLeafMessageID,
+				Role:            storage.RoleUser,
+				Position:        nextPos,
+				CompletionState: storage.CompletionComplete,
+				Parts: []storage.MessagePart{
+					{Ordinal: 0, Kind: storage.PartKindText, Content: content},
+				},
+				CreatedAt: time.Now().UTC(),
+			}
+			if err := tx.Messages().Create(ctx, userMsg); err != nil {
+				return err
+			}
+			if conv.ActiveLeafMessageID != nil {
+				if err := tx.Messages().UpdateLastSelectedChild(ctx, *conv.ActiveLeafMessageID, userMsg.ID); err != nil {
+					return err
+				}
+			}
+			newRev, err := tx.Conversations().UpdateSelection(ctx, convID, &userMsg.ID, conv.SelectionRevision)
+			if err != nil {
+				return err
+			}
+			convRevision = newRev
+			inputMsgID = userMsg.ID
+
+		case IntentEditSend:
+			content := strings.TrimSpace(in.Content)
+			targetID := strings.TrimSpace(in.TargetMessageID)
+			if content == "" || targetID == "" {
+				return apperr.New(apperr.CodeStorageUnavailable, "chat.invalid_edit_request")
+			}
+			target, ok := byID[targetID]
+			if !ok || target.Role != storage.RoleUser {
+				return apperr.New(apperr.CodeStorageUnavailable, "chat.message_not_found")
+			}
+			userMsg := storage.Message{
+				ID:              "msg_" + uuid.NewString(),
+				ConversationID:  convID,
+				ParentMessageID: target.ParentMessageID,
+				Role:            storage.RoleUser,
+				Position:        nextPos,
+				CompletionState: storage.CompletionComplete,
+				Parts: []storage.MessagePart{
+					{Ordinal: 0, Kind: storage.PartKindText, Content: content},
+				},
+				CreatedAt: time.Now().UTC(),
+			}
+			if err := tx.Messages().Create(ctx, userMsg); err != nil {
+				return err
+			}
+			if target.ParentMessageID != nil {
+				if err := tx.Messages().UpdateLastSelectedChild(ctx, *target.ParentMessageID, userMsg.ID); err != nil {
+					return err
+				}
+			}
+			newRev, err := tx.Conversations().UpdateSelection(ctx, convID, &userMsg.ID, conv.SelectionRevision)
+			if err != nil {
+				return err
+			}
+			convRevision = newRev
+			inputMsgID = userMsg.ID
+
+		case IntentRegenerate:
+			targetID := strings.TrimSpace(in.TargetMessageID)
+			target, ok := byID[targetID]
+			if !ok {
+				return apperr.New(apperr.CodeStorageUnavailable, "chat.message_not_found")
+			}
+			if target.Role == storage.RoleAssistant {
+				if target.ParentMessageID == nil {
+					return apperr.New(apperr.CodeStorageUnavailable, "chat.message_not_found")
+				}
+				inputMsgID = *target.ParentMessageID
+				previousRunID = target.ProducingRunID
+			} else if target.Role == storage.RoleUser {
+				inputMsgID = target.ID
+			} else {
+				return apperr.New(apperr.CodeStorageUnavailable, "chat.invalid_regenerate_target")
+			}
+		default:
+			return apperr.New(apperr.CodeStorageUnavailable, "chat.invalid_run_intent")
+		}
+
+		runID = "run_" + uuid.NewString()
+		now := time.Now().UTC()
+		runRecord = storage.Run{
+			ID:                 runID,
+			ConversationID:     convID,
+			InputMessageID:     inputMsgID,
+			ClientRequestID:    reqID,
+			RequestFingerprint: fp,
+			BotID:              bot.ID,
+			BotRevision:        bot.Revision,
+			Trigger:            in.Trigger,
+			ProviderID:         providerID,
+			ModelID:            modelID,
+			CapabilityRevision: modelSpec.CapabilityRevision,
+			Status:             storage.RunStatusQueued,
+			LastSeq:            1,
+			PreviousRunID:      previousRunID,
+			CreatedAt:          now,
+		}
+		if err := tx.Runs().Create(ctx, runRecord); err != nil {
+			return err
+		}
+		startPayload, _ := json.Marshal(map[string]any{
+			"conversationId":    convID,
+			"inputMessageId":    inputMsgID,
+			"selectionRevision": convRevision,
+		})
+		if err := tx.Runs().AppendEvent(ctx, storage.RunEvent{
+			RunID:     runID,
+			Seq:       1,
+			Kind:      storage.EventRunStarted,
+			Payload:   startPayload,
+			CreatedAt: now,
+		}); err != nil {
+			return err
+		}
+		return nil
+	})
+	if err != nil {
+		return "", err
+	}
+	if reused {
+		return runID, nil
+	}
+
+	runCtx, cancel := context.WithCancel(context.Background())
+	ar := newActiveRun(cancel)
+	m.mu.Lock()
+	m.active[runID] = ar
+	m.wg.Add(1)
+	m.mu.Unlock()
+
+	go func() {
+		defer m.wg.Done()
+		defer func() {
+			cancel()
+			ar.finish()
+			m.mu.Lock()
+			delete(m.active, runID)
+			m.mu.Unlock()
+		}()
+		m.executeRun(runCtx, ar, runRecord, botRecord, adapter, modelSpec)
+	}()
+
+	return runID, nil
+}
+
+func (m *Manager) executeRun(
+	runCtx context.Context,
+	ar *activeRun,
+	run storage.Run,
+	bot storage.Bot,
+	adapter provider.Adapter,
+	modelSpec provider.ModelSpec,
+) {
+	bg := context.Background()
+	if !CanTransition(storage.RunStatusQueued, storage.RunStatusRunning) {
+		return
+	}
+	if err := m.store.Runs().UpdateStatus(bg, run.ID, storage.RunStatusQueued, storage.RunStatusRunning, nil); err != nil {
+		// Already cancelled before starting.
+		return
+	}
+
+	// Build ancestor branch context from original parts (never LocalEdit).
+	msgs, err := m.store.Messages().ListByConversation(bg, run.ConversationID)
+	if err != nil {
+		m.finishRun(bg, ar, run.ID, "", storage.RunStatusFailed, storage.EventRunFailed, apperr.CodeStorageUnavailable, 2)
+		return
+	}
+	branch, err := chat.WalkBranch(run.ConversationID, msgs, run.InputMessageID)
+	if err != nil {
+		m.finishRun(bg, ar, run.ID, "", storage.RunStatusFailed, storage.EventRunFailed, apperr.CodeStorageUnavailable, 2)
+		return
+	}
+
+	turnMsgs := make([]provider.TurnMessage, 0, len(branch))
+	for _, msg := range branch {
+		var sb strings.Builder
+		for _, part := range msg.Parts {
+			if part.Kind == storage.PartKindText {
+				sb.WriteString(part.Content)
+			}
+		}
+		turnMsgs = append(turnMsgs, provider.TurnMessage{
+			Role:    msg.Role,
+			Content: sb.String(),
+		})
+	}
+
+	req := provider.Request{
+		RequestID:       run.ID,
+		Model:           modelSpec,
+		Instructions:    bot.Instructions,
+		Messages:        turnMsgs,
+		MaxOutputTokens: modelSpec.Capabilities.MaxOutputTokens,
+	}
+
+	var (
+		seq            int64 = 1
+		assistantMsgID string
+		nextPartOrd    int
+	)
+
+	outcome := adapter.Stream(runCtx, req, func(ev provider.StreamEvent) error {
+		if ev.Kind != provider.StreamEventTextDelta || ev.TextDelta == "" {
+			return nil
+		}
+		seq++
+		currentSeq := seq
+		var committedEvent storage.RunEvent
+		err := m.store.WithinTx(bg, func(ctx context.Context, tx storage.Tx) error {
+			if assistantMsgID == "" {
+				allMsgs, err := tx.Messages().ListByConversation(ctx, run.ConversationID)
+				if err != nil {
+					return err
+				}
+				var maxPos int64
+				for _, existing := range allMsgs {
+					if existing.Position > maxPos {
+						maxPos = existing.Position
+					}
+				}
+				conv, err := tx.Conversations().Get(ctx, run.ConversationID)
+				if err != nil {
+					return err
+				}
+				assistantMsgID = "msg_" + uuid.NewString()
+				msg := storage.Message{
+					ID:              assistantMsgID,
+					ConversationID:  run.ConversationID,
+					ParentMessageID: &run.InputMessageID,
+					Role:            storage.RoleAssistant,
+					Position:        maxPos + 1,
+					ProducingRunID:  &run.ID,
+					CompletionState: storage.CompletionPending,
+					Parts: []storage.MessagePart{
+						{MessageID: assistantMsgID, Ordinal: 0, Kind: storage.PartKindText, Content: ev.TextDelta},
+					},
+					CreatedAt: time.Now().UTC(),
+				}
+				nextPartOrd = 1
+				if err := tx.Messages().Create(ctx, msg); err != nil {
+					return err
+				}
+				if err := tx.Messages().UpdateLastSelectedChild(ctx, run.InputMessageID, assistantMsgID); err != nil {
+					return err
+				}
+				if _, err := tx.Conversations().UpdateSelection(ctx, run.ConversationID, &assistantMsgID, conv.SelectionRevision); err != nil {
+					return err
+				}
+			} else {
+				if err := tx.Messages().AppendPart(ctx, storage.MessagePart{
+					MessageID: assistantMsgID,
+					Ordinal:   nextPartOrd,
+					Kind:      storage.PartKindText,
+					Content:   ev.TextDelta,
+				}); err != nil {
+					return err
+				}
+				nextPartOrd++
+			}
+
+			payload, _ := json.Marshal(map[string]any{
+				"messageId": assistantMsgID,
+				"delta":     ev.TextDelta,
+			})
+			committedEvent = storage.RunEvent{
+				RunID:     run.ID,
+				Seq:       currentSeq,
+				Kind:      storage.EventMessageAppended,
+				Payload:   payload,
+				CreatedAt: time.Now().UTC(),
+			}
+			return tx.Runs().AppendEvent(ctx, committedEvent)
+		})
+		if err != nil {
+			return err
+		}
+		ar.broadcast(committedEvent)
+		return nil
+	})
+
+	nextSeq := seq + 1
+	if outcome.Err == nil {
+		m.finishRun(bg, ar, run.ID, assistantMsgID, storage.RunStatusCompleted, storage.EventRunCompleted, "", nextSeq)
+		return
+	}
+	if outcome.Err.Code == apperr.CodeRunCancelled {
+		m.finishRun(bg, ar, run.ID, assistantMsgID, storage.RunStatusCancelled, storage.EventRunCancelled, apperr.CodeRunCancelled, nextSeq)
+		return
+	}
+	code := outcome.Err.Code
+	if code == "" {
+		code = apperr.CodeProviderUnavailable
+	}
+	m.finishRun(bg, ar, run.ID, assistantMsgID, storage.RunStatusFailed, storage.EventRunFailed, code, nextSeq)
+}
+
+func (m *Manager) finishRun(
+	ctx context.Context,
+	ar *activeRun,
+	runID string,
+	assistantMsgID string,
+	toStatus storage.RunStatus,
+	evKind storage.RunEventKind,
+	errCode apperr.Code,
+	seq int64,
+) {
+	if !CanTransition(storage.RunStatusRunning, toStatus) {
+		return
+	}
+	var errCodePtr *string
+	if errCode != "" {
+		s := string(errCode)
+		errCodePtr = &s
+	}
+
+	var committedEvent storage.RunEvent
+	err := m.store.WithinTx(ctx, func(ctx context.Context, tx storage.Tx) error {
+		if err := tx.Runs().UpdateStatus(ctx, runID, storage.RunStatusRunning, toStatus, errCodePtr); err != nil {
+			return err
+		}
+		if assistantMsgID != "" {
+			var state storage.CompletionState
+			switch toStatus {
+			case storage.RunStatusCompleted:
+				state = storage.CompletionComplete
+			case storage.RunStatusCancelled:
+				state = storage.CompletionCancelled
+			default:
+				state = storage.CompletionFailed
+			}
+			if err := tx.Messages().UpdateCompletionState(ctx, assistantMsgID, state); err != nil {
+				return err
+			}
+		}
+		payload, _ := json.Marshal(map[string]any{
+			"status":    toStatus,
+			"messageId": assistantMsgID,
+			"errorCode": errCode,
+		})
+		committedEvent = storage.RunEvent{
+			RunID:     runID,
+			Seq:       seq,
+			Kind:      evKind,
+			Payload:   payload,
+			CreatedAt: time.Now().UTC(),
+		}
+		return tx.Runs().AppendEvent(ctx, committedEvent)
+	})
+	if err == nil {
+		ar.broadcast(committedEvent)
+	}
+}
+
+type runSubscription struct {
+	events chan storage.RunEvent
+	cancel context.CancelFunc
+}
+
+func (s *runSubscription) Events() <-chan storage.RunEvent { return s.events }
+func (s *runSubscription) Close()                          { s.cancel() }
+
+func (m *Manager) WatchRun(subCtx context.Context, runID string, afterSeq int64) (Subscription, error) {
+	run, err := m.store.Runs().Get(subCtx, runID)
+	if err != nil {
+		if errors.Is(err, sql.ErrNoRows) {
+			return nil, apperr.New(apperr.CodeStorageUnavailable, "run.not_found")
+		}
+		return nil, err
+	}
+
+	// Register live subscriber BEFORE reading committed events so no gap can occur.
+	liveCh := make(chan storage.RunEvent, 32)
+	m.mu.Lock()
+	ar := m.active[runID]
+	attached := ar != nil && ar.addSub(liveCh)
+	m.mu.Unlock()
+
+	committed, err := m.store.Runs().ListEventsAfter(subCtx, runID, afterSeq)
+	if err != nil {
+		if attached && ar != nil {
+			ar.removeSub(liveCh)
+		}
+		return nil, err
+	}
+
+	ctx, cancel := context.WithCancel(subCtx)
+	out := make(chan storage.RunEvent, 32)
+
+	go func() {
+		defer close(out)
+		defer func() {
+			if attached && ar != nil {
+				ar.removeSub(liveCh)
+			}
+		}()
+
+		lastSeq := afterSeq
+		for _, ev := range committed {
+			if ev.Seq <= lastSeq {
+				continue
+			}
+			select {
+			case out <- ev:
+				lastSeq = ev.Seq
+			case <-ctx.Done():
+				return
+			}
+			if isTerminalEvent(ev.Kind) {
+				return
+			}
+		}
+
+		if run.Status.IsTerminal() || !attached {
+			return
+		}
+
+		for {
+			select {
+			case <-ctx.Done():
+				return
+			case ev, ok := <-liveCh:
+				if !ok {
+					return
+				}
+				if ev.Seq <= lastSeq {
+					continue
+				}
+				select {
+				case out <- ev:
+					lastSeq = ev.Seq
+				case <-ctx.Done():
+					return
+				}
+				if isTerminalEvent(ev.Kind) {
+					return
+				}
+			}
+		}
+	}()
+
+	return &runSubscription{events: out, cancel: cancel}, nil
+}
+
+func isTerminalEvent(kind storage.RunEventKind) bool {
+	switch kind {
+	case storage.EventRunCompleted, storage.EventRunFailed, storage.EventRunCancelled, storage.EventRunInterrupted:
+		return true
+	default:
+		return false
+	}
+}
+
+func (m *Manager) CancelRun(ctx context.Context, runID string) (storage.RunStatus, error) {
+	run, err := m.store.Runs().Get(ctx, runID)
+	if err != nil {
+		if errors.Is(err, sql.ErrNoRows) {
+			return "", apperr.New(apperr.CodeStorageUnavailable, "run.not_found")
+		}
+		return "", err
+	}
+	if run.Status.IsTerminal() {
+		return run.Status, nil
+	}
+
+	m.mu.Lock()
+	ar := m.active[runID]
+	m.mu.Unlock()
+	if ar != nil {
+		ar.cancel()
+		return storage.RunStatusCancelled, nil
+	}
+
+	// If queued without an active worker, transition directly to cancelled.
+	if CanTransition(run.Status, storage.RunStatusCancelled) {
+		code := string(apperr.CodeRunCancelled)
+		_ = m.store.WithinTx(ctx, func(ctx context.Context, tx storage.Tx) error {
+			if err := tx.Runs().UpdateStatus(ctx, runID, run.Status, storage.RunStatusCancelled, &code); err != nil {
+				return err
+			}
+			payload, _ := json.Marshal(map[string]any{"status": storage.RunStatusCancelled})
+			return tx.Runs().AppendEvent(ctx, storage.RunEvent{
+				RunID:     runID,
+				Seq:       run.LastSeq + 1,
+				Kind:      storage.EventRunCancelled,
+				Payload:   payload,
+				CreatedAt: time.Now().UTC(),
+			})
+		})
+	}
+	updated, err := m.store.Runs().Get(ctx, runID)
+	if err != nil {
+		return "", err
+	}
+	return updated.Status, nil
+}
+
+func (m *Manager) RecoverInterrupted(ctx context.Context) error {
+	activeRuns, err := m.store.Runs().ListActive(ctx)
+	if err != nil {
+		return err
+	}
+	code := string(apperr.CodeRunInterrupted)
+	for _, run := range activeRuns {
+		if !CanTransition(run.Status, storage.RunStatusInterrupted) {
+			continue
+		}
+		err := m.store.WithinTx(ctx, func(ctx context.Context, tx storage.Tx) error {
+			if err := tx.Runs().UpdateStatus(ctx, run.ID, run.Status, storage.RunStatusInterrupted, &code); err != nil {
+				if errors.Is(err, sql.ErrNoRows) {
+					return nil
+				}
+				return err
+			}
+			msgs, err := tx.Messages().ListByConversation(ctx, run.ConversationID)
+			if err != nil {
+				return err
+			}
+			for _, msg := range msgs {
+				if msg.ProducingRunID != nil && *msg.ProducingRunID == run.ID && msg.CompletionState == storage.CompletionPending {
+					if err := tx.Messages().UpdateCompletionState(ctx, msg.ID, storage.CompletionInterrupted); err != nil {
+						return err
+					}
+				}
+			}
+			payload, _ := json.Marshal(map[string]any{"status": storage.RunStatusInterrupted})
+			return tx.Runs().AppendEvent(ctx, storage.RunEvent{
+				RunID:     run.ID,
+				Seq:       run.LastSeq + 1,
+				Kind:      storage.EventRunInterrupted,
+				Payload:   payload,
+				CreatedAt: time.Now().UTC(),
+			})
+		})
+		if err != nil {
+			return err
+		}
+	}
+	return nil
+}

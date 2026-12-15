@@ -108,6 +108,17 @@ describe("desktop chat bridge adapter", () => {
         cursorSeq: 0,
       })),
       deleteConversation: vi.fn(async () => {}),
+      startRun: vi.fn(async () => "run_1"),
+      listRunEvents: vi.fn(async () => [
+        {
+          runId: "run_1",
+          seq: 2,
+          kind: "message.appended" as const,
+          payload: "",
+          createdAt: "2026-12-15T12:00:01Z",
+        },
+      ]),
+      cancelRun: vi.fn(async () => "cancelled" as const),
     };
 
     const client = createMyGoConversationClient(bindings);
@@ -119,6 +130,24 @@ describe("desktop chat bridge adapter", () => {
 
     const snap = await client.getConversation("conv_new");
     expect(snap.id).toBe("conv_new");
+
+    const runId = await client.startRun({
+      clientRequestId: "req_1",
+      conversationId: "conv_new",
+      expectedRevision: 1,
+      intent: "send",
+      content: "Hello",
+      providerId: "fixture",
+      modelId: "fixture-text",
+    });
+    expect(runId).toBe("run_1");
+
+    const events = await client.listRunEvents("run_1", 1);
+    expect(events).toHaveLength(1);
+    expect(events[0]?.seq).toBe(2);
+
+    const status = await client.cancelRun("run_1");
+    expect(status).toBe("cancelled");
 
     const switched = await client.selectBranch({
       conversationId: "conv_new",

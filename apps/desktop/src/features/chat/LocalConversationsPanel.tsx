@@ -1,8 +1,20 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { createMyGoConversationClient, isNotFoundError, type ConversationClient } from "./bridge";
 import type { ConversationSnapshot, ConversationSummary } from "./types";
 
 type LoadState = "loading" | "ready" | "error";
+
+const DEFAULT_PROVIDER_ID = "fixture";
+const DEFAULT_MODEL_ID = "fixture-text";
+
+function isTerminalKind(kind: string) {
+  return (
+    kind === "run.completed" ||
+    kind === "run.failed" ||
+    kind === "run.cancelled" ||
+    kind === "run.interrupted"
+  );
+}
 
 export function LocalConversationsPanel({ client }: { client?: ConversationClient }) {
   const gateway = useMemo(() => client ?? createMyGoConversationClient(), [client]);
@@ -10,7 +22,10 @@ export function LocalConversationsPanel({ client }: { client?: ConversationClien
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [items, setItems] = useState<ConversationSummary[]>([]);
   const [selected, setSelected] = useState<ConversationSnapshot | null>(null);
+  const [draft, setDraft] = useState("");
   const [busy, setBusy] = useState(false);
+  const [activeRunId, setActiveRunId] = useState<string | null>(null);
+  const pendingReqRef = useRef<{ content: string; id: string } | null>(null);
 
   const reloadList = useCallback(async () => {
     setState("loading");
@@ -66,13 +81,95 @@ export function LocalConversationsPanel({ client }: { client?: ConversationClien
     try {
       const snap = await gateway.getConversation(id);
       setSelected(snap);
+      setActiveRunId(snap.activeRun?.id ?? null);
     } catch (error) {
       if (isNotFoundError(error)) {
         setSelected(null);
+        setActiveRunId(null);
         await reloadList();
         return;
       }
       setErrorMessage(error instanceof Error ? error.message : "无法打开对话");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  useEffect(() => {
+    if (!activeRunId || !selected) return;
+    let active = true;
+    const convId = selected.id;
+    let cursor = selected.cursorSeq;
+
+    const timer = window.setInterval(() => {
+      void (async () => {
+        try {
+          const events = await gateway.listRunEvents(activeRunId, cursor);
+          if (!active || events.length === 0) return;
+          cursor = events[events.length - 1]!.seq;
+          const snap = await gateway.getConversation(convId);
+          if (!active) return;
+          setSelected(snap);
+          if (events.some((ev) => isTerminalKind(ev.kind)) || !snap.activeRun) {
+            setActiveRunId(null);
+          }
+        } catch {
+          // Next poll or manual refresh will recover.
+        }
+      })();
+    }, 120);
+
+    return () => {
+      active = false;
+      window.clearInterval(timer);
+    };
+  }, [activeRunId, gateway, selected]);
+
+  async function handleSend() {
+    if (!selected) return;
+    const trimmed = draft.trim();
+    if (!trimmed) return;
+
+    const reqId =
+      pendingReqRef.current?.content === trimmed
+        ? pendingReqRef.current.id
+        : (pendingReqRef.current = { content: trimmed, id: crypto.randomUUID() }).id;
+
+    setBusy(true);
+    setErrorMessage(null);
+    try {
+      const runId = await gateway.startRun({
+        clientRequestId: reqId,
+        conversationId: selected.id,
+        expectedRevision: selected.selectionRevision,
+        intent: "send",
+        content: trimmed,
+        providerId: DEFAULT_PROVIDER_ID,
+        modelId: DEFAULT_MODEL_ID,
+      });
+      pendingReqRef.current = null;
+      setDraft("");
+      setActiveRunId(runId);
+      const snap = await gateway.getConversation(selected.id);
+      setSelected(snap);
+      if (!snap.activeRun) setActiveRunId(null);
+    } catch (error) {
+      setErrorMessage(error instanceof Error ? error.message : "发送失败");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function handleCancel() {
+    if (!activeRunId || !selected) return;
+    setBusy(true);
+    try {
+      await gateway.cancelRun(activeRunId);
+      const snap = await gateway.getConversation(selected.id);
+      setSelected(snap);
+      if (!snap.activeRun) setActiveRunId(null);
+    } catch (error) {
+      setErrorMessage(error instanceof Error ? error.message : "停止失败");
     } finally {
       setBusy(false);
     }
@@ -145,7 +242,7 @@ export function LocalConversationsPanel({ client }: { client?: ConversationClien
       ) : selected ? (
         <div className="mt-3 space-y-2">
           {selected.selectedPath.length === 0 ? (
-            <p className="text-xs text-secondary">暂无消息记录（发送与流式回复将在下一步接入）。</p>
+            <p className="text-xs text-secondary">输入一条问题，体验本地离线持久化对话。</p>
           ) : (
             <ul className="space-y-2">
               {selected.selectedPath.map((msg) => {
@@ -167,6 +264,41 @@ export function LocalConversationsPanel({ client }: { client?: ConversationClien
               })}
             </ul>
           )}
+          <div className="flex items-end gap-2 pt-1">
+            <textarea
+              rows={2}
+              value={draft}
+              onChange={(event) => setDraft(event.target.value)}
+              onKeyDown={(event) => {
+                if (event.key === "Enter" && !event.shiftKey && !event.nativeEvent.isComposing) {
+                  event.preventDefault();
+                  void handleSend();
+                }
+              }}
+              placeholder="输入消息…（Enter 发送，Shift+Enter 换行）"
+              aria-label="消息输入框"
+              className="min-w-0 flex-1 resize-none rounded-xl border border-line bg-canvas px-3 py-2 text-xs text-ink outline-none focus:border-accent"
+            />
+            {activeRunId ? (
+              <button
+                type="button"
+                disabled={busy}
+                onClick={() => void handleCancel()}
+                className="shrink-0 rounded-xl border border-line bg-hover px-3 py-2 text-xs font-medium text-ink hover:border-accent disabled:opacity-50"
+              >
+                停止
+              </button>
+            ) : (
+              <button
+                type="button"
+                disabled={busy || draft.trim().length === 0}
+                onClick={() => void handleSend()}
+                className="shrink-0 rounded-xl bg-ink px-3 py-2 text-xs font-medium text-canvas hover:opacity-90 disabled:opacity-50"
+              >
+                发送
+              </button>
+            )}
+          </div>
         </div>
       ) : items.length === 0 ? (
         <p className="mt-3 text-xs text-secondary">暂无本地对话，点击“新建对话”开始。</p>

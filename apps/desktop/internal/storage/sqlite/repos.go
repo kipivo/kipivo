@@ -438,6 +438,16 @@ func (r *messageRepo) SetLocalEdit(ctx context.Context, conversationID string, m
 	return nil
 }
 
+func (r *messageRepo) UpdateCompletionState(ctx context.Context, messageID string, state storage.CompletionState) error {
+	_, err := r.q.ExecContext(ctx, `
+		UPDATE messages SET completion_state = ? WHERE id = ?
+	`, string(state), messageID)
+	if err != nil {
+		return wrapStorageErr("storage.message_completion_update_failed", err)
+	}
+	return nil
+}
+
 func (r *messageRepo) AppendPart(ctx context.Context, part storage.MessagePart) error {
 	_, err := r.q.ExecContext(ctx, `
 		INSERT INTO message_parts (message_id, ordinal, kind, content)
@@ -550,6 +560,29 @@ func (r *runRepo) FindActiveByConversation(ctx context.Context, conversationID s
 		return nil, err
 	}
 	return &run, nil
+}
+
+func (r *runRepo) ListActive(ctx context.Context) ([]storage.Run, error) {
+	rows, err := r.q.QueryContext(ctx, `
+		SELECT `+selectRunColumns+`
+		FROM runs
+		WHERE status IN ('queued', 'running', 'waiting_approval')
+		ORDER BY created_at ASC, id ASC
+	`)
+	if err != nil {
+		return nil, wrapStorageErr("storage.run_list_active_failed", err)
+	}
+	defer rows.Close()
+
+	var runs []storage.Run
+	for rows.Next() {
+		run, err := scanRun(rows)
+		if err != nil {
+			return nil, err
+		}
+		runs = append(runs, run)
+	}
+	return runs, rows.Err()
 }
 
 func (r *runRepo) ListUnattachedTerminalByInput(ctx context.Context, inputMessageIDs []string) ([]storage.Run, error) {
