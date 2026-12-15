@@ -1,0 +1,305 @@
+apps/desktop/account_bridge.go
+  s_3dcbf66d763c93::t_44a24ef5171455 75-76,80-81,211
+  s_3dcbf66d763c93::t_6eb93bf6b2f9be 64,71-74,77-79,204-210
+  s_3dcbf66d763c93::t_fc2a003436ed66 212-213
+docs/plans/0.1.1.md
+  s_3dcbf66d763c93::t_9032f8a289f3ad 5-7
+apps/desktop/internal/agent/preview.go
+  s_3dcbf66d763c93::t_d9878ce927f35e 1,12-13,16-25,29-36,40-106,113,143
+  s_3dcbf66d763c93::t_104716cf61dcb0 2-11,14-15,26-28,37-39,107-112,114-142
+apps/desktop/src/features/chat/types.ts
+  s_3dcbf66d763c93::t_b6ad7d3e767eff 136
+  s_3dcbf66d763c93::t_89ebd98f8c4ac2 72
+  s_3dcbf66d763c93::t_b80fb8f0811c48 104
+apps/desktop/src/features/chat/usage.ts
+  s_3dcbf66d763c93::t_b6ad7d3e767eff 1-5,8-13,15,17-19,21-23,25,27-29
+  s_3dcbf66d763c93::t_98f38e32fcaf3a 6-7,14,16,20,24,26
+apps/desktop/src/features/chat/MessageHistory.tsx
+  s_3dcbf66d763c93::t_5501bbab91199d 2
+  s_3dcbf66d763c93::t_23d6845ebff610 3-4,13-18,36-37,86-96,257
+  s_3dcbf66d763c93::t_b6ad7d3e767eff 1,5-9,11-12,19-26,28-34,38-63,68-72,74-85,99-119,121-140,146-149,152-159,161-178,180-181,183-204,207-209,211,213-225,234-243,245-256,258-267,269-275,277-290
+  s_3dcbf66d763c93::t_5dd7d95b1c34fa 35,64-67,97,276
+  s_3dcbf66d763c93::t_74308b8f7fa0f3 141-143
+  s_3dcbf66d763c93::t_8be9e26de5c6d7 226-233
+  s_3dcbf66d763c93::t_7ffdee284b4ab9 10,120,150-151,160,179,182,205-206,210,212,244,268
+  s_3dcbf66d763c93::t_b80fb8f0811c48 144-145
+  s_3dcbf66d763c93::t_98f38e32fcaf3a 27,73,98
+docs/storage.md
+  s_3dcbf66d763c93::t_faaacf3d3edb2d 13
+apps/desktop/internal/agent/tools_test.go
+  s_3dcbf66d763c93::t_ff709ba53c6d9f 837-870
+docs/plans/0.1.8.md
+  s_3dcbf66d763c93::t_5b2825d2caee83 15-24,32-39,59-67
+  s_3dcbf66d763c93::t_d4b7909e83651c 11-12
+  s_3dcbf66d763c93::t_16c0b88e3700d3 1-10,13-14,25,28-31,40-58,68-77
+  s_3dcbf66d763c93::t_fa6537d2bedc3d 26
+  s_3dcbf66d763c93::t_faaacf3d3edb2d 27
+apps/desktop/src/features/providers/ProviderPanel.tsx
+  s_3dcbf66d763c93::t_0b0f39817961ec 4-6,33-61,64-65,67-73,93,110-111,117,196,203,212,280
+  s_3dcbf66d763c93::t_8e05f910a7736c 97-101
+  s_3dcbf66d763c93::t_98f38e32fcaf3a 31-32,66,120
+  s_3dcbf66d763c93::t_b6ad7d3e767eff 1-3,7-30,62-63,74-92,94-96,102-109,112-116,118-119,121-195,197-202,204-211,213-279
+apps/desktop/research_e2e_test.go
+  s_3dcbf66d763c93::t_b80fb8f0811c48 153-156,171-173
+  s_3dcbf66d763c93::t_083a98a261cfe3 174,197-200,203-209,230
+  s_3dcbf66d763c93::t_98f38e32fcaf3a 87,118-121,202,210-211,227-229
+apps/desktop/internal/scheduler/scheduler.go
+  s_3dcbf66d763c93::t_7f266f83bb7c80 183-184,235,237,241
+  s_3dcbf66d763c93::t_e93187b6720b5d 26,148,157-159,182,185-192,212-213,216-218,236,277-279,358-361,364-397
+  s_3dcbf66d763c93::t_fb754c211d1b70 357,362-363,398
+apps/desktop/internal/storage/sqlite/schedules.go
+  s_3dcbf66d763c93::t_46a9a1c788cecd 248-252,272
+  s_3dcbf66d763c93::t_fb754c211d1b70 297-299,302,311
+  s_3dcbf66d763c93::t_e93187b6720b5d 300-301,303-310
+apps/desktop/internal/account/sessions.go
+  s_3dcbf66d763c93::t_a5b8c6998487f4 1-52
+  s_3dcbf66d763c93::t_b098ed864c4f7b 53-76
+apps/desktop/src/features/bots/BotPanel.tsx
+  s_3dcbf66d763c93::t_0b0f39817961ec 21-68,71-133,136-189,225,260,262,269,277,289,293,329,333,351,375,387-388,394,403-404
+  s_3dcbf66d763c93::t_b6ad7d3e767eff 1-20,69-70,134-135,190-224,226-259,261,263-268,270-276,278-288,290-292,294-328,330-332,334-350,352-374,376-386,389-393,395-402,405-408
+apps/desktop/src/features/conversations/ConversationSidebar.tsx
+  s_3dcbf66d763c93::t_b6ad7d3e767eff 1-23,27-28,35-36,42-63,65-79,81-120,126-140
+  s_3dcbf66d763c93::t_0b0f39817961ec 24-26,30-34,37-41,80
+  s_3dcbf66d763c93::t_b80fb8f0811c48 29,64,121-125
+e2e/desktop.spec.ts
+  s_3dcbf66d763c93::t_b6ad7d3e767eff 55,74-94,263,401-404
+  s_3dcbf66d763c93::t_2e261e359832db 56-70,109-119,256,258-262,445-469,485-486,504-564
+  s_3dcbf66d763c93::t_74308b8f7fa0f3 100-104,108,120-124,470-484
+  s_3dcbf66d763c93::t_8e05f910a7736c 495-497
+  s_3dcbf66d763c93::t_23d6845ebff610 27,71-73,131-134,136-139,146-147,149-151,154-155,213-217,565-605
+  s_3dcbf66d763c93::t_6037d858f5b6c1 487-494,499-503
+  s_3dcbf66d763c93::t_ee6381d7aeed3c 498
+apps/desktop/package.json
+  s_3dcbf66d763c93::t_d9205c1a3266f5 21-22,25-27
+  s_3dcbf66d763c93::t_b9b4d5e8cfa185 3
+package.json
+  s_3dcbf66d763c93::t_2e261e359832db 13-14,29
+apps/desktop/src/features/chat/bridge.ts
+  s_3dcbf66d763c93::t_23d6845ebff610 27,54,150
+apps/desktop/internal/account/client.go
+  s_3dcbf66d763c93::t_44a24ef5171455 68-69,79-81,102,135,230
+  s_3dcbf66d763c93::t_f90d5e859f5466 231-232,267-269
+apps/desktop/src/features/chat/ToolTimelineView.tsx
+  s_3dcbf66d763c93::t_b6ad7d3e767eff 53-76,78,125
+apps/desktop/internal/storage/store.go
+  s_3dcbf66d763c93::t_7f266f83bb7c80 51-53
+  s_3dcbf66d763c93::t_e93187b6720b5d 93
+apps/desktop/src/features/chat/AnswerActions.tsx
+  s_3dcbf66d763c93::t_5501bbab91199d 1-5,18-23,80
+  s_3dcbf66d763c93::t_8be9e26de5c6d7 6-17,24-79
+docs/verification/0.1.15.md
+  s_3dcbf66d763c93::t_5598aee045579b 1-33
+apps/desktop/src/features/chat/conversation-state.ts
+  s_3dcbf66d763c93::t_dd0e4577f3e300 33-34
+apps/desktop/chat_bridge.go
+  s_3dcbf66d763c93::t_b8fc64edc3b1b9 356-366
+  s_3dcbf66d763c93::t_44a24ef5171455 304
+  s_3dcbf66d763c93::t_104716cf61dcb0 305,308-312,314,324-355
+  s_3dcbf66d763c93::t_3b779b4f5ff203 367-369,371
+docs/interactions.md
+  s_3dcbf66d763c93::t_30f2e1269344e3 25-28,35
+  s_3dcbf66d763c93::t_5b2825d2caee83 29-34
+  s_3dcbf66d763c93::t_faaacf3d3edb2d 38
+apps/desktop/main.go
+  s_3dcbf66d763c93::t_44a24ef5171455 106
+  s_3dcbf66d763c93::t_e93187b6720b5d 167,241-246
+apps/desktop/src/features/chat/__tests__/recovery.test.ts
+  s_3dcbf66d763c93::t_2e261e359832db 1-5,7-47
+  s_3dcbf66d763c93::t_bf8c1152872468 6
+  s_3dcbf66d763c93::t_8e05f910a7736c 52-54
+  s_3dcbf66d763c93::t_98f38e32fcaf3a 48-51,55
+apps/desktop/src/features/auth/SessionList.tsx
+  s_3dcbf66d763c93::t_b6ad7d3e767eff 1-2,4-55
+  s_3dcbf66d763c93::t_ce88b2cf772d7f 3,56
+apps/desktop/src/features/chat/tool-timeline.ts
+  s_3dcbf66d763c93::t_b6ad7d3e767eff 24-26,34,71-77,138,157-158,176-177
+apps/desktop/src/features/providers/useModels.ts
+  s_3dcbf66d763c93::t_7f9e6e7145fe4e 3-5,13,15-23,50-84
+  s_3dcbf66d763c93::t_b6ad7d3e767eff 1-2,6-12,14,25-49,85-98
+  s_3dcbf66d763c93::t_e5fe34d5991fd5 24
+apps/desktop/src/features/chat/LocalConversationsPanel.tsx
+  s_3dcbf66d763c93::t_77f2767d8c58d0 3,224
+  s_3dcbf66d763c93::t_b6ad7d3e767eff 1,4-14,16-17,23,25-42,45,47,49,51-57,59,61-62,65,67-84,86-89,93,95-107,110-112,114,116-124,126-135,138,140-157,160,162,164-176,178,180-181,183-186,189-190,197-209,218-223,225-232,234-235,237-240,242,246-250,257-267,270,273-278,281
+  s_3dcbf66d763c93::t_13b9fc2f93ee59 22,125,139
+  s_3dcbf66d763c93::t_23d6845ebff610 2,15,137,191-195,210-217,251-254,256
+apps/desktop/src/features/chat/AnswerText.tsx
+  s_3dcbf66d763c93::t_b6ad7d3e767eff 1-13,15-26
+  s_3dcbf66d763c93::t_cb17071af9762d 14
+apps/api/src/app.test.ts
+  s_3dcbf66d763c93::t_6eb93bf6b2f9be 517,542
+  s_3dcbf66d763c93::t_b6ad7d3e767eff 518-541
+ROADMAP.md
+  s_3dcbf66d763c93::t_5b2825d2caee83 15-16,18-22,26-35
+  s_3dcbf66d763c93::t_9032f8a289f3ad 3,11,13,23-25,37-38,49,57,91
+  s_3dcbf66d763c93::t_faaacf3d3edb2d 5,7,17,36,50-53,58,67-68,72-74,76
+apps/desktop/src/features/auth/WebAuthView.tsx
+  s_3dcbf66d763c93::t_b6ad7d3e767eff 5,19-32,48-54,82-83,145,147-157,187-197,207,275-280
+  s_3dcbf66d763c93::t_23d6845ebff610 14,223
+  s_3dcbf66d763c93::t_f69e9073ffbf0c 274,337
+  s_3dcbf66d763c93::t_13b9fc2f93ee59 350
+apps/desktop/account_bridge_test.go
+  s_3dcbf66d763c93::t_6483a4ff5d8c74 204-229
+  s_3dcbf66d763c93::t_80c2cf2201e4ba 231
+docs/e2e/later.md
+  s_3dcbf66d763c93::t_30f2e1269344e3 14-17,35-38
+apps/desktop/src/features/chat/__tests__/conversation-state.test.ts
+  s_3dcbf66d763c93::t_dd0e4577f3e300 3,9-10,28,37,40-42
+  s_3dcbf66d763c93::t_517cb08d1491cc 23-25,29-36,38-39,43
+apps/desktop/src/features/schedules/SchedulePanel.tsx
+  s_3dcbf66d763c93::t_b6ad7d3e767eff 1-4,17-32,48-54,70,129-130,139-195,198-207,209-221,223-230,232,234-260,262-287,291-292,295-299,302-327
+  s_3dcbf66d763c93::t_0b0f39817961ec 5-16,33-47,55-69,71-128,131-138,196-197,208,222,231,233,261,300-301
+  s_3dcbf66d763c93::t_23d6845ebff610 288-290,293-294
+tools/desktop-package.test.ts
+  s_3dcbf66d763c93::t_2e261e359832db 1-11
+apps/desktop/internal/agent/manager.go
+  s_3dcbf66d763c93::t_e93187b6720b5d 26
+apps/desktop/internal/account/sign_out.go
+  s_3dcbf66d763c93::t_5c6adcb5ea353a 1-79
+  s_3dcbf66d763c93::t_62465c59859a34 80-99
+tools/desktop-package.ts
+  s_3dcbf66d763c93::t_3617a2ec0fd263 5,11,26-27,74
+  s_3dcbf66d763c93::t_2e261e359832db 1-4,6-10,12-25,28-56,58-73
+  s_3dcbf66d763c93::t_77f2767d8c58d0 57
+apps/desktop/src/features/chat/ApprovalPicker.tsx
+  s_3dcbf66d763c93::t_23d6845ebff610 1-2,4-19,21-76
+  s_3dcbf66d763c93::t_0ea70ae02c8eaf 3,20,77
+apps/desktop/internal/chat/service.go
+  s_3dcbf66d763c93::t_b80fb8f0811c48 35
+  s_3dcbf66d763c93::t_6443a59e853484 36-39
+apps/desktop/internal/storage/records.go
+  s_3dcbf66d763c93::t_46a9a1c788cecd 95,281-282
+apps/desktop/workspace_test.go
+  s_3dcbf66d763c93::t_50a5feccbd86df 1,13,23,73-74,133,147
+  s_3dcbf66d763c93::t_519e14d9a0b4bc 2-12,14-22,24-72,75-132,134-146
+apps/desktop/src/features/home/HomeView.tsx
+  s_3dcbf66d763c93::t_13b9fc2f93ee59 21
+  s_3dcbf66d763c93::t_b6ad7d3e767eff 9-20,22-34
+  s_3dcbf66d763c93::t_e5fe34d5991fd5 8
+apps/desktop/internal/chat/impl.go
+  s_3dcbf66d763c93::t_6483a4ff5d8c74 100-101
+  s_3dcbf66d763c93::t_b80fb8f0811c48 67-74
+  s_3dcbf66d763c93::t_a30984bbd7c14c 78,94-99,102-105,113,132,141,171,173,176
+apps/desktop/schedules_bridge.go
+  s_3dcbf66d763c93::t_fb754c211d1b70 202,236
+  s_3dcbf66d763c93::t_e93187b6720b5d 7,9-10,34-39,203-235
+  s_3dcbf66d763c93::t_2162a8e235389e 237-238
+docs/plans/0.1.10-0.1.15.md
+  s_3dcbf66d763c93::t_faaacf3d3edb2d 5,53,69,71-73
+  s_3dcbf66d763c93::t_9babc67ecb2a6f 1-4,6-52,54-68,70
+apps/desktop/src/mygo.gen.ts
+  s_3dcbf66d763c93::t_e93187b6720b5d 99-106,156-163,301,420-425,450,533-536,541,561-562,622-623,626,634-637,640,655
+  s_3dcbf66d763c93::t_74308b8f7fa0f3 463
+  s_3dcbf66d763c93::t_2162a8e235389e 621
+  s_3dcbf66d763c93::t_9469443d0f832e 354-355,510-511
+docs/README.md
+  s_3dcbf66d763c93::t_9032f8a289f3ad 9-10,17-18
+  s_3dcbf66d763c93::t_faaacf3d3edb2d 5,16
+  s_3dcbf66d763c93::t_5b2825d2caee83 11,13-15
+  s_3dcbf66d763c93::t_6f79b6924e6455 12
+apps/desktop/src/features/chat/MessageComposer.tsx
+  s_3dcbf66d763c93::t_b6ad7d3e767eff 1,5,18,33,79,101
+apps/desktop/internal/scheduler/g7_test.go
+  s_3dcbf66d763c93::t_519e14d9a0b4bc 155-193
+docs/plans/0.1.9.md
+  s_3dcbf66d763c93::t_faaacf3d3edb2d 9,20,36-37,39
+  s_3dcbf66d763c93::t_5b2825d2caee83 32-35
+  s_3dcbf66d763c93::t_fcc37087040900 1-8,10-19,21-31,38,40-47
+apps/desktop/model_settings.go
+  s_3dcbf66d763c93::t_d9878ce927f35e 69,85,91,95,99,103,110,120,123-124,127,129,149,151-152
+  s_3dcbf66d763c93::t_104716cf61dcb0 70-83,113-118,125-126,128,130-148,150,153-156,158
+apps/desktop/internal/storage/sqlite/schema.go
+  s_3dcbf66d763c93::t_89ebd98f8c4ac2 5,273-282
+apps/desktop/src/features/chat/ContextPreview.tsx
+  s_3dcbf66d763c93::t_b6ad7d3e767eff 1-63
+apps/desktop/provider_bridge.go
+  s_3dcbf66d763c93::t_6483a4ff5d8c74 185-190
+apps/desktop/src/features/chat/useCleanup.ts
+  s_3dcbf66d763c93::t_b6ad7d3e767eff 1-26
+  s_3dcbf66d763c93::t_e5fe34d5991fd5 27
+docs/plans/0.1.7.md
+  s_3dcbf66d763c93::t_faaacf3d3edb2d 21,40
+  s_3dcbf66d763c93::t_2f0f8c1cbddc41 1-10,16-20,22,29-31,33-39,41,50-61,64-65
+  s_3dcbf66d763c93::t_5b2825d2caee83 11-15,23-28,42-49
+  s_3dcbf66d763c93::t_d4b7909e83651c 32,62-63
+apps/desktop/src/features/chat/useRunSubscription.ts
+  s_3dcbf66d763c93::t_b6ad7d3e767eff 1-3,5-12,16-80
+  s_3dcbf66d763c93::t_23907e9f29830b 4,13-15,81
+apps/desktop/internal/account/client_test.go
+  s_3dcbf66d763c93::t_44a24ef5171455 99
+apps/desktop/src/features/chat/MarkdownBody.tsx
+  s_3dcbf66d763c93::t_b6ad7d3e767eff 1-12,14-59
+  s_3dcbf66d763c93::t_49a87e08abe837 13,60
+apps/desktop/src/features/settings/SettingsDialog.tsx
+  s_3dcbf66d763c93::t_e5fe34d5991fd5 46
+  s_3dcbf66d763c93::t_23d6845ebff610 15-21
+  s_3dcbf66d763c93::t_b6ad7d3e767eff 2-12,14,22-45
+  s_3dcbf66d763c93::t_13b9fc2f93ee59 1,13
+apps/desktop/internal/provider/keychain_darwin.go
+  s_3dcbf66d763c93::t_44a24ef5171455 8,15-20,73-75,88
+  s_3dcbf66d763c93::t_3cc94b5ac91622 86-87
+apps/desktop/src/features/conversations/useConversationList.ts
+  s_3dcbf66d763c93::t_74308b8f7fa0f3 40,43
+  s_3dcbf66d763c93::t_3dc0d71e9fd77b 1,15,17-38,41-42,44,54,56
+  s_3dcbf66d763c93::t_b0fe659fee163c 2-14,16,39,45-53,55,57-59
+apps/desktop/internal/agent/runner.go
+  s_3dcbf66d763c93::t_dc15dcb8652a9b 825-833
+  s_3dcbf66d763c93::t_104716cf61dcb0 679-680
+  s_3dcbf66d763c93::t_d9878ce927f35e 582-586,834
+  s_3dcbf66d763c93::t_e93187b6720b5d 344-346,379-381,590,633-643
+apps/desktop/src/features/chat/useAttachments.ts
+  s_3dcbf66d763c93::t_8be9e26de5c6d7 1,5-8,10-14,52,73
+  s_3dcbf66d763c93::t_5501bbab91199d 2-4,9,15-51,53-72,74-82
+apps/desktop/src/features/chat/useConversation.ts
+  s_3dcbf66d763c93::t_b6ad7d3e767eff 3-8,14-20,38-41,48,51,53-70,98,129-132,134,136-140,143-158,165-169,171-175,192,194-205,208,247-263,299-309,313-314,324-333,335-340,343-358,363-364,366
+  s_3dcbf66d763c93::t_8be9e26de5c6d7 43-46
+  s_3dcbf66d763c93::t_46a9a1c788cecd 170
+  s_3dcbf66d763c93::t_98f38e32fcaf3a 310-312,334
+  s_3dcbf66d763c93::t_7ffdee284b4ab9 11,21-31,71-79,81-97,100-128,209-246,264-298,316-323,365
+  s_3dcbf66d763c93::t_dd0e4577f3e300 12-13,52
+  s_3dcbf66d763c93::t_b80fb8f0811c48 9-10,32,37,80,315
+  s_3dcbf66d763c93::t_74308b8f7fa0f3 33-36
+  s_3dcbf66d763c93::t_5501bbab91199d 1-2,42,47
+  s_3dcbf66d763c93::t_3dc0d71e9fd77b 99
+  s_3dcbf66d763c93::t_23d6845ebff610 49-50,133,135,141-142,159-164,176-191,193,206-207,341-342,359-362
+apps/desktop/src/features/chat/RetryModel.tsx
+  s_3dcbf66d763c93::t_23d6845ebff610 1-3,5-8,10-72
+  s_3dcbf66d763c93::t_ba6305539615f4 4,9,73
+apps/desktop/internal/account/sign_out_test.go
+  s_3dcbf66d763c93::t_b0efdfb5b2d741 1-41
+  s_3dcbf66d763c93::t_2463b4bea9ebb7 42-64
+apps/desktop/src/features/chat/intent.ts
+  s_3dcbf66d763c93::t_b6ad7d3e767eff 1-21
+apps/desktop/src/features/chat/useDrafts.ts
+  s_3dcbf66d763c93::t_517cb08d1491cc 2-6
+  s_3dcbf66d763c93::t_46a9a1c788cecd 11,41-42
+  s_3dcbf66d763c93::t_23d6845ebff610 16,44,47
+  s_3dcbf66d763c93::t_dd0e4577f3e300 37
+  s_3dcbf66d763c93::t_6b1eed0078cf39 8-9,48
+  s_3dcbf66d763c93::t_b6ad7d3e767eff 1,7,10,12-15,17-36,38-40,43,45-46
+README.md
+  s_3dcbf66d763c93::t_faaacf3d3edb2d 7,146-148
+.github/workflows/ci.yml
+  s_3dcbf66d763c93::t_e5f83d9ca37bab 129,137-139
+apps/desktop/internal/storage/sqlite/drafts.go
+  s_3dcbf66d763c93::t_54cb281bf55b1e 1-32
+apps/desktop/mygo.json
+  s_3dcbf66d763c93::t_454523ab5f1930 4
+bun.lock
+  s_3dcbf66d763c93::t_c64a02b7951b02 42,48-49,53-54,449-450,455-462,469-470,511-512,541-542,557-558,561-568,573-574,595-596,599-600,605-606,631-634,641-642,665-670,673-674,679-684,687-690,763-764,767-768,771-860,885-886,905-906,911-912,915-922,945-946,953-954,957-958,973-976,987-998,1007-1010,1037-1038,1069-1070
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.6.24",
+  "base_commit_sha": "8ae73f8da4e8ef55e58252068e95e0e68a679d45",
+  "prompts": {},
+  "sessions": {
+    "s_3dcbf66d763c93": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a273af-0154-7a22-b00b-ab2cbe8f1840",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "Zack <heyloyep@gmail.com>"
+    }
+  }
+}
