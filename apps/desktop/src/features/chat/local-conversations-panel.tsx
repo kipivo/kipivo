@@ -1,6 +1,14 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { AuthView } from "../auth/auth-view";
-import { CalendarClock, Settings2, PanelLeft, ChevronDown } from "lucide-react";
+import {
+  CalendarClock,
+  Check,
+  ChevronDown,
+  Download,
+  PanelLeft,
+  Search,
+  Settings2,
+} from "lucide-react";
 import { KipivoIcon } from "@kipivo/ui";
 import { Bots, Schedules, events, type BotView } from "../../mygo.gen";
 import { DesktopVersion } from "../home/desktop-version";
@@ -10,8 +18,15 @@ import { ProviderPanel } from "../providers/provider-panel";
 import { useModels } from "../providers/useModels";
 import { SettingsDialog } from "../settings/settings-dialog";
 import { ConversationSidebar } from "../conversations/conversation-sidebar";
+import { SearchDialog } from "../conversations/search-dialog";
 import { createMyGoConversationClient, type ConversationClient } from "./bridge";
+import {
+  downloadMarkdownFile,
+  formatConversationMarkdown,
+  sanitizeExportFilename,
+} from "./export-markdown";
 import { useConversation } from "./useConversation";
+import { useWorkspaceShortcuts } from "./useWorkspaceShortcuts";
 import { ApprovalPicker } from "./approval-picker";
 import { ContextPreview } from "./context-preview";
 import { MessageHistory } from "./message-history";
@@ -25,9 +40,11 @@ export function LocalConversationsPanel({
   workspaceId: string;
 }) {
   const gateway = useMemo(() => client ?? createMyGoConversationClient(), [client]);
-  const [panel, setPanel] = useState<"Bot" | "模型" | "定时" | "账号" | "对话" | "首次配置" | null>(
-    null,
-  );
+  const [panel, setPanel] = useState<
+    "Bot" | "模型" | "定时" | "账号" | "对话" | "首次配置" | "搜索" | null
+  >(null);
+  const [exported, setExported] = useState(false);
+  const exportTimerRef = useRef<number | null>(null);
   const [focusId, setFocusId] = useState("");
   const [bots, setBots] = useState<BotView[]>([]);
   const [botId, setBotId] = useState("");
@@ -101,6 +118,38 @@ export function LocalConversationsPanel({
     setPanel(null);
     setFocusId("");
   };
+  useEffect(() => {
+    return () => {
+      if (exportTimerRef.current !== null) {
+        window.clearTimeout(exportTimerRef.current);
+      }
+    };
+  }, []);
+  useWorkspaceShortcuts({
+    onSearch: () => setPanel((prev) => (prev === "搜索" ? null : "搜索")),
+    onNewConversation: () => {
+      if (busy) return;
+      setPanel(null);
+      void chat.handleCreate();
+    },
+    onOpenSettings: () => setPanel((prev) => (prev === "模型" ? null : "模型")),
+  });
+  function handleExportMarkdown() {
+    if (!selected) return;
+    const markdown = formatConversationMarkdown(selected, {
+      botName: bots.find((b) => b.id === selected.botId)?.name ?? currentBot?.name,
+      toolTimeline: chat.toolTimeline,
+    });
+    downloadMarkdownFile(sanitizeExportFilename(selected.title), markdown);
+    setExported(true);
+    if (exportTimerRef.current !== null) {
+      window.clearTimeout(exportTimerRef.current);
+    }
+    exportTimerRef.current = window.setTimeout(() => {
+      setExported(false);
+      exportTimerRef.current = null;
+    }, 1800);
+  }
   return (
     <section
       aria-label="本地对话"
@@ -131,10 +180,33 @@ export function LocalConversationsPanel({
             {selected?.title || "本地对话"}
           </h2>
           {selected && (
-            <button disabled={busy} onClick={chat.leave}>
-              返回列表
-            </button>
+            <>
+              <button
+                type="button"
+                title="导出为 Markdown"
+                aria-label="导出为 Markdown"
+                onClick={handleExportMarkdown}
+              >
+                {exported ? <Check size={14} /> : <Download size={14} />}
+                {exported ? "已导出" : "导出"}
+              </button>
+              <button disabled={busy} onClick={chat.leave}>
+                返回列表
+              </button>
+            </>
           )}
+          <button
+            type="button"
+            title="全局搜索 (⌘K)"
+            aria-label="全局搜索"
+            onClick={() => setPanel("搜索")}
+          >
+            <Search size={14} />
+            <span className="hidden sm:inline">搜索</span>
+            <kbd className="hidden rounded border border-line px-1 text-[10px] text-secondary sm:inline">
+              ⌘K
+            </kbd>
+          </button>
           {currentBot && (
             <button disabled={busy} className="max-w-32" onClick={() => setPanel("Bot")}>
               <span className="truncate">Bot · {currentBot.name}</span>
@@ -287,7 +359,18 @@ export function LocalConversationsPanel({
           </>
         )}
       </div>
-      {panel && (
+      {panel === "搜索" && (
+        <SearchDialog
+          bots={bots}
+          currentBotId={currentBot?.id ?? ""}
+          recentItems={chat.items}
+          onSelectConversation={(id) => {
+            void chat.handleOpen(id);
+          }}
+          onClose={close}
+        />
+      )}
+      {panel && panel !== "搜索" && (
         <SettingsDialog
           title={
             panel === "对话" ? "历史对话" : panel === "首次配置" ? "配置模型服务" : panel + "设置"

@@ -1,5 +1,6 @@
 import { useState, useRef } from "react";
 import { Chat, type SearchHit } from "../../mygo.gen";
+import { formatAppError } from "../../lib/app-error";
 import type { ConversationSummary } from "../chat/types";
 const SEARCH_LIMIT = 15;
 export function ConversationSidebar({
@@ -35,7 +36,7 @@ export function ConversationSidebar({
       const hits = await Chat.searchMessages({ query: q, botId, limit: SEARCH_LIMIT });
       if (searchVersion.current === key) setSearchHits(hits ?? []);
     } catch (error) {
-      setErrorMessage(error instanceof Error ? error.message : "本地搜索失败");
+      setErrorMessage(formatAppError(error, "本地搜索失败"));
     }
   }
 
