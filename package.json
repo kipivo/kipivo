@@ -1,5 +1,5 @@
 {
-  "name": "kipivo",
+  "name": "@kipivo/monorepo",
   "private": true,
   "workspaces": [
     "apps/*",
@@ -29,7 +29,7 @@
     "check:agent": "turbo run typecheck:tools test:tools",
     "check": "bun run version:check && bun run lint && bun run format:check && bun run db:check && turbo run typecheck typecheck:tools test test:tools build:web api#build",
     "hooks:install": "bun run lefthook validate && git config --local extensions.worktreeConfig true && git config --worktree core.hooksPath .githooks",
-    "commitlint": "commitlint",
+    "commitlint": "bun tools/commitlint.ts",
     "dev:api": "bun run --cwd apps/api dev",
     "test:api": "bun run --cwd apps/api test",
     "build:api": "turbo run build --filter=api",
@@ -39,13 +39,13 @@
     "db:migrate": "bun run --cwd packages/db db:migrate"
   },
   "devDependencies": {
-    "@commitlint/cli": "21.3.0",
     "@commitlint/config-conventional": "21.3.0",
-    "@playwright/test": "1.65.2",
+    "@commitlint/core": "21.3.0",
+    "@playwright/test": "1.66.0",
     "@types/bun": "1.4.5",
     "lefthook": "2.3.3",
-    "oxfmt": "0.82.0",
-    "oxlint": "1.97.0",
+    "oxfmt": "0.83.0",
+    "oxlint": "1.98.0",
     "turbo": "2.11.14",
     "typescript": "7.0.2",
     "vitest": "5.1.2",
