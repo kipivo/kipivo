@@ -1,0 +1,16 @@
+apps/desktop/internal/account/sync_queue.go
+  h_f0766e80fd3864 1-243
+apps/desktop/internal/account/sync_queue_test.go
+  h_f0766e80fd3864 1-163
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.6.24",
+  "base_commit_sha": "a8903052830d685f19b48c24661af1d751a7bc89",
+  "prompts": {},
+  "humans": {
+    "h_f0766e80fd3864": {
+      "author": "Zack <heyloyep@gmail.com>"
+    }
+  }
+}
