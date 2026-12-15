@@ -14,15 +14,27 @@ export default defineConfig(({ isPreview }) => ({
     tanstackStart({
       // MyGo serves the prerendered entry and client assets without a JS server.
       prerender: { enabled: true, autoStaticPathsDiscovery: false, crawlLinks: false },
-      pages: [{ path: "/" }],
+      pages: [{ path: "/" }, { path: "/login" }],
     }),
     react(),
   ],
   server: {
     host: "127.0.0.1",
     watch: { ignored: ["**/.mygo/**", "**/build/**", "**/dist/**"] },
+    proxy: {
+      "/api": {
+        target: "http://127.0.0.1:3001",
+        changeOrigin: true,
+      },
+    },
   },
   preview: {
     host: "127.0.0.1",
+    proxy: {
+      "/api": {
+        target: "http://127.0.0.1:3001",
+        changeOrigin: true,
+      },
+    },
   },
 }));

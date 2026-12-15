@@ -11,6 +11,7 @@
 import { Route as rootRouteImport } from './routes/__root'
 import { Route as appLayoutRouteRouteImport } from './routes/(app)/_layout/route'
 import { Route as appLayoutIndexRouteImport } from './routes/(app)/_layout/index'
+import { Route as appLayoutLoginRouteImport } from './routes/(app)/_layout/login'
 
 const appLayoutRouteRoute = appLayoutRouteRouteImport.update({
   id: '/(app)/_layout',
@@ -21,24 +22,32 @@ const appLayoutIndexRoute = appLayoutIndexRouteImport.update({
   path: '/',
   getParentRoute: () => appLayoutRouteRoute,
 } as any)
+const appLayoutLoginRoute = appLayoutLoginRouteImport.update({
+  id: '/login',
+  path: '/login',
+  getParentRoute: () => appLayoutRouteRoute,
+} as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof appLayoutIndexRoute
+  '/login': typeof appLayoutLoginRoute
 }
 export interface FileRoutesByTo {
+  '/login': typeof appLayoutLoginRoute
   '/': typeof appLayoutIndexRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/(app)/_layout': typeof appLayoutRouteRouteWithChildren
+  '/(app)/_layout/login': typeof appLayoutLoginRoute
   '/(app)/_layout/': typeof appLayoutIndexRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
-  fullPaths: '/'
+  fullPaths: '/' | '/login'
   fileRoutesByTo: FileRoutesByTo
-  to: '/'
-  id: '__root__' | '/(app)/_layout' | '/(app)/_layout/'
+  to: '/login' | '/'
+  id: '__root__' | '/(app)/_layout' | '/(app)/_layout/login' | '/(app)/_layout/'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
@@ -61,14 +70,23 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof appLayoutIndexRouteImport
       parentRoute: typeof appLayoutRouteRoute
     }
+    '/(app)/_layout/login': {
+      id: '/(app)/_layout/login'
+      path: '/login'
+      fullPath: '/login'
+      preLoaderRoute: typeof appLayoutLoginRouteImport
+      parentRoute: typeof appLayoutRouteRoute
+    }
   }
 }
 
 interface appLayoutRouteRouteChildren {
+  appLayoutLoginRoute: typeof appLayoutLoginRoute
   appLayoutIndexRoute: typeof appLayoutIndexRoute
 }
 
 const appLayoutRouteRouteChildren: appLayoutRouteRouteChildren = {
+  appLayoutLoginRoute: appLayoutLoginRoute,
   appLayoutIndexRoute: appLayoutIndexRoute,
 }
 
