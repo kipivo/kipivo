@@ -1,0 +1,65 @@
+internal/provider/file_store.go
+  s_a31e19a981a790::t_97727f4b7f4ddb 52
+  s_a31e19a981a790::t_b7f85991ccbb88 28,33-39,240-243,246,248,251-253,305,309,312-313
+  s_a31e19a981a790::t_047cb94406abdd 29-30
+  s_a31e19a981a790::t_7ce0111eb899f5 189-197,236,239,244-245
+  s_a31e19a981a790::t_30487c0ec3619f 53
+internal/provider/keychain_darwin_test.go
+  s_a31e19a981a790::t_b25ac32cc0013b 9-10,12-16
+  s_a31e19a981a790::t_7ce0111eb899f5 1-8,11,17-62
+internal/provider/keychain_other.go
+  s_a31e19a981a790::t_697f748563a2c8 5-6,11-12
+  s_a31e19a981a790::t_ff1505684c8bee 1
+internal/account/client.go
+  s_a31e19a981a790::t_697f748563a2c8 155-166
+internal/provider/credentials.go
+  s_a31e19a981a790::t_3cd0d163d63e99 5-6,12-33
+  s_a31e19a981a790::t_67e69a253b0b3a 34
+internal/provider/openai_test.go
+  s_a31e19a981a790::t_6943ed6d64af66 236-273
+internal/provider/provider.go
+  s_a31e19a981a790::t_3cd0d163d63e99 107
+internal/provider/legacy_vault_test.go
+  s_a31e19a981a790::t_7ce0111eb899f5 1-3,5-34,38-91,162-163
+  s_a31e19a981a790::t_06db9790534f21 164-186
+  s_a31e19a981a790::t_f56701ee72f2c6 4,92-161
+  s_a31e19a981a790::t_3211f85127c696 35-37
+internal/provider/keychain_darwin.go
+  s_a31e19a981a790::t_47d01eab557972 16,26,49,61,73,85
+internal/provider/openai.go
+  s_a31e19a981a790::t_3cd0d163d63e99 209-211
+internal/provider/dedicated_keychain_darwin.go
+  s_a31e19a981a790::t_47d01eab557972 26,196
+internal/account/client_test.go
+  s_a31e19a981a790::t_697f748563a2c8 11,291-312,314
+  s_a31e19a981a790::t_668fb5e0853001 313
+go.mod
+  s_a31e19a981a790::t_ff1505684c8bee 10
+internal/provider/legacy_vault.go
+  s_a31e19a981a790::t_47d01eab557972 1-3,12,14-19,23-25,33-34,76-77,88-89,136-137,151
+  s_a31e19a981a790::t_7ce0111eb899f5 4,6,8-9,11,13,20-22,26-32,69-71,73-75,78-80,85-87,90-92,129-130,134,138-142,149
+  s_a31e19a981a790::t_cdb50b1c1a6b4f 43,45-61,63-64,66,72,81-84
+  s_a31e19a981a790::t_047cb94406abdd 5,7,10,35-42,44,62,65,67-68,93-128,131-133,135,143-148,150
+internal/provider/keychain_linux.go
+  s_a31e19a981a790::t_ff1505684c8bee 1-192
+go.sum
+  s_a31e19a981a790::t_e760d71581aa03 15-16
+internal/provider/keychain_linux_test.go
+  s_a31e19a981a790::t_46edb34c71456b 1-103
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.6.24",
+  "base_commit_sha": "163a40dc20837a44c1868382b6837641cdb2a569",
+  "prompts": {},
+  "sessions": {
+    "s_a31e19a981a790": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a27a5b-34ab-7433-aab9-143627af84a8",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "Zack <heyloyep@gmail.com>"
+    }
+  }
+}
