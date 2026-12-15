@@ -80,7 +80,7 @@ export function SearchDialog({
     };
   }, []);
 
-  function scheduleSearch(nextQuery: string, nextScope: SearchScope) {
+  function scheduleSearch(nextQuery: string, nextScope: SearchScope, immediate = false) {
     const state = searchStateRef.current;
     if (state.timer !== null) {
       window.clearTimeout(state.timer);
@@ -98,7 +98,7 @@ export function SearchDialog({
 
     setLoading(true);
     setErrorMessage(null);
-    state.timer = window.setTimeout(() => {
+    const run = () => {
       state.timer = null;
       void Chat.searchMessages({
         query: q,
@@ -118,7 +118,12 @@ export function SearchDialog({
           setErrorMessage(formatAppError(error, "本地搜索失败"));
         },
       );
-    }, SEARCH_DEBOUNCE_MS);
+    };
+    if (immediate) {
+      run();
+    } else {
+      state.timer = window.setTimeout(run, SEARCH_DEBOUNCE_MS);
+    }
   }
 
   function handleQueryChange(nextQuery: string) {
@@ -128,7 +133,7 @@ export function SearchDialog({
 
   function handleScopeChange(nextScope: SearchScope) {
     setScope(nextScope);
-    scheduleSearch(query, nextScope);
+    scheduleSearch(query, nextScope, true);
   }
 
   const rows: SearchResultRow[] = useMemo(() => {

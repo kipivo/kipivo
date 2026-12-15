@@ -4,7 +4,14 @@ import { expect, test, type Page } from "@playwright/test";
 // separately exercise the real bridges with disposable SQLite and HTTP fixtures.
 async function installBridge(page: Page) {
   await page.addInitScript(() => {
-    const threads = ["Alpha", "Beta"].map((id) => ({
+    const threads: Array<{
+      id: string;
+      title: string;
+      botId: string;
+      pinnedAt?: string;
+      selectionRevision: number;
+      lastActivityAt: string;
+    }> = ["Alpha", "Beta"].map((id) => ({
       id,
       title: id,
       botId: "bot",
@@ -145,10 +152,63 @@ async function installBridge(page: Page) {
           case "Chat.ListConversations":
             if (localStorage.getItem("fresh")) return { items: [] };
             return {
-              items: threads.map((t) =>
-                active && t.id === "Alpha" ? { ...t, activeStatus: "waiting_approval" } : t,
-              ),
+              items: [...threads]
+                .sort((a, b) => {
+                  if (a.pinnedAt && !b.pinnedAt) return -1;
+                  if (!a.pinnedAt && b.pinnedAt) return 1;
+                  if (a.pinnedAt && b.pinnedAt) return b.pinnedAt.localeCompare(a.pinnedAt);
+                  return 0;
+                })
+                .map((t) =>
+                  active && t.id === "Alpha" ? { ...t, activeStatus: "waiting_approval" } : t,
+                ),
             };
+          case "Chat.SearchMessages": {
+            const input = first as { query: string; botId?: string };
+            calls.push("search:" + (input.botId ?? "") + ":" + input.query);
+            return threads
+              .filter((t) => !input.botId || t.botId === input.botId)
+              .map((t) => ({
+                messageId: "hit-" + t.id,
+                conversationId: t.id,
+                conversationTitle: t.title,
+                botId: t.botId,
+                role: "assistant",
+                snippet: "Matched " + input.query + " in " + t.title,
+                createdAt: t.lastActivityAt,
+              }));
+          }
+          case "Chat.RenameConversation": {
+            const input = first as { conversationId: string; title: string };
+            const target = threads.find((t) => t.id === input.conversationId);
+            if (!target) throw Error("chat.conversation_not_found");
+            target.title = input.title.trim();
+            return { ...target };
+          }
+          case "Chat.SetConversationPinned": {
+            const input = first as { conversationId: string; pinned: boolean };
+            const target = threads.find((t) => t.id === input.conversationId);
+            if (!target) throw Error("chat.conversation_not_found");
+            target.pinnedAt = input.pinned ? new Date().toISOString() : undefined;
+            return { ...target };
+          }
+          case "Chat.BulkDeleteConversations": {
+            const input = first as { conversationIds: string[] };
+            const deletedIds: string[] = [];
+            const skippedActiveIds: string[] = [];
+            for (const id of input.conversationIds) {
+              if (active && id === "Alpha") {
+                skippedActiveIds.push(id);
+                continue;
+              }
+              const idx = threads.findIndex((t) => t.id === id);
+              if (idx >= 0) {
+                threads.splice(idx, 1);
+                deletedIds.push(id);
+              }
+            }
+            return { deletedIds, skippedActiveIds };
+          }
           case "Chat.GetConversation":
             return {
               conversation: threads.find((t) => t.id === first),
@@ -1129,4 +1189,106 @@ test("E19 stale web sessions get a reauthentication prompt when linking", async 
   const panel = page.getByRole("region", { name: "登录方式" });
   await panel.getByRole("button", { name: "绑定 GitHub" }).click();
   await expect(panel.getByRole("alert")).toContainText("请重新登录");
+});
+
+test("E20 global Cmd+K search palette, scope toggle, and workspace shortcuts", async ({ page }) => {
+  await installBridge(page);
+  await page.goto("/");
+  await expect(page.getByRole("button", { name: "Alpha", exact: true })).toBeVisible();
+
+  // Cmd/Ctrl+K opens global search palette with recent conversations.
+  await page.keyboard.press("Control+k");
+  const dialog = page.getByRole("dialog", { name: "全局搜索" });
+  await expect(dialog).toBeVisible();
+  await expect(dialog.getByRole("button", { name: /Alpha/ })).toBeVisible();
+
+  // Typing queries all Bots by default, and toggling scope passes the current botId.
+  const searchInput = dialog.getByLabel("全局搜索消息");
+  await searchInput.fill("sqlite");
+  await expect(dialog.getByText("Matched sqlite in Alpha")).toBeVisible();
+  await dialog.getByRole("button", { name: "当前 Bot" }).click();
+  await expect
+    .poll(() => page.evaluate(() => (window as unknown as { testCalls: string[] }).testCalls))
+    .toEqual(expect.arrayContaining(["search::sqlite", "search:bot:sqlite"]));
+  await expect(dialog.getByText("Matched sqlite in Beta")).toBeVisible();
+
+  // ArrowDown + Enter opens Beta and closes the dialog.
+  await searchInput.press("ArrowDown");
+  await searchInput.press("Enter");
+  await expect(dialog).toBeHidden();
+  await expect(page.getByRole("heading", { name: "Beta" })).toBeVisible();
+
+  // Ctrl+, opens model settings; Escape closes it.
+  await page.keyboard.press("Control+,");
+  const settings = page.getByRole("dialog", { name: "模型设置" });
+  await expect(settings).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(settings).toBeHidden();
+
+  // Ctrl+N creates/opens a new conversation (mock returns Alpha) and records both search scopes.
+  await page.keyboard.press("Control+n");
+  await expect(page.getByRole("heading", { name: "Alpha" })).toBeVisible();
+  await expect
+    .poll(() => page.evaluate(() => (window as unknown as { testCalls: string[] }).testCalls))
+    .toEqual(expect.arrayContaining(["search::sqlite", "search:bot:sqlite"]));
+});
+
+test("E21 conversation Markdown export downloads formatted markdown", async ({ page }) => {
+  await installBridge(page);
+  await page.addInitScript(() => localStorage.setItem("answer", "Exported reply body"));
+  await page.goto("/");
+
+  await page.getByRole("button", { name: "Alpha", exact: true }).click();
+  await expect(page.getByText("Exported reply body")).toBeVisible();
+
+  const downloadPromise = page.waitForEvent("download");
+  await page.getByRole("button", { name: "导出为 Markdown" }).click();
+  const download = await downloadPromise;
+  expect(download.suggestedFilename()).toBe("Alpha.md");
+  await expect(page.getByRole("button", { name: "导出为 Markdown" })).toContainText("已导出");
+
+  const stream = await download.createReadStream();
+  expect(stream).not.toBeNull();
+  const chunks: Buffer[] = [];
+  for await (const chunk of stream!) {
+    chunks.push(Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk));
+  }
+  const content = Buffer.concat(chunks).toString("utf8");
+  expect(content).toContain("# Alpha");
+  expect(content).toContain("Exported reply body");
+});
+
+test("E22 conversation inline rename, pinning order, and bulk cleanup", async ({ page }) => {
+  await installBridge(page);
+  await page.goto("/");
+
+  const sidebar = page.locator("aside nav");
+  await expect(sidebar.getByRole("button", { name: "Alpha", exact: true })).toBeVisible();
+  await expect(sidebar.getByRole("button", { name: "Beta", exact: true })).toBeVisible();
+
+  // Inline rename Alpha -> Renamed Alpha.
+  const alphaRow = sidebar.locator("li").filter({ hasText: "Alpha" });
+  await alphaRow.getByRole("button", { name: "重命名对话" }).click();
+  const renameInput = sidebar.getByLabel("重命名对话标题");
+  await renameInput.fill("Renamed Alpha");
+  await renameInput.press("Enter");
+  await expect(sidebar.getByRole("button", { name: "Renamed Alpha", exact: true })).toBeVisible();
+
+  // Pin Beta so it floats to the top ahead of Renamed Alpha.
+  const betaRow = sidebar.locator("li").filter({ hasText: "Beta" });
+  await betaRow.getByRole("button", { name: "置顶对话" }).click();
+  await expect(sidebar.locator("ul li").first()).toContainText("Beta");
+
+  // Bulk manage: select unpinned only (Renamed Alpha) and delete it while keeping pinned Beta.
+  await sidebar.getByRole("button", { name: "批量管理对话" }).click();
+  await sidebar.getByRole("button", { name: "选未置顶" }).click();
+  const deleteBtn = sidebar.getByRole("button", { name: "删除 (1)" });
+  await expect(deleteBtn).toBeEnabled();
+
+  page.once("dialog", (confirm) => void confirm.accept());
+  await deleteBtn.click();
+
+  await expect(sidebar.getByText("已清理 1 条对话。")).toBeVisible();
+  await expect(sidebar.getByText("Renamed Alpha")).toHaveCount(0);
+  await expect(sidebar.getByText("Beta")).toBeVisible();
 });
