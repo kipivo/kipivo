@@ -91,6 +91,30 @@ func (m *Manager) SetEventSink(fn func(storage.RunEvent)) {
 	m.mu.Unlock()
 }
 
+// RegisterAdapter adds or replaces a provider adapter at runtime.
+func (m *Manager) RegisterAdapter(adapter provider.Adapter) {
+	if adapter == nil {
+		return
+	}
+	m.mu.Lock()
+	m.adapters[adapter.ID()] = adapter
+	m.mu.Unlock()
+}
+
+// UnregisterAdapter removes a provider adapter by ID.
+func (m *Manager) UnregisterAdapter(providerID string) {
+	m.mu.Lock()
+	delete(m.adapters, providerID)
+	m.mu.Unlock()
+}
+
+func (m *Manager) getAdapter(providerID string) (provider.Adapter, bool) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	a, ok := m.adapters[providerID]
+	return a, ok
+}
+
 func (m *Manager) emitEvent(ar *activeRun, ev storage.RunEvent) {
 	if ar != nil {
 		ar.broadcast(ev)
@@ -157,7 +181,7 @@ func (m *Manager) StartRun(ctx context.Context, in StartRunInput) (string, error
 		in.Trigger = storage.TriggerInteractive
 	}
 
-	adapter, ok := m.adapters[providerID]
+	adapter, ok := m.getAdapter(providerID)
 	if !ok {
 		return "", apperr.New(apperr.CodeProviderUnavailable, "provider.not_configured")
 	}

@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { Providers, type ProviderView } from "../../mygo.gen";
 import { createMyGoConversationClient, isNotFoundError, type ConversationClient } from "./bridge";
 import type { ConversationSnapshot, ConversationSummary } from "./types";
 
@@ -31,6 +32,21 @@ export function LocalConversationsPanel({ client }: { client?: ConversationClien
     text: string;
   } | null>(null);
   const [copiedId, setCopiedId] = useState<string | null>(null);
+  const [providers, setProviders] = useState<ProviderView[]>([
+    {
+      id: DEFAULT_PROVIDER_ID,
+      displayName: "Local Fixture（离线演示）",
+      endpoint: "local://fixture",
+      hasCredential: true,
+      builtIn: true,
+    },
+  ]);
+  const [selectedProviderId, setSelectedProviderId] = useState(DEFAULT_PROVIDER_ID);
+  const [modelId, setModelId] = useState(DEFAULT_MODEL_ID);
+  const [showProviders, setShowProviders] = useState(false);
+  const [provName, setProvName] = useState("");
+  const [provEndpoint, setProvEndpoint] = useState("https://api.openai.com/v1");
+  const [provApiKey, setProvApiKey] = useState("");
   const pendingReqRef = useRef<{ content: string; id: string } | null>(null);
 
   const reloadList = useCallback(async () => {
@@ -64,6 +80,62 @@ export function LocalConversationsPanel({ client }: { client?: ConversationClien
       active = false;
     };
   }, [gateway]);
+
+  useEffect(() => {
+    let active = true;
+    Providers.listProviders().then(
+      (list) => {
+        if (!active || !list || list.length === 0) return;
+        setProviders(list);
+      },
+      () => {
+        // Keep built-in fixture fallback if providers cannot be loaded yet.
+      },
+    );
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  async function handleSaveProvider() {
+    setBusy(true);
+    setErrorMessage(null);
+    try {
+      const saved = await Providers.saveProvider({
+        displayName: provName,
+        endpoint: provEndpoint,
+        apiKey: provApiKey,
+      });
+      const list = await Providers.listProviders();
+      setProviders(list);
+      setSelectedProviderId(saved.id);
+      if (modelId === DEFAULT_MODEL_ID) setModelId("gpt-4o-mini");
+      setProvName("");
+      setProvApiKey("");
+    } catch (error) {
+      setErrorMessage(error instanceof Error ? error.message : "保存模型配置失败");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function handleDeleteProvider(id: string) {
+    setBusy(true);
+    setErrorMessage(null);
+    try {
+      await Providers.deleteProvider(id);
+      const list = await Providers.listProviders();
+      setProviders(list);
+      if (selectedProviderId === id) {
+        setSelectedProviderId(DEFAULT_PROVIDER_ID);
+        setModelId(DEFAULT_MODEL_ID);
+      }
+    } catch (error) {
+      setErrorMessage(error instanceof Error ? error.message : "删除模型配置失败");
+    } finally {
+      setBusy(false);
+    }
+  }
 
   async function handleCreate() {
     setBusy(true);
@@ -168,8 +240,8 @@ export function LocalConversationsPanel({ client }: { client?: ConversationClien
         expectedRevision: selected.selectionRevision,
         intent: "send",
         content: trimmed,
-        providerId: DEFAULT_PROVIDER_ID,
-        modelId: DEFAULT_MODEL_ID,
+        providerId: selectedProviderId,
+        modelId: selectedProviderId === DEFAULT_PROVIDER_ID ? DEFAULT_MODEL_ID : modelId.trim(),
       });
       pendingReqRef.current = null;
       setDraft("");
@@ -230,8 +302,8 @@ export function LocalConversationsPanel({ client }: { client?: ConversationClien
         expectedRevision: selected.selectionRevision,
         intent: "regenerate",
         targetMessageId,
-        providerId: DEFAULT_PROVIDER_ID,
-        modelId: DEFAULT_MODEL_ID,
+        providerId: selectedProviderId,
+        modelId: selectedProviderId === DEFAULT_PROVIDER_ID ? DEFAULT_MODEL_ID : modelId.trim(),
       });
       setEditing(null);
       setActiveRunId(runId);
@@ -268,8 +340,8 @@ export function LocalConversationsPanel({ client }: { client?: ConversationClien
           intent: "edit_send",
           targetMessageId: editing.messageId,
           content: trimmed,
-          providerId: DEFAULT_PROVIDER_ID,
-          modelId: DEFAULT_MODEL_ID,
+          providerId: selectedProviderId,
+          modelId: selectedProviderId === DEFAULT_PROVIDER_ID ? DEFAULT_MODEL_ID : modelId.trim(),
         });
         setEditing(null);
         setActiveRunId(runId);
@@ -339,6 +411,14 @@ export function LocalConversationsPanel({ client }: { client?: ConversationClien
           {selected ? selected.title || "未命名对话" : "本地对话"}
         </h2>
         <div className="flex items-center gap-2">
+          <button
+            type="button"
+            disabled={busy}
+            onClick={() => setShowProviders((prev) => !prev)}
+            className="rounded-lg border border-line px-2.5 py-1 text-xs text-secondary hover:text-ink disabled:opacity-50"
+          >
+            {showProviders ? "收起模型" : "模型设置"}
+          </button>
           {selected ? (
             <button
               type="button"
@@ -360,6 +440,103 @@ export function LocalConversationsPanel({ client }: { client?: ConversationClien
           )}
         </div>
       </div>
+
+      {showProviders ? (
+        <div className="mt-3 space-y-2 rounded-xl border border-line bg-hover p-3 text-xs">
+          <div className="flex flex-wrap items-center gap-2">
+            <select
+              aria-label="选择模型服务"
+              value={selectedProviderId}
+              onChange={(event) => {
+                const next = event.target.value;
+                setSelectedProviderId(next);
+                if (next === DEFAULT_PROVIDER_ID) {
+                  setModelId(DEFAULT_MODEL_ID);
+                } else if (modelId === DEFAULT_MODEL_ID) {
+                  setModelId("gpt-4o-mini");
+                }
+              }}
+              className="min-w-0 flex-1 rounded-lg border border-line bg-canvas px-2 py-1 text-xs text-ink outline-none focus:border-accent"
+            >
+              {providers.map((p) => (
+                <option key={p.id} value={p.id}>
+                  {p.displayName}
+                  {!p.builtIn && !p.hasCredential ? "（未设密钥）" : ""}
+                </option>
+              ))}
+            </select>
+            {selectedProviderId !== DEFAULT_PROVIDER_ID ? (
+              <input
+                type="text"
+                value={modelId}
+                onChange={(event) => setModelId(event.target.value)}
+                placeholder="模型名，如 gpt-4o-mini"
+                aria-label="模型名称"
+                className="w-36 rounded-lg border border-line bg-canvas px-2 py-1 text-xs text-ink outline-none focus:border-accent"
+              />
+            ) : null}
+          </div>
+
+          {providers.some((p) => !p.builtIn) ? (
+            <ul className="space-y-1">
+              {providers
+                .filter((p) => !p.builtIn)
+                .map((p) => (
+                  <li key={p.id} className="flex items-center justify-between gap-2 text-[11px]">
+                    <span className="truncate text-secondary">
+                      {p.displayName} · {p.endpoint}
+                    </span>
+                    <button
+                      type="button"
+                      disabled={busy}
+                      onClick={() => void handleDeleteProvider(p.id)}
+                      className="shrink-0 text-secondary hover:text-ink"
+                    >
+                      移除
+                    </button>
+                  </li>
+                ))}
+            </ul>
+          ) : null}
+
+          <div className="grid gap-1.5 border-t border-line pt-2">
+            <input
+              type="text"
+              value={provName}
+              onChange={(event) => setProvName(event.target.value)}
+              placeholder="名称（如 OpenAI / DeepSeek）"
+              aria-label="模型服务名称"
+              className="rounded-lg border border-line bg-canvas px-2 py-1 text-xs text-ink outline-none focus:border-accent"
+            />
+            <input
+              type="url"
+              value={provEndpoint}
+              onChange={(event) => setProvEndpoint(event.target.value)}
+              placeholder="HTTPS Endpoint（或本机回环 HTTP）"
+              aria-label="模型服务端点"
+              className="rounded-lg border border-line bg-canvas px-2 py-1 text-xs text-ink outline-none focus:border-accent"
+            />
+            <div className="flex gap-2">
+              <input
+                type="password"
+                value={provApiKey}
+                onChange={(event) => setProvApiKey(event.target.value)}
+                placeholder="API Key（写入系统钥匙串，不落库）"
+                aria-label="API 密钥"
+                className="min-w-0 flex-1 rounded-lg border border-line bg-canvas px-2 py-1 text-xs text-ink outline-none focus:border-accent"
+              />
+              <button
+                type="button"
+                disabled={busy || !provName.trim() || !provEndpoint.trim()}
+                onClick={() => void handleSaveProvider()}
+                className="shrink-0 rounded-lg bg-ink px-2.5 py-1 text-xs font-medium text-canvas disabled:opacity-50"
+              >
+                保存
+              </button>
+            </div>
+          </div>
+        </div>
+      ) : null}
 
       {errorMessage ? (
         <div

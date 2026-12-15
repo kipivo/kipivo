@@ -65,8 +65,27 @@ func NewOpenAIAdapter(cfg OpenAIConfig) *OpenAIAdapter {
 func (a *OpenAIAdapter) ID() string { return a.id }
 
 func (a *OpenAIAdapter) ResolveModel(_ context.Context, modelID string) (ModelSpec, error) {
+	modelID = strings.TrimSpace(modelID)
+	if modelID == "" {
+		return ModelSpec{}, apperr.New(apperr.CodeUnsupportedCapability, "provider.model_not_found")
+	}
 	if spec, ok := a.models[modelID]; ok {
 		return spec, nil
+	}
+	if len(a.models) == 0 {
+		// Conservative capability defaults when a user supplies a custom model ID on an
+		// OpenAI-compatible endpoint: optional capabilities remain disabled until verified.
+		return ModelSpec{
+			ProviderID:         a.id,
+			ModelID:            modelID,
+			DisplayName:        modelID,
+			CapabilityRevision: "openai-compat-v1",
+			Capabilities: Capabilities{
+				Streaming:       true,
+				ContextWindow:   32768,
+				MaxOutputTokens: 4096,
+			},
+		}, nil
 	}
 	return ModelSpec{}, apperr.New(apperr.CodeUnsupportedCapability, "provider.model_not_found")
 }

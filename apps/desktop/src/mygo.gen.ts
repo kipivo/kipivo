@@ -82,6 +82,15 @@ export type MessagePartKind = "text";
 /** MessageRole identifies the author role of a persisted message. */
 export type MessageRole = "user" | "assistant" | "system";
 
+/** ProviderView is the redacted provider summary returned across the MyGo bridge. */
+export interface ProviderView {
+  id: string;
+  displayName: string;
+  endpoint: string;
+  hasCredential: boolean;
+  builtIn: boolean;
+}
+
 /** Run captures one durable execution started by send, edit, or regenerate. */
 export interface Run {
   id: string;
@@ -133,6 +142,17 @@ export interface SaveLocalAnswerEditInput {
   conversationId: string;
   messageId: string;
   content: string | null;
+}
+
+/**
+ * SaveProviderInput configures or updates an OpenAI-compatible provider without
+ * ever persisting raw API keys in SQLite.
+ */
+export interface SaveProviderInput {
+  id?: string;
+  displayName: string;
+  endpoint: string;
+  apiKey?: string;
 }
 
 /** SelectBranchInput switches the active leaf using optimistic revision checks. */
@@ -215,6 +235,22 @@ export const Chat = {
   selectBranch: bind<[SelectBranchInput], Snapshot>("Chat.SelectBranch", (in_: SelectBranchInput) => [in_]),
   /** StartRun accepts an interactive send, edit-and-send, or regenerate request. */
   startRun: bind<[StartRunInput], string>("Chat.StartRun", (in_: StartRunInput) => [in_]),
+} as const;
+
+/** Providers exposes provider configuration and OS credential management over MyGo. */
+export const Providers = {
+  /**
+   * DeleteProvider removes the provider's credential from the OS store and deletes
+   * its metadata while leaving historical conversations intact and readable.
+   */
+  deleteProvider: bind<[string], void>("Providers.DeleteProvider", (id: string) => [id]),
+  /** ListProviders returns the built-in offline fixture plus all configured providers. */
+  listProviders: bind<[], ProviderView[]>("Providers.ListProviders", () => []),
+  /**
+   * SaveProvider validates and saves an OpenAI-compatible provider, storing its
+   * API key in the OS credential store rather than SQLite.
+   */
+  saveProvider: bind<[SaveProviderInput], ProviderView>("Providers.SaveProvider", (in_: SaveProviderInput) => [in_]),
 } as const;
 
 // ---- Events ----

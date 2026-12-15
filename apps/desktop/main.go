@@ -99,12 +99,16 @@ func main() {
 	}
 
 	chatBridge := &Chat{}
+	providerBridge := &Providers{}
 	var closeStore func() error
 	if dataDirErr != nil {
 		chatBridge.initErr = dataDirErr
+		providerBridge.initErr = dataDirErr
 	} else if store, err := sqlite.Open(context.Background(), dataDir); err != nil {
 		chatBridge.initErr = err
+		providerBridge.initErr = err
 	} else {
+		creds := provider.NewOSCredentialStore(sqlite.AppIdentifier)
 		runMgr := agent.NewManager(store, provider.NewFixtureAdapter(provider.FixtureProviderID))
 		runMgr.SetEventSink(func(ev storage.RunEvent) {
 			_ = ChatRunEvent.Broadcast(ev)
@@ -115,6 +119,12 @@ func main() {
 		chatBridge.service = chat.NewService(store)
 		chatBridge.runs = runMgr
 		chatBridge.store = store
+		providerBridge.store = store
+		providerBridge.creds = creds
+		providerBridge.runs = runMgr
+		if err := providerBridge.loadSaved(context.Background()); err != nil {
+			log.Printf("load saved providers: %v", err)
+		}
 		closeStore = func() error {
 			runMgr.Wait()
 			return store.Close()
@@ -169,7 +179,7 @@ func main() {
 		winMu.Unlock()
 	}
 
-	mygo.Bind(Desktop{dataDir: dataDir, applyTheme: mygo.Theme.SetSource}, chatBridge)
+	mygo.Bind(Desktop{dataDir: dataDir, applyTheme: mygo.Theme.SetSource}, chatBridge, providerBridge)
 	mygo.App.OnSecondInstance(func(_ []string, _ string) {
 		openMainWindow()
 	})

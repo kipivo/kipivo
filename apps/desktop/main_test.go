@@ -7,8 +7,10 @@ import (
 	"testing"
 
 	"github.com/egoist/mygo"
+	"kipivo.local/desktop/internal/agent"
 	"kipivo.local/desktop/internal/apperr"
 	"kipivo.local/desktop/internal/chat"
+	"kipivo.local/desktop/internal/provider"
 	"kipivo.local/desktop/internal/storage/sqlite"
 )
 
@@ -85,5 +87,54 @@ func TestChatBridgeLifecycle(t *testing.T) {
 	var appErr *apperr.Error
 	if !errors.As(err, &appErr) || appErr.Code != apperr.CodeStorageUnavailable {
 		t.Fatalf("expected STORAGE_UNAVAILABLE after delete, got %v", err)
+	}
+}
+
+func TestProvidersBridgeSaveListAndDeleteWithMemoryCredentials(t *testing.T) {
+	ctx := context.Background()
+	store, err := sqlite.Open(ctx, t.TempDir())
+	if err != nil {
+		t.Fatalf("Open failed: %v", err)
+	}
+	defer store.Close()
+
+	creds := provider.NewMemoryCredentialStore()
+	runMgr := agent.NewManager(store, provider.NewFixtureAdapter(provider.FixtureProviderID))
+	p := &Providers{store: store, creds: creds, runs: runMgr}
+
+	// Reject insecure non-loopback HTTP endpoints.
+	if _, err := p.SaveProvider(SaveProviderInput{
+		DisplayName: "Bad",
+		Endpoint:    "http://example.com/v1",
+		APIKey:      "sk-test",
+	}); err == nil {
+		t.Fatal("expected insecure HTTP endpoint rejection")
+	}
+
+	saved, err := p.SaveProvider(SaveProviderInput{
+		DisplayName: "OpenAI",
+		Endpoint:    "https://api.openai.com/v1/",
+		APIKey:      "sk-secret-value",
+	})
+	if err != nil || !saved.HasCredential || saved.Endpoint != "https://api.openai.com/v1" {
+		t.Fatalf("unexpected saved provider: %+v (err=%v)", saved, err)
+	}
+
+	// Verify raw secret is stored only in CredentialStore, never in SQLite record.
+	rec, err := store.Providers().Get(ctx, saved.ID)
+	if err != nil || rec.CredentialRef == "sk-secret-value" {
+		t.Fatalf("expected opaque credential ref in SQLite, got %+v (err=%v)", rec, err)
+	}
+
+	list, err := p.ListProviders()
+	if err != nil || len(list) != 2 || !list[0].BuiltIn || list[1].ID != saved.ID {
+		t.Fatalf("unexpected provider list: %+v (err=%v)", list, err)
+	}
+
+	if err := p.DeleteProvider(saved.ID); err != nil {
+		t.Fatalf("DeleteProvider failed: %v", err)
+	}
+	if has, _ := creds.Has(ctx, rec.CredentialRef); has {
+		t.Fatal("expected credential deleted from credential store")
 	}
 }
