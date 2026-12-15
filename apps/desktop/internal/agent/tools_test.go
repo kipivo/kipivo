@@ -703,3 +703,134 @@ func TestToolLoopStopsAtConfiguredMaxToolSteps(t *testing.T) {
 		t.Fatalf("expected tool loop to stop at maxToolSteps=2, got %d requests", hits)
 	}
 }
+
+func TestPhase3NamedBotIsolationGrantsAndInstructions(t *testing.T) {
+	ctx := context.Background()
+	creds := provider.NewMemoryCredentialStore()
+	_ = creds.Put(ctx, "key:iso", "sk-iso")
+
+	var (
+		mu               sync.Mutex
+		lastSystemPrompt string
+	)
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		var body struct {
+			Messages []struct {
+				Role    string `json:"role"`
+				Content string `json:"content"`
+			} `json:"messages"`
+		}
+		_ = json.NewDecoder(r.Body).Decode(&body)
+		mu.Lock()
+		for _, m := range body.Messages {
+			if m.Role == "system" {
+				lastSystemPrompt = m.Content
+			}
+		}
+		mu.Unlock()
+
+		w.Header().Set("Content-Type", "text/event-stream")
+		fmt.Fprint(w, "data: {\"choices\":[{\"delta\":{\"tool_calls\":[{\"index\":0,\"id\":\"call_iso\",\"function\":{\"name\":\"web_search\",\"arguments\":\"{\\\"query\\\":\\\"isolation\\\"}\"}}]}}]}\n\n")
+		fmt.Fprint(w, "data: {\"choices\":[{\"delta\":{},\"finish_reason\":\"stop\"}]}\n\n")
+		fmt.Fprint(w, "data: [DONE]\n\n")
+	}))
+	defer srv.Close()
+
+	adapter := provider.NewOpenAIAdapter(provider.OpenAIConfig{
+		ID:            "openai-iso",
+		Endpoint:      srv.URL,
+		CredentialRef: "key:iso",
+		Credentials:   creds,
+		HTTPClient:    srv.Client(),
+		Models: []provider.ModelSpec{
+			{
+				ProviderID:         "openai-iso",
+				ModelID:            "gpt-iso",
+				CapabilityRevision: "v1",
+				Capabilities: provider.Capabilities{
+					Streaming:       true,
+					ToolCalls:       true,
+					ContextWindow:   8192,
+					MaxOutputTokens: 1024,
+				},
+			},
+		},
+	})
+
+	store, svc, mgr, eval, exec, _ := openToolTestEnv(t, adapter)
+
+	// Configure Bot A (default) with custom instructions AND automatic web_search grant.
+	botA, err := store.Bots().EnsureDefault(ctx)
+	if err != nil {
+		t.Fatalf("ensure default bot: %v", err)
+	}
+	botA.Instructions = "SECRET_BOT_A_INSTRUCTIONS"
+	if _, err := store.Bots().Update(ctx, botA); err != nil {
+		t.Fatalf("update bot A: %v", err)
+	}
+	if err := eval.ResolveApproval(ctx, permissions.ResolveInput{
+		BotID:        botA.ID,
+		Trigger:      storage.TriggerInteractive,
+		Capabilities: []tools.Capability{tools.CapWebSearch},
+		Choice:       permissions.ChoiceAllowBot,
+	}); err != nil {
+		t.Fatalf("grant bot A web_search: %v", err)
+	}
+
+	// Create Bot B with distinct instructions and NO grants.
+	botB := storage.Bot{
+		ID:           "bot_named_b",
+		Revision:     1,
+		Name:         "Isolated Bot B",
+		Instructions: "BOT_B_ONLY_INSTRUCTIONS",
+		IsDefault:    false,
+	}
+	if err := store.Bots().Create(ctx, botB); err != nil {
+		t.Fatalf("create bot B: %v", err)
+	}
+	convB, err := svc.CreateConversation(ctx, chat.CreateInput{
+		BotID: botB.ID,
+		Title: "Bot B Chat",
+	})
+	if err != nil {
+		t.Fatalf("create convB: %v", err)
+	}
+
+	runID, err := mgr.StartRun(ctx, agent.StartRunInput{
+		ClientRequestID:  "req-bot-b-iso",
+		ConversationID:   convB.ID,
+		ExpectedRevision: convB.SelectionRevision,
+		Intent:           agent.IntentSend,
+		Content:          "Try web search as Bot B",
+		ProviderID:       "openai-iso",
+		ModelID:          "gpt-iso",
+	})
+	if err != nil {
+		t.Fatalf("start run on bot B: %v", err)
+	}
+	sub, err := mgr.WatchRun(ctx, runID, 0)
+	if err != nil {
+		t.Fatalf("watch run: %v", err)
+	}
+	defer sub.Close()
+
+	// Bot B MUST prompt for approval (must NOT inherit Bot A's grant) with 0 dispatches.
+	waitForEventKind(t, sub, storage.EventApprovalRequired)
+	if exec.TotalDispatches() != 0 {
+		t.Fatalf("expected 0 dispatches for isolated Bot B, got %d", exec.TotalDispatches())
+	}
+
+	// Bot B MUST receive only Bot B's instructions, never Bot A's.
+	mu.Lock()
+	gotPrompt := lastSystemPrompt
+	mu.Unlock()
+	if gotPrompt != "BOT_B_ONLY_INSTRUCTIONS" {
+		t.Fatalf("expected Bot B instructions only, got %q", gotPrompt)
+	}
+
+	if err := mgr.ResolveApproval(ctx, runID, "call_iso", permissions.ChoiceDeny, nil); err != nil {
+		t.Fatalf("deny bot B call: %v", err)
+	}
+	waitForEventKind(t, sub, storage.EventRunCompleted)
+	mgr.Wait()
+}

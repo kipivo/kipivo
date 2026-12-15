@@ -1,5 +1,12 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Permissions, Providers, type BotWebPermissions, type ProviderView } from "../../mygo.gen";
+import {
+  Bots,
+  Permissions,
+  Providers,
+  type BotView,
+  type BotWebPermissions,
+  type ProviderView,
+} from "../../mygo.gen";
 import { createMyGoConversationClient, isNotFoundError, type ConversationClient } from "./bridge";
 import { applyRunEventsToTimeline, type ToolTimelineItem } from "./toolTimeline";
 import type { ConversationSnapshot, ConversationSummary } from "./types";
@@ -50,6 +57,13 @@ export function LocalConversationsPanel({ client }: { client?: ConversationClien
   const [provApiKey, setProvApiKey] = useState("");
   const [botWebPerms, setBotWebPerms] = useState<BotWebPermissions | null>(null);
   const [savingPerm, setSavingPerm] = useState<"web_search" | "fetch_content" | null>(null);
+  const [bots, setBots] = useState<BotView[]>([]);
+  const [selectedBotId, setSelectedBotId] = useState<string>("");
+  const [showBots, setShowBots] = useState(false);
+  const [editBotName, setEditBotName] = useState("");
+  const [editBotInstructions, setEditBotInstructions] = useState("");
+  const [newBotName, setNewBotName] = useState("");
+  const [newBotInstructions, setNewBotInstructions] = useState("");
   const [toolTimeline, setToolTimeline] = useState<ToolTimelineItem[]>([]);
   const [resolvingCallId, setResolvingCallId] = useState<string | null>(null);
   const pendingReqRef = useRef<{ content: string; id: string } | null>(null);
@@ -106,10 +120,135 @@ export function LocalConversationsPanel({ client }: { client?: ConversationClien
         // Browser preview without native MyGo bridge.
       },
     );
+    Bots.listBots().then(
+      (list) => {
+        if (!active || !list || list.length === 0) return;
+        setBots(list);
+        const first = list[0]!;
+        setSelectedBotId((prev) => prev || first.id);
+        setEditBotName(first.name);
+        setEditBotInstructions(first.instructions);
+      },
+      () => {
+        // Browser preview without native MyGo bridge.
+      },
+    );
     return () => {
       active = false;
     };
   }, []);
+
+  const currentBot = useMemo(
+    () => bots.find((b) => b.id === selectedBotId) ?? bots[0] ?? null,
+    [bots, selectedBotId],
+  );
+
+  function handleSelectBot(botId: string) {
+    setSelectedBotId(botId);
+    const found = bots.find((b) => b.id === botId);
+    if (found) {
+      setEditBotName(found.name);
+      setEditBotInstructions(found.instructions);
+    }
+  }
+
+  async function handleSaveBot() {
+    if (!currentBot || !editBotName.trim()) return;
+    setBusy(true);
+    setErrorMessage(null);
+    try {
+      const updated = await Bots.updateBot({
+        id: currentBot.id,
+        name: editBotName.trim(),
+        instructions: editBotInstructions,
+        defaultModelRef: currentBot.defaultModelRef,
+      });
+      setBots((prev) => prev.map((b) => (b.id === updated.id ? updated : b)));
+    } catch (error) {
+      setErrorMessage(error instanceof Error ? error.message : "保存 Bot 失败");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function handleCreateBot() {
+    if (!newBotName.trim()) return;
+    setBusy(true);
+    setErrorMessage(null);
+    try {
+      const created = await Bots.createBot({
+        name: newBotName.trim(),
+        instructions: newBotInstructions,
+        defaultModelRef: "",
+      });
+      setBots((prev) => [...prev, created]);
+      setSelectedBotId(created.id);
+      setEditBotName(created.name);
+      setEditBotInstructions(created.instructions);
+      setNewBotName("");
+      setNewBotInstructions("");
+    } catch (error) {
+      setErrorMessage(error instanceof Error ? error.message : "创建 Bot 失败");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function handleDeleteBot(botId: string) {
+    setBusy(true);
+    setErrorMessage(null);
+    try {
+      await Bots.deleteBot(botId);
+      const next = bots.filter((b) => b.id !== botId);
+      setBots(next);
+      if (selectedBotId === botId && next[0]) {
+        setSelectedBotId(next[0].id);
+        setEditBotName(next[0].name);
+        setEditBotInstructions(next[0].instructions);
+      }
+    } catch (error) {
+      setErrorMessage(error instanceof Error ? error.message : "删除 Bot 失败（请先清空其下对话）");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function handleToggleScopedBotPerm(
+    botId: string,
+    capability: "web_search" | "fetch_content",
+    enabled: boolean,
+  ) {
+    const previous = bots;
+    setSavingPerm(capability);
+    setErrorMessage(null);
+    setBots((prev) =>
+      prev.map((b) =>
+        b.id !== botId
+          ? b
+          : {
+              ...b,
+              webSearch: capability === "web_search" ? enabled : b.webSearch,
+              fetchContent: capability === "fetch_content" ? enabled : b.fetchContent,
+            },
+      ),
+    );
+    try {
+      const updated = await Bots.setBotWebPermission({ botId, capability, enabled });
+      setBots((prev) => prev.map((b) => (b.id === updated.id ? updated : b)));
+      if (updated.isDefault) {
+        setBotWebPerms({
+          botId: updated.id,
+          webSearch: updated.webSearch,
+          fetchContent: updated.fetchContent,
+        });
+      }
+    } catch (error) {
+      setBots(previous);
+      setErrorMessage(error instanceof Error ? error.message : "保存 Bot 权限失败");
+    } finally {
+      setSavingPerm(null);
+    }
+  }
 
   async function handleToggleBotWebPerm(
     capability: "web_search" | "fetch_content",
@@ -202,7 +341,10 @@ export function LocalConversationsPanel({ client }: { client?: ConversationClien
     setBusy(true);
     setErrorMessage(null);
     try {
-      const created = await gateway.createConversation({ title: "新对话" });
+      const created = await gateway.createConversation({
+        botId: selectedBotId || undefined,
+        title: "新对话",
+      });
       const snap = await gateway.getConversation(created.id);
       setItems((prev) => [created, ...prev.filter((item) => item.id !== created.id)]);
       setSelected(snap);
@@ -476,10 +618,26 @@ export function LocalConversationsPanel({ client }: { client?: ConversationClien
           {selected ? selected.title || "未命名对话" : "本地对话"}
         </h2>
         <div className="flex items-center gap-2">
+          {bots.length > 0 ? (
+            <button
+              type="button"
+              disabled={busy}
+              onClick={() => {
+                setShowBots((prev) => !prev);
+                setShowProviders(false);
+              }}
+              className="rounded-lg border border-line px-2.5 py-1 text-xs text-secondary hover:text-ink disabled:opacity-50"
+            >
+              {showBots ? "收起 Bot" : `Bot${currentBot ? ` · ${currentBot.name}` : ""}`}
+            </button>
+          ) : null}
           <button
             type="button"
             disabled={busy}
-            onClick={() => setShowProviders((prev) => !prev)}
+            onClick={() => {
+              setShowProviders((prev) => !prev);
+              setShowBots(false);
+            }}
             className="rounded-lg border border-line px-2.5 py-1 text-xs text-secondary hover:text-ink disabled:opacity-50"
           >
             {showProviders ? "收起模型" : "模型设置"}
@@ -505,6 +663,132 @@ export function LocalConversationsPanel({ client }: { client?: ConversationClien
           )}
         </div>
       </div>
+
+      {showBots && currentBot ? (
+        <div className="mt-3 space-y-2 rounded-xl border border-line bg-hover p-3 text-xs">
+          <div className="flex items-center gap-2">
+            <select
+              aria-label="选择当前 Bot"
+              value={currentBot.id}
+              onChange={(event) => handleSelectBot(event.target.value)}
+              className="min-w-0 flex-1 rounded-lg border border-line bg-canvas px-2 py-1 text-xs text-ink outline-none focus:border-accent"
+            >
+              {bots.map((b) => (
+                <option key={b.id} value={b.id}>
+                  {b.name}
+                  {b.isDefault ? "（默认）" : ""} · v{b.revision}
+                </option>
+              ))}
+            </select>
+            {!currentBot.isDefault ? (
+              <button
+                type="button"
+                disabled={busy}
+                onClick={() => void handleDeleteBot(currentBot.id)}
+                className="shrink-0 rounded-lg border border-line px-2 py-1 text-[11px] text-secondary hover:text-ink disabled:opacity-50"
+              >
+                删除
+              </button>
+            ) : null}
+          </div>
+
+          <div className="grid gap-1.5">
+            <input
+              type="text"
+              value={editBotName}
+              onChange={(event) => setEditBotName(event.target.value)}
+              placeholder="Bot 名称"
+              aria-label="编辑 Bot 名称"
+              className="rounded-lg border border-line bg-canvas px-2 py-1 text-xs text-ink outline-none focus:border-accent"
+            />
+            <textarea
+              rows={2}
+              value={editBotInstructions}
+              onChange={(event) => setEditBotInstructions(event.target.value)}
+              placeholder="系统指令（每次保存自动递增版本号，不影响已开始的运行）"
+              aria-label="编辑 Bot 指令"
+              className="resize-none rounded-lg border border-line bg-canvas px-2 py-1 text-xs text-ink outline-none focus:border-accent"
+            />
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-[11px] text-secondary">
+                版本 v{currentBot.revision} · 权限与上下文按 Bot 独立隔离
+              </span>
+              <button
+                type="button"
+                disabled={busy || !editBotName.trim()}
+                onClick={() => void handleSaveBot()}
+                className="shrink-0 rounded-lg bg-ink px-2.5 py-1 text-xs font-medium text-canvas disabled:opacity-50"
+              >
+                保存 Bot
+              </button>
+            </div>
+          </div>
+
+          <div className="space-y-1.5 border-t border-line pt-2">
+            <div className="text-[11px] font-medium text-secondary">
+              {currentBot.name} 独立联网权限
+            </div>
+            <label className="flex items-center justify-between gap-2 text-[11px] text-ink">
+              <span>自动允许网页搜索（web_search）</span>
+              <input
+                type="checkbox"
+                checked={currentBot.webSearch}
+                disabled={savingPerm !== null}
+                onChange={(event) =>
+                  void handleToggleScopedBotPerm(currentBot.id, "web_search", event.target.checked)
+                }
+                className="accent-accent"
+              />
+            </label>
+            <label className="flex items-center justify-between gap-2 text-[11px] text-ink">
+              <span>自动允许读取公开网页（fetch_content）</span>
+              <input
+                type="checkbox"
+                checked={currentBot.fetchContent}
+                disabled={savingPerm !== null}
+                onChange={(event) =>
+                  void handleToggleScopedBotPerm(
+                    currentBot.id,
+                    "fetch_content",
+                    event.target.checked,
+                  )
+                }
+                className="accent-accent"
+              />
+            </label>
+          </div>
+
+          <div className="grid gap-1.5 border-t border-line pt-2">
+            <div className="text-[11px] font-medium text-secondary">新建命名 Bot</div>
+            <input
+              type="text"
+              value={newBotName}
+              onChange={(event) => setNewBotName(event.target.value)}
+              placeholder="新 Bot 名称（如 调研助手）"
+              aria-label="新建 Bot 名称"
+              className="rounded-lg border border-line bg-canvas px-2 py-1 text-xs text-ink outline-none focus:border-accent"
+            />
+            <div className="flex gap-2">
+              <input
+                type="text"
+                value={newBotInstructions}
+                onChange={(event) => setNewBotInstructions(event.target.value)}
+                placeholder="可选初始系统指令"
+                aria-label="新建 Bot 指令"
+                className="min-w-0 flex-1 rounded-lg border border-line bg-canvas px-2 py-1 text-xs text-ink outline-none focus:border-accent"
+              />
+              <button
+                type="button"
+                disabled={busy || !newBotName.trim()}
+                onClick={() => void handleCreateBot()}
+                className="shrink-0 rounded-lg bg-ink px-2.5 py-1 text-xs font-medium text-canvas disabled:opacity-50"
+              >
+                创建
+              </button>
+            </div>
+          </div>
+        </div>
+      ) : null}
 
       {showProviders ? (
         <div className="mt-3 space-y-2 rounded-xl border border-line bg-hover p-3 text-xs">

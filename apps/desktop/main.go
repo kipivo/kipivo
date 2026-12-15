@@ -106,15 +106,18 @@ func main() {
 	chatBridge := &Chat{}
 	providerBridge := &Providers{}
 	permissionsBridge := &Permissions{}
+	botsBridge := &Bots{}
 	var closeStore func() error
 	if dataDirErr != nil {
 		chatBridge.initErr = dataDirErr
 		providerBridge.initErr = dataDirErr
 		permissionsBridge.initErr = dataDirErr
+		botsBridge.initErr = dataDirErr
 	} else if store, err := sqlite.Open(context.Background(), dataDir); err != nil {
 		chatBridge.initErr = err
 		providerBridge.initErr = err
 		permissionsBridge.initErr = err
+		botsBridge.initErr = err
 	} else {
 		grantStore := store.GrantStore()
 		evaluator := permissions.NewEvaluator(grantStore)
@@ -135,6 +138,9 @@ func main() {
 		permissionsBridge.store = store
 		permissionsBridge.grants = grantStore
 		permissionsBridge.evaluator = evaluator
+		botsBridge.store = store
+		botsBridge.grants = grantStore
+		botsBridge.evaluator = evaluator
 		if err := providerBridge.loadSaved(context.Background()); err != nil {
 			log.Printf("load saved providers: %v", err)
 		}
@@ -197,6 +203,7 @@ func main() {
 		chatBridge,
 		providerBridge,
 		permissionsBridge,
+		botsBridge,
 		accountBridge,
 	)
 	mygo.App.OnSecondInstance(func(_ []string, _ string) {

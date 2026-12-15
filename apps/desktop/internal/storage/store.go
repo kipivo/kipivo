@@ -29,6 +29,10 @@ type Tx interface {
 type BotRepository interface {
 	EnsureDefault(ctx context.Context) (Bot, error)
 	Get(ctx context.Context, id string) (Bot, error)
+	List(ctx context.Context) ([]Bot, error)
+	Create(ctx context.Context, bot Bot) error
+	Update(ctx context.Context, bot Bot) (Bot, error)
+	Delete(ctx context.Context, id string) error
 }
 
 // ConversationRepository manages conversation headers and cascade deletion.

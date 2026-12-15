@@ -4,6 +4,20 @@ import { bind, event } from "mygo-runtime";
 
 // ---- Types ----
 
+/** BotView combines a Bot profile with its independent interactive web capability grants. */
+export interface BotView {
+  id: string;
+  revision: number;
+  name: string;
+  instructions: string;
+  defaultModelRef: string;
+  isDefault: boolean;
+  webSearch: boolean;
+  fetchContent: boolean;
+  createdAt: string;
+  updatedAt: string;
+}
+
 /** BotWebPermissions summarizes the default Bot's persistent interactive web grants. */
 export interface BotWebPermissions {
   botId: string;
@@ -40,6 +54,13 @@ export interface Conversation {
   nextPosition: number;
   lastActivityAt: string;
   createdAt: string;
+}
+
+/** CreateBotInput defines parameters for creating a named Bot workspace. */
+export interface CreateBotInput {
+  name: string;
+  instructions: string;
+  defaultModelRef: string;
 }
 
 /** CreateInput requests a new conversation under an explicit or default Bot. */
@@ -178,6 +199,13 @@ export interface SelectBranchInput {
   expectedRevision: number;
 }
 
+/** SetBotScopedWebPermissionInput toggles one interactive web capability for a specific Bot. */
+export interface SetBotScopedWebPermissionInput {
+  botId: string;
+  capability: string;
+  enabled: boolean;
+}
+
 /** SetBotWebPermissionInput toggles one persistent interactive capability on the default Bot. */
 export interface SetBotWebPermissionInput {
   capability: string;
@@ -237,6 +265,14 @@ export interface Summary {
   botId: string;
   title: string;
   lastActivityAt: string;
+}
+
+/** UpdateBotInput defines parameters for editing a Bot's versioned instructions or defaults. */
+export interface UpdateBotInput {
+  id: string;
+  name: string;
+  instructions: string;
+  defaultModelRef: string;
 }
 
 /** User is the public account identity returned across the desktop bridge. */
@@ -304,6 +340,20 @@ export const Permissions = {
   getDefaultBotWebPermissions: bind<[], BotWebPermissions>("Permissions.GetDefaultBotWebPermissions", () => []),
   /** SetDefaultBotWebPermission enables or revokes one persistent interactive web capability for the default Bot. */
   setDefaultBotWebPermission: bind<[SetBotWebPermissionInput], BotWebPermissions>("Permissions.SetDefaultBotWebPermission", (in_: SetBotWebPermissionInput) => [in_]),
+} as const;
+
+/** Bots exposes multi-Bot management and isolated per-Bot permissions over MyGo. */
+export const Bots = {
+  /** CreateBot creates a new named Bot with zero inherited grants or context. */
+  createBot: bind<[CreateBotInput], BotView>("Bots.CreateBot", (in_: CreateBotInput) => [in_]),
+  /** DeleteBot removes a named Bot when it is not default and owns no conversations. */
+  deleteBot: bind<[string], void>("Bots.DeleteBot", (botID: string) => [botID]),
+  /** ListBots returns the default Bot and all named Bots along with their isolated web grant states. */
+  listBots: bind<[], BotView[]>("Bots.ListBots", () => []),
+  /** SetBotWebPermission toggles one interactive web capability strictly for the specified Bot. */
+  setBotWebPermission: bind<[SetBotScopedWebPermissionInput], BotView>("Bots.SetBotWebPermission", (in_: SetBotScopedWebPermissionInput) => [in_]),
+  /** UpdateBot updates a Bot's name, instructions, or default model ref and increments its revision. */
+  updateBot: bind<[UpdateBotInput], BotView>("Bots.UpdateBot", (in_: UpdateBotInput) => [in_]),
 } as const;
 
 /**

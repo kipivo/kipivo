@@ -1,0 +1,241 @@
+package main
+
+import (
+	"context"
+	"database/sql"
+	"errors"
+	"strings"
+	"time"
+
+	"github.com/google/uuid"
+	"kipivo.local/desktop/internal/apperr"
+	"kipivo.local/desktop/internal/permissions"
+	"kipivo.local/desktop/internal/storage"
+	"kipivo.local/desktop/internal/tools"
+)
+
+// BotView combines a Bot profile with its independent interactive web capability grants.
+type BotView struct {
+	ID              string    `json:"id"`
+	Revision        int64     `json:"revision"`
+	Name            string    `json:"name"`
+	Instructions    string    `json:"instructions"`
+	DefaultModelRef string    `json:"defaultModelRef"`
+	IsDefault       bool      `json:"isDefault"`
+	WebSearch       bool      `json:"webSearch"`
+	FetchContent    bool      `json:"fetchContent"`
+	CreatedAt       time.Time `json:"createdAt"`
+	UpdatedAt       time.Time `json:"updatedAt"`
+}
+
+// CreateBotInput defines parameters for creating a named Bot workspace.
+type CreateBotInput struct {
+	Name            string `json:"name"`
+	Instructions    string `json:"instructions"`
+	DefaultModelRef string `json:"defaultModelRef"`
+}
+
+// UpdateBotInput defines parameters for editing a Bot's versioned instructions or defaults.
+type UpdateBotInput struct {
+	ID              string `json:"id"`
+	Name            string `json:"name"`
+	Instructions    string `json:"instructions"`
+	DefaultModelRef string `json:"defaultModelRef"`
+}
+
+// SetBotScopedWebPermissionInput toggles one interactive web capability for a specific Bot.
+type SetBotScopedWebPermissionInput struct {
+	BotID      string `json:"botId"`
+	Capability string `json:"capability"`
+	Enabled    bool   `json:"enabled"`
+}
+
+// Bots exposes multi-Bot management and isolated per-Bot permissions over MyGo.
+type Bots struct {
+	store     storage.Store
+	grants    permissions.GrantStore
+	evaluator *permissions.Evaluator
+	initErr   error
+}
+
+func (b *Bots) ready() (storage.Store, permissions.GrantStore, *permissions.Evaluator, error) {
+	if b == nil || b.store == nil || b.grants == nil || b.evaluator == nil {
+		if b != nil && b.initErr != nil {
+			return nil, nil, nil, b.initErr
+		}
+		return nil, nil, nil, apperr.New(apperr.CodeStorageUnavailable, "storage.not_initialized")
+	}
+	return b.store, b.grants, b.evaluator, nil
+}
+
+func (b *Bots) toView(ctx context.Context, grants permissions.GrantStore, bot storage.Bot) (BotView, error) {
+	webSearch, err := hasActiveBotGrant(ctx, grants, bot.ID, tools.CapWebSearch)
+	if err != nil {
+		return BotView{}, err
+	}
+	fetchContent, err := hasActiveBotGrant(ctx, grants, bot.ID, tools.CapFetchContent)
+	if err != nil {
+		return BotView{}, err
+	}
+	return BotView{
+		ID:              bot.ID,
+		Revision:        bot.Revision,
+		Name:            bot.Name,
+		Instructions:    bot.Instructions,
+		DefaultModelRef: bot.DefaultModelRef,
+		IsDefault:       bot.IsDefault,
+		WebSearch:       webSearch,
+		FetchContent:    fetchContent,
+		CreatedAt:       bot.CreatedAt,
+		UpdatedAt:       bot.UpdatedAt,
+	}, nil
+}
+
+// ListBots returns the default Bot and all named Bots along with their isolated web grant states.
+func (b *Bots) ListBots() ([]BotView, error) {
+	store, grants, _, err := b.ready()
+	if err != nil {
+		return nil, err
+	}
+	ctx := context.Background()
+	if _, err := store.Bots().EnsureDefault(ctx); err != nil {
+		return nil, err
+	}
+	list, err := store.Bots().List(ctx)
+	if err != nil {
+		return nil, err
+	}
+	views := make([]BotView, 0, len(list))
+	for _, bot := range list {
+		v, err := b.toView(ctx, grants, bot)
+		if err != nil {
+			return nil, err
+		}
+		views = append(views, v)
+	}
+	return views, nil
+}
+
+// CreateBot creates a new named Bot with zero inherited grants or context.
+func (b *Bots) CreateBot(in CreateBotInput) (BotView, error) {
+	store, grants, _, err := b.ready()
+	if err != nil {
+		return BotView{}, err
+	}
+	name := strings.TrimSpace(in.Name)
+	if name == "" || len(name) > 80 {
+		return BotView{}, apperr.New(apperr.CodeUnsupportedCapability, "bot.invalid_name")
+	}
+	now := time.Now().UTC()
+	bot := storage.Bot{
+		ID:              "bot_" + uuid.NewString(),
+		Revision:        1,
+		Name:            name,
+		Instructions:    strings.TrimSpace(in.Instructions),
+		DefaultModelRef: strings.TrimSpace(in.DefaultModelRef),
+		IsDefault:       false,
+		CreatedAt:       now,
+		UpdatedAt:       now,
+	}
+	ctx := context.Background()
+	if err := store.Bots().Create(ctx, bot); err != nil {
+		return BotView{}, err
+	}
+	return b.toView(ctx, grants, bot)
+}
+
+// UpdateBot updates a Bot's name, instructions, or default model ref and increments its revision.
+func (b *Bots) UpdateBot(in UpdateBotInput) (BotView, error) {
+	store, grants, _, err := b.ready()
+	if err != nil {
+		return BotView{}, err
+	}
+	id := strings.TrimSpace(in.ID)
+	name := strings.TrimSpace(in.Name)
+	if id == "" || name == "" || len(name) > 80 {
+		return BotView{}, apperr.New(apperr.CodeUnsupportedCapability, "bot.invalid_name")
+	}
+	ctx := context.Background()
+	updated, err := store.Bots().Update(ctx, storage.Bot{
+		ID:              id,
+		Name:            name,
+		Instructions:    strings.TrimSpace(in.Instructions),
+		DefaultModelRef: strings.TrimSpace(in.DefaultModelRef),
+	})
+	if err != nil {
+		if errors.Is(err, sql.ErrNoRows) {
+			return BotView{}, apperr.New(apperr.CodeStorageUnavailable, "bot.not_found")
+		}
+		return BotView{}, err
+	}
+	return b.toView(ctx, grants, updated)
+}
+
+// DeleteBot removes a named Bot when it is not default and owns no conversations.
+func (b *Bots) DeleteBot(botID string) error {
+	store, _, _, err := b.ready()
+	if err != nil {
+		return err
+	}
+	id := strings.TrimSpace(botID)
+	if id == "" {
+		return apperr.New(apperr.CodeStorageUnavailable, "bot.not_found")
+	}
+	err = store.Bots().Delete(context.Background(), id)
+	if errors.Is(err, sql.ErrNoRows) {
+		return apperr.New(apperr.CodeStorageUnavailable, "bot.not_found")
+	}
+	return err
+}
+
+// SetBotWebPermission toggles one interactive web capability strictly for the specified Bot.
+func (b *Bots) SetBotWebPermission(in SetBotScopedWebPermissionInput) (BotView, error) {
+	store, grants, eval, err := b.ready()
+	if err != nil {
+		return BotView{}, err
+	}
+	botID := strings.TrimSpace(in.BotID)
+	if botID == "" {
+		return BotView{}, apperr.New(apperr.CodeStorageUnavailable, "bot.not_found")
+	}
+	var cap tools.Capability
+	switch strings.TrimSpace(in.Capability) {
+	case string(tools.CapWebSearch):
+		cap = tools.CapWebSearch
+	case string(tools.CapFetchContent):
+		cap = tools.CapFetchContent
+	default:
+		return BotView{}, apperr.New(apperr.CodeUnsupportedCapability, "permissions.unsupported_capability")
+	}
+
+	ctx := context.Background()
+	bot, err := store.Bots().Get(ctx, botID)
+	if err != nil {
+		if errors.Is(err, sql.ErrNoRows) {
+			return BotView{}, apperr.New(apperr.CodeStorageUnavailable, "bot.not_found")
+		}
+		return BotView{}, err
+	}
+
+	if in.Enabled {
+		active, err := hasActiveBotGrant(ctx, grants, bot.ID, cap)
+		if err != nil {
+			return BotView{}, err
+		}
+		if !active {
+			if err := eval.ResolveApproval(ctx, permissions.ResolveInput{
+				BotID:        bot.ID,
+				Trigger:      storage.TriggerInteractive,
+				Capabilities: []tools.Capability{cap},
+				Choice:       permissions.ChoiceAllowBot,
+			}); err != nil {
+				return BotView{}, err
+			}
+		}
+	} else {
+		if err := eval.RevokeBotCapability(ctx, bot.ID, storage.TriggerInteractive, cap); err != nil {
+			return BotView{}, err
+		}
+	}
+	return b.toView(ctx, grants, bot)
+}
